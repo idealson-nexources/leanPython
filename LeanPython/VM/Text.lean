@@ -167,6 +167,10 @@ def encodeS (s : String) (enc errors : String) : M ByteArray := do
     let start := if normEnc enc == "utf-16" then ByteArray.mk #[0xFF, 0xFE] else .empty
     return s.foldl (fun b c => let n := c.toNat
       if n < 0x10000 then unit b n else unit (unit b (0xD800 + (n - 0x10000) / 1024)) (0xDC00 + (n - 0x10000) % 1024)) start
+  | "unicode-escape" | "raw-unicode-escape" =>
+    return s.foldl (fun b c =>
+      if c == '\\' then b ++ "\\\\".toUTF8 else if c == '\'' || c == '"' then b.push c.toNat.toUInt8
+      else b ++ (((strRepr c.toString true).drop 1).dropEnd 1).toString.toUTF8) .empty
   | _ => raise "LookupError" s!"unknown encoding: {enc}"
 where
   narrow (lim : Nat) (nm : String) : M ByteArray := do
@@ -202,6 +206,27 @@ def utf8At (b : ByteArray) (i : Nat) : Except String (Nat × Char) :=
       if n < 0x10000 || n > 0x10FFFF then .error "invalid continuation byte" else .ok (4, Char.ofNat n)
     | _, _, _ => if i + 3 ≥ b.size then .error "unexpected end of data" else .error "invalid continuation byte"
 
+/-- Interpret backslash escapes. -/
+partial def unescape (cs : List Char) (out : String) : String :=
+  let num (n base : Nat) (cs : List Char) : String :=
+    let ds := (cs.take n).takeWhile fun c => (digitVal c).any (· < base)
+    unescape (cs.drop ds.length) (out.push (Char.ofNat (ds.foldl (fun a c => a * base + (digitVal c).getD 0) 0)))
+  match cs with
+  | [] => out
+  | '\\' :: c :: r => match c with
+    | 'n' => unescape r (out.push '\n') | 't' => unescape r (out.push '\t') | 'r' => unescape r (out.push '\r')
+    | 'a' => unescape r (out.push '\x07') | 'b' => unescape r (out.push '\x08') | 'f' => unescape r (out.push '\x0c')
+    | 'v' => unescape r (out.push '\x0b') | '\\' => unescape r (out.push '\\') | '\'' => unescape r (out.push '\'')
+    | '"' => unescape r (out.push '"') | '\n' => unescape r out
+    | 'x' => num 2 16 r | 'u' => num 4 16 r | 'U' => num 8 16 r
+    | c => if '0' ≤ c && c ≤ '7' then num 3 8 (c :: r) else unescape r ((out.push '\\').push c)
+  | c :: r => unescape r (out.push c)
+where
+  digitVal (c : Char) : Option Nat :=
+    if c.isDigit then some (c.toNat - 48) else
+      let l := c.toLower
+      if 'a' ≤ l && l ≤ 'f' then some (l.toNat - 87) else none
+
 def decodeB (b : ByteArray) (enc errors : String) : M String := do
   match normEnc enc with
   | "utf-8" | "utf8" | "utf-8-sig" =>
@@ -230,6 +255,7 @@ def decodeB (b : ByteArray) (enc errors : String) : M String := do
       if 0xD800 ≤ n && n < 0xDC00 && i + 3 < b.size then s := s.push (Char.ofNat (0x10000 + (n - 0xD800) * 1024 + (u (i + 2) - 0xDC00))); i := i + 4
       else s := s.push (Char.ofNat n); i := i + 2
     return s
+  | "unicode-escape" => return unescape (latin1 b).toList ""
   | _ => raise "LookupError" s!"unknown encoding: {enc}"
 where
   bad (nm : String) (i : Nat) (why : String) : M String := do

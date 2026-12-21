@@ -29,6 +29,20 @@ inductive LexError where
   | unexpectedEOF      : SourcePos → LexError
   deriving Repr, BEq, Inhabited
 
+/-- Message as CPython words it, and position. -/
+def LexError.describe : LexError → String × SourcePos
+  | .unexpectedChar c p => (if c.toNat < 128 then "invalid syntax" else s!"invalid character '{c}' (U+{hex c})", p)
+  | .unterminatedString p => (s!"unterminated string literal (detected at line {p.line})", p)
+  | .invalidEscape c p => (s!"invalid escape sequence '\\{c}'", p)
+  | .invalidNumber m p => (m, p)
+  | .inconsistentIndent p => ("IndentationError: unindent does not match any outer indentation level", p)
+  | .mixedTabsSpaces p => ("IndentationError: inconsistent use of tabs and spaces in indentation", p)
+  | .unexpectedEOF p => ("unexpected EOF while parsing", p)
+where
+  hex (c : Char) : String :=
+    let s := (String.ofList (Nat.toDigits 16 c.toNat)).toUpper
+    String.ofList (List.replicate (4 - s.length) '0') ++ s
+
 instance : Repr ByteArray where
   reprPrec ba _ := repr ba.toList
 

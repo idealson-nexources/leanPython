@@ -63,6 +63,15 @@ where
     let l := s.splitOn "\n"
     if l.getLast? == some "" then l.dropLast else l
 
+/-- Source and file name of the module that `-m name` runs. -/
+def findModule (name : String) : IO (Option (String × String)) := do
+  let lib ← embedded.get
+  for n in [name ++ ".__main__", name] do
+    if let some s := lib[n]? then return some (s, s!"<frozen {n}>")
+    if let some (f, pkg) ← fileIn "" n false then
+      if !pkg then return some (← IO.FS.readFile f, f)
+  return none
+
 /-- Run a program as `python file args…` does; returns the exit status. -/
 def runProgram (source file : String) (path : String) (argv : List String) : IO UInt32 := do
   reset #[path] argv

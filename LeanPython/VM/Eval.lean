@@ -131,6 +131,12 @@ def setContext (e ctx : Value) : BaseIO Unit := do
   if let .obj _ d _ := e then
     if ((← rdDict d).getStr? "__context__").isNone then modDict d (·.setStr "__context__" ctx)
 
+/-- Does the last frame of `a` name the same function as the first of `b`? -/
+def sameFrame (a b : Array Value) : Bool :=
+  match a.back?.getD .none, b.getD 0 .none with
+  | .tuple #[.str f, _, .str n], .tuple #[.str f', _, .str n'] => f == f' && n == n'
+  | _, _ => false
+
 /-- Remember where `e` was caught, for `traceback`. -/
 def caught (e : Value) : BaseIO Unit := do
   let tb ← traceback.modifyGet fun t => (t, #[])
@@ -138,9 +144,18 @@ def caught (e : Value) : BaseIO Unit := do
   let here := match ← curFrame.get with
     | some f => #[(f.file, line, f.name)]
     | none => #[]
-  let items := (here ++ tb).map fun (f, l, n) => Value.tuple #[.str f, .int l, .str n]
+  let new : Array Value := (here ++ tb.reverse).map fun (f, l, n) => Value.tuple #[.str f, .int l, .str n]
   if let .obj _ d _ := e then
-    if ((← rdDict d).getStr? "__traceback__").isNone then
+    let dict ← rdDict d
+    -- an exception raised again keeps its inner frames; the frame that re-raised is already there
+    let old : Array Value ← match dict.getStr? "__traceback__" with
+      | some (.obj _ r _) => match (← rdDict r).getStr? "frames" with
+        | some (.tuple fs) => pure fs
+        | _ => pure #[]
+      | _ => pure #[]
+    let same := sameFrame new old
+    if !(tb.isEmpty && same) then
+      let items := (if same then new.pop else new) ++ old
       let r ← mkU (Dict.ofStrs [("frames", .tuple items), ("tb_lineno", .int (← curLine.get)), ("tb_next", .none)])
       modDict d (·.setStr "__traceback__" (.obj objectT r .unbound))
 
@@ -1194,13 +1209,30 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
 -- Modules
 -- ============================================================
 
+def syntaxError {α : Type} (msg : String) (line col : Nat) (src file : String) : M α := do
+  let (cls, msg) := if msg.startsWith "IndentationError: " then ("IndentationError", (msg.drop 18).toString)
+    else ("SyntaxError", if msg.startsWith "SyntaxError: " then (msg.drop 13).toString else msg)
+  let n : Value := .int line
+  let text : Value := match (src.splitOn "\n")[line - 1]? with | some t => .str (t ++ "\n") | none => .none
+  let e ← mkExc (excT cls) (if line == 0 then #[.str msg] else #[.str msg, .tuple #[.str file, n, .int (col + 1), text, n, .int (col + 1)]])
+  for (k, v) in [("filename", Value.str file), ("lineno", n), ("offset", .int (col + 1)), ("text", text)] do setExcAttr e k v
+  throw e
+
+/-- Raise the error of `Compile`, which is `message NUL line`. -/
+def compileError {α : Type} (m src file : String) : M α :=
+  match m.splitOn "\x00" with
+  | [m, l] => syntaxError m (l.toNat?.getD 0) 0 src file
+  | _ => syntaxError m 0 0 src file
+
+def parseAst (src file : String) : M (List AST.Stmt) := do
+  match LeanPython.Parser.parseAt src with
+  | .ok (.module ss) => return ss
+  | .error (m, l, c) => syntaxError m l c src file
+
 def parseCode (src file : String) (ns : Bool := false) : M Code := do
-  let r := do
-    let .module ss ← LeanPython.Parser.parse src
-    Compile.module ss file ns
-  match r with
+  match Compile.module (← parseAst src file) file ns with
   | .ok c => return c
-  | .error m => raise "SyntaxError" (if m.startsWith "SyntaxError: " then (m.drop 13).toString else m)
+  | .error m => compileError m src file
 
 /-- Run module-level code in `globals`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) : M Unit := do
@@ -1217,15 +1249,17 @@ def isFile (p : System.FilePath) : BaseIO Bool := do
   | .ok m => return m.type == .file
   | .error _ => return false
 
+def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × Bool)) := do
+  let base := (if dir.isEmpty then "." else dir) ++ "/" ++ "/".intercalate (name.splitOn ".")
+  if ← isFile (base ++ "/__init__.py") then return some (base ++ "/__init__.py", true)
+  if ← isFile (base ++ ".py") then return some (base ++ ".py", false)
+  if namespaces && (← (System.FilePath.mk base).isDir) then return some ("", true)
+  return none
+
 def findFile (name : String) : M (Option (String × Bool)) := do
-  let rel := "/".intercalate (name.splitOn ".")
   for d in ← rdList searchPath do
     if let .str dir := d then
-      let base := (if dir.isEmpty then "." else dir) ++ "/" ++ rel
-      if ← isFile (base ++ "/__init__.py") then return some (base ++ "/__init__.py", true)
-      if ← isFile (base ++ ".py") then return some (base ++ ".py", false)
-      -- namespace package
-      if ← (System.FilePath.mk base).isDir then return some ("", true)
+      if let some r ← fileIn dir name true then return some r
   return none
 
 partial def importModule (name : String) : M Value := do
@@ -1238,7 +1272,13 @@ partial def importModule (name : String) : M Value := do
     discard <| importModule parent
     if let some m := (← rdDict sysModules).getStr? name then return m
   let native := (← natives.get)[name]?
-  let src := (← embedded.get)[name]?
+  -- as with CPython, files next to the program hide library modules
+  let first := (← rdList searchPath).toList.filterMap fun | .str d => some d | _ => none
+  let hidden : Option (String × Bool) ← match first with
+    | dir :: _ => if parent.isEmpty && native.isNone then fileIn dir name false else pure none
+    | [] => pure none
+  let lib : Std.HashMap String String ← embedded.get
+  let src := if hidden.isSome then none else lib[name]?
   let m ← if native.isSome || src.isSome then
       let d ← newModule name none (src.isSome && (← embedded.get).toList.any fun (k, _) => k.startsWith (name ++ "."))
       if let some n := native then

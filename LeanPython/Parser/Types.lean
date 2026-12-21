@@ -14,6 +14,21 @@ inductive ParseError where
   | invalidSyntax   : String → SourceSpan → ParseError
   deriving Repr, Inhabited
 
+/-- Message as CPython words it, and position (line 0 when unknown). -/
+def ParseError.describe : ParseError → String × Nat × Nat
+  | .unexpectedToken k pos msg =>
+    (match k with
+      | .indent => "IndentationError: unexpected indent"
+      | .name _ => if msg.startsWith "f-string: " then msg else "invalid syntax"
+      | _ => "invalid syntax", pos.line, pos.column)
+  | .unexpectedEOF _ => ("unexpected EOF while parsing", 0, 0)
+  | .expectedToken e got pos =>
+    (if e.startsWith "delimiter" && e.endsWith ".colon" then "expected ':'"
+     else if e == "indent" then "IndentationError: expected an indented block"
+     else if got == .endmarker then "unexpected EOF while parsing"
+     else "invalid syntax", pos.line, pos.column)
+  | .invalidSyntax msg span => (msg, span.start.line, span.start.column)
+
 instance : ToString ParseError where
   toString
     | .unexpectedToken tk pos msg =>

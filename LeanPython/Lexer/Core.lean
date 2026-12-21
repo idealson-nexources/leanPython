@@ -376,7 +376,7 @@ partial def lexToken : LexerM Token := do
       lexStringOrIdent start startPos c
     else if isIdentStart c then
       lexIdentOrKeyword start startPos
-    else if c.isDigit then
+    else if c.isDigit || (c == '.' && ((← LexerM.peekAhead 1).map (·.isDigit)).getD false) then
       lexNumber start startPos
     else
       lexOperatorOrDelimiter start c

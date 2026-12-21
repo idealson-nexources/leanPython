@@ -97,7 +97,10 @@ partial def lexNumber (start : SourcePos) (_startPos : String.Pos.Raw) : LexerM 
   let s ← get
   let firstChar := String.Pos.Raw.get s.source s.pos
   LexerM.advance
-  if firstChar == '0' then
+  if firstChar == '.' then
+    let (fracVal, fracDigits) ← readDecValCount 0 0
+    lexExponentFloat 0 fracVal fracDigits start
+  else if firstChar == '0' then
     match ← LexerM.peekChar with
     | some 'x' | some 'X' =>
       LexerM.advance

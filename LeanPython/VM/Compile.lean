@@ -41,7 +41,8 @@ structure St where
 
 abbrev CM := StateT St (Except String)
 
-def err {α : Type} (m : String) : CM α := do throw s!"{m} (line {(← get).line})"
+/-- Compile errors carry their line after a NUL. -/
+def err {α : Type} (m : String) : CM α := do throw s!"{m}\x00{(← get).line}"
 
 def scope : CM Scope := return (← get).scopes.head!
 def modScopeAt (i : Nat) (f : Scope → Scope) : CM Unit :=

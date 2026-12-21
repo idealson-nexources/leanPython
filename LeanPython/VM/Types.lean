@@ -910,6 +910,11 @@ def initExc : BaseIO Unit := do
         let g (n : String) : M String := do strV ((← getattr? a[0]! n).getD .none)
         return .str s!"'{← g "encoding"}' codec can't {if n == "UnicodeDecodeError" then "decode bytes" else "encode characters"} in position {← g "start"}-{← g "end"}: {← g "reason"}"
   regGet (excT "SyntaxError") "msg" (nth 0)
+  reg (excT "SyntaxError") "__str__" fun a _ => do
+    let m ← strV (← nth 0 a[0]!)
+    match ← nth 1 a[0]! with
+    | .tuple t => return .str s!"{m} ({((← strV t[0]!).splitOn "/").getLast!}, line {← strV t[1]!})"
+    | _ => return .str m
 
 /-- Operators needing hashing or user calls. -/
 def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do

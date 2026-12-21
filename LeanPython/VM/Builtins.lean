@@ -125,18 +125,15 @@ def srcOf (v : Value) : M (String × String) := do
     | some b => return (← decodeB b "utf-8" "strict", "<string>")
     | none => return (← strArg v "source", "<string>")
 
-def compileOrRaise (r : Except String Code) : M Code := do
-  match r with
-  | .ok c => return c
-  | .error m => raise "SyntaxError" (if m.startsWith "SyntaxError: " then (m.drop 13).toString else m)
-
 def pyEval (a : Array Value) (kw : Kw) : M Value := do
   let (src, file) ← srcOf a[0]!
   let (g, l) ← dynEnv a kw
-  let code ← compileOrRaise do
-    match ← LeanPython.Parser.parse ((stripBy isSpace src) ++ "\n") with
-    | .module [.expr e sp] => Compile.module [.assign [.name "%eval" sp] e sp] file true
-    | _ => .error "invalid syntax"
+  let src := (stripBy isSpace src) ++ "\n"
+  let code ← match ← parseAst src file with
+    | [.expr e sp] => match Compile.module [.assign [.name "%eval" sp] e sp] file true with
+      | .ok c => pure c
+      | .error m => compileError m src file
+    | _ => syntaxError "invalid syntax" 1 0 src file
   -- the result lands in a scratch namespace layered over the locals
   let ns ← mkU (← match l with | some l => rdDict l | none => pure Dict.empty)
   runModule code g (some ns)
@@ -165,9 +162,21 @@ partial def formatExc (e : Value) : M String := do
     if !(ctx matches .none) && !(← truthy (← attr "__suppress_context__")) then
       s := s ++ (← formatExc ctx) ++ "\nDuring handling of the above exception, another exception occurred:\n\n"
   if let some (.tuple fs) ← tryAttr (← attr "__traceback__") "frames" then
-    s := s ++ "Traceback (most recent call last):\n" ++ (← frameText (← fs.filterMapM fun f => do match f with
+    unless fs.isEmpty do s := s ++ "Traceback (most recent call last):\n"
+    s := s ++ (← frameText (← fs.filterMapM fun f => do match f with
       | .tuple #[.str f, .int l, .str n] => return some (f, l.toNat, n)
       | _ => return none))
+  if ← isExc e "SyntaxError" then
+    if let (.str f, .int l) := (← attr "filename", ← attr "lineno") then
+      s := s ++ s!"  File \"{f}\", line {l}\n"
+      if let .str t ← attr "text" then
+        let body := stripBy isSpace t
+        let lead := (t.toList.takeWhile (· == ' ')).length
+        if !body.isEmpty then
+          let off := match ← attr "offset" with | .int o => o.toNat - 1 - lead | _ => 0
+          s := s ++ "    " ++ body ++ "\n    " ++ String.ofList (List.replicate off ' ') ++ "^\n"
+      let c ← getattr (typeOf e) "__qualname__"
+      return s ++ (← strV c) ++ ": " ++ (← strV (← attr "msg")) ++ "\n"
   return s ++ (← headline e) ++ "\n"
 where
   frameText (fs : Array (String × Nat × String)) : M String := do
@@ -217,6 +226,12 @@ def initBuiltins : BaseIO Unit := do
       | none => typeError s!"bad operand type for abs(): '{← typeName v}'"
   builtin "round" fun a kw => pyRound (argOr a kw 0 "number" .none) (argOr a kw 1 "ndigits" .none)
   b "divmod" 2 2 fun a => do
+    -- the reflected method of a subclass goes first
+    if (← isSubclassRaw (typeOf a[1]!) (typeOf a[0]!)) && !(← isSubclassRaw (typeOf a[0]!) (typeOf a[1]!)) then
+      if let some f ← special a[1]! "__rdivmod__" then
+        match ← call f #[a[1]!, a[0]!] with
+        | .notImpl => pure ()
+        | r => return r
     if let some f ← special a[0]! "__divmod__" then
       match ← call f a with
       | .notImpl => pure ()

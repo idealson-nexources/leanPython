@@ -15,6 +15,15 @@ private def filterTokens (tokens : Array Token) : Array Token :=
     | .comment _ | .nlToken => false
     | _ => true
 
+/-- Parse, reporting errors as (message, line, column). -/
+def parseAt (source : String) : Except (String × Nat × Nat) Module := do
+  let tokens ← match LeanPython.Lexer.tokenize source with
+    | .ok ts => .ok ts
+    | .error e => let (m, p) := e.describe; .error (m, p.line, p.column)
+  match (parseModule).run { tokens := filterTokens tokens, pos := 0 } with
+  | .ok (mod, _) => .ok mod
+  | .error e => .error e.describe
+
 /-- Parse a Python source string into an AST module.
     Returns `Except String Module` for a simple error interface. -/
 def parse (source : String) : Except String Module := do

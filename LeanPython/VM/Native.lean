@@ -507,6 +507,8 @@ def toolsMod : BaseIO Dict := do
       match ← frameAt (← index a[0]!).toNat with
       | some (f, l) => return .tuple #[.dict f.globals, .str f.name, .str f.file, .int l, ← localsOf f]
       | none => return .none,
+    ← nat "embedded_names" 0 0 fun _ => do
+      return .tuple ((((← embedded.get).toList.map (·.1)) ++ (← natives.get).toList.map (·.1)).toArray.map .str),
     ← nat "exc_group_base" 0 0 fun _ => return excT "BaseExceptionGroup",
     ← nat "rebind_class" 2 2 fun a => do rebindClass a[0]! a[1]!; return .none,
     ← nat "headline" 1 1 fun a => return .str (← formatExc.headline a[0]!),
