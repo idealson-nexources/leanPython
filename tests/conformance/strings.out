@@ -1,0 +1,22 @@
+HELLO, WORLD hello, world hELLO, wORLD Hello, World Ab cd
+dlroW ,olleH World el,W 4 8 7 3
+['a', 'b', '', 'c'] ['a', 'b'] ['a', 'b c'] ['a b', 'c'] ['x', 'y', 'z']
+a-b-c ***abc*** abc  |   abc 00042 -0042
+ab a | True True
+('a', '-', 'b-c') ('a-b', '-', 'c') aZZc bba
+True True True True False True True
+"it's" 'a"b' 'a\n\t\\' 'é\x00\x7f' '\'"' '\xe9'
+3.14 00042 ff 0XFF 101 1,234,567 50.0%    hi|hi   |  hi  |**x**
+1e+10 1.234568e+04 1.23e+04 -5 +5  5 0001234.50 1,234,567.89
+     3.142|ab|w=10|'q'|{}
+a 3 02.50 ff 'z' % 1     a|b    |
+1 2 1 1 2 3    1|'s'
+True aaa True b'\xc3\xa9' é 2 26085 日
+a   b xyc ss bc ab
+b'abc' b"\x00\xff'" 97 b'bc' b'ab' b'\x01\x02' b'\x00\x00\x00' 6162 b'\n\xff' [97, 98]
+bytearray(b'Abcdef') 6 b'Abcdef'
+1.0 1e+16 1e-05 0.30000000000000004 1e+100 inf -inf nan 1.5e-07 123456789.123 100.0 1000000000000000.0 2.5e+20
+multi
+line concat \n AB•
+a b'a' A -1 1 True
+3.0 12 a  | True None [1, 'a'] 0.3333333333 1180591620717411303424

@@ -36,38 +36,55 @@ private partial def readStringPrefix (pfx : StrPrefix := {}) : LexerM StrPrefix 
   | _ => return pfx
 
 /-- Process a single escape sequence, returning the unescaped character. -/
-private def processEscape : LexerM Char := do
+private partial def processEscape (inBytes : Bool := false) : LexerM String := do
   match ← LexerM.nextChar with
-  | some '\\' => return '\\'
-  | some '\'' => return '\''
-  | some '"'  => return '"'
-  | some 'n'  => return '\n'
-  | some 'r'  => return '\r'
-  | some 't'  => return '\t'
-  | some 'a'  => return '\x07'  -- bell
-  | some 'b'  => return '\x08'  -- backspace
-  | some 'f'  => return '\x0C'  -- form feed
-  | some 'v'  => return '\x0B'  -- vertical tab
-  | some '0'  => return '\x00'  -- null
-  | some 'x' =>
-    -- \xHH - two hex digits
-    let d1 ← readHexDigit
-    let d2 ← readHexDigit
-    return Char.ofNat (d1 * 16 + d2)
-  | some 'u' =>
-    -- \uHHHH - four hex digits
-    let d1 ← readHexDigit
-    let d2 ← readHexDigit
-    let d3 ← readHexDigit
-    let d4 ← readHexDigit
-    return Char.ofNat (d1 * 4096 + d2 * 256 + d3 * 16 + d4)
+  | some '\n' => return ""
+  | some '\\' => return "\\"
+  | some '\'' => return "'"
+  | some '"'  => return "\""
+  | some 'n'  => return "\n"
+  | some 'r'  => return "\r"
+  | some 't'  => return "\t"
+  | some 'a'  => return "\x07"
+  | some 'b'  => return "\x08"
+  | some 'f'  => return "\x0C"
+  | some 'v'  => return "\x0B"
+  | some 'x' => hex 2
   | some c =>
-    -- Unknown escape: in Python, \<other> is kept as-is
-    return c
+    if c == 'u' && !inBytes then hex 4
+    else if c == 'U' && !inBytes then hex 8
+    else if c == 'N' && !inBytes then
+      if (← LexerM.peekChar) != some '{' then return "\\N"
+      LexerM.advance
+      let mut name := ""
+      repeat do
+        match ← LexerM.nextChar with
+        | some '}' => break
+        | some c => name := name.push c
+        | none => throw (LexError.unexpectedEOF (← LexerM.currentPos))
+      match charNames.lookup name.toUpper with
+      | some n => return (Char.ofNat n).toString
+      | none => throw (LexError.invalidEscape 'N' (← LexerM.currentPos))
+    else if '0' ≤ c && c ≤ '7' then
+      let mut v := c.toNat - 48
+      for _ in [0:2] do
+        match ← LexerM.peekChar with
+        | some d => if '0' ≤ d && d ≤ '7' then LexerM.advance; v := v * 8 + (d.toNat - 48) else break
+        | none => break
+      return (Char.ofNat v).toString
+    -- Python keeps the backslash of an unknown escape
+    else return "\\" ++ c.toString
   | none =>
     let pos ← LexerM.currentPos
     throw (LexError.unexpectedEOF pos)
 where
+  hex (n : Nat) : LexerM String := do
+    let mut v := 0
+    for _ in [0:n] do v := v * 16 + (← readHexDigit)
+    return (Char.ofNat v).toString
+  charNames : List (String × Nat) := [("BULLET", 0x2022), ("EM DASH", 0x2014), ("EN DASH", 0x2013),
+    ("DEGREE SIGN", 0xB0), ("NO-BREAK SPACE", 0xA0), ("SNOWMAN", 0x2603), ("CHECK MARK", 0x2713),
+    ("RIGHTWARDS ARROW", 0x2192), ("GREEK SMALL LETTER ALPHA", 0x3B1), ("GREEK SMALL LETTER PI", 0x3C0)]
   readHexDigit : LexerM Nat := do
     match ← LexerM.nextChar with
     | some c =>
@@ -118,7 +135,7 @@ private partial def readStringBody (quote : Char) (triple : Bool) (raw : Bool)
     else if c == '\\' && !raw then
       LexerM.advance  -- consume backslash
       let escaped ← processEscape
-      readStringBody quote triple raw (acc.push escaped)
+      readStringBody quote triple raw (acc ++ escaped)
     else if c == '\\' && raw then
       LexerM.advance
       -- In raw strings, backslash is literal but check for escaped quote
@@ -128,6 +145,9 @@ private partial def readStringBody (quote : Char) (triple : Bool) (raw : Bool)
           -- Raw string: \' or \" keeps both the backslash and quote
           -- Actually in Python raw strings, \' still includes both chars
           -- but the string continues (the quote doesn't end it)
+          LexerM.advance
+          readStringBody quote triple raw ((acc.push '\\').push c2)
+        else if c2 == '\\' then
           LexerM.advance
           readStringBody quote triple raw ((acc.push '\\').push c2)
         else
@@ -176,27 +196,19 @@ private partial def readBytesBody (quote : Char) (triple : Bool) (raw : Bool)
         return acc
     else if c == '\\' && !raw then
       LexerM.advance
-      let escaped ← processEscape
-      readBytesBody quote triple raw (acc.push escaped.toUInt8)
+      let escaped ← processEscape true
+      readBytesBody quote triple raw (escaped.foldl (fun a c => a.push c.toUInt8) acc)
+    else if c == '\\' && raw then
+      LexerM.advance
+      match ← LexerM.peekChar with
+      | some c2 => LexerM.advance; readBytesBody quote triple raw ((acc.push 92).push c2.toUInt8)
+      | none => readBytesBody quote triple raw (acc.push 92)
     else if c == '\n' && !triple then
       let pos ← LexerM.currentPos
       throw (LexError.unterminatedString pos)
     else
       LexerM.advance
       readBytesBody quote triple raw (acc.push c.toUInt8)
-
-/-- Read a format spec after : in an f-string expression. Consumes up to }. -/
-private partial def readFStringFormatSpec (acc : String) : LexerM String := do
-  match ← LexerM.peekChar with
-  | none =>
-    let pos ← LexerM.currentPos
-    throw (LexError.unterminatedString pos)
-  | some '}' =>
-    LexerM.advance  -- consume }
-    return acc
-  | some c =>
-    LexerM.advance
-    readFStringFormatSpec (acc.push c)
 
 /-- Read a string literal inside an f-string expression (e.g. f"{'hello'}"). -/
 private partial def readFStringInnerString (quote : Char) (acc : String) : LexerM String := do
@@ -217,73 +229,68 @@ private partial def readFStringInnerString (quote : Char) (acc : String) : Lexer
       LexerM.advance
       readFStringInnerString quote (acc.push c)
 
-/-- Read the expression part of an f-string `{...}`, handling nested braces.
-    Returns the expression source and optional conversion character. -/
-private partial def readFStringExpr (depth : Nat) (acc : String) : LexerM (String × Option Char) := do
+/-- Split a trailing `=` (as in `f"{x=}"`) off an f-string expression. -/
+private def splitDebug (src : String) : Option String :=
+  match src.toList.reverse.dropWhile (·.isWhitespace) with
+  | '=' :: r => match r with
+    | c :: _ => if c == '=' || c == '!' || c == '<' || c == '>' then none else some (String.ofList r.reverse)
+    | [] => none
+  | _ => none
+
+mutual
+
+/-- Read the expression part of an f-string after `{`, through the closing `}`. -/
+private partial def readFStringExpr (raw : Bool) (depth : Nat) (acc : String) : LexerM (Array FStringPart) := do
   match ← LexerM.peekChar with
-  | none =>
-    let pos ← LexerM.currentPos
-    throw (LexError.unterminatedString pos)
-  | some '}' =>
-    if depth == 0 then
-      LexerM.advance  -- consume closing }
-      return (acc, none)
-    else
-      LexerM.advance
-      readFStringExpr (depth - 1) (acc.push '}')
-  | some '{' =>
-    LexerM.advance
-    readFStringExpr (depth + 1) (acc.push '{')
-  | some '!' =>
-    -- Check if this is a conversion flag (!r, !s, !a) before }
-    match ← LexerM.peekAhead 1 with
-    | some convChar =>
-      if (convChar == 'r' || convChar == 's' || convChar == 'a') && depth == 0 then
-        -- Check if next char after conversion is } or :
-        match ← LexerM.peekAhead 2 with
-        | some '}' =>
-          LexerM.advance  -- consume !
-          LexerM.advance  -- consume conversion char
-          LexerM.advance  -- consume }
-          return (acc, some convChar)
-        | some ':' =>
-          -- Has format spec after conversion - skip format spec for now
-          LexerM.advance  -- consume !
-          LexerM.advance  -- consume conversion char
-          let _formatSpec ← readFStringFormatSpec ""
-          return (acc, some convChar)
-        | _ =>
-          -- Not a conversion, treat ! as part of expression
-          LexerM.advance
-          readFStringExpr depth (acc.push '!')
-      else
-        LexerM.advance
-        readFStringExpr depth (acc.push '!')
-    | none =>
-      let pos ← LexerM.currentPos
-      throw (LexError.unterminatedString pos)
-  | some ':' =>
-    if depth == 0 then
-      -- Format spec - skip it for now
-      LexerM.advance  -- consume :
-      let _formatSpec ← readFStringFormatSpec ""
-      return (acc, none)
-    else
-      LexerM.advance
-      readFStringExpr depth (acc.push ':')
-  | some '\'' | some '"' =>
-    -- String literal inside expression - read until matching quote
-    let q := (← LexerM.peekChar).get!
-    LexerM.advance
-    let inner ← readFStringInnerString q (acc.push q)
-    readFStringExpr depth inner
+  | none => throw (LexError.unterminatedString (← LexerM.currentPos))
   | some c =>
-    LexerM.advance
-    readFStringExpr depth (acc.push c)
+    if c == '\'' || c == '"' then
+      LexerM.advance
+      readFStringExpr raw depth (← readFStringInnerString c (acc.push c))
+    else if c == '(' || c == '[' || c == '{' then
+      LexerM.advance
+      readFStringExpr raw (depth + 1) (acc.push c)
+    else if depth > 0 then
+      LexerM.advance
+      readFStringExpr raw (if c == ')' || c == ']' || c == '}' then depth - 1 else depth) (acc.push c)
+    else if c == '}' then
+      LexerM.advance
+      return finish none none
+    else if c == ':' then
+      LexerM.advance
+      let spec ← readFStringSpec raw #[] ""
+      return finish none (some spec)
+    else if c == '!' && (← LexerM.peekAhead 1) != some '=' then
+      LexerM.advance
+      let conv ← LexerM.nextChar
+      match ← LexerM.nextChar with
+      | some '}' => return finish conv none
+      | some ':' => return finish conv (some (← readFStringSpec raw #[] ""))
+      | _ => throw (LexError.unexpectedChar '!' (← LexerM.currentPos))
+    else
+      LexerM.advance
+      readFStringExpr raw depth (acc.push c)
+where
+  finish (conv : Option Char) (spec : Option (Array FStringPart)) : Array FStringPart :=
+    match splitDebug acc with
+    | some e => #[.literal acc, .expr e (if conv.isNone && spec.isNone then some 'r' else conv) spec]
+    | none => #[.expr acc conv spec]
+
+/-- Read a format spec, through the `}` closing the replacement field. -/
+private partial def readFStringSpec (raw : Bool) (parts : Array FStringPart) (lit : String) :
+    LexerM (Array FStringPart) := do
+  let flush := if lit.isEmpty then parts else parts.push (.literal lit)
+  match ← LexerM.nextChar with
+  | none => throw (LexError.unterminatedString (← LexerM.currentPos))
+  | some '}' => return flush
+  | some '{' => readFStringSpec raw (flush ++ (← readFStringExpr raw 0 "")) ""
+  | some c => readFStringSpec raw parts (lit.push c)
+
+end
 
 /-- Read the body of an f-string, producing an array of FStringParts.
     Handles literal text and `{expr}` / `{expr!r}` / `{expr:spec}` expressions. -/
-private partial def readFStringBody (quote : Char) (triple : Bool) (_raw : Bool)
+private partial def readFStringBody (quote : Char) (triple : Bool) (raw : Bool)
     (parts : Array FStringPart) (litAcc : String) : LexerM (Array FStringPart) := do
   match ← LexerM.peekChar with
   | none =>
@@ -303,16 +310,16 @@ private partial def readFStringBody (quote : Char) (triple : Bool) (_raw : Bool)
                 return parts
               else
                 LexerM.advance
-                readFStringBody quote triple _raw parts (litAcc.push c)
+                readFStringBody quote triple raw parts (litAcc.push c)
             | none =>
               LexerM.advance
-              readFStringBody quote triple _raw parts (litAcc.push c)
+              readFStringBody quote triple raw parts (litAcc.push c)
           else
             LexerM.advance
-            readFStringBody quote triple _raw parts (litAcc.push c)
+            readFStringBody quote triple raw parts (litAcc.push c)
         | none =>
           LexerM.advance
-          readFStringBody quote triple _raw parts (litAcc.push c)
+          readFStringBody quote triple raw parts (litAcc.push c)
       else
         LexerM.advance  -- consume closing quote
         let parts := if litAcc.isEmpty then parts else parts.push (.literal litAcc)
@@ -322,34 +329,35 @@ private partial def readFStringBody (quote : Char) (triple : Bool) (_raw : Bool)
       match ← LexerM.peekAhead 1 with
       | some '{' =>
         LexerM.advance; LexerM.advance
-        readFStringBody quote triple _raw parts (litAcc.push '{')
+        readFStringBody quote triple raw parts (litAcc.push '{')
       | _ =>
         LexerM.advance  -- consume {
         -- Flush any accumulated literal text
         let parts := if litAcc.isEmpty then parts else parts.push (.literal litAcc)
         -- Read expression
-        let (exprSrc, conv) ← readFStringExpr 0 ""
-        let parts := parts.push (.expr exprSrc conv)
-        readFStringBody quote triple _raw parts ""
+        let parts := parts ++ (← readFStringExpr raw 0 "")
+        readFStringBody quote triple raw parts ""
     else if c == '}' then
       -- Check for }} (escaped brace → literal })
       match ← LexerM.peekAhead 1 with
       | some '}' =>
         LexerM.advance; LexerM.advance
-        readFStringBody quote triple _raw parts (litAcc.push '}')
+        readFStringBody quote triple raw parts (litAcc.push '}')
       | _ =>
         LexerM.advance
-        readFStringBody quote triple _raw parts (litAcc.push '}')
+        readFStringBody quote triple raw parts (litAcc.push '}')
     else if c == '\\' then
       LexerM.advance
-      let escaped ← processEscape
-      readFStringBody quote triple _raw parts (litAcc.push escaped)
+      if raw then
+        readFStringBody quote triple raw parts (litAcc.push c)
+      else
+        readFStringBody quote triple raw parts (litAcc ++ (← processEscape))
     else if c == '\n' && !triple then
       let pos ← LexerM.currentPos
       throw (LexError.unterminatedString pos)
     else
       LexerM.advance
-      readFStringBody quote triple _raw parts (litAcc.push c)
+      readFStringBody quote triple raw parts (litAcc.push c)
 
 /-- Lex a string or bytes literal. Called when current position is at a string prefix
     character or quote character. -/

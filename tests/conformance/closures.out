@@ -1,0 +1,13 @@
+2 3 3
+[2, 2, 2]
+10
+(True, True)
+global
+global
+UnboundLocalError cannot access local variable 'zz' where it is not associated with a value
+((1,), {'z': 2}, (1, 3, (), 4, {})) ((1,), {'z': 2}, (1, 2, (3, 4), 5, {'q': 6}))
+[1, 2]
+[0, 1, 2]
+5
+[1, 2] 2
+265252859812191058636308480000000

@@ -1,51 +1,91 @@
-import LeanPython.Interpreter.Eval
-import LeanPython.Parser.Core
+/- Entry points: run a program from source text or from a file. -/
+import LeanPython.VM.Lib
 
 set_option autoImplicit false
 
 namespace LeanPython.Interpreter
 
-open LeanPython.AST (Module)
-open LeanPython.Runtime
-open LeanPython.Interpreter.Eval
-open LeanPython.Parser (parse)
+open LeanPython.VM
 
-/-- Interpret a Python source string.
-    Returns captured output lines on success, or an error message.
-    If `filePath` is provided, the directory containing it is used as a search path
-    for module imports. -/
-def interpret (source : String) (filePath : Option String := none)
-    : IO (Except String (List String)) := do
-  match parse source with
-  | .error e => return (.error s!"SyntaxError: {e}")
-  | .ok (.module stmts) =>
-    -- Compute search paths from file path
-    let searchPaths : Array String := match filePath with
-      | some fp =>
-        let dir := (System.FilePath.mk fp).parent.getD (System.FilePath.mk ".")
-        #[dir.toString]
-      | none => #[]
-    -- Set up initial global scope with __name__ and __file__
-    let mut globalScope : Scope := {}
-    globalScope := globalScope.insert "__name__" (.str "__main__")
-    match filePath with
-    | some fp => globalScope := globalScope.insert "__file__" (.str fp)
-    | none => pure ()
-    let initState : InterpreterState :=
-      { InterpreterState.initial with
-        globalScope    := globalScope
-        searchPaths    := searchPaths
-        currentFile    := filePath
-        currentPackage := none }
-    let result ← (execStmts stmts).run initState
-    match result with
-    | (.ok (), finalState) => return (.ok finalState.output)
-    | (.error (.error e), _) => return (.error (toString e))
-    | (.error (.control (.return_ _)), _) =>
-      return (.error "SyntaxError: 'return' outside function")
-    | (.error (.control .break_), _) =>
-      return (.error "SyntaxError: 'break' outside loop")
-    | (.error (.control .continue_), _) =>
-      return (.error "SyntaxError: 'continue' not properly in loop")
+/-- Forget everything a previous run left behind, keeping loaded library modules. -/
+def reset (path : Array String) (argv : List String) : BaseIO Unit := do
+  curLine.set 0
+  traceback.set #[]
+  curExc.set .none
+  depth.set 0
+  recLimit.set 1000
+  curFrame.set none
+  reprStack.set #[]
+  allClasses.set #[]
+  let lib ← embedded.get
+  let nat ← natives.get
+  modDict sysModules fun d => Dict.ofStrs (d.items.toList.filterMap fun (k, v) => match k with
+    | .str s => if s == "builtins" || nat.contains s || lib.contains s then some (s, v) else none
+    | _ => none)
+  (searchPath.ref (Array Value)).set (path.map .str)
+  modDict builtinsD (·.eraseStr "_")
+  if let some (.module d) := (← rdDict sysModules).getStr? "sys" then
+    if let some (.list r) := (← rdDict d).getStr? "argv" then (r.ref (Array Value)).set (argv.map Value.str).toArray
+
+/-- Run `source` as `__main__`. -/
+def runMain (source : String) (file : String) (argv : List String) : M Unit := do
+  let d ← newModule "__main__" (if file == "<string>" then none else some file) false
+  modDict d (·.setStr "__package__" .none)
+  modDict sysModules (·.setStr "__main__" (.module d))
+  modDict (← match ← importModule "sys" with | .module r => pure r | _ => mkU Dict.empty) (·.setStr "argv" (← mkList (argv.map Value.str).toArray))
+  runModule (← parseCode source file) d
+  atExit
+where
+  atExit : M Unit := do
+    if let some m := (← rdDict sysModules).getStr? "atexit" then discard <| callMeth m "_run_exitfuncs" #[]
+
+def dirOfFile (p : String) : String :=
+  let d := ((System.FilePath.mk p).parent.map (·.toString)).getD "."
+  if d.isEmpty then "." else d
+
+/-- Interpret a Python source string, returning the lines it printed or the error that
+stopped it (`"TypeError: …"`). With `filePath`, its directory is searched for imports. -/
+def interpret (source : String) (filePath : Option String := none) : IO (Except String (List String)) := do
+  reset (filePath.map dirOfFile).toArray [filePath.getD ""]
+  capture.set (some #[])
+  let r ← (runMain source (filePath.getD "<string>") [filePath.getD ""]).toBaseIO
+  let out := ((← capture.get).getD #[]).foldl (· ++ ·) ""
+  capture.set none
+  match r with
+  | .ok _ => return .ok (lines out)
+  | .error e =>
+    caught e
+    match ← (formatExc.headline e).toBaseIO with
+    | .ok m => return .error m
+    | .error _ => return .error "unprintable exception"
+where
+  lines (s : String) : List String :=
+    let l := s.splitOn "\n"
+    if l.getLast? == some "" then l.dropLast else l
+
+/-- Run a program as `python file args…` does; returns the exit status. -/
+def runProgram (source file : String) (path : String) (argv : List String) : IO UInt32 := do
+  reset #[path] argv
+  let r ← (runMain source file argv).toBaseIO
+  let out ← IO.getStdout
+  match r with
+  | .ok _ => out.flush; return 0
+  | .error e =>
+    caught e
+    out.flush
+    if ← isExc e "SystemExit" then
+      match (← excArgs e)[0]?.getD .none with
+      | .none => return 0
+      | .int n => return (n % 256).toNat.toUInt32
+      | .bool b => return if b then 1 else 0
+      | v =>
+        match ← (strV v).toBaseIO with
+        | .ok s => IO.eprintln s
+        | .error _ => pure ()
+        return 1
+    match ← (formatExc e).toBaseIO with
+    | .ok s => IO.eprint s
+    | .error _ => IO.eprintln "unprintable exception"
+    return 1
 
 end LeanPython.Interpreter

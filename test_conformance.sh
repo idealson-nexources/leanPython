@@ -1,0 +1,29 @@
+#!/bin/bash
+# Run tests/conformance/*.py and compare stdout with the output recorded from CPython 3.12.
+# Usage: ./test_conformance.sh [name ...]
+cd "$(dirname "$0")" || exit 1
+BIN="${LEANPYTHON:-.lake/build/bin/leanPython}"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+names=("$@")
+if [ $# -eq 0 ]; then for f in tests/conformance/*.py; do names+=("$(basename "$f" .py)"); done; fi
+
+run() {
+  timeout 60 "$BIN" "tests/conformance/$1.py" > "$2/$1.got" 2> "$2/$1.err"
+  if diff -q "tests/conformance/$1.out" "$2/$1.got" > /dev/null; then echo ok > "$2/$1.res"; fi
+}
+export -f run
+export BIN
+printf '%s\n' "${names[@]}" | xargs -P "$(nproc)" -I{} bash -c 'run "$1" "$2"' _ {} "$TMP"
+
+fail=0
+for n in "${names[@]}"; do
+  if [ -f "$TMP/$n.res" ]; then echo "PASS  $n"; else
+    fail=$((fail + 1))
+    echo "FAIL  $n"
+    diff "tests/conformance/$n.out" "$TMP/$n.got" | head -${LINES_SHOWN:-6} | sed 's/^/      /'
+    tail -${LINES_SHOWN:-4} "$TMP/$n.err" | sed 's/^/      ! /'
+  fi
+done
+echo "$((${#names[@]} - fail)) passed, $fail failed"
+[ $fail -eq 0 ]

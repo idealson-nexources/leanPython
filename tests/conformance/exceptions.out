@@ -1,0 +1,36 @@
+Sub 42 bad ('bad',) Sub('bad')
+<class 'KeyError'> KeyError('k') 'k'
+division by zero ('division by zero',)
+ValueError('a') True
+fin
+try
+0
+f 0
+f 1
+2
+f 2
+else
+else
+finally
+('x', 1) ('x', 1)
+enter
+exit KeyError 'q'
+after
+enter
+exit KeyError 'q'
+prop 'q'
+reraised orig
+True True True
+invalid literal for int() with base 10: 'abc'
+pop from empty list
+list index out of range
+can only concatenate str (not "int") to str
+'NoneType' object has no attribute 'foo'
+name 'undefined' is not defined
+msg
+ValueError('held') ('held',) True
+ve (ValueError(1),)
+te (TypeError(2),)
+KeyError()
+ValueError (<class 'ValueError'>, <class 'Exception'>, <class 'BaseException'>, <class 'object'>)
+['note']

@@ -19,70 +19,39 @@ partial def attachDecorators (stmt : Stmt) (decorators : List Expr) : Stmt :=
   | .classDef (.mk n bs kw b _ s) => .classDef (.mk n bs kw b decorators s)
   | other => other
 
-/-- Parse a single function parameter: `name [: annotation] [= default]`. -/
-partial def parseParam : ParserM (Arg × Option Expr) := do
-  let (n, sp) ← parseName
-  let ann ← if ← isDelimiter .colon then do
-               discard advance
-               some <$> parseExpression
-             else pure none
-  let default_ ← if ← isOperator .equal then do
-                    discard advance
-                    some <$> parseExpression
-                  else pure none
-  return (Arg.mk n ann sp, default_)
-
 /-- Parse function parameters between parentheses. -/
 partial def parseFuncParams : ParserM Arguments := do
   discard (expectDelimiter .lpar)
-  if ← isDelimiter .rpar then
-    discard advance
-    return Arguments.empty
-  let mut args : List Arg := []
-  let mut defaults : List Expr := []
-  let mut varArg : Option Arg := none
-  let mut kwOnly : List Arg := []
-  let mut kwDefaults : List (Option Expr) := []
-  let mut kwArg : Option Arg := none
-  let mut seenStar := false
-  let mut first := true
-  while true do
-    if !first then
-      if ← isDelimiter .comma then discard advance else break
-    first := false
-    if ← isDelimiter .rpar then break
-    -- `*` or `*name`
-    if ← isOperator .star then
-      discard advance
-      seenStar := true
-      if ← isName then
-        let (n, sp) ← parseName
-        let ann ← if ← isDelimiter .colon then do
-                     discard advance; some <$> parseExpression
-                   else pure none
-        varArg := some (Arg.mk n ann sp)
-      continue
-    -- `**name`
-    if ← isOperator .doubleStar then
-      discard advance
-      let (n, sp) ← parseName
-      let ann ← if ← isDelimiter .colon then do
-                   discard advance; some <$> parseExpression
-                 else pure none
-      kwArg := some (Arg.mk n ann sp)
-      continue
-    -- Regular parameter
-    let (param, default_) ← parseParam
-    if seenStar then
-      kwOnly := kwOnly ++ [param]
-      kwDefaults := kwDefaults ++ [default_]
-    else
-      args := args ++ [param]
-      match default_ with
-      | some d => defaults := defaults ++ [d]
-      | none => pure ()
+  let a ← parseParams true (isDelimiter .rpar)
   discard (expectDelimiter .rpar)
-  return Arguments.mk [] args varArg kwOnly kwDefaults kwArg defaults
+  return a
+
+/-- Parse optional PEP 695 type parameters into assignments creating them, e.g.
+`[T: int, *Ts, **P]` becomes `T = __typeparam__("T")` and so on. -/
+partial def parseTypeParams : ParserM (List String × List Stmt) := do
+  if !(← isDelimiter .lsqb) then return ([], [])
+  discard advance
+  let mut names : List String := []
+  let mut out : List Stmt := []
+  while !(← isDelimiter .rsqb) do
+    let start ← currentSpan
+    let one ← isOperator .star
+    let two ← isOperator .doubleStar
+    let kind : Int := if one then 1 else if two then 2 else 0
+    if kind > 0 then discard advance
+    let (n, sp) ← parseName
+    if ← isDelimiter .colon then
+      discard advance
+      discard parseExpression
+    if ← isOperator .equal then
+      discard advance
+      discard parseExpression
+    names := names ++ [n]
+    out := out ++ [.assign [.name n sp] (.call (.name "__typeparam__" sp)
+      [.constant (.string n) sp, .constant (.int kind) sp] [] sp) (← spanFrom start)]
+    if ← isDelimiter .comma then discard advance else break
+  discard (expectDelimiter .rsqb)
+  return (names, out)
 
 /-- Parse a dotted name like `a.b.c`. -/
 partial def parseDottedName : ParserM String := do
@@ -153,17 +122,17 @@ partial def parseStmtLine : ParserM (List Stmt) := do
   | some (.keyword .for_)      => return [← parseFor]
   | some (.keyword .try_)      => return [← parseTry]
   | some (.keyword .with_)     => return [← parseWith]
-  | some (.keyword .def_)      => return [← parseFunctionDef false]
-  | some (.keyword .class_)    => return [← parseClassDef false]
-  | some (.keyword .async)     => return [← parseAsync]
-  | some (.operator .at)       => return [← parseDecorated]
+  | some (.keyword .def_)      => parseFunctionDef false
+  | some (.keyword .class_)    => parseClassDef false
+  | some (.keyword .async)     => parseAsync
+  | some (.operator .at)       => parseDecorated
   | some (.name "match") =>
-    match ← attempt parseMatchStmt with
-    | some s => return [s]
+    match ← attempt parseMatchHeader with
+    | some (start, subject) => return [← parseMatchBody start subject]
     | none => parseSimpleStmts
   | some (.name "type") =>
     match ← attempt parseTypeAliasStmt with
-    | some s => return [s]
+    | some s => return s
     | none => parseSimpleStmts
   | _ => parseSimpleStmts
 
@@ -176,6 +145,11 @@ partial def parseSimpleStmts : ParserM (List Stmt) := do
     if (← isNewline) || (← isEndmarker) then break
     stmts := stmts ++ [← parseSimpleStmt]
   if ← isNewline then discard advance
+  else match ← peek with
+    | none => pure ()
+    | some t => match t.kind with
+      | .endmarker | .dedent => pure ()
+      | k => throw (.unexpectedToken k t.span.start "invalid syntax")
   return stmts
 
 -- ## Simple statements
@@ -195,9 +169,6 @@ partial def parseSimpleStmt : ParserM Stmt := do
   | some (.keyword .del)     => parseDel
   | some (.keyword .import_) => parseImport
   | some (.keyword .from_)   => parseFromImport
-  | some (.keyword .yield_)  => do
-    let e ← parseExpression
-    return .expr e (← spanFrom start)
   | _ => parseExprOrAssign
 
 /-- Parse `return [expr]`. -/
@@ -302,12 +273,10 @@ partial def parseFromImport : ParserM Stmt := do
 /-- Parse expression statement, or assignment/augmented assignment. -/
 partial def parseExprOrAssign : ParserM Stmt := do
   let start ← currentSpan
-  let lhs ← parseTestListStarExprItem
-  match ← tryAugAssignOp with
-  | some op =>
+  let lhs ← parseExpressionList
+  if let some op ← tryAugAssignOp then
     let rhs ← parseExpressionList
     return .augAssign lhs op rhs (← spanFrom start)
-  | none => pure ()
   if ← isDelimiter .colon then
     discard advance
     let ann ← parseExpression
@@ -316,29 +285,14 @@ partial def parseExprOrAssign : ParserM Stmt := do
                  some <$> parseExpressionList
                else pure none
     return .annAssign lhs ann val true (← spanFrom start)
-  if ← isOperator .equal then
-    let mut targets := [lhs]
-    while (← isOperator .equal) do
-      discard advance
-      let next ← parseExpressionList
-      targets := targets ++ [next]
-    match targets.reverse with
-    | val :: revTargets =>
-      return .assign revTargets.reverse val (← spanFrom start)
-    | [] => throw (.invalidSyntax "empty assignment" (← spanFrom start))
-  if ← isDelimiter .comma then
-    let mut items := [lhs]
-    while (← isDelimiter .comma) do
-      discard advance
-      if (← isNewline) || (← isEndmarker) || (← isDelimiter .semi) then break
-      items := items ++ [← parseTestListStarExprItem]
-    let tupleExpr := Expr.tuple items (← spanFrom start)
-    if ← isOperator .equal then
-      discard advance
-      let val ← parseExpressionList
-      return .assign [tupleExpr] val (← spanFrom start)
-    return .expr tupleExpr (← spanFrom start)
-  return .expr lhs (← spanFrom start)
+  let mut targets : List Expr := []
+  let mut last := lhs
+  while (← isOperator .equal) do
+    discard advance
+    targets := targets ++ [last]
+    last ← parseExpressionList
+  if targets.isEmpty then return .expr last (← spanFrom start)
+  return .assign targets last (← spanFrom start)
 
 -- ## Compound statements
 
@@ -408,17 +362,33 @@ partial def parseFor : ParserM Stmt := do
 partial def parseWith : ParserM Stmt := do
   let start ← currentSpan
   discard (expectKeyword .with_)
-  let items ← sepBy1 parseWithItem (discard (expectDelimiter .comma))
-  discard (expectDelimiter .colon)
+  let items ← parseWithItems
   let body ← parseBlock
   return .with_ items body (← spanFrom start)
+
+/-- Parse with items through the colon, allowing a parenthesized list. -/
+partial def parseWithItems : ParserM (List WithItem) := do
+  let paren ← attempt do
+    discard (expectDelimiter .lpar)
+    let mut items := [← parseWithItem]
+    while (← isDelimiter .comma) do
+      discard advance
+      if ← isDelimiter .rpar then break
+      items := items ++ [← parseWithItem]
+    discard (expectDelimiter .rpar)
+    discard (expectDelimiter .colon)
+    return items
+  if let some items := paren then return items
+  let items ← sepBy1 parseWithItem (discard (expectDelimiter .comma))
+  discard (expectDelimiter .colon)
+  return items
 
 /-- Parse a single with item: `expr [as target]`. -/
 partial def parseWithItem : ParserM WithItem := do
   let ctx ← parseExpression
   let vars ← if ← isKeyword .as_ then do
                 discard advance
-                some <$> parseTargetList
+                some <$> parseStarTarget
               else pure none
   return { contextExpr := ctx, optionalVars := vars }
 
@@ -429,6 +399,10 @@ partial def parseTry : ParserM Stmt := do
   discard (expectDelimiter .colon)
   let body ← parseBlock
   let mut handlers : List ExceptHandler := []
+  let st ← get
+  let starred : Bool := match st.tokens[st.pos + 1]? with
+    | some t => t.kind == .operator .star
+    | none => false
   while (← isKeyword .except_) do
     handlers := handlers ++ [← parseExceptHandler]
   let orelse ← if ← isKeyword .else_ then do
@@ -441,6 +415,7 @@ partial def parseTry : ParserM Stmt := do
                     discard (expectDelimiter .colon)
                     parseBlock
                   else pure []
+  if starred == true then return .tryStar_ body handlers orelse finally_ (← spanFrom start)
   return .try_ body handlers orelse finally_ (← spanFrom start)
 
 /-- Parse `except [Type [as name]]: block`. -/
@@ -463,10 +438,11 @@ partial def parseExceptHandler : ParserM ExceptHandler := do
   return ExceptHandler.mk (some excType) name body (← spanFrom start)
 
 /-- Parse function definition: `def name(params) [-> type]: block`. -/
-partial def parseFunctionDef (isAsync : Bool) : ParserM Stmt := do
+partial def parseFunctionDef (isAsync : Bool) : ParserM (List Stmt) := do
   let start ← currentSpan
   discard (expectKeyword .def_)
   let (name, _) ← parseName
+  let (_, tps) ← parseTypeParams
   let args ← parseFuncParams
   let returns ← if ← isOperator .rarrow then do
                    discard advance
@@ -475,14 +451,14 @@ partial def parseFunctionDef (isAsync : Bool) : ParserM Stmt := do
   discard (expectDelimiter .colon)
   let body ← parseBlock
   let fd := FunctionDef.mk name args body [] returns (← spanFrom start)
-  if isAsync then return .asyncFunctionDef fd
-  return .functionDef fd
+  return tps ++ [if isAsync then .asyncFunctionDef fd else .functionDef fd]
 
 /-- Parse class definition: `class Name[(bases)]: block`. -/
-partial def parseClassDef (_isAsync : Bool) : ParserM Stmt := do
+partial def parseClassDef (_isAsync : Bool) : ParserM (List Stmt) := do
   let start ← currentSpan
   discard (expectKeyword .class_)
   let (name, _) ← parseName
+  let (tpNames, tps) ← parseTypeParams
   let mut bases : List Expr := []
   let mut keywords : List CallKeyword := []
   if ← isDelimiter .lpar then
@@ -494,10 +470,13 @@ partial def parseClassDef (_isAsync : Bool) : ParserM Stmt := do
     discard (expectDelimiter .rpar)
   discard (expectDelimiter .colon)
   let body ← parseBlock
-  return .classDef (ClassDef.mk name bases keywords body [] (← spanFrom start))
+  let sp ← spanFrom start
+  if !tpNames.isEmpty then
+    bases := bases ++ [.call (.name "__generic__" sp) (tpNames.map fun n => .name n sp) [] sp]
+  return tps ++ [.classDef (ClassDef.mk name bases keywords body [] sp)]
 
 /-- Parse `async def/for/with`. -/
-partial def parseAsync : ParserM Stmt := do
+partial def parseAsync : ParserM (List Stmt) := do
   discard (expectKeyword .async)
   match ← peekKind with
   | some (.keyword .def_) => parseFunctionDef true
@@ -512,14 +491,13 @@ partial def parseAsync : ParserM Stmt := do
     let orelse ← if ← isKeyword .else_ then do
                     discard advance; discard (expectDelimiter .colon); parseBlock
                   else pure []
-    return .asyncFor target iter body orelse (← spanFrom start)
+    return [.asyncFor target iter body orelse (← spanFrom start)]
   | some (.keyword .with_) =>
     let start ← currentSpan
     discard (expectKeyword .with_)
-    let items ← sepBy1 parseWithItem (discard (expectDelimiter .comma))
-    discard (expectDelimiter .colon)
+    let items ← parseWithItems
     let body ← parseBlock
-    return .asyncWith items body (← spanFrom start)
+    return [.asyncWith items body (← spanFrom start)]
   | _ =>
     let tok ← match ← peek with
       | some t => pure t
@@ -527,7 +505,7 @@ partial def parseAsync : ParserM Stmt := do
     throw (.expectedToken "def/for/with after async" tok.kind tok.span.start)
 
 /-- Parse `@decorator` before def/class. -/
-partial def parseDecorated : ParserM Stmt := do
+partial def parseDecorated : ParserM (List Stmt) := do
   let mut decorators : List Expr := []
   while (← isOperator .at) do
     discard advance
@@ -536,14 +514,14 @@ partial def parseDecorated : ParserM Stmt := do
   match ← peekKind with
   | some (.keyword .def_) =>
     let stmt ← parseFunctionDef false
-    return attachDecorators stmt decorators
+    return stmt.map (attachDecorators · decorators)
   | some (.keyword .class_) =>
     let stmt ← parseClassDef false
-    return attachDecorators stmt decorators
+    return stmt.map (attachDecorators · decorators)
   | some (.keyword .async) =>
     discard advance
     let stmt ← parseFunctionDef true
-    return attachDecorators stmt decorators
+    return stmt.map (attachDecorators · decorators)
   | _ =>
     let tok ← match ← peek with
       | some t => pure t
@@ -552,69 +530,106 @@ partial def parseDecorated : ParserM Stmt := do
 
 -- ## Match/case (structural pattern matching)
 
-/-- Parse a match pattern: wildcard, class, value, or capture. -/
-partial def parseMatchPattern : ParserM MatchPattern := do
-  match ← peekKind with
-  | some (.name "_") =>
+/-- Parse a top-level case pattern, where a bare comma makes a sequence. -/
+partial def parseCasePattern : ParserM MatchPattern := do
+  let first ← parseMatchPattern
+  if !(← isDelimiter .comma) then
+    return match first with
+      | .matchStar _ => .matchSequence [first]
+      | p => p
+  let mut items := [first]
+  while (← isDelimiter .comma) do
     discard advance
-    return .matchWildcard
+    if (← isDelimiter .colon) || (← isKeyword .if_) then break
+    items := items ++ [← parseMatchPattern]
+  return .matchSequence items
+
+/-- Parse `pattern | pattern ... [as name]`, or `*name`. -/
+partial def parseMatchPattern : ParserM MatchPattern := do
+  if ← isOperator .star then
+    discard advance
+    let (n, _) ← parseName
+    return .matchStar (if n == "_" then none else some n)
+  let first ← parseClosedPattern
+  let mut alts := [first]
+  while (← isOperator .vbar) do
+    discard advance
+    alts := alts ++ [← parseClosedPattern]
+  let p := if alts.length == 1 then first else .matchOr alts
+  if ← isKeyword .as_ then
+    discard advance
+    let (n, _) ← parseName
+    return .matchCapture n (some p)
+  return p
+
+/-- Parse comma-separated patterns up to a closing delimiter, which is consumed.
+Also tells whether a comma was seen. -/
+partial def parsePatternSeq (close : Delimiter) : ParserM (List MatchPattern × Bool) := do
+  let mut items : List MatchPattern := []
+  let mut comma := false
+  while !(← isDelimiter close) do
+    items := items ++ [← parseMatchPattern]
+    if ← isDelimiter .comma then discard advance; comma := true else break
+  discard (expectDelimiter close)
+  return (items, comma)
+
+/-- Parse a pattern without `|` or `as`. -/
+partial def parseClosedPattern : ParserM MatchPattern := do
+  let start ← currentSpan
+  match ← peekKind with
+  | some (.name "_") => discard advance; return .matchWildcard
   | some (.name n) =>
     discard advance
-    -- Build dotted name chain for value patterns like Enum.VAL
-    let mut expr := Expr.name n (← spanFrom (← currentSpan))
-    let start ← currentSpan
+    let mut expr := Expr.name n start
+    let mut dotted := false
     while (← isDelimiter .dot) do
       discard advance
+      dotted := true
       let (attr, _) ← parseName
       expr := Expr.attribute expr attr (← spanFrom start)
-    -- Check if class pattern: Name(...) or Name.attr(...)
     if ← isDelimiter .lpar then
       discard advance
-      let cls := expr
+      let mut pos : List MatchPattern := []
       let mut kwNames : List String := []
       let mut kwPats : List MatchPattern := []
-      if !(← isDelimiter .rpar) then
-        -- Parse keyword patterns: name=pattern, name=pattern, ...
-        let mut first := true
-        while true do
-          if !first then
-            if ← isDelimiter .comma then discard advance else break
-          first := false
-          if ← isDelimiter .rpar then break
-          let (kwName, _) ← parseName
+      while !(← isDelimiter .rpar) do
+        let kw ← attempt do
+          let (k, _) ← parseName
           discard (expectOperator .equal)
-          let pat ← parseMatchPattern
-          kwNames := kwNames ++ [kwName]
-          kwPats := kwPats ++ [pat]
+          return k
+        let pat ← parseMatchPattern
+        match kw with
+        | some k => kwNames := kwNames ++ [k]; kwPats := kwPats ++ [pat]
+        | none => pos := pos ++ [pat]
+        if ← isDelimiter .comma then discard advance else break
       discard (expectDelimiter .rpar)
-      return .matchClass cls kwNames kwPats
-    -- Bare name — capture pattern
-    if !(← isDelimiter .dot) then
-      match expr with
-      | .name nm _ => return .matchCapture nm none
-      | _ => pure ()
-    -- Dotted name — value pattern
-    return .matchValue expr
-  | some (.integer _) | some (.float_ _) | some (.string _) =>
-    let e ← parseExpression
-    return .matchValue e
-  | some (.keyword .none_) =>
+      return .matchClass expr pos kwNames kwPats
+    return if dotted then .matchValue expr else .matchCapture n none
+  | some (.delimiter .lsqb) =>
     discard advance
-    let sp ← spanFrom (← currentSpan)
-    return .matchValue (.constant .none_ sp)
-  | some (.keyword .true_) =>
+    return .matchSequence (← parsePatternSeq .rsqb).1
+  | some (.delimiter .lpar) =>
     discard advance
-    let sp ← spanFrom (← currentSpan)
-    return .matchValue (.constant .true_ sp)
-  | some (.keyword .false_) =>
+    match ← parsePatternSeq .rpar with
+    | ([p], false) => return p
+    | (ps, _) => return .matchSequence ps
+  | some (.delimiter .lbrace) =>
     discard advance
-    let sp ← spanFrom (← currentSpan)
-    return .matchValue (.constant .false_ sp)
-  | _ =>
-    let tok ← match ← peek with
-      | some t => pure t
-      | none => throw (.unexpectedEOF "expected match pattern")
-    throw (.expectedToken "match pattern" tok.kind tok.span.start)
+    let mut keys : List Expr := []
+    let mut pats : List MatchPattern := []
+    let mut rest : Option String := none
+    while !(← isDelimiter .rbrace) do
+      if ← isOperator .doubleStar then
+        discard advance
+        rest := some (← parseName).1
+      else
+        keys := keys ++ [← parseSum]
+        discard (expectDelimiter .colon)
+        pats := pats ++ [← parseMatchPattern]
+      if ← isDelimiter .comma then discard advance else break
+    discard (expectDelimiter .rbrace)
+    return .matchMapping keys pats rest
+  | _ => return .matchValue (← parseSum)
 
 /-- Parse a single `case pattern [if guard]: block`. -/
 partial def parseCaseClause : ParserM MatchCase := do
@@ -627,7 +642,7 @@ partial def parseCaseClause : ParserM MatchCase := do
       | some t => pure t
       | none => throw (.unexpectedEOF "expected 'case'")
     throw (.expectedToken "'case'" tok.kind tok.span.start)
-  let pat ← parseMatchPattern
+  let pat ← parseCasePattern
   let guard ← if ← isKeyword .if_ then do
                  discard advance
                  some <$> parseExpression
@@ -637,23 +652,28 @@ partial def parseCaseClause : ParserM MatchCase := do
   return MatchCase.mk pat guard body (← spanFrom start)
 
 /-- Parse `type <name> = <expr>` (PEP 695 type alias, soft keyword). -/
-partial def parseTypeAliasStmt : ParserM Stmt := do
+partial def parseTypeAliasStmt : ParserM (List Stmt) := do
   let start ← currentSpan
   discard advance  -- consume soft keyword "type"
   let (name, _) ← parseName
+  let (_, tps) ← parseTypeParams
   discard (expectOperator .equal)
   let value ← parseExpression
-  return .typeAlias name value (← spanFrom start)
+  return tps ++ [.typeAlias name value (← spanFrom start)]
 
-/-- Parse `match subject: NEWLINE INDENT case+ DEDENT`. -/
-partial def parseMatchStmt : ParserM Stmt := do
+/-- Parse `match subject: NEWLINE INDENT`; failure means `match` is an ordinary name. -/
+partial def parseMatchHeader : ParserM (SourceSpan × Expr) := do
   let start ← currentSpan
   -- Consume the soft keyword `match` (already verified as .name "match" by caller)
   discard advance
-  let subject ← parseExpression
+  let subject ← parseExpressionList
   discard (expectDelimiter .colon)
   discard expectNewline
   discard expectIndent
+  return (start, subject)
+
+/-- Parse `case+ DEDENT`. -/
+partial def parseMatchBody (start : SourceSpan) (subject : Expr) : ParserM Stmt := do
   let mut cases : List MatchCase := []
   while true do
     match ← peekKind with

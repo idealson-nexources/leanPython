@@ -5,6 +5,19 @@ testDriver = "LeanPythonTest"
 
 [[lean_lib]]
 name = "LeanPython"
+precompileModules = true
+
+# Standard library modules written in Python, embedded at compile time.
+[[input_dir]]
+name = "pythonSources"
+path = "PythonLib/src"
+filter = { path = { endsWith = ".py" } }
+text = true
+
+[[lean_lib]]
+name = "PythonLib"
+needs = ["pythonSources"]
+precompileModules = true
 
 [[lean_lib]]
 name = "LeanPythonTest"

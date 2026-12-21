@@ -35,7 +35,8 @@ instance : Repr ByteArray where
 /-- A part of an f-string: either literal text or an expression with optional conversion. -/
 inductive FStringPart where
   | literal : String → FStringPart
-  | expr    : String → Option Char → FStringPart  -- expression source, conversion flag (!r !s !a)
+  /-- Expression source, conversion flag (`!r !s !a`), format spec (itself an f-string body). -/
+  | expr    : String → Option Char → Option (Array FStringPart) → FStringPart
   deriving Repr, BEq
 
 /-- Python token kind. -/

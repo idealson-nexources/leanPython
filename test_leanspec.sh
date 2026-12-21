@@ -111,8 +111,8 @@ from lean_spec.types.ssz_base import SSZType, SSZModel
 print(type(SSZType).__name__)
 print(type(SSZModel).__name__)
 EOF
-run_test "SSZType + SSZModel classes" "$DIR" "main.py" "type
-type"
+run_test "SSZType + SSZModel classes" "$DIR" "main.py" "ABCMeta
+ModelMetaclass"
 
 # ============================================================
 echo "=== Tier 3: uint.py (BaseUint, Uint64) ==="
@@ -1057,11 +1057,11 @@ class BlockLookup:
     """Stub — real version inherits from dict[Bytes32, Block]."""
     pass
 
-class AggregatedAttestations(SSZList):
+class AggregatedAttestations(SSZList[AggregatedAttestation]):
     """List of aggregated attestations included in a block."""
     LIMIT = int(VALIDATOR_REGISTRY_LIMIT)
 
-class AttestationSignatures(SSZList):
+class AttestationSignatures(SSZList[AggregatedSignatureProof]):
     """List of per-attestation aggregated signature proofs."""
     LIMIT = int(VALIDATOR_REGISTRY_LIMIT)
 TYPESEOF

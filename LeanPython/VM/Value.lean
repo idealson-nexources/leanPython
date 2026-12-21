@@ -1,0 +1,425 @@
+/-
+Runtime values.
+
+Mutable objects are real references. Lean's kernel rejects `IO.Ref (… Value …)` inside
+`inductive Value`, so constructors carry the untyped handle that `IO.Ref` itself wraps
+(`ST.RefPointed.type`); `U.ref α` puts the type back. Every constructor below documents
+its payload type: reading a handle at another type is a bug.
+-/
+set_option autoImplicit false
+
+namespace LeanPython.VM
+
+/-- Untyped handle to a mutable cell. -/
+abbrev U : Type := ST.RefPointed.type
+instance : Nonempty U := ST.RefPointed.property
+
+/-- View a handle as a typed reference. -/
+@[inline] def U.ref (α : Type) [h : Nonempty α] (u : U) : IO.Ref α := ⟨u, h⟩
+
+/-- Address of a handle; stable for the lifetime of the object, so usable as `id()`. -/
+unsafe def U.addrImpl (u : U) : USize := ptrAddrUnsafe u
+@[implemented_by U.addrImpl] opaque U.addr (u : U) : USize
+
+@[inline] def mkU {α : Type} (a : α) : BaseIO U := do return (← IO.mkRef a).ref
+
+inductive Value where
+  /-- Unassigned local slot / deleted dict entry. Never visible to Python code. -/
+  | unbound
+  /-- Deleted marker in set tables. Never visible to Python code. -/
+  | dummy
+  | none
+  | bool (b : Bool)
+  | int (n : Int)
+  | float (f : Float)
+  | complex (re im : Float)
+  | str (s : String)
+  | bytes (b : ByteArray)
+  | ellipsis
+  | notImpl
+  | tuple (a : Array Value)
+  /-- `Array Value` -/
+  | list (r : U)
+  /-- `Dict` -/
+  | dict (r : U)
+  /-- `PSet` -/
+  | set (r : U)
+  /-- `PSet` -/
+  | fset (r : U)
+  /-- `ByteArray` -/
+  | bytearray (r : U)
+  | mview (v : Value)
+  | slice (a b c : Value)
+  | range (start stop step : Int)
+  /-- `ClassData` -/
+  | cls (r : U)
+  /-- Instance: class, `Dict` of attributes, underlying builtin value or `unbound`. -/
+  | obj (c : Value) (attrs : U) (prim : Value)
+  /-- `FuncData` -/
+  | func (r : U)
+  /-- Native function (`Fn`); `binds` tells whether it becomes a method on instances. -/
+  | bi (name : String) (binds : Bool) (f : U)
+  | meth (self f : Value)
+  /-- Closure cell (`Value`). Only found in frame slots. -/
+  | cell (r : U)
+  /-- Native iterator (`Iter`), with its Python type name. -/
+  | iter (kind : String) (r : U)
+  /-- Generator or coroutine (`GenState`); kind 0 generator, 1 coroutine, 2 async generator. -/
+  | gen (kind : Nat) (r : U)
+  /-- Module, as its namespace `Dict`. -/
+  | module (r : U)
+  | prop (fget fset fdel : Value)
+  | staticm (f : Value)
+  | classm (f : Value)
+  /-- Dict view: 0 keys, 1 values, 2 items. -/
+  | dview (kind : Nat) (r : U)
+  | super (cls self : Value)
+  deriving Nonempty
+
+instance : Inhabited Value := ⟨.none⟩
+
+/-- Interpreter monad: errors are Python exception instances. -/
+abbrev M := EIO Value
+abbrev Kw := Array (String × Value)
+abbrev Fn := Array Value → Kw → M Value
+
+instance {α : Type} : Inhabited (M α) := ⟨throw .none⟩
+
+-- ============================================================
+-- Hashing (CPython-compatible for numbers and tuples)
+-- ============================================================
+
+/-- CPython reduces numeric hashes modulo the Mersenne prime 2^61 - 1. -/
+def hashModulus : Nat := 2305843009213693951
+
+def intToU64 (n : Int) : UInt64 := n.toInt64.toUInt64
+
+@[inline] def hashInt (n : Int) : UInt64 :=
+  let m := n.natAbs % hashModulus
+  let r : Int := if n < 0 then -(m : Int) else m
+  intToU64 (if r == -1 then -2 else r)
+
+/-- Exact rational value `m * 2^e` of a finite float. -/
+def floatParts (f : Float) : Bool × Nat × Int :=
+  let b := f.toBits.toNat
+  let neg := b >>> 63 == 1
+  let ex := (b >>> 52) &&& 0x7FF
+  let man := b &&& 0xFFFFFFFFFFFFF
+  if ex == 0 then (neg, man, -1074) else (neg, man ||| 0x10000000000000, (ex : Int) - 1075)
+
+def powMod (b e m : Nat) : Nat := Id.run do
+  let mut r := 1 % m
+  let mut b := b % m
+  let mut e := e
+  while e > 0 do
+    if e % 2 == 1 then r := r * b % m
+    b := b * b % m
+    e := e / 2
+  return r
+
+def hashFloat (f : Float) : UInt64 :=
+  if f.isNaN then 0
+  else if f.isInf then (if f > 0 then 314159 else intToU64 (-314159))
+  else
+    let (neg, m, e) := floatParts f
+    let p := hashModulus
+    -- 2 has order 61 modulo 2^61 - 1
+    let r := m % p * powMod 2 (e % 61).toNat p % p
+    let r : Int := if neg then -(r : Int) else r
+    intToU64 (if r == -1 then -2 else r)
+
+def hashStr (s : String) : UInt64 := hash s
+
+/-- CPython's tuple hash (xxHash-derived). -/
+def hashTupleOf (hs : Array UInt64) : UInt64 := Id.run do
+  let mut acc : UInt64 := 2870177450012600261
+  for h in hs do
+    acc := acc + h * 14029467366897019727
+    acc := (acc <<< 31) ||| (acc >>> 33)
+    acc := acc * 11400714785074694791
+  acc := acc + ((UInt64.ofNat hs.size) ^^^ (2870177450012600261 ^^^ 3527539))
+  return if acc == 0xFFFFFFFFFFFFFFFF then 1546275796 else acc
+
+/-- Key equality decidable without running Python code; `none` if user code may be needed. -/
+@[inline] def keyEqFast : Value → Value → Option Bool
+  | .str a, .str b => some (a == b)
+  | .int a, .int b => some (a == b)
+  | .none, .none => some true
+  | .bytes a, .bytes b => some (a == b)
+  | .str _, .int _ | .int _, .str _ => some false
+  | _, _ => Option.none
+
+-- ============================================================
+-- Dict: insertion-ordered hash table
+-- ============================================================
+
+structure Entry where
+  h : UInt64
+  k : Value
+  v : Value
+
+instance : Inhabited Entry := ⟨⟨0, .unbound, .unbound⟩⟩
+
+/-- `idx` is an open-addressing table of entry positions + 1 (0 = free); it is empty while
+the dict is small, where a linear scan over hashes is faster. Deleted entries keep their
+hash and position with key `unbound` until the next rebuild. -/
+structure Dict where
+  entries : Array Entry
+  idx : Array Nat
+  live : Nat
+
+namespace Dict
+def empty : Dict := ⟨#[], #[], 0⟩
+instance : Inhabited Dict := ⟨empty⟩
+
+private def smallMax : Nat := 8
+
+@[inline] private def mix (h : UInt64) : UInt64 := h ^^^ (h >>> 17) ^^^ (h >>> 37)
+
+private partial def freeSlot (idx : Array Nat) (mask i : Nat) : Nat :=
+  if idx[i]! == 0 then i else freeSlot idx mask ((i + 1) &&& mask)
+
+private def rebuild (d : Dict) : Dict := Id.run do
+  let es := if d.live == d.entries.size then d.entries
+            else d.entries.filter fun e => match e.k with | .unbound => false | _ => true
+  if es.size ≤ smallMax then return ⟨es, #[], es.size⟩
+  let mut cap := 32
+  while cap < es.size * 3 do cap := cap * 2
+  let mut idx := Array.replicate cap 0
+  for i in [0:es.size] do
+    let s := freeSlot idx (cap - 1) ((mix es[i]!.h).toNat &&& (cap - 1))
+    idx := idx.set! s (i + 1)
+  return ⟨es, idx, es.size⟩
+
+/-- Position of string key `s`. Never runs user code: keys of other kinds are unequal to a
+plain string unless they are str-subclass instances, handled through `unb`. -/
+partial def findStr (d : Dict) (h : UInt64) (s : String) : Option Nat :=
+  if d.idx.isEmpty then scan 0 else
+    let mask := d.idx.size - 1
+    probe mask ((mix h).toNat &&& mask)
+where
+  hit (e : Entry) : Bool := e.h == h && match e.k with
+    | .str t => t == s
+    | .obj _ _ (.str t) => t == s
+    | _ => false
+  scan (i : Nat) : Option Nat :=
+    if i < d.entries.size then (if hit d.entries[i]! then some i else scan (i + 1)) else Option.none
+  probe (mask i : Nat) : Option Nat :=
+    match d.idx[i]! with
+    | 0 => Option.none
+    | p + 1 => if hit d.entries[p]! then some p else probe mask ((i + 1) &&& mask)
+
+partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) :=
+  match k with
+  | .str s => pure (d.findStr h s)
+  | _ =>
+    if d.idx.isEmpty then scan 0 else
+      let mask := d.idx.size - 1
+      probe mask ((mix h).toNat &&& mask)
+where
+  hit (e : Entry) : M Bool :=
+    if e.h != h then pure false else
+    match e.k with
+    | .unbound => pure false
+    | ek => match keyEqFast ek k with
+      | some b => pure b
+      | Option.none => eq ek k
+  scan (i : Nat) : M (Option Nat) := do
+    if i < d.entries.size then
+      if ← hit d.entries[i]! then return some i else scan (i + 1)
+    else return Option.none
+  probe (mask i : Nat) : M (Option Nat) := do
+    match d.idx[i]! with
+    | 0 => return Option.none
+    | p + 1 => if ← hit d.entries[p]! then return some p else probe mask ((i + 1) &&& mask)
+
+/-- Append a key known to be absent. -/
+def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
+  let ⟨es, idx, live⟩ := d
+  let n := es.size
+  if idx.isEmpty then
+    let d := ⟨es.push ⟨h, k, v⟩, idx, live + 1⟩
+    if n < smallMax then d else rebuild d
+  else if (n + 1) * 2 > idx.size then
+    rebuild ⟨es.push ⟨h, k, v⟩, idx, live + 1⟩
+  else
+    let mask := idx.size - 1
+    let s := freeSlot idx mask ((mix h).toNat &&& mask)
+    ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1⟩
+
+def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
+  let ⟨es, idx, live⟩ := d
+  ⟨es.modify i fun e => { e with v := v }, idx, live⟩
+
+def eraseAt (d : Dict) (i : Nat) : Dict :=
+  let ⟨es, idx, live⟩ := d
+  let d := ⟨es.modify i fun e => { e with k := .unbound, v := .unbound }, idx, live - 1⟩
+  if d.entries.size > 2 * d.live + 8 then rebuild d else d
+
+@[inline] def getStr? (d : Dict) (s : String) : Option Value :=
+  match d.findStr (hashStr s) s with
+  | some i => some d.entries[i]!.v
+  | Option.none => Option.none
+
+def setStr (d : Dict) (s : String) (v : Value) : Dict :=
+  let h := hashStr s
+  match d.findStr h s with
+  | some i => d.setAt i v
+  | Option.none => d.push h (.str s) v
+
+def eraseStr (d : Dict) (s : String) : Dict :=
+  match d.findStr (hashStr s) s with
+  | some i => d.eraseAt i
+  | Option.none => d
+
+def get? (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Value) := do
+  match ← d.find h k eq with
+  | some i => return some d.entries[i]!.v
+  | Option.none => return Option.none
+
+def items (d : Dict) : Array (Value × Value) :=
+  d.entries.filterMap fun e => match e.k with | .unbound => Option.none | k => some (k, e.v)
+def keys (d : Dict) : Array Value :=
+  d.entries.filterMap fun e => match e.k with | .unbound => Option.none | k => some k
+def values (d : Dict) : Array Value :=
+  d.entries.filterMap fun e => match e.k with | .unbound => Option.none | _ => some e.v
+
+def ofStrs (l : List (String × Value)) : Dict := l.foldl (fun d (k, v) => d.setStr k v) empty
+end Dict
+
+-- ============================================================
+-- Set: CPython's table layout, so iteration order matches for ints
+-- ============================================================
+
+structure SEntry where
+  h : UInt64
+  k : Value
+instance : Inhabited SEntry := ⟨⟨0, .unbound⟩⟩
+
+structure PSet where
+  tab : Array SEntry
+  fill : Nat
+  used : Nat
+
+namespace PSet
+def empty : PSet := ⟨Array.replicate 8 default, 0, 0⟩
+instance : Inhabited PSet := ⟨empty⟩
+
+private partial def probeClean (tab : Array SEntry) (h : UInt64) : Nat :=
+  go (h &&& mask) h
+where
+  mask : UInt64 := UInt64.ofNat (tab.size - 1)
+  free (i : Nat) : Bool := match tab[i]!.k with | .unbound => true | _ => false
+  run (i lim : Nat) : Option Nat :=
+    if free i then some i else if i < lim then run (i + 1) lim else Option.none
+  go (i perturb : UInt64) : Nat :=
+    let j := i.toNat
+    match run j (if j + 9 ≤ tab.size - 1 then j + 9 else j) with
+    | some r => r
+    | Option.none =>
+      let p := perturb >>> 5
+      go ((i * 5 + 1 + p) &&& mask) p
+
+private def resize (s : PSet) (minused : Nat) : PSet := Id.run do
+  let mut cap := 8
+  while cap ≤ minused do cap := cap * 2
+  let mut tab := Array.replicate cap default
+  for e in s.tab do
+    match e.k with
+    | .unbound | .dummy => pure ()
+    | _ => tab := tab.set! (probeClean tab e.h) e
+  return ⟨tab, s.used, s.used⟩
+
+/-- Table position of `k`, or the free slot where it belongs. -/
+partial def locate (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Bool × Nat) :=
+  go (h &&& mask) h
+where
+  mask : UInt64 := UInt64.ofNat (s.tab.size - 1)
+  run (i lim : Nat) : M (Option (Bool × Nat)) := do
+    let e := s.tab[i]!
+    match e.k with
+    | .unbound => return some (false, i)
+    | .dummy => pure ()
+    | ek =>
+      if e.h == h then
+        let same ← match keyEqFast ek k with
+          | some b => pure b
+          | Option.none => eq ek k
+        if same then return some (true, i)
+    if i < lim then run (i + 1) lim else return Option.none
+  go (i perturb : UInt64) : M (Bool × Nat) := do
+    let j := i.toNat
+    match ← run j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) with
+    | some r => return r
+    | Option.none =>
+      let p := perturb >>> 5
+      go ((i * 5 + 1 + p) &&& mask) p
+
+def insertAt (s : PSet) (i : Nat) (h : UInt64) (k : Value) : PSet :=
+  let ⟨tab, fill, used⟩ := s
+  let s : PSet := ⟨tab.set! i ⟨h, k⟩, fill + 1, used + 1⟩
+  if s.fill * 5 < (s.tab.size - 1) * 3 then s
+  else resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
+
+def eraseAt (s : PSet) (i : Nat) : PSet :=
+  let ⟨tab, fill, used⟩ := s
+  ⟨tab.set! i ⟨0, .dummy⟩, fill, used - 1⟩
+
+def elems (s : PSet) : Array Value :=
+  s.tab.filterMap fun e => match e.k with | .unbound | .dummy => Option.none | k => some k
+def live (s : PSet) : Array SEntry :=
+  s.tab.filter fun e => match e.k with | .unbound | .dummy => false | _ => true
+
+/-- Make room before merging `n` elements, as `set_merge` does. -/
+def reserve (s : PSet) (n : Nat) : PSet :=
+  if (s.fill + n) * 5 ≥ (s.tab.size - 1) * 3 then resize s ((s.used + n) * 2) else s
+end PSet
+
+-- ============================================================
+-- Classes
+-- ============================================================
+
+structure ClassData where
+  name : String
+  bases : Array Value
+  /-- Linearisation, starting with the class itself. -/
+  mro : Array Value
+  /-- `Dict` -/
+  ns : U
+  /-- Metaclass, `unbound` for `type`. -/
+  mcls : Value
+  builtin : Bool := false
+  /-- Some class in the MRO defines these in Python. -/
+  hasGetattribute : Bool := false
+  hasSetattr : Bool := false
+  /-- Allowed instance attributes when every class in the MRO has `__slots__`. -/
+  slots : Option (Array String) := Option.none
+instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
+
+@[inline] def Value.prim : Value → Value
+  | v@(.obj _ _ .unbound) => v
+  | .obj _ _ p => p
+  | v => v
+
+/-- Handle identifying a heap object, for `is` and `id()`. -/
+def Value.handle? : Value → Option U
+  | .list r | .dict r | .set r | .fset r | .bytearray r | .cls r | .obj _ r _ | .func r
+  | .bi _ _ r | .iter _ r | .gen _ r | .module r => some r
+  | _ => Option.none
+
+partial def Value.is : Value → Value → Bool
+  | .none, .none | .ellipsis, .ellipsis | .notImpl, .notImpl => true
+  | .bool a, .bool b => a == b
+  | .int a, .int b => a == b
+  | .float a, .float b => a.toBits == b.toBits
+  | .str a, .str b => a == b
+  | .bytes a, .bytes b => a == b
+  | .tuple a, .tuple b => a.size == b.size && (a.zip b).all fun (x, y) => x.is y
+  | .meth a b, .meth c d => a.is c && b.is d
+  | .prop a b c, .prop d e f => a.is d && b.is e && c.is f
+  | .staticm a, .staticm b | .classm a, .classm b => a.is b
+  | a, b => match a.handle?, b.handle? with
+    | some x, some y => x.addr == y.addr
+    | _, _ => false
+
+end LeanPython.VM

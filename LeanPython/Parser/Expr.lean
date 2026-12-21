@@ -29,6 +29,11 @@ private def tryCmpOp : ParserM (Option CmpOp) := do
     return r
   | _ => return none
 
+/-- At `for` or `async for`. -/
+private def atCompFor : ParserM Bool := do
+  if ← isKeyword .for_ then return true
+  return (← isKeyword .async)
+
 mutual
 
 /-- Parse an f-string token into an Expr.fstring AST node.
@@ -39,7 +44,8 @@ partial def parseFStringToken (parts : Array FStringPart) (span : SourceSpan) : 
     match part with
     | .literal s =>
       astParts := astParts ++ [.constant (.string s) span]
-    | .expr src conv =>
+    | .expr src conv spec =>
+      let specExpr ← spec.mapM fun ps => parseFStringToken ps span
       -- Tokenize and parse the expression source
       match LeanPython.Lexer.tokenize src with
       | .error _e => throw (.unexpectedToken (.name src) span.start s!"f-string: failed to tokenize expression: {src}")
@@ -53,9 +59,9 @@ partial def parseFStringToken (parts : Array FStringPart) (span : SourceSpan) : 
         else
           -- Parse expression from the token stream
           let innerState : ParserState := { tokens := filtered, pos := 0 }
-          match (parseExpression).run innerState with
+          match (parseExpressionList).run innerState with
           | .ok (expr, _) =>
-            astParts := astParts ++ [.formattedValue expr conv none span]
+            astParts := astParts ++ [.formattedValue expr conv specExpr span]
           | .error e =>
             throw (.unexpectedToken (.name src) span.start s!"f-string: parse error in expression '{src}': {e}")
   return .fstring astParts span
@@ -103,7 +109,14 @@ partial def parseAtom : ParserM Expr := do
       parseFStringToken allParts { start := tok.span.start, stop := endSpan.stop }
     | _ =>
       return .constant (.string result) { start := tok.span.start, stop := endSpan.stop }
-  | .bytes b     => discard advance; return .constant (.bytes b) tok.span
+  | .bytes b     =>
+    discard advance
+    let mut b := b
+    repeat do
+      match ← peekKind with
+      | some (.bytes b2) => discard advance; b := b ++ b2
+      | _ => break
+    return .constant (.bytes b) tok.span
   | .fstringToken parts => do
     discard advance
     let mut allParts := parts
@@ -138,8 +151,12 @@ partial def parseParenExpr : ParserM Expr := do
   if ← isDelimiter .rpar then
     discard advance
     return .tuple [] (← spanFrom start)
+  if ← isKeyword .yield_ then
+    let e ← parseYieldExpr
+    discard (expectDelimiter .rpar)
+    return e
   let first ← parseTestListStarExprItem
-  if ← isKeyword .for_ then
+  if ← atCompFor then
     let comps ← parseComprehensionClauses
     discard (expectDelimiter .rpar)
     return .generatorExp first comps (← spanFrom start)
@@ -162,7 +179,7 @@ partial def parseListOrListComp : ParserM Expr := do
     discard advance
     return .list_ [] (← spanFrom start)
   let first ← parseTestListStarExprItem
-  if ← isKeyword .for_ then
+  if ← atCompFor then
     let comps ← parseComprehensionClauses
     discard (expectDelimiter .rsqb)
     return .listComp first comps (← spanFrom start)
@@ -196,7 +213,7 @@ partial def parseDictOrSetOrComp : ParserM Expr := do
   if ← isDelimiter .colon then
     discard advance
     let val ← parseTestListStarExprItem
-    if ← isKeyword .for_ then
+    if ← atCompFor then
       let comps ← parseComprehensionClauses
       discard (expectDelimiter .rbrace)
       return .dictComp first val comps (← spanFrom start)
@@ -207,7 +224,7 @@ partial def parseDictOrSetOrComp : ParserM Expr := do
       pairs := pairs ++ [← parseDictEntry]
     discard (expectDelimiter .rbrace)
     return .dict pairs (← spanFrom start)
-  if ← isKeyword .for_ then
+  if ← atCompFor then
     let comps ← parseComprehensionClauses
     discard (expectDelimiter .rbrace)
     return .setComp first comps (← spanFrom start)
@@ -233,7 +250,9 @@ partial def parseDictEntry : ParserM (Option Expr × Expr) := do
 /-- Parse one or more `for target in iter [if cond]*` clauses. -/
 partial def parseComprehensionClauses : ParserM (List Comprehension) := do
   let mut comps : List Comprehension := []
-  while (← isKeyword .for_) do
+  while (← atCompFor) do
+    let isAsync ← isKeyword .async
+    if isAsync then discard advance
     discard advance
     let target ← parseTargetList
     discard (expectKeyword .in_)
@@ -242,7 +261,7 @@ partial def parseComprehensionClauses : ParserM (List Comprehension) := do
     while (← isKeyword .if_) do
       discard advance
       ifs := ifs ++ [← parseDisjunction]
-    comps := comps ++ [Comprehension.mk target iter ifs false]
+    comps := comps ++ [Comprehension.mk target iter ifs isAsync]
   return comps
 
 /-- Parse primary: atom followed by `.name`, `(args)`, `[subscript]`. -/
@@ -298,15 +317,15 @@ partial def parseArgList : ParserM (List Expr × List CallKeyword) := do
       let kwResult ← attempt do
         let (n, sp) ← parseName
         discard (expectOperator .equal)
-        let val ← parseExpression
-        return (n, val, sp)
+        return (n, sp)
       match kwResult with
-      | some (n, val, sp) =>
+      | some (n, sp) =>
+        let val ← parseExpression
         keywords := keywords ++ [CallKeyword.mk (some n) val (← spanFrom sp)]
       | none => do
         let e ← parseExpression
         -- Handle generator expression as sole argument: f(expr for x in iter)
-        if (← isKeyword .for_) then
+        if ← atCompFor then
           let comps ← parseComprehensionClauses
           let genExpr := Expr.generatorExp e comps (← spanFrom argStart)
           positional := positional ++ [genExpr]
@@ -330,6 +349,7 @@ partial def parseSubscriptExpr : ParserM Expr := do
 
 /-- Parse either a slice `[a:b:c]` or a regular expression. -/
 partial def parseSliceOrExpr : ParserM Expr := do
+  if ← isOperator .star then return ← parseStarExpr
   let start ← currentSpan
   if ← isDelimiter .colon then
     discard advance
@@ -527,19 +547,61 @@ partial def parseLambda : ParserM Expr := do
     return .lambda_ args body (← spanFrom start)
   parseConditional
 
-/-- Parse lambda parameters (simplified: comma-separated names with optional defaults). -/
-partial def parseLambdaParams : ParserM Arguments := do
-  if ← isDelimiter .colon then return Arguments.empty
-  let params ← sepBy1 parseLambdaParam (discard (expectDelimiter .comma))
-  return Arguments.mk [] params none [] [] none []
+/-- Parse lambda parameters. -/
+partial def parseLambdaParams : ParserM Arguments := parseParams false (isDelimiter .colon)
 
-partial def parseLambdaParam : ParserM Arg := do
-  let (n, sp) ← parseName
-  if ← isOperator .equal then
-    discard advance
-    let _ ← parseExpression
-    pure ()
-  return Arg.mk n none sp
+/-- Parse a parameter list up to (excluding) the terminator. -/
+partial def parseParams (annotated : Bool) (atClose : ParserM Bool) : ParserM Arguments := do
+  let parseAnn : ParserM (Option Expr) := do
+    if annotated && (← isDelimiter .colon) then
+      discard advance
+      some <$> parseExprOrStar
+    else return none
+  let mut posOnly : List Arg := []
+  let mut args : List Arg := []
+  let mut defaults : List Expr := []
+  let mut varArg : Option Arg := none
+  let mut kwOnly : List Arg := []
+  let mut kwDefaults : List (Option Expr) := []
+  let mut kwArg : Option Arg := none
+  let mut seenStar := false
+  let mut first := true
+  repeat do
+    if !first then
+      if ← isDelimiter .comma then discard advance else break
+    first := false
+    if ← atClose then break
+    if ← isOperator .slash then
+      discard advance
+      posOnly := args
+      args := []
+    else if ← isOperator .star then
+      discard advance
+      seenStar := true
+      if ← isName then
+        let (n, sp) ← parseName
+        varArg := some (Arg.mk n (← parseAnn) sp)
+    else if ← isOperator .doubleStar then
+      discard advance
+      let (n, sp) ← parseName
+      kwArg := some (Arg.mk n (← parseAnn) sp)
+    else
+      let (n, sp) ← parseName
+      let ann ← parseAnn
+      let dflt ← if ← isOperator .equal then do
+          discard advance
+          some <$> parseExpression
+        else pure none
+      if seenStar then
+        kwOnly := kwOnly ++ [Arg.mk n ann sp]
+        kwDefaults := kwDefaults ++ [dflt]
+      else
+        args := args ++ [Arg.mk n ann sp]
+        match dflt with
+        | some d => defaults := defaults ++ [d]
+        | none => if !defaults.isEmpty then
+            throw (.invalidSyntax "parameter without a default follows parameter with a default" sp)
+  return Arguments.mk posOnly args varArg kwOnly kwDefaults kwArg defaults
 
 /-- Parse `name := expr` or fallthrough. -/
 partial def parseNamedExpr : ParserM Expr := do
@@ -560,7 +622,8 @@ partial def parseYieldExpr : ParserM Expr := do
       discard advance
       let e ← parseExpression
       return .yieldFrom e (← spanFrom start)
-    if (← isNewline) || (← isDelimiter .rpar) then
+    if (← isNewline) || (← isEndmarker) || (← isDelimiter .rpar) || (← isDelimiter .rsqb) || (← isDelimiter .rbrace)
+        || (← isDelimiter .semi) || (← isDelimiter .comma) || (← isOperator .equal) || (← peek).isNone then
       return .yield_ none (← spanFrom start)
     let e ← parseExpressionList
     return .yield_ (some e) (← spanFrom start)
@@ -607,19 +670,22 @@ partial def parseTargetList : ParserM Expr := do
     return .tuple items (← spanFrom start)
   return first
 
+partial def parseExprOrStar : ParserM Expr := do
+  if ← isOperator .star then parseStarExpr else parseExpression
+
 /-- Parse a comma-separated expression list (may produce tuple). -/
 partial def parseExpressionList : ParserM Expr := do
   let start ← currentSpan
-  let first ← parseExpression
+  let first ← parseExprOrStar
   if ← isDelimiter .comma then
     let mut items := [first]
     while (← isDelimiter .comma) do
       discard advance
       match ← peekKind with
       | some .newline | some (.delimiter .rpar) | some (.delimiter .rsqb) |
-        some (.delimiter .rbrace) | some (.delimiter .colon) | some .endmarker => break
-      | _ => items := items ++ [← parseExpression]
-    if items.length == 1 then return first
+        some (.delimiter .rbrace) | some (.delimiter .colon) | some (.delimiter .semi) | some (.operator .equal) | some .endmarker
+      | none => break
+      | _ => items := items ++ [← parseExprOrStar]
     return .tuple items (← spanFrom start)
   return first
 

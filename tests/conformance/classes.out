@@ -1,0 +1,23 @@
+Dog('rex') ...woof 1 [Dog('rex')] {'d': Dog('rex')}
+['D', 'B', 'C', 'A'] ['D', 'B', 'C', 'A', 'object']
+V(2, 4) V(3, 6) V(2, 4) True False 1 False
+[V(1, 0), V(3, 0)] [1, 2] True V(-1, -2) (1, 2) V(2, 2)
+V(6, 2)
+5 1 P P
+del
+neg
+unset
+8 {'a': 8}
+making M
+m Meta
+[('R1', {'x': 1})]
+2 dyn_zzz
+T('x') 1
+[1, 2, 3] [1, 2, 3] {'a': 1, 'b': 2}
+True False 0 False True
+slots 'S' object has no attribute 'b'
+6 3 [1, 2, 3] True
+abab
+HI! True
+False <class 'int'> <class 'type'> True
+... speak Dog Animal

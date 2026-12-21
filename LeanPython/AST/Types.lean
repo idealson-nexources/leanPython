@@ -124,7 +124,13 @@ instance : Inhabited Comprehension where
 -- to be in the Expr mutual block since Expr does not reference it back.
 inductive MatchPattern where
   | matchValue    : Expr → MatchPattern
-  | matchClass    : Expr → List String → List MatchPattern → MatchPattern
+  /-- Class, positional patterns, keyword names, keyword patterns. -/
+  | matchClass    : Expr → List MatchPattern → List String → List MatchPattern → MatchPattern
+  | matchSequence : List MatchPattern → MatchPattern
+  /-- `*name` or `*_` inside a sequence pattern. -/
+  | matchStar     : Option String → MatchPattern
+  /-- Keys, value patterns, `**rest`. -/
+  | matchMapping  : List Expr → List MatchPattern → Option String → MatchPattern
   | matchWildcard : MatchPattern
   | matchCapture  : String → Option MatchPattern → MatchPattern
   | matchOr       : List MatchPattern → MatchPattern
@@ -170,6 +176,9 @@ inductive Stmt where
   | for_           : Expr → Expr → List Stmt → List Stmt → SourceSpan → Stmt
   | with_          : List WithItem → List Stmt → SourceSpan → Stmt
   | try_           : List Stmt → List ExceptHandler → List Stmt → List Stmt →
+                     SourceSpan → Stmt
+  /-- `try` with `except*` handlers. -/
+  | tryStar_       : List Stmt → List ExceptHandler → List Stmt → List Stmt →
                      SourceSpan → Stmt
   | functionDef    : FunctionDef → Stmt
   | asyncFunctionDef : FunctionDef → Stmt
@@ -369,6 +378,7 @@ partial def dumpStmt : Stmt → String
   | .while_ t b e _        => s!"While({dumpExpr t}, {dumpList dumpStmt b}, {dumpList dumpStmt e})"
   | .for_ t i b e _        => s!"For({dumpExpr t}, {dumpExpr i}, {dumpList dumpStmt b}, {dumpList dumpStmt e})"
   | .with_ is_ b _         => s!"With({dumpList dumpWithItem is_}, {dumpList dumpStmt b})"
+  | .tryStar_ b hs e f _   => s!"TryStar({dumpList dumpStmt b}, {dumpList dumpHandler hs}, {dumpList dumpStmt e}, {dumpList dumpStmt f})"
   | .try_ b hs e f _       => s!"Try({dumpList dumpStmt b}, {dumpList dumpHandler hs}, {dumpList dumpStmt e}, {dumpList dumpStmt f})"
   | .functionDef fd        => dumpFuncDef "FunctionDef" fd
   | .asyncFunctionDef fd   => dumpFuncDef "AsyncFunctionDef" fd
@@ -385,7 +395,10 @@ partial def dumpStmt : Stmt → String
 
 partial def dumpMatchPattern : MatchPattern → String
   | .matchValue e          => s!"MatchValue({dumpExpr e})"
-  | .matchClass c ns ps    => s!"MatchClass({dumpExpr c}, {dumpList id ns}, {dumpList dumpMatchPattern ps})"
+  | .matchClass c pos ns ps => s!"MatchClass({dumpExpr c}, {dumpList dumpMatchPattern pos}, {dumpList id ns}, {dumpList dumpMatchPattern ps})"
+  | .matchSequence ps      => s!"MatchSequence({dumpList dumpMatchPattern ps})"
+  | .matchStar n           => s!"MatchStar({dumpOpt id n})"
+  | .matchMapping ks ps r  => s!"MatchMapping({dumpList dumpExpr ks}, {dumpList dumpMatchPattern ps}, {dumpOpt id r})"
   | .matchWildcard         => "MatchWildcard"
   | .matchCapture n p      => s!"MatchCapture({n}, {dumpOpt dumpMatchPattern p})"
   | .matchOr ps            => s!"MatchOr({dumpList dumpMatchPattern ps})"
@@ -425,83 +438,87 @@ def dumpModule : Module → String
   | .module stmts => s!"Module({dumpList dumpStmt stmts})"
 
 -- ============================================================
--- Yield detection (for identifying generator functions)
+-- Yield detection (for identifying generator functions).
+-- With `aw`, `await`/`async for`/`async with` count too: every point where a frame can suspend.
 -- ============================================================
 
 mutual
 
-partial def exprContainsYield : Expr → Bool
+partial def exprContainsYield (aw : Bool) : Expr → Bool
   | .yield_ _ _ => true
   | .yieldFrom _ _ => true
-  | .binOp l _ r _ => exprContainsYield l || exprContainsYield r
-  | .unaryOp _ e _ => exprContainsYield e
-  | .boolOp _ es _ => es.any exprContainsYield
-  | .compare e cs _ => exprContainsYield e || cs.any fun (_, ce) => exprContainsYield ce
+  | .binOp l _ r _ => exprContainsYield aw l || exprContainsYield aw r
+  | .unaryOp _ e _ => exprContainsYield aw e
+  | .boolOp _ es _ => es.any (exprContainsYield aw)
+  | .compare e cs _ => exprContainsYield aw e || cs.any fun (_, ce) => exprContainsYield aw ce
   | .call f args kw _ =>
-    exprContainsYield f || args.any exprContainsYield
-    || kw.any fun k => exprContainsYield k.value
-  | .attribute e _ _ => exprContainsYield e
-  | .subscript e i _ => exprContainsYield e || exprContainsYield i
-  | .starred e _ => exprContainsYield e
-  | .ifExp t b o _ => exprContainsYield t || exprContainsYield b || exprContainsYield o
+    exprContainsYield aw f || args.any (exprContainsYield aw)
+    || kw.any fun k => exprContainsYield aw k.value
+  | .attribute e _ _ => exprContainsYield aw e
+  | .subscript e i _ => exprContainsYield aw e || exprContainsYield aw i
+  | .starred e _ => exprContainsYield aw e
+  | .ifExp t b o _ => exprContainsYield aw t || exprContainsYield aw b || exprContainsYield aw o
   | .lambda_ _ _ _ => false  -- nested lambda has its own generator status
-  | .listComp e cs _ => exprContainsYield e || cs.any compContainsYield
-  | .setComp e cs _ => exprContainsYield e || cs.any compContainsYield
+  | .listComp e cs _ => exprContainsYield aw e || cs.any (compContainsYield aw)
+  | .setComp e cs _ => exprContainsYield aw e || cs.any (compContainsYield aw)
   | .dictComp k v cs _ =>
-    exprContainsYield k || exprContainsYield v || cs.any compContainsYield
-  | .generatorExp e cs _ => exprContainsYield e || cs.any compContainsYield
-  | .await_ e _ => exprContainsYield e
-  | .fstring es _ => es.any exprContainsYield
-  | .formattedValue e _ _ _ => exprContainsYield e
-  | .namedExpr t v _ => exprContainsYield t || exprContainsYield v
+    exprContainsYield aw k || exprContainsYield aw v || cs.any (compContainsYield aw)
+  -- only the outermost iterable runs in the enclosing function
+  | .generatorExp _ cs _ => match cs with
+    | .mk _ i _ _ :: _ => exprContainsYield aw i
+    | [] => false
+  | .await_ e _ => aw || exprContainsYield aw e
+  | .fstring es _ => es.any (exprContainsYield aw)
+  | .formattedValue e _ sp _ => exprContainsYield aw e || sp.any (exprContainsYield aw)
+  | .namedExpr t v _ => exprContainsYield aw t || exprContainsYield aw v
   | .slice l u s _ =>
-    (match l with | some e => exprContainsYield e | none => false)
-    || (match u with | some e => exprContainsYield e | none => false)
-    || (match s with | some e => exprContainsYield e | none => false)
-  | .tuple es _ => es.any exprContainsYield
-  | .list_ es _ => es.any exprContainsYield
-  | .set_ es _ => es.any exprContainsYield
+    (match l with | some e => exprContainsYield aw e | none => false)
+    || (match u with | some e => exprContainsYield aw e | none => false)
+    || (match s with | some e => exprContainsYield aw e | none => false)
+  | .tuple es _ => es.any (exprContainsYield aw)
+  | .list_ es _ => es.any (exprContainsYield aw)
+  | .set_ es _ => es.any (exprContainsYield aw)
   | .dict ps _ => ps.any fun (k, v) =>
-    (match k with | some e => exprContainsYield e | none => false) || exprContainsYield v
+    (match k with | some e => exprContainsYield aw e | none => false) || exprContainsYield aw v
   | _ => false
 
-partial def stmtContainsYield : Stmt → Bool
-  | .expr e _ => exprContainsYield e
-  | .assign ts v _ => ts.any exprContainsYield || exprContainsYield v
-  | .augAssign t _ v _ => exprContainsYield t || exprContainsYield v
+partial def stmtContainsYield (aw : Bool) : Stmt → Bool
+  | .expr e _ => exprContainsYield aw e
+  | .assign ts v _ => ts.any (exprContainsYield aw) || exprContainsYield aw v
+  | .augAssign t _ v _ => exprContainsYield aw t || exprContainsYield aw v
   | .annAssign _ _ v _ _ =>
-    match v with | some e => exprContainsYield e | none => false
-  | .return_ e _ => match e with | some ex => exprContainsYield ex | none => false
-  | .delete ts _ => ts.any exprContainsYield
+    match v with | some e => exprContainsYield aw e | none => false
+  | .return_ e _ => match e with | some ex => exprContainsYield aw ex | none => false
+  | .delete ts _ => ts.any (exprContainsYield aw)
   | .raise_ e c _ =>
-    (match e with | some ex => exprContainsYield ex | none => false)
-    || (match c with | some cx => exprContainsYield cx | none => false)
+    (match e with | some ex => exprContainsYield aw ex | none => false)
+    || (match c with | some cx => exprContainsYield aw cx | none => false)
   | .assert_ t m _ =>
-    exprContainsYield t
-    || (match m with | some mx => exprContainsYield mx | none => false)
-  | .if_ t b e _ => exprContainsYield t || stmtsContainYield b || stmtsContainYield e
-  | .while_ t b e _ => exprContainsYield t || stmtsContainYield b || stmtsContainYield e
-  | .for_ _ i b e _ => exprContainsYield i || stmtsContainYield b || stmtsContainYield e
-  | .with_ _ b _ => stmtsContainYield b
-  | .try_ b hs e f _ =>
-    stmtsContainYield b || hs.any (fun h => stmtsContainYield h.body)
-    || stmtsContainYield e || stmtsContainYield f
+    exprContainsYield aw t
+    || (match m with | some mx => exprContainsYield aw mx | none => false)
+  | .if_ t b e _ => exprContainsYield aw t || stmtsContainYield aw b || stmtsContainYield aw e
+  | .while_ t b e _ => exprContainsYield aw t || stmtsContainYield aw b || stmtsContainYield aw e
+  | .for_ _ i b e _ => exprContainsYield aw i || stmtsContainYield aw b || stmtsContainYield aw e
+  | .with_ _ b _ => stmtsContainYield aw b
+  | .try_ b hs e f _ | .tryStar_ b hs e f _ =>
+    stmtsContainYield aw b || hs.any (fun h => stmtsContainYield aw h.body)
+    || stmtsContainYield aw e || stmtsContainYield aw f
   | .global_ _ _ | .nonlocal_ _ _ | .pass_ _ | .break_ _ | .continue_ _ => false
   | .functionDef _ | .asyncFunctionDef _ | .classDef _ => false  -- nested defs are separate
   | .import_ _ _ | .importFrom _ _ _ _ => false
-  | .asyncFor _ i b e _ => exprContainsYield i || stmtsContainYield b || stmtsContainYield e
-  | .asyncWith _ b _ => stmtsContainYield b
+  | .asyncFor _ i b e _ => aw || exprContainsYield aw i || stmtsContainYield aw b || stmtsContainYield aw e
+  | .asyncWith _ b _ => aw || stmtsContainYield aw b
   | .match_ e cs _ =>
-    exprContainsYield e || cs.any fun c => stmtsContainYield c.body
-  | .typeAlias _ e _ => exprContainsYield e
+    exprContainsYield aw e || cs.any fun c => stmtsContainYield aw c.body
+  | .typeAlias _ e _ => exprContainsYield aw e
 
-partial def compContainsYield : Comprehension → Bool
-  | .mk t i ifs_ _ =>
-    exprContainsYield t || exprContainsYield i || ifs_.any exprContainsYield
+partial def compContainsYield (aw : Bool) : Comprehension → Bool
+  | .mk t i ifs_ asy =>
+    (aw && asy) || exprContainsYield aw t || exprContainsYield aw i || ifs_.any (exprContainsYield aw)
 
-partial def stmtsContainYield : List Stmt → Bool
+partial def stmtsContainYield (aw : Bool) : List Stmt → Bool
   | [] => false
-  | s :: rest => stmtContainsYield s || stmtsContainYield rest
+  | s :: rest => stmtContainsYield aw s || stmtsContainYield aw rest
 
 end
 
