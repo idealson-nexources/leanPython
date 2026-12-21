@@ -136,7 +136,7 @@ def _field_from(ann, default):
                 continue
             if k == "_constraints":
                 info._constraints = {**info._constraints, **v}
-            elif v is not None and v is not PydanticUndefined and not (k == "repr" and v is True):
+            elif (v is not None or k == "default") and v is not PydanticUndefined and not (k == "repr" and v is True):
                 setattr(info, k, v)
     return info
 

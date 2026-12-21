@@ -222,7 +222,7 @@ class StringIO(TextIOBase):
 
 
 class _File(BytesIO):
-    """Binary file: contents are held in memory and written back when flushed."""
+    """Binary file. Contents are held in memory; appends go to disk immediately, other changes when flushed."""
 
     def __init__(self, path, mode):
         self.name = path
@@ -260,8 +260,14 @@ class _File(BytesIO):
             raise UnsupportedOperation("not writable")
         if self._append:
             self._p = len(self._b)
-        self._dirty = True
-        return super().write(b)
+        if self._dirty or self._p != len(self._b):
+            self._dirty = True
+            return super().write(b)
+        # written through at once: a file dropped without close() loses nothing
+        n = super().write(b)
+        _os.append(self.name, bytes(b))
+        self._saved = len(self._b)
+        return n
 
     def truncate(self, size=None):
         self._dirty = True

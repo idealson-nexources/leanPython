@@ -153,7 +153,7 @@ structure FuncData where
   ns : Option U := none
 
 structure Frame where
-  locals : IO.Ref (Array Value)
+  locals : Cell (Array Value)
   globals : U
   /-- Namespace dict for class bodies and modules. -/
   ns : Option U

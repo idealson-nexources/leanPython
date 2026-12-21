@@ -248,7 +248,7 @@ where
     return some (.bytes r)
 
 /-- Extra operators needing hashing or user calls (sets, dict merge, `%` on strings, unions). -/
-initialize binHook : IO.Ref (BinOp → Value → Value → M (Option Value)) ← IO.mkRef fun _ _ _ => pure none
+initialize binHook : Cell (BinOp → Value → Value → M (Option Value)) ← mkCell fun _ _ _ => pure none
 
 def opNames : BinOp → String × String × String × String
   | .add => ("__add__", "__radd__", "__iadd__", "+")
@@ -353,9 +353,9 @@ def getIter (v : Value) : M Value := do
   | none => typeError s!"'{← typeName v}' object is not iterable"
 
 /-- Resume an awaitable: `inl` when it suspends with a value, `inr` with its result. -/
-initialize agenHook : IO.Ref (Value → Except Value Value → M (Value ⊕ Value)) ← IO.mkRef fun _ _ => pure (.inr .none)
-initialize getitemHook : IO.Ref (Value → Value → M Value) ← IO.mkRef fun _ _ => pure .none
-initialize eqHook : IO.Ref (Value → Value → M Bool) ← IO.mkRef fun _ _ => pure false
+initialize agenHook : Cell (Value → Except Value Value → M (Value ⊕ Value)) ← mkCell fun _ _ => pure (.inr .none)
+initialize getitemHook : Cell (Value → Value → M Value) ← mkCell fun _ _ => pure .none
+initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => pure false
 
 def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
   if h : i < d.entries.size then
@@ -910,7 +910,7 @@ def needIdx (v : Value) (what : String) : M Int := do
     | none => typeError s!"{what} indices must be integers{if what == "range" then "" else " or slices"}, not {← typeName v}"
 
 /-- `cls[item]` for classes without `__class_getitem__`. -/
-initialize aliasHook : IO.Ref (Value → Value → M Value) ← IO.mkRef fun a _ => pure a
+initialize aliasHook : Cell (Value → Value → M Value) ← mkCell fun a _ => pure a
 
 def getitem (o i : Value) : M Value := do
   match o with
@@ -1110,7 +1110,15 @@ partial def isInstance (v c : Value) : M Bool := do
   | .tuple cs => cs.anyM (isInstance v ·)
   | .cls r =>
     if isCls (typeOf v) c then return true
-    if (← rdCls r).mcls matches .unbound then isSubclassRaw (← typeOfM v) c
+    if (← rdCls r).mcls matches .unbound then
+      if ← isSubclassRaw (← typeOfM v) c then return true
+      -- proxies and mocks claim another class through a `__class__` property
+      let .obj .. := v | return false
+      match ← lookupMro (← typeOfM v) "__class__" with
+      | some (.prop ..) => match ← getattr v "__class__" with
+        | k@(.cls _) => isSubclassRaw k c
+        | _ => return false
+      | _ => return false
     else match ← lookupMro (← typeOfM c) "__instancecheck__" with
       | some f => truthy (← call f #[c, v])
       | none => isSubclassRaw (← typeOfM v) c

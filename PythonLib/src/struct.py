@@ -85,6 +85,7 @@ def pack(fmt, *args):
                 if not hasattr(v, "__index__"):
                     raise error("required argument is not an integer")
                 v = v.__index__()
+            v = int(v)  # subclasses may restrict comparisons
             signed = c.islower()
             lo, hi = (-(1 << 8 * n - 1), (1 << 8 * n - 1) - 1) if signed else (0, (1 << 8 * n) - 1)
             if not lo <= v <= hi:

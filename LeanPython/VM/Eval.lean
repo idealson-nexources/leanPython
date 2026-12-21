@@ -9,11 +9,11 @@ open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 instance : Nonempty Frame := ⟨⟨Classical.choice inferInstance, Classical.choice inferInstance, none, "", #[], "", none, 0, .unbound⟩⟩
 /-- Frame of the running Python function, for `globals()`, `locals()` and tracebacks. -/
-initialize curFrame : IO.Ref (Option Frame) ← IO.mkRef none
+initialize curFrame : Cell (Option Frame) ← mkCell none
 /-- Sources of the standard library modules written in Python. -/
-initialize embedded : IO.Ref (Std.HashMap String String) ← IO.mkRef {}
+initialize embedded : Cell (Std.HashMap String String) ← mkCell {}
 /-- Native modules, completed by their embedded Python part if there is one. -/
-initialize natives : IO.Ref (Std.HashMap String (BaseIO Dict)) ← IO.mkRef {}
+initialize natives : Cell (Std.HashMap String (BaseIO Dict)) ← mkCell {}
 
 unsafe def soleOwnerImpl (v : @& Value) : Bool := match v with
   | .gen _ r => isExclusiveUnsafe v && isExclusiveUnsafe r
@@ -260,7 +260,7 @@ partial def stepSub (it : Value) (inp : Except Value Value) : M (Value ⊕ Value
 
 def setStatus (r : U) (f : GenState → GenState) : BaseIO Unit := (r.ref GenState).modify f
 
-def deadFrame : BaseIO Frame := return { locals := ← IO.mkRef #[], globals := builtinsD, ns := none, file := "" }
+def deadFrame : BaseIO Frame := return { locals := ← mkCell #[], globals := builtinsD, ns := none, file := "" }
 
 mutual
 
@@ -381,13 +381,13 @@ partial def eval (fr : Frame) (e : E) : M Value := do
       | _ => fr.locals.modify (·.set! s .unbound)
     match kind with
     | 0 => do
-      let acc ← IO.mkRef (#[] : Array Value)
+      let acc ← mkCell (#[] : Array Value)
       runComp fr gens 0 do
         let v ← eval fr elt
         acc.modify (·.push v)
       mkList (← acc.get)
     | 1 => do
-      let acc ← IO.mkRef PSet.empty
+      let acc ← mkCell PSet.empty
       runComp fr gens 0 do
         let v ← eval fr elt
         acc.set (← setAdd (← acc.get) v)
@@ -488,7 +488,7 @@ partial def evalClass (fr : Frame) (code : Code) (bases : Array E) (kw : Array (
   if orig.any (fun b => !(b matches .cls _)) then modDict ns (·.setStr "__orig_bases__" (.tuple orig))
   let raw ← fr.locals.get
   let locals ← mkLocals i #[] (i.caps.map fun (p, _) => raw[p]!)
-  let fr' : Frame := { locals := ← IO.mkRef locals, globals := fr.globals, ns := some ns, file := i.file, name := i.name, back := ← curFrame.get, callLine := ← curLine.get,
+  let fr' : Frame := { locals := ← mkCell locals, globals := fr.globals, ns := some ns, file := i.file, name := i.name, back := ← curFrame.get, callLine := ← curLine.get,
                        nsObj := if nsv matches .dict _ then .unbound else nsv }
   discard <| execBlock fr' code.body
   let c ← if isCls mt typeT then newClass mt i.name bs ns kwv
@@ -949,7 +949,7 @@ partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := do
   let i := fd.code.info
   let a ← bindArgs fd args kw
   let locals ← mkLocals i a fd.caps
-  let fr : Frame := { locals := ← IO.mkRef locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, file := i.file, names := i.slotNames, name := i.name,
+  let fr : Frame := { locals := ← mkCell locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, file := i.file, names := i.slotNames, name := i.name,
                       back := ← curFrame.get, callLine := ← curLine.get }
   match i.kind with
   | .plain => runBody fr fd.code
@@ -1013,7 +1013,7 @@ partial def genResume (r : U) (inp : Except Value Value) : M (Option Value) := d
     match res with
     | .ok v => setStatus r ({ · with ret := v }); return none
     | .error e =>
-      traceback.modify (·.push (fr.file, gline, st.name))
+      traceback.modify (·.push (fr.file, gline, (st.name.splitOn ".").getLastD st.name))
       if ← isExc e "StopIteration" then
         let x ← mkExc (excT "RuntimeError") #[.str "generator raised StopIteration"]
         setExcAttr x "__cause__" e
@@ -1157,7 +1157,7 @@ def runAnn (code : Code) (globals : U) (ns : Option U) (caps : Array Value) : M 
   let i := code.info
   let raw := match caps.back? with | some (.tuple a) => a | _ => #[]
   let locals ← mkLocals i #[] (i.caps.map fun (p, _) => raw[p]?.getD .unbound)
-  runBody { locals := ← IO.mkRef locals, globals, ns, file := i.file } code
+  runBody { locals := ← mkCell locals, globals, ns, file := i.file } code
 
 /-- Call a class: `__new__` then `__init__`. -/
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
@@ -1237,7 +1237,7 @@ def parseCode (src file : String) (ns : Bool := false) : M Code := do
 /-- Run module-level code in `globals`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) : M Unit := do
   let locals ← mkLocals code.info #[] #[]
-  discard <| runBody { locals := ← IO.mkRef locals, globals, ns, file := code.info.file } code
+  discard <| runBody { locals := ← mkCell locals, globals, ns, file := code.info.file } code
 
 def newModule (name : String) (file : Option String) (pkg : Bool) : BaseIO U := do
   let parent := ".".intercalate ((name.splitOn ".").dropLast)

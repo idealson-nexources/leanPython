@@ -199,9 +199,9 @@ def mathMod : BaseIO Dict := do
 -- re, json
 -- ============================================================
 
-initialize reCache : IO.Ref (Std.HashMap (String × Nat) Regex.Prog) ← IO.mkRef {}
+initialize reCache : Cell (Std.HashMap (String × Nat) Regex.Prog) ← mkCell {}
 /-- Last subject, kept as an array for repeated searches. -/
-initialize reText : IO.Ref (String × Array Char) ← IO.mkRef ("", #[])
+initialize reText : Cell (String × Array Char) ← mkCell ("", #[])
 
 def reProg (p : String) (fl : Nat) : M Regex.Prog := do
   if let some r := (← reCache.get)[(p, fl)]? then return r

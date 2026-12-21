@@ -126,6 +126,10 @@ class NonCallableMock:
         c = self.__dict__.get("_spec_class")
         return type(self) if c is None else c
 
+    @__class__.setter
+    def __class__(self, c):
+        self.__dict__["_spec_class"] = c
+
     def reset_mock(self, *, return_value=False, side_effect=False):
         self.__dict__.update(called=False, call_count=0, call_args=None, call_args_list=[], mock_calls=[], method_calls=[], await_count=0,
                              await_args=None, await_args_list=[])

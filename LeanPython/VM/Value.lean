@@ -14,14 +14,52 @@ namespace LeanPython.VM
 abbrev U : Type := ST.RefPointed.type
 instance : Nonempty U := ST.RefPointed.property
 
+-- Lean marks every value stored in a reference that is reachable from a global (`initialize`)
+-- as shared between threads, and such values are copied on each update. That covers nearly the
+-- whole Python heap (`sys.modules`, classes, frames), while the interpreter runs on a single
+-- thread. These accessors read and write the same reference objects without the marking.
+@[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#3)->m_value; lean_inc(v_); v_; })"]
+private opaque cellGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
+@[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]
+private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
+@[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
+private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
+
+/-- A mutable reference for single-threaded use. -/
+structure Cell (α : Type) where
+  ref : U
+  h : Nonempty α
+
+namespace Cell
+variable {α : Type}
+instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, inferInstance⟩⟩
+@[noinline] private def getImpl [Nonempty α] (c : @& U) : BaseIO α := cellGet c
+@[noinline] private def setImpl (c : @& U) (a : α) : BaseIO Unit := cellSet c a
+@[noinline] private def takeImpl [Nonempty α] (c : @& U) : BaseIO α := cellTake c
+@[inline] def get (c : Cell α) : BaseIO α := have := c.h; getImpl c.ref
+@[inline] def set (c : Cell α) (a : α) : BaseIO Unit := setImpl c.ref a
+@[inline] def modify (c : Cell α) (f : α → α) : BaseIO Unit := do
+  have := c.h
+  set c (f (← takeImpl c.ref))
+@[inline] def modifyGet {β : Type} (c : Cell α) (f : α → β × α) : BaseIO β := do
+  have := c.h
+  let (b, a) := f (← takeImpl c.ref)
+  set c a
+  return b
+end Cell
+
+@[inline] def mkCell {α : Type} (a : α) : BaseIO (Cell α) := do
+  let r ← IO.mkRef a
+  return ⟨r.ref, ⟨a⟩⟩
+
 /-- View a handle as a typed reference. -/
-@[inline] def U.ref (α : Type) [h : Nonempty α] (u : U) : IO.Ref α := ⟨u, h⟩
+@[inline] def U.ref (α : Type) [h : Nonempty α] (u : U) : Cell α := ⟨u, h⟩
 
 /-- Address of a handle; stable for the lifetime of the object, so usable as `id()`. -/
 unsafe def U.addrImpl (u : U) : USize := ptrAddrUnsafe u
 @[implemented_by U.addrImpl] opaque U.addr (u : U) : USize
 
-@[inline] def mkU {α : Type} (a : α) : BaseIO U := do return (← IO.mkRef a).ref
+@[inline] def mkU {α : Type} (a : α) : BaseIO U := do return (← mkCell a).ref
 
 inductive Value where
   /-- Unassigned local slot / deleted dict entry. Never visible to Python code. -/

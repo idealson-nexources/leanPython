@@ -257,7 +257,7 @@ where
 -- Containers
 -- ============================================================
 
-def lref (v : Value) : M (IO.Ref (Array Value)) := do
+def lref (v : Value) : M (Cell (Array Value)) := do
   match v.prim with | .list r => return r.ref (Array Value) | _ => typeError s!"expected a list, got {← typeName v}"
 def dref (v : Value) : M U := do
   match v.prim with | .dict r => return r | _ => typeError s!"expected a dict, got {← typeName v}"

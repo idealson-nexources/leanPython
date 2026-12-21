@@ -4,6 +4,7 @@ import hashlib as _hashlib
 import hmac as _hmac
 import secrets as _secrets
 from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives._der import pem, tlv
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed, encode_dss_signature, decode_dss_signature
 
@@ -120,16 +121,6 @@ class EllipticCurvePrivateNumbers:
         return derive_private_key(self.private_value, self.public_numbers.curve)
 
 
-def _tlv(t, b):
-    n = len(b)
-    return bytes([t]) + (bytes([n]) if n < 128 else bytes([0x81, n]) if n < 256 else b"\x82" + n.to_bytes(2, "big")) + b
-
-
-def _pem(name, der):
-    s = _b64.b64encode(der).decode()
-    return (f"-----BEGIN {name}-----\n" + "".join(s[i:i + 64] + "\n" for i in range(0, len(s), 64)) + f"-----END {name}-----\n").encode()
-
-
 class EllipticCurvePublicKey:
     def __init__(self, curve, point):
         self.curve, self._pt = curve, point
@@ -169,8 +160,8 @@ class EllipticCurvePublicKey:
         if format is PublicFormat.UncompressedPoint:
             return full
         if format is PublicFormat.SubjectPublicKeyInfo:
-            der = _tlv(0x30, _tlv(0x30, bytes.fromhex("06072a8648ce3d0201") + self.curve._oid) + _tlv(3, b"\0" + full))
-            return der if encoding is Encoding.DER else _pem("PUBLIC KEY", der)
+            der = tlv(0x30, tlv(0x30, bytes.fromhex("06072a8648ce3d0201") + self.curve._oid) + tlv(3, b"\0" + full))
+            return der if encoding is Encoding.DER else pem("PUBLIC KEY", der)
         raise ValueError("Unsupported format")
 
     def verify(self, signature, data, signature_algorithm):
@@ -213,12 +204,12 @@ class EllipticCurvePrivateKey:
     def private_bytes(self, encoding, format, encryption_algorithm):
         d, pub = self._d.to_bytes(32, "big"), b"\x04" + b"".join(v.to_bytes(32, "big") for v in self.public_key()._pt)
         if format is PrivateFormat.TraditionalOpenSSL:
-            der = _tlv(0x30, b"\x02\x01\x01" + _tlv(4, d) + _tlv(0xA0, self.curve._oid) + _tlv(0xA1, _tlv(3, b"\0" + pub)))
-            return der if encoding is Encoding.DER else _pem("EC PRIVATE KEY", der)
+            der = tlv(0x30, b"\x02\x01\x01" + tlv(4, d) + tlv(0xA0, self.curve._oid) + tlv(0xA1, tlv(3, b"\0" + pub)))
+            return der if encoding is Encoding.DER else pem("EC PRIVATE KEY", der)
         if format is PrivateFormat.PKCS8:
-            k = _tlv(0x30, b"\x02\x01\x01" + _tlv(4, d) + _tlv(0xA1, _tlv(3, b"\0" + pub)))
-            der = _tlv(0x30, b"\x02\x01\x00" + _tlv(0x30, bytes.fromhex("06072a8648ce3d0201") + self.curve._oid) + _tlv(4, k))
-            return der if encoding is Encoding.DER else _pem("PRIVATE KEY", der)
+            k = tlv(0x30, b"\x02\x01\x01" + tlv(4, d) + tlv(0xA1, tlv(3, b"\0" + pub)))
+            der = tlv(0x30, b"\x02\x01\x00" + tlv(0x30, bytes.fromhex("06072a8648ce3d0201") + self.curve._oid) + tlv(4, k))
+            return der if encoding is Encoding.DER else pem("PRIVATE KEY", der)
         raise ValueError("Unsupported format")
 
     def exchange(self, algorithm, peer_public_key):

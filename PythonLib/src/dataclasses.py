@@ -100,7 +100,7 @@ class _Factory:
 _FACTORY = _Factory()
 
 
-def _make_init(cls, fields, frozen, post):
+def _make_init(cls, fields, frozen, post, slots):
     inits = [f for f in fields if f._field_type in (_FIELD, _FIELD_INITVAR)]
     std = [f for f in inits if f.init and not f.kw_only]
     kwo = [f for f in inits if f.init and f.kw_only]
@@ -134,7 +134,7 @@ def _make_init(cls, fields, frozen, post):
             v = f"_f{i}() if {f.name} is _F else {f.name}" if f.init else f"_f{i}()"
         elif f.init:
             v = f.name
-        elif f.default is not MISSING and "__slots__" in cls.__dict__:
+        elif f.default is not MISSING and slots:
             env[f"_d{i}"] = f.default
             v = f"_d{i}"
         else:
@@ -243,7 +243,7 @@ def _process(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_onl
         setattr(cls, name, fn)
     has_post = hasattr(cls, "__post_init__")
     if init:
-        cls.__init__ = _make_init(cls, list(fields.values()), frozen, has_post)
+        cls.__init__ = _make_init(cls, list(fields.values()), frozen, has_post, slots)
     if repr and "__repr__" not in own:
         put("__repr__", _recursive_repr(cls, [f.name for f in flds if f.repr]))
     cmp = _tuple_of([f.name for f in flds if f.compare])

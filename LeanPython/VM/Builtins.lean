@@ -6,7 +6,7 @@ namespace LeanPython.VM
 open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 /-- `sys.stdout` as created at start-up; `print` bypasses it while it is still in place. -/
-initialize stdoutObj : IO.Ref Value ← IO.mkRef .none
+initialize stdoutObj : Cell Value ← mkCell .none
 
 def writeOut (s : String) : M Unit := do
   if (← capture.get).isSome then capture.modify (·.map (·.push s))
@@ -256,11 +256,11 @@ def initBuiltins : BaseIO Unit := do
     if a.size != 1 then typeError s!"sorted expected 1 argument, got {a.size}"
     mkList (← sortV (← toArr a[0]!) ((kw.find "key").getD .none) (← truthy ((kw.find "reverse").getD (.bool false))))
   b "any" 1 1 fun a => do
-    let r ← IO.mkRef false
+    let r ← mkCell false
     forEach a[0]! fun x => do if ← truthy x then r.set true; return false else return true
     return .bool (← r.get)
   b "all" 1 1 fun a => do
-    let r ← IO.mkRef true
+    let r ← mkCell true
     forEach a[0]! fun x => do if ← truthy x then return true else r.set false; return false
     return .bool (← r.get)
   b "iter" 1 2 fun a => if a.size == 2 then mkIter "callable_iterator" (.call a[0]! a[1]!) else getIter a[0]!

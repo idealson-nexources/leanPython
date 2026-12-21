@@ -277,8 +277,8 @@ def asciiV (v : Value) : M String := do
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
 partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String := do
   let tup := match args with | .tuple a => some a | _ => none
-  let out ← IO.mkRef ""
-  let pos ← IO.mkRef 0
+  let out ← mkCell ""
+  let pos ← mkCell 0
   let nextArg : M Value := do
     let i ← pos.modifyGet fun i => (i, i + 1)
     match tup with
@@ -377,10 +377,10 @@ where
 
 /-- `str.format`; `get` resolves a field name's first component. -/
 partial def strFormat (fmt : String) (args : Array Value) (get : String → M Value) : M String := do
-  let auto ← IO.mkRef (some 0)
+  let auto ← mkCell (some 0)
   go auto fmt.toList ""
 where
-  field (auto : IO.Ref (Option Nat)) (name : List Char) : M Value := do
+  field (auto : Cell (Option Nat)) (name : List Char) : M Value := do
     let (head, rest) := name.span fun c => c != '.' && c != '['
     let v ← if head.isEmpty then do
         match ← auto.get with
@@ -414,7 +414,7 @@ where
     | '{' :: r => body r (lvl + 1) ('{' :: acc)
     | '}' :: r => if lvl == 0 then return (acc.reverse, r) else body r (lvl - 1) ('}' :: acc)
     | c :: r => body r lvl (c :: acc)
-  go (auto : IO.Ref (Option Nat)) (l : List Char) (acc : String) : M String := do
+  go (auto : Cell (Option Nat)) (l : List Char) (acc : String) : M String := do
     match l with
     | [] => return acc
     | '{' :: '{' :: r => go auto r (acc.push '{')
@@ -707,7 +707,7 @@ def initBytes : BaseIO Unit := do
           out := out ++ hs[i]
         return .str out
   -- mutation
-  let ref (v : Value) : IO.Ref ByteArray := match v with | .bytearray r => r.ref ByteArray | _ => builtinsD.ref ByteArray
+  let ref (v : Value) : Cell ByteArray := match v with | .bytearray r => r.ref ByteArray | _ => builtinsD.ref ByteArray
   regN bytearrayT "append" 1 1 fun a => do let b ← byteOf a[1]!; (ref a[0]!).modify (·.push b); return .none
   regN bytearrayT "extend" 1 1 fun a => do
     let xs := (← bytesOf? a[1]!).getD ⟨← (← toArr a[1]!).mapM byteOf⟩

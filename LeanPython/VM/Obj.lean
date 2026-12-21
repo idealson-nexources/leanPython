@@ -11,30 +11,30 @@ namespace LeanPython.VM
 -- ============================================================
 
 /-- Current line, and the traceback of the exception being propagated (innermost first). -/
-initialize curLine : IO.Ref Nat ← IO.mkRef 0
-initialize traceback : IO.Ref (Array (String × Nat × String)) ← IO.mkRef #[]
+initialize curLine : Cell Nat ← mkCell 0
+initialize traceback : Cell (Array (String × Nat × String)) ← mkCell #[]
 
 /-- Drop the traceback of an exception the interpreter itself swallows. -/
 def forgetTb : BaseIO Unit := traceback.set #[]
 /-- Exception being handled (`sys.exc_info`, bare `raise`). -/
-initialize curExc : IO.Ref Value ← IO.mkRef .none
-initialize depth : IO.Ref Nat ← IO.mkRef 0
-initialize recLimit : IO.Ref Nat ← IO.mkRef 1000
+initialize curExc : Cell Value ← mkCell .none
+initialize depth : Cell Nat ← mkCell 0
+initialize recLimit : Cell Nat ← mkCell 1000
 /-- `sys.modules` (`Dict`). -/
 initialize sysModules : U ← mkU Dict.empty
 initialize builtinsD : U ← mkU Dict.empty
 initialize searchPath : U ← mkU (#[] : Array Value)
-initialize reprStack : IO.Ref (Array USize) ← IO.mkRef #[]
+initialize reprStack : Cell (Array USize) ← mkCell #[]
 /-- When set, standard output is recorded here as well as printed. -/
-initialize capture : IO.Ref (Option (Array String)) ← IO.mkRef none
+initialize capture : Cell (Option (Array String)) ← mkCell none
 
 abbrev CallFn := Value → Array Value → Kw → M Value
 /-- Tie the knots between modules: calling Python functions, resuming generators, importing. -/
-initialize funcHook : IO.Ref (U → Array Value → Kw → M Value) ← IO.mkRef fun _ _ _ => pure .none
+initialize funcHook : Cell (U → Array Value → Kw → M Value) ← mkCell fun _ _ _ => pure .none
 /-- Resume a generator with a value or an exception; `none` when it returns (see `GenState.ret`). -/
-initialize genHook : IO.Ref (U → Except Value Value → M (Option Value)) ← IO.mkRef fun _ _ => pure none
-initialize annHook : IO.Ref (Code → U → Option U → Array Value → M Value) ← IO.mkRef fun _ _ _ _ => pure .none
-initialize importHook : IO.Ref (String → M Value) ← IO.mkRef fun _ => pure .none
+initialize genHook : Cell (U → Except Value Value → M (Option Value)) ← mkCell fun _ _ => pure none
+initialize annHook : Cell (Code → U → Option U → Array Value → M Value) ← mkCell fun _ _ _ _ => pure .none
+initialize importHook : Cell (String → M Value) ← mkCell fun _ => pure .none
 
 -- ============================================================
 -- Classes
@@ -241,7 +241,7 @@ def argOr (a : Array Value) (kw : Kw) (i : Nat) (n : String) (d : Value) : Value
 -- Calls
 -- ============================================================
 
-initialize callHook : IO.Ref CallFn ← IO.mkRef fun _ _ _ => pure .none
+initialize callHook : Cell CallFn ← mkCell fun _ _ _ => pure .none
 
 def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
   match f with
@@ -616,7 +616,7 @@ def strsOf (v : Value) : BaseIO (Array String) := do
   return a.filterMap fun k => match k with | .str s => some s | _ => none
 
 /-- Every class created by programs, for `__subclasses__`. -/
-initialize allClasses : IO.Ref (Array Value) ← IO.mkRef #[]
+initialize allClasses : Cell (Array Value) ← mkCell #[]
 
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
