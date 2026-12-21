@@ -151,8 +151,12 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
     if b ≥ 0 then return some (.int (a ^ b.toNat))
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
-  | .lShift => if b < 0 then valueError "negative shift count" else return some (.int (a * (1 <<< b.toNat : Nat)))
-  | .rShift => if b < 0 then valueError "negative shift count" else return some (.int (a.fdiv (1 <<< b.toNat : Nat)))
+  | .lShift => if b < 0 then valueError "negative shift count" else match a with
+    | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
+    | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
+  | .rShift => if b < 0 then valueError "negative shift count" else match a with
+    | .ofNat x => return some (.int (.ofNat (x >>> b.toNat)))
+    | _ => return some (.int (a.fdiv (1 <<< b.toNat : Nat)))
   | .bitOr => return some (.int (ior a b))
   | .bitAnd => return some (.int (iand a b))
   | .bitXor => return some (.int (ixor a b))

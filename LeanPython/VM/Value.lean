@@ -132,7 +132,8 @@ def hashModulus : Nat := 2305843009213693951
 
 def intToU64 (n : Int) : UInt64 := n.toInt64.toUInt64
 
-@[inline] def hashInt (n : Int) : UInt64 :=
+def hashInt (n : Int) : UInt64 :=
+  if n.natAbs < 0x7fffffff then (if n == -1 then intToU64 (-2) else intToU64 n) else
   let m := n.natAbs % hashModulus
   let r : Int := if n < 0 then -(m : Int) else m
   intToU64 (if r == -1 then -2 else r)
@@ -212,7 +213,8 @@ instance : Inhabited Dict := ⟨empty⟩
 
 private def smallMax : Nat := 8
 
-@[inline] private def mix (h : UInt64) : UInt64 := h ^^^ (h >>> 17) ^^^ (h >>> 37)
+/-- First slot to probe for a hash. Masked before the conversion to `Nat`, which would be a big number otherwise. -/
+@[inline] def home (h : UInt64) (mask : Nat) : Nat := ((h ^^^ (h >>> 17) ^^^ (h >>> 37)) &&& mask.toUInt64).toNat
 
 private partial def freeSlot (idx : Array Nat) (mask i : Nat) : Nat :=
   if idx[i]! == 0 then i else freeSlot idx mask ((i + 1) &&& mask)
@@ -225,7 +227,7 @@ private def rebuild (d : Dict) : Dict := Id.run do
   while cap < es.size * 3 do cap := cap * 2
   let mut idx := Array.replicate cap 0
   for i in [0:es.size] do
-    let s := freeSlot idx (cap - 1) ((mix es[i]!.h).toNat &&& (cap - 1))
+    let s := freeSlot idx (cap - 1) (home es[i]!.h (cap - 1))
     idx := idx.set! s (i + 1)
   return ⟨es, idx, es.size⟩
 
@@ -234,7 +236,7 @@ plain string unless they are str-subclass instances, handled through `unb`. -/
 partial def findStr (d : Dict) (h : UInt64) (s : String) : Option Nat :=
   if d.idx.isEmpty then scan 0 else
     let mask := d.idx.size - 1
-    probe mask ((mix h).toNat &&& mask)
+    probe mask (home h mask)
 where
   hit (e : Entry) : Bool := e.h == h && match e.k with
     | .str t => t == s
@@ -253,7 +255,7 @@ partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M
   | _ =>
     if d.idx.isEmpty then scan 0 else
       let mask := d.idx.size - 1
-      probe mask ((mix h).toNat &&& mask)
+      probe mask (home h mask)
 where
   hit (e : Entry) : M Bool :=
     if e.h != h then pure false else
@@ -282,7 +284,7 @@ def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
     rebuild ⟨es.push ⟨h, k, v⟩, idx, live + 1⟩
   else
     let mask := idx.size - 1
-    let s := freeSlot idx mask ((mix h).toNat &&& mask)
+    let s := freeSlot idx mask (home h mask)
     ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1⟩
 
 def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=

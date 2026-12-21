@@ -1106,15 +1106,27 @@ class LifoQueue(Queue):
 
 
 class BaseTransport:
-    pass
+    def __init__(self, extra=None): self._extra = extra or {}
+    def get_extra_info(self, name, default=None): return self._extra.get(name, default)
+    def is_closing(self): raise NotImplementedError
+    def close(self): raise NotImplementedError
+    def set_protocol(self, protocol): raise NotImplementedError
+    def get_protocol(self): raise NotImplementedError
 
 
 class Transport(BaseTransport):
-    pass
+    def write(self, data): raise NotImplementedError
+    def writelines(self, parts): self.write(b"".join(parts))
+    def write_eof(self): raise NotImplementedError
+    def can_write_eof(self): raise NotImplementedError
+    def abort(self): raise NotImplementedError
+    def pause_reading(self): raise NotImplementedError
+    def resume_reading(self): raise NotImplementedError
 
 
 class DatagramTransport(BaseTransport):
-    pass
+    def sendto(self, data, addr=None): raise NotImplementedError
+    def abort(self): raise NotImplementedError
 
 
 class BaseProtocol:

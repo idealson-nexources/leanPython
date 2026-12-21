@@ -119,6 +119,19 @@ def _data_type(bases):
     return object
 
 
+def bin(num, max_bits=None):
+    """Like the built-in, but with a sign bit set apart: 0b0 101 is 5, 0b1 011 is -5."""
+    n = num.bit_length()
+    digits = format(num if num >= 0 else num + (1 << n + 1), "b")
+    if num >= 0:
+        sign, digits = "0b0", digits.rjust(n, "0")
+    else:
+        sign, digits = "0b1", digits[1:]
+    if max_bits is not None and len(digits) < max_bits:
+        digits = digits.rjust(max_bits, sign[-1])
+    return f"{sign} {digits}"
+
+
 class EnumType(type):
     @classmethod
     def __prepare__(mcls, name, bases, **kw):
@@ -152,9 +165,11 @@ class EnumType(type):
         cls = super().__new__(mcls, name, bases, body, **kw)
         if boundary is not None or "_boundary_" not in cls.__dict__:
             cls._boundary_ = boundary or getattr(cls, "_boundary_", None)
-        if dt is not object and "__format__" not in body and "__str__" not in body:
-            # mixed-in types keep their own formatting only for ReprEnum
-            pass
+        if bases:
+            # enum methods win over those of a mixed-in type
+            for n in ("__repr__", "__str__", "__format__"):
+                if n not in body and getattr(cls, n) in (getattr(dt, n), getattr(object, n)):
+                    type.__setattr__(cls, n, getattr(bases[-1], n))
         if user_new is None:
             for b in cls.__mro__[1:]:
                 f = b.__dict__.get("_user_new_")
@@ -217,6 +232,9 @@ class EnumType(type):
                     cls._unhashable_.append(v)
             cls._member_map_[n] = m
             type.__setattr__(cls, n, m)
+        if bases:
+            # members exist from here on: calling the class looks them up
+            type.__setattr__(cls, "__new__", staticmethod(_lookup))
         if is_flag:
             cls._flag_mask_ = mask
             cls._singles_mask_ = single
@@ -370,6 +388,10 @@ class Enum(metaclass=EnumType):
         return self._value_
 
 
+_lookup = Enum.__dict__["__new__"]
+_lookup = _lookup.__func__ if isinstance(_lookup, staticmethod) else _lookup
+
+
 class ReprEnum(Enum):
     pass
 
@@ -429,7 +451,7 @@ class Flag(Enum):
         if unknown:
             if cls._boundary_ is STRICT:
                 w = max(value.bit_length(), mask.bit_length())
-                raise ValueError(f"{cls!r} invalid value {value!r}\n    given {format(value, '#0' + str(w + 2) + 'b')}\n  allowed {format(mask, '#0' + str(w + 2) + 'b')}")
+                raise ValueError(f"{cls!r} invalid value {value!r}\n    given {bin(value, w)}\n  allowed {bin(mask, w)}")
             if cls._boundary_ is CONFORM:
                 value &= mask
             elif cls._boundary_ is EJECT:

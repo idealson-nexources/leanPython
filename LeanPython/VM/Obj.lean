@@ -187,13 +187,20 @@ def typeName (v : Value) : BaseIO String := do clsName (← typeOfM v)
 def lookupMro (c : Value) (name : String) : BaseIO (Option Value) := do
   match c with
   | .cls r =>
-    let h := hashStr name
-    for k in (← rdCls r).mro do
-      if let .cls kr := k then
-        let d ← rdDict (← rdCls kr).ns
-        if let some i := d.findStr h name then return some d.entries[i]!.v
-    return none
+    let mro := (← rdCls r).mro
+    go mro (hashStr name) 0
   | _ => return none
+where
+  go (mro : Array Value) (h : UInt64) (i : Nat) : BaseIO (Option Value) := do
+    if g : i < mro.size then
+      match mro[i] with
+      | .cls kr =>
+        let d ← rdDict (← rdCls kr).ns
+        match d.findStr h name with
+        | some i => return some d.entries[i]!.v
+        | none => go mro h (i + 1)
+      | _ => go mro h (i + 1)
+    else return none
 
 def isSubclassRaw (a b : Value) : BaseIO Bool := do
   match a, b with
