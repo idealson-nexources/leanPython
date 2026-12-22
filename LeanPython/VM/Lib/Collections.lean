@@ -371,6 +371,7 @@ def initDicts : BaseIO Unit := do
       modDict dst fun d => { s with slots := d.slots, guard := d.guard }
     if ← plain v then
       let d ← rdDict (← dOf v)
+      for (k, _) in d.items do discard <| getitem (.dict (← dOf v)) k
       modDict (← dOf r) fun o => { d with slots := o.slots, guard := o.guard }
     else
       for k in (← rdDict (← dOf v)).keys do setitem r k (← getitem v k)
@@ -416,7 +417,7 @@ def initDicts : BaseIO Unit := do
       let d ← rdDict (← dOf v)
       if d.live == 0 then return n ++ "()"
       for k in d.slots.extract 1 d.slots.size do if (← d.find (← hashV k) k eqv).isNone then keyError k
-      let items ← if ← plain v then pure d.items else (← toArr (← callMeth v "items" #[])).mapM fun p => do
+      let items ← if ← plain v then toArr (.dview 2 (← dOf v)) >>= (·.mapM fun p => return match p with | .tuple #[k, x] => (k, x) | p => (p, .none)) else (← toArr (← callMeth v "items" #[])).mapM fun p => do
         match p with | .tuple #[k, x] => return (k, x) | p => return (p, .none)
       let xs ← items.toList.mapM fun (k, x) => return s!"{← reprV k}: {← reprV x}"
       return n ++ "({" ++ ", ".intercalate xs ++ "})"

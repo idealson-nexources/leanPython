@@ -249,6 +249,8 @@ def traceEnter (fr : Frame) (kind : String := "") : M Unit := do
     if !(r matches .none) then modDict (← frameDict fr) (·.setStr "f_trace" r)
   if !(p matches .none) then discard <| traceCall fr p "call" .none
 def traceLeave (fr : Frame) (v : Value) (kind : String := "") : M Unit := do
+  -- the generators the frame was the last to use end before it does
+  if kind != "unwind" then runPending
   if let some h ← profHook.get then h 1 fr.code.self
   if (← Mon.wanted.get) != 0 && kind != "unwind" then mon fr (if kind == "yield" then Mon.pyYield else Mon.pyReturn) #[v]
   if !((← traceFn.get) matches .none) then traceLocal fr "return" v kind
@@ -282,9 +284,23 @@ def traceNative (fr : Frame) (event : String) (f : Value) : M Unit := do
 def traceIn (fr : Frame) (p : Nat) : M Unit := do
   if (← tracing.get) && p != 0 then
     traceLine fr p
-    if (← jumpTo.get).isSome && (← tracedFrame.get).isNone then
-      jumpTo.set none
-      raise "NotImplementedError" "jumping to another line from the middle of a statement is not supported"
+    if let some l ← jumpTo.get then
+      if (← tracedFrame.get).isNone then
+        jumpTo.set none
+        try raise "NotImplementedError" "jumping to another line from the middle of a statement is not supported here"
+        catch e =>
+          midJump.set (some (e, l))
+          throw e
+/-- The line to go to, if `e` is what leaves a statement for it. -/
+def jumpOf (fr : Frame) (e : Value) : BaseIO (Option Nat) := do
+  let some (x, l) ← midJump.get | return none
+  midJump.set none
+  if !x.is e then return none
+  tbDone.set false
+  modDict (← frameDict fr) (·.setStr "$line" (.int l))
+  return some l
+/-- Keeps the arguments of a call until its end has been told: what they release comes after. -/
+@[noinline] def keepArgs (a : @& Array Value) : BaseIO Unit := do if a.size > 0xFFFFFFFF then curPos.set 0
 /-- A call written in the program; profilers are told of those of native functions. -/
 def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := false) : M Value := do
   if !(← tracing.get) then return ← callKw f a k
@@ -306,13 +322,14 @@ def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := fa
   callProf f p
 where callProf (f : Value) (p : Nat) : M Value := do
   curPos.set p
-  if !(f matches .bi .. | .meth _ (.bi ..)) then return ← callKw f a k
+  if !(match f with | .bi _ kind _ | .meth _ (.bi _ kind _) => kind != 2 | _ => false) then return ← callKw f a k
   traceNative fr "c_call" f
   let r ← try callKw f a k
     catch e =>
       traceNative fr "c_exception" f
       throw e
   traceNative fr "c_return" f
+  keepArgs a
   return r
 
 def traceExc (fr : Frame) (e : Value) : M Unit := do
@@ -336,6 +353,7 @@ def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
   let _ := d
   modExc r ({ · with tb, context := ctx })
   if ← tracing.get then
+    if (← midJump.get).any (·.1.is e) then return
     match ← (traceExc fr e).toBaseIO with
     | .ok _ => pure ()
     | .error e2 => traceErr.set (some e2)
@@ -1891,7 +1909,13 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
     curPos.set p
     if ← attending then
       match ← attendBlock fr b p with
-      | .jump 0 => step b (← execB fr ss[i]) i
+      | .jump 0 =>
+        let f ← execB fr ss[i]
+        if f matches .err then
+          if let some l ← jumpOf fr (← pendErr.get) then
+            pendErr.set .none
+            return ← step b (.jump l) i
+        step b f i
       | f => return f
     else step b (← execB fr ss[i]) i
   else return .next
@@ -2130,7 +2154,9 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
       curPos.set p
       discard <| call ex #[m, .none, .none, .none]
       return f
-    | .error e => if ← exitCtx fr p m ex e then return .next else rethrow e
+    | .error e =>
+      if let some l ← jumpOf fr e then return .jump l
+      if ← exitCtx fr p m ex e then return .next else rethrow e
   | .try_ body hs orelse fin star => do
     if fin.size == 0 then execTry fr body hs orelse star
     else
@@ -2455,7 +2481,7 @@ partial def bodyValue (fr : @& Frame) : M Value := do
 
 partial def bodyTraced (fr : @& Frame) : M Value := do
   let l := max 1 fr.code.info.line
-  curPos.set (packPos l l 0 0)
+  curPos.set (if fr.code.info.name == "<module>" then packPos 0 1 0 0 else packPos l l 0 0)
   traceEnter fr
   let v ← match ← execBlock fr fr.code.body with
     | .ret v => pure v
@@ -2817,6 +2843,9 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
             else plain
           | _ => plain
         else return .go ks flow
+      | .error e => match ← jumpOf fr e with
+        | some l => return .go stack (.ok (.jump l))
+        | none => return .go ks flow
       | _ => return .go ks flow
     | .loop p c body e first => match flow with
       | .ok .next | .ok .cont => guarded fr ks do

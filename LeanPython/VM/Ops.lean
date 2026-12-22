@@ -501,7 +501,10 @@ def mkIter (kind : String) (it : Iter) : BaseIO Value := return .iter kind (← 
 -- which `OrderedDict` does not know about.
 /-- Changes when keys are added, removed or moved in an `OrderedDict`. -/
 def odState (d : Dict) : Nat :=
-  d.entries.size + match d.slots[0]? with | some (.int n) => n.toNat <<< 32 | _ => 0
+  let moves := match d.slots[0]? with
+    | some (Value.int n) => n.toNat
+    | _ => 0
+  d.entries.size + moves * 2 ^ 32
 /-- A method of `dict` has removed `k`. -/
 def odLost (r : U) (k : Value) : BaseIO Unit := do
   if (← rdDict r).slots.size > 0 then modDict r fun d => { d with slots := d.slots.push k }
@@ -554,6 +557,7 @@ def getIter (v : Value) : M Value := do
 /-- Resume an awaitable: `inl` when it suspends with a value, `inr` with its result. -/
 initialize agenHook : Cell (Value → Except Value Value → M (Value ⊕ Value)) ← mkCell fun _ _ => pure (.inr .none)
 initialize getitemHook : Cell (Value → Value → M Value) ← mkCell fun _ _ => pure .none
+initialize hashHook : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
 initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => pure false
 
 def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
@@ -618,6 +622,8 @@ partial def next? (it : Value) : M (Option Value) := do
       | some (i, e) =>
         if left == 0 then raise "RuntimeError" "dictionary keys changed during iteration"
         c.set (.dict k d (i + 1) live (if k ≥ 6 then left else left - 1))
+        -- values are looked up by their keys
+        if k ≥ 7 && (← (← hashHook.get) e.k) != e.h then keyError e.k
         let k := k % 3
         return some (if k == 0 then e.k else if k == 1 then e.v else .tuple #[e.k, e.v])
     | .revSeq o xs i =>
@@ -717,6 +723,8 @@ def toArr (v : Value) : M (Array Value) := do
   | .dict r => return (← rdDict r).keys
   | .dview k r => do
     let d ← rdDict r
+    if k != 0 && d.slots.size > 0 then
+      for e in d.entries do if !(e.k matches .unbound) then if (← (← hashHook.get) e.k) != e.h then keyError e.k
     return if k == 0 then d.keys else if k == 1 then d.values else d.items.map fun (k, v) => .tuple #[k, v]
   | .set r | .fset r => return (← rdSet r).elems
   | .range a b s =>
@@ -1709,5 +1717,6 @@ where fin (r : Array Value) : M (Array Value) := return if reverse then r.revers
 initialize
   getitemHook.set getitem
   eqHook.set eqv
+initialize hashHook.set hashV
 
 end LeanPython.VM

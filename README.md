@@ -20,7 +20,10 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 - Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
 - No extension modules compiled for CPython: `ctypes` works, `ctypes.pythonapi` does not offer CPython's C interface.
 - One interpreter per process: `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
+- `tracemalloc.start()` raises `NotImplementedError`: Lean's runtime has no hook on its allocator, and values share or reuse memory in ways that would make sizes and tracebacks wrong. The other functions of the module answer as when tracing is off.
+- `INSTRUCTION` events of `sys.monitoring` and `f_trace_opcodes` raise `NotImplementedError`; a trace function cannot jump from one `with` or `except` block into another.
 - Small integers and strings compare by value with `is`.
+- Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method.
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.

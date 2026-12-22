@@ -1198,11 +1198,18 @@ def setLine (f : Frame) (v : Value) : M Value := do
   let some new := (all.filterMap fun (p, _) => if (posLine p : Int) ≥ l then some (posLine p) else none).min?
     | valueError s!"line {l} comes after the current code block"
   let cur ← framePos f
-  let here := (((all.find? (·.1 == cur)).orElse fun _ => all.find? (posLine ·.1 == posLine cur)).map (·.2)).getD []
+  -- the innermost statement, when at another of its lines
+  let near := all.foldl (init := 0) fun n (p, _) => if posLine p ≤ posLine cur then max n (posLine p) else n
+  let here := (((all.find? (·.1 == cur)).orElse fun _ => all.findRev? (posLine ·.1 == near)).map (·.2)).getD []
   let here := here.reverse
   let rec common : List (Nat × Nat × String) → List (Nat × Nat × String) → List (Nat × Nat × String)
     | x :: xs, y :: ys => if x.1 == y.1 && x.2.1 == y.2.1 then common xs ys else y :: ys
     | _, r => r
+  -- a line in the middle of a statement
+  if (new : Int) != l then forEach (← callMeth f.code.self "co_lines" #[]) fun t => do
+    if let .tuple #[_, _, .int n] := t then
+      if n ≥ l && n < new && n != f.code.info.line then valueError "can't jump into the middle of a statement: incompatible stacks"
+    return true
   let mut why := ""
   let mut ok := false
   for (p, up) in all do
@@ -1210,7 +1217,11 @@ def setLine (f : Frame) (v : Value) : M Value := do
       match (common here up.reverse).reverse.find? (·.2.2 != "") with
       | none => ok := true
       | some w => why := w.2.2
-  if !ok then valueError why
+  if !ok then
+    let kinds (x : List (Nat × Nat × String)) := (x.map (·.2.2)).filter (· != "")
+    if all.any fun (p, up) => posLine p == new && kinds up.reverse == kinds here then
+      raise "NotImplementedError" "jumping from a block to another of the same kind is not supported"
+    valueError why
   let names := f.code.info.slotNames
   let raw ← f.locals.get
   let mut missing := #[]
@@ -1259,7 +1270,7 @@ def initCode : BaseIO Unit := do
     match f.gen, f.back with
     | .none, some b => frameObj b
     | _, _ => return .none
-  fget "f_lineno" (fun f => do let l := posLine (← framePos f); return .int (if l == 0 then f.code.info.line else l)) (some fun f x => discard <| setLine f x)
+  fget "f_lineno" (fun f => do let p ← framePos f; return .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
   fget "f_lasti" (fun f => do let p ← framePos f; if p == 0 then return .int (-1) else return .int (2 * (← posIndex f.code.self p)))
   let slot (n : String) (d : Value) := fget n (fun f => return ((← rdDict (← frameDict f)).getStr? n).getD d) (some fun f x => do
     modDict (← frameDict f) (·.setStr n (if x matches .unbound then .none else x)))

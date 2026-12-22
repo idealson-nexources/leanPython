@@ -1138,8 +1138,9 @@ partial def asyncWith (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit 
     let b ← block <| within .other (p := p) do
       match i.optionalVars with
       | some t => do
+        let q := t.p
         let (t, post) ← targetS t
-        emit (.assign #[t] (← expr (nm v)))
+        emit (.assign #[if q.l == i.contextExpr.p.l then t else .at_ (pk q) t] (← expr (nm v)))
         post
       | none => emit (.expr (← expr (nm v)))
       asyncWith rest body p

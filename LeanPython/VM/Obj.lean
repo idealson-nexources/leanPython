@@ -915,6 +915,8 @@ initialize traceEvent : Cell String ← mkCell ""
 initialize tracedFrame : Cell (Option Frame) ← mkCell none
 /-- Line chosen by a trace function for the running frame. -/
 initialize jumpTo : Cell (Option Nat) ← mkCell none
+/-- Jump asked in the middle of a statement: the exception that leaves the statement, and the line to go to. -/
+initialize midJump : Cell (Option (Value × Nat)) ← mkCell none
 
 /-- Several threads are running. -/
 initialize threaded : Cell Bool ← mkCell false
