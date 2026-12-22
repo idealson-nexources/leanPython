@@ -641,7 +641,8 @@ def forkExec (a : Array Value) : M Value := do
   if pid != 0 then
     if k1.size + k2.size + xs.size == 1000000000 then return .none
     return .int pid
-  -- in the child
+  -- in the child, alone: another thread may have held the lock of the turns (`doFork` sees to it by itself)
+  if !hooks then (← afterForkChild.get)
   let fail (m : String) : M Unit := do
     let b := m.toUTF8
     discard <| c "write" #[.i errW, .b b, .i b.size]
