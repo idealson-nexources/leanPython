@@ -445,6 +445,9 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     -- repetition accepts any object with `__index__`
     if isSeqV a && !(b matches .int _) then if let some n ← index? b then return ← done (← builtinOp op a.prim (.int n)) a b
     if isSeqV b && !(a matches .int _) && !(inplace && a matches .obj ..) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
+  if op == .add then
+    if a.prim matches .bytes _ | .bytearray _ then
+      if !(b.prim matches .str _ | .int _) then if let some x ← bytesOf? b then return ← done (← builtinOp op a.prim (.bytes x)) a b
   badOp op a b inplace
 where
   done (r : Option Value) (a b : Value) : M Value := do
@@ -515,7 +518,12 @@ partial def iterOpt (v : Value) : M (Option Value) := do
     | none =>
       if ← isNoneSlot v "__iter__" then return none
       match ← special v "__getitem__" with
-      | some _ => if v matches .cls _ then return none else return some (← mkIter "iterator" (.getitem v 0))
+      | some _ =>
+        if v matches .cls _ then return none
+        -- native classes that are mappings only
+        if let some (.bi _ _ r) := ← lookupMro (← typeOfM v) "__getitem__" then
+          if let .cls c := (← rdFn r).owner then if !["mmap", "Array"].contains (← rdCls c).name then return none
+        return some (← mkIter "iterator" (.getitem v 0))
       | none => return none
 
 def getIter (v : Value) : M Value := do

@@ -820,6 +820,7 @@ def weakOf (v : Value) : M WeakData := do
   let key ← guardKey v
   let mk (k : Nat) (u : U) : WeakData := { kind := k, addr := u.raw, alive := true, key }
   match v with
+  | .obj c d (.owned g (.opq p)) => return { mk 0 d with cls := c, own := g.addr, state := p.raw }
   | .obj c d (.owned g p) => return { mk 0 d with cls := c, prim := p, own := g.addr }
   | .obj c d p => return { mk 0 d with cls := c, prim := p }
   | .module r => return mk 1 r
@@ -844,6 +845,7 @@ def weakGet (w : WeakData) : BaseIO (Option Value) := do
   match w.kind with
   | 0 =>
     if w.own == 0 then return some (.obj w.cls u w.prim)
+    if w.state != 0 then return some (.obj w.cls u (.owned (← reviveGuard w.own) (.opq (← revive w.state))))
     return some (.obj w.cls u (.owned (← reviveGuard w.own) w.prim))
   | 1 => return some (.module u)
   | 2 => return some (.cls u)

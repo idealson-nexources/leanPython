@@ -15,6 +15,8 @@ import LeanPython.VM.Lib.Json
 import LeanPython.VM.Lib.Random
 import LeanPython.VM.Lib.Hashes
 import LeanPython.VM.Lib.Socket
+import LeanPython.VM.Lib.Ssl
+import LeanPython.VM.Lib.Sqlite
 import LeanPython.VM.Lib.Csv
 import LeanPython.VM.Lib.Misc
 import LeanPython.VM.Lib.Zlib

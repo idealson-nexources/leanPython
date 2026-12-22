@@ -13,6 +13,8 @@ initialize embedded : Cell (Std.HashMap String String) ← mkCell {}
 initialize libPackages : Cell (Std.HashSet String) ← mkCell {}
 /-- Native modules, completed by their embedded Python part if there is one. -/
 initialize natives : Cell (Std.HashMap String (BaseIO Dict)) ← mkCell {}
+/-- Native modules that exist only if this holds (a system library is present). -/
+initialize nativeCond : Cell (Std.HashMap String (BaseIO Bool)) ← mkCell {}
 /-- What to run once a native module is in place. -/
 initialize nativeExec : Cell (Std.HashMap String (M Unit)) ← mkCell {}
 /-- Operations on type parameters. -/
@@ -2513,7 +2515,8 @@ partial def importModule (name : String) : M Value := do
       return ← importModule name
   let parts := name.splitOn "."
   let parent := ".".intercalate parts.dropLast
-  if let some n := (← natives.get)[name]? then
+  let there ← match (← nativeCond.get)[name]? with | some f => f | none => pure true
+  if let (true, some n) := (there, (← natives.get)[name]?) then
     let d ← newModule name none false
     for (k, v) in (← n).items do if let .str k := k then modDict d (·.setStr k v)
     let m ← mkModule d

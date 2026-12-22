@@ -676,6 +676,8 @@ structure WeakData where
   prim : Value := .unbound
   /-- Address of the owner guard in the payload, if any. -/
   own : USize := 0
+  /-- Address of the native state of an object with an owner, which must not be held: it may refer to the object. -/
+  state : USize := 0
   alive : Bool := false
   callback : Value := .none
   /-- Address of the reference object's own cell, and its class. -/
