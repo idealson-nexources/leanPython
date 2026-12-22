@@ -23,6 +23,7 @@ import LeanPython.VM.Lib.Decimal
 import LeanPython.VM.Lib.Ctypes
 import LeanPython.VM.Lib.Readline
 import LeanPython.VM.Lib.Csv
+import LeanPython.VM.Lib.Asyncio
 import LeanPython.VM.Lib.Misc
 import LeanPython.VM.Lib.Fault
 import LeanPython.VM.Lib.Zlib

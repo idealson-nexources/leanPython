@@ -111,10 +111,11 @@ initialize do
       let dep ← opt 6 1
       if dep < 1 || dep > 255 then valueError "depth must be between 1 and 255"
       let leaf ← opt 7 0
-      if leaf < 0 then raise "OverflowError" "can't convert negative value to unsigned int"
+      if leaf < 0 then valueError "value must be positive"
+      if leaf ≥ 2 ^ 64 then raise "OverflowError" "Python int too large to convert to C unsigned long"
       if leaf > 0xFFFFFFFF then raise "OverflowError" "leaf_size is too large"
       let off ← opt 8 0
-      if off < 0 then raise "OverflowError" "can't convert negative value to unsigned int"
+      if off < 0 then valueError "value must be positive"
       if off ≥ (if w == 64 then 2 ^ 64 else 2 ^ 48) then raise "OverflowError" (if w == 64 then "int too big to convert" else "node_offset is too large")
       let nd ← opt 9 0
       if nd < 0 || nd > 255 then valueError "node_depth must be between 0 and 255"
@@ -197,12 +198,12 @@ initialize do
   regGet hmacT "name" fun v => return .str ("hmac-" ++ (← (← mc v).get).alg)
   reg hmacT "__repr__" fun a _ => return .str s!"<{(← (← mc a[0]!).get).alg} HMAC object @ {addrText a[0]!}>"
   let names := algs.map (·.1) ++ ["blake2b", "blake2s"]
-  let ctors ← names.mapM fun alg => fnS "_hashlib" ("openssl_" ++ alg) "string=b'', *, usedforsecurity=True" fun a => mk alg a[0]!
+  let ctors ← (algs.map (·.1)).mapM fun alg => fnS "_hashlib" ("openssl_" ++ alg) "string=b'', *, usedforsecurity=True" fun a => mk alg a[0]!
   let set ← mkCell (none : Option Value)
   let uint (v : Value) (what : String) : M Nat := do
     if v matches .unbound | .none then typeError what
     let n ← index v
-    if n < 0 then raise "OverflowError" "can't convert negative value to unsigned int"
+    if n < 0 then typeError what
     return n.toNat
   let _ := set
   defMod "_hashlib" do return ctors ++ [("HASH", hashT), ("HASHXOF", xofT), ("HMAC", hmacT), ("UnsupportedDigestmodError", unsupT), ("_GIL_MINSIZE", .int 2048),

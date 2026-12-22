@@ -70,7 +70,8 @@ partial def parseOpts (exe : String) (o : Opts) : List String → IO (Opts ⊕ U
         | 'q' => set ({ · with quiet := true })
         | 's' => set ({ · with noUserSite := true })
         | 'S' => set ({ · with noSite := true })
-        | 'R' | 't' => go o cs rest
+        | 'R' => set ({ · with forceRandom := true })
+        | 't' => go o cs rest
         | 'u' => set ({ · with unbuffered := true })
         | 'v' => set fun c => { c with verbose := c.verbose + 1 }
         | 'x' => set ({ · with skipFirst := true })
@@ -118,7 +119,7 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   cf := { cf with pycachePrefix := match x "pycache_prefix" with
     | some v => v.filter (!·.isEmpty)
     | none => fromEnv }
-  if let some s ← env "PYTHONHASHSEED" then
+  if !cf.forceRandom then if let some s ← env "PYTHONHASHSEED" then
     if s != "random" then
       let some n := s.toNat?.filter (· < 0x100000000) |
         return .error "config_init_hash_seed: PYTHONHASHSEED must be \"random\" or an integer in range [0; 4294967295]\nPython runtime state: preinitialized"

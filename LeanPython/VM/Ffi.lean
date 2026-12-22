@@ -24,7 +24,7 @@ private opaque call8 (f a b c d e g h i : USize) : BaseIO USize
 @[extern c inline "lean_box(0)"] private opaque touch (b : @& ByteArray) : BaseIO Unit
 @[extern c inline "lean_box(0)"] private opaque touchS (b : @& String) : BaseIO Unit
 
-/-- State shared with the signal handler: operation 7 makes the thread interrupted by a signal block all others, given its
+/-- State shared with the signal handler: operation 7 makes the thread interrupted by a signal block all others but the two of the C library, given its
 context (the mask is at another place on x86-64), 6 counts those done; 8 takes the error of the last failed write to the
 wake-up descriptor; operation 5 makes the calling thread the one whose blocking calls signals interrupt; operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
 attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it. -/
@@ -34,7 +34,7 @@ attention flag, 3 takes the pending mark of a signal, 4 sets it without waking a
   uint32_t r = 0; size_t v = #2; \
   switch (#1) { \
   case 6: r = masked; break; case 8: r = werr; werr = 0; break; \
-  case 7: { uint8_t* m = (uint8_t*)v + LP_MASK; for (int i = 0; i < 8; i++) m[i] = 0xff; masked++; break; } \
+  case 7: { uint8_t* m = (uint8_t*)v + LP_MASK; for (int i = 0; i < 8; i++) m[i] = i == 3 ? 0x7f : i == 4 ? 0xfe : 0xff; masked++; break; } \
   case 5: target = pthread_self(); known = 1; break; \
   case 0: { int e = *__errno_location(); if (known && pthread_self() != target) { pthread_kill(target, (int)v); *__errno_location() = e; break; } marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); \
     if (wake >= 0) { uint8_t c = (uint8_t)v; if (write(wake, &c, 1) < 0) werr = (uint32_t)*__errno_location(); } *__errno_location() = e; break; } \
@@ -54,6 +54,15 @@ opaque sigState (op : UInt32) (v : USize) : BaseIO UInt32
 @[extern c inline "((size_t)leanpython_on_mask)"] private opaque onMaskAddrPrim (u : Unit) : BaseIO USize
 @[noinline] def onMaskAddr (u : Unit) : BaseIO USize := onMaskAddrPrim u
 @[noinline] def onSignalAddr (u : Unit) : BaseIO USize := onSignalAddrPrim u
+
+/-- Which of the descriptors 0, 1 and 2 were closed (bits 0 to 2) when the process began: the runtime then opens
+`/dev/null` in their place, so the loader calls this before anything else. -/
+@[extern c inline "({ extern uint32_t leanpython_closed_std(uint32_t); extern int fcntl(int, int, ...); static uint32_t st; \
+  static uint32_t (*const at_load)(uint32_t) __attribute__((used, section(\".init_array\"))) = leanpython_closed_std; (void)at_load; \
+  if (!(st & 8)) { st = 8; for (int i = 0; i < 3; i++) if (fcntl(i, 1) < 0) st |= 1u << i; } st + (#1 & 0); })"]
+private opaque closedOp (x : UInt32) : UInt32
+@[noinline, export leanpython_closed_std] def closedStdPure (x : UInt32) : UInt32 := closedOp x
+def closedStd : BaseIO Nat := do return (closedStdPure 0).toNat &&& 7
 
 /-- Address of the value held by a reference. -/
 def refValueAddr (r : U) : BaseIO USize := do return r.addr + 8
@@ -246,6 +255,16 @@ def blocking {α : Type} (act : M α) : M α := do
     discard <| errnoOp 1 e
     return r
   catch e => acq; throw e
+
+/-- The import lock of `imp`: the thread that holds it (`pthread_self`) and how many times. -/
+initialize importLock : Cell (Nat × Nat) ← mkCell (0, 0)
+def acquireImport : M Unit := do
+  let me := (← c "pthread_self" #[]).toNat
+  repeat
+    let (o, n) ← importLock.get
+    if n == 0 || o == me then importLock.set (me, n + 1); break
+    discard <| blocking (c "usleep" #[.i 500])
+def releaseImport : BaseIO Unit := importLock.modify fun (o, n) => (o, n - 1)
 
 /-- System call that returns -1 on error, repeated when interrupted by a signal. -/
 partial def sys (name : String) (args : Array Arg) (file file2 : Value := .none) : M Int := do

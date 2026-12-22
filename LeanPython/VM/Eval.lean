@@ -831,7 +831,9 @@ partial def stepSub (it : Value) (inp : Except Value Value) (direct : Bool := fa
       match inp with
       | .ok .none => match ← special it "__next__" with
         | some f => return .inl (← call f #[it])
-        | none => typeError s!"'{← typeName it}' object is not an iterator"
+        | none => match ← tryAttr it "send" with
+          | some f => return .inl (← call f #[.none])
+          | none => typeError s!"'{← typeName it}' object is not an iterator"
       | .ok v => return .inl (← callMeth it "send" #[v])
       | .error e =>
         match ← tryAttr it "throw" with

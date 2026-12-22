@@ -224,22 +224,31 @@ initialize sigWatch : Cell (Std.HashMap Nat (M Bool)) ← mkCell {}
 def runSignals : M Unit := do
   if !(← inMain.get) then return
   let bad := (← sigState 8 0).toNat
+  -- taken now: showing the error runs Python code, which would answer them
+  let mut todo := []
+  for i in [1:65] do if (← sigState 3 i.toUSize) != 0 then todo := i :: todo
+  todo := todo.reverse
   if bad != 0 && (bad != 11 || (← wakeWarn.get)) then
     let e ← mkExc (excT "OSError") #[.int bad, .str (← strerror bad)]
     (← unraisableHook.get) e "Exception ignored when trying to write to the signal wakeup fd" .none
-  for i in [1:65] do
-    if (← sigState 3 i.toUSize) != 0 then
-      if let some act := (← sigWatch.get)[i]? then if !(← act) then continue
-      let h := (← sigHandlers.get)[i]!
-      if ← isCallable h then
-        let fr ← match ← curFrame.get with | some f => frameObj f | none => pure .none
-        -- the recursion limit is about Python frames: a native handler runs whatever the depth
-        let d ← depth.get
-        if h matches .bi .. then depth.set 0
+  repeat
+    let i :: rest := todo | break
+    todo := rest
+    if let some act := (← sigWatch.get)[i]? then if !(← act) then continue
+    let h := (← sigHandlers.get)[i]!
+    if ← isCallable h then
+      let fr ← match ← curFrame.get with | some f => frameObj f | none => pure .none
+      -- the recursion limit is about Python frames: a native handler runs whatever the depth
+      let d ← depth.get
+      if h matches .bi .. then depth.set 0
+      try
         try discard <| call h #[.int i, fr] finally depth.set d
-      else
-        -- the handler went away since the signal came
-        (← unraisableHook.get) (← mkExc (excT "OSError") #[.str s!"Signal {i} ignored due to race condition"]) "Exception ignored in: " .none
+      catch e =>
+        for j in rest do discard <| sigState 4 j.toUSize
+        throw e
+    else
+      -- the handler went away since the signal came
+      (← unraisableHook.get) (← mkExc (excT "OSError") #[.str s!"Signal {i} ignored due to race condition"]) "Exception ignored in: " .none
 
 def signum (v : Value) : M Int := do
   let n ← cInt v
@@ -735,7 +744,12 @@ def initSystem : BaseIO Unit := do
     let arg (v : Value) : M ByteArray := do
       let t ← toArr v
       if t.size != 2 then valueError "expected a tuple of 2 integers"
-      return leBytes (← index t[0]!) 8 ++ leBytes (← index t[1]!) 8
+      let mut b := ByteArray.empty
+      for x in t do
+        let n ← index x
+        if n < -2 ^ 63 || n ≥ 2 ^ 63 then raise "OverflowError" "Python int too large to convert to C long"
+        b := b ++ leBytes n 8
+      return b
     let res (v : Value) : M Int := do
       let n ← cInt v
       if n < 0 || n ≥ 16 then valueError "invalid resource specified"
@@ -821,7 +835,7 @@ def initSystem : BaseIO Unit := do
         for x in cc do
           match x with
           | .bytes y => if y.size == 1 then b := b.push y[0]! else typeError "tcsetattr: elements of attributes must be characters or integers"
-          | .int n => b := b ++ leBytes n 1
+          | .int n => discard <| ssize x; b := b ++ leBytes n 1
           | _ => typeError "tcsetattr: elements of attributes must be characters or integers"
         b := zeroPad b 52 ++ leBytes (← index l[4]!) 4 ++ leBytes (← index l[5]!) 4
         chk (← ci "tcsetattr" #[.i (← fdPos a[0]!), .i (← cInt a[1]!), .b b]),

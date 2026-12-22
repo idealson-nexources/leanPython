@@ -1267,13 +1267,14 @@ def initCode : BaseIO Unit := do
   slot "f_trace_opcodes" (.bool false)
   reg frameT "clear" fun a _ => do
     let f ← frameOf a[0]!
-    let mut cur ← curFrame.get
-    repeat
-      match cur with
-      | some c =>
-        if sameFrame c f then raise "RuntimeError" "cannot clear an executing frame"
-        cur := c.back
-      | none => break
+    for top in #[← curFrame.get] ++ (← (← otherFrames.get)).map (some ·.1) do
+      let mut cur := top
+      repeat
+        match cur with
+        | some c =>
+          if sameFrame c f then raise "RuntimeError" "cannot clear an executing frame"
+          cur := c.back
+        | none => break
     if let .gen k r := f.gen then
       let created := (← (r.ref GenState).get).status == .created
       closeGen k r

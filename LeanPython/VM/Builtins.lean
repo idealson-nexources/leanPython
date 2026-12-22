@@ -185,6 +185,11 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
     let pos := if inMem then #[Value.str file, .int 0, .int (-1), .none] else #[.none, .none, .none, .none]
     throw (← mkExcF (excT "SyntaxError") (if inMem then #[.str m, .tuple pos] else #[.str m]) (Dict.ofStrs
       [("msg", .str m), ("filename", pos[0]!), ("lineno", pos[1]!), ("offset", pos[2]!), ("text", .none), ("end_lineno", .none), ("end_offset", .none)]))
+  if !inMem then if let some i := b.data.toList.idxOf? 0 then
+    let start := i - ((b.extract 0 i).data.toList.reverse.takeWhile (· != 10)).length
+    let line := (b.extract 0 i).data.foldl (fun n x => if x == 10 then n + 1 else n) 1
+    let text ← decodeB (b.extract start i) "utf-8" "replace"
+    Syn.raiseAt "source code cannot contain null bytes" (line, 0, line, 0) (.str text) file
   match ck.getD "utf-8" with
   | "utf-8" =>
     if let some s := String.fromUTF8? b then return s
@@ -200,7 +205,6 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
       if x == 10 then
         line := line + 1
         start := i
-    if !inMem && (b.extract 0 start).data.contains 0 then fail "source code cannot contain null bytes"
     if !inMem && ck.isNone && !bom then
       fail s!"Non-UTF-8 code starting with '\\x{hexPad (b[i]?.getD 0).toNat 2}' in file {file} on line {line}, but no encoding declared; see https://peps.python.org/pep-0263/ for details"
     let mut stop := i
@@ -227,22 +231,27 @@ def inherited : BaseIO Compile.Options := do
 
 /-- Namespaces for `eval` and `exec`: globals, local dict, local mapping. -/
 def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value) := do
-  let some fr ← curFrame.get | raise "RuntimeError" "no frame"
+  let fr? ← curFrame.get
   if a.size > 3 then typeError s!"{fn} expected at most 3 arguments, got {a.size}"
   let gv := opt a 1
   let lv := opt a 2
   for (k, _) in kw do if !(fn == "exec" && k == "closure") then typeError s!"{fn}() takes no keyword arguments"
   noteGlobals gv
   let g ← match gv.prim with
-    | .none => pure fr.globals
+    | .none => do let some fr := fr? | raise "SystemError" "globals and locals cannot be NULL"
+                  pure fr.globals
     | .dict g => pure g
     | _ =>
       if fn == "exec" then typeError s!"exec() globals must be a dict, not {← typeName gv}"
       typeError (if (← special gv "__getitem__").isSome then "globals must be a real dict; try eval(code, {}, mapping)" else "globals must be a dict")
   let l ← match lv with
-    | .none => if gv matches .none then localsOf fr else pure (.dict g)
+    | .none => match fr? with
+      | some fr => if gv matches .none then localsOf fr else pure (.dict g)
+      | none => pure (.dict g)
     | l => pure l
-  if ((← rdDict g).getStr? "__builtins__").isNone then modDict g (·.setStr "__builtins__" (.dict fr.builtins))
+  if ((← rdDict g).getStr? "__builtins__").isNone then
+    let b ← match fr? with | some fr => pure fr.builtins | none => builtinsFor g
+    modDict g (·.setStr "__builtins__" (.dict b))
   if let some b := (← rdDict g).getStr? "__builtins__" then
     if b matches .int _ | .none | .str _ | .float _ | .tuple _ | .list _ then typeError s!"'{← typeName b}' object is not subscriptable"
   -- a subclass of dict sees the names stored and read by module code
@@ -317,6 +326,8 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
   if ← audited.get then
     let src := g 0 .none
     audit "compile" #[match src.prim with | .str s => .bytes s.toUTF8 | .bytes _ => src | _ => .none, .str file]
+  if onlyAst then
+    if let .obj .. := g 0 .none then if ← isInstance (g 0 .none) (← getattr (← importModule "_ast") "AST") then return g 0 .none
   let (tree, src, isTree) ← match ← (← unAstHook.get) (g 0 .none) m with
     | some t => if onlyAst then return g 0 .none else pure (t, "", true)
     | none => do

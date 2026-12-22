@@ -295,12 +295,13 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
     | _ => valueError s!"invalid mode: {mode}"
   if rwa == 0 then bad
   flags := flags ||| (if st.readable && st.writable then 2 else if st.readable then 0 else 1) ||| 0o2000000
+  if fd < 0 then discard <| pathOf file "open"
+  audit "open" #[file, .str mode, .int flags]
   if fd ≥ 0 then st := { st with fd }
   else
     let p ← pathOf file "open"
     if p.b.data.contains 0 then valueError "embedded null byte"
     if !closefd then valueError "Cannot use closefd=False with file name"
-    audit "open" #[file, .str mode, .int flags]
     if opener matches .none | .unbound then
       let n ← match ← Vfs.open? p.b flags file (dirErr := 21) with
         | some fd => pure fd
@@ -1718,9 +1719,12 @@ def pyOpen (a : Array Value) : M Value := do
 def stdStream (fd : Nat) (enc errors : String) (unbuffered : Bool := false) : M Value := do
   let name := ["<stdin>", "<stdout>", "<stderr>"][fd]!
   let write := fd != 0
-  -- a descriptor that closes on exec cannot come from the parent: it took the number of a closed stream
-  let fl := int32 (← c "fcntl" #[.i fd, .i 1, .i 0])
-  if fl == -1 || fl.toNat &&& 1 != 0 then return .none
+  if ((← closedStd) >>> fd) &&& 1 == 1 then
+    -- the runtime has put `/dev/null` there
+    discard <| ci "close" #[.i fd]
+    return .none
+  -- the names shown for the streams are those of the codecs
+  let enc ← if enc == "utf-8" || enc == "ascii" then pure enc else strV (← getattr (← lookupCodec enc) "name")
   let raw ← mkInst fileIOT ({ fd, readable := !write, writable := write, closefd := false } : FileSt)
   setattr raw "name" (.str name)
   let tty := (← ci "isatty" #[.i fd]) == 1

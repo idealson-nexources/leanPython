@@ -372,7 +372,9 @@ def slotNames : Std.HashSet String := Std.HashSet.ofList (["__repr__", "__str__"
     [s!"__{n}__", s!"__r{n}__", s!"__i{n}__"])
 
 def regV (c : Value) (name : String) (v : Value) : BaseIO Unit := do
-  if let .cls r := c then modDict (← rdCls r).ns (·.setStr name v)
+  if let .cls r := c then
+    modDict (← rdCls r).ns (·.setStr name v)
+    if name == "__del__" then modCls r ({ · with hasDel := true })
 /-- Register a method on a built-in class. -/
 def reg (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   regV c name (.bi name (if slotNames.contains name then 2 else 1) (← mkU ({ fn := f, owner := c } : NFn)))

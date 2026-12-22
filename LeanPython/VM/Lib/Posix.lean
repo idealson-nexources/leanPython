@@ -196,8 +196,11 @@ def doFork : M Int := do
   let run (fs : Array Value) : M Unit := do for f in fs do try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
   run b.reverse
   io (do (← IO.getStdout).flush)
+  -- a module half imported by another thread would stay so in the child
+  acquireImport
   let r ← ci "fork"
   let e ← errno
+  releaseImport
   if r == 0 then (← afterForkChild.get); run ch else run p
   if r == -1 then osErrN e
   if r > 0 then warnFork "fork"
@@ -333,6 +336,9 @@ def passwdStr (p : ByteArray) (o : Nat) : BaseIO Value := do
 def initPosix : BaseIO Unit := do
   let ent (v : Value) : M (Cell DirEnt) := payload DirEnt v
   regStatic dirEntryT "__new__" fun _ _ => typeError "cannot create 'posix.DirEntry' instances"
+  regStatic schedParamT "__new__" fun a kw => do
+    let x ← bindSig "sched_param" "sched_param" (parseSig "sched_priority") (a.extract 1 a.size) kw
+    structSeq schedParamT 1 #[x[0]!]
   regStatic scandirT "__new__" fun _ _ => typeError "cannot create 'posix.ScandirIterator' instances"
   regGet dirEntryT "name" (fun v => do let e ← (← ent v).get; return nameOf e.dir e.name) none true
   regGet dirEntryT "path" (fun v => return (← (← ent v).get).path) none true
@@ -369,9 +375,14 @@ def initPosix : BaseIO Unit := do
   let sc (v : Value) : M (Cell (Array Value)) := payload (Array Value) v
   regS scandirT "__iter__" "" fun v _ => return v
   regS scandirT "__next__" "" fun v _ => do
-    match ← (← sc v).modifyGet fun a => (a.back?, a.pop) with
-    | some x => return x
-    | none => throw (← mkExc (excT "StopIteration") #[])
+    -- the mark at the bottom leaves when the end is seen
+    match ← (← sc v).modifyGet fun a => (a.back?.getD .unbound, a.pop) with
+    | .unbound => throw (← mkExc (excT "StopIteration") #[])
+    | x => return x
+  reg scandirT "__del__" fun a _ => do
+    if !(← (← sc a[0]!).get).isEmpty then
+      try issue "ResourceWarning" s!"unclosed scandir iterator {← reprV a[0]!}" catch e => (← unraisableHook.get) e "Exception ignored in: " a[0]!
+    return .none
   regS scandirT "close" "" fun v _ => do (← sc v).set #[]; return .none
   regS scandirT "__enter__" "" fun v _ => return v
   regS scandirT "__exit__" "a=, b=, c=, /" fun v _ => do (← sc v).set #[]; return .none
@@ -735,12 +746,12 @@ def initPosix : BaseIO Unit := do
         let p ← pathOf a[0]! "scandir" (fd := true) (none := true)
         audit "os.scandir" #[orNone a[0]!]
         let es ← readDir p
-        mkInst scandirT (← es.reverse.mapM fun (name, type, ino) => mkInst dirEntryT ({ dir := p, name, type, ino } : DirEnt)),
+        mkInst scandirT (#[Value.unbound] ++ (← es.reverse.mapM fun (name, type, ino) => mkInst dirEntryT ({ dir := p, name, type, ino } : DirEnt))),
       ← f "lockf" "fd, command, length, /" fun a => do audit "os.lockf" #[a[0]!, a[1]!, a[2]!]; sys0 "lockf" #[.i (← cInt a[0]!), .i (← cInt a[1]!), .i (← ssize a[2]!)],
       ← f "login_tty" "fd, /" fun a => do sys0 "login_tty" #[.i (← cInt a[0]!)],
       ← f "lseek" "fd, position, whence, /" fun a => return .int (← sys "lseek" #[.i (← cInt a[0]!), .i (← ssize a[1]!), .i (← cInt a[2]!)]),
-      ← f "major" "device, /" fun a => do let d := (← index a[0]!).toNat; return .int (((d >>> 8) &&& 0xfff) ||| ((d >>> 32) &&& 0xfffff000) : Nat),
-      ← f "minor" "device, /" fun a => do let d := (← index a[0]!).toNat; return .int ((d &&& 0xff) ||| ((d >>> 12) &&& 0xffffff00) : Nat),
+      ← f "major" "device, /" fun a => do let d ← device a[0]!; return .int (((d >>> 8) &&& 0xfff) ||| ((d >>> 32) &&& 0xfffff000) : Nat),
+      ← f "minor" "device, /" fun a => do let d ← device a[0]!; return .int ((d &&& 0xff) ||| ((d >>> 12) &&& 0xffffff00) : Nat),
       ← f "makedev" "major, minor, /" fun a => return .int (makedev (← cInt a[0]!).toNat (← cInt a[1]!).toNat),
       ← f "memfd_create" "name, flags=" fun a => do return .int (int32 (← sys "memfd_create" #[z (← pathOf a[0]! "memfd_create").b, .i (← optInt a[1]! 1)])),
       ← f "mkdir" "path, mode=, *, dir_fd=" fun a => do
@@ -926,12 +937,17 @@ def initPosix : BaseIO Unit := do
       ← f "waitid" "idtype, id, options, /" fun a => do
         let b ← room 128
         discard <| sys "waitid" #[.i (← cInt a[0]!), .i (← index a[1]!), .b b, .i (← cInt a[2]!)]
-        if i32 b 12 == 0 then return .none
-        structSeq waitidT 5 #[.int (i32 b 12), .int (u32 b 16), .int (i32 b 0), .int (i32 b 20), .int (i32 b 8)]]
+        if i32 b 16 == 0 then return .none
+        structSeq waitidT 5 #[.int (i32 b 16), .int (u32 b 20), .int (i32 b 0), .int (i32 b 24), .int (i32 b 8)]]
     return (Consts.parse "posix").map (fun (k, n) => (k, Value.int n)) ++
       ["sysconf_names", "confstr_names", "pathconf_names"].map (fun _ => ("$", Value.none)) ++ part1 ++ part2 ++ part3 ++ [
       ("sysconf_names", ← names "sysconf_names"), ("confstr_names", ← names "confstr_names"), ("pathconf_names", ← names "pathconf_names")]
 where
+  device (v : Value) : M Nat := do
+    let n ← index v
+    if n < 0 then raise "OverflowError" "can't convert negative int to unsigned"
+    if n ≥ 2 ^ 64 then raise "OverflowError" "int too big to convert"
+    return n.toNat
   names (t : String) : BaseIO Value := do return .dict (← mkU (Dict.ofStrs ((Consts.parse t).map fun (k, n) => (k, Value.int n))))
   dictSetPure (d : Dict) (n : Int) (k : String) : BaseIO Dict := do
     match ← (dictWith d (.int n) (.str k)).toBaseIO with | .ok d => return d | .error _ => return d

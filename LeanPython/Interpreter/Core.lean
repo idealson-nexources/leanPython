@@ -125,7 +125,7 @@ def finish : M Bool := do
   finalizing.set true
   curExc.set .none
   -- signals are still noted, but nothing in Python answers them any more
-  sigHandlers.modify (·.map fun _ => .int 0)
+  sigHandlers.modify (·.map fun _ => .none)
   -- names of the main module go away, private ones first
   if let some (.module d) := (← rdDict sysModules).getStr? "__main__" then
     sweep
@@ -135,6 +135,7 @@ def finish : M Bool := do
         if let .str k := k then
           if k != "__builtins__" && (k.startsWith "_" && !k.startsWith "__") == priv then modDict d (·.setStr k .none)
     pending
+  (← signalHook.get)
   let ok2 ← flushStd
   return ok && ok2
 

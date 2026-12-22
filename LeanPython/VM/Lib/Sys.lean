@@ -22,6 +22,8 @@ structure Config where
   bytesWarning : Nat := 0
   quiet : Bool := false
   hashRandom : Bool := true
+  /-- `-R` was given. -/
+  forceRandom : Bool := false
   isolated : Bool := false
   devMode : Bool := false
   warnEncoding : Bool := false
@@ -477,7 +479,10 @@ def initSys (path : Array String) : M Unit := do
 def initStreams : M Unit := do
   let cf ← config.get
   for (n, fd) in [("stdin", 0), ("stdout", 1), ("stderr", 2)] do
-    let s ← stdStream fd cf.ioEnc (if fd == 2 then "backslashreplace" else cf.ioErrors) cf.unbuffered
+    let s ← try stdStream fd cf.ioEnc (if fd == 2 then "backslashreplace" else cf.ioErrors) cf.unbuffered
+      catch e =>
+        io (IO.eprint s!"Fatal Python error: init_stdio_encoding: failed to get the Python codec name of the stdio encoding\nPython runtime state: core initialized\n{← typeName e}: {← strV e}\n")
+        io (IO.Process.exit 1)
     modDict sysD fun d => (d.setStr n s).setStr ("__" ++ n ++ "__") s
 
 initialize

@@ -736,7 +736,15 @@ def cmpIntFloat (n : Int) (f : Float) : Ordering :=
   let m : Int := if neg then -(m : Int) else m
   if e ≥ 0 then compare n (m * (1 <<< e.toNat : Nat)) else compare (n * (1 <<< (-e).toNat : Nat)) m
 
-def bytesLt (a b : ByteArray) : Bool := a.data.toList < b.data.toList
+partial def bytesLt (a b : ByteArray) : Bool :=
+  let n := min a.size b.size
+  let rec go (i : Nat) : Bool :=
+    if i ≥ n then a.size < b.size
+    else
+      let x := a.get! i
+      let y := b.get! i
+      if x == y then go (i + 1) else x < y
+  go 0
 
 partial def idOf (v : Value) : Nat :=
   match v.handle? with

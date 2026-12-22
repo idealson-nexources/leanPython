@@ -78,7 +78,7 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
     let xs ← toArr v
     -- in the order of what is written for the items
     let ks ← xs.mapM fun x => return ((← mdump { version := w.version } x (lvl + 1)).out, x)
-    let ks := ks.qsort fun a b => a.1.data.toList < b.1.data.toList
+    let ks := ks.qsort fun a b => bytesLt a.1 b.1
     items ((tag w (if v matches .set _ then '<' else '>')).long xs.size) (ks.map (·.2))
   | _ =>
     if isCode v then
@@ -289,7 +289,6 @@ def frozen : List (String × String × String) := [("_frozen_importlib", "import
   ("__hello_only__", "", "")]
 def frozenPkg (n : String) : Bool := ["__phello__", "__phello__.ham", "__phello_alias__"].contains n
 
-initialize importLock : Cell (Nat × Nat) ← mkCell (0, 0)
 initialize frozenOverride : Cell Int ← mkCell 0
 
 def initMarshal : BaseIO Unit := do
@@ -355,11 +354,11 @@ def initMarshal : BaseIO Unit := do
         return .module d
     return [("check_hash_based_pycs", .str "default"),
       ← f "extension_suffixes" "" fun _ => mkList #[],
-      ← f "lock_held" "" fun _ => return .bool ((← importLock.get).2 > 0),
-      ← f "acquire_lock" "" fun _ => do importLock.modify fun (o, n) => (o, n + 1); return .none,
+      ← f "lock_held" "" fun _ => return .bool ((← Ffi.importLock.get).2 > 0),
+      ← f "acquire_lock" "" fun _ => do Ffi.acquireImport; return .none,
       ← f "release_lock" "" fun _ => do
-        if (← importLock.get).2 == 0 then raise "RuntimeError" "not holding the import lock"
-        importLock.modify fun (o, n) => (o, n - 1)
+        if (← Ffi.importLock.get).2 == 0 then raise "RuntimeError" "not holding the import lock"
+        Ffi.releaseImport
         return .none,
       ← f "is_builtin" "name, /" fun a => do
         let n ← name a[0]!
