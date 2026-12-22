@@ -1025,7 +1025,7 @@ partial def eval (fr : Frame) (e : E) : M Value := do
   | .tuple es => return .tuple (← evalStar fr es)
   | .list es => mkList (← evalStar fr es)
   | .set p es => do
-    let a ← evalStar fr es
+    let a ← evalStar fr es true
     curPos.set p
     return .set (← mkU (← setOf a))
   | .dict p ps => do
@@ -1219,14 +1219,14 @@ where
     | .iter .. => return true
     | _ => return (← special v "__await__").isSome
 
-partial def evalStar (fr : Frame) (es : Array E) : M (Array Value) := do
+partial def evalStar (fr : Frame) (es : Array E) (set : Bool := false) : M (Array Value) := do
   let mut a := Array.mkEmpty es.size
   for e in es do
     match e with
     | .star p x =>
       let v ← eval fr x
       curPos.set p
-      if !(← iterable v) then typeError s!"Value after * must be an iterable, not {← typeName v}"
+      if !set && !(← iterable v) then typeError s!"Value after * must be an iterable, not {← typeName v}"
       a := a ++ (← toArr v)
     | _ => a := a.push (← eval fr e)
   return a
@@ -1234,6 +1234,7 @@ partial def evalStar (fr : Frame) (es : Array E) : M (Array Value) := do
 partial def evalKw (fr : Frame) (p : Nat) (f : Option Value) (kw : Array (Option String × E)) : M Kw := do
   let who : M String := match f with | some f => funcStr f | none => pure "__build_class__()"
   let mut out : Kw := #[]
+  let mut others : Array Value := #[]
   for (n, e) in kw do
     let v ← eval fr e
     match n with
@@ -1248,7 +1249,10 @@ partial def evalKw (fr : Frame) (p : Nat) (f : Option Value) (kw : Array (Option
         | .str s =>
           if out.any (·.1 == s) then typeError s!"{← who} got multiple values for keyword argument '{s}'"
           out := out.push (s, x)
-        | _ => typeError "keywords must be strings"
+        | _ =>
+          for o in others do if ← eqv o k then typeError s!"{← who} got multiple values for keyword argument '{← strV k}'"
+          others := others.push k
+  if !others.isEmpty then typeError "keywords must be strings"
   return out
 
 partial def loopComp (fr : Frame) (p : Nat) (t : T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
@@ -1784,10 +1788,11 @@ partial def matchP (fr : Frame) (binds : Cell (Array (T × Value))) (p : P) (v :
       binds.modify (·.extract 0 n)
     return false
   | .seq ps => do
-    let isSeq ← match v.prim with
+    let isSeq ← match v with
       | .tuple _ | .list _ | .range .. | .mview _ => pure true
       | _ => isSeqMap v 1
     if !isSeq then return false
+    if let #[.star none] := ps then return true
     let len ← pyLen v
     let part (i j : Nat) : M (Array Value) := do
       match v with
@@ -1815,7 +1820,7 @@ partial def matchP (fr : Frame) (binds : Cell (Array (T × Value))) (p : P) (v :
       for i in [0:after] do if !(← matchP fr binds ps[k + 1 + i]! ys[i]!) then return false
       return true
   | .map ks ps rest => do
-    let isD ← match v.prim with
+    let isD ← match v with
       | .dict _ | .mproxy _ => pure true
       | _ => isSeqMap v 2
     if !isD then return false
@@ -2296,6 +2301,8 @@ def closeOwned (v : Value) : M Unit := do
   if k == 1 && st.status == .created then
     warnUnawaited v
     return
+  -- the copy kept by the owner was made before the end of the step
+  if st.sub.isNone then setStatus r ({ · with running := false })
   if k == 2 && !(st.finalizer matches .none) && !st.closed then discard <| call st.finalizer #[v]
   else closeGen k r
 

@@ -388,7 +388,7 @@ def initItertools : BaseIO Unit := do
 
   -- iterator, next index, stop, step, items consumed
   regStatic (iterT "islice") "__new__" fun a kw => do
-    if !kw.isEmpty then typeError "islice() takes no keyword arguments"
+    if !kw.isEmpty && isCls a[0]! (iterT "islice") then typeError "islice() takes no keyword arguments"
     if a.size < 3 || a.size > 5 then typeError s!"islice expected at {if a.size < 3 then "least 2" else "most 4"} arguments, got {a.size - 1}"
     let ix (v : Value) (d : Option Nat) (m : String) : M (Option Nat) := do
       if v matches .none then return d

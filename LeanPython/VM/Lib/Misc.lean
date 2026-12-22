@@ -111,9 +111,12 @@ initialize do
     ← fnS "_locale" "strcoll" "os1, os2, /" fun a => do
       let x ← strArg a[0]! "strcoll() argument 1"
       let y ← strArg a[1]! "strcoll() argument 2"
+      if x.contains '\x00' || y.contains '\x00' then valueError "embedded null character"
       return .int (← ci "wcscoll" #[.b (wide x), .b (wide y)]),
     ← fnS "_locale" "strxfrm" "string, /" fun a => do
-      let x := wide (← strArg a[0]! "strxfrm() argument")
+      let s ← strArg a[0]! "strxfrm() argument"
+      if s.contains '\x00' then valueError "embedded null character"
+      let x := wide s
       let n ← c "wcsxfrm" #[.null, .b x, .i 0]
       if n < 0 then osErrN 22
       let b ← room (4 * (n.toNat + 1))

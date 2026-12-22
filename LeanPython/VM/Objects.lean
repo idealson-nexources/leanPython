@@ -330,6 +330,7 @@ def initType : BaseIO Unit := do
     let .str name := a[1]!.prim | typeError s!"type.__new__() argument 1 must be str, not {← typeName a[1]!}"
     let .tuple bs := a[2]!.prim | typeError s!"type.__new__() argument 2 must be tuple, not {← typeName a[2]!}"
     let .dict src := a[3]!.prim | typeError s!"type.__new__() argument 3 must be dict, not {← typeName a[3]!}"
+    if let some (.str doc) := (← rdDict src).getStr? "__doc__" then if doc.any isSurr then discard <| encodeS doc "utf-8" "strict"
     if name.contains '\x00' then valueError "type name must not contain null characters"
     let mut mt := meta_
     for b in bs do
@@ -710,11 +711,11 @@ def initFuncs : BaseIO Unit := do
     if d.doc matches .none then
       if !(g matches .none) then
         if let some x ← tryAttr g "__doc__" then d := { d with doc := x, getDoc := true }
-    (← pr a[0]!).set d
-    -- subclasses keep the docstring in their own dict
-    if !isCls (typeOf a[0]!) propT then
-      if !(d.doc matches .none) || d.getDoc then
-        try setattr a[0]! "__doc__" d.doc catch e => if !(← isExc e "AttributeError") then throw e
+    if d.doc matches .none then d := { d with getDoc := false }
+    if isCls (typeOf a[0]!) propT then (← pr a[0]!).set d else
+      -- subclasses keep the docstring in their own dict
+      (← pr a[0]!).set { d with doc := .none }
+      try setattr a[0]! "__doc__" d.doc catch e => if d.getDoc || !(← isExc e "AttributeError") then throw e
     return .none
   for (n, f) in [("fget", fun (d : PropData) => d.get), ("fset", (·.set)), ("fdel", (·.del))] do
     regGet propT n (fun v => return f (← (← pr v).get)) none true
@@ -745,7 +746,9 @@ def initFuncs : BaseIO Unit := do
     reg propT n fun a _ => do
       let d ← (← pr a[0]!).get
       let f := a[1]!
-      let doc := if d.getDoc && (i != 0 || !(f matches .none)) then Value.none else d.doc
+      let old := if i == 0 then d.get else if i == 1 then d.set else d.del
+      let f := if f matches .none then old else f
+      let doc := if d.getDoc && !((if i == 0 then f else d.get) matches .none) then Value.none else d.doc
       let r ← call (typeOf a[0]!) #[if i == 0 then f else d.get, if i == 1 then f else d.set, if i == 2 then f else d.del, doc]
       if let .prop _ := r.prim then (← pr r).modify ({ · with name := d.name })
       return r
@@ -1245,12 +1248,19 @@ def initCode : BaseIO Unit := do
     if a.size > 1 then typeError s!"replace() takes 0 positional arguments but {a.size - 1} were given"
     let c ← codeOf a[0]!
     let mut i := c.info
+    let num (v : Value) (n : String) : M Nat := do
+      let n' ← index v
+      if n' < 0 then valueError s!"code: {n.drop 3} must not be negative"
+      return n'.toNat
     let s (v : Value) (n : String) : M String := do match v.prim with | .str s => return s | _ => typeError s!"replace() argument '{n}' must be str, not {← typeName v}"
     for (k, v) in kw do
       match k with
       | "co_name" => i := { i with name := ← s v k }
       | "co_qualname" => i := { i with qual := ← s v k }
       | "co_filename" => i := { i with file := ← s v k }
+      | "co_argcount" => i := { i with npos := ← num v k }
+      | "co_posonlyargcount" => i := { i with nposonly := ← num v k }
+      | "co_kwonlyargcount" => i := { i with nkw := ← num v k }
       | "co_firstlineno" => i := { i with line := (← index v).toNat }
       | "co_flags" =>
         let f := (← index v).toNat
@@ -1261,6 +1271,11 @@ def initCode : BaseIO Unit := do
         if !(k.startsWith "co_") then typeError s!"replace() got an unexpected keyword argument '{k}'"
         if ["co_code", "co_linetable", "co_exceptiontable"].contains k then raise "NotImplementedError" s!"replacing {k}"
         if !(← eqv (← getattr a[0]! k) v) then raise "NotImplementedError" s!"replacing {k}"
+    let total := i.npos + i.nkw + (if i.hasVar then 1 else 0) + (if i.hasKw then 1 else 0)
+    if i.nposonly > i.npos then valueError "code: posonlyargcount must not be greater than argcount"
+    if total != c.info.params.size then
+      if total > i.slotNames.size then valueError "code: varnames is too small"
+      i := { i with params := i.slotNames.extract 0 total }
     return (← Compile.mkCode i c.body).self
   regStatic codeT "__new__" fun _ _ => raise "NotImplementedError" "code objects cannot be built from CPython bytecode"
   -- frames

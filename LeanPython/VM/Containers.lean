@@ -39,6 +39,7 @@ def initSeqs : BaseIO Unit := do
   newAny listT (mkList #[])
   init1 listT fun l v => do
     let r ← lref l
+    if v matches .obj .. then discard <| lengthHint v 8
     if v matches .unbound then r.set #[] else r.set (← toArr v)
   let extend (l v : Value) : M Unit := do
     let r ← lref l

@@ -70,6 +70,7 @@ def dequeIter (kind : String) (v : Value) (rev : Bool) (start : Nat := 0) : M Va
   mkIter kind (.fn step st)
 
 def initDeque : BaseIO Unit := do
+  if let .cls r := dequeT then modCls r ({ · with seqMap := 1 })
   let dq (v : Value) : M (Cell Deque) := payload Deque v
   let isDq (v : Value) : BaseIO Bool := isSubclassRaw (typeOf v) dequeT
   let changed {α : Type} : M α := raise "RuntimeError" "deque mutated during iteration"

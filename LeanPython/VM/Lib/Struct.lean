@@ -292,6 +292,7 @@ def machFmt (c : Char) : Int := match c with
   | 'B' => 0 | 'b' => 1 | 'H' => 2 | 'h' => 4 | 'I' => 6 | 'i' => 8 | 'L' | 'Q' => 10 | 'l' | 'q' => 12 | 'f' => 14 | 'd' => 16 | _ => 20
 
 def initArray : BaseIO Unit := do
+  if let .cls r := arrayT then modCls r ({ · with seqMap := 1 })
   bufHooks.modify (·.push (arrayT, fun v => do
     let a ← arr v
     return ← viewOn v a.data false (if a.tc == 'u' then "w" else String.singleton a.tc) (arrSize a.tc)))

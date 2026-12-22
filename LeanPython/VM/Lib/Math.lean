@@ -316,6 +316,7 @@ def initMath : BaseIO Unit := do
         pure (min k.toNat (2 ^ 64 - 1))
       if n == 0 then return .float x
       if x.isNaN then return .float x
+      if x == y then return .float y
       if y.isNaN then return .float y
       if x == y then return .float y
       -- order the numbers as integers

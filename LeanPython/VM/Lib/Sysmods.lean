@@ -102,6 +102,7 @@ def abcSubclass (self sub : Value) : M Bool := do
   no
 
 def initAbc : BaseIO Unit := do
+  for (t, k) in [(listT, 1), (tupleT, 1), (mviewT, 1), (rangeT, 1), (dictT, 2), (mproxyT, 2)] do if let .cls r := t then modCls r ({ · with seqMap := k })
   defMod "_abc" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_abc" n sig g
     return [("_abc_data", abcDataT),
@@ -296,7 +297,10 @@ def initWarnings : BaseIO Unit := do
   unraisableHook.set fun e msg what => do
     let act : M Unit := do
       let some sys := (← rdDict sysModules).getStr? "sys" | return
-      let tb := (← tryAttr e "__traceback__").getD .none
+      let mut tb := (← tryAttr e "__traceback__").getD .none
+      if tb matches .none then
+        if let some fr ← curFrame.get then
+          tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
       let args ← structSeq unraisT 5 #[typeOf e, e, tb, (if msg == "Exception ignored in: " then .none else .str msg), what]
       match ← tryAttr sys "unraisablehook" with
       | some h => discard <| call h #[args]

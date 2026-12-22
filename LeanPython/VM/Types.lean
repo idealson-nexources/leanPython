@@ -312,6 +312,14 @@ def initProtocols : BaseIO Unit := do
     for (n, op) in cmpOps do
       regN t n 1 1 fun a => return ((← primCmp op a[0]! a[1]!.prim).map Value.bool).getD .notImpl
     regN t "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
+    if [setT, fsetT].any (isCls t ·) then
+      reg t "__repr__" fun a _ => do
+        if isCls (typeOf a[0]!) t then return .str (← reprV a[0]!)
+        -- subclasses show their name
+        let n ← typeName a[0]!
+        return .str (← withReprGuard a[0]! s!"{n}(...)" do
+          let es ← (← toArr a[0]!.prim).mapM reprV
+          return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
     if [listT, dictT, setT, bytearrayT].any (isCls t ·) then regV t "__hash__" .none
     else regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
     let own ← clsName t

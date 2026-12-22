@@ -520,8 +520,15 @@ def initSre : BaseIO Unit := do
       r.mat s.pat s.string x
   regS t "scanner" "string, pos=, endpos=" scanner
   regS t "finditer" "string, pos=, endpos=" fun v a => do
+    -- a mutable subject keeps its size for as long as the iterator lives
+    let lease ← match a[0]! with
+      | .bytearray r => some <$> exportOf r
+      | _ => pure none
     let s ← scanner v a
-    mkIter "callable_iterator" (.call (← fnV "search" fun _ _ => step s true) .none)
+    mkIter "callable_iterator" (.call (← fnV "search" fun _ _ => do
+      let r ← step s true
+      Gc.hold lease
+      return r) .none)
   regS scannerT "match" "" fun v _ => step v false
   regS scannerT "search" "" fun v _ => step v true
   regGet scannerT "pattern" fun v => return (← (← payload Scan v).get).pat
@@ -577,7 +584,11 @@ def initSre : BaseIO Unit := do
     return .str (if out.isEmpty then s!"re.compile({s})" else s!"re.compile({s}, {"|".intercalate out.toList})")
   -- match objects
   let mt := matchT
-  let md (v : Value) : M Mat := do (← payload Mat v).get
+  let md (v : Value) : M Mat := do
+    let m ← (← payload Mat v).get
+    -- the text of a mutable subject is the present one
+    if m.string matches .str _ | .bytes _ then return m
+    return { m with subj := (← subject m.string).1 }
   reg mt "group" fun a _ => do
     let m ← md a[0]!
     match a.size with
@@ -627,7 +638,7 @@ def initSre : BaseIO Unit := do
     return [("MAGIC", .int 20221023), ("CODESIZE", .int 4), ("MAXREPEAT", .int 4294967295), ("MAXGROUPS", .int 1073741823),
       ← f "getcodesize" "" fun _ => return .int 4,
       ← f "ascii_iscased" "character, /" fun a => do let n ← ch a[0]!; return .bool (n < 128 && (chrN n).isAlpha),
-      ← f "unicode_iscased" "character, /" fun a => do let n ← ch a[0]!; return .bool (Uni.sreLower n != n || Sre.upperU n != n),
+      ← f "unicode_iscased" "character, /" fun a => do let n ← ch a[0]!; return .bool (Uni.sreLower n != n || ordC (Uni.mapCase Uni.tUpper.get (chrN n)).front != n),
       ← f "ascii_tolower" "character, /" fun a => do return .int (Sre.lowerA (← ch a[0]!)),
       ← f "unicode_tolower" "character, /" fun a => do return .int (Uni.sreLower (← ch a[0]!)),
       ← f "compile" "pattern, flags, code, groups, groupindex, indexgroup" fun a => do

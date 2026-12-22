@@ -124,9 +124,8 @@ initialize unAstHook : Cell (Value → SrcMode → M (Option (List Syn.Stmt ⊕ 
 def srcText (v : Value) (fn : String) (file : String := "<string>") : M String := do
   let s ← match v.prim with
     | .str s => pure s
-    | .mview _ => if fn == "compile" then none? else decode v
     | _ => decode v
-  if s.contains '\x00' then raise "SyntaxError" "source code string cannot contain null bytes"
+  if s.contains '\x00' then Syn.raiseAt "source code string cannot contain null bytes" (0, 0, 0, 0) .none file
   if s.any isSurr then discard <| encodeS s "utf-8" "strict"
   return if s.startsWith "\uFEFF" then (s.drop 1).toString else s
 where
@@ -189,6 +188,7 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
       if x == 10 then
         line := line + 1
         start := i
+    if !inMem && (b.extract 0 start).data.contains 0 then fail "source code cannot contain null bytes"
     if !inMem && ck.isNone && !bom then
       fail s!"Non-UTF-8 code starting with '\\x{hexPad (b[i]?.getD 0).toNat 2}' in file {file} on line {line}, but no encoding declared; see https://peps.python.org/pep-0263/ for details"
     let mut stop := i
@@ -540,7 +540,7 @@ def initBuiltins : BaseIO Unit := do
   b "dir" 0 1 fun a => do
     match a[0]? with
     | none => match ← curFrame.get with
-      | some f => mkList (← sortV (← toArr (← localsOf f)) .none false)
+      | some f => mkList (← sortV (← toArr (← match ← localsOf f with | .dict d => pure (Value.dict d) | l => callMeth l "keys" #[])) .none false)
       | none => return .none
     | some v => pyDir v
   b "globals" 0 0 fun _ => do match ← curFrame.get with | some f => return .dict f.globals | none => return .none

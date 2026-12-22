@@ -489,7 +489,7 @@ def initSelect : BaseIO Unit := do
     if n < 0 then valueError "I/O operation on closed epoll object"
     return n
   regNew epollT "sizehint=, flags=" fun c a => do
-    let s ← optInt a[0]! (-1)
+    let s ← if a[0]! matches .unbound then pure (-1) else cInt a[0]!
     if s < -1 || s == 0 then valueError "negative sizehint"
     let fl ← optInt a[1]! 0
     if fl != 0 && fl != 0x80000 then osErrN 22

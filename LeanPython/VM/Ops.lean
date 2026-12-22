@@ -404,6 +404,9 @@ def badOp {α : Type} (op : BinOp) (a b : Value) (inplace : Bool) : M α := do
     if isSeqV b then typeError s!"can't multiply sequence by non-int of type '{← typeName a}'"
   | _, _ => pure ()
   let _ := isStr
+  if op == .rShift && !inplace then
+    if let .bi "print" _ _ := a then
+      typeError s!"unsupported operand type(s) for >>: '{← typeName a}' and '{← typeName b}'. Did you mean \"print(<message>, file=<output_stream>)\"?"
   let sym := if inplace then (if op == .pow then "**=" else sym ++ "=") else sym
   typeError s!"unsupported operand type(s) for {sym}: '{← typeName a}' and '{← typeName b}'"
 
@@ -434,6 +437,9 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     if rfirst then if let some r ← tryOp b a rn true then return r
     if let some r ← tryOp a b n false then return r
     if !rfirst && !same && user b then if let some r ← tryOp b a rn true then return r
+    -- the number on the right may know a subclass of another number on the left
+    if !rfirst && !same && user a && b matches .int _ | .float _ | .complex .. | .bool _ then
+      if let some r ← builtinOp op a.prim b then return r
     if let some v ← (← binHook.get) op a b then return v
   if op == .mult then
     -- repetition accepts any object with `__index__`
@@ -1152,7 +1158,11 @@ partial def reprV (v : Value) : M String := do
       match ← at_ "origin" with
       | .none => match ← at_ "loader" with
         | .none => return s!"<module {name}>"
-        | l => return s!"<module {name} ({← reprV l})>"
+        | l =>
+          if (← typeName l) == "NamespaceLoader" then
+            if let some p ← tryAttr l "_path" then
+              return s!"<module {name} (namespace) from {← reprV (← mkList (← toArr p))}>"
+          return s!"<module {name} ({← reprV l})>"
       | o => if ← truthy (← at_ "has_location") then return s!"<module {name} from {← reprV o}>" else return s!"<module {name} ({← strOf (← call strT #[o])})>"
   | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {← do let a := (← (r.ref GenState).get).addr; if a == 0 then pure (addrText v) else pure ("0x" ++ hexPad a.toNat 12)}>"
   | .super c s => do
@@ -1344,8 +1354,8 @@ partial def getitem (o i : Value) : M Value := do
     if let some g ← special o "__getitem__" then return ← call g #[o, i]
     if isCls o typeT then return ← (← aliasHook.get) o i
     match ← tryAttr o "__class_getitem__" with
+    | some .none | none => typeError s!"type '{(← rdCls r).name}' is not subscriptable"
     | some f => call f #[i]
-    | none => typeError s!"type '{(← rdCls r).name}' is not subscriptable"
   | _ => match ← special o "__getitem__" with
     | some f => call f #[o, i]
     | none => typeError s!"'{← typeName o}' object is not subscriptable"

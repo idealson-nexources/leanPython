@@ -280,6 +280,56 @@ partial def constV : Constant → Value
   | .string s _ => .str s
   | .bytes b => .bytes b
 
+/-- Size of a constant, to keep folded ones small as CPython does. -/
+partial def constSize : Value → Nat
+  | .tuple xs => xs.foldl (fun n x => n + constSize x) xs.size
+  | .str s => s.length / 16 | .bytes b => b.size / 16
+  | _ => 1
+
+/-- Value of an expression made of constants, worked out at compile time where CPython does so. -/
+partial def fold (e : Expr) (fuel : Nat := 100) : BaseIO (Option Value) := do
+  let run (x : M Value) : BaseIO (Option Value) := do
+    match ← x.toBaseIO with
+    | .ok v => return if constSize v ≤ 256 then some v else none
+    | .error _ => return none
+  if fuel == 0 then return none
+  match e with
+  | .constant (.frozenset _) _ => return none
+  | .constant c _ => return some (constV c)
+  | .tuple es _ =>
+    let mut out := #[]
+    for x in es do
+      let some v ← fold x (fuel - 1) | return none
+      out := out.push v
+    return some (.tuple out)
+  | .unaryOp op a _ => do
+    let some v ← fold a (fuel - 1) | return none
+    if v matches .tuple _ | .ellipsis && !(op matches .not_) then return none
+    run (if op matches .not_ then return .bool (!(← truthy v)) else unop op v)
+  | .binOp a op b _ => do
+    let some y ← fold b (fuel - 1) | return none
+    let some x ← fold a (fuel - 1) | return none
+    let bits (n : Int) : Nat := if n == 0 then 0 else n.natAbs.log2 + 1
+    let len : Value → Option Nat
+      | .str s => some s.length | .bytes b => some b.size | .tuple t => some t.size | _ => none
+    let ok := match op, x, y with
+      | .mod, .str _, _ | .mod, .bytes _, _ => false
+      | .mult, .int m, .int n => bits m + bits n ≤ 128
+      | .mult, .int n, o | .mult, o, .int n => match len o with
+        | some l => l == 0 || (n ≥ 0 && l * n.toNat ≤ (if o matches .tuple _ then 256 else 4096))
+        | none => true
+      | .pow, .int m, .int n => n ≤ 0 || bits m * n.toNat ≤ 128
+      | .lShift, .int m, .int n => m == 0 || (n ≥ 0 && n ≤ 128 && bits m + n.toNat ≤ 128)
+      | _, _, _ => true
+    if !ok then return none
+    run (binop op x y)
+  | .subscript o i _ => do
+    let some y ← fold i (fuel - 1) | return none
+    let some x ← fold o (fuel - 1) | return none
+    if !(x matches .str _ | .bytes _ | .tuple _) then return none
+    run (getitem x y)
+  | _ => return none
+
 /-- Type name of an expression whose type is evident. -/
 def typeText : Expr → Option String
   | .tuple .. => some "tuple" | .list_ .. | .listComp .. => some "list" | .dict .. | .dictComp .. => some "dict"
@@ -308,17 +358,28 @@ def checkSub (o i : Expr) : CM Unit := do
       if t != "int" && t != "bool" then
         warn s!"{(typeText o).getD ""} indices must be integers or slices, not {t}; perhaps you missed a comma?" o.p
 def checkCompare (a : Expr) (r : List (CmpOp × Expr)) (p : Sp) : CM Unit := do
-  let lit : Expr → Bool
-    | .constant c _ => match c with | .none_ | .true_ | .false_ | .ellipsis => false | _ => true
-    | _ => false
+  if r.all fun (op, _) => !(op matches .is_ | .isNot) then return
+  let lit (e : Expr) : BaseIO (Option String) := do
+    match ← fold e with
+    | none | some .none | some (.bool _) | some .ellipsis => return none
+    | some v => typeName v
   let mut l := a
   for (op, b) in r do
     let (is, neg) := match op with | .is_ => (true, false) | .isNot => (true, true) | _ => (false, false)
-    if is && (lit l || lit b) then
-      let t := (typeText (if lit l then l else b)).getD ""
+    let t ← if is then (do match ← lit l with | some t => pure (some t) | none => lit b) else pure none
+    if let some t := t then
       warn (if neg then s!"\"is not\" with '{t}' literal. Did you mean \"!=\"?" else s!"\"is\" with '{t}' literal. Did you mean \"==\"?") p
       return
     l := b
+
+/-- A sum in a pattern must be a complex literal. -/
+def checkComplex : Expr → CM Unit
+  | .binOp a _ b _ => do
+    let isReal : Expr → Bool | .constant (.imaginary _) _ | .constant (.complex ..) _ => false | .constant .. => true | _ => false
+    let r := match a with | .unaryOp _ x _ => x | x => x
+    if !isReal r then err "real number required in complex literal" r.p
+    if !(b matches .constant (.imaginary _) _ | .constant (.complex ..) _) then err "imaginary number required in complex literal" b.p
+  | _ => pure ()
 
 /-- Methods called on a later line are reported at the attribute. -/
 def attrPos (f p : Sp) (n : String) : Sp :=
@@ -369,8 +430,16 @@ def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync i
   let b ← block x
   (← read).st.modifyGet fun st => ((b, st.units.head!), { st with units := st.units.tail!, pos := saved.1, tmp := saved.2 })
 
+/-- May control reach the end of the block? -/
+partial def fallsThrough : Block → Bool
+  | .mk ss _ _ => match ss.back? with
+    | some (.ret _) | some (.raise ..) => false
+    | some (.ite _ a b) => fallsThrough a || fallsThrough b
+    | _ => true
+
 /-- Code object of a finished unit. -/
 def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
+  let u := if fallsThrough b && !u.consts.any (· matches .none) then { u with consts := u.consts.push .none } else u
   let s ← steOf u.ste
   let flags := (if u.kind.isFn then 3 else 0) + (if i.hasVar then 4 else 0) + (if i.hasKw then 8 else 0)
     + (if s.nested && u.kind.isFn then 16 else 0) + (match i.kind with | .plain => 0 | .gen => 32 | .coro => 128 | .agen => 512)
@@ -401,20 +470,27 @@ def argList (a : Arguments) : List Arg := a.posOnlyArgs ++ a.args ++ a.kwOnlyArg
 
 def isConstE : E → Bool | .const _ => true | _ => false
 def constOf : E → Value | .const v => v | _ => .none
-/-- Membership tests in literal displays use constants. -/
-def container (o : CmpOp) (y : E) : CM E := do
-  if !(o == .in_ || o == .notIn) then return y
+/-- Run `x` without recording the constants it meets. -/
+def quiet {α : Type} (x : CM α) : CM α := do
+  let cs := (← unit).consts
+  let a ← x
+  modUnit ({ · with consts := cs })
+  return a
+/-- Literal displays that are only looked through (membership tests, loops) become constants. -/
+def container (seq set : Bool) (e : Expr) (x : CM E) : CM E := do
+  let all (es : List Expr) := !es.isEmpty && es.all (firstP.isConst ·)
+  let y ← match e with
+    | .set_ es _ => if set && all es then quiet x else return ← x
+    | .list_ es _ => if seq && all es then quiet x else return ← x
+    | _ => return ← x
   match y with
   | .set _ es =>
     if !es.all isConstE then return y
     match ← (setOf (es.map constOf)).toBaseIO with
-    | .ok s => return .const (.fset (← mkU s))
+    | .ok s => constE (.fset (← mkU s))
     | .error _ => return y
-  | .list es => return if es.all isConstE then .const (.tuple (es.map constOf)) else y
+  | .list es => if es.all isConstE then constE (.tuple (es.map constOf)) else return y
   | _ => return y
-/-- Real part of a complex literal. -/
-def realOf : Value → Option Float
-  | .int n => some (intToFloat n) | .float f => some f | _ => none
 
 mutual
 
@@ -426,7 +502,16 @@ partial def expr (e : Expr) : CM E := do
   modSt ({ · with ln := l })
   return .line (pk e.p) 0 x
 
+/-- Elements of a list or set; from three constants on they are stored together. -/
+partial def display (es : List Expr) : CM (Array E) := do
+  if es.length < 3 || !es.all (firstP.isConst ·) then return ← items es
+  let xs ← quiet (items es)
+  if xs.all isConstE then discard <| constE (.tuple (xs.map constOf))
+  return xs
+
 partial def expr1 (e : Expr) : CM E := do
+  if e matches .binOp .. | .unaryOp .. | .tuple .. | .subscript .. then
+    if let some v ← fold e then return ← constE v
   match e with
   | .name n p => loadName n p
   | .constant c _ => match c with
@@ -437,19 +522,10 @@ partial def expr1 (e : Expr) : CM E := do
   | .binOp a op b p => do
     let x ← expr a
     let y ← expr b
-    -- complex literals are written as sums
-    match op, x, y with
-    | .add, .const u, .const (.complex 0 im) => if let some re := realOf u then return ← constE (.complex re im)
-    | .sub, .const u, .const (.complex 0 im) => if let some re := realOf u then return ← constE (.complex re (-im))
-    | _, _, _ => pure ()
     let x ← if x matches .const _ then cst a x else pure x
     return .bin (pk p) op x (← back p (← cst b y))
   | .unaryOp op a p => do
-    match op, ← expr a with
-    | .uSub, .const (.int n) => constE (.int (-n))
-    | .uSub, .const (.float f) => constE (.float (-f))
-    | .uSub, .const (.complex re im) => constE (.complex (-re) (-im))
-    | op, a => return .un (pk p) op (← back p a)
+    return .un (pk p) op (← back p (← expr a))
   | .boolOp op es p => do
     let several := (← getSt).ln != 0 && p.l != p.el
     let es ← es.mapM fun e => do let x ← cst e (← expr e); if several then { anyLine }; return x
@@ -461,7 +537,7 @@ partial def expr1 (e : Expr) : CM E := do
     checkCompare a cs p
     let x ← expr a
     let r ← cs.toArray.mapM fun (o, x) => do
-      return (o, ← container o (← expr x))
+      return (o, ← container (o matches .in_ | .notIn) (o matches .in_ | .notIn) x (expr x))
     let x ← cst a x
     let mut r' := #[]
     for (o, y) in r, (_, e) in cs do r' := r'.push (o, ← cst e y)
@@ -508,14 +584,17 @@ partial def expr1 (e : Expr) : CM E := do
     let xs ← items es
     if xs.all isConstE then return ← constE (.tuple (xs.map constOf))
     return .tuple (← backLast e.p xs)
-  | .list_ es p => return .list (← backLast p (← items es))
-  | .set_ es p => return .set (pk p) (← backLast p (← items es))
+  | .list_ es p => return .list (← backLast p (← display es))
+  | .set_ es p => return .set (pk p) (← backLast p (← display es))
   | .dict ps p => do
     let allConst := ps.all fun (k, _) => k.any (firstP.isConst ·)
     let mut out := #[]
     for (k, v) in ps do
-      let k ← k.mapM fun k => do let x ← expr k; if allConst then return x else cst k x
+      let k ← k.mapM fun k => do if allConst then quiet (expr k) else cst k (← expr k)
       out := out.push (k, ← cst v (← expr v))
+    if allConst && !ps.isEmpty then
+      let ks := out.map fun (k, _) => (k.map constOf).getD .none
+      if ks.size > 1 then discard <| constE (.tuple ks) else discard <| constE ks[0]!
     if let some (k, v) := out.back? then out := out.set! (out.size - 1) (k, ← back p v)
     return .dict (pk p) out
   | .await_ _ p | .yield_ _ p | .yieldFrom _ p => do
@@ -667,6 +746,7 @@ partial def funcE (ste : Nat) (name : String) (ps : Arguments) (body : List Stmt
         stmts rest
       | _ => stmts ss
     | .inr e =>
+      discard <| constE .none
       at_ e.p
       let v ← hexpr e
       emit (.ret v)
@@ -1176,6 +1256,9 @@ partial def stmt (s : Stmt) : CM Unit := do
   | .import_ as_ p => at_ p; do
     for a in as_ do
       let root := (a.name.splitOn ".").head!
+      discard <| constE (.int 0); discard <| constE .none
+      useName a.name
+      if a.asName.isSome then for n in (a.name.splitOn ".").drop 1 do useName n
       emit (.import_ a.name a.asName.isSome (← storeName (a.asName.getD root) a.p))
   | .importFrom m as_ lvl p => at_ p; do
     if m == some "__future__" && lvl == 0 then
@@ -1183,6 +1266,9 @@ partial def stmt (s : Stmt) : CM Unit := do
         | some q => p.l < q.l || (p.l == q.l && p.c ≤ q.c)
         | none => false
       if !ok then err "from __future__ imports must occur at the beginning of the file" p
+    discard <| constE (.int lvl)
+    discard <| constE (.tuple (as_.map fun a => Value.str a.name).toArray)
+    useName (m.getD "")
     match as_ with
     | [⟨"*", _, _⟩] => emit (.importStar (m.getD "") lvl)
     | _ =>
@@ -1210,7 +1296,7 @@ partial def stmt (s : Stmt) : CM Unit := do
       let e ← block (stmts e)
       emit (.loop c' b e) (b.susp || e.susp)
   | .for_ t it b e p => atE it it.p; do
-    let i ← hexpr it
+    let i ← container true false it (hexpr it)
     let (t, post) ← targetS t
     let b ← block (within .loop (do post; stmts b) p)
     let e ← block (stmts e)
@@ -1325,13 +1411,15 @@ partial def classDef (c : ClassDef) : CM Unit := do
       modUnit fun u => { u with priv := some c.name }
       at_ { p with l := line, el := line, c := 0, ec := 0 }
       emit (.assign #[.name "__module__"] (.name "__name__" none 0))
-      emit (.assign #[.name "__qualname__"] (.const (.str qual)))
+      for n in ["__name__", "__module__", "__qualname__"] do useName n
+      emit (.assign #[.name "__qualname__"] (← constE (.str qual)))
       if ts.isSome then emit (.assign #[.name "__type_params__"] (← loadName ".type_params" p))
       if findAnn c.body then emit .setupAnn
       if let .expr (.constant (.string d _) _) q :: _ := c.body then
-        if optimize < 2 then at_ q; emit (.assign #[.name "__doc__"] (← constE (.str d)))
+        if optimize < 2 then at_ q; useName "__doc__"; emit (.assign #[.name "__doc__"] (← constE (.str d)))
       stmts c.body
     let code ← finish u b p { name := "", qual := "", file := "", line }
+    discard <| constE (.str c.name)
     let bs := match ts with
       | some t => bs.push (.intr (pk p) .genericBase #[t])
       | none => bs
@@ -1410,9 +1498,10 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
     return (out, b)
   match q with
   | .matchValue e p =>
+    checkComplex e
     let e' ← expr e
     match e, e' with
-    | .attribute .., _ | .fstring .., _ | _, .const _ => return (.val e', [])
+    | .attribute .., _ | _, .const _ => return (.val e', [])
     | _, _ => err "patterns may only match literals and attribute lookups" p
   | .matchSingleton c _ => return (.val (.const (constV c)), [])
   | .matchAs none none p =>
@@ -1461,6 +1550,7 @@ partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String)
     let mut keys := #[]
     let mut seen := PSet.empty
     for k in ks do
+      checkComplex k
       let e ← expr k
       match k, e with
       | _, .const v =>
