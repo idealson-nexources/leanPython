@@ -442,6 +442,7 @@ def bind (attr v c : Value) : M Value := do
   | .func _ | .bi _ 1 _ | .bi _ 2 _ => return .meth v attr
   | .bi _ 3 _ => return .meth c attr
   | .desc _ r => (← (r.ref DescData).get).get v
+  | .super c .none => if v matches .none then return attr else call superT #[c, v]
   | .obj ac _ p =>
     if exactly ac propT then
       if let .prop r := p then
@@ -475,7 +476,9 @@ def clsAttr (r : U) (name : String) : M (Option Value) := do
   let mt ← typeOfM self
   let ma ← lookupMro mt name
   if let some m := ma then
-    if ← isDataDescr m then return some (← bind m self mt)
+    if ← isDataDescr m then
+      let hidden ← match m with | .obj ac _ _ => pure (exactly ac propT || (← lookupMro ac "__get__").isSome) | _ => pure true
+      if hidden then return some (← bind m self mt)
   if let some a ← lookupMro self name then
     match a with
     | .bi _ 3 _ => return some (.meth self a)
@@ -497,21 +500,27 @@ def objAttr (v : Value) (name : String) : M (Option Value) := do
     let c := typeOf v
     let ca ← lookupMro c name
     if let some a := ca then
-      if ← isDataDescr a then return some (← bind a v c)
+      if ← isDataDescr a then
+        -- a descriptor that can only be written does not hide the attribute
+        let hidden ← match a with | .obj ac _ _ => pure (exactly ac propT || (← lookupMro ac "__get__").isSome) | _ => pure true
+        if hidden then return some (← bind a v c)
     if let some d ← dictOf? v then
       if let some x := (← rdDict d).getStr? name then return some x
     match ca with
     | some a => return some (← bind a v c)
     | none => return none
 
-def superAttr (c self : Value) (name : String) : M (Option Value) := do
-  if name == "__class__" then return some superT
+mutual
+partial def superAttr (c self : Value) (name : String) : M (Option Value) := do
   -- inside a metaclass, `self` is a class used as an instance
   let isC := self matches .cls _
   let asCls ← if isC then isSubclassRaw self c else pure false
   let start ← if asCls then pure self else typeOfM self
   let .cls r := start | return none
-  let mro := (← rdCls r).mro
+  let mut mro := (← rdCls r).mro
+  if !asCls && !mro.any (isCls · c) then
+    -- the object may stand for another one
+    if let some k ← getattr? self "__class__" then if let .cls kr := k then mro := (← rdCls kr).mro
   let rest := mro.toList.dropWhile (fun k => !isCls k c) |>.drop 1
   for k in rest do
     if let .cls kr := k then
@@ -530,6 +539,7 @@ partial def getattr? (v : Value) (name : String) : M (Option Value) := do
   match v with
   | .super c s =>
     if !(s matches .none) then
+      if name == "__class__" then return some (typeOf v)
       if let some x ← superAttr c s name then return some x
     objAttr v name
   | .module r =>
@@ -577,6 +587,7 @@ partial def getattr? (v : Value) (name : String) : M (Option Value) := do
     | none => match ← lookupMro c "__getattr__" with
       | some g => return some (← call (← bind g v c) #[.str name])
       | none => return none
+end
 
 def getattr (v : Value) (name : String) : M Value := do
   match ← getattr? v name with
@@ -816,6 +827,12 @@ initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 
 /-- A trace function is installed and not running. -/
 initialize tracing : Cell Bool ← mkCell false
+/-- What a trace function is being told, `""` outside of one. -/
+initialize traceEvent : Cell String ← mkCell ""
+/-- The frame a trace function is being told of. -/
+initialize tracedFrame : Cell (Option Frame) ← mkCell none
+/-- Line chosen by a trace function for the running frame. -/
+initialize jumpTo : Cell (Option Nat) ← mkCell none
 
 /-- Several threads are running. -/
 initialize threaded : Cell Bool ← mkCell false
@@ -943,6 +960,22 @@ def mkMember (owner : Value) (name : String) (i : Nat) : BaseIO Value := do
     modDict d fun d => { d with slots := (if d.slots.size ≤ i then d.slots ++ Array.replicate (i + 1 - d.slots.size) .unbound else d.slots).set! i x }
   return .desc true (← mkU ({ name, owner, get, set := some set } : DescData))
 
+/-- Linearisation computed by an `mro` method of the metaclass of `c`. -/
+def customMro (c mcls : Value) : M (Option (Array Value)) := do
+  if isCls mcls typeT then return none
+  let f ← match ← lookupMro mcls "mro" with
+    | some (.bi ..) | none => return none
+    | some f => pure f
+  let l ← match (← call (← bind f c mcls) #[]).prim with
+    | .list l => rdList l
+    | .tuple l => pure l
+    | _ => typeError "mro() returned a non-iterable"
+  let lay ← layoutOf c
+  for k in l do
+    let .cls _ := k | typeError s!"mro() returned a non-class ('{← typeName k}')"
+    if !(← isSubclassRaw lay (← layoutOf k)) && !isCls k c then typeError s!"mro() returned base with unsuitable layout ('{← clsName k}')"
+  return some l
+
 /-- `__dict__` descriptor of classes whose instances have attributes. -/
 initialize dictDescr : Cell (Value → BaseIO Value × BaseIO Value) ← mkCell fun _ => (pure .none, pure .none)
 
@@ -997,6 +1030,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
         let n := mangleName name n
         if (d.getStr? n).isSome && n != "__qualname__" && n != "__classcell__" then valueError s!"'{n}' in __slots__ conflicts with class variable"
         if !members.contains n then members := members.push n
+  members := members.qsort (· < ·)
   -- these are implicitly static / class methods
   if let some f@(.func _) := d.getStr? "__new__" then modDict ns (·.setStr "__new__" (← mkObj staticT (.staticm (← mkU f))))
   for n in ["__init_subclass__", "__class_getitem__"] do
@@ -1027,16 +1061,15 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   if cd.hasDict && !baseDict && ((← rdDict ns).getStr? "__dict__").isNone then modDict ns (·.setStr "__dict__" (← dd))
   if cd.hasWeak && !baseWeak then modDict ns (·.setStr "__weakref__" (← wd))
   if ((← rdDict ns).getStr? "__doc__").isNone then modDict ns (·.setStr "__doc__" .none)
+  match classcell with
+  | some v => match cell? v with
+    | some u => (u.ref Value).set c
+    | none => typeError s!"type.__new__ expected __classcell__ to be a cell, not {← typeName v}"
+  | none => pure ()
   let std ← c3 (mros ++ [bases.toList])
-  modCls r fun cd => { cd with mro := #[c] ++ std.toArray }
-  -- metaclasses may compute their own linearisation
-  if !isCls mcls typeT then
-    match ← lookupMro mcls "mro" with
-    | some (.bi ..) | none => pure ()
-    | some f => match (← call f #[c]).prim with
-      | .list l => let l ← rdList l; modCls r fun cd => { cd with mro := l }
-      | .tuple l => modCls r fun cd => { cd with mro := l }
-      | _ => typeError "mro() returned a non-iterable"
+  match ← customMro c mcls with
+  | some l => modCls r fun cd => { cd with mro := l }
+  | none => modCls r fun cd => { cd with mro := #[c] ++ std.toArray }
   let key ← guardKey c
   for b in bases do
     if let .cls br := b then
@@ -1045,11 +1078,6 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       modCls br fun bd => { bd with subs := (bd.subs.filter fun (_, k) => k == 0 || (tab.contains k && !dead.contains k)).push (r.raw, key) }
   -- an entry in the table marks the class as alive
   weakTab.modify fun t => if t.contains key then t else t.insert key #[]
-  match classcell with
-  | some v => match cell? v with
-    | some u => (u.ref Value).set c
-    | none => typeError s!"type.__new__ expected __classcell__ to be a cell, not {← typeName v}"
-  | none => pure ()
   for (k, v) in d.items do
     if let .obj vc _ _ := v then
       if let some f ← lookupMro vc "__set_name__" then
@@ -1073,7 +1101,7 @@ where
   isVar (l : Value) : Bool := [intT, boolT, bytesT, tupleT, typeT].any (isCls l ·)
   isIdent (s : String) : Bool := match s.toList with
     | [] => false
-    | c :: r => (c.isAlpha || c == '_' || c.toNat > 127) && r.all fun c => c.isAlphanum || c == '_' || c.toNat > 127
+    | c :: r => (c.isAlpha || c == '_' || c.toNat ≥ 0xAA) && r.all fun c => c.isAlphanum || c == '_' || c.toNat ≥ 0xAA
 
 /-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
 def newObj (c prim : Value) : BaseIO Value := do

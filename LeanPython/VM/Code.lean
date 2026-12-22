@@ -114,6 +114,8 @@ inductive E where
   | fstr (ps : Array E)
   | fmt (p : Nat) (e : E) (conv : Option Char) (spec : Option E)
   | walrus (t : T) (e : E)
+  /-- `e`, which begins on another line than what comes before it; `back`: then tell of this line again. -/
+  | line (p back : Nat) (e : E)
   /-- `super()`: slots of `__class__` and of the first parameter. -/
   | super0 (p : Nat) (cls self : Option Nat)
   /-- `ann` evaluates to the annotations. -/
@@ -170,7 +172,7 @@ inductive S where
   | yield_ (t : T) (e : E)
   | yieldFrom (t : T) (e : E) (await : Bool)
 inductive H where
-  | mk (type : Option E) (name : Option T) (body : Block)
+  | mk (p : Nat) (type : Option E) (name : Option T) (body : Block)
 inductive C where
   | mk (p : P) (guard : Option E) (body : Block)
 /-- Statements with their packed source ranges; `susp` if a generator may suspend inside. -/
@@ -258,13 +260,16 @@ instance : Nonempty TbData := ⟨⟨Classical.choice inferInstance, 0, .none⟩�
 /-- How a block finished. -/
 inductive Flow where
   | next | brk | cont
+  /-- A trace function set `f_lineno`. -/
+  | jump (line : Nat)
   | ret (v : Value)
 
 /-- Suspended control stack of a generator, innermost first. -/
 inductive K where
   | block (b : Block) (i : Nat)
-  | loop (c : E) (body orelse : Block)
-  | for_ (p : Nat) (t : T) (it : Value) (body orelse : Block)
+  /-- `first`: no iteration has begun. -/
+  | loop (p : Nat) (c : E) (body orelse : Block) (first : Bool)
+  | for_ (p : Nat) (t : T) (it : Value) (body orelse : Block) (first : Bool)
   | with_ (p : Nat) (mgr exit : Value)
   /-- Running the body of a `try`. -/
   | try_ (hs : Array H) (orelse fin : Block) (star : Bool)

@@ -57,21 +57,6 @@ def framePos (fr : Frame) : BaseIO Nat := do
   | .int n => return n.toNat
   | _ => return 0
 
-/-- Add the running frame to the traceback of `e`, unless that has been done; `e` is about to be handled. -/
-def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
-  if ← tbDone.get then tbDone.set false; return
-  let .exc r := e.prim | return
-  let d ← rdExc r
-  let pos ← curPos.get
-  fr.locals.modify (·.set! (fr.code.info.slotNames.size + 1) (.int pos))
-  let ctx ← curExc.get
-  let ctx := if d.tb matches .none && d.context matches .none && !(ctx.is e) then ctx else d.context
-  let tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos, next := d.tb } : TbData)))
-  let _ := d
-  modExc r ({ · with tb, context := ctx })
-/-- Pass on an exception already seen in this frame. -/
-@[inline] def rethrow {α : Type} (e : Value) : M α := do tbDone.set true; throw e
-
 /-- Record `ctx` as the exception being handled when `e` is raised. -/
 partial def setContext (e ctx : Value) : BaseIO Unit := do
   if ctx matches .none then return
@@ -112,51 +97,80 @@ def startTracing : BaseIO Unit := do
   if on then attention.set true
 
 /-- Call a trace function with tracing off. -/
-def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) : M Value := do
+def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) (kind : String := "") : M Value := do
   tracing.set false
   let pos ← curPos.get
   let done ← tbDone.get
+  let old ← traceEvent.get
+  let oldFr ← tracedFrame.get
+  traceEvent.set (if kind.isEmpty then event else kind)
+  tracedFrame.set (some fr)
   try
     let r ← call f #[← frameObj fr, .str event, arg]
+    traceEvent.set old
+    tracedFrame.set oldFr
     startTracing
     curPos.set pos
     tbDone.set done
     return r
   catch e =>
+    traceEvent.set old
+    tracedFrame.set oldFr
     traceFn.set .none
     profFn.set .none
     curPos.set pos
     throw e
-def traceLocal (fr : Frame) (event : String) (arg : Value) : M Unit := do
+def traceLocal (fr : Frame) (event : String) (arg : Value) (kind : String := "") : M Unit := do
   let u ← frameDict fr
   match (← rdDict u).getStr? "f_trace" with
   | none | some .none => pure ()
   | some f =>
-    let r ← traceCall fr f event arg
+    let r ← traceCall fr f event arg kind
     if !(r matches .none) then modDict u (·.setStr "f_trace" r)
-def traceEnter (fr : Frame) : M Unit := do
+def traceEnter (fr : Frame) (kind : String := "") : M Unit := do
   if let some h ← profHook.get then h 0 fr.code.self
   let f ← traceFn.get
   let p ← profFn.get
   if f matches .none then if p matches .none then return
   if !(f matches .none) then
-    let r ← traceCall fr f "call" .none
+    let r ← traceCall fr f "call" .none kind
     if !(r matches .none) then modDict (← frameDict fr) (·.setStr "f_trace" r)
   if !(p matches .none) then discard <| traceCall fr p "call" .none
-def traceLeave (fr : Frame) (v : Value) : M Unit := do
+def traceLeave (fr : Frame) (v : Value) (kind : String := "") : M Unit := do
   if let some h ← profHook.get then h 1 fr.code.self
-  if !((← traceFn.get) matches .none) then traceLocal fr "return" v
+  if !((← traceFn.get) matches .none) then traceLocal fr "return" v kind
   let p ← profFn.get
   if !(p matches .none) then discard <| traceCall fr p "return" v
+/-- Tell the trace function of a new line; `again`: also if it is the same one, after a jump back. -/
+def traceLine (fr : Frame) (p : Nat) (again : Bool := false) : M Unit := do
+  if !(← tracing.get) || (← traceFn.get) matches .none then return
+  let u ← frameDict fr
+  let l := Value.int (posLine p)
+  let d ← rdDict u
+  if !again && (d.getStr? "$line").any (·.is l) then return
+  modDict u (·.setStr "$line" l)
+  if d.getStr? "f_trace_lines" matches some (.bool false) then return
+  curPos.set p
+  traceLocal fr "line" .none
 /-- A native function is called or left. -/
 def traceNative (fr : Frame) (event : String) (f : Value) : M Unit := do
   if ← tracing.get then
     let p ← profFn.get
     if !(p matches .none) then discard <| traceCall fr p event f
     if let some h ← profHook.get then h (if event == "c_call" then 0 else 1) f
+/-- Lines told in the middle of a statement. -/
+def traceIn (fr : Frame) (p : Nat) : M Unit := do
+  if (← tracing.get) && p != 0 then
+    traceLine fr p
+    if (← jumpTo.get).isSome then
+      jumpTo.set none
+      raise "NotImplementedError" "jumping to another line from the middle of a statement is not supported"
 /-- A call written in the program; profilers are told of those of native functions. -/
 def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) : M Value := do
   if !(← tracing.get) then return ← callKw f a k
+  let p ← curPos.get
+  traceIn fr p
+  curPos.set p
   if !(f matches .bi .. | .meth _ (.bi ..)) then return ← callKw f a k
   traceNative fr "c_call" f
   let r ← try callKw f a k
@@ -166,19 +180,44 @@ def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) : M Value := do
   traceNative fr "c_return" f
   return r
 
-def traceLine (fr : Frame) (p : Nat) : M Unit := do
-  if !(← tracing.get) || (← traceFn.get) matches .none then return
-  let u ← frameDict fr
-  let l := Value.int (posLine p)
-  let d ← rdDict u
-  if d.getStr? "f_trace_lines" matches some (.bool false) then return
-  if (d.getStr? "$line").any (·.is l) then return
-  modDict u (·.setStr "$line" l)
-  traceLocal fr "line" .none
 def traceExc (fr : Frame) (e : Value) : M Unit := do
   if !(← tracing.get) || (← traceFn.get) matches .none then return
   let tb ← match e.prim with | .exc r => (·.tb) <$> rdExc r | _ => pure .none
   traceLocal fr "exception" (.tuple #[typeOf e, e, tb])
+
+/-- What a trace function raised about an exception; it replaces that exception. -/
+initialize traceErr : Cell (Option Value) ← mkCell none
+/-- Add the running frame to the traceback of `e`, unless that has been done; `e` is about to be handled. -/
+def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
+  if ← tbDone.get then tbDone.set false; return
+  let .exc r := e.prim | return
+  let d ← rdExc r
+  let pos ← curPos.get
+  fr.locals.modify (·.set! (fr.code.info.slotNames.size + 1) (.int pos))
+  let ctx ← curExc.get
+  let ctx := if d.tb matches .none && d.context matches .none && !(ctx.is e) then ctx else d.context
+  let tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos, next := d.tb } : TbData)))
+  let _ := d
+  modExc r ({ · with tb, context := ctx })
+  if ← tracing.get then
+    match ← (traceExc fr e).toBaseIO with
+    | .ok _ => pure ()
+    | .error e2 => traceErr.set (some e2)
+/-- Pass on an exception already seen in this frame. -/
+@[inline] def rethrow {α : Type} (e : Value) : M α := do tbDone.set true; throw e
+
+
+/-- An iterator is exhausted: tell of the `StopIteration` that CPython raises for some of them. -/
+def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
+  let told ← match it with
+    | .gen .. => pure !(v matches .none)
+    | .obj c _ _ => if sent then pure true else pure ((← lookupMro c "__next__").any (· matches .func _))
+    | _ => pure sent
+  if told then
+    let p ← curPos.get
+    let e ← mkExc (excT "StopIteration") (if v matches .none then #[] else #[v])
+    traceLocal fr "exception" (.tuple #[typeOf e, e, .none])
+    curPos.set p
 
 -- ============================================================
 -- Names
@@ -339,6 +378,7 @@ def excTb (e : Value) : BaseIO Value := do
 /-- Run `__exit__` for exception `e`; true if it is swallowed. -/
 def exitCtx (fr : Frame) (p : Nat) (m ex e : Value) : M Bool := do
   caughtAt fr e
+  traceIn fr p
   let saved ← curExc.get
   curExc.set e
   curPos.set p
@@ -557,10 +597,43 @@ opaque attnPrim (r : @& U) : BaseIO UInt8
 @[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
 
 /-- Issued before the next statement when `attention` is set. -/
-def attend (fr : Frame) (p : Nat) : M Unit := do
+def attend (fr : Frame) (p : Nat) (again : Bool := false) : M Unit := do
   runPending
   (← attendHook.get)
-  if ← tracing.get then traceLine fr p
+  if ← tracing.get then
+    traceLine fr p again
+    if let some e ← traceErr.get then traceErr.set none; throw e
+
+/-- `attend` where no jump is possible. -/
+def attendIn (fr : Frame) (p : Nat) : M Unit := do
+  attend fr p
+  traceIn fr p
+/-- `attend`, then the line a trace function wants to go to. -/
+def attendJ (fr : Frame) (p : Nat) (again : Bool := false) : M (Option Nat) := do
+  attend fr p again
+  let j ← jumpTo.get
+  if j.isSome then
+    jumpTo.set none
+    modDict (← frameDict fr) (·.setStr "$line" .none)
+  return j
+
+/-- The control stack at the statement of `b` that begins at `line`, on top of `ks`. -/
+partial def stackTo (b : Block) (line : Nat) (ks : List K) : Option (List K) := Id.run do
+  let .mk ss ps _ := b
+  for h : i in [0:ss.size] do
+    if posLine ps[i]! == line then return some (.block b i :: ks)
+    let rest := K.block b (i + 1) :: ks
+    let r := match ss[i] with
+      | .ite _ x y => (stackTo x line rest).orElse fun _ => stackTo y line rest
+      | .loop c x y => (stackTo x line (.loop ps[i]! c x y false :: rest)).orElse fun _ => stackTo y line rest
+      | .for_ _ _ _ _ y => stackTo y line rest
+      | .try_ x hs y f star =>
+        let fin := if f.size == 0 then rest else .fin f :: rest
+        ((stackTo x line (.try_ hs y f star :: rest)).orElse fun _ => stackTo y line fin).orElse fun _ => stackTo f line rest
+      | .match_ _ cs => cs.findSome? fun (.mk _ _ x) => stackTo x line rest
+      | _ => none
+    if r.isSome then return r
+  return none
 
 /-- `module.name()` of a callable, for messages. -/
 def funcStr (f : Value) : M String := do
@@ -792,7 +865,12 @@ def absName (globals : U) (m : String) (level : Nat) : M String := do
         | some (.str n) => pure (if (g.getStr? "__path__").isSome then n else ".".intercalate (n.splitOn ".").dropLast)
         | some _ => typeError "__name__ must be a string"
         | none => throw (← mkExc (excT "KeyError") #[.str "'__name__' not in globals"])
-    | some (.str s) => pure s
+    | some (.str s) => do
+      if let some sp := g.getStr? "__spec__" then
+        if !(sp matches .none) then
+          if let some (.str q) := ← tryAttr sp "parent" then
+            if q != s then issue "DeprecationWarning" "__package__ != __spec__.parent"
+      pure s
     | some _ => typeError "package must be a string"
   if pkg.isEmpty then bad
   let parts := pkg.splitOn "."
@@ -829,6 +907,12 @@ partial def eval (fr : Frame) (e : E) : M Value := do
     setLoc fr i .unbound
     return v
   | .glob n p => lookupGlobal fr n p
+  | .line p back e => do
+    curPos.set p
+    if ← attending then attendIn fr p
+    let v ← eval fr e
+    if ← attending then traceIn fr back
+    return v
   | .name n slot p => do
     if !(fr.nsObj matches .unbound) then
       curPos.set p
@@ -1315,30 +1399,61 @@ where
       let p := lines[i]!
       curPos.set p
       if ← attending then
-        attend fr p
+        if let some l ← attendJ fr p then return ← jump l
         curPos.set p
       match ← exec fr ss[i] with
       | .next => go ss lines (i + 1)
+      | .jump l => jump l
       | f => return f
     else return .next
+  jump (l : Nat) : M Flow := do
+    match stackTo b l [] with
+    | none => return .jump l
+    | some ks => runStack fr ks (.ok .next)
+
+/-- Run with an explicit control stack, after a jump. -/
+partial def runStack (fr : Frame) (ks : List K) (flow : Except Value Flow) : M Flow := do
+  match ks, flow with
+  | [], .ok f => return f
+  | [], .error e => rethrow e
+  | _, _ => match ← genStep fr ks flow with
+    | .go s f => runStack fr s f
+    | .stop (.done (.ok v)) => return .ret v
+    | .stop (.done (.error e)) => rethrow e
+    | .stop (.yield ..) => raise "SystemError" "unexpected yield"
+
+partial def stopped (fr : Frame) (it : Value) : M Unit := do
+  let v ← match it with
+    | .gen _ r => return ← traceStop fr it (← (r.ref GenState).get).ret false
+    | _ => pure .none
+  traceStop fr it v false
 
 partial def forLoop (fr : Frame) (p : Nat) (t : T) (body : Block) (it : Value) : M Flow := do
   curPos.set p
   match ← next? it with
-  | none => return .next
+  | none =>
+    if ← tracing.get then stopped fr it
+    return .next
   | some v =>
     assign fr t v
     match ← execBlock fr body with
-    | .next | .cont => forLoop fr p t body it
+    | .next | .cont =>
+      if ← attending then if let some l ← attendJ fr p true then return .jump l
+      forLoop fr p t body it
+    | .jump l => if l == posLine p then forLoop fr p t body it else return .jump l
     | f => return f
 
-partial def rangeLoop (fr : Frame) (t : T) (body : Block) (x step : Int) (n : Nat) : M Flow := do
+partial def rangeLoop (fr : Frame) (p : Nat) (t : T) (body : Block) (x step : Int) (n : Nat) : M Flow := do
   match n with
   | 0 => return .next
   | n + 1 =>
     assign fr t (.int x)
     match ← execBlock fr body with
-    | .next | .cont => rangeLoop fr t body (x + step) step n
+    | .next | .cont =>
+      if ← attending then if let some l ← attendJ fr p true then return .jump l
+      curPos.set p
+      rangeLoop fr p t body (x + step) step n
+    | .jump l => if l == posLine p then rangeLoop fr p t body (x + step) step n else return .jump l
     | f => return f
 
 partial def whileLoop (fr : Frame) (p : Nat) (c : E) (body orelse : Block) : M Flow := do
@@ -1346,7 +1461,7 @@ partial def whileLoop (fr : Frame) (p : Nat) (c : E) (body orelse : Block) : M F
     match ← execBlock fr body with
     | .next | .cont =>
       curPos.set p
-      if ← attending then attend fr p
+      if ← attending then if let some l ← attendJ fr p true then return .jump l
       whileLoop fr p c body orelse
     | .brk => return .next
     | f => return f
@@ -1401,7 +1516,7 @@ partial def exec (fr : Frame) (s : S) : M Flow := do
   | .for_ p t it body orelse => do
     let v ← eval fr it
     let r ← match v with
-      | .range a b s => rangeLoop fr t body a s (rangeLen a b s)
+      | .range a b s => rangeLoop fr p t body a s (rangeLen a b s)
       | _ => do
         curPos.set p
         forLoop fr p t body (← (if it matches .star .. then pure v else getIter v))
@@ -1430,13 +1545,19 @@ partial def exec (fr : Frame) (s : S) : M Flow := do
         Except.ok <$> execBlock fr body
       catch e => pure (.error e)
     match r with
-    | .ok f => curPos.set p; discard <| call ex #[m, .none, .none, .none]; return f
+    | .ok (.jump l) => if l != posLine p then return .jump l else curPos.set p; discard <| call ex #[m, .none, .none, .none]; return .next
+    | .ok f =>
+      if ← attending then if let some l ← attendJ fr p then return .jump l
+      curPos.set p
+      discard <| call ex #[m, .none, .none, .none]
+      return f
     | .error e => if ← exitCtx fr p m ex e then return .next else rethrow e
   | .try_ body hs orelse fin star => do
     if fin.size == 0 then execTry fr body hs orelse star
     else
       let r ← try Except.ok <$> execTry fr body hs orelse star catch e => pure (.error e)
       match r with
+      | .ok f@(.jump _) => return f
       | .ok f =>
         match ← execBlock fin (fr := fr) with
         | .next => return f
@@ -1521,16 +1642,20 @@ partial def doImport (fr : Frame) (n : String) (fromlist : Value) (level : Nat) 
       -- submodules named in the list are imported too
       if let .module d := m then
         if ((← rdDict d).getStr? "__path__").isSome then
-          let names ← if names.any fun x => x matches .str "*" then
+          let star := names.any fun x => x matches .str "*"
+          let names ← if star then
               match (← rdDict d).getStr? "__all__" with | some a => toArr a | none => pure #[]
             else pure names
           for x in names do
+            if !(x.prim matches .str _) then
+              typeError s!"Item in {if star then full ++ ".__all__" else "``from list''"} must be str, not {← typeName x}"
             if let .str x := x then
               if (← tryAttr m x).isNone then
                 let sub := full ++ "." ++ x
                 try discard <| hook sub
                 catch e =>
-                  if !((← isExc e "ModuleNotFoundError") && (match ← excField e "name" with | .str s => s == sub | _ => false)) then throw e
+                  let blocked := (← rdDict sysModules).getStr? sub matches some .none
+                  if blocked || !((← isExc e "ModuleNotFoundError") && (match ← excField e "name" with | .str s => s == sub | _ => false)) then throw e
       return m
     | _ => return .none
   | f =>
@@ -1545,7 +1670,6 @@ partial def execTry (fr : Frame) (body : Block) (hs : Array H) (orelse : Block) 
   | .error e =>
     if hs.isEmpty then throw e
     caughtAt fr e
-    if ← tracing.get then traceExc fr e
     if star then return ← execStar fr hs e
     let saved ← enterHandler e
     let r ← try handle hs e 0 catch e2 => caughtAt fr e2; pure (.error e2)
@@ -1556,7 +1680,9 @@ partial def execTry (fr : Frame) (body : Block) (hs : Array H) (orelse : Block) 
 where
   handle (hs : Array H) (e : Value) (i : Nat) : M (Except Value Flow) := do
     if h : i < hs.size then
-      let .mk ty name body := hs[i]
+      let .mk p ty name body := hs[i]
+      if ← attending then attendIn fr p
+      curPos.set p
       let ok ← match ty with
         | none => pure true
         | some t => excMatches e (← eval fr t)
@@ -1577,8 +1703,10 @@ partial def execStar (fr : Frame) (hs : Array H) (e : Value) : M Flow := do
       let mut rest := e
       let mut raised := #[]
       for h in hs do
-        let .mk ty name body := h
+        let .mk p ty name body := h
         if rest matches .none then break
+        if ← attending then attendIn fr p
+        curPos.set p
         let t ← match ty with | some t => eval fr t | none => pure baseExcT
         let (hit, other) ← matchStar rest t
         rest := other
@@ -1741,10 +1869,11 @@ partial def runBody (fr : Frame) : M Value := do
   catch e =>
     caughtAt fr e
     if ← tracing.get then
-      try traceExc fr e; traceLeave fr .none catch _ => pure ()
+      try traceLeave fr .none catch e2 => traceErr.set (some e2)
     depth.set d
     curPos.set fr.callPos
     curFrame.set fr.back
+    if let some e2 ← traceErr.get then traceErr.set none; throw e2
     throw e
 
 /-- Where a coroutine is created: `(file, line, function)` of the innermost calls, as many as asked for. -/
@@ -1817,7 +1946,7 @@ partial def genResume (r : U) (inp : Except Value Value) : M (Option Value) := d
   if !(st.exc matches .none) then curExc.set st.exc
   curPos.set st.pos
   let step ← try
-      if ← tracing.get then traceEnter fr
+      if ← tracing.get then traceEnter fr (if st.status == .created then "" else "resume")
       match st.sub with
       | some sub => match ← delegate fr st.stack st.target sub inp with
         | .go s f => genRun fr s f
@@ -1835,7 +1964,7 @@ partial def genResume (r : U) (inp : Except Value Value) : M (Option Value) := d
             genRun fr st.stack (.error e)
     catch e => caughtAt fr e; pure (.done (.error e))
   if ← tracing.get then
-    try traceLeave fr (match step with | .yield v .. => v | .done (.ok v) => v | _ => .none) catch _ => pure ()
+    try traceLeave fr (match step with | .yield v .. => v | .done (.ok v) => v | _ => .none) (if step matches .yield .. then "yield" else "") catch _ => pure ()
   let inner ← curExc.get
   let gpos ← curPos.get
   curExc.set outer
@@ -1879,6 +2008,7 @@ partial def delegate (fr : Frame) (stack : List K) (t : Option T) (sub : Value) 
   match r with
   | .ok (.inl y) => return .stop (.yield y stack t (some sub))
   | .ok (.inr v) =>
+    if ← tracing.get then traceStop fr sub v true
     if let some t := t then assign fr t v
     return .go stack (.ok .next)
   | .error e => return .go stack (.error e)
@@ -1901,15 +2031,18 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
       try x catch e => caughtAt fr e; return .go under (.error e)
     match k with
     | .block b i => match flow with
+      | .ok (.jump l) => match stackTo b l ks with
+        | some s => return .go s (.ok .next)
+        | none => return .go ks flow
       | .ok .next =>
         let .mk ss lines _ := b
         if h : i < ss.size then
           let p := lines[i]!
           curPos.set p
-          let rest := if i + 1 < ss.size then K.block b (i + 1) :: ks else ks
+          let rest := if i + 1 < ss.size || (← tracing.get) then K.block b (i + 1) :: ks else ks
           guarded rest do
           if ← attending then
-            attend fr p
+            if let some l ← attendJ fr p then return .go (.block b i :: ks) (.ok (.jump l))
             curPos.set p
           let plain : M Next := return .go rest (.ok (← exec fr ss[i]))
           match ss[i] with
@@ -1929,13 +2062,13 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
           | .ite c a b' =>
             if a.susp || b'.susp then return .go (.block (if ← truthy (← eval fr c) then a else b') 0 :: rest) (.ok .next)
             else plain
-          | .loop c body e => if body.susp || e.susp then return .go (.loop c body e :: rest) (.ok .next) else plain
+          | .loop c body e => if body.susp || e.susp then return .go (.loop p c body e true :: rest) (.ok .next) else plain
           | .for_ q t it body e =>
             if body.susp || e.susp then
               let v ← eval fr it
               curPos.set q
               let v ← if it matches .star .. then pure v else getIter v
-              return .go (.for_ q t v body e :: rest) (.ok .next)
+              return .go (.for_ q t v body e true :: rest) (.ok .next)
             else plain
           | .with_ q ctx t body =>
             if body.susp then
@@ -1948,7 +2081,7 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
                 return .go (.block body 0 :: under) (.ok .next)
             else plain
           | .try_ body hs e f star =>
-            if body.susp || e.susp || f.susp || hs.any (fun (.mk _ _ b) => b.susp) then
+            if body.susp || e.susp || f.susp || hs.any (fun (.mk _ _ _ b) => b.susp) then
               return .go (.block body 0 :: .try_ hs e f star :: rest) (.ok .next)
             else plain
           | .match_ e cs =>
@@ -1960,27 +2093,43 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
           | _ => plain
         else return .go ks flow
       | _ => return .go ks flow
-    | .loop c body e => match flow with
+    | .loop p c body e first => match flow with
       | .ok .next | .ok .cont => guarded ks do
-          if ← truthy (← eval fr c) then return .go (.block body 0 :: k :: ks) (.ok .next)
+          curPos.set p
+          if ← attending then
+            if let some l ← attendJ fr p (!first) then return .go ks (.ok (.jump l))
+            curPos.set p
+          if ← truthy (← eval fr c) then return .go (.block body 0 :: .loop p c body e false :: ks) (.ok .next)
           else return .go (.block e 0 :: ks) (.ok .next)
       | .ok .brk => return .go ks (.ok .next)
       | _ => return .go ks flow
-    | .for_ q t it body e => match flow with
+    | .for_ q t it body e first => match flow with
+      | .ok (.jump l) => if l == posLine q then return .go stack (.ok .next) else return .go ks flow
       | .ok .next | .ok .cont => guarded ks do
           curPos.set q
+          if ← attending then
+            if let some l ← attendJ fr q (!first) then return .go ks (.ok (.jump l))
+            curPos.set q
           match ← next? it with
           | some v =>
             assign fr t v
-            return .go (.block body 0 :: k :: ks) (.ok .next)
-          | none => return .go (.block e 0 :: ks) (.ok .next)
+            return .go (.block body 0 :: .for_ q t it body e false :: ks) (.ok .next)
+          | none =>
+            if ← tracing.get then stopped fr it
+            return .go (.block e 0 :: ks) (.ok .next)
       | .ok .brk => return .go ks (.ok .next)
       | _ => return .go ks flow
     | .with_ q m ex => match flow with
       | .error e => guarded ks do
           tbDone.set true
           if ← exitCtx fr q m ex e then return .go ks (.ok .next) else return .go ks flow
+      | .ok (.jump l) => guarded ks do
+          if l != posLine q then return .go ks flow
+          curPos.set q
+          discard <| call ex #[m, .none, .none, .none]
+          return .go ks (.ok .next)
       | f => guarded ks do
+          if ← attending then if let some l ← attendJ fr q then return .go ks (.ok (.jump l))
           curPos.set q
           discard <| call ex #[m, .none, .none, .none]
           return .go ks f
@@ -1988,6 +2137,7 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
       let ks' := if f.size == 0 then ks else .fin f :: ks
       match flow with
       | .ok .next => return .go (.block e 0 :: ks') flow
+      | .ok (.jump _) => return .go ks flow
       | .ok _ => return .go ks' flow
       | .error x =>
         if hs.isEmpty then return .go ks' flow
@@ -1998,7 +2148,9 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
         let under := K.handler saved none :: ks'
         guarded under do
           for h in hs do
-            let .mk ty name b := h
+            let .mk p ty name b := h
+            if ← attending then attendIn fr p
+            curPos.set p
             let ok ← match ty with
               | none => pure true
               | some t => excMatches x (← eval fr t)
@@ -2017,7 +2169,9 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
       let next : M Next := do
         if h : i < hs.size then
           if !(rest matches .none) then
-            let .mk ty name b := hs[i]
+            let .mk p ty name b := hs[i]
+            if ← attending then attendIn fr p
+            curPos.set p
             let t ← match ty with | some t => eval fr t | none => pure baseExcT
             let (hit, other) ← matchStar rest t
             if hit matches .none then return .go (.star x hs (i + 1) other raised saved none :: ks) (.ok .next)
@@ -2031,6 +2185,7 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
         | some e => return .go ks (.error e)
       try next catch e => caughtAt fr e; leaveHandler saved; return .go ks (.error e)
     | .fin f => match flow with
+      | .ok (.jump _) => return .go ks flow
       | .error x => do
         let saved ← enterHandler x
         return .go (.block f 0 :: .handler saved none :: .after flow :: ks) (.ok .next)
@@ -2134,10 +2289,15 @@ def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := fa
 inductive SrcMode where | exec | eval | single
   deriving BEq
 
-/-- Parse source text; `incomplete` reports input that could be continued as such. -/
-def parseSrc (src file : String) (mode : SrcMode) (incomplete : Bool := false) : M (List Syn.Stmt ⊕ Syn.Expr) := do
-  let (toks, warns) := Syn.tokenize src (← Syn.uniFns.get)
-  let fail {α : Type} (start : String) : M α := do syntaxError (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete) src file (mode == .exec)
+/-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
+def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent : Bool := false) : M (List Syn.Stmt ⊕ Syn.Expr) := do
+  let src := if src.contains '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
+  let (toks, warns) := Syn.tokenize src (← Syn.uniFns.get) (nl := mode == .exec)
+  let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
+  let fail {α : Type} (start : String) : M α := do
+    let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete
+    if e.msg != "incomplete input" then warnAll
+    syntaxError e src file (mode == .exec)
   let r ← match mode with
     | .exec => match Syn.Parse.run Syn.Parse.file toks with
       | .ok ss => pure (.inl ss)
@@ -2146,9 +2306,15 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete : Bool := false) :
       | .ok e => pure (.inr e)
       | .error _ => fail "eval"
     | .single => match Syn.Parse.run Syn.Parse.interactive toks with
-      | .ok ss => pure (.inl ss)
+      | .ok ss =>
+        if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
+          let block := toks.any fun (t, _) => t matches .dedent
+          let p := (toks.back?.getD default).2
+          if incomplete && (noDedent || !block) then syntaxError ⟨"incomplete input", p, 0⟩ src file
+          if !block then syntaxError ⟨"invalid syntax", ⟨1, Syn.colZero, 1, Syn.colZero⟩, 0⟩ src file
+        pure (.inl ss)
       | .error e => if e.msg == Syn.Parse.multiple then syntaxError e src file else fail "interactive"
-  for w in warns do warnSyn w.msg w.p src file
+  warnAll
   return r
 where
   warnSyn (m : String) (p : Syn.Sp) (src file : String) : M Unit := do

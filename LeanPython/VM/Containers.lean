@@ -46,6 +46,7 @@ def initSeqs : BaseIO Unit := do
     | .list _ | .tuple _ => let xs ← toArr v; r.modify (· ++ xs)
     | _ =>
       let it ← getIter v
+      if v matches .obj .. then discard <| lengthHint v 8
       repeat do
         let some x ← next? it | break
         r.modify (·.push x)
@@ -117,7 +118,9 @@ def initSeqs : BaseIO Unit := do
     match a[0]! with
     | .unbound => wrapAs cls tupleT (.tuple #[])
     | v@(.tuple _) => wrapAs cls tupleT v
-    | v => wrapAs cls tupleT (.tuple (← toArr v))
+    | v => do
+      if v matches .obj .. then discard <| lengthHint v 10
+      wrapAs cls tupleT (.tuple (← toArr v))
   for t in [listT, tupleT] do
     regS t "index" "value, start=0, stop=9223372036854775807, /" fun l a => do
       let get : M (Array Value) := do match l.prim with | .list r => rdList r | .tuple a => return a | _ => return #[]

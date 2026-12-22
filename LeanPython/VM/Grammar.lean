@@ -432,7 +432,7 @@ partial def rule (i : Nat) : R (Option Node) := do
 partial def fcheck (ps : Array FPart) : R Unit := do
   let env ← read
   for p in ps do
-    if let .bad e := p then throw (.err e)
+    if let .bad e := p then throw (if e.at_ ≥ 1000000000 || isUnclosed e then .tokErr e else .err e)
     if let .expr toks _ _ spec _ := p then
       let lv := (← get).inv
       let run : R (Option Node) := do
@@ -454,9 +454,9 @@ partial def fcheck (ps : Array FPart) : R Unit := do
             -- `lambda` can start only a whole expression
             let whole := k == 0 || (toks[k - 1]!.1 matches .op ","  | .op "(" | .op "[" | .op "{" | .op "=" | .op ":" | .op ":=" | .op "else" | .op "yield")
             if whole && !(toks.extract k toks.size).any fun (t, _) => t matches .op ":" then
-              throw (.err ⟨"f-string: lambda expressions are not allowed without parentheses", (toks[k]!.2).to (toks.back?.getD default).2, 0⟩)
-          if r.isNone then throw (.err ⟨"f-string: expecting a valid expression after '{'", (toks[0]?.getD t).2, 0⟩)
-          throw (.err ⟨"f-string: expecting '=', or '!', or ':', or '}'", t.2, 0⟩)
+              throw (.err ⟨"f-string: lambda expressions are not allowed without parentheses", (toks[k]!.2).to (toks.back?.getD default).2, max 1 t.2.el⟩)
+          if r.isNone then throw (.err ⟨"f-string: expecting a valid expression after '{'", (toks[0]?.getD t).2, max 1 t.2.el⟩)
+          throw (.err ⟨"f-string: expecting '=', or '!', or ':', or '}'", t.2, max 1 t.2.el⟩)
       if let some (ps, _) := spec then fcheck ps
 
 end
@@ -478,7 +478,8 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
   let env : Env := { rules := r, toks, levels := levelsOf toks, second := false }
   let go : R (Option Node) := item (.rule (r.index[start]?.getD 0))
   let tail : Option Err := match toks.back? with | some (.bad e, _) => some e | _ => none
-  let atEnd (s : St) := s.fill ≥ toks.size
+  let atEof (t : Tok) : Bool := t.1 matches .dedent | .eof
+  let atEnd (s : St) := s.fill ≥ toks.size || (atEof ((toks[s.fill - 1]?).getD (.eof, {})) && (toks.extract s.fill toks.size).all atEof)
   -- errors later in the file take over
   let late (e : Err) (line : Nat) (s : St) : Err := if e.at_ != 0 then e else match tail with
     | none => e
@@ -487,8 +488,10 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
   let mut s1 : St := {}
   match (go.run env).run {} with
   | .error (.tokErr e) s =>
-    return if incomplete && ((e.msg.splitOn "unterminated").length > 1 || e.msg.startsWith "unexpected EOF") then fin ⟨"incomplete input", e.p, 0⟩ s else e
-  | .error (.err e) s => return fin (late e e.p.l s) s
+    return if incomplete && (e.at_ == Lex.eofErr || isUnclosed e || e.msg.startsWith "unexpected EOF") then fin ⟨"incomplete input", e.p, 0⟩ s else e
+  | .error (.err e) s =>
+    if incomplete && atEnd s then return fin ⟨"incomplete input", ((toks[s.fill - 1]?).getD (.eof, {})).2, 0⟩ s
+    return fin (late e e.p.l s) s
   | .error (.inner t) s => lastT := t; s1 := s
   | .ok _ s => lastT := (toks[s.fill - 1]?).getD (.eof, {}); s1 := s
   if incomplete && atEnd s1 then return fin ⟨"incomplete input", lastT.2, 0⟩ s1

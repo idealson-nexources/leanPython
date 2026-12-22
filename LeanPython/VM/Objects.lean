@@ -66,10 +66,10 @@ def getState (v : Value) (required : Bool) : M Value := do
     if let some d ← dictOf? v then
       if (← rdDict d).live > 0 then
         if let some x ← tryAttr v "__dict__" then state := x
-  let names ← match c with | .cls r => if (← rdCls r).nslots > 0 then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
+  let names ← match c with | .cls r => if (← rdCls r).nslots > 0 || ((← rdDict (← rdCls r).ns).getStr? "__slotnames__").isSome then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
   let mut slots := Dict.empty
   for n in names do
-    if let .str n := n then if let some x ← tryAttr v n then slots := slots.setStr n x
+    if let .str n := n.prim then if let some x ← tryAttr v n then slots := slots.setStr n x
   if slots.live > 0 then return .tuple #[state, .dict (← mkU slots)]
   return state
 
@@ -280,16 +280,42 @@ where
 -- type
 -- ============================================================
 
-/-- Recompute the linearisation of a class and its subclasses. -/
-partial def remro (r : U) : M Unit := do
+/-- Is `v` reached from `b` through base classes, whatever the linearisations? -/
+partial def reaches (b v : Value) : BaseIO Bool := do
+  if isCls b v then return true
+  let .cls r := b | return false
+  for c in (← rdCls r).bases do if ← reaches c v then return true
+  return false
+
+/-- Recompute the linearisation of a class and its subclasses; `old` collects what to put back after an error. -/
+partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
   let cd ← rdCls r
-  let mut ls := []
-  for b in cd.bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
-  let m ← c3 (ls ++ [cd.bases.toList])
-  modCls r ({ · with mro := #[.cls r] ++ m.toArray })
-  for s in ← subclassesOf r do if let .cls sr := s then remro sr
+  let c := Value.cls r
+  let l ← match ← customMro c (← typeOfM c) with
+    | some l => pure l
+    | none =>
+      let mut ls := []
+      for b in cd.bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
+      pure (#[c] ++ (← c3 (ls ++ [cd.bases.toList])).toArray)
+  old.modify (·.push (r, cd.mro))
+  modCls r ({ · with mro := l })
+  -- methods that need special care may have come or gone
+  let mut (ga, sa, de) := (false, false, false)
+  for k in l do
+    if let .cls kr := k then
+      let kd ← rdCls kr
+      if kd.builtin then (ga, sa, de) := (ga || kd.hasGetattribute, sa || kd.hasSetattr, de || kd.hasDel)
+      else
+        let ns ← rdDict kd.ns
+        ga := ga || (ns.getStr? "__getattribute__").isSome
+        sa := sa || (ns.getStr? "__setattr__").isSome || (ns.getStr? "__delattr__").isSome
+        de := de || (ns.getStr? "__del__").isSome
+  modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de })
+  for s in ← subclassesOf r do if let .cls sr := s then remro sr old
 
 def initType : BaseIO Unit := do
+  for t in [noneT, ellipsisT, notImplT, funcT, biT, mdescT, wdescT, cdescT, mwrapT, getsetT, memberT, mproxyT, cellT, methT, genT, coroT, agenT, keysT, valuesT,
+      itemsT, tracebackT, frameT, codeT, mviewT] do if let .cls r := t then modCls r ({ · with final := true })
   let cr (v : Value) : M U := do match v with | .cls r => return r | _ => typeError s!"descriptor requires a 'type' object but received '{← typeName v}'"
   let heap (r : U) (n : String) (x : Value) : M Unit := do
     let cd ← rdCls r
@@ -375,7 +401,7 @@ def initType : BaseIO Unit := do
     let mut hasDict := false
     for b in bs do
       let .cls br := b | typeError s!"{cd.name}.__bases__ must be tuple of classes, not '{← typeName b}'"
-      if ← isSubclassRaw b v then typeError "a __bases__ item causes an inheritance cycle"
+      if (← isSubclassRaw b v) || (← reaches b v) then typeError "a __bases__ item causes an inheritance cycle"
       let bd ← rdCls br
       if bd.final then typeError s!"type '{bd.name}' is not an acceptable base type"
       hasDict := hasDict || bd.hasDict
@@ -385,15 +411,23 @@ def initType : BaseIO Unit := do
       typeError s!"__bases__ assignment: '{← clsName bs[0]!}' object layout differs from '{← clsName cd.bases[0]!}'"
     let old := cd.bases
     modCls r ({ · with bases := bs })
-    try remro r catch e => modCls r ({ · with bases := old }); throw e
+    let mros ← mkCell #[]
+    -- `mro()` may itself assign the bases; that assignment is then the one that counts
+    let mine : M Bool := do
+      let now := (← rdCls r).bases
+      return now.size == bs.size && (now.zip bs).all fun (a, b) => isCls a b
+    try remro r mros catch e =>
+      if ← mine then
+        for (r, m) in (← mros.get).reverse do modCls r ({ · with mro := m })
+        modCls r ({ · with bases := old })
+      throw e
+    if !(← mine) then return
     let key ← guardKey v
     for b in old do if let .cls br := b then modCls br fun d => { d with subs := d.subs.filter (·.1 != r.raw) }
     for b in bs do
       if let .cls br := b then
-        modCls br fun d => { d with subs := d.subs.push (r.raw, key) }
-        let bd ← rdCls br
-        modCls r fun d => { d with hasGetattribute := d.hasGetattribute || bd.hasGetattribute, hasSetattr := d.hasSetattr || bd.hasSetattr, hasDel := d.hasDel || bd.hasDel })
-  regGet typeT "__mro__" (fun v => return .tuple (← rdCls (← cr v)).mro) none true
+        modCls br fun d => { d with subs := d.subs.push (r.raw, key) })
+  regGet typeT "__mro__" (fun v => do let m := (← rdCls (← cr v)).mro; return if m.isEmpty then .none else .tuple m) none true
   regGet typeT "__base__" (fun v => do
     let cd ← rdCls (← cr v)
     -- the base giving the layout
@@ -456,15 +490,18 @@ def initType : BaseIO Unit := do
   regGet typeT "__weakrefoffset__" (fun v => do let cd ← rdCls (← cr v); return .int (if cd.hasWeak then -32 else 0)) none true
   -- descriptors given to classes whose instances have a dict or can be weakly referenced
   let instDict (v : Value) : M Value := do
+    if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
     match ← dictOf? v with
     | some d => return .dict d
     | none => noAttr v "__dict__"
   let setInstDict (v x : Value) : M Unit := do
+    if v matches .cls _ then attrError s!"attribute '__dict__' of 'type' objects is not writable"
     let new ← match x with
       | .unbound => if v matches .func _ then typeError "cannot delete __dict__" else mkU Dict.empty
       | x => match x.prim with
         | .dict r => pure r
         | _ => typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
+    if ← isSubclassRaw (typeOf v) moduleT then attrError "readonly attribute"
     match v with
     | .func r => (r.ref FuncData).modify ({ · with attrs := new })
     | .obj _ d _ => modDict d fun old => { Dict.empty with slots := old.slots, guard := old.guard, fwd := if new.addr == d.addr then none else some new }
@@ -746,6 +783,7 @@ def initFuncs : BaseIO Unit := do
       if ← isSubclassRaw (← typeOfM o) c then return
       if let some k ← tryAttr o "__class__" then if k matches .cls _ then if ← isSubclassRaw k c then return
       typeError "super(type, obj): obj must be an instance or subtype of type"
+    let mk (cls c o : Value) : M Value := do if isCls cls superT then return .super c o else newObj cls (.super c o)
     match a.size with
     | 1 => do
       let some f ← curFrame.get | raise "RuntimeError" "super(): no current frame"
@@ -758,19 +796,29 @@ def initFuncs : BaseIO Unit := do
         let c ← rawLoc f i
         if c matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
         chk c self
-        return .super c self
-    | 2 => chk a[1]! .none; return .super a[1]! .none
-    | 3 => chk a[1]! a[2]!; return .super a[1]! a[2]!
+        mk a[0]! c self
+    | 2 => chk a[1]! .none; mk a[0]! a[1]! .none
+    | 3 => chk a[1]! a[2]!; mk a[0]! a[1]! a[2]!
     | n => typeError s!"super() expected at most 2 arguments, got {n - 1}"
-  regGet superT "__thisclass__" (fun v => return match v with | .super c _ => c | _ => .none) none true
-  regGet superT "__self__" (fun v => return match v with | .super _ s => s | _ => .none) none true
-  regGet superT "__self_class__" (fun v => do match v with
+  regGet superT "__thisclass__" (fun v => return match v.prim with | .super c _ => c | _ => .none) none true
+  regGet superT "__self__" (fun v => return match v.prim with | .super _ s => s | _ => .none) none true
+  regGet superT "__self_class__" (fun v => do match v.prim with
     | .super c s => if s matches .none then return .none else if s matches .cls _ then if ← isSubclassRaw s c then return s else typeOfM s else typeOfM s
     | _ => return .none) none true
   reg superT "__get__" fun a _ => do
-    match a[0]!, a[1]?.getD .none with
-    | .super c .none, o => if o matches .none then return a[0]! else call superT #[c, o]
-    | v, _ => return v
+    match a[0]!.prim, a[1]?.getD .none with
+    | .super c .none, o => if o matches .none then return a[0]! else call (typeOf a[0]!) #[c, o]
+    | _, _ => return a[0]!
+  if let .cls r := superT then modCls r ({ · with hasGetattribute := true })
+  reg superT "__init__" fun _ _ => return .none
+  reg superT "__getattribute__" fun a _ => do
+    let n ← strArg a[1]! "attribute name"
+    let r ← match a[0]!.prim with
+      | .super c s => if s matches .none then objAttr a[0]! n else if n == "__class__" then pure (some (typeOf a[0]!)) else match ← superAttr c s n with
+        | some x => pure (some x)
+        | none => objAttr a[0]! n
+      | _ => objAttr a[0]! n
+    match r with | some x => return x | none => noAttr a[0]! n
   -- modules
   regStatic moduleT "__new__" fun a _ => do
     if isCls a[0]! moduleT then return ← mkModule (← mkU Dict.empty)
@@ -785,9 +833,18 @@ def initFuncs : BaseIO Unit := do
   reg moduleT "__repr__" fun a _ => do call (← modReprHook.get) #[a[0]!]
   reg moduleT "__getattribute__" fun a _ => do
     let n ← strArg a[1]! "attribute name"
-    match ← getattr? a[0]! n with | some v => return v | none => noAttr a[0]! n
+    let r ← match a[0]! with
+      | .obj .. => do
+        match ← objAttr a[0]! n with
+        | some x => pure (some x)
+        | none =>
+          let some d ← dictOf? a[0]! | pure none
+          match (← rdDict d).getStr? "__getattr__" with | some g => some <$> call g #[.str n] | none => pure none
+      | v => getattr? v n
+    match r with | some v => return v | none => noAttr a[0]! n
   reg moduleT "__dir__" fun a _ => do
-    let some d ← dictOf? a[0]! | return .none
+    let x ← getattr a[0]! "__dict__"
+    let .dict d := x.prim | typeError "<module>.__dict__ is not a dictionary"
     match (← rdDict d).getStr? "__dir__" with
     | some f => call f #[]
     | none => mkList (← rdDict d).keys
@@ -1018,10 +1075,75 @@ partial def stmtPos (s : S) : Array Nat :=
   match s with
   | .ite _ a b | .loop _ a b | .for_ _ _ _ a b => blockPos a ++ blockPos b
   | .with_ _ _ _ b => blockPos b
-  | .try_ b hs e f _ => blockPos b ++ (hs.map fun (.mk _ _ b) => blockPos b).flatten ++ blockPos e ++ blockPos f
+  | .try_ b hs e f _ => blockPos b ++ (hs.map fun (.mk _ _ _ b) => blockPos b).flatten ++ blockPos e ++ blockPos f
   | .match_ _ cs => (cs.map fun (.mk _ _ b) => blockPos b).flatten
   | _ => #[]
 end
+
+mutual
+/-- Lines of a block that begin something, with the constructs around each: statement, branch, and why the
+    branch cannot be entered from outside (`""` if it can). -/
+partial def jumpLines (b : Block) (up : List (Nat × Nat × String)) : Array (Nat × List (Nat × Nat × String)) := Id.run do
+  let .mk ss ps _ := b
+  let mut out := #[]
+  for h : i in [0:ss.size] do
+    if ps[i]! != 0 then out := out.push (ps[i]!, up)
+    out := out ++ jumpLinesIn ss[i] i up
+  return out
+partial def jumpLinesIn (s : S) (i : Nat) (up : List (Nat × Nat × String)) : Array (Nat × List (Nat × Nat × String)) :=
+  let sub (k : Nat) (why : String) (b : Block) := jumpLines b ((i, k, why) :: up)
+  match s with
+  | .ite _ a b | .loop _ a b => sub 0 "" a ++ sub 1 "" b
+  | .for_ _ _ _ a b => sub 0 "can't jump into the body of a for loop" a ++ sub 1 "" b
+  | .with_ _ _ _ b => sub 0 "incompatible stacks" b
+  | .try_ b hs e f _ =>
+    let no := "can't jump into an 'except' block as there's no exception"
+    sub 0 "" b ++ (hs.mapIdx fun j (.mk p _ _ b) => #[(p, (i, j + 3, no) :: up)] ++ sub (j + 3) no b).flatten ++ sub 1 "" e ++ sub 2 "" f
+  | .match_ _ cs => (cs.mapIdx fun j (.mk _ _ b) => sub j "" b).flatten
+  | _ => #[]
+end
+
+/-- Assignment to `f_lineno`. -/
+def setLine (f : Frame) (v : Value) : M Value := do
+  if v matches .unbound then raise "AttributeError" "cannot delete attribute"
+  let .int l := v | valueError "lineno must be an integer"
+  match ← traceEvent.get with
+  | "" => valueError "f_lineno can only be set in a trace function"
+  | "line" => pure ()
+  | "call" => valueError "can't jump from the 'call' trace event of a new frame"
+  | "resume" | "yield" => raise "NotImplementedError" "jumping to another line of a suspended generator is not supported"
+  | "c_call" | "c_return" => valueError "can't jump during a call"
+  | _ => valueError "can only jump from a 'line' trace event"
+  if !((← tracedFrame.get).any (sameFrame · f)) then raise "NotImplementedError" "jumping to another line is supported in the running frame only"
+  if l > 0x7fffffff || l < -0x80000000 then valueError "lineno out of range"
+  if l < f.code.info.line then valueError s!"line {l} comes before the current code block"
+  let all := jumpLines f.code.body []
+  let some new := (all.filterMap fun (p, _) => if (posLine p : Int) ≥ l then some (posLine p) else none).min?
+    | valueError s!"line {l} comes after the current code block"
+  let cur ← framePos f
+  let here := (((all.find? (·.1 == cur)).orElse fun _ => all.find? (posLine ·.1 == posLine cur)).map (·.2)).getD []
+  let here := here.reverse
+  let rec common : List (Nat × Nat × String) → List (Nat × Nat × String) → List (Nat × Nat × String)
+    | x :: xs, y :: ys => if x.1 == y.1 && x.2.1 == y.2.1 then common xs ys else y :: ys
+    | _, r => r
+  let mut why := ""
+  let mut ok := false
+  for (p, up) in all do
+    if posLine p == new then
+      match (common here up.reverse).reverse.find? (·.2.2 != "") with
+      | none => ok := true
+      | some w => why := w.2.2
+  if !ok then valueError why
+  let names := f.code.info.slotNames
+  let raw ← f.locals.get
+  let mut missing := #[]
+  for h : i in [0:names.size] do
+    if !names[i].startsWith "$" && raw[i]! matches .unbound then missing := missing.push i
+  if !missing.isEmpty then
+    issue "RuntimeWarning" s!"assigning None to {missing.size} unbound local{if missing.size == 1 then "" else "s"}"
+    for i in missing do f.locals.modify (·.set! i .none)
+  jumpTo.set (some new)
+  return .none
 
 /-- Index standing for a source position in the numbering used by `tb_lasti` and `co_positions`. -/
 def posIndex (code : Value) (p : Nat) : M Nat := do
@@ -1144,7 +1266,7 @@ def initCode : BaseIO Unit := do
     match f.gen, f.back with
     | .none, some b => frameObj b
     | _, _ => return .none
-  fget "f_lineno" (fun f => do let l := posLine (← framePos f); return .int (if l == 0 then f.code.info.line else l)) (some fun _ _ => raise "NotImplementedError" "jumping to another line is not supported")
+  fget "f_lineno" (fun f => do let l := posLine (← framePos f); return .int (if l == 0 then f.code.info.line else l)) (some fun f x => discard <| setLine f x)
   fget "f_lasti" (fun f => do let p ← framePos f; if p == 0 then return .int (-1) else return .int (2 * (← posIndex f.code.self p)))
   let slot (n : String) (d : Value) := fget n (fun f => return ((← rdDict (← frameDict f)).getStr? n).getD d) (some fun f x => do
     modDict (← frameDict f) (·.setStr n (if x matches .unbound then .none else x)))

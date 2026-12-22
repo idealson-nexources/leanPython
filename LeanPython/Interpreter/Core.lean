@@ -106,6 +106,11 @@ def finish : M Bool := do
   curExc.set .none
   -- names of the main module go away, private ones first
   if let some (.module d) := (← rdDict sysModules).getStr? "__main__" then
+    -- objects with a finalizer go while everything they may use is still there
+    for (k, v) in (← rdDict d).items do
+      if let .str k := k then
+        if let .obj (.cls c) _ _ := v then if (← rdCls c).hasDel then modDict d (·.setStr k .none)
+    pending
     for priv in [true, false] do
       for (k, _) in (← rdDict d).items do
         if let .str k := k then

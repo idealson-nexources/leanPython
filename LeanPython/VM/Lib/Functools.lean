@@ -226,18 +226,6 @@ def compareDigest (a b : Value) : M Value := do
     | some x, some y => return .bool (x == y)
     | _, _ => typeError s!"unsupported operand types(s) or combination of types: '{← typeName a}' and '{← typeName b}'"
 
-def lengthHint (v : Value) (d : Int) : M Int := do
-  if let some n ← lenOpt v then return n
-  match ← special v "__length_hint__" with
-  | none => return d
-  | some f =>
-    let r ← try call f #[v] catch e => if ← isExc e "TypeError" then return d else throw e
-    match r with
-    | .notImpl => return d
-    | r => match r.prim with
-      | .int n => if n < 0 then valueError "__length_hint__() should return >= 0" else return n
-      | _ => typeError s!"__length_hint__ must be an integer, not {← typeName r}"
-
 def initOperator : BaseIO Unit := do
   let items (v : Value) : M (Array Value) := do (← payload (Array Value) v).get
   regNew itemgetterT "item=, /" fun _ _ => typeError "itemgetter expected 1 argument, got 0"

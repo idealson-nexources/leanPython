@@ -1046,6 +1046,11 @@ def evalInput : P Expr := do
 /-- Message when `single` input holds more than one statement. -/
 def multiple : String := "multiple statements found while compiling a single statement"
 
+def isCompound : Stmt → Bool
+  | .functionDef .. | .asyncFunctionDef .. | .classDef .. | .if_ .. | .for_ .. | .asyncFor .. | .while_ .. | .try_ .. | .tryStar_ .. | .with_ .. | .asyncWith ..
+  | .match_ .. => true
+  | _ => false
+
 /-- One interactive statement. -/
 def interactive : P (List Stmt) := do
   match ← tk with
@@ -1057,12 +1062,10 @@ def interactive : P (List Stmt) := do
     let t ← read
     let rest := (t.extract i t.size).filter fun (t, _) => !(t matches .newline | .dedent | .eof)
     let some (t1, p) := rest[0]? | return ss.toList
-    match ss.back? with
-    | some (.functionDef ..) | some (.asyncFunctionDef ..) | some (.classDef ..) | some (.if_ ..) | some (.for_ ..) | some (.asyncFor ..) | some (.while_ ..)
-    | some (.try_ ..) | some (.tryStar_ ..) | some (.with_ ..) | some (.asyncWith ..) | some (.match_ ..) =>
+    if ss.back?.any isCompound then
       -- a compound statement must be followed by an empty line
       match t1 with | .bad e => throw e | _ => throw ⟨"invalid syntax", p, 0⟩
-    | _ => throw ⟨multiple, t[i - 1]!.2, 0⟩
+    else throw ⟨multiple, t[i - 1]!.2, 0⟩
 
 def run {α : Type} (x : P α) (toks : Array Tok) : Except Err α :=
   match (x.run toks).run {} with

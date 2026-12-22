@@ -431,8 +431,8 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     if let some v ← (← binHook.get) op a b then return v
   if op == .mult then
     -- repetition accepts any object with `__index__`
-    if isSeqV a && !(b.prim matches .int _) then if let some n ← index? b then return ← done (← builtinOp op a.prim (.int n)) a b
-    if isSeqV b && !(a.prim matches .int _) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
+    if isSeqV a && !(b matches .int _) then if let some n ← index? b then return ← done (← builtinOp op a.prim (.int n)) a b
+    if isSeqV b && !(a matches .int _) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
   badOp op a b inplace
 where
   done (r : Option Value) (a b : Value) : M Value := do
@@ -461,6 +461,19 @@ def unop (op : UnaryOp) (v : Value) : M Value := do
 -- ============================================================
 -- Iteration
 -- ============================================================
+
+/-- `operator.length_hint`. -/
+def lengthHint (v : Value) (d : Int) : M Int := do
+  if let some n ← lenOpt v then return n
+  match ← special v "__length_hint__" with
+  | none => return d
+  | some f =>
+    let r ← try call f #[v] catch e => if ← isExc e "TypeError" then return d else throw e
+    match r with
+    | .notImpl => return d
+    | r => match r.prim with
+      | .int n => if n < 0 then valueError "__length_hint__() should return >= 0" else return n
+      | _ => typeError s!"__length_hint__ must be an integer, not {← typeName r}"
 
 def mkIter (kind : String) (it : Iter) : BaseIO Value := return .iter kind (← mkU it)
 

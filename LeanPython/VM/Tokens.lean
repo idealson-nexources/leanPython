@@ -85,6 +85,8 @@ structure LS where
   fq : Option (Char × Bool) := none
   /-- Number of f-strings being read. -/
   fn : Nat := 0
+  /-- The input is read as if it ended with a newline. -/
+  nl : Bool := true
 
 abbrev L := ReaderT (ByteArray × UniFns) (EStateM Err LS)
 
@@ -98,6 +100,8 @@ def text (a b : Nat) : L String := return (String.fromUTF8? ((← read).1.extrac
 /-- Position of byte `i` of the current line. -/
 def here (i : Nat) : L Sp := do let s ← get; return ⟨s.line, i - s.bol, s.line, i - s.bol⟩
 def spanTo (a : Sp) (j : Nat) : L Sp := do let s ← get; return ⟨a.l, a.c, s.line, j - s.bol⟩
+/-- `Err.at_` of errors raised by the tokenizer at the end of the input. -/
+def eofErr : Nat := 1000000001
 /-- Errors that CPython's parser raises, rather than its tokenizer. -/
 def byParser (m : String) : Bool := m.endsWith "was never closed" || ["unexpected ", "IndentationError: ", "TabError: ", "(unicode error)", "bytes can only"].any (m.startsWith ·)
 def fail {α : Type} (m : String) (p : Sp) : L α := do throw ⟨m, p, ← (if byParser m then return (← get).line else return 1000000000)⟩
@@ -149,7 +153,7 @@ def verifyEnd (kind : String) (start j : Nat) : L Unit := do
   if isIdStart c && c.toNat < 128 then
     let (w, _) ← ident j
     if ["and", "else", "for", "if", "in", "is", "not", "or"].any (·.isPrefixOf w) && kind != "" then
-      modify fun s => { s with warns := s.warns.push ⟨s!"SyntaxWarning: invalid {kind} literal", ⟨s.line, start - s.bol, s.line, j - s.bol⟩, 0⟩ }
+      modify fun s => { s with warns := s.warns.push ⟨s!"invalid {kind} literal", ⟨s.line, start - s.bol, s.line, j - s.bol⟩, 0⟩ }
     else failAt s!"invalid {kind} literal" (j - 1)
   else if c.toNat > 127 then discard <| ident j
 
@@ -198,8 +202,8 @@ def hexVal (cs : List Char) : Option Nat := cs.foldlM (fun n c => do let d ← d
 def surr (n : Nat) : Char := if 0xD800 ≤ n && n < 0xE000 then Char.ofNat (n - 0xD800 + 0xF1800) else Char.ofNat n
 
 /-- Replace escapes in the text of a string literal. The result carries the first unknown escape. -/
-partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (out : String) (bad : Option Char) : Except String (String × Option Char) := do
-  let num (n : Nat) (kind : String) (r : List Char) : Except String (String × Option Char) := do
+partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (out : String) (bad : Option (String × Nat)) : Except String (String × Option (String × Nat)) := do
+  let num (n : Nat) (kind : String) (r : List Char) : Except String (String × Option (String × Nat)) := do
     let ds := r.take n
     let ok := (ds.takeWhile fun c => (digitVal c).any (· < 16)).length
     match (if ok == n then hexVal ds else none) with
@@ -222,7 +226,7 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (ou
       if '0' ≤ c && c ≤ '7' then
         let ds := ((c :: r).take 3).takeWhile fun c => '0' ≤ c && c ≤ '7'
         let v := ds.foldl (fun n c => n * 8 + (c.toNat - 48)) 0
-        unesc u isBytes ((c :: r).drop ds.length) (pos + 1 + ds.length) (out.push (Char.ofNat (if isBytes then v % 256 else v))) (if v > 255 then bad.or (some c) else bad)
+        unesc u isBytes ((c :: r).drop ds.length) (pos + 1 + ds.length) (out.push (Char.ofNat (if isBytes then v % 256 else v))) (if v > 255 then bad.or (some (String.ofList ds, pos)) else bad)
       else if !isBytes && c == 'u' then num 4 "\\uXXXX" r
       else if !isBytes && c == 'U' then num 8 "\\UXXXXXXXX" r
       else if !isBytes && c == 'N' then
@@ -234,18 +238,23 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (ou
           | some s => unesc u isBytes (rest.drop 1) (pos + 4 + nm.length) (out ++ s) bad
           | none => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 3 + nm.length}: unknown Unicode character name"
         | _ => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 1}: malformed \\N character escape"
-      else unesc u isBytes r (pos + 2) ((out.push '\\').push c) (bad.or (some c))
+      else unesc u isBytes r (pos + 2) ((out.push '\\').push c) (bad.or (some (c.toString, pos)))
   | c :: r => unesc u isBytes r (pos + c.utf8Size) (out.push c) bad
 
-/-- Literal text with escapes and line endings processed. -/
-def cook (raw : String) (isRaw isBytes : Bool) (p : Sp) : L String := do
+/-- Literal text with escapes and line endings processed; `p` is the literal's range, `base` the start of the text. -/
+def cook (raw : String) (isRaw isBytes : Bool) (p base : Sp) : L String := do
   let raw := if raw.contains '\r' then (raw.replace "\r\n" "\n").replace "\r" "\n" else raw
   if isRaw || !raw.contains '\\' then return raw
   match unesc (← read).2 isBytes raw.toList 0 "" none with
   | .ok (s, bad) =>
-    if let some c := bad then
-      let txt := if '0' ≤ c && c ≤ '7' then "invalid octal escape sequence" else "invalid escape sequence"
-      modify fun s => { s with warns := s.warns.push ⟨s!"SyntaxWarning: {txt} '\\{c}'", p, 0⟩ }
+    if let some (c, pos) := bad then
+      let octal := (c.toList.headD ' ').isDigit
+      -- where the escape is
+      let ls := ((String.fromUTF8? (raw.toUTF8.extract 0 pos)).getD "").splitOn "\n"
+      let col := (ls.getLast?.getD "").utf8ByteSize + (if ls.length == 1 then base.c else 0)
+      let l := base.l + ls.length - 1
+      let txt := if octal then "invalid octal escape sequence" else "invalid escape sequence"
+      modify fun s => { s with warns := s.warns.push ⟨s!"{txt} '\\{c}'", ⟨l, col, l, col + 2⟩, 0⟩ }
     return s
   | .error m => fail m p
 
@@ -256,7 +265,9 @@ mutual
 
 /-- Body of a plain string from `i`; position after the closing quote. -/
 partial def strBody (q : Char) (tri : Bool) (start : Sp) (i : Nat) : L (Nat × Nat) := do
-  if i ≥ (← size) then return ← unterminated
+  if i ≥ (← size) then
+    -- the end of the input, rather than of the line, may be continued
+    return ← try unterminated catch e => throw { e with at_ := eofErr }
   let c ← byte i
   if c == '\\' then
     if (← byte (i + 1)) == '\n' then newLine (i + 1)
@@ -295,53 +306,60 @@ partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i
     let t := buf ++ (← text a j)
     if t.isEmpty then return parts
     let p ← spanTo p0 j
-    return parts.push (.lit (← cook t raw false p) p)
-  repeat do
-    if j ≥ (← size) then
-      if tri then fail s!"unterminated triple-quoted f-string literal (detected at line {← eofLine})" start
-      fail s!"unterminated f-string literal (detected at line {start.l})" start
-    let c ← byte j
-    if c == '\\' && !(raw && ((← byte (j + 1)) == '{' || (← byte (j + 1)) == '}')) then
-      if (← byte (j + 1)) == '\n' then newLine (j + 1)
-      if !raw && (← byte (j + 1)) == 'N' && (← byte (j + 2)) == '{' then
-        j ← takeWhile (fun c => c != '}' && c != '\n' && c != q) (j + 3)
-        if (← byte j) == '}' then j := j + 1
-      else if !raw && ((← byte (j + 1)) == '{' || (← byte (j + 1)) == '}') then j := j + 1
-      else j := j + 2
-    else if c == q && (!tri || ((← byte (j + 1)) == q && (← byte (j + 2)) == q)) then
-      if spec then
-        let e : Err := ⟨"f-string: expecting '}', or format specs", ← spanTo (← here j) (if tri then j + 3 else j + 1), (← get).line⟩
-        return ((← flush parts buf a j p0).push (.bad e), j)
-      return (← flush parts buf a j p0, j)
-    else if c == '\n' then
-      if !tri then
+    return parts.push (.lit (← cook t raw false p p0) p)
+  try
+    repeat do
+      if j ≥ (← size) then
+        if tri then throw ⟨s!"unterminated triple-quoted f-string literal (detected at line {← eofLine})", start, eofErr⟩
+        fail s!"unterminated f-string literal (detected at line {start.l})" start
+      let c ← byte j
+      if c == '\\' && !(raw && ((← byte (j + 1)) == '{' || (← byte (j + 1)) == '}')) then
+        if (← byte (j + 1)) == '\n' then newLine (j + 1)
+        if !raw && (← byte (j + 1)) == 'N' && (← byte (j + 2)) == '{' then
+          j ← takeWhile (fun c => c != '}' && c != '\n' && c != q) (j + 3)
+          if (← byte j) == '}' then j := j + 1
+        else if !raw && ((← byte (j + 1)) == '{' || (← byte (j + 1)) == '}') then
+          let p ← spanTo (← here j) (j + 2)
+          let c ← byte (j + 1)
+          -- a doubled brace belongs to the text, which is checked as a whole
+          if (← byte (j + 2)) != c then modify fun s => { s with warns := s.warns.push ⟨s!"invalid escape sequence '\\{c}'", p, 0⟩ }
+          j := j + 1
+        else j := j + 2
+      else if c == q && (!tri || ((← byte (j + 1)) == q && (← byte (j + 2)) == q)) then
+        if spec then
+          let e : Err := ⟨"f-string: expecting '}', or format specs", ← spanTo (← here j) (if tri then j + 3 else j + 1), (← get).line⟩
+          return ((← flush parts buf a j p0).push (.bad e), j)
+        return (← flush parts buf a j p0, j)
+      else if c == '\n' then
+        if !tri then
+          if spec then return (← flush parts buf a j p0, j)
+          fail s!"unterminated f-string literal (detected at line {(← get).line})" start
+        newLine j
+        j := j + 1
+      else if c == '{' then
+        if (← byte (j + 1)) == '{' && !spec then
+          buf := buf ++ (← text a (j + 1))
+          j := j + 2
+          a := j
+        else
+          parts ← flush parts buf a j p0
+          buf := ""
+          if depth ≥ 3 && spec then fail "f-string: expressions nested too deeply" (← here (j - 1))
+          let (ps, k) ← fExpr q tri raw depth start j
+          parts := parts ++ ps
+          if ps.back? matches some (.bad _) then return (parts, k)
+          j := k
+          a := j
+          p0 ← here j
+      else if c == '}' then
         if spec then return (← flush parts buf a j p0, j)
-        fail s!"unterminated f-string literal (detected at line {(← get).line})" start
-      newLine j
-      j := j + 1
-    else if c == '{' then
-      if (← byte (j + 1)) == '{' && !spec then
-        buf := buf ++ (← text a (j + 1))
-        j := j + 2
-        a := j
-      else
-        parts ← flush parts buf a j p0
-        buf := ""
-        if depth ≥ 3 && spec then fail "f-string: expressions nested too deeply" (← here (j - 1))
-        let (ps, k) ← fExpr q tri raw depth start j
-        parts := parts ++ ps
-        if ps.back? matches some (.bad _) then return (parts, k)
-        j := k
-        a := j
-        p0 ← here j
-    else if c == '}' then
-      if spec then return (← flush parts buf a j p0, j)
-      if (← byte (j + 1)) == '}' then
-        buf := buf ++ (← text a (j + 1))
-        j := j + 2
-        a := j
-      else fail "f-string: single '}' is not allowed" (← here j)
-    else j := j + 1
+        if (← byte (j + 1)) == '}' then
+          buf := buf ++ (← text a (j + 1))
+          j := j + 2
+          a := j
+        else fail "f-string: single '}' is not allowed" (← here j)
+      else j := j + 1
+  catch e => parts := parts.push (.bad e)
   return (parts, j)
 
 /-- A replacement field whose `{` is at `i`. -/
@@ -351,42 +369,50 @@ partial def fExpr (q : Char) (tri raw : Bool) (depth : Nat) (start : Sp) (i : Na
   -- tokenize the expression with a fresh token list, stopping at the end of the field
   modify fun s => { s with toks := #[], i := i + 1, parens := [('\x01', p0)], fq := some (q, tri) }
   let base := 1
-  repeat do
-    let s ← get
-    let j ← skipWs s.i tri
-    modify ({ · with i := j })
-    if j ≥ (← size) then fail "'{' was never closed" { p0 with ec := colZero }
-    let c ← byte j
-    if (← get).parens.length == base then
-      if c == '}' || (c == '!' && (← byte (j + 1)) != '=') then break
-      if c == ':' then break
-      if c == '=' && (← byte (j + 1)) != '=' then
-        -- `=` for debugging ends the expression
-        break
-    if c == '\n' && !tri then
-      -- a comment hides the rest of the line
-      if (← text i j).contains '#' then fail "'{' was never closed" { p0 with ec := colZero }
-      fail s!"unterminated f-string literal (detected at line {start.l})" start
-    token
+  let mut err := none
+  try
+    repeat do
+      let s ← get
+      let j ← skipWs s.i tri
+      modify ({ · with i := j })
+      if j ≥ (← size) then fail "'{' was never closed" { p0 with ec := colZero }
+      let c ← byte j
+      if (← get).parens.length == base then
+        if c == '}' || (c == '!' && (← byte (j + 1)) != '=') then break
+        if c == ':' then break
+        if c == '=' && (← byte (j + 1)) != '=' then
+          -- `=` for debugging ends the expression
+          break
+      if c == '\n' && !tri then
+        -- a comment hides the rest of the line
+        if (← text i j).contains '#' then fail "'{' was never closed" { p0 with ec := colZero }
+        fail s!"unterminated f-string literal (detected at line {start.l})" start
+      token
+  catch e => err := some e
   let st ← get
   let mut j := st.i
   let toks := st.toks
   let mut dbg := none
   let c ← byte j
+  if let some e := err then
+    if toks.isEmpty then throw e
+    return (#[.expr (toks.push (.bad e, e.p)) none none none p0, .bad e], j)
   if toks.isEmpty then
     let w := if c == '!' then "'!'" else if c == ':' then "':'" else if c == '=' then "'='" else "'}'"
     fail s!"f-string: valid expression required before {w}" (← spanTo (← here j) (j + 1))
   let mut dbgTo := j
   if c == '=' then
     j ← skipWs (j + 1) tri
-    dbg := some (← text (i + 1) j)
+    let t ← text (i + 1) j
+    -- comments are left out
+    dbg := some (if t.contains '#' then "\n".intercalate ((t.splitOn "\n").map fun l => (l.takeWhile (· != '#')).toString) else t)
     dbgTo := j
   let dp ← spanTo ⟨p0.l, p0.c + 1, p0.el, p0.ec + 1⟩ dbgTo
   let toks := toks.push (.eof, ← spanTo (← here st.i) (st.i + 1))
   -- an error after the expression, met only if the expression is right
-  let stop (e : Err) (j : Nat) : L (Array FPart × Nat) := do
+  let stop (e : Err) (j : Nat) (spec : Option (Array FPart × Sp) := none) : L (Array FPart × Nat) := do
     modify fun s => { s with toks := saved.toks, parens := saved.parens, fq := saved.fq }
-    return (#[.expr toks none none none (← spanTo p0 j), .bad e], j)
+    return (#[.expr toks none none spec (← spanTo p0 j), .bad e], j)
   -- the same at the next token
   let stopAt (m : String) (j : Nat) : L (Array FPart × Nat) := do
     modify fun s => { s with i := j, toks := #[] }
@@ -401,7 +427,7 @@ partial def fExpr (q : Char) (tri raw : Bool) (depth : Nat) (start : Sp) (i : Na
     if !isIdStart (← byte k) then return ← stopAt "f-string: invalid conversion character" k
     let e ← takeWhile isIdCont k
     let nm ← text k e
-    if k != k0 then return ← stop ⟨"f-string: conversion type must come right after the exclamation mark", ← spanTo (← here j) e, (← get).line⟩ e
+    if k != k0 then return ← stop ⟨"f-string: conversion type must come right after the exclamanation mark", ← spanTo (← here j) e, (← get).line⟩ e
     let e' ← skipWs e tri
     if (← byte e') == q then return ← stopAt "" e'
     if !(nm == "s" || nm == "r" || nm == "a") then
@@ -413,7 +439,7 @@ partial def fExpr (q : Char) (tri raw : Bool) (depth : Nat) (start : Sp) (i : Na
   if (← byte j) == ':' then
     let sp ← here (j)
     let (ps, k) ← fBody q tri raw true (depth + 1) start (j + 1)
-    if let some (.bad e) := ps.back? then return ← stop e k
+    if let some (.bad e) := ps.back? then return ← stop e k (some (ps, p0))
     spec := some (ps, ← spanTo sp k)
     j := k
   if (← byte j) != '}' then
@@ -439,7 +465,7 @@ partial def skipWs (i : Nat) (nl : Bool) : L Nat := do
       if k + 1 ≥ (← size) then eofAfter i
       newLine k
       skipWs (k + 1) nl
-    else if k ≥ (← size) then eofAfter i
+    else if k ≥ (← size) && (← get).nl then eofAfter i
     else fail "unexpected character after line continuation character" { (← here (i + 1)) with ec := colZero }
   else return i
 
@@ -459,11 +485,13 @@ partial def string (i j : Nat) : L Unit := do
   let raw := pre.contains 'r'
   if pre.contains 'f' then
     if (← get).fn ≥ 149 then fail "too many nested f-strings" (← here a)
+    let saved ← get
     modify fun s => { s with fn := s.fn + 1 }
     let (parts, k) ← fBody q tri raw false 0 start a
     modify fun s => { s with fn := s.fn - 1 }
     let e := if tri then k + 3 else k + 1
     if let some (.bad err) := parts.back? then
+      modify fun s => { s with toks := saved.toks }
       push (.fstr parts) (← spanTo start k)
       throw err
     push (.fstr parts) (← spanTo start e)
@@ -472,10 +500,11 @@ partial def string (i j : Nat) : L Unit := do
     let (b, e) ← if tri || (← byte a) != q then strBody q tri start a else pure (a, a + 1)
     let p ← spanTo start e
     let t ← text a b
+    let base : Sp := { start with c := start.c + (a - i) }
     if pre.contains 'b' then
       if t.utf8ByteSize != t.length then fail "bytes can only contain ASCII literal characters" p
-      push (.bytes ⟨((← cook t raw true p).foldl (fun (a : Array UInt8) c => a.push c.toNat.toUInt8) #[])⟩) p
-    else push (.str (← cook t raw false p) (pre == "u")) p
+      push (.bytes ⟨((← cook t raw true p base).foldl (fun (a : Array UInt8) c => a.push c.toNat.toUInt8) #[])⟩) p
+    else push (.str (← cook t raw false p base) (pre == "u")) p
     modify ({ · with i := e })
 
 /-- One token at the current position, blanks already skipped. -/
@@ -550,7 +579,7 @@ where
       if k + 1 ≥ (← size) then eofAfter i
       newLine k
       return k + 1
-    if k ≥ (← size) then eofAfter i
+    if k ≥ (← size) && (← get).nl then eofAfter i
     fail "unexpected character after line continuation character" { (← here (i + 1)) with ec := colZero }
 
 partial def lines : L Unit := do
@@ -627,10 +656,10 @@ where
 end Lex
 
 /-- Tokens of a source text. An error becomes a final `bad` token, met only if parsing gets that far. -/
-def tokenize (src : String) (u : UniFns) : Array Tok × Array Err :=
+def tokenize (src : String) (u : UniFns) (nl : Bool := true) : Array Tok × Array Err :=
   let b := src.toUTF8
   let i := if b.size ≥ 3 && b.get! 0 == 0xEF && b.get! 1 == 0xBB && b.get! 2 == 0xBF then 3 else 0
-  match (Lex.lines.run (b, u)).run { i, bol := i } with
+  match (Lex.lines.run (b, u)).run { i, bol := i, nl } with
   | .ok _ s => (s.toks, s.warns)
   | .error e s => (s.toks.push (.bad e, e.p), s.warns)
 

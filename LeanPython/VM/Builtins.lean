@@ -285,7 +285,7 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
       if isCode (g 0 .none) then typeError "compile() arg 1 must be a string, bytes or AST object"
       let s ← srcText (g 0 .none) "compile"
       let s := if m == .eval then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
-      pure (← parseSrc s file m (fl &&& 0x4000 != 0), s)
+      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0), s)
   if onlyAst then return ← (← astHook.get) tree m
   return (← compileAst tree src (if src.isEmpty then o else { o with origin := some (originOf src m o) })).self
 

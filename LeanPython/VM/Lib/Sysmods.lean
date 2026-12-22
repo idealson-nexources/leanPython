@@ -320,13 +320,14 @@ def initWarnings : BaseIO Unit := do
           | .unbound | .none => pure Value.unbound
           | g => do
             let .dict gd := g.prim | typeError s!"module_globals must be a dict, not '{← typeName g}'"
-            match (← rdDict gd).getStr? "__loader__", (← rdDict gd).getStr? "__name__" with
-            | some l, some n => match ← tryAttr l "get_source" with
+            let l ← call (← getattr (← importModule "importlib._bootstrap_external") "_bless_my_loader") #[g]
+            match (← rdDict gd).getStr? "__name__" with
+            | some n => match ← tryAttr l "get_source" with
               | some gs => match ← call gs #[n] with
                 | .str s => pure ((s.splitOn "\n")[(← index a[3]!).toNat - 1]? |>.map Value.str |>.getD .unbound)
                 | _ => pure .unbound
               | none => pure .unbound
-            | _, _ => pure .unbound
+            | none => pure .unbound
         warnExplicit a[1]! a[0]! (.str file) (← cInt a[3]!) a[4]! (dUnb a[5]! .none) srcL (dUnb a[7]! .none)]
 
 -- ============================================================

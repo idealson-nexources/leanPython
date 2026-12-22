@@ -49,6 +49,8 @@ structure St where
   poss : Array Nat := #[]
   susp : Bool := false
   pos : Nat := 0
+  /-- Line of the expression compiled last. -/
+  ln : Nat := 0
   tmp : Nat := 0
   warnings : Array (String × Sp) := #[]
   codes : Array Code := #[]
@@ -186,8 +188,11 @@ def storeName (n : String) (p : Sp) (del : Bool := false) : CM T := do
 
 def emit (s : S) (susp : Bool := false) : CM Unit :=
   modSt fun st => { st with out := st.out.push s, poss := st.poss.push st.pos, susp := st.susp || susp }
-def at_ (p : Sp) : CM Unit := modSt fun s => { s with pos := pk p }
+def at_ (p : Sp) : CM Unit := modSt fun s => { s with pos := pk p, ln := p.l }
 def curPosn : CM Nat := return (← getSt).pos
+
+/-- After an operand on another line, the operation at `p` begins a line again. -/
+def backTo (p : Sp) (x : E) : E := match x with | .line q 0 e => .line q (pk p) e | x => x
 
 /-- Collect the statements emitted by `x` into a block. -/
 def block (x : CM Unit) : CM Block := do
@@ -365,6 +370,14 @@ def realOf : Value → Option Float
 mutual
 
 partial def expr (e : Expr) : CM E := do
+  let l := e.p.l
+  if l == 0 || (← getSt).ln == l then expr1 e
+  else
+    modSt ({ · with ln := l })
+    let x ← expr1 e
+    if x matches .const _ | .slice .. | .line .. then return x else return .line (pk e.p) 0 x
+
+partial def expr1 (e : Expr) : CM E := do
   match e with
   | .name n p => loadName n p
   | .constant c _ => match c with
@@ -380,7 +393,7 @@ partial def expr (e : Expr) : CM E := do
     | .add, .const u, .const (.complex 0 im) => if let some re := realOf u then return ← constE (.complex re im)
     | .sub, .const u, .const (.complex 0 im) => if let some re := realOf u then return ← constE (.complex re (-im))
     | _, _, _ => pure ()
-    return .bin (pk p) op x y
+    return .bin (pk p) op x (backTo p y)
   | .unaryOp op a p => do
     match op, ← expr a with
     | .uSub, .const (.int n) => constE (.int (-n))
@@ -434,9 +447,9 @@ partial def expr (e : Expr) : CM E := do
   | .tuple es _ => do
     let es ← items es
     if es.all isConstE then return ← constE (.tuple (es.map constOf))
-    return .tuple es
-  | .list_ es _ => return .list (← items es)
-  | .set_ es p => return .set (pk p) (← items es)
+    return .tuple (es.modify (es.size - 1) (backTo e.p))
+  | .list_ es p => let es ← items es; return .list (es.modify (es.size - 1) (backTo p))
+  | .set_ es p => let es ← items es; return .set (pk p) (es.modify (es.size - 1) (backTo p))
   | .dict ps p => return .dict (pk p) (← ps.toArray.mapM fun (k, v) => return (← k.mapM expr, ← expr v))
   | .await_ _ p | .yield_ _ p | .yieldFrom _ p => do
     checkSuspension e
@@ -446,6 +459,13 @@ partial def expr (e : Expr) : CM E := do
 partial def items (es : List Expr) : CM (Array E) := es.toArray.mapM fun e => match e with
   | .starred x p => return .star (pk p) (← expr x)
   | e => expr e
+
+/-- An argument; also constants on a line of their own are told of. -/
+partial def arg (e : Expr) : CM E := do
+  let l := (← getSt).ln
+  let x ← expr e
+  if x matches .const _ then if e.p.l != 0 && e.p.l != l then return .line (pk e.p) 0 x
+  return x
 
 partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp) : CM E := do
   checkCaller f
@@ -469,8 +489,8 @@ partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp
       let o ← expr o
       let m ← mangle n
       useName m
-      return .meth (pk (attrPos fp p n)) o m (← args.toArray.mapM expr)
-    | _ => return .call (pk p) (← expr f) (← args.toArray.mapM expr)
+      return .meth (pk (attrPos fp p n)) o m (← args.toArray.mapM arg)
+    | _ => return .call (pk p) (← expr f) (← args.toArray.mapM arg)
   let f ← expr f
   let as_ ← items args
   return .callX (pk p) f as_ (← kws.toArray.mapM fun k => return (k.name, ← expr k.value))
@@ -888,7 +908,7 @@ partial def asyncFor (t : Expr) (it : E) (get : Bool) (body orelse : CM Unit) (p
   let loop ← block do
     let b ← block (emit (.yieldFrom xt (.intr (pk p) .anext #[ie]) false) true)
     let h ← block do emit (.assign #[dt] (.const (.bool true))); emit .cont
-    emit (.try_ b #[.mk (some (.const (excT "StopAsyncIteration"))) none h] default default false) true
+    emit (.try_ b #[.mk (pk p) (some (.const (excT "StopAsyncIteration"))) none h] default default false) true
     let (tt, post) ← targetS t
     emit (.assign #[tt] (← expr (nm x)))
     post
@@ -948,7 +968,7 @@ partial def asyncWith (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit 
       let r ← fresh
       exit #[.star 0 (.intr 0 .excInfo #[])] (← tmpT r)
       emit (.ite (← expr (nm r)) default (.mk #[.raise none none] #[q] false))
-    let inner ← block (emit (.try_ b #[.mk (some (.const baseExcT)) none h] default default false) true)
+    let inner ← block (emit (.try_ b #[.mk q (some (.const baseExcT)) none h] default default false) true)
     let fin ← block do
       let c ← block (exit #[.const .none, .const .none, .const .none] .drop)
       emit (.ite (← expr (nm ok)) c default) true
@@ -980,7 +1000,7 @@ partial def stmt (s : Stmt) : CM Unit := do
     if (← read).interactive && (← unit).kind == .module then
       emit (.expr (.intr (pk e.p) .display #[← hexpr e]))
     else match e with
-      | .constant .. => pure ()
+      | .constant .. => emit .pass
       | .yield_ v q => checkSuspension e; at_ q; emit (.yield_ .drop (← hexpr (v.getD (.constant .none_ q)))) true
       | .yieldFrom v q => checkSuspension e; at_ q; emit (.yieldFrom .drop (← hexpr v) false) true
       | .await_ v q => checkSuspension e; at_ q; emit (.yieldFrom .drop (← hexpr v) true) true
@@ -1137,7 +1157,9 @@ partial def stmt (s : Stmt) : CM Unit := do
 partial def bindDef (name : String) (decos : List Expr) (p : Sp) (mk : CM E) : CM Unit := do
   let ds ← decos.mapM fun d => return (pk d.p, ← expr d)
   let e ← mk
+  let e := if ds.isEmpty then e else .line (pk p) 0 e
   let e := ds.reverse.foldl (fun e (q, d) => .call q d #[e]) e
+  let e := match ds with | [] => e | (q, _) :: _ => .line q (pk p) e
   emit (.assign #[← storeName name p] e)
 
 partial def funcDef (f : FunctionDef) (isAsync : Bool) : CM Unit := do
@@ -1244,10 +1266,11 @@ partial def tryStmt (b : List Stmt) (hs : List ExceptHandler) (e f : List Stmt) 
     at_ h.p
     let t ← h.type_.mapM expr
     let v ← h.name.mapM (storeName · h.p)
-    out := out.push (H.mk t v (← block (wrap (within (if star then .star else .other) (stmts h.body) p))))
+    out := out.push (H.mk (pk h.p) t v (← block (wrap (within (if star then .star else .other) (stmts h.body) p))))
   let e ← block (wrap (stmts e))
   let f ← block (stmts f)
-  emit (.try_ b out e f star) (b.susp || e.susp || f.susp || out.any fun (.mk _ _ b) => b.susp)
+  at_ p
+  emit (.try_ b out e f star) (b.susp || e.susp || f.susp || out.any fun (.mk _ _ _ b) => b.susp)
 
 -- ------------------------------------------------------------
 -- Pattern matching
