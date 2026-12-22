@@ -303,7 +303,8 @@ def tpName (c : Value) : BaseIO String := do
   match c with
   | .cls r =>
     let d ← rdCls r
-    return if d.builtin && !d.openT && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
+    -- `ast.AST` has a full name, its subclasses do not
+    return if d.builtin && (!d.openT || d.name == "AST") && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
   | _ => return "?"
 def typeName (v : Value) : BaseIO String := do tpName (← typeOfM v)
 /-- Name of the class without its module, as in most reprs. -/
@@ -1125,6 +1126,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     let b := bases[i]
     let .cls br := b | typeError "bases must be types"
     let bd ← rdCls br
+    if bd.mro.isEmpty then typeError s!"Cannot extend an incomplete type '{bd.name}'"
     if bd.final then typeError s!"type '{← qname bd}' is not an acceptable base type"
     if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]

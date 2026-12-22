@@ -423,7 +423,8 @@ partial def function (f : FunctionDef) (isAsync : Bool) : SM Unit := do
   f.decos.forM expr
   let generic := !f.tps.isEmpty
   if generic then
-    enterParams f.name false (!a.defaults.isEmpty) (a.kwDefaults.any (·.isSome)) f.p
+    -- CPython only looks at whether there is a list of defaults, and there is always one
+    enterParams f.name false true (a.kwDefaults.any (·.isSome)) f.p
     f.tps.forM typeParam
   annotations a f.returns f.p
   inBlock f.name .func f.p do

@@ -1262,7 +1262,8 @@ partial def function (f : FunctionDef) (isAsync : Bool) : GM Unit := do
       enter s!"<generic parameters of {f.name}>" .params .params f.p first
       -- the arguments with the default values
       for (k, n) in [(1, ".defaults"), (2, ".kwdefaults")] do
-        if flags &&& k != 0 then modU fun u => { u with vars := (u.vars.add n).2, nparams := u.nparams + 1 }
+        if k == 1 || flags &&& k != 0 then modU fun u => { u with vars := (u.vars.add n).2 }
+      modU fun u => { u with nparams := nargs }
       typeParams f.tps
       for i in [0:nargs] do op l LOAD_FAST i
     let a := f.args

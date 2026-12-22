@@ -108,11 +108,14 @@ def sweep : M Unit := do
   let mut dying := #[]
   for v in ← reachable ((main ++ mods).map (·.2)) do
     if let .obj (.cls c) _ (.owned g _) := v then if !(← rdCls c).builtin then dying := dying.push (v, g)
+  let own := (← rdDict sysD).items.filterMap fun (_, v) => match v with | .obj _ _ (.owned g _) => some g.addr | _ => none
   for (v, g) in dying do
     disarm g
     if let .obj c _ _ := v then
       if let some f := ← lookupMro c "__del__" then
-        try discard <| call (← bind f v c) #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
+        -- `sys` is gone, and with it the way to report errors, when its own names are cleared
+        let quiet := own.contains g.addr
+        try discard <| call (← bind f v c) #[] catch e => if !quiet then (← unraisableHook.get) e "Exception ignored in: " f
 
 /-- End of the program: threads, exit functions, then the objects still held by its modules. -/
 def finish : M Bool := do
@@ -195,7 +198,11 @@ def runSource (src : String) (file : String) (modFile : Option String) : M Unit 
       let before := ((src.splitOn "\x00")[0]!).splitOn "\n"
       throw (← mkExc (excT "SyntaxError") #[.str "source code cannot contain null bytes",
         .tuple #[.str file, .int before.length, .int 0, .str before.getLast!]])
-  discard <| runModule (← parseCode src file .exec { file, optimize := ← optLevel.get }) d
+  let code ← try parseCode src file .exec { file, optimize := ← optLevel.get } catch e =>
+    -- read from a file, there is no position for this one
+    if modFile.isSome then if let .str "unexpected EOF while parsing" := (← tryAttr e "msg").getD .none then setattr e "offset" (.int 0)
+    throw e
+  discard <| runModule code d
 
 /-- `python -m name`, or `__main__` of the directory in front of `sys.path`. -/
 def runMod (name : String) (setArgv : Bool) : M Unit := do

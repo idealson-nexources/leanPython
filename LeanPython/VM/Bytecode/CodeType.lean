@@ -246,7 +246,10 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
   let info : CodeInfo := { i with
     params, slotNames := r.locals.map (·.1), consts := #[], names := r.names, kind := kindOf i.flags, origin := none, raw := some r
     cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false, doc := none }
-  let what : E := .const (← mkExcF (excT "NotImplementedError") #[.str "running code built from CPython bytecode"] Dict.empty |> toM)
+  let first := (r.code.toList[0]?.getD 0).toNat
+  let (cls, msg) := if first ≥ 177 && first ≤ 236 then ("SystemError", s!"{i.file}:{i.line}: unknown opcode {first}")
+    else ("NotImplementedError", "running code built from CPython bytecode")
+  let what : E := .const (← mkExcF (excT cls) #[.str msg] Dict.empty |> toM)
   return (← Compile.mkCode info (.mk #[.raise (some what) none] #[packPos i.line i.line 0 0] false)).self
 where
   toM {α : Type} (x : M α) : M α := x
@@ -378,7 +381,8 @@ initialize do
     let x ← codeOf a
     let y ← codeOf b
     if !(← eqv (key x) (key y)) then return false
-    if x.info.raw.isSome || y.info.raw.isSome then
+    let known := (x.info.raw.isSome || x.info.origin.isSome) && (y.info.raw.isSome || y.info.origin.isSome)
+    if known then
       let p ← rawOf a
       let q ← rawOf b
       return p.lines == q.lines && (← sameRaw p q)
@@ -389,7 +393,10 @@ initialize do
       if !(← eqv u v) then return false
     return true
   reg codeT "__eq__" fun a _ => do if isCls (typeOf a[1]!) codeT then return .bool (← eq a[0]! a[1]!) else return .notImpl
-  reg codeT "__hash__" fun a _ => return .int (← hashV (key (← codeOf a[0]!))).toInt64.toInt
+  reg codeT "__hash__" fun a _ => do
+    let i := (← codeOf a[0]!).info
+    let code ← if i.raw.isSome || i.origin.isSome then pure (← rawOf a[0]!).code else pure .empty
+    return .int (← hashV (.tuple #[key (← codeOf a[0]!), .bytes code])).toInt64.toInt
   regStatic codeT "__new__" fun a kw => do
     if !kw.isEmpty then typeError "code() takes no keyword arguments"
     let a := a.extract 1 a.size

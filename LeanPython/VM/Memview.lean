@@ -200,10 +200,13 @@ def initMemview : BaseIO Unit := do
   regS leaseT "__del__" "" fun v _ => do
     let l ← payload Lease v
     let l ← l.get
-    let r ← mkU { l.view with restricted := true, guard := none }
     let some f ← special l.obj "__release_buffer__" | return .none
-    discard <| call f #[l.obj, .mview r]
-    if !l.wrapped then (r.ref MView).modify MView.shut
+    match l.given with
+    | some r => discard <| call f #[l.obj, .mview r]
+    | none =>
+      let r ← mkU { l.view with restricted := true, guard := none }
+      discard <| call f #[l.obj, .mview r]
+      (r.ref MView).modify MView.shut
     return .none
   if let .cls r := leaseT then modCls r ({ · with hasDel := true })
   let self (v : Value) : M MView := do match v.prim with | .mview r => rdView r | _ => typeError "expected a memoryview"

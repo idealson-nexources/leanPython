@@ -164,6 +164,18 @@ def cookie? (b : ByteArray) : Option String := Id.run do
     i := i + (if b[i]? == some 13 && b[i + 1]? == some 10 then 2 else 1)
   return none
 
+/-- Where the string starts that the byte `i` belongs to, if a one-line string of the line starting at `start` holds it. -/
+def inString (b : ByteArray) (start i : Nat) : Option Nat := Id.run do
+  let mut q : Option (Nat × UInt8) := none
+  let mut k := start
+  while k < i do
+    let c := b[k]!
+    match q with
+    | some (_, d) => if c == 92 then k := k + 1 else if c == d then q := none
+    | none => if c == 35 then return none else if c == 34 || c == 39 then q := some (k, c)
+    k := k + 1
+  return q.map (·.1)
+
 /-- Text of source code given as bytes, in memory or read from a file. -/
 def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
   let bom := b.size ≥ 3 && b[0]! == 0xEF && b[1]! == 0xBB && b[2]! == 0xBF
@@ -194,9 +206,11 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
     let mut stop := i
     while stop < b.size && b[stop]! != 10 do stop := stop + 1
     let text ← decodeB (b.extract start stop) "utf-8" "replace"
-    let col := (← decodeB (b.extract start i) "utf-8" "strict").length
-    let why ← try discard <| decodeB (b.extract start stop) "utf-8" "strict"; pure "" catch e => strV e
-    Syn.raiseAt s!"(unicode error) {why}" (line, (col : Int) + 1, line, (col : Int) + 2) (.str (text ++ "\n")) file
+    -- in a string, the error is that of its contents
+    let from_ := inString b start i
+    let col := (← decodeB (b.extract start (from_.getD i)) "utf-8" "strict").length
+    let why ← try discard <| decodeB (b.extract ((from_.map (· + 1)).getD start) stop) "utf-8" "strict"; pure "" catch e => strV e
+    Syn.raiseAt s!"(unicode error) {why}" (line, (col : Int) + 1, line, ((← decodeB (b.extract start i) "utf-8" "strict").length : Int) + 2) (.str (text ++ "\n")) file
   | enc =>
     if bom then fail s!"encoding problem: {enc} with BOM"
     try decodeB b enc "strict" catch e =>
@@ -417,6 +431,14 @@ where
 /-- `input` with editing, set by the `readline` module: files, prompt; `none` when they are not the terminal. -/
 initialize editHook : Cell (Option (Value → Value → Option Value → M (Option Value))) ← mkCell none
 
+/-- `repr(v)`: what `__repr__` returns may be an instance of a subclass of `str`. -/
+def reprObj (v : Value) : M Value := do
+  if v matches .obj .. then if let some f@(.func _) ← special v "__repr__" then
+    let r : Value ← recurse " while getting the repr of an object" (call f #[v])
+    if !(r.prim matches .str _) then typeError s!"__repr__ returned non-string (type {← typeName r})"
+    return r
+  return .str (← reprV v)
+
 def initBuiltins : BaseIO Unit := do
   let ty (v : Value) := do modDict builtinsD (·.setStr (← clsName v) v)
   for t in [objectT, typeT, intT, boolT, floatT, complexT, strT, bytesT, bytearrayT, mviewT, tupleT, listT, dictT, setT, fsetT,
@@ -438,8 +460,11 @@ def initBuiltins : BaseIO Unit := do
     let n ← pyLen a[0]!
     if n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "Python int too large to convert to C ssize_t"
     return .int n
-  b "repr" 1 1 fun a => return .str (← reprV a[0]!)
-  b "ascii" 1 1 fun a => return .str (← asciiV a[0]!)
+  b "repr" 1 1 fun a => reprObj a[0]!
+  b "ascii" 1 1 fun a => do
+    let r ← reprObj a[0]!
+    let .str s := r.prim | return r
+    if s.utf8ByteSize == s.length then return r else return .str (asciiText s)
   b "abs" 1 1 fun a => do
     match a[0]! with
     | .int n => return .int n.natAbs

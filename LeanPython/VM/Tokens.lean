@@ -27,6 +27,7 @@ def Err.offsets (e : Err) (src : String) (raw : Bool := false) : Nat × Int × N
   let conv (l c : Nat) : Int :=
     if c == colZero then 0 else if c == colNone then -1 else
     let t := (ls[l - 1]?).getD ""
+    let c := if raw || e.p.el == e.p.l then c else min c t.utf8ByteSize
     if raw || t.length == t.utf8ByteSize then c + 1 else Id.run do
       let mut b := 0
       let mut n := 0

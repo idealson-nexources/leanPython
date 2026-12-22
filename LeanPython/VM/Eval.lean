@@ -42,10 +42,15 @@ def frameDict (fr : Frame) : BaseIO U := do
     fr.locals.modify (·.set! i (.dict u))
     return u
 def frameObj (fr : Frame) : BaseIO Value := do return .obj frameT (← frameDict fr) (.opq (← mkU fr))
+/-- Is there an object for this frame? -/
+@[inline] def hasFrameObj (fr : @& Frame) : BaseIO Bool := return (← fr.locals.get)[fr.code.info.slotNames.size]?.getD .unbound matches .dict _
 def sameFrame (a b : Frame) : Bool := a.locals.ref.addr == b.locals.ref.addr
 
 /-- Remember where a frame that is not running has stopped (the position stands in a payload that needs no conversion). -/
 def markPos (fr : @& Frame) (pos : Nat) : BaseIO Unit := fr.locals.modify (·.set! (fr.code.info.slotNames.size + 1) (.dview pos fr.globals))
+
+/-- Frames other threads stopped in, with their positions. -/
+initialize otherFrames : Cell (BaseIO (Array (Frame × Nat))) ← mkCell (pure #[])
 
 /-- Position the frame is at, or stopped at. -/
 def framePos (fr : Frame) : BaseIO Nat := do
@@ -58,6 +63,14 @@ def framePos (fr : Frame) : BaseIO Nat := do
       if sameFrame f fr then return pos
       pos := f.callPos
       cur := f.back
+  for (f, p) in ← (← otherFrames.get) do
+    let mut at_ := some f
+    let mut p := p
+    repeat
+      let some f := at_ | break
+      if sameFrame f fr then return p
+      p := f.callPos
+      at_ := f.back
   match (← fr.locals.get)[fr.code.info.slotNames.size + 1]?.getD .unbound with
   | .dview n _ => return n
   | _ => return 0
@@ -2258,6 +2271,7 @@ partial def runBody (fr : @& Frame) : BaseIO Value := sealed do
     bodyError fr d e
   | v =>
     depth.set d
+    if ← hasFrameObj fr then markPos fr (← curPos.get)
     curPos.set fr.callPos
     curFrame.set fr.back
     return v
@@ -2282,6 +2296,7 @@ partial def bodyTraced (fr : @& Frame) : M Value := do
 
 partial def bodyError (fr : @& Frame) (d : Nat) (e : Value) : M Value := do
   caughtAt fr e
+  if ← hasFrameObj fr then markPos fr (← curPos.get)
   if ← tracing.get then
     try traceLeave fr .none catch e2 => traceErr.set (some e2)
   depth.set d
@@ -2688,9 +2703,13 @@ def warnUnawaited (v : Value) : M Unit := do
     let f ← match (← rdDict sysModules).getStr? "warnings" with
       | some m => tryAttr m "_warn_unawaited_coroutine"
       | none => pure none
-    match f with
-    | some f => discard <| call f #[v]
-    | none => issue "RuntimeWarning" s!"coroutine '{st.qual}' was never awaited"
+    let mut warned := false
+    if let some f := f then
+      try discard <| call f #[v]; warned := true
+      catch e =>
+        warned := ← isExc e "RuntimeWarning"
+        (← unraisableHook.get) e "Exception ignored in: " v
+    if !warned then issue "RuntimeWarning" s!"coroutine '{st.qual}' was never awaited"
   catch e => (← unraisableHook.get) e "Exception ignored in: " v
 
 /-- Finish a dropped generator (see `GenState.owner`). -/
@@ -2708,6 +2727,9 @@ def closeOwned (v : Value) : M Unit := do
 -- ============================================================
 -- Compiling source text
 -- ============================================================
+
+/-- Text of a source file, honouring its encoding declaration. -/
+initialize decodeHook : Cell (ByteArray → String → Bool → M String) ← mkCell fun b _ _ => pure (String.fromUTF8! b)
 
 /-- Raise the `SyntaxError` described by `e`. -/
 def Syn.raiseAt {α : Type} (msg : String) (pos : Nat × Int × Nat × Int) (text : Value) (file : String) (cls : String := "SyntaxError") (bare : Bool := false) : M α := do
@@ -2818,9 +2840,12 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
   match ← (Compile.program body o).toBaseIO with
   | .error e =>
     -- the text comes from the file, when there is one
-    match ← (IO.FS.readFile o.file).toBaseIO with
-    | .ok t => syntaxError e t o.file true (raw := true)
-    | .error _ => syntaxError e src o.file (hasText := false)
+    let text : M (Option String) := do
+      let .ok b ← (IO.FS.readBinFile o.file).toBaseIO | return none
+      try return some (← (← decodeHook.get) b o.file false) catch _ => return none
+    match ← text with
+    | some t => syntaxError e t o.file true (raw := true)
+    | none => syntaxError e src o.file (hasText := false)
   | .ok (c, warns) =>
     for (m, p) in warns do
       try (← warnAtHook.get) "SyntaxWarning" m o.file p.l
@@ -2876,8 +2901,6 @@ def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × B
   if namespaces && (← (System.FilePath.mk base).isDir) then return some ("", true)
   return none
 
-/-- Text of a source file, honouring its encoding declaration. -/
-initialize decodeHook : Cell (ByteArray → String → Bool → M String) ← mkCell fun b _ _ => pure (String.fromUTF8! b)
 
 def notFoundErr {α : Type} (name : String) (extra : String := "") : M α := do
   let msg := s!"No module named {strRepr name}{extra}"

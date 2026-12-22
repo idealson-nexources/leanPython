@@ -202,6 +202,10 @@ def sizeOf (v : Value) : M Value := do
     | _ => pure 0
   return .int (n + gc + pre)
 
+@[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
+/-- The same for a value, whose cell other values may share. -/
+@[noinline] def valueRefs (a : @& Array Value) (i : USize) : USize := valueRefsPrim a i
+
 /-- Current frame of every thread (set by the thread module). -/
 initialize framesHook : Cell (M (Array (Nat × Frame × Value))) ← mkCell do
   match ← curFrame.get with
@@ -350,7 +354,7 @@ def initSys (path : Array String) : M Unit := do
         | .list r | .dict r | .set r | .fset r | .module r | .func r | .cls r | .bytearray r | .gen _ r => some r
         | _ => none
       match u with
-      | some u => return .int (elemRefs #[u] 0).toNat
+      | some u => return .int ((valueRefs a 0).toNat + ((elemRefs #[u] 0).toNat - 2))
       | none => return .int 0xFFFFFFFF,
     ← f "exc_info" "" fun _ => do
       match ← curExc.get with

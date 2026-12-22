@@ -174,9 +174,9 @@ def unLatin1 (s : String) : ByteArray := s.foldl (fun b c => b.push c.toNat.toUI
 -- Formatting
 -- ============================================================
 
-def asciiV (v : Value) : M String := do
-  let s ← reprV v
-  return s.foldl (fun a c => if c.toNat < 127 then a.push c else a ++ let n := ordC c; if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
+def asciiText (s : String) : String :=
+  s.foldl (fun a c => if c.toNat < 127 then a.push c else a ++ let n := ordC c; if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
+def asciiV (v : Value) : M String := return asciiText (← reprV v)
 
 /-- Plain `%s` and `%d` of strings and small integers; `none` when there is anything else. `b` holds the bytes of `fmt`. -/
 partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Value) (i k st : Nat) (out : String) : Option String :=

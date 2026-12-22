@@ -1057,7 +1057,9 @@ where
       return .tuple (#[← b "iter", .tuple #[x]] ++ (match i with | some i => #[.int i] | none => #[]))
     match ← (r.ref Iter).get with
     | .done => match v with
-      | .iter "list_iterator" _ | .iter "list_reverseiterator" _ => it (← mkList #[]) none
+      | .iter "list_reverseiterator" _ => return .tuple #[← b "reversed", .tuple #[← mkList #[]]]
+      | .iter "reversed" _ => return .tuple #[← b "reversed", .tuple #[.tuple #[]]]
+      | .iter "list_iterator" _ => it (← mkList #[]) none
       | .iter "str_iterator" _ | .iter "str_ascii_iterator" _ => it (.str "") none
       | _ => it (.tuple #[]) none
     | .arr a i =>

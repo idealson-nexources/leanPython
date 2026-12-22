@@ -451,7 +451,7 @@ def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
     + (if s.nested && u.kind.isFn then 16 else 0) + (match i.kind with | .plain => 0 | .gen => 32 | .coro => 128 | .agen => 512)
     + (if (← read).future.annotations then 0x1000000 else 0) + (if (← read).future.barry then 0x400000 else 0)
   let seesNs := s.seesClass
-  let inlines ← if u.mixed || u.kind == .params || s.needsClassdict then pure true else s.kids.anyM fun k => return (← steOf k).inlined
+  let inlines ← if u.mixed || u.kind == .params || s.needsClassdict || s.seesClass then pure true else s.kids.anyM fun k => return (← steOf k).inlined
   let no ← (← read).st.modifyGet fun s => (s.codeNo, { s with codeNo := s.codeNo + 1 })
   let c ← mkCode { i with name := u.name, origin := (← read).origin, no, ste := u.ste, inlines, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
                           cells := u.cells, caps := u.caps, names := u.names, consts := u.consts, flags, useNs := seesNs, hasClass := u.kind == .cls && s.needsClass } b
@@ -812,7 +812,7 @@ partial def lazyE (ste : Nat) (name : String) (x : Expr) (p : Sp) : CM E := do
   return .fn (← finish u b p { name := "", qual := "", file := "" }) #[] #[] none
 
 /-- Run `body` in the scope of type parameters, given the tuple of parameters; the scope is called at once. -/
-partial def withParams (name : String) (tps : List TypeParam) (params : Array String) (args : Array E) (p : Sp) (priv : Option String) (isCls : Bool)
+partial def withParams (name : String) (tps : List TypeParam) (params : Array String) (args : Array E) (p : Sp) (line : Nat) (priv : Option String) (isCls : Bool)
     (body : E → CM E) : CM E := do
   let s ← kid .params 0 p
   let nm := s!"<generic parameters of {name}>"
@@ -829,7 +829,7 @@ partial def withParams (name : String) (tps : List TypeParam) (params : Array St
       emit (.assign #[← storeName ".type_params" p] (.tuple ts))
       emit (.ret (← body (← loadName ".type_params" p)))
     else emit (.ret (← body (.tuple ts)))
-  let code ← finish u b p { name := "", qual := "", file := "", params, npos := params.size }
+  let code ← finish u b p { name := "", qual := "", file := "", params, npos := params.size, line }
   return .call (pk p) (.fn code #[] #[] none) args
 
 -- ------------------------------------------------------------
@@ -1344,7 +1344,7 @@ partial def stmt (s : Stmt) : CM Unit := do
     let mk (ts : E) : CM E := do
       let s ← kid .alias 0 p
       return .intr (pk p) .typeAlias #[.const (.str name), ts, ← lazyE s name v p]
-    let e ← if tps.isEmpty then mk (.const .none) else withParams name tps #[] #[] p none false mk
+    let e ← if tps.isEmpty then mk (.const .none) else withParams name tps #[] #[] p p.l none false mk
     emit (.assign #[← target n] e)
 
 /-- Apply decorators, evaluated before `mk`, and bind the result. -/
@@ -1384,7 +1384,7 @@ partial def funcDef (f : FunctionDef) (isAsync : Bool) : CM Unit := do
       -- defaults are computed outside and handed over
       let params := (Array.range (np + nk)).map fun i => s!".default{i}"
       let args := ds ++ ks.filterMap id
-      withParams f.name f.tps params args p none false fun ts => do
+      withParams f.name f.tps params args p line none false fun ts => do
         let ds := (Array.range np).map fun i => E.loc i "" 0
         let mut ks' := #[]
         let mut i := np
@@ -1447,7 +1447,7 @@ partial def classDef (c : ClassDef) : CM Unit := do
     return .cls code (pk p) bs ks
   bindDef c.name (all.take nd) p do
     if generic then
-      withParams c.name c.tps #[] #[] p (some c.name) true fun ts => mk c.bases (c.keywords.map (·.value)) (some ts)
+      withParams c.name c.tps #[] #[] p line (some c.name) true fun ts => mk c.bases (c.keywords.map (·.value)) (some ts)
     else mk ((all.drop nd).take c.bases.length) (all.drop (nd + c.bases.length)) none
 
 partial def tryStmt (b : List Stmt) (hs : List ExceptHandler) (e f : List Stmt) (star : Bool) (p : Sp) : CM Unit := do

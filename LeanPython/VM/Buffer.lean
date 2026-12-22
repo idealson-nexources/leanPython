@@ -46,7 +46,9 @@ structure Lease where
   view : MView
   /-- From `__buffer__`, not from the built-in base class. -/
   wrapped : Bool
-instance : Nonempty Lease := ⟨⟨.none, Classical.choice inferInstance, true⟩⟩
+  /-- What `__buffer__` returned, handed back as it is. -/
+  given : Option U := none
+instance : Nonempty Lease := ⟨⟨.none, Classical.choice inferInstance, true, none⟩⟩
 initialize leaseT : Value ← mkType "_buffer_wrapper" (some objectT)
 
 def MView.nbytes (m : MView) : Nat := m.shape.foldl (· * ·) m.item
@@ -168,7 +170,8 @@ where
     | .mview r =>
       let m ← (r.ref MView).get
       if m.released then released
-      if give then return some (← lease { obj := v, view := m, wrapped := true })
+      -- a view of the object itself comes from the built-in base class
+      if give then return some (← lease { obj := v, view := m, wrapped := true, given := if m.obj.is v then none else some r })
       return some { m with obj := .obj leaseT (← mkU Dict.empty) .unbound }
     | x => typeError s!"__buffer__ returned non-memoryview object" |> fun (r : M (Option MView)) => (let _ := x; r)
 

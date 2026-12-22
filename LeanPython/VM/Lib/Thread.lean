@@ -359,6 +359,10 @@ def initThread : BaseIO Unit := do
     states.set {}
     starting.set {}
     sentinels.set {}
+  otherFrames.set do
+    let mut out := #[]
+    for (_, s) in ← states.get do if let some f := s.frame then out := out.push (f, s.pos)
+    return out
   framesHook.set do
     let some f ← curFrame.get | return #[]
     let mut out := #[(← ident, f, ← curExc.get)]

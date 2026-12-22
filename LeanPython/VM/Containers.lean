@@ -466,6 +466,17 @@ def initText : BaseIO Unit := do
   reg bytearrayT "__init__" fun a kw => do
     let g ← bindSig "bytearray" "bytearray" sg.get (a.extract 1 a.size) kw
     if let .bytearray r := a[0]!.prim then
+      if g[0]! matches .gen .. | .iter .. then if g[1]! matches .unbound then if g[2]! matches .unbound then
+        -- the items are added one by one, as the iterator gives them
+        noExports r
+        (r.ref ByteArray).set .empty
+        forEach g[0]! fun x => do
+          let n ← index x
+          if n < 0 || n > 255 then valueError "byte must be in range(0, 256)"
+          noExports r
+          (r.ref ByteArray).modify (·.push n.toNat.toUInt8)
+          return true
+        return .none
       let b ← bytesFrom g[0]! g[1]! g[2]! "byte must be in range(0, 256)"
       noExports r
       (r.ref ByteArray).set b
