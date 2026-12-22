@@ -318,7 +318,7 @@ partial def item (i : It) : R (Option Node) := do
     | "NAME", .name _ => hit "Name"
     | "NUMBER", .num _ | "STRING", .str .. | "STRING", .bytes _ => hit "Constant"
     | "FSTRING_START", .fstr ps => fcheck ps; hit "JoinedStr"
-    | "NEWLINE", .newline | "INDENT", .indent | "DEDENT", .dedent | "ENDMARKER", .eof => hit ""
+    | "TYPE_COMMENT", .tc _ | "NEWLINE", .newline | "INDENT", .indent | "DEDENT", .dedent | "ENDMARKER", .eof => hit ""
     | "SOFT_KEYWORD", .name n => if n == "match" || n == "case" || n == "_" || n == "type" then hit "" else return none
     | _, _ => return none
   | .rule i => rule i

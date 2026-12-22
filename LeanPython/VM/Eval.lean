@@ -2332,28 +2332,49 @@ def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := fa
     | none => .none
   Syn.raiseAt msg (l, c, el, ec) text file cls (e.at_ == Syn.fromSymtab)
 
-inductive SrcMode where | exec | eval | single
+inductive SrcMode where | exec | eval | single | funcType
   deriving BEq
 
+/-- What the last source parsed for its tree says besides: type comments, `# type: ignore` comments, minor version of the language. -/
+structure Notes where
+  types : Array ((Nat × Nat) × String) := #[]
+  ignores : Array (Nat × String) := #[]
+  version : Int := 12
+  /-- The place of a number with underscores. -/
+  underscore : Option Syn.Sp := none
+  deriving Inhabited
+initialize notes : Cell Notes ← mkCell {}
+
 /-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
-def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry : Bool := false) : M (List Syn.Stmt ⊕ Syn.Expr) := do
+def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   let src := if src.contains '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
-  let (toks, warns) := Syn.tokenize src (← Syn.uniFns.get) (nl := mode == .exec)
+  let (toks, warns, ignores) := Syn.tokenize src { (← Syn.uniFns.get) with digits := ← maxDigits.get } (nl := mode == .exec) (comments := comments)
+  let toks := if version < 7 then Syn.oldAsync toks else toks
   let toks ← flufl toks src file barry
   let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
   let fail {α : Type} (start : String) : M α := do
     let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete
     if e.msg != "incomplete input" then warnAll
     syntaxError e src file (mode == .exec)
+  let keep (types : Array ((Nat × Nat) × String)) : BaseIO Unit := do
+    let place (t : Syn.Tok) : Bool := match t.1 with
+      | .num _ => ((src.splitOn "\n")[t.2.l - 1]?.getD "").contains '_'
+      | _ => false
+    let underscore := if version ≥ 6 then none else (toks.find? place).map (·.2)
+    notes.set { types, ignores, version, underscore }
   let r ← match mode with
+    | .funcType => match Syn.Parse.run Syn.Parse.funcType toks with
+      | .ok (e, n) => do keep n; pure (.inr e)
+      | .error _ => fail "func_type"
     | .exec => match Syn.Parse.run Syn.Parse.file toks with
-      | .ok ss => pure (.inl ss)
+      | .ok (ss, n) => do keep n; pure (.inl ss)
       | .error _ => fail "file"
     | .eval => match Syn.Parse.run Syn.Parse.evalInput toks with
-      | .ok e => pure (.inr e)
+      | .ok (e, n) => do keep n; pure (.inr e)
       | .error _ => fail "eval"
     | .single => match Syn.Parse.run Syn.Parse.interactive toks with
-      | .ok ss =>
+      | .ok (ss, n) =>
+        keep n
         if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
           let block := toks.any fun (t, _) => t matches .dedent
           let p := (toks.back?.getD default).2
@@ -2406,7 +2427,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
     return c
 
 def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : Origin :=
-  { src, mode := match mode with | .exec => 0 | .eval => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
+  { src, mode := match mode with | .exec => 0 | .eval | .funcType => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
 def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "", optimize := 0 }) : M Code := do
   compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (originOf src mode opts) }
 

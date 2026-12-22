@@ -7,6 +7,8 @@ namespace LeanPython.VM.Syn
 structure PS where
   i : Nat := 0
   depth : Nat := 0
+  /-- Type comments, by line and column of the node they are for. -/
+  notes : Array ((Nat × Nat) × String) := #[]
 abbrev P := ReaderT (Array Tok) (EStateM Err PS)
 
 namespace Parse
@@ -28,6 +30,11 @@ def eatIf (c : Bool) (s : String) : P Bool := do if c then eat s else return fal
 def need (s : String) : P Unit := do if !(← eat s) then fail
 def ident : P String := do match ← tk with | .name n => next; return n | _ => fail
 def newline : P Unit := do match ← tk with | .newline => next | _ => fail
+/-- A type comment, for the node that starts at token `a`. -/
+def note (a : Nat) : P Unit := do
+  if let .tc s ← tk then
+    let p := (← read)[a]!.2
+    modify fun st => { st with i := st.i + 1, notes := st.notes.push ((p.l, p.c), s) }
 def attempt {α : Type} (x : P α) : P (Option α) := do
   let s ← get
   try return some (← x) catch _ => set s; return none
@@ -513,6 +520,8 @@ partial def params (lam : Bool) : P Arguments := do
   repeat do
     if ← isOp close then break
     if kw.isSome then fail
+    let first ← pos
+    let first := match ← tk with | .op "*" | .op "**" => first + 1 | _ => first
     match ← tk with
     | .op "/" =>
       if slash || star || ps.isEmpty then fail
@@ -537,8 +546,10 @@ partial def params (lam : Bool) : P Arguments := do
         match d with
         | some d => ds := ds.push d
         | none => if !ds.isEmpty then fail
+    note first
     if ← isOp close then break
     need ","
+    if !(star && bare && ko.isEmpty) then note first
   if bare && ko.isEmpty then fail
   return .mk po.toList ps.toList va ko.toList kd.toList kw ds.toList
 
@@ -793,7 +804,9 @@ where
         target true e
         ts := ts.push e
         e ← yieldOr starExprs
-      return .assign ts.toList e (← sp a)
+      let p ← sp a
+      note a
+      return .assign ts.toList e p
     | ":" =>
       single e
       let isParen := match (← read)[a]!.1 with | .op "(" => true | _ => false
@@ -938,6 +951,7 @@ partial def forStmt (a : Nat) (as : Bool) : P Stmt := do
   need "in"
   let it ← starExprs
   need ":"
+  note a
   let b ← block
   let e ← elseBlock
   let p ← blockSp a
@@ -971,6 +985,7 @@ partial def withStmt (a : Nat) (as : Bool) : P Stmt := do
       while ← eat "," do is_ := is_.push (← item)
       need ":"
       pure is_
+  note a
   let b ← block
   let p ← blockSp a
   return if as then .asyncWith is_.toList b p else .with_ is_.toList b p
@@ -1009,6 +1024,11 @@ partial def funcDef (a : Nat) (ds : List Expr) : P FunctionDef := do
   need ")"
   let r ← if ← eat "->" then some <$> expression else pure none
   need ":"
+  note a
+  if let .newline ← tk then if let .tc _ ← tkAt 1 then
+    if !((← read)[(← pos) - 1]!.1 matches .tc _) then
+      next
+      note a
   let b ← block
   return .mk n ps b ds r tps (← blockSp a)
 
@@ -1043,6 +1063,28 @@ def evalInput : P Expr := do
   while (← tk) matches .newline do next
   match ← tk with | .eof => return e | _ => fail
 
+/-- `func_type` input, as a pair. -/
+def funcType : P Expr := do
+  need "("
+  let mut es := #[]
+  -- after `*` only `**` may come, and nothing after that
+  let mut last := 0
+  repeat do
+    if last > 0 then if ← isOp ")" then break
+    let k ← match ← tk with | .op "*" => pure 1 | .op "**" => pure 2 | _ => pure 0
+    if es.isEmpty then if ← isOp ")" then break
+    if last > 0 && k ≤ last then fail
+    if k > 0 then next
+    last := k
+    es := es.push (← expression)
+    if !(← eat ",") then break
+    if ← isOp ")" then fail
+  need ")"
+  need "->"
+  let r ← expression
+  while (← tk) matches .newline do next
+  match ← tk with | .eof => return .tuple [.tuple es.toList {}, r] {} | _ => fail
+
 /-- Message when `single` input holds more than one statement. -/
 def multiple : String := "multiple statements found while compiling a single statement"
 
@@ -1067,9 +1109,10 @@ def interactive : P (List Stmt) := do
       match t1 with | .bad e => throw e | _ => throw ⟨"invalid syntax", p, 0⟩
     else throw ⟨multiple, t[i - 1]!.2, 0⟩
 
-def run {α : Type} (x : P α) (toks : Array Tok) : Except Err α :=
+/-- Result of a parser, and type comments met. -/
+def run {α : Type} (x : P α) (toks : Array Tok) : Except Err (α × Array ((Nat × Nat) × String)) :=
   match (x.run toks).run {} with
-  | .ok a _ => .ok a
+  | .ok a s => .ok (a, s.notes)
   | .error e _ => .error e
 
 end Parse

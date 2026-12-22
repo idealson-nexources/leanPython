@@ -509,15 +509,21 @@ partial def display (es : List Expr) : CM (Array E) := do
   if xs.all isConstE then discard <| constE (.tuple (xs.map constOf))
   return xs
 
+/-- A constant with frozen sets, built once per evaluation: such constants only come from hand-made trees. -/
+partial def deepConst (c : Constant) : CM E := do
+  let rec sets : Constant → Bool | .frozenset _ => true | .tuple cs => cs.any sets | _ => false
+  match c with
+  | .frozenset cs => return .call 0 (← constE fsetT) #[.tuple (← cs.toArray.mapM deepConst)]
+  | .tuple cs => if sets c then return .tuple (← cs.toArray.mapM deepConst) else constE (constV c)
+  | c => constE (constV c)
+
 partial def expr1 (e : Expr) : CM E := do
   if e matches .binOp .. | .unaryOp .. | .tuple .. | .subscript .. then
     if let some v ← fold e then return ← constE v
   match e with
   | .name n p => loadName n p
   | .constant c _ => match c with
-    | .frozenset cs =>
-      -- built once per evaluation: such constants only come from hand-made trees
-      return .call 0 (← constE fsetT) #[← constE (.tuple (cs.map constV).toArray)]
+    | .frozenset _ | .tuple _ => deepConst c
     | c => constE (constV c)
   | .binOp a op b p => do
     let x ← expr a

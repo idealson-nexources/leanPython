@@ -563,16 +563,72 @@ end
 /-- A `mod` object as the tree to compile, or `none` for another kind of value. -/
 def fromAst (v : Value) (m : SrcMode) : M (Option (List Stmt ⊕ Expr)) := do
   if !(← isInstance v astT) then return none
-  let want := match m with | .exec => "Module" | .eval => "Expression" | .single => "Interactive"
+  let want := match m with | .exec => "Module" | .eval => "Expression" | .single => "Interactive" | .funcType => "FunctionType"
   if !(← isInstance v (kindT want)) then typeError s!"expected {want} node, got {← typeName v}"
   let .node _ f _ ← ofObj "mod" v | return none
   if m == .eval then return some (.inr (← toExpr f[0]!)) else return some (.inl (← stmts f[0]!))
 
 def modNd (t : List Stmt ⊕ Expr) (m : SrcMode) : Nd :=
   match t with
+    | .inr (.tuple [.tuple as _, r] _) => if m == .funcType then .node "FunctionType" #[many ex as, ex r] {} else .node "Expression" #[ex (match t with | .inr e => e | _ => r)] {}
     | .inr e => .node "Expression" #[ex e] {}
     | .inl ss => if m == .single then .node "Interactive" #[many st ss] {} else .node "Module" #[many st ss, .list #[]] {}
-def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do toObj (modNd t m)
+/-- Add the type comments. -/
+partial def annotate (tab : Std.HashMap (Nat × Nat) String) : Nd → Nd
+  | .node k fs p =>
+    let fs := fs.map (annotate tab)
+    match kinds[k]? with
+    | some (kd, _) => match kd.fields.findIdx? (·.2 == "type_comment") with
+      | some i => match tab[(p.l.toNat, p.c.toNat)]? with
+        | some t => .node k (fs.set! i (.val (.str t))) p
+        | none => .node k fs p
+      | none => .node k fs p
+    | none => .node k fs p
+  | .list xs => .list (xs.map (annotate tab))
+  | n => n
+
+/-- The first construct that a version of Python did not have. -/
+partial def tooNew (v : Int) (up : Pos) (n : Nd) : Option (Pos × Int × String) :=
+  match n with
+  | .list xs => xs.findSome? (tooNew v up)
+  | .node k fs p =>
+    let p := if p.l == 0 then up else p
+    let full (i : Nat) : Bool := match fs[i]? with | some (.list xs) => !xs.isEmpty | _ => false
+    let isOne (i : Nat) : Bool := match fs[i]? with | some (.val (.int 1)) => true | _ => false
+    let need : Option (Int × String) := match k with
+      | "AnnAssign" => some (6, "Variable annotations syntax is")
+      | "MatMult" => some (5, "The '@' operator is")
+      | "AsyncFunctionDef" => some (5, "Async functions are")
+      | "AsyncFor" => some (5, "Async for loops are")
+      | "AsyncWith" => some (5, "Async with statements are")
+      | "Await" => some (5, "Await expressions are")
+      | "comprehension" => if isOne 3 then some (6, "Async comprehensions are") else none
+      | "arguments" => if full 0 then some (8, "Positional-only parameters are") else none
+      | "NamedExpr" => some (8, "Assignment expressions are")
+      | "Match" => some (10, "Pattern matching is")
+      | "TryStar" => some (11, "Exception groups are")
+      | "TypeAlias" => some (12, "Type statement is")
+      | "FunctionDef" => if full 6 then some (12, "Type parameter lists are") else none
+      | "ClassDef" => if full 5 then some (12, "Type parameter lists are") else none
+      | _ => none
+    match need with
+    | some (w, msg) => if v < w then some (p, w, msg) else fs.findSome? (tooNew v p)
+    | none => fs.findSome? (tooNew v p)
+  | _ => none
+
+def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do
+  let notes ← notes.get
+  let mut n := modNd t m
+  if notes.version < 12 then
+    let bad (l c el ec : Int) (msg : String) : M Unit := Syn.raiseAt msg (l.toNat, c + 1, el.toNat, ec + 1) .none "<unknown>"
+    if let some p := notes.underscore then
+      bad p.l p.c p.el p.ec "Underscores in numeric literals are only supported in Python 3.6 and greater"
+    if let some (p, w, msg) := tooNew notes.version {} n then bad p.l p.c p.el p.ec s!"{msg} only supported in Python 3.{w} and greater"
+  if !notes.types.isEmpty then n := annotate (notes.types.foldl (fun m (k, v) => m.insert k v) {}) n
+  if let .node "Module" #[b, _] p := n then
+    if !notes.ignores.isEmpty then
+      n := .node "Module" #[b, .list (notes.ignores.map fun (l, t) => .node "TypeIgnore" #[.val (.int l), .val (.str t)] {})] p
+  toObj n
 
 /-- A tree as tuples: `None`, `(value,)`, `(items, None)` or `(kind, fields, line, column, end line, end column)`. -/
 partial def pack : Nd → Value
@@ -608,6 +664,11 @@ def initAst : BaseIO Unit := do
     if k.sum == "AST" && k.located && !["pattern", "type_param"].contains k.name then
       regV c "end_lineno" .none
       regV c "end_col_offset" .none
+  openCls astT
+  regGet astT "__dict__" (fun v => return match v with | .obj _ d _ => .dict d | _ => .none) (some fun v x => do
+    let .dict r := x.prim | typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
+    if let .obj _ d _ := v then modDict d fun _ => Dict.empty; for (k, y) in (← rdDict r).items do dictSetR d k y)
+  regStatic astT "__new__" fun a _ => newObj a[0]! .none
   reg astT "__init__" fun a kws => do
     let self := a[0]!
     let fv ← getattr (typeOf self) "_fields"

@@ -48,6 +48,8 @@ inductive Tk where
   | fstr (parts : Array FPart)
   | op (s : String)
   | newline | indent | dedent | eof
+  /-- Text of a `# type:` comment, when they count. -/
+  | tc (s : String)
   | bad (e : Err)
 inductive FPart where
   | lit (s : String) (p : Sp)
@@ -70,6 +72,8 @@ structure UniFns where
   isStart : Char → Bool := fun c => c.toNat > 127
   isCont : Char → Bool := fun c => c.toNat > 127
   nfkc : String → String := id
+  /-- Most digits of a decimal integer; 0 for no limit. -/
+  digits : Nat := 4300
 instance : Inhabited UniFns := ⟨{}⟩
 initialize uniFns : IO.Ref UniFns ← IO.mkRef {}
 
@@ -90,6 +94,10 @@ structure LS where
   fn : Nat := 0
   /-- The input is read as if it ended with a newline. -/
   nl : Bool := true
+  /-- Are `# type:` comments read? -/
+  comments : Bool := false
+  /-- Line and tag of the `# type: ignore` comments. -/
+  ignores : Array (Nat × String) := #[]
 
 abbrev L := ReaderT (ByteArray × UniFns) (EStateM Err LS)
 
@@ -197,8 +205,9 @@ def number (i : Nat) : L (Constant × Nat) := do
   if t.length > 1 && t.startsWith "0" && t.any (· != '0') then
     fail "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers" (← spanTo (← here i) (← takeWhile (fun c => c == '0' || c == '_') i))
   verifyEnd "decimal" i e
-  if t.length > 4300 then
-    fail s!"Exceeds the limit (4300 digits) for integer string conversion: value has {t.length} digits; use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals to avoid decimal conversion limits." (← here i)
+  let most := (← read).2.digits
+  if most > 0 && t.length > most then
+    fail s!"Exceeds the limit ({most} digits) for integer string conversion: value has {t.length} digits; use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals to avoid decimal conversion limits." (← here i)
   return (.int (t.foldl (fun n c => n * 10 + (c.toNat - 48)) 0), e)
 
 def hexVal (cs : List Char) : Option Nat := cs.foldlM (fun n c => do let d ← digitVal c; if d < 16 then some (n * 16 + d) else none) 0
@@ -455,11 +464,30 @@ partial def fExpr (q : Char) (tri raw : Bool) (depth : Nat) (start : Sp) (i : Na
   let out : Array FPart := match dbg with | some t => #[.lit t dp] | none => #[]
   return (out.push (.expr toks dbg conv' spec p), j + 1)
 
+/-- The comment at `i`: its end, and the text of a `# type:` comment (`none` within for `ignore`). -/
+partial def typeComment (i : Nat) : L (Nat × Option (Option String)) := do
+  let j ← takeWhile (· != '\n') i
+  if !(← get).comments then return (j, none)
+  let blank (k : Nat) : L Nat := takeWhile (fun c => c == ' ' || c == '\t') k
+  let k ← blank (i + 1)
+  if (← text k (k + 5)) != "type:" then return (j, none)
+  let k ← blank (k + 5)
+  if (← text k (k + 6)) == "ignore" then
+    let c ← byte (k + 6)
+    if !(c.isAlphanum || c.toNat ≥ 128) then
+      let tag ← text (k + 6) j
+      modify fun s => { s with ignores := s.ignores.push (s.line, tag) }
+      return (j, some none)
+  return (j, some (some (← text k j)))
+
 /-- Skip blanks, comments, continuation lines, and line breaks when `nl`. -/
 partial def skipWs (i : Nat) (nl : Bool) : L Nat := do
   let c ← byte i
   if c == ' ' || c == '\t' || c == '\x0c' then skipWs (i + 1) nl
-  else if c == '#' then skipWs (← takeWhile (· != '\n') i) nl
+  else if c == '#' then
+    let (j, t) ← typeComment i
+    if let some (some t) := t then push (.tc t) (← spanTo (← here i) j)
+    skipWs j nl
   else if c == '\r' && (← byte (i + 1)) == '\n' then skipWs (i + 1) nl
   else if c == '\n' && (nl || !(← get).parens.isEmpty) then newLine i; skipWs (i + 1) nl
   else if c == '\\' && i < (← size) then
@@ -592,8 +620,13 @@ partial def lines : L Unit := do
   let (j, col, alt) ← blanks i 0 0
   let c ← byte j
   if j < n && (c == '#' || c == '\n' || c == '\r') then
-    let k ← takeWhile (· != '\n') j
-    if k < n then newLine k; modify ({ · with i := k + 1 }); lines
+    let (k, t) ← if c == '#' then typeComment j else pure (← takeWhile (· != '\n') j, none)
+    if let some (some t) := t then
+      push (.tc t) (← spanTo (← here j) k)
+      modify ({ · with i := k })
+      rest
+      lines
+    else if k < n then newLine k; modify ({ · with i := k + 1 }); lines
     else modify ({ · with i := n }); lines
   else if j ≥ n then
     let s ← get
@@ -658,12 +691,35 @@ where
 
 end Lex
 
-/-- Tokens of a source text. An error becomes a final `bad` token, met only if parsing gets that far. -/
-def tokenize (src : String) (u : UniFns) (nl : Bool := true) : Array Tok × Array Err :=
+/-- Before Python 3.7, `async` and `await` were only keywords in front of `def` and in the body of such functions. -/
+def oldAsync (toks : Array Tok) : Array Tok := Id.run do
+  let isOp (t : Option Tok) (o : String) : Bool := match t with | some (.op s, _) => s == o | _ => false
+  let mut out := #[]
+  -- depth of the blocks, and that of the enclosing `async def`
+  let mut depth := 0
+  let mut inside : Option Nat := none
+  for h : i in [0:toks.size] do
+    let t := toks[i]
+    match t.1 with
+    | .indent => depth := depth + 1
+    | .dedent =>
+      depth := depth - 1
+      if inside == some depth then inside := none
+    | _ => pure ()
+    if (isOp t "async" || isOp t "await") && inside.isNone then
+      if isOp t "async" && isOp toks[i + 1]? "def" then
+        inside := some depth
+        out := out.push t
+      else out := out.push (match t.1 with | .op s => .name s | x => x, t.2)
+    else out := out.push t
+  return out
+
+/-- Tokens of a source text, and the `# type: ignore` comments. An error becomes a final `bad` token, met only if parsing gets that far. -/
+def tokenize (src : String) (u : UniFns) (nl : Bool := true) (comments : Bool := false) : Array Tok × Array Err × Array (Nat × String) :=
   let b := src.toUTF8
   let i := if b.size ≥ 3 && b.get! 0 == 0xEF && b.get! 1 == 0xBB && b.get! 2 == 0xBF then 3 else 0
-  match (Lex.lines.run (b, u)).run { i, bol := i, nl } with
-  | .ok _ s => (s.toks, s.warns)
-  | .error e s => (s.toks.push (.bad e, e.p), s.warns)
+  match (Lex.lines.run (b, u)).run { i, bol := i, nl, comments } with
+  | .ok _ s => (s.toks, s.warns, s.ignores)
+  | .error e s => (s.toks.push (.bad e, e.p), s.warns, s.ignores)
 
 end LeanPython.VM.Syn

@@ -285,11 +285,13 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
   if fl &&& (0x1FE0000 ||| 0x400000 ||| 0x7710) != fl then valueError "compile(): unrecognised flags"
   if optimize < -1 || optimize > 2 then valueError "compile(): invalid optimize value"
   let onlyAst := fl &&& 0x400 != 0
+  let version ← if onlyAst then index (g 6 (.int (-1))) else pure (-1)
+  let version := if version < 0 then 12 else version
   let m ← match mode with
     | "exec" => pure SrcMode.exec
     | "eval" => pure .eval
     | "single" => pure .single
-    | "func_type" => if onlyAst then raise "NotImplementedError" "compile() mode 'func_type'" else valueError "compile() mode 'func_type' requires flag PyCF_ONLY_AST"
+    | "func_type" => if onlyAst then pure .funcType else valueError "compile() mode 'func_type' requires flag PyCF_ONLY_AST"
     | _ => valueError (if onlyAst then "compile() mode must be 'exec', 'eval', 'single' or 'func_type'" else "compile() mode must be 'exec', 'eval' or 'single'")
   let inh ← if ← truthy (g 4 (.bool false)) then pure { file } else inherited
   let level ← if optimize == -1 then optLevel.get else pure optimize.toNat
@@ -301,7 +303,7 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
       if isCode (g 0 .none) then typeError "compile() arg 1 must be a string, bytes or AST object"
       let s ← srcText (g 0 .none) "compile" file
       let s := if m == .eval then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
-      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry, s, false)
+      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry (onlyAst && fl &&& 0x1000 != 0) version, s, false)
   if onlyAst then return ← (← astHook.get) tree m
   let org := originOf src m o
   let pack ← packTree.get
