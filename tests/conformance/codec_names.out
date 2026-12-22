@@ -1,0 +1,8 @@
+UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5: surrogates not allowed"
+UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5: surrogates not allowed"
+UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5: surrogates not allowed"
+UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5: surrogates not allowed"
+UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5: surrogates not allowed"
+UnicodeEncodeError "'utf-8' codec can't encode character '\\udce2' in position 5: surrogates not allowed"
+ValueError 'embedded null character'
+ValueError 'embedded null character'

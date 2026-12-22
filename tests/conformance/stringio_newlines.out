@@ -1,0 +1,21 @@
+None 'a\n' 2 
+'a\n\nb\n' 5 ('\r', '\n')
+['a\n', '\n', 'b\n']
+'c'
+'' 'a\r' 2 
+'a\r\nb\r' 5 ('\r', '\n')
+['a\r\n', 'b\r']
+'c'
+'\n' 'a\r' 2 None
+'a\r\nb\r' 5 None
+['a\r\n', 'b\r']
+'c'
+'\r' 'a\r' 2 None
+'a\r\rb\r' 5 None
+['a\r', '\r', 'b\r']
+'c'
+'\r\n' 'a\r' 2 None
+'a\r\r\nb\r' 6 None
+['a\r\r\n', 'b\r']
+'c'
+['a\r', 'b\n', 'c\r\n', 'd']

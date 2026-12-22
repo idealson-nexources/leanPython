@@ -10,19 +10,7 @@ import unittest
 sys.modules["hypothesis"] = sys.modules["numpy"] = None
 from test import support
 
-name = sys.argv[1]
-start = time.time()
-sys.stdout.reconfigure(errors="backslashreplace")
-support.verbose = 0
-support.use_resources = ["cpu", "subprocess", "urlfetch"]
-module = importlib.import_module("test." + name)
-loader = unittest.defaultTestLoader
-suite = loader.loadTestsFromNames(sys.argv[2:], module) if len(sys.argv) > 2 else loader.loadTestsFromModule(module)
-# seconds for one test, 0 for no limit: these files use the alarm themselves or wait on purpose
-limit = int(os.environ.get("LIMIT", "20"))
-if name.split(".")[0] in ("test_signal", "test_selectors", "test_asyncio", "test_file_eintr", "test_socket", "test_threading",
-                          "test_subprocess", "test_select", "test_poll", "test_epoll"):
-    limit = 0
+limit = 0
 
 
 class TooSlow(BaseException):
@@ -40,7 +28,7 @@ class Result(unittest.TextTestResult):
         super().startTest(test)
         if limit:
             signal.signal(signal.SIGALRM, on_alarm)
-            signal.setitimer(signal.ITIMER_REAL, limit)
+            signal.setitimer(signal.ITIMER_REAL, limit, limit)
 
     def stopTest(self, test):
         if limit:
@@ -48,9 +36,24 @@ class Result(unittest.TextTestResult):
         super().stopTest(test)
 
 
-r = unittest.TextTestRunner(verbosity=0, stream=sys.stdout, resultclass=Result).run(suite)
-sys.stdout.flush()
-print("RESULT", name, "run", r.testsRun, "fail", len(r.failures), "err", len(r.errors), "skip", len(r.skipped),
-      f"{time.time() - start:.1f}", flush=True)
-# threads left by a failed test must not keep the process
-os._exit(bool(r.failures or r.errors))
+# processes started by the tests (multiprocessing) import this file again: they must not run them
+if __name__ == "__main__":
+    name = sys.argv[1]
+    start = time.time()
+    sys.stdout.reconfigure(errors="backslashreplace")
+    support.verbose = 0
+    support.use_resources = ["cpu", "subprocess", "urlfetch"]
+    module = importlib.import_module("test." + name)
+    loader = unittest.defaultTestLoader
+    suite = loader.loadTestsFromNames(sys.argv[2:], module) if len(sys.argv) > 2 else loader.loadTestsFromModule(module)
+    # seconds for one test, 0 for no limit: these files use the alarm themselves or wait on purpose
+    limit = int(os.environ.get("LIMIT", "20"))
+    if name.split(".")[0] in ("test_signal", "test_selectors", "test_asyncio", "test_file_eintr", "test_socket", "test_threading",
+                              "test_subprocess", "test_select", "test_poll", "test_epoll"):
+        limit = 0
+    r = unittest.TextTestRunner(verbosity=0, stream=sys.stdout, resultclass=Result).run(suite)
+    sys.stdout.flush()
+    print("RESULT", name, "run", r.testsRun, "fail", len(r.failures), "err", len(r.errors), "skip", len(r.skipped),
+          f"{time.time() - start:.1f}", flush=True)
+    # threads left by a failed test must not keep the process
+    os._exit(bool(r.failures or r.errors))

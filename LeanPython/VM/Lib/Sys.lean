@@ -211,6 +211,9 @@ def sizeOf (v : Value) : M Value := do
 @[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
 /-- The same for a value, whose cell other values may share. -/
 @[noinline] def valueRefs (a : @& Array Value) (i : USize) : USize := valueRefsPrim a i
+@[extern c inline "({ lean_object* p_ = lean_ctor_get(lean_array_get_core(#1, #2), 0); (uint32_t)(lean_is_scalar(p_) ? 0 : p_->m_rc < 0 ? -p_->m_rc : p_->m_rc); })"] private opaque contentRefsPrim (a : @& Array Value) (i : USize) : UInt32
+/-- References to the contents of a `bytes` or a tuple, 0 for a constant of the interpreter. -/
+@[noinline] def contentRefs (a : @& Array Value) (i : USize) : UInt32 := contentRefsPrim a i
 
 /-- Current frame of every thread (set by the thread module). -/
 initialize framesHook : Cell (M (Array (Nat × Frame × Value))) ← mkCell do
@@ -391,7 +394,12 @@ def initSys (path : Array String) : M Unit := do
         | _ => none
       match u with
       | some u => return .int ((valueRefs a 0).toNat + ((elemRefs #[u] 0).toNat - 2))
-      | none => return .int 0xFFFFFFFF,
+      | none =>
+        if a[0]! matches .bytes _ | .tuple _ then
+          let n := contentRefs a 0
+          let k := valueRefs a 0
+          if n != 0 && k != 0 && k < 0x7FFFFFFF then return .int (k.toNat + n.toNat - 1)
+        return .int 0xFFFFFFFF,
     ← f "exc_info" "" fun _ => do
       match ← curExc.get with
       | .none => return .tuple #[.none, .none, .none]

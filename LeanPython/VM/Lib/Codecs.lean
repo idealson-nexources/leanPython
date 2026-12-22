@@ -10,7 +10,7 @@ initialize codecCache : Cell (Std.HashMap String Value) ← mkCell {}
 initialize codecReady : Cell Bool ← mkCell false
 
 def lookupCodec (enc : String) : M Value := do
-  if enc.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
+  checkName enc
   let key := (enc.map fun c => if c == ' ' then '-' else c).toLower
   let key := normEncLoose key
   if let some v := (← codecCache.get)[key]? then return v

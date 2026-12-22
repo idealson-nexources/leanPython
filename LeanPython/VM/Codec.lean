@@ -564,7 +564,14 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
 /-- Checks made in development mode (`-X dev`): the codec, then the error handler, must exist. -/
 initialize devCheck : Cell (Option (String → String → M Unit)) ← mkCell none
 
+/-- The name of an encoding or of an error handler goes to C as UTF-8 text without zeros. -/
+def checkName (n : String) : M Unit := do
+  if n.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
+  if n.any isSurr then discard <| encUtf8 n "strict"
+
 def encodeS (s : String) (enc errors : String) : M ByteArray := do
+  if enc != "utf-8" then checkName enc
+  if errors != "strict" then checkName errors
   if let some f ← devCheck.get then f enc errors
   match normEncName enc with
   | "utf_8" | "utf8" => encUtf8 s errors
@@ -581,6 +588,8 @@ def encodeS (s : String) (enc errors : String) : M ByteArray := do
     | v => typeError s!"'{enc}' encoder returned '{← typeName v}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types"
 
 def decodeB (b : ByteArray) (enc errors : String) : M String := do
+  if enc != "utf-8" then checkName enc
+  if errors != "strict" then checkName errors
   if let some f ← devCheck.get then f enc errors
   match normEncName enc with
   | "utf_8" | "utf8" => return (← decUtf8 b errors).1
