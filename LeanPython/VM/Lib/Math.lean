@@ -161,7 +161,11 @@ def initMath : BaseIO Unit := do
       | none =>
         if n == "trunc" then typeError s!"type {← typeName v} doesn't define __trunc__ method"
         return .int (← floatToInt (f (← toFloat v)))
-  let varFold (n : String) (f : Array Value → M Value) := fnS "math" n "*args" fun a => do f (← toArr a[0]!)
+  let varFold (n : String) (f : Array Value → M Value) := do
+    let v ← fnV n fun a kw => do
+      if !kw.isEmpty then typeError s!"math.{n}() takes no keyword arguments"
+      f a
+    pure (n, v)
   defMod "math" do return [("pi", .float pi), ("e", .float 2.718281828459045), ("tau", .float 6.283185307179586), ("inf", .float inf), ("nan", .float nan),
     ← f1 "sqrt" (p Float.sqrt), ← f1 "cbrt" (p Float.cbrt), ← f1 "exp" (p Float.exp) true, ← f1 "exp2" (p Float.exp2) true,
     ← f1 "expm1" (lib "expm1") true, ← f1 "log1p" (fun x => if x == 0 then pure x else lib "log1p" x), ← f1 "sin" (p Float.sin), ← f1 "cos" (p Float.cos),

@@ -196,6 +196,10 @@ def initNum : BaseIO Unit := do
     let (n, d) := floatRatio f
     let g := Nat.gcd n d
     return .tuple #[.int (if f < 0 then -((n / g : Nat) : Int) else (n / g : Nat)), .int (d / g : Nat)]
+  regClass floatT "__getformat__" fun a _ => do
+    let k ← strArg (a[1]?.getD .none) "__getformat__() argument"
+    if k != "double" && k != "float" then valueError "__getformat__() argument 1 must be 'double' or 'float'"
+    return .str "IEEE, little-endian"
   regClass floatT "fromhex" fun a _ => do
     let s := (stripBy isSpace (← strArg a[1]! "fromhex() argument")).toLower
     let (neg, s) := if s.startsWith "-" then (true, (s.drop 1).toString) else (false, if s.startsWith "+" then (s.drop 1).toString else s)

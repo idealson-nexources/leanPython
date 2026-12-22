@@ -12,6 +12,10 @@ import LeanPython.VM.Lib.Math
 import LeanPython.VM.Lib.Json
 import LeanPython.VM.Lib.Random
 import LeanPython.VM.Lib.Hashes
+import LeanPython.VM.Lib.Socket
+import LeanPython.VM.Lib.Csv
+import LeanPython.VM.Lib.Misc
+import LeanPython.VM.Lib.Zlib
 import LeanPython.VM.Lib.Tokenize
 import PythonLib
 set_option autoImplicit false

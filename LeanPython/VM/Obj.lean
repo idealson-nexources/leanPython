@@ -180,6 +180,14 @@ initialize excTypes : Std.HashMap String Value ← do
   let mut m : Std.HashMap String Value := {}
   m := m.insert "BaseException" baseExcT
   for (n, bs) in excTree do m := m.insert n (← mkTypeB n (bs.toArray.filterMap (m[·]?)))
+  -- most exceptions add nothing to the instances of their base
+  let own := ["OSError", "SyntaxError", "SystemExit", "ImportError", "UnicodeDecodeError", "UnicodeEncodeError", "UnicodeTranslateError", "StopIteration",
+    "NameError", "AttributeError", "BaseExceptionGroup"]
+  for (n, bs) in excTree do
+    if !own.contains n then
+      if let (some (.cls r), some (.cls b)) := (m[n]?, (bs.head?.bind (m[·]?) : Option Value)) then
+        let l := (← rdCls b).layout
+        modCls r ({ · with layout := l })
   return m
 
 def excT (name : String) : Value := excTypes[name]?.getD baseExcT
