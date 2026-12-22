@@ -1,4 +1,6 @@
 /- Native parts of the standard library; `Lib/*.py` builds the public modules on top. -/
+import LeanPython.VM.NdArray
+import LeanPython.VM.Zlib
 import LeanPython.VM.Builtins
 import LeanPython.VM.Hash
 import LeanPython.VM.Regex
@@ -507,6 +509,24 @@ def toolsMod : BaseIO Dict := do
       match ← frameAt (← index a[0]!).toNat with
       | some (f, l) => return .tuple #[.dict f.globals, .str f.name, .str f.file, .int l, ← localsOf f]
       | none => return .none,
+    ← nat "new_frame" 6 6 fun a => return ← newFrame a[0]! a[1]! a[2]! a[3]! a[4]! a[5]!,
+    ← nat "frame_types" 0 0 fun _ => return .tuple #[tracebackT, frameT, codeT],
+    ← nat "inflate" 2 2 fun a => do
+      match Zlib.inflate (← bytesArg a[0]!) (← index a[1]!).toNat with
+      | .ok (o, n) => return .tuple #[.bytes o, .int n]
+      | .error .short => return .none
+      | .error (.bad m) => return .str m,
+    ← nat "deflate" 2 2 fun a => return .bytes (Zlib.deflate (← bytesArg a[0]!) (← index a[1]!).toNat),
+    ← nat "adler32" 2 2 fun a => return .int (Zlib.adler32 (← bytesArg a[0]!) (← index a[1]!).toNat.toUInt32).toNat,
+    ← nat "blake2" 4 4 fun a => return .bytes (Hash.blake2 (← truthy a[0]!) (← bytesArg a[1]!) (← bytesArg a[2]!) (← truthy a[3]!)),
+    ← nat "romix" 3 3 fun a => return .bytes (Hash.roMix (← bytesArg a[0]!) (← index a[1]!).toNat (← index a[2]!).toNat),
+    ← nat "np_scalar_op" 4 4 NdArray.scalarOp,
+    ← nat "np_getitem" 1 1 NdArray.getitemM,
+    ← nat "np_setitem" 1 1 NdArray.setitemM,
+    ← nat "np_vector" 4 4 NdArray.vector,
+    ← nat "np_take" 2 2 NdArray.take,
+    ← nat "np_put" 3 3 NdArray.put,
+    ← nat "np_matmul" 6 6 NdArray.matmul,
     ← nat "embedded_names" 0 0 fun _ => do
       return .tuple ((((← embedded.get).toList.map (·.1)) ++ (← natives.get).toList.map (·.1)).toArray.map .str),
     ← nat "exc_group_base" 0 0 fun _ => return excT "BaseExceptionGroup",

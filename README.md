@@ -4,32 +4,25 @@
 
 No theorem proving is involved yet. This is plain Lean4 code that happens to be written in a language with a proof assistant -- we're not using that capability at this stage.
 
-LeanPython is a tree-walking Python 3.12 interpreter written in Lean4. The end goal is to interpret the [leanSpec](https://github.com/leanEthereum/leanSpec) Ethereum consensus specification, making Python specs usable from within Lean4.
-
-I expect there are still thousands of differences between Python 3.12 and leanPython.
+LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to interpret the [leanSpec](https://github.com/leanEthereum/leanSpec) Ethereum consensus specification, making Python specs usable from within Lean4. It runs leanSpec's own test suite.
 
 ## Features
 
-**Language**
-- Full lexer with INDENT/DEDENT generation, f-strings, all numeric literal formats
-- PEG parser covering expressions (18 precedence levels), statements, decorators, match/case
-- Classes with single/multiple inheritance, MRO (C3 linearization), `__slots__`, `ClassVar`
-- Operator overloading via dunder methods (`__add__`, `__eq__`, `__hash__`, etc.)
-- `@classmethod`, `@staticmethod`, `@property`, `@dataclass`
-- Exception handling (`try`/`except`/`finally`/`raise`, custom hierarchies)
-- Generators and iterators (`yield`, `yield from`, `__iter__`, `__next__`)
-- List, dict, set, and generator comprehensions
-- Context managers (`with` statement)
-- Module system with `import`, `from ... import`, relative imports, packages
-- Tuple/list/dict unpacking, `*args`/`**kwargs`, starred assignments
-- Walrus operator, slicing, chained comparisons
-- Type annotations and `from __future__ import annotations`
+**Language**: all of Python 3.12's syntax, including generators and coroutines, `match`, decorators, `async`/`await`, exception groups (`except*`), type parameters (`def f[T]`, `type X = ...`), metaclasses and descriptors, `exec`/`eval`, tracebacks, and an interactive session.
 
-**Built-in types**: `int` (arbitrary precision), `str`, `bytes`, `bytearray`, `bool`, `float`, `list`, `dict`, `tuple`, `set`, `frozenset`, `memoryview`, `None`
+**Standard library**: around ninety modules, among them `argparse`, `asyncio`, `collections`, `csv`, `dataclasses`, `datetime`, `decimal`, `difflib`, `enum`, `fractions`, `functools`, `gzip`, `hashlib`, `inspect`, `io`, `ipaddress`, `itertools`, `json`, `logging`, `pathlib`, `pprint`, `random`, `re`, `sqlite3`, `statistics`, `struct`, `subprocess`, `tempfile`, `threading`, `traceback`, `typing`, `unittest`, `urllib.parse`, `uuid`, `zlib`.
 
-**Built-in functions**: `print`, `len`, `range`, `enumerate`, `zip`, `map`, `filter`, `sorted`, `reversed`, `any`, `all`, `sum`, `min`, `max`, `abs`, `pow`, `hash`, `id`, `type`, `isinstance`, `issubclass`, `getattr`, `setattr`, `hasattr`, `super`, `iter`, `next`, `repr`, `int`, `str`, `bytes`, `list`, `dict`, `tuple`, `set`, `frozenset`, `bool`, `float`, `hex`, `oct`, `bin`, `ord`, `chr`, and more
+**Third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. Installed packages (`site-packages`) are not searched.
 
-**Standard library modules**: `math`, `struct`, `io`, `bisect`, `base64`, `json`, `hashlib`, `hmac`, `secrets`, `sys`, `os`, `os.path`, `time`, `datetime`, `pathlib`, `logging`, `copy`, `functools`, `collections`, `pydantic`
+### Known limitations
+
+- No sockets: network calls fail, except between an `httpx` client and an `aiohttp` server of the same program. No TLS.
+- `threading` runs each thread to completion on `start()`; there is no parallelism.
+- `sqlite3` reads and writes real SQLite files but understands a subset of SQL (single table statements, no joins, no locking); the rest raises `NotSupportedError`.
+- `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
+- `zlib` streams are processed as a whole, and compressed output differs from the C library's (it decompresses to the same data).
+- No C extensions, no `getpass`, no `pickle`; tracebacks do not underline the failing expression.
+- Memory is reference counted without a cycle collector: cyclic garbage stays allocated.
 
 ## Getting started
 
@@ -62,16 +55,13 @@ echo 'print("Hello, World!")' > hello.py
 lake exe leanPython hello.py
 ```
 
-The leanSpec tests require pydantic (used by the real leanSpec Python files):
-
-```bash
-pip install pydantic
-```
+The binary takes the usual options: `leanPython [-c command | -m module | file | -] [arg ...]`, and opens an interactive session without arguments. `-m pytest` and `-m unittest` run test files.
 
 Run the tests:
 
 ```bash
 lake test                    # Lean unit tests (#eval/#guard assertions)
+./test_conformance.sh        # programs whose output must equal the one recorded from CPython 3.12
 ./test_leanspec.sh           # E2E integration tests (19 tiers against real leanSpec files)
 ./test_leanspec_imports.sh   # leanSpec module import coverage (PASS/XFAIL/FAIL)
 ```
@@ -83,35 +73,28 @@ LeanPython/
   Lexer/           -- Tokenizer (Python 3.12 tokens, INDENT/DEDENT)
   AST/             -- Python AST node types (mutual inductives)
   Parser/          -- PEG parser producing AST
-  Interpreter/     -- Tree-walking interpreter (evalExpr + execStmt)
-  Runtime/         -- Value types, operator dispatch, built-in functions
-  Stdlib/          -- Standard library modules (math, json, hashlib, etc.)
+  VM/              -- Compiler from AST to a small IR, evaluator, object model, native modules
+  Interpreter/     -- Entry points
+PythonLib/src/     -- The library written in Python, embedded in the binary at build time
 Main.lean          -- CLI entry point
-LeanPythonTest/    -- Test suite (lexer, parser, interpreter, stdlib)
+LeanPythonTest/    -- Lean test suite (lexer, parser, interpreter, stdlib)
+tests/conformance/ -- Python programs with the output of CPython 3.12
 ```
 
 See `CLAUDE.md` for the full file listing and `PLAN.md` for the development plan.
 
 ## Performance
 
-LeanPython is roughly **6x faster** than CPython 3.12 on the leanSpec test suite, despite being a tree-walking interpreter. The compiled Lean4 binary avoids CPython's interpreter overhead and pydantic's heavy metaclass/validation machinery.
+LeanPython is slower than CPython 3.12: about 6 to 14 times on tight loops over integers, attributes, calls and containers, more on arithmetic-heavy library code. It starts in about 35 ms. Hash functions, regular expressions, compression and the element-wise operations of `numpy` are written in Lean.
 
-| Test | LeanPython | CPython 3.12 | Speedup |
-|---|---|---|---|
-| Constants + exceptions | 0.003s | 0.017s | ~6x |
-| Uint64 arithmetic + codec | 0.009s | 0.092s | ~10x |
-| Container serialize/deserialize | 0.013s | 0.088s | ~7x |
-| Byte arrays | 0.014s | 0.091s | ~6x |
-| SSZVector + SSZList | 0.021s | 0.097s | ~5x |
-| **Total** | **0.060s** | **0.385s** | **~6x** |
-
-Measured on 5 representative leanSpec tiers, each averaged over 3 runs.
+An earlier version of this page claimed a 6x advantage over CPython. That compared very short scripts, where CPython's time was mostly the import of `pydantic`.
 
 ## Design
 
-- **Tree-walking interpreter** -- simpler to implement, debug, and eventually prove properties about.
-- **Immutable value semantics** where possible, leveraging Lean4's strengths. Python's mutable semantics are modeled explicitly with reference cells on a heap.
-- **Arbitrary-precision integers** via Lean4's native `Nat`/`Int`.
+- Source is parsed to an AST, resolved and compiled to an intermediate form (`VM/Code.lean`, `VM/Compile.lean`), which `VM/Eval.lean` walks. Generators and coroutines are explicit continuations, so they need no threads.
+- Python objects are Lean values; mutable ones live behind reference cells (`Cell`, in `VM/Value.lean`) that allow in-place updates.
+- Integers are Lean's arbitrary-precision `Int`.
+- Whatever does not need speed or system access is written in Python, in `PythonLib/src`. Set `LEANPYTHON_LIB=$PWD/PythonLib/src` to try changes there without rebuilding.
 
 ## Contributing
 

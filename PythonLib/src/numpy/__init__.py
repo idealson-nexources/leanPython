@@ -1,6 +1,7 @@
 """Small subset of NumPy: n-dimensional arrays over lists, with wrapping integers."""
 import builtins as _b
 import operator as _op
+import _tools
 
 __version__ = "2.0.0"
 
@@ -23,20 +24,10 @@ def _int(name, bits, signed):
 
     def __new__(cls, v=0):
         return int.__new__(cls, w(int(v)))
-    ns = {"__new__": __new__, "_wrap": staticmethod(w), "itemsize": bits // 8, "item": lambda self: int(self),
+    ns = {"__new__": __new__, "_wrap": staticmethod(w), "itemsize": bits // 8, "_bits": bits if signed else -bits, "item": lambda self: int(self),
           "__repr__": lambda self: f"np.{name}({int(self)})", "__str__": lambda self: str(int(self))}
     for n in ("add", "sub", "mul", "floordiv", "mod", "and", "or", "xor", "lshift", "rshift"):
-        f = getattr(int, f"__{n}__")
-        r = getattr(int, f"__r{n}__")
-
-        def op(self, o, f=f):
-            x = f(self, o)
-            return x if x is NotImplemented else cls(x)
-
-        def rop(self, o, r=r):
-            x = r(self, o)
-            return x if x is NotImplemented else cls(x)
-        ns[f"__{n}__"], ns[f"__r{n}__"] = op, rop
+        ns[f"__{n}__"], ns[f"__r{n}__"] = (_tools.np_scalar_op(n, bits, signed, r) for r in (False, True))
     cls = type(name, (int, generic), ns)
     return cls
 
@@ -58,6 +49,21 @@ class float64(float, generic):
 
     def __repr__(self):
         return f"np.float64({float(self)!r})"
+
+
+def _float_op(n):
+    f = getattr(float, n)
+
+    def op(self, o):
+        x = f(self, o)
+        return x if x is NotImplemented else float64(x)
+    return op
+
+
+for _n in ("add", "sub", "mul", "truediv", "floordiv", "mod", "pow"):
+    for _r in ("", "r"):
+        setattr(float64, f"__{_r}{_n}__", _float_op(f"__{_r}{_n}__"))
+generic._float = float64
 
 
 class bool_(generic):
@@ -91,6 +97,10 @@ def _prod(xs):
     for x in xs:
         r *= x
     return r
+
+
+_names = {_op.add: "add", _op.sub: "sub", _op.mul: "mul", _op.floordiv: "floordiv", _op.mod: "mod", _op.and_: "and", _op.or_: "or", _op.xor: "xor",
+          _op.lshift: "lshift", _op.rshift: "rshift"}
 
 
 class ndarray:
@@ -133,7 +143,7 @@ class ndarray:
 
     def _list(self):
         d = self._d
-        return d if self._ix is None else [d[i] for i in self._ix]
+        return d if self._ix is None else _tools.np_take(d, self._ix)
 
     def copy(self):
         return ndarray(self.shape, self.dtype, _b.list(self._list()))
@@ -190,6 +200,12 @@ class ndarray:
             if not 0 <= i < sh[0]:
                 raise IndexError(f"index {key} is out of bounds for axis 0 with size {sh[0]}")
             return i, None
+        if type(key) is slice and len(sh) == 1:
+            r = _b.list(range(sh[0])[key])
+            return r, (len(r),)
+        if isinstance(key, ndarray) and key.dtype is bool_ and key.shape == sh:
+            pos = [i for i, x in enumerate(key._list()) if x]
+            return pos, (len(pos),)
         if not isinstance(key, tuple):
             key = (key,)
         if ... in [k for k in key if not isinstance(k, ndarray)]:
@@ -218,7 +234,7 @@ class ndarray:
         p, sh = self._sel(key)
         if sh is None:
             return self.dtype(self._d[p if self._ix is None else self._ix[p]])
-        return _view(self, p if self._ix is None else [self._ix[i] for i in p], sh)
+        return _view(self, p if self._ix is None else _tools.np_take(self._ix, p), sh)
 
     def __setitem__(self, key, v):
         p, sh = self._sel(key)
@@ -227,12 +243,18 @@ class ndarray:
         if sh is None:
             d[p if ix is None else ix[p]] = w(int(v) if self.dtype is not float64 else v)
             return
-        vals = _broadcast_to(v if isinstance(v, ndarray) else array(v), sh)
-        if ix is None and len(p) == len(d):
+        if not isinstance(v, ndarray):
+            v = array(v)
+        vals = _broadcast_to(v, sh)
+        if ix is None and len(p) == len(d) and v.dtype is self.dtype:
             d[:] = vals
             return
-        for i, x in zip(p, list(vals)):
-            d[i if ix is None else ix[i]] = w(x)
+        vals = _b.list(vals)
+        if v.dtype is not self.dtype:
+            vals = [w(x) for x in vals]
+        _tools.np_put(d, p if ix is None else _tools.np_take(ix, p), vals)
+
+    __getitem__, __setitem__ = _tools.np_getitem(__getitem__), _tools.np_setitem(__setitem__)
 
     def _bin(self, o, f, swap=False, t=None):
         if not isinstance(o, ndarray):
@@ -244,6 +266,11 @@ class ndarray:
                 w = t._wrap
                 if isinstance(o, int):
                     o = int(o)
+                    k = getattr(t, "_bits", None)
+                    if k and f in _names:
+                        r = _tools.np_vector(_names[f], k, o, a) if swap else _tools.np_vector(_names[f], k, a, o)
+                        if r is not None:
+                            return ndarray(self.shape, t, r)
                 return ndarray(self.shape, t, [w(f(o, x)) for x in a] if swap else [w(f(x, o)) for x in a])
         t = t or (float64 if float64 in (self.dtype, o.dtype) or f is _op.truediv else self.dtype if self.dtype.itemsize >= o.dtype.itemsize else o.dtype)
         w = t._wrap
@@ -254,6 +281,11 @@ class ndarray:
             a, b = _broadcast_to(self, sh), _broadcast_to(o, sh)
         if swap:
             a, b = b, a
+        k = getattr(t, "_bits", None)
+        if k and f in _names:
+            r = _tools.np_vector(_names[f], k, a, b)
+            if r is not None:
+                return ndarray(sh, t, r)
         return ndarray(sh, t, [w(f(x, y)) for x, y in zip(a, b)])
 
     def _red(self, f, axis):
@@ -300,7 +332,8 @@ class ndarray:
         n, m, k = a.shape[0], a.shape[1], b.shape[1]
         x, y = a._list(), b._list()
         w = self.dtype._wrap
-        r = ndarray((n, k), self.dtype, [w(_b.sum([x[i * m + q] * y[q * k + j] for q in range(m)])) for i in range(n) for j in range(k)])
+        fast = _tools.np_matmul(self.dtype._bits, x, y, n, m, k) if hasattr(self.dtype, "_bits") else None
+        r = ndarray((n, k), self.dtype, fast) if fast is not None else ndarray((n, k), self.dtype, [w(_b.sum([x[i * m + q] * y[q * k + j] for q in range(m)])) for i in range(n) for j in range(k)])
         return r if self.ndim == o.ndim == 2 else r.reshape(-1)
 
     def __neg__(self):
@@ -389,7 +422,7 @@ def _broadcast_to(a, sh):
     for p, q in zip(s, sh):
         r = range(q) if p != 1 else (0,) * q
         pos = [x * p + i for x in pos for i in r]
-    return [d[i] for i in pos]
+    return _tools.np_take(d, pos)
 
 
 def array(v, dtype=None, copy=True):

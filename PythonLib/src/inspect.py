@@ -182,7 +182,7 @@ class Signature:
                 if p.name in kw:
                     out[p.name] = kw.pop(p.name)
                 elif p.default is _empty and not partial:
-                    raise TypeError(f"missing a required keyword-only argument: {p.name!r}")
+                    raise TypeError(f"missing a required argument: {p.name!r}")
             elif kw:
                 out[p.name] = kw
                 kw = {}
@@ -355,8 +355,61 @@ def getfile(o):
 getsourcefile = getfile
 
 
+def _block(lines, start):
+    """The lines of the definition (with its decorators) that starts at index `start`."""
+    ind = lambda s: len(s) - len(s.lstrip())
+    base, i, depth, seen = ind(lines[start]), start, 0, False
+    while i < len(lines) and not lines[i].lstrip().startswith(("def ", "class ", "async def ")) and lines[i].lstrip().startswith("@"):
+        i += 1
+    if "lambda" in lines[start] and not lines[start].lstrip().startswith(("def ", "class ", "async ", "@")):
+        return lines[start:start + 1]
+    for j in range(i, len(lines)):
+        code = lines[j].split("#")[0]
+        if not seen:
+            depth += sum(code.count(c) for c in "([{") - sum(code.count(c) for c in ")]}")
+            if depth <= 0 and (":" in code):
+                seen = True
+                if code.rstrip()[-1:] != ":":
+                    return lines[start:j + 1]
+        elif code.strip() and ind(lines[j]) <= base:
+            end = j
+            break
+    else:
+        end = len(lines)
+    while end > start and not lines[end - 1].strip():
+        end -= 1
+    return lines[start:end]
+
+
+def getsourcelines(o):
+    o = unwrap(o)
+    try:
+        with open(getfile(o)) as f:
+            lines = f.readlines()
+    except (OSError, TypeError):
+        if not isfunction(o) and not ismethod(o) and not isclass(o) and not ismodule(o):
+            raise TypeError(f"module, class, method, function, traceback, frame, or code object was expected, got {type(o).__name__}") from None
+        raise OSError("could not get source code") from None
+    if ismodule(o):
+        return lines, 0
+    if isclass(o):
+        import re
+        names, start, seek = o.__qualname__.split("."), 0, -1
+        for n in names:
+            pat = re.compile(rf"\s*class\s+{n}\b")
+            start = next((i for i in range(seek + 1, len(lines)) if pat.match(lines[i])), None)
+            if start is None:
+                raise OSError("could not find class definition")
+            seek = start
+    else:
+        start = getattr(o, "__func__", o).__code__.co_firstlineno - 1
+    while start > 0 and lines[start - 1].lstrip().startswith("@"):
+        start -= 1
+    return _block(lines, start), start + 1
+
+
 def getsource(o):
-    raise OSError("could not get source code")
+    return "".join(getsourcelines(o)[0])
 
 
 def unwrap(f, *, stop=None):
@@ -388,5 +441,11 @@ def currentframe():
 
 
 def stack(context=1):
-    import traceback
-    return [FrameInfo(None, f.filename, f.lineno, f.name, None, None) for f in reversed(traceback.extract_stack())]
+    import linecache
+    import sys
+    out, f = [], sys._getframe(1)
+    while f is not None:
+        c = f.f_code
+        out.append(FrameInfo(f, c.co_filename, f.f_lineno, c.co_name, [linecache.getline(c.co_filename, f.f_lineno)] if context else None, 0 if context else None))
+        f = f.f_back
+    return out

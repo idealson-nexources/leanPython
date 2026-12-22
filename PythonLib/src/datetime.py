@@ -286,6 +286,17 @@ def _sign(a, b):
     return -1 if a < b else 1 if a > b else 0
 
 
+class IsoCalendarDate(tuple):
+    __slots__ = ()
+
+    def __new__(cls, year, week, weekday):
+        return tuple.__new__(cls, (year, week, weekday))
+    year, week, weekday = (property(lambda s, i=i: s[i]) for i in range(3))
+
+    def __repr__(self):
+        return "datetime.IsoCalendarDate(year=%d, week=%d, weekday=%d)" % self
+
+
 class date(_Cmp):
     def __new__(cls, year, month=None, day=None):
         for v in (year, month, day):
@@ -346,7 +357,7 @@ class date(_Cmp):
         o = self.toordinal()
         y = _from_ord(o + 3 - (o + 6) % 7)[0]
         j4 = _ord(y, 1, 4)
-        return (y, (o - (j4 - (j4 + 6) % 7)) // 7 + 1, self.isoweekday())
+        return IsoCalendarDate(y, (o - (j4 - (j4 + 6) % 7)) // 7 + 1, self.isoweekday())
 
     def isoformat(self):
         return f"{self._year:04d}-{self._month:02d}-{self._day:02d}"

@@ -468,9 +468,6 @@ def _gen(t, cfg, ns, skip=None):
         return {"type": "sequence"}
     if t in (_abc.Mapping, _abc.MutableMapping):
         return {"type": "dict"}
-    for b in (int, str, float, bytes):
-        if issubclass(t, b) and not cfg.get("arbitrary_types_allowed"):
-            return core_schema.no_info_after_validator_function(t, {"type": b.__name__})
     if cfg.get("arbitrary_types_allowed") or t.__module__ == "collections.abc":
         return {"type": "is-instance", "cls": t}
     raise PydanticSchemaGenerationError(

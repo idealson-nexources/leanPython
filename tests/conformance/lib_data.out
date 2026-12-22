@@ -1,0 +1,169 @@
+[('a', ['a', 'a']), ('b', ['b', 'b']), ('c', ['c'])]
+[('a', 'a'), ('a', 'b'), ('b', 'a'), ('b', 'b')]
+[('a', 'a'), ('a', 'b'), ('a', 'c'), ('b', 'b'), ('b', 'c'), ('c', 'c')]
+[(1, 2), (1, 3), (2, 1), (2, 3), (3, 1), (3, 2)]
+[2, 2, 4, 12]
+[5, 11, 17]
+[('a', 'c'), ('b', '-')]
+[('a', 'b'), ('c', 'd'), ('e',)]
+[(1, 2), (2, 3)]
+['a', 'c']
+[8]
+[[1, 2], [1, 2]]
+[3, 1]
+count(1)
+repeat(1, 3)
+['a', 'b', 'c']
+1
+[0]
+StopIteration 
+CacheInfo(hits=1, misses=4, maxsize=2, currsize=2)
+8
+TypeError reduce() of empty iterable with no initial value
+5
+(1,)
+['int', 'list', 'obj', 'int']
+(True, True, False)
+(2, 3)
+3
+'A'
+1
+[1, 2]
+['c', 'b']
+[1, 2, 3, 4]
+TypeError 'str' object cannot be interpreted as an integer
+[('a', '1'), ('b', '')]
+'b<aa>n<aa>na'
+['a', ',', 'b', None, 'c']
+<re.Match object; span=(0, 2), match='ab'>
+re.compile('a', re.IGNORECASE|re.MULTILINE)
+(3, 4)
+'aaa'
+error missing ), unterminated subpattern at position 0
+'-a-b--d-'
+{'n': None}
+'a\\.b\\*c\\ d'
+[1, 3, 5]
+<re.Match object; span=(0, 3), match='a\nb'>
+'(?x) a  # c'
+('bb', 2)
+[b'1', b'22']
+error bad character range z-a at position 1
+None
+'[foo]'
+('a', 'bcd', '')
+['a', 'c']
+mappingproxy({'a': 1})
+'AbA'
+error nothing to repeat at position 0
+<re.Match object; span=(0, 5), match='12-12'>
+datetime.datetime(2024, 2, 29, 13, 5, 6, 789)
+'2024-02-29 13:05:06.000789'
+'2024-02-29T13:05:06.000'
+'2024-02-29 13:05:06.000789 Thu Thursday Feb February 060 08 4 PM 01 24 % 29 Thu Feb 29 13:05:06 2024|02/29/24|13:05:06|2024-09 4'
+datetime.datetime(2024, 2, 29, 13, 2)
+datetime.datetime(2025, 3, 2, 0, 5, 6, 789)
+datetime.timedelta(days=1520, seconds=47106, microseconds=789)
+datetime.datetime(2024, 1, 2, 3, 4, 5, tzinfo=datetime.timezone(datetime.timedelta(seconds=7200)))
+1704164645.0
+datetime.datetime(1970, 1, 1, 0, 0, tzinfo=datetime.timezone.utc)
+datetime.timedelta(days=-1, seconds=5)
+'-1 day, 0:00:05'
+datetime.timedelta(seconds=64800)
+4
+ValueError day is out of range for month
+datetime.IsoCalendarDate(year=2024, week=1, weekday=1)
+datetime.date(1, 1, 1)
+1
+datetime.datetime(2023, 12, 31, 18, 30, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=66600)))
+'01:02:03'
+ValueError month must be in 1..12
+TypeError can't compare offset-naive and offset-aware datetimes
+datetime.date(2024, 2, 29)
+time.struct_time(tm_year=2024, tm_mon=2, tm_mday=29, tm_hour=13, tm_min=5, tm_sec=6, tm_wday=3, tm_yday=60, tm_isdst=-1)
+True
+datetime.datetime(1, 1, 1, 2, 0)
+datetime.timezone.utc
+90000.0
+ValueError time data 'x' does not match format '%Y'
+'29/02'
+datetime.date(9999, 12, 31)
+True
+'{"a": [1, 2.5, null, true, "\\u00e9\\n\\u2028"], "1": {}, "z": []}'
+'{\n  "a": [\n    1,\n    {\n      "x": 2\n    }\n  ],\n  "b": 1\n}'
+'[1,2]'
+'NaN'
+ValueError Out of range float values are not JSON compliant: inf
+TypeError Object of type set is not JSON serializable
+TypeError keys must be str, int, float, bool or None, not tuple
+'"é"'
+'"\\ud83d\\ude00"'
+{'a': [1, 2.0, 1000.0, 'é😀', None, True]}
+JSONDecodeError Expecting value: line 1 column 4 (char 3)
+JSONDecodeError Expecting ':' delimiter: line 1 column 6 (char 5)
+JSONDecodeError Expecting value: line 1 column 1 (char 0)
+JSONDecodeError Extra data: line 1 column 5 (char 4)
+JSONDecodeError Invalid control character at: line 1 column 3 (char 2)
+[('a', 1)]
+'1.5'
+0
+'[]'
+[1]
+'{\n\t"a": 1\n}'
+'"o"'
+'{"a": 2, "b": 1}'
+JSONDecodeError Expecting value: line 1 column 1 (char 0)
+nan
+JSONDecodeError Invalid \escape: line 1 column 2 (char 1)
+[0.6394267984578837, 4, 'c', [35, 31, 28, 17, 94], 1.1024951761715074, 643647106656314877619, 0.8945899596614022, 0, [1, 2, 3, 3, 3], 0.59498772816829, 0.5963999361620274, 0.3729548955508311, 0.5491999517111653, b'{\xcd\x1e7\xf5']
+[9, 7, 6, 4, 2, 0, 3, 8, 1, 5]
+0.7720246314157545
+0.3039190124834461
+IndexError Cannot choose from an empty sequence
+2
+True
+Counter({'a': 2, 'b': 1, 'c': 1})
+Counter({'a': 1, 'b': 1, 'c': 1})
+Counter({'a': 2, 'z': 2, 'b': 1, 'c': 1})
+[('a', 2)]
+4
+Counter({'b': 2})
+deque([4, 2, 3], maxlen=3)
+P(x=1, y=5)
+P(x=1, y=2)
+{'x': 1, 'y': 5}
+TypeError P.__new__() missing 1 required positional argument: 'x'
+('x', 'y')
+ChainMap({'a': 1}, {'a': 2, 'b': 3})
+3
+{'a': 1, 'b': 3}
+OrderedDict({'b': 2, 'a': 1})
+('b', 2)
+defaultdict(<class 'int'>, {1: 2})
+{'a': 1}
+ValueError 9 is not in deque
+['a', 'a', 'b', 'c']
+ValueError Encountered duplicate field name: 'a'
+True
+deque([1, 2])
+b'Yf8='
+Error Incorrect padding
+b'NBUQ===='
+b'__4='
+b'Xk~0{Zv'
+b'BOu!rDZ'
+b'61:62'
+Error Odd-length string
+891568578
+891568578
+38600999
+True
+'2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881'
+'9dd4e461268c8034f5c8564e155c67a6'
+'741efa311f97686956946758e0d95f70f11ff2da4f2feb7c54314f44134ac49f'
+'4adf4367f96e584f'
+'a4abd4448'
+'1d6f1f7051b420b93e23f010e486cfea6ccfee906a43ffac9f5ea7adc07869dd'
+'772b71c8a2997e768be01d9711e4a4f34a24ef33'
+ValueError unsupported hash type foo
+'d8632136c84c7801'

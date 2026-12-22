@@ -582,7 +582,7 @@ partial def hoistComp (init : Expr) (gs : List Comprehension) (add : Expr → CM
 partial def asyncFor (t : T) (it : Expr) (body orelse : CM Unit) : CM Unit := do
   let i ← freshTmp
   let x ← freshTmp
-  emit (.assign #[← tmpT i] (.meth (← expr (← hoist it)) "__aiter__" #[]))
+  emit (.assign #[← tmpT i] (.call (.glob "__async_iter__") #[← expr (← hoist it)]))
   let ie ← expr (nm i)
   let xt ← tmpT x
   let xe ← expr (nm x)

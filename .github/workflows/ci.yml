@@ -13,3 +13,9 @@ jobs:
       - uses: leanprover/lean-action@v1
         with:
           test: true
+      - name: Conformance with CPython 3.12
+        run: ./test_conformance.sh
+      - name: leanSpec integration
+        run: ./test_leanspec.sh
+      - name: leanSpec imports
+        run: ./test_leanspec_imports.sh

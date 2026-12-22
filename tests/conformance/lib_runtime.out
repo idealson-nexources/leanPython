@@ -1,0 +1,171 @@
+"(a, b: int = 2, /, c='x', *args, d, e: 'str' = None, **kw) -> list"
+<Parameter "b: int = 2">
+<_ParameterKind.KEYWORD_ONLY: 3>
+<class 'list'>
+{'a': 1, 'b': 2, 'c': 3, 'args': (4,), 'd': 5, 'kw': {'z': 6}}
+TypeError missing a required argument: 'd'
+<Signature (x)>
+<Signature ()>
+'m doc\nmore'
+True
+True
+['c', 'm', 'p', 's']
+True
+'__main__'
+True
+False
+'a\n b\nc'
+'(x, *, y=1)'
+(<class '__main__.K'>, <class 'object'>)
+<Signature (a, b: int = 2, /, c='x', *args, d, e: 'str' = None, **kw) -> int>
+'def fn('
+([1, [2]], False, True)
+True
+(1, 2)
+in 2
+4
+caught 'k'
+out
+in 1
+out
+'d'
+'hid\n'
+in 9
+out
+cb
+typing.Optional[int]
+typing.Union[int, str]
+int | None
+typing.List[int]
+list[int]
+__main__.G[int]
+<class '__main__.G'>
+{'b': <class 'int'>, 'e': <class 'str'>, 'return': <class 'list'>}
+(<class 'str'>, <class 'int'>)
+<class 'list'>
+{'a': 1}
+{'a': <class 'int'>}
+NT(a=1, b='z')
+True
+typing.Callable[[int], str]
+typing.Literal['a', 1]
+typing.Annotated[int, 'x']
+'x'
+typing.Final[int]
+typing.Any
+~Tt
+<class 'str'>
+typing.Tuple[int, ...]
+typing.Type[int]
+typing.ClassVar[int]
+True
+TypeError __main__.G[int] is not a generic class
+frozenset({'a'})
+TypeError Protocols cannot be instantiated
+('root', 20, False, 1, <Logger a.b (INFO)>, 'WARNING')
+INFO    |a.b|logs|46|x 1 y
+WARNING |a.b|logs|46|w
+ERROR   |a.b|logs|48|boom
+Traceback (most recent call last):
+  File "FILE", line 47, in logs
+    try: 1/0
+ZeroDivisionError: division by zero
+Level 25|a.b|logs|49|n
+
+test_bad (__main__.TC.test_bad) ... FAIL
+test_err (__main__.TC.test_err) ... ERROR
+test_ok (__main__.TC.test_ok) ... ok
+test_raises (__main__.TC.test_raises) ... ok
+test_skip (__main__.TC.test_skip) ... skipped 'why'
+test_sub (__main__.TC.test_sub) ... 
+  test_sub (__main__.TC.test_sub) (i=0) ... FAIL
+
+======================================================================
+ERROR: test_err (__main__.TC.test_err)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 55, in test_err
+    def test_err(self): raise ValueError("v")
+ValueError: v
+
+======================================================================
+FAIL: test_bad (__main__.TC.test_bad)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 54, in test_bad
+    def test_bad(self): self.assertEqual([1,2],[1,3])
+AssertionError: Lists differ: [1, 2] != [1, 3]
+
+First differing element 1:
+2
+3
+
+- [1, 2]
+?     ^
+
++ [1, 3]
+?     ^
+
+
+======================================================================
+FAIL: test_sub (__main__.TC.test_sub) (i=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 63, in test_sub
+    with self.subTest(i=i): self.assertTrue(i)
+AssertionError: 0 is not true
+
+----------------------------------------------------------------------
+Ran 6 tests in Xs
+
+FAILED (failures=2, errors=1, skipped=1)
+
+(6, 2, 1, 1, False)
+(<class 'DeprecationWarning'>, 'hey')
+[1, 2]
+canc True True
+to TimeoutError()
+1 1 True
+1 1
+True
+True
+(ValueError('bad'),)
+timeout
+[0, 1, 2] [1, 2]
+y
+KeyError(1)
+[ValueError('bad')]
+7
+True
+2
+1
+([1], False)
+[2, 3]
+ValueError("invalid literal for int() with base 10: 'x'")
+1
+Empty 
+5
+0
+3
+0
+(b'h\xc3\xa9\nx', 'b', '.txt', True, 5, PosixPath('a/b.txt'), 'b.c', ['b.txt'], ('a', 'b.txt'))
+['a', 'c']
+2
+[(1, 1), (0, 1)]
+b'h\xc3ZZx'
+5
+UnsupportedOperation not writable
+False
+FileNotFoundError [Errno 2] No such file or directory: '/nonexistent/x'
+PurePosixPath('/c')
+PosixPath('a/b')
+['.tar', '.gz']
+True
+True
+['ValueError: q\n']
+(3, 12)
+True
+9223372036854775807
+CompletedProcess(args=['echo', 'hi'], returncode=0, stdout='hi\n', stderr='')
+CalledProcessError Command '['sh', '-c', 'exit 3']' returned non-zero exit status 3.
+b'zz'

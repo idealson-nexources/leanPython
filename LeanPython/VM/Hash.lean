@@ -196,6 +196,87 @@ def keccak (rate : Nat) (dom : UInt8) (n : Nat) (m : ByteArray) : ByteArray := I
       for k in [0:8] do out := out.push (a[i]! >>> (8 * k).toUInt64).toUInt8
   return out.extract 0 n
 
+def blakeSigma : Array (Array Nat) := #[
+  #[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], #[14,10,4,8,9,15,13,6,1,12,0,2,11,7,5,3], #[11,8,12,0,5,2,15,13,10,14,3,6,7,1,9,4],
+  #[7,9,3,1,13,12,11,14,2,6,5,10,4,0,15,8], #[9,0,5,7,2,4,10,15,14,1,11,12,6,8,3,13], #[2,12,6,10,0,11,8,3,4,13,7,5,15,14,1,9],
+  #[12,5,1,15,14,13,4,10,0,7,6,3,9,2,8,11], #[13,11,7,14,12,1,3,9,5,0,15,4,8,6,2,10], #[6,15,14,9,11,3,0,8,12,2,13,7,1,4,10,5],
+  #[10,2,8,4,7,6,1,5,15,11,9,14,3,12,13,0]]
+
+def word (m : ByteArray) (i bytes : Nat) : UInt64 := Id.run do
+  let mut r : UInt64 := 0
+  for j in [0:bytes] do r := r ||| ((m.data[i + j]?.getD 0).toUInt64 <<< (8 * j).toUInt64)
+  return r
+
+/-- BLAKE2 of `m` (already prefixed with the padded key): `wide` picks BLAKE2b, `param` is the parameter block. -/
+def blake2 (wide : Bool) (param m : ByteArray) (lastNode : Bool) : ByteArray := Id.run do
+  let w := if wide then 8 else 4
+  let bs := 16 * w
+  let mask : UInt64 := if wide then 0xFFFFFFFFFFFFFFFF else 0xFFFFFFFF
+  let rot (x n : UInt64) : UInt64 := (x >>> n ||| x <<< ((8 * w).toUInt64 - n)) &&& mask
+  let iv := if wide then h512 else h256.map (·.toUInt64)
+  let (r1, r2, r3, r4) : UInt64 × UInt64 × UInt64 × UInt64 := if wide then (32, 24, 16, 63) else (16, 12, 8, 7)
+  let mut h := (Array.range 8).map fun i => iv[i]! ^^^ word param (i * w) w
+  let n := if m.size == 0 then 1 else (m.size + bs - 1) / bs
+  for b in [0:n] do
+    let last := b + 1 == n
+    let t := if last then m.size else (b + 1) * bs
+    let x := (Array.range 16).map fun i => word m (b * bs + i * w) w
+    let mut v := h ++ iv
+    v := v.modify 12 (· ^^^ (t.toUInt64 &&& mask))
+    v := v.modify 13 (· ^^^ (if wide then (0 : UInt64) else t.toUInt64 >>> 32))
+    if last then
+      v := v.modify 14 (· ^^^ mask)
+      if lastNode then v := v.modify 15 (· ^^^ mask)
+    for r in [0:if wide then 12 else 10] do
+      let s := blakeSigma[r % 10]!
+      for (i, a, b, c, d) in [(0,0,4,8,12),(1,1,5,9,13),(2,2,6,10,14),(3,3,7,11,15),(4,0,5,10,15),(5,1,6,11,12),(6,2,7,8,13),(7,3,4,9,14)] do
+        let mut va := (v[a]! + v[b]! + x[s[2 * i]!]!) &&& mask
+        let mut vd := rot (v[d]! ^^^ va) r1
+        let mut vc := (v[c]! + vd) &&& mask
+        let mut vb := rot (v[b]! ^^^ vc) r2
+        va := (va + vb + x[s[2 * i + 1]!]!) &&& mask
+        vd := rot (vd ^^^ va) r3
+        vc := (vc + vd) &&& mask
+        vb := rot (vb ^^^ vc) r4
+        v := (((v.set! a va).set! b vb).set! c vc).set! d vd
+    h := (Array.range 8).map fun i => h[i]! ^^^ v[i]! ^^^ v[i + 8]!
+  let mut out := ByteArray.empty
+  for x in h do for j in [0:w] do out := out.push (x >>> (8 * j).toUInt64).toUInt8
+  return out.extract 0 (param.data[0]!).toNat
+
+/-- Salsa20/8 core on 16 words. -/
+def salsa8 (b : Array UInt32) : Array UInt32 := Id.run do
+  let mut x := b
+  let rot (v n : UInt32) : UInt32 := v <<< n ||| v >>> (32 - n)
+  for _ in [0:4] do
+    for (a, b, c, d) in [(0,4,8,12),(5,9,13,1),(10,14,2,6),(15,3,7,11),(0,1,2,3),(5,6,7,4),(10,11,8,9),(15,12,13,14)] do
+      x := x.set! b (x[b]! ^^^ rot (x[a]! + x[d]!) 7)
+      x := x.set! c (x[c]! ^^^ rot (x[b]! + x[a]!) 9)
+      x := x.set! d (x[d]! ^^^ rot (x[c]! + x[b]!) 13)
+      x := x.set! a (x[a]! ^^^ rot (x[d]! + x[c]!) 18)
+  return x.zipWith (· + ·) b
+
+def blockMix (r : Nat) (b : Array UInt32) : Array UInt32 := Id.run do
+  let mut x := b.extract (b.size - 16) b.size
+  let mut even := Array.mkEmpty b.size
+  let mut odd := Array.mkEmpty (b.size / 2)
+  for i in [0:2 * r] do
+    x := salsa8 (x.zipWith (· ^^^ ·) (b.extract (16 * i) (16 * i + 16)))
+    if i % 2 == 0 then even := even ++ x else odd := odd ++ x
+  return even ++ odd
+
+/-- The memory-hard step of scrypt on one 128·r byte block. -/
+def roMix (block : ByteArray) (n r : Nat) : ByteArray := Id.run do
+  let mut x := (Array.range (32 * r)).map fun i => (word block (4 * i) 4).toUInt32
+  let mut v := Array.mkEmpty n
+  for _ in [0:n] do
+    v := v.push x
+    x := blockMix r x
+  for _ in [0:n] do
+    let j := x[(2 * r - 1) * 16]!.toNat % n
+    x := blockMix r (x.zipWith (· ^^^ ·) v[j]!)
+  return out32 x false (128 * r)
+
 /-- Digest by algorithm name; `n` is the output size of the SHAKE functions. -/
 def digest (alg : String) (n : Nat) (m : ByteArray) : Option ByteArray :=
   match alg with

@@ -254,7 +254,7 @@ class ArgumentParser:
             dest = kw.pop("dest", None) or (names[0] if names else None)
             opts = []
             n = kw.get("nargs")
-            if n not in (OPTIONAL, ZERO_OR_MORE, REMAINDER, SUPPRESS, 0) or n == ZERO_OR_MORE and "default" not in kw:
+            if n not in (OPTIONAL, ZERO_OR_MORE, REMAINDER, SUPPRESS, 0):
                 kw["required"] = True
         else:
             opts = list(names)
@@ -508,7 +508,7 @@ class ArgumentParser:
 
     def _choice(self, a, v):
         if a.choices is not None and v not in a.choices:
-            raise ArgumentError(a, f"invalid choice: {v!r} (choose from {', '.join(map(repr, a.choices))})")
+            raise ArgumentError(a, f"invalid choice: {v!r} (choose from {', '.join(map(str, a.choices))})")
 
     # -- help --------------------------------------------------------------
     def format_usage(self):

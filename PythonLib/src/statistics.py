@@ -218,7 +218,7 @@ class NormalDist:
         return math.exp(d * d / (-2.0 * v)) / math.sqrt(math.tau * v)
 
     def cdf(self, x):
-        return 0.5 * math.erfc((self._mu - x) / (self._sigma * math.sqrt(2)))
+        return 0.5 * math.erfc((self._mu - x) / (self._sigma * math.sqrt(2.0)))
 
     def __repr__(self):
         return f"NormalDist(mu={self._mu!r}, sigma={self._sigma!r})"

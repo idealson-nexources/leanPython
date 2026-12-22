@@ -109,8 +109,17 @@ def getlogin():
     return environ.get("USER", "root")
 
 
+class uname_result(tuple):
+    sysname, nodename, release, version, machine = (property(lambda s, i=i: s[i]) for i in range(5))
+
+    def __repr__(self):
+        return "posix.uname_result(sysname=%r, nodename=%r, release=%r, version=%r, machine=%r)" % self
+
+
 def uname():
-    return stat_result("Linux", "localhost", "", "", "x86_64")
+    import platform
+    u = platform.uname()
+    return uname_result(tuple(u)[:5])
 
 
 def listdir(p="."):
@@ -283,8 +292,15 @@ def system(cmd):
     return _os.run(["/bin/sh", "-c", cmd], None, None)[0]
 
 
+class terminal_size(tuple):
+    columns, lines = (property(lambda s, i=i: s[i]) for i in range(2))
+
+    def __repr__(self):
+        return "os.terminal_size(columns=%d, lines=%d)" % self
+
+
 def get_terminal_size(fd=1):
-    return stat_result(80, 24)
+    return terminal_size((80, 24))
 
 
 def fsync(fd):

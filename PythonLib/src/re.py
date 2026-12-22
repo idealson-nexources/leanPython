@@ -1,8 +1,10 @@
 """Regular expressions."""
 import _re
 import enum as _enum
+from types import MappingProxyType as _MP
 
 
+@_enum.global_enum
 class RegexFlag(_enum.IntFlag, boundary=_enum.KEEP):
     NOFLAG = 0
     ASCII = A = 256
@@ -13,17 +15,23 @@ class RegexFlag(_enum.IntFlag, boundary=_enum.KEEP):
     DOTALL = S = 16
     VERBOSE = X = 64
     DEBUG = 128
-
-
-globals().update(RegexFlag.__members__.items())
+    __str__ = object.__str__
 
 
 class error(Exception):
     def __init__(self, msg, pattern=None, pos=None):
-        super().__init__(msg)
         self.msg = msg
         self.pattern = pattern
         self.pos = pos
+        self.lineno = self.colno = None
+        if pattern is not None and pos is not None:
+            nl = "\n" if isinstance(pattern, str) else b"\n"
+            msg = f"{msg} at position {pos}"
+            self.lineno = pattern.count(nl, 0, pos) + 1
+            self.colno = pos - pattern.rfind(nl, 0, pos)
+            if nl in pattern:
+                msg = f"{msg} (line {self.lineno}, column {self.colno})"
+        super().__init__(msg)
 
 
 PatternError = error
@@ -156,9 +164,11 @@ class Pattern:
         self._src = pattern.decode("latin-1") if self._bytes else pattern
         self._in = int(flags)
         try:
-            self.groups, self.groupindex, f = _re.compile(self._src, self._in)
+            self.groups, names, f = _re.compile(self._src, self._in)
+            self.groupindex = _MP(names)
         except ValueError as e:
-            raise error(str(e), pattern) from None
+            msg, _, pos = str(e).rpartition(" at position ")
+            raise (error(msg, pattern, int(pos)) if msg else error(str(e), pattern)) from None
         self.pattern = pattern
         self.flags = f if self._bytes else f | 32 if not f & 256 else f
 
@@ -205,19 +215,16 @@ class Pattern:
                 return
             a, b = m.span()
             if a == b == last:
-                # an empty match may not touch the previous one
-                m = self._nonempty(string, a, endpos)
+                # two empty matches may not be at the same place
+                m = self._run(string, a, endpos, 3)
                 if m is None:
                     pos = a + 1
                     last = -1
                     continue
                 b = m.end()
             yield m
-            last = pos = b
-
-    def _nonempty(self, string, pos, endpos):
-        m = self._run(string, pos, endpos, 0)
-        return m if m is not None and m.end() > pos else None
+            pos = b
+            last = b if a == b else -1
 
     def findall(self, string, pos=0, endpos=None):
         empty = b"" if self._bytes else ""

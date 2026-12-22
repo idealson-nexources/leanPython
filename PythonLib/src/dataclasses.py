@@ -162,6 +162,7 @@ def _recursive_repr(cls, names):
             return self.__class__.__qualname__ + "(" + ", ".join([f"{n}={getattr(self, n)!r}" for n in names]) + ")"
         finally:
             running.discard(k)
+    __repr__.__wrapped__ = __repr__
     return __repr__
 
 

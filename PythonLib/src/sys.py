@@ -177,6 +177,18 @@ def gettrace():
 setprofile = settrace
 
 
+def displayhook(value):
+    import builtins
+    if value is None:
+        return
+    builtins._ = None
+    stdout.write(repr(value) + "\n")
+    builtins._ = value
+
+
+__displayhook__ = displayhook
+
+
 def is_finalizing():
     return False
 
@@ -186,4 +198,15 @@ def _caller_module():
 
 
 def _getframe(depth=0):
-    return _NS(f_globals=_cg(depth + 1), f_locals={}, f_back=None, f_lineno=0, f_code=_NS(co_name="?", co_filename="?"))
+    from _tools import frame, new_frame
+    fs = []
+    n = depth + 1
+    while (x := frame(n)) is not None:
+        fs.append(x)
+        n += 1
+    if not fs:
+        raise ValueError("call stack is not deep enough")
+    r = None
+    for g, name, file, line, loc in reversed(fs):
+        r = new_frame(name, file, line, g, loc, r)
+    return r

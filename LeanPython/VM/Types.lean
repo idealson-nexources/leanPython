@@ -831,6 +831,13 @@ def initObject : BaseIO Unit := do
   regStatic noneT "__new__" fun _ _ => return .none
   regN noneT "__bool__" 0 0 fun _ => return .bool false
 
+/-- A frame object as Python code sees it. -/
+def newFrame (name file line globals locals back : Value) : BaseIO Value := do
+  let q := match name with | .str "" => .str "<module>" | n => n
+  let code := .obj codeT (← mkU (Dict.ofStrs [("co_name", q), ("co_qualname", q), ("co_filename", file), ("co_firstlineno", line)])) .unbound
+  return .obj frameT (← mkU (Dict.ofStrs [("f_code", code), ("f_lineno", line), ("f_globals", globals), ("f_locals", locals), ("f_builtins", .dict builtinsD),
+    ("f_back", back), ("f_lasti", .int (-1)), ("f_trace", .none)])) .unbound
+
 def initExc : BaseIO Unit := do
   let set (e : Value) (n : String) (v : Value) := setExcAttr e n v
   regStatic baseExcT "__new__" fun a _ => return .obj a[0]! (← mkU Dict.empty) (.tuple (a.extract 1 a.size))
@@ -858,6 +865,23 @@ def initExc : BaseIO Unit := do
     | #[x] => return .str (← reprV x)
     | #[] => return .str ""
     | xs => return .str (← reprV (.tuple xs))
+  let tbFrames (v : Value) : M (Array Value) := do
+    match v with
+    | .obj _ d _ => match (← rdDict d).getStr? "frames" with | some (.tuple fs) => return fs | _ => return #[]
+    | _ => return #[]
+  let tbFirst (v : Value) : M (Value × Value × Value) := return match (← tbFrames v)[0]?.getD .none with
+    | .tuple #[f, l, n] => (f, l, n)
+    | _ => (.str "?", .int 0, .str "?")
+  regGet tracebackT "tb_lineno" fun v => return (← tbFirst v).2.1
+  regGet tracebackT "tb_lasti" fun _ => return .int (-1)
+  regGet tracebackT "tb_next" fun v => do
+    let fs ← tbFrames v
+    if fs.size ≤ 1 then return .none
+    return .obj tracebackT (← mkU (Dict.ofStrs [("frames", .tuple (fs.extract 1 fs.size))])) .unbound
+  regGet tracebackT "tb_frame" fun v => do
+    let (f, l, n) ← tbFirst v
+    newFrame n f l (.dict (← mkU Dict.empty)) (.dict (← mkU Dict.empty)) .none
+  reg frameT "clear" fun _ _ => return .none
   reg baseExcT "with_traceback" fun a _ => do set a[0]! "__traceback__" a[1]!; return a[0]!
   reg baseExcT "add_note" fun a _ => do
     if !(a[1]! matches .str _) then typeError s!"note must be a str, not '{← typeName a[1]!}'"

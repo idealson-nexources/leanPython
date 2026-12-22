@@ -1,5 +1,6 @@
 """Names for interpreter types."""
 import sys
+from _tools import frame_types as _ft
 
 FunctionType = LambdaType = type(lambda: None)
 BuiltinFunctionType = BuiltinMethodType = type(len)
@@ -23,16 +24,7 @@ CoroutineType = type(_c())
 AsyncGeneratorType = type(_ag())
 
 
-class CodeType:
-    pass
-
-
-class TracebackType:
-    pass
-
-
-class FrameType:
-    pass
+TracebackType, FrameType, CodeType = _ft()
 
 
 class CellType:

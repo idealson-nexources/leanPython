@@ -120,3 +120,61 @@ def b85decode(b):
             v = v * 85 + t.index(c)
         out += v.to_bytes(4, "big")
     return bytes(out[:-p] if p else out)
+
+
+def a85encode(b, *, foldspaces=False, wrapcol=0, pad=False, adobe=False):
+    p = -len(b) % 4
+    b = bytes(b) + b"\0" * p
+    out = []
+    for i in range(0, len(b), 4):
+        v = int.from_bytes(b[i:i + 4], "big")
+        if v == 0 and (i + 4 < len(b) or not p or pad):
+            out.append(b"z")
+        elif foldspaces and v == 0x20202020:
+            out.append(b"y")
+        else:
+            out.append(bytes(33 + v // 85 ** k % 85 for k in (4, 3, 2, 1, 0)))
+    if out and p and not pad:
+        out[-1] = out[-1][:-p]
+    r = (b"<~" if adobe else b"") + b"".join(out)
+    if wrapcol:
+        wrapcol = max(2 if adobe else 1, wrapcol)
+        xs = [r[i:i + wrapcol] for i in range(0, len(r), wrapcol)]
+        if adobe and xs and len(xs[-1]) + 2 > wrapcol:
+            xs.append(b"")
+        r = b"\n".join(xs)
+    return r + b"~>" if adobe else r
+
+
+def a85decode(b, *, foldspaces=False, adobe=False, ignorechars=b" \t\n\r\v"):
+    b = _b(b)
+    if adobe:
+        if not b.endswith(b"~>"):
+            raise ValueError("Ascii85 encoded byte sequences must end with b'~>'")
+        b = b[2:-2] if b.startswith(b"<~") else b[:-2]
+    out, cur = bytearray(), []
+
+    def put(p=0):
+        v = 0
+        for c in cur:
+            v = v * 85 + c
+        if v >> 32:
+            raise ValueError("Ascii85 overflow")
+        out.extend(v.to_bytes(4, "big")[:4 - p])
+        cur.clear()
+    for c in b:
+        if 33 <= c <= 117:
+            cur.append(c - 33)
+            if len(cur) == 5:
+                put()
+        elif c == 122 or foldspaces and c == 121:
+            if cur:
+                raise ValueError(f"{chr(c)} inside Ascii85 5-tuple")
+            out += b"\0\0\0\0" if c == 122 else b"    "
+        elif c not in ignorechars:
+            raise ValueError("Non-Ascii85 digit found: %c" % c)
+    if cur:
+        p = 5 - len(cur)
+        cur += [84] * p
+        put(p)
+    return bytes(out)

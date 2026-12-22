@@ -1,0 +1,189 @@
+Namespace(file='f', rest=[1, 2], verbose=2, mode='b', n=3, flag=False, x=False, y=None)
+usage: p [-h] [-v] [--mode {a,b}] [-n N] [--flag | --no-flag] [--x | --y]
+         file [rest ...]
+p: error: the following arguments are required: file
+
+2
+usage: p [-h] [-v] [--mode {a,b}] [-n N] [--flag | --no-flag] [--x | --y]
+         file [rest ...]
+p: error: argument --mode: invalid choice: 'z' (choose from a, b)
+
+2
+usage: p [-h] [-v] [--mode {a,b}] [-n N] [--flag | --no-flag] [--x | --y]
+         file [rest ...]
+p: error: argument rest: invalid int value: 'x'
+
+2
+usage: p [-h] [-v] [--mode {a,b}] [-n N] [--flag | --no-flag] [--x | --y]
+         file [rest ...]
+p: error: argument --y: not allowed with argument --x
+
+2
+usage: p [-h] [-v] [--mode {a,b}] [-n N] [--flag | --no-flag] [--x | --y]
+         file [rest ...]
+
+A tool
+
+positional arguments:
+  file               input
+  rest
+
+options:
+  -h, --help         show this help message and exit
+  -v, --verbose      more
+  --mode {a,b}
+  -n N
+  --flag, --no-flag
+  --x
+  --y
+
+bye
+
+0
+usage: p [-h] [-v] [--mode {a,b}] [-n N] [--flag | --no-flag] [--x | --y]
+         file [rest ...]
+p: error: unrecognized arguments: --zz
+
+2
+Namespace(file='f', rest=[3], verbose=0, mode='a', n=None, flag=None, x=False, y=None)
+Namespace(file='f', rest=[], verbose=1, mode='a', n=None, flag=None, x=False, y=None)
+Namespace(cmd='run', k=['1', '2'], z=1)
+usage: p [-h] {run,stop} ...
+
+positional arguments:
+  {run,stop}
+    run       r
+
+options:
+  -h, --help  show this help message and exit
+exit 0
+Namespace(cmd='stop')
+IPv4Address('10.0.0.6')
+IPv4Network('10.0.0.0/29')
+[IPv4Address('10.0.0.1'), IPv4Address('10.0.0.2')]
+'0000:0000:0000:0000:0000:0000:0000:0001'
+IPv6Address('2001:db8::1:0:0:1')
+ValueError 10.0.0.1/24 has host bits set
+ValueError '256.1.1.1' does not appear to be an IPv4 or IPv6 address
+True
+True
+True
+IPv4Network('1.0.0.0/8')
+[IPv4Network('10.0.0.0/10'), IPv4Network('10.64.0.0/10'), IPv4Network('10.128.0.0/10'), IPv4Network('10.192.0.0/10')]
+IPv4Network('10.0.0.0/7')
+IPv4Address('1.2.3.4')
+340282366920938463463374607431768211456
+IPv4Address('255.255.255.0')
+[IPv4Address('9.0.0.1'), IPv4Address('10.0.0.1')]
+ParseResult(scheme='https', netloc='u:p@h.com:80', path='/a', params='b', query='q=1&r=2', fragment='f')
+'h.com'
+99
+'http://a/b/x'
+'http://z/q'
+'http://a/b/?x'
+'a%20b/%C3%A9%26'
+'a+b%2F%26'
+'a é%zz'
+'a=1&b=1&b=2'
+{'a': ['1', '2']}
+[('a', '1'), ('b', '')]
+'http://h/p?q#f'
+SplitResult(scheme='mailto', netloc='', path='x@y', query='', fragment='')
+DefragResult(url='http://a', fragment='b')
+ValueError Port out of range 0-65535
+b'Ab'
+Decimal('3.30')
+Decimal('0.3333333333333333333333333333')
+'100E+3'
+Decimal('123.46')
+Decimal('2')
+Decimal('3')
+Decimal('1.414213562373095048801688724')
+Decimal('1.1')
+DivisionByZero [<class 'decimal.DivisionByZero'>]
+False
+Decimal('-0')
+Decimal('0.1000000000000000055511151231257827021181583404541015625')
+Decimal('1E-10')
+Decimal('1.2')
+Decimal('3')
+Decimal('-1')
+'1,234,567.89'
+InvalidOperation [<class 'decimal.ConversionSyntax'>]
+Decimal('100000000000000000000')
+Decimal('0.5')
+DecimalTuple(sign=0, digits=(1, 5), exponent=-1)
+Decimal('20.08553692318766774092852965')
+Decimal('2.302585092994045684017991455')
+Decimal('3')
+Decimal('2.68')
+3
+True
+Decimal('1.1')
+True
+Decimal('Infinity')
+(3, 2)
+'1E+3'
+Decimal('1')
+Decimal('3')
+Decimal('0.3')
+Decimal('0.33333')
+Fraction(1, 2)
+Fraction(1, 8)
+Fraction(1, 2)
+Fraction(9, 1)
+2
+Fraction(311, 99)
+ZeroDivisionError Fraction(1, 0)
+4
+True
+0.5
+'-1/2'
+ValueError Invalid literal for Fraction: 'x'
+(1, Fraction(3, 2))
+0.6666666666666666
+3.25
+2.5
+2
+2.185177338341216
+1.994784867264304
+1
+[1.75, 2.5, 5.125]
+StatisticsError mean requires at least one data point
+3.25
+2.0
+1.3333333333333333
+[1, 2]
+2
+0.9819805060619656
+LinearRegression(slope=2.0, intercept=0.0)
+Decimal('1.5')
+b'\x00\x00\x00\x01\xff\xfe\x03'
+(1, 2)
+b'ab\x00\x03xyz\x00'
+8
+error 'b' format requires -128 <= number <= 127
+b'?\xf8\x00\x00\x00\x00\x00\x00'
+b'\x00>'
+error unpack requires a buffer of 4 bytes
+[(1,), (2,)]
+b'\x01'
+b'\x00\x00'
+error bad char in struct format
+['The quick', 'brown fox', 'jumped over', 'the lazy dog']
+'> a a a a\n  a a a a\n  a a a a\n  a a a a\n  a a a a'
+'a\n  b\nc'
+'--a\n\n--b'
+'hello [...]'
+'1 2 $ $c'
+KeyError 'a'
+'Aa Bb C'
+"  'a'2"
+['a.py']
+'(?s:a.*[^b].)\\Z'
+'/a/c/d'
+'../../b'
+('a/.b', '.c')
+'/a'
+['avery', 'veryv', 'erylo', 'ngwor', 'd x']
+['foo-', 'bar b', 'az_qu', 'x']

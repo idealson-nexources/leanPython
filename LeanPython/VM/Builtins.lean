@@ -142,9 +142,22 @@ def pyEval (a : Array Value) (kw : Kw) : M Value := do
     if let .str n := k then if n != "%eval" then modDict (l.getD g) (·.setStr n v)
   return r
 
+def codeMode (v : Value) : BaseIO String := do
+  let .obj _ d _ := v | return ""
+  return match (← rdDict d).getStr? "co_mode" with | some (.str m) => m | _ => ""
+
 def pyExec (a : Array Value) (kw : Kw) : M Value := do
   let (src, file) ← srcOf a[0]!
   let (g, l) ← dynEnv a kw
+  if (← codeMode a[0]!) == "single" then
+    -- an interactive statement: expressions show their value
+    let ss := (← parseAst src file).map fun s => match s with
+      | .expr e sp => .expr (.call (.name "__show__" sp) [e] [] sp) sp
+      | s => s
+    match Compile.module ss file l.isSome with
+    | .ok c => runModule c g l
+    | .error m => compileError m src file
+    return .none
   runModule (← parseCode src file l.isSome) g l
   return .none
 
@@ -181,13 +194,23 @@ partial def formatExc (e : Value) : M String := do
 where
   frameText (fs : Array (String × Nat × String)) : M String := do
     let mut s := ""
+    let mut prev := ("", 0, "")
+    let mut same := 0
+    let more (n : Nat) := if n > 3 then s!"  [Previous line repeated {n - 3} more time{if n > 4 then "s" else ""}]\n" else ""
     for (f, l, n) in fs do
+      if prev == (f, l, n) then
+        same := same + 1
+      else
+        s := s ++ more same
+        prev := (f, l, n)
+        same := 1
+      if same > 3 then continue
       s := s ++ s!"  File \"{f}\", line {l}, in {if n.isEmpty then "<module>" else n}\n"
       if ← isFile f then
         if let some t := ((← io (IO.FS.lines f))[l - 1]?) then
           let t := stripBy isSpace t
           if !t.isEmpty then s := s ++ "    " ++ t ++ "\n"
-    return s
+    return s ++ more same
   headline (e : Value) : M String := do
     let c := typeOf e
     let n ← match ← getattr? c "__module__", ← getattr c "__qualname__" with
@@ -273,6 +296,10 @@ def initBuiltins : BaseIO Unit := do
     | v => match ← next? v with
       | some x => return x
       | none => if a.size == 2 then return a[1]! else stopIter (← genRet v)
+  b "__async_iter__" 1 1 fun a => do
+    if (← lookupMro (typeOf a[0]!) "__aiter__").isNone then
+      typeError s!"'async for' requires an object with __aiter__ method, got {← typeName a[0]!}"
+    callMeth a[0]! "__aiter__" #[]
   b "aiter" 1 1 fun a => callMeth a[0]! "__aiter__" #[]
   b "anext" 1 1 fun a => callMeth a[0]! "__anext__" #[]
   b "hash" 1 1 fun a => return .int (← hashV a[0]!).toInt64.toInt
@@ -329,14 +356,21 @@ def initBuiltins : BaseIO Unit := do
     if l.isEmpty then raise "EOFError" "EOF when reading a line"
     return .str (if l.endsWith "\n" then (l.dropEnd 1).toString else l)
   builtin "open" fun a kw => do callKw (← getattr (← importModule "io") "open") a kw
-  builtin "eval" pyEval
+  builtin "eval" fun a kw => do
+    let m ← codeMode a[0]!
+    if m == "exec" || m == "single" then pyExec a kw else pyEval a kw
+  b "__show__" 1 1 fun a => do
+    if !(a[0]! matches .none) then
+      discard <| call (← getattr (← importModule "sys") "displayhook") #[a[0]!]
+    return .none
   builtin "exec" pyExec
   builtin "compile" fun a kw => do
     let (src, _) ← srcOf a[0]!
     let file ← strV (argOr a kw 1 "filename" (.str "<string>"))
     let mode ← strV (argOr a kw 2 "mode" (.str "exec"))
     if mode != "eval" then discard <| parseCode src file
-    return .obj objectT (← mkU (Dict.ofStrs [("co_code", .str src), ("co_filename", .str file), ("co_name", .str "<module>")])) .unbound
+    if !["exec", "eval", "single"].contains mode then valueError "compile() mode must be 'exec', 'eval' or 'single'"
+    return .obj codeT (← mkU (Dict.ofStrs [("co_code", .str src), ("co_mode", .str mode), ("co_filename", .str file), ("co_name", .str "<module>")])) .unbound
   builtin "__import__" fun a kw => do
     let n ← strArg a[0]! "module name"
     let from_ := argOr a kw 3 "fromlist" .none

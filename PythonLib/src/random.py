@@ -229,6 +229,66 @@ class Random:
     def weibullvariate(self, alpha, beta):
         return alpha * (-_math.log(1.0 - self.random())) ** (1.0 / beta)
 
+    def gammavariate(self, alpha, beta):
+        if alpha <= 0.0 or beta <= 0.0:
+            raise ValueError("gammavariate: alpha and beta must be > 0.0")
+        rnd = self.random
+        if alpha > 1.0:  # Cheng 1977
+            ainv = _math.sqrt(2.0 * alpha - 1.0)
+            b, c = alpha - _math.log(4.0), alpha + ainv
+            while True:
+                u1 = rnd()
+                if not 1e-7 < u1 < 0.9999999:
+                    continue
+                u2 = 1.0 - rnd()
+                v = _math.log(u1 / (1.0 - u1)) / ainv
+                x = alpha * _math.exp(v)
+                z = u1 * u1 * u2
+                r = b + c * v - x
+                if r + (1.0 + _math.log(4.5)) - 4.5 * z >= 0.0 or r >= _math.log(z):
+                    return x * beta
+        if alpha == 1.0:
+            return -_math.log(1.0 - rnd()) * beta
+        while True:  # Ahrens and Dieter
+            u = rnd()
+            b = (_math.e + alpha) / _math.e
+            p = b * u
+            x = p ** (1.0 / alpha) if p <= 1.0 else -_math.log((b - p) / alpha)
+            u1 = rnd()
+            if p > 1.0:
+                if u1 <= x ** (alpha - 1.0):
+                    return x * beta
+            elif u1 <= _math.exp(-x):
+                return x * beta
+
+    def betavariate(self, alpha, beta):
+        y = self.gammavariate(alpha, 1.0)
+        return y / (y + self.gammavariate(beta, 1.0)) if y else 0.0
+
+    def vonmisesvariate(self, mu, kappa):
+        rnd = self.random
+        tau = 2.0 * _math.pi
+        if kappa <= 1e-6:
+            return tau * rnd()
+        s = 0.5 / kappa
+        r = s + _math.sqrt(1.0 + s * s)
+        while True:
+            z = _math.cos(_math.pi * rnd())
+            d = z / (r + z)
+            u = rnd()
+            if u < 1.0 - d * d or u <= (1.0 - d) * _math.exp(d):
+                break
+        q = 1.0 / r
+        f = (q + z) / (1.0 + q * z)
+        return (mu + _math.acos(f)) % tau if rnd() > 0.5 else (mu - _math.acos(f)) % tau
+
+    def binomialvariate(self, n=1, p=0.5):
+        if n < 0:
+            raise ValueError("n must be non-negative")
+        if not 0.0 <= p <= 1.0:
+            raise ValueError("p must be in the range 0.0 <= p <= 1.0")
+        return sum(self.random() < p for _ in range(n))
+
 
 class SystemRandom(Random):
     def seed(self, *a, **k):
@@ -243,6 +303,6 @@ class SystemRandom(Random):
 
 
 _inst = Random()
-for _n in ("seed random uniform triangular randint choice randrange sample shuffle choices normalvariate lognormvariate expovariate gauss "
+for _n in ("seed random uniform triangular randint choice randrange sample shuffle choices normalvariate lognormvariate expovariate gauss gammavariate betavariate vonmisesvariate binomialvariate "
            "paretovariate weibullvariate getstate setstate getrandbits randbytes").split():
     globals()[_n] = getattr(_inst, _n)

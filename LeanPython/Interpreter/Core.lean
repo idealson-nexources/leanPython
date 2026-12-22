@@ -16,9 +16,13 @@ def reset (path : Array String) (argv : List String) : BaseIO Unit := do
   recLimit.set 1000
   curFrame.set none
   reprStack.set #[]
-  allClasses.set #[]
   let lib ← embedded.get
   let nat ← natives.get
+  -- Library modules stay loaded, so `__subclasses__` must keep finding their classes.
+  allClasses.set (← (← allClasses.get).filterM fun c => do
+    let .cls r := c | return false
+    let some (.str m) := (← rdDict (← rdCls r).ns).getStr? "__module__" | return false
+    return lib.contains m || nat.contains m)
   modDict sysModules fun d => Dict.ofStrs (d.items.toList.filterMap fun (k, v) => match k with
     | .str s => if s == "builtins" || nat.contains s || lib.contains s then some (s, v) else none
     | _ => none)
@@ -43,7 +47,7 @@ def dirOfFile (p : String) : String :=
   let d := ((System.FilePath.mk p).parent.map (·.toString)).getD "."
   if d.isEmpty then "." else d
 
-/-- Interpret a Python source string, returning the lines it printed or the error that
+/-- Interpret a Python source string, returning the lines it printed (each with its newline) or the error that
 stopped it (`"TypeError: …"`). With `filePath`, its directory is searched for imports. -/
 def interpret (source : String) (filePath : Option String := none) : IO (Except String (List String)) := do
   reset (filePath.map dirOfFile).toArray [filePath.getD ""]
@@ -60,8 +64,9 @@ def interpret (source : String) (filePath : Option String := none) : IO (Except 
     | .error _ => return .error "unprintable exception"
 where
   lines (s : String) : List String :=
-    let l := s.splitOn "\n"
-    if l.getLast? == some "" then l.dropLast else l
+    match (s.splitOn "\n").reverse with
+    | last :: init => (init.map (· ++ "\n")).reverse ++ (if last.isEmpty then [] else [last])
+    | [] => []
 
 /-- Source and file name of the module that `-m name` runs. -/
 def findModule (name : String) : IO (Option (String × String)) := do

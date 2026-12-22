@@ -156,8 +156,8 @@ def caught (e : Value) : BaseIO Unit := do
     let same := sameFrame new old
     if !(tb.isEmpty && same) then
       let items := (if same then new.pop else new) ++ old
-      let r ← mkU (Dict.ofStrs [("frames", .tuple items), ("tb_lineno", .int (← curLine.get)), ("tb_next", .none)])
-      modDict d (·.setStr "__traceback__" (.obj objectT r .unbound))
+      let r ← mkU (Dict.ofStrs [("frames", .tuple items)])
+      modDict d (·.setStr "__traceback__" (.obj tracebackT r .unbound))
 
 /-- Does exception `e` match the evaluated `except` clause? -/
 partial def excMatches (e t : Value) : M Bool := do

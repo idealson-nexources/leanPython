@@ -247,6 +247,34 @@ class _Network:
         for i in range(self.network_address._ip, self.broadcast_address._ip + 1, step):
             yield type(self)((i, p))
 
+    def supernet(self, prefixlen_diff=1, new_prefix=None):
+        if new_prefix is not None:
+            if new_prefix > self.prefixlen:
+                raise ValueError("new prefix must be shorter")
+            prefixlen_diff = self.prefixlen - new_prefix
+        if self.prefixlen == 0:
+            return self
+        p = self.prefixlen - prefixlen_diff
+        if p < 0:
+            raise ValueError(f"current prefixlen is {self.prefixlen}, cannot have a prefixlen_diff of {prefixlen_diff}")
+        return type(self)((self.network_address._ip, p), strict=False)
+
+    def supernet_of(self, o):
+        return o.subnet_of(self)
+
+    def address_exclude(self, o):
+        if not o.subnet_of(self):
+            raise ValueError(f"{o} not contained in {self}")
+        s = self
+        while s != o:
+            a, b = s.subnets()
+            yield b if o.subnet_of(a) else a
+            s = a if o.subnet_of(a) else b
+
+    with_netmask = property(lambda s: f"{s.network_address}/{s.netmask}")
+    with_hostmask = property(lambda s: f"{s.network_address}/{s.hostmask}")
+    max_prefixlen = property(lambda s: s._address_class.max_prefixlen)
+
     def overlaps(self, o):
         return self.network_address in o or o.network_address in self
 
@@ -283,6 +311,71 @@ class IPv4Network(_Network):
 
 class IPv6Network(_Network):
     _address_class = IPv6Address
+
+
+def _interface(A, N):
+    class Interface(A):
+        __slots__ = ("network",)
+
+        def __init__(self, address):
+            if isinstance(address, tuple):
+                a, p = address
+            else:
+                a, _, p = str(address).partition("/") if not isinstance(address, (int, bytes)) else (address, "", "")
+            A.__init__(self, a)
+            self.network = N(f"{A(a)}/{p}" if p != "" else str(A(a)), strict=False)
+
+        ip = property(lambda s: A(s._ip))
+        netmask = property(lambda s: s.network.netmask)
+        hostmask = property(lambda s: s.network.hostmask)
+        with_prefixlen = property(lambda s: str(s))
+        with_netmask = property(lambda s: f"{s.ip}/{s.netmask}")
+
+        def __str__(self):
+            return f"{A.__str__(self)}/{self.network.prefixlen}"
+
+        def __eq__(self, o):
+            return isinstance(o, Interface) and (self._ip, self.network) == (o._ip, o.network)
+
+        def __hash__(self):
+            return hash((self._ip, self.network))
+    Interface.__name__ = Interface.__qualname__ = A.__name__.replace("Address", "Interface")
+    return Interface
+
+
+IPv4Interface, IPv6Interface = _interface(IPv4Address, IPv4Network), _interface(IPv6Address, IPv6Network)
+
+
+def ip_interface(address):
+    for c in (IPv4Interface, IPv6Interface):
+        try:
+            return c(address)
+        except (AddressValueError, NetmaskValueError):
+            pass
+    raise ValueError(f"{address!r} does not appear to be an IPv4 or IPv6 interface")
+
+
+def summarize_address_range(first, last):
+    if first > last:
+        raise ValueError("last IP address must be greater than first")
+    N, n = (IPv4Network, 32) if first.version == 4 else (IPv6Network, 128)
+    a, b = first._ip, last._ip
+    while a <= b:
+        k = min((a & -a).bit_length() - 1 if a else n, (b - a + 1).bit_length() - 1)
+        yield N((a, n - k))
+        a += 1 << k
+
+
+def collapse_addresses(addresses):
+    xs = sorted((ip_network(str(x)) for x in addresses), key=lambda x: (x.network_address, x.prefixlen))
+    out = []
+    for x in xs:
+        if out and x.subnet_of(out[-1]):
+            continue
+        out.append(x)
+        while len(out) > 1 and out[-1].prefixlen == out[-2].prefixlen and out[-1].supernet() == out[-2].supernet():
+            out[-2:] = [out[-1].supernet()]
+    return iter(out)
 
 
 IPv4Address._net = functools.lru_cache(None)(IPv4Network)

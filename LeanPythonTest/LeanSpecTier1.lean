@@ -25,7 +25,7 @@ m = MyModel()
 print(m.x)
 print(m.y)
 "
-  "type\ntype\n10\nhello\n"
+  "ModelMetaclass\nModelMetaclass\n10\nhello\n"
 
 -- Test D: StrictBaseModel ConfigDict inheritance (frozen + extra=forbid)
 #eval assertLeanSpec
@@ -68,4 +68,4 @@ print(type(SSZModel).__name__)
 # SSZModel should have __len__ from the class definition
 print(hasattr(SSZModel, '__len__'))
 "
-  "type\ntype\nTrue\n"
+  "ABCMeta\nModelMetaclass\nTrue\n"

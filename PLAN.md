@@ -1,5 +1,10 @@
 # LeanPython: Python Interpreter in Lean4
 
+> **Status.** All phases below are implemented, on an engine that differs from the one this plan
+> describes: `LeanPython/VM/` (AST compiled to an IR, then evaluated) with a library written mostly in
+> Python (`PythonLib/src/`). See `CLAUDE.md` for the current structure and `README.md` for the known
+> limitations. The rest of this document is kept for its analysis of leanSpec and its history.
+
 ## Vision
 
 Build a drop-in Python 3.12 interpreter written in Lean4, with the primary goal of
@@ -779,7 +784,7 @@ For non-deterministic tests, structural equivalence is checked.
 | 8a | Pydantic: foundation | Done (BaseModel, ConfigDict, model_copy, model_dump, model_fields, frozen, inheritance) |
 | 8b | Pydantic: validators, serializers, core_schema | Done (field_validator, model_validator before/after, field_serializer, model_serializer, pydantic_core.core_schema module, evalCoreSchema engine, validator inheritance) |
 | 8c | Pydantic: advanced features for leanSpec | Done (extra="forbid" enforcement, alias_generator/to_camel, populate_by_name, model_dump by_alias, ConfigDict MRO inheritance, __get_pydantic_core_schema__ hook, validate_default/arbitrary_types_allowed parsing) |
-| 8d-e | Pydantic: remaining advanced features | Not started |
+| 8d-e | Pydantic: remaining advanced features | Done (validation engine in `PythonLib/src/pydantic_core`) |
 | 9a | leanSpec: types | Done (built-in type subclassing, BaseUint/BaseBytes/Boolean, Container serialize/deserialize, SSZVector/SSZList, BaseBitvector encode/decode round-trip, BaseBitlist with delimiter bit encode/decode, BaseByteList variable-length byte list, f-string support, Pydantic model_fields introspection) |
 | 9b | leanSpec: SSZ merkleization | Done (functools.singledispatch with .register, bytes slicing, hash_nodes/pack_bytes/merkleize/mix_in_length pipeline, pack_bits, hash_tree_root for BaseUint/Boolean/BaseBytes/BaseByteList/BaseBitvector/BaseBitlist/SSZVector/SSZList/Container via singledispatch, issubclass with tuple, bytes.join) |
 | 9c | leanSpec: consensus containers | Done (Slot/ValidatorIndex Uint64 subclasses with methods, math.isqrt, Checkpoint nested Container, Config/BlockHeader containers, model_copy on nested containers, default field values, SSZList with Container elements composite hash_tree_root, BlockBody/Block nested Container+SSZList, State.generate_genesis classmethod factory, hash_tree_root verified byte-for-byte, process_slots/process_block_header/process_block pipeline, full process_attestations with dict comprehension+enumerate, vote tracking, supermajority justification, finalization advance, sorted Bytes32 keys, del dict keys, AggregatedAttestation/AttestationData/AggregationBits containers) |
@@ -789,7 +794,8 @@ For non-deterministic tests, structural equivalence is checked.
 | 9g | Match/case (structural pattern matching) | Done (MatchPattern AST with matchValue/matchClass/matchWildcard/matchCapture/matchOr, soft-keyword parser with attempt-based backtracking, interpreter pattern matching with isinstance + attribute extraction, class/value/wildcard/capture/guard patterns, real leanSpec XMSS encode_tweak test with match/case) |
 | 9h | leanSpec: subspecs E2E (ssz+koalabear+containers) | Done (real leanSpec subspecs files: koalabear/field.py Fp arithmetic, ssz/constants+utils+pack+merkleization+hash.py full hash_tree_root via singledispatch with 13 type handlers, chain/config.py constants, containers/slot.py+checkpoint.py+config.py; interpreter: memoryview/frozenset/complex builtins, bytes.__getitem__ slice support for subclass instances) |
 | 9i | leanSpec: full consensus containers E2E | Done (real leanSpec containers: validator.py ValidatorIndex/Validator, attestation/aggregation\_bits.py AggregationBits from/to\_validator\_indices, attestation/attestation.py AttestationData/AggregatedAttestation/aggregate\_by\_data, block/block.py Block/BlockBody/BlockHeader, state/types.py JustifiedSlots/Validators/HistoricalBlockHashes, state/state.py full State with generate\_genesis/process\_slots/process\_block\_header/process\_attestations/state\_transition two-pass; XMSS stub modules for lean\_multisig\_py avoidance; interpreter: \_\_bases\_\_ on class objects, \_\_class\_getitem\_\_ returns class with \_\_pydantic\_generic\_metadata\_\_ for SSZList[T] element type inference, slice builtin + isinstance(x, slice)) |
-| 10 | Async runtime (optional) | Not started |
+| 10 | Async runtime (optional) | Done (event loop in `PythonLib/src/asyncio.py`; networking only within one process) |
+| 11 | leanSpec: its own test suite | Done (same results as CPython; tests needing `lean_multisig_py` fail in both) |
 
 ---
 

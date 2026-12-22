@@ -129,6 +129,9 @@ def excTree : List (String × String) :=
    ("ResourceWarning", "Warning"), ("PendingDeprecationWarning", "Warning"), ("SyntaxWarning", "Warning"),
    ("ImportWarning", "Warning"), ("UnicodeWarning", "Warning"), ("BytesWarning", "Warning")]
 
+initialize tracebackT : Value ← mkType "traceback" (some objectT)
+initialize frameT : Value ← mkType "frame" (some objectT)
+initialize codeT : Value ← mkType "code" (some objectT)
 initialize baseExcT : Value ← mkType "BaseException" (some objectT)
 initialize excTypes : Std.HashMap String Value ← do
   let mut m : Std.HashMap String Value := {}
@@ -348,6 +351,7 @@ partial def clsAttr (r : U) (name : String) : M (Option Value) := do
   let ma ← lookupMro mt name
   if let some m := ma then
     if ← isDataDescr m then return some (← bind m self mt)
+  if name == "__name__" then return some (.str cd.name)
   if let some a ← lookupMro self name then
     match a with
     | .staticm f => return some f
@@ -359,7 +363,6 @@ partial def clsAttr (r : U) (name : String) : M (Option Value) := do
       | none => return some a
     | _ => if !(name == "__doc__" || name == "__module__" || name == "__qualname__") then return some a
   match name with
-  | "__name__" => return some (.str cd.name)
   | "__qualname__" => return some (((← rdDict cd.ns).getStr? name).getD (.str cd.name))
   | "__module__" => return some (((← rdDict cd.ns).getStr? name).getD (.str "builtins"))
   | "__doc__" => return some (((← rdDict cd.ns).getStr? name).getD .none)

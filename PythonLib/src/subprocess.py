@@ -15,7 +15,7 @@ class CalledProcessError(SubprocessError):
     stdout = property(lambda s: s.output)
 
     def __str__(self):
-        return f"Command {self.cmd!r} returned non-zero exit status {self.returncode}."
+        return f"Command '{self.cmd}' returned non-zero exit status {self.returncode}."
 
 
 class TimeoutExpired(SubprocessError):

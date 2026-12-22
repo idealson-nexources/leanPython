@@ -571,6 +571,34 @@ class verify:
         return e
 
 
+def _is_single_bit(n):
+    return n != 0 and n & (n - 1) == 0
+
+
+def global_enum_repr(self):
+    m = self.__class__.__module__.rsplit(".", 1)[-1]
+    return f"{m}.{self._name_}"
+
+
+def global_flag_repr(self):
+    m = self.__class__.__module__.rsplit(".", 1)[-1]
+    n = self.__class__.__name__
+    if self._name_ is None:
+        return f"{m}.{n}({self._value_})"
+    if _is_single_bit(self._value_):
+        return f"{m}.{self._name_}"
+    if self._boundary_ is not FlagBoundary.KEEP:
+        return "|".join(f"{m}.{x}" for x in self._name_.split("|"))
+    return "|".join(x if x[0].isdigit() else f"{m}.{x}" for x in self._name_.split("|"))
+
+
+def global_str(self):
+    return f"{self.__class__.__name__}({self._value_!r})" if self._name_ is None else self._name_
+
+
 def global_enum(cls, update_str=False):
+    type.__setattr__(cls, "__repr__", global_flag_repr if issubclass(cls, Flag) else global_enum_repr)
+    if not issubclass(cls, ReprEnum) or update_str:
+        type.__setattr__(cls, "__str__", global_str)
     _sys.modules[cls.__module__].__dict__.update(cls._member_map_)
     return cls

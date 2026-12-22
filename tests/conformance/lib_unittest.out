@@ -1,0 +1,657 @@
+--- x
++++ y
+@@ -1,4 +1,4 @@
++zero
+ one
+-two
+-three
++tree
+ four
+@@ -8,2 +8,3 @@
+ eight
+-nine
++nine!
++ten
+
+*** x
+--- y
+***************
+*** 1,4 ****
+  one
+! two
+! three
+  four
+--- 1,4 ----
++ zero
+  one
+! tree
+  four
+***************
+*** 8,9 ****
+  eight
+! nine
+--- 8,10 ----
+  eight
+! nine!
+! ten
+
++ zero
+  one
+- two
+- three
+?  -
++ tree
+  four
+  five
+  six
+  seven
+  eight
+- nine
++ nine!
+?     +
++ ten
+
+True
+['apple', 'ape']
+(0.717948717948718, 0.7692307692307693, [('equal', 0, 8, 0, 8), ('insert', 8, 8, 8, 17), ('equal', 8, 14, 17, 23), ('delete', 14, 16, 23, 23)], [Match(a=0, b=0, size=8), Match(a=8, b=17, size=6), Match(a=16, b=23, size=0)])
+Match(a=1, b=0, size=4)
+'@functools.lru_cache\ndef g(x,\n      y=2):\n    "doc"\n\n    if x:\n        return y\n    # tail\n    return 0\n'
+'class CC(object):\n    def m(self): return 1\n\n    z = lambda q: q\n'
+'    def m(self): return 1\n'
+22
+TypeError module, class, method, function, traceback, frame, or code object was expected, got builtin_function_or_method
+tdc
+cc
+======================================================================
+ERROR: test_cleanup (__main__.A.test_cleanup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 64, in <lambda>
+    def test_cleanup(self): self.addCleanup(lambda:1/0)
+ZeroDivisionError: division by zero
+
+======================================================================
+ERROR: test_err (__main__.A.test_err)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 63, in test_err
+    def test_err(self): {}["k"]
+KeyError: 'k'
+
+======================================================================
+ERROR: setUpClass (__main__.C)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 70, in setUpClass
+    def setUpClass(cls): raise RuntimeError("no")
+RuntimeError: no
+
+======================================================================
+FAIL: test_almost (__main__.A.test_almost)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 53, in test_almost
+    def test_almost(self): self.assertAlmostEqual(1.0,1.1)
+AssertionError: 1.0 != 1.1 within 7 places (0.10000000000000009 difference)
+
+======================================================================
+FAIL: test_count (__main__.A.test_count)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 51, in test_count
+    def test_count(self): self.assertCountEqual([1,1,2],[1,2,2])
+AssertionError: Element counts were not equal:
+First has 2, Second has 1:  1
+First has 1, Second has 2:  2
+
+======================================================================
+FAIL: test_dict (__main__.A.test_dict)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 36, in test_dict
+    def test_dict(self): self.assertEqual({"a":1,"b":[1,2]},{"a":1,"b":[1,3]})
+AssertionError: {'a': 1, 'b': [1, 2]} != {'a': 1, 'b': [1, 3]}
+- {'a': 1, 'b': [1, 2]}
+?                   ^
+
++ {'a': 1, 'b': [1, 3]}
+?                   ^
+
+
+======================================================================
+FAIL: test_in (__main__.A.test_in)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 52, in test_in
+    def test_in(self): self.assertIn(5,[1,2])
+AssertionError: 5 not found in [1, 2]
+
+======================================================================
+FAIL: test_int (__main__.A.test_int)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 42, in test_int
+    def test_int(self): self.assertEqual(1,2,"msg")
+AssertionError: 1 != 2 : msg
+
+======================================================================
+FAIL: test_len (__main__.A.test_len)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 40, in test_len
+    def test_len(self): self.assertEqual([1,2],[1,2,3])
+AssertionError: Lists differ: [1, 2] != [1, 2, 3]
+
+Second list contains 1 additional elements.
+First extra element 2:
+3
+
+- [1, 2]
++ [1, 2, 3]
+?      +++
+
+
+======================================================================
+FAIL: test_multi (__main__.A.test_multi)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 38, in test_multi
+    def test_multi(self): self.assertEqual("a\nb\nc\n","a\nx\nc\n")
+AssertionError: 'a\nb\nc\n' != 'a\nx\nc\n'
+  a
+- b
++ x
+  c
+
+
+======================================================================
+FAIL: test_raises2 (__main__.A.test_raises2)
+----------------------------------------------------------------------
+ValueError: invalid literal for int() with base 10: 'z'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "FILE", line 50, in test_raises2
+    def test_raises2(self): self.assertRaisesRegex(ValueError,"nope",int,"z")
+AssertionError: "nope" does not match "invalid literal for int() with base 10: 'z'"
+
+======================================================================
+FAIL: test_set (__main__.A.test_set)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 39, in test_set
+    def test_set(self): self.assertEqual({1,2},{2,3})
+AssertionError: Items in the first set but not the second:
+1
+Items in the second set but not the first:
+3
+
+======================================================================
+FAIL: test_str (__main__.A.test_str)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 37, in test_str
+    def test_str(self): self.assertEqual("hello world","hello wurld")
+AssertionError: 'hello world' != 'hello wurld'
+- hello world
+?        ^
++ hello wurld
+?        ^
+
+
+======================================================================
+FAIL: test_sub (__main__.A.test_sub) [m] (i=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 62, in test_sub
+    with self.subTest("m",i=i): self.assertNotEqual(i%2,0)
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_sub (__main__.A.test_sub) [m] (i=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 62, in test_sub
+    with self.subTest("m",i=i): self.assertNotEqual(i%2,0)
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_tup (__main__.A.test_tup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 41, in test_tup
+    def test_tup(self): self.assertTupleEqual((1,),(1,2),"why")
+AssertionError: Tuples differ: (1,) != (1, 2)
+
+Second tuple contains 1 additional elements.
+First extra element 1:
+2
+
+- (1,)
++ (1, 2)
+?    ++
+ : why
+
+======================================================================
+FAIL: test_warns (__main__.A.test_warns)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 49, in test_warns
+    with self.assertRaises(KeyError): pass
+AssertionError: KeyError not raised
+
+======================================================================
+UNEXPECTED SUCCESS: test_us (__main__.A.test_us)
+----------------------------------------------------------------------
+Ran 22 tests in Xs
+
+FAILED (failures=14, errors=3, skipped=2, expected failures=1, unexpected successes=1)
+
+<unittest.runner.TextTestResult run=22 errors=3 failures=14>
+tdc
+cc
+.FEFFEFFF.FFFsFFFFuFxsE.
+======================================================================
+ERROR: test_cleanup (__main__.A.test_cleanup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 64, in <lambda>
+    def test_cleanup(self): self.addCleanup(lambda:1/0)
+ZeroDivisionError: division by zero
+
+======================================================================
+ERROR: test_err (__main__.A.test_err)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 63, in test_err
+    def test_err(self): {}["k"]
+KeyError: 'k'
+
+======================================================================
+ERROR: setUpClass (__main__.C)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 70, in setUpClass
+    def setUpClass(cls): raise RuntimeError("no")
+RuntimeError: no
+
+======================================================================
+FAIL: test_almost (__main__.A.test_almost)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 53, in test_almost
+    def test_almost(self): self.assertAlmostEqual(1.0,1.1)
+AssertionError: 1.0 != 1.1 within 7 places (0.10000000000000009 difference)
+
+======================================================================
+FAIL: test_count (__main__.A.test_count)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 51, in test_count
+    def test_count(self): self.assertCountEqual([1,1,2],[1,2,2])
+AssertionError: Element counts were not equal:
+First has 2, Second has 1:  1
+First has 1, Second has 2:  2
+
+======================================================================
+FAIL: test_dict (__main__.A.test_dict)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 36, in test_dict
+    def test_dict(self): self.assertEqual({"a":1,"b":[1,2]},{"a":1,"b":[1,3]})
+AssertionError: {'a': 1, 'b': [1, 2]} != {'a': 1, 'b': [1, 3]}
+- {'a': 1, 'b': [1, 2]}
+?                   ^
+
++ {'a': 1, 'b': [1, 3]}
+?                   ^
+
+
+======================================================================
+FAIL: test_in (__main__.A.test_in)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 52, in test_in
+    def test_in(self): self.assertIn(5,[1,2])
+AssertionError: 5 not found in [1, 2]
+
+======================================================================
+FAIL: test_int (__main__.A.test_int)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 42, in test_int
+    def test_int(self): self.assertEqual(1,2,"msg")
+AssertionError: 1 != 2 : msg
+
+======================================================================
+FAIL: test_len (__main__.A.test_len)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 40, in test_len
+    def test_len(self): self.assertEqual([1,2],[1,2,3])
+AssertionError: Lists differ: [1, 2] != [1, 2, 3]
+
+Second list contains 1 additional elements.
+First extra element 2:
+3
+
+- [1, 2]
++ [1, 2, 3]
+?      +++
+
+
+======================================================================
+FAIL: test_multi (__main__.A.test_multi)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 38, in test_multi
+    def test_multi(self): self.assertEqual("a\nb\nc\n","a\nx\nc\n")
+AssertionError: 'a\nb\nc\n' != 'a\nx\nc\n'
+  a
+- b
++ x
+  c
+
+
+======================================================================
+FAIL: test_raises2 (__main__.A.test_raises2)
+----------------------------------------------------------------------
+ValueError: invalid literal for int() with base 10: 'z'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "FILE", line 50, in test_raises2
+    def test_raises2(self): self.assertRaisesRegex(ValueError,"nope",int,"z")
+AssertionError: "nope" does not match "invalid literal for int() with base 10: 'z'"
+
+======================================================================
+FAIL: test_set (__main__.A.test_set)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 39, in test_set
+    def test_set(self): self.assertEqual({1,2},{2,3})
+AssertionError: Items in the first set but not the second:
+1
+Items in the second set but not the first:
+3
+
+======================================================================
+FAIL: test_str (__main__.A.test_str)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 37, in test_str
+    def test_str(self): self.assertEqual("hello world","hello wurld")
+AssertionError: 'hello world' != 'hello wurld'
+- hello world
+?        ^
++ hello wurld
+?        ^
+
+
+======================================================================
+FAIL: test_sub (__main__.A.test_sub) [m] (i=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 62, in test_sub
+    with self.subTest("m",i=i): self.assertNotEqual(i%2,0)
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_sub (__main__.A.test_sub) [m] (i=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 62, in test_sub
+    with self.subTest("m",i=i): self.assertNotEqual(i%2,0)
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_tup (__main__.A.test_tup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 41, in test_tup
+    def test_tup(self): self.assertTupleEqual((1,),(1,2),"why")
+AssertionError: Tuples differ: (1,) != (1, 2)
+
+Second tuple contains 1 additional elements.
+First extra element 1:
+2
+
+- (1,)
++ (1, 2)
+?    ++
+ : why
+
+======================================================================
+FAIL: test_warns (__main__.A.test_warns)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 49, in test_warns
+    with self.assertRaises(KeyError): pass
+AssertionError: KeyError not raised
+
+======================================================================
+UNEXPECTED SUCCESS: test_us (__main__.A.test_us)
+----------------------------------------------------------------------
+Ran 22 tests in Xs
+
+FAILED (failures=14, errors=3, skipped=2, expected failures=1, unexpected successes=1)
+
+<unittest.runner.TextTestResult run=22 errors=3 failures=14>
+tdc
+cc
+test_a (__main__.A.test_a)
+short doc ... ok
+test_almost (__main__.A.test_almost) ... FAIL
+test_cleanup (__main__.A.test_cleanup) ... ERROR
+test_count (__main__.A.test_count) ... FAIL
+test_dict (__main__.A.test_dict) ... FAIL
+test_err (__main__.A.test_err) ... ERROR
+test_in (__main__.A.test_in) ... FAIL
+test_int (__main__.A.test_int) ... FAIL
+test_len (__main__.A.test_len) ... FAIL
+test_logs (__main__.A.test_logs) ... ok
+test_multi (__main__.A.test_multi) ... FAIL
+test_raises2 (__main__.A.test_raises2) ... FAIL
+test_set (__main__.A.test_set) ... FAIL
+test_sk (__main__.A.test_sk) ... skipped 'nah'
+test_str (__main__.A.test_str) ... FAIL
+test_sub (__main__.A.test_sub) ... 
+  test_sub (__main__.A.test_sub) [m] (i=0) ... FAIL
+  test_sub (__main__.A.test_sub) [m] (i=2) ... FAIL
+test_tup (__main__.A.test_tup) ... FAIL
+test_us (__main__.A.test_us) ... unexpected success
+test_warns (__main__.A.test_warns) ... FAIL
+test_xf (__main__.A.test_xf) ... expected failure
+test_x (__main__.B.test_x) ... skipped 'cls'
+setUpClass (__main__.C) ... ERROR
+test_as (__main__.D.test_as) ... ok
+
+======================================================================
+ERROR: test_cleanup (__main__.A.test_cleanup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 64, in <lambda>
+    def test_cleanup(self): self.addCleanup(lambda:1/0)
+ZeroDivisionError: division by zero
+
+======================================================================
+ERROR: test_err (__main__.A.test_err)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 63, in test_err
+    def test_err(self): {}["k"]
+KeyError: 'k'
+
+======================================================================
+ERROR: setUpClass (__main__.C)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 70, in setUpClass
+    def setUpClass(cls): raise RuntimeError("no")
+RuntimeError: no
+
+======================================================================
+FAIL: test_almost (__main__.A.test_almost)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 53, in test_almost
+    def test_almost(self): self.assertAlmostEqual(1.0,1.1)
+AssertionError: 1.0 != 1.1 within 7 places (0.10000000000000009 difference)
+
+======================================================================
+FAIL: test_count (__main__.A.test_count)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 51, in test_count
+    def test_count(self): self.assertCountEqual([1,1,2],[1,2,2])
+AssertionError: Element counts were not equal:
+First has 2, Second has 1:  1
+First has 1, Second has 2:  2
+
+======================================================================
+FAIL: test_dict (__main__.A.test_dict)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 36, in test_dict
+    def test_dict(self): self.assertEqual({"a":1,"b":[1,2]},{"a":1,"b":[1,3]})
+AssertionError: {'a': 1, 'b': [1, 2]} != {'a': 1, 'b': [1, 3]}
+- {'a': 1, 'b': [1, 2]}
+?                   ^
+
++ {'a': 1, 'b': [1, 3]}
+?                   ^
+
+
+======================================================================
+FAIL: test_in (__main__.A.test_in)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 52, in test_in
+    def test_in(self): self.assertIn(5,[1,2])
+AssertionError: 5 not found in [1, 2]
+
+======================================================================
+FAIL: test_int (__main__.A.test_int)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 42, in test_int
+    def test_int(self): self.assertEqual(1,2,"msg")
+AssertionError: 1 != 2 : msg
+
+======================================================================
+FAIL: test_len (__main__.A.test_len)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 40, in test_len
+    def test_len(self): self.assertEqual([1,2],[1,2,3])
+AssertionError: Lists differ: [1, 2] != [1, 2, 3]
+
+Second list contains 1 additional elements.
+First extra element 2:
+3
+
+- [1, 2]
++ [1, 2, 3]
+?      +++
+
+
+======================================================================
+FAIL: test_multi (__main__.A.test_multi)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 38, in test_multi
+    def test_multi(self): self.assertEqual("a\nb\nc\n","a\nx\nc\n")
+AssertionError: 'a\nb\nc\n' != 'a\nx\nc\n'
+  a
+- b
++ x
+  c
+
+
+======================================================================
+FAIL: test_raises2 (__main__.A.test_raises2)
+----------------------------------------------------------------------
+ValueError: invalid literal for int() with base 10: 'z'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "FILE", line 50, in test_raises2
+    def test_raises2(self): self.assertRaisesRegex(ValueError,"nope",int,"z")
+AssertionError: "nope" does not match "invalid literal for int() with base 10: 'z'"
+
+======================================================================
+FAIL: test_set (__main__.A.test_set)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 39, in test_set
+    def test_set(self): self.assertEqual({1,2},{2,3})
+AssertionError: Items in the first set but not the second:
+1
+Items in the second set but not the first:
+3
+
+======================================================================
+FAIL: test_str (__main__.A.test_str)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 37, in test_str
+    def test_str(self): self.assertEqual("hello world","hello wurld")
+AssertionError: 'hello world' != 'hello wurld'
+- hello world
+?        ^
++ hello wurld
+?        ^
+
+
+======================================================================
+FAIL: test_sub (__main__.A.test_sub) [m] (i=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 62, in test_sub
+    with self.subTest("m",i=i): self.assertNotEqual(i%2,0)
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_sub (__main__.A.test_sub) [m] (i=2)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 62, in test_sub
+    with self.subTest("m",i=i): self.assertNotEqual(i%2,0)
+AssertionError: 0 == 0
+
+======================================================================
+FAIL: test_tup (__main__.A.test_tup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 41, in test_tup
+    def test_tup(self): self.assertTupleEqual((1,),(1,2),"why")
+AssertionError: Tuples differ: (1,) != (1, 2)
+
+Second tuple contains 1 additional elements.
+First extra element 1:
+2
+
+- (1,)
++ (1, 2)
+?    ++
+ : why
+
+======================================================================
+FAIL: test_warns (__main__.A.test_warns)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "FILE", line 49, in test_warns
+    with self.assertRaises(KeyError): pass
+AssertionError: KeyError not raised
+
+======================================================================
+UNEXPECTED SUCCESS: test_us (__main__.A.test_us)
+----------------------------------------------------------------------
+Ran 22 tests in Xs
+
+FAILED (failures=14, errors=3, skipped=2, expected failures=1, unexpected successes=1)
+
+<unittest.runner.TextTestResult run=22 errors=3 failures=14>

@@ -62,8 +62,8 @@ private def assertPyError (source errSubstr : String) : IO Unit := do
 -- Float arithmetic
 -- ============================================================
 
-#eval assertPy "print(1.5 + 2.5)\n" "4.000000\n"
-#eval assertPy "print(10 / 3)\n" "3.333333\n"
+#eval assertPy "print(1.5 + 2.5)\n" "4.0\n"
+#eval assertPy "print(10 / 3)\n" "3.3333333333333335\n"
 
 -- ============================================================
 -- String operations
@@ -621,22 +621,22 @@ private def assertPyError (source errSubstr : String) : IO Unit := do
 #eval assertPy "class C:\n    __slots__ = ('x', 'y')\nc = C()\nc.x = 1\nc.y = 2\nprint(c.x)\nprint(c.y)\n" "1\n2\n"
 
 -- @dataclass basic: auto __init__ and __repr__
-#eval assertPy "@dataclass\nclass Point:\n    x: int\n    y: int\np = Point(3, 4)\nprint(p.x)\nprint(p.y)\n" "3\n4\n"
+#eval assertPy "from dataclasses import dataclass\n@dataclass\nclass Point:\n    x: int\n    y: int\np = Point(3, 4)\nprint(p.x)\nprint(p.y)\n" "3\n4\n"
 
 -- @dataclass __eq__
-#eval assertPy "@dataclass\nclass Point:\n    x: int\n    y: int\nprint(Point(1, 2) == Point(1, 2))\nprint(Point(1, 2) == Point(1, 3))\n" "True\nFalse\n"
+#eval assertPy "from dataclasses import dataclass\n@dataclass\nclass Point:\n    x: int\n    y: int\nprint(Point(1, 2) == Point(1, 2))\nprint(Point(1, 2) == Point(1, 3))\n" "True\nFalse\n"
 
 -- @dataclass __repr__
-#eval assertPy "@dataclass\nclass Point:\n    x: int\n    y: int\nprint(repr(Point(3, 4)))\n" "Point(x=3, y=4)\n"
+#eval assertPy "from dataclasses import dataclass\n@dataclass\nclass Point:\n    x: int\n    y: int\nprint(repr(Point(3, 4)))\n" "Point(x=3, y=4)\n"
 
 -- @dataclass(frozen=True)
-#eval assertPyError "@dataclass(frozen=True)\nclass Frozen:\n    x: int\nf = Frozen(5)\nf.x = 10\n" "cannot assign"
+#eval assertPyError "from dataclasses import dataclass\n@dataclass(frozen=True)\nclass Frozen:\n    x: int\nf = Frozen(5)\nf.x = 10\n" "cannot assign"
 
 -- @dataclass with default values
-#eval assertPy "@dataclass\nclass Config:\n    x: int = 10\n    y: int = 20\nc = Config()\nprint(c.x)\nprint(c.y)\n" "10\n20\n"
+#eval assertPy "from dataclasses import dataclass\n@dataclass\nclass Config:\n    x: int = 10\n    y: int = 20\nc = Config()\nprint(c.x)\nprint(c.y)\n" "10\n20\n"
 
 -- @dataclass with partial defaults
-#eval assertPy "@dataclass\nclass Config:\n    x: int\n    y: int = 99\nc = Config(1)\nprint(c.x)\nprint(c.y)\n" "1\n99\n"
+#eval assertPy "from dataclasses import dataclass\n@dataclass\nclass Config:\n    x: int\n    y: int = 99\nc = Config(1)\nprint(c.x)\nprint(c.y)\n" "1\n99\n"
 
 -- ============================================================
 -- Match/Case (structural pattern matching)

@@ -81,7 +81,11 @@ def which(cmd, mode=1, path=None):
 
 
 def get_terminal_size(fallback=(80, 24)):
-    return os.get_terminal_size()
+    try:
+        c, r = int(os.environ.get("COLUMNS", 0)), int(os.environ.get("LINES", 0))
+    except ValueError:
+        c = r = 0
+    return os.terminal_size((c if c > 0 else fallback[0], r if r > 0 else fallback[1]))
 
 
 def disk_usage(path):
