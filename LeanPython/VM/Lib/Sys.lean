@@ -321,7 +321,7 @@ def initSys (path : Array String) : M Unit := do
   let lst (xs : Array String) : BaseIO Value := mkList (xs.map .str)
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys" n sig g
   let none1 (x : M Unit) : M Value := do x; return .none
-  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "leanpython"), ("cache_tag", .str "leanpython-312"), ("version", vi), ("hexversion", hexv), ("_multiarch", .str "x86_64-linux-gnu")])) .unbound
+  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "leanpython"), ("cache_tag", .str "leanpython-312-2"), ("version", vi), ("hexversion", hexv), ("_multiarch", .str "x86_64-linux-gnu")])) .unbound
   let excepthook ← f "excepthook" "exctype, value, traceback, /" fun a => do
     if !(a[1]!.prim matches .exc _) then
       toStderr s!"TypeError: print_exception(): Exception expected for value, {← typeName a[1]!} found\n"

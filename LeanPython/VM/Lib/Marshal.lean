@@ -1,5 +1,6 @@
 /- `marshal` and `_imp`. -/
 import LeanPython.VM.Lib.Sys
+import LeanPython.VM.Bytecode.CodeType
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -12,10 +13,92 @@ structure MW where
   out : ByteArray := .empty
   version : Nat := 4
   refs : Std.HashMap String Nat := {}
+  /-- Within a code object: how often each object is referred to (see `codeRefs`). -/
+  counts : Option (Std.HashMap String Nat) := none
 
 def MW.byte (w : MW) (c : Char) : MW := { w with out := w.out.push c.toNat.toUInt8 }
 def MW.raw (w : MW) (b : ByteArray) : MW := { w with out := w.out ++ b }
 def MW.long (w : MW) (n : Int) : MW := w.raw (Ffi.leBytes n 4)
+
+/-- Does CPython intern this string when it is a constant? -/
+def nameLike (s : String) : Bool := s.length ≤ 1 && s.toList.all (·.toNat < 256) || s.toList.all fun c => c.isAlphanum || c == '_'
+
+/-- Identity of a constant as the compiler of CPython merges them. -/
+partial def constKey (v : Value) : M String := do
+  match v with
+  | .none => return "N"
+  | .bool b => return if b then "T" else "F"
+  | .ellipsis => return "."
+  | .int n => return s!"i{n}"
+  | .float f => return s!"f{f.toBits}"
+  | .complex a b => return s!"c{a.toBits},{b.toBits}"
+  | .str s => return s!"s{s.length}:{s}"
+  | .bytes b => return s!"b{b.data}"
+  | .tuple xs =>
+    let mut s := "("
+    for x in xs do s := s ++ (← constKey x) ++ ","
+    return s ++ ")"
+  | .fset _ =>
+    let ks ← (← toArr v).mapM constKey
+    return "{" ++ String.intercalate "," (ks.qsort (· < ·)).toList ++ "}"
+  | v => return s!"o{idOf v}"
+
+/-- Objects that always exist, so that they never have only one reference. -/
+def lasting : Value → Bool
+  | .int n => -5 ≤ n && n ≤ 256
+  | .str s => s.length ≤ 1 && s.toList.all fun c => c.toNat < 256
+  | .bytes b => b.size ≤ 1
+  | .tuple xs => xs.isEmpty
+  | _ => false
+
+/-- The parts of a code object that are objects, in the order `marshal` writes them; the line number comes before the last two. -/
+def codeParts (c : Code) (r : Raw) : Array Value :=
+  #[.bytes r.code, .tuple r.consts, .tuple (r.names.map .str), .tuple (r.locals.map (.str ·.1)), .bytes ⟨r.locals.map (·.2.toUInt8)⟩
+    , .str c.info.file, .str c.info.name, .str c.info.qual, .bytes r.lines, .bytes r.excs]
+
+/-- Count the references to each object below a code object. The compiler merges equal constants, names, tables of
+locations and of exceptions of a module. -/
+partial def codeRefs (v : Value) (m : Std.HashMap String Nat) : M (Std.HashMap String Nat) := do
+  let r ← Bytecode.rawOf v
+  let c ← codeOf v
+  let parts := codeParts c r
+  let mut m := m
+  for h : i in [0:parts.size] do
+    -- those have no other owner, or are always written as names
+    if i == 0 || i == 4 || i == 6 then continue
+    if i == 7 && !r.consts.any (fun | .str s => s == c.info.qual | _ => false) then continue
+    m ← count parts[i] m
+    -- the caller of the compiler holds the file name too
+    if i == 5 then m ← count parts[i] m
+  return m
+where
+  count (v : Value) (m : Std.HashMap String Nat) : M (Std.HashMap String Nat) := do
+    let k ← constKey v
+    let n := m.getD k 0
+    let mut m := m.insert k (n + 1)
+    if n > 0 then return m
+    if isCode v then return ← codeRefs v m
+    match v with
+    | .tuple xs => for x in xs do m ← count x m
+    | .fset _ => for x in ← toArr v do m ← count x m
+    | _ => pure ()
+    return m
+
+/-- An interned string. -/
+def wname (w : MW) (s : String) : M MW := do
+  let key := "I" ++ s
+  let mut w := w
+  let mut fl : UInt8 := 0
+  if w.version ≥ 3 then
+    if let some (i : Nat) := w.refs[key]? then return (w.byte 'r').long (i : Int)
+    w := { w with refs := w.refs.insert key w.refs.size }
+    fl := 0x80
+  let tag (c : Char) : MW := { w with out := w.out.push (c.toNat.toUInt8 ||| fl) }
+  if w.version ≥ 4 && s.utf8ByteSize == s.length then
+    if s.length < 256 then return ((tag 'Z').raw ⟨#[s.length.toUInt8]⟩).raw s.toUTF8
+    return ((tag 'A').long s.length).raw s.toUTF8
+  let b ← encodeS s "utf-8" "surrogatepass"
+  return ((tag (if w.version ≥ 3 then 't' else 'u')).long b.size).raw b
 
 partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
   if lvl ≥ 2000 then valueError "object too deeply nested to marshal"
@@ -23,43 +106,44 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
   | .none => return w.byte 'N'
   | .bool b => return w.byte (if b then 'T' else 'F')
   | .ellipsis => return w.byte '.'
-  | .int n =>
-    if -0x80000000 ≤ n && n ≤ 0x7FFFFFFF then return (w.byte 'i').long n
-    let mut ds := #[]
-    let mut m := n.natAbs
-    while m > 0 do
-      ds := ds.push (m % 32768)
-      m := m / 32768
-    let mut w := (w.byte 'l').long (if n < 0 then -(ds.size : Int) else ds.size)
-    for (d : Nat) in ds do w := w.raw (Ffi.leBytes d 2)
-    return w
-  | .float f =>
-    if w.version > 1 then return (w.byte 'g').raw (Ffi.leBytes f.toBits.toNat 8)
-    let s := (← reprV v).toUTF8
-    return ((w.byte 'f').raw ⟨#[s.size.toUInt8]⟩).raw s
-  | .complex a b =>
-    if w.version > 1 then return ((w.byte 'y').raw (Ffi.leBytes a.toBits.toNat 8)).raw (Ffi.leBytes b.toBits.toNat 8)
-    let mut w := w.byte 'x'
-    for f in [a, b] do
-      let s := (← reprV (.float f)).toUTF8
-      w := (w.raw ⟨#[s.size.toUInt8]⟩).raw s
-    return w
   | _ =>
   if isCls v (excT "StopIteration") then return w.byte 'S'
+  if let .str s := v then if nameLike s then return ← wname w s
   -- objects met before are written as references
-  let key := match v with
-    | .str s => "s" ++ s
-    | .tuple #[] => "t"
-    | v => s!"{idOf v}"
+  let key ← match v with
+    | .int _ | .float _ | .complex .. | .str _ | .bytes _ | .tuple _ | .fset _ => if w.counts.isSome || !(v matches .fset _) then constKey v else pure s!"o{idOf v}"
+    | v => pure s!"o{idOf v}"
   let mut w := w
   let mut fl : UInt8 := 0
-  if w.version ≥ 3 && !(v matches .tuple #[]) then
+  let single := match w.counts with | some m => m.getD key 1 ≤ 1 && !lasting v | none => false
+  if w.version ≥ 3 && !single then
     if let some (i : Nat) := w.refs[key]? then return (w.byte 'r').long (i : Int)
     w := { w with refs := w.refs.insert key w.refs.size }
     fl := 0x80
   let tag (w : MW) (c : Char) : MW := { w with out := w.out.push (c.toNat.toUInt8 ||| fl) }
   let items (w : MW) (xs : Array Value) : M MW := xs.foldlM (fun w x => mdump w x (lvl + 1)) w
   match v with
+  | .int n =>
+    if -0x80000000 ≤ n && n ≤ 0x7FFFFFFF then return (tag w 'i').long n
+    let mut ds := #[]
+    let mut m := n.natAbs
+    while m > 0 do
+      ds := ds.push (m % 32768)
+      m := m / 32768
+    let mut o := (tag w 'l').long (if n < 0 then -(ds.size : Int) else ds.size)
+    for (d : Nat) in ds do o := o.raw (Ffi.leBytes d 2)
+    return o
+  | .float f =>
+    if w.version > 1 then return (tag w 'g').raw (Ffi.leBytes f.toBits.toNat 8)
+    let s := (← reprV v).toUTF8
+    return ((tag w 'f').raw ⟨#[s.size.toUInt8]⟩).raw s
+  | .complex a b =>
+    if w.version > 1 then return ((tag w 'y').raw (Ffi.leBytes a.toBits.toNat 8)).raw (Ffi.leBytes b.toBits.toNat 8)
+    let mut o := tag w 'x'
+    for f in [a, b] do
+      let s := (← reprV (.float f)).toUTF8
+      o := (o.raw ⟨#[s.size.toUInt8]⟩).raw s
+    return o
   | .str s =>
     if w.version ≥ 4 && s.utf8ByteSize == s.length then
       if s.length < 256 then return ((tag w 'z').raw ⟨#[s.length.toUInt8]⟩).raw s.toUTF8
@@ -83,11 +167,45 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
   | _ =>
     if isCode v then
       let c ← codeOf v
-      let some o := c.info.origin | valueError "unmarshallable object"
-      let b (x : Bool) : Value := .int (if x then 1 else 0)
-      let mut more : Array Value := #[]
-      if let some t := o.tree then more := #[← t]
-      return ← mdump (tag w 'c') (.tuple (#[.str o.src, .str c.info.file, .int o.mode, .int o.optimize, b o.topAwait, b o.annotations, b o.barry, .int c.info.no] ++ more)) (lvl + 1)
+      let r ← Bytecode.rawOf v
+      let outer := w.counts
+      if outer.isNone then w := { w with counts := some (← codeRefs v {}) }
+      let i := c.info
+      w := tag w 'c'
+      for n in [i.npos, i.nposonly, i.nkw, r.stack, i.flags] do w := w.long (n : Int)
+      let parts := codeParts c r
+      -- `co_code` is made for the occasion and kept by the code object
+      w := (w.byte (if w.version ≥ 3 then Char.ofNat 0xF3 else 's')).long r.code.size |>.raw r.code
+      if w.version ≥ 3 then w := { w with refs := w.refs.insert s!"code {idOf v}" w.refs.size }
+      for h : k in [1:parts.size] do
+        if k == 8 then w := w.long (i.line : Int)
+        let alone : Std.HashMap String Nat := {}
+        w ← match k, parts[k] with
+          | 2, v@(.tuple xs) | 3, v@(.tuple xs) => do
+            let key ← constKey v
+            let old := w.refs[key]?
+            if old.isSome then mdump w v (lvl + 1) else
+              -- the tuple as such, then its names
+              let shared := (w.counts.getD {}).getD key 1 > 1 || xs.isEmpty
+              let mut o := w
+              if w.version ≥ 3 && shared then o := { o with refs := o.refs.insert key o.refs.size }
+              let high : UInt8 := if w.version ≥ 3 && shared then 0x80 else 0
+              o := if w.version ≥ 4 && xs.size < 256 then (o.raw ⟨#[41 ||| high, xs.size.toUInt8]⟩) else (o.raw ⟨#[40 ||| high]⟩).long xs.size
+              for x in xs do if let .str s := x then o ← wname o s
+              pure o
+          | 4, v => if r.locals.isEmpty then mdump w v (lvl + 1) else do
+            let counts := w.counts
+            pure { ← mdump { w with counts := some alone, version := min w.version 2 } v (lvl + 1) with counts, version := w.version }
+          | 6, .str s => wname w s
+          | 7, v@(.str s) => do
+            if s == i.name then wname w s
+            else if r.consts.any fun | .str t => s == t | _ => false then mdump w v (lvl + 1)
+            else do
+              -- a string of its own
+              let o ← mdump { version := w.version, counts := some alone } (.str (s ++ "")) (lvl + 1)
+              pure (w.raw o.out)
+          | _, v => mdump w v (lvl + 1)
+      return { w with counts := outer }
     match ← bytesOf? v with
     | some b => return ((tag w 's').long b.size).raw b
     | none => valueError "unmarshallable object"
@@ -99,27 +217,27 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
 structure MR where
   take : Nat → M ByteArray
   refs : Cell (Array Value)
-  /-- Modules compiled again, by source and file. -/
-  codes : Cell (List (String × String × Array Code))
 
-def recompile (r : MR) (o : Origin) (file : String) (no : Nat) : M Value := do
-  let known ← r.codes.get
-  let cs ← match (if o.tree.isSome then [] else known).find? fun (s, f, _) => s == o.src && f == file with
-    | some (_, _, cs) => pure cs
-    | none => do
-      let box ← mkCell #[]
-      let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
-      let tree ← match o.tree with
-        | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad marshal data (syntax tree)"
-        | none => parseSrc o.src file mode (barry := o.barry)
-      discard <| compileAst tree o.src
-        { file, optimize := o.optimize, interactive := mode == .single, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, origin := some o, codes := some box }
-      let cs ← box.get
-      if o.tree.isNone then r.codes.modify ((o.src, file, cs) :: ·)
-      pure cs
-  match cs.find? (·.info.no == no) with
+/-- The code object `no` of a source compiled again for another file. -/
+def recompile (o : Origin) (file : String) (no : Nat) : M Value := do
+  let box ← mkCell #[]
+  let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
+  let tree ← match o.tree with
+    | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
+    | none => parseSrc o.src file mode (barry := o.barry)
+  discard <| compileAst tree o.src
+    { file, optimize := o.optimize, interactive := mode == .single, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, origin := some o, codes := some box }
+  match (← box.get).find? (·.info.no == no) with
   | some c => return c.self
-  | none => valueError "bad marshal data (unknown code object)"
+  | none => valueError "unknown code object"
+
+/-- Code without a source, for another file. -/
+partial def moved (c : Code) (old new : String) : M Code := do
+  if c.info.file != old then return c
+  let some r := c.info.raw | return c
+  let consts ← r.consts.mapM fun v => do if isCode v then return (← moved (← codeOf v) old new).self else return v
+  let r := { r with consts }
+  codeOf (← Bytecode.build { c.info with file := new } r none)
 
 partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
   let bad {α : Type} (m : String) : M α := valueError s!"bad marshal data ({m})"
@@ -226,11 +344,33 @@ partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
     fill i (.fset (← mkU s))
   | 'c' =>
     let i ← reserve
-    match ← mload r (lvl + 1) with
-    | .tuple xs =>
-      let #[.str src, .str file, .int mode, .int opt, .int ta, .int an, .int ba, .int no] := xs.extract 0 8 | bad "code object of another implementation"
-      fill i (← recompile r { src, tree := xs[8]?.map pure, mode := mode.toNat, optimize := opt.toNat, topAwait := ta != 0, annotations := an != 0, barry := ba != 0 } file no.toNat)
-    | _ => bad "code object of another implementation"
+    let nat : M Nat := do
+      let n ← long
+      if n < 0 then bad "code"
+      return n.toNat
+    let npos ← nat
+    let nposonly ← nat
+    let nkw ← nat
+    let stack ← nat
+    let flags ← nat
+    let bs : M ByteArray := do match ← item "code object" with | .bytes b => return b | _ => bad "code"
+    let str : M String := do match ← item "code object" with | .str s => return s | _ => bad "code"
+    let tup : M (Array Value) := do match ← item "code object" with | .tuple xs => return xs | _ => bad "code"
+    let strs : M (Array String) := do (← tup).mapM fun | .str s => return s | _ => bad "code"
+    let code ← bs
+    let consts ← tup
+    let names ← strs
+    let vars ← strs
+    let kinds ← bs
+    if vars.size != kinds.size then bad "code"
+    let file ← str
+    let name ← str
+    let qual ← str
+    let line ← nat
+    let lines ← bs
+    let excs ← bs
+    fill i (← Bytecode.build { name, qual, file, line, npos, nposonly, nkw, flags, hasVar := flags &&& 4 != 0, hasKw := flags &&& 8 != 0 }
+      { code, lines, excs, consts, names, stack, locals := vars.zip (kinds.data.map (·.toNat)) } none)
   | 'r' =>
     let n ← long
     let refs ← r.refs.get
@@ -240,7 +380,7 @@ partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
   | _ => bad "unknown type code"
 
 def mloadTop (take : Nat → M ByteArray) : M Value := do
-  let v ← mload { take, refs := ← mkCell #[], codes := ← mkCell [] }
+  let v ← mload { take, refs := ← mkCell #[] }
   if v matches .dummy then typeError "NULL object in marshal data for object"
   return v
 def mloadBytes (b : ByteArray) : M Value := do
@@ -414,9 +554,10 @@ def initMarshal : BaseIO Unit := do
         let file ← name a[1]!
         let c ← codeOf a[0]!
         if c.info.file != file then
-          if let some o := c.info.origin then
-            let v ← recompile { take := fun _ => pure .empty, refs := ← mkCell #[], codes := ← mkCell [] } o file c.info.no
-            if let (.obj _ _ (.opq u), .obj _ _ (.opq w)) := (a[0]!, v) then (u.ref Code).set (← (w.ref Code).get)
+          let v ← match c.info.origin with
+            | some o => recompile o file c.info.no
+            | none => pure (← moved c c.info.file file).self
+          if let (.obj _ _ (.opq u), .obj _ _ (.opq w)) := (a[0]!, v) then (u.ref Code).set (← (w.ref Code).get)
         return .none,
       ← f "source_hash" "key, source" fun a => do
         let some b ← bytesOf? a[1]! | typeError s!"a bytes-like object is required, not '{← typeName a[1]!}'"

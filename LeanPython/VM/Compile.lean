@@ -463,7 +463,7 @@ def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
 def qualOf (name : String) : CM String := do
   let us : List CUnit := (← getSt).units
   let us : List CUnit := match us with
-    | u :: r => if u.kind == .params then r else u :: r
+    | u :: r => if u.kind == .params || u.kind == .bound then r else u :: r
     | [] => []
   match us with
   | [] => return name
@@ -471,7 +471,7 @@ def qualOf (name : String) : CM String := do
     if u.kind == .module then return name
     let s ← steOf u.ste
     if scopeBits (s.syms[Symtab.mangleIn u.priv s name]?.getD 0) == sGlobalExp then return name
-    return if u.kind.isFn && s.comp == 0 then s!"{u.qual}.<locals>.{name}" else s!"{u.qual}.{name}"
+    return if u.kind.isFn && u.kind != .params && u.kind != .bound && s.comp == 0 then s!"{u.qual}.<locals>.{name}" else s!"{u.qual}.{name}"
 
 def argList (a : Arguments) : List Arg := a.posOnlyArgs ++ a.args ++ a.kwOnlyArgs ++ a.varArg.toList ++ a.kwArg.toList
 

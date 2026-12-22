@@ -1071,8 +1071,10 @@ where
       | none => attrError n
     let kind := match v with | .iter k _ => k | _ => ""
     -- finding the function may run code that uses the iterator
+    let mut found := none
     if !((← (r.ref Iter).get) matches .map .. | .filter .. | .zip .. | .enum ..) then
-      discard <| b (if kind == "list_reverseiterator" || kind == "reversed" then "reversed" else "iter")
+      found := some (← b (if kind == "list_reverseiterator" || kind == "reversed" then "reversed" else "iter"))
+    let b (n : String) : M Value := do match found with | some f => return f | none => b n
     let it (x : Value) (i : Option Int) : M Value := do
       return .tuple (#[← b "iter", .tuple #[x]] ++ (match i with | some i => #[.int i] | none => #[]))
     match ← (r.ref Iter).get with
@@ -1278,7 +1280,7 @@ def initCode : BaseIO Unit := do
     match f.gen, f.back with
     | .none, some b => frameObj b
     | _, _ => return .none
-  fget "f_lineno" (fun f => do let p ← framePos f; return .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
+  fget "f_lineno" (fun f => do let p ← framePos f; return if p == 0 && f.code.info.raw.isSome then .none else .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
   fget "f_lasti" (fun f => do let p ← framePos f; if p == 0 then return .int (-1) else return .int (2 * (← posIndex f.code.self p)))
   let slot (n : String) (d : Value) := fget n (fun f => return ((← rdDict (← frameDict f)).getStr? n).getD d) (some fun f x => do
     modDict (← frameDict f) (·.setStr n (if x matches .unbound then .none else x)))
@@ -1315,7 +1317,9 @@ def initCode : BaseIO Unit := do
     let l := (← index (argOr a kw 4 "tb_lineno" .none)).toNat
     mkObj tracebackT (.opq (← mkU ({ frame := ← frameOf fv, pos := packPos l l 0 0, next := nx, lasti := some lasti } : TbData)))
   regGet tracebackT "tb_frame" (fun v => do frameObj (← (← tbOf v).get).frame) none true
-  regGet tracebackT "tb_lineno" fun v => return .int (posLine (← (← tbOf v).get).pos)
+  regGet tracebackT "tb_lineno" fun v => do
+    let l := posLine (← (← tbOf v).get).pos
+    return if l == 0 then .none else .int l
   regGet tracebackT "tb_lasti" (fun v => do let d ← (← tbOf v).get; if let some i := d.lasti then return .int i else return .int (2 * (← posIndex d.frame.code.self d.pos))) none true
   regGet tracebackT "tb_next" (fun v => return (← (← tbOf v).get).next) (some fun v x => do
     if x matches .unbound then typeError "can't delete tb_next attribute"

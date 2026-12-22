@@ -258,6 +258,7 @@ def traceLeave (fr : Frame) (v : Value) (kind : String := "") : M Unit := do
   if !(p matches .none) then discard <| traceCall fr p "return" v
 /-- Tell the trace function of a new line; `again`: also if it is the same one, after a jump back. -/
 def traceLine (fr : Frame) (p : Nat) (again : Bool := false) : M Unit := do
+  if p == 0 then return
   if !(← tracing.get) then return
   let own := !((← traceFn.get) matches .none)
   let told ← Mon.wants Mon.line
@@ -911,7 +912,7 @@ def deadFrame (fr : Frame) : BaseIO Frame := return { fr with locals := ← mkCe
 
 /-- Must something run if a generator suspended here is dropped? -/
 def needsClose (stack : List K) : Bool := stack.any fun
-  | .with_ .. | .try_ .. | .fin _ => true
+  | .with_ .. | .try_ .. | .fin _ | .code _ _ true => true
   | _ => false
 
 /-- Whether `match` takes an object for a sequence (1) or a mapping (2). -/
@@ -1251,6 +1252,67 @@ def importAttr (md : Value) (n : String) : M Value := do
     else s!"cannot import name {strRepr n} from {strRepr mn} ({ft})"
   throw (← mkExcF (excT "ImportError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str mn), ("path", path), ("name_from", .str n)]))
 
+/-- `from … import *` -/
+def starNames (md : Value) (bindTo : String → Value → M Unit) : M Unit := do
+  let bad {α : Type} (what : String) (v : Value) : M α := do
+    let n ← match ← tryAttr md "__name__" with | some (.str s) => pure s | _ => typeError "module __name__ must be a string"
+    typeError s!"{if what == "a" then s!"Item in {n}.__all__" else s!"Key in {n}.__dict__"} must be str, not {← typeName v}"
+  let names ← match ← tryAttr md "__all__" with
+    | some a => (← toArr a).mapM fun | .str s => pure s | v => bad "a" v
+    | none => do
+      let some d ← tryAttr md "__dict__" | raise "ImportError" "from-import-* object has no __dict__ and no __all__"
+      let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun | .str s => pure s | v => bad "k" v
+      pure (ks.filter fun s => !s.startsWith "_")
+  for n in names do bindTo n (← getattr md n)
+
+/-- Values of `keys` in the mapping `v`, for a `match` statement. -/
+def mapValues (v : Value) (keys : Array Value) : M (Option (Array Value)) := do
+  let mut vals := #[]
+  let miss ← mkObj objectT .unbound
+  for h : i in [0:keys.size] do
+    let k := keys[i]
+    if ← (keys.extract 0 i).anyM (eqv k ·) then valueError s!"mapping pattern checks duplicate key ({← reprV k})"
+    let x ← match v with
+      | .dict r => pure ((← dictGet? (← rdDict r) k).getD miss)
+      | _ => callMeth v "get" #[k, miss]
+    if x.is miss then return none
+    vals := vals.push x
+  return some vals
+
+/-- Attributes of `v` for the pattern `c(…)` with `npos` positional patterns and those called `names`. -/
+def classAttrs (v c : Value) (npos : Nat) (names : Array String) : M (Option (Array Value)) := do
+  if !(c matches .cls _) then typeError "called match pattern must be a class"
+  if !(← isInstance v c) then return none
+  let mut attrs := #[]
+  let mut seen : Array String := #[]
+  if npos > 0 then
+    let ma ← tryAttr c "__match_args__"
+    let ma ← match ma with
+      | some (.tuple a) => pure (some a)
+      | some o => typeError s!"{← clsName c}.__match_args__ must be a tuple (got {← typeName o})"
+      | none => pure none
+    let selfOk ← if ma.isSome then pure false else
+      [intT, boolT, floatT, strT, bytesT, bytearrayT, listT, tupleT, dictT, setT, fsetT].anyM (isSubclassRaw c ·)
+    let allowed := if selfOk then 1 else (ma.getD #[]).size
+    if npos > allowed then
+      typeError s!"{← clsName c}() accepts {allowed} positional sub-pattern{if allowed == 1 then "" else "s"} ({npos} given)"
+    if selfOk then attrs := attrs.push v
+    else
+      for x in (ma.getD #[]).extract 0 npos do
+        let .str n := x | typeError s!"__match_args__ elements must be strings (got {← typeName x})"
+        if seen.contains n then typeError s!"{← clsName c}() got multiple sub-patterns for attribute {strRepr n}"
+        seen := seen.push n
+        match ← tryAttr v n with
+        | some x => attrs := attrs.push x
+        | none => return none
+  for n in names do
+    if seen.contains n then typeError s!"{← clsName c}() got multiple sub-patterns for attribute {strRepr n}"
+    seen := seen.push n
+    match ← tryAttr v n with
+    | some x => attrs := attrs.push x
+    | none => return none
+  return some attrs
+
 inductive Next where
   | go (stack : List K) (flow : Except Value Flow)
   | stop (s : Step)
@@ -1268,6 +1330,9 @@ inductive LightStep where
   | same (l : Light)
   | step (n : Next)
 instance : Inhabited LightStep := ⟨.same .no⟩
+
+/-- Runs bytecode: the frame, the suspended machine if there is one, how it is resumed. -/
+initialize codeHook : Cell (Frame → Option U → Except Value Flow → M Next) ← mkCell fun _ _ _ => raise "NotImplementedError" "bytecode"
 
 /-- Errors while a generator advances a construct unwind from `under`. -/
 @[inline] def guarded (fr : Frame) (under : List K) (x : M Next) : M Next := do
@@ -1804,15 +1869,18 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
       pure (match nsv.prim with | .dict r => r | _ => globals, nsv)
   let locals ← mkLocals i #[] caps
   let fr' : Frame := { locals := ← mkCell locals, globals, ns := some ns, code, back := ← curFrame.get, callPos := p, nsObj, builtins }
-  discard <| (runBody fr')
-  let cell := (← fr'.locals.get)[0]?.getD .none
+  let r ← runBody fr'
+  -- bytecode returns the cell, after storing it in the namespace
+  let hasClass := i.hasClass || r matches .cell _
+  let first := (← fr'.locals.get)[0]?.getD .none
+  let cell := if r matches .cell _ then r else first
   if i.hasClass then
     if nsObj matches .unbound then modDict ns (·.setStr "__classcell__" (cellV cell)) else setitem nsObj (.str "__classcell__") (cellV cell)
   if changed then
     if nsObj matches .unbound then modDict ns (·.setStr "__orig_bases__" (.tuple orig)) else setitem nsObj (.str "__orig_bases__") (.tuple orig)
   let c ← if isCls mt typeT then newClass mt name bs ns kwv
     else callKw mt #[.str name, .tuple bs, nsv] kwv
-  if i.hasClass then
+  if hasClass then
     if let .cell u := cell then
       if c matches .cls _ then
         match ← (u.ref Value).get with
@@ -2218,22 +2286,17 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     return .next
   | .importStar m level => do
     let md ← doImport fr m (.tuple #[.str "*"]) level
-    let bad {α : Type} (what : String) (v : Value) : M α := do
-      let n ← match ← tryAttr md "__name__" with | some (.str s) => pure s | _ => typeError "module __name__ must be a string"
-      typeError s!"{if what == "a" then s!"Item in {n}.__all__" else s!"Key in {n}.__dict__"} must be str, not {← typeName v}"
-    let names ← match ← tryAttr md "__all__" with
-      | some a => (← toArr a).mapM fun | .str s => pure s | v => bad "a" v
-      | none => do
-        let some d ← tryAttr md "__dict__" | raise "ImportError" "from-import-* object has no __dict__ and no __all__"
-        let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun | .str s => pure s | v => bad "k" v
-        pure (ks.filter fun s => !s.startsWith "_")
-    for n in names do assign fr (.name n) (← getattr md n)
+    starNames md fun n v => assign fr (.name n) v
     return .next
   | .match_ e cs => do
     match ← findCase fr (← eval fr e) cs with
     | some b => execBlock fr b
     | none => return .next
   | .yield_ .. | .yieldFrom .. => raise "SystemError" "yield outside a generator"
+  | .run _ => match ← (← codeHook.get) fr none (.ok .next) with
+    | .stop (.done (.ok v)) => return .ret v
+    | .stop (.done (.error e)) => throw e
+    | _ => raise "SystemError" "yield outside a generator"
   | _ => exec fr s
 
 /-- `__import__`, unless the program replaced it. -/
@@ -2312,6 +2375,7 @@ partial def execStar (fr : @& Frame) (hs : Array H) (e : Value) : M Flow := do
         if ← attending then attendIn fr p
         curPos.set p
         let t ← match ty with | some t => eval fr t | none => pure baseExcT
+        curPos.set p
         let (hit, other) ← matchStar fr rest t
         rest := other
         if ← attending then monTo fr Mon.branch (if hit matches .none then p else Mon.first body p)
@@ -2397,16 +2461,7 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
     if !isD then return false
     if ks.size > 0 then if (← pyLen v) < ks.size then return false
     let keys ← ks.mapM (eval fr ·)
-    let mut vals := #[]
-    let miss ← mkObj objectT .unbound
-    for h : i in [0:keys.size] do
-      let k := keys[i]
-      if ← (keys.extract 0 i).anyM (eqv k ·) then valueError s!"mapping pattern checks duplicate key ({← reprV k})"
-      let x ← match v with
-        | .dict r => pure ((← dictGet? (← rdDict r) k).getD miss)
-        | _ => callMeth v "get" #[k, miss]
-      if x.is miss then return false
-      vals := vals.push x
+    let some vals ← mapValues v keys | return false
     for h : i in [0:ps.size] do if !(← matchP fr binds ps[i] vals[i]!) then return false
     if let some t := rest then
       let mut d := Dict.empty
@@ -2417,36 +2472,7 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
     return true
   | .cls c pos names pats => do
     let c ← eval fr c
-    if !(c matches .cls _) then typeError "called match pattern must be a class"
-    if !(← isInstance v c) then return false
-    let mut attrs := #[]
-    let mut seen : Array String := #[]
-    if !pos.isEmpty then
-      let ma ← tryAttr c "__match_args__"
-      let ma ← match ma with
-        | some (.tuple a) => pure (some a)
-        | some o => typeError s!"{← clsName c}.__match_args__ must be a tuple (got {← typeName o})"
-        | none => pure none
-      let selfOk ← if ma.isSome then pure false else
-        [intT, boolT, floatT, strT, bytesT, bytearrayT, listT, tupleT, dictT, setT, fsetT].anyM (isSubclassRaw c ·)
-      let allowed := if selfOk then 1 else (ma.getD #[]).size
-      if pos.size > allowed then
-        typeError s!"{← clsName c}() accepts {allowed} positional sub-pattern{if allowed == 1 then "" else "s"} ({pos.size} given)"
-      if selfOk then attrs := attrs.push v
-      else
-        for x in (ma.getD #[]).extract 0 pos.size do
-          let .str n := x | typeError s!"__match_args__ elements must be strings (got {← typeName x})"
-          if seen.contains n then typeError s!"{← clsName c}() got multiple sub-patterns for attribute {strRepr n}"
-          seen := seen.push n
-          match ← tryAttr v n with
-          | some x => attrs := attrs.push x
-          | none => return false
-    for n in names do
-      if seen.contains n then typeError s!"{← clsName c}() got multiple sub-patterns for attribute {strRepr n}"
-      seen := seen.push n
-      match ← tryAttr v n with
-      | some x => attrs := attrs.push x
-      | none => return false
+    let some attrs ← classAttrs v c pos.size names | return false
     let all := pos ++ pats
     for h : i in [0:all.size] do if !(← matchP fr binds all[i] attrs[i]!) then return false
     return true
@@ -2724,7 +2750,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
   match step with
   | .yield v stack target sub =>
     markPos fr gpos
-    let exc := if stack.any (fun | .handler .. | .star .. => true | _ => false) then inner else .none
+    let exc := if stack.any (fun | .handler .. | .star .. | .code _ true _ => true | _ => false) then inner else .none
     let owner ← if needsClose stack || kind == .agen && !((← (r.ref GenState).get).finalizer matches .none) || (← tracing.get) then do
         let st' : GenState := { ← (r.ref GenState).get with status := .suspended, stack, target, sub, exc, pos := gpos, owner := none }
         some <$> (do mkOwner (← mkU (Value.gen (match kind with | .coro => 1 | .agen => 2 | _ => 0) (← mkU { st' with guard := none }))))
@@ -2792,6 +2818,7 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
             curPos.set p
           let plain : M Next := return .go rest (.ok (← exec fr ss[i]))
           match ss[i] with
+          | .run _ => (← codeHook.get) fr none flow
           | .yield_ t e =>
             let v ← eval fr e
             curPos.set p
@@ -2945,6 +2972,7 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
             if ← attending then attendIn fr p
             curPos.set p
             let t ← match ty with | some t => eval fr t | none => pure baseExcT
+            curPos.set p
             let (hit, other) ← matchStar fr rest t
             if hit matches .none then return .go (.star x hs (i + 1) other raised saved none :: ks) (.ok .next)
             curExc.set hit
@@ -2963,6 +2991,7 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
         let saved ← enterHandler x
         return .go (.block f 0 :: .handler saved none :: .after flow :: ks) (.ok .next)
       | _ => return .go (.block f 0 :: .after flow :: ks) (.ok .next)
+    | .code m .. => (← codeHook.get) fr (some m) flow
     | .after f => match flow with
       | .ok .next =>
         if let .error e := f then if ← tracing.get then try monReraise fr e true catch _ => pure ()

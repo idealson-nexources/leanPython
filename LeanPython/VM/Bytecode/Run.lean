@@ -1,0 +1,753 @@
+/- Runs the bytecode of CPython 3.12 for code objects that have no source: read by `marshal`, made by `types.CodeType`
+or changed by `replace` (after Python/bytecodes.c). An opcode without a meaning here raises. -/
+import LeanPython.VM.Builtins
+import LeanPython.VM.Bytecode.Assemble
+set_option autoImplicit false
+
+namespace LeanPython.VM.Bytecode
+open LeanPython.AST (BinOp CmpOp UnaryOp)
+
+-- ============================================================
+-- Location and exception tables
+-- ============================================================
+
+/-- Run of code units with the same location. -/
+structure Run where
+  units : Nat
+  /-- Last line given, also for code without a location. -/
+  line : Int
+  loc : Loc
+
+def runs (t : ByteArray) (first : Int) : Array Run := Id.run do
+  let mut out := #[]
+  let mut line := first
+  let mut i := 0
+  let varint (i : Nat) : Nat × Nat := Id.run do
+    let mut i := i
+    let mut n := 0
+    let mut sh := 0
+    while i < t.size do
+      let b := t.get! i
+      n := n + ((b &&& 63).toNat <<< sh)
+      sh := sh + 6
+      i := i + 1
+      if b &&& 64 == 0 then break
+    return (n, i)
+  let signed (n : Nat) : Int := if n % 2 == 1 then -(n / 2 : Nat) else (n / 2 : Nat)
+  while i < t.size do
+    let b := (t.get! i).toNat
+    let code := (b >>> 3) &&& 15
+    let units := (b &&& 7) + 1
+    i := i + 1
+    if code == 15 then out := out.push { units, line, loc := noLoc }
+    else if code == 14 then
+      let (d, j) := varint i
+      let (e, j) := varint j
+      let (c, j) := varint j
+      let (ec, j) := varint j
+      line := line + signed d
+      i := j
+      out := out.push { units, line, loc := { l := line, el := line + e, c := (c : Int) - 1, ec := (ec : Int) - 1 } }
+    else if code == 13 then
+      let (d, j) := varint i
+      line := line + signed d
+      i := j
+      out := out.push { units, line, loc := { l := line, el := line, c := -1, ec := -1 } }
+    else if code ≥ 10 then
+      line := line + (code - 10 : Nat)
+      if i + 1 < t.size then out := out.push { units, line, loc := { l := line, el := line, c := (t.get! i).toNat, ec := (t.get! (i + 1)).toNat } }
+      i := i + 2
+    else
+      let s := if i < t.size then (t.get! i).toNat else 0
+      let c := code * 8 + s / 16
+      out := out.push { units, line, loc := { l := line, el := line, c, ec := c + s % 16 } }
+      i := i + 1
+  return out
+
+/-- Entry of the exception table, in code units. -/
+structure Handler where
+  start : Nat
+  stop : Nat
+  target : Nat
+  depth : Nat
+  lasti : Bool
+  deriving Inhabited
+
+def handlers (t : ByteArray) : Array Handler := Id.run do
+  let mut nums := #[]
+  let mut n := 0
+  for b in t do
+    n := n * 64 + (b &&& 63).toNat
+    if b &&& 64 == 0 then
+      nums := nums.push n
+      n := 0
+  return (Array.range (nums.size / 4)).map fun k =>
+    let g (j : Nat) : Nat := nums[4 * k + j]!
+    { start := g 0, stop := g 0 + g 1, target := g 2, depth := g 3 / 2, lasti := g 3 % 2 == 1 }
+
+-- ============================================================
+-- Programs
+-- ============================================================
+
+/-- Bytecode made ready to run; every array is indexed by code unit. -/
+structure Prog where
+  ops : ByteArray
+  /-- With what `EXTENDED_ARG` adds. -/
+  args : Array Nat
+  /-- Packed source ranges, 0 without a line. -/
+  pos : Array Nat
+  /-- Does a line begin here? -/
+  starts : Array Bool
+  excs : Array Handler
+  consts : Array Value
+  names : Array Nm
+  /-- Slot for the value sent into a `yield`. -/
+  sent : Nat
+  deriving Inhabited
+
+def prepare (r : Raw) (line : Nat) : Prog := Id.run do
+  let n := r.code.size / 2
+  let mut ops := ByteArray.empty
+  let mut args := Array.mkEmpty n
+  let mut ext := 0
+  let mut skip := 0
+  for i in [0:n] do
+    let op := (r.code.get! (2 * i)).toNat
+    let a := (r.code.get! (2 * i + 1)).toNat
+    ops := ops.push op.toUInt8
+    if skip > 0 then
+      skip := skip - 1
+      args := args.push 0
+    else
+      let arg := ext * 256 + a
+      args := args.push arg
+      if op == Op.EXTENDED_ARG then ext := arg
+      else
+        ext := 0
+        skip := caches op
+  let mut pos := Array.mkEmpty n
+  let mut starts := Array.mkEmpty n
+  let mut last : Int := -1
+  let nat (i : Int) : Nat := i.toNat
+  for q in runs r.lines line do
+    let l := q.loc
+    let p := if l.l < 0 then 0 else if l.c < 0 then packPos (nat l.l) (nat l.el) 0 0 else packPos (nat l.l) (nat l.el) (nat l.c) (nat l.ec)
+    for k in [0:q.units] do
+      pos := pos.push p
+      starts := starts.push (k == 0 && l.l ≥ 0 && l.l != last)
+    last := l.l
+  while pos.size < n do
+    pos := pos.push 0
+    starts := starts.push false
+  -- as `initialize_lines` in Python/instrumentation.c does; lines also begin where jumps and exceptions lead
+  let excs := handlers r.excs
+  let mut i := 0
+  while i < n do
+    let op := (ops.get! i).toNat
+    if [Op.END_ASYNC_FOR, Op.END_FOR, Op.END_SEND, Op.RESUME].contains op then starts := starts.setIfInBounds i false
+    i := i + 1 + (if op == Op.EXTENDED_ARG then 0 else caches op)
+    let a := args[i - 1 - (if op == Op.EXTENDED_ARG then 0 else caches op)]!
+    let to := if [Op.POP_JUMP_IF_FALSE, Op.POP_JUMP_IF_TRUE, Op.POP_JUMP_IF_NONE, Op.POP_JUMP_IF_NOT_NONE, Op.JUMP_FORWARD].contains op then i + a
+      else if op == Op.FOR_ITER || op == Op.SEND then i + a + 1
+      else if op == Op.JUMP_BACKWARD || op == Op.JUMP_BACKWARD_NO_INTERRUPT then i - a
+      else n
+    if pos[to]?.getD 0 != 0 then starts := starts.setIfInBounds to true
+  for h in excs do
+    if pos[h.target]?.getD 0 != 0 && (ops.get! h.target).toNat != Op.END_ASYNC_FOR then starts := starts.setIfInBounds h.target true
+  return { ops, args, pos, starts, excs, consts := r.consts, names := r.names.map .of, sent := r.locals.size }
+
+/-- State of a frame that runs bytecode. In `stack`, `.unbound` stands for NULL and `.cell` for a closure cell. -/
+structure Machine where
+  prog : U
+  stack : Cell (Array Value)
+  /-- Unit being executed. -/
+  pc : Cell Nat
+  /-- Names given by `KW_NAMES` for the next call. -/
+  kw : Cell (Array Value)
+  /-- Exceptions being handled in this frame. -/
+  handling : Cell Nat
+  /-- Where to go on when the delegate of a suspended `yield from` ends. -/
+  sendTo : Cell (Option Nat)
+instance : Nonempty Machine :=
+  let c {α : Type} (a : α) : Cell α := ⟨Classical.choice inferInstance, ⟨a⟩⟩
+  ⟨{ prog := Classical.choice inferInstance, stack := c #[], pc := c 0, kw := c #[], handling := c 0, sendTo := c none }⟩
+
+/-- How a run of instructions ends. -/
+inductive Out where
+  | ret (v : Value)
+  | yield (v : Value) (sub : Option Value)
+instance : Inhabited Out := ⟨.ret .none⟩
+
+namespace Machine
+
+@[inline] def push (m : Machine) (v : Value) : M Unit := m.stack.modify (·.push v)
+@[inline] def pop (m : Machine) : M Value := m.stack.modifyGet fun s => (s.back?.getD .unbound, s.pop)
+/-- The upper `n` values, the lowest first. -/
+@[inline] def popN (m : Machine) (n : Nat) : M (Array Value) := m.stack.modifyGet fun s => (s.extract (s.size - n) s.size, s.shrink (s.size - n))
+/-- The `i`th value from the top, which is the first. -/
+@[inline] def peek (m : Machine) (i : Nat) : M Value := do
+  let s ← m.stack.get
+  return s[s.size - i]?.getD .unbound
+
+end Machine
+
+def cmpOps : Array CmpOp := #[.lt, .ltE, .eq, .notEq, .gt, .gtE]
+def binOps : Array BinOp := #[.add, .bitAnd, .floorDiv, .lShift, .matMult, .mult, .mod, .bitOr, .pow, .rShift, .sub, .div, .bitXor]
+
+/-- `raise v from cause` -/
+def raiseFrom {α : Type} (v : Value) (cause : Option Value) : M α := do
+  let x ← toExc v
+  if let some c := cause then
+    let c ← match c with
+      | .none => pure .none
+      | c => toExc c "exception causes must derive from BaseException"
+    if let .exc r := x.prim then modExc r ({ · with cause := c, suppress := true })
+  setContext x (← curExc.get)
+  throw x
+
+/-- The namespace of the frame, as a value. -/
+def namespaceOf (fr : Frame) : Value := match fr.nsObj with | .unbound => .dict (fr.ns.getD fr.globals) | o => o
+
+/-- An item of a mapping that may lack it. -/
+def itemOr (o k : Value) (els : M Value) : M Value := do
+  match ← (try some <$> getitem o k catch e => if ← isExc e "KeyError" then pure none else throw e) with
+  | some v => return v
+  | none => els
+
+def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := do
+  if !isCode code then typeError "expected code object"
+  let c ← codeOf code
+  let i := c.info
+  let caps := match closure with | .tuple a => a | _ => #[]
+  if caps.size != i.caps.size then raise "NotImplementedError" s!"closure of {i.name}"
+  let ds ← match dflts with | .unbound => pure #[] | .tuple a => pure a | _ => typeError "defaults must be a tuple"
+  let an ← match ann with
+    | .unbound => pure .none
+    | .tuple a => do
+      let mut d := Dict.empty
+      for k in [0:a.size / 2] do d ← dictSet d a[2 * k]! a[2 * k + 1]!
+      pure (.dict (← mkU d))
+    | v => pure v
+  -- a function compiled from source may look names up in the namespace of the class around it
+  let ns ← if !i.useNs then pure none else match fr.nsObj with
+    | .unbound => pure (some (fr.ns.getD fr.globals))
+    | o => some <$> standIn o
+  return .func (← mkU ({ code := c, defaults := ds, kwDefaults := if kwd matches .unbound then .none else kwd, caps := caps.map fun | v@(.obj ..) => (cell? v).elim v .cell | v => v
+                         globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, ann := an, ns, builtins := fr.builtins } : FuncData))
+
+/-- `super()` looks at the variables of the caller. -/
+def superArgs (fr : Frame) : M (Array Value) := do
+  let i := fr.code.info
+  if i.npos == 0 && !i.hasVar then raise "RuntimeError" "super(): no arguments"
+  let self ← rawLoc fr 0
+  if self matches .unbound then raise "RuntimeError" "super(): arg[0] deleted"
+  let some s := i.slotNames.findIdx? (· == "__class__") | raise "RuntimeError" "super(): __class__ cell not found"
+  let cls ← rawLoc fr s
+  if cls matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
+  if !(cls matches .cls _) then raise "RuntimeError" s!"super(): __class__ is not a type ({← typeName cls})"
+  return #[cls, self]
+
+/-- A call; what the stack holds below the arguments is `a`, `b`: a method with its object, or NULL and what is called. -/
+def callOn (fr : Frame) (a b : Value) (args : Array Value) (kw : Kw) : M Value := do
+  let (f, args) := match a with | .unbound => (b, args) | _ => (a, #[b] ++ args)
+  if args.isEmpty && kw.isEmpty && f.is superT then return ← call superT (← superArgs fr)
+  callT fr f args kw
+
+def intrinsic1 (fr : Frame) (k : Nat) (x : Value) : M Value := do
+  match k with
+  | 1 => intrinsic .display #[x]
+  | 2 => do
+    starNames x fun n v => assign fr (.name n) v
+    return .none
+  | 3 => do
+    let kind := fr.code.info.kind
+    let what := match kind with | .coro => "coroutine" | .agen => "async generator" | _ => "generator"
+    let conv ← if ← isExc x "StopIteration" then pure (some "StopIteration")
+      else if kind == .agen && (← isExc x "StopAsyncIteration") then pure (some "StopAsyncIteration") else pure none
+    let some n := conv | return x
+    let y ← mkExc (excT "RuntimeError") #[.str s!"{what} raised {n}"]
+    if let .exc r := y.prim then modExc r ({ · with cause := x, context := x, suppress := true })
+    return y
+  | 4 => return x
+  | 5 => unop .uAdd x
+  | 6 => return .tuple (← toArr x)
+  | 7 => intrinsic .typeVar #[x, .none, .bool false]
+  | 8 => intrinsic .paramSpec #[x]
+  | 9 => intrinsic .typeVarTuple #[x]
+  | 10 => intrinsic .genericBase #[x]
+  | 11 => match x with
+    | .tuple #[n, ps, f] => intrinsic .typeAlias #[n, ps, f]
+    | _ => typeError "bad type alias"
+  | _ => raise "NotImplementedError" s!"CALL_INTRINSIC_1 {k}"
+
+def intrinsic2 (k : Nat) (x y : Value) : M Value := do
+  match k with
+  | 1 => do
+    let xs := (← toArr y).filter fun e => !(e matches .none)
+    return (← finishStar x .none xs).getD .none
+  | 2 => intrinsic .typeVar #[x, y, .bool false]
+  | 3 => intrinsic .typeVar #[x, y, .bool true]
+  | 4 => intrinsic .setParams #[x, y]
+  | _ => raise "NotImplementedError" s!"CALL_INTRINSIC_2 {k}"
+
+/-- Fill what `CALL_FUNCTION_EX` and `DICT_MERGE` give as keywords. -/
+def kwOf (v : Value) : M Kw := do
+  (← mapItems v).mapM fun (k, x) => do
+    let .str s := k.prim | typeError "keywords must be strings"
+    return (s, x)
+
+-- ============================================================
+-- Instructions
+-- ============================================================
+
+/-- Less common instructions, that only change the stack and the frame. -/
+def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
+  let name : M Nm := match p.names[arg]? with | some n => pure n | none => raise "SystemError" "bad name index"
+  match op with
+  | 5 => do -- END_SEND
+    let v ← m.pop
+    discard <| m.pop
+    m.push v
+  | 11 => do m.push (← unop .uSub (← m.pop))
+  | 12 => do m.push (.bool (!(← truthy (← m.pop))))
+  | 15 => do m.push (← unop .invert (← m.pop))
+  | 26 => do -- BINARY_SLICE
+    let a ← m.popN 3
+    m.push (← getitem a[0]! (.slice a[1]! a[2]! .none))
+  | 27 => do -- STORE_SLICE
+    let a ← m.popN 4
+    setitem a[1]! (.slice a[2]! a[3]! .none) a[0]!
+  | 30 => do m.push (.int (← pyLen (← m.peek 1)))
+  | 31 => do -- MATCH_MAPPING
+    let v ← m.peek 1
+    m.push (.bool (← match v with | .dict _ | .mproxy _ => pure true | _ => isSeqMap v 2))
+  | 32 => do -- MATCH_SEQUENCE
+    let v ← m.peek 1
+    m.push (.bool (← match v with | .tuple _ | .list _ | .range .. | .mview _ => pure true | _ => isSeqMap v 1))
+  | 33 => do -- MATCH_KEYS
+    let .tuple ks ← m.peek 1 | typeError "bad keys"
+    m.push (match ← mapValues (← m.peek 2) ks with | some a => .tuple a | none => .none)
+  | 152 => do -- MATCH_CLASS
+    let a ← m.popN 3
+    let .tuple ns := a[2]! | typeError "bad names"
+    let ns ← ns.mapM fun v => do match v.prim with | .str s => pure s | _ => typeError "bad names"
+    m.push (match ← classAttrs a[0]! a[1]! arg ns with | some a => .tuple a | none => .none)
+  | 35 => do -- PUSH_EXC_INFO
+    let e ← m.pop
+    m.push (← enterHandler e)
+    m.push e
+    m.handling.modify (· + 1)
+  | 89 => do -- POP_EXCEPT
+    leaveHandler (← m.pop)
+    m.handling.modify (· - 1)
+  | 36 => do -- CHECK_EXC_MATCH
+    let t ← m.pop
+    m.push (.bool (← excMatches (← m.peek 1) t))
+  | 37 => do -- CHECK_EG_MATCH
+    let a ← m.popN 2
+    let (hit, rest) ← matchStar fr a[0]! a[1]!
+    m.push rest
+    m.push hit
+    if !(hit matches .none) then curExc.set hit
+  | 49 => do -- WITH_EXCEPT_START
+    let e ← m.peek 1
+    let ex ← m.peek 4
+    m.push (← callT fr ex #[typeOf e, e, ← excTb e] #[])
+  | 50 => do m.push (← intrinsic .aiter #[← m.pop])
+  | 51 => do m.push (← intrinsic .anext #[← m.peek 1])
+  | 52 => do -- BEFORE_ASYNC_WITH
+    let .tuple a ← intrinsic .aenter #[← m.pop] | pure ()
+    m.push a[0]!
+    m.push a[1]!
+  | 53 => do -- BEFORE_WITH
+    let o ← m.pop
+    let (v, ex) ← enterCtx o
+    m.push (.meth o ex)
+    m.push v
+  | 131 => do -- GET_AWAITABLE
+    let v ← m.pop
+    m.push (← awaitIter (← if arg == 2 then intrinsic .aexit #[v] else pure v))
+  | 61 => do let a ← m.popN 2; delitem a[0]! a[1]!
+  | 69 => do -- GET_YIELD_FROM_ITER
+    let v ← m.pop
+    match v with
+    | .gen 1 _ =>
+      if fr.code.info.flags &&& 0x180 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
+      m.push v
+    | _ => m.push (← getIter v)
+  | 71 => do -- LOAD_BUILD_CLASS
+    match (← rdDict fr.builtins).getStr? "__build_class__" with
+    | some f => m.push f
+    | none => raise "NameError" "__build_class__ not found"
+  | 74 => m.push (excT "AssertionError")
+  | 75 => m.push .none -- RETURN_GENERATOR: the call made the generator
+  | 85 => discard <| exec fr .setupAnn
+  | 87 => m.push (namespaceOf fr)
+  | 90 => do -- STORE_NAME
+    let v ← m.pop
+    assign fr (.name (← name).s) (cellV v)
+  | 91 => do delTarget fr (.name (← name).s)
+  | 97 => do assign fr (.glob (← name)) (← m.pop)
+  | 98 => do delTarget fr (.glob (← name))
+  | 92 => do -- UNPACK_SEQUENCE
+    let xs ← unpack (← m.pop) arg false
+    m.stack.modify (· ++ xs.reverse)
+  | 94 => do -- UNPACK_EX
+    let before := arg % 256
+    let after := arg / 256
+    let xs ← unpack (← m.pop) (before + after) true
+    m.stack.modify (· ++ (xs.extract (xs.size - after) xs.size).reverse)
+    m.push (← mkList (xs.extract before (xs.size - after)))
+    m.stack.modify (· ++ (xs.extract 0 before).reverse)
+  | 96 => do delattr (← m.pop) (← name).s
+  | 101 => do -- LOAD_NAME
+    let n ← name
+    m.push (← eval fr (.name n.s none p.pos[i]!))
+  | 175 => do -- LOAD_FROM_DICT_OR_GLOBALS
+    let n ← name
+    m.push (← itemOr (← m.pop) (.str n.s) (lookupGlobal fr n p.pos[i]!))
+  | 176 => do -- LOAD_FROM_DICT_OR_DEREF
+    m.push (← itemOr (← m.pop) (.str (fr.code.info.slotNames[arg]?.getD "")) (getLoc fr arg "" 0))
+  | 104 => do m.push (.set (← mkU (← setOf (← m.popN arg))))
+  | 105 => do -- BUILD_MAP
+    let a ← m.popN (2 * arg)
+    let mut d := Dict.empty
+    for k in [0:arg] do d ← dictSet d a[2 * k]! a[2 * k + 1]!
+    m.push (.dict (← mkU d))
+  | 156 => do -- BUILD_CONST_KEY_MAP
+    let .tuple ks ← m.pop | raise "SystemError" "bad BUILD_CONST_KEY_MAP keys argument"
+    let a ← m.popN arg
+    if ks.size != arg then raise "SystemError" "bad BUILD_CONST_KEY_MAP keys argument"
+    let mut d := Dict.empty
+    for k in ks, v in a do d ← dictSet d k v
+    m.push (.dict (← mkU d))
+  | 108 => do -- IMPORT_NAME
+    let a ← m.popN 2
+    let from_ ← match a[1]! with | .list l => (.tuple ·) <$> rdList l | v => pure v
+    m.push (← doImport fr (← name).s from_ (← index a[0]!).toNat)
+  | 109 => do m.push (← importAttr (← m.peek 1) (← name).s)
+  | 126 => do delTarget fr (.loc arg)
+  | 139 => do delTarget fr (.loc arg)
+  | 132 => do -- MAKE_FUNCTION
+    let c ← m.pop
+    let get (bit : Nat) : M Value := if arg &&& bit != 0 then m.pop else pure .unbound
+    let closure ← get 8
+    let ann ← get 4
+    let kwd ← get 2
+    let ds ← get 1
+    m.push (← makeFunction fr c ds kwd ann closure)
+  | 133 => do -- BUILD_SLICE
+    let a ← m.popN arg
+    m.push (.slice a[0]! a[1]! (a[2]?.getD .none))
+  | 135 => do -- MAKE_CELL
+    let v := (← fr.locals.get)[arg]!
+    let c ← mkU v
+    fr.locals.modify (·.set! arg (.cell c))
+  | 143 => do -- LOAD_FAST_AND_CLEAR
+    m.push (← fr.locals.get)[arg]!
+    fr.locals.modify (·.set! arg .unbound)
+  | 141 => do -- LOAD_SUPER_ATTR
+    let a ← m.popN 3
+    let some n := p.names[arg / 4]? | raise "SystemError" "bad name index"
+    let s ← if arg &&& 2 != 0 || a[0]!.is superT then callT fr a[0]! #[a[1]!, a[2]!] #[] else callT fr a[0]! #[] #[]
+    if arg &&& 1 != 0 then m.push .unbound
+    m.push (← getattr s n.s)
+  | 146 => do -- SET_ADD
+    let v ← m.pop
+    if let .set r ← m.peek arg then
+      let s ← (r.ref PSet).get
+      (r.ref PSet).set (← setAdd s v)
+  | 147 => do -- MAP_ADD
+    let a ← m.popN 2
+    if let .dict r ← m.peek arg then dictSetR r a[0]! a[1]!
+  | 163 => do -- SET_UPDATE
+    let v ← m.pop
+    if let .set r ← m.peek arg then
+      for x in ← toArr v do
+        let s ← (r.ref PSet).get
+        (r.ref PSet).set (← setAdd s x)
+  | 162 => do -- LIST_EXTEND
+    let v ← m.pop
+    if !(← iterable v) then typeError s!"Value after * must be an iterable, not {← typeName v}"
+    let xs ← toArr v
+    if let .list r ← m.peek arg then (r.ref (Array Value)).modify (· ++ xs)
+  | 165 => do -- DICT_UPDATE
+    let v ← m.pop
+    let items ← mapItems v
+    if let .dict r ← m.peek arg then for (k, x) in items do dictSetR r k x
+  | 164 => do -- DICT_MERGE
+    let v ← m.pop
+    let f ← m.peek (arg + 2)
+    let some items ← mapItems? v | typeError s!"{← funcStr f} argument after ** must be a mapping, not {← typeName v}"
+    if let .dict r ← m.peek arg then
+      for (k, x) in items do
+        if (← dictGet? (← rdDict r) k).isSome then
+          if !(k.prim matches .str _) then typeError "keywords must be strings"
+          typeError s!"{← funcStr f} got multiple values for keyword argument '{← strV k}'"
+        dictSetR r k x
+  | 142 => do -- CALL_FUNCTION_EX
+    let kw ← if arg &&& 1 != 0 then kwOf (← m.pop) else pure #[]
+    let args ← m.pop
+    let f ← m.pop
+    discard <| m.pop
+    let args ← match args with
+      | .tuple a => pure a
+      | v => do
+        if !(← iterable v) then typeError s!"{← funcStr f} argument after * must be an iterable, not {← typeName v}"
+        toArr v
+    m.push (← callOn fr .unbound f args kw)
+  | 155 => do -- FORMAT_VALUE
+    let spec ← if arg &&& 4 != 0 then some <$> m.pop else pure none
+    let v ← m.pop
+    let v ← match arg &&& 3 with
+      | 1 => pure (Value.str (← strV v))
+      | 2 => pure (.str (← reprV v))
+      | 3 => pure (.str (asciiText (← reprV v)))
+      | _ => pure v
+    match spec with
+    | none => match v with
+      | .str _ => m.push v
+      | _ => m.push (.str (← formatV v ""))
+    | some s => match s.prim with
+      | .str sp => m.push (.str (← formatV v sp))
+      | _ => typeError "bad format specification"
+  | 157 => do -- BUILD_STRING
+    let mut s := ""
+    for v in ← m.popN arg do if let .str t := v.prim then s := s ++ t
+    m.push (.str s)
+  | 173 => do m.push (← intrinsic1 fr arg (← m.pop))
+  | 174 => do let a ← m.popN 2; m.push (← intrinsic2 arg a[0]! a[1]!)
+  | 172 => do -- KW_NAMES
+    let some (.tuple ns) := p.consts[arg]? | raise "SystemError" "bad KW_NAMES"
+    m.kw.set ns
+  | _ =>
+    if op ≥ 177 && op ≤ 236 || (popPush op arg).isNone then raise "SystemError" s!"{fr.code.info.file}:{posLine p.pos[i]!}: unknown opcode {op}"
+    raise "NotImplementedError" s!"opcode {op}"
+
+/-- Raise again an exception that this frame has already seen. -/
+def again {α : Type} (e : Value) : M α := rethrow e
+
+/-- Run instructions from `i` on, until the frame is left or an exception is raised (`m.pc` then tells where). -/
+partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out := do
+  if h : i < p.args.size then
+    let arg := p.args[i]
+    let op := (p.ops.get! i).toNat
+    let prev ← m.pc.get
+    m.pc.set i
+    let q := p.pos[i]!
+    curPos.set q
+    if ← attending then
+      if q != 0 && p.starts[i]! && (prev == i || posLine p.pos[prev]! != posLine q || (p.ops.get! prev).toNat == Op.RESUME) then
+        if (← attendJ fr q true).isSome then raise "NotImplementedError" "jumping to another line of code without a source is not supported"
+        curPos.set q
+    let nx := i + 1
+    match op with
+    | 124 => do m.push (← fr.locals.get)[arg]!; go fr m p nx -- LOAD_FAST
+    | 125 => do let v ← m.pop; fr.locals.modify (·.set! arg v); go fr m p nx -- STORE_FAST
+    | 100 => do m.push p.consts[arg]!; go fr m p nx -- LOAD_CONST
+    | 0 | 9 | 144 | 149 | 151 => go fr m p nx -- CACHE, NOP, EXTENDED_ARG, COPY_FREE_VARS, RESUME
+    | 1 => do discard <| m.pop; go fr m p nx -- POP_TOP
+    | 2 => do m.push .unbound; go fr m p nx -- PUSH_NULL
+    | 4 => do discard <| m.popN 2; go fr m p nx -- END_FOR
+    | 116 => do -- LOAD_GLOBAL
+      if arg &&& 1 != 0 then m.push .unbound
+      m.push (← lookupGlobal fr p.names[arg / 2]! q)
+      go fr m p (nx + 4)
+    | 106 => do -- LOAD_ATTR
+      let v ← fetch (← m.pop) p.names[arg / 2]!
+      if arg &&& 1 != 0 then
+        match v with
+        | .meth s f@(.func _) => m.push f; m.push s
+        | _ => m.push .unbound; m.push v
+      else m.push v
+      go fr m p (nx + 9)
+    | 171 => do -- CALL
+      let mut args ← m.popN arg
+      let two ← m.popN 2
+      let ns ← m.kw.get
+      let mut kw : Kw := #[]
+      if ns.size > 0 then
+        m.kw.set #[]
+        for h : k in [0:ns.size] do
+          let .str s := ns[k].prim | typeError "keywords must be strings"
+          kw := kw.push (s, args[args.size - ns.size + k]!)
+        args := args.extract 0 (args.size - ns.size)
+      let r ← callOn fr two[0]! two[1]! args kw
+      m.push r
+      go fr m p (nx + 3)
+    | 107 => do -- COMPARE_OP
+      let b ← m.pop
+      let a ← m.pop
+      m.push (← compareOp cmpOps[arg / 16]! a b)
+      go fr m p (nx + 1)
+    | 122 => do -- BINARY_OP
+      let b ← m.pop
+      let a ← m.pop
+      m.push (← if arg ≥ 13 then augment binOps[arg - 13]! a b else binop binOps[arg]! a b)
+      go fr m p (nx + 1)
+    | 25 => do -- BINARY_SUBSCR
+      let b ← m.pop
+      let a ← m.pop
+      m.push (← getitem a b)
+      go fr m p (nx + 1)
+    | 60 => do -- STORE_SUBSCR
+      let a ← m.popN 3
+      setitem a[1]! a[2]! a[0]!
+      go fr m p (nx + 1)
+    | 95 => do -- STORE_ATTR
+      let o ← m.pop
+      store o p.names[arg]! (← m.pop)
+      go fr m p (nx + 4)
+    | 114 => do if ← truthy (← m.pop) then go fr m p nx else go fr m p (nx + arg)
+    | 115 => do if ← truthy (← m.pop) then go fr m p (nx + arg) else go fr m p nx
+    | 128 => do if (← m.pop) matches .none then go fr m p nx else go fr m p (nx + arg)
+    | 129 => do if (← m.pop) matches .none then go fr m p (nx + arg) else go fr m p nx
+    | 110 => go fr m p (nx + arg)
+    | 140 => do -- JUMP_BACKWARD
+      if ← attending then (← attendHook.get)
+      go fr m p (nx - arg)
+    | 134 => go fr m p (nx - arg)
+    | 68 => do m.push (← getIter (← m.pop)); go fr m p nx -- GET_ITER
+    | 93 => do -- FOR_ITER
+      let it ← m.peek 1
+      match ← next? it with
+      | some v => m.push v; go fr m p (nx + 1)
+      | none =>
+        if ← tracing.get then stopped fr it
+        discard <| m.pop
+        go fr m p (nx + 1 + arg + 1)
+    | 117 => do -- IS_OP
+      let b ← m.pop
+      m.push (.bool ((← m.pop).is b != (arg == 1)))
+      go fr m p nx
+    | 118 => do -- CONTAINS_OP
+      let b ← m.pop
+      m.push (.bool ((← contains b (← m.pop)) != (arg == 1)))
+      go fr m p nx
+    | 120 => do m.push (← m.peek arg); go fr m p nx -- COPY
+    | 99 => do -- SWAP
+      m.stack.modify fun s => if arg ≤ s.size && arg > 0 then s.swapIfInBounds (s.size - 1) (s.size - arg) else s
+      go fr m p nx
+    | 102 => do m.push (.tuple (← m.popN arg)); go fr m p nx
+    | 103 => do m.push (← mkList (← m.popN arg)); go fr m p nx
+    | 145 => do -- LIST_APPEND
+      let v ← m.pop
+      if let .list r ← m.peek arg then (r.ref (Array Value)).modify (·.push v)
+      go fr m p nx
+    | 127 | 137 => do m.push (← getLoc fr arg "" 0); go fr m p nx -- LOAD_FAST_CHECK, LOAD_DEREF
+    | 136 => do m.push (← fr.locals.get)[arg]!; go fr m p nx -- LOAD_CLOSURE
+    | 138 => do setLoc fr arg (← m.pop); go fr m p nx -- STORE_DEREF
+    | 83 => do -- RETURN_VALUE
+      let v ← m.pop
+      return .ret (if fr.code.info.flags &&& 2 != 0 then cellV v else v)
+    | 121 => return .ret p.consts[arg]!
+    | 123 => do -- SEND
+      let v ← m.pop
+      let it ← m.peek 1
+      match ← stepSub it (.ok v) with
+      | .inl y =>
+        let nx := nx + 1
+        -- suspended here, the iterator is asked again without coming back to this frame
+        let resume := p.args[nx + 1]?.getD 0
+        if p.ops.get! nx == 150 && nx + 1 < p.ops.size && p.ops.get! (nx + 1) == 151 && resume &&& 3 ≥ 2 then
+          m.pc.set nx
+          m.sendTo.set (some (nx + arg))
+          return .yield y (some it)
+        m.push y
+        go fr m p nx
+      | .inr v =>
+        if ← tracing.get then traceStop fr it v true
+        m.push v
+        go fr m p (nx + 1 + arg)
+    | 150 => return .yield (← m.pop) none -- YIELD_VALUE
+    | 54 => do -- END_ASYNC_FOR
+      let a ← m.popN 2
+      if ← isExc a[1]! "StopAsyncIteration" then go fr m p nx else again a[1]!
+    | 55 => do -- CLEANUP_THROW
+      let a ← m.popN 3
+      if ← isExc a[2]! "StopIteration" then
+        m.push .none
+        m.push (← excField a[2]! "value")
+        go fr m p nx
+      else again a[2]!
+    | 119 => do -- RERAISE
+      let e ← m.pop
+      if arg > 0 then if let .int k ← m.peek arg then
+        let q := p.pos[k.toNat]?.getD 0
+        if q != 0 then curPos.set q
+      again e
+    | 130 => do -- RAISE_VARARGS
+      match arg with
+      | 0 => match ← curExc.get with
+        | .none => raise "RuntimeError" "No active exception to reraise"
+        | e => again e
+      | 1 => raiseFrom (← m.pop) none
+      | _ => do
+        let c ← m.pop
+        raiseFrom (← m.pop) (some c)
+    | _ => do
+      rare fr m p op arg i
+      go fr m p (nx + caches op)
+  else raise "SystemError" "bytecode without an end"
+
+/-- Go to the handler of an exception raised at `m.pc`, or let it out. `seen`: the frame already is in its traceback. -/
+def unwind (fr : Frame) (m : Machine) (p : Prog) (e : Value) (seen : Bool) : M Nat := do
+  let i ← m.pc.get
+  -- entries do not overlap
+  match p.excs.find? fun h => h.start ≤ i && i < h.stop with
+  | none => if seen then rethrow e else throw e
+  | some h =>
+    if !seen then caughtAt fr e
+    m.kw.set #[]
+    m.stack.modify (·.shrink h.depth)
+    if h.lasti then m.push (.int i)
+    m.push e
+    return h.target
+
+partial def loop (fr : Frame) (m : Machine) (p : Prog) (i : Nat) : M Out := do
+  match ← (go fr m p i).toBaseIO with
+  | .ok o => return o
+  | .error e => loop fr m p (← unwind fr m p e false)
+
+/-- See `codeHook`. -/
+def resume (fr : Frame) (u : Option U) (flow : Except Value Flow) : M Next := do
+  let u ← match u with
+    | some u => pure u
+    | none => do
+      let .mk #[.run prog] _ _ := fr.code.body | raise "SystemError" "no bytecode"
+      let l := max 1 fr.code.info.line
+      curPos.set (packPos l l 0 0)
+      mkU ({ prog, stack := ← mkCell (Array.mkEmpty 8), pc := ← mkCell 0, kw := ← mkCell #[], handling := ← mkCell 0, sendTo := ← mkCell none } : Machine)
+  let m ← (u.ref Machine).get
+  let p ← (m.prog.ref Prog).get
+  let at_ ← m.pc.get
+  let to ← m.sendTo.get
+  m.sendTo.set none
+  let start ← match flow with
+    | .error e =>
+      -- there always is a value sent, below the exception
+      m.push .none
+      unwind fr m p e true
+    | .ok _ =>
+      if fr.code.info.kind != .plain && (← m.stack.get).size + at_ > 0 then
+        m.push (← slotGet fr.locals.ref p.sent)
+        fr.locals.modify (·.set! p.sent .none)
+        pure (to.getD (at_ + 1))
+      else pure at_
+  match ← loop fr m p start with
+  | .ret v => return .stop (.done (.ok v))
+  | .yield v sub =>
+    if fr.code.info.kind == .plain then raise "SystemError" "yield outside a generator"
+    let i ← m.pc.get
+    -- the outermost handler only converts `StopIteration`
+    let needs := p.excs.any fun h => h.start ≤ i && i < h.stop && !(p.ops.get! h.target == 173 && p.args[h.target]! == 3)
+      && !(p.ops.get! h.target == 55 && !(p.excs.any fun g => g.start ≤ h.target && h.target < g.stop && !(p.ops.get! g.target == 173 && p.args[g.target]! == 3)))
+    return .stop (.yield v [.code u ((← m.handling.get) > 0) needs] (some (.loc p.sent)) sub)
+
+initialize codeHook.set resume
+
+/-- The body of a code object that runs `r`. -/
+def bodyOf (r : Raw) (line : Nat) : BaseIO Block := do
+  return .mk #[.run (← mkU (prepare r line))] #[0] true
+
+end LeanPython.VM.Bytecode

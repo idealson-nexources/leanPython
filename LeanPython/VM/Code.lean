@@ -202,6 +202,8 @@ inductive S where
   | cont
   | yield_ (t : T) (e : E)
   | yieldFrom (t : T) (e : E) (await : Bool)
+  /-- The whole body of a code object given as bytecode: the program for `Bytecode/Run.lean`. -/
+  | run (p : U)
 inductive H where
   | mk (p : Nat) (type : Option E) (name : Option T) (body : Block)
 inductive C where
@@ -316,6 +318,8 @@ inductive K where
   | star (orig : Value) (hs : Array H) (i : Nat) (rest : Value) (raised : Array Value) (saved : Value) (name : Option T)
   /-- Running `finally`: then resume this outcome. -/
   | after (f : Except Value Flow)
+  /-- Suspended bytecode; whether an exception is being handled, and whether something must run if the generator is dropped. -/
+  | code (m : U) (handling needs : Bool)
 
 inductive GenStatus where | created | suspended | running | done
   deriving BEq

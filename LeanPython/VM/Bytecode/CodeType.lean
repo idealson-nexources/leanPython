@@ -1,69 +1,13 @@
 /- The bytecode side of code objects. Bytecode is worked out when it is asked for, from the source the code
-comes from; what runs is the tree made by `Compile`. A code object built from bytecode runs when that bytecode is the
-one of a code object already known, and raises otherwise. -/
+comes from; what runs is the tree made by `Compile`. A code object built from bytecode runs the tree of a known code
+object with the same bytecode, else its bytecode (`Run.lean`). -/
 import LeanPython.VM.Builtins
 import LeanPython.VM.Bytecode.Codegen
+import LeanPython.VM.Bytecode.Run
 set_option autoImplicit false
 
 namespace LeanPython.VM.Bytecode
 open Std (HashMap)
-
--- ============================================================
--- Location table
--- ============================================================
-
-/-- Run of code units with the same location. -/
-structure Run where
-  units : Nat
-  /-- Last line given, also for code without a location. -/
-  line : Int
-  loc : Loc
-
-def runs (t : ByteArray) (first : Int) : Array Run := Id.run do
-  let mut out := #[]
-  let mut line := first
-  let mut i := 0
-  let varint (i : Nat) : Nat × Nat := Id.run do
-    let mut i := i
-    let mut n := 0
-    let mut sh := 0
-    while i < t.size do
-      let b := t.get! i
-      n := n + ((b &&& 63).toNat <<< sh)
-      sh := sh + 6
-      i := i + 1
-      if b &&& 64 == 0 then break
-    return (n, i)
-  let signed (n : Nat) : Int := if n % 2 == 1 then -(n / 2 : Nat) else (n / 2 : Nat)
-  while i < t.size do
-    let b := (t.get! i).toNat
-    let code := (b >>> 3) &&& 15
-    let units := (b &&& 7) + 1
-    i := i + 1
-    if code == 15 then out := out.push { units, line, loc := noLoc }
-    else if code == 14 then
-      let (d, j) := varint i
-      let (e, j) := varint j
-      let (c, j) := varint j
-      let (ec, j) := varint j
-      line := line + signed d
-      i := j
-      out := out.push { units, line, loc := { l := line, el := line + e, c := (c : Int) - 1, ec := (ec : Int) - 1 } }
-    else if code == 13 then
-      let (d, j) := varint i
-      line := line + signed d
-      i := j
-      out := out.push { units, line, loc := { l := line, el := line, c := -1, ec := -1 } }
-    else if code ≥ 10 then
-      line := line + (code - 10 : Nat)
-      if i + 1 < t.size then out := out.push { units, line, loc := { l := line, el := line, c := (t.get! i).toNat, ec := (t.get! (i + 1)).toNat } }
-      i := i + 2
-    else
-      let s := if i < t.size then (t.get! i).toNat else 0
-      let c := code * 8 + s / 16
-      out := out.push { units, line, loc := { l := line, el := line, c, ec := c + s % 16 } }
-      i := i + 1
-  return out
 
 -- ============================================================
 -- Generation
@@ -206,7 +150,7 @@ def lnotab (rs : Array Run) (first : Int) : ByteArray := Id.run do
 
 partial def sameConst (a b : Value) : M Bool := do
   if a.is b then return true
-  if !isCls (typeOf a) (typeOf b) then return false
+  if isCode a || !isCls (typeOf a) (typeOf b) then return false
   match a, b with
   | .tuple xs, .tuple ys =>
     if xs.size != ys.size then return false
@@ -215,8 +159,9 @@ partial def sameConst (a b : Value) : M Bool := do
   | .float x, .float y => return x.toBits == y.toBits
   | _, _ => eqv a b
 
+/-- Would the same tree do? The places are part of it. -/
 def sameRaw (a b : Raw) : M Bool := do
-  if a.code != b.code || a.excs != b.excs || a.names != b.names || a.locals != b.locals || a.consts.size != b.consts.size then return false
+  if a.code != b.code || a.lines != b.lines || a.excs != b.excs || a.names != b.names || a.locals != b.locals || a.consts.size != b.consts.size then return false
   for x in a.consts, y in b.consts do if !(← sameConst x y) then return false
   return true
 
@@ -229,10 +174,12 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
   if nargs > vars.size then valueError "code: co_varnames is too small"
   let kindOf (f : Nat) : CodeKind := if f &&& 0x200 != 0 then .agen else if f &&& 0x80 != 0 then .coro else if f &&& 0x20 != 0 then .gen else .plain
   let mut found : Option VM.Code := none
-  if let some v := like then if ← sameRaw r (← rawOf v) then found := some (← codeOf v)
+  if let some v := like then
+    let c ← codeOf v
+    if c.info.line == i.line then if ← sameRaw r (← rawOf v) then found := some c
   if found.isNone then
     for (q, c) in (← knownCodes.get).getD (hash r.code) [] do
-      if found.isNone && c.info.kind == kindOf i.flags then if ← sameRaw r q then found := some c
+      if found.isNone && c.info.kind == kindOf i.flags then if c.info.line == i.line then if ← sameRaw r q then found := some c
   let params := (vars.extract 0 nargs).map (·.1)
   match found with
   | some c => if c.info.kind == kindOf i.flags && nargs ≤ c.info.slotNames.size then
@@ -243,16 +190,12 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
   | none => pure ()
   let frees := r.locals.filter (·.2 &&& 128 != 0)
   let n := r.locals.size - frees.size
+  let doc : Option String := match r.consts[0]?.getD .none with | .str s => some s | _ => none
   let info : CodeInfo := { i with
-    params, slotNames := r.locals.map (·.1), consts := #[], names := r.names, kind := kindOf i.flags, origin := none, raw := some r
-    cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false, doc := none }
-  let first := (r.code.toList[0]?.getD 0).toNat
-  let (cls, msg) := if first ≥ 177 && first ≤ 236 then ("SystemError", s!"{i.file}:{i.line}: unknown opcode {first}")
-    else ("NotImplementedError", "running code built from CPython bytecode")
-  let what : E := .const (← mkExcF (excT cls) #[.str msg] Dict.empty |> toM)
-  return (← Compile.mkCode info (.mk #[.raise (some what) none] #[packPos i.line i.line 0 0] false)).self
-where
-  toM {α : Type} (x : M α) : M α := x
+    params, slotNames := (r.locals.map (·.1)).push "$!sent", consts := #[], names := r.names, kind := kindOf i.flags, origin := none, raw := some r
+    cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false
+    doc }
+  return (← Compile.mkCode info (← bodyOf r i.line)).self
 
 def strsOf (v : Value) (n : String) : M (Array String) := do
   let .tuple xs := v.prim | typeError s!"{n} must be tuple, not {← typeName v}"
