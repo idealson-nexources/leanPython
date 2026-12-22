@@ -352,8 +352,8 @@ where
         | _ => return none
     match ← bytesOf? a, ← bytesOf? b, op with
     | some x, some y, .add => wrapB (x ++ y)
-    | some x, none, .mult => if isNum b then wrapB ⟨repArr x.data (intOf b)⟩ else return none
-    | none, some y, .mult => if isNum a then wrapB ⟨repArr y.data (intOf a)⟩ else return none
+    | some x, none, .mult => if b matches .int _ | .bool _ then wrapB ⟨repArr x.data (intOf b)⟩ else return none
+    | none, some y, .mult => if a matches .int _ | .bool _ then wrapB ⟨repArr y.data (intOf a)⟩ else return none
     | _, _, _ => return none
   wrapB (r : ByteArray) : M (Option Value) := do
     if (a matches .bytearray _) || (b matches .bytearray _ && !(a matches .bytes _)) then
@@ -1259,7 +1259,9 @@ def needIdx (v : Value) (what : String) : M Int := do
   | .int n => return n
   | _ => match ← index? v with
     | some n => return n
-    | none => typeError s!"{what} indices must be integers{if what == "range" then "" else " or slices"}, not {← typeName v}"
+    | none =>
+      let t ← typeName v
+      typeError (what ++ " indices must be integers" ++ (if what == "string" then s!", not '{t}'" else if what == "range" then s!", not {t}" else s!" or slices, not {t}"))
 
 /-- `cls[item]` for classes without `__class_getitem__`. -/
 initialize aliasHook : Cell (Value → Value → M Value) ← mkCell fun a _ => pure a
@@ -1306,7 +1308,7 @@ where
     | .slice x y z =>
       let (s, st, n) ← sliceSpan x y z b.size
       wrap (if st == 1 then b.extract s.toNat (s.toNat + n) else ⟨pick b.data (s, st, n)⟩)
-    | _ => return .int (b.get! (← normIdx (← needIdx i "byte") b.size "index")).toNat
+    | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size "index")).toNat
 
 /-- Replace the span of a slice. -/
 def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) : M (Array α) := do
@@ -1316,6 +1318,14 @@ def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat)
   let mut a := a
   for i in [0:n] do a := a.set! (s + st * i).toNat xs[i]!
   return a
+
+/-- `a` without the elements of a span. -/
+def dropSpan {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) : Array α := Id.run do
+  let (s, st, n) := sp
+  if st == 1 then return a.extract 0 s.toNat ++ a.extract (s.toNat + n) a.size
+  let mut dead := Array.replicate a.size false
+  for k in [0:n] do dead := dead.set! (s + st * (k : Int)).toNat true
+  return (a.zip dead).filterMap fun (x, d) => if d then none else some x
 
 def byteOf (v : Value) : M UInt8 := do
   let n ← index v
@@ -1336,14 +1346,24 @@ def setitem (o i v : Value) : M Unit := do
   | .dict r => dictSetR r i v
   | .bytearray r => match i with
     | .slice x y z =>
-      let xs := (← bytesOf? v).getD ⟨← (← toArr v).mapM byteOf⟩
+      let xs ← match ← bytesOf? v with
+        | some b => pure b
+        | none => match v.prim with
+          | .int _ | .str _ => typeError "can assign only bytes, buffers, or iterables of ints in range(0, 256)"
+          | _ => pure ⟨← (← toArr v).mapM byteOf⟩
       let a ← (r.ref ByteArray).get
-      let new ← spliceArr a.data (← sliceSpan x y z a.size) xs.data
+      let sp ← sliceSpan x y z a.size
+      if xs.size == 0 && sp.2.1 != 1 then
+        if sp.2.2 > 0 then noExports r
+        (r.ref ByteArray).set ⟨dropSpan a.data sp⟩
+        return
+      let new ← spliceArr a.data sp xs.data
       if new.size != a.size then noExports r
       (r.ref ByteArray).set ⟨new⟩
     | _ =>
       let k ← normIdx (← needIdx i "bytearray") (← (r.ref ByteArray).get).size "bytearray"
       let b ← byteOf v
+      if k ≥ (← (r.ref ByteArray).get).size then indexError "bytearray index out of range"
       (r.ref ByteArray).modify (·.set! k b)
   | .mview r => (← viewSet.get) r i v
   | _ => match ← special o "__setitem__" with
@@ -1362,9 +1382,7 @@ def delitem (o i : Value) : M Unit := do
       let n := min n (rangeLen s (if st > 0 then a.size else -1) st)
       if st == 1 then (r.ref (Array Value)).set (← spliceArr a (s, st, n) #[])
       else
-        let mut dead := Array.replicate a.size false
-        for k in [0:n] do dead := dead.set! (s + st * (k : Int)).toNat true
-        (r.ref (Array Value)).set ((a.zip dead).filterMap fun (x, d) => if d then none else some x)
+        (r.ref (Array Value)).set (dropSpan a (s, st, n))
     | _ =>
       let k ← normIdx (← needIdx i "list") a.size "list assignment"
       (r.ref (Array Value)).modify fun a => if k + 1 == a.size then a.pop else a.eraseIdxIfInBounds k
@@ -1375,8 +1393,10 @@ def delitem (o i : Value) : M Unit := do
       | .slice x y z => sliceSpan x y z a.size
       | _ => return ← do
         let k ← normIdx (← needIdx i "bytearray") a.size "bytearray"
+        noExports r
         (r.ref ByteArray).set (a.extract 0 k ++ a.extract (k + 1) a.size)
-    (r.ref ByteArray).set ⟨← spliceArr a.data sp #[]⟩
+    if sp.2.2 > 0 then noExports r
+    (r.ref ByteArray).set ⟨dropSpan a.data sp⟩
   | _ => match ← special o "__delitem__" with
     | some f => discard <| call f #[o, i]
     | none => typeError s!"'{← typeName o}' object doesn't support item deletion"

@@ -32,7 +32,8 @@ initialize keyWrapT : Value ← mkCls "functools" "KeyWrapper" (final := true)
 /-- Separates positional from keyword arguments in cache keys. -/
 initialize kwdMark : Value ← do mkObj objectT .unbound
 
-def mergeKw (d : U) (kw : Kw) : BaseIO Kw := do
+def mergeKw (d : U) (kw : Kw) : M Kw := do
+  if (← rdDict d).keys.any fun k => !(k.prim matches .str _) then typeError "keywords must be strings"
   let base := (← rdDict d).items.filterMap fun (k, v) => match k.prim with | .str s => if (kw.find s).isSome then none else some (s, v) | _ => none
   -- replaced values keep the position of the original
   if kw.isEmpty then return base
@@ -89,7 +90,7 @@ def initFunctools : BaseIO Unit := do
     let s ← withReprGuard v "..." do
       let p ← pd v
       let c := typeOf v
-      let n ← if isCls c partialT then pure "functools.partial" else qualName c
+      let n ← if isCls c partialT then pure "functools.partial" else clsName c
       let mut out := s!"{n}({← reprV p.fn}"
       for x in p.args do out := out ++ ", " ++ (← reprV x)
       for (k, x) in (← rdDict p.kw).items do out := out ++ s!", {← strV k}={← reprV x}"

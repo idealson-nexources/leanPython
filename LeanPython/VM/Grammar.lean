@@ -249,7 +249,7 @@ def raise (act : String) (vars : Array (Char × Node)) : R Unit := do
     | none => default
   let a := var 1
   let b := var 2
-  let bad (m : String) (p : Sp) : R Unit := throw (.err ⟨m, p⟩)
+  let bad (m : String) (p : Sp) : R Unit := throw (.err ⟨m, p, 0⟩)
   let last : R Sp := return (← lastTok).2
   match head.headD "" with
   | "range" =>
@@ -354,9 +354,9 @@ partial def item (i : It) : R (Option Node) := do
   | .force txt i => match ← item i with
     | some n => return some n
     | none =>
-      if txt.isEmpty then throw (.err ⟨"expected ('(')", (← lastTok).2⟩)
+      if txt.isEmpty then throw (.err ⟨"expected ('(')", (← lastTok).2, 0⟩)
       modify fun s => { s with mark := m }
-      throw (.err ⟨s!"expected {txt}", (← cur).2⟩)
+      throw (.err ⟨s!"expected {txt}", (← cur).2, 0⟩)
 
 partial def runAlts (rname : String) (alts : Alts) : R (Option Node) := do
   let m := (← get).mark
@@ -386,7 +386,7 @@ partial def runAlts (rname : String) (alts : Alts) : R (Option Node) := do
         let ts := (← read).toks.extract m e
         let isF := ts.any fun t => t.1 matches .fstr _
         if ts.any (fun t => t.1 matches .bytes _) && !ts.all fun t => t.1 matches .bytes _ then
-          throw (.err ⟨"cannot mix bytes and nonbytes literals", (← lastTok).2⟩)
+          throw (.err ⟨"cannot mix bytes and nonbytes literals", (← lastTok).2, 0⟩)
         return some (.mk (if isF then "JoinedStr" else "Constant") m e #[])
       let real := vars.filter fun (_, n) => n.b > n.a || n.kind != ""
       if real.size == 1 then return some real[0]!.2
@@ -406,7 +406,7 @@ partial def rule (i : Nat) : R (Option Node) := do
   let env ← read
   let nm := env.rules.names[i]!
   let d := (← get).depth
-  if d > 6000 then throw (.err ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}⟩)
+  if d > 6000 then throw (.err ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩)
   modify fun s => { s with depth := d + 1 }
   let inv := (← get).inv
   if nm == "expression_without_invalid" then modify ({ · with inv := false })
@@ -432,6 +432,7 @@ partial def rule (i : Nat) : R (Option Node) := do
 partial def fcheck (ps : Array FPart) : R Unit := do
   let env ← read
   for p in ps do
+    if let .bad e := p then throw (.err e)
     if let .expr toks _ _ spec _ := p then
       let lv := (← get).inv
       let run : R (Option Node) := do
@@ -441,6 +442,7 @@ partial def fcheck (ps : Array FPart) : R Unit := do
           modify ({ · with mark := 0 })
           item (.rule (env.rules.index["star_expressions"]?.getD 0))
       match (run.run { env with toks, levels := toks.map fun _ => 1 }).run { inv := lv } with
+      | .error (.err e) _ => throw (.err { e with at_ := max 1 (max e.at_ e.p.el) })
       | .error e _ => throw e
       | .ok r s =>
         let t := (toks[s.mark]?).getD (.eof, {})
@@ -449,11 +451,12 @@ partial def fcheck (ps : Array FPart) : R Unit := do
           -- the `:` of a lambda is taken for the start of the format
           let lam := (toks.zipIdx.toList.reverse.find? fun ((t, _), _) => t matches .op "lambda").map (·.2)
           if let some k := lam then
-            if !(toks.extract k toks.size).any fun (t, _) => t matches .op ":" then
-              let e := (toks.back?.getD default).2
-              throw (.err ⟨"f-string: lambda expressions are not allowed without parentheses", (toks[k]!.2).to { e with ec := e.ec + 1 }⟩)
-          if r.isNone then throw (.err ⟨"f-string: expecting a valid expression after '{'", (toks[0]?.getD t).2⟩)
-          throw (.err ⟨"f-string: expecting '=', or '!', or ':', or '}'", t.2⟩)
+            -- `lambda` can start only a whole expression
+            let whole := k == 0 || (toks[k - 1]!.1 matches .op ","  | .op "(" | .op "[" | .op "{" | .op "=" | .op ":" | .op ":=" | .op "else" | .op "yield")
+            if whole && !(toks.extract k toks.size).any fun (t, _) => t matches .op ":" then
+              throw (.err ⟨"f-string: lambda expressions are not allowed without parentheses", (toks[k]!.2).to (toks.back?.getD default).2, 0⟩)
+          if r.isNone then throw (.err ⟨"f-string: expecting a valid expression after '{'", (toks[0]?.getD t).2, 0⟩)
+          throw (.err ⟨"f-string: expecting '=', or '!', or ':', or '}'", t.2, 0⟩)
       if let some (ps, _) := spec then fcheck ps
 
 end
@@ -471,33 +474,34 @@ def levelsOf (toks : Array Tok) : Array Nat := Id.run do
 
 /-- The error CPython reports for tokens that do not form a `start` (`file`, `eval`, `interactive`, `func_type`). -/
 def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) : Err := Id.run do
+  let fin (e : Err) (s : St) : Err := if e.at_ != 0 then e else { e with at_ := ((toks[s.fill - 1]?).getD (.eof, {})).2.el }
   let env : Env := { rules := r, toks, levels := levelsOf toks, second := false }
   let go : R (Option Node) := item (.rule (r.index[start]?.getD 0))
   let tail : Option Err := match toks.back? with | some (.bad e, _) => some e | _ => none
   let atEnd (s : St) := s.fill ≥ toks.size
   -- errors later in the file take over
-  let late (e : Err) (line : Nat) (s : St) : Err := match tail with
+  let late (e : Err) (line : Nat) (s : St) : Err := if e.at_ != 0 then e else match tail with
     | none => e
     | some b => if isQuiet b then e else if isUnclosed b then (if line > b.p.l && !atEnd s then b else e) else if atEnd s then e else b
   let mut lastT : Tok := (.eof, {})
   let mut s1 : St := {}
   match (go.run env).run {} with
-  | .error (.tokErr e) _ =>
-    return if incomplete && ((e.msg.splitOn "unterminated").length > 1 || e.msg.startsWith "unexpected EOF") then ⟨"incomplete input", e.p⟩ else e
-  | .error (.err e) s => return late e e.p.l s
+  | .error (.tokErr e) s =>
+    return if incomplete && ((e.msg.splitOn "unterminated").length > 1 || e.msg.startsWith "unexpected EOF") then fin ⟨"incomplete input", e.p, 0⟩ s else e
+  | .error (.err e) s => return fin (late e e.p.l s) s
   | .error (.inner t) s => lastT := t; s1 := s
   | .ok _ s => lastT := (toks[s.fill - 1]?).getD (.eof, {}); s1 := s
-  if incomplete && atEnd s1 then return ⟨"incomplete input", lastT.2⟩
+  if incomplete && atEnd s1 then return fin ⟨"incomplete input", lastT.2, 0⟩ s1
   match (go.run { env with second := true }).run { inv := true } with
   | .error (.tokErr e) _ => return e
-  | .error (.err e) s => return late e ((toks[s.fill - 1]?).getD (.eof, {})).2.l s
+  | .error (.err e) s => return fin (late e ((toks[s.fill - 1]?).getD (.eof, {})).2.l s) s
   | _ => pure ()
   match lastT.1 with
   | .bad e => return e
-  | .indent => return ⟨"IndentationError: unexpected indent", lastT.2⟩
-  | .dedent => return ⟨"IndentationError: unexpected unindent", lastT.2⟩
+  | .indent => return ⟨"IndentationError: unexpected indent", lastT.2, 0⟩
+  | .dedent => return ⟨"IndentationError: unexpected unindent", lastT.2, 0⟩
   | _ =>
-    let e : Err := ⟨"invalid syntax", lastT.2⟩
+    let e : Err := fin ⟨"invalid syntax", lastT.2, 0⟩ s1
     return match tail with
     | some b => if isQuiet b then e else if isUnclosed b then (if lastT.2.l > b.p.l then b else e) else b
     | none => e

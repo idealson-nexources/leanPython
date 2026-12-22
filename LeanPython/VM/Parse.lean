@@ -20,7 +20,7 @@ def tkAt (k : Nat) : P Tk := do return (((← read)[(← get).i + k]?).getD (.eo
 def fail {α : Type} : P α := do
   match (← read)[(← get).i]! with
   | (.bad e, _) => throw e
-  | (_, p) => throw ⟨"invalid syntax", p⟩
+  | (_, p) => throw ⟨"invalid syntax", p, 0⟩
 def isOp (s : String) : P Bool := return match ← tk with | .op t => t == s | _ => false
 def eat (s : String) : P Bool := do if ← isOp s then next; return true else return false
 /-- `eat s` only if `c`; `c && (← eat s)` would always consume. -/
@@ -34,7 +34,7 @@ def attempt {α : Type} (x : P α) : P (Option α) := do
 /-- Bound the nesting of the input. -/
 @[inline] def deeper {α : Type} (x : P α) : P α := do
   let d := (← get).depth
-  if d > 2000 then throw ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}⟩
+  if d > 2000 then throw ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩
   modify ({ · with depth := d + 1 })
   let r ← x
   modify ({ · with depth := d })
@@ -337,6 +337,7 @@ partial def fparts (ps : Array FPart) : P (List Expr) := do
   for p in ps do
     match p with
     | .lit s p => if !s.isEmpty then out := out.push (.constant (.string s) p)
+    | .bad e => throw e
     | .expr toks _ conv spec p =>
       let d := (← get).depth
       let e ← match ((do let e ← yieldOr starExprs; (match ← tk with | .eof => pure () | _ => fail); return e : P Expr).run toks).run { i := 0, depth := d + 1 } with
@@ -1042,12 +1043,26 @@ def evalInput : P Expr := do
   while (← tk) matches .newline do next
   match ← tk with | .eof => return e | _ => fail
 
-/-- One interactive statement, and the index of the first token behind it. -/
+/-- Message when `single` input holds more than one statement. -/
+def multiple : String := "multiple statements found while compiling a single statement"
+
+/-- One interactive statement. -/
 def interactive : P (List Stmt) := do
   match ← tk with
   | .newline => next; return [.pass_ {}]
   | .eof => return []
-  | _ => return (← statement #[]).toList
+  | _ =>
+    let ss ← statement #[]
+    let i ← pos
+    let t ← read
+    let rest := (t.extract i t.size).filter fun (t, _) => !(t matches .newline | .dedent | .eof)
+    let some (t1, p) := rest[0]? | return ss.toList
+    match ss.back? with
+    | some (.functionDef ..) | some (.asyncFunctionDef ..) | some (.classDef ..) | some (.if_ ..) | some (.for_ ..) | some (.asyncFor ..) | some (.while_ ..)
+    | some (.try_ ..) | some (.tryStar_ ..) | some (.with_ ..) | some (.asyncWith ..) | some (.match_ ..) =>
+      -- a compound statement must be followed by an empty line
+      match t1 with | .bad e => throw e | _ => throw ⟨"invalid syntax", p, 0⟩
+    | _ => throw ⟨multiple, t[i - 1]!.2, 0⟩
 
 def run {α : Type} (x : P α) (toks : Array Tok) : Except Err α :=
   match (x.run toks).run {} with

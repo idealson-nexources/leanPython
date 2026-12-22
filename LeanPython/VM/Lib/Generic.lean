@@ -154,6 +154,7 @@ def unionOf (a b : Value) : M Value := do
 def lazyValue (compute : Value) : M Value := call compute #[]
 
 def initGeneric : BaseIO Unit := do
+  openCls genericT
   aliasHook.set fun o a => mkAlias o a
   binHook.set fun op a b => do
     match ← moreOps op a b with
@@ -261,7 +262,7 @@ def initGeneric : BaseIO Unit := do
   let typeCheck (v : Value) (m : String) : M Value := do if v matches .none then return noneT else callTyping "_type_check" #[v, .str m]
   let withMod (v : Value) : M Value := do
     let m ← callerMod
-    if !(m matches .none) then setattr v "__module__" m
+    setattr v "__module__" m
     return v
   let flags (a : Array Value) (i : Nat) : M (Bool × Bool × Bool) := do
     let co ← optBool a[i]! false

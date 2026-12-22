@@ -27,7 +27,7 @@ def abcData (c : Value) : M (Cell AbcData) := do
   let some d ← tryAttr c "_abc_impl" | typeError "_abc_impl is set to a wrong type"
   if !isCls (typeOf d) abcDataT then typeError "_abc_impl is set to a wrong type"
   payload AbcData d
-def wref (c : Value) : M Value := mkWeak weakT c .none true
+def wref (c : Value) : M Value := mkWeak weakT c .none 1
 def inSet (s : PSet) (c : Value) : M Bool := do if s.live.isEmpty then return false else setHas s (← wref c)
 /-- Add a class, dropping dead references from time to time. -/
 def addTo (s : PSet) (c : Value) : M PSet := do setAdd s (← wref c)
@@ -340,13 +340,10 @@ def weakRefsOf (v : Value) : M (Array Value) := do
   if !(← canWeak v) then return #[]
   let w ← weakOf v
   if !w.alive then return #[]
-  let ws := (← weakTab.get)[w.key]?.getD #[]
-  let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
   let mut out := #[]
-  for r in ws, k in known do
-    if k then
-      let d ← (r.ref WeakData).get
-      if d.alive then out := out.push (Value.obj d.selfCls (← revive d.self) (.weak r))
+  for r in ← weakList w.key do
+    let d ← (r.ref WeakData).get
+    if d.alive then out := out.push (Value.obj d.selfCls (← revive d.self) (.weak r))
   return out
 where
   canWeak (v : Value) : M Bool := do try discard <| weakOf v; return true catch _ => return false
@@ -354,12 +351,11 @@ where
 /-- Referent of a proxy. -/
 def proxied (v : Value) : M Value := do
   match v with
-  | .obj c _ (.opq u) =>
+  | .obj c _ (.weak u) =>
     if isCls c proxyT || isCls c callProxyT then
-      let r ← (u.ref Value).get
-      match ← call r #[] with
-      | .none => raise "ReferenceError" "weakly-referenced object no longer exists"
-      | x => return x
+      match ← weakGet (← (u.ref WeakData).get) with
+      | none => raise "ReferenceError" "weakly-referenced object no longer exists"
+      | some x => return x
     else return v
   | v => return v
 
@@ -384,6 +380,7 @@ def initWeakref : BaseIO Unit := do
       if (← special x "__next__").isNone then typeError "Weakref proxy referenced a non-iterator '{}' object" |> fun (_ : M Value) => do typeError s!"Weakref proxy referenced a non-iterator '{← typeName x}' object"
       callMeth x "__next__" #[]
     regS t "__getitem__" "key, /" fun v a => do getitem (← proxied v) a[0]!
+    regS t "__reversed__" "" fun v _ => do callMeth (← proxied v) "__reversed__" #[]
     regS t "__setitem__" "key, value, /" fun v a => do setitem (← proxied v) a[0]! a[1]!; return .none
     regS t "__delitem__" "key, /" fun v a => do delitem (← proxied v) a[0]!; return .none
     regS t "__contains__" "key, /" fun v a => do return .bool (← contains (← proxied v) a[0]!)
@@ -401,20 +398,12 @@ def initWeakref : BaseIO Unit := do
   reg callProxyT "__call__" fun a kw => do callKw (← proxied a[0]!) (a.extract 1 a.size) kw
   defMod "_weakref" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_weakref" n sig g
-    let proxies ← mkCell (#[] : Array (Value × Value))
-    let _ := proxies
     return [("ref", weakT), ("ReferenceType", weakT), ("ProxyType", proxyT), ("CallableProxyType", callProxyT),
       ← f "getweakrefcount" "object, /" fun a => return .int (← weakRefsOf a[0]!).size,
       ← f "getweakrefs" "object, /" fun a => do mkList (← weakRefsOf a[0]!),
       ← f "proxy" "object, callback=, /" fun a => do
-        let cell ← mkCell Value.none
-        let cb ← match a[1]! with
-          | .none | .unbound => pure Value.none
-          | f => do pure (← fnV "callback" fun _ _ => do call f #[← cell.get])
-        let r ← mkWeak weakT a[0]! cb false
-        let p ← mkInst (if ← isCallable a[0]! then callProxyT else proxyT) r
-        if !(cb matches .none) then cell.set p
-        return p,
+        let cb := dUnb a[1]! .none
+        mkWeak (if ← isCallable a[0]! then callProxyT else proxyT) a[0]! cb (if cb matches .none then 2 else 0),
       ← f "_remove_dead_weakref" "dct, key, /" fun a => do
         let .dict d := a[0]!.prim | typeError "expected a dict"
         if let some w ← dictGet? (← rdDict d) a[1]! then

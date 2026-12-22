@@ -61,7 +61,8 @@ def newAttrs : BaseIO U := mkU Dict.empty
 def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
 
 def mkType0 (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
-  let ns ← mkU (Dict.empty.setStr "__module__" (.str module))
+  -- as in CPython, built-in classes have no `__module__` in their dictionary
+  let ns ← mkU (if module == "builtins" then Dict.empty else Dict.empty.setStr "__module__" (.str module))
   let mut inherit : ClassData := { name, bases, mro := #[], ns, mcls := .unbound, builtin := true, hasDict := false, hasWeak := false }
   let mut mro := #[]
   for b in bases do
@@ -819,6 +820,22 @@ initialize tracing : Cell Bool ← mkCell false
 /-- Several threads are running. -/
 initialize threaded : Cell Bool ← mkCell false
 
+/-- The weak references of a key that someone still holds, in CPython's order: the shared
+reference, the shared proxy, then the others, latest first. -/
+def weakList (key : USize) : BaseIO (Array U) := do
+  let ws := (← weakTab.get)[key]?.getD #[]
+  -- references that only this table still knows are gone
+  let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
+  let mut out := #[]
+  let mut first := #[]
+  for r in ws, k in known do
+    if k then
+      match (← (r.ref WeakData).get).basic with
+      | 0 => out := out.push r
+      | 1 => first := #[r] ++ first
+      | _ => first := first.push r
+  return first ++ out.reverse
+
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
   let objs ← deadObjs.modifyGet fun a => (a, #[])
@@ -834,15 +851,13 @@ partial def runPending : BaseIO Unit := do
   -- every dead object is known as such before any code runs, which could meet a weak reference to it
   let mut cbs := #[]
   for k in keys do
-    if let some ws := (← weakTab.get)[k]? then
+    if (← weakTab.get).contains k then
+      let ws ← weakList k
       weakTab.modify (·.erase k)
-      let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
-      for w in ws, k in known do
-        -- references that only this table still knows are gone
-        if k then
-          let wd ← (w.ref WeakData).get
-          (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
-          if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, Value.obj wd.selfCls (← revive wd.self) (.weak w))
+      for w in ws do
+        let wd ← (w.ref WeakData).get
+        (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
+        if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, Value.obj wd.selfCls (← revive wd.self) (.weak w))
   for o in objs do
     match ← (o.ref.ref Value).get with
     | v@(.obj c d _) => do
@@ -858,19 +873,15 @@ partial def runPending : BaseIO Unit := do
 @[inline] def pending : BaseIO Unit := do
   if ← attention.get then runPending
 
-/-- `weakref.ref(v, callback)` as an instance of `cls`. -/
-def mkWeak (cls v callback : Value) (reuse : Bool) : M Value := do
+/-- `weakref.ref(v, callback)` as an instance of `cls`; `basic` as in `WeakData`. -/
+def mkWeak (cls v callback : Value) (basic : Nat := 0) : M Value := do
   let w ← weakOf v
-  if reuse && w.alive then
-    let ws := (← weakTab.get)[w.key]?.getD #[]
-    let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
-    for r in ws, k in known do
-      if k then
-        let d ← (r.ref WeakData).get
-        if d.callback matches .none then
-          if isCls d.selfCls cls then return .obj cls (← revive d.self) (.weak r)
+  if basic != 0 && w.alive then
+    for r in ← weakList w.key do
+      let d ← (r.ref WeakData).get
+      if d.basic == basic then return .obj cls (← revive d.self) (.weak r)
   let attrs ← newAttrs
-  let r ← mkU { w with callback := if w.alive then callback else .none, self := attrs.raw, selfCls := cls }
+  let r ← mkU { w with callback := if w.alive then callback else .none, self := attrs.raw, selfCls := cls, basic }
   if w.alive then weakTab.modify fun t => t.insert w.key ((t[w.key]?.getD #[]).push r)
   return .obj cls attrs (.weak r)
 

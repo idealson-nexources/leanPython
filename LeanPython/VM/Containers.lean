@@ -480,6 +480,15 @@ def initText : BaseIO Unit := do
   regS strT "__mod__" "value, /" fun v a => return .str (← percent (← selfS #[v.prim]) a[0]! false)
   regS strT "__rmod__" "value, /" fun v a => do match a[0]!.prim with | .str s => return .str (← percent s v false) | _ => return .notImpl
   regS bytesT "__mod__" "value, /" fun v a => return .bytes (unLatin1 (← percent (latin1 (← selfB #[v.prim])) a[0]! true))
+  let baReduce (v : Value) (proto : Int) : M Value := do
+    let b ← selfB #[v.prim]
+    let st ← match ← tryAttr v "__getstate__" with | some f => call f #[] | none => pure .none
+    if proto < 3 then
+      if b.size == 0 then return .tuple #[typeOf v, .tuple #[], st]
+      return .tuple #[typeOf v, .tuple #[.str (latin1 b), .str "latin-1"], st]
+    return .tuple #[typeOf v, .tuple (if b.size == 0 then #[] else #[.bytes b]), st]
+  regS bytearrayT "__reduce__" "" fun v _ => baReduce v 2
+  regS bytearrayT "__reduce_ex__" "proto=0, /" fun v a => do baReduce v (← optInt a[0]! 0)
   regS bytesT "__bytes__" "" fun v _ => return .bytes (← selfB #[v.prim])
   regS strT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
   regS bytesT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]

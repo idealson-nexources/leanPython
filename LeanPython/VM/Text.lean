@@ -602,20 +602,23 @@ partial def toLatin (v : Value) : M Value := do
 
 def hexStr (b : ByteArray) : String := b.data.foldl (fun s x => (s.push (digitChar (x.toNat / 16))).push (digitChar (x.toNat % 16))) ""
 def unhex (s : String) : M ByteArray := do
-  let rec go : List Char → ByteArray → Option ByteArray
-    | [], b => some b
-    | c :: r, b => if isSpace c then go r b else match r with
-      | d :: r => do
-        let x ← digitVal c
-        let y ← digitVal d
-        if x < 16 && y < 16 then go r (b.push (x * 16 + y).toUInt8) else none
-      | [] => none
-  match go s.toList .empty with
-  | some b => return b
-  | none =>
-    let l := s.toList
-    let i := (l.findIdx? fun c => !isSpace c && !((digitVal c).any (· < 16))).getD l.length
-    valueError s!"non-hexadecimal number found in fromhex() arg at position {i}"
+  let l := s.toList.toArray
+  let bad {α : Type} (i : Nat) : M α := valueError s!"non-hexadecimal number found in fromhex() arg at position {i}"
+  if let some i := l.findIdx? (·.toNat > 127) then bad i
+  let digit (i : Nat) : M Nat := do
+    match l[i]?.bind digitVal with
+    | some d => if d < 16 then return d else bad i
+    | none => bad i
+  let mut out := ByteArray.empty
+  let mut i := 0
+  while Nat.blt i l.size do
+    if l[i]! == ' ' || (l[i]!.toNat ≥ 9 && l[i]!.toNat ≤ 13) then i := i + 1
+    else
+      let x ← digit i
+      let y ← digit (i + 1)
+      out := out.push (x * 16 + y).toUInt8
+      i := i + 2
+  return out
 
 def selfB (a : Array Value) : M ByteArray := do
   match ← bytesOf? a[0]! with

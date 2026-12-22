@@ -595,6 +595,26 @@ structure ClassData where
   guard : Option Guard := none
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
+-- Assignment to `__class__` changes the object seen through every reference, so the class is
+-- replaced inside the shared constructor object.
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_object* c_ = #2; if (!lean_is_st(o_)) lean_mark_mt(c_); lean_object* old_ = lean_ctor_get(o_, 0); lean_ctor_set(o_, 0, c_); lean_dec(old_); lean_box(0); })"]
+private opaque setClsPrim (v : @& Value) (c : Value) : BaseIO Unit
+-- A copy of a one-field constructor with room for three.
+@[extern c inline "({ lean_object* m_ = #1; lean_object* o_ = lean_alloc_ctor_memory(sizeof(lean_ctor_object) + 3 * sizeof(void*)); lean_set_st_header(o_, lean_ptr_tag(m_), 1); lean_object* r_ = lean_ctor_get(m_, 0); lean_inc(r_); lean_ctor_set(o_, 0, r_); lean_dec(m_); o_; })"]
+private opaque roomyPrim (v : Value) : BaseIO Value
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_object* c_ = #3; uint8_t ok_ = lean_small_object_size(o_) >= sizeof(lean_ctor_object) + 3 * sizeof(void*); if (ok_) { if (!lean_is_st(o_)) lean_mark_mt(c_); lean_object* r_ = lean_ctor_get(o_, 0); o_->m_other = 3; o_->m_tag = lean_ptr_tag((lean_object*)#2); lean_ctor_set(o_, 1, r_); lean_ctor_set(o_, 0, c_); lean_ctor_set(o_, 2, #4); } else lean_dec(c_); ok_; })"]
+private opaque becomePrim (v like : @& Value) (c p : Value) : BaseIO Bool
+
+/-- Change the class of `.obj c d p`. -/
+@[noinline] def setObjClass (v c : Value) : BaseIO Unit := setClsPrim v c
+/-- The module with dictionary `r`, whose `__class__` can be assigned. -/
+@[noinline] def mkModule (r : U) : BaseIO Value := roomyPrim (.module r)
+/-- Turn a module into an instance of a module subclass; false if `mkModule` did not make it. -/
+@[noinline] def moduleToObj (v c : Value) : BaseIO Bool := do
+  match v with
+  | .module r => becomePrim v (.obj c r .none) c .unbound
+  | _ => return false
+
 @[inline] def Value.prim : Value → Value
   | v@(.obj _ _ .unbound) => v
   | v@(.obj _ _ (.owned _ p)) => match p with | .unbound => v | p => p
@@ -663,6 +683,8 @@ structure WeakData where
   selfCls : Value := .none
   key : USize := 0
   hash : Option UInt64 := none
+  /-- A plain `ref` (1) or proxy (2) without callback, shared by all who ask for one. -/
+  basic : Nat := 0
 instance : Inhabited WeakData := ⟨{}⟩
 
 structure DescData where

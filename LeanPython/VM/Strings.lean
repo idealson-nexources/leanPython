@@ -457,6 +457,7 @@ def initBytes : BaseIO Unit := do
       free v
       r.modify (· ++ xs)
     return .none
+  m "__alloc__" "" fun _ r _ => do let n := (← r.get).size; return .int (if n == 0 then 0 else n + 1)
   m "clear" "" fun v r _ => do
     free v
     r.set .empty
@@ -493,6 +494,7 @@ def initBytes : BaseIO Unit := do
       r.set (b.extract 0 i ++ b.extract (i + 1) b.size)
       return .none
   for c in [bytesT, bytearrayT] do
+    regS c "__rmod__" "value, /" fun _ _ => return .notImpl
     regS c "hex" "sep=, bytes_per_sep=" fun v a => do
       let b ← bytesOf v
       let k ← if a[1]! matches .unbound then pure 1 else cInt a[1]!
@@ -504,6 +506,7 @@ def initBytes : BaseIO Unit := do
           pure s
         | .bytes s => do
           if s.size != 1 then valueError "sep must be length 1."
+          if s.get! 0 > 127 then valueError "sep must be ASCII."
           pure (latin1 s)
         | _ => typeError "sep must be str or bytes."
       if k == 0 then return .str (hexStr b)

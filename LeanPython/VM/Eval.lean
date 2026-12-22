@@ -427,10 +427,11 @@ partial def closeGen (kind : Nat) (r : U) : M Unit := do
       if (← isExc x "GeneratorExit") || (← isExc x "StopIteration") || (kind == 2 && (← isExc x "StopAsyncIteration")) then return
       throw x
 
-/-- Resume a delegate of `yield from`/`await`. -/
-partial def stepSub (it : Value) (inp : Except Value Value) : M (Value ⊕ Value) := do
+/-- Resume a delegate of `yield from`/`await`.
+`direct`: a call of its `throw` method, which passes `GeneratorExit` on like other exceptions. -/
+partial def stepSub (it : Value) (inp : Except Value Value) (direct : Bool := false) : M (Value ⊕ Value) := do
   if let .error e := inp then
-    if ← isExc e "GeneratorExit" then
+    if !direct && (← isExc e "GeneratorExit") then
       match it with
       | .gen k r => closeGen k r
       | .iter "anext_awaitable" r => discard <| anextStep r inp; throw e
@@ -444,7 +445,7 @@ partial def stepSub (it : Value) (inp : Except Value Value) : M (Value ⊕ Value
     match ← (← genHook.get) r inp with
     | some y => return .inl y
     | none => return .inr (← (r.ref GenState).get).ret
-  | .iter "anext_awaitable" r => anextStep r inp
+  | .iter "anext_awaitable" r => anextStep r inp direct
   | .iter _ r =>
     match ← (r.ref Iter).get with
     | .agen .. => agenStep r inp
@@ -471,11 +472,11 @@ partial def stepSub (it : Value) (inp : Except Value Value) : M (Value ⊕ Value
       throw e
 where
   /-- One step of what `anext(it, default)` returns. -/
-  anextStep (r : U) (inp : Except Value Value) : M (Value ⊕ Value) := do
+  anextStep (r : U) (inp : Except Value Value) (direct : Bool := false) : M (Value ⊕ Value) := do
     let .agen v mode d ← (r.ref Iter).get | return .inr .none
     let it ← if mode == 0 then awaitIter v else pure v
     (r.ref Iter).set (.agen it 1 d)
-    try stepSub it inp catch e => if ← isExc e "StopAsyncIteration" then return .inr d else throw e
+    try stepSub it inp direct catch e => if ← isExc e "StopAsyncIteration" then return .inr d else throw e
   /-- One step of an awaitable made by an async generator. Modes: 0 send, 1 throw, 2 close before the
   first step; 3 (send, throw) and 4 (close) afterwards; 5, 6 finished. -/
   agenStep (r : U) (inp : Except Value Value) : M (Value ⊕ Value) := do
@@ -490,7 +491,7 @@ where
       if st.running then
         put over (if over == 5 then .none else .bool true)
         raise "RuntimeError" s!"{if mode == 0 then "anext()" else if mode == 1 then "athrow()" else "aclose()"}: asynchronous generator is already running"
-      if mode != 0 then
+      if mode != 0 && inp matches .ok _ then
         if st.status matches .done then
           put 6 (.bool true)
           return .inr .none
@@ -1845,7 +1846,7 @@ partial def genResume (r : U) (inp : Except Value Value) : M (Option Value) := d
   match step with
   | .yield v stack target sub =>
     fr.locals.modify (·.set! (fr.code.info.slotNames.size + 1) (.int gpos))
-    let exc := if inner.is outer then .none else inner
+    let exc := if stack.any (fun | .handler .. | .star .. => true | _ => false) then inner else .none
     let st' : GenState := { st with status := .suspended, stack, target, sub, exc, pos := gpos, owner := none }
     let owner ← if needsClose stack || !(st.finalizer matches .none) then
         some <$> (do mkOwner (← mkU (Value.gen (match kind with | .coro => 1 | .agen => 2 | _ => 0) (← mkU { st' with guard := none }))))
@@ -2116,13 +2117,15 @@ def closeOwned (v : Value) : M Unit := do
 -- ============================================================
 
 /-- Raise the `SyntaxError` described by `e`. -/
-def syntaxError {α : Type} (e : Syn.Err) (src file : String) : M α := do
+def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := false) (hasText : Bool := true) : M α := do
   let (cls, msg) := match ["IndentationError", "TabError"].find? fun n => e.msg.startsWith (n ++ ": ") with
     | some n => (n, (e.msg.drop (n.length + 2)).toString)
     | none => ("SyntaxError", e.msg)
   let (l, c, el, ec) := e.offsets src
   let text : Value := match (src.splitOn "\n")[l - 1]? with
-    | some t => if l == 0 then .none else .str (t ++ (if l < (src.splitOn "\n").length then "\n" else ""))
+    | some t =>
+      let last := (src.splitOn "\n").length ≤ l
+      if l == 0 || !hasText then .none else .str (t ++ (if e.at_ ≤ l && (!last || exec && !t.isEmpty) then "\n" else ""))
     | none => .none
   let args := if l == 0 then #[.str msg] else #[.str msg, .tuple #[.str file, .int l, .int c, text, .int el, .int ec]]
   throw (← mkExcF (excT cls) args (Dict.ofStrs [("msg", .str msg), ("filename", .str file), ("lineno", .int l), ("offset", .int c), ("text", text)
@@ -2134,7 +2137,7 @@ inductive SrcMode where | exec | eval | single
 /-- Parse source text; `incomplete` reports input that could be continued as such. -/
 def parseSrc (src file : String) (mode : SrcMode) (incomplete : Bool := false) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   let (toks, warns) := Syn.tokenize src (← Syn.uniFns.get)
-  let fail {α : Type} (start : String) : M α := do syntaxError (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete) src file
+  let fail {α : Type} (start : String) : M α := do syntaxError (Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete) src file (mode == .exec)
   let r ← match mode with
     | .exec => match Syn.Parse.run Syn.Parse.file toks with
       | .ok ss => pure (.inl ss)
@@ -2144,21 +2147,25 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete : Bool := false) :
       | .error _ => fail "eval"
     | .single => match Syn.Parse.run Syn.Parse.interactive toks with
       | .ok ss => pure (.inl ss)
-      | .error _ => fail "interactive"
+      | .error e => if e.msg == Syn.Parse.multiple then syntaxError e src file else fail "interactive"
   for w in warns do warnSyn w.msg w.p src file
   return r
 where
   warnSyn (m : String) (p : Syn.Sp) (src file : String) : M Unit := do
     try (← warnAtHook.get) "SyntaxWarning" m file p.l
-    catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p⟩ src file else throw e
+    catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src file else throw e
 
 def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.Options) : M Code := do
   match ← (Compile.program body o).toBaseIO with
-  | .error e => syntaxError e src o.file
+  | .error e =>
+    -- the text comes from the file, when there is one
+    match ← (IO.FS.readFile o.file).toBaseIO with
+    | .ok t => syntaxError e t o.file true
+    | .error _ => syntaxError e src o.file (hasText := false)
   | .ok (c, warns) =>
     for (m, p) in warns do
       try (← warnAtHook.get) "SyntaxWarning" m o.file p.l
-      catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p⟩ src o.file else throw e
+      catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
     return c
 
 def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : Origin :=
@@ -2274,9 +2281,10 @@ partial def importModule (name : String) : M Value := do
   if let some n := (← natives.get)[name]? then
     let d ← newModule name none false
     for (k, v) in (← n).items do if let .str k := k then modDict d (·.setStr k v)
-    modDict sysModules (·.setStr name (.module d))
+    let m ← mkModule d
+    modDict sysModules (·.setStr name m)
     if let some f := (← nativeExec.get)[name]? then f
-    return .module d
+    return m
   let mut dirs := #[]
   if parent.isEmpty then
     match (← rdDict sysD).getStr? "path" with
@@ -2316,7 +2324,8 @@ partial def importModule (name : String) : M Value := do
   return m
 where
   load (d : U) (src : String) (file : String) : M Value := do
-    modDict sysModules (·.setStr name (.module d))
+    let m ← mkModule d
+    modDict sysModules (·.setStr name m)
     modDict d (·.setStr "__builtins__" (.module builtinsD))
     let saved ← curExc.get
     curExc.set .none
@@ -2330,7 +2339,7 @@ where
     importing.modify (·.erase name)
     curExc.set saved
     -- a module may replace itself
-    return ((← rdDict sysModules).getStr? name).getD (.module d)
+    return ((← rdDict sysModules).getStr? name).getD m
 
 /-- Load part of `importlib` directly. -/
 def loadBoot (name src : String) : M Value := do

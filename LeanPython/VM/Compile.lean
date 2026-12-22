@@ -297,7 +297,7 @@ def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync i
     slotNames := #["__class__"]
     slots := slots.insert "__class__" 0
     cells := #[0]
-  let free := s.order.filter fun n => n != "__classdict__" && let f := s.syms[n]!; scopeBits f == sFree || (s.kind == .cls && has f dFreeClass)
+  let free := s.order.filter fun n => n != "__classdict__" && let f := s.syms[n]!; scopeBits f == sFree || ((s.kind == .cls || s.seesClass) && has f dFreeClass)
   let mut first := none
   for n in free.qsort (· < ·) do
     let src := parent.bind fun u => (u.comps.findSome? (·.slots[n]?)).orElse fun _ => u.slots[n]?
@@ -566,7 +566,7 @@ partial def funcE (ste : Nat) (name : String) (ps : Arguments) (body : List Stmt
     | .inr e =>
       at_ e.p
       let v ← hexpr e
-      if s.gen then emit (.expr v) else emit (.ret v)
+      emit (.ret v)
   let kind : CodeKind := if isAsync then (if s.gen then .agen else .coro) else if s.gen then .gen else .plain
   let code ← finish u b p { name := "", qual := "", file := "", line, params, nposonly := ps.posOnlyArgs.length
                             npos := ps.posOnlyArgs.length + ps.args.length, nkw := ps.kwOnlyArgs.length
