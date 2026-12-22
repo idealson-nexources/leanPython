@@ -20,6 +20,8 @@ initialize intrHook : Cell (Intr → Array Value → M Value) ← mkCell fun _ _
 /-- `sys.settrace` and `sys.setprofile` functions. -/
 initialize traceFn : Cell Value ← mkCell .none
 initialize profFn : Cell Value ← mkCell .none
+/-- Profiler written in Lean: told of a code object or native function that is entered (0) or left (1). -/
+initialize profHook : Cell (Option (Nat → Value → BaseIO Unit)) ← mkCell none
 
 -- ============================================================
 -- Frames
@@ -105,7 +107,7 @@ def localsOf (fr : Frame) : M Value := do
   return .dict d
 
 def startTracing : BaseIO Unit := do
-  let on := !((← traceFn.get) matches .none) || !((← profFn.get) matches .none)
+  let on := !((← traceFn.get) matches .none) || !((← profFn.get) matches .none) || (← profHook.get).isSome
   tracing.set on
   if on then attention.set true
 
@@ -133,6 +135,7 @@ def traceLocal (fr : Frame) (event : String) (arg : Value) : M Unit := do
     let r ← traceCall fr f event arg
     if !(r matches .none) then modDict u (·.setStr "f_trace" r)
 def traceEnter (fr : Frame) : M Unit := do
+  if let some h ← profHook.get then h 0 fr.code.self
   let f ← traceFn.get
   let p ← profFn.get
   if f matches .none then if p matches .none then return
@@ -141,9 +144,28 @@ def traceEnter (fr : Frame) : M Unit := do
     if !(r matches .none) then modDict (← frameDict fr) (·.setStr "f_trace" r)
   if !(p matches .none) then discard <| traceCall fr p "call" .none
 def traceLeave (fr : Frame) (v : Value) : M Unit := do
+  if let some h ← profHook.get then h 1 fr.code.self
   if !((← traceFn.get) matches .none) then traceLocal fr "return" v
   let p ← profFn.get
   if !(p matches .none) then discard <| traceCall fr p "return" v
+/-- A native function is called or left. -/
+def traceNative (fr : Frame) (event : String) (f : Value) : M Unit := do
+  if ← tracing.get then
+    let p ← profFn.get
+    if !(p matches .none) then discard <| traceCall fr p event f
+    if let some h ← profHook.get then h (if event == "c_call" then 0 else 1) f
+/-- A call written in the program; profilers are told of those of native functions. -/
+def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) : M Value := do
+  if !(← tracing.get) then return ← callKw f a k
+  if !(f matches .bi .. | .meth _ (.bi ..)) then return ← callKw f a k
+  traceNative fr "c_call" f
+  let r ← try callKw f a k
+    catch e =>
+      traceNative fr "c_exception" f
+      throw e
+  traceNative fr "c_return" f
+  return r
+
 def traceLine (fr : Frame) (p : Nat) : M Unit := do
   if !(← tracing.get) || (← traceFn.get) matches .none then return
   let u ← frameDict fr
@@ -804,9 +826,16 @@ partial def eval (fr : Frame) (e : E) : M Value := do
     let mut a := Array.mkEmpty args.size
     for x in args do a := a.push (← eval fr x)
     curPos.set p
-    callKw f a #[]
+    callT fr f a #[]
   | .meth p o n args => do
     let o ← eval fr o
+    if ← tracing.get then
+      curPos.set p
+      let f ← getattr o n
+      let mut a := Array.mkEmpty args.size
+      for x in args do a := a.push (← eval fr x)
+      curPos.set p
+      return ← callT fr f a #[]
     if args.isEmpty then
       curPos.set p
       return ← callMeth o n #[]
@@ -822,7 +851,7 @@ partial def eval (fr : Frame) (e : E) : M Value := do
         let mut a := Array.mkEmpty args.size
         for x in args do a := a.push (← eval fr x)
         curPos.set p
-        return ← callKw f a #[]
+        return ← callT fr f a #[]
     let mut a := Array.mkEmpty args.size
     for x in args do a := a.push (← eval fr x)
     curPos.set p
@@ -884,7 +913,7 @@ partial def eval (fr : Frame) (e : E) : M Value := do
       | _ => evalStar fr args
     let k ← evalKw fr p (some f) kw
     curPos.set p
-    callKw f a k
+    callT fr f a k
   | .slice a b c => return .slice (← eval fr a) (← eval fr b) (← eval fr c)
   | .star _ e => eval fr e
   | .fstr ps => do

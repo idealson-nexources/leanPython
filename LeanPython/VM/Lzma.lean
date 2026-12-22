@@ -36,18 +36,19 @@ def Opts.setProps (o : Opts) (b : Nat) : Option Opts :=
 /-- Dictionary size of an LZMA2 property byte. -/
 def dictOf (b : Nat) : Nat := if b == 40 then 0xFFFFFFFF else (2 ||| (b &&& 1)) <<< (b / 2 + 11)
 
-@[inline] def isMatch : Nat := 0
-@[inline] def isRep : Nat := 192
-@[inline] def isRepG0 : Nat := 204
-@[inline] def isRepG1 : Nat := 216
-@[inline] def isRepG2 : Nat := 228
-@[inline] def isRep0Long : Nat := 240
-@[inline] def posSlot : Nat := 432
-@[inline] def posSpecial : Nat := 688
-@[inline] def alignP : Nat := 816
-@[inline] def lenP : Nat := 832
-@[inline] def repLenP : Nat := 1346
-@[inline] def literalP : Nat := 1860
+/- Index 0 is not used: `bit` needs the index before. -/
+@[inline] def isMatch : Nat := 1
+@[inline] def isRep : Nat := 193
+@[inline] def isRepG0 : Nat := 205
+@[inline] def isRepG1 : Nat := 217
+@[inline] def isRepG2 : Nat := 229
+@[inline] def isRep0Long : Nat := 241
+@[inline] def posSlot : Nat := 433
+@[inline] def posSpecial : Nat := 689
+@[inline] def alignP : Nat := 817
+@[inline] def lenP : Nat := 833
+@[inline] def repLenP : Nat := 1347
+@[inline] def literalP : Nat := 1861
 def Opts.probs (o : Opts) : Array UInt32 := Array.replicate (literalP + (0x300 <<< (o.lc + o.lp))) 1024
 
 -- ============================================================
@@ -490,7 +491,7 @@ partial def Re.matched (e : Re) (base mb offs m n v : Nat) : Re :=
     let t := mb &&& offs
     let b := v.testBit (n - 1)
     (e.bit (base + offs + t + m) b).matched base mb (if b then t else offs - t) (m * 2 + (if b then 1 else 0)) (n - 1) v
-def Re.flush (e : Re) : Re := e.shift.shift.shift.shift.shift
+def Re.flush (e : Re) : Re := e.norm.shift.shift.shift.shift.shift
 def Re.len (e : Re) (base ps n : Nat) : Re :=
   if n < 8 then (e.bit base false).tree (base + 2 + ps * 8) 1 3 n
   else if n < 16 then ((e.bit base true).bit (base + 1) false).tree (base + 130 + ps * 8) 1 3 (n - 8)
@@ -590,24 +591,29 @@ partial def Enc.skip (e : Enc) (n : Nat) : Enc :=
 
 @[inline] def far (small big : Nat) : Bool := small < big >>> 7
 
+/-- Longest match at a repeated distance, or the first that is long enough: which, and its length. -/
+def bestRep (e : Enc) (cur avail : Nat) : Nat × Nat := Id.run do
+  let mut len := 0
+  let mut rep := 0
+  for i in [0:4] do
+    let d := e.reps[i]!
+    if d < cur then
+      let n := same e.buf (cur - d - 1) cur 0 avail
+      if n ≥ e.o.nice then return (i, n)
+      if n ≥ 2 && n > len then
+        rep := i
+        len := n
+  return (rep, len)
+
 /-- What to encode next: (distance + 4, or the number of a repeated distance, or none for a literal) and a length. -/
 def Enc.choose (e : Enc) : (Option Nat × Nat) × Enc := Id.run do
   let mut e := if e.ahead == 0 then e.find else e
   let cur := e.pos - e.base - 1
   let avail := min (e.buf.size - cur) 273
   if avail < 2 then return ((none, 1), e)
-  let mut repLen := 0
-  let mut rep := 0
-  let back := e.base + cur
-  for i in [0:4] do
-    let d := e.reps[i]!
-    if d < cur && d < back then
-      let n := same e.buf (cur - d - 1) cur 0 avail
-      if n ≥ 2 then
-        if n ≥ e.o.nice then return ((some i, n), e.skip (n - 1))
-        if n > repLen then
-          rep := i
-          repLen := n
+  let (rep, repLen) := bestRep e cur avail
+  -- decided before the call: `e` must not be shared when the tables change
+  if repLen ≥ e.o.nice then return ((some rep, repLen), e.skip (repLen - 1))
   let mut len := e.best
   let ms := e.found
   if len ≥ e.o.nice then
@@ -632,9 +638,8 @@ def Enc.choose (e : Enc) : (Option Nat × Nat) × Enc := Id.run do
     if (n ≥ len && d < main) || (n == len + 1 && !far main d) || n > len + 1 || (n + 1 ≥ len && len ≥ 3 && far d main) then return ((none, 1), e)
   let c := cur + 1
   let lim := max 2 (len - 1)
-  for i in [0:4] do
-    let d := e.reps[i]!
-    if d < c && c + lim ≤ e.buf.size && same e.buf (c - d - 1) c 0 lim == lim then return ((none, 1), e)
+  let rs := e.reps
+  if [0, 1, 2, 3].any fun i => rs[i]! < c && c + lim ≤ e.buf.size && same e.buf (c - rs[i]! - 1) c 0 lim == lim then return ((none, 1), e)
   return ((some (main + 4), len), e.skip (len - 2))
 
 /-- Encodes the symbol chosen for the first position not encoded yet. -/

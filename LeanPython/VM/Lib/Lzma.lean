@@ -136,6 +136,7 @@ where
   wrong {α : Type} (what : String) : M α := valueError s!"Invalid filter specifier for {what} filter"
 
 def parseChain (v : Value) : M (Array Spec) := do
+  if ← isInstance v dictT then typeError s!"{← typeName v} is not a sequence"
   let n ← pyLen v
   if n > 4 then valueError "Too many filters - liblzma supports a maximum of 4"
   let mut r := #[]
@@ -437,6 +438,7 @@ initialize do
       | some o => return #[if two then .two o else .one o]
       | none => if two then lzErr Err.options.msg else lzErr s!"Invalid compression preset: {p}"
     let make (fmt : Nat) (specs : Array Spec) (id : Nat) : M Value := do
+      if specs.isEmpty then lzErr Err.internal.msg
       let some (fs, o, _) := chainOf specs true (fmt != 1) (fmt != 2) | lzErr Err.options.msg
       mkInst cls ({ fmt, specs, filters := fs, e := { o, re := { probs := o.probs } }, check := { id } } : C)
     match fmt with
@@ -479,7 +481,9 @@ initialize do
       | 1 => pure { ph := .xz, limit }
       | 2 => pure { ph := .alone, limit, shown := 0 }
       | 3 => do
-        let some (fs, o, two) := chainOf (← parseChain a[2]!) false true true | lzErr Err.options.msg
+        let specs ← parseChain a[2]!
+        if specs.isEmpty then lzErr Err.internal.msg
+        let some (fs, o, two) := chainOf specs false true true | lzErr Err.options.msg
         pure { ph := .raw, shown := 0, filters := fs.reverse, lz := if two then { two := true, o, phase := .control } else ({ o } : Lz).fresh }
       | _ => valueError s!"Invalid container format: {fmt}"
     mkInst cls d

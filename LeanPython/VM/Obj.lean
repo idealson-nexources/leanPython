@@ -69,7 +69,8 @@ def mkType0 (name : String) (bases : Array Value) (module : String := "builtins"
       let bd ← rdCls br
       -- linearisation of the few multiple-inheritance cases, whose tails are shared
       mro := (mro.filter fun c => !bd.mro.any fun d => match c, d with | .cls x, .cls y => x.addr == y.addr | _, _ => false) ++ bd.mro
-      inherit := { inherit with hasDict := inherit.hasDict || bd.hasDict, hasWeak := inherit.hasWeak || bd.hasWeak }
+      inherit := { inherit with hasDict := inherit.hasDict || bd.hasDict, hasWeak := inherit.hasWeak || bd.hasWeak, hasDel := inherit.hasDel || bd.hasDel }
+      inherit := { inherit with hasSetattr := inherit.hasSetattr || bd.hasSetattr, hasGetattribute := inherit.hasGetattribute || bd.hasGetattribute }
   let r ← mkU inherit
   modCls r fun c => { c with mro := #[.cls r] ++ mro, layout := .cls r }
   for b in bases do
