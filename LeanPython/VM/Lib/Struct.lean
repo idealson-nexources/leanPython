@@ -31,7 +31,7 @@ instance : Inhabited SFmt := ⟨{}⟩
 
 def parseFmt (s : String) : M SFmt := do
   if s.any (fun (c : Char) => c.toNat == 0) then structErr "embedded null character"
-  let cs := s.toList.toArray
+  let cs := (String.chars! s)
   let (start, big, native) := match cs[0]? with
     | some '@' => (1, false, true) | some '=' => (1, false, false) | some '<' => (1, false, false)
     | some '>' | some '!' => (1, true, false) | _ => (0, false, true)
@@ -71,6 +71,7 @@ def parseFmt (s : String) : M SFmt := do
 /-- Compiled formats, most of them used again and again. -/
 initialize fmtCache : Cell (Std.HashMap String SFmt) ← mkCell {}
 def getFmt (v : Value) (what : String := "Struct() argument 1 must be a str or bytes object") : M SFmt := do
+  if let .str s := v then if let some f := (← fmtCache.get)[s]? then return f
   let s ← match v.prim with
     | .str s =>
       if s.any (fun (c : Char) => c.toNat > 127) then discard <| encodeS s "ascii" "strict"
@@ -558,8 +559,8 @@ def initArray : BaseIO Unit := do
         let big := if k < 2 then false else big
         if b.size % n != 0 then valueError "bytes length not a multiple of item size"
         let xs ← if k ≥ 18 then do
-            let (s, _, _) ← if k < 20 then decUtf16 b "strict" (if big then 1 else -1) true "utf-16" else decUtf32 b "strict" (if big then 1 else -1) true "utf-32"
-            pure (s.toList.toArray.map fun ch => Value.str (String.singleton ch))
+            let (s, _, _) ← if k < 20 then decUtf16 b "strict" (if big then 1 else -1) true else decUtf32 b "strict" (if big then 1 else -1) true
+            pure ((String.chars! s).map fun ch => Value.str (String.singleton ch))
           else pure <| (Array.range (b.size / n)).map fun (i : Nat) =>
             if k ≥ 14 then (unpackItem (if n == 4 then 'f' else 'd') b (i * n) n big).getD .none
             else if sg then .int (readInt b (i * n) n big) else .int (readNat b (i * n) n big)

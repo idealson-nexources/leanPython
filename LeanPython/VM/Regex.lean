@@ -306,7 +306,7 @@ partial def pGroup (fl : Nat) : P (Option Re) := do
 end
 
 def compile (src : String) (flags : Nat) : Except String Prog := do
-  let (r, st) ← pAlt.run { s := src.toList.toArray, flags }
+  let (r, st) ← pAlt.run { s := (String.chars! src), flags }
   if st.i < st.s.size then throw s!"unbalanced parenthesis at position {st.i}"
   for (i, p) in st.conds do if i > st.groups then throw s!"invalid group reference {i} at position {p}"
   return { re := r, groups := st.groups, names := st.names, flags := st.flags }

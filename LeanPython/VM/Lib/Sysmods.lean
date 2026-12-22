@@ -704,7 +704,7 @@ def initSmall : BaseIO Unit := do
 where
   /-- `(literal, field, spec, conversion)` items of a format string. -/
   fmtParse (s : String) : M (Array Value) := do
-    let cs := s.toList.toArray
+    let cs := (String.chars! s)
     let mut out := #[]
     let mut i := 0
     while Nat.blt i cs.size do

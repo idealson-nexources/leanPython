@@ -2324,11 +2324,7 @@ partial def doImport (fr : @& Frame) (n : String) (fromlist : Value) (level : Na
     call f #[.str n, .dict fr.globals, l, fromlist, .int level]
 
 partial def execTry (fr : @& Frame) (body : @& Block) (hs : Array H) (orelse : Block) (star : Bool) : M Flow := do
-  let r ← try Except.ok <$> execBlock fr body catch e => pure (.error e)
-  match r with
-  | .ok .next => execBlock fr orelse
-  | .ok f => return f
-  | .error e =>
+  (execBlock fr body).cases (fun | .next => execBlock fr orelse | f => return f) fun e => do
     if hs.isEmpty then throw e
     caughtAt fr e
     monHandled fr e
@@ -2489,9 +2485,7 @@ partial def runBody (fr : @& Frame) : M Value := do
   if d ≥ (← recLimit.get) then raise "RecursionError" "maximum recursion depth exceeded" else
   depth.set (d + 1)
   curFrame.set (some fr)
-  match ← (bodyValue fr).toBaseIO with
-  | .error e => bodyError fr d e
-  | .ok v =>
+  (bodyValue fr).cases (err := bodyError fr d) fun v => do
     depth.set d
     if ← hasFrameObj fr then markPos fr (← curPos.get)
     curPos.set fr.callPos
@@ -3015,9 +3009,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   if kw.isEmpty then
     if let .bi _ 0 f := nw then
       let (fn, fi) ← excFns.get
-      if f.addr == fn then
+      if samePtr (← rdFn f).fn fn then
         if let some (.bi _ _ g) := ini then
-          if g.addr == fi then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
+          if samePtr (← rdFn g).fn fi then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
   -- the common case: `object.__new__` and an `__init__` written in Python
   if plain && !(← isAbstract c) then
     if let some f@(.func _) := ini then
@@ -3309,7 +3303,7 @@ partial def trimImport (e : Value) : M Unit := do
 def auditImport (name : String) : M Unit := do
   if ← audited.get then
     let d ← rdDict sysD
-    audit "import" (#[.str name, .none] ++ #["path", "meta_path", "path_hooks"].map fun n => (d.getStr? n).getD .none)
+    audit "import" (#[.str name, .none] ++ #["path", "meta_path", "path_hooks"].map fun (n : String) => (d.getStr? n).getD .none)
 
 /-- Module of that name through `importlib`. -/
 def importWarm (boot : Value) (name : String) : M Value := do

@@ -301,7 +301,7 @@ def initExcs : BaseIO Unit := do
   reg grp "subgroup" fun a _ => return (← splitExc a[0]! (← matcher a[1]!)).1
   regClass grp "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   match ← lookupMro baseExcT "__new__", ← lookupMro baseExcT "__init__" with
-  | some (.bi _ _ f), some (.bi _ _ g) => excFns.set (f.addr, g.addr)
+  | some (.bi _ _ f), some (.bi _ _ g) => excFns.set ((← rdFn f).fn, (← rdFn g).fn)
   | _, _ => pure ()
 
 end LeanPython.VM

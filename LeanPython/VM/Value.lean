@@ -242,6 +242,10 @@ attribute [irreducible] M
 @[always_inline, inline] def toBaseIO (x : M α) : BaseIO (Except Value α) := do
   let r ← x.run
   if h : r.isErr then return .error (← takeErr) else return .ok (r.get h)
+/-- Go on with the value or with the exception, without wrapping either. -/
+@[always_inline, inline] def cases (x : M α) (ok : α → M β) (err : Value → M β) : M β := of do
+  let r ← x.run
+  if h : r.isErr then (err (← takeErr)).run else (ok (r.get h)).run
 @[always_inline, inline] protected def lift (x : BaseIO α) : M α := of do return .ok (← x)
 end M
 @[always_inline] instance : Monad M where
@@ -270,9 +274,9 @@ def intToU64 (n : Int) : UInt64 := n.toInt64.toUInt64
 
 def hashInt (n : Int) : UInt64 :=
   if n.natAbs < 0x7fffffff then (if n == -1 then intToU64 (-2) else intToU64 n) else
-  let m := n.natAbs % hashModulus
-  let r : Int := if n < 0 then -(m : Int) else m
-  intToU64 (if r == -1 then -2 else r)
+  let a := n.natAbs
+  let m := (if a < hashModulus then a else a % hashModulus).toUInt64
+  if n < 0 then (if m == 1 then 0 - 2 else 0 - m) else m
 
 /-- Exact rational value `m * 2^e` of a finite float. -/
 def floatParts (f : Float) : Bool × Nat × Int :=
@@ -377,6 +381,17 @@ private opaque sip (p n : USize) (k0 k1 : UInt64) : UInt64
   return hashBytes b
 @[noinline] def hashStr (s : String) : UInt64 :=
   if strAscii s then (let n := strBytes s; if n == 0 then 0 else afterS s (sip (strData s) n hashKey0 hashKey1)) else hashWide s
+
+/-- A name with its hash, which is computed once for a literal. -/
+structure Nm where
+  s : String
+  h : UInt64
+  deriving Inhabited
+def Nm.of (s : String) : Nm := ⟨s, hashStr s⟩
+instance : Coe Nm String := ⟨Nm.s⟩
+instance : Coe String Nm := ⟨Nm.of⟩
+instance : BEq Nm := ⟨fun a b => a.s == b.s⟩
+instance : ToString Nm := ⟨Nm.s⟩
 
 /-- CPython's tuple hash (xxHash-derived). -/
 def hashTupleOf (hs : Array UInt64) : UInt64 := Id.run do
@@ -524,8 +539,8 @@ def eraseAt (d : Dict) (i : Nat) : Dict :=
   let d := ⟨es.modify i fun e => { e with k := .unbound, v := .unbound }, idx, live - 1, sl, fw, g⟩
   if d.entries.size > 2 * d.live + 8 then rebuild d else d
 
-@[inline] def getStr? (d : Dict) (s : String) : Option Value :=
-  match d.findStr (hashStr s) s with
+@[inline] def getStr? (d : Dict) (n : Nm) : Option Value :=
+  match d.findStr n.h n.s with
   | some i => some d.entries[i]!.v
   | Option.none => Option.none
 
@@ -534,10 +549,10 @@ def setStrH (d : Dict) (h : UInt64) (s : String) (v : Value) : Dict :=
   match d.findStr h s with
   | some i => d.setAt i v
   | Option.none => d.push h (.str s) v
-def setStr (d : Dict) (s : String) (v : Value) : Dict := d.setStrH (hashStr s) s v
+def setStr (d : Dict) (n : Nm) (v : Value) : Dict := d.setStrH n.h n.s v
 
-def eraseStr (d : Dict) (s : String) : Dict :=
-  match d.findStr (hashStr s) s with
+def eraseStr (d : Dict) (n : Nm) : Dict :=
+  match d.findStr n.h n.s with
   | some i => d.eraseAt i
   | Option.none => d
 
@@ -718,10 +733,12 @@ private opaque becomePrim (v like : @& Value) (c p : Value) : BaseIO Bool
   | v => v
 
 /-- Handle identifying a heap object, for `is` and `id()`. -/
-def Value.handle? : Value → Option U
+@[inline] def Value.handle? : Value → Option U
   | .list r | .dict r | .set r | .fset r | .bytearray r | .cls r | .obj _ r _ | .func r
   | .mview r | .bi _ _ r | .iter _ r | .gen _ r | .module r | .cell r | .desc _ r => some r
   | _ => Option.none
+
+def Value.addr (v : Value) : USize := match v.handle? with | some u => u.addr | _ => 0
 
 partial def Value.is : Value → Value → Bool
   | .none, .none | .ellipsis, .ellipsis | .notImpl, .notImpl => true
@@ -736,9 +753,7 @@ partial def Value.is : Value → Value → Bool
   | .complex a b, .complex c d => a.toBits == c.toBits && b.toBits == d.toBits
   | .slice a b c, .slice d e f => a.is d && b.is e && c.is f
   | .range a b c, .range d e f => a == d && b == e && c == f
-  | a, b => match a.handle?, b.handle? with
-    | some x, some y => x.addr == y.addr
-    | _, _ => false
+  | a, b => let x := a.addr; x != 0 && x == b.addr
 
 -- ============================================================
 -- Payloads
@@ -820,6 +835,12 @@ private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO Valu
 
 @[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = 0; size_t c_ = lean_array_size(mro_); for (size_t j_ = 0; j_ < c_ && !v_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) continue; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } if (!v_) v_ = lean_box(0); lean_inc(v_); v_; })"]
 private opaque mroStrPrim (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value
+@[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); size_t n_ = lean_array_size(mro_); uint8_t r_ = 0; \
+  for (size_t i_ = 0; i_ < n_; i_++) { lean_object* c_ = lean_array_cptr(mro_)[i_]; if (!lean_is_scalar(c_) && lean_ctor_get(c_, 0) == #2) { r_ = 1; break; } } r_; })"]
+private opaque inMroPrim (c d : @& U) : BaseIO Bool
+/-- Is the class `d` in the MRO of the class `c`? -/
+@[noinline] def inMro (c d : @& U) : BaseIO Bool := inMroPrim c d
+
 /-- Attribute `s`, with hash `h`, along the MRO of a class; `unbound` if there is none. -/
 @[noinline] def mroStr (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value := mroStrPrim c h s
 
@@ -843,15 +864,60 @@ private opaque padPrim (a : Array Value) (n : @& Nat) : Array Value
 /-- `a` extended to `n` elements with `unbound`. -/
 @[noinline] def padArr (a : Array Value) (n : @& Nat) : Array Value := padPrim a n
 
+@[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_array_size(a_); if (n_ > 0) { lean_object** p_ = lean_array_cptr(a_); \
+  if (lean_is_exclusive(a_)) { lean_object* x_ = p_[0]; __builtin_memmove(p_, p_ + 1, (n_ - 1) * sizeof(void*)); lean_to_array(a_)->m_size = n_ - 1; lean_dec(x_); } \
+  else { lean_object* b_ = lean_alloc_array(n_ - 1, n_ + 2); for (size_t i_ = 1; i_ < n_; i_++) { lean_inc(p_[i_]); lean_array_cptr(b_)[i_ - 1] = p_[i_]; } lean_dec_ref(a_); a_ = b_; } } a_; })"]
+private opaque restPrim (a : Array Value) : Array Value
+/-- `a` without its first element, moved in place if possible. -/
+@[noinline] def restArr (a : Array Value) : Array Value := restPrim a
+
+@[extern c inline "({ __asm__ volatile(\"\" :: \"r\"(#1)); lean_box(0); })"]
+private opaque keepPrim (v : @& Value) : BaseIO Unit
+/-- `x`, during which `v` stays alive: its finalizer may only run afterwards. -/
+@[inline] def holding {α : Type} (v : Value) (x : M α) : M α := .of do
+  let r ← x.run
+  keepPrim v
+  return r
+
+@[extern c inline "({ const unsigned char* p_ = (const unsigned char*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = #2; int m_ = #3; size_t r_ = 0; \
+  if (m_ == 0) { const unsigned char* q_ = i_ < n_ ? (const unsigned char*)__builtin_memchr(p_ + i_, 10, n_ - i_) : 0; if (q_) r_ = q_ - p_ + 1; } \
+  else for (; i_ < n_; i_++) { unsigned char c_ = p_[i_]; if (c_ == 10 && m_ == 1) { r_ = i_ + 1; break; } \
+    if (c_ == 13) { int f_ = i_ + 1 < n_ && p_[i_ + 1] == 10; if (m_ == 2 || (m_ == 1 && !f_)) { r_ = i_ + 1; break; } if (f_ && m_ != 2) { r_ = i_ + 2; break; } } } r_; })"]
+private opaque strLineEndPrim (s : @& String) (i : USize) (mode : UInt8) : USize
+/-- End of the line of `s` starting at byte `i`, 0 when no newline ends it. `mode` says what does: 0 `\n`, 1 any newline, 2 `\r`, 3 `\r\n`. -/
+@[noinline] def strLineEnd (s : @& String) (i : USize) (mode : UInt8) : USize := strLineEndPrim s i mode
+@[extern c inline "({ const signed char* p_ = (const signed char*)lean_string_cstr(#1); size_t k_ = 0; for (size_t i_ = #2; i_ < (size_t)#3; i_++) k_ += p_[i_] >= -64; k_; })"]
+private opaque strCountPrim (s : @& String) (i j : USize) : USize
+/-- Number of characters between two bytes. -/
+@[noinline] def strCount (s : @& String) (i j : USize) : USize := strCountPrim s i j
+@[extern c inline "({ const unsigned char* p_ = (const unsigned char*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = 0; unsigned m_ = #2; \
+  while (i_ < n_ && p_[i_] >= 32 && p_[i_] != 34 && p_[i_] != 92 && p_[i_] <= m_) i_++; (uint8_t)(i_ == n_); })"]
+private opaque plainTextPrim (s : @& String) (max : UInt8) : Bool
+/-- Only bytes up to `max`, without control characters, quotes and backslashes? -/
+@[noinline] def plainText (s : @& String) (max : UInt8) : Bool := plainTextPrim s max
+
+@[extern c inline "({ const unsigned char* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = #2; int m_ = #3; size_t r_ = 0; \
+  if (m_ == 0) { const unsigned char* q_ = i_ < n_ ? (const unsigned char*)__builtin_memchr(p_ + i_, 10, n_ - i_) : 0; if (q_) r_ = q_ - p_ + 1; } \
+  else for (; i_ < n_; i_++) { unsigned char c_ = p_[i_]; if (c_ == 10 && m_ == 1) { r_ = i_ + 1; break; } \
+    if (c_ == 13) { int f_ = i_ + 1 < n_ && p_[i_ + 1] == 10; if (m_ == 2 || (m_ == 1 && !f_)) { r_ = i_ + 1; break; } if (f_ && m_ != 2) { r_ = i_ + 2; break; } } } r_; })"]
+private opaque bytesLineEndPrim (s : @& ByteArray) (i : USize) (mode : UInt8) : USize
+/-- `strLineEnd` for bytes. -/
+@[noinline] def bytesLineEnd (s : @& ByteArray) (i : USize) (mode : UInt8) : USize := bytesLineEndPrim s i mode
+@[extern c inline "({ const char* p_ = (const char*)lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), j_ = #3, i_ = #2; if (j_ > n_) j_ = n_; if (i_ > j_) i_ = j_; \
+  size_t k_ = 0; for (size_t t_ = i_; t_ < j_; t_++) k_ += (signed char)p_[t_] >= -64; lean_mk_string_unchecked(p_ + i_, j_ - i_, k_); })"]
+private opaque textOfPrim (b : @& ByteArray) (i j : USize) : String
+/-- Text of the bytes from `i` to `j`, which are known to be well-formed UTF-8. -/
+@[noinline] def textOf (b : @& ByteArray) (i j : USize) : String := textOfPrim b i j
+@[extern c inline "({ const unsigned char* p_ = (const unsigned char*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, l_ = lean_string_len(#1), k_ = 0; \
+  lean_object* r_ = lean_alloc_array(l_, l_); lean_object** o_ = lean_array_cptr(r_); \
+  for (size_t i_ = 0; i_ < n_ && k_ < l_;) { unsigned c_ = p_[i_++]; if (c_ >= 0x80) { int e_ = c_ >= 0xF0 ? 3 : c_ >= 0xE0 ? 2 : 1; c_ &= 0x3F >> e_; while (e_-- && i_ < n_) c_ = c_ << 6 | (p_[i_++] & 0x3F); } o_[k_++] = lean_box(c_); } \
+  lean_to_array(r_)->m_size = k_; r_; })"]
+private opaque charsPrim (s : @& String) : Array Char
+/-- The characters of a string. -/
+@[noinline] def String.chars! (s : @& String) : Array Char := charsPrim s
+
 /-- `True` or `False`, without allocating. -/
 @[inline] def Value.ofBool (b : Bool) : Value := if b then .bool true else .bool false
 
-/-- A name with its hash. -/
-structure Nm where
-  s : String
-  h : UInt64
-  deriving Inhabited
-def Nm.of (s : String) : Nm := ⟨s, hashStr s⟩
-instance : Coe Nm String := ⟨Nm.s⟩
 
 end LeanPython.VM

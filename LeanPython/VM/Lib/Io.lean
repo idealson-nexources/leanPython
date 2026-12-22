@@ -714,7 +714,7 @@ def byteOff (s : String) (n k : Nat) : Nat :=
 
 def sioWrite (c : Cell SIO) (t : String) : M Unit := do
   let s ← c.get
-  let t ← match s.dec with | some d => (do nlFeed (← payload NlDec d) t false) | none => pure t
+  let t ← match s.dec with | some d => (do nlFeed (← payload NlDec d) t true) | none => pure t
   let t := match s.nl.writenl with | some w => t.replace "\n" w | none => t
   if t.isEmpty then return
   let k := t.length
@@ -730,15 +730,14 @@ def sioWrite (c : Cell SIO) (t : String) : M Unit := do
     let r := a ++ t.toUTF8 ++ b.extract (s.bpos + e) b.size
     c.set { s with buf := String.fromUTF8! r, n := max s.n (s.pos + k), pos := s.pos + k, bpos := s.bpos + t.utf8ByteSize }
 
+/-- How `strLineEnd` names the newlines of a mode. -/
+def NlMode.kind (nl : NlMode) : UInt8 :=
+  if nl.translate || nl.readnl == some "\n" then 0 else if nl.universal then 1 else if nl.readnl == some "\r" then 2 else 3
+
 /-- End of the line starting at byte `i`: after `\n`, or what the newline mode says. -/
-partial def lineEndNl (b : ByteArray) (i : Nat) (nl : NlMode) : Option Nat :=
-  if i ≥ b.size then none else
-  let c := b.get! i
-  if nl.translate || nl.readnl == some "\n" then (if c == 10 then some (i + 1) else lineEndNl b (i + 1) nl)
-  else if nl.universal then
-    if c == 10 then some (i + 1) else if c == 13 then some (if b[i + 1]? == some 10 then i + 2 else i + 1) else lineEndNl b (i + 1) nl
-  else if nl.readnl == some "\r" then (if c == 13 then some (i + 1) else lineEndNl b (i + 1) nl)
-  else if c == 13 && b[i + 1]? == some 10 then some (i + 2) else lineEndNl b (i + 1) nl
+def lineEndNl (b : ByteArray) (i : Nat) (nl : NlMode) : Option Nat :=
+  let e := bytesLineEnd b i.toUSize nl.kind
+  if e == 0 then none else some e.toNat
 
 def charCount (b : ByteArray) (i j : Nat) : Nat := Id.run do
   let mut n := 0
@@ -789,10 +788,12 @@ def initStringIO : BaseIO Unit := do
   let line (v : Value) (k : Int) : M String := do
     let (c, s) ← sioSt v
     if s.pos ≥ s.n || k == 0 then return ""
-    let b := s.buf.toUTF8
-    let e := (lineEndNl b s.bpos s.nl).getD b.size
-    let e := if k ≥ 0 then min e (advChars b s.bpos k.toNat) else e
-    c.set { s with pos := s.pos + charCount b s.bpos e, bpos := e }
+    let size := s.buf.utf8ByteSize
+    let e := (strLineEnd s.buf s.bpos.toUSize s.nl.kind).toNat
+    let e := if e == 0 then size else e
+    let e := if k ≥ 0 then min e (if size == s.n then s.bpos + k.toNat else advChars s.buf.toUTF8 s.bpos k.toNat) else e
+    let n := if size == s.n then e - s.bpos else (strCount s.buf s.bpos.toUSize e.toUSize).toNat
+    c.set { s with pos := s.pos + n, bpos := e }
     return String.Pos.Raw.extract s.buf ⟨s.bpos⟩ ⟨e⟩
   regS t "readline" "size=, /" fun v a => do return .str (← line v (← sizeArg a[0]!))
   regS t "__next__" "" fun v _ => do
@@ -1358,7 +1359,7 @@ def textReadLine (c : Cell TextSt) (lim : Int) : M String := do
     if let some e := lineEndNl s.dec s.dpos s.nl then
       if !(s.nl.universal && !s.nl.translate && e == s.dec.size && s.dec.get! (e - 1) == 13) then
         c.modify ({ · with dpos := e })
-        return utf8S (s.dec.extract s.dpos e)
+        return textOf s.dec s.dpos.toUSize e.toUSize
   let mut line ← textRest c
   let mut from_ := 0
   let mut end_ := none

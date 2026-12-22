@@ -10,6 +10,8 @@ structure Sig where
   req : Array Bool := #[]
   posonly : Nat := 0
   npos : Nat := 0
+  /-- Number of arguments up to the last required one. -/
+  least : Nat := 0
 deriving Inhabited
 
 /-- `"a, b=, /, c=, *, d="`: `=` marks optional parameters; a default after it is only for the reader. -/
@@ -23,6 +25,7 @@ def parseSig (s : String) : Sig := Id.run do
     else if p == "*" then r := { r with npos := r.names.size }; star := true
     else
       r := { r with names := r.names.push ((p.splitOn "=").headD p), req := r.req.push !(p.contains '=') }
+      if r.req.back! then r := { r with least := r.names.size }
   if !star then r := { r with npos := r.names.size }
   return r
 
@@ -65,7 +68,7 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
   return r
 
 @[inline] def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array Value) :=
-  if kw.isEmpty && a.size == g.names.size && g.npos == a.size then pure a else bindSigS fn qual g a kw
+  if kw.isEmpty && g.least ≤ a.size && a.size ≤ g.npos then pure (padArr a g.names.size) else bindSigS fn qual g a kw
 
 /-- Function of a module, described by a signature (see `parseSig`). -/
 def fnS (module name sig : String) (f : Array Value → M Value) : BaseIO (String × Value) := do
@@ -77,11 +80,17 @@ def fnS (module name sig : String) (f : Array Value → M Value) : BaseIO (Strin
 def regS (c : Value) (name sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
   let q := s!"{← clsName c}.{name}"
-  reg c name fun a kw => do f a[0]! (← bindSig name q g.get (a.extract 1 a.size) kw)
+  reg c name fun a kw => do
+    let self := a[0]!
+    let b ← bindSig name q g.get (restArr a) kw
+    holding self (f self b)
 def regSClass (c : Value) (name sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
   let q := s!"{← clsName c}.{name}"
-  regClass c name fun a kw => do f a[0]! (← bindSig name q g.get (a.extract 1 a.size) kw)
+  regClass c name fun a kw => do
+    let self := a[0]!
+    let b ← bindSig name q g.get (restArr a) kw
+    holding self (f self b)
 def regSStatic (c : Value) (name sig : String) (f : Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
   let q := s!"{← clsName c}.{name}"

@@ -780,10 +780,10 @@ partial def idOf (v : Value) : Nat :=
     | .tuple a => if a.isEmpty then 0x7F0000001000 else (arrAddr a).toNat
     | .none => 0x7F0000000010 | .bool b => if b then 0x7F0000000020 else 0x7F0000000030
     | .ellipsis => 0x7F0000000040 | .notImpl => 0x7F0000000050
-    | .int n => 0x600000000000 + 32 * (hashInt n).toNat % 0x100000000000
-    | .str s => 0x500000000000 + 16 * (hashStr s).toNat % 0x100000000000
-    | .float f => 0x400000000000 + 16 * f.toBits.toNat % 0x100000000000
-    | .bytes b => 0x300000000000 + 16 * (hashBytes b).toNat % 0x100000000000
+    | .int n => 0x600000000000 + ((32 * hashInt n) &&& 0xFFFFFFFFFFF).toNat
+    | .str s => 0x500000000000 + ((16 * hashStr s) &&& 0xFFFFFFFFFFF).toNat
+    | .float f => 0x400000000000 + ((16 * f.toBits) &&& 0xFFFFFFFFFFF).toNat
+    | .bytes b => 0x300000000000 + ((16 * hashBytes b) &&& 0xFFFFFFFFFFF).toNat
     | .meth a b => (idOf a * 31 + idOf b) % 0x7FFFFFFFFFFF
     | .mproxy v => idOf v + 4
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF

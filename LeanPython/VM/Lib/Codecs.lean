@@ -67,7 +67,7 @@ def charmapEnc (s errors : String) (map : Value) : M Value := do
     | .int n => if n < 0 || n > 255 then typeError "character mapping must be in range(256)" else return some ⟨#[n.toNat.toUInt8]⟩
     | .bytes b => return some b
     | _ => typeError s!"character mapping must return integer, bytes or None, not {← typeName r}"
-  let cs := s.toList.toArray
+  let cs := (String.chars! s)
   let mut memo : Std.HashMap Char (Option ByteArray) := {}
   for c in cs do if !memo.contains c then memo := memo.insert c (← one c)
   let tab := memo
@@ -138,7 +138,7 @@ def initCodecs : BaseIO Unit := do
         let (cs, b) ← match k, o.prim with
           | .dec, .bytes b => pure (#[], b)
           | .dec, _ => typeError "object attribute must be bytes"
-          | _, .str s => pure (s.toList.toArray, ByteArray.empty)
+          | _, .str s => pure ((String.chars! s), ByteArray.empty)
           | _, _ => typeError "object attribute must be unicode"
         let n := if k == .dec then b.size else cs.size
         let s0 ← index (← excField x "start")
@@ -184,10 +184,10 @@ def initCodecs : BaseIO Unit := do
       ← dec "utf_8_decode" (fun b e fin => decUtf8 b e fin), ← dec "utf_7_decode" decUtf7,
       ← f "ascii_decode" "data, errors=, /" fun a => do let b ← bytesOnly a[0]!; return .tuple #[.str (← decAscii b (← errs a[1]!)), .int b.size],
       ← f "latin_1_decode" "data, errors=, /" fun a => do let b ← bytesOnly a[0]!; return .tuple #[.str (latin1' b), .int b.size],
-      ← decOrd "utf_16_decode" fun b e fin => decUtf16 b e 0 fin "utf-16", ← decOrd "utf_16_le_decode" fun b e fin => decUtf16 b e (-1) fin "utf-16-le",
-      ← decOrd "utf_16_be_decode" fun b e fin => decUtf16 b e 1 fin "utf-16-be", ← ex "utf_16_ex_decode" fun b e o fin => decUtf16 b e o fin "utf-16",
-      ← decOrd "utf_32_decode" fun b e fin => decUtf32 b e 0 fin "utf-32", ← decOrd "utf_32_le_decode" fun b e fin => decUtf32 b e (-1) fin "utf-32-le",
-      ← decOrd "utf_32_be_decode" fun b e fin => decUtf32 b e 1 fin "utf-32-be", ← ex "utf_32_ex_decode" fun b e o fin => decUtf32 b e o fin "utf-32",
+      ← decOrd "utf_16_decode" fun b e fin => decUtf16 b e 0 fin, ← decOrd "utf_16_le_decode" fun b e fin => decUtf16 b e (-1) fin,
+      ← decOrd "utf_16_be_decode" fun b e fin => decUtf16 b e 1 fin, ← ex "utf_16_ex_decode" fun b e o fin => decUtf16 b e o fin,
+      ← decOrd "utf_32_decode" fun b e fin => decUtf32 b e 0 fin, ← decOrd "utf_32_le_decode" fun b e fin => decUtf32 b e (-1) fin,
+      ← decOrd "utf_32_be_decode" fun b e fin => decUtf32 b e 1 fin, ← ex "utf_32_ex_decode" fun b e o fin => decUtf32 b e o fin,
       ← f "unicode_escape_decode" "data, errors=, final=, /" fun a => do
         let (s, n, inv) ← decEscape (← bytes a[0]!) (← errs a[1]!) (← optBool a[2]! true) false
         warnEsc inv ""
@@ -299,12 +299,12 @@ def initUnicodedata : BaseIO Unit := do
       let (k, c) ← normName (← strArg a[0]! "normalize() argument 1")
       let s ← strArg a[1]! "normalize() argument 2"
       if isAsciiS s then return .str s
-      return .str (String.ofList ((Uni.normalize k c (s.toList.toArray.map (·.toNat))).toList.map Char.ofNat))),
+      return .str (String.ofList ((Uni.normalize k c ((String.chars! s).map (·.toNat))).toList.map Char.ofNat))),
     ("is_normalized", "form, unistr, /", fun a => do
       let (k, c) ← normName (← strArg a[0]! "is_normalized() argument 1")
       let s ← strArg a[1]! "is_normalized() argument 2"
       if isAsciiS s then return .bool true
-      let cs := s.toList.toArray.map (·.toNat)
+      let cs := (String.chars! s).map (·.toNat)
       return .bool (Uni.normalize k c cs == cs))]
   for (n, sig, f) in fns true do regS ucdT n sig fun _ a => f a
   regGet ucdT "unidata_version" (fun _ => return .str "3.2.0") none true

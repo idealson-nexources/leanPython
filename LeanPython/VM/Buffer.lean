@@ -196,6 +196,10 @@ partial def readNat (b : ByteArray) (o n : Nat) (big : Bool := false) : Nat := I
     let lo := readNat b (if big then o + (n - k) else o) k big
     let hi := readNat b (if big then o else o + k) (n - k) big
     return hi <<< (8 * k) ||| lo
+  if n ≤ 8 then
+    let mut r : UInt64 := 0
+    for i in [0:n] do r := (r <<< 8) ||| (b[if big then o + i else o + n - 1 - i]?.getD 0).toUInt64
+    return r.toNat
   let mut r := 0
   for i in [0:n] do r := r * 256 + (b[if big then o + i else o + n - 1 - i]?.getD 0).toNat
   return r
@@ -203,6 +207,14 @@ def readInt (b : ByteArray) (o n : Nat) (big : Bool := false) : Int :=
   let r := readNat b o n big
   if r ≥ 1 <<< (8 * n - 1) then (r : Int) - (1 <<< (8 * n) : Nat) else r
 partial def writeNat (v n : Nat) (big : Bool := false) : ByteArray := Id.run do
+  if n ≤ 8 then
+    let x := v.toUInt64
+    let mut out := ByteArray.emptyWithCapacity n
+    let mut k : UInt64 := if big then (8 * (n - 1)).toUInt64 else 0
+    for _ in [0:n] do
+      out := out.push (x >>> k).toUInt8
+      k := if big then k - 8 else k + 8
+    return out
   if n > 64 then
     let k := n / 2
     let lo := writeNat (v &&& ((1 <<< (8 * k)) - 1)) k big

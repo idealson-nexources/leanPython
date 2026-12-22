@@ -149,7 +149,7 @@ def handleErr (h : String) (k : EKind) (enc : String) (cs : Array Char) (src : V
 `repl` encodes the characters that a handler returns, when `f` only knows those of the text. -/
 partial def encodeWith (s : String) (enc errors why : String) (f : Char → Option ByteArray) (runs : Bool := true) (start : ByteArray := .empty) (unit : Nat := 1)
     (repl : Option (Char → M (Option ByteArray)) := none) : M ByteArray := do
-  let cs := s.toList.toArray
+  let cs := (String.chars! s)
   let mut out := start
   let mut i := 0
   while Nat.blt i cs.size do
@@ -185,15 +185,47 @@ def encNarrow (s errors : String) (ascii : Bool) : M ByteArray := do
 def unit16 (be : Bool) (n : Nat) : ByteArray := if be then ⟨#[(n / 256).toUInt8, (n % 256).toUInt8]⟩ else ⟨#[(n % 256).toUInt8, (n / 256).toUInt8]⟩
 def unit32 (be : Bool) (n : Nat) : ByteArray := if be then unit16 be (n / 65536) ++ unit16 be (n % 65536) else unit16 be (n % 65536) ++ unit16 be (n / 65536)
 
+/-- UTF-16 or UTF-32 text of `s` from byte `i`, which holds no surrogate. -/
+partial def encWide (s : @& String) (be wide : Bool) (i : String.Pos.Raw) (out : ByteArray) : ByteArray :=
+  if i.atEnd s then out else
+  let n := (i.get s).val
+  let put (out : ByteArray) (n : UInt32) : ByteArray :=
+    if be then (out.push (n >>> 8).toUInt8).push n.toUInt8 else (out.push n.toUInt8).push (n >>> 8).toUInt8
+  encWide s be wide (i.next s) <|
+    if wide then (if be then put (put out (n >>> 16)) n else put (put out n) (n >>> 16))
+    else if n < 0x10000 then put out n
+    else put (put out ((0xD7C0 : UInt32) + (n >>> 10))) (0xDC00 + (n &&& 0x3FF))
+
+/-- The text of UTF-16 or UTF-32 bytes from `i`, if they have no error. -/
+partial def decWide (b : @& ByteArray) (be wide : Bool) (i : Nat) (out : String) : Option String :=
+  if i == b.size then some out else
+  let u (i : Nat) : UInt32 :=
+    let x := (b.get! i).toUInt32; let y := (b.get! (i + 1)).toUInt32
+    if be then (x <<< 8) ||| y else (y <<< 8) ||| x
+  if wide then
+    if i + 4 > b.size then none else
+    let n := if be then (u i <<< 16) ||| u (i + 2) else (u (i + 2) <<< 16) ||| u i
+    if n > 0x10FFFF || (0xD800 ≤ n && n < 0xE000) then none else decWide b be wide (i + 4) (out.push (Char.ofNat n.toNat))
+  else
+    if i + 2 > b.size then none else
+    let n := u i
+    if n < 0xD800 || n > 0xDFFF then decWide b be wide (i + 2) (out.push (Char.ofNat n.toNat))
+    else if n ≥ 0xDC00 || i + 4 > b.size then none else
+    let m := u (i + 2)
+    if m < 0xDC00 || m > 0xDFFF then none
+    else decWide b be wide (i + 4) (out.push (Char.ofNat ((0x10000 : UInt32) + ((n - 0xD800) <<< 10) + (m - 0xDC00)).toNat))
+
 /-- Byte order: -1 little, 1 big, 0 native with a mark. -/
 def encUtf16 (s errors : String) (order : Int) (name : String) : M ByteArray :=
   let be := order > 0
+  if !(s.any isSurr) then pure (encWide s be false 0 (if order == 0 then ⟨#[0xFF, 0xFE]⟩ else .empty)) else
   encodeWith s name errors "surrogates not allowed" (fun c =>
     if isSurr c then none else
     let n := c.toNat
     if n < 0x10000 then some (unit16 be n) else some (unit16 be (0xD800 + (n - 0x10000) / 1024) ++ unit16 be (0xDC00 + (n - 0x10000) % 1024)))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE]⟩ else .empty) (unit := 2)
 def encUtf32 (s errors : String) (order : Int) (name : String) : M ByteArray :=
+  if !(s.any isSurr) then pure (encWide s (order > 0) true 0 (if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty)) else
   encodeWith s name errors "surrogates not allowed" (fun c => if isSurr c then none else some (unit32 (order > 0) c.toNat))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty) (unit := 4)
 
@@ -312,11 +344,13 @@ def decAscii (b : ByteArray) (errors : String) : M String := do
     if (b.get! i) < 128 then .ok 1 (String.singleton (Char.ofNat (b.get! i).toNat)) else .bad 1 "ordinal not in range(128)").1
 
 /-- UTF-16: text, bytes used and byte order found. -/
-def decUtf16 (b : ByteArray) (errors : String) (order : Int) (final : Bool) (name : String) : M (String × Nat × Int) := do
+def decUtf16 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M (String × Nat × Int) := do
   let (order, start) := if order == 0 && b.size ≥ 2 then
       if b.get! 0 == 0xFF && b.get! 1 == 0xFE then (-1, 2) else if b.get! 0 == 0xFE && b.get! 1 == 0xFF then (1, 2) else ((0 : Int), 0)
     else (order, 0)
   let be := order > 0
+  if let some s := decWide b be false start "" then return (s, b.size, order)
+  let name := if be then "utf-16-be" else "utf-16-le"
   let u (b : ByteArray) (i : Nat) := let x := (b.get! i).toNat; let y := (b.get! (i + 1)).toNat; if be then x * 256 + y else y * 256 + x
   let (s, n) ← decodeWith b name errors final (start := start) fun b i =>
     if i + 1 ≥ b.size then .short 1 "truncated data" else
@@ -328,11 +362,13 @@ def decUtf16 (b : ByteArray) (errors : String) (order : Int) (final : Bool) (nam
       let m := u b (i + 2)
       if m < 0xDC00 || m > 0xDFFF then .bad 2 "illegal UTF-16 surrogate" else .ok 4 (String.singleton (Char.ofNat (0x10000 + (n - 0xD800) * 1024 + (m - 0xDC00))))
   return (s, n, order)
-def decUtf32 (b : ByteArray) (errors : String) (order : Int) (final : Bool) (name : String) : M (String × Nat × Int) := do
+def decUtf32 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M (String × Nat × Int) := do
   let (order, start) := if order == 0 && b.size ≥ 4 then
       if b.extract 0 4 == ⟨#[0xFF, 0xFE, 0, 0]⟩ then (-1, 4) else if b.extract 0 4 == ⟨#[0, 0, 0xFE, 0xFF]⟩ then (1, 4) else ((0 : Int), 0)
     else (order, 0)
   let be := order > 0
+  if let some s := decWide b be true start "" then return (s, b.size, order)
+  let name := if be then "utf-32-be" else "utf-32-le"
   let (s, n) ← decodeWith b name errors final (start := start) fun b i =>
     if i + 3 ≥ b.size then .short (b.size - i) "truncated data" else
     let g (k : Nat) := (b.get! (i + k)).toNat
@@ -550,8 +586,8 @@ def decodeB (b : ByteArray) (enc errors : String) : M String := do
   | "utf_8" | "utf8" => return (← decUtf8 b errors).1
   | "ascii" | "us_ascii" => decAscii b errors
   | "latin_1" | "latin1" | "iso_8859_1" | "iso8859_1" => return latin1' b
-  | "utf_16" | "utf16" => return (← decUtf16 b errors 0 true "utf-16").1
-  | "utf_32" | "utf32" => return (← decUtf32 b errors 0 true "utf-32").1
+  | "utf_16" | "utf16" => return (← decUtf16 b errors 0 true).1
+  | "utf_32" | "utf32" => return (← decUtf32 b errors 0 true).1
   | _ =>
     match ← (← codecHook.get) false (.bytes b) enc errors with
     | .str s => return s

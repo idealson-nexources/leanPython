@@ -246,7 +246,7 @@ def initOperator : BaseIO Unit := do
     for x in a.extract 1 a.size do if !(x.prim matches .str _) then typeError "attribute name must be a string"
     mkInst a[0]! (a.extract 1 a.size)
   regS attrgetterT "__call__" "obj, /" fun v a => do
-    let one (n : Value) : M Value := do (← strArg n "name").splitOn "." |>.foldlM getattr a[0]!
+    let one (n : Value) : M Value := do (← strArg n "name").splitOn "." |>.foldlM (fun o (n : String) => getattr o n) a[0]!
     match ← items v with
     | #[n] => one n
     | ns => return .tuple (← ns.mapM one)

@@ -317,9 +317,9 @@ def typeName (v : Value) : BaseIO String := do tpName (← typeOfM v)
 def shortName (v : Value) : BaseIO String := do clsName (← typeOfM v)
 
 /-- Find `name` along a class's MRO. -/
-def lookupMro (c : Value) (name : String) : BaseIO (Option Value) := do
+@[inline] def lookupMro (c : Value) (name : Nm) : BaseIO (Option Value) := do
   match c with
-  | .cls r => match ← mroStr r (hashStr name) name with
+  | .cls r => match ← mroStr r name.h name.s with
     | .unbound => return none
     | v => return some v
   | _ => return none
@@ -329,11 +329,11 @@ def isSubclassRaw (a b : Value) : BaseIO Bool := do
   match a, b with
   | .cls x, .cls y =>
     if x.addr == y.addr then return true
-    return (← rdCls x).mro.any fun c => match c with | .cls z => z.addr == y.addr | _ => false
+    inMro x y
   | _, _ => return false
 
-/-- Addresses of the constructor and the initializer of `BaseException`. -/
-initialize excFns : Cell (USize × USize) ← mkCell (0, 0)
+/-- The constructor and the initializer of `BaseException`. -/
+initialize excFns : Cell (Fn × Fn) ← mkCell (default, default)
 
 def isExc (v : Value) (name : String) : BaseIO Bool := isSubclassRaw (typeOf v) (excT name)
 
@@ -514,7 +514,7 @@ def dictOf? (v : Value) : BaseIO (Option U) := do
   | .obj _ d _ => return some d
   | _ => return none
 
-def clsAttr (r : U) (name : String) : M (Option Value) := do
+def clsAttr (r : U) (name : Nm) : M (Option Value) := do
   let self := Value.cls r
   let mt ← typeOfM self
   let ma ← lookupMro mt name
@@ -536,7 +536,7 @@ def clsAttr (r : U) (name : String) : M (Option Value) := do
   return none
 
 /-- Default lookup on any object, without `__getattr__`. -/
-def objAttr (v : Value) (name : String) : M (Option Value) := do
+def objAttr (v : Value) (name : Nm) : M (Option Value) := do
   match v with
   | .cls r => clsAttr r name
   | _ =>
@@ -554,7 +554,7 @@ def objAttr (v : Value) (name : String) : M (Option Value) := do
     | none => return none
 
 mutual
-partial def superAttr (c self : Value) (name : String) : M (Option Value) := do
+partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
   -- inside a metaclass, `self` is a class used as an instance
   let isC := self matches .cls _
   let asCls ← if isC then isSubclassRaw self c else pure false
@@ -578,7 +578,7 @@ partial def superAttr (c self : Value) (name : String) : M (Option Value) := do
         else return some (← bind a self start)
   return none
 
-partial def getattr? (v : Value) (name : String) : M (Option Value) := do
+partial def getattr? (v : Value) (name : Nm) : M (Option Value) := do
   match v with
   | .super c s =>
     if !(s matches .none) then
@@ -642,24 +642,24 @@ where
         setExcField e "obj" v
 end
 
-def getattr (v : Value) (name : String) : M Value := do
+def getattr (v : Value) (name : Nm) : M Value := do
   match ← getattr? v name with
   | some x => return x
   | none => noAttr v name
 
 /-- Attribute or `none`, also swallowing AttributeError raised on the way. -/
-def tryAttr (v : Value) (name : String) : M (Option Value) := do
+def tryAttr (v : Value) (name : Nm) : M (Option Value) := do
   try getattr? v name
   catch e => if ← isExc e "AttributeError" then return none else throw e
 
 def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name else c.qual
 
 /-- Look up a special method on the type; result still needs `self` as first argument. -/
-def special (v : Value) (name : String) : M (Option Value) := do
+def special (v : Value) (name : Nm) : M (Option Value) := do
   let c ← typeOfM v
   match ← lookupMro c name with
   | some .none =>
-    if name matches "__iter__" | "__contains__" | "__hash__" | "__reversed__" then return none
+    if name.s matches "__iter__" | "__contains__" | "__hash__" | "__reversed__" then return none
     return some (← fnV name fun _ _ => typeError "'NoneType' object is not callable")
   | some o@(.obj ..) | some o@(.desc ..) | some o@(.bi _ 3 _) => do
     let b ← bind o v c
@@ -669,15 +669,15 @@ def special (v : Value) (name : String) : M (Option Value) := do
   | none => return none
 
 /-- `special`, for the slots that take a failing descriptor for a missing method. -/
-def specialQ (v : Value) (name : String) : M (Option Value) := do
+def specialQ (v : Value) (name : Nm) : M (Option Value) := do
   try special v name catch _ => return none
 
 /-- Is a special method explicitly disabled with `None`? -/
-def isNoneSlot (v : Value) (name : String) : BaseIO Bool := do
+def isNoneSlot (v : Value) (name : Nm) : BaseIO Bool := do
   return (← lookupMro (← typeOfM v) name) matches some .none
 
 /-- Call `v.name(args)`, avoiding the bound-method object when possible. -/
-def callMeth (v : Value) (name : String) (args : Array Value) (kw : Kw := #[]) : M Value := do
+def callMeth (v : Value) (name : Nm) (args : Array Value) (kw : Kw := #[]) : M Value := do
   match v with
   | .obj c d _ =>
     let .cls cr := c | typeError "bad object"
@@ -697,7 +697,7 @@ def callMeth (v : Value) (name : String) (args : Array Value) (kw : Kw := #[]) :
     | some (.bi _ 1 r) => (← rdFn r).fn (#[v] ++ args) kw
     | _ => callKw (← getattr v name) args kw
 
-def objSetattr (v : Value) (name : String) (x : Value) : M Unit := do
+def objSetattr (v : Value) (name : Nm) (x : Value) : M Unit := do
   let c ← typeOfM v
   let ca ← lookupMro c name
   match ca with
@@ -726,7 +726,7 @@ where
       let m := if ca.isSome then s!"'{cn}' object attribute '{name}' is read-only" else s!"'{cn}' object has no attribute '{name}'"
       throw (← mkExcF (excT "AttributeError") #[.str m] (Dict.ofStrs [("name", .str name), ("obj", v)]))
 
-def objDelattr (v : Value) (name : String) : M Unit := do
+def objDelattr (v : Value) (name : Nm) : M Unit := do
   let c ← typeOfM v
   match ← lookupMro c name with
   | some (.desc m r) =>
@@ -777,7 +777,7 @@ def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
   typeError s!"cannot set '{name}' attribute of immutable type '{q}{cd.name}'"
 
 /-- `type.__setattr__`; `unbound` deletes. -/
-def clsSetattr (r : U) (name : String) (x : Value) : M Unit := do
+def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
   let v := Value.cls r
   let cd ← rdCls r
   if cd.builtin && !cd.openT then immutable cd name
@@ -801,12 +801,12 @@ def clsSetattr (r : U) (name : String) (x : Value) : M Unit := do
   refreshCls r name !(x matches .unbound)
 
 /-- Default attribute assignment, or deletion when `x` is `unbound`. -/
-def genericSet (v : Value) (name : String) (x : Value) : M Unit := do
+def genericSet (v : Value) (name : Nm) (x : Value) : M Unit := do
   match v with
   | .cls r => clsSetattr r name x
   | _ => if x matches .unbound then objDelattr v name else objSetattr v name x
 
-def setattr (v : Value) (name : String) (x : Value) : M Unit := do
+def setattr (v : Value) (name : Nm) (x : Value) : M Unit := do
   let c ← typeOfM v
   if let .cls cr := c then
     if (← rdCls cr).hasSetattr then
@@ -820,7 +820,7 @@ def setattr (v : Value) (name : String) (x : Value) : M Unit := do
         discard <| call (← bind s v c) (if x matches .unbound then #[.str name] else #[.str name, x])
         return
   genericSet v name x
-@[inline] def delattr (v : Value) (name : String) : M Unit := setattr v name .unbound
+@[inline] def delattr (v : Value) (name : Nm) : M Unit := setattr v name .unbound
 
 -- ============================================================
 -- Weak references and finalization

@@ -70,7 +70,7 @@ initialize Syn.uniFns.set {
   charName := fun c => Uni.charName c.toNat
   isStart := fun c => Uni.tIdStart.get.has c.toNat
   isCont := fun c => Uni.tIdCont.get.has c.toNat
-  nfkc := fun (s : String) => if s.all (fun (c : Char) => decide (c.toNat < 128)) then s else String.ofList ((Uni.normalize true true (s.toList.toArray.map (·.toNat))).toList.map Char.ofNat) }
+  nfkc := fun (s : String) => if s.all (fun (c : Char) => decide (c.toNat < 128)) then s else String.ofList ((Uni.normalize true true ((String.chars! s).map (·.toNat))).toList.map Char.ofNat) }
 
 def upperC (c : Char) : String := if c.toNat < 128 then c.toUpper.toString else Uni.mapCase Uni.tUpper.get c
 /-- Lower case of one character, when it is a single one. -/
@@ -98,13 +98,13 @@ def lowerAt (cs : Array Char) (i : Nat) : String :=
   if before.any cased && !after.any cased then "\u03c2" else "\u03c3"
 def upperS (s : String) : String := if isAsciiS s then s.toUpper else s.foldl (fun a c => a ++ upperC c) ""
 def lowerS (s : String) : String := if isAsciiS s then s.toLower else
-  let cs := s.toList.toArray
+  let cs := (String.chars! s)
   (List.range cs.size).foldl (fun a i => a ++ lowerAt cs i) ""
 
 def titleC (c : Char) : String := if c.toNat < 128 then c.toUpper.toString else Uni.mapCase Uni.tTitle.get c
 def isCasedC (c : Char) : Bool := isLowerC c || isUpperC c || (c.toNat ≥ 128 && Uni.tCased.get.has c.toNat)
 def titleS (s : String) : String :=
-  let cs := s.toList.toArray
+  let cs := (String.chars! s)
   ((List.range cs.size).foldl (fun (a, prev) i => ((if prev then a ++ lowerAt cs i else a ++ titleC cs[i]!), isCasedC cs[i]!)) ("", false)).1
 
 /-- Whitespace split with at most `m` cuts, from the left. -/
@@ -178,7 +178,7 @@ def asciiText (s : String) : String :=
   s.foldl (fun a c => if c.toNat < 127 then a.push c else a ++ let n := ordC c; if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
 def asciiV (v : Value) : M String := return asciiText (← reprV v)
 
-/-- Plain `%s` and `%d` of strings and small integers; `none` when there is anything else. `b` holds the bytes of `fmt`. -/
+/-- The usual conversions of strings, small integers and floats; `none` when there is anything else. `b` holds the bytes of `fmt`. -/
 partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Value) (i k st : Nat) (out : String) : Option String :=
   if i ≥ b.size then (if k == xs.size then some (out ++ String.Pos.Raw.extract fmt ⟨st⟩ ⟨i⟩) else none)
   else if b.get! i != 37 then percentQuick fmt b xs (i + 1) k st out
@@ -187,7 +187,31 @@ partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Val
     let c := b.get! (i + 1)
     let out := if st == i then out else out ++ String.Pos.Raw.extract fmt ⟨st⟩ ⟨i⟩
     if c == 37 then percentQuick fmt b xs (i + 2) k (i + 2) (out.push '%')
+    else if c < 97 then
+      -- [-0][width][.precision]
+      let i0 := i
+      let i := i + 1
+      let left := b.get! i == 45
+      let zero := b.get! i == 48
+      let i := if left || zero then i + 1 else i
+      let rec num (i n : Nat) : Nat × Nat := if i < b.size && b.get! i ≥ 48 && b.get! i ≤ 57 && n < 10000 then num (i + 1) (n * 10 + ((b.get! i).toNat - 48)) else (i, n)
+      let (i, width) := num i 0
+      let dot := i < b.size && b.get! i == 46
+      let (i, prec) := if dot then num (i + 1) 0 else (i, 6)
+      if i ≥ b.size || i == i0 + 1 then none else
+      let c := b.get! i
+      let pad (neg : Bool) (t : String) : String :=
+        let n := (if neg then 1 else 0) + t.length
+        if left then (if neg then out.push '-' else out) ++ (t.pushn ' ' (width - n))
+        else if zero then ((if neg then out.push '-' else out).pushn '0' (width - n)) ++ t
+        else (let o := out.pushn ' ' (width - n); if neg then o.push '-' else o) ++ t
+      match xs[k]? with
+      | some (.int n) => if (c == 100 || (c == 115 && !zero)) && !dot && n.natAbs < 1000000000000000000 then percentQuick fmt b xs (i + 1) (k + 1) (i + 1) (pad (n < 0) (toString n.natAbs)) else none
+      | some (.str s) => if c == 115 && !dot && !zero then percentQuick fmt b xs (i + 1) (k + 1) (i + 1) (pad false s) else none
+      | some (.float f) => if (c == 101 || c == 102 || c == 103) && prec ≤ 100 && f.isFinite then percentQuick fmt b xs (i + 1) (k + 1) (i + 1) (pad (isNegF f) (printf f.abs c prec.toUInt32)) else none
+      | _ => none
     else match xs[k]? with
+      | some (.float f) => if (c == 101 || c == 102 || c == 103) && f.isFinite then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) ((if isNegF f then out.push '-' else out) ++ printf f.abs c 6) else none
       | some (.int n) => if (c == 100 || c == 115) && n.natAbs < 1000000000000000000 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (out ++ toString n) else none
       | some (.str s) => if c == 115 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (out ++ s) else none
       | _ => none
@@ -195,9 +219,9 @@ partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Val
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
 partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String := do
   if !bytesMode then
-    let xs := match args with | .tuple a => a | .int _ | .str _ => #[args] | _ => #[.none]
+    let xs := match args with | .tuple a => a | .int _ | .str _ | .float _ => #[args] | _ => #[.none]
     if let some s := percentQuick fmt fmt.toUTF8 xs 0 0 0 "" then return s
-  let f := fmt.toList.toArray
+  let f := (String.chars! fmt)
   let tup := match args.prim with | .tuple a => some a | _ => none
   let isMap ← match args.prim with
     | .tuple _ | .str _ => pure false
@@ -441,7 +465,7 @@ def fmtNext (cs : Array Char) (i : Nat) : M (FmtItem × Nat) := do
 def fmtSplit (s : String) : M (Value × Array (Bool × Value) × Option Value) := do
   let val (s : String) : M Value := return match ← fmtIndex s with | some n => .int n | none => .str s
   if !(s.contains '.' || s.contains '[') then return (← val s, #[], none)
-  let cs := s.toList.toArray
+  let cs := (String.chars! s)
   let stop (c : Char) : Bool := c == '.' || c == '['
   let str (a b : Nat) : String := (cs.extract a b).foldl String.push ""
   let mut i := 0
@@ -501,7 +525,7 @@ where
   go (auto : Cell (Option Nat)) (depth : Nat) (s : String) : M String := do
     if depth == 0 then valueError "Max string recursion exceeded"
     if !(s.contains '{' || s.contains '}') then return s
-    let cs := s.toList.toArray
+    let cs := (String.chars! s)
     let mut i := 0
     let mut acc := ""
     while Nat.blt i cs.size do
@@ -537,8 +561,8 @@ def initStr : BaseIO Unit := do
   conv "lower" lowerS
   conv "casefold" fun s => s.foldl (fun a c => if c.toNat < 128 then a.push c.toLower else a ++ Uni.mapCase Uni.tFold.get c) ""
   conv "title" titleS
-  conv "capitalize" fun s => match s.toList with | [] => "" | c :: _ => let cs := s.toList.toArray; titleC c ++ ((List.range (cs.size - 1)).foldl (fun a i => a ++ lowerAt cs (i + 1)) "")
-  conv "swapcase" fun s => let cs := s.toList.toArray; (List.range cs.size).foldl (fun a i => let c := cs[i]!; if isUpperC c then a ++ lowerAt cs i else if isLowerC c then a ++ upperC c else a.push c) ""
+  conv "capitalize" fun s => match s.toList with | [] => "" | c :: _ => let cs := (String.chars! s); titleC c ++ ((List.range (cs.size - 1)).foldl (fun a i => a ++ lowerAt cs (i + 1)) "")
+  conv "swapcase" fun s => let cs := (String.chars! s); (List.range cs.size).foldl (fun a i => let c := cs[i]!; if isUpperC c then a ++ lowerAt cs i else if isLowerC c then a ++ upperC c else a.push c) ""
   let test (n : String) (p : Char → Bool) := regN strT n 0 0 fun a => do let s ← selfS a; return .bool (!s.isEmpty && s.all p)
   let isDig (c : Char) : Bool := c.isDigit || (c.toNat ≥ 128 && Uni.decimalP c.toNat)
   let isDigit' (c : Char) : Bool := c.isDigit || (c.toNat ≥ 128 && Uni.digitP c.toNat)
@@ -709,7 +733,7 @@ partial def toLatin (v : Value) : M Value := do
 
 def hexStr (b : ByteArray) : String := b.data.foldl (fun s x => (s.push (digitChar (x.toNat / 16))).push (digitChar (x.toNat % 16))) ""
 def unhex (s : String) : M ByteArray := do
-  let l := s.toList.toArray
+  let l := (String.chars! s)
   let bad {α : Type} (i : Nat) : M α := valueError s!"non-hexadecimal number found in fromhex() arg at position {i}"
   if let some i := l.findIdx? (·.toNat > 127) then bad i
   let digit (i : Nat) : M Nat := do

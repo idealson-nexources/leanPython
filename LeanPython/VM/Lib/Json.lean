@@ -14,7 +14,7 @@ initialize lastText : Cell (String × Array Char) ← mkCell ("", #[])
 def charsOf (s : String) : BaseIO (Array Char) := do
   let (t, a) ← lastText.get
   if t == s then return a
-  let a := s.toList.toArray
+  let a := (String.chars! s)
   lastText.set (s, a)
   return a
 
@@ -76,7 +76,7 @@ def ws (s : Array Char) (i : Nat) : Nat := Id.run do
 
 partial def scan (h : Scanner) (doc : Value) (s : Array Char) (i : Nat) : M (Value × Nat) := do
   let some c := s[i]? | stop i
-  let word (w : String) : Bool := s.extract i (i + w.length) == w.toList.toArray
+  let word (w : String) : Bool := (List.range w.length).zip w.toList |>.all fun (k, c) => s[i + k]? == some c
   match c with
   | '"' => let (t, j) ← scanStr doc s (i + 1) h.strict; return (.str t, j)
   | '{' => return ← recurse " while decoding a JSON object from a unicode string" (object h doc s (i + 1))
@@ -106,15 +106,15 @@ where
         let l := digits s k
         if l > k then l else f
       | _ => f
-    let t := String.ofList (s.extract start e).toList
+    let t (_ : Unit) := (s.extract start e).foldl (·.push ·) ""
     if e == j then
       if isCls h.int intT && e - start < 600 then
         let neg := a != start
-        let n := (s.extract a e).foldl (fun (n : Nat) (c : Char) => n * 10 + (c.toNat - 48)) 0
+        let n := s.foldl (fun (n : Nat) (c : Char) => n * 10 + (c.toNat - 48)) 0 a e
         return (.int (if neg then -(n : Int) else n), e)
-      return (← call h.int #[.str t], e)
-    if isCls h.flt floatT then return (.float ((parseFloat? t).getD 0), e)
-    return (← call h.flt #[.str t], e)
+      return (← call h.int #[.str (t ())], e)
+    if isCls h.flt floatT then return (.float ((parseFloat? (t ())).getD 0), e)
+    return (← call h.flt #[.str (t ())], e)
   array (h : Scanner) (doc : Value) (s : Array Char) (i : Nat) : M (Value × Nat) := do
     let mut i := ws s i
     let mut out := #[]
@@ -149,8 +149,8 @@ where
     let v := Value.dict (← mkU d)
     return (← if h.obj matches .none then pure v else call h.obj #[v], i + 1)
 
-def quote (s : String) (ascii : Bool) : String :=
-  if s.all fun (c : Char) => c.toNat ≥ 32 && c != '"' && c != '\\' && (!ascii || c.toNat < 127) then "\"" ++ s ++ "\"" else
+def quote (s : String) (ascii : Bool) (out : String := "") : String :=
+  if plainText s (if ascii then 126 else 255) then (out.push '"' ++ s).push '"' else
   let u (a : String) (n : Nat) : String := a ++ "\\u" ++ hexPad n 4
   (s.foldl (fun a c => match c with
     | '"' => a ++ "\\\"" | '\\' => a ++ "\\\\" | '\n' => a ++ "\\n" | '\r' => a ++ "\\r" | '\t' => a ++ "\\t"
@@ -159,7 +159,7 @@ def quote (s : String) (ascii : Bool) : String :=
       if n == 8 then a ++ "\\b" else if n == 12 then a ++ "\\f"
       else if n < 32 || (ascii && n > 126 && n < 0x10000) then u a n
       else if ascii && n ≥ 0x10000 then u (u a (0xD800 + (n - 0x10000) / 1024)) (0xDC00 + (n - 0x10000) % 1024)
-      else a.push c) "\"").push '"'
+      else a.push c) (out.push '"')).push '"'
 
 structure Encoder where
   markers : Value
@@ -180,8 +180,8 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
   match v.prim with
   | .none => w "null"
   | .bool b => w (if b then "true" else "false")
-  | .str s => w (← str v s)
-  | .int n => w (← reprV (.int n))
+  | .str s => str v s
+  | .int n => if n.natAbs < 1000000000000000000 then w (toString n) else w (← reprV (.int n))
   | .float f => w (← flt f)
   | .list l => recurse " while encoding a JSON object" do seq (rdList l)
   | .tuple l => recurse " while encoding a JSON object" (seq (pure l))
@@ -208,7 +208,7 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
           | _ => if e.skip then pure none else typeError s!"keys must be str, int, float, bool or None, not {← typeName k}"
         let some (kv, s) := ks | continue
         if first then first := false else w e.itemSep
-        w (← str kv s)
+        str kv s
         w e.keySep
         encode e out x
       w "}"
@@ -216,11 +216,11 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
     let r ← call e.dflt #[v]
     recurse " while encoding a JSON object" (encode e out r)
 where
-  str (v : Value) (s : String) : M String := do
+  str (v : Value) (s : String) : M Unit := do
     match e.fast with
-    | some a => return quote s a
+    | some a => out.modify (quote s a ·)
     | none => match (← call e.encoder #[v]).prim with
-      | .str r => return r
+      | .str r => out.modify (· ++ r)
       | r => typeError s!"encoder() must return a string, not {← typeName r}"
   flt (f : Float) : M String := do
     if f.isFinite then return floatRepr f

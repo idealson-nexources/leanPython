@@ -126,10 +126,19 @@ def floatRepr (f : Float) : String :=
   else if e ≥ (n : Int) - 1 then natText (q * 10 ^ (e.toNat + 1 - n)) ++ ".0"
   else withPoint q ((n : Int) - 1 - e).toNat)
 
+@[extern c inline "({ extern int snprintf(char*, size_t, const char*, ...); extern void* newlocale(int, const char*, void*); extern void* uselocale(void*); \
+  static void* loc_; if (!loc_) loc_ = newlocale(0x1fbf, \"C\", (void*)0); char b_[512]; char m_[8] = \"%.*f\"; m_[3] = (char)#2; void* o_ = uselocale(loc_); snprintf(b_, 512, m_, (int)#3, #1); uselocale(o_); lean_mk_string(b_); })"]
+private opaque printfPrim (f : Float) (ty : UInt8) (prec : UInt32) : String
+/-- `%.{prec}{ty}` of the C library, exact, for a finite float and at most 100 decimals. -/
+@[noinline] def printf (f : Float) (ty : UInt8) (prec : UInt32) : String := printfPrim f ty prec
+
 /-- Digits of `f` in the manner of C Python's `format_float_short`: negative?, then the text without sign.
 `ty` is one of `e`, `f`, `g`, `r`. -/
 def fmtShort (f : Float) (ty : Char) (prec : Nat) (alt addDot : Bool := false) : String × Bool :=
   if f.isNaN then ("nan", false) else if f.isInf then ("inf", false) else
+  if !alt && !addDot && prec ≤ 100 && (ty == 'f' || ty == 'e' || ty == 'g') then
+    let t := printf f.abs ty.val.toUInt8 prec.toUInt32
+    (t, f == 0 || (ty == 'f' && f.abs < 1 && t.all fun (c : Char) => c == '0' || c == '.')) else
   let (num, den) := floatRatio f
   -- no double has more digits
   let most := min prec 1100

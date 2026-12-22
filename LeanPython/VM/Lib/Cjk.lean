@@ -750,7 +750,7 @@ end
 mutual
 /-- Encode; unless `flush`, stop before a character that waits for the next one. -/
 partial def encodeAll (c : Cdc) (text : String) (s : St) (errors : String) (flush reset : Bool) : M (ByteArray × Nat × St) := do
-  let cs := text.toList.toArray
+  let cs := (String.chars! text)
   let (out, i, s) ← encodeFrom c text cs (cs.map ordC) s errors flush 0 .empty
   if !reset then return (out, i, s)
   let (l, s) := c.encReset s

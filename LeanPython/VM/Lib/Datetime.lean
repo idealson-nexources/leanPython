@@ -395,7 +395,7 @@ def dtFromIso (cls v : Value) : M Value := do
   if s.length < 7 then badIso v
   let mut s := s
   if s.any isSurr then
-    let cs := s.toList.toArray
+    let cs := (String.chars! s)
     for p in [7, 8, 10] do
       if let some ch := cs[p]? then if isSurr ch then s := String.ofList (cs.set! p 'T').toList; break
     if s.any isSurr then badIso v

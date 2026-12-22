@@ -321,7 +321,7 @@ def encOf : String → Enc
 /-- Encoding known to Python. -/
 def pyEnc (name : String) : X Enc := do
   let s ← decodeB (ByteArray.mk ((Array.range 256).map (·.toUInt8))) name "replace"
-  let a := s.toList.toArray
+  let a := (String.chars! s)
   if a.size != 256 then valueError "multi-byte encodings are not supported"
   -- ASCII characters must stay where they are
   for i in [0:128] do

@@ -25,7 +25,8 @@ def packFloat (f : Float) (n : Nat) (native : Bool := false) : M Nat := do
   if v ≥ 0x7C00 then raise "OverflowError" "float too large to pack with e format"
   return s + v.toNat
 
-def twos (v : Int) (n : Nat) : Nat := (v % (1 <<< (8 * n) : Nat)).toNat
+def twos (v : Int) (n : Nat) : Nat :=
+  if n < 8 then (v.toInt64.toUInt64 &&& ((1 <<< (8 * n.toUInt64)) - 1)).toNat else (v % (1 <<< (8 * n) : Nat)).toNat
 
 /-- Bytes of a value stored in a view; the errors are those of `memoryview`. -/
 def viewPack (fmt : String) (v : Value) : M ByteArray := do

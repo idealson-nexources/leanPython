@@ -12,6 +12,25 @@ def itState (v : Value) : M (Cell (Array Value)) := do
 
 initialize teeDataT : Value ← mkCls "itertools" "_tee_dataobject" (final := true)
 
+/-- Next item of `chain`, whose state is the current iterator and the source of iterables. -/
+partial def chainNext (st : Cell (Array Value)) : M (Option Value) := do
+  let s ← st.get
+  if s.size < 2 then return none
+  match s[0]! with
+  | .unbound =>
+    let src := s[1]!
+    match ← (try next? src catch e => st.set #[]; throw e) with
+    | none => st.set #[]; return none
+    | some x =>
+      let it ← try getIter x catch e => st.set #[]; throw e
+      st.set #[it, src]
+      chainNext st
+  | it =>
+    let r ← next? it
+    if r.isSome then return r
+    st.modify fun s => if s.isEmpty then s else s.set! 0 .unbound
+    chainNext st
+
 def initItertools : BaseIO Unit := do
   let mk (cls : Value) (kind : String) (state : Array Value) (step : Cell (Array Value) → M (Option Value)) : M Value := do
     let st ← mkCell state
@@ -69,22 +88,7 @@ def initItertools : BaseIO Unit := do
       return if out.isEmpty then none else some (.tuple out)
 
   -- current iterator, source of iterables
-  let chain (c src : Value) : M Value := mk c "chain" #[.unbound, src] fun st => do
-    repeat
-      let s ← st.get
-      if s.isEmpty then return none
-      match s[0]! with
-      | .unbound =>
-        let src := s[1]!
-        match ← (try next? src catch e => st.set #[]; throw e) with
-        | none => st.set #[]; return none
-        | some x =>
-          let it ← try getIter x catch e => st.set #[]; throw e
-          st.set #[it, src]
-      | it => match ← next? it with
-        | some x => return some x
-        | none => st.modify fun s => if s.isEmpty then s else s.set! 0 .unbound
-    return none
+  let chain (c src : Value) : M Value := mk c "chain" #[.unbound, src] chainNext
   regStatic (iterT "chain") "__new__" fun a kw => do
     if !kw.isEmpty && !(← ownInit a[0]!) then typeError "chain() takes no keyword arguments"
     chain a[0]! (← getIter (.tuple (a.extract 1 a.size)))
