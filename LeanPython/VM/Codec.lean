@@ -7,6 +7,13 @@ namespace LeanPython.VM
 
 /-- Handlers registered with `codecs.register_error`. -/
 initialize errHandlers : Cell (Std.HashMap String Value) ← mkCell {}
+/-- The handlers that were there at the start. -/
+initialize stdHandlerFns : Cell (Std.HashMap String Value) ← mkCell {}
+/-- The standard error handler that a value is. -/
+def stdHandlerOf (f : Value) : BaseIO (Option String) := do
+  match f with
+  | .bi n 0 _ => return if (← stdHandlerFns.get)[n]?.any (·.is f) then some (n.dropEnd 7).toString else none
+  | _ => return none
 /-- Codecs without a native implementation: encode or decode, object, encoding, errors. -/
 initialize codecHook : Cell (Bool → Value → String → String → M Value) ← mkCell fun _ _ e _ => raise "LookupError" s!"unknown encoding: {e}"
 /-- Encodings looked up through the registry even though they are native (after `codecs.unregister` or for warnings). -/
@@ -110,7 +117,8 @@ def lookupHandler (h : String) : M Value := do
 def handleErr (h : String) (k : EKind) (enc : String) (cs : Array Char) (src : Value) (b : ByteArray) (s e : Nat) (why : String) : M (Value × Nat × ByteArray) := do
   if h == "strict" then codecErr k enc src s e why
   let f? := (← errHandlers.get)[h]?
-  if stdHandlers.contains h && (match f? with | some (.bi n 9 _) => n == h | none => true | _ => false) then
+  let std ← match f? with | some f => stdHandlerOf f | none => pure (if stdHandlers.contains h then some h else none)
+  if let some h := std then
     match ← stdHandler h k enc cs b s e with
     | some (v, p) => return (v, p, b)
     | none => codecErr k enc src s e why

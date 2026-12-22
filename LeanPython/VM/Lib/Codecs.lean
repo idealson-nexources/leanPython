@@ -124,8 +124,8 @@ def initCodecs : BaseIO Unit := do
       if let some s := inv then
         issue "DeprecationWarning" (if s.length > 1 then s!"invalid octal escape sequence '\\{s}'" else s!"invalid escape sequence '\\{s}'") |> fun x => (let _ := what; x)
     for h in stdHandlers do
-      let v := (← fnV h fun a _ => do
-        let some x := a[0]? | typeError s!"{h}() takes exactly one argument (0 given)"
+      let v := (← fnV (h ++ "_errors") fun a _ => do
+        let some x := a[0]? | typeError s!"_codecs.{h}_errors() takes exactly one argument (0 given)"
         let kind ← if ← isExc x "UnicodeEncodeError" then pure (some EKind.enc) else if ← isExc x "UnicodeDecodeError" then pure (some EKind.dec)
           else if ← isExc x "UnicodeTranslateError" then pure (some EKind.trans) else pure none
         if h == "strict" then
@@ -143,7 +143,7 @@ def initCodecs : BaseIO Unit := do
         | some (r, p) => return .tuple #[r, .int p]
         | none => if ["ignore", "replace", "xmlcharrefreplace", "namereplace"].contains h then typeError s!"don't know how to handle {← typeName x} in error callback" else throw x)
       -- marked, to recognise handlers that were not replaced
-      let v := match v with | .bi _ _ r => Value.bi h 9 r | v => v
+      stdHandlerFns.modify (·.insert (h ++ "_errors") v)
       errHandlers.modify (·.insert h v)
     return [
       ← f "register" "search_function, /" fun a => do

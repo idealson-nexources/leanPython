@@ -25,7 +25,11 @@ def newAny (t : Value) (f : BaseIO Value) : BaseIO Unit := do
 def init1 (t : Value) (f : Value → Value → M Unit) : BaseIO Unit := do
   let cn ← clsName t
   reg t "__init__" fun a kw => do
-    if !kw.isEmpty then typeError s!"{cn}() takes no keyword arguments"
+    if !kw.isEmpty then
+      if a[0]?.any (fun v => isCls (typeOf v) t) || a.size == 0 then typeError s!"{cn}() takes no keyword arguments"
+      -- a subclass with its own `__new__` may take any
+      let base ← lookupMro t "__new__"
+      if (← lookupMro (typeOf a[0]!) "__new__").any (fun f => base.any (·.is f)) then typeError s!"{cn}() takes no keyword arguments"
     if a.size > 2 then typeError s!"{cn} expected at most 1 argument, got {a.size - 1}"
     f a[0]! (a[1]?.getD .unbound)
     return .none

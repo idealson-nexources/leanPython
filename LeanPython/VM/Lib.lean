@@ -20,6 +20,7 @@ import LeanPython.VM.Lib.Misc
 import LeanPython.VM.Lib.Zlib
 import LeanPython.VM.Lib.Tokenize
 import LeanPython.VM.Lib.Mmap
+import LeanPython.VM.Lib.Cjk
 import PythonLib
 set_option autoImplicit false
 

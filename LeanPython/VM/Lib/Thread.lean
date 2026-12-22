@@ -260,9 +260,8 @@ initialize starting : Cell (Std.HashMap Nat (Value × Array Value × Kw)) ← mk
 initialize startNo : Cell Nat ← mkCell 0
 initialize tasks : Cell (Array (Task (Except IO.Error Unit))) ← mkCell #[]
 
-def threadBody (no : Nat) : IO Unit := do
-  let me ← ident
-  mLock; takeTurn me; mUnlock
+/-- Run the function of a thread. Its values are released on return, while the thread still has its turn. -/
+@[noinline] def threadWork (no : Nat) : BaseIO Unit := do
   let some (f, a, kw) := (← starting.get)[no]? | return
   starting.modify (·.erase no)
   restore { ctx := ← mkInst contextT ({} : Ctx) }
@@ -270,9 +269,14 @@ def threadBody (no : Nat) : IO Unit := do
   match r with
   | .ok _ => pure ()
   | .error e => if !(← isExc e "SystemExit") then (← unraisableHook.get) e "Exception ignored in thread started by" f
-  finish me f a
+
+def threadBody (no : Nat) : IO Unit := do
+  let me ← ident
+  mLock; takeTurn me; mUnlock
+  threadWork no
+  finish me
 where
-  finish (me : Nat) (_f : Value) (_a : Array Value) : BaseIO Unit := do
+  @[noinline] finish (me : Nat) : BaseIO Unit := do
     curFrame.set none; curExc.set .none
     locForget me
     runPending
@@ -296,7 +300,7 @@ def startThread (f : Value) (a : Array Value) (kw : Kw) : M Nat := do
   starting.modify (·.insert no (f, a, kw))
   threadCount.modify (· + 1)
   let sz ← threadStack.get
-  setStack (if sz == 0 then 0x8000000 else max 0x1000000 sz).toUSize
+  setStack (if sz == 0 then 0x4000000 else max 0x1000000 sz).toUSize
   -- the new thread's identifier is known once it has had a turn or is waiting for one
   let idBox ← IO.mkRef 0
   let t ← (IO.asTask (prio := .dedicated) (do idBox.set (← ident); threadBody no) : BaseIO _)

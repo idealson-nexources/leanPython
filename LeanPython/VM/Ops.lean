@@ -1442,7 +1442,7 @@ def compareOp (op : CmpOp) (a b : Value) : M Value := do
 def basesOf? (v : Value) : M (Option (Array Value)) := do
   match ← tryAttr v "__bases__" with | some (.tuple bs) => return some bs | _ => return none
 def tooDeep (n : Nat) (what : String) : M Unit := do
-  if n > (← recLimit.get) then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
+  if n > 10000 then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
 /-- Search among objects that describe classes through `__bases__`. -/
 partial def abstractSub (a c : Value) (n : Nat := 0) : M Bool := do
   if a.is c then return true
