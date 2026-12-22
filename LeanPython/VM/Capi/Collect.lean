@@ -139,7 +139,7 @@ initialize startHooks.modify (·.push do
   let g ← mkRef noneC (← mkU ())
   Gc.cWorld.set <| some {
     refs := ← classOf g
-    graph := graphOf
+    graph := fun held => do dropKept true; graphOf held
     free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
     hold := incRef
     finalize := fun p => around (callFinalizer p)

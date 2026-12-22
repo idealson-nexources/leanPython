@@ -169,6 +169,7 @@ initialize atExits : Cell (Array USize) ← mkCell #[]
   return 0
 /-- Last thing before the end of the process: what C code asked for, and its buffered files. -/
 def cExit : BaseIO Unit := do
+  dropKept true
   let fs ← atExits.get
   atExits.set #[]
   for f in fs.reverse do discard <| callRaw f

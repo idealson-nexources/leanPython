@@ -3226,9 +3226,11 @@ def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Opti
 /-- May compiled code be written? -/
 def writesPyc : M Bool := do return !(← truthy ((← rdDict sysD).getStr? "dont_write_bytecode" |>.getD .none))
 
+/-- The library comes from `LEANPYTHON_LIB`, near which no `.pyc` file is wanted: the cache is written unless `-B` was given. -/
+initialize devLib : Cell (Option Bool) ← mkCell none
 /-- Code of a module of the library, from the cache of compiled code if it is there. -/
 def libCode (src file : String) (optimize : Nat := 0) : M Code :=
-  Tree.cached src file optimize writesPyc (parseCode src file .exec { file := "", optimize })
+  Tree.cached src file optimize (do match ← devLib.get with | some b => return b | none => writesPyc) (parseCode src file .exec { file := "", optimize })
 
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do

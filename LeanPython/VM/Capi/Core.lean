@@ -281,6 +281,9 @@ initialize pinSync : Cell (BaseIO Unit) ← mkCell (pure ())
 initialize startHooks : Cell (Array (M Unit)) ← mkCell #[]
 /-- References to give back once the lists are written. -/
 initialize lateRefs : Cell (Array USize) ← mkCell #[]
+/-- Long lists and tuples whose blocks stay between two calls, with their sizes (see `keepBig`), the oldest first. -/
+initialize kept : Cell (Array (USize × Nat)) ← mkCell #[]
+def keptItems : Nat := 1000000
 /-- Stop following an object. -/
 def dropNode (p : USize) : BaseIO Unit := do
   let n ← nodeOf p
@@ -462,6 +465,16 @@ partial def toC (v : Value) : BaseIO USize := do
       return p
   mirror v key
 
+/-- Keep the block of a long list or tuple after the call it was made for: a loop that hands the same list to C would copy it each time. -/
+partial def keepBig (p : USize) (n : Nat) : BaseIO Unit := do
+  if n < 512 || n > keptItems then return
+  incRef p
+  let mut ks := (← kept.get).push (p, n)
+  while ks.size > 8 || ks.foldl (fun t k => t + k.2) 0 > keptItems do
+    lateRefs.modify (·.push ks[0]!.1)
+    ks := ks.extract 1 ks.size
+  kept.set ks
+
 /-- Make the mirror of a value. -/
 partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   let ty ← typeC (← typeOfM v)
@@ -493,7 +506,11 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     poke (p + Off.var.ob_size) a.usize
     let mut q := p + Off.tuple.ob_item
     for x in a do poke q (← toC x); q := q + 8
-  | .list r => listOut (← addNode p r 0) (← rdList r)
+    keepBig p a.size
+  | .list r =>
+    let a ← rdList r
+    listOut (← addNode p r 0) a
+    keepBig p a.size
   | .dict r => discard <| addNode p r 1 Off.dict.ma_used; poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
   | .bytearray r => discard <| addNode p r 2
   | .set r | .fset r =>
@@ -864,6 +881,10 @@ def ownedFields (fl : USize) (v : Value) : List USize :=
 /-- The same for the blocks that other files fill. -/
 initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
 
+/-- Is the value of this word, and the list or tuple in it, held by nobody else? -/
+@[extern c inline "({ lean_object* v_ = (lean_object*)#1; int a_ = v_->m_rc; int b_ = lean_ctor_num_objs(v_) == 1 && !lean_is_scalar(lean_ctor_get(v_, 0)) ? lean_ctor_get(v_, 0)->m_rc : 0; \
+  (uint8_t)((a_ == 1 || a_ == -1) && (b_ == 1 || b_ == -1)); })"]
+private opaque alone (w : USize) : BaseIO Bool
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
@@ -884,6 +905,10 @@ initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ 
   if fl &&& fTuple != 0 then
     for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
   else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _ | .bytearray _) then
+    if fl &&& fList != 0 && w != 0 && !(← alone w) then
+      -- what C wrote last, for those who have the list in Lean
+      let n ← mirrorGet (p + 1)
+      if n != 0 then discard <| (listIn n).toBaseIO
     dropNode p
     if fl &&& fList != 0 then
       let its ← peek (p + Off.list.ob_item)
@@ -1012,6 +1037,16 @@ def borrow (v : Value) : BaseIO USize := do
   pool.set (all.extract 0 n ++ old.filter (·.1 != t))
   for (u, p) in old do if u == t then decRef p
 
+/-- Release the long lists that only their blocks still hold, or `all` of them. -/
+def dropKept (all : Bool) : BaseIO Unit := do
+  let mut stay := #[]
+  let mut go := #[]
+  for (p, n) in ← kept.get do
+    let c ← peek32 p
+    if all || (c == 1 && (← alone (← peek (wordAt p)))) then go := go.push p else stay := stay.push (p, n)
+  if go.isEmpty then return
+  kept.set stay
+  for p in go do decRef p
 /-- Call a C function that works on Python objects. -/
 def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := do
   syncOut
@@ -1019,6 +1054,7 @@ def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := do
   let r ← callRaw f a b c d e g h i
   if (← pool.get).size > n then poolDrop n
   syncIn
+  if (← kept.get).size > 0 then dropKept false
   return r
 /-- Value of the new reference that the C function `what` returned, or its exception. -/
 def result (r : USize) (what : BaseIO String := pure "a function") : M Value := do
