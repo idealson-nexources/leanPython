@@ -3247,6 +3247,9 @@ def isFile (p : System.FilePath) : BaseIO Bool := do
 /-- Directory name standing for the embedded library in `sys.path`. -/
 initialize libRoot : Cell String ← mkCell "/leanpython/lib/python3.12"
 
+/-- Embedded replacements of third-party packages: a real one that is installed goes first. -/
+initialize replacements : Cell (Std.HashSet String) ← mkCell {}
+
 /-- Embedded module that a name below directory `dir` stands for. -/
 def embeddedIn (dir name : String) : BaseIO (Option String) := do
   let root ← libRoot.get
@@ -3351,6 +3354,10 @@ partial def importModule (name : String) : M Value := do
     match (← rdDict sysD).getStr? "path" with
     | some l => dirs ← toArr l
     | none => raise "RuntimeError" "sys.path must be a list of directory names"
+    if (← replacements.get).contains name then
+      let root ← libRoot.get
+      let isRoot (d : Value) : Bool := match d with | .str s => s == root | _ => false
+      dirs := dirs.filter (!isRoot ·) ++ dirs.filter isRoot
   else
     let p ← importModule parent
     if let some m := (← rdDict sysModules).getStr? name then return m

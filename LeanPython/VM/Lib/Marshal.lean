@@ -473,7 +473,10 @@ def initMarshal : BaseIO Unit := do
   defMod "_embed" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_embed" n sig g
     let str (v : Value) : String := match v with | .str s => s | _ => ""
-    return [← f "is_package" "name, /" fun a => do
+    return [← f "is_replacement" "name, /" fun a => do
+        let .str n := a[0]! | return .bool false
+        return .bool ((← replacements.get).contains n),
+      ← f "is_package" "name, /" fun a => do
         let n := str a[0]!
         if !(← embedded.get).contains n then return .none
         return .bool ((← libPackages.get).contains n),

@@ -87,7 +87,7 @@ def _is_ours(prefix):
 def _cache():
     """The cache directory, written if it is not there; None if that is not possible."""
     home = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
-    name = f"{_VERSION}-{stamp}-{sys.implementation.cache_tag}"
+    name = f"{_VERSION}-{stamp}{_suffix()[:-3]}"
     if os.path.isabs(home):
         final = os.path.join(home, "leanpython", name)
         if os.path.isdir(final):
@@ -118,8 +118,8 @@ def prefix():
     return base if _is_ours(base) else _cache() or base
 
 
-class _Include(str):
-    """Directory of headers in an installation scheme: `place`, unless another base is asked for (`venv` does)."""
+class _Place(str):
+    """A directory in an installation scheme: `place`, unless another base is asked for (`venv` does)."""
 
     def format(self, **names):
         if names["installed_base"] == sys.base_prefix and names["installed_platbase"] == sys.base_exec_prefix:
@@ -140,10 +140,16 @@ def build_time_vars():
             value = value.replace("cpython-312-x86_64-linux-gnu", _suffix()[1:-3])
         out[name] = value
     if dev != base and (sysconfig := sys.modules.get("sysconfig")):
-        # the headers are not where the installation schemes say
+        # the headers and the Makefile are not where the installation schemes say
         for scheme in sysconfig._INSTALL_SCHEMES.values():
             for name in ("include", "platinclude"):
                 if scheme.get(name, "").startswith(("{installed_base}/include", "{installed_platbase}/include")):
-                    scheme[name] = _Include(scheme[name])
+                    scheme[name] = _Place(scheme[name])
                     scheme[name].place = f"{dev}/include/python{_VERSION}"
+
+        def get_makefile_filename():
+            """Return the path of the Makefile."""
+            return f"{dev}/{_CONFIG}/Makefile"
+
+        sysconfig.get_makefile_filename = get_makefile_filename
     return out

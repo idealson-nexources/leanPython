@@ -4,6 +4,7 @@
 # Names: the functions `t_*` below and the lines of tests/packages/matrix.txt; without names, all of them.
 # One line per name, logs in $OUT (default .lake/packages).
 #   EXE   interpreter (default .lake/build/bin/leanPython);  T  seconds for each name (default 1800)
+#   SUITE=1  run the packages' own tests too
 #   MODE  for the matrix: source (compile, default) or wheel (binaries of PyPI)
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD
@@ -11,7 +12,7 @@ EXE=$(realpath "${EXE:-.lake/build/bin/leanPython}")
 OUT=${OUT:-$ROOT/.lake/packages}
 MODE=${MODE:-source}
 mkdir -p "$OUT"; OUT=$(realpath "$OUT")
-export EXE OUT MODE ROOT PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_INPUT=1
+export EXE OUT MODE ROOT SUITE PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_INPUT=1
 
 die() { echo "FAILED: $*"; exit 1; }
 # fresh NAME [PACKAGE ...]: a new virtual environment that is made active
@@ -53,6 +54,13 @@ t_tools() {
   python -c 'import setuptools, wheel, build' || die import
   pip list && pip show -f wheel | grep -q METADATA || die show
   pip freeze --all | grep -q '^setuptools==' || die freeze
+}
+# real packages go before the replacements that the interpreter holds
+t_replaced() {
+  fresh replaced typing_extensions pyyaml pytest
+  python -c 'import sys, typing_extensions as t, yaml as y; assert all(m.__file__.startswith(sys.prefix) for m in (t, y))' || die order
+  echo 'def test(tmp_path): assert tmp_path.is_dir()' > test_x.py
+  pytest -q test_x.py | grep '1 passed' && python -c 'import pytest, sys; assert pytest.__file__.startswith(sys.prefix)' || die pytest
 }
 t_upgrade() {
   fresh upgrade
@@ -148,18 +156,37 @@ t_install() {
   EXE=$OUT/prefix/bin/python3 t_dev
   same "$(cd "$OUT/dev" && bin/python -c 'import sysconfig; print(sysconfig.get_path("include"))')" "$OUT/prefix/include/python3.12"
 }
-# a line of the matrix: name | requirement | options of pip | program that uses the package
+# a line of the matrix: name | requirements | options of pip | command for its own tests
 package() {
-  local line name req opts code
+  local line name req opts suite
   line=$(grep "^$1 *|" tests/packages/matrix.txt) || die "unknown name $1"
-  IFS='|' read -r name req opts code <<< "$line"
-  code=${code# }
+  IFS='|' read -r name req opts suite <<< "$line"
   fresh "$1"
-  if [ "$MODE" = wheel ]; then opts="--only-binary=:all:"; else opts="--no-binary=${1} $opts"; fi
-  pip install $opts $req || die install
-  if [ -f "$ROOT/tests/packages/$1.py" ]; then python "$ROOT/tests/packages/$1.py"; else python -c "$code"; fi || die use
+  if [ "$MODE" = wheel ]; then binaries $req; else pip install --no-binary="$1" $opts $req || die install; fi
+  # -P: the program has the name of the package
+  python -P "$ROOT/tests/packages/$1.py" || die use
+  if [ -n "$SUITE" ] && [ -n "${suite// }" ]; then
+    pip install -q pytest && pip download -q --no-deps --no-build-isolation --no-binary=:all: -d sources "$1" || die sources
+    tar xf sources/*.tar.gz -C sources && cd sources/*/ && bash -c "$suite" || die suite
+  fi
 }
-export -f die fresh same project package $(declare -F | sed -n 's/.* \(t_\)/\1/p')
+# Binary wheels of PyPI for CPython 3.12, unpacked by hand as long as their tags are not ours.
+binaries() {
+  local tags=() v
+  for v in 2_34 2_28 2_17; do tags+=(--platform "manylinux_${v}_x86_64"); done
+  pip download -d wheels --only-binary=:all: --python-version 312 --implementation cp --abi cp312 --abi abi3 --abi none "${tags[@]}" \
+    --platform manylinux2014_x86_64 --platform any "${@/#psycopg2/psycopg2-binary}" || die download
+  python - <<'END' || die unpack
+import glob, os, sysconfig, zipfile
+site = sysconfig.get_path("platlib")
+for wheel in glob.glob("wheels/*.whl"):
+    zipfile.ZipFile(wheel).extractall(site)
+ours, theirs = sysconfig.get_config_var("EXT_SUFFIX"), ".cpython-312-x86_64-linux-gnu.so"
+for name in glob.glob(f"{site}/**/*{theirs}", recursive=True):
+    os.rename(name, name.removesuffix(theirs) + ours)
+END
+}
+export -f die fresh same project package binaries $(declare -F | sed -n 's/.* \(t_\)/\1/p')
 
 [ $# = 0 ] && set -- $(declare -F | sed -n 's/.* t_//p') $(sed -n 's/^\([a-z][^ |]*\).*/\1/p' tests/packages/matrix.txt)
 bad=0

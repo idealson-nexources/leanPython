@@ -1,11 +1,12 @@
-# name | requirement | more options of pip | program (or tests/packages/NAME.py).
-markupsafe | markupsafe | | from markupsafe._speedups import _escape_inner as e; assert e("<a>") == "&lt;a&gt;"
-cffi | cffi | | import cffi; f = cffi.FFI(); f.cdef("int abs(int);"); assert f.dlopen(None).abs(-3) == 3
-greenlet | greenlet | | import greenlet; g = greenlet.greenlet(lambda x: greenlet.getcurrent().parent.switch(x + 1) * 2); assert g.switch(1) == 2 and g.switch(5) == 10
-psycopg2 | psycopg2 | | import psycopg2, psycopg2.extensions as e; assert e.adapt("a'b").getquoted() == b"'a''b'"; assert e.parse_dsn("host=x port=1") == {"host": "x", "port": "1"}
-lxml | lxml | | from lxml import etree; r = etree.fromstring("<a><b x='1'/><b x='2'/></a>"); assert r.xpath("sum(//b/@x)") == 3.0; assert etree.tostring(r[0]) == b'<b x="1"/>'
-pillow | pillow | | import io; from PIL import Image; i = Image.new("RGB", (40, 20), (255, 0, 0)).resize((20, 10)); b = io.BytesIO(); i.save(b, "PNG"); b.seek(0); assert Image.open(b).getpixel((3, 3)) == (255, 0, 0); i.save(io.BytesIO(), "JPEG")
-python-ldap | python-ldap | | import ldap, ldap.dn; assert ldap.dn.str2dn("cn=a,dc=b") == [[("cn", "a", 1)], [("dc", "b", 1)]]
-cryptography | cryptography | | from cryptography.fernet import Fernet; f = Fernet(Fernet.generate_key()); assert f.decrypt(f.encrypt(b"x")) == b"x"; import cryptography.hazmat.bindings._rust
-gevent | gevent | | import gevent; r = []; gevent.joinall([gevent.spawn(lambda n: (gevent.sleep(0.01 * n), r.append(n)), n) for n in (3, 1, 2)]); assert r == [1, 2, 3]
-numpy | numpy | | import numpy as np; a = np.arange(6.0).reshape(2, 3); assert (a @ a.T).tolist() == [[5.0, 14.0], [14.0, 50.0]]
+# name | requirements | more options of pip | command that runs the package's own tests in its unpacked sources
+# The program that uses the package is tests/packages/NAME.py.
+markupsafe | markupsafe | | python -m pytest -q tests
+cffi | cffi setuptools | | python -m pytest -q -x testing/cffi0 src/c/test_c.py
+greenlet | greenlet | | python -m unittest -v greenlet.tests
+psycopg2 | psycopg2 | |
+lxml | lxml | | python src/lxml/tests/../../../test.py -p
+pillow | pillow | | python -m pytest -q Tests
+python-ldap | python-ldap | | SLAPD=/usr/sbin/slapd python -m unittest discover -v -s Tests -p "t_*.py"
+cryptography | cryptography | |
+gevent | gevent | | python -m gevent.tests
+numpy | numpy | |
