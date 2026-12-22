@@ -44,7 +44,7 @@ partial def classDir (c : Value) (d : Dict) : M Dict := do
 
 def codeOf (v : Value) : M Code := do
   match v with
-  | .obj c _ (.opq u) => if isCls c codeT then do let k ← (u.ref Code).get; return .mk k.info k.body v else typeError "expected a code object"
+  | .obj c _ (.opq u) => if isCls c codeT then do let k ← (u.ref Code).get; return .mk k.info (.pure k.body) v else typeError "expected a code object"
   | _ => typeError s!"expected a code object, got {← typeName v}"
 
 /-- `copyreg._slotnames`, `copyreg.__newobj__`… -/
@@ -548,7 +548,7 @@ def initFuncs : BaseIO Unit := do
     let .obj _ _ (.opq cu) := argOr a kw 1 "code" .none | typeError s!"function() argument 'code' must be code, not {← typeName (argOr a kw 1 "code" .none)}"
     let .dict g := (argOr a kw 2 "globals" .none).prim | typeError s!"function() argument 'globals' must be dict, not {← typeName (argOr a kw 2 "globals" .none)}"
     let c0 ← (cu.ref Code).get
-    let code := Code.mk c0.info c0.body (argOr a kw 1 "code" .none)
+    let code := Code.mk c0.info (.pure c0.body) (argOr a kw 1 "code" .none)
     let i := code.info
     let name ← match argOr a kw 3 "name" .none with
       | .none => pure i.name
@@ -591,7 +591,7 @@ def initFuncs : BaseIO Unit := do
     let d ← (r.ref FuncData).get
     if c.info.caps.size != d.caps.size then
       valueError s!"{d.name}() requires a code object with {d.caps.size} free vars, not {c.info.caps.size}"
-    upd r ({ · with code := .mk c.info c.body x }))
+    upd r ({ · with code := .mk c.info (.pure c.body) x }))
   getF "__globals__" (fun d => return .dict d.globals) none true
   getF "__builtins__" (fun d => return .dict d.builtins) none true
   getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)) none true
@@ -1154,7 +1154,8 @@ def posIndex (code : Value) (p : Nat) : M Nat := do
   let l ← match (← rdDict a).getStr? "$pos" with
     | some (.list l) => pure l
     | _ =>
-      let l ← mkU ((blockPos (← codeOf code).body).map fun (p : Nat) => Value.int p)
+      let c ← codeOf code
+      let l ← mkU ((#[packPos c.info.line c.info.line 0 0] ++ blockPos c.body).map fun (p : Nat) => Value.int p)
       modDict a (·.setStr "$pos" (.list l))
       pure l
   match (← rdList l).findIdx? (·.is (.int p)) with
@@ -1201,15 +1202,27 @@ def initCode : BaseIO Unit := do
     mkIter "positions_iterator" (.arr xs 0)
   reg codeT "co_lines" fun a _ => do
     let c ← codeOf a[0]!
-    let ps := #[packPos c.info.line c.info.line 0 0] ++ blockPos c.body
+    -- the positions met inside statements come last, in the numbering of `tb_lasti`
+    discard <| posIndex a[0]! (packPos c.info.line c.info.line 0 0)
+    let .obj _ d _ := a[0]! | return .none
+    let some (.list ps) := (← rdDict d).getStr? "$pos" | return .none
+    let ps := (← rdList ps).map fun | .int p => p.toNat | _ => 0
     let mut out := #[]
-    let mut last := 0
+    let mut last : Int := -1
     let mut i := 0
     for p in ps do
-      let l := posLine p
-      if l != last then out := out.push (Value.tuple #[.int (2 * i), .int (2 * i + 2), .int l]); last := l
+      -- a module begins at line 0
+      let l := if i == 0 && c.info.flags &&& 2 == 0 && c.info.name == "<module>" then 0 else posLine p
+      if l != last then
+        out := out.push (i, l)
+        last := l
       i := i + 1
-    mkIter "line_iterator" (.arr out 0)
+    let n := ps.size
+    let starts := out
+    let ranges := (Array.range starts.size).map fun k =>
+      let (i, l) := starts[k]!
+      Value.tuple #[.int (2 * i), .int (2 * ((starts[k + 1]?.map (·.1)).getD n)), .int l]
+    mkIter "line_iterator" (.arr ranges 0)
   reg codeT "__repr__" fun a _ => do
     let i := (← codeOf a[0]!).info
     return .str s!"<code object {i.name} at {addrText a[0]!}, file \"{i.file}\", line {i.line}>"

@@ -328,8 +328,14 @@ def initSys (path : Array String) : M Unit := do
     ← trace traceFn "_settraceallthreads", ← trace profFn "_setprofileallthreads",
     ← f "call_tracing" "func, args, /" fun a => do
       let .tuple t := a[1]!.prim | typeError s!"call_tracing() argument 2 must be tuple, not {← typeName a[1]!}"
+      let old ← tracedFrame.get
+      let back : BaseIO Unit := do
+        tracedFrame.set old
+        if old.isSome then tracing.set false
+      tracedFrame.set none
       startTracing
-      call a[0]! t,
+      try let r ← call a[0]! t; back; return r
+      catch e => back; throw e,
     ← f "_getframe" "depth=, /" fun a => do
       let some f ← frameAt (← optInt a[0]! 0).toNat | valueError "call stack is not deep enough"
       frameObj f,

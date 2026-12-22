@@ -23,6 +23,16 @@ instance : Nonempty AbcData := ⟨{}⟩
 initialize abcDataT : Value ← mkCls "_abc" "_abc_data"
 initialize abcCounter : Cell Nat ← mkCell 0
 
+/-- The containers that modules and running frames lead to. -/
+def liveObjects : M (Array Value) := do
+  let mut roots := (← rdDict sysModules).items.map (·.2)
+  let mut fr := ← curFrame.get
+  repeat
+    let some f := fr | break
+    roots := (roots ++ (← f.locals.get)).push f.code.self
+    fr := f.back
+  return (← reachable roots).filter fun v => !(v matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .unbound | .tuple #[])
+
 def abcData (c : Value) : M (Cell AbcData) := do
   let some d ← tryAttr c "_abc_impl" | typeError "_abc_impl is set to a wrong type"
   if !isCls (typeOf d) abcDataT then typeError "_abc_impl is set to a wrong type"
@@ -562,33 +572,56 @@ def initSmall : BaseIO Unit := do
         let (first, rest, bad) ← fmtSplit s
         if let some e := bad then throw e
         return .tuple #[first, ← getIter (← mkList (rest.map fun (a, v) => .tuple #[.bool a, v]))]]
-  let enabled ← mkCell true
   let dbg ← mkCell (0 : Int)
   let thr ← mkCell (Value.tuple #[.int 700, .int 10, .int 10])
   defMod "gc" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "gc" n sig g
     return [("DEBUG_STATS", .int 1), ("DEBUG_COLLECTABLE", .int 2), ("DEBUG_UNCOLLECTABLE", .int 4), ("DEBUG_SAVEALL", .int 32), ("DEBUG_LEAK", .int 38),
       ("garbage", ← mkList #[]), ("callbacks", ← mkList #[]),
-      ← f "enable" "" fun _ => do enabled.set true; return .none, ← f "disable" "" fun _ => do enabled.set false; return .none,
-      ← f "isenabled" "" fun _ => return .bool (← enabled.get),
+      ← f "enable" "" fun _ => do gcEnabled.set true; return .none, ← f "disable" "" fun _ => do gcEnabled.set false; return .none,
+      ← f "isenabled" "" fun _ => return .bool (← gcEnabled.get),
       ← f "collect" "generation=" fun a => do
         let g ← optInt a[0]! 2
         if g < 0 || g > 2 then valueError "invalid generation"
         runPending
-        return .int 0,
+        let info (n : Int) : BaseIO Value := return .dict (← mkU (Dict.ofStrs [("generation", .int g), ("collected", .int n), ("uncollectable", .int 0)]))
+        let cbs ← toArr ((← tryAttr (← importModule "gc") "callbacks").getD (.tuple #[]))
+        for f in cbs do
+          try discard <| call f #[.str "start", ← info 0] catch e => (← unraisableHook.get) e "Exception ignored in: " f
+        let n ← collect
+        for f in cbs do
+          try discard <| call f #[.str "stop", ← info n] catch e => (← unraisableHook.get) e "Exception ignored in: " f
+        return .int n,
       ← f "set_debug" "flags, /" fun a => do dbg.set (← cInt a[0]!); return .none, ← f "get_debug" "" fun _ => return .int (← dbg.get),
       ("set_threshold", ← fnV "set_threshold" fun a _ => do
         let .tuple o ← thr.get | return .none
-        thr.set (.tuple #[a[0]?.getD o[0]!, a[1]?.getD o[1]!, a[2]?.getD o[2]!]); return .none),
+        thr.set (.tuple #[a[0]?.getD o[0]!, a[1]?.getD o[1]!, a[2]?.getD o[2]!])
+        let n ← index (a[0]?.getD (.int 0))
+        gcEvery.set (some (if n ≤ 0 then 1000000000 else n.toNat))
+        Gc.tick (if n ≤ 0 then 1000000000 else n.toNat).toUSize
+        return .none),
       ← f "get_threshold" "" fun _ => thr.get, ← f "get_count" "" fun _ => return .tuple #[.int 0, .int 0, .int 0],
       ← f "get_stats" "" fun _ => do
-        mkList (← (Array.range 3).mapM fun _ => do return .dict (← mkU (Dict.ofStrs [("collections", .int 0), ("collected", .int 0), ("uncollectable", .int 0)]))),
+        -- all collections are full ones
+        let (k, m, _) ← gcStats.get
+        mkList (← (Array.range 3).mapM fun i => do
+          let c (x : Nat) : Value := .int (if i == 2 then x else 0)
+          return .dict (← mkU (Dict.ofStrs [("collections", c k), ("collected", c m), ("uncollectable", .int 0)]))),
       ← f "freeze" "" fun _ => return .none, ← f "unfreeze" "" fun _ => return .none, ← f "get_freeze_count" "" fun _ => return .int 0,
-      ← f "is_tracked" "obj, /" fun a => return .bool !(a[0]! matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .tuple #[]),
+      ← f "is_tracked" "obj, /" fun a => return .bool !(a[0]! matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. | .tuple #[]),
       ← f "is_finalized" "obj, /" fun _ => return .bool false,
-      -- there is no list of all objects: references are counted, cycles are never searched
-      ← f "get_objects" "generation=" fun _ => raise "NotImplementedError" "gc.get_objects() is not supported: objects are not tracked",
-      ("get_referrers", ← fnV "get_referrers" fun _ _ => raise "NotImplementedError" "gc.get_referrers() is not supported: objects are not tracked"),
+      ← f "get_objects" "generation=" fun a => do
+        if !(a[0]! matches .unbound | .none) then
+          let g ← cInt a[0]!
+          if g < 0 then valueError "generation parameter cannot be negative"
+          if g > 2 then valueError "generation parameter must be less than the number of available generations (3)"
+          if g != 2 then return ← mkList #[]
+        mkList (← liveObjects),
+      ("get_referrers", ← fnV "get_referrers" fun a _ => do
+        let mut out := #[]
+        for v in ← liveObjects do
+          if (← referents v).any fun x => a.any (·.is x) then out := out.push v
+        mkList out),
       ("get_referents", ← fnV "get_referents" fun a _ => do
         let mut out := #[]
         for v in a do

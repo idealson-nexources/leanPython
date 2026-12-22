@@ -23,6 +23,10 @@ structure TState where
   prof : Value := .none
   ctx : Value := .none
   importing : List String := []
+  /-- Frame whose events a trace function is handling, the event, and where it wants to go on. -/
+  traced : Option Frame := none
+  event : String := ""
+  jump : Option Nat := none
 instance : Nonempty TState := ⟨{}⟩
 
 initialize states : Cell (Std.HashMap Nat TState) ← mkCell {}
@@ -43,10 +47,12 @@ def ident : BaseIO Nat := do return ((← c? "pthread_self" #[]).getD 0).toNat
 
 def snapshot : BaseIO TState := do
   return { frame := ← curFrame.get, exc := ← curExc.get, outer := ← genOuter.get, depth := ← depth.get, pos := ← curPos.get, tbDone := ← tbDone.get, reprs := ← reprStack.get
-           trace := ← traceFn.get, prof := ← profFn.get, ctx := ← curCtx.get, importing := ← importing.get }
+           trace := ← traceFn.get, prof := ← profFn.get, ctx := ← curCtx.get, importing := ← importing.get
+           traced := ← tracedFrame.get, event := ← traceEvent.get, jump := ← jumpTo.get }
 def restore (s : TState) : BaseIO Unit := do
   curFrame.set s.frame; curExc.set s.exc; genOuter.set s.outer; depth.set s.depth; curPos.set s.pos; tbDone.set s.tbDone; reprStack.set s.reprs
   traceFn.set s.trace; profFn.set s.prof; curCtx.set s.ctx; importing.set s.importing
+  tracedFrame.set s.traced; traceEvent.set s.event; jumpTo.set s.jump
   tracing.set false
   startTracing
 

@@ -33,8 +33,8 @@ def reset : BaseIO Unit := do
 /-- Entries of `sys.path` for the library. -/
 def libPath : BaseIO (Array String) := do
   match ← IO.getEnv "LEANPYTHON_LIB" with
-  | some dirs => return if dirs.isEmpty then #[← libRoot.get] else ((dirs.splitOn ":").filter (!·.isEmpty)).toArray
-  | none => return #[← libRoot.get]
+  | none | some "" => return #[← libRoot.get]
+  | some dirs => return ((dirs.splitOn ":").filter (!·.isEmpty)).toArray
 
 /-- The part of `site` that every program sees: `exit`, `help`… The whole module runs when there may be packages to find. -/
 def initSite : M Unit := do
@@ -103,23 +103,9 @@ def sweep : M Unit := do
   if !(← anyDel.get) then return
   let mods := (← rdDict sysModules).items.filter fun (k, _) => !(k matches .str "sys" | .str "builtins")
   let main := mods.filter fun (k, _) => k matches .str "__main__"
-  let mut todo := (main ++ mods).map (·.2)
-  let mut seen : Std.HashSet USize := {}
   let mut dying := #[]
-  let mut i := 0
-  while i < todo.size do
-    let v := todo[i]!
-    i := i + 1
-    let key : Option USize := match v with
-      | .list r | .dict r | .module r | .set r | .fset r | .cell r | .staticm r | .classm r | .cls r | .func r | .gen _ r => some r.addr
-      | .obj _ d _ => some d.addr
-      | .tuple _ | .slice .. | .meth .. => none
-      | _ => some 0
-    if let some k := key then
-      if k == 0 || seen.contains k then continue
-      seen := seen.insert k
+  for v in ← reachable ((main ++ mods).map (·.2)) do
     if let .obj (.cls c) _ (.owned g _) := v then if !(← rdCls c).builtin then dying := dying.push (v, g)
-    todo := todo ++ (← referents v)
   for (v, g) in dying do
     disarm g
     if let .obj c _ _ := v then

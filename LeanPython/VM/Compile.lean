@@ -192,7 +192,55 @@ def at_ (p : Sp) : CM Unit := modSt fun s => { s with pos := pk p, ln := p.l }
 def curPosn : CM Nat := return (← getSt).pos
 
 /-- After an operand on another line, the operation at `p` begins a line again. -/
-def backTo (p : Sp) (x : E) : E := match x with | .line q 0 e => .line q (pk p) e | x => x
+def backTo (p : Sp) (x : E) : E := match x with
+  | .line q 0 e => .line q (pk p) e
+  | .star q e => .star q (.line 0 (pk p) e)
+  | x => .line 0 (pk p) x
+
+/-- What is evaluated first in `e`: a statement begins at that line. -/
+partial def firstP (e : Expr) : Sp :=
+  let one (l : List Expr) : Sp := match l with | [] => e.p | x :: _ => if l.all isConst then e.p else firstP x
+  match e with
+  | .binOp a _ b _ => one [a, b]
+  | .unaryOp _ a _ => one [a]
+  | .boolOp _ es _ => match es with | x :: _ => firstP x | [] => e.p
+  | .compare a _ _ | .attribute a _ _ | .subscript a _ _ | .starred a _ | .await_ a _ | .yieldFrom a _ | .namedExpr _ a _ => firstP a
+  | .call f _ _ _ => firstP f
+  | .ifExp c _ _ _ => firstP c
+  | .tuple es _ | .list_ es _ | .set_ es _ => one es
+  | .dict ps _ => if ps.all fun (k, _) => k.any isConst then (match ps with | (_, v) :: _ => firstP v | [] => e.p) else match ps with | (some k, _) :: _ => firstP k | (none, v) :: _ => firstP v | [] => e.p
+  | .listComp _ (g :: _) _ | .setComp _ (g :: _) _ | .dictComp _ _ (g :: _) _ => firstP g.iter
+  | .yield_ (some v) _ => firstP v
+  | _ => e.p
+where isConst : Expr → Bool
+  | .constant .. => true
+  | .tuple es _ => es.all isConst
+  | .unaryOp _ a _ => isConst a
+  | _ => false
+
+/-- Begin a statement at `p` whose first expression is `e`. -/
+def atE (e : Expr) (p : Sp) : CM Unit := do
+  let q := firstP e
+  at_ (if q.l == p.l || q.l == 0 then p else q)
+/-- `x` is the last operand of what is at `p`: the line of `p` comes next. -/
+def back (p : Sp) (x : E) : CM E := do
+  if p.l == 0 || (← getSt).ln == p.l then return x
+  modSt ({ · with ln := p.l })
+  return backTo p x
+def backLast (p : Sp) (es : Array E) : CM (Array E) := do
+  match es.back? with
+  | some x => return es.set! (es.size - 1) (← back p x)
+  | none => return es
+/-- A constant operand on a line of its own. -/
+def cst (e : Expr) (x : E) : CM E := do
+  let l := e.p.l
+  if x matches .const _ then
+    if l != 0 && l != (← getSt).ln then
+      modSt ({ · with ln := l })
+      return .line (pk e.p) 0 x
+  return x
+/-- The line now depends on the way taken. -/
+def anyLine : CM Unit := do if (← getSt).ln != 0 then modSt ({ · with ln := 0 })
 
 /-- Collect the statements emitted by `x` into a block. -/
 def block (x : CM Unit) : CM Block := do
@@ -279,6 +327,7 @@ def attrPos (f p : Sp) (n : String) : Sp :=
   if w ≤ f.ec then { p with l := f.el, c := f.ec - w } else { p with l := f.el }
 
 def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := do
+  let body := .pure body
   let r ← mkU (Code.mk info body .none)
   return .mk info body (← mkObj codeT (.opq r))
 
@@ -371,11 +420,11 @@ mutual
 
 partial def expr (e : Expr) : CM E := do
   let l := e.p.l
-  if l == 0 || (← getSt).ln == l then expr1 e
-  else
-    modSt ({ · with ln := l })
-    let x ← expr1 e
-    if x matches .const _ | .slice .. | .line .. then return x else return .line (pk e.p) 0 x
+  let x ← expr1 e
+  if l == 0 || (← getSt).ln == l then return x
+  if x matches .const _ | .slice .. | .and_ .. | .or_ .. | .ite .. | .attr .. | .meth .. | .line 0 .. then return x
+  modSt ({ · with ln := l })
+  return .line (pk e.p) 0 x
 
 partial def expr1 (e : Expr) : CM E := do
   match e with
@@ -393,15 +442,17 @@ partial def expr1 (e : Expr) : CM E := do
     | .add, .const u, .const (.complex 0 im) => if let some re := realOf u then return ← constE (.complex re im)
     | .sub, .const u, .const (.complex 0 im) => if let some re := realOf u then return ← constE (.complex re (-im))
     | _, _, _ => pure ()
-    return .bin (pk p) op x (backTo p y)
+    let x ← if x matches .const _ then cst a x else pure x
+    return .bin (pk p) op x (← back p (← cst b y))
   | .unaryOp op a p => do
     match op, ← expr a with
     | .uSub, .const (.int n) => constE (.int (-n))
     | .uSub, .const (.float f) => constE (.float (-f))
     | .uSub, .const (.complex re im) => constE (.complex (-re) (-im))
-    | op, a => return .un (pk p) op a
-  | .boolOp op es _ => do
-    let es ← es.mapM expr
+    | op, a => return .un (pk p) op (← back p a)
+  | .boolOp op es p => do
+    let several := (← getSt).ln != 0 && p.l != p.el
+    let es ← es.mapM fun e => do let x ← cst e (← expr e); if several then { anyLine }; return x
     let f := match op with | .and_ => E.and_ | .or_ => E.or_
     match es.reverse with
     | [] => return default
@@ -411,17 +462,26 @@ partial def expr1 (e : Expr) : CM E := do
     let x ← expr a
     let r ← cs.toArray.mapM fun (o, x) => do
       return (o, ← container o (← expr x))
-    return .cmp (pk p) x r
+    let x ← cst a x
+    let mut r' := #[]
+    for (o, y) in r, (_, e) in cs do r' := r'.push (o, ← cst e y)
+    if let some (o, y) := r'.back? then r' := r'.set! (r'.size - 1) (o, ← back p y)
+    return .cmp (pk p) x r'
   | .call f args kws p => callE f args kws p
   | .attribute o n p => do
     let m ← mangle n
     useName m
-    return .attr (pk (attrPos p p n)) (← expr o) m
+    let q := attrPos p p n
+    return .attr (pk q) (← back { q with l := q.l } (← cst o (← expr o))) m
   | .subscript o i p => do
     checkSub o i
-    return .sub (pk p) (← expr o) (← expr i)
+    let x ← cst o (← expr o)
+    return .sub (pk p) x (← back p (← cst i (← expr i)))
   | .starred _ p => err "can't use starred expression here" p
-  | .ifExp c a b _ => return .ite (← expr c) (← expr a) (← expr b)
+  | .ifExp c a b p => do
+    let several := (← getSt).ln != 0 && p.l != p.el
+    let f (e : Expr) : CM E := do let x ← cst e (← expr e); if several then { anyLine }; return x
+    return .ite (← f c) (← f a) (← f b)
   | .lambda_ ps b p => do
     let all := ps.defaults ++ ps.kwDefaults.filterMap id
     all.forM fun _ => pure ()
@@ -435,7 +495,7 @@ partial def expr1 (e : Expr) : CM E := do
   | .dictComp k v gs p => comp 3 gs k (some v) p
   | .generatorExp x gs p => genexp x gs p
   | .fstring ps _ => return .fstr (← ps.toArray.mapM expr)
-  | .formattedValue e c s p => return .fmt (pk p) (← expr e) c (← s.mapM expr)
+  | .formattedValue e c s p => return .fmt (pk p) (← back p (← expr e)) c (← s.mapM expr)
   | .namedExpr t v _ => do
     let v ← expr v
     match t with
@@ -445,27 +505,33 @@ partial def expr1 (e : Expr) : CM E := do
     let f (x : Option Expr) : CM E := match x with | some x => expr x | none => constE .none
     return .slice (← f a) (← f b) (← f c)
   | .tuple es _ => do
-    let es ← items es
-    if es.all isConstE then return ← constE (.tuple (es.map constOf))
-    return .tuple (es.modify (es.size - 1) (backTo e.p))
-  | .list_ es p => let es ← items es; return .list (es.modify (es.size - 1) (backTo p))
-  | .set_ es p => let es ← items es; return .set (pk p) (es.modify (es.size - 1) (backTo p))
-  | .dict ps p => return .dict (pk p) (← ps.toArray.mapM fun (k, v) => return (← k.mapM expr, ← expr v))
+    let xs ← items es
+    if xs.all isConstE then return ← constE (.tuple (xs.map constOf))
+    return .tuple (← backLast e.p xs)
+  | .list_ es p => return .list (← backLast p (← items es))
+  | .set_ es p => return .set (pk p) (← backLast p (← items es))
+  | .dict ps p => do
+    let allConst := ps.all fun (k, _) => k.any (firstP.isConst ·)
+    let mut out := #[]
+    for (k, v) in ps do
+      let k ← k.mapM fun k => do let x ← expr k; if allConst then return x else cst k x
+      out := out.push (k, ← cst v (← expr v))
+    if let some (k, v) := out.back? then out := out.set! (out.size - 1) (k, ← back p v)
+    return .dict (pk p) out
   | .await_ _ p | .yield_ _ p | .yieldFrom _ p => do
     checkSuspension e
     err "suspension in an unsupported position" p
 
 /-- Elements of a display or call, where `*x` is allowed. -/
-partial def items (es : List Expr) : CM (Array E) := es.toArray.mapM fun e => match e with
-  | .starred x p => return .star (pk p) (← expr x)
-  | e => expr e
+partial def items (es : List Expr) : CM (Array E) := do
+  let own := !es.all (firstP.isConst ·)
+  es.toArray.mapM fun e => do match e with
+    | .starred x p => return .star (pk p) (← back p (← expr x))
+    | e => let x ← expr e; if own then cst e x else return x
 
 /-- An argument; also constants on a line of their own are told of. -/
 partial def arg (e : Expr) : CM E := do
-  let l := (← getSt).ln
-  let x ← expr e
-  if x matches .const _ then if e.p.l != 0 && e.p.l != l then return .line (pk e.p) 0 x
-  return x
+  cst e (← expr e)
 
 partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp) : CM E := do
   checkCaller f
@@ -486,14 +552,19 @@ partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp
   if kws.isEmpty && !star then
     match f with
     | .attribute o n fp =>
-      let o ← expr o
+      let q := attrPos fp p n
+      let o ← back q (← cst o (← expr o))
       let m ← mangle n
       useName m
-      return .meth (pk (attrPos fp p n)) o m (← args.toArray.mapM arg)
-    | _ => return .call (pk p) (← expr f) (← args.toArray.mapM arg)
+      return .meth (pk q) o m (← backLast q (← args.toArray.mapM arg))
+    | _ =>
+      let f ← expr f
+      return .call (pk p) f (← backLast p (← args.toArray.mapM arg))
   let f ← expr f
   let as_ ← items args
-  return .callX (pk p) f as_ (← kws.toArray.mapM fun k => return (k.name, ← expr k.value))
+  let ks ← kws.toArray.mapM fun k => return (k.name, ← arg k.value)
+  if let some (n, x) := ks.back? then return .callX (pk p) f as_ (ks.set! (ks.size - 1) (n, ← back p x))
+  return .callX (pk p) f (← backLast p as_) ks
 
 /-- Slots for the names bound by a comprehension running inside the current frame. -/
 partial def openComp (s : Nat) (separate : Bool) : CM (Array Nat) := do
@@ -520,6 +591,10 @@ partial def closeComp : CM Unit := modUnit fun u => { u with comps := u.comps.ta
 partial def comp (kind : Nat) (gs : List Comprehension) (x : Expr) (v : Option Expr) (p : Sp) : CM E := do
   let g :: rest := gs | err "empty comprehension" p
   let first ← expr g.iter
+  let first ← back p first
+  let several := p.l != p.el
+  let expr := fun (e : Expr) => do if several then anyLine
+                                   expr e
   let s ← kid .func kind p
   let fresh ← openComp s false
   let mut out := #[G.mk (pk g.iter.p) (← target g.target) first (← g.ifs.toArray.mapM expr)]
@@ -531,7 +606,10 @@ partial def comp (kind : Nat) (gs : List Comprehension) (x : Expr) (v : Option E
     | some v => expr v
     | none => pure default
   closeComp
-  return .comp (pk p) (kind - 1) fresh out x v
+  let c := E.comp (pk p) (kind - 1) fresh out x v
+  if !several then return c
+  modSt ({ · with ln := p.l })
+  return .line 0 (pk p) c
 
 partial def genexp (x : Expr) (gs : List Comprehension) (p : Sp) : CM E := do
   let g :: _ := gs | err "empty comprehension" p
@@ -582,7 +660,12 @@ partial def funcE (ste : Nat) (name : String) (ps : Arguments) (body : List Stmt
     match body with
     | .inl ss =>
       discard <| constE (match doc with | some d => .str d | none => .none)
-      stmts ss
+      match ss with
+      | .expr (.constant (.string ..) _) _ :: rest =>
+        -- nothing is executed for the text itself
+        if rest.isEmpty then at_ { p with l := line }; emit .pass
+        stmts rest
+      | _ => stmts ss
     | .inr e =>
       at_ e.p
       let v ← hexpr e
@@ -666,10 +749,12 @@ partial def target (t : Expr) (del : Bool := false) : CM T := do
     forbidden n p del
     let m ← mangle n
     useName m
-    return .attr (pk (attrPos p p n)) (← expr o) m
+    let q := attrPos p p n
+    return .attr (pk q) (← back q (← cst o (← expr o))) m
   | .subscript o i p => do
     checkSub o i
-    return .sub (pk p) (← expr o) (← expr i)
+    let x ← cst o (← expr o)
+    return .sub (pk p) x (← back p (← cst i (← expr i)))
   | .tuple es p | .list_ es p => do
     let isStar : Expr → Bool := fun e => match e with | .starred .. => true | _ => false
     let k := es.findIdx? isStar
@@ -996,7 +1081,7 @@ partial def leaveLoop (what : String) (p : Sp) : CM Unit := do
 
 partial def stmt (s : Stmt) : CM Unit := do
   match s with
-  | .expr e p => at_ p; do
+  | .expr e p => atE e p; do
     if (← read).interactive && (← unit).kind == .module then
       emit (.expr (.intr (pk e.p) .display #[← hexpr e]))
     else match e with
@@ -1005,8 +1090,8 @@ partial def stmt (s : Stmt) : CM Unit := do
       | .yieldFrom v q => checkSuspension e; at_ q; emit (.yieldFrom .drop (← hexpr v) false) true
       | .await_ v q => checkSuspension e; at_ q; emit (.yieldFrom .drop (← hexpr v) true) true
       | e => emit (.expr (← hexpr e))
-  | .assign ts v p => at_ p; do
-    let v ← hexpr v
+  | .assign ts v p => atE v p; do
+    let v ← back p (← hexpr v)
     if ts.any susp then
       let t ← fresh true
       emit (.assign #[← tmpT t] v)
@@ -1037,11 +1122,13 @@ partial def stmt (s : Stmt) : CM Unit := do
       emit (.aug ot op v)
       emit (.assign #[← target t] (← expr (nm old)))
     else
-      let v ← expr v
+      let q := firstP t
+      if q.l != p.l && q.l != 0 then at_ q
+      let v ← back p (← arg v)
       emit (.aug (← target t) op v)
-  | .annAssign t a v simple p => at_ p; do
+  | .annAssign t a v simple p => (match v with | some v => atE v p | none => at_ p); do
     if let some v := v then
-      let v ← hexpr v
+      let v ← back p (← hexpr v)
       let (t, post) ← targetS t
       emit (.assign #[t] v)
       post
@@ -1055,25 +1142,25 @@ partial def stmt (s : Stmt) : CM Unit := do
     | .subscript o i _ => if v.isNone then emit (.expr (← hexpr o)); emit (.expr (← hexpr i))
     | _ => pure ()
     if !simple && !(← unit).kind.isFn && !(← read).future.annotations then emit (.expr (← hexpr a))
-  | .return_ v p => at_ p; do
+  | .return_ v p => (match v with | some v => atE v p | none => at_ p); do
     let u ← unit
     if !u.kind.isFn then err "'return' outside function" p
     let s ← steOf u.ste
     if v.isSome && u.isAsync && s.gen then err "'return' with value in async generator" p
     leaveLoop "return" p
     let e ← match v with
-      | some v => hexpr v
+      | some v => back p (← hexpr v)
       | none => constE .none
     emit (.ret e)
-  | .delete ts p => at_ p; do
+  | .delete ts p => (match ts with | [t] => atE t p | _ => at_ p); do
     let ts ← ts.mapM hoistTarget
     emit (.del (← ts.toArray.mapM (target · true)))
-  | .raise_ e c p => at_ p; do
+  | .raise_ e c p => (match e with | some e => atE e p | none => at_ p); do
     match ← hoistSeq (e.toList ++ c.toList) with
     | [] => emit (.raise none none)
-    | [e] => emit (.raise (some (← expr e)) none)
+    | [e] => emit (.raise (some (← back p (← expr e))) none)
     | e :: c :: _ => emit (.raise (some (← expr e)) (some (← expr c)))
-  | .assert_ e m p => at_ e.p; do
+  | .assert_ e m p => atE e e.p; do
     if let .tuple (_ :: _) _ := e then warn "assertion is always true, perhaps remove parentheses?" p
     if (← read).optimize == 0 then
       let c ← hexpr e
@@ -1101,12 +1188,12 @@ partial def stmt (s : Stmt) : CM Unit := do
     | _ =>
       for a in as_ do useName a.name
       emit (.importFrom (m.getD "") lvl (← as_.toArray.mapM fun a => return (a.name, ← storeName (a.asName.getD a.name) a.p)))
-  | .if_ c a b _ => at_ c.p; do
+  | .if_ c a b _ => atE c c.p; do
     let c ← hexpr c
     let a ← block (stmts a)
     let b ← block (stmts b)
     emit (.ite c a b) (a.susp || b.susp)
-  | .while_ c b e p => at_ c.p; do
+  | .while_ c b e p => atE c c.p; do
     if susp c then
       let stop ← fresh true
       let st ← tmpT stop
@@ -1122,7 +1209,7 @@ partial def stmt (s : Stmt) : CM Unit := do
       let b ← block (within .loop (stmts b) p)
       let e ← block (stmts e)
       emit (.loop c' b e) (b.susp || e.susp)
-  | .for_ t it b e p => at_ it.p; do
+  | .for_ t it b e p => atE it it.p; do
     let i ← hexpr it
     let (t, post) ← targetS t
     let b ← block (within .loop (do post; stmts b) p)
@@ -1430,6 +1517,8 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
           if let .expr (.constant (.string d _) _) p :: _ := ss then
             at_ p
             if o.optimize < 2 then emit (.assign #[.name "__doc__"] (← constE (.str d)))
+        -- an empty module has one line, numbered 0
+        if ss.isEmpty then at_ { el := 1 }; emit .pass
         stmts ss
       | .inr e =>
         at_ e.p

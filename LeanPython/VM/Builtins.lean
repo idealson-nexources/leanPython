@@ -115,6 +115,9 @@ def minMax (name : String) (op : CmpOp) (a : Array Value) (kw : Kw) : M Value :=
 
 /-- Syntax tree conversions, installed by `Ast.lean`: tree to `ast` object, `ast` object to tree. -/
 initialize astHook : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → M Value) ← mkCell fun _ _ => raise "NotImplementedError" "ast objects"
+/-- The same tree as plain tuples and lists, for `marshal`; and back. -/
+initialize packTree : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → BaseIO Value) ← mkCell fun _ _ => pure .none
+initialize unpackTree : Cell (Value → SrcMode → M (Option (List Syn.Stmt ⊕ Syn.Expr))) ← mkCell fun _ _ => pure none
 initialize unAstHook : Cell (Value → SrcMode → M (Option (List Syn.Stmt ⊕ Syn.Expr))) ← mkCell fun _ _ => pure none
 
 /-- Text of source code given as `str` or bytes. -/
@@ -292,15 +295,17 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
   let level ← if optimize == -1 then optLevel.get else pure optimize.toNat
   let o : Compile.Options := { inh with file, optimize := level, interactive := m == .single, topAwait := fl &&& 0x2000 != 0
                                         annotations := inh.annotations || fl &&& 0x1000000 != 0, barry := inh.barry || fl &&& 0x400000 != 0 }
-  let (tree, src) ← match ← (← unAstHook.get) (g 0 .none) m with
-    | some t => if onlyAst then return g 0 .none else pure (t, "")
+  let (tree, src, isTree) ← match ← (← unAstHook.get) (g 0 .none) m with
+    | some t => if onlyAst then return g 0 .none else pure (t, "", true)
     | none => do
       if isCode (g 0 .none) then typeError "compile() arg 1 must be a string, bytes or AST object"
       let s ← srcText (g 0 .none) "compile" file
       let s := if m == .eval then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
-      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry, s)
+      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry, s, false)
   if onlyAst then return ← (← astHook.get) tree m
-  return (← compileAst tree src (if src.isEmpty then o else { o with origin := some (originOf src m o) })).self
+  let org := originOf src m o
+  let pack ← packTree.get
+  return (← compileAst tree src { o with origin := some (if isTree then { org with tree := some (pack tree m) } else org) }).self
 
 def intPrefix (n : Int) (b : Nat) (p : String) : String := (if n < 0 then "-" else "") ++ p ++ natBase n.natAbs b
 

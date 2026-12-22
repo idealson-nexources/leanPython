@@ -85,7 +85,9 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
       let c ← codeOf v
       let some o := c.info.origin | valueError "unmarshallable object"
       let b (x : Bool) : Value := .int (if x then 1 else 0)
-      return ← mdump (tag w 'c') (.tuple #[.str o.src, .str c.info.file, .int o.mode, .int o.optimize, b o.topAwait, b o.annotations, b o.barry, .int c.info.no]) (lvl + 1)
+      let mut more : Array Value := #[]
+      if let some t := o.tree then more := #[← t]
+      return ← mdump (tag w 'c') (.tuple (#[.str o.src, .str c.info.file, .int o.mode, .int o.optimize, b o.topAwait, b o.annotations, b o.barry, .int c.info.no] ++ more)) (lvl + 1)
     match ← bytesOf? v with
     | some b => return ((tag w 's').long b.size).raw b
     | none => valueError "unmarshallable object"
@@ -101,15 +103,19 @@ structure MR where
   codes : Cell (List (String × String × Array Code))
 
 def recompile (r : MR) (o : Origin) (file : String) (no : Nat) : M Value := do
-  let cs ← match (← r.codes.get).find? fun (s, f, _) => s == o.src && f == file with
+  let known ← r.codes.get
+  let cs ← match (if o.tree.isSome then [] else known).find? fun (s, f, _) => s == o.src && f == file with
     | some (_, _, cs) => pure cs
     | none => do
       let box ← mkCell #[]
       let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
-      discard <| compileAst (← parseSrc o.src file mode) o.src
+      let tree ← match o.tree with
+        | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad marshal data (syntax tree)"
+        | none => parseSrc o.src file mode (barry := o.barry)
+      discard <| compileAst tree o.src
         { file, optimize := o.optimize, interactive := mode == .single, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, origin := some o, codes := some box }
       let cs ← box.get
-      r.codes.modify ((o.src, file, cs) :: ·)
+      if o.tree.isNone then r.codes.modify ((o.src, file, cs) :: ·)
       pure cs
   match cs.find? (·.info.no == no) with
   | some c => return c.self
@@ -221,8 +227,9 @@ partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
   | 'c' =>
     let i ← reserve
     match ← mload r (lvl + 1) with
-    | .tuple #[.str src, .str file, .int mode, .int opt, .int ta, .int an, .int ba, .int no] =>
-      fill i (← recompile r { src, mode := mode.toNat, optimize := opt.toNat, topAwait := ta != 0, annotations := an != 0, barry := ba != 0 } file no.toNat)
+    | .tuple xs =>
+      let #[.str src, .str file, .int mode, .int opt, .int ta, .int an, .int ba, .int no] := xs.extract 0 8 | bad "code object of another implementation"
+      fill i (← recompile r { src, tree := xs[8]?.map pure, mode := mode.toNat, optimize := opt.toNat, topAwait := ta != 0, annotations := an != 0, barry := ba != 0 } file no.toNat)
     | _ => bad "code object of another implementation"
   | 'r' =>
     let n ← long

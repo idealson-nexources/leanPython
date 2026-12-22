@@ -568,14 +568,32 @@ def fromAst (v : Value) (m : SrcMode) : M (Option (List Stmt ⊕ Expr)) := do
   let .node _ f _ ← ofObj "mod" v | return none
   if m == .eval then return some (.inr (← toExpr f[0]!)) else return some (.inl (← stmts f[0]!))
 
-def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do
-  toObj <| match t with
+def modNd (t : List Stmt ⊕ Expr) (m : SrcMode) : Nd :=
+  match t with
     | .inr e => .node "Expression" #[ex e] {}
     | .inl ss => if m == .single then .node "Interactive" #[many st ss] {} else .node "Module" #[many st ss, .list #[]] {}
+def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do toObj (modNd t m)
+
+/-- A tree as tuples: `None`, `(value,)`, `(items, None)` or `(kind, fields, line, column, end line, end column)`. -/
+partial def pack : Nd → Value
+  | .none => .none
+  | .val v => .tuple #[v]
+  | .list xs => .tuple #[.tuple (xs.map pack), .none]
+  | .node k fs p => .tuple #[.str k, .tuple (fs.map pack), .int p.l, .int p.c, .int p.el, .int p.ec]
+partial def unpack : Value → M Nd
+  | .none => return .none
+  | .tuple #[v] => return .val v
+  | .tuple #[.tuple xs, .none] => return .list (← xs.mapM unpack)
+  | .tuple #[.str k, .tuple fs, .int l, .int c, .int el, .int ec] => return .node k (← fs.mapM unpack) ⟨l, c, el, ec⟩
+  | _ => valueError "bad marshal data (syntax tree)"
 
 def initAst : BaseIO Unit := do
   astHook.set toAst
   unAstHook.set fromAst
+  packTree.set fun t m => return pack (modNd t m)
+  unpackTree.set fun v m => do
+    let .node _ f _ ← unpack v | return none
+    if m == .eval then return some (.inr (← toExpr f[0]!)) else return some (.inl (← stmts f[0]!))
   let strs (l : Array String) : Value := .tuple (l.map .str)
   regV astT "_fields" (.tuple #[])
   regV astT "_attributes" (.tuple #[])

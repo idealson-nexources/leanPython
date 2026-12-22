@@ -20,6 +20,8 @@ structure Origin where
   topAwait : Bool := false
   annotations : Bool := false
   barry : Bool := false
+  /-- For what was compiled from a syntax tree: that tree in a form that `marshal` writes. -/
+  tree : Option (BaseIO Value) := none
   deriving Inhabited
 
 /-- Everything about a function except its body. Slots start with the positional
@@ -179,8 +181,9 @@ inductive C where
 inductive Block where
   | mk (ss : Array S) (pos : Array Nat) (susp : Bool)
 inductive Code where
-  /-- `self` is the Python code object. -/
-  | mk (info : CodeInfo) (body : Block) (self : Value)
+  /-- `self` is the Python code object. The body is large and changes nothing for the garbage
+  collector (`Gc.lean`), which does not look into tasks. -/
+  | mk (info : CodeInfo) (body_ : Task Block) (self : Value)
 end
 
 instance : Inhabited E := ⟨.const .none⟩
@@ -188,9 +191,9 @@ instance : Inhabited S := ⟨.pass⟩
 instance : Inhabited T := ⟨.loc 0⟩
 instance : Inhabited P := ⟨.wild⟩
 instance : Inhabited Block := ⟨.mk #[] #[] false⟩
-instance : Inhabited Code := ⟨.mk default default .none⟩
+instance : Inhabited Code := ⟨.mk default (.pure default) .none⟩
 @[inline] def Code.info : Code → CodeInfo | .mk i _ _ => i
-@[inline] def Code.body : Code → Block | .mk _ b _ => b
+@[inline] def Code.body : Code → Block | .mk _ b _ => b.get
 @[inline] def Code.self : Code → Value | .mk _ _ s => s
 @[inline] def Block.susp : Block → Bool | .mk _ _ b => b
 @[inline] def Block.size : Block → Nat | .mk ss _ _ => ss.size

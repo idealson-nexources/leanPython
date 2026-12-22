@@ -1,5 +1,6 @@
 /- Interpreter-wide state, built-in classes, exceptions, attribute access and calls. -/
 import LeanPython.VM.Code
+import LeanPython.VM.Gc
 import LeanPython.VM.NumFmt
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -56,7 +57,9 @@ initialize importHook : Cell (String → M Value) ← mkCell fun _ => pure .none
 
 def mkList (a : Array Value) : BaseIO Value := return .list (← mkU a)
 def mkDict (d : Dict) : BaseIO Value := return .dict (← mkU d.copy)
-def newAttrs : BaseIO U := mkU Dict.empty
+def newAttrs : BaseIO U := do
+  Gc.tick 0
+  mkU Dict.empty
 /-- Instance of a built-in class around a payload. -/
 def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
 
@@ -133,7 +136,10 @@ initialize itemsT : Value ← newT "dict_items"
 initialize weakT : Value ← newT "ReferenceType" "weakref"
 initialize tracebackT : Value ← newT "traceback"
 initialize frameT : Value ← newT "frame"
-initialize codeT : Value ← newT "code"
+initialize codeT : Value ← do
+  let c ← newT "code"
+  if let .cls r := c then modCls r ({ · with hasWeak := true })
+  return c
 
 /-- Types of native iterators, by name. -/
 initialize iterTypes : Std.HashMap String Value ← do
@@ -577,18 +583,28 @@ partial def getattr? (v : Value) (name : String) : M (Option Value) := do
       if cd.hasGetattribute then
         if let some g ← lookupMro c "__getattribute__" then return some (← call (← bind g v c) #[.str name])
       objAttr v name
+    let fallback (g : Value) : M (Option Value) := do
+      try return some (← call (← bind g v c) #[.str name])
+      catch e => tell e; throw e
     let r ← try getter
       catch e =>
         if (← isExc e "AttributeError") then
           match ← lookupMro c "__getattr__" with
-          | some g => return some (← call (← bind g v c) #[.str name])
-          | none => throw e
+          | some g => return ← fallback g
+          | none => tell e; throw e
         else throw e
     match r with
     | some x => return some x
     | none => match ← lookupMro c "__getattr__" with
-      | some g => return some (← call (← bind g v c) #[.str name])
+      | some g => fallback g
       | none => return none
+where
+  /-- An `AttributeError` raised by the program learns what was looked up. -/
+  tell (e : Value) : M Unit := do
+    if ← isExc e "AttributeError" then
+      if (← excField e "name") matches .none then if (← excField e "obj") matches .none then
+        setExcField e "name" (.str name)
+        setExcField e "obj" v
 end
 
 def getattr (v : Value) (name : String) : M Value := do
@@ -694,6 +710,18 @@ where
     if ((← rdDict d).getStr? name).isNone then noAttr v name
     modDict d (·.eraseStr name)
 
+/-- Weak references by guard key. -/
+initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
+
+/-- The direct subclasses that still exist. A class is known to `weakTab` from its creation to its death. -/
+def subsOf (r : U) : BaseIO (Array U) := do
+  let dead ← deadKeys.get
+  let tab ← weakTab.get
+  let mut out := #[]
+  for (a, k) in (← rdCls r).subs do
+    if k == 0 || (tab.contains k && !dead.contains k) then out := out.push (← revive a)
+  return out
+
 /-- Bring the cached flags of a class and its subclasses up to date after a change to `name`. -/
 partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := do
   if isSet then
@@ -706,7 +734,7 @@ partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := d
 where
   go (f : ClassData → ClassData) (r : U) : BaseIO Unit := do
     modCls r f
-    for (a, _) in (← rdCls r).subs do go f (← revive a)
+    for u in ← subsOf r do go f u
 
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
   let q := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
@@ -762,8 +790,6 @@ def setattr (v : Value) (name : String) (x : Value) : M Unit := do
 -- Weak references and finalization
 -- ============================================================
 
-/-- Weak references by guard key. -/
-initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
 initialize nextKey : Cell USize ← mkCell 1
 
 /-- Key of a memory view, whose state is defined later. -/
@@ -869,8 +895,28 @@ def weakList (key : USize) : BaseIO (Array U) := do
       | _ => first := first.push r
   return first ++ out.reverse
 
+/-- Whether cycles are looked for without being asked. -/
+initialize gcEnabled : Cell Bool ← mkCell true
+/-- Collections made, cells freed by them, time of the end of the last one (ms). -/
+initialize gcStats : Cell (Nat × Nat × Nat) ← mkCell (0, 0, 0)
+/-- Objects created between two collections, when the program chose it. -/
+initialize gcEvery : Cell (Option Nat) ← mkCell none
+initialize collecting : Cell Bool ← mkCell false
+
+mutual
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
+  if ← Gc.due.get then
+    Gc.due.set false
+    if ← gcEnabled.get then
+      let t ← IO.monoMsNow
+      let last := (← gcStats.get).2.2
+      discard <| collect
+      -- at most a twentieth of the time goes to looking for cycles
+      let took := (← IO.monoMsNow) - t
+      let spent := max 1 (t - last)
+      Gc.tick ((← gcEvery.get).getD (max 200000 (min 100000000 (200000 * (20 * took) / spent)))).toUSize
+    else Gc.tick 200000
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
   attention.set ((← tracing.get) || (← threaded.get))
@@ -903,6 +949,42 @@ partial def runPending : BaseIO Unit := do
   curPos.set savedPos
   tbDone.set savedDone
   runPending
+
+/-- Free the objects that only refer to each other; returns the number of cells found. -/
+partial def collect : BaseIO Nat := do
+  if ← collecting.get then return 0
+  collecting.set true
+  let own ← Gc.ownerClass
+  let weak : BaseIO (Array USize) := return (← weakTab.get).fold (fun a _ ws => ws.foldl (fun a w => a.push w.raw) a) #[]
+  let done (n : Nat) : BaseIO Nat := do
+    let t ← IO.monoMsNow
+    gcStats.modify fun (k, m, _) => (k + 1, m + n, t)
+    collecting.set false
+    return n
+  let some f ← Gc.search own (← weak) | done 0
+  -- references that only the table still knows are not worth mentioning
+  let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
+    let mut gone := #[]
+    for (k, ws) in ← weakTab.get do for w in ws do if ← f.isDead w.raw then gone := gone.push (k, w)
+    return gone
+  let n := f.garbage - (← stale f).size
+  if n == 0 then f.release; return ← done 0
+  let owned ← f.owned own
+  -- finalizers run while the objects are intact, and may bring some back
+  let f ← if owned.isEmpty then pure (some f) else do
+    f.release
+    deadObjs.modify (· ++ owned)
+    runPending
+    Gc.search own (← weak)
+  if let some f := f then
+    let gone ← stale f
+    for (k, w) in gone do weakTab.modify fun t => t.modify k (·.filter (·.raw != w.raw))
+    f.clear
+    Gc.hold gone
+    f.release
+  runPending
+  done n
+end
 @[inline] def pending : BaseIO Unit := do
   if ← attention.get then runPending
 
@@ -948,11 +1030,7 @@ def mangleName (cls n : String) : String :=
 
 /-- Live direct subclasses. -/
 def subclassesOf (r : U) : BaseIO (Array Value) := do
-  let dead ← deadKeys.get
-  let mut out := #[]
-  for (a, k) in (← rdCls r).subs do
-    if k == 0 || !dead.contains k then out := out.push (.cls (← revive a))
-  return out
+  return (← subsOf r).map .cls
 
 /-- Class whose payload or slots an instance of `c` needs. -/
 def layoutOf (c : Value) : BaseIO Value := do
@@ -1129,22 +1207,51 @@ def referents (v : Value) : BaseIO (Array Value) := do
     match v with
     | .list r => rdList r
     | .tuple t => return t
-    | .dict r | .module r => dict r
+    | .dict r => dict r
+    | .module r => return #[.dict r]
     | .set r | .fset r => return (← rdSet r).tab.filterMap fun e => if e.k matches .unbound | .dummy then none else some e.k
     | .slice a b c => return #[a, b, c]
     | .meth a b => return #[a, b]
     | .cell r | .staticm r | .classm r => return #[← (r.ref Value).get]
     | .cls r => do
       let d ← rdCls r
-      return (← dict d.ns) ++ d.bases
+      return d.bases.push (.dict d.ns)
     | .func r => do
       let f ← rdFunc r
-      return f.defaults ++ f.caps ++ #[f.kwDefaults, .dict f.globals, .dict f.attrs]
-    | .gen _ r => do (← (r.ref GenState).get).frame.locals.get
+      return f.defaults ++ f.caps ++ #[f.kwDefaults, .dict f.globals, .dict f.attrs, f.code.self]
+    | .gen _ r => do
+      -- as in CPython, a running frame does not show what it holds
+      let st ← (r.ref GenState).get
+      if st.status matches .running then return #[] else st.frame.locals.get
     | _ => return #[]
   match v with
   | .obj c d p => return #[c] ++ (← plain v.prim) ++ (← dict d) ++ (if p matches .owned .. then #[] else #[])
   | v => plain v
+
+/-- Identity of a container, 0 for what refers to nothing, `none` for one rebuilt at each use. -/
+def heapKey : Value → Option USize
+  | .list r | .dict r | .set r | .fset r | .cell r | .staticm r | .classm r | .cls r | .func r | .gen _ r => some r.addr
+  -- a module and its dictionary share their storage
+  | .module r => some (r.addr + 1)
+  | .obj _ d _ => some d.addr
+  | .tuple _ | .slice .. | .meth .. => none
+  | _ => some 0
+
+/-- Everything that can be reached from `roots`, them included. -/
+def reachable (roots : Array Value) : BaseIO (Array Value) := do
+  let mut todo := roots
+  let mut seen : Std.HashSet USize := {}
+  let mut out := #[]
+  let mut i := 0
+  while i < todo.size do
+    let v := todo[i]!
+    i := i + 1
+    if let some k := heapKey v then
+      if k == 0 || seen.contains k then continue
+      seen := seen.insert k
+    out := out.push v
+    todo := todo ++ (← referents v)
+  return out
 
 /-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
 def newObj (c prim : Value) : BaseIO Value := do

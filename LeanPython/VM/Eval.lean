@@ -91,7 +91,9 @@ def localsOf (fr : Frame) : M Value := do
     if v matches .unbound then modDict d (·.eraseStr n) else modDict d (·.setStr n v)
   return .dict d
 
+/-- Follow the trace functions now set, unless one of them is running. -/
 def startTracing : BaseIO Unit := do
+  if (← tracedFrame.get).isSome then return
   let on := !((← traceFn.get) matches .none) || !((← profFn.get) matches .none) || (← profHook.get).isSome
   tracing.set on
   if on then attention.set true
@@ -162,7 +164,7 @@ def traceNative (fr : Frame) (event : String) (f : Value) : M Unit := do
 def traceIn (fr : Frame) (p : Nat) : M Unit := do
   if (← tracing.get) && p != 0 then
     traceLine fr p
-    if (← jumpTo.get).isSome then
+    if (← jumpTo.get).isSome && (← tracedFrame.get).isNone then
       jumpTo.set none
       raise "NotImplementedError" "jumping to another line from the middle of a statement is not supported"
 /-- A call written in the program; profilers are told of those of native functions. -/
@@ -203,6 +205,14 @@ def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
     match ← (traceExc fr e).toBaseIO with
     | .ok _ => pure ()
     | .error e2 => traceErr.set (some e2)
+/-- The frame is left from `pos`, not from where the exception was raised. -/
+def leftAt (fr : Frame) (pos : Nat) : BaseIO Unit := fr.locals.modify (·.set! (fr.code.info.slotNames.size + 1) (.int pos))
+/-- Position of the last statement of a block. -/
+partial def lastPos : Block → Nat
+  | .mk ss ps _ => match ss.back? with
+    | some (.ite _ a b) | some (.loop _ a b) => let q := lastPos b; if q != 0 then q else let q := lastPos a; if q != 0 then q else ps.back?.getD 0
+    | some _ => ps.back?.getD 0
+    | none => 0
 /-- Pass on an exception already seen in this frame. -/
 @[inline] def rethrow {α : Type} (e : Value) : M α := do tbDone.set true; throw e
 
@@ -210,7 +220,7 @@ def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
 /-- An iterator is exhausted: tell of the `StopIteration` that CPython raises for some of them. -/
 def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
   let told ← match it with
-    | .gen .. => pure !(v matches .none)
+    | .gen .. => pure (sent || !(v matches .none))
     | .obj c _ _ => if sent then pure true else pure ((← lookupMro c "__next__").any (· matches .func _))
     | _ => pure sent
   if told then
@@ -611,6 +621,8 @@ def attendIn (fr : Frame) (p : Nat) : M Unit := do
 /-- `attend`, then the line a trace function wants to go to. -/
 def attendJ (fr : Frame) (p : Nat) (again : Bool := false) : M (Option Nat) := do
   attend fr p again
+  -- the functions called by the trace function itself go on normally
+  if (← jumpTo.get).isNone || (← tracedFrame.get).isSome then return none
   let j ← jumpTo.get
   if j.isSome then
     jumpTo.set none
@@ -908,10 +920,13 @@ partial def eval (fr : Frame) (e : E) : M Value := do
     return v
   | .glob n p => lookupGlobal fr n p
   | .line p back e => do
-    curPos.set p
-    if ← attending then attendIn fr p
+    if p != 0 then
+      curPos.set p
+      if ← attending then attendIn fr p
     let v ← eval fr e
-    if ← attending then traceIn fr back
+    if back != 0 then
+      curPos.set back
+      if ← attending then traceIn fr back
     return v
   | .name n slot p => do
     if !(fr.nsObj matches .unbound) then
@@ -1238,6 +1253,7 @@ partial def evalKw (fr : Frame) (p : Nat) (f : Option Value) (kw : Array (Option
 
 partial def loopComp (fr : Frame) (p : Nat) (t : T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
   curPos.set p
+  if ← tracing.get then traceIn fr p
   match ← next? it with
   | none => return
   | some v =>
@@ -1581,7 +1597,9 @@ partial def exec (fr : Frame) (s : S) : M Flow := do
         let r ← try Except.ok <$> execBlock fin (fr := fr) catch e2 => caughtAt fr e2; pure (.error e2)
         leaveHandler saved
         match r with
-        | .ok .next => rethrow e
+        | .ok .next =>
+          leftAt fr (lastPos fin)
+          rethrow e
         | .ok f => return f
         | .error e2 => rethrow e2
   | .raise e cause => do
@@ -1707,7 +1725,9 @@ where
         let r ← try Except.ok <$> execBlock fr body catch e2 => caughtAt fr e2; pure (.error e2)
         unbind fr name
         return r
-    else return .error e
+    else
+      leftAt fr (← curPos.get)
+      return .error e
 
 /-- `except*`: each clause handles its part of the group. -/
 partial def execStar (fr : Frame) (hs : Array H) (e : Value) : M Flow := do
@@ -2297,6 +2317,7 @@ def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := fa
   let (l, c, el, ec) := e.offsets src raw
   let text : Value := match (src.splitOn "\n")[l - 1]? with
     | some t =>
+      let t := if l == 1 && t.startsWith "\uFEFF" then String.ofList (t.toList.drop 1) else t
       let last := (src.splitOn "\n").length ≤ l
       if l == 0 || !hasText then .none else .str (t ++ (if (e.at_ ≤ l || e.at_ == Syn.fromSymtab) && (!last || exec && !t.isEmpty) then "\n" else ""))
     | none => .none
