@@ -1,0 +1,788 @@
+PyBaseObject_Type|builtins.object|object|-|529666|16|0|0|0|0|False|tp_alloc tp_dealloc tp_getattro tp_hash tp_init tp_new tp_repr tp_richcompare tp_setattro tp_str tp_free
+PyType_Type|builtins.type|type|object|2156420354|920|40|264|368|400|True|nb_or tp_call tp_clear tp_dealloc tp_getattro tp_init tp_is_gc tp_new tp_repr tp_setattro tp_traverse tp_free
+-|abc.ABCMeta|ABCMeta|type|2156420608|920|40|264|368|400|False|tp_clear tp_dealloc tp_iternext tp_new tp_traverse
+-|collections.abc._DeprecateByteStringMeta|_DeprecateByteStringMeta|ABCMeta|2156420608|920|40|264|368|400|False|
+-|typing._ProtocolMeta|_ProtocolMeta|ABCMeta|2156420608|920|40|264|368|400|False|tp_init
+-|_ctypes.PyCStructType|_ctypes.PyCStructType|type|2156420352|920|40|264|368|400|False|sq_repeat tp_clear tp_new tp_setattro tp_traverse
+-|ctypes._endian._swapped_struct_meta|_swapped_struct_meta|PyCStructType|2156420608|920|40|264|368|400|False|tp_clear tp_dealloc tp_iternext tp_setattro tp_traverse
+-|_ctypes.UnionType|_ctypes.UnionType|type|2156420352|920|40|264|368|400|False|sq_repeat tp_clear tp_new tp_setattro tp_traverse
+-|ctypes._endian._swapped_union_meta|_swapped_union_meta|UnionType|2156420608|920|40|264|368|400|False|tp_clear tp_dealloc tp_iternext tp_setattro tp_traverse
+-|_ctypes.PyCPointerType|_ctypes.PyCPointerType|type|2156420352|920|40|264|368|400|False|sq_repeat tp_clear tp_new tp_traverse
+-|_ctypes.PyCArrayType|_ctypes.PyCArrayType|type|2156420352|920|40|264|368|400|False|sq_repeat tp_new
+-|_ctypes.PyCSimpleType|_ctypes.PyCSimpleType|type|2156420352|920|40|264|368|400|False|sq_repeat tp_new
+-|_ctypes.PyCFuncPtrType|_ctypes.PyCFuncPtrType|type|2156420352|920|40|264|368|400|False|sq_repeat tp_clear tp_new tp_traverse
+-|enum.EnumType|EnumType|type|2156418560|920|40|264|368|400|False|mp_length mp_subscript nb_bool sq_contains sq_item sq_length tp_call tp_clear tp_dealloc tp_iter tp_iternext tp_new tp_repr tp_setattro tp_traverse
+-|typing._AnyMeta|_AnyMeta|type|2156420608|920|40|264|368|400|False|tp_clear tp_dealloc tp_iternext tp_repr tp_traverse
+-|typing.NamedTupleMeta|NamedTupleMeta|type|2156420608|920|40|264|368|400|False|tp_clear tp_dealloc tp_iternext tp_new tp_traverse
+-|typing._TypedDictMeta|_TypedDictMeta|type|2156418560|920|40|264|368|400|False|tp_call tp_clear tp_dealloc tp_iternext tp_new tp_traverse
+-|typing._DeprecatedType|_DeprecatedType|type|2156420608|920|40|264|368|400|False|tp_clear tp_dealloc tp_getattro tp_iternext tp_traverse
+-|ast._ABC|_ABC|type|2156420608|920|40|264|368|400|False|tp_clear tp_dealloc tp_init tp_iternext tp_traverse
+PyAsyncGen_Type|builtins.async_generator|async_generator|object|545154|144|8|0|16|0|False|tp_dealloc -tp_new tp_repr tp_traverse tp_free am_aiter am_anext tp_finalize am_send
+PyByteArrayIter_Type|builtins.bytearray_iterator|bytearray_iterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyByteArray_Type|builtins.bytearray|bytearray|object|4723970|56|0|0|0|0|False|bf_getbuffer bf_releasebuffer mp_ass_subscript mp_length mp_subscript nb_remainder sq_ass_item sq_concat sq_contains sq_inplace_concat sq_inplace_repeat sq_item sq_length sq_repeat tp_dealloc tp_hash tp_init tp_iter tp_new tp_repr tp_richcompare tp_str
+PyBytesIter_Type|builtins.bytes_iterator|bytes_iterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyBytes_Type|builtins.bytes|bytes|object|138941698|33|1|0|0|0|False|bf_getbuffer mp_length mp_subscript nb_remainder sq_concat sq_contains sq_item sq_length sq_repeat tp_alloc tp_hash tp_iter tp_new tp_repr tp_richcompare tp_str
+PyCFunction_Type|builtins.builtin_function_or_method|builtin_function_or_method|object|547202|56|0|0|40|48|False|tp_call tp_dealloc tp_hash -tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyCMethod_Type|builtins.builtin_method|builtin_method|builtin_function_or_method|547074|64|0|0|40|48|False|
+PyCallIter_Type|builtins.callable_iterator|callable_iterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyCapsule_Type|builtins.PyCapsule|PyCapsule|object|528770|48|0|0|0|0|False|tp_dealloc -tp_new tp_repr
+PyCell_Type|builtins.cell|cell|object|545026|24|0|0|0|0|False|tp_clear tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyClassMethodDescr_Type|builtins.classmethod_descriptor|classmethod_descriptor|object|545154|56|0|0|0|0|False|tp_call tp_dealloc tp_descr_get -tp_new tp_repr tp_traverse tp_free
+PyClassMethod_Type|builtins.classmethod|classmethod|object|546050|32|0|24|0|0|False|tp_clear tp_dealloc tp_descr_get tp_init tp_new tp_repr tp_traverse tp_free
+-|abc.abstractclassmethod|abstractclassmethod|classmethod|22024|32|0|24|-32|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_traverse
+PyCode_Type|builtins.code|code|object|528642|192|2|0|144|0|False|tp_dealloc tp_hash tp_new tp_repr tp_richcompare
+PyComplex_Type|builtins.complex|complex|object|529666|32|0|0|0|0|False|nb_absolute nb_add nb_bool nb_multiply nb_negative nb_positive nb_power nb_subtract nb_true_divide tp_hash tp_new tp_repr tp_richcompare
+PyContextToken_Type|_contextvars.Token|_contextvars.Token|object|545026|48|0|0|0|0|False|tp_clear tp_dealloc tp_hash tp_new tp_repr -tp_richcompare tp_traverse tp_free
+PyContextVar_Type|_contextvars.ContextVar|_contextvars.ContextVar|object|545026|64|0|0|0|0|False|tp_clear tp_dealloc tp_hash tp_new tp_repr -tp_richcompare tp_traverse tp_free
+PyContext_Type|_contextvars.Context|_contextvars.Context|object|545026|48|0|0|32|0|False|mp_length mp_subscript sq_contains tp_clear tp_dealloc tp_hash tp_iter tp_new tp_richcompare tp_traverse tp_free
+PyCoro_Type|builtins.coroutine|coroutine|object|545154|144|8|0|16|0|False|tp_dealloc -tp_new tp_repr tp_traverse tp_free am_await tp_finalize am_send
+PyDictItems_Type|builtins.dict_items|dict_items|object|545154|24|0|0|0|0|False|nb_and nb_or nb_subtract nb_xor sq_contains sq_length tp_dealloc tp_hash tp_iter -tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyODictItems_Type|builtins.odict_items|odict_items|dict_items|545026|24|0|0|0|0|False|tp_iter
+PyDictIterItem_Type|builtins.dict_itemiterator|dict_itemiterator|object|545154|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyDictIterKey_Type|builtins.dict_keyiterator|dict_keyiterator|object|545154|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyDictIterValue_Type|builtins.dict_valueiterator|dict_valueiterator|object|545154|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyDictKeys_Type|builtins.dict_keys|dict_keys|object|545154|24|0|0|0|0|False|nb_and nb_or nb_subtract nb_xor sq_contains sq_length tp_dealloc tp_hash tp_iter -tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyODictKeys_Type|builtins.odict_keys|odict_keys|dict_keys|545026|24|0|0|0|0|False|tp_iter
+PyDictProxy_Type|builtins.mappingproxy|mappingproxy|object|545090|24|0|0|0|0|False|mp_length mp_subscript nb_inplace_or nb_or sq_contains tp_dealloc tp_hash tp_iter tp_new tp_repr tp_richcompare tp_str tp_traverse tp_free
+PyDictRevIterItem_Type|builtins.dict_reverseitemiterator|dict_reverseitemiterator|object|545154|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyDictRevIterKey_Type|builtins.dict_reversekeyiterator|dict_reversekeyiterator|object|545154|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyDictRevIterValue_Type|builtins.dict_reversevalueiterator|dict_reversevalueiterator|object|545154|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyDictValues_Type|builtins.dict_values|dict_values|object|545154|24|0|0|0|0|False|sq_length tp_dealloc tp_iter -tp_new tp_repr tp_traverse tp_free
+PyODictValues_Type|builtins.odict_values|odict_values|dict_values|545026|24|0|0|0|0|False|tp_iter
+PyDict_Type|builtins.dict|dict|object|541611330|48|0|0|0|0|True|mp_ass_subscript mp_length mp_subscript nb_inplace_or nb_or sq_contains tp_alloc tp_clear tp_dealloc tp_hash tp_init tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyODict_Type|collections.OrderedDict|collections.OrderedDict|dict|541611330|112|0|96|104|0|False|mp_ass_subscript nb_inplace_or nb_or tp_alloc tp_clear tp_dealloc tp_init tp_iter tp_repr tp_richcompare tp_traverse
+-|collections.defaultdict|collections.defaultdict|dict|541087552|56|0|0|0|0|False|nb_or tp_alloc tp_clear tp_dealloc tp_init tp_repr tp_traverse
+-|builtins.StgDict|StgDict|dict|541087040|192|0|0|0|0|False|tp_dealloc tp_init
+PyEllipsis_Type|builtins.ellipsis|ellipsis|object|528642|16|0|0|0|0|False|tp_dealloc tp_new tp_repr
+PyEnum_Type|builtins.enumerate|enumerate|object|546050|56|0|0|0|0|True|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+PyFilter_Type|builtins.filter|filter|object|546050|32|0|0|0|0|True|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+PyFloat_Type|builtins.float|float|object|4723970|24|0|0|0|0|True|nb_absolute nb_add nb_bool nb_divmod nb_float nb_floor_divide nb_int nb_multiply nb_negative nb_positive nb_power nb_remainder nb_subtract nb_true_divide tp_dealloc tp_hash tp_new tp_repr tp_richcompare
+PyFrame_Type|builtins.frame|frame|object|545154|120|8|0|0|0|False|tp_clear tp_dealloc -tp_new tp_repr tp_traverse tp_free
+PyFrozenSet_Type|builtins.frozenset|frozenset|object|4740354|200|0|0|192|0|True|nb_and nb_or nb_subtract nb_xor sq_contains sq_length tp_clear tp_dealloc tp_hash tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyFunction_Type|builtins.function|function|object|678146|144|0|88|96|128|False|tp_call tp_clear tp_dealloc tp_descr_get tp_new tp_repr tp_traverse tp_free
+PyGen_Type|builtins.generator|generator|object|545154|144|8|0|16|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_repr tp_traverse tp_free tp_finalize am_send
+PyGetSetDescr_Type|builtins.getset_descriptor|getset_descriptor|object|545154|48|0|0|0|0|False|tp_dealloc tp_descr_get tp_descr_set -tp_new tp_repr tp_traverse tp_free
+PyInstanceMethod_Type|builtins.instancemethod|instancemethod|object|545026|24|0|0|0|0|False|tp_call tp_dealloc tp_descr_get tp_getattro tp_hash tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyListIter_Type|builtins.list_iterator|list_iterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyListRevIter_Type|builtins.list_reverseiterator|list_reverseiterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyList_Type|builtins.list|list|object|38294818|40|0|0|0|0|True|mp_ass_subscript mp_length mp_subscript sq_ass_item sq_concat sq_contains sq_inplace_concat sq_inplace_repeat sq_item sq_length sq_repeat tp_clear tp_dealloc tp_hash tp_init tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|_frozen_importlib._List|_List|list|38295096|40|0|-1|-32|0|False|mp_subscript nb_inplace_add sq_ass_item sq_item tp_clear tp_dealloc tp_iternext tp_traverse
+-|functools._HashedSeq|_HashedSeq|list|37770784|48|0|0|0|0|False|mp_subscript nb_inplace_add sq_ass_item sq_item tp_clear tp_dealloc tp_hash tp_init tp_iternext tp_traverse
+PyLongRangeIter_Type|builtins.longrange_iterator|longrange_iterator|object|528770|40|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new
+PyLong_Type|builtins.int|int|object|21501186|24|4|0|0|0|False|nb_absolute nb_add nb_and nb_bool nb_divmod nb_float nb_floor_divide nb_index nb_int nb_invert nb_lshift nb_multiply nb_negative nb_or nb_positive nb_power nb_remainder nb_rshift nb_subtract nb_true_divide nb_xor tp_dealloc tp_hash tp_new tp_repr tp_richcompare
+PyBool_Type|builtins.bool|bool|int|21500162|24|4|0|0|0|True|nb_and nb_invert nb_or nb_xor tp_dealloc tp_new tp_repr
+-|socket.AddressFamily|AddressFamily|IntEnum|21517840|24|4|-1|0|0|False|
+-|socket.SocketKind|SocketKind|IntEnum|21517840|24|4|-1|0|0|False|
+-|signal.Signals|Signals|IntEnum|21517840|24|4|-1|0|0|False|
+-|signal.Handlers|Handlers|IntEnum|21517840|24|4|-1|0|0|False|
+-|signal.Sigmasks|Sigmasks|IntEnum|21517840|24|4|-1|0|0|False|
+-|ssl._SSLMethod|_SSLMethod|IntEnum|21517840|24|4|-1|0|0|False|
+-|ssl.AlertDescription|AlertDescription|IntEnum|21517840|24|4|-1|0|0|False|
+-|ssl.SSLErrorNumber|SSLErrorNumber|IntEnum|21517840|24|4|-1|0|0|False|
+-|ssl.VerifyMode|VerifyMode|IntEnum|21517840|24|4|-1|0|0|False|
+-|ssl.TLSVersion|TLSVersion|IntEnum|20993552|24|4|-1|0|0|False|
+-|ssl._TLSContentType|_TLSContentType|IntEnum|20993552|24|4|-1|0|0|False|
+-|ssl._TLSAlertType|_TLSAlertType|IntEnum|20993552|24|4|-1|0|0|False|
+-|ssl._TLSMessageType|_TLSMessageType|IntEnum|20993552|24|4|-1|0|0|False|
+-|ast._Precedence|_Precedence|IntEnum|21517840|24|4|-1|0|0|False|
+-|inspect._ParameterKind|_ParameterKind|IntEnum|21517840|24|4|-1|0|0|False|
+-|re.RegexFlag|RegexFlag|IntFlag|21517840|24|4|-1|0|0|False|tp_str
+-|socket.MsgFlag|MsgFlag|IntFlag|21517840|24|4|-1|0|0|False|
+-|socket.AddressInfo|AddressInfo|IntFlag|21517840|24|4|-1|0|0|False|
+-|ssl.Options|Options|IntFlag|21517840|24|4|-1|0|0|False|
+-|ssl.VerifyFlags|VerifyFlags|IntFlag|21517840|24|4|-1|0|0|False|
+-|inspect.BufferFlags|BufferFlags|IntFlag|21517840|24|4|-1|0|0|False|
+PyMap_Type|builtins.map|map|object|546050|32|0|0|0|0|True|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+PyMemberDescr_Type|builtins.member_descriptor|member_descriptor|object|545154|48|0|0|0|0|False|tp_dealloc tp_descr_get tp_descr_set -tp_new tp_repr tp_traverse tp_free
+PyMemoryView_Type|builtins.memoryview|memoryview|object|545058|144|8|0|136|0|False|bf_getbuffer bf_releasebuffer mp_ass_subscript mp_length mp_subscript sq_item sq_length tp_clear tp_dealloc tp_hash tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyMethodDescr_Type|builtins.method_descriptor|method_descriptor|object|678274|56|0|0|0|48|False|tp_call tp_dealloc tp_descr_get -tp_new tp_repr tp_traverse tp_free
+PyMethod_Type|builtins.method|method|object|547074|48|0|0|32|40|False|tp_call tp_dealloc tp_getattro tp_hash tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyModuleDef_Type|builtins.moduledef|moduledef|object|528770|104|0|0|0|0|False|-tp_new
+PyModule_Type|builtins.module|module|object|546050|56|0|16|40|0|False|tp_clear tp_dealloc tp_getattro tp_init tp_new tp_repr tp_traverse tp_free
+PyODictIter_Type|builtins.odict_iterator|odict_iterator|object|545154|64|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyPickleBuffer_Type|pickle.PickleBuffer|pickle.PickleBuffer|object|545026|104|0|0|96|0|False|bf_getbuffer bf_releasebuffer tp_clear tp_dealloc tp_new tp_traverse tp_free
+PyProperty_Type|builtins.property|property|object|546050|64|0|0|0|0|False|tp_clear tp_dealloc tp_descr_get tp_descr_set tp_init tp_new tp_traverse tp_free
+-|abc.abstractproperty|abstractproperty|property|22040|64|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+PyRangeIter_Type|builtins.range_iterator|range_iterator|object|528770|40|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new
+PyRange_Type|builtins.range|range|object|528674|48|0|0|0|0|True|mp_length mp_subscript nb_bool sq_contains sq_item sq_length tp_dealloc tp_hash tp_iter tp_new tp_repr tp_richcompare
+PyReversed_Type|builtins.reversed|reversed|object|546050|32|0|0|0|0|True|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|builtins.symtable entry|symtable entry|object|528770|128|0|0|0|0|False|tp_dealloc -tp_new tp_repr
+PySeqIter_Type|builtins.iterator|iterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PySetIter_Type|builtins.set_iterator|set_iterator|object|545154|48|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PySet_Type|builtins.set|set|object|4740354|200|0|0|192|0|True|nb_and nb_inplace_and nb_inplace_or nb_inplace_subtract nb_inplace_xor nb_or nb_subtract nb_xor sq_contains sq_length tp_clear tp_dealloc tp_hash tp_init tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+PySlice_Type|builtins.slice|slice|object|545026|40|0|0|0|0|False|tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_traverse tp_free
+PyStaticMethod_Type|builtins.staticmethod|staticmethod|object|546050|32|0|24|0|0|False|tp_call tp_clear tp_dealloc tp_descr_get tp_init tp_new tp_repr tp_traverse tp_free
+-|abc.abstractstaticmethod|abstractstaticmethod|staticmethod|22024|32|0|24|-32|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_traverse
+PyStdPrinter_Type|builtins.stderrprinter|stderrprinter|object|528770|24|0|0|0|0|False|-tp_new tp_repr
+PySuper_Type|builtins.super|super|object|546050|40|0|0|0|0|True|tp_dealloc tp_descr_get tp_getattro tp_init tp_new tp_repr tp_traverse tp_free
+PyTraceBack_Type|builtins.traceback|traceback|object|545026|40|0|0|0|0|False|tp_clear tp_dealloc tp_new tp_traverse tp_free
+PyTupleIter_Type|builtins.tuple_iterator|tuple_iterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyTuple_Type|builtins.tuple|tuple|object|71849250|24|8|0|0|0|True|mp_length mp_subscript sq_concat sq_contains sq_item sq_length sq_repeat tp_dealloc tp_hash tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|sys.int_info|sys.int_info|tuple|71848226|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|sys.float_info|sys.float_info|tuple|71848226|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|builtins.UnraisableHookArgs|UnraisableHookArgs|tuple|71848226|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|sys.hash_info|sys.hash_info|tuple|71848226|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|sys.version_info|sys.version_info|tuple|71848354|24|8|0|0|0|False|tp_dealloc -tp_new tp_repr tp_traverse
+-|sys.flags|sys.flags|tuple|71848354|24|8|0|0|0|False|tp_dealloc -tp_new tp_repr tp_traverse
+-|sys.thread_info|sys.thread_info|tuple|71848226|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|builtins.asyncgen_hooks|asyncgen_hooks|tuple|71848226|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|_thread._ExceptHookArgs|_thread._ExceptHookArgs|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|posix.waitid_result|posix.waitid_result|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|os.stat_result|os.stat_result|tuple|71848480|96|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|os.statvfs_result|os.statvfs_result|tuple|71324192|32|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|posix.sched_param|posix.sched_param|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|os.terminal_size|os.terminal_size|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|posix.times_result|posix.times_result|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|posix.uname_result|posix.uname_result|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|time.struct_time|time.struct_time|tuple|71324192|40|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|signal.struct_siginfo|signal.struct_siginfo|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|functools.CacheInfo|CacheInfo|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|tokenize.TokenInfo|TokenInfo|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|traceback._Anchors|_Anchors|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|concurrent.futures._base.DoneAndNotDoneFutures|DoneAndNotDoneFutures|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|selectors.SelectorKey|SelectorKey|tuple|71849504|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|ssl.DefaultVerifyPaths|DefaultVerifyPaths|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|ssl._ASN1Object|_ASN1Object|tuple|71849504|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|ssl._ASN1Object|_ASN1Object|_ASN1Object|71849504|24|8|0|0|0|False|
+-|dis.Positions|Positions|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|dis._Instruction|_Instruction|tuple|71849504|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|dis._ExceptionTableEntry|_ExceptionTableEntry|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|inspect.Attribute|Attribute|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|inspect.Arguments|Arguments|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|inspect.FullArgSpec|FullArgSpec|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|inspect.ArgInfo|ArgInfo|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|inspect.ClosureVars|ClosureVars|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|inspect._Traceback|_Traceback|tuple|71849504|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|inspect._FrameInfo|_FrameInfo|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|decimal.DecimalTuple|DecimalTuple|tuple|71325216|24|8|0|0|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|datetime.IsoCalendarDate|datetime.IsoCalendarDate|tuple|71323936|32|8|0|0|0|False|tp_new tp_repr
+PyUnicodeIter_Type|builtins.str_iterator|str_iterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+PyUnicode_Type|builtins.str|str|object|273159426|64|0|0|0|0|False|mp_length mp_subscript nb_remainder sq_concat sq_contains sq_item sq_length sq_repeat tp_dealloc tp_hash tp_iter tp_new tp_repr tp_richcompare tp_str
+-|enum.FlagBoundary|FlagBoundary|StrEnum|273176088|64|0|-1|-32|0|False|
+-|enum.EnumCheck|EnumCheck|StrEnum|273176088|64|0|-1|-32|0|False|
+PyWrapperDescr_Type|builtins.wrapper_descriptor|wrapper_descriptor|object|676226|56|0|0|0|0|False|tp_call tp_dealloc tp_descr_get -tp_new tp_repr tp_traverse tp_free
+PyZip_Type|builtins.zip|zip|object|546050|48|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+Py_GenericAliasType|types.GenericAlias|types.GenericAlias|object|548098|64|0|0|40|56|False|mp_subscript nb_or tp_call tp_dealloc tp_getattro tp_hash tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|collections.abc._CallableGenericAlias|_CallableGenericAlias|GenericAlias|548352|64|0|0|40|56|False|mp_subscript sq_item tp_clear tp_dealloc tp_iternext tp_new tp_repr tp_traverse
+-|builtins.anext_awaitable|anext_awaitable|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free am_await
+_PyAsyncGenASend_Type|builtins.async_generator_asend|async_generator_asend|object|545154|40|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free am_await
+_PyAsyncGenAThrow_Type|builtins.async_generator_athrow|async_generator_athrow|object|545154|40|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free am_await
+_PyAsyncGenWrappedValue_Type|builtins.async_generator_wrapped_value|async_generator_wrapped_value|object|545154|24|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+_PyBufferWrapper_Type|builtins._buffer_wrapper|_buffer_wrapper|object|545154|32|0|0|0|0|False|bf_releasebuffer tp_dealloc -tp_new tp_traverse tp_free
+-|Token.MISSING|Token.MISSING|object|528770|16|0|0|0|0|False|tp_dealloc -tp_new tp_repr
+_PyCoroWrapper_Type|builtins.coroutine_wrapper|coroutine_wrapper|object|545154|24|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|builtins.generic_alias_iterator|generic_alias_iterator|object|545154|24|0|0|0|0|False|tp_clear tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|builtins.items|items|object|545154|168|0|0|0|0|False|mp_length tp_clear tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|builtins.keys|keys|object|545154|168|0|0|0|0|False|mp_length tp_clear tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|builtins.values|values|object|545154|168|0|0|0|0|False|mp_length tp_clear tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|builtins.hamt_array_node|hamt_array_node|object|545154|280|0|0|0|0|False|tp_dealloc tp_hash -tp_new -tp_richcompare tp_traverse tp_free
+-|builtins.hamt_bitmap_node|hamt_bitmap_node|object|545154|32|8|0|0|0|False|tp_dealloc tp_hash -tp_new -tp_richcompare tp_traverse tp_free
+-|builtins.hamt_collision_node|hamt_collision_node|object|545154|32|8|0|0|0|False|tp_dealloc tp_hash -tp_new -tp_richcompare tp_traverse tp_free
+-|builtins.hamt|hamt|object|545026|40|0|0|24|0|False|mp_length mp_subscript sq_contains tp_clear tp_dealloc tp_hash tp_iter tp_new tp_richcompare tp_traverse tp_free
+-|sys.legacy_event_handler|sys.legacy_event_handler|object|531842|32|0|0|0|16|False|tp_call tp_dealloc -tp_new
+_PyInterpreterID_Type|builtins.InterpreterID|InterpreterID|object|529666|24|0|0|0|0|False|nb_index nb_int tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_str
+-|builtins.line_iterator|line_iterator|object|529794|64|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new
+_PyManagedBuffer_Type|builtins.managedbuffer|managedbuffer|object|545154|112|0|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|builtins.memory_iterator|memory_iterator|object|545154|48|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+_PyMethodWrapper_Type|builtins.method-wrapper|method-wrapper|object|545154|32|0|0|0|0|False|tp_call tp_dealloc tp_hash -tp_new tp_repr tp_richcompare tp_traverse tp_free
+_PyNamespace_Type|types.SimpleNamespace|types.SimpleNamespace|object|546050|24|0|16|0|0|False|tp_clear tp_dealloc tp_hash tp_init tp_new tp_repr tp_richcompare tp_traverse tp_free
+_PyNone_Type|builtins.NoneType|NoneType|object|528642|16|0|0|0|0|False|nb_bool tp_dealloc tp_hash tp_new tp_repr tp_richcompare
+_PyNotImplemented_Type|builtins.NotImplementedType|NotImplementedType|object|528642|16|0|0|0|0|False|nb_bool tp_dealloc tp_new tp_repr
+-|builtins.positions_iterator|positions_iterator|object|529794|80|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new
+-|builtins.str_ascii_iterator|str_ascii_iterator|object|545154|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|types.UnionType|types.UnionType|object|545154|32|0|0|0|0|False|mp_subscript nb_or tp_dealloc tp_getattro tp_hash -tp_new tp_repr tp_richcompare tp_traverse tp_free
+_PyWeakref_CallableProxyType|weakref.CallableProxyType|weakref.CallableProxyType|object|545154|64|0|0|0|0|False|mp_ass_subscript mp_length mp_subscript nb_absolute nb_add nb_and nb_bool nb_divmod nb_float nb_floor_divide nb_index nb_inplace_add nb_inplace_and nb_inplace_floor_divide nb_inplace_lshift nb_inplace_multiply nb_inplace_or nb_inplace_power nb_inplace_remainder nb_inplace_rshift nb_inplace_subtract nb_inplace_true_divide nb_inplace_xor nb_int nb_invert nb_lshift nb_multiply nb_negative nb_or nb_positive nb_power nb_remainder nb_rshift nb_subtract nb_true_divide nb_xor sq_contains sq_length tp_call tp_clear tp_dealloc tp_getattro tp_hash tp_iter tp_iternext -tp_new tp_repr tp_richcompare tp_setattro tp_str tp_traverse tp_free nb_matrix_multiply nb_inplace_matrix_multiply
+_PyWeakref_ProxyType|weakref.ProxyType|weakref.ProxyType|object|545154|64|0|0|0|0|False|mp_ass_subscript mp_length mp_subscript nb_absolute nb_add nb_and nb_bool nb_divmod nb_float nb_floor_divide nb_index nb_inplace_add nb_inplace_and nb_inplace_floor_divide nb_inplace_lshift nb_inplace_multiply nb_inplace_or nb_inplace_power nb_inplace_remainder nb_inplace_rshift nb_inplace_subtract nb_inplace_true_divide nb_inplace_xor nb_int nb_invert nb_lshift nb_multiply nb_negative nb_or nb_positive nb_power nb_remainder nb_rshift nb_subtract nb_true_divide nb_xor sq_contains sq_length tp_clear tp_dealloc tp_getattro tp_hash tp_iter tp_iternext -tp_new tp_repr tp_richcompare tp_setattro tp_str tp_traverse tp_free nb_matrix_multiply nb_inplace_matrix_multiply
+_PyWeakref_RefType|weakref.ReferenceType|weakref.ReferenceType|object|548098|64|0|0|0|56|False|tp_call tp_clear tp_dealloc tp_hash tp_init tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|_frozen_importlib._WeakValueDictionary.__init__.<locals>.KeyedRef|KeyedRef|ReferenceType|548352|72|0|0|0|56|False|tp_clear tp_dealloc tp_init tp_iternext tp_new tp_traverse
+-|weakref.WeakMethod|WeakMethod|ReferenceType|22024|88|0|0|-32|56|False|tp_call tp_clear tp_dealloc tp_iternext tp_new tp_richcompare tp_traverse
+-|weakref.KeyedRef|KeyedRef|ReferenceType|24064|72|0|0|0|56|False|tp_clear tp_dealloc tp_init tp_iternext tp_new tp_traverse
+-|typing.TypeAliasType|typing.TypeAliasType|object|545026|56|0|0|0|0|False|mp_subscript nb_or tp_clear tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|typing.Generic|typing.Generic|object|546304|16|0|0|0|0|False|tp_dealloc tp_traverse tp_free
+-|typing.Protocol|Protocol|Generic|546304|16|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|typing.SupportsInt|SupportsInt|Protocol|1594880|16|0|0|0|0|False|nb_int tp_init
+-|typing.SupportsFloat|SupportsFloat|Protocol|1594880|16|0|0|0|0|False|nb_float tp_init
+-|typing.SupportsComplex|SupportsComplex|Protocol|1594880|16|0|0|0|0|False|tp_init
+-|typing.SupportsBytes|SupportsBytes|Protocol|1594880|16|0|0|0|0|False|tp_init
+-|typing.SupportsIndex|SupportsIndex|Protocol|1594880|16|0|0|0|0|False|nb_index tp_init
+-|typing.SupportsAbs|SupportsAbs|Protocol|1594880|16|0|0|0|0|False|nb_absolute tp_init
+-|typing.SupportsRound|SupportsRound|Protocol|1594880|16|0|0|0|0|False|tp_init
+-|typing.IO|IO|Generic|546304|16|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|typing.BinaryIO|BinaryIO|IO|22016|16|0|0|0|0|False|
+-|typing.TextIO|TextIO|IO|22016|16|0|0|0|0|False|
+-|typing.TypeVar|typing.TypeVar|object|545560|64|0|-1|-32|0|False|nb_or tp_clear tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|typing.TypeVarTuple|typing.TypeVarTuple|object|21272|24|0|-1|-32|0|False|tp_clear tp_dealloc tp_iter tp_new tp_repr tp_traverse tp_free
+-|typing.ParamSpec|typing.ParamSpec|object|21272|40|0|-1|-32|0|False|nb_or tp_clear tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|typing.ParamSpecArgs|typing.ParamSpecArgs|object|21256|24|0|0|-32|0|False|tp_clear tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|typing.ParamSpecKwargs|typing.ParamSpecKwargs|object|21256|24|0|0|-32|0|False|tp_clear tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|builtins.EncodingMap|EncodingMap|object|528770|64|0|0|0|0|False|-tp_new
+-|builtins.fieldnameiterator|fieldnameiterator|object|528770|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new
+-|builtins.formatteriterator|formatteriterator|object|528770|48|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new
+-|builtins.BaseException|BaseException|object|1074287874|72|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_new tp_repr tp_str tp_traverse tp_free
+-|builtins.BaseExceptionGroup|BaseExceptionGroup|BaseException|1074287874|88|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_new tp_str tp_traverse
+-|builtins.ExceptionGroup|ExceptionGroup|BaseExceptionGroup|1073763848|88|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|builtins.Exception|Exception|BaseException|1074287874|72|0|16|0|0|False|
+-|builtins.ArithmeticError|ArithmeticError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.FloatingPointError|FloatingPointError|ArithmeticError|1074287874|72|0|16|0|0|False|
+-|builtins.OverflowError|OverflowError|ArithmeticError|1074287874|72|0|16|0|0|False|
+-|builtins.ZeroDivisionError|ZeroDivisionError|ArithmeticError|1074287874|72|0|16|0|0|False|
+-|decimal.DivisionByZero|DivisionByZero|DecimalException|1073763848|72|0|16|-32|0|False|
+-|decimal.DivisionUndefined|DivisionUndefined|InvalidOperation|1073763848|72|0|16|-32|0|False|
+-|decimal.DecimalException|DecimalException|ArithmeticError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|decimal.Clamped|Clamped|DecimalException|1073763848|72|0|16|-32|0|False|
+-|decimal.Rounded|Rounded|DecimalException|1073763848|72|0|16|-32|0|False|
+-|decimal.Underflow|Underflow|Inexact|1073763848|72|0|16|-32|0|False|
+-|decimal.Overflow|Overflow|Inexact|1073763848|72|0|16|-32|0|False|
+-|decimal.Inexact|Inexact|DecimalException|1073763848|72|0|16|-32|0|False|
+-|decimal.Subnormal|Subnormal|DecimalException|1073763848|72|0|16|-32|0|False|
+-|decimal.FloatOperation|FloatOperation|DecimalException|1073763848|72|0|16|-32|0|False|
+-|decimal.InvalidOperation|InvalidOperation|DecimalException|1073763848|72|0|16|-32|0|False|
+-|decimal.ConversionSyntax|ConversionSyntax|InvalidOperation|1073763848|72|0|16|-32|0|False|
+-|decimal.DivisionImpossible|DivisionImpossible|InvalidOperation|1073763848|72|0|16|-32|0|False|
+-|decimal.InvalidContext|InvalidContext|InvalidOperation|1073763848|72|0|16|-32|0|False|
+-|builtins.AssertionError|AssertionError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.AttributeError|AttributeError|Exception|1074287874|88|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_traverse
+-|builtins.BufferError|BufferError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.EOFError|EOFError|Exception|1074287874|72|0|16|0|0|False|
+-|asyncio.exceptions.IncompleteReadError|IncompleteReadError|EOFError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_traverse
+-|builtins.ImportError|ImportError|Exception|1074287874|104|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_str tp_traverse
+-|builtins.ModuleNotFoundError|ModuleNotFoundError|ImportError|1074287874|104|0|16|0|0|False|
+-|zipimport.ZipImportError|ZipImportError|ImportError|1073763848|104|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|builtins.LookupError|LookupError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.IndexError|IndexError|LookupError|1074287874|72|0|16|0|0|False|
+-|builtins.KeyError|KeyError|LookupError|1074287874|72|0|16|0|0|False|tp_str
+-|encodings.CodecRegistryError|CodecRegistryError|LookupError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|builtins.MemoryError|MemoryError|Exception|1074287874|72|0|16|0|0|False|tp_dealloc tp_new
+-|builtins.NameError|NameError|Exception|1074287874|80|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_traverse
+-|builtins.UnboundLocalError|UnboundLocalError|NameError|1074287874|80|0|16|0|0|False|
+-|builtins.OSError|OSError|Exception|1074287874|112|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_new tp_str tp_traverse
+-|builtins.BlockingIOError|BlockingIOError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.ChildProcessError|ChildProcessError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.ConnectionError|ConnectionError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.BrokenPipeError|BrokenPipeError|ConnectionError|1074287874|112|0|16|0|0|False|
+-|builtins.ConnectionAbortedError|ConnectionAbortedError|ConnectionError|1074287874|112|0|16|0|0|False|
+-|builtins.ConnectionRefusedError|ConnectionRefusedError|ConnectionError|1074287874|112|0|16|0|0|False|
+-|builtins.ConnectionResetError|ConnectionResetError|ConnectionError|1074287874|112|0|16|0|0|False|
+-|builtins.FileExistsError|FileExistsError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.FileNotFoundError|FileNotFoundError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.InterruptedError|InterruptedError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.IsADirectoryError|IsADirectoryError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.NotADirectoryError|NotADirectoryError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.PermissionError|PermissionError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.ProcessLookupError|ProcessLookupError|OSError|1074287874|112|0|16|0|0|False|
+-|builtins.TimeoutError|TimeoutError|OSError|1074287874|112|0|16|0|0|False|
+-|io.UnsupportedOperation|UnsupportedOperation|OSError|1073763848|112|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|signal.itimer_error|itimer_error|OSError|1073763848|112|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|socket.herror|herror|OSError|1073763848|112|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|socket.gaierror|gaierror|OSError|1073763848|112|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ssl.SSLError|ssl.SSLError|OSError|1073764096|112|0|16|0|0|False|tp_dealloc tp_str
+-|ssl.SSLCertVerificationError|SSLCertVerificationError|SSLError|1073763848|112|0|16|-32|0|False|tp_clear tp_iternext tp_traverse
+-|ssl.SSLZeroReturnError|SSLZeroReturnError|SSLError|1073763848|112|0|16|-32|0|False|tp_clear tp_iternext tp_traverse
+-|ssl.SSLWantWriteError|SSLWantWriteError|SSLError|1073763848|112|0|16|-32|0|False|tp_clear tp_iternext tp_traverse
+-|ssl.SSLWantReadError|SSLWantReadError|SSLError|1073763848|112|0|16|-32|0|False|tp_clear tp_iternext tp_traverse
+-|ssl.SSLSyscallError|SSLSyscallError|SSLError|1073763848|112|0|16|-32|0|False|tp_clear tp_iternext tp_traverse
+-|ssl.SSLEOFError|SSLEOFError|SSLError|1073763848|112|0|16|-32|0|False|tp_clear tp_iternext tp_traverse
+-|builtins.ReferenceError|ReferenceError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.RuntimeError|RuntimeError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.NotImplementedError|NotImplementedError|RuntimeError|1074287874|72|0|16|0|0|False|
+-|builtins.RecursionError|RecursionError|RuntimeError|1074287874|72|0|16|0|0|False|
+-|_frozen_importlib._DeadlockError|_DeadlockError|RuntimeError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|threading.BrokenBarrierError|BrokenBarrierError|RuntimeError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|concurrent.futures._base.BrokenExecutor|BrokenExecutor|RuntimeError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|asyncio.exceptions.SendfileNotAvailableError|SendfileNotAvailableError|RuntimeError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|asyncio.exceptions.BrokenBarrierError|BrokenBarrierError|RuntimeError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|builtins.StopAsyncIteration|StopAsyncIteration|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.StopIteration|StopIteration|Exception|1074287874|80|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_traverse
+-|builtins.SyntaxError|SyntaxError|Exception|1074287874|136|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_str tp_traverse
+-|builtins.IndentationError|IndentationError|SyntaxError|1074287874|136|0|16|0|0|False|
+-|builtins.TabError|TabError|IndentationError|1074287874|136|0|16|0|0|False|
+-|builtins.SystemError|SystemError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.TypeError|TypeError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.ValueError|ValueError|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.UnicodeError|UnicodeError|ValueError|1074287874|72|0|16|0|0|False|
+-|builtins.UnicodeDecodeError|UnicodeDecodeError|UnicodeError|1074287874|112|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_str tp_traverse
+-|builtins.UnicodeEncodeError|UnicodeEncodeError|UnicodeError|1074287874|112|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_str tp_traverse
+-|builtins.UnicodeTranslateError|UnicodeTranslateError|UnicodeError|1074287874|112|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_str tp_traverse
+-|binascii.Error|Error|ValueError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|builtins.Warning|Warning|Exception|1074287874|72|0|16|0|0|False|
+-|builtins.BytesWarning|BytesWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.DeprecationWarning|DeprecationWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.EncodingWarning|EncodingWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.FutureWarning|FutureWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.ImportWarning|ImportWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.PendingDeprecationWarning|PendingDeprecationWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.ResourceWarning|ResourceWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.RuntimeWarning|RuntimeWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.SyntaxWarning|SyntaxWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.UnicodeWarning|UnicodeWarning|Warning|1074287874|72|0|16|0|0|False|
+-|builtins.UserWarning|UserWarning|Warning|1074287874|72|0|16|0|0|False|
+-|ctypes.ArgumentError|ArgumentError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|struct.error|error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|warnings._OptionError|_OptionError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|re.error|error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_traverse
+-|tokenize.TokenError|TokenError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|tokenize.StopTokenizing|StopTokenizing|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|concurrent.futures._base.Error|Error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|concurrent.futures._base.CancelledError|CancelledError|Error|1073763848|72|0|16|-32|0|False|
+-|concurrent.futures._base.InvalidStateError|InvalidStateError|Error|1073763848|72|0|16|-32|0|False|
+-|socket._GiveupOnSendfile|_GiveupOnSendfile|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|locale.Error|Error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|subprocess.SubprocessError|SubprocessError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|subprocess.CalledProcessError|CalledProcessError|SubprocessError|1073763848|72|0|16|-32|0|False|tp_init tp_str
+-|subprocess.TimeoutExpired|TimeoutExpired|SubprocessError|1073763848|72|0|16|-32|0|False|tp_init tp_str
+-|binascii.Incomplete|Incomplete|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|inspect.ClassFoundException|ClassFoundException|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|inspect.EndOfBlock|EndOfBlock|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|asyncio.exceptions.InvalidStateError|InvalidStateError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|asyncio.exceptions.LimitOverrunError|LimitOverrunError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_traverse
+-|asyncio.queues.QueueEmpty|QueueEmpty|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|asyncio.queues.QueueFull|QueueFull|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|builtins.GeneratorExit|GeneratorExit|BaseException|1074287874|72|0|16|0|0|False|
+-|builtins.KeyboardInterrupt|KeyboardInterrupt|BaseException|1074287874|72|0|16|0|0|False|
+-|builtins.SystemExit|SystemExit|BaseException|1074287874|80|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_traverse
+-|asyncio.exceptions.CancelledError|CancelledError|BaseException|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_frozen_importlib.BuiltinImporter|BuiltinImporter|object|546328|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|_frozen_importlib.FrozenImporter|FrozenImporter|object|546328|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|_thread.lock|_thread.lock|object|545664|40|0|0|24|0|False|tp_dealloc -tp_new tp_repr tp_traverse tp_free
+-|_thread.RLock|_thread.RLock|object|546560|48|0|0|40|0|False|tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|_thread._localdummy|_thread._localdummy|object|4992|32|0|0|24|0|False|tp_dealloc -tp_new
+-|_thread._local|_thread._local|object|22272|64|0|0|40|0|False|tp_clear tp_dealloc tp_getattro tp_new tp_setattro tp_traverse tp_free
+-|asyncio.events.BaseDefaultEventLoopPolicy._Local|_Local|_local|22032|64|0|-1|40|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|asyncio.events._RunningLoop|_RunningLoop|_local|22032|64|0|-1|40|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_io.IncrementalNewlineDecoder|_io.IncrementalNewlineDecoder|object|22272|40|0|0|0|0|False|tp_clear tp_dealloc tp_init tp_traverse tp_free
+-|_io._BytesIOBuffer|_io._BytesIOBuffer|object|21376|24|0|0|0|0|False|bf_getbuffer bf_releasebuffer tp_dealloc -tp_new tp_traverse tp_free
+-|_io._IOBase|_io._IOBase|object|546560|32|0|16|24|0|False|tp_clear tp_dealloc tp_iter tp_iternext tp_traverse tp_free tp_finalize
+-|_io._TextIOBase|_io._TextIOBase|_IOBase|546560|32|0|16|24|0|False|tp_dealloc
+-|_io.StringIO|_io.StringIO|_TextIOBase|22272|168|0|144|152|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_new tp_traverse
+-|_io.TextIOWrapper|_io.TextIOWrapper|_TextIOBase|546560|200|0|184|176|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_repr tp_traverse
+-|io.TextIOBase|TextIOBase|_TextIOBase|546304|32|0|16|24|0|False|tp_clear tp_traverse
+-|_io._BufferedIOBase|_io._BufferedIOBase|_IOBase|546560|32|0|16|24|0|False|tp_dealloc
+-|_io.BytesIO|_io.BytesIO|_BufferedIOBase|22272|64|0|40|48|0|False|tp_clear tp_dealloc tp_init tp_iter tp_iternext tp_new tp_traverse
+-|_io.BufferedWriter|_io.BufferedWriter|_BufferedIOBase|22272|152|0|136|144|0|False|tp_clear tp_dealloc tp_init tp_repr tp_traverse
+-|_io.BufferedReader|_io.BufferedReader|_BufferedIOBase|546560|152|0|136|144|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_repr tp_traverse
+-|_io.BufferedRWPair|_io.BufferedRWPair|_BufferedIOBase|22272|48|0|32|40|0|False|tp_clear tp_dealloc tp_init tp_traverse
+-|_io.BufferedRandom|_io.BufferedRandom|_BufferedIOBase|22272|152|0|136|144|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_repr tp_traverse
+-|io.BufferedIOBase|BufferedIOBase|_BufferedIOBase|546304|32|0|16|24|0|False|tp_clear tp_traverse
+-|_io._RawIOBase|_io._RawIOBase|_IOBase|546560|32|0|16|24|0|False|tp_dealloc
+-|_io.FileIO|_io.FileIO|_RawIOBase|546560|48|0|40|32|0|False|tp_clear tp_dealloc tp_init tp_new tp_repr tp_traverse
+-|io.RawIOBase|RawIOBase|_RawIOBase|546304|32|0|16|24|0|False|tp_clear tp_traverse
+-|socket.SocketIO|SocketIO|RawIOBase|22016|32|0|16|24|0|False|tp_init
+-|io.IOBase|IOBase|_IOBase|546304|32|0|16|24|0|False|tp_clear tp_dealloc tp_traverse
+-|posix.ScandirIterator|posix.ScandirIterator|object|4737|120|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_finalize
+-|posix.DirEntry|posix.DirEntry|object|4736|72|0|0|0|0|False|tp_dealloc -tp_new tp_repr
+-|_frozen_importlib_external.WindowsRegistryFinder|WindowsRegistryFinder|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|_frozen_importlib_external.SourceLoader|SourceLoader|_LoaderBasics|546328|16|0|-1|-32|0|False|
+-|_frozen_importlib_external.SourceFileLoader|SourceFileLoader|FileLoader|546328|16|0|-1|-32|0|False|
+-|_frozen_importlib_external.SourcelessFileLoader|SourcelessFileLoader|FileLoader|22040|16|0|-1|-32|0|False|
+-|_frozen_importlib_external.ExtensionFileLoader|ExtensionFileLoader|FileLoader|22040|16|0|-1|-32|0|False|
+-|zipimport.zipimporter|zipimporter|_LoaderBasics|546328|16|0|-1|-32|0|False|tp_init tp_repr
+-|_frozen_importlib_external.PathFinder|PathFinder|object|546328|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|codecs.StreamWriter|StreamWriter|Codec|22040|16|0|-1|-32|0|False|tp_getattro tp_init
+-|encodings.utf_8.StreamWriter|StreamWriter|StreamWriter|22040|16|0|-1|-32|0|False|
+-|encodings.utf_8_sig.StreamWriter|StreamWriter|StreamWriter|22040|16|0|-1|-32|0|False|
+-|codecs.StreamReader|StreamReader|Codec|22040|16|0|-1|-32|0|False|tp_getattro tp_init tp_iter tp_iternext
+-|encodings.utf_8.StreamReader|StreamReader|StreamReader|22040|16|0|-1|-32|0|False|
+-|encodings.utf_8_sig.StreamReader|StreamReader|StreamReader|22040|16|0|-1|-32|0|False|
+-|codecs.BufferedIncrementalEncoder|BufferedIncrementalEncoder|IncrementalEncoder|22040|16|0|-1|-32|0|False|
+-|encodings.utf_8.IncrementalEncoder|IncrementalEncoder|IncrementalEncoder|546328|16|0|-1|-32|0|False|
+-|encodings.utf_8_sig.IncrementalEncoder|IncrementalEncoder|IncrementalEncoder|22040|16|0|-1|-32|0|False|
+-|codecs.BufferedIncrementalDecoder|BufferedIncrementalDecoder|IncrementalDecoder|546328|16|0|-1|-32|0|False|
+-|encodings.utf_8.IncrementalDecoder|IncrementalDecoder|BufferedIncrementalDecoder|546328|16|0|-1|-32|0|False|
+-|encodings.utf_8_sig.IncrementalDecoder|IncrementalDecoder|BufferedIncrementalDecoder|22040|16|0|-1|-32|0|False|
+-|_abc._abc_data|_abc._abc_data|object|20992|48|0|0|0|0|False|tp_clear tp_dealloc tp_new tp_traverse tp_free
+-|abc.ABC|ABC|object|546304|16|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|contextlib._GeneratorContextManager|_GeneratorContextManager|_GeneratorContextManagerBase|546328|16|0|-1|-32|0|False|tp_call
+-|contextlib.closing|closing|AbstractContextManager|22040|16|0|-1|-32|0|False|tp_init
+-|contextlib._RedirectStream|_RedirectStream|AbstractContextManager|22040|16|0|-1|-32|0|False|tp_init
+-|contextlib.redirect_stdout|redirect_stdout|_RedirectStream|22040|16|0|-1|-32|0|False|
+-|contextlib.redirect_stderr|redirect_stderr|_RedirectStream|22040|16|0|-1|-32|0|False|
+-|contextlib.suppress|suppress|AbstractContextManager|22040|16|0|-1|-32|0|False|tp_init
+-|contextlib.ExitStack|ExitStack|_BaseExitStack|546328|16|0|-1|-32|0|False|
+-|contextlib.nullcontext|nullcontext|AbstractContextManager|22040|16|0|-1|-32|0|False|tp_init
+-|contextlib.chdir|chdir|AbstractContextManager|22040|16|0|-1|-32|0|False|tp_init
+-|contextlib._AsyncGeneratorContextManager|_AsyncGeneratorContextManager|_GeneratorContextManagerBase|22040|16|0|-1|-32|0|False|tp_call
+-|contextlib.aclosing|aclosing|AbstractAsyncContextManager|22040|16|0|-1|-32|0|False|tp_init
+-|contextlib.AsyncExitStack|AsyncExitStack|_BaseExitStack|22040|16|0|-1|-32|0|False|
+-|collections.abc.Hashable|Hashable|object|1594880|16|0|0|0|0|False|tp_clear tp_dealloc tp_hash tp_iternext tp_traverse tp_free
+-|collections.abc.Awaitable|Awaitable|object|1594880|16|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free am_await
+-|collections.abc.Coroutine|Coroutine|Awaitable|1594880|16|0|0|0|0|False|
+-|collections.abc.AsyncIterable|AsyncIterable|object|1594880|16|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free am_aiter
+-|collections.abc.AsyncIterator|AsyncIterator|AsyncIterable|1594880|16|0|0|0|0|False|am_anext
+-|collections.abc.AsyncGenerator|AsyncGenerator|AsyncIterator|1594880|16|0|0|0|0|False|
+-|collections.abc.Iterable|Iterable|object|1594880|16|0|0|0|0|False|tp_clear tp_dealloc tp_iter tp_iternext tp_traverse tp_free
+-|collections.abc.Iterator|Iterator|Iterable|1594880|16|0|0|0|0|False|tp_iternext
+-|collections.abc.Generator|Generator|Iterator|1594880|16|0|0|0|0|False|
+-|collections.abc.Reversible|Reversible|Iterable|1594880|16|0|0|0|0|False|
+-|collections.abc.Sequence|Sequence|Reversible|1594912|16|0|0|0|0|False|mp_length mp_subscript sq_contains sq_item sq_length
+-|collections.abc.ByteString|ByteString|Sequence|1070624|16|0|0|0|0|False|
+-|collections.abc.MutableSequence|MutableSequence|Sequence|1594912|16|0|0|0|0|False|mp_ass_subscript nb_inplace_add sq_ass_item
+-|collections.abc.Collection|Collection|Sized|1594880|16|0|0|0|0|False|sq_contains tp_iter
+-|collections.abc.Set|Set|Collection|1594880|16|0|0|0|0|False|nb_and nb_or nb_subtract nb_xor tp_hash tp_richcompare
+-|collections.abc.MutableSet|MutableSet|Set|1594880|16|0|0|0|0|False|nb_inplace_and nb_inplace_or nb_inplace_subtract nb_inplace_xor
+-|collections.abc.KeysView|KeysView|MappingView|546304|24|0|0|0|0|False|nb_and nb_or nb_subtract nb_xor sq_contains tp_hash tp_iter tp_richcompare
+-|collections.abc.ItemsView|ItemsView|MappingView|546304|24|0|0|0|0|False|nb_and nb_or nb_subtract nb_xor sq_contains tp_hash tp_iter tp_richcompare
+-|collections.abc.Mapping|Mapping|Collection|1594944|16|0|0|0|0|False|mp_subscript sq_item tp_hash tp_richcompare
+-|collections.abc.MutableMapping|MutableMapping|Mapping|1594944|16|0|0|0|0|False|mp_ass_subscript sq_ass_item
+-|abc.SignalDict|SignalDict|SignalDictMixin|22104|24|0|-1|-32|0|False|sq_ass_item sq_contains sq_item sq_length tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|collections.abc.ValuesView|ValuesView|MappingView|546304|24|0|0|0|0|False|sq_contains tp_iter
+-|collections.abc.Sized|Sized|object|1594880|16|0|0|0|0|False|mp_length sq_length tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|collections.abc.MappingView|MappingView|Sized|546304|24|0|0|0|0|False|tp_init tp_repr
+-|collections.abc.Container|Container|object|1594880|16|0|0|0|0|False|sq_contains tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|collections.abc.Buffer|Buffer|object|1070592|16|0|0|0|0|False|bf_getbuffer tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|collections.abc.Callable|Callable|object|1594880|16|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|itertools.accumulate|itertools.accumulate|object|22272|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.batched|itertools.batched|object|22272|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.chain|itertools.chain|object|22272|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.combinations|itertools.combinations|object|22272|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.compress|itertools.compress|object|22272|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.count|itertools.count|object|546560|40|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_repr tp_traverse tp_free
+-|itertools.combinations_with_replacement|itertools.combinations_with_replacement|object|22272|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.cycle|itertools.cycle|object|22272|48|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.dropwhile|itertools.dropwhile|object|22272|40|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.filterfalse|itertools.filterfalse|object|22272|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.groupby|itertools.groupby|object|22272|72|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools._grouper|itertools._grouper|object|21248|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.islice|itertools.islice|object|22272|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.pairwise|itertools.pairwise|object|22272|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.permutations|itertools.permutations|object|22272|64|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.product|itertools.product|object|22272|48|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.repeat|itertools.repeat|object|22272|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_repr tp_traverse tp_free
+-|itertools.starmap|itertools.starmap|object|22272|32|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools.takewhile|itertools.takewhile|object|22272|40|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools._tee|itertools._tee|object|21248|48|0|0|32|0|False|tp_clear tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|itertools._tee_dataobject|itertools._tee_dataobject|object|21248|496|0|0|0|0|False|tp_clear tp_dealloc tp_new tp_traverse tp_free
+-|itertools.zip_longest|itertools.zip_longest|object|22272|56|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|operator.attrgetter|operator.attrgetter|object|23296|40|0|0|0|32|False|tp_call tp_clear tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|operator.itemgetter|operator.itemgetter|object|23296|48|0|0|0|40|False|tp_call tp_clear tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|operator.methodcaller|operator.methodcaller|object|21248|40|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|collections.deque|collections.deque|object|546592|216|0|0|208|0|False|sq_ass_item sq_concat sq_contains sq_inplace_concat sq_inplace_repeat sq_item sq_length sq_repeat tp_clear tp_dealloc tp_hash tp_init tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|collections._deque_iterator|collections._deque_iterator|object|21248|56|0|0|0|0|False|tp_clear tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|collections._deque_reverse_iterator|collections._deque_reverse_iterator|object|21248|56|0|0|0|0|False|tp_clear tp_dealloc tp_iter tp_iternext tp_new tp_traverse tp_free
+-|collections._tuplegetter|collections._tuplegetter|object|545536|32|0|0|0|0|False|tp_clear tp_dealloc tp_descr_get tp_descr_set tp_new tp_repr tp_traverse tp_free
+-|collections._Link|_Link|object|22024|40|0|0|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|enum.property|property|DynamicClassAttribute|546328|16|0|-1|-32|0|False|
+-|functools.partial|functools.partial|object|24320|64|0|40|48|56|False|tp_call tp_clear tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|functools._lru_cache_wrapper|functools._lru_cache_wrapper|object|676608|152|0|136|144|0|False|tp_call tp_clear tp_dealloc tp_descr_get tp_new tp_traverse tp_free
+-|functools.KeyWrapper|functools.KeyWrapper|object|21376|32|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_hash -tp_new tp_richcompare tp_traverse tp_free
+-|functools._lru_list_elem|functools._lru_list_elem|object|4992|56|0|0|0|0|False|tp_dealloc -tp_new
+-|_ctypes.CArgObject|_ctypes.CArgObject|object|21376|64|0|0|0|0|False|tp_clear tp_dealloc -tp_new tp_repr tp_traverse tp_free
+-|_ctypes.CThunkObject|_ctypes.CThunkObject|object|21376|128|24|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|_ctypes._CData|_ctypes._CData|object|529792|96|0|0|0|0|False|bf_getbuffer tp_clear tp_dealloc tp_hash -tp_new -tp_richcompare tp_traverse
+-|_ctypes.Structure|_ctypes.Structure|_CData|5376|96|0|0|0|0|False|tp_init tp_new
+-|ctypes._endian.BigEndianStructure|BigEndianStructure|Structure|22016|96|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|_ctypes.Union|_ctypes.Union|_CData|5376|96|0|0|0|0|False|tp_init tp_new
+-|ctypes._endian.BigEndianUnion|BigEndianUnion|Union|22016|96|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|_ctypes._Pointer|_ctypes._Pointer|_CData|5376|96|0|0|0|0|False|mp_subscript nb_bool sq_ass_item sq_item tp_init tp_new
+-|ctypes.LP_c_wchar|LP_c_wchar|_Pointer|22040|96|0|-1|-32|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.LP_c_char|LP_c_char|_Pointer|22040|96|0|-1|-32|0|False|sq_item tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|_ctypes.Array|_ctypes.Array|_CData|5376|96|0|0|0|0|False|mp_ass_subscript mp_length mp_subscript sq_ass_item sq_item sq_length tp_init tp_new
+-|_ctypes._SimpleCData|_ctypes._SimpleCData|_CData|529664|96|0|0|0|0|False|nb_bool tp_init tp_new tp_repr
+-|ctypes.c_short|c_short|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_short|c_short_be|_SimpleCData|22040|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_ushort|c_ushort|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_ushort|c_ushort_be|_SimpleCData|22040|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_long|c_long|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_long|c_long_be|_SimpleCData|22040|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_ulong|c_ulong|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_ulong|c_ulong_be|_SimpleCData|22040|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_int|c_int|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_int|c_int_be|_SimpleCData|22040|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_uint|c_uint|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_uint|c_uint_be|_SimpleCData|22040|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_float|c_float|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_float|c_float_be|_SimpleCData|22040|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_double|c_double|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_double|c_double_be|_SimpleCData|22040|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_longdouble|c_longdouble|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_ubyte|c_ubyte|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_byte|c_byte|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_char|c_char|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_void_p|c_void_p|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_bool|c_bool|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.c_wchar|c_wchar|_SimpleCData|546328|96|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|_ctypes.CFuncPtr|_ctypes.CFuncPtr|_CData|5376|160|0|0|0|0|False|nb_bool tp_call tp_clear tp_dealloc tp_new tp_repr tp_traverse
+-|ctypes.CDLL.__init__.<locals>._FuncPtr|_FuncPtr|CFuncPtr|22040|160|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.CFUNCTYPE.<locals>.CFunctionType|CFunctionType|CFuncPtr|22040|160|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.CFUNCTYPE.<locals>.CFunctionType|CFunctionType|CFuncPtr|22040|160|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.PYFUNCTYPE.<locals>.CFunctionType|CFunctionType|CFuncPtr|22040|160|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.PYFUNCTYPE.<locals>.CFunctionType|CFunctionType|CFuncPtr|22040|160|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|ctypes.PYFUNCTYPE.<locals>.CFunctionType|CFunctionType|CFuncPtr|22040|160|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_richcompare tp_traverse tp_free
+-|_ctypes.CField|_ctypes.CField|object|21376|72|0|0|0|0|False|tp_clear tp_dealloc tp_descr_get tp_descr_set -tp_new tp_repr tp_traverse tp_free
+-|_ctypes.DictRemover|_ctypes.DictRemover|object|21248|32|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_traverse tp_free
+-|_ctypes.StructParam_Type|_ctypes.StructParam_Type|object|21376|32|0|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|_struct.Struct|_struct.Struct|object|22272|56|0|0|48|0|False|tp_clear tp_dealloc tp_init tp_new tp_traverse tp_free
+-|_struct.unpack_iterator|_struct.unpack_iterator|object|21376|112|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|ctypes.PyDLL|PyDLL|CDLL|546328|16|0|-1|-32|0|False|
+-|enum.ReprEnum|ReprEnum|Enum|546328|16|0|-1|-32|0|False|
+-|enum.Flag|Flag|Enum|546328|16|0|-1|-32|0|False|mp_length nb_and nb_bool nb_invert nb_or nb_xor sq_contains sq_length tp_iter
+-|asyncio.constants._SendfileMode|_SendfileMode|Enum|546328|16|0|-1|-32|0|False|
+-|asyncio.sslproto.SSLProtocolState|SSLProtocolState|Enum|22040|16|0|-1|-32|0|False|
+-|asyncio.sslproto.AppProtocolState|AppProtocolState|Enum|22040|16|0|-1|-32|0|False|
+-|asyncio.locks._BarrierState|_BarrierState|Enum|22040|16|0|-1|-32|0|False|
+-|asyncio.timeouts._State|_State|Enum|22040|16|0|-1|-32|0|False|
+-|asyncio.runners._State|_State|Enum|22040|16|0|-1|-32|0|False|
+-|re.Pattern|re.Pattern|object|545664|96|4|0|64|0|False|tp_clear tp_dealloc tp_hash -tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|re.Match|re.Match|object|21376|88|8|0|0|0|False|mp_subscript tp_clear tp_dealloc -tp_new tp_repr tp_traverse tp_free
+-|_sre.SRE_Scanner|_sre.SRE_Scanner|object|21376|256|0|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|_sre.SRE_Template|_sre.SRE_Template|object|21376|40|16|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|typing._Final|_Final|object|546312|16|0|0|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|typing._SpecialForm|_SpecialForm|_Final|546312|40|0|0|-32|0|False|mp_subscript nb_or sq_item tp_call tp_getattro tp_init tp_iter tp_repr
+-|typing.ForwardRef|ForwardRef|_Final|22024|72|0|0|-32|0|False|nb_or tp_hash tp_init tp_repr tp_richcompare
+-|typing._GenericAlias|_GenericAlias|_BaseGenericAlias|546328|16|0|-1|-32|0|False|mp_subscript nb_or sq_item tp_hash tp_iter tp_repr tp_richcompare
+-|typing._LiteralGenericAlias|_LiteralGenericAlias|_GenericAlias|22040|16|0|-1|-32|0|False|
+-|typing._ConcatenateGenericAlias|_ConcatenateGenericAlias|_GenericAlias|22040|16|0|-1|-32|0|False|
+-|typing._UnpackGenericAlias|_UnpackGenericAlias|_GenericAlias|22040|16|0|-1|-32|0|False|
+-|typing._DeprecatedGenericAlias|_DeprecatedGenericAlias|_SpecialGenericAlias|546328|16|0|-1|-32|0|False|
+-|typing._CallableType|_CallableType|_SpecialGenericAlias|546328|16|0|-1|-32|0|False|
+-|typing._TupleType|_TupleType|_SpecialGenericAlias|546328|16|0|-1|-32|0|False|
+-|typing._NotIterable|_NotIterable|object|546304|16|0|0|0|0|False|tp_clear tp_dealloc tp_iter tp_iternext tp_traverse tp_free
+-|typing.Any|Any|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_new tp_traverse tp_free
+-|typing._TypingEllipsis|_TypingEllipsis|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|typing.Annotated|Annotated|object|22016|16|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_new tp_traverse tp_free
+-|typing.NamedTuple|NamedTuple|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|typing.TypedDict|TypedDict|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|typing.io|typing.io|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|typing.re|typing.re|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|_tokenize.TokenizerIter|_tokenize.TokenizerIter|object|4864|64|0|0|0|0|False|tp_dealloc tp_iter tp_iternext tp_new
+-|traceback.FrameSummary|FrameSummary|object|22016|80|0|0|0|0|False|mp_length mp_subscript sq_item sq_length tp_clear tp_dealloc tp_hash tp_init tp_iter tp_iternext tp_repr tp_richcompare tp_traverse tp_free
+-|weakref.finalize._Info|_Info|object|22016|64|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|weakref.finalize|finalize|object|22016|16|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_init tp_iternext tp_repr tp_traverse tp_free
+-|threading.BoundedSemaphore|BoundedSemaphore|Semaphore|22040|16|0|-1|-32|0|False|
+-|threading.Timer|Timer|Thread|22040|16|0|-1|-32|0|False|
+-|threading._MainThread|_MainThread|Thread|546328|16|0|-1|-32|0|False|
+-|threading._DummyThread|_DummyThread|Thread|22040|16|0|-1|-32|0|False|
+-|logging.StrFormatStyle|StrFormatStyle|PercentStyle|22040|16|0|-1|-32|0|False|
+-|logging.StringTemplateStyle|StringTemplateStyle|PercentStyle|22040|16|0|-1|-32|0|False|
+-|logging.Handler|Handler|Filterer|546328|16|0|-1|-32|0|False|tp_repr
+-|logging.StreamHandler|StreamHandler|Handler|546328|16|0|-1|-32|0|False|
+-|logging.FileHandler|FileHandler|StreamHandler|22040|16|0|-1|-32|0|False|
+-|logging._StderrHandler|_StderrHandler|StreamHandler|546328|16|0|-1|-32|0|False|
+-|logging.NullHandler|NullHandler|Handler|22040|16|0|-1|-32|0|False|
+-|logging.Logger|Logger|Filterer|546328|16|0|-1|-32|0|False|tp_repr
+-|logging.RootLogger|RootLogger|Logger|546328|16|0|-1|-32|0|False|
+-|concurrent.futures._base._AsCompletedWaiter|_AsCompletedWaiter|_Waiter|22040|16|0|-1|-32|0|False|
+-|concurrent.futures._base._FirstCompletedWaiter|_FirstCompletedWaiter|_Waiter|22040|16|0|-1|-32|0|False|
+-|concurrent.futures._base._AllCompletedWaiter|_AllCompletedWaiter|_Waiter|22040|16|0|-1|-32|0|False|
+-|_socket.socket|_socket.socket|object|546560|56|0|0|0|0|False|tp_dealloc tp_init tp_new tp_repr tp_traverse tp_free tp_finalize
+-|socket.socket|socket|socket|546312|72|0|0|-32|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_repr tp_traverse
+-|select.poll|select.poll|object|529024|48|0|0|0|0|False|tp_dealloc -tp_new
+-|select.epoll|select.epoll|object|528896|24|0|0|0|0|False|tp_dealloc tp_new
+-|selectors._BaseSelectorImpl|_BaseSelectorImpl|BaseSelector|1594904|16|0|-1|-32|0|False|tp_init
+-|selectors.SelectSelector|SelectSelector|_BaseSelectorImpl|22040|16|0|-1|-32|0|False|
+-|selectors._PollLikeSelector|_PollLikeSelector|_BaseSelectorImpl|546328|16|0|-1|-32|0|False|
+-|selectors.PollSelector|PollSelector|_PollLikeSelector|546328|16|0|-1|-32|0|False|
+-|selectors.EpollSelector|EpollSelector|_PollLikeSelector|22040|16|0|-1|-32|0|False|
+-|array.array|array.array|object|22304|64|0|0|48|0|False|bf_getbuffer bf_releasebuffer mp_ass_subscript mp_length mp_subscript sq_ass_item sq_concat sq_contains sq_inplace_concat sq_inplace_repeat sq_item sq_length sq_repeat tp_dealloc tp_hash tp_iter tp_new tp_repr tp_richcompare tp_traverse tp_free
+-|array.arrayiterator|array.arrayiterator|object|21376|40|0|0|0|0|False|tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|_ssl._SSLContext|_ssl._SSLContext|object|546560|96|0|0|0|0|False|tp_clear tp_dealloc tp_new tp_traverse tp_free
+-|_ssl._SSLSocket|_ssl._SSLSocket|object|21376|80|0|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|_ssl.MemoryBIO|_ssl.MemoryBIO|object|21248|32|0|0|0|0|False|tp_dealloc tp_new tp_traverse tp_free
+-|_ssl.SSLSession|_ssl.SSLSession|object|21376|32|0|0|0|0|False|tp_clear tp_dealloc tp_hash -tp_new tp_richcompare tp_traverse tp_free
+-|_ssl.Certificate|_ssl.Certificate|object|4992|32|0|0|0|0|False|tp_dealloc tp_hash -tp_new tp_repr tp_richcompare
+-|ast.AST|ast.AST|object|546304|24|0|16|0|0|False|tp_clear tp_dealloc tp_init tp_new tp_traverse tp_free
+-|ast.mod|mod|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.Module|Module|mod|22024|24|0|16|-32|0|False|
+-|ast.Interactive|Interactive|mod|22024|24|0|16|-32|0|False|
+-|ast.Expression|Expression|mod|22024|24|0|16|-32|0|False|
+-|ast.FunctionType|FunctionType|mod|22024|24|0|16|-32|0|False|
+-|ast.Suite|Suite|mod|22024|24|0|16|-32|0|False|
+-|ast.stmt|stmt|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.FunctionDef|FunctionDef|stmt|22024|24|0|16|-32|0|False|
+-|ast.AsyncFunctionDef|AsyncFunctionDef|stmt|22024|24|0|16|-32|0|False|
+-|ast.ClassDef|ClassDef|stmt|22024|24|0|16|-32|0|False|
+-|ast.Return|Return|stmt|22024|24|0|16|-32|0|False|
+-|ast.Delete|Delete|stmt|22024|24|0|16|-32|0|False|
+-|ast.Assign|Assign|stmt|22024|24|0|16|-32|0|False|
+-|ast.TypeAlias|TypeAlias|stmt|22024|24|0|16|-32|0|False|
+-|ast.AugAssign|AugAssign|stmt|22024|24|0|16|-32|0|False|
+-|ast.AnnAssign|AnnAssign|stmt|22024|24|0|16|-32|0|False|
+-|ast.For|For|stmt|22024|24|0|16|-32|0|False|
+-|ast.AsyncFor|AsyncFor|stmt|22024|24|0|16|-32|0|False|
+-|ast.While|While|stmt|22024|24|0|16|-32|0|False|
+-|ast.If|If|stmt|22024|24|0|16|-32|0|False|
+-|ast.With|With|stmt|22024|24|0|16|-32|0|False|
+-|ast.AsyncWith|AsyncWith|stmt|22024|24|0|16|-32|0|False|
+-|ast.Match|Match|stmt|22024|24|0|16|-32|0|False|
+-|ast.Raise|Raise|stmt|22024|24|0|16|-32|0|False|
+-|ast.Try|Try|stmt|22024|24|0|16|-32|0|False|
+-|ast.TryStar|TryStar|stmt|22024|24|0|16|-32|0|False|
+-|ast.Assert|Assert|stmt|22024|24|0|16|-32|0|False|
+-|ast.Import|Import|stmt|22024|24|0|16|-32|0|False|
+-|ast.ImportFrom|ImportFrom|stmt|22024|24|0|16|-32|0|False|
+-|ast.Global|Global|stmt|22024|24|0|16|-32|0|False|
+-|ast.Nonlocal|Nonlocal|stmt|22024|24|0|16|-32|0|False|
+-|ast.Expr|Expr|stmt|22024|24|0|16|-32|0|False|
+-|ast.Pass|Pass|stmt|22024|24|0|16|-32|0|False|
+-|ast.Break|Break|stmt|22024|24|0|16|-32|0|False|
+-|ast.Continue|Continue|stmt|22024|24|0|16|-32|0|False|
+-|ast.expr|expr|AST|546312|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.BoolOp|BoolOp|expr|22024|24|0|16|-32|0|False|
+-|ast.NamedExpr|NamedExpr|expr|22024|24|0|16|-32|0|False|
+-|ast.BinOp|BinOp|expr|22024|24|0|16|-32|0|False|
+-|ast.UnaryOp|UnaryOp|expr|22024|24|0|16|-32|0|False|
+-|ast.Lambda|Lambda|expr|22024|24|0|16|-32|0|False|
+-|ast.IfExp|IfExp|expr|22024|24|0|16|-32|0|False|
+-|ast.Dict|Dict|expr|22024|24|0|16|-32|0|False|
+-|ast.Set|Set|expr|22024|24|0|16|-32|0|False|
+-|ast.ListComp|ListComp|expr|22024|24|0|16|-32|0|False|
+-|ast.SetComp|SetComp|expr|22024|24|0|16|-32|0|False|
+-|ast.DictComp|DictComp|expr|22024|24|0|16|-32|0|False|
+-|ast.GeneratorExp|GeneratorExp|expr|22024|24|0|16|-32|0|False|
+-|ast.Await|Await|expr|22024|24|0|16|-32|0|False|
+-|ast.Yield|Yield|expr|22024|24|0|16|-32|0|False|
+-|ast.YieldFrom|YieldFrom|expr|22024|24|0|16|-32|0|False|
+-|ast.Compare|Compare|expr|22024|24|0|16|-32|0|False|
+-|ast.Call|Call|expr|22024|24|0|16|-32|0|False|
+-|ast.FormattedValue|FormattedValue|expr|22024|24|0|16|-32|0|False|
+-|ast.JoinedStr|JoinedStr|expr|22024|24|0|16|-32|0|False|
+-|ast.Constant|Constant|expr|22024|24|0|16|-32|0|False|
+-|ast.Num|Num|Constant|22024|24|0|16|-32|0|False|tp_new
+-|ast.Str|Str|Constant|22024|24|0|16|-32|0|False|tp_new
+-|ast.Bytes|Bytes|Constant|22024|24|0|16|-32|0|False|tp_new
+-|ast.NameConstant|NameConstant|Constant|22024|24|0|16|-32|0|False|tp_new
+-|ast.Ellipsis|Ellipsis|Constant|22024|24|0|16|-32|0|False|tp_new
+-|ast.Attribute|Attribute|expr|22024|24|0|16|-32|0|False|
+-|ast.Subscript|Subscript|expr|22024|24|0|16|-32|0|False|
+-|ast.Starred|Starred|expr|22024|24|0|16|-32|0|False|
+-|ast.Name|Name|expr|22024|24|0|16|-32|0|False|
+-|ast.List|List|expr|22024|24|0|16|-32|0|False|
+-|ast.Tuple|Tuple|expr|22024|24|0|16|-32|0|False|
+-|ast.Slice|Slice|expr|22024|24|0|16|-32|0|False|
+-|ast.expr_context|expr_context|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.Load|Load|expr_context|22024|24|0|16|-32|0|False|
+-|ast.Store|Store|expr_context|22024|24|0|16|-32|0|False|
+-|ast.Del|Del|expr_context|22024|24|0|16|-32|0|False|
+-|ast.AugLoad|AugLoad|expr_context|22024|24|0|16|-32|0|False|
+-|ast.AugStore|AugStore|expr_context|22024|24|0|16|-32|0|False|
+-|ast.Param|Param|expr_context|22024|24|0|16|-32|0|False|
+-|ast.boolop|boolop|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.And|And|boolop|22024|24|0|16|-32|0|False|
+-|ast.Or|Or|boolop|22024|24|0|16|-32|0|False|
+-|ast.operator|operator|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.Add|Add|operator|22024|24|0|16|-32|0|False|
+-|ast.Sub|Sub|operator|22024|24|0|16|-32|0|False|
+-|ast.Mult|Mult|operator|22024|24|0|16|-32|0|False|
+-|ast.MatMult|MatMult|operator|22024|24|0|16|-32|0|False|
+-|ast.Div|Div|operator|22024|24|0|16|-32|0|False|
+-|ast.Mod|Mod|operator|22024|24|0|16|-32|0|False|
+-|ast.Pow|Pow|operator|22024|24|0|16|-32|0|False|
+-|ast.LShift|LShift|operator|22024|24|0|16|-32|0|False|
+-|ast.RShift|RShift|operator|22024|24|0|16|-32|0|False|
+-|ast.BitOr|BitOr|operator|22024|24|0|16|-32|0|False|
+-|ast.BitXor|BitXor|operator|22024|24|0|16|-32|0|False|
+-|ast.BitAnd|BitAnd|operator|22024|24|0|16|-32|0|False|
+-|ast.FloorDiv|FloorDiv|operator|22024|24|0|16|-32|0|False|
+-|ast.unaryop|unaryop|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.Invert|Invert|unaryop|22024|24|0|16|-32|0|False|
+-|ast.Not|Not|unaryop|22024|24|0|16|-32|0|False|
+-|ast.UAdd|UAdd|unaryop|22024|24|0|16|-32|0|False|
+-|ast.USub|USub|unaryop|22024|24|0|16|-32|0|False|
+-|ast.cmpop|cmpop|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.Eq|Eq|cmpop|22024|24|0|16|-32|0|False|
+-|ast.NotEq|NotEq|cmpop|22024|24|0|16|-32|0|False|
+-|ast.Lt|Lt|cmpop|22024|24|0|16|-32|0|False|
+-|ast.LtE|LtE|cmpop|22024|24|0|16|-32|0|False|
+-|ast.Gt|Gt|cmpop|22024|24|0|16|-32|0|False|
+-|ast.GtE|GtE|cmpop|22024|24|0|16|-32|0|False|
+-|ast.Is|Is|cmpop|22024|24|0|16|-32|0|False|
+-|ast.IsNot|IsNot|cmpop|22024|24|0|16|-32|0|False|
+-|ast.In|In|cmpop|22024|24|0|16|-32|0|False|
+-|ast.NotIn|NotIn|cmpop|22024|24|0|16|-32|0|False|
+-|ast.comprehension|comprehension|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.excepthandler|excepthandler|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.ExceptHandler|ExceptHandler|excepthandler|22024|24|0|16|-32|0|False|
+-|ast.arguments|arguments|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.arg|arg|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.keyword|keyword|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.alias|alias|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.withitem|withitem|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.match_case|match_case|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.pattern|pattern|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.MatchValue|MatchValue|pattern|22024|24|0|16|-32|0|False|
+-|ast.MatchSingleton|MatchSingleton|pattern|22024|24|0|16|-32|0|False|
+-|ast.MatchSequence|MatchSequence|pattern|22024|24|0|16|-32|0|False|
+-|ast.MatchMapping|MatchMapping|pattern|22024|24|0|16|-32|0|False|
+-|ast.MatchClass|MatchClass|pattern|22024|24|0|16|-32|0|False|
+-|ast.MatchStar|MatchStar|pattern|22024|24|0|16|-32|0|False|
+-|ast.MatchAs|MatchAs|pattern|22024|24|0|16|-32|0|False|
+-|ast.MatchOr|MatchOr|pattern|22024|24|0|16|-32|0|False|
+-|ast.type_ignore|type_ignore|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.TypeIgnore|TypeIgnore|type_ignore|22024|24|0|16|-32|0|False|
+-|ast.type_param|type_param|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.TypeVar|TypeVar|type_param|22024|24|0|16|-32|0|False|
+-|ast.ParamSpec|ParamSpec|type_param|22024|24|0|16|-32|0|False|
+-|ast.TypeVarTuple|TypeVarTuple|type_param|22024|24|0|16|-32|0|False|
+-|ast.slice|slice|AST|22024|24|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|ast.Index|Index|slice|22024|24|0|16|-32|0|False|tp_new
+-|ast.ExtSlice|ExtSlice|slice|22024|24|0|16|-32|0|False|tp_new
+-|ast.NodeTransformer|NodeTransformer|NodeVisitor|22040|16|0|-1|-32|0|False|
+-|ast._Unparser|_Unparser|NodeVisitor|22040|16|0|-1|-32|0|False|tp_init
+-|inspect._ClassFinder|_ClassFinder|NodeVisitor|22040|16|0|-1|-32|0|False|tp_init
+-|inspect._void|_void|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|inspect._empty|_empty|object|22040|16|0|-1|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|inspect.Parameter|Parameter|object|22016|48|0|0|0|0|False|tp_clear tp_dealloc tp_hash tp_init tp_iternext tp_repr tp_richcompare tp_str tp_traverse tp_free
+-|inspect.BoundArguments|BoundArguments|object|22024|32|0|0|-32|0|False|tp_clear tp_dealloc tp_hash tp_init tp_iternext tp_repr tp_richcompare tp_traverse tp_free
+-|inspect.Signature|Signature|object|22016|32|0|0|0|0|False|tp_clear tp_dealloc tp_hash tp_init tp_iternext tp_repr tp_richcompare tp_str tp_traverse tp_free
+-|asyncio.events.Handle|Handle|object|22024|72|0|0|-32|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_repr tp_traverse tp_free
+-|asyncio.events.TimerHandle|TimerHandle|Handle|22024|88|0|0|-32|0|False|tp_hash tp_richcompare
+-|asyncio.base_events.Server|Server|AbstractServer|22040|16|0|-1|-32|0|False|tp_init tp_repr
+-|asyncio.base_events.BaseEventLoop|BaseEventLoop|AbstractEventLoop|22040|16|0|-1|-32|0|False|tp_init tp_repr tp_finalize
+-|asyncio.selector_events.BaseSelectorEventLoop|BaseSelectorEventLoop|BaseEventLoop|22040|16|0|-1|-32|0|False|
+-|asyncio.unix_events._UnixSelectorEventLoop|_UnixSelectorEventLoop|BaseSelectorEventLoop|22040|16|0|-1|-32|0|False|
+-|asyncio.events.BaseDefaultEventLoopPolicy|BaseDefaultEventLoopPolicy|AbstractEventLoopPolicy|22040|16|0|-1|-32|0|False|tp_init
+-|asyncio.unix_events._UnixDefaultEventLoopPolicy|_UnixDefaultEventLoopPolicy|BaseDefaultEventLoopPolicy|22040|16|0|-1|-32|0|False|
+-|_asyncio.TaskStepMethWrapper|_asyncio.TaskStepMethWrapper|object|21248|32|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_traverse tp_free
+-|_asyncio.FutureIter|_asyncio.FutureIter|object|21248|24|0|0|0|0|False|tp_clear tp_dealloc tp_iter tp_iternext tp_traverse tp_free am_send
+-|_asyncio.Future|_asyncio.Future|object|22272|128|0|104|112|0|False|tp_clear tp_dealloc tp_init tp_iter tp_new tp_repr tp_traverse tp_free am_await tp_finalize
+-|_asyncio.Task|_asyncio.Task|Future|22272|176|0|104|112|0|False|tp_clear tp_dealloc tp_init tp_repr tp_traverse tp_finalize
+-|asyncio.tasks._GatheringFuture|_GatheringFuture|Future|22016|128|0|104|112|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_traverse
+-|asyncio.tasks.Task|Task|Future|22040|16|0|-1|-32|0|False|
+-|asyncio.protocols.BaseProtocol|BaseProtocol|object|22016|16|0|0|0|0|False|tp_clear tp_dealloc tp_iternext tp_traverse tp_free
+-|asyncio.protocols.Protocol|Protocol|BaseProtocol|22016|16|0|0|0|0|False|
+-|asyncio.streams.StreamReaderProtocol|StreamReaderProtocol|FlowControlMixin|22040|16|0|-1|-32|0|False|tp_finalize
+-|asyncio.subprocess.SubprocessStreamProtocol|SubprocessStreamProtocol|FlowControlMixin|22040|16|0|-1|-32|0|False|tp_repr
+-|asyncio.base_subprocess.ReadSubprocessPipeProto|ReadSubprocessPipeProto|WriteSubprocessPipeProto|22040|16|0|-1|-32|0|False|
+-|asyncio.protocols.BufferedProtocol|BufferedProtocol|BaseProtocol|22016|16|0|0|0|0|False|
+-|asyncio.protocols.DatagramProtocol|DatagramProtocol|BaseProtocol|22016|16|0|0|0|0|False|
+-|asyncio.protocols.SubprocessProtocol|SubprocessProtocol|BaseProtocol|22016|16|0|0|0|0|False|
+-|asyncio.transports.BaseTransport|BaseTransport|object|22016|24|0|0|0|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_traverse tp_free
+-|asyncio.transports.ReadTransport|ReadTransport|BaseTransport|22016|24|0|0|0|0|False|
+-|asyncio.transports.Transport|Transport|ReadTransport|22016|24|0|0|0|0|False|
+-|asyncio.transports._FlowControlMixin|_FlowControlMixin|Transport|22016|56|0|0|0|0|False|
+-|asyncio.selector_events._SelectorSocketTransport|_SelectorSocketTransport|_SelectorTransport|22040|56|0|-1|-32|0|False|
+-|asyncio.selector_events._SelectorDatagramTransport|_SelectorDatagramTransport|_SelectorTransport|22040|56|0|-1|-32|0|False|
+-|asyncio.transports.WriteTransport|WriteTransport|BaseTransport|22016|24|0|0|0|0|False|
+-|asyncio.transports.DatagramTransport|DatagramTransport|BaseTransport|22016|24|0|0|0|0|False|
+-|asyncio.transports.SubprocessTransport|SubprocessTransport|BaseTransport|22016|24|0|0|0|0|False|
+-|asyncio.unix_events._UnixSubprocessTransport|_UnixSubprocessTransport|BaseSubprocessTransport|22040|24|0|-1|-32|0|False|
+-|asyncio.locks.Lock|Lock|_ContextManagerMixin|22040|16|0|-1|-32|0|False|tp_init tp_repr
+-|asyncio.locks.Event|Event|_LoopBoundMixin|22040|16|0|-1|-32|0|False|tp_init tp_repr
+-|asyncio.locks.Condition|Condition|_ContextManagerMixin|22040|16|0|-1|-32|0|False|tp_init tp_repr
+-|asyncio.locks.Semaphore|Semaphore|_ContextManagerMixin|22040|16|0|-1|-32|0|False|tp_init tp_repr
+-|asyncio.locks.BoundedSemaphore|BoundedSemaphore|Semaphore|22040|16|0|-1|-32|0|False|
+-|asyncio.locks.Barrier|Barrier|_LoopBoundMixin|22040|16|0|-1|-32|0|False|tp_init tp_repr
+-|asyncio.queues.Queue|Queue|_LoopBoundMixin|22040|16|0|-1|-32|0|False|tp_init tp_repr tp_str
+-|asyncio.queues.PriorityQueue|PriorityQueue|Queue|22040|16|0|-1|-32|0|False|
+-|asyncio.queues.LifoQueue|LifoQueue|Queue|22040|16|0|-1|-32|0|False|
+-|asyncio.trsock.TransportSocket|TransportSocket|object|22016|24|0|0|0|0|False|tp_clear tp_dealloc tp_init tp_iternext tp_repr tp_traverse tp_free
+-|asyncio.unix_events.PidfdChildWatcher|PidfdChildWatcher|AbstractChildWatcher|22040|16|0|-1|-32|0|False|
+-|asyncio.unix_events.BaseChildWatcher|BaseChildWatcher|AbstractChildWatcher|22040|16|0|-1|-32|0|False|tp_init
+-|asyncio.unix_events.SafeChildWatcher|SafeChildWatcher|BaseChildWatcher|22040|16|0|-1|-32|0|False|
+-|asyncio.unix_events.FastChildWatcher|FastChildWatcher|BaseChildWatcher|22040|16|0|-1|-32|0|False|
+-|asyncio.unix_events.MultiLoopChildWatcher|MultiLoopChildWatcher|AbstractChildWatcher|22040|16|0|-1|-32|0|False|tp_init
+-|asyncio.unix_events.ThreadedChildWatcher|ThreadedChildWatcher|AbstractChildWatcher|22040|16|0|-1|-32|0|False|tp_init tp_finalize
+-|decimal.Decimal|decimal.Decimal|object|5376|104|0|0|0|0|False|nb_absolute nb_add nb_bool nb_divmod nb_float nb_floor_divide nb_int nb_multiply nb_negative nb_positive nb_power nb_remainder nb_subtract nb_true_divide tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_str
+-|decimal.Context|decimal.Context|object|5376|96|0|0|0|0|False|tp_dealloc tp_getattro tp_init tp_new tp_repr tp_setattro
+-|decimal.SignalDictMixin|decimal.SignalDictMixin|object|529664|24|0|0|0|0|False|mp_ass_subscript mp_length mp_subscript tp_hash tp_init tp_iter tp_new tp_repr tp_richcompare
+-|decimal.ContextManager|decimal.ContextManager|object|4480|32|0|0|0|0|False|tp_dealloc -tp_new
+-|numbers.Number|Number|object|546304|16|0|0|0|0|False|tp_clear tp_dealloc tp_hash tp_iternext tp_traverse tp_free
+-|numbers.Complex|Complex|Number|1594880|16|0|0|0|0|False|nb_absolute nb_add nb_bool nb_multiply nb_negative nb_positive nb_power nb_subtract nb_true_divide tp_richcompare
+-|numbers.Real|Real|Complex|1594880|16|0|0|0|0|False|nb_divmod nb_float nb_floor_divide nb_remainder
+-|numbers.Rational|Rational|Real|1594880|16|0|0|0|0|False|
+-|numbers.Integral|Integral|Rational|1594880|16|0|0|0|0|False|nb_and nb_index nb_int nb_invert nb_lshift nb_or nb_rshift nb_xor
+-|datetime.date|datetime.date|object|5376|32|0|0|0|0|False|nb_add nb_subtract tp_hash tp_new tp_repr tp_richcompare tp_str
+-|datetime.datetime|datetime.datetime|date|5376|48|0|0|0|0|False|nb_add nb_subtract tp_alloc tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_str
+-|datetime.time|datetime.time|object|5376|40|0|0|0|0|False|tp_alloc tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_str
+-|datetime.timedelta|datetime.timedelta|object|5376|40|0|0|0|0|False|nb_absolute nb_add nb_bool nb_divmod nb_floor_divide nb_multiply nb_negative nb_positive nb_remainder nb_subtract nb_true_divide tp_hash tp_new tp_repr tp_richcompare tp_str
+-|datetime.tzinfo|datetime.tzinfo|object|5376|16|0|0|0|0|False|tp_new
+-|datetime.timezone|datetime.timezone|tzinfo|4352|32|0|0|0|0|False|tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_str

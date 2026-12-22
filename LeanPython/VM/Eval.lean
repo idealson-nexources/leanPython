@@ -3254,6 +3254,9 @@ def embeddedIn (dir name : String) : BaseIO (Option String) := do
   if dir.startsWith (root ++ "/") then return some ((dir.drop (root.length + 1)).toString.replace "/" "." ++ "." ++ name)
   return none
 
+/-- Ends of the names of modules made of machine code. -/
+def extSuffixes : List String := [".cpython-312-x86_64-linux-gnu.so", ".abi3.so", ".so"]
+
 /-- Source file, or directory of a namespace package (empty name), of a module below `dir`. -/
 def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × Bool)) := do
   let last := (name.splitOn ".").getLast!
@@ -3262,6 +3265,7 @@ def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × B
     return some (if (← libPackages.get).contains n then (dir ++ "/" ++ last ++ "/__init__.py", true) else (dir ++ "/" ++ last ++ ".py", false))
   let base := (if dir.isEmpty then "." else dir) ++ "/" ++ last
   if ← isFile (base ++ "/__init__.py") then return some (base ++ "/__init__.py", true)
+  for x in extSuffixes do if ← isFile (base ++ x) then return some (base ++ x, false)
   if ← isFile (base ++ ".py") then return some (base ++ ".py", false)
   if namespaces then if ← isFile (base ++ ".pyc") <||> isFile (base ++ "/__init__.pyc") then return some ("?", false)
   if namespaces && (← (System.FilePath.mk base).isDir) then return some ("", true)
@@ -3366,6 +3370,10 @@ partial def importModule (name : String) : M Value := do
       return ← importModule name
     | some r => found := some (dir, r); break
     | none => pure ()
+  if let some (_, path, _) := found then if path.endsWith ".so" then
+    -- `importlib` loads them
+    (← warmHook.get)
+    return ← importModule name
   let m ← match found with
     | some (dir, path, pkg) =>
       let path := if dir.isEmpty then cwd ++ (path.drop 1).toString else path

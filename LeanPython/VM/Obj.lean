@@ -973,6 +973,10 @@ partial def runPending : BaseIO Unit := do
       gcStep.set step
       Gc.tick step.toUSize
     else Gc.tick 200000
+  let refs ← deadRefs.get
+  if refs.size > 0 then
+    deadRefs.set #[]
+    (← releaseRefs.get) refs
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
   attention.set ((← tracing.get) || (← threaded.get))

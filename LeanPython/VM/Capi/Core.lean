@@ -1,0 +1,971 @@
+/- CPython's C API: objects shared with C code. The design is told in `README.md` beside this file.
+
+For those who write exported functions:
+* `toC v`: a new reference (`PyObject*`) to a value; `fromC p`: the value of a borrowed one; `takeC p`: the same for a reference that is given to us.
+* `incRef`, `decRef`: count of a `PyObject*`; `typeC c`: borrowed `PyTypeObject*` of a class; `clsOf ty`: the class of a type.
+* `api bad act`: body of an exported function that may run any code: an exception becomes the current one of the thread and `bad` the result.
+  `obj act`: the same when the result is a new reference. `leaf`: without looking at the lists, for functions that touch no container.
+* `callC f args`: calls a C function; `result r`: value of the new reference it returned, or its exception; `status r`: the same for an `int`.
+* `lend c tag v`: borrowed reference to an item of the object `c`, which keeps it; `unlend c tag`: the item was replaced.
+* `peek`, `poke`, `peek32`, `poke32`, `peek8`: memory; `cstr`: text at an address; `Off.ty.tp_flags`...: offsets of fields (`Data.lean`).
+* An exported name may not begin with `_`: write `_PyX` as `PyLean_PyX` and end the file with `underscored name "_PyX _PyY"`.
+* `int` parameters are `UInt32`: C leaves the other half of the register undefined.
+* A block is made by `blockAlloc`, with its prefix; `sym? "PyX"` (`Ffi`) gives the address of an exported symbol. -/
+import LeanPython.VM.Objects
+import LeanPython.VM.Ffi
+import LeanPython.VM.Capi.Data
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek peek32 poke32 peek8 poke8 sym?)
+
+-- ============================================================
+-- Memory
+-- ============================================================
+
+/-- `underscored n "_PyX _PyY"`: the symbols `_PyX`, `_PyY` lead to the functions exported as `PyLean_PyX`, `PyLean_PyY`. -/
+macro "underscored " n:ident l:str : command => do
+  let ns := (l.getString.splitOn " ").filter (!·.isEmpty)
+  let one (x : String) := s!".ifndef {x}\\n.globl {x}\\n.type {x}, @function\\n{x}: jmp PyLean{x}@PLT\\n.endif\\n"
+  let code := Lean.Syntax.mkStrLit ("({ __asm__(\".pushsection .text\\n" ++ String.join (ns.map one) ++ ".popsection\\n\"); lean_box(0); })")
+  let prim := Lean.mkIdentFrom n (n.getId.appendAfter "Prim")
+  let c := Lean.mkIdent `c
+  `(@[extern $c:ident inline $code:str] private opaque $prim (u : Unit) : BaseIO Unit
+    @[noinline] private def $n : BaseIO Unit := $prim ()
+    initialize $n:ident)
+
+@[extern c inline "(((size_t*)#1)[0]=#2, lean_box(0))"] opaque poke (p v : USize) : BaseIO Unit
+@[extern c inline "((uint16_t*)#1)[0]"] opaque peek16 (p : USize) : BaseIO UInt16
+@[extern c inline "(((uint16_t*)#1)[0]=#2, lean_box(0))"] opaque poke16 (p : USize) (v : UInt16) : BaseIO Unit
+@[extern c inline "((double*)#1)[0]"] opaque peekF (p : USize) : BaseIO Float
+@[extern c inline "(((double*)#1)[0]=#2, lean_box(0))"] opaque pokeF (p : USize) (v : Float) : BaseIO Unit
+@[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)calloc(1, #1); })"] opaque calloc (n : USize) : BaseIO USize
+@[extern c inline "({ extern void free(void*); free((void*)#1); lean_box(0); })"] opaque cfree (p : USize) : BaseIO Unit
+@[extern c inline "({ __builtin_memcpy((void*)#1, (void*)#2, #3); lean_box(0); })"] opaque memcpy (dst src n : USize) : BaseIO Unit
+@[extern c inline "((uint8_t)(__builtin_memcmp((void*)#1, (void*)#2, #3) == 0))"] opaque memEq (a b n : USize) : BaseIO Bool
+@[extern c inline "({ __builtin_memcpy((void*)#1, lean_sarray_cptr(#2), lean_sarray_size(#2)); lean_box(0); })"]
+opaque putBytes (p : USize) (b : @& ByteArray) : BaseIO Unit
+@[extern c inline "({ size_t n_ = #2; lean_object* b_ = lean_alloc_sarray(1, n_, n_); __builtin_memcpy(lean_sarray_cptr(b_), (void*)#1, n_); b_; })"]
+opaque getBytes (p n : USize) : BaseIO ByteArray
+@[extern c inline "((size_t)__builtin_strlen((char*)#1))"] opaque strlen (p : USize) : BaseIO USize
+
+/-- C string kept for ever. -/
+def cdup (s : String) : BaseIO USize := do
+  let b := s.toUTF8
+  let p ← calloc (b.size + 1).toUSize
+  putBytes p b
+  return p
+/-- Text at an address. -/
+def cstr (p : USize) : BaseIO String := do
+  if p == 0 then return ""
+  return Ffi.fsDecode (← getBytes p (← strlen p))
+
+@[extern c inline "((int64_t)(int32_t)#1 < 0)"] private opaque neg32 (n : USize) : Bool
+
+-- ============================================================
+-- Lean objects held by C memory, as words
+-- ============================================================
+
+/-- Give a reference to memory: the word stands for it. -/
+@[extern c inline "((size_t)#2)"] opaque ownPrim {α : Type} (a : α) : BaseIO USize
+@[noinline] def ownV (v : Value) : BaseIO USize := ownPrim v
+@[noinline] def ownU (u : U) : BaseIO USize := ownPrim u
+@[extern c inline "({ lean_object* o_ = (lean_object*)#3; lean_inc(o_); o_; })"] private opaque getPrim {α : Type} [Nonempty α] (w : USize) : BaseIO α
+@[extern c inline "((lean_object*)#3)"] private opaque takePrim {α : Type} [Nonempty α] (w : USize) : BaseIO α
+/-- What a word stands for; the memory keeps its reference. -/
+@[noinline] def getV (w : USize) : BaseIO Value := getPrim w
+@[noinline] def getU (w : USize) : BaseIO U := getPrim w
+@[noinline] def getArr (w : USize) : BaseIO (Array Value) := getPrim w
+/-- Take back the reference that the memory had. -/
+@[noinline] def takeV (w : USize) : BaseIO Value := takePrim w
+@[noinline] def takeU (w : USize) : BaseIO U := takePrim w
+/-- Forget the reference that the memory had. -/
+@[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque dropPrim (w : USize) : BaseIO Unit
+@[noinline] def dropWord (w : USize) : BaseIO Unit := do if w != 0 then dropPrim w
+
+@[extern c inline "((size_t)lean_ctor_get(#1, 0))"] private opaque field0 (v : @& Value) : USize
+@[extern c inline "((size_t)#1)"] private opaque ctorAddr (v : @& Value) : USize
+
+/-- Address that tells a value from others while it lives; 0 for numbers and constants. -/
+@[noinline] def keyOf (v : @& Value) : BaseIO USize := do
+  match v with
+  | .str _ | .bytes _ | .tuple _ => return field0 v
+  -- an object and its `__dict__`, a module and its own, have the same cell
+  | .module r => return r.raw + 2
+  | .obj _ r _ => return r.raw + 4
+  | .list r | .dict r | .set r | .fset r | .bytearray r | .mview r | .cls r | .func r | .bi _ _ r | .cell r | .iter _ r | .gen _ r
+  | .prop r | .staticm r | .classm r | .exc r | .weak r | .desc _ r | .opq r => return r.raw
+  | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl => return 0
+  | v => return ctorAddr v
+
+/-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
+Operations: 0 look up, 1 set, 2 remove. -/
+@[extern c inline "({ static size_t* tab_[2]; static size_t cap_[2], num_[2]; extern void* calloc(size_t, size_t); extern void free(void*); \
+  uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
+  if (op_ == 1 && (num_[w_] + 1) * 2 > cap_[w_]) { size_t oc_ = cap_[w_], nc_ = oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)calloc(nc_, 16); \
+    for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
+      while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
+    free(ot_); tab_[w_] = nt_; cap_[w_] = nc_; } \
+  if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
+    while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
+    if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
+    else if (op_ == 1) { if (!t_[2 * i_]) num_[w_]++; t_[2 * i_] = k_; t_[2 * i_ + 1] = x_; } \
+    else if (t_[2 * i_]) { num_[w_]--; size_t hole_ = i_, j_ = i_; \
+      for (;;) { j_ = (j_ + 1) & m_; if (!t_[2 * j_]) break; size_t h_ = (size_t)((t_[2 * j_] * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
+        if (((j_ - h_) & m_) >= ((j_ - hole_) & m_)) { t_[2 * hole_] = t_[2 * j_]; t_[2 * hole_ + 1] = t_[2 * j_ + 1]; hole_ = j_; } } \
+      t_[2 * hole_] = 0; } } \
+  r_; })"]
+private opaque tablePrim (which op : UInt32) (k v : USize) : BaseIO USize
+@[noinline] def table (which op : UInt32) (k v : USize) : BaseIO USize := tablePrim which op k v
+/-- Mirror of the value with this key, or 0. -/
+def mirrorGet (key : USize) : BaseIO USize := table 0 0 key 0
+def mirrorSet (key p : USize) : BaseIO Unit := discard <| table 0 1 key p
+
+-- ============================================================
+-- Blocks
+-- ============================================================
+
+def prefixSize : USize := 48
+/-- Lean word: the value of a mirror, the payload of an instance of a C type. -/
+def wordAt (p : USize) : USize := p - 32
+/-- Key of a mirror in the table. -/
+def keyAt (p : USize) : USize := p - 24
+/-- Work word of the collector. -/
+def workAt (p : USize) : USize := p - 16
+/-- Mirrors: what goes with them (`Extra`); instances of C types: their attributes. -/
+def extraAt (p : USize) : USize := p - 8
+
+/-- Fresh block filled with zeros, after its prefix; 0 if there is no memory. -/
+def blockAlloc (size : USize) : BaseIO USize := do
+  let p ← calloc (size + prefixSize)
+  return if p == 0 then 0 else p + prefixSize
+/-- Free a block, with the Lean word and the attributes that it has. -/
+def blockFree (p : USize) : BaseIO Unit := do
+  if p != 0 then
+    let w ← peek (wordAt p)
+    let x ← peek (extraAt p)
+    cfree (p - prefixSize)
+    dropWord w
+    dropWord x
+
+def immortal : USize := 0xFFFFFFFF
+/-- `ob_type` -/
+@[inline] def tyOf (p : USize) : BaseIO USize := peek (p + 8)
+@[inline] def flagsOf (ty : USize) : BaseIO USize := peek (ty + Off.ty.tp_flags)
+def incRef (p : USize) : BaseIO Unit := do
+  let n ← peek p
+  if !neg32 n then poke p (n + 1)
+
+/-- Bits of `tp_flags` of our own, never inherited: the instances are mirrors; they have a payload, their attributes, in the prefix. -/
+def fMirror : USize := (1 : USize) <<< 40
+def fPayload : USize := (1 : USize) <<< 41
+def fAttrs : USize := (1 : USize) <<< 42
+def fHeap : USize := (1 : USize) <<< 9
+def fInt : USize := (1 : USize) <<< 24
+def fList : USize := (1 : USize) <<< 25
+def fTuple : USize := (1 : USize) <<< 26
+def fBytes : USize := (1 : USize) <<< 27
+def fStr : USize := (1 : USize) <<< 28
+def fDict : USize := (1 : USize) <<< 29
+def fExc : USize := (1 : USize) <<< 30
+def fType : USize := (1 : USize) <<< 31
+
+-- Calls of C functions, with as many arguments as they are given (at most 8).
+@[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
+private opaque callPrim (f a b c d e g h i : USize) : BaseIO USize
+/-- Call without any preparation: the function must not look at Python objects that Lean may have changed. -/
+@[noinline] def callRaw (f : USize) (a b c d e g h i : USize := 0) : BaseIO USize := callPrim f a b c d e g h i
+
+/-- `_Py_Dealloc` -/
+@[export PyLean_Py_Dealloc] def dealloc (p : USize) : BaseIO Unit := do
+  discard <| callRaw (← peek ((← tyOf p) + Off.ty.tp_dealloc)) p
+def decRef (p : USize) : BaseIO Unit := do
+  let n ← peek p
+  if !neg32 n then
+    poke p (n - 1)
+    if n == 1 then dealloc p
+def decRef? (p : USize) : BaseIO Unit := do if p != 0 then decRef p
+
+/-- Address of an exported symbol, which must exist. -/
+def symAddr (n : String) : BaseIO USize := return (← sym? n).getD 0
+
+-- ============================================================
+-- References that Lean values own on objects of C types
+-- ============================================================
+
+/-- Release of a `CRef`. C code does not run here, in the middle of anything: the last reference waits for the next safe point. -/
+@[export PyLean_ref_free] def refFree (d : USize) : BaseIO Unit := do
+  let p ← peek d
+  discard <| table 1 2 p 0
+  let n ← peek p
+  if !neg32 n then if n > 1 then poke p (n - 1) else
+    deadRefs.modify (·.push p)
+    attention.set true
+  dropWord (← peek (d + 8))
+  cfree d
+@[extern c inline "({ extern lean_object* PyLean_ref_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))PyLean_ref_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
+private opaque refPrim (d : USize) : BaseIO Guard
+/-- `CRef`: owns one reference to the object at `p`, and the attributes of its proxies. -/
+@[noinline] def mkRef (p : USize) (attrs : U) : BaseIO Guard := do
+  let d ← calloc 16
+  poke d p
+  poke (d + 8) (← ownU attrs)
+  let g ← refPrim d
+  discard <| table 1 1 p g.addr
+  return g
+@[extern c inline "({ extern lean_object* PyLean_ref_free(size_t); lean_external_object* x_ = lean_to_external(#1); x_->m_class->m_finalize == (void(*)(void*))PyLean_ref_free ? (size_t)x_->m_data : 0; })"]
+private opaque refData (g : @& Guard) : USize
+/-- Address of the C object that a value stands for, or 0. -/
+def nativeOf (v : @& Value) : BaseIO USize := do
+  match v with
+  | .obj _ _ (.owned g _) => let d := refData g; if d == 0 then return 0 else peek d
+  | _ => return 0
+
+initialize releaseRefs.set fun ps => for p in ps do decRef p
+
+-- ============================================================
+-- The thread's state and its exception
+-- ============================================================
+
+/-- `PyThreadState*` of the running thread. -/
+initialize tstate : Cell USize ← mkCell 0
+initialize started : Cell Bool ← mkCell false
+
+/-- Shapes of the blocks of mirrors that have something to keep beside their fields. -/
+structure Extra where
+  /-- Items lent to C: tag, address. -/
+  lent : Array (UInt64 × USize) := #[]
+  /-- Memory to free. -/
+  mem : Array USize := #[]
+instance : Inhabited Extra := ⟨{}⟩
+def extraOf (p : USize) : BaseIO (Cell Extra) := do
+  let w ← peek (extraAt p)
+  if w != 0 then return (← getU w).ref Extra
+  let u ← mkU ({} : Extra)
+  poke (extraAt p) (← ownU u)
+  return u.ref Extra
+/-- Memory that lives as long as the mirror. -/
+def keepMem (p mem : USize) : BaseIO Unit := do (← extraOf p).modify fun e => { e with mem := e.mem.push mem }
+
+-- Lists (and the sizes of dicts and sets) that both sides read: a chain of nodes
+-- [next, previous, object, Array last seen, copy of ob_item, its size].
+initialize syncHead : Cell USize ← mkCell 0
+/-- Nodes by object: key + 1 of the object, never a key of the table of mirrors since objects are aligned. -/
+def nodeOf (p : USize) : BaseIO USize := table 0 0 (p + 1) 0
+
+/-- Bytearrays whose memory C holds: does something have such memory, and what puts it back at its address after Lean replaced it. -/
+initialize pinned : Cell Bool ← mkCell false
+initialize pinSync : Cell (BaseIO Unit) ← mkCell (pure ())
+/-- What other files do once at the end of `start`. -/
+initialize startHooks : Cell (Array (M Unit)) ← mkCell #[]
+/-- References to give back once the lists are written. -/
+initialize lateRefs : Cell (Array USize) ← mkCell #[]
+/-- Stop following an object. -/
+def dropNode (p : USize) : BaseIO Unit := do
+  let n ← nodeOf p
+  if n != 0 then
+    let next ← peek n
+    let prev ← peek (n + 8)
+    if prev == 0 then syncHead.set next else poke prev next
+    if next != 0 then poke (next + 8) prev
+    discard <| table 0 2 (p + 1) 0
+    dropWord (← peek (n + 24))
+    cfree (← peek (n + 32))
+    cfree n
+
+/-- Types with a mirror of their class: `ob_type` of new blocks. -/
+def newBlock (ty size : USize) : BaseIO USize := do
+  let p ← blockAlloc size
+  poke p 1
+  poke (p + 8) ty
+  incRef ty
+  return p
+
+@[extern c inline "({ extern char _Py_NoneStruct[]; (size_t)_Py_NoneStruct; })"] private opaque noneP (u : Unit) : USize
+@[extern c inline "({ extern char _Py_TrueStruct[]; (size_t)_Py_TrueStruct; })"] private opaque trueP (u : Unit) : USize
+@[extern c inline "({ extern char _Py_FalseStruct[]; (size_t)_Py_FalseStruct; })"] private opaque falseP (u : Unit) : USize
+@[extern c inline "({ extern char _Py_EllipsisObject[]; (size_t)_Py_EllipsisObject; })"] private opaque ellipsisP (u : Unit) : USize
+@[extern c inline "({ extern char _Py_NotImplementedStruct[]; (size_t)_Py_NotImplementedStruct; })"] private opaque notImplP (u : Unit) : USize
+@[extern c inline "({ extern char _PyLean_ints[]; (size_t)_PyLean_ints; })"] private opaque intsP (u : Unit) : USize
+def noneC : USize := noneP ()
+def smallInt (n : Int) : USize := intsP () + 48 + (n + 5).toNat.toUSize * 80
+
+/-- Digits of an `int`, 30 bits each. -/
+def digitsOf (n : Nat) : Array UInt32 := Id.run do
+  if n < 0x40000000 then return if n == 0 then #[] else #[n.toUInt32]
+  let mut n := n
+  let mut a := #[]
+  while n != 0 do
+    a := a.push (n % 0x40000000).toUInt32
+    n := n / 0x40000000
+  return a
+def fillInt (p : USize) (n : Int) : BaseIO Unit := do
+  let ds := digitsOf n.natAbs
+  poke (p + Off.long.lv_tag) (ds.size.toUSize * 8 + (if n < 0 then 2 else if n == 0 then 1 else 0))
+  let mut q := p + Off.long.ob_digit
+  for d in ds do poke32 q d; q := q + 4
+def readInt (p : USize) : BaseIO Int := do
+  let tag ← peek (p + Off.long.lv_tag)
+  let n := (tag >>> 3).toNat
+  let mut r : Nat := 0
+  for i in [0:n] do r := r <<< 30 ||| (← peek32 (p + Off.long.ob_digit + (n - 1 - i).toUSize * 4)).toNat
+  return if tag &&& 3 == 2 then -(r : Int) else r
+
+/-- Bytes per character and length of a text, whether it is ASCII. -/
+def strShape (s : String) : USize × Nat × Bool := Id.run do
+  let b := s.utf8ByteSize
+  let n := s.length
+  if b == n then return (1, n, true)
+  let mut most := 0
+  for c in s.toList do most := max most (ordC c)
+  return (if most < 0x100 then 1 else if most < 0x10000 then 2 else 4, n, false)
+def strState (kind : USize) (ascii : Bool) : UInt32 := (kind.toUInt32 <<< 2) ||| 32 ||| ((if ascii then 64 else 0) : UInt32)
+def strBlockSize (kind : USize) (n : Nat) (ascii : Bool) : USize := (if ascii then asciiSize else compactSize) + (n + 1).toUSize * kind
+def fillStr (p : USize) (s : String) (kind : USize) (n : Nat) (ascii : Bool) : BaseIO Unit := do
+  poke (p + Off.ascii.length) n.toUSize
+  poke (p + Off.ascii.hash) (0 - 1)
+  poke32 (p + Off.ascii.state) (strState kind ascii)
+  if ascii then putBytes (p + asciiSize) s.toUTF8 else
+    let mut q := p + compactSize
+    for c in s.toList do
+      let x := ordC c
+      if kind == 1 then poke8 q x.toUInt8 else if kind == 2 then poke16 q x.toUInt16 else poke32 q x.toUInt32
+      q := q + kind
+/-- Address of the characters of a `str` (`PyUnicode_DATA`), their size and their number. -/
+def strData (p : USize) : BaseIO (USize × USize × USize) := do
+  let st ← peek32 (p + Off.ascii.state)
+  let kind := ((st >>> 2) &&& 7).toUSize
+  let data ← if st &&& 0x20 == 0 then peek (p + Off.uni.data) else pure (p + (if st &&& 0x40 != 0 then asciiSize else compactSize))
+  return (data, kind, ← peek (p + Off.ascii.length))
+def readStr (p : USize) : BaseIO String := do
+  let (data, kind, n) ← strData p
+  if (← peek32 (p + Off.ascii.state)) &&& 0x40 != 0 then return (String.fromUTF8? (← getBytes data n)).getD ""
+  let mut s := ""
+  let mut q := data
+  for _ in [0:n.toNat] do
+    let x ← if kind == 1 then pure (← peek8 q).toNat else if kind == 2 then pure (← peek16 q).toNat else pure (← peek32 q).toNat
+    s := s.push (chrN x)
+    q := q + kind
+  return s
+
+/-- Payloads whose blocks other files know how to fill: room needed, and what fills a block given its value. -/
+initialize moreFill : Cell (Value → Value → USize → BaseIO Unit) ← mkCell fun _ _ _ => pure ()
+/-- Completes the block of a class: its slots. -/
+initialize fillType : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
+
+/-- Class, block and value read from it: the value of an instance with more fields (`structseq.c`). -/
+initialize readMore : Cell (Value → USize → Value → M Value) ← mkCell fun _ _ v => return v
+
+/-- What CPython's own classes are: symbol, `tp_flags`, `tp_basicsize`, `tp_itemsize`, `tp_dictoffset`, `tp_weaklistoffset`, `tp_vectorcall_offset`. -/
+structure TypeInfo where
+  sym : String
+  flags : Nat
+  basic : Nat
+  item : Nat
+  dict : Int
+  weak : Int
+  vector : Nat
+def typeText : String := include_str "types.txt"
+def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run do
+  let mut m := {}
+  for l in typeText.splitOn "\n" do
+    match l.splitOn "|" with
+    | sym :: name :: _ :: _ :: flags :: basic :: item :: dict :: weak :: vector :: _ =>
+      let i (s : String) := (s.toInt?).getD 0
+      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat }
+    | _ => pure ()
+  return m
+/-- Symbol of a class made for one, by the address of its cell. -/
+initialize symbolOf : Cell (Std.HashMap USize String) ← mkCell {}
+
+mutual
+/-- New reference to a value. -/
+partial def toC (v : Value) : BaseIO USize := do
+  match v with
+  | .none => return noneC
+  | .bool b => return if b then trueP () else falseP ()
+  | .ellipsis => return ellipsisP ()
+  | .notImpl => return notImplP ()
+  | .int n => if -5 ≤ n && n ≤ 256 then return smallInt n
+  | .cls _ =>
+    let p ← typeC v
+    incRef p
+    return p
+  | .obj _ _ (.owned ..) =>
+    let p ← nativeOf v
+    if p != 0 then
+      incRef p
+      return p
+  | _ => pure ()
+  let key ← keyOf v
+  if key != 0 then
+    let p ← mirrorGet key
+    if p != 0 then
+      incRef p
+      return p
+  mirror v key
+
+/-- Make the mirror of a value. -/
+partial def mirror (v : Value) (key : USize) : BaseIO USize := do
+  let ty ← typeC (← typeOfM v)
+  let basic ← peek (ty + Off.ty.tp_basicsize)
+  let pay := v.prim
+  let str := match pay with | .str s => strShape s | _ => (1, 0, true)
+  let size := match pay with
+    | .str _ => strBlockSize str.1 str.2.1 str.2.2
+    | .bytes b => bytesSize + b.usize
+    | .int n => Off.long.ob_digit + (max 1 (digitsOf n.natAbs).size).toUSize * 4
+    | .tuple a => Off.tuple.ob_item + a.usize * 8
+    | _ => 16
+  let p ← newBlock ty (max basic size)
+  poke (wordAt p) (← ownV v)
+  -- known before its items are made, which may refer to it
+  if key != 0 then
+    poke (keyAt p) key
+    mirrorSet key p
+  match pay with
+  | .str s => fillStr p s str.1 str.2.1 str.2.2
+  | .bytes b =>
+    poke (p + Off.var.ob_size) b.usize
+    poke (p + Off.bytes.ob_shash) (0 - 1)
+    putBytes (p + Off.bytes.ob_sval) b
+  | .int n => fillInt p n
+  | .float x => pokeF (p + Off.float.ob_fval) x
+  | .complex a b => pokeF (p + Off.complex.cval) a; pokeF (p + Off.complex.cval + 8) b
+  | .tuple a =>
+    poke (p + Off.var.ob_size) a.usize
+    let mut q := p + Off.tuple.ob_item
+    for x in a do poke q (← toC x); q := q + 8
+  | .list r => addNode p (← rdList r)
+  | .dict r => addNode p #[]; poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
+  | .set r | .fset r => if pay matches .set _ then addNode p #[]; poke (p + Off.set.used) (← rdSet r).used.toUSize
+  | .slice a b c => poke (p + Off.slice.start) (← toC a); poke (p + Off.slice.stop) (← toC b); poke (p + Off.slice.step) (← toC c)
+  | .meth s f => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← toC f); poke (p + Off.meth.im_self) (← toC s)
+  | .exc r => fillExc p r
+  | _ => pure ()
+  (← moreFill.get) v pay p
+  return p
+
+/-- The fields of an exception that C code reads directly. -/
+partial def fillExc (p : USize) (r : U) : BaseIO Unit := do
+  let d ← rdExc r
+  let opt (o : USize) (v : Value) : BaseIO Unit := do
+    let old ← peek (p + o)
+    poke (p + o) (← if v matches .none | .unbound then pure 0 else toC v)
+    decRef? old
+  opt Off.exc.args (.tuple d.args)
+  opt Off.exc.traceback d.tb
+  opt Off.exc.context d.context
+  opt Off.exc.cause d.cause
+  poke8 (p + Off.exc.suppress_context) (if d.suppress then 1 else 0)
+
+/-- Follow a list, or the size of a dict or a set. -/
+partial def addNode (p : USize) (a : Array Value) : BaseIO Unit := do
+  let n ← calloc 48
+  let h ← syncHead.get
+  poke n h
+  if h != 0 then poke (h + 8) n
+  poke (n + 16) p
+  syncHead.set n
+  mirrorSet (p + 1) n
+  if a.size > 0 then listOut n a
+
+/-- Write the items of a list into its block. -/
+partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
+  let p ← peek (n + 16)
+  let oldW ← peek (n + 24)
+  let old ← if oldW == 0 then pure #[] else getArr oldW
+  let oldItems ← peek (p + Off.list.ob_item)
+  let oldSize ← peek (n + 40)
+  let items ← calloc ((a.usize + 1) * 8)
+  let mut i : USize := 0
+  for x in a do
+    let same := match old[i.toNat]? with | some y => sameObj x y | none => false
+    if same && i < oldSize then
+      let q ← peek (oldItems + i * 8)
+      incRef q
+      poke (items + i * 8) q
+    else poke (items + i * 8) (← toC x)
+    i := i + 1
+  poke (p + Off.list.ob_item) items
+  poke (p + Off.list.allocated) a.usize
+  poke (p + Off.var.ob_size) a.usize
+  let size := a.usize
+  poke (n + 24) (← ownPrim a)
+  let snap ← calloc ((size + 1) * 8)
+  memcpy snap items (size * 8)
+  let oldSnap ← peek (n + 32)
+  poke (n + 32) snap
+  poke (n + 40) size
+  cfree oldSnap
+  -- the end of an object may run code: not in the middle of this
+  for j in [0:oldSize.toNat] do
+    let q ← peek (oldItems + j.toUSize * 8)
+    if q != 0 then lateRefs.modify (·.push q)
+  cfree oldItems
+  dropWord oldW
+
+/-- Borrowed reference to the type of a class, which stays for ever. -/
+partial def typeC (c : Value) : BaseIO USize := do
+  let .cls r := c | return 0
+  let p ← mirrorGet r.raw
+  if p != 0 then return p
+  let d ← rdCls r
+  let info := if d.builtin then (typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]? else none
+  let symName := ((← symbolOf.get)[r.raw]?).getD ((info.map (·.sym)).getD "")
+  let own ← if symName.isEmpty then pure 0 else symAddr symName
+  -- a metaclass written in C has more fields
+  let mt ← typeOfM c
+  let room ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
+  let p ← if own != 0 then pure own else blockAlloc room
+  poke p immortal
+  mirrorSet r.raw p
+  poke (p + Off.ty.tp_cache) (← ownV c)
+  poke (p + Off.ty.tp_name) (← cdup (← tpName c))
+  poke (p + 8) (← typeC (← typeOfM c))
+  let bases ← d.bases.mapM typeC
+  let get (n : String) : BaseIO Int := do match ← (getattr c n).toBaseIO with | .ok (.int n) => return n | _ => return 0
+  let base := bases[0]?.getD 0
+  -- the first base that adds to the layout
+  let base ← bases.foldlM (init := base) fun b x => return if (← peek (x + Off.ty.tp_basicsize)) > (← peek (b + Off.ty.tp_basicsize)) then x else b
+  let mut fl : Nat := (← get "__flags__").toNat
+  match info with
+  | some i =>
+    fl := i.flags
+    poke (p + Off.ty.tp_basicsize) i.basic.toUSize
+    poke (p + Off.ty.tp_itemsize) i.item.toUSize
+    poke (p + Off.ty.tp_vectorcall_offset) i.vector.toUSize
+  | none =>
+    let b ← if base == 0 then pure 16 else peek (base + Off.ty.tp_basicsize)
+    poke (p + Off.ty.tp_basicsize) (max b (← get "__basicsize__").toNat.toUSize)
+    poke (p + Off.ty.tp_itemsize) (← if base == 0 then pure 0 else peek (base + Off.ty.tp_itemsize))
+  -- instances of classes are types, whose value is elsewhere
+  let isMeta := fl.toUSize &&& fType != 0
+  poke (p + Off.ty.tp_flags) ((fl ||| 0x1000).toUSize ||| (if isMeta then 0 else fMirror))
+  poke (p + Off.ty.tp_base) base
+  poke (p + Off.ty.tp_dealloc) (← symAddr "PyLean_dealloc")
+  poke (p + Off.ty.tp_free) (← symAddr (if fl &&& 0x4000 != 0 then "PyObject_GC_Del" else "PyObject_Free"))
+  poke (p + Off.ty.tp_bases) (← toC (.tuple d.bases))
+  poke (p + Off.ty.tp_mro) (← toC (.tuple d.mro))
+  let ns ← toC (.dict d.ns)
+  poke (p + Off.ty.tp_dict) ns
+  -- nobody reads its size: not worth following
+  dropNode ns
+  (← fillType.get) c p
+  return p
+end
+
+-- ============================================================
+-- From C to Lean
+-- ============================================================
+
+/-- The class of a type. -/
+def clsOf (ty : USize) : M Value := do
+  let w ← peek (ty + Off.ty.tp_cache)
+  if w == 0 then raise "SystemError" s!"type '{← cstr (← peek (ty + Off.ty.tp_name))}' is not ready"
+  getV w
+
+mutual
+/-- Value of a borrowed reference. -/
+partial def fromC (p : USize) : M Value := do
+  if p == 0 then raise "SystemError" "null argument to internal routine"
+  let ty ← tyOf p
+  let fl ← flagsOf ty
+  if fl &&& fMirror != 0 then
+    let w ← peek (wordAt p)
+    if w != 0 then getV w else read p ty fl
+  else if fl &&& fType != 0 then clsOf p
+  else native p ty fl
+
+/-- First look at an object that C made and filled. -/
+partial def read (p ty fl : USize) : M Value := do
+  let c ← clsOf ty
+  let pay ← if fl &&& fTuple != 0 then pure (Value.tuple (← items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))))
+    else if fl &&& fStr != 0 then pure (Value.str (← readStr p))
+    else if fl &&& fBytes != 0 then pure (Value.bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))))
+    else raise "SystemError" s!"a '{← clsName c}' object without a value"
+  let v ← (← readMore.get) c p pay
+  let v ← if !sameObj v pay || isCls c (typeOf pay) then pure v else pure (Value.obj c (← newAttrs) pay)
+  setWord p v
+  return v
+
+partial def items (q n : USize) : M (Array Value) := do
+  let mut a := Array.mkEmpty n.toNat
+  for i in [0:n.toNat] do
+    let x ← peek (q + i.toUSize * 8)
+    if x == 0 then raise "SystemError" "an item of a tuple or a list was not set"
+    a := a.push (← fromC x)
+  return a
+
+/-- Bind a block that had no value to one. -/
+partial def setWord (p : USize) (v : Value) : BaseIO Unit := do
+  let key ← keyOf v
+  poke (wordAt p) (← ownV v)
+  if key != 0 then
+    poke (keyAt p) key
+    mirrorSet key p
+
+/-- Proxy of an instance of a type with C code. -/
+partial def native (p ty fl : USize) : M Value := do
+  let c ← clsOf ty
+  let pay ← if fl &&& fPayload == 0 then pure Value.unbound else do
+    let w ← peek (wordAt p)
+    if w == 0 then pure Value.unbound else getV w
+  let g ← table 1 0 p 0
+  if g != 0 then
+    let g ← reviveGuard g
+    return .obj c (← getU (← peek (refData g + 8))) (.owned g pay)
+  let off ← peek (ty + Off.ty.tp_dictoffset)
+  let attrs ← if fl &&& fAttrs != 0 then do
+      let w ← peek (extraAt p)
+      if w != 0 then getU w else
+        let u ← newAttrs
+        poke (extraAt p) (← ownU u)
+        pure u
+    else if off != 0 then do
+      let q := p + (← dictAt p ty off)
+      let d ← peek q
+      if d == 0 then
+        let u ← newAttrs
+        poke q (← toC (.dict u))
+        pure u
+      else match (← fromC d).prim with
+        | .dict u => pure u
+        | _ => raise "SystemError" "the __dict__ of an object is not a dict"
+    else newAttrs
+  incRef p
+  return .obj c attrs (.owned (← mkRef p attrs) pay)
+
+/-- Where the dict of an object stands: a negative offset counts from its end. -/
+partial def dictAt (p ty off : USize) : BaseIO USize := do
+  if off.toNat < 2 ^ 63 then return off
+  let n ← peek (p + Off.var.ob_size)
+  let n := if n.toNat ≥ 2 ^ 63 then 0 - n else n
+  let size := (← peek (ty + Off.ty.tp_basicsize)) + n * (← peek (ty + Off.ty.tp_itemsize))
+  return ((size + 7) &&& (0 - 8)) + off
+end
+
+/-- Value of a reference that is given to us. -/
+def takeC (p : USize) : M Value := do
+  let v ← fromC p
+  decRef p
+  return v
+
+/-- What C changed in a list. -/
+def listIn (n : USize) : M Unit := do
+  let p ← peek (n + 16)
+  let size ← peek (p + Off.var.ob_size)
+  let its ← peek (p + Off.list.ob_item)
+  let snap ← peek (n + 32)
+  let k ← peek (n + 40)
+  if size == k && (size == 0 || (← memEq its snap (size * 8))) then return
+  let w ← peek (n + 24)
+  let old ← if w == 0 then pure #[] else getArr w
+  let mut a := Array.mkEmpty size.toNat
+  for i in [0:size.toNat] do
+    let x ← peek (its + i.toUSize * 8)
+    if i < old.size && i < k.toNat then if x == (← peek (snap + i.toUSize * 8)) then a := a.push old[i]!; continue
+    -- a list that C is still filling
+    if x == 0 then return
+    a := a.push (← fromC x)
+  let l ← peek (wordAt p)
+  if l == 0 then setWord p (← mkList a) else
+    let .list r := (← getV l).prim | return
+    (r.ref (Array Value)).set a
+  let snap' ← calloc ((size + 1) * 8)
+  memcpy snap' its (size * 8)
+  poke (n + 24) (← ownPrim a)
+  poke (n + 32) snap'
+  poke (n + 40) size
+  cfree snap
+  dropWord w
+
+/-- Before Lean runs: what C wrote into lists. -/
+partial def syncIn : M Unit := do go (← syncHead.get)
+where
+  go (n : USize) : M Unit := do
+    if n != 0 then
+      let next ← peek n
+      let p ← peek (n + 16)
+      if (← flagsOf (← tyOf p)) &&& fList != 0 then listIn n
+      go next
+/-- Before C runs: what Lean wrote into lists, and the sizes of dicts and sets. -/
+partial def syncOut : BaseIO Unit := do
+  if ← pinned.get then (← pinSync.get)
+  go (← syncHead.get)
+  let late ← lateRefs.get
+  if late.size > 0 then
+    lateRefs.set #[]
+    for q in late do decRef q
+where
+  go (n : USize) : BaseIO Unit := do
+    if n != 0 then
+      let next ← peek n
+      let p ← peek (n + 16)
+      let w ← peek (wordAt p)
+      if w != 0 then
+        match (← getV w).prim with
+        | .list r =>
+          let a ← rdList r
+          let seen ← peek (n + 24)
+          if (if seen == 0 then a.size > 0 else arrAddr a != seen) then listOut n a
+        | .dict r => poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
+        | .set r => poke (p + Off.set.used) (← rdSet r).used.toUSize
+        | _ => pure ()
+      go next
+
+-- ============================================================
+-- End of a mirror
+-- ============================================================
+
+/-- Offsets of the references that the block of a value owns, but for the items of tuples and lists. -/
+def ownedFields (fl : USize) (v : Value) : List USize :=
+  if fl &&& fExc != 0 then [Off.exc.args, Off.exc.traceback, Off.exc.context, Off.exc.cause] else
+  match v.prim with
+  | .slice .. => [Off.slice.start, Off.slice.stop, Off.slice.step]
+  | .meth _ f => if f matches .bi .. then [] else [Off.meth.im_func, Off.meth.im_self]
+  | _ => []
+/-- The same for the blocks that other files fill. -/
+initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
+
+/-- `tp_dealloc` of every type of Lean. -/
+@[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
+  let ty ← tyOf p
+  let fl ← flagsOf ty
+  let key ← peek (keyAt p)
+  if key != 0 then if (← mirrorGet key) == p then discard <| table 0 2 key 0
+  let w ← peek (wordAt p)
+  let v ← if w == 0 then pure Value.none else getV w
+  if fl &&& fTuple != 0 then
+    for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
+  else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _) then
+    dropNode p
+    if fl &&& fList != 0 then
+      let its ← peek (p + Off.list.ob_item)
+      if its != 0 then for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (its + i.toUSize * 8))
+      cfree its
+  else if fl &&& fStr != 0 then
+    if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
+  else
+    for o in ownedFields fl v do decRef? (← peek (p + o))
+    (← moreFree.get) v p
+  if fl &&& fMirror == 0 then
+    -- an instance of a C type that has this one as base; its type is not ours to release
+    discard <| callRaw (← peek (ty + Off.ty.tp_free)) p
+    return
+  let x ← peek (extraAt p)
+  if x != 0 then
+    let e ← ((← getU x).ref Extra).get
+    for (_, q) in e.lent do decRef q
+    for m in e.mem do cfree m
+  blockFree p
+  decRef ty
+
+/-- Borrowed reference to an item, kept by the object it is in. -/
+def lend (c : USize) (tag : UInt64) (v : Value) : BaseIO USize := do
+  let e ← extraOf c
+  let q ← toC v
+  for (t, x) in (← e.get).lent do
+    if t == tag then
+      let same ← if x == q then pure true else do
+        let w ← peek (wordAt x)
+        -- numbers have a new block each time
+        if (← keyOf v) != 0 || w == 0 then pure false else pure (sameObj (← getV w) v)
+      if same then
+        decRef q
+        return x
+  -- what is fixed needs no keeper
+  if !neg32 (← peek q) then e.modify fun e => { e with lent := e.lent.push (tag, q) }
+  return q
+def unlend (c : USize) (tag : UInt64) : BaseIO Unit := do
+  if (← peek (extraAt c)) == 0 then return
+  let e ← extraOf c
+  let (gone, kept) := (← e.get).lent.partition (·.1 == tag)
+  e.modify ({ · with lent := kept })
+  for (_, q) in gone do decRef q
+
+-- ============================================================
+-- Exceptions, calls in both directions
+-- ============================================================
+
+/-- Make an exception the current one of the thread. -/
+def setErr (e : Value) : BaseIO Unit := do
+  let at_ := (← tstate.get) + Off.ts.current_exception
+  let p ← toC e
+  if let .exc r := e.prim then if (← nativeOf e) == 0 then fillExc p r
+  let old ← peek at_
+  poke at_ p
+  decRef? old
+/-- Take the current exception. -/
+def getErr : BaseIO (Option Value) := do
+  let at_ := (← tstate.get) + Off.ts.current_exception
+  let p ← peek at_
+  if p == 0 then return none
+  poke at_ 0
+  match ← (takeC p).toBaseIO with
+  | .ok e => return some e
+  | .error e => return some e
+def errSet : BaseIO Bool := return (← peek ((← tstate.get) + Off.ts.current_exception)) != 0
+
+/-- The exception that `PyErr_SetObject(c, v)` sets. -/
+def newExc (c v : Value) : M Value := do
+  if !(← isSubclassRaw c baseExcT) then raise "SystemError" s!"_PyErr_SetObject: exception {← reprV c} is not a BaseException subclass"
+  if ← isSubclassRaw (← typeOfM v) c then return v
+  match v.prim with
+  | .none => call c #[]
+  | .tuple a => call c a
+  | _ => call c #[v]
+
+/-- Body of an exported function that may run any code. -/
+@[inline] def api (bad : USize) (act : M USize) : BaseIO USize := do
+  let r ← match ← (do syncIn; act).toBaseIO with
+    | .ok r => pure r
+    | .error e => setErr e; pure bad
+  syncOut
+  return r
+/-- Body of an exported function that touches no container. -/
+@[inline] def leaf (bad : USize) (act : M USize) : BaseIO USize := do
+  match ← act.toBaseIO with
+  | .ok r => return r
+  | .error e => setErr e; return bad
+/-- Body of an exported function that returns a new reference. -/
+@[inline] def obj (act : M Value) : BaseIO USize := api 0 do toC (← act)
+/-- Body of an exported function that returns 0, or -1 with an exception. -/
+@[inline] def int0 (act : M Unit) : BaseIO USize := api (0 - 1) do act; return 0
+def ofBool (b : Bool) : USize := if b then 1 else 0
+
+/-- Call a C function that works on Python objects. -/
+def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := do
+  syncOut
+  let r ← callRaw f a b c d e g h i
+  syncIn
+  return r
+/-- Value of the new reference that the C function `what` returned, or its exception. -/
+def result (r : USize) (what : BaseIO String := pure "a function") : M Value := do
+  let err ← getErr
+  if r == 0 then
+    match err with
+    | some e => throw e
+    | none => raise "SystemError" s!"{← what} returned NULL without setting an exception"
+  let v ← takeC r
+  if let some e := err then
+    let n ← mkExc (excT "SystemError") #[.str s!"{← what} returned a result with an exception set"]
+    if let .obj _ _ (.exc x) := n then modExc x ({ · with cause := e, context := e, suppress := true })
+    throw n
+  return v
+/-- The exception of a C function that returned a negative `int`. -/
+def status (r : USize) : M Int := do
+  let n := Ffi.int32 (Ffi.toI r)
+  if n < 0 then
+    match ← getErr with
+    | some e => throw e
+    | none => raise "SystemError" "error return without exception set"
+  return n
+
+-- ============================================================
+-- Start
+-- ============================================================
+
+/-- Every built-in class, by module and name. -/
+partial def allClasses : BaseIO (Std.HashMap String Value) := do go objectT {}
+where
+  go (c : Value) (m : Std.HashMap String Value) : BaseIO (Std.HashMap String Value) := do
+    let .cls r := c | return m
+    let d ← rdCls r
+    if !d.builtin then return m
+    let mut m := m.insertIfNew (d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)) c
+    for (a, k) in d.subs do if k == 0 then m ← go (.cls (← revive a)) m
+    return m
+
+/-- `sys.flags`, for the variables that repeat them. -/
+def flagVars : List (String × String) :=
+  [("Py_BytesWarningFlag", "bytes_warning"), ("Py_DebugFlag", "debug"), ("Py_DontWriteBytecodeFlag", "dont_write_bytecode"),
+   ("Py_HashRandomizationFlag", "hash_randomization"), ("Py_IgnoreEnvironmentFlag", "ignore_environment"), ("Py_InspectFlag", "inspect"),
+   ("Py_InteractiveFlag", "interactive"), ("Py_IsolatedFlag", "isolated"), ("Py_NoSiteFlag", "no_site"), ("Py_NoUserSiteDirectory", "no_user_site"),
+   ("Py_OptimizeFlag", "optimize"), ("Py_QuietFlag", "quiet"), ("Py_UTF8Mode", "utf8_mode"), ("Py_VerboseFlag", "verbose")]
+
+/-- Fill the data symbols, once, before the first extension module is loaded. -/
+def start : M Unit := do
+  if ← started.get then return
+  if (← sym? "PyLong_Type").isNone then raise "ImportError" "this program does not export the symbols of the C API"
+  started.set true
+  let fixed (p : USize) (v : Value) : BaseIO Unit := do
+    poke p immortal
+    poke (wordAt p) (← ownV v)
+  -- constants first: classes have them in their dictionaries
+  for (p, v) in [(noneC, Value.none), (trueP (), .bool true), (falseP (), .bool false), (ellipsisP (), .ellipsis), (notImplP (), .notImpl)] do fixed p v
+  fillInt (trueP ()) 1
+  fillInt (falseP ()) 0
+  for i in [0:262] do
+    let n : Int := (i : Int) - 5
+    fixed (smallInt n) (.int n)
+    fillInt (smallInt n) n
+  -- the state of the thread
+  let t ← calloc tsSize
+  poke (t + Off.ts.interp) (← calloc 65536)
+  poke32 (t + Off.ts.py_recursion_limit) (← recLimit.get).toUInt32
+  poke32 (t + Off.ts.py_recursion_remaining) (← recLimit.get).toUInt32
+  poke32 (t + Off.ts.c_recursion_remaining) 10000
+  poke (t + Off.ts.cframe) (t + Off.ts.root_cframe)
+  poke (t + Off.ts.exc_info) (t + Off.ts.exc_state)
+  poke (t + Off.ts.thread_id) (Ffi.usz (← Ffi.c "pthread_self" #[]))
+  poke (t + Off.ts.native_thread_id) (Ffi.usz (← Ffi.c "gettid" #[]))
+  poke32 (t + Off.ts.gilstate_counter) 1
+  poke (t + Off.ts.id) 1
+  tstate.set t
+  -- types
+  let all ← allClasses
+  let mut names : Std.HashMap String String := {}
+  for (n, i) in (typeInfos.get).toList do if !i.sym.isEmpty then names := names.insert i.sym n
+  let mut syms := #[]
+  for s in typeSymbols do
+    let n := names[s]?.getD ""
+    let c ← match all[n]? with
+      | some c => pure c
+      | none => mkType (((n.splitOn ".").getLast?).getD s) (some objectT)
+    if let .cls r := c then symbolOf.modify (·.insert r.raw s)
+    syms := syms.push c
+  for c in syms do discard <| typeC c
+  for (p, c) in [(noneC, noneT), (trueP (), boolT), (falseP (), boolT), (ellipsisP (), ellipsisT), (notImplP (), notImplT)] do poke (p + 8) (← typeC c)
+  let intTy ← typeC intT
+  for i in [0:262] do poke (smallInt ((i : Int) - 5) + 8) intTy
+  for s in excSymbols do
+    let n := (s.drop 6).toString
+    let n := if n == "EnvironmentError" || n == "IOError" then "OSError" else n
+    let some c := excTypes[n]? | raise "SystemError" s!"no exception for {s}"
+    poke (← symAddr s) (← typeC c)
+  -- plain variables
+  let var (n : String) (v : USize) : BaseIO Unit := do poke (← symAddr n) v
+  var "Py_Version" 0x030c10f0
+  var "Py_hexdigits" (← cdup "0123456789abcdef")
+  var "PyStructSequence_UnnamedField" (← cdup "unnamed field")
+  var "Py_FileSystemDefaultEncoding" (← cdup "utf-8")
+  var "Py_FileSystemDefaultEncodeErrors" (← cdup "surrogateescape")
+  let sys ← getattr (.module sysD) "flags"
+  for (v, f) in flagVars do
+    match ← getattr sys f with
+    | .int n => poke32 (← symAddr v) n.toNat.toUInt32
+    | .bool b => poke32 (← symAddr v) (if b then 1 else 0)
+    | _ => pure ()
+  poke32 (← symAddr "Py_HasFileSystemDefaultEncoding") 1
+  poke32 (← symAddr "_Py_HashSecret_Initialized") 1
+  poke (← symAddr "_Py_HashSecret") hashKey0.toUSize
+  poke ((← symAddr "_Py_HashSecret") + 8) hashKey1.toUSize
+  let swapped ← symAddr "_Py_SwappedOp"
+  for (o, i) in [4, 5, 2, 3, 0, 1].zipIdx do poke32 (swapped + i.toUSize * 4) o.toUInt32
+  -- `pyctype.c`: 1 lower, 2 upper, 4 digit, 8 hexadecimal digit, 16 space
+  let (tab, low, up, space) := (← symAddr "_Py_ctype_table", ← symAddr "_Py_ctype_tolower", ← symAddr "_Py_ctype_toupper", ← symAddr "_Py_ascii_whitespace")
+  for i in [0:256] do
+    let c := Char.ofNat i
+    let a := i < 128
+    let k := (if a && c.isLower then 1 else 0) + (if a && c.isUpper then 2 else 0) + (if a && c.isDigit then 4 else 0)
+      + (if a && (c.isDigit || ('a' ≤ c && c ≤ 'f') || ('A' ≤ c && c ≤ 'F')) then 8 else 0) + (if i == 32 || (9 ≤ i && i ≤ 13) then 16 else 0)
+    poke32 (tab + i.toUSize * 4) k.toUInt32
+    poke8 (low + i.toUSize) (if a then c.toLower.toNat.toUInt8 else i.toUInt8)
+    poke8 (up + i.toUSize) (if a then c.toUpper.toNat.toUInt8 else i.toUInt8)
+    if a then poke8 (space + i.toUSize) (if (9 ≤ i && i ≤ 13) || (28 ≤ i && i ≤ 32) then 1 else 0)
+  for h in ← startHooks.get do h
+
+underscored coreNames "_Py_Dealloc"
+
+end LeanPython.VM.Capi

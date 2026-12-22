@@ -1,0 +1,423 @@
+/- C API: functions of C code, modules and their loading (`Objects/moduleobject.c`, `Python/modsupport.c`, `Python/import.c`, `Python/importdl.c`).
+
+`md_def` and `md_state` stand in the block of the module, which is kept for ever once they are set. -/
+import LeanPython.VM.Capi.Errors
+import LeanPython.VM.Lib.Marshal
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek peek32 poke32)
+
+-- ============================================================
+-- Functions written in C
+-- ============================================================
+
+/-- Calling conventions (`METH_...`). -/
+def mVarargs : Nat := 1
+def mKeywords : Nat := 2
+def mNoargs : Nat := 4
+def mO : Nat := 8
+def mClass : Nat := 0x10
+def mStatic : Nat := 0x20
+def mCoexist : Nat := 0x40
+def mFastcall : Nat := 0x80
+def mMethod : Nat := 0x200
+
+/-- Call a C function of a `PyMethodDef`: `self` is a borrowed reference (or 0), `cls` the defining class for `METH_METHOD`, `full` its name in messages. -/
+def callDef (f : USize) (flags : Nat) (full : BaseIO String) (self cls : USize) (args : Array Value) (kw : Kw) : M Value := do
+  let conv := flags &&& 0x28F
+  let short : BaseIO String := return ((← full).splitOn ".").getLast!
+  if conv &&& mKeywords == 0 && !kw.isEmpty then typeError s!"{← if conv == mVarargs then short else full}() takes no keyword arguments"
+  if conv == mNoargs && !args.isEmpty then typeError s!"{← full}() takes no arguments ({args.size} given)"
+  if conv == mO && args.size != 1 then typeError s!"{← full}() takes exactly one argument ({args.size} given)"
+  let refs ← args.mapM fun v => (toC v : BaseIO _)
+  let done (r : USize) : M Value := do
+    for p in refs do decRef p
+    result r (return s!"<built-in function {← short}>")
+  if conv == mNoargs then done (← callC f self 0)
+  else if conv == mO then done (← callC f self refs[0]!)
+  else if conv == mVarargs || conv == mVarargs ||| mKeywords then
+    let t ← toC (.tuple args)
+    let k ← if kw.isEmpty then pure 0 else toC (← mkDict (kw.foldl (fun d (n, v) => d.setStr n v) .empty))
+    let r ← callC f self t k
+    decRef t
+    decRef? k
+    done r
+  else if conv &&& mFastcall != 0 then
+    let kws ← kw.mapM fun (_, v) => (toC v : BaseIO _)
+    -- one more word before the arguments, which the callee may use (`PY_VECTORCALL_ARGUMENTS_OFFSET`)
+    let a ← calloc ((refs.size + kws.size + 1) * 8).toUSize
+    let mut q := a + 8
+    for p in refs ++ kws do
+      poke q p
+      q := q + 8
+    let names ← if kw.isEmpty then pure 0 else toC (.tuple (kw.map fun (n, _) => .str n))
+    let n := refs.size.toUSize
+    let r ← if conv &&& mMethod != 0 then callC f self cls (a + 8) n names
+      else callC f self (a + 8) n names
+    for p in kws do decRef p
+    decRef? names
+    cfree a
+    done r
+  else
+    for p in refs do decRef p
+    raise "SystemError" s!"{← full}() method: bad call flags"
+
+/-- A `PyMethodDef`: name, function, flags, documentation (0 if none). -/
+structure MethodDef where
+  name : String
+  fn : USize
+  flags : Nat
+  doc : USize
+def readDef (p : USize) : BaseIO MethodDef := do
+  return { name := ← cstr (← peek p), fn := ← peek (p + 8), flags := (← peek32 (p + 16)).toNat, doc := ← peek (p + 24) }
+/-- `__doc__` and `__text_signature__` of a documentation string. -/
+def splitDoc (name doc : String) : Value × Value :=
+  if doc.startsWith (name ++ "(") then
+    match doc.splitOn ")\n--\n\n" with
+    | sig :: rest@(_ :: _) => (.str (")\n--\n\n".intercalate rest), .str ((sig.drop name.length).toString ++ ")"))
+    | _ => (.str doc, .none)
+  else (.str doc, .none)
+
+/-- Function of a module, or bound to some object. -/
+def cfunction (d : MethodDef) (self : Value) (module : Option String) : M Value := do
+  let doc ← if d.doc == 0 then pure Value.none else pure (splitDoc d.name (← cstr d.doc)).1
+  let full : BaseIO String := return match module with | some m => m ++ "." ++ d.name | none => d.name
+  let fn : Fn := fun a kw => do
+    let s ← if self matches .unbound then pure 0 else toC self
+    try callDef d.fn d.flags full s 0 a kw finally decRef? s
+  return .bi d.name 0 (← mkU ({ fn, owner := match module with | some m => .str m | none => .none, doc } : NFn))
+
+/-- Every `PyMethodDef` of a table. -/
+partial def eachDef (p : USize) (f : MethodDef → M Unit) : M Unit := do
+  if p != 0 then if (← peek p) != 0 then
+    f (← readDef p)
+    eachDef (p + mlSize) f
+
+@[export PyCFunction_NewEx] def cfuncNew (ml self module : USize) : BaseIO USize := obj do
+  let d ← readDef ml
+  if d.flags &&& mMethod != 0 then raise "SystemError" "attempting to create PyCFunction with a METH_METHOD flag but no class"
+  let m ← if module == 0 then pure none else match (← fromC module).prim with | .str s => pure (some s) | _ => pure none
+  cfunction d (← if self == 0 then pure .unbound else fromC self) m
+@[export PyCFunction_New] def cfuncNew2 (ml self : USize) : BaseIO USize := cfuncNew ml self 0
+
+-- ============================================================
+-- Modules
+-- ============================================================
+
+def modDefAt : USize := 24
+def modStateAt : USize := 32
+/-- Name with its package of the module that is being loaded, for `PyModule_Create`. -/
+initialize pkgContext : Cell String ← mkCell ""
+/-- Number of definitions seen (`m_index`), modules known to `PyState_FindModule`. -/
+initialize defCount : Cell USize ← mkCell 0
+initialize stateMods : Cell (Std.HashMap USize USize) ← mkCell {}
+/-- Modules made in one step, by name and file: address of the definition. -/
+initialize single : Cell (Std.HashMap (String × String) USize) ← mkCell {}
+
+/-- The namespace of a module, from its reference. -/
+def modOf? (p : USize) : M (Option U) := do
+  if p == 0 then return none
+  match (← fromC p).prim with | .module d => return some d | _ => return none
+def modOf (p : USize) : M U := do match ← modOf? p with | some d => return d | none => badArgument
+def modName (d : U) : M String := do
+  match ((← rdDict d).getStr? "__name__").map Value.prim with
+  | some (.str s) => return s
+  | _ => raise "SystemError" "nameless module"
+
+@[export PyModuleDef_Init] def moduleDefInit (d : USize) : BaseIO USize := do
+  if (← peek (d + Off.mdef.m_index)) == 0 then
+    let n := (← defCount.get) + 1
+    defCount.set n
+    poke d 1
+    poke (d + 8) (← symAddr "PyModuleDef_Type")
+    poke (d + Off.mdef.m_index) n
+  return d
+
+/-- Fresh module, without the `__file__` it will have. -/
+def freshModule (name : Value) : M Value := do
+  mkModule (← mkU (Dict.ofStrs [("__name__", name), ("__doc__", .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none)]))
+@[export PyModule_NewObject] def moduleNewObject (name : USize) : BaseIO USize := obj do freshModule (← fromC name)
+@[export PyModule_New] def moduleNew (name : USize) : BaseIO USize := obj do freshModule (← utf8At name)
+
+/-- Keep the definition and the state in the block of a module. -/
+def bindDef (p d state : USize) : BaseIO Unit := do
+  if (← peek (p + modDefAt)) == 0 then incRef p
+  poke (p + modDefAt) d
+  poke (p + modStateAt) state
+
+def moduleFunction (m : Value) (name : String) (x : MethodDef) : M Unit := do
+  if x.flags &&& (mClass ||| mStatic) != 0 then valueError "module functions cannot set METH_CLASS or METH_STATIC"
+  setattr m x.name (← cfunction x m (some name))
+def setDoc (m : Value) (doc : USize) : M Unit := do setattr m "__doc__" (← utf8At doc)
+
+@[export PyModule_AddFunctions] def moduleAddFunctions (p defs : USize) : BaseIO USize := int0 do
+  let name ← modName (← modOf p)
+  eachDef defs (moduleFunction (← fromC p) name)
+@[export PyModule_SetDocString] def moduleSetDoc (p doc : USize) : BaseIO USize := int0 do setDoc (← fromC p) doc
+
+def checkApi (name : String) (version : UInt32) : M Unit := do
+  if version != 1013 && version != 3 then
+    let n := cut name 100
+    discard <| call (← getattr (← importModule "warnings") "warn")
+      #[.str s!"Python C API version mismatch for module {n}: This Python has API version 1013, module {n} has version {version}.", excT "RuntimeWarning"]
+
+@[export PyModule_Create2] def moduleCreate (d : USize) (version : UInt32) : BaseIO USize := api 0 do
+  discard <| moduleDefInit d
+  let mut name ← cstr (← peek (d + Off.mdef.m_name))
+  checkApi name version
+  if (← peek (d + Off.mdef.m_slots)) != 0 then raise "SystemError" s!"module {name}: PyModule_Create is incompatible with m_slots"
+  let ctx ← pkgContext.get
+  if ctx.endsWith ("." ++ name) then
+    pkgContext.set ""
+    name := ctx
+  let m ← freshModule (.str name)
+  let size := Ffi.toI (← peek (d + Off.mdef.m_size))
+  eachDef (← peek (d + Off.mdef.m_methods)) (moduleFunction m name)
+  let doc ← peek (d + Off.mdef.m_doc)
+  if doc != 0 then setDoc m doc
+  let p ← toC m
+  bindDef p d (← if size > 0 then calloc size.toNat.toUSize else pure 0)
+  return p
+
+/-- Slots of a definition: identifier, value. -/
+partial def slots (d : USize) : BaseIO (Array (Int × USize)) := do go (← peek (d + Off.mdef.m_slots)) #[]
+where
+  go (p : USize) (a : Array (Int × USize)) : BaseIO (Array (Int × USize)) := do
+    if p == 0 then return a
+    let id := (← peek32 p).toInt32.toInt
+    if id == 0 then return a
+    go (p + 16) (a.push (id, ← peek (p + 8)))
+
+/-- `PyModule_FromDefAndSpec2`; new reference. -/
+def fromDef (d : USize) (spec : Value) (version : UInt32) : M USize := do
+  discard <| moduleDefInit d
+  let nameV ← getattr spec "name"
+  let .str name := nameV.prim | badArgument
+  checkApi name version
+  let size := Ffi.toI (← peek (d + Off.mdef.m_size))
+  if size < 0 then raise "SystemError" s!"module {name}: m_size may not be negative for multi-phase initialization"
+  let mut create := none
+  let mut exec := false
+  let mut multi := false
+  for (id, v) in ← slots d do
+    if id == 1 then
+      if create.isSome then raise "SystemError" s!"module {name} has multiple create slots"
+      create := some v
+    else if id == 2 then exec := true
+    else if id == 3 then
+      if multi then raise "SystemError" s!"module {name} has more than one 'multiple interpreters' slots"
+      multi := true
+    else raise "SystemError" s!"module {name} uses unknown slot ID {id}"
+  let p ← match create with
+    | none => toC (← freshModule nameV)
+    | some f => do
+      let s ← toC spec
+      let p ← callC f s d
+      decRef s
+      if let some e ← getErr then
+        if p == 0 then throw e
+        raiseFrom "SystemError" s!"creation of module {name} raised unreported exception" e
+      if p == 0 then raise "SystemError" s!"creation of module {name} failed without setting an exception"
+      pure p
+  let m ← fromC p
+  if m.prim matches .module _ then bindDef p d 0
+  else
+    let more ← #[Off.mdef.m_traverse, Off.mdef.m_clear, Off.mdef.m_free].anyM fun o => (return (← peek (d + o)) != 0 : BaseIO Bool)
+    if size > 0 || more then raise "SystemError" s!"module {name} is not a module object, but requests module state"
+    if exec then raise "SystemError" s!"module {name} specifies execution slots, but did not create a ModuleType instance"
+  eachDef (← peek (d + Off.mdef.m_methods)) (moduleFunction m name)
+  let doc ← peek (d + Off.mdef.m_doc)
+  if doc != 0 then setDoc m doc
+  return p
+@[export PyModule_FromDefAndSpec2] def moduleFromDef (d spec : USize) (version : UInt32) : BaseIO USize := api 0 do fromDef d (← fromC spec) version
+
+/-- `PyModule_ExecDef` -/
+def execDef (p d : USize) : M Unit := do
+  let name ← modName (← modOf p)
+  let size := Ffi.toI (← peek (d + Off.mdef.m_size))
+  if size ≥ 0 && (← peek (p + modStateAt)) == 0 then
+    -- its address also tells that the module was initialized
+    poke (p + modStateAt) (← calloc (max size.toNat 1).toUSize)
+  for (id, v) in ← slots d do
+    if id == 2 then
+      let r ← callC v p
+      let e ← getErr
+      if r.toUInt32 != 0 then
+        match e with
+        | some e => throw e
+        | none => raise "SystemError" s!"execution of module {name} failed without setting an exception"
+      if let some e := e then raiseFrom "SystemError" s!"execution of module {name} raised unreported exception" e
+    else if id != 1 && id != 3 then raise "SystemError" s!"module {name} initialized with unknown slot {id}"
+@[export PyModule_ExecDef] def moduleExecDef (p d : USize) : BaseIO USize := int0 (execDef p d)
+
+@[export PyModule_GetDict] def moduleGetDict (p : USize) : BaseIO USize := api 0 do
+  match ← modOf? p with
+  | some d => lend p 0 (.dict d)
+  | none => badCall
+@[export PyModule_GetNameObject] def moduleGetNameObject (p : USize) : BaseIO USize := obj do return .str (← modName (← modOf p))
+/-- Lend the UTF-8 form of a text that `p` keeps. -/
+def lendUtf8 (p : USize) (tag : UInt64) (s : String) : M USize := do return (← asUtf8 (← lend p tag (.str s))).1
+@[export PyModule_GetName] def moduleGetName (p : USize) : BaseIO USize := api 0 do lendUtf8 p 1 (← modName (← modOf p))
+def modFile (p : USize) : M String := do
+  match ((← rdDict (← modOf p)).getStr? "__file__").map Value.prim with
+  | some (.str s) => return s
+  | _ => raise "SystemError" "module filename missing"
+@[export PyModule_GetFilenameObject] def moduleGetFileObject (p : USize) : BaseIO USize := obj do return .str (← modFile p)
+@[export PyModule_GetFilename] def moduleGetFile (p : USize) : BaseIO USize := api 0 do lendUtf8 p 2 (← modFile p)
+/-- Is it a module? without making its value when its type says so. -/
+def isModule (p : USize) : BaseIO Bool := do
+  if p == 0 then return false
+  if (← tyOf p) == (← symAddr "PyModule_Type") then return true
+  match ← (fromC p).toBaseIO with
+  | .ok v => return (v.prim matches .module _)
+  | .error _ => return false
+@[export PyModule_GetDef] def moduleGetDef (p : USize) : BaseIO USize := leaf 0 do if ← isModule p then peek (p + modDefAt) else badArgument
+@[export PyModule_GetState] def moduleGetState (p : USize) : BaseIO USize := leaf 0 do if ← isModule p then peek (p + modStateAt) else badArgument
+
+def addObject (what : String) (p name v : USize) : M Unit := do
+  let some d ← modOf? p | typeError s!"{what}() first argument must be a module"
+  if v == 0 then
+    if let some e ← getErr then throw e
+    raise "SystemError" s!"{what}() must be called with an exception raised if value is NULL"
+  let x ← fromC v
+  let .str n ← utf8At name | badCall
+  modDict d (·.setStr n x)
+@[export PyModule_AddObjectRef] def moduleAddObjectRef (p name v : USize) : BaseIO USize := int0 (addObject "PyModule_AddObjectRef" p name v)
+@[export PyModule_AddObject] def moduleAddObject (p name v : USize) : BaseIO USize := do
+  let r ← moduleAddObjectRef p name v
+  if r == 0 then decRef v
+  return r
+@[export PyLean_PyModule_Add] def moduleAdd (p name v : USize) : BaseIO USize := do
+  let r ← moduleAddObjectRef p name v
+  decRef? v
+  return r
+@[export PyModule_AddIntConstant] def moduleAddInt (p name n : USize) : BaseIO USize := do moduleAdd p name (← toC (.int (Ffi.toI n)))
+@[export PyModule_AddStringConstant] def moduleAddString (p name s : USize) : BaseIO USize := int0 do
+  let v ← toC (← utf8At s)
+  try addObject "PyModule_AddObjectRef" p name v finally decRef v
+@[export PyModule_AddType] def moduleAddType (p ty : USize) : BaseIO USize := int0 do
+  let some ready ← Ffi.sym? "PyType_Ready" | raise "NotImplementedError" "PyType_Ready is not available"
+  discard <| status (← callC ready ty)
+  let name ← cdup (((← cstr (← peek (ty + Off.ty.tp_name))).splitOn ".").getLast!)
+  try addObject "PyModule_AddObjectRef" p name ty finally cfree name
+
+@[export PyState_FindModule] def stateFind (d : USize) : BaseIO USize := do
+  if (← peek (d + Off.mdef.m_slots)) != 0 then return 0
+  return (← stateMods.get)[← peek (d + Off.mdef.m_index)]?.getD 0
+def stateSet (p d : USize) : BaseIO Unit := do
+  let i ← peek (d + Off.mdef.m_index)
+  let old := (← stateMods.get)[i]?.getD 0
+  incRef p
+  stateMods.modify (·.insert i p)
+  decRef? old
+@[export PyState_AddModule] def stateAdd (p d : USize) : BaseIO USize := int0 do
+  if d == 0 then raise "SystemError" "module definition is NULL"
+  if (← peek (d + Off.mdef.m_slots)) != 0 then raise "SystemError" "PyState_AddModule called on module with slots"
+  stateSet p d
+@[export PyState_RemoveModule] def stateRemove (d : USize) : BaseIO USize := int0 do
+  if (← peek (d + Off.mdef.m_slots)) != 0 then raise "SystemError" "PyState_RemoveModule called on module with slots"
+  let i ← peek (d + Off.mdef.m_index)
+  let some p := (← stateMods.get)[i]? | raise "SystemError" "module index out of bounds"
+  stateMods.modify (·.erase i)
+  decRef p
+
+-- ============================================================
+-- Loading
+-- ============================================================
+
+def importError {α : Type} (msg name path : String) : M α := do
+  throw (← mkExcF (excT "ImportError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str name), ("path", .str path)]))
+
+/-- What the end of the loading of a module made in one step does (`_PyImport_FixupExtensionObject`). -/
+def fixup (p d : USize) (name file : String) : M Unit := do
+  let m ← fromC p
+  modDict sysModules (·.setStr name m)
+  stateSet p d
+  if Ffi.toI (← peek (d + Off.mdef.m_size)) == -1 then
+    if let .module u := m.prim then
+      let old ← peek (d + Off.mdef.m_copy)
+      poke (d + Off.mdef.m_copy) (← toC (← mkDict (← rdDict u)))
+      decRef? old
+  single.modify (·.insert (name, file) d)
+
+/-- Address of the entry point of a library, or 0. -/
+def entry (name file hook : String) : M USize := do
+  let path := if file.contains '/' then file else "./" ++ file
+  -- found before, since looking for a function forgets the last error
+  for f in ["dlerror", "dlsym"] do discard <| Ffi.sym? f
+  let h ← Ffi.c "dlopen" #[.b ((path.toUTF8.push 0)), .i (← dlFlags.get)]
+  if h == 0 then
+    let e ← Ffi.c "dlerror"
+    let msg ← if e == 0 then pure "unknown dlopen() error" else cstr (Ffi.usz e)
+    importError msg name file
+  return Ffi.usz (← Ffi.c "dlsym" #[.i h, .b ((hook.toUTF8.push 0))])
+
+/-- Make a module with its entry point (`_PyImport_LoadDynamicModuleWithSpec`); new reference. -/
+def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M USize := do
+  let last : String := (name.splitOn ".").getLast!
+  let ascii := last.toList.all fun c => c.toNat < 128
+  let enc ← if ascii then pure last else match ← callMeth (.str last) "encode" #[.str "punycode"] with
+    | .bytes b => pure (Ffi.fsDecode b)
+    | _ => badCall
+  let hook := (if ascii then "PyInit" else "PyInitU") ++ "_" ++ enc.replace "-" "_"
+  let f ← match known with
+    | some f => pure f
+    | none => do
+      audit "import" #[.str name, .str file, .none, .none, .none]
+      entry name file hook
+  if f == 0 then importError s!"dynamic module does not define module export function ({hook})" name file
+  let saved ← pkgContext.get
+  pkgContext.set name
+  let p ← callC f
+  pkgContext.set saved
+  let err ← getErr
+  if p == 0 then
+    match err with
+    | some e => throw e
+    | none => raise "SystemError" s!"initialization of {enc} failed without raising an exception"
+  if let some e := err then raiseFrom "SystemError" s!"initialization of {enc} raised unreported exception" e
+  let ty ← tyOf p
+  if ty == 0 then raise "SystemError" s!"init function of {enc} returned uninitialized object"
+  if ty == (← symAddr "PyModuleDef_Type") then return ← fromDef p spec 1013
+  let d ← if ← isModule p then peek (p + modDefAt) else pure 0
+  if d == 0 then raise "SystemError" s!"initialization of {enc} did not return an extension module"
+  poke (d + Off.mdef.m_init) f
+  if let .module u := (← fromC p).prim then modDict u (·.setStr "__file__" (.str file))
+  fixup p d name file
+  return p
+
+initialize createDynamic.set fun spec name file => do
+  start
+  let some d := (← single.get)[(name, file)]? | takeC (← loadDynamic spec name file none)
+  if Ffi.toI (← peek (d + Off.mdef.m_size)) != -1 then
+    return ← takeC (← loadDynamic spec name file (some (← peek (d + Off.mdef.m_init))))
+  -- the module cannot be made twice: a new one gets what the first had
+  let m ← match (← rdDict sysModules).getStr? name with
+    | some m => pure m
+    | none => freshModule (.str name)
+  let copy ← peek (d + Off.mdef.m_copy)
+  if copy != 0 then if let (.dict c, .module u) := ((← fromC copy).prim, m.prim) then
+    for (k, v) in (← rdDict c).items do dictSetR u k v
+  modDict sysModules (·.setStr name m)
+  let p ← toC m
+  if m.prim matches .module _ then bindDef p d 0
+  stateSet p d
+  decRef p
+  return m
+initialize execDynamic.set fun m => do
+  if !(← started.get) || !(m.prim matches .module _) then return 0
+  let p ← toC m
+  try
+    let d ← peek (p + modDefAt)
+    -- a state tells that it was done already
+    if d != 0 then if (← peek (p + modStateAt)) == 0 && (← peek (d + Off.mdef.m_slots)) != 0 then execDef p d
+  finally decRef p
+  return 0
+
+/-- Here until `Type.lean` has it. -/
+@[export PyType_IsSubtype] def typeIsSubtype (a b : USize) : BaseIO USize := leaf 0 do return ofBool (← isSubclassRaw (← clsOf a) (← clsOf b))
+
+underscored moduleNames "_PyModule_Add"
+
+end LeanPython.VM.Capi

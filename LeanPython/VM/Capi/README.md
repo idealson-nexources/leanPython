@@ -1,0 +1,54 @@
+# CPython's C API
+
+Extension modules compiled with CPython 3.12's own headers (or taken from PyPI) are loaded by this interpreter: the executable exports the functions of
+the C API, written in Lean, and objects have the memory layout that the macros and inline functions of the headers expect.
+
+## Design
+Two kinds of blocks behind a `PyObject*`; `ob_refcnt` counts C's references only (nothing of ours in it), both kinds.
+1. **Mirror**: made for a Lean value (built-in types, functions, modules, instances of Python classes without a C base). It owns 1 Lean reference to
+   its value. At `ob_refcnt` 0, `tp_dealloc` gives it back and frees the block. A later crossing may make another block: nobody in C knows the old one.
+   Value -> mirror: table `key -> address`, both plain words, line removed when the mirror dies. key = address of the cell (`U`) of mutable things,
+   of the String/ByteArray/Array itself for str, bytes, tuple. Ints and floats: no key, a new block each time; None, True, False, Ellipsis,
+   NotImplemented, ints -5..256: fixed and immortal.
+   Word 0 = made by C and not read yet (PyTuple_New, PyList_New, PyBytes_FromStringAndSize(NULL), PyUnicode_New): the value is read at the first `fromC`.
+2. **Native**: instance of a type with C code in its bases. The block is the object. Lean sees `.obj cls attrs (.owned g payload)` where `g` is a `CRef`:
+   an external object that owns 1 in `ob_refcnt` and one reference to `attrs`. A proxy can die and be made again: while one lives, the table
+   `address -> CRef` gives the same `attrs`, so `is` and `id` hold. Release: at once if ob_refcnt > 1, else put off to the next safe point
+   (`attention`, as for `__del__`): C code never runs inside a `lean_dec`.
+   State lives on the C side: `payload` (C subclass of dict, int, tuple...: the built-in value) in the prefix; `attrs` = the dict at `tp_dictoffset`
+   (mirror sharing the same `U`), or the prefix for classes made by Lean (`__slots__`), or an empty one.
+3. **Types**: `.cls r` <-> PyTypeObject. The Lean word (owned `.cls`) stands in `tp_cache` (unused by 3.12) for every type: static symbol, block of ours,
+   or static type of a .so; so no prefix is needed. Class -> type: the same table, key = address of `r`. Built-in and C types stay for ever.
+Prefix, 48 bytes before EVERY block that we allocate (mirrors, tp_alloc, PyObject_Malloc/New, PyObject_GC_New; not PyMem_*), so that free is uniform:
+   -48 next, -40 prev (collector's list), -32 Lean word (value of a mirror, payload of a native), -24 key, -16 work word of the collector, -8 extra
+   (list: the Array last seen; native of a Lean class: its attrs `U`). Static objects of a .so have none: read it only if the type says so.
+What a type says about its instances, in bits of `tp_flags` that CPython leaves free (never inherited by PyType_Ready):
+   40 mirrors; 41 natives with a payload in the prefix; 42 natives with their `attrs` in the prefix.
+Borrowed references (PyDict_GetItem, PyDict_Next...): the mirror of the container keeps the mirrors it lent (`lend container item`); PyList/PyTuple items are in ob_item.
+Lists: mirror keeps a reference to the `Array` it was filled from, so any change made by Lean copies the array and shows by its address (O(1));
+   changes by C (PyList_SET_ITEM) show by comparing ob_item with the last copy. `allocated` = size always, so that Cython never appends by itself.
+Errors: `current_exception` of a real PyThreadState block is the truth while C runs.
+Exported Lean functions: `@[export PyX] def ... : BaseIO USize := api 0 do ...` : a Lean exception becomes the current one and the result NULL.
+Addresses of our own symbols: `sym? "PyLong_Type"`: the executable exports `Py*` and `_Py*` (link option), so internal functions are called `PyLean_*`.
+Nothing is done before the first load of a .so (`start`).
+## Questions and answers
+- **When a mirror dies**: at the `Py_DECREF` that brings ob_refcnt to 0, in `_Py_Dealloc`, at once, whether Lean still has the value or not: tp_dealloc removes
+  the line of the table, gives back the C references of its items (tuple, list, lent ones), its Lean word, and frees the block. If the Lean value dies
+  with it, `__del__` waits for the next safe point as usual. A new mirror starts at 1, owned by the caller of `toC`.
+- **How a value finds its mirror**: one open-addressing table in static C memory (no Lean object in it), looked up by key at a `toC` only. Without extension nobody
+  calls `toC`: no test, no field, no cost. Two functions hide it (`mirrorGet`, `mirrorSet`), so that a flag bit or a third word of `U` can come later.
+- **Who keeps a borrowed reference alive**: PyTuple_GET_ITEM / PyList_GET_ITEM: `ob_item`, whose pointers are owned by the mirror of the container, made when the mirror
+  is made. PyDict_GetItem*, PyDict_Next, PyModule_GetDict, PyImport_AddModule, PySys_GetObject: `lend container item`: the mirror of the container owns the mirror
+  lent, keyed by the key of the item (a second loan of the same key replaces the first; PyDict_SetItem/DelItem by C drop it); all go with the container's mirror.
+  When the loans of one container pass a bound that doubles, those whose value is no longer in the container are dropped. PyErr_Occurred: the thread state.
+- **When a list is synchronised**, for lists that have a live mirror only (chained together):
+  C -> Lean (ob_item compared with the last copy, then written into the cell): on entering an exported function that can run arbitrary code or read any object
+  (`api`), and when a C function called by Lean returns (`callC`). Exported functions that touch no container (`leaf`: PyLong_FromLong, PyErr_Occurred...) skip it.
+  Lean -> C (Array address compared with the one held, then ob_item rewritten): on leaving `api`, and just before Lean calls C.
+
+## Known limits
+- An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
+  (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
+- Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
+- A module made by C code stays for ever: its block holds `md_def` and `md_state`.
+- `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.

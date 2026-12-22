@@ -441,6 +441,10 @@ def frozenPkg (n : String) : Bool := ["__phello__", "__phello__.ham", "__phello_
 
 initialize frozenOverride : Cell Int ← mkCell 0
 
+/-- Loading of modules made of machine code (`Capi/Module.lean`): spec, name, file; module. -/
+initialize createDynamic : Cell (Value → String → String → M Value) ← mkCell fun _ _ _ => raise "NotImplementedError" "extension modules are not available"
+initialize execDynamic : Cell (Value → M Int) ← mkCell fun _ => return 0
+
 def initMarshal : BaseIO Unit := do
   defMod "marshal" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "marshal" n sig g
@@ -503,7 +507,7 @@ def initMarshal : BaseIO Unit := do
         for (k, v) in (← init).items do if let .str k := k then modDict d (·.setStr k v)
         return .module d
     return [("check_hash_based_pycs", .str "default"),
-      ← f "extension_suffixes" "" fun _ => mkList #[],
+      ← f "extension_suffixes" "" fun _ => mkList (extSuffixes.toArray.map .str),
       ← f "lock_held" "" fun _ => return .bool ((← Ffi.importLock.get).2 > 0),
       ← f "acquire_lock" "" fun _ => do Ffi.acquireImport; return .none,
       ← f "release_lock" "" fun _ => do
@@ -557,8 +561,8 @@ def initMarshal : BaseIO Unit := do
         let n ← name (← getattr a[0]! "name")
         let file ← name (← getattr a[0]! "origin")
         if n.contains '\x00' || file.contains '\x00' then valueError "embedded null character"
-        err n s!"{n}: extension modules written in C cannot be loaded",
-      ← f "exec_dynamic" "mod, /" fun _ => return .int 0,
+        (← createDynamic.get) a[0]! n file,
+      ← f "exec_dynamic" "mod, /" fun a => do return .int (← (← execDynamic.get) a[0]!),
       ← f "_fix_co_filename" "code, path, /" fun a => do
         if !isCode a[0]! then typeError s!"_fix_co_filename() argument 1 must be code, not {← typeName a[0]!}"
         let file ← name a[1]!

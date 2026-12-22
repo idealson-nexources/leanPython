@@ -32,3 +32,5 @@ globs = ["LeanPythonTest.+"]
 [[lean_exe]]
 name = "leanPython"
 root = "Main"
+# The C API is for the extension modules that the program loads.
+moreLinkArgs = ["-Wl,--export-dynamic-symbol=Py*", "-Wl,--export-dynamic-symbol=_Py*"]

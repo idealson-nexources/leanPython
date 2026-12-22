@@ -82,6 +82,9 @@ initialize attention : Cell Bool ← mkCell false
 @[export lp_guard_dead] private def guardDead (k : USize) : BaseIO Unit := do deadKeys.modify (·.push k); attention.set true
 @[export lp_guard_scan] private def guardScan (_ : USize) (_ : U) : BaseIO Unit := pure ()
 @[export lp_owner_dead] private def ownerDead (o : U) : BaseIO Unit := do deadObjs.modify (·.push ⟨o, ⟨()⟩⟩); attention.set true
+/-- Objects of C code (their addresses) that lost their last reference, and what gives them back; see `Capi/Core.lean`. -/
+initialize deadRefs : Cell (Array USize) ← mkCell #[]
+initialize releaseRefs : Cell (Array USize → BaseIO Unit) ← mkCell fun _ => pure ()
 
 /-- Fresh object reporting `k` in `deadKeys` when it is released. -/
 @[extern c inline "({ extern lean_object* lp_guard_dead(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_guard_dead, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]

@@ -1,0 +1,121 @@
+"""Writes LeanPython/VM/Capi/Data.lean: offsets of the fields of CPython's structures and storage of the data symbols of its C API.
+
+usage: capi_data.py <CPython's Include> <directory of pyconfig.h> > LeanPython/VM/Capi/Data.lean
+The numbers come from the C compiler, given CPython's own headers."""
+import glob
+import re
+import subprocess
+import sys
+import tempfile
+
+inc = sys.argv[1:]
+headers = "\n".join(open(f).read() for f in glob.glob(inc[0] + "/*.h") + glob.glob(inc[0] + "/cpython/*.h"))
+types = sorted(set(re.findall(r"PyAPI_DATA\(PyTypeObject\)\s*(\w+)", headers)))
+excs = sorted(set(re.findall(r"PyAPI_DATA\(PyObject \*\)\s*(PyExc_\w+)", headers)))
+excs.remove("PyExc_WindowsError")  # Windows only
+
+STRUCTS = {  # prefix of the Lean names: C type, fields
+    "ty": ("PyTypeObject", "tp_name tp_basicsize tp_itemsize tp_dealloc tp_vectorcall_offset tp_getattr tp_setattr tp_as_async tp_repr tp_as_number "
+           "tp_as_sequence tp_as_mapping tp_hash tp_call tp_str tp_getattro tp_setattro tp_as_buffer tp_flags tp_doc tp_traverse tp_clear "
+           "tp_richcompare tp_weaklistoffset tp_iter tp_iternext tp_methods tp_members tp_getset tp_base tp_dict tp_descr_get tp_descr_set "
+           "tp_dictoffset tp_init tp_alloc tp_new tp_free tp_is_gc tp_bases tp_mro tp_cache tp_subclasses tp_weaklist tp_del tp_version_tag "
+           "tp_finalize tp_vectorcall"),
+    "ht": ("PyHeapTypeObject", "as_async as_number as_mapping as_sequence as_buffer ht_name ht_slots ht_qualname ht_cached_keys ht_module"),
+    "var": ("PyVarObject", "ob_size"),
+    "long": ("PyLongObject", "long_value.lv_tag long_value.ob_digit"),
+    "float": ("PyFloatObject", "ob_fval"),
+    "complex": ("PyComplexObject", "cval"),
+    "bytes": ("PyBytesObject", "ob_shash ob_sval"),
+    "bytearray": ("PyByteArrayObject", "ob_alloc ob_bytes ob_start ob_exports"),
+    "ascii": ("PyASCIIObject", "length hash state"),
+    "compact": ("PyCompactUnicodeObject", "utf8_length utf8"),
+    "uni": ("PyUnicodeObject", "data"),
+    "tuple": ("PyTupleObject", "ob_item"),
+    "list": ("PyListObject", "ob_item allocated"),
+    "dict": ("PyDictObject", "ma_used ma_version_tag ma_keys ma_values"),
+    "set": ("PySetObject", "fill used mask table hash finger smalltable weakreflist"),
+    "slice": ("PySliceObject", "start stop step"),
+    "meth": ("PyMethodObject", "im_func im_self im_weakreflist vectorcall"),
+    "cfunc": ("PyCFunctionObject", "m_ml m_self m_module m_weakreflist vectorcall"),
+    "cell": ("PyCellObject", "ob_ref"),
+    "exc": ("PyBaseExceptionObject", "dict args notes traceback context cause suppress_context"),
+    "excGroup": ("PyBaseExceptionGroupObject", "msg excs"),
+    "excSyntax": ("PySyntaxErrorObject", "msg filename lineno offset end_lineno end_offset text print_file_and_line"),
+    "excImport": ("PyImportErrorObject", "msg name path name_from"),
+    "excUnicode": ("PyUnicodeErrorObject", "encoding object start end reason"),
+    "excExit": ("PySystemExitObject", "code"),
+    "excOS": ("PyOSErrorObject", "myerrno strerror filename filename2 written"),
+    "excStop": ("PyStopIterationObject", "value"),
+    "excName": ("PyNameErrorObject", "name"),
+    "excAttr": ("PyAttributeErrorObject", "obj name"),
+    "mdef": ("struct PyModuleDef", "m_base.m_init m_base.m_index m_base.m_copy m_name m_doc m_size m_methods m_slots m_traverse m_clear m_free"),
+    "ml": ("PyMethodDef", "ml_name ml_meth ml_flags ml_doc"),
+    "ts": ("PyThreadState", "prev next interp py_recursion_remaining py_recursion_limit c_recursion_remaining recursion_headroom tracing cframe "
+           "c_profilefunc c_tracefunc current_exception exc_info dict gilstate_counter async_exc thread_id native_thread_id context id exc_state root_cframe"),
+    "errStack": ("_PyErr_StackItem", "exc_value previous_item"),
+    "parser": ("_PyArg_Parser", "initialized format keywords fname custom_msg pos min max kwtuple next"),
+    "buf": ("Py_buffer", "buf obj len itemsize readonly ndim format shape strides suboffsets internal"),
+}
+c = '#include <stddef.h>\n#include <stdio.h>\n#include <Python.h>\n#include <frameobject.h>\nint main(void){\n'
+for p, (t, fs) in STRUCTS.items():
+    c += f'printf("{p}Size %zu\\n", sizeof({t}));\n'
+    for f in fs.split():
+        c += f'printf("{p}.{f.split(".")[-1]} %zu\\n", offsetof({t}, {f}));\n'
+c += "}\n"
+with tempfile.TemporaryDirectory() as d:
+    open(d + "/a.c", "w").write(c)
+    subprocess.run(["gcc", *("-I" + i for i in inc), d + "/a.c", "-o", d + "/a"], check=True)
+    out = subprocess.run([d + "/a"], capture_output=True, text=True, check=True).stdout
+size = {}
+print('''/- Written by `tools/capi_data.py` from CPython 3.12's headers: do not edit.
+Offsets of the fields of its structures, and storage of the data symbols of its C API (filled by `Capi/Core.lean`). -/
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+
+namespace Off''')
+for l in out.splitlines():
+    n, v = l.split()
+    size[n] = int(v)
+    if not n.endswith("Size"):
+        print(f"abbrev {n} : USize := {v}")
+print("end Off")
+for n, v in size.items():
+    if n.endswith("Size"):
+        print(f"abbrev {n} : USize := {v}")
+
+
+def arr(name, l):
+    lines, line = [], "  "
+    for x in l:
+        if len(line) > 140:
+            lines.append(line.rstrip())
+            line = "  "
+        line += f'"{x}", '
+    print(f"def {name} : Array String := #[\n" + "\n".join(lines + [line.rstrip(", ")]) + "]")
+
+
+print("\n/-- Static types. -/")
+arr("typeSymbols", types)
+print("/-- Variables that point to the exception classes. -/")
+arr("excSymbols", excs)
+PREFIX = 48
+INTS = ("Py_BytesWarningFlag Py_DebugFlag Py_DontWriteBytecodeFlag Py_FrozenFlag Py_HasFileSystemDefaultEncoding Py_HashRandomizationFlag "
+        "Py_IgnoreEnvironmentFlag Py_InspectFlag Py_InteractiveFlag Py_IsolatedFlag Py_NoSiteFlag Py_NoUserSiteDirectory Py_OptimizeFlag Py_QuietFlag "
+        "Py_UTF8Mode Py_UnbufferedStdioFlag Py_VerboseFlag _Py_HashSecret_Initialized")
+WORDS = ("PyStructSequence_UnnamedField Py_FileSystemDefaultEncodeErrors Py_FileSystemDefaultEncoding Py_hexdigits PyImport_FrozenModules Py_Version "
+         "PyImport_Inittab PyOS_InputHook PyOS_ReadlineFunctionPointer _PyOS_ReadlineTState")
+# names, bytes, bytes before, alignment
+groups = [(types, size["tySize"], PREFIX, 16), (excs, 8, 0, 8),
+          (["_Py_NoneStruct", "_Py_EllipsisObject", "_Py_NotImplementedStruct"], 16, PREFIX, 16), (["_Py_TrueStruct", "_Py_FalseStruct"], 32, PREFIX, 16),
+          (["_PyLean_ints"], 262 * (32 + PREFIX), 0, 16), (INTS.split(), 4, 0, 4), (WORDS.split(), 8, 0, 8),
+          (["_Py_ctype_table"], 1024, 0, 16), (["_Py_ctype_tolower", "_Py_ctype_toupper"], 256, 0, 16), (["_Py_SwappedOp", "_Py_HashSecret"], 24, 0, 8),
+          (["_Py_ascii_whitespace"], 128, 0, 16), (["_PyByteArray_empty_string"], 8, 0, 8)]
+asm = r".pushsection .bss\n.ifndef PyAsyncGen_Type\n"
+for names, n, before, align in groups:
+    asm += rf".irp s,{','.join(names)}\n.balign {align}\n.skip {before}\n.globl \\s\n.type \\s, @object\n.size \\s, {n}\n\\s: .skip {n}\n.endr\n"
+asm += r".endif\n.popsection\n"
+print("\n-- Room for a prefix stands before every object.")
+lean = asm.replace("\\", "\\\\")
+print(f'@[extern c inline "({{ __asm__(\\"{lean}\\"); lean_box(0); }})"]\nprivate opaque defineData (u : Unit) : BaseIO Unit')
+print("@[noinline] private def initData : BaseIO Unit := defineData ()\ninitialize initData\n\nend LeanPython.VM.Capi")

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Compile the extension modules of this directory with CPython 3.12's headers and compare what their programs print with CPython.
+# run.sh python3.12 [name ...]: the CPython that gives the headers and the expected output; LEANPYTHON: the interpreter (default: the built one).
+cd "$(dirname "$0")" || exit 2
+py=${1:?usage: run.sh python3.12 [name ...]}; shift
+lean=${LEANPYTHON:-$PWD/../../.lake/build/bin/leanPython}
+out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
+inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
+bad=0
+for c in ${@:-$(ls *.c | sed 's/\.c$//')}; do
+  c=${c%.c}
+  ${CC:-gcc} -shared -fPIC -w -I"$inc" "$c.c" -o "$out/$c.cpython-312-x86_64-linux-gnu.so" || { bad=1; continue; }
+  PYTHONPATH=$out "$py" "test_$c.py" > "$out/$c.want" 2>&1
+  PYTHONPATH=$out timeout 60 "$lean" "test_$c.py" > "$out/$c.got" 2>&1
+  if diff "$out/$c.want" "$out/$c.got"; then echo "ok $c"; else echo "FAILED $c"; bad=1; fi
+done
+exit $bad
