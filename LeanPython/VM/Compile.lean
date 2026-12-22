@@ -392,11 +392,11 @@ def attrPos (f p : Sp) (n : String) : Sp :=
   let w := n.utf8ByteSize
   if w ≤ f.ec then { p with l := f.el, c := f.ec - w } else { p with l := f.el }
 
-def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := do
+def mkCodeT (info : CodeInfo) (body : Thunk Block) : BaseIO Code := do
   let info := { info with simple := info.nkw == 0 && !info.hasVar && !info.hasKw && info.cells.isEmpty && info.caps.isEmpty && !info.coded }
-  let body := .pure body
   let r ← mkU (Code.mk info body .none)
   return .mk info body (← mkObj codeT (.opq r))
+def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := mkCodeT info (.pure body)
 
 /-- Run `x` in a new code object; returns it and its description. -/
 def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync isLambda : Bool) (x : CM Unit) : CM (Block × CUnit) := do

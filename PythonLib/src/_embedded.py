@@ -51,7 +51,10 @@ def _make(ext):
             return self._source()
 
         def get_code(self, fullname=None):
-            return compile(self._source(), self.path, "exec", dont_inherit=True)
+            code = _embed.code(_module_name(self.path), self.path, sys.flags.optimize)
+            if code is None:
+                self._source()
+            return code
 
         def source_to_code(self, data, path, *, _optimize=-1):
             return compile(data, path, "exec", dont_inherit=True, optimize=_optimize)
@@ -133,6 +136,36 @@ def _fix(name, module):
         module.__cached__ = spec.cached
 
 
+def _keep_trees(ext):
+    """Keep the compiled code that goes into `.pyc` files in a form of our own too, in the cache directory: it is much faster to read."""
+    timestamp_pyc = ext._code_to_timestamp_pyc
+    hash_pyc = ext._code_to_hash_pyc
+    compile_bytecode = ext._compile_bytecode
+
+    def _code_to_timestamp_pyc(code, mtime=0, source_size=0):
+        data = timestamp_pyc(code, mtime, source_size)
+        _embed.keep(code, data[:16])
+        return data
+
+    def _code_to_hash_pyc(code, source_hash, checked=True):
+        data = hash_pyc(code, source_hash, checked)
+        _embed.keep(code, data[:16])
+        return data
+
+    def _compile_bytecode(data, name=None, bytecode_path=None, source_path=None):
+        # `importlib` has checked the file, and gives a view of what follows its first 16 bytes
+        if type(data) is memoryview and type(data.obj) is bytes and type(source_path) is str and len(data) + 16 == len(data.obj):
+            code = _embed.find(source_path, data.obj[:16])
+            if code is not None:
+                ext._bootstrap._verbose_message("code object from {!r}", bytecode_path)
+                return code
+        return compile_bytecode(data, name, bytecode_path, source_path)
+
+    ext._code_to_timestamp_pyc = _code_to_timestamp_pyc
+    ext._code_to_hash_pyc = _code_to_hash_pyc
+    ext._compile_bytecode = _compile_bytecode
+
+
 def setup(boot, ext, old, root):
     global _root, _boot, _ext, EmbeddedLoader, EmbeddedFinder
     import _imp
@@ -142,6 +175,7 @@ def setup(boot, ext, old, root):
     sys.path_importer_cache = {}
     boot._install(sys, _imp)
     boot._install_external_importers()
+    _keep_trees(ext)
     EmbeddedLoader, EmbeddedFinder = _make(ext)
     sys.path_hooks.insert(0, EmbeddedFinder)
     for name in old + [__name__]:

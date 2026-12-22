@@ -216,8 +216,8 @@ inductive Block where
   | mk (ss : Array S) (pos : Array Nat) (susp : Bool)
 inductive Code where
   /-- `self` is the Python code object. The body is large and changes nothing for the garbage
-  collector (`Gc.lean`), which does not look into tasks. -/
-  | mk (info : CodeInfo) (body_ : Task Block) (self : Value)
+  collector (`Gc.lean`), which does not look into thunks. -/
+  | mk (info : CodeInfo) (body_ : Thunk Block) (self : Value)
 end
 
 instance : Inhabited E := ⟨.const .none⟩
@@ -228,6 +228,7 @@ instance : Inhabited Block := ⟨.mk #[] #[] false⟩
 instance : Inhabited Code := ⟨.mk default (.pure default) .none⟩
 @[inline] def Code.info : Code → CodeInfo | .mk i _ _ => i
 @[inline] def Code.body : Code → Block | .mk _ b _ => b.get
+@[inline] def Code.body_ : Code → Thunk Block | .mk _ b _ => b
 @[inline] def Code.self : Code → Value | .mk _ _ s => s
 @[inline] def Block.susp : Block → Bool | .mk _ _ b => b
 @[inline] def Block.size : Block → Nat | .mk ss _ _ => ss.size

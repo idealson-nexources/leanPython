@@ -4,13 +4,25 @@ set_option autoImplicit false
 
 namespace LeanPython.VM.Uni
 
+/-- `s.splitOn sep` for an ASCII character. -/
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); const char* e_ = p_ + lean_string_size(#1) - 1; \
+  lean_object* a_ = lean_mk_empty_array(); \
+  for (;;) { \
+    const char* q_ = (const char*)__builtin_memchr(p_, (int)#2, e_ - p_); \
+    a_ = lean_array_push(a_, lean_mk_string_from_bytes(p_, (q_ ? q_ : e_) - p_)); \
+    if (!q_) break; \
+    p_ = q_ + 1; } \
+  a_; })"]
+opaque pieces (s : @& String) (sep : UInt8) : Array String
+def split1 (s : String) (sep : Char) : List String := (pieces s sep.toNat.toUInt8).toList
+
 /-- Written by `tools/unicode_tables.py`. -/
 def raw : String := include_str "unicode.txt"
 
 initialize sections : Thunk (Std.HashMap String String) ← pure <| Thunk.mk fun _ => Id.run do
   let mut m := {}
   let mut name := ""
-  for l in raw.splitOn "\n" do
+  for l in split1 raw '\n' do
     if l.startsWith "@" && name.isEmpty then name := (l.drop 1).toString
     else if !name.isEmpty then
       m := m.insert name l
@@ -30,13 +42,13 @@ def hexNat (s : String) : Nat := s.foldl (fun a c => a * 16 + (if c.isDigit then
 def parseRanges (s : String) : Ranges := Id.run do
   let mut r : Ranges := {}
   let mut prev := 0
-  for e in s.splitOn " " do
+  for e in split1 s ' ' do
     if e.isEmpty then continue
-    let (k, v) := match e.splitOn ":" with
+    let (k, v) := match split1 e ':' with
       | [k] => (k, "")
       | k :: v => (k, ":".intercalate v)
       | [] => ("", "")
-    let (d, n) := match k.splitOn "+" with
+    let (d, n) := match split1 k '+' with
       | [d, n] => (hexNat d, hexNat n)
       | _ => (hexNat k, 0)
     let a := prev + d
@@ -102,7 +114,7 @@ def mapCase (t : Ranges) (c : Char) : String :=
   | some v =>
     if v.startsWith "+" then String.singleton (Char.ofNat (c.toNat + (v.drop 1).toNat?.getD 0))
     else if v.startsWith "-" then String.singleton (Char.ofNat (c.toNat - (v.drop 1).toNat?.getD 0))
-    else String.ofList ((v.splitOn ",").map fun h => Char.ofNat (hexNat h))
+    else String.ofList ((split1 v ',').map fun h => Char.ofNat (hexNat h))
 def sreLower (n : Nat) : Nat :=
   if n < 128 then (if 65 ≤ n && n ≤ 90 then n + 32 else n) else
   match tSreLower.get.get? n with
@@ -113,7 +125,7 @@ def sreLower (n : Nat) : Nat :=
 -- Names
 -- ============================================================
 
-initialize words : Thunk (Array String) ← pure <| Thunk.mk fun _ => (section_ "words").splitOn " " |>.toArray
+initialize words : Thunk (Array String) ← pure <| Thunk.mk fun _ => pieces (section_ "words") 32
 
 def digits91 : String := "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-./:;<=>?[]^_{|}~"
 initialize digitVals : Array Nat ← pure <| digits91.toList.zipIdx.foldl (fun a (c, i) => a.set! c.toNat i) (Array.replicate 128 0)
@@ -123,8 +135,8 @@ initialize names : Thunk (Array Nat × Array String) ← pure <| Thunk.mk fun _ 
   let mut cs := #[]
   let mut ns := #[]
   let mut next := 0
-  for e in (section_ "names").splitOn "\t" do
-    match e.splitOn " " with
+  for e in split1 (section_ "names") '\t' do
+    match split1 e ' ' with
     | [d, n] =>
       let c := next + hexNat d
       next := c + 1
@@ -173,8 +185,8 @@ def mkByName (_ : Unit) : Std.HashMap String Nat := Id.run do
   return m
 initialize byName : Thunk (Std.HashMap String Nat) ← pure (Thunk.mk mkByName)
 def pairs (sec : String) : Std.HashMap String String :=
-  ((section_ sec).splitOn "\t").foldl (fun m e => match e.splitOn "=" with
-    | [cs, n] => m.insert n (String.ofList ((cs.splitOn " ").map fun h => Char.ofNat (hexNat h)))
+  (split1 (section_ sec) '\t').foldl (fun m e => match split1 e '=' with
+    | [cs, n] => m.insert n (String.ofList ((split1 cs ' ').map fun h => Char.ofNat (hexNat h)))
     | _ => m) {}
 initialize aliases : Thunk (Std.HashMap String String) ← pure (Thunk.mk fun _ => pairs "aliases")
 initialize sequences : Thunk (Std.HashMap String String) ← pure (Thunk.mk fun _ => pairs "sequences")
@@ -224,7 +236,7 @@ initialize decompMap : Thunk (Std.HashMap Nat (Bool × Array Nat)) ← pure <| T
   let mut m : Std.HashMap Nat (Bool × Array Nat) := Std.HashMap.emptyWithCapacity 6000
   for i in [0:r.lo.size] do
     let v := r.val[i]!
-    let parts := (v.toLower.splitOn ",")
+    let parts := (split1 v.toLower ',')
     let compat := v.startsWith "<"
     let cs := ((if compat then parts.drop 1 else parts).map hexNat).toArray
     for c in [r.lo[i]!:r.hi[i]! + 1] do m := m.insert c (compat, cs)

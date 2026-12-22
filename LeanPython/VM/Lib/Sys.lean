@@ -361,8 +361,8 @@ def initSys (path : Array String) : M Unit := do
     ("platlibdir", .str "lib"), ("_stdlib_dir", .str stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
     ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),
     ("_git", .tuple #[.str "LeanPython", .str "", .str ""]),
-    -- a compiled file holds its source and spares nothing
-    ("dont_write_bytecode", .bool true), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
+    -- no `.pyc` files while one works on the library
+    ("dont_write_bytecode", .bool (cf.dontWrite || dirs != [""])), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
     ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (cf.xopts.foldl (fun d (k, v) => d.setStr k (match v with | some v => .str v | none => .bool true)) Dict.empty)),
     ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (.str n)) PSet.empty))),
     ("builtin_module_names", .tuple (((← natives.get).toArray.map (·.1) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),

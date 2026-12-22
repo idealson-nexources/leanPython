@@ -481,6 +481,33 @@ def initMarshal : BaseIO Unit := do
         if !(← embedded.get).contains n then return .none
         return .bool ((← libPackages.get).contains n),
       ← f "source" "name, /" fun a => do match (← embedded.get)[str a[0]!]? with | some s => return .str s | none => return .none,
+      ← f "code" "name, path, optimize, /" fun a => do
+        let some s := (← embedded.get)[str a[0]!]? | return .none
+        return (← libCode s (str a[1]!) (← index a[2]!).toNat).self,
+      -- compiled code as `Tree.lean` keeps it, for the `.pyc` file that begins with the bytes `head`
+      ← f "keep" "code, head, /" fun a => do
+        let some h ← bytesOf? a[1]! | return .none
+        if isCode a[0]! then if ← writesPyc then Tree.keep (← codeOf a[0]!) h
+        return .none,
+      ← f "find" "path, head, /" fun a => do
+        let some h ← bytesOf? a[1]! | return .none
+        let file := str a[0]!
+        let level ← optLevel.get
+        if let some c ← Tree.find file level h then return c.self
+        -- compile it once more to have the tree next time; one that is not checked may differ from its source
+        if h.size != 16 || h.extract 4 8 != ⟨#[0, 0, 0, 0]⟩ || !(← writesPyc) then return .none
+        let some dir ← Tree.getCacheDir | return .none
+        if !(← Tree.canStore dir) then return .none
+        let .ok b ← (IO.FS.readBinFile (System.FilePath.mk file)).toBaseIO | return .none
+        let c ← parseCode (← (← decodeHook.get) b file false) file .exec { file := "", optimize := level }
+        Tree.keep c h
+        return c.self,
+      -- for tests: a code object written and read again, `None` if it cannot be written; whether that changes nothing
+      ← f "round" "code, /" fun a => do
+        let c ← codeOf a[0]!
+        let some b ← Tree.encode c true 5 | return .none
+        let some d ← Tree.decode b none c.info.file 5 | return .bool false
+        return .tuple #[d.self, .bool ((← Tree.encode d true 5) == some b), .int b.size],
       ← f "names" "" fun _ => do
         let lib ← embedded.get
         mkList (lib.toArray.map fun x => .str x.1)]
@@ -498,7 +525,7 @@ def initMarshal : BaseIO Unit := do
       throw (← mkExcF (excT "ImportError") #[.str m] (Dict.ofStrs [("msg", .str m), ("name", .str n)]))
     let code (x : String × String × String) : M Value := do
       let src := (← embedded.get)[x.2.1]?.getD ""
-      return (← parseCode (if x.2.1.isEmpty then "initialized = True\nprint(\"Hello world!\")\n" else src)
+      return (← libCode (if x.2.1.isEmpty then "initialized = True\nprint(\"Hello world!\")\n" else src)
         s!"<frozen {if x.2.2.isEmpty then x.1 else if x.2.2.startsWith "<" then (x.2.2.drop 1).toString else x.2.2}>").self
     let builtinMod (n : String) : M Value := do
       match n with
@@ -580,6 +607,8 @@ def initMarshal : BaseIO Unit := do
         let some b ← bytesOf? a[1]! | typeError s!"a bytes-like object is required, not '{← typeName a[1]!}'"
         return .bytes (Ffi.leBytes (sip13 (UInt64.ofInt (← index a[0]!)) 0 b).toNat 8)]
 
-initialize initMarshal
+initialize
+  initMarshal
+  pycHooks.set (some { loads := mloadBytes, dumps := fun v => return (← mdump {} v).out })
 
 end LeanPython.VM

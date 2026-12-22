@@ -1,5 +1,6 @@
 /- The interpreter proper: expressions, statements, function calls, generators, imports. -/
 import LeanPython.VM.Compile
+import LeanPython.VM.Tree
 import LeanPython.VM.Monitor
 import LeanPython.VM.Parse
 import LeanPython.VM.Grammar
@@ -3222,6 +3223,13 @@ def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : Origin :=
 def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "", optimize := 0 }) : M Code := do
   compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (originOf src mode opts) }
 
+/-- May compiled code be written? -/
+def writesPyc : M Bool := do return !(← truthy ((← rdDict sysD).getStr? "dont_write_bytecode" |>.getD .none))
+
+/-- Code of a module of the library, from the cache of compiled code if it is there. -/
+def libCode (src file : String) (optimize : Nat := 0) : M Code :=
+  Tree.cached src file optimize writesPyc (parseCode src file .exec { file := "", optimize })
+
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do
   let locals ← mkLocals code.info #[] caps
@@ -3324,6 +3332,79 @@ def importWarm (boot : Value) (name : String) : M Value := do
   try callMeth boot "_find_and_load" #[.str name, (← rdDict builtinsD).getStr? "__import__" |>.getD .none]
   catch e => trimImport e; throw e
 
+/-- `marshal.loads` and `marshal.dumps`. -/
+structure PycHooks where
+  loads : ByteArray → M Value
+  dumps : Value → M ByteArray
+initialize pycHooks : Cell (Option PycHooks) ← mkCell none
+/-- Give the second file the rights of the first. -/
+initialize likeHook : Cell (String → String → M Unit) ← mkCell fun _ _ => pure ()
+
+/-- `-O` level. -/
+initialize optLevel : Cell Nat ← mkCell 0
+
+/-- Place of the compiled form of a source, and the 16 bytes that begin it: magic number, flags, time, size. -/
+def cachePlace (path : String) : M (Option (String × ByteArray)) := do
+  if (← pycHooks.get).isNone || !path.endsWith ".py" then return none
+  let .ok m ← (System.FilePath.metadata path).toBaseIO | return none
+  let d ← rdDict sysD
+  let tag ← match d.getStr? "implementation" with
+    | some i => do if let some (.str t) := ← tryAttr i "cache_tag" then pure t else return none
+    | none => return none
+  let parts := path.splitOn "/"
+  let dir := "/".intercalate parts.dropLast
+  let dir := match d.getStr? "pycache_prefix" with
+    | some (.str p) => p ++ dir
+    | _ => dir ++ "/__pycache__"
+  let n ← optLevel.get
+  let opt := if n > 0 then s!".opt-{n}" else ""
+  let le (n : Nat) : ByteArray := ⟨#[n.toUInt8, (n / 256).toUInt8, (n / 65536).toUInt8, (n / 16777216).toUInt8]⟩
+  return some (s!"{dir}/{(parts.getLast!.dropEnd 3).toString}.{tag}{opt}.pyc",
+    ⟨#[0xCB, 0x0D, 0x0D, 0x0A]⟩ ++ le 0 ++ le (m.modified.sec % 4294967296).toNat ++ le (m.byteSize.toNat % 4294967296))
+
+inductive Pyc where
+  | code (c : Code)
+  | none
+  /-- Checked by its contents, or made for another file: for `importlib`. -/
+  | other
+
+/-- Compiled form of the source `path`, whose version `head` tells: from the file `place`, or the tree that belongs to it. -/
+def readPyc (path place : String) (head : ByteArray) : M Pyc := do
+  let b := match ← (IO.FS.readBinFile place).toBaseIO with | .ok b => b | .error _ => .empty
+  if b.size ≥ 16 && b.extract 0 4 == head.extract 0 4 then
+    if b.extract 4 8 != head.extract 4 8 then return .other
+    if b.extract 8 16 != head.extract 8 16 then return .none
+  else if ← writesPyc then return .none
+  if let some c ← Tree.find path (← optLevel.get) head then return .code c
+  if b.size < 16 || b.extract 0 4 != head.extract 0 4 then return .none
+  -- compile once more to have the tree next time
+  if ← writesPyc then if let some dir ← Tree.getCacheDir then if ← Tree.canStore dir then return .none
+  let some h ← pycHooks.get | return .none
+  match ← (h.loads (b.extract 16 b.size)).toBaseIO with
+  | .ok (.obj _ _ (.opq u)) =>
+    let c ← (u.ref Code).get
+    if c.info.file == path then return .code c else return .other
+  | _ => return .other
+
+/-- Keep the compiled form of a source. A place that cannot be written is no error. -/
+def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
+  try Tree.keep c head catch _ => pure ()
+  let some h ← pycHooks.get | return
+  -- written already, for a tree that was missing
+  if let .ok b ← (IO.FS.readBinFile place).toBaseIO then if b.extract 0 16 == head then return
+  let tmp := s!"{place}.{← IO.Process.getPID}"
+  let act : IO Unit := do
+    IO.FS.createDirAll ("/".intercalate (place.splitOn "/").dropLast)
+    IO.FS.writeBinFile tmp .empty
+  if (← act.toBaseIO) matches .error _ then return
+  let done ← try
+    let b := head ++ (← h.dumps c.self)
+    let .ok _ ← (IO.FS.writeBinFile tmp b).toBaseIO | pure false
+    (← likeHook.get) path tmp
+    pure ((← (IO.FS.rename tmp place).toBaseIO) matches .ok _)
+  catch _ => pure false
+  if !done then discard <| (IO.FS.removeFile tmp).toBaseIO
+
 partial def importModule (name : String) : M Value := do
   if name.isEmpty then valueError "Empty module name"
   let boot ← warmMod.get
@@ -3386,22 +3467,44 @@ partial def importModule (name : String) : M Value := do
       let path := if dir.isEmpty then cwd ++ (path.drop 1).toString else path
       let d ← newModule name (some path) pkg
       if pkg then modDict d (·.setStr "__path__" (← mkList #[.str (path.dropEnd 12).toString]))
-      let src ← match ← embeddedIn dir parts.getLast! with
+      let ours ← embeddedIn dir parts.getLast!
+      if ours.isNone then
+        if let some (place, head) ← cachePlace path then
+          modDict d (·.setStr "__cached__" (.str place))
+          match ← readPyc path place head with
+          | .code c => return ← finish (← run d (pure c))
+          | .other =>
+            (← warmHook.get)
+            return ← importModule name
+          | .none =>
+            audit "open" #[.str path, .str "r", .int 524288]
+            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+            return ← finish (← run d do
+              let c ← compiled src path
+              if ← writesPyc then writePyc c path place head
+              return c)
+      let src ← match ours with
         | some n => pure ((← embedded.get)[n]?.getD "")
         | none => do
           audit "open" #[.str path, .str "r", .int 524288]
           (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
-      load d src path
+      run d (if ours.isSome then (do libCode src path (← optLevel.get)) else compiled src path)
     | none =>
       if spaces.isEmpty then notFoundErr name
       -- a namespace package needs the real thing
       (← warmHook.get)
       return ← importModule name
-  if !parent.isEmpty then
-    if let some p := (← rdDict sysModules).getStr? parent then setattr p parts.getLast! m
-  return m
+  finish m
 where
-  load (d : U) (src : String) (file : String) : M Value := do
+  finish (m : Value) : M Value := do
+    let parts := name.splitOn "."
+    if parts.length > 1 then
+      if let some p := (← rdDict sysModules).getStr? (".".intercalate parts.dropLast) then setattr p parts.getLast! m
+    return m
+  compiled (src file : String) : M Code := do
+    if ← audited.get then audit "compile" #[.bytes src.toUTF8, .str file]
+    parseCode src file .exec { file := "", optimize := ← optLevel.get }
+  run (d : U) (get : M Code) : M Value := do
     let m ← mkModule d
     modDict sysModules (·.setStr name m)
     modDict d (·.setStr "__builtins__" (.dict builtinsD))
@@ -3409,8 +3512,7 @@ where
     curExc.set .none
     importing.modify (name :: ·)
     try
-      if ← audited.get then audit "compile" #[.bytes src.toUTF8, .str file]
-      let c ← parseCode src file
+      let c ← get
       audit "exec" #[c.self]
       discard <| runModule c d
     catch e =>
@@ -3430,7 +3532,7 @@ def loadBoot (name src : String) : M Value := do
   modDict d (·.setStr "__origname__" (.str src))
   modDict d (·.setStr "__builtins__" (.module builtinsD))
   modDict sysModules (·.setStr name (.module d))
-  discard <| runModule (← parseCode s s!"<frozen {src}>") d
+  discard <| runModule (← libCode s s!"<frozen {src}>") d
   return .module d
 
 /-- Hand imports over to CPython's `importlib`. -/

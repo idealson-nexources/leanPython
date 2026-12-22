@@ -19,9 +19,9 @@ def defaultRepr (v : Value) : M String := do
 def docsText : String := include_str "docs.txt"
 def mkDocs (_ : Unit) : Std.HashMap String (String × String) := Id.run do
   let mut m : Std.HashMap String (String × String) := {}
-  for e in docsText.splitOn "\x01" do
-    match e.splitOn "\x02" with
-    | [k, s, d] => m := m.insert k (s, d)
+  for e in Uni.pieces docsText 1 do
+    match Uni.pieces e 2 with
+    | #[k, s, d] => m := m.insert k (s, d)
     | _ => pure ()
   return m
 initialize docs : Thunk (Std.HashMap String (String × String)) ← pure (Thunk.mk mkDocs)
@@ -51,7 +51,7 @@ def builtinHere (n : String) : M Value := do
 
 def codeOf (v : Value) : M Code := do
   match v with
-  | .obj c _ (.opq u) => if isCls c codeT then do let k ← (u.ref Code).get; return .mk k.info (.pure k.body) v else typeError "expected a code object"
+  | .obj c _ (.opq u) => if isCls c codeT then do let k ← (u.ref Code).get; return .mk k.info k.body_ v else typeError "expected a code object"
   | _ => typeError s!"expected a code object, got {← typeName v}"
 
 /-- `copyreg._slotnames`, `copyreg.__newobj__`… -/
@@ -603,7 +603,7 @@ def initFuncs : BaseIO Unit := do
     audit "function.__new__" #[argOr a kw 1 "code" .none]
     (← globalsHook.get) (argOr a kw 2 "globals" .none)
     let c0 ← (cu.ref Code).get
-    let code := Code.mk c0.info (.pure c0.body) (argOr a kw 1 "code" .none)
+    let code := Code.mk c0.info c0.body_ (argOr a kw 1 "code" .none)
     let i := code.info
     let name ← match argOr a kw 3 "name" .none with
       | .none => pure i.name
@@ -646,7 +646,7 @@ def initFuncs : BaseIO Unit := do
     let d ← (r.ref FuncData).get
     if c.info.caps.size != d.caps.size then
       valueError s!"{d.name}() requires a code object with {d.caps.size} free vars, not {c.info.caps.size}"
-    upd r ({ · with code := .mk c.info (.pure c.body) x }))
+    upd r ({ · with code := .mk c.info c.body_ x }))
   getF "__globals__" (fun d => return .dict d.globals) none true
   getF "__builtins__" (fun d => return .dict d.builtins) none true
   getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)) none true

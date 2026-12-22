@@ -7,8 +7,6 @@ open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 /-- Output collected instead of being printed (see `interpret`). -/
 initialize capture : Cell (Option (Array String)) ← mkCell none
-/-- `-O` level. -/
-initialize optLevel : Cell Nat ← mkCell 0
 
 /-- `write` of an unmodified text stream; false if the object is something else. -/
 initialize stdWrite : Cell (Value → String → M Bool) ← mkCell fun _ _ => pure false

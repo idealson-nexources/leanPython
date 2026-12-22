@@ -986,6 +986,10 @@ where
       return leBytes s.toInt64.toInt 8 ++ leBytes ns.toInt64.toInt 8
     | _ => return leBytes (← index v) 8 ++ leBytes 0 8
 
-initialize initPosix
+initialize
+  initPosix
+  likeHook.set fun src file => do
+    let some s ← statRaw (-100) src.toUTF8 0 | return
+    discard <| c? "chmod" #[z file.toUTF8, .i ((statMode s ||| 0o200) &&& 0o777 : Nat)]
 
 end LeanPython.VM

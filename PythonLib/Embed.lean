@@ -1,8 +1,12 @@
 /- Elaborator that reads the Python sources of the standard library at compile time. -/
 import Lean
+import PythonLib.Start
 set_option autoImplicit false
+-- nothing of this file is wanted when the interpreter starts
+set_option compiler.extract_closed false
 
 namespace PythonLib
+
 open Lean Elab Term Meta
 
 /-- Module name of a library file: `os/path.py` is `os.path`, `os/__init__.py` is `os`. -/
@@ -41,5 +45,12 @@ elab "python_data% " dir:str : term => do
   let here := (System.FilePath.mk (← getFileName)).parent.getD "."
   let entries ← (← readData (here / dir.getString).toString).mapM fun (n, s) => mkAppM ``Prod.mk #[mkStrLit n, mkStrLit s]
   mkArrayLit (← mkAppM ``Prod #[mkConst ``String, mkConst ``String]) entries.toList
+
+/-- `files_hash% "a" "b"`: hash of the contents of these files, relative to the file that asks. -/
+elab "files_hash% " files:str* : term => do
+  let here := (System.FilePath.mk (← getFileName)).parent.getD "."
+  let mut h : UInt64 := 7
+  for f in files do h := mixHash h (hash (← IO.FS.readFile (here / f.getString)))
+  return mkRawNatLit h.toNat
 
 end PythonLib

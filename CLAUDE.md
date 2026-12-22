@@ -15,6 +15,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
   `leanPython -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec/types']))"`
   (with `LEAN_ENV=test` in the environment)
 - `export LEANPYTHON_LIB=$PWD/PythonLib/src:$PWD/PythonLib/cpython` — use the Python library from disk, to test edits there without rebuilding
+- Compiled code is kept in `~/.cache/leanpython` (`LEANPYTHON_CACHE=<dir>` moves it, `LEANPYTHON_CACHE=` turns it off; `-B` writes nothing)
 - `LAKE_ARTIFACT_CACHE=true LAKE_CACHE_DIR=<dir> lake build` — share build results between several worktrees
 
 ## Project Structure
@@ -27,6 +28,7 @@ LeanPython/
     Grammar.lean, python.gram — CPython's grammar, run only to find the message of a syntax error
     Symtab.lean      — symbol tables (port of symtable.c); Unparse.lean — ast_unparse.c
     Code.lean        — intermediate representation (IR); Compile.lean — tree → IR
+    Tree.lean        — compiled code as bytes, and the cache directory that keeps it
     Obj.lean         — interpreter state, built-in classes, exceptions, attribute access, calls, class creation, weak references
     Gc.lean          — cyclic garbage collector
     Ops.lean         — operators, protocols (iteration, hashing, comparison), repr/str
@@ -46,7 +48,7 @@ LeanPython/
   Interpreter.lean, Interpreter/Core.lean — entry points: interpret (from Lean), runProgram (from the CLI)
   Lexer/, Parser/, AST/ — first lexer and parser, kept for their tests; the VM only uses `AST/Types`
   Interpreter/{Eval,Types}.lean, Runtime/, Stdlib/ — former engine, no longer imported by anything (kept on purpose)
-PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time
+PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time (`Start.lean`: keeps the Lean compiler out of the executable)
 PythonLib/cpython/   — the pure Python part of CPython 3.12.16's `Lib`, unmodified: do not edit
 PythonLib/src/       — searched first: replacements of third-party packages, helpers (`_excprint`, `_repl`, `_embedded`)
 PythonLib/src/_dev/  — headers and build variables for extension modules, made by `tools/dev_files.py`: do not edit `files/`
