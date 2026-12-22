@@ -648,6 +648,9 @@ partial def next? (it : Value) : M (Option Value) := do
       let some x ← next? it | return
       if !(← f x) then return
 
+/-- Refuse sizes that no memory holds. -/
+def sizeOk (n : Nat) : M Unit := do if n > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
+
 /-- All items of an iterable. -/
 def toArr (v : Value) : M (Array Value) := do
   match v with
@@ -658,7 +661,9 @@ def toArr (v : Value) : M (Array Value) := do
     let d ← rdDict r
     return if k == 0 then d.keys else if k == 1 then d.values else d.items.map fun (k, v) => .tuple #[k, v]
   | .set r | .fset r => return (← rdSet r).elems
-  | .range a b s => return (Array.range (rangeLen a b s)).map fun (i : Nat) => .int (a + s * (i : Int))
+  | .range a b s =>
+    sizeOk (rangeLen a b s)
+    return (Array.range (rangeLen a b s)).map fun (i : Nat) => .int (a + s * (i : Int))
   | _ =>
     let it ← getIter v
     let mut out := #[]
@@ -1154,7 +1159,10 @@ def formatV (v : Value) (spec : String) : M String := do
       | r => typeError s!"__format__ must return a str, not {← typeName r}"
   if spec.isEmpty then return ← strV v
   let tn ← typeName v
-  let get (d : Char) : M Spec := liftE (parseSpec spec tn d)
+  let get (d : Char) : M Spec := do
+    let sp ← liftE (parseSpec spec tn d)
+    sizeOk sp.width
+    return sp
   let num (r : Except String String) : M String := match r with
     | .error m => if m.startsWith "\x00" then raise "OverflowError" (m.drop 1).toString else valueError m
     | .ok t => return t

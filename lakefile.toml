@@ -10,7 +10,7 @@ precompileModules = true
 # Standard library modules written in Python, embedded at compile time.
 [[input_dir]]
 name = "pythonSources"
-path = "PythonLib/src"
+path = "PythonLib"
 filter = { path = { endsWith = ".py" } }
 text = true
 

@@ -2061,7 +2061,7 @@ def isFile (p : System.FilePath) : BaseIO Bool := do
   | .error _ => return false
 
 /-- Directory name standing for the embedded library in `sys.path`. -/
-initialize libRoot : Cell String ← mkCell "<lib>"
+initialize libRoot : Cell String ← mkCell "/leanpython/lib/python3.12"
 
 /-- Embedded module that a name below directory `dir` stands for. -/
 def embeddedIn (dir name : String) : BaseIO (Option String) := do

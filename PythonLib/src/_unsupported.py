@@ -10,7 +10,7 @@ def unavailable(name, exc=NotImplementedError):
 
 
 def unavailable_class(name, bases=(), **ns):
-    def __init__(self, *args, **kwargs):
+    def __new__(cls, *args, **kwargs):
         raise NotImplementedError(f"{name} is not available in LeanPython")
     short = name.rpartition(".")[2]
-    return type(short, bases, {"__init__": __init__, "__module__": name.rpartition(".")[0], **ns})
+    return type(short, bases, {"__new__": __new__, "__module__": name.rpartition(".")[0], **ns})

@@ -385,7 +385,7 @@ def _gen(t, cfg, ns, skip=None):
     if t is None:
         return {"type": "none"}
     if isinstance(t, (str, _t.ForwardRef)):
-        return _gen(_t._eval_type(t, ns.get("g", {}), ns.get("l", {})), cfg, ns)
+        return _gen(_eval_ann(t, ns.get("g", {}), ns.get("l", {})), cfg, ns)
     if isinstance(t, _t._AnnotatedAlias):
         base = t.__origin__
         fn = lambda src: _gen(src, cfg, ns)
@@ -400,7 +400,7 @@ def _gen(t, cfg, ns, skip=None):
             else:
                 fn = (lambda f, m: lambda src: _apply_meta(f(src), m))(fn, m)
         return fn(base)
-    if isinstance(t, _t._UnionAlias):
+    if isinstance(t, (_t._UnionGenericAlias, _types.UnionType)):
         args = t.__args__
         rest = [a for a in args if a is not type(None)]
         if len(rest) == 1:
@@ -419,8 +419,10 @@ def _gen(t, cfg, ns, skip=None):
         return _gen(t.__bound__, cfg, ns) if t.__bound__ is not None else _gen(_t.Union[t.__constraints__], cfg, ns) if t.__constraints__ else {"type": "any"}
     if isinstance(t, _t.NewType):
         return _gen(t.__supertype__, cfg, ns)
-    if isinstance(t, _types.GenericAlias):
+    if isinstance(t, _ALIAS):
         return _gen_alias(t, cfg, ns)
+    if isinstance(t, _t._SpecialGenericAlias):
+        return _gen(t.__origin__, cfg, ns)
     if isinstance(t, _t._SpecialForm):
         return {"type": "any"}
     if not isinstance(t, type):
@@ -486,7 +488,7 @@ def _gen_alias(t, cfg, ns):
             return {"type": "literal", "expected": list(args)}
         return g(args[0])
     if isinstance(o, _t.TypeAliasType):
-        return g(_t._replace(o.__value__, dict(zip(o.__type_params__, args))))
+        return g(_subst(o.__value__, dict(zip(o.__type_params__, args))))
     if not args:
         return g(o)
     if o in (list, set, frozenset, _abc.Sequence, _abc.MutableSequence, _abc.Iterable, _abc.Collection, _abc.Set, _abc.MutableSet):
@@ -638,9 +640,8 @@ class ModelMetaclass(_ABCMeta):
         cls.__pydantic_defaults__ = defaults
         cls.__pydantic_generic_metadata__ = generic or {"origin": None, "args": (), "parameters": getattr(cls, "__parameters__", ())}
         cls.__pydantic_complete__ = False
-        from _tools import frame
-        f = frame(1)
-        cls.__pydantic_ns__ = f[4] if f is not None and f[1] != "<module>" else {}
+        f = _sys._getframe(1)
+        cls.__pydantic_ns__ = f.f_locals if f.f_code.co_name != "<module>" else {}
         decos = {}
         for b in reversed(cls.__mro__[1:]):
             decos.update({k: v for k, v in b.__dict__.get("__pydantic_own_decorators__", {}).items()})
@@ -690,12 +691,30 @@ _CONFIG_KEYS = {"title", "str_to_lower", "str_to_upper", "str_strip_whitespace",
                 "use_attribute_docstrings", "validate_by_name", "validate_by_alias", "serialize_by_alias"}
 
 
+_ALIAS = (_t._GenericAlias, _types.GenericAlias)
+
+
+def _eval_ann(t, g, l):
+    """Value of an annotation that may contain names in strings."""
+    return _t._eval_type(_t._type_convert(t), g, l)
+
+
+def _subst(t, m):
+    """`t` with its type variables replaced."""
+    if isinstance(t, _t.TypeVar):
+        return m.get(t, t)
+    ps = getattr(t, "__parameters__", ())
+    if isinstance(ps, tuple) and any(p in m for p in ps):
+        return t[tuple(m.get(p, p) for p in ps)]
+    return t
+
+
 def _is_classvar(t):
     if isinstance(t, str):
         return t.split("[")[0].split(".")[-1].strip() == "ClassVar"
     if isinstance(t, _t._AnnotatedAlias):
         t = t.__origin__
-    return t is _t.ClassVar or isinstance(t, _t._Alias) and t.__origin__ is _t.ClassVar
+    return t is _t.ClassVar or isinstance(t, _ALIAS) and t.__origin__ is _t.ClassVar
 
 
 def _own_annotations(cls):
@@ -730,11 +749,11 @@ def _complete(cls):
             continue
         if n.startswith("_") or n == "model_config":
             continue
-        t = _t._eval_type(_t._conv(t), g, l)
+        t = _eval_ann(t, g, l)
         if _is_classvar(t):
             cvars.add(n)
             continue
-        final = t is _t.Final or isinstance(t, _t._Alias) and t.__origin__ is _t.Final
+        final = t is _t.Final or isinstance(t, _ALIAS) and t.__origin__ is _t.Final
         if final and n in cls.__pydantic_defaults__:
             cvars.add(n)
             type.__setattr__(cls, n, cls.__pydantic_defaults__[n])
@@ -743,7 +762,7 @@ def _complete(cls):
     if meta["origin"] is not None:
         m = dict(zip(meta["origin"].__pydantic_generic_metadata__["parameters"], meta["args"]))
         for n, fi in list(fields.items()):
-            t = _t._replace(fi.annotation, m)
+            t = _subst(fi.annotation, m)
             if t is not fi.annotation:
                 import copy
                 fi = copy.copy(fi)
@@ -1040,7 +1059,7 @@ class BaseModel(metaclass=ModelMetaclass):
     def __class_getitem__(cls, params):
         if not isinstance(params, tuple):
             params = (params,)
-        params = tuple(map(_t._conv, params))
+        params = tuple(map(_t._type_convert, params))
         if cls is BaseModel:
             raise TypeError("Type parameters should be placed on typing.Generic, not BaseModel")
         ps = cls.__pydantic_generic_metadata__["parameters"]
@@ -1058,8 +1077,8 @@ class BaseModel(metaclass=ModelMetaclass):
         if r is None:
             name = f"{cls.__name__}[{', '.join(a.__name__ if isinstance(a, type) else _t._type_repr(a) for a in params)}]"
             r = type(cls)(name, (cls,), {"__module__": cls.__module__, "__qualname__": name, "__pydantic_generic_metadata__": {
-                "origin": cls, "args": params, "parameters": _t._params(params)}})
-            r.__parameters__ = _t._params(params)
+                "origin": cls, "args": params, "parameters": _t._collect_parameters(params)}})
+            r.__parameters__ = _t._collect_parameters(params)
             if key is not None:
                 _generic_cache[key] = r
         return r
@@ -1122,9 +1141,8 @@ class BaseModel(metaclass=ModelMetaclass):
     def model_rebuild(cls, *, force=False, raise_errors=True, _parent_namespace_depth=2, _types_namespace=None):
         if cls.__pydantic_complete__ and not force:
             return None
-        from _tools import frame
-        f = frame(1)
-        cls.__pydantic_ns__ = {**cls.__pydantic_ns__, **(f[4] if f else {}), **(_types_namespace or {})}
+        f = _sys._getframe(1)
+        cls.__pydantic_ns__ = {**cls.__pydantic_ns__, **f.f_locals, **(_types_namespace or {})}
         try:
             _complete(cls)
         except NameError as e:
@@ -1385,10 +1403,9 @@ RootModel.__pydantic_generic_metadata__["parameters"] = (_T,)
 
 class TypeAdapter:
     def __init__(self, type, *, config=None, _parent_depth=2, module=None):
-        from _tools import frame
-        f = frame(1)
+        f = _sys._getframe(1)
         self._type = type
-        self.core_schema = _gen(type, config or {}, {"g": f[0] if f else {}, "l": f[4] if f else {}})
+        self.core_schema = _gen(type, config or {}, {"g": f.f_globals, "l": f.f_locals})
         self._v = _core.compile(self.core_schema, config or {})
         self._s = _core.serializer(self.core_schema) or _core.infer
         self._title = _core.label(self.core_schema)

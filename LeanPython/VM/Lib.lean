@@ -28,7 +28,7 @@ namespace LeanPython.VM
 initialize
   -- `LEANPYTHON_LIB` takes the library from directories (separated by `:`) instead, to work on it without rebuilding
   if (← IO.getEnv "LEANPYTHON_LIB").isNone then
-    let mods := PythonLib.sources
+    let mods := PythonLib.sources ++ PythonLib.cpythonSources
     let pkgs := mods.foldl (fun (s : Std.HashSet String) (n, _) => match (n.splitOn ".").dropLast with
       | [] => s
       | l => s.insert (".".intercalate l)) {}

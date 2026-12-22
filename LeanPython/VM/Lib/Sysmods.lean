@@ -633,8 +633,10 @@ where
         if i ≥ cs.size then break
         let c := cs[i]!
         if c == '{' || c == '}' then
-          if cs[i + 1]? == some c then lit := lit.push c; i := i + 2; field := false
+          if cs[i + 1]? == some c then
             -- a doubled brace ends the item
+            lit := lit.push c
+            i := i + 2
             break
           if c == '}' then valueError "Single '}' encountered in format string"
           if i + 1 ≥ cs.size then valueError "Single '{' encountered in format string"

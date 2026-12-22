@@ -1,10 +1,14 @@
-/- The part of the standard library that is written in Python, embedded in the executable. -/
+/- The part of the standard library that is written in Python, embedded in the executable.
+
+`PythonLib/cpython` is the library of CPython 3.12.16; `PythonLib/src` holds helpers of this interpreter
+and replacements of third-party packages, and comes first. -/
 import PythonLib.Embed
 set_option autoImplicit false
 
 namespace PythonLib
 
-/-- (module name, source) of every file below `PythonLib/src`. -/
+/-- (module name, source) of every file of the library. -/
 def sources : Array (String × String) := python_sources% "PythonLib/src"
+def cpythonSources : Array (String × String) := python_sources% "PythonLib/cpython"
 
 end PythonLib

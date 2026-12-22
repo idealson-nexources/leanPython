@@ -519,10 +519,13 @@ def initStr : BaseIO Unit := do
     regN strT n 1 2 fun a => do
       let f ← strArg (opt a 2 (.str " ")) "fill character"
       if f.length != 1 then typeError "The fill character must be exactly one character long"
-      return .str (padStr (← selfS a) (← index a[1]!).toNat f.toList.head! m)
+      let w := (← index a[1]!).toNat
+      sizeOk w
+      return .str (padStr (← selfS a) w f.toList.head! m)
   regN strT "zfill" 1 1 fun a => do
     let s ← selfS a
     let n := (← index a[1]!).toNat - s.length
+    sizeOk n
     return .str (if s.startsWith "-" || s.startsWith "+" then (s.take 1).toString ++ rep '0' n ++ (s.drop 1).toString else rep '0' n ++ s)
   regN strT "removeprefix" 1 1 fun a => do
     let s ← selfS a
@@ -534,6 +537,7 @@ def initStr : BaseIO Unit := do
     return .str (if s.endsWith p then (s.dropEnd p.length).toString else s)
   regN strT "expandtabs" 0 1 (names := ["tabsize"]) fun a => do
     let n := (← index (opt a 1 (.int 8))).toNat
+    if n > 0x1000000000 && (← selfS a).contains '\t' then raise "OverflowError" "new string is too long"
     return .str ((← selfS a).foldl (fun (s, c) ch =>
       if ch == '\t' then let k := if n == 0 then 0 else n - c % n; (s ++ rep ' ' k, c + k)
       else (s.push ch, if ch == '\n' || ch == '\r' then 0 else c + 1)) ("", 0)).1
