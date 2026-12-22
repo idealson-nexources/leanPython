@@ -12,6 +12,7 @@ import LeanPython.VM.Lib.Math
 import LeanPython.VM.Lib.Json
 import LeanPython.VM.Lib.Random
 import LeanPython.VM.Lib.Hashes
+import LeanPython.VM.Lib.Tokenize
 import PythonLib
 set_option autoImplicit false
 

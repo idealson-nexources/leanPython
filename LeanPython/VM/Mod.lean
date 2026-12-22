@@ -12,7 +12,7 @@ structure Sig where
   npos : Nat := 0
 deriving Inhabited
 
-/-- `"a, b=, /, c=, *, d="`: `=` marks optional parameters. -/
+/-- `"a, b=, /, c=, *, d="`: `=` marks optional parameters; a default after it is only for the reader. -/
 def parseSig (s : String) : Sig := Id.run do
   let mut r : Sig := {}
   let mut star := false
@@ -22,8 +22,7 @@ def parseSig (s : String) : Sig := Id.run do
     if p == "/" then r := { r with posonly := r.names.size }
     else if p == "*" then r := { r with npos := r.names.size }; star := true
     else
-      let o := p.endsWith "="
-      r := { r with names := r.names.push (if o then (p.dropEnd 1).toString else p), req := r.req.push !o }
+      r := { r with names := r.names.push ((p.splitOn "=").headD p), req := r.req.push !(p.contains '=') }
   if !star then r := { r with npos := r.names.size }
   return r
 

@@ -141,7 +141,7 @@ def verifyEnd (kind : String) (start j : Nat) : L Unit := do
   if isIdStart c && c.toNat < 128 then
     let (w, _) ← ident j
     if ["and", "else", "for", "if", "in", "is", "not", "or"].any (·.isPrefixOf w) && kind != "" then
-      modify fun s => { s with warns := s.warns.push ⟨s!"DeprecationWarning: invalid {kind} literal", ⟨s.line, start - s.bol, s.line, j - s.bol⟩⟩ }
+      modify fun s => { s with warns := s.warns.push ⟨s!"SyntaxWarning: invalid {kind} literal", ⟨s.line, start - s.bol, s.line, j - s.bol⟩⟩ }
     else failAt s!"invalid {kind} literal" (j - 1)
   else if c.toNat > 127 then discard <| ident j
 

@@ -351,6 +351,6 @@ initialize do
     ← fnS "binascii" "crc_hqx" "data, crc, /" fun a => do
       let b ← bytesArg a[0]!
       let c ← mask32 a[1]!
-      return .int (b.foldl (fun (c : UInt32) x => ((c * 256) &&& (0xFF00 : UInt32)) ^^^ hqxTab[((c >>> 8) ^^^ x.toUInt32).toNat]!) (c &&& 0xFFFF)).toNat]
+      return .int (b.foldl (fun (c : UInt32) x => ((c * (256 : UInt32)) &&& (0xFF00 : UInt32)) ^^^ hqxTab[((c >>> 8) ^^^ x.toUInt32).toNat]!) (c &&& (0xFFFF : UInt32))).toNat]
 
 end LeanPython.VM.RandomMod

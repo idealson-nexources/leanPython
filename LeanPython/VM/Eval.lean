@@ -1927,8 +1927,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     | .obj .. | .desc .. => bindC nw
     | f => pure f
   let o ← callKw nw (#[c] ++ args) kw
-  if !(← isSubclassRaw (typeOf o) c) then return o
-  match ← lookupMro (← typeOfM o) "__init__" with
+  let t ← typeOfM o
+  if !(← isSubclassRaw t c) then return o
+  match ← lookupMro t "__init__" with
   | none => pure ()
   | some f@(.func _) | some f@(.bi _ 1 _) | some f@(.bi _ 2 _) => finish (← callKw f (#[o] ++ args) kw)
   | some f => finish (← callKw (← bind f o c) args kw)
