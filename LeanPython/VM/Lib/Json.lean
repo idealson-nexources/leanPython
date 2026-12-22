@@ -183,8 +183,8 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
   | .str s => w (← str v s)
   | .int n => w (← reprV (.int n))
   | .float f => w (← flt f)
-  | .list l => recurse " while encoding a JSON object" do seq (← rdList l)
-  | .tuple l => recurse " while encoding a JSON object" (seq l)
+  | .list l => recurse " while encoding a JSON object" do seq (rdList l)
+  | .tuple l => recurse " while encoding a JSON object" (seq (pure l))
   | .dict d => recurse " while encoding a JSON object" do
     if (← rdDict d).items.isEmpty && !(v matches .obj ..) then return ← w "{}"
     marked v do
@@ -233,14 +233,17 @@ where
     setitem e.markers k v
     act
     delitem e.markers k
-  seq (xs : Array Value) : M Unit := do
-    if xs.isEmpty then return ← out.modify (· ++ "[]")
+  seq (items : BaseIO (Array Value)) : M Unit := do
+    if (← items).isEmpty then return ← out.modify (· ++ "[]")
     marked v do
       out.modify (· ++ "[")
-      let mut first := true
-      for x in xs do
-        if first then first := false else out.modify (· ++ e.itemSep)
+      -- `default` may change the list
+      let mut i := 0
+      repeat
+        let some x := (← items)[i]? | break
+        if i != 0 then out.modify (· ++ e.itemSep)
         encode e out x
+        i := i + 1
       out.modify (· ++ "]")
 
 initialize scannerT : Value ← mkCls "_json" "Scanner"

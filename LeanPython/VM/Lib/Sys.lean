@@ -305,6 +305,9 @@ def initSys (path : Array String) : M Unit := do
     if n == "settrace" then if let some f ← curFrame.get then modDict (← frameDict f) (·.setStr "$line" (.int (posLine (← curPos.get))))
     startTracing
     return .none
+  -- the library may be read from the disk
+  let dirs := ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":"
+  let stdlib := (← dirs.filterM fun (d : String) => (System.FilePath.mk d / "os.py").pathExists).head?.getD (← libRoot.get)
   let d := Dict.ofStrs [
     ("__name__", .str "sys"), ("__doc__", .str "This module provides access to some objects used or maintained by the\ninterpreter and to functions that interact strongly with the interpreter."),
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
@@ -312,7 +315,7 @@ def initSys (path : Array String) : M Unit := do
     ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
     ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str "linux"),
     ("executable", .str exe), ("_base_executable", .str baseExe), ("prefix", .str prefix_), ("base_prefix", .str prefix_), ("exec_prefix", .str prefix_), ("base_exec_prefix", .str prefix_),
-    ("platlibdir", .str "lib"), ("_stdlib_dir", .str (← libRoot.get)), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
+    ("platlibdir", .str "lib"), ("_stdlib_dir", .str stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
     ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),
     ("_git", .tuple #[.str "LeanPython", .str "", .str ""]), 
     -- a compiled file holds its source and spares nothing

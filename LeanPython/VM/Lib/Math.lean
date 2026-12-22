@@ -116,10 +116,90 @@ def remainder (x y : Float) : M Float := do
   if x.isInf then domain
   return x
 
-/-- Total of a run of float products in `sumprod`: exact, rounded at the end. -/
+/-- Shewchuk's exact sum: `p` holds non-overlapping partial sums in increasing order. -/
+def fsum (xs : Array Float) : M Float := do
+  let mut p : FloatArray := .empty
+  let mut n := 0
+  let mut special : Float := 0
+  let mut infs : Float := 0
+  for x0 in xs do
+    let mut x := x0
+    let mut i := 0
+    for j in [0:n] do
+      let mut y := p.get! j
+      if x.abs < y.abs then (x, y) := (y, x)
+      let hi := x + y
+      let lo := y - (hi - x)
+      if lo != 0 then
+        p := p.set! i lo
+        i := i + 1
+      x := hi
+    n := i
+    if x == 0 then pure ()
+    else if x.isFinite then
+      p := if n < p.size then p.set! n x else p.push x
+      n := n + 1
+    else
+      if x0.isFinite then raise "OverflowError" "intermediate overflow in fsum"
+      if x0.isInf then infs := infs + x0
+      special := special + x0
+      n := 0
+  if special != 0 then
+    if infs.isNaN then valueError "-inf + inf in fsum"
+    return special
+  if n == 0 then return 0
+  n := n - 1
+  let mut hi := p.get! n
+  let mut lo : Float := 0
+  while n > 0 do
+    let x := hi
+    n := n - 1
+    let y := p.get! n
+    hi := x + y
+    lo := y - (hi - x)
+    if lo != 0 then break
+  -- half-even rounding across several partial sums
+  if n > 0 && ((lo < 0 && p.get! (n - 1) < 0) || (lo > 0 && p.get! (n - 1) > 0)) then
+    let y := lo * 2
+    let x := hi + y
+    if y == x - hi then hi := x
+  return hi
+
+/-- `x * y` and what its rounding loses. -/
+def dlMul (x y : Float) : Float × Float :=
+  let z := x * y
+  let fair (a : Float) : Bool := let a := a.abs; 1e-140 < a && a < 1e140
+  if fair x && fair y then
+    let split (x : Float) : Float × Float := let t := x * 134217729.0; let hi := t - (t - x); (hi, x - hi)
+    let (xh, xl) := split x
+    let (yh, yl) := split y
+    let q := xh * yl + xl * yh
+    let p := xh * yh
+    let z := p + q
+    (z, p - z + q + xl * yl)
+  else if x == 0 || y == 0 then (z, 0) else if !z.isFinite then (z, nan) else
+    -- as `fma(x, y, -z)`
+    let (m1, e1) := signed x
+    let (m2, e2) := signed y
+    let (m, e) := signed z
+    (z, toF (exactSum #[(m1 * m2, e1 + e2), (-m, e)]))
+/-- Sum of floats with a precision about three times that of a float: high part, low part, rest. -/
 structure Run where
-  parts : Array (Int × Int) := #[]
+  hi : Float := 0
+  lo : Float := 0
+  tiny : Float := 0
   any : Bool := false
+def Run.add (r : Run) (x y : Float) : Run :=
+  let sum (a b : Float) : Float × Float := let x := a + b; let z := x - a; (x, (a - (x - z)) + (b - z))
+  let (ph, pl) := dlMul x y
+  let (sh, sl) := sum r.hi ph
+  let (r1h, r1l) := sum r.lo pl
+  let (r2h, r2l) := sum r1h sl
+  { hi := sh, lo := r2h, tiny := r.tiny + r1l + r2l, any := true }
+def Run.total (r : Run) : Float :=
+  let x := r.lo + r.hi
+  let z := x - r.lo
+  r.tiny + ((r.lo - (x - z)) + (r.hi - z)) + x
 
 partial def sumprod (p q : Value) : M Value := do
   let pi ← getIter p
@@ -147,19 +227,17 @@ partial def sumprod (p q : Value) : M Value := do
         ints := false
       if flt && ((x matches .float _) || (y matches .float _)) then
         if let (some u, some w) := (fl x, fl y) then
-          if u.isFinite && w.isFinite && (u * w).isFinite then
-            let (m1, e1) := signed u
-            let (m2, e2) := signed w
-            run := { parts := run.parts.push (m1 * m2, e1 + e2), any := true }
-            if run.parts.size > 64 then run := { run with parts := #[exactSum run.parts] }
+          let r := run.add u w
+          if r.hi.isFinite then
+            run := r
             continue
       if flt then
         flt := false
-        if run.any then total ← binop .add total (.float (toF (exactSum run.parts)))
+        if run.any then total ← binop .add total (.float run.total)
         run := {}
       total ← binop .add total (← binop .mult x y)
     else
-      if run.any then total ← binop .add total (.float (toF (exactSum run.parts)))
+      if run.any then total ← binop .add total (.float run.total)
       break
   return total
 
@@ -291,14 +369,7 @@ def initMath : BaseIO Unit := do
       for h : i in [0:p.size] do ds := ds.push ((← toFloat p[i]) - (← toFloat q[i]!))
       return .float (norm ds),
     ← fnS "math" "fsum" "seq, /" fun a => do
-      let xs ← (← toArr a[0]!).mapM toFloat
-      if xs.any (!·.isFinite) then
-        let r := (xs.filter (!·.isFinite)).foldl (· + ·) 0
-        if r.isNaN && !xs.any Float.isNaN then valueError "-inf + inf in fsum"
-        return .float r
-      let r := toF (exactSum (xs.map signed))
-      if r.isInf then raise "OverflowError" "intermediate overflow in fsum"
-      return .float r,
+      return .float (← fsum (← (← toArr a[0]!).mapM toFloat)),
     ← fnS "math" "sumprod" "p, q, /" fun a => sumprod a[0]! a[1]!,
     ← fnS "math" "prod" "iterable, /, *, start=1" fun a => do
       let mut r : Value := if a[1]! matches .unbound then .int 1 else a[1]!

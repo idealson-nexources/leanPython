@@ -336,12 +336,14 @@ def initMarshal : BaseIO Unit := do
       -- what the start needs stays when frozen modules are off
       if (← frozenOverride.get) < 0 && n != "_frozen_importlib" && n != "_frozen_importlib_external" && n != "zipimport" then return none
       match frozen.find? (·.1 == n) with
-      | some x => return if lib.contains x.2.1 then some x else none
+      | some x => return if x.2.1.isEmpty || lib.contains x.2.1 then some x else none
       | none => return none
     let err (n m : String) : M Value := do
       throw (← mkExcF (excT "ImportError") #[.str m] (Dict.ofStrs [("msg", .str m), ("name", .str n)]))
     let code (x : String × String × String) : M Value := do
-      return (← parseCode ((← embedded.get)[x.2.1]?.getD "") s!"<frozen {if x.2.2.startsWith "<" then (x.2.2.drop 1).toString else x.2.2}>").self
+      let src := (← embedded.get)[x.2.1]?.getD ""
+      return (← parseCode (if x.2.1.isEmpty then "initialized = True\nprint(\"Hello world!\")\n" else src)
+        s!"<frozen {if x.2.2.isEmpty then x.1 else if x.2.2.startsWith "<" then (x.2.2.drop 1).toString else x.2.2}>").self
     let builtinMod (n : String) : M Value := do
       match n with
       | "sys" => return .module sysD

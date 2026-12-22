@@ -92,7 +92,7 @@ def lowerAt (cs : Array Char) (i : Nat) : String :=
   if c.toNat < 128 then c.toLower.toString else
   if c.toNat != 0x3A3 then Uni.mapCase Uni.tLower.get c else
   let skip (c : Char) := Uni.tIgnorable.get.has c.toNat
-  let cased (c : Char) := Uni.tCased.get.has c.toNat
+  let cased (c : Char) := isLowerC c || isUpperC c || Uni.tCased.get.has c.toNat
   let before := ((cs.extract 0 i).toList.reverse.dropWhile skip).head?
   let after := ((cs.extract (i + 1) cs.size).toList.dropWhile skip).head?
   if before.any cased && !after.any cased then "\u03c2" else "\u03c3"
@@ -102,7 +102,7 @@ def lowerS (s : String) : String := if isAsciiS s then s.toLower else
   (List.range cs.size).foldl (fun a i => a ++ lowerAt cs i) ""
 
 def titleC (c : Char) : String := if c.toNat < 128 then c.toUpper.toString else Uni.mapCase Uni.tTitle.get c
-def isCasedC (c : Char) : Bool := if c.toNat < 128 then c.isAlpha else Uni.tCased.get.has c.toNat
+def isCasedC (c : Char) : Bool := isLowerC c || isUpperC c || (c.toNat ≥ 128 && Uni.tCased.get.has c.toNat)
 def titleS (s : String) : String :=
   let cs := s.toList.toArray
   ((List.range cs.size).foldl (fun (a, prev) i => ((if prev then a ++ lowerAt cs i else a ++ titleC cs[i]!), isCasedC cs[i]!)) ("", false)).1

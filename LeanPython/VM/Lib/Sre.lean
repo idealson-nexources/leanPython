@@ -367,7 +367,7 @@ initialize lastSubj : Cell (Option (Value × Subj)) ← mkCell none
 def subject (v : Value) : M (Subj × Bool) := do
   match v.prim with
   | .str s =>
-    if s.utf8ByteSize < 16 && s.utf8ByteSize == s.length then return (.narrow s.toUTF8, false)
+    if s.utf8ByteSize < 16 then if s.utf8ByteSize == s.length then return (.narrow s.toUTF8, false)
     if let some (.str t, x) ← lastSubj.get then if t == s then return (x, false)
     let x := if s.utf8ByteSize == s.length then Subj.narrow s.toUTF8 else .wide (s.foldl (fun a c => a.push (ordC c)) (Array.mkEmpty s.length))
     lastSubj.set (some (.str s, x))
