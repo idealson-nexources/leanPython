@@ -32,6 +32,7 @@ def pl (n : Nat) : String := if n == 1 then "" else "s"
 functions without keywords. -/
 def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array Value) := do
   let n := g.names.size
+  let d := if fn == "function" then fn else fn ++ "()"
   if kw.isEmpty && a.size == n && g.npos == n then return a
   let minPos := (g.req.extract 0 g.npos).foldl (fun k b => if b then k + 1 else k) 0
   if g.posonly == n then
@@ -43,23 +44,23 @@ def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array 
       typeError s!"{fn} expected {if minPos == n then "" else if a.size < minPos then "at least " else "at most "}{k} argument{pl k}, got {a.size}"
     return a ++ Array.replicate (n - a.size) .unbound
   if a.size + kw.size > n then
-    typeError s!"{fn}() takes at most {n} {if a.isEmpty then "keyword " else ""}argument{pl n} ({a.size + kw.size} given)"
+    typeError s!"{d} takes at most {n} {if a.isEmpty then "keyword " else ""}argument{pl n} ({a.size + kw.size} given)"
   if a.size > g.npos then
-    if g.npos == 0 then typeError s!"{fn}() takes no positional arguments"
-    typeError s!"{fn}() takes {if minPos < n then "at most" else "exactly"} {g.npos} positional argument{pl g.npos} ({a.size} given)"
+    if g.npos == 0 then typeError s!"{d} takes no positional arguments"
+    typeError s!"{d} takes {if minPos < n then "at most" else "exactly"} {g.npos} positional argument{pl g.npos} ({a.size} given)"
   let minOnly := (g.req.extract 0 g.posonly).foldl (fun k b => if b then k + 1 else k) 0
   if a.size < minOnly then
-    typeError s!"{fn}() takes {if minOnly < g.npos then "at least" else "exactly"} {minOnly} positional argument{pl minOnly} ({a.size} given)"
+    typeError s!"{d} takes {if minOnly < g.npos then "at least" else "exactly"} {minOnly} positional argument{pl minOnly} ({a.size} given)"
   let mut r := a ++ Array.replicate (n - a.size) .unbound
   for (k, v) in kw do
     match (g.names.extract g.posonly n).idxOf? k with
     | some i =>
       let i := i + g.posonly
-      if i < a.size then typeError s!"argument for {fn}() given by name ('{k}') and position ({i + 1})"
+      if i < a.size then typeError s!"argument for {d} given by name ('{k}') and position ({i + 1})"
       r := r.set! i v
-    | none => typeError s!"'{k}' is an invalid keyword argument for {fn}()"
+    | none => typeError s!"'{k}' is an invalid keyword argument for {d}"
   for i in [0:n] do
-    if g.req[i]! && (r[i]! matches .unbound) then typeError s!"{fn}() missing required argument '{g.names[i]!}' (pos {i + 1})"
+    if g.req[i]! && (r[i]! matches .unbound) then typeError s!"{d} missing required argument '{g.names[i]!}' (pos {i + 1})"
   return r
 
 /-- Function of a module, described by a signature (see `parseSig`). -/

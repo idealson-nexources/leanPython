@@ -18,7 +18,7 @@ def event(v, payload=""): pass
 
 
 class HealthCheck:
-    too_slow = data_too_large = filter_too_much = function_scoped_fixture = large_base_example = "check"
+    too_slow = data_too_large = filter_too_much = function_scoped_fixture = large_base_example = differing_executors = "check"
 
     @classmethod
     def all(cls):

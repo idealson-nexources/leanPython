@@ -113,13 +113,7 @@ def initTime : BaseIO Unit := do
         | v => tmOf v "strftime"
       let b ← checkTm b fs
       let b := if i32 b 32 < -1 then b.copySlice 0 b 0 0 |> fun b => (b.extract 0 32 ++ leBytes (-1) 4 ++ b.extract 36 b.size) else if i32 b 32 > 1 then b.extract 0 32 ++ leBytes 1 4 ++ b.extract 36 b.size else b
-      -- pieces between null characters and escaped surrogates are formatted separately
-      let enc ← encodeSurr fmt
-      if enc.isEmpty then return .str ""
-      let mut out := ByteArray.empty
-      let mut piece := ByteArray.empty
       let run (p : ByteArray) : M ByteArray := do
-        if p.isEmpty then return p
         let mut n := 1024
         repeat
           let r ← room n
@@ -127,13 +121,16 @@ def initTime : BaseIO Unit := do
           if k > 0 || n > 256 * p.size + 4096 then return r.extract 0 k.toNat
           n := n * 4
         return .empty
-      for x in enc.data do
-        if x == 0 then
-          out := (out ++ (← run piece)).push 0
-          piece := .empty
-        else piece := piece.push x
-      out := out ++ (← run piece)
-      return .str (fsDecode out)
+      -- only ASCII text goes through the C function; the rest is copied up to the next directive
+      let mut out := ""
+      let mut cs := fmt.toList
+      while !cs.isEmpty do
+        let (asc, rest) := cs.span fun ch => ch.toNat != 0 && ch.toNat < 128
+        if !asc.isEmpty then out := out ++ fsDecode (← run (String.ofList asc).toUTF8)
+        let (raw, rest) := rest.span (· != '%')
+        out := out ++ String.ofList raw
+        cs := rest
+      return .str out
     return zs ++ [("CLOCK_REALTIME", .int 0), ("CLOCK_MONOTONIC", .int 1), ("CLOCK_PROCESS_CPUTIME_ID", .int 2), ("CLOCK_THREAD_CPUTIME_ID", .int 3), ("CLOCK_MONOTONIC_RAW", .int 4),
       ("CLOCK_BOOTTIME", .int 7), ("CLOCK_TAI", .int 11), ("struct_time", structTimeT), ("_STRUCT_TM_ITEMS", .int 11)] ++
       (← clk "time" 0) ++ (← clk "monotonic" 1) ++ (← clk "perf_counter" 1) ++ (← clk "process_time" 2) ++ (← clk "thread_time" 3) ++ [
