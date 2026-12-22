@@ -1,0 +1,17 @@
+first finalized
+collected once True
+second finalized True
+collected twice False
+first finalized
+first finalized
+first finalized
+first finalized
+first finalized
+done
+quiet finalized
+quiet finalized
+end
+first finalized
+generator: collected once
+generator closed h
+generator: collected twice

@@ -224,8 +224,8 @@ instance : Nonempty Loc := ⟨{}⟩
 initialize locIds : Cell Nat ← mkCell 1
 /-- Attributes put aside, by thread then by object. -/
 initialize locSaved : Cell (Std.HashMap Nat (Std.HashMap Nat Dict)) ← mkCell {}
-/-- Live objects: address of the instance dictionary and of the state. -/
-initialize locObjs : Cell (Std.HashMap Nat (USize × USize)) ← mkCell {}
+/-- Weak references to the objects. -/
+initialize locObjs : Cell (Std.HashMap Nat U) ← mkCell {}
 
 /-- Put the attributes of the running thread in place. -/
 def locSwitch (v : Value) : M Unit := do
@@ -235,7 +235,7 @@ def locSwitch (v : Value) : M Unit := do
   if s.cur == me then return
   let some d ← dictOf? v | return
   let old ← (d.ref Dict).get
-  if s.cur != 0 then locSaved.modify fun m => m.insert s.cur ((m[s.cur]?.getD {}).insert s.id old)
+  if s.cur != 0 then locSaved.modify fun m => m.insert s.cur ((m[s.cur]?.getD {}).insert s.id { old with guard := none })
   let mine := ((← locSaved.get)[me]?.getD {})[s.id]?
   locSaved.modify fun m => m.insert me ((m[me]?.getD {}).erase s.id)
   -- the owner of the object stays where it is
@@ -244,17 +244,25 @@ def locSwitch (v : Value) : M Unit := do
   if mine.isNone && s.cur != 0 then
     if let some f ← tryAttr (typeOf v) "__init__" then discard <| callKw f (#[v] ++ s.args) s.kw
 
+/-- Forget an object. -/
+def locDrop (id : Nat) : BaseIO Unit := do
+  locObjs.modify (·.erase id)
+  locSaved.modify fun m => m.fold (fun (m : Std.HashMap Nat (Std.HashMap Nat Dict)) k x => m.insert k (x.erase id)) {}
+
 /-- Drop the attributes that a finished thread left in objects. -/
 def locForget (me : Nat) : BaseIO Unit := do
   let mine := (← locSaved.get)[me]?
   locSaved.modify (·.erase me)
-  for (_, (d, st)) in (← locObjs.get) do
-    let st ← revive st
-    if (← (st.ref Loc).get).cur == me then
-      let d ← revive d
-      let old ← (d.ref Dict).get
-      (d.ref Dict).set { Dict.empty with guard := old.guard }
-      (st.ref Loc).modify ({ · with cur := 1 })
+  let mut gone := #[]
+  for (id, w) in (← locObjs.get) do
+    let some v ← weakGet (← (w.ref WeakData).get) | do gone := gone.push id; continue
+    let .ok st ← (payload Loc v).toBaseIO | continue
+    if (← st.get).cur == me then
+      if let some d ← dictOf? v then
+        let old ← (d.ref Dict).get
+        (d.ref Dict).set { Dict.empty with guard := old.guard }
+      st.modify ({ · with cur := 1 })
+  for id in gone do locDrop id
   let _ := mine
 
 -- ============================================================
@@ -432,15 +440,11 @@ def initThread : BaseIO Unit := do
         if let some o ← lookupMro objectT "__init__" then if i.is o then typeError "Initialization arguments are not supported"
     let id ← locIds.modifyGet fun n => (n, n + 1)
     let v ← mkInst a[0]! ({ id, args, kw, cur := ← ident } : Loc)
-    if let some d ← dictOf? v then
-      match v with
-      | .obj _ _ (.opq u) | .obj _ _ (.owned _ (.opq u)) => locObjs.modify (·.insert id (d.raw, u.raw))
-      | _ => pure ()
+    let w ← ownWeak v
+    locObjs.modify (·.insert id w)
     return v
   regS t "__del__" "" fun v _ => do
-    let id := (← (← payload Loc v).get).id
-    locObjs.modify (·.erase id)
-    locSaved.modify fun m => m.fold (fun (m : Std.HashMap Nat (Std.HashMap Nat Dict)) k x => m.insert k (x.erase id)) {}
+    locDrop (← (← payload Loc v).get).id
     return .none
   let base (n : String) : M Value := do return (← lookupMro objectT n).getD .none
   reg t "__getattribute__" fun a kw => do locSwitch a[0]!; callKw (← base "__getattribute__") a kw

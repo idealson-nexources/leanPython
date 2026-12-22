@@ -1040,11 +1040,10 @@ def setHook (v f : Value) (i : Nat) (install : USize → USize → M Int) (cb : 
     put .none
     contexts.modify (·.erase ids)
     return rc
-  let .obj cls d (.owned g (.opq p)) := v | return 1
-  -- connections cannot be weakly referenced from Python; these entries go when the database is closed
-  let w : WeakData := { kind := 0, addr := d.raw, alive := true, key := ← nextKey.modifyGet fun k => (k, k + 1), cls, own := g.addr, state := p.raw }
+  -- these entries go when the database is closed
+  let w ← ownWeak v
   contexts.modify (·.insert ids do
-    let some o ← weakGet w | return none
+    let some o ← weakGet (← (w.ref WeakData).get) | return none
     match ← (payload Con o).toBaseIO with
     | .ok r => return (← r.get).hooks[i]?
     | .error _ => return none)

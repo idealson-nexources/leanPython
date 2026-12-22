@@ -827,15 +827,15 @@ initialize nextKey : Cell USize ← mkCell 1
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
 
-/-- Guard of an object, created on first use. -/
-def guardKey (v : Value) : M USize := do
+/-- Guard of an object, created on first use; `any` is for objects that Python code cannot refer to weakly. -/
+def guardKey (v : Value) (any := false) : M USize := do
   let fresh : BaseIO Guard := do mkGuard (← nextKey.modifyGet fun k => (k, k + 1))
   let use (old : Option Guard) (put : Guard → BaseIO Unit) : BaseIO USize := do
     match old with
     | some g => return g.key
     | none => let g ← fresh; put g; return g.key
   match v with
-  | .obj (.cls c) d _ => if (← rdCls c).hasWeak then use (← rdDict d).guard fun g => modDict d ({ · with guard := some g }) else bad
+  | .obj (.cls c) d _ => if any || (← rdCls c).hasWeak then use (← rdDict d).guard fun g => modDict d ({ · with guard := some g }) else bad
   | .module d => use (← rdDict d).guard fun g => modDict d ({ · with guard := some g })
   | .cls r => use (← rdCls r).guard fun g => modCls r ({ · with guard := some g })
   | .func r => use (← rdFunc r).guard fun g => (r.ref FuncData).modify ({ · with guard := some g })
@@ -848,8 +848,8 @@ def guardKey (v : Value) : M USize := do
 where bad {α : Type} : M α := do typeError s!"cannot create weak reference to '{← typeName v}' object"
 
 /-- Describe `v` without keeping it alive. -/
-def weakOf (v : Value) : M WeakData := do
-  let key ← guardKey v
+def weakOf (v : Value) (any := false) : M WeakData := do
+  let key ← guardKey v any
   let mk (k : Nat) (u : U) : WeakData := { kind := k, addr := u.raw, alive := true, key }
   match v with
   | .obj c d (.owned g (.opq p)) => return { mk 0 d with cls := c, own := g.addr, state := p.raw }
@@ -920,8 +920,9 @@ initialize jumpTo : Cell (Option Nat) ← mkCell none
 initialize threaded : Cell Bool ← mkCell false
 
 /-- The weak references of a key that someone still holds, in CPython's order: the shared
-reference, the shared proxy, then the others, latest first. -/
-def weakList (key : USize) : BaseIO (Array U) := do
+reference, the shared proxy, then the others, latest first. The interpreter's own references
+(`basic` 3) are listed only when asked for. -/
+def weakList (key : USize) (own := false) : BaseIO (Array U) := do
   let ws := (← weakTab.get)[key]?.getD #[]
   -- references that only this table still knows are gone
   let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
@@ -932,6 +933,7 @@ def weakList (key : USize) : BaseIO (Array U) := do
       match (← (r.ref WeakData).get).basic with
       | 0 => out := out.push r
       | 1 => first := #[r] ++ first
+      | 3 => if own then first := first.push r
       | _ => first := first.push r
   return first ++ out.reverse
 
@@ -979,7 +981,7 @@ partial def runPending : BaseIO Unit := do
   let mut cbs := #[]
   for k in keys do
     if (← weakTab.get).contains k then
-      let ws ← weakList k
+      let ws ← weakList k true
       weakTab.modify (·.erase k)
       for w in ws do
         let wd ← (w.ref WeakData).get
@@ -1046,7 +1048,8 @@ partial def collect : BaseIO Nat := do
     runPending
     deadObjs.modify (· ++ owned)
     runPending
-    Gc.search own (← weak)
+    -- what only the finalizers made unreachable has not been finalized: it is left to the next collection
+    Gc.search own (← weak) (keep := true)
   let mut n := n
   if let some f := f then
     let gone ← stale f
@@ -1072,6 +1075,13 @@ def mkWeak (cls v callback : Value) (basic : Nat := 0) : M Value := do
   let r ← mkU { w with callback := if w.alive then callback else .none, self := attrs.raw, selfCls := cls, basic }
   if w.alive then weakTab.modify fun t => t.insert w.key ((t[w.key]?.getD #[]).push r)
   return .obj cls attrs (.weak r)
+
+/-- A reference for the interpreter's own use, that Python code does not see; read it with `weakGet`. -/
+def ownWeak (v : Value) : M U := do
+  let w ← weakOf v true
+  let r ← mkU { w with basic := 3 }
+  if w.alive then weakTab.modify fun t => t.insert w.key ((t[w.key]?.getD #[]).push r)
+  return r
 
 -- ============================================================
 -- Class creation

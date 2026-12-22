@@ -84,8 +84,9 @@ private def aliveBit : USize := 0x400000000000
   else if tag == 254 && (← rd (o + 8)) == own then range (o + 16) 1
 
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
-of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for. -/
-@[noinline] partial def search (own : USize) (weak : Array USize) (refs : Array USize := #[]) : BaseIO (Option Found) := do
+of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for.
+With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to. -/
+@[noinline] partial def search (own : USize) (weak : Array USize) (refs : Array USize := #[]) (keep := false) : BaseIO (Option Found) := do
   let rec visit (room : USize) : BaseIO (USize × USize) := do
     let cells ← callocPrim (24 + 8 * room)
     if cells == 0 then return (0, 0)
@@ -141,7 +142,10 @@ of cells that one more reference is known not to keep alive, `refs` those of oth
     if i < num then
       let o ← rd (objs + 8 * i)
       let h ← rd o
-      if h &&& 0xFFFFFFFF != 0 then
+      let held ← if h &&& 0xFFFFFFFF != 0 then pure true
+        else if keep && h >>> 56 == 254 && (← rd (o + 8)) == own then pure ((← rd (o + 16)) != 0)
+        else pure false
+      if held then
         wr o (h ||| aliveBit)
         wr (stack + 8 * n) o
         roots (i + 1) (n + 1)

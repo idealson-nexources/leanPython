@@ -101,7 +101,7 @@ initialize verifyT : Value ← do
   return c
 
 /-- The Python objects of the connections, for the callbacks. -/
-initialize conns : Cell (Std.TreeMap USize WeakData) ← mkCell {}
+initialize conns : Cell (Std.TreeMap USize U) ← mkCell {}
 
 @[extern c inline "lean_box(0)"] private opaque keepPrim (v : @& Value) : BaseIO Unit
 /-- Keeps an object alive until here. -/
@@ -409,7 +409,7 @@ def guarded (d : UInt32) (act : M UInt32) : BaseIO UInt32 := do
 /-- The connection, its state, and the object given to Python callbacks. -/
 def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
   let some w := (← conns.get).get? ssl | return none
-  let some v ← weakGet w | return none
+  let some v ← weakGet (← (w.ref WeakData).get) | return none
   let r ← payload Ssl v
   let s ← r.get
   let who ← match s.owner, s.sock with
@@ -631,9 +631,8 @@ def newSsl (ctxV : Value) (sock : Option Value) (server : Bool) (host owner sess
   if ssl == 0 then lastError 842
   let v ← mkInst sslT ({ ssl, ctx := ctxV, server } : Ssl)
   let r ← payload Ssl v
-  if let .obj cls d (.owned g (.opq p)) := v then
-    let key ← nextKey.modifyGet fun k => (k, k + 1)
-    conns.modify (·.insert ssl { kind := 0, addr := d.raw, alive := true, key, cls, own := g.addr, state := p.raw })
+  let w ← ownWeak v
+  conns.modify (·.insert ssl w)
   let mut timeout : Int := -1
   match sock, bios with
   | some k, _ =>
