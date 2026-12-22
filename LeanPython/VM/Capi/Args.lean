@@ -30,6 +30,17 @@ vastub _Py_BuildValue_SizeT, 8, rsi, _Py_VaBuildValue_SizeT\\n\
 vastub PyUnicode_FromFormat, 8, rsi, PyUnicode_FromFormatV\\n\
 vastub PyErr_Format, 16, rdx, PyErr_FormatV\\n\
 vastub PyTuple_Pack, 8, rsi, PyLean_VaTuplePack\\n\
+vastub PyObject_CallFunction, 16, rdx, PyLean_VaCallFunction\\n\
+vastub _PyObject_CallFunction_SizeT, 16, rdx, PyLean_VaCallFunction_SizeT\\n\
+vastub PyObject_CallMethod, 24, rcx, PyLean_VaCallMethod\\n\
+vastub _PyObject_CallMethod_SizeT, 24, rcx, PyLean_VaCallMethod_SizeT\\n\
+vastub _PyObject_CallMethodId, 24, rcx, PyLean_VaCallMethodId\\n\
+vastub _PyObject_CallMethodId_SizeT, 24, rcx, PyLean_VaCallMethodId_SizeT\\n\
+vastub _PyObject_CallMethod, 24, rcx, PyLean_VaCallMethodObj\\n\
+vastub PyObject_CallFunctionObjArgs, 8, rsi, PyLean_VaCallFunctionObjArgs\\n\
+vastub PyObject_CallMethodObjArgs, 16, rdx, PyLean_VaCallMethodObjArgs\\n\
+vastub _PyObject_CallMethodIdObjArgs, 16, rdx, PyLean_VaCallMethodIdObjArgs\\n\
+vastub PyBytes_FromFormat, 8, rsi, PyBytes_FromFormatV\\n\
 .purgem vastub\\n.endif\\n.popsection\\n\"); lean_box(0); })"]
 private opaque variadicPrim (u : Unit) : BaseIO Unit
 @[noinline] private def defineVariadic : BaseIO Unit := variadicPrim ()
@@ -638,8 +649,37 @@ def parseTuple (args fmt va : USize) (sized : Bool) : BaseIO USize := api 0 do
   if !(← isTuple args) then raise "SystemError" "new style getargs format but argument is not a tuple"
   let a ← (Array.range (← tupleLen args)).mapM (tupleItem args ·)
   withParse fmt va sized fun s => parseArgs s none a
-@[export PyArg_VaParse] def argVaParse (args fmt va : USize) : BaseIO USize := parseTuple args fmt va false
-@[export PyLean_PyArg_VaParse_SizeT] def argVaParseS (args fmt va : USize) : BaseIO USize := parseTuple args fmt va true
+/-- The usual formats with arguments of the exact types, read at once: 1, or 0 to go the long way (`va` is then as it was). -/
+@[extern c inline "({ size_t* t_ = (size_t*)#1; const char* f_ = (const char*)#2; size_t r_ = 0; \
+  extern char PyLong_Type[], PyFloat_Type[], PyUnicode_Type[], PyBytes_Type[], _Py_NoneStruct[], _Py_TrueStruct[], _Py_FalseStruct[]; \
+  if (t_ && (((size_t*)t_[1])[21] >> 26 & 1)) { size_t n_ = t_[2], k_ = 0; int opt_ = 0; __builtin_va_list ap_; __builtin_va_copy(ap_, *(__builtin_va_list*)#3); \
+    for (;;) { char c_ = *f_++; if (!c_ || c_ == ':' || c_ == ';') { r_ = k_ == n_; break; } if (c_ == '|') { opt_ = 1; continue; } \
+      if (k_ == n_) { r_ = opt_; break; } if (c_ == '$') break; \
+      size_t* p_ = (size_t*)t_[3 + k_++]; size_t ty_ = p_[1]; \
+      if (c_ == 'O') { if (*f_ == '!') { f_++; size_t w_ = __builtin_va_arg(ap_, size_t); size_t* o_ = __builtin_va_arg(ap_, size_t*); if (ty_ != w_) break; *o_ = (size_t)p_; } \
+        else if (*f_ == '&') break; else *__builtin_va_arg(ap_, size_t*) = (size_t)p_; } \
+      else if (c_ == 'U' || c_ == 'S') { size_t* o_ = __builtin_va_arg(ap_, size_t*); if (ty_ != (size_t)(c_ == 'U' ? PyUnicode_Type : PyBytes_Type)) break; *o_ = (size_t)p_; } \
+      else if (c_ == 'i' || c_ == 'l' || c_ == 'n' || c_ == 'L') { size_t g_ = p_[2]; if (ty_ != (size_t)PyLong_Type || g_ >= 24) break; \
+        int64_t v_ = g_ < 8 ? 0 : ((uint32_t*)p_)[6]; if (g_ >= 16) v_ |= (int64_t)((uint32_t*)p_)[7] << 30; if ((g_ & 3) == 2) v_ = -v_; \
+        if (c_ == 'i') { if (v_ != (int32_t)v_) break; *__builtin_va_arg(ap_, int32_t*) = (int32_t)v_; } else *__builtin_va_arg(ap_, int64_t*) = v_; } \
+      else if (c_ == 'd' || c_ == 'f') { if (ty_ != (size_t)PyFloat_Type) break; double v_ = ((double*)p_)[2]; \
+        if (c_ == 'd') *__builtin_va_arg(ap_, double*) = v_; else *__builtin_va_arg(ap_, float*) = (float)v_; } \
+      else if (c_ == 'p') { if (p_ != (size_t*)_Py_TrueStruct && p_ != (size_t*)_Py_FalseStruct) break; *__builtin_va_arg(ap_, int32_t*) = p_ == (size_t*)_Py_TrueStruct; } \
+      else if ((c_ == 's' || c_ == 'z') && *f_ != '*') { size_t* o_ = __builtin_va_arg(ap_, size_t*); int h_ = *f_ == '#'; if (h_) { if (!#4) break; f_++; } \
+        const char* a_ = 0; size_t l_ = 0; if (ty_ == (size_t)PyUnicode_Type) { if ((((uint32_t*)p_)[8] & 0x60) != 0x60) break; a_ = (const char*)(p_ + 5); l_ = p_[2]; if (!h_ && __builtin_strlen(a_) != l_) break; } \
+        else if (c_ != 'z' || p_ != (size_t*)_Py_NoneStruct) break; \
+        *o_ = (size_t)a_; if (h_) *__builtin_va_arg(ap_, size_t*) = l_; } \
+      else break; } \
+    __builtin_va_end(ap_); } r_; })"]
+private opaque quickPrim (args fmt va : USize) (sized : Bool) : BaseIO USize
+@[noinline] def quickParse (args fmt va : USize) (sized : Bool) : BaseIO USize := quickPrim args fmt va sized
+
+@[export PyArg_VaParse] def argVaParse (args fmt va : USize) : BaseIO USize := do
+  if (← quickParse args fmt va false) == 1 then return 1
+  parseTuple args fmt va false
+@[export PyLean_PyArg_VaParse_SizeT] def argVaParseS (args fmt va : USize) : BaseIO USize := do
+  if (← quickParse args fmt va true) == 1 then return 1
+  parseTuple args fmt va true
 @[export PyLean_VaParseOld] def argVaParseOld (p fmt va : USize) : BaseIO USize := api 0 do withParse fmt va false fun s => parseArgs s (some p) #[]
 @[export PyLean_VaParseOld_SizeT] def argVaParseOldS (p fmt va : USize) : BaseIO USize := api 0 do withParse fmt va true fun s => parseArgs s (some p) #[]
 
@@ -716,8 +756,12 @@ def parseTupleKw (args kwargs fmt names va : USize) (sized : Bool) : BaseIO USiz
   let ok ← if args == 0 || fmt == 0 || names == 0 then pure false else isTuple args
   if !ok then raise "SystemError" "bad argument to internal function"
   withParse fmt va sized fun s => parseKw s args kwargs names
-@[export PyArg_VaParseTupleAndKeywords] def argVaKw (args kwargs fmt names va : USize) : BaseIO USize := parseTupleKw args kwargs fmt names va false
-@[export PyLean_PyArg_VaParseTupleAndKeywords_SizeT] def argVaKwS (args kwargs fmt names va : USize) : BaseIO USize := parseTupleKw args kwargs fmt names va true
+@[export PyArg_VaParseTupleAndKeywords] def argVaKw (args kwargs fmt names va : USize) : BaseIO USize := do
+  if kwargs == 0 then if (← quickParse args fmt va false) == 1 then return 1
+  parseTupleKw args kwargs fmt names va false
+@[export PyLean_PyArg_VaParseTupleAndKeywords_SizeT] def argVaKwS (args kwargs fmt names va : USize) : BaseIO USize := do
+  if kwargs == 0 then if (← quickParse args fmt va true) == 1 then return 1
+  parseTupleKw args kwargs fmt names va true
 
 @[export PyLean_VaUnpackTuple] def argUnpack (args name min max va : USize) : BaseIO USize := leaf 0 do
   if !(← isTuple args) then raise "SystemError" "PyArg_UnpackTuple() argument list is not a tuple"

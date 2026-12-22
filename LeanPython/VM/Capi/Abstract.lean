@@ -1,0 +1,464 @@
+/- `abstract.h` and the functions of `object.h` that work on any object: the operators, protocols and calls of the interpreter. -/
+import LeanPython.VM.Capi.Args
+import LeanPython.VM.Mod
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek peek32 poke32 peek8 poke8 toI)
+open LeanPython.AST (BinOp CmpOp UnaryOp)
+
+/-- A built-in function. -/
+def bltn (n : String) (a : Array Value) : M Value := do
+  let some f := (← rdDict builtinsD).getStr? n | raise "RuntimeError" s!"lost builtins.{n}"
+  call f a
+/-- Body of an exported function that returns a boolean, or -1 with an exception. -/
+@[inline] def bool0 (act : M Bool) : BaseIO USize := api (0 - 1) do return ofBool (← act)
+/-- Body of an exported function that returns a boolean and cannot fail: an exception counts as false. -/
+@[inline] def test (act : M Bool) : BaseIO USize := do
+  syncIn.toBaseIO >>= fun _ => pure ()
+  let r ← match ← act.toBaseIO with | .ok b => pure b | .error _ => pure false
+  syncOut
+  return ofBool r
+@[inline] def size0 (act : M Int) : BaseIO USize := api (0 - 1) do return Ffi.usz (← act)
+def sz (n : USize) : Value := .int (toI n)
+/-- Does the type of a value have this special method? -/
+def has (v : Value) (n : Nm) : M Bool := return (← special v n).isSome
+
+-- ============================================================
+-- Objects
+-- ============================================================
+
+@[export PyObject_Type] def objectType (o : USize) : BaseIO USize := leaf 0 do
+  if o == 0 then raise "SystemError" "null argument to internal routine"
+  let t ← tyOf o
+  incRef t
+  return t
+@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else return .str (← reprV (← fromC o))
+@[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else strObj (← fromC o)
+@[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else return .str (← asciiV (← fromC o))
+@[export PyObject_Bytes] def objectBytes (o : USize) : BaseIO USize := obj do
+  if o == 0 then return .bytes "<NULL>".toUTF8
+  let v ← fromC o
+  if v matches .bytes _ then return v
+  if let some f ← special v "__bytes__" then
+    let r ← call f #[v]
+    if !(r.prim matches .bytes _) then typeError s!"__bytes__ returned non-bytes (type {← typeName r})"
+    return r
+  bytesFrom v
+where
+  bytesFrom (v : Value) : M Value := do
+    if (v.prim matches .str _) || (← index? v).isSome then typeError s!"cannot convert '{← typeName v}' object to bytes"
+    call bytesT #[v]
+@[export PyObject_Hash] def objectHash (o : USize) : BaseIO USize := api (0 - 1) do return (← hashV (← fromC o)).toUSize
+@[export PyObject_HashNotImplemented] def objectHashNot (o : USize) : BaseIO USize := leaf (0 - 1) do typeError s!"unhashable type: '{← nameOf o}'"
+@[export PyObject_IsTrue] def objectIsTrue (o : USize) : BaseIO USize := do
+  if o == trueC then return 1
+  if o == falseC || o == noneC then return 0
+  bool0 do truthy (← fromC o)
+@[export PyObject_Not] def objectNot (o : USize) : BaseIO USize := do
+  if o == trueC then return 0
+  if o == falseC || o == noneC then return 1
+  bool0 do return !(← truthy (← fromC o))
+@[export PyCallable_Check] def callableCheck (o : USize) : BaseIO USize := do if o == 0 then return 0 else test do isCallable (← fromC o)
+@[export PyObject_Dir] def objectDir (o : USize) : BaseIO USize := obj do if o == 0 then bltn "dir" #[] else bltn "dir" #[← fromC o]
+@[export PyObject_SelfIter] def selfIter (o : USize) : BaseIO USize := do incRef o; return o
+
+def cmpOf (op : UInt32) : M CmpOp := match op with
+  | 0 => pure .lt | 1 => pure .ltE | 2 => pure .eq | 3 => pure .notEq | 4 => pure .gt | 5 => pure .gtE
+  | _ => raise "SystemError" "bad argument to internal function"
+@[export PyObject_RichCompare] def richCompare (a b : USize) (op : UInt32) : BaseIO USize := obj do
+  if a == 0 || b == 0 then raise "SystemError" "bad argument to internal function"
+  richcmp (← cmpOf op) (← fromC a) (← fromC b)
+@[export PyObject_RichCompareBool] def richCompareBool (a b : USize) (op : UInt32) : BaseIO USize := do
+  if a == b then
+    if op == 2 then return 1
+    if op == 3 then return 0
+  bool0 do truthy (← richcmp (← cmpOf op) (← fromC a) (← fromC b))
+
+/-- Name of an attribute given as an object. -/
+def attrName (n : USize) : M Nm := do
+  match (← fromC n).prim with
+  | .str s => return .of s
+  | _ => typeError s!"attribute name must be string, not '{← nameOf n}'"
+def isAttrErr (e : Value) : BaseIO Bool := isExc e "AttributeError"
+@[export PyObject_GetAttr] def getAttrC (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (← attrName n)
+@[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (.of (← cstr n))
+@[export PyObject_HasAttr] def hasAttrC (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (← attrName n)).isSome
+@[export PyObject_HasAttrString] def hasAttrS (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (.of (← cstr n))).isSome
+def setAttrV (o v : USize) (n : Nm) : M Unit := do if v == 0 then delattr (← fromC o) n else setattr (← fromC o) n (← fromC v)
+@[export PyObject_SetAttr] def setAttrC (o n v : USize) : BaseIO USize := int0 do setAttrV o v (← attrName n)
+@[export PyObject_SetAttrString] def setAttrS (o n v : USize) : BaseIO USize := int0 do setAttrV o v (.of (← cstr n))
+/-- 1 with the attribute, 0 and no exception if there is none, -1 for another exception. -/
+@[export PyLean_PyObject_LookupAttr] def lookupAttr (o n res : USize) : BaseIO USize := api (0 - 1) do
+  poke res 0
+  match ← tryAttr (← fromC o) (← attrName n) with
+  | some v => poke res (← toC v); return 1
+  | none => return 0
+/-- 1 with a function that takes the object first, 0 with the attribute itself (or NULL and an exception). -/
+@[export PyLean_PyObject_GetMethod] def getMethod (o n res : USize) : BaseIO USize := api 0 do
+  poke res 0
+  poke res (← toC (← getattr (← fromC o) (← attrName n)))
+  return 0
+
+-- ============================================================
+-- Sizes, items
+-- ============================================================
+
+/-- Numbers of items that the block of a list, tuple, str or bytes tells. -/
+@[inline] def quickSize (o : USize) : BaseIO (Option USize) := do
+  if o == 0 then return none
+  let fl ← flagsOf (← tyOf o)
+  if fl &&& (fTuple ||| fList ||| fBytes) != 0 then return some (← peek (o + 16)) else return none
+def sizeC (o : USize) : BaseIO USize := do
+  if let some n ← quickSize o then return n
+  size0 do return (← pyLen (← fromC o) : Nat)
+@[export PyObject_Size] def objectSize (o : USize) : BaseIO USize := sizeC o
+@[export PyObject_Length] def objectLength (o : USize) : BaseIO USize := sizeC o
+@[export PyObject_LengthHint] def objectHint (o dflt : USize) : BaseIO USize := size0 do lengthHint (← fromC o) (toI dflt)
+@[export PyLean_PyObject_HasLen] def hasLen (o : USize) : BaseIO USize := test do has (← fromC o) "__len__"
+@[export PyObject_GetItem] def getItemC (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (← fromC k)
+@[export PyObject_SetItem] def setItemC (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (← fromC k) (← fromC v)
+@[export PyObject_DelItem] def delItemC (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (← fromC k)
+@[export PyObject_DelItemString] def delItemS (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (.str (← cstr k))
+@[export PyObject_GetIter] def getIterC (o : USize) : BaseIO USize := obj do getIter (← fromC o)
+@[export PyObject_GetAIter] def getAIterC (o : USize) : BaseIO USize := obj do bltn "aiter" #[← fromC o]
+@[export PyObject_Format] def objectFormat (o spec : USize) : BaseIO USize := obj do
+  let s ← if spec == 0 then pure (Value.str "") else fromC spec
+  if !(s.prim matches .str _) then raise "SystemError" s!"Format specifier must be a string, not {← typeName s}"
+  formatObj (← fromC o) s
+@[export PyObject_IsInstance] def isInstanceC (o c : USize) : BaseIO USize := do
+  if (← tyOf o) == c then return 1
+  bool0 do isInstance (← fromC o) (← fromC c)
+@[export PyObject_IsSubclass] def isSubclassC (o c : USize) : BaseIO USize := do
+  if o == c then return 1
+  bool0 do isSubclass (← fromC o) (← fromC c)
+@[export PyLean_PyObject_RealIsInstance] def realIsInstance (o c : USize) : BaseIO USize := bool0 do
+  let v ← fromC o; let k ← fromC c
+  if k matches .cls _ then return (← isSubclassRaw (← typeOfM v) k) || (← instByClass v k) else isInstance v k
+@[export PyLean_PyObject_RealIsSubclass] def realIsSubclass (o c : USize) : BaseIO USize := bool0 do plainSubclass (← fromC o) (← fromC c)
+
+-- ============================================================
+-- Numbers
+-- ============================================================
+
+@[inline] def bin (op : BinOp) (a b : USize) (inplace : Bool := false) : BaseIO USize := obj do
+  let x ← fromC a; let y ← fromC b
+  if inplace then augment op x y else binop op x y
+@[export PyNumber_Add] def nAdd (a b : USize) : BaseIO USize := bin .add a b
+@[export PyNumber_Subtract] def nSub (a b : USize) : BaseIO USize := bin .sub a b
+@[export PyNumber_Multiply] def nMul (a b : USize) : BaseIO USize := bin .mult a b
+@[export PyNumber_MatrixMultiply] def nMat (a b : USize) : BaseIO USize := bin .matMult a b
+@[export PyNumber_FloorDivide] def nFloor (a b : USize) : BaseIO USize := bin .floorDiv a b
+@[export PyNumber_TrueDivide] def nDiv (a b : USize) : BaseIO USize := bin .div a b
+@[export PyNumber_Remainder] def nMod (a b : USize) : BaseIO USize := bin .mod a b
+@[export PyNumber_Lshift] def nLsh (a b : USize) : BaseIO USize := bin .lShift a b
+@[export PyNumber_Rshift] def nRsh (a b : USize) : BaseIO USize := bin .rShift a b
+@[export PyNumber_And] def nAnd (a b : USize) : BaseIO USize := bin .bitAnd a b
+@[export PyNumber_Or] def nOr (a b : USize) : BaseIO USize := bin .bitOr a b
+@[export PyNumber_Xor] def nXor (a b : USize) : BaseIO USize := bin .bitXor a b
+@[export PyNumber_InPlaceAdd] def niAdd (a b : USize) : BaseIO USize := bin .add a b true
+@[export PyNumber_InPlaceSubtract] def niSub (a b : USize) : BaseIO USize := bin .sub a b true
+@[export PyNumber_InPlaceMultiply] def niMul (a b : USize) : BaseIO USize := bin .mult a b true
+@[export PyNumber_InPlaceMatrixMultiply] def niMat (a b : USize) : BaseIO USize := bin .matMult a b true
+@[export PyNumber_InPlaceFloorDivide] def niFloor (a b : USize) : BaseIO USize := bin .floorDiv a b true
+@[export PyNumber_InPlaceTrueDivide] def niDiv (a b : USize) : BaseIO USize := bin .div a b true
+@[export PyNumber_InPlaceRemainder] def niMod (a b : USize) : BaseIO USize := bin .mod a b true
+@[export PyNumber_InPlaceLshift] def niLsh (a b : USize) : BaseIO USize := bin .lShift a b true
+@[export PyNumber_InPlaceRshift] def niRsh (a b : USize) : BaseIO USize := bin .rShift a b true
+@[export PyNumber_InPlaceAnd] def niAnd (a b : USize) : BaseIO USize := bin .bitAnd a b true
+@[export PyNumber_InPlaceOr] def niOr (a b : USize) : BaseIO USize := bin .bitOr a b true
+@[export PyNumber_InPlaceXor] def niXor (a b : USize) : BaseIO USize := bin .bitXor a b true
+@[export PyNumber_Divmod] def nDivmod (a b : USize) : BaseIO USize := obj do bltn "divmod" #[← fromC a, ← fromC b]
+@[export PyNumber_Power] def nPow (a b c : USize) : BaseIO USize := obj do
+  let c ← fromC c
+  if c matches .none then binop .pow (← fromC a) (← fromC b) else bltn "pow" #[← fromC a, ← fromC b, c]
+@[export PyNumber_InPlacePower] def niPow (a b c : USize) : BaseIO USize := obj do
+  let c ← fromC c
+  if c matches .none then augment .pow (← fromC a) (← fromC b) else bltn "pow" #[← fromC a, ← fromC b, c]
+@[export PyNumber_Negative] def nNeg (a : USize) : BaseIO USize := obj do unop .uSub (← fromC a)
+@[export PyNumber_Positive] def nPos (a : USize) : BaseIO USize := obj do unop .uAdd (← fromC a)
+@[export PyNumber_Invert] def nInv (a : USize) : BaseIO USize := obj do unop .invert (← fromC a)
+@[export PyNumber_Absolute] def nAbs (a : USize) : BaseIO USize := obj do bltn "abs" #[← fromC a]
+@[export PyNumber_Check] def nCheck (o : USize) : BaseIO USize := if o == 0 then pure 0 else test do
+  let v ← fromC o
+  if v.prim matches .int _ | .bool _ | .float _ | .complex .. then return true
+  return (← has v "__index__") || (← has v "__int__") || (← has v "__float__")
+@[export PyIndex_Check] def indexCheck (o : USize) : BaseIO USize := test do
+  let v ← fromC o
+  if v matches .int _ | .bool _ then return true else has v "__index__"
+/-- What `__index__` gives, an exact int. -/
+@[export PyNumber_Index] def nIndex (o : USize) : BaseIO USize := obj do return .int (← index (← fromC o))
+@[export PyLean_PyNumber_Index] def nIndex_ (o : USize) : BaseIO USize := obj do
+  let v ← fromC o
+  if v.prim matches .int _ | .bool _ then return v else return .int (← index v)
+@[export PyNumber_Long] def nLong (o : USize) : BaseIO USize := obj do
+  let v ← fromC o
+  if v matches .int _ then return v else call intT #[v]
+@[export PyNumber_Float] def nFloat (o : USize) : BaseIO USize := obj do
+  let v ← fromC o
+  if v matches .float _ then return v else call floatT #[v]
+@[export PyNumber_ToBase] def nToBase (o : USize) (base : UInt32) : BaseIO USize := obj do
+  let n := Value.int (← index (← fromC o))
+  match base with
+  | 2 => bltn "bin" #[n] | 8 => bltn "oct" #[n] | 16 => bltn "hex" #[n] | 10 => strObj n
+  | _ => raise "SystemError" "PyNumber_ToBase: base must be 2, 8, 10 or 16"
+@[export PyNumber_AsSsize_t] def nAsSsize (o err : USize) : BaseIO USize := api (0 - 1) do
+  let v ← fromC o
+  let n ← index v
+  if -0x8000000000000000 ≤ n && n < 0x8000000000000000 then return Ffi.usz n
+  if err == 0 then return if n < 0 then 0x8000000000000000 else 0x7FFFFFFFFFFFFFFF
+  throw (← call (← fromC err) #[.str s!"cannot fit '{← typeName v}' into an index-sized integer"])
+
+-- ============================================================
+-- Sequences
+-- ============================================================
+
+/-- Has the type an item function of sequences? Mappings in C and dict do not. -/
+def isSeqish (v : Value) : M Bool := do
+  match v.prim with
+  | .str _ | .bytes _ | .bytearray _ | .tuple _ | .list _ | .range .. | .mview _ => return true
+  | .dict _ | .set _ | .fset _ | .mproxy _ => return false
+  | _ => has v "__getitem__"
+def needSeq (v : Value) (what : String) : M Unit := do
+  if ← isSeqish v then return
+  if ← has v "__getitem__" then typeError s!"{← typeName v} is not a sequence"
+  typeError s!"'{← typeName v}' object {what}"
+@[export PySequence_Check] def sCheck (o : USize) : BaseIO USize := do if o == 0 then return 0 else test do isSeqish (← fromC o)
+def seqSize (o : USize) : BaseIO USize := do
+  if let some n ← quickSize o then return n
+  size0 do
+    let v ← fromC o
+    if v.prim matches .dict _ then typeError s!"{← typeName v} is not a sequence"
+    return (← pyLen v : Nat)
+@[export PySequence_Size] def sSize (o : USize) : BaseIO USize := seqSize o
+@[export PySequence_Length] def sLength (o : USize) : BaseIO USize := seqSize o
+@[export PySequence_Concat] def sConcat (a b : USize) : BaseIO USize := obj do
+  let x ← fromC a; let y ← fromC b
+  if !((← isSeqish x) && (← isSeqish y)) then typeError s!"'{← typeName x}' object can't be concatenated"
+  binop .add x y
+@[export PySequence_InPlaceConcat] def sIConcat (a b : USize) : BaseIO USize := obj do
+  let x ← fromC a; let y ← fromC b
+  if !((← isSeqish x) && (← isSeqish y)) then typeError s!"'{← typeName x}' object can't be concatenated"
+  augment .add x y
+@[export PySequence_Repeat] def sRepeat (a n : USize) : BaseIO USize := obj do
+  let x ← fromC a
+  if !(← isSeqish x) then typeError s!"'{← typeName x}' object can't be repeated"
+  binop .mult x (sz n)
+@[export PySequence_InPlaceRepeat] def sIRepeat (a n : USize) : BaseIO USize := obj do
+  let x ← fromC a
+  if !(← isSeqish x) then typeError s!"'{← typeName x}' object can't be repeated"
+  augment .mult x (sz n)
+@[export PySequence_GetItem] def sGetItem (o i : USize) : BaseIO USize := do
+  let fl ← if o == 0 then pure 0 else flagsOf (← tyOf o)
+  if fl &&& (fTuple ||| fList) != 0 && i < (← peek (o + Off.var.ob_size)) then
+    let q ← if fl &&& fTuple != 0 then pure (o + Off.tuple.ob_item) else peek (o + Off.list.ob_item)
+    let x ← peek (q + i * 8)
+    if x != 0 then
+      incRef x
+      return x
+  obj do
+    let v ← fromC o
+    needSeq v "does not support indexing"
+    getitem v (sz i)
+@[export PySequence_SetItem] def sSetItem (o i v : USize) : BaseIO USize := int0 do
+  let x ← fromC o
+  needSeq x "does not support item assignment"
+  if v == 0 then delitem x (sz i) else setitem x (sz i) (← fromC v)
+@[export PySequence_DelItem] def sDelItem (o i : USize) : BaseIO USize := int0 do
+  let x ← fromC o
+  needSeq x "doesn't support item deletion"
+  delitem x (sz i)
+def span (i j : USize) : Value := .slice (sz i) (sz j) .none
+@[export PySequence_GetSlice] def sGetSlice (o i j : USize) : BaseIO USize := obj do getitem (← fromC o) (span i j)
+@[export PySequence_SetSlice] def sSetSlice (o i j v : USize) : BaseIO USize := int0 do
+  if v == 0 then delitem (← fromC o) (span i j) else setitem (← fromC o) (span i j) (← fromC v)
+@[export PySequence_DelSlice] def sDelSlice (o i j : USize) : BaseIO USize := int0 do delitem (← fromC o) (span i j)
+@[export PySequence_Tuple] def sTuple (o : USize) : BaseIO USize := obj do
+  let v ← fromC o
+  if v matches .tuple _ then return v else return .tuple (← toArr v)
+@[export PySequence_List] def sList (o : USize) : BaseIO USize := obj do mkList (← toArr (← fromC o))
+@[export PySequence_Fast] def sFast (o msg : USize) : BaseIO USize := obj do
+  let v ← fromC o
+  if v matches .tuple _ | .list _ then return v
+  let it ← try getIter v catch e => if ← isExc e "TypeError" then typeError (← cstr msg) else throw e
+  mkList (← toArr it)
+@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := bool0 do contains (← fromC o) (← fromC x)
+@[export PySequence_In] def sIn (o x : USize) : BaseIO USize := bool0 do contains (← fromC o) (← fromC x)
+@[export PySequence_Count] def sCount (o x : USize) : BaseIO USize := size0 do
+  let x ← fromC x
+  let mut n : Nat := 0
+  for y in ← toArr (← fromC o) do if ← eqv y x then n := n + 1
+  return n
+@[export PySequence_Index] def sIndex (o x : USize) : BaseIO USize := size0 do
+  let x ← fromC x
+  let it ← getIter (← fromC o)
+  let mut n : Nat := 0
+  repeat
+    let some y ← next? it | break
+    if ← eqv y x then return n
+    n := n + 1
+  valueError "sequence.index(x): x not in sequence"
+
+-- ============================================================
+-- Mappings
+-- ============================================================
+
+@[export PyMapping_Check] def mCheck (o : USize) : BaseIO USize := do if o == 0 then return 0 else test do has (← fromC o) "__getitem__"
+def mapSize (o : USize) : BaseIO USize := size0 do
+  let v ← fromC o
+  if v.prim matches .set _ | .fset _ then typeError s!"{← typeName v} is not a mapping"
+  return (← pyLen v : Nat)
+@[export PyMapping_Size] def mSize (o : USize) : BaseIO USize := mapSize o
+@[export PyMapping_Length] def mLength (o : USize) : BaseIO USize := mapSize o
+@[export PyMapping_GetItemString] def mGetS (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (.str (← cstr k))
+@[export PyMapping_SetItemString] def mSetS (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (.str (← cstr k)) (← fromC v)
+@[export PyMapping_HasKey] def mHas (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (← fromC k); return true
+@[export PyMapping_HasKeyString] def mHasS (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (.str (← cstr k)); return true
+def listed (o : USize) (n : Nm) : BaseIO USize := obj do
+  let v ← fromC o
+  let r ← callMeth v n #[]
+  let it ← try getIter r catch e =>
+    if ← isExc e "TypeError" then typeError s!"{← typeName v}.{n.s}() returned a non-iterable (type {← typeName r})" else throw e
+  mkList (← toArr it)
+@[export PyMapping_Keys] def mKeys (o : USize) : BaseIO USize := listed o "keys"
+@[export PyMapping_Values] def mValues (o : USize) : BaseIO USize := listed o "values"
+@[export PyMapping_Items] def mItems (o : USize) : BaseIO USize := listed o "items"
+
+-- ============================================================
+-- Iterators
+-- ============================================================
+
+@[export PyIter_Check] def iterCheck (o : USize) : BaseIO USize := test do has (← fromC o) "__next__"
+@[export PyAIter_Check] def aiterCheck (o : USize) : BaseIO USize := test do has (← fromC o) "__anext__"
+@[export PyIter_Next] def iterNext (o : USize) : BaseIO USize := api 0 do
+  match ← next? (← fromC o) with
+  | some x => toC x
+  | none => return 0
+/-- 1 with what is yielded, 0 with the value returned, -1 for an exception. -/
+@[export PyIter_Send] def iterSend (o arg res : USize) : BaseIO USize := api (0 - 1) do
+  poke res 0
+  let v ← fromC o
+  let a ← fromC arg
+  try
+    let r ← if a matches .none then (do if ← has v "__next__" then callMeth v "__next__" #[] else callMeth v "send" #[a]) else callMeth v "send" #[a]
+    poke res (← toC r)
+    return 1
+  catch e =>
+    if !(← isExc e "StopIteration") then throw e
+    poke res (← toC (← getattr e "value"))
+    return 0
+
+-- ============================================================
+-- Calls
+-- ============================================================
+
+def fVector : USize := (1 : USize) <<< 11
+/-- `vectorcall` function of an object, or 0. -/
+@[inline] def vectorOf (f : USize) : BaseIO USize := do
+  let ty ← tyOf f
+  if (← flagsOf ty) &&& fVector == 0 then return 0
+  peek (f + (← peek (ty + Off.ty.tp_vectorcall_offset)))
+@[export PyVectorcall_Function] def vcFunction (f : USize) : BaseIO USize := vectorOf f
+def nargsOf (n : USize) : USize := n &&& 0x7FFFFFFFFFFFFFFF
+@[export PyVectorcall_NARGS] def vcNargs (n : USize) : BaseIO USize := return nargsOf n
+
+def argsAt (p n : USize) : M (Array Value) := do
+  let mut a := Array.mkEmpty n.toNat
+  for i in [0:n.toNat] do a := a.push (← fromC (← peek (p + i.toUSize * 8)))
+  return a
+def kwName (k : Value) : M String := match k.prim with | .str s => pure s | _ => typeError "keywords must be strings"
+def kwDict (kw : USize) : M Kw := do
+  if kw == 0 then return #[]
+  let .dict r := (← fromC kw).prim | raise "SystemError" "bad argument to internal function"
+  (← rdDict r).items.mapM fun (k, v) => return (← kwName k, v)
+/-- Keywords of a vector call: the names, their values after the arguments. -/
+def kwTuple (names args : USize) : M Kw := do
+  if names == 0 then return #[]
+  let .tuple ns := (← fromC names).prim | raise "SystemError" "bad argument to internal function"
+  let vs ← argsAt args ns.usize
+  ns.zip vs |>.mapM fun (k, v) => return (← kwName k, v)
+
+@[export PyObject_Vectorcall] def vectorcall (f args nargsf names : USize) : BaseIO USize := do
+  let g ← vectorOf f
+  if g != 0 then return ← callRaw g f args nargsf names
+  obj do
+    let n := nargsOf nargsf
+    callKw (← fromC f) (← argsAt args n) (← kwTuple names (args + n * 8))
+@[export PyObject_VectorcallDict] def vectorcallDict (f args nargsf kw : USize) : BaseIO USize := obj do
+  callKw (← fromC f) (← argsAt args (nargsOf nargsf)) (← kwDict kw)
+@[export PyLean_PyObject_FastCall] def fastCall (f args n : USize) : BaseIO USize := vectorcall f args n 0
+@[export PyLean_PyObject_MakeTpCall] def makeTpCall (_ts f args n kw : USize) : BaseIO USize := obj do
+  let k ← if kw == 0 then pure #[] else if (← flagsOf (← tyOf kw)) &&& fTuple != 0 then kwTuple kw (args + n * 8) else kwDict kw
+  callKw (← fromC f) (← argsAt args n) k
+@[export PyObject_VectorcallMethod] def vectorcallMethod (name args nargsf names : USize) : BaseIO USize := obj do
+  let n := nargsOf nargsf
+  let all ← argsAt args n
+  let some self := all[0]? | raise "SystemError" "bad argument to internal function"
+  callMeth self (← attrName name) (all.extract 1 all.size) (← kwTuple names (args + n * 8))
+@[export PyObject_CallNoArgs] def callNoArgs (f : USize) : BaseIO USize := vectorcall f 0 0 0
+@[export PyObject_CallOneArg] def callOneArg (f x : USize) : BaseIO USize := do
+  let g ← vectorOf f
+  if g != 0 then
+    -- the place before the arguments may be used by the function that is called
+    let a ← calloc 16
+    poke (a + 8) x
+    let r ← callRaw g f (a + 8) (1 ||| 0x8000000000000000) 0
+    cfree a
+    return r
+  obj do call (← fromC f) #[← fromC x]
+def callTuple (f args kw : USize) : BaseIO USize := obj do
+  if args == 0 then return ← callKw (← fromC f) #[] (← kwDict kw)
+  let .tuple a := (← fromC args).prim | typeError "argument list must be a tuple"
+  callKw (← fromC f) a (← kwDict kw)
+@[export PyObject_Call] def objectCall (f args kw : USize) : BaseIO USize := callTuple f args kw
+@[export PyVectorcall_Call] def vcCall (f args kw : USize) : BaseIO USize := callTuple f args kw
+@[export PyObject_CallObject] def callObject (f args : USize) : BaseIO USize := callTuple f args 0
+
+/-- Arguments made from a format, as `PyObject_CallFunction` reads them: one tuple stands for its items. -/
+def formatArgs (fmt va : USize) (sized : Bool) : M (Array Value) := do
+  if fmt == 0 || (← cstr fmt).trimAscii.isEmpty then return #[]
+  let r ← buildValue fmt va sized
+  if r == 0 then
+    match ← getErr with
+    | some e => throw e
+    | none => raise "SystemError" "NULL object passed to Py_BuildValue"
+  match ← takeC r with
+  | .tuple a => return a
+  | v => return #[v]
+/-- Objects up to NULL. -/
+partial def objectArgs (va : USize) (acc : Array Value := #[]) : M (Array Value) := do
+  let p ← vaNext va
+  if p == 0 then return acc
+  objectArgs va (acc.push (← fromC p))
+@[export PyLean_VaCallFunction] def vaCallFunction (f fmt va : USize) : BaseIO USize := obj do call (← fromC f) (← formatArgs fmt va false)
+@[export PyLean_VaCallFunction_SizeT] def vaCallFunctionS (f fmt va : USize) : BaseIO USize := obj do call (← fromC f) (← formatArgs fmt va true)
+@[export PyLean_VaCallMethod] def vaCallMethod (o n fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr n)) (← formatArgs fmt va false)
+@[export PyLean_VaCallMethod_SizeT] def vaCallMethodS (o n fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr n)) (← formatArgs fmt va true)
+@[export PyLean_VaCallMethodId] def vaCallMethodId (o id fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← formatArgs fmt va false)
+@[export PyLean_VaCallMethodId_SizeT] def vaCallMethodIdS (o id fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← formatArgs fmt va true)
+/-- `_PyObject_CallMethod`: the name is an object. -/
+@[export PyLean_VaCallMethodObj] def vaCallMethodO (o n fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (← attrName n) (← formatArgs fmt va false)
+@[export PyLean_VaCallMethodIdObjArgs] def vaCallMethodIdObj (o id va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← objectArgs va)
+@[export PyLean_VaCallFunctionObjArgs] def vaCallFunctionObj (f va : USize) : BaseIO USize := obj do call (← fromC f) (← objectArgs va)
+@[export PyLean_VaCallMethodObjArgs] def vaCallMethodObj (o n va : USize) : BaseIO USize := obj do callMeth (← fromC o) (← attrName n) (← objectArgs va)
+/-- What a function returned, with the exception that says so when it did not keep its word. -/
+@[export PyLean_Py_CheckFunctionResult] def checkResult (_ts f r where_ : USize) : BaseIO USize := do
+  let err ← errSet
+  if (r != 0) != err then return r
+  leaf 0 do
+    let who := do if f != 0 then reprV (← fromC f) else cstr where_
+    if r == 0 then raise "SystemError" s!"{← who} returned NULL without setting an exception"
+    let old ← getErr
+    decRef r
+    let n ← mkExc (excT "SystemError") #[.str s!"{← who} returned a result with an exception set"]
+    if let some e := old then if let .obj _ _ (.exc x) := n then modExc x ({ · with cause := e, context := e, suppress := true })
+    throw n
+@[export PyLean_PyStack_AsDict] def stackAsDict (values names : USize) : BaseIO USize := obj do
+  let mut d := Dict.empty
+  for (k, v) in ← kwTuple names values do d := d.setStr k v
+  mkDict d
+
+-- Names that begin with an underscore
+underscored abstractNames "_PyObject_LookupAttr _PyObject_GetMethod _PyObject_HasLen _PyObject_RealIsInstance _PyObject_RealIsSubclass _PyNumber_Index _PyObject_FastCall _PyObject_MakeTpCall _Py_CheckFunctionResult _PyStack_AsDict"
+
+end LeanPython.VM.Capi

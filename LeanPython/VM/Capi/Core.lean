@@ -233,8 +233,10 @@ initialize started : Cell Bool ← mkCell false
 
 /-- Shapes of the blocks of mirrors that have something to keep beside their fields. -/
 structure Extra where
-  /-- Items lent to C: tag, address. -/
-  lent : Array (UInt64 × USize) := #[]
+  /-- Items lent to C, by tag. -/
+  lent : Std.HashMap UInt64 USize := {}
+  /-- Items that another one replaced, which C may still look at: the latest ones. -/
+  old : Array USize := #[]
   /-- Memory to free. -/
   mem : Array USize := #[]
 instance : Inhabited Extra := ⟨{}⟩
@@ -248,7 +250,26 @@ def extraOf (p : USize) : BaseIO (Cell Extra) := do
 def keepMem (p mem : USize) : BaseIO Unit := do (← extraOf p).modify fun e => { e with mem := e.mem.push mem }
 
 -- Lists (and the sizes of dicts and sets) that both sides read: a chain of nodes
--- [next, previous, object, Array last seen, copy of ob_item, its size].
+-- [next, previous, object, Array last seen, copy of ob_item, its size, room of the copy (for a dict or a set: offset of its size), cell of the value, kind],
+-- the kind being 0 for a list, 1 for a dict or a set, 2 for a bytearray.
+/-- First node from `n` on whose list C has changed, or 0. -/
+@[extern c inline "({ size_t* n_ = (size_t*)#1; for (; n_; n_ = (size_t*)n_[0]) if (n_[8] == 0) { size_t* p_ = (size_t*)n_[2]; \
+  if (p_[2] != n_[5] || (p_[2] && __builtin_memcmp((void*)p_[3], (void*)n_[4], p_[2] * 8))) break; } (size_t)n_; })"]
+private opaque walkInPrim (n : USize) : BaseIO USize
+@[noinline] def walkIn (n : USize) : BaseIO USize := walkInPrim n
+/-- First node from `n` on whose list Lean has changed, or whose bytes others share or have no room for a final zero, or 0. The sizes of dicts and sets
+(third field of `Dict` and of `PSet`) and the place of the bytes of bytearrays are written on the way. -/
+@[extern c inline "({ size_t* n_ = (size_t*)#1; for (; n_; n_ = (size_t*)n_[0]) { size_t* p_ = (size_t*)n_[2]; lean_object* v_ = ((lean_ref_object*)n_[7])->m_value; \
+  if (lean_is_scalar(v_)) continue; \
+  if (n_[8] == 0) { if ((size_t)v_ != n_[3]) break; } \
+  else if (n_[8] == 1) { lean_object* k_ = lean_ctor_get(v_, 2); *(size_t*)((char*)p_ + n_[6]) = lean_unbox(k_); } \
+  else { if (!lean_is_exclusive(v_) || lean_to_sarray(v_)->m_capacity <= lean_sarray_size(v_)) break; lean_sarray_cptr(v_)[lean_sarray_size(v_)] = 0; p_[2] = lean_sarray_size(v_); p_[3] = lean_to_sarray(v_)->m_capacity; p_[4] = p_[5] = (size_t)lean_sarray_cptr(v_); } } (size_t)n_; })"]
+private opaque walkOutPrim (n : USize) : BaseIO USize
+@[extern c inline "({ size_t n_ = lean_sarray_size(#1); lean_object* b_ = lean_alloc_sarray(1, n_, n_ + n_ / 8 + 8); __builtin_memcpy(lean_sarray_cptr(b_), lean_sarray_cptr(#1), n_); b_; })"]
+private opaque roomyPrim (b : @& ByteArray) : ByteArray
+/-- A copy that nobody shares, with room for the zero that C wants after the bytes. -/
+@[noinline] def roomy (b : ByteArray) : ByteArray := roomyPrim b
+@[noinline] def walkOut (n : USize) : BaseIO USize := walkOutPrim n
 initialize syncHead : Cell USize ← mkCell 0
 /-- Nodes by object: key + 1 of the object, never a key of the table of mirrors since objects are aligned. -/
 def nodeOf (p : USize) : BaseIO USize := table 0 0 (p + 1) 0
@@ -287,7 +308,26 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[extern c inline "({ extern char _Py_EllipsisObject[]; (size_t)_Py_EllipsisObject; })"] private opaque ellipsisP (u : Unit) : USize
 @[extern c inline "({ extern char _Py_NotImplementedStruct[]; (size_t)_Py_NotImplementedStruct; })"] private opaque notImplP (u : Unit) : USize
 @[extern c inline "({ extern char _PyLean_ints[]; (size_t)_PyLean_ints; })"] private opaque intsP (u : Unit) : USize
+@[extern c inline "({ extern char PyLong_Type[]; (size_t)PyLong_Type; })"] private opaque intTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyFloat_Type[]; (size_t)PyFloat_Type; })"] private opaque floatTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyUnicode_Type[]; (size_t)PyUnicode_Type; })"] private opaque strTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyBytes_Type[]; (size_t)PyBytes_Type; })"] private opaque bytesTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyTuple_Type[]; (size_t)PyTuple_Type; })"] private opaque tupleTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyList_Type[]; (size_t)PyList_Type; })"] private opaque listTyP (u : Unit) : USize
+@[noinline] def intTy : BaseIO USize := return intTyP ()
+@[noinline] def floatTy : BaseIO USize := return floatTyP ()
+@[noinline] def strTy : BaseIO USize := return strTyP ()
+@[noinline] def bytesTy : BaseIO USize := return bytesTyP ()
+@[noinline] def tupleTy : BaseIO USize := return tupleTyP ()
+@[noinline] def listTy : BaseIO USize := return listTyP ()
+@[extern c inline "({ extern void* calloc(size_t, size_t); size_t* q_ = (size_t*)calloc(1, #2 + 48); if (!q_) lean_internal_panic_out_of_memory(); \
+  size_t* t_ = (size_t*)#1; q_[6] = 1; q_[7] = (size_t)t_; if ((int32_t)t_[0] >= 0) t_[0]++; (size_t)(q_ + 6); })"]
+private opaque quickNewPrim (ty size : USize) : BaseIO USize
+/-- `newBlock`, faster. -/
+@[noinline] def quickNew (ty size : USize) : BaseIO USize := quickNewPrim ty size
 def noneC : USize := noneP ()
+def trueC : USize := trueP ()
+def falseC : USize := falseP ()
 def smallInt (n : Int) : USize := intsP () + 48 + (n + 5).toNat.toUSize * 80
 
 /-- Digits of an `int`, 30 bits each. -/
@@ -304,8 +344,24 @@ def fillInt (p : USize) (n : Int) : BaseIO Unit := do
   poke (p + Off.long.lv_tag) (ds.size.toUSize * 8 + (if n < 0 then 2 else if n == 0 then 1 else 0))
   let mut q := p + Off.long.ob_digit
   for d in ds do poke32 q d; q := q + 4
+/-- An `int`: it has no Lean value, which its first use reads each time. -/
+def newInt (n : Int) : BaseIO USize := do
+  if -5 ≤ n && n ≤ 256 then return smallInt n
+  let k := if n.natAbs < 0x1000000000000000 then 2 else Nat.log2 n.natAbs / 30 + 1
+  let p ← quickNew (← intTy) (Off.long.ob_digit + k.toUSize * 4)
+  fillInt p n
+  return p
+def newFloat (x : Float) : BaseIO USize := do
+  let p ← quickNew (← floatTy) 24
+  pokeF (p + Off.float.ob_fval) x
+  return p
 def readInt (p : USize) : BaseIO Int := do
   let tag ← peek (p + Off.long.lv_tag)
+  if tag < 24 then
+    if tag < 8 then return 0
+    let d := (← peek32 (p + Off.long.ob_digit)).toUSize
+    let d ← if tag < 16 then pure d else pure (d ||| ((← peek32 (p + Off.long.ob_digit + 4)).toUSize <<< 30))
+    return if tag &&& 3 == 2 then -(d.toNat : Int) else d.toNat
   let n := (tag >>> 3).toNat
   let mut r : Nat := 0
   for i in [0:n] do r := r <<< 30 ||| (← peek32 (p + Off.long.ob_digit + (n - 1 - i).toUSize * 4)).toNat
@@ -386,7 +442,8 @@ partial def toC (v : Value) : BaseIO USize := do
   | .bool b => return if b then trueP () else falseP ()
   | .ellipsis => return ellipsisP ()
   | .notImpl => return notImplP ()
-  | .int n => if -5 ≤ n && n ≤ 256 then return smallInt n
+  | .int n => return ← newInt n
+  | .float x => return ← newFloat x
   | .cls _ =>
     let p ← typeC v
     incRef p
@@ -436,9 +493,12 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     poke (p + Off.var.ob_size) a.usize
     let mut q := p + Off.tuple.ob_item
     for x in a do poke q (← toC x); q := q + 8
-  | .list r => addNode p (← rdList r)
-  | .dict r => addNode p #[]; poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
-  | .set r | .fset r => if pay matches .set _ then addNode p #[]; poke (p + Off.set.used) (← rdSet r).used.toUSize
+  | .list r => listOut (← addNode p r 0) (← rdList r)
+  | .dict r => discard <| addNode p r 1 Off.dict.ma_used; poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
+  | .bytearray r => discard <| addNode p r 2
+  | .set r | .fset r =>
+    if pay matches .set _ then discard <| addNode p r 1 Off.set.used
+    poke (p + Off.set.used) (← rdSet r).used.toUSize
   | .slice a b c => poke (p + Off.slice.start) (← toC a); poke (p + Off.slice.stop) (← toC b); poke (p + Off.slice.step) (← toC c)
   | .meth s f => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← toC f); poke (p + Off.meth.im_self) (← toC s)
   | .exc r => fillExc p r
@@ -459,16 +519,19 @@ partial def fillExc (p : USize) (r : U) : BaseIO Unit := do
   opt Off.exc.cause d.cause
   poke8 (p + Off.exc.suppress_context) (if d.suppress then 1 else 0)
 
-/-- Follow a list, or the size of a dict or a set. -/
-partial def addNode (p : USize) (a : Array Value) : BaseIO Unit := do
-  let n ← calloc 48
+/-- Follow the object that the cell `r` holds the value of. -/
+partial def addNode (p : USize) (r : U) (kind : USize) (room : USize := 0) : BaseIO USize := do
+  let n ← calloc 72
   let h ← syncHead.get
   poke n h
   if h != 0 then poke (h + 8) n
   poke (n + 16) p
+  poke (n + 48) room
+  poke (n + 56) r.raw
+  poke (n + 64) kind
   syncHead.set n
   mirrorSet (p + 1) n
-  if a.size > 0 then listOut n a
+  return n
 
 /-- Write the items of a list into its block. -/
 partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
@@ -497,6 +560,7 @@ partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
   let oldSnap ← peek (n + 32)
   poke (n + 32) snap
   poke (n + 40) size
+  poke (n + 48) (size + 1)
   cfree oldSnap
   -- the end of an object may run code: not in the middle of this
   for j in [0:oldSize.toNat] do
@@ -573,21 +637,76 @@ partial def fromC (p : USize) : M Value := do
   let fl ← flagsOf ty
   if fl &&& fMirror != 0 then
     let w ← peek (wordAt p)
-    if w != 0 then getV w else read p ty fl
+    if w != 0 then getV w
+    else if ty == (← intTy) then return .int (← readInt p)
+    else if ty == (← floatTy) then return .float (← peekF (p + Off.float.ob_fval))
+    else read p ty fl
   else if fl &&& fType != 0 then clsOf p
   else native p ty fl
 
 /-- First look at an object that C made and filled. -/
 partial def read (p ty fl : USize) : M Value := do
   let c ← clsOf ty
+  if fl &&& (fList ||| fDict) != 0 then
+    let r ← if fl &&& fList != 0 then mkU (#[] : Array Value) else mkU Dict.empty
+    let pay := if fl &&& fList != 0 then Value.list r else .dict r
+    let v ← if isCls c (typeOf pay) then pure pay else return Value.obj c (← newAttrs) pay
+    -- known before its items are read, which may refer to it
+    setWord p v
+    if fl &&& fDict != 0 then discard <| addNode p r 1 Off.dict.ma_used
+    else
+      let n ← addNode p r 0
+      poke (n + 24) (← ownPrim (← rdList r))
+      listIn n
+    return v
   let pay ← if fl &&& fTuple != 0 then pure (Value.tuple (← items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))))
     else if fl &&& fStr != 0 then pure (Value.str (← readStr p))
     else if fl &&& fBytes != 0 then pure (Value.bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))))
+    else if fl &&& fInt != 0 then pure (Value.int (← readInt p))
+    else if ← isSubclassRaw c floatT then pure (Value.float (← peekF (p + Off.float.ob_fval)))
     else raise "SystemError" s!"a '{← clsName c}' object without a value"
   let v ← (← readMore.get) c p pay
   let v ← if !sameObj v pay || isCls c (typeOf pay) then pure v else pure (Value.obj c (← newAttrs) pay)
   setWord p v
   return v
+
+/-- What C changed in a list. -/
+partial def listIn (n : USize) : M Unit := do
+  let p ← peek (n + 16)
+  let size ← peek (p + Off.var.ob_size)
+  let its ← peek (p + Off.list.ob_item)
+  let snap ← peek (n + 32)
+  let k ← peek (n + 40)
+  let .list r := (← getV (← peek (wordAt p))).prim | return
+  let c := r.ref (Array Value)
+  -- items that were added, after others that did not change
+  let more := size > k && (k == 0 || (← memEq its snap (k * 8)))
+  let old ← c.get
+  let mut new : Array Value := #[]
+  for i in [(if more then k.toNat else 0):size.toNat] do
+    let x ← peek (its + i.toUSize * 8)
+    if !more && i < old.size && i < k.toNat then if x == (← peek (snap + i.toUSize * 8)) then new := new.push old[i]!; continue
+    -- a list that C is still filling
+    if x == 0 then return
+    new := new.push (← fromC x)
+  -- without the reference of the node, so that the items are added in place
+  let w ← peek (n + 24)
+  poke (n + 24) 0
+  dropWord w
+  if more then addTo c old new else c.set new
+  poke (n + 24) (← ownPrim (← c.get))
+  let room ← peek (n + 48)
+  if size ≥ room then
+    let room := size + size / 2 + 4
+    let snap' ← calloc (room * 8)
+    if k != 0 then memcpy snap' snap (k * 8)
+    cfree snap
+    poke (n + 32) snap'
+    poke (n + 48) room
+  let snap ← peek (n + 32)
+  let from_ := if more then k else 0
+  if size > from_ then memcpy (snap + from_ * 8) (its + from_ * 8) ((size - from_) * 8)
+  poke (n + 40) size
 
 partial def items (q n : USize) : M (Array Value) := do
   let mut a := Array.mkEmpty n.toNat
@@ -596,6 +715,8 @@ partial def items (q n : USize) : M (Array Value) := do
     if x == 0 then raise "SystemError" "an item of a tuple or a list was not set"
     a := a.push (← fromC x)
   return a
+
+partial def addTo (c : Cell (Array Value)) (_ : Array Value) (new : Array Value) : BaseIO Unit := c.modify (· ++ new)
 
 /-- Bind a block that had no value to one. -/
 partial def setWord (p : USize) (v : Value) : BaseIO Unit := do
@@ -627,7 +748,10 @@ partial def native (p ty fl : USize) : M Value := do
       let d ← peek q
       if d == 0 then
         let u ← newAttrs
-        poke q (← toC (.dict u))
+        let d ← toC (.dict u)
+        -- one for each object: its size is not followed
+        dropNode d
+        poke q d
         pure u
       else match (← fromC d).prim with
         | .dict u => pure u
@@ -651,48 +775,22 @@ def takeC (p : USize) : M Value := do
   decRef p
   return v
 
-/-- What C changed in a list. -/
-def listIn (n : USize) : M Unit := do
-  let p ← peek (n + 16)
-  let size ← peek (p + Off.var.ob_size)
-  let its ← peek (p + Off.list.ob_item)
-  let snap ← peek (n + 32)
-  let k ← peek (n + 40)
-  if size == k && (size == 0 || (← memEq its snap (size * 8))) then return
-  let w ← peek (n + 24)
-  let old ← if w == 0 then pure #[] else getArr w
-  let mut a := Array.mkEmpty size.toNat
-  for i in [0:size.toNat] do
-    let x ← peek (its + i.toUSize * 8)
-    if i < old.size && i < k.toNat then if x == (← peek (snap + i.toUSize * 8)) then a := a.push old[i]!; continue
-    -- a list that C is still filling
-    if x == 0 then return
-    a := a.push (← fromC x)
-  let l ← peek (wordAt p)
-  if l == 0 then setWord p (← mkList a) else
-    let .list r := (← getV l).prim | return
-    (r.ref (Array Value)).set a
-  let snap' ← calloc ((size + 1) * 8)
-  memcpy snap' its (size * 8)
-  poke (n + 24) (← ownPrim a)
-  poke (n + 32) snap'
-  poke (n + 40) size
-  cfree snap
-  dropWord w
-
 /-- Before Lean runs: what C wrote into lists. -/
-partial def syncIn : M Unit := do go (← syncHead.get)
+partial def syncIn : M Unit := do go (← walkIn (← syncHead.get))
 where
   go (n : USize) : M Unit := do
     if n != 0 then
-      let next ← peek n
       let p ← peek (n + 16)
-      if (← flagsOf (← tyOf p)) &&& fList != 0 then listIn n
-      go next
-/-- Before C runs: what Lean wrote into lists, and the sizes of dicts and sets. -/
+      -- the node lives as long as its object
+      incRef p
+      let r ← (listIn n).toBaseIO
+      let next ← peek n
+      decRef p
+      if let .error e := r then throw e
+      go (← walkIn next)
+/-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
 partial def syncOut : BaseIO Unit := do
-  if ← pinned.get then (← pinSync.get)
-  go (← syncHead.get)
+  go (← walkOut (← syncHead.get))
   let late ← lateRefs.get
   if late.size > 0 then
     lateRefs.set #[]
@@ -700,19 +798,18 @@ partial def syncOut : BaseIO Unit := do
 where
   go (n : USize) : BaseIO Unit := do
     if n != 0 then
-      let next ← peek n
-      let p ← peek (n + 16)
-      let w ← peek (wordAt p)
+      let w ← peek (wordAt (← peek (n + 16)))
       if w != 0 then
         match (← getV w).prim with
-        | .list r =>
-          let a ← rdList r
-          let seen ← peek (n + 24)
-          if (if seen == 0 then a.size > 0 else arrAddr a != seen) then listOut n a
-        | .dict r => poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
-        | .set r => poke (p + Off.set.used) (← rdSet r).used.toUSize
+        | .list r => listOut n (← rdList r)
+        | .bytearray r => unshare (r.ref ByteArray)
         | _ => pure ()
-      go next
+      let next ← peek n
+      go (← walkOut (if (← peek (n + 64)) == 2 then n else next))
+  /-- C may write into these bytes: they must not be those of another value. -/
+  unshare (c : Cell ByteArray) : BaseIO Unit := do
+    let b ← c.get
+    c.set (roomy b)
 
 -- ============================================================
 -- End of a mirror
@@ -732,13 +829,22 @@ initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ 
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
   let fl ← flagsOf ty
+  if (← peek (wordAt p)) == 0 && (← peek (extraAt p)) == 0 && (fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) != 0 || ty == (← floatTy)) && fl &&& fMirror != 0 then
+    -- never looked at by Lean
+    if fl &&& fTuple != 0 then
+      for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
+    else if fl &&& fStr != 0 then
+      if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
+    cfree (p - prefixSize)
+    decRef ty
+    return
   let key ← peek (keyAt p)
   if key != 0 then if (← mirrorGet key) == p then discard <| table 0 2 key 0
   let w ← peek (wordAt p)
   let v ← if w == 0 then pure Value.none else getV w
   if fl &&& fTuple != 0 then
     for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
-  else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _) then
+  else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _ | .bytearray _) then
     dropNode p
     if fl &&& fList != 0 then
       let its ← peek (p + Off.list.ob_item)
@@ -757,32 +863,50 @@ initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ 
   if x != 0 then
     let e ← ((← getU x).ref Extra).get
     for (_, q) in e.lent do decRef q
+    for q in e.old do decRef q
     for m in e.mem do cfree m
   blockFree p
   decRef ty
 
+/-- Is this number, read from its block, the value `v`? -/
+def sameNum (r : Except Value Value) (v : Value) : BaseIO Bool := return match r, v with
+  | .ok (.int a), .int b => a == b
+  | .ok (.float a), .float b => a.toBits == b.toBits
+  | _, _ => false
+
 /-- Borrowed reference to an item, kept by the object it is in. -/
 def lend (c : USize) (tag : UInt64) (v : Value) : BaseIO USize := do
-  let e ← extraOf c
   let q ← toC v
-  for (t, x) in (← e.get).lent do
-    if t == tag then
-      let same ← if x == q then pure true else do
-        let w ← peek (wordAt x)
-        -- numbers have a new block each time
-        if (← keyOf v) != 0 || w == 0 then pure false else pure (sameObj (← getV w) v)
-      if same then
-        decRef q
-        return x
   -- what is fixed needs no keeper
-  if !neg32 (← peek q) then e.modify fun e => { e with lent := e.lent.push (tag, q) }
+  if neg32 (← peek q) then return q
+  let e ← extraOf c
+  if let some x := (← e.get).lent[tag]? then
+    let same ← if x == q then pure true else do
+      let w ← peek (wordAt x)
+      -- numbers have a new block each time
+      if (← keyOf v) != 0 then pure false
+      else if w != 0 then pure (sameObj (← getV w) v)
+      else sameNum (← (fromC x).toBaseIO) v
+    if same then
+      decRef q
+      return x
+    retire e x
+  e.modify fun e => { e with lent := e.lent.insert tag q }
   return q
+where
+  /-- CPython would have released it: only the latest ones are kept, for C code that looks at one a last time. -/
+  retire (e : Cell Extra) (x : USize) : BaseIO Unit := do
+    e.modify fun e => { e with old := e.old.push x }
+    let l := (← e.get).old
+    if l.size > 512 then
+      e.modify fun e => { e with old := l.extract 256 l.size }
+      for i in [0:256] do decRef l[i]!
 def unlend (c : USize) (tag : UInt64) : BaseIO Unit := do
   if (← peek (extraAt c)) == 0 then return
   let e ← extraOf c
-  let (gone, kept) := (← e.get).lent.partition (·.1 == tag)
-  e.modify ({ · with lent := kept })
-  for (_, q) in gone do decRef q
+  if let some q := (← e.get).lent[tag]? then
+    e.modify fun e => { e with lent := e.lent.erase tag }
+    decRef q
 
 -- ============================================================
 -- Exceptions, calls in both directions

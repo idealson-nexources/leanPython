@@ -37,7 +37,14 @@ def callDef (f : USize) (flags : Nat) (full : BaseIO String) (self cls : USize) 
   if conv == mNoargs then done (← callC f self 0)
   else if conv == mO then done (← callC f self refs[0]!)
   else if conv == mVarargs || conv == mVarargs ||| mKeywords then
-    let t ← toC (.tuple args)
+    -- the tuple takes the references; its value is read if someone asks for it
+    let t ← if refs.isEmpty then toC (.tuple args) else quickNew (← tupleTy) (Off.tuple.ob_item + refs.usize * 8)
+    if !refs.isEmpty then poke (t + Off.var.ob_size) refs.usize
+    let mut q := t + Off.tuple.ob_item
+    for p in refs do
+      incRef p
+      poke q p
+      q := q + 8
     let k ← if kw.isEmpty then pure 0 else toC (← mkDict (kw.foldl (fun d (n, v) => d.setStr n v) .empty))
     let r ← callC f self t k
     decRef t
