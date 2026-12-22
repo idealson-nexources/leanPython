@@ -41,3 +41,4 @@ except Image.UnidentifiedImageError:
     pass
 else:
     raise AssertionError
+print("ok pillow")

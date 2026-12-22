@@ -4,7 +4,7 @@ markupsafe | markupsafe | | python -m pytest -q tests
 cffi | cffi setuptools | | python -m pytest -q testing/cffi0 testing/cffi1 src/c/test_c.py
 greenlet | greenlet | | pip install objgraph psutil && python -m unittest discover -s $VIRTUAL_ENV/lib/python3.12/site-packages/greenlet/tests -t $VIRTUAL_ENV/lib/python3.12/site-packages
 psycopg2 | psycopg2 | |
-lxml | lxml | | python test.py -p
+lxml | lxml | | site=$VIRTUAL_ENV/lib/python3.12/site-packages; src=$PWD/src; cd $site && cp --parents $(find lxml -name '*.so') $src && cd $src/.. && python test.py
 pillow | pillow | | python -m pytest -q Tests
 python-ldap | python-ldap | | SLAPD=/usr/sbin/slapd SCHEMA=/etc/ldap/schema python -m unittest discover -v -s Tests -p "t_*.py"
 cryptography | cryptography | |

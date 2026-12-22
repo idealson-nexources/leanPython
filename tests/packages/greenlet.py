@@ -59,3 +59,4 @@ r = weakref.ref(w)
 del w
 gc.collect()
 assert seen == [1] and r() is None
+print("ok greenlet")

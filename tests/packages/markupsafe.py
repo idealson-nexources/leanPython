@@ -8,3 +8,4 @@ for text in ("é<é", "日本<語>", "\U0001f600&\U0001f600", "x" * 1000 + "<", 
     assert s._escape_inner(text) == (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")), text
 assert Markup("<b>%s</b>") % "<i>" == "<b>&lt;i&gt;</b>"
 assert Markup("<b>x</b> &lt;").striptags() == "x <"
+print("ok markupsafe")

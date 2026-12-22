@@ -25,8 +25,48 @@ def install(prefix):
             os.unlink(name)
         os.symlink(f"python{version}", name)
     _dev.write(prefix)
+    libraries = os.path.join(os.path.dirname(source), "../lib/embed")
+    if os.path.isdir(libraries):
+        install_libraries(libraries, prefix)
     os.makedirs(os.path.join(prefix, f"lib/python{version}/site-packages"), exist_ok=True)
     print(f"installed {target}")
+
+
+def install_libraries(source, prefix):
+    """The shared and static libpython that `tools/libpython.py` makes, if it did."""
+    version = "%d.%d" % sys.version_info[:2]
+    lib = os.path.join(prefix, "lib")
+    config = os.path.join(prefix, _dev._CONFIG)
+
+    def put(name, directory):
+        target = os.path.join(directory, name)
+        shutil.copy2(os.path.join(source, name), target + ".new", follow_symlinks=False)
+        os.replace(target + ".new", target)
+        print(f"installed {target}")
+
+    for name in os.listdir(source):
+        put(name, config if name.endswith(".a") else lib)
+    # programs are linked with the shared one
+    for name in (f"bin/python{version}-config", f"{_dev._CONFIG}/python-config"):
+        name = os.path.join(prefix, name)
+        with open(name) as f:
+            script = f.read()
+        with open(name, "w") as f:
+            f.write(script.replace('PY_ENABLE_SHARED="0"', 'PY_ENABLE_SHARED="1"'))
+    pkgconfig = os.path.join(lib, "pkgconfig")
+    with open(os.path.join(pkgconfig, f"python-{version}.pc")) as f:
+        text = f.read()
+    with open(os.path.join(pkgconfig, f"python-{version}-embed.pc"), "w") as f:
+        for line in text.splitlines():
+            if line.startswith("Description:"):
+                line = "Description: Embed Python into an application"
+            elif line.startswith("Libs:"):
+                line = f"Libs: -L${{libdir}} -lpython{version}"
+            print(line, file=f)
+    link = os.path.join(pkgconfig, "python3-embed.pc")
+    if os.path.lexists(link):
+        os.unlink(link)
+    os.symlink(f"python-{version}-embed.pc", link)
 
 
 def main(args):

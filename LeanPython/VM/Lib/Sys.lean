@@ -41,9 +41,24 @@ structure Config where
   pycachePrefix : Option String := none
   /-- The whole of `sys.path`, given by a `._pth` file. -/
   paths : Option (Array String) := none
+  /-- `PYTHONHOME`: `sys.prefix`. -/
+  home : Option String := none
+  utf8 : Option Bool := none
+  -- the rest is for programs that embed the interpreter
+  embedded : Bool := false
+  signals : Bool := true
+  /-- `ioEnc` and `ioErrors` were chosen by the program. -/
+  ioFixed : Bool := false
+  programName : Option String := none
+  exe : Option String := none
+  pythonPath : Option String := none
 deriving Inhabited
 
 initialize config : Cell Config ← mkCell {}
+/-- The interpreter is ready: `Py_IsInitialized`. -/
+initialize running : Cell Bool ← mkCell false
+/-- The shared library that holds the interpreter, when it is not in an executable. -/
+initialize ownLibrary : Cell (Option String) ← mkCell none
 initialize executable : Cell String ← mkCell ""
 /-- The same, links followed. -/
 initialize realExecutable : Cell String ← mkCell ""
@@ -305,17 +320,26 @@ def mkMonitoring : BaseIO Value := do
 where
   nsT : Value := simpleNsT
 
+/-- `sys.prefix` and `sys._base_executable`. -/
+def prefixes (cf : Config) : BaseIO (String × String) := do
+  let exe ← executable.get
+  let venv ← venvOf exe
+  let own ← realExecutable.get
+  let real := match venv with | some (h, _) => h ++ "/python" | none => own
+  let baseExe := match venv with | some (_, b) => b | none => exe
+  let prefix_ := match cf.home with
+    | some h => (h.splitOn ":").head!
+    | none => ((System.FilePath.mk real).parent.bind (·.parent)).map (·.toString) |>.getD "/usr"
+  return (prefix_, baseExe)
+
 /-- Fill the namespace of `sys` for a new run. -/
 def initSys (path : Array String) : M Unit := do
   let cf ← config.get
   let exe ← executable.get
   let vi ← structSeq versionT 5 #[.int 3, .int 12, .int 16, .str "final", .int 0]
   let hexv : Value := .int 0x030C10F0
+  let (prefix_, baseExe) ← prefixes cf
   let venv ← venvOf exe
-  let own ← realExecutable.get
-  let real := match venv with | some (h, _) => h ++ "/python" | none => own
-  let baseExe := match venv with | some (_, b) => b | none => exe
-  let prefix_ := ((System.FilePath.mk real).parent.bind (·.parent)).map (·.toString) |>.getD "/usr"
   -- the library as an archive comes before its folder, there or not
   let first := (((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":").find? (!·.isEmpty)
   let lib := first.getD (← libRoot.get)

@@ -51,9 +51,17 @@ partial def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
     (findBytes (rev (s.extract 0 e)) (rev p) 0).map (e - p.size - ·)
   else if i + p.size ≤ s.size && findBytes.go s p i 0 then some i else if i == 0 then none else rfindBytes s p (i - 1)
 
+/-- Offset of the first occurrence of `p` in the bytes `lo` to `hi` of `s`, without copying them. -/
+@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); const char* a_ = lean_string_cstr(#1); void* r_ = memmem(a_ + #3, #4 - #3, lean_string_cstr(#2), lean_string_size(#2) - 1); r_ ? (size_t)((char*)r_ - a_) : (size_t)-1; })"]
+private opaque strmem (s p : @& String) (lo hi : USize) : USize
+
 /-- Character index of `p` in `s[lo:hi]`. -/
 def strFind (s p : String) (lo hi : Nat) (right : Bool) : Option Nat :=
   if lo > hi then none else
+  if !right && hi ≤ s.length && isAsciiS s then
+    let r := strmem s p lo.toUSize hi.toUSize
+    if r == (0 : USize) - 1 then none else some r.toNat
+  else
   let t := subStr s lo hi
   let tb := t.toUTF8
   let r := if right then rfindBytes tb p.toUTF8 (tb.size - p.utf8ByteSize) else findBytes tb p.toUTF8 0

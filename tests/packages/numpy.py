@@ -16,3 +16,4 @@ f.seek(0)
 assert np.array_equal(np.load(f), a)
 assert np.random.default_rng(1).integers(0, 10, 5).shape == (5,)
 assert bytes(memoryview(np.array([1, 2], dtype="u1"))) == b"\1\2"
+print("ok numpy")

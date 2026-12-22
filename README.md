@@ -89,7 +89,20 @@ lake exe leanPython -m _dev install /opt/leanpython   # bin/python3.12, python3.
 lake exe leanPython -m _dev config --includes         # what python3.12-config prints, without installing
 ```
 
-There is no `libpython3.12` yet: programs that embed the interpreter in C cannot be linked. `sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
+Programs written in C can embed the interpreter (`Py_Initialize`, `PyConfig`, `PyRun_SimpleString`, `Py_RunMain`, `Py_FinalizeEx`…). The libraries for that are a separate target, since most users do not need them:
+
+```bash
+tools/libpython.py                                    # after lake build; needs binutils
+lake exe leanPython -m _dev install /opt/leanpython   # now also lib/libpython3.12.so, python3-embed.pc
+gcc $(/opt/leanpython/bin/python3.12-config --cflags --ldflags --embed) host.c -Wl,--allow-shlib-undefined -Wl,-rpath,/opt/leanpython/lib
+tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
+```
+
+- `libpython3.12.so` (46 MB) loads Lean's own shared library, `libleanshared.so` (246 MB), installed next to it: Lean's static runtime is compiled for programs only.
+- `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library, and makes programs of 270 MB. Extension modules look for the C API in the program: link it with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`.
+- Not supported: sub-interpreters, starting in two parts (`_init_main = 0`), choosing the hash seed in `PyConfig` (set `PYTHONHASHSEED`), `PyMem_SetAllocator`.
+
+`sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
 
 `tests/packages.sh` checks all this, and compiles the packages listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
 

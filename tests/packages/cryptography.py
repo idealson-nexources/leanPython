@@ -49,3 +49,4 @@ cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_ke
 again = x509.load_pem_x509_certificate(cert.public_bytes(serialization.Encoding.PEM))
 assert again == cert and again.serial_number == 7
 assert again.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName) == ["a.example"]
+print("ok cryptography")

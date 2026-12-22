@@ -98,3 +98,4 @@ try:
         subprocess.run([*control, "-m", "immediate", "stop"], stdout=subprocess.DEVNULL, cwd="/")
 finally:
     shutil.rmtree(place)
+print("ok psycopg2")

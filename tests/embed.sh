@@ -1,0 +1,28 @@
+#!/bin/bash
+# Programs that embed the interpreter: tests/embed.sh CONFIG [static]
+#   CONFIG  the python3.12-config of an installation (python -m _dev install, after tools/libpython.py)
+#   static  link with libpython3.12.a
+# With RECORD=1, write embed.out instead (with CPython's python3.12-config).
+cd "$(dirname "$0")/embed" || exit 1
+CONFIG=${1:?python3.12-config}
+lib=$("$CONFIG" --prefix)/lib tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+if [ "$2" = static ]; then
+  # extension modules find the C API in the program
+  libs="$("$CONFIG" --configdir)/libpython3.12.a -Wl,--export-dynamic-symbol=Py* -Wl,--export-dynamic-symbol=_Py* -lpthread -ldl -lm"
+else
+  libs="$("$CONFIG" --ldflags --embed) -Wl,-rpath,$lib -Wl,--allow-shlib-undefined"
+fi
+gcc $("$CONFIG" --includes) embed.c -o "$tmp/embed" $libs || exit 1
+run() { echo "== $*"; (cd /; "$tmp/embed" "$@") 2>&1; echo "= $?"; }
+{
+  run simple
+  run threads
+  run config -O -c 'import sys; print(sys.argv, sys.executable, sys.flags.optimize, sys.warnoptions); sys.exit(4)' a b
+  run config -V
+  run config -c 'print(6)'
+  run config -c 'import warnings; warnings.warn("w")'
+  run -c 'import sys, sqlite3; print(sys.argv[1:], sqlite3.connect(":memory:").execute("select 1 + 1").fetchall())' a
+  run -c 'raise SystemExit("message")'
+} | sed '/^Could not find platform/d; s/^Python 3.12.*/Python 3.12/' > "$tmp/out"
+[ -n "$RECORD" ] && cp "$tmp/out" embed.out && exit
+diff embed.out "$tmp/out" && echo "ok: embedding ${2:-shared}"

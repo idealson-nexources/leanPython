@@ -47,3 +47,4 @@ bad = gevent.spawn(lambda: 1 / 0)
 bad.join()
 assert isinstance(bad.exception, ZeroDivisionError)
 assert gevent.get_hub().threadpool.apply(lambda: 7) == 7
+print("ok gevent")

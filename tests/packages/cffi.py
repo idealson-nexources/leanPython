@@ -83,3 +83,4 @@ with tempfile.TemporaryDirectory() as d:
 
     assert lib.add(2, 3) == 5 and lib.LIMIT == 99 and lib.apply(10) == 21
     assert lib.total(f.new("rec[]", [{"a": 1}, {"a": 2}]), 2) == 3
+print("ok cffi")

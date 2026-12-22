@@ -11,6 +11,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
 - `tests/packages.sh [name ...]` — pip, setuptools, build backends and native packages, from PyPI
 - `./test_leanspec.sh`, `./test_leanspec_imports.sh` — run and import real leanSpec files
+- `tools/libpython.py`, then `tests/embed.sh CONFIG [static]` — build and check `libpython3.12` (programs in C that embed the interpreter)
 - leanSpec's own tests: from `references/leanSpec`,
   `leanPython -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec/types']))"`
   (with `LEAN_ENV=test` in the environment)
@@ -46,6 +47,7 @@ LeanPython/
     Regex.lean, NdArray.lean, Native.lean — helpers behind the replacements of third-party packages
     docs.txt, ast_nodes.txt, stdlib_names.txt, usage.txt, ssl_errors.txt — tables included in the binary
   Interpreter.lean, Interpreter/Core.lean — entry points: interpret (from Lean), runProgram (from the CLI)
+  Interpreter/Cli.lean — options and environment; Interpreter/Embed.lean — `Py_Initialize`, `PyConfig`… (from C)
   Lexer/, Parser/, AST/ — first lexer and parser, kept for their tests; the VM only uses `AST/Types`
   Interpreter/{Eval,Types}.lean, Runtime/, Stdlib/ — former engine, no longer imported by anything (kept on purpose)
 PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time (`Start.lean`: keeps the Lean compiler out of the executable)
@@ -53,7 +55,7 @@ PythonLib/cpython/   — the pure Python part of CPython 3.12.16's `Lib`, unmodi
 PythonLib/src/       — searched first: replacements of third-party packages, helpers (`_excprint`, `_repl`, `_embedded`)
 PythonLib/src/_dev/  — headers and build variables for extension modules, made by `tools/dev_files.py`: do not edit `files/`
 tools/               — generators of the tables (`docs.py`, `unicode_tables.py`, `cjk_tables.py`) and of `_dev` (`dev_files.py`)
-Main.lean            — CLI entry point
+Main.lean            — CLI entry point; LibPython.lean — entry point of `libpython3.12.so`
 LeanPythonTest/      — `lake test`: lexer, parser, interpreter, modules, library
 tests/conformance/   — Python programs (.py) with CPython 3.12's output (.out)
 tests/cpython/run.py — runs one file of CPython's test suite (used by `test_cpython.sh`)

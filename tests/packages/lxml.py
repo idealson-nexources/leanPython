@@ -58,3 +58,4 @@ page.make_links_absolute("http://h/")
 assert [l[2] for l in page.iterlinks()] == ["http://h/x"] and page.text_content() == "Hello linkbye"
 o = objectify.fromstring("<r><n>3</n><n>4</n><s>t</s></r>")
 assert o.n + o.n[1] == 7 and o.s == "t"
+print("ok lxml")

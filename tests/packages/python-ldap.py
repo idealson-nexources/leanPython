@@ -26,3 +26,4 @@ again = ldap.controls.SimplePagedResultsControl()
 again.decodeControlValue(control.encodeControlValue())
 assert (again.size, again.cookie) == (10, b"")
 assert ldapurl.LDAPUrl("ldap://h/dc=a?cn?sub").dn == "dc=a"
+print("ok python-ldap")

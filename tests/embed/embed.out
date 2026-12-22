@@ -1,0 +1,46 @@
+== simple
+before: 0
+ready: 1
+[42, [3, 12], [""]]
+x = 5
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ZeroDivisionError: division by zero
+status: -1
+bye
+end: 0, ready: 0
+= 0
+== threads
+life 0: 4
+[False, False, False, False]
+life 1: 4
+[False, False, False, False]
+life 2: 4
+[False, False, False, False]
+= 0
+== config -O -c import sys; print(sys.argv, sys.executable, sys.flags.optimize, sys.warnoptions); sys.exit(4) a b
+verbose 0, optimize 1, argv 3 -c, program /nowhere/bin/host
+['-c', 'a', 'b'] /nowhere/bin/host 1 ['error']
+= 4
+== config -V
+Python 3.12
+exit 0
+= 0
+== config -c print(6)
+verbose 0, optimize 0, argv 1 -c, program /nowhere/bin/host
+6
+code 0, ready 0
+= 0
+== config -c import warnings; warnings.warn("w")
+verbose 0, optimize 0, argv 1 -c, program /nowhere/bin/host
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+UserWarning: w
+code 1, ready 0
+= 0
+== -c import sys, sqlite3; print(sys.argv[1:], sqlite3.connect(":memory:").execute("select 1 + 1").fetchall()) a
+['a'] [(2,)]
+= 0
+== -c raise SystemExit("message")
+message
+= 1

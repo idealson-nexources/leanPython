@@ -195,6 +195,8 @@ private def leave (n : UInt32) : M Unit := do
 
 /-- `PyErr_Print` with an exception in hand. -/
 def printExc (e : Value) (setLast : Bool) : M Unit := do
+  -- what C printed comes first
+  discard <| Ffi.c? "fflush" #[.i 0]
   if ← isExc e "SystemExit" then leave (← sysExitCode e)
   let tb := (← tryAttr e "__traceback__").getD .none
   if setLast then
@@ -336,15 +338,11 @@ private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 
   return line
 
 -- ============================================================
--- Life of the interpreter
+-- Life of the interpreter; how it starts and ends is in `Interpreter/Embed.lean`
 -- ============================================================
 
-@[export Py_IsInitialized] def isInitialized : BaseIO UInt32 := return 1
-@[export PyLean_Py_IsCoreInitialized] def isCoreInitialized : BaseIO UInt32 := return 1
 @[export PyLean_Py_IsFinalizing] def isFinalizing : BaseIO UInt32 := return if ← Ffi.finalizing.get then 1 else 0
 @[export PyLean_Py_IsInterpreterFinalizing] def isInterpFinalizing (_i : USize) : BaseIO UInt32 := isFinalizing
-@[export Py_Initialize] def pyInitialize : BaseIO Unit := return ()
-@[export Py_InitializeEx] def pyInitializeEx (_n : UInt32) : BaseIO Unit := return ()
 -- one interpreter only: this is how the creation of another fails
 @[export Py_NewInterpreter] def newInterpreter : BaseIO USize := return 0
 @[export PyLean_Py_FatalErrorFunc] def fatalErrorFunc (f msg : USize) : BaseIO Unit := do fatal (← cstr f) (← cstr msg)
@@ -485,6 +483,6 @@ private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
 @[export PyUnicodeDecodeError_SetReason] def decodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 @[export PyUnicodeTranslateError_SetReason] def translateErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 
-underscored runNames "_Py_AtExit _PyErr_SetFromPyStatus _PyObject_GetCrossInterpreterData _PyCrossInterpreterData_NewObject _PyCrossInterpreterData_Release _PyContext_NewHamtForTests _Py_FatalErrorFunc _PySys_GetAttr _PySys_GetSizeOf _Py_IsCoreInitialized _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
+underscored runNames "_Py_AtExit _PyErr_SetFromPyStatus _PyObject_GetCrossInterpreterData _PyCrossInterpreterData_NewObject _PyCrossInterpreterData_Release _PyContext_NewHamtForTests _Py_FatalErrorFunc _PySys_GetAttr _PySys_GetSizeOf _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
 
 end LeanPython.VM.Capi

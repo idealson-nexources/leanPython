@@ -163,12 +163,15 @@ def report (e : Value) : M Unit := do
       toStderr "\nOriginal exception was:\n"
       showExc e (← stdNow "stderr")
 
+/-- `SystemExit` ended the program. -/
+initialize exited : Cell Bool ← mkCell false
 /-- Run a program to its end and return its exit status. -/
 def runToEnd (act : M Unit) : BaseIO UInt32 := do
+  exited.set false
   let body : M (UInt32 × Bool) := do
     try act; return (0, false)
     catch e =>
-      if ← isExc e "SystemExit" then return (← sysExitCode e, false)
+      if ← isExc e "SystemExit" then exited.set true; return (← sysExitCode e, false)
       try report e
       catch e2 => if ← isExc e2 "SystemExit" then return (← sysExitCode e2, false)
       return (1, ← isExc e "KeyboardInterrupt")
@@ -316,8 +319,8 @@ def withPth (cf : Config) : IO Config := do
     return { cf with isolated := true, ignoreEnv := true, noUserSite := true, safePath := true, noSite := !site, paths := some paths }
   return cf
 
-/-- Run what the command line asks for. -/
-def runProgram (p : Program) (cf : Config) : IO UInt32 := do
+/-- Settings, before anything runs; the entries of `sys.path`. -/
+def prepare (cf : Config) : IO (Array String) := do
   -- modules are not always initialized by the thread that runs the program
   let me ← ident
   curThread.set me
@@ -325,16 +328,36 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
   mainThread.set me
   discard <| Ffi.sigState 5 0
   config.set cf
-  sigSetup
+  if cf.signals then sigSetup
   let exe := (← IO.appPath).toString
-  realExecutable.set exe
-  executable.set (← launchPath exe)
-  libRoot.set (exe ++ "/lib/python3.12")
-  if ((← IO.getEnv "LEANPYTHON_LIB").getD "").isEmpty then Vfs.root.set (exe ++ "/lib")
-  let env ← if cf.ignoreEnv then pure none else IO.getEnv "PYTHONPATH"
-  let extra := ((env.getD "").splitOn ":").toArray.filter (!·.isEmpty)
+  let own ← match ← ownLibrary.get with
+    | some l => pure ("/".intercalate (l.splitOn "/").dropLast.dropLast ++ "/bin/python3.12")
+    | none => pure exe
+  realExecutable.set own
+  executable.set (← match cf.exe with
+    | some e => pure e
+    | none => if cf.embedded then onPath (cf.programName.getD "python3") else launchPath exe)
+  libRoot.set (own ++ "/lib/python3.12")
+  if ((← IO.getEnv "LEANPYTHON_LIB").getD "").isEmpty then Vfs.root.set (own ++ "/lib")
+  match cf.paths with
+  | some p => return p
+  | none =>
+    let env ← match cf.pythonPath with
+      | some p => pure (some p)
+      | none => if cf.ignoreEnv then pure none else IO.getEnv "PYTHONPATH"
+    return ((env.getD "").splitOn ":").toArray.filter (!·.isEmpty) ++ (← libPath)
+where
+  /-- Where the shell would find this program; empty if nowhere. -/
+  onPath (n : String) : IO String := do
+    if n.contains '/' then return (← if n.startsWith "/" then pure n else do pure s!"{← IO.currentDir}/{n}")
+    for d in ((← IO.getEnv "PATH").getD "").splitOn ":" do
+      if ← System.FilePath.pathExists (d ++ "/" ++ n) then return d ++ "/" ++ n
+    return ""
+
+/-- Run a program in the interpreter that is started. -/
+def runBody (p : Program) (cf : Config) : M Unit := do
   let isDir ← match p with
-    | .file f => (System.FilePath.mk f).isDir
+    | .file f => io (System.FilePath.mk f).isDir
     | _ => pure false
   let isZip ← match p with
     | .file f => do if isDir then pure false else
@@ -344,50 +367,56 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
     | _ => pure false
   let p0 ← if isDir || isZip then
       match p with
-      | .file f => do if f.startsWith "/" then pure (some f) else pure (some s!"{← IO.currentDir}/{f}")
+      | .file f => do if f.startsWith "/" then pure (some f) else pure (some s!"{← io IO.currentDir}/{f}")
       | _ => pure none
-    else path0 p cf
-  let r ← runToEnd do
-    let paths ← match cf.paths with | some p => pure p | none => do pure (extra ++ (← libPath))
-    start paths
-    if let some d := p0 then
-      if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str d] ++ a
-    let body : M Unit := do
-     match p with
-     | .command src =>
-      if src.any isSurr then toStderr "Unable to decode the command from the command line:\n"
-      runSource (← decodeB (← encodeS src "utf-8" "strict") "utf-8" "strict") "<string>" none
-     | .module n => runMod n true
-     | .file f =>
-      if isDir || isZip then return ← runMod "__main__" false
-      let cwd ← io IO.currentDir
-      let f := if f.startsWith "/" then f else s!"{cwd}/{f}"
-      let b ← try readProgramFile f catch e =>
-        let code := (← tryAttr e "errno").getD .none
-        toStderr s!"{exe}: can't open file '{f}': [Errno {← strV code}] {← strV ((← tryAttr e "strerror").getD .none)}\n"
-        throw (← mkExc (excT "SystemExit") #[.int 2])
-      if f.endsWith ".pyc" then return ← runCompiled b f
-      runSource (← readProgram b f cf.skipFirst) f (some f)
-     | .stdin =>
-      if cf.interactive || (← io (do (← IO.getStdin).isTty)) then
-        discard <| newMain none
-        discard <| callMeth (← importModule "_repl") "main" #[.bool (!cf.quiet)]
-      else
-        let mut src := ByteArray.empty
-        repeat
-          let some b ← fdReadAll 0 65536 | break
-          src := src ++ b
-          break
-        runSource (← (← decodeHook.get) src "<stdin>" false) "<stdin>" none
-    if cf.inspect && !(p matches .stdin && cf.interactive) then
-      -- a session follows, whatever ended the program
-      try body catch e => report e
-      discard <| callMeth (← importModule "_repl") "main" #[.bool false]
-    else body
+    else io (path0 p cf)
+  if let some d := p0 then
+    if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str d] ++ a
+  let body : M Unit := do
+   match p with
+   | .command src =>
+    if src.any isSurr then toStderr "Unable to decode the command from the command line:\n"
+    runSource (← decodeB (← encodeS src "utf-8" "strict") "utf-8" "strict") "<string>" none
+   | .module n => runMod n true
+   | .file f =>
+    if isDir || isZip then return ← runMod "__main__" false
+    let cwd ← io IO.currentDir
+    let f := if f.startsWith "/" then f else s!"{cwd}/{f}"
+    let b ← try readProgramFile f catch e =>
+      let code := (← tryAttr e "errno").getD .none
+      toStderr s!"{(← io IO.appPath).toString}: can't open file '{f}': [Errno {← strV code}] {← strV ((← tryAttr e "strerror").getD .none)}\n"
+      throw (← mkExc (excT "SystemExit") #[.int 2])
+    if f.endsWith ".pyc" then return ← runCompiled b f
+    runSource (← readProgram b f cf.skipFirst) f (some f)
+   | .stdin =>
+    if cf.interactive || (← io (do (← IO.getStdin).isTty)) then
+      discard <| newMain none
+      discard <| callMeth (← importModule "_repl") "main" #[.bool (!cf.quiet)]
+    else
+      let mut src := ByteArray.empty
+      repeat
+        let some b ← fdReadAll 0 65536 | break
+        src := src ++ b
+        break
+      runSource (← (← decodeHook.get) src "<stdin>" false) "<stdin>" none
+  if cf.inspect && !(p matches .stdin && cf.interactive) then
+    -- a session follows, whatever ended the program
+    try body catch e => report e
+    discard <| callMeth (← importModule "_repl") "main" #[.bool false]
+  else body
+
+/-- Give the interpreter back: the status of the program, when it does not end here. -/
+def closed (r : UInt32) : IO UInt32 := do
   (← IO.getStdout).flush
   (← Ffi.endHook.get)
+  running.set false
   -- threads that are still running do not hold up the exit
-  discard <| Ffi.c? "_exit" #[.i r.toNat]
+  if (← ownLibrary.get).isNone then discard <| Ffi.c? "_exit" #[.i r.toNat]
   return r
+
+/-- Run what the command line asks for. -/
+def runProgram (p : Program) (cf : Config) : IO UInt32 := do
+  let paths ← prepare cf
+  closed (← runToEnd do start paths; running.set true; runBody p cf)
 
 end LeanPython.Interpreter

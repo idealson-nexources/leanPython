@@ -1,0 +1,4 @@
+{
+  global: Py*; _Py*;
+  local: *;
+};

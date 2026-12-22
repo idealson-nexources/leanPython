@@ -34,3 +34,11 @@ name = "leanPython"
 root = "Main"
 # The C API is for the extension modules that the program loads.
 moreLinkArgs = ["-Wl,--export-dynamic-symbol=Py*", "-Wl,--export-dynamic-symbol=_Py*"]
+
+# `lake build libpython`: the interpreter as a shared library, for programs that embed it.
+[[lean_exe]]
+name = "libpython"
+exeName = "libpython3.12.so.1.0"
+root = "LibPython"
+# Lean's static runtime can only go into programs: its shared one (`libleanshared.so`) is used here.
+moreLinkArgs = ["-shared", "-lleanshared", "-Wl,-soname,libpython3.12.so.1.0", "-Wl,-Bsymbolic-functions", "-Wl,--version-script=tools/libpython.map", "-Wl,-rpath,$ORIGIN"]

@@ -1,0 +1,22 @@
+/- `libpython3.12.so`: the interpreter for programs written in C. The runtime of Lean starts when the library is loaded. -/
+import LeanPython
+set_option autoImplicit false
+namespace LeanPython.Embed
+
+/-- What the loader calls: the runtime and every module, once. -/
+@[extern c inline "({ extern lean_object* initialize_LeanPython_LibPython(uint8_t); extern void lean_io_mark_end_initialization(void); extern void lean_init_task_manager(void);
+  __asm__(\".pushsection .init_array,\\\"aw\\\"\\n.balign 8\\n.quad PyLean_load\\n.popsection\\n\");
+  static int once_; if (once_++) return lean_box(0);
+  lean_object* r_ = initialize_LeanPython_LibPython(1); lean_io_mark_end_initialization();
+  if (!lean_io_result_is_ok(r_)) { lean_io_result_show_error(r_); __builtin_trap(); }
+  lean_dec_ref(r_); lean_init_task_manager(); lean_box(0); })"]
+private opaque loadPrim (u : Unit) : BaseIO Unit
+/-- File of this library. -/
+@[extern c inline "({ extern int dladdr(const void*, void*); extern char* realpath(const char*, char*); extern void free(void*); static int here_; void* i_[4] = {0}; dladdr(&here_, i_);
+  char* p_ = i_[0] ? realpath((const char*)i_[0], 0) : 0; lean_object* s_ = lean_mk_string(p_ ? p_ : \"\"); free(p_); s_; })"]
+private opaque libraryPrim (u : Unit) : BaseIO String
+@[export PyLean_load] def load (u : Unit) : BaseIO Unit := do
+  loadPrim u
+  VM.ownLibrary.set (some (← libraryPrim u))
+
+end LeanPython.Embed

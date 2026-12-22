@@ -1,0 +1,89 @@
+/* Programs that embed the interpreter; tests/embed.sh compares what they print with embed.out, recorded with CPython 3.12.
+   The first argument chooses the program. */
+#include <Python.h>
+#include <pthread.h>
+#include <string.h>
+
+/* a module of the host, code, values, errors, the end */
+static PyObject *twice(PyObject *self, PyObject *args) {
+    long n;
+    if (!PyArg_ParseTuple(args, "l", &n)) return NULL;
+    return PyLong_FromLong(2 * n);
+}
+static PyMethodDef methods[] = {{"twice", twice, METH_VARARGS, "Twice the number."}, {0}};
+static struct PyModuleDef definition = {PyModuleDef_HEAD_INIT, "host", 0, -1, methods};
+static PyObject *init_host(void) { return PyModule_Create(&definition); }
+static int simple(void) {
+    printf("before: %d\n", Py_IsInitialized());
+    PyImport_AppendInittab("host", init_host);
+    Py_Initialize();
+    printf("ready: %d\n", Py_IsInitialized());
+    fflush(stdout);
+    PyRun_SimpleString("import host, json, sys; print(json.dumps([host.twice(21), sys.version_info[:2], sys.argv])); x = 5");
+    PyObject *x = PyObject_GetAttrString(PyImport_AddModule("__main__"), "x");
+    printf("x = %ld\n", PyLong_AsLong(x));
+    Py_DECREF(x);
+    printf("status: %d\n", PyRun_SimpleString("1 / 0"));
+    fflush(stdout);
+    PyRun_SimpleString("import atexit; atexit.register(print, 'bye')");
+    int end = Py_FinalizeEx();
+    printf("end: %d, ready: %d\n", end, Py_IsInitialized());
+    return 0;
+}
+
+/* settings and Py_RunMain; the arguments are those of python */
+static int config(int argc, char **argv) {
+    PyConfig config;
+    PyConfig_InitPythonConfig(&config);
+    PyStatus status = PyConfig_SetBytesArgv(&config, argc, argv);
+    if (!PyStatus_Exception(status)) status = PyConfig_SetBytesString(&config, &config.program_name, "/nowhere/bin/host");
+    if (!PyStatus_Exception(status)) status = PyConfig_Read(&config);
+    if (!PyStatus_Exception(status)) status = PyWideStringList_Append(&config.warnoptions, L"error");
+    if (!PyStatus_Exception(status)) {
+        printf("verbose %d, optimize %d, argv %zd %ls, program %ls\n", config.verbose, config.optimization_level, config.argv.length,
+               config.argv.items[0], config.program_name);
+        fflush(stdout);
+        status = Py_InitializeFromConfig(&config);
+    }
+    PyConfig_Clear(&config);
+    if (PyStatus_IsExit(status)) { printf("exit %d\n", status.exitcode); return status.exitcode; }
+    if (PyStatus_Exception(status)) Py_ExitStatusException(status);
+    int code = Py_RunMain();
+    printf("code %d, ready %d\n", code, Py_IsInitialized());
+    return 0;
+}
+
+/* threads of the host, several lives */
+static void *work(void *unused) {
+    PyGILState_STATE state = PyGILState_Ensure();
+    PyRun_SimpleString("found.append(threading.current_thread() is threading.main_thread())");
+    PyGILState_Release(state);
+    return unused;
+}
+static int threads(void) {
+    for (int life = 0; life < 3; life++) {
+        Py_InitializeEx(0);
+        PyRun_SimpleString("import threading; found = []");
+        PyThreadState *state = PyEval_SaveThread();
+        pthread_t all[4];
+        for (int i = 0; i < 4; i++) pthread_create(&all[i], 0, work, 0);
+        for (int i = 0; i < 4; i++) pthread_join(all[i], 0);
+        PyEval_RestoreThread(state);
+        PyObject *math = PyImport_ImportModule("math"), *root = PyObject_CallMethod(math, "sqrt", "d", 16.0);
+        printf("life %d: %g\n", life, PyFloat_AsDouble(root));
+        fflush(stdout);
+        Py_DECREF(root);
+        Py_DECREF(math);
+        PyRun_SimpleString("print(found)");
+        if (Py_FinalizeEx() != 0) return 1;
+    }
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    const char *name = argc > 1 ? argv[1] : "";
+    if (!strcmp(name, "simple")) return simple();
+    if (!strcmp(name, "config")) return config(argc - 1, argv + 1);
+    if (!strcmp(name, "threads")) return threads();
+    return Py_BytesMain(argc, argv);
+}
