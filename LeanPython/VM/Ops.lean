@@ -1176,7 +1176,7 @@ partial def reprV (v : Value) : M String := do
       | .none => match ← at_ "loader" with
         | .none => return s!"<module {name}>"
         | l =>
-          if (← typeName l) == "NamespaceLoader" then
+          if (← shortName l) == "NamespaceLoader" then
             if let some p ← tryAttr l "_path" then
               return s!"<module {name} (namespace) from {← reprV (← mkList (← toArr p))}>"
           return s!"<module {name} ({← reprV l})>"

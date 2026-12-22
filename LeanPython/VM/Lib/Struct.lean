@@ -521,7 +521,7 @@ def initArray : BaseIO Unit := do
   regV arrayT "__hash__" .none
   regS arrayT "__repr__" "" fun v _ => do
     let x ← arr v
-    let n ← typeName v
+    let n ← shortName v
     if (← x.len) == 0 then return .str s!"{n}('{x.tc}')"
     let body ← if x.tc == 'u' then callMeth v "tounicode" #[] else mkList (← x.items)
     return .str s!"{n}('{x.tc}', {← reprV body})"

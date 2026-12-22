@@ -396,7 +396,10 @@ def initType : BaseIO Unit := do
     heap r "__qualname__" x
     let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__qualname__, not '{← typeName x}'"
     modCls r ({ · with qual := s }))
-  regGet typeT "__module__" (fun v => do match ← own "__module__" v with | some m => return m | none => if (← rdCls (← cr v)).builtin then return .str "builtins" else attrError "__module__") (some fun v x => do
+  regGet typeT "__module__" (fun v => do match ← own "__module__" v with
+    -- a descriptor for the instances: the class itself is known by its full name
+    | some (.obj ..) | some (.desc ..) => return .str (match (← tpName v).splitOn "." with | [_] => "builtins" | l => ".".intercalate l.dropLast)
+    | some m => return m | none => if (← rdCls (← cr v)).builtin then return .str "builtins" else attrError "__module__") (some fun v x => do
     heap (← cr v) "__module__" x
     put "__module__" v x)
   regGet typeT "__bases__" (fun v => return .tuple (← rdCls (← cr v)).bases) (some fun v x => do
@@ -470,7 +473,7 @@ def initType : BaseIO Unit := do
     modCls r ({ · with «abstract» := t }))
   regGet typeT "__annotations__" (fun v => do
     let r ← cr v
-    if (← rdCls r).builtin then attrError s!"type object '{(← rdCls r).name}' has no attribute '__annotations__'"
+    if (← rdCls r).builtin then attrError s!"type object '{← tpName v}' has no attribute '__annotations__'"
     match ← own "__annotations__" v with
     | some x => return x
     | none => let d := Value.dict (← mkU Dict.empty); put "__annotations__" v d; return d) (some fun v x => do
@@ -1166,32 +1169,12 @@ def setLine (f : Frame) (v : Value) : M Value := do
   jumpTo.set (some new)
   return .none
 
-/-- Index standing for a source position in the numbering used by `tb_lasti` and `co_positions`. -/
-def posIndex (code : Value) (p : Nat) : M Nat := do
-  let .obj _ a _ := code | return 0
-  let l ← match (← rdDict a).getStr? "$pos" with
-    | some (.list l) => pure l
-    | _ =>
-      let c ← codeOf code
-      let l ← mkU ((#[packPos c.info.line c.info.line 0 0] ++ blockPos c.body).map fun (p : Nat) => Value.int p)
-      modDict a (·.setStr "$pos" (.list l))
-      pure l
-  match (← rdList l).findIdx? (·.is (.int p)) with
-  | some i => return i
-  | none =>
-    let n := (← rdList l).size
-    (l.ref (Array Value)).modify (·.push (.int p))
-    return n
+/-- Code unit at a position of a code object (see `Bytecode/CodeType.lean`, which also has the attributes about bytecode). -/
+initialize codeUnit : Cell (Value → Nat → M Nat) ← mkCell fun _ _ => pure 0
+def posIndex (code : Value) (p : Nat) : M Nat := do (← codeUnit.get) code p
 
 def initCode : BaseIO Unit := do
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
-  let strs (a : Array String) : Value := .tuple (a.map .str)
-  let free (i : CodeInfo) : Array String := i.caps.map fun (_, s) => i.slotNames[s]?.getD ""
-  let cellN (i : CodeInfo) : Array String := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith "$"
-  let vars (i : CodeInfo) : Array String := if i.flags &&& 2 == 0 then #[] else
-    (Array.range i.slotNames.size).filterMap fun k =>
-      let n := i.slotNames[k]!
-      if n.startsWith "$" || i.caps.any (·.2 == k) || (i.cells.contains k && k ≥ i.params.size) then none else some n
   get "co_name" fun i => .str i.name
   get "co_qualname" fun i => .str i.qual
   get "co_filename" fun i => .str i.file
@@ -1199,100 +1182,10 @@ def initCode : BaseIO Unit := do
   get "co_argcount" fun i => .int i.npos
   get "co_posonlyargcount" fun i => .int i.nposonly
   get "co_kwonlyargcount" fun i => .int i.nkw
-  get "co_nlocals" fun i => .int (vars i).size
-  get "co_varnames" fun i => strs (vars i)
-  get "co_cellvars" fun i => strs (cellN i)
-  get "co_freevars" fun i => strs (free i)
-  get "co_names" fun i => strs i.names
-  get "co_consts" fun i => .tuple (if i.consts.isEmpty then #[.none] else i.consts)
   get "co_flags" fun i => .int i.flags
-  get "co_stacksize" fun i => .int (i.slotNames.size + 10)
-  -- there is no bytecode behind these code objects
-  for n in ["co_code", "co_linetable", "co_exceptiontable", "co_lnotab"] do
-    regGet codeT n fun _ => raise "NotImplementedError" s!"{n}: code is not compiled to CPython bytecode"
-  reg codeT "co_positions" fun a _ => do
-    discard <| posIndex a[0]! 0
-    let .obj _ d _ := a[0]! | return .none
-    let some (.list l) := (← rdDict d).getStr? "$pos" | return .none
-    let xs := (← rdList l).map fun
-      | .int p => let (l, el, c, ec) := unpackPos p.toNat; Value.tuple (if l == 0 then #[.none, .none, .none, .none] else #[.int l, .int el, .int c, .int ec])
-      | _ => .none
-    mkIter "positions_iterator" (.arr xs 0)
-  reg codeT "co_lines" fun a _ => do
-    let c ← codeOf a[0]!
-    -- the positions met inside statements come last, in the numbering of `tb_lasti`
-    discard <| posIndex a[0]! (packPos c.info.line c.info.line 0 0)
-    let .obj _ d _ := a[0]! | return .none
-    let some (.list ps) := (← rdDict d).getStr? "$pos" | return .none
-    let ps := (← rdList ps).map fun | .int p => p.toNat | _ => 0
-    let mut out := #[]
-    let mut last : Int := -1
-    let mut i := 0
-    for p in ps do
-      -- a module begins at line 0
-      let l := if i == 0 && c.info.flags &&& 2 == 0 && c.info.name == "<module>" then 0 else posLine p
-      if l != last then
-        out := out.push (i, l)
-        last := l
-      i := i + 1
-    let n := ps.size
-    let starts := out
-    let ranges := (Array.range starts.size).map fun k =>
-      let (i, l) := starts[k]!
-      Value.tuple #[.int (2 * i), .int (2 * ((starts[k + 1]?.map (·.1)).getD n)), .int l]
-    mkIter "line_iterator" (.arr ranges 0)
   reg codeT "__repr__" fun a _ => do
     let i := (← codeOf a[0]!).info
     return .str s!"<code object {i.name} at {addrText a[0]!}, file \"{i.file}\", line {i.line}>"
-  let key (c : Code) : Value := let i := c.info; .tuple #[.str i.name, .int i.npos, .int i.nposonly, .int i.nkw, .int i.flags, .int i.line, strs i.names, strs (free i), strs (cellN i), strs i.slotNames]
-  let eq (a b : Value) : M Bool := do
-    if a.is b then return true
-    let x ← codeOf a
-    let y ← codeOf b
-    if !(← eqv (key x) (key y)) then return false
-    -- constants of different types differ, as do the statements they belong to
-    if x.info.consts.size != y.info.consts.size || blockPos x.body != blockPos y.body then return false
-    for u in x.info.consts, v in y.info.consts do
-      if !isCls (typeOf u) (typeOf v) then return false
-      if !(← eqv u v) then return false
-    return true
-  reg codeT "__eq__" fun a _ => do if isCls (typeOf a[1]!) codeT then return .bool (← eq a[0]! a[1]!) else return .notImpl
-  reg codeT "__hash__" fun a _ => return .int (← hashV (key (← codeOf a[0]!))).toInt64.toInt
-  reg codeT "_varname_from_oparg" fun a _ => return .str ((← codeOf a[0]!).info.slotNames[(← index a[1]!).toNat]?.getD "")
-  reg codeT "replace" fun a kw => do
-    if a.size > 1 then typeError s!"replace() takes 0 positional arguments but {a.size - 1} were given"
-    let c ← codeOf a[0]!
-    let mut i := c.info
-    let num (v : Value) (n : String) : M Nat := do
-      let n' ← index v
-      if n' < 0 then valueError s!"code: {n.drop 3} must not be negative"
-      return n'.toNat
-    let s (v : Value) (n : String) : M String := do match v.prim with | .str s => return s | _ => typeError s!"replace() argument '{n}' must be str, not {← typeName v}"
-    for (k, v) in kw do
-      match k with
-      | "co_name" => i := { i with name := ← s v k }
-      | "co_qualname" => i := { i with qual := ← s v k }
-      | "co_filename" => i := { i with file := ← s v k }
-      | "co_argcount" => i := { i with npos := ← num v k }
-      | "co_posonlyargcount" => i := { i with nposonly := ← num v k }
-      | "co_kwonlyargcount" => i := { i with nkw := ← num v k }
-      | "co_firstlineno" => i := { i with line := (← index v).toNat }
-      | "co_flags" =>
-        let f := (← index v).toNat
-        let kind : CodeKind := if f &&& 0x200 != 0 then .agen else if f &&& 0x80 != 0 then .coro else if f &&& 0x20 != 0 then .gen else .plain
-        if kind != i.kind then raise "NotImplementedError" "changing the kind of a code object"
-        i := { i with flags := f }
-      | _ =>
-        if !(k.startsWith "co_") then typeError s!"replace() got an unexpected keyword argument '{k}'"
-        if ["co_code", "co_linetable", "co_exceptiontable"].contains k then raise "NotImplementedError" s!"replacing {k}"
-        if !(← eqv (← getattr a[0]! k) v) then raise "NotImplementedError" s!"replacing {k}"
-    let total := i.npos + i.nkw + (if i.hasVar then 1 else 0) + (if i.hasKw then 1 else 0)
-    if i.nposonly > i.npos then valueError "code: posonlyargcount must not be greater than argcount"
-    if total != c.info.params.size then
-      if total > i.slotNames.size then valueError "code: varnames is too small"
-      i := { i with params := i.slotNames.extract 0 total }
-    return (← Compile.mkCode i c.body).self
-  regStatic codeT "__new__" fun _ _ => raise "NotImplementedError" "code objects cannot be built from CPython bytecode"
   -- frames
   let fget (n : String) (f : Frame → M Value) (s : Option (Frame → Value → M Unit) := none) (member := false) :=
     regGet frameT n (fun v => do f (← frameOf v)) (s.map fun s v x => do s (← frameOf v) x) member
@@ -1344,11 +1237,12 @@ def initCode : BaseIO Unit := do
       if !isCls (typeOf nx) tracebackT then typeError s!"expected traceback object or None, got '{← typeName nx}'"
     let fv := argOr a kw 2 "tb_frame" .none
     if !isCls (typeOf fv) frameT then typeError s!"TracebackType() argument 'tb_frame' must be frame, not {← typeName fv}"
+    let lasti ← index (argOr a kw 3 "tb_lasti" .none)
     let l := (← index (argOr a kw 4 "tb_lineno" .none)).toNat
-    mkObj tracebackT (.opq (← mkU ({ frame := ← frameOf fv, pos := packPos l l 0 0, next := nx } : TbData)))
+    mkObj tracebackT (.opq (← mkU ({ frame := ← frameOf fv, pos := packPos l l 0 0, next := nx, lasti := some lasti } : TbData)))
   regGet tracebackT "tb_frame" (fun v => do frameObj (← (← tbOf v).get).frame) none true
   regGet tracebackT "tb_lineno" fun v => return .int (posLine (← (← tbOf v).get).pos)
-  regGet tracebackT "tb_lasti" (fun v => do let d ← (← tbOf v).get; return .int (2 * (← posIndex d.frame.code.self d.pos))) none true
+  regGet tracebackT "tb_lasti" (fun v => do let d ← (← tbOf v).get; if let some i := d.lasti then return .int i else return .int (2 * (← posIndex d.frame.code.self d.pos))) none true
   regGet tracebackT "tb_next" (fun v => return (← (← tbOf v).get).next) (some fun v x => do
     if x matches .unbound then typeError "can't delete tb_next attribute"
     if !(x matches .none) then

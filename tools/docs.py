@@ -30,7 +30,7 @@ def cls(key, c):
     seen.add(key + ".")
     add(key, c)
     for n, v in vars(c).items():
-        if n in ("__doc__", "__module__", "__qualname__"):
+        if n in ("__doc__", "__module__") or n == "__qualname__" and isinstance(v, str):
             continue
         if isinstance(v, type):
             continue

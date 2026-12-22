@@ -36,6 +36,8 @@ import LeanPython.VM.Lib.Opcode
 import LeanPython.VM.Lib.Curses
 import LeanPython.VM.Lib.Pickle
 import LeanPython.VM.Lib.Lsprof
+import LeanPython.VM.Bytecode.CodeType
+import LeanPython.VM.Bytecode.TestApi
 import PythonLib
 set_option autoImplicit false
 

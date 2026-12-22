@@ -31,6 +31,18 @@ def shownSlot (n : String) : Option String :=
     | _ :: c :: _ => if c == '!' || c.isDigit then none else some (String.ofList n.toList.tail!)
     | _ => none
 
+/-- What CPython 3.12 would hold of the code besides its description. -/
+structure Raw where
+  code : ByteArray := .empty
+  lines : ByteArray := .empty
+  excs : ByteArray := .empty
+  consts : Array Value := #[]
+  names : Array String := #[]
+  stack : Nat := 0
+  /-- Variables of the frame and their kinds: 32 local, 64 cell, 128 free, 16 hidden. -/
+  locals : Array (String × Nat) := #[]
+  deriving Inhabited
+
 /-- Everything about a function except its body. Slots start with the positional
 parameters, then keyword-only ones, `*args`, `**kwargs`. -/
 structure CodeInfo where
@@ -63,6 +75,10 @@ structure CodeInfo where
   origin : Option Origin := none
   /-- Number of the code object within its origin. -/
   no : Nat := 0
+  /-- Number of its symbol table. -/
+  ste : Nat := 0
+  /-- Given instead of worked out from the source (`replace`, `types.CodeType`). -/
+  raw : Option Raw := none
   deriving Inhabited
 
 /-- Operations without a syntax of their own. -/
@@ -266,7 +282,9 @@ structure TbData where
   frame : Frame
   pos : Nat
   next : Value
-instance : Nonempty TbData := ⟨⟨Classical.choice inferInstance, 0, .none⟩⟩
+  /-- `tb_lasti` of a traceback made by a program. -/
+  lasti : Option Int := none
+instance : Nonempty TbData := ⟨⟨Classical.choice inferInstance, 0, .none, none⟩⟩
 
 /-- How a block finished. -/
 inductive Flow where

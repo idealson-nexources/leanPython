@@ -263,7 +263,7 @@ def initItertools : BaseIO Unit := do
       return some s[0]!
   regS (iterT "count") "__repr__" "" fun v _ => do
     let s ← (← itState v).get
-    let n ← typeName v
+    let n ← shortName v
     let x ← reprV s[0]!
     if s[1]! matches .int 1 then return .str s!"{n}({x})" else return .str s!"{n}({x}, {← reprV s[1]!})"
   reduce "count" fun v s => return .tuple #[typeOf v, .tuple (if s[1]! matches .int 1 then #[s[0]!] else s)]
@@ -450,7 +450,7 @@ def initItertools : BaseIO Unit := do
     mk c "repeat" #[a[0]!, n] repStep
   regS (iterT "repeat") "__repr__" "" fun v _ => do
     let s ← (← itState v).get
-    let n ← typeName v
+    let n ← shortName v
     let x ← reprV s[0]!
     if s[1]! matches .none then return .str s!"{n}({x})" else return .str s!"{n}({x}, {← reprV s[1]!})"
   regS (iterT "repeat") "__length_hint__" "" fun v _ => do

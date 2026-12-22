@@ -571,6 +571,8 @@ structure ClassData where
   /-- Metaclass, `unbound` for `type`. -/
   mcls : Value
   builtin : Bool := false
+  /-- Module given when it was created, for classes that are not made by a program. -/
+  module : String := "builtins"
   /-- A built-in class whose attributes can be set. -/
   openT : Bool := false
   /-- Some class in the MRO defines these in Python. -/

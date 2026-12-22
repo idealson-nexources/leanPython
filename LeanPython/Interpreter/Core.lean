@@ -274,7 +274,7 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
           src := src ++ b
           break
         runSource (← (← decodeHook.get) src "<stdin>" false) "<stdin>" none
-    if cf.inspect then discard <| callMeth (← importModule "_repl") "main" #[.bool false]
+    if cf.inspect && !(p matches .stdin && cf.interactive) then discard <| callMeth (← importModule "_repl") "main" #[.bool false]
   (← IO.getStdout).flush
   -- threads that are still running do not hold up the exit
   discard <| Ffi.c? "_exit" #[.i r.toNat]

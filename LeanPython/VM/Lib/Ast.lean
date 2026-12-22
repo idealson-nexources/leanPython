@@ -674,12 +674,12 @@ def initAst : BaseIO Unit := do
     let fv ← getattr (typeOf self) "_fields"
     let fs ← toArr fv
     let n := a.size - 1
-    if n > fs.size then typeError s!"{← typeName self} constructor takes at most {fs.size} positional argument{if fs.size == 1 then "" else "s"}"
+    if n > fs.size then typeError s!"{← shortName self} constructor takes at most {fs.size} positional argument{if fs.size == 1 then "" else "s"}"
     let mut names := #[]
     for f in fs do names := names.push (← strV f)
     for i in [0:n] do setattr self names[i]! a[i + 1]!
     for (k, v) in kws do
-      if let some i := names.idxOf? k then if i < n then typeError s!"{← typeName self} got multiple values for argument '{k}'"
+      if let some i := names.idxOf? k then if i < n then typeError s!"{← shortName self} got multiple values for argument '{k}'"
       setattr self k v
     return .none
   reg astT "__reduce__" fun a _ => do

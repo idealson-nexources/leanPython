@@ -66,7 +66,7 @@ def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
 def mkType0 (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
   -- as in CPython, built-in classes have no `__module__` in their dictionary
   let ns ← mkU (if module == "builtins" then Dict.empty else Dict.empty.setStr "__module__" (.str module))
-  let mut inherit : ClassData := { name, bases, mro := #[], ns, mcls := .unbound, builtin := true, hasDict := false, hasWeak := false }
+  let mut inherit : ClassData := { name, bases, mro := #[], ns, mcls := .unbound, builtin := true, module, hasDict := false, hasWeak := false }
   let mut mro := #[]
   for b in bases do
     if let .cls br := b then
@@ -298,7 +298,16 @@ def clsName (c : Value) : BaseIO String := do
   match c with
   | .cls r => return (← rdCls r).name
   | _ => return "?"
-def typeName (v : Value) : BaseIO String := do clsName (← typeOfM v)
+/-- `tp_name`: classes of C modules have their module in it, except those made by `PyErr_NewException`. -/
+def tpName (c : Value) : BaseIO String := do
+  match c with
+  | .cls r =>
+    let d ← rdCls r
+    return if d.builtin && !d.openT && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
+  | _ => return "?"
+def typeName (v : Value) : BaseIO String := do tpName (← typeOfM v)
+/-- Name of the class without its module, as in most reprs. -/
+def shortName (v : Value) : BaseIO String := do clsName (← typeOfM v)
 
 /-- Find `name` along a class's MRO. -/
 def lookupMro (c : Value) (name : String) : BaseIO (Option Value) := do
@@ -447,7 +456,7 @@ def isInitializing (d : U) : BaseIO Bool := do
 
 def noAttr {α : Type} (v : Value) (name : String) : M α := do
   let m ← match v with
-    | .cls r => pure s!"type object '{(← rdCls r).name}' has no attribute '{name}'"
+    | .cls r => pure s!"type object '{← tpName v}' has no attribute '{name}'"
     | .module r => match (← rdDict r).getStr? "__name__" with
       | some (.str n) =>
         if ← isInitializing r then pure s!"partially initialized module '{n}' has no attribute '{name}' (most likely due to a circular import)"
@@ -702,7 +711,7 @@ where
     match ← dictOf? v with
     | some d => modDict d (·.setStr name x)
     | none =>
-      let cn ← clsName c
+      let cn ← tpName c
       let m := if ca.isSome then s!"'{cn}' object attribute '{name}' is read-only" else s!"'{cn}' object has no attribute '{name}'"
       throw (← mkExcF (excT "AttributeError") #[.str m] (Dict.ofStrs [("name", .str name), ("obj", v)]))
 

@@ -26,6 +26,13 @@ def intParse (v : Value) (base : Int) : M Int := do
       | none => typeError "int() can't convert non-string with explicit base"
   if base != 0 && (base < 2 || base > 36) then valueError "int() base must be >= 2 and <= 36, or 0"
   let isB := !(v.prim matches .str _)
+  let lim ← maxDigits.get
+  if base == 10 && lim > 0 && s.utf8ByteSize > lim + 1 then
+    -- without splitting the text
+    let t := s.toUTF8
+    let i := if t.get! 0 == 43 || t.get! 0 == 45 then 1 else 0
+    if t.size - i > lim && t.foldl (fun ok c => ok && c ≥ 48 && c ≤ 57) true i then
+      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {t.size - i} digits; use sys.set_int_max_str_digits() to increase the limit"
   match (if isB && s.any (fun (c : Char) => c.toNat > 127) then none else intDigits? s base.toNat) with
   | some (neg, b, ds) =>
     if b &&& (b - 1) != 0 && ds.size > 640 then
@@ -316,7 +323,7 @@ def initProtocols : BaseIO Unit := do
       reg t "__repr__" fun a _ => do
         if isCls (typeOf a[0]!) t then return .str (← reprV a[0]!)
         -- subclasses show their name
-        let n ← typeName a[0]!
+        let n ← shortName a[0]!
         return .str (← withReprGuard a[0]! s!"{n}(...)" do
           let es ← (← toArr a[0]!.prim).mapM reprV
           return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")

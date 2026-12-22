@@ -1,0 +1,115 @@
+/- The part of `_testinternalcapi` that gives access to the stages of the compiler. -/
+import LeanPython.VM.Bytecode.CodeType
+import LeanPython.VM.Mod
+set_option autoImplicit false
+
+namespace LeanPython.VM.Bytecode
+
+partial def constOf (v : Value) : M K := do
+  match v with
+  | .none => return .none_
+  | .ellipsis => return .ellipsis
+  | .bool b => return .bool b
+  | .int n => return .int n
+  | .float x => return .float x.toBits
+  | .complex x y => return .complex x.toBits y.toBits
+  | .str s => return .str s
+  | .bytes b => return .bytes b
+  | .tuple xs => return .tuple (← xs.toList.mapM constOf)
+  | _ => raise "NotImplementedError" s!"constant of type {← typeName v}"
+
+/-- Instructions given as 6-tuples, whose jumps hold the number of an instruction. -/
+def readInstrs (v : Value) : M (Array Instr × Array Int) := do
+  let .list r := v.prim | typeError "expected a list"
+  let mut out := #[]
+  let mut labels := #[]
+  let xs ← rdList r
+  for x in xs do
+    let .tuple t := x.prim | valueError "expected a 6-tuple"
+    if t.size != 6 then valueError "expected a 6-tuple"
+    let n (i : Nat) : M Int := index t[i]!
+    let o := (← n 0).toNat
+    let a ← if hasArg o || hasTarget o then n 1 else pure 0
+    let mut a := a.toNat
+    if hasTarget o then
+      if a ≥ xs.size then valueError "label out of range"
+      labels := labels.push (a : Int)
+      a := labels.size - 1
+    out := out.push { op := o, arg := a, loc := { l := ← n 2, el := ← n 3, c := ← n 4, ec := ← n 5 } }
+  return (out, labels)
+def showInstr (o a : Nat) (l : Loc) : Value := .tuple #[.int o, .int a, .int l.l, .int l.el, .int l.c, .int l.ec]
+
+def numbered (a : Array String) : BaseIO Value := do
+  let mut d := Dict.empty
+  for h : i in [0:a.size] do d := d.setStr a[i] (.int i)
+  return .dict (← mkU d)
+
+initialize
+  defMod "_testinternalcapi" do return [
+    ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do
+        let mode := match a[3]! with | .int 1 => SrcMode.eval | .int 2 => .single | _ => .exec
+        let some tree ← (← unpackTree.get) a[0]! mode | typeError "expected an AST"
+        match ← (Gen.topUnit tree { optimize := (← index a[2]!).toNat, interactive := mode == .single }).toBaseIO with
+        | .error e => raise "SystemError" e
+        | .ok u =>
+          let mut consts := Dict.empty
+          let mut n := 0
+          for k in u.consts do
+            let v ← match k with
+              | .code _ => raise "NotImplementedError" "code objects that are not optimized"
+              | .bool b => pure (.tuple #[boolT, .bool b])
+              | .bytes b => pure (.tuple #[bytesT, .bytes b])
+              | .none_ | .ellipsis | .int _ | .str _ => constant #[] k
+              | k => do let v ← constant #[] k; pure (.tuple #[typeOf v, v])
+            consts ← dictSet consts v (.int n)
+            n := n + 1
+          let is_ := u.ins.map fun x => showInstr x.op (if hasTarget x.op then u.labels[x.arg]!.toNat else x.arg) x.loc
+          let md := Dict.ofStrs [("name", .str u.name), ("qualname", .str u.qual), ("consts", .dict (← mkU consts)), ("names", ← numbered u.names.arr),
+            ("varnames", ← numbered u.vars.arr), ("cellvars", ← numbered u.cells.arr), ("freevars", ← numbered u.frees.arr),
+            ("argcount", .int u.argc), ("posonlyargcount", .int u.posonly), ("kwonlyargcount", .int u.kwonly)]
+          return .tuple #[← mkList is_, .dict (← mkU md)],
+    ← fnS "_testinternalcapi" "optimize_cfg" "instructions, consts, nlocals" fun a => do
+        let (is_, labels) ← readInstrs a[0]!
+        let .list cr := a[1]!.prim | typeError "expected a list"
+        let ks ← (← rdList cr).mapM constOf
+        let go : Flow.FM (Array K × Array Value) := do
+          Flow.ofInstrs is_ labels
+          let ks ← Flow.optimizeUnit ks (match a[2]! with | .int n => n.toNat | _ => 0) 0 1
+          let order ← Flow.order
+          let mut at_ : Std.HashMap Nat Nat := {}
+          let mut n := 0
+          for i in order do
+            at_ := at_.insert i n
+            n := n + (← Flow.bb i).ins.size
+          let mut out := #[]
+          for i in order do
+            for x in (← Flow.bb i).ins do out := out.push (showInstr x.op (if hasTarget x.op then at_.getD x.target 0 else x.arg) x.loc)
+          return (ks, out)
+        match go.run {} with
+        | .error e _ => valueError e
+        | .ok (ks, out) _ =>
+          (cr.ref (Array Value)).set (← ks.mapM (constant #[]))
+          mkList out,
+    ← fnS "_testinternalcapi" "assemble_code_object" "filename, instructions, metadata" fun a => do
+        let (is_, labels) ← readInstrs a[1]!
+        let get (n : String) : M Value := getitem a[2]! (.str n)
+        let str (v : Value) : M String := do match v.prim with | .str s => return s | _ => typeError "expected a string"
+        let names (n : String) : M Names := do
+          let mut t : Names := {}
+          for x in ← toArr (← get n) do t := (t.add (← str x)).2
+          return t
+        let num (n : String) : M Nat := do return (← index (← get n)).toNat
+        let mut hidden := {}
+        for x in ← toArr (← get "fasthidden") do hidden := hidden.insert (← str x) true
+        let consts ← (← toArr (← get "consts")).mapM constOf
+        let m : Meta := {
+          name := ← str (← get "name"), qual := ← str (← get "qualname"), argc := ← num "argcount", posonly := ← num "posonlyargcount"
+          kwonly := ← num "kwonlyargcount", flags := 0, first := ← num "firstlineno", vars := ← names "varnames", cells := ← names "cellvars"
+          frees := ← names "freevars", hidden := hidden, names := (← names "names").arr, consts := consts, nparams := 0 }
+        match assemble m is_ labels true with
+        | .error e => valueError e
+        | .ok c =>
+          let r : Raw := { code := c.code, lines := c.lines, excs := c.excs, consts := ← c.consts.mapM (constant #[]), names := c.names, stack := c.stack, locals := c.locals }
+          build { name := c.name, qual := c.qual, file := ← str a[0]!, line := c.first, npos := c.argc, nposonly := c.posonly, nkw := c.kwonly, flags := c.flags } r none]
+
+end LeanPython.VM.Bytecode

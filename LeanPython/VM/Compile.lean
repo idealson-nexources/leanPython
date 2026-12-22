@@ -449,7 +449,7 @@ def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
     + (if (← read).future.annotations then 0x1000000 else 0) + (if (← read).future.barry then 0x400000 else 0)
   let seesNs := s.seesClass
   let no ← (← read).st.modifyGet fun s => (s.codeNo, { s with codeNo := s.codeNo + 1 })
-  let c ← mkCode { i with name := u.name, origin := (← read).origin, no, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
+  let c ← mkCode { i with name := u.name, origin := (← read).origin, no, ste := u.ste, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
                           cells := u.cells, caps := u.caps, names := u.names, consts := u.consts, flags, useNs := seesNs, hasClass := u.kind == .cls && s.needsClass } b
   if (← read).collect then (← read).st.modify fun s => { s with codes := s.codes.push c }
   modUnit fun u => { u with consts := u.consts.push c.self }

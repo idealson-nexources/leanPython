@@ -97,7 +97,7 @@ def initExcs : BaseIO Unit := do
     return .none
   reg baseExcT "__repr__" fun a _ => do
     let args ← excArgs a[0]!
-    let n ← typeName a[0]!
+    let n ← shortName a[0]!
     if args.size == 1 then return .str s!"{n}({← reprV args[0]!})"
     return .str (n ++ (← reprV (.tuple args)))
   let str (v : Value) : M Value := do

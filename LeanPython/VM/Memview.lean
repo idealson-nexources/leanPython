@@ -80,6 +80,8 @@ def viewGetitem (r : U) (i : Value) : M Value := do
   let item (o : Nat) : M Value := do
     let c := viewChar m.format
     if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
+    -- converting the index may have released the view
+    discard <| rdView r
     let (b, o) ← m.store.part o m.item
     return (unpackItem c b o m.item).getD .none
   if nd == 0 then
@@ -127,6 +129,7 @@ def viewSetitem (r : U) (i v : Value) : M Unit := do
     let some s ← bufOf? v | typeError s!"a bytes-like object is required, not '{← typeName v}'"
     if viewChar s.format != viewChar d.format || s.shape != d.shape || (nativeSize (viewChar s.format)).isNone then
       valueError "memoryview assignment: lvalue and rhs have different structures"
+    discard <| rdView r
     d.setBytes (← s.bytes)
   | .tuple t =>
     if t.all fun v => !(v matches .slice ..) then

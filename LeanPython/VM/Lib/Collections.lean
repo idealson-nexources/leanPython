@@ -201,7 +201,7 @@ def initDeque : BaseIO Unit := do
     let s ← withReprGuard v "[...]" do
       let d ← (← dq v).get
       let xs ← d.toArray.toList.mapM reprV
-      return s!"{← typeName v}([{", ".intercalate xs}]{match d.max with | some n => s!", maxlen={n}" | none => ""})"
+      return s!"{← shortName v}([{", ".intercalate xs}]{match d.max with | some n => s!", maxlen={n}" | none => ""})"
     return .str s
   regS dequeT "__reduce__" "" fun v _ => do
     let d ← (← dq v).get
@@ -280,7 +280,7 @@ def initDicts : BaseIO Unit := do
   regS defaultdictT "__repr__" "" fun v _ => do
     let f ← factoryOf v
     let fr ← if f matches .none then pure "None" else withReprGuard v "..." (reprV f)
-    return .str s!"{← typeName v}({fr}, {← reprV (.dict (← dOf v))})"
+    return .str s!"{← shortName v}({fr}, {← reprV (.dict (← dOf v))})"
   let copy (v : Value) : M Value := do call (typeOf v) #[← factoryOf v, v]
   regS defaultdictT "copy" "" fun v _ => copy v
   regS defaultdictT "__copy__" "" fun v _ => copy v
@@ -405,7 +405,7 @@ def initDicts : BaseIO Unit := do
   regV odictT "__hash__" .none
   regS odictT "__repr__" "" fun v _ => do
     let s ← withReprGuard v "..." do
-      let n ← typeName v
+      let n ← shortName v
       let d ← rdDict (← dOf v)
       if d.live == 0 then return n ++ "()"
       let items ← if ← plain v then pure d.items else (← toArr (← callMeth v "items" #[])).mapM fun p => do

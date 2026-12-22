@@ -52,6 +52,7 @@ def main(banner=True):
             lines.append(line)
             source = "\n".join(lines)
             if end:
+                sys.stderr.write("\n")
                 code = compile(source + "\n", "<stdin>", "single")
             else:
                 code = compiler(source, "<stdin>", "single")

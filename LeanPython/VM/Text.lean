@@ -753,7 +753,9 @@ def initBytes : BaseIO Unit := do
       return .bytes ⟨(x.data.zip y.data).foldl (fun t (p, q) => t.set! p.toNat q) t⟩
   for c in [bytesT, bytearrayT, mviewT] do
     regN c "hex" 0 2 (names := ["sep", "bytes_per_sep"]) fun a => do
-      let b ← selfB a
+      let b ← match a[0]!.prim with
+        | .mview _ => do match ← bufOf? a[0]! with | some m => m.bytes | none => selfB a
+        | _ => selfB a
       match opt a 1 with
       | .none => return .str (hexStr b)
       | sep => do

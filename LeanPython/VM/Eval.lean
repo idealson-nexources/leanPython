@@ -270,6 +270,15 @@ def noteGlobals (v : Value) : BaseIO Unit := do
     if ← isOdd v true then
       if !((← oddNs.get).any (·.1.addr == d.addr)) then oddNs.modify (·.push (d, v))
 
+/-- An empty dict standing for the mapping `v`. -/
+def standIn (v : Value) : BaseIO U := do
+  match (← oddNs.get).find? fun (_, o) => o.is v with
+  | some (d, _) => return d
+  | none =>
+    let d ← mkU Dict.empty
+    oddNs.modify (·.push (d, v))
+    return d
+
 def lookupGlobal (fr : Frame) (n : String) (p : Nat) : M Value := do
   let h := hashStr n
   let d ← rdDict fr.globals
@@ -327,12 +336,7 @@ def builtinsFor (globals : U) : BaseIO U := do
   | some (.module d) => return d
   | some v =>
     if ← isOdd v true then
-      match (← oddNs.get).find? fun (_, o) => o.is v with
-      | some (d, _) => return d
-      | none =>
-        let d ← mkU Dict.empty
-        oddNs.modify (·.push (d, v))
-        return d
+      return ← standIn v
     match v.prim with | .dict d | .mproxy (.dict d) => return d | _ => return builtinsD
   | none => match ← curFrame.get with | some f => return f.builtins | none => return builtinsD
 
@@ -542,7 +546,9 @@ partial def stepSub (it : Value) (inp : Except Value Value) (direct : Bool := fa
       | .iter _ r => match ← (r.ref Iter).get with
         | .agen .. => discard <| agenStep r inp; throw e
         | _ => pure ()
-      | _ => if let some c ← tryAttr it "close" then discard <| call c #[]
+      | _ =>
+        let c ← try tryAttr it "close" catch x => do (← unraisableHook.get) x "Exception ignored in: " it; pure none
+        if let some c := c then discard <| call c #[]
       throw e
   match it with
   | .gen _ r =>
@@ -988,6 +994,7 @@ partial def eval (fr : Frame) (e : E) : M Value := do
       if let some v ← (try some <$> getitem fr.nsObj (.str n) catch e => if ← isExc e "KeyError" then pure none else throw e) then return v
     else if let some ns := fr.ns then
       if let some v := (← rdDict ns).getStr? n then return v
+      if (← oddNs.get).size > 0 then match ← oddGet ns n with | .unbound => pure () | v => return v
     if let some i := slot then
       match ← rawLoc fr i with
       | .unbound =>
@@ -1169,7 +1176,8 @@ partial def eval (fr : Frame) (e : E) : M Value := do
     let caps := i.caps.map fun (p, _) => raw[p]!
     let ns ← if i.useNs then match fr.ns with
         | some n => pure (some n)
-        | none => pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
+        | none => if !(fr.nsObj matches .unbound) then some <$> standIn fr.nsObj else
+          pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
       else pure none
     return .func (← mkU ({ code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
                            ann := an, ns, builtins := fr.builtins } : FuncData))
