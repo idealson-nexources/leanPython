@@ -599,7 +599,14 @@ def initSmall : BaseIO Unit := do
     let f (n sig : String) (g : Array Value → M Value) := fnS "gc" n sig g
     return [("DEBUG_STATS", .int 1), ("DEBUG_COLLECTABLE", .int 2), ("DEBUG_UNCOLLECTABLE", .int 4), ("DEBUG_SAVEALL", .int 32), ("DEBUG_LEAK", .int 38),
       ("garbage", ← mkList #[]), ("callbacks", ← mkList #[]),
-      ← f "enable" "" fun _ => do gcEnabled.set true; return .none, ← f "disable" "" fun _ => do gcEnabled.set false; return .none,
+      ← f "enable" "" fun _ => do
+        -- what was made while it was off is looked at soon
+        if !(← gcEnabled.get) then
+          let n := min 2000 ((← gcEvery.get).getD 2000)
+          gcStep.set n
+          Gc.tick n.toUSize
+        gcEnabled.set true
+        return .none, ← f "disable" "" fun _ => do gcEnabled.set false; return .none,
       ← f "isenabled" "" fun _ => return .bool (← gcEnabled.get),
       ← f "collect" "generation=" fun a => do
         let g ← optInt a[0]! 2
@@ -627,6 +634,7 @@ def initSmall : BaseIO Unit := do
         thr.set (.tuple #[a[0]?.getD o[0]!, a[1]?.getD o[1]!, a[2]?.getD o[2]!])
         let n ← index (a[0]?.getD (.int 0))
         gcEvery.set (some (if n ≤ 0 then 1000000000 else n.toNat))
+        gcStep.set (if n ≤ 0 then 1000000000 else n.toNat)
         Gc.tick (if n ≤ 0 then 1000000000 else n.toNat).toUSize
         return .none),
       ← f "get_threshold" "" fun _ => thr.get, ← f "get_count" "" fun _ => return .tuple #[.int 0, .int 0, .int 0],

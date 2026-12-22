@@ -57,8 +57,12 @@ initialize globalsHook : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure (
 @[inline] def rdExc (r : U) : BaseIO ExcData := (r.ref ExcData).get
 @[inline] def modExc (r : U) (f : ExcData → ExcData) : BaseIO Unit := (r.ref ExcData).modify f
 
-def mkList (a : Array Value) : BaseIO Value := return .list (← mkU a)
-def mkDict (d : Dict) : BaseIO Value := return .dict (← mkU d.copy)
+def mkList (a : Array Value) : BaseIO Value := do
+  Gc.tick 0
+  return .list (← mkU a)
+def mkDict (d : Dict) : BaseIO Value := do
+  Gc.tick 0
+  return .dict (← mkU d.copy)
 def newAttrs : BaseIO U := do
   Gc.tick 0
   mkU Dict.empty
@@ -937,6 +941,8 @@ initialize gcEnabled : Cell Bool ← mkCell true
 initialize gcStats : Cell (Nat × Nat × Nat) ← mkCell (0, 0, 0)
 /-- Objects created between two collections, when the program chose it. -/
 initialize gcEvery : Cell (Option Nat) ← mkCell none
+/-- Objects created between the last two collections. -/
+initialize gcStep : Cell Nat ← mkCell 200000
 initialize collecting : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
@@ -950,10 +956,14 @@ partial def runPending : BaseIO Unit := do
       let t ← IO.monoMsNow
       let last := (← gcStats.get).2.2
       discard <| collect
-      -- at most a twentieth of the time goes to looking for cycles
+      -- every collection is a full one: at most a twentieth of the time goes to them, or half of it
+      -- when the program chose how often they come
       let took := (← IO.monoMsNow) - t
       let spent := max 1 (t - last)
-      Gc.tick ((← gcEvery.get).getD (max 200000 (min 100000000 (200000 * (20 * took) / spent)))).toUSize
+      let (least, share) := match ← gcEvery.get with | some n => (n, 1) | none => (200000, 20)
+      let step := max least (min 100000000 ((← gcStep.get) * (share * took) / spent))
+      gcStep.set step
+      Gc.tick step.toUSize
     else Gc.tick 200000
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
