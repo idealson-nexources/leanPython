@@ -33,7 +33,7 @@ def reset : BaseIO Unit := do
 /-- Entries of `sys.path` for the library. -/
 def libPath : BaseIO (Array String) := do
   match ← IO.getEnv "LEANPYTHON_LIB" with
-  | some dirs => return ((dirs.splitOn ":").filter (!·.isEmpty)).toArray
+  | some dirs => return if dirs.isEmpty then #[← libRoot.get] else ((dirs.splitOn ":").filter (!·.isEmpty)).toArray
   | none => return #[← libRoot.get]
 
 /-- The part of `site` that every program sees: `exit`, `help`… The whole module runs when there may be packages to find. -/
@@ -60,6 +60,7 @@ def initSite : M Unit := do
 def start (path : Array String) : M Unit := do
   reset
   initSys path
+  if (← config.get).devMode then devCheck.set (some checkNames)
   initStreams
   modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
   let cf ← config.get
@@ -97,6 +98,34 @@ def flushStd : M Bool := do
       if n == "stdout" then (← unraisableHook.get) e "Exception ignored in: " f; ok := false
   return ok
 
+/-- Run the finalizers of the objects that the modules still reach, while everything they may use is still there. -/
+def sweep : M Unit := do
+  if !(← anyDel.get) then return
+  let mods := (← rdDict sysModules).items.filter fun (k, _) => !(k matches .str "sys" | .str "builtins")
+  let main := mods.filter fun (k, _) => k matches .str "__main__"
+  let mut todo := (main ++ mods).map (·.2)
+  let mut seen : Std.HashSet USize := {}
+  let mut dying := #[]
+  let mut i := 0
+  while i < todo.size do
+    let v := todo[i]!
+    i := i + 1
+    let key : Option USize := match v with
+      | .list r | .dict r | .module r | .set r | .fset r | .cell r | .staticm r | .classm r | .cls r | .func r | .gen _ r => some r.addr
+      | .obj _ d _ => some d.addr
+      | .tuple _ | .slice .. | .meth .. => none
+      | _ => some 0
+    if let some k := key then
+      if k == 0 || seen.contains k then continue
+      seen := seen.insert k
+    if let .obj (.cls c) _ (.owned g _) := v then if !(← rdCls c).builtin then dying := dying.push (v, g)
+    todo := todo ++ (← referents v)
+  for (v, g) in dying do
+    disarm g
+    if let .obj c _ _ := v then
+      if let some f := ← lookupMro c "__del__" then
+        try discard <| call (← bind f v c) #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
+
 /-- End of the program: threads, exit functions, then the objects still held by its modules. -/
 def finish : M Bool := do
   finishWith "threading" "_shutdown"
@@ -106,10 +135,7 @@ def finish : M Bool := do
   curExc.set .none
   -- names of the main module go away, private ones first
   if let some (.module d) := (← rdDict sysModules).getStr? "__main__" then
-    -- objects with a finalizer go while everything they may use is still there
-    for (k, v) in (← rdDict d).items do
-      if let .str k := k then
-        if let .obj (.cls c) _ _ := v then if (← rdCls c).hasDel then modDict d (·.setStr k .none)
+    sweep
     pending
     for priv in [true, false] do
       for (k, _) in (← rdDict d).items do
@@ -199,7 +225,7 @@ where
 /-- Read a program file; its text honours the encoding declaration. -/
 def readProgram (path : String) (skipFirst : Bool) : M String := do
   let b ← io (IO.FS.readBinFile path)
-  let s ← (← decodeHook.get) b path
+  let s ← (← decodeHook.get) b path false
   if skipFirst then return "\n" ++ "\n".intercalate ((s.splitOn "\n").drop 1) else return s
 
 /-- Directory in front of `sys.path`; `none` with `-P` or `-I`. -/
@@ -219,7 +245,9 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
   let me ← ident
   curThread.set me
   mainThread.set me
+  discard <| Ffi.sigState 5 0
   config.set cf
+  sigSetup
   let exe := (← IO.appPath).toString
   executable.set exe
   libRoot.set (exe ++ "/lib/python3.12")
@@ -259,7 +287,7 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
           let some b ← fdReadAll 0 65536 | break
           src := src ++ b
           break
-        runSource (← (← decodeHook.get) src "<stdin>") "<stdin>" none
+        runSource (← (← decodeHook.get) src "<stdin>" false) "<stdin>" none
     if cf.inspect then discard <| callMeth (← importModule "_repl") "main" #[.bool false]
   (← IO.getStdout).flush
   -- threads that are still running do not hold up the exit

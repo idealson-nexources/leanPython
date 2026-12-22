@@ -148,6 +148,9 @@ def initObject : BaseIO Unit := do
     let l := cd.layout
     if let .cls lr := l then
       let ld ← rdCls lr
+      -- static types made only by the interpreter itself
+      if cd.builtin && !cd.openT && cd.bases.size == 1 && isCls cd.bases[0]! objectT && ((← rdDict cd.ns).getStr? "__new__").isNone then
+        if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.name}' instances"
       let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
       if ld.builtin && own then
         typeError s!"object.__new__({cd.name}) is not safe, use {ld.name}.__new__()"
@@ -183,7 +186,7 @@ def initObject : BaseIO Unit := do
       | r => return .bool !(← truthy r)
     | none => return .notImpl
   for n in ["__lt__", "__le__", "__gt__", "__ge__"] do m1 n 1 fun _ => return .notImpl
-  m1 "__hash__" 0 fun a => return .int (idOf a[0]! / 16)
+  m1 "__hash__" 0 fun a => do if a[0]! matches .float _ then return .int (← hashV a[0]!).toInt64.toInt else return .int (idOf a[0]! / 16)
   m1 "__repr__" 0 fun a => return .str (← defaultRepr a[0]!)
   m1 "__str__" 0 fun a => return .str (← reprV a[0]!)
   m1 "__format__" 1 fun a => do
@@ -479,7 +482,7 @@ def initType : BaseIO Unit := do
     return (← own "__text_signature__" v).getD .none
   regGet typeT "__flags__" (fun v => do
     let cd ← rdCls (← cr v)
-    let mut f : Nat := 0x1000 + (if cd.builtin && !cd.openT then 0x100 else 0x200) + (if cd.final then 0 else 0x400) + (if cd.abstract then 0x100000 else 0)
+    let mut f : Nat := 0x1000 + (if cd.builtin && !cd.openT then 0x100 else 0x200) + (if cd.final then 0 else 0x400) + (if cd.abstract then 0x100000 else 0) + (cd.seqMap <<< 5)
     if !cd.builtin then f := f + 0x4000 + (if cd.hasDict then 0x10 else 0) + (if cd.hasWeak then 8 else 0)
     for (t, b) in [(intT, 24), (listT, 25), (tupleT, 26), (bytesT, 27), (strT, 28), (dictT, 29), (baseExcT, 30), (typeT, 31)] do
       if ← isSubclassRaw v t then f := f + (1 <<< b)
@@ -927,11 +930,11 @@ def initGens : BaseIO Unit := do
     let p := if isCls t genT then "gi" else if isCls t coroT then "cr" else "ag"
     regGet t (p ++ "_running") (st fun _ s => return .bool (if p == "ag" then s.running else s.status matches .running))
     regGet t (p ++ "_suspended") (st fun _ s => return .bool (s.status matches .suspended))
-    regGet t (p ++ "_frame") (st fun _ s => do
+    regGet t (p ++ "_frame") (st fun r s => do
       if s.status matches .done then return .none
       -- the frame of a generator that has not started is at its first line
       if s.status matches .created then s.frame.locals.modify (·.set! (s.frame.code.info.slotNames.size + 1) (.int s.pos))
-      frameObj s.frame)
+      frameObj (if s.frame.gen matches .gen .. then s.frame else { s.frame with gen := .gen (if p == "cr" then 1 else if p == "ag" then 2 else 0) r }))
     regGet t (p ++ "_code") (st fun _ s => return s.frame.code.self)
     regGet t (if p == "gi" then "gi_yieldfrom" else p ++ "_await") (st fun _ s => return s.sub.getD .none)
     if p == "cr" then regGet t "cr_origin" (st fun _ s => return s.origin)

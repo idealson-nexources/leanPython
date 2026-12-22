@@ -143,7 +143,6 @@ def initSeqs : BaseIO Unit := do
       | none => badOp .add v.prim a[0]! false
     for n in ["__mul__", "__rmul__"] do
       regS t n "value, /" fun v a => do
-        if (← index? a[0]!).isNone then return .notImpl
         return (← primOp .mult v.prim (.int (← ssize a[0]!))).getD .notImpl
   -- range
   setFlags rangeT (final := true)
@@ -421,10 +420,15 @@ def initIters : BaseIO Unit := do
     let mut its := #[]
     for x in a.extract 1 a.size do its := its.push (← getIter x)
     wrapAs a[0]! zipT (← mkIter "zip" (.zip its strict))
-  regS mapT "__reduce__" "" fun v _ => do
+  for t in [mapT, filterT, zipT, enumT] do regS t "__reduce__" "" fun v _ => do
     let .iter _ r := v.prim | return .none
-    let .map f its ← (r.ref Iter).get | return .none
-    return .tuple #[← typeOfM v, .tuple (#[f] ++ its)]
+    let c ← typeOfM v
+    match ← (r.ref Iter).get with
+    | .map f its => return .tuple #[c, .tuple (#[f] ++ its)]
+    | .filter f i => return .tuple #[c, .tuple #[f, i]]
+    | .zip its strict => return .tuple (#[c, .tuple its] ++ (if strict then #[.bool true] else #[]))
+    | .enum i n => return .tuple #[c, .tuple #[i, .int n]]
+    | _ => return .tuple #[c, .tuple (if isCls t mapT || isCls t filterT then #[.none, .tuple #[]] else if isCls t enumT then #[.tuple #[]] else #[])]
   regS zipT "__setstate__" "state, /" fun v a => do
     let .iter _ r := v.prim | return .none
     if let .zip its _ ← (r.ref Iter).get then (r.ref Iter).set (.zip its (← truthy a[0]!))

@@ -96,8 +96,9 @@ def stdHandler (h : String) (k : EKind) (enc : String) (cs : Array Char) (b : By
     return none
   | "surrogateescape" =>
     if k == .enc then
-      if part.any fun c => !(isSurr c && 0xDC80 ≤ ordC c && ordC c ≤ 0xDCFF) then return none
-      return some (.bytes ⟨part.map fun c => (ordC c - 0xDC00).toUInt8⟩, e)
+      let part := part.takeWhile fun c => isSurr c && 0xDC80 ≤ ordC c && ordC c ≤ 0xDCFF
+      if part.isEmpty then return none
+      return some (.bytes ⟨part.map fun c => (ordC c - 0xDC00).toUInt8⟩, s + part.size)
     if k == .dec then
       let mut out := ""
       let mut i := s
@@ -284,6 +285,8 @@ def stepUtf8 (b : ByteArray) (i : Nat) : DStep :=
         (if x == 0xE0 then 0xA0 else if x == 0xF0 then 0x90 else 0x80) ≤ y && y ≤ (if x == 0xED then 0x9F else if x == 0xF4 then 0x8F else 0xBF)
       else 0x80 ≤ y && y ≤ 0xBF
   let k := valid.length
+  -- the first half of a surrogate may still be completed, for `surrogatepass`
+  if x == 0xED && i + 2 == b.size && 0xA0 ≤ b.get! (i + 1) && b.get! (i + 1) ≤ 0xBF then .short 1 "invalid continuation byte" else
   if k == need then .ok (need + 1) ((String.fromUTF8? (b.extract i (i + need + 1))).getD "\uFFFD")
   else if i + 1 + k ≥ b.size then .short (k + 1) "unexpected end of data"
   else .bad (k + 1) "invalid continuation byte"
@@ -480,7 +483,7 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
             i := i + 1
             err := some (start, i, "non-zero padding bits in base-64 shift sequence")
           else
-            if surr != 0 && c != 45 && c.toNat < 128 then out := out.push (chrN surr)
+            if surr != 0 && c != 43 && c.toNat < 128 then out := out.push (chrN surr)
             surr := 0
             if c == 45 then i := i + 1
       else if c == 43 then
@@ -519,7 +522,11 @@ partial def decUtf7 (b0 : ByteArray) (errors : String) (final : Bool) : M (Strin
 -- By name
 -- ============================================================
 
+/-- Checks made in development mode (`-X dev`): the codec, then the error handler, must exist. -/
+initialize devCheck : Cell (Option (String → String → M Unit)) ← mkCell none
+
 def encodeS (s : String) (enc errors : String) : M ByteArray := do
+  if let some f ← devCheck.get then f enc errors
   match normEncName enc with
   | "utf_8" | "utf8" => encUtf8 s errors
   | "ascii" | "us_ascii" => encNarrow s errors true
@@ -535,6 +542,7 @@ def encodeS (s : String) (enc errors : String) : M ByteArray := do
     | v => typeError s!"'{enc}' encoder returned '{← typeName v}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types"
 
 def decodeB (b : ByteArray) (enc errors : String) : M String := do
+  if let some f ← devCheck.get then f enc errors
   match normEncName enc with
   | "utf_8" | "utf8" => return (← decUtf8 b errors).1
   | "ascii" | "us_ascii" => decAscii b errors

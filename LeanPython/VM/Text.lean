@@ -21,6 +21,8 @@ def regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value)
     if a.size - 1 < lo || given > hi then
       if lo == hi then
         typeError (if lo == 0 then s!"{name}() takes no arguments ({given} given)" else if lo == 1 then s!"{name}() takes exactly one argument ({given} given)" else s!"{name} expected {lo} arguments, got {given}")
+      else if ["find", "rfind", "index", "rindex", "count", "startswith", "endswith"].contains name then
+        typeError s!"{name}() takes at {if given > hi then s!"most {hi}" else s!"least {lo}"} argument{if (if given > hi then hi else lo) == 1 then "" else "s"} ({given} given)"
       else typeError s!"{name} expected at {if given > hi then s!"most {hi}" else s!"least {lo}"} argument{if (if given > hi then hi else lo) == 1 then "" else "s"}, got {given}"
     f a
 
@@ -342,76 +344,154 @@ where
     let n : Int := if e ≥ 0 then m <<< e.toNat else m >>> (-e).toNat
     return if neg then -n else n
 
-/-- `str.format`; `get` resolves a field name's first component. -/
-partial def strFormat (fmt : String) (args : Array Value) (get : String → M Value) : M String := do
-  let auto ← mkCell (some 0)
-  go auto fmt.toList ""
+/-- One step of a format string: literal text, then possibly a field with its conversion and specification. -/
+structure FmtItem where
+  lit : String
+  field : Option (String × Option Char × String) := none
+  /-- The specification contains fields itself. -/
+  nested : Bool := false
+deriving Inhabited
+
+/-- A field name that is a number. -/
+def fmtIndex (s : String) : M (Option Nat) := do
+  if s.isEmpty then return none
+  let mut n := 0
+  for c in s.toList do
+    let some d := (if c.isDigit then some (c.toNat - 48) else if c.toNat < 128 then none else Uni.decimal? c.toNat) | return none
+    n := n * 10 + d
+    if n > 9223372036854775807 then valueError "Too many decimal digits in format string"
+  return some n
+
+/-- The item at `i`, and where the next one starts. -/
+def fmtNext (cs : Array Char) (i : Nat) : M (FmtItem × Nat) := do
+  let mut i := i
+  let str (a b : Nat) : String := (cs.extract a b).foldl String.push ""
+  let start := i
+  let c (i : Nat) : Char := cs[i]?.getD ' '
+  while i < cs.size && c i != '{' && c i != '}' do i := i + 1
+  if i ≥ cs.size then return ({ lit := str start i }, i)
+  let last := i + 1 ≥ cs.size
+  if c i == '}' && (last || c (i + 1) != '}') then valueError "Single '}' encountered in format string"
+  if c i == '{' && last then valueError "Single '{' encountered in format string"
+  if c i == c (i + 1) then return ({ lit := str start (i + 1) }, i + 2)
+  let lit := str start i
+  -- the name ends at `}`, `:` or `!`
+  i := i + 1
+  let name := i
+  while i < cs.size && c i != '}' && c i != ':' && c i != '!' do
+    if c i == '{' then valueError "unexpected '{' in field name"
+    if c i == '[' then
+      i := i + 1
+      while i < cs.size && c i != ']' do i := i + 1
+      if i ≥ cs.size then break
+    i := i + 1
+  if i ≥ cs.size then valueError "expected '}' before end of string"
+  let name := str name i
+  if c i == '}' then return ({ lit, field := some (name, none, "") }, i + 1)
+  let mut conv := none
+  if c i == '!' then
+    if i + 1 ≥ cs.size then valueError "end of string while looking for conversion specifier"
+    conv := some (c (i + 1))
+    i := i + 2
+    if i < cs.size then
+      if c i == '}' then return ({ lit, field := some (name, conv, "") }, i + 1)
+      if c i != ':' then valueError "expected ':' after conversion specifier"
+  i := i + 1
+  let spec := i
+  let mut depth := 1
+  let mut nested := false
+  while i < cs.size do
+    if c i == '{' then
+      depth := depth + 1
+      nested := true
+    else if c i == '}' then
+      depth := depth - 1
+      if depth == 0 then return ({ lit, field := some (name, conv, str spec i), nested }, i + 1)
+    i := i + 1
+  valueError "unmatched '{' in format spec"
+
+/-- First part of a field name, and the attributes (`true`) and items after it. -/
+def fmtSplit (s : String) : M (Value × Array (Bool × Value) × Option Value) := do
+  let val (s : String) : M Value := return match ← fmtIndex s with | some n => .int n | none => .str s
+  if !(s.contains '.' || s.contains '[') then return (← val s, #[], none)
+  let cs := s.toList.toArray
+  let stop (c : Char) : Bool := c == '.' || c == '['
+  let str (a b : Nat) : String := (cs.extract a b).foldl String.push ""
+  let mut i := 0
+  while Nat.blt i cs.size && !stop cs[i]! do i := i + 1
+  let first ← val (str 0 i)
+  -- an error is only seen once the parts before it are used
+  let r ← mkCell #[]
+  let rest : M Unit := do
+   let mut i := i
+   while Nat.blt i cs.size do
+    let start := i + 1
+    let c := cs[i]!
+    i := start
+    if c == '.' then
+      while Nat.blt i cs.size && !stop cs[i]! do i := i + 1
+      if i == start then valueError "Empty attribute in format string"
+      r.modify (·.push (true, .str (str start i)))
+    else if c == '[' then
+      while Nat.blt i cs.size && cs[i]! != ']' do i := i + 1
+      if i ≥ cs.size then valueError "Missing ']' in format string"
+      if i == start then valueError "Empty attribute in format string"
+      let k ← val (str start i)
+      r.modify (·.push (false, k))
+      i := i + 1
+    else valueError "Only '.' or '[' may follow ']' in format field specifier"
+  let e ← try rest; pure none catch e => pure (some e)
+  return (first, ← r.get, e)
+
+/-- `str.format`; without `args`, `str.format_map`. -/
+partial def strFormat (fmt : String) (args : Option (Array Value)) (get : String → M Value) : M String := do
+  go (← mkCell (some 0)) 2 fmt
 where
-  field (auto : Cell (Option Nat)) (name : List Char) : M Value := do
-    let (head, rest) := name.span fun c => c != '.' && c != '['
-    let v ← if head.isEmpty then do
+  field (auto : Cell (Option Nat)) (name : String) : M Value := do
+    let (first, rest, bad) ← if name.isEmpty then pure (.str "", #[], none) else fmtSplit name
+    let mut v ← match first with
+      | .str "" => do
         match ← auto.get with
         | none => valueError "cannot switch from manual field specification to automatic field numbering"
         | some i => auto.set (some (i + 1)); at_ i
-      else match (String.ofList head).toNat? with
-        | some i => do
-          if (← auto.get).any (· > 0) then valueError "cannot switch from automatic field numbering to manual field specification"
-          auto.set none
-          at_ i
-        | none => get (String.ofList head)
-    walk v rest
+      | .int i => do
+        if (← auto.get).any (· > 0) then valueError "cannot switch from automatic field numbering to manual field specification"
+        auto.set none
+        at_ i.toNat
+      | .str n => get n
+      | v => pure v
+    for (attr, k) in rest do
+      v ← match attr, k with
+        | true, .str n => getattr v n
+        | _, k => getitem v k
+    if let some e := bad then throw e
+    return v
   at_ (i : Nat) : M Value := do
+    let some args := args | valueError "Format string contains positional fields"
     match args[i]? with
     | some v => return v
     | none => indexError s!"Replacement index {i} out of range for positional args tuple"
-  walk (v : Value) (l : List Char) : M Value := do
-    match l with
-    | '.' :: r =>
-      let (n, r) := r.span fun c => c != '.' && c != '['
-      walk (← getattr v (String.ofList n)) r
-    | '[' :: r =>
-      let (n, r) := r.span (· != ']')
-      let n := String.ofList n
-      walk (← getitem v (match n.toNat? with | some i => .int i | none => .str n)) (r.drop 1)
-    | _ => return v
-  /-- Text up to the matching close brace. -/
-  body (l : List Char) (lvl : Nat) (acc : List Char) : M (List Char × List Char) := do
-    match l with
-    | [] => valueError "expected '}' before end of string"
-    | '{' :: r => body r (lvl + 1) ('{' :: acc)
-    | '}' :: r => if lvl == 0 then return (acc.reverse, r) else body r (lvl - 1) ('}' :: acc)
-    | c :: r => body r lvl (c :: acc)
-  go (auto : Cell (Option Nat)) (l : List Char) (acc : String) : M String := do
-    match l with
-    | [] => return acc
-    | '{' :: '{' :: r => go auto r (acc.push '{')
-    | '}' :: '}' :: r => go auto r (acc.push '}')
-    | '}' :: _ => valueError "Single '}' encountered in format string"
-    | ['{'] => valueError "Single '{' encountered in format string"
-    | '{' :: r =>
-      let (b, r) ← body r 0 []
-      let (name, rest) := splitField b [] false
+  go (auto : Cell (Option Nat)) (depth : Nat) (s : String) : M String := do
+    if depth == 0 then valueError "Max string recursion exceeded"
+    if !(s.contains '{' || s.contains '}') then return s
+    let cs := s.toList.toArray
+    let mut i := 0
+    let mut acc := ""
+    while Nat.blt i cs.size do
+      let (it, j) ← fmtNext cs i
+      i := j
+      acc := acc ++ it.lit
+      let some (name, conv, spec) := it.field | continue
       let v ← field auto name
-      let (conv, spec) := match rest with
-        | '!' :: c :: ':' :: s => (some c, s)
-        | ['!', c] => (some c, [])
-        | ':' :: s => (none, s)
-        | _ => (none, [])
       let v ← match conv with
         | none => pure v
-        | some 'r' => return ← go auto r (acc ++ (← formatV (.str (← reprV v)) (← go auto spec "")))
-        | some 's' => pure (.str (← strV v))
+        | some 'r' => pure (.str (← reprV v))
+        | some 's' => strObj v
         | some 'a' => pure (.str (← asciiV v))
-        | some c => valueError s!"Unknown conversion specifier '{c}'"
-      let spec ← if spec.contains '{' then go auto spec "" else pure (String.ofList spec)
-      go auto r (acc ++ (← formatV v spec))
-    | c :: r => go auto r (acc.push c)
-  splitField (l acc : List Char) (inBr : Bool) : List Char × List Char :=
-    match l with
-    | [] => (acc.reverse, [])
-    | c :: r =>
-      if inBr then splitField r (c :: acc) (c != ']')
-      else if c == '!' || c == ':' then (acc.reverse, l) else splitField r (c :: acc) (c == '[')
+        | some c => valueError s!"Unknown conversion specifier {if c.toNat > 32 && c.toNat < 127 then c.toString else "\\x" ++ String.ofList (Nat.toDigits 16 c.toNat)}"
+      let spec ← if it.nested then go auto (depth - 1) spec else pure spec
+      acc := acc ++ (← formatV v spec)
+    return acc
 
 -- ============================================================
 -- str methods
@@ -575,11 +655,11 @@ def initStr : BaseIO Unit := do
       for c in (← strArg (opt a 2 (.str "")) "maketrans() argument").toList do d ← dictSet d (.int c.toNat) .none
     mkDict d
   reg strT "format" fun a kw => do
-    return .str (← strFormat (← selfS (a.map Value.prim)) (a.extract 1 a.size) fun n => match kw.find n with
+    return .str (← strFormat (← selfS (a.map Value.prim)) (some (a.extract 1 a.size)) fun n => match kw.find n with
       | some v => return v
       | none => keyError (.str n))
   regN strT "format_map" 1 1 fun a => do
-    return .str (← strFormat (← selfS a) #[] fun n => getitem a[1]! (.str n))
+    return .str (← strFormat (← selfS a) none fun n => getitem a[1]! (.str n))
 
 -- ============================================================
 -- bytes / bytearray methods

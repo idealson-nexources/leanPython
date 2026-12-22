@@ -118,15 +118,19 @@ initialize astHook : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → M Value)
 initialize unAstHook : Cell (Value → SrcMode → M (Option (List Syn.Stmt ⊕ Syn.Expr))) ← mkCell fun _ _ => pure none
 
 /-- Text of source code given as `str` or bytes. -/
-def srcText (v : Value) (fn : String) : M String := do
+def srcText (v : Value) (fn : String) (file : String := "<string>") : M String := do
   let s ← match v.prim with
     | .str s => pure s
-    | p => match ← bytesOf? p with
-      | some b => (← decodeHook.get) b "<string>"
-      | none => typeError s!"{fn}() arg 1 must be a string, bytes or {if fn == "compile" then "AST" else "code"} object"
+    | .mview _ => if fn == "compile" then none? else decode v
+    | _ => decode v
   if s.contains '\x00' then raise "SyntaxError" "source code string cannot contain null bytes"
   if s.any isSurr then discard <| encodeS s "utf-8" "strict"
   return if s.startsWith "\uFEFF" then (s.drop 1).toString else s
+where
+  none? : M String := typeError s!"{fn}() arg 1 must be a string, bytes or {if fn == "compile" then "AST" else "code"} object"
+  decode (v : Value) : M String := do match ← bytesOf? v with
+    | some b => (← decodeHook.get) b file true
+    | none => none?
 
 /-- Encoding named by a comment in the first two lines (PEP 263), in normal form. -/
 def cookie? (b : ByteArray) : Option String := Id.run do
@@ -158,38 +162,45 @@ def cookie? (b : ByteArray) : Option String := Id.run do
     i := i + (if b[i]? == some 13 && b[i + 1]? == some 10 then 2 else 1)
   return none
 
-/-- Text of source code given as bytes; `file` is `<string>` when they do not come from a file. -/
-def decodeSource (b : ByteArray) (file : String) : M String := do
+/-- Text of source code given as bytes, in memory or read from a file. -/
+def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
   let bom := b.size ≥ 3 && b[0]! == 0xEF && b[1]! == 0xBB && b[2]! == 0xBF
   let b := if bom then b.extract 3 b.size else b
   let ck := cookie? b
   let fail {α : Type} (m : String) : M α := do
-    throw (← mkExc (excT "SyntaxError") #[.str m, .tuple #[.str file, .int 0, .int 0, .none]])
-  let uni (e : Value) {α : Type} : M α := do
-    if !(← isExc e "UnicodeError") then throw e
-    fail s!"(unicode error) {← strV e}"
+    let pos := if inMem then #[Value.str file, .int 0, .int (-1), .none] else #[.none, .none, .none, .none]
+    throw (← mkExcF (excT "SyntaxError") (if inMem then #[.str m, .tuple pos] else #[.str m]) (Dict.ofStrs
+      [("msg", .str m), ("filename", pos[0]!), ("lineno", pos[1]!), ("offset", pos[2]!), ("text", .none), ("end_lineno", .none), ("end_offset", .none)]))
   match ck.getD "utf-8" with
   | "utf-8" =>
     if let some s := String.fromUTF8? b then return s
-    if file != "<string>" then
-      -- the first byte that cannot be decoded
-      let mut line := 1
-      let mut i := 0
-      while i < b.size do
-        let x := b[i]!.toNat
-        let n := if x < 0x80 then 1 else if x < 0xE0 then 2 else if x < 0xF0 then 3 else 4
-        if (String.fromUTF8? (b.extract i (i + n))).isNone || i + n > b.size then break
-        if x == 10 then line := line + 1
-        i := i + n
-      fail (if ck.isNone && !bom then
-          s!"Non-UTF-8 code starting with '\\x{hexPad (b[i]?.getD 0).toNat 2}' in file {file} on line {line}, but no encoding declared; see https://peps.python.org/pep-0263/ for details"
-        else "encoding problem: utf-8")
-    try decodeB b "utf-8" "strict" catch e => uni e
+    -- the first byte that cannot be decoded, its line and where that starts
+    let mut line := 1
+    let mut start := 0
+    let mut i := 0
+    while i < b.size do
+      let x := b[i]!.toNat
+      let n := if x < 0x80 then 1 else if x < 0xE0 then 2 else if x < 0xF0 then 3 else 4
+      if i + n > b.size || (String.fromUTF8? (b.extract i (i + n))).isNone then break
+      i := i + n
+      if x == 10 then
+        line := line + 1
+        start := i
+    if !inMem && ck.isNone && !bom then
+      fail s!"Non-UTF-8 code starting with '\\x{hexPad (b[i]?.getD 0).toNat 2}' in file {file} on line {line}, but no encoding declared; see https://peps.python.org/pep-0263/ for details"
+    let mut stop := i
+    while stop < b.size && b[stop]! != 10 do stop := stop + 1
+    let text ← decodeB (b.extract start stop) "utf-8" "replace"
+    let col := (← decodeB (b.extract start i) "utf-8" "strict").length
+    let why ← try discard <| decodeB (b.extract start stop) "utf-8" "strict"; pure "" catch e => strV e
+    Syn.raiseAt s!"(unicode error) {why}" (line, (col : Int) + 1, line, (col : Int) + 2) (.str (text ++ "\n")) file
   | enc =>
     if bom then fail s!"encoding problem: {enc} with BOM"
     try decodeB b enc "strict" catch e =>
-      if ← isExc e "LookupError" then fail s!"encoding problem: {enc}"
-      uni e
+      if (← isExc e "LookupError") || (← isExc e "UnicodeError") then
+        let m ← strV e
+        fail (if !inMem then s!"encoding problem: {enc}" else if m.startsWith "unknown encoding" then s!"unknown encoding: {enc}" else m)
+      throw e
 initialize decodeHook.set decodeSource
 
 /-- Code flags the running code hands on to `compile`, `eval` and `exec`. -/
@@ -214,6 +225,8 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
     | .none => if gv matches .none then localsOf fr else pure (.dict g)
     | l => pure l
   if ((← rdDict g).getStr? "__builtins__").isNone then modDict g (·.setStr "__builtins__" (.module builtinsD))
+  if let some b := (← rdDict g).getStr? "__builtins__" then
+    if b matches .int _ | .none | .str _ | .float _ | .tuple _ | .list _ then typeError s!"'{← typeName b}' object is not subscriptable"
   -- a subclass of dict sees the names stored and read by module code
   if gv.prim matches .dict _ then if !(gv matches .dict _) then if let .dict d := l then if d.addr == g.addr then return (g, none, gv)
   match l with
@@ -283,9 +296,9 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
     | some t => if onlyAst then return g 0 .none else pure (t, "")
     | none => do
       if isCode (g 0 .none) then typeError "compile() arg 1 must be a string, bytes or AST object"
-      let s ← srcText (g 0 .none) "compile"
+      let s ← srcText (g 0 .none) "compile" file
       let s := if m == .eval then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
-      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0), s)
+      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry, s)
   if onlyAst then return ← (← astHook.get) tree m
   return (← compileAst tree src (if src.isEmpty then o else { o with origin := some (originOf src m o) })).self
 
@@ -542,7 +555,7 @@ def initBuiltins : BaseIO Unit := do
   b "bin" 1 1 fun a => return .str (intPrefix (← index a[0]!) 2 "0b")
   b "oct" 1 1 fun a => return .str (intPrefix (← index a[0]!) 8 "0o")
   b "hex" 1 1 fun a => return .str (intPrefix (← index a[0]!) 16 "0x")
-  b "format" 1 2 fun a => return .str (← formatV a[0]! (← strArg (a[1]?.getD (.str "")) "format() argument 2"))
+  b "format" 1 2 fun a => formatObj a[0]! (a[1]?.getD (.str ""))
   b "input" 0 1 fun a => do
     let mut fs := #[]
     for n in ["stdin", "stdout", "stderr"] do

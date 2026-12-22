@@ -286,6 +286,7 @@ def rangeLen (a b s : Int) : Nat :=
   if s > 0 then ((b - a + s - 1) / s).toNat else ((a - b - s - 1) / (-s)).toNat
 
 def repArr {α : Type} (a : Array α) (n : Int) : Array α := Id.run do
+  if a.isEmpty then return a
   let mut acc := Array.mkEmpty (a.size * n.toNat)
   for _ in [0:n.toNat] do acc := acc ++ a
   return acc
@@ -316,16 +317,19 @@ where
       | _, _ => return ← intOp op (intOf a) (intOf b)
     if op == .mult then
       if let .int n := (match a with | .int _ => a | _ => b) then
-        let k ← match a, b with
-          | .str s, _ | _, .str s => pure s.utf8ByteSize
-          | .tuple s, _ | _, .tuple s => pure (s.size * 8)
-          | .list s, _ | _, .list s => pure ((← rdList s).size * 8)
-          | _, _ => match ← bytesOf? a, ← bytesOf? b with | some x, _ | _, some x => pure x.size | _, _ => pure 0
-        if k * n.toNat > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
-        if k * n.toNat > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
+        -- number of items, bytes used by each, error when there are too many
+        let (k, w, long) ← match a, b with
+          | .str s, _ | _, .str s => pure (s.length, 1, "repeated string is too long")
+          | .tuple s, _ | _, .tuple s => pure (s.size, 8, "")
+          | .list s, _ | _, .list s => pure ((← rdList s).size, 8, "")
+          | .bytes s, _ | _, .bytes s => pure (s.size, 1, "repeated bytes are too long")
+          | _, _ => match ← bytesOf? a, ← bytesOf? b with | some x, _ | _, some x => pure (x.size, 1, "") | _, _ => pure (0, 1, "")
+        if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
+        if k * n.toNat > 0x7FFFFFFFFFFFFFFF && !long.isEmpty then raise "OverflowError" long
+        if k * w * n.toNat > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
     match op, a, b with
     | .mult, .int n, .str s | .mult, .str s, .int n =>
-      return some (.str (if s.length == 1 then rep (s.toList.head!) n.toNat else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
+      return some (.str (if s.length == 1 then rep (s.toList.head!) n.toNat else if s.isEmpty then s else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
     | .mult, .int n, .tuple s | .mult, .tuple s, .int n => return some (if n == 1 then (if a matches .tuple _ then a else b) else .tuple (repArr s n))
     | .mult, .int n, .list s | .mult, .list s, .int n =>
       let s ← rdList s
@@ -413,11 +417,13 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     let tb ← typeOfM b
     let tryOp (x y : Value) (name : String) (rev : Bool) : M (Option Value) := do
       if user x then match ← special x name with
-        | some f => match ← call f #[x, y] with
+        | some f =>
+          if op == .mult && isSeqV x && (f matches .bi .. | .meth _ (.bi ..)) then if (← index? y).isNone then return none
+          match ← call f #[x, y] with
           | .notImpl => return none
           | r => return some r
         | none => return none
-      else if rev then builtinOp op a.prim b else builtinOp op a b.prim
+      else if rev then builtinOp op a.prim b else builtinOp op a (if op == .mod then b else b.prim)
     let same := isCls ta tb
     let rfirst ← if same then pure false else do
       if !(← isSubclassRaw tb ta) then pure false else
@@ -432,7 +438,7 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
   if op == .mult then
     -- repetition accepts any object with `__index__`
     if isSeqV a && !(b matches .int _) then if let some n ← index? b then return ← done (← builtinOp op a.prim (.int n)) a b
-    if isSeqV b && !(a matches .int _) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
+    if isSeqV b && !(a matches .int _) && !(inplace && a matches .obj ..) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
   badOp op a b inplace
 where
   done (r : Option Value) (a b : Value) : M Value := do
@@ -494,7 +500,7 @@ partial def iterOpt (v : Value) : M (Option Value) := do
     return some (← mkIter "memory_iterator" (.getitem v 0))
   | .iter .. | .gen 0 _ => return some v
   | .mproxy v => iterOpt v
-  | _ => match ← special v "__iter__" with
+  | _ => match ← specialQ v "__iter__" with
     | some f =>
       let i ← call f #[v]
       if i matches .iter .. | .gen 0 _ then return some i
@@ -731,6 +737,9 @@ partial def idOf (v : Value) : Nat :=
     | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
     | _ => 0
 
+/-- Equality of a memory view and another object, if that one has a buffer. -/
+initialize viewEqHook : Cell (Value → Value → M (Option Bool)) ← mkCell fun _ _ => pure none
+
 mutual
 
 /-- Comparison of plain builtin values; `none` if undefined for these types. -/
@@ -796,6 +805,8 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
       | .float f, _ => return some (mixed (intOf b) f true)
       | _, .float f => return some (mixed (intOf a) f false)
       | _, _ => return some (ordBool op (intOf a < intOf b) (intOf a == intOf b))
+    if (a matches .mview _) || (b matches .mview _) then
+      if isEq then return (← (← viewEqHook.get) a b).map (· == (op == .eq)) else return none
     match ← bytesOf? a, ← bytesOf? b with
     | some x, some y => return some (ordBool op (bytesLt x y) (x == y))
     | _, _ => idCmp isEq
@@ -872,9 +883,11 @@ partial def richcmp (op : CmpOp) (a b : Value) : M Value := do
   if !user a && !user b then
     if let some r ← primCmp op a b then return .bool r
   else
+    if (op == .eq || op == .notEq) && ((a matches .mview _) || (b matches .mview _)) then
+      if let some r ← (← viewEqHook.get) a b then return .bool (r == (op == .eq))
     let (n, rn, _) := cmpNames op
     let tryOp (x y : Value) (name : String) : M (Option Value) := do
-      if user x then match ← special x name with
+      if user x then match ← specialQ x name with
         | some f => match ← call f #[x, y] with
           | .notImpl => return none
           | r => return some r
@@ -936,10 +949,13 @@ partial def hashV (v : Value) : M UInt64 := do
   | .meth s f => return (← match s.handle? with | some r => pure (r.addr.toUInt64 >>> 4) | none => hashV s) * 31 + (← hashV f)
   | .mview r =>
     let m ← (r.ref MView).get
+    if let some h := m.hash then return h
     if m.released then released
     if !m.ro then valueError "cannot hash writable memoryview object"
     if !['B', 'b', 'c'].contains (viewChar m.format) then valueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
-    return hashBytes (← m.bytes)
+    let h := hashBytes (← m.bytes)
+    (r.ref MView).modify ({ · with hash := some h })
+    return h
   | .list _ | .dict _ | .set _ | .bytearray _ | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
@@ -1091,7 +1107,7 @@ partial def reprV (v : Value) : M String := do
   | .dview k r => do
     let n := if k == 0 then "dict_keys" else if k == 1 then "dict_values" else "dict_items"
     -- shares the guard of its dict through the inner list
-    let u ← (withReprGuard (.dict r) "..." do
+    let u ← (withReprGuard (.dict r) "..." <| recurse " while getting the repr of an object" do
       let es ← (← toArr v).mapM reprV
       return s!"{n}([{", ".intercalate es.toList}])")
     return u
@@ -1100,9 +1116,9 @@ partial def reprV (v : Value) : M String := do
   | .cls _ => match ← special v "__repr__" with
     | some f@(.func _) => strOf (← call f #[v])
     | _ => return s!"<class '{← qualName v}'>"
-  | .obj .. => match ← special v "__repr__" with
+  | .obj .. => match ← specialQ v "__repr__" with
     | some f => strOf (← call f #[v])
-    | none => return "<object>"
+    | none => return s!"<{← qualName (typeOf v)} object at {addrText v}>"
   | .func r => return s!"<function {(← rdFunc r).qual} at {addrText v}>"
   | .bi n k r => do
     let nf ← rdFn r
@@ -1183,6 +1199,14 @@ def strV (v : Value) : M String := do
     | none => reprV v
   | _ => reprV v
 
+/-- `str(v)`, which may be an instance of a subclass of `str`. -/
+def strObj (v : Value) : M Value := do
+  if v matches .obj .. then if let some f ← special v "__str__" then
+    let r ← call f #[v]
+    if r.prim matches .str _ then return r
+    typeError s!"__str__ returned non-string (type {← typeName r})"
+  return .str (← strV v)
+
 def liftE {α : Type} (x : Except String α) : M α :=
   match x with
   | .ok a => return a
@@ -1213,6 +1237,16 @@ def formatV (v : Value) (spec : String) : M String := do
   | .float f => do liftE (fmtFloat (← get '>') f tn)
   | .complex a b => do liftE (fmtComplex (← get '>') a b)
   | _ => typeError s!"unsupported format string passed to {tn}.__format__"
+
+/-- `format(v, spec)`, likewise. -/
+def formatObj (v : Value) (spec : Value) : M Value := do
+  if v matches .obj .. | .cls _ then
+    if let some f ← special v "__format__" then
+      let r ← call f #[v, spec]
+      if r.prim matches .str _ then return r
+      typeError s!"__format__ must return a str, not {← typeName r}"
+  let .str s := spec.prim | typeError s!"format() argument 2 must be str, not {← typeName spec}"
+  return .str (← formatV v s)
 
 -- ============================================================
 -- Subscripts

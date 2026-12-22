@@ -47,7 +47,7 @@ def viewPack (fmt : String) (v : Value) : M ByteArray := do
     if (if signed then x < -(lim / 2) || x ≥ lim / 2 else x < 0 || x ≥ lim) then badVal
     return writeNat (twos x n) n
 
-def viewNew (m : MView) : BaseIO Value := return .mview (← mkU m)
+def viewNew (m : MView) : BaseIO Value := return .mview (← mkU { m with guard := none, hash := none })
 def rdView (r : U) : M MView := do
   let m ← (r.ref MView).get
   if m.released then released
@@ -89,6 +89,7 @@ def viewGetitem (r : U) (i : Value) : M Value := do
     | _ => typeError "invalid indexing of 0-dim memory"
   match i with
   | .slice x y z =>
+    if m.restricted then valueError "cannot create new view on restricted memoryview"
     if nd != 1 then raise "NotImplementedError" "multi-dimensional slicing is not implemented" else viewNew (← viewSlice m x y z)
   | .tuple t =>
     if t.all fun v => !(v matches .slice ..) then
@@ -139,11 +140,17 @@ def viewSetitem (r : U) (i v : Value) : M Unit := do
     if nd > 1 then raise "NotImplementedError" "sub-views are not implemented"
     put (← viewOffset m #[i])
 
-def viewEq (a b : U) : M Bool := do
-  if a.addr == b.addr then return true
-  let x ← (a.ref MView).get
-  let y ← (b.ref MView).get
-  if x.released || y.released then return false
+def viewEq (a b : Value) : M (Option Bool) := do
+  if a.is b then return some true
+  let get (v : Value) : M (Option MView) := do match v with
+    | .mview r => return some (← (r.ref MView).get)
+    | v => try bufOf? v catch _ => return none
+  let some x ← get a | return none
+  let some y ← get b | return none
+  if x.released || y.released then return some false
+  some <$> same x y
+where
+ same (x y : MView) : M Bool := do
   if x.shape != y.shape then return false
   let (cx, cy) := (viewChar x.format, viewChar y.format)
   let intLike (c : Char) : Bool := (nativeSize c).isSome && !['e', 'f', 'd'].contains c
@@ -153,7 +160,7 @@ def viewEq (a b : U) : M Bool := do
   let v ← viewItems y
   for p in u, q in v do if !(← eqv' p q) then return false
   return true
-where eqv' (p q : Value) : M Bool := do match p, q with
+ eqv' (p q : Value) : M Bool := do match p, q with
   | .float x, .float y => return x == y
   | _, _ => eqv p q
 
@@ -175,11 +182,33 @@ def MView.write (m : MView) (b : ByteArray) (at_ : Nat := 0) : BaseIO Unit := do
   let .cell r := m.store | return
   (r.ref ByteArray).modify fun d => b.copySlice 0 d (m.off.toNat + at_) b.size
 
+def MView.shut (m : MView) : MView := { m with released := true, token := none, obj := .none, store := .const .empty }
+
 def initMemview : BaseIO Unit := do
   viewGet.set viewGetitem
   viewSet.set viewSetitem
+  viewEqHook.set viewEq
+  viewKeyHook.set fun v fresh => do
+    let .mview r := v | return 0
+    match (← (r.ref MView).get).guard with
+    | some g => return g.key
+    | none => let g ← fresh; (r.ref MView).modify ({ · with guard := some g }); return g.key
+  -- the last view of a buffer lent by a Python class is gone
+  regS leaseT "__del__" "" fun v _ => do
+    let l ← payload Lease v
+    let l ← l.get
+    let r ← mkU { l.view with restricted := true, guard := none }
+    let some f ← special l.obj "__release_buffer__" | return .none
+    discard <| call f #[l.obj, .mview r]
+    if !l.wrapped then (r.ref MView).modify MView.shut
+    return .none
+  if let .cls r := leaseT then modCls r ({ · with hasDel := true })
   let self (v : Value) : M MView := do match v.prim with | .mview r => rdView r | _ => typeError "expected a memoryview"
   let ref (v : Value) : M U := do match v.prim with | .mview r => return r | _ => typeError "expected a memoryview"
+  let open_ (v : Value) : M MView := do
+    let m ← self v
+    if m.restricted then valueError "cannot create new view on restricted memoryview"
+    return { m with guard := none }
   regStatic mviewT "__new__" fun a kw => do
     let b ← bindSig "memoryview" "memoryview" (parseSig "object") (a.extract 1 a.size) kw
     match ← bufOf? b[0]! with
@@ -198,18 +227,18 @@ def initMemview : BaseIO Unit := do
   regS mviewT "tolist" "" fun v _ => do viewList (← self v)
   regS mviewT "release" "" fun v _ => do
     let r ← ref v
-    (r.ref MView).modify fun m => { m with released := true, token := none, obj := .none, store := .const .empty }
+    (r.ref MView).modify MView.shut
     return .none
-  regS mviewT "toreadonly" "" fun v _ => do viewNew { ← self v with ro := true }
+  regS mviewT "toreadonly" "" fun v _ => do viewNew { ← open_ v with ro := true }
   regClass mviewT "_from_flags" fun a _ => do
-    let some m ← bufOf? a[1]! | typeError s!"memoryview: a bytes-like object is required, not '{← typeName a[1]!}'"
-    let fl ← index a[2]!
-    if fl.toNat &&& 1 != 0 && m.ro then raise "BufferError" "Object is not writable."
+    let fl ← cInt a[2]!
+    let some m ← bufOf? a[1]! fl.toNat | typeError s!"memoryview: a bytes-like object is required, not '{← typeName a[1]!}'"
+    if fl.toNat &&& 1 != 0 && m.ro then raise "BufferError" (if a[1]! matches .mview _ then "memoryview: underlying buffer is not writable" else "Object is not writable.")
     viewNew m
   regS mviewT "__enter__" "" fun v _ => do discard <| self v; return v
   reg mviewT "__exit__" fun a _ => callMeth a[0]! "release" #[]
   regS mviewT "cast" "format, shape=" fun v a => do
-    let m ← self v
+    let m ← open_ v
     let f ← match a[0]!.prim with | .str f => pure f | _ => typeError s!"cast() argument 'format' must be str, not {← typeName a[0]!}"
     if !m.cContig then typeError "memoryview: casts are restricted to C-contiguous views"
     let zero := m.shape.contains 0
@@ -254,10 +283,18 @@ def initMemview : BaseIO Unit := do
   for t in [bytesT, bytearrayT, mviewT] do
     regS t "__buffer__" "flags, /" fun v a => do
       let some m ← bufOf? v.prim | typeError "a bytes-like object is required"
-      if (← index a[0]!).toNat &&& 1 != 0 && m.ro then raise "BufferError" "Object is not writable."
-      viewNew m
+      let fl ← ssize a[0]!
+      if fl > 0x7FFFFFFF || fl < -0x80000000 then raise "OverflowError" "buffer flags out of range"
+      if fl.toNat &&& 1 != 0 && m.ro then raise "BufferError" (if v matches .mview _ then "memoryview: underlying buffer is not writable" else "Object is not writable.")
+      viewNew { m with obj := if v matches .mview _ then m.obj else v }
   for t in [bytearrayT, mviewT] do
-    regS t "__release_buffer__" "buffer, /" fun _ a => do discard <| callMeth a[0]! "release" #[]; return .none
+    regS t "__release_buffer__" "buffer, /" fun v a => do
+      let .mview r := a[0]! | typeError "expected a memoryview object"
+      let m ← (r.ref MView).get
+      if m.released then valueError "memoryview's buffer has already been released"
+      if !m.obj.is v then valueError "memoryview's buffer is not this object"
+      (r.ref MView).modify MView.shut
+      return .none
 
 initialize initMemview
 

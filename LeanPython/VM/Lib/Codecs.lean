@@ -53,6 +53,11 @@ def runCodec (enc : Bool) (obj : Value) (name errors : String) (textOnly : Bool)
   | .tuple #[x, _] => return x
   | _ => typeError s!"{if enc then "encoder" else "decoder"} must return a tuple (object, integer)"
 
+/-- What CPython verifies about each conversion in development mode. -/
+def checkNames (enc errors : String) : M Unit := do
+  if !["utf-8", "utf8", "ascii"].contains enc then discard <| lookupCodec enc
+  if !["strict", "ignore", "replace", "surrogateescape", "surrogatepass"].contains errors then discard <| lookupHandler errors
+
 def charmapEnc (s errors : String) (map : Value) : M Value := do
   let one (c : Char) : M (Option ByteArray) := do
     let r ← try getitem map (.int (ordC c))

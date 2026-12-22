@@ -31,7 +31,21 @@ structure MView where
   strides : Array Int
   ro : Bool := true
   released : Bool := false
-instance : Nonempty MView := ⟨⟨.none, .const .empty, none, 0, "B", 1, #[], #[], true, false⟩⟩
+  /-- Handed to `__release_buffer__`: no other view can be made of it. -/
+  restricted : Bool := false
+  guard : Option Guard := none
+  /-- Once computed, it outlives the buffer. -/
+  hash : Option UInt64 := none
+instance : Nonempty MView := ⟨⟨.none, .const .empty, none, 0, "B", 1, #[], #[], true, false, false, none, none⟩⟩
+
+/-- A buffer obtained from a class written in Python, to be given back with `__release_buffer__`. -/
+structure Lease where
+  obj : Value
+  view : MView
+  /-- From `__buffer__`, not from the built-in base class. -/
+  wrapped : Bool
+instance : Nonempty Lease := ⟨⟨.none, Classical.choice inferInstance, true⟩⟩
+initialize leaseT : Value ← mkType "_buffer_wrapper" (some objectT)
 
 def MView.nbytes (m : MView) : Nat := m.shape.foldl (· * ·) m.item
 def stridesOf (shape : Array Nat) (item : Nat) : Array Int :=
@@ -110,17 +124,22 @@ initialize bufHooks : Cell (Array (Value × (Value → M MView))) ← mkCell #[]
 def released {α : Type} : M α := raise "ValueError" "operation forbidden on released memoryview object"
 
 /-- The buffer of an object, if it has one. -/
-def bufOf? (v : Value) : M (Option MView) := do
+partial def bufOf? (v : Value) (flags : Nat := 284) : M (Option MView) := do
   match v with
   | .bytes b => return some (viewConst v b)
   | .bytearray r => return some (← viewOn v r)
   | .mview r =>
     let m ← (r.ref MView).get
     if m.released then released
+    if m.restricted && flags != 0 then valueError "cannot create new view on restricted memoryview"
+    if flags &&& 0x18 == 0 && !m.cContig then raise "BufferError" "memoryview: underlying buffer is not C-contiguous"
     return some m
   | .obj (.cls c) _ p =>
-    let f? ← if (← rdCls c).builtin then pure none else userBuffer v
-    if let some f := f? then return ← viaPy f
+    let user := !(← rdCls c).builtin
+    let give ← if user then userMethod v "__release_buffer__" else pure none
+    if user then if let some f ← userMethod v "__buffer__" then return ← viaPy f give.isSome
+    if give.isSome then
+      if let some m ← bufOf? v.prim then return some (← lease { obj := v, view := { m with obj := v }, wrapped := false })
     match v.prim with
     | .bytes b => return some (viewConst v b)
     | .bytearray r => return some (← viewOn v r)
@@ -132,17 +151,23 @@ def bufOf? (v : Value) : M (Option MView) := do
     | _ => return none
   | _ => return none
 where
-  userBuffer (v : Value) : M (Option Value) := do
-    match ← lookupMro (typeOf v) "__buffer__" with
+  userMethod (v : Value) (n : String) : M (Option Value) := do
+    match ← lookupMro (typeOf v) n with
     | some f@(.func _) => return some f
-    | some .none => return none
     | _ => return none
-  viaPy (f : Value) : M (Option MView) := do
-    match ← call f #[v, .int 284] with
+  /-- The view keeps an object whose finalizer gives the buffer back. -/
+  lease (l : Lease) : BaseIO MView := do
+    let o ← mkObj leaseT (.opq (← mkU l))
+    let g ← mkOwner (← mkU o)
+    let w := Value.obj leaseT (← mkU Dict.empty) .unbound
+    return { l.view with obj := if l.wrapped then w else l.obj, token := some (← mkU g) }
+  viaPy (f : Value) (give : Bool) : M (Option MView) := do
+    match ← call f #[v, .int flags] with
     | .mview r =>
       let m ← (r.ref MView).get
       if m.released then released
-      return some m
+      if give then return some (← lease { obj := v, view := m, wrapped := true })
+      return some { m with obj := .obj leaseT (← mkU Dict.empty) .unbound }
     | x => typeError s!"__buffer__ returned non-memoryview object" |> fun (r : M (Option MView)) => (let _ := x; r)
 
 /-- Contents of a bytes-like object. -/
@@ -151,7 +176,7 @@ def bytesOf? (v : Value) : M (Option ByteArray) := do
   | .bytes b => return some b
   | .bytearray r => return some (← (r.ref ByteArray).get)
   | .int _ | .str _ | .none | .tuple _ | .list _ | .dict _ | .float _ | .bool _ => return none
-  | _ => match ← bufOf? v with
+  | _ => match ← bufOf? v 0 with
     | some m => return some (← m.bytes)
     | none => return none
 

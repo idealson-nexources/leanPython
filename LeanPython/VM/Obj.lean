@@ -368,6 +368,8 @@ def builtin (name : String) (f : Fn) : BaseIO Unit := do
 /-- Call-site helpers for native functions. -/
 def arity (name : String) (a : Array Value) (lo hi : Nat) : M Unit := do
   if a.size < lo || a.size > hi then
+    if ["find", "rfind", "index", "rindex", "count", "startswith", "endswith"].contains name && hi == 3 then
+      typeError s!"{name}() takes at {if a.size < lo then "least" else "most"} {if a.size < lo then lo else hi} argument{if a.size < lo then "" else "s"} ({a.size} given)"
     typeError s!"{name} expected {if lo == hi then "" else if a.size < lo then "at least " else "at most "}{if a.size < lo then lo else hi} argument{if (if a.size < lo then lo else hi) == 1 then "" else "s"}, got {a.size}"
 def Kw.find (kw : Kw) (n : String) : Option Value := (kw.find? (·.1 == n)).map (·.2)
 /-- Positional-or-keyword argument. -/
@@ -605,13 +607,19 @@ def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name
 def special (v : Value) (name : String) : M (Option Value) := do
   let c ← typeOfM v
   match ← lookupMro c name with
-  | some .none => return none
+  | some .none =>
+    if name matches "__iter__" | "__contains__" | "__hash__" | "__reversed__" then return none
+    return some (← fnV name fun _ _ => typeError "'NoneType' object is not callable")
   | some o@(.obj ..) | some o@(.desc ..) | some o@(.bi _ 3 _) => do
     let b ← bind o v c
     return some (← fnV name fun a kw => callKw b (a.extract 1 a.size) kw)
   | some f@(.func _) | some f@(.bi _ 1 _) | some f@(.bi _ 2 _) => return some f
   | some f => return some (← fnV name fun a kw => callKw f (a.extract 1 a.size) kw)
   | none => return none
+
+/-- `special`, for the slots that take a failing descriptor for a missing method. -/
+def specialQ (v : Value) (name : String) : M (Option Value) := do
+  try special v name catch _ => return none
 
 /-- Is a special method explicitly disabled with `None`? -/
 def isNoneSlot (v : Value) (name : String) : BaseIO Bool := do
@@ -680,7 +688,9 @@ def objDelattr (v : Value) (name : String) : M Unit := do
   | _ => plain
 where
   plain : M Unit := do
-    let some d ← dictOf? v | noAttr v name
+    let some d ← dictOf? v | do
+      if (← lookupMro (← typeOfM v) name).isNone then noAttr v name
+      throw (← mkExcF (excT "AttributeError") #[.str s!"'{← clsName (← typeOfM v)}' object attribute '{name}' is read-only"] (Dict.ofStrs [("name", .str name), ("obj", v)]))
     if ((← rdDict d).getStr? name).isNone then noAttr v name
     modDict d (·.eraseStr name)
 
@@ -756,6 +766,9 @@ def setattr (v : Value) (name : String) (x : Value) : M Unit := do
 initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
 initialize nextKey : Cell USize ← mkCell 1
 
+/-- Key of a memory view, whose state is defined later. -/
+initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
+
 /-- Guard of an object, created on first use. -/
 def guardKey (v : Value) : M USize := do
   let fresh : BaseIO Guard := do mkGuard (← nextKey.modifyGet fun k => (k, k + 1))
@@ -770,6 +783,7 @@ def guardKey (v : Value) : M USize := do
   | .func r => use (← rdFunc r).guard fun g => (r.ref FuncData).modify ({ · with guard := some g })
   | .set r | .fset r => use (← rdSet r).guard fun g => (r.ref PSet).modify ({ · with guard := some g })
   | .gen _ r => use (← (r.ref GenState).get).guard fun g => (r.ref GenState).modify ({ · with guard := some g })
+  | .mview _ => return ← (← viewKeyHook.get) v fresh
   | .bi _ _ r => use (← rdFn r).guard fun g => (r.ref NFn).modify ({ · with guard := some g })
   | .meth .. => return ← nextKey.modifyGet fun k => (k, k + 1)
   | _ => bad
@@ -786,6 +800,7 @@ def weakOf (v : Value) : M WeakData := do
   | .cls r => return mk 2 r
   | .func r => return mk 3 r
   | .set r => return mk 4 r
+  | .mview r => return mk 6 r
   | .fset r => return mk 5 r
   | .gen k r => return mk (10 + k) r
   | .bi n k r => return { mk (20 + k) r with cls := .str n }
@@ -809,6 +824,7 @@ def weakGet (w : WeakData) : BaseIO (Option Value) := do
   | 3 => return some (.func u)
   | 4 => return some (.set u)
   | 5 => return some (.fset u)
+  | 6 => return some (.mview u)
   | k =>
     if k < 20 then return some (.gen (k - 10) u)
     return some (.bi (match w.cls with | .str n => n | _ => "") (k - 20) u)
@@ -1103,11 +1119,39 @@ where
     | [] => false
     | c :: r => (c.isAlpha || c == '_' || c.toNat ≥ 0xAA) && r.all fun c => c.isAlphanum || c == '_' || c.toNat ≥ 0xAA
 
+/-- Has an instance of a Python class with a finalizer been made? -/
+initialize anyDel : Cell Bool ← mkCell false
+
+/-- What an object refers to directly, except for what native iterators and opaque states hold. -/
+def referents (v : Value) : BaseIO (Array Value) := do
+  let dict (r : U) : BaseIO (Array Value) := return (← rdDict r).items.foldl (fun a (k, x) => (a.push k).push x) #[]
+  let plain (v : Value) : BaseIO (Array Value) := do
+    match v with
+    | .list r => rdList r
+    | .tuple t => return t
+    | .dict r | .module r => dict r
+    | .set r | .fset r => return (← rdSet r).tab.filterMap fun e => if e.k matches .unbound | .dummy then none else some e.k
+    | .slice a b c => return #[a, b, c]
+    | .meth a b => return #[a, b]
+    | .cell r | .staticm r | .classm r => return #[← (r.ref Value).get]
+    | .cls r => do
+      let d ← rdCls r
+      return (← dict d.ns) ++ d.bases
+    | .func r => do
+      let f ← rdFunc r
+      return f.defaults ++ f.caps ++ #[f.kwDefaults, .dict f.globals, .dict f.attrs]
+    | .gen _ r => do (← (r.ref GenState).get).frame.locals.get
+    | _ => return #[]
+  match v with
+  | .obj c d p => return #[c] ++ (← plain v.prim) ++ (← dict d) ++ (if p matches .owned .. then #[] else #[])
+  | v => plain v
+
 /-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
 def newObj (c prim : Value) : BaseIO Value := do
   let .cls r := c | mkObj c prim
   let attrs ← newAttrs
   if (← rdCls r).hasDel then
+    if !(← rdCls r).builtin then anyDel.set true
     -- the owner refers to the attributes, so they outlive the instance
     return .obj c attrs (.owned (← mkOwner (← mkU (Value.obj c attrs prim))) prim)
   return .obj c attrs prim

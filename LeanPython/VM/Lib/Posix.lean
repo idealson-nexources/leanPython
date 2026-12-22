@@ -58,7 +58,8 @@ def nameOf (p : Path) (b : ByteArray) : Value := if p.isB then .bytes b else .st
 /-- File descriptor, or the result of `fileno()`. -/
 def fdArg (v : Value) : M Int := do
   match v.prim with
-  | .int _ | .bool _ => cInt v
+  | .int n => if n > 0x7FFFFFFF || n < -0x80000000 then raise "OverflowError" "Python int too large to convert to C int" else return n
+  | .bool _ => cInt v
   | _ =>
     let some f ← tryAttr v "fileno" | typeError "argument must be an int, or have a fileno() method."
     let r ← call f #[]
@@ -176,6 +177,10 @@ initialize forkHooks : Cell (Array Value × Array Value × Array Value) ← mkCe
 /-- Work of the runtime itself in a new process. -/
 initialize afterForkChild : Cell (BaseIO Unit) ← mkCell (pure ())
 
+def warnFork (name : String) : M Unit := do
+  if ← threaded.get then
+    issue "DeprecationWarning" s!"This process (pid={← ci "getpid" #[]}) is multi-threaded, use of {name}() may lead to deadlocks in the child."
+
 def doFork : M Int := do
   let (b, p, ch) ← forkHooks.get
   let run (fs : Array Value) : M Unit := do for f in fs do try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
@@ -185,6 +190,7 @@ def doFork : M Int := do
   let e ← errno
   if r == 0 then (← afterForkChild.get); run ch else run p
   if r == -1 then osErrN e
+  if r > 0 then warnFork "fork"
   return r
 
 def waitRusage (b : ByteArray) : BaseIO Value := do
@@ -532,6 +538,7 @@ def initPosix : BaseIO Unit := do
         let b ← room 8
         let r ← ci "forkpty" #[.b b, .null, .null, .null]
         if r == -1 then osErr
+        if r > 0 then warnFork "forkpty"
         return .tuple #[.int r, .int (i32 b 0)],
       ← f "register_at_fork" "*, before=, after_in_child=, after_in_parent=" fun a => do
         if a.all (· matches .unbound) then typeError "At least one argument is required."
@@ -595,7 +602,7 @@ def initPosix : BaseIO Unit := do
       ← f "getgrouplist" "user, group, /" fun a => do
         let u ← fsEncode (← strArg a[0]! "user")
         let b ← room 262144
-        let n := leBytes 65536 4
+        let n ← fresh (leBytes 65536 4)
         let r ← ci "getgrouplist" #[z u, .i (← idArg a[1]! "gid"), .b b, .b n]
         if r == -1 then osErr
         mkList ((Array.range r.toNat).map fun i => .int (u32 b (4 * i))),
@@ -657,7 +664,19 @@ def initPosix : BaseIO Unit := do
         let r ← ci "ttyname_r" #[.i (← cInt a[0]!), .b b, .i 1024]
         if r != 0 then osErrN r
         return .str (fsDecode (upToNul b)),
-      ← ints "kill" "pid, signal, /", ← ints "killpg" "pgid, signal, /",
+      ← f "kill" "pid, signal, /" fun a => do
+        let pid ← cInt a[0]!
+        let sig ← cInt a[1]!
+        -- to itself: the signal has to be seen before the call returns, so it goes to this thread unless blocked here
+        if pid == (← ci "getpid" #[]) then
+          let set ← room 128
+          let r ← ci "pthread_sigmask" #[.i 0, .null, .b set]
+          if r == 0 && sig > 0 && sig ≤ 64 && (getN set ((sig.toNat - 1) / 8) 1) >>> ((sig.toNat - 1) % 8) &&& 1 == 0 then
+            let r ← ci "raise" #[.i sig]
+            if r != 0 then osErr
+            return .none
+        sys0 "kill" #[.i pid, .i sig],
+      ← ints "killpg" "pgid, signal, /",
       ← f "link" "src, dst, *, src_dir_fd=, dst_dir_fd=, follow_symlinks=" fun a => do
         let s ← pathOf a[0]! "link" "src"
         let d ← pathOf a[1]! "link" "dst"
@@ -745,7 +764,7 @@ def initPosix : BaseIO Unit := do
       ← f "preadv" "fd, buffers, offset, flags=, /" fun a => do
         let n ← total a[1]! "preadv2"
         let b ← room n
-        let io ← pure (leBytes (toI (← dataPtr b)) 8 ++ leBytes n 8)
+        let io ← fresh (leBytes (toI (← dataPtr b)) 8 ++ leBytes n 8)
         let off ← ssize a[2]!
         let r ← sys "preadv2" #[.i (← cInt a[0]!), .b io, .i 1, .i off, .i (← optInt a[3]! 0)]
         scatter a[1]! (b.extract 0 r.toNat)
@@ -785,15 +804,15 @@ def initPosix : BaseIO Unit := do
       ← f "sched_rr_get_interval" "pid, /" fun a => do let b ← room 16; discard <| sys "sched_rr_get_interval" #[.i (← cInt a[0]!), .b b]; return .float (secs (i64 b 0) (u64 b 8)),
       ← f "sched_yield" "" fun _ => sys0 "sched_yield" #[],
       ← f "sendfile" "out_fd, in_fd, offset, count" fun a => do
-        let off ← match a[2]! with | .none => pure Arg.null | v => do pure (Arg.b (leBytes (← ssize v) 8))
+        let off ← match a[2]! with | .none => pure Arg.null | v => do pure (Arg.b (← fresh (leBytes (← ssize v) 8)))
         return .int (← sys "sendfile" #[.i (← cInt a[0]!), .i (← cInt a[1]!), off, .i (← ssize a[3]!)]),
       ← f "splice" "src, dst, count, offset_src=, offset_dst=, flags=" fun a => do
-        let off (v : Value) : M Arg := do match v with | .none | .unbound => pure Arg.null | v => do pure (Arg.b (leBytes (← ssize v) 8))
+        let off (v : Value) : M Arg := do match v with | .none | .unbound => pure Arg.null | v => do pure (Arg.b (← fresh (leBytes (← ssize v) 8)))
         let n ← ssize a[2]!
         if n < 0 then valueError "count cannot be negative"
         return .int (← sys "splice" #[.i (← cInt a[0]!), ← off a[3]!, .i (← cInt a[1]!), ← off a[4]!, .i n, .i (← optInt a[5]! 0)]),
       ← f "copy_file_range" "src, dst, count, offset_src=, offset_dst=" fun a => do
-        let off (v : Value) : M Arg := do match v with | .none | .unbound => pure Arg.null | v => do pure (Arg.b (leBytes (← ssize v) 8))
+        let off (v : Value) : M Arg := do match v with | .none | .unbound => pure Arg.null | v => do pure (Arg.b (← fresh (leBytes (← ssize v) 8)))
         let n ← ssize a[2]!
         if n < 0 then valueError "negative value for 'count' not allowed"
         return .int (← sys "copy_file_range" #[.i (← cInt a[0]!), ← off a[3]!, .i (← cInt a[1]!), ← off a[4]!, .i n, .i 0]),

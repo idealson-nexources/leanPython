@@ -161,6 +161,10 @@ def writeRow (w : Writer) (row : Value) : M Value := do
       | _ => pure false
     null := x matches .none
     let s ← match x.prim with | .str s => pure s | .none => pure "" | _ => strV x
+    let mut quoted := quoted
+    if s.isEmpty && d.delim == some ' ' && d.skip then
+      if d.quoting == 3 || (null && d.quoting ≥ 4) then bad "empty field must be quoted if delimiter is a space and skipinitialspace is true"
+      quoted := true
     let t ← fieldText d s quoted
     if n > 0 then out := out ++ (d.delim.getD ',').toString
     out := out ++ t

@@ -179,7 +179,7 @@ def digitVal (c : Char) : Option Nat :=
 
 def isSpace (c : Char) : Bool :=
   c == ' ' || (9 ≤ c.toNat && c.toNat ≤ 13) || (28 ≤ c.toNat && c.toNat ≤ 31) || c.toNat == 0x85 || c.toNat == 0xA0
-  || (0x2000 ≤ c.toNat && c.toNat ≤ 0x200A) || c.toNat == 0x2028 || c.toNat == 0x2029 || c.toNat == 0x3000
+  || (0x2000 ≤ c.toNat && c.toNat ≤ 0x200A) || c.toNat == 0x1680 || c.toNat == 0x202F || c.toNat == 0x205F || c.toNat == 0x2028 || c.toNat == 0x2029 || c.toNat == 0x3000
 
 def stripBy (p : Char → Bool) (s : String) : String :=
   String.ofList ((s.toList.dropWhile p).reverse.dropWhile p).reverse

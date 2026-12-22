@@ -75,11 +75,12 @@ def toStderr (s : String) : M Unit := do
 /-- `file.write` for each piece of an exception, through `traceback` when it can be loaded. -/
 def showExc (e : Value) (file : Value) : M Unit := do
   let act : M Unit := do
-    let pr ← getattr (← importModule "traceback") "print_exception"
+    let own ← if ← isExc e "SyntaxError" then pure true else pure !(((← tryAttr e "__context__").getD .none) matches .none)
+    let pr ← getattr (← importModule (if own then "_excprint" else "traceback")) "print_exception"
     match (← rdDict sysD).getStr? "tracebacklimit" with
     | some (.int n) =>
       -- the last calls are kept, unlike what the module does by itself
-      if n ≤ 0 then discard <| callKw pr #[typeOf e, e, .none] #[("file", file)]
+      if n ≤ 0 then discard <| callKw (← getattr (← importModule "traceback") "print_exception") #[typeOf e, e, .none] #[("file", file)]
       else discard <| callKw pr #[e] #[("file", file), ("limit", .int (-(min n 0x7FFFFFFF)))]
     | _ => discard <| callKw pr #[e] #[("file", file)]
   try act

@@ -29,7 +29,7 @@ def St.digest (s : St) (n : Nat := 0) : ByteArray :=
 
 def input (v : Value) : M ByteArray := do
   if v.prim matches .str _ then typeError "Strings must be encoded before hashing"
-  let some m ← bufOf? v | typeError "object supporting the buffer API required"
+  let some m ← bufOf? v 0 | typeError "object supporting the buffer API required"
   if m.shape.size > 1 then raise "BufferError" "Buffer must be single dimension"
   m.bytes
 

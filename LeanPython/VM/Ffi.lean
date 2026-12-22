@@ -24,14 +24,20 @@ private opaque call8 (f a b c d e g h i : USize) : BaseIO USize
 @[extern c inline "lean_box(0)"] private opaque touch (b : @& ByteArray) : BaseIO Unit
 @[extern c inline "lean_box(0)"] private opaque touchS (b : @& String) : BaseIO Unit
 
-/-- State shared with the signal handler: operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
+/-- State shared with the signal handler: operation 7 makes the thread interrupted by a signal block all others, given its
+context (the mask is at another place on x86-64), 6 counts those done; 8 takes the error of the last failed write to the
+wake-up descriptor; operation 5 makes the calling thread the one whose blocking calls signals interrupt; operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
 attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody. -/
-@[extern c inline "({ static volatile uint32_t marks[65]; static volatile int wake = -1; static uint8_t * volatile flag; \
+@[extern c inline "({ enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40 }; static volatile uint32_t marks[65]; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
   extern long write(int, const void*, unsigned long); extern int* __errno_location(void); \
+  extern unsigned long pthread_self(void); extern int pthread_kill(unsigned long, int); static volatile unsigned long target; static volatile int known; \
   uint32_t r = 0; size_t v = #2; \
   switch (#1) { \
-  case 0: { int e = *__errno_location(); marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); \
-    if (wake >= 0) { uint8_t c = (uint8_t)v; if (write(wake, &c, 1) < 0) {} } *__errno_location() = e; break; } \
+  case 6: r = marks[0]; break; case 8: r = werr; werr = 0; break; \
+  case 7: { uint8_t* m = (uint8_t*)v + LP_MASK; for (int i = 0; i < 8; i++) m[i] = 0xff; marks[0]++; break; } \
+  case 5: target = pthread_self(); known = 1; break; \
+  case 0: { int e = *__errno_location(); if (known && pthread_self() != target) { pthread_kill(target, (int)v); *__errno_location() = e; break; } marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); \
+    if (wake >= 0) { uint8_t c = (uint8_t)v; if (write(wake, &c, 1) < 0) werr = (uint32_t)*__errno_location(); } *__errno_location() = e; break; } \
   case 1: r = (uint32_t)wake; wake = (int)v; break; \
   case 2: flag = (uint8_t*)v; break; \
   case 3: r = marks[v & 63]; marks[v & 63] = 0; break; \
@@ -40,10 +46,13 @@ attention flag, 3 takes the pending mark of a signal, 4 sets it without waking a
 private opaque sigOp (op : UInt32) (v : USize) : UInt32
 @[noinline, export leanpython_sig_state] def sigStatePure (op : UInt32) (v : USize) : UInt32 := sigOp op v
 @[export leanpython_on_signal] def onSignal (s : UInt32) : UInt32 := sigStatePure 0 s.toUSize
+@[export leanpython_on_mask] def onMask (_ : UInt32) (_ ctx : USize) : UInt32 := sigStatePure 7 ctx
 /-- The same as an action, which the compiler can neither drop nor move. -/
 @[extern c inline "({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(#1, #2); })"]
 opaque sigState (op : UInt32) (v : USize) : BaseIO UInt32
 @[extern c inline "((size_t)leanpython_on_signal)"] private opaque onSignalAddrPrim (u : Unit) : BaseIO USize
+@[extern c inline "((size_t)leanpython_on_mask)"] private opaque onMaskAddrPrim (u : Unit) : BaseIO USize
+@[noinline] def onMaskAddr (u : Unit) : BaseIO USize := onMaskAddrPrim u
 @[noinline] def onSignalAddr (u : Unit) : BaseIO USize := onSignalAddrPrim u
 
 /-- Address of the value held by a reference. -/
@@ -72,7 +81,7 @@ def toI (u : USize) : Int := u.toUInt64.toInt64.toInt
 def int32 (n : Int) : Int := (n % 0x100000000).toNat.toUInt32.toInt32.toInt
 
 /-- Fresh memory filled with zeros. -/
-def room (n : Nat) : BaseIO ByteArray := do
+@[noinline] def room (n : Nat) : BaseIO ByteArray := do
   let some f ← sym? "memset" | return ByteArray.empty
   let b := ByteArray.mk (Array.replicate 8 0)
   if n ≤ 8 then return ByteArray.mk (Array.replicate n 0)
@@ -86,6 +95,9 @@ def room (n : Nat) : BaseIO ByteArray := do
   return r
 where
   @[extern c inline "lean_alloc_sarray(1, #1, #1)"] allocRaw (n : USize) : BaseIO ByteArray := pure (ByteArray.emptyWithCapacity n.toNat)
+
+/-- Copy that C may write to: a constant expression would be computed once and shared by all calls. -/
+@[noinline] def fresh (b : ByteArray) : BaseIO ByteArray := return b.copySlice 0 (← room b.size) 0 b.size
 
 /-- `errno` of the last call made by this thread; operation 1 sets it. -/
 @[extern c inline "({ static __thread uint32_t e_; if (#1) e_ = #2; e_; })"] private opaque errnoPrim (op v : UInt32) : BaseIO UInt32

@@ -1,0 +1,57 @@
+"""Tracebacks shown by the interpreter itself.
+
+CPython's own printer (Python/pythonrun.c) shows the text of a SyntaxError in a
+slightly different way than the `traceback` module does.
+"""
+
+import traceback
+
+_format = traceback.TracebackException._format_syntax_error
+
+
+def _error_text(text, offset, end_offset):
+    # columns count the bytes of the text, as in C
+    text = text.encode('utf-8', 'surrogatepass')
+    carets = end_offset - offset if end_offset > 0 and end_offset > offset else 1
+    offset -= 1
+    stripped = text.lstrip(b' \t\f')
+    offset -= len(text) - len(stripped)
+    text = stripped
+    size = len(text) - text.endswith(b'\n')
+    offset = min(offset, size)
+    while (nl := text.find(b'\n')) >= 0 and nl < offset:
+        text = text[nl + 1:]
+        size -= nl + 1
+        offset -= nl + 1
+    yield '    ' + text.decode('utf-8', 'surrogatepass')
+    if text[size:size + 1] != b'\n':
+        yield '\n'
+    if offset >= 0:
+        yield '    ' + ' ' * offset + '^' * carets + '\n'
+
+
+def _syntax_error(self, stype):
+    try:
+        offset = -1 if self.offset is None else self.offset.__index__()
+        lineno = int(self.lineno)
+        end_lineno = lineno if self.end_lineno is None else int(self.end_lineno)
+        end_offset = -1 if self.end_offset is None else self.end_offset.__index__()
+    except (AttributeError, TypeError, ValueError):
+        yield traceback._format_final_exc_line(stype, self._str)
+        return
+    yield f'  File "{"<string>" if self.filename is None else self.filename}", line {lineno}\n'
+    if self.text is not None:
+        size = len(self.text.encode('utf-8', 'surrogatepass'))
+        if end_lineno > lineno:
+            end_offset = size
+        yield from _error_text(self.text, offset, min(end_offset, size + 1))
+    yield f"{stype}: {self.msg}\n"
+
+
+def print_exception(exc, /, *args, **kwds):
+    cls = traceback.TracebackException
+    cls._format_syntax_error = _syntax_error
+    try:
+        traceback.print_exception(exc, *args, **kwds)
+    finally:
+        cls._format_syntax_error = _format

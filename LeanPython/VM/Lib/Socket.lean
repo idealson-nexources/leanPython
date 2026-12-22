@@ -272,7 +272,7 @@ def connectNow (s : Sock) (a : ByteArray) : M (Option Int) := do
   let dl ← if s.timeout > 0 then do pure (some ((← IO.monoNanosNow) + s.timeout.toNat)) else pure none
   if !(← wait s.fd true dl) then return some (-1)
   let o ← room 4
-  if (← ci "getsockopt" #[.i s.fd, .i 1, .i 4, .b o, .b (leBytes 4 4)]) < 0 then return some (← errno)
+  if (← ci "getsockopt" #[.i s.fd, .i 1, .i 4, .b o, .b (← Ffi.fresh (leBytes 4 4))]) < 0 then return some (← errno)
   return if i32 o 0 == 0 || i32 o 0 == 106 then none else some (i32 o 0)
 
 def cmsgSpace (n : Nat) : Nat := 16 + (n + 7) / 8 * 8
@@ -323,14 +323,14 @@ initialize do
       let fd ← cInt g[3]!
       if fd < 0 then valueError "negative file descriptor"
       let b ← room 128
-      if (← ci "getsockname" #[.i fd, .b b, .b (leBytes 128 4)]) == 0 then
+      if (← ci "getsockname" #[.i fd, .b b, .b (← Ffi.fresh (leBytes 128 4))]) == 0 then
         if family == -1 then family := getN b 0 2
       else
         let e ← errno
         if family == -1 || e == 9 || e == 88 then osErrN e
       let opt (n : Int) : M Int := do
         let o ← room 4
-        if (← ci "getsockopt" #[.i fd, .i 1, .i n, .b o, .b (leBytes 4 4)]) < 0 then osErr
+        if (← ci "getsockopt" #[.i fd, .i 1, .i n, .b o, .b (← Ffi.fresh (leBytes 4 4))]) < 0 then osErr
         return i32 o 0
       if type == -1 then type ← opt 3
       if proto == -1 then proto ← opt 38
@@ -402,13 +402,13 @@ initialize do
   regS sockT "_accept" "" fun v _ => do
     let s ← get v
     let b ← room 128
-    let l := leBytes 128 4 ++ leBytes 0 1
+    let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
     let fd ← sockCall s false (return int32 (← c "accept4" #[.i s.fd, .b b, .b l, .i 0x80000]))
     return .tuple #[.int fd, ← fromAddr b (u32 l 0)]
   for n in ["getsockname", "getpeername"] do
     regS sockT n "" fun v _ => do
       let b ← room 128
-      let l := leBytes 128 4 ++ leBytes 0 1
+      let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
       if (← ci n #[.i (← get v).fd, .b b, .b l]) < 0 then osErr
       fromAddr b (min 128 (u32 l 0))
   let recv (s : Sock) (n : Nat) (flags : Int) : M ByteArray := do
@@ -419,7 +419,7 @@ initialize do
   let recvfrom (s : Sock) (n : Nat) (flags : Int) : M (ByteArray × Value) := do
     let b ← room n
     let ad ← room 128
-    let l := leBytes 128 4 ++ leBytes 0 1
+    let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
     let r ← sockCall s false (c "recvfrom" #[.i s.fd, .b b, .i n, .i flags, .b ad, .b l])
     return (b.extract 0 r.toNat, ← fromAddr ad (min 128 (u32 l 0)))
   regS sockT "recv" "bufsize, flags=0, /" fun v a => do
@@ -519,11 +519,11 @@ initialize do
     if n == 0 then
       let w := if s.family == 40 then 8 else 4
       let b ← room w
-      if (← ci "getsockopt" #[.i s.fd, .i l, .i o, .b b, .b (leBytes w 4)]) < 0 then osErr
+      if (← ci "getsockopt" #[.i s.fd, .i l, .i o, .b b, .b (← Ffi.fresh (leBytes w 4))]) < 0 then osErr
       return .int (if w == 8 then u64 b 0 else i32 b 0)
     if n < 0 || n > 1024 then oserr "getsockopt buflen out of range"
     let b ← room n.toNat
-    let len := leBytes n 4 ++ leBytes 0 1
+    let len ← Ffi.fresh (leBytes n 4 ++ leBytes 0 1)
     if (← ci "getsockopt" #[.i s.fd, .i l, .i o, .b b, .b len]) < 0 then osErr
     return .bytes (b.extract 0 (u32 len 0))
   reg sockT "setsockopt" fun a kw => do

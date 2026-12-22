@@ -335,6 +335,7 @@ def initThread : BaseIO Unit := do
   let id ← ident
   curThread.set id
   mainThread.set id
+  discard <| Ffi.sigState 5 0
   gilSetup
   releaseHook.set (gilRelease, gilAcquire)
   attendHook.modify fun old => do old; yieldTurn
@@ -344,6 +345,7 @@ def initThread : BaseIO Unit := do
     gilSetup
     curThread.set id
     mainThread.set id
+    discard <| Ffi.sigState 5 0
     inMain.set true
     threadCount.set 0
     threaded.set false

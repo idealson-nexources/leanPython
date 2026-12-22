@@ -496,7 +496,9 @@ def initBytes : BaseIO Unit := do
   for c in [bytesT, bytearrayT] do
     regS c "__rmod__" "value, /" fun _ _ => return .notImpl
     regS c "hex" "sep=, bytes_per_sep=" fun v a => do
-      let b ← bytesOf v
+      let b ← match v.prim with
+        | .mview _ => do (← needBuf v).bytes
+        | _ => bytesOf v
       let k ← if a[1]! matches .unbound then pure 1 else cInt a[1]!
       if a[0]! matches .unbound then return .str (hexStr b)
       let sep ← match a[0]!.prim with

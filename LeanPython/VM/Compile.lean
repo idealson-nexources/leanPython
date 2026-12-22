@@ -522,10 +522,10 @@ partial def comp (kind : Nat) (gs : List Comprehension) (x : Expr) (v : Option E
   let first ← expr g.iter
   let s ← kid .func kind p
   let fresh ← openComp s false
-  let mut out := #[G.mk (← target g.target) first (← g.ifs.toArray.mapM expr)]
+  let mut out := #[G.mk (pk g.iter.p) (← target g.target) first (← g.ifs.toArray.mapM expr)]
   for h in rest do
     let it ← expr h.iter
-    out := out.push (G.mk (← target h.target) it (← h.ifs.toArray.mapM expr))
+    out := out.push (G.mk (pk h.iter.p) (← target h.target) it (← h.ifs.toArray.mapM expr))
   let x ← expr x
   let v ← match v with
     | some v => expr v
@@ -1073,7 +1073,7 @@ partial def stmt (s : Stmt) : CM Unit := do
     | [] => emit (.raise none none)
     | [e] => emit (.raise (some (← expr e)) none)
     | e :: c :: _ => emit (.raise (some (← expr e)) (some (← expr c)))
-  | .assert_ e m p => at_ p; do
+  | .assert_ e m p => at_ e.p; do
     if let .tuple (_ :: _) _ := e then warn "assertion is always true, perhaps remove parentheses?" p
     if (← read).optimize == 0 then
       let c ← hexpr e

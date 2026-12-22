@@ -218,14 +218,24 @@ def sigCurrent (n : Int) : M USize := do
   if (← ci "sigaction" #[.i n, .null, .b b]) == -1 then return 0
   return (u64 b 0).toUSize
 
+/-- `warn_on_full_buffer` of `set_wakeup_fd`. -/
+initialize wakeWarn : Cell Bool ← mkCell true
+
 def runSignals : M Unit := do
   if !(← inMain.get) then return
+  let bad := (← sigState 8 0).toNat
+  if bad != 0 && (bad != 11 || (← wakeWarn.get)) then
+    let e ← mkExc (excT "OSError") #[.int bad, .str (← strerror bad)]
+    (← unraisableHook.get) e "Exception ignored when trying to write to the signal wakeup fd" .none
   for i in [1:65] do
     if (← sigState 3 i.toUSize) != 0 then
       let h := (← sigHandlers.get)[i]!
       if ← isCallable h then
         let fr ← match ← curFrame.get with | some f => frameObj f | none => pure .none
-        discard <| call h #[.int i, fr]
+        -- the recursion limit is about Python frames: a native handler runs whatever the depth
+        let d ← depth.get
+        if h matches .bi .. then depth.set 0
+        try discard <| call h #[.int i, fr] finally depth.set d
 
 def signum (v : Value) : M Int := do
   let n ← cInt v
@@ -244,6 +254,39 @@ def sigsetRes (b : ByteArray) : M Value := do
   for i in [1:65] do if (m >>> (i - 1)) &&& 1 == 1 && i != 32 && i != 33 then s ← setAdd s (.int i)
   return .set (← mkU s)
 
+initialize sigReady : Cell Bool ← mkCell false
+initialize defaultInt : Cell Value ← mkCell .none
+/-- Make the threads of the runtime block all signals: those sent to the process are for Python code, which may wait for them. -/
+def quietRuntime : M Unit := do
+  let me ← ci "gettid" #[]
+  let pid ← ci "getpid" #[]
+  let ts ← match ← (System.FilePath.readDir "/proc/self/task").toBaseIO with
+    | .ok ds => pure (ds.filterMap fun d => d.fileName.toInt?)
+    | .error _ => return
+  let act := leBytes (toI (← onMaskAddr ())) 8 ++ leBytes 0 128 ++ leBytes 0x10000004 8 ++ leBytes 0 8
+  if (← ci "sigaction" #[.i 64, .b act, .null]) != 0 then return
+  let mut n := 0
+  for t in ts do
+    if t != me then if (← ci "tgkill" #[.i pid, .i t, .i 64]) == 0 then n := n + 1
+  for _ in [0:2000] do
+    if (← sigState 6 0).toNat ≥ n then break
+    discard <| ci "usleep" #[.i 20]
+  if (← sigState 6 0).toNat ≥ n then sigInstall 64 0
+
+/-- Take note of the handlers in place, and make SIGINT raise KeyboardInterrupt. -/
+def sigSetup : BaseIO Unit := do
+  if ← sigReady.get then return
+  sigReady.set true
+  match ← quietRuntime.toBaseIO with | _ => pure ()
+  let dflt ← defaultInt.get
+  for i in [1:65] do
+    let h ← match ← (sigCurrent i).toBaseIO with | .ok h => pure h | .error _ => pure 0
+    sigHandlers.modify fun a => a.set! i (if h == 0 then .int 0 else if h == 1 then .int 1 else .none)
+  if (← sigHandlers.get)[2]! matches .int 0 then
+    sigHandlers.modify (·.set! 2 dflt)
+    let act : M Unit := do sigInstall 2 (← onSignalAddr ())
+    match ← act.toBaseIO with | _ => pure ()
+
 def initSignals : BaseIO Unit := do
   signalHook.set runSignals
   attendHook.modify fun old => do old; runSignals
@@ -251,16 +294,10 @@ def initSignals : BaseIO Unit := do
   let ie ← mkExcClass "ItimerError" "signal" (excT "OSError")
   itimerErrorT.set ie
   let dflt ← fnS "_signal" "default_int_handler" "signalnum, frame, /" fun _ => do throw (← mkExc (excT "KeyboardInterrupt") #[])
+  defaultInt.set dflt.2
   defMod "_signal" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_signal" n sig g
-    -- handlers in place when the module is first loaded
-    for i in [1:65] do
-      let h ← match ← (sigCurrent i).toBaseIO with | .ok h => pure h | .error _ => pure 0
-      sigHandlers.modify fun a => a.set! i (if h == 0 then .int 0 else if h == 1 then .int 1 else .none)
-    if (← sigHandlers.get)[2]! matches .int 0 then
-      sigHandlers.modify (·.set! 2 dflt.2)
-      let act : M Unit := do sigInstall 2 (← onSignalAddr ())
-      match ← act.toBaseIO with | _ => pure ()
+    sigSetup
     let info (b : ByteArray) : M Value :=
       structSeq siginfoT 7 #[.int (i32 b 0), .int (i32 b 8), .int (i32 b 4), .int (i32 b 16), .int (u32 b 20), .int (i32 b 24), .int (i64 b 16)]
     let tv (v : Value) : M ByteArray := do
@@ -301,6 +338,7 @@ def initSignals : BaseIO Unit := do
           let fl ← ci "fcntl" #[.i fd, .i 3]
           if fl == -1 then osErr
           if fl.toNat &&& 0x800 == 0 then valueError s!"the fd {fd} must be in non-blocking mode"
+        wakeWarn.set (← optBool a[1]! true)
         return .int (← sigState 1 (usz fd)).toInt32.toInt,
       ← f "alarm" "seconds, /" fun a => return .int (← ci "alarm" #[.i (← cInt a[0]!)]),
       ← f "setitimer" "which, seconds, interval=, /" fun a => do
@@ -320,7 +358,12 @@ def initSignals : BaseIO Unit := do
         return .none,
       ← f "pidfd_send_signal" "pidfd, signalnum, siginfo=, flags=, /" fun a => do
         if !(a[2]! matches .none | .unbound) then typeError "siginfo must be None"
-        sys0 "syscall" #[.i 424, .i (← cInt a[0]!), .i (← cInt a[1]!), .null, .i (← optInt a[3]! 0)],
+        discard <| sys "syscall" #[.i 424, .i (← cInt a[0]!), .i (← cInt a[1]!), .null, .i (← optInt a[3]! 0)]
+        -- a signal to this process may reach another of its threads first
+        for _ in [0:20] do
+          if ← attending then break
+          discard <| ci "usleep" #[.i 100]
+        return .none,
       ← f "pthread_sigmask" "how, mask, /" fun a => do
         let old ← room 128
         let r ← ci "pthread_sigmask" #[.i (← cInt a[0]!), .b (← sigsetOf a[1]!), .b old]
@@ -447,7 +490,7 @@ def initSelect : BaseIO Unit := do
     return n
   regNew epollT "sizehint=, flags=" fun c a => do
     let s ← optInt a[0]! (-1)
-    if s != -1 && s ≤ 0 then valueError "sizehint must be positive or -1"
+    if s < -1 || s == 0 then valueError "negative sizehint"
     let fl ← optInt a[1]! 0
     if fl != 0 && fl != 0x80000 then osErrN 22
     mkInst c (int32 (← sys "epoll_create1" #[.i 0x80000]) : Int)
@@ -627,7 +670,7 @@ def initSystem : BaseIO Unit := do
   defMod "fcntl" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "fcntl" n sig g
     let ctl (n : String) (a : Array Value) : M Value := do
-      let fd ← fdArg a[0]!
+      let fd ← fdPos a[0]!
       let req := (← index a[1]!) % 0x100000000
       match a[2]! with
       | .unbound => return .int (int32 (← sys n #[.i fd, .i req, .i 0]))
@@ -652,13 +695,13 @@ def initSystem : BaseIO Unit := do
           if mutate then bufStore v (r.extract 0 b.size); return .int (int32 x)
           return .bytes (r.extract 0 b.size)
     return k "fcntl" ++ [← f "fcntl" "fd, cmd, arg=, /" (ctl "fcntl"), ← f "ioctl" "fd, request, arg=, mutate_flag=, /" (ctl "ioctl"),
-      ← f "flock" "fd, operation, /" fun a => do sys0 "flock" #[.i (← fdArg a[0]!), .i (← cInt a[1]!)],
+      ← f "flock" "fd, operation, /" fun a => do sys0 "flock" #[.i (← fdPos a[0]!), .i (← cInt a[1]!)],
       ← f "lockf" "fd, cmd, len=, start=, whence=, /" fun a => do
-        let fd ← fdArg a[0]!
+        let fd ← fdPos a[0]!
         let op ← cInt a[1]!
         let n := op.toNat
         let ty ← if n &&& 8 != 0 then pure 2 else if n &&& 1 != 0 then pure 0 else if n &&& 2 != 0 then pure 1 else valueError "unrecognized lockf argument"
-        let l := leBytes ty 2 ++ leBytes (← optInt a[4]! 0) 2 ++ leBytes 0 4 ++ leBytes (← optInt a[3]! 0) 8 ++ leBytes (← optInt a[2]! 0) 8 ++ leBytes 0 8
+        let l ← fresh <| leBytes ty 2 ++ leBytes (← optInt a[4]! 0) 2 ++ leBytes 0 4 ++ leBytes (← optInt a[3]! 0) 8 ++ leBytes (← optInt a[2]! 0) 8 ++ leBytes 0 8
         sys0 "fcntl" #[.i fd, .i (if n &&& 4 != 0 then 6 else 7), .b l]]
   defMod "resource" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "resource" n sig g
@@ -729,11 +772,11 @@ def initSystem : BaseIO Unit := do
   defMod "termios" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "termios" n sig g
     let chk (r : Int) : M Value := do if r == -1 then throw (← call te #[.int (← errno), .str (← Ffi.strerror (← errno))]) else return .none
-    let ints (n sig : String) := f n sig fun a => do chk (← ci n (#[.i (← fdArg a[0]!)] ++ (← (a.extract 1 a.size).mapM fun v => return Arg.i (← cInt v))))
+    let ints (n sig : String) := f n sig fun a => do chk (← ci n (#[.i (← fdPos a[0]!)] ++ (← (a.extract 1 a.size).mapM fun v => return Arg.i (← cInt v))))
     return k "termios" ++ [("error", te),
       ← f "tcgetattr" "fd, /" fun a => do
         let b ← room 64
-        discard <| chk (← ci "tcgetattr" #[.i (← fdArg a[0]!), .b b])
+        discard <| chk (← ci "tcgetattr" #[.i (← fdPos a[0]!), .b b])
         let i (o : Nat) : Value := .int (u32 b o)
         let raw := u32 b 12 &&& 2 == 0
         let cc := (Array.range 32).map fun j => if raw && (j == 6 || j == 5) then Value.int (b[17 + j]!).toNat else .bytes (ByteArray.mk #[b[17 + j]!])
@@ -752,16 +795,16 @@ def initSystem : BaseIO Unit := do
           | .int n => b := b ++ leBytes n 1
           | _ => typeError "tcsetattr: elements of attributes must be characters or integers"
         b := zeroPad b 52 ++ leBytes (← index l[4]!) 4 ++ leBytes (← index l[5]!) 4
-        chk (← ci "tcsetattr" #[.i (← fdArg a[0]!), .i (← cInt a[1]!), .b b]),
+        chk (← ci "tcsetattr" #[.i (← fdPos a[0]!), .i (← cInt a[1]!), .b b]),
       ← ints "tcsendbreak" "fd, duration, /", ← ints "tcdrain" "fd, /", ← ints "tcflush" "fd, queue, /", ← ints "tcflow" "fd, action, /",
       ← f "tcgetwinsize" "fd, /" fun a => do
         let b ← room 8
-        discard <| chk (← ci "ioctl" #[.i (← fdArg a[0]!), .i 0x5413, .b b])
+        discard <| chk (← ci "ioctl" #[.i (← fdPos a[0]!), .i 0x5413, .b b])
         return .tuple #[.int (getN b 0 2), .int (getN b 2 2)],
       ← f "tcsetwinsize" "fd, winsize, /" fun a => do
         let l ← toArr a[1]!
         if l.size != 2 then typeError "tcsetwinsize, arg 2: must be a two-item sequence"
-        chk (← ci "ioctl" #[.i (← fdArg a[0]!), .i 0x5414, .b (leBytes (← index l[0]!) 2 ++ leBytes (← index l[1]!) 2 ++ leBytes 0 4)])]
+        chk (← ci "ioctl" #[.i (← fdPos a[0]!), .i 0x5414, .b (leBytes (← index l[0]!) 2 ++ leBytes (← index l[1]!) 2 ++ leBytes 0 4)])]
   defMod "syslog" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "syslog" n sig g
     let ident ← mkCell ByteArray.empty

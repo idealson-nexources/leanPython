@@ -1105,9 +1105,9 @@ partial def eval (fr : Frame) (e : E) : M Value := do
     return .func (← mkU ({ code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
                            ann := an, ns, builtins := fr.builtins } : FuncData))
   | .comp _ kind fresh gens elt val => do
-    let some (G.mk t it ifs) := gens[0]? | return .none
+    let some (G.mk q t it ifs) := gens[0]? | return .none
     let src ← eval fr it
-    curPos.set (itPos e)
+    curPos.set q
     let src ← getIter src
     let saved ← fresh.mapM fun s => return (← fr.locals.get)[s]!
     for s in fresh, v in saved do
@@ -1121,20 +1121,20 @@ partial def eval (fr : Frame) (e : E) : M Value := do
       let r ← match kind with
         | 0 => do
           let acc ← mkCell (#[] : Array Value)
-          loopComp fr t src ifs gens 0 do
+          loopComp fr q t src ifs gens 0 do
             let v ← eval fr elt
             acc.modify (·.push v)
           mkList (← acc.get)
         | 1 => do
           let acc ← mkCell PSet.empty
-          loopComp fr t src ifs gens 0 do
+          loopComp fr q t src ifs gens 0 do
             let v ← eval fr elt
             let s ← acc.modifyGet fun s => (s, PSet.empty)
             acc.set (← setAdd s v)
           pure (.set (← mkU (← acc.get)))
         | _ => do
           let r ← mkU Dict.empty
-          loopComp fr t src ifs gens 0 do
+          loopComp fr q t src ifs gens 0 do
             let k ← eval fr elt
             dictSetR r k (← eval fr val)
           pure (.dict r)
@@ -1222,7 +1222,9 @@ partial def evalKw (fr : Frame) (p : Nat) (f : Option Value) (kw : Array (Option
   for (n, e) in kw do
     let v ← eval fr e
     match n with
-    | some n => out := out.push (n, v)
+    | some n =>
+      if out.any (·.1 == n) then curPos.set p; typeError s!"{← who} got multiple values for keyword argument '{n}'"
+      out := out.push (n, v)
     | none =>
       curPos.set p
       let some items ← mapItems? v | typeError s!"{← who} argument after ** must be a mapping, not {← typeName v}"
@@ -1234,23 +1236,26 @@ partial def evalKw (fr : Frame) (p : Nat) (f : Option Value) (kw : Array (Option
         | _ => typeError "keywords must be strings"
   return out
 
-partial def loopComp (fr : Frame) (t : T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
+partial def loopComp (fr : Frame) (p : Nat) (t : T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
+  curPos.set p
   match ← next? it with
   | none => return
   | some v =>
     if ← attending then
       -- there may be no statement for a long time
-      let p ← curPos.get
       runPending
       (← attendHook.get)
       curPos.set p
     assign fr t v
     if ← conds 0 then
       if h : i + 1 < gens.size then
-        let .mk t2 it2 ifs2 := gens[i + 1]
-        loopComp fr t2 (← getIter (← eval fr it2)) ifs2 gens (i + 1) leaf
+        let .mk q t2 it2 ifs2 := gens[i + 1]
+        let v ← eval fr it2
+        curPos.set q
+        loopComp fr q t2 (← getIter v) ifs2 gens (i + 1) leaf
       else leaf
-    loopComp fr t it ifs gens i leaf
+    if ← tracing.get then traceLine fr p true
+    loopComp fr p t it ifs gens i leaf
 where
   conds (j : Nat) : M Bool := do
     if h : j < ifs.size then
@@ -1469,12 +1474,20 @@ partial def whileLoop (fr : Frame) (p : Nat) (c : E) (body orelse : Block) : M F
 
 partial def exec (fr : Frame) (s : S) : M Flow := do
   match s with
-  | .expr e => do discard <| eval fr e; return .next
+  | .expr e => do
+    discard <| eval fr e
+    -- a signal that arrived during a call is handled within the statement
+    if ← attending then (← attendHook.get)
+    return .next
   | .assign ts e => do
     let v ← eval fr e
+    if ← attending then (← attendHook.get)
     for t in ts do assign fr t v
     return .next
-  | .ret e => return .ret (← eval fr e)
+  | .ret e =>
+    let v ← eval fr e
+    if ← attending then (← attendHook.get)
+    return .ret v
   | .ite c a b => do if ← truthy (← eval fr c) then execBlock fr a else execBlock fr b
   | .aug t op e => do
     let p ← curPos.get
@@ -1849,7 +1862,6 @@ partial def matchP (fr : Frame) (binds : Cell (Array (T × Value))) (p : P) (v :
 partial def runBody (fr : Frame) : M Value := do
   let d ← depth.get
   if d ≥ (← recLimit.get) then
-    depth.set (d - 1)
     raise "RecursionError" "maximum recursion depth exceeded"
   depth.set (d + 1)
   curFrame.set (some fr)
@@ -2272,27 +2284,32 @@ def closeOwned (v : Value) : M Unit := do
 -- ============================================================
 
 /-- Raise the `SyntaxError` described by `e`. -/
-def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := false) (hasText : Bool := true) : M α := do
+def Syn.raiseAt {α : Type} (msg : String) (pos : Nat × Int × Nat × Int) (text : Value) (file : String) (cls : String := "SyntaxError") (bare : Bool := false) : M α := do
+  let (l, c, el, ec) := pos
+  let args := if l == 0 || bare then #[.str msg] else #[.str msg, .tuple #[.str file, .int l, .int c, text, .int el, .int ec]]
+  throw (← mkExcF (excT cls) args (Dict.ofStrs [("msg", .str msg), ("filename", .str file), ("lineno", .int l), ("offset", .int c), ("text", text)
+                                                , ("end_lineno", .int el), ("end_offset", .int ec)]))
+
+def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := false) (hasText : Bool := true) (raw : Bool := !hasText) : M α := do
   let (cls, msg) := match ["IndentationError", "TabError"].find? fun n => e.msg.startsWith (n ++ ": ") with
     | some n => (n, (e.msg.drop (n.length + 2)).toString)
     | none => ("SyntaxError", e.msg)
-  let (l, c, el, ec) := e.offsets src
+  let (l, c, el, ec) := e.offsets src raw
   let text : Value := match (src.splitOn "\n")[l - 1]? with
     | some t =>
       let last := (src.splitOn "\n").length ≤ l
-      if l == 0 || !hasText then .none else .str (t ++ (if e.at_ ≤ l && (!last || exec && !t.isEmpty) then "\n" else ""))
+      if l == 0 || !hasText then .none else .str (t ++ (if (e.at_ ≤ l || e.at_ == Syn.fromSymtab) && (!last || exec && !t.isEmpty) then "\n" else ""))
     | none => .none
-  let args := if l == 0 then #[.str msg] else #[.str msg, .tuple #[.str file, .int l, .int c, text, .int el, .int ec]]
-  throw (← mkExcF (excT cls) args (Dict.ofStrs [("msg", .str msg), ("filename", .str file), ("lineno", .int l), ("offset", .int c), ("text", text)
-                                                , ("end_lineno", .int el), ("end_offset", .int ec)]))
+  Syn.raiseAt msg (l, c, el, ec) text file cls (e.at_ == Syn.fromSymtab)
 
 inductive SrcMode where | exec | eval | single
   deriving BEq
 
 /-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
-def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent : Bool := false) : M (List Syn.Stmt ⊕ Syn.Expr) := do
+def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry : Bool := false) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   let src := if src.contains '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let (toks, warns) := Syn.tokenize src (← Syn.uniFns.get) (nl := mode == .exec)
+  let toks ← flufl toks src file barry
   let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
   let fail {α : Type} (start : String) : M α := do
     let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete
@@ -2317,6 +2334,30 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent : Bool :=
   warnAll
   return r
 where
+  /-- With the `barry_as_FLUFL` future feature, `<>` stands for `!=`. -/
+  flufl (toks : Array Syn.Tok) (src file : String) (barry : Bool) : M (Array Syn.Tok) := do
+    let isOp (t : Syn.Tok) (o : String) : Bool := match t.1 with | .op s => s == o | _ => false
+    let isNm (t : Syn.Tok) (o : String) : Bool := match t.1 with | .name s => s == o | _ => false
+    if !barry && !(toks.any (isNm · "barry_as_FLUFL")) then return toks
+    let mut on := barry
+    let mut out := #[]
+    let mut skip := false
+    for h : i in [0:toks.size] do
+      let t := toks[i]
+      let p := t.2
+      if skip then
+        skip := false
+        continue
+      if isNm t "barry_as_FLUFL" && (toks.extract 0 i).any (isNm · "__future__") then on := true
+      if on && isOp t "!=" then syntaxError ⟨"with Barry as BDFL, use '<>' instead of '!='", p, 0⟩ src file
+      if on && isOp t "<" then
+        if let some u := toks[i + 1]? then
+          if isOp u ">" && u.2.l == p.el && u.2.c == p.ec then
+            out := out.push (.op "!=", { p with el := u.2.el, ec := u.2.ec })
+            skip := true
+            continue
+      out := out.push t
+    return out
   warnSyn (m : String) (p : Syn.Sp) (src file : String) : M Unit := do
     try (← warnAtHook.get) "SyntaxWarning" m file p.l
     catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src file else throw e
@@ -2326,7 +2367,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
   | .error e =>
     -- the text comes from the file, when there is one
     match ← (IO.FS.readFile o.file).toBaseIO with
-    | .ok t => syntaxError e t o.file true
+    | .ok t => syntaxError e t o.file true (raw := true)
     | .error _ => syntaxError e src o.file (hasText := false)
   | .ok (c, warns) =>
     for (m, p) in warns do
@@ -2337,7 +2378,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
 def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : Origin :=
   { src, mode := match mode with | .exec => 0 | .eval => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
 def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "", optimize := 0 }) : M Code := do
-  compileAst (← parseSrc src file mode) src { opts with file, interactive := mode == .single, origin := some (originOf src mode opts) }
+  compileAst (← parseSrc src file mode (barry := opts.barry)) src { opts with file, interactive := mode == .single, origin := some (originOf src mode opts) }
 
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do
@@ -2384,7 +2425,7 @@ def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × B
   return none
 
 /-- Text of a source file, honouring its encoding declaration. -/
-initialize decodeHook : Cell (ByteArray → String → M String) ← mkCell fun b _ => pure (String.fromUTF8! b)
+initialize decodeHook : Cell (ByteArray → String → Bool → M String) ← mkCell fun b _ _ => pure (String.fromUTF8! b)
 
 def notFoundErr {α : Type} (name : String) (extra : String := "") : M α := do
   let msg := s!"No module named {strRepr name}{extra}"
@@ -2478,7 +2519,7 @@ partial def importModule (name : String) : M Value := do
       if pkg then modDict d (·.setStr "__path__" (← mkList #[.str (path.dropEnd 12).toString]))
       let src ← match ← embeddedIn dir parts.getLast! with
         | some n => pure ((← embedded.get)[n]?.getD "")
-        | none => do (← decodeHook.get) (← io (IO.FS.readBinFile path)) path
+        | none => do (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
       load d src path
     | none =>
       if spaces.isEmpty then notFoundErr name

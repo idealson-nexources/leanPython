@@ -446,7 +446,9 @@ def initContext : BaseIO Unit := do
     if !isCls (typeOf v) contextVarT then typeError "an instance of ContextVar was expected"
     (← payload CVar v).get
   if let .obj c _ _ := ctxMissing then regS c "__repr__" "" fun _ _ => return .str "<Token.MISSING>"
-  regNew contextT "" fun c _ => mkInst c ({} : Ctx)
+  regStatic contextT "__new__" fun a kw => do
+    if a.size != 1 || !kw.isEmpty then typeError "Context() does not accept any arguments"
+    mkInst a[0]! ({} : Ctx)
   let copy (v : Value) : M Value := do let c ← (← cd v).get; mkInst contextT ({ vars := c.vars.copy } : Ctx)
   regS contextT "copy" "" fun v _ => copy v
   reg contextT "run" fun a kw => do
@@ -479,8 +481,10 @@ def initContext : BaseIO Unit := do
     return .bool (← dictEq (← mkU (← (← cd v).get).vars) (← mkU (← (← cd a[0]!).get).vars))
   regV contextT "__hash__" .none
   regStatic contextVarT "__new__" fun a kw => do
+    if a.size != 2 then typeError s!"ContextVar() takes exactly 1 positional argument ({a.size - 1} given)"
     let b ← bindSig "ContextVar" "ContextVar" (parseSig "name, *, default=") (a.extract 1 a.size) kw
     if !(b[0]!.prim matches .str _) then typeError "context variable name must be a str"
+    discard <| hashV b[0]!
     mkInst contextVarT ({ name := b[0]!, default := b[1]! } : CVar)
   regGet contextVarT "name" (fun v => return (← vd v).name) none true
   regClass contextVarT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
@@ -555,8 +559,9 @@ def initSmall : BaseIO Unit := do
         getIter (← mkList (← fmtParse s)),
       ← fnS "_string" "formatter_field_name_split" "field_name, /" fun a => do
         let .str s := a[0]!.prim | typeError s!"expected str, got {← typeName a[0]!}"
-        let (first, rest) ← fieldSplit s
-        return .tuple #[first, ← getIter (← mkList rest)]]
+        let (first, rest, bad) ← fmtSplit s
+        if let some e := bad then throw e
+        return .tuple #[first, ← getIter (← mkList (rest.map fun (a, v) => .tuple #[.bool a, v]))]]
   let enabled ← mkCell true
   let dbg ← mkCell (0 : Int)
   let thr ← mkCell (Value.tuple #[.int 700, .int 10, .int 10])
@@ -587,12 +592,7 @@ def initSmall : BaseIO Unit := do
       ("get_referents", ← fnV "get_referents" fun a _ => do
         let mut out := #[]
         for v in a do
-          match v.prim with
-          | .list r => out := out ++ (← rdList r)
-          | .tuple t => out := out ++ t
-          | .dict r => for (k, x) in (← rdDict r).items do out := (out.push k).push x
-          | _ => pure ()
-          if let .obj c d _ := v then out := out.push c; for (_, x) in (← rdDict d).items do out := out.push x
+          for x in ← referents v do if !(x matches .unbound | .dummy) then out := out.push x
         mkList out)]
   let sf (n : String) (m v : Nat) : BaseIO (String × Value) := fnS "_stat" n "mode, /" fun a => return .bool ((← index a[0]!).toNat &&& m == v)
   defMod "_stat" do
@@ -617,87 +617,12 @@ where
     let mut out := #[]
     let mut i := 0
     while Nat.blt i cs.size do
-      let mut lit := ""
-      let mut field := false
-      repeat
-        if i ≥ cs.size then break
-        let c := cs[i]!
-        if c == '{' || c == '}' then
-          if cs[i + 1]? == some c then
-            -- a doubled brace ends the item
-            lit := lit.push c
-            i := i + 2
-            break
-          if c == '}' then valueError "Single '}' encountered in format string"
-          if i + 1 ≥ cs.size then valueError "Single '{' encountered in format string"
-          i := i + 1
-          field := true
-          break
-        lit := lit.push c
-        i := i + 1
-      if !field then
-        out := out.push (.tuple #[.str lit, .none, .none, .none])
-        continue
-      -- field up to the matching brace
-      let start := i
-      let mut depth := 1
-      let mut br := false
-      let mut nameEnd : Option Nat := none
-      while i < cs.size do
-        let c := cs[i]!
-        if nameEnd.isNone then
-          if c == '[' then br := true
-          else if c == ']' then br := false
-          else if (c == ':' || c == '!') && !br then nameEnd := some i
-          else if c == '{' then valueError "unexpected '{' in field name"
-        if c == '{' then depth := depth + 1
-        if c == '}' && !(br && nameEnd.isNone) then
-          depth := depth - 1
-          if depth == 0 then break
-        i := i + 1
-      if depth != 0 then valueError "expected '}' before end of string"
-      let e := i
-      i := i + 1
-      let str (a b : Nat) := String.ofList (cs.extract a b).toList
-      match nameEnd with
-      | none => out := out.push (.tuple #[.str lit, .str (str start e), .str "", .none])
-      | some k =>
-        let name := str start k
-        if cs[k]! == '!' then
-          if k + 1 ≥ e then valueError (if e < cs.size then "unmatched '{' in format spec" else "end of string while looking for conversion specifier")
-          let conv := str (k + 1) (k + 2)
-          if k + 2 < e then
-            if cs[k + 2]! != ':' then valueError "expected ':' after conversion specifier"
-            out := out.push (.tuple #[.str lit, .str name, .str (str (k + 3) e), .str conv])
-          else out := out.push (.tuple #[.str lit, .str name, .str "", .str conv])
-        else out := out.push (.tuple #[.str lit, .str name, .str (str (k + 1) e), .none])
+      let (it, j) ← fmtNext cs i
+      i := j
+      out := out.push <| .tuple <| match it.field with
+        | none => #[.str it.lit, .none, .none, .none]
+        | some (n, c, sp) => #[.str it.lit, .str n, .str sp, match c with | some c => .str c.toString | none => .none]
     return out
-  num (s : String) : Option Nat := if !s.isEmpty && s.all Char.isDigit then s.toNat? else none
-  fieldSplit (s : String) : M (Value × Array Value) := do
-    let cs := s.toList.toArray
-    let stop (c : Char) : Bool := c == '.' || c == '['
-    let str (a b : Nat) : String := String.ofList (cs.extract a b).toList
-    let mut i := 0
-    while Nat.blt i cs.size && !stop cs[i]! do i := i + 1
-    let f := str 0 i
-    let mut out : Array Value := #[]
-    while Nat.blt i cs.size do
-      let start := i + 1
-      let c := cs[i]!
-      i := start
-      if c == '.' then
-        while Nat.blt i cs.size && !stop cs[i]! do i := i + 1
-        if i == start then valueError "Empty attribute in format string"
-        out := out.push (.tuple #[.bool true, .str (str start i)])
-      else if c == '[' then
-        while Nat.blt i cs.size && cs[i]! != ']' do i := i + 1
-        if i ≥ cs.size then valueError "Missing ']' in format string"
-        if i == start then valueError "Empty attribute in format string"
-        let t := str start i
-        out := out.push (.tuple #[.bool false, match num t with | some k => .int k | none => .str t])
-        i := i + 1
-      else valueError "Only '.' or '[' may follow ']' in format field specifier"
-    return (match num f with | some k => .int k | none => .str f, out)
 
 initialize initAbc
 initialize initWarnings

@@ -126,7 +126,7 @@ inductive E where
   | intr (p : Nat) (op : Intr) (args : Array E)
 /-- `for t in it if …` -/
 inductive G where
-  | mk (t : T) (it : E) (ifs : Array E)
+  | mk (p : Nat) (t : T) (it : E) (ifs : Array E)
 /-- Assignment target. -/
 inductive T where
   | loc (i : Nat)

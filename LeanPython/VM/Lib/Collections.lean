@@ -131,7 +131,7 @@ def initDeque : BaseIO Unit := do
     return r
   for n in ["copy", "__copy__"] do regS dequeT n "" fun v _ => copy v
   -- position of an item between two bounds; `n` detects changes by the comparisons
-  let findIn (c : Cell Deque) (x : Value) (lo hi : Nat) : M (Option Nat) := do
+  let findIn (c : Cell Deque) (x : Value) (lo hi : Nat) (changed : {α : Type} → M α := changed) : M (Option Nat) := do
     let ver := (← c.get).ver
     for i in [lo:hi] do
       let y := (← c.get).get! i
@@ -166,7 +166,7 @@ def initDeque : BaseIO Unit := do
     return .bool (← findIn c a[0]! 0 (← c.get).size).isSome
   regS dequeT "remove" "x, /" fun v a => do
     let c ← dq v
-    match ← (try findIn c a[0]! 0 (← c.get).size catch e => if ← isExc e "RuntimeError" then indexError "deque mutated during remove()." else throw e) with
+    match ← findIn c a[0]! 0 (← c.get).size (indexError "deque mutated during remove().") with
     | some i => c.modify fun d => d.ofArray (d.toArray.eraseIdxIfInBounds i); return .none
     | none => valueError s!"{← reprV a[0]!} is not in deque"
   regS dequeT "insert" "i, x, /" fun v a => do

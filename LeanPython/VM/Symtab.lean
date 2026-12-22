@@ -74,7 +74,7 @@ structure Table where
 
 abbrev SM := ReaderT Table (EIO Err)
 
-def err {α : Type} (m : String) (p : Sp) : SM α := throw { msg := m, p }
+def err {α : Type} (m : String) (p : Sp) : SM α := throw { msg := m, p, at_ := fromSymtab }
 
 def mangleWith (cls : Option String) (n : String) : String :=
   match cls with
@@ -589,8 +589,8 @@ def future (ss : List Stmt) : Except Err Future := do
     for a in as_ do
       if a.name == "annotations" then f := { f with annotations := true }
       else if a.name == "barry_as_FLUFL" then f := { f with barry := true }
-      else if a.name == "braces" then throw { msg := "not a chance", p := a.p }
-      else if !futureNames.contains a.name then throw { msg := s!"future feature {a.name} is not defined", p := a.p }
+      else if a.name == "braces" then throw { msg := "not a chance", p := a.p, at_ := fromSymtab }
+      else if !futureNames.contains a.name then throw { msg := s!"future feature {a.name} is not defined", p := a.p, at_ := fromSymtab }
     f := { f with last := some p }
   return f
 

@@ -93,10 +93,10 @@ def floatOfText (v : Value) : M (Option Float) := do
   | .str s => match parseFloat? s with
     | some f => return some f
     | none => bad (← reprV v.prim)
-  | p => match ← bytesOf? p with
+  | p => match ← bytesOf? (if p matches .opq _ then v else p) with
     | some b => match (if b.data.any (· > 127) then none else parseFloat? (latin1 b)) with
       | some f => return some f
-      | none => bad (← match p with | .bytes _ | .bytearray _ => reprV p | _ => pure (bytesRepr b))
+      | none => bad (← reprV (if p matches .opq _ then v else p))
     | none => return none
 
 def isInt (v : Value) : Bool := v.prim matches .int _ | .bool _
@@ -214,7 +214,9 @@ initialize do
   regNew floatT "x=0, /" fun cls a => do
     let v := dUnb a[0]! (.float 0)
     if isCls cls floatT then if v matches .float _ then return v
-    let f ← match ← (if v matches .obj .. then return none else floatOfText v) with
+    let f ← match ← (if v matches .obj .. then (do
+        if (v.prim matches .str _ | .bytes _ | .bytearray _) || (← special v "__float__").isSome || (← special v "__index__").isSome || (← bufOf? v).isNone then return none
+        floatOfText v) else floatOfText v) with
       | some f => pure f
       | none =>
         if (← special v "__float__").isSome || (← special v "__index__").isSome || isNum v then

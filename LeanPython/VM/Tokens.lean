@@ -14,17 +14,20 @@ structure Err where
   at_ : Nat := 0
   deriving Inhabited
 
+/-- Value of `Err.at_` for the errors of the symbol tables, whose exceptions have the message as only argument. -/
+def fromSymtab : Nat := 1000000008
+
 /-- Column values standing for the offsets 0 and -1. -/
 def colZero : Nat := 1000000006
 def colNone : Nat := 1000000007
 
-/-- `lineno, offset, end_lineno, end_offset`, in characters. -/
-def Err.offsets (e : Err) (src : String) : Nat × Int × Nat × Int := Id.run do
+/-- `lineno, offset, end_lineno, end_offset`, in characters; in bytes for the errors found after parsing. -/
+def Err.offsets (e : Err) (src : String) (raw : Bool := false) : Nat × Int × Nat × Int := Id.run do
   let ls := src.splitOn "\n"
   let conv (l c : Nat) : Int :=
     if c == colZero then 0 else if c == colNone then -1 else
     let t := (ls[l - 1]?).getD ""
-    if t.length == t.utf8ByteSize then c + 1 else Id.run do
+    if raw || t.length == t.utf8ByteSize then c + 1 else Id.run do
       let mut b := 0
       let mut n := 0
       for ch in t.toList do
