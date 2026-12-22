@@ -477,6 +477,27 @@ instance : Inhabited Flow := ⟨.next⟩
   | .err => do let e ← pendErr.get; pendErr.set .none; throw e
   | v => return v
 
+/-- Write the status of a generator in place, also when its state is being read: the first byte after the pointers and the `USize`. -/
+@[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#1)->m_value; lean_ctor_set_uint8(o_, (lean_ctor_num_objs(o_) + 1) * sizeof(void*), #2); lean_box(0); })"]
+private opaque putStatusPrim (r : @& U) (s : UInt8) : BaseIO Unit
+def GenStatus.byte : GenStatus → UInt8 | .created => 0 | .suspended => 1 | .running => 2 | .done => 3
+@[noinline] def putStatus (r : @& U) (s : GenStatus) : BaseIO Unit := putStatusPrim r s.byte
+
+@[extern c inline "(#2 == #3)"] opaque samePtr {α : Type} (a b : @& α) : Bool
+def sameTarget (a b : Option T) : Bool := match a, b with | some a, some b => samePtr a b | none, none => true | _, _ => false
+def sameSub (a b : Option Value) : Bool := match a, b with | some a, some b => samePtr a b || a.is b | none, none => true | _, _ => false
+
+initialize
+  -- the layout that `putStatus` relies on
+  let code : Code := default
+  let u ← mkU Dict.empty
+  let fr : Frame := { locals := ← mkCell #[], globals := u, ns := none, code, callPos := 0, builtins := u }
+  let r ← mkU ({ frame := fr, stack := [], status := .created, name := "", qual := "", pos := 7 } : GenState)
+  for s in [GenStatus.suspended, .running, .done] do
+    putStatus r s
+    let st ← (r.ref GenState).get
+    if st.status != s || st.running || st.pos != 7 then throw (IO.userError "putStatus: unexpected layout of GenState")
+
 /-- What a generator needs to go on. -/
 structure GenTaken where
   frame : Frame
@@ -1238,6 +1259,20 @@ def importAttr (md : Value) (n : String) : M Value := do
 inductive Next where
   | go (stack : List K) (flow : Except Value Flow)
   | stop (s : Step)
+instance : Inhabited Next := ⟨.go [] (.ok .next)⟩
+
+/-- What `genLight` has done. -/
+inductive Light where
+  | no
+  | yielded (v : Value)
+  /-- It has not stopped where it was: outcome of the step, position, handled exception. -/
+  | other (n : Next) (pos : Nat) (exc : Value)
+instance : Inhabited Light := ⟨.no⟩
+/-- `same`: the generator delegated to has yielded (a `Light.yielded`), and nothing else has changed. -/
+inductive LightStep where
+  | same (l : Light)
+  | step (n : Next)
+instance : Inhabited LightStep := ⟨.same .no⟩
 
 /-- Errors while a generator advances a construct unwind from `under`. -/
 @[inline] def guarded (fr : Frame) (under : List K) (x : M Next) : M Next := do
@@ -2500,32 +2535,142 @@ partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
 -- Generators
 -- ------------------------------------------------------------
 
+/-- Usually a generator stops again where it was, in a loop or delegating to another one: then its state stays as it is
+but for `status`. -/
+partial def genLight (r : @& U) (s : @& GenState) : BaseIO Light := do
+  if s.status != .suspended || s.owner.isSome || !(s.exc matches .none) then return .no
+  let d ← depth.get
+  if d ≥ (← recLimit.get) then return .no
+  if ← attending then return .no
+  let kind := s.frame.code.info.kind
+  if kind == .agen then return .no
+  let pos ← curPos.get
+  let caller ← curFrame.get
+  let outer ← curExc.get
+  let outer2 ← genOuter.get
+  putStatus r .running
+  let f := s.frame
+  let fr : Frame := { locals := f.locals, globals := f.globals, ns := f.ns, nsObj := f.nsObj, code := f.code, builtins := f.builtins, back := caller, callPos := pos
+                      gen := .gen (if kind == .coro then 1 else 0) r }
+  depth.set (d + 1)
+  curFrame.set (some fr)
+  genOuter.set outer
+  curPos.set s.pos
+  let x ← lightStep fr s
+  if let .same y := x then
+    genOuter.set outer2
+    depth.set d
+    curFrame.set caller
+    curPos.set pos
+    putStatus r .suspended
+    return y
+  let at_ ← curPos.get
+  genOuter.set outer2
+  depth.set d
+  curFrame.set caller
+  curPos.set pos
+  if let .step (.stop (.yield y stack target sub)) := x then
+    if samePtr stack s.stack && at_ == s.pos && sameTarget target s.target && sameSub sub s.sub && !(← attending) then
+      putStatus r .suspended
+      return .yielded y
+  let exc ← curExc.get
+  curExc.set outer
+  match x with
+  | .step x => return .other x at_ exc
+  | .same y => return y
+
+partial def lightStep (fr : @& Frame) (s : @& GenState) : BaseIO LightStep := do
+  if let some (.gen k r) := s.sub then
+    let p ← curPos.get
+    let l ← genLight r (← (r.ref GenState).get)
+    let res ← match l with
+      | .yielded _ => if !(← attending) then return .same l else (genAfter r l).toBaseIO
+      | _ => (genAfter r l).toBaseIO
+    curPos.set p
+    return .step (← delegated fr s.stack s.target k r res)
+  else if let .for_ q t it (.mk #[.yield_ yt e] lines x) els false :: ks := s.stack then
+    -- the usual `for x in it: yield e`
+    match ← (do
+      if let some t := s.target then assign fr t .none
+      curPos.set q
+      match ← next? it with
+      | some v => assign fr t v; return true
+      | none =>
+        if ← tracing.get then stopped fr it
+        return false : M Bool).toBaseIO with
+    | .ok true =>
+      if ← attending then return .step (.go (.block (.mk #[.yield_ yt e] lines x) 0 :: s.stack) (.ok .next))
+      curPos.set s.pos
+      match ← (eval fr e).toBaseIO with
+      | .ok v => return if ← attending then .step (.stop (.yield v s.stack s.target none)) else .same (.yielded v)
+      | .error e => caughtAt fr e; return .step (.go s.stack (.error e))
+    | .ok false => return .step (.go (.block els 0 :: ks) (.ok .next))
+    | .error e => caughtAt fr e; return .step (.go ks (.error e))
+  match ← (do
+    match s.sub with
+    | some sub => delegate fr s.stack s.target sub (.ok .none)
+    | none =>
+      if let some t := s.target then assign fr t .none
+      genStep fr s.stack (.ok .next) : M Next).toBaseIO with
+  | .ok n => return .step n
+  | .error e => caughtAt fr e; return .step (.go s.stack (.error e))
+
+/-- End of a resumption with `None` that `genLight` has begun. -/
+partial def genAfter (r : @& U) (l : Light) : M (Option Value) := do
+  match l with
+  | .yielded v => return some v
+  | .no => genFull r (.ok .none) none
+  | .other n p e => genFull r (.ok .none) (some (n, p, e))
+
+/-- What follows a step of the generator that another one delegates to. -/
+partial def delegated (fr : @& Frame) (stack : List K) (t : Option T) (k : Nat) (r : U) (res : Except Value (Option Value)) : BaseIO Next := do
+  match ← (do
+    match res with
+    | .ok (some y) => return .stop (.yield y stack t (some (.gen k r)))
+    | .ok none =>
+      let v := (← (r.ref GenState).get).ret
+      if ← tracing.get then traceStop fr (.gen k r) v true
+      if let some t := t then assign fr t v
+      return .go stack (.ok .next)
+    | .error e => caughtAt fr e; return .go stack (.error e) : M Next).toBaseIO with
+  | .ok n => return n
+  | .error e => caughtAt fr e; return .go stack (.error e)
+
 partial def genResume (r : U) (inp : Except Value Value) : M (Option Value) := do
+  if inp matches .ok .none then
+    let s ← (r.ref GenState).get
+    genAfter r (← genLight r s)
+  else genFull r inp none
+
+/-- `first`: outcome of the first step of this resumption, if it has been made, with the position and the handled exception it left. -/
+partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × Nat × Value)) : M (Option Value) := do
   let (status, kind) ← (do let s ← (r.ref GenState).get; pure (s.status, s.frame.code.info.kind) : BaseIO (GenStatus × CodeKind))
   let what := match kind with | .coro => "coroutine" | .agen => "async generator" | _ => "generator"
-  match status with
-  | .running => valueError s!"{what} already executing"
-  | .done =>
-    if kind == .coro then raise "RuntimeError" "cannot reuse already awaited coroutine"
-    match inp with
-    | .ok _ => setStatus r ({ · with ret := .none }); return none
-    | .error e => throw e
-  | .created =>
-    match inp with
-    | .ok .none => pure ()
-    | .ok _ => typeError s!"can't send non-None value to a just-started {what}"
-    | .error _ => pure ()
-  | .suspended => pure ()
-  -- take the stack out of the shared state while running
-  let st ← (r.ref GenState).modifyGet fun s =>
-    (({ frame := s.frame, stack := s.stack, target := s.target, sub := s.sub, exc := s.exc, pos := s.pos, owner := s.owner } : GenTaken),
-     { s with status := .running, stack := [], target := none, sub := none, owner := none })
-  if let some o := st.owner then disarm o
+  if first.isNone then
+    match status with
+    | .running => valueError s!"{what} already executing"
+    | .done =>
+      if kind == .coro then raise "RuntimeError" "cannot reuse already awaited coroutine"
+      match inp with
+      | .ok _ => setStatus r ({ · with ret := .none }); return none
+      | .error e => throw e
+    | .created =>
+      match inp with
+      | .ok .none => pure ()
+      | .ok _ => typeError s!"can't send non-None value to a just-started {what}"
+      | .error _ => pure ()
+    | .suspended => pure ()
   let d ← depth.get
   let pos ← curPos.get
   let caller ← curFrame.get
   let outer ← curExc.get
   let outer2 ← genOuter.get
+  let started := first.isSome
+  -- take the stack out of the shared state while running
+  let st ← (r.ref GenState).modifyGet fun s =>
+    (({ frame := s.frame, stack := s.stack, target := s.target, sub := s.sub, exc := s.exc, pos := s.pos, owner := s.owner } : GenTaken),
+     { s with status := .running, stack := [], target := none, sub := none, owner := none })
+  if let some o := st.owner then disarm o
   if d ≥ (← recLimit.get) then
     setStatus r fun s => { s with status := .done }
     raise "RecursionError" "maximum recursion depth exceeded"
@@ -2534,9 +2679,15 @@ partial def genResume (r : U) (inp : Except Value Value) : M (Option Value) := d
   curFrame.set (some fr)
   genOuter.set outer
   if !(st.exc matches .none) then curExc.set st.exc
-  curPos.set st.pos
+  match first with
+  | some (_, p, e) => do curPos.set p; curExc.set e
+  | none => curPos.set st.pos
   let step ← try
-      if ← tracing.get then stepEnter fr inp (status == .created)
+      if !started then if ← tracing.get then stepEnter fr inp (status == .created)
+      match first with
+      | some (.go s f, _) => genRun fr s f
+      | some (.stop s, _) => pure s
+      | none =>
       match st.sub with
       | some sub => match ← delegate fr st.stack st.target sub inp with
         | .go s f => genRun fr s f

@@ -968,7 +968,7 @@ def initGens : BaseIO Unit := do
       if s.status matches .created then markPos s.frame s.pos
       frameObj (if s.frame.gen matches .gen .. then s.frame else { s.frame with gen := .gen (if p == "cr" then 1 else if p == "ag" then 2 else 0) r }))
     regGet t (p ++ "_code") (fun v => do audit "object.__getattr__" #[v, .str (p ++ "_code")]; v |> st fun _ s => return s.frame.code.self)
-    regGet t (if p == "gi" then "gi_yieldfrom" else p ++ "_await") (st fun _ s => return s.sub.getD .none)
+    regGet t (if p == "gi" then "gi_yieldfrom" else p ++ "_await") (st fun _ s => return if s.status matches .running then .none else s.sub.getD .none)
     if p == "cr" then regGet t "cr_origin" (st fun _ s => return s.origin)
     regGet t "__name__" (st fun _ s => return .str s.name) (some fun v x => do
       let (_, r) ← gs v; let s ← needStr "__name__" x; setStatus r ({ · with name := s }))
