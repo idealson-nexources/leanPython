@@ -130,6 +130,9 @@ def viewConst (obj : Value) (b : ByteArray) : MView := { obj, store := .const b,
 initialize bufHooks : Cell (Array (Value × (Value → M MView))) ← mkCell #[]
 def released {α : Type} : M α := raise "ValueError" "operation forbidden on released memoryview object"
 
+/-- Buffers of the objects of C, given the flags. -/
+initialize nativeBuf : Cell (Option (Value → Nat → M (Option MView))) ← mkCell none
+
 /-- The buffer of an object, if it has one. -/
 partial def bufOf? (v : Value) (flags : Nat := 284) : M (Option MView) := do
   match v with
@@ -147,6 +150,7 @@ partial def bufOf? (v : Value) (flags : Nat := 284) : M (Option MView) := do
     if user then if let some f ← userMethod v "__buffer__" then return ← viaPy f give.isSome
     if give.isSome then
       if let some m ← bufOf? v.prim then return some (← lease { obj := v, view := { m with obj := v }, wrapped := false })
+    if p matches .owned .. then if let some f ← nativeBuf.get then if let some m ← f v flags then return some m
     match v.prim with
     | .bytes b => return some (viewConst v b)
     | .bytearray r => return some (← viewOn v r)

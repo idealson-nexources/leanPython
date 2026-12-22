@@ -35,12 +35,6 @@ initialize curThread : Cell Nat ← mkCell 0
 initialize mainThread : Cell Nat ← mkCell 0
 /-- Threads started and not finished, the main one apart. -/
 initialize threadCount : Cell Nat ← mkCell 0
-/-- Addresses of a mutex and three conditions: turn free, turn taken, lock released. -/
-initialize gilMem : Cell USize ← mkCell 0
-initialize gilHeld : Cell Bool ← mkCell true
-initialize gilWaiting : Cell Nat ← mkCell 0
-initialize gilSwitches : Cell Nat ← mkCell 0
-initialize lockWaiters : Cell Nat ← mkCell 0
 initialize threadStack : Cell Nat ← mkCell 0
 
 def ident : BaseIO Nat := do return ((← c? "pthread_self" #[]).getD 0).toNat
@@ -56,41 +50,57 @@ def restore (s : TState) : BaseIO Unit := do
   tracing.set false
   startTracing
 
-def pt (f : String) (off : USize) (args : Array Arg := #[]) : BaseIO Int := do return (← c? f (#[.p ((← gilMem.get) + off)] ++ args)).getD 0
-def mLock : BaseIO Unit := do discard <| pt "pthread_mutex_lock" 0
-def mUnlock : BaseIO Unit := do discard <| pt "pthread_mutex_unlock" 0
-def cFree : USize := 64
-def cTaken : USize := 128
-def cLock : USize := 192
-def cWait (k : USize) : BaseIO Unit := do discard <| pt "pthread_cond_wait" k #[.p (← gilMem.get)]
-def cSignal (k : USize) (all : Bool := false) : BaseIO Unit := do discard <| pt (if all then "pthread_cond_broadcast" else "pthread_cond_signal") k
+/-- Counters and conditions of the turns, in memory of C: threads look at them before they have the turn, when no value of Lean
+may be touched. Operations: 0 make, 1 take the turn, 2 give it, 3 give it to a thread that waits, then take it back, 4 give it, wait for
+the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 how many wait for the turn. -/
+@[extern c inline "({ static struct { size_t m[8], c[3][8]; int held; size_t waiting, switches, locks; } g_; \
+  extern int pthread_mutex_init(void*, void*); extern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); \
+  extern int pthread_condattr_init(void*); extern int pthread_condattr_setclock(void*, int); extern int pthread_cond_init(void*, void*); \
+  extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
+  extern int pthread_cond_broadcast(void*); extern int clock_gettime(int, void*); \
+  uint8_t op_ = #1; int64_t ns_ = (int64_t)#2; size_t r_ = 0; \
+  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); pthread_condattr_setclock(a_, 1); \
+    for (int i_ = 0; i_ < 3; i_++) pthread_cond_init(g_.c[i_], a_); g_.held = 1; g_.waiting = 0; g_.locks = 0; } \
+  else if (op_ == 6) r_ = __atomic_load_n(&g_.waiting, __ATOMIC_RELAXED); \
+  else if (op_ == 5 && !__atomic_load_n(&g_.locks, __ATOMIC_RELAXED)) ; \
+  else { pthread_mutex_lock(g_.m); \
+    if (op_ == 5) pthread_cond_broadcast(g_.c[2]); \
+    if (op_ == 2 || op_ == 3 || op_ == 4) { g_.held = 0; pthread_cond_signal(g_.c[0]); } \
+    if (op_ == 3) { size_t n_ = g_.switches; while (g_.switches == n_ && g_.waiting > 0) pthread_cond_wait(g_.c[1], g_.m); } \
+    if (op_ == 4) { g_.locks++; if (ns_ < 0) pthread_cond_wait(g_.c[2], g_.m); \
+      else { int64_t t_[2]; clock_gettime(1, t_); t_[1] += ns_ % 1000000000; t_[0] += ns_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
+        pthread_cond_timedwait(g_.c[2], g_.m, t_); } g_.locks--; } \
+    if (op_ == 1 || op_ == 3 || op_ == 4) { g_.waiting++; while (g_.held) pthread_cond_wait(g_.c[0], g_.m); g_.waiting--; g_.held = 1; g_.switches++; \
+      pthread_cond_broadcast(g_.c[1]); } \
+    pthread_mutex_unlock(g_.m); } r_; })"]
+private opaque gilPrim (op : UInt8) (ns : USize) : BaseIO USize
+@[noinline] def gilOp (op : UInt8) (ns : USize := 0) : BaseIO USize := gilPrim op ns
+
+/-- An extension module is loaded: threads that this file does not start may run, and each has a `PyThreadState`. -/
+initialize extLoaded : Cell Bool ← mkCell false
+/-- Called by a thread that has just taken its turn, and by one that ends, when an extension module is loaded. -/
+initialize threadSwitch : Cell (BaseIO Unit) ← mkCell (pure ())
+initialize threadEnd : Cell (BaseIO Unit) ← mkCell (pure ())
+/-- Thread that has the turn, 0 when it was given. -/
+initialize holder : Cell Nat ← mkCell 0
 
 def gilSetup : BaseIO Unit := do
-  let p := (← c? "calloc" #[.i 1, .i 256]).getD 0
-  gilMem.set (usz p)
-  discard <| pt "pthread_mutex_init" 0 #[.null]
-  -- lock time-outs follow the monotonic clock
-  let attr ← room 64
-  discard <| c? "pthread_condattr_init" #[.b attr]
-  discard <| c? "pthread_condattr_setclock" #[.b attr, .i 1]
-  for k in [cFree, cTaken, cLock] do discard <| pt "pthread_cond_init" k #[.b attr]
-  gilHeld.set true
-  gilWaiting.set 0
+  discard <| gilOp 0
+  holder.set (← ident)
 
-/-- Take the turn; the mutex is held. -/
-def takeTurn (me : Nat) : BaseIO Unit := do
-  gilWaiting.modify (· + 1)
-  while ← gilHeld.get do cWait cFree
-  gilWaiting.modify (· - 1)
-  gilHeld.set true
-  gilSwitches.modify (· + 1)
-  cSignal cTaken
+/-- To do once the turn is taken. -/
+def tookTurn (me : Nat) : BaseIO Unit := do
+  holder.set me
   curThread.set me
   ioThread.set me
   inMain.set (me == (← mainThread.get))
+  if ← extLoaded.get then (← threadSwitch.get)
+def takeTurn (me : Nat) : BaseIO Unit := do
+  discard <| gilOp 1
+  tookTurn me
 def giveTurn : BaseIO Unit := do
-  gilHeld.set false
-  cSignal cFree
+  holder.set 0
+  discard <| gilOp 2
 def resume (me : Nat) : BaseIO Unit := do
   if let some s := (← states.get)[me]? then
     states.modify (·.erase me)
@@ -100,30 +110,28 @@ def suspend (me : Nat) : BaseIO Unit := do
   states.modify (·.insert me s)
 
 def gilRelease : BaseIO Unit := do
-  if !(← threaded.get) then return
+  -- a thread of C may come at any time
+  if !(← threaded.get) then if !(← extLoaded.get) then return
   suspend (← curThread.get)
-  mLock; giveTurn; mUnlock
+  giveTurn
 def gilAcquire : BaseIO Unit := do
-  if !(← threaded.get) then return
   let me ← ident
-  mLock; takeTurn me; mUnlock
+  if (← holder.get) == me then return
+  takeTurn me
   resume me
 
 initialize lastSwitch : Cell Nat ← mkCell 0
 /-- Let another thread run if one is waiting and this one had its share. -/
 def yieldTurn : BaseIO Unit := do
   if !(← threaded.get) then return
-  if (← gilWaiting.get) == 0 then return
+  if (← gilOp 6) == 0 then return
   let now ← IO.monoNanosNow
   if now - (← lastSwitch.get) < ((← switchInterval.get) * 1e9).toUInt64.toNat then return
   let me ← curThread.get
   suspend me
-  mLock
-  let n ← gilSwitches.get
-  giveTurn
-  while (← gilSwitches.get) == n && (← gilWaiting.get) > 0 do cWait cTaken
-  takeTurn me
-  mUnlock
+  holder.set 0
+  discard <| gilOp 3
+  tookTurn me
   resume me
   lastSwitch.set (← IO.monoNanosNow)
 
@@ -131,21 +139,11 @@ def yieldTurn : BaseIO Unit := do
 def waitLock (ns : Option Nat) : BaseIO Unit := do
   let me ← ident
   suspend me
-  lockWaiters.modify (· + 1)
-  mLock
-  giveTurn
-  match ns with
-  | none => cWait cLock
-  | some ns =>
-    let t := (← IO.monoNanosNow) + ns
-    let ts := leBytes (t / 1000000000 : Nat) 8 ++ leBytes (t % 1000000000 : Nat) 8
-    discard <| pt "pthread_cond_timedwait" cLock #[.p (← gilMem.get), .b ts]
-  takeTurn me
-  mUnlock
-  lockWaiters.modify (· - 1)
+  holder.set 0
+  discard <| gilOp 4 (match ns with | none => 0 - 1 | some n => (min n 0x7fffffffffffffff).toUSize)
+  tookTurn me
   resume me
-def wakeLocks : BaseIO Unit := do
-  if (← lockWaiters.get) > 0 then mLock; cSignal cLock true; mUnlock
+def wakeLocks : BaseIO Unit := discard <| gilOp 5
 
 /-- Repeat `try_` until it succeeds; `ns` limits the wait. False on time-out. -/
 partial def lockWait (try_ : BaseIO Bool) (ns : Option Nat) : M Bool := do
@@ -287,7 +285,7 @@ initialize tasks : Cell (Array (Task (Except IO.Error Unit))) ← mkCell #[]
 
 def threadBody (no : Nat) : IO Unit := do
   let me ← ident
-  mLock; takeTurn me; mUnlock
+  takeTurn me
   threadWork no
   finish me
 where
@@ -300,7 +298,8 @@ where
       discard <| (lockRelease l).toBaseIO
     threadCount.modify (· - 1)
     restore {}
-    mLock; giveTurn; mUnlock
+    if ← extLoaded.get then (← threadEnd.get)
+    giveTurn
 
 @[extern c inline "({ extern void _ZN4lean7lthread21set_thread_stack_sizeEm(size_t) __attribute__((weak)); if (_ZN4lean7lthread21set_thread_stack_sizeEm) _ZN4lean7lthread21set_thread_stack_sizeEm(#1); lean_box(0); })"]
 private opaque setStackPrim (n : USize) : BaseIO Unit
@@ -366,7 +365,6 @@ def initThread : BaseIO Unit := do
     inMain.set true
     threadCount.set 0
     threaded.set false
-    lockWaiters.set 0
     states.set {}
     starting.set {}
     sentinels.set {}

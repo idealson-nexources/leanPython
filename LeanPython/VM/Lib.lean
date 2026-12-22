@@ -48,6 +48,15 @@ import LeanPython.VM.Capi.Module
 import LeanPython.VM.Capi.Small
 import LeanPython.VM.Capi.Import
 import LeanPython.VM.Capi.Priv
+import LeanPython.VM.Capi.Mem
+import LeanPython.VM.Capi.State
+import LeanPython.VM.Capi.Capsule
+import LeanPython.VM.Capi.Weak
+import LeanPython.VM.Capi.Buffer
+import LeanPython.VM.Capi.Datetime
+import LeanPython.VM.Capi.Os
+import LeanPython.VM.Capi.Run
+import LeanPython.VM.Capi.Collect
 import PythonLib
 set_option autoImplicit false
 

@@ -1,0 +1,461 @@
+/- C API: the buffer protocol in both directions, `memoryview` (`pybuffer.h`, `memoryobject.h`).
+
+Memory lent to C must stay in place while the values of Lean move at each change of what is shared. The bytes of a cell
+(`bytearray`, `array`...) are lent where they are and one more reference to them is kept, so that Lean copies them rather than
+change them; `pinSync` then brings the changes back to the place that C knows before it runs. -/
+import LeanPython.VM.Capi.Mem
+import LeanPython.VM.Memview
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek peek32 poke32)
+open Off
+
+-- ============================================================
+-- Bytes of cells, kept in place
+-- ============================================================
+
+@[extern c inline "((size_t)lean_sarray_cptr(#1))"] private opaque dataPrim (b : @& ByteArray) : BaseIO USize
+@[noinline] def dataAt (b : @& ByteArray) : BaseIO USize := dataPrim b
+
+structure Pin where
+  cell : U
+  bytes : ByteArray
+  count : Nat
+initialize pins : Cell (Std.HashMap USize Pin) ← mkCell {}
+
+/-- Address of the bytes of a cell, which stay there until as many `unpinCell`. Their number must not change meanwhile (`exportOf`). -/
+def pinCell (r : U) : BaseIO USize := do
+  match (← pins.get)[r.raw]? with
+  | some p =>
+    pins.modify (·.insert r.raw { p with count := p.count + 1 })
+    dataAt p.bytes
+  | none =>
+    -- a copy of our own: the bytes may be shared with a value that must not change
+    (r.ref ByteArray).modify fun b => b.push 0 |>.extract 0 b.size
+    let b ← (r.ref ByteArray).get
+    pins.modify (·.insert r.raw { cell := r, bytes := b, count := 1 })
+    pinned.set true
+    dataAt b
+def unpinCell (r : U) : BaseIO Unit := do
+  let some p := (← pins.get)[r.raw]? | return
+  if p.count > 1 then pins.modify (·.insert r.raw { p with count := p.count - 1 })
+  else
+    pins.modify (·.erase r.raw)
+    if (← pins.get).isEmpty then pinned.set false
+initialize pinSync.set do
+  for (_, p) in ← pins.get do
+    let b ← (p.cell.ref ByteArray).get
+    let (old, new) := (← dataAt p.bytes, ← dataAt b)
+    if old != new && b.size == p.bytes.size then
+      memcpy old new b.usize
+      (p.cell.ref ByteArray).set p.bytes
+
+-- ============================================================
+-- Buffers of Lean, given to C
+-- ============================================================
+
+/-- What a view given to C holds, until `PyBuffer_Release`. -/
+structure Loan where
+  view : MView
+  pin : Option U := none
+instance : Nonempty Loan := ⟨⟨Classical.choice inferInstance, none⟩⟩
+
+-- The block that `internal` points to: this mark, the word of the `Loan`, then the format, the shape and the strides.
+@[extern c inline "({ static char m_; (size_t)&m_; })"] private opaque markPrim (u : UInt8) : USize
+@[noinline] private def loanMark : USize := markPrim 0
+
+def bufferError {α : Type} (m : String) : M α := raise "BufferError" m
+
+/-- Fill a `Py_buffer` from a view; `owner` is a reference that it takes. -/
+def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt : USize := 0) : M Unit := do
+  let f := flags.toNat
+  let bad (msg : String) : M Unit := do
+    decRef owner
+    poke (v + buf.obj) 0
+    bufferError msg
+  let view := m.obj matches .mview _ || (← flagsOf (← tyOf owner)) &&& fMirror != 0 && (← fromC owner) matches .mview _
+  let pre := if view then "memoryview: " else ""
+  if f &&& 1 != 0 && m.ro then bad (if view then "memoryview: underlying buffer is not writable" else "Object is not writable.")
+  if f &&& 0x38 == 0x38 && !m.cContig then bad s!"{pre}underlying buffer is not C-contiguous"
+  if f &&& 0x58 == 0x58 && !m.fContig then bad s!"{pre}underlying buffer is not Fortran contiguous"
+  if f &&& 0x98 == 0x98 && !(m.cContig || m.fContig) then bad s!"{pre}underlying buffer is not contiguous"
+  if f &&& 0x18 != 0x18 && !m.cContig then bad s!"{pre}underlying buffer is not C-contiguous"
+  if f &&& 8 != 8 && f &&& 4 != 0 then bad s!"{pre}cannot cast to unsigned bytes if the format flag is present"
+  let n := m.shape.size
+  let fmt := m.format.toUTF8
+  let l ← calloc (16 + (fmt.size + 8).toUSize + n.toUSize * 16)
+  let mut pin := none
+  let base ← if bytesAt != 0 then pure bytesAt else match m.store with
+    | .const b => dataAt b
+    | .cell r => pin := some r; pinCell r
+    | .mem r => match r.addr with
+      | some a => a
+      | none => do
+        cfree l
+        bad "the memory of this object has no address"
+        pure 0
+  let sh := l + 16
+  let st := sh + n.toUSize * 8
+  let fm := st + n.toUSize * 8
+  poke l loanMark
+  poke (l + 8) (← ownU (← mkU ({ view := m, pin } : Loan)))
+  for i in [0:n] do
+    poke (sh + i.toUSize * 8) m.shape[i]!.toUSize
+    poke (st + i.toUSize * 8) (Ffi.usz m.strides[i]!)
+  putBytes fm fmt
+  poke (v + buf.buf) (base + m.off.toNat.toUSize)
+  poke (v + buf.obj) owner
+  poke (v + buf.len) m.nbytes.toUSize
+  poke (v + buf.itemsize) m.item.toUSize
+  poke32 (v + buf.readonly) (if m.ro then 1 else 0)
+  poke32 (v + buf.ndim) (if f &&& 8 == 8 then n.toUInt32 else 1)
+  poke (v + buf.format) (if f &&& 4 != 0 then fm else 0)
+  poke (v + buf.shape) (if f &&& 8 == 8 then sh else 0)
+  poke (v + buf.strides) (if f &&& 0x18 == 0x18 then st else 0)
+  poke (v + buf.suboffsets) 0
+  poke (v + buf.internal) l
+/-- Give back what `fillView` took, `obj` apart. -/
+def dropLoan (v : USize) : BaseIO Unit := do
+  let l ← peek (v + buf.internal)
+  if l != 0 && (← peek l) == loanMark then
+    poke (v + buf.internal) 0
+    let u ← takeU (← peek (l + 8))
+    if let some r := (← (u.ref Loan).get).pin then unpinCell r
+    cfree l
+
+/-- `bf_getbuffer` of the values of Lean. -/
+def giveBuffer (p v : USize) (flags : UInt32) : M Unit := do
+  if v == 0 then bufferError "PyObject_GetBuffer: view==NULL argument is obsolete"
+  poke (v + buf.obj) 0
+  let x ← fromC p
+  let some m ← bufOf? x flags.toNat | typeError s!"a bytes-like object is required, not '{← typeName x}'"
+  -- the bytes of a `bytes` stand in its block already, with a zero after them
+  if x matches .bytes _ then
+    incRef p
+    fillView v m p flags (p + Off.bytes.ob_sval)
+  else
+    -- the buffer belongs to whom the view says, which is what is given back
+    let owner ← if x matches .mview _ then toC x else match m.obj with
+      | .obj c .. => if c.is leaseT then toC m.obj else toC x
+      | _ => toC x
+    fillView v m owner flags
+@[export PyLean_getbuffer] def leanGetBuffer (p v : USize) (flags : UInt32) : BaseIO USize := int0 (giveBuffer p v flags)
+@[export PyLean_releasebuffer] def leanReleaseBuffer (_p v : USize) : BaseIO Unit := dropLoan v
+
+-- ============================================================
+-- `pybuffer.h`
+-- ============================================================
+
+/-- `bf_getbuffer` (0) or `bf_releasebuffer` (8) that C code gave to the type of an object. -/
+def bufSlot (p o : USize) : BaseIO USize := do
+  let t ← peek ((← tyOf p) + ty.tp_as_buffer)
+  if t == 0 then return 0
+  peek (t + o)
+@[export PyObject_CheckBuffer] def checkBuffer (p : USize) : BaseIO UInt32 := do
+  if (← bufSlot p 0) != 0 then return 1
+  match ← (do
+    let v ← fromC p
+    match v.prim with
+    | .bytes _ | .bytearray _ | .mview _ => return true
+    | .opq _ =>
+      let t ← typeOfM v
+      if ← (← bufHooks.get).anyM fun (k, _) => isSubclassRaw t k then return true
+      return (← lookupMro t "__buffer__").isSome
+    | .int _ | .str _ | .float _ | .none | .tuple _ | .list _ | .dict _ => return false
+    | _ => return (← lookupMro (← typeOfM v) "__buffer__").isSome : M Bool).toBaseIO with
+  | .ok true => return 1
+  | _ => return 0
+def getBuffer (p v : USize) (flags : UInt32) : M Unit := do
+  let f ← bufSlot p 0
+  if f == 0 then giveBuffer p v flags
+  else if (← callC f p v flags.toUSize).toUInt32 != 0 then
+    match ← getErr with
+    | some e => throw e
+    | none => raise "SystemError" "bf_getbuffer failed without setting an exception"
+@[export PyObject_GetBuffer] def objectGetBuffer (p v : USize) (flags : UInt32) : BaseIO USize := int0 (getBuffer p v flags)
+@[export PyBuffer_Release] def bufferRelease (v : USize) : BaseIO Unit := do
+  let p ← peek (v + buf.obj)
+  if p != 0 then
+    let l ← peek (v + buf.internal)
+    if l != 0 && (← peek l) == loanMark then dropLoan v
+    else
+      let f ← bufSlot p 8
+      if f != 0 then discard <| callRaw f p v
+    poke (v + buf.obj) 0
+    decRef p
+
+initialize fmtB : Cell USize ← mkCell 0
+private def byteFormat : BaseIO USize := do
+  if (← fmtB.get) == 0 then fmtB.set (← cdup "B")
+  fmtB.get
+@[export PyBuffer_FillInfo] def bufferFillInfo (v obj p len : USize) (ro flags : UInt32) : BaseIO USize := leaf (0 - 1) do
+  if v == 0 then bufferError "PyBuffer_FillInfo: view==NULL argument is obsolete"
+  if flags &&& 1 != 0 && ro != 0 then bufferError "Object is not writable."
+  if obj != 0 then incRef obj
+  poke (v + buf.obj) obj
+  poke (v + buf.buf) p
+  poke (v + buf.len) len
+  poke32 (v + buf.readonly) (if ro != 0 then 1 else 0)
+  poke (v + buf.itemsize) 1
+  poke (v + buf.format) (← if flags &&& 4 != 0 then byteFormat else pure 0)
+  poke32 (v + buf.ndim) 1
+  poke (v + buf.shape) (if flags &&& 8 != 0 then v + buf.len else 0)
+  poke (v + buf.strides) (if flags &&& 0x18 == 0x18 then v + buf.itemsize else 0)
+  poke (v + buf.suboffsets) 0
+  poke (v + buf.internal) 0
+  return 0
+
+/-- Shape of a buffer: dimensions, steps, second pointers, all known or worked out. -/
+structure Geo where
+  at_ : USize
+  item : Nat
+  dims : Array Nat
+  steps : Array Int
+  subs : Array Int
+  len : Nat
+  fmt : String
+  ro : Bool
+instance : Inhabited Geo := ⟨⟨0, 1, #[], #[], #[], 0, "B", true⟩⟩
+def geoOf (v : USize) : BaseIO Geo := do
+  let nd := (← peek32 (v + buf.ndim)).toNat
+  let item := (← peek (v + buf.itemsize)).toNat
+  let len := (← peek (v + buf.len)).toNat
+  let arr (o : USize) : BaseIO (Option (Array Int)) := do
+    let a ← peek (v + o)
+    if a == 0 then return none
+    some <$> (Array.range nd).mapM fun i => return Ffi.toI (← peek (a + i.toUSize * 8))
+  let dims := match ← arr buf.shape with
+    | some a => a.map (·.toNat)
+    | none => if nd == 0 then #[] else #[if item == 0 then 0 else len / item]
+  let steps := (← arr buf.strides).getD (stridesOf dims item)
+  let f ← peek (v + buf.format)
+  let fmt ← if f == 0 then pure "B" else cstr f
+  return { at_ := ← peek (v + buf.buf), item, dims, steps, subs := (← arr buf.suboffsets).getD #[], len, fmt, ro := (← peek32 (v + buf.readonly)) != 0 }
+/-- Addresses of the items: the last index goes fastest, or the first with `fortran`. -/
+partial def Geo.items (g : Geo) (fortran : Bool := false) : BaseIO (Array USize) := do
+  if !g.subs.any (· ≥ 0) then
+    if !fortran then return (← go 0 g.at_ #[])
+  let n := g.dims.size
+  let total := g.dims.foldl (· * ·) 1
+  let mut out := Array.mkEmpty total
+  let mut idx := Array.replicate n 0
+  for _ in [0:total] do
+    out := out.push (← place g idx)
+    let mut k := if fortran then 0 else n
+    for _ in [0:n] do
+      let i := if fortran then k else k - 1
+      if idx[i]! + 1 < g.dims[i]! then idx := idx.set! i (idx[i]! + 1); break
+      idx := idx.set! i 0
+      k := if fortran then k + 1 else k - 1
+  return out
+where
+  go (d : Nat) (p : USize) (acc : Array USize) : BaseIO (Array USize) := do
+    if d ≥ g.dims.size then return acc.push p
+    let mut acc := acc
+    let mut q := p
+    for _ in [0:g.dims[d]!] do
+      acc ← go (d + 1) q acc
+      q := q + Ffi.usz g.steps[d]!
+    return acc
+  place (g : Geo) (idx : Array Nat) : BaseIO USize := do
+    let mut p := g.at_
+    for i in [0:idx.size] do
+      p := p + Ffi.usz (g.steps[i]! * idx[i]!)
+      if let some s := g.subs[i]? then if s ≥ 0 then p := (← peek p) + Ffi.usz s
+    return p
+def Geo.contig (g : Geo) (fortran : Bool) : Bool :=
+  if g.subs.any (· ≥ 0) then false else
+  if g.len == 0 || g.dims.contains 0 then true else
+  let want := if fortran then (stridesOf g.dims.reverse g.item).reverse else stridesOf g.dims g.item
+  (Array.range g.dims.size).all fun i => g.dims[i]! ≤ 1 || g.steps[i]! == want[i]!
+private def isF (c : UInt8) : Bool := c == 'F'.toNat.toUInt8
+@[export PyBuffer_IsContiguous] def bufferIsContiguous (v : USize) (order : UInt8) : BaseIO UInt32 := do
+  let g ← geoOf v
+  let r := if order == 'C'.toNat.toUInt8 then g.contig false else if isF order then g.contig true
+    else if order == 'A'.toNat.toUInt8 then g.contig false || g.contig true else false
+  return if r then 1 else 0
+@[export PyBuffer_GetPointer] def bufferGetPointer (v idx : USize) : BaseIO USize := do
+  let mut p ← peek (v + buf.buf)
+  let st ← peek (v + buf.strides)
+  let sub ← peek (v + buf.suboffsets)
+  for i in [0:(← peek32 (v + buf.ndim)).toNat] do
+    let o := i.toUSize * 8
+    p := p + (← peek (st + o)) * (← peek (idx + o))
+    if sub != 0 then
+      let s ← peek (sub + o)
+      if s.toNat < 2 ^ 63 then p := (← peek p) + s
+  return p
+@[export PyBuffer_FillContiguousStrides] def bufferFillStrides (nd : UInt32) (shape strides : USize) (item : UInt32) (order : UInt8) : BaseIO Unit := do
+  let mut sd := Ffi.usz item.toInt32.toInt
+  let n := nd.toNat
+  for i in [0:n] do
+    let k := (if isF order then i else n - 1 - i).toUSize
+    poke (strides + k * 8) sd
+    sd := sd * (← peek (shape + k * 8))
+@[export PyBuffer_ToContiguous] def bufferToContiguous (dst v len : USize) (order : UInt8) : BaseIO USize := leaf (0 - 1) do
+  let g ← geoOf v
+  if len.toNat != g.len then valueError "PyBuffer_ToContiguous: len != view->len"
+  let f := isF order || (order == 'A'.toNat.toUInt8 && !g.contig false && g.contig true)
+  if g.contig f then memcpy dst g.at_ len
+  else
+    let mut d := dst
+    for p in ← g.items f do
+      memcpy d p g.item.toUSize
+      d := d + g.item.toUSize
+  return 0
+@[export PyBuffer_FromContiguous] def bufferFromContiguous (v src len : USize) (order : UInt8) : BaseIO USize := do
+  let g ← geoOf v
+  let len := min len.toNat g.len
+  let f := isF order
+  if g.contig f then memcpy g.at_ src len.toUSize
+  else
+    let mut s := src
+    for p in (← g.items f).extract 0 (len / g.item) do
+      memcpy p s g.item.toUSize
+      s := s + g.item.toUSize
+  return 0
+@[export PyObject_CopyData] def objectCopyData (dst src : USize) : BaseIO USize := int0 do
+  if (← checkBuffer dst) == 0 || (← checkBuffer src) == 0 then typeError "both destination and source must be bytes-like objects"
+  let (a, b) := (← calloc bufSize, ← calloc bufSize)
+  try
+    getBuffer dst a 0x11D
+    try
+      getBuffer src b 0x11C
+      try
+        let (x, y) := (← geoOf a, ← geoOf b)
+        if x.len < y.len then bufferError "destination is too small to receive data from source"
+        if x.contig false && y.contig false || x.contig true && y.contig true then memcpy x.at_ y.at_ y.len.toUSize
+        else for (p, q) in (← x.items).zip (← y.items) do memcpy p q x.item.toUSize
+      finally bufferRelease b
+    finally bufferRelease a
+  finally
+    cfree a
+    cfree b
+@[export PyBuffer_SizeFromFormat] def bufferSizeFromFormat (f : USize) : BaseIO USize := api (0 - 1) do
+  let .int n ← call (← getattr (← importModule "struct") "calcsize") #[.str (← cstr f)] | return 0 - 1
+  return Ffi.usz n
+
+-- ============================================================
+-- Buffers of C, seen from Lean
+-- ============================================================
+
+/-- Memory at a fixed address. -/
+def rawMem (p : USize) (n : Nat) : RawMem :=
+  { size := n, read := fun o k => getBytes (p + o.toUSize) k.toUSize, write := fun o b => putBytes (p + o.toUSize) b, addr := some (pure p) }
+
+initialize viewT : Value ← mkType "managedbuffer" (some objectT)
+/-- View on a `Py_buffer`, which is released, then freed, when nobody looks any more. -/
+def viewOfC (v : USize) (obj : Value) : M MView := do
+  let g ← geoOf v
+  if g.subs.any (· ≥ 0) then
+    bufferRelease v; cfree v
+    raise "NotImplementedError" "memoryview: buffers with suboffsets are not supported"
+  -- the part of memory that the items are in
+  let ends := (Array.range g.dims.size).map fun i => g.steps[i]! * (Int.ofNat g.dims[i]! - 1)
+  let empty := g.dims.contains 0
+  let low : Int := if empty then 0 else ends.foldl (fun a x => if x < 0 then a + x else a) 0
+  let high : Int := if empty then 0 else ends.foldl (fun a x => if x > 0 then a + x else a) (g.item : Int)
+  let o ← mkObj viewT (.opq (← mkU v))
+  let own ← mkOwner (← mkU o)
+  return { obj, store := .mem (rawMem (g.at_ + Ffi.usz low) (high - low).toNat), token := some (← mkU own), off := -low
+           format := g.fmt, item := g.item, shape := g.dims, strides := g.steps, ro := g.ro }
+initialize
+  regS viewT "__del__" "" fun v _ => do
+    let c ← payload USize v
+    let p ← c.get
+    c.set 0
+    if p != 0 then
+      bufferRelease p
+      cfree p
+    return .none
+  if let .cls r := viewT then modCls r ({ · with hasDel := true })
+  nativeBuf.set <| some fun v flags => do
+    let p ← nativeOf v
+    if p == 0 || (← bufSlot p 0) == 0 then return none
+    let w ← calloc bufSize
+    try getBuffer p w (if flags &&& 1 != 0 then flags.toUInt32 else 0x11C)
+    catch e => cfree w; throw e
+    let o ← peek (w + buf.obj)
+    let own ← if o == 0 then pure .none else fromC o
+    return some (← viewOfC w own)
+
+@[export PyMemoryView_FromObject] def memoryviewFromObject (p : USize) : BaseIO USize := obj do
+  let x ← fromC p
+  match ← bufOf? x with
+  | some m => viewNew m
+  | none => typeError s!"memoryview: a bytes-like object is required, not '{← typeName x}'"
+@[export PyMemoryView_FromMemory] def memoryviewFromMemory (mem size : USize) (flags : UInt32) : BaseIO USize := obj do
+  viewNew { obj := .none, store := .mem (rawMem mem size.toNat), shape := #[size.toNat], strides := #[1], ro := flags &&& 0x200 == 0 }
+@[export PyMemoryView_FromBuffer] def memoryviewFromBuffer (v : USize) : BaseIO USize := obj do
+  if (← peek (v + buf.buf)) == 0 then valueError "PyMemoryView_FromBuffer(): info->buf must not be NULL"
+  let w ← calloc bufSize
+  memcpy w v bufSize
+  poke (w + buf.obj) 0
+  viewNew { ← viewOfC w .none with obj := .none }
+@[export PyMemoryView_GetContiguous] def memoryviewContiguous (p : USize) (kind : UInt32) (order : UInt8) : BaseIO USize := obj do
+  let x ← fromC p
+  let some m ← bufOf? x | typeError s!"memoryview: a bytes-like object is required, not '{← typeName x}'"
+  if kind == 0x200 && m.ro then bufferError "underlying buffer is not writable"
+  let f := isF order
+  if (if f then m.fContig else if order == 'A'.toNat.toUInt8 then m.cContig || m.fContig else m.cContig) then return ← viewNew m
+  if kind == 0x200 then bufferError "writable contiguous buffer requested for a non-contiguous object."
+  if !f then
+    let b ← m.bytes
+    viewNew { viewConst (.bytes b) b with format := m.format, item := m.item, shape := m.shape, strides := stridesOf m.shape m.item }
+  else
+    let t : MView := { m with shape := m.shape.reverse, strides := m.strides.reverse }
+    let b ← t.bytes
+    viewNew { viewConst (.bytes b) b with format := m.format, item := m.item, shape := m.shape, strides := (stridesOf m.shape.reverse m.item).reverse }
+
+-- ============================================================
+-- Blocks of `memoryview`, `PickleBuffer`
+-- ============================================================
+
+/-- `PyMemoryViewObject.view`, `PyPickleBufferObject.view` -/
+def viewAt : USize := 56
+@[export PyPickleBuffer_FromObject] def picklebufferNew (p : USize) : BaseIO USize := obj do
+  call (← getattr (← importModule "pickle") "PickleBuffer") #[← fromC p]
+/-- The view of a `PickleBuffer`, lent with the mirror. -/
+@[export PyPickleBuffer_GetBuffer] def picklebufferGet (p : USize) : BaseIO USize := api 0 do
+  let v ← fromC p
+  if !(← isSubclassRaw (← typeOfM v) (← getattr (← importModule "pickle") "PickleBuffer")) then
+    typeError s!"expected PickleBuffer, {← typeName v} found"
+  if (← mirrorGet (p + 2)) == 0 then
+    let w ← calloc bufSize
+    try giveBuffer p w 0x11C catch e => cfree w; throw e
+    -- it does not hold its own object
+    decRef (← peek (w + buf.obj))
+    mirrorSet (p + 2) w
+  mirrorGet (p + 2)
+@[export PyPickleBuffer_Release] def picklebufferRelease (p : USize) : BaseIO USize := int0 do discard <| callMeth (← fromC p) "release" #[]
+
+initialize
+  let old ← moreFill.get
+  moreFill.set fun v pay p => do
+    match pay with
+    | .mview r =>
+      let m ← (r.ref MView).get
+      poke (p + 32) (0 - 1)
+      if m.released then poke32 (p + 40) 1; return
+      let owner ← if m.obj matches .none then pure 0 else toC m.obj
+      let held ← if owner == 0 then do incRef noneC; pure noneC else pure owner
+      match ← (fillView (p + viewAt) m held 0x11C).toBaseIO with
+      | .ok _ => if owner == 0 then poke (p + viewAt + buf.obj) 0
+      | .error _ => poke32 (p + 40) 1
+      poke32 (p + 40) ((if m.cContig then 2 else 0) ||| (if m.fContig then 4 else 0) ||| (if m.shape.isEmpty then 8 else 0))
+    | _ => old v pay p
+  let old ← moreFree.get
+  moreFree.set fun v p => do
+    if v.prim matches .mview _ then
+      dropLoan (p + viewAt)
+      decRef? (← peek (p + viewAt + buf.obj))
+    else
+      let w ← mirrorGet (p + 2)
+      if w != 0 && (v matches .obj ..) then
+        discard <| table 0 2 (p + 2) 0
+        dropLoan w
+        cfree w
+      old v p
+
+end LeanPython.VM.Capi

@@ -851,10 +851,17 @@ def guardKey (v : Value) (any := false) : M USize := do
   | _ => bad
 where bad {α : Type} : M α := do typeError s!"cannot create weak reference to '{← typeName v}' object"
 
+/-- Address of an object of C, whose attributes are kept from then on; 0 for the others. The way back. -/
+initialize weakNative : Cell (Value → BaseIO USize) ← mkCell fun _ => return 0
+initialize weakTarget : Cell (USize → BaseIO (Option Value)) ← mkCell fun _ => return none
+
 /-- Describe `v` without keeping it alive. -/
 def weakOf (v : Value) (any := false) : M WeakData := do
   let key ← guardKey v any
   let mk (k : Nat) (u : U) : WeakData := { kind := k, addr := u.raw, alive := true, key }
+  if let .obj c d (.owned ..) := v then
+    let n ← (← weakNative.get) v
+    if n != 0 then return { mk 0 d with cls := c, native := n }
   match v with
   | .obj c d (.owned g (.opq p)) => return { mk 0 d with cls := c, own := g.addr, state := p.raw }
   | .obj c d (.owned g p) => return { mk 0 d with cls := c, prim := p, own := g.addr }
@@ -876,6 +883,7 @@ def weakOf (v : Value) (any := false) : M WeakData := do
 /-- The referenced object, or `none` if it is gone. -/
 def weakGet (w : WeakData) : BaseIO (Option Value) := do
   if !w.alive || (← deadKeys.get).contains w.key then return none
+  if w.native != 0 then return ← (← weakTarget.get) w.native
   -- being finalized
   let dead ← deadObjs.get
   if dead.size > 0 then
@@ -1042,11 +1050,15 @@ partial def collect : BaseIO Nat := do
     if f.weak.isEmpty then return gone
     for (k, ws) in ← weakTab.get do for w in ws do if f.isDead w.raw then gone := gone.push (k, w)
     return gone
-  let n := f.garbage - (← stale f).size
+  let n := f.garbage - (← stale f).size + f.natives.size
   if n == 0 then f.release; return ← done 0
   let owned ← f.owned
+  let natives := f.natives
+  let eachC (ps : Array USize) (act : Gc.CWorld → USize → BaseIO Unit) : BaseIO Unit := do
+    if let some w ← Gc.cWorld.get then for p in ps do act w p
+  eachC natives (·.hold)
   -- finalizers run while the objects are intact, and may bring some back
-  let f ← if owned.isEmpty then pure (some f) else do
+  let f ← if owned.isEmpty && natives.isEmpty then pure (some f) else do
     -- the weak references go first, those of objects that come back included
     let mut keys := #[]
     for (k, ws) in ← weakTab.get do
@@ -1058,16 +1070,20 @@ partial def collect : BaseIO Nat := do
     runPending
     deadObjs.modify (· ++ owned)
     runPending
+    eachC natives (·.finalize)
     -- what only the finalizers made unreachable has not been finalized: it is left to the next collection
-    Gc.search own (← weak) (keep := true)
+    Gc.search own (← weak) (keep := true) (held := natives)
   let mut n := n
   if let some f := f then
     let gone ← stale f
-    n := f.garbage - gone.size
+    n := f.garbage - gone.size + f.natives.size
     for (k, w) in gone do weakTab.modify fun t => t.modify k (·.filter (·.raw != w.raw))
-    f.clear
+    f.clear do
+      eachC f.natives (·.clear)
+      eachC natives (·.release)
     Gc.hold gone
     f.release
+  else eachC natives (·.release)
   runPending
   done n
 end

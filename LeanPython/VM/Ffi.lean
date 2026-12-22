@@ -231,6 +231,8 @@ def osErrN {α : Type} (n : Int) (file file2 : Value := .none) : M α := do
 def errno : BaseIO Nat := return (← errnoOp 0 0).toNat
 def osErr {α : Type} (file file2 : Value := .none) : M α := do osErrN (← errno) file file2
 
+/-- What C code asked to do last, when an extension module was loaded. -/
+initialize endHook : Cell (BaseIO Unit) ← mkCell (pure ())
 /-- The program is over: its last objects go away. -/
 initialize finalizing : Cell Bool ← mkCell false
 

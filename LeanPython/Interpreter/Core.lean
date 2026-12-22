@@ -384,6 +384,7 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
       discard <| callMeth (← importModule "_repl") "main" #[.bool false]
     else body
   (← IO.getStdout).flush
+  (← Ffi.endHook.get)
   -- threads that are still running do not hold up the exit
   discard <| Ffi.c? "_exit" #[.i r.toNat]
   return r

@@ -1,0 +1,460 @@
+/- C API: running programs, `sys`, the life of the interpreter (`pythonrun.h`, `sysmodule.h`, `pylifecycle.h`, `intrcheck.h`), and the
+parts of `UnicodeError` objects. -/
+import LeanPython.VM.Capi.State
+import LeanPython.VM.Capi.Os
+import LeanPython.VM.Lib.Sys
+import LeanPython.VM.Lib.Sysmods
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek peek32 poke32 peek8 poke8)
+
+-- the same stubs as in `Args.lean`
+@[extern c inline "({ __asm__(\".pushsection .text\\n.ifndef PySys_WriteStdout\\n\
+.macro vastub2 name, off, reg, target\\n.globl \\\\name\\n.type \\\\name, @function\\n.balign 16\\n\\\\name:\\n.cfi_startproc\\n\
+subq $216, %rsp\\n.cfi_adjust_cfa_offset 216\\n\
+movq %rdi, 32(%rsp)\\nmovq %rsi, 40(%rsp)\\nmovq %rdx, 48(%rsp)\\nmovq %rcx, 56(%rsp)\\nmovq %r8, 64(%rsp)\\nmovq %r9, 72(%rsp)\\n\
+testb %al, %al\\nje 1f\\n\
+movaps %xmm0, 80(%rsp)\\nmovaps %xmm1, 96(%rsp)\\nmovaps %xmm2, 112(%rsp)\\nmovaps %xmm3, 128(%rsp)\\n\
+movaps %xmm4, 144(%rsp)\\nmovaps %xmm5, 160(%rsp)\\nmovaps %xmm6, 176(%rsp)\\nmovaps %xmm7, 192(%rsp)\\n1:\\n\
+movl $\\\\off, 8(%rsp)\\nmovl $48, 12(%rsp)\\nleaq 224(%rsp), %rax\\nmovq %rax, 16(%rsp)\\nleaq 32(%rsp), %rax\\nmovq %rax, 24(%rsp)\\n\
+leaq 8(%rsp), %\\\\reg\\ncall \\\\target@PLT\\naddq $216, %rsp\\n.cfi_adjust_cfa_offset -216\\nret\\n.cfi_endproc\\n.size \\\\name, .-\\\\name\\n.endm\\n\
+vastub2 PySys_WriteStdout, 8, rsi, PyLean_VaWriteStdout\\n\
+vastub2 PySys_WriteStderr, 8, rsi, PyLean_VaWriteStderr\\n\
+vastub2 PySys_FormatStdout, 8, rsi, PyLean_VaFormatStdout\\n\
+vastub2 PySys_FormatStderr, 8, rsi, PyLean_VaFormatStderr\\n\
+vastub2 PySys_Audit, 16, rdx, PyLean_VaAudit\\n\
+vastub2 PyOS_snprintf, 24, rcx, PyOS_vsnprintf\\n\
+.purgem vastub2\\n.endif\\n.popsection\\n\"); lean_box(0); })"]
+private opaque variadicPrim2 (u : Unit) : BaseIO Unit
+@[noinline] private def defineVariadic2 : BaseIO Unit := variadicPrim2 ()
+initialize defineVariadic2
+
+/-- Do `act` with the current exception put aside. -/
+def aside (act : M Unit) : BaseIO Unit := do
+  let run : BaseIO Unit := do
+    let old ← getErr
+    try act catch _ => pure ()
+    if let some e := old then setErr e
+  discard <| api 0 do run; return 0
+
+-- ============================================================
+-- `sys`
+-- ============================================================
+
+/-- Mirror of the module `sys`, kept for ever. -/
+initialize sysP : Cell USize ← mkCell 0
+def sysMirror : BaseIO USize := do
+  if (← sysP.get) == 0 then sysP.set (← toC (.module sysD))
+  sysP.get
+def nameTag (s : String) : UInt64 := s.hash ||| 1
+@[export PySys_GetObject] def sysGetObject (name : USize) : BaseIO USize := api 0 do
+  let n ← cstr name
+  match (← rdDict sysD).getStr? n with
+  | some v => lend (← sysMirror) (nameTag n) v
+  | none => return 0
+@[export PyLean_PySys_GetAttr] def sysGetAttr (_t name : USize) : BaseIO USize := api 0 do
+  let .str n := (← fromC name).prim | badCall
+  match (← rdDict sysD).getStr? n with
+  | some v => lend (← sysMirror) (nameTag n) v
+  | none => return 0
+@[export PySys_SetObject] def sysSetObject (name v : USize) : BaseIO USize := int0 do
+  let n ← cstr name
+  unlend (← sysMirror) (nameTag n)
+  if v == 0 then modDict sysD (·.erase (.str n))
+  else
+    let x ← fromC v
+    modDict sysD (·.setStr n x)
+@[export PyLean_PySys_GetSizeOf] def sysGetSizeOf (p : USize) : BaseIO USize := api (0 - 1) do
+  let .int n := (← callMeth (.module sysD) "getsizeof" #[← fromC p]).prim | badCall
+  return Ffi.usz n
+@[export PySys_GetXOptions] def sysGetXOptions : BaseIO USize := api 0 do
+  match (← rdDict sysD).getStr? "_xoptions" with
+  | some v => lend (← sysMirror) (nameTag "_xoptions") v
+  | none => return 0
+def sysAppend (list : String) (v : Value) : M Unit := do
+  if let some l := (← rdDict sysD).getStr? list then discard <| callMeth l "append" #[v]
+@[export PySys_ResetWarnOptions] def sysResetWarn : BaseIO Unit := discard <| api 0 do
+  if let some l := (← rdDict sysD).getStr? "warnoptions" then discard <| callMeth l "clear" #[]
+  return 0
+@[export PySys_AddWarnOptionUnicode] def sysAddWarnU (p : USize) : BaseIO Unit := discard <| api 0 do sysAppend "warnoptions" (← fromC p); return 0
+@[export PySys_AddWarnOption] def sysAddWarn (w : USize) : BaseIO Unit := discard <| api 0 do sysAppend "warnoptions" (.str (← wideAt w)); return 0
+@[export PySys_HasWarnOptions] def sysHasWarn : BaseIO UInt32 := do
+  match (← rdDict sysD).getStr? "warnoptions" with
+  | some (.list l) => return if (← (l.ref (Array Value)).get).isEmpty then 0 else 1
+  | _ => return 0
+@[export PySys_AddXOption] def sysAddX (w : USize) : BaseIO Unit := discard <| api 0 do
+  let s ← wideAt w
+  let (k, v) := match s.splitOn "=" with
+    | k :: r@(_ :: _) => (k, Value.str ("=".intercalate r))
+    | _ => (s, .bool true)
+  if let some d := (← rdDict sysD).getStr? "_xoptions" then discard <| callMeth d "__setitem__" #[.str k, v]
+  return 0
+@[export PySys_SetPath] def sysSetPath (w : USize) : BaseIO Unit := discard <| api 0 do
+  let l ← mkList (((← wideAt w).splitOn ":").toArray.map .str)
+  modDict sysD (·.setStr "path" l)
+  return 0
+@[export PySys_SetArgvEx] def sysSetArgvEx (n : UInt32) (v : USize) (update : UInt32) : BaseIO Unit := discard <| api 0 do
+  let mut a := #[]
+  for i in [0:n.toNat] do a := a.push (Value.str (← wideAt (← peek (v + i.toUSize * 8))))
+  if a.isEmpty then a := #[.str ""]
+  let l ← mkList a
+  modDict sysD (·.setStr "argv" l)
+  if update != 0 then
+    let .str f := a[0]! | return 0
+    let dir := if f.contains '/' then "/".intercalate (f.splitOn "/").dropLast else ""
+    if let some p := (← rdDict sysD).getStr? "path" then discard <| callMeth p "insert" #[.int 0, .str dir]
+  return 0
+@[export PySys_SetArgv] def sysSetArgv (n : UInt32) (v : USize) : BaseIO Unit := sysSetArgvEx n v 1
+
+private def writeSys (file : String) (fd : Int) (s : String) : M Unit := do
+  try
+    let f ← stdNow file
+    if f matches .none then raise "RuntimeError" "lost"
+    writeTo f s
+  catch _ => discard <| Ffi.c? "write" #[.i fd, .b s.toUTF8, .i s.utf8ByteSize]
+/-- Text of `printf`: 1000 bytes at most. -/
+private def cFormat (fmt va : USize) : BaseIO String := do
+  let b ← calloc 1001
+  let n := Ffi.int32 (Ffi.toI (← osVsnprintf b 1001 fmt va).toUSize)
+  let s ← cstr b
+  cfree b
+  return if n < 0 || n > 1000 then s ++ "... truncated" else s
+@[export PyLean_VaWriteStdout] def vaWriteStdout (fmt va : USize) : BaseIO Unit := aside do writeSys "stdout" 1 (← cFormat fmt va)
+@[export PyLean_VaWriteStderr] def vaWriteStderr (fmt va : USize) : BaseIO Unit := aside do writeSys "stderr" 2 (← cFormat fmt va)
+@[export PyLean_VaFormatStdout] def vaFormatStdout (fmt va : USize) : BaseIO Unit := aside do writeSys "stdout" 1 (← withVa va (fromFormat fmt ·))
+@[export PyLean_VaFormatStderr] def vaFormatStderr (fmt va : USize) : BaseIO Unit := aside do writeSys "stderr" 2 (← withVa va (fromFormat fmt ·))
+
+/-- Hooks of `PySys_AddAuditHook` with their data; they come before those of Python. -/
+initialize cHooks : Cell (Array (USize × USize)) ← mkCell #[]
+@[export PyLean_VaAudit] def vaAudit (event fmt va : USize) : BaseIO USize := do
+  if !(← audited.get) then return 0
+  int0 do
+    let args ← if fmt == 0 || (← peek8 fmt) == 0 then pure #[] else do
+      let v ← result (← buildValue fmt va false)
+      match v.prim with
+      | .tuple a => pure a
+      | _ => pure #[v]
+    audit (← cstr event) args
+@[export PySys_AddAuditHook] def sysAddAuditHook (f data : USize) : BaseIO USize := int0 do
+  try audit "sys.addaudithook" #[]
+  catch e => if ← isExc e "RuntimeError" then return else throw e
+  if (← cHooks.get).isEmpty then
+    let old ← tellHook.get
+    tellHook.set fun event args => do
+      let name ← cdup event
+      let t ← toC (.tuple args)
+      let mut bad := none
+      for (f, data) in ← cHooks.get do
+        if bad.isNone then
+          try discard <| status (← callC f name t data) catch e => bad := some e
+      cfree name
+      decRef t
+      if let some e := bad then throw e
+      old event args
+  cHooks.modify (·.push (f, data))
+  audited.set true
+
+-- ============================================================
+-- Exceptions shown
+-- ============================================================
+
+@[export PyErr_DisplayException] def errDisplayException (p : USize) : BaseIO Unit := aside do
+  let f ← stdNow "stderr"
+  if !(f matches .none) then showExc (← fromC p) f
+@[export PyErr_Display] def errDisplay (_tp v tb : USize) : BaseIO Unit := aside do
+  let e ← fromC v
+  if tb != 0 then if let .exc x := e.prim then
+    if (← rdExc x).tb matches .none then
+      let t ← fromC tb
+      modExc x ({ · with tb := t })
+  let f ← stdNow "stderr"
+  if !(f matches .none) then showExc e f
+
+/-- Functions of `Py_AtExit`, called last first. -/
+initialize atExits : Cell (Array USize) ← mkCell #[]
+@[export Py_AtExit] def pyAtExit (f : USize) : BaseIO UInt32 := do
+  if (← atExits.get).size ≥ 32 then return 0xFFFFFFFF
+  atExits.modify (·.push f)
+  return 0
+/-- Last thing before the end of the process: what C code asked for, and its buffered files. -/
+def cExit : BaseIO Unit := do
+  let fs ← atExits.get
+  atExits.set #[]
+  for f in fs.reverse do discard <| callRaw f
+  discard <| Ffi.c? "fflush" #[.i 0]
+initialize startHooks.modify (·.push do Ffi.endHook.set cExit)
+
+/-- End the process with this status, as at the end of the program. -/
+private def leave (n : UInt32) : M Unit := do
+  if let some t := (← rdDict sysModules).getStr? "threading" then
+    if let some g ← tryAttr t "_shutdown" then
+      try discard <| call g #[] catch e => (← unraisableHook.get) e "Exception ignored in: " g
+  runExitFns
+  for f in ["stdout", "stderr"] do
+    try discard <| callMeth (← stdNow f) "flush" #[] catch _ => pure ()
+  syncOut
+  cExit
+  discard <| Ffi.c? "_exit" #[.i n.toNat]
+@[export Py_Exit] def pyExit (n : UInt32) : BaseIO Unit := discard <| api 0 do leave n; return 0
+
+/-- `PyErr_Print` with an exception in hand. -/
+def printExc (e : Value) (setLast : Bool) : M Unit := do
+  if ← isExc e "SystemExit" then leave (← sysExitCode e)
+  let tb := (← tryAttr e "__traceback__").getD .none
+  if setLast then
+    modDict sysD fun d => (((d.setStr "last_exc" e).setStr "last_type" (typeOf e)).setStr "last_value" e).setStr "last_traceback" tb
+  let hook := (← rdDict sysD).getStr? "excepthook"
+  try audit "sys.excepthook" #[hook.getD .none, typeOf e, e, tb]
+  catch e2 =>
+    if ← isExc e2 "RuntimeError" then return
+    (← unraisableHook.get) e2 "Exception ignored in audit hook" .none
+  match hook with
+  | none =>
+    toStderr "sys.excepthook is missing\n"
+    showExc e (← stdNow "stderr")
+  | some h =>
+    try discard <| call h #[typeOf e, e, tb]
+    catch e2 =>
+      if ← isExc e2 "SystemExit" then leave (← sysExitCode e2)
+      toStderr "Error in sys.excepthook:\n"
+      showExc e2 (← stdNow "stderr")
+      toStderr "\nOriginal exception was:\n"
+      showExc e (← stdNow "stderr")
+@[export PyErr_PrintEx] def errPrintEx (setLast : UInt32) : BaseIO Unit := discard <| api 0 do
+  if let some e ← getErr then printExc e (setLast != 0)
+  return 0
+@[export PyErr_Print] def errPrint : BaseIO Unit := errPrintEx 1
+
+-- ============================================================
+-- Source text
+-- ============================================================
+
+/-- Compile bytes with the flags of a `PyCompilerFlags*`. `start`: `Py_single_input`, `Py_file_input`, `Py_eval_input`. -/
+def compileC (src : ByteArray) (file : Value) (start : UInt32) (flags : USize) (opt : UInt32) : M Value := do
+  let mode ← match start.toNat with
+    | 256 => pure "single" | 257 => pure "exec" | 258 => pure "eval" | 345 => pure "func_type"
+    | _ => badCall
+  let fl ← if flags == 0 then pure 0 else peek32 flags
+  let version ← if flags == 0 then pure 12 else peek32 (flags + 4)
+  let text ← if fl &&& 0x900 != 0 then decodeB src "utf-8" "strict" else pure (.bytes src)
+  let mut kw : Array (String × Value) := #[]
+  if fl &&& 0x400 != 0 then kw := kw.push ("_feature_version", .int version.toNat)
+  callKw (← getattr (.module builtinsD) "compile") #[text, file, .str mode, .int (fl &&& 0x1FE7600).toNat, .bool true, .int opt.toInt32.toInt] kw
+/-- Run code in these namespaces, and note the `from __future__` it had. -/
+def runC (code : Value) (g l flags : USize) : M Value := do
+  if flags != 0 then
+    let .int n := (← getattr code "co_flags").prim | badCall
+    poke32 flags ((← peek32 flags) ||| (n.toNat.toUInt32 &&& 0x1FE0000))
+  if g == 0 then raise "SystemError" "globals must be a real dict; try eval() with a mapping for locals"
+  call (← getattr (.module builtinsD) "eval") #[code, ← fromC g, ← if l == 0 then fromC g else fromC l]
+
+@[export Py_CompileStringObject] def compileStringObject (s file : USize) (start : UInt32) (flags : USize) (opt : UInt32) : BaseIO USize := obj do
+  compileC (← getBytes s (← strlen s)) (← fromC file) start flags opt
+@[export Py_CompileStringExFlags] def compileStringEx (s file : USize) (start : UInt32) (flags : USize) (opt : UInt32) : BaseIO USize := obj do
+  compileC (← getBytes s (← strlen s)) (.str (← cstr file)) start flags opt
+@[export Py_CompileString] def compileString (s file : USize) (start : UInt32) : BaseIO USize := compileStringEx s file start 0 0xFFFFFFFF
+@[export PyRun_StringFlags] def runString (s : USize) (start : UInt32) (g l flags : USize) : BaseIO USize := obj do
+  runC (← compileC (← getBytes s (← strlen s)) (.str "<string>") start flags 0xFFFFFFFF) g l flags
+@[export PyRun_String] def runString0 (s : USize) (start : UInt32) (g l : USize) : BaseIO USize := runString s start g l 0
+
+/-- The rest of a `FILE*`. -/
+partial def readFile (fp : USize) (close : Bool) : M ByteArray := do
+  let b ← calloc 65536
+  let rec go (acc : ByteArray) : M ByteArray := do
+    let n ← Ffi.blocking (Ffi.c "fread" #[.i b.toNat, .i 1, .i 65536, .i fp.toNat])
+    if n ≤ 0 then return acc
+    go (acc ++ (← getBytes b (Ffi.usz n)))
+  let r ← go ByteArray.empty
+  cfree b
+  let bad := (← Ffi.c "ferror" #[.i fp.toNat]) != 0
+  if close then discard <| Ffi.c "fclose" #[.i fp.toNat]
+  if bad then Ffi.osErr
+  return r
+@[export PyRun_FileExFlags] def runFileEx (fp file : USize) (start : UInt32) (g l : USize) (close : UInt32) (flags : USize) : BaseIO USize := obj do
+  let src ← readFile fp (close != 0)
+  runC (← compileC src (.str (← cstr file)) start flags 0xFFFFFFFF) g l flags
+@[export PyRun_FileEx] def runFileE (fp file : USize) (start : UInt32) (g l : USize) (close : UInt32) : BaseIO USize := runFileEx fp file start g l close 0
+@[export PyRun_FileFlags] def runFileF (fp file : USize) (start : UInt32) (g l flags : USize) : BaseIO USize := runFileEx fp file start g l 0 flags
+@[export PyRun_File] def runFile (fp file : USize) (start : UInt32) (g l : USize) : BaseIO USize := runFileEx fp file start g l 0 0
+
+/-- Run source in `__main__`; an exception is shown and gives -1. -/
+def simple (src : M ByteArray) (file : String) (flags : USize) (setFile : Bool) : BaseIO USize := api (0 - 1) do
+  let d ← match (← rdDict sysModules).getStr? "__main__" with
+    | some (.module d) => pure d
+    | _ => raise "RuntimeError" "lost __main__"
+  try
+    let own := setFile && ((← rdDict d).getStr? "__file__").isNone
+    if own then modDict d fun x => (x.setStr "__file__" (.str file)).setStr "__cached__" .none
+    let g ← toC (.dict d)
+    try discard <| runC (← compileC (← src) (.str file) 257 flags 0xFFFFFFFF) g g flags
+    finally
+      decRef g
+      if own then modDict d fun x => (x.erase (.str "__file__")).erase (.str "__cached__")
+    return 0
+  catch e =>
+    printExc e true
+    return 0 - 1
+@[export PyRun_SimpleStringFlags] def runSimpleString (s flags : USize) : BaseIO USize := simple (do getBytes s (← strlen s)) "<string>" flags false
+@[export PyRun_SimpleString] def runSimpleString0 (s : USize) : BaseIO USize := runSimpleString s 0
+@[export PyRun_SimpleFileExFlags] def runSimpleFileEx (fp file : USize) (close : UInt32) (flags : USize) : BaseIO USize := do
+  let f ← cstr file
+  if f.endsWith ".pyc" then
+    return ← api (0 - 1) do printExc (← mkExc (excT "NotImplementedError") #[.str "PyRun_SimpleFile() of a .pyc file"]) true; return 0 - 1
+  simple (readFile fp (close != 0)) f flags true
+@[export PyRun_SimpleFileEx] def runSimpleFileE (fp file : USize) (close : UInt32) : BaseIO USize := runSimpleFileEx fp file close 0
+@[export PyRun_SimpleFile] def runSimpleFile (fp file : USize) : BaseIO USize := runSimpleFileEx fp file 0 0
+
+@[export Py_FdIsInteractive] def fdIsInteractive (fp name : USize) : BaseIO UInt32 := do
+  let fd := (← Ffi.c? "fileno" #[.i fp.toNat]).getD (-1)
+  if (← Ffi.c? "isatty" #[.i (Ffi.int32 fd)]).getD 0 == 1 then return 1
+  if !(← config.get).interactive then return 0
+  if name == 0 then return 1
+  let n ← cstr name
+  return if n == "<stdin>" || n == "???" then 1 else 0
+private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 - 1) do
+  try
+    if (← Ffi.c "fileno" #[.i fp.toNat]) != 0 then raise "NotImplementedError" s!"interactive session read from {← cstr file}"
+    discard <| callMeth (← importModule "_repl") "main" #[.bool false]
+  catch e => printExc e true; return 0 - 1
+  if close != 0 then discard <| Ffi.c "fclose" #[.i fp.toNat]
+  return 0
+@[export PyRun_InteractiveLoopFlags] def interactiveLoopF (fp file _flags : USize) : BaseIO USize := session fp file 0
+@[export PyRun_InteractiveLoop] def interactiveLoop (fp file : USize) : BaseIO USize := session fp file 0
+@[export PyRun_AnyFileExFlags] def runAnyEx (fp file : USize) (close : UInt32) (flags : USize) : BaseIO USize := do
+  if (← fdIsInteractive fp file) != 0 then session fp file close
+  else runSimpleFileEx fp file close flags
+@[export PyRun_AnyFileEx] def runAnyE (fp file : USize) (close : UInt32) : BaseIO USize := runAnyEx fp file close 0
+@[export PyRun_AnyFileFlags] def runAnyF (fp file flags : USize) : BaseIO USize := runAnyEx fp file 0 flags
+@[export PyRun_AnyFile] def runAny (fp file : USize) : BaseIO USize := runAnyEx fp file 0 0
+
+/-- A line of `input` with its end, empty at the end of the file, 0 with an exception; to be freed with `PyMem_RawFree`. -/
+@[export PyOS_Readline] def osReadline (input output prompt : USize) : BaseIO USize := leaf 0 do
+  if prompt != 0 then
+    discard <| Ffi.c "fflush" #[.i output.toNat]
+    writeErr (← cstr prompt)
+  let cells ← calloc 16
+  let n ← Ffi.blocking (Ffi.c "getline" #[.i cells.toNat, .i (cells + 8).toNat, .i input.toNat])
+  let line ← peek cells
+  cfree cells
+  if n ≤ 0 then
+    cfree line
+    discard <| Ffi.c "clearerr" #[.i input.toNat]
+    (← Ffi.signalHook.get)
+    return ← rawCalloc 1 1
+  return line
+
+-- ============================================================
+-- Life of the interpreter
+-- ============================================================
+
+@[export Py_IsInitialized] def isInitialized : BaseIO UInt32 := return 1
+@[export PyLean_Py_IsCoreInitialized] def isCoreInitialized : BaseIO UInt32 := return 1
+@[export PyLean_Py_IsFinalizing] def isFinalizing : BaseIO UInt32 := return if ← Ffi.finalizing.get then 1 else 0
+@[export PyLean_Py_IsInterpreterFinalizing] def isInterpFinalizing (_i : USize) : BaseIO UInt32 := isFinalizing
+@[export Py_Initialize] def pyInitialize : BaseIO Unit := return ()
+@[export Py_InitializeEx] def pyInitializeEx (_n : UInt32) : BaseIO Unit := return ()
+-- one interpreter only: this is how the creation of another fails
+@[export Py_NewInterpreter] def newInterpreter : BaseIO USize := return 0
+/-- `PyStatus` is written at the address given first. -/
+@[export Py_NewInterpreterFromConfig] def newInterpreterFrom (st t _config : USize) : BaseIO USize := do
+  poke t 0
+  poke st 1
+  poke (st + 8) (← constStr "newinterp" "Py_NewInterpreterFromConfig")
+  poke (st + 16) (← constStr "nointerp" "sub-interpreters are not supported")
+  poke (st + 24) 0
+  return st
+where
+  constStr (_k s : String) : BaseIO USize := cdup s
+
+/-- Texts given to C for ever. -/
+initialize texts : Cell (Std.HashMap String USize) ← mkCell {}
+def forEver (key : String) (make : BaseIO USize) : BaseIO USize := do
+  if let some p := (← texts.get)[key]? then return p
+  let p ← make
+  texts.modify (·.insert key p)
+  return p
+def sysText (n : String) : BaseIO String := return match (← rdDict sysD).getStr? n with | some (.str s) => s | _ => ""
+@[export Py_GetVersion] def getVersion : BaseIO USize := forEver "version" do cdup (← sysText "version")
+@[export Py_GetPlatform] def getPlatform : BaseIO USize := forEver "platform" do cdup (← sysText "platform")
+@[export Py_GetCopyright] def getCopyright : BaseIO USize := forEver "copyright" do cdup (← sysText "copyright")
+@[export Py_GetCompiler] def getCompiler : BaseIO USize := forEver "compiler" do cdup s!"[LeanPython, Lean {Lean.versionString}]"
+@[export Py_GetBuildInfo] def getBuildInfo : BaseIO USize := forEver "build" do cdup "main, Jan  1 2026, 00:00:00"
+@[export PyLean_Py_gitidentifier] def gitIdentifier : BaseIO USize := forEver "git" do cdup "main"
+@[export PyLean_Py_gitversion] def gitVersion : BaseIO USize := forEver "gitv" do cdup ""
+@[export Py_GetProgramName] def getProgramName : BaseIO USize := forEver "w-name" do wideDup (← sysText "executable")
+@[export Py_GetProgramFullPath] def getProgramFull : BaseIO USize := getProgramName
+@[export Py_GetPrefix] def getPrefix : BaseIO USize := forEver "w-prefix" do wideDup (← sysText "prefix")
+@[export Py_GetExecPrefix] def getExecPrefix : BaseIO USize := forEver "w-exec" do wideDup (← sysText "exec_prefix")
+@[export Py_GetPythonHome] def getHome : BaseIO USize := do
+  if (← config.get).ignoreEnv then return 0
+  match ← IO.getEnv "PYTHONHOME" with
+  | none | some "" => return 0
+  | some h => forEver "w-home" (wideDup h)
+@[export Py_GetPath] def getPath : BaseIO USize := forEver "w-path" do
+  let ps ← match (← rdDict sysD).getStr? "path" with
+    | some (.list l) => (l.ref (Array Value)).get
+    | _ => pure #[]
+  wideDup (":".intercalate (ps.filterMap fun v => match v with | .str s => some s | _ => none).toList)
+
+-- ============================================================
+-- Fork
+-- ============================================================
+
+private def forkCalls (fs : Array Value) : M Unit := do
+  for f in fs do
+    try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
+@[export PyOS_BeforeFork] def beforeFork : BaseIO Unit := discard <| api 0 do forkCalls (← forkHooks.get).1.reverse; return 0
+@[export PyOS_AfterFork_Parent] def afterForkParent : BaseIO Unit := discard <| api 0 do forkCalls (← forkHooks.get).2.1; return 0
+@[export PyOS_AfterFork_Child] def afterForkInChild : BaseIO Unit := do
+  (← afterForkChild.get)
+  discard <| api 0 do forkCalls (← forkHooks.get).2.2; return 0
+@[export PyOS_AfterFork] def afterFork : BaseIO Unit := afterForkInChild
+
+-- ============================================================
+-- Parts of `UnicodeEncodeError`, `UnicodeDecodeError`, `UnicodeTranslateError`
+-- ============================================================
+
+private def part (p : USize) (n : String) : M Value := do getattr (← fromC p) n
+private def setPart (p : USize) (n : String) (v : Value) : BaseIO USize := int0 do setattr (← fromC p) n v
+private def objPart (p : USize) (bytes : Bool) : M Value := do
+  let v ← part p "object"
+  match v.prim, bytes with
+  | .bytes _, true | .str _, false => return v
+  | _, _ => typeError s!"object attribute must be {if bytes then "bytes" else "unicode"}"
+/-- `start` and `end` kept inside the object, as the functions of C do. -/
+private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
+  let size := match (← objPart p bytes).prim with | .bytes b => b.size | .str s => s.length | _ => 0
+  let .int n := (← part p (if last then "end" else "start")).prim | badCall
+  let n := if last then (if n < 1 then 1 else n) else (if n < 0 then 0 else n)
+  let n := if last then (if n > size then (size : Int) else n) else (if n ≥ size then (size : Int) - 1 else n)
+  poke out (Ffi.usz n)
+@[export PyUnicodeDecodeError_Create] def decodeErrorCreate (enc b n s e reason : USize) : BaseIO USize := obj do
+  mkExc (excT "UnicodeDecodeError") #[← utf8At enc, .bytes (← getBytes b n), .int (Ffi.toI s), .int (Ffi.toI e), ← utf8At reason]
+@[export PyUnicodeEncodeError_GetEncoding] def encodeErrorEnc (p : USize) : BaseIO USize := obj (part p "encoding")
+@[export PyUnicodeDecodeError_GetEncoding] def decodeErrorEnc (p : USize) : BaseIO USize := obj (part p "encoding")
+@[export PyUnicodeEncodeError_GetObject] def encodeErrorObj (p : USize) : BaseIO USize := obj (objPart p false)
+@[export PyUnicodeDecodeError_GetObject] def decodeErrorObj (p : USize) : BaseIO USize := obj (objPart p true)
+@[export PyUnicodeTranslateError_GetObject] def translateErrorObj (p : USize) : BaseIO USize := obj (objPart p false)
+@[export PyUnicodeEncodeError_GetReason] def encodeErrorReason (p : USize) : BaseIO USize := obj (part p "reason")
+@[export PyUnicodeDecodeError_GetReason] def decodeErrorReason (p : USize) : BaseIO USize := obj (part p "reason")
+@[export PyUnicodeTranslateError_GetReason] def translateErrorReason (p : USize) : BaseIO USize := obj (part p "reason")
+@[export PyUnicodeEncodeError_GetStart] def encodeErrorStart (p out : USize) : BaseIO USize := edge p out false false
+@[export PyUnicodeDecodeError_GetStart] def decodeErrorStart (p out : USize) : BaseIO USize := edge p out true false
+@[export PyUnicodeTranslateError_GetStart] def translateErrorStart (p out : USize) : BaseIO USize := edge p out false false
+@[export PyUnicodeEncodeError_GetEnd] def encodeErrorEnd (p out : USize) : BaseIO USize := edge p out false true
+@[export PyUnicodeDecodeError_GetEnd] def decodeErrorEnd (p out : USize) : BaseIO USize := edge p out true true
+@[export PyUnicodeTranslateError_GetEnd] def translateErrorEnd (p out : USize) : BaseIO USize := edge p out false true
+@[export PyUnicodeEncodeError_SetStart] def encodeErrorSetStart (p n : USize) : BaseIO USize := setPart p "start" (.int (Ffi.toI n))
+@[export PyUnicodeDecodeError_SetStart] def decodeErrorSetStart (p n : USize) : BaseIO USize := setPart p "start" (.int (Ffi.toI n))
+@[export PyUnicodeTranslateError_SetStart] def translateErrorSetStart (p n : USize) : BaseIO USize := setPart p "start" (.int (Ffi.toI n))
+@[export PyUnicodeEncodeError_SetEnd] def encodeErrorSetEnd (p n : USize) : BaseIO USize := setPart p "end" (.int (Ffi.toI n))
+@[export PyUnicodeDecodeError_SetEnd] def decodeErrorSetEnd (p n : USize) : BaseIO USize := setPart p "end" (.int (Ffi.toI n))
+@[export PyUnicodeTranslateError_SetEnd] def translateErrorSetEnd (p n : USize) : BaseIO USize := setPart p "end" (.int (Ffi.toI n))
+@[export PyUnicodeEncodeError_SetReason] def encodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
+@[export PyUnicodeDecodeError_SetReason] def decodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
+@[export PyUnicodeTranslateError_SetReason] def translateErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
+
+underscored runNames "_PySys_GetAttr _PySys_GetSizeOf _Py_IsCoreInitialized _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
+
+end LeanPython.VM.Capi

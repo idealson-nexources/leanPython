@@ -1,0 +1,83 @@
+/- C API: capsules (`Objects/capsule.c`). A capsule is an object of C, whatever made it. -/
+import LeanPython.VM.Capi.Mem
+import LeanPython.VM.Lib.Ctypes
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek)
+open CtypesMod (capsuleT)
+
+def capPointer : USize := 16
+def capName : USize := 24
+def capContext : USize := 32
+def capDestructor : USize := 40
+
+@[export PyLean_capsule_free] def capsuleFree (p : USize) : BaseIO Unit := do
+  let d ← peek (p + capDestructor)
+  if d != 0 then discard <| callRaw d p
+  objFree p
+
+def newCapsule (pointer name destructor : USize) : M USize := do
+  if pointer == 0 then valueError "PyCapsule_New called with null pointer"
+  let p ← objNew (← symAddr "PyCapsule_Type")
+  poke (p + capPointer) pointer
+  poke (p + capName) name
+  poke (p + capDestructor) destructor
+  return p
+@[export PyCapsule_New] def capsuleNew (pointer name destructor : USize) : BaseIO USize := leaf 0 (newCapsule pointer name destructor)
+
+def isCapsule (p : USize) : BaseIO Bool := do
+  if p == 0 then return false
+  return (← tyOf p) == (← symAddr "PyCapsule_Type") && (← peek (p + capPointer)) != 0
+/-- The two names are equal texts, or both absent. -/
+def sameName (a b : USize) : BaseIO Bool := do
+  if a == 0 || b == 0 then return a == b
+  return (← cstr a) == (← cstr b)
+def legal (p : USize) (what : String) : M Unit := do
+  if !(← isCapsule p) then valueError s!"{what} called with invalid PyCapsule object"
+
+@[export PyCapsule_IsValid] def capsuleIsValid (p name : USize) : BaseIO UInt32 := do
+  return if (← isCapsule p) && (← sameName (← peek (p + capName)) name) then 1 else 0
+@[export PyCapsule_GetPointer] def capsulePointer (p name : USize) : BaseIO USize := leaf 0 do
+  legal p "PyCapsule_GetPointer"
+  if !(← sameName (← peek (p + capName)) name) then valueError "PyCapsule_GetPointer called with incorrect name"
+  peek (p + capPointer)
+@[export PyCapsule_GetName] def capsuleGetName (p : USize) : BaseIO USize := leaf 0 do legal p "PyCapsule_GetName"; peek (p + capName)
+@[export PyCapsule_GetDestructor] def capsuleGetDestructor (p : USize) : BaseIO USize := leaf 0 do legal p "PyCapsule_GetDestructor"; peek (p + capDestructor)
+@[export PyCapsule_GetContext] def capsuleGetContext (p : USize) : BaseIO USize := leaf 0 do legal p "PyCapsule_GetContext"; peek (p + capContext)
+@[export PyCapsule_SetPointer] def capsuleSetPointer (p x : USize) : BaseIO USize := leaf (0 - 1) do
+  if x == 0 then valueError "PyCapsule_SetPointer called with null pointer"
+  legal p "PyCapsule_SetPointer"
+  poke (p + capPointer) x
+  return 0
+@[export PyCapsule_SetName] def capsuleSetName (p x : USize) : BaseIO USize := leaf (0 - 1) do legal p "PyCapsule_SetName"; poke (p + capName) x; return 0
+@[export PyCapsule_SetDestructor] def capsuleSetDestructor (p x : USize) : BaseIO USize := leaf (0 - 1) do
+  legal p "PyCapsule_SetDestructor"; poke (p + capDestructor) x; return 0
+@[export PyCapsule_SetContext] def capsuleSetContext (p x : USize) : BaseIO USize := leaf (0 - 1) do legal p "PyCapsule_SetContext"; poke (p + capContext) x; return 0
+
+@[export PyCapsule_Import] def capsuleImport (name : USize) (_noBlock : UInt32) : BaseIO USize := api 0 do
+  let full ← cstr name
+  let first :: rest := full.splitOn "." | return 0
+  let mut o ← importModule first
+  for part in rest do o ← getattr o part
+  let p ← toC o
+  -- the module keeps it
+  decRef p
+  if !(← isCapsule p) || !(← sameName (← peek (p + capName)) name) then raise "AttributeError" s!"PyCapsule_Import \"{full}\" is not valid"
+  peek (p + capPointer)
+
+/-- Capsules are not mirrors: their class is given back to C. -/
+initialize startHooks.modify (·.push do
+  let ty ← symAddr "PyCapsule_Type"
+  poke (ty + Off.ty.tp_flags) ((← flagsOf ty) &&& ~~~fMirror)
+  poke (ty + Off.ty.tp_basicsize) 48
+  poke (ty + Off.ty.tp_dealloc) (← symAddr "PyLean_capsule_free")
+  poke (ty + Off.ty.tp_free) (← symAddr "PyObject_Free")
+  regS capsuleT "__repr__" "" fun v _ => do
+    let p ← nativeOf v
+    if p == 0 then badCall
+    let n ← peek (p + capName)
+    let n ← if n == 0 then pure "NULL" else return .str s!"<capsule object \"{← cstr n}\" at 0x{hexPad p.toNat 12}>"
+    return .str s!"<capsule object {n} at 0x{hexPad p.toNat 12}>")
+
+end LeanPython.VM.Capi

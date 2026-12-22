@@ -1,0 +1,148 @@
+/- C API: the part of the collector that looks at objects of C (see `VM/Gc.lean`). `tp_traverse` runs before the search, which only reads the
+graph made here. Nodes: the objects that C tracks, and the mirrors met on the way. What is not recognised counts as held from elsewhere. -/
+import LeanPython.VM.Capi.Mem
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek)
+
+/-- Growing arrays of words: [number, room, address]. -/
+@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; if (v_[0] == v_[1]) { v_[1] = v_[1] ? 2 * v_[1] : 1024; v_[2] = (size_t)realloc((void*)v_[2], 8 * v_[1]); } \
+  ((size_t*)v_[2])[v_[0]++] = #2; lean_box(0); })"]
+private opaque pushPrim (v x : USize) : BaseIO Unit
+@[noinline] private def pushWord (v x : USize) : BaseIO Unit := pushPrim v x
+/-- `visitproc`: note the object. -/
+@[export PyLean_gc_visit] def gcVisit (q arg : USize) : BaseIO UInt32 := do
+  if q != 0 then pushWord arg q
+  return 0
+@[extern c inline "({ extern uint32_t PyLean_gc_visit(size_t, size_t); (size_t)PyLean_gc_visit; })"] private opaque visitPrim (u : Unit) : USize
+@[noinline] private def visitProc : USize := visitPrim ()
+@[extern c inline "((size_t)lean_get_external_class(#1))"] private opaque classOf (g : @& Guard) : BaseIO USize
+
+private def nodeSize : USize := 56
+
+/-- References that a mirror owns, but for that to its type. -/
+private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
+  let each (at_ n : USize) : BaseIO Unit := do
+    for i in [0:n.toNat] do
+      let q ← peek (at_ + i.toUSize * 8)
+      if q != 0 then pushWord out q
+  let word ← peek (wordAt p)
+  if fl &&& fTuple != 0 then each (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))
+  else if fl &&& fList != 0 then each (← peek (p + Off.list.ob_item)) (← peek (p + Off.var.ob_size))
+  else if word != 0 then for o in ownedFields fl (← getV word) do each (p + o) 1
+  -- items lent
+  let e ← peek (extraAt p)
+  if e != 0 then for (_, q) in (← ((← getU e).ref Extra).get).lent do if !neg32 (← peek q) then pushWord out q
+/-- Lean objects that a node owns. -/
+private def leanRefs (p fl out : USize) : BaseIO Unit := do
+  let own (w : USize) : BaseIO Unit := do if w != 0 && w &&& 1 == 0 then pushWord out w
+  if fl &&& fMirror != 0 then
+    own (← peek (wordAt p))
+    if fl &&& fList != 0 then
+      let n ← nodeOf p
+      if n != 0 then own (← peek (n + 24))
+  else
+    own (← peek (wordAt p))
+    if fl &&& fAttrs != 0 then own (← peek (extraAt p))
+
+/-- See `Gc.CWorld.graph`. -/
+partial def graphOf (held : Array USize) : BaseIO USize := do
+  if (← peek (nextAt gcHead)) == 0 then return 0
+  let nodes ← calloc 24
+  let edges ← calloc 24
+  let addNode (p refs native waits : USize) : BaseIO USize := do
+    let i := (← peek nodes) / 7
+    for w in [p, refs, 0, 0, 0, native, waits] do pushWord nodes w
+    poke (workAt p) (((← peek (workAt p)) &&& doneBit) ||| i)
+    return i
+  let refsOf (p : USize) : BaseIO USize := do
+    let n ← peek p
+    -- one that is being freed is left alone
+    return if n == 0 || neg32 n then (1 : USize) <<< 40 else n
+  let mut p ← peek (nextAt gcHead)
+  while p != 0 do
+    let waits := (← peek ((← tyOf p) + Off.ty.tp_finalize)) != 0 && (← peek (workAt p)) &&& doneBit == 0
+    discard <| addNode p (← refsOf p) 1 (if waits then 1 else 0)
+    p ← peek (nextAt p)
+  let nodeAt (i : USize) : BaseIO USize := return (← peek (nodes + 16)) + nodeSize * i
+  let lookup (q : USize) : BaseIO (Option USize) := do
+    let i := (← peek (workAt q)) &&& ~~~doneBit
+    if i < (← peek nodes) / 7 then if (← peek (← nodeAt i)) == q then return some i
+    return none
+  let less (i : USize) : BaseIO Unit := do
+    let n ← nodeAt i
+    poke (n + 8) ((← peek (n + 8)) - 1)
+  for q in held do if let some i ← lookup q then less i
+  let rec go (i : USize) : BaseIO Unit := do
+    if i < (← peek nodes) / 7 then
+      let p ← peek (← nodeAt i)
+      let ty ← tyOf p
+      let fl ← flagsOf ty
+      let first ← peek edges
+      if fl &&& fMirror != 0 then mirrorRefs p fl edges
+      else
+        let f ← peek (ty + Off.ty.tp_traverse)
+        if f != 0 then discard <| callRaw f p visitProc edges
+      let stop ← peek edges
+      -- objects become numbers of nodes
+      let rec name (k : USize) : BaseIO Unit := do
+        if k < stop then
+          let q ← peek ((← peek (edges + 16)) + 8 * k)
+          let e ← do
+            if neg32 (← peek q) then pure 0 else
+            let fl ← flagsOf (← tyOf q)
+            if fl &&& fType != 0 then pure 0
+            else if fl &&& (fMirror ||| 0x4000) == 0 then pure 0
+            else match ← lookup q with
+              | some j => less j; pure (2 * j + 1)
+              | none =>
+                if fl &&& fMirror == 0 then pure 0 else
+                let j ← addNode q ((← refsOf q) - 1) 0 0
+                pure (2 * j + 1)
+          poke ((← peek (edges + 16)) + 8 * k) e
+          name (k + 1)
+      name first
+      leanRefs p fl edges
+      let n ← nodeAt i
+      poke (n + 16) first
+      poke (n + 24) (← peek edges)
+      go (i + 1)
+  go 0
+  let g ← calloc 24
+  poke g ((← peek nodes) / 7)
+  poke (g + 8) (← peek (nodes + 16))
+  poke (g + 16) (← peek (edges + 16))
+  cfree nodes
+  cfree edges
+  return g
+
+/-- Clear one object, with an exception that it would leave shown. -/
+private def clearC (p : USize) : BaseIO Unit := do
+  let f ← peek ((← tyOf p) + Off.ty.tp_clear)
+  if f != 0 then
+    discard <| callRaw f p
+    if let some e ← getErr then
+      let c ← match ← (clsOf (← tyOf p)).toBaseIO with | .ok c => pure c | .error _ => pure Value.none
+      (← unraisableHook.get) e "Exception ignored in tp_clear of " c
+/-- An exception that is set stays set, and lists are up to date on both sides. -/
+private def around (act : BaseIO Unit) : BaseIO Unit := do
+  let old ← getErr
+  syncOut
+  act
+  if let some e ← getErr then (← unraisableHook.get) e "Exception ignored in: " .none
+  discard <| syncIn.toBaseIO
+  if let some e := old then setErr e
+
+initialize startHooks.modify (·.push do
+  let g ← mkRef noneC (← mkU ())
+  Gc.cWorld.set <| some {
+    refs := ← classOf g
+    graph := graphOf
+    free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
+    hold := incRef
+    finalize := fun p => around (callFinalizer p)
+    clear := fun p => around (clearC p)
+    release := fun p => around (decRef p) })
+
+end LeanPython.VM.Capi

@@ -801,6 +801,8 @@ structure WeakData where
   hash : Option UInt64 := none
   /-- A plain `ref` (1) or proxy (2) without callback, shared by all who ask for one. -/
   basic : Nat := 0
+  /-- Address of the object when it is one of C, whose proxies come and go. -/
+  native : USize := 0
 instance : Inhabited WeakData := ⟨{}⟩
 
 structure DescData where
