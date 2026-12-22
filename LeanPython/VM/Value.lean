@@ -816,6 +816,8 @@ structure DescData where
   /-- `unbound` deletes. -/
   set : Option (Value → Value → M Unit) := none
   doc : Value := .none
+  /-- Address of the `PyMemberDef` or `PyGetSetDef` of C. -/
+  cdef : USize := 0
 instance : Inhabited DescData := ⟨{ name := "", owner := .none }⟩
 
 /-- Native function. -/

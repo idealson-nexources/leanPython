@@ -764,6 +764,8 @@ def subsOf (r : U) : BaseIO (Array U) := do
 initialize classChanged : Cell (Option (Value → String → BaseIO Unit)) ← mkCell none
 /-- Makes the instances of the classes with C code in their bases, given the class and its payload. -/
 initialize nativeNew : Cell (Value → Value → BaseIO (Option Value)) ← mkCell fun _ _ => pure none
+/-- Text and signature of a definition in C, whose text may change: name, address of the pointer to the text. -/
+initialize cdefDoc : Cell (String → USize → BaseIO (Value × Value)) ← mkCell fun _ _ => pure (.none, .none)
 /-- What the type in C memory of a class says of `__flags__`, `__basicsize__`…, for classes with C code in their bases. -/
 initialize nativeAttr : Cell (String → Value → M (Option Value)) ← mkCell fun _ _ => pure none
 

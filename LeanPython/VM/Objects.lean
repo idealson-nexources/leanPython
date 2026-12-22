@@ -694,8 +694,14 @@ def initFuncs : BaseIO Unit := do
       | .str m, _ => return m ++ "." ++ n
       | _, .none => return "builtins." ++ n
       | _, s => return (← docKey (typeOf s)) ++ "." ++ n
-    regGet t "__doc__" fun v => do match (← nf v).2.2.1.doc with | .unbound => return docOf (← key v) | d => return d
-    regGet t "__text_signature__" fun v => do match (← nf v).2.2.1.sig with | .unbound => return sigOf (← key v) | s => return s
+    regGet t "__doc__" fun v => do
+     let (n, _, f, _) ← nf v
+     if f.cdef != 0 then return (← (← cdefDoc.get) n (f.cdef + 24)).1
+     match f.doc with | .unbound => return docOf (← key v) | d => return d
+    regGet t "__text_signature__" fun v => do
+     let (n, _, f, _) ← nf v
+     if f.cdef != 0 then return (← (← cdefDoc.get) n (f.cdef + 24)).2
+     match f.sig with | .unbound => return sigOf (← key v) | s => return s
   for t in [mdescT, wdescT, cdescT, mwrapT] do regGet t "__objclass__" fun v => return (← nf v).2.2.1.owner
   regGet biT "__module__" (fun v => return match (← nf v).2.2.1.owner with | .unbound | .cls _ => .none | m => m) (some fun v x => do
     let .bi _ 0 u := v | attrError "__module__"
@@ -740,6 +746,7 @@ def initFuncs : BaseIO Unit := do
     regGet t "__objclass__" fun v => return (← dd v).owner
     regGet t "__doc__" fun v => do
       let d ← dd v
+      if d.cdef != 0 then return (← (← cdefDoc.get) "" (d.cdef + (if t.is memberT then 32 else 24))).1
       match d.doc, d.owner with
       | .none, .cls r => if (← rdCls r).builtin then return docOf ((← docKey d.owner) ++ "." ++ d.name) else return .none
       | x, _ => return x

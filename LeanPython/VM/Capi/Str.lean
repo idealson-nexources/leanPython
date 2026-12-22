@@ -204,6 +204,8 @@ def intern (s : String) : BaseIO USize := do
   incRef p
   let st ← peek32 (p + Off.ascii.state)
   poke32 (p + Off.ascii.state) ((st &&& 0xFFFFFFFC) ||| 1)
+  -- Cython reads it there
+  if let .ok h ← (hashV (.str s)).toBaseIO then poke (p + Off.ascii.hash) h.toUSize
   interned.modify (·.insert s p)
   return p
 @[export PyUnicode_InternFromString] def internFrom (p : USize) : BaseIO USize := leaf 0 do
@@ -290,7 +292,7 @@ def encCharmap (o map e : USize) : BaseIO USize := obj do
   let .tuple a ← codecCall "charmap_encode" #[.str (← textOnly o), .str (← errorsOf e), ← codecMap map] | badCall
   return a[0]!
 @[export PyLean_PyUnicode_EncodeCharmap] def encCharmapE (o map e : USize) : BaseIO USize := encCharmap o map e
-@[export PyUnicode_AsCharmapString] def asCharmap (o map : USize) : BaseIO USize := if o == 0 || map == 0 then leaf 0 badCall else encCharmap o map 0
+@[export PyUnicode_AsCharmapString] def asCharmap (o map : USize) : BaseIO USize := if o == 0 || map == 0 then leaf 0 (typeError "bad argument type for built-in operation") else encCharmap o map 0
 @[export PyUnicode_BuildEncodingMap] def buildMap (o : USize) : BaseIO USize := obj do codecCall "charmap_build" #[← fromC o]
 /-- The older functions, which take any object that a codec gives. -/
 def anyCodec (f : String) (o enc e : USize) : BaseIO USize := obj do

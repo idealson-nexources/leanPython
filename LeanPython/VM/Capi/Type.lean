@@ -35,7 +35,7 @@ def plainSlots : Array (USize × USize) :=
 /-- `PyType_IsSubtype` -/
 def isSub (a b : USize) : M Bool := do
   if a == b then return true
-  if (← peek (a + ty.tp_cache)) != 0 && (← peek (b + ty.tp_cache)) != 0 then return ← isSubclassRaw (← clsOf a) (← clsOf b)
+  if (← tyHas a fReady) && (← tyHas b fReady) then return ← isSubclassRaw (← clsOf a) (← clsOf b)
   let mut x ← peek (a + ty.tp_base)
   while x != 0 do
     if x == b then return true
@@ -204,10 +204,15 @@ partial def ready (t : USize) : M Unit := do
       cd := { cd with hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
                       hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak, nslots := max cd.nslots bd.nslots
                       seqMap := if cd.seqMap == 0 then bd.seqMap else cd.seqMap }
-    let r ← mkU cd
+    let r ← match ← get ty.tp_cache with
+      | 0 => mkU cd
+      | w => match ← getV w with
+        | .cls r => (r.ref ClassData).set cd; pure r
+        | _ => mkU cd
     let c := Value.cls r
-    mirrorSet r.raw t
-    put ty.tp_cache (← ownV c)
+    if (← get ty.tp_cache) == 0 then
+      mirrorSet r.raw t
+      put ty.tp_cache (← ownV c)
     if (← get ty.tp_dict) == 0 then put ty.tp_dict (← toC (.dict ns))
     let std ← c3 (mros ++ [bases.toList])
     let mro ← match ← customMro c (← typeOfM c) with

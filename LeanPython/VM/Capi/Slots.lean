@@ -317,16 +317,17 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
     if !(r matches .none) then typeError s!"__init__() should return None, not '{← typeName r}'"
   | "tp_new" => some fun t args kw _ _ => obj do
     let c ← fromC t
-    match own with
-    | some o =>
-      let some f ← find c "__new__" | typeError s!"cannot create '{← clsName o}' instances"
-      let g ← match f with | .func _ | .bi .. => pure f | _ => bind f .unbound c
-      let (a, k) := (← tup args, ← kwOf kw)
-      newFromC.set true
-      let r ← (callKw g (#[c] ++ a) k).toBaseIO
-      newFromC.set false
-      match r with | .ok r => return r | .error e => throw e
-    | none => callKw (← getattr c "__new__") (#[c] ++ (← tup args)) (← kwOf kw)
+    let g ← match own with
+      | some o =>
+        let some f ← find c "__new__" | typeError s!"cannot create '{← clsName o}' instances"
+        match f with | .func _ | .bi .. => pure f | _ => bind f .unbound c
+      | none => getattr c "__new__"
+    let (a, k) := (← tup args, ← kwOf kw)
+    -- C code calls the slot of a base for its own type
+    newFromC.set true
+    let r ← (callKw g (#[c] ++ a) k).toBaseIO
+    newFromC.set false
+    match r with | .ok r => return r | .error e => throw e
   | "tp_finalize" => some fun a _ _ _ _ => do
     -- called while an exception may be set: it is kept
     let old ← getErr

@@ -13,6 +13,11 @@ open Off
 
 /-- Documentation at an address, or `None`. -/
 def docAt (p : USize) : BaseIO Value := do if p == 0 then return .none else return .str (← cstr p)
+initialize cdefDoc.set fun name at_ => do
+  let p ← peek at_
+  if p == 0 then return (.none, .none)
+  let s ← cstr p
+  return if name.isEmpty then (.str s, .none) else splitDoc name s
 /-- A definition with its address. -/
 structure MethDef extends MethodDef where
   text : Value
@@ -172,7 +177,7 @@ def memberOf (c : Value) (d : USize) : M Value := do
   let set (v x : Value) : M Unit := do
     descrCheck name c v
     withC v fun p => memberSet (p + off) type flags name x
-  let u ← mkU ({ name, owner := c, get, set := some set, doc := ← docAt doc } : DescData)
+  let u ← mkU ({ name, owner := c, get, set := some set, doc := ← docAt doc, cdef := d } : DescData)
   return .desc true u
 
 /-- `PyDescr_NewGetSet`, from a `PyGetSetDef`: name, get, set, doc, closure. -/
@@ -193,7 +198,7 @@ def getsetOf (c : Value) (d : USize) : M Value := do
     let r ← (withC v fun p => do status (← callC f p q (← peek (d + 32)))).toBaseIO
     decRef? q
     if let .error e := r then throw e
-  let u ← mkU ({ name, owner := c, get, set := some set, doc := ← docAt doc } : DescData)
+  let u ← mkU ({ name, owner := c, get, set := some set, doc := ← docAt doc, cdef := d } : DescData)
   return .desc false u
 
 /-- Entries of a table of definitions of `size` bytes, that ends with a null name. -/

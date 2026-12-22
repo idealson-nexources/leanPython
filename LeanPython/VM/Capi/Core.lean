@@ -680,6 +680,9 @@ def weakAttrs (p ty : USize) : BaseIO USize := do
   let w ← peek q
   return if w == 0 then 0 else w + 64
 
+/-- Lean may have kept the number of this block, whose release C code does not expect: see `deallocC`. -/
+@[inline] def seen (p : USize) : BaseIO Unit := do if !neg32 (← peek p) then poke (p - 40) 1
+
 mutual
 /-- Value of a borrowed reference. -/
 partial def fromC (p : USize) : M Value := do
@@ -689,8 +692,12 @@ partial def fromC (p : USize) : M Value := do
   if fl &&& fMirror != 0 then
     let w ← peek (wordAt p)
     if w != 0 then getV w
-    else if ty == (← intTy) then return .int (← readInt p)
-    else if ty == (← floatTy) then return .float (← peekF (p + Off.float.ob_fval))
+    else if ty == (← intTy) then
+      seen p
+      return .int (← readInt p)
+    else if ty == (← floatTy) then
+      seen p
+      return .float (← peekF (p + Off.float.ob_fval))
     else read p ty fl
   else if fl &&& fType != 0 then clsOf p
   else native p ty fl
@@ -1188,7 +1195,7 @@ def dropKept (all : Bool) : BaseIO Unit := do
   for p in go do decRef p
 
 /-- Is this block one of ours, of a value that something else holds too? -/
-@[extern c inline "({ extern lean_object* PyLean_dealloc(size_t); size_t* p_ = (size_t*)#1; lean_object* w_ = (lean_object*)p_[-4]; int rc_ = w_ && !lean_is_scalar(w_) ? w_->m_rc : 1; (uint8_t)(*(size_t*)(p_[1] + #2) == (size_t)(void*)PyLean_dealloc && w_ && rc_ != 1 && rc_ != -1); })"]
+@[extern c inline "({ extern lean_object* PyLean_dealloc(size_t); size_t* p_ = (size_t*)#1; lean_object* w_ = (lean_object*)p_[-4]; int rc_ = w_ && !lean_is_scalar(w_) ? w_->m_rc : 1; (uint8_t)(*(size_t*)(p_[1] + #2) == (size_t)(void*)PyLean_dealloc && (w_ ? rc_ != 1 && rc_ != -1 : p_[-5] == 1)); })"]
 private opaque sharedBlock (p off : USize) : BaseIO Bool
 /-- `_Py_Dealloc`. C code goes on using an object that it has just put in a container, or got from an attribute, after the release of its
 own reference: a container of ours holds the value and not the block, which stays then until the call of C code returns. -/

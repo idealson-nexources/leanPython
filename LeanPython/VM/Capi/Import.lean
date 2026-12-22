@@ -19,17 +19,17 @@ where
     return p
 
 @[export PyImport_GetModuleDict] def importModuleDict : BaseIO USize := api 0 lendModule.modulesDict
-def addModule (name : String) : M Value := do
-  if let some m := (← rdDict sysModules).getStr? name then if (← typeOfM m).is moduleT || (m.prim matches .module _) then return m
-  let m ← freshModule (.str name)
-  modDict sysModules (·.setStr name m)
+def addModule (name : Value) : M Value := do
+  if let some m ← dictGet? (← rdDict sysModules) name then if (← typeOfM m).is moduleT || (m.prim matches .module _) then return m
+  let m ← freshModule name
+  dictSetR sysModules name m
   return m
 @[export PyImport_AddModuleObject] def importAddObject (name : USize) : BaseIO USize := api 0 do
-  let .str n := (← fromC name).prim | typeError "module name must be a string"
-  lendModule n (← addModule n)
+  let n ← fromC name
+  lendModule (← match n.prim with | .str s => pure s | _ => reprV n) (← addModule n)
 @[export PyImport_AddModule] def importAdd (name : USize) : BaseIO USize := api 0 do
-  let n ← cstr name
-  lendModule n (← addModule n)
+  let .str n ← utf8At name | badCall
+  lendModule n (← addModule (.str n))
 @[export PyImport_GetModule] def importGet (name : USize) : BaseIO USize := api 0 do
   match ← dictGet? (← rdDict sysModules) (← fromC name) with
   | some .none | none => return 0
@@ -67,7 +67,7 @@ def importC (name : Value) : M Value := do
 
 /-- `PyImport_ExecCodeModuleObject` -/
 def execCode (name : String) (co path cpath : Value) : M Value := do
-  let .module d := (← addModule name).prim | raise "TypeError" s!"{strRepr name} is not a module"
+  let .module d := (← addModule (.str name)).prim | raise "TypeError" s!"{strRepr name} is not a module"
   if ((← rdDict d).getStr? "__builtins__").isNone then modDict d (·.setStr "__builtins__" (.dict builtinsD))
   let path ← if path matches .none then getattr co "co_filename" else pure path
   discard <| callMeth (← importModule "_frozen_importlib_external") "_fix_up_module" #[.dict d, .str name, path, cpath]
@@ -78,16 +78,20 @@ def execCode (name : String) (co path cpath : Value) : M Value := do
   match (← rdDict sysModules).getStr? name with
   | some m => return m
   | none => raise "ImportError" s!"Loaded module {strRepr name} not found in sys.modules"
+/-- A name given in UTF-8, or `UnicodeDecodeError`. -/
+private def nameAt (p : USize) : M String := do
+  let .str s ← utf8At p | badCall
+  return s
 private def optName (p : USize) : BaseIO Value := if p == 0 then pure .none else return .str (← cstr p)
-@[export PyImport_ExecCodeModule] def importExec (name co : USize) : BaseIO USize := obj do execCode (← cstr name) (← fromC co) .none .none
+@[export PyImport_ExecCodeModule] def importExec (name co : USize) : BaseIO USize := obj do execCode (← nameAt name) (← fromC co) .none .none
 @[export PyImport_ExecCodeModuleEx] def importExecEx (name co path : USize) : BaseIO USize := obj do
-  execCode (← cstr name) (← fromC co) (← optName path) .none
+  execCode (← nameAt name) (← fromC co) (← optName path) .none
 @[export PyImport_ExecCodeModuleWithPathnames] def importExecPaths (name co path cpath : USize) : BaseIO USize := obj do
   let c ← optName cpath
   let mut p ← optName path
   if (p matches .none) && !(c matches .none) then
     p ← try callMeth (← importModule "_frozen_importlib_external") "_get_sourcefile" #[c] catch _ => pure .none
-  execCode (← cstr name) (← fromC co) p c
+  execCode (← nameAt name) (← fromC co) p c
 @[export PyImport_ExecCodeModuleObject] def importExecObject (name co path cpath : USize) : BaseIO USize := obj do
   let .str n := (← fromC name).prim | badArgument
   let opt (p : USize) : M Value := if p == 0 then pure .none else fromC p
@@ -95,10 +99,13 @@ private def optName (p : USize) : BaseIO Value := if p == 0 then pure .none else
 @[export PyImport_GetImporter] def importImporter (path : USize) : BaseIO USize := obj do
   callMeth (← importModule "pkgutil") "get_importer" #[← fromC path]
 @[export PyImport_GetMagicNumber] def importMagic : BaseIO USize := return 0x0A0D0DCB
-initialize magicTag : USize ← cdup "cpython-312"
+initialize magicTag : USize ← cdup "leanpython-312-2"
 @[export PyImport_GetMagicTag] def importMagicTag : BaseIO USize := return magicTag
 @[export PyImport_ImportFrozenModuleObject] def importFrozen (name : USize) : BaseIO USize := api (0 - 1) do
-  let r ← callMeth (← importModule "_imp") "init_frozen" #[← fromC name]
+  if name == 0 then return 0
+  let n ← fromC name
+  if !(n.prim matches .str _) then return 0
+  let r ← callMeth (← importModule "_imp") "init_frozen" #[n]
   return if r matches .none then 0 else 1
 @[export PyImport_ImportFrozenModule] def importFrozenName (name : USize) : BaseIO USize := do
   let n ← obj (utf8At name)

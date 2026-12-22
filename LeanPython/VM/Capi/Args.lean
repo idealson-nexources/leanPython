@@ -373,6 +373,10 @@ partial def convSimple (s : Parse) (p : USize) : M (Option String) := do
     if ← has fBytes then return .ok (p + Off.bytes.ob_sval, ← peek (p + Off.var.ob_size))
     let procs ← peek ((← tyOf p) + Off.ty.tp_as_buffer)
     if procs != 0 then if (← peek (procs + 8)) != 0 then return .error (← err "read-only bytes-like object")
+    -- built-in ones that have to be told when the view ends
+    let v ← fromC p
+    if (v.prim matches .bytearray _ | .mview _) || ["array.array", "mmap.mmap"].contains (← tpName (← typeOfM v)) then
+      return .error (← err "read-only bytes-like object")
     let q ← calloc bufSize
     if let some m ← view q 0 "bytes-like object" then cfree q; return .error (some m)
     let r := (← peek (q + Off.buf.buf), ← peek (q + Off.buf.len))

@@ -221,6 +221,8 @@ def isSeqish (v : Value) : M Bool := do
   | _ => has v "__getitem__"
 def needSeq (v : Value) (what : String) : M Unit := do
   if ← isSeqish v then return
+  -- a class written in Python on top of dict has the slot when it has the method
+  if let .cls c := ← typeOfM v then if !(← rdCls c).builtin && (v.prim matches .dict _) then return
   if ← has v "__getitem__" then typeError s!"{← typeName v} is not a sequence"
   typeError s!"'{← typeName v}' object {what}"
 @[export PySequence_Check] def sCheck (o : USize) : BaseIO USize := do if o == 0 then return 0 else test do isSeqish (← fromC o)

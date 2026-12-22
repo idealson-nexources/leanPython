@@ -564,6 +564,11 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
           madeDefs.modify (·.insert f.addr b)
           pure b
       poke (p + 40) b
+  | .desc _ u =>
+    let d ← (u.ref DescData).get
+    if d.owner matches .cls _ then poke (p + 16) (← typeC d.owner)
+    poke (p + 24) (← toC (.str d.name))
+    poke (p + 40) d.cdef
   | _ => pure ()
 def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
   match v with
@@ -575,7 +580,7 @@ def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
     if b != 0 && (← madeDefs.get)[f.addr]? != some b then
       let d ← peek (b + 32)
       if d != 0 then let d ← cstr d; (f.ref NFn).modify ({ · with doc := .str d })
-  | .bi .. => decRef? (← peek (p + 24))
+  | .bi .. | .desc .. => decRef? (← peek (p + 24))
   | _ => pure ()
 initialize
   let old ← moreFill.get

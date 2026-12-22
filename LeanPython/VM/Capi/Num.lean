@@ -181,13 +181,7 @@ def doubleOf (o : USize) : BaseIO Float := do
     let v ← fromC o
     match v.prim with
     | .float f => return f
-    | _ =>
-      if let some f ← special v "__float__" then
-        let r ← call f #[v]
-        let .float x := r.prim | typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
-        return x
-      if let some n ← index? v then return ← toFloat (.int n)
-      typeError s!"must be real number, not {← typeName v}").toBaseIO with
+    | _ => toFloat v).toBaseIO with
   | .ok f => syncOut; return f
   | .error e => setErr e; syncOut; return -1
 @[export PyFloat_AsDouble] def floatAsDouble (o : USize) : BaseIO Float := doubleOf o
@@ -221,6 +215,8 @@ def complexOf (o : USize) : M (Float × Float) := do
   if let some f ← special v "__complex__" then
     let r ← call f #[v]
     let .complex a b := r.prim | typeError s!"{← typeName v}.__complex__() returned non-complex (type {← typeName r})"
+    if r matches .obj .. then
+      issue "DeprecationWarning" s!"{← typeName v}.__complex__ returned non-complex (type {← typeName r}).  The ability to return an instance of a strict subclass of complex is deprecated, and may not be supported in a future version of Python."
     return (a, b)
   match ← (doubleOf o : BaseIO Float) with
   | f => match ← getErr with
@@ -243,6 +239,8 @@ where
   match ← (complexOf o).toBaseIO with
   | .ok (a, b) => pokeF out a; pokeF (out + 8) b
   | .error e => setErr e; pokeF out (-1); pokeF (out + 8) 0
+/-- The `errno` that C code reads. -/
+@[extern c inline "({ extern int* __errno_location(void); *__errno_location() = #1; lean_box(0); })"] opaque setErrno (n : UInt32) : BaseIO Unit
 /-- The arithmetic of `Py_complex`; `op`: 0 sum, 1 difference, 2 product, 3 quotient, 4 power, 5 opposite. -/
 @[export PyLean_ComplexOp] def complexOp (a b c d : Float) (op out : USize) : BaseIO Unit := do
   let (x, y) ← match op.toNat with
@@ -256,9 +254,13 @@ where
   orDomain (r : Option (Float × Float)) : BaseIO (Float × Float) := do
     if let some z := r then return z
     -- EDOM
-    discard <| Ffi.errnoOp 1 33
+    setErrno 33
     return (0, 0)
-@[export PyLean_Py_c_abs] def complexAbs (a b : Float) : BaseIO Float := return hypotF a b
+@[export PyLean_Py_c_abs] def complexAbs (a b : Float) : BaseIO Float := do
+  let r := hypotF a b
+  -- ERANGE
+  setErrno (if r.isInf && a.isFinite && b.isFinite then 34 else 0)
+  return r
 
 -- Functions that return a `Py_complex`, in xmm0 and xmm1, which Lean cannot do.
 @[extern c inline "({ __asm__(\".ifndef _Py_c_sum\\n.pushsection .text\\n\
