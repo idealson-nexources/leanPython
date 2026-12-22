@@ -431,7 +431,7 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
       -- integers and floats leave wider numbers to the other operand, whose class may redefine the operator
       else match a, b.prim with
         | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex .. => return none
-        | _, bp => builtinOp op a (if op == .mod then b else bp)
+        | _, bp => if op == .mult && isSeqV b && !isSeqV a then return none else builtinOp op a (if op == .mod then b else bp)
     let same := isCls ta tb
     let rfirst ← if same then pure false else do
       if !(← isSubclassRaw tb ta) then pure false else

@@ -348,8 +348,9 @@ partial def siftDown (l : Cell (Array Value)) (lt : Value → Value → M Bool) 
     let n := a.size
     let x := a[pos]!
     let p := a[parent]!
-    if ← lt x p then
-      if (← l.get).size != n then raise "RuntimeError" "list changed size during iteration"
+    let less ← lt x p
+    if (← l.get).size != n then raise "RuntimeError" "list changed size during iteration"
+    if less then
       l.modify fun a => (a.set! pos p).set! parent x
       siftDown l lt start parent
 partial def siftUp (l : Cell (Array Value)) (lt : Value → Value → M Bool) (pos0 : Nat) : M Unit := do

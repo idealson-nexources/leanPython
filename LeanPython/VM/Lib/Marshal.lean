@@ -18,7 +18,7 @@ def MW.raw (w : MW) (b : ByteArray) : MW := { w with out := w.out ++ b }
 def MW.long (w : MW) (n : Int) : MW := w.raw (Ffi.leBytes n 4)
 
 partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
-  if lvl > 2000 then valueError "object too deeply nested to marshal"
+  if lvl ≥ 2000 then valueError "object too deeply nested to marshal"
   match v with
   | .none => return w.byte 'N'
   | .bool b => return w.byte (if b then 'T' else 'F')
@@ -123,7 +123,7 @@ def recompile (r : MR) (o : Origin) (file : String) (no : Nat) : M Value := do
 
 partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
   let bad {α : Type} (m : String) : M α := valueError s!"bad marshal data ({m})"
-  if lvl > 2000 then valueError "recursion limit exceeded"
+  if lvl ≥ 2000 then valueError "recursion limit exceeded"
   let hd ← r.take 1
   if hd.size == 0 then raise "EOFError" "EOF read where object expected"
   let need (n : Nat) : M ByteArray := do
@@ -306,14 +306,10 @@ def initMarshal : BaseIO Unit := do
         let r ← callMeth a[0]! "read" #[.int 0]
         if !(r.prim matches .bytes _) then typeError s!"file.read() returned not bytes but {← typeName r}"
         mloadTop fun n => do
-          let mut out := ByteArray.empty
-          while out.size < n do
-            let r ← callMeth a[0]! "read" #[.int (n - out.size : Nat)]
-            let .bytes b := r.prim | typeError s!"file.read() returned not bytes but {← typeName r}"
-            if b.size > n - out.size then valueError s!"read() returned too much data: {n - out.size} bytes requested, {b.size} returned"
-            if b.size == 0 then break
-            out := out ++ b
-          return out]
+          let buf ← call bytearrayT #[.int n]
+          let got ← ssize (← callMeth a[0]! "readinto" #[← call mviewT #[buf]])
+          if got > n then valueError s!"read() returned too much data: {n} bytes requested, {got} returned"
+          return ((← bytesOf? buf).getD .empty).extract 0 got.toNat]
   -- the library embedded in the executable
   defMod "_embed" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_embed" n sig g
@@ -331,6 +327,8 @@ def initMarshal : BaseIO Unit := do
     let name (v : Value) : M String := do match v.prim with | .str s => return s | _ => typeError s!"argument must be str, not {← typeName v}"
     let find (n : String) : M (Option (String × String × String)) := do
       let lib ← embedded.get
+      -- what the start needs stays when frozen modules are off
+      if (← frozenOverride.get) < 0 && n != "_frozen_importlib" && n != "_frozen_importlib_external" && n != "zipimport" then return none
       match frozen.find? (·.1 == n) with
       | some x => return if lib.contains x.2.1 then some x else none
       | none => return none
@@ -400,11 +398,18 @@ def initMarshal : BaseIO Unit := do
         return .int 0,
       ← f "create_dynamic" "spec, file=, /" fun a => do
         let n ← name (← getattr a[0]! "name")
+        let file ← name (← getattr a[0]! "origin")
+        if n.contains '\x00' || file.contains '\x00' then valueError "embedded null character"
         err n s!"{n}: extension modules written in C cannot be loaded",
       ← f "exec_dynamic" "mod, /" fun _ => return .int 0,
       ← f "_fix_co_filename" "code, path, /" fun a => do
         if !isCode a[0]! then typeError s!"_fix_co_filename() argument 1 must be code, not {← typeName a[0]!}"
-        discard <| name a[1]!
+        let file ← name a[1]!
+        let c ← codeOf a[0]!
+        if c.info.file != file then
+          if let some o := c.info.origin then
+            let v ← recompile { take := fun _ => pure .empty, refs := ← mkCell #[], codes := ← mkCell [] } o file c.info.no
+            if let (.obj _ _ (.opq u), .obj _ _ (.opq w)) := (a[0]!, v) then (u.ref Code).set (← (w.ref Code).get)
         return .none,
       ← f "source_hash" "key, source" fun a => do
         let some b ← bytesOf? a[1]! | typeError s!"a bytes-like object is required, not '{← typeName a[1]!}'"

@@ -27,7 +27,7 @@ def init1 (t : Value) (f : Value → Value → M Unit) : BaseIO Unit := do
   let cn ← clsName t
   reg t "__init__" fun a kw => do
     if !kw.isEmpty then
-      if a[0]?.any (fun v => isCls (typeOf v) t) || a.size == 0 then typeError s!"{cn}() takes no keyword arguments"
+      if isCls t setT || a[0]?.any (fun v => isCls (typeOf v) t) || a.size == 0 then typeError s!"{cn}() takes no keyword arguments"
       -- a subclass with its own `__new__` may take any
       let base ← lookupMro t "__new__"
       if (← lookupMro (typeOf a[0]!) "__new__").any (fun f => base.any (·.is f)) then typeError s!"{cn}() takes no keyword arguments"
@@ -99,9 +99,12 @@ def initSeqs : BaseIO Unit := do
     let rev ← if a[1]! matches .unbound then pure false else truthy (.int (← cInt a[1]!))
     let xs ← r.get
     -- the list looks empty while it is being sorted
-    r.set #[]
+    let mark : Array Value := Array.mkEmpty 1
+    r.set mark
     let put (ys : Array Value) : M Bool := do
-      let touched := (← r.get).size > 0
+      -- keys that are finalized now may still change the list
+      if ← attention.get then runPending
+      let touched := !sameArr (← r.get) mark || mark.size > 0
       r.set ys
       return touched
     let ys ← try sortV xs (dUnb a[0]! .none) rev catch e => discard <| put xs; throw e
@@ -308,7 +311,6 @@ def initSets : BaseIO Unit := do
       reg t n fun a kw => do
         if !kw.isEmpty then typeError s!"{cn}.{n}() takes no keyword arguments"
         if a.size == 1 then
-          if a[0]! matches .fset _ then return a[0]!
           return ← mk (← toSet a[0]!)
         let mut s ← rdSet (← sref a[0]!)
         for x in a.extract 1 a.size do s ← f s x

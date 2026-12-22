@@ -34,6 +34,8 @@ import LeanPython.VM.Lib.Lzma
 import LeanPython.VM.Lib.Audioop
 import LeanPython.VM.Lib.Opcode
 import LeanPython.VM.Lib.Curses
+import LeanPython.VM.Lib.Tkinter
+import LeanPython.VM.Lib.Zoneinfo
 import LeanPython.VM.Lib.Pickle
 import LeanPython.VM.Lib.Lsprof
 import LeanPython.VM.Bytecode.CodeType
@@ -53,13 +55,18 @@ initialize
     libPackages.set pkgs
     -- the first source found for a module wins
     embedded.modify fun m => mods.foldl (fun m (n, s) => m.insertIfNew n s) m
+    Vfs.lister.set do
+      let pkgs ← libPackages.get
+      return (← embedded.get).toArray.map (fun (n, s) => ("python3.12/" ++ n.replace "." "/" ++ (if pkgs.contains n then "/__init__.py" else ".py"), .text s))
+        ++ PythonLib.data.map fun (n, s) => ("python3.12/" ++ n, .raw s)
   else
     -- what `importlib` starts from is always needed
     for d in ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":" do
-      for n in ["importlib._bootstrap", "importlib._bootstrap_external", "zipimport"] do
-        let f := d ++ "/" ++ n.replace "." "/" ++ ".py"
-        if ← System.FilePath.pathExists f then
-          let s ← IO.FS.readFile f
-          embedded.modify (·.insertIfNew n s)
+      for (_, n, _) in frozen do
+        for suffix in ["/__init__.py", ".py"] do
+          let f := d ++ "/" ++ n.replace "." "/" ++ suffix
+          if !n.isEmpty then if ← System.FilePath.pathExists f then
+            let s ← IO.FS.readFile f
+            embedded.modify (·.insertIfNew n s)
 
 end LeanPython.VM

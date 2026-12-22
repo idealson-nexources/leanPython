@@ -204,10 +204,11 @@ def codeOfName (s : String) : Option Nat :=
         | some (t, k) => if k == r.length then some (0xAC00 + (l * 21 + v) * 28 + t) else none
         | none => none
   else byName.get[s]?
-def lookup (s : String) (seqs : Bool) : Option String :=
+/-- Character or sequence with a name; `new` allows aliases, that version 3.2 did not have. -/
+def lookup (s : String) (seqs : Bool) (new : Bool := true) : Option String :=
   match codeOfName s with
   | some n => some (String.singleton (Char.ofNat n))
-  | none => match aliases.get[s.toUpper]? with
+  | none => if !new then none else match aliases.get[s.toUpper]? with
     | some r => some r
     | none => if seqs then sequences.get[s.toUpper]? else none
 

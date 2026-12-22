@@ -282,4 +282,16 @@ initialize do
     ← fnS "_tracemalloc" "_get_traces" "" fun _ => do mkList #[],
     ← fnS "_tracemalloc" "_get_object_traceback" "obj, /" fun _ => return .none]
 
+-- methods that CPython repeats in the classes themselves
+initialize do
+  let copy (c : Value) (name : String) : BaseIO Unit := do
+    let .cls r := c | return
+    if ((← rdDict (← rdCls r).ns).getStr? name).isSome then return
+    if let some (.bi _ _ u) := ← lookupMro c name then reg c name (← rdFn u).fn
+  for (n, _) in excTree do copy (excT n) "__init__"
+  for n in ["AttributeError", "NameError"] do copy (excT n) "__str__"
+  for c in [baseExcT, bytearrayT, bytesT, complexT, dictT, enumT, filterT, intT, listT, mapT, mviewT, propT, rangeT, reversedT, setT, sliceT, tupleT, zipT] do
+    copy c "__getattribute__"
+  for c in [bytearrayT, bytesT] do copy c "__str__"
+
 end LeanPython.VM.MiscMod

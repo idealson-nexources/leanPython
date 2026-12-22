@@ -40,7 +40,9 @@ def libPath : BaseIO (Array String) := do
 def initSite : M Unit := do
   let prefix_ := ((← rdDict sysD).getStr? "prefix").getD .none
   let .str p := prefix_ | return
-  let dirs := [p ++ "/pyvenv.cfg", p ++ "/lib/python3.12/site-packages"] ++ (match ← IO.getEnv "HOME" with | some h => [h ++ "/.local/lib/python3.12/site-packages"] | none => [])
+  let up (s : String) : String := "/".intercalate (s.splitOn "/").dropLast
+  let dir := up (← executable.get)
+  let dirs := [dir ++ "/pyvenv.cfg", up dir ++ "/pyvenv.cfg", p ++ "/lib/python3.12/site-packages"] ++ (match ← IO.getEnv "HOME" with | some h => [h ++ "/.local/lib/python3.12/site-packages"] | none => [])
   for d in dirs do
     if ← System.FilePath.pathExists d then
       discard <| callMeth (← importModule "site") "main" #[]
@@ -210,7 +212,9 @@ where
 
 /-- Read a program file; its text honours the encoding declaration. -/
 def readProgram (path : String) (skipFirst : Bool) : M String := do
-  let b ← io (IO.FS.readBinFile path)
+  let b ← match ← Vfs.find path.toUTF8 with
+    | some (some (.file s), _) => pure s.bytes
+    | _ => io (IO.FS.readBinFile path)
   let s ← (← decodeHook.get) b path false
   if skipFirst then return "\n" ++ "\n".intercalate ((s.splitOn "\n").drop 1) else return s
 
@@ -225,6 +229,24 @@ def path0 (p : Program) (cf : Config) : IO (Option String) := do
     | .error _ => return some (dirOfFile f)
   | _ => return some ""
 
+/-- The executable as it was called, maybe through a link: a virtual environment is found next to that one. -/
+def launchPath (real : String) : IO String := do
+  let some arg := (← rawArgs0) | return real
+  let there (p : String) : IO (Option String) := do
+    match ← (IO.FS.realPath p).toBaseIO with
+    | .ok r => return if r.toString == real then some p else none
+    | .error _ => return none
+  if arg.contains '/' then
+    let dir := (← IO.currentDir).toString
+    return (← there (if arg.startsWith "/" then arg else dir ++ "/" ++ arg)).getD real
+  for d in ((← IO.getEnv "PATH").getD "").splitOn ":" do
+    if let some p ← there (d ++ "/" ++ arg) then return p
+  return real
+where
+  rawArgs0 : IO (Option String) := do
+    let b ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => return none
+    return String.fromUTF8? (b.extract 0 ((b.data.findIdx? (· == 0)).getD b.size))
+
 /-- Run what the command line asks for. -/
 def runProgram (p : Program) (cf : Config) : IO UInt32 := do
   -- modules are not always initialized by the thread that runs the program
@@ -235,8 +257,10 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
   config.set cf
   sigSetup
   let exe := (← IO.appPath).toString
-  executable.set exe
+  realExecutable.set exe
+  executable.set (← launchPath exe)
   libRoot.set (exe ++ "/lib/python3.12")
+  if ((← IO.getEnv "LEANPYTHON_LIB").getD "").isEmpty then Vfs.root.set (exe ++ "/lib")
   let env ← if cf.ignoreEnv then pure none else IO.getEnv "PYTHONPATH"
   let extra := ((env.getD "").splitOn ":").toArray.filter (!·.isEmpty)
   let isDir ← match p with
@@ -258,7 +282,7 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
     | .module n => runMod n true
     | .file f =>
       if isDir || isZip then return ← runMod "__main__" false
-      if !(← System.FilePath.pathExists f) then
+      if !(← System.FilePath.pathExists f) && !((← Vfs.find f.toUTF8) matches some (some _, _)) then
         toStderr s!"{exe}: can't open file '{(← io IO.currentDir)}/{f}': [Errno 2] No such file or directory\n"
         throw (← mkExc (excT "SystemExit") #[.int 2])
       let src ← readProgram f cf.skipFirst

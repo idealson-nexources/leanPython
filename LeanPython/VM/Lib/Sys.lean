@@ -41,6 +41,21 @@ deriving Inhabited
 
 initialize config : Cell Config ← mkCell {}
 initialize executable : Cell String ← mkCell ""
+/-- The same, links followed. -/
+initialize realExecutable : Cell String ← mkCell ""
+/-- For a virtual environment: `home` of `pyvenv.cfg` and the executable it was made from. -/
+def venvOf (exe : String) : BaseIO (Option (String × String)) := do
+  let up (s : String) : String := "/".intercalate (s.splitOn "/").dropLast
+  for d in [up exe, up (up exe)] do
+    if let .ok s ← (IO.FS.readFile (d ++ "/pyvenv.cfg")).toBaseIO then
+      let key (k : String) : Option String := (s.splitOn "\n").findSome? fun l => match l.splitOn "=" with
+        | a :: b => if a.trimAscii.toString.toLower == k then some ("=".intercalate b).trimAscii.toString else none
+        | _ => none
+      let some home := key "home" | return none
+      let same := home ++ "/" ++ (exe.splitOn "/").getLast!
+      let base ← if ← System.FilePath.pathExists same then pure same else pure ((key "executable").getD (← realExecutable.get))
+      return some (home, base)
+  return none
 
 def pyVersion : String := "3.12.16"
 def stdlibNames : Array String := ((include_str "../stdlib_names.txt").trimAscii.toString.splitOn " ").toArray
@@ -251,7 +266,11 @@ def initSys (path : Array String) : M Unit := do
   let exe ← executable.get
   let vi ← structSeq versionT 5 #[.int 3, .int 12, .int 16, .str "final", .int 0]
   let hexv : Value := .int 0x030C10F0
-  let prefix_ := ((System.FilePath.mk exe).parent.bind (·.parent)).map (·.toString) |>.getD "/usr"
+  let venv ← venvOf exe
+  let own ← realExecutable.get
+  let real := match venv with | some (h, _) => h ++ "/python" | none => own
+  let baseExe := match venv with | some (_, b) => b | none => exe
+  let prefix_ := ((System.FilePath.mk real).parent.bind (·.parent)).map (·.toString) |>.getD "/usr"
   let b (x : Bool) : Value := .int (if x then 1 else 0)
   let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
     .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, .int 1, b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
@@ -282,8 +301,8 @@ def initSys (path : Array String) : M Unit := do
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
     ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
     ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str "linux"),
-    ("executable", .str exe), ("_base_executable", .str exe), ("prefix", .str prefix_), ("base_prefix", .str prefix_), ("exec_prefix", .str prefix_), ("base_exec_prefix", .str prefix_),
-    ("platlibdir", .str "lib"), ("_stdlib_dir", .str (← libRoot.get)), ("_home", .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
+    ("executable", .str exe), ("_base_executable", .str baseExe), ("prefix", .str prefix_), ("base_prefix", .str prefix_), ("exec_prefix", .str prefix_), ("base_exec_prefix", .str prefix_),
+    ("platlibdir", .str "lib"), ("_stdlib_dir", .str (← libRoot.get)), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
     ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),
     ("_git", .tuple #[.str "LeanPython", .str "", .str ""]), ("dont_write_bytecode", .bool cf.dontWrite), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
     ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (cf.xopts.foldl (fun d (k, v) => d.setStr k (match v with | some v => .str v | none => .bool true)) Dict.empty)),

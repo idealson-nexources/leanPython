@@ -462,6 +462,8 @@ def initThread : BaseIO Unit := do
         | v => match v.prim with
           | .dict d => (← rdDict d).items.mapM fun (k, x) => do match k with | .str k => pure (k, x) | _ => typeError "keywords must be strings"
           | _ => typeError "optional 3rd arg must be a dictionary"
+      -- from now on, a module that another thread is importing must be waited for
+      if (← warmMod.get) matches .none then (← warmHook.get)
       return .int (← startThread a[0]! args kw)
     let alloc (_ : Array Value) : M Value := mkInst lockT false
     let exit_ (_ : Array Value) : M Value := do throw (← mkExc (excT "SystemExit") #[])

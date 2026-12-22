@@ -301,7 +301,9 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
     if p.b.data.contains 0 then valueError "embedded null byte"
     if !closefd then valueError "Cannot use closefd=False with file name"
     if opener matches .none | .unbound then
-      let n ← sys "open" #[z p.b, .i flags, .i 0o666] file
+      let n ← match ← Vfs.open? p.b flags file (dirErr := 21) with
+        | some fd => pure fd
+        | none => sys "open" #[z p.b, .i flags, .i 0o666] file
       st := { st with fd := int32 n }
     else
       let x ← call opener #[file, .int flags]
@@ -311,20 +313,25 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
       if n < 0 then valueError s!"opener returned {n}"
       discard <| c "fcntl" #[.i n, .i 2, .i 1]
       st := { st with fd := n }
-  match ← statRaw st.fd .empty 0x1000 with
-  | some b =>
-    if statMode b &&& 0o170000 == 0o040000 then
-      if fd < 0 then discard <| c "close" #[.i st.fd]
-      osErrN 21 file
-    let bs := u32 b 4
-    st := { st with blksize := if bs > 1 then bs else 8192 }
-  | none => if (← errno) == 9 then osErrN 9 file
-  r.set st
-  setattr v "name" file
-  if st.appending then
-    if int32 (← c "lseek" #[.i st.fd, .i 0, .i 2]) == -1 && fd < 0 then
-      let e ← errno
-      if e != 29 then osErrN e
+  try
+    match ← statRaw st.fd .empty 0x1000 with
+    | some b =>
+      if statMode b &&& 0o170000 == 0o040000 then
+        osErrN 21 file
+      let bs := u32 b 4
+      st := { st with blksize := if bs > 1 then bs else 8192 }
+    | none => if (← errno) == 9 then osErrN 9 file
+    r.set st
+    setattr v "name" file
+    if st.appending then
+      if int32 (← c "lseek" #[.i st.fd, .i 0, .i 2]) == -1 && fd < 0 then
+        let e ← errno
+        if e != 29 then osErrN e
+  catch e =>
+    -- a descriptor given by the caller stays open
+    r.modify ({ · with fd := -1 })
+    if fd < 0 then discard <| c "close" #[.i st.fd]
+    throw e
 
 def fileSeek (s : FileSt) (off : Int) (whence : Int) : M Int := do
   let r ← c "lseek" #[.i s.fd, .i off, .i whence]

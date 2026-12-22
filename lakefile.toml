@@ -14,9 +14,15 @@ path = "PythonLib"
 filter = { path = { endsWith = ".py" } }
 text = true
 
+# Data files of the same library.
+[[input_dir]]
+name = "pythonData"
+path = "PythonLib/cpython"
+filter = { not = { path = { endsWith = ".py" } } }
+
 [[lean_lib]]
 name = "PythonLib"
-needs = ["pythonSources"]
+needs = ["pythonSources", "pythonData"]
 precompileModules = true
 
 [[lean_lib]]

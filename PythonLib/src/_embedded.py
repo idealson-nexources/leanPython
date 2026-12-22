@@ -60,8 +60,14 @@ def _make(ext):
             name = _module_name(path)
             source = _embed.source(name) if name and path.endswith(".py") else None
             if source is None:
-                raise FileNotFoundError(2, "No such file or directory", path)
+                import _io
+                with _io.FileIO(path, "r") as file:
+                    return file.read()
             return source.encode()
+
+        def get_resource_reader(self, module):
+            from importlib.readers import FileReader
+            return FileReader(self)
 
     class EmbeddedFinder:
         """Finder for one directory of the embedded library."""
@@ -112,7 +118,7 @@ def _fix(name, module):
         loader = EmbeddedLoader(name, path)
     else:
         loader = _ext.SourceFileLoader(name, path)
-    if name == "__main__":
+    if name in ("__main__", "__mp_main__"):
         module.__loader__ = loader
         return
     spec = _ext.spec_from_file_location(name, path, loader=loader, submodule_search_locations=module.__dict__.get("__path__"))

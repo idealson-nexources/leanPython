@@ -337,19 +337,7 @@ def pyImport (a : Array Value) (kw : Kw) : M Value := do
   let m ← importModule abs
   let hasFrom ← truthy from_
   if hasFrom then
-    -- submodules named in the list are imported too
-    if (← tryAttr m "__path__").isSome then
-      for x in ← toArr from_ do
-        let .str x := x.prim | typeError s!"Item in ``from list'' must be str, not {← typeName x}"
-        let xs ← if x == "*" then match ← tryAttr m "__all__" with
-            | some l => strsOf l
-            | none => pure #[]
-          else pure #[x]
-        for x in xs do
-          if (← tryAttr m x).isNone then
-            try discard <| importModule (abs ++ "." ++ x)
-            catch e =>
-              if (← isExc e "ModuleNotFoundError") && (← excField e "name").is (.str (abs ++ "." ++ x)) then pure () else throw e
+    submodules m abs (← toArr from_)
     return m
   if level == 0 then importModule (n.splitOn ".").head!
   else if n.isEmpty then return m

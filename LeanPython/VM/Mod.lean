@@ -144,7 +144,14 @@ def cInt (v : Value) : M Int := do
 
 /-- Modules implemented in Lean: `defMod "name" contents`. -/
 def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := do
-  natives.modify (·.insert name (do return Dict.ofStrs (← init)))
+  natives.modify (·.insert name do
+    let items ← init
+    -- functions tell the module they come from
+    for (_, v) in items do
+      if let .bi _ 0 u := v then
+        let r := u.ref NFn
+        if (← r.get).owner matches .none | .unbound then r.modify ({ · with owner := .str name })
+    return Dict.ofStrs items)
 
 -- ============================================================
 -- Struct sequences (`os.stat_result`, `time.struct_time`…)
@@ -154,6 +161,7 @@ def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := 
 def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (unnamed : Nat := 0) (noNew : Bool := false) : BaseIO Value := do
   let t ← mkType name (some tupleT) module
   if let .cls r := t then modCls r fun d => { d with final := true }
+  if module != "sys" then openCls t
   let n := fields.length
   regV t "n_fields" (.int n)
   regV t "n_sequence_fields" (.int visible)
@@ -172,17 +180,17 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
     let s := argOr a kw 1 "sequence" .unbound
     if s matches .unbound then typeError s!"{name}() missing required argument 'sequence' (pos 1)"
     let xs ← try toArr s catch e => if ← isExc e "TypeError" then typeError "constructor requires a sequence" else throw e
+    let extra := argOr a kw 2 "dict" .unbound
+    if !(extra matches .unbound) && !(extra.prim matches .dict _) then typeError s!"{q}() takes a dict as second arg, if any"
     if n == visible then
       if xs.size != n then typeError s!"{q}() takes a {n}-sequence ({xs.size}-sequence given)"
     else if xs.size < visible then typeError s!"{q}() takes an at least {visible}-sequence ({xs.size}-sequence given)"
     else if xs.size > n then typeError s!"{q}() takes an at most {n}-sequence ({xs.size}-sequence given)"
     let mut hidden := xs.extract visible xs.size
-    let extra := argOr a kw 2 "dict" .none
     for f in (fields.drop (visible + hidden.size)) do
       hidden := hidden.push (← match extra.prim with
         | .dict r => do pure (((← rdDict r).getStr? f).getD .none)
-        | .none => pure .none
-        | _ => typeError s!"{q}() takes a dict as second arg, if any")
+        | _ => pure .none)
     return .obj t (← mkU { Dict.empty with slots := hidden }) (.tuple (xs.extract 0 visible))
   reg t "__repr__" fun a _ => do
     let mut out := #[]

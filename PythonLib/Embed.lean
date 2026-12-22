@@ -24,4 +24,22 @@ elab "python_sources% " dir:str : term => do
   let entries ← mods.mapM fun (n, s) => mkAppM ``Prod.mk #[mkStrLit n, mkStrLit s]
   mkArrayLit (← mkAppM ``Prod #[mkConst ``String, mkConst ``String]) entries.toList
 
+/-- Every other file below `dir`, as (path, bytes as characters below 256). -/
+def readData (dir : String) : IO (Array (String × String)) := do
+  -- `.pickle`: grammars cached by runs of `lib2to3`
+  let files := (← System.FilePath.walkDir dir).filter fun f => !["py", "pyc", "pickle"].any (f.extension == some ·)
+  let mut out := #[]
+  let names : Array String := (files.map fun f => f.toString).qsort fun a b => decide (a < b)
+  for f in names do
+    if ← System.FilePath.isDir f then continue
+    let b ← IO.FS.readBinFile f
+    out := out.push (String.ofList (f.toList.drop (dir.length + 1)), b.foldl (fun (s : String) x => s.push (Char.ofNat x.toNat)) "")
+  return out
+
+/-- `python_data% "dir"`: the files below `dir` that are not sources, as an array. -/
+elab "python_data% " dir:str : term => do
+  let here := (System.FilePath.mk (← getFileName)).parent.getD "."
+  let entries ← (← readData (here / dir.getString).toString).mapM fun (n, s) => mkAppM ``Prod.mk #[mkStrLit n, mkStrLit s]
+  mkArrayLit (← mkAppM ``Prod #[mkConst ``String, mkConst ``String]) entries.toList
+
 end PythonLib

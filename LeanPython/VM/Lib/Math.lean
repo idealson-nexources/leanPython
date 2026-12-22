@@ -324,7 +324,7 @@ def initMath : BaseIO Unit := do
       let kx := key x
       let ky := key y
       let r := if ky > kx then min ky (kx + n) else max ky (kx - n)
-      if r == ky then return .float y
+      if r == ky && (r != 0 || !(a[2]! matches .unbound | .none)) then return .float y
       return .float (Float.ofBits (if r < 0 || (r == 0 && (kx < 0 || (kx == 0 && x.toBits != 0))) then 0x8000000000000000 ||| r.natAbs.toUInt64 else r.natAbs.toUInt64)),
     ← fnS "math" "ulp" "x, /" fun a => do
       let x := (← toFloat a[0]!).abs
@@ -399,8 +399,8 @@ def csqrt (z : C) : BaseIO C := do
   let ax := z.re.abs
   let ay := z.im.abs
   let s ← if ax < dblMin && ay < dblMin then
-      let ax := ax.scaleB 54
-      pure ((ax + (← hypot2 ax (ay.scaleB 54))).sqrt.scaleB (-27))
+      let ax := ax.scaleB 53
+      pure ((ax + (← hypot2 ax (ay.scaleB 53))).sqrt.scaleB (-27))
     else
       let ax := ax / 8
       pure (2 * (ax + (← hypot2 ax (ay / 8))).sqrt)

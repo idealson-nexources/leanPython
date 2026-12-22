@@ -459,7 +459,13 @@ def noAttr {α : Type} (v : Value) (name : String) : M α := do
     | .cls r => pure s!"type object '{← tpName v}' has no attribute '{name}'"
     | .module r => match (← rdDict r).getStr? "__name__" with
       | some (.str n) =>
+        let below ← match (← rdDict r).getStr? "__spec__" with
+          | some (.obj _ x _) => match (← rdDict x).getStr? "_uninitialized_submodules" with
+            | some (.list l) => pure ((← rdList l).any fun | .str s => s == name | _ => false)
+            | _ => pure false
+          | _ => pure false
         if ← isInitializing r then pure s!"partially initialized module '{n}' has no attribute '{name}' (most likely due to a circular import)"
+        else if below then pure s!"cannot access submodule '{name}' of module '{n}' (most likely due to a circular import)"
         else pure s!"module '{n}' has no attribute '{name}'"
       | _ => pure s!"module has no attribute '{name}'"
     | _ => pure s!"'{← typeName v}' object has no attribute '{name}'"

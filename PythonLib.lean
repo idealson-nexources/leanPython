@@ -10,5 +10,7 @@ namespace PythonLib
 /-- (module name, source) of every file of the library. -/
 def sources : Array (String × String) := python_sources% "PythonLib/src"
 def cpythonSources : Array (String × String) := python_sources% "PythonLib/cpython"
+/-- (path, bytes as characters below 256) of the data files of the library. -/
+def data : Array (String × String) := python_data% "PythonLib/cpython"
 
 end PythonLib

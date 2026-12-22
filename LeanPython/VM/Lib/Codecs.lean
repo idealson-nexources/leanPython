@@ -70,12 +70,9 @@ def charmapEnc (s errors : String) (map : Value) : M Value := do
   let cs := s.toList.toArray
   let mut memo : Std.HashMap Char (Option ByteArray) := {}
   for c in cs do if !memo.contains c then memo := memo.insert c (← one c)
-  -- replacement characters may not occur in the text
-  let extra := "?&#;0123456789\\xuUN{} ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef-".toList
-  let mut m := memo
-  if errors != "strict" then for c in extra do if !m.contains c then m := m.insert c (← try one c catch _ => pure none)
-  let tab := m
-  return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" fun c => (tab[c]?).join), .int cs.size]
+  let tab := memo
+  let known (c : Char) : Option ByteArray := (tab[c]?).join
+  return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one)), .int cs.size]
 
 def charmapDec (b : ByteArray) (errors : String) (map : Value) : M Value := do
   let mut tab : Array (Option String) := Array.replicate 256 none
@@ -137,7 +134,12 @@ def initCodecs : BaseIO Unit := do
           if ← isExc x "BaseException" then throw x else typeError "codec must pass exception instance"
         let some k := kind | typeError s!"don't know how to handle {← typeName x} in error callback"
         let o ← excField x "object"
-        let (cs, b) := match o.prim with | .str s => (s.toList.toArray, ByteArray.empty) | .bytes b => (#[], b) | _ => (#[], .empty)
+        if k == .trans && h.startsWith "surrogate" then typeError s!"don't know how to handle {← typeName x} in error callback"
+        let (cs, b) ← match k, o.prim with
+          | .dec, .bytes b => pure (#[], b)
+          | .dec, _ => typeError "object attribute must be bytes"
+          | _, .str s => pure (s.toList.toArray, ByteArray.empty)
+          | _, _ => typeError "object attribute must be unicode"
         let n := if k == .dec then b.size else cs.size
         let s0 ← index (← excField x "start")
         let e0 ← index (← excField x "end")
@@ -290,7 +292,7 @@ def initUnicodedata : BaseIO Unit := do
     ("lookup", "name, /", fun a => do
       let s ← match a[0]!.prim with | .str s => pure s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}"
       if s.length > 256 then keyError (.str "name too long")
-      match Uni.lookup s !is32 with
+      match (Uni.lookup s (!is32) (!is32)).filter fun r => !is32 || isOld (r.toList.headD ' ').toNat with
       | some r => return .str r
       | none => keyError (.str s!"undefined character name '{s}'")),
     ("normalize", "form, unistr, /", fun a => do

@@ -277,24 +277,37 @@ partial def possessive (c : Ctx) (item lo hi count ptr : Nat) (last : Option Nat
 
 end
 
+partial def skipByte (b : ByteArray) (ch : UInt8) (i stop : Nat) : Nat :=
+  if i < stop && b.get! i != ch then skipByte b ch (i + 1) stop else i
+@[specialize] partial def skipUntil (ok : Nat → Bool) (s : Subj) (i stop : Nat) : Nat :=
+  if i < stop && !ok (s.get i) then skipUntil ok s (i + 1) stop else i
+
 /-- First match at or after `i`: start, end and groups. -/
 partial def search (c : Ctx) (i groups : Nat) : Option (Nat × Nat × Marks) :=
   let code := c.code
   let info := code[0]! == 14
   let minW := if info then code[3]! else 0
   let flags := if info then code[2]! else 0
-  let first : Nat → Bool :=
-    if flags &&& 1 != 0 && code[5]! > 0 then (fun n => n == code[7]!)
-    else if flags &&& 4 != 0 then (fun n => charset code 5 n) else fun _ => true
-  let filtered := flags &&& 5 != 0
-  let m : Marks := { a := Array.replicate (2 * groups) (-1) }
   let pc := if info then 1 + code[1]! else 0
-  let rec loop (c : Ctx) (i : Nat) : Option (Nat × Nat × Marks) :=
-    if i + minW > c.stop then none else
-    if filtered && !(i < c.stop && first (c.s.get i)) then (if i ≥ c.stop then none else loop { c with advance := none } (i + 1)) else
-    match go c false pc i m .nil [] with
+  -- where a match can start, from the beginning of the pattern
+  let next (i : Nat) : Nat :=
+    if flags &&& 1 != 0 && code[5]! > 0 then
+      let ch := code[7]!
+      match c.s with
+      | .narrow b => if ch < 256 then skipByte b ch.toUInt8 i c.stop else c.stop
+      | s => skipUntil (· == ch) s i c.stop
+    else if flags &&& 4 != 0 then skipUntil (fun n => charset code 5 n) c.s i c.stop
+    else i
+  let filtered := flags &&& 5 != 0
+  -- `\A…` and `^…` without `re.MULTILINE`
+  let once := code[pc]! == 6 && (code[pc + 1]! == 0 || code[pc + 1]! == 2)
+  let rec loop (c : Ctx) (i0 : Nat) : Option (Nat × Nat × Marks) :=
+    let i := next i0
+    let c := if i != i0 && c.advance.isSome then { c with advance := none } else c
+    if i + minW > c.stop || (filtered && i ≥ c.stop) then none else
+    match go c false pc i { a := Array.replicate (2 * groups) (-1) } .nil [] with
     | some (e, m) => some (i, e, m)
-    | none => loop { c with advance := none } (i + 1)
+    | none => if once then none else loop (if c.advance.isSome then { c with advance := none } else c) (i + 1)
   loop c i
 
 def matchAt (c : Ctx) (i groups : Nat) : Option (Nat × Nat × Marks) :=

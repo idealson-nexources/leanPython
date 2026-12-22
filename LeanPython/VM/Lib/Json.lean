@@ -294,9 +294,9 @@ initialize do
     return .tuple #[.str (← out.get)]
   defMod "_json" do return [("make_scanner", scannerT), ("make_encoder", encoderT), ("encode_basestring", basic), ("encode_basestring_ascii", ascii),
     ← fnS "_json" "scanstring" "string, end, strict=True, /" fun a => do
+      let i ← ssize a[1]!
       let .str s := a[0]!.prim | typeError s!"first argument must be a string, not {← typeName a[0]!}"
       let cs ← charsOf s
-      let i ← ssize a[1]!
       if i < 0 || i > cs.size then valueError "end is out of bounds"
       let strict ← if a[2]! matches .unbound then pure true else truthy a[2]!
       let (r, j) ← scanStr a[0]! cs i.toNat strict

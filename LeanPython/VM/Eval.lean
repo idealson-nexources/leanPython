@@ -950,6 +950,22 @@ def absName (globals : U) (m : String) (level : Nat) : M String := do
   let base := ".".intercalate (parts.take (parts.length + 1 - level))
   return if m.isEmpty then base else base ++ "." ++ m
 
+/-- Import the submodules of `m` named in the list of a `from … import`; `inAll` when it is `m.__all__`. -/
+partial def submodules (m : Value) (full : String) (names : Array Value) (inAll : Bool := false) : M Unit := do
+  let find (n : String) : M (Option Value) := do match m with | .module d => return (← rdDict d).getStr? n | _ => tryAttr m n
+  if !inAll && (← find "__path__").isNone then return
+  for x in names do
+    let .str x := x.prim
+      | typeError s!"Item in {if inAll then full ++ ".__all__" else "``from list''"} must be str, not {← typeName x}"
+    if x == "*" then
+      if !inAll then if let some a := ← find "__all__" then submodules m full (← toArr a) true
+    else if (← tryAttr m x).isNone then
+      let sub := full ++ "." ++ x
+      try discard <| (← importHook.get) sub
+      catch e =>
+        let blocked := (← rdDict sysModules).getStr? sub matches some .none
+        if blocked || !((← isExc e "ModuleNotFoundError") && (match ← excField e "name" with | .str s => s == sub | _ => false)) then throw e
+
 /-- `from md import n` -/
 def importAttr (md : Value) (n : String) : M Value := do
   if let some v ← tryAttr md n then return v
@@ -959,7 +975,12 @@ def importAttr (md : Value) (n : String) : M Value := do
   let mn := name.getD "<unknown module name>"
   let file ← tryAttr md "__file__"
   let (path, ft) := match file with | some (.str s) => (Value.str s, s) | _ => (.none, "unknown location")
-  let msg := if (← importing.get).contains mn then
+  let starting ← match md with
+    | .module d => isInitializing d
+    | _ => match ← tryAttr md "__spec__" with
+      | some sp => pure ((← tryAttr sp "_initializing").any (· matches .bool true))
+      | none => pure false
+  let msg := if starting then
       s!"cannot import name {strRepr n} from partially initialized module {strRepr mn} (most likely due to a circular import) ({ft})"
     else s!"cannot import name {strRepr n} from {strRepr mn} ({ft})"
   throw (← mkExcF (excT "ImportError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str mn), ("path", path), ("name_from", .str n)]))
@@ -1737,22 +1758,7 @@ partial def doImport (fr : Frame) (n : String) (fromlist : Value) (level : Nat) 
     | .tuple names =>
       let m ← hook full
       -- submodules named in the list are imported too
-      if let .module d := m then
-        if ((← rdDict d).getStr? "__path__").isSome then
-          let star := names.any fun x => x matches .str "*"
-          let names ← if star then
-              match (← rdDict d).getStr? "__all__" with | some a => toArr a | none => pure #[]
-            else pure names
-          for x in names do
-            if !(x.prim matches .str _) then
-              typeError s!"Item in {if star then full ++ ".__all__" else "``from list''"} must be str, not {← typeName x}"
-            if let .str x := x then
-              if (← tryAttr m x).isNone then
-                let sub := full ++ "." ++ x
-                try discard <| hook sub
-                catch e =>
-                  let blocked := (← rdDict sysModules).getStr? sub matches some .none
-                  if blocked || !((← isExc e "ModuleNotFoundError") && (match ← excField e "name" with | .str s => s == sub | _ => false)) then throw e
+      submodules m full names
       return m
     | _ => return .none
   | f =>
@@ -2341,6 +2347,7 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
       | some c => callKw (← bind c f m) args kw
   | .meth s g => callKw g (#[s] ++ args) kw
   | _ => match ← special f "__call__" with
+    | some g@(.func _) => callKw g (#[f] ++ args) kw
     | some g => recurse " while calling a Python object" (callKw g (#[f] ++ args) kw)
     | none => typeError s!"'{← typeName f}' object is not callable"
 
@@ -2409,7 +2416,8 @@ initialize notes : Cell Notes ← mkCell {}
 /-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   let src := if src.contains '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
-  let (toks, warns, ignores) := Syn.tokenize src { (← Syn.uniFns.get) with digits := ← maxDigits.get } (nl := mode == .exec) (comments := comments)
+  let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
+  let (toks, warns, ignores) := Syn.tokenize src { (← Syn.uniFns.get) with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
   let toks := if version < 7 then Syn.oldAsync toks else toks
   let toks ← flufl toks src file barry
   let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
@@ -2595,7 +2603,8 @@ partial def importModule (name : String) : M Value := do
       throw (← mkExcF (excT "ModuleNotFoundError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str name)]))
     return m
   if boot matches .none then
-    if name == "importlib" || name.startsWith "importlib." || name.startsWith "_frozen_importlib" then
+    -- names that are not text need the encoding of file names
+    if name.any isSurr || name == "importlib" || name.startsWith "importlib." || name.startsWith "_frozen_importlib" then
       (← warmHook.get)
       return ← importModule name
   let parts := name.splitOn "."
@@ -2649,7 +2658,7 @@ where
   load (d : U) (src : String) (file : String) : M Value := do
     let m ← mkModule d
     modDict sysModules (·.setStr name m)
-    modDict d (·.setStr "__builtins__" (.module builtinsD))
+    modDict d (·.setStr "__builtins__" (.dict builtinsD))
     let saved ← curExc.get
     curExc.set .none
     importing.modify (name :: ·)

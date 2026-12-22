@@ -1,5 +1,5 @@
 /- `posix` and `errno`. -/
-import LeanPython.VM.Ffi
+import LeanPython.VM.Vfs
 import LeanPython.VM.Memview
 import LeanPython.VM.Lib.Consts
 set_option autoImplicit false
@@ -88,6 +88,10 @@ def makedev (ma mi : Nat) : Nat := ((ma &&& 0xfff) <<< 8) ||| (mi &&& 0xff) ||| 
 
 /-- Buffer of `statx`; `none` when the call fails. -/
 def statRaw (dir : Int) (p : ByteArray) (flags : Int) : M (Option ByteArray) := do
+  if p.size > 0 then match ← Vfs.find p with
+    | none => pure ()
+    | some (some n, id) => return some (Vfs.stat n id)
+    | some (none, _) => discard <| ci "statx" #[.i dir, z "/nonexistent/x".toUTF8, .i flags, .i 0x7ff, .b (← room 256)]; return none
   let b ← room 256
   let r ← ci "statx" #[.i dir, z p, .i flags, .i 0x7ff, .b b]
   return if r == -1 then none else some b
@@ -133,6 +137,11 @@ def DirEnt.path (d : DirEnt) : Value :=
 
 /-- Contents of a directory: name, type, inode. -/
 def readDir (p : Path) : M (Array (ByteArray × Nat × Nat)) := do
+  if p.fd.isNone then match ← Vfs.find p.b with
+    | none => pure ()
+    | some (none, _) => osErrN 2 p.v
+    | some (some (.file _), _) => osErrN 20 p.v
+    | some (some (.dir es), id) => return es.mapIdx fun i (n, d) => (n.toUTF8, if d then 4 else 8, id + i + 1)
   let fd ← match p.fd with
     | some fd => do let n ← ci "dup" #[.i fd]; if n == -1 then osErr p.v else pure n
     | none => sys "open" #[z p.b, .i 0o2200000] p.v
@@ -459,6 +468,9 @@ def initPosix : BaseIO Unit := do
       ← f "fspath" "path" fun a => fspathV a[0]!,
       ← f "access" "path, mode, *, dir_fd=, effective_ids=, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "access"
+        if let some (n, _) ← Vfs.find p.b then
+          let m := (← cInt a[1]!).toNat
+          return .bool (match n with | none => false | some (.file _) => m &&& 3 == 0 | some (.dir _) => m &&& 2 == 0)
         let fl := (if ← optBool a[3]! false then 0x200 else 0) + nofollow (← optBool a[4]! true)
         return .bool ((← ci "faccessat" #[.i (← dirFd a[2]!), z p.b, .i (← cInt a[1]!), .i fl]) == 0),
       ← f "chdir" "path" fun a => do
@@ -722,6 +734,7 @@ def initPosix : BaseIO Unit := do
         if r == -1 && (← errno) != 0 then osErr else return .int r,
       ← f "open" "path, flags, mode=, *, dir_fd=" fun a => do
         let p ← pathOf a[0]! "open"
+        if let some fd ← Vfs.open? p.b (← cInt a[1]!) a[0]! then return .int fd
         return .int (int32 (← sys "openat" #[.i (← dirFd a[3]!), z p.b, .i ((← cInt a[1]!).toNat ||| 0x80000 : Nat), .i (← optInt a[2]! 0o777)] a[0]!)),
       ← f "openpty" "" fun _ => do
         let x ← room 8

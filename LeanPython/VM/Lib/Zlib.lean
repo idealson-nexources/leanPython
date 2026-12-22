@@ -34,6 +34,8 @@ structure DS where
   tail : ByteArray := ByteArray.empty
   eof : Bool := false
   needsInput : Bool := true
+  /-- Flushed after the end: nothing can be done with it any more. -/
+  ended : Bool := false
   deriving Inhabited
 
 def mkDef (level wbits : Int) (method mem strategy : Int) (zdict : Option ByteArray) : M (Option Def) := do
@@ -134,9 +136,13 @@ initialize do
     return .bytes (← feed c b m "while decompressing data")
   regS dT "flush" "length=16384, /" fun v a => do
     if (← optInt a[0]! 16384) ≤ 0 then valueError "length must be greater than zero"
-    return .bytes (← feed (← ds v) ByteArray.empty none "while decompressing data")
+    let c ← ds v
+    let out ← feed c ByteArray.empty none "while decompressing data"
+    c.modify fun d => { d with ended := d.ended || d.eof }
+    return .bytes out
   let copyD (v : Value) : M Value := do
     let s ← (← ds v).get
+    if s.ended then valueError "Inconsistent stream state"
     mkInst dT s
   regS dT "copy" "" fun v _ => copyD v
   regS dT "__copy__" "" fun v _ => copyD v

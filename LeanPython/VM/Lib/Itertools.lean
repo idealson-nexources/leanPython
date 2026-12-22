@@ -14,6 +14,8 @@ def initItertools : BaseIO Unit := do
   let mk (cls : Value) (kind : String) (state : Array Value) (step : Cell (Array Value) → M (Option Value)) : M Value := do
     let st ← mkCell state
     wrapAs cls (iterT kind) (← mkIter kind (.fn (step st) st))
+  -- subclasses with their own `__init__` may take keyword arguments
+  let ownInit (c : Value) : M Bool := return (← lookupMro c "__init__").any (· matches .func _)
   let big {α : Type} (v : Value) (m : String) : M α := do let _ := v; valueError m
   let arr (v : Value) : Array Value := match v with | .tuple a => a | _ => #[]
   let ints (a : Array Nat) : Value := .tuple (a.map fun (n : Nat) => .int n)
@@ -82,7 +84,7 @@ def initItertools : BaseIO Unit := do
         | none => st.modify fun s => if s.isEmpty then s else s.set! 0 .unbound
     return none
   regStatic (iterT "chain") "__new__" fun a kw => do
-    if !kw.isEmpty && isCls a[0]! (iterT "chain") then typeError "chain() takes no keyword arguments"
+    if !kw.isEmpty && !(← ownInit a[0]!) then typeError "chain() takes no keyword arguments"
     chain a[0]! (← getIter (.tuple (a.extract 1 a.size)))
   regSClass (iterT "chain") "from_iterable" "iterable, /" fun c a => do chain c (← getIter a[0]!)
   regClass (iterT "chain") "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
@@ -388,7 +390,7 @@ def initItertools : BaseIO Unit := do
 
   -- iterator, next index, stop, step, items consumed
   regStatic (iterT "islice") "__new__" fun a kw => do
-    if !kw.isEmpty && isCls a[0]! (iterT "islice") then typeError "islice() takes no keyword arguments"
+    if !kw.isEmpty && !(← ownInit a[0]!) then typeError "islice() takes no keyword arguments"
     if a.size < 3 || a.size > 5 then typeError s!"islice expected at {if a.size < 3 then "least 2" else "most 4"} arguments, got {a.size - 1}"
     let ix (v : Value) (d : Option Nat) (m : String) : M (Option Nat) := do
       if v matches .none then return d
@@ -485,7 +487,10 @@ def initItertools : BaseIO Unit := do
 
   -- tee: iterators over a shared chain of links; a link is a list, empty until read, then value and next link
   let running ← mkCell (#[] : Array Value)
-  let teeOf (src link : Value) : M Value := mk (iterT "_tee") "_tee" #[src, link] fun st => do
+  let isTee (v : Value) : Bool := isCls (typeOf v) (iterT "_tee")
+  -- an object of its own, for weak references
+  let weakly (v : Value) : M Value := return .obj (iterT "_tee") (← mkU Dict.empty) v
+  let teeOf (src link : Value) : M Value := do weakly <| ← mk (iterT "_tee") "_tee" #[src, link] fun st => do
     let s ← st.get
     let .list l := s[1]! | return none
     match ← rdList l with
@@ -505,7 +510,7 @@ def initItertools : BaseIO Unit := do
       | none => return none
   regNew (iterT "_tee") "iterable, /" fun _ a => do
     let it ← getIter a[0]!
-    if it matches .iter "_tee" _ then callMeth it "__copy__" #[] else teeOf it (← mkList #[])
+    if isTee it then callMeth it "__copy__" #[] else teeOf it (← mkList #[])
   regS (iterT "_tee") "__copy__" "" fun v _ => do let s ← (← itState v).get; teeOf s[0]! s[1]!
   setFlags (iterT "_tee") (weak := true)
   for k in ["accumulate", "batched", "chain", "combinations", "combinations_with_replacement", "compress", "count", "cycle", "dropwhile", "filterfalse",

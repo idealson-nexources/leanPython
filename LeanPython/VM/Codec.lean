@@ -145,8 +145,10 @@ def handleErr (h : String) (k : EKind) (enc : String) (cs : Array Char) (src : V
 -- Encoders
 -- ============================================================
 
-/-- Encode character by character; runs of failing characters go to the error handler together when `runs`. -/
-partial def encodeWith (s : String) (enc errors why : String) (f : Char → Option ByteArray) (runs : Bool := true) (start : ByteArray := .empty) (unit : Nat := 1) : M ByteArray := do
+/-- Encode character by character; runs of failing characters go to the error handler together when `runs`;
+`repl` encodes the characters that a handler returns, when `f` only knows those of the text. -/
+partial def encodeWith (s : String) (enc errors why : String) (f : Char → Option ByteArray) (runs : Bool := true) (start : ByteArray := .empty) (unit : Nat := 1)
+    (repl : Option (Char → M (Option ByteArray)) := none) : M ByteArray := do
   let cs := s.toList.toArray
   let mut out := start
   let mut i := 0
@@ -163,7 +165,8 @@ partial def encodeWith (s : String) (enc errors why : String) (f : Char → Opti
         out := out ++ b
       | .str r =>
         for c in r.toList do
-          match f c with
+          -- the Unicode encodings take ASCII only
+          match ← (match repl with | some g => g c | none => pure (if enc.startsWith "utf-" && c.toNat > 127 then none else f c)) with
           | some b => out := out ++ b
           | none => codecErr .enc enc (.str s) i j why
       | _ => pure ()
@@ -249,14 +252,18 @@ inductive DStep where
   /-- The input ends too early: number of bytes and reason when it is final. -/
   | short (n : Nat) (why : String)
 
-/-- Decode step by step: the text and the number of bytes used. -/
-partial def decodeWith (b0 : ByteArray) (enc errors : String) (final : Bool) (f : ByteArray → Nat → DStep) (start : Nat := 0) : M (String × Nat) := do
+/-- Decode step by step: the text and the number of bytes used; `seen` is told of the valid pieces. -/
+partial def decodeWith (b0 : ByteArray) (enc errors : String) (final : Bool) (f : ByteArray → Nat → DStep) (start : Nat := 0)
+    (seen : Option (ByteArray → Nat → BaseIO Unit) := none) : M (String × Nat) := do
   let mut b := b0
   let mut out := ""
   let mut i := start
   while Nat.blt i b.size do
     match f b i with
-    | .ok n s => out := out ++ s; i := i + n
+    | .ok n s =>
+      if let some g := seen then g b i
+      out := out ++ s
+      i := i + n
     | .short n why =>
       if !final then break
       let (r, p, b') ← handleErr errors .dec enc #[] (.bytes b) b i (i + n) why
@@ -381,20 +388,16 @@ def decEscape (b : ByteArray) (errors : String) (final : Bool) (raw : Bool) : M 
           let ds := ((b.extract (i + 1) (i + 4)).toList.takeWhile fun x => 48 ≤ x && x ≤ 55)
           .ok (1 + ds.length) (String.singleton (chrN (ds.foldl (fun a x => a * 8 + (x.toNat - 48)) 0)))
         else .ok 2 ("\\".push d)
-  let (s, n) ← decodeWith b enc errors final step
   -- first unknown escape
-  if !raw then
-    let mut i := 0
-    while i + 1 < n do
-      if b.get! i == 92 then
-        let d := Char.ofNat (b.get! (i + 1)).toNat
-        if !("\n\\'\"bftnrvaxuUN01234567".any (· == d)) then inv.set (some (String.singleton d)); break
-        if '4' ≤ d && d ≤ '7' then
-          let ds := ((b.extract (i + 1) (i + 4)).toList.takeWhile fun x => 48 ≤ x && x ≤ 55)
-          if ds.length == 3 then inv.set (some (String.ofList (ds.map fun x => Char.ofNat x.toNat))); break
-        i := i + 2
-      else i := i + 1
-  return (s, n, ← inv.get)
+  let unknown (b : ByteArray) (i : Nat) : BaseIO Unit := do
+    if b.get! i != 92 || (← inv.get).isSome then return
+    let d := Char.ofNat (b[i + 1]?.getD 0).toNat
+    if !("\n\\'\"bftnrvaxuUN01234567".any (· == d)) then inv.set (some (String.singleton d))
+    else if '4' ≤ d && d ≤ '7' then
+      let ds := ((b.extract (i + 1) (i + 4)).toList.takeWhile fun x => 48 ≤ x && x ≤ 55)
+      if ds.length == 3 then inv.set (some (String.ofList (ds.map fun x => Char.ofNat x.toNat)))
+  let (s, n) ← decodeWith b enc errors final step (seen := if raw then none else some unknown)
+  return (s, if final then b.size else n, ← inv.get)
 
 /-- Escapes of bytes literals; `none` when the text ends with a backslash. -/
 def bytesUnescape (b : ByteArray) (errors : String) : M (ByteArray × Option String) := do

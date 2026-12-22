@@ -74,6 +74,8 @@ structure UniFns where
   nfkc : String → String := id
   /-- Most digits of a decimal integer; 0 for no limit. -/
   digits : Nat := 4300
+  /-- Can `\N{…}` be used? -/
+  names : Bool := true
 instance : Inhabited UniFns := ⟨{}⟩
 initialize uniFns : IO.Ref UniFns ← IO.mkRef {}
 
@@ -246,6 +248,7 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (ou
         | '{' :: r' =>
           let (nm, rest) := r'.span (· != '}')
           if rest.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 2 + nm.length}: malformed \\N character escape"
+          if !u.names then throw "(unicode error) \\N escapes not supported (can't load unicodedata module)"
           match u.lookup (String.ofList nm) with
           | some s => unesc u isBytes (rest.drop 1) (pos + 4 + nm.length) (out ++ s) bad
           | none => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 3 + nm.length}: unknown Unicode character name"
