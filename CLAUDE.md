@@ -9,6 +9,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `lake exe leanPython` — run the interpreter
 - `./test_conformance.sh [name ...]` — compare `tests/conformance/*.py` with output recorded from CPython 3.12
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
+- `tests/packages.sh [name ...]` — pip, setuptools, build backends and native packages, from PyPI
 - `./test_leanspec.sh`, `./test_leanspec_imports.sh` — run and import real leanSpec files
 - leanSpec's own tests: from `references/leanSpec`,
   `leanPython -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec/types']))"`
@@ -48,7 +49,8 @@ LeanPython/
 PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time
 PythonLib/cpython/   — the pure Python part of CPython 3.12.16's `Lib`, unmodified: do not edit
 PythonLib/src/       — searched first: replacements of third-party packages, helpers (`_excprint`, `_repl`, `_embedded`)
-tools/               — generators of the tables (`docs.py`, `unicode_tables.py`, `cjk_tables.py`)
+PythonLib/src/_dev/  — headers and build variables for extension modules, made by `tools/dev_files.py`: do not edit `files/`
+tools/               — generators of the tables (`docs.py`, `unicode_tables.py`, `cjk_tables.py`) and of `_dev` (`dev_files.py`)
 Main.lean            — CLI entry point
 LeanPythonTest/      — `lake test`: lexer, parser, interpreter, modules, library
 tests/conformance/   — Python programs (.py) with CPython 3.12's output (.out)

@@ -2,6 +2,10 @@
 import _embed
 import sys
 
+# Replacements of third-party packages: a real one that is installed goes first.
+_REPLACEMENTS = frozenset("""Crypto aiohttp aioquic annotated_types cryptography httpx hypothesis lean_multisig_py numba numpy
+prometheus_client pydantic pydantic_core pytest typing_extensions yaml""".split())
+
 _root = None
 _boot = None
 _ext = None
@@ -81,6 +85,10 @@ def _make(ext):
 
         def find_spec(self, fullname, target=None):
             last = fullname.rpartition(".")[2]
+            if not self._prefix and last in _REPLACEMENTS:
+                spec = ext.PathFinder.find_spec(fullname, [path for path in sys.path if path != self.path])
+                if spec is not None and spec.loader is not None:
+                    return spec
             package = _embed.is_package(self._prefix + last)
             if package is None:
                 return None

@@ -64,7 +64,7 @@ initialize
     Vfs.lister.set do
       let pkgs ← libPackages.get
       return (← embedded.get).toArray.map (fun (n, s) => ("python3.12/" ++ n.replace "." "/" ++ (if pkgs.contains n then "/__init__.py" else ".py"), .text s))
-        ++ PythonLib.data.map fun (n, s) => ("python3.12/" ++ n, .raw s)
+        ++ (PythonLib.data ++ PythonLib.devData).map fun (n, s) => ("python3.12/" ++ n, .raw s)
   else
     -- what `importlib` starts from is always needed
     for d in ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":" do

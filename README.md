@@ -12,7 +12,9 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 
 **Standard library**: the pure Python modules of CPython 3.12.16, unmodified, over modules written in Lean for what CPython writes in C (`_io`, `_datetime`, `_decimal`, `_pickle`, `_sre`, `_socket`, `zlib`, …). `ssl`, `sqlite3`, `ctypes`, `curses`, `readline`, `dbm` and `uuid` use the system's libraries, loaded at run time as CPython does; without the library the module is absent.
 
-**Third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. Installed packages (`site-packages`) are not searched.
+**Third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. A real one that is installed goes before its replacement.
+
+**Packaging**: virtual environments, `pip`, `setuptools`, `wheel`, `build` and the usual build backends work with pure Python packages, see [Installing packages](#installing-packages).
 
 ### Known limitations
 
@@ -73,6 +75,24 @@ lake test                    # Lean unit tests (#eval/#guard assertions)
 ./test_leanspec_imports.sh   # leanSpec module import coverage (PASS/XFAIL/FAIL)
 ```
 
+## Installing packages
+
+```bash
+lake exe leanPython -m venv env && . env/bin/activate
+pip install requests
+```
+
+Extension modules are compiled with CPython's own headers and the variables that `sysconfig` gives, as with `python3-dev`. A compiler needs real files: they are written once to `~/.cache/leanpython` (or `$XDG_CACHE_HOME/leanpython`), unless the interpreter was installed with them:
+
+```bash
+lake exe leanPython -m _dev install /opt/leanpython   # bin/python3.12, python3.12-config, include/, lib/pkgconfig/
+lake exe leanPython -m _dev config --includes         # what python3.12-config prints, without installing
+```
+
+There is no `libpython3.12` yet: programs that embed the interpreter in C cannot be linked. `sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
+
+`tests/packages.sh` checks all this, and compiles the packages listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
+
 ## Project structure
 
 ```
@@ -87,6 +107,7 @@ Main.lean          -- CLI entry point
 LeanPythonTest/    -- Lean test suite (lexer, parser, interpreter, stdlib)
 tests/conformance/ -- Python programs with the output of CPython 3.12
 tests/cpython/     -- Runner for CPython's test suite
+tests/packages.sh  -- pip, build tools and real packages
 ```
 
 See `CLAUDE.md` for the full file listing and `PLAN.md` for the development plan.
