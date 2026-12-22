@@ -18,7 +18,8 @@ fi
 # Library and tests in one folder, as in CPython; the checkout gives only the tests, the rest is this repository's.
 # Copies: some tests write there, or compare paths that a link would change.
 export LIB=$OUT/library-with-tests
-rm -rf "$LIB" && mkdir -p "$LIB" && cp -r PythonLib/cpython/. "$CPYTHON/Lib/test" "$LIB" && find "$LIB" -name __pycache__ -prune -exec rm -rf {} + || exit 1
+rm -rf "$LIB" && mkdir -p "$LIB" && cp -r PythonLib/cpython/. "$CPYTHON/Lib/test" "$LIB" && cp -r "$CPYTHON/Lib/idlelib/idle_test" "$LIB/idlelib" &&
+  find "$LIB" -name __pycache__ -prune -exec rm -rf {} + || exit 1
 NAMES=("$@")
 if [ $# = 0 ]; then
   mapfile -t NAMES < <(cd "$CPYTHON/Lib/test" && ls -d test_*.py test_*/ | sed 's/\.py$//; s/\/$//')
