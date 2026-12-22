@@ -40,6 +40,8 @@ import LeanPython.VM.Lib.Tkinter
 import LeanPython.VM.Lib.Zoneinfo
 import LeanPython.VM.Lib.Pickle
 import LeanPython.VM.Lib.Lsprof
+import LeanPython.VM.Lib.Small
+import LeanPython.VM.Lib.Etree
 import LeanPython.VM.Bytecode.CodeType
 import LeanPython.VM.Bytecode.TestApi
 import PythonLib

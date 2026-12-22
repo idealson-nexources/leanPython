@@ -160,7 +160,9 @@ initialize do
   let int (v : Int) : M Value := return .int v
   let even (b : ByteArray) : M Unit := do if b.size % 2 != 0 then err "Strings should be even-sized"
   let mean (b : ByteArray) (w : Nat) (s : Float) : Float := s / (b.size / w).toFloat
-  defMod "audioop" do return [("error", errorT),
+  defMod "audioop" do
+   issue "DeprecationWarning" "'audioop' is deprecated and slated for removal in Python 3.13"
+   return [("error", errorT),
     ← f "getsample" "fragment, width, index, /" fun a => do
       let b ← bytesArg a[0]!
       let w ← cInt a[1]!

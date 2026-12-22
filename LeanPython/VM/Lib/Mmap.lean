@@ -409,6 +409,7 @@ def initOld : BaseIO Unit := do
       if p == 0 then osErr
       return .str (fsDecode (← cstrAt (usz p)))]
   defMod "spwd" do
+    issue "DeprecationWarning" "'spwd' is deprecated and slated for removal in Python 3.13"
     return [("struct_spwd", spwdT),
       ← fnS "spwd" "getspnam" "arg, /" fun a => do
         let p ← c "getspnam" #[z (← cName a[0]! "getspnam" "")]

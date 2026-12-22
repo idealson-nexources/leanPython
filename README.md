@@ -19,6 +19,7 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 - Programs run on an evaluator over a tree, not on CPython's bytecode: what inspects bytecode is limited.
 - Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
 - No extension modules compiled for CPython: `ctypes` works, `ctypes.pythonapi` does not offer CPython's C interface.
+- One interpreter per process: `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
 - Small integers and strings compare by value with `is`.
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.

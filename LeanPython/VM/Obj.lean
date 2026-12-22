@@ -154,7 +154,7 @@ initialize iterTypes : Std.HashMap String Value ← do
       "groupby", "_grouper", "islice", "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "_tee", "zip_longest"] do
     m := m.insert n (← newT n "itertools")
   for (n, md) in [("_deque_iterator", "_collections"), ("_deque_reverse_iterator", "_collections"), ("unpack_iterator", "_struct"), ("arrayiterator", "array"),
-      ("callable_iterator_", "builtins"), ("odict_iterator", "builtins")] do m := m.insert n (← newT n md)
+      ("callable_iterator_", "builtins"), ("odict_iterator", "builtins"), ("_element_iterator", "_elementtree")] do m := m.insert n (← newT n md)
   return m
 def iterT (k : String) : Value := iterTypes[k]?.getD objectT
 initialize mapT : Value ← pure (iterT "map")

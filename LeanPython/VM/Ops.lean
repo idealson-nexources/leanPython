@@ -527,7 +527,7 @@ partial def iterOpt (v : Value) : M (Option Value) := do
         if v matches .cls _ then return none
         -- native classes that are mappings only
         if let some (.bi _ _ r) := ← lookupMro (← typeOfM v) "__getitem__" then
-          if let .cls c := (← rdFn r).owner then if !["mmap", "Array"].contains (← rdCls c).name then return none
+          if let .cls c := (← rdFn r).owner then if !["mmap", "Array", "Element"].contains (← rdCls c).name then return none
         return some (← mkIter "iterator" (.getitem v 0))
       | none => return none
 
