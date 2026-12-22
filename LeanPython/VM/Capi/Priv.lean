@@ -7,23 +7,25 @@ open Ffi (peek)
 
 -- Freeing deep structures: after 50 nested deallocators the others wait (`_PyTrash_*`, the macros `Py_TRASHCAN_BEGIN` and `END`).
 
-/-- By thread state: nesting and what waits. -/
+/-- By C stack: nesting and what waits. -/
 initialize trash : Cell (Std.HashMap USize (Nat × Array USize)) ← mkCell {}
 @[export PyLean_PyTrash_begin] def trashBegin (ts o : USize) : BaseIO USize := do
+  let ts ← stackIn ts
   let (n, late) := (← trash.get).getD ts (0, #[])
   if n ≥ 50 then
     trash.modify (·.insert ts (n, late.push o))
     return 1
   trash.modify (·.insert ts (n + 1, late))
   return 0
-@[export PyLean_PyTrash_end] partial def trashEnd (ts : USize) : BaseIO Unit := do
+@[export PyLean_PyTrash_end] partial def trashEnd (st : USize) : BaseIO Unit := do
+  let ts ← stackIn st
   let (n, late) := (← trash.get).getD ts (1, #[])
   if n > 1 then trash.modify (·.insert ts (n - 1, late)) else
     if late.isEmpty then trash.modify (·.erase ts) else
       -- still nested, so that these do not come back here
       trash.modify (·.insert ts (1, #[]))
       for o in late do discard <| callRaw (← peek ((← tyOf o) + Off.ty.tp_dealloc)) o
-      trashEnd ts
+      trashEnd st
 @[export PyLean_PyTrash_cond] def trashCond (o dealloc : USize) : BaseIO USize :=
   return if (← peek ((← tyOf o) + Off.ty.tp_dealloc)) == dealloc then 1 else 0
 

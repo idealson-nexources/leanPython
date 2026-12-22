@@ -26,6 +26,9 @@ def rawState : BaseIO USize := curSlot 0 0
 def setState (t : USize) : BaseIO Unit := do
   discard <| curSlot 1 t
   tstate.set t
+  stackOf t
+  ctxP.set (← if t == 0 then pure 0 else peek (t + Off.ts.context))
+  ctxSeen.set 0
   -- the exception that is handled goes with the state
   handledP.set (← if t == 0 then pure 0 else handledAt)
 

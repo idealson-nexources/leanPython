@@ -451,6 +451,8 @@ structure Ctx where
   entered : Bool := false
 instance : Nonempty Ctx := ⟨{}⟩
 initialize curCtx : Cell Value ← do mkCell (← mkInst contextT ({} : Ctx))
+/-- What the C API last knew of `curCtx`, 0 when it may have changed. -/
+initialize ctxSeen : Cell USize ← mkCell 0
 structure CVar where
   name : Value
   default : Value
@@ -469,6 +471,7 @@ def ctxData (v : Value) : M (Cell Ctx) := do
 /-- Value of a context variable in the current context. -/
 def cvarGet? (v : Value) : M (Option Value) := do dictGet? (← (← ctxData (← curCtx.get)).get).vars v
 def cvarSet (v x : Value) : M Unit := do
+  ctxSeen.set 0
   let c ← ctxData (← curCtx.get)
   let r ← mkU (← c.get).vars
   if x matches .unbound then discard <| dictDel r v else dictSetR r v x

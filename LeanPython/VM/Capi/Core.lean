@@ -13,6 +13,7 @@ For those who write exported functions:
 * A block is made by `blockAlloc`, with its prefix; `sym? "PyX"` (`Ffi`) gives the address of an exported symbol. -/
 import LeanPython.VM.Objects
 import LeanPython.VM.Ffi
+import LeanPython.VM.Lib.Thread
 import LeanPython.VM.Capi.Data
 set_option autoImplicit false
 
@@ -831,8 +832,89 @@ def handledOut : BaseIO Unit := do
   handledP.set (← handledAt)
   if was != 0 then lateRefs.modify (·.push was)
 
+-- C code may leave a call for another one that waits elsewhere: greenlet copies the C stack away and puts another in its place, along
+-- with fields of the thread's state. `datastack_top`, one of them, holds here the number of the stack; when it has changed, what Lean
+-- keeps in global cells about the calls in progress is changed as well.
+
+/-- Borrowed references that nothing keeps: valid until the call of C code that got them returns. -/
+initialize pool : Cell (Array USize) ← mkCell #[]
+/-- What waits with a stack: the calls of Lean, `pool`, and the `context` of the thread's state. -/
+structure Stack where
+  calls : TState
+  ctx : USize
+instance : Nonempty Stack := ⟨⟨{}, 0⟩⟩
+initialize stacks : Cell (Std.HashMap USize Stack) ← mkCell {}
+initialize pools : Cell (Std.HashMap USize (Array USize)) ← mkCell {}
+initialize stackCount : Cell USize ← mkCell 0
+/-- Number of the running stack, and the `context` of the thread's state as last seen. -/
+initialize stackNo : Cell USize ← mkCell 0
+initialize ctxP : Cell USize ← mkCell 0
+
+/-- Number of the stack that this state runs on; a new one gets a number. -/
+def stackIn (t : USize) : BaseIO USize := do
+  let n ← peek (t + Off.ts.datastack_top)
+  if n != 0 then return n
+  stackCount.modify (· + 1)
+  let n ← stackCount.get
+  poke (t + Off.ts.datastack_top) n
+  return n
+/-- The stack that this state runs on becomes the current one. -/
+def stackOf (t : USize) : BaseIO Unit := do
+  let old ← stackNo.get
+  let n ← if t == 0 then pure 0 else stackIn t
+  if n != old then
+    stackNo.set n
+    let p ← pool.get
+    pool.set ((← pools.get)[n]?.getD #[])
+    pools.modify (·.erase n)
+    if !p.isEmpty then pools.modify (·.insert old p)
+/-- Another stack than before, or another context. -/
+@[noinline] def stackMoved (t : USize) : M Unit := do
+  let n ← peek (t + Off.ts.datastack_top)
+  let ctx ← peek (t + Off.ts.context)
+  let mut known := some (← ctxP.get)
+  if n != (← stackNo.get) then
+    let s ← snapshot
+    if s.frame.isSome || !(s.exc matches .none) then
+      let old ← stackNo.get
+      let c ← ctxP.get
+      stacks.modify (·.insert old ⟨s, c⟩)
+    let new := (← stacks.get)[n]?
+    stacks.modify (·.erase n)
+    known := new.map (·.ctx)
+    let calls := match new with
+      | some s => s.calls
+      | none => { depth := s.depth }
+    restore { calls with trace := s.trace, prof := s.prof }
+    stackOf t
+    handledP.set (← handledAt)
+  if known != some ctx then
+    curCtx.set (← if ctx == 0 then mkInst contextT ({} : Ctx) else fromC ctx)
+    ctxSeen.set (← keyOf (← curCtx.get))
+  else ctxSeen.set 0
+  ctxP.set ctx
+/-- `context` of the thread's state: like CPython, nothing as long as no variable was set. -/
+@[noinline] def ctxOut (key : USize) : BaseIO Unit := do
+  let t ← tstate.get
+  if t == 0 then return
+  let v ← curCtx.get
+  let old ← peek (t + Off.ts.context)
+  let empty ← match ← (do return (← (← ctxData v).get).vars.live == 0 : M Bool).toBaseIO with
+    | .ok b => pure b
+    | .error _ => pure true
+  if old != 0 || !empty then
+    let p ← toC v
+    poke (t + Off.ts.context) p
+    ctxP.set p
+    if old != 0 then lateRefs.modify (·.push old)
+  ctxSeen.set key
+
 /-- Before Lean runs: what C wrote into lists. -/
 partial def syncIn : M Unit := do
+  let t ← tstate.get
+  if t != 0 then
+    if (← peek (t + Off.ts.datastack_top)) != (← stackNo.get) then stackMoved t
+    else if (← peek (t + Off.ts.context)) != (← ctxP.get) then stackMoved t
   go (← walkIn (← syncHead.get))
   handledIn
 where
@@ -849,6 +931,8 @@ where
 /-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
 partial def syncOut : BaseIO Unit := do
   if ← pinned.get then (← pinSync.get)
+  let ctx ← keyOf (← curCtx.get)
+  if ctx != (← ctxSeen.get) then ctxOut ctx
   go (← walkOut (← syncHead.get))
   handledOut
   let late ← lateRefs.get
@@ -1030,20 +1114,14 @@ def newExc (c v : Value) : M Value := do
 @[inline] def int0 (act : M Unit) : BaseIO USize := api (0 - 1) do act; return 0
 def ofBool (b : Bool) : USize := if b then 1 else 0
 
-/-- Borrowed references that nothing keeps, with the state of their thread: valid until the call of C code that got them returns. -/
-initialize pool : Cell (Array (USize × USize)) ← mkCell #[]
 def borrow (v : Value) : BaseIO USize := do
   let p ← toC v
-  let t ← tstate.get
-  pool.modify (·.push (t, p))
+  pool.modify (·.push p)
   return p
 @[noinline] def poolDrop (n : Nat) : BaseIO Unit := do
-  let t ← tstate.get
   let all ← pool.get
-  -- other threads may be in the middle of their calls
-  let old := all.extract n all.size
-  pool.set (all.extract 0 n ++ old.filter (·.1 != t))
-  for (u, p) in old do if u == t then decRef p
+  pool.set (all.extract 0 n)
+  for p in all.extract n all.size do decRef p
 
 /-- Release the long lists that only their blocks still hold, or `all` of them. -/
 def dropKept (all : Bool) : BaseIO Unit := do
@@ -1137,6 +1215,7 @@ def start : M Unit := do
   poke32 (t + Off.ts.gilstate_counter) 1
   poke (t + Off.ts.id) 1
   tstate.set t
+  stackOf t
   -- types
   let all ← allClasses
   let mut names : Std.HashMap String String := {}

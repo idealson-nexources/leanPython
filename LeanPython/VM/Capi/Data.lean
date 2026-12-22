@@ -178,6 +178,7 @@ abbrev ts.async_exc : USize := 128
 abbrev ts.thread_id : USize := 136
 abbrev ts.native_thread_id : USize := 144
 abbrev ts.context : USize := 208
+abbrev ts.datastack_top : USize := 240
 abbrev ts.id : USize := 224
 abbrev ts.exc_state : USize := 256
 abbrev ts.root_cframe : USize := 272
