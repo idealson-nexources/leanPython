@@ -426,7 +426,11 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
           | .notImpl => return none
           | r => return some r
         | none => return none
-      else if rev then builtinOp op a.prim b else builtinOp op a (if op == .mod then b else b.prim)
+      else if rev then builtinOp op a.prim b
+      -- integers and floats leave wider numbers to the other operand, whose class may redefine the operator
+      else match a, b.prim with
+        | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex .. => return none
+        | _, bp => builtinOp op a (if op == .mod then b else bp)
     let same := isCls ta tb
     let rfirst ← if same then pure false else do
       if !(← isSubclassRaw tb ta) then pure false else
@@ -1263,7 +1267,7 @@ def formatObj (v : Value) (spec : Value) : M Value := do
       let r ← call f #[v, spec]
       if r.prim matches .str _ then return r
       typeError s!"__format__ must return a str, not {← typeName r}"
-  let .str s := spec.prim | typeError s!"format() argument 2 must be str, not {← typeName spec}"
+  let .str s := spec.prim | typeError s!"format() argument 2 must be str, not {← if spec matches .none then pure "None" else typeName spec}"
   return .str (← formatV v s)
 
 -- ============================================================

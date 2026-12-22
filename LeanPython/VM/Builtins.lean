@@ -474,9 +474,17 @@ def initBuiltins : BaseIO Unit := do
     | .none => binop .pow x y
     | m =>
       let bad {α : Type} : M α := do typeError s!"unsupported operand type(s) for ** or pow(): '{← typeName x}', '{← typeName y}', '{← typeName m}'"
-      match ← special x "__pow__" with
-      | some f => match ← call f #[x, y, m] with | .notImpl => bad | r => return r
-      | none => bad
+      let num (v : Value) : Bool := v matches .int _ | .bool _ | .float _ | .complex ..
+      for v in [x, y, m] do
+        if v matches .obj .. then break
+        if v matches .float _ then typeError "pow() 3rd argument not allowed unless all arguments are integers"
+        if (v matches .complex ..) && num x && num y && num m then valueError "complex modulo"
+      if let some f ← special x "__pow__" then match ← call f #[x, y, m] with | .notImpl => pure () | r => return r
+      -- the built-in classes of the other operands may accept it; `__rpow__` of a Python class is not used
+      for u in [y, m] do
+        if !isCls (typeOf u) (typeOf x) then if let some (.bi _ _ f) ← special u "__rpow__" then
+          match ← (← (f.ref NFn).get).fn #[y, x, m] #[] with | .notImpl => pure () | r => return r
+      bad
   builtin "sum" fun a kw => do
     if a.isEmpty then typeError "sum() takes at least 1 positional argument (0 given)"
     pySum (← toArr a[0]!) (argOr a kw 1 "start" (.int 0))
@@ -563,7 +571,9 @@ def initBuiltins : BaseIO Unit := do
   b "bin" 1 1 fun a => return .str (intPrefix (← index a[0]!) 2 "0b")
   b "oct" 1 1 fun a => return .str (intPrefix (← index a[0]!) 8 "0o")
   b "hex" 1 1 fun a => return .str (intPrefix (← index a[0]!) 16 "0x")
-  b "format" 1 2 fun a => formatObj a[0]! (a[1]?.getD (.str ""))
+  b "format" 1 2 fun a => do
+    if let some s := a[1]? then if !(s.prim matches .str _) then typeError s!"format() argument 2 must be str, not {← if s matches .none then pure "None" else typeName s}"
+    formatObj a[0]! (a[1]?.getD (.str ""))
   b "input" 0 1 fun a => do
     let mut fs := #[]
     for n in ["stdin", "stdout", "stderr"] do

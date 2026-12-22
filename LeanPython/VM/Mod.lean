@@ -141,7 +141,7 @@ def cInt (v : Value) : M Int := do
   return n
 
 /-- Modules implemented in Lean: `defMod "name" contents`. -/
-def defMod (name : String) (init : BaseIO (List (String × Value))) : BaseIO Unit := do
+def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := do
   natives.modify (·.insert name (do return Dict.ofStrs (← init)))
 
 -- ============================================================

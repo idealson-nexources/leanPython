@@ -19,6 +19,7 @@ import LeanPython.VM.Lib.Ssl
 import LeanPython.VM.Lib.Sqlite
 import LeanPython.VM.Lib.Datetime
 import LeanPython.VM.Lib.Dbm
+import LeanPython.VM.Lib.Decimal
 import LeanPython.VM.Lib.Ctypes
 import LeanPython.VM.Lib.Readline
 import LeanPython.VM.Lib.Csv

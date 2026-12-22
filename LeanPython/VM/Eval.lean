@@ -12,7 +12,7 @@ initialize embedded : Cell (Std.HashMap String String) ← mkCell {}
 /-- Library modules with submodules. -/
 initialize libPackages : Cell (Std.HashSet String) ← mkCell {}
 /-- Native modules, completed by their embedded Python part if there is one. -/
-initialize natives : Cell (Std.HashMap String (BaseIO Dict)) ← mkCell {}
+initialize natives : Cell (Std.HashMap String (M Dict)) ← mkCell {}
 /-- Native modules that exist only if this holds (a system library is present). -/
 initialize nativeCond : Cell (Std.HashMap String (BaseIO Bool)) ← mkCell {}
 /-- What to run once a native module is in place. -/

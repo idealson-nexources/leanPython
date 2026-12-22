@@ -6,10 +6,11 @@ import importlib
 import sys
 import types
 
-MODS = """builtins sys _abc _ast _asyncio _bisect _blake2 _bz2 _codecs _collections _contextvars _csv _functools _hashlib _heapq _imp _io
-_json _locale _lzma _md5 _operator _posixsubprocess _queue _random _sha1 _sha2 _sha3 _signal _socket _sqlite3 _sre _stat
-_string _struct _symtable _thread _tokenize _tracemalloc _typing _uuid _warnings _weakref _zoneinfo array atexit binascii cmath errno
-faulthandler fcntl gc grp itertools marshal math mmap posix pwd pyexpat resource select syslog termios time unicodedata zlib""".split()
+MODS = """builtins sys _abc _ast _asyncio _bisect _blake2 _bz2 _codecs _collections _contextvars _crypt _csv _ctypes _curses _curses_panel
+_datetime _dbm _decimal _functools _gdbm _hashlib _heapq _imp _io
+_json _locale _lsprof _lzma _md5 _operator _pickle _posixsubprocess _queue _random _sha1 _sha2 _sha3 _signal _socket _sqlite3 _sre _ssl _stat
+_string _struct _symtable _thread _tokenize _tracemalloc _typing _uuid _warnings _weakref _zoneinfo array atexit binascii audioop cmath errno
+faulthandler fcntl gc grp itertools marshal math mmap posix pwd pyexpat readline resource select syslog termios time unicodedata zlib""".split()
 
 out = {}
 

@@ -452,10 +452,20 @@ structure CTok where
 instance : Nonempty CTok := ⟨⟨.none, .none, .none, false⟩⟩
 initialize ctxMissing : Value ← do mkObj (← mkCls "_contextvars" "_token_missing") .unbound
 
+def ctxData (v : Value) : M (Cell Ctx) := do
+  if !isCls (typeOf v) contextT then typeError "an instance of Context was expected"
+  payload Ctx v
+/-- Value of a context variable in the current context. -/
+def cvarGet? (v : Value) : M (Option Value) := do dictGet? (← (← ctxData (← curCtx.get)).get).vars v
+def cvarSet (v x : Value) : M Unit := do
+  let c ← ctxData (← curCtx.get)
+  let r ← mkU (← c.get).vars
+  if x matches .unbound then discard <| dictDel r v else dictSetR r v x
+  let d ← rdDict r
+  c.modify ({ · with vars := d })
+
 def initContext : BaseIO Unit := do
-  let cd (v : Value) : M (Cell Ctx) := do
-    if !isCls (typeOf v) contextT then typeError "an instance of Context was expected"
-    payload Ctx v
+  let cd := ctxData
   let vd (v : Value) : M CVar := do
     if !isCls (typeOf v) contextVarT then typeError "an instance of ContextVar was expected"
     (← payload CVar v).get
@@ -504,19 +514,14 @@ def initContext : BaseIO Unit := do
   regClass contextVarT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regClass ctxTokenT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regS contextVarT "get" "default=, /" fun v a => do
-    if let some x ← dictGet? (← (← cd (← curCtx.get)).get).vars v then return x
+    if let some x ← cvarGet? v then return x
     if !(a[0]! matches .unbound) then return a[0]!
     let d := (← vd v).default
     if d matches .unbound then raise "LookupError" "" |> fun (_ : M Value) => do throw (← mkExc (excT "LookupError") #[v])
     return d
-  let setV (v x : Value) : M Unit := do
-    let c ← cd (← curCtx.get)
-    let r ← mkU (← c.get).vars
-    if x matches .unbound then discard <| dictDel r v else dictSetR r v x
-    let d ← rdDict r
-    c.modify ({ · with vars := d })
+  let setV := cvarSet
   regS contextVarT "set" "value, /" fun v a => do
-    let old := (← dictGet? (← (← cd (← curCtx.get)).get).vars v).getD .unbound
+    let old := (← cvarGet? v).getD .unbound
     setV v a[0]!
     mkInst ctxTokenT ({ ctx := ← curCtx.get, var := v, old } : CTok)
   regS contextVarT "reset" "token, /" fun v a => do
