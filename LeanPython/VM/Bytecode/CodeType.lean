@@ -193,9 +193,80 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
   let doc : Option String := match r.consts[0]?.getD .none with | .str s => some s | _ => none
   let info : CodeInfo := { i with
     params, slotNames := (r.locals.map (·.1)).push "$!sent", consts := #[], names := r.names, kind := kindOf i.flags, origin := none, raw := some r
-    cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false
+    cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false, coded := true
     doc }
   return (← Compile.mkCode info (← bodyOf r i.line)).self
+
+/-- Is the code object `b`, made from a source, what the bytecode of `a` came from? -/
+partial def sameCode (a b : Value) : M Bool := do
+  let x := (← codeOf a).info
+  let y := (← codeOf b).info
+  if x.name != y.name || x.qual != y.qual || x.line != y.line || x.flags != y.flags || x.npos != y.npos || x.nposonly != y.nposonly || x.nkw != y.nkw then return false
+  let p ← rawOf a
+  let q ← rawOf b
+  if p.consts.size != q.consts.size then return false
+  let mut cs := #[]
+  for u in p.consts, v in q.consts do
+    if isCode u && isCode v then
+      if !(← sameCode u v) then return false
+      cs := cs.push u
+    else cs := cs.push v
+  sameRaw p { q with consts := cs }
+
+/-- Files read again for `asTree`, with their code objects. -/
+initialize sources : Cell (List (String × Array VM.Code)) ← mkCell []
+
+def sourceCodes (file : String) : M (Array VM.Code) := do
+  if let some (_, cs) := (← sources.get).find? (·.1 == file) then return cs
+  let found ← try
+      let b ← match ← (IO.FS.readBinFile file).toBaseIO with | .ok b => pure b | .error _ => raise "OSError" file
+      let src ← (← decodeHook.get) b file false
+      let opt ← match (← rdDict sysD).getStr? "flags" with
+        | some f => match ← tryAttr f "optimize" with | some (.int n) => pure n.toNat | _ => pure 0
+        | none => pure 0
+      let box ← mkCell #[]
+      let o : Compile.Options := { file, optimize := opt }
+      let tree ← parseSrc src file .exec
+      match ← (Compile.program tree { o with origin := some (originOf src .exec o), codes := some box }).toBaseIO with
+      | .ok _ => box.get
+      | .error _ => pure #[]
+    catch _ => pure #[]
+  sources.modify fun l => (file, found) :: l.take 31
+  return found
+
+/-- The tree of a code object that has run a lot, if its source is still there and gives the same bytecode. -/
+def asTree (c : VM.Code) : M (Option VM.Code) := do
+  -- another function with this code may have got the tree
+  if !(← codeOf c.self).info.coded then return some (← codeOf c.self)
+  let .mk #[.run u] _ _ := c.body | return none
+  let p ← (u.ref Prog).get
+  let n ← p.heat.get
+  if n < 2000 then
+    p.heat.set (n + 10)
+    return none
+  -- once only
+  if n ≥ 1000000000 then return none
+  p.heat.set 1000000000
+  let i := c.info
+  for d in ← sourceCodes i.file do
+    let j := d.info
+    if j.line != i.line || j.name != i.name || j.qual != i.qual || j.useNs || j.hasClass then continue
+    if !(← sameCode c.self d.self) then continue
+    if j.caps.map (fun (_, s) => j.slotNames[s]!) != i.caps.map (fun (_, s) => i.slotNames[s]!) || j.params != i.params then continue
+    let .mk e body _ := d
+    let e := { e with raw := i.raw }
+    if let .obj _ _ (.opq w) := c.self then (w.ref VM.Code).set (.mk e body .none)
+    return some (.mk e body c.self)
+  return none
+
+initialize treeHook.set fun c => do
+  let pos ← curPos.get
+  let warn ← warnAtHook.get
+  warnAtHook.set fun _ _ _ _ => pure ()
+  let r ← (asTree c).toBaseIO
+  warnAtHook.set warn
+  curPos.set pos
+  return match r with | .ok r => r | .error _ => none
 
 def strsOf (v : Value) (n : String) : M (Array String) := do
   let .tuple xs := v.prim | typeError s!"{n} must be tuple, not {← typeName v}"

@@ -83,6 +83,8 @@ structure CodeInfo where
   inlines : Bool := false
   /-- Given instead of worked out from the source (`replace`, `types.CodeType`). -/
   raw : Option Raw := none
+  /-- What runs is that bytecode, not a tree. -/
+  coded : Bool := false
   deriving Inhabited
 
 /-- Operations without a syntax of their own. -/

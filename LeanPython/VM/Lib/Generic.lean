@@ -207,7 +207,7 @@ def initGeneric : BaseIO Unit := do
   regS aliasT "__reduce__" "" fun v _ => do
     let x ← ga v
     if x.starred then
-      return .tuple #[← getattr (.module builtinsD) "next", .tuple #[← mkInst aliasIterT #[← mkAlias x.origin (.tuple x.args)]]]
+      return .tuple #[← builtinHere "next", .tuple #[← mkInst aliasIterT #[← mkAlias x.origin (.tuple x.args)]]]
     return .tuple #[typeOf v, .tuple #[x.origin, .tuple x.args]]
   regS aliasT "__dir__" "" fun v _ => do
     let d ← toArr (← call (← getattr (.module builtinsD) "dir") #[(← ga v).origin])
@@ -231,7 +231,7 @@ def initGeneric : BaseIO Unit := do
     | #[a] => c.set #[]; let x ← ga a; mkAlias x.origin (.tuple x.args) true
     | _ => throw (← mkExc (excT "StopIteration") #[])
   regS aliasIterT "__reduce__" "" fun v _ => do
-    let i ← getattr (.module builtinsD) "iter"
+    let i ← builtinHere "iter"
     match ← (← payload (Array Value) v).get with
     | #[a] => return .tuple #[i, .tuple #[a]]
     | _ => return .tuple #[i, .tuple #[.tuple #[]]]

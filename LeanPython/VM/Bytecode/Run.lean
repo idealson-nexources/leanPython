@@ -2,6 +2,7 @@
 or changed by `replace` (after Python/bytecodes.c). An opcode without a meaning here raises. -/
 import LeanPython.VM.Builtins
 import LeanPython.VM.Bytecode.Assemble
+import LeanPython.VM.Bytecode.Jump
 set_option autoImplicit false
 
 namespace LeanPython.VM.Bytecode
@@ -103,9 +104,11 @@ structure Prog where
   names : Array Nm
   /-- Slot for the value sent into a `yield`. -/
   sent : Nat
-  deriving Inhabited
+  /-- How much it has run: calls count for ten, jumps back for one. -/
+  heat : Cell Nat
+instance : Nonempty Prog := ⟨{ ops := .empty, args := #[], pos := #[], starts := #[], excs := #[], consts := #[], names := #[], sent := 0, heat := ⟨Classical.choice inferInstance, ⟨0⟩⟩ }⟩
 
-def prepare (r : Raw) (line : Nat) : Prog := Id.run do
+def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
   let n := r.code.size / 2
   let mut ops := ByteArray.empty
   let mut args := Array.mkEmpty n
@@ -126,27 +129,31 @@ def prepare (r : Raw) (line : Nat) : Prog := Id.run do
         ext := 0
         skip := caches op
   let mut pos := Array.mkEmpty n
-  let mut starts := Array.mkEmpty n
-  let mut last : Int := -1
   let nat (i : Int) : Nat := i.toNat
   for q in runs r.lines line do
     let l := q.loc
     let p := if l.l < 0 then 0 else if l.c < 0 then packPos (nat l.l) (nat l.el) 0 0 else packPos (nat l.l) (nat l.el) (nat l.c) (nat l.ec)
-    for k in [0:q.units] do
-      pos := pos.push p
-      starts := starts.push (k == 0 && l.l ≥ 0 && l.l != last)
-    last := l.l
-  while pos.size < n do
-    pos := pos.push 0
-    starts := starts.push false
-  -- as `initialize_lines` in Python/instrumentation.c does; lines also begin where jumps and exceptions lead
+    for _ in [0:q.units] do pos := pos.push p
+  while pos.size < n do pos := pos.push 0
+  -- as `initialize_lines` in Python/instrumentation.c does
   let excs := handlers r.excs
-  let mut i := 0
+  let mut starts := Array.replicate n false
+  let first := (List.range n).find? (fun i => (ops.get! i).toNat == Op.RESUME) |>.getD n
+  let mut last := 0
+  let mut i := first
   while i < n do
     let op := (ops.get! i).toNat
-    if [Op.END_ASYNC_FOR, Op.END_FOR, Op.END_SEND, Op.RESUME].contains op then starts := starts.setIfInBounds i false
+    if ![Op.END_ASYNC_FOR, Op.END_FOR, Op.END_SEND, Op.RESUME].contains op then
+      let l := posLine pos[i]!
+      if l != last && l != 0 then starts := starts.setIfInBounds i true
+      last := l
     i := i + 1 + (if op == Op.EXTENDED_ARG then 0 else caches op)
-    let a := args[i - 1 - (if op == Op.EXTENDED_ARG then 0 else caches op)]!
+  -- lines also begin where jumps and exceptions lead
+  i := first
+  while i < n do
+    let op := (ops.get! i).toNat
+    let a := args[i]!
+    i := i + 1 + (if op == Op.EXTENDED_ARG then 0 else caches op)
     let to := if [Op.POP_JUMP_IF_FALSE, Op.POP_JUMP_IF_TRUE, Op.POP_JUMP_IF_NONE, Op.POP_JUMP_IF_NOT_NONE, Op.JUMP_FORWARD].contains op then i + a
       else if op == Op.FOR_ITER || op == Op.SEND then i + a + 1
       else if op == Op.JUMP_BACKWARD || op == Op.JUMP_BACKWARD_NO_INTERRUPT then i - a
@@ -154,7 +161,7 @@ def prepare (r : Raw) (line : Nat) : Prog := Id.run do
     if pos[to]?.getD 0 != 0 then starts := starts.setIfInBounds to true
   for h in excs do
     if pos[h.target]?.getD 0 != 0 && (ops.get! h.target).toNat != Op.END_ASYNC_FOR then starts := starts.setIfInBounds h.target true
-  return { ops, args, pos, starts, excs, consts := r.consts, names := r.names.map .of, sent := r.locals.size }
+  return { ops, args, pos, starts, excs, consts := r.consts, names := r.names.map .of, sent := r.locals.size, heat }
 
 /-- State of a frame that runs bytecode. In `stack`, `.unbound` stands for NULL and `.cell` for a closure cell. -/
 structure Machine where
@@ -168,9 +175,11 @@ structure Machine where
   handling : Cell Nat
   /-- Where to go on when the delegate of a suspended `yield from` ends. -/
   sendTo : Cell (Option Nat)
+  /-- Where the exception that `RERAISE` raises again came from. -/
+  lasti : Cell (Option Nat)
 instance : Nonempty Machine :=
   let c {α : Type} (a : α) : Cell α := ⟨Classical.choice inferInstance, ⟨a⟩⟩
-  ⟨{ prog := Classical.choice inferInstance, stack := c #[], pc := c 0, kw := c #[], handling := c 0, sendTo := c none }⟩
+  ⟨{ prog := Classical.choice inferInstance, stack := c #[], pc := c 0, kw := c #[], handling := c 0, sendTo := c none, lasti := c none }⟩
 
 /-- How a run of instructions ends. -/
 inductive Out where
@@ -527,6 +536,54 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
 /-- Raise again an exception that this frame has already seen. -/
 def again {α : Type} (e : Value) : M α := rethrow e
 
+/-- Tell monitoring tools of the jump or branch at unit `i`. -/
+@[noinline] def leap (fr : Frame) (ev i to : Nat) : M Unit := do
+  if (← tracedFrame.get).isNone then
+    Mon.fire (monCall fr) fr.code.self ev (Mon.exact i) (return #[.int (2 * to)])
+
+/-- The machine that tells of a new line, and the unit that begins it. -/
+initialize atLine : Cell (Option (Machine × Prog × Nat)) ← mkCell none
+
+/-- Tell of a new line; where the trace function wants to go on, if it does. -/
+@[noinline] def newLine (fr : Frame) (m : Machine) (p : Prog) (i q : Nat) : M (Option Nat) := do
+  atLine.set (some (m, p, i))
+  try attend fr q true finally atLine.set none
+  if (← tracedFrame.get).isSome then return none
+  let j ← jumpTo.get
+  if let some to := j then
+    jumpTo.set none
+    m.pc.set to
+  else curPos.set q
+  return j
+
+/-- `frame_setlineno`. -/
+def jump (fr : Frame) (l : Int) : M Unit := do
+  let some (m, p, i) ← atLine.get | raise "NotImplementedError" "jumping to another line is supported in the running frame only"
+  let n := p.args.size
+  let mut places := #[]
+  let mut last := 0
+  for k in [0:n] do
+    let x := posLine p.pos[k]!
+    if x != 0 && x != last && (k == 0 || p.pos[k]! != p.pos[k - 1]!) then
+      places := places.push (x, k)
+      last := x
+  let some new := (places.toList.filterMap fun (x, _) => if (x : Int) ≥ l then some x else none).min?
+    | valueError s!"line {l} comes after the current code block"
+  let st := Jump.stacks p.ops p.args (fr.code.info.kind != .plain) (p.excs.map fun h => (h.start, h.target, h.depth, h.lasti))
+  match Jump.choose st i (places.toList.filterMap fun (x, k) => if x == new then some k else none) with
+  | .error why => valueError why
+  | .ok to =>
+    bindMissing fr
+    let mut s := st[i]!
+    while s > st[to]! do
+      let v ← m.pop
+      if Jump.top s == Jump.except then
+        leaveHandler v
+        m.handling.modify (· - 1)
+      s := Jump.pop s
+    jumpTo.set (some to)
+initialize codeJump.set jump
+
 /-- Run instructions from `i` on, until the frame is left or an exception is raised (`m.pc` then tells where). -/
 partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out := do
   if h : i < p.args.size then
@@ -538,8 +595,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
     curPos.set q
     if ← attending then
       if q != 0 && p.starts[i]! && (prev == i || posLine p.pos[prev]! != posLine q || (p.ops.get! prev).toNat == Op.RESUME) then
-        if (← attendJ fr q true).isSome then raise "NotImplementedError" "jumping to another line of code without a source is not supported"
-        curPos.set q
+        if let some to ← newLine fr m p i q then return ← go fr m p to
     let nx := i + 1
     match op with
     | 124 => do m.push (← fr.locals.get)[arg]!; go fr m p nx -- LOAD_FAST
@@ -598,22 +654,41 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
       let o ← m.pop
       store o p.names[arg]! (← m.pop)
       go fr m p (nx + 4)
-    | 114 => do if ← truthy (← m.pop) then go fr m p nx else go fr m p (nx + arg)
-    | 115 => do if ← truthy (← m.pop) then go fr m p (nx + arg) else go fr m p nx
-    | 128 => do if (← m.pop) matches .none then go fr m p nx else go fr m p (nx + arg)
-    | 129 => do if (← m.pop) matches .none then go fr m p (nx + arg) else go fr m p nx
-    | 110 => go fr m p (nx + arg)
+    | 114 | 115 | 128 | 129 => do -- POP_JUMP_IF_FALSE, _TRUE, _NOT_NONE, _NONE
+      let v ← m.pop
+      let stay ← match op with
+        | 114 => truthy v
+        | 115 => (!·) <$> truthy v
+        | 128 => pure (v matches .none)
+        | _ => pure !(v matches .none)
+      let to := if stay then nx else nx + arg
+      if ← tracing.get then leap fr Mon.branch i to
+      go fr m p to
+    | 110 => do -- JUMP_FORWARD
+      if ← tracing.get then leap fr Mon.jump i (nx + arg)
+      go fr m p (nx + arg)
     | 140 => do -- JUMP_BACKWARD
       if ← attending then (← attendHook.get)
+      p.heat.modify (· + 1)
+      if ← tracing.get then
+        leap fr Mon.jump i (nx - arg)
+        -- a loop on one line tells of it each time
+        let to := p.pos[nx - arg]!
+        if posLine to == posLine q && q != 0 then
+          m.pc.set (nx - arg)
+          if let some to ← newLine fr m p (nx - arg) to then return ← go fr m p to
       go fr m p (nx - arg)
     | 134 => go fr m p (nx - arg)
     | 68 => do m.push (← getIter (← m.pop)); go fr m p nx -- GET_ITER
     | 93 => do -- FOR_ITER
       let it ← m.peek 1
       match ← next? it with
-      | some v => m.push v; go fr m p (nx + 1)
+      | some v =>
+        if ← tracing.get then leap fr Mon.branch i (nx + 1)
+        m.push v
+        go fr m p (nx + 1)
       | none =>
-        if ← tracing.get then stopped fr it
+        if ← tracing.get then stopped fr it; leap fr Mon.branch i (nx + 1 + arg + 1)
         discard <| m.pop
         go fr m p (nx + 1 + arg + 1)
     | 117 => do -- IS_OP
@@ -673,8 +748,8 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
     | 119 => do -- RERAISE
       let e ← m.pop
       if arg > 0 then if let .int k ← m.peek arg then
-        let q := p.pos[k.toNat]?.getD 0
-        if q != 0 then curPos.set q
+        curPos.set (p.pos[k.toNat]?.getD 0)
+        m.lasti.set (some k.toNat)
       again e
     | 130 => do -- RAISE_VARARGS
       match arg with
@@ -693,6 +768,8 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
 /-- Go to the handler of an exception raised at `m.pc`, or let it out. `seen`: the frame already is in its traceback. -/
 def unwind (fr : Frame) (m : Machine) (p : Prog) (e : Value) (seen : Bool) : M Nat := do
   let i ← m.pc.get
+  let at_ := (← m.lasti.get).getD i
+  m.lasti.set none
   -- entries do not overlap
   match p.excs.find? fun h => h.start ≤ i && i < h.stop with
   | none => if seen then rethrow e else throw e
@@ -700,7 +777,7 @@ def unwind (fr : Frame) (m : Machine) (p : Prog) (e : Value) (seen : Bool) : M N
     if !seen then caughtAt fr e
     m.kw.set #[]
     m.stack.modify (·.shrink h.depth)
-    if h.lasti then m.push (.int i)
+    if h.lasti then m.push (.int at_)
     m.push e
     return h.target
 
@@ -717,7 +794,7 @@ def resume (fr : Frame) (u : Option U) (flow : Except Value Flow) : M Next := do
       let .mk #[.run prog] _ _ := fr.code.body | raise "SystemError" "no bytecode"
       let l := max 1 fr.code.info.line
       curPos.set (packPos l l 0 0)
-      mkU ({ prog, stack := ← mkCell (Array.mkEmpty 8), pc := ← mkCell 0, kw := ← mkCell #[], handling := ← mkCell 0, sendTo := ← mkCell none } : Machine)
+      mkU ({ prog, stack := ← mkCell (Array.mkEmpty 8), pc := ← mkCell 0, kw := ← mkCell #[], handling := ← mkCell 0, sendTo := ← mkCell none, lasti := ← mkCell none } : Machine)
   let m ← (u.ref Machine).get
   let p ← (m.prog.ref Prog).get
   let at_ ← m.pc.get
@@ -748,6 +825,6 @@ initialize codeHook.set resume
 
 /-- The body of a code object that runs `r`. -/
 def bodyOf (r : Raw) (line : Nat) : BaseIO Block := do
-  return .mk #[.run (← mkU (prepare r line))] #[0] true
+  return .mk #[.run (← mkU (prepare r line (← mkCell 0)))] #[0] true
 
 end LeanPython.VM.Bytecode

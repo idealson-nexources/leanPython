@@ -1334,6 +1334,9 @@ instance : Inhabited LightStep := ⟨.same .no⟩
 /-- Runs bytecode: the frame, the suspended machine if there is one, how it is resumed. -/
 initialize codeHook : Cell (Frame → Option U → Except Value Flow → M Next) ← mkCell fun _ _ _ => raise "NotImplementedError" "bytecode"
 
+/-- Counts the calls of a code object that runs bytecode; gives the same code as a tree once that pays. -/
+initialize treeHook : Cell (Code → BaseIO (Option Code)) ← mkCell fun _ => pure none
+
 /-- Errors while a generator advances a construct unwind from `under`. -/
 @[inline] def guarded (fr : Frame) (under : List K) (x : M Next) : M Next := do
   match ← x.toBaseIO with
@@ -2541,6 +2544,10 @@ partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := callFun
 partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
   let fd ← (r.ref FuncData).get
   let i := fd.code.info
+  if i.coded then
+    if let some code ← (← treeHook.get) fd.code then
+      (r.ref FuncData).modify ({ · with code })
+      return ← callFunc r args kw
   let locals ← if i.simple && args.size == i.npos && kw.isEmpty then pure (padArr args (i.slotNames.size + 2))
     else do mkLocals i (← bindArgs fd args kw) fd.caps
   let locals ← mkCell locals

@@ -37,6 +37,8 @@ initialize locals : Cell (Std.HashMap USize (Value × Array Nat)) ← mkCell {}
 initialize wanted : Cell Nat ← mkCell 0
 /-- Tools (as a set) that asked not to be told again of an event at a place of a code object. -/
 initialize disabled : Cell (Std.HashMap USize (Value × Std.HashMap (Nat × Nat) Nat)) ← mkCell {}
+/-- Stands for the position of the unit `i` of a code object: events of code that runs bytecode. -/
+def exact (i : Nat) : Nat := 2 ^ 64 + i
 /-- Offset standing for a position, as in `f_lasti`. -/
 initialize offsetHook : Cell (Value → Nat → M Int) ← mkCell fun _ _ => pure 0
 initialize disableV : Value ← newObj objectT .unbound

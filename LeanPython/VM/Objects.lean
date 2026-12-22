@@ -42,6 +42,13 @@ partial def classDir (c : Value) (d : Dict) : M Dict := do
     for b in (← rdCls r).bases do d ← classDir b d
   return d
 
+/-- A built-in function as the current frame sees it (`_PyEval_GetBuiltin`). -/
+def builtinHere (n : String) : M Value := do
+  let d := match ← curFrame.get with | some f => f.builtins | none => builtinsD
+  match ← dictGet? (← rdDict d) (.str n) with
+  | some f => return f
+  | none => attrError n
+
 def codeOf (v : Value) : M Code := do
   match v with
   | .obj c _ (.opq u) => if isCls c codeT then do let k ← (u.ref Code).get; return .mk k.info (.pure k.body) v else typeError "expected a code object"
@@ -1064,11 +1071,7 @@ where
     | _ => return 0
   reduceIter (v : Value) : M Value := do
     let .iter _ r := v | return .none
-    let b (n : String) : M Value := do
-      let d := match ← curFrame.get with | some f => f.builtins | none => builtinsD
-      match ← dictGet? (← rdDict d) (.str n) with
-      | some f => return f
-      | none => attrError n
+    let b := builtinHere
     let kind := match v with | .iter k _ => k | _ => ""
     -- finding the function may run code that uses the iterator
     let mut found := none
@@ -1190,6 +1193,20 @@ partial def jumpLinesIn (s : S) (i : Nat) (up : List (Nat × Nat × String)) : A
   | _ => #[]
 end
 
+/-- A jump to another line may lead where the compiler takes variables to be bound. -/
+def bindMissing (f : Frame) : M Unit := do
+  let names := f.code.info.slotNames
+  let raw ← f.locals.get
+  let mut missing := #[]
+  for h : i in [0:names.size] do
+    if !names[i].startsWith "$" && raw[i]! matches .unbound then missing := missing.push i
+  if !missing.isEmpty then
+    issue "RuntimeWarning" s!"assigning None to {missing.size} unbound local{if missing.size == 1 then "" else "s"}"
+    for i in missing do f.locals.modify (·.set! i .none)
+
+/-- Makes a frame that runs bytecode go on at a line. -/
+initialize codeJump : Cell (Frame → Int → M Unit) ← mkCell fun _ _ => raise "NotImplementedError" "bytecode"
+
 /-- Assignment to `f_lineno`. -/
 def setLine (f : Frame) (v : Value) : M Value := do
   if v matches .unbound then raise "AttributeError" "cannot delete attribute"
@@ -1204,6 +1221,9 @@ def setLine (f : Frame) (v : Value) : M Value := do
   if !((← tracedFrame.get).any (sameFrame · f)) then raise "NotImplementedError" "jumping to another line is supported in the running frame only"
   if l > 0x7fffffff || l < -0x80000000 then valueError "lineno out of range"
   if l < f.code.info.line then valueError s!"line {l} comes before the current code block"
+  if f.code.info.coded then
+    (← codeJump.get) f l
+    return .none
   let all := jumpLines f.code.body []
   let some new := (all.filterMap fun (p, _) => if (posLine p : Int) ≥ l then some (posLine p) else none).min?
     | valueError s!"line {l} comes after the current code block"
@@ -1232,14 +1252,7 @@ def setLine (f : Frame) (v : Value) : M Value := do
     if all.any fun (p, up) => posLine p == new && kinds up.reverse == kinds here then
       raise "NotImplementedError" "jumping from a block to another of the same kind is not supported"
     valueError why
-  let names := f.code.info.slotNames
-  let raw ← f.locals.get
-  let mut missing := #[]
-  for h : i in [0:names.size] do
-    if !names[i].startsWith "$" && raw[i]! matches .unbound then missing := missing.push i
-  if !missing.isEmpty then
-    issue "RuntimeWarning" s!"assigning None to {missing.size} unbound local{if missing.size == 1 then "" else "s"}"
-    for i in missing do f.locals.modify (·.set! i .none)
+  bindMissing f
   jumpTo.set (some new)
   return .none
 
@@ -1248,7 +1261,7 @@ initialize codeUnit : Cell (Value → Nat → M Nat) ← mkCell fun _ _ => pure 
 def posIndex (code : Value) (p : Nat) : M Nat := do (← codeUnit.get) code p
 
 def initCode : BaseIO Unit := do
-  Mon.offsetHook.set fun c p => return 2 * (← posIndex c p)
+  Mon.offsetHook.set fun c p => return 2 * (← if p ≥ Mon.exact 0 then pure (p - Mon.exact 0 : Int) else posIndex c p)
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
   get "co_name" fun i => .str i.name
   get "co_qualname" fun i => .str i.qual

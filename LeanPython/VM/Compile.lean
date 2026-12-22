@@ -393,7 +393,7 @@ def attrPos (f p : Sp) (n : String) : Sp :=
   if w ≤ f.ec then { p with l := f.el, c := f.ec - w } else { p with l := f.el }
 
 def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := do
-  let info := { info with simple := info.nkw == 0 && !info.hasVar && !info.hasKw && info.cells.isEmpty && info.caps.isEmpty }
+  let info := { info with simple := info.nkw == 0 && !info.hasVar && !info.hasKw && info.cells.isEmpty && info.caps.isEmpty && !info.coded }
   let body := .pure body
   let r ← mkU (Code.mk info body .none)
   return .mk info body (← mkObj codeT (.opq r))
