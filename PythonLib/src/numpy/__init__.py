@@ -50,6 +50,9 @@ class float64(float, generic):
     def __repr__(self):
         return f"np.float64({float(self)!r})"
 
+    def __str__(self):
+        return float.__repr__(self)
+
 
 def _float_op(n):
     f = getattr(float, n)

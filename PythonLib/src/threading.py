@@ -5,6 +5,10 @@ TIMEOUT_MAX = 9223372036.0
 ThreadError = RuntimeError
 
 
+def _stuck(what):
+    raise RuntimeError(f"deadlock: {what}, and threads do not run concurrently in this interpreter")
+
+
 class Lock:
     def __init__(self):
         self._n = 0
@@ -12,7 +16,7 @@ class Lock:
     def acquire(self, blocking=True, timeout=-1):
         if self._n:
             if blocking and timeout < 0:
-                raise RuntimeError("deadlock: lock is already held and threads do not run concurrently")
+                _stuck("the lock is already held")
             return False
         self._n = 1
         return True
@@ -56,10 +60,17 @@ class Condition:
         self._lock.__exit__(*exc)
 
     def wait(self, timeout=None):
-        return timeout is None
+        if timeout is None:
+            _stuck("no other thread can notify this condition")
+        _time.sleep(max(timeout, 0))
+        return False
 
     def wait_for(self, predicate, timeout=None):
-        return predicate()
+        r = predicate()
+        if not r:
+            self.wait(timeout)
+            r = predicate()
+        return r
 
     def notify(self, n=1):
         pass
@@ -83,8 +94,10 @@ class Event:
         self._f = False
 
     def wait(self, timeout=None):
-        if not self._f and timeout:
-            _time.sleep(timeout)
+        if not self._f:
+            if timeout is None:
+                _stuck("no other thread can set this event")
+            _time.sleep(max(timeout, 0))
         return self._f
 
 
@@ -94,6 +107,8 @@ class Semaphore:
 
     def acquire(self, blocking=True, timeout=None):
         if self._value <= 0:
+            if blocking and timeout is None:
+                _stuck("the semaphore is exhausted")
             return False
         self._value -= 1
         return True

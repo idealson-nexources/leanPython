@@ -4,24 +4,24 @@
 
 No theorem proving is involved yet. This is plain Lean4 code that happens to be written in a language with a proof assistant -- we're not using that capability at this stage.
 
-LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to interpret the [leanSpec](https://github.com/leanEthereum/leanSpec) Ethereum consensus specification, making Python specs usable from within Lean4. It runs leanSpec's own test suite.
+LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to interpret the [leanSpec](https://github.com/leanEthereum/leanSpec) Ethereum consensus specification, making Python specs usable from within Lean4. It runs leanSpec's own test suite (106 files) with the same results as CPython: 2792 tests pass, and the 29 that need the native `lean_multisig_py` prover fail in both.
 
 ## Features
 
 **Language**: all of Python 3.12's syntax, including generators and coroutines, `match`, decorators, `async`/`await`, exception groups (`except*`), type parameters (`def f[T]`, `type X = ...`), metaclasses and descriptors, `exec`/`eval`, tracebacks, and an interactive session.
 
-**Standard library**: around ninety modules, among them `argparse`, `asyncio`, `collections`, `csv`, `dataclasses`, `datetime`, `decimal`, `difflib`, `enum`, `fractions`, `functools`, `gzip`, `hashlib`, `inspect`, `io`, `ipaddress`, `itertools`, `json`, `logging`, `pathlib`, `pprint`, `random`, `re`, `sqlite3`, `statistics`, `struct`, `subprocess`, `tempfile`, `threading`, `traceback`, `typing`, `unittest`, `urllib.parse`, `uuid`, `zlib`.
+**Standard library**: around eighty modules, among them `argparse`, `asyncio`, `collections`, `csv`, `dataclasses`, `datetime`, `decimal`, `difflib`, `enum`, `fractions`, `functools`, `gzip`, `hashlib`, `inspect`, `io`, `ipaddress`, `itertools`, `json`, `logging`, `pathlib`, `pprint`, `random`, `re`, `sqlite3`, `statistics`, `struct`, `subprocess`, `tempfile`, `threading`, `traceback`, `typing`, `unittest`, `urllib.parse`, `uuid`, `zlib`.
 
 **Third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. Installed packages (`site-packages`) are not searched.
 
 ### Known limitations
 
 - No sockets: network calls fail, except between an `httpx` client and an `aiohttp` server of the same program. No TLS.
-- `threading` runs each thread to completion on `start()`; there is no parallelism.
+- `threading` runs each thread to completion on `start()`; there is no parallelism, and a wait that would need another thread to make progress raises `RuntimeError`.
 - `sqlite3` reads and writes real SQLite files but understands a subset of SQL (single table statements, no joins, no locking); the rest raises `NotSupportedError`.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
 - `zlib` streams are processed as a whole, and compressed output differs from the C library's (it decompresses to the same data).
-- No C extensions, no `getpass`, no `pickle`; tracebacks do not underline the failing expression.
+- No C extensions, no `pickle`; tracebacks do not underline the failing expression.
 - Memory is reference counted without a cycle collector: cyclic garbage stays allocated.
 
 ## Getting started
@@ -85,7 +85,7 @@ See `CLAUDE.md` for the full file listing and `PLAN.md` for the development plan
 
 ## Performance
 
-LeanPython is slower than CPython 3.12: about 6 to 14 times on tight loops over integers, attributes, calls and containers, more on arithmetic-heavy library code. It starts in about 35 ms. Hash functions, regular expressions, compression and the element-wise operations of `numpy` are written in Lean.
+LeanPython is slower than CPython 3.12: about 6 to 14 times on tight loops over integers, attributes, calls and containers, and much more on code that leans on C or JIT-compiled packages (leanSpec's `xmss/test_interface.py` takes 90 s against 1.4 s, `test_hypercube.py` 60 s against 5 s). It starts in about 35 ms. Hash functions, regular expressions, compression and the element-wise operations of `numpy` are written in Lean.
 
 An earlier version of this page claimed a 6x advantage over CPython. That compared very short scripts, where CPython's time was mostly the import of `pydantic`.
 

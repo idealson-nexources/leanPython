@@ -37,12 +37,16 @@ class Queue:
 
     def put(self, item, block=True, timeout=None):
         if self.full():
+            if block and timeout is None:
+                raise RuntimeError("deadlock: the queue is full, and threads do not run concurrently in this interpreter")
             raise Full
         self._put(item)
         self.unfinished_tasks += 1
 
     def get(self, block=True, timeout=None):
         if not self.queue:
+            if block and timeout is None:
+                raise RuntimeError("deadlock: the queue is empty, and threads do not run concurrently in this interpreter")
             raise Empty
         return self._get()
 
@@ -58,7 +62,8 @@ class Queue:
         self.unfinished_tasks -= 1
 
     def join(self):
-        pass
+        if self.unfinished_tasks:
+            raise RuntimeError("deadlock: tasks are unfinished, and threads do not run concurrently in this interpreter")
 
 
 class LifoQueue(Queue):
