@@ -9,7 +9,7 @@ open Off
 
 /-- The class of a `PyTypeObject*`, which is made ready first if it is not. -/
 def clsC (t : USize) : M Value := do
-  if (← peek (t + ty.tp_cache)) == 0 then ready t
+  if !(← tyHas t fReady) then ready t
   clsOf t
 
 -- ============================================================
@@ -26,7 +26,7 @@ def clsC (t : USize) : M Value := do
 /-- Nothing keeps the attributes found in a class: only the slots of its type follow it, which may have been changed through `tp_dict`. -/
 @[export PyType_Modified] def typeModified (t : USize) : BaseIO Unit := do
   let act : M Unit := do
-    if (← peek (t + ty.tp_cache)) == 0 then return
+    if !(← tyHas t fReady) then return
     let .cls r ← clsOf t | return
     let d ← rdDict (← rdCls r).ns
     modCls r fun cd => { cd with
@@ -268,6 +268,29 @@ where
   | [_] => return p
   | l => return p + (s.utf8ByteSize - (l.getLast?.getD "").utf8ByteSize).toUSize
 
+/-- `object_new`, called by C code for the types derived from it. -/
+@[export PyLean_object_new] def objectNew (t args kw : USize) : BaseIO USize := do
+  if !(← isNative t) then return ← obj do
+    let kwargs ← if kw == 0 then pure #[] else do
+      let .dict r := (← fromC kw).prim | badCall
+      (← rdDict r).items.mapM fun (k, v) => do match k.prim with | .str s => return (s, v) | _ => typeError "keywords must be strings"
+    let .tuple a ← (if args == 0 then pure (Value.tuple #[]) else return (← fromC args).prim : M Value) | badCall
+    callKw (← getattr objectT "__new__") (#[← fromC t] ++ a) kwargs
+  let r ← api 0 do
+    let me ← symAddr "PyLean_object_new"
+    let size (p o : USize) : BaseIO USize := if p == 0 then pure 0 else peek (p + o)
+    let extra := (← size args Off.var.ob_size) != 0 || (← size kw Off.dict.ma_used) != 0
+    if extra then
+      if (← peek (t + ty.tp_new)) != me then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
+      if (← peek (t + ty.tp_init)) == (← peek ((← typeC objectT) + ty.tp_init)) then typeError s!"{← tyName t}() takes no arguments"
+    if (← flagsOf t) &&& 0x100000 != 0 then
+      -- it raises, with the names of the methods
+      discard <| call (← getattr objectT "__new__") #[← fromC t]
+      typeError s!"Can't instantiate abstract class {← tyName t}"
+    return 1
+  if r == 0 then return 0
+  callRaw (← peek (t + ty.tp_alloc)) t 0
+
 /-- `tp_dealloc` of the classes with a native base. -/
 @[export PyLean_subtype_dealloc] def subtypeDealloc (p : USize) : BaseIO Unit := do
   let me ← symAddr "PyLean_subtype_dealloc"
@@ -278,7 +301,7 @@ where
   if (← get ty.tp_finalize) != 0 then
     if int32 (toI (← callRaw (← symAddr "PyObject_CallFinalizerFromDealloc") p)) < 0 then return
   let mut b := t
-  while b != 0 && (← peek (b + ty.tp_dealloc)) == me do b ← peek (b + ty.tp_base)
+  while (← if b == 0 then pure false else pure ((← peek (b + ty.tp_dealloc)) == me)) do b ← peek (b + ty.tp_base)
   let weak ← get ty.tp_weaklistoffset
   let bw ← peek (b + ty.tp_weaklistoffset)
   if weak != 0 && bw == 0 then discard <| callRaw (← symAddr "PyObject_ClearWeakRefs") p
@@ -304,7 +327,7 @@ where
   let me ← symAddr "PyLean_subtype_traverse"
   let t ← tyOf p
   let mut b := t
-  while b != 0 && (← peek (b + ty.tp_traverse)) == me do b ← peek (b + ty.tp_base)
+  while (← if b == 0 then pure false else pure ((← peek (b + ty.tp_traverse)) == me)) do b ← peek (b + ty.tp_base)
   let off ← peek (t + ty.tp_dictoffset)
   if off != 0 && !(← tyHas t fManagedDict) then if (← peek (b + ty.tp_dictoffset)) == 0 then
     let d ← peek (p + (← dictAt p t off))
@@ -528,10 +551,30 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
     if let .cls _ := (← rdFn f).owner then poke (p + 16) (← typeC (← rdFn f).owner)
     poke (p + 24) (← toC (.str n))
     if k == 1 || k == 3 then poke (p + 40) (← defFor n k f)
+    else if k == 2 then
+      -- `struct wrapperbase`, which Cython copies to give another text to the method; `wrapper` is not for others to call
+      let b ← match (← madeDefs.get)[f.addr]? with
+        | some b => pure b
+        | none => do
+          let b ← calloc 56
+          discard <| ownU f
+          poke b (← cdup n)
+          if let some (_, g) := (← wrapped.get)[f.addr]? then poke (b + 16) g
+          if let .str s := (← rdFn f).doc then poke (b + 32) (← cdup s)
+          madeDefs.modify (·.insert f.addr b)
+          pure b
+      poke (p + 40) b
   | _ => pure ()
 def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
   match v with
   | .bi _ 0 _ | .meth _ (.bi ..) => decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
+  | .bi _ 2 f =>
+    decRef? (← peek (p + 24))
+    -- C code has put another definition, for its text
+    let b ← peek (p + 40)
+    if b != 0 && (← madeDefs.get)[f.addr]? != some b then
+      let d ← peek (b + 32)
+      if d != 0 then let d ← cstr d; (f.ref NFn).modify ({ · with doc := .str d })
   | .bi .. => decRef? (← peek (p + 24))
   | _ => pure ()
 initialize

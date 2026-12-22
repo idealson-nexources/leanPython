@@ -179,6 +179,17 @@ private def readFrom (f : USize) (n : Nat) : BaseIO USize := api (0 - 1) do
   for h : i in [0 : out.size] do poke (buf + i.toUSize * 8) out[i]
   return buf
 
-underscored privNames "_PyTrash_begin _PyTrash_end _PyTrash_cond _PyErr_WriteUnraisableMsg _PyErr_GetTopmostException _PyErr_GetExcInfo _PyErr_GetHandledException _PyErr_SetHandledException _PyErr_CheckSignals _PyErr_CheckSignalsTstate _PyErr_SetKeyError _PyErr_ChainExceptions1 _PyErr_ChainExceptions _PyErr_ProgramDecodedTextObject _PyException_AddNote _PyObject_FunctionStr _PyImport_AcquireLock _PyImport_ReleaseLock _PyImport_SetModule _PyImport_SetModuleString _PyModuleSpec_IsInitializing _PyArg_UnpackKeywordsWithVararg"
+@[export PyLean_Py_convert_optional_to_ssize_t] def convertOptional (o out : USize) : BaseIO USize := api 0 do
+  let v ← fromC o
+  if v matches .none then return 1
+  let some n ← index? v | typeError s!"argument should be integer or None, not {cut (← typeName v) 200}"
+  poke out (Ffi.usz n)
+  return 1
+@[export PyLean_PyObject_IsFreed] def objectFreed (o : USize) : BaseIO USize := do
+  -- freed blocks are not filled with a pattern, as in a build of CPython without debugging
+  if o == 0 then return 1
+  return if (← peek (o + 8)) == 0 then 1 else 0
+
+underscored privNames "_Py_convert_optional_to_ssize_t _PyObject_IsFreed _PyTrash_begin _PyTrash_end _PyTrash_cond _PyErr_WriteUnraisableMsg _PyErr_GetTopmostException _PyErr_GetExcInfo _PyErr_GetHandledException _PyErr_SetHandledException _PyErr_CheckSignals _PyErr_CheckSignalsTstate _PyErr_SetKeyError _PyErr_ChainExceptions1 _PyErr_ChainExceptions _PyErr_ProgramDecodedTextObject _PyException_AddNote _PyObject_FunctionStr _PyImport_AcquireLock _PyImport_ReleaseLock _PyImport_SetModule _PyImport_SetModuleString _PyModuleSpec_IsInitializing _PyArg_UnpackKeywordsWithVararg"
 
 end LeanPython.VM.Capi

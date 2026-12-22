@@ -10,9 +10,9 @@ open Ffi (peek peek32 poke32 peek8 poke8 toI)
 -- ============================================================
 
 @[export Py_IncRef] def pyIncRef (o : USize) : BaseIO Unit := do if o != 0 then incRef o
-@[export Py_DecRef] def pyDecRef (o : USize) : BaseIO Unit := decRef? o
+@[export Py_DecRef] def pyDecRef (o : USize) : BaseIO Unit := do if o != 0 then decRefC o
 @[export PyLean_Py_IncRef] def pyIncRef' (o : USize) : BaseIO Unit := incRef o
-@[export PyLean_Py_DecRef] def pyDecRef' (o : USize) : BaseIO Unit := decRef o
+@[export PyLean_Py_DecRef] def pyDecRef' (o : USize) : BaseIO Unit := decRefC o
 @[export PyLean_Py_NewReference] def newReference (o : USize) : BaseIO Unit := poke o 1
 @[export PyLean_Py_NewReferenceNoTotal] def newReferenceNoTotal (o : USize) : BaseIO Unit := poke o 1
 @[export Py_NewRef] def pyNewRef (o : USize) : BaseIO USize := do incRef o; return o

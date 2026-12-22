@@ -37,8 +37,10 @@ private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
 /-- Attributes that an object of C keeps for Lean, or 0. -/
 private def attrsOf (p : USize) : BaseIO USize := do
   let ty ← tyOf p
-  if (← flagsOf ty) &&& fAttrs != 0 || ((← peek (ty + Off.ty.tp_dictoffset)) == 0 && (← peek (ty + Off.ty.tp_weaklistoffset)) != 0) then peek (extraAt p)
-  else return 0
+  if (← flagsOf ty) &&& fAttrs != 0 then return ← peek (extraAt p)
+  match ← weakAttrs p ty with
+  | 0 => return 0
+  | q => peek q
 /-- The collector has emptied the attributes of an object that is about to be freed: its functions find an empty dict. -/
 private def mend (p : USize) : BaseIO Unit := do
   let w ← attrsOf p

@@ -436,7 +436,8 @@ def callTuple (f args kw : USize) : BaseIO USize := obj do
 
 /-- Arguments made from a format, as `PyObject_CallFunction` reads them: one tuple stands for its items. -/
 def formatArgs (fmt va : USize) (sized : Bool) : M (Array Value) := do
-  if fmt == 0 || (← cstr fmt).trimAscii.isEmpty then return #[]
+  if fmt == 0 then return #[]
+  if (← cstr fmt).trimAscii.isEmpty then return #[]
   let r ← buildValue fmt va sized
   if r == 0 then
     match ← getErr with

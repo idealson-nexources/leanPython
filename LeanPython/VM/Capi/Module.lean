@@ -288,7 +288,8 @@ def addObject (what : String) (p name v : USize) : M Unit := do
 @[export PyModule_AddObjectRef] def moduleAddObjectRef (p name v : USize) : BaseIO USize := int0 (addObject "PyModule_AddObjectRef" p name v)
 @[export PyModule_AddObject] def moduleAddObject (p name v : USize) : BaseIO USize := do
   let r ← moduleAddObjectRef p name v
-  if r == 0 then decRef v
+  -- the module owns it: C code goes on using the block, which stays
+  if r == 0 then if (← flagsOf (← tyOf v)) &&& fMirror == 0 then decRef v
   return r
 @[export PyLean_PyModule_Add] def moduleAdd (p name v : USize) : BaseIO USize := do
   let r ← moduleAddObjectRef p name v

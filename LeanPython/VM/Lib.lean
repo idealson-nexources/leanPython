@@ -48,6 +48,7 @@ import LeanPython.VM.Capi.Module
 import LeanPython.VM.Capi.Small
 import LeanPython.VM.Capi.Import
 import LeanPython.VM.Capi.Priv
+import LeanPython.VM.Capi.Time
 import LeanPython.VM.Capi.Mem
 import LeanPython.VM.Capi.State
 import LeanPython.VM.Capi.Capsule

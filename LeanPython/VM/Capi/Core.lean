@@ -181,8 +181,7 @@ private opaque callPrim (f a b c d e g h i : USize) : BaseIO USize
 /-- Call without any preparation: the function must not look at Python objects that Lean may have changed. -/
 @[noinline] def callRaw (f : USize) (a b c d e g h i : USize := 0) : BaseIO USize := callPrim f a b c d e g h i
 
-/-- `_Py_Dealloc` -/
-@[export PyLean_Py_Dealloc] def dealloc (p : USize) : BaseIO Unit := do
+def dealloc (p : USize) : BaseIO Unit := do
   discard <| callRaw (← peek ((← tyOf p) + Off.ty.tp_dealloc)) p
 def decRef (p : USize) : BaseIO Unit := do
   let n ← peek p
@@ -604,17 +603,19 @@ partial def typeC (c : Value) : BaseIO USize := do
   let mt ← typeOfM c
   let room ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
   let p ← if own != 0 then pure own else blockAlloc room
+  -- asked before the block is known, which would answer
+  let get (n : String) : BaseIO Int := do match ← (getattr c n).toBaseIO with | .ok (.int n) => return n | _ => return 0
+  let mut fl : Nat := (← get "__flags__").toNat
+  let basicsize ← get "__basicsize__"
   poke p immortal
   mirrorSet r.raw p
   poke (p + Off.ty.tp_cache) (← ownV c)
   poke (p + Off.ty.tp_name) (← cdup (← tpName c))
   poke (p + 8) (← typeC (← typeOfM c))
   let bases ← d.bases.mapM typeC
-  let get (n : String) : BaseIO Int := do match ← (getattr c n).toBaseIO with | .ok (.int n) => return n | _ => return 0
   let base := bases[0]?.getD 0
   -- the first base that adds to the layout
   let base ← bases.foldlM (init := base) fun b x => return if (← peek (x + Off.ty.tp_basicsize)) > (← peek (b + Off.ty.tp_basicsize)) then x else b
-  let mut fl : Nat := (← get "__flags__").toNat
   match info with
   | some i =>
     fl := i.flags
@@ -623,10 +624,10 @@ partial def typeC (c : Value) : BaseIO USize := do
     poke (p + Off.ty.tp_vectorcall_offset) i.vector.toUSize
   | none =>
     let b ← if base == 0 then pure 16 else peek (base + Off.ty.tp_basicsize)
-    poke (p + Off.ty.tp_basicsize) (max b (← get "__basicsize__").toNat.toUSize)
+    poke (p + Off.ty.tp_basicsize) (max b basicsize.toNat.toUSize)
     poke (p + Off.ty.tp_itemsize) (← if base == 0 then pure 0 else peek (base + Off.ty.tp_itemsize))
   -- instances of classes are types, whose value is elsewhere
-  let isMeta := fl.toUSize &&& fType != 0
+  let isMeta := (fl.toUSize ||| (← if base == 0 then pure 0 else flagsOf base)) &&& fType != 0
   poke (p + Off.ty.tp_flags) ((fl ||| 0x1000).toUSize ||| (if isMeta then 0 else fMirror))
   poke (p + Off.ty.tp_base) base
   poke (p + Off.ty.tp_dealloc) (← symAddr "PyLean_dealloc")
@@ -650,10 +651,34 @@ end
 -- ============================================================
 
 /-- The class of a type. -/
-def clsOf (ty : USize) : M Value := do
+partial def clsOf (ty : USize) : M Value := do
   let w ← peek (ty + Off.ty.tp_cache)
-  if w == 0 then raise "SystemError" s!"type '{← cstr (← peek (ty + Off.ty.tp_name))}' is not ready"
+  if w == 0 then
+    -- C code handles objects of a type before `PyType_Ready`, which will fill this class
+    let mt ← tyOf ty
+    let mcls ← if mt == 0 then pure Value.unbound else clsOf mt
+    let r ← mkU ({
+      name := ((← cstr (← peek (ty + Off.ty.tp_name))).splitOn ".").getLast!, module := "builtins"
+      bases := #[objectT], mro := #[], ns := ← mkU Dict.empty, native := true, hasDel := true
+      mcls := if isCls mcls typeT then .unbound else mcls } : ClassData)
+    modCls r ({ · with mro := #[.cls r, objectT] })
+    mirrorSet r.raw ty
+    poke (ty + Off.ty.tp_cache) (← ownV (.cls r))
+    return .cls r
   getV w
+
+/-- Position of the list of weak references in an object, 0 if C code does not see it. -/
+def weakListAt (p : USize) : BaseIO USize := do
+  let o ← peek ((← tyOf p) + Off.ty.tp_weaklistoffset)
+  return if o == 0 || o.toNat ≥ 2 ^ 63 then 0 else p + o
+/-- Where the attributes stand of an object without dictionary to which there are weak references: in the block that is its list of them,
+not in the prefix, since C code may have made the object with its own `malloc`. 0 if there are none. -/
+def weakAttrs (p ty : USize) : BaseIO USize := do
+  if (← peek (ty + Off.ty.tp_dictoffset)) != 0 then return 0
+  let q ← weakListAt p
+  if q == 0 then return 0
+  let w ← peek q
+  return if w == 0 then 0 else w + 64
 
 mutual
 /-- Value of a borrowed reference. -/
@@ -784,7 +809,7 @@ partial def native (p ty fl : USize) : M Value := do
         | _ => raise "SystemError" "the __dict__ of an object is not a dict"
     else if (← peek (ty + Off.ty.tp_weaklistoffset)) != 0 then do
       -- weak references know the object by them
-      let w ← peek (extraAt p)
+      let w ← match ← weakAttrs p ty with | 0 => pure 0 | q => peek q
       if w != 0 then getU w else newAttrs
     else newAttrs
   incRef p
@@ -994,7 +1019,8 @@ initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ 
 /-- Is the value of this word, and the list or tuple in it, held by nobody else? Also true of the word 0. -/
 @[extern c inline "({ lean_object* v_ = (lean_object*)#1; int a_ = v_ ? v_->m_rc : 1; int b_ = !v_ ? 1 : lean_ctor_num_objs(v_) == 1 && !lean_is_scalar(lean_ctor_get(v_, 0)) ? lean_ctor_get(v_, 0)->m_rc : 0; \
   (uint8_t)((a_ == 1 || a_ == -1) && (b_ == 1 || b_ == -1)); })"]
-private opaque alone (w : USize) : BaseIO Bool
+private opaque alonePrim (w : USize) : BaseIO Bool
+def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
 /-- `tp_traverse` and `tp_clear` of built-in types: what they hold is a value of Lean, which the collector visits by itself. -/
 @[export PyLean_noTraverse] def noTraverse (_p _visit _arg : USize) : BaseIO USize := return 0
 @[export PyLean_noClear] def noClear (_p : USize) : BaseIO USize := return 0
@@ -1160,6 +1186,24 @@ def dropKept (all : Bool) : BaseIO Unit := do
   if go.isEmpty then return
   kept.set stay
   for p in go do decRef p
+
+/-- Is this block one of ours, of a value that something else holds too? -/
+@[extern c inline "({ extern lean_object* PyLean_dealloc(size_t); size_t* p_ = (size_t*)#1; lean_object* w_ = (lean_object*)p_[-4]; int rc_ = w_ && !lean_is_scalar(w_) ? w_->m_rc : 1; (uint8_t)(*(size_t*)(p_[1] + #2) == (size_t)(void*)PyLean_dealloc && w_ && rc_ != 1 && rc_ != -1); })"]
+private opaque sharedBlock (p off : USize) : BaseIO Bool
+/-- `_Py_Dealloc`. C code goes on using an object that it has just put in a container, or got from an attribute, after the release of its
+own reference: a container of ours holds the value and not the block, which stays then until the call of C code returns. -/
+@[export PyLean_Py_Dealloc] def deallocC (p : USize) : BaseIO Unit := do
+  if (← poolLevel.get) == 0 || !(← sharedBlock p Off.ty.tp_dealloc) then return ← dealloc p
+  poke p 1
+  poolAdd p
+
+/-- `Py_DECREF`, done by C code. -/
+def decRefC (p : USize) : BaseIO Unit := do
+  let n ← peek p
+  if !neg32 n then
+    poke p (n - 1)
+    if n == 1 then deallocC p
+
 /-- Call a C function that works on Python objects. -/
 def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := do
   syncOut

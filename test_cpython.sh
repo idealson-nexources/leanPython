@@ -20,6 +20,9 @@ fi
 export LIB=$OUT/library-with-tests
 rm -rf "$LIB" && mkdir -p "$LIB" && cp -r PythonLib/cpython/. "$CPYTHON/Lib/test" "$LIB" && cp -r "$CPYTHON/Lib/idlelib/idle_test" "$LIB/idlelib" &&
   find "$LIB" -name __pycache__ -prune -exec rm -rf {} + || exit 1
+# the modules in C that some tests need, compiled from the checkout
+export MODS=$OUT/modules
+bash tests/capi/testmods.sh "$CPYTHON" "$EXE" "$MODS" > "$OUT/modules.txt" 2>&1 || echo "some test modules in C were not built: $OUT/modules.txt" >&2
 NAMES=("$@")
 if [ $# = 0 ]; then
   mapfile -t NAMES < <(cd "$CPYTHON/Lib/test" && ls -d test_*.py test_*/ | sed 's/\.py$//; s/\/$//')
@@ -27,7 +30,7 @@ fi
 one() {
   local log="$OUT/$1.txt" dir line
   dir=$(mktemp -d); cd "$dir" || exit 1
-  LEANPYTHON_LIB="$ROOT/PythonLib/src:$LIB" timeout -k 5 "${T:-600}" "$EXE" "$ROOT/tests/cpython/run.py" "$1" > "$log" 2>&1 < /dev/null
+  LEANPYTHON_LIB="$ROOT/PythonLib/src:$LIB:$MODS" LD_PRELOAD=$MODS/missing.so timeout -k 5 "${T:-600}" "$EXE" "$ROOT/tests/cpython/run.py" "$1" > "$log" 2>&1 < /dev/null
   local code=$?
   cd / && rm -rf "$dir"
   line=$(grep -a '^RESULT' "$log" | tail -1)

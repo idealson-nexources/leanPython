@@ -697,7 +697,9 @@ def initFuncs : BaseIO Unit := do
     regGet t "__doc__" fun v => do match (← nf v).2.2.1.doc with | .unbound => return docOf (← key v) | d => return d
     regGet t "__text_signature__" fun v => do match (← nf v).2.2.1.sig with | .unbound => return sigOf (← key v) | s => return s
   for t in [mdescT, wdescT, cdescT, mwrapT] do regGet t "__objclass__" fun v => return (← nf v).2.2.1.owner
-  regGet biT "__module__" fun v => return match (← nf v).2.2.1.owner with | .str m => .str m | _ => .none
+  regGet biT "__module__" (fun v => return match (← nf v).2.2.1.owner with | .unbound | .cls _ => .none | m => m) (some fun v x => do
+    let .bi _ 0 u := v | attrError "__module__"
+    (u.ref NFn).modify ({ · with owner := if x matches .unbound then .none else x }))
   regGet biT "__self__" fun v => do
     let (_, k, f, s) ← nf v
     if k == 0 && s matches .none then

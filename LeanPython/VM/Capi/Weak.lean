@@ -11,17 +11,12 @@ open Ffi (peek)
 
 def wrObject : USize := 16
 def wrCallback : USize := 24
-def wrSize : USize := 64
-
-/-- Position of the list of weak references in an object, 0 if C code does not see it. -/
-def weakListAt (p : USize) : BaseIO USize := do
-  let o ← peek ((← tyOf p) + Off.ty.tp_weaklistoffset)
-  return if o == 0 || o.toNat ≥ 2 ^ 63 then 0 else p + o
+/-- With the attributes of the object behind, see `weakAttrs`. -/
+def wrSize : USize := 72
 
 /-- Before a weak reference to an object of C is made: its attributes will last as long as it. -/
 def pinAttrs (p : USize) (attrs : U) : BaseIO Unit := do
   let ty ← tyOf p
-  if (← peek (ty + Off.ty.tp_dictoffset)) == 0 then if (← peek (extraAt p)) == 0 then poke (extraAt p) (← ownU attrs)
   -- `tp_dealloc` calls `PyObject_ClearWeakRefs` when it finds a list
   let at_ ← weakListAt p
   if at_ != 0 then if (← peek at_) == 0 then
@@ -30,6 +25,7 @@ def pinAttrs (p : USize) (attrs : U) : BaseIO Unit := do
     poke (q + 8) (← symAddr "_PyWeakref_RefType")
     poke (q + wrObject) p
     poke at_ q
+    if (← peek (ty + Off.ty.tp_dictoffset)) == 0 then poke (q + 64) (← ownU attrs)
 initialize weakNative.set fun v => do
   let p ← nativeOf v
   if p != 0 then if let .obj _ d _ := v then pinAttrs p d
@@ -41,15 +37,15 @@ initialize weakTarget.set fun p => do
 
 @[export PyObject_ClearWeakRefs] def clearWeakRefs (p : USize) : BaseIO Unit := do
   let at_ ← weakListAt p
+  let ty ← tyOf p
+  let w ← match ← weakAttrs p ty with | 0 => pure 0 | q => peek q
   if at_ != 0 then
     let q ← peek at_
     poke at_ 0
     cfree q
   let old ← getErr
-  let ty ← tyOf p
   let off ← peek (ty + Off.ty.tp_dictoffset)
   let attrs : Option U ← if off == 0 then do
-      let w ← peek (extraAt p)
       if w == 0 then pure none else some <$> getU w
     else do
       let d ← peek (p + (← dictAt p ty off))
@@ -64,6 +60,7 @@ initialize weakTarget.set fun p => do
       if (← weakTab.get).contains k then
         deadKeys.modify fun a => if a.contains k then a else a.push k
         runPending
+  dropWord w
   if let some e := old then setErr e
 
 def orNone (p : USize) : M Value := do if p == 0 then return .none else fromC p
