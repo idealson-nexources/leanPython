@@ -525,7 +525,7 @@ def superAttr (c self : Value) (name : String) : M (Option Value) := do
         else return some (← bind a self start)
   return none
 
-def getattr? (v : Value) (name : String) : M (Option Value) := do
+partial def getattr? (v : Value) (name : String) : M (Option Value) := do
   match v with
   | .super c s =>
     if !(s matches .none) then
@@ -554,7 +554,7 @@ def getattr? (v : Value) (name : String) : M (Option Value) := do
     if let some x ← objAttr v name then return some x
     match f with
     | .func _ | .bi .. => objAttr f name
-    | _ => return none
+    | f => getattr? f name
   | _ =>
     let c ← typeOfM v
     let .cls cr := c | return none
@@ -586,6 +586,8 @@ def getattr (v : Value) (name : String) : M Value := do
 def tryAttr (v : Value) (name : String) : M (Option Value) := do
   try getattr? v name
   catch e => if ← isExc e "AttributeError" then return none else throw e
+
+def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name else c.qual
 
 /-- Look up a special method on the type; result still needs `self` as first argument. -/
 def special (v : Value) (name : String) : M (Option Value) := do
@@ -995,10 +997,11 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let c := Value.cls r
   match d.getStr? "__qualname__" with
   | some q => match q.prim with
-    | .str _ => modDict ns (·.eraseStr "__qualname__"); modCls r fun cd => { cd with guard := cd.guard }
-                modDict ns (·.setStr "__qualname__" q)
+    | .str q => do
+      modDict ns (·.eraseStr "__qualname__")
+      modCls r ({ · with qual := q })
     | _ => typeError s!"type __qualname__ must be a str, not {← typeName q}"
-  | none => modDict ns (·.setStr "__qualname__" (.str name))
+  | none => pure ()
   if (d.getStr? "__module__").isNone then
     if let some f ← curFrame.get then
       if let some m := (← rdDict f.globals).getStr? "__name__" then modDict ns (·.setStr "__module__" m)
@@ -1010,7 +1013,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     hasDel := cd.hasDel || (d.getStr? "__del__").isSome }
   for h : i in [0:members.size] do modDict ns (·.setStr members[i] (← mkMember c members[i] (cd.nslots + i)))
   let (dd, wd) := (← dictDescr.get) c
-  if cd.hasDict && !baseDict then modDict ns (·.setStr "__dict__" (← dd))
+  if cd.hasDict && !baseDict && ((← rdDict ns).getStr? "__dict__").isNone then modDict ns (·.setStr "__dict__" (← dd))
   if cd.hasWeak && !baseWeak then modDict ns (·.setStr "__weakref__" (← wd))
   if ((← rdDict ns).getStr? "__doc__").isNone then modDict ns (·.setStr "__doc__" .none)
   let std ← c3 (mros ++ [bases.toList])

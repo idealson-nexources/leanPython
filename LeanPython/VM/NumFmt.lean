@@ -477,6 +477,8 @@ def isPrintable (c : Char) : Bool :=
 def escChar (q : Char) (ascii : Bool) (c : Char) : String :=
   if c == q || c == '\\' then "\\" ++ c.toString
   else if c == '\n' then "\\n" else if c == '\r' then "\\r" else if c == '\t' then "\\t"
+  -- how lone surrogates are kept (see `surrBase`)
+  else if 0xF1800 ≤ c.toNat && c.toNat < 0xF2000 then "\\u" ++ hexPad (c.toNat - 0xF1800 + 0xD800) 4
   else if isPrintable c && !(ascii && c.toNat > 126) then c.toString
   else if c.toNat < 256 then "\\x" ++ hexPad c.toNat 2
   else if c.toNat < 65536 then "\\u" ++ hexPad c.toNat 4 else "\\U" ++ hexPad c.toNat 8

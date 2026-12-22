@@ -138,14 +138,27 @@ def initExcs : BaseIO Unit := do
   let osInit (args : Array Value) : Array Value × Dict :=
     let f := excInitFields "OSError" args
     (if 2 < args.size && args.size ≤ 5 then args.extract 0 2 else args, f)
-  regStatic (ex "OSError") "__new__" fun a _ => do
+  -- the arguments are looked at by `__init__` when a class defines it and not `__new__`, otherwise by `__new__`
+  let osOwnInit (c : Value) : M Bool := do
+    let isBi (f : Option Value) : Bool := match f with | some (.bi ..) | some (.staticm _) => true | some (.obj _ _ (.staticm _)) => true | _ => false
+    let nw ← lookupMro c "__new__"
+    let own ← match nw with | some v => (match v.prim with | .staticm r => do return !((← (r.ref Value).get) matches .bi ..) | v => pure !(v matches .bi ..) : M Bool) | none => pure false
+    return !isBi (← lookupMro c "__init__") && !own
+  let osNew (c : Value) : M Bool := do
+    match ← lookupMro c "__new__" with
+    | some v => match v.prim with | .staticm r => return !((← (r.ref Value).get) matches .bi ..) | v => return !(v matches .bi ..)
+    | none => return false
+  regStatic (ex "OSError") "__new__" fun a kw => do
+    if !(← osOwnInit a[0]!) then noKw a kw
     let args := a.extract 1 a.size
     let c := match args[0]?, isCls a[0]! (ex "OSError") && 2 ≤ args.size && args.size ≤ 5 with
       | some (.int n), true => ex (errnoClass n)
       | _, _ => a[0]!
+    if (← osOwnInit c) then return ← newObj c (.exc (← mkU ({ args := #[], fields := excInitFields "OSError" #[] } : ExcData)))
     let (args, fields) := osInit args
     newObj c (.exc (← mkU ({ args, fields } : ExcData)))
   reg (ex "OSError") "__init__" fun a kw => do
+    if ← osNew (typeOf a[0]!) then return .none
     noKw a kw
     let (args, fields) := osInit (a.extract 1 a.size)
     let c := typeOf a[0]!

@@ -63,7 +63,6 @@ initialize auditHooks : Cell (Array Value) ← mkCell #[]
 def audit (event : String) (args : Array Value) : M Unit := do
   for h in ← auditHooks.get do discard <| call h #[.str event, .tuple args]
 initialize switchInterval : Cell Float ← mkCell 0.005
-initialize originDepth : Cell Nat ← mkCell 0
 initialize finalizing : Cell Bool ← mkCell false
 initialize dlFlags : Cell Int ← mkCell 2
 

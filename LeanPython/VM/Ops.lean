@@ -1037,7 +1037,7 @@ def qualName (c : Value) : BaseIO String := do
   let .cls r := c | return "?"
   let cd ← rdCls r
   let d ← rdDict cd.ns
-  let q := match d.getStr? "__qualname__" with | some (.str q) => q | _ => cd.name
+  let q := cd.qualname
   return match d.getStr? "__module__" with
   | some (.str m) => if m == "builtins" then q else m ++ "." ++ q
   | _ => q
@@ -1125,7 +1125,7 @@ partial def reprV (v : Value) : M String := do
         | .none => return s!"<module {name}>"
         | l => return s!"<module {name} ({← reprV l})>"
       | o => if ← truthy (← at_ "has_location") then return s!"<module {name} from {← reprV o}>" else return s!"<module {name} ({← strOf (← call strT #[o])})>"
-  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {addrText v}>"
+  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {← do let a := (← (r.ref GenState).get).addr; if a == 0 then pure (addrText v) else pure ("0x" ++ hexPad a.toNat 12)}>"
   | .super c s => do
     let cr ← reprV c
     if s matches .none then return s!"<super: {cr}, NULL>"
@@ -1381,27 +1381,15 @@ def delitem (o i : Value) : M Unit := do
     | some f => discard <| call f #[o, i]
     | none => typeError s!"'{← typeName o}' object doesn't support item deletion"
 
-/-- Longest proper border of every prefix of `p` (Knuth, Morris, Pratt). -/
-partial def kmpTable (p : ByteArray) : Array Nat := go 1 0 #[0]
-where
-  go (i k : Nat) (t : Array Nat) : Array Nat :=
-    if i ≥ p.size then t
-    else if p.get! i == p.get! k then go (i + 1) (k + 1) (t.push (k + 1))
-    else if k == 0 then go (i + 1) 0 (t.push 0) else go i (t[k - 1]!) t
-partial def kmpFind (s p : ByteArray) (t : Array Nat) (i k : Nat) : Option Nat :=
-  if k == p.size then some (i - k)
-  else if i ≥ s.size then none
-  else if s.get! i == p.get! k then kmpFind s p t (i + 1) (k + 1)
-  else if k == 0 then kmpFind s p t (i + 1) 0 else kmpFind s p t i (t[k - 1]!)
-
-/-- Byte offset of the first occurrence of `p` in `s` at or after offset `i`. -/
-partial def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
-  if p.size > 64 && s.size > i + 4 * p.size / 3 then kmpFind s p (kmpTable p) i 0 else naive i
-where
-  naive (i : Nat) : Option Nat :=
-    if i + p.size > s.size then none
-    else if go i 0 then some i else naive (i + 1)
-  go (i k : Nat) : Bool := if k ≥ p.size then true else if s.get! (i + k) == p.get! k then go i (k + 1) else false
+@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); uint8_t* a_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = #3; void* r_ = i_ > n_ ? 0 : memmem(a_ + i_, n_ - i_, lean_sarray_cptr(#2), lean_sarray_size(#2)); r_ ? (size_t)((uint8_t*)r_ - a_) : (size_t)-1; })"]
+private opaque memmem (s p : @& ByteArray) (i : USize) : USize
+/-- Byte offset of the first occurrence of `p` in `s` at or after offset `i`, in linear time. -/
+def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
+  if i + p.size > s.size then none else
+  let r := memmem s p i.toUSize
+  if r == (0 : USize) - 1 then none else some r.toNat
+/-- `p` stands at offset `i` of `s`, from its byte `k` on. -/
+partial def findBytes.go (s p : ByteArray) (i k : Nat) : Bool := if k ≥ p.size then true else if s.get! (i + k) == p.get! k then go s p i (k + 1) else false
 
 partial def contains (o x : Value) : M Bool := do
   match o with

@@ -1,5 +1,6 @@
 /- `list`, `tuple`, `range`, `slice`, `dict`, sets, and the constructors of iterators, `str` and `bytes`. -/
 import LeanPython.VM.Mod
+import LeanPython.VM.Strings
 set_option autoImplicit false
 
 namespace LeanPython.VM.Containers

@@ -561,6 +561,8 @@ end PSet
 
 structure ClassData where
   name : String
+  /-- `__qualname__`, empty when it is the name. -/
+  qual : String := ""
   bases : Array Value
   /-- Linearisation, starting with the class itself. -/
   mro : Array Value

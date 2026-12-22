@@ -314,7 +314,13 @@ def initProtocols : BaseIO Unit := do
     regN t "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
     if [listT, dictT, setT, bytearrayT].any (isCls t ·) then regV t "__hash__" .none
     else regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
-    regN t "__format__" 1 1 fun a => return .str (← formatV a[0]! (← strArg a[1]! "format spec"))
+    let own ← clsName t
+    reg t "__format__" fun a kw => do
+      if a.size != 2 || !kw.isEmpty then typeError s!"{own}.__format__() takes exactly one argument ({a.size - 1} given)"
+      let spec ← strArg a[1]! "__format__() argument"
+      -- without a specification the format of an instance of a subclass is its text
+      if spec.isEmpty then if a[0]! matches .obj .. then return .str (← strV a[0]!)
+      return .str (← formatV a[0]!.prim spec)
   regN strT "__str__" 0 0 fun a => return a[0]!
   for t in containers do
     regN t "__len__" 0 0 fun a => return .int (← pyLen a[0]!)

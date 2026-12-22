@@ -64,8 +64,7 @@ def getState (v : Value) (required : Bool) : M Value := do
   let mut state := Value.none
   if let .obj .. := v then
     if let some d ← dictOf? v then
-      let hasDict ← match c with | .cls r => pure (← rdCls r).hasDict | _ => pure false
-      if hasDict || (← rdDict d).live > 0 then
+      if (← rdDict d).live > 0 then
         if let some x ← tryAttr v "__dict__" then state := x
   let names ← match c with | .cls r => if (← rdCls r).nslots > 0 then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
   let mut slots := Dict.empty
@@ -327,11 +326,11 @@ def initType : BaseIO Unit := do
     let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__name__, not '{← typeName x}'"
     if s.contains '\x00' then valueError "type name must not contain null characters"
     modCls r ({ · with name := s }))
-  regGet typeT "__qualname__" (fun v => return (← own "__qualname__" v).getD (.str (← rdCls (← cr v)).name)) (some fun v x => do
+  regGet typeT "__qualname__" (fun v => return .str (← rdCls (← cr v)).qualname) (some fun v x => do
     let r ← cr v
     heap r "__qualname__" x
-    if !(x.prim matches .str _) then typeError s!"can only assign string to {(← rdCls r).name}.__qualname__, not '{← typeName x}'"
-    put "__qualname__" v x)
+    let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__qualname__, not '{← typeName x}'"
+    modCls r ({ · with qual := s }))
   regGet typeT "__module__" (fun v => do match ← own "__module__" v with | some m => return m | none => attrError "__module__") (some fun v x => do
     heap (← cr v) "__module__" x
     put "__module__" v x)
@@ -559,7 +558,7 @@ def initFuncs : BaseIO Unit := do
     regGet t "__qualname__" fun v => do
       let (n, _, f, s) ← nf v
       let o := match f.owner with | .cls _ => f.owner | _ => match s with | .none | .module _ => .none | s => typeOf s
-      match o with | .none => return .str n | o => return .str ((← rdDict (← match o with | .cls r => (·.ns) <$> rdCls r | _ => mkU Dict.empty)).getStr? "__qualname__" |>.bind (fun | .str q => some q | _ => none) |>.getD (← clsName o) |> (· ++ "." ++ n))
+      match o with | .none => return .str n | o => return .str ((← match o with | .cls r => (·.qualname) <$> rdCls r | o => clsName o) ++ "." ++ n)
     let key (v : Value) : M String := do
       let (n, _, f, s) ← nf v
       match f.owner, s with
@@ -581,9 +580,11 @@ def initFuncs : BaseIO Unit := do
   regGet mwrapT "__self__" fun v => return (← nf v).2.2.2
   for t in [biT, mwrapT] do
     reg t "__reduce__" fun a _ => do
-      let (n, _, _, s) ← nf a[0]!
+      let (n, _, f, s) ← nf a[0]!
       match s with
-      | .none | .module _ => return .str n
+      | .none | .module _ =>
+        if f.owner matches .cls _ then return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[f.owner, .str n]]
+        return .str n
       | s => return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, .str n]]
   for t in [mdescT, wdescT, cdescT] do
     reg t "__reduce__" fun a _ => do
@@ -652,7 +653,7 @@ def initFuncs : BaseIO Unit := do
     return .bool (← #[d.get, d.set, d.del].anyM isAbstractFn)
   let what (d : PropData) (o : Value) (k : String) : M Value := do
     let c ← typeOfM o
-    let q := ((← match c with | .cls r => do pure ((← rdDict (← rdCls r).ns).getStr? "__qualname__") | _ => pure none).bind fun | .str q => some q | _ => none).getD "?"
+    let q ← match c with | .cls r => (·.qualname) <$> rdCls r | _ => pure "?"
     match d.name with
     | .none => attrError s!"property of {strRepr q} object has no {k}"
     | n => attrError s!"property {← reprV n} of {strRepr q} object has no {k}"
@@ -695,7 +696,7 @@ def initFuncs : BaseIO Unit := do
       -- chained descriptors
       match f with
       | .obj fc .. => match ← lookupMro fc "__get__" with
-        | some g => call g #[f, c, ← typeOfM c]
+        | some g => call g #[f, c, c]
         | none => return .meth c f
       | _ => return .meth c f
     for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
@@ -807,32 +808,6 @@ def initFuncs : BaseIO Unit := do
 -- Generators and iterators
 -- ============================================================
 
-/-- Exception described by the arguments of `throw`. -/
-def excOfArgs (a : Array Value) : M Value := do
-  let tb := opt a 3
-  if !(tb matches .none) && !isCls (typeOf tb) tracebackT then typeError "throw() third argument must be a traceback object"
-  if a.size > 2 then issue "DeprecationWarning" "the (type, exc, tb) signature of throw() is deprecated, use the single-arg signature instead."
-  let t := a[1]!
-  let v := opt a 2
-  let e ← match t with
-    | .cls _ => do
-      if !(← isSubclassRaw t baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
-      -- a failure here is what gets thrown into the generator
-      try
-        let r ← match v with
-          | .none => call t #[]
-          | v => if ← isInstance v t then pure v else match v with | .tuple xs => call t xs | v => call t #[v]
-        if !(← isSubclassRaw (typeOf r) baseExcT) then
-          typeError s!"calling {← reprV t} should have returned an instance of BaseException, not {← reprV (← typeOfM r)}"
-        pure r
-      catch e => pure e
-    | _ => do
-      if !(← isSubclassRaw (← typeOfM t) baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
-      if !(v matches .none) then typeError "instance exception may not have a separate value"
-      pure t
-  if !(tb matches .none) then if let .exc r := e.prim then modExc r ({ · with tb })
-  return e
-
 def initGens : BaseIO Unit := do
   let gs (v : Value) : M (Nat × U) := do match v with | .gen k r => return (k, r) | _ => typeError "expected a generator"
   let send (v x : Value) : M Value := do
@@ -871,7 +846,7 @@ def initGens : BaseIO Unit := do
       frameObj s.frame)
     regGet t (p ++ "_code") (st fun _ s => return s.frame.code.self)
     regGet t (if p == "gi" then "gi_yieldfrom" else p ++ "_await") (st fun _ s => return s.sub.getD .none)
-    if p == "cr" then regGet t "cr_origin" fun _ => return .none
+    if p == "cr" then regGet t "cr_origin" (st fun _ s => return s.origin)
     regGet t "__name__" (st fun _ s => return .str s.name) (some fun v x => do
       let (_, r) ← gs v; let s ← needStr "__name__" x; setStatus r ({ · with name := s }))
     regGet t "__qualname__" (st fun _ s => return .str s.qual) (some fun v x => do
@@ -889,7 +864,10 @@ def initGens : BaseIO Unit := do
   regN agenT "__aiter__" 0 0 fun a => return a[0]!
   regN agenT "__anext__" 0 0 fun a => step "async_generator_asend" a[0]! 0 .none
   regN agenT "asend" 1 1 fun a => step "async_generator_asend" a[0]! 0 a[1]!
-  regN agenT "athrow" 1 3 fun a => do step "async_generator_athrow" a[0]! 1 (← excOfArgs a)
+  -- the exception is checked when it is thrown
+  regN agenT "athrow" 1 3 fun a => do
+    if a.size > 2 then issue "DeprecationWarning" "the (type, exc, tb) signature of athrow() is deprecated, use the single-arg signature instead."
+    step "async_generator_athrow" a[0]! 1 (.tuple (a.extract 1 a.size))
   regN agenT "aclose" 0 0 fun a => step "async_generator_athrow" a[0]! 2 .none
   -- iterators
   for (k, t) in iterTypes.toList do
@@ -1145,7 +1123,10 @@ def initCode : BaseIO Unit := do
         if sameFrame c f then raise "RuntimeError" "cannot clear an executing frame"
         cur := c.back
       | none => break
-    if let .gen k r := f.gen then closeGen k r
+    if let .gen k r := f.gen then
+      let created := (← (r.ref GenState).get).status == .created
+      closeGen k r
+      if created && k == 1 then warnUnawaited f.gen
     f.locals.modify fun l => (Array.replicate f.code.info.slotNames.size Value.unbound) ++ l.extract f.code.info.slotNames.size l.size
     return .none
   reg frameT "__repr__" fun a _ => do

@@ -214,6 +214,8 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
     | .none => if gv matches .none then localsOf fr else pure (.dict g)
     | l => pure l
   if ((← rdDict g).getStr? "__builtins__").isNone then modDict g (·.setStr "__builtins__" (.module builtinsD))
+  -- a subclass of dict sees the names stored and read by module code
+  if gv.prim matches .dict _ then if !(gv matches .dict _) then if let .dict d := l then if d.addr == g.addr then return (g, none, gv)
   match l with
   | .dict d => return (g, if d.addr == g.addr then none else some d, .unbound)
   | l =>
@@ -291,6 +293,9 @@ def intPrefix (n : Int) (b : Nat) (p : String) : String := (if n < 0 then "-" el
 
 /-- `dir()` of an object. -/
 def pyDir (v : Value) : M Value := do
+  -- a module may hide its dictionary
+  if v matches .obj _ _ (.module _) then
+    if let some d ← tryAttr v "__dict__" then if !(d.prim matches .dict _) then typeError s!"{← typeName v}.__dict__ is not a dictionary"
   let some f ← special v "__dir__" | typeError "object does not provide __dir__"
   mkList (← sortV (← toArr (← call f #[v])) .none false)
 
@@ -544,9 +549,9 @@ def initBuiltins : BaseIO Unit := do
       let f ← stdNow n
       if f matches .none then raise "RuntimeError" s!"input(): lost sys.{n}"
       fs := fs.push f
-    discard <| callMeth fs[2]! "flush" #[]
+    if let some f ← tryAttr fs[2]! "flush" then discard <| call f #[]
     if let some p := a[0]? then writeTo fs[1]! (← strV p)
-    discard <| callMeth fs[1]! "flush" #[]
+    if let some f ← tryAttr fs[1]! "flush" then discard <| call f #[]
     let l ← callMeth fs[0]! "readline" #[]
     let .str l := l.prim | typeError "object.readline() returned non-string"
     if l.isEmpty then raise "EOFError" "EOF when reading a line"
@@ -563,14 +568,9 @@ def initBuiltins : BaseIO Unit := do
   builtin "__build_class__" fun a kw => do
     if a.size < 2 then typeError "__build_class__: not enough arguments"
     let .func f := a[0]! | typeError "__build_class__: func must be a function"
-    let name ← strArg a[1]! "__build_class__: name"
-    let bases := a.extract 2 a.size
-    let types ← importModule "types"
-    let ns ← mkCell Value.none
-    let body ← fnV "exec_body" fun x _ => do ns.set x[0]!; return .none
-    let r ← call (← getattr types "new_class") #[.str name, .tuple bases, ← mkDict (kw.foldl (fun d (k, v) => d.setStr k v) Dict.empty), body]
-    let _ := (f, r)
-    raise "NotImplementedError" "__build_class__ called directly"
+    if !(a[1]!.prim matches .str _) then typeError "__build_class__: name is not a string"
+    let fd ← (f.ref FuncData).get
+    buildClass fd.code fd.caps fd.globals fd.builtins (← strArg a[1]! "name") (a.extract 2 a.size) kw (← curPos.get)
 initialize
   initStr
   initBytes

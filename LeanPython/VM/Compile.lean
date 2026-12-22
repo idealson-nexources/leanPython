@@ -886,7 +886,7 @@ partial def asyncFor (t : Expr) (it : E) (get : Bool) (body orelse : CM Unit) (p
   let xt ← tmpT x
   let dt ← tmpT done
   let loop ← block do
-    let b ← block (emit (.yieldFrom xt (.intr (pk p) .anext #[ie]) true) true)
+    let b ← block (emit (.yieldFrom xt (.intr (pk p) .anext #[ie]) false) true)
     let h ← block do emit (.assign #[dt] (.const (.bool true))); emit .cont
     emit (.try_ b #[.mk (some (.const (excT "StopAsyncIteration"))) none h] default default false) true
     let (tt, post) ← targetS t
@@ -942,7 +942,7 @@ partial def asyncWith (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit 
       asyncWith rest body p
     let exit (args : Array E) (t : T) : CM Unit := do
       at_ i.contextExpr.p
-      emit (.yieldFrom t (.callX q exE args #[]) true) true
+      emit (.yieldFrom t (.intr q .aexit #[.callX q exE args #[]]) true) true
     let h ← block do
       emit (.assign #[okT] (.const (.bool false)))
       let r ← fresh

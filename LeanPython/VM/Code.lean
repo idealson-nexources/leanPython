@@ -73,6 +73,8 @@ inductive Intr where
   | anext
   /-- `(__aexit__, awaitable of __aenter__())` -/
   | aenter
+  /-- Check that the result of `__aexit__` can be awaited. -/
+  | aexit
   /-- `(type, value, traceback)` of the handled exception. -/
   | excInfo
   /-- Print the result of an interactive statement. -/
@@ -301,6 +303,10 @@ structure GenState where
   finalizer : Value := .none
   running : Bool := false
   closed : Bool := false
+  /-- `cr_origin`. -/
+  origin : Value := .none
+  /-- In the copy kept by the owner: the address of the original. -/
+  addr : USize := 0
 instance : Nonempty GenState := ⟨{ frame := Classical.choice inferInstance, stack := [], status := .done, name := "", qual := "" }⟩
 instance : Nonempty FuncData := ⟨{ code := default, defaults := #[], caps := #[], globals := Classical.choice inferInstance, attrs := Classical.choice inferInstance, builtins := Classical.choice inferInstance }⟩
 

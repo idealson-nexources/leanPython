@@ -41,12 +41,12 @@ def span (a : Array Value) (i n : Nat) : M (Nat × Nat) := do
 
 def subStr (s : String) (lo hi : Nat) : String := if lo == 0 && hi ≥ s.length then s else strSlice s (lo, 1, hi - lo)
 
+/-- Offset of the last occurrence of `p` in `s` starting at `i` or before. -/
 partial def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
-  if p.size > 64 && p.size ≤ i then
+  if p.size > 16 && p.size ≤ s.size then
     let e := min (i + p.size) s.size
     let rev (b : ByteArray) : ByteArray := ⟨b.data.reverse⟩
-    let q := rev p
-    (kmpFind (rev (s.extract 0 e)) q (kmpTable q) 0 0).map (e - p.size - ·)
+    (findBytes (rev (s.extract 0 e)) (rev p) 0).map (e - p.size - ·)
   else if i + p.size ≤ s.size && findBytes.go s p i 0 then some i else if i == 0 then none else rfindBytes s p (i - 1)
 
 /-- Character index of `p` in `s[lo:hi]`. -/
@@ -59,15 +59,9 @@ def strFind (s p : String) (lo hi : Nat) (right : Bool) : Option Nat :=
     some (lo + if isAsciiS t then off else (String.Pos.Raw.extract t 0 ⟨off⟩).length)
 
 partial def countSub (s p : ByteArray) (i acc : Nat) : Nat :=
-  if p.size > 64 then far (kmpTable p) i acc else
   match findBytes s p i with
   | some k => countSub s p (k + p.size) (acc + 1)
   | none => acc
-where
-  far (t : Array Nat) (i acc : Nat) : Nat :=
-    match kmpFind s p t i 0 with
-    | some k => far t (k + p.size) (acc + 1)
-    | none => acc
 
 initialize Syn.uniFns.set {
   lookup := fun s => Uni.lookup s false

@@ -382,6 +382,33 @@ def awaitIter (v : Value) : M Value := do
 
 def setStatus (r : U) (f : GenState → GenState) : BaseIO Unit := (r.ref GenState).modify f
 
+/-- Exception described by the arguments of `throw`. -/
+def excOfArgs (a : Array Value) (warn : Bool := true) : M Value := do
+  let opt (i : Nat) : Value := match a[i]? with | none | some .unbound => .none | some v => v
+  let tb := opt 3
+  if !(tb matches .none) && !isCls (typeOf tb) tracebackT then typeError "throw() third argument must be a traceback object"
+  if a.size > 2 && warn then issue "DeprecationWarning" "the (type, exc, tb) signature of throw() is deprecated, use the single-arg signature instead."
+  let t := a[1]!
+  let v := opt 2
+  let e ← match t with
+    | .cls _ => do
+      if !(← isSubclassRaw t baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
+      -- a failure here is what gets thrown into the generator
+      try
+        let r ← match v with
+          | .none => call t #[]
+          | v => if ← isInstance v t then pure v else match v with | .tuple xs => call t xs | v => call t #[v]
+        if !(← isSubclassRaw (typeOf r) baseExcT) then
+          typeError s!"calling {← reprV t} should have returned an instance of BaseException, not {← reprV (← typeOfM r)}"
+        pure r
+      catch e => pure e
+    | _ => do
+      if !(← isSubclassRaw (← typeOfM t) baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
+      if !(v matches .none) then typeError "instance exception may not have a separate value"
+      pure t
+  if !(tb matches .none) then if let .exc r := e.prim then modExc r ({ · with tb })
+  return e
+
 /-- Close a generator: `GeneratorExit` is raised where it stopped. -/
 partial def closeGen (kind : Nat) (r : U) : M Unit := do
   let st ← (r.ref GenState).get
@@ -464,6 +491,9 @@ where
         put over (if over == 5 then .none else .bool true)
         raise "RuntimeError" s!"{if mode == 0 then "anext()" else if mode == 1 then "athrow()" else "aclose()"}: asynchronous generator is already running"
       if mode != 0 then
+        if st.status matches .done then
+          put 6 (.bool true)
+          return .inr .none
         if st.closed then
           put 6 (.bool true)
           throw (← mkExc (excT "StopAsyncIteration") #[])
@@ -473,7 +503,13 @@ where
       setStatus g ({ · with running := true })
       match mode, inp with
       | 0, .ok .none => pure (.ok v)
-      | 1, .ok _ => pure (.error v)
+      | 1, .ok _ => do
+        let .tuple xs := v | throw v
+        try pure (.error (← excOfArgs (#[.none] ++ xs) false))
+        catch e =>
+          put 6 (.bool true)
+          setStatus g ({ · with running := false })
+          throw e
       | 2, .ok _ => do pure (.error (← mkExc (excT "GeneratorExit") #[]))
       | _, i => pure i
     let tag := if over == 5 then Value.none else .bool true
@@ -635,8 +671,8 @@ def copyMeta (src dst : Value) : M Unit := do
     if let .exc r := dst.prim then modExc r fun x => { x with tb := d.tb, cause := d.cause, context := d.context, suppress := d.suppress }
   if let .obj _ a _ := src then
     if let some n := (← rdDict a).getStr? "__notes__" then
-      let n ← match n with | .list _ | .tuple _ => do mkList (← toArr n) | n => pure n
-      setattr dst "__notes__" n
+      -- anything but a sequence is left out
+      if (n matches .list _ | .tuple _) then setattr dst "__notes__" (← mkList (← toArr n))
 
 /-- Split an exception by a predicate into matching and other parts, `none` when empty. -/
 partial def splitExc (e : Value) (f : Value → M Bool) : M (Value × Value) := do
@@ -712,8 +748,17 @@ def matchStar (rest t : Value) : M (Value × Value) := do
       modExc r ({ · with tb })
     return (g, .none)
   if !(← isGroup rest) then return (.none, rest)
-  splitExc rest fun x => excMatches x t
+  match ← lookupMro (typeOf rest) "split" with
+  | some f@(.func _) =>
+    match (← call f #[rest, t]).prim with
+    | .tuple xs =>
+      if xs.size < 2 then typeError s!"{← typeName rest}.split must return a 2-tuple, got tuple of size {xs.size}"
+      return (xs[0]!, xs[1]!)
+    | r => typeError s!"{← typeName rest}.split must return a tuple, not {← typeName r}"
+  | _ => splitExc rest fun x => excMatches x t
 
+/-- `sys.set_coroutine_origin_tracking_depth` -/
+initialize originDepth : Cell Nat ← mkCell 0
 /-- Handled exception outside the running generator. -/
 initialize genOuter : Cell Value ← mkCell .none
 
@@ -1039,10 +1084,11 @@ partial def intrinsic (op : Intr) (a : Array Value) : M Value := do
   | .anext =>
     let some f ← special x "__anext__" | typeError s!"'async for' requires an iterator with __anext__ method, got {← typeName x}"
     let r ← call f #[x]
-    if !(← awaitable r) then
+    try awaitIter r
+    catch cause =>
       let e ← mkExc (excT "TypeError") #[.str s!"'async for' received an invalid object from __anext__: {← typeName r}"]
+      if let .exc u := e.prim then modExc u ({ · with cause, context := cause, suppress := true })
       throw e
-    return r
   | .aenter =>
     let n ← typeName x
     let some en ← special x "__aenter__" | typeError s!"'{n}' object does not support the asynchronous context manager protocol"
@@ -1050,6 +1096,9 @@ partial def intrinsic (op : Intr) (a : Array Value) : M Value := do
     let r ← call en #[x]
     if !(← awaitable r) then typeError s!"'async with' received an object from __aenter__ that does not implement __await__: {← typeName r}"
     return .tuple #[.meth x ex, r]
+  | .aexit =>
+    if !(← awaitable x) then typeError s!"'async with' received an object from __aexit__ that does not implement __await__: {← typeName x}"
+    return x
   | .excInfo => do
     let e ← curExc.get
     return .tuple #[typeOf e, e, ← excTb e]
@@ -1104,6 +1153,12 @@ partial def loopComp (fr : Frame) (t : T) (it : Value) (ifs : Array E) (gens : A
   match ← next? it with
   | none => return
   | some v =>
+    if ← attending then
+      -- there may be no statement for a long time
+      let p ← curPos.get
+      runPending
+      (← attendHook.get)
+      curPos.set p
     assign fr t v
     if ← conds 0 then
       if h : i + 1 < gens.size then
@@ -1118,10 +1173,21 @@ where
     else return true
 
 partial def evalClass (fr : Frame) (code : Code) (p : Nat) (bases : Array E) (kw : Array (Option String × E)) : M Value := do
-  let i := code.info
   let orig ← evalStar fr bases
   let kwv ← evalKw fr p none kw
   curPos.set p
+  let raw ← fr.locals.get
+  let caps := code.info.caps.map fun (p, _) => raw[p]!
+  match (← rdDict fr.builtins).getStr? "__build_class__" with
+  | none => raise "NameError" "__build_class__ not found"
+  | some (.bi "__build_class__" ..) => buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
+  | some f =>
+    -- replaced by the program
+    let g := .func (← mkU ({ code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins } : FuncData))
+    callKw f (#[g, .str code.info.name] ++ orig) kwv
+
+partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U) (name : String) (orig : Array Value) (kwv : Kw) (p : Nat) : M Value := do
+  let i := code.info
   let mut bs := #[]
   let mut changed := false
   for b in orig do
@@ -1146,31 +1212,30 @@ partial def evalClass (fr : Frame) (code : Code) (p : Nat) (bases : Array E) (kw
       else if ← isSubclassRaw m mt then mt := m
       else typeError "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases"
   let nsv ← match ← (if isCls mt typeT then pure none else tryAttr mt "__prepare__") with
-    | some p => callKw p #[.str i.name, .tuple bs] kwv
+    | some p => callKw p #[.str name, .tuple bs] kwv
     | none => pure (.dict (← mkU Dict.empty))
   let (ns, nsObj) ← match nsv with
     | .dict ns => pure (ns, Value.unbound)
     | _ => do
       if (← special nsv "__getitem__").isNone then
         typeError s!"{← (match mt with | .cls _ => clsName mt | _ => pure "<metaclass>")}.__prepare__() must return a mapping, not {← typeName nsv}"
-      pure (match nsv.prim with | .dict r => r | _ => fr.globals, nsv)
-  let raw ← fr.locals.get
-  let locals ← mkLocals i #[] (i.caps.map fun (p, _) => raw[p]!)
-  let fr' : Frame := { locals := ← mkCell locals, globals := fr.globals, ns := some ns, code, back := ← curFrame.get, callPos := p, nsObj, builtins := fr.builtins }
+      pure (match nsv.prim with | .dict r => r | _ => globals, nsv)
+  let locals ← mkLocals i #[] caps
+  let fr' : Frame := { locals := ← mkCell locals, globals, ns := some ns, code, back := ← curFrame.get, callPos := p, nsObj, builtins }
   discard <| runBody fr'
   let cell := (← fr'.locals.get)[0]?.getD .none
   if i.hasClass then
     if nsObj matches .unbound then modDict ns (·.setStr "__classcell__" (cellV cell)) else setitem nsObj (.str "__classcell__") (cellV cell)
   if changed then
     if nsObj matches .unbound then modDict ns (·.setStr "__orig_bases__" (.tuple orig)) else setitem nsObj (.str "__orig_bases__") (.tuple orig)
-  let c ← if isCls mt typeT then newClass mt i.name bs ns kwv
-    else callKw mt #[.str i.name, .tuple bs, nsv] kwv
+  let c ← if isCls mt typeT then newClass mt name bs ns kwv
+    else callKw mt #[.str name, .tuple bs, nsv] kwv
   if i.hasClass then
     if let .cell u := cell then
       if c matches .cls _ then
         match ← (u.ref Value).get with
-        | .unbound => raise "RuntimeError" s!"__class__ not set defining {strRepr i.name} as {← reprV c}. Was __classcell__ propagated to type.__new__?"
-        | v => if !v.is c then typeError s!"__class__ set to {← reprV v} defining {strRepr i.name} as {← reprV c}"
+        | .unbound => raise "RuntimeError" s!"__class__ not set defining {strRepr name} as {← reprV c}. Was __classcell__ propagated to type.__new__?"
+        | v => if !v.is c then typeError s!"__class__ set to {← reprV v} defining {strRepr name} as {← reprV c}"
   return c
 
 partial def assign (fr : Frame) (t : T) (v : Value) : M Unit := do
@@ -1681,6 +1746,16 @@ partial def runBody (fr : Frame) : M Value := do
     curFrame.set fr.back
     throw e
 
+/-- Where a coroutine is created: `(file, line, function)` of the innermost calls, as many as asked for. -/
+partial def originOfCall : BaseIO Value := do
+  let n ← originDepth.get
+  if n == 0 then return .none
+  let rec go (n : Nat) (f : Option Frame) (pos : Nat) (acc : Array Value) : Array Value :=
+    match n, f with
+    | n + 1, some f => go n f.back f.callPos (acc.push (.tuple #[.str f.code.info.file, .int (posLine pos), .str f.code.info.name]))
+    | _, _ => acc
+  return .tuple (go n (← curFrame.get) (← curPos.get) #[])
+
 partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := do
   let fd ← (r.ref FuncData).get
   let i := fd.code.info
@@ -1695,8 +1770,11 @@ partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := do
     let st : GenState := { frame := { fr with back := none }, stack := [.block fd.code.body 0], status := .created, name := fd.name, qual := fd.qual, pos := packPos i.line i.line 0 0 }
     if kind == 1 then
       -- reports coroutines that are never awaited
-      let own ← mkOwner (← mkU (Value.gen 1 (← mkU st)))
-      return .gen kind (← mkU { st with owner := some own })
+      let copy ← mkU { st with origin := ← originOfCall }
+      let own ← mkOwner (← mkU (Value.gen 1 copy))
+      let r ← mkU { ← (copy.ref GenState).get with owner := some own }
+      setStatus copy ({ · with addr := r.addr })
+      return .gen kind r
     return .gen kind (← mkU st)
 
 -- ------------------------------------------------------------
@@ -2010,12 +2088,25 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     | some g => recurse " while calling a Python object" (callKw g (#[f] ++ args) kw)
     | none => typeError s!"'{← typeName f}' object is not callable"
 
+/-- Warn that a coroutine is dropped before being awaited. -/
+def warnUnawaited (v : Value) : M Unit := do
+  let .gen _ r := v | return
+  let st ← (r.ref GenState).get
+  try
+    let f ← match (← rdDict sysModules).getStr? "warnings" with
+      | some m => tryAttr m "_warn_unawaited_coroutine"
+      | none => pure none
+    match f with
+    | some f => discard <| call f #[v]
+    | none => issue "RuntimeWarning" s!"coroutine '{st.qual}' was never awaited"
+  catch e => (← unraisableHook.get) e "Exception ignored in: " v
+
 /-- Finish a dropped generator (see `GenState.owner`). -/
 def closeOwned (v : Value) : M Unit := do
   let .gen k r := v | return
   let st ← (r.ref GenState).get
   if k == 1 && st.status == .created then
-    issue "RuntimeWarning" s!"coroutine '{st.qual}' was never awaited"
+    warnUnawaited v
     return
   if k == 2 && !(st.finalizer matches .none) && !st.closed then discard <| call st.finalizer #[v]
   else closeGen k r

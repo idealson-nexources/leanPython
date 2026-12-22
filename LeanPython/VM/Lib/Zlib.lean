@@ -57,7 +57,8 @@ partial def feed (c : Cell DS) (data : ByteArray) (max : Option Nat) (what : Str
   -- used input is dropped
   let k := s.pos / 8
   let s := { s with buf := (if k == 0 then s.buf else s.buf.extract k s.buf.size) ++ data, pos := s.pos % 8 }
-  let go (s : Inf) : Inf × Stop := Zlib.run s (max.getD (2 ^ 60))
+  -- one more byte is asked for, so that the end of a stream is seen as soon as its last byte is out
+  let go (s : Inf) : Inf × Stop := Zlib.run s ((max.getD (2 ^ 60)) + 1)
   let mut (s, st) := go s
   if s.phase matches .dict then
     match d.zdict with

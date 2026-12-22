@@ -347,22 +347,13 @@ def initDicts : BaseIO Unit := do
     if d.live == 0 then keyError (.str "dictionary is empty")
     let e := if ← optBool a[0]! true then (d.entries.reverse.find? fun e => !(e.k matches .unbound)) else (nextEntry d 0).map (·.2)
     let some e := e | return .none
-    if ← plain v then discard <| dictDel r e.k; return .tuple #[e.k, e.v]
-    let x ← callMeth v "pop" #[e.k]
-    return .tuple #[e.k, x]
+        return .tuple #[e.k, (← dictDel r e.k).getD e.v]
   regS odictT "pop" "key, default=" fun v a => do
     let r ← dOf v
     let k := a[0]!
-    if !(← plain v) then
-      if ← contains v k then
-        let x ← getitem v k
-        delitem v k
-        return x
-    else if let some x ← dictDel r k then return x
+    if let some x ← dictDel r k then return x
     if !(a[1]! matches .unbound) then return a[1]!
-    match ← special v "__missing__" with
-    | some f => call f #[v, k]
-    | none => keyError k
+    keyError k
   regS odictT "setdefault" "key, default=" fun v a => do
     let x := dUnb a[1]! .none
     if ← contains v a[0]! then return ← getitem v a[0]!
@@ -396,7 +387,16 @@ def initDicts : BaseIO Unit := do
         let x := (← rdDict (← dOf v)).keys
         let y := (← rdDict y).keys
         if x.size != y.size then return .bool false
-        for u in x, w in y do if !(← eqv u w) then return .bool false
+        let dx ← dOf v
+        let dy ← match a[0]!.prim with | .dict y => pure y | _ => pure dx
+        let same (r : U) (ks : Array Value) : M Unit := do
+          let now := (← rdDict r).keys
+          if now.size != ks.size || !(now.zip ks).all fun (a, b) => a.is b then raise "RuntimeError" "OrderedDict mutated during iteration"
+        for u in x, w in y do
+          let eq ← eqv u w
+          same dx x
+          same dy y
+          if !eq then return .bool false
       return .bool true
     | _ => return .notImpl
   regS odictT "__ne__" "other, /" fun v a => do
