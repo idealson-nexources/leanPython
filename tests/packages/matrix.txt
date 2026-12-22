@@ -1,12 +1,12 @@
 # name | requirements | more options of pip | command that runs the package's own tests in its unpacked sources
 # The program that uses the package is tests/packages/NAME.py.
 markupsafe | markupsafe | | python -m pytest -q tests
-cffi | cffi setuptools | | python -m pytest -q -x testing/cffi0 src/c/test_c.py
-greenlet | greenlet | | python -m unittest -v greenlet.tests
+cffi | cffi setuptools | | python -m pytest -q testing/cffi0 testing/cffi1 src/c/test_c.py
+greenlet | greenlet | | pip install objgraph psutil && python -m unittest discover -s $VIRTUAL_ENV/lib/python3.12/site-packages/greenlet/tests -t $VIRTUAL_ENV/lib/python3.12/site-packages
 psycopg2 | psycopg2 | |
-lxml | lxml | | python src/lxml/tests/../../../test.py -p
+lxml | lxml | | python test.py -p
 pillow | pillow | | python -m pytest -q Tests
-python-ldap | python-ldap | | SLAPD=/usr/sbin/slapd python -m unittest discover -v -s Tests -p "t_*.py"
+python-ldap | python-ldap | | SLAPD=/usr/sbin/slapd SCHEMA=/etc/ldap/schema python -m unittest discover -v -s Tests -p "t_*.py"
 cryptography | cryptography | |
 gevent | gevent | | python -m gevent.tests
 numpy | numpy | |
