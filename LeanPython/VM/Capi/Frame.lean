@@ -1,0 +1,599 @@
+/- Code objects, frames, tracebacks, functions, cells, generators and what evaluates them, as Cython and other generators of C code use them (`Objects/codeobject.c`, `Objects/frameobject.c`, `Objects/funcobject.c`, `Objects/cellobject.c`, `Objects/genobject.c`, `Objects/classobject.c`, `Objects/structseq.c`, `Python/ceval.c`, `Python/traceback.c`). -/
+import LeanPython.VM.Capi.TypeApi
+import LeanPython.VM.Bytecode.CodeType
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek peek32 poke32 peek8 poke8 sym? usz toI int32)
+open Off
+
+-- offsets in `PyCodeObject`, `PyFunctionObject`
+abbrev Off.code.co_names : USize := 32
+abbrev Off.code.co_flags : USize := 48
+abbrev Off.code.co_argcount : USize := 52
+abbrev Off.code.co_posonlyargcount : USize := 56
+abbrev Off.code.co_kwonlyargcount : USize := 60
+abbrev Off.code.co_firstlineno : USize := 68
+abbrev Off.code.co_nlocalsplus : USize := 72
+abbrev Off.code.co_nlocals : USize := 80
+abbrev Off.code.co_ncellvars : USize := 84
+abbrev Off.code.co_nfreevars : USize := 88
+abbrev Off.code.co_filename : USize := 112
+abbrev Off.code.co_name : USize := 120
+abbrev Off.code.co_qualname : USize := 128
+abbrev Off.func.func_globals : USize := 16
+abbrev Off.func.func_builtins : USize := 24
+abbrev Off.func.func_name : USize := 32
+abbrev Off.func.func_qualname : USize := 40
+abbrev Off.func.func_code : USize := 48
+abbrev Off.func.func_defaults : USize := 56
+abbrev Off.func.func_kwdefaults : USize := 64
+abbrev Off.func.func_closure : USize := 72
+/-- Size of a `PyTypeObject`. -/
+abbrev typeSize : USize := 416
+
+def int (n : UInt32) : Value := .int n.toInt32.toInt
+/-- `METH_...` of functions made here for C, which take positional arguments only. -/
+def native0 (name : String) (f : Array Value → M Value) : BaseIO Value := do
+  return .bi name 0 (← mkU ({ fn := fun a kw => do
+    if !kw.isEmpty then typeError s!"{name}() takes no keyword arguments"
+    f a } : NFn))
+/-- Borrowed references to what no object in C holds: frames, their variables. The last ones are kept. -/
+initialize loans : Cell (Array USize) ← mkCell #[]
+initialize loanAt : Cell Nat ← mkCell 0
+def loan (v : Value) : BaseIO USize := do
+  let p ← toC v
+  let i ← loanAt.get
+  let old := (← loans.get)[i]?.getD 0
+  loans.modify fun a => if i < a.size then a.set! i p else a.push p
+  loanAt.set ((i + 1) % 256)
+  decRef? old
+  return p
+
+-- ============================================================
+-- Code objects
+-- ============================================================
+
+def newCode (argc posonly kwonly nlocals stack flags : UInt32) (code consts names varnames freevars cellvars filename name qualname : USize) (first : UInt32)
+    (lines excs : USize) : M Value := do
+  let v (p : USize) : M Value := fromC p
+  call codeT #[int argc, int posonly, int kwonly, int nlocals, int stack, int flags, ← v code, ← v consts, ← v names, ← v varnames, ← v filename, ← v name,
+    ← v qualname, int first, ← v lines, ← v excs, ← v freevars, ← v cellvars]
+@[export PyUnstable_Code_NewWithPosOnlyArgs] def codeNewPos (argc posonly kwonly nlocals stack flags : UInt32)
+    (code consts names varnames freevars cellvars filename name qualname : USize) (first : UInt32) (lines excs : USize) : BaseIO USize :=
+  obj (newCode argc posonly kwonly nlocals stack flags code consts names varnames freevars cellvars filename name qualname first lines excs)
+@[export PyUnstable_Code_New] def codeNew (argc kwonly nlocals stack flags : UInt32)
+    (code consts names varnames freevars cellvars filename name qualname : USize) (first : UInt32) (lines excs : USize) : BaseIO USize :=
+  obj (newCode argc 0 kwonly nlocals stack flags code consts names varnames freevars cellvars filename name qualname first lines excs)
+
+/-- Code that raises an `AssertionError` if it runs. -/
+def emptyCode (file name : String) (line : Int) : M Value := do
+  let e := Value.tuple #[]
+  let zero := Value.int 0
+  call codeT #[zero, zero, zero, zero, .int 1, zero, .bytes ⟨#[151, 0, 74, 0, 130, 1]⟩, e, e, e, .str file, .str name, .str name, .int line, .bytes ⟨#[0xEA, 0]⟩, .bytes .empty, e, e]
+@[export PyCode_NewEmpty] def codeNewEmpty (file name : USize) (line : UInt32) : BaseIO USize := obj do
+  let .str f ← utf8At file | badCall
+  let .str n ← utf8At name | badCall
+  emptyCode f n line.toInt32.toInt
+
+def codeAttr (name : String) (p : USize) : BaseIO USize := obj do getattr (← fromC p) name
+@[export PyCode_GetCode] def codeGetCode (p : USize) : BaseIO USize := codeAttr "co_code" p
+@[export PyCode_GetVarnames] def codeGetVarnames (p : USize) : BaseIO USize := codeAttr "co_varnames" p
+@[export PyCode_GetCellvars] def codeGetCellvars (p : USize) : BaseIO USize := codeAttr "co_cellvars" p
+@[export PyCode_GetFreevars] def codeGetFreevars (p : USize) : BaseIO USize := codeAttr "co_freevars" p
+
+/-- Line, end line, column, end column of the instruction at an offset; -1 where there is none. -/
+def location (code : Value) (addr : UInt32) : M (Array Int) := do
+  let a := addr.toInt32.toInt
+  if a < 0 then return #[← index (← getattr code "co_firstlineno"), -1, -1, -1]
+  let mut i := 0
+  let mut out := #[(-1 : Int), -1, -1, -1]
+  for t in ← toArr (← callMeth code "co_positions" #[]) do
+    if i == a / 2 then
+      if let .tuple xs := t then out := xs.map fun x => match x with | .int n => n | _ => -1
+      break
+    i := i + 1
+  return out
+@[export PyCode_Addr2Line] def codeAddr2Line (p : USize) (addr : UInt32) : BaseIO USize := api (0 - 1) do return usz (← location (← fromC p) addr)[0]!
+@[export PyCode_Addr2Location] def codeAddr2Location (p : USize) (addr : UInt32) (l c el ec : USize) : BaseIO USize := api 0 do
+  let a ← location (← fromC p) addr
+  for (q, i) in [(l, 0), (el, 1), (c, 2), (ec, 3)] do poke32 q (usz a[i]!).toUInt32
+  return 1
+
+/-- Data that debuggers attach to code objects, which are then kept. -/
+initialize extras : Cell (Std.HashMap USize (Value × Array USize)) ← mkCell {}
+initialize extraCount : Cell Nat ← mkCell 0
+@[export PyUnstable_Eval_RequestCodeExtraIndex] def requestExtra (_free : USize) : BaseIO USize := do
+  let n ← extraCount.get
+  if n ≥ 255 then return 0 - 1
+  extraCount.set (n + 1)
+  return n.toUSize
+def extraKey (p i : USize) : M (Value × USize) := do
+  let v ← fromC p
+  if !isCls (typeOf v) codeT || i.toNat ≥ (← extraCount.get) then badCall
+  return (v, ← keyOf v)
+@[export PyUnstable_Code_GetExtra] def codeGetExtra (p i out : USize) : BaseIO USize := int0 do
+  let v ← fromC p
+  if !isCls (typeOf v) codeT then badCall
+  poke out ((((← extras.get)[← keyOf v]?).bind fun (_, a) => a[i.toNat]?).getD 0)
+@[export PyUnstable_Code_SetExtra] def codeSetExtra (p i x : USize) : BaseIO USize := int0 do
+  let (v, k) ← extraKey p i
+  let a := ((← extras.get)[k]?.map (·.2)).getD #[]
+  let a := a ++ Array.replicate (i.toNat + 1 - a.size) 0
+  extras.modify (·.insert k (v, a.set! i.toNat x))
+
+def noWatchers (what : String) : BaseIO USize := leaf (0 - 1) do raise "NotImplementedError" s!"{what} watchers are not supported"
+@[export PyCode_AddWatcher] def codeAddWatcher (_ : USize) : BaseIO USize := noWatchers "code"
+@[export PyCode_ClearWatcher] def codeClearWatcher (_ : UInt32) : BaseIO USize := noWatchers "code"
+@[export PyFunction_AddWatcher] def functionAddWatcher (_ : USize) : BaseIO USize := noWatchers "function"
+@[export PyFunction_ClearWatcher] def functionClearWatcher (_ : UInt32) : BaseIO USize := noWatchers "function"
+
+/-- Fields of the block of a code object. -/
+def fillCode (v : Value) (p : USize) : M Unit := do
+  let i := (← codeOf v).info
+  let ob (o : USize) (x : Value) : M Unit := do poke (p + o) (← toC x)
+  let n32 (o : USize) (n : Nat) : BaseIO Unit := poke32 (p + o) n.toUInt32
+  let get (n : String) : M Value := getattr v n
+  let len (x : Value) : Nat := match x with | .tuple a => a.size | _ => 0
+  let vars ← get "co_varnames"
+  let cells ← get "co_cellvars"
+  let frees ← get "co_freevars"
+  n32 code.co_flags i.flags
+  n32 code.co_argcount i.npos
+  n32 code.co_posonlyargcount i.nposonly
+  n32 code.co_kwonlyargcount i.nkw
+  n32 code.co_firstlineno i.line
+  n32 code.co_nlocals (len vars)
+  n32 code.co_ncellvars (len cells)
+  n32 code.co_nfreevars (len frees)
+  n32 code.co_nlocalsplus (len vars + len cells + len frees)
+  ob code.co_filename (.str i.file)
+  ob code.co_name (.str i.name)
+  ob code.co_qualname (.str i.qual)
+  ob code.co_names (← get "co_names")
+def freeCode (p : USize) : BaseIO Unit := do
+  for o in [code.co_filename, code.co_name, code.co_qualname, code.co_names] do decRef? (← peek (p + o))
+
+-- ============================================================
+-- Frames and tracebacks
+-- ============================================================
+
+def frameNew (code globals : Value) (locals : Value) : M Frame := do
+  let c ← codeOf code
+  let .dict g := globals.prim | badCall
+  let (ns, nsObj) := match locals with | .dict d => (some d, Value.unbound) | .none | .unbound => (none, .unbound) | x => (none, x)
+  return { locals := ← mkCell (← mkLocals c.info #[] #[]), globals := g, ns, nsObj, code := c, builtins := ← builtinsFor g }
+@[export PyFrame_New] def pyFrameNew (_ts code globals locals : USize) : BaseIO USize := obj do
+  frameObj (← frameNew (← fromC code) (← fromC globals) (← if locals == 0 then pure .unbound else fromC locals))
+/-- C code writes `f_lineno` in the block. -/
+def frameLineAt : USize := 40
+def lineOf (p : USize) (f : Frame) : BaseIO Nat := do
+  let n := (← peek32 (p + frameLineAt)).toNat
+  if n != 0 then return n
+  let q ← framePos f
+  return if q == 0 then f.code.info.line else posLine q
+def frameC (p : USize) : M Frame := do frameOf (← fromC p)
+@[export PyFrame_GetLineNumber] def frameGetLineNumber (p : USize) : BaseIO USize := leaf (0 - 1) do return (← lineOf p (← frameC p)).toUSize
+@[export PyFrame_GetCode] def frameGetCode (p : USize) : BaseIO USize := obj do return (← frameC p).code.self
+@[export PyFrame_GetBack] def frameGetBack (p : USize) : BaseIO USize := api 0 do
+  match ← getattr (← fromC p) "f_back" with | .none => return 0 | v => toC v
+@[export PyFrame_GetLocals] def frameGetLocals (p : USize) : BaseIO USize := obj do localsOf (← frameC p)
+@[export PyFrame_GetGlobals] def frameGetGlobals (p : USize) : BaseIO USize := obj do return .dict (← frameC p).globals
+@[export PyFrame_GetBuiltins] def frameGetBuiltins (p : USize) : BaseIO USize := obj do return .dict (← frameC p).builtins
+@[export PyFrame_GetGenerator] def frameGetGenerator (p : USize) : BaseIO USize := api 0 do
+  match (← frameC p).gen with | .none => return 0 | g => toC g
+@[export PyFrame_GetLasti] def frameGetLasti (p : USize) : BaseIO USize := api (0 - 1) do return usz (← index (← getattr (← fromC p) "f_lasti"))
+def frameVar (p : USize) (name : Value) : M Value := do
+  let .str n := name.prim | typeError s!"name must be str, not {← typeName name}"
+  let f ← frameC p
+  let l ← localsOf f
+  let names := f.code.info.slotNames
+  if !(names.contains n) && !(match l with | .dict _ => false | _ => true) then
+    if f.ns.isNone then raise "NameError" s!"variable '{n}' does not exist"
+  try getitem l (.str n) catch e => if ← isExc e "KeyError" then raise "NameError" s!"variable '{n}' does not exist" else throw e
+@[export PyFrame_GetVar] def frameGetVar (p name : USize) : BaseIO USize := obj do frameVar p (← fromC name)
+@[export PyFrame_GetVarString] def frameGetVarString (p name : USize) : BaseIO USize := obj do frameVar p (← utf8At name)
+@[export PyFrame_FastToLocalsWithError] def frameFastToLocals (p : USize) : BaseIO USize := int0 do discard <| localsOf (← frameC p)
+@[export PyFrame_FastToLocals] def frameFastToLocals0 (p : USize) : BaseIO Unit := do
+  let act : M Unit := do discard <| localsOf (← frameC p)
+  discard <| act.toBaseIO
+/-- Variables of a frame from its dictionary `f_locals`. -/
+@[export PyFrame_LocalsToFast] def frameLocalsToFast (p : USize) (clear : UInt32) : BaseIO Unit := do
+  let act : M Unit := do
+    let f ← frameC p
+    let some (.dict d) := (← rdDict (← frameDict f)).getStr? "f_locals" | return
+    let d ← rdDict d
+    for h : i in [0:f.code.info.slotNames.size] do
+      let some n := shownSlot f.code.info.slotNames[i] | continue
+      match d.getStr? n, (← f.locals.get)[i]! with
+      | some v, .cell c => (c.ref Value).set v
+      | some v, _ => f.locals.modify (·.set! i v)
+      | none, .cell c => if clear != 0 then (c.ref Value).set .unbound
+      | none, _ => if clear != 0 then f.locals.modify (·.set! i .unbound)
+  discard <| act.toBaseIO
+
+/-- Add a frame to the traceback of the current exception. -/
+def traceHere (f : Frame) (line : Nat) : M Unit := do
+  let some e ← getErr | return
+  if let .exc r := e.prim then
+    let tb ← mkObj tracebackT (.opq (← mkU ({ frame := f, pos := packPos line line 0 0, next := (← rdExc r).tb, lasti := if (← framePos f) == 0 then some (-1) else none } : TbData)))
+    modExc r ({ · with tb })
+  setErr e
+@[export PyTraceBack_Here] def tracebackHere (p : USize) : BaseIO USize := leaf (0 - 1) do
+  let f ← frameC p
+  traceHere f (← lineOf p f)
+  return 0
+@[export PyLean_PyTraceback_Add] def tracebackAdd (name file : USize) (line : UInt32) : BaseIO Unit := do
+  let act : M Unit := do
+    let old ← getErr
+    try
+      let c ← emptyCode (← cstr file) (← cstr name) line.toInt32.toInt
+      let f ← frameNew c (← mkDict .empty) .unbound
+      if let some e := old then setErr e
+      traceHere f line.toNat
+    catch _ => if let some e := old then setErr e
+  discard <| act.toBaseIO
+@[export PyTraceBack_Print] def tracebackPrint (tb file : USize) : BaseIO USize := int0 do
+  if tb == 0 then return
+  let t ← fromC tb
+  if !isCls (typeOf t) tracebackT then badCall
+  let out ← fromC file
+  discard <| callMeth out "write" #[.str "Traceback (most recent call last):\n"]
+  discard <| callKw (← getattr (← importModule "traceback") "print_tb") #[t] #[("file", out)]
+
+-- ============================================================
+-- Evaluation
+-- ============================================================
+
+@[export PyEval_GetFrame] def evalGetFrame : BaseIO USize := do
+  match ← curFrame.get with
+  | some f => loan (← frameObj f)
+  | none => return 0
+/-- The frame of the thread, a new reference. -/
+@[export PyThreadState_GetFrame] def tstateGetFrame (_ts : USize) : BaseIO USize := do
+  match ← curFrame.get with
+  | some f => toC (← frameObj f)
+  | none => return 0
+@[export PyEval_GetGlobals] def evalGetGlobals : BaseIO USize := do
+  match ← curFrame.get with
+  | some f => loan (.dict f.globals)
+  | none => return 0
+@[export PyEval_GetBuiltins] def evalGetBuiltins : BaseIO USize := do
+  match ← curFrame.get with
+  | some f => loan (.dict f.builtins)
+  | none => loan (.dict builtinsD)
+@[export PyEval_GetLocals] def evalGetLocals : BaseIO USize := api 0 do
+  match ← curFrame.get with
+  | some f => loan (← localsOf f)
+  | none => systemError "frame does not exist"
+@[export PyLean_PyEval_GetBuiltin] def evalGetBuiltin (name : USize) : BaseIO USize := obj do
+  let b ← evalGetBuiltins
+  try getitem (← fromC b) (← fromC name) catch e =>
+    if ← isExc e "KeyError" then raise "AttributeError" (← strV (← fromC name)) else throw e
+
+def nsOf (p : USize) : M (Option U × Value) := do
+  if p == 0 then return (none, .unbound)
+  match ← fromC p with
+  | .dict d => return (some d, .unbound)
+  | .none => return (none, .unbound)
+  | v => return (none, v)
+@[export PyEval_EvalCode] def evalCode (co globals locals : USize) : BaseIO USize := obj do
+  if globals == 0 then systemError "PyEval_EvalCodeEx: NULL globals"
+  let .dict g := (← fromC globals).prim | systemError "PyEval_EvalCode: globals must be a dict"
+  let (ns, nsObj) ← nsOf locals
+  runModule (← codeOf (← fromC co)) g ns nsObj
+@[export PyEval_EvalCodeEx] def evalCodeEx (co globals locals args : USize) (argc : UInt32) (kws : USize) (kwc : UInt32) (defs : USize) (defc : UInt32)
+    (kwdefs closure : USize) : BaseIO USize := obj do
+  if globals == 0 then systemError "PyEval_EvalCodeEx: NULL globals"
+  let .dict g := (← fromC globals).prim | badCall
+  let code ← codeOf (← fromC co)
+  let i := code.info
+  let caps ← if closure == 0 then pure #[] else (← tupleOf closure).mapM fun c => match cell? c with | some u => pure (Value.cell u) | none => badCall
+  if i.flags &&& 1 == 0 then
+    let (ns, nsObj) ← nsOf locals
+    return ← runModule code g ns nsObj caps
+  let mut kw := #[]
+  for k in [0:kwc.toNat] do
+    let q := kws + (k * 16).toUSize
+    let .str n := (← fromC (← peek q)).prim | typeError s!"{i.qual}() keywords must be strings"
+    kw := kw.push (n, ← fromC (← peek (q + 8)))
+  let kwDefaults ← if kwdefs == 0 then pure Value.none else fromC kwdefs
+  let f ← mkU ({ code, defaults := ← argArr defs defc.toNat, kwDefaults, caps, globals := g, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, builtins := ← builtinsFor g } : FuncData)
+  callKw (.func f) (← argArr args argc.toNat) kw
+@[export PyEval_EvalFrameEx] def evalFrameEx (p : USize) (exc : UInt32) : BaseIO USize := obj do
+  if exc != 0 then raise "NotImplementedError" "a frame cannot be resumed with an exception"
+  runBody { ← frameC p with back := ← curFrame.get, callPos := ← curPos.get }
+@[export PyEval_EvalFrame] def evalFrame (p : USize) : BaseIO USize := evalFrameEx p 0
+@[export PyLean_PyEval_EvalFrameDefault] def evalFrameDefault (_ts _frame : USize) (_exc : UInt32) : BaseIO USize := obj do
+  raise "NotImplementedError" "frames of the interpreter are not those of CPython"
+
+@[export PyEval_MergeCompilerFlags] def mergeFlags (cf : USize) : BaseIO USize := do
+  let own ← peek32 cf
+  let some f ← curFrame.get | return if own != 0 then 1 else 0
+  let fl := f.code.info.flags &&& 0x1FE0000
+  poke32 cf (own ||| fl.toUInt32)
+  return if own != 0 || fl != 0 then 1 else 0
+
+@[export Py_GetRecursionLimit] def getRecursionLimit : BaseIO USize := return (← recLimit.get).toUSize
+@[export Py_SetRecursionLimit] def setRecursionLimit (n : UInt32) : BaseIO Unit := recLimit.set n.toNat
+/-- C code has a count of its own, in the state of the thread. -/
+@[export Py_EnterRecursiveCall] def enterRecursive (whr : USize) : BaseIO USize := do
+  let q := (← tstate.get) + ts.c_recursion_remaining
+  let n ← peek32 q
+  if n.toInt32 ≤ 0 || (← stackLow) then
+    return ← leaf (0 - 1) do raise "RecursionError" s!"maximum recursion depth exceeded{← if whr == 0 then pure "" else cstr whr}"
+  poke32 q (n - 1)
+  return 0
+@[export Py_LeaveRecursiveCall] def leaveRecursive : BaseIO Unit := do
+  let q := (← tstate.get) + ts.c_recursion_remaining
+  poke32 q ((← peek32 q) + 1)
+
+/-- Texts returned as `const char*`, which stay. -/
+initialize frameTexts : Cell (Std.HashMap String USize) ← mkCell {}
+def text (s : String) : BaseIO USize := do
+  if let some p := (← frameTexts.get)[s]? then return p
+  let p ← cdup s
+  frameTexts.modify (·.insert s p)
+  return p
+@[export PyEval_GetFuncName] def getFuncName (f : USize) : BaseIO USize := leaf 0 do
+  match ← fromC f with
+  | .meth _ (.func r) | .func r => text (← rdFunc r).name
+  | .bi n .. | .meth _ (.bi n ..) => text n
+  | _ => peek ((← tyOf f) + ty.tp_name)
+@[export PyEval_GetFuncDesc] def getFuncDesc (f : USize) : BaseIO USize := leaf 0 do
+  text (match ← fromC f with | .meth .. | .func _ | .bi .. => "()" | _ => " object")
+
+/-- A trace or profile function of C, as one of Python. -/
+def tracer (f arg : USize) : M Value := do
+  if f == 0 then return .none
+  let me ← mkCell Value.none
+  let a ← if arg == 0 then pure Value.unbound else fromC arg
+  let t ← native0 "trace" fun xs => do
+    let what := ["call", "exception", "line", "return", "c_call", "c_exception", "c_return", "opcode"].findIdx (· == match xs[1]! with | .str s => s | _ => "")
+    let fr ← toC xs[0]!
+    let x ← toC xs[2]!
+    let s ← if arg == 0 then pure 0 else toC a
+    let r ← (callC f s fr what.toUSize x).toBaseIO
+    decRef fr; decRef x; decRef? s
+    match r with
+    | .error e => throw e
+    | .ok r => if int32 (toI r) != 0 then match ← getErr with
+        | some e => throw e
+        | none => systemError "a trace function failed without setting an exception"
+    me.get
+  me.set t
+  return t
+def setTracer (name : String) (f arg : USize) : M Unit := do discard <| call (← getattr (← importModule "sys") name) #[← tracer f arg]
+@[export PyEval_SetTrace] def evalSetTrace (f arg : USize) : BaseIO Unit := do discard <| int0 (setTracer "settrace" f arg)
+@[export PyEval_SetProfile] def evalSetProfile (f arg : USize) : BaseIO Unit := do discard <| int0 (setTracer "setprofile" f arg)
+
+-- ============================================================
+-- Functions
+-- ============================================================
+
+def newFunction (code globals : USize) (qual : USize) : M Value := do
+  let f ← call funcT #[← fromC code, ← fromC globals]
+  if qual != 0 then setattr f "__qualname__" (← fromC qual)
+  return f
+@[export PyFunction_New] def functionNew (code globals : USize) : BaseIO USize := obj (newFunction code globals 0)
+@[export PyFunction_NewWithQualName] def functionNewQual (code globals qual : USize) : BaseIO USize := obj (newFunction code globals qual)
+/-- Borrowed attribute of a function; NULL without an exception for `None`. -/
+def functionAttr (p : USize) (tag : UInt64) (get : FuncData → M Value) : BaseIO USize := leaf 0 do
+  let .func r ← fromC p | badCall
+  match ← get (← rdFunc r) with
+  | .none | .unbound => return 0
+  | v => lend p tag v
+@[export PyFunction_GetCode] def functionGetCode (p : USize) : BaseIO USize := functionAttr p 1 fun d => return d.code.self
+@[export PyFunction_GetGlobals] def functionGetGlobals (p : USize) : BaseIO USize := functionAttr p 2 fun d => return .dict d.globals
+@[export PyFunction_GetModule] def functionGetModule (p : USize) : BaseIO USize := leaf 0 do
+  match ← getattr (← fromC p) "__module__" with | .unbound => return 0 | v => lend p 3 v
+@[export PyFunction_GetDefaults] def functionGetDefaults (p : USize) : BaseIO USize :=
+  functionAttr p 4 fun d => return if d.defaults.isEmpty then .none else .tuple d.defaults
+@[export PyFunction_GetKwDefaults] def functionGetKwDefaults (p : USize) : BaseIO USize := functionAttr p 5 fun d => return d.kwDefaults
+@[export PyFunction_GetClosure] def functionGetClosure (p : USize) : BaseIO USize :=
+  functionAttr p 6 fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)
+@[export PyFunction_GetAnnotations] def functionGetAnnotations (p : USize) : BaseIO USize := functionAttr p 7 fun d => return d.ann
+def functionSet (p v : USize) (name what : String) (ok : Value → Bool) : BaseIO USize := int0 do
+  let f ← fromC p
+  if !(f matches .func _) then badCall
+  let x ← if v == 0 then pure Value.none else fromC v
+  if !(x matches .none) && !ok x.prim then systemError what
+  setattr f name x
+@[export PyFunction_SetDefaults] def functionSetDefaults (p v : USize) : BaseIO USize := functionSet p v "__defaults__" "non-tuple default args" (· matches .tuple _)
+@[export PyFunction_SetKwDefaults] def functionSetKwDefaults (p v : USize) : BaseIO USize :=
+  functionSet p v "__kwdefaults__" "non-dict keyword only default args" (· matches .dict _)
+@[export PyFunction_SetAnnotations] def functionSetAnnotations (p v : USize) : BaseIO USize := functionSet p v "__annotations__" "non-dict annotations" (· matches .dict _)
+@[export PyFunction_SetClosure] def functionSetClosure (p v : USize) : BaseIO USize := int0 do
+  let .func r ← fromC p | badCall
+  let caps ← match ← fromC v with
+    | .none => pure #[]
+    | .tuple a => a.mapM fun c => match cell? c with | some u => pure (Value.cell u) | none => badCall
+    | x => systemError s!"expected tuple for closure, got '{← typeName x}'"
+  if caps.size != (← rdFunc r).caps.size then raise "NotImplementedError" "the size of a closure cannot change"
+  (r.ref FuncData).modify ({ · with caps })
+@[export PyFunction_SetVectorcall] def functionSetVectorcall (_p _f : USize) : BaseIO Unit := do
+  discard <| int0 (raise "NotImplementedError" "PyFunction_SetVectorcall is not supported")
+@[export PyLean_PyFunction_Vectorcall] def functionVectorcall (f args n names : USize) : BaseIO USize := obj do
+  let k := (n &&& 0x7FFFFFFFFFFFFFFF).toNat
+  callKw (← fromC f) (← argArr args k) (← fastStub.kwAfter args k names)
+
+@[export PyMethod_Function] def methodFunction (p : USize) : BaseIO USize := leaf 0 do
+  match ← fromC p with | .meth _ f => lend p 1 f | _ => badCall
+@[export PyMethod_Self] def methodSelf (p : USize) : BaseIO USize := leaf 0 do
+  match ← fromC p with | .meth s _ => lend p 2 s | _ => badCall
+
+/-- Functions of C that become methods when they are found in a class. -/
+initialize instanceMethodT : Value ← mkCls "builtins" "instancemethod"
+def instanceFunc (v : Value) : M Value := do
+  match v with | .obj _ _ (.opq u) => if isCls (typeOf v) instanceMethodT then return ← (u.ref Value).get else badCall | _ => badCall
+initialize
+  let t := instanceMethodT
+  reg t "__call__" fun a kw => do callKw (← instanceFunc a[0]!) (a.extract 1 a.size) kw
+  reg t "__get__" fun a _ => do
+    let f ← instanceFunc a[0]!
+    return match a[1]?.getD .none with | .none => f | o => .meth o f
+  regGet t "__func__" instanceFunc none true
+  regGet t "__doc__" (fun v => do getattr (← instanceFunc v) "__doc__") none true
+  reg t "__repr__" fun a _ => do
+    let f ← instanceFunc a[0]!
+    let n ← match ← getattr? f "__name__" with | some (.str s) => pure s | _ => pure "?"
+    return .str s!"<instancemethod {n} at {addrText f}>"
+@[export PyInstanceMethod_New] def instanceMethodNew (f : USize) : BaseIO USize := obj do mkInst instanceMethodT (← fromC f)
+@[export PyInstanceMethod_Function] def instanceMethodFunction (p : USize) : BaseIO USize := leaf 0 do lend p 1 (← instanceFunc (← fromC p))
+
+-- ============================================================
+-- Cells and generators
+-- ============================================================
+
+def cellRef : USize := 16
+@[export PyCell_New] def cellNew (v : USize) : BaseIO USize := api 0 do
+  toC (cellV (.cell (← mkU (← if v == 0 then pure Value.unbound else fromC v))))
+def cellOf (p : USize) : M U := do match cell? (← fromC p) with | some u => return u | none => badCall
+@[export PyCell_Get] def cellGet (p : USize) : BaseIO USize := leaf 0 do
+  match ← ((← cellOf p).ref Value).get with | .unbound => return 0 | v => toC v
+@[export PyCell_Set] def cellSet (p v : USize) : BaseIO USize := int0 do
+  let u ← cellOf p
+  (u.ref Value).set (← if v == 0 then pure .unbound else fromC v)
+  if v != 0 then incRef v
+  let old ← peek (p + cellRef)
+  poke (p + cellRef) v
+  decRef? old
+
+def noFrameGen : BaseIO USize := obj do raise "NotImplementedError" "a generator cannot be made from a frame"
+@[export PyGen_New] def genNew (_ : USize) : BaseIO USize := noFrameGen
+@[export PyGen_NewWithQualName] def genNewQual (_ _ _ : USize) : BaseIO USize := noFrameGen
+@[export PyCoro_New] def coroNew (_ _ _ : USize) : BaseIO USize := noFrameGen
+@[export PyAsyncGen_New] def asyncGenNew (_ _ _ : USize) : BaseIO USize := noFrameGen
+@[export PyGen_GetCode] def genGetCode (p : USize) : BaseIO USize := obj do
+  match ← fromC p with | .gen _ r => return (← (r.ref GenState).get).frame.code.self | _ => badCall
+@[export PyLean_PyGen_SetStopIterationValue] def genSetStop (v : USize) : BaseIO USize := int0 do
+  setErr (← mkExc (excT "StopIteration") #[← if v == 0 then pure .none else fromC v])
+/-- The value of the `StopIteration` that is set, `None` if nothing is. -/
+@[export PyLean_PyGen_FetchStopIterationValue] def genFetchStop (out : USize) : BaseIO USize := do
+  match ← getErr with
+  | none => poke out (← toC .none); return 0
+  | some e =>
+    if ← matchesExc e (excT "StopIteration") then
+      let act : M Value := getattr e "value"
+      match ← act.toBaseIO with
+      | .ok v => poke out (← toC v); return 0
+      | .error e => setErr e; return 0 - 1
+    setErr e
+    return 0 - 1
+
+-- ============================================================
+-- Struct sequences
+-- ============================================================
+
+structure SeqDesc where
+  name : String
+  doc : Value
+  fields : Array (String × Value)
+  visible : Nat
+def readDesc (d : USize) : M SeqDesc := do
+  let unnamed ← peek (← symAddr "PyStructSequence_UnnamedField")
+  let mut fields := #[]
+  let mut q ← peek (d + 16)
+  while (← peek q) != 0 do
+    let n ← peek q
+    -- a name that no attribute has
+    fields := fields.push (← if n == unnamed then pure s!"$unnamed{fields.size}" else cstr n, ← docAt (← peek (q + 8)))
+    q := q + 16
+  return { name := ← cstr (← peek d), doc := ← docAt (← peek (d + 8)), fields, visible := (← peek32 (d + 24)).toNat }
+def seqClass (d : USize) : M Value := do
+  let s ← readDesc d
+  let parts := s.name.splitOn "."
+  let module := if parts.length > 1 then ".".intercalate parts.dropLast else "builtins"
+  let c ← mkStructSeq module parts.getLast! (s.fields.map (·.1)).toList s.visible (s.fields.filter (·.1.startsWith "$")).size
+  if let .cls r := c then modDict (← rdCls r).ns (·.setStr "__doc__" s.doc)
+  for (n, doc) in s.fields do if !n.startsWith "$" then
+    if let .str _ := doc then if let some (.desc _ u) ← lookupMro c n then (u.ref DescData).modify ({ · with doc })
+  return c
+@[export PyStructSequence_NewType] def structSeqNewType (d : USize) : BaseIO USize := obj (seqClass d)
+/-- The type stands in memory of the caller: it gets a copy of ours, which nobody has seen. -/
+@[export PyStructSequence_InitType2] def structSeqInitType (t d : USize) : BaseIO USize := int0 do
+  let c ← seqClass d
+  let .cls r := c | badCall
+  let p ← typeC c
+  memcpy t p typeSize
+  mirrorSet r.raw t
+@[export PyStructSequence_InitType] def structSeqInitType0 (t d : USize) : BaseIO Unit := do discard <| structSeqInitType t d
+def seqFields (c : Value) : M (Nat × Nat) := do
+  let get (n : String) : M Nat := do match ← getattr c n with | .int n => return n.toNat | _ => typeError s!"Missed attribute '{n}' of type {← clsName c}"
+  return (← get "n_sequence_fields", ← get "n_fields")
+/-- The items that the tuple hides stand after the others in a block that C fills. -/
+@[export PyStructSequence_New] def structSeqNew (t : USize) : BaseIO USize := leaf 0 do
+  let (visible, all) ← seqFields (← clsOf t)
+  let p ← newBlock t (tuple.ob_item + all.toUSize * 8)
+  poke (p + var.ob_size) visible.toUSize
+  return p
+@[export PyStructSequence_SetItem] def structSeqSetItem (p i v : USize) : BaseIO Unit := do
+  let q := p + tuple.ob_item + i * 8
+  let old ← peek q
+  poke q v
+  decRef? old
+@[export PyStructSequence_GetItem] def structSeqGetItem (p i : USize) : BaseIO USize := do
+  if (← peek (wordAt p)) == 0 || i < (← peek (p + var.ob_size)) then return ← peek (p + tuple.ob_item + i * 8)
+  leaf 0 do
+    let .obj _ d _ ← fromC p | badCall
+    let n := (← peek (p + var.ob_size)).toNat
+    lend p i.toUInt64 ((← rdDict d).slots[i.toNat - n]?.getD .none)
+
+initialize
+  let old ← readMore.get
+  readMore.set fun c p v => do
+    let v ← old c p v
+    match v with
+    | .obj _ d (.tuple a) =>
+      let .int n := (← lookupMro c "n_fields").getD .none | return v
+      let mut hidden := #[]
+      for i in [a.size:n.toNat] do
+        let q ← peek (p + tuple.ob_item + i.toUSize * 8)
+        hidden := hidden.push (← if q == 0 then pure Value.none else fromC q)
+      if hidden.size > 0 then modDict d fun d => { d with slots := hidden }
+      return v
+    | _ => return v
+
+-- ============================================================
+-- Blocks
+-- ============================================================
+
+def fillRuntime (v : Value) (p : USize) : M Unit := do
+  let ob (o : USize) (x : Value) : M Unit := do if !(x matches .none | .unbound) then poke (p + o) (← toC x)
+  match v with
+  | .func r =>
+    let d ← rdFunc r
+    ob func.func_globals (.dict d.globals)
+    ob func.func_builtins (.dict d.builtins)
+    ob func.func_name (.str d.name)
+    ob func.func_qualname (.str d.qual)
+    ob func.func_code d.code.self
+    if !d.defaults.isEmpty then ob func.func_defaults (.tuple d.defaults)
+    ob func.func_kwdefaults d.kwDefaults
+    if !d.caps.isEmpty then ob func.func_closure (.tuple (d.caps.map cellV))
+  | .obj c _ (.opq u) =>
+    if isCls c codeT then fillCode v p
+    else if isCls c cellT then ob cellRef (← (u.ref Value).get)
+  | _ => pure ()
+def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
+  match v with
+  | .func _ =>
+    for o in [func.func_globals, func.func_builtins, func.func_name, func.func_qualname, func.func_code, func.func_defaults, func.func_kwdefaults, func.func_closure] do
+      decRef? (← peek (p + o))
+  | .obj c _ (.opq _) =>
+    if isCls c codeT then freeCode p
+    else if isCls c cellT then decRef? (← peek (p + cellRef))
+  | _ => pure ()
+initialize
+  let old ← moreFill.get
+  moreFill.set fun v pay p => do
+    old v pay p
+    ignoring "Exception ignored in the block of: " v (fillRuntime v p)
+  let old ← moreFree.get
+  moreFree.set fun v p => do
+    old v p
+    freeRuntime v p
+
+underscored frameNames "_PyTraceback_Add _PyEval_GetBuiltin _PyEval_EvalFrameDefault _PyFunction_Vectorcall _PyGen_SetStopIterationValue _PyGen_FetchStopIterationValue"
+
+end LeanPython.VM.Capi

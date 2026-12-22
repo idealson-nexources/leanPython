@@ -57,6 +57,7 @@ import LeanPython.VM.Capi.Datetime
 import LeanPython.VM.Capi.Os
 import LeanPython.VM.Capi.Run
 import LeanPython.VM.Capi.Collect
+import LeanPython.VM.Capi.Frame
 import PythonLib
 set_option autoImplicit false
 

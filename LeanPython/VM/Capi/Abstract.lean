@@ -411,7 +411,27 @@ def callTuple (f args kw : USize) : BaseIO USize := obj do
   let .tuple a := (← fromC args).prim | typeError "argument list must be a tuple"
   callKw (← fromC f) a (← kwDict kw)
 @[export PyObject_Call] def objectCall (f args kw : USize) : BaseIO USize := callTuple f args kw
-@[export PyVectorcall_Call] def vcCall (f args kw : USize) : BaseIO USize := callTuple f args kw
+/-- By the `vectorcall` function of the object itself: this is the `tp_call` of the types that have one. -/
+@[export PyVectorcall_Call] def vcCall (f args kw : USize) : BaseIO USize := do
+  let t ← tyOf f
+  let v ← if (← flagsOf t) &&& fMirror != 0 then pure 0 else vectorOf f
+  if v == 0 then
+    if (← flagsOf t) &&& fMirror != 0 then return ← callTuple f args kw
+    return ← leaf 0 do typeError s!"'{← nameOf f}' object does not support vectorcall"
+  api 0 do
+    let kw ← kwDict kw
+    let .tuple a := (← fromC args).prim | raise "SystemError" "bad argument to internal function"
+    let all := a ++ kw.map (·.2)
+    let room ← calloc ((all.usize + 1) * 8)
+    let mut q := room + 8
+    for x in all do poke q (← toC x); q := q + 8
+    let names ← if kw.isEmpty then pure 0 else toC (.tuple (kw.map fun (k, _) => .str k))
+    let r ← callRaw v f (room + 8) (a.usize ||| 0x8000000000000000) names
+    q := room + 8
+    for _ in all do decRef (← peek q); q := q + 8
+    decRef? names
+    cfree room
+    return r
 @[export PyObject_CallObject] def callObject (f args : USize) : BaseIO USize := callTuple f args 0
 
 /-- Arguments made from a format, as `PyObject_CallFunction` reads them: one tuple stands for its items. -/

@@ -310,7 +310,7 @@ def tpName (c : Value) : BaseIO String := do
   | .cls r =>
     let d ← rdCls r
     -- `ast.AST` has a full name, its subclasses do not
-    return if d.builtin && (!d.openT || d.name == "AST") && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
+    return if (d.builtin || d.native) && (!d.openT || d.name == "AST") && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
   | _ => return "?"
 def typeName (v : Value) : BaseIO String := do tpName (← typeOfM v)
 /-- Name of the class without its module, as in most reprs. -/
@@ -436,8 +436,10 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     let name := match f with | .bi n _ _ => n | _ => ""
     if h : 0 < args.size then
       if !isCls (typeOf args[0]) nf.owner && !(← isSubclassRaw (typeOf args[0]) nf.owner) && !(← isSubclassRaw (← typeOfM args[0]) nf.owner) then
+        if isCls (typeOf f) wdescT then typeError s!"descriptor '{name}' requires a '{← tpName nf.owner}' object but received a '{← typeName args[0]}'"
         typeError s!"descriptor '{name}' for '{← tpName nf.owner}' objects doesn't apply to a '{← typeName args[0]}' object"
       nf.fn args kw
+    else if isCls (typeOf f) wdescT then typeError s!"descriptor '{name}' of '{← tpName nf.owner}' object needs an argument"
     else typeError s!"unbound method {← clsName nf.owner}.{name}() needs an argument"
   | .meth s (.func r) => (← funcHook.get) r (#[s] ++ args) kw
   | .meth s (.bi _ _ r) => (← rdFn r).fn (#[s] ++ args) kw
@@ -758,8 +760,16 @@ def subsOf (r : U) : BaseIO (Array U) := do
     if k == 0 || (tab.contains k && !dead.contains k) then out := out.push (← revive a)
   return out
 
+/-- Told of the special methods that change in a class, once C code may have a type for it. -/
+initialize classChanged : Cell (Option (Value → String → BaseIO Unit)) ← mkCell none
+/-- Makes the instances of the classes with C code in their bases, given the class and its payload. -/
+initialize nativeNew : Cell (Value → Value → BaseIO (Option Value)) ← mkCell fun _ _ => pure none
+/-- What the type in C memory of a class says of `__flags__`, `__basicsize__`…, for classes with C code in their bases. -/
+initialize nativeAttr : Cell (String → Value → M (Option Value)) ← mkCell fun _ _ => pure none
+
 /-- Bring the cached flags of a class and its subclasses up to date after a change to `name`. -/
 partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := do
+  if name.startsWith "__" then if let some f ← classChanged.get then f (.cls r) name
   if isSet then
     let f : Option (ClassData → ClassData) := match name with
       | "__setattr__" | "__delattr__" => some ({ · with hasSetattr := true })
@@ -772,9 +782,11 @@ where
     modCls r f
     for u in ← subsOf r do go f u
 
+/-- `tp_name`, which a type made by C code gives with its module. -/
+def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
   let q := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
-  typeError s!"cannot set '{name}' attribute of immutable type '{q}{cd.name}'"
+  typeError s!"cannot set '{name}' attribute of immutable type '{q}{if q.isEmpty then cd.fullName else cd.name}'"
 
 /-- `type.__setattr__`; `unbound` deletes. -/
 def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
@@ -1193,7 +1205,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     let .cls br := b | typeError "bases must be types"
     let bd ← rdCls br
     if bd.mro.isEmpty then typeError s!"Cannot extend an incomplete type '{bd.name}'"
-    if bd.final then typeError s!"type '{← qname bd}' is not an acceptable base type"
+    if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
     if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]
     cd := { cd with hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
@@ -1378,6 +1390,7 @@ def newObj (c prim : Value) : BaseIO Value := do
   let .cls r := c | mkObj c prim
   let attrs ← newAttrs
   if (← rdCls r).hasDel then
+    if let some v ← (← nativeNew.get) c prim then return v
     if !(← rdCls r).builtin then anyDel.set true
     -- the owner refers to the attributes, so they outlive the instance
     return .obj c attrs (.owned (← mkOwner (← mkU (Value.obj c attrs prim))) prim)

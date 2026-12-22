@@ -72,12 +72,14 @@ def callDef (f : USize) (flags : Nat) (full : BaseIO String) (self cls : USize) 
 
 /-- A `PyMethodDef`: name, function, flags, documentation (0 if none). -/
 structure MethodDef where
+  /-- Its address. -/
+  addr : USize
   name : String
   fn : USize
   flags : Nat
   doc : USize
 def readDef (p : USize) : BaseIO MethodDef := do
-  return { name := ← cstr (← peek p), fn := ← peek (p + 8), flags := (← peek32 (p + 16)).toNat, doc := ← peek (p + 24) }
+  return { addr := p, name := ← cstr (← peek p), fn := ← peek (p + 8), flags := (← peek32 (p + 16)).toNat, doc := ← peek (p + 24) }
 /-- `__doc__` and `__text_signature__` of a documentation string. -/
 def splitDoc (name doc : String) : Value × Value :=
   if doc.startsWith (name ++ "(") then
@@ -88,25 +90,18 @@ def splitDoc (name doc : String) : Value × Value :=
 
 /-- Function of a module, or bound to some object. -/
 def cfunction (d : MethodDef) (self : Value) (module : Option String) : M Value := do
-  let doc ← if d.doc == 0 then pure Value.none else pure (splitDoc d.name (← cstr d.doc)).1
+  let (doc, sig) ← if d.doc == 0 then pure (Value.none, Value.none) else pure (splitDoc d.name (← cstr d.doc))
   let full : BaseIO String := return match module with | some m => m ++ "." ++ d.name | none => d.name
   let fn : Fn := fun a kw => do
     let s ← if self matches .unbound then pure 0 else toC self
     try callDef d.fn d.flags full s 0 a kw finally decRef? s
-  return .bi d.name 0 (← mkU ({ fn, owner := match module with | some m => .str m | none => .none, doc } : NFn))
+  return .bi d.name 0 (← mkU ({ fn, owner := match module with | some m => .str m | none => .none, doc, sig, self, cdef := d.addr } : NFn))
 
 /-- Every `PyMethodDef` of a table. -/
 partial def eachDef (p : USize) (f : MethodDef → M Unit) : M Unit := do
   if p != 0 then if (← peek p) != 0 then
     f (← readDef p)
     eachDef (p + mlSize) f
-
-@[export PyCFunction_NewEx] def cfuncNew (ml self module : USize) : BaseIO USize := obj do
-  let d ← readDef ml
-  if d.flags &&& mMethod != 0 then raise "SystemError" "attempting to create PyCFunction with a METH_METHOD flag but no class"
-  let m ← if module == 0 then pure none else match (← fromC module).prim with | .str s => pure (some s) | _ => pure none
-  cfunction d (← if self == 0 then pure .unbound else fromC self) m
-@[export PyCFunction_New] def cfuncNew2 (ml self : USize) : BaseIO USize := cfuncNew ml self 0
 
 -- ============================================================
 -- Modules
@@ -421,9 +416,6 @@ initialize execDynamic.set fun m => do
     if d != 0 then if (← peek (p + modStateAt)) == 0 && (← peek (d + Off.mdef.m_slots)) != 0 then execDef p d
   finally decRef p
   return 0
-
-/-- Here until `Type.lean` has it. -/
-@[export PyType_IsSubtype] def typeIsSubtype (a b : USize) : BaseIO USize := leaf 0 do return ofBool (← isSubclassRaw (← clsOf a) (← clsOf b))
 
 underscored moduleNames "_PyModule_Add"
 

@@ -1,0 +1,566 @@
+/- Exported functions about types, descriptors, functions of C and calls (`object.h`, `descrobject.h`, `methodobject.h`, `abstract.h`). -/
+import LeanPython.VM.Capi.Type
+import LeanPython.VM.Lib.Generic
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek peek32 poke32 peek8 poke8 sym? usz toI int32)
+open Off
+
+/-- The class of a `PyTypeObject*`, which is made ready first if it is not. -/
+def clsC (t : USize) : M Value := do
+  if (← peek (t + ty.tp_cache)) == 0 then ready t
+  clsOf t
+
+-- ============================================================
+-- Types
+-- ============================================================
+
+@[export PyType_Ready] def typeReady (t : USize) : BaseIO USize := int0 (ready t)
+
+@[export PyType_IsSubtype] def typeIsSubtype (a b : USize) : BaseIO USize := do
+  match ← (isSub a b).toBaseIO with
+  | .ok r => return ofBool r
+  | .error _ => return 0
+@[export PyType_GetFlags] def typeGetFlags (t : USize) : BaseIO USize := return (← flagsOf t) &&& 0xFFFFFFFF
+/-- Nothing keeps the attributes found in a class: only the slots of its type follow it, which may have been changed through `tp_dict`. -/
+@[export PyType_Modified] def typeModified (t : USize) : BaseIO Unit := do
+  let act : M Unit := do
+    if (← peek (t + ty.tp_cache)) == 0 then return
+    let .cls r ← clsOf t | return
+    let d ← rdDict (← rdCls r).ns
+    modCls r fun cd => { cd with
+      hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
+      hasSetattr := cd.hasSetattr || (d.getStr? "__setattr__").isSome || (d.getStr? "__delattr__").isSome }
+  discard <| act.toBaseIO
+@[export PyType_ClearCache] def typeClearCache (_ : USize) : BaseIO USize := return 0
+
+/-- `_PyObject_GC_New`-like allocation of an instance of `t` with `n` items. -/
+@[export PyType_GenericAlloc] def genericAlloc (t n : USize) : BaseIO USize := leaf 0 do
+  let item ← peek (t + ty.tp_itemsize)
+  -- one more than the size, for the sentinel
+  let size := (← peek (t + ty.tp_basicsize)) + (if item == 0 then 0 else (n + 1) * item)
+  let p ← callRaw (← symAddr (if ← tyHas t fGc then "PyLean_gc_alloc" else "PyLean_alloc")) ((size + 7) &&& (0 - 8))
+  if p == 0 then raise "MemoryError" ""
+  poke p 1
+  poke (p + 8) t
+  if ← tyHas t fHeap then incRef t
+  if item != 0 then poke (p + var.ob_size) n
+  if ← tyHas t fGc then discard <| callRaw (← symAddr "PyObject_GC_Track") p
+  return p
+@[export PyType_GenericNew] def genericNew (t _ _ : USize) : BaseIO USize := do callRaw (← peek (t + ty.tp_alloc)) t 0
+
+@[export PyType_GetName] def typeGetName (t : USize) : BaseIO USize := obj do getattr (← clsC t) "__name__"
+@[export PyType_GetQualName] def typeGetQualName (t : USize) : BaseIO USize := obj do getattr (← clsC t) "__qualname__"
+@[export PyType_GetDict] def typeGetDict (t : USize) : BaseIO USize := do
+  let d ← peek (t + ty.tp_dict)
+  if d != 0 then incRef d
+  return d
+@[export PyType_GetSlot] def typeGetSlot (t n : USize) : BaseIO USize := leaf 0 do
+  let n := (int32 (toI n))
+  if n ≤ 0 || n > slotIds.size then badCall
+  let (_, o, g) := slotIds[n.toNat - 1]!
+  slotGet t g o
+@[export PyType_GetModule] def typeGetModule (t : USize) : BaseIO USize := leaf 0 do
+  if !(← tyHas t fHeap) then typeError s!"PyType_GetModule: Type '{← tyName t}' is not a heap type"
+  let m ← peek (t + ht.ht_module)
+  if m == 0 then typeError s!"PyType_GetModule: Type '{← tyName t}' has no associated module"
+  return m
+@[export PyType_GetModuleState] def typeGetModuleState (t : USize) : BaseIO USize := do
+  let m ← typeGetModule t
+  if m == 0 then return 0
+  callRaw (← symAddr "PyModule_GetState") m
+@[export PyType_GetModuleByDef] def typeGetModuleByDef (t d : USize) : BaseIO USize := leaf 0 do
+  let mro ← peek (t + ty.tp_mro)
+  let getDef ← symAddr "PyModule_GetDef"
+  for i in [0:(← peek (mro + var.ob_size)).toNat] do
+    let s ← peek (mro + tuple.ob_item + i.toUSize * 8)
+    if ← tyHas s fHeap then
+      let m ← peek (s + ht.ht_module)
+      if m != 0 then if (← callRaw getDef m) == d then return m
+  typeError s!"PyType_GetModuleByDef: No superclass of '{← tyName t}' has the given module"
+def alignUp (n : USize) : USize := (n + 15) &&& (0 - 16)
+@[export PyObject_GetTypeData] def getTypeData (p c : USize) : BaseIO USize := do
+  return p + alignUp (← peek ((← peek (c + ty.tp_base)) + ty.tp_basicsize))
+@[export PyType_GetTypeDataSize] def getTypeDataSize (c : USize) : BaseIO USize := do
+  let a ← peek (c + ty.tp_basicsize)
+  let b := alignUp (← peek ((← peek (c + ty.tp_base)) + ty.tp_basicsize))
+  return if a < b then 0 else a - b
+@[export PyObject_GetItemData] def getItemData (p : USize) : BaseIO USize := leaf 0 do
+  let t ← tyOf p
+  if !(← tyHas t fItemsEnd) then typeError s!"type '{← tyName t}' does not have Py_TPFLAGS_ITEMS_AT_END"
+  return p + (← peek (t + ty.tp_basicsize))
+
+/-- `_PyType_FromMetaclass_impl` -/
+partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USize := do
+  let nameP ← peek spec
+  let name ← cstr nameP
+  let basic := int32 (← peek32 (spec + 8)).toNat
+  let item := (← peek32 (spec + 12)).toUSize
+  let flags := (← peek32 (spec + 16)).toUSize
+  let slotsP ← peek (spec + 24)
+  let mut slots : Array (Nat × USize) := #[]
+  let mut q := slotsP
+  while (← peek32 q) != 0 do
+    slots := slots.push ((← peek32 q).toNat, ← peek (q + 8))
+    q := q + 16
+  let idOf (n : String) : Nat := ((slotIds.findIdx? (·.1 == n)).map (· + 1)).getD 0
+  let (iBase, iBases, iDoc, iMembers) := (idOf "tp_base", idOf "tp_bases", idOf "tp_doc", idOf "tp_members")
+  let mut members := #[]
+  let mut seen := false
+  let mut dictOff : USize := 0
+  let mut weakOff : USize := 0
+  let mut vecOff : USize := 0
+  let mut docP : USize := 0
+  for (id, f) in slots do
+    if id ≥ slotIds.size + 1 then raise "RuntimeError" "invalid slot offset"
+    if id == iMembers then
+      if seen then systemError "Multiple Py_tp_members slots are not supported."
+      seen := true
+      members ← entries f 40
+      for d in members do
+        let n ← cstr (← peek d)
+        let o ← peek (d + 16)
+        if (← peek32 (d + 24)) &&& 8 != 0 then
+          if basic > 0 then systemError "With Py_RELATIVE_OFFSET, basicsize must be negative."
+          if toI o < 0 || toI o ≥ -basic then systemError "Member offset out of range (0..-basicsize)"
+        if ["__weaklistoffset__", "__dictoffset__", "__vectorcalloffset__"].contains n then
+          if (← peek32 (d + 8)).toNat != 19 || (← peek32 (d + 24)) &&& 1 == 0 then systemError s!"type {name} has a wrong {n}"
+          if n == "__weaklistoffset__" then weakOff := o
+          else if n == "__dictoffset__" then dictOff := o
+          else vecOff := o
+    else if id == iDoc then
+      if docP != 0 then systemError "Multiple Py_tp_doc slots are not supported."
+      docP := f
+  if flags &&& fGc != 0 then if !slots.any (·.1 == idOf "tp_traverse") then
+    systemError s!"type {name} has the Py_TPFLAGS_HAVE_GC flag but has no traverse function"
+  -- the bases
+  let bases ← if basesIn != 0 then match ← fromC basesIn with
+      | .tuple a => pure a
+      | v => pure #[v]
+    else match slots.find? (·.1 == iBases), slots.find? (·.1 == iBase) with
+      | some (_, p), _ => match ← fromC p with
+        | .tuple a => pure a
+        | _ => systemError "Py_tp_bases is not a tuple"
+      | _, some (_, p) => pure #[← clsC p]
+      | _, _ => pure #[objectT]
+  if flags &&& fImmutable != 0 then
+    for b in bases do
+      let p ← typeC b
+      if p != 0 then if !(← tyHas p fImmutable) then
+        issue "DeprecationWarning" s!"Creating immutable type {name} from mutable base {← tyName p} is deprecated, and slated to be disallowed in Python 3.14." 0
+  -- the metaclass: the most derived one
+  let mut m ← if mc == 0 then pure typeT else clsC mc
+  for b in bases do
+    let mb ← typeOfM b
+    if ← isSubclassRaw m mb then continue
+    if ← isSubclassRaw mb m then m := mb
+    else typeError "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases"
+  let mt ← typeC m
+  if !(← isSubclassRaw m typeT) then typeError s!"Metaclass '{← reprV m}' is not a subclass of 'type'."
+  let new ← peek (mt + ty.tp_new)
+  if new != 0 && new != (← peek ((← typeC typeT) + ty.tp_new)) then
+    if allowNew then issue "DeprecationWarning" s!"Type {name} uses PyType_Spec with a metaclass that has custom tp_new. This is deprecated and will no longer be allowed in Python 3.14."
+    else typeError "Metaclasses with custom tp_new are not supported."
+  -- the base that gives the layout
+  let mut b : USize := 0
+  let mut win : USize := 0
+  for x in bases do
+    let .cls _ := x | typeError "bases must be types"
+    let p ← typeC x
+    if !(← tyHas p fBase) then typeError s!"type '{← tyName p}' is not an acceptable base type"
+    let s ← solid p
+    if win == 0 then win := s; b := p
+    else if ← isSub win s then pure ()
+    else if ← isSub s win then win := s; b := p
+    else typeError "multiple bases have instance lay-out conflict"
+  let bBasic ← peek (b + ty.tp_basicsize)
+  let mut size := usz basic
+  let mut dataOff := size
+  if basic == 0 then size := bBasic
+  else if basic < 0 then
+    dataOff := alignUp bBasic
+    size := dataOff + alignUp (usz (-basic))
+    if (← peek (b + ty.tp_itemsize)) != 0 && ((← flagsOf b) ||| flags) &&& fItemsEnd == 0 then
+      systemError "Cannot extend variable-size class without Py_TPFLAGS_ITEMS_AT_END."
+  -- the type, with its members behind it
+  let mtSize := max htSize (← peek (mt + ty.tp_basicsize))
+  let t ← blockAlloc (mtSize + members.usize * 40 + 40)
+  if t == 0 then raise "MemoryError" ""
+  poke t 1
+  poke (t + 8) mt
+  incRef mt
+  poke (t + var.ob_size) members.usize
+  poke (t + ty.tp_flags) (flags ||| fHeap)
+  if module != 0 then incRef module; poke (t + ht.ht_module) module
+  slotRoom t true
+  incRef b
+  poke (t + ty.tp_base) b
+  poke (t + ty.tp_bases) (← toC (.tuple bases))
+  if docP != 0 then poke (t + ty.tp_doc) (← cdup (← cstr docP))
+  let short := ((name.splitOn ".").getLast?).getD name
+  poke (t + ht.ht_name) (← toC (.str short))
+  poke (t + ht.ht_qualname) (← toC (.str short))
+  let tn ← cdup name
+  poke (t + ty.tp_name) tn
+  poke (t + ht.ht_qualname + 24) tn
+  poke (t + ty.tp_basicsize) size
+  poke (t + ty.tp_itemsize) item
+  for (id, f) in slots do
+    if [iBase, iBases, iDoc].contains id then continue
+    if id == iMembers then
+      let at_ := t + mtSize
+      memcpy at_ f (members.usize * 40)
+      for i in [0:members.size] do
+        let d := at_ + i.toUSize * 40
+        let fl ← peek32 (d + 24)
+        if fl &&& 8 != 0 then
+          poke32 (d + 24) (fl &&& ~~~8)
+          poke (d + 16) ((← peek (d + 16)) + dataOff)
+      poke (t + ty.tp_members) at_
+    else
+      let (_, o, g) := slotIds[id - 1]!
+      poke (← slotAt t g o) f
+  if (← peek (t + ty.tp_dealloc)) == 0 then poke (t + ty.tp_dealloc) (← symAddr "PyLean_subtype_dealloc")
+  poke (t + ty.tp_vectorcall_offset) vecOff
+  poke (t + ty.tp_weaklistoffset) weakOff
+  poke (t + ty.tp_dictoffset) dictOff
+  ready t
+  let after ← peek (t + ty.tp_basicsize)
+  for (n, o) in [("vectorcall offset", vecOff), ("dictionary offset", dictOff), ("weaklist offset", weakOff)] do
+    if toI o > 0 && o + 8 > after then typeError s!"{n} {o} is out of bounds for type '{name}' (tp_basicsize = {after})"
+  let .cls r ← clsOf t | badCall
+  let ns := (← rdCls r).ns
+  if docP != 0 then modDict ns (·.setStr "__doc__" (.str (docBody name (← cstr docP))))
+  if weakOff != 0 then modDict ns (·.eraseStr "__weaklistoffset__")
+  if dictOff != 0 then modDict ns (·.eraseStr "__dictoffset__")
+  if ((← rdDict ns).getStr? "__module__").isNone then
+    if name.contains '.' then modDict ns (·.setStr "__module__" (.str (".".intercalate (name.splitOn ".").dropLast)))
+    else issue "DeprecationWarning" s!"builtin type {name} has no __module__ attribute"
+  return t
+where
+  solid (t : USize) : M USize := do
+    let b ← peek (t + ty.tp_base)
+    let s ← if b == 0 then typeC objectT else solid b
+    let same (o : USize) : BaseIO Bool := return (← peek (t + o)) == (← peek (s + o))
+    return if (← same ty.tp_basicsize) && (← same ty.tp_itemsize) then s else t
+
+@[export PyType_FromMetaclass] def typeFromMetaclass (mc module spec bases : USize) : BaseIO USize := api 0 (fromSpec mc module spec bases false)
+@[export PyType_FromModuleAndSpec] def typeFromModuleAndSpec (module spec bases : USize) : BaseIO USize := api 0 (fromSpec 0 module spec bases true)
+@[export PyType_FromSpecWithBases] def typeFromSpecWithBases (spec bases : USize) : BaseIO USize := api 0 (fromSpec 0 0 spec bases true)
+@[export PyType_FromSpec] def typeFromSpec (spec : USize) : BaseIO USize := api 0 (fromSpec 0 0 spec 0 true)
+
+/-- `_PyType_Lookup`: borrowed, without an exception. -/
+@[export PyLean_PyType_Lookup] def typeLookup (t name : USize) : BaseIO USize := do
+  let act : M USize := do
+    let c ← clsC t
+    let .str n := (← fromC name).prim | return 0
+    match ← lookupMro c n with
+    | some v => lend t (hash n) v
+    | none => return 0
+  match ← act.toBaseIO with
+  | .ok p => return p
+  | .error _ => return 0
+@[export PyLean_PyType_Name] def typeNameC (t : USize) : BaseIO USize := do
+  let p ← peek (t + ty.tp_name)
+  let s ← cstr p
+  match s.splitOn "." with
+  | [_] => return p
+  | l => return p + (s.utf8ByteSize - (l.getLast?.getD "").utf8ByteSize).toUSize
+
+/-- `tp_dealloc` of the classes with a native base. -/
+@[export PyLean_subtype_dealloc] def subtypeDealloc (p : USize) : BaseIO Unit := do
+  let me ← symAddr "PyLean_subtype_dealloc"
+  let t ← tyOf p
+  let get (o : USize) : BaseIO USize := peek (t + o)
+  let gc ← tyHas t fGc
+  if gc then discard <| callRaw (← symAddr "PyObject_GC_UnTrack") p
+  if (← get ty.tp_finalize) != 0 then
+    if int32 (toI (← callRaw (← symAddr "PyObject_CallFinalizerFromDealloc") p)) < 0 then return
+  let mut b := t
+  while b != 0 && (← peek (b + ty.tp_dealloc)) == me do b ← peek (b + ty.tp_base)
+  let weak ← get ty.tp_weaklistoffset
+  let bw ← peek (b + ty.tp_weaklistoffset)
+  if weak != 0 && bw == 0 then discard <| callRaw (← symAddr "PyObject_ClearWeakRefs") p
+  let del ← get ty.tp_del
+  if del != 0 then
+    discard <| callRaw del p
+    if (← peek p) != 0 then return
+  let off ← get ty.tp_dictoffset
+  let bd ← peek (b + ty.tp_dictoffset)
+  if off != 0 && bd == 0 && !(← tyHas t fManagedDict) then
+    let q := p + (← dictAt p t off)
+    let d ← peek q
+    poke q 0
+    decRef? d
+  let t ← tyOf p
+  let drop := (← tyHas t fHeap) && !(← tyHas b fHeap)
+  if ← tyHas b fGc then discard <| callRaw (← symAddr "PyObject_GC_Track") p
+  let f ← peek (b + ty.tp_dealloc)
+  discard <| callRaw (← if f == 0 then peek (t + ty.tp_free) else pure f) p
+  if drop then decRef t
+/-- `tp_traverse` of the same: the type, the dictionary, then what the base visits. -/
+@[export PyLean_subtype_traverse] def subtypeTraverse (p visit arg : USize) : BaseIO USize := do
+  let me ← symAddr "PyLean_subtype_traverse"
+  let t ← tyOf p
+  let mut b := t
+  while b != 0 && (← peek (b + ty.tp_traverse)) == me do b ← peek (b + ty.tp_base)
+  let off ← peek (t + ty.tp_dictoffset)
+  if off != 0 && !(← tyHas t fManagedDict) then if (← peek (b + ty.tp_dictoffset)) == 0 then
+    let d ← peek (p + (← dictAt p t off))
+    if d != 0 then
+      let r ← callRaw visit d arg
+      if int32 (toI r) != 0 then return r
+  if (← tyHas t fHeap) && !(← tyHas b fHeap) then
+    let r ← callRaw visit t arg
+    if int32 (toI r) != 0 then return r
+  let f ← if b == 0 then pure 0 else peek (b + ty.tp_traverse)
+  if f == 0 then return 0 else callRaw f p visit arg
+
+-- ============================================================
+-- Generic access to attributes
+-- ============================================================
+
+/-- The method of `object`, whatever the class says. -/
+def objectMethod (name : String) (args : Array Value) : M Value := do
+  let some f ← lookupMro objectT name | badCall
+  callKw f args #[]
+@[export PyObject_GenericGetAttr] def genericGetAttr (p name : USize) : BaseIO USize := obj do
+  objectMethod "__getattribute__" #[← fromC p, ← fromC name]
+@[export PyObject_GenericSetAttr] def genericSetAttr (p name v : USize) : BaseIO USize := int0 do
+  let (o, n) := (← fromC p, ← fromC name)
+  if v == 0 then discard <| objectMethod "__delattr__" #[o, n] else discard <| objectMethod "__setattr__" #[o, n, ← fromC v]
+def kwOf (p : USize) : M Kw := do
+  if p == 0 then return #[]
+  let .dict r := (← fromC p).prim | badCall
+  (← rdDict r).items.mapM fun (k, v) => do match k.prim with | .str s => return (s, v) | _ => typeError "keywords must be strings"
+/-- `_PyObject_GenericGetAttrWithDict`: with a dictionary of its own; without error for a name that is not found if `quiet`. -/
+@[export PyLean_PyObject_GenericGetAttrWithDict] def genericGetAttrWithDict (p name dict quiet : USize) : BaseIO USize := api 0 do
+  let (o, n) := (← fromC p, ← fromC name)
+  if dict == 0 then
+    try return ← toC (← objectMethod "__getattribute__" #[o, n])
+    catch e => if quiet.toUInt32 != 0 && (← isExc e "AttributeError") then return 0 else throw e
+  let .str s := n.prim | typeError s!"attribute name must be string, not '{← typeName n}'"
+  let c ← typeOfM o
+  let f? ← lookupMro c s
+  if let some f := f? then if ← isDataDescr f then
+    -- a descriptor that can only be written does not hide the attribute
+    if (f matches .desc ..) || isCls (← typeOfM f) propT || (← special f "__get__").isSome then return ← toC (← bind f o c)
+  let .dict d := (← fromC dict).prim | badCall
+  if let some v ← dictGet? (← rdDict d) n then return ← toC v
+  if let some f := f? then return ← toC (← bind f o c)
+  if quiet.toUInt32 != 0 then return 0
+  noAttr o s
+@[export PyLean_PyObject_GenericSetAttrWithDict] def genericSetAttrWithDict (p name v dict : USize) : BaseIO USize := do
+  if dict == 0 then return ← genericSetAttr p name v
+  int0 do
+    let (o, n) := (← fromC p, ← fromC name)
+    let .str s := n.prim | typeError s!"attribute name must be string, not '{← typeName n}'"
+    if let some f ← lookupMro (← typeOfM o) s then if ← isDataDescr f then
+      if v == 0 then discard <| objectMethod "__delattr__" #[o, n] else discard <| objectMethod "__setattr__" #[o, n, ← fromC v]
+      return
+    let d ← fromC dict
+    if v == 0 then
+      let .dict r := d.prim | badCall
+      if (← dictGet? (← rdDict r) n).isNone then noAttr o s
+      delitem d n
+    else setitem d n (← fromC v)
+/-- The dictionary of such an object belongs to the interpreter, which looks into it by itself: there is no C reference to visit. -/
+@[export PyLean_PyObject_VisitManagedDict] def visitManagedDict (_p _visit _arg : USize) : BaseIO USize := return 0
+@[export PyLean_PyObject_ClearManagedDict] def clearManagedDict (p : USize) : BaseIO Unit := do
+  let w ← peek (extraAt p)
+  if w != 0 then modDict (← getU w) fun _ => Dict.empty
+@[export PyLean_PyObject_NextNotImplemented] def nextNotImplemented (p : USize) : BaseIO USize := obj do
+  typeError s!"'{← typeName (← fromC p)}' object is not iterable"
+@[export PyLean_PyNamespace_New] def namespaceNew (kw : USize) : BaseIO USize := obj do
+  callKw simpleNsT #[] (← match kw with | 0 => pure #[] | _ => kwOf kw)
+/-- The dictionary of an object, as `__dict__` gives it for those whose attributes are in one. -/
+@[export PyObject_GenericGetDict] def genericGetDict (p _ : USize) : BaseIO USize := obj do
+  match ← fromC p with
+  | .obj c d _ =>
+    let .cls r := c | badCall
+    if !(← rdCls r).hasDict then raise "AttributeError" "This object has no __dict__"
+    return .dict ((← rdDict d).fwd.getD d)
+  | v => getattr v "__dict__"
+@[export PyObject_GenericSetDict] def genericSetDict (p v _ : USize) : BaseIO USize := int0 do
+  if v == 0 then typeError "cannot delete __dict__"
+  let x ← fromC v
+  let o ← fromC p
+  let .dict _ := x.prim | typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
+  let t ← tyOf p
+  let off ← peek (t + ty.tp_dictoffset)
+  if (← isNative t) && off != 0 && !(← tyHas t fManagedDict) then
+    let q := p + (← dictAt p t off)
+    let old ← peek q
+    incRef v
+    poke q v
+    decRef? old
+    -- the values of Lean that stand for the object see the new one too
+    if let .obj _ d _ := o then if let .dict new := x.prim then
+      modDict d ({ · with fwd := if new.addr == d.addr then none else some new })
+  else setattr (← fromC p) "__dict__" x
+/-- Address of the dictionary of an object that has a place for one in its block, or NULL. -/
+@[export PyLean_PyObject_GetDictPtr] def getDictPtr (p : USize) : BaseIO USize := do
+  let t ← tyOf p
+  let off ← peek (t + ty.tp_dictoffset)
+  if off == 0 || !(← isNative t) || (← tyHas t fManagedDict) then return 0
+  return p + (← dictAt p t off)
+
+-- ============================================================
+-- Descriptors
+-- ============================================================
+
+@[export PyDescr_NewMethod] def descrNewMethod (t d : USize) : BaseIO USize := obj do
+  let m ← readMeth d
+  methodOf (← clsC t) t { m with flags := m.flags &&& 0xFFFFCF }
+@[export PyDescr_NewClassMethod] def descrNewClassMethod (t d : USize) : BaseIO USize := obj do
+  let m ← readMeth d
+  methodOf (← clsC t) t { m with flags := (m.flags &&& 0xFFFFDF) ||| 0x10 }
+@[export PyDescr_NewMember] def descrNewMember (t d : USize) : BaseIO USize := obj do memberOf (← clsC t) d
+@[export PyDescr_NewGetSet] def descrNewGetSet (t d : USize) : BaseIO USize := obj do getsetOf (← clsC t) d
+@[export PyDescr_IsData] def descrIsData (p : USize) : BaseIO USize := do
+  return ofBool ((← peek ((← tyOf p) + ty.tp_descr_set)) != 0)
+@[export PyMember_GetOne] def memberGetOne (p d : USize) : BaseIO USize := obj do
+  if (← peek32 (d + 24)) &&& 8 != 0 then systemError "PyMember_GetOne used with Py_RELATIVE_OFFSET"
+  memberGet (p + (← peek (d + 16))) (← peek32 (d + 8)).toNat (← cstr (← peek d)) (fromC p)
+@[export PyMember_SetOne] def memberSetOne (p d v : USize) : BaseIO USize := int0 do
+  if (← peek32 (d + 24)) &&& 8 != 0 then systemError "PyMember_SetOne used with Py_RELATIVE_OFFSET"
+  memberSet (p + (← peek (d + 16))) (← peek32 (d + 8)).toNat (← peek32 (d + 24)).toNat (← cstr (← peek d)) (← if v == 0 then pure .unbound else fromC v)
+@[export PyDictProxy_New] def dictProxyNew (p : USize) : BaseIO USize := obj do
+  call mproxyT #[← fromC p]
+@[export PyWrapper_New] def wrapperNew (d self : USize) : BaseIO USize := obj do
+  let s ← fromC self
+  bind (← fromC d) s (← typeOfM s)
+@[export PyClassMethod_New] def classMethodNew (f : USize) : BaseIO USize := obj do call classmT #[← fromC f]
+@[export PyStaticMethod_New] def staticMethodNew (f : USize) : BaseIO USize := obj do call staticT #[← fromC f]
+@[export Py_GenericAlias] def genericAlias (o a : USize) : BaseIO USize := obj do
+  call aliasT #[← fromC o, ← fromC a]
+@[export PyMethod_New] def methodNew (f self : USize) : BaseIO USize := obj do
+  if self == 0 then badCall
+  return .meth (← fromC self) (← fromC f)
+
+-- ============================================================
+-- Functions of C
+-- ============================================================
+
+/-- `PyCMethod_New` -/
+def newCFunc (d self module cls : USize) : M Value := do
+  let m ← readMeth d
+  checkConv m
+  if m.conv == 0x282 then
+    if cls == 0 then systemError "attempting to create PyCMethod with a METH_METHOD flag but no class"
+  else if cls != 0 then systemError "attempting to create PyCFunction with class but no METH_METHOD flag"
+  let modName ← if module == 0 then pure Value.none else match ← fromC module with
+    | .module r => pure (((← rdDict r).getStr? "__name__").getD .none)
+    | v => pure v
+  let modStr := match modName with | .str s => s | _ => ""
+  let what : BaseIO String := return if modStr.isEmpty || modStr == "builtins" then m.name else s!"{modStr}.{m.name}"
+  let me ← if self == 0 then pure Value.unbound else fromC self
+  let fn : Fn := fun a kw => if self == 0 then callDef m.fn m.flags what 0 cls a kw else withC me fun s => callDef m.fn m.flags what s cls a kw
+  if cls != 0 then incRef cls
+  return .bi m.name 0 (← mkU ({ fn, owner := modName, doc := m.text, sig := m.sig, self := me, cdef := d } : NFn))
+@[export PyCMethod_New] def cMethodNew (d self module cls : USize) : BaseIO USize := obj (newCFunc d self module cls)
+@[export PyCFunction_NewEx] def cFunctionNewEx (d self module : USize) : BaseIO USize := obj (newCFunc d self module 0)
+@[export PyCFunction_New] def cFunctionNew (d self : USize) : BaseIO USize := obj (newCFunc d self 0 0)
+
+/-- The C function that stands for a function of Lean: `METH_FASTCALL | METH_KEYWORDS`. -/
+def fastStub (f : U) (method : Bool) : M USize := do
+  mkStub fun self args n names _ => api 0 do
+    let mut a := #[]
+    if method then a := a.push (← fromC self)
+    let n := (n &&& 0x7FFFFFFFFFFFFFFF).toNat
+    for i in [0:n] do a := a.push (← fromC (← peek (args + i.toUSize * 8)))
+    let kw ← kwAfter args n names
+    toC (← (← rdFn f).fn a kw)
+where
+  kwAfter (args : USize) (n : Nat) (names : USize) : M Kw := do
+    if names == 0 then return #[]
+    let .tuple ks := (← fromC names).prim | badCall
+    let mut kw := #[]
+    for h : i in [0:ks.size] do
+      let .str s := ks[i].prim | typeError "keywords must be strings"
+      kw := kw.push (s, ← fromC (← peek (args + (n + i).toUSize * 8)))
+    return kw
+/-- Definitions made for functions of Lean, by the address of their cell, which the stub keeps. -/
+initialize madeDefs : Cell (Std.HashMap USize USize) ← mkCell {}
+/-- `PyMethodDef` of a native function: that of C, or one made for it, which stays. -/
+def defFor (name : String) (kind : Nat) (f : U) : M USize := do
+  let d := (← rdFn f).cdef
+  if d != 0 then return d
+  if let some d := (← madeDefs.get)[f.addr]? then return d
+  let d ← calloc mlSize
+  poke (d + ml.ml_name) (← cdup name)
+  poke (d + ml.ml_meth) (← fastStub f (kind != 0))
+  poke32 (d + ml.ml_flags) (0x82 ||| (if kind == 3 then 0x10 else 0))
+  if let .str s := (← rdFn f).doc then poke (d + ml.ml_doc) (← cdup s)
+  madeDefs.modify (·.insert f.addr d)
+  return d
+
+def cfuncOf (p : USize) : M (String × Nat × U) := do
+  match ← fromC p with
+  | .bi n k f => return (n, k, f)
+  | .meth _ (.bi n k f) => return (n, k, f)
+  | _ => badCall
+@[export PyCFunction_GetFunction] def cFunctionGetFunction (p : USize) : BaseIO USize := leaf 0 do
+  let (n, k, f) ← cfuncOf p
+  peek ((← defFor n k f) + ml.ml_meth)
+@[export PyCFunction_GetFlags] def cFunctionGetFlags (p : USize) : BaseIO USize := leaf (0 - 1) do
+  let (n, k, f) ← cfuncOf p
+  return (← peek32 ((← defFor n k f) + ml.ml_flags)).toUSize
+@[export PyCFunction_GetSelf] def cFunctionGetSelf (p : USize) : BaseIO USize := leaf 0 do
+  let (_, _, f) ← cfuncOf p
+  match ← fromC p with
+  | .meth s _ => lend p 1 s
+  | _ => match (← rdFn f).self with
+    | .unbound => return 0
+    | s => lend p 1 s
+
+/-- Fields of the blocks of functions and method descriptors, which macros and Cython read. -/
+def fillFunction (v : Value) (p : USize) : M Unit := do
+  let fn (n : String) (k : Nat) (f : U) (self : Value) : M Unit := do
+    poke (p + 16) (← defFor n k f)
+    if !(self matches .unbound) then poke (p + 24) (← toC self)
+    if let .str m := (← rdFn f).owner then poke (p + 32) (← toC (.str m))
+  match v with
+  | .bi n 0 f => fn n 0 f (← rdFn f).self
+  | .meth s (.bi n k f) => if k != 2 then fn n k f s
+  | .bi n k f =>
+    if let .cls _ := (← rdFn f).owner then poke (p + 16) (← typeC (← rdFn f).owner)
+    poke (p + 24) (← toC (.str n))
+    if k == 1 || k == 3 then poke (p + 40) (← defFor n k f)
+  | _ => pure ()
+def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
+  match v with
+  | .bi _ 0 _ | .meth _ (.bi ..) => decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
+  | .bi .. => decRef? (← peek (p + 24))
+  | _ => pure ()
+initialize
+  let old ← moreFill.get
+  moreFill.set fun v pay p => do
+    old v pay p
+    ignoring "Exception ignored in the block of: " v (fillFunction v p)
+  let old ← moreFree.get
+  moreFree.set fun v p => do
+    old v p
+    freeFunction v p
+
+-- ============================================================
+-- Calls
+-- ============================================================
+
+def tupleOf (p : USize) : M (Array Value) := do
+  if p == 0 then return #[]
+  match (← fromC p).prim with
+  | .tuple a => return a
+  | v => typeError s!"argument list must be a tuple, not {← typeName v}"
+def argArr (a : USize) (n : Nat) : M (Array Value) := do
+  let mut out := Array.mkEmpty n
+  for i in [0:n] do out := out.push (← fromC (← peek (a + i.toUSize * 8)))
+  return out
+
+@[export PyCFunction_Call] def cFunctionCall (f args kw : USize) : BaseIO USize := obj do callKw (← fromC f) (← tupleOf args) (← kwOf kw)
+@[export PyEval_CallObjectWithKeywords] def callObjectWithKeywords (f args kw : USize) : BaseIO USize := cFunctionCall f args kw
+
+underscored typeNames "_PyType_Lookup _PyType_Name _PyObject_GetDictPtr _PyObject_GenericGetAttrWithDict _PyObject_GenericSetAttrWithDict _PyObject_VisitManagedDict _PyObject_ClearManagedDict _PyObject_NextNotImplemented _PyNamespace_New"
+
+end LeanPython.VM.Capi

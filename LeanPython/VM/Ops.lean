@@ -545,7 +545,10 @@ partial def iterOpt (v : Value) : M (Option Value) := do
         if v matches .cls _ then return none
         -- native classes that are mappings only
         if let some (.bi _ _ r) := ← lookupMro (← typeOfM v) "__getitem__" then
-          if let .cls c := (← rdFn r).owner then if !["mmap", "Array", "Element"].contains (← rdCls c).name then return none
+          if let .cls c := (← rdFn r).owner then
+            if (← rdCls c).native then
+              if (← (← nativeAttr.get) "sq_item" (← typeOfM v)).isNone then return none
+            else if !["mmap", "Array", "Element"].contains (← rdCls c).name then return none
         return some (← mkIter "iterator" (.getitem v 0))
       | none => return none
 
@@ -1126,7 +1129,7 @@ def qualName (c : Value) : BaseIO String := do
   let q := cd.qualname
   return match d.getStr? "__module__" with
   | some (.str m) => if m == "builtins" then q else m ++ "." ++ q
-  | _ => q
+  | _ => if cd.native && cd.module != "builtins" then cd.module ++ "." ++ q else q
 
 mutual
 partial def reprV (v : Value) : M String := do
@@ -1337,7 +1340,7 @@ def pick {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) : Ar
 /-- Normalised index or IndexError. -/
 def normIdx (i : Int) (n : Nat) (what : String) : M Nat := do
   let j := if i < 0 then i + n else i
-  if j < 0 || j ≥ n then indexError s!"{what} index out of range"
+  if j < 0 || j ≥ n then indexError (if what.isEmpty then "index out of range" else s!"{what} index out of range")
   return j.toNat
 
 def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
@@ -1416,7 +1419,7 @@ where
     | .slice x y z =>
       let (s, st, n) ← sliceSpan x y z b.size
       wrap (if st == 1 then b.extract s.toNat (s.toNat + n) else ⟨pick b.data (s, st, n)⟩)
-    | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size "index")).toNat
+    | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size (if o matches .bytes _ then "" else "bytearray"))).toNat
 
 /-- Replace the span of a slice. -/
 def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) : M (Array α) := do

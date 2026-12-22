@@ -168,10 +168,10 @@ def initObject : BaseIO Unit := do
       let ld ← rdCls lr
       -- static types made only by the interpreter itself
       if cd.builtin && !cd.openT && cd.bases.size == 1 && isCls cd.bases[0]! objectT && ((← rdDict cd.ns).getStr? "__new__").isNone then
-        if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.name}' instances"
+        if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
       if ld.builtin && own then
-        typeError s!"object.__new__({cd.name}) is not safe, use {ld.name}.__new__()"
+        typeError s!"object.__new__({cd.fullName}) is not safe, use {ld.fullName}.__new__()"
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
         if !(← isObjectFn n "__new__") || (← pyNew c) then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
@@ -342,7 +342,7 @@ def initType : BaseIO Unit := do
   let heap (r : U) (n : String) (x : Value) : M Unit := do
     let cd ← rdCls r
     if cd.builtin && !cd.openT then immutable cd n
-    if x matches .unbound then typeError s!"cannot delete '{n}' attribute of immutable type '{cd.name}'"
+    if x matches .unbound then typeError s!"cannot delete '{n}' attribute of immutable type '{cd.fullName}'"
     audit "object.__setattr__" #[.cls r, .str n, x]
   regStatic typeT "__new__" fun a kw => do
     let some meta_ := a[0]? | typeError "type.__new__(): not enough arguments"
@@ -419,7 +419,7 @@ def initType : BaseIO Unit := do
   regGet typeT "__module__" (fun v => do match ← own "__module__" v with
     -- a descriptor for the instances: the class itself is known by its full name
     | some (.obj ..) | some (.desc ..) => return .str (match (← tpName v).splitOn "." with | [_] => "builtins" | l => ".".intercalate l.dropLast)
-    | some m => return m | none => if (← rdCls (← cr v)).builtin then return .str "builtins" else attrError "__module__") (some fun v x => do
+    | some m => return m | none => if (← rdCls (← cr v)).native then return .str (← rdCls (← cr v)).module else if (← rdCls (← cr v)).builtin then return .str "builtins" else attrError "__module__") (some fun v x => do
     heap (← cr v) "__module__" x
     put "__module__" v x)
   regGet typeT "__bases__" (fun v => return .tuple (← rdCls (← cr v)).bases) (some fun v x => do
@@ -433,7 +433,7 @@ def initType : BaseIO Unit := do
       let .cls br := b | typeError s!"{cd.name}.__bases__ must be tuple of classes, not '{← typeName b}'"
       if (← isSubclassRaw b v) || (← reaches b v) then typeError "a __bases__ item causes an inheritance cycle"
       let bd ← rdCls br
-      if bd.final then typeError s!"type '{bd.name}' is not an acceptable base type"
+      if bd.final then typeError s!"type '{bd.fullName}' is not an acceptable base type"
       hasDict := hasDict || bd.hasDict
       if !isCls bd.layout cd.layout && !(← isSubclassRaw cd.layout bd.layout) then
         typeError s!"__bases__ assignment: '{bd.name}' object layout differs from '{← clsName cd.bases[0]!}'"
@@ -507,6 +507,7 @@ def initType : BaseIO Unit := do
     heap (← cr v) "__type_params__" x
     put "__type_params__" v x)
   regGet typeT "__text_signature__" fun v => do
+    if let some x ← (← nativeAttr.get) "__text_signature__" v then return x
     if let .cls r := v then if (← rdCls r).builtin then return sigOf (← docKey v)
     -- a docstring may begin with a signature
     match ← own "__doc__" v with
@@ -518,16 +519,25 @@ def initType : BaseIO Unit := do
       return .none
     | _ => return .none
   regGet typeT "__flags__" (fun v => do
+    if let some x ← (← nativeAttr.get) "__flags__" v then return x
     let cd ← rdCls (← cr v)
     let mut f : Nat := 0x1000 + (if cd.builtin && !cd.openT then 0x100 else 0x200) + (if cd.final then 0 else 0x400) + (if cd.abstract then 0x100000 else 0) + (cd.seqMap <<< 5)
     if !cd.builtin then f := f + 0x4000 + (if cd.hasDict then 0x10 else 0) + (if cd.hasWeak then 8 else 0)
     for (t, b) in [(intT, 24), (listT, 25), (tupleT, 26), (bytesT, 27), (strT, 28), (dictT, 29), (baseExcT, 30), (typeT, 31)] do
       if ← isSubclassRaw v t then f := f + (1 <<< b)
     return .int f) none true
-  regGet typeT "__basicsize__" (fun v => do return .int (← sizesOf v).1) none true
-  regGet typeT "__itemsize__" (fun v => do return .int (← sizesOf v).2) none true
-  regGet typeT "__dictoffset__" (fun v => do let cd ← rdCls (← cr v); return .int (if cd.hasDict then -1 else 0)) none true
-  regGet typeT "__weakrefoffset__" (fun v => do let cd ← rdCls (← cr v); return .int (if cd.hasWeak then -32 else 0)) none true
+  regGet typeT "__basicsize__" (fun v => do
+    if let some x ← (← nativeAttr.get) "__basicsize__" v then return x
+    return .int (← sizesOf v).1) none true
+  regGet typeT "__itemsize__" (fun v => do
+    if let some x ← (← nativeAttr.get) "__itemsize__" v then return x
+    return .int (← sizesOf v).2) none true
+  regGet typeT "__dictoffset__" (fun v => do
+    if let some x ← (← nativeAttr.get) "__dictoffset__" v then return x
+    let cd ← rdCls (← cr v); return .int (if cd.hasDict then -1 else 0)) none true
+  regGet typeT "__weakrefoffset__" (fun v => do
+    if let some x ← (← nativeAttr.get) "__weakrefoffset__" v then return x
+    let cd ← rdCls (← cr v); return .int (if cd.hasWeak then -32 else 0)) none true
   -- descriptors given to classes whose instances have a dict or can be weakly referenced
   let instDict (v : Value) : M Value := do
     if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
@@ -666,7 +676,9 @@ def initFuncs : BaseIO Unit := do
   -- built-in functions and methods
   let nf (v : Value) : M (String × Nat × NFn × Value) := do
     match v with
-    | .bi n k r => return (n, k, ← rdFn r, .none)
+    | .bi n k r =>
+      let d ← rdFn r
+      return (n, k, d, if d.self matches .unbound then .none else d.self)
     | .meth s (.bi n k r) => return (n, k, ← rdFn r, s)
     | _ => typeError "not a built-in function"
   for t in [biT, mdescT, wdescT, cdescT, mwrapT] do
@@ -683,7 +695,7 @@ def initFuncs : BaseIO Unit := do
       | _, .none => return "builtins." ++ n
       | _, s => return (← docKey (typeOf s)) ++ "." ++ n
     regGet t "__doc__" fun v => do match (← nf v).2.2.1.doc with | .unbound => return docOf (← key v) | d => return d
-    regGet t "__text_signature__" fun v => do return sigOf (← key v)
+    regGet t "__text_signature__" fun v => do match (← nf v).2.2.1.sig with | .unbound => return sigOf (← key v) | s => return s
   for t in [mdescT, wdescT, cdescT, mwrapT] do regGet t "__objclass__" fun v => return (← nf v).2.2.1.owner
   regGet biT "__module__" fun v => return match (← nf v).2.2.1.owner with | .str m => .str m | _ => .none
   regGet biT "__self__" fun v => do

@@ -685,6 +685,7 @@ structure ClassData where
   module : String := "builtins"
   /-- A built-in class whose attributes can be set. -/
   openT : Bool := false
+  -- `clsKind` below reads these by their position among the `Bool`s: add new ones after `abstract`
   /-- Some class in the MRO defines these in Python. -/
   hasGetattribute : Bool := false
   hasSetattr : Bool := false
@@ -700,6 +701,8 @@ structure ClassData where
   /-- Can be subclassed; can be modified. -/
   final : Bool := false
   abstract : Bool := false
+  /-- A type made by C code. -/
+  native : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
@@ -822,6 +825,10 @@ structure NFn where
   owner : Value := .none
   doc : Value := .unbound
   guard : Option Guard := none
+  /-- Of functions of extension modules: `__text_signature__`, first argument, address of the `PyMethodDef`. -/
+  sig : Value := .unbound
+  self : Value := .unbound
+  cdef : USize := 0
 instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 
 -- Accesses made for nearly every name, attribute and variable of a program: they read the structures above
