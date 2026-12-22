@@ -991,8 +991,8 @@ def ownedFields (fl : USize) (v : Value) : List USize :=
 /-- The same for the blocks that other files fill. -/
 initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
 
-/-- Is the value of this word, and the list or tuple in it, held by nobody else? -/
-@[extern c inline "({ lean_object* v_ = (lean_object*)#1; int a_ = v_->m_rc; int b_ = lean_ctor_num_objs(v_) == 1 && !lean_is_scalar(lean_ctor_get(v_, 0)) ? lean_ctor_get(v_, 0)->m_rc : 0; \
+/-- Is the value of this word, and the list or tuple in it, held by nobody else? Also true of the word 0. -/
+@[extern c inline "({ lean_object* v_ = (lean_object*)#1; int a_ = v_ ? v_->m_rc : 1; int b_ = !v_ ? 1 : lean_ctor_num_objs(v_) == 1 && !lean_is_scalar(lean_ctor_get(v_, 0)) ? lean_ctor_get(v_, 0)->m_rc : 0; \
   (uint8_t)((a_ == 1 || a_ == -1) && (b_ == 1 || b_ == -1)); })"]
 private opaque alone (w : USize) : BaseIO Bool
 /-- `tp_traverse` and `tp_clear` of built-in types: what they hold is a value of Lean, which the collector visits by itself. -/
