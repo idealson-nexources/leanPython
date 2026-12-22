@@ -27,20 +27,20 @@ private opaque call8 (f a b c d e g h i : USize) : BaseIO USize
 /-- State shared with the signal handler: operation 7 makes the thread interrupted by a signal block all others, given its
 context (the mask is at another place on x86-64), 6 counts those done; 8 takes the error of the last failed write to the
 wake-up descriptor; operation 5 makes the calling thread the one whose blocking calls signals interrupt; operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
-attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody. -/
-@[extern c inline "({ enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40 }; static volatile uint32_t marks[65]; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
+attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it. -/
+@[extern c inline "({ enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40 }; static volatile uint32_t marks[65], masked; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
   extern long write(int, const void*, unsigned long); extern int* __errno_location(void); \
   extern unsigned long pthread_self(void); extern int pthread_kill(unsigned long, int); static volatile unsigned long target; static volatile int known; \
   uint32_t r = 0; size_t v = #2; \
   switch (#1) { \
-  case 6: r = marks[0]; break; case 8: r = werr; werr = 0; break; \
-  case 7: { uint8_t* m = (uint8_t*)v + LP_MASK; for (int i = 0; i < 8; i++) m[i] = 0xff; marks[0]++; break; } \
+  case 6: r = masked; break; case 8: r = werr; werr = 0; break; \
+  case 7: { uint8_t* m = (uint8_t*)v + LP_MASK; for (int i = 0; i < 8; i++) m[i] = 0xff; masked++; break; } \
   case 5: target = pthread_self(); known = 1; break; \
   case 0: { int e = *__errno_location(); if (known && pthread_self() != target) { pthread_kill(target, (int)v); *__errno_location() = e; break; } marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); \
     if (wake >= 0) { uint8_t c = (uint8_t)v; if (write(wake, &c, 1) < 0) werr = (uint32_t)*__errno_location(); } *__errno_location() = e; break; } \
   case 1: r = (uint32_t)wake; wake = (int)v; break; \
   case 2: flag = (uint8_t*)v; break; \
-  case 3: r = marks[v & 63]; marks[v & 63] = 0; break; \
+  case 3: r = __atomic_exchange_n(&marks[v & 63], 0, __ATOMIC_SEQ_CST); break; case 9: r = marks[v & 63]; break; \
   case 4: marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
   } r; })"]
 private opaque sigOp (op : UInt32) (v : USize) : UInt32

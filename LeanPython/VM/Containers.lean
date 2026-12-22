@@ -275,7 +275,7 @@ def initDicts : BaseIO Unit := do
   let names := #["dict_reversekeyiterator", "dict_reversevalueiterator", "dict_reverseitemiterator"]
   let rev (k : Nat) (r : U) : M Value := do let n := (← rdDict r).live; mkIter names[k]! (.dict (k + 3) r 0 n n)
   regS dictT "__reversed__" "" fun d _ => do rev 0 (← dref d)
-  regS dictT "__sizeof__" "" fun d _ => do let n := (← rdDict (← dref d)).entries.size; return .int (64 + if n == 0 then 0 else 24 * n + 64 : Nat)
+  regS dictT "__sizeof__" "" fun d _ => do return .int ((← sizesOf (typeOf d)).1 + (tableSize (← rdDict (← dref d))).1 : Nat)
   for t in [keysT, itemsT] do
     regS t "isdisjoint" "other, /" fun v a => do
       let it ← getIter a[0]!

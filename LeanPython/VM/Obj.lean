@@ -424,7 +424,7 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     let name := match f with | .bi n _ _ => n | _ => ""
     if h : 0 < args.size then
       if !isCls (typeOf args[0]) nf.owner && !(← isSubclassRaw (typeOf args[0]) nf.owner) && !(← isSubclassRaw (← typeOfM args[0]) nf.owner) then
-        typeError s!"descriptor '{name}' for '{← clsName nf.owner}' objects doesn't apply to a '{← typeName args[0]}' object"
+        typeError s!"descriptor '{name}' for '{← tpName nf.owner}' objects doesn't apply to a '{← typeName args[0]}' object"
       nf.fn args kw
     else typeError s!"unbound method {← clsName nf.owner}.{name}() needs an argument"
   | .meth s (.func r) => (← funcHook.get) r (#[s] ++ args) kw
@@ -1003,7 +1003,12 @@ partial def collect : BaseIO Nat := do
     gcStats.modify fun (k, m, _) => (k + 1, m + n, t)
     collecting.set false
     return n
-  let some f ← Gc.search own (← weak) | done 0
+  let mut refs := #[]
+  for (_, ws) in ← weakTab.get do
+    if let some w := ws[0]? then
+      let d ← (w.ref WeakData).get
+      if d.alive then refs := refs.push d.addr
+  let some f ← Gc.search own (← weak) refs | done 0
   -- references that only the table still knows are not worth mentioning
   let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
     let mut gone := #[]
@@ -1015,12 +1020,22 @@ partial def collect : BaseIO Nat := do
   let owned ← f.owned
   -- finalizers run while the objects are intact, and may bring some back
   let f ← if owned.isEmpty then pure (some f) else do
+    -- the weak references go first, those of objects that come back included
+    let mut keys := #[]
+    for (k, ws) in ← weakTab.get do
+      if ← ws.anyM fun w => return f.isDead (← (w.ref WeakData).get).addr then keys := keys.push k
+    -- the callbacks of references that are garbage too are not called
+    for k in keys do for w in (← weakTab.get)[k]?.getD #[] do if f.isDead w.raw then (w.ref WeakData).modify ({ · with callback := .none })
     f.release
+    deadKeys.modify (· ++ keys)
+    runPending
     deadObjs.modify (· ++ owned)
     runPending
     Gc.search own (← weak)
+  let mut n := n
   if let some f := f then
     let gone ← stale f
+    n := f.garbage - gone.size
     for (k, w) in gone do weakTab.modify fun t => t.modify k (·.filter (·.raw != w.raw))
     f.clear
     Gc.hold gone
@@ -1085,7 +1100,7 @@ def mkMember (owner : Value) (name : String) (i : Nat) : BaseIO Value := do
     match v with
     | .obj c d _ => if ← isSubclassRaw c owner then return d
     | _ => pure ()
-    typeError s!"descriptor '{name}' for '{← clsName owner}' objects doesn't apply to a '{← typeName v}' object"
+    typeError s!"descriptor '{name}' for '{← tpName owner}' objects doesn't apply to a '{← typeName v}' object"
   let get (v : Value) : M Value := do
     match (← rdDict (← slot v)).slots[i]?.getD .unbound with
     | .unbound => noAttr v name

@@ -1,4 +1,4 @@
-/- Small modules: `_queue`, `_locale`, `_symtable`, `_uuid`, `faulthandler`, `_tracemalloc`. -/
+/- Small modules: `_queue`, `_locale`, `_symtable`, `_uuid`, `_tracemalloc`. -/
 import LeanPython.VM.Builtins
 import LeanPython.VM.Lib.Thread
 set_option autoImplicit false
@@ -204,60 +204,11 @@ initialize do
       return objs[0]!]
 
 -- ============================================================
--- _uuid, faulthandler, _tracemalloc
+-- _uuid, _tracemalloc
 -- ============================================================
-
-initialize faultOn : Cell Bool ← mkCell false
-
-/-- Text of a stack as `faulthandler` writes it: the innermost frame first. -/
-partial def rawStack (f : Option Frame) (n : Nat := 0) : BaseIO String := do
-  match f with
-  | none => return ""
-  | some f =>
-    if n ≥ 100 then return "  ...\n"
-    let l ← framePos f
-    return s!"  File \"{f.code.info.file}\", line {l} in {f.code.info.name}\n" ++ (← rawStack f.back (n + 1))
-
-def fdOf (v : Value) : M Int := do
-  if v matches .unbound | .none then
-    let e ← getattr (← importModule "sys") "stderr"
-    if e matches .none then raise "RuntimeError" "sys.stderr is None"
-    discard <| callMeth e "flush" #[]
-    return ← index (← callMeth e "fileno" #[])
-  if let .int n := v.prim then
-    if n < 0 then valueError "file is not a valid file descripter"
-    return n
-  let fd ← callMeth v "fileno" #[]
-  let .int n := fd.prim | raise "RuntimeError" "file.fileno() is not a valid file descriptor"
-  if n < 0 then raise "RuntimeError" "file.fileno() is not a valid file descriptor"
-  try discard <| callMeth v "flush" #[] catch _ => pure ()
-  return n
 
 initialize do
   let no (m n sig : String) : BaseIO (String × Value) := fnS m n sig fun _ => raise "NotImplementedError" s!"{m.replace "_tr" "tr"}.{n}() is not supported"
-  defMod "faulthandler" do return [
-    ← fnS "faulthandler" "enable" "file=None, all_threads=True" fun a => do discard <| fdOf a[0]!; faultOn.set true; return .none,
-    ← fnS "faulthandler" "disable" "" fun _ => do let b ← faultOn.get; faultOn.set false; return .bool b,
-    ← fnS "faulthandler" "is_enabled" "" fun _ => return .bool (← faultOn.get),
-    ← fnS "faulthandler" "dump_traceback" "file=None, all_threads=True" fun a => do
-      let fd ← fdOf a[0]!
-      let all ← optBool a[1]! true
-      let hexId (n : Nat) : String := "0x" ++ hexPad n 16
-      let mut out := ""
-      if all then
-        let me ← curThread.get
-        for (id, s) in (← states.get).toList do
-          if id != me then out := out ++ s!"Thread {hexId id} (most recent call first):\n{← rawStack s.frame}\n"
-        out := out ++ s!"Current thread {hexId (← ident)} (most recent call first):\n"
-      else out := "Stack (most recent call first):\n"
-      out := out ++ (← rawStack (← curFrame.get))
-      let b := out.toUTF8
-      discard <| c "write" #[.i fd, .b b, .i b.size]
-      return .none,
-    ← no "faulthandler" "dump_traceback_later" "timeout, repeat=False, file=None, exit=False",
-    ← fnS "faulthandler" "cancel_dump_traceback_later" "" fun _ => return .none,
-    ← no "faulthandler" "register" "signum, file=None, all_threads=True, chain=False",
-    ← fnS "faulthandler" "unregister" "signum, /" fun a => do discard <| cInt a[0]!; return .bool false]
   defMod "_uuid" do return [("has_uuid_generate_time_safe", .int 0), ("generate_time_safe", .none)]
   defMod "_tracemalloc" do return [
     ← fnS "_tracemalloc" "is_tracing" "" fun _ => return .bool false,

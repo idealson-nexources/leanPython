@@ -24,6 +24,7 @@ import LeanPython.VM.Lib.Ctypes
 import LeanPython.VM.Lib.Readline
 import LeanPython.VM.Lib.Csv
 import LeanPython.VM.Lib.Misc
+import LeanPython.VM.Lib.Fault
 import LeanPython.VM.Lib.Zlib
 import LeanPython.VM.Lib.Tokenize
 import LeanPython.VM.Lib.Mmap

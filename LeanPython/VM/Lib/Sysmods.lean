@@ -1,4 +1,5 @@
 /- `_abc`, `_warnings`, `_weakref`, `_thread`, `_imp`, `_string`, `gc`, `atexit`, `_stat`, `_contextvars`. -/
+import Std.Data.HashSet
 import LeanPython.VM.Ffi
 import LeanPython.VM.Lib.Consts
 set_option autoImplicit false
@@ -22,6 +23,9 @@ instance : Nonempty AbcData := ⟨{}⟩
 
 initialize abcDataT : Value ← mkCls "_abc" "_abc_data"
 initialize abcCounter : Cell Nat ← mkCell 0
+
+/-- Collections asked for by generation, and cells they freed. -/
+initialize gcAsked : Cell (Array (Nat × Nat)) ← mkCell (Array.replicate 3 (0, 0))
 
 /-- The containers that modules and running frames lead to. -/
 def liveObjects : M (Array Value) := do
@@ -589,6 +593,7 @@ def initSmall : BaseIO Unit := do
         if let some e := bad then throw e
         return .tuple #[first, ← getIter (← mkList (rest.map fun (a, v) => .tuple #[.bool a, v]))]]
   let dbg ← mkCell (0 : Int)
+  let frozen ← mkCell ({} : Std.HashSet Nat)
   let thr ← mkCell (Value.tuple #[.int 700, .int 10, .int 10])
   defMod "gc" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "gc" n sig g
@@ -605,10 +610,18 @@ def initSmall : BaseIO Unit := do
         for f in cbs do
           try discard <| call f #[.str "start", ← info 0] catch e => (← unraisableHook.get) e "Exception ignored in: " f
         let n ← collect
+        -- every collection is a full one, whatever was asked for
+        gcAsked.modify fun s => s.set! g.toNat (let (k, m) := s[g.toNat]!; (k + 1, m + n))
         for f in cbs do
           try discard <| call f #[.str "stop", ← info n] catch e => (← unraisableHook.get) e "Exception ignored in: " f
         return .int n,
-      ← f "set_debug" "flags, /" fun a => do dbg.set (← cInt a[0]!); return .none, ← f "get_debug" "" fun _ => return .int (← dbg.get),
+      ← f "set_debug" "flags, /" fun a => do
+        let n ← cInt a[0]!
+        -- nothing is ever uncollectable, so that `DEBUG_UNCOLLECTABLE` has nothing to show
+        for (k, x) in [(1, "DEBUG_STATS"), (2, "DEBUG_COLLECTABLE"), (32, "DEBUG_SAVEALL")] do
+          if n.toNat &&& k != 0 then raise "NotImplementedError" s!"gc.{x} is not supported"
+        dbg.set n; return .none,
+      ← f "get_debug" "" fun _ => return .int (← dbg.get),
       ("set_threshold", ← fnV "set_threshold" fun a _ => do
         let .tuple o ← thr.get | return .none
         thr.set (.tuple #[a[0]?.getD o[0]!, a[1]?.getD o[1]!, a[2]?.getD o[2]!])
@@ -618,14 +631,32 @@ def initSmall : BaseIO Unit := do
         return .none),
       ← f "get_threshold" "" fun _ => thr.get, ← f "get_count" "" fun _ => return .tuple #[.int 0, .int 0, .int 0],
       ← f "get_stats" "" fun _ => do
-        -- all collections are full ones
+        -- those not asked for count as full ones
         let (k, m, _) ← gcStats.get
+        let s ← gcAsked.get
         mkList (← (Array.range 3).mapM fun i => do
-          let c (x : Nat) : Value := .int (if i == 2 then x else 0)
-          return .dict (← mkU (Dict.ofStrs [("collections", c k), ("collected", c m), ("uncollectable", .int 0)]))),
-      ← f "freeze" "" fun _ => return .none, ← f "unfreeze" "" fun _ => return .none, ← f "get_freeze_count" "" fun _ => return .int 0,
-      ← f "is_tracked" "obj, /" fun a => return .bool !(a[0]! matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. | .tuple #[]),
-      ← f "is_finalized" "obj, /" fun _ => return .bool false,
+          let (a, b) := if i == 2 then (k - s[0]!.1 - s[1]!.1, m - s[0]!.2 - s[1]!.2) else s[i]!
+          return .dict (← mkU (Dict.ofStrs [("collections", .int a), ("collected", .int b), ("uncollectable", .int 0)]))),
+      -- frozen objects are examined all the same: only their number is known
+      ← f "freeze" "" fun _ => do
+        let ids := (← liveObjects).map idOf
+        frozen.modify (·.insertMany ids)
+        return .none,
+      ← f "unfreeze" "" fun _ => do frozen.set {}; return .none,
+      ← f "get_freeze_count" "" fun _ => do
+        let s ← frozen.get
+        if s.isEmpty then return .int 0
+        return .int ((← liveObjects).filter fun v => s.contains (idOf v)).size,
+      ← f "is_tracked" "obj, /" fun a => do
+        if let .cls r := a[0]! then return .bool !(← rdCls r).builtin
+        if let .obj c _ .unbound := a[0]! then if c.is objectT then return .bool false
+        return .bool !(a[0]! matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. | .tuple #[]),
+      ← f "is_finalized" "obj, /" fun a => do
+        -- objects with a finalizer are marked until it has run
+        match a[0]! with
+        | .obj _ _ (.owned ..) => return .bool false
+        | .obj c _ _ => return .bool (← lookupMro c "__del__").isSome
+        | _ => return .bool false,
       ← f "get_objects" "generation=" fun a => do
         audit "gc.get_objects" #[if a[0]! matches .unbound | .none then .int (-1) else a[0]!]
         if !(a[0]! matches .unbound | .none) then

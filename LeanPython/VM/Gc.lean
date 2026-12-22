@@ -84,8 +84,8 @@ private def aliveBit : USize := 0x400000000000
   else if tag == 254 && (← rd (o + 8)) == own then range (o + 16) 1
 
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
-of cells that one more reference is known not to keep alive. -/
-@[noinline] partial def search (own : USize) (weak : Array USize) : BaseIO (Option Found) := do
+of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for. -/
+@[noinline] partial def search (own : USize) (weak : Array USize) (refs : Array USize := #[]) : BaseIO (Option Found) := do
   let rec visit (room : USize) : BaseIO (USize × USize) := do
     let cells ← callocPrim (24 + 8 * room)
     if cells == 0 then return (0, 0)
@@ -182,6 +182,7 @@ of cells that one more reference is known not to keep alive. -/
   let owners ← dead 0 #[]
   let mut gone : Std.HashSet USize := {}
   for w in weak do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
+  for w in refs do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
   let rec pack (i n : USize) : BaseIO USize := do
     if i < numCells then
       let c ← rd (cell i)
@@ -198,7 +199,7 @@ of cells that one more reference is known not to keep alive. -/
   freePrim objs
   return some { cells, contents, numCells := n, owners, weak := gone }
 
-/-- Is a cell given as `weak` garbage? -/
+/-- Is a cell given as `weak` or `refs` garbage? -/
 def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a
 
 /-- Contents of the garbage owners; the owners are disarmed. -/

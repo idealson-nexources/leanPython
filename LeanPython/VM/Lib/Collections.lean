@@ -380,6 +380,10 @@ def initDicts : BaseIO Unit := do
     let r ← dOf v
     let ks := (← rdDict r).keys.reverse
     mkIter "odict_iterator" (.arr ks 0)
+  regS odictT "__sizeof__" "" fun v _ => do
+    let d ← rdDict (← dOf v)
+    let (n, slots) := tableSize d
+    return .int ((← sizesOf (typeOf v)).1 + n + 8 * slots + 32 * d.live : Nat)
   regS odictT "__eq__" "other, /" fun v a => do
     match a[0]!.prim with
     | .dict y =>

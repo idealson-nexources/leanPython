@@ -2,6 +2,7 @@
 ncurses, found at run time. -/
 import LeanPython.VM.Lib.Posix
 import LeanPython.VM.Lib.Misc
+import LeanPython.VM.Lib.Fault
 set_option autoImplicit false
 
 namespace LeanPython.VM.CursesMod
@@ -582,7 +583,7 @@ initialize do
       if fd == -1 then
         let out := (← tryAttr (← importModule "sys") "stdout").getD .none
         if out matches .none then fail "lost sys.stdout"
-        fd ← MiscMod.fdOf out
+        fd ← (·.1) <$> Fault.fdOf out
       if !(← st.get).setup then
         let e ← room 8
         if (← ci "setupterm" #[(term.map z).getD .null, .i fd, .b e]) == -1 then

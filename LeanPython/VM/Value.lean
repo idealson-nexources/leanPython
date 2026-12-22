@@ -249,8 +249,8 @@ def hashFloat (f : Float) : UInt64 :=
     let r : Int := if neg then -(r : Int) else r
     intToU64 (if r == -1 then -2 else r)
 
-/-- Bytes `h` of a hash seed, 0 for hashes that do not vary: from `PYTHONHASHSEED`, or random. -/
-def hashSeedOf (args : List String) (env : Option String) (random : UInt64) : UInt64 :=
+/-- Key of the hashes of strings and bytes, as in CPython: from `PYTHONHASHSEED`, or random. -/
+def hashSeedOf (args : List String) (env : Option String) (random : UInt64 × UInt64) : UInt64 × UInt64 :=
   -- `-E` and `-I` ignore the environment
   let rec ignored (fuel : Nat) (l : List String) : Bool := match fuel, l with
     | 0, _ => false
@@ -264,20 +264,65 @@ def hashSeedOf (args : List String) (env : Option String) (random : UInt64) : UI
       else false
     | _, [] => false
   match (if ignored args.length (args.drop 1) then none else env) with
-  | none | some "" | some "random" => random ||| 1
+  | none | some "" | some "random" => random
   | some s => match s.toNat? with
-    | some 0 => 0
-    | some n => hash n ||| 1
-    | none => random ||| 1
-initialize hashSeed : UInt64 ← do
+    | some 0 => (0, 0)
+    | some n => Id.run do
+      let mut x := n.toUInt32
+      let mut ks := #[]
+      for _ in [0:16] do
+        x := x * 214013 + 2531011
+        ks := ks.push ((x >>> 16) &&& 0xFF).toUInt64
+      let word (o : Nat) : UInt64 := (List.range 8).foldl (fun w i => w ||| (ks[o + i]! <<< (8 * i).toUInt64)) 0
+      return (word 0, word 8)
+    | none => random
+initialize hashKeys : UInt64 × UInt64 ← do
   let args ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => pure .empty
   let args := (String.fromUTF8? args).getD ""
-  let rnd ← try IO.getRandomBytes 8 catch _ => pure .empty
-  return hashSeedOf (args.splitOn "\x00") (← IO.getEnv "PYTHONHASHSEED") (rnd.foldl (fun n b => n * 256 + b.toUInt64) 0)
+  let rnd ← try IO.getRandomBytes 16 catch _ => pure .empty
+  let word (b : ByteArray) := b.foldl (fun n b => n * 256 + b.toUInt64) 0
+  return hashSeedOf (args.splitOn "\x00") (← IO.getEnv "PYTHONHASHSEED") (word (rnd.extract 0 8), word (rnd.extract 8 16))
+initialize hashKey0 : UInt64 ← pure hashKeys.1
+initialize hashKey1 : UInt64 ← pure hashKeys.2
 
-@[inline] def seedHash (h : UInt64) : UInt64 := let h := if hashSeed == 0 then h else (h ^^^ hashSeed) * 0x9E3779B97F4A7C15; if h == 0xFFFFFFFFFFFFFFFF then 0xFFFFFFFFFFFFFFFE else h
-def hashStr (s : String) : UInt64 := if s.isEmpty then 0 else seedHash (hash s)
-def hashBytes (b : ByteArray) : UInt64 := if b.isEmpty then 0 else seedHash (hash b)
+/-- SipHash-1-3 of the `n` bytes at `p`, never -1. -/
+@[extern c inline "({ const uint8_t* p_ = (const uint8_t*)#1; size_t n_ = #2; uint64_t k0_ = #3, k1_ = #4, m_, b_ = (uint64_t)n_ << 56; \
+  uint64_t a_ = k0_ ^ 0x736f6d6570736575ULL, c_ = k1_ ^ 0x646f72616e646f6dULL, d_ = k0_ ^ 0x6c7967656e657261ULL, e_ = k1_ ^ 0x7465646279746573ULL; \
+  int f_ = 3; \
+  for (;;) { \
+    if (n_ >= 8) { __builtin_memcpy(&m_, p_, 8); p_ += 8; n_ -= 8; } \
+    else if (f_ == 3) { m_ = b_; \
+      switch (n_) { case 7: m_ |= (uint64_t)p_[6] << 48; /* fall through */ case 6: m_ |= (uint64_t)p_[5] << 40; /* fall through */ case 5: m_ |= (uint64_t)p_[4] << 32; /* fall through */ \
+        case 4: m_ |= (uint64_t)p_[3] << 24; /* fall through */ case 3: m_ |= (uint64_t)p_[2] << 16; /* fall through */ case 2: m_ |= (uint64_t)p_[1] << 8; /* fall through */ case 1: m_ |= (uint64_t)p_[0]; } \
+      n_ = 0; f_ = 4; } \
+    else { if (f_ == 4) d_ ^= 0xff; m_ = 0; if (f_++ == 7) break; } \
+    e_ ^= m_; \
+    a_ += c_; d_ += e_; c_ = (c_ << 13 | c_ >> 51) ^ a_; e_ = (e_ << 16 | e_ >> 48) ^ d_; a_ = a_ << 32 | a_ >> 32; \
+    d_ += c_; a_ += e_; c_ = (c_ << 17 | c_ >> 47) ^ d_; e_ = (e_ << 21 | e_ >> 43) ^ a_; d_ = d_ << 32 | d_ >> 32; \
+    a_ ^= m_; } \
+  a_ ^= c_ ^ d_ ^ e_; a_ == ~(uint64_t)0 ? ~(uint64_t)1 : a_; })"]
+private opaque sip (p n : USize) (k0 k1 : UInt64) : UInt64
+@[extern c inline "((size_t)lean_string_cstr(#1))"] private opaque strData (s : @& String) : USize
+@[extern c inline "(lean_string_size(#1) - 1)"] private opaque strBytes (s : @& String) : USize
+@[extern c inline "((uint8_t)(lean_string_size(#1) - 1 == lean_string_len(#1)))"] private opaque strAscii (s : @& String) : Bool
+@[extern c inline "((size_t)lean_sarray_cptr(#1))"] private opaque bytesData (b : @& ByteArray) : USize
+@[extern c inline "#2"] private opaque after (b : @& ByteArray) (h : UInt64) : UInt64
+@[extern c inline "#2"] private opaque afterS (s : @& String) (h : UInt64) : UInt64
+@[noinline] def hashBytes (b : ByteArray) : UInt64 := if b.isEmpty then 0 else after b (sip (bytesData b) b.usize hashKey0 hashKey1)
+/-- CPython hashes the units a string is made of, all as wide as the widest character requires. -/
+@[noinline] def hashWide (s : String) : UInt64 := Id.run do
+  let ord (c : Char) : UInt32 := let n := c.val; if 0xF1800 ≤ n && n < 0xF2000 then n - 0xF1800 + 0xD800 else n
+  let mut most : UInt32 := 0
+  for c in s.toList do most := max most (ord c)
+  let mut b := ByteArray.emptyWithCapacity (s.length * 2)
+  for c in s.toList do
+    let n := ord c
+    b := b.push n.toUInt8
+    if most ≥ 0x100 then b := b.push (n >>> 8).toUInt8
+    if most ≥ 0x10000 then b := (b.push (n >>> 16).toUInt8).push 0
+  return hashBytes b
+@[noinline] def hashStr (s : String) : UInt64 :=
+  if strAscii s then (let n := strBytes s; if n == 0 then 0 else afterS s (sip (strData s) n hashKey0 hashKey1)) else hashWide s
 
 /-- CPython's tuple hash (xxHash-derived). -/
 def hashTupleOf (hs : Array UInt64) : UInt64 := Id.run do

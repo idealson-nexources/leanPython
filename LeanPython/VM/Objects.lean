@@ -140,6 +140,17 @@ def sizesOf (c : Value) : M (Nat × Nat) := do
         break
   return (b.1 + 8 * cd.nslots + (if cd.hasDict && b.2 > 0 then 8 else 0), b.2)
 
+/-- Size in CPython of the table of a dict filled item by item, and its number of slots. -/
+def tableSize (d : Dict) : Nat × Nat := Id.run do
+  let n := d.live
+  if n == 0 then return (0, 0)
+  let mut size := 8
+  while size * 2 / 3 < n do
+    let used := size * 2 / 3
+    while size < used * 3 do size := size * 2
+  let index := if size ≤ 128 then 1 else if size ≤ 32768 then 2 else 4
+  let text := d.entries.all fun e => e.k matches .str _ | .unbound
+  return (32 + size * index + size * 2 / 3 * (if text then 16 else 24), size)
 def initObject : BaseIO Unit := do
   regStatic objectT "__new__" fun a kw => do
     let some c := a[0]? | typeError "object.__new__(): not enough arguments"
@@ -706,7 +717,7 @@ def initFuncs : BaseIO Unit := do
     let chk (v o : Value) : M DescData := do
       let d ← dd v
       if !(← isSubclassRaw (← typeOfM o) d.owner) then
-        typeError s!"descriptor '{d.name}' for '{← clsName d.owner}' objects doesn't apply to a '{← typeName o}' object"
+        typeError s!"descriptor '{d.name}' for '{← tpName d.owner}' objects doesn't apply to a '{← typeName o}' object"
       return d
     reg t "__get__" fun a _ => do
       if (a[1]?.getD .none) matches .none then return a[0]!
@@ -714,7 +725,7 @@ def initFuncs : BaseIO Unit := do
     let put (d : DescData) (o x : Value) : M Value := do
       match d.set with
       | some s => s o x; return .none
-      | none => if t.is memberT then attrError "readonly attribute" else attrError s!"attribute '{d.name}' of '{← clsName d.owner}' objects is not writable"
+      | none => if t.is memberT then attrError "readonly attribute" else attrError s!"attribute '{d.name}' of '{← tpName d.owner}' objects is not writable"
     reg t "__set__" fun a _ => do put (← chk a[0]! a[1]!) a[1]! a[2]!
     reg t "__delete__" fun a _ => do put (← chk a[0]! a[1]!) a[1]! .unbound
     reg t "__reduce__" fun a _ => do let d ← dd a[0]!; return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[d.owner, .str d.name]]
@@ -1117,6 +1128,28 @@ partial def stmtPos (s : S) : Array Nat :=
   | _ => #[]
 end
 
+def isAsyncFor : Block → Bool
+  | .mk ss _ _ => match ss[0]? with
+    | some (S.try_ _ #[H.mk _ (some (E.const c)) none _] _ _ _) => c.is (excT "StopAsyncIteration")
+    | _ => false
+/-- Whether a loop is left by a `break` of its body. -/
+partial def hasBreak (b : Block) : Bool := match b with
+  | .mk ss _ _ => ss.any fun
+    | .brk => true
+    | .ite _ a b => hasBreak a || hasBreak b
+    | .loop _ _ e | .for_ _ _ _ _ e => hasBreak e
+    | .with_ _ _ _ b => hasBreak b
+    | .try_ b hs e f _ => hasBreak b || hasBreak e || hasBreak f || hs.any fun (.mk _ _ _ b) => hasBreak b
+    | .match_ _ cs => cs.any fun (.mk _ _ _ b) => hasBreak b
+    | _ => false
+/-- Whether the end of a block is out of reach; CPython drops the code that follows. -/
+partial def neverEnds (b : Block) : Bool := match b with
+  | .mk ss _ _ => ss.any fun
+    | .ret _ | .raise .. | .brk | .cont => true
+    | .ite _ a b => neverEnds a && neverEnds b
+    | .loop (.const v) b _ => (v matches .bool true) && !hasBreak b
+    | .try_ b hs e f _ => neverEnds f || ((neverEnds b || neverEnds e) && hs.all fun (.mk _ _ _ b) => neverEnds b)
+    | _ => false
 mutual
 /-- Lines of a block that begin something, with the constructs around each: statement, branch, and why the
     branch cannot be entered from outside (`""` if it can). -/
@@ -1126,16 +1159,22 @@ partial def jumpLines (b : Block) (up : List (Nat × Nat × String)) : Array (Na
   for h : i in [0:ss.size] do
     if ps[i]! != 0 then out := out.push (ps[i]!, up)
     out := out ++ jumpLinesIn ss[i] i up
+    if neverEnds (.mk #[ss[i]] #[0] false) then break
   return out
 partial def jumpLinesIn (s : S) (i : Nat) (up : List (Nat × Nat × String)) : Array (Nat × List (Nat × Nat × String)) :=
   let sub (k : Nat) (why : String) (b : Block) := jumpLines b ((i, k, why) :: up)
   match s with
-  | .ite _ a b | .loop _ a b => sub 0 "" a ++ sub 1 "" b
+  | .loop _ a b => sub 0 (if isAsyncFor a then "can't jump into the body of a for loop" else "") a ++ sub 1 "" b
+  | .ite _ a b => sub 0 "" a ++ sub 1 "" b
   | .for_ _ _ _ a b => sub 0 "can't jump into the body of a for loop" a ++ sub 1 "" b
   | .with_ _ _ _ b => sub 0 "incompatible stacks" b
   | .try_ b hs e f _ =>
     let no := "can't jump into an 'except' block as there's no exception"
-    sub 0 "" b ++ (hs.mapIdx fun j (.mk p _ _ b) => #[(p, (i, j + 3, no) :: up)] ++ sub (j + 3) no b).flatten ++ sub 1 "" e ++ sub 2 "" f
+    let into := match b with
+      -- `async with`
+      | .mk #[.try_ _ #[.mk _ (some (.const c)) none _] _ _ _] _ _ => if c.is baseExcT then "incompatible stacks" else ""
+      | _ => ""
+    sub 0 into b ++ (hs.mapIdx fun j (.mk p _ _ b) => #[(p, (i, j + 3, no) :: up)] ++ sub (j + 3) no b).flatten ++ sub 1 "" e ++ sub 2 "" f
   | .match_ _ cs => (cs.mapIdx fun j (.mk _ _ _ b) => sub j "" b).flatten
   | _ => #[]
 end
@@ -1187,6 +1226,7 @@ initialize codeUnit : Cell (Value → Nat → M Nat) ← mkCell fun _ _ => pure 
 def posIndex (code : Value) (p : Nat) : M Nat := do (← codeUnit.get) code p
 
 def initCode : BaseIO Unit := do
+  Mon.offsetHook.set fun c p => return 2 * (← posIndex c p)
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
   get "co_name" fun i => .str i.name
   get "co_qualname" fun i => .str i.qual

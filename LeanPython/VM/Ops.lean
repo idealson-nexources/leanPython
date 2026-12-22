@@ -1145,8 +1145,8 @@ partial def reprV (v : Value) : M String := do
   | .func r => return s!"<function {(← rdFunc r).qual} at {addrText v}>"
   | .bi n k r => do
     let nf ← rdFn r
-    if k == 1 || k == 3 then return s!"<method '{n}' of '{← clsName nf.owner}' objects>"
-    if k == 2 then return s!"<slot wrapper '{n}' of '{← clsName nf.owner}' objects>"
+    if k == 1 || k == 3 then return s!"<method '{n}' of '{← tpName nf.owner}' objects>"
+    if k == 2 then return s!"<slot wrapper '{n}' of '{← tpName nf.owner}' objects>"
     if nf.owner matches .cls _ then return s!"<built-in method {n} of type object at {addrText nf.owner}>"
     return s!"<built-in function {n}>"
   | .meth s f =>
@@ -1195,7 +1195,7 @@ partial def reprV (v : Value) : M String := do
   | .mproxy v => return s!"mappingproxy({← reprV v})"
   | .desc m r => do
     let d ← (r.ref DescData).get
-    return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← clsName d.owner}' objects>"
+    return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← tpName d.owner}' objects>"
   | _ => return s!"<{← typeName v} object at {addrText v}>"
 where
   strOf (r : Value) : M String := do

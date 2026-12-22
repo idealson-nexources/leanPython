@@ -218,6 +218,9 @@ def sigCurrent (n : Int) : M USize := do
 /-- `warn_on_full_buffer` of `set_wakeup_fd`. -/
 initialize wakeWarn : Cell Bool ← mkCell true
 
+/-- Signals `faulthandler` reports; the result tells whether their Python handler is called too. -/
+initialize sigWatch : Cell (Std.HashMap Nat (M Bool)) ← mkCell {}
+
 def runSignals : M Unit := do
   if !(← inMain.get) then return
   let bad := (← sigState 8 0).toNat
@@ -226,6 +229,7 @@ def runSignals : M Unit := do
     (← unraisableHook.get) e "Exception ignored when trying to write to the signal wakeup fd" .none
   for i in [1:65] do
     if (← sigState 3 i.toUSize) != 0 then
+      if let some act := (← sigWatch.get)[i]? then if !(← act) then continue
       let h := (← sigHandlers.get)[i]!
       if ← isCallable h then
         let fr ← match ← curFrame.get with | some f => frameObj f | none => pure .none
@@ -322,6 +326,7 @@ def initSignals : BaseIO Unit := do
         (← signalHook.get)
         let old := (← sigHandlers.get)[n.toNat]!
         sigInstall n addr
+        sigWatch.modify (·.erase n.toNat)
         sigHandlers.modify (·.set! n.toNat (if addr ≤ 1 then .int addr.toNat else h))
         return old,
       ← f "getsignal" "signalnum, /" fun a => do let n ← signum a[0]!; return (← sigHandlers.get)[n.toNat]!,

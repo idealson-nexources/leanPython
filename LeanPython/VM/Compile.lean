@@ -1086,14 +1086,15 @@ partial def asyncFor (t : Expr) (it : E) (get : Bool) (body orelse : CM Unit) (p
   let dt ← tmpT done
   let loop ← block do
     let b ← block (emit (.yieldFrom xt (.intr (pk p) .anext #[ie]) false) true)
-    let h ← block do emit (.assign #[dt] (.const (.bool true))); emit .cont
+    let h ← block do emit (.assign #[dt] (.const (.bool true))); emit .brk
     emit (.try_ b #[.mk (pk p) (some (.const (excT "StopAsyncIteration"))) none h] default default false) true
     let (tt, post) ← targetS t
     emit (.assign #[tt] (← expr (nm x)))
     post
     body
   let e ← block orelse
-  emit (.loop (.un 0 .not_ (← expr (nm done))) loop e) true
+  emit (.loop (.const (.bool true)) loop default) true
+  if e.size > 0 then emit (.ite (← expr (nm done)) e default) e.susp
 
 -- ------------------------------------------------------------
 -- Statements

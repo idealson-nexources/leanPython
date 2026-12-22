@@ -175,6 +175,13 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   w := w ++ cf.warnopts
   if cf.bytesWarning > 0 then w := w.push (if cf.bytesWarning > 1 then "error::BytesWarning" else "default::BytesWarning")
   if ← on "PYTHONFAULTHANDLER" then cf := { cf with xopts := if (x "faulthandler").isSome then cf.xopts else cf.xopts.push ("faulthandler", none) }
+  let frames ← match x "tracemalloc" with
+    | some v => pure (some (v.getD "1", "-X tracemalloc=NFRAME"))
+    | none => do pure ((← env "PYTHONTRACEMALLOC").map (·, "PYTHONTRACEMALLOC"))
+  if let some (v, n) := frames then if !v.isEmpty then
+    let some k := v.toNat? | return .error s!"config_init_tracemalloc: {n}: invalid number of frames\nPython runtime state: preinitialized"
+    if k > 65535 then return .error s!"config_init_tracemalloc: {n}: invalid number of frames\nPython runtime state: preinitialized"
+    if k > 0 then IO.eprintln "Warning: tracemalloc is not supported: memory allocations are not traced"
   let _ := exe
   return .ok { cf with warnopts := w }
 
