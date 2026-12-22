@@ -383,7 +383,11 @@ def regV (c : Value) (name : String) (v : Value) : BaseIO Unit := do
     if name == "__del__" then modCls r ({ · with hasDel := true })
 /-- Register a method on a built-in class. -/
 def reg (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
-  regV c name (.bi name (if slotNames.contains name then 2 else 1) (← mkU ({ fn := f, owner := c } : NFn)))
+  let k ← if !slotNames.contains name then pure 1 else do
+    -- methods CPython defines beside the slot (`METH_COEXIST`)
+    let t ← match c with | .cls r => (·.name) <$> rdCls r | _ => pure ""
+    pure (if (name == "__contains__" && ["dict", "set", "frozenset"].contains t) || (name == "__getitem__" && ["dict", "list"].contains t) then 1 else 2)
+  regV c name (.bi name k (← mkU ({ fn := f, owner := c } : NFn)))
 /-- Computed attribute of a built-in class. -/
 def regGet (c : Value) (name : String) (get : Value → M Value) (set : Option (Value → Value → M Unit) := none) (member : Bool := false) : BaseIO Unit := do
   regV c name (.desc member (← mkU ({ name, owner := c, get, set } : DescData)))

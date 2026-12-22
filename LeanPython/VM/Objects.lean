@@ -501,7 +501,15 @@ def initType : BaseIO Unit := do
     put "__type_params__" v x)
   regGet typeT "__text_signature__" fun v => do
     if let .cls r := v then if (← rdCls r).builtin then return sigOf (← docKey v)
-    return (← own "__text_signature__" v).getD .none
+    -- a docstring may begin with a signature
+    match ← own "__doc__" v with
+    | some (.str d) =>
+      let n := (← rdCls (← cr v)).name
+      let sig := (d.splitOn ")\n--\n\n").headD ""
+      if d.startsWith (n ++ "(") && sig.length < d.length && (sig.splitOn "\n\n").length == 1 then
+        return .str (String.ofList (sig.toList.drop n.length) ++ ")")
+      return .none
+    | _ => return .none
   regGet typeT "__flags__" (fun v => do
     let cd ← rdCls (← cr v)
     let mut f : Nat := 0x1000 + (if cd.builtin && !cd.openT then 0x100 else 0x200) + (if cd.final then 0 else 0x400) + (if cd.abstract then 0x100000 else 0) + (cd.seqMap <<< 5)
