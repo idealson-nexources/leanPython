@@ -387,6 +387,8 @@ structure Run where
   isBytes : Bool
   pos : Nat
   endpos : Nat
+  /-- The subject, when it is exactly a `str` or `bytes`: its whole slice is itself. -/
+  whole : Value := .unbound
 def startRun (pv s : Value) (pos : Int := 0) (endpos : Int := 0x7FFFFFFFFFFFFFFF) : M Run := do
   let p ← rdPat pv
   let (subj, isBytes) ← subject s
@@ -395,8 +397,9 @@ def startRun (pv s : Value) (pos : Int := 0) (endpos : Int := 0x7FFFFFFFFFFFFFFF
   let n := subj.size
   let e := (min (max endpos 0) n).toNat
   let i := (min (max pos 0) n).toNat
-  return { p, subj, isBytes, pos := min i e, endpos := e }
-def Run.slice (r : Run) (i j : Nat) : Value := if r.isBytes then .bytes (r.subj.bytes i j) else .str (r.subj.str i j)
+  return { p, subj, isBytes, pos := min i e, endpos := e, whole := if s matches .str _ | .bytes _ then s else .unbound }
+def Run.slice (r : Run) (i j : Nat) : Value :=
+  if i == 0 && j == r.subj.size && !(r.whole matches .unbound) then r.whole else if r.isBytes then .bytes (r.subj.bytes i j) else .str (r.subj.str i j)
 def Run.ctx (r : Run) (all : Bool := false) (advance : Option Nat := none) : Sre.Ctx := { code := r.p.code, s := r.subj, stop := r.endpos, all, advance }
 def Run.mat (r : Run) (pv s : Value) (x : Nat × Nat × Sre.Marks) : BaseIO Value :=
   mkInst matchT ({ pat := pv, string := s, subj := r.subj, isBytes := r.isBytes, pos := r.pos, endpos := r.endpos, start := x.1, stop := x.2.1, marks := x.2.2 } : Mat)
