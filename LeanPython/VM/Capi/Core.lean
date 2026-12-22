@@ -626,6 +626,10 @@ partial def typeC (c : Value) : BaseIO USize := do
   poke (p + Off.ty.tp_base) base
   poke (p + Off.ty.tp_dealloc) (← symAddr "PyLean_dealloc")
   poke (p + Off.ty.tp_free) (← symAddr (if fl &&& 0x4000 != 0 then "PyObject_GC_Del" else "PyObject_Free"))
+  -- C types with this base call them
+  if fl &&& 0x4000 != 0 then
+    poke (p + Off.ty.tp_traverse) (← symAddr "PyLean_noTraverse")
+    poke (p + Off.ty.tp_clear) (← symAddr "PyLean_noClear")
   poke (p + Off.ty.tp_bases) (← toC (.tuple d.bases))
   poke (p + Off.ty.tp_mro) (← toC (.tuple d.mro))
   let ns ← toC (.dict d.ns)
@@ -885,6 +889,10 @@ initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ 
 @[extern c inline "({ lean_object* v_ = (lean_object*)#1; int a_ = v_->m_rc; int b_ = lean_ctor_num_objs(v_) == 1 && !lean_is_scalar(lean_ctor_get(v_, 0)) ? lean_ctor_get(v_, 0)->m_rc : 0; \
   (uint8_t)((a_ == 1 || a_ == -1) && (b_ == 1 || b_ == -1)); })"]
 private opaque alone (w : USize) : BaseIO Bool
+/-- `tp_traverse` and `tp_clear` of built-in types: what they hold is a value of Lean, which the collector visits by itself. -/
+@[export PyLean_noTraverse] def noTraverse (_p _visit _arg : USize) : BaseIO USize := return 0
+@[export PyLean_noClear] def noClear (_p : USize) : BaseIO USize := return 0
+
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p

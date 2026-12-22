@@ -110,7 +110,7 @@ def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : 
       if let .cls lr := l then
         if !isCls c l && (← rdCls lr).builtin then
           match ← lookupMro l "__new__", ← lookupMro c "__new__" with
-          | some x, some y => if !(x.is y) then typeError s!"{cn}.__new__({← clsName a[0]!}) is not safe, use {← clsName l}.__new__()"
+          | some x, some y => if !(x.is y) then if !(← newFromC.modifyGet fun b => (b, false)) then typeError s!"{cn}.__new__({← clsName a[0]!}) is not safe, use {← clsName l}.__new__()"
           | _, _ => pure ()
     -- subclasses with their own `__init__` may take other arguments
     let own ← lookupMro a[0]! "__init__"

@@ -170,7 +170,7 @@ def initObject : BaseIO Unit := do
       if cd.builtin && !cd.openT && cd.bases.size == 1 && isCls cd.bases[0]! objectT && ((← rdDict cd.ns).getStr? "__new__").isNone then
         if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
-      if ld.builtin && own then
+      if ld.builtin && own then if !(← newFromC.modifyGet fun b => (b, false)) then
         typeError s!"object.__new__({cd.fullName}) is not safe, use {ld.fullName}.__new__()"
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then

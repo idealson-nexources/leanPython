@@ -679,7 +679,12 @@ partial def next? (it : Value) : M (Option Value) := do
       return some (.tuple #[.int n, v])
     | .getitem o i =>
       try
-        let v ← (← getitemHook.get) o (.int i)
+        let seq? ← match o with
+          | .obj _ _ (.owned ..) => (← nativeItem.get) o i.toNat
+          | _ => pure none
+        let v ← match seq? with
+          | some v => pure v
+          | none => (← getitemHook.get) o (.int i)
         c.set (.getitem o (i + 1))
         return some v
       catch e =>

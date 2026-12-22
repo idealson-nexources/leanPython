@@ -115,7 +115,7 @@ def kindName (o : USize) : BaseIO String := do
 @[export PyUnicode_Resize] def unicodeResize (at_ n : USize) : BaseIO USize := leaf (0 - 1) do
   if at_ == 0 then badCall
   let o ← peek at_
-  if o == 0 || !(← isText o) || toI n < 0 then badCall
+  if ← pure (o == 0 || toI n < 0) <||> (! ·) <$> isText o then badCall
   let len ← peek (o + Off.ascii.length)
   if n == len then return 0
   let p ← freshStr n (← maxOf o)
@@ -152,7 +152,7 @@ def fromUnits (p n kind : USize) : BaseIO String := do
     while (← peek32 (p + 4 * k)) != 0 do k := k + 1
   return .str (← fromUnits p k 4)
 @[export PyUnicode_AsWideChar] def asWide (o buf size : USize) : BaseIO USize := leaf (0 - 1) do
-  if o == 0 || !(← isText o) then badCall
+  if ← pure (o == 0) <||> (! ·) <$> isText o then badCall
   let (d, k, n) ← strData o
   if buf == 0 then return n + 1
   let m := if size > n then n + 1 else size
@@ -160,7 +160,7 @@ def fromUnits (p n kind : USize) : BaseIO String := do
   return if size > n then n else size
 /-- Memory given to the caller, who frees it with `PyMem_Free`. -/
 @[export PyUnicode_AsWideCharString] def asWideString (o size : USize) : BaseIO USize := leaf 0 do
-  if o == 0 || !(← isText o) then badCall
+  if ← pure (o == 0) <||> (! ·) <$> isText o then badCall
   let (d, k, n) ← strData o
   if size == 0 then
     for i in [0:n.toNat] do if (← rdCh d k i.toUSize) == 0 then valueError "embedded null character"
@@ -211,7 +211,8 @@ def intern (s : String) : BaseIO USize := do
   intern s
 @[export PyUnicode_InternInPlace] def internInPlace (at_ : USize) : BaseIO Unit := do
   let o ← peek at_
-  if o == 0 || (← tyOf o) != (← strTy) then return
+  if o == 0 then return
+  if (← tyOf o) != (← strTy) then return
   match ← (textOnly o).toBaseIO with
   | .ok s =>
     let p ← intern s

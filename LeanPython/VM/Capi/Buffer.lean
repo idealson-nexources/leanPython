@@ -127,7 +127,7 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
 /-- Give back what `fillView` took, `obj` apart. -/
 def dropLoan (v : USize) : BaseIO Unit := do
   let l ← peek (v + buf.internal)
-  if l != 0 && (← peek l) == loanMark then
+  if ← pure (l != 0) <&&> (· == loanMark) <$> peek l then
     poke (v + buf.internal) 0
     let u ← takeU (← peek (l + 8))
     if let some r := (← (u.ref Loan).get).pin then unpinCell r
@@ -187,7 +187,7 @@ def getBuffer (p v : USize) (flags : UInt32) : M Unit := do
   let p ← peek (v + buf.obj)
   if p != 0 then
     let l ← peek (v + buf.internal)
-    if l != 0 && (← peek l) == loanMark then dropLoan v
+    if ← pure (l != 0) <&&> (· == loanMark) <$> peek l then dropLoan v
     else
       let f ← bufSlot p 8
       if f != 0 then discard <| callRaw f p v
@@ -381,7 +381,7 @@ initialize
   if let .cls r := viewT then modCls r ({ · with hasDel := true })
   nativeBuf.set <| some fun v flags => do
     let p ← nativeOf v
-    if p == 0 || (← bufSlot p 0) == 0 then return none
+    if ← pure (p == 0) <||> (· == 0) <$> bufSlot p 0 then return none
     let w ← calloc bufSize
     try getBuffer p w (if flags &&& 1 != 0 then flags.toUInt32 else 0x11C)
     catch e => cfree w; throw e

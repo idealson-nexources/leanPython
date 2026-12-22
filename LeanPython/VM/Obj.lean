@@ -767,6 +767,9 @@ initialize nativeNew : Cell (Value → Value → BaseIO (Option Value)) ← mkCe
 /-- What the type in C memory of a class says of `__flags__`, `__basicsize__`…, for classes with C code in their bases. -/
 initialize nativeAttr : Cell (String → Value → M (Option Value)) ← mkCell fun _ _ => pure none
 
+/-- Item of a sequence of C by its position (`sq_item`), which iteration uses, whatever `__getitem__` does. -/
+initialize nativeItem : Cell (Value → Nat → M (Option Value)) ← mkCell fun _ _ => pure none
+
 /-- Bring the cached flags of a class and its subclasses up to date after a change to `name`. -/
 partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := do
   if name.startsWith "__" then if let some f ← classChanged.get then f (.cls r) name
@@ -782,6 +785,8 @@ where
     modCls r f
     for u in ← subsOf r do go f u
 
+/-- C code calls the `tp_new` of a built-in type for one of its own: `__new__` does not ask then whether this is safe. -/
+initialize newFromC : Cell Bool ← mkCell false
 /-- `tp_name`, which a type made by C code gives with its module. -/
 def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do

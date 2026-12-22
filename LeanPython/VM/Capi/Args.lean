@@ -907,8 +907,16 @@ def buildValue (fmt va : USize) (sized : Bool) : BaseIO USize := do
 @[export Py_VaBuildValue] def vaBuildValue (fmt va : USize) : BaseIO USize := buildValue fmt va false
 @[export PyLean_Py_VaBuildValue_SizeT] def vaBuildValueS (fmt va : USize) : BaseIO USize := buildValue fmt va true
 
-@[export PyLean_VaTuplePack] def tuplePack (n va : USize) : BaseIO USize := obj do
-  return .tuple (← (Array.range n.toNat).mapM fun _ => do fromC (← vaNext va))
+@[export PyLean_VaTuplePack] def tuplePack (n va : USize) : BaseIO USize := do
+  if n == 0 then return ← toC (.tuple #[])
+  -- the items are looked at when somebody needs them: the type of an instance may not be ready yet (NumPy)
+  let p ← newBlock (← tupleTy) (Off.tuple.ob_item + n * 8)
+  poke (p + Off.var.ob_size) n
+  for i in [0:n.toNat] do
+    let x ← vaNext va
+    incRef x
+    poke (p + Off.tuple.ob_item + i.toUSize * 8) x
+  return p
 
 -- What Argument Clinic uses (`_PyArg_...`)
 

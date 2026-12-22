@@ -174,7 +174,7 @@ def unsignedConv (o p : USize) (bits : Nat) (ty : String) : BaseIO USize := api 
   call floatT #[v]
 /-- Value of a float, or of what can become one; `bad` with an exception. -/
 def doubleOf (o : USize) : BaseIO Float := do
-  if o != 0 && (← tyOf o) == (← floatTy) then return ← peekF (o + Off.float.ob_fval)
+  if o != 0 then if (← tyOf o) == (← floatTy) then return ← peekF (o + Off.float.ob_fval)
   match ← (do
     if o == 0 then typeError "bad argument type for built-in operation"
     syncIn

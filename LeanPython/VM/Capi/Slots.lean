@@ -321,7 +321,11 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
     | some o =>
       let some f ← find c "__new__" | typeError s!"cannot create '{← clsName o}' instances"
       let g ← match f with | .func _ | .bi .. => pure f | _ => bind f .unbound c
-      callKw g (#[c] ++ (← tup args)) (← kwOf kw)
+      let (a, k) := (← tup args, ← kwOf kw)
+      newFromC.set true
+      let r ← (callKw g (#[c] ++ a) k).toBaseIO
+      newFromC.set false
+      match r with | .ok r => return r | .error e => throw e
     | none => callKw (← getattr c "__new__") (#[c] ++ (← tup args)) (← kwOf kw)
   | "tp_finalize" => some fun a _ _ _ _ => do
     -- called while an exception may be set: it is kept

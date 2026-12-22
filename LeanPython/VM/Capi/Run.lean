@@ -131,7 +131,7 @@ initialize cHooks : Cell (Array (USize × USize)) ← mkCell #[]
 @[export PyLean_VaAudit] def vaAudit (event fmt va : USize) : BaseIO USize := do
   if !(← audited.get) then return 0
   int0 do
-    let args ← if fmt == 0 || (← peek8 fmt) == 0 then pure #[] else do
+    let args ← if ← pure (fmt == 0) <||> (· == 0) <$> peek8 fmt then pure #[] else do
       let v ← result (← buildValue fmt va false)
       match v.prim with
       | .tuple a => pure a

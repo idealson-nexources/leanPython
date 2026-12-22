@@ -375,7 +375,7 @@ def fill (c : Value) (t : USize) : M Unit := do
       let (g, o) := match slotOff n with | (0, 0) => (0, 0) | x => x
       if g == 0 && o == 0 then continue
       let q ← slotAt t g o
-      if q == 0 || (← peek q) != 0 then continue
+      if ← pure (q == 0) <||> (· != 0) <$> peek q then continue
       if n == "tp_hash" then if ((ns.getStr? "__hash__").map (· matches .none)).getD false then
         poke q (← symAddr "PyObject_HashNotImplemented")
         continue
@@ -480,11 +480,20 @@ initialize nativeNew.set fun c prim => do
   | .error e =>
     (← unraisableHook.get) e "Exception ignored in the creation of an instance of: " c
     return none
+initialize nativeItem.set fun v i => do
+  let p ← nativeOf v
+  if p == 0 then return none
+  let s ← peek ((← tyOf p) + ty.tp_as_sequence)
+  if s == 0 then return none
+  let f ← peek (s + (slotOff "sq_item").2)
+  if f == 0 then return none
+  return some (← withC v fun p => do result (← callC f p i.toUSize) (return "sq_item"))
 initialize nativeAttr.set fun name c => do
   let .cls r := c | return none
   let t ← mirrorGet r.raw
   if t == 0 then return none
-  if !(← isNative t) then return none
+  -- a type that is being made says nothing yet
+  if (← flagsOf t) == 0 || !(← isNative t) then return none
   let num (o : USize) : M (Option Value) := return some (.int (toI (← peek (t + o))))
   match name with
   | "__flags__" => return some (.int ((← flagsOf t) &&& 0xFFFFFFFF).toNat)
