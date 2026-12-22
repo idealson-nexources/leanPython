@@ -59,6 +59,13 @@ def sigDigits (num den n : Nat) : Nat × Int :=
 /-- Correctly rounded `num/den` as a float. -/
 def ratToFloat (neg : Bool) (num den : Nat) : Float :=
   if num == 0 then (if neg then -0.0 else 0.0) else Id.run do
+  -- a conversion or a division of numbers that floats hold exactly is rounded correctly
+  if den == 1 && num < 0x10000000000000000 then
+    let f := (UInt64.ofNat num).toFloat
+    return if neg then -f else f
+  if num < 0x20000000000000 && den < 0x20000000000000 then
+    let f := (UInt64.ofNat num).toFloat / (UInt64.ofNat den).toFloat
+    return if neg then -f else f
   let sign : UInt64 := if neg then 0x8000000000000000 else 0
   let mut e : Int := (Nat.log2 num : Int) - Nat.log2 den - 52
   let scaled (e : Int) : Nat × Nat := if e ≥ 0 then (num, den <<< e.toNat) else (num <<< (-e).toNat, den)
@@ -77,25 +84,20 @@ def ratToFloat (neg : Bool) (num den : Nat) : Float :=
 
 def intToFloat (n : Int) : Float := ratToFloat (n < 0) n.natAbs 1
 
-/-- Shortest digits that read back as `f` (f finite, positive). -/
-def shortest (f : Float) : Nat × Nat × Int := Id.run do
-  let (num, den) := floatRatio f
-  for n in (if f < 1e-290 then List.range' 1 17 else [15, 16, 17]) do
-    let (q, e) := sigDigits num den n
-    let s := e - n + 1
-    let good (q : Nat) : Bool :=
-      (if s ≥ 0 then ratToFloat false (q * 10 ^ s.toNat) 1 else ratToFloat false q (10 ^ (-s).toNat)).toBits == f.toBits
-    -- above a power of two the neighbours are twice as far as below
-    let up := !good q && good (q + 1)
-    if up || good q then
-      let mut q := if up then q + 1 else q
-      if q == 10 ^ n then return (1, 1, e + 1)
-      let mut n := n
-      while n > 1 && q % 10 == 0 do
-        q := q / 10
-        n := n - 1
-      return (q, n, e)
-  return (0, 1, 0)
+/-- The C library prints and reads numbers exactly; its "C" locale is asked for, whatever `setlocale` has chosen. -/
+@[extern c inline "({ extern int snprintf(char*, size_t, const char*, ...); extern double strtod_l(const char*, char**, void*); extern void* newlocale(int, const char*, void*); \
+  static void* loc_; if (!loc_) loc_ = newlocale(0x1fbf, \"C\", (void*)0); double f_ = #1; char b_[48], t_[48]; uint64_t q_ = 0, w_; __builtin_memcpy(&w_, &f_, 8); int two_ = !(w_ << 12); /* the floats below a power of two are nearer than those above */  long e_ = 0; unsigned n_ = 0; \
+  for (int p_ = f_ < 1e-290 ? 1 : 15; p_ <= 17; p_++) { snprintf(b_, 48, \"%.*e\", p_ - 1, f_); int i_ = 0, j_ = 0; q_ = 0; n_ = p_; \
+    for (; b_[i_] && b_[i_] != 'e'; i_++) { if (b_[i_] >= '0' && b_[i_] <= '9') { q_ = q_ * 10 + (b_[i_] - '0'); t_[j_++] = b_[i_]; } else if (j_ == 1 && t_[j_ - 1] != '.') t_[j_++] = '.'; } \
+    int k_ = i_; while ((t_[j_++] = b_[k_++])) {} e_ = 0; int g_ = b_[i_ + 1] == '-'; for (k_ = i_ + 2; b_[k_]; k_++) e_ = e_ * 10 + (b_[k_] - '0'); if (g_) e_ = -e_; \
+    if (strtod_l(t_, (char**)0, loc_) == f_) break; \
+    if (two_) { snprintf(t_, 48, \"%llue%ld\", (unsigned long long)q_ + 1, e_ - p_ + 1); if (strtod_l(t_, (char**)0, loc_) == f_) { q_++; uint64_t l_ = 1; for (int g2_ = 0; g2_ < p_; g2_++) l_ *= 10; if (q_ == l_) { q_ /= 10; e_++; } break; } } } \
+  while (n_ > 1 && q_ % 10 == 0) { q_ /= 10; n_--; } \
+  lean_object* r_ = lean_alloc_ctor(0, 2, 0); lean_object* s_ = lean_alloc_ctor(0, 2, 0); lean_ctor_set(s_, 0, lean_unsigned_to_nat(n_)); lean_ctor_set(s_, 1, lean_int64_to_int(e_)); \
+  lean_ctor_set(r_, 0, lean_uint64_to_nat(q_)); lean_ctor_set(r_, 1, s_); r_; })"]
+private opaque shortestPrim (f : Float) : Nat × Nat × Int
+/-- Shortest digits that read back as `f` (f finite, positive): digits, how many, exponent of the first. -/
+@[noinline] def shortest (f : Float) : Nat × Nat × Int := shortestPrim f
 
 def rep (c : Char) (n : Nat) : String := "".pushn c n
 
@@ -271,6 +273,13 @@ def floatPrefix (l : List Char) : Option (Float × List Char) := do
   if e + nd < -400 then return (sg 0.0, r)
   return (if e ≥ 0 then ratToFloat neg (m * 10 ^ e.toNat) 1 else ratToFloat neg m (10 ^ (-e).toNat), r)
 
+/-- Value of a text made of digits, `.`, `e` and signs alone; NaN for any other. -/
+@[extern c inline "({ extern double strtod_l(const char*, char**, void*); extern void* newlocale(int, const char*, void*); static void* loc_; if (!loc_) loc_ = newlocale(0x1fbf, \"C\", (void*)0); \
+  const char* c_ = lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = 0; \
+  while (i_ < n_ && ((c_[i_] >= '0' && c_[i_] <= '9') || c_[i_] == '.' || c_[i_] == 'e' || c_[i_] == 'E' || c_[i_] == '+' || c_[i_] == '-')) i_++; \
+  double r_ = __builtin_nan(\"\"); if (n_ && i_ == n_) { char* e_; double x_ = strtod_l(c_, &e_, loc_); if (e_ == c_ + n_) r_ = x_; } r_; })"]
+opaque plainFloat (s : @& String) : Float
+
 /-- Underscores only stand between digits; the text without them. -/
 def dropUnderscores (l : List Char) : Option (List Char) :=
   let rec go (prev : Char) : List Char → List Char → Option (List Char)
@@ -280,6 +289,8 @@ def dropUnderscores (l : List Char) : Option (List Char) :=
   if l.contains '_' then go ' ' l [] else some l
 
 def parseFloat? (s : String) : Option Float := do
+  let f := plainFloat s
+  if !f.isNaN then return f
   let l ← dropUnderscores ((stripBy isSpace s).toList.map asciiDigit)
   match ← floatPrefix l with
   | (f, []) => some f
