@@ -775,8 +775,41 @@ def takeC (p : USize) : M Value := do
   decRef p
   return v
 
+-- The exception being handled: `curExc` in Lean, `exc_info` of the thread in C (whose functions, and Cython's code, write there).
+/-- Reference that `curExc` was last given for, or given as. -/
+initialize handledP : Cell USize ← mkCell 0
+/-- Topmost exception of `exc_info`, borrowed, or 0. -/
+def handledAt : BaseIO USize := do go (← peek ((← tstate.get) + Off.ts.exc_info)) 1000
+where
+  go (item : USize) : Nat → BaseIO USize
+  | 0 => return 0
+  | n + 1 => do
+    let p ← peek item
+    if p != 0 && p != noneC then return p
+    let prev ← peek (item + 8)
+    if prev == 0 then return 0 else go prev n
+def handledIn : M Unit := do
+  let p ← handledAt
+  if p != (← handledP.get) then
+    handledP.set p
+    curExc.set (← if p == 0 then pure .none else fromC p)
+def handledOut : BaseIO Unit := do
+  let e ← curExc.get
+  let old ← handledP.get
+  let key ← keyOf e
+  if old == 0 then if key == 0 then return
+  if old != 0 && key != 0 then if (← mirrorGet key) == old || (← nativeOf e) == old then return
+  let at_ ← peek ((← tstate.get) + Off.ts.exc_info)
+  let p ← if key == 0 then pure 0 else toC e
+  let was ← peek at_
+  poke at_ p
+  handledP.set (← handledAt)
+  if was != 0 then lateRefs.modify (·.push was)
+
 /-- Before Lean runs: what C wrote into lists. -/
-partial def syncIn : M Unit := do go (← walkIn (← syncHead.get))
+partial def syncIn : M Unit := do
+  go (← walkIn (← syncHead.get))
+  handledIn
 where
   go (n : USize) : M Unit := do
     if n != 0 then
@@ -791,6 +824,7 @@ where
 /-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
 partial def syncOut : BaseIO Unit := do
   go (← walkOut (← syncHead.get))
+  handledOut
   let late ← lateRefs.get
   if late.size > 0 then
     lateRefs.set #[]

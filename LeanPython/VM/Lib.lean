@@ -46,6 +46,7 @@ import LeanPython.VM.Bytecode.CodeType
 import LeanPython.VM.Bytecode.TestApi
 import LeanPython.VM.Capi.Module
 import LeanPython.VM.Capi.Small
+import LeanPython.VM.Capi.Import
 import PythonLib
 set_option autoImplicit false
 

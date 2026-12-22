@@ -1,0 +1,135 @@
+/- C API: imports (`Python/import.c`) and `marshal` (`Python/marshal.c`). -/
+import LeanPython.VM.Capi.Module
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek)
+
+initialize modulesP : Cell USize ← mkCell 0
+/-- Borrowed reference to a module of `sys.modules`, kept by the mirror of the dict. -/
+def lendModule (name : String) (v : Value) : M USize := do
+  let d ← modulesDict
+  lend d (hashStr name) v
+where
+  modulesDict : M USize := do
+    let old ← modulesP.get
+    if old != 0 then return old
+    let p ← toC (.dict sysModules)
+    modulesP.set p
+    return p
+
+@[export PyImport_GetModuleDict] def importModuleDict : BaseIO USize := api 0 lendModule.modulesDict
+def addModule (name : String) : M Value := do
+  if let some m := (← rdDict sysModules).getStr? name then if (← typeOfM m).is moduleT || (m.prim matches .module _) then return m
+  let m ← freshModule (.str name)
+  modDict sysModules (·.setStr name m)
+  return m
+@[export PyImport_AddModuleObject] def importAddObject (name : USize) : BaseIO USize := api 0 do
+  let .str n := (← fromC name).prim | typeError "module name must be a string"
+  lendModule n (← addModule n)
+@[export PyImport_AddModule] def importAdd (name : USize) : BaseIO USize := api 0 do
+  let n ← cstr name
+  lendModule n (← addModule n)
+@[export PyImport_GetModule] def importGet (name : USize) : BaseIO USize := api 0 do
+  match ← dictGet? (← rdDict sysModules) (← fromC name) with
+  | some .none | none => return 0
+  | some m => toC m
+
+/-- `PyImport_Import`: through `__import__`, then the module itself. -/
+def importC (name : Value) : M Value := do
+  let some f := (← rdDict builtinsD).getStr? "__import__" | raise "ImportError" "__import__ not found"
+  let g ← mkDict .empty
+  discard <| call f #[name, g, g, ← mkList #[], .int 0]
+  match ← dictGet? (← rdDict sysModules) name with
+  | some m => return m
+  | none => keyError name
+@[export PyImport_Import] def importImport (name : USize) : BaseIO USize := obj do importC (← fromC name)
+@[export PyImport_ImportModule] def importName (name : USize) : BaseIO USize := obj do importC (← utf8At name)
+@[export PyImport_ImportModuleNoBlock] def importNoBlock (name : USize) : BaseIO USize := importName name
+@[export PyImport_ImportModuleLevelObject] def importLevel (name globals locals fromlist : USize) (level : UInt32) : BaseIO USize := obj do
+  if name == 0 then valueError "Empty module name"
+  let some f := (← rdDict builtinsD).getStr? "__import__" | raise "ImportError" "__import__ not found"
+  let opt (p : USize) : M Value := if p == 0 then pure .none else fromC p
+  call f #[← fromC name, ← opt globals, ← opt locals, ← opt fromlist, .int level.toInt32.toInt]
+@[export PyImport_ImportModuleLevel] def importLevelName (name globals locals fromlist : USize) (level : UInt32) : BaseIO USize := do
+  let n ← obj (utf8At name)
+  if n == 0 then return 0
+  let r ← importLevel n globals locals fromlist level
+  decRef n
+  return r
+@[export PyImport_ReloadModule] def importReload (m : USize) : BaseIO USize := obj do
+  callMeth (← importModule "importlib") "reload" #[← fromC m]
+@[export PyLean_PyImport_GetModuleAttr] def importAttr (m a : USize) : BaseIO USize := obj do
+  let .str a := (← fromC a).prim | badArgument
+  getattr (← importC (← fromC m)) a
+@[export PyLean_PyImport_GetModuleAttrString] def importAttrName (m a : USize) : BaseIO USize := obj do
+  getattr (← importC (← utf8At m)) (← cstr a)
+
+/-- `PyImport_ExecCodeModuleObject` -/
+def execCode (name : String) (co path cpath : Value) : M Value := do
+  let .module d := (← addModule name).prim | raise "TypeError" s!"{strRepr name} is not a module"
+  if ((← rdDict d).getStr? "__builtins__").isNone then modDict d (·.setStr "__builtins__" (.dict builtinsD))
+  let path ← if path matches .none then getattr co "co_filename" else pure path
+  discard <| callMeth (← importModule "_frozen_importlib_external") "_fix_up_module" #[.dict d, .str name, path, cpath]
+  try discard <| call (← getattr (.module builtinsD) "exec") #[co, .dict d]
+  catch e =>
+    modDict sysModules (·.eraseStr name)
+    throw e
+  match (← rdDict sysModules).getStr? name with
+  | some m => return m
+  | none => raise "ImportError" s!"Loaded module {strRepr name} not found in sys.modules"
+private def optName (p : USize) : BaseIO Value := if p == 0 then pure .none else return .str (← cstr p)
+@[export PyImport_ExecCodeModule] def importExec (name co : USize) : BaseIO USize := obj do execCode (← cstr name) (← fromC co) .none .none
+@[export PyImport_ExecCodeModuleEx] def importExecEx (name co path : USize) : BaseIO USize := obj do
+  execCode (← cstr name) (← fromC co) (← optName path) .none
+@[export PyImport_ExecCodeModuleWithPathnames] def importExecPaths (name co path cpath : USize) : BaseIO USize := obj do
+  let c ← optName cpath
+  let mut p ← optName path
+  if (p matches .none) && !(c matches .none) then
+    p ← try callMeth (← importModule "_frozen_importlib_external") "_get_sourcefile" #[c] catch _ => pure .none
+  execCode (← cstr name) (← fromC co) p c
+@[export PyImport_ExecCodeModuleObject] def importExecObject (name co path cpath : USize) : BaseIO USize := obj do
+  let .str n := (← fromC name).prim | badArgument
+  let opt (p : USize) : M Value := if p == 0 then pure .none else fromC p
+  execCode n (← fromC co) (← opt path) (← opt cpath)
+@[export PyImport_GetImporter] def importImporter (path : USize) : BaseIO USize := obj do
+  callMeth (← importModule "pkgutil") "get_importer" #[← fromC path]
+@[export PyImport_GetMagicNumber] def importMagic : BaseIO USize := return 0x0A0D0DCB
+initialize magicTag : USize ← cdup "cpython-312"
+@[export PyImport_GetMagicTag] def importMagicTag : BaseIO USize := return magicTag
+@[export PyImport_ImportFrozenModuleObject] def importFrozen (name : USize) : BaseIO USize := api (0 - 1) do
+  let r ← callMeth (← importModule "_imp") "init_frozen" #[← fromC name]
+  return if r matches .none then 0 else 1
+@[export PyImport_ImportFrozenModule] def importFrozenName (name : USize) : BaseIO USize := do
+  let n ← obj (utf8At name)
+  if n == 0 then return 0 - 1
+  let r ← importFrozen n
+  decRef n
+  return r
+
+/-- Add a module written in C to those built in: its entry point runs at its import. -/
+def addInit (name : String) (f : USize) : BaseIO Unit := do
+  natives.modify fun m => m.insert name do
+    start
+    let spec ← callMeth (← importModule "_frozen_importlib") "ModuleSpec" #[.str name, .none]
+    let p ← loadDynamic spec name name (some f)
+    let d ← peek (p + modDefAt)
+    if d != 0 then if (← peek (d + Off.mdef.m_slots)) != 0 then execDef p d
+    let .module u := (← takeC p).prim | return .empty
+    rdDict u
+@[export PyImport_AppendInittab] def importInittab (name f : USize) : BaseIO USize := do
+  addInit (← cstr name) f
+  return 0
+@[export PyImport_ExtendInittab] partial def importExtend (tab : USize) : BaseIO USize := do
+  let n ← peek tab
+  if n == 0 then return 0
+  addInit (← cstr n) (← peek (tab + 8))
+  importExtend (tab + 16)
+
+@[export PyMarshal_ReadObjectFromString] def marshalRead (p n : USize) : BaseIO USize := obj do mloadBytes (← getBytes p n)
+@[export PyMarshal_WriteObjectToString] def marshalWrite (o : USize) (version : UInt32) : BaseIO USize := obj do
+  return .bytes (← mdump { version := version.toNat } (← fromC o)).out
+
+underscored importNames "_PyImport_GetModuleAttr _PyImport_GetModuleAttrString"
+
+end LeanPython.VM.Capi

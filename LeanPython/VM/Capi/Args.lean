@@ -8,7 +8,8 @@ set_option autoImplicit false
 namespace LeanPython.VM.Capi
 open Ffi (peek peek32 poke32 peek8 poke8 toI usz)
 
--- `va name, n, target`: `name` takes `n` fixed arguments, `target` the same and the address of a `va_list` (x86-64 System V).
+-- `vastub name, off, reg, target`: `name` takes `off / 8` fixed arguments, `target` the same and then, in `reg`, the address of a `va_list`
+-- (x86-64 System V); it also stands on the stack for a function with six of them (then `reg` is `rax`).
 @[extern c inline "({ __asm__(\".pushsection .text\\n.ifndef PyArg_ParseTuple\\n\
 .macro vastub name, off, reg, target\\n.globl \\\\name\\n.type \\\\name, @function\\n.balign 16\\n\\\\name:\\n.cfi_startproc\\n\
 subq $216, %rsp\\n.cfi_adjust_cfa_offset 216\\n\
@@ -17,7 +18,7 @@ testb %al, %al\\nje 1f\\n\
 movaps %xmm0, 80(%rsp)\\nmovaps %xmm1, 96(%rsp)\\nmovaps %xmm2, 112(%rsp)\\nmovaps %xmm3, 128(%rsp)\\n\
 movaps %xmm4, 144(%rsp)\\nmovaps %xmm5, 160(%rsp)\\nmovaps %xmm6, 176(%rsp)\\nmovaps %xmm7, 192(%rsp)\\n1:\\n\
 movl $\\\\off, 8(%rsp)\\nmovl $48, 12(%rsp)\\nleaq 224(%rsp), %rax\\nmovq %rax, 16(%rsp)\\nleaq 32(%rsp), %rax\\nmovq %rax, 24(%rsp)\\n\
-leaq 8(%rsp), %\\\\reg\\ncall \\\\target@PLT\\naddq $216, %rsp\\n.cfi_adjust_cfa_offset -216\\nret\\n.cfi_endproc\\n.size \\\\name, .-\\\\name\\n.endm\\n\
+leaq 8(%rsp), %\\\\reg\\nsubq $16, %rsp\\nmovq %rax, (%rsp)\\ncall \\\\target@PLT\\naddq $232, %rsp\\n.cfi_adjust_cfa_offset -216\\nret\\n.cfi_endproc\\n.size \\\\name, .-\\\\name\\n.endm\\n\
 vastub PyArg_ParseTuple, 16, rdx, PyArg_VaParse\\n\
 vastub _PyArg_ParseTuple_SizeT, 16, rdx, _PyArg_VaParse_SizeT\\n\
 vastub PyArg_Parse, 16, rdx, PyLean_VaParseOld\\n\
@@ -41,6 +42,16 @@ vastub PyObject_CallFunctionObjArgs, 8, rsi, PyLean_VaCallFunctionObjArgs\\n\
 vastub PyObject_CallMethodObjArgs, 16, rdx, PyLean_VaCallMethodObjArgs\\n\
 vastub _PyObject_CallMethodIdObjArgs, 16, rdx, PyLean_VaCallMethodIdObjArgs\\n\
 vastub PyBytes_FromFormat, 8, rsi, PyBytes_FromFormatV\\n\
+vastub PyErr_WarnFormat, 24, rcx, PyLean_VaWarnFormat\\n\
+vastub PyErr_ResourceWarning, 24, rcx, PyLean_VaResourceWarning\\n\
+vastub PyErr_WarnExplicitFormat, 48, rax, PyLean_VaWarnExplicitFormat\\n\
+vastub _PyArg_UnpackStack, 40, r9, PyLean_VaUnpackStack\\n\
+vastub _PyArg_ParseStack, 24, rcx, PyLean_VaParseStack\\n\
+vastub _PyArg_ParseStack_SizeT, 24, rcx, PyLean_VaParseStack\\n\
+vastub _PyArg_ParseStackAndKeywords, 32, r8, PyLean_VaParseStackKw\\n\
+vastub _PyArg_ParseStackAndKeywords_SizeT, 32, r8, PyLean_VaParseStackKw\\n\
+vastub _PyArg_ParseTupleAndKeywordsFast, 24, rcx, PyLean_VaParseTupleKwFast\\n\
+vastub _PyArg_ParseTupleAndKeywordsFast_SizeT, 24, rcx, PyLean_VaParseTupleKwFast\\n\
 .purgem vastub\\n.endif\\n.popsection\\n\"); lean_box(0); })"]
 private opaque variadicPrim (u : Unit) : BaseIO Unit
 @[noinline] private def defineVariadic : BaseIO Unit := variadicPrim ()
@@ -683,8 +694,24 @@ private opaque quickPrim (args fmt va : USize) (sized : Bool) : BaseIO USize
 @[export PyLean_VaParseOld] def argVaParseOld (p fmt va : USize) : BaseIO USize := api 0 do withParse fmt va false fun s => parseArgs s (some p) #[]
 @[export PyLean_VaParseOld_SizeT] def argVaParseOldS (p fmt va : USize) : BaseIO USize := api 0 do withParse fmt va true fun s => parseArgs s (some p) #[]
 
+/-- Keyword arguments, wherever they come from: number, borrowed reference by name (or 0), names. -/
+structure KwArgs where
+  count : Nat := 0
+  get : String → M USize := fun _ => return 0
+  names : M (Array Value) := return #[]
+def dictKw (kwargs : USize) : M KwArgs := do
+  if kwargs == 0 then return {}
+  let .dict r := (← fromC kwargs).prim | raise "SystemError" "bad argument to internal function"
+  let d ← rdDict r
+  return { count := d.live, get := fun s => do match d.getStr? s with | some v => lend kwargs (hashStr s) v | none => return 0, names := return d.keys }
+def unexpectedKw (kw : KwArgs) (keys : Array String) (fn : String) : M Unit := do
+  for k in ← kw.names do
+    let .str n := k.prim | typeError "keywords must be strings"
+    if !keys.contains n then typeError s!"'{n}' is an invalid keyword argument for {fn}"
+  typeError s!"invalid keyword argument for {fn}"
+
 /-- `vgetargskeywords` -/
-partial def parseKw (s : Parse) (args kwargs names : USize) : M Unit := do
+partial def parseKw (s : Parse) (args : Array USize) (kw : KwArgs) (names : USize) : M Unit := do
   let (fname, custom) := formatEnd s.fmt
   let fn := match fname with | some n => cut n 200 ++ "()" | none => "function"
   let mut keys := #[]
@@ -696,9 +723,8 @@ partial def parseKw (s : Parse) (args kwargs names : USize) : M Unit := do
   while keys[pos]? == some "" do pos := pos + 1
   if (keys.extract pos keys.size).contains "" then raise "SystemError" "Empty keyword parameter name"
   let len := keys.size
-  let kw ← if kwargs == 0 then pure Dict.empty else match (← fromC kwargs).prim with | .dict r => rdDict r | _ => raise "SystemError" "bad argument to internal function"
-  let nargs ← tupleLen args
-  let mut nkw := kw.live
+  let nargs := args.size
+  let mut nkw := kw.count
   let s' (n : Nat) := if n == 1 then "" else "s"
   if nargs + nkw > len then
     typeError s!"{fn} takes at most {len} {if nargs == 0 then "keyword " else ""}argument{s' len} ({nargs + nkw} given)"
@@ -723,11 +749,10 @@ partial def parseKw (s : Parse) (args kwargs names : USize) : M Unit := do
         typeError s!"{fn} takes {if min.isSome then "at most" else "exactly"} {i} positional argument{s' i} ({nargs} given)"
     if ['\x00', ':', ';'].contains (← s.cur) then raise "SystemError" s!"More keyword list entries ({len}) than format specifiers ({i})"
     if !skip then
-      let arg ← if i < nargs then tupleItem args i
-        else if nkw > 0 && i ≥ pos then match kw.getStr? keys[i]! with
-          | some v => nkw := nkw - 1; lend kwargs (hashStr keys[i]!) v
-          | none => pure 0
+      let arg ← if h : i < args.size then pure args[i]
+        else if nkw > 0 && i ≥ pos then kw.get keys[i]!
         else pure 0
+      if arg != 0 && i ≥ nargs then nkw := nkw - 1
       if arg != 0 then
         if let some m ← convItem s arg then convError s (i + 1) m fname custom
         i := i + 1
@@ -745,17 +770,14 @@ partial def parseKw (s : Parse) (args kwargs names : USize) : M Unit := do
     raise "SystemError" s!"more argument specifiers than keyword list entries (remaining format:'{Ffi.fsDecode (s.fmt.extract (← s.pos.get) s.fmt.size)}')"
   if nkw > 0 then
     for j in [pos:nargs] do
-      if (kw.getStr? keys[j]!).isSome then typeError s!"argument for {fn} given by name ('{keys[j]!}') and position ({j + 1})"
-    let fn := if fname.isSome then fn else "this function"
-    for k in kw.keys do
-      let .str n := k.prim | typeError "keywords must be strings"
-      if !(keys.extract pos len).contains n then typeError s!"'{n}' is an invalid keyword argument for {fn}"
-    typeError s!"invalid keyword argument for {fn}"
+      if (← kw.get keys[j]!) != 0 then typeError s!"argument for {fn} given by name ('{keys[j]!}') and position ({j + 1})"
+    unexpectedKw kw (keys.extract pos len) (if fname.isSome then fn else "this function")
 
 def parseTupleKw (args kwargs fmt names va : USize) (sized : Bool) : BaseIO USize := api 0 do
   let ok ← if args == 0 || fmt == 0 || names == 0 then pure false else isTuple args
   if !ok then raise "SystemError" "bad argument to internal function"
-  withParse fmt va sized fun s => parseKw s args kwargs names
+  withParse fmt va sized fun s => do
+    parseKw s (← (Array.range (← tupleLen args)).mapM (tupleItem args ·)) (← dictKw kwargs) names
 @[export PyArg_VaParseTupleAndKeywords] def argVaKw (args kwargs fmt names va : USize) : BaseIO USize := do
   if kwargs == 0 then if (← quickParse args fmt va false) == 1 then return 1
   parseTupleKw args kwargs fmt names va false
@@ -887,6 +909,110 @@ def buildValue (fmt va : USize) (sized : Bool) : BaseIO USize := do
 @[export PyLean_VaTuplePack] def tuplePack (n va : USize) : BaseIO USize := obj do
   return .tuple (← (Array.range n.toNat).mapM fun _ => do fromC (← vaNext va))
 
-underscored argsNames "_PyArg_VaParse_SizeT _PyArg_VaParseTupleAndKeywords_SizeT _Py_VaBuildValue_SizeT"
+-- What Argument Clinic uses (`_PyArg_...`)
+
+@[export PyLean_PyArg_BadArgument] def argBad (fname display expected p : USize) : BaseIO Unit := do
+  discard <| leaf 0 do typeError s!"{cut (← cstr fname) 200}() {cut (← cstr display) 200} must be {cut (← cstr expected) 50}, not {cut (← nameOf p) 50}"
+def checkCount (name : USize) (n min max : Nat) : M Unit := do
+  let fn ← if name == 0 then pure "unpacked tuple should have " else pure ((← cstr name) ++ " expected ")
+  let bad (how : String) (k : Nat) : M Unit := typeError
+    s!"{fn}{if min == max then "" else how}{k} {if name == 0 then "element" else "argument"}{if k == 1 then "" else "s"}, {if name == 0 then "but has" else "got"} {n}"
+  if n < min then bad "at least " min
+  if n > max then bad "at most " max
+@[export PyLean_PyArg_CheckPositional] def argCheckPositional (name n min max : USize) : BaseIO USize := leaf 0 do
+  checkCount name n.toNat min.toNat max.toNat
+  return 1
+@[export PyLean_VaUnpackStack] def argUnpackStack (args n name min max va : USize) : BaseIO USize := leaf 0 do
+  checkCount name n.toNat min.toNat max.toNat
+  for i in [0:n.toNat] do poke (← vaNext va) (← peek (args + i.toUSize * 8))
+  return 1
+@[export PyLean_PyArg_NoKeywords] def argNoKeywords (name kw : USize) : BaseIO USize := api 0 do
+  if kw == 0 then return 1
+  let .dict r ← fromC kw | raise "SystemError" "bad argument to internal function"
+  if (← rdDict r).live == 0 then return 1
+  typeError s!"{cut (← cstr name) 200}() takes no keyword arguments"
+@[export PyLean_PyArg_NoPositional] def argNoPositional (name args : USize) : BaseIO USize := leaf 0 do
+  if args == 0 then return 1
+  if !(← isTuple args) then raise "SystemError" "bad argument to internal function"
+  if (← tupleLen args) == 0 then return 1
+  typeError s!"{cut (← cstr name) 200}() takes no positional arguments"
+@[export PyLean_PyArg_NoKwnames] def argNoKwnames (name names : USize) : BaseIO USize := leaf 0 do
+  if names == 0 then return 1
+  if (← tupleLen names) == 0 then return 1
+  typeError s!"{← cstr name}() takes no keyword arguments"
+
+def readStack (args n : USize) : BaseIO (Array USize) := (Array.range n.toNat).mapM fun i => peek (args + i.toUSize * 8)
+def stackKw (args n names : USize) : M KwArgs := do
+  if names == 0 then return {}
+  let k ← tupleLen names
+  let ns ← (Array.range k).mapM fun i => do fromC (← tupleItem names i)
+  let vs ← readStack (args + n * 8) k.toUSize
+  return { count := k, get := fun s => return match ns.findIdx? (fun v => match v.prim with | .str x => x == s | _ => false) with | some i => vs[i]! | none => 0, names := pure ns }
+@[export PyLean_VaParseStack] def argParseStack (args n fmt va : USize) : BaseIO USize := api 0 do
+  withParse fmt va true fun s => do parseArgs s none (← readStack args n)
+/-- With a `_PyArg_Parser`, whose names are in an array and whose format may be missing. -/
+def parserKeys (parser : USize) : M (Array String × Nat) := do
+  let names ← peek (parser + Off.parser.keywords)
+  let mut keys := #[]
+  repeat
+    let q ← peek (names + keys.usize * 8)
+    if q == 0 then break
+    keys := keys.push (← cstr q)
+  let mut pos := 0
+  while keys[pos]? == some "" do pos := pos + 1
+  return (keys, pos)
+@[export PyLean_VaParseStackKw] def argParseStackKw (args n kwnames parser va : USize) : BaseIO USize := api 0 do
+  withParse (← peek (parser + Off.parser.format)) va true fun s => do
+    parseKw s (← readStack args n) (← stackKw args n kwnames) (← peek (parser + Off.parser.keywords))
+@[export PyLean_VaParseTupleKwFast] def argParseTupleKwFast (args kwargs parser va : USize) : BaseIO USize := api 0 do
+  withParse (← peek (parser + Off.parser.format)) va true fun s => do
+    parseKw s (← (Array.range (← tupleLen args)).mapM (tupleItem args ·)) (← dictKw kwargs) (← peek (parser + Off.parser.keywords))
+
+@[export PyLean_PyArg_UnpackKeywords] def argUnpackKeywords (args0 n0 kwargs kwnames parser : USize) (minpos maxpos minkw : UInt32) (buf : USize) : BaseIO USize := api 0 do
+  if parser == 0 then raise "SystemError" "bad argument to internal function"
+  let args := if args0 == 0 && n0 == 0 then buf else args0
+  let n := n0.toNat
+  let (minpos, maxpos, minkw) := (minpos.toNat, maxpos.toNat, minkw.toNat)
+  let limit := if minkw > 0 then maxpos + minkw else minpos
+  let kw ← if kwargs != 0 then dictKw kwargs else stackKw args n0 kwnames
+  if kw.count == 0 && minkw == 0 && minpos ≤ n && n ≤ maxpos then return args
+  let (keys, pos) ← parserKeys parser
+  let f ← peek (parser + Off.parser.fname)
+  let format ← peek (parser + Off.parser.format)
+  let name ← if f != 0 then pure (some (← cstr f)) else if format == 0 then pure none else pure (formatEnd (← getBytes format (← strlen format))).1
+  let fn := match name with | some s => cut s 200 ++ "()" | none => "function"
+  let s' (k : Nat) := if k == 1 then "" else "s"
+  if n + kw.count > keys.size then
+    typeError s!"{fn} takes at most {keys.size} {if n == 0 then "keyword " else ""}argument{s' keys.size} ({n + kw.count} given)"
+  if n > maxpos then
+    if maxpos == 0 then typeError s!"{fn} takes no positional arguments"
+    typeError s!"{fn} takes {if minpos < maxpos then "at most" else "exactly"} {maxpos} positional argument{s' maxpos} ({n} given)"
+  let minonly := Nat.min pos minpos
+  if n < minonly then typeError s!"{fn} takes {if minonly < maxpos then "at least" else "exactly"} {minonly} positional argument{s' minonly} ({n} given)"
+  memcpy buf args (n0 * 8)
+  let mut left := kw.count
+  for i in [max n pos : keys.size] do
+    if left == 0 && i ≥ limit then break
+    let p ← if left > 0 then kw.get keys[i]! else pure 0
+    poke (buf + i.toUSize * 8) p
+    if p != 0 then left := left - 1
+    else if i < minpos || (maxpos ≤ i && i < limit) then typeError s!"{fn} missing required argument '{keys[i]!}' (pos {i + 1})"
+  if left > 0 then
+    for i in [pos:n] do
+      if (← kw.get keys[i]!) != 0 then typeError s!"argument for {fn} given by name ('{keys[i]!}') and position ({i + 1})"
+    unexpectedKw kw (keys.extract pos keys.size) (if name.isSome then fn else "this function")
+  return buf
+
+@[export PyLean_VaWarnExplicitFormat] def errWarnExplicitFormat (cat file : USize) (line : UInt32) (module reg fmt va : USize) : BaseIO USize := do
+  let some f ← Ffi.sym? "PyErr_WarnExplicitObject" | return 0 - 1
+  let m ← obj do return .str (← withVa va (fromFormat fmt ·))
+  if m == 0 then return 0 - 1
+  let a ← toC (.str (← cstr file))
+  let b ← if module == 0 then pure 0 else toC (.str (← cstr module))
+  let r ← callRaw f cat m a line.toUSize b reg
+  for p in [m, a, b] do decRef? p
+  return r
+
+underscored argsNames "_PyArg_VaParse_SizeT _PyArg_VaParseTupleAndKeywords_SizeT _Py_VaBuildValue_SizeT _PyArg_BadArgument _PyArg_CheckPositional _PyArg_NoKeywords _PyArg_NoPositional _PyArg_NoKwnames _PyArg_UnpackKeywords"
 
 end LeanPython.VM.Capi
