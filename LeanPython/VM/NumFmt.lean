@@ -86,7 +86,8 @@ def expText (e : Int) : String :=
 
 def digitsExp (q n : Nat) (e : Int) : String := withPoint q (n - 1) ++ expText e
 
-def isNegF (f : Float) : Bool := f.toBits >>> 63 == 1
+/-- Sign bit, that of NaNs included (which `Float.toBits` hides). -/
+@[extern c inline "(__builtin_signbit(#1) != 0)"] opaque isNegF (f : Float) : Bool
 
 def floatRepr (f : Float) : String :=
   if f.isNaN then "nan" else if f.isInf then (if f > 0 then "inf" else "-inf") else
@@ -97,25 +98,57 @@ def floatRepr (f : Float) : String :=
   else if e ≥ (n : Int) - 1 then toString (q * 10 ^ (e.toNat + 1 - n)) ++ ".0"
   else withPoint q ((n : Int) - 1 - e).toNat)
 
-/-- Unsigned body of `%.{prec}{ty}` for `ty` in `f`, `e`, `g`. -/
-def fmtFloatBody (f : Float) (ty : Char) (prec : Nat) (alt : Bool) : String :=
-  if f.isNaN then "nan" else if f.isInf then "inf" else
+/-- Digits of `f` in the manner of C Python's `format_float_short`: negative?, then the text without sign.
+`ty` is one of `e`, `f`, `g`, `r`. -/
+def fmtShort (f : Float) (ty : Char) (prec : Nat) (alt addDot : Bool := false) : String × Bool :=
+  if f.isNaN then ("nan", false) else if f.isInf then ("inf", false) else
   let (num, den) := floatRatio f
-  match ty with
-  | 'f' => withPoint (divRound (num * 10 ^ prec) den) prec
-  | 'e' => let (q, e) := sigDigits num den (prec + 1); digitsExp q (prec + 1) e
-  | _ =>
-    let p := max prec 1
-    let (q, e) := sigDigits num den p
-    let strip (s : String) : String :=
-      if alt || !s.contains '.' then s else
-      let l := s.toList.reverse.dropWhile (· == '0')
-      String.ofList ((if l.head? == some '.' then l.tail else l).reverse)
-    if e < -4 || e ≥ p then strip (withPoint q (p - 1)) ++ expText e
-    else strip (withPoint q ((p : Int) - 1 - e).toNat)
+  let (digits, decpt) : String × Int :=
+    if num == 0 then ("0", 1) else
+    match ty with
+    | 'r' => let (q, _, e) := shortest f.abs; (toString q, e + 1)
+    | 'f' =>
+      let q := divRound (num * 10 ^ prec) den
+      if q == 0 then ("", -prec) else let t := toString q; (t, (t.length : Int) - prec)
+    | 'e' => let (q, e) := sigDigits num den (prec + 1); (toString q, e + 1)
+    | _ => let (q, e) := sigDigits num den (max prec 1); (toString q, e + 1)
+  let digits := String.ofList (digits.toList.reverse.dropWhile (· == '0')).reverse
+  let isZero := digits.isEmpty
+  let prec : Int := if ty == 'g' then max prec 1 else prec
+  let len : Int := digits.length
+  let (useExp, vend) : Bool × Int := match ty with
+    | 'e' => (true, prec + 1)
+    | 'f' => (false, decpt + prec)
+    | 'g' => (decpt ≤ -4 || decpt > prec - (if addDot then 1 else 0), if alt then prec else len)
+    | _ => (decpt ≤ -4 || decpt > 16, len)
+  let ex := decpt - 1
+  let decpt := if useExp then 1 else decpt
+  let vstart : Int := if decpt ≤ 0 then decpt - 1 else 0
+  let vend := if !useExp && addDot then max vend (decpt + 1) else max vend decpt
+  -- the virtual digits from vstart to vend, with the point at decpt
+  let lead := rep '0' (-vstart).toNat
+  let ds := lead ++ digits ++ rep '0' (vend - max len 0).toNat
+  let k := (decpt - vstart).toNat
+  let ip := (ds.take k).toString
+  let fp := ((ds.drop k).toString.take (vend - decpt).toNat).toString
+  (ip ++ (if fp.isEmpty then (if alt then "." else "") else "." ++ fp) ++ (if useExp then expText ex else ""), isZero)
+
+/-- Unsigned body of `%.{prec}{ty}` for `ty` in `f`, `e`, `g`. -/
+def fmtFloatBody (f : Float) (ty : Char) (prec : Nat) (alt : Bool) : String := (fmtShort f ty prec alt).1
 
 def digitChar (n : Nat) : Char := if n < 10 then Char.ofNat (48 + n) else Char.ofNat (87 + n)
-def natBase (n b : Nat) : String := String.ofList (Nat.toDigits b n)
+/-- Digits of `n` in base `b`, by halves for big numbers. -/
+partial def natBase (n b : Nat) : String :=
+  let small (n : Nat) := String.ofList (Nat.toDigits b n)
+  if n.log2 < 512 then small n else
+  let bits := if b == 16 then 4 else if b == 8 then 3 else if b == 2 then 1 else 0
+  -- exactly 2^k digits
+  let rec go (n k : Nat) : String :=
+    if k ≤ 5 then let t := small n; "".pushn '0' (2 ^ k - t.length) ++ t
+    else if bits > 0 then let h := bits * 2 ^ (k - 1); go (n >>> h) (k - 1) ++ go (n % (1 <<< h)) (k - 1)
+    else let p := b ^ (2 ^ (k - 1)); go (n / p) (k - 1) ++ go (n % p) (k - 1)
+  let k := (n.log2 / (if bits > 0 then bits else b.log2) + 1).log2 + 1
+  ((go n k).dropWhile (· == '0')).toString
 
 def digitVal (c : Char) : Option Nat :=
   if '0' ≤ c && c ≤ '9' then some (c.toNat - 48)
@@ -129,46 +162,111 @@ def isSpace (c : Char) : Bool :=
 def stripBy (p : Char → Bool) (s : String) : String :=
   String.ofList ((s.toList.dropWhile p).reverse.dropWhile p).reverse
 
-/-- Python's `int(s, base)`; base 0 follows literal prefixes. -/
-def parseInt? (s : String) (base : Nat) : Option Int := do
+/-- Value of digits in base `b`, by halves when there are many. -/
+partial def natOfDigits (b : Nat) (a : Array Nat) : Nat :=
+  let rec go (lo hi : Nat) : Nat × Nat :=
+    if hi - lo ≤ 32 then Id.run do
+      let mut n := 0
+      let mut p := 1
+      for i in [lo:hi] do
+        n := n * b + a.getD i 0
+        p := p * b
+      return (n, p)
+    else
+      let m := (lo + hi) / 2
+      let (x, p) := go lo m
+      let (y, q) := go m hi
+      (x * q + y, p * q)
+  (go 0 a.size).1
+
+/-- Decimal text, by halves for big numbers. -/
+partial def natText (n : Nat) : String :=
+  if n < 10 ^ 400 then toString n else
+  let rec go (n k : Nat) : String :=
+    -- exactly 2^k digits
+    if k ≤ 8 then let t := toString n; rep '0' (2 ^ k - t.length) ++ t
+    else let p := 10 ^ (2 ^ (k - 1)); go (n / p) (k - 1) ++ go (n % p) (k - 1)
+  let k := (n.log2 * 30103 / 100000 + 2).log2 + 1
+  let t := go n k
+  (t.dropWhile (· == '0')).toString
+
+/-- ASCII form of a decimal digit of any script. -/
+def asciiDigit (c : Char) : Char :=
+  if c.toNat < 128 then c else match Uni.decimal? c.toNat with | some d => Char.ofNat (48 + d) | none => c
+
+/-- Sign, base and digits of `int(s, base)`; base 0 follows literal prefixes. -/
+def intDigits? (s : String) (base : Nat) : Option (Bool × Nat × Array Nat) := do
   let l := (stripBy isSpace s).toList
   let (neg, l) := match l with | '-' :: r => (true, r) | '+' :: r => (false, r) | _ => (false, l)
   let pre (b : Nat) (r : List Char) := if base == 0 || base == b then some (b, r) else none
-  let (b, l) := (match l with
+  let (b, r) := (match l with
     | '0' :: c :: r => match c.toLower with
       | 'x' => pre 16 r | 'o' => pre 8 r | 'b' => pre 2 r | _ => none
-    | _ => none).getD (if base == 0 then 10 else base, l)
-  let l := match l with | '_' :: r => if b != 10 then r else l | _ => l
-  if l.isEmpty then none
-  let rec go : List Char → Nat → Bool → Option Nat
+    | _ => none).getD (0, l)
+  let r := if b == 0 then r else match r with | '_' :: r => r | r => r
+  let b' := if b == 0 then (if base == 0 then 10 else base) else b
+  if r.isEmpty then none
+  let rec go : List Char → Array Nat → Bool → Option (Array Nat)
     | [], acc, ok => if ok then some acc else none
     | '_' :: r, acc, ok => if ok then go r acc false else none
-    | c :: r, acc, _ => do let d ← digitVal c; if d < b then go r (acc * b + d) true else none
-  let n ← go l 0 false
+    | c :: r, acc, _ => do let d ← digitVal (asciiDigit c); if d < b' then go r (acc.push d) true else none
+  let ds ← go r #[] false
+  -- base 0 refuses leading zeros, as in source code
+  if base == 0 && b == 0 && ds.size > 1 && ds[0]! == 0 && ds.any (· != 0) then none
+  return (neg, b', ds)
+
+/-- Python's `int(s, base)`; base 0 follows literal prefixes. -/
+def parseInt? (s : String) (base : Nat) : Option Int := do
+  let (neg, b, ds) ← intDigits? s base
+  let n := natOfDigits b ds
   return if neg then -(n : Int) else n
 
-def parseFloat? (s : String) : Option Float := do
-  let l := (stripBy isSpace s).toList
+/-- The positive NaN. -/
+def nanF : Float := let x := Float.ofBits 0x7FF8000000000000; if isNegF x then -x else x
+
+/-- Decimal number at the start of `l` with the rest of the text (no spaces, no underscores). -/
+def floatPrefix (l : List Char) : Option (Float × List Char) := do
   let (neg, l) := match l with | '-' :: r => (true, r) | '+' :: r => (false, r) | _ => (false, l)
-  let low := (String.ofList l).toLower
-  let sg (f : Float) := if neg then -f else f
-  if low == "inf" || low == "infinity" then return sg (1.0 / 0.0)
-  if low == "nan" then return 0.0 / 0.0
-  let digs (l : List Char) := l.span fun c => c.isDigit || c == '_'
+  let word (w : String) : Option (List Char) :=
+    if (l.take w.length).map Char.toLower == w.toList then some (l.drop w.length) else none
+  if let some r := (word "infinity").orElse fun _ => word "inf" then return (if neg then -(1.0 / 0.0) else 1.0 / 0.0, r)
+  if let some r := word "nan" then return (if neg then -nanF else nanF, r)
+  let digs (l : List Char) := l.span Char.isDigit
   let (ip, r) := digs l
   let (fp, r) := match r with | '.' :: r => digs r | _ => ([], r)
-  let ip := ip.filter (· != '_')
-  let fp := fp.filter (· != '_')
   if ip.isEmpty && fp.isEmpty then none
-  let ex ← match r with
-    | [] => some 0
-    | c :: r => if c == 'e' || c == 'E' then parseInt? (String.ofList r) 10 else none
-  let m := (ip ++ fp).foldl (fun a c => a * 10 + (c.toNat - 48)) 0
+  let (ex, r) : Int × List Char := match r with
+    | c :: q =>
+      if c == 'e' || c == 'E' then
+        let (sg, q) := match q with | '-' :: q => (true, q) | '+' :: q => (false, q) | _ => (false, q)
+        let (d, q) := digs q
+        if d.isEmpty then (0, r) else
+        let n : Int := natOfDigits 10 (d.toArray.map fun c => c.toNat - 48)
+        (if sg then -n else n, q)
+      else (0, r)
+    | _ => (0, r)
+  let m := natOfDigits 10 ((ip ++ fp).toArray.map fun c => c.toNat - 48)
   let e : Int := ex - fp.length
-  if m == 0 then return sg 0.0
-  if e + natDigits m > 400 then return sg (1.0 / 0.0)
-  if e + natDigits m < -400 then return sg 0.0
-  return if e ≥ 0 then ratToFloat neg (m * 10 ^ e.toNat) 1 else ratToFloat neg m (10 ^ (-e).toNat)
+  let sg (f : Float) := if neg then -f else f
+  if m == 0 then return (sg 0.0, r)
+  let nd : Int := natDigits m
+  if e + nd > 400 then return (sg (1.0 / 0.0), r)
+  if e + nd < -400 then return (sg 0.0, r)
+  return (if e ≥ 0 then ratToFloat neg (m * 10 ^ e.toNat) 1 else ratToFloat neg m (10 ^ (-e).toNat), r)
+
+/-- Underscores only stand between digits; the text without them. -/
+def dropUnderscores (l : List Char) : Option (List Char) :=
+  let rec go (prev : Char) : List Char → List Char → Option (List Char)
+    | [], acc => if prev == '_' then none else some acc.reverse
+    | '_' :: r, acc => if prev.isDigit then go '_' r acc else none
+    | c :: r, acc => if prev == '_' && !c.isDigit then none else go c r (c :: acc)
+  if l.contains '_' then go ' ' l [] else some l
+
+def parseFloat? (s : String) : Option Float := do
+  let l ← dropUnderscores ((stripBy isSpace s).toList.map asciiDigit)
+  match ← floatPrefix l with
+  | (f, []) => some f
+  | _ => none
 
 -- ============================================================
 -- Format mini-language
@@ -177,44 +275,73 @@ def parseFloat? (s : String) : Option Float := do
 structure Spec where
   fill : Char := ' '
   align : Option Char := none
-  sign : Char := '-'
+  sign : Option Char := none
+  /-- `z`: no negative zero. -/
+  noNeg : Bool := false
   alt : Bool := false
   width : Nat := 0
   sep : Option Char := none
+  /-- Digits between two separators. -/
+  grp : Nat := 3
   prec : Option Nat := none
   ty : Option Char := none
 
-def parseSpec (s : String) : Option Spec := do
+/-- Format specification for a value of type `tn`, aligned like `dflt` by default. -/
+def parseSpec (s tn : String) (dflt : Char) : Except String Spec := do
   let isA (c : Char) := c == '<' || c == '>' || c == '=' || c == '^'
-  let num (l : List Char) : Option Nat × List Char :=
-    let (d, r) := l.span Char.isDigit
-    (if d.isEmpty then none else (String.ofList d).toNat?, r)
+  let num (l : List Char) : Except String (Option Nat × List Char) := do
+    let (d, r) := l.span fun c => (asciiDigit c).isDigit
+    if d.isEmpty then return (none, r)
+    let n := natOfDigits 10 (d.toArray.map fun c => (asciiDigit c).toNat - 48)
+    if n > 0x7FFFFFFFFFFFFFFF then throw "Too many decimal digits in format string"
+    return (some n, r)
   let mut sp : Spec := {}
   let mut l := s.toList
+  let mut filled := false
   match l with
-  | f :: a :: r => if isA a then sp := { sp with fill := f, align := some a }; l := r
+  | f :: a :: r => if isA a then sp := { sp with fill := f, align := some a }; l := r; filled := true
                    else if isA f then sp := { sp with align := some f }; l := a :: r
   | [a] => if isA a then sp := { sp with align := some a }; l := []
   | _ => pure ()
-  if let c :: r := l then if c == '+' || c == '-' || c == ' ' then sp := { sp with sign := c }; l := r
-  if let 'z' :: r := l then l := r
+  if let c :: r := l then if c == '+' || c == '-' || c == ' ' then sp := { sp with sign := some c }; l := r
+  if let 'z' :: r := l then sp := { sp with noNeg := true }; l := r
   if let '#' :: r := l then sp := { sp with alt := true }; l := r
-  if let '0' :: r := l then
-    if sp.align.isNone then sp := { sp with fill := '0', align := some '=' }
+  if !filled then if let '0' :: r := l then
+    sp := { sp with fill := '0' }
+    if sp.align.isNone && dflt == '>' then sp := { sp with align := some '=' }
     l := r
-  let (w, r) := num l
+  let (w, r) ← num l
   sp := { sp with width := w.getD 0 }
   l := r
-  if let c :: r := l then if c == ',' || c == '_' then sp := { sp with sep := some c }; l := r
+  let both := "Cannot specify both ',' and '_'."
+  if let ',' :: r := l then sp := { sp with sep := some ',' }; l := r
+  if let '_' :: r := l then
+    if sp.sep.isSome then throw both
+    sp := { sp with sep := some '_' }
+    l := r
+  if l.head? == some ',' && sp.sep == some '_' then throw both
   if let '.' :: r := l then
-    let (p, r) := num r
-    if p.isNone then none
+    let (p, r) ← num r
+    if p.isNone then throw "Format specifier missing precision"
     sp := { sp with prec := p }
     l := r
   match l with
-  | [] => return sp
-  | [t] => return { sp with ty := some t }
-  | _ => none
+  | [] => pure ()
+  | [t] => sp := { sp with ty := some t }
+  | _ => throw s!"Invalid format specifier '{s}' for object of type '{tn}'"
+  if let some c := sp.sep then
+    match sp.ty with
+    | none => pure ()
+    | some t =>
+      if "defgEG%F".contains t then pure ()
+      else if "boxX".contains t && c == '_' then sp := { sp with grp := 4 }
+      else if t.toNat > 32 && t.toNat < 128 then throw s!"Cannot specify '{c}' with '{t}'."
+      else throw s!"Cannot specify '{c}' with '\\x{natBase t.toNat 16}'."
+  return sp
+
+def unknownCode (t : Char) (tn : String) : String :=
+  if t.toNat > 32 && t.toNat < 128 then s!"Unknown format code '{t}' for object of type '{tn}'"
+  else s!"Unknown format code '\\x{natBase t.toNat 16}' for object of type '{tn}'"
 
 def groupBy (c : Char) (n : Nat) (s : String) : String :=
   let l := s.toList
@@ -232,70 +359,99 @@ def padTo (sp : Spec) (dflt : Char) (pre body : String) : String :=
   | _ => rep sp.fill k ++ pre ++ body
 
 def signOf (sp : Spec) (neg : Bool) : String :=
-  if neg then "-" else if sp.sign == '-' then "" else sp.sign.toString
+  if neg then "-" else match sp.sign with | some '+' => "+" | some ' ' => " " | _ => ""
 
 /-- Pad a number whose digit groups must extend through `0`-padding. -/
-def padNum (sp : Spec) (pre ip tail : String) (grp : Nat) : String :=
+def padNum (sp : Spec) (pre ip tail : String) : String :=
   let ip' := match sp.sep with
     | some c =>
       let ip := if sp.fill == '0' && sp.align == some '=' then Id.run do
-          let mut ip := ip
-          while (groupBy c grp ("0" ++ ip)).length + pre.length + tail.length ≤ sp.width do ip := "0" ++ ip
-          return ip
+          -- as many digits as the separators leave room for
+          let room := sp.width - pre.length - tail.length
+          let k := room - room / (sp.grp + 1)
+          let k := if room % (sp.grp + 1) == 0 then k + 1 else k
+          return rep '0' (k - ip.length) ++ ip
         else ip
-      groupBy c grp ip
+      groupBy c sp.grp ip
     | none => ip
   padTo sp '>' pre (ip' ++ tail)
 
-def fmtFloat (sp : Spec) (f : Float) : Except String String := do
-  let ty := sp.ty
+/-- Text of a float without sign nor padding, and whether to show a minus. -/
+def floatText (sp : Spec) (f : Float) (addDot : Bool) (tn : String) : Except String (String × Bool) := do
   let neg := isNegF f && !f.isNaN
-  let body ← match ty with
-    | some 'f' | some 'F' => pure (fmtFloatBody f 'f' (sp.prec.getD 6) sp.alt)
-    | some 'e' => pure (fmtFloatBody f 'e' (sp.prec.getD 6) sp.alt)
-    | some 'E' => pure (fmtFloatBody f 'e' (sp.prec.getD 6) sp.alt).toUpper
-    | some 'g' | some 'n' => pure (fmtFloatBody f 'g' (sp.prec.getD 6) sp.alt)
-    | some 'G' => pure (fmtFloatBody f 'g' (sp.prec.getD 6) sp.alt).toUpper
-    | some '%' => pure ((if f.isNaN || f.isInf then fmtFloatBody f 'f' 0 false else
-        let (n, d) := floatRatio f
-        let p := sp.prec.getD 6
-        withPoint (divRound (n * 10 ^ (p + 2)) d) p) ++ "%")
-    | none => pure <| match sp.prec with
-      | none => let r := floatRepr f; if neg then (r.drop 1).toString else r
-      | some p =>
-        let r := fmtFloatBody f 'g' p false
-        if r.any (fun c => c == '.' || c == 'e' || c == 'n') then r else
-        if natDigits (floatRatio f |> fun (n, d) => n / d) ≥ max p 1 && r.length ≥ p then
-          (let (q, e) := sigDigits (floatRatio f).1 (floatRatio f).2 (max p 1); if p ≤ 1 then toString q ++ expText e else r)
-        else r ++ ".0"
-    | some c => throw s!"Unknown format code '{c}' for object of type 'float'"
-  let ip := (body.takeWhile Char.isDigit).toString
-  return padNum sp (signOf sp neg) ip (body.drop ip.length).toString 3
-
-def fmtInt (sp : Spec) (n : Int) : Except String String := do
+  let r (f : Float) (ty : Char) (dp : Nat) (dot : Bool := false) : String × Bool :=
+    let (t, z) := fmtShort f ty (sp.prec.getD dp) sp.alt dot
+    (t, neg && !(z && sp.noNeg))
   match sp.ty with
-  | some c =>
-    if "eEfFgG%".contains c then return ← fmtFloat sp (intToFloat n)
-  | none => pure ()
-  if sp.prec.isSome then throw "Precision not allowed in integer format specifier"
-  let a := n.natAbs
-  let (pre, body, g) ← match sp.ty with
-    | none | some 'd' | some 'n' => pure ("", toString a, 3)
-    | some 'x' => pure ("0x", natBase a 16, 4)
-    | some 'X' => pure ("0X", (natBase a 16).toUpper, 4)
-    | some 'o' => pure ("0o", natBase a 8, 4)
-    | some 'b' => pure ("0b", natBase a 2, 4)
-    | some 'c' => return padTo sp '<' "" (Char.ofNat a).toString
-    | some c => throw s!"Unknown format code '{c}' for object of type 'int'"
-  return padNum sp (signOf sp (n < 0) ++ if sp.alt then pre else "") body "" g
+  | none => return if sp.prec.isNone then r f 'r' 0 addDot else r f 'g' 0 addDot
+  | some 'f' => return r f 'f' 6
+  | some 'F' => let (t, n) := r f 'f' 6; return (t.toUpper, n)
+  | some 'e' => return r f 'e' 6
+  | some 'E' => let (t, n) := r f 'e' 6; return (t.toUpper, n)
+  | some 'g' | some 'n' => return r f 'g' 6
+  | some 'G' => let (t, n) := r f 'g' 6; return (t.toUpper, n)
+  | some '%' => let (t, n) := r (f * 100) 'f' 6; return (t ++ "%", n)
+  | some c => throw (unknownCode c tn)
 
-def fmtStr (sp : Spec) (s : String) : Except String String := do
+def fmtFloat (sp : Spec) (f : Float) (tn : String := "float") : Except String String := do
+  if sp.ty == some '%' && tn == "complex" then throw (unknownCode '%' tn)
+  let (body, neg) ← floatText sp f true tn
+  let ip := (body.takeWhile Char.isDigit).toString
+  -- infinities and nans have no digit to group
+  if ip.isEmpty then return padTo sp '>' (signOf sp neg) body
+  return padNum sp (signOf sp neg) ip (body.drop ip.length).toString
+
+def fmtInt (sp : Spec) (n : Int) (tn : String := "int") : Except String String := do
+  if let some c := sp.ty then
+    if "eEfFgG%".contains c then
+      let f := intToFloat n
+      if f.isInf then throw "\x00int too large to convert to float"
+      return ← fmtFloat sp f
+    if !"dnbcoxX".contains c then throw (unknownCode c tn)
+  if sp.prec.isSome then throw "Precision not allowed in integer format specifier"
+  if sp.noNeg then throw "Negative zero coercion (z) not allowed in integer format specifier"
+  let a := n.natAbs
+  let (pre, body) ← match sp.ty with
+    | none | some 'd' | some 'n' => pure ("", natText a)
+    | some 'x' => pure ("0x", natBase a 16)
+    | some 'X' => pure ("0X", (natBase a 16).toUpper)
+    | some 'o' => pure ("0o", natBase a 8)
+    | some 'b' => pure ("0b", natBase a 2)
+    | _ =>
+      if sp.sign.isSome then throw "Sign not allowed with integer format specifier 'c'"
+      if sp.alt then throw "Alternate form (#) not allowed with integer format specifier 'c'"
+      if n < 0 || n > 0x10FFFF then throw "\x00%c arg not in range(0x110000)"
+      return padTo sp '>' "" (chrText a)
+  return padNum sp (signOf sp (n < 0) ++ if sp.alt then pre else "") body ""
+where
+  chrText (n : Nat) : String := (Char.ofNat (if 0xD800 ≤ n && n < 0xE000 then n - 0xD800 + 0xF1800 else n)).toString
+
+def fmtStr (sp : Spec) (s : String) (tn : String := "str") : Except String String := do
   match sp.ty with
   | none | some 's' => pure ()
-  | some c => throw s!"Unknown format code '{c}' for object of type 'str'"
-  if sp.align == some '=' && sp.fill != '0' then throw "'=' alignment not allowed in string format specifier"
-  let sp := if sp.align == some '=' then { sp with align := some '<' } else sp
+  | some c => throw (unknownCode c tn)
+  match sp.sign with
+  | some ' ' => throw "Space not allowed in string format specifier"
+  | some _ => throw "Sign not allowed in string format specifier"
+  | none => pure ()
+  if sp.noNeg then throw "Negative zero coercion (z) not allowed in string format specifier"
+  if sp.alt then throw "Alternate form (#) not allowed in string format specifier"
+  if sp.align == some '=' then throw "'=' alignment not allowed in string format specifier"
   return padTo sp '<' "" (match sp.prec with | some p => (s.take p).toString | none => s)
+
+def fmtComplex (sp : Spec) (a b : Float) : Except String String := do
+  if sp.fill == '0' then throw "Zero padding is not allowed in complex format specifier"
+  if sp.align == some '=' then throw "'=' alignment flag is not allowed in complex format specifier"
+  if sp.ty == some '%' then throw (unknownCode '%' "complex")
+  let skipRe := sp.ty.isNone && a == 0 && !isNegF a
+  let num (sp' : Spec) (f : Float) : Except String String := do
+    let (t, n) ← floatText sp' f false "complex"
+    let ip := (t.takeWhile Char.isDigit).toString
+    return signOf sp' n ++ (match sp.sep with | some c => groupBy c 3 ip | none => ip) ++ (t.drop ip.length).toString
+  let im ← num (if skipRe then sp else { sp with sign := some '+' }) b
+  let re ← if skipRe then pure "" else num sp a
+  let body := re ++ im ++ "j"
+  return padTo sp '>' "" (if sp.ty.isNone && !skipRe then s!"({body})" else body)
 
 -- ============================================================
 -- repr of text
@@ -328,6 +484,6 @@ def bytesRepr (b : ByteArray) : String :=
 def complexRepr (re im : Float) : String :=
   let t (f : Float) := let r := floatRepr f; if r.endsWith ".0" then (r.dropEnd 2).toString else r
   if re == 0 && !isNegF re then t im ++ "j"
-  else "(" ++ t re ++ (if isNegF im then "" else "+") ++ t im ++ "j)"
+  else "(" ++ t re ++ (if isNegF im && !im.isNaN then "" else "+") ++ t im ++ "j)"
 
 end LeanPython.VM

@@ -778,9 +778,12 @@ def excOfArgs (a : Array Value) : M Value := do
   let e ← match t with
     | .cls _ => do
       if !(← isSubclassRaw t baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
-      match v with
-      | .none => call t #[]
-      | v => if ← isInstance v t then pure v else match v with | .tuple xs => call t xs | v => call t #[v]
+      let r ← match v with
+        | .none => call t #[]
+        | v => if ← isInstance v t then pure v else match v with | .tuple xs => call t xs | v => call t #[v]
+      if !(← isSubclassRaw (typeOf r) baseExcT) then
+        typeError s!"calling {← reprV t} should have returned an instance of BaseException, not {← reprV (← typeOfM r)}"
+      pure r
     | _ => do
       if !(← isSubclassRaw (← typeOfM t) baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
       if !(v matches .none) then typeError "instance exception may not have a separate value"
@@ -874,9 +877,10 @@ def initGens : BaseIO Unit := do
       | .revList l i => return .int (if i ≤ (← rdList l).size then i else 0)
       | .range _ _ n => return .int n
       | .str s p => return .int ((String.Pos.Raw.extract s p s.rawEndPos).length)
-      | .dict _ d _ live => do if (← rdDict d).live != live then return .int 0 else return .int (← left a[0]!)
+      | .dict _ d _ live _ => do if (← rdDict d).live != live then return .int 0 else return .int (← left a[0]!)
       | .set s _ used => do if (← rdSet s).used != used then return .int 0 else return .int (← left a[0]!)
       | .getitem o i => return .int (max 0 ((← pyLen o : Int) - i))
+      | .revSeq o _ i => return .int (if (← pyLen o : Int) < i + 1 then 0 else i + 1)
       | _ => return .notImpl
     regN t "__reduce__" 0 0 fun a => reduceIter a[0]!
     regN t "__setstate__" 1 1 fun a => do
@@ -887,6 +891,7 @@ def initGens : BaseIO Unit := do
       | .list l _ => (r.ref Iter).set (.list l n)
       | .revList l _ => (r.ref Iter).set (.revList l (min (n + 1) (← rdList l).size))
       | .getitem o _ => (r.ref Iter).set (.getitem o n)
+      | .revSeq o xs _ => (r.ref Iter).set (.revSeq o xs (max (-1) (min (← index a[1]!) ((← pyLen o : Int) - 1))))
       | .str s _ => (r.ref Iter).set (.str s (String.ofList (s.toList.take n)).rawEndPos)
       | _ => pure ()
       return .none
@@ -895,7 +900,7 @@ where
   left (v : Value) : M Int := do
     let .iter _ r := v | return 0
     match ← (r.ref Iter).get with
-    | .dict _ d i _ => return (((← rdDict d).entries.extract i (← rdDict d).entries.size).filter fun e => !(e.k matches .unbound)).size
+    | .dict _ _ _ _ n => return n
     | .set s i _ => return (((← rdSet s).tab.extract i (← rdSet s).tab.size).filter fun e => !(e.k matches .unbound | .dummy)).size
     | _ => return 0
   reduceIter (v : Value) : M Value := do
@@ -910,8 +915,11 @@ where
     | .revList l i => return .tuple #[← b "reversed", .tuple #[.list l], .int ((i : Int) - 1)]
     | .str s p => it (.str (String.Pos.Raw.extract s p s.rawEndPos)) none
     | .range x st n => it (.range x (x + st * n) st) none
-    | .dict k d i live => do
-      let c ← mkIter "x" (.dict k d i live)
+    | .revSeq o _ i => do
+      let f ← b "reversed"
+      return .tuple (if i < 0 then #[f, .tuple #[.tuple #[]]] else #[f, .tuple #[o], .int i])
+    | .dict k d i live n => do
+      let c ← mkIter "x" (.dict k d i live n)
       let xs ← toArr c
       it (← mkList xs) none
     | .set s i used => do let xs ← toArr (← mkIter "x" (.set s i used)); it (← mkList xs) none

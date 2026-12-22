@@ -63,7 +63,7 @@ structure Sock where
   deriving Inhabited
 
 initialize sockT : Value ← do
-  let t ← mkCls "_socket" "socket" (weak := true)
+  let t ← mkCls "_socket" "socket"
   if let .cls r := t then modCls r ({ · with hasDel := true })
   return t
 initialize gaiT : Value ← mkExcClass "gaierror" "socket" (excT "OSError")

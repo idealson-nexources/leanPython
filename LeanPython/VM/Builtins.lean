@@ -128,6 +128,70 @@ def srcText (v : Value) (fn : String) : M String := do
   if s.any isSurr then discard <| encodeS s "utf-8" "strict"
   return if s.startsWith "\uFEFF" then (s.drop 1).toString else s
 
+/-- Encoding named by a comment in the first two lines (PEP 263), in normal form. -/
+def cookie? (b : ByteArray) : Option String := Id.run do
+  let mut i := 0
+  for _ in [0:2] do
+    let st := i
+    while i < b.size && b[i]! != 10 && b[i]! != 13 do i := i + 1
+    let line := latin1 (b.extract st i)
+    let t := (line.dropWhile fun c => c == ' ' || c == '\t' || c == '\x0c').toString
+    if !t.startsWith "#" then
+      if t.isEmpty then
+        i := i + (if b[i]? == some 13 && b[i + 1]? == some 10 then 2 else 1)
+        continue
+      return none
+    let mut rest := t
+    repeat do
+      match rest.splitOn "coding" with
+      | _ :: q :: qs =>
+        rest := "coding".intercalate (q :: qs)
+        if rest.startsWith ":" || rest.startsWith "=" then
+          let n := ((rest.drop 1).dropWhile fun c => c == ' ' || c == '\t').takeWhile fun c => c.isAlphanum || c == '-' || c == '_' || c == '.'
+          if !n.isEmpty then
+            let n := n.toString
+            let low := (String.ofList (n.toList.take 12)).toLower.replace "_" "-"
+            if low == "utf-8" || low.startsWith "utf-8-" then return some "utf-8"
+            for l in ["latin-1", "iso-8859-1", "iso-latin-1"] do if low == l || low.startsWith (l ++ "-") then return some "iso-8859-1"
+            return some n
+      | _ => break
+    i := i + (if b[i]? == some 13 && b[i + 1]? == some 10 then 2 else 1)
+  return none
+
+/-- Text of source code given as bytes; `file` is `<string>` when they do not come from a file. -/
+def decodeSource (b : ByteArray) (file : String) : M String := do
+  let bom := b.size ≥ 3 && b[0]! == 0xEF && b[1]! == 0xBB && b[2]! == 0xBF
+  let b := if bom then b.extract 3 b.size else b
+  let ck := cookie? b
+  let fail {α : Type} (m : String) : M α := do
+    throw (← mkExc (excT "SyntaxError") #[.str m, .tuple #[.str file, .int 0, .int 0, .none]])
+  let uni (e : Value) {α : Type} : M α := do
+    if !(← isExc e "UnicodeError") then throw e
+    fail s!"(unicode error) {← strV e}"
+  match ck.getD "utf-8" with
+  | "utf-8" =>
+    if let some s := String.fromUTF8? b then return s
+    if file != "<string>" then
+      -- the first byte that cannot be decoded
+      let mut line := 1
+      let mut i := 0
+      while i < b.size do
+        let x := b[i]!.toNat
+        let n := if x < 0x80 then 1 else if x < 0xE0 then 2 else if x < 0xF0 then 3 else 4
+        if (String.fromUTF8? (b.extract i (i + n))).isNone || i + n > b.size then break
+        if x == 10 then line := line + 1
+        i := i + n
+      fail (if ck.isNone && !bom then
+          s!"Non-UTF-8 code starting with '\\x{hexPad (b[i]?.getD 0).toNat 2}' in file {file} on line {line}, but no encoding declared; see https://peps.python.org/pep-0263/ for details"
+        else "encoding problem: utf-8")
+    try decodeB b "utf-8" "strict" catch e => uni e
+  | enc =>
+    if bom then fail s!"encoding problem: {enc} with BOM"
+    try decodeB b enc "strict" catch e =>
+      if ← isExc e "LookupError" then fail s!"encoding problem: {enc}"
+      uni e
+initialize decodeHook.set decodeSource
+
 /-- Code flags the running code hands on to `compile`, `eval` and `exec`. -/
 def inherited : BaseIO Compile.Options := do
   let fl := match ← curFrame.get with | some f => f.code.info.flags | none => 0
@@ -501,10 +565,8 @@ def initBuiltins : BaseIO Unit := do
     let _ := (f, r)
     raise "NotImplementedError" "__build_class__ called directly"
 initialize
-  initNum
   initStr
   initBytes
-  initContainers
   initProtocols
   initObject
   initType

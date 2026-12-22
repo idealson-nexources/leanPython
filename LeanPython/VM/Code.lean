@@ -312,7 +312,10 @@ inductive Iter where
   | revList (r : U) (i : Nat)
   | str (s : String) (p : String.Pos.Raw)
   | range (cur step : Int) (left : Nat)
-  | dict (kind : Nat) (r : U) (i live : Nat)
+  /-- `kind` 0 keys, 1 values, 2 items, plus 3 in reverse order; `left` items are still expected. -/
+  | dict (kind : Nat) (r : U) (i live left : Nat)
+  /-- `reversed` on a sequence; `items` holds those of immutable ones. -/
+  | revSeq (o : Value) (items : Option (Array Value)) (i : Int)
   | set (r : U) (i used : Nat)
   | map (f : Value) (its : Array Value)
   | filter (f it : Value)

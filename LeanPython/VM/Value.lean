@@ -261,6 +261,9 @@ def hashTupleOf (hs : Array UInt64) : UInt64 := Id.run do
   acc := acc + ((UInt64.ofNat hs.size) ^^^ (2870177450012600261 ^^^ 3527539))
   return if acc == 0xFFFFFFFFFFFFFFFF then 1546275796 else acc
 
+/-- The same object in memory (only used for NaNs, which have no other identity). -/
+def sameObj (a b : Value) : Bool := unsafe ptrAddrUnsafe a == ptrAddrUnsafe b
+
 /-- Key equality decidable without running Python code; `none` if user code may be needed. -/
 @[inline] def keyEqFast : Value → Value → Option Bool
   | .str a, .str b => some (a == b)
@@ -268,6 +271,7 @@ def hashTupleOf (hs : Array UInt64) : UInt64 := Id.run do
   | .none, .none => some true
   | .bytes a, .bytes b => some (a == b)
   | .str _, .int _ | .int _, .str _ => some false
+  | a@(.float x), b@(.float y) => some (x == y || (x.isNaN && y.isNaN && sameObj a b))
   | _, _ => Option.none
 
 -- ============================================================
@@ -337,14 +341,29 @@ where
     | 0 => Option.none
     | p + 1 => if hit d.entries[p]! then some p else probe mask ((i + 1) &&& mask)
 
+/-- Is there an entry with this hash? -/
+partial def hasHash (d : Dict) (h : UInt64) : Bool :=
+  if d.idx.isEmpty then d.entries.any (fun e => e.h == h && !(e.k matches .unbound)) else
+    let mask := d.idx.size - 1
+    probe mask (home h mask)
+where
+  probe (mask i : Nat) : Bool :=
+    match d.idx[i]! with
+    | 0 => false
+    | p + 1 => let e := d.entries[p]!; (e.h == h && !(e.k matches .unbound)) || probe mask ((i + 1) &&& mask)
+
 partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) :=
   match k with
-  | .str s => pure (d.findStr h s)
-  | _ =>
+  | .str s => match d.findStr h s with
+    | some i => pure (some i)
+    -- an object of another class may still claim to equal the string
+    | Option.none => if d.hasHash h then general else pure Option.none
+  | _ => general
+where
+  general : M (Option Nat) :=
     if d.idx.isEmpty then scan 0 else
       let mask := d.idx.size - 1
       probe mask (home h mask)
-where
   hit (e : Entry) : M Bool :=
     if e.h != h then pure false else
     match e.k with
@@ -429,9 +448,11 @@ structure PSet where
   fill : Nat
   used : Nat
   guard : Option Guard := none
+  /-- Where `pop` resumes. -/
+  finger : Nat := 0
 
 namespace PSet
-def empty : PSet := ⟨Array.replicate 8 default, 0, 0, none⟩
+def empty : PSet := ⟨Array.replicate 8 default, 0, 0, none, 0⟩
 instance : Inhabited PSet := ⟨empty⟩
 
 private partial def probeClean (tab : Array SEntry) (h : UInt64) : Nat :=
@@ -457,7 +478,7 @@ private def resize (s : PSet) (minused : Nat) : PSet := Id.run do
     match e.k with
     | .unbound | .dummy => pure ()
     | _ => tab := tab.set! (probeClean tab e.h) e
-  return ⟨tab, s.used, s.used, s.guard⟩
+  return ⟨tab, s.used, s.used, s.guard, s.finger⟩
 
 /-- Table position of `k`, or the free slot where it belongs. -/
 partial def locate (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Bool × Nat) :=
@@ -485,14 +506,14 @@ where
       go ((i * 5 + 1 + p) &&& mask) p
 
 def insertAt (s : PSet) (i : Nat) (h : UInt64) (k : Value) : PSet :=
-  let ⟨tab, fill, used, g⟩ := s
-  let s : PSet := ⟨tab.set! i ⟨h, k⟩, fill + 1, used + 1, g⟩
+  let ⟨tab, fill, used, g, fg⟩ := s
+  let s : PSet := ⟨tab.set! i ⟨h, k⟩, fill + 1, used + 1, g, fg⟩
   if s.fill * 5 < (s.tab.size - 1) * 3 then s
   else resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
 
 def eraseAt (s : PSet) (i : Nat) : PSet :=
-  let ⟨tab, fill, used, g⟩ := s
-  ⟨tab.set! i ⟨0, .dummy⟩, fill, used - 1, g⟩
+  let ⟨tab, fill, used, g, fg⟩ := s
+  ⟨tab.set! i ⟨0, .dummy⟩, fill, used - 1, g, fg⟩
 
 def elems (s : PSet) : Array Value :=
   s.tab.filterMap fun e => match e.k with | .unbound | .dummy => Option.none | k => some k
@@ -564,6 +585,9 @@ partial def Value.is : Value → Value → Bool
   | .tuple a, .tuple b => a.isEmpty && b.isEmpty || sameArr a b
   | .meth a b, .meth c d => a.is c && b.is d
   | .mproxy a, .mproxy b => a.is b
+  | .complex a b, .complex c d => a.toBits == c.toBits && b.toBits == d.toBits
+  | .slice a b c, .slice d e f => a.is d && b.is e && c.is f
+  | .range a b c, .range d e f => a == d && b == e && c == f
   | a, b => match a.handle?, b.handle? with
     | some x, some y => x.addr == y.addr
     | _, _ => false

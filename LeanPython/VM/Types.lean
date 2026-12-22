@@ -17,6 +17,7 @@ def cmpOps : List (String × CmpOp) :=
   [("__eq__", .eq), ("__ne__", .notEq), ("__lt__", .lt), ("__le__", .ltE), ("__gt__", .gt), ("__ge__", .gtE)]
 def allOps : List BinOp := [.add, .sub, .mult, .matMult, .div, .mod, .pow, .lShift, .rShift, .bitOr, .bitXor, .bitAnd, .floorDiv]
 
+/-- `int(text, base)`; `shown` is the object cited in errors. -/
 def intParse (v : Value) (base : Int) : M Int := do
   let s ← match v.prim with
     | .str s => pure s
@@ -24,23 +25,50 @@ def intParse (v : Value) (base : Int) : M Int := do
       | some b => pure (latin1 b)
       | none => typeError "int() can't convert non-string with explicit base"
   if base != 0 && (base < 2 || base > 36) then valueError "int() base must be >= 2 and <= 36, or 0"
-  match parseInt? s base.toNat with
-  | some n => return n
-  | none => valueError s!"invalid literal for int() with base {base}: {← reprV v.prim}"
+  let isB := !(v.prim matches .str _)
+  match (if isB && s.any (fun (c : Char) => c.toNat > 127) then none else intDigits? s base.toNat) with
+  | some (neg, b, ds) =>
+    if b &&& (b - 1) != 0 && ds.size > 640 then
+      let lim ← maxDigits.get
+      if lim > 0 && ds.size > lim then
+        valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {ds.size} digits; use sys.set_int_max_str_digits() to increase the limit"
+    let n := natOfDigits b ds
+    return if neg then -(n : Int) else n
+  | none =>
+    let shown ← match v.prim with | .str _ | .bytes _ => reprV v.prim | v => do reprV (.bytes ((← bytesOf? v).getD .empty))
+    valueError s!"invalid literal for int() with base {base}: {shown}"
+
+def subclassNote (what : String) (r : Value) (base : String) : M Unit := do
+  issue "DeprecationWarning" s!"{what} returned non-{base} (type {← typeName r}).  The ability to return an instance of a strict subclass of {base} is deprecated, and may not be supported in a future version of Python."
 
 def toInt (v : Value) : M Int := do
-  match v.prim with
+  let viaInt : M (Option Int) := do
+    let some f ← special v "__int__" | return none
+    let r ← call f #[v]
+    match r.prim with
+    | .int n => do
+      if r matches .obj .. then subclassNote "__int__" r "int"
+      return some n
+    | .bool b => subclassNote "__int__" r "int"; return some (if b then 1 else 0)
+    | r => typeError s!"__int__ returned non-int (type {← typeName r})"
+  match v with
   | .int n => return n
   | .bool b => return if b then 1 else 0
   | .float f => floatToInt f
   | .str _ | .bytes _ | .bytearray _ => intParse v 10
   | _ =>
-    for n in ["__int__", "__index__", "__trunc__"] do
-      if let some f ← special v n then
-        match (← call f #[v]).prim with
-        | .int n => return n
-        | .bool b => return if b then 1 else 0
-        | r => typeError s!"{n} returned non-int (type {← typeName r})"
+    if let some n ← viaInt then return n
+    if let some n ← index? v then return n
+    if let some f ← special v "__trunc__" then
+      issue "DeprecationWarning" "The delegation of int() to __trunc__ is deprecated."
+      let r ← call f #[v]
+      match r.prim with
+      | .int n => return n
+      | .bool b => return if b then 1 else 0
+      | _ => match ← index? r with
+        | some n => return n
+        | none => typeError s!"__trunc__ returned non-Integral (type {← typeName r})"
+    if (v.prim matches .str _) || (← bytesOf? v).isSome then return ← intParse v 10
     typeError s!"int() argument must be a string, a bytes-like object or a real number, not '{← typeName v}'"
 
 /-- Round half to even at `nd` decimal digits, exactly. -/
@@ -59,10 +87,15 @@ def roundInt (n nd : Int) : Int :=
     let q : Int := divRound n.natAbs p * p
     if n < 0 then -q else q
 
+/-- `float.__round__` and `int.__round__`. -/
 def pyRound (v nd : Value) : M Value := do
-  match v.prim, nd with
+  let v' := if v matches .obj .. then Value.none else v
+  match v', nd with
   | .float f, .none => return .int (← floatToInt (roundFloat f 0))
-  | .float f, n => return .float (roundFloat f (← index n))
+  | .float f, n =>
+    let r := roundFloat f (← index n)
+    if r.isInf && !f.isInf then raise "OverflowError" "rounded value too large to represent"
+    return .float r
   | .int n, .none => return .int n
   | .int n, d => return .int (roundInt n (← index d))
   | .bool b, _ => return .int (if b then 1 else 0)
@@ -95,166 +128,6 @@ def bytesToInt (b : ByteArray) (big signed : Bool) : Int :=
   let lim : Nat := 256 ^ b.size
   if signed && b.size > 0 && 2 * n ≥ lim then (n : Int) - (lim : Int) else n
 
-def initNum : BaseIO Unit := do
-  regStatic intT "__new__" fun a kw => do
-    let cls := a[0]!
-    let base := argOr a kw 2 "base" .unbound
-    match a[1]? with
-    | none => wrapAs cls intT (.int 0)
-    | some v =>
-      if base matches .unbound then wrapAs cls intT (.int (← toInt v))
-      else wrapAs cls intT (.int (← intParse v (← index base)))
-  regStatic boolT "__new__" fun a _ => return .bool (← truthy (a[1]?.getD (.bool false)))
-  regStatic floatT "__new__" fun a _ => do
-    let f ← match a[1]? with
-      | none => pure 0.0
-      | some v => match v.prim with
-        | .str s => match parseFloat? s with
-          | some f => pure f
-          | none => valueError s!"could not convert string to float: {strRepr s}"
-        | p => match ← bytesOf? p with
-          | some b => match parseFloat? (latin1 b) with
-            | some f => pure f
-            | none => valueError s!"could not convert string to float: {bytesRepr b}"
-          | none =>
-            if (toFloat? p).isNone && (← special v "__float__").isNone && (← special v "__index__").isNone then
-              typeError s!"float() argument must be a string or a real number, not '{← typeName v}'"
-            toFloat v
-    wrapAs a[0]! floatT (.float f)
-  regStatic complexT "__new__" fun a kw => do
-    let c (v : Value) : M (Float × Float) := do
-      match v.prim with
-      | .complex a b => return (a, b)
-      | .str s => match parseComplex s with
-        | some c => return c
-        | none => valueError "complex() arg is a malformed string"
-      | v => return (← toFloat v, 0)
-    let (x, y) ← c (argOr a kw 1 "real" (.int 0))
-    let (u, w) ← c (argOr a kw 2 "imag" (.int 0))
-    wrapAs a[0]! complexT (.complex (x - w) (y + u))
-  for t in [intT, floatT, complexT] do
-    for op in allOps do
-      let (n, rn, _, _) := opNames op
-      regN t n 1 2 fun a => do
-        if op == .pow then if let .int m := opt a 2 then return ← powMod' (← index a[0]!) (← index a[1]!) m
-        return (← primOp op a[0]! a[1]!.prim).getD .notImpl
-      regN t rn 1 2 fun a => return (← primOp op a[1]!.prim a[0]!).getD .notImpl
-    for (n, op) in [("__neg__", UnaryOp.uSub), ("__pos__", .uAdd)] do
-      regN t n 0 0 fun a => unop op a[0]!
-    regN t "__bool__" 0 0 fun a => return .bool (← truthy a[0]!)
-    regN t "__abs__" 0 0 fun a => absV a[0]!
-    if !isCls t complexT then
-      regN t "__float__" 0 0 fun a => return .float (← toFloat a[0]!)
-      for n in ["__int__", "__trunc__"] do regN t n 0 0 fun a => return .int (← toInt a[0]!)
-      regN t "__round__" 0 1 fun a => pyRound a[0]! (opt a 1)
-      regN t "__divmod__" 1 1 fun a => do
-        match ← primOp .floorDiv a[0]! a[1]!.prim, ← primOp .mod a[0]! a[1]!.prim with
-        | some q, some r => return .tuple #[q, r]
-        | _, _ => return .notImpl
-      regN t "conjugate" 0 0 fun a => return a[0]!
-      regGet t "real" fun v => return v.prim
-      regGet t "imag" fun v => return if v.prim matches .float _ then .float 0 else .int 0
-    else
-      regN t "conjugate" 0 0 fun a => match a[0]! with | .complex x y => return .complex x (-y) | v => return v
-      regGet t "real" fun v => match v.prim with | .complex x _ => return .float x | _ => return .none
-      regGet t "imag" fun v => match v.prim with | .complex _ x => return .float x | _ => return .none
-  let fl (f : Value → M Int) (v : Value) : M Value := return .int (← f v)
-  regN intT "__floor__" 0 0 fun a => fl index a[0]!
-  regN intT "__ceil__" 0 0 fun a => fl index a[0]!
-  regN floatT "__floor__" 0 0 fun a => fl (fun v => do floatToInt (← toFloat v).floor) a[0]!
-  regN floatT "__ceil__" 0 0 fun a => fl (fun v => do floatToInt (← toFloat v).ceil) a[0]!
-  regN intT "__invert__" 0 0 fun a => unop .invert a[0]!
-  regN intT "__index__" 0 0 fun a => return .int (← index a[0]!)
-  regN intT "bit_length" 0 0 fun a => do let n := (← index a[0]!).natAbs; return .int (if n == 0 then 0 else n.log2 + 1)
-  regN intT "bit_count" 0 0 fun a => return .int ((Nat.toDigits 2 (← index a[0]!).natAbs).filter (· == '1')).length
-  regN intT "is_integer" 0 0 fun _ => return .bool true
-  regN intT "as_integer_ratio" 0 0 fun a => return .tuple #[.int (← index a[0]!), .int 1]
-  regGet intT "numerator" fun v => return .int (← index v)
-  regGet intT "denominator" fun _ => return .int 1
-  regN intT "to_bytes" 0 2 (names := ["length", "byteorder", "signed"]) fun a => do
-    let len ← index (opt a 1 (.int 1))
-    if len < 0 then valueError "length argument must be non-negative"
-    let o ← order (opt a 2 (.str "big"))
-    return .bytes (← intToBytes (← index a[0]!) len.toNat o (← truthy (opt a 3 (.bool false))))
-  regClass intT "from_bytes" fun a kw => do
-    let v := argOr a kw 1 "bytes" .none
-    let b ← match ← bytesOf? v with
-      | some b => pure b
-      | none => match ← special v "__bytes__" with
-        | some f => pure ((← bytesOf? (← call f #[v])).getD .empty)
-        | none => do if v.prim matches .str _ then typeError "cannot convert 'str' object to bytes"
-                     pure ⟨← (← toArr v).mapM byteOf⟩
-    let o ← order (argOr a kw 2 "byteorder" (.str "big"))
-    let n := Value.int (bytesToInt b o (← truthy ((kw.find "signed").getD (.bool false))))
-    if isCls a[0]! intT then return n else call a[0]! #[n]
-  regN floatT "is_integer" 0 0 fun a => do let f ← toFloat a[0]!; return .bool (f == f.floor && !f.isInf)
-  regN floatT "hex" 0 0 fun a => return .str (floatHex (← toFloat a[0]!))
-  regN floatT "as_integer_ratio" 0 0 fun a => do
-    let f ← toFloat a[0]!
-    if f.isNaN then valueError "cannot convert NaN to integer ratio"
-    if f.isInf then raise "OverflowError" "cannot convert Infinity to integer ratio"
-    let (n, d) := floatRatio f
-    let g := Nat.gcd n d
-    return .tuple #[.int (if f < 0 then -((n / g : Nat) : Int) else (n / g : Nat)), .int (d / g : Nat)]
-  regClass floatT "__getformat__" fun a _ => do
-    let k ← strArg (a[1]?.getD .none) "__getformat__() argument"
-    if k != "double" && k != "float" then valueError "__getformat__() argument 1 must be 'double' or 'float'"
-    return .str "IEEE, little-endian"
-  regClass floatT "fromhex" fun a _ => do
-    let s := (stripBy isSpace (← strArg a[1]! "fromhex() argument")).toLower
-    let (neg, s) := if s.startsWith "-" then (true, (s.drop 1).toString) else (false, if s.startsWith "+" then (s.drop 1).toString else s)
-    if let some f := (if s.contains "x" then none else parseFloat? s) then return .float (if neg then -f else f)
-    let s := if s.startsWith "0x" then (s.drop 2).toString else s
-    let (m, e) := match s.splitOn "p" with | [m, e] => (m, (parseInt? e 10).getD 0) | _ => (s, 0)
-    let (ip, fp) := match m.splitOn "." with | [i, f] => (i, f) | _ => (m, "")
-    match parseInt? (ip ++ fp) 16 with
-    | none => valueError "invalid hexadecimal floating-point string"
-    | some n =>
-      let e := e - 4 * fp.length
-      return .float (if e ≥ 0 then ratToFloat neg (n.toNat <<< e.toNat) 1 else ratToFloat neg n.toNat (1 <<< (-e).toNat))
-where
-  order (v : Value) : M Bool := do
-    match v.prim with
-    | .str "big" => return true
-    | .str "little" => return false
-    | _ => valueError "byteorder must be either 'little' or 'big'"
-  parseComplex (s : String) : Option (Float × Float) :=
-    let s := stripBy isSpace s
-    let s := if s.startsWith "(" && s.endsWith ")" then ((s.drop 1).dropEnd 1).toString else s
-    if s.endsWith "j" || s.endsWith "J" then
-      let b := (s.dropEnd 1).toString.toList.toArray
-      -- the imaginary part starts at the last sign that is not an exponent's
-      let cut := ((List.range b.size).reverse.find? fun i => (b[i]! == '+' || b[i]! == '-') && (i == 0 || !(b[i-1]! == 'e' || b[i-1]! == 'E'))).getD 0
-      let re := String.ofList (b.toList.take cut)
-      let im := String.ofList (b.toList.drop cut)
-      let im := if im == "+" || im == "-" || im == "" then im ++ "1" else im
-      match (if re.isEmpty then some 0.0 else parseFloat? re), parseFloat? im with
-      | some a, some b => some (a, b)
-      | _, _ => none
-    else (parseFloat? s).map (·, 0)
-  absV (v : Value) : M Value := do
-    match v with
-    | .int n => return .int n.natAbs
-    | .bool b => return .int (if b then 1 else 0)
-    | .float f => return .float f.abs
-    | .complex a b => return .float (a * a + b * b).sqrt
-    | v => typeError s!"bad operand type for abs(): '{← typeName v}'"
-  powMod' (b e m : Int) : M Value := do
-    if m == 0 then valueError "pow() 3rd argument cannot be 0"
-    let base := (b % m).toNat
-    let md := m.natAbs
-    let b' ← if e ≥ 0 then pure (powMod base e.toNat md) else do
-      -- extended Euclid for the inverse
-      let mut (r0, r1) := ((md : Int), (base : Int))
-      let mut (s0, s1) := ((0 : Int), (1 : Int))
-      while r1 != 0 do
-        let q := r0 / r1
-        (r0, r1) := (r1, r0 - q * r1)
-        (s0, s1) := (s1, s0 - q * s1)
-      if r0 != 1 then valueError "base is not invertible for the given modulus"
-      pure (powMod (s0 % (md : Int)).toNat e.natAbs md)
-    return .int (if m < 0 && b' != 0 then (b' : Int) + m else b')
-
 -- ============================================================
 -- Containers
 -- ============================================================
@@ -266,337 +139,148 @@ def dref (v : Value) : M U := do
 def sref (v : Value) : M U := do
   match v.prim with | .set r | .fset r => return r | _ => typeError s!"expected a set, got {← typeName v}"
 
+/-- Elements with their hashes, when `v` is a set or a dict of the exact kind. -/
+def hashed? (v : Value) : M (Option (Array SEntry)) := do
+  match v with
+  | .set r | .fset r | .obj _ _ (.set r) | .obj _ _ (.fset r) => return some (← rdSet r).live
+  | .dict r => return some ((← rdDict r).entries.filterMap fun e => match e.k with | .unbound => none | k => some ⟨e.h, k⟩)
+  | _ => return none
+
 /-- The set built by `set(v)`, with CPython's table growth. -/
 def toSet (v : Value) : M PSet := do
   match v.prim with
   | .set r | .fset r =>
     let s ← rdSet r
-    if s.tab.size == 8 && s.fill == s.used then return s
+    if s.tab.size == 8 && s.fill == s.used then return { s with guard := none, finger := 0 }
     setMerge PSet.empty s.live
-  | _ => match v with
-    | .dict r => setMerge PSet.empty ((← rdDict r).entries.filterMap fun e => match e.k with | .unbound => none | k => some ⟨e.h, k⟩)
-    | _ => setOf (← toArr v)
+  | _ => match ← hashed? v with
+    | some es => setMerge PSet.empty es
+    | none => setOf (← toArr v)
+
+/-- Is this method the one of the built-in class? -/
+def isStock (v : Value) (name : String) : M Bool := do
+  let .obj c _ _ := v | return true
+  let f ← lookupMro c name
+  return f matches some (.bi ..)
 
 def dictUpdate (r : U) (v : Value) : M Unit := do
-  match v with
-  | .dict s =>
-    for e in (← rdDict s).entries do
-      match e.k with
-      | .unbound => pure ()
-      | .str k => modDict r (·.setStr k e.v)
-      | k => dictSetR r k e.v
-  | _ =>
-    if (← tryAttr v "keys").isSome then for (k, x) in ← mapItems v do dictSetR r k x
-    else
-      let mut i := 0
-      for p in ← toArr v do
-        let kv ← match ← iterOpt p with
-          | some it => toArr it
-          | none => typeError s!"cannot convert dictionary update sequence element #{i} to a sequence"
-        if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
-        dictSetR r kv[0]! kv[1]!
-        i := i + 1
+  let merge (s : U) : M Unit := do
+    if s.addr == r.addr then return
+    let es := (← rdDict s).entries
+    let n := (← rdDict s).live
+    for e in es do
+      if !(e.k matches .unbound) then
+        dictSetH r e.h e.k e.v
+        if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
+  if let .dict s := v.prim then if ← isStock v "__iter__" then return ← merge s
+  if let some ks ← tryAttr v "keys" then
+    let it ← getIter (← call ks #[])
+    repeat do
+      let some k ← next? it | break
+      dictSetR r k (← getitem v k)
+  else
+    let it ← getIter v
+    let mut i := 0
+    repeat do
+      let some p ← next? it | break
+      let kv ← match ← iterOpt p with
+        | some it => toArr it
+        | none => typeError s!"cannot convert dictionary update sequence element #{i} to a sequence"
+      if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
+      dictSetR r kv[0]! kv[1]!
+      i := i + 1
 
-def setAnd (a b : PSet) : M PSet := do
-  let (a, b) := if b.used > a.used then (b, a) else (a, b)
+def setAnd (a : PSet) (o : Value) : M PSet := do
   let mut s := PSet.empty
-  for e in b.live do
-    if (← a.locate e.h e.k eqv).1 then
-      let (_, i) ← s.locate e.h e.k eqv
-      s := s.insertAt i e.h e.k
+  match o.prim with
+  | .set r | .fset r =>
+    let b ← rdSet r
+    let (a, b) := if b.used > a.used then (b, a) else (a, b)
+    for e in b.live do
+      if (← a.locate e.h e.k eqv).1 then
+        let (found, i) ← s.locate e.h e.k eqv
+        if !found then s := s.insertAt i e.h e.k
+  | _ =>
+    for k in ← toArr o do
+      let h ← hashV k
+      if (← a.locate h k eqv).1 then
+        let (found, i) ← s.locate h k eqv
+        if !found then s := s.insertAt i h k
   return s
-def setSub (a b : PSet) : M PSet := do
+/-- Remove the elements of `o`. -/
+def setMinus (a : PSet) (o : Value) : M PSet := do
+  let mut s := a
+  let es ← match ← hashed? o with
+    | some es => pure es
+    | none => (← toArr o).mapM fun k => return ⟨← hashV k, k⟩
+  for e in es do
+    let (found, i) ← s.locate e.h e.k eqv
+    if found then s := s.eraseAt i
+  -- drop the marks of deleted elements when they are too many
+  if (s.fill - s.used) > s.tab.size / 5 then return { (← setMerge ({ PSet.empty with tab := Array.replicate s.tab.size default }) s.live) with guard := s.guard, finger := 0 }
+  return s
+def setSub (a : PSet) (o : Value) : M PSet := do
+  let some es ← hashed? o | setMinus (← setMerge PSet.empty a.live) o
+  if a.used / 4 > es.size then return ← setMinus (← setMerge PSet.empty a.live) o
+  let mut b := PSet.empty
+  match o.prim with
+  | .set r | .fset r => b ← rdSet r
+  | _ => b ← setMerge b es
   let mut s := PSet.empty
   for e in a.live do
     if !(← b.locate e.h e.k eqv).1 then
-      let (_, i) ← s.locate e.h e.k eqv
-      s := s.insertAt i e.h e.k
+      let (found, i) ← s.locate e.h e.k eqv
+      if !found then s := s.insertAt i e.h e.k
   return s
-def setOr (a b : PSet) : M PSet := do setMerge (← setMerge PSet.empty a.live) b.live
-def setXor (a b : PSet) : M PSet := do
-  let mut s ← setMerge PSet.empty b.live
+/-- Add the elements of `o`. -/
+def setPlus (a : PSet) (o : Value) : M PSet := do
+  match ← hashed? o with
+  | some es => setMerge a es
+  | none =>
+    let mut s := a
+    for k in ← toArr o do s ← setAdd s k
+    return s
+def setOr (a : PSet) (o : Value) : M PSet := do setPlus (← setMerge PSet.empty a.live) o
+def setXor (a : PSet) (o : Value) : M PSet := do
+  let mut s ← toSet o
   for e in a.live do
     let (found, i) ← s.locate e.h e.k eqv
     s := if found then s.eraseAt i else s.insertAt i e.h e.k
   return s
 
-def initContainers : BaseIO Unit := do
-  -- list
-  regStatic listT "__new__" fun a _ => do wrapAs a[0]! listT (← mkList #[])
-  regN listT "__init__" 0 1 fun a => do
-    if let some v := a[1]? then (← lref a[0]!).set (← toArr v)
-    return .none
-  regN listT "append" 1 1 fun a => do (← lref a[0]!).modify (·.push a[1]!); return .none
-  regN listT "extend" 1 1 fun a => do let xs ← toArr a[1]!; (← lref a[0]!).modify (· ++ xs); return .none
-  regN listT "clear" 0 0 fun a => do (← lref a[0]!).set #[]; return .none
-  regN listT "copy" 0 0 fun a => do mkList (← (← lref a[0]!).get)
-  regN listT "reverse" 0 0 fun a => do (← lref a[0]!).modify Array.reverse; return .none
-  regN listT "insert" 2 2 fun a => do
-    let r ← lref a[0]!
-    let (i, _) ← span #[a[1]!] 0 (← r.get).size
-    r.modify fun l => l.insertIdxIfInBounds i a[2]!
-    return .none
-  regN listT "pop" 0 1 fun a => do
-    let r ← lref a[0]!
-    let n := (← r.get).size
-    if n == 0 then indexError "pop from empty list"
-    let i ← index (opt a 1 (.int (-1)))
-    let i := if i < 0 then i + n else i
-    if i < 0 || i ≥ n then indexError "pop index out of range"
-    let v := (← r.get)[i.toNat]!
-    r.modify fun l => if i.toNat + 1 == n then l.pop else l.eraseIdxIfInBounds i.toNat
-    return v
-  regN listT "remove" 1 1 fun a => do
-    let r ← lref a[0]!
-    let l ← r.get
-    for h : i in [0:l.size] do
-      if ← eqv l[i] a[1]! then
-        r.modify (·.eraseIdxIfInBounds i)
-        return .none
-    valueError "list.remove(x): x not in list"
-  reg listT "sort" fun a kw => do
-    if a.size > 1 then typeError "sort() takes no positional arguments"
-    let r ← lref a[0]!
-    r.set (← sortV (← r.get) ((kw.find "key").getD .none) (← truthy ((kw.find "reverse").getD (.bool false))))
-    return .none
-  for t in [listT, tupleT, rangeT] do
-    let nm := if isCls t tupleT then "tuple" else "list"
-    regN t "index" 1 3 fun a => do
-      let l ← toArr a[0]!
-      let (lo, hi) ← span a 2 l.size
-      for i in [lo:hi] do if ← eqv l[i]! a[1]! then return .int i
-      if isCls t rangeT then valueError s!"{← reprV a[1]!} is not in range"
-      if isCls t tupleT then valueError s!"{nm}.index(x): x not in {nm}"
-      valueError s!"{← reprV a[1]!} is not in list"
-    regN t "count" 1 1 fun a => do
-      let mut n := 0
-      for x in ← toArr a[0]! do if ← eqv x a[1]! then n := n + 1
-      return .int n
-  for t in [listT, tupleT, bytesT, bytearrayT, strT] do
-    regN t "__add__" 1 1 fun a => return (← primOp .add a[0]! a[1]!.prim).getD .notImpl
-    regN t "__mul__" 1 1 fun a => return (← primOp .mult a[0]! a[1]!.prim).getD .notImpl
-    regN t "__rmul__" 1 1 fun a => return (← primOp .mult a[0]! a[1]!.prim).getD .notImpl
-  regN listT "__iadd__" 1 1 fun a => do let xs ← toArr a[1]!; (← lref a[0]!).modify (· ++ xs); return a[0]!
-  reg listT "__iadd__" fun a _ => do let xs ← toArr a[1]!; (← lref a[0]!).modify (· ++ xs); return a[0]!
-  -- tuple
-  regStatic tupleT "__new__" fun a _ => do wrapAs a[0]! tupleT (.tuple (← match a[1]? with | some v => toArr v | none => pure #[]))
-  -- range, slice
-  regStatic rangeT "__new__" fun a _ => do
-    let n (i : Nat) : M Int := index a[i]!
-    match a.size with
-    | 2 => return .range 0 (← n 1) 1
-    | 3 => return .range (← n 1) (← n 2) 1
-    | 4 => do
-      let s ← n 3
-      if s == 0 then valueError "range() arg 3 must not be zero"
-      return .range (← n 1) (← n 2) s
-    | k => typeError s!"range expected at {if k < 2 then "least 1 argument" else "most 3 arguments"}, got {k - 1}"
-  let part (i : Nat) (v : Value) : M Value := match v with
-    | .range a b c => return .int (if i == 0 then a else if i == 1 then b else c)
-    | .slice a b c => return if i == 0 then a else if i == 1 then b else c
-    | _ => return .none
-  for t in [rangeT, sliceT] do
-    regGet t "start" (part 0)
-    regGet t "stop" (part 1)
-    regGet t "step" (part 2)
-  regStatic sliceT "__new__" fun a _ => return match a.size with
-    | 2 => .slice .none a[1]! .none
-    | _ => .slice a[1]! (a[2]?.getD .none) (a[3]?.getD .none)
-  regN sliceT "indices" 1 1 fun a => do
-    let .slice x y z := a[0]! | return .none
-    let n ← index a[1]!
-    let (s, st, _) ← sliceSpan x y z n.toNat
-    let (e, _, _) ← sliceSpan y .none z n.toNat
-    let e := if y matches .none then (if st > 0 then n else -1) else e
-    return .tuple #[.int s, .int e, .int st]
-  -- dict
-  regStatic dictT "__new__" fun a _ => do wrapAs a[0]! dictT (← mkDict .empty)
-  let upd (r : U) (a : Array Value) (kw : Kw) (n : String) : M Value := do
-    if a.size > 2 then typeError s!"{n} expected at most 1 argument, got {a.size - 1}"
-    if let some v := a[1]? then
-      -- a dict subclass with its own iteration goes through the protocol
-      match v with
-      | .obj _ _ (.dict s) => dictUpdate r (.dict s)
-      | _ => dictUpdate r v
-    for (k, v) in kw do modDict r (·.setStr k v)
-    return .none
-  reg dictT "__init__" fun a kw => do upd (← dref a[0]!) a kw "dict"
-  reg dictT "update" fun a kw => do upd (← dref a[0]!) a kw "update"
-  regClass dictT "fromkeys" fun a _ => do
-    let o ← call a[0]! #[]
-    for k in ← toArr a[1]! do setitem o k (a[2]?.getD .none)
-    return o
-  regN dictT "get" 1 2 fun a => return (← dictGet? (← rdDict (← dref a[0]!)) a[1]!).getD (opt a 2)
-  regN dictT "setdefault" 1 2 fun a => do
-    let r ← dref a[0]!
-    if let some v ← dictGet? (← rdDict r) a[1]! then return v
-    dictSetR r a[1]! (opt a 2)
-    return opt a 2
-  regN dictT "pop" 1 2 fun a => do
-    match ← dictDel (← dref a[0]!) a[1]! with
-    | some v => return v
-    | none => if a.size > 2 then return a[2]! else keyError a[1]!
-  regN dictT "popitem" 0 0 fun a => do
-    let r ← dref a[0]!
-    match (← rdDict r).items.back? with
-    | some (k, v) => discard <| dictDel r k; return .tuple #[k, v]
-    | none => keyError (.str "popitem(): dictionary is empty")
-  regN dictT "clear" 0 0 fun a => do (Dict.empty |> ((← dref a[0]!).ref Dict).set); return .none
-  regN dictT "copy" 0 0 fun a => do mkDict (← rdDict (← dref a[0]!))
-  regN dictT "keys" 0 0 fun a => return .dview 0 (← dref a[0]!)
-  regN dictT "values" 0 0 fun a => return .dview 1 (← dref a[0]!)
-  regN dictT "items" 0 0 fun a => return .dview 2 (← dref a[0]!)
-  regN dictT "__or__" 1 1 fun a => return (← (← binHook.get) .bitOr a[0]! a[1]!.prim).getD .notImpl
-  regN dictT "__ror__" 1 1 fun a => return (← (← binHook.get) .bitOr a[1]!.prim a[0]!).getD .notImpl
-  reg dictT "__ior__" fun a _ => do dictUpdate (← dref a[0]!) a[1]!; return a[0]!
-  -- `__missing__` applies to subclasses
-  reg dictT "__getitem__" fun a _ => do
-    match ← dictGet? (← rdDict (← dref a[0]!)) a[1]! with
-    | some v => return v
-    | none =>
-      if a[0]! matches .obj .. then if let some f ← special a[0]! "__missing__" then return ← call f a
-      keyError a[1]!
-  -- set, frozenset
-  regStatic setT "__new__" fun a _ => do wrapAs a[0]! setT (.set (← mkU PSet.empty))
-  regN setT "__init__" 0 1 fun a => do
-    if let some v := a[1]? then ((← sref a[0]!).ref PSet).set (← toSet v)
-    return .none
-  regStatic fsetT "__new__" fun a _ => do
-    match a[1]? with
-    | none => wrapAs a[0]! fsetT (.fset (← mkU PSet.empty))
-    | some (.fset r) => if isCls a[0]! fsetT then return .fset r else wrapAs a[0]! fsetT (.fset r)
-    | some v => wrapAs a[0]! fsetT (.fset (← mkU (← toSet v)))
-  for t in [setT, fsetT] do
-    let mk (s : PSet) (v : Value) : M Value := do let r ← mkU s; return if v matches .fset _ then .fset r else .set r
-    for (n, f) in [("union", setOr), ("intersection", setAnd), ("difference", setSub)] do
-      reg t n fun a _ => do
-        let mut s ← rdSet (← sref a[0]!)
-        if a.size == 1 then s ← toSet a[0]!
-        for x in a.extract 1 a.size do s ← f s (← toSet x)
-        mk s a[0]!.prim
-    regN t "symmetric_difference" 1 1 fun a => do mk (← setXor (← rdSet (← sref a[0]!)) (← toSet a[1]!)) a[0]!
-    regN t "issubset" 1 1 fun a => return .bool (← subset (← rdSet (← sref a[0]!)) (← toSet a[1]!))
-    regN t "issuperset" 1 1 fun a => return .bool (← subset (← toSet a[1]!) (← rdSet (← sref a[0]!)))
-    regN t "isdisjoint" 1 1 fun a => return .bool ((← setAnd (← rdSet (← sref a[0]!)) (← toSet a[1]!)).used == 0)
-    regN t "copy" 0 0 fun a => do mk (← toSet a[0]!) a[0]!
-    for op in [BinOp.bitOr, .bitAnd, .sub, .bitXor] do
-      let (n, rn, _, _) := opNames op
-      regN t n 1 1 fun a => return (← (← binHook.get) op a[0]! a[1]!.prim).getD .notImpl
-      regN t rn 1 1 fun a => return (← (← binHook.get) op a[1]!.prim a[0]!).getD .notImpl
-  regN setT "add" 1 1 fun a => do
-    let r ← sref a[0]!
-    let h ← hashV a[1]!
-    let (found, i) ← (← rdSet r).locate h a[1]! eqv
-    if !found then (r.ref PSet).modify (·.insertAt i h a[1]!)
-    return .none
-  regN setT "discard" 1 1 fun a => do
-    let r ← sref a[0]!
-    if let some s ← setDel (← rdSet r) a[1]! then (r.ref PSet).set s
-    return .none
-  regN setT "remove" 1 1 fun a => do
-    let r ← sref a[0]!
-    match ← setDel (← rdSet r) a[1]! with
-    | some s => (r.ref PSet).set s; return .none
-    | none => keyError a[1]!
-  regN setT "pop" 0 0 fun a => do
-    let r ← sref a[0]!
-    match nextElem (← rdSet r) 0 with
-    | some (i, v) => (r.ref PSet).modify (·.eraseAt i); return v
-    | none => keyError (.str "pop from an empty set")
-  regN setT "clear" 0 0 fun a => do ((← sref a[0]!).ref PSet).set PSet.empty; return .none
-  reg setT "update" fun a _ => do
-    let r ← sref a[0]!
-    for x in a.extract 1 a.size do
-      match x.prim with
-      | .set s | .fset s => (r.ref PSet).set (← setMerge (← rdSet r) (← rdSet s).live)
-      | _ => for y in ← toArr x do (r.ref PSet).set (← setAdd (← rdSet r) y)
-    return .none
-  for (n, f) in [("intersection_update", setAnd), ("difference_update", setSub), ("symmetric_difference_update", setXor)] do
-    reg setT n fun a _ => do
-      let r ← sref a[0]!
-      for x in a.extract 1 a.size do (r.ref PSet).set (← f (← rdSet r) (← toSet x))
-      return .none
-  for (n, op) in [("__ior__", BinOp.bitOr), ("__iand__", .bitAnd), ("__isub__", .sub), ("__ixor__", .bitXor)] do
-    reg setT n fun a _ => do
-      match ← (← binHook.get) op a[0]!.prim a[1]!.prim with
-      | some (.set s) => ((← sref a[0]!).ref PSet).set (← rdSet s); return a[0]!
-      | _ => return .notImpl
-  -- dict views
-  for t in [keysT, itemsT] do
-    regN t "isdisjoint" 1 1 fun a => return .bool ((← setAnd (← toSet a[0]!) (← toSet a[1]!)).used == 0)
-  for t in [keysT, valuesT, itemsT] do
-    regGet t "mapping" fun v => match v with | .dview _ r => return .dict r | _ => return .none
-  -- bytes, bytearray, memoryview, str constructors
-  let mkBytes (a : Array Value) (kw : Kw) : M ByteArray := do
-    match a[1]? with
-    | none => return .empty
-    | some v =>
-      if let some b ← bytesOf? v then return b
-      if let .str s := v.prim then
-        match argOr a kw 2 "encoding" .none with
-        | .none => typeError "string argument without an encoding"
-        | e => return ← encodeS s (← strArg e "encoding") (← strArg (argOr a kw 3 "errors" (.str "strict")) "errors")
-      if let some f ← special v "__bytes__" then
-        match ← bytesOf? (← call f #[v]) with
-        | some b => return b
-        | none => typeError "__bytes__ returned non-bytes"
-      if v.prim matches .int _ | .bool _ then
-        let n ← index v
-        if n < 0 then valueError "negative count"
-        return ⟨Array.replicate n.toNat 0⟩
-      match ← iterOpt v with
-      | some it =>
-        let xs ← toArr it
-        return ⟨← xs.mapM fun x => do
-          let n ← index x
-          if n < 0 || n > 255 then valueError "bytes must be in range(0, 256)"
-          return n.toNat.toUInt8⟩
-      | none => match ← index? v with
-        | some n => return ⟨Array.replicate n.toNat 0⟩
-        | none => typeError s!"cannot convert '{← typeName v}' object to bytes"
-  regStatic bytesT "__new__" fun a kw => do wrapAs a[0]! bytesT (.bytes (← mkBytes a kw))
-  regStatic bytearrayT "__new__" fun a _ => do wrapAs a[0]! bytearrayT (.bytearray (← mkU ByteArray.empty))
-  reg bytearrayT "__init__" fun a kw => do
-    if let .bytearray r := a[0]!.prim then
-      let b ← mkBytes a kw
-      noExports r
-      (r.ref ByteArray).set b
-    return .none
-  regStatic strT "__new__" fun a kw => do
-    let s ← match argOr a kw 1 "object" .unbound with
-      | .unbound => pure ""
-      | v =>
-        if a.size > 2 || kw.any (·.1 != "object") then
-          match ← bytesOf? v with
-          | some b => decodeB b (← strArg (argOr a kw 2 "encoding" (.str "utf-8")) "encoding") (← strArg (argOr a kw 3 "errors" (.str "strict")) "errors")
-          | none => typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
-        else strV v
-    wrapAs a[0]! strT (.str s)
-  regN strT "__mod__" 1 1 fun a => return .str (← percent (← selfS a) a[1]! false)
-  regN bytesT "__mod__" 1 1 fun a => return .bytes (unLatin1 (← percent (latin1 (← selfB a)) a[1]! true))
-  regN bytesT "__bytes__" 0 0 fun a => return a[0]!
-  -- iterators
-  let it1 (f : Value → M Value) : Fn := fun a _ => f a[1]!
-  regStatic mapT "__new__" fun a _ => do
-    if a.size < 3 then typeError "map() must have at least two arguments."
-    mkIter "map" (.map a[1]! (← (a.extract 2 a.size).mapM getIter))
-  regStatic filterT "__new__" fun a _ => do mkIter "filter" (.filter a[1]! (← getIter a[2]!))
-  regStatic zipT "__new__" fun a kw => do
-    mkIter "zip" (.zip (← (a.extract 1 a.size).mapM getIter) (← truthy ((kw.find "strict").getD (.bool false))))
-  regStatic enumT "__new__" fun a kw => do
-    mkIter "enumerate" (.enum (← getIter (argOr a kw 1 "iterable" .none)) (← index (argOr a kw 2 "start" (.int 0))))
-  regStatic reversedT "__new__" <| it1 fun v => do
-    match v with
-    | .list r => mkIter "reversed" (.revList r (← rdList r).size)
-    | _ =>
-      if let some f ← special v "__reversed__" then return ← call f #[v]
-      match v.prim with
-      | .tuple _ | .str _ | .bytes _ | .range .. | .dict _ | .dview .. | .bytearray _ => mkIter "reversed" (.arr (← toArr v).reverse 0)
-      | .list r => mkIter "reversed" (.revList r (← rdList r).size)
-      | _ =>
-        if (← special v "__getitem__").isNone || (← special v "__len__").isNone then typeError s!"'{← typeName v}' object is not reversible"
-        let n ← pyLen v
-        mkIter "reversed" (.map (← fnV "getitem" fun a _ => getitem v a[0]!) #[← mkIter "range_iterator" (.range ((n : Int) - 1) (-1) n)])
+/-- Contents given to `bytes` and `bytearray`; `bad` is the message for items that are not bytes. -/
+def bytesFrom (v enc errs : Value) (bad : String) : M ByteArray := do
+  let given (v : Value) := !(v matches .unbound)
+  if !given v then
+    if given enc then typeError "encoding without a string argument"
+    if given errs then typeError "errors without a string argument"
+    return .empty
+  if let .str s := v.prim then
+    if !given enc then typeError "string argument without an encoding"
+    return ← encodeS s (← strArg enc "encoding") (← strArg (if given errs then errs else .str "strict") "errors")
+  if given enc then typeError "encoding without a string argument"
+  if given errs then typeError "errors without a string argument"
+  let count (n : Int) : M ByteArray := do
+    if n < 0 then valueError "negative count"
+    if n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
+    if n > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
+    return ⟨Array.replicate n.toNat 0⟩
+  match v with
+  | .bytes b => return b
+  | .int n => return ← count n
+  | _ => pure ()
+  if let some n ← (try index? v catch e => if ← isExc e "TypeError" then pure none else throw e) then return ← count n
+  if let some b ← bytesOf? v then return b
+  match ← iterOpt v with
+  | some it =>
+    let mut out := ByteArray.empty
+    repeat do
+      let some x ← next? it | break
+      let n ← index x
+      if n < 0 || n > 255 then valueError bad
+      out := out.push n.toNat.toUInt8
+    return out
+  | none => typeError s!"cannot convert '{← typeName v}' object to bytes"
 
 -- ============================================================
 -- Protocol methods shared by all builtin types
@@ -622,17 +306,11 @@ def initProtocols : BaseIO Unit := do
   for t in [bytearrayT, listT, dictT, mviewT] do
     regN t "__setitem__" 2 2 fun a => do setitem a[0]! a[1]! a[2]!; return .none
     regN t "__delitem__" 1 1 fun a => do delitem a[0]! a[1]!; return .none
-  for t in [listT, dictT, rangeT, tupleT] do
-    if !isCls t tupleT then regN t "__reversed__" 0 0 fun a => do mkIter "reversed" (.arr (← toArr a[0]!).reverse 0)
   for t in [listT, dictT, setT, fsetT, tupleT] do
     regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
 
 /-- Operators needing hashing or user calls. -/
 def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
-  let set? : Value → M (Option PSet) := fun v => do match v with
-    | .set r | .fset r => return some (← rdSet r)
-    | .dview 0 _ | .dview 2 _ => return some (← toSet v)
-    | _ => return none
   match op, a, b with
   | .mod, .str s, _ => return some (.str (← percent s b false))
   | .mod, .bytes s, _ => return some (.bytes (unLatin1 (← percent (latin1 s) b true)))
@@ -643,13 +321,21 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
     return some (.dict r)
   | _, _, _ =>
     if op == .bitOr || op == .bitAnd || op == .sub || op == .bitXor then
-      match ← set? a, ← set? b with
-      | some x, some y =>
-        let s ← match op with
-          | .bitOr => setOr x y | .bitAnd => setAnd x y | .sub => setSub x y | _ => setXor x y
-        let r ← mkU s
+      let run (x : PSet) (y : Value) : M (Option Value) := do
+        let r ← mkU (← match op with | .bitOr => setOr x y | .bitAnd => setAnd x y | .sub => setSub x y | _ => setXor x y)
         return some (if a matches .fset _ then .fset r else .set r)
-      | _, _ => pure ()
+      let isView : Value → Bool | .dview 0 _ | .dview 2 _ => true | _ => false
+      match a, b with
+      | .set r, .set _ | .set r, .fset _ | .fset r, .set _ | .fset r, .fset _ => return ← run (← rdSet r) b
+      | _, _ =>
+        -- views of dicts accept any iterable on the other side
+        if isView a || isView b then
+          if op == .bitAnd then
+            let (a, b) := if isView a then (a, b) else (b, a)
+            let mut s := PSet.empty
+            for x in ← toArr b do if ← contains a x then s ← setAdd s x
+            return some (.set (← mkU s))
+          return ← run (← toSet a) b
     return none
 
 initialize binHook.set moreOps

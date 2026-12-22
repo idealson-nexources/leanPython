@@ -1,0 +1,495 @@
+/- `list`, `tuple`, `range`, `slice`, `dict`, sets, and the constructors of iterators, `str` and `bytes`. -/
+import LeanPython.VM.Mod
+set_option autoImplicit false
+
+namespace LeanPython.VM.Containers
+open LeanPython.AST (BinOp)
+
+/-- Bound of a search, as in `list.index`. -/
+def bound (v : Value) (d : Int) (n : Nat) : M Nat := do
+  if v matches .unbound then return (max 0 (min d n)).toNat
+  match ← index? v with
+  | some i => let i := if i < 0 then i + n else i; return (max 0 (min i n)).toNat
+  | none => typeError "slice indices must be integers or have an __index__ method"
+
+/-- `__new__` accepting any arguments, for classes set up by `__init__`. -/
+def newAny (t : Value) (f : BaseIO Value) : BaseIO Unit := do
+  let cn ← clsName t
+  regStatic t "__new__" fun a _ => do
+    if a.isEmpty then typeError s!"{cn}.__new__(): not enough arguments"
+    if !(a[0]! matches .cls _) then typeError s!"{cn}.__new__(X): X is not a type object ({← typeName a[0]!})"
+    if !(← isSubclassRaw a[0]! t) then typeError s!"{cn}.__new__({← clsName a[0]!}): {← clsName a[0]!} is not a subtype of {cn}"
+    wrapAs a[0]! t (← f)
+
+/-- `__init__` with one optional positional argument. -/
+def init1 (t : Value) (f : Value → Value → M Unit) : BaseIO Unit := do
+  let cn ← clsName t
+  reg t "__init__" fun a kw => do
+    if !kw.isEmpty then typeError s!"{cn}() takes no keyword arguments"
+    if a.size > 2 then typeError s!"{cn} expected at most 1 argument, got {a.size - 1}"
+    f a[0]! (a[1]?.getD .unbound)
+    return .none
+
+def initSeqs : BaseIO Unit := do
+  newAny listT (mkList #[])
+  init1 listT fun l v => do
+    let r ← lref l
+    if v matches .unbound then r.set #[] else r.set (← toArr v)
+  let extend (l v : Value) : M Unit := do
+    let r ← lref l
+    match v with
+    | .list _ | .tuple _ => let xs ← toArr v; r.modify (· ++ xs)
+    | _ =>
+      let it ← getIter v
+      repeat do
+        let some x ← next? it | break
+        r.modify (·.push x)
+  regS listT "append" "object, /" fun l a => do
+    (← lref l).modify (·.push a[0]!)
+    return .none
+  regS listT "extend" "iterable, /" fun l a => do
+    extend l a[0]!
+    return .none
+  regS listT "__iadd__" "value, /" fun l a => do
+    extend l a[0]!
+    return l
+  regS listT "__imul__" "value, /" fun l a => do
+    if (← index? a[0]!).isNone then return .notImpl
+    let some v ← primOp .mult l.prim (.int (← ssize a[0]!)) | return .notImpl
+    (← lref l).set (← toArr v)
+    return l
+  regS listT "clear" "" fun l _ => do (← lref l).set #[]; return .none
+  regS listT "copy" "" fun l _ => do mkList (← (← lref l).get)
+  regS listT "reverse" "" fun l _ => do (← lref l).modify Array.reverse; return .none
+  regS listT "insert" "index, object, /" fun l a => do
+    let i ← ssize a[0]!
+    let r ← lref l
+    let n := (← r.get).size
+    let i := if i < 0 then max 0 (i + n) else min i n
+    r.modify (·.insertIdxIfInBounds i.toNat a[1]!)
+    return .none
+  regS listT "pop" "index=-1, /" fun l a => do
+    let i ← if a[0]! matches .unbound then pure (-1) else ssize a[0]!
+    let r ← lref l
+    let n := (← r.get).size
+    if n == 0 then indexError "pop from empty list"
+    let i := if i < 0 then i + n else i
+    if i < 0 || i ≥ n then indexError "pop index out of range"
+    let v := (← r.get)[i.toNat]!
+    r.modify fun l => if i.toNat + 1 == n then l.pop else l.eraseIdxIfInBounds i.toNat
+    return v
+  regS listT "remove" "value, /" fun l a => do
+    let r ← lref l
+    let mut i := 0
+    while i < (← r.get).size do
+      if ← eqv ((← r.get)[i]?.getD .none) a[0]! then
+        r.modify (·.eraseIdxIfInBounds i)
+        return .none
+      i := i + 1
+    valueError "list.remove(x): x not in list"
+  regS listT "sort" "*, key=None, reverse=False" fun l a => do
+    let r ← lref l
+    let rev ← if a[1]! matches .unbound then pure false else truthy (.int (← cInt a[1]!))
+    let xs ← r.get
+    -- the list looks empty while it is being sorted
+    r.set #[]
+    let put (ys : Array Value) : M Bool := do
+      let touched := (← r.get).size > 0
+      r.set ys
+      return touched
+    let ys ← try sortV xs (dUnb a[0]! .none) rev catch e => discard <| put xs; throw e
+    if ← put ys then valueError "list modified during sort"
+    return .none
+  regS listT "__reversed__" "" fun l _ => do
+    let .list r := l.prim | return .none
+    mkIter "list_reverseiterator" (.revList r (← rdList r).size)
+  regS listT "__sizeof__" "" fun l _ => do return .int (40 + 8 * (← (← lref l).get).size : Nat)
+  regS tupleT "__sizeof__" "" fun v _ => do
+    let .tuple a := v.prim | return .none
+    return .int (24 + 8 * a.size : Nat)
+  regS tupleT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
+  regNew tupleT "iterable=(), /" fun cls a => do
+    match a[0]! with
+    | .unbound => wrapAs cls tupleT (.tuple #[])
+    | v@(.tuple _) => wrapAs cls tupleT v
+    | v => wrapAs cls tupleT (.tuple (← toArr v))
+  for t in [listT, tupleT] do
+    regS t "index" "value, start=0, stop=9223372036854775807, /" fun l a => do
+      let get : M (Array Value) := do match l.prim with | .list r => rdList r | .tuple a => return a | _ => return #[]
+      let n := (← get).size
+      let mut i ← bound a[1]! 0 n
+      let hi ← bound a[2]! n n
+      while i < hi && i < (← get).size do
+        if ← eqv ((← get)[i]?.getD .none) a[0]! then return .int i
+        i := i + 1
+      if isCls t tupleT then valueError "tuple.index(x): x not in tuple"
+      valueError s!"{← reprV a[0]!} is not in list"
+    regS t "count" "value, /" fun l a => do
+      let mut n := 0
+      for x in ← toArr l.prim do if ← eqv x a[0]! then n := n + 1
+      return .int n
+  for t in [listT, tupleT, bytesT, bytearrayT, strT] do
+    regS t "__add__" "value, /" fun v a => do
+      match ← primOp .add v.prim a[0]!.prim with
+      | some r => return r
+      | none => badOp .add v.prim a[0]! false
+    for n in ["__mul__", "__rmul__"] do
+      regS t n "value, /" fun v a => do
+        if (← index? a[0]!).isNone then return .notImpl
+        return (← primOp .mult v.prim (.int (← ssize a[0]!))).getD .notImpl
+  -- range
+  setFlags rangeT (final := true)
+  setFlags sliceT (final := true)
+  regStatic rangeT "__new__" fun a kw => do
+    if !kw.isEmpty then typeError "range() takes no keyword arguments"
+    let n (i : Nat) : M Int := index a[i]!
+    match a.size with
+    | 2 => return .range 0 (← n 1) 1
+    | 3 => return .range (← n 1) (← n 2) 1
+    | 4 =>
+      let s ← n 3
+      if s == 0 then valueError "range() arg 3 must not be zero"
+      return .range (← n 1) (← n 2) s
+    | k => typeError s!"range expected at {if k < 2 then "least 1 argument" else "most 3 arguments"}, got {k - 1}"
+  let part (i : Nat) (v : Value) : M Value := match v with
+    | .range a b c => return .int (if i == 0 then a else if i == 1 then b else c)
+    | .slice a b c => return if i == 0 then a else if i == 1 then b else c
+    | _ => return .none
+  for t in [rangeT, sliceT] do
+    for (n, i) in [("start", 0), ("stop", 1), ("step", 2)] do regGet t n (part i) (member := true)
+    regS t "__reduce__" "" fun v _ => return .tuple #[t, .tuple #[← part 0 v, ← part 1 v, ← part 2 v]]
+  let find (v x : Value) : M (Option Int) := do
+    let .range a b s := v | return none
+    match x with
+    | .int _ | .bool _ => if ← contains v x then return some ((intOf x - a).fdiv s) else return none
+    | _ =>
+      let it ← getIter v
+      let mut i := 0
+      repeat do
+        let some y ← next? it | break
+        if ← eqv y x then return some i
+        i := i + 1
+      let _ := b
+      return none
+  regS rangeT "index" "value, /" fun v a => do
+    match ← find v a[0]! with
+    | some i => return .int i
+    | none => valueError s!"{← reprV a[0]!} is not in range"
+  regS rangeT "count" "value, /" fun v a => do
+    if a[0]! matches .int _ | .bool _ then return .int (if ← contains v a[0]! then 1 else 0)
+    let mut n := 0
+    for x in ← toArr v do if ← eqv x a[0]! then n := n + 1
+    return .int n
+  regS rangeT "__reversed__" "" fun v _ => do
+    let .range a b s := v | return .none
+    let n := rangeLen a b s
+    mkIter "range_iterator" (.range (a + s * ((n : Int) - 1)) (-s) n)
+  regS rangeT "__bool__" "" fun v _ => return .bool (← truthy v)
+  -- slice
+  regStatic sliceT "__new__" fun a kw => do
+    if !kw.isEmpty then typeError "slice() takes no keyword arguments"
+    match a.size with
+    | 2 => return .slice .none a[1]! .none
+    | 3 => return .slice a[1]! a[2]! .none
+    | 4 => return .slice a[1]! a[2]! a[3]!
+    | k => typeError s!"slice expected at {if k < 2 then "least 1 argument" else "most 3 arguments"}, got {k - 1}"
+  regS sliceT "indices" "length, /" fun v a => do
+    let .slice x y z := v | return .none
+    let n ← index a[0]!
+    if n < 0 then valueError "length should not be negative"
+    let (s, st, _) ← sliceSpan x y z n.toNat
+    let e ← if y matches .none then pure (if st > 0 then n else -1) else (·.1) <$> sliceSpan y .none z n.toNat
+    return .tuple #[.int s, .int e, .int st]
+
+def initDicts : BaseIO Unit := do
+  newAny dictT (mkDict .empty)
+  let upd (r : U) (a : Array Value) (kw : Kw) (n : String) : M Value := do
+    if a.size > 2 then typeError s!"{n} expected at most 1 argument, got {a.size - 1}"
+    if let some v := a[1]? then dictUpdate r v
+    for (k, v) in kw do modDict r (·.setStr k v)
+    return .none
+  reg dictT "__init__" fun a kw => do upd (← dref a[0]!) a kw "dict"
+  reg dictT "update" fun a kw => do upd (← dref a[0]!) a kw "update"
+  regSClass dictT "fromkeys" "iterable, value=None, /" fun cls a => do
+    let o ← call cls #[]
+    let v := dUnb a[1]! .none
+    if let .dict r := o then
+      if let some es ← hashed? a[0]! then
+        for e in es do dictSetH r e.h e.k v
+        return o
+    let it ← getIter a[0]!
+    repeat do
+      let some k ← next? it | break
+      setitem o k v
+    return o
+  regS dictT "get" "key, default=None, /" fun d a => return (← dictGet? (← rdDict (← dref d)) a[0]!).getD (dUnb a[1]! .none)
+  regS dictT "setdefault" "key, default=None, /" fun d a => do
+    let r ← dref d
+    let h ← hashV a[0]!
+    if let some i ← (← rdDict r).find h a[0]! eqv then return (← rdDict r).entries[i]!.v
+    let v := dUnb a[1]! .none
+    modDict r (·.push h a[0]! v)
+    return v
+  regS dictT "pop" "key, default=, /" fun d a => do
+    let r ← dref d
+    if (← rdDict r).live == 0 then if !(a[1]! matches .unbound) then return a[1]!
+    match ← dictDel r a[0]! with
+    | some v => return v
+    | none => if a[1]! matches .unbound then keyError a[0]! else return a[1]!
+  regS dictT "popitem" "" fun d _ => do
+    let r ← dref d
+    match prevEntry (← rdDict r) 0 with
+    | some (i, e) =>
+      modDict r fun d => d.eraseAt (d.entries.size - 1 - i)
+      return .tuple #[e.k, e.v]
+    | none => keyError (.str "popitem(): dictionary is empty")
+  regS dictT "clear" "" fun d _ => do
+    modDict (← dref d) fun d => { Dict.empty with slots := d.slots, guard := d.guard }
+    return .none
+  regS dictT "copy" "" fun d _ => do mkDict (← rdDict (← dref d)).copy
+  regS dictT "keys" "" fun d _ => return .dview 0 (← dref d)
+  regS dictT "values" "" fun d _ => return .dview 1 (← dref d)
+  regS dictT "items" "" fun d _ => return .dview 2 (← dref d)
+  let isD (v : Value) := v.prim matches .dict _
+  regS dictT "__or__" "value, /" fun v a => do if isD a[0]! then return (← (← binHook.get) .bitOr v.prim a[0]!.prim).getD .notImpl else return .notImpl
+  regS dictT "__ror__" "value, /" fun v a => do if isD a[0]! then return (← (← binHook.get) .bitOr a[0]!.prim v.prim).getD .notImpl else return .notImpl
+  regS dictT "__ior__" "value, /" fun v a => do dictUpdate (← dref v) a[0]!; return v
+  -- `__missing__` applies to subclasses
+  regS dictT "__getitem__" "key, /" fun v a => do
+    match ← dictGet? (← rdDict (← dref v)) a[0]! with
+    | some v => return v
+    | none =>
+      if v matches .obj .. then if let some f ← special v "__missing__" then return ← call f #[v, a[0]!]
+      keyError a[0]!
+  let names := #["dict_reversekeyiterator", "dict_reversevalueiterator", "dict_reverseitemiterator"]
+  let rev (k : Nat) (r : U) : M Value := do let n := (← rdDict r).live; mkIter names[k]! (.dict (k + 3) r 0 n n)
+  regS dictT "__reversed__" "" fun d _ => do rev 0 (← dref d)
+  regS dictT "__sizeof__" "" fun d _ => do let n := (← rdDict (← dref d)).entries.size; return .int (64 + if n == 0 then 0 else 24 * n + 64 : Nat)
+  for t in [keysT, itemsT] do
+    regS t "isdisjoint" "other, /" fun v a => do
+      let it ← getIter a[0]!
+      repeat do
+        let some x ← next? it | break
+        if ← contains v x then return .bool false
+      return .bool true
+    for op in [BinOp.bitOr, .bitAnd, .sub, .bitXor] do
+      let (n, rn, _, _) := opNames op
+      regS t n "value, /" fun v a => return (← (← binHook.get) op v a[0]!).getD .notImpl
+      regS t rn "value, /" fun v a => return (← (← binHook.get) op a[0]! v).getD .notImpl
+  for t in [keysT, valuesT, itemsT] do
+    regGet t "mapping" fun v => match v with | .dview _ r => return .mproxy (.dict r) | _ => return .none
+    regS t "__reversed__" "" fun v _ => do match v with | .dview k r => rev k r | _ => return .none
+
+def initSets : BaseIO Unit := do
+  newAny setT (return .set (← mkU PSet.empty))
+  let setRef (v : Value) : M (Cell PSet) := return (← sref v).ref PSet
+  let store (v : Value) (s : PSet) : M Unit := do
+    let c ← setRef v
+    let g := (← c.get).guard
+    c.set { s with guard := g }
+  init1 setT fun s v => do if v matches .unbound then store s PSet.empty else store s (← toSet v)
+  regNew fsetT "iterable=(), /" fun cls a => do
+    match a[0]! with
+    | .unbound => wrapAs cls fsetT (.fset (← mkU PSet.empty))
+    | v@(.fset _) => if isCls cls fsetT then return v else wrapAs cls fsetT (.fset (← mkU (← toSet v)))
+    | v => wrapAs cls fsetT (.fset (← mkU (← toSet v)))
+  for t in [setT, fsetT] do
+    let mk (s : PSet) : M Value := do let r ← mkU { s with guard := none }; return if isCls t fsetT then .fset r else .set r
+    let many (n : String) (f : PSet → Value → M PSet) : BaseIO Unit := do
+      let cn ← clsName t
+      reg t n fun a kw => do
+        if !kw.isEmpty then typeError s!"{cn}.{n}() takes no keyword arguments"
+        if a.size == 1 then
+          if a[0]! matches .fset _ then return a[0]!
+          return ← mk (← toSet a[0]!)
+        let mut s ← rdSet (← sref a[0]!)
+        for x in a.extract 1 a.size do s ← f s x
+        mk s
+    many "union" setOr
+    many "intersection" setAnd
+    many "difference" setSub
+    regS t "symmetric_difference" "other, /" fun v a => do mk (← setXor (← rdSet (← sref v)) a[0]!)
+    regS t "issubset" "other, /" fun v a => do
+      let s ← rdSet (← sref v)
+      let o ← match a[0]!.prim with | .set r | .fset r => rdSet r | _ => toSet a[0]!
+      return .bool (s.used ≤ o.used && (← subset s o))
+    regS t "issuperset" "other, /" fun v a => do
+      let s ← rdSet (← sref v)
+      match a[0]!.prim with
+      | .set r | .fset r => let o ← rdSet r; return .bool (o.used ≤ s.used && (← subset o s))
+      | _ =>
+        let it ← getIter a[0]!
+        repeat do
+          let some x ← next? it | break
+          if !(← setHas s x) then return .bool false
+        return .bool true
+    regS t "isdisjoint" "other, /" fun v a => do
+      let s ← rdSet (← sref v)
+      match a[0]!.prim with
+      | .set _ | .fset _ => return .bool ((← setAnd s a[0]!).used == 0)
+      | _ =>
+        let it ← getIter a[0]!
+        repeat do
+          let some x ← next? it | break
+          if (← s.locate (← hashV x) x eqv).1 then return .bool false
+        return .bool true
+    regS t "copy" "" fun v _ => do if v matches .fset _ then return v else mk (← toSet v)
+    regS t "__reduce__" "" fun v _ => do
+      let st ← if v matches .obj .. then getState v false else pure .none
+      return .tuple #[← typeOfM v, .tuple #[← mkList (← rdSet (← sref v)).elems], st]
+    regS t "__sizeof__" "" fun v _ => do let n := (← rdSet (← sref v)).tab.size; return .int (200 + if n ≤ 8 then 0 else 16 * n : Nat)
+    for op in [BinOp.bitOr, .bitAnd, .sub, .bitXor] do
+      let (n, rn, _, _) := opNames op
+      let ok (v : Value) := v.prim matches .set _ | .fset _
+      regS t n "value, /" fun v a => do if ok a[0]! then return (← (← binHook.get) op v.prim a[0]!.prim).getD .notImpl else return .notImpl
+      regS t rn "value, /" fun v a => do if ok a[0]! then return (← (← binHook.get) op a[0]!.prim v.prim).getD .notImpl else return .notImpl
+  regS setT "add" "object, /" fun v a => do
+    let h ← hashV a[0]!
+    let r ← setRef v
+    let (found, i) ← (← r.get).locate h a[0]! eqv
+    if !found then r.modify (·.insertAt i h a[0]!)
+    return .none
+  let del (v x : Value) : M Bool := do
+    let r ← setRef v
+    let (found, i) ← setFind (← r.get) x
+    if found then r.modify (·.eraseAt i)
+    return found
+  regS setT "discard" "object, /" fun v a => do discard <| del v a[0]!; return .none
+  regS setT "remove" "object, /" fun v a => do if ← del v a[0]! then return .none else keyError a[0]!
+  regS setT "pop" "" fun v _ => do
+    let r ← setRef v
+    let s ← r.get
+    if s.used == 0 then keyError (.str "pop from an empty set")
+    let some (i, x) := (nextElem s (s.finger &&& (s.tab.size - 1))).orElse fun _ => nextElem s 0 | return .none
+    r.modify fun s => { s.eraseAt i with finger := i + 1 }
+    return x
+  regS setT "clear" "" fun v _ => do store v PSet.empty; return .none
+  let inplace (n : String) (f : PSet → Value → M PSet) : BaseIO Unit := reg setT n fun a kw => do
+    if !kw.isEmpty then typeError s!"set.{n}() takes no keyword arguments"
+    for x in a.extract 1 a.size do store a[0]! (← f (← (← setRef a[0]!).get) x)
+    return .none
+  reg setT "update" fun a kw => do
+    if !kw.isEmpty then typeError "set.update() takes no keyword arguments"
+    let r ← setRef a[0]!
+    for x in a.extract 1 a.size do
+      match ← hashed? x with
+      | some es => for e in es do
+          let (found, i) ← (← r.get).locate e.h e.k eqv
+          if !found then r.modify (·.insertAt i e.h e.k)
+      | none =>
+        let it ← getIter x
+        repeat do
+          let some y ← next? it | break
+          let h ← hashV y
+          let (found, i) ← (← r.get).locate h y eqv
+          if !found then r.modify (·.insertAt i h y)
+    return .none
+  inplace "intersection_update" fun s x => do
+    let mut s := s
+    for x in [x] do s ← setAnd s x
+    return s
+  inplace "difference_update" setMinus
+  regS setT "symmetric_difference_update" "other, /" fun v a => do store v (← setXor (← (← setRef v).get) a[0]!); return .none
+  for (n, op) in [("__ior__", BinOp.bitOr), ("__iand__", .bitAnd), ("__isub__", .sub), ("__ixor__", .bitXor)] do
+    regS setT n "value, /" fun v a => do
+      if !(a[0]!.prim matches .set _ | .fset _) then return .notImpl
+      let s ← (← setRef v).get
+      store v (← match op with | .bitOr => setPlus s a[0]! | .bitAnd => setAnd s a[0]! | .sub => setMinus s a[0]! | _ => setXor s a[0]!)
+      return v
+
+def initIters : BaseIO Unit := do
+  regStatic mapT "__new__" fun a kw => do
+    let own := if isCls a[0]! mapT then false else true
+    if !kw.isEmpty && !(own && (← lookupMro a[0]! "__init__") matches some (.func _)) then typeError "map() takes no keyword arguments"
+    if a.size < 3 then typeError "map() must have at least two arguments."
+    wrapAs a[0]! mapT (← mkIter "map" (.map a[1]! (← (a.extract 2 a.size).mapM getIter)))
+  regNew filterT "function, iterable, /" fun cls a => do wrapAs cls filterT (← mkIter "filter" (.filter a[0]! (← getIter a[1]!)))
+  regStatic zipT "__new__" fun a kw => do
+    let foreign := !isCls a[0]! zipT && (← lookupMro a[0]! "__init__") matches some (.func _)
+    let mut strict := false
+    for (k, v) in kw do
+      if k == "strict" then strict ← truthy v
+      else if !foreign then typeError s!"'{k}' is an invalid keyword argument for zip()"
+    let mut its := #[]
+    for x in a.extract 1 a.size do its := its.push (← getIter x)
+    wrapAs a[0]! zipT (← mkIter "zip" (.zip its strict))
+  regS mapT "__reduce__" "" fun v _ => do
+    let .iter _ r := v.prim | return .none
+    let .map f its ← (r.ref Iter).get | return .none
+    return .tuple #[← typeOfM v, .tuple (#[f] ++ its)]
+  regS zipT "__setstate__" "state, /" fun v a => do
+    let .iter _ r := v.prim | return .none
+    if let .zip its _ ← (r.ref Iter).get then (r.ref Iter).set (.zip its (← truthy a[0]!))
+    return .none
+  regNew enumT "iterable, start=0" fun cls a => do
+    let it ← getIter a[0]!
+    wrapAs cls enumT (← mkIter "enumerate" (.enum it (← if a[1]! matches .unbound then pure 0 else index a[1]!)))
+  for t in [enumT, reversedT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
+  regNew reversedT "sequence, /" fun cls a => do
+    let v := a[0]!
+    if let some f ← special v "__reversed__" then return ← call f #[v]
+    let no {α : Type} : M α := do typeError s!"'{← typeName v}' object is not reversible"
+    if ← isNoneSlot v "__reversed__" then no
+    if (v.prim matches .dict _) || (← special v "__getitem__").isNone || (v matches .cls _) then no
+    let n ← pyLen v
+    let items ← match v with | .tuple _ | .str _ | .bytes _ => some <$> toArr v | _ => pure none
+    wrapAs cls reversedT (← mkIter "reversed" (.revSeq v items ((n : Int) - 1)))
+
+def initText : BaseIO Unit := do
+  regNew bytesT "source=b'', encoding=, errors=" fun cls a => do
+    let v := a[0]!
+    if isCls cls bytesT && a[1]! matches .unbound && a[2]! matches .unbound then if v matches .bytes _ then return v
+    if a[1]! matches .unbound && a[2]! matches .unbound && v matches .obj .. then
+      if let some f ← special v "__bytes__" then
+        let r ← call f #[v]
+        let .bytes _ := r.prim | typeError s!"__bytes__ returned non-bytes (type {← typeName r})"
+        if isCls cls bytesT then return r
+        return ← wrapAs cls bytesT r.prim
+    wrapAs cls bytesT (.bytes (← bytesFrom v a[1]! a[2]! "bytes must be in range(0, 256)"))
+  newAny bytearrayT (return .bytearray (← mkU ByteArray.empty))
+  let sg := Thunk.mk fun _ => parseSig "source=b'', encoding=, errors="
+  reg bytearrayT "__init__" fun a kw => do
+    let g ← bindSig "bytearray" "bytearray" sg.get (a.extract 1 a.size) kw
+    if let .bytearray r := a[0]!.prim then
+      let b ← bytesFrom g[0]! g[1]! g[2]! "byte must be in range(0, 256)"
+      noExports r
+      (r.ref ByteArray).set b
+    return .none
+  regNew strT "object='', encoding=, errors=" fun cls a => do
+    let v := a[0]!
+    if v matches .unbound then return ← wrapAs cls strT (.str "")
+    if a[1]! matches .unbound && a[2]! matches .unbound then
+      if isCls cls strT then
+        if v matches .str _ then return v
+        if let .obj .. := v then if let some f ← special v "__str__" then
+          let r ← call f #[v]
+          if r.prim matches .str _ then return r
+          typeError s!"__str__ returned non-string (type {← typeName r})"
+      return ← wrapAs cls strT (.str (← strV v))
+    let enc ← strArg (dUnb a[1]! (.str "utf-8")) "str() argument 'encoding'"
+    let errs ← strArg (dUnb a[2]! (.str "strict")) "str() argument 'errors'"
+    if v.prim matches .str _ then typeError "decoding str is not supported"
+    match ← bytesOf? v with
+    | some b => wrapAs cls strT (.str (← decodeB b enc errs))
+    | none => typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
+  regS strT "__mod__" "value, /" fun v a => return .str (← percent (← selfS #[v.prim]) a[0]! false)
+  regS strT "__rmod__" "value, /" fun v a => do match a[0]!.prim with | .str s => return .str (← percent s v false) | _ => return .notImpl
+  regS bytesT "__mod__" "value, /" fun v a => return .bytes (unLatin1 (← percent (latin1 (← selfB #[v.prim])) a[0]! true))
+  regS bytesT "__bytes__" "" fun v _ => return .bytes (← selfB #[v.prim])
+  regS strT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
+  regS bytesT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
+  regS strT "__sizeof__" "" fun v _ => do
+    let .str s := v.prim | return .none
+    let m := s.foldl (fun m c => max m c.toNat) 0
+    return .int (if m < 128 then 41 + s.length else if m < 256 then 57 + s.length else if m < 65536 then 58 + 2 * s.length else 60 + 4 * s.length : Nat)
+  regS bytesT "__sizeof__" "" fun v _ => do return .int (33 + (← selfB #[v.prim]).size : Nat)
+  regS bytearrayT "__sizeof__" "" fun v _ => do let n := (← selfB #[v.prim]).size; return .int (56 + if n == 0 then 0 else n + 1 : Nat)
+
+initialize
+  initSeqs
+  initDicts
+  initSets
+  initIters
+  initText
+
+end LeanPython.VM.Containers

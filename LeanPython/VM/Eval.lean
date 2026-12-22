@@ -205,7 +205,7 @@ def mkLocals (i : CodeInfo) (args : Array Value) (caps : Array Value) : BaseIO (
 def builtinsFor (globals : U) : BaseIO U := do
   match (← rdDict globals).getStr? "__builtins__" with
   | some (.module d) => return d
-  | some v => match v.prim with | .dict d => return d | _ => return builtinsD
+  | some v => match v.prim with | .dict d | .mproxy (.dict d) => return d | _ => return builtinsD
   | none => return builtinsD
 
 -- ============================================================

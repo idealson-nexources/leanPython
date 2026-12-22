@@ -79,7 +79,9 @@ def truthy (v : Value) : M Bool := do
     | none => return true
   | .obj .. => match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
-    | none => return (← lenOpt v) != some 0
+    | none =>
+      if ← isNoneSlot v "__bool__" then typeError "'NoneType' object is not callable"
+      return (← lenOpt v) != some 0
   | .func _ | .bi .. | .meth .. | .module _ | .gen .. | .iter .. | .super .. | .slice .. | .ellipsis | .desc .. | .cell _ => return true
   | .notImpl => return true
   | _ => return (← lenOpt v) != some 0
@@ -94,10 +96,15 @@ def index? (v : Value) : M (Option Int) := do
   | .int n => return some n
   | .bool b => return some (if b then 1 else 0)
   | _ => match ← special v "__index__" with
-    | some f => match (← call f #[v]).prim with
-      | .int n => return some n
-      | .bool b => return some (if b then 1 else 0)
-      | r => typeError s!"__index__ returned non-int (type {← typeName r})"
+    | some f =>
+      let r ← call f #[v]
+      let old : M Unit := issue "DeprecationWarning" s!"__index__ returned non-int (type {← typeName r}).  The ability to return an instance of a strict subclass of int is deprecated, and may not be supported in a future version of Python."
+      match r.prim with
+      | .int n => do
+        if r matches .obj .. then old
+        return some n
+      | .bool b => old; return some (if b then 1 else 0)
+      | _ => typeError s!"__index__ returned non-int (type {← typeName r})"
     | none => return none
 def index (v : Value) : M Int := do
   match ← index? v with
@@ -110,15 +117,20 @@ def toFloat? (v : Value) : Option Float :=
   | .int n => some (intToFloat n)
   | .bool b => some (if b then 1 else 0)
   | _ => none
-def toFloat (v : Value) : M Float := do
+partial def toFloat (v : Value) : M Float := do
   match toFloat? v with
   | some f => if f.isInf && (v.prim matches .int _) then raise "OverflowError" "int too large to convert to float" else return f
   | none => match ← special v "__float__" with
-    | some f => match (← call f #[v]).prim with
-      | .float x => return x
-      | r => typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
+    | some f =>
+      let r ← call f #[v]
+      match r.prim with
+      | .float x =>
+        if r matches .obj .. then
+          issue "DeprecationWarning" s!"{← typeName v}.__float__ returned non-float (type {← typeName r}).  The ability to return an instance of a strict subclass of float is deprecated, and may not be supported in a future version of Python."
+        return x
+      | _ => typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
     | none => match ← index? v with
-      | some n => return intToFloat n
+      | some n => toFloat (.int n)
       | none => typeError s!"must be real number, not {← typeName v}"
 
 -- ============================================================
@@ -138,36 +150,69 @@ def iand := bitop Nat.land (· && ·)
 def ior := bitop Nat.lor (· || ·)
 def ixor := bitop Nat.xor (· != ·)
 
-/-- Exact C `fmod` adjusted to Python's sign convention. -/
-def fmodPy (a b : Float) : Float :=
-  if a.isNaN || b.isNaN || a.isInf then 0.0 / 0.0
-  else if b.isInf then (if a == 0 || (a < 0) == (b < 0) then a else b)
+def copysignF (a b : Float) : Float := if isNegF a == isNegF b then a else -a
+def hypotF (a b : Float) : Float :=
+  if a.isInf || b.isInf then 1.0 / 0.0 else
+  let a := a.abs
+  let b := b.abs
+  let m := max a b
+  if m == 0 || m.isNaN then a + b else
+  if m < 1e150 && m > 1e-150 then (a * a + b * b).sqrt else m * ((a / m) * (a / m) + (b / m) * (b / m)).sqrt
+
+/-- C's `fmod`, exactly; the sign is that of `a`. -/
+def fmodC (a b : Float) : Float :=
+  if a.isNaN || b.isNaN || a.isInf || b == 0 then nanF
+  else if b.isInf || a.abs < b.abs then a
   else
     let (_, ma, ea) := floatParts a
     let (_, mb, eb) := floatParts b
     let e := min ea eb
-    let x := ma <<< (ea - e).toNat
-    let y := mb <<< (eb - e).toNat
-    let r := x % y
-    let r : Int := if r == 0 then 0 else if (a < 0) == (b < 0) then r else (y : Int) - r
-    let v := if e ≥ 0 then ratToFloat false (r.toNat <<< e.toNat) 1 else ratToFloat false r.toNat (1 <<< (-e).toNat)
-    if b < 0 then -v else v
+    let r := (ma <<< (ea - e).toNat) % (mb <<< (eb - e).toNat)
+    copysignF (if e ≥ 0 then ratToFloat false (r <<< e.toNat) 1 else ratToFloat false r (1 <<< (-e).toNat)) a
 
-def ffloorDiv (a b : Float) : Float :=
-  if a.isInf || b.isInf || a.isNaN || b.isNaN then (a / b).floor else ((a - fmodPy a b) / b).round
+def fdivmod (a b : Float) : Float × Float :=
+  let m := fmodC a b
+  let d := (a - m) / b
+  let (m, d) := if m != 0 then (if (b < 0) != (m < 0) then (m + b, d - 1) else (m, d)) else (copysignF 0 b, d)
+  let q := if d != 0 then (let f := d.floor; if d - f > 0.5 then f + 1 else f) else copysignF 0 (a / b)
+  (q, m)
+def fmodPy (a b : Float) : Float := (fdivmod a b).2
+def ffloorDiv (a b : Float) : Float := (fdivmod a b).1
 
-partial def cpow (a b : Float × Float) : Float × Float :=
-  if b == (0, 0) then (1, 0) else if a == (0, 0) then (0, 0) else
-  let mul (x y : Float × Float) := (x.1 * y.1 - x.2 * y.2, x.1 * y.2 + x.2 * y.1)
-  if b.2 == 0 && b.1 == b.1.floor && b.1.abs ≤ 100 then
-    let r := (List.range b.1.abs.toUInt64.toNat).foldl (fun r _ => mul r a) (1, 0)
-    if b.1 ≥ 0 then r else let d := r.1 * r.1 + r.2 * r.2; (r.1 / d, -r.2 / d)
+/-- Quotient of complex numbers; `none` for a zero divisor. -/
+def cdiv (a b : Float × Float) : Option (Float × Float) :=
+  if b.1.abs ≥ b.2.abs then
+    if b.1 == 0 then none else
+    let r := b.2 / b.1
+    let d := b.1 + b.2 * r
+    some ((a.1 + a.2 * r) / d, (a.2 - a.1 * r) / d)
+  else if b.2.abs ≥ b.1.abs then
+    let r := b.1 / b.2
+    let d := b.1 * r + b.2
+    some ((a.1 * r + a.2) / d, (a.2 * r - a.1) / d)
+  else some (nanF, nanF)
+def cmul (x y : Float × Float) : Float × Float := (x.1 * y.1 - x.2 * y.2, x.1 * y.2 + x.2 * y.1)
+
+/-- Power of complex numbers; `none` for a zero base with a negative or complex exponent. -/
+def cpow (a b : Float × Float) : Option (Float × Float) :=
+  if b.2 == 0 && b.1 == b.1.floor && b.1.abs ≤ 100 then Id.run do
+    let n := b.1.abs.toUInt64.toNat
+    let mut r := (1.0, 0.0)
+    let mut p := a
+    let mut mask := 1
+    while mask > 0 && n ≥ mask do
+      if n &&& mask != 0 then r := cmul r p
+      mask := mask * 2
+      p := cmul p p
+    return if b.1 > 0 then some r else if b.1 == 0 then some (1, 0) else cdiv (1, 0) r
+  else if a.1 == 0 && a.2 == 0 then (if b.2 != 0 || b.1 < 0 then none else some (0, 0))
   else
-    let lr := (a.1 * a.1 + a.2 * a.2).sqrt.log
-    let th := Float.atan2 a.2 a.1
-    let m := (b.1 * lr - b.2 * th).exp
-    let an := b.2 * lr + b.1 * th
-    (m * an.cos, m * an.sin)
+    let v := hypotF a.1 a.2
+    let l := v.pow b.1
+    let at_ := Float.atan2 a.2 a.1
+    let ph := at_ * b.1
+    let (l, ph) := if b.2 != 0 then (l * (-at_ * b.2).exp, ph + b.2 * v.log) else (l, ph)
+    some (l * ph.cos, l * ph.sin)
 
 def zeroDiv {α : Type} (m : String) : M α := raise "ZeroDivisionError" m
 
@@ -184,14 +229,17 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
     if f.isInf then raise "OverflowError" "integer division result too large for a float"
     return some (.float f)
   | .pow =>
-    if b ≥ 0 then return some (.int (a ^ b.toNat))
+    if b ≥ 0 then
+      if a.natAbs ≤ 1 then return some (.int (if a == -1 then (if b % 2 == 0 then 1 else -1) else if b == 0 then 1 else a))
+      if (a.natAbs.log2 : Int) * b > 0x400000000 then throw (← mkExc (excT "MemoryError") #[])
+      return some (.int (a ^ b.toNat))
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
-  | .lShift => if b < 0 then valueError "negative shift count" else match a with
+  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then raise "OverflowError" "too many digits in integer" else match a with
     | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
     | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
-  | .rShift => if b < 0 then valueError "negative shift count" else match a with
+  | .rShift => if b < 0 then valueError "negative shift count" else if b > a.natAbs.log2 then return some (.int (if a < 0 then -1 else 0)) else match a with
     | .ofNat x => return some (.int (.ofNat (x >>> b.toNat)))
     | _ => return some (.int (a.fdiv (1 <<< b.toNat : Nat)))
   | .bitOr => return some (.int (ior a b))
@@ -207,15 +255,29 @@ def floatOp (op : BinOp) (a b : Float) : M (Option Value) := do
   | .mult => r (a * b)
   | .div => if b == 0 then zeroDiv "float division by zero" else r (a / b)
   | .floorDiv => if b == 0 then zeroDiv "float floor division by zero" else r (ffloorDiv a b)
-  | .mod => if b == 0 then zeroDiv "float modulo" else r (fmodPy a b)
+  | .mod => if b == 0 then zeroDiv "float modulo by zero" else r (fmodPy a b)
   | .pow =>
-    if a == 0 && b < 0 then zeroDiv "0.0 cannot be raised to a negative power"
-    if a < 0 && b != b.floor && !b.isInf then
-      let (x, y) := cpow (a, 0) (b, 0)
+    let odd := b.abs.isFinite && fmodC b.abs 2 == 1
+    if b == 0 then r 1
+    else if a.isNaN then r a
+    else if b.isNaN then r (if a == 1 then 1 else b)
+    else if b.isInf then
+      let x := a.abs
+      r (if x == 1 then 1 else if (b > 0) == (x > 1) then b.abs else 0)
+    else if a.isInf then
+      if b > 0 then r (if odd then a else a.abs) else r (if odd then copysignF 0 a else 0)
+    else if a == 0 then
+      if b < 0 then zeroDiv "0.0 cannot be raised to a negative power"
+      r (if odd then a else 0)
+    else if a < 0 && b != b.floor then
+      let some (x, y) := cpow (a, 0) (b, 0) | zeroDiv "0.0 to a negative or complex power"
       return some (.complex x y)
-    let v := Float.pow a b
-    if v.isInf && !a.isInf && !b.isInf then throw (← mkExc (excT "OverflowError") #[.int 34, .str "Numerical result out of range"])
-    r v
+    else
+      let neg := a < 0 && odd
+      let v := Float.pow a.abs b
+      let v := if neg then -v else v
+      if v.isInf then throw (← mkExc (excT "OverflowError") #[.int 34, .str "Numerical result out of range"])
+      r v
   | _ => return none
 
 def rangeLen (a b s : Int) : Nat :=
@@ -262,7 +324,7 @@ where
     match op, a, b with
     | .mult, .int n, .str s | .mult, .str s, .int n =>
       return some (.str (if s.length == 1 then rep (s.toList.head!) n.toNat else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
-    | .mult, .int n, .tuple s | .mult, .tuple s, .int n => return some (.tuple (repArr s n))
+    | .mult, .int n, .tuple s | .mult, .tuple s, .int n => return some (if n == 1 then (if a matches .tuple _ then a else b) else .tuple (repArr s n))
     | .mult, .int n, .list s | .mult, .list s, .int n =>
       let s ← rdList s
       return some (← mkList (if s.size == 1 then Array.replicate n.toNat s[0]! else repArr s n))
@@ -271,16 +333,20 @@ where
       let c : Value → Option (Float × Float)
         | .complex x y => some (x, y)
         | v => (toFloat? v).map (·, 0)
+      for v in [a, b] do if let .int _ := v then discard <| toFloat v
       if let (some (x, y), some (u, v)) := (c a, c b) then
         match op with
         | .add => return some (.complex (x + u) (y + v))
         | .sub => return some (.complex (x - u) (y - v))
-        | .mult => return some (.complex (x * u - y * v) (x * v + y * u))
-        | .div =>
-          let d := u * u + v * v
-          if d == 0 then zeroDiv "complex division by zero"
-          return some (.complex ((x * u + y * v) / d) ((y * u - x * v) / d))
-        | .pow => let (p, q) := cpow (x, y) (u, v); return some (.complex p q)
+        | .mult => let (p, q) := cmul (x, y) (u, v); return some (.complex p q)
+        | .div => match cdiv (x, y) (u, v) with
+          | some (p, q) => return some (.complex p q)
+          | none => zeroDiv "complex division by zero"
+        | .pow => match cpow (x, y) (u, v) with
+          | some (p, q) =>
+            if p.isInf || q.isInf then raise "OverflowError" "complex exponentiation"
+            return some (.complex p q)
+          | none => zeroDiv "0.0 to a negative or complex power"
         | _ => return none
     match ← bytesOf? a, ← bytesOf? b, op with
     | some x, some y, .add => wrapB (x ++ y)
@@ -380,7 +446,9 @@ def unop (op : UnaryOp) (v : Value) : M Value := do
   | .invert, .int n => return .int (-n - 1)
   | .uSub, .bool b => return .int (if b then -1 else 0)
   | .uAdd, .bool b => return .int (if b then 1 else 0)
-  | .invert, .bool b => return .int (if b then -2 else -1)
+  | .invert, .bool b =>
+    issue "DeprecationWarning" "Bitwise inversion '~' on bool is deprecated. This returns the bitwise inversion of the underlying int object and is usually not what you expect from the negation of a bool object. Use the 'not' operator for boolean negation or ~int(x) for the bitwise inversion of the underlying int."
+    return .int (if b then -2 else -1)
   | _, _ =>
     let (n, sym) := match op with
       | .uSub => ("__neg__", "-") | .uAdd => ("__pos__", "+") | _ => ("__invert__", "~")
@@ -400,8 +468,8 @@ partial def iterOpt (v : Value) : M (Option Value) := do
   | .tuple a => return some (← mkIter "tuple_iterator" (.arr a 0))
   | .str s => return some (← mkIter (if s.length == s.utf8ByteSize then "str_ascii_iterator" else "str_iterator") (.str s 0))
   | .range a b s => return some (← mkIter "range_iterator" (.range a s (rangeLen a b s)))
-  | .dict r => return some (← mkIter "dict_keyiterator" (.dict 0 r 0 (← rdDict r).live))
-  | .dview k r => return some (← mkIter (if k == 0 then "dict_keyiterator" else if k == 1 then "dict_valueiterator" else "dict_itemiterator") (.dict k r 0 (← rdDict r).live))
+  | .dict r => return some (← mkIter "dict_keyiterator" (let n := (← rdDict r).live; .dict 0 r 0 n n))
+  | .dview k r => return some (← mkIter (if k == 0 then "dict_keyiterator" else if k == 1 then "dict_valueiterator" else "dict_itemiterator") (let n := (← rdDict r).live; .dict k r 0 n n))
   | .set r | .fset r => return some (← mkIter "set_iterator" (.set r 0 (← rdSet r).used))
   | .bytes b => return some (← mkIter "bytes_iterator" (.arr (b.data.map fun x => .int x.toNat) 0))
   | .bytearray _ => return some (← mkIter "bytearray_iterator" (.getitem v 0))
@@ -441,6 +509,16 @@ def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
   else none
 termination_by d.entries.size - i
 
+/-- Like `nextEntry` from the end; `i` counts the entries already passed. -/
+def prevEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
+  if _h : i < d.entries.size then
+    let e := d.entries[d.entries.size - 1 - i]!
+    match e.k with
+    | .unbound => prevEntry d (i + 1)
+    | _ => some (i, e)
+  else none
+termination_by d.entries.size - i
+
 def nextElem (s : PSet) (i : Nat) : Option (Nat × Value) :=
   if h : i < s.tab.size then
     match s.tab[i].k with
@@ -472,14 +550,30 @@ partial def next? (it : Value) : M (Option Value) := do
       match n with
       | 0 => return none
       | n + 1 => c.set (.range (x + st) st n); return some (.int x)
-    | .dict k d i live =>
+    | .dict k d i live left =>
       let dd ← rdDict d
-      if dd.live != live then raise "RuntimeError" "dictionary changed size during iteration"
-      match nextEntry dd i with
+      if dd.live != live then
+        c.set (.dict k d i 0xFFFFFFFFFFFFFFFF left)
+        raise "RuntimeError" "dictionary changed size during iteration"
+      match if k < 3 then nextEntry dd i else prevEntry dd i with
       | none => c.set .done; return none
       | some (i, e) =>
-        c.set (.dict k d (i + 1) live)
+        if left == 0 then raise "RuntimeError" "dictionary keys changed during iteration"
+        c.set (.dict k d (i + 1) live (left - 1))
+        let k := k % 3
         return some (if k == 0 then e.k else if k == 1 then e.v else .tuple #[e.k, e.v])
+    | .revSeq o xs i =>
+      if i < 0 then c.set .done; return none
+      if let some a := xs then
+        c.set (.revSeq o xs (i - 1))
+        return a[i.toNat]?
+      try
+        let v ← (← getitemHook.get) o (.int i)
+        c.set (.revSeq o xs (i - 1))
+        return some v
+      catch e =>
+        if (← isExc e "IndexError") || (← isExc e "StopIteration") then c.set .done; return none
+        throw e
     | .set s i used =>
       let ss ← rdSet s
       if ss.used != used then raise "RuntimeError" "Set changed size during iteration"
@@ -597,6 +691,25 @@ def cmpIntFloat (n : Int) (f : Float) : Ordering :=
 
 def bytesLt (a b : ByteArray) : Bool := a.data.toList < b.data.toList
 
+partial def idOf (v : Value) : Nat :=
+  match v.handle? with
+  | some u => u.addr.toNat
+  | none => match v with
+    | .tuple a => if a.isEmpty then 0x7F0000001000 else (arrAddr a).toNat
+    | .none => 0x7F0000000010 | .bool b => if b then 0x7F0000000020 else 0x7F0000000030
+    | .ellipsis => 0x7F0000000040 | .notImpl => 0x7F0000000050
+    | .int n => 0x600000000000 + 32 * (hashInt n).toNat % 0x100000000000
+    | .str s => 0x500000000000 + 16 * (hashStr s).toNat % 0x100000000000
+    | .float f => 0x400000000000 + 16 * f.toBits.toNat % 0x100000000000
+    | .bytes b => 0x300000000000 + 16 * (hash b).toNat % 0x100000000000
+    | .meth a b => (idOf a * 31 + idOf b) % 0x7FFFFFFFFFFF
+    | .mproxy v => idOf v + 8
+    | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
+    | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
+    | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000
+    | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
+    | _ => 0
+
 mutual
 
 /-- Comparison of plain builtin values; `none` if undefined for these types. -/
@@ -632,6 +745,27 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
       | .dview 1 _ => return none
       | .dview _ _ | .set _ | .fset _ => return some (.set (← mkU (← setOf (← toArr v))))
       | _ => return none
+    match a, b with
+    -- `d.items() == e.items()` compares through the dicts, values being possibly unhashable
+    | .dview k x, .dview k' y =>
+      if k != 1 && k == k' then
+        let sub (x y : U) : M Bool := do
+          for e in (← rdDict x).entries do
+            if !(e.k matches .unbound) then
+              match ← (← rdDict y).get? e.h e.k eqv with
+              | none => return false
+              | some v => if k == 2 then if !(← eqv v e.v) then return false
+          return true
+        let n := (← rdDict x).live
+        let m := (← rdDict y).live
+        match op with
+        | .eq | .notEq => return some ((n == m && (← sub x y)) == (op == .eq))
+        | .ltE => return some (n ≤ m && (← sub x y))
+        | .lt => return some (n < m && (← sub x y))
+        | .gtE => return some (m ≤ n && (← sub y x))
+        | .gt => return some (m < n && (← sub y x))
+        | _ => return none
+    | _, _ => pure ()
     match ← k a, ← k b with
     | some x, some y => primCmp op x y
     | _, _ => idCmp isEq
@@ -657,9 +791,11 @@ where
     ordBool op (o == .lt) (o == .eq)
   cplx (x y : Float) (o : Value) : M (Option Bool) := do
     if !(op == .eq || op == .notEq) then return none
+    if !(isNum o || o matches .complex ..) then return none
     let e := match o with
       | .complex u v => x == u && y == v
-      | o => match toFloat? o with | some f => y == 0 && x == f | none => false
+      | .float f => y == 0 && x == f
+      | o => y == 0 && x.isFinite && cmpIntFloat (intOf o) x == .eq
     return some (e == (op == .eq))
 
 partial def subset (a b : PSet) : M Bool := do
@@ -730,14 +866,24 @@ partial def hashV (v : Value) : M UInt64 := do
   | .int n => return hashInt n
   | .bool b => return if b then 1 else 0
   | .none => return 0xFCA86420
-  | .float f => return hashFloat f
-  | .complex a b => return hashFloat a + 1000003 * hashFloat b
+  | .float f => return if f.isNaN then ofInt (idOf v / 16) else hashFloat f
+  | .complex a b => let h := hashFloat a + 1000003 * hashFloat b; return if h == 0xFFFFFFFFFFFFFFFF then 0xFFFFFFFFFFFFFFFE else h
   | .bytes b => return hash b
   | .tuple a => return hashTupleOf (← a.mapM hashV)
   | .fset r =>
-    let mut h : UInt64 := 1927868237
+    let mut h : UInt64 := 0
     for e in (← rdSet r).live do h := h ^^^ ((e.h ^^^ (89869747 : UInt64) ^^^ (e.h <<< (16 : UInt64))) * (3644798167 : UInt64))
-    return h * 69069 + 907133923
+    h := h ^^^ ((UInt64.ofNat (← rdSet r).used + 1) * 1927868237)
+    h := h ^^^ (h >>> 11) ^^^ (h >>> 25)
+    h := h * 69069 + 907133923
+    return if h == 0xFFFFFFFFFFFFFFFF then 590923713 else h
+  | .slice a b c => do
+    let mut acc : UInt64 := 2870177450012600261
+    for x in [a, b, c] do
+      acc := acc + (← hashV x) * 14029467366897019727
+      acc := (acc <<< 31) ||| (acc >>> 33)
+      acc := acc * 11400714785074694791
+    return if acc == 0xFFFFFFFFFFFFFFFF then 1546275796 else acc
   | .range a b s =>
     let n := rangeLen a b s
     hashV (.tuple #[.int n, if n == 0 then .none else .int a, if n ≤ 1 then .none else .int s])
@@ -754,7 +900,7 @@ partial def hashV (v : Value) : M UInt64 := do
     if !m.ro then valueError "cannot hash writable memoryview object"
     if !['B', 'b', 'c'].contains (viewChar m.format) then valueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
     return hash (← m.bytes)
-  | .list _ | .dict _ | .set _ | .bytearray _ | .slice .. | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
+  | .list _ | .dict _ | .set _ | .bytearray _ | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
   | .mproxy v => hashV v
@@ -784,9 +930,17 @@ partial def setAdd (s : PSet) (x : Value) : M PSet := do
 
 end
 
-def setHas (s : PSet) (x : Value) : M Bool := do return (← s.locate (← hashV x) x eqv).1
+/-- Position of an element; an unhashable set stands for the frozenset with the same elements. -/
+def setFind (s : PSet) (x : Value) : M (Bool × Nat) := do
+  let h ← try hashV x catch e =>
+    let .set y := x.prim | throw e
+    if !(← isExc e "TypeError") then throw e
+    let x := Value.fset (← mkU { (← rdSet y) with guard := none })
+    return ← s.locate (← hashV x) x eqv
+  s.locate h x eqv
+def setHas (s : PSet) (x : Value) : M Bool := do return (← setFind s x).1
 def setDel (s : PSet) (x : Value) : M (Option PSet) := do
-  let (found, i) ← s.locate (← hashV x) x eqv
+  let (found, i) ← setFind s x
   return if found then some (s.eraseAt i) else none
 /-- Merge entries whose hashes are known. -/
 def setMerge (s : PSet) (es : Array SEntry) : M PSet := do
@@ -798,25 +952,23 @@ def setMerge (s : PSet) (es : Array SEntry) : M PSet := do
 
 def dictGet? (d : Dict) (k : Value) : M (Option Value) := do
   match k with
-  | .str s => return d.getStr? s
+  | .str s => match d.getStr? s with
+    | some v => return some v
+    | none => d.get? (hashStr s) k eqv
   | _ => d.get? (← hashV k) k eqv
 def dictSet (d : Dict) (k v : Value) : M Dict := do
-  match k with
-  | .str s => return d.setStr s v
-  | _ =>
+  do
     let h ← hashV k
     match ← d.find h k eqv with
     | some i => return d.setAt i v
     | none => return d.push h k v
-/-- Set through the reference, keeping the dict unshared. -/
+/-- Set with a known hash, keeping the dict unshared. -/
+def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
+  match ← (← rdDict r).find h k eqv with
+  | some i => modDict r (·.setAt i v)
+  | none => modDict r (·.push h k v)
 def dictSetR (r : U) (k v : Value) : M Unit := do
-  match k with
-  | .str s => modDict r (·.setStr s v)
-  | _ =>
-    let h ← hashV k
-    match ← (← rdDict r).find h k eqv with
-    | some i => modDict r (·.setAt i v)
-    | none => modDict r (·.push h k v)
+  dictSetH r (← hashV k) k v
 def dictDel (r : U) (k : Value) : M (Option Value) := do
   let h ← hashV k
   let d ← rdDict r
@@ -852,25 +1004,6 @@ def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
       throw e
 
 /-- `id()`: an address, or a number derived from the value of immutable objects without one. -/
-partial def idOf (v : Value) : Nat :=
-  match v.handle? with
-  | some u => u.addr.toNat
-  | none => match v with
-    | .tuple a => if a.isEmpty then 0x7F0000001000 else (arrAddr a).toNat
-    | .none => 0x7F0000000010 | .bool b => if b then 0x7F0000000020 else 0x7F0000000030
-    | .ellipsis => 0x7F0000000040 | .notImpl => 0x7F0000000050
-    | .int n => 0x600000000000 + 32 * (hashInt n).toNat % 0x100000000000
-    | .str s => 0x500000000000 + 16 * (hashStr s).toNat % 0x100000000000
-    | .float f => 0x400000000000 + 16 * f.toBits.toNat % 0x100000000000
-    | .bytes b => 0x300000000000 + 16 * (hash b).toNat % 0x100000000000
-    | .meth a b => (idOf a * 31 + idOf b) % 0x7FFFFFFFFFFF
-    | .mproxy v => idOf v + 8
-    | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
-    | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
-    | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000
-    | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
-    | _ => 0
-
 def addrText (v : Value) : String := "0x" ++ hexPad (idOf v) 12
 
 def qualName (c : Value) : BaseIO String := do
@@ -1001,42 +1134,21 @@ def formatV (v : Value) (spec : String) : M String := do
       | .str s => return s
       | r => typeError s!"__format__ must return a str, not {← typeName r}"
   if spec.isEmpty then return ← strV v
-  if (v matches .complex ..) then return ← fmtComplex v spec
-  if !(v matches .str _ | .int _ | .bool _ | .float _) then typeError s!"unsupported format string passed to {← typeName v}.__format__"
-  let sp ← match parseSpec spec with
-    | some s => pure s
-    | none => valueError s!"Invalid format specifier '{spec}' for object of type '{← typeName v}'"
+  let tn ← typeName v
+  let get (d : Char) : M Spec := liftE (parseSpec spec tn d)
+  let num (r : Except String String) : M String := match r with
+    | .error m => if m.startsWith "\x00" then raise "OverflowError" (m.drop 1).toString else valueError m
+    | .ok t => return t
   match v with
-  | .str s => liftE (fmtStr sp s)
-  | .int n => liftE (fmtInt sp n)
-  | .bool b => if sp.ty.isNone then liftE (fmtStr sp (if b then "True" else "False")) else liftE (fmtInt sp (if b then 1 else 0))
-  | .float f => liftE (fmtFloat sp f)
-  | _ => typeError s!"unsupported format string passed to {← typeName v}.__format__"
-where
-  fmtComplex (v : Value) (spec : String) : M String := do
-    let .complex a b := v | return ""
-    let some sp := parseSpec spec | valueError s!"Invalid format specifier '{spec}' for object of type 'complex'"
-    if sp.fill == '0' && sp.align == some '=' then valueError "Zero padding is not allowed in complex format specifier"
-    if sp.align == some '=' then valueError "'=' alignment flag is not allowed in complex format specifier"
-    let one := { sp with width := 0, align := none, fill := ' ' }
-    let skipRe := sp.ty.isNone && a == 0 && !(1.0 / a < 0)
-    let ps := if sp.ty.isNone && sp.prec.isNone then { one with ty := some 'r' } else if sp.ty.isNone then { one with ty := some 'g' } else one
-    let num (sp : Spec) (f : Float) : M String := do
-      if sp.ty == some 'r' then
-        let t := floatRepr f.abs
-        let t := if t.endsWith ".0" then (t.dropEnd 2).toString else t
-        return (if isNegF f then "-" else if sp.sign == '+' then "+" else if sp.sign == ' ' then " " else "") ++ t
-      else liftE (fmtFloat sp f)
-    let im ← num (if skipRe then ps else { ps with sign := '+' }) b
-    let re ← if skipRe then pure "" else num ps a
-    let body := re ++ im ++ "j"
-    let body := if sp.ty.isNone && !skipRe then s!"({body})" else body
-    let pad := sp.width - body.length
-    let f := fun n => rep sp.fill n
-    return match sp.align with
-    | some '<' => body ++ f pad
-    | some '^' => f (pad / 2) ++ body ++ f (pad - pad / 2)
-    | _ => f pad ++ body
+  | .str s => liftE (fmtStr (← get '<') s tn)
+  | .int n => do
+    let sp ← get '>'
+    if sp.ty matches none | some 'd' | some 'n' then discard <| intText n
+    num (fmtInt sp n tn)
+  | .bool b => do num (fmtInt (← get '>') (if b then 1 else 0) tn)
+  | .float f => do liftE (fmtFloat (← get '>') f tn)
+  | .complex a b => do liftE (fmtComplex (← get '>') a b)
+  | _ => typeError s!"unsupported format string passed to {tn}.__format__"
 
 -- ============================================================
 -- Subscripts
@@ -1237,14 +1349,15 @@ partial def contains (o x : Value) : M Bool := do
       | some w => eqv w v
       | none => return false
     | _ => return false
-  | .set r | .fset r => match x.prim with
-    | .set y => setHas (← rdSet r) (.fset y)
-    | _ => setHas (← rdSet r) x
+  | .set r | .fset r => setHas (← rdSet r) x
+  | .dview _ _ | .mview _ => iterHas
   | .str s => match x.prim with
     | .str p => return (findBytes s.toUTF8 p.toUTF8 0).isSome
     | _ => typeError s!"'in <string>' requires string as left operand, not {← typeName x}"
   | .range a b s => match x.prim with
-    | .int n => return (if s > 0 then a ≤ n && n < b else b < n && n ≤ a) && (n - a) % s == 0
+    | .int n =>
+      if x matches .obj .. then return ← iterHas
+      return (if s > 0 then a ≤ n && n < b else b < n && n ≤ a) && (n - a) % s == 0
     | _ => iterHas
   | .bytes _ | .bytearray _ =>
     let b := (← bytesOf? o).getD .empty

@@ -163,98 +163,173 @@ def asciiV (v : Value) : M String := do
 
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
 partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String := do
-  let tup := match args with | .tuple a => some a | _ => none
-  let out ← mkCell ""
-  let pos ← mkCell 0
-  let nextArg : M Value := do
-    let i ← pos.modifyGet fun i => (i, i + 1)
-    match tup with
-    | some a => match a[i]? with
-      | some v => return v
-      | none => typeError "not enough arguments for format string"
-    | none => if i == 0 then return args else typeError "not enough arguments for format string"
-  let rec go (l : List Char) (mapped : Bool) : M Bool := do
-    match l with
-    | [] => return mapped
-    | c :: r =>
-      if c != '%' then out.modify (·.push c); return ← go r mapped
-      if r.head? == some '%' then out.modify (·.push '%'); return ← go r.tail! mapped
-      let (key, r) := match r with
-        | '(' :: r => let (k, r) := r.span (· != ')'); (some (String.ofList k), r.drop 1)
-        | r => (none, r)
-      let (flags, r) := r.span ("#0- +".toList.contains ·)
-      let num (r : List Char) : M (Option Int × List Char) := do
-        match r with
-        | '*' :: r => return (some (← index (← nextArg)), r)
-        | r => let (d, r') := r.span Char.isDigit
-               return ((String.ofList d).toNat?.map fun (n : Nat) => (n : Int), r')
-      let (w, r) ← num r
-      let (p, r) ← match r with
-        | '.' :: r => do let (p, r) ← num r; pure (some (p.getD 0).toNat, r)
-        | r => pure (none, r)
-      let r := r.dropWhile ("hlL".toList.contains ·)
-      let ty :: r := r | valueError "incomplete format"
-      let v ← match key with
-        | some k => getitem args (if bytesMode then .bytes (unLatin1 k) else .str k)
-        | none => nextArg
-      let left := flags.contains '-' || w.any (· < 0)
-      let w := (w.getD 0).natAbs
-      let sign := if flags.contains '+' then '+' else if flags.contains ' ' then ' ' else '-'
-      let zero := flags.contains '0' && !left
-      let sp : Spec := { fill := if zero then '0' else ' ', align := some (if left then '<' else if zero then '=' else '>'), sign, alt := flags.contains '#', width := w }
-      let text (s : String) := padStr (match p with | some p => subStr s 0 p | none => s) w ' ' (if left then '<' else '>')
-      let s ← match ty with
-        | 's' | 'b' => do
-          if !bytesMode then pure (text (← strV v)) else
-          match ← bytesOf? v with
-          | some b => pure (text (latin1 b))
-          | none => match ← special v "__bytes__" with
-            | some f => pure (text (latin1 ((← bytesOf? (← call f #[v])).getD .empty)))
-            | none => typeError s!"%b requires a bytes-like object, or an object that implements __bytes__, not '{← typeName v}'"
-        | 'r' => pure (text (← reprV v))
-        | 'a' => pure (text (← asciiV v))
-        | 'c' => match v.prim with
-          | .int n => pure (text (Char.ofNat n.toNat).toString)
-          | .str s => pure (text s)
-          | v => match ← bytesOf? v with
-            | some b => pure (text (latin1 b))
+  let f := fmt.toList.toArray
+  let tup := match args.prim with | .tuple a => some a | _ => none
+  let isMap ← match args.prim with
+    | .tuple _ | .str _ => pure false
+    | .bytes _ | .bytearray _ => pure !bytesMode
+    | .cls _ => pure false
+    | _ => do pure (← special args "__getitem__").isSome
+  let mut args := args
+  let mut len : Int := match tup with | some a => a.size | none => -1
+  let mut idx : Int := match tup with | some _ => 0 | none => -2
+  let mut out := ""
+  let mut i := 0
+  let stop {α : Type} : M α := valueError "incomplete format"
+  let few {α : Type} : M α := typeError "not enough arguments for format string"
+  let orig := args
+  while i < f.size do
+    if f[i]! != '%' then
+      out := out.push f[i]!
+      i := i + 1
+      continue
+    i := i + 1
+    if i < f.size && f[i]! == '(' then
+      if !isMap then typeError "format requires a mapping"
+      let st := i + 1
+      let mut depth := 1
+      i := st
+      while i < f.size && depth > 0 do
+        if f[i]! == ')' then depth := depth - 1 else if f[i]! == '(' then depth := depth + 1
+        i := i + 1
+      if depth > 0 then valueError "incomplete format key"
+      let k := String.ofList (f.extract st (i - 1)).toList
+      args ← getitem orig (if bytesMode then .bytes (unLatin1 k) else .str k)
+      len := -1
+      idx := -2
+    let mut flags := ""
+    while i < f.size && "-+ #0".contains f[i]! do
+      flags := flags.push f[i]!
+      i := i + 1
+    let mut left := flags.contains '-'
+    let mut width := 0
+    let mut prec : Option Nat := none
+    -- a number, or `*` for the next argument
+    for part in [0, 1] do
+      if part == 1 then
+        if !(i < f.size && f[i]! == '.') then break
+        i := i + 1
+        prec := some 0
+      if i < f.size && f[i]! == '*' then
+        i := i + 1
+        if !(idx < len) then few
+        let v := if len < 0 then args else (tup.getD #[])[idx.toNat]!
+        idx := idx + 1
+        let n ← match v.prim with | .int n => pure n | .bool b => pure (if b then 1 else 0) | _ => typeError "* wants int"
+        if part == 0 then
+          if n.natAbs > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "Python int too large to convert to C ssize_t"
+          if n < 0 then left := true
+          width := n.natAbs
+        else
+          if n.natAbs > 0x7FFFFFFF then raise "OverflowError" "Python int too large to convert to C int"
+          prec := some n.toNat
+      else
+        let mut n := 0
+        while i < f.size && f[i]!.isDigit do
+          n := n * 10 + (f[i]!.toNat - 48)
+          if part == 0 && n > 0x7FFFFFFFFFFFFFFF then valueError "width too big"
+          if part == 1 && n > 0x7FFFFFFF then valueError (if bytesMode then "prec too big" else "precision too big")
+          i := i + 1
+        if part == 0 then width := n else prec := some n
+    if i < f.size && "hlL".contains f[i]! then i := i + 1
+    if i ≥ f.size then stop
+    let ty := f[i]!
+    i := i + 1
+    if ty == '%' then
+      out := out.push '%'
+      continue
+    if !(idx < len) then few
+    let v := if len < 0 then args else (tup.getD #[])[idx.toNat]!
+    idx := idx + 1
+    if width > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
+    let zero := flags.contains '0'
+    let alt := flags.contains '#'
+    let cut (s : String) := match prec with | some p => subStr s 0 p | none => s
+    -- sign, prefix, body, whether zeros may fill
+    let mut sign := ""
+    let mut pre := ""
+    let mut body := ""
+    let mut num := false
+    let minus (neg : Bool) := if neg then "-" else if flags.contains '+' then "+" else if flags.contains ' ' then " " else ""
+    match ty with
+    | 's' | 'b' =>
+      if !bytesMode then
+        if ty == 'b' then bad ty (i - 1)
+        body := cut (← strV v)
+      else
+        let viaB ← if v matches .bytes _ | .bytearray _ then pure none else special v "__bytes__"
+        match viaB with
+        | some g =>
+          let r ← call g #[v]
+          let some b ← bytesOf? r | typeError s!"__bytes__ returned non-bytes (type {← typeName r})"
+          body := cut (latin1 b)
+        | none => match ← bytesOf? v with
+          | some b => body := cut (latin1 b)
+          | none => typeError s!"%b requires a bytes-like object, or an object that implements __bytes__, not '{← typeName v}'"
+    | 'r' => body := cut (← if bytesMode then asciiV v else reprV v)
+    | 'a' => body := cut (← asciiV v)
+    | 'c' =>
+      if bytesMode then
+        let one (b : ByteArray) : M String := do
+          if b.size != 1 then typeError "%c requires an integer in range(256) or a single byte"
+          return latin1 b
+        body ← match v.prim with
+          | .bytes b => one b
+          | .bytearray r => do one (← (r.ref ByteArray).get)
+          | _ => match ← index? v with
+            | some n => if n < 0 || n > 255 then raise "OverflowError" "%c arg not in range(256)" else pure (Char.ofNat n.toNat).toString
+            | none => typeError "%c requires an integer in range(256) or a single byte"
+      else
+        body ← match v.prim with
+          | .str s => if s.length == 1 then pure s else typeError "%c requires int or char"
+          | _ => match ← index? v with
+            | some n => if n < 0 || n > 0x10FFFF then raise "OverflowError" "%c arg not in range(0x110000)" else pure (chrN n.toNat).toString
             | none => typeError "%c requires int or char"
-        | 'd' | 'i' | 'u' | 'x' | 'X' | 'o' => do
-          let n ← match v.prim with
+    | 'd' | 'i' | 'u' | 'x' | 'X' | 'o' =>
+      let hex := ty == 'x' || ty == 'X' || ty == 'o'
+      let wrong {α : Type} : M α := do typeError s!"%{ty} format: {if hex then "an integer" else "a real number"} is required, not {← typeName v}"
+      let n ← match v.prim with
+        | .int n => pure n
+        | .bool b => pure (if b then 1 else 0)
+        | .float x => if hex then wrong else floatToInt x
+        | _ =>
+          if hex then
+            match ← index? v with | some n => pure n | none => wrong
+          else if (← special v "__int__").isSome then
+            match (← call ((← special v "__int__").getD .none) #[v]).prim with
             | .int n => pure n
-            | .bool b => pure (if b then 1 else 0)
-            | .float f => if ty == 'x' || ty == 'X' || ty == 'o' then typeError s!"%{ty} format: an integer is required, not float" else floatToInt f
-            | _ => match ← index? v with
-              | some n => pure n
-              | none => typeError s!"%{ty} format: a real number is required, not {← typeName v}"
-          let ty := if ty == 'i' || ty == 'u' then 'd' else ty
-          match p with
-          | some p =>
-            let body := if ty == 'd' then toString n.natAbs else let s := natBase n.natAbs (if ty == 'o' then 8 else 16); if ty == 'X' then s.toUpper else s
-            let body := rep '0' (p - body.length) ++ body
-            pure (padStr ((if n < 0 then "-" else if sign == '-' then "" else sign.toString) ++ body) w ' ' (if left then '<' else '>'))
-          | none => liftE (fmtInt { sp with ty := some ty } n)
-        | 'f' | 'F' | 'e' | 'E' | 'g' | 'G' => do
-          let f ← match toFloat? v with
-            | some f => pure f
-            | none => match ← special v "__float__" with
-              | some _ => toFloat v
-              | none => typeError s!"must be real number, not {← typeName v}"
-          liftE (fmtFloat { sp with prec := p, ty := some ty } f)
-        | c => valueError s!"unsupported format character '{c}' (0x{natBase c.toNat 16}) at index {fmt.length - r.length - 1}"
-      out.modify (· ++ s)
-      go r (mapped || key.isSome)
-  let mapped ← go fmt.toList false
-  let used ← pos.get
-  if !mapped then
-    match tup with
-    | some a => if used < a.size then typeError "not all arguments converted during string formatting"
-    | none => if used == 0 && !(args matches .dict _) then
-        match args with
-        | .obj .. | .list _ => if (← special args "__getitem__").isNone || (args matches .obj _ _ (.str _)) then typeError "not all arguments converted during string formatting"
-        | _ => typeError "not all arguments converted during string formatting"
-  out.get
+            | r => typeError s!"__int__ returned non-int (type {← typeName r})"
+          else match ← index? v with | some n => pure n | none => wrong
+      let a := n.natAbs
+      body ← match ty with
+        | 'x' => pure (natBase a 16) | 'X' => pure (natBase a 16).toUpper | 'o' => pure (natBase a 8)
+        | _ => intText a
+      if alt && hex then pre := if ty == 'o' then "0o" else if ty == 'x' then "0x" else "0X"
+      if let some p := prec then
+        if p > 0x7FFFFFFF - 3 then raise "OverflowError" "precision too large"
+        body := rep '0' (p - body.length) ++ body
+      sign := minus (n < 0)
+      num := true
+    | 'f' | 'F' | 'e' | 'E' | 'g' | 'G' =>
+      let x ← if (toFloat? v).isNone && (← special v "__float__").isNone && (← special v "__index__").isNone then
+          typeError ((if bytesMode then "float argument required" else "must be real number") ++ ", not " ++ (← typeName v))
+        else toFloat v
+      let t := fmtFloatBody x ty.toLower (prec.getD 6) alt
+      body := if ty.isUpper then t.toUpper else t
+      sign := minus (isNegF x && !x.isNaN)
+      num := true
+    | c => bad c (i - 1)
+    let size := sign.length + pre.length + body.length
+    let pad := width - size
+    if pad == 0 then out := out ++ sign ++ pre ++ body
+    else if left then out := out ++ sign ++ pre ++ body ++ rep ' ' pad
+    else if num && zero then out := out ++ sign ++ pre ++ rep '0' pad ++ body
+    else out := out ++ rep ' ' pad ++ sign ++ pre ++ body
+  if idx < len && !isMap then typeError s!"not all arguments converted during {if bytesMode then "bytes" else "string"} formatting"
+  return out
 where
+  bad {α : Type} (c : Char) (i : Nat) : M α :=
+    valueError s!"unsupported format character '{if 31 ≤ c.toNat && c.toNat ≤ 126 then c else '?'}' (0x{natBase c.toNat 16}) at index {i}"
   floatToInt (f : Float) : M Int := do
     if f.isNaN then valueError "cannot convert float NaN to integer"
     if f.isInf then raise "OverflowError" "cannot convert float infinity to integer"

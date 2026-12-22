@@ -1,5 +1,7 @@
 /- Every module written in Lean, and the library written in Python that is embedded in the executable. -/
 import LeanPython.VM.Native
+import LeanPython.VM.Numbers
+import LeanPython.VM.Containers
 import LeanPython.VM.Lib.Functools
 import LeanPython.VM.Lib.Collections
 import LeanPython.VM.Lib.Itertools

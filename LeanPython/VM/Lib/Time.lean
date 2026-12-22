@@ -722,7 +722,7 @@ def initSystem : BaseIO Unit := do
   defMod "_posixsubprocess" do
     return [("fork_exec", ← fnV "fork_exec" fun a _ => do
       if a.size != 23 then typeError s!"fork_exec expected 23 arguments, got {a.size}"
-      forkExec (a.extract 0 21 ++ #[a[22]!]))]
+      forkExec a)]
   let te ← mkExcClass "error" "termios" (excT "Exception")
   defMod "termios" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "termios" n sig g
