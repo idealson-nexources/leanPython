@@ -307,7 +307,8 @@ def finalize (v : Value) (r : Cell Fut) (isTask : Bool) : M Unit := do
   if isTask && s.state == .pending && s.logDestroy then tell [("message", .str "Task was destroyed but it is pending!"), ("task", v)]
   if s.logTb then
     r.modify ({ · with logTb := false })
-    tell [("message", .str s!"{← typeName v} exception was never retrieved"), ("exception", s.exc), ("future", v)]
+    let name := (((← typeName v).splitOn ".").getLast?).getD ""
+    tell [("message", .str s!"{name} exception was never retrieved"), ("exception", s.exc), ("future", v)]
 
 initialize
   regStatic futureT "__new__" fun a _ => do

@@ -2653,6 +2653,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
   curFrame.set (some fr)
   genOuter.set outer
   if !(st.exc matches .none) then curExc.set st.exc
+  if let .error e := inp then setContext e (← curExc.get)
   match first with
   | some (_, p, e) => do curPos.set p; curExc.set e
   | none => curPos.set st.pos
