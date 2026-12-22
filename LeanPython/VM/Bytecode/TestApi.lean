@@ -44,8 +44,24 @@ def numbered (a : Array String) : BaseIO Value := do
   for h : i in [0:a.size] do d := d.setStr a[i] (.int i)
   return .dict (← mkU d)
 
+/-- `_Py_EncodeLocaleEx` and `_Py_DecodeLocaleEx`: conversion of names given to the system. -/
+def localeEx (decode : Bool) (a : Array Value) : M Value := do
+  let what := if decode then "decode" else "encode"
+  let errors ← match dUnb a[2]! .none with
+    | .none => pure "strict"
+    | v => match v.prim with | .str s => pure s | _ => typeError s!"{what}_locale_ex() argument 3 must be str, not {← typeName v}"
+  if !["strict", "surrogateescape", "surrogatepass"].contains errors then valueError "unsupported error handler"
+  let enc ← call (← getattr (.module sysD) "getfilesystemencoding") #[]
+  try callMeth a[0]! what #[enc, .str errors]
+  catch e =>
+    if !(← isExc e "UnicodeError") then throw e
+    raise "RuntimeError" s!"{what} error: pos={← strV (← getattr e "start")}, reason={if decode then "decoding" else "encoding"} error"
+
 initialize
   defMod "_testinternalcapi" do return [
+    ← fnS "_testinternalcapi" "EncodeLocaleEx" "text, current_locale=0, errors=, /" (localeEx false),
+    ← fnS "_testinternalcapi" "DecodeLocaleEx" "data, current_locale=0, errors=, /" (localeEx true),
+    ← fnS "_testinternalcapi" "normalize_path" "filename, /" fun a => do callMeth (← (← importHook.get) "posix") "_path_normpath" a,
     ("SIZEOF_PYGC_HEAD", .int 16),
     ← fnS "_testinternalcapi" "get_recursion_depth" "" fun _ => do
         let mut n := 0

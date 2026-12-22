@@ -576,6 +576,7 @@ def initFuncs : BaseIO Unit := do
     let .obj _ _ (.opq cu) := argOr a kw 1 "code" .none | typeError s!"function() argument 'code' must be code, not {← typeName (argOr a kw 1 "code" .none)}"
     let .dict g := (argOr a kw 2 "globals" .none).prim | typeError s!"function() argument 'globals' must be dict, not {← typeName (argOr a kw 2 "globals" .none)}"
     audit "function.__new__" #[argOr a kw 1 "code" .none]
+    (← globalsHook.get) (argOr a kw 2 "globals" .none)
     let c0 ← (cu.ref Code).get
     let code := Code.mk c0.info (.pure c0.body) (argOr a kw 1 "code" .none)
     let i := code.info

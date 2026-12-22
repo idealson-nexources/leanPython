@@ -39,6 +39,8 @@ initialize funcHook : Cell (U → Array Value → Kw → M Value) ← mkCell fun
 /-- Resume a generator with a value or an exception; `none` when it returns (see `GenState.ret`). -/
 initialize genHook : Cell (U → Except Value Value → M (Option Value)) ← mkCell fun _ _ => pure none
 initialize importHook : Cell (String → M Value) ← mkCell fun _ => pure .none
+/-- Told of the dict that a new function has as globals. -/
+initialize globalsHook : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure ()
 
 -- ============================================================
 -- Classes
@@ -702,12 +704,12 @@ def objSetattr (v : Value) (name : String) (x : Value) : M Unit := do
     | none => if (← lookupMro ac "__delete__").isSome then attrError "__set__" else plain c ca
   | _ => plain c ca
 where
-  setD (a c x : Value) : M Unit := do
+  setD (a _ x : Value) : M Unit := do
     let .desc m r := a | return
     let dd ← (r.ref DescData).get
     match dd.set with
     | some s => s v x
-    | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← clsName c}' objects is not writable"
+    | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← tpName dd.owner}' objects is not writable"
   plain (c : Value) (ca : Option Value) : M Unit := do
     match ← dictOf? v with
     | some d => modDict d (·.setStr name x)
@@ -720,9 +722,10 @@ def objDelattr (v : Value) (name : String) : M Unit := do
   let c ← typeOfM v
   match ← lookupMro c name with
   | some (.desc m r) =>
-    match (← (r.ref DescData).get).set with
+    let dd ← (r.ref DescData).get
+    match dd.set with
     | some s => s v .unbound
-    | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← clsName c}' objects is not writable"
+    | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← tpName dd.owner}' objects is not writable"
   | some a@(.obj ac _ _) => match ← lookupMro ac "__delete__" with
     | some s => discard <| call s #[a, v]
     | none => if (← lookupMro ac "__set__").isSome then attrError "__delete__" else plain

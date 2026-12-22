@@ -3384,6 +3384,7 @@ initialize
   agenHook.set stepSub
   callHook.set callAny
   importHook.set importModule
+  globalsHook.set noteGlobals
   closeHook.set closeOwned
   warmHook.set warmUp
 
