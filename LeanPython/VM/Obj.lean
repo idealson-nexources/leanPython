@@ -377,7 +377,18 @@ def argOr (a : Array Value) (kw : Kw) (i : Nat) (n : String) (d : Value) : Value
 
 initialize callHook : Cell CallFn ← mkCell fun _ _ _ => pure .none
 
+/-- Is little left of this thread's stack? -/
+@[extern c inline "({ static __thread char *lim_; if (!lim_) { extern int pthread_getattr_np(unsigned long, void*); extern unsigned long pthread_self(void); extern int pthread_attr_getstack(const void*, void**, size_t*); extern int pthread_attr_destroy(void*); char a_[64]; void *p_ = 0; size_t n_ = 0; if (pthread_getattr_np(pthread_self(), a_) == 0) { pthread_attr_getstack(a_, &p_, &n_); pthread_attr_destroy(a_); } lim_ = p_ ? (char*)p_ + (n_ > 0x10000000 ? n_ - 0x10000000 : 0) + 0x400000 : (char*)1; } (char*)__builtin_frame_address(0) < lim_; })"]
+private opaque stackLowPrim (u : Unit) : BaseIO UInt8
+@[noinline] def stackLowOp (u : Unit) : BaseIO UInt8 := stackLowPrim u
+@[inline] def stackLow : BaseIO Bool := do return (← stackLowOp ()) != 0
+
+/-- Closure cells seen from Python: an object around the cell (a bare `.cell` in a local slot is the slot's own). -/
+def cellV (v : Value) : Value := match v with | .cell u => .obj cellT u (.opq u) | v => v
+def cell? (v : Value) : Option U := match v with | .obj c _ (.opq u) => if isCls c cellT then some u else none | _ => none
+
 def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
+  if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded"
   match f with
   | .func r => (← funcHook.get) r args kw
   | .bi _ 0 r => (← rdFn r).fn args kw
@@ -1015,8 +1026,9 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   -- an entry in the table marks the class as alive
   weakTab.modify fun t => if t.contains key then t else t.insert key #[]
   match classcell with
-  | some (.cell u) => (u.ref Value).set c
-  | some v => typeError s!"type.__new__ expected __classcell__ to be a cell, not {← typeName v}"
+  | some v => match cell? v with
+    | some u => (u.ref Value).set c
+    | none => typeError s!"type.__new__ expected __classcell__ to be a cell, not {← typeName v}"
   | none => pure ()
   for (k, v) in d.items do
     if let .obj vc _ _ := v then

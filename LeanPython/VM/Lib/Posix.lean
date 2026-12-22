@@ -446,9 +446,10 @@ def initPosix : BaseIO Unit := do
       ← f "_exit" "status" fun a => do discard <| c "_exit" #[.i (← cInt a[0]!)]; return .none,
       ← f "abort" "" fun _ => do discard <| c "abort"; return .none,
       ← f "_path_normpath" "path" fun a => do
-        match a[0]!.prim with
+        match (← fspathV a[0]!).prim with
         | .str s => return .str (normpath s)
-        | _ => typeError s!"argument 'path' must be str, not {← typeName a[0]!}",
+        | .bytes b => return .bytes (← fsEncode (normpath (fsDecode b)))
+        | v => typeError s!"expected str, bytes or os.PathLike object, not {← typeName v}",
       ← f "fspath" "path" fun a => fspathV a[0]!,
       ← f "access" "path, mode, *, dir_fd=, effective_ids=, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "access"

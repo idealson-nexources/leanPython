@@ -321,7 +321,7 @@ def mask32 (v : Value) (d : Nat := 0) : M UInt32 := do
   return (← index v).toInt64.toUInt64.toUInt32
 
 initialize do
-  let hexlify (n : String) := fnS "binascii" n "data, sep, bytes_per_sep=1" fun a => do
+  let hexlify (n : String) := fnS "binascii" n "data, sep=, bytes_per_sep=1" fun a => do
     let b ← bytesArg a[0]!
     if a[1]! matches .unbound then return .bytes (hexStr b).toUTF8
     let r ← call (← getattr (.bytes b) "hex") (if a[2]! matches .unbound then #[a[1]!] else #[a[1]!, a[2]!])

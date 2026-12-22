@@ -132,10 +132,11 @@ def traceLocal (fr : Frame) (event : String) (arg : Value) : M Unit := do
     if !(r matches .none) then modDict u (·.setStr "f_trace" r)
 def traceEnter (fr : Frame) : M Unit := do
   let f ← traceFn.get
+  let p ← profFn.get
+  if f matches .none then if p matches .none then return
   if !(f matches .none) then
     let r ← traceCall fr f "call" .none
     if !(r matches .none) then modDict (← frameDict fr) (·.setStr "f_trace" r)
-  let p ← profFn.get
   if !(p matches .none) then discard <| traceCall fr p "call" .none
 def traceLeave (fr : Frame) (v : Value) : M Unit := do
   if !((← traceFn.get) matches .none) then traceLocal fr "return" v
@@ -953,13 +954,13 @@ partial def eval (fr : Frame) (e : E) : M Value := do
             let v ← eval fr elt
             let s ← acc.modifyGet fun s => (s, PSet.empty)
             acc.set (← setAdd s v)
-          return .set (← mkU (← acc.get))
+          pure (.set (← mkU (← acc.get)))
         | _ => do
           let r ← mkU Dict.empty
           loopComp fr t src ifs gens 0 do
             let k ← eval fr elt
             dictSetR r k (← eval fr val)
-          return .dict r
+          pure (.dict r)
       restore
       return r
     catch e => restore; throw e
@@ -1112,7 +1113,7 @@ partial def evalClass (fr : Frame) (code : Code) (p : Nat) (bases : Array E) (kw
   discard <| runBody fr'
   let cell := (← fr'.locals.get)[0]?.getD .none
   if i.hasClass then
-    if nsObj matches .unbound then modDict ns (·.setStr "__classcell__" cell) else setitem nsObj (.str "__classcell__") cell
+    if nsObj matches .unbound then modDict ns (·.setStr "__classcell__" (cellV cell)) else setitem nsObj (.str "__classcell__") (cellV cell)
   if changed then
     if nsObj matches .unbound then modDict ns (·.setStr "__orig_bases__" (.tuple orig)) else setitem nsObj (.str "__orig_bases__") (.tuple orig)
   let c ← if isCls mt typeT then newClass mt i.name bs ns kwv
@@ -1612,7 +1613,10 @@ partial def runBody (fr : Frame) : M Value := do
   depth.set (d + 1)
   curFrame.set (some fr)
   try
-    if ← tracing.get then traceEnter fr
+    if ← tracing.get then
+      let l := max 1 fr.code.info.line
+      curPos.set (packPos l l 0 0)
+      traceEnter fr
     let v ← match ← execBlock fr fr.code.body with
       | .ret v => pure v
       | _ => pure .none

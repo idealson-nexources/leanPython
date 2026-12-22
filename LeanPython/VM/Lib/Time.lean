@@ -272,7 +272,7 @@ def initSignals : BaseIO Unit := do
       ← f "signal" "signalnum, handler, /" fun a => do
         let n ← cInt a[0]!
         let h := a[1]!
-        if !(← isMainThread) then valueError "signal only works in main thread of the main interpreter"
+        if !(← inMain.get) then valueError "signal only works in main thread of the main interpreter"
         if n < 1 || n > 64 then valueError "signal number out of range"
         let addr ← match h.prim with
           | .int 0 => pure (0 : USize)
@@ -296,7 +296,7 @@ def initSignals : BaseIO Unit := do
       ← f "siginterrupt" "signalnum, flag, /" fun a => do sys0 "siginterrupt" #[.i (← signum a[0]!), .i (if ← truthy a[1]! then 1 else 0)],
       ← f "set_wakeup_fd" "fd, /, *, warn_on_full_buffer=" fun a => do
         let fd ← cInt a[0]!
-        if !(← isMainThread) then valueError "set_wakeup_fd only works in main thread of the main interpreter"
+        if !(← inMain.get) then valueError "set_wakeup_fd only works in main thread of the main interpreter"
         if fd != -1 then
           let fl ← ci "fcntl" #[.i fd, .i 3]
           if fl == -1 then osErr
@@ -616,6 +616,8 @@ def forkExec (a : Array Value) : M Value := do
       let e ← errno
       if e != 2 && e != 20 && saved == 0 then saved := e
     if saved == 0 then saved ← errno
+    -- (the pointer arrays refer to these)
+    if k1.size + k2.size + xs.size == 1000000000 then return .none
     fail s!"OSError:{(hex saved).toUpper}:"
   catch _ => fail "SubprocessError:0:"
   return .none

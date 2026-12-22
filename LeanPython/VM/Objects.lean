@@ -42,6 +42,11 @@ partial def classDir (c : Value) (d : Dict) : M Dict := do
     for b in (← rdCls r).bases do d ← classDir b d
   return d
 
+def codeOf (v : Value) : M Code := do
+  match v with
+  | .obj c _ (.opq u) => if isCls c codeT then do let k ← (u.ref Code).get; return .mk k.info k.body v else typeError "expected a code object"
+  | _ => typeError s!"expected a code object, got {← typeName v}"
+
 /-- `copyreg._slotnames`, `copyreg.__newobj__`… -/
 def fromCopyreg (n : String) : M Value := do getattr (← importModule "copyreg") n
 
@@ -96,7 +101,8 @@ def reduceNew (v : Value) : M Value := do
   let li ← if isL then getIter v else pure .none
   let di ← if isD then do getIter (← callMeth v "items" #[]) else pure .none
   let hasKw := match kwargs with | .none => false | _ => true
-  if hasKw && (← pyLen kwargs) > 0 then
+  let nKw ← if hasKw then pyLen kwargs else pure 0
+  if nKw > 0 then
     return .tuple #[← fromCopyreg "__newobj_ex__", .tuple #[c, .tuple (args.getD #[]), kwargs], state, li, di]
   return .tuple #[← fromCopyreg "__newobj__", .tuple (#[c] ++ args.getD #[]), state, li, di]
 
@@ -114,7 +120,8 @@ def initObject : BaseIO Unit := do
     let l := cd.layout
     if let .cls lr := l then
       let ld ← rdCls lr
-      if ld.builtin && !isCls l objectT then
+      let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
+      if ld.builtin && own then
         typeError s!"object.__new__({cd.name}) is not safe, use {ld.name}.__new__()"
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
@@ -461,8 +468,9 @@ def initFuncs : BaseIO Unit := do
       | d => match d.prim with
         | .tuple a => do
           if a.size != i.caps.size then valueError s!"{i.name} requires closure of length {i.caps.size}, not {a.size}"
-          for c in a do if !(c matches .cell _) then typeError s!"arg 5 (closure) expected cell, found {← typeName c}"
-          pure a
+          a.mapM fun c => do match cell? c with
+            | some u => pure (Value.cell u)
+            | none => typeError s!"arg 5 (closure) expected cell, found {← typeName c}"
         | _ => typeError "arg 5 (closure) must be None or tuple"
     return .func (← mkU ({ code, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g } : FuncData))
   getF "__name__" (fun d => return .str d.name) (some fun r x => do let s ← needStr "__name__" x; upd r ({ · with name := s }))
@@ -486,14 +494,14 @@ def initFuncs : BaseIO Unit := do
   getF "__code__" (fun d => return d.code.self) (some fun r x => do
     let .obj _ _ (.opq cu) := x | typeError "__code__ must be set to a code object"
     if !isCls (typeOf x) codeT then typeError "__code__ must be set to a code object"
-    let c ← (cu.ref Code).get
+    let c ← codeOf x
     let d ← (r.ref FuncData).get
     if c.info.caps.size != d.caps.size then
       valueError s!"{d.name}() requires a code object with {d.caps.size} free vars, not {c.info.caps.size}"
     upd r ({ · with code := .mk c.info c.body x }))
   getF "__globals__" (fun d => return .dict d.globals) none true
   getF "__builtins__" (fun d => return .dict d.builtins) none true
-  getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple d.caps) none true
+  getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)) none true
   regGet funcT "__annotations__" (fun v => do
     let r ← fr v
     match (← (r.ref FuncData).get).ann with
@@ -739,14 +747,19 @@ def initFuncs : BaseIO Unit := do
       modDict d (·.eraseStr "__annotations__")
     else modDict d (·.setStr "__annotations__" x))
   -- cells
-  regStatic cellT "__new__" fun a _ => return .cell (← mkU (a[1]?.getD .unbound))
-  regGet cellT "cell_contents" (fun v => do match v with
-    | .cell r => match ← (r.ref Value).get with | .unbound => valueError "Cell is empty" | x => return x
-    | _ => return .none) (some fun v x => do if let .cell r := v then (r.ref Value).set x)
+  regStatic cellT "__new__" fun a _ => return cellV (.cell (← mkU (a[1]?.getD .unbound)))
+  regGet cellT "cell_contents" (fun v => do match cell? v with
+    | some r => match ← (r.ref Value).get with | .unbound => valueError "Cell is empty" | x => return x
+    | _ => return .none) (some fun v x => do if let some r := cell? v then (r.ref Value).set x)
+  regN cellT "__repr__" 0 0 fun a => do
+    let some r := cell? a[0]! | return .none
+    match ← (r.ref Value).get with
+    | .unbound => return .str s!"<cell at {addrText a[0]!}: empty>"
+    | x => return .str s!"<cell at {addrText a[0]!}: {← typeName x} object at {addrText x}>"
   for (n, op) in cmpOps do
     reg cellT n fun a _ => do
-      match a[0]!, a[1]! with
-      | .cell x, .cell y => match ← (x.ref Value).get, ← (y.ref Value).get with
+      match cell? a[0]!, cell? a[1]! with
+      | some x, some y => match ← (x.ref Value).get, ← (y.ref Value).get with
         | .unbound, .unbound => return .bool (ordBool op false true)
         | .unbound, _ => return .bool (ordBool op true false)
         | _, .unbound => return .bool (ordBool op false false)
@@ -935,10 +948,6 @@ where
 -- Code objects, frames, tracebacks
 -- ============================================================
 
-def codeOf (v : Value) : M Code := do
-  match v with
-  | .obj c _ (.opq u) => if isCls c codeT then return ← (u.ref Code).get else typeError "expected a code object"
-  | _ => typeError s!"expected a code object, got {← typeName v}"
 def frameOf (v : Value) : M Frame := do
   match v with
   | .obj c _ (.opq u) => if isCls c frameT then return ← (u.ref Frame).get else typeError "expected a frame"

@@ -188,6 +188,16 @@ structure FileSt where
   blksize : Nat := 8192
 instance : Nonempty FileSt := ⟨{}⟩
 
+def fullName (v : Value) : M String := do
+  let c := typeOf v
+  return s!"{← strV (← getattr c "__module__")}.{← strV (← getattr c "__qualname__")}"
+
+/-- `repr` of the `name` of the file `v`, which may be that file. -/
+def nameRepr (v n : Value) : M String := do
+  let r ← withReprGuard v "\x00" (reprV n)
+  if r == "\x00" then raise "RuntimeError" s!"reentrant call inside {← fullName v}.__repr__"
+  return r
+
 def fileSt (v : Value) : M (Cell FileSt) := payload FileSt v
 def fileOpen (v : Value) : M FileSt := do
   let s ← (← fileSt v).get
@@ -404,7 +414,7 @@ def initFileIO : BaseIO Unit := do
     let cf := if s.closefd then "True" else "False"
     match ← tryAttr v "name" with
     | none => return .str s!"<_io.FileIO fd={s.fd} mode='{s.mode}' closefd={cf}>"
-    | some n => return .str s!"<_io.FileIO name={← reprV n} mode='{s.mode}' closefd={cf}>"
+    | some n => return .str s!"<_io.FileIO name={← nameRepr v n} mode='{s.mode}' closefd={cf}>"
   cannotPickle t
 
 -- ============================================================
@@ -1119,7 +1129,7 @@ def initBuffered : BaseIO Unit := do
       let n ← try tryAttr v "name" catch e => if ← isExc e "ValueError" then pure none else throw e
       match n with
       | none => return .str s!"<{← fullName v}>"
-      | some n => return .str s!"<{← fullName v} name={← reprV n}>"
+      | some n => return .str s!"<{← fullName v} name={← nameRepr v n}>"
     regS t "__sizeof__" "" fun v _ => do return .int (144 + (← bufSt v).2.size : Nat)
     cannotPickle t
     let _ := name
@@ -1206,9 +1216,6 @@ where
     let (c, s) ← bufSt v
     if ← rawClosed s.raw then valueError "write to closed file"
     return (c, s)
-  fullName (v : Value) : M String := do
-    let c := typeOf v
-    return s!"{← strV (← getattr c "__module__")}.{← strV (← getattr c "__qualname__")}"
 
 -- ============================================================
 -- TextIOWrapper
@@ -1640,7 +1647,7 @@ def initTextIO : BaseIO Unit := do
     let (_, s) ← textSt v
     let at_ (n : String) : M String := do
       match ← (try tryAttr v n catch e => if ← isExc e "ValueError" then pure none else throw e) with
-      | some x => return s!" {n}={← reprV x}"
+      | some x => return s!" {n}={← nameRepr v x}"
       | none => return ""
     return .str s!"<_io.TextIOWrapper{← at_ "name"}{← at_ "mode"} encoding={← reprV (.str s.encoding)}>"
   cannotPickle t

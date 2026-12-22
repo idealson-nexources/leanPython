@@ -233,8 +233,8 @@ def dynCode (fn : String) (v : Value) (caps : Value) : M (Code × Array Value) :
     | .none => if n > 0 then typeError s!"code object requires a closure of exactly length {n}" else return (c, #[])
     | .tuple cs =>
       if n == 0 then typeError "cannot use a closure with this code object"
-      if cs.size != n || cs.any (!· matches .cell _) then typeError s!"code object requires a closure of exactly length {n}"
-      return (c, cs)
+      if cs.size != n || cs.any (cell? · |>.isNone) then typeError s!"code object requires a closure of exactly length {n}"
+      return (c, cs.map fun v => match cell? v with | some u => .cell u | none => v)
     | _ => typeError s!"code object requires a closure of exactly length {n}"
   if !(caps matches .none) then typeError "closure can only be used when source is a code object"
   let s ← srcText v fn

@@ -1,61 +1,57 @@
-"""Interactive session."""
+"""Interactive session: what `python -i` and `python` on a terminal run."""
 import sys
 
 
-def _run(src, ns):
-    """Execute one input; False when more lines are needed."""
-    try:
-        code = compile(src, "<stdin>", "single")
-    except SyntaxError as e:
-        if not src.endswith("\n\n") and _incomplete(src, e):
-            return False
-        raise
-    exec(code, ns)
-    return True
+def _read(prompt):
+    sys.stdout.flush()
+    sys.stderr.write(str(prompt))
+    sys.stderr.flush()
+    return sys.stdin.readline()
 
 
-def _incomplete(src, e):
-    m = str(e.msg)
-    return ("never closed" in m or "expected an indented block" in m or "unterminated triple-quoted" in m or "EOF" in m
-            or e.lineno is not None and e.lineno > src.count("\n"))
+def _show():
+    t, e, tb = sys.exc_info()
+    while tb is not None and tb.tb_frame.f_globals.get("__name__") in ("_repl", "codeop"):
+        tb = tb.tb_next
+    sys.last_exc = e
+    sys.excepthook(t, e.with_traceback(tb), tb)
 
 
-def _compound(src):
-    first = src.lstrip().split("\n", 1)[0]
-    return first.startswith("@") or first.split("#")[0].rstrip().endswith(":")
-
-
-def interact(ns=None, ask=input):
-    ns = {"__name__": "__main__", "__builtins__": __builtins__} if ns is None else ns
-    sys.ps1, sys.ps2 = getattr(sys, "ps1", ">>> "), getattr(sys, "ps2", "... ")
-    buf = ""
+def main(banner=True):
+    from codeop import CommandCompiler
+    namespace = sys.modules["__main__"].__dict__
+    if banner:
+        sys.stderr.write(f'Python {sys.version} on {sys.platform}\nType "help", "copyright", "credits" or "license" for more information.\n')
+    if not hasattr(sys, "ps1"):
+        sys.ps1 = ">>> "
+    if not hasattr(sys, "ps2"):
+        sys.ps2 = "... "
+    compiler = CommandCompiler()
+    lines = []
     while True:
         try:
-            line = ask(sys.ps2 if buf else sys.ps1)
-        except EOFError:
-            print()
-            return
-        buf += line + "\n"
-        if not buf.strip():
-            buf = ""
-            continue
-        # a block ends with an empty line
-        if _compound(buf) and line.strip():
-            continue
-        try:
-            if _run(buf, ns):
-                buf = ""
+            line = _read(sys.ps2 if lines else sys.ps1)
+            end = not line
+            if line.endswith("\n"):
+                line = line[:-1]
+            if end and not lines:
+                sys.stderr.write("\n")
+                return
+            lines.append(line)
+            source = "\n".join(lines)
+            if end:
+                code = compile(source + "\n", "<stdin>", "single")
+            else:
+                code = compiler(source, "<stdin>", "single")
+                if code is None:
+                    continue
+            lines = []
+            exec(code, namespace)
         except SystemExit:
             raise
+        except KeyboardInterrupt:
+            lines = []
+            sys.stderr.write("\nKeyboardInterrupt\n")
         except BaseException:
-            import traceback
-            t, e, tb = sys.exc_info()
-            while tb is not None and tb.tb_frame.f_code.co_filename != "<stdin>":
-                tb = tb.tb_next
-            traceback.print_exception(t, e, tb)
-            buf = ""
-
-
-if __name__ == "__main__":
-    print(f"LeanPython {sys.version.split()[0]} on {sys.platform}\nUse exit() or Ctrl-D to leave.")
-    interact({"__name__": "__main__", "__doc__": None})
+            lines = []
+            _show()

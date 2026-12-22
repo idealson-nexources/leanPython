@@ -139,4 +139,6 @@ def setup(boot, ext, old, root):
             _fix(name, module)
     import zipimport
     sys.path_hooks.insert(0, zipimport.zipimporter)
-    _fix("zipimport", zipimport)
+    zipimport.__dict__.pop("__file__", None)
+    zipimport.__spec__ = boot.FrozenImporter.find_spec("zipimport")
+    zipimport.__loader__ = boot.FrozenImporter

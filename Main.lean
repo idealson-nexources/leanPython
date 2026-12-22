@@ -1,6 +1,6 @@
 import LeanPython
 
-open LeanPython.VM LeanPython.Interpreter
+open LeanPython.VM LeanPython.Interpreter LeanPython.VM.Ffi
 
 /-- Let the main thread's stack grow up to `bytes` (the system maps it on demand): deeply nested programs recurse on it. -/
 @[extern c inline "({ extern int getrlimit(int, void*); extern int setrlimit(int, const void*); unsigned long l_[2]; if (getrlimit(3, l_) == 0 && l_[0] < #1) { l_[0] = l_[1] < #1 ? l_[1] : #1; setrlimit(3, l_); } lean_box(0); })"]
@@ -123,7 +123,20 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   let _ := exe
   return .ok { c with warnopts := w }
 
+/-- Arguments as the system gave them: bytes that are not UTF-8 are kept as lone surrogates. -/
+def rawArgs (args : List String) : IO (List String) := do
+  let b ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => return args
+  let mut out := #[]
+  let mut st := 0
+  for i in [0:b.size] do
+    if b[i]! == 0 then
+      out := out.push (fsDecode (b.extract st i))
+      st := i + 1
+  if out.size < args.length then return args
+  return (out.extract (out.size - args.length) out.size).toList
+
 def main (args : List String) : IO UInt32 := do
+  let args ← rawArgs args
   growStack 0x20000000
   let exe := (← IO.appPath).toString
   match ← parseOpts exe {} args with

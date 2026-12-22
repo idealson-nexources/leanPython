@@ -701,7 +701,7 @@ partial def idOf (v : Value) : Nat :=
     | .int n => 0x600000000000 + 32 * (hashInt n).toNat % 0x100000000000
     | .str s => 0x500000000000 + 16 * (hashStr s).toNat % 0x100000000000
     | .float f => 0x400000000000 + 16 * f.toBits.toNat % 0x100000000000
-    | .bytes b => 0x300000000000 + 16 * (hash b).toNat % 0x100000000000
+    | .bytes b => 0x300000000000 + 16 * (hashBytes b).toNat % 0x100000000000
     | .meth a b => (idOf a * 31 + idOf b) % 0x7FFFFFFFFFFF
     | .mproxy v => idOf v + 8
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
@@ -868,7 +868,7 @@ partial def hashV (v : Value) : M UInt64 := do
   | .none => return 0xFCA86420
   | .float f => return if f.isNaN then ofInt (idOf v / 16) else hashFloat f
   | .complex a b => let h := hashFloat a + 1000003 * hashFloat b; return if h == 0xFFFFFFFFFFFFFFFF then 0xFFFFFFFFFFFFFFFE else h
-  | .bytes b => return hash b
+  | .bytes b => return hashBytes b
   | .tuple a => return hashTupleOf (← a.mapM hashV)
   | .fset r =>
     let mut h : UInt64 := 0
@@ -899,7 +899,7 @@ partial def hashV (v : Value) : M UInt64 := do
     if m.released then released
     if !m.ro then valueError "cannot hash writable memoryview object"
     if !['B', 'b', 'c'].contains (viewChar m.format) then valueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
-    return hash (← m.bytes)
+    return hashBytes (← m.bytes)
   | .list _ | .dict _ | .set _ | .bytearray _ | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
@@ -1078,7 +1078,26 @@ partial def reprV (v : Value) : M String := do
     | _ =>
       let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
       return s!"<bound method {q} of {← reprV s}>"
-  | .module _ => strOf (← call (← modReprHook.get) #[v])
+  | .module d => do
+    -- as `importlib._bootstrap._module_repr`
+    let d ← rdDict d
+    let get (n : String) := match d.getStr? n with | some .none | none => Value.none | some v => v
+    match get "__spec__" with
+    | .none =>
+      let name ← match d.getStr? "__name__" with | some n => reprV n | none => pure "'?'"
+      match d.getStr? "__file__" with
+      | some f => return s!"<module {name} from {← reprV f}>"
+      | none => match get "__loader__" with
+        | .none => return s!"<module {name}>"
+        | l => return s!"<module {name} ({← reprV l})>"
+    | sp =>
+      let at_ (n : String) : M Value := return (← tryAttr sp n).getD .none
+      let name ← match ← at_ "name" with | .none => pure "'?'" | n => reprV n
+      match ← at_ "origin" with
+      | .none => match ← at_ "loader" with
+        | .none => return s!"<module {name}>"
+        | l => return s!"<module {name} ({← reprV l})>"
+      | o => if ← truthy (← at_ "has_location") then return s!"<module {name} from {← reprV o}>" else return s!"<module {name} ({← strOf (← call strT #[o])})>"
   | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {addrText v}>"
   | .super c s => do
     let cr ← reprV c
@@ -1091,9 +1110,6 @@ partial def reprV (v : Value) : M String := do
   | .desc m r => do
     let d ← (r.ref DescData).get
     return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← clsName d.owner}' objects>"
-  | .cell r => match ← (r.ref Value).get with
-    | .unbound => return s!"<cell at {addrText v}: empty>"
-    | x => return s!"<cell at {addrText v}: {← typeName x} object at {addrText x}>"
   | _ => return s!"<{← typeName v} object at {addrText v}>"
 where
   strOf (r : Value) : M String := do

@@ -334,6 +334,7 @@ def initGeneric : BaseIO Unit := do
       if isCls (typeOf o) paramSpecT then return .str s!"{← strV (← (← tv o).get).name}.{k}"
       return .str s!"{← reprV o}.{k}"
   -- Generic
+  if let .cls r := genericT then modCls r ({ · with layout := objectT })
   regClass genericT "__class_getitem__" fun a kw => do callKw (← getattr (← importModule "typing") "_generic_class_getitem") a kw
   regClass genericT "__init_subclass__" fun a kw => do callKw (← getattr (← importModule "typing") "_generic_init_subclass") a kw
   -- type aliases

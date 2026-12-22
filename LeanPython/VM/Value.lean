@@ -249,7 +249,35 @@ def hashFloat (f : Float) : UInt64 :=
     let r : Int := if neg then -(r : Int) else r
     intToU64 (if r == -1 then -2 else r)
 
-def hashStr (s : String) : UInt64 := hash s
+/-- Bytes `h` of a hash seed, 0 for hashes that do not vary: from `PYTHONHASHSEED`, or random. -/
+def hashSeedOf (args : List String) (env : Option String) (random : UInt64) : UInt64 :=
+  -- `-E` and `-I` ignore the environment
+  let rec ignored (fuel : Nat) (l : List String) : Bool := match fuel, l with
+    | 0, _ => false
+    | fuel + 1, a :: rest => if a.startsWith "-" && !a.startsWith "--" && a != "-" then
+        let opts := a.toList.drop 1
+        let own := opts.takeWhile fun c => !['c', 'm', 'W', 'X'].contains c
+        if own.contains 'E' || own.contains 'I' then true
+        else if own.length < opts.length then
+          if opts.contains 'c' || opts.contains 'm' then false else if own.length + 1 == opts.length then ignored fuel (rest.drop 1) else ignored fuel rest
+        else ignored fuel rest
+      else false
+    | _, [] => false
+  match (if ignored args.length (args.drop 1) then none else env) with
+  | none | some "" | some "random" => random ||| 1
+  | some s => match s.toNat? with
+    | some 0 => 0
+    | some n => hash n ||| 1
+    | none => random ||| 1
+initialize hashSeed : UInt64 ← do
+  let args ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => pure .empty
+  let args := (String.fromUTF8? args).getD ""
+  let rnd ← try IO.getRandomBytes 8 catch _ => pure .empty
+  return hashSeedOf (args.splitOn "\x00") (← IO.getEnv "PYTHONHASHSEED") (rnd.foldl (fun n b => n * 256 + b.toUInt64) 0)
+
+@[inline] def seedHash (h : UInt64) : UInt64 := let h := if hashSeed == 0 then h else (h ^^^ hashSeed) * 0x9E3779B97F4A7C15; if h == 0xFFFFFFFFFFFFFFFF then 0xFFFFFFFFFFFFFFFE else h
+def hashStr (s : String) : UInt64 := if s.isEmpty then 0 else seedHash (hash s)
+def hashBytes (b : ByteArray) : UInt64 := if b.isEmpty then 0 else seedHash (hash b)
 
 /-- CPython's tuple hash (xxHash-derived). -/
 def hashTupleOf (hs : Array UInt64) : UInt64 := Id.run do
