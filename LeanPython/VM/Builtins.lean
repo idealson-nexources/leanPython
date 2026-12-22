@@ -264,7 +264,7 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
   let mode ← strArg (g 2 .none) "compile() argument 'mode'"
   let fl := (← index (g 3 (.int 0))).toNat
   let optimize ← index (g 5 (.int (-1)))
-  if fl &&& (0x1FE0000 ||| 0x400000 ||| 0x7700) != fl then valueError "compile(): unrecognised flags"
+  if fl &&& (0x1FE0000 ||| 0x400000 ||| 0x7710) != fl then valueError "compile(): unrecognised flags"
   if optimize < -1 || optimize > 2 then valueError "compile(): invalid optimize value"
   let onlyAst := fl &&& 0x400 != 0
   let m ← match mode with
@@ -493,7 +493,7 @@ def initBuiltins : BaseIO Unit := do
     let some f ← special a[0]! "__anext__" | typeError s!"'{← typeName a[0]!}' object is not an async iterator"
     let r ← call f #[a[0]!]
     if a.size == 1 then return r
-    mkIter "anext_awaitable" (.agen (← awaitIter r) 3 a[1]!)
+    mkIter "anext_awaitable" (.agen r 0 a[1]!)
   b "hash" 1 1 fun a => return .int (← hashV a[0]!).toInt64.toInt
   b "id" 1 1 fun a => return .int (idOf a[0]!)
   b "callable" 1 1 fun a => return .bool (← isCallable a[0]!)
@@ -548,6 +548,10 @@ def initBuiltins : BaseIO Unit := do
     let .str l := l.prim | typeError "object.readline() returned non-string"
     if l.isEmpty then raise "EOFError" "EOF when reading a line"
     return .str (if l.endsWith "\n" then (l.dropEnd 1).toString else l)
+  builtin "breakpoint" fun a kw => do
+    match (← rdDict sysD).getStr? "breakpointhook" with
+    | some h => callKw h a kw
+    | none => raise "RuntimeError" "lost sys.breakpointhook"
   builtin "open" fun a kw => do callKw (← getattr (← importModule "_io") "open") a kw
   builtin "eval" (pyEval "eval")
   builtin "exec" (pyEval "exec")

@@ -19,6 +19,7 @@ import LeanPython.VM.Lib.Csv
 import LeanPython.VM.Lib.Misc
 import LeanPython.VM.Lib.Zlib
 import LeanPython.VM.Lib.Tokenize
+import LeanPython.VM.Lib.Mmap
 import PythonLib
 set_option autoImplicit false
 

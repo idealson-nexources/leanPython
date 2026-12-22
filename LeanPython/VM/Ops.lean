@@ -83,7 +83,9 @@ def truthy (v : Value) : M Bool := do
       if ← isNoneSlot v "__bool__" then typeError "'NoneType' object is not callable"
       return (← lenOpt v) != some 0
   | .func _ | .bi .. | .meth .. | .module _ | .gen .. | .iter .. | .super .. | .slice .. | .ellipsis | .desc .. | .cell _ => return true
-  | .notImpl => return true
+  | .notImpl =>
+    issue "DeprecationWarning" "NotImplemented should not be used in a boolean context"
+    return true
   | _ => return (← lenOpt v) != some 0
 where
   truthy' : Value → M Bool
@@ -693,7 +695,8 @@ def bytesLt (a b : ByteArray) : Bool := a.data.toList < b.data.toList
 
 partial def idOf (v : Value) : Nat :=
   match v.handle? with
-  | some u => u.addr.toNat
+  -- the attributes of an object share its address
+  | some u => u.addr.toNat + (if v matches .dict _ then 8 else 0)
   | none => match v with
     | .tuple a => if a.isEmpty then 0x7F0000001000 else (arrAddr a).toNat
     | .none => 0x7F0000000010 | .bool b => if b then 0x7F0000000020 else 0x7F0000000030
@@ -703,7 +706,7 @@ partial def idOf (v : Value) : Nat :=
     | .float f => 0x400000000000 + 16 * f.toBits.toNat % 0x100000000000
     | .bytes b => 0x300000000000 + 16 * (hashBytes b).toNat % 0x100000000000
     | .meth a b => (idOf a * 31 + idOf b) % 0x7FFFFFFFFFFF
-    | .mproxy v => idOf v + 8
+    | .mproxy v => idOf v + 4
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
     | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
     | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000

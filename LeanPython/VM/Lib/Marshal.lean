@@ -388,7 +388,9 @@ def initMarshal : BaseIO Unit := do
         let n ← name (← getattr a[0]! "name")
         if (← natives.get).contains n then if let some m := (← rdDict sysModules).getStr? n then return m
         builtinMod n,
-      ← f "exec_builtin" "mod, /" fun _ => return .int 0,
+      ← f "exec_builtin" "mod, /" fun a => do
+        if let some (.str n) := ← tryAttr a[0]! "__name__" then if let some f := (← nativeExec.get)[n]? then f
+        return .int 0,
       ← f "create_dynamic" "spec, file=, /" fun a => do
         let n ← name (← getattr a[0]! "name")
         err n s!"{n}: extension modules written in C cannot be loaded",

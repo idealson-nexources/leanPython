@@ -372,7 +372,9 @@ def initArray : BaseIO Unit := do
       let n := arrSize x.tc
       let b ← x.bytes
       let chunks := (Array.range len).map fun (i : Nat) => b.extract (i * n) ((i + 1) * n)
-      let new ← spliceArr chunks (← sliceSpan p q r len) #[]
+      let (st, step, k) ← sliceSpan p q r len
+      let gone (i : Nat) : Bool := let d := (i : Int) - st; k > 0 && d % step == 0 && 0 ≤ d / step && d / step < k
+      let new := (Array.range len).filterMap fun (i : Nat) => if gone i then none else some chunks[i]!
       (x.data.ref ByteArray).set (new.foldl (· ++ ·) .empty)
     | k =>
       let some i ← index? k | typeError "array indices must be integers"
@@ -395,7 +397,7 @@ def initArray : BaseIO Unit := do
   regS arrayT "pop" "i=, /" fun v a => do
     let x ← arr v
     let len ← x.len
-    let i ← optInt a[0]! (-1)
+    let i ← match a[0]! with | .unbound => pure (-1) | v => ssize v
     if len == 0 then indexError "pop from empty array"
     let j := if i < 0 then i + len else i
     if j < 0 || j ≥ len then indexError "pop index out of range"
@@ -474,7 +476,10 @@ def initArray : BaseIO Unit := do
     let x ← arr v
     if x.tc != 'u' then valueError "tounicode() may only be called on unicode type arrays"
     let b ← x.bytes
-    return .str (String.ofList ((List.range (b.size / 4)).map fun i => chrN (readNat b (4 * i) 4)))
+    return .str (String.ofList (← (List.range (b.size / 4)).mapM fun i => do
+      let n := readNat b (4 * i) 4
+      if n > 0x10FFFF then valueError s!"character U+{natBase n 16} is not in range [U+0000; U+10ffff]"
+      return chrN n))
   regS arrayT "fromunicode" "ustr, /" fun v a => do
     let x ← arr v
     let .str s := a[0]!.prim | typeError s!"fromunicode() argument must be str, not {← typeName a[0]!}"
@@ -497,11 +502,11 @@ def initArray : BaseIO Unit := do
     return (Array.range n.toNat).foldl (fun (o : ByteArray) _ => o ++ b) .empty
   for n in ["__mul__", "__rmul__"] do
     regS arrayT n "value, /" fun v a => do
-      let some k ← index? a[0]! | return .notImpl
+      let some k ← index? a[0]! | typeError s!"can't multiply sequence by non-int of type '{← typeName a[0]!}'"
       let x ← arr v
       mkArr arrayT x.tc (← rep (← x.bytes) k)
   regS arrayT "__imul__" "value, /" fun v a => do
-    let some k ← index? a[0]! | return .notImpl
+    let some k ← index? a[0]! | typeError s!"can't multiply sequence by non-int of type '{← typeName a[0]!}'"
     let x ← arr v
     let b ← rep (← x.bytes) k
     if b.size != (← x.bytes).size then noExports x.data
@@ -529,17 +534,19 @@ def initArray : BaseIO Unit := do
     return .tuple #[m, .tuple #[typeOf v, tc, .int (machFmt x.tc), .bytes (← x.bytes)], d]
   regClass arrayT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regS arrayT "__sizeof__" "" fun v _ => do return .int (64 + (← (← arr v).bytes).size : Nat)
+  nativeExec.modify (·.insert "array" (discard <| do callMeth (← getattr (← importModule "collections.abc") "MutableSequence") "register" #[arrayT]))
   defMod "array" do
     return [("array", arrayT), ("ArrayType", arrayT), ("typecodes", .str "bBuhHiIlLqQfd"),
       ← fnS "array" "_array_reconstructor" "arraytype, typecode, mformat_code, items, /" fun a => do
         if !(a[0]! matches .cls _) then typeError s!"first argument must be a type object, not {← typeName a[0]!}"
         if !(← isSubclassRaw a[0]! arrayT) then typeError s!"{← clsName a[0]!} is not a subtype of array.array"
-        let c ← match a[1]!.prim with | .str s => pure s.front | _ => typeError "second argument must be a valid type code"
+        let c ← match a[1]!.prim with | .str s => if s.length == 1 then pure s.front else typeError "_array_reconstructor() argument 2 must be a unicode character, not str" | _ => typeError s!"_array_reconstructor() argument 2 must be a unicode character, not {← typeName a[1]!}"
         if !("bBuhHiIlLqQfd".any (fun (x : Char) => x == c)) then valueError "second argument must be a valid type code"
         let k ← index a[2]!
         if k < 0 || k > 21 then valueError "third argument must be a valid machine format code."
         let .bytes b := a[3]!.prim | typeError s!"fourth argument should be bytes, not {← typeName a[3]!}"
         if k == machFmt c then
+          if b.size % arrSize c != 0 then valueError "bytes length not a multiple of item size"
           let r ← call a[0]! #[a[1]!]
           (← arr r).grow b
           return r

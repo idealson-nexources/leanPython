@@ -159,7 +159,7 @@ def unLatin1 (s : String) : ByteArray := s.foldl (fun b c => b.push c.toNat.toUI
 
 def asciiV (v : Value) : M String := do
   let s ← reprV v
-  return s.foldl (fun a c => if c.toNat < 127 then a.push c else a ++ (((strRepr c.toString true).drop 1).dropEnd 1).toString) ""
+  return s.foldl (fun a c => if c.toNat < 127 then a.push c else a ++ let n := ordC c; if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
 
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
 partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String := do
@@ -649,8 +649,10 @@ def initBytes : BaseIO Unit := do
       let b ← wrap (← unhex (← strArg a[1]! "fromhex() argument"))
       if isCls a[0]! c then return b else call a[0]! #[b]
     regN c "translate" 1 2 (names := ["", "delete"]) fun a => do
-      let t ← bytesOf? a[1]!
-      let del := (← bytesOf? (opt a 2)).getD .empty
+      let need (v : Value) : M ByteArray := do match ← bytesOf? v with | some b => pure b | none => typeError s!"a bytes-like object is required, not '{← typeName v}'"
+      let t ← if a[1]! matches .none then pure none else some <$> need a[1]!
+      let del ← match opt a 2 .unbound with | .unbound => pure ByteArray.empty | d => need d
+      if let some t := t then if t.size != 256 then valueError "translation table must be 256 characters long"
       wrap ⟨((← selfB a).data.filter fun x => !del.data.contains x).map fun x => match t with | some t => t.get! x.toNat | none => x⟩
     regStatic c "maketrans" fun a _ => do
       let x := (← bytesOf? a[0]!).getD .empty

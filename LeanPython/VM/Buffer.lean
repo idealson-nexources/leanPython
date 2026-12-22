@@ -5,10 +5,17 @@ set_option autoImplicit false
 
 namespace LeanPython.VM
 
-/-- Bytes of an exporter: a mutable cell holding a `ByteArray`, or fixed bytes. -/
+/-- Memory outside of Lean: its size, and functions reading and writing at an offset. -/
+structure RawMem where
+  size : Nat
+  read : Nat → Nat → BaseIO ByteArray
+  write : Nat → ByteArray → BaseIO Unit
+
+/-- Bytes of an exporter: a mutable cell holding a `ByteArray`, fixed bytes, or memory of the system. -/
 inductive Store where
   | cell (r : U)
   | const (b : ByteArray)
+  | mem (m : RawMem)
 instance : Inhabited Store := ⟨.const .empty⟩
 
 /-- State of a memory view. -/
@@ -34,7 +41,12 @@ def MView.cContig (m : MView) : Bool :=
 def MView.fContig (m : MView) : Bool :=
   m.shape.contains 0 || ((Array.range m.shape.size).all fun i => m.shape[i]! ≤ 1 || m.strides[i]! == (stridesOf m.shape.reverse m.item).reverse[i]!)
 
-@[inline] def Store.get (s : Store) : BaseIO ByteArray := match s with | .cell r => (r.ref ByteArray).get | .const b => pure b
+@[inline] def Store.get (s : Store) : BaseIO ByteArray := match s with | .cell r => (r.ref ByteArray).get | .const b => pure b | .mem m => m.read 0 m.size
+/-- Bytes holding the `n` ones at `off`, with their position. -/
+@[inline] def Store.part (s : Store) (off n : Nat) : BaseIO (ByteArray × Nat) := match s with
+  | .cell r => return (← (r.ref ByteArray).get, off)
+  | .const b => return (b, off)
+  | .mem m => return (← m.read off n, 0)
 
 /-- Byte offsets of the items, last dimension fastest. -/
 partial def MView.offsets (m : MView) : Array Nat := go 0 m.off #[]
@@ -43,6 +55,7 @@ where go (d : Nat) (o : Int) (acc : Array Nat) : Array Nat :=
   (Array.range m.shape[d]!).foldl (fun acc (i : Nat) => go (d + 1) (o + m.strides[d]! * (i : Int)) acc) acc
 
 def MView.bytes (m : MView) : BaseIO ByteArray := do
+  if let .mem r := m.store then if m.cContig then return ← r.read m.off.toNat m.nbytes
   let b ← m.store.get
   if m.cContig then
     let n := m.nbytes
@@ -52,6 +65,9 @@ def MView.bytes (m : MView) : BaseIO ByteArray := do
 
 /-- Replace all the bytes seen through a view, in C order. -/
 def MView.setBytes (m : MView) (src : ByteArray) : BaseIO Unit := do
+  if let .mem r := m.store then
+    if m.cContig then r.write m.off.toNat (src.extract 0 m.nbytes)
+    else for (o, i) in m.offsets.toList.zipIdx do r.write o (src.extract (i * m.item) ((i + 1) * m.item))
   let .cell r := m.store | return
   if m.cContig then (r.ref ByteArray).modify fun d => src.copySlice 0 d m.off.toNat (min src.size m.nbytes)
   else

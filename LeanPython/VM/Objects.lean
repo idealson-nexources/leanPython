@@ -256,7 +256,7 @@ def initType : BaseIO Unit := do
     if !isCls mt meta_ then
       if let some n ← lookupMro mt "__new__" then
         if !(n matches .bi "__new__" 0 _) then return ← callKw (← getattr mt "__new__") (#[mt] ++ a.extract 1 a.size) kw
-    newClass mt name bs (← mkU { (← rdDict src) with guard := none }) kw
+    newClass mt name bs (← mkU { (← rdDict src) with guard := none, fwd := none }) kw
   reg typeT "__init__" fun a kw => do
     if a.size == 2 && !kw.isEmpty then typeError "type.__init__() takes no keyword arguments"
     if a.size != 2 && a.size != 4 then typeError "type.__init__() takes 1 or 3 arguments"
@@ -407,13 +407,15 @@ def initType : BaseIO Unit := do
     | some d => return .dict d
     | none => noAttr v "__dict__"
   let setInstDict (v x : Value) : M Unit := do
-    let some d ← dictOf? v | noAttr v "__dict__"
     let new ← match x with
-      | .unbound => pure Dict.empty
+      | .unbound => if v matches .func _ then typeError "cannot delete __dict__" else mkU Dict.empty
       | x => match x.prim with
-        | .dict r => rdDict r
+        | .dict r => pure r
         | _ => typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
-    modDict d fun old => { new with slots := old.slots, guard := old.guard }
+    match v with
+    | .func r => (r.ref FuncData).modify ({ · with attrs := new })
+    | .obj _ d _ => modDict d fun old => { Dict.empty with slots := old.slots, guard := old.guard, fwd := if new.addr == d.addr then none else some new }
+    | _ => typeError "readonly attribute"
   for t in [typeT, moduleT] do if let .cls r := t then modCls r ({ · with hasDict := true, hasWeak := true })
   dictDescr.set fun c => (
     return .desc false (← mkU ({ name := "__dict__", owner := c, get := instDict, set := some setInstDict, doc := .str "dictionary for instance variables" } : DescData)),
@@ -751,7 +753,7 @@ def initFuncs : BaseIO Unit := do
   regGet cellT "cell_contents" (fun v => do match cell? v with
     | some r => match ← (r.ref Value).get with | .unbound => valueError "Cell is empty" | x => return x
     | _ => return .none) (some fun v x => do if let some r := cell? v then (r.ref Value).set x)
-  regN cellT "__repr__" 0 0 fun a => do
+  reg cellT "__repr__" fun a _ => do
     let some r := cell? a[0]! | return .none
     match ← (r.ref Value).get with
     | .unbound => return .str s!"<cell at {addrText a[0]!}: empty>"
@@ -767,10 +769,13 @@ def initFuncs : BaseIO Unit := do
       | _, _ => return .notImpl
   regV cellT "__hash__" .none
   -- singletons
-  regStatic noneT "__new__" fun _ _ => return .none
+  let bare (c x : Value) := do
+    let n ← clsName c
+    regStatic c "__new__" fun a kw => do if a.size > 1 || !kw.isEmpty then typeError s!"{n} takes no arguments" else return x
+  bare noneT .none
   regN noneT "__bool__" 0 0 fun _ => return .bool false
-  regStatic ellipsisT "__new__" fun _ _ => return .ellipsis
-  regStatic notImplT "__new__" fun _ _ => return .notImpl
+  bare ellipsisT .ellipsis
+  bare notImplT .notImpl
   reg notImplT "__bool__" fun _ _ => do
     issue "DeprecationWarning" "NotImplemented should not be used in a boolean context"
     return .bool true
@@ -791,12 +796,15 @@ def excOfArgs (a : Array Value) : M Value := do
   let e ← match t with
     | .cls _ => do
       if !(← isSubclassRaw t baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
-      let r ← match v with
-        | .none => call t #[]
-        | v => if ← isInstance v t then pure v else match v with | .tuple xs => call t xs | v => call t #[v]
-      if !(← isSubclassRaw (typeOf r) baseExcT) then
-        typeError s!"calling {← reprV t} should have returned an instance of BaseException, not {← reprV (← typeOfM r)}"
-      pure r
+      -- a failure here is what gets thrown into the generator
+      try
+        let r ← match v with
+          | .none => call t #[]
+          | v => if ← isInstance v t then pure v else match v with | .tuple xs => call t xs | v => call t #[v]
+        if !(← isSubclassRaw (typeOf r) baseExcT) then
+          typeError s!"calling {← reprV t} should have returned an instance of BaseException, not {← reprV (← typeOfM r)}"
+        pure r
+      catch e => pure e
     | _ => do
       if !(← isSubclassRaw (← typeOfM t) baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
       if !(v matches .none) then typeError "instance exception may not have a separate value"
@@ -879,7 +887,10 @@ def initGens : BaseIO Unit := do
         | .inl y => return y
         | .inr r => stopIter r
       regN t "close" 0 0 fun a => do
-        let .iter _ r := a[0]! | return .none
+        let .iter k r := a[0]! | return .none
+        if k == "anext_awaitable" then
+          if let .agen v _ _ ← (r.ref Iter).get then return ← callMeth (← awaitIter v) "close" #[]
+          return .none
         if let .agen g m _ ← (r.ref Iter).get then (r.ref Iter).set (.agen g (if m == 0 || m == 3 then 5 else 6) .none)
         return .none
     regN t "__length_hint__" 0 0 fun a => do

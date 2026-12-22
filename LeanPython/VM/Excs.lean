@@ -123,7 +123,7 @@ def initExcs : BaseIO Unit := do
       if !(v matches .none) then d := d.setStr k v
     let base := #[typeOf e, .tuple (← excArgs e)]
     if d.live == 0 then return .tuple base
-    return .tuple (base.push (.dict (← mkU { d with guard := none, slots := #[] })))
+    return .tuple (base.push (.dict (← mkU { d with guard := none, slots := #[], fwd := none })))
   withFields "ImportError" ["name", "path", "name_from"]
   reg (ex "AttributeError") "__getstate__" fun a _ => do
     let e := a[0]!
@@ -131,7 +131,7 @@ def initExcs : BaseIO Unit := do
     let n ← excField e "name"
     if !(n matches .none) then d := d.setStr "name" n
     d := d.setStr "args" (.tuple (← excArgs e))
-    return .dict (← mkU { d with guard := none, slots := #[] })
+    return .dict (← mkU { d with guard := none, slots := #[], fwd := none })
   reg (ex "AttributeError") "__reduce__" fun a _ => do
     return .tuple #[typeOf a[0]!, .tuple (← excArgs a[0]!), ← callMeth a[0]! "__getstate__" #[]]
   -- OSError

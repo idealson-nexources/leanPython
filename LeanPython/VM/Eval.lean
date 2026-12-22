@@ -13,6 +13,8 @@ initialize embedded : Cell (Std.HashMap String String) ← mkCell {}
 initialize libPackages : Cell (Std.HashSet String) ← mkCell {}
 /-- Native modules, completed by their embedded Python part if there is one. -/
 initialize natives : Cell (Std.HashMap String (BaseIO Dict)) ← mkCell {}
+/-- What to run once a native module is in place. -/
+initialize nativeExec : Cell (Std.HashMap String (M Unit)) ← mkCell {}
 /-- Operations on type parameters. -/
 initialize intrHook : Cell (Intr → Array Value → M Value) ← mkCell fun _ _ => pure .none
 /-- `sys.settrace` and `sys.setprofile` functions. -/
@@ -382,6 +384,7 @@ partial def stepSub (it : Value) (inp : Except Value Value) : M (Value ⊕ Value
     if ← isExc e "GeneratorExit" then
       match it with
       | .gen k r => closeGen k r
+      | .iter "anext_awaitable" r => discard <| anextStep r inp; throw e
       | .iter _ r => match ← (r.ref Iter).get with
         | .agen .. => discard <| agenStep r inp; throw e
         | _ => pure ()
@@ -392,6 +395,7 @@ partial def stepSub (it : Value) (inp : Except Value Value) : M (Value ⊕ Value
     match ← (← genHook.get) r inp with
     | some y => return .inl y
     | none => return .inr (← (r.ref GenState).get).ret
+  | .iter "anext_awaitable" r => anextStep r inp
   | .iter _ r =>
     match ← (r.ref Iter).get with
     | .agen .. => agenStep r inp
@@ -417,6 +421,12 @@ partial def stepSub (it : Value) (inp : Except Value Value) : M (Value ⊕ Value
       if ← isExc e "StopIteration" then return .inr (← excField e "value")
       throw e
 where
+  /-- One step of what `anext(it, default)` returns. -/
+  anextStep (r : U) (inp : Except Value Value) : M (Value ⊕ Value) := do
+    let .agen v mode d ← (r.ref Iter).get | return .inr .none
+    let it ← if mode == 0 then awaitIter v else pure v
+    (r.ref Iter).set (.agen it 1 d)
+    try stepSub it inp catch e => if ← isExc e "StopAsyncIteration" then return .inr d else throw e
   /-- One step of an awaitable made by an async generator. Modes: 0 send, 1 throw, 2 close before the
   first step; 3 (send, throw) and 4 (close) afterwards; 5, 6 finished. -/
   agenStep (r : U) (inp : Except Value Value) : M (Value ⊕ Value) := do
@@ -2137,6 +2147,7 @@ partial def importModule (name : String) : M Value := do
     let d ← newModule name none false
     for (k, v) in (← n).items do if let .str k := k then modDict d (·.setStr k v)
     modDict sysModules (·.setStr name (.module d))
+    if let some f := (← nativeExec.get)[name]? then f
     return .module d
   let mut dirs := #[]
   if parent.isEmpty then

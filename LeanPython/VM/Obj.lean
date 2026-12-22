@@ -462,7 +462,7 @@ def isDataDescr (attr : Value) : BaseIO Bool := do
 /-- The dict of attributes of an object, if it has one. -/
 def dictOf? (v : Value) : BaseIO (Option U) := do
   match v with
-  | .obj (.cls r) d _ => return if (← rdCls r).hasDict then some d else none
+  | .obj (.cls r) d _ => if (← rdCls r).hasDict then return some ((← rdDict d).fwd.getD d) else return none
   | .func r => return some (← rdFunc r).attrs
   | .module d => return some d
   | .obj _ d _ => return some d
@@ -612,7 +612,8 @@ def callMeth (v : Value) (name : String) (args : Array Value) (kw : Kw := #[]) :
       if let some a ← lookupMro c name then
         match a with
         | .func _ | .bi _ 1 _ | .bi _ 2 _ =>
-          if !cd.hasDict || (← rdDict d).live == 0 || ((← rdDict d).getStr? name).isNone then
+          let x ← rdDict d
+          if !cd.hasDict || x.fwd.isNone && (x.live == 0 || (x.getStr? name).isNone) then
             return ← callKw a (#[v] ++ args) kw
         | _ => pure ()
     callKw (← getattr v name) args kw
@@ -721,9 +722,12 @@ def setattr (v : Value) (name : String) (x : Value) : M Unit := do
   if let .cls cr := c then
     if (← rdCls cr).hasSetattr then
       let m := if x matches .unbound then "__delattr__" else "__setattr__"
-      match ← lookupMro c m with
-      | some (.bi ..) | none => pure ()
-      | some s =>
+      let s ← lookupMro c m
+      let stock ← match s with
+        | none => pure true
+        | some (.bi _ _ r) => do let o := (← rdFn r).owner; pure (o.is objectT || o.is typeT)
+        | _ => pure false
+      if !stock then if let some s := s then
         discard <| call (← bind s v c) (if x matches .unbound then #[.str name] else #[.str name, x])
         return
   genericSet v name x

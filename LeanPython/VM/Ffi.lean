@@ -159,6 +159,12 @@ def memAt (p : USize) (n : Nat) : BaseIO ByteArray := do
   let mut b := ByteArray.empty
   for i in [0:n] do b := b.push (← peek8 (p + i.toUSize))
   return b
+/-- Copies between memory and bytes, by `memcpy`. -/
+def memRead (p : USize) (n : Nat) : BaseIO ByteArray := do
+  let b ← room n
+  discard <| c? "memcpy" #[.b b, .p p, .i n]
+  return b
+def memWrite (p : USize) (b : ByteArray) : BaseIO Unit := discard <| c? "memcpy" #[.p p, .b b, .i b.size]
 /-- Bytes up to the first zero. -/
 def upToNul (b : ByteArray) : ByteArray := b.extract 0 ((List.range b.size).find? (b[·]! == 0) |>.getD b.size)
 def z (b : ByteArray) : Arg := .b (b.push 0)

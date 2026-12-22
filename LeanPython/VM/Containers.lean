@@ -485,7 +485,20 @@ def initText : BaseIO Unit := do
   regS bytesT "__sizeof__" "" fun v _ => do return .int (33 + (← selfB #[v.prim]).size : Nat)
   regS bytearrayT "__sizeof__" "" fun v _ => do let n := (← selfB #[v.prim]).size; return .int (56 + if n == 0 then 0 else n + 1 : Nat)
 
+/-- Built-in functions with keyword arguments checked as in CPython. -/
+def initFns : BaseIO Unit := do
+  let fn (n sig : String) (f : Array Value → M Value) := do modDict builtinsD (·.setStr n (← fnS "builtins" n sig f).2)
+  let named (ns : List String) (a : Array Value) : Kw := (ns.toArray.zip a).filter fun (_, v) => !(v matches .unbound)
+  fn "round" "number, ndigits=" fun a => pyRound a[0]! (dUnb a[1]! .none)
+  fn "compile" "source, filename, mode, flags=, dont_inherit=, optimize=, *, _feature_version=" fun a =>
+    pyCompile #[] (named ["source", "filename", "mode", "flags", "dont_inherit", "optimize", "_feature_version"] a)
+  fn "__import__" "name, globals=, locals=, fromlist=, level=" fun a =>
+    pyImport #[] (named ["name", "globals", "locals", "fromlist", "level"] a)
+  fn "sum" "iterable, /, start=" fun a => do
+    pySum (← toArr a[0]!) (dUnb a[1]! (.int 0))
+
 initialize
+  initFns
   initSeqs
   initDicts
   initSets

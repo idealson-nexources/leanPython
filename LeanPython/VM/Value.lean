@@ -322,13 +322,15 @@ structure Dict where
   live : Nat
   /-- Values of `__slots__`, for the attributes of an instance. -/
   slots : Array Value := #[]
+  /-- The attributes of an instance whose `__dict__` was set: held by that other dict, this one staying empty. -/
+  fwd : Option U := none
   /-- Released with the dict; reports its death to weak references. -/
   guard : Option Guard := none
 
 namespace Dict
-def empty : Dict := ⟨#[], #[], 0, #[], none⟩
+def empty : Dict := ⟨#[], #[], 0, #[], none, none⟩
 /-- The same items, for another object. -/
-def copy (d : Dict) : Dict := { d with slots := #[], guard := none }
+def copy (d : Dict) : Dict := { d with slots := #[], guard := none, fwd := none }
 instance : Inhabited Dict := ⟨empty⟩
 
 private def smallMax : Nat := 8
@@ -342,14 +344,14 @@ private partial def freeSlot (idx : Array Nat) (mask i : Nat) : Nat :=
 private def rebuild (d : Dict) : Dict := Id.run do
   let es := if d.live == d.entries.size then d.entries
             else d.entries.filter fun e => match e.k with | .unbound => false | _ => true
-  if es.size ≤ smallMax then return ⟨es, #[], es.size, d.slots, d.guard⟩
+  if es.size ≤ smallMax then return ⟨es, #[], es.size, d.slots, d.fwd, d.guard⟩
   let mut cap := 32
   while cap < es.size * 3 do cap := cap * 2
   let mut idx := Array.replicate cap 0
   for i in [0:es.size] do
     let s := freeSlot idx (cap - 1) (home es[i]!.h (cap - 1))
     idx := idx.set! s (i + 1)
-  return ⟨es, idx, es.size, d.slots, d.guard⟩
+  return ⟨es, idx, es.size, d.slots, d.fwd, d.guard⟩
 
 /-- Position of string key `s`. Never runs user code: keys of other kinds are unequal to a
 plain string unless they are str-subclass instances, handled through `unb`. -/
@@ -410,25 +412,25 @@ where
 
 /-- Append a key known to be absent. -/
 def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
-  let ⟨es, idx, live, sl, g⟩ := d
+  let ⟨es, idx, live, sl, fw, g⟩ := d
   let n := es.size
   if idx.isEmpty then
-    let d := ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, g⟩
+    let d := ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩
     if n < smallMax then d else rebuild d
   else if (n + 1) * 2 > idx.size then
-    rebuild ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, g⟩
+    rebuild ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩
   else
     let mask := idx.size - 1
     let s := freeSlot idx mask (home h mask)
-    ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1, sl, g⟩
+    ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1, sl, fw, g⟩
 
 def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
-  let ⟨es, idx, live, sl, g⟩ := d
-  ⟨es.modify i fun e => { e with v := v }, idx, live, sl, g⟩
+  let ⟨es, idx, live, sl, fw, g⟩ := d
+  ⟨es.modify i fun e => { e with v := v }, idx, live, sl, fw, g⟩
 
 def eraseAt (d : Dict) (i : Nat) : Dict :=
-  let ⟨es, idx, live, sl, g⟩ := d
-  let d := ⟨es.modify i fun e => { e with k := .unbound, v := .unbound }, idx, live - 1, sl, g⟩
+  let ⟨es, idx, live, sl, fw, g⟩ := d
+  let d := ⟨es.modify i fun e => { e with k := .unbound, v := .unbound }, idx, live - 1, sl, fw, g⟩
   if d.entries.size > 2 * d.live + 8 then rebuild d else d
 
 @[inline] def getStr? (d : Dict) (s : String) : Option Value :=

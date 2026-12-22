@@ -80,7 +80,8 @@ def viewGetitem (r : U) (i : Value) : M Value := do
   let item (o : Nat) : M Value := do
     let c := viewChar m.format
     if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
-    return (unpackItem c (← m.store.get) o m.item).getD .none
+    let (b, o) ← m.store.part o m.item
+    return (unpackItem c b o m.item).getD .none
   if nd == 0 then
     match i with
     | .tuple #[] => return ← item m.off.toNat
@@ -106,10 +107,12 @@ def viewSetitem (r : U) (i v : Value) : M Unit := do
   let m ← rdView r
   let nd := m.shape.size
   if m.ro then typeError "cannot modify read-only memory"
-  let .cell c := m.store | typeError "cannot modify read-only memory"
+  if m.store matches .const _ then typeError "cannot modify read-only memory"
   let put (o : Nat) : M Unit := do
     let b ← viewPack m.format v
     discard <| rdView r
+    if let .mem r := m.store then return ← r.write o b
+    let .cell c := m.store | return
     if (← (c.ref ByteArray).get).size < o + b.size then released
     (c.ref ByteArray).modify fun d => b.copySlice 0 d o b.size
   if nd == 0 then
@@ -168,6 +171,7 @@ def needWritable (v : Value) (msg : String := "read-write bytes-like object expe
 
 /-- Store bytes at the start of a buffer. -/
 def MView.write (m : MView) (b : ByteArray) (at_ : Nat := 0) : BaseIO Unit := do
+  if let .mem r := m.store then return ← r.write (m.off.toNat + at_) b
   let .cell r := m.store | return
   (r.ref ByteArray).modify fun d => b.copySlice 0 d (m.off.toNat + at_) b.size
 

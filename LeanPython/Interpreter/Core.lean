@@ -210,6 +210,10 @@ def path0 (p : Program) (cf : Config) : IO (Option String) := do
 
 /-- Run what the command line asks for. -/
 def runProgram (p : Program) (cf : Config) : IO UInt32 := do
+  -- modules are not always initialized by the thread that runs the program
+  let me ← ident
+  curThread.set me
+  mainThread.set me
   config.set cf
   let exe := (← IO.appPath).toString
   executable.set exe
