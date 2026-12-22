@@ -1,5 +1,6 @@
 /- Operators, protocols (iteration, containers, hashing, comparison) and text conversion. -/
 import LeanPython.VM.Obj
+import LeanPython.VM.Buffer
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -37,8 +38,10 @@ partial def lenOpt (v : Value) : M (Option Nat) := do
   | .dict r | .dview _ r => return some (← rdDict r).live
   | .set r | .fset r => return some (← rdSet r).used
   | .bytearray r => return some (← (r.ref ByteArray).get).size
-  | .mview (.bytes b) => return some b.size
-  | .mview (.bytearray r) => return some (← (r.ref ByteArray).get).size
+  | .mview r => match (← (r.ref MView).get) with
+    | m => if m.released then released else match m.shape[0]? with
+      | some n => return some n
+      | none => typeError "0-dim memory has no length"
   | .mproxy v => lenOpt v
   | .range a b s => return some (if s > 0 then ((b - a + s - 1) / s).toNat else ((a - b - s - 1) / (-s)).toNat)
   | _ => match ← special v "__len__" with
@@ -223,14 +226,6 @@ def repArr {α : Type} (a : Array α) (n : Int) : Array α := Id.run do
   for _ in [0:n.toNat] do acc := acc ++ a
   return acc
 
-def bytesOf? (v : Value) : BaseIO (Option ByteArray) := do
-  match v.prim with
-  | .bytes b => return some b
-  | .bytearray r => return some (← (r.ref ByteArray).get)
-  | .mview (.bytes b) => return some b
-  | .mview (.bytearray r) => return some (← (r.ref ByteArray).get)
-  | _ => return none
-
 def isNum : Value → Bool | .int _ | .float _ | .bool _ => true | _ => false
 def isBool : Value → Bool | .bool _ => true | _ => false
 def intOf : Value → Int | .int n => n | .bool b => (if b then 1 else 0) | _ => 0
@@ -409,7 +404,11 @@ partial def iterOpt (v : Value) : M (Option Value) := do
   | .dview k r => return some (← mkIter (if k == 0 then "dict_keyiterator" else if k == 1 then "dict_valueiterator" else "dict_itemiterator") (.dict k r 0 (← rdDict r).live))
   | .set r | .fset r => return some (← mkIter "set_iterator" (.set r 0 (← rdSet r).used))
   | .bytes b => return some (← mkIter "bytes_iterator" (.arr (b.data.map fun x => .int x.toNat) 0))
-  | .bytearray _ | .mview (.bytearray _) => return some (← mkIter "bytearray_iterator" (.getitem v 0))
+  | .bytearray _ => return some (← mkIter "bytearray_iterator" (.getitem v 0))
+  | .mview r => do
+    if (← (r.ref MView).get).released then released
+    if (← (r.ref MView).get).shape.isEmpty then typeError "invalid indexing of 0-dim memory"
+    return some (← mkIter "memory_iterator" (.getitem v 0))
   | .iter .. | .gen 0 _ => return some v
   | .mproxy v => iterOpt v
   | _ => match ← special v "__iter__" with
@@ -749,7 +748,12 @@ partial def hashV (v : Value) : M UInt64 := do
       | .bool b => return if b then 1 else 0
       | _ => typeError "__hash__ method should return an integer"
   | .meth s f => return (← match s.handle? with | some r => pure (r.addr.toUInt64 >>> 4) | none => hashV s) * 31 + (← hashV f)
-  | .mview _ => return hash ((← bytesOf? v).getD .empty)
+  | .mview r =>
+    let m ← (r.ref MView).get
+    if m.released then released
+    if !m.ro then valueError "cannot hash writable memoryview object"
+    if !['B', 'b', 'c'].contains (viewChar m.format) then valueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
+    return hash (← m.bytes)
   | .list _ | .dict _ | .set _ | .bytearray _ | .slice .. | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
@@ -860,7 +864,7 @@ partial def idOf (v : Value) : Nat :=
     | .float f => 0x400000000000 + 16 * f.toBits.toNat % 0x100000000000
     | .bytes b => 0x300000000000 + 16 * (hash b).toNat % 0x100000000000
     | .meth a b => (idOf a * 31 + idOf b) % 0x7FFFFFFFFFFF
-    | .mview v | .mproxy v => idOf v + 8
+    | .mproxy v => idOf v + 8
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
     | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
     | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000
@@ -949,7 +953,7 @@ partial def reprV (v : Value) : M String := do
     let own ← if s matches .cls _ then isSubclassRaw s c else pure false
     let t ← if own then pure s else typeOfM s
     return s!"<super: {cr}, <{← clsName t} object>>"
-  | .mview _ => return s!"<memory at {addrText v}>"
+  | .mview r => return s!"<{if (← (r.ref MView).get).released then "released memory" else "memory"} at {addrText v}>"
   | .mproxy v => return s!"mappingproxy({← reprV v})"
   | .desc m r => do
     let d ← (r.ref DescData).get
@@ -1115,7 +1119,7 @@ partial def getitem (o i : Value) : M Value := do
     | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
   | .bytes b => bytesItem b (fun r => return .bytes r)
   | .bytearray r => bytesItem (← (r.ref ByteArray).get) (fun r => return .bytearray (← mkU r))
-  | .mview _ => bytesItem ((← bytesOf? o).getD .empty) (fun r => return .mview (.bytes r))
+  | .mview r => (← viewGet.get) r i
   | .range a b s =>
     let n := rangeLen a b s
     match i with
@@ -1171,29 +1175,17 @@ def setitem (o i v : Value) : M Unit := do
     | .slice x y z =>
       let xs := (← bytesOf? v).getD ⟨← (← toArr v).mapM byteOf⟩
       let a ← (r.ref ByteArray).get
-      (r.ref ByteArray).set ⟨← spliceArr a.data (← sliceSpan x y z a.size) xs.data⟩
+      let new ← spliceArr a.data (← sliceSpan x y z a.size) xs.data
+      if new.size != a.size then noExports r
+      (r.ref ByteArray).set ⟨new⟩
     | _ =>
       let k ← normIdx (← needIdx i "bytearray") (← (r.ref ByteArray).get).size "bytearray"
       let b ← byteOf v
       (r.ref ByteArray).modify (·.set! k b)
-  | .mview m@(.bytearray _) => setitemM m
+  | .mview r => (← viewSet.get) r i v
   | _ => match ← special o "__setitem__" with
     | some f => discard <| call f #[o, i, v]
     | none => typeError s!"'{← typeName o}' object does not support item assignment"
-where
-  setitemM (m : Value) : M Unit := do
-    match m with
-    | .bytearray r =>
-      let a ← (r.ref ByteArray).get
-      match i with
-      | .slice x y z =>
-        let xs := (← bytesOf? v).getD .empty
-        (r.ref ByteArray).set ⟨← spliceArr a.data (← sliceSpan x y z a.size) xs.data⟩
-      | _ => do
-        let k ← normIdx (← needIdx i "memoryview") a.size "memoryview"
-        let b ← byteOf v
-        (r.ref ByteArray).modify (·.set! k b)
-    | _ => pure ()
 
 def delitem (o i : Value) : M Unit := do
   match o with
@@ -1254,7 +1246,7 @@ partial def contains (o x : Value) : M Bool := do
   | .range a b s => match x.prim with
     | .int n => return (if s > 0 then a ≤ n && n < b else b < n && n ≤ a) && (n - a) % s == 0
     | _ => iterHas
-  | .bytes _ | .bytearray _ | .mview _ =>
+  | .bytes _ | .bytearray _ =>
     let b := (← bytesOf? o).getD .empty
     match x.prim with
     | .int n =>

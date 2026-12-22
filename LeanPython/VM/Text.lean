@@ -600,6 +600,9 @@ def initBytes : BaseIO Unit := do
         return .str out
   -- mutation
   let ref (v : Value) : Cell ByteArray := match v with | .bytearray r => r.ref ByteArray | _ => builtinsD.ref ByteArray
+  let regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value) : BaseIO Unit := regN c name lo hi fun a => do
+    if name != "copy" && name != "reverse" then if let .bytearray r := a[0]! then noExports r
+    f a
   regN bytearrayT "append" 1 1 fun a => do let b ← byteOf a[1]!; (ref a[0]!).modify (·.push b); return .none
   regN bytearrayT "extend" 1 1 fun a => do
     let xs := (← bytesOf? a[1]!).getD ⟨← (← toArr a[1]!).mapM byteOf⟩
@@ -625,14 +628,5 @@ def initBytes : BaseIO Unit := do
     match b.data.findIdx? (· == x) with
     | some i => (ref a[0]!).set (b.extract 0 i ++ b.extract (i + 1) b.size); return .none
     | none => valueError "value not found in bytearray"
-  regN mviewT "tobytes" 0 0 fun a => return .bytes (← selfB a)
-  regN mviewT "tolist" 0 0 fun a => do mkList ((← selfB a).data.map fun x => .int x.toNat)
-  regN mviewT "release" 0 0 fun _ => return .none
-  regN mviewT "cast" 1 2 fun a => return a[0]!
-  regN mviewT "__enter__" 0 0 fun a => return a[0]!
-  regN mviewT "__exit__" 0 3 fun _ => return .none
-  regGet mviewT "nbytes" fun v => do return .int (← selfB #[v]).size
-  regGet mviewT "readonly" fun v => return .bool (v matches .mview (.bytes _))
-  regGet mviewT "obj" fun v => match v with | .mview v => return v | _ => return .none
 
 end LeanPython.VM

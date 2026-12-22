@@ -1,0 +1,206 @@
+/- Memory views and the buffers they look at. -/
+import LeanPython.VM.Obj
+import LeanPython.VM.NumFmt
+set_option autoImplicit false
+
+namespace LeanPython.VM
+
+/-- Bytes of an exporter: a mutable cell holding a `ByteArray`, or fixed bytes. -/
+inductive Store where
+  | cell (r : U)
+  | const (b : ByteArray)
+instance : Inhabited Store := ⟨.const .empty⟩
+
+/-- State of a memory view. -/
+structure MView where
+  obj : Value
+  store : Store
+  /-- Kept as long as the view is: tells the exporter that it is in use. -/
+  token : Option U := none
+  off : Int := 0
+  format : String := "B"
+  item : Nat := 1
+  shape : Array Nat
+  strides : Array Int
+  ro : Bool := true
+  released : Bool := false
+instance : Nonempty MView := ⟨⟨.none, .const .empty, none, 0, "B", 1, #[], #[], true, false⟩⟩
+
+def MView.nbytes (m : MView) : Nat := m.shape.foldl (· * ·) m.item
+def stridesOf (shape : Array Nat) (item : Nat) : Array Int :=
+  (shape.foldr (fun n (acc, k) => ((k : Int) :: acc, k * n)) (([] : List Int), item)).1.toArray
+def MView.cContig (m : MView) : Bool :=
+  m.shape.contains 0 || ((Array.range m.shape.size).all fun i => m.shape[i]! ≤ 1 || m.strides[i]! == (stridesOf m.shape m.item)[i]!)
+def MView.fContig (m : MView) : Bool :=
+  m.shape.contains 0 || ((Array.range m.shape.size).all fun i => m.shape[i]! ≤ 1 || m.strides[i]! == (stridesOf m.shape.reverse m.item).reverse[i]!)
+
+@[inline] def Store.get (s : Store) : BaseIO ByteArray := match s with | .cell r => (r.ref ByteArray).get | .const b => pure b
+
+/-- Byte offsets of the items, last dimension fastest. -/
+partial def MView.offsets (m : MView) : Array Nat := go 0 m.off #[]
+where go (d : Nat) (o : Int) (acc : Array Nat) : Array Nat :=
+  if d ≥ m.shape.size then acc.push o.toNat else
+  (Array.range m.shape[d]!).foldl (fun acc (i : Nat) => go (d + 1) (o + m.strides[d]! * (i : Int)) acc) acc
+
+def MView.bytes (m : MView) : BaseIO ByteArray := do
+  let b ← m.store.get
+  if m.cContig then
+    let n := m.nbytes
+    return if m.off == 0 && n == b.size then b else b.extract m.off.toNat (m.off.toNat + n)
+  let out := m.offsets.foldl (fun (o : ByteArray) k => b.copySlice k o o.size m.item) (ByteArray.emptyWithCapacity m.nbytes)
+  return out
+
+/-- Replace all the bytes seen through a view, in C order. -/
+def MView.setBytes (m : MView) (src : ByteArray) : BaseIO Unit := do
+  let .cell r := m.store | return
+  if m.cContig then (r.ref ByteArray).modify fun d => src.copySlice 0 d m.off.toNat (min src.size m.nbytes)
+  else
+    let os := m.offsets
+    (r.ref ByteArray).modify fun d => Id.run do
+      let mut d := d
+      for h : i in [0:os.size] do d := src.copySlice (i * m.item) d os[i] m.item
+      return d
+
+/-- Tokens of the exporters that may be in use, by address. -/
+initialize exportTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
+/-- Record a new view on the storage `r`. -/
+def exportOf (r : U) : BaseIO U := do
+  match (← exportTab.get)[r.addr]? with
+  | some ts => if let some t := ts[0]? then return t
+  | none => pure ()
+  let t ← mkU (0 : Nat)
+  exportTab.modify (·.insert r.addr #[t])
+  return t
+/-- Is some view looking at the storage? -/
+def exported (r : U) : BaseIO Bool := do
+  if (← exportTab.get).isEmpty then return false
+  match (← exportTab.get)[r.addr]? with
+  | none => return false
+  | some ts =>
+    if elemRefs ts 0 > 1 then return true
+    exportTab.modify (·.erase r.addr)
+    return false
+/-- To call before the size of a `bytearray` changes. -/
+def noExports (r : U) : M Unit := do
+  if ← exported r then raise "BufferError" "Existing exports of data: object cannot be re-sized"
+
+def viewOn (obj : Value) (r : U) (ro : Bool := false) (format : String := "B") (item : Nat := 1) : BaseIO MView := do
+  let n := (← (r.ref ByteArray).get).size / item
+  return { obj, store := .cell r, token := some (← exportOf r), format, item, shape := #[n], strides := #[(item : Int)], ro }
+def viewConst (obj : Value) (b : ByteArray) : MView := { obj, store := .const b, shape := #[b.size], strides := #[1] }
+
+/-- Buffers of classes implemented in Lean, by address of the class. -/
+initialize bufHooks : Cell (Array (Value × (Value → M MView))) ← mkCell #[]
+def released {α : Type} : M α := raise "ValueError" "operation forbidden on released memoryview object"
+
+/-- The buffer of an object, if it has one. -/
+def bufOf? (v : Value) : M (Option MView) := do
+  match v with
+  | .bytes b => return some (viewConst v b)
+  | .bytearray r => return some (← viewOn v r)
+  | .mview r =>
+    let m ← (r.ref MView).get
+    if m.released then released
+    return some m
+  | .obj (.cls c) _ p =>
+    let f? ← if (← rdCls c).builtin then pure none else userBuffer v
+    if let some f := f? then return ← viaPy f
+    match v.prim with
+    | .bytes b => return some (viewConst v b)
+    | .bytearray r => return some (← viewOn v r)
+    | .mview r => return some (← (r.ref MView).get)
+    | .opq _ =>
+      let _ := p
+      for (k, h) in ← bufHooks.get do if ← isSubclassRaw (.cls c) k then return some (← h v)
+      return none
+    | _ => return none
+  | _ => return none
+where
+  userBuffer (v : Value) : M (Option Value) := do
+    match ← lookupMro (typeOf v) "__buffer__" with
+    | some f@(.func _) => return some f
+    | some .none => return none
+    | _ => return none
+  viaPy (f : Value) : M (Option MView) := do
+    match ← call f #[v, .int 284] with
+    | .mview r =>
+      let m ← (r.ref MView).get
+      if m.released then released
+      return some m
+    | x => typeError s!"__buffer__ returned non-memoryview object" |> fun (r : M (Option MView)) => (let _ := x; r)
+
+/-- Contents of a bytes-like object. -/
+def bytesOf? (v : Value) : M (Option ByteArray) := do
+  match v with
+  | .bytes b => return some b
+  | .bytearray r => return some (← (r.ref ByteArray).get)
+  | .int _ | .str _ | .none | .tuple _ | .list _ | .dict _ | .float _ | .bool _ => return none
+  | _ => match ← bufOf? v with
+    | some m => return some (← m.bytes)
+    | none => return none
+
+-- ============================================================
+-- Items
+-- ============================================================
+
+def readNat (b : ByteArray) (o n : Nat) (big : Bool := false) : Nat := Id.run do
+  let mut r := 0
+  for i in [0:n] do r := r * 256 + (b[if big then o + i else o + n - 1 - i]?.getD 0).toNat
+  return r
+def readInt (b : ByteArray) (o n : Nat) (big : Bool := false) : Int :=
+  let r := readNat b o n big
+  if r ≥ 1 <<< (8 * n - 1) then (r : Int) - (1 <<< (8 * n) : Nat) else r
+def writeNat (v n : Nat) (big : Bool := false) : ByteArray := Id.run do
+  let mut out := ByteArray.emptyWithCapacity n
+  for i in [0:n] do out := out.push (v >>> (8 * (if big then n - 1 - i else i))).toUInt8
+  return out
+
+def ldexp (f : Float) (n : Int) : Float := if n > 2000 then f.scaleB 2000 else if n < -2200 then f.scaleB (-2200) else f.scaleB n
+def halfToFloat (b : Nat) : Float :=
+  let e := (b >>> 10) % 32
+  let m := b % 1024
+  let v := if e == 31 then (if m == 0 then 1.0 / 0.0 else 0.0 / 0.0)
+    else if e == 0 then ldexp m.toFloat (-24) else ldexp (1024 + m).toFloat ((e : Int) - 25)
+  if b ≥ 0x8000 then -v else v
+
+/-- Size of a native format character and whether it is a signed integer. -/
+def nativeSize (c : Char) : Option (Nat × Bool) :=
+  match c with
+  | 'c' | 'B' | '?' => some (1, false) | 'b' => some (1, true) | 'h' => some (2, true) | 'H' | 'e' => some (2, false)
+  | 'i' => some (4, true) | 'I' | 'f' => some (4, false) | 'l' | 'q' | 'n' => some (8, true) | 'L' | 'Q' | 'N' | 'P' | 'd' => some (8, false)
+  | _ => none
+
+/-- Item of format `c` and size `n` at an offset. -/
+def unpackItem (c : Char) (b : ByteArray) (o n : Nat) (big : Bool := false) : Option Value :=
+  match c with
+  | 'c' => some (.bytes (b.extract o (o + 1)))
+  | '?' => some (.bool (readNat b o n != 0))
+  | 'b' | 'h' | 'i' | 'l' | 'q' | 'n' => some (.int (readInt b o n big))
+  | 'B' | 'H' | 'I' | 'L' | 'Q' | 'N' | 'P' => some (.int (readNat b o n big))
+  | 'e' => some (.float (halfToFloat (readNat b o 2 big)))
+  | 'f' => some (.float (Float32.ofBits (readNat b o 4 big).toUInt32).toFloat)
+  | 'd' => some (.float (Float.ofBits (readNat b o 8 big).toUInt64))
+  | _ => none
+
+/-- Format character of a view, without the mark for native order. -/
+def viewChar (f : String) : Char := match f.toList with | [c] => c | ['@', c] => c | _ => 'x'
+
+/-- Item access and assignment through a view, defined after the operators. -/
+initialize viewGet : Cell (U → Value → M Value) ← mkCell fun _ _ => raise "RuntimeError" "memoryview"
+initialize viewSet : Cell (U → Value → Value → M Unit) ← mkCell fun _ _ _ => raise "RuntimeError" "memoryview"
+/-- Nested lists (or one item) of what a view holds. -/
+partial def viewList (m : MView) : M Value := do
+  let c := viewChar m.format
+  if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
+  let b ← m.store.get
+  let rec go (d : Nat) (o : Int) : BaseIO Value := do
+    if d ≥ m.shape.size then return (unpackItem c b o.toNat m.item).getD .none
+    mkList (← (Array.range m.shape[d]!).mapM fun (i : Nat) => go (d + 1) (o + m.strides[d]! * (i : Int)))
+  go 0 m.off
+def viewItems (m : MView) : M (Array Value) := do
+  let c := viewChar m.format
+  if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
+  let b ← m.store.get
+  return m.offsets.map fun o => (unpackItem c b o m.item).getD .none
+
+end LeanPython.VM

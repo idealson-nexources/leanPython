@@ -1,5 +1,6 @@
 /- `posix` and `errno`. -/
 import LeanPython.VM.Ffi
+import LeanPython.VM.Memview
 import LeanPython.VM.Lib.Consts
 set_option autoImplicit false
 set_option maxRecDepth 4000
@@ -168,18 +169,8 @@ def bufArg (v : Value) : M ByteArray := do
   | some b => return b
   | none => typeError s!"a bytes-like object is required, not '{← typeName v}'"
 /-- Store into a writable buffer, from its start. -/
-def bufStore (v : Value) (b : ByteArray) : M Unit := do
-  match v.prim with
-  | .bytearray r => (r.ref ByteArray).modify fun x => b.copySlice 0 x 0 b.size
-  | _ =>
-    let mv ← match v.prim with | .mview _ => pure v | _ => call (← getattr (.module builtinsD) "memoryview") #[v]
-    let mv ← callMeth mv "cast" #[.str "B"]
-    setitem mv (.slice (.int 0) (.int b.size) .none) (.bytes b)
-def bufLen (v : Value) : M Nat := do
-  match v.prim with
-  | .bytearray r => return (← (r.ref ByteArray).get).size
-  | .bytes _ | .str _ => typeError "read-write bytes-like object expected"
-  | _ => return (← bufArg v).size
+def bufStore (v : Value) (b : ByteArray) : M Unit := do (← needWritable v).write b
+def bufLen (v : Value) : M Nat := do return (← needWritable v).nbytes
 
 initialize forkHooks : Cell (Array Value × Array Value × Array Value) ← mkCell (#[], #[], #[])
 /-- Work of the runtime itself in a new process. -/

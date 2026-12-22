@@ -1,0 +1,260 @@
+/- `memoryview`: items, methods; packing of numbers into bytes. -/
+import LeanPython.VM.Text
+import LeanPython.VM.Mod
+set_option autoImplicit false
+
+namespace LeanPython.VM
+
+/-- Bits of a float at 2, 4 or 8 bytes. -/
+def packFloat (f : Float) (n : Nat) (native : Bool := false) : M Nat := do
+  if n == 8 then return f.toBits.toNat
+  if n == 4 then
+    let r := f.toFloat32
+    if r.isInf && !f.isInf && !native then raise "OverflowError" "float too large to pack with f format"
+    return r.toBits.toNat
+  let s := if isNegF f then 0x8000 else 0
+  if f.isNaN then return s + 0x7E00
+  if f.isInf then return s + 0x7C00
+  let (_, m, e) := floatParts f
+  let q (sh : Int) : Nat := if e + sh ≥ 0 then m <<< (e + sh).toNat else divRound m (1 <<< (-(e + sh)).toNat)
+  if m == 0 then return s
+  let ex : Int := e + m.log2
+  if ex < -14 then return s + q 24
+  let r := q (10 - ex)
+  let v := ((ex + 15) * 1024 : Int) + r - 1024
+  if v ≥ 0x7C00 then raise "OverflowError" "float too large to pack with e format"
+  return s + v.toNat
+
+def twos (v : Int) (n : Nat) : Nat := (v % (1 <<< (8 * n) : Nat)).toNat
+
+/-- Bytes of a value stored in a view; the errors are those of `memoryview`. -/
+def viewPack (fmt : String) (v : Value) : M ByteArray := do
+  let c := viewChar fmt
+  let some (n, signed) := nativeSize c | raise "NotImplementedError" s!"memoryview: unsupported format {fmt}"
+  let badType {α : Type} : M α := typeError s!"memoryview: invalid type for format '{fmt}'"
+  let badVal {α : Type} : M α := valueError s!"memoryview: invalid value for format '{fmt}'"
+  match c with
+  | '?' => return ⟨#[if ← truthy v then 1 else 0]⟩
+  | 'c' => match v.prim with
+    | .bytes b => if b.size != 1 then badVal else return b
+    | _ => badType
+  | 'e' | 'f' | 'd' =>
+    let x ← try toFloat v catch e => if ← isExc e "TypeError" then badType else throw e
+    return writeNat (← packFloat x n (c == 'f')) n
+  | _ =>
+    let some x ← index? v | badType
+    let lim : Int := (1 <<< (8 * n) : Nat)
+    if (if signed then x < -(lim / 2) || x ≥ lim / 2 else x < 0 || x ≥ lim) then badVal
+    return writeNat (twos x n) n
+
+def viewNew (m : MView) : BaseIO Value := return .mview (← mkU m)
+def rdView (r : U) : M MView := do
+  let m ← (r.ref MView).get
+  if m.released then released
+  return m
+
+/-- Offset of the item with the given indices. -/
+def viewOffset (m : MView) (is : Array Value) : M Nat := do
+  let mut o := m.off
+  for h : d in [0:is.size] do
+    let some i ← index? is[d] | typeError "memoryview: invalid slice key"
+    let n := m.shape[d]!
+    let k := if i < 0 then i + n else i
+    if k < 0 || k ≥ n then indexError s!"index out of bounds on dimension {d + 1}"
+    o := o + k * m.strides[d]!
+  return o.toNat
+
+/-- The part of a view selected by a slice of its first dimension. -/
+def viewSlice (m : MView) (x y z : Value) : M MView := do
+  let (st, step, n) ← sliceSpan x y z m.shape[0]!
+  return { m with off := m.off + st * m.strides[0]!, shape := m.shape.set! 0 n, strides := m.strides.set! 0 (m.strides[0]! * step) }
+
+def multiKey (i : Value) (n : Nat) (wantSlice : Bool) : Bool :=
+  match i with
+  | .tuple t => t.size == n && t.all fun v => (v matches .slice ..) == wantSlice
+  | _ => false
+
+def viewGetitem (r : U) (i : Value) : M Value := do
+  let m ← rdView r
+  let nd := m.shape.size
+  let item (o : Nat) : M Value := do
+    let c := viewChar m.format
+    if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
+    return (unpackItem c (← m.store.get) o m.item).getD .none
+  if nd == 0 then
+    match i with
+    | .tuple #[] => return ← item m.off.toNat
+    | .ellipsis => return .mview r
+    | _ => typeError "invalid indexing of 0-dim memory"
+  match i with
+  | .slice x y z =>
+    if nd != 1 then raise "NotImplementedError" "multi-dimensional slicing is not implemented" else viewNew (← viewSlice m x y z)
+  | .tuple t =>
+    if t.all fun v => !(v matches .slice ..) then
+      for v in t do if (← index? v).isNone then typeError "memoryview: invalid slice key"
+      if t.size < nd then raise "NotImplementedError" "sub-views are not implemented"
+      if t.size > nd then typeError s!"cannot index {nd}-dimension view with {t.size}-element tuple"
+      item (← viewOffset m t)
+    else if t.all (· matches .slice ..) then raise "NotImplementedError" "multi-dimensional slicing is not implemented"
+    else typeError "memoryview: invalid slice key"
+  | _ =>
+    if (← index? i).isNone then typeError "memoryview: invalid slice key"
+    if nd > 1 then raise "NotImplementedError" "multi-dimensional sub-views are not implemented"
+    item (← viewOffset m #[i])
+
+def viewSetitem (r : U) (i v : Value) : M Unit := do
+  let m ← rdView r
+  let nd := m.shape.size
+  if m.ro then typeError "cannot modify read-only memory"
+  let .cell c := m.store | typeError "cannot modify read-only memory"
+  let put (o : Nat) : M Unit := do
+    let b ← viewPack m.format v
+    discard <| rdView r
+    if (← (c.ref ByteArray).get).size < o + b.size then released
+    (c.ref ByteArray).modify fun d => b.copySlice 0 d o b.size
+  if nd == 0 then
+    match i with
+    | .tuple #[] | .ellipsis => return ← put m.off.toNat
+    | _ => typeError "invalid indexing of 0-dim memory"
+  match i with
+  | .slice x y z =>
+    if nd != 1 then raise "NotImplementedError" "memoryview slice assignments are currently restricted to ndim = 1"
+    let d ← viewSlice m x y z
+    let some s ← bufOf? v | typeError s!"a bytes-like object is required, not '{← typeName v}'"
+    if viewChar s.format != viewChar d.format || s.shape != d.shape || (nativeSize (viewChar s.format)).isNone then
+      valueError "memoryview assignment: lvalue and rhs have different structures"
+    d.setBytes (← s.bytes)
+  | .tuple t =>
+    if t.all fun v => !(v matches .slice ..) then
+      if t.size < nd then raise "NotImplementedError" "sub-views are not implemented"
+      if t.size > nd then typeError s!"cannot index {nd}-dimension view with {t.size}-element tuple"
+      put (← viewOffset m t)
+    else if t.all (· matches .slice ..) then raise "NotImplementedError" "memoryview slice assignments are currently restricted to ndim = 1"
+    else typeError "memoryview: invalid slice key"
+  | _ =>
+    if (← index? i).isNone then typeError "memoryview: invalid slice key"
+    if nd > 1 then raise "NotImplementedError" "sub-views are not implemented"
+    put (← viewOffset m #[i])
+
+def viewEq (a b : U) : M Bool := do
+  if a.addr == b.addr then return true
+  let x ← (a.ref MView).get
+  let y ← (b.ref MView).get
+  if x.released || y.released then return false
+  if x.shape != y.shape then return false
+  let (cx, cy) := (viewChar x.format, viewChar y.format)
+  let intLike (c : Char) : Bool := (nativeSize c).isSome && !['e', 'f', 'd'].contains c
+  if cx == cy && intLike cx then return (← x.bytes) == (← y.bytes)
+  if (nativeSize cx).isNone || (nativeSize cy).isNone then return false
+  let u ← viewItems x
+  let v ← viewItems y
+  for p in u, q in v do if !(← eqv' p q) then return false
+  return true
+where eqv' (p q : Value) : M Bool := do match p, q with
+  | .float x, .float y => return x == y
+  | _, _ => eqv p q
+
+/-- Buffer of an object, or the usual error. -/
+def needBuf (v : Value) (what : String := "a bytes-like object is required") : M MView := do
+  match ← bufOf? v with
+  | some m => return m
+  | none => typeError s!"{what}, not '{← typeName v}'"
+
+/-- Writable, contiguous buffer. -/
+def needWritable (v : Value) (msg : String := "read-write bytes-like object expected") : M MView := do
+  match ← bufOf? v with
+  | some m => if m.ro || !m.cContig then typeError msg else return m
+  | none => typeError msg
+
+/-- Store bytes at the start of a buffer. -/
+def MView.write (m : MView) (b : ByteArray) (at_ : Nat := 0) : BaseIO Unit := do
+  let .cell r := m.store | return
+  (r.ref ByteArray).modify fun d => b.copySlice 0 d (m.off.toNat + at_) b.size
+
+def initMemview : BaseIO Unit := do
+  viewGet.set viewGetitem
+  viewSet.set viewSetitem
+  let self (v : Value) : M MView := do match v.prim with | .mview r => rdView r | _ => typeError "expected a memoryview"
+  let ref (v : Value) : M U := do match v.prim with | .mview r => return r | _ => typeError "expected a memoryview"
+  regStatic mviewT "__new__" fun a kw => do
+    let b ← bindSig "memoryview" "memoryview" (parseSig "object") (a.extract 1 a.size) kw
+    match ← bufOf? b[0]! with
+    | some m => viewNew m
+    | none => typeError s!"memoryview: a bytes-like object is required, not '{← typeName b[0]!}'"
+  let ints (a : Array Nat) : Value := .tuple (a.map fun (n : Nat) => .int (n : Int))
+  regS mviewT "tobytes" "order=" fun v a => do
+    let m ← self v
+    match a[0]! with
+    | .unbound | .none | .str "C" | .str "A" => return .bytes (← m.bytes)
+    | .str "F" =>
+      let t : MView := { m with shape := m.shape.reverse, strides := m.strides.reverse }
+      return .bytes (← t.bytes)
+    | .str _ => valueError "order must be 'C', 'F' or 'A'"
+    | o => typeError s!"tobytes() argument 'order' must be str or None, not {← typeName o}"
+  regS mviewT "tolist" "" fun v _ => do viewList (← self v)
+  regS mviewT "release" "" fun v _ => do
+    let r ← ref v
+    (r.ref MView).modify fun m => { m with released := true, token := none, obj := .none, store := .const .empty }
+    return .none
+  regS mviewT "toreadonly" "" fun v _ => do viewNew { ← self v with ro := true }
+  regClass mviewT "_from_flags" fun a _ => do
+    let some m ← bufOf? a[1]! | typeError s!"memoryview: a bytes-like object is required, not '{← typeName a[1]!}'"
+    let fl ← index a[2]!
+    if fl.toNat &&& 1 != 0 && m.ro then raise "BufferError" "Object is not writable."
+    viewNew m
+  regS mviewT "__enter__" "" fun v _ => do discard <| self v; return v
+  reg mviewT "__exit__" fun a _ => callMeth a[0]! "release" #[]
+  regS mviewT "cast" "format, shape=" fun v a => do
+    let m ← self v
+    let f ← match a[0]!.prim with | .str f => pure f | _ => typeError s!"cast() argument 'format' must be str, not {← typeName a[0]!}"
+    if !m.cContig then typeError "memoryview: casts are restricted to C-contiguous views"
+    let zero := m.shape.contains 0
+    if zero && !(a[1]! matches .unbound | .none) || zero && m.shape.size != 1 then typeError "memoryview: cannot cast view with zeros in shape or strides"
+    let dims ← match a[1]! with
+      | .unbound | .none => pure none
+      | s => match s.prim with
+        | .list _ | .tuple _ =>
+          let xs ← toArr s
+          if xs.size > 64 then valueError "memoryview: number of dimensions must not exceed 64"
+          if m.shape.size != 1 && xs.size != 1 then typeError "memoryview: cast must be 1D -> ND or ND -> 1D"
+          some <$> xs.mapM fun x => do
+            let .int n := x.prim | typeError "memoryview.cast(): elements of shape must be integers"
+            if n ≤ 0 then valueError "memoryview.cast(): elements of shape must be integers > 0"
+            return n.toNat
+        | _ => typeError "shape must be a list or a tuple"
+    let some (n, _) := (if f.length ≤ 2 then nativeSize (viewChar f) else none) | valueError "memoryview: destination format must be a native single character format prefixed with an optional '@'"
+    let bytesLike (c : Char) := c == 'B' || c == 'b' || c == 'c'
+    if !bytesLike (viewChar f) && !bytesLike (viewChar m.format) then typeError "memoryview: cannot cast between two non-byte formats"
+    if m.nbytes % n != 0 then typeError "memoryview: length is not a multiple of itemsize"
+    let shape := dims.getD #[m.nbytes / n]
+    if shape.foldl (· * ·) n != m.nbytes then typeError "memoryview: product(shape) * itemsize != buffer size"
+    viewNew { m with format := f, item := n, shape, strides := stridesOf shape n }
+  let g (n : String) (f : MView → Value) : BaseIO Unit := regGet mviewT n fun v => return f (← self v)
+  g "nbytes" fun m => .int m.nbytes
+  g "itemsize" fun m => .int m.item
+  g "format" fun m => .str m.format
+  g "ndim" fun m => .int m.shape.size
+  g "shape" fun m => ints m.shape
+  g "strides" fun m => .tuple (m.strides.map .int)
+  g "suboffsets" fun _ => .tuple #[]
+  g "readonly" fun m => .bool m.ro
+  g "c_contiguous" fun m => .bool m.cContig
+  g "f_contiguous" fun m => .bool m.fContig
+  g "contiguous" fun m => .bool (m.cContig || m.fContig)
+  g "obj" fun m => m.obj
+  regS mviewT "__len__" "" fun v _ => do
+    let m ← self v
+    match m.shape[0]? with | some (n : Nat) => return .int (n : Int) | none => typeError "0-dim memory has no length"
+  regS mviewT "__delitem__" "key, /" fun _ _ => typeError "cannot delete memory"
+  -- PEP 688
+  for t in [bytesT, bytearrayT, mviewT] do
+    regS t "__buffer__" "flags, /" fun v a => do
+      let some m ← bufOf? v.prim | typeError "a bytes-like object is required"
+      if (← index a[0]!).toNat &&& 1 != 0 && m.ro then raise "BufferError" "Object is not writable."
+      viewNew m
+  for t in [bytearrayT, mviewT] do
+    regS t "__release_buffer__" "buffer, /" fun _ a => do discard <| callMeth a[0]! "release" #[]; return .none
+
+initialize initMemview
+
+end LeanPython.VM

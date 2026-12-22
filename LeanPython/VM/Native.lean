@@ -1,4 +1,5 @@
 /- Native parts of the standard library; `Lib/*.py` builds the public modules on top. -/
+import LeanPython.VM.Memview
 import LeanPython.VM.NdArray
 import LeanPython.VM.Zlib
 import LeanPython.VM.Builtins
@@ -39,13 +40,6 @@ def frexp (f : Float) : Float × Int :=
   let b := m.log2 + 1
   let r := ratToFloat false m (1 <<< b)
   (if f < 0 then -r else r, e + b)
-
-def ldexp (f : Float) (n : Int) : Float :=
-  if f == 0 || f.isNaN || f.isInf then f else
-  let (neg, m, e) := floatParts f
-  let e := e + n
-  if e > 1100 then (if neg then -1.0 / 0.0 else 1.0 / 0.0) else if e < -1200 then (if neg then -0.0 else 0.0) else
-  if e ≥ 0 then ratToFloat neg (m <<< e.toNat) 1 else ratToFloat neg m (1 <<< (-e).toNat)
 
 /-- Lanczos approximation of `lgamma` for `x > 0`. -/
 def lgammaPos (x : Float) : Float :=
@@ -423,30 +417,9 @@ def timeMod : BaseIO Dict := do
       io (IO.sleep (s * 1000).ceil.toUInt64.toUInt32)
       return .none]
 
-/-- Bits of a float at 2, 4 or 8 bytes, as an integer. -/
-def packFloat (f : Float) (n : Nat) : M Int := do
-  if n == 8 then return f.toBits.toNat
-  if n == 4 then
-    let r := f.toFloat32
-    if r.isInf && !f.isInf then raise "OverflowError" "float too large to pack with f format"
-    return r.toBits.toNat
-  -- half precision
-  let s := if isNegF f then 0x8000 else 0
-  if f.isNaN then return s + 0x7E00
-  if f.isInf then return s + 0x7C00
-  let (_, m, e) := floatParts f
-  let q (sh : Int) : Nat := if e + sh ≥ 0 then m <<< (e + sh).toNat else divRound m (1 <<< (-(e + sh)).toNat)
-  if m == 0 then return s
-  let ex : Int := e + m.log2
-  if ex < -14 then return s + q 24
-  let r := q (10 - ex)
-  let v := ((ex + 15) * 1024 : Int) + r - 1024
-  if v ≥ 0x7C00 then raise "OverflowError" "float too large to pack with e format"
-  return s + v
-
 def structMod : BaseIO Dict := do
   return Dict.ofStrs [
-    ← nat "float_bits" 2 2 fun a => return .int (← packFloat (← toFloat a[0]!) (← index a[1]!).toNat),
+    ← nat "float_bits" 2 2 fun a => return .int (← packFloat (← toFloat a[0]!) (← index a[1]!).toNat : Nat),
     ← nat "bits_float" 2 2 fun a => do
       let b := (← index a[0]!).toNat
       match ← index a[1]! with

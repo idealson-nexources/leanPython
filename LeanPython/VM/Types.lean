@@ -553,14 +553,11 @@ def initContainers : BaseIO Unit := do
   regStatic bytesT "__new__" fun a kw => do wrapAs a[0]! bytesT (.bytes (← mkBytes a kw))
   regStatic bytearrayT "__new__" fun a _ => do wrapAs a[0]! bytearrayT (.bytearray (← mkU ByteArray.empty))
   reg bytearrayT "__init__" fun a kw => do
-    if let .bytearray r := a[0]!.prim then (r.ref ByteArray).set (← mkBytes a kw)
+    if let .bytearray r := a[0]!.prim then
+      let b ← mkBytes a kw
+      noExports r
+      (r.ref ByteArray).set b
     return .none
-  regStatic mviewT "__new__" fun a _ => do
-    match a[1]!.prim with
-    | .bytes b => return .mview (.bytes b)
-    | .bytearray r => return .mview (.bytearray r)
-    | .mview m => return .mview m
-    | v => typeError s!"memoryview: a bytes-like object is required, not '{← typeName v}'"
   regStatic strT "__new__" fun a kw => do
     let s ← match argOr a kw 1 "object" .unbound with
       | .unbound => pure ""

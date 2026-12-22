@@ -154,7 +154,8 @@ inductive Value where
   | fset (r : U)
   /-- `ByteArray` -/
   | bytearray (r : U)
-  | mview (v : Value)
+  /-- `MView` -/
+  | mview (r : U)
   | slice (a b c : Value)
   | range (start stop step : Int)
   /-- `ClassData` -/
@@ -548,7 +549,7 @@ instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns :
 /-- Handle identifying a heap object, for `is` and `id()`. -/
 def Value.handle? : Value → Option U
   | .list r | .dict r | .set r | .fset r | .bytearray r | .cls r | .obj _ r _ | .func r
-  | .bi _ _ r | .iter _ r | .gen _ r | .module r | .cell r | .desc _ r => some r
+  | .mview r | .bi _ _ r | .iter _ r | .gen _ r | .module r | .cell r | .desc _ r => some r
   | _ => Option.none
 
 partial def Value.is : Value → Value → Bool
@@ -560,7 +561,7 @@ partial def Value.is : Value → Value → Bool
   | .bytes a, .bytes b => a == b
   | .tuple a, .tuple b => a.isEmpty && b.isEmpty || sameArr a b
   | .meth a b, .meth c d => a.is c && b.is d
-  | .mview a, .mview b | .mproxy a, .mproxy b => a.is b
+  | .mproxy a, .mproxy b => a.is b
   | a, b => match a.handle?, b.handle? with
     | some x, some y => x.addr == y.addr
     | _, _ => false
