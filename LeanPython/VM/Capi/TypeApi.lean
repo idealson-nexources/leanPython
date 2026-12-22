@@ -33,6 +33,7 @@ def clsC (t : USize) : M Value := do
       hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
       hasSetattr := cd.hasSetattr || (d.getStr? "__setattr__").isSome || (d.getStr? "__delattr__").isSome }
   discard <| act.toBaseIO
+  if let some f ← classTouched.get then if let .ok (.cls r) ← (clsOf t).toBaseIO then f r
 @[export PyType_ClearCache] def typeClearCache (_ : USize) : BaseIO USize := return 0
 
 /-- `_PyObject_GC_New`-like allocation of an instance of `t` with `n` items. -/

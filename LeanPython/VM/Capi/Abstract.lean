@@ -49,7 +49,15 @@ where
   bytesFrom (v : Value) : M Value := do
     if (v.prim matches .str _) || (← index? v).isSome then typeError s!"cannot convert '{← typeName v}' object to bytes"
     call bytesT #[v]
-@[export PyObject_Hash] def objectHash (o : USize) : BaseIO USize := api (0 - 1) do return (← hashV (← fromC o)).toUSize
+@[export PyObject_Hash] def objectHash (o : USize) : BaseIO USize := api (0 - 1) do
+  let v ← fromC o
+  if !(v matches .str _) then return (← hashV v).toUSize
+  -- it stays in the block, where Cython compares it
+  let h ← peek (o + Off.ascii.hash)
+  if h != 0 - 1 then return h
+  let h ← hashV v
+  poke (o + Off.ascii.hash) h.toUSize
+  return h.toUSize
 @[export PyObject_HashNotImplemented] def objectHashNot (o : USize) : BaseIO USize := leaf (0 - 1) do typeError s!"unhashable type: '{← nameOf o}'"
 @[export PyObject_IsTrue] def objectIsTrue (o : USize) : BaseIO USize := do
   if o == trueC then return 1

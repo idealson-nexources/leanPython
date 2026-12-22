@@ -59,6 +59,7 @@ import LeanPython.VM.Capi.Os
 import LeanPython.VM.Capi.Run
 import LeanPython.VM.Capi.Collect
 import LeanPython.VM.Capi.Frame
+import LeanPython.VM.Capi.Watch
 import PythonLib
 set_option autoImplicit false
 

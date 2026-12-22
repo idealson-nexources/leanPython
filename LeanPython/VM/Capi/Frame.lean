@@ -299,6 +299,9 @@ def nsOf (p : USize) : M (Option U × Value) := do
     let .str n := (← fromC (← peek q)).prim | typeError s!"{i.qual}() keywords must be strings"
     kw := kw.push (n, ← fromC (← peek (q + 8)))
   let kwDefaults ← if kwdefs == 0 then pure Value.none else fromC kwdefs
+  if !(kwDefaults.prim matches .none | .dict _) then
+    -- CPython looks there for the arguments that are missing
+    for n in i.params.extract i.npos (i.npos + i.nkw) do if !(kw.any (·.1 == n)) then badCall
   let f ← mkU ({ code, defaults := ← argArr defs defc.toNat, kwDefaults, caps, globals := g, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, builtins := ← builtinsFor g } : FuncData)
   callKw (.func f) (← argArr args argc.toNat) kw
 @[export PyEval_EvalFrameEx] def evalFrameEx (p : USize) (exc : UInt32) : BaseIO USize := obj do
@@ -434,6 +437,17 @@ initialize
     let f ← instanceFunc a[0]!
     return match a[1]?.getD .none with | .none => f | o => .meth o f
   regGet t "__func__" instanceFunc none true
+  regNew t "function, /" fun c a => do
+    if !(← isCallable a[0]!) then typeError "first argument must be callable"
+    mkInst c a[0]!
+  reg t "__getattribute__" fun a _ => do
+    let .str n := a[1]!.prim | typeError s!"attribute name must be string, not '{← typeName a[1]!}'"
+    if (← lookupMro t n).isNone then return ← getattr (← instanceFunc a[0]!) n
+    match ← objAttr a[0]! n with | some v => return v | none => noAttr a[0]! n
+  reg t "__eq__" fun a _ => do
+    if !(isCls (typeOf a[1]!) t) then return .notImpl
+    richcmp .eq (← instanceFunc a[0]!) (← instanceFunc a[1]!)
+  regV t "__hash__" .none
   regGet t "__doc__" (fun v => do getattr (← instanceFunc v) "__doc__") none true
   reg t "__repr__" fun a _ => do
     let f ← instanceFunc a[0]!

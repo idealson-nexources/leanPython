@@ -1,0 +1,86 @@
+/- Version tags of types and `PyType_AddWatcher` and its like (`Objects/typeobject.c`); `PyUnstable_Exc_PrepReraiseStar`. -/
+import LeanPython.VM.Capi.TypeApi
+import LeanPython.VM.Eval
+set_option autoImplicit false
+
+namespace LeanPython.VM.Capi
+open Ffi (peek peek32 poke32 peek8 poke8)
+open Off
+
+private abbrev tpWatched : USize := 408
+private def fValidTag : USize := 0x80000
+
+initialize typeWatchers : Cell (Array USize) ← mkCell (Array.replicate 8 0)
+initialize lastTag : Cell UInt32 ← mkCell 0
+
+/-- The end of `PyType_Modified`: the tags of the type and its subclasses are void, and those who watch them are told.
+CPython tells once until the next search in the type; here each change is told. -/
+partial def touched (r : U) : BaseIO Unit := do
+  for s in ← subclassesOf r do if let .cls s := s then touched s
+  let t ← mirrorGet r.raw
+  if t == 0 then return
+  let bits ← peek8 (t + tpWatched)
+  if bits != 0 then
+    for i in [0:8] do
+      if (bits >>> i.toUInt8) &&& 1 == 1 then
+        let f := (← typeWatchers.get)[i]!
+        if f != 0 then if let .error e ← (do discard <| status (← callC f t) : M Unit).toBaseIO then (← unraisableHook.get) e "" (.cls r)
+  poke (t + ty.tp_flags) ((← peek (t + ty.tp_flags)) &&& ~~~fValidTag)
+  poke32 (t + ty.tp_version_tag) 0
+
+def follow : BaseIO Unit := do if (← classTouched.get).isNone then classTouched.set (some touched)
+
+/-- `assign_version_tag` -/
+partial def assignTag (t : USize) : BaseIO Bool := do
+  if (← peek (t + ty.tp_flags)) &&& fValidTag != 0 then return true
+  if (← peek (t + ty.tp_flags)) &&& 0x1000 == 0 then return false
+  follow
+  let .ok c ← (clsOf t).toBaseIO | return false
+  if let .cls r := c then
+    for b in (← rdCls r).bases do if !(← assignTag (← typeC b)) then return false
+  let n := (← lastTag.get) + 1
+  -- all were given
+  if n == 0 then return false
+  lastTag.set n
+  poke32 (t + ty.tp_version_tag) n
+  poke (t + ty.tp_flags) ((← peek (t + ty.tp_flags)) ||| fValidTag)
+  return true
+@[export PyUnstable_Type_AssignVersionTag] def typeAssignTag (t : USize) : BaseIO USize := return ofBool (← assignTag t)
+
+@[export PyType_AddWatcher] def typeAddWatcher (f : USize) : BaseIO USize := leaf (0 - 1) do
+  let ws ← typeWatchers.get
+  let some i := ws.findIdx? (· == 0) | raise "RuntimeError" "no more type watcher IDs available"
+  typeWatchers.set (ws.set! i f)
+  return i.toUSize
+/-- `validate_watcher_id` -/
+def watcherId (id : UInt32) : M Nat := do
+  if id ≥ 8 then raise "ValueError" s!"Invalid type watcher ID {id.toInt32.toInt}"
+  if (← typeWatchers.get)[id.toNat]! == 0 then raise "ValueError" s!"No type watcher set for ID {id}"
+  return id.toNat
+@[export PyType_ClearWatcher] def typeClearWatcher (id : UInt32) : BaseIO USize := leaf (0 - 1) do
+  let i ← watcherId id
+  typeWatchers.modify (·.set! i 0)
+  return 0
+def watchBits (id : UInt32) (t : USize) (f : UInt8 → UInt8 → UInt8) : M USize := do
+  if (← flagsOf (← tyOf t)) &&& fType == 0 then raise "ValueError" "Cannot watch non-type"
+  let i ← watcherId id
+  follow
+  poke8 (t + tpWatched) (f (← peek8 (t + tpWatched)) (1 <<< i.toUInt8))
+  return 0
+@[export PyType_Watch] def typeWatch (id : UInt32) (t : USize) : BaseIO USize := leaf (0 - 1) do
+  let r ← watchBits id t (· ||| ·)
+  discard <| assignTag t
+  return r
+@[export PyType_Unwatch] def typeUnwatch (id : UInt32) (t : USize) : BaseIO USize := leaf (0 - 1) do watchBits id t fun a b => a &&& ~~~b
+
+@[export PyUnstable_Exc_PrepReraiseStar] def prepReraiseStar (orig excs : USize) : BaseIO USize := obj do
+  let o ← if orig == 0 then pure Value.none else fromC orig
+  let .exc d := o.prim | typeError "orig must be an exception instance"
+  let l ← if excs == 0 then pure Value.none else fromC excs
+  let .list l := l.prim | typeError "excs must be a list of exception instances"
+  let xs ← rdList l
+  for x in xs, i in [0:xs.size] do if !(x.prim matches .exc _ | .none) then typeError s!"item {i} of excs is not an exception"
+  if (← rdExc d).tb matches .none | .unbound then raise "ValueError" "orig must be a raised exception"
+  return (← finishStar o .none (xs.filter fun x => !(x matches .none))).getD .none
+
+end LeanPython.VM.Capi

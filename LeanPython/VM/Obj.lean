@@ -782,6 +782,8 @@ def subsOf (r : U) : BaseIO (Array U) := do
     if k == 0 || (tab.contains k && !dead.contains k) then out := out.push (← revive a)
   return out
 
+/-- Told of every class that changes, while C code watches some. -/
+initialize classTouched : Cell (Option (U → BaseIO Unit)) ← mkCell none
 /-- Told of the special methods that change in a class, once C code may have a type for it. -/
 initialize classChanged : Cell (Option (Value → String → BaseIO Unit)) ← mkCell none
 /-- Makes the instances of the classes with C code in their bases, given the class and its payload. -/
@@ -798,6 +800,7 @@ initialize nativeItem : Cell (Value → Nat → M (Option Value)) ← mkCell fun
 
 /-- Bring the cached flags of a class and its subclasses up to date after a change to `name`. -/
 partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := do
+  if let some f ← classTouched.get then f r
   if name.startsWith "__" then if let some f ← classChanged.get then f (.cls r) name
   if isSet then
     let f : Option (ClassData → ClassData) := match name with

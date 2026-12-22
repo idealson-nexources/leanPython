@@ -148,7 +148,11 @@ def memberSet (p : USize) (type flags : Nat) (name : String) (v : Value) : M Uni
   | 11 =>
     let n ← unsigned fun n => poke32 p n.toUInt32
     if n ≥ 2 ^ 32 then warn "Truncation of value to unsigned int"
-  | 2 | 17 | 19 => poke p (usz (← long v))
+  | 2 | 17 => poke p (usz (← long v))
+  | 19 =>
+    let n ← match v.prim with | .int n => pure n | .bool b => pure (if b then 1 else 0) | _ => typeError "an integer is required"
+    if n < -0x8000000000000000 || n > 0x7fffffffffffffff then raise "OverflowError" "Python int too large to convert to C ssize_t"
+    poke p (usz n)
   | 12 | 18 => discard <| unsigned fun n => poke p n.toUSize
   | 3 => pokeF32 p (← real)
   | 4 => pokeF p (← real)
