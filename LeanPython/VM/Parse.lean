@@ -92,6 +92,12 @@ def exprStart : P Bool := do
   | .bad _ => fail
   | _ => return false
 
+/-- Add a piece of a string, joining text to the text before it. -/
+def pushPart (parts : Array Expr) (e : Expr) : Array Expr :=
+  match e, parts.back? with
+  | .constant (.string t _) q, some (.constant (.string s u) p) => parts.pop.push (.constant (.string (s ++ t) u) (p.to q))
+  | e, _ => parts.push e
+
 mutual
 
 partial def expression : P Expr := deeper do
@@ -343,7 +349,7 @@ partial def fparts (ps : Array FPart) : P (List Expr) := do
   let mut out := #[]
   for p in ps do
     match p with
-    | .lit s p => if !s.isEmpty then out := out.push (.constant (.string s) p)
+    | .lit s p => if !s.isEmpty then out := pushPart out (.constant (.string s) p)
     | .bad e => throw e
     | .expr toks _ conv spec p =>
       let d := (← get).depth
@@ -368,9 +374,6 @@ partial def strings : P Expr := do
   let mut n := 0
   let mut u0 := false
   let mut bs := ByteArray.empty
-  let push (parts : Array Expr) (e : Expr) : Array Expr := match e, parts.back? with
-    | .constant (.string t u') q, some (.constant (.string s u) p) => parts.pop.push (.constant (.string (s ++ t) (u || u' && false)) (p.to q))
-    | e, _ => parts.push e
   repeat do
     let q := (← read)[← pos]!.2
     match ← tk with
@@ -384,11 +387,11 @@ partial def strings : P Expr := do
         match ← tkAt 1 with
         | .str t _ => next; buf := buf ++ t; q := q.to (← read)[← pos]!.2
         | _ => break
-      parts := push parts (.constant (.string buf u) q)
+      parts := pushPart parts (.constant (.string buf u) q)
     | .fstr ps =>
       if isB then fail
       isF := true
-      for e in ← fparts ps do parts := push parts e
+      for e in ← fparts ps do parts := pushPart parts e
     | .bytes b =>
       if n > 0 && !isB then fail
       isB := true

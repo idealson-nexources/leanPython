@@ -27,6 +27,8 @@ structure CUnit where
   kind : Kind
   isAsync : Bool := false
   isLambda : Bool := false
+  /-- CPython may meet the variables in another order than the symbol table. -/
+  mixed : Bool := false
   name : String
   qual : String
   priv : Option String
@@ -449,8 +451,9 @@ def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
     + (if s.nested && u.kind.isFn then 16 else 0) + (match i.kind with | .plain => 0 | .gen => 32 | .coro => 128 | .agen => 512)
     + (if (← read).future.annotations then 0x1000000 else 0) + (if (← read).future.barry then 0x400000 else 0)
   let seesNs := s.seesClass
+  let inlines ← if u.mixed || u.kind == .params || s.needsClassdict then pure true else s.kids.anyM fun k => return (← steOf k).inlined
   let no ← (← read).st.modifyGet fun s => (s.codeNo, { s with codeNo := s.codeNo + 1 })
-  let c ← mkCode { i with name := u.name, origin := (← read).origin, no, ste := u.ste, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
+  let c ← mkCode { i with name := u.name, origin := (← read).origin, no, ste := u.ste, inlines, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
                           cells := u.cells, caps := u.caps, names := u.names, consts := u.consts, flags, useNs := seesNs, hasClass := u.kind == .cls && s.needsClass } b
   if (← read).collect then (← read).st.modify fun s => { s with codes := s.codes.push c }
   modUnit fun u => { u with consts := u.consts.push c.self }
@@ -468,7 +471,7 @@ def qualOf (name : String) : CM String := do
     if u.kind == .module then return name
     let s ← steOf u.ste
     if scopeBits (s.syms[Symtab.mangleIn u.priv s name]?.getD 0) == sGlobalExp then return name
-    return if u.kind.isFn then s!"{u.qual}.<locals>.{name}" else s!"{u.qual}.{name}"
+    return if u.kind.isFn && s.comp == 0 then s!"{u.qual}.<locals>.{name}" else s!"{u.qual}.{name}"
 
 def argList (a : Arguments) : List Arg := a.posOnlyArgs ++ a.args ++ a.kwOnlyArgs ++ a.varArg.toList ++ a.kwArg.toList
 
@@ -583,6 +586,7 @@ partial def expr1 (e : Expr) : CM E := do
   | .fstring ps _ => return .fstr (← ps.toArray.mapM expr)
   | .formattedValue e c s p => return .fmt (pk p) (← back p (← expr e)) c (← s.mapM expr)
   | .namedExpr t v _ => do
+    modUnit ({ · with mixed := true })
     let v ← expr v
     match t with
     | .name n p => return .walrus (← storeName n p) v
@@ -1217,6 +1221,7 @@ partial def stmt (s : Stmt) : CM Unit := do
       let v ← back p (← arg v)
       emit (.aug (← target t) op v)
   | .annAssign t a v simple p => (match v with | some v => atE v p | none => at_ p); do
+    if v.isNone then modUnit ({ · with mixed := true })
     if let some v := v then
       let v ← back p (← hexpr v)
       let (t, post) ← targetS t
@@ -1318,8 +1323,14 @@ partial def stmt (s : Stmt) : CM Unit := do
   | .asyncWith is_ b p => do
     inAsync "async with" p
     asyncWith is_ (stmts b) p
-  | .try_ b hs e f p => at_ p; tryStmt b hs e f false p
-  | .tryStar_ b hs e f p => at_ p; tryStmt b hs e f true p
+  | .try_ b hs e f p =>
+    if !f.isEmpty then modUnit ({ · with mixed := true })
+    at_ p
+    tryStmt b hs e f false p
+  | .tryStar_ b hs e f p =>
+    if !f.isEmpty then modUnit ({ · with mixed := true })
+    at_ p
+    tryStmt b hs e f true p
   | .functionDef f => funcDef f false
   | .asyncFunctionDef f => funcDef f true
   | .classDef c => classDef c

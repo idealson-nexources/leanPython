@@ -83,9 +83,13 @@ def shortest (f : Float) : Nat × Nat × Int := Id.run do
   for n in (if f < 1e-290 then List.range' 1 17 else [15, 16, 17]) do
     let (q, e) := sigDigits num den n
     let s := e - n + 1
-    let back := if s ≥ 0 then ratToFloat false (q * 10 ^ s.toNat) 1 else ratToFloat false q (10 ^ (-s).toNat)
-    if back.toBits == f.toBits then
-      let mut q := q
+    let good (q : Nat) : Bool :=
+      (if s ≥ 0 then ratToFloat false (q * 10 ^ s.toNat) 1 else ratToFloat false q (10 ^ (-s).toNat)).toBits == f.toBits
+    -- above a power of two the neighbours are twice as far as below
+    let up := !good q && good (q + 1)
+    if up || good q then
+      let mut q := if up then q + 1 else q
+      if q == 10 ^ n then return (1, 1, e + 1)
       let mut n := n
       while n > 1 && q % 10 == 0 do
         q := q / 10

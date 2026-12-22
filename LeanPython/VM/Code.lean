@@ -79,6 +79,8 @@ structure CodeInfo where
   no : Nat := 0
   /-- Number of its symbol table. -/
   ste : Nat := 0
+  /-- The order of `slotNames` may differ from that of `co_varnames` (comprehensions in the same frame, `finally`…). -/
+  inlines : Bool := false
   /-- Given instead of worked out from the source (`replace`, `types.CodeType`). -/
   raw : Option Raw := none
   deriving Inhabited

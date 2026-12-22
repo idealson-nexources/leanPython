@@ -46,6 +46,7 @@ structure Unit' where
   labels : Array Int := #[]
   fb : List Fb := []
   inlined : Nat := 0
+  nparams : Nat := 0
   deriving Inhabited
 
 structure St where
@@ -86,8 +87,17 @@ def op (l : Loc) (o : Nat) (a : Nat := 0) : GM Unit := modU fun u => { u with in
 def label : GM Nat := modifyGet fun s => (s.u.labels.size, { s with u := { s.u with labels := s.u.labels.push (-1) } })
 def use (l : Nat) : GM Unit := modU fun u => { u with labels := u.labels.set! l u.ins.size }
 
+/-- Two constants with a NaN in them are never the same. -/
+partial def hasNaN : K → Bool
+  | .float b => (Float.ofBits b).isNaN
+  | .complex a b => (Float.ofBits a).isNaN || (Float.ofBits b).isNaN
+  | .tuple ks | .fset ks => ks.any hasNaN
+  | _ => false
 def addConst (k : K) : GM Nat := do
   let u ← getU
+  if hasNaN k then
+    modU fun u => { u with consts := u.consts.push k }
+    return u.consts.size
   match u.constIx[k]? with
   | some i => return i
   | none =>
@@ -203,7 +213,7 @@ def enter (nm : String) (scope : Scope) (kind : Symtab.Kind) (p : Sp) (line : Na
         scopeOf st.stes[q.ste]! (Symtab.mangleWith q.priv nm) == sGlobalExp
       if !force then
         qual := q.qual ++ (if q.scope == .func || q.scope == .asyncFunc || q.scope == .lambda then ".<locals>." else ".") ++ nm
-  let u : Unit' := { scope, ste := ix, name := nm, qual, priv, vars, cells, frees, first := line }
+  let u : Unit' := { scope, ste := ix, name := nm, qual, priv, vars, cells, frees, first := line, nparams := s.params.size }
   modify fun st => { st with up := if scope == .module then [] else st.u :: st.up, u }
   op { l := if scope == .module then 0 else line, el := line, c := 0, ec := 0 } RESUME
 
@@ -231,7 +241,7 @@ def leave (addNone : Bool) : GM (Nat × Array String) := do
   let m : Meta := {
     name := u.name, qual := u.qual, argc := u.argc, posonly := u.posonly, kwonly := u.kwonly, flags := flags, first := u.first
     vars := u.vars, cells := u.cells, frees := u.frees, hidden := u.hidden, names := u.names.arr, consts := u.consts
-    nparams := s.params.size }
+    nparams := u.nparams }
   let c ← match assemble m u.ins u.labels with
     | .ok c => pure c
     | .error e => throw e
@@ -1250,6 +1260,9 @@ partial def function (f : FunctionDef) (isAsync : Bool) : GM Unit := do
     if generic then
       if nargs == 2 then op l SWAP 2
       enter s!"<generic parameters of {f.name}>" .params .params f.p first
+      -- the arguments with the default values
+      for (k, n) in [(1, ".defaults"), (2, ".kwdefaults")] do
+        if flags &&& k != 0 then modU fun u => { u with vars := (u.vars.add n).2, nparams := u.nparams + 1 }
       typeParams f.tps
       for i in [0:nargs] do op l LOAD_FAST i
     let a := f.args

@@ -183,7 +183,8 @@ partial def expr (e : Expr) (load : Bool := true) : FM Expr := do
     let a ← expr a
     let e := Expr.unaryOp op a p
     match op, a with
-    | .not_, .compare x [(c, y)] _ =>
+    -- CPython keeps the location of the comparison
+    | .not_, .compare x [(c, y)] p =>
       match (match c with | .is_ => some .isNot | .isNot => some .is_ | .in_ => some .notIn | .notIn => some .in_ | _ => none : Option CmpOp) with
       | some c => return .compare x [(c, y)] p
       | none => return e

@@ -9,81 +9,6 @@ namespace LeanPython.VM.Bytecode
 open Std (HashMap)
 
 -- ============================================================
--- Generation
--- ============================================================
-
-/-- Results for the last modules: source, file, way of compiling. -/
-initialize lastModules : Cell (List (Origin × String × Array (Option Code))) ← mkCell []
-
-def moduleCodes (o : Origin) (file : String) : M (Array (Option Code)) := do
-  let same (q : Origin) := q.mode == o.mode && q.optimize == o.optimize && q.topAwait == o.topAwait && q.annotations == o.annotations &&
-    q.barry == o.barry && q.src == o.src
-  if o.tree.isNone then
-    if let some (_, _, cs) := (← lastModules.get).find? fun (q, f, _) => f == file && same q then return cs
-  let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
-  let tree ← match o.tree with
-    | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
-    | none => parseSrc o.src file mode (barry := o.barry)
-  match ← (Gen.program tree { optimize := o.optimize, interactive := o.mode == 2, topAwait := o.topAwait, annotations := o.annotations }).toBaseIO with
-  | .error e => raise "SystemError" e
-  | .ok cs =>
-    if o.tree.isNone then lastModules.modify fun l => (o, file, cs) :: l.take 7
-    return cs
-
-partial def constant (kids : Array Value) (k : K) : M Value := do
-  match k with
-  | .none_ => return .none
-  | .ellipsis => return .ellipsis
-  | .bool b => return .bool b
-  | .int n => return .int n
-  | .float b => return .float (Float.ofBits b)
-  | .complex a b => return .complex (Float.ofBits a) (Float.ofBits b)
-  | .str s => return .str s
-  | .bytes b => return .bytes b
-  | .tuple ks => return .tuple (← ks.mapM (constant kids)).toArray
-  | .fset ks =>
-    let mut s := PSet.empty
-    for k in ks do s ← setAdd s (← constant kids k)
-    return .fset (← mkU s)
-  | .code i =>
-    for v in kids do
-      if let .obj _ _ (.opq u) := v then
-        if isCode v then if (← (u.ref VM.Code).get).info.ste == i then return v
-    raise "NotImplementedError" "a code object of this constant has no counterpart"
-
-/-- Code objects whose bytecode was asked for, by that bytecode. -/
-initialize knownCodes : Cell (HashMap UInt64 (List (Raw × VM.Code))) ← mkCell {}
-
-def cached (v : Value) : BaseIO (Option Raw) := do
-  let .obj _ a _ := v | return none
-  let some (.opq u) := (← rdDict a).getStr? "$raw" | return none
-  return some (← (u.ref Raw).get)
-def cache (v : Value) (r : Raw) : BaseIO Unit := do
-  let .obj _ a _ := v | return
-  modDict a (·.setStr "$raw" (.opq (← mkU r)))
-
-partial def fill (cs : Array (Option Code)) (v : Value) : M Raw := do
-  if let some r ← cached v then return r
-  let c ← codeOf v
-  let some (some b) := cs[c.info.ste]? | raise "NotImplementedError" s!"no bytecode for {c.info.qual}"
-  let r : Raw := { code := b.code, lines := b.lines, excs := b.excs, consts := ← b.consts.mapM (constant c.info.consts), names := b.names, stack := b.stack, locals := b.locals }
-  cache v r
-  knownCodes.modify fun m =>
-    let h := hash r.code
-    let l := m.getD h []
-    if l.length ≥ 16 then m else m.insert h ((r, c) :: l)
-  -- a tree would have to be read again for each function
-  if c.info.origin.any (·.tree.isSome) then for k in r.consts do if isCode k then discard <| fill cs k
-  return r
-
-def rawOf (v : Value) : M Raw := do
-  if let some r ← cached v then return r
-  let i := (← codeOf v).info
-  if let some r := i.raw then return r
-  let some o := i.origin | raise "NotImplementedError" "bytecode of code without a source"
-  fill (← moduleCodes o i.file) v
-
--- ============================================================
 -- Location table
 -- ============================================================
 
@@ -139,6 +64,99 @@ def runs (t : ByteArray) (first : Int) : Array Run := Id.run do
       out := out.push { units, line, loc := { l := line, el := line, c, ec := c + s % 16 } }
       i := i + 1
   return out
+
+-- ============================================================
+-- Generation
+-- ============================================================
+
+/-- Results for the last modules: source, file, way of compiling. -/
+initialize lastModules : Cell (List (Origin × String × Array (Option Code))) ← mkCell []
+
+def moduleCodes (o : Origin) (file : String) : M (Array (Option Code)) := do
+  let same (q : Origin) := q.mode == o.mode && q.optimize == o.optimize && q.topAwait == o.topAwait && q.annotations == o.annotations &&
+    q.barry == o.barry && q.src == o.src
+  if o.tree.isNone then
+    if let some (_, _, cs) := (← lastModules.get).find? fun (q, f, _) => f == file && same q then return cs
+  let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
+  let tree ← match o.tree with
+    | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
+    | none => parseSrc o.src file mode (barry := o.barry)
+  match ← (Gen.program tree { optimize := o.optimize, interactive := o.mode == 2, topAwait := o.topAwait, annotations := o.annotations }).toBaseIO with
+  | .error e => raise "SystemError" e
+  | .ok cs =>
+    if o.tree.isNone then lastModules.modify fun l => (o, file, cs) :: l.take 7
+    return cs
+
+partial def constant (kids : Array Value) (k : K) : M Value := do
+  match k with
+  | .none_ => return .none
+  | .ellipsis => return .ellipsis
+  | .bool b => return .bool b
+  | .int n => return .int n
+  | .float b => return .float (Float.ofBits b)
+  | .complex a b => return .complex (Float.ofBits a) (Float.ofBits b)
+  | .str s => return .str s
+  | .bytes b => return .bytes b
+  | .tuple ks => return .tuple (← ks.mapM (constant kids)).toArray
+  | .fset ks =>
+    let mut s := PSet.empty
+    for k in ks do s ← setAdd s (← constant kids k)
+    return .fset (← mkU s)
+  | .code i =>
+    for v in kids do
+      if let .obj _ _ (.opq u) := v then
+        if isCode v then if (← (u.ref VM.Code).get).info.ste == i then return v
+    raise "NotImplementedError" "a code object of this constant has no counterpart"
+
+/-- Code objects whose bytecode was asked for, by that bytecode. -/
+initialize knownCodes : Cell (HashMap UInt64 (List (Raw × VM.Code))) ← mkCell {}
+
+def cached (v : Value) : BaseIO (Option Raw) := do
+  let .obj _ a _ := v | return none
+  let some (.opq u) := (← rdDict a).getStr? "$raw" | return none
+  return some (← (u.ref Raw).get)
+def cache (v : Value) (r : Raw) : BaseIO Unit := do
+  let .obj _ a _ := v | return
+  modDict a (·.setStr "$raw" (.opq (← mkU r)))
+
+/-- `-X no_debug_ranges`, `PYTHONNODEBUGRANGES` -/
+def noRanges : BaseIO Bool := do
+  if let some (.dict x) := (← rdDict sysD).getStr? "_xoptions" then if ((← rdDict x).getStr? "no_debug_ranges").isSome then return true
+  if let some f := (← rdDict sysD).getStr? "flags" then
+    if (← (tryAttr f "ignore_environment").toBaseIO) matches .ok (some (.int 1)) then return false
+  return !((← IO.getEnv "PYTHONNODEBUGRANGES").getD "").isEmpty
+
+/-- Location table without columns. -/
+def bareLines (t : ByteArray) : ByteArray := Id.run do
+  let mut out := ByteArray.empty
+  let mut line : Int := 0
+  for r in runs t 0 do
+    if r.loc.l < 0 then out := out.push (0x80 ||| (15 <<< 3) ||| (r.units - 1)).toUInt8
+    else
+      out := Asm.svarint (out.push (0x80 ||| (13 <<< 3) ||| (r.units - 1)).toUInt8) (r.line - line)
+      line := r.line
+  return out
+
+partial def fill (cs : Array (Option Code)) (v : Value) : M Raw := do
+  if let some r ← cached v then return r
+  let c ← codeOf v
+  let some (some b) := cs[c.info.ste]? | raise "NotImplementedError" s!"no bytecode for {c.info.qual}"
+  let r : Raw := { code := b.code, lines := if ← noRanges then bareLines b.lines else b.lines, excs := b.excs, consts := ← b.consts.mapM (constant c.info.consts), names := b.names, stack := b.stack, locals := b.locals }
+  cache v r
+  knownCodes.modify fun m =>
+    let h := hash r.code
+    let l := m.getD h []
+    if l.length ≥ 16 then m else m.insert h ((r, c) :: l)
+  -- a tree would have to be read again for each function
+  if c.info.origin.any (·.tree.isSome) then for k in r.consts do if isCode k then discard <| fill cs k
+  return r
+
+def rawOf (v : Value) : M Raw := do
+  if let some r ← cached v then return r
+  let i := (← codeOf v).info
+  if let some r := i.raw then return r
+  let some o := i.origin | raise "NotImplementedError" "bytecode of code without a source"
+  fill (← moduleCodes o i.file) v
 
 def runsOf (v : Value) : M (Array Run) := return runs (← rawOf v).lines (← codeOf v).info.line
 
@@ -259,9 +277,14 @@ initialize do
   -- the running tree knows the variables, except those of comprehensions
   let shown (v : Value) (k : Nat) : M (Array String) := do
     let i := (← codeOf v).info
-    if i.raw.isSome || i.slotNames.any fun n => n.startsWith "$" && (shownSlot n).isSome then return namesOf (← rawOf v) k
+    -- with two variables or more, the order is that in which the generator meets them
+    let own := (Array.range i.slotNames.size).filter fun s => s ≥ i.params.size && !i.cells.contains s && !i.caps.any (·.2 == s)
+    if i.raw.isSome || i.inlines || (k == 32 && i.flags &&& 2 != 0 && own.size > 1) then return namesOf (← rawOf v) k
     let cells := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith "$"
-    if k == 64 then return cells
+    if k == 64 then
+      -- arguments keep their place among the variables
+      let args := (i.cells.filter (· < i.params.size)).qsort (· < ·) |>.filterMap (i.slotNames[·]?)
+      return args ++ cells.filter (!args.contains ·)
     if k == 128 then return i.caps.map fun (_, s) => i.slotNames[s]?.getD ""
     if i.flags &&& 2 == 0 then return #[]
     return (Array.range i.slotNames.size).filterMap fun k =>

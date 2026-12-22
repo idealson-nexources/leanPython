@@ -120,6 +120,26 @@ def startTracing : BaseIO Unit := do
   tracing.set on
   if on then attention.set true
 
+/-- Give the variables of a function the values left in `f_locals` by a trace function. -/
+def storeLocals (fr : Frame) : M Unit := do
+  if fr.code.info.flags &&& 3 != 3 || fr.code.info.useNs then return
+  let some (.dict d) := (← rdDict (← frameDict fr)).getStr? "f_locals" | return
+  let d ← rdDict d
+  let names := fr.code.info.slotNames
+  for h : i in [0:names.size] do
+    if names[i].startsWith "$" then continue
+    let raw := (← fr.locals.get)[i]!
+    let old ← match raw with | .cell c => (c.ref Value).get | v => pure v
+    let v := (d.getStr? names[i]).getD .unbound
+    if v.is old || (v matches .unbound) && (old matches .unbound) then continue
+    let v ← if v matches .unbound then do
+        issue "RuntimeWarning" s!"assigning None to unbound local '{names[i]}'"
+        pure .none
+      else pure v
+    match raw with
+    | .cell c => (c.ref Value).set v
+    | _ => fr.locals.modify (·.set! i v)
+
 /-- Call a trace function with tracing off. -/
 def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) (kind : String := "") : M Value := do
   tracing.set false
@@ -130,7 +150,9 @@ def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) (kind : St
   traceEvent.set (if kind.isEmpty then event else kind)
   tracedFrame.set (some fr)
   try
+    if ((← rdDict (← frameDict fr)).getStr? "f_locals").isSome then discard <| localsOf fr
     let r ← call f #[← frameObj fr, .str event, arg]
+    storeLocals fr
     traceEvent.set old
     tracedFrame.set oldFr
     startTracing

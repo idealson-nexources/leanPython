@@ -46,9 +46,20 @@ def numbered (a : Array String) : BaseIO Value := do
 
 initialize
   defMod "_testinternalcapi" do return [
+    ("SIZEOF_PYGC_HEAD", .int 16),
+    ← fnS "_testinternalcapi" "get_recursion_depth" "" fun _ => do
+        let mut n := 0
+        let mut f ← curFrame.get
+        repeat
+          let some g := f | break
+          n := n + 1
+          f := g.back
+        return .int n,
+    -- what is known of `PyConfig`
+    ← fnS "_testinternalcapi" "get_config" "" fun _ => return .dict (← mkU (Dict.ofStrs [("code_debug_ranges", .int (if ← noRanges then 0 else 1))])),
     ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do
         let mode := match a[3]! with | .int 1 => SrcMode.eval | .int 2 => .single | _ => .exec
-        let some tree ← (← unpackTree.get) a[0]! mode | typeError "expected an AST"
+        let some tree ← (← unAstHook.get) a[0]! mode | typeError "expected an AST"
         match ← (Gen.topUnit tree { optimize := (← index a[2]!).toNat, interactive := mode == .single }).toBaseIO with
         | .error e => raise "SystemError" e
         | .ok u =>
