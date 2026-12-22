@@ -499,10 +499,15 @@ def evaluated (r : Cell App) (fn what : String) (v : Value) (traced : ByteArray 
   get a
 
 initialize
-  let m (n sig : String) (f : Cell App → Array Value → M Value) := regS appT n sig fun v a => do f (← payload App v) a
+  let app (v : Value) : M (Cell App) := do
+    let r ← payload App v
+    if (← r.get).interp == 0 then raise "RuntimeError" "the Tcl interpreter has been deleted"
+    return r
+  let m (n sig : String) (f : Cell App → Array Value → M Value) := regS appT n sig fun v a => do f (← app v) a
   let va (n : String) (f : Cell App → Array Value → M Value) := reg appT n fun a kw => do
     if !kw.isEmpty then typeError s!"_tkinter.tkapp.{n}() takes no keyword arguments"
-    f (← payload App a[0]!) (a.extract 1 a.size)
+    f (← app a[0]!) (a.extract 1 a.size)
+  lateClasses.modify (·.push appT)
   regS appT "__del__" "" fun v _ => do
     let r ← payload App v
     let i := (← r.get).interp

@@ -423,7 +423,7 @@ def initBuiltins : BaseIO Unit := do
       sliceT, rangeT, propT, staticT, classmT, superT, mapT, filterT, zipT, enumT, reversedT, baseExcT] do ty t
   for (n, _) in excTree do ty (excT n)
   for (n, v) in [("EnvironmentError", excT "OSError"), ("IOError", excT "OSError"), ("NotImplemented", .notImpl), ("Ellipsis", .ellipsis),
-      ("__debug__", .bool true), ("__name__", .str "builtins")] do
+      ("None", .none), ("True", .bool true), ("False", .bool false), ("__debug__", .bool true), ("__name__", .str "builtins")] do
     modDict builtinsD (·.setStr n v)
   let b (n : String) (lo hi : Nat) (f : Array Value → M Value) := builtin n fun a kw => do
     if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"

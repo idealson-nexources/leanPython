@@ -932,6 +932,8 @@ initialize gcStats : Cell (Nat × Nat × Nat) ← mkCell (0, 0, 0)
 /-- Objects created between two collections, when the program chose it. -/
 initialize gcEvery : Cell (Option Nat) ← mkCell none
 initialize collecting : Cell Bool ← mkCell false
+/-- Built-in classes finalized after the other objects freed at the same time. -/
+initialize lateClasses : Cell (Array Value) ← mkCell #[]
 
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
@@ -967,6 +969,15 @@ partial def runPending : BaseIO Unit := do
         let wd ← (w.ref WeakData).get
         (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
         if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, Value.obj wd.selfCls (← revive wd.self) (.weak w))
+  -- a class of `lateClasses` frees what the other finalizers may still use
+  let mut objs := objs
+  if objs.size > 1 then
+    let late (o : _) : BaseIO Bool := do
+      match ← (o.ref.ref Value).get with
+      | .obj c .. => return (← lateClasses.get).any (isCls c ·)
+      | _ => return false
+    let ls ← objs.filterM late
+    if !ls.isEmpty then objs := (← objs.filterM fun o => return !(← late o)) ++ ls
   for o in objs do
     match ← (o.ref.ref Value).get with
     | v@(.obj c d _) => do
