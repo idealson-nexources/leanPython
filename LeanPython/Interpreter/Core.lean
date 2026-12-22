@@ -199,10 +199,7 @@ def runSource (src : String) (file : String) (modFile : Option String) : M Unit 
       let before := ((src.splitOn "\x00")[0]!).splitOn "\n"
       throw (← mkExc (excT "SyntaxError") #[.str "source code cannot contain null bytes",
         .tuple #[.str file, .int before.length, .int 0, .str before.getLast!]])
-  let code ← try parseCode src file .exec { file, optimize := ← optLevel.get } catch e =>
-    -- read from a file, there is no position for this one
-    if modFile.isSome then if let .str "unexpected EOF while parsing" := (← tryAttr e "msg").getD .none then setattr e "offset" (.int 0)
-    throw e
+  let code ← parseCode src file .exec { file, optimize := ← optLevel.get }
   discard <| runModule code d
 
 /-- `python -m name`, or `__main__` of the directory in front of `sys.path`. -/
