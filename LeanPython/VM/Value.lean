@@ -33,7 +33,7 @@ structure Cell (α : Type) where
 namespace Cell
 variable {α : Type}
 instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, inferInstance⟩⟩
-@[noinline] private def getImpl [Nonempty α] (c : @& U) : BaseIO α := cellGet c
+@[inline] private def getImpl [Nonempty α] (c : @& U) : BaseIO α := cellGet c
 @[noinline] private def setImpl (c : @& U) (a : α) : BaseIO Unit := cellSet c a
 @[noinline] private def takeImpl [Nonempty α] (c : @& U) : BaseIO α := cellTake c
 @[inline] def get (c : Cell α) : BaseIO α := have := c.h; getImpl c.ref
@@ -202,7 +202,8 @@ instance : Inhabited Value := ⟨.none⟩
 At run time it is the value itself, or else the address of an object that is never freed (its reference count is 0). -/
 def Res (α : Type) : Type := Option α
 namespace Res
-@[extern c inline "#2"] def ok {α : Type} (a : α) : Res α := some a
+@[extern c inline "({ extern lean_object leanpy_err_; lean_object* o_ = #2; if (o_ == &leanpy_err_) __builtin_unreachable(); o_; })"]
+def ok {α : Type} (a : α) : Res α := some a
 @[extern c inline "({ extern lean_object leanpy_err_; #2 == &leanpy_err_; })"]
 def isErr {α : Type} (r : @& Res α) : Bool := Option.isNone r
 @[extern c inline "#2"] def get {α : Type} (r : Res α) (_ : ¬r.isErr) : α := Option.get r (by cases r <;> simp_all [isErr])

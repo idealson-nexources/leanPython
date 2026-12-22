@@ -296,8 +296,6 @@ inductive Flow where
   /-- A trace function set `f_lineno`. -/
   | jump (line : Nat)
   | ret (v : Value)
-  /-- Stands for an exception, found in `pendErr` (see `sealedF`). -/
-  | err
 
 /-- Suspended control stack of a generator, innermost first. -/
 inductive K where

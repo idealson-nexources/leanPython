@@ -449,25 +449,7 @@ def unboundLoc {α : Type} (fr : Frame) (i : Nat) (n : String) (p : Nat) : M α 
   | .unbound => unboundLoc fr i n p
   | v => return v
 
-/-- The value of `x`, or `dummy` for an exception, then found in `pendErr`: spares the allocation of an `Except`. -/
-@[inline] def sealed (x : M Value) : BaseIO Value := do
-  let r ← x.run
-  if h : r.isErr then return .dummy else return r.get h
-@[inline] def opened (x : BaseIO Value) : M Value := .of do
-  match ← x with
-  | .dummy => failed
-  | v => return .ok v
-
 instance : Inhabited Flow := ⟨.next⟩
-
-/-- `sealed` for the outcome of statements, `err` standing for an exception. -/
-@[inline] def sealedF (x : M Flow) : BaseIO Flow := do
-  let r ← x.run
-  if h : r.isErr then return .err else return r.get h
-@[inline] def openedF (x : BaseIO Flow) : M Flow := .of do
-  match ← x with
-  | .err => failed
-  | v => return .ok v
 
 /-- Write the status of a generator in place, also when its state is being read: the first byte after the pointers and the `USize`. -/
 @[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#1)->m_value; lean_ctor_set_uint8(o_, (lean_ctor_num_objs(o_) + 1) * sizeof(void*), #2); lean_box(0); })"]
@@ -502,13 +484,13 @@ structure GenTaken where
 instance : Nonempty GenTaken := ⟨{ frame := Classical.choice inferInstance, stack := [], target := none, sub := none, exc := .none, pos := 0, owner := none }⟩
 
 /-- `ev fr e`, with constants and variables read in place. -/
-@[inline] def quick (ev : Frame → E → BaseIO Value) (fr : Frame) (e : E) : M Value := do
+@[inline] def quick (ev : Frame → E → M Value) (fr : Frame) (e : E) : M Value := do
   match e with
   | .const v => return v
   | .loc i _ _ => match ← rawLoc fr i with
-    | .unbound => opened (ev fr e)
+    | .unbound => ev fr e
     | v => return v
-  | _ => opened (ev fr e)
+  | _ => ev fr e
 
 /-- Does the instance dictionary `d` have the name `n`? `k` is the `clsKind` of the class. -/
 @[inline] def shadowed (k : UInt8) (d : U) (n : Nm) : BaseIO Bool := do
@@ -1288,7 +1270,7 @@ instance : Inhabited LightStep := ⟨.same .no⟩
 mutual
 
 /-- Expressions met most often; `evalRare` takes the others, which would slow these down. -/
-partial def evalB (fr : @& Frame) (e : @& E) : BaseIO Value := sealed do
+partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
   match e with
   | .const v => return v
   | .loc i n p => getLoc fr i n p
@@ -1307,7 +1289,7 @@ partial def evalB (fr : @& Frame) (e : @& E) : BaseIO Value := sealed do
     | _, _, _ => curPos.set p; binop op x y
   | .call p f args => do
     let f ← quick evalB fr f
-    opened (callArgs fr f (Array.mkEmpty (args.size + 4)) args p)
+    callArgs fr f (Array.mkEmpty (args.size + 4)) args p
   | .meth p o n args => do
     let o ← quick evalB fr o
     curPos.set p
@@ -1321,14 +1303,14 @@ partial def evalB (fr : @& Frame) (e : @& E) : BaseIO Value := sealed do
       match f with
       | .func _ | .bi _ 1 _ | .bi _ 2 _ =>
         if ← shadowed k d n then callOther fr o n args p
-        else opened (callArgs fr f ((Array.mkEmpty (args.size + 5)).push o) args p)
+        else callArgs fr f ((Array.mkEmpty (args.size + 5)).push o) args p
       | _ => callOther fr o n args p
     | .cls _ | .module _ | .func _ | .super .. | .cell _ => callOther fr o n args p
     | _ => match typeOf o with
       | .cls cr => do
         let f ← mroStr cr n.h n.s
         match f with
-        | .bi _ 1 _ => opened (callArgs fr f ((Array.mkEmpty (args.size + 1)).push o) args p)
+        | .bi _ 1 _ => callArgs fr f ((Array.mkEmpty (args.size + 1)).push o) args p
         | _ => callOther fr o n args p
       | _ => callOther fr o n args p
   | .attr p o n => do
@@ -1368,7 +1350,7 @@ partial def evalB (fr : @& Frame) (e : @& E) : BaseIO Value := sealed do
   | .tuple es => return .tuple (← evalStar fr es)
   | _ => evalRare fr e
 
-partial def eval (fr : @& Frame) (e : @& E) : M Value := opened (evalB fr e)
+partial def eval (fr : @& Frame) (e : @& E) : M Value := evalB fr e
 
 /-- Positional arguments, after those in `a`. -/
 partial def evalArgs (fr : @& Frame) (es : @& Array E) (a : Array Value) (i : Nat) : M (Array Value) := do
@@ -1385,10 +1367,10 @@ partial def evalLine (fr : @& Frame) (p back : Nat) (e : @& E) : M Value := do
   return v
 
 /-- Evaluate arguments, after those in `a`, then call. -/
-partial def callArgs (fr : @& Frame) (f : Value) (a : Array Value) (args : @& Array E) (p : Nat) : BaseIO Value := sealed do
+partial def callArgs (fr : @& Frame) (f : Value) (a : Array Value) (args : @& Array E) (p : Nat) : M Value := do
   let a ← evalArgs fr args a 0
   curPos.set p
-  opened (callV fr f a)
+  callV fr f a
 
 /-- Call the attribute `n` of `o`. -/
 partial def callOther (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p : Nat) : M Value := do
@@ -1398,14 +1380,14 @@ partial def callOther (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (
     curPos.set p
     return ← callT fr f a #[] (meth := !(o matches .super ..))
   let f ← fetch o n
-  opened (callArgs fr f (Array.mkEmpty (args.size + 4)) args p)
+  callArgs fr f (Array.mkEmpty (args.size + 4)) args p
 
 /-- Call without keyword arguments. -/
-partial def callV (fr : @& Frame) (f : Value) (a : Array Value) : BaseIO Value := sealed do
+partial def callV (fr : @& Frame) (f : Value) (a : Array Value) : M Value := do
   if ← attending then callT fr f a #[] else
   if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded" else
   match f with
-  | .func r => opened (callFuncB r a #[])
+  | .func r => callFuncB r a #[]
   | .bi _ 0 r => (← rdFn r).fn a #[]
   | .bi _ 1 r => do
     let nf ← rdFn r
@@ -1803,7 +1785,7 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
       pure (match nsv.prim with | .dict r => r | _ => globals, nsv)
   let locals ← mkLocals i #[] caps
   let fr' : Frame := { locals := ← mkCell locals, globals, ns := some ns, code, back := ← curFrame.get, callPos := p, nsObj, builtins }
-  discard <| opened (runBody fr')
+  discard <| (runBody fr')
   let cell := (← fr'.locals.get)[0]?.getD .none
   if i.hasClass then
     if nsObj matches .unbound then modDict ns (·.setStr "__classcell__" (cellV cell)) else setitem nsObj (.str "__classcell__") (cellV cell)
@@ -1889,10 +1871,10 @@ partial def unbind (fr : @& Frame) (t : Option T) : M Unit := do
   | some (.glob n) => modDict fr.globals (·.eraseStr n)
   | _ => pure ()
 
-partial def execBlock (fr : @& Frame) (b : @& Block) : M Flow := openedF (execFrom fr b 0)
+partial def execBlock (fr : @& Frame) (b : @& Block) : M Flow := execFrom fr b 0
 
 /-- The statements of a block from the `i`th on. -/
-partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : BaseIO Flow := do
+partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
   let .mk ss lines _ := b
   if h : i < ss.size then
     let p := lines[i]!
@@ -1904,14 +1886,14 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : BaseIO Flow := d
     else step b (← execB fr ss[i]) i
   else return .next
 where
-  @[inline] step (b : @& Block) (f : Flow) (i : Nat) : BaseIO Flow := do
+  @[inline] step (b : @& Block) (f : Flow) (i : Nat) : M Flow := do
     match f with
     | .next => execFrom fr b (i + 1)
-    | .jump l => sealedF (jumpIn fr b l)
+    | .jump l => jumpIn fr b l
     | f => return f
 
 /-- Outcome of the jump asked by a trace function, or `.jump 0` if there is none. -/
-partial def attendBlock (fr : @& Frame) (b : @& Block) (p : Nat) : BaseIO Flow := sealedF do
+partial def attendBlock (fr : @& Frame) (b : @& Block) (p : Nat) : M Flow := do
   match ← attendJ fr p with
   | some l => jumpIn fr b l
   | none => curPos.set p; return .jump 0
@@ -1948,7 +1930,7 @@ partial def forLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (it :
   | some v =>
     if ← attending then monTo fr Mon.branch p
     assign fr t v
-    match ← openedF (execFrom fr body 0) with
+    match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l
       forLoop fr p t body it
@@ -1965,7 +1947,7 @@ partial def listLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (l :
   | some v =>
     if ← attending then monTo fr Mon.branch p
     assign fr t v
-    match ← openedF (execFrom fr body 0) with
+    match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l
       listLoop fr p t body l (i + 1)
@@ -1977,7 +1959,7 @@ partial def tupLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (a : 
   if ← attending then monTo fr Mon.branch p
   if h : i < a.size then
     assign fr t a[i]
-    match ← openedF (execFrom fr body 0) with
+    match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l
       tupLoop fr p t body a (i + 1)
@@ -1993,7 +1975,7 @@ partial def rangeLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (x 
   | n + 1 =>
     if ← attending then curPos.set p; monTo fr Mon.branch p
     assign fr t (.int x)
-    match ← openedF (execFrom fr body 0) with
+    match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l
       curPos.set p
@@ -2013,17 +1995,17 @@ partial def whileLoop (fr : @& Frame) (p : Nat) (c : @& E) (body orelse : @& Blo
   let t ← evalCond fr c
   if ← attending then monBranch fr p (if t then body else orelse)
   if t then
-    match ← openedF (execFrom fr body 0) with
+    match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l
       curPos.set p
       whileLoop fr p c body orelse
     | .brk => return .next
     | f => return f
-  else openedF (execFrom fr orelse 0)
+  else execFrom fr orelse 0
 
-partial def exec (fr : @& Frame) (s : @& S) : M Flow := openedF (execB fr s)
-partial def execB (fr : @& Frame) (s : @& S) : BaseIO Flow := sealedF do
+partial def exec (fr : @& Frame) (s : @& S) : M Flow := execB fr s
+partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
   match s with
   | .expr e => do
     discard <| eval fr e
@@ -2051,7 +2033,7 @@ partial def execB (fr : @& Frame) (s : @& S) : BaseIO Flow := sealedF do
     return .ret v
   | .ite c a b => do
     if ← attending then iteTraced fr c a b else
-    if ← evalCond fr c then openedF (execFrom fr a 0) else openedF (execFrom fr b 0)
+    if ← evalCond fr c then execFrom fr a 0 else execFrom fr b 0
   | .aug (.loc i) op e => do
     let p ← curPos.get
     let x ← getLoc fr i "" p
@@ -2077,7 +2059,7 @@ partial def execB (fr : @& Frame) (s : @& S) : BaseIO Flow := sealedF do
         curPos.set p
         forLoop fr p t body (← (if it matches .star .. then pure v else getIter v))
     match r with
-    | .next => openedF (execFrom fr orelse 0)
+    | .next => execFrom fr orelse 0
     | .brk => return .next
     | f => return f
   | .pass => return .next
@@ -2439,26 +2421,23 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
 -- Functions
 -- ------------------------------------------------------------
 
-partial def runBody (fr : @& Frame) : BaseIO Value := sealed do
+partial def runBody (fr : @& Frame) : M Value := do
   let d ← depth.get
   if d ≥ (← recLimit.get) then raise "RecursionError" "maximum recursion depth exceeded" else
   depth.set (d + 1)
   curFrame.set (some fr)
-  match ← bodyValue fr with
-  | .dummy =>
-    let e ← pendErr.get
-    pendErr.set .none
-    bodyError fr d e
-  | v =>
+  match ← (bodyValue fr).toBaseIO with
+  | .error e => bodyError fr d e
+  | .ok v =>
     depth.set d
     if ← hasFrameObj fr then markPos fr (← curPos.get)
     curPos.set fr.callPos
     curFrame.set fr.back
     return v
 
-partial def bodyValue (fr : @& Frame) : BaseIO Value := sealed do
+partial def bodyValue (fr : @& Frame) : M Value := do
   if ← tracing.get then bodyTraced fr else
-  let v ← match ← openedF (execFrom fr fr.code.body 0) with
+  let v ← match ← execFrom fr fr.code.body 0 with
     | .ret v => pure v
     | _ => pure .none
   if ← tracing.get then traceLeave fr v
@@ -2498,8 +2477,8 @@ partial def originOfCall : BaseIO Value := do
     | _, _ => acc
   return .tuple (go n (← curFrame.get) (← curPos.get) #[])
 
-partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := opened (callFuncB r args kw)
-partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : BaseIO Value := sealed do
+partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := callFuncB r args kw
+partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
   let fd ← (r.ref FuncData).get
   let i := fd.code.info
   let locals ← if i.simple && args.size == i.npos && kw.isEmpty then pure (padArr args (i.slotNames.size + 2))
@@ -2507,8 +2486,9 @@ partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : BaseIO Value := s
   let locals ← mkCell locals
   match i.kind with
   | .plain =>
-    opened (runBody { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, back := ← curFrame.get
-                      callPos := ← curPos.get, builtins := fd.builtins })
+    let back ← curFrame.get
+    let callPos ← curPos.get
+    runBody { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, back, callPos, builtins := fd.builtins }
   | k => makeGen fd k { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, callPos := ← curPos.get, builtins := fd.builtins }
 
 /-- The generator or coroutine that a call returns. -/
@@ -3180,7 +3160,7 @@ def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value
   let fr : Frame := { locals := ← mkCell locals, globals, ns, nsObj, code, back := ← curFrame.get, callPos := ← curPos.get, builtins := ← builtinsFor globals }
   if code.info.kind == .coro then
     return .gen 1 (← mkU ({ frame := { fr with back := none }, stack := [.block code.body 0], status := .created, name := code.info.name, qual := code.info.qual } : GenState))
-  opened (runBody fr)
+  runBody fr
 
 -- ============================================================
 -- Modules
