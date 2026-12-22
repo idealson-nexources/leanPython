@@ -129,6 +129,38 @@ private def aliveBit : USize := 0x400000000000
       go (i + 1)
   go (← rd (n + 16))
 
+/-- An edge of the graph to `c`: one reference is explained; an object met for the first time joins the list. -/
+@[inline] private def meet (objs total count c h : USize) : BaseIO Unit := do
+  let rc := h &&& 0xFFFFFFFF
+  if h &&& metBit != 0 then wr32 c (rc - 1).toUInt32
+  -- strings, big numbers and arrays of plain numbers lead nowhere
+  else if rc != 0 && rc < 0x80000000 && h >>> 56 - 248 > 2 then
+    let n ← rd count
+    if n < total then
+      wr c ((h ||| metBit) - 1)
+      wr (objs + 8 * n) c
+      wr count (n + 1)
+
+/-- A node of C is alive. -/
+@[inline] private def cAlive (stack top n : USize) : BaseIO Unit := do
+  if (← rd (n + 32)) == 0 then
+    wr (n + 32) 1
+    let k ← rd top
+    wr (stack + 8 * k) (n ||| 1)
+    wr top (k + 1)
+
+/-- An object that something alive refers to: its count is restored, and it is alive. -/
+@[inline] private def reach (stack top c h : USize) : BaseIO Unit := do
+  if h &&& metBit != 0 then
+    let rc := ((h &&& 0xFFFFFFFF) + 1).toUInt32
+    if h &&& aliveBit == 0 then
+      wr c (h ||| aliveBit)
+      wr32 c rc
+      let n ← rd top
+      wr (stack + 8 * n) c
+      wr top (n + 1)
+    else wr32 c rc
+
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
 of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for.
 With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to. `held` are the objects of C that the caller holds. -/
@@ -174,24 +206,14 @@ where searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g refCls n
       cellsIn (i + 1)
   cellsIn 0
   wr count numCells
-  let meet (c h : USize) : BaseIO Unit := do
-    let rc := h &&& 0xFFFFFFFF
-    if h &&& metBit != 0 then wr32 c (rc - 1).toUInt32
-    -- strings, big numbers and arrays of plain numbers lead nowhere
-    else if rc != 0 && rc < 0x80000000 && h >>> 56 - 248 > 2 then
-      let n ← rd count
-      if n < total then
-        wr c ((h ||| metBit) - 1)
-        wr (objs + 8 * n) c
-        wr count (n + 1)
   let rec cEdges (i : USize) : BaseIO Unit := do
     if i < numNodes then
-      cKids g (nodes + 56 * i) (fun _ => pure ()) fun c h => meet c h
+      cKids g (nodes + 56 * i) (fun _ => pure ()) fun c h => meet objs total count c h
       cEdges (i + 1)
   cEdges 0
   let rec edges (i : USize) : BaseIO Unit := do
     if i < (← rd count) then
-      kids own (← rd (objs + 8 * i)) g refCls (fun n => do wr (n + 8) ((← rd (n + 8)) - 1)) fun c h => meet c h
+      kids own (← rd (objs + 8 * i)) g refCls (fun n => do wr (n + 8) ((← rd (n + 8)) - 1)) fun c h => meet objs total count c h
       edges (i + 1)
   edges 0
   let num ← rd count
@@ -215,35 +237,19 @@ where searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g refCls n
     else return n
   let top := stack + 8 * (num + numNodes)
   wr top (← roots 0 0)
-  let cAlive (n : USize) : BaseIO Unit := do
-    if (← rd (n + 32)) == 0 then
-      wr (n + 32) 1
-      let k ← rd top
-      wr (stack + 8 * k) (n ||| 1)
-      wr top (k + 1)
   let rec cRoots (i : USize) : BaseIO Unit := do
     if i < numNodes then
       let n := nodes + 56 * i
-      if (← rd (n + 8)) != 0 || keep && (← rd (n + 48)) != 0 then cAlive n
+      if (← rd (n + 8)) != 0 || keep && (← rd (n + 48)) != 0 then cAlive stack top n
       cRoots (i + 1)
   cRoots 0
-  let reach (c h : USize) : BaseIO Unit := do
-    if h &&& metBit != 0 then
-      let rc := ((h &&& 0xFFFFFFFF) + 1).toUInt32
-      if h &&& aliveBit == 0 then
-        wr c (h ||| aliveBit)
-        wr32 c rc
-        let n ← rd top
-        wr (stack + 8 * n) c
-        wr top (n + 1)
-      else wr32 c rc
   let rec spread : BaseIO Unit := do
     let n ← rd top
     if n != 0 then
       wr top (n - 1)
       let o ← rd (stack + 8 * (n - 1))
-      if o &&& 1 == 1 then cKids g (o - 1) (fun n => cAlive n) fun c h => reach c h
-      else kids own o g refCls (fun n => cAlive n) fun c h => reach c h
+      if o &&& 1 == 1 then cKids g (o - 1) (fun n => cAlive stack top n) fun c h => reach stack top c h
+      else kids own o g refCls (fun n => cAlive stack top n) fun c h => reach stack top c h
       spread
   spread
   freePrim stack
