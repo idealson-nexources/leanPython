@@ -885,7 +885,7 @@ where
     | .enum i n => return .tuple #[typeOf v, .tuple #[i, .int n]]
     | .getitem o i => it o (some i)
     | .call f s => return .tuple #[← b "iter", .tuple #[f, s]]
-    | .agen .. | .coro _ => typeError s!"cannot pickle '{← typeName v}' object"
+    | .fn .. | .agen .. | .coro _ => typeError s!"cannot pickle '{← typeName v}' object"
 
 -- ============================================================
 -- Code objects, frames, tracebacks

@@ -482,4 +482,20 @@ def initBuiltins : BaseIO Unit := do
     let r ← call (← getattr types "new_class") #[.str name, .tuple bases, ← mkDict (kw.foldl (fun d (k, v) => d.setStr k v) Dict.empty), body]
     let _ := (f, r)
     raise "NotImplementedError" "__build_class__ called directly"
+initialize
+  initNum
+  initStr
+  initBytes
+  initContainers
+  initProtocols
+  initObject
+  initType
+  initFuncs
+  initGens
+  initCode
+  initWeak
+  initExcs
+  initBuiltins
+  modDict sysModules (·.setStr "builtins" (.module builtinsD))
+
 end LeanPython.VM

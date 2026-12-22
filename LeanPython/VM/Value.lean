@@ -532,6 +532,8 @@ structure ClassData where
   /-- Can be subclassed; can be modified. -/
   final : Bool := false
   abstract : Bool := false
+  /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
+  seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
   subs : Array (USize × USize) := #[]
   guard : Option Guard := none

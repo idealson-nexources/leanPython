@@ -649,16 +649,7 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
         let r ← mkU s
         return some (if a matches .fset _ then .fset r else .set r)
       | _, _ => pure ()
-    if op == .bitOr && ((← isTy a) || (← isTy b)) && ((← isTy a) || a matches .none) && ((← isTy b) || b matches .none) then
-      let u ← getattr (← importModule "typing") "_union"
-      return some (← call u #[a, b])
     return none
-where
-  isTy (v : Value) : M Bool := do
-    match v with
-    | .cls _ => return true
-    | .obj c _ _ => return (← lookupMro c "__is_type_form__").isSome
-    | _ => return false
 
 initialize binHook.set moreOps
 

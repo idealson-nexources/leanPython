@@ -529,6 +529,7 @@ partial def next? (it : Value) : M (Option Value) := do
       let v ← call f #[]
       if ← (← eqHook.get) v s then c.set .done; return none
       return some v
+    | .fn f _ => f
     | .coro g => match g with
       | .gen _ r => (← genHook.get) r (.ok .none)
       | _ => return none

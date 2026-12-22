@@ -311,6 +311,8 @@ inductive Iter where
   | agen (g : Value) (mode : Nat) (v : Value)
   /-- `coroutine.__await__()` -/
   | coro (g : Value)
+  /-- Iterator defined by a library module: its step, and the state it works on. -/
+  | fn (step : M (Option Value)) (state : Cell (Array Value))
 instance : Inhabited Iter := ⟨.done⟩
 
 end LeanPython.VM

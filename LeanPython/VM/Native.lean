@@ -526,20 +526,4 @@ initialize natives.modify fun m =>
   [("math", mathMod), ("_re", reMod), ("_json", jsonMod), ("_os", osMod), ("_time", timeMod), ("_struct", structMod), ("sys", sysMod),
    ("_tools", toolsMod)].foldl (fun m (k, v) => m.insert k v) m
 
-initialize
-  initNum
-  initStr
-  initBytes
-  initContainers
-  initProtocols
-  initObject
-  initType
-  initFuncs
-  initGens
-  initCode
-  initWeak
-  initExcs
-  initBuiltins
-  modDict sysModules (·.setStr "builtins" (.module builtinsD))
-
 end LeanPython.VM

@@ -474,17 +474,19 @@ def needsClose (stack : List K) : Bool := stack.any fun
   | .with_ .. | .try_ .. | .fin _ => true
   | _ => false
 
-/-- Is `v` treated as a sequence, or a mapping, by `match`? -/
-def isAbc (v : Value) (n : String) : M Bool := do
+/-- Whether `match` takes an object for a sequence (1) or a mapping (2). -/
+def isSeqMap (v : Value) (k : Nat) : M Bool := do
   match v with
-  | .obj .. => match (← rdDict sysModules).getStr? "_collections_abc" with
-    | some m => isInstance v (← getattr m n)
-    | none => return false
+  | .obj (.cls c) _ _ => return (← rdCls c).seqMap == k
   | _ => return false
+
+/-- Further work before a statement when `attention` is set: signal handlers, thread switches. -/
+initialize attendHook : Cell (M Unit) ← mkCell (pure ())
 
 /-- Issued before the next statement when `attention` is set. -/
 def attend (fr : Frame) (p : Nat) : M Unit := do
   runPending
+  (← attendHook.get)
   if ← tracing.get then traceLine fr p
 
 /-- `module.name()` of a callable, for messages. -/
@@ -1511,7 +1513,7 @@ partial def matchP (fr : Frame) (binds : Cell (Array (T × Value))) (p : P) (v :
   | .seq ps => do
     let isSeq ← match v.prim with
       | .tuple _ | .list _ | .range .. | .mview _ => pure true
-      | _ => isAbc v "Sequence"
+      | _ => isSeqMap v 1
     if !isSeq then return false
     let len ← pyLen v
     let part (i j : Nat) : M (Array Value) := do
@@ -1542,7 +1544,7 @@ partial def matchP (fr : Frame) (binds : Cell (Array (T × Value))) (p : P) (v :
   | .map ks ps rest => do
     let isD ← match v.prim with
       | .dict _ | .mproxy _ => pure true
-      | _ => isAbc v "Mapping"
+      | _ => isSeqMap v 2
     if !isD then return false
     if ks.size > 0 && (← pyLen v) < ks.size then return false
     let keys ← ks.mapM (eval fr ·)

@@ -1,0 +1,224 @@
+/- Calls to functions of the C library, found by name at run time.
+
+Only this file knows about C: a function is looked up with `dlsym` and called with integer (or floating-point) arguments.
+Memory given to C is held by `ByteArray`s. -/
+import LeanPython.VM.Mod
+import Std.Data.TreeMap
+set_option autoImplicit false
+
+namespace LeanPython.VM.Ffi
+
+@[extern "dlsym"] private opaque dlsym (handle name : USize) : BaseIO USize
+@[extern c inline "((size_t)lean_string_cstr(#1))"] private opaque strPtr (s : @& String) : BaseIO USize
+/-- Address of the contents. -/
+@[extern c inline "((size_t)lean_sarray_cptr(#1))"] opaque dataPtr (b : @& ByteArray) : BaseIO USize
+@[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
+private opaque call8 (f a b c d e g h i : USize) : BaseIO USize
+@[extern c inline "((double(*)(double,double))#1)(#2,#3)"] private opaque callDD (f : USize) (a b : Float) : BaseIO Float
+@[extern c inline "((double(*)(double,double,double))#1)(#2,#3,#4)"] private opaque callDDD (f : USize) (a b c : Float) : BaseIO Float
+@[extern c inline "((int32_t*)#1)[0]"] opaque peek32 (p : USize) : BaseIO UInt32
+@[extern c inline "((uint8_t*)#1)[0]"] opaque peek8 (p : USize) : BaseIO UInt8
+@[extern c inline "((size_t*)#1)[0]"] opaque peek (p : USize) : BaseIO USize
+@[extern c inline "(((uint8_t*)#1)[0]=#2, lean_box(0))"] opaque poke8 (p : USize) (v : UInt8) : BaseIO Unit
+@[extern c inline "(((int32_t*)#1)[0]=#2, lean_box(0))"] opaque poke32 (p : USize) (v : UInt32) : BaseIO Unit
+@[extern c inline "lean_box(0)"] private opaque touch (b : @& ByteArray) : BaseIO Unit
+@[extern c inline "lean_box(0)"] private opaque touchS (b : @& String) : BaseIO Unit
+
+/-- State shared with the signal handler: operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
+attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody. -/
+@[extern c inline "({ static volatile uint32_t marks[65]; static volatile int wake = -1; static uint8_t * volatile flag; \
+  extern long write(int, const void*, unsigned long); extern int* __errno_location(void); \
+  uint32_t r = 0; size_t v = #2; \
+  switch (#1) { \
+  case 0: { int e = *__errno_location(); marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); \
+    if (wake >= 0) { uint8_t c = (uint8_t)v; if (write(wake, &c, 1) < 0) {} } *__errno_location() = e; break; } \
+  case 1: r = (uint32_t)wake; wake = (int)v; break; \
+  case 2: flag = (uint8_t*)v; break; \
+  case 3: r = marks[v & 63]; marks[v & 63] = 0; break; \
+  case 4: marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
+  } r; })"]
+private opaque sigOp (op : UInt32) (v : USize) : UInt32
+@[noinline] def sigState (op : UInt32) (v : USize) : UInt32 := sigOp op v
+@[export leanpython_on_signal] def onSignal (s : UInt32) : UInt32 := sigState 0 s.toUSize
+@[extern c inline "((size_t)leanpython_on_signal)"] opaque onSignalAddr (u : Unit) : BaseIO USize
+
+/-- Address of the value held by a reference. -/
+def refValueAddr (r : U) : BaseIO USize := do return r.addr + 8
+
+initialize syms : IO.Ref (Std.TreeMap String USize) ← IO.mkRef {}
+
+def sym? (n : String) : BaseIO (Option USize) := do
+  if let some p := (← syms.get).get? n then return if p == 0 then none else some p
+  let p ← dlsym 0 (← strPtr n)
+  touchS n
+  syms.modify (·.insert n p)
+  return if p == 0 then none else some p
+
+/-- Argument of a C function. -/
+inductive Arg where
+  | i (n : Int)
+  | p (a : USize)
+  /-- Memory: input ending with a zero when C needs it, or room for output. -/
+  | b (b : ByteArray)
+  | null
+
+def usz (n : Int) : USize := if n ≥ 0 then n.toNat.toUSize else 0 - n.natAbs.toUSize
+def toI (u : USize) : Int := u.toUInt64.toInt64.toInt
+/-- Results that are a C `int`. -/
+def int32 (n : Int) : Int := (n % 0x100000000).toNat.toUInt32.toInt32.toInt
+
+/-- Fresh memory filled with zeros. -/
+def room (n : Nat) : BaseIO ByteArray := do
+  let some f ← sym? "memset" | return ByteArray.empty
+  let b := ByteArray.mk (Array.replicate 8 0)
+  if n ≤ 8 then return ByteArray.mk (Array.replicate n 0)
+  -- grown through a size only known at run time, so that no two buffers are shared
+  let mut b := b
+  if n < 256 then
+    for _ in [8:n] do b := b.push 0
+    return b
+  let r ← allocRaw n.toUSize
+  let _ ← call8 f (← dataPtr r) 0 n.toUSize 0 0 0 0 0
+  return r
+where
+  @[extern c inline "lean_alloc_sarray(1, #1, #1)"] allocRaw (n : USize) : BaseIO ByteArray := pure (ByteArray.emptyWithCapacity n.toNat)
+
+initialize lastErrno : IO.Ref Nat ← IO.mkRef 0
+
+/-- Call a C function; its `errno` is kept in `lastErrno`. -/
+def callAddr (f : USize) (args : Array Arg) : BaseIO Int := do
+  let v (i : Nat) : BaseIO USize := do match args[i]? with
+    | some (.i n) => return usz n
+    | some (.p a) => return a
+    | some (.b b) => dataPtr b
+    | _ => return 0
+  let some e ← sym? "__errno_location" | return -1
+  let ep ← call8 e 0 0 0 0 0 0 0 0
+  let (a0, a1, a2, a3) := (← v 0, ← v 1, ← v 2, ← v 3)
+  let (a4, a5, a6, a7) := (← v 4, ← v 5, ← v 6, ← v 7)
+  poke32 ep 0
+  let r ← call8 f a0 a1 a2 a3 a4 a5 a6 a7
+  let en ← peek32 ep
+  for a in args do if let .b b := a then touch b
+  lastErrno.set en.toNat
+  return toI r
+
+def c? (name : String) (args : Array Arg) : BaseIO (Option Int) := do
+  match ← sym? name with
+  | some f => return some (← callAddr f args)
+  | none => return none
+/-- Call returning a wide integer or pointer. -/
+def c (name : String) (args : Array Arg := #[]) : M Int := do
+  match ← c? name args with
+  | some r => return r
+  | none => raise "NotImplementedError" s!"{name}() is not available on this platform"
+/-- Call returning a C `int`. -/
+def ci (name : String) (args : Array Arg := #[]) : M Int := return int32 (← c name args)
+
+def math2 (name : String) (x : Float) (y : Float := 0) : BaseIO Float := do
+  match ← sym? name with | some f => callDD f x y | none => return 0.0 / 0.0
+def math3 (name : String) (x y z : Float) : BaseIO Float := do
+  match ← sym? name with | some f => callDDD f x y z | none => return 0.0 / 0.0
+
+/-- The calling thread is the first one of the process. -/
+def isMainThread : BaseIO Bool := do return (← c? "gettid" #[]) == (← c? "getpid" #[])
+
+-- little-endian access
+def getN (b : ByteArray) (o n : Nat) : Nat := (List.range n).foldr (fun i a => a * 256 + (b[o + i]?.getD 0).toNat) 0
+def u32 (b : ByteArray) (o : Nat) : Nat := getN b o 4
+def i32 (b : ByteArray) (o : Nat) : Int := (getN b o 4).toUInt32.toInt32.toInt
+def u64 (b : ByteArray) (o : Nat) : Nat := getN b o 8
+def i64 (b : ByteArray) (o : Nat) : Int := (getN b o 8).toUInt64.toInt64.toInt
+def leBytes (v : Int) (n : Nat) : ByteArray := Id.run do
+  let mut x := (v % (256 ^ n : Nat)).toNat
+  let mut b := ByteArray.empty
+  for _ in [0:n] do
+    b := b.push (x % 256).toUInt8
+    x := x / 256
+  return b
+/-- Structure made of (value, size) fields. -/
+def struct (fs : List (Int × Nat)) : ByteArray := fs.foldl (fun b (v, n) => b ++ leBytes v n) .empty
+def zeroPad (b : ByteArray) (n : Nat) : ByteArray := (List.range (n - b.size)).foldl (fun b _ => b.push 0) b
+
+def cstrAt (p : USize) : BaseIO ByteArray := do
+  let mut b := ByteArray.empty
+  if p == 0 then return b
+  let mut q := p
+  repeat
+    let x ← peek8 q
+    if x == 0 then break
+    b := b.push x
+    q := q + 1
+  return b
+def memAt (p : USize) (n : Nat) : BaseIO ByteArray := do
+  let mut b := ByteArray.empty
+  for i in [0:n] do b := b.push (← peek8 (p + i.toUSize))
+  return b
+/-- Bytes up to the first zero. -/
+def upToNul (b : ByteArray) : ByteArray := b.extract 0 ((List.range b.size).find? (b[·]! == 0) |>.getD b.size)
+def z (b : ByteArray) : Arg := .b (b.push 0)
+
+-- ============================================================
+-- Text and bytes of the system: UTF-8 with surrogate escapes
+-- ============================================================
+
+partial def fsDecode (b : ByteArray) : String := Id.run do
+  if let some s := String.fromUTF8? b then return s
+  let mut out := ""
+  let mut i := 0
+  while i < b.size do
+    let x := b[i]!.toNat
+    let n := if x < 0x80 then 1 else if x < 0xC2 then 0 else if x < 0xE0 then 2 else if x < 0xF0 then 3 else if x < 0xF5 then 4 else 0
+    match if n == 0 || i + n > b.size then none else String.fromUTF8? (b.extract i (i + n)) with
+    | some s => out := out ++ s; i := i + n
+    | none => out := out.push (chrN (0xDC00 + x)); i := i + 1
+  return out
+def fsEncode (s : String) : M ByteArray := do
+  if !(s.any isSurr) then return s.toUTF8
+  let mut b := ByteArray.empty
+  for (c, i) in s.toList.zipIdx do
+    let n := ordC c
+    if n ≥ 0xDC80 && n ≤ 0xDCFF && isSurr c then b := b.push (n - 0xDC00).toUInt8
+    else if isSurr c then throw (← mkExc (excT "UnicodeEncodeError") #[.str "utf-8", .str s, .int i, .int (i + 1), .str "surrogates not allowed"])
+    else b := b ++ (String.singleton c).toUTF8
+  return b
+
+def strerror (n : Int) : BaseIO String := do
+  match ← c? "strerror" #[.i n] with
+  | some p => return fsDecode (← cstrAt (usz p))
+  | none => return s!"Unknown error {n}"
+
+/-- `OSError` for an error number. -/
+def osErrN {α : Type} (n : Int) (file file2 : Value := .none) : M α := do
+  let msg := Value.str (← strerror n)
+  let args := if file matches .none then #[.int n, msg] else if file2 matches .none then #[.int n, msg, file] else #[.int n, msg, file, .none, file2]
+  throw (← call (excT "OSError") args)
+def errno : BaseIO Nat := lastErrno.get
+def osErr {α : Type} (file file2 : Value := .none) : M α := do osErrN (← lastErrno.get) file file2
+
+/-- Runs the Python handlers of the signals received. -/
+initialize signalHook : Cell (M Unit) ← mkCell (pure ())
+
+/-- Lets other threads run during a blocking call (set by the thread module). -/
+initialize releaseHook : Cell (BaseIO Unit × BaseIO Unit) ← mkCell (pure (), pure ())
+def blocking {α : Type} (act : M α) : M α := do
+  let (rel, acq) ← releaseHook.get
+  rel
+  try
+    let r ← act
+    let e ← lastErrno.get
+    acq
+    lastErrno.set e
+    return r
+  catch e => acq; throw e
+
+/-- System call that returns -1 on error, repeated when interrupted by a signal. -/
+partial def sys (name : String) (args : Array Arg) (file file2 : Value := .none) : M Int := do
+  let r ← blocking (c name args)
+  if int32 r == -1 then
+    if (← errno) == 4 then (← signalHook.get); return ← sys name args file file2
+    osErr file file2
+  return r
+def sys0 (name : String) (args : Array Arg) (file file2 : Value := .none) : M Value := do let _ ← sys name args file file2; return .none
+
+end LeanPython.VM.Ffi

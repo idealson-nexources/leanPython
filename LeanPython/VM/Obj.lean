@@ -130,6 +130,11 @@ initialize iterTypes : Std.HashMap String Value ← do
       "memory_iterator", "callable_iterator", "iterator", "coroutine_wrapper", "async_generator_asend", "async_generator_athrow", "anext_awaitable",
       "positions_iterator", "line_iterator"] do
     m := m.insert n (← newT n)
+  for n in ["accumulate", "batched", "chain", "combinations", "combinations_with_replacement", "compress", "count", "cycle", "dropwhile", "filterfalse",
+      "groupby", "_grouper", "islice", "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "_tee", "zip_longest"] do
+    m := m.insert n (← newT n "itertools")
+  for (n, md) in [("_deque_iterator", "_collections"), ("_deque_reverse_iterator", "_collections"), ("unpack_iterator", "_struct"), ("arrayiterator", "array"),
+      ("callable_iterator_", "builtins"), ("odict_iterator", "builtins")] do m := m.insert n (← newT n md)
   return m
 def iterT (k : String) : Value := iterTypes[k]?.getD objectT
 initialize mapT : Value ← pure (iterT "map")
@@ -496,7 +501,7 @@ def getattr? (v : Value) (name : String) : M (Option Value) := do
     let c ← typeOfM v
     let .cls cr := c | return none
     let cd ← rdCls cr
-    if cd.builtin then objAttr v name else
+    if cd.builtin && !cd.hasGetattribute then objAttr v name else
     let getter : M (Option Value) := do
       if cd.hasGetattribute then
         if let some g ← lookupMro c "__getattribute__" then return some (← call (← bind g v c) #[.str name])
@@ -876,7 +881,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]
     cd := { cd with hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
-                    hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
+                    seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
       layout := bd.layout
       cd := { cd with nslots := bd.nslots }

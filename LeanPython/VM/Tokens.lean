@@ -59,6 +59,7 @@ def keywords : Std.HashSet String := Std.HashSet.ofList ["False", "None", "True"
 /-- `unicodedata.lookup`, identifier classes and NFKC, provided by the Unicode tables. -/
 structure UniFns where
   lookup : String → Option String := fun _ => none
+  charName : Char → Option String := fun _ => none
   isStart : Char → Bool := fun c => c.toNat > 127
   isCont : Char → Bool := fun c => c.toNat > 127
   nfkc : String → String := id

@@ -1,5 +1,6 @@
 /- Exact conversions between numbers and text, using arbitrary-precision integers. -/
 import LeanPython.VM.Value
+import LeanPython.VM.Unicode
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -304,8 +305,7 @@ def hexPad (n w : Nat) : String := let s := natBase n 16; rep '0' (w - s.length)
 
 def isPrintable (c : Char) : Bool :=
   let n := c.toNat
-  !(n < 32 || n == 127 || (128 ≤ n && n ≤ 0xA0) || n == 0xAD || (0x2000 ≤ n && n ≤ 0x200F)
-    || (0x2028 ≤ n && n ≤ 0x202F) || (0x205F ≤ n && n ≤ 0x206F) || n == 0x3000 || n == 0xFEFF || (0xE000 ≤ n && n ≤ 0xF8FF))
+  if n < 127 then n ≥ 32 else Uni.printable n && !(0xF1800 ≤ n && n < 0xF2000)
 
 def escChar (q : Char) (ascii : Bool) (c : Char) : String :=
   if c == q || c == '\\' then "\\" ++ c.toString

@@ -1,5 +1,6 @@
 /- `str` and `bytes` methods, `%` formatting and `str.format`. -/
-import LeanPython.VM.Ops
+import LeanPython.VM.Codec
+import LeanPython.VM.Unicode
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -57,44 +58,47 @@ partial def countSub (s p : ByteArray) (i acc : Nat) : Nat :=
   | some k => countSub s p (k + p.size) (acc + 1)
   | none => acc
 
-/-- Paired-case letters outside ASCII: Latin-1, Latin Extended-A, Greek, Cyrillic. -/
-def upperC (c : Char) : String :=
-  let n := c.toNat
-  if n < 128 then c.toUpper.toString else
-  if n == 0xDF then "SS" else if n == 0xFF then "Ÿ" else if n == 0xB5 then "Μ" else
-  let m := if (0xE0 ≤ n && n ≤ 0xFE && n != 0xF7) || (0x3B1 ≤ n && n ≤ 0x3C9 && n != 0x3C2) || (0x430 ≤ n && n ≤ 0x44F) then n - 32
-    else if n == 0x3C2 then 0x3A3
-    else if 0x450 ≤ n && n ≤ 0x45F then n - 80
-    else if (0x100 ≤ n && n ≤ 0x137 && n != 0x131) || (0x14A ≤ n && n ≤ 0x177) || (0x460 ≤ n && n ≤ 0x4FF) then (if n % 2 == 1 then n - 1 else n)
-    else if (0x139 ≤ n && n ≤ 0x148) || (0x179 ≤ n && n ≤ 0x17E) then (if n % 2 == 0 then n - 1 else n)
-    else n
-  (Char.ofNat m).toString
+initialize Syn.uniFns.set {
+  lookup := fun s => Uni.lookup s false
+  charName := fun c => Uni.charName c.toNat
+  isStart := fun c => Uni.tIdStart.get.has c.toNat
+  isCont := fun c => Uni.tIdCont.get.has c.toNat
+  nfkc := fun (s : String) => if s.all (fun (c : Char) => decide (c.toNat < 128)) then s else String.ofList ((Uni.normalize true true (s.toList.toArray.map (·.toNat))).toList.map Char.ofNat) }
+
+def upperC (c : Char) : String := if c.toNat < 128 then c.toUpper.toString else Uni.mapCase Uni.tUpper.get c
+/-- Lower case of one character, when it is a single one. -/
 def lowerC (c : Char) : Char :=
-  let n := c.toNat
-  if n < 128 then c.toLower else
-  Char.ofNat <| if (0xC0 ≤ n && n ≤ 0xDE && n != 0xD7) || (0x391 ≤ n && n ≤ 0x3A9) || (0x410 ≤ n && n ≤ 0x42F) then n + 32
-    else if 0x400 ≤ n && n ≤ 0x40F then n + 80
-    else if n == 0x178 then 0xFF
-    else if (0x100 ≤ n && n ≤ 0x137 && n != 0x130) || (0x14A ≤ n && n ≤ 0x177) || (0x460 ≤ n && n ≤ 0x4FF) then (if n % 2 == 0 then n + 1 else n)
-    else if (0x139 ≤ n && n ≤ 0x148) || (0x179 ≤ n && n ≤ 0x17E) then (if n % 2 == 1 then n + 1 else n)
-    else n
-def isLowerC (c : Char) : Bool := if c.toNat < 128 then c.isLower else upperC c != c.toString
-def isUpperC (c : Char) : Bool := if c.toNat < 128 then c.isUpper else lowerC c != c
-def isAlphaC (c : Char) : Bool :=
-  let n := c.toNat
-  if n < 128 then c.isAlpha else
-  n == 0xAA || n == 0xB5 || n == 0xBA || (0xC0 ≤ n && n < 0x2B0 && n != 0xD7 && n != 0xF7) || (0x370 ≤ n && n < 0x2000 && n != 0x37E && n != 0x387)
-  || (0x2C00 ≤ n && n < 0x2E00) || (0x3041 ≤ n && n < 0xD7A4) || (0xF900 ≤ n && n < 0xFE00) || (0x10000 ≤ n && n < 0x1F000) || n ≥ 0x20000
+  if c.toNat < 128 then c.toLower else let s := Uni.mapCase Uni.tLower.get c; if s.length == 1 then s.front else c
+def isLowerC (c : Char) : Bool := if c.toNat < 128 then c.isLower else Uni.lowerP c.toNat
+def isUpperC (c : Char) : Bool := if c.toNat < 128 then c.isUpper else Uni.upperP c.toNat
+def isTitleC (c : Char) : Bool := c.toNat ≥ 128 && Uni.titleP c.toNat
+def isAlphaC (c : Char) : Bool := if c.toNat < 128 then c.isAlpha else Uni.alpha (ordC c)
 def isIdentS (s : String) : Bool :=
   match s.toList with
   | [] => false
-  | c :: r => (isAlphaC c || c == '_') && r.all fun c => isAlphaC c || c == '_' || c.isDigit
+  | c :: r => (if c.toNat < 128 then c.isAlpha || c == '_' else Uni.tIdStart.get.has c.toNat) &&
+    r.all fun c => if c.toNat < 128 then c.isAlphanum || c == '_' else Uni.tIdCont.get.has c.toNat
 
+/-- Lower case; a capital sigma at the end of a word has its own form. -/
+def lowerAt (cs : Array Char) (i : Nat) : String :=
+  let c := cs[i]!
+  if c.toNat < 128 then c.toLower.toString else
+  if c.toNat != 0x3A3 then Uni.mapCase Uni.tLower.get c else
+  let skip (c : Char) := Uni.tIgnorable.get.has c.toNat
+  let cased (c : Char) := Uni.tCased.get.has c.toNat
+  let before := ((cs.extract 0 i).toList.reverse.dropWhile skip).head?
+  let after := ((cs.extract (i + 1) cs.size).toList.dropWhile skip).head?
+  if before.any cased && !after.any cased then "\u03c2" else "\u03c3"
 def upperS (s : String) : String := if isAsciiS s then s.toUpper else s.foldl (fun a c => a ++ upperC c) ""
-def lowerS (s : String) : String := if isAsciiS s then s.toLower else s.map lowerC
+def lowerS (s : String) : String := if isAsciiS s then s.toLower else
+  let cs := s.toList.toArray
+  (List.range cs.size).foldl (fun a i => a ++ lowerAt cs i) ""
 
-def titleS (s : String) : String := (s.foldl (fun (a, prev) c =>
-  (if isAlphaC c then (if prev then a.push (lowerC c) else a ++ upperC c) else a.push c, isAlphaC c)) ("", false)).1
+def titleC (c : Char) : String := if c.toNat < 128 then c.toUpper.toString else Uni.mapCase Uni.tTitle.get c
+def isCasedC (c : Char) : Bool := if c.toNat < 128 then c.isAlpha else Uni.tCased.get.has c.toNat
+def titleS (s : String) : String :=
+  let cs := s.toList.toArray
+  ((List.range cs.size).foldl (fun (a, prev) i => ((if prev then a ++ lowerAt cs i else a ++ titleC cs[i]!), isCasedC cs[i]!)) ("", false)).1
 
 /-- Whitespace split with at most `m` cuts, from the left. -/
 partial def splitWs (l : List Char) (m : Option Nat) : List String :=
@@ -149,123 +153,6 @@ def padStr (s : String) (w : Nat) (fill : Char) (mode : Char) : String :=
 
 def latin1 (b : ByteArray) : String := b.data.foldl (fun s x => s.push (Char.ofNat x.toNat)) ""
 def unLatin1 (s : String) : ByteArray := s.foldl (fun b c => b.push c.toNat.toUInt8) .empty
-def normEnc (e : String) : String := (e.toLower.replace "_" "-").replace "latin1" "latin-1"
-
-def unicodeErr {α : Type} (kind enc : String) (obj : Value) (s e : Nat) (why msg : String) : M α := do
-  let x ← mkExc (excT kind) #[.str enc, obj, .int s, .int e, .str why]
-  if let .obj _ d _ := x then modDict d fun d => (((((d.setStr "encoding" (.str enc)).setStr "object" obj).setStr "start" (.int s)).setStr "end" (.int e)).setStr "reason" (.str why)).setStr "__msg__" (.str msg)
-  throw x
-
-def encodeS (s : String) (enc errors : String) : M ByteArray := do
-  match normEnc enc with
-  | "utf-8" | "utf8" => return s.toUTF8
-  | "ascii" | "us-ascii" => narrow 128 "ascii"
-  | "latin-1" | "iso-8859-1" => narrow 256 "latin-1"
-  | "utf-16-le" | "utf-16-be" | "utf-16" => do
-    let be := normEnc enc == "utf-16-be"
-    let unit (b : ByteArray) (n : Nat) := if be then (b.push (n / 256).toUInt8).push (n % 256).toUInt8 else (b.push (n % 256).toUInt8).push (n / 256).toUInt8
-    let start := if normEnc enc == "utf-16" then ByteArray.mk #[0xFF, 0xFE] else .empty
-    return s.foldl (fun b c => let n := c.toNat
-      if n < 0x10000 then unit b n else unit (unit b (0xD800 + (n - 0x10000) / 1024)) (0xDC00 + (n - 0x10000) % 1024)) start
-  | "unicode-escape" | "raw-unicode-escape" =>
-    return s.foldl (fun b c =>
-      if c == '\\' then b ++ "\\\\".toUTF8 else if c == '\'' || c == '"' then b.push c.toNat.toUInt8
-      else b ++ (((strRepr c.toString true).drop 1).dropEnd 1).toString.toUTF8) .empty
-  | _ => raise "LookupError" s!"unknown encoding: {enc}"
-where
-  narrow (lim : Nat) (nm : String) : M ByteArray := do
-    let mut b := ByteArray.empty
-    let mut i := 0
-    for c in s.toList do
-      if c.toNat < lim then b := b.push c.toNat.toUInt8
-      else match errors with
-        | "ignore" => pure ()
-        | "replace" => b := b.push 63
-        | "backslashreplace" => b := b ++ (((strRepr c.toString true).drop 1).dropEnd 1).toString.toUTF8
-        | _ => unicodeErr "UnicodeEncodeError" nm (.str s) i (i + 1) s!"ordinal not in range({lim})" (s!"'{nm}' codec can't encode character " ++
-            s!"{strRepr c.toString true} in position {i}: ordinal not in range({lim})")
-      i := i + 1
-    return b
-
-/-- Length of the valid UTF-8 sequence at `i`, or the reason it is invalid. -/
-def utf8At (b : ByteArray) (i : Nat) : Except String (Nat × Char) :=
-  let x := (b.get! i).toNat
-  let cont (k : Nat) := if i + k < b.size && (b.get! (i + k)).toNat / 64 == 2 then some ((b.get! (i + k)).toNat % 64) else none
-  let bad := if i + 1 ≥ b.size then Except.error "unexpected end of data" else .error "invalid continuation byte"
-  if x < 0x80 then .ok (1, Char.ofNat x)
-  else if x < 0xC2 || x > 0xF4 then .error "invalid start byte"
-  else if x < 0xE0 then match cont 1 with | some a => .ok (2, Char.ofNat ((x % 32) * 64 + a)) | none => bad
-  else if x < 0xF0 then match cont 1, cont 2 with
-    | some a, some c =>
-      let n := (x % 16) * 4096 + a * 64 + c
-      if n < 0x800 || (0xD800 ≤ n && n < 0xE000) then .error "invalid continuation byte" else .ok (3, Char.ofNat n)
-    | _, _ => if i + 2 ≥ b.size && (i + 1 ≥ b.size || (cont 1).isSome) then .error "unexpected end of data" else .error "invalid continuation byte"
-  else match cont 1, cont 2, cont 3 with
-    | some a, some c, some d =>
-      let n := (x % 8) * 262144 + a * 4096 + c * 64 + d
-      if n < 0x10000 || n > 0x10FFFF then .error "invalid continuation byte" else .ok (4, Char.ofNat n)
-    | _, _, _ => if i + 3 ≥ b.size then .error "unexpected end of data" else .error "invalid continuation byte"
-
-/-- Interpret backslash escapes. -/
-partial def unescape (cs : List Char) (out : String) : String :=
-  let num (n base : Nat) (cs : List Char) : String :=
-    let ds := (cs.take n).takeWhile fun c => (digitVal c).any (· < base)
-    unescape (cs.drop ds.length) (out.push (Char.ofNat (ds.foldl (fun a c => a * base + (digitVal c).getD 0) 0)))
-  match cs with
-  | [] => out
-  | '\\' :: c :: r => match c with
-    | 'n' => unescape r (out.push '\n') | 't' => unescape r (out.push '\t') | 'r' => unescape r (out.push '\r')
-    | 'a' => unescape r (out.push '\x07') | 'b' => unescape r (out.push '\x08') | 'f' => unescape r (out.push '\x0c')
-    | 'v' => unescape r (out.push '\x0b') | '\\' => unescape r (out.push '\\') | '\'' => unescape r (out.push '\'')
-    | '"' => unescape r (out.push '"') | '\n' => unescape r out
-    | 'x' => num 2 16 r | 'u' => num 4 16 r | 'U' => num 8 16 r
-    | c => if '0' ≤ c && c ≤ '7' then num 3 8 (c :: r) else unescape r ((out.push '\\').push c)
-  | c :: r => unescape r (out.push c)
-where
-  digitVal (c : Char) : Option Nat :=
-    if c.isDigit then some (c.toNat - 48) else
-      let l := c.toLower
-      if 'a' ≤ l && l ≤ 'f' then some (l.toNat - 87) else none
-
-def decodeB (b : ByteArray) (enc errors : String) : M String := do
-  match normEnc enc with
-  | "utf-8" | "utf8" | "utf-8-sig" =>
-    let b := if normEnc enc == "utf-8-sig" && b.size ≥ 3 && b.extract 0 3 == ⟨#[0xEF, 0xBB, 0xBF]⟩ then b.extract 3 b.size else b
-    if let some s := String.fromUTF8? b then return s
-    let mut s := ""
-    let mut i := 0
-    while i < b.size do
-      match utf8At b i with
-      | .ok (n, c) => s := s.push c; i := i + n
-      | .error why => s := s ++ (← bad "utf-8" i why); i := i + 1
-    return s
-  | "ascii" | "us-ascii" =>
-    let mut s := ""
-    for h : i in [0:b.size] do
-      if b[i] < 128 then s := s.push (Char.ofNat b[i].toNat) else s := s ++ (← bad "ascii" i "ordinal not in range(128)")
-    return s
-  | "latin-1" | "iso-8859-1" => return latin1 b
-  | "utf-16-le" | "utf-16-be" | "utf-16" => do
-    let be := normEnc enc == "utf-16-be"
-    let u (i : Nat) := let x := (b.get! i).toNat; let y := (b.get! (i + 1)).toNat; if be then x * 256 + y else y * 256 + x
-    let mut s := ""
-    let mut i := if normEnc enc == "utf-16" && b.size ≥ 2 && b.get! 0 == 0xFF then 2 else 0
-    while i + 1 < b.size do
-      let n := u i
-      if 0xD800 ≤ n && n < 0xDC00 && i + 3 < b.size then s := s.push (Char.ofNat (0x10000 + (n - 0xD800) * 1024 + (u (i + 2) - 0xDC00))); i := i + 4
-      else s := s.push (Char.ofNat n); i := i + 2
-    return s
-  | "unicode-escape" => return unescape (latin1 b).toList ""
-  | _ => raise "LookupError" s!"unknown encoding: {enc}"
-where
-  bad (nm : String) (i : Nat) (why : String) : M String := do
-    match errors with
-    | "ignore" => return ""
-    | "replace" => return "\uFFFD"
-    | "backslashreplace" => return "\\x" ++ hexPad (b.get! i).toNat 2
-    | _ => unicodeErr "UnicodeDecodeError" nm (.bytes b) i (i + 1) why (
-        s!"'{nm}' codec can't decode byte 0x{hexPad (b.get! i).toNat 2} in position {i}: {why}")
-
 -- ============================================================
 -- Formatting
 -- ============================================================
@@ -461,25 +348,30 @@ def initStr : BaseIO Unit := do
   let conv (n : String) (f : String → String) := regN strT n 0 0 fun a => return .str (f (← selfS a))
   conv "upper" upperS
   conv "lower" lowerS
-  conv "casefold" fun s => (lowerS s).replace "ß" "ss"
+  conv "casefold" fun s => s.foldl (fun a c => if c.toNat < 128 then a.push c.toLower else a ++ Uni.mapCase Uni.tFold.get c) ""
   conv "title" titleS
-  conv "capitalize" fun s => match s.toList with | [] => "" | c :: r => titleS c.toString ++ lowerS (String.ofList r)
-  conv "swapcase" fun s => s.foldl (fun a c => if isLowerC c then a ++ upperC c else a.push (lowerC c)) ""
+  conv "capitalize" fun s => match s.toList with | [] => "" | c :: _ => let cs := s.toList.toArray; titleC c ++ ((List.range (cs.size - 1)).foldl (fun a i => a ++ lowerAt cs (i + 1)) "")
+  conv "swapcase" fun s => let cs := s.toList.toArray; (List.range cs.size).foldl (fun a i => let c := cs[i]!; if isUpperC c then a ++ lowerAt cs i else if isLowerC c then a ++ upperC c else a.push c) ""
   let test (n : String) (p : Char → Bool) := regN strT n 0 0 fun a => do let s ← selfS a; return .bool (!s.isEmpty && s.all p)
-  let isDig (c : Char) : Bool := c.isDigit || (0x660 ≤ c.toNat && c.toNat ≤ 0x669) || (0xFF10 ≤ c.toNat && c.toNat ≤ 0xFF19)
-  let sup (c : Char) : Bool := [0xB2, 0xB3, 0xB9].contains c.toNat || (0x2070 ≤ c.toNat && c.toNat ≤ 0x2089)
+  let isDig (c : Char) : Bool := c.isDigit || (c.toNat ≥ 128 && Uni.decimalP c.toNat)
+  let isDigit' (c : Char) : Bool := c.isDigit || (c.toNat ≥ 128 && Uni.digitP c.toNat)
+  let isNum (c : Char) : Bool := c.isDigit || (c.toNat ≥ 128 && Uni.numericP c.toNat)
   test "isalpha" isAlphaC
   test "isdecimal" isDig
-  test "isdigit" fun c => isDig c || sup c
-  test "isnumeric" fun c => isDig c || sup c || (0xBC ≤ c.toNat && c.toNat ≤ 0xBE) || (0x2150 ≤ c.toNat && c.toNat < 0x2190)
-  test "isalnum" fun c => isAlphaC c || isDig c || sup c
+  test "isdigit" isDigit'
+  test "isnumeric" isNum
+  test "isalnum" fun c => isAlphaC c || isDig c || isDigit' c || isNum c
   test "isspace" isSpace
   regN strT "isascii" 0 0 fun a => return .bool ((← selfS a).toList.all fun c => c.toNat < 128)
   regN strT "isprintable" 0 0 fun a => return .bool ((← selfS a).all isPrintable)
   regN strT "isidentifier" 0 0 fun a => return .bool (isIdentS (← selfS a))
-  regN strT "islower" 0 0 fun a => do let s ← selfS a; return .bool (s.any isLowerC && !s.any isUpperC)
-  regN strT "isupper" 0 0 fun a => do let s ← selfS a; return .bool (s.any isUpperC && !s.any isLowerC)
-  regN strT "istitle" 0 0 fun a => do let s ← selfS a; return .bool (s.any isAlphaC && titleS s == s)
+  regN strT "islower" 0 0 fun a => do let s ← selfS a; return .bool (s.any isLowerC && !s.any fun c => isUpperC c || isTitleC c)
+  regN strT "isupper" 0 0 fun a => do let s ← selfS a; return .bool (s.any isUpperC && !s.any fun c => isLowerC c || isTitleC c)
+  regN strT "istitle" 0 0 fun a => do
+    let s ← selfS a
+    let (ok, some_, _) := s.foldl (fun (ok, any, prev) c =>
+      if isUpperC c || isTitleC c then (ok && !prev, true, true) else if isLowerC c then (ok && prev, true, true) else (ok, any, false)) (true, false, false)
+    return .bool (ok && some_)
   for (n, right) in [("find", false), ("rfind", true), ("index", false), ("rindex", true)] do
     regN strT n 1 3 fun a => do
       let s ← selfS a

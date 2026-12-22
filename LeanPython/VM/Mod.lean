@@ -1,0 +1,188 @@
+/- Helpers for writing library modules natively. -/
+import LeanPython.VM.Builtins
+set_option autoImplicit false
+
+namespace LeanPython.VM
+
+/-- Parameters of a native function: names, whether each is required, how many are positional-only and positional. -/
+structure Sig where
+  names : Array String := #[]
+  req : Array Bool := #[]
+  posonly : Nat := 0
+  npos : Nat := 0
+deriving Inhabited
+
+/-- `"a, b=, /, c=, *, d="`: `=` marks optional parameters. -/
+def parseSig (s : String) : Sig := Id.run do
+  let mut r : Sig := {}
+  let mut star := false
+  for p in s.splitOn "," do
+    let p := p.trimAscii.toString
+    if p.isEmpty then continue
+    if p == "/" then r := { r with posonly := r.names.size }
+    else if p == "*" then r := { r with npos := r.names.size }; star := true
+    else
+      let o := p.endsWith "="
+      r := { r with names := r.names.push (if o then (p.dropEnd 1).toString else p), req := r.req.push !o }
+  if !star then r := { r with npos := r.names.size }
+  return r
+
+def pl (n : Nat) : String := if n == 1 then "" else "s"
+
+/-- Arguments in the order of the parameters, `unbound` when not given. `qual` names the function in the errors raised for
+functions without keywords. -/
+def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array Value) := do
+  let n := g.names.size
+  if kw.isEmpty && a.size == n && g.npos == n then return a
+  let minPos := (g.req.extract 0 g.npos).foldl (fun k b => if b then k + 1 else k) 0
+  if g.posonly == n then
+    if !kw.isEmpty then typeError s!"{qual}() takes no keyword arguments"
+    if a.size < minPos || a.size > n then
+      if n == 0 then typeError s!"{qual}() takes no arguments ({a.size} given)"
+      if n == 1 && minPos == 1 then typeError s!"{qual}() takes exactly one argument ({a.size} given)"
+      let k := if a.size < minPos then minPos else n
+      typeError s!"{fn} expected {if minPos == n then "" else if a.size < minPos then "at least " else "at most "}{k} argument{pl k}, got {a.size}"
+    return a ++ Array.replicate (n - a.size) .unbound
+  if a.size + kw.size > n then
+    typeError s!"{fn}() takes at most {n} {if a.isEmpty then "keyword " else ""}argument{pl n} ({a.size + kw.size} given)"
+  if a.size > g.npos then
+    if g.npos == 0 then typeError s!"{fn}() takes no positional arguments"
+    typeError s!"{fn}() takes {if minPos < n then "at most" else "exactly"} {g.npos} positional argument{pl g.npos} ({a.size} given)"
+  let minOnly := (g.req.extract 0 g.posonly).foldl (fun k b => if b then k + 1 else k) 0
+  if a.size < minOnly then
+    typeError s!"{fn}() takes {if minOnly < g.npos then "at least" else "exactly"} {minOnly} positional argument{pl minOnly} ({a.size} given)"
+  let mut r := a ++ Array.replicate (n - a.size) .unbound
+  for (k, v) in kw do
+    match (g.names.extract g.posonly n).idxOf? k with
+    | some i =>
+      let i := i + g.posonly
+      if i < a.size then typeError s!"argument for {fn}() given by name ('{k}') and position ({i + 1})"
+      r := r.set! i v
+    | none => typeError s!"'{k}' is an invalid keyword argument for {fn}()"
+  for i in [0:n] do
+    if g.req[i]! && (r[i]! matches .unbound) then typeError s!"{fn}() missing required argument '{g.names[i]!}' (pos {i + 1})"
+  return r
+
+/-- Function of a module, described by a signature (see `parseSig`). -/
+def fnS (module name sig : String) (f : Array Value → M Value) : BaseIO (String × Value) := do
+  let g := Thunk.mk fun _ => parseSig sig
+  return (name, .bi name 0 (← mkU ({ fn := fun a kw => do f (← bindSig name (if module == "builtins" then name else module ++ "." ++ name) g.get a kw), owner := .str module } : NFn)))
+
+/-- Method; the arguments follow `self`. -/
+def regS (c : Value) (name sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
+  let g := Thunk.mk fun _ => parseSig sig
+  let cn ← clsName c
+  reg c name fun a kw => do f a[0]! (← bindSig name s!"{cn}.{name}" g.get (a.extract 1 a.size) kw)
+def regSClass (c : Value) (name sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
+  let g := Thunk.mk fun _ => parseSig sig
+  let cn ← clsName c
+  regClass c name fun a kw => do f a[0]! (← bindSig name s!"{cn}.{name}" g.get (a.extract 1 a.size) kw)
+def regSStatic (c : Value) (name sig : String) (f : Array Value → M Value) : BaseIO Unit := do
+  let g := Thunk.mk fun _ => parseSig sig
+  let cn ← clsName c
+  regStatic c name fun a kw => do f (← bindSig name s!"{cn}.{name}" g.get a kw)
+/-- Constructor: `f cls args`. -/
+def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
+  let g := Thunk.mk fun _ => parseSig sig
+  let cn ← clsName c
+  regStatic c "__new__" fun a kw => do
+    if a.isEmpty then typeError s!"{cn}.__new__(): not enough arguments"
+    if !(a[0]! matches .cls _) then typeError s!"{cn}.__new__(X): X is not a type object ({← typeName a[0]!})"
+    if !(← isSubclassRaw a[0]! c) then typeError s!"{cn}.__new__({← clsName a[0]!}): {← clsName a[0]!} is not a subtype of {cn}"
+    -- subclasses with their own `__init__` may take other arguments
+    let own ← lookupMro a[0]! "__init__"
+    let foreign ← if isCls a[0]! c then pure false else match own with | some (.func _) => pure true | _ => pure false
+    let args := a.extract 1 a.size
+    let gs := g.get
+    if foreign then f a[0]! (← bindSig cn cn gs (args.extract 0 gs.npos) (kw.filter fun (k, _) => gs.names.contains k))
+    else f a[0]! (← bindSig cn cn gs args kw)
+
+/-- Class of a library module. -/
+def mkCls (module name : String) (base : Value := objectT) (dict weak final : Bool := false) : BaseIO Value := do
+  let t ← mkType name (some base) module
+  if let .cls r := t then modCls r fun d => { d with hasDict := d.hasDict || dict, hasWeak := d.hasWeak || weak, final }
+  return t
+/-- Exception class of a library module. -/
+def mkExcClass (name module : String) (base : Value) : BaseIO Value := mkCls module name base (dict := true) (weak := true)
+def setFlags (t : Value) (dict weak final : Bool := false) : BaseIO Unit := do
+  if let .cls r := t then modCls r fun d => { d with hasDict := d.hasDict || dict, hasWeak := d.hasWeak || weak, final := d.final || final }
+
+/-- Native state of an instance. -/
+def payload (α : Type) [Nonempty α] (v : Value) : M (Cell α) := do
+  match v.prim with | .opq u => return u.ref α | _ => typeError s!"uninitialized '{← typeName v}' object"
+def mkInst {α : Type} (c : Value) (a : α) : BaseIO Value := do newObj c (.opq (← mkU a))
+
+def dUnb (v d : Value) : Value := if v matches .unbound then d else v
+def optInt (v : Value) (d : Int) : M Int := do match v with | .unbound | .none => return d | v => index v
+/-- Boolean option. -/
+def optBool (v : Value) (d : Bool) : M Bool := do if v matches .unbound then return d else truthy v
+
+/-- Index limited to a C `Py_ssize_t`. -/
+def ssize (v : Value) : M Int := do
+  let n ← index v
+  if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName v}' into an index-sized integer"
+  return n
+def cInt (v : Value) : M Int := do
+  let n ← index v
+  if n > 0x7FFFFFFF then raise "OverflowError" "signed integer is greater than maximum"
+  if n < -0x80000000 then raise "OverflowError" "signed integer is less than minimum"
+  return n
+
+/-- Modules implemented in Lean: `defMod "name" contents`. -/
+def defMod (name : String) (init : BaseIO (List (String × Value))) : BaseIO Unit := do
+  natives.modify (·.insert name (do return Dict.ofStrs (← init)))
+
+-- ============================================================
+-- Struct sequences (`os.stat_result`, `time.struct_time`…)
+-- ============================================================
+
+/-- Class of tuples with named items; the first `visible` ones are the items of the tuple. -/
+def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (unnamed : Nat := 0) (noNew : Bool := false) : BaseIO Value := do
+  let t ← mkType name (some tupleT) module
+  if let .cls r := t then modCls r fun d => { d with final := true }
+  let n := fields.length
+  regV t "n_fields" (.int n)
+  regV t "n_sequence_fields" (.int visible)
+  regV t "n_unnamed_fields" (.int unnamed)
+  let named := fields.filter (!·.startsWith "$")
+  regV t "__match_args__" (.tuple (((fields.take visible).filter (!·.startsWith "$")).toArray.map .str))
+  let get (v : Value) (i : Nat) : M Value := do
+    match v with
+    | .obj _ d (.tuple a) => if i < visible then return a[i]?.getD .none else return (← rdDict d).slots[i - visible]?.getD .none
+    | _ => return .none
+  for (f, i) in fields.zipIdx do
+    if !f.startsWith "$" then regGet t f (fun v => get v i) none true
+  regStatic t "__new__" fun a kw => do
+    if noNew then typeError s!"cannot create '{if module == "builtins" then "" else module ++ "."}{name}' instances"
+    let q := s!"{module}.{name}"
+    let s := argOr a kw 1 "sequence" .unbound
+    if s matches .unbound then typeError s!"{name}() missing required argument 'sequence' (pos 1)"
+    let xs ← try toArr s catch e => if ← isExc e "TypeError" then typeError "constructor requires a sequence" else throw e
+    if n == visible then
+      if xs.size != n then typeError s!"{q}() takes a {n}-sequence ({xs.size}-sequence given)"
+    else if xs.size < visible then typeError s!"{q}() takes an at least {visible}-sequence ({xs.size}-sequence given)"
+    else if xs.size > n then typeError s!"{q}() takes an at most {n}-sequence ({xs.size}-sequence given)"
+    let mut hidden := xs.extract visible xs.size
+    let extra := argOr a kw 2 "dict" .none
+    for f in (fields.drop (visible + hidden.size)) do
+      hidden := hidden.push (← match extra.prim with
+        | .dict r => do pure (((← rdDict r).getStr? f).getD .none)
+        | .none => pure .none
+        | _ => typeError s!"{q}() takes a dict as second arg, if any")
+    return .obj t (← mkU { Dict.empty with slots := hidden }) (.tuple (xs.extract 0 visible))
+  reg t "__repr__" fun a _ => do
+    let mut out := #[]
+    for (f, i) in (fields.take visible).zipIdx do
+      out := out.push s!"{if f.startsWith "$" then "?" else f}={← reprV (← get a[0]! i)}"
+    return .str s!"{if module == "builtins" then "" else module ++ "."}{name}({", ".intercalate out.toList})"
+  reg t "__reduce__" fun a _ => do
+    let mut d := Dict.empty
+    for (f, i) in fields.zipIdx do if i ≥ visible then d := d.setStr f (← get a[0]! i)
+    return .tuple #[t, .tuple #[a[0]!.prim, ← mkDict d]]
+  let _ := named
+  return t
+/-- Instance of a struct sequence class with `visible` items. -/
+def structSeq (t : Value) (visible : Nat) (xs : Array Value) : BaseIO Value := do
+  return .obj t (← mkU { Dict.empty with slots := xs.extract visible xs.size }) (.tuple (xs.extract 0 visible))
+
+end LeanPython.VM
