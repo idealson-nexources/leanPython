@@ -656,7 +656,10 @@ def initSmall : BaseIO Unit := do
         if s.isEmpty then return .int 0
         return .int ((← liveObjects).filter fun v => s.contains (idOf v)).size,
       ← f "is_tracked" "obj, /" fun a => do
-        if let .cls r := a[0]! then return .bool !(← rdCls r).builtin
+        if let .cls r := a[0]! then do
+          -- types that C code makes when its module is loaded are tracked, those that are static are not
+          let d ← rdCls r
+          return .bool (!d.builtin || !["builtins", "types", "datetime", "decimal", "weakref", "contextvars"].contains d.module && d.name != "OrderedDict")
         if let .obj c _ .unbound := a[0]! then if c.is objectT then return .bool false
         return .bool !(a[0]! matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. | .tuple #[]),
       ← f "is_finalized" "obj, /" fun a => do

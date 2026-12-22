@@ -3263,6 +3263,7 @@ def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × B
   let base := (if dir.isEmpty then "." else dir) ++ "/" ++ last
   if ← isFile (base ++ "/__init__.py") then return some (base ++ "/__init__.py", true)
   if ← isFile (base ++ ".py") then return some (base ++ ".py", false)
+  if namespaces then if ← isFile (base ++ ".pyc") <||> isFile (base ++ "/__init__.pyc") then return some ("?", false)
   if namespaces && (← (System.FilePath.mk base).isDir) then return some ("", true)
   return none
 
@@ -3359,6 +3360,10 @@ partial def importModule (name : String) : M Value := do
     let .str dir := dir | continue
     match ← fileIn dir name true with
     | some ("", _) => spaces := spaces.push ((if dir.isEmpty then cwd else dir) ++ "/" ++ parts.getLast!)
+    | some ("?", _) =>
+      -- compiled files are for `importlib`
+      (← warmHook.get)
+      return ← importModule name
     | some r => found := some (dir, r); break
     | none => pure ()
   let m ← match found with

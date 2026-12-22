@@ -63,6 +63,7 @@ def start (path : Array String) : M Unit := do
   reset
   initSys path
   if (← config.get).devMode then devCheck.set (some checkNames)
+  warnDefaultEnc.set (← config.get).warnEncoding
   initStreams
   modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
   let cf ← config.get
@@ -291,6 +292,30 @@ where
     let b ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => return none
     return String.fromUTF8? (b.extract 0 ((b.data.findIdx? (· == 0)).getD b.size))
 
+/-- Settings of a `._pth` file next to the executable: they replace the search path, the environment and `site`. -/
+def withPth (cf : Config) : IO Config := do
+  let real := (← IO.appPath).toString
+  for exe in [← launchPath real, real] do
+    let some text ← (do
+      match ← (IO.FS.readBinFile (exe ++ "._pth")).toBaseIO with
+      | .ok b => return some (String.fromUTF8? b |>.getD (fsDecode b))
+      | .error _ => return none : BaseIO (Option String)) | continue
+    let dir := ((System.FilePath.mk exe).parent.map (·.toString)).getD "/"
+    let mut paths := #[]
+    let mut site := false
+    for l in text.splitOn "\n" do
+      let l := ((l.splitOn "#").headD "").trimAscii.toString
+      if l.isEmpty then continue
+      if l == "import site" then site := true
+      else if l.startsWith "import " then IO.eprintln "unsupported 'import' line in ._pth file"
+      else
+        let p := if l.startsWith "/" then l else dir ++ "/" ++ l
+        let parts := (p.splitOn "/").foldl (fun (out : Array String) x =>
+          if x.isEmpty || x == "." then out else if x == ".." then out.pop else out.push x) #[]
+        paths := paths.push ("/" ++ "/".intercalate parts.toList)
+    return { cf with isolated := true, ignoreEnv := true, noUserSite := true, safePath := true, noSite := !site, paths := some paths }
+  return cf
+
 /-- Run what the command line asks for. -/
 def runProgram (p : Program) (cf : Config) : IO UInt32 := do
   -- modules are not always initialized by the thread that runs the program
@@ -322,7 +347,8 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
       | _ => pure none
     else path0 p cf
   let r ← runToEnd do
-    start (extra ++ (← libPath))
+    let paths ← match cf.paths with | some p => pure p | none => do pure (extra ++ (← libPath))
+    start paths
     if let some d := p0 then
       if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str d] ++ a
     let body : M Unit := do

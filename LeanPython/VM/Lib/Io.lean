@@ -68,7 +68,14 @@ def readAll (v : Value) : M Value := do
     out := out ++ b
   return .bytes out
 
+/-- Thread that runs (a copy of `curThread`, which is not known here), and number of forks this process comes from. -/
+initialize ioThread : Cell Nat ← mkCell 0
+initialize ioForks : Cell Nat ← mkCell 0
+def ioMe : BaseIO Nat := do return (← ioForks.get) <<< 48 + ((← ioThread.get) &&& 0xFFFFFFFFFFFF) + 1
+
 def initIOBase : BaseIO Unit := do
+  afterForkChild.modify fun old => do old; ioForks.modify (· + 1)
+  regV ioBaseT "__dict__" (← ((← dictDescr.get) ioBaseT).1)
   let t := ioBaseT
   let un (c : Value) (n sig msg : String) : BaseIO Unit := regS c n sig fun _ _ => unsup msg
   un t "seek" "offset, whence=, /" "seek"
@@ -856,6 +863,8 @@ def initStringIO : BaseIO Unit := do
 -- ============================================================
 
 structure BufSt where
+  /-- What works on it (`ioMe`), 0 when it is free. -/
+  owner : Nat := 0
   raw : Value := .none
   size : Nat := 8192
   rbuf : ByteArray := .empty
@@ -875,6 +884,18 @@ def bufSt (v : Value) : M (Cell BufSt × BufSt) := do
 def isRawFile (v : Value) : Bool := isCls (typeOf v) fileIOT
 def rawClosed (raw : Value) : M Bool := do
   if isRawFile raw then return (← (← fileSt raw).get).fd < 0 else isClosed raw
+/-- Run `x` alone on a buffered stream: raw streams let other threads, or signal handlers, run. -/
+def bufLock {α : Type} (v : Value) (x : M α) : M α := do
+  let c ← payload BufSt v
+  let me ← ioMe
+  if (← c.get).owner != 0 then
+    if (← c.get).owner == me then raise "RuntimeError" s!"reentrant call inside {← reprV v}"
+    -- the other thread may not exist in this process, or never run again
+    while (← c.get).owner != 0 && (← c.get).owner >>> 48 == me >>> 48 && !(← finalizing.get) do discard <| blocking (Ffi.c "usleep" #[.i 200])
+  c.modify ({ · with owner := me })
+  let r ← x.toBaseIO
+  c.modify ({ · with owner := 0 })
+  match r with | .ok r => return r | .error e => throw e
 def bufOpen (v : Value) (what : String) : M (Cell BufSt × BufSt) := do
   let (c, s) ← bufSt v
   if ← rawClosed s.raw then valueError s!"{what} of closed file"
@@ -900,7 +921,10 @@ def rawRead (raw : Value) (n : Nat) : M (Option ByteArray) := do
   match ← callMeth raw "readinto" #[← viewNew (← viewOn (.bytearray r) r)] with
   | .none => return none
   | k =>
-    let some i ← index? k | raise "OSError" "raw readinto() failed"
+    let i ← try index k catch e =>
+      let x ← mkExc (excT "OSError") #[.str "raw readinto() failed"]
+      setattr x "__cause__" e
+      throw x
     if i < 0 || i > n then raise "OSError" s!"raw readinto() returned invalid length {i} (should have been between 0 and {n})"
     return some ((← (r.ref ByteArray).get).extract 0 i.toNat)
 def rawWrite (raw : Value) (b : ByteArray) : M (Option Nat) := do
@@ -923,7 +947,10 @@ partial def bufFlushW (c : Cell BufSt) : M Unit := do
   | none => blockErr 0
   | some n =>
     c.modify fun s => { s with wbuf := if n == s.wbuf.size then .empty else s.wbuf.extract n s.wbuf.size }
-    if n < s.wbuf.size then bufFlushW c
+    if n < s.wbuf.size then
+      -- a signal may have cut it short
+      (← signalHook.get)
+      bufFlushW c
 /-- Drop unread data, putting the raw stream where the reader is. -/
 def bufRewind (c : Cell BufSt) : M Unit := do
   let s ← c.get
@@ -958,7 +985,9 @@ def bufWrite (c : Cell BufSt) (b : ByteArray) : M Unit := do
     | none =>
       c.modify ({ · with wbuf := b.extract o (o + s.size) })
       blockErr (o + s.size)
-    | some n => o := o + n
+    | some n =>
+      if n < b.size - o then (← signalHook.get)
+      o := o + n
   c.modify ({ · with wbuf := b.extract o b.size })
 
 /-- Refill the empty read buffer; `none` when it would block. -/
@@ -1061,6 +1090,7 @@ def initBuffered : BaseIO Unit := do
       if w then checkCan a[0]! "writable"
       let n ← match a[1]! with | .unbound => pure (8192 : Int) | x => ssize x
       if n ≤ 0 then valueError "buffer size must be strictly positive"
+      if n ≥ 2 ^ 46 then raise "MemoryError" ""
       c.set { raw := a[0]!, size := n.toNat, readable := r, writable := w, ok := true }
       try discard <| rawTell a[0]! catch e => if ← isExc e "Exception" then pure () else throw e
       return .none
@@ -1082,14 +1112,14 @@ def initBuffered : BaseIO Unit := do
       let (c, s) ← bufSt v
       if r && !w then return ← callMeth s.raw "flush" #[]
       if ← rawClosed s.raw then valueError "flush of closed file"
-      bufFlushAll c
+      bufLock v (bufFlushAll c)
       return .none
     regS t "close" "" fun v _ => do
       let (_, s) ← bufSt v
       if ← rawClosed s.raw then return .none
       if ← isFinalizing v then if let some f ← tryAttr s.raw "_dealloc_warn" then try discard <| call f #[v] catch _ => pure ()
       let e1 ← (do discard <| callMeth v "flush" #[] : M Unit).toBaseIO
-      let e2 ← (do discard <| callMeth s.raw "close" #[] : M Unit).toBaseIO
+      let e2 ← (do bufLock v (do discard <| callMeth s.raw "close" #[]) : M Unit).toBaseIO
       (← payload BufSt v).modify ({ · with rbuf := .empty, rpos := 0, wbuf := .empty })
       match e1, e2 with
       | .ok _, .ok _ => return .none
@@ -1108,7 +1138,7 @@ def initBuffered : BaseIO Unit := do
       let p ← rawTell s.raw
       let q := p - (s.rbuf.size - s.rpos : Nat) + s.wbuf.size
       return .int (max 0 q)
-    regS t "seek" "target, whence=, /" fun v a => do
+    regS t "seek" "target, whence=, /" fun v a => bufLock v do
       let wh ← optInt a[1]! 0
       if ![0, 1, 2, 3, 4].contains wh then valueError s!"whence value {wh} unsupported"
       let (c, s) ← bufOpen v "seek"
@@ -1128,7 +1158,7 @@ def initBuffered : BaseIO Unit := do
       let n ← rawSeek s.raw target wh
       c.modify ({ · with rbuf := .empty, rpos := 0 })
       return .int n
-    regS t "truncate" "pos=, /" fun v a => do
+    regS t "truncate" "pos=, /" fun v a => bufLock v do
       let (c, s) ← bufOpen v "truncate"
       if !s.writable then unsup "truncate"
       bufFlushAll c
@@ -1148,12 +1178,12 @@ def initBuffered : BaseIO Unit := do
         let n ← sizeArg a[0]!
         if n < -1 then valueError "read length must be non-negative or -1"
         let (c, _) ← bufOpen v "read"
-        if n < 0 then bufReadAll c else bufReadN c n.toNat
+        bufLock v (if n < 0 then bufReadAll c else bufReadN c n.toNat)
       regS t "read1" "size=, /" fun v a => do
         let n ← sizeArg a[0]!
         let (c, _) ← bufOpen v "read"
-        return .bytes (← bufRead1 c n)
-      regS t "peek" "size=, /" fun v _ => do
+        return .bytes (← bufLock v (bufRead1 c n))
+      regS t "peek" "size=, /" fun v _ => bufLock v do
         let (c, s) ← bufOpen v "peek"
         if s.writable then bufFlushW c
         let s ← c.get
@@ -1164,11 +1194,11 @@ def initBuffered : BaseIO Unit := do
       regS t "readline" "size=, /" fun v a => do
         let n ← sizeArg a[0]!
         let (c, _) ← bufOpen v "readline"
-        return .bytes (← bufReadLine c n)
+        return .bytes (← bufLock v (bufReadLine c n))
       regS t "__next__" "" fun v _ => do
         if isCls (typeOf v) t then
           let (c, _) ← bufOpen v "readline"
-          let l ← bufReadLine c (-1)
+          let l ← bufLock v (bufReadLine c (-1))
           if l.size == 0 then stopIter .none else return .bytes l
         let l ← callMeth v "readline" #[]
         let .bytes b := l.prim | raise "OSError" s!"readline() should have returned a bytes object, not '{← typeName l}'"
@@ -1179,24 +1209,33 @@ def initBuffered : BaseIO Unit := do
           let (c, s) ← bufOpen v n
           if m.nbytes == 0 then return .int 0
           if once then
-            let have_ := s.rbuf.size - s.rpos
-            let b ← if have_ > 0 then bufTake c (min have_ m.nbytes) else do
+            let r ← bufLock v do
+              let head ← bufTake c m.nbytes
+              if head.size == m.nbytes then return some head
               if s.writable then bufFlushW c
               c.modify ({ · with rbuf := .empty, rpos := 0 })
-              if m.nbytes ≥ s.size then pure ((← rawRead s.raw m.nbytes).getD .empty) else
+              let left := m.nbytes - head.size
+              -- one read at most, and none into the buffer when there is something to return
+              if left > s.size then
+                match ← rawRead s.raw left with
+                | none => return if head.size == 0 then none else some head
+                | some b => return some (head ++ b)
+              if head.size > 0 then return some head
               match ← bufFill c with
-              | none => return .none
-              | some k => bufTake c (min k m.nbytes)
+              | none => return none
+              | some k => return some (← bufTake c (min k left))
+            let some b := r | return .none
             m.write b
             return .int b.size
-          match ← bufReadN c m.nbytes with
+          match ← bufLock v (bufReadN c m.nbytes) with
           | .bytes b => m.write b; return .int b.size
           | v => return v
     if w then
       regS t "write" "buffer, /" fun v a => do
         let b ← (← needBuf a[0]!).bytes
-        let (c, _) ← bufOpen' v
-        bufWrite c b
+        bufLock v do
+          let (c, _) ← bufOpen' v
+          bufWrite c b
         return .int b.size
   -- a pair of streams
   let t := bufPairT
@@ -1214,8 +1253,14 @@ def initBuffered : BaseIO Unit := do
     reg t m fun a kw => do callMeth (← part a[0]! i) m (a.extract 1 a.size) kw
   regS t "close" "" fun v _ => do
     let e ← (do discard <| callMeth (← part v 1) "close" #[] : M Unit).toBaseIO
-    discard <| callMeth (← part v 0) "close" #[]
-    match e with | .ok _ => return .none | .error e => throw e
+    let e2 ← (do discard <| callMeth (← part v 0) "close" #[] : M Unit).toBaseIO
+    match e, e2 with
+    | .ok _, .ok _ => return .none
+    | .error e, .ok _ => throw e
+    | .ok _, .error e => throw e
+    | .error e, .error f =>
+      if (← excField f "__context__") matches .none then if let .exc x := f.prim then modExc x ({ · with context := e })
+      throw f
   regS t "isatty" "" fun v _ => do
     let r ← callMeth (← part v 1) "isatty" #[]
     if ← truthy r then return r else callMeth (← part v 0) "isatty" #[]
@@ -1280,8 +1325,9 @@ def textFlushW (c : Cell TextSt) : M Unit := do
   c.modify ({ · with pending := .empty })
   if isCls (typeOf s.buffer) bufWriterT then
     let (b, st) ← bufSt s.buffer
-    if ← rawClosed st.raw then valueError "write to closed file"
-    bufWrite b s.pending
+    bufLock s.buffer do
+      if ← rawClosed st.raw then valueError "write to closed file"
+      bufWrite b s.pending
   else discard <| callMeth s.buffer "write" #[.bytes s.pending]
 
 def textWrite (v : Value) (t : String) : M Unit := do
@@ -1299,12 +1345,14 @@ def textWrite (v : Value) (t : String) : M Unit := do
         let r ← callMeth e "encode" #[.str t']
         match r.prim with | .bytes b => pure b | _ => typeError s!"encoder should return a bytes object, not '{← typeName r}'"
       | none => unsup "not writable"
+  -- writing may add to what is pending
+  if b.size ≥ s.chunk then while (← c.get).pending.size > 0 do textFlushW c
   if (← c.get).pending.size > 0 && (← c.get).pending.size + b.size > s.chunk then textFlushW c
   c.modify fun s => { s with pending := if s.pending.size == 0 then b else s.pending ++ b }
   if (← c.get).pending.size ≥ s.chunk || flush || s.writeThrough then textFlushW c
   if flush then
-    if isCls (typeOf s.buffer) bufWriterT then bufFlushAll (← bufSt s.buffer).1 else discard <| callMeth s.buffer "flush" #[]
-  if s.snap.isSome || s.dec.size > 0 then c.modify ({ · with dec := .empty, dpos := 0, snap := none })
+    if isCls (typeOf s.buffer) bufWriterT then bufLock s.buffer (bufFlushAll (← bufSt s.buffer).1) else discard <| callMeth s.buffer "flush" #[]
+  if s.snap.isSome then c.modify ({ · with dec := .empty, dpos := 0, snap := none })
   if let some d := s.decoder then discard <| callMeth d "reset" #[]
 
 /-- The decoder, created when it is first needed. -/
@@ -1423,11 +1471,17 @@ def mkEncoder (c : Cell TextSt) : M Unit := do
     if !(← eqv (← callMeth s.buffer "tell" #[]) (.int 0)) then encReset c false
 
 def checkEncoding (e : String) : M Unit := do
+  discard <| encUtf8 e "strict"
   if e.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
   if fastEnc e != 0 then return
   let info ← lookupCodec e
   if let some t ← tryAttr info "_is_text_encoding" then
     if !(← truthy t) then raise "LookupError" s!"'{e}' is not a text encoding; use codecs.open() to handle arbitrary codecs"
+
+/-- `-X warn_default_encoding`. -/
+initialize warnDefaultEnc : Cell Bool ← mkCell false
+def defaultEncWarning (level : Nat) : M Unit := do
+  if ← warnDefaultEnc.get then issue "EncodingWarning" "'encoding' argument not specified" level
 
 def textInit (v buffer enc errors nl : Value) (lineBuf thru : Bool) : M Unit := do
   let c ← payload TextSt v
@@ -1436,14 +1490,18 @@ def textInit (v buffer enc errors nl : Value) (lineBuf thru : Bool) : M Unit := 
     | .none | .unbound => pure "strict"
     | e => match e.prim with | .str s => pure s | _ => typeError s!"TextIOWrapper() argument 'errors' must be str or None, not {← typeName e}"
   if errors.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
+  discard <| encUtf8 errors "strict"
   let nl ← nlMode nl "TextIOWrapper"
   let enc ← match enc with
-    | .none | .unbound => textEnc
+    | .none | .unbound =>
+      defaultEncWarning 1
+      textEnc
     | e => match e.prim with
       | .str "locale" => localeEnc.get
       | .str s => pure s
       | _ => typeError s!"TextIOWrapper() argument 'encoding' must be str or None, not {← typeName e}"
   checkEncoding enc
+  if let some f ← devCheck.get then f enc errors
   let readable ← truthy (← callMeth buffer "readable" #[])
   let writable ← truthy (← callMeth buffer "writable" #[])
   let seekable ← truthy (← callMeth buffer "seekable" #[])
@@ -1625,20 +1683,32 @@ def initTextIO : BaseIO Unit := do
     if (s.dec.size > 0 || s.snap.isSome) && (given a[0]! || given a[1]! || !(a[2]! matches .unbound)) then
       unsup "It is not possible to set the encoding or newline of stream after the first read"
     let nl ← if a[2]! matches .unbound then pure s.nl else nlMode a[2]! "reconfigure"
-    let lb ← match a[3]! with | .unbound | .none => pure s.lineBuf | x => truthy x
-    let wt ← match a[4]! with | .unbound | .none => pure s.writeThrough | x => truthy x
+    let flag (x : Value) (old : Bool) : M Bool := do
+      if x matches .unbound | .none then return old
+      let n ← index x
+      if n < -(2 ^ 63) || n ≥ 2 ^ 63 then raise "OverflowError" "Python int too large to convert to C long"
+      return n != 0
+    let lb ← flag a[3]! s.lineBuf
+    let wt ← flag a[4]! s.writeThrough
     for (x, n) in [(a[0]!, "encoding"), (a[1]!, "errors")] do
       if given x && !(x.prim matches .str _) then typeError s!"reconfigure() argument '{n}' must be str or None, not {← typeName x}"
     let loc ← localeEnc.get
     let enc := match a[0]!.prim with | .str "locale" => loc | .str e => e | _ => s.encoding
     let errors := match a[1]!.prim with | .str e => e | _ => if given a[0]! then "strict" else s.errors
-    if given a[0]! then checkEncoding enc
+    if given a[0]! then
+      if enc.any (fun (c : Char) => c.toNat == 0) then raise "LookupError" s!"unknown encoding: {(enc.splitOn "\x00").headD ""}"
+      checkEncoding enc
+    discard <| encUtf8 errors "strict"
     textFlush c
     c.modify ({ · with lineBuf := lb, writeThrough := wt, nl, encoding := enc, errors })
     if given a[0]! || given a[1]! || !(a[2]! matches .unbound) then mkEncoder c
     return .none
   for m in ["seekable", "readable", "writable", "fileno", "isatty"] do regS t m "" fun v _ => do callMeth (← textSt v).2.buffer m #[]
-  let g (n : String) (f : TextSt → Value) : BaseIO Unit := regGet t n fun v => return f (← textSt v).2
+  let g (n : String) (f : TextSt → Value) : BaseIO Unit := regGet t n fun v => do
+    -- kept once detached
+    let s ← (← payload TextSt v).get
+    if !s.ok && !s.detached then valueError "I/O operation on uninitialized object"
+    return f s
   g "encoding" fun s => .str s.encoding
   g "errors" fun s => .str s.errors
   g "line_buffering" fun s => .bool s.lineBuf
@@ -1651,11 +1721,13 @@ def initTextIO : BaseIO Unit := do
     | some d => return (← tryAttr d "newlines").getD .none
     | none => return .none
   regGet t "_CHUNK_SIZE" (fun v => return .int (← textSt v).2.chunk) (some fun v x => do
+    if x matches .unbound then attrError "cannot delete attribute"
     let n ← ssize x
     if n ≤ 0 then valueError "a strictly positive integer is required"
     (← textSt v).1.modify ({ · with chunk := n.toNat }))
   regS t "__repr__" "" fun v _ => do
-    let (_, s) ← textSt v
+    let s ← (← payload TextSt v).get
+    if !s.ok && !s.detached then valueError "I/O operation on uninitialized object"
     let at_ (n : String) : M String := do
       match ← (try tryAttr v n catch e => if ← isExc e "ValueError" then pure none else throw e) with
       | some x => return s!" {n}={← nameRepr v x}"
@@ -1752,6 +1824,8 @@ def initIoMod : BaseIO Unit := do
         pyOpen #[a[0]!, .str "rb", .unbound, .unbound, .unbound, .unbound, .unbound, .unbound],
       ← f "text_encoding" "encoding, stacklevel=, /" fun a => do
         if !(a[0]! matches .none) then return a[0]!
+        let level ← if a[1]! matches .unbound then pure 2 else do pure (← ssize a[1]!).toNat
+        defaultEncWarning level
         return .str (if ← utf8Mode.get then "utf-8" else "locale")]
 
 initialize initIOBase

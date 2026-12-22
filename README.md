@@ -24,6 +24,8 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 - `INSTRUCTION` events of `sys.monitoring` and `f_trace_opcodes` raise `NotImplementedError`; a trace function cannot jump from one `with` or `except` block into another.
 - Small integers and strings compare by value with `is`.
 - Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method.
+- The cyclic garbage collector has no generations: every collection looks at everything. `gc.get_objects(generation=n)` finds nothing in the young ones, collections start less often than the thresholds say when there is much to look at, and the number that `gc.collect()` returns counts what the interpreter allocated, which is not always the number of objects CPython would count (functions, tuples).
+- `gc.DEBUG_SAVEALL` raises `NotImplementedError`: what the collector finds is memory, from which an object cannot be made again.
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.

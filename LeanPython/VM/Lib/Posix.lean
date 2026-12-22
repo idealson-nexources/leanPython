@@ -342,6 +342,7 @@ def initPosix : BaseIO Unit := do
   regStatic schedParamT "__new__" fun a kw => do
     let x ← bindSig "sched_param" "sched_param" (parseSig "sched_priority") (a.extract 1 a.size) kw
     structSeq schedParamT 1 #[x[0]!]
+  reg schedParamT "__reduce__" fun a _ => do return .tuple #[schedParamT, .tuple (← toArr a[0]!)]
   regStatic scandirT "__new__" fun _ _ => typeError "cannot create 'posix.ScandirIterator' instances"
   regGet dirEntryT "name" (fun v => do let e ← (← ent v).get; return nameOf e.dir e.name) none true
   regGet dirEntryT "path" (fun v => return (← (← ent v).get).path) none true
@@ -753,7 +754,16 @@ def initPosix : BaseIO Unit := do
       ← f "lseek" "fd, position, whence, /" fun a => return .int (← sys "lseek" #[.i (← cInt a[0]!), .i (← ssize a[1]!), .i (← cInt a[2]!)]),
       ← f "major" "device, /" fun a => do let d ← device a[0]!; return .int (((d >>> 8) &&& 0xfff) ||| ((d >>> 32) &&& 0xfffff000) : Nat),
       ← f "minor" "device, /" fun a => do let d ← device a[0]!; return .int ((d &&& 0xff) ||| ((d >>> 12) &&& 0xffffff00) : Nat),
-      ← f "makedev" "major, minor, /" fun a => return .int (makedev (← cInt a[0]!).toNat (← cInt a[1]!).toNat),
+      ← f "makedev" "major, minor, /" fun a => do
+        let part (v : Value) : M Nat := do
+          -- `NODEV`, whose parts are all ones too
+          if let .int (-1) := v.prim then return 2 ^ 64 - 1
+          let n ← device v
+          if n ≥ 2 ^ 32 then raise "OverflowError" "Python int too large to convert to C unsigned int"
+          return n
+        let (x, y) := (← part a[0]!, ← part a[1]!)
+        if x == 2 ^ 64 - 1 && y == x then return .int (-1)
+        return .int (makedev x y),
       ← f "memfd_create" "name, flags=" fun a => do return .int (int32 (← sys "memfd_create" #[z (← pathOf a[0]! "memfd_create").b, .i (← optInt a[1]! 1)])),
       ← f "mkdir" "path, mode=, *, dir_fd=" fun a => do
         let p ← pathOf a[0]! "mkdir"

@@ -39,6 +39,8 @@ structure Config where
   ioEnc : String := "utf-8"
   ioErrors : String := "surrogateescape"
   pycachePrefix : Option String := none
+  /-- The whole of `sys.path`, given by a `._pth` file. -/
+  paths : Option (Array String) := none
 deriving Inhabited
 
 initialize config : Cell Config ← mkCell {}
@@ -62,6 +64,8 @@ def venvOf (exe : String) : BaseIO (Option (String × String)) := do
 def pyVersion : String := "3.12.16"
 def stdlibNames : Array String := ((include_str "../stdlib_names.txt").trimAscii.toString.splitOn " ").toArray
 
+/-- Gives the other threads a trace function (true) or a profile function. -/
+initialize allThreadsHook : Cell (Bool → Value → BaseIO Unit) ← mkCell fun _ _ => pure ()
 initialize flagsT : Value ← mkStructSeq "sys" "flags" ["debug", "inspect", "interactive", "optimize", "dont_write_bytecode", "no_user_site", "no_site", "ignore_environment", "verbose", "bytes_warning", "quiet", "hash_randomization", "isolated", "dev_mode", "utf8_mode", "warn_default_encoding", "safe_path", "int_max_str_digits"] 18 (noNew := true)
 initialize versionT : Value ← mkStructSeq "sys" "version_info" ["major", "minor", "micro", "releaselevel", "serial"] 5 (noNew := true)
 initialize floatInfoT : Value ← mkStructSeq "sys" "float_info" ["max", "max_exp", "max_10_exp", "min", "min_exp", "min_10_exp", "dig", "mant_dig", "epsilon", "radix", "rounds"] 11
@@ -312,7 +316,7 @@ def initSys (path : Array String) : M Unit := do
   -- the library as an archive comes before its folder, there or not
   let first := (((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":").find? (!·.isEmpty)
   let lib := first.getD (← libRoot.get)
-  let path := match path.findIdx? (· == lib) with
+  let path := if cf.paths.isSome then path else match path.findIdx? (· == lib) with
     | some i => path.insertIdx! i (prefix_ ++ "/lib/python312.zip")
     | none => path
   let b (x : Bool) : Value := .int (if x then 1 else 0)
@@ -337,6 +341,7 @@ def initSys (path : Array String) : M Unit := do
   let trace (cell : Cell Value) (n : String) := f n "function, /" fun a => do
     audit s!"sys.{if n.endsWith "trace" || n == "_settraceallthreads" then "settrace" else "setprofile"}" #[]
     cell.set a[0]!
+    if n.endsWith "threads" then (← allThreadsHook.get) (n == "_settraceallthreads") a[0]!
     if n == "settrace" then syncLines
     startTracing
     return .none

@@ -86,6 +86,7 @@ def takeTurn (me : Nat) : BaseIO Unit := do
   gilSwitches.modify (· + 1)
   cSignal cTaken
   curThread.set me
+  ioThread.set me
   inMain.set (me == (← mainThread.get))
 def giveTurn : BaseIO Unit := do
   gilHeld.set false
@@ -348,6 +349,7 @@ def threadHook (args : Value) : M Value := do
 def initThread : BaseIO Unit := do
   let id ← ident
   curThread.set id
+  ioThread.set id
   mainThread.set id
   discard <| Ffi.sigState 5 0
   gilSetup
@@ -358,6 +360,7 @@ def initThread : BaseIO Unit := do
     let id ← ident
     gilSetup
     curThread.set id
+    ioThread.set id
     mainThread.set id
     discard <| Ffi.sigState 5 0
     inMain.set true
@@ -367,6 +370,8 @@ def initThread : BaseIO Unit := do
     states.set {}
     starting.set {}
     sentinels.set {}
+  allThreadsHook.set fun trace f =>
+    states.modify fun m => m.map fun _ s => if trace then { s with trace := f } else { s with prof := f }
   otherFrames.set do
     let mut out := #[]
     for (_, s) in ← states.get do if let some f := s.frame then out := out.push (f, s.pos)

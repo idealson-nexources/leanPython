@@ -51,7 +51,10 @@ structure Lease where
 instance : Nonempty Lease := ⟨⟨.none, Classical.choice inferInstance, true, none⟩⟩
 initialize leaseT : Value ← mkType "_buffer_wrapper" (some objectT)
 
-def MView.nbytes (m : MView) : Nat := m.shape.foldl (· * ·) m.item
+def MView.nbytes (m : MView) : Nat :=
+  let n := m.shape.foldl (· * ·) m.item
+  -- a ctypes object may have been given more memory than its type takes
+  match m.store with | .mem r => if m.shape.isEmpty && m.off == 0 then max r.size n else n | _ => n
 def stridesOf (shape : Array Nat) (item : Nat) : Array Int :=
   (shape.foldr (fun n (acc, k) => ((k : Int) :: acc, k * n)) (([] : List Int), item)).1.toArray
 def MView.cContig (m : MView) : Bool :=

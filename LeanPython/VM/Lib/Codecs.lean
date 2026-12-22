@@ -163,7 +163,7 @@ def initCodecs : BaseIO Unit := do
         | none => pure ()
         return .none,
       ← f "lookup" "encoding, /" fun a => do
-        match a[0]!.prim with | .str s => lookupCodec s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}",
+        match a[0]!.prim with | .str s => discard <| encUtf8 s "strict"; lookupCodec s | _ => typeError s!"lookup() argument must be str, not {← typeName a[0]!}",
       ← f "encode" "obj, encoding=, errors=" fun a => do
         runCodec true a[0]! (← strArg (dUnb a[1]! (.str "utf-8")) "encode() argument 'encoding'") (← strArg (dUnb a[2]! (.str "strict")) "encode() argument 'errors'") false,
       ← f "decode" "obj, encoding=, errors=" fun a => do
@@ -173,7 +173,7 @@ def initCodecs : BaseIO Unit := do
         if !(← isCallable a[1]!) then typeError "handler must be callable"
         errHandlers.modify (·.insert n a[1]!); return .none,
       ← f "lookup_error" "name, /" fun a => do
-        match a[0]!.prim with | .str s => lookupHandler s | _ => typeError s!"lookup_error() argument must be str, not {← typeName a[0]!}",
+        match a[0]!.prim with | .str s => discard <| encUtf8 s "strict"; lookupHandler s | _ => typeError s!"lookup_error() argument must be str, not {← typeName a[0]!}",
       ← enc "utf_8_encode" encUtf8, ← enc "utf_7_encode" fun s _ => return encUtf7 s,
       ← enc "ascii_encode" fun s e => encNarrow s e true, ← enc "latin_1_encode" fun s e => encNarrow s e false,
       ← encO "utf_16_encode" fun s e o => encUtf16 s e o (if o == 0 then "utf-16" else if o < 0 then "utf-16-le" else "utf-16-be"),

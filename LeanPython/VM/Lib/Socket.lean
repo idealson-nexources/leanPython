@@ -727,6 +727,7 @@ initialize do
     ← fnS "_socket" "if_indextoname" "if_index, /" fun a => do
       let n ← index a[0]!
       if n < 0 then raise "OverflowError" "can't convert negative value to unsigned int"
+      if n ≥ 2 ^ 32 then raise "OverflowError" (if n ≥ 2 ^ 64 then "Python int too large to convert to C unsigned long" else "index is too large")
       let b ← room 16
       if (← c "if_indextoname" #[.i n, .b b]) == 0 then osErr
       return .str (fsDecode (upToNul b)),

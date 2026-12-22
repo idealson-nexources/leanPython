@@ -139,6 +139,12 @@ def initExcs : BaseIO Unit := do
   let osInit (args : Array Value) : Array Value × Dict :=
     let f := excInitFields "OSError" args
     (if 2 < args.size && args.size ≤ 5 then args.extract 0 2 else args, f)
+  -- a number in third place is not a file name for `BlockingIOError`
+  let blockingArgs (c : Value) (all : Array Value) (r : Array Value × Dict) : M (Array Value × Dict) := do
+    if ← isSubclassRaw c (ex "BlockingIOError") then
+      if let some x := all[2]? then
+        if let some n ← index? x then return (all, (r.2.eraseStr "filename").setStr "characters_written" (.int n))
+    return r
   -- the arguments are looked at by `__init__` when a class defines it and not `__new__`, otherwise by `__new__`
   let osOwnInit (c : Value) : M Bool := do
     let isBi (f : Option Value) : Bool := match f with | some (.bi ..) | some (.staticm _) => true | some (.obj _ _ (.staticm _)) => true | _ => false
@@ -156,17 +162,13 @@ def initExcs : BaseIO Unit := do
       | some (.int n), true => ex (errnoClass n)
       | _, _ => a[0]!
     if (← osOwnInit c) then return ← newObj c (.exc (← mkU ({ args := #[], fields := excInitFields "OSError" #[] } : ExcData)))
-    let (args, fields) := osInit args
+    let (args, fields) ← blockingArgs c args (osInit args)
     newObj c (.exc (← mkU ({ args, fields } : ExcData)))
   reg (ex "OSError") "__init__" fun a kw => do
     if ← osNew (typeOf a[0]!) then return .none
     noKw a kw
-    let (args, fields) := osInit (a.extract 1 a.size)
-    let c := typeOf a[0]!
-    let mut fields := fields
-    if ← isSubclassRaw c (ex "BlockingIOError") then
-      if let some x := a[3]? then
-        if let some n ← index? x then fields := (fields.eraseStr "filename").setStr "characters_written" (.int n)
+    let args := a.extract 1 a.size
+    let (args, fields) ← blockingArgs (typeOf a[0]!) args (osInit args)
     modExc (← excRef a[0]!) ({ · with args, fields })
     return .none
   regGet (ex "OSError") "characters_written" (fun v => do

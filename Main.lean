@@ -208,6 +208,6 @@ def main (args : List String) : IO UInt32 := do
     if o.versions > 0 then
       IO.println (if o.versions > 1 then s!"Python {pyVersion} (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]" else s!"Python {pyVersion}")
       return 0
-    match ← settle exe { o.cf with origArgv := (exe :: args).toArray } with
+    match ← settle exe { (← withPth o.cf) with origArgv := (exe :: args).toArray } with
     | .error m => IO.eprint s!"Fatal Python error: {m}\n\nCurrent thread 0x0000000000000000 (most recent call first):\n  <no Python frame>\n"; return 1
     | .ok cf => runProgram o.prog cf
