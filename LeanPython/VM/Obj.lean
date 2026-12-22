@@ -995,11 +995,12 @@ partial def collect : BaseIO Nat := do
   -- references that only the table still knows are not worth mentioning
   let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
     let mut gone := #[]
-    for (k, ws) in ← weakTab.get do for w in ws do if ← f.isDead w.raw then gone := gone.push (k, w)
+    if f.weak.isEmpty then return gone
+    for (k, ws) in ← weakTab.get do for w in ws do if f.isDead w.raw then gone := gone.push (k, w)
     return gone
   let n := f.garbage - (← stale f).size
   if n == 0 then f.release; return ← done 0
-  let owned ← f.owned own
+  let owned ← f.owned
   -- finalizers run while the objects are intact, and may bring some back
   let f ← if owned.isEmpty then pure (some f) else do
     f.release

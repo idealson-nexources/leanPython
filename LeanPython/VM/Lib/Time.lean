@@ -276,6 +276,8 @@ def sigSetup : BaseIO Unit := do
   sigReady.set true
   match ← quietRuntime.toBaseIO with | _ => pure ()
   let dflt ← defaultInt.get
+  -- a closed pipe or a file size limit is reported by the system call
+  for n in [13, 25] do match ← (sigInstall n 1).toBaseIO with | _ => pure ()
   for i in [1:65] do
     let h ← match ← (sigCurrent i).toBaseIO with | .ok h => pure h | .error _ => pure 0
     sigHandlers.modify fun a => a.set! i (if h == 0 then .int 0 else if h == 1 then .int 1 else .none)

@@ -3,14 +3,15 @@ Cyclic garbage collector.
 
 Lean frees an object when its last reference goes, so what remains is what CPython's collector looks
 for too: objects that only refer to each other. The method is CPython's. All mutable cells are found by
-walking Lean's heap; the references between the objects they lead to are counted and compared with
-the reference counts. An object with more references than that is held by the stack, a global or a
+walking Lean's heap; the references between the objects they lead to are taken off their reference
+counts for a moment. An object with references left is held by the stack, a global or a
 native structure, and so is all it leads to. The rest is garbage: every cycle goes through a cell, and
 emptying the cells lets reference counting free the whole.
 
 Everything here reads raw memory, laid out as in `lean/lean.h`.
 -/
 import LeanPython.VM.Value
+import Std.Data.HashSet
 set_option autoImplicit false
 
 namespace LeanPython.VM.Gc
@@ -25,53 +26,53 @@ namespace LeanPython.VM.Gc
 @[extern c inline "((size_t)#1)"] private opaque addrOf (g : @& Guard) : BaseIO USize
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"] private opaque cellAt (a : USize) : BaseIO U
 
-/-- Called for each block of the heap; `arg` points to: room for cells, blocks met, cells met, cells. -/
-@[export lp_gc_block] private def block (_ _ b size arg : USize) : BaseIO Bool := do
-  if b == 0 then return true
-  wr (arg + 8) ((← rd (arg + 8)) + 1)
+/-- Called for each area of the heap, whose blocks have one size; `arg` points to: room for cells, blocks met, cells met, cells.
+A free block begins with the address of another one, never with what a cell begins with. -/
+@[export lp_gc_block] private partial def block (_ area _b size arg : USize) : BaseIO Bool := do
+  wr (arg + 8) ((← rd (arg + 8)) + (← rd (area + 24)))
   if size == 16 then
-    let h ← rd b
-    -- a cell (`LeanRef`) used by one thread
-    if h >>> 56 == 253 && h &&& 0x80000000 == 0 && h &&& 0x7FFFFFFF != 0 then
-      let n ← rd (arg + 16)
-      if n < (← rd arg) then wr (arg + 24 + 8 * n) b
-      wr (arg + 16) (n + 1)
+    let start ← rd area
+    let room ← rd arg
+    let rec scan (b stop n : USize) : BaseIO USize := do
+      if b < stop then
+        let h ← rd b
+        -- a cell (`LeanRef`) used by one thread
+        if h >>> 56 == 253 && h &&& 0x80000000 == 0 && h &&& 0x7FFFFFFF != 0 then
+          if n < room then wr (arg + 24 + 8 * n) b
+          scan (b + 16) stop (n + 1)
+        else scan (b + 16) stop n
+      else return n
+    wr (arg + 16) (← scan start (start + (← rd (area + 16))) (← rd (arg + 16)))
   return true
-@[extern c inline "({ extern uint8_t lp_gc_block(size_t, size_t, size_t, size_t, size_t); mi_heap_visit_blocks(mi_heap_main(), true, (mi_block_visit_fun*)lp_gc_block, (void*)#1); })"]
+@[extern c inline "({ extern uint8_t lp_gc_block(size_t, size_t, size_t, size_t, size_t); mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_gc_block, (void*)#1); })"]
 private opaque visitPrim (arg : USize) : BaseIO Bool
 
-/-- Outcome of a search: addresses of raw arrays, to be given back with `release`. -/
+/-- Outcome of a search. The arrays are raw, to be given back with `release`. -/
 structure Found where
-  /-- The cells of the heap. -/
+  /-- The garbage cells, and room for as many contents. -/
   cells : USize
+  contents : USize
   numCells : USize
-  /-- Hash table of the objects: address, references met, 1 if alive. -/
-  tab : USize
-  mask : USize
-  /-- Entries of the table, in the order they were met. -/
-  objs : USize
-  num : USize
-  /-- Number of cells that are garbage. -/
-  garbage : Nat
-instance : Inhabited Found := ⟨⟨0, 0, 0, 0, 0, 0, 0⟩⟩
+  /-- The garbage owners. -/
+  owners : Array USize
+  /-- The garbage among the cells given as `weak`. -/
+  weak : Std.HashSet USize
+instance : Inhabited Found := ⟨⟨0, 0, 0, #[], {}⟩⟩
 
-def Found.release (f : Found) : BaseIO Unit := do freePrim f.cells; freePrim f.tab; freePrim f.objs
+def Found.release (f : Found) : BaseIO Unit := do freePrim f.cells; freePrim f.contents
+def Found.garbage (f : Found) : Nat := f.numCells.toNat
 
-private partial def probe (tab mask o i : USize) : BaseIO USize := do
-  let e := tab + 16 * i
-  let k ← rd e
-  if k == o || k == 0 then return e else probe tab mask o ((i + 1) &&& mask)
-/-- Entry of `o`, or the free one where it goes. -/
-@[inline] private def entry (tab mask o : USize) : BaseIO USize := probe tab mask o (((o >>> 4) * 0x9E3779B97F4A7C15) >>> 20 &&& mask)
+/- While a search runs, two unused bits of the size kept in the header of an object say that it was met
+and that it is alive, and the references met are taken off its count. -/
+private def metBit : USize := 0x800000000000
+private def aliveBit : USize := 0x400000000000
 
-/-- Call `f` on each counted object that `o` refers to. -/
-@[inline] private partial def kids (own o : USize) (f : USize → BaseIO Unit) : BaseIO Unit := do
+/-- Call `f` on each object that `o` refers to, with its header. -/
+@[inline] private partial def kids (own o : USize) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
   let rec @[specialize] range (a n : USize) : BaseIO Unit := do
     if n == 0 then return
     let c ← rd a
-    if c != 0 && c &&& 1 == 0 then
-      let rc ← rd32 c
-      if rc != 0 && rc < 0x80000000 then f c
+    if c != 0 && c &&& 1 == 0 then f c (← rd c)
     range (a + 8) (n - 1)
   let h ← rd o
   let tag := h >>> 56
@@ -85,133 +86,146 @@ private partial def probe (tab mask o i : USize) : BaseIO USize := do
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
 of cells that one more reference is known not to keep alive. -/
 @[noinline] partial def search (own : USize) (weak : Array USize) : BaseIO (Option Found) := do
-  let head ← callocPrim 64
-  discard <| visitPrim head
-  let blocks ← rd (head + 8)
-  let room := (← rd (head + 16)) + 16
-  freePrim head
-  let cells ← callocPrim (24 + 8 * room)
-  wr cells room
-  discard <| visitPrim cells
-  let total ← rd (cells + 8)
-  let numCells ← rd (cells + 16)
-  let total := (if total < blocks then blocks else total) + 16
-  let mask := size 1024 (2 * total) - 1
-  let tab ← callocPrim (16 * (mask + 1))
+  let rec visit (room : USize) : BaseIO (USize × USize) := do
+    let cells ← callocPrim (24 + 8 * room)
+    if cells == 0 then return (0, 0)
+    wr cells room
+    discard <| visitPrim cells
+    let n ← rd (cells + 16)
+    if n ≤ room then return (cells, n)
+    freePrim cells
+    visit (n + 16)
+  -- most of this is never touched, nor taken from the system
+  let (cells, numCells) ← visit 0x400000
+  if cells == 0 then return none
+  let blocks ← rd (cells + 8)
+  -- objects of other threads may be met too: they are left out when there is no room, and so are alive
+  let total := 2 * blocks + 1024
   let objs ← callocPrim (8 * total + 8)
-  let f : Found := { cells, numCells, tab, mask, objs, num := 0, garbage := 0 }
-  if numCells > room || tab == 0 || objs == 0 then f.release; return none
+  let contents ← callocPrim (8 * numCells + 8)
   -- the number of objects is kept after them
   let count := objs + 8 * total
-  let meet (o : USize) : BaseIO USize := do
-    let e ← entry tab mask o
-    if (← rd e) == 0 then
-      let n ← rd count
-      if n < total then
-        wr e o
-        wr (objs + 8 * n) e
-        wr count (n + 1)
-    return e
+  let cell (i : USize) : USize := cells + 24 + 8 * i
+  if objs == 0 || contents == 0 then
+    freePrim cells; freePrim objs; freePrim contents
+    return none
   let rec cellsIn (i : USize) : BaseIO Unit := do
     if i < numCells then
-      discard <| meet (← rd (cells + 24 + 8 * i))
+      let c ← rd (cell i)
+      wr c ((← rd c) ||| metBit)
+      wr (objs + 8 * i) c
       cellsIn (i + 1)
   cellsIn 0
+  wr count numCells
   let rec edges (i : USize) : BaseIO Unit := do
     if i < (← rd count) then
-      kids own (← rd (← rd (objs + 8 * i))) fun c => do
-        let e ← meet c
-        wr32 (e + 8) ((← rd32 (e + 8)) + 1)
+      kids own (← rd (objs + 8 * i)) fun c h => do
+        let rc := h &&& 0xFFFFFFFF
+        if h &&& metBit != 0 then wr32 c (rc - 1).toUInt32
+        else if rc != 0 && rc < 0x80000000 then
+          let n ← rd count
+          if n < total then
+            wr c ((h ||| metBit) - 1)
+            wr (objs + 8 * n) c
+            wr count (n + 1)
       edges (i + 1)
   edges 0
   let num ← rd count
-  if num ≥ total then f.release; return none
   for w in weak do
-    let e ← entry tab mask w
-    if (← rd e) != 0 then wr32 (e + 8) ((← rd32 (e + 8)) + 1)
-  -- what is held from elsewhere, then all it leads to
+    let h ← rd w
+    if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) - 1).toUInt32
+  -- what is held from elsewhere, then all it leads to; the counts are restored on the way
   let stack ← callocPrim (8 * num + 8)
   let rec roots (i n : USize) : BaseIO USize := do
     if i < num then
-      let e ← rd (objs + 8 * i)
-      let refs ← rd32 (e + 8)
-      if (← rd32 (← rd e)) != refs then
-        wr32 (e + 12) 1
-        wr (stack + 8 * n) (← rd e)
+      let o ← rd (objs + 8 * i)
+      let h ← rd o
+      if h &&& 0xFFFFFFFF != 0 then
+        wr o (h ||| aliveBit)
+        wr (stack + 8 * n) o
         roots (i + 1) (n + 1)
       else roots (i + 1) n
     else return n
-  let top := objs + 8 * num
+  let top := stack + 8 * num
   wr top (← roots 0 0)
   let rec spread : BaseIO Unit := do
     let n ← rd top
     if n != 0 then
       wr top (n - 1)
-      kids own (← rd (stack + 8 * (n - 1))) fun c => do
-        let e ← entry tab mask c
-        if (← rd e) != 0 && (← rd32 (e + 12)) == 0 then
-          wr32 (e + 12) 1
-          let n ← rd top
-          wr (stack + 8 * n) c
-          wr top (n + 1)
+      kids own (← rd (stack + 8 * (n - 1))) fun c h => do
+        if h &&& metBit != 0 then
+          let rc := ((h &&& 0xFFFFFFFF) + 1).toUInt32
+          if h &&& aliveBit == 0 then
+            wr c (h ||| aliveBit)
+            wr32 c rc
+            let n ← rd top
+            wr (stack + 8 * n) c
+            wr top (n + 1)
+          else wr32 c rc
       spread
   spread
   freePrim stack
-  let rec dead (i : USize) (n : Nat) : BaseIO Nat := do
+  for w in weak do
+    let h ← rd w
+    if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) + 1).toUInt32
+  let rec dead (i : USize) (out : Array USize) : BaseIO (Array USize) := do
+    if i < num then
+      let o ← rd (objs + 8 * i)
+      let h ← rd o
+      if h &&& aliveBit == 0 then
+        kids own o fun c h => if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32 else pure ()
+        if h >>> 56 == 254 && (← rd (o + 8)) == own && (← rd (o + 16)) != 0 then dead (i + 1) (out.push o)
+        else dead (i + 1) out
+      else dead (i + 1) out
+    else return out
+  let owners ← dead 0 #[]
+  let mut gone : Std.HashSet USize := {}
+  for w in weak do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
+  let rec pack (i n : USize) : BaseIO USize := do
     if i < numCells then
-      let e ← entry tab mask (← rd (cells + 24 + 8 * i))
-      dead (i + 1) (if (← rd32 (e + 12)) == 0 then n + 1 else n)
+      let c ← rd (cell i)
+      if (← rd c) &&& aliveBit == 0 then wr (cell n) c; pack (i + 1) (n + 1)
+      else pack (i + 1) n
     else return n
-  return some { f with num, garbage := ← dead 0 0 }
-where
-  size (n want : USize) : USize := if n ≥ want then n else size (2 * n) want
+  let n ← pack 0 0
+  let rec clean (i : USize) : BaseIO Unit := do
+    if i < num then
+      let o ← rd (objs + 8 * i)
+      wr o ((← rd o) &&& ~~~(metBit ||| aliveBit))
+      clean (i + 1)
+  clean 0
+  freePrim objs
+  return some { cells, contents, numCells := n, owners, weak := gone }
 
-/-- Is the cell garbage? -/
-def Found.isDead (f : Found) (a : USize) : BaseIO Bool := do
-  let e ← entry f.tab f.mask a
-  return (← rd e) != 0 && (← rd32 (e + 12)) == 0
+/-- Is a cell given as `weak` garbage? -/
+def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a
 
 /-- Contents of the garbage owners; the owners are disarmed. -/
-@[noinline] partial def Found.owned (f : Found) (own : USize) : BaseIO (Array (Cell Unit)) := go 0 #[]
-where
-  go (i : USize) (out : Array (Cell Unit)) : BaseIO (Array (Cell Unit)) := do
-    if i < f.num then
-      let e ← rd (f.objs + 8 * i)
-      let o ← rd e
-      if (← rd32 (e + 12)) == 0 && (← rd o) >>> 56 == 254 && (← rd (o + 8)) == own && (← rd (o + 16)) != 0 then
-        -- the reference held by the owner is handed over
-        let u ← rd (o + 16)
-        wr (o + 16) 0
-        let c ← cellAt u
-        decPrim u
-        go (i + 1) (out.push ⟨c, ⟨()⟩⟩)
-      else go (i + 1) out
-    else return out
+@[noinline] def Found.owned (f : Found) : BaseIO (Array (Cell Unit)) := do
+  let mut out := #[]
+  for o in f.owners do
+    -- the reference held by the owner is handed over
+    let u ← rd (o + 16)
+    wr (o + 16) 0
+    let c ← cellAt u
+    decPrim u
+    out := out.push ⟨c, ⟨()⟩⟩
+  return out
 
 /-- Empty the garbage cells, which frees them. -/
 @[noinline] partial def Found.clear (f : Found) : BaseIO Unit := do
   -- the cells outlive their contents, whose release may refer to them
-  let n ← keep 0 0
-  drop f.objs n
-  drop f.tab n
+  keep 0
+  drop f.contents f.numCells
+  drop (f.cells + 24) f.numCells
 where
-  keep (i n : USize) : BaseIO USize := do
+  keep (i : USize) : BaseIO Unit := do
     if i < f.numCells then
       let c ← rd (f.cells + 24 + 8 * i)
-      let e ← entry f.tab f.mask c
-      if (← rd32 (e + 12)) == 0 then
-        wr32 c ((← rd32 c) + 1)
-        wr (f.objs + 8 * n) (← rd (c + 8))
-        wr (c + 8) 1
-        wr (f.cells + 24 + 8 * n) c
-        keep (i + 1) (n + 1)
-      else keep (i + 1) n
-    else
-      -- the table is no longer needed: it keeps the list of cells
-      copy 0 n
-      return n
-  copy (i n : USize) : BaseIO Unit := do
-    if i < n then wr (f.tab + 8 * i) (← rd (f.cells + 24 + 8 * i)); copy (i + 1) n
+      wr32 c ((← rd32 c) + 1)
+      wr (f.contents + 8 * i) (← rd (c + 8))
+      wr (c + 8) 1
+      keep (i + 1)
   drop (a n : USize) : BaseIO Unit := do
     if n != 0 then
       decPrim (← rd (a + 8 * (n - 1)))
