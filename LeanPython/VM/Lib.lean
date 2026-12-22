@@ -21,6 +21,8 @@ import LeanPython.VM.Lib.Zlib
 import LeanPython.VM.Lib.Tokenize
 import LeanPython.VM.Lib.Mmap
 import LeanPython.VM.Lib.Cjk
+import LeanPython.VM.Lib.Expat
+import LeanPython.VM.Lib.Bz2
 import PythonLib
 set_option autoImplicit false
 
