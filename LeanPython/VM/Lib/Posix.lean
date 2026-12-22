@@ -190,7 +190,8 @@ def warnFork (name : String) : M Unit := do
   if ← threaded.get then
     issue "DeprecationWarning" s!"This process (pid={← ci "getpid" #[]}) is multi-threaded, use of {name}() may lead to deadlocks in the child."
 
-def doFork : M Int := do
+/-- Fork by `act`, with the hooks of `os.register_at_fork` around it. -/
+def forkWith (name : String) (act : M Int) : M Int := do
   if ← finalizing.get then raise "RuntimeError" "can't fork at interpreter shutdown"
   let (b, p, ch) ← forkHooks.get
   let run (fs : Array Value) : M Unit := do for f in fs do try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
@@ -198,13 +199,15 @@ def doFork : M Int := do
   io (do (← IO.getStdout).flush)
   -- a module half imported by another thread would stay so in the child
   acquireImport
-  let r ← ci "fork"
+  let r ← act
   let e ← errno
   releaseImport
-  if r == 0 then (← afterForkChild.get); run ch else run p
+  if r == 0 then (← afterForkChild.get)
+  run (if r == 0 then ch else p)
   if r == -1 then osErrN e
-  if r > 0 then warnFork "fork"
+  if r > 0 then warnFork name
   return r
+def doFork : M Int := forkWith "fork" (ci "fork")
 
 def waitRusage (b : ByteArray) : BaseIO Value := do
   let tv (o : Nat) : Value := .float (Float.ofInt (i64 b o) + (i64 b (o + 8) |> Float.ofInt) * 1e-6)
@@ -574,9 +577,7 @@ def initPosix : BaseIO Unit := do
       ← f "forkpty" "" fun _ => do
         audit "os.forkpty" #[]
         let b ← room 8
-        let r ← ci "forkpty" #[.b b, .null, .null, .null]
-        if r == -1 then osErr
-        if r > 0 then warnFork "forkpty"
+        let r ← forkWith "forkpty" (ci "forkpty" #[.b b, .null, .null, .null])
         return .tuple #[.int r, .int (i32 b 0)],
       ← f "register_at_fork" "*, before=, after_in_child=, after_in_parent=" fun a => do
         if a.all (· matches .unbound) then typeError "At least one argument is required."
