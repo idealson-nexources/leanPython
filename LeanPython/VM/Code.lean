@@ -90,7 +90,7 @@ inductive E where
   /-- Read a temporary and empty it. -/
   | take (i : Nat)
   /-- Globals, then builtins. -/
-  | glob (n : String) (p : Nat)
+  | glob (n : Nm) (p : Nat)
   /-- Namespace dict, then the captured slot, then globals and builtins. -/
   | name (n : String) (slot : Option Nat) (p : Nat)
   | tuple (es : Array E)
@@ -105,8 +105,8 @@ inductive E where
   /-- `p` packs the source range (see `packPos`). -/
   | call (p : Nat) (f : E) (args : Array E)
   | callX (p : Nat) (f : E) (args : Array E) (kw : Array (Option String × E))
-  | meth (p : Nat) (o : E) (n : String) (args : Array E)
-  | attr (p : Nat) (o : E) (n : String)
+  | meth (p : Nat) (o : E) (n : Nm) (args : Array E)
+  | attr (p : Nat) (o : E) (n : Nm)
   | sub (p : Nat) (o i : E)
   | slice (a b c : E)
   | ite (c a b : E)
@@ -132,9 +132,9 @@ inductive G where
 /-- Assignment target. -/
 inductive T where
   | loc (i : Nat)
-  | glob (n : String)
+  | glob (n : Nm)
   | name (n : String)
-  | attr (p : Nat) (o : E) (n : String)
+  | attr (p : Nat) (o : E) (n : Nm)
   | sub (p : Nat) (o i : E)
   | seq (p : Nat) (ts : Array T) (star : Option Nat)
   | drop
