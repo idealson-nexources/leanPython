@@ -43,6 +43,7 @@ vastub PyObject_CallMethodObjArgs, 16, rdx, PyLean_VaCallMethodObjArgs\\n\
 vastub _PyObject_CallMethodIdObjArgs, 16, rdx, PyLean_VaCallMethodIdObjArgs\\n\
 vastub PyBytes_FromFormat, 8, rsi, PyBytes_FromFormatV\\n\
 vastub PyErr_WarnFormat, 24, rcx, PyLean_VaWarnFormat\\n\
+vastub _PyErr_FormatFromCause, 16, rdx, PyLean_VaFormatFromCause\\n\
 vastub PyErr_ResourceWarning, 24, rcx, PyLean_VaResourceWarning\\n\
 vastub PyErr_WarnExplicitFormat, 48, rax, PyLean_VaWarnExplicitFormat\\n\
 vastub _PyArg_UnpackStack, 40, r9, PyLean_VaUnpackStack\\n\
@@ -961,6 +962,12 @@ def parserKeys (parser : USize) : M (Array String × Nat) := do
   let mut pos := 0
   while keys[pos]? == some "" do pos := pos + 1
   return (keys, pos)
+def parserName (parser : USize) : M (Option String) := do
+  let f ← peek (parser + Off.parser.fname)
+  if f != 0 then return some (← cstr f)
+  let format ← peek (parser + Off.parser.format)
+  if format == 0 then return none
+  return (formatEnd (← getBytes format (← strlen format))).1
 @[export PyLean_VaParseStackKw] def argParseStackKw (args n kwnames parser va : USize) : BaseIO USize := api 0 do
   withParse (← peek (parser + Off.parser.format)) va true fun s => do
     parseKw s (← readStack args n) (← stackKw args n kwnames) (← peek (parser + Off.parser.keywords))
@@ -977,9 +984,7 @@ def parserKeys (parser : USize) : M (Array String × Nat) := do
   let kw ← if kwargs != 0 then dictKw kwargs else stackKw args n0 kwnames
   if kw.count == 0 && minkw == 0 && minpos ≤ n && n ≤ maxpos then return args
   let (keys, pos) ← parserKeys parser
-  let f ← peek (parser + Off.parser.fname)
-  let format ← peek (parser + Off.parser.format)
-  let name ← if f != 0 then pure (some (← cstr f)) else if format == 0 then pure none else pure (formatEnd (← getBytes format (← strlen format))).1
+  let name ← parserName parser
   let fn := match name with | some s => cut s 200 ++ "()" | none => "function"
   let s' (k : Nat) := if k == 1 then "" else "s"
   if n + kw.count > keys.size then
