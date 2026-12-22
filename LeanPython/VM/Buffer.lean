@@ -10,6 +10,8 @@ structure RawMem where
   size : Nat
   read : Nat → Nat → BaseIO ByteArray
   write : Nat → ByteArray → BaseIO Unit
+  /-- Address of the memory, if it stays in place. -/
+  addr : Option (BaseIO USize) := none
 
 /-- Bytes of an exporter: a mutable cell holding a `ByteArray`, fixed bytes, or memory of the system. -/
 inductive Store where

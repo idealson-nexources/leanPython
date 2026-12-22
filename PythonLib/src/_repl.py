@@ -3,6 +3,11 @@ import sys
 
 
 def _read(prompt):
+    if "readline" in sys.modules and sys.stdin.isatty() and sys.stdout.isatty():
+        try:
+            return input(prompt) + "\n"
+        except EOFError:
+            return ""
     sys.stdout.flush()
     sys.stderr.write(str(prompt))
     sys.stderr.flush()
@@ -26,6 +31,13 @@ def main(banner=True):
         sys.ps1 = ">>> "
     if not hasattr(sys, "ps2"):
         sys.ps2 = "... "
+    hook = getattr(sys, "__interactivehook__", None)
+    if hook is not None and not sys.flags.isolated and sys.stdin.isatty():
+        try:
+            hook()
+        except Exception:
+            sys.stderr.write("Failed calling sys.__interactivehook__\n")
+            _show()
     compiler = CommandCompiler()
     lines = []
     while True:

@@ -550,7 +550,7 @@ def runExitFns : M Unit := do
     let some (f, a, kw) := (← exitFns.get).back? | break
     exitFns.modify (·.pop)
     try discard <| callKw f a kw
-    catch e => (← unraisableHook.get) e "Exception ignored in atexit callback: " f
+    catch e => (← unraisableHook.get) e "Exception ignored in atexit callback" f
     if (← exitFns.get).isEmpty then break
 
 def initSmall : BaseIO Unit := do

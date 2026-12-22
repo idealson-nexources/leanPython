@@ -406,7 +406,7 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     let nf ← rdFn r
     let name := match f with | .bi n _ _ => n | _ => ""
     if h : 0 < args.size then
-      if !isCls (typeOf args[0]) nf.owner && !(← isSubclassRaw (typeOf args[0]) nf.owner) then
+      if !isCls (typeOf args[0]) nf.owner && !(← isSubclassRaw (typeOf args[0]) nf.owner) && !(← isSubclassRaw (← typeOfM args[0]) nf.owner) then
         typeError s!"descriptor '{name}' for '{← clsName nf.owner}' objects doesn't apply to a '{← typeName args[0]}' object"
       nf.fn args kw
     else typeError s!"unbound method {← clsName nf.owner}.{name}() needs an argument"

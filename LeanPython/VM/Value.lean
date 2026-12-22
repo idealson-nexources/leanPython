@@ -593,6 +593,8 @@ structure ClassData where
   /-- Addresses of the direct subclasses, with the key of their guard. -/
   subs : Array (USize × USize) := #[]
   guard : Option Guard := none
+  /-- Native state attached by a metaclass (`ctypes`). -/
+  ext : Option U := none
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
 -- Assignment to `__class__` changes the object seen through every reference, so the class is

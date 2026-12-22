@@ -441,7 +441,7 @@ def initArray : BaseIO Unit := do
     (x.data.ref ByteArray).set (flip ⟨b.data.reverse⟩ n)
     return .none
   regS arrayT "byteswap" "" fun v _ => do let x ← arr v; (x.data.ref ByteArray).set (flip (← x.bytes) (arrSize x.tc)); return .none
-  regS arrayT "buffer_info" "" fun v _ => do let x ← arr v; return .tuple #[.int (x.data.addr.toNat + 8 : Nat), .int (← x.len)]
+  regS arrayT "buffer_info" "" fun v _ => do let x ← arr v; return .tuple #[.int (← Ffi.dataPtr (← (x.data.ref ByteArray).get)).toNat, .int (← x.len)]
   regS arrayT "tolist" "" fun v _ => do mkList (← (← arr v).items)
   regS arrayT "fromlist" "list, /" fun v a => do
     let .list l := a[0]!.prim | typeError "arg must be list"

@@ -102,7 +102,7 @@ def initMmap : BaseIO Unit := do
   regNew mmapT "fileno, length, flags=, prot=, access=, offset=" newMap
   bufHooks.modify (·.push (mmapT, fun v => do
     let (c, m) ← openMap v
-    let raw : RawMem := { size := m.size, read := fun i n => do (← c.get).read i n, write := fun i b => do (← c.get).write i b }
+    let raw : RawMem := { size := m.size, read := fun i n => do (← c.get).read i n, write := fun i b => do (← c.get).write i b, addr := some (return (← c.get).addr) }
     return { obj := v, store := .mem raw, token := some (← exportOf m.key), shape := #[m.size], strides := #[1], ro := m.access == 1 }))
   regS mmapT "close" "" fun v _ => do closeMap (← payload Map v); return .none
   regS mmapT "__del__" "" fun v _ => do closeMap (← payload Map v); return .none

@@ -17,6 +17,9 @@ import LeanPython.VM.Lib.Hashes
 import LeanPython.VM.Lib.Socket
 import LeanPython.VM.Lib.Ssl
 import LeanPython.VM.Lib.Sqlite
+import LeanPython.VM.Lib.Dbm
+import LeanPython.VM.Lib.Ctypes
+import LeanPython.VM.Lib.Readline
 import LeanPython.VM.Lib.Csv
 import LeanPython.VM.Lib.Misc
 import LeanPython.VM.Lib.Zlib

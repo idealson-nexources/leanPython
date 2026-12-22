@@ -418,6 +418,9 @@ where
       for x in ← toArr ns do s := s ++ "\n" ++ (← strV x)
     return s
 
+/-- `input` with editing, set by the `readline` module: files, prompt; `none` when they are not the terminal. -/
+initialize editHook : Cell (Option (Value → Value → Option Value → M (Option Value))) ← mkCell none
+
 def initBuiltins : BaseIO Unit := do
   let ty (v : Value) := do modDict builtinsD (·.setStr (← clsName v) v)
   for t in [objectT, typeT, intT, boolT, floatT, complexT, strT, bytesT, bytearrayT, mviewT, tupleT, listT, dictT, setT, fsetT,
@@ -568,6 +571,7 @@ def initBuiltins : BaseIO Unit := do
       if f matches .none then raise "RuntimeError" s!"input(): lost sys.{n}"
       fs := fs.push f
     if let some f ← tryAttr fs[2]! "flush" then discard <| call f #[]
+    if let some read := ← editHook.get then if let some l ← read fs[0]! fs[1]! a[0]? then return l
     if let some p := a[0]? then writeTo fs[1]! (← strV p)
     if let some f ← tryAttr fs[1]! "flush" then discard <| call f #[]
     let l ← callMeth fs[0]! "readline" #[]
