@@ -1,30 +1,137 @@
 import LeanPython
 
-def usage : String := "usage: leanPython [-c command | -m module | file | -] [arg ...]\nWithout arguments: interactive session, or a program read from standard input."
+open LeanPython.VM LeanPython.Interpreter
 
-/-- Let the main thread's stack grow up to `bytes` (the system maps it on demand): deeply nested
-programs and long regular expression matches recurse on it. -/
+/-- Let the main thread's stack grow up to `bytes` (the system maps it on demand): deeply nested programs recurse on it. -/
 @[extern c inline "({ extern int getrlimit(int, void*); extern int setrlimit(int, const void*); unsigned long l_[2]; if (getrlimit(3, l_) == 0 && l_[0] < #1) { l_[0] = l_[1] < #1 ? l_[1] : #1; setrlimit(3, l_); } lean_box(0); })"]
 opaque growStack (bytes : USize) : BaseIO Unit
 
+def usageTexts : List String := (include_str "LeanPython/VM/usage.txt").splitOn "\x01"
+def usageLine (exe : String) : String := s!"usage: {exe} [option] ... [-c cmd | -m mod | file | -] [arg] ...\n"
+
+/-- State of option parsing. -/
+structure Opts where
+  cf : Config := {}
+  prog : Program := .stdin
+  args : List String := []
+  versions : Nat := 0
+
+def failOpt (exe m : String) : IO UInt32 := do
+  IO.eprint (m ++ "\n" ++ usageLine exe ++ s!"Try `python -h' for more information.\n")
+  return 2
+
+/-- Options up to the program; an exit status when there is nothing to run. -/
+partial def parseOpts (exe : String) (o : Opts) : List String → IO (Opts ⊕ UInt32)
+  | [] => return .inl { o with cf := { o.cf with argv := #[""] } }
+  | a :: rest => do
+    let help (parts : List Nat) : IO (Opts ⊕ UInt32) := do
+      IO.print (usageLine exe ++ "\n".intercalate (parts.map fun i => usageTexts[i]!))
+      return .inr 0
+    match a with
+    | "--help" => return ← help [0]
+    | "--help-all" => return ← help [0, 2, 1]
+    | "--help-env" => IO.print usageTexts[2]!; return .inr 0
+    | "--help-xoptions" => IO.print usageTexts[1]!; return .inr 0
+    | "--version" => return ← parseOpts exe { o with versions := o.versions + 1 } rest
+    | "--check-hash-based-pycs" =>
+      match rest with
+      | v :: rest => if ["always", "default", "never"].contains v then return ← parseOpts exe o rest else return .inr (← failOpt exe "--check-hash-based-pycs must be one of 'default', 'always', or 'never'")
+      | [] => return .inr (← failOpt exe "Argument expected for the --check-hash-based-pycs option")
+    | "-" => return .inl { o with prog := .stdin, cf := { o.cf with argv := a :: rest |>.toArray } }
+    | _ =>
+    if !a.startsWith "-" then return .inl { o with prog := .file a, cf := { o.cf with argv := (a :: rest).toArray } }
+    if a.startsWith "--" then
+      if a == "--" then
+        match rest with
+        | [] => return .inl { o with cf := { o.cf with argv := #[""] } }
+        | f :: _ => return .inl { o with prog := .file f, cf := { o.cf with argv := rest.toArray } }
+      return .inr (← failOpt exe s!"unknown option {a}")
+    let rec go (o : Opts) (cs : List Char) (rest : List String) : IO (Opts ⊕ UInt32) := do
+      match cs with
+      | [] => parseOpts exe o rest
+      | c :: cs =>
+        let set (f : Config → Config) := go { o with cf := f o.cf } cs rest
+        let value (k : String → List String → IO (Opts ⊕ UInt32)) : IO (Opts ⊕ UInt32) :=
+          match cs, rest with
+          | [], v :: rest => k v rest
+          | [], [] => return .inr (← failOpt exe s!"Argument expected for the -{c} option")
+          | cs, rest => k (String.ofList cs) rest
+        match c with
+        | 'c' => value fun v rest => return .inl { o with prog := .command (v ++ "\n"), cf := { o.cf with argv := ("-c" :: rest).toArray } }
+        | 'm' => value fun v rest => return .inl { o with prog := .module v, cf := { o.cf with argv := ("-m" :: rest).toArray } }
+        | 'b' => set fun c => { c with bytesWarning := c.bytesWarning + 1 }
+        | 'B' => set ({ · with dontWrite := true })
+        | 'd' => set fun c => { c with debug := c.debug + 1 }
+        | 'E' => set ({ · with ignoreEnv := true })
+        | 'i' => set ({ · with inspect := true, interactive := true })
+        | 'I' => set ({ · with isolated := true, ignoreEnv := true, noUserSite := true, safePath := true })
+        | 'O' => set fun c => { c with optimize := c.optimize + 1 }
+        | 'P' => set ({ · with safePath := true })
+        | 'q' => set ({ · with quiet := true })
+        | 's' => set ({ · with noUserSite := true })
+        | 'S' => set ({ · with noSite := true })
+        | 'R' | 't' => go o cs rest
+        | 'u' => set ({ · with unbuffered := true })
+        | 'v' => set fun c => { c with verbose := c.verbose + 1 }
+        | 'x' => set ({ · with skipFirst := true })
+        | 'h' | '?' => help [0]
+        | 'V' => go { o with versions := o.versions + 1 } cs rest
+        | 'W' => value fun v rest => parseOpts exe { o with cf := { o.cf with warnopts := o.cf.warnopts.push v } } rest
+        | 'X' => value fun v rest =>
+          let kv := match v.splitOn "=" with | [k] => (k, none) | k :: vs => (k, some ("=".intercalate vs)) | [] => ("", none)
+          parseOpts exe { o with cf := { o.cf with xopts := o.cf.xopts.push kv } } rest
+        | 'J' => return .inr (← failOpt exe "-J is reserved for Jython")
+        | c => return .inr (← failOpt exe s!"Unknown option: -{c}")
+    go o (a.toList.drop 1) rest
+
+/-- Settings taken from the environment and from `-X`. -/
+def settle (exe : String) (cf : Config) : IO (Except String Config) := do
+  let env (n : String) : IO (Option String) := do
+    if cf.ignoreEnv then return none
+    return (← IO.getEnv n).filter (!·.isEmpty)
+  let num (n : String) : IO Nat := do match ← env n with | some s => return s.toNat?.getD 1 | none => return 0
+  let on (n : String) : IO Bool := return (← env n).isSome
+  let x (n : String) : Option (Option String) := (cf.xopts.toList.reverse.find? (·.1 == n)).map (·.2)
+  let mut c := cf
+  c := { c with optimize := max c.optimize (← num "PYTHONOPTIMIZE"), debug := max c.debug (← num "PYTHONDEBUG"), verbose := max c.verbose (← num "PYTHONVERBOSE") }
+  if ← on "PYTHONINSPECT" then c := { c with inspect := true }
+  if ← on "PYTHONUNBUFFERED" then c := { c with unbuffered := true }
+  if ← on "PYTHONNOUSERSITE" then c := { c with noUserSite := true }
+  if ← on "PYTHONSAFEPATH" then c := { c with safePath := true }
+  if (← on "PYTHONWARNDEFAULTENCODING") || (x "warn_default_encoding").isSome then c := { c with warnEncoding := true }
+  if (← on "PYTHONDEVMODE") || (x "dev").isSome then c := { c with devMode := true }
+  c := { c with pycachePrefix := (x "pycache_prefix").join <|> (← env "PYTHONPYCACHEPREFIX") }
+  let digits := match x "int_max_str_digits" with
+    | some v => some (v.getD "", "-X int_max_str_digits")
+    | none => none
+  let digits ← match digits with
+    | some d => pure (some d)
+    | none => do pure ((← env "PYTHONINTMAXSTRDIGITS").map (·, "PYTHONINTMAXSTRDIGITS"))
+  if let some (v, n) := digits then
+    match v.toNat? with
+    | some k => if k == 0 || (k ≥ 640 && k ≤ 0x7FFFFFFF) then c := { c with intMax := k } else return .error s!"{n}: invalid limit; must be >= 640 or 0 for unlimited."
+    | none => return .error s!"{n}: invalid limit; must be >= 640 or 0 for unlimited."
+  if let some e ← env "PYTHONIOENCODING" then
+    let (enc, err) := match e.splitOn ":" with | [a] => (a, "") | a :: b => (a, ":".intercalate b) | [] => ("", "")
+    c := { c with ioEnc := if enc.isEmpty then "utf-8" else enc, ioErrors := if err.isEmpty then (if enc.isEmpty then c.ioErrors else "strict") else err }
+  let mut w := #[]
+  if c.devMode then w := w.push "default"
+  if let some e ← env "PYTHONWARNINGS" then w := w ++ ((e.splitOn ",").filter (!·.isEmpty)).toArray
+  w := w ++ c.warnopts
+  if c.bytesWarning > 0 then w := w.push (if c.bytesWarning > 1 then "error::BytesWarning" else "default::BytesWarning")
+  if ← on "PYTHONFAULTHANDLER" then c := { c with xopts := if (x "faulthandler").isSome then c.xopts else c.xopts.push ("faulthandler", none) }
+  let _ := exe
+  return .ok { c with warnopts := w }
+
 def main (args : List String) : IO UInt32 := do
-  growStack 0x10000000
-  match args with
-  | "-c" :: src :: rest => LeanPython.Interpreter.runProgram src "<string>" "" ("-c" :: rest)
-  | "-" :: rest => LeanPython.Interpreter.runProgram (← (← IO.getStdin).readToEnd) "<stdin>" "" ("-" :: rest)
-  | "-m" :: name :: rest =>
-    let some (src, file) ← LeanPython.Interpreter.findModule name | IO.eprintln s!"leanPython: No module named {name}"; return 1
-    LeanPython.Interpreter.runProgram src file "" (file :: rest)
-  | ["-h"] | ["--help"] => IO.println usage; return 0
-  | path :: rest =>
-    if path.startsWith "-" then IO.eprintln usage; return 2
-    let src ← try some <$> IO.FS.readFile path
-      catch _ => pure none
-    let some src := src | IO.eprintln s!"leanPython: can't open file '{path}'"; return 2
-    LeanPython.Interpreter.runProgram src path (LeanPython.Interpreter.dirOfFile path) (path :: rest)
-  | [] =>
-    let stdin ← IO.getStdin
-    if ← stdin.isTty then
-      let some (src, file) ← LeanPython.Interpreter.findModule "_repl" | IO.eprintln usage; return 2
-      LeanPython.Interpreter.runProgram src file "" [""]
-    else LeanPython.Interpreter.runProgram (← stdin.readToEnd) "<stdin>" "" [""]
+  growStack 0x20000000
+  let exe := (← IO.appPath).toString
+  match ← parseOpts exe {} args with
+  | .inr code => return code
+  | .inl o =>
+    if o.versions > 0 then
+      IO.println (if o.versions > 1 then s!"Python {pyVersion} (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]" else s!"Python {pyVersion}")
+      return 0
+    match ← settle exe { o.cf with origArgv := (exe :: args).toArray } with
+    | .error m => IO.eprint s!"Fatal Python error: config_init_int_max_str_digits: {m}\nPython runtime state: preinitialized\n\nCurrent thread 0x0000000000000000 (most recent call first):\n  <no Python frame>\n"; return 1
+    | .ok cf => runProgram o.prog cf

@@ -11,6 +11,17 @@ open LeanPython.AST (BinOp CmpOp UnaryOp)
 inductive CodeKind where | plain | gen | coro | agen
   deriving BEq, Inhabited
 
+/-- What a code object was compiled from; enough to compile it again. -/
+structure Origin where
+  src : String
+  /-- 0 exec, 1 eval, 2 single -/
+  mode : Nat := 0
+  optimize : Nat := 0
+  topAwait : Bool := false
+  annotations : Bool := false
+  barry : Bool := false
+  deriving Inhabited
+
 /-- Everything about a function except its body. Slots start with the positional
 parameters, then keyword-only ones, `*args`, `**kwargs`. -/
 structure CodeInfo where
@@ -40,6 +51,9 @@ structure CodeInfo where
   /-- First slot is `__class__` (class bodies). -/
   hasClass : Bool := false
   endLine : Nat := 0
+  origin : Option Origin := none
+  /-- Number of the code object within its origin. -/
+  no : Nat := 0
   deriving Inhabited
 
 /-- Operations without a syntax of their own. -/

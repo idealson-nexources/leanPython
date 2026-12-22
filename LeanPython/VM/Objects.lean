@@ -15,6 +15,25 @@ def stopIter {α : Type} (r : Value) : M α := do
 def defaultRepr (v : Value) : M String := do
   return s!"<{← qualName (← typeOfM v)} object at {addrText v}>"
 
+/-- Docstrings and signatures of CPython's built-in objects (see `tools/docs.py`): name, signature, text. -/
+def docsText : String := include_str "docs.txt"
+def mkDocs (_ : Unit) : Std.HashMap String (String × String) := Id.run do
+  let mut m : Std.HashMap String (String × String) := {}
+  for e in docsText.splitOn "\x01" do
+    match e.splitOn "\x02" with
+    | [k, s, d] => m := m.insert k (s, d)
+    | _ => pure ()
+  return m
+initialize docs : Thunk (Std.HashMap String (String × String)) ← pure (Thunk.mk mkDocs)
+/-- `module.name` of a built-in class. -/
+def docKey (c : Value) : BaseIO String := do
+  let .cls r := c | return ""
+  let cd ← rdCls r
+  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => "builtins"
+  return m ++ "." ++ cd.name
+def docOf (key : String) : Value := match docs.get[key]? with | some (_, d) => if d.isEmpty then .none else .str d | none => .none
+def sigOf (key : String) : Value := match docs.get[key]? with | some (s, _) => if s.isEmpty then .none else .str s | none => .none
+
 /-- Names found through the classes of an MRO, as `type.__dir__` collects them. -/
 partial def classDir (c : Value) (d : Dict) : M Dict := do
   let mut d := d
@@ -208,7 +227,7 @@ def initType : BaseIO Unit := do
   let cr (v : Value) : M U := do match v with | .cls r => return r | _ => typeError s!"descriptor requires a 'type' object but received '{← typeName v}'"
   let heap (r : U) (n : String) (x : Value) : M Unit := do
     let cd ← rdCls r
-    if cd.builtin then immutable cd n
+    if cd.builtin && !cd.openT then immutable cd n
     if x matches .unbound then typeError s!"cannot delete '{n}' attribute of immutable type '{cd.name}'"
   regStatic typeT "__new__" fun a kw => do
     let some meta_ := a[0]? | typeError "type.__new__(): not enough arguments"
@@ -322,6 +341,9 @@ def initType : BaseIO Unit := do
     for b in cd.bases do if ← isSubclassRaw (← layoutOf b) (← layoutOf best) then if !isCls (← layoutOf b) (← layoutOf best) then best := b
     return best) none true
   regGet typeT "__dict__" fun v => return .mproxy (.dict (← rdCls (← cr v)).ns)
+  reg lazyDocT "__get__" fun a _ => do
+    let c := if (a[1]?.getD .none) matches .none then a[2]?.getD .none else typeOf a[1]!
+    return docOf (← docKey c)
   regGet typeT "__doc__" (fun v => do
     match ← own "__doc__" v with
     | some d => match d with
@@ -356,7 +378,9 @@ def initType : BaseIO Unit := do
   regGet typeT "__type_params__" (fun v => return (← own "__type_params__" v).getD (.tuple #[])) (some fun v x => do
     heap (← cr v) "__type_params__" x
     put "__type_params__" v x)
-  regGet typeT "__text_signature__" fun v => return (← own "__text_signature__" v).getD .none
+  regGet typeT "__text_signature__" fun v => do
+    if let .cls r := v then if (← rdCls r).builtin then return sigOf (← docKey v)
+    return (← own "__text_signature__" v).getD .none
   regGet typeT "__flags__" (fun v => do
     let cd ← rdCls (← cr v)
     let mut f : Nat := 0x1000 + (if cd.builtin then 0x100 else 0x200) + (if cd.final then 0 else 0x400) + (if cd.abstract then 0x100000 else 0)
@@ -383,6 +407,7 @@ def initType : BaseIO Unit := do
         | .dict r => rdDict r
         | _ => typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
     modDict d fun old => { new with slots := old.slots, guard := old.guard }
+  for t in [typeT, moduleT] do if let .cls r := t then modCls r ({ · with hasDict := true, hasWeak := true })
   dictDescr.set fun c => (
     return .desc false (← mkU ({ name := "__dict__", owner := c, get := instDict, set := some setInstDict, doc := .str "dictionary for instance variables" } : DescData)),
     return .desc false (← mkU ({ name := "__weakref__", owner := c, get := weakList, doc := .str "list of weak references to the object" } : DescData)))
@@ -504,8 +529,15 @@ def initFuncs : BaseIO Unit := do
       let (n, _, f, s) ← nf v
       let o := match f.owner with | .cls _ => f.owner | _ => match s with | .none | .module _ => .none | s => typeOf s
       match o with | .none => return .str n | o => return .str ((← rdDict (← match o with | .cls r => (·.ns) <$> rdCls r | _ => mkU Dict.empty)).getStr? "__qualname__" |>.bind (fun | .str q => some q | _ => none) |>.getD (← clsName o) |> (· ++ "." ++ n))
-    regGet t "__doc__" fun v => return match (← nf v).2.2.1.doc with | .unbound => .none | d => d
-    regGet t "__text_signature__" fun _ => return .none
+    let key (v : Value) : M String := do
+      let (n, _, f, s) ← nf v
+      match f.owner, s with
+      | .cls _, _ => return (← docKey f.owner) ++ "." ++ n
+      | .str m, _ => return m ++ "." ++ n
+      | _, .none => return "builtins." ++ n
+      | _, s => return (← docKey (typeOf s)) ++ "." ++ n
+    regGet t "__doc__" fun v => do match (← nf v).2.2.1.doc with | .unbound => return docOf (← key v) | d => return d
+    regGet t "__text_signature__" fun v => do return sigOf (← key v)
   for t in [mdescT, wdescT, cdescT, mwrapT] do regGet t "__objclass__" fun v => return (← nf v).2.2.1.owner
   regGet biT "__module__" fun v => return match (← nf v).2.2.1.owner with | .str m => .str m | _ => .none
   regGet biT "__self__" fun v => do
@@ -543,7 +575,11 @@ def initFuncs : BaseIO Unit := do
     let dd (v : Value) : M DescData := do match v with | .desc _ r => (r.ref DescData).get | _ => return default
     regGet t "__name__" fun v => return .str (← dd v).name
     regGet t "__objclass__" fun v => return (← dd v).owner
-    regGet t "__doc__" fun v => return (← dd v).doc
+    regGet t "__doc__" fun v => do
+      let d ← dd v
+      match d.doc, d.owner with
+      | .none, .cls r => if (← rdCls r).builtin then return docOf ((← docKey d.owner) ++ "." ++ d.name) else return .none
+      | x, _ => return x
     regGet t "__qualname__" fun v => do let d ← dd v; return .str s!"{← clsName d.owner}.{d.name}"
     let chk (v o : Value) : M DescData := do
       let d ← dd v

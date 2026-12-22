@@ -219,6 +219,7 @@ def sigCurrent (n : Int) : M USize := do
   return (u64 b 0).toUSize
 
 def runSignals : M Unit := do
+  if !(← inMain.get) then return
   for i in [1:65] do
     if sigState 3 i.toUSize != 0 then
       let h := (← sigHandlers.get)[i]!

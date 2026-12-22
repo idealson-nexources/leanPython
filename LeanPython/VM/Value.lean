@@ -518,6 +518,8 @@ structure ClassData where
   /-- Metaclass, `unbound` for `type`. -/
   mcls : Value
   builtin : Bool := false
+  /-- A built-in class whose attributes can be set. -/
+  openT : Bool := false
   /-- Some class in the MRO defines these in Python. -/
   hasGetattribute : Bool := false
   hasSetattr : Bool := false

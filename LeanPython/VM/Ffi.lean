@@ -40,7 +40,8 @@ attention flag, 3 takes the pending mark of a signal, 4 sets it without waking a
 private opaque sigOp (op : UInt32) (v : USize) : UInt32
 @[noinline] def sigState (op : UInt32) (v : USize) : UInt32 := sigOp op v
 @[export leanpython_on_signal] def onSignal (s : UInt32) : UInt32 := sigState 0 s.toUSize
-@[extern c inline "((size_t)leanpython_on_signal)"] opaque onSignalAddr (u : Unit) : BaseIO USize
+@[extern c inline "((size_t)leanpython_on_signal)"] private opaque onSignalAddrPrim (u : Unit) : BaseIO USize
+@[noinline] def onSignalAddr (u : Unit) : BaseIO USize := onSignalAddrPrim u
 
 /-- Address of the value held by a reference. -/
 def refValueAddr (r : U) : BaseIO USize := do return r.addr + 8
@@ -83,9 +84,13 @@ def room (n : Nat) : BaseIO ByteArray := do
 where
   @[extern c inline "lean_alloc_sarray(1, #1, #1)"] allocRaw (n : USize) : BaseIO ByteArray := pure (ByteArray.emptyWithCapacity n.toNat)
 
-initialize lastErrno : IO.Ref Nat ← IO.mkRef 0
+/-- `errno` of the last call made by this thread; operation 1 sets it. -/
+@[extern c inline "({ static __thread uint32_t e_; if (#1) e_ = #2; e_; })"] private opaque errnoPrim (op v : UInt32) : BaseIO UInt32
+@[noinline] def errnoOp (op v : UInt32) : BaseIO UInt32 := errnoPrim op v
+/-- Is this the main thread (of Python)? -/
+initialize inMain : Cell Bool ← mkCell true
 
-/-- Call a C function; its `errno` is kept in `lastErrno`. -/
+/-- Call a C function; its `errno` is kept (see `errno`). -/
 def callAddr (f : USize) (args : Array Arg) : BaseIO Int := do
   let v (i : Nat) : BaseIO USize := do match args[i]? with
     | some (.i n) => return usz n
@@ -100,7 +105,7 @@ def callAddr (f : USize) (args : Array Arg) : BaseIO Int := do
   let r ← call8 f a0 a1 a2 a3 a4 a5 a6 a7
   let en ← peek32 ep
   for a in args do if let .b b := a then touch b
-  lastErrno.set en.toNat
+  discard <| errnoOp 1 en
   return toI r
 
 def c? (name : String) (args : Array Arg) : BaseIO (Option Int) := do
@@ -193,8 +198,8 @@ def osErrN {α : Type} (n : Int) (file file2 : Value := .none) : M α := do
   let msg := Value.str (← strerror n)
   let args := if file matches .none then #[.int n, msg] else if file2 matches .none then #[.int n, msg, file] else #[.int n, msg, file, .none, file2]
   throw (← call (excT "OSError") args)
-def errno : BaseIO Nat := lastErrno.get
-def osErr {α : Type} (file file2 : Value := .none) : M α := do osErrN (← lastErrno.get) file file2
+def errno : BaseIO Nat := return (← errnoOp 0 0).toNat
+def osErr {α : Type} (file file2 : Value := .none) : M α := do osErrN (← errno) file file2
 
 /-- Runs the Python handlers of the signals received. -/
 initialize signalHook : Cell (M Unit) ← mkCell (pure ())
@@ -206,9 +211,9 @@ def blocking {α : Type} (act : M α) : M α := do
   rel
   try
     let r ← act
-    let e ← lastErrno.get
+    let e ← errnoOp 0 0
     acq
-    lastErrno.set e
+    discard <| errnoOp 1 e
     return r
   catch e => acq; throw e
 

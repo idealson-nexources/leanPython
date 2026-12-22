@@ -143,14 +143,25 @@ def bytesOf? (v : Value) : M (Option ByteArray) := do
 -- Items
 -- ============================================================
 
-def readNat (b : ByteArray) (o n : Nat) (big : Bool := false) : Nat := Id.run do
+partial def readNat (b : ByteArray) (o n : Nat) (big : Bool := false) : Nat := Id.run do
+  if n > 64 then
+    -- halves keep long conversions fast
+    let k := n / 2
+    let lo := readNat b (if big then o + (n - k) else o) k big
+    let hi := readNat b (if big then o else o + k) (n - k) big
+    return hi <<< (8 * k) ||| lo
   let mut r := 0
   for i in [0:n] do r := r * 256 + (b[if big then o + i else o + n - 1 - i]?.getD 0).toNat
   return r
 def readInt (b : ByteArray) (o n : Nat) (big : Bool := false) : Int :=
   let r := readNat b o n big
   if r ≥ 1 <<< (8 * n - 1) then (r : Int) - (1 <<< (8 * n) : Nat) else r
-def writeNat (v n : Nat) (big : Bool := false) : ByteArray := Id.run do
+partial def writeNat (v n : Nat) (big : Bool := false) : ByteArray := Id.run do
+  if n > 64 then
+    let k := n / 2
+    let lo := writeNat (v &&& ((1 <<< (8 * k)) - 1)) k big
+    let hi := writeNat (v >>> (8 * k)) (n - k) big
+    return if big then hi ++ lo else lo ++ hi
   let mut out := ByteArray.emptyWithCapacity n
   for i in [0:n] do out := out.push (v >>> (8 * (if big then n - 1 - i else i))).toUInt8
   return out

@@ -1,0 +1,63 @@
+"""Write the docstrings and signatures of CPython's C functions and types to a table.
+
+Usage: python3.12 tools/docs.py LeanPython/VM/docs.txt
+"""
+import importlib
+import sys
+import types
+
+MODS = """builtins sys _abc _ast _asyncio _bisect _blake2 _bz2 _codecs _collections _contextvars _csv _functools _hashlib _heapq _imp _io
+_json _locale _lzma _md5 _operator _posixsubprocess _queue _random _sha1 _sha2 _sha3 _signal _socket _sqlite3 _sre _stat
+_string _struct _symtable _thread _tokenize _tracemalloc _typing _uuid _warnings _weakref _zoneinfo array atexit binascii cmath errno
+faulthandler fcntl gc grp itertools marshal math mmap posix pwd pyexpat resource select syslog termios time unicodedata zlib""".split()
+
+out = {}
+
+
+def add(key, obj):
+    doc = getattr(obj, "__doc__", None)
+    sig = getattr(obj, "__text_signature__", None)
+    if type(obj) is types.GetSetDescriptorType or type(obj) is types.MemberDescriptorType:
+        sig = None
+    if isinstance(doc, str) or sig:
+        out.setdefault(key, (sig or "", doc if isinstance(doc, str) else ""))
+
+
+def cls(key, c):
+    if key + "." in seen:
+        return
+    seen.add(key + ".")
+    add(key, c)
+    for n, v in vars(c).items():
+        if n in ("__doc__", "__module__", "__qualname__"):
+            continue
+        if isinstance(v, type):
+            continue
+        if isinstance(v, (staticmethod, classmethod)):
+            v = v.__func__
+        add(key + "." + n, v)
+
+
+seen = set()
+for m in MODS:
+    try:
+        mod = importlib.import_module(m)
+    except ImportError as e:
+        print("skipped", m, e, file=sys.stderr)
+        continue
+    out[m] = ("", mod.__doc__ or "")
+    for n, v in vars(mod).items():
+        if isinstance(v, type):
+            if v.__module__ != "builtins" or m == "builtins":
+                cls(v.__module__ + "." + v.__qualname__, v)
+        elif isinstance(v, types.BuiltinFunctionType):
+            add((v.__module__ or m) + "." + v.__qualname__, v)
+for c in [types.FunctionType, types.MethodType, types.CodeType, types.FrameType, types.TracebackType, types.GeneratorType, types.CoroutineType,
+          types.AsyncGeneratorType, types.BuiltinFunctionType, types.ModuleType, types.MappingProxyType, types.SimpleNamespace, types.CellType,
+          types.GenericAlias, types.UnionType, type(None), type(...), type(NotImplemented), types.GetSetDescriptorType, types.MemberDescriptorType,
+          types.WrapperDescriptorType, types.MethodWrapperType, types.MethodDescriptorType, types.ClassMethodDescriptorType,
+          type({}.keys()), type({}.values()), type({}.items()), type(iter([])), type(iter(())), type(iter({})), type(iter(""))]:
+    cls(c.__module__ + "." + c.__qualname__, c)
+with open(sys.argv[1], "w", encoding="utf-8", errors="surrogateescape") as f:
+    f.write("\x01".join(f"{k}\x02{s}\x02{d}" for k, (s, d) in sorted(out.items())))
+print(len(out), "entries")

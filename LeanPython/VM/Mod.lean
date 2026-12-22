@@ -102,8 +102,13 @@ def mkCls (module name : String) (base : Value := objectT) (dict weak final : Bo
   let t ← mkType name (some base) module
   if let .cls r := t then modCls r fun d => { d with hasDict := d.hasDict || dict, hasWeak := d.hasWeak || weak, final }
   return t
+/-- Attributes of this class can be set. -/
+def openCls (c : Value) : BaseIO Unit := do if let .cls r := c then modCls r ({ · with openT := true })
 /-- Exception class of a library module. -/
-def mkExcClass (name module : String) (base : Value) : BaseIO Value := mkCls module name base (dict := true) (weak := true)
+def mkExcClass (name module : String) (base : Value) : BaseIO Value := do
+  let c ← mkCls module name base (dict := true) (weak := true)
+  openCls c
+  return c
 def setFlags (t : Value) (dict weak final : Bool := false) : BaseIO Unit := do
   if let .cls r := t then modCls r fun d => { d with hasDict := d.hasDict || dict, hasWeak := d.hasWeak || weak, final := d.final || final }
 
@@ -184,5 +189,18 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
 /-- Instance of a struct sequence class with `visible` items. -/
 def structSeq (t : Value) (visible : Nat) (xs : Array Value) : BaseIO Value := do
   return .obj t (← mkU { Dict.empty with slots := xs.extract visible xs.size }) (.tuple (xs.extract 0 visible))
+
+def nat (name : String) (lo hi : Nat) (f : Array Value → M Value) : BaseIO (String × Value) := do
+  return (name, ← fnV name fun a kw => do
+    if !kw.isEmpty then typeError s!"{name}() takes no keyword arguments"
+    if a.size < lo || a.size > hi then
+      if lo == hi then typeError s!"{name}() takes exactly {if lo == 1 then "one argument" else s!"{lo} arguments"} ({a.size} given)"
+      arity name a lo hi
+    f a)
+
+def bytesArg (v : Value) : M ByteArray := do
+  match ← bytesOf? v with
+  | some b => return b
+  | none => typeError s!"a bytes-like object is required, not '{← typeName v}'"
 
 end LeanPython.VM

@@ -1,0 +1,142 @@
+"""Import of the library embedded in the executable, and start of importlib."""
+import _embed
+import sys
+
+_root = None
+_boot = None
+_ext = None
+
+
+def _module_name(path):
+    """Module that a file or directory below the root stands for."""
+    if path == _root:
+        return ""
+    if type(path) is str and path.startswith(_root + "/"):
+        name = path[len(_root) + 1:]
+        if name.endswith("/__init__.py"):
+            name = name[:-12]
+        elif name.endswith(".py"):
+            name = name[:-3]
+        return name.replace("/", ".")
+    return None
+
+
+def _make(ext):
+    class EmbeddedLoader(ext._LoaderBasics):
+        """Loader of modules embedded in the executable."""
+
+        def __init__(self, fullname, path):
+            self.name = fullname
+            self.path = path
+
+        def __eq__(self, other):
+            return self.__class__ == other.__class__ and self.__dict__ == other.__dict__
+
+        def __hash__(self):
+            return hash(self.name) ^ hash(self.path)
+
+        def _source(self):
+            source = _embed.source(_module_name(self.path))
+            if source is None:
+                raise ImportError(f"cannot find {self.path!r}", name=self.name, path=self.path)
+            return source
+
+        def get_filename(self, fullname=None):
+            return self.path
+
+        def is_package(self, fullname=None):
+            return self.path.endswith("/__init__.py")
+
+        def get_source(self, fullname=None):
+            return self._source()
+
+        def get_code(self, fullname=None):
+            return compile(self._source(), self.path, "exec", dont_inherit=True)
+
+        def source_to_code(self, data, path, *, _optimize=-1):
+            return compile(data, path, "exec", dont_inherit=True, optimize=_optimize)
+
+        def get_data(self, path):
+            name = _module_name(path)
+            source = _embed.source(name) if name and path.endswith(".py") else None
+            if source is None:
+                raise FileNotFoundError(2, "No such file or directory", path)
+            return source.encode()
+
+    class EmbeddedFinder:
+        """Finder for one directory of the embedded library."""
+
+        def __init__(self, path):
+            name = _module_name(path)
+            if name is None or (name and not _embed.is_package(name)):
+                raise ImportError("not part of the embedded library", path=path)
+            self.path = path
+            self._prefix = name + "." if name else ""
+
+        def find_spec(self, fullname, target=None):
+            last = fullname.rpartition(".")[2]
+            package = _embed.is_package(self._prefix + last)
+            if package is None:
+                return None
+            base = self.path + "/" + last
+            if package:
+                path = base + "/__init__.py"
+                return ext.spec_from_file_location(fullname, path, loader=EmbeddedLoader(fullname, path), submodule_search_locations=[base])
+            path = base + ".py"
+            return ext.spec_from_file_location(fullname, path, loader=EmbeddedLoader(fullname, path))
+
+        def invalidate_caches(self):
+            pass
+
+        def iter_modules(self, prefix=""):
+            seen = set()
+            for name in sorted(_embed.names()):
+                if name.startswith(self._prefix):
+                    last = name[len(self._prefix):]
+                    if last and "." not in last and last not in seen:
+                        seen.add(last)
+                        yield prefix + last, _embed.is_package(name)
+
+        def __repr__(self):
+            return f"EmbeddedFinder({self.path!r})"
+
+    return EmbeddedLoader, EmbeddedFinder
+
+
+def _fix(name, module):
+    """Give a module loaded at start-up the attributes importlib would have set."""
+    path = getattr(module, "__file__", None)
+    if not isinstance(path, str):
+        return
+    if _module_name(path) is not None:
+        loader = EmbeddedLoader(name, path)
+    else:
+        loader = _ext.SourceFileLoader(name, path)
+    if name == "__main__":
+        module.__loader__ = loader
+        return
+    spec = _ext.spec_from_file_location(name, path, loader=loader, submodule_search_locations=module.__dict__.get("__path__"))
+    module.__spec__ = spec
+    module.__loader__ = loader
+    if spec.cached:
+        module.__cached__ = spec.cached
+
+
+def setup(boot, ext, old, root):
+    global _root, _boot, _ext, EmbeddedLoader, EmbeddedFinder
+    import _imp
+    _root, _boot, _ext = root, boot, ext
+    sys.meta_path = []
+    sys.path_hooks = []
+    sys.path_importer_cache = {}
+    boot._install(sys, _imp)
+    boot._install_external_importers()
+    EmbeddedLoader, EmbeddedFinder = _make(ext)
+    sys.path_hooks.insert(0, EmbeddedFinder)
+    for name in old + [__name__]:
+        module = sys.modules.get(name)
+        if module is not None and module.__dict__.get("__spec__") is None:
+            _fix(name, module)
+    import zipimport
+    sys.path_hooks.insert(0, zipimport.zipimporter)
+    _fix("zipimport", zipimport)

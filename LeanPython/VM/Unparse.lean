@@ -7,11 +7,14 @@ namespace LeanPython.VM.Syn.Unparse
 
 def par (b : Bool) (s : String) : String := if b then "(" ++ s ++ ")" else s
 
-def constText : Constant → String
+partial def constText : Constant → String
   | .none_ => "None" | .true_ => "True" | .false_ => "False" | .ellipsis => "..."
   | .int n => toString n
   | .float_ f => if f.isInf then (if f > 0 then "1e309" else "-1e309") else floatRepr f
   | .imaginary f => if f.isInf then "1e309j" else complexRepr 0 f
+  | .complex a b => complexRepr a b
+  | .tuple cs => "(" ++ ", ".intercalate (cs.map constText) ++ (if cs.length == 1 then ",)" else ")")
+  | .frozenset cs => if cs.isEmpty then "frozenset()" else "frozenset({" ++ ", ".intercalate (cs.map constText) ++ "})"
   | .string s u => (if u then "u" else "") ++ strRepr s
   | .bytes b => bytesRepr b
 

@@ -18,8 +18,6 @@ initialize intrHook : Cell (Intr → Array Value → M Value) ← mkCell fun _ _
 /-- `sys.settrace` and `sys.setprofile` functions. -/
 initialize traceFn : Cell Value ← mkCell .none
 initialize profFn : Cell Value ← mkCell .none
-/-- Names of modules being initialized. -/
-initialize importing : Cell (List String) ← mkCell []
 
 -- ============================================================
 -- Frames
@@ -2020,8 +2018,10 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
       catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p⟩ src o.file else throw e
     return c
 
-def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "" }) : M Code := do
-  compileAst (← parseSrc src file mode) src { opts with file, interactive := mode == .single }
+def originOf (src : String) (mode : SrcMode) (o : Compile.Options) : Origin :=
+  { src, mode := match mode with | .exec => 0 | .eval => 1 | .single => 2, optimize := o.optimize, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry }
+def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Options := { file := "", optimize := 0 }) : M Code := do
+  compileAst (← parseSrc src file mode) src { opts with file, interactive := mode == .single, origin := some (originOf src mode opts) }
 
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do
@@ -2038,16 +2038,30 @@ def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value
 def newModule (name : String) (file : Option String) (pkg : Bool) : BaseIO U := do
   let parent := ".".intercalate ((name.splitOn ".").dropLast)
   mkU (Dict.ofStrs ([("__name__", .str name), ("__doc__", .none), ("__package__", .str (if pkg then name else parent)), ("__loader__", .none),
-    ("__spec__", .none), ("__builtins__", .module builtinsD)] ++ (file.map fun f => ("__file__", Value.str f)).toList))
+    ("__spec__", .none)] ++ (file.map fun f => ("__file__", Value.str f)).toList))
 
 def isFile (p : System.FilePath) : BaseIO Bool := do
   match ← p.metadata.toBaseIO with
   | .ok m => return m.type == .file
   | .error _ => return false
 
+/-- Directory name standing for the embedded library in `sys.path`. -/
+initialize libRoot : Cell String ← mkCell "<lib>"
+
+/-- Embedded module that a name below directory `dir` stands for. -/
+def embeddedIn (dir name : String) : BaseIO (Option String) := do
+  let root ← libRoot.get
+  if dir == root then return some name
+  if dir.startsWith (root ++ "/") then return some ((dir.drop (root.length + 1)).toString.replace "/" "." ++ "." ++ name)
+  return none
+
 /-- Source file, or directory of a namespace package (empty name), of a module below `dir`. -/
 def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × Bool)) := do
-  let base := (if dir.isEmpty then "." else dir) ++ "/" ++ (name.splitOn ".").getLast!
+  let last := (name.splitOn ".").getLast!
+  if let some n ← embeddedIn dir last then
+    if !(← embedded.get).contains n then return none
+    return some (if (← libPackages.get).contains n then (dir ++ "/" ++ last ++ "/__init__.py", true) else (dir ++ "/" ++ last ++ ".py", false))
+  let base := (if dir.isEmpty then "." else dir) ++ "/" ++ last
   if ← isFile (base ++ "/__init__.py") then return some (base ++ "/__init__.py", true)
   if ← isFile (base ++ ".py") then return some (base ++ ".py", false)
   if namespaces && (← (System.FilePath.mk base).isDir) then return some ("", true)
@@ -2056,79 +2070,146 @@ def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × B
 /-- Text of a source file, honouring its encoding declaration. -/
 initialize decodeHook : Cell (ByteArray → String → M String) ← mkCell fun b _ => pure (String.fromUTF8! b)
 
+def notFoundErr {α : Type} (name : String) (extra : String := "") : M α := do
+  let msg := s!"No module named {strRepr name}{extra}"
+  throw (← mkExcF (excT "ModuleNotFoundError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str name)]))
+
+/-- Hide the frames of `importlib` from the traceback of an exception raised by an import. -/
+partial def trimImport (e : Value) : M Unit := do
+  let always ← isExc e "ImportError"
+  let lib (f : Frame) : Bool := f.code.info.file == "<frozen importlib._bootstrap>" || f.code.info.file == "<frozen importlib._bootstrap_external>"
+  -- entries, innermost last
+  let mut tbs := #[]
+  let mut t ← match e.prim with | .exc x => pure (← rdExc x).tb | _ => pure .none
+  repeat
+    let .obj _ _ (.opq u) := t | break
+    let d ← (u.ref TbData).get
+    tbs := tbs.push (t, d)
+    t := d.next
+  if !tbs.any (fun (x : Value × TbData) => lib x.2.frame) then return
+  let mut keep := #[]
+  let mut chunk := #[]
+  for (x, d) in tbs do
+    if lib d.frame then
+      if always || d.frame.code.info.name == "_call_with_frames_removed" then chunk := #[] else chunk := chunk.push (x, d)
+    else
+      keep := keep ++ chunk
+      chunk := #[]
+      keep := keep.push (x, d)
+  keep := keep ++ chunk
+  let mut next := Value.none
+  for (x, _) in keep.reverse do
+    if let .obj _ _ (.opq u) := x then (u.ref TbData).modify ({ · with next })
+    next := x
+  if let .exc x := e.prim then modExc x ({ · with tb := next })
+
+/-- Module of that name through `importlib`. -/
+def importWarm (boot : Value) (name : String) : M Value := do
+  if let some m := (← rdDict sysModules).getStr? name then
+    if !(m matches .none) then
+      if let .module d := m then
+        if ← isInitializing d then discard <| callMeth boot "_lock_unlock_module" #[.str name]
+      return m
+  try callMeth boot "_find_and_load" #[.str name, (← rdDict builtinsD).getStr? "__import__" |>.getD .none]
+  catch e => trimImport e; throw e
+
 partial def importModule (name : String) : M Value := do
+  if name.isEmpty then valueError "Empty module name"
+  let boot ← warmMod.get
+  if boot matches .module _ then return ← importWarm boot name
   if let some m := (← rdDict sysModules).getStr? name then
     if m matches .none then
       let msg := s!"import of {name} halted; None in sys.modules"
       throw (← mkExcF (excT "ModuleNotFoundError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str name)]))
     return m
-  if name.isEmpty then valueError "Empty module name"
-  let notFound {α : Type} (extra : String := "") : M α := do
-    let msg := s!"No module named {strRepr name}{extra}"
-    throw (← mkExcF (excT "ModuleNotFoundError") #[.str msg] (Dict.ofStrs [("msg", .str msg), ("name", .str name)]))
+  if boot matches .none then
+    if name == "importlib" || name.startsWith "importlib." || name.startsWith "_frozen_importlib" then
+      (← warmHook.get)
+      return ← importModule name
   let parts := name.splitOn "."
   let parent := ".".intercalate parts.dropLast
+  if let some n := (← natives.get)[name]? then
+    let d ← newModule name none false
+    for (k, v) in (← n).items do if let .str k := k then modDict d (·.setStr k v)
+    modDict sysModules (·.setStr name (.module d))
+    return .module d
   let mut dirs := #[]
-  if parent.isEmpty then dirs ← rdList searchPath
+  if parent.isEmpty then
+    match (← rdDict sysD).getStr? "path" with
+    | some l => dirs ← toArr l
+    | none => raise "RuntimeError" "sys.path must be a list of directory names"
   else
     let p ← importModule parent
     if let some m := (← rdDict sysModules).getStr? name then return m
     match ← tryAttr p "__path__" with
     | some l => dirs ← toArr l
-    | none => notFound s!"; {strRepr parent} is not a package"
-  let paths : Array String := dirs.filterMap fun | .str d => some d | _ => none
-  let native := (← natives.get)[name]?
-  -- as with CPython, files next to the program hide library modules
-  let hidden : Option (String × Bool) ← match paths[0]? with
-    | some dir => if parent.isEmpty && native.isNone then fileIn dir name false else pure none
-    | none => pure none
-  let lib ← embedded.get
-  let src := if hidden.isSome then none else lib[name]?
-  let m ← if native.isSome || src.isSome then
-      let pkg := src.isSome && (← libPackages.get).contains name
-      let d ← newModule name none pkg
-      if pkg then modDict d (·.setStr "__path__" (← mkList #[]))
-      if let some n := native then
-        for (k, v) in (← n).items do if let .str k := k then modDict d (·.setStr k v)
-      load d src s!"<frozen {name}>"
-    else do
-      let mut found := none
-      let mut spaces := #[]
-      for dir in paths do
-        match ← fileIn dir name true with
-        | some ("", _) => spaces := spaces.push ((if dir.isEmpty then "." else dir) ++ "/" ++ parts.getLast!)
-        | some r => found := some r; break
-        | none => pure ()
-      match found with
-      | some (path, pkg) =>
-        let d ← newModule name (some path) pkg
-        if pkg then modDict d (·.setStr "__path__" (← mkList #[.str (((System.FilePath.mk path).parent.map (·.toString)).getD ".")]))
-        load d (some (← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path)) path
-      | none =>
-        if spaces.isEmpty then notFound
-        let d ← newModule name none true
-        modDict d (·.setStr "__path__" (← mkList (spaces.map .str)))
-        load d none ""
+    | none => notFoundErr name s!"; {strRepr parent} is not a package"
+  let cwd := (← io IO.currentDir).toString
+  let mut found := none
+  let mut spaces := #[]
+  for dir in dirs do
+    let .str dir := dir | continue
+    match ← fileIn dir name true with
+    | some ("", _) => spaces := spaces.push ((if dir.isEmpty then cwd else dir) ++ "/" ++ parts.getLast!)
+    | some r => found := some (dir, r); break
+    | none => pure ()
+  let m ← match found with
+    | some (dir, path, pkg) =>
+      let path := if dir.isEmpty then cwd ++ (path.drop 1).toString else path
+      let d ← newModule name (some path) pkg
+      if pkg then modDict d (·.setStr "__path__" (← mkList #[.str (path.dropEnd 12).toString]))
+      let src ← match ← embeddedIn dir parts.getLast! with
+        | some n => pure ((← embedded.get)[n]?.getD "")
+        | none => do (← decodeHook.get) (← io (IO.FS.readBinFile path)) path
+      load d src path
+    | none =>
+      if spaces.isEmpty then notFoundErr name
+      -- a namespace package needs the real thing
+      (← warmHook.get)
+      return ← importModule name
   if !parent.isEmpty then
     if let some p := (← rdDict sysModules).getStr? parent then setattr p parts.getLast! m
   return m
 where
-  load (d : U) (src : Option String) (file : String) : M Value := do
+  load (d : U) (src : String) (file : String) : M Value := do
     modDict sysModules (·.setStr name (.module d))
-    if let some s := src then
-      let saved ← curExc.get
-      curExc.set .none
-      importing.modify (name :: ·)
-      try discard <| runModule (← parseCode s file) d
-      catch e =>
-        importing.modify (·.erase name)
-        modDict sysModules (·.eraseStr name)
-        curExc.set saved
-        throw e
+    modDict d (·.setStr "__builtins__" (.module builtinsD))
+    let saved ← curExc.get
+    curExc.set .none
+    importing.modify (name :: ·)
+    try discard <| runModule (← parseCode src file) d
+    catch e =>
       importing.modify (·.erase name)
+      modDict sysModules (·.eraseStr name)
       curExc.set saved
+      throw e
+    importing.modify (·.erase name)
+    curExc.set saved
     -- a module may replace itself
     return ((← rdDict sysModules).getStr? name).getD (.module d)
+
+/-- Load part of `importlib` directly. -/
+def loadBoot (name src : String) : M Value := do
+  let some s := (← embedded.get)[src]? | raise "ImportError" s!"{src} is missing"
+  let d ← newModule name none false
+  modDict d (·.setStr "__origname__" (.str src))
+  modDict d (·.setStr "__builtins__" (.module builtinsD))
+  modDict sysModules (·.setStr name (.module d))
+  discard <| runModule (← parseCode s s!"<frozen {src}>") d
+  return .module d
+
+/-- Hand imports over to CPython's `importlib`. -/
+def warmUp : M Unit := do
+  if !((← warmMod.get) matches .none) then return
+  warmMod.set (.bool true)
+  try
+    let old := ((← rdDict sysModules).items.map (·.1)).filterMap fun (k : Value) => match k with | .str s => some s | _ => none
+    let boot ← loadBoot "_frozen_importlib" "importlib._bootstrap"
+    let ext ← loadBoot "_frozen_importlib_external" "importlib._bootstrap_external"
+    let emb ← importModule "_embedded"
+    discard <| callMeth emb "setup" #[boot, ext, ← mkList (old.map .str), .str (← libRoot.get)]
+    warmMod.set boot
+  catch e => warmMod.set .none; throw e
 
 initialize
   funcHook.set callFunc
@@ -2137,5 +2218,6 @@ initialize
   callHook.set callAny
   importHook.set importModule
   closeHook.set closeOwned
+  warmHook.set warmUp
 
 end LeanPython.VM

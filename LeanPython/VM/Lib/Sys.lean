@@ -1,0 +1,403 @@
+/- `sys`, and the options the interpreter was started with. -/
+import LeanPython.VM.Lib.Io
+import LeanPython.VM.Lib.Sysmods
+import LeanPython.VM.Lib.Generic
+set_option autoImplicit false
+set_option maxRecDepth 4000
+
+namespace LeanPython.VM
+open Ffi
+
+/-- Command line options and environment, as `PyConfig`. -/
+structure Config where
+  debug : Nat := 0
+  inspect : Bool := false
+  interactive : Bool := false
+  optimize : Nat := 0
+  dontWrite : Bool := true
+  noUserSite : Bool := false
+  noSite : Bool := false
+  ignoreEnv : Bool := false
+  verbose : Nat := 0
+  bytesWarning : Nat := 0
+  quiet : Bool := false
+  hashRandom : Bool := false
+  isolated : Bool := false
+  devMode : Bool := false
+  warnEncoding : Bool := false
+  safePath : Bool := false
+  intMax : Nat := 4300
+  unbuffered : Bool := false
+  skipFirst : Bool := false
+  xopts : Array (String × Option String) := #[]
+  warnopts : Array String := #[]
+  argv : Array String := #[""]
+  origArgv : Array String := #[]
+  /-- Standard stream encoding and error handler, from `PYTHONIOENCODING`. -/
+  ioEnc : String := "utf-8"
+  ioErrors : String := "strict"
+  pycachePrefix : Option String := none
+deriving Inhabited
+
+initialize config : Cell Config ← mkCell {}
+initialize executable : Cell String ← mkCell ""
+
+def pyVersion : String := "3.12.16"
+def stdlibNames : Array String := ((include_str "../stdlib_names.txt").trimAscii.toString.splitOn " ").toArray
+
+initialize flagsT : Value ← mkStructSeq "sys" "flags" ["debug", "inspect", "interactive", "optimize", "dont_write_bytecode", "no_user_site", "no_site", "ignore_environment", "verbose", "bytes_warning", "quiet", "hash_randomization", "isolated", "dev_mode", "utf8_mode", "warn_default_encoding", "safe_path", "int_max_str_digits"] 18 (noNew := true)
+initialize versionT : Value ← mkStructSeq "sys" "version_info" ["major", "minor", "micro", "releaselevel", "serial"] 5 (noNew := true)
+initialize floatInfoT : Value ← mkStructSeq "sys" "float_info" ["max", "max_exp", "max_10_exp", "min", "min_exp", "min_10_exp", "dig", "mant_dig", "epsilon", "radix", "rounds"] 11
+initialize intInfoT : Value ← mkStructSeq "sys" "int_info" ["bits_per_digit", "sizeof_digit", "default_max_str_digits", "str_digits_check_threshold"] 4
+initialize hashInfoT : Value ← mkStructSeq "sys" "hash_info" ["width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff"] 9
+initialize threadInfoT : Value ← mkStructSeq "sys" "thread_info" ["name", "lock", "version"] 3
+initialize agenHooksT : Value ← mkStructSeq "sys" "asyncgen_hooks" ["firstiter", "finalizer"] 2
+
+/-- The frame `n` calls above the running one. -/
+def frameAt (n : Nat) : BaseIO (Option Frame) := do
+  let mut f ← curFrame.get
+  for _ in [0:n] do f := f.bind (·.back)
+  return f
+
+initialize auditHooks : Cell (Array Value) ← mkCell #[]
+def audit (event : String) (args : Array Value) : M Unit := do
+  for h in ← auditHooks.get do discard <| call h #[.str event, .tuple args]
+initialize switchInterval : Cell Float ← mkCell 0.005
+initialize originDepth : Cell Nat ← mkCell 0
+initialize finalizing : Cell Bool ← mkCell false
+initialize dlFlags : Cell Int ← mkCell 2
+
+/-- Text to `sys.stderr`, or to the descriptor when there is none. -/
+def toStderr (s : String) : M Unit := do
+  match ← stdNow "stderr" with
+  | .none => writeErr s
+  | f => writeTo f s
+
+/-- `file.write` for each piece of an exception, through `traceback` when it can be loaded. -/
+def showExc (e : Value) (file : Value) : M Unit := do
+  let act : M Unit := do
+    discard <| callKw (← getattr (← importModule "traceback") "print_exception") #[e] #[("file", file)]
+  try act
+  catch _ => if file matches .none then writeErr (← formatExc e) else writeTo file (← formatExc e)
+
+def qualExc (t : Value) : M String := do
+  let m ← tryAttr t "__module__"
+  let q ← strV (← getattr t "__qualname__")
+  match m with
+  | some (.str m) => return if m == "builtins" || m == "__main__" then q else m ++ "." ++ q
+  | _ => return "<unknown>" ++ "." ++ q
+
+/-- `sys.unraisablehook` as it is by default. -/
+def unraisable (args : Value) : M Value := do
+  if !isCls (typeOf args) unraisT then typeError "sys.unraisablehook argument type must be UnraisableHookArgs"
+  let .tuple #[tp, v, tb, msg, obj] := args.prim | typeError "sys.unraisablehook argument type must be UnraisableHookArgs"
+  if (← stdNow "stderr") matches .none then return .none
+  if !(obj matches .none) then
+    match msg with
+    | .none => toStderr "Exception ignored in: "
+    | m => toStderr ((← strV m) ++ ": ")
+    toStderr (← try reprV obj catch _ => pure "<object repr() failed>")
+    toStderr "\n"
+  else if !(msg matches .none) then toStderr ((← strV msg) ++ ":\n")
+  if !(tb matches .none) then
+    try discard <| callKw (← getattr (← importModule "traceback") "print_tb") #[tb] #[("file", ← stdNow "stderr")] |> fun (x : M Value) => do
+      toStderr "Traceback (most recent call last):\n"; x
+    catch _ => pure ()
+  if tp matches .none then return .none
+  toStderr (← qualExc tp)
+  if !(v matches .none) then
+    toStderr ": "
+    toStderr (← try strV v catch _ => pure "<exception str() failed>")
+  toStderr "\n"
+  try discard <| callMeth (← stdNow "stderr") "flush" #[] catch _ => pure ()
+  return .none
+
+def displayhook (v : Value) : M Value := do
+  if v matches .none then return .none
+  modDict builtinsD (·.setStr "_" .none)
+  match (← rdDict sysD).getStr? "stdout" with
+  | none | some .none => raise "RuntimeError" "lost sys.stdout"
+  | some f =>
+    let s ← reprV v
+    try writeTo f s
+    catch e =>
+      if !(← isExc e "UnicodeEncodeError") then throw e
+      let enc ← strV (← getattr f "encoding")
+      let b ← encodeS s enc "backslashreplace"
+      match ← tryAttr f "buffer" with
+      | some buf => discard <| callMeth buf "write" #[.bytes b]
+      | none => writeTo f (← decodeB b enc "strict")
+    writeTo f "\n"
+  modDict builtinsD (·.setStr "_" v)
+  return .none
+
+def breakpointHook (a : Array Value) (kw : Kw) : M Value := do
+  let env ← if (← config.get).ignoreEnv then pure none else (IO.getEnv "PYTHONBREAKPOINT" : BaseIO _)
+  let env := match env with | none | some "" => "pdb.set_trace" | some s => s
+  if env == "0" then return .none
+  let parts := env.splitOn "."
+  let (m, n) := if parts.length == 1 then ("builtins", env) else (".".intercalate parts.dropLast, parts.getLast!)
+  let bad : M Value := do
+    issue "RuntimeWarning" s!"Ignoring unimportable $PYTHONBREAKPOINT: \"{env}\""
+    return .none
+  if m.isEmpty then return ← bad
+  let md ← try importModule m
+    catch e => if ← isExc e "ImportError" then return ← bad else throw e
+  match ← tryAttr md n with
+  | some f => callKw f a kw
+  | none => bad
+
+def sysExitCode (e : Value) : M UInt32 := do
+  match (← tryAttr e "code").getD .none with
+  | .none => return 0
+  | v => match v.prim with
+    | .int n => return (n % 256).toNat.toUInt32
+    | .bool b => return if b then 1 else 0
+    | _ =>
+      toStderr (← strV v)
+      toStderr "\n"
+      return 1
+
+def sizeOf (v : Value) : M Value := do
+  let some f ← lookupMro (typeOf v) "__sizeof__" | typeError s!"Type {← typeName v} doesn't define __sizeof__"
+  let r ← call (← bind f v (typeOf v)) #[]
+  let some n ← index? r | typeError s!"'{← typeName r}' object cannot be interpreted as an integer"
+  if n < 0 then valueError "__sizeof__() should return >= 0"
+  -- header of the objects known to the cyclic collector
+  let gc := match v with
+    | .int _ | .float _ | .str _ | .bytes _ | .bytearray _ | .none | .bool _ | .complex .. | .range .. | .ellipsis | .notImpl => 0
+    | _ => 16
+  return .int (n + gc)
+
+/-- Current frame of every thread (set by the thread module). -/
+initialize framesHook : Cell (M (Array (Nat × Frame × Value))) ← mkCell do
+  match ← curFrame.get with
+  | some f => return #[(0, f, ← curExc.get)]
+  | none => return #[]
+
+def evNames : List (String × Nat) := [("PY_START", 1), ("PY_RESUME", 2), ("PY_RETURN", 4), ("PY_YIELD", 8), ("CALL", 16), ("LINE", 32), ("INSTRUCTION", 64), ("JUMP", 128),
+  ("BRANCH", 256), ("STOP_ITERATION", 512), ("RAISE", 1024), ("EXCEPTION_HANDLED", 2048), ("PY_UNWIND", 4096), ("PY_THROW", 8192), ("RERAISE", 16384), ("C_RETURN", 32768), ("C_RAISE", 65536)]
+
+initialize monTools : Cell (Array Value) ← mkCell (Array.replicate 8 .none)
+initialize monCalls : Cell (Std.HashMap (Nat × Nat) Value) ← mkCell {}
+
+/-- `sys.monitoring`: tools can be registered, but no event is ever delivered, so none can be enabled. -/
+def mkMonitoring : BaseIO Value := do
+  let f (n sig : String) (g : Array Value → M Value) := fnS "sys.monitoring" n sig g
+  let events ← mkU (Dict.ofStrs ([("NO_EVENTS", .int 0)] ++ evNames.map fun (n, v) => (n, Value.int v)))
+  let sent (n : String) : BaseIO Value := do
+    let t ← mkCls "sys" ("monitoring." ++ n)
+    regS t "__repr__" "" fun _ _ => return .str s!"<sys.monitoring.{n}>"
+    mkInst t ()
+  let tool (v : Value) : M Nat := do
+    let n ← cInt v
+    if n < 0 || n > 5 then valueError s!"invalid tool {n} (must be between 0 and 5)"
+    return n.toNat
+  let used (v : Value) : M Nat := do
+    let t ← tool v
+    if (← monTools.get)[t]! matches .none then valueError s!"tool {t} is not in use"
+    return t
+  let evs (v : Value) : M Unit := do
+    let n ← cInt v
+    if n < 0 || n ≥ 1 <<< 17 then valueError s!"invalid event set 0x{String.ofList (Nat.toDigits 16 (n % 4294967296).toNat)}"
+    if n.toNat &&& 98304 != 0 && n.toNat &&& 16 == 0 then valueError "cannot set C_RETURN or C_RAISE events independently"
+    if n != 0 then raise "NotImplementedError" "sys.monitoring events are not generated by this interpreter"
+  let d := Dict.ofStrs [("__name__", .str "sys.monitoring"), ("__doc__", .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none),
+    ("events", ← mkInst nsT () |> fun (x : BaseIO Value) => do let _ ← x; return .obj nsT events .unbound),
+    ("DISABLE", ← sent "DISABLE"), ("MISSING", ← sent "MISSING"),
+    ("DEBUGGER_ID", .int 0), ("COVERAGE_ID", .int 1), ("PROFILER_ID", .int 2), ("OPTIMIZER_ID", .int 5),
+    ← f "use_tool_id" "tool_id, name, /" fun a => do
+      let t ← tool a[0]!
+      if !(a[1]!.prim matches .str _) then valueError "tool name must be a str"
+      if !((← monTools.get)[t]! matches .none) then valueError s!"tool {t} is already in use"
+      monTools.modify (·.set! t a[1]!)
+      return .none,
+    ← f "free_tool_id" "tool_id, /" fun a => do let t ← tool a[0]!; monTools.modify (·.set! t .none); return .none,
+    ← f "get_tool" "tool_id, /" fun a => do return (← monTools.get)[← tool a[0]!]!,
+    ← f "register_callback" "tool_id, event, func, /" fun a => do
+      let t ← tool a[0]!
+      let e ← cInt a[1]!
+      if e ≤ 0 || !(evNames.any fun (_, v) => (v : Int) == e) then valueError "The callback can only be set for one event at a time"
+      let old := (← monCalls.get)[(t, e.toNat)]?.getD .none
+      monCalls.modify (·.insert (t, e.toNat) a[2]!)
+      return old,
+    ← f "get_events" "tool_id, /" fun a => do discard <| used a[0]!; return .int 0,
+    ← f "set_events" "tool_id, event_set, /" fun a => do discard <| used a[0]!; evs a[1]!; return .none,
+    ← f "get_local_events" "tool_id, code, /" fun a => do discard <| used a[0]!; if !isCode a[1]! then typeError "code must be a code object" else return .int 0,
+    ← f "set_local_events" "tool_id, code, event_set, /" fun a => do
+      discard <| used a[0]!
+      if !isCode a[1]! then typeError "code must be a code object"
+      evs a[2]!
+      return .none,
+    ← f "restart_events" "" fun _ => return .none,
+    ← f "_all_events" "" fun _ => return .dict (← mkU Dict.empty)]
+  return .module (← mkU d)
+where
+  nsT : Value := simpleNsT
+
+/-- Fill the namespace of `sys` for a new run. -/
+def initSys (path : Array String) : M Unit := do
+  let cf ← config.get
+  let exe ← executable.get
+  let vi ← structSeq versionT 5 #[.int 3, .int 12, .int 16, .str "final", .int 0]
+  let hexv : Value := .int 0x030C10F0
+  let prefix_ := ((System.FilePath.mk exe).parent.bind (·.parent)).map (·.toString) |>.getD "/usr"
+  let b (x : Bool) : Value := .int (if x then 1 else 0)
+  let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
+    .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, .int 1, b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
+  let lst (xs : Array String) : BaseIO Value := mkList (xs.map .str)
+  let f (n sig : String) (g : Array Value → M Value) := fnS "sys" n sig g
+  let none1 (x : M Unit) : M Value := do x; return .none
+  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "leanpython"), ("cache_tag", .str "leanpython-312"), ("version", vi), ("hexversion", hexv), ("_multiarch", .str "x86_64-linux-gnu")])) .unbound
+  let excepthook ← f "excepthook" "exctype, value, traceback, /" fun a => do
+    if !(a[1]!.prim matches .exc _) then
+      typeError s!"print_exception(): Exception expected for value, {← typeName a[1]!} found"
+    if !(a[2]! matches .none) then if let .exc x := a[1]!.prim then if (← rdExc x).tb matches .none then modExc x ({ · with tb := a[2]! })
+    let e ← stdNow "stderr"
+    if e matches .none then return .none
+    showExc a[1]! e
+    return .none
+  let display ← f "displayhook" "object, /" fun a => displayhook a[0]!
+  let unr ← f "unraisablehook" "unraisable, /" fun a => unraisable a[0]!
+  let brk := ("breakpointhook", ← fnV "breakpointhook" breakpointHook)
+  let trace (cell : Cell Value) (n : String) := f n "function, /" fun a => do
+    cell.set a[0]!
+    if n == "settrace" then if let some f ← curFrame.get then modDict (← frameDict f) (·.setStr "$line" (.int (posLine (← curPos.get))))
+    startTracing
+    return .none
+  let d := Dict.ofStrs [
+    ("__name__", .str "sys"), ("__doc__", .str "This module provides access to some objects used or maintained by the\ninterpreter and to functions that interact strongly with the interpreter."),
+    ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
+    ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
+    ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
+    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str "linux"),
+    ("executable", .str exe), ("_base_executable", .str exe), ("prefix", .str prefix_), ("base_prefix", .str prefix_), ("exec_prefix", .str prefix_), ("base_exec_prefix", .str prefix_),
+    ("platlibdir", .str "lib"), ("_stdlib_dir", .str (← libRoot.get)), ("_home", .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
+    ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),
+    ("_git", .tuple #[.str "LeanPython", .str "", .str ""]), ("dont_write_bytecode", .bool cf.dontWrite), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
+    ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (cf.xopts.foldl (fun d (k, v) => d.setStr k (match v with | some v => .str v | none => .bool true)) Dict.empty)),
+    ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (.str n)) PSet.empty))),
+    ("builtin_module_names", .tuple (((← natives.get).toArray.map (·.1) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
+    ("float_info", ← structSeq floatInfoT 11 #[.float 1.7976931348623157e308, .int 1024, .int 308, .float 2.2250738585072014e-308, .int (-1021), .int (-307), .int 15, .int 53, .float 2.220446049250313e-16, .int 2, .int 1]),
+    ("int_info", ← structSeq intInfoT 4 #[.int 30, .int 4, .int 4300, .int 640]),
+    ("hash_info", ← structSeq hashInfoT 9 #[.int 64, .int 2305843009213693951, .int 314159, .int 0, .int 1000003, .str "siphash13", .int 64, .int 128, .int 0]),
+    ("thread_info", ← structSeq threadInfoT 3 #[.str "pthread", .str "semaphore", .str "NPTL"]),
+    excepthook, ("__excepthook__", excepthook.2), display, ("__displayhook__", display.2), unr, ("__unraisablehook__", unr.2), brk, ("__breakpointhook__", brk.2),
+    ("monitoring", ← mkMonitoring),
+    ← f "exit" "status=, /" fun a => do throw (← mkExc (excT "SystemExit") (match a[0]! with | .unbound => #[] | v => match v.prim with | .tuple t => t | _ => #[v])),
+    ← f "getrecursionlimit" "" fun _ => return .int (← recLimit.get),
+    ← f "setrecursionlimit" "limit, /" fun a => do
+      let n ← cInt a[0]!
+      if n < 1 then valueError "recursion limit must be greater or equal than 1"
+      let d ← depth.get
+      if d ≥ n.toNat then raise "RecursionError" s!"cannot set the recursion limit to {n} at the recursion depth {d}: the limit is too low"
+      recLimit.set n.toNat
+      return .none,
+    ← f "intern" "string, /" fun a => do
+      if !(a[0]!.prim matches .str _) then typeError s!"intern() argument must be str, not {← typeName a[0]!}"
+      if !(a[0]! matches .str _) then typeError s!"can't intern {← typeName a[0]!}"
+      return a[0]!,
+    ← f "getsizeof" "object, default=" fun a => do
+      try sizeOf a[0]! catch e => if !(a[1]! matches .unbound) && (← isExc e "TypeError") then return a[1]! else throw e,
+    ← f "getrefcount" "object, /" fun a => do
+      let u : Option U := match a[0]! with
+        | .obj _ d _ => some d
+        | .list r | .dict r | .set r | .fset r | .module r | .func r | .cls r | .bytearray r | .gen _ r => some r
+        | _ => none
+      match u with
+      | some u => return .int (elemRefs #[u] 0).toNat
+      | none => return .int 0xFFFFFFFF,
+    ← f "exc_info" "" fun _ => do
+      match ← curExc.get with
+      | .none => return .tuple #[.none, .none, .none]
+      | e => return .tuple #[typeOf e, e, (← tryAttr e "__traceback__").getD .none],
+    ← f "exception" "" fun _ => curExc.get,
+    ← trace traceFn "settrace", ← f "gettrace" "" fun _ => traceFn.get,
+    ← trace profFn "setprofile", ← f "getprofile" "" fun _ => profFn.get,
+    ← trace traceFn "_settraceallthreads", ← trace profFn "_setprofileallthreads",
+    ← f "call_tracing" "func, args, /" fun a => do
+      let .tuple t := a[1]!.prim | typeError s!"call_tracing() argument 2 must be tuple, not {← typeName a[1]!}"
+      startTracing
+      call a[0]! t,
+    ← f "_getframe" "depth=, /" fun a => do
+      let some f ← frameAt (← optInt a[0]! 0).toNat | valueError "call stack is not deep enough"
+      frameObj f,
+    ← f "_getframemodulename" "depth=" fun a => do
+      let some f ← frameAt (← optInt a[0]! 0).toNat | return .none
+      return ((← rdDict f.globals).getStr? "__name__").getD .none,
+    ← f "_current_frames" "" fun _ => do
+      let mut d := Dict.empty
+      for (i, f, _) in ← (← framesHook.get) do d ← dictSet d (.int i) (← frameObj f)
+      return ← mkDict d,
+    ← f "_current_exceptions" "" fun _ => do
+      let mut d := Dict.empty
+      for (i, _, e) in ← (← framesHook.get) do d ← dictSet d (.int i) e
+      return ← mkDict d,
+    ← f "getdefaultencoding" "" fun _ => return .str "utf-8",
+    ← f "getfilesystemencoding" "" fun _ => return .str "utf-8",
+    ← f "getfilesystemencodeerrors" "" fun _ => return .str "surrogateescape",
+    ← f "get_int_max_str_digits" "" fun _ => return .int (← maxDigits.get),
+    ← f "set_int_max_str_digits" "maxdigits" fun a => do
+      let n ← cInt a[0]!
+      if n != 0 && n < 640 then valueError "maxdigits must be 0 or larger than 640"
+      maxDigits.set n.toNat
+      return .none,
+    ← f "is_finalizing" "" fun _ => return .bool (← finalizing.get),
+    ← f "getswitchinterval" "" fun _ => return .float (← switchInterval.get),
+    ← f "setswitchinterval" "interval, /" fun a => do
+      let x ← toFloat a[0]!
+      if !(x > 0) then valueError "switch interval must be strictly positive"
+      switchInterval.set x
+      return .none,
+    ← f "getdlopenflags" "" fun _ => return .int (← dlFlags.get), ← f "setdlopenflags" "flags, /" fun a => do none1 (dlFlags.set (← cInt a[0]!)),
+    ← f "addaudithook" "hook" fun a => do
+      try audit "sys.addaudithook" #[]
+      catch e => if ← isExc e "Exception" then return .none else throw e
+      auditHooks.modify (·.push a[0]!)
+      return .none,
+    ("audit", ← fnV "audit" fun a kw => do
+      if !kw.isEmpty then typeError "sys.audit() takes no keyword arguments"
+      if a.isEmpty then typeError "audit expected at least 1 argument, got 0"
+      let .str e := a[0]!.prim | typeError s!"expected str for argument 'event', not {← typeName a[0]!}"
+      audit e (a.extract 1 a.size)
+      return .none),
+    ← f "get_asyncgen_hooks" "" fun _ => do let (x, y) ← agenHooks.get; structSeq agenHooksT 2 #[x, y],
+    ← f "set_asyncgen_hooks" "firstiter=, finalizer=" fun a => do
+      for (v, n) in [(a[0]!, "firstiter"), (a[1]!, "finalizer")] do
+        if !(v matches .none | .unbound) && !(← isCallable v) then typeError s!"callable {n} expected, got {← typeName v}"
+      let (x, y) ← agenHooks.get
+      agenHooks.set (dUnb a[0]! x, dUnb a[1]! y)
+      return .none,
+    ← f "get_coroutine_origin_tracking_depth" "" fun _ => return .int (← originDepth.get),
+    ← f "set_coroutine_origin_tracking_depth" "depth" fun a => do
+      let n ← cInt a[0]!
+      if n < 0 then valueError "depth must be >= 0"
+      originDepth.set n.toNat
+      return .none,
+    ← f "getallocatedblocks" "" fun _ => return .int 0,
+    ← f "getunicodeinternedsize" "*, _only_immortal=" fun _ => return .int 0,
+    ← f "_clear_type_cache" "" fun _ => return .none,
+    ← f "_debugmallocstats" "" fun _ => return .none,
+    ← f "activate_stack_trampoline" "backend, /" fun _ => valueError "perf trampoline not available",
+    ← f "deactivate_stack_trampoline" "" fun _ => return .none,
+    ← f "is_stack_trampoline_active" "" fun _ => return .bool false]
+  modDict sysD fun _ => d
+  modDict sysModules (·.setStr "sys" (.module sysD))
+  recLimit.set 1000
+  maxDigits.set cf.intMax
+  optLevel.set cf.optimize
+
+/-- The three standard streams. -/
+def initStreams : M Unit := do
+  let cf ← config.get
+  for (n, fd) in [("stdin", 0), ("stdout", 1), ("stderr", 2)] do
+    let s ← stdStream fd cf.ioEnc (if fd == 2 then "backslashreplace" else cf.ioErrors) cf.unbuffered
+    modDict sysD fun d => (d.setStr n s).setStr ("__" ++ n ++ "__") s
+
+initialize
+  stdWrite.set fun f s => do
+    if !isCls (typeOf f) textIOT then return false
+    if !s.isEmpty then textWrite f s
+    return true
+
+end LeanPython.VM

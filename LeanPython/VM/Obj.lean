@@ -24,7 +24,12 @@ initialize curFrame : Cell (Option Frame) ← mkCell none
 /-- `sys.modules` (`Dict`). -/
 initialize sysModules : U ← mkU Dict.empty
 initialize builtinsD : U ← mkU Dict.empty
-initialize searchPath : U ← mkU (#[] : Array Value)
+/-- Namespace of `sys`. -/
+initialize sysD : U ← mkU Dict.empty
+/-- `importlib._bootstrap` once it is in charge of imports. -/
+initialize warmMod : Cell Value ← mkCell .none
+/-- Puts `importlib` in charge of imports. -/
+initialize warmHook : Cell (M Unit) ← mkCell (pure ())
 initialize reprStack : Cell (Array USize) ← mkCell #[]
 
 abbrev CallFn := Value → Array Value → Kw → M Value
@@ -55,8 +60,7 @@ def newAttrs : BaseIO U := mkU Dict.empty
 /-- Instance of a built-in class around a payload. -/
 def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
 
-/-- Create a built-in class. -/
-def mkTypeB (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
+def mkType0 (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
   let ns ← mkU (Dict.empty.setStr "__module__" (.str module))
   let mut inherit : ClassData := { name, bases, mro := #[], ns, mcls := .unbound, builtin := true, hasDict := false, hasWeak := false }
   let mut mro := #[]
@@ -71,6 +75,14 @@ def mkTypeB (name : String) (bases : Array Value) (module : String := "builtins"
   for b in bases do
     if let .cls br := b then modCls br fun c => { c with subs := c.subs.push (r.raw, 0) }
   return .cls r
+/-- `__doc__` of the built-in classes, looked up in a table when asked for (see `Objects.lean`). -/
+initialize lazyDocT : Value ← mkType0 "doc" #[]
+initialize lazyDoc : Value ← mkObj lazyDocT .unbound
+/-- Create a built-in class. -/
+def mkTypeB (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
+  let c ← mkType0 name bases module
+  if let .cls r := c then modDict (← rdCls r).ns (·.setStr "__doc__" lazyDoc)
+  return c
 def mkType (name : String) (base : Option Value) (module : String := "builtins") : BaseIO Value := mkTypeB name base.toArray module
 
 initialize objectT : Value ← mkType "object" none
@@ -378,11 +390,24 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
 -- Attribute access
 -- ============================================================
 
+/-- Modules whose code is running (names), before `importlib` takes over. -/
+initialize importing : Cell (List String) ← mkCell []
+/-- Is the module with this namespace still being loaded? -/
+def isInitializing (d : U) : BaseIO Bool := do
+  let d ← rdDict d
+  match d.getStr? "__spec__" with
+  | some (.obj _ x _) => return (((← rdDict x).getStr? "_initializing") matches some (.bool true))
+  | _ => match d.getStr? "__name__" with
+    | some (.str n) => return (← importing.get).contains n
+    | _ => return false
+
 def noAttr {α : Type} (v : Value) (name : String) : M α := do
   let m ← match v with
     | .cls r => pure s!"type object '{(← rdCls r).name}' has no attribute '{name}'"
     | .module r => match (← rdDict r).getStr? "__name__" with
-      | some (.str n) => pure s!"module '{n}' has no attribute '{name}'"
+      | some (.str n) =>
+        if ← isInitializing r then pure s!"partially initialized module '{n}' has no attribute '{name}' (most likely due to a circular import)"
+        else pure s!"module '{n}' has no attribute '{name}'"
       | _ => pure s!"module has no attribute '{name}'"
     | _ => pure s!"'{← typeName v}' object has no attribute '{name}'"
   throw (← mkExcF (excT "AttributeError") #[.str m] (Dict.ofStrs [("name", .str name), ("obj", v)]))
@@ -487,8 +512,21 @@ def getattr? (v : Value) (name : String) : M (Option Value) := do
       if let some x ← superAttr c s name then return some x
     objAttr v name
   | .module r =>
-    let d ← rdDict r
-    if let some x := d.getStr? name then if name != "__dict__" && name != "__class__" then return some x
+    let mut d ← rdDict r
+    if let some x := d.getStr? name then
+      if x matches .none then
+        -- filled in when `importlib` takes over
+        if (name == "__spec__" || name == "__loader__") && (← warmMod.get) matches .none then
+          if !((d.getStr? "__name__") matches some (.str "__main__")) then
+            (← warmHook.get)
+            d ← rdDict r
+            return d.getStr? name
+        return some .none
+      if name != "__dict__" && name != "__class__" then return some x
+    else if r.addr == sysD.addr && (name == "meta_path" || name == "path_hooks" || name == "path_importer_cache") && (← warmMod.get) matches .none then
+      (← warmHook.get)
+      d ← rdDict r
+      if let some x := d.getStr? name then return some x
     if let some x ← objAttr v name then return some x
     if let some g := d.getStr? "__getattr__" then return some (← call g #[.str name])
     return none
@@ -633,7 +671,7 @@ def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
 def clsSetattr (r : U) (name : String) (x : Value) : M Unit := do
   let v := Value.cls r
   let cd ← rdCls r
-  if cd.builtin then immutable cd name
+  if cd.builtin && !cd.openT then immutable cd name
   let mt ← typeOfM v
   match ← lookupMro mt name with
   | some a@(.desc _ dr) =>
@@ -752,11 +790,14 @@ initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 /-- A trace function is installed and not running. -/
 initialize tracing : Cell Bool ← mkCell false
 
+/-- Several threads are running. -/
+initialize threaded : Cell Bool ← mkCell false
+
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
-  attention.set (← tracing.get)
+  attention.set ((← tracing.get) || (← threaded.get))
   if objs.isEmpty && keys.isEmpty then return
   let savedPos ← curPos.get
   let savedDone ← tbDone.get
@@ -946,7 +987,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let (dd, wd) := (← dictDescr.get) c
   if cd.hasDict && !baseDict then modDict ns (·.setStr "__dict__" (← dd))
   if cd.hasWeak && !baseWeak then modDict ns (·.setStr "__weakref__" (← wd))
-  if (d.getStr? "__doc__").isNone then modDict ns (·.setStr "__doc__" .none)
+  if ((← rdDict ns).getStr? "__doc__").isNone then modDict ns (·.setStr "__doc__" .none)
   let std ← c3 (mros ++ [bases.toList])
   modCls r fun cd => { cd with mro := #[c] ++ std.toArray }
   -- metaclasses may compute their own linearisation

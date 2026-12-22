@@ -20,6 +20,10 @@ inductive Constant where
   | int (n : Int)
   | float_ (f : Float)
   | imaginary (f : Float)
+  /-- Only in trees built by programs. -/
+  | complex (re im : Float)
+  | tuple (cs : List Constant)
+  | frozenset (cs : List Constant)
   /-- `u` tells whether the literal had a `u` prefix. -/
   | string (s : String) (u : Bool := false)
   | bytes (b : ByteArray)

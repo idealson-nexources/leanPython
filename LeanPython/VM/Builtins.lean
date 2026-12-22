@@ -5,45 +5,55 @@ set_option autoImplicit false
 namespace LeanPython.VM
 open LeanPython.AST (BinOp CmpOp UnaryOp)
 
-/-- `sys.stdout` as created at start-up; `print` bypasses it while it is still in place. -/
-initialize stdoutObj : Cell Value ← mkCell .none
 /-- Output collected instead of being printed (see `interpret`). -/
 initialize capture : Cell (Option (Array String)) ← mkCell none
 /-- `-O` level. -/
 initialize optLevel : Cell Nat ← mkCell 0
 
-def writeOut (s : String) : M Unit := do
-  if (← capture.get).isSome then capture.modify (·.map (·.push s))
-  else io do (← IO.getStdout).putStr s
+/-- `write` of an unmodified text stream; false if the object is something else. -/
+initialize stdWrite : Cell (Value → String → M Bool) ← mkCell fun _ _ => pure false
+def writeTo (f : Value) (s : String) : M Unit := do
+  if !(← (← stdWrite.get) f s) then discard <| callMeth f "write" #[.str s]
+/-- A standard stream as it is now; `None` when missing. -/
+def stdNow (n : String) : BaseIO Value := return ((← rdDict sysD).getStr? n).getD .none
+/-- Direct output to a descriptor, for when there is no `sys.stderr`. -/
 def writeErr (s : String) : M Unit := io do (← IO.getStderr).putStr s
 
 def pyPrint (a : Array Value) (kw : Kw) : M Value := do
-  let txt (n d : String) : M String := do
-    match (kw.find n).getD .none with
+  let mut sep := " "
+  let mut fin := "\n"
+  let mut file := Value.none
+  let mut flush := false
+  let txt (n : String) (v : Value) (d : String) : M String := do
+    match v with
     | .none => return d
     | v => match v.prim with
       | .str s => return s
       | _ => typeError s!"{n} must be None or a string, not {← typeName v}"
-  for (k, _) in kw do
-    if !["sep", "end", "file", "flush"].contains k then typeError s!"print() got an unexpected keyword argument '{k}'"
-  let sep ← txt "sep" " "
-  let mut s := ""
-  for h : i in [0:a.size] do
-    if i > 0 then s := s ++ sep
-    s := s ++ (← strV a[i])
-  s := s ++ (← txt "end" "\n")
-  let file ← match (kw.find "file").getD .none with
-    | .none => match (← rdDict sysModules).getStr? "sys" with
-      | some (.module d) => match (← rdDict d).getStr? "stdout" with
-        | some f => pure f
-        | none => raise "RuntimeError" "lost sys.stdout"
-      | _ => pure .unbound
-    | f => pure f
+  for (k, v) in kw do
+    match k with
+    | "sep" => sep ← txt k v " "
+    | "end" => fin ← txt k v "\n"
+    | "file" => file := v
+    | "flush" => flush ← truthy v
+    | _ => typeError s!"'{k}' is an invalid keyword argument for print()"
+  if file matches .none then
+    match (← rdDict sysD).getStr? "stdout" with
+    | some f => file := f
+    | none => raise "RuntimeError" "lost sys.stdout"
   if file matches .none then return .none
-  if (file matches .unbound) || file.is (← stdoutObj.get) then writeOut s
-  else discard <| callMeth file "write" #[.str s]
-  if ← truthy ((kw.find "flush").getD .none) then
-    if (file matches .unbound) || file.is (← stdoutObj.get) then io (do (← IO.getStdout).flush) else discard <| callMeth file "flush" #[]
+  if ← (← stdWrite.get) file "" then
+    let mut s := ""
+    for h : i in [0:a.size] do
+      if i > 0 then s := s ++ sep
+      s := s ++ (← strV a[i])
+    discard <| (← stdWrite.get) file (s ++ fin)
+  else
+    for h : i in [0:a.size] do
+      if i > 0 then discard <| callMeth file "write" #[.str sep]
+      discard <| callMeth file "write" #[.str (← strV a[i])]
+    discard <| callMeth file "write" #[.str fin]
+  if flush then discard <| callMeth file "flush" #[]
   return .none
 
 def isCallable (v : Value) : M Bool := do
@@ -176,7 +186,7 @@ def pyEval (fn : String) (a : Array Value) (kw : Kw) : M Value := do
 
 def pyCompile (a : Array Value) (kw : Kw) : M Value := do
   let names := ["source", "filename", "mode", "flags", "dont_inherit", "optimize", "_feature_version"]
-  for (k, _) in kw do if !names.contains k then typeError s!"compile() got an unexpected keyword argument '{k}'"
+  for (k, _) in kw do if !names.contains k then typeError s!"'{k}' is an invalid keyword argument for compile()"
   let g (i : Nat) (d : Value) := argOr a kw i names[i]! d
   for i in [0:3] do if g i .unbound matches .unbound then typeError s!"compile() missing required argument '{names[i]!}' (pos {i + 1})"
   let file ← match (g 1 .none).prim with
@@ -211,7 +221,7 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
       let s := if m == .eval then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
       pure (← parseSrc s file m (fl &&& 0x4000 != 0), s)
   if onlyAst then return ← (← astHook.get) tree m
-  return (← compileAst tree src o).self
+  return (← compileAst tree src (if src.isEmpty then o else { o with origin := some (originOf src m o) })).self
 
 def intPrefix (n : Int) (b : Nat) (p : String) : String := (if n < 0 then "-" else "") ++ p ++ natBase n.natAbs b
 
@@ -462,11 +472,19 @@ def initBuiltins : BaseIO Unit := do
   b "hex" 1 1 fun a => return .str (intPrefix (← index a[0]!) 16 "0x")
   b "format" 1 2 fun a => return .str (← formatV a[0]! (← strArg (a[1]?.getD (.str "")) "format() argument 2"))
   b "input" 0 1 fun a => do
-    if let some p := a[0]? then writeOut (← strV p)
-    let l ← io do (← IO.getStdout).flush; (← IO.getStdin).getLine
+    let mut fs := #[]
+    for n in ["stdin", "stdout", "stderr"] do
+      let f ← stdNow n
+      if f matches .none then raise "RuntimeError" s!"input(): lost sys.{n}"
+      fs := fs.push f
+    discard <| callMeth fs[2]! "flush" #[]
+    if let some p := a[0]? then writeTo fs[1]! (← strV p)
+    discard <| callMeth fs[1]! "flush" #[]
+    let l ← callMeth fs[0]! "readline" #[]
+    let .str l := l.prim | typeError "object.readline() returned non-string"
     if l.isEmpty then raise "EOFError" "EOF when reading a line"
     return .str (if l.endsWith "\n" then (l.dropEnd 1).toString else l)
-  builtin "open" fun a kw => do callKw (← getattr (← importModule "io") "open") a kw
+  builtin "open" fun a kw => do callKw (← getattr (← importModule "_io") "open") a kw
   builtin "eval" (pyEval "eval")
   builtin "exec" (pyEval "exec")
   builtin "compile" pyCompile

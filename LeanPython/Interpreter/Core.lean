@@ -1,4 +1,4 @@
-/- Entry points: run a program from source text or from a file. -/
+/- Entry points: start the interpreter and run a program from source text or from a file. -/
 import LeanPython.VM.Lib
 
 set_option autoImplicit false
@@ -7,58 +7,181 @@ namespace LeanPython.Interpreter
 
 open LeanPython.VM
 
-/-- Forget everything a previous run left behind, keeping loaded library modules. -/
-def reset (path : Array String) (argv : List String) : BaseIO Unit := do
+/-- What the command line asks for. -/
+inductive Program where
+  | command (src : String)
+  | module (name : String)
+  | file (path : String)
+  | stdin
+
+/-- Forget everything a previous run left behind. -/
+def reset : BaseIO Unit := do
   curPos.set 0
   tbDone.set false
   curExc.set .none
   depth.set 0
-  recLimit.set 1000
   curFrame.set none
   reprStack.set #[]
   traceFn.set .none
   profFn.set .none
   importing.set []
-  let lib ← embedded.get
-  let nat ← natives.get
-  modDict sysModules fun d => Dict.ofStrs (d.items.toList.filterMap fun (k, v) => match k with
-    | .str s => if s == "builtins" || nat.contains s || lib.contains s then some (s, v) else none
-    | _ => none)
-  (searchPath.ref (Array Value)).set (path.map .str)
+  warmMod.set .none
+  finalizing.set false
+  modDict sysModules fun _ => Dict.ofStrs [("builtins", .module builtinsD)]
   modDict builtinsD (·.eraseStr "_")
-  if let some (.module d) := (← rdDict sysModules).getStr? "sys" then
-    if let some (.list r) := (← rdDict d).getStr? "argv" then (r.ref (Array Value)).set (argv.map Value.str).toArray
 
-/-- Run `source` as `__main__`. -/
-def runMain (source : String) (file : String) (argv : List String) : M Unit := do
-  let d ← newModule "__main__" (if file.startsWith "<" then none else some file) false
-  modDict d (·.setStr "__package__" .none)
+/-- Entries of `sys.path` for the library. -/
+def libPath : BaseIO (Array String) := do
+  match ← IO.getEnv "LEANPYTHON_LIB" with
+  | some dirs => return ((dirs.splitOn ":").filter (!·.isEmpty)).toArray
+  | none => return #[← libRoot.get]
+
+/-- The part of `site` that every program sees: `exit`, `help`… The whole module runs when there may be packages to find. -/
+def initSite : M Unit := do
+  let prefix_ := ((← rdDict sysD).getStr? "prefix").getD .none
+  let .str p := prefix_ | return
+  let dirs := [p ++ "/pyvenv.cfg", p ++ "/lib/python3.12/site-packages"] ++ (match ← IO.getEnv "HOME" with | some h => [h ++ "/.local/lib/python3.12/site-packages"] | none => [])
+  for d in dirs do
+    if ← System.FilePath.pathExists d then
+      discard <| callMeth (← importModule "site") "main" #[]
+      return
+  let m ← importModule "_sitebuiltins"
+  let q ← getattr m "Quitter"
+  let set (n : String) (v : Value) : M Unit := modDict builtinsD (·.setStr n v)
+  let eof := Value.str "Ctrl-D (i.e. EOF)"
+  set "quit" (← call q #[.str "quit", eof])
+  set "exit" (← call q #[.str "exit", eof])
+  set "copyright" (← call (← getattr m "_Printer") #[.str "copyright", ((← rdDict sysD).getStr? "copyright").getD .none])
+  set "credits" (← call (← getattr m "_Printer") #[.str "credits", .str "    Thanks to CWI, CNRI, BeOpen.com, Zope Corporation and a cast of thousands\n    for supporting Python development.  See www.python.org for more information."])
+  set "license" (← call (← getattr m "_Printer") #[.str "license", .str "See https://www.python.org/psf/license/"])
+  set "help" (← call (← getattr m "_Helper") #[])
+
+/-- Prepare `sys`, the standard streams and the built-in names that `site` adds. -/
+def start (path : Array String) : M Unit := do
+  reset
+  initSys path
+  initStreams
+  modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
+  let cf ← config.get
+  if !cf.noSite then initSite
+  if !cf.warnopts.isEmpty then discard <| importModule "warnings"
+  if cf.xopts.any (·.1 == "faulthandler") then
+    try discard <| callMeth (← importModule "faulthandler") "enable" #[] catch _ => pure ()
+
+def newMain (file : Option String) : M U := do
+  let d ← newModule "__main__" file false
+  modDict d fun d => ((d.setStr "__package__" .none).setStr "__builtins__" (.module builtinsD)).setStr "__annotations__" .unbound |>.eraseStr "__annotations__"
+  if file.isSome then modDict d (·.setStr "__cached__" .none)
   modDict sysModules (·.setStr "__main__" (.module d))
-  modDict (← match ← importModule "sys" with | .module r => pure r | _ => mkU Dict.empty) (·.setStr "argv" (← mkList (argv.map Value.str).toArray))
-  let r ← (do discard <| runModule (← parseCode source file) d : M Unit).toBaseIO
-  -- the traceback of an uncaught exception is shown before exit handlers run
-  match r with
-  | .ok _ => atExit
-  | .error e => throw e
-where
-  atExit : M Unit := do
-    if let some m := (← rdDict sysModules).getStr? "atexit" then discard <| callMeth m "_run_exitfuncs" #[]
+  return d
 
 def dirOfFile (p : String) : String :=
-  let d := ((System.FilePath.mk p).parent.map (·.toString)).getD "."
-  if d.isEmpty then "." else d
+  let d := ((System.FilePath.mk p).parent.map (·.toString)).getD ""
+  if d.isEmpty && p.startsWith "/" then "/" else d
+
+/-- Call `f` of a module if it is loaded; errors are reported and dropped. -/
+def finishWith (m f : String) : M Unit := do
+  if let some md := (← rdDict sysModules).getStr? m then
+    if let some g ← tryAttr md f then
+      try discard <| call g #[]
+      catch e => (← unraisableHook.get) e "Exception ignored in: " g
+
+def flushStd : M Bool := do
+  let mut ok := true
+  for n in ["stdout", "stderr"] do
+    let f ← stdNow n
+    if f matches .none then continue
+    try
+      if !(← truthy ((← tryAttr f "closed").getD (.bool false))) then discard <| callMeth f "flush" #[]
+    catch e =>
+      if n == "stdout" then (← unraisableHook.get) e "Exception ignored in: " f; ok := false
+  return ok
+
+/-- End of the program: threads, exit functions, then the objects still held by its modules. -/
+def finish : M Bool := do
+  finishWith "threading" "_shutdown"
+  runExitFns
+  let ok ← flushStd
+  finalizing.set true
+  curExc.set .none
+  -- names of the main module go away, private ones first
+  if let some (.module d) := (← rdDict sysModules).getStr? "__main__" then
+    for priv in [true, false] do
+      for (k, _) in (← rdDict d).items do
+        if let .str k := k then
+          if k != "__builtins__" && (k.startsWith "_" && !k.startsWith "__") == priv then modDict d (·.setStr k .none)
+    pending
+  let ok2 ← flushStd
+  return ok && ok2
+
+/-- Show the exception that ended the program through `sys.excepthook`. -/
+def report (e : Value) : M Unit := do
+  try discard <| callMeth (← stdNow "stdout") "flush" #[] catch _ => pure ()
+  modDict sysD fun d => ((d.setStr "last_type" (typeOf e)).setStr "last_value" e).setStr "last_exc" e
+  modDict sysD (·.setStr "last_traceback" ((← tryAttr e "__traceback__").getD .none))
+  match (← rdDict sysD).getStr? "excepthook" with
+  | none =>
+    toStderr "sys.excepthook is missing\n"
+    showExc e (← stdNow "stderr")
+  | some h =>
+    try discard <| call h #[typeOf e, e, (← tryAttr e "__traceback__").getD .none]
+    catch e2 =>
+      if ← isExc e2 "SystemExit" then throw e2
+      toStderr "Error in sys.excepthook:\n"
+      showExc e2 (← stdNow "stderr")
+      toStderr "\nOriginal exception was:\n"
+      showExc e (← stdNow "stderr")
+
+/-- Run a program to its end and return its exit status. -/
+def runToEnd (act : M Unit) : BaseIO UInt32 := do
+  let body : M (UInt32 × Bool) := do
+    try act; return (0, false)
+    catch e =>
+      if ← isExc e "SystemExit" then return (← sysExitCode e, false)
+      try report e
+      catch e2 => if ← isExc e2 "SystemExit" then return (← sysExitCode e2, false)
+      return (1, ← isExc e "KeyboardInterrupt")
+  let all : M UInt32 := do
+    let (code, intr) ← body
+    let ok ← try finish catch e => (do if ← isExc e "SystemExit" then pure true else throw e)
+    if intr then
+      -- let the parent process see the signal
+      discard <| Ffi.c "signal" #[.i 2, .i 0]
+      discard <| Ffi.c "raise" #[.i 2]
+      return 130
+    return if ok then code else 120
+  match ← all.toBaseIO with
+  | .ok n => return n
+  | .error _ => return 1
+
+def runSource (src : String) (file : String) (modFile : Option String) (cookie : Bool := true) : M Unit := do
+  let _ := cookie
+  let d ← newMain modFile
+  discard <| runModule (← parseCode src file .exec { file, optimize := ← optLevel.get }) d
+
+/-- `python -m name`, or `__main__` of the directory in front of `sys.path`. -/
+def runMod (name : String) (setArgv : Bool) : M Unit := do
+  discard <| newMain none
+  discard <| callMeth (← importModule "runpy") "_run_module_as_main" #[.str name, .bool setArgv]
 
 /-- Interpret a Python source string, returning the lines it printed (each with its newline) or the error that
 stopped it (`"TypeError: …"`). With `filePath`, its directory is searched for imports. -/
 def interpret (source : String) (filePath : Option String := none) : IO (Except String (List String)) := do
-  reset (filePath.map dirOfFile).toArray [filePath.getD ""]
+  config.set { argv := #[filePath.getD ""] }
   capture.set (some #[])
-  let r ← (runMain source (filePath.getD "<string>") [filePath.getD ""]).toBaseIO
+  let act : M Unit := do
+    start ((filePath.map dirOfFile).toArray ++ (← libPath))
+    runSource source (filePath.getD "<string>") filePath
+  let r ← act.toBaseIO
+  let r ← match r with
+    | .error e => pure (some e)
+    | .ok _ => do match ← finish.toBaseIO with | .ok _ => pure none | .error e => pure (some e)
+  discard <| flushStd.toBaseIO
   let out := ((← capture.get).getD #[]).foldl (· ++ ·) ""
   capture.set none
   match r with
-  | .ok _ => return .ok (lines out)
-  | .error e =>
+  | none => return .ok (lines out)
+  | some e =>
     match ← (formatExc.headline e).toBaseIO with
     | .ok m => return .error m
     | .error _ => return .error "unprintable exception"
@@ -68,40 +191,70 @@ where
     | last :: init => (init.map (· ++ "\n")).reverse ++ (if last.isEmpty then [] else [last])
     | [] => []
 
-/-- Source and file name of the module that `-m name` runs. -/
-def findModule (name : String) : IO (Option (String × String)) := do
-  let lib ← embedded.get
-  for n in [name ++ ".__main__", name] do
-    if let some s := lib[n]? then return some (s, s!"<frozen {n}>")
-    if let some (f, pkg) ← fileIn "" n false then
-      if !pkg then return some (← IO.FS.readFile f, f)
-  return none
+/-- Read a program file; its text honours the encoding declaration. -/
+def readProgram (path : String) (skipFirst : Bool) : M String := do
+  let b ← io (IO.FS.readBinFile path)
+  let s ← (← decodeHook.get) b path
+  if skipFirst then return "\n" ++ "\n".intercalate ((s.splitOn "\n").drop 1) else return s
 
-/-- Run a program as `python file args…` does; returns the exit status. -/
-def runProgram (source file : String) (path : String) (argv : List String) : IO UInt32 := do
-  let extra := match ← IO.getEnv "PYTHONPATH" with
-    | some p => (p.splitOn ":").filter (!·.isEmpty)
-    | none => []
-  reset (path :: extra).toArray argv
-  let r ← (runMain source file argv).toBaseIO
-  let out ← IO.getStdout
-  match r with
-  | .ok _ => out.flush; return 0
-  | .error e =>
-    out.flush
-    if ← isExc e "SystemExit" then
-      match (← excArgs e)[0]?.getD .none with
-      | .none => return 0
-      | .int n => return (n % 256).toNat.toUInt32
-      | .bool b => return if b then 1 else 0
-      | v =>
-        match ← (strV v).toBaseIO with
-        | .ok s => IO.eprintln s
-        | .error _ => pure ()
-        return 1
-    match ← (formatExc e).toBaseIO with
-    | .ok s => IO.eprint s
-    | .error _ => IO.eprintln "unprintable exception"
-    return 1
+/-- Directory in front of `sys.path`; `none` with `-P` or `-I`. -/
+def path0 (p : Program) (cf : Config) : IO (Option String) := do
+  if cf.safePath then return none
+  match p with
+  | .module _ => return some (← IO.currentDir).toString
+  | .file f =>
+    match ← (IO.FS.realPath f).toBaseIO with
+    | .ok r => return some (dirOfFile r.toString)
+    | .error _ => return some (dirOfFile f)
+  | _ => return some ""
+
+/-- Run what the command line asks for. -/
+def runProgram (p : Program) (cf : Config) : IO UInt32 := do
+  config.set cf
+  let exe := (← IO.appPath).toString
+  executable.set exe
+  libRoot.set (exe ++ "/lib/python3.12")
+  let env ← if cf.ignoreEnv then pure none else IO.getEnv "PYTHONPATH"
+  let extra := ((env.getD "").splitOn ":").toArray.filter (!·.isEmpty)
+  let isDir ← match p with
+    | .file f => (System.FilePath.mk f).isDir
+    | _ => pure false
+  let isZip ← match p with
+    | .file f => do if isDir then pure false else
+      match ← (do let h ← IO.FS.Handle.mk f .read; h.read 4).toBaseIO with
+      | .ok b => pure (b == ⟨#[0x50, 0x4B, 3, 4]⟩)
+      | .error _ => pure false
+    | _ => pure false
+  let p0 ← if isDir || isZip then pure (match p with | .file f => some f | _ => none) else path0 p cf
+  let r ← runToEnd do
+    start (extra ++ (← libPath))
+    if let some d := p0 then
+      if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str d] ++ a
+    match p with
+    | .command src => runSource src "<string>" none
+    | .module n => runMod n true
+    | .file f =>
+      if isDir || isZip then return ← runMod "__main__" false
+      if !(← System.FilePath.pathExists f) then
+        toStderr s!"{exe}: can't open file '{(← io IO.currentDir)}/{f}': [Errno 2] No such file or directory\n"
+        throw (← mkExc (excT "SystemExit") #[.int 2])
+      let src ← readProgram f cf.skipFirst
+      runSource src f (some f)
+    | .stdin =>
+      if cf.interactive || (← io (do (← IO.getStdin).isTty)) then
+        discard <| newMain none
+        discard <| callMeth (← importModule "_repl") "main" #[.bool (!cf.quiet)]
+      else
+        let mut src := ByteArray.empty
+        repeat
+          let some b ← fdReadAll 0 65536 | break
+          src := src ++ b
+          break
+        runSource (← (← decodeHook.get) src "<stdin>") "<stdin>" none
+    if cf.inspect then discard <| callMeth (← importModule "_repl") "main" #[.bool false]
+  (← IO.getStdout).flush
+  -- threads that are still running do not hold up the exit
+  discard <| Ffi.c? "_exit" #[.i r.toNat]
+  return r
 
 end LeanPython.Interpreter

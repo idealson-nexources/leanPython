@@ -51,6 +51,8 @@ structure St where
   pos : Nat := 0
   tmp : Nat := 0
   warnings : Array (String × Sp) := #[]
+  codes : Array Code := #[]
+  codeNo : Nat := 0
 
 structure Env where
   table : Table
@@ -62,6 +64,9 @@ structure Env where
   interactive : Bool := false
   /-- `await` allowed at module level. -/
   topAwait : Bool := false
+  origin : Option Origin := none
+  /-- Keep the code objects in `St.codes`. -/
+  collect : Bool := false
 
 abbrev CM := ReaderT Env (EIO Err)
 
@@ -208,7 +213,7 @@ def within (k : FB) (x : CM Unit) (p : Sp) : CM Unit := do
   x
   modUnit fun u => { u with fb := u.fb.tail }
 
-def constV : Constant → Value
+partial def constV : Constant → Value
   | .none_ => .none
   | .true_ => .bool true
   | .false_ => .bool false
@@ -216,6 +221,9 @@ def constV : Constant → Value
   | .int n => .int n
   | .float_ f => .float f
   | .imaginary f => .complex 0 f
+  | .complex a b => .complex a b
+  | .tuple cs => .tuple (cs.map constV).toArray
+  | .frozenset _ => .none
   | .string s _ => .str s
   | .bytes b => .bytes b
 
@@ -226,7 +234,7 @@ def typeText : Expr → Option String
   | .fstring .. | .formattedValue .. => some "str"
   | .constant c _ => some (match c with
     | .none_ => "NoneType" | .true_ | .false_ => "bool" | .ellipsis => "ellipsis" | .int _ => "int" | .float_ _ => "float"
-    | .imaginary _ => "complex" | .string .. => "str" | .bytes _ => "bytes")
+    | .imaginary _ | .complex .. => "complex" | .tuple _ => "tuple" | .frozenset _ => "frozenset" | .string .. => "str" | .bytes _ => "bytes")
   | _ => none
 
 def checkCaller (f : Expr) : CM Unit := do
@@ -314,8 +322,10 @@ def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
     + (if s.nested && u.kind.isFn then 16 else 0) + (match i.kind with | .plain => 0 | .gen => 32 | .coro => 128 | .agen => 512)
     + (if (← read).future.annotations then 0x1000000 else 0) + (if (← read).future.barry then 0x400000 else 0)
   let seesNs := s.seesClass
-  let c ← mkCode { i with name := u.name, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
+  let no ← (← read).st.modifyGet fun s => (s.codeNo, { s with codeNo := s.codeNo + 1 })
+  let c ← mkCode { i with name := u.name, origin := (← read).origin, no, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
                           cells := u.cells, caps := u.caps, names := u.names, consts := u.consts, flags, useNs := seesNs, hasClass := u.kind == .cls && s.needsClass } b
+  if (← read).collect then (← read).st.modify fun s => { s with codes := s.codes.push c }
   modUnit fun u => { u with consts := u.consts.push c.self }
   return c
 
@@ -357,7 +367,11 @@ mutual
 partial def expr (e : Expr) : CM E := do
   match e with
   | .name n p => loadName n p
-  | .constant c _ => constE (constV c)
+  | .constant c _ => match c with
+    | .frozenset cs =>
+      -- built once per evaluation: such constants only come from hand-made trees
+      return .call 0 (← constE fsetT) #[← constE (.tuple (cs.map constV).toArray)]
+    | c => constE (constV c)
   | .binOp a op b p => do
     let x ← expr a
     let y ← expr b
@@ -1370,6 +1384,9 @@ structure Options where
   barry : Bool := false
   /-- Leave the symbol tables here as well. -/
   table : Option (Cell (Option Table)) := none
+  origin : Option Origin := none
+  /-- Receives every code object, in order of creation. -/
+  codes : Option (Cell (Array Code)) := none
 
 /-- Compile a module, or an expression; also returns the warnings to issue. -/
 def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (String × Sp)) := do
@@ -1379,7 +1396,7 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
   let fut := { fut with annotations := fut.annotations || o.annotations, barry := fut.barry || o.barry }
   let ss := match body with | .inl ss => ss | .inr e => [.expr e e.p]
   let table ← Symtab.build ss fut.annotations
-  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait }
+  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait, origin := o.origin, collect := o.codes.isSome }
   let go : CM Code := do
     let (b, u) ← withUnit 0 "<module>" "<module>" #[] false false do
       match body with
@@ -1396,6 +1413,7 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
     let kind : CodeKind := if o.topAwait && stmtsYield true ss then .coro else .plain
     finish u b { l := 1, el := 1 } { name := "", qual := "", file := "", line := 1, kind }
   let c ← go.run env
+  if let some r := o.codes then r.set (← env.st.get).codes
   return (c, (← env.st.get).warnings)
 
 end LeanPython.VM.Compile

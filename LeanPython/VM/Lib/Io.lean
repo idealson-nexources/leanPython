@@ -8,9 +8,9 @@ namespace LeanPython.VM
 open Ffi
 
 initialize unsupT : Value ← do
-  let t ← mkType "UnsupportedOperation" none "io"
-  let _ := t
-  mkTypeB "UnsupportedOperation" #[excT "OSError", excT "ValueError"] "io"
+  let c ← mkTypeB "UnsupportedOperation" #[excT "OSError", excT "ValueError"] "io"
+  openCls c
+  return c
 def unsup {α : Type} (m : String) : M α := do throw (← call unsupT #[.str m])
 
 initialize ioBaseT : Value ← do

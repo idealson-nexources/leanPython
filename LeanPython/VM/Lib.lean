@@ -1,5 +1,17 @@
-/- Makes the library modules written in Python importable. -/
+/- Every module written in Lean, and the library written in Python that is embedded in the executable. -/
 import LeanPython.VM.Native
+import LeanPython.VM.Lib.Functools
+import LeanPython.VM.Lib.Collections
+import LeanPython.VM.Lib.Itertools
+import LeanPython.VM.Lib.Struct
+import LeanPython.VM.Lib.Sre
+import LeanPython.VM.Lib.Marshal
+import LeanPython.VM.Lib.Thread
+import LeanPython.VM.Lib.Ast
+import LeanPython.VM.Lib.Math
+import LeanPython.VM.Lib.Json
+import LeanPython.VM.Lib.Random
+import LeanPython.VM.Lib.Hashes
 import PythonLib
 set_option autoImplicit false
 
@@ -7,14 +19,21 @@ namespace LeanPython.VM
 
 initialize
   -- `LEANPYTHON_LIB` takes the library from directories (separated by `:`) instead, to work on it without rebuilding
-  let mods ← match ← IO.getEnv "LEANPYTHON_LIB" with
-    | some dirs => do pure (← (dirs.splitOn ":").toArray.mapM fun d => PythonLib.readDir d).flatten
-    | none => pure PythonLib.sources
-  -- the first source found for a module wins
-  let pkgs := mods.foldl (fun (s : Std.HashSet String) (n, _) => match (n.splitOn ".").dropLast with
-    | [] => s
-    | l => s.insert (".".intercalate l)) {}
-  libPackages.set pkgs
-  embedded.modify fun m => mods.foldl (fun m (n, s) => m.insertIfNew n s) m
+  if (← IO.getEnv "LEANPYTHON_LIB").isNone then
+    let mods := PythonLib.sources
+    let pkgs := mods.foldl (fun (s : Std.HashSet String) (n, _) => match (n.splitOn ".").dropLast with
+      | [] => s
+      | l => s.insert (".".intercalate l)) {}
+    libPackages.set pkgs
+    -- the first source found for a module wins
+    embedded.modify fun m => mods.foldl (fun m (n, s) => m.insertIfNew n s) m
+  else
+    -- what `importlib` starts from is always needed
+    for d in ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":" do
+      for n in ["importlib._bootstrap", "importlib._bootstrap_external", "zipimport"] do
+        let f := d ++ "/" ++ n.replace "." "/" ++ ".py"
+        if ← System.FilePath.pathExists f then
+          let s ← IO.FS.readFile f
+          embedded.modify (·.insertIfNew n s)
 
 end LeanPython.VM
