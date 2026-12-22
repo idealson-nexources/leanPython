@@ -822,6 +822,10 @@ def weakOf (v : Value) : M WeakData := do
   match v with
   | .obj c d (.owned g (.opq p)) => return { mk 0 d with cls := c, own := g.addr, state := p.raw }
   | .obj c d (.owned g p) => return { mk 0 d with cls := c, prim := p, own := g.addr }
+  | .obj c d (.opq p) =>
+    -- without `__dict__`, the attributes and the state go together
+    if let .cls r := c then if !(← rdCls r).hasDict then return { mk 0 d with cls := c, state := p.raw }
+    return { mk 0 d with cls := c, prim := .opq p }
   | .obj c d p => return { mk 0 d with cls := c, prim := p }
   | .module r => return mk 1 r
   | .cls r => return mk 2 r
@@ -844,7 +848,9 @@ def weakGet (w : WeakData) : BaseIO (Option Value) := do
   let u ← revive w.addr
   match w.kind with
   | 0 =>
-    if w.own == 0 then return some (.obj w.cls u w.prim)
+    if w.own == 0 then
+      let p ← if w.state != 0 then pure (Value.opq (← revive w.state)) else pure w.prim
+      return some (.obj w.cls u p)
     if w.state != 0 then return some (.obj w.cls u (.owned (← reviveGuard w.own) (.opq (← revive w.state))))
     return some (.obj w.cls u (.owned (← reviveGuard w.own) w.prim))
   | 1 => return some (.module u)

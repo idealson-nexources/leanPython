@@ -242,7 +242,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     if i ≥ f.size then stop
     let ty := f[i]!
     i := i + 1
-    if ty == '%' then
+    if ty == '%' && f[i - 2]! == '%' then
       out := out.push '%'
       continue
     if !(idx < len) then few
@@ -294,7 +294,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
             | none => typeError "%c requires int or char"
     | 'd' | 'i' | 'u' | 'x' | 'X' | 'o' =>
       let hex := ty == 'x' || ty == 'X' || ty == 'o'
-      let wrong {α : Type} : M α := do typeError s!"%{ty} format: {if hex then "an integer" else "a real number"} is required, not {← typeName v}"
+      let wrong {α : Type} : M α := do typeError s!"%{if bytesMode && ty == 'i' then 'd' else ty} format: {if hex then "an integer" else "a real number"} is required, not {← typeName v}"
       let n ← match v.prim with
         | .int n => pure n
         | .bool b => pure (if b then 1 else 0)

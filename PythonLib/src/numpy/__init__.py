@@ -120,6 +120,9 @@ class ndarray:
     def __class_getitem__(cls, item):
         return cls
 
+    def __reduce__(self):
+        return type(self), (self.shape, self.dtype.__name__, list(self._list()))
+
     @property
     def ndim(self):
         return len(self.shape)

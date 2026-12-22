@@ -960,7 +960,9 @@ partial def hashV (v : Value) : M UInt64 := do
     hashV (.tuple #[.int n, if n == 0 then .none else .int a, if n ≤ 1 then .none else .int s])
   | .obj .. | .cls _ => match ← lookupMro (← typeOfM v) "__hash__" with
     | some .none | none => typeError s!"unhashable type: '{← typeName v}'"
-    | some f => match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with
+    | some f =>
+      if f matches .bi .. then if let .float x := v.prim then if x.isNaN then return ofInt (idOf v / 16)
+      match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with
       | .int n => return ofInt n
       | .bool b => return if b then 1 else 0
       | _ => typeError "__hash__ method should return an integer"

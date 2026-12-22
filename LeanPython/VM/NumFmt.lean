@@ -125,15 +125,17 @@ def floatRepr (f : Float) : String :=
 def fmtShort (f : Float) (ty : Char) (prec : Nat) (alt addDot : Bool := false) : String × Bool :=
   if f.isNaN then ("nan", false) else if f.isInf then ("inf", false) else
   let (num, den) := floatRatio f
+  -- no double has more digits
+  let most := min prec 1100
   let (digits, decpt) : String × Int :=
     if num == 0 then ("0", 1) else
     match ty with
     | 'r' => let (q, _, e) := shortest f.abs; (toString q, e + 1)
     | 'f' =>
-      let q := divRound (num * 10 ^ prec) den
-      if q == 0 then ("", -prec) else let t := toString q; (t, (t.length : Int) - prec)
-    | 'e' => let (q, e) := sigDigits num den (prec + 1); (toString q, e + 1)
-    | _ => let (q, e) := sigDigits num den (max prec 1); (toString q, e + 1)
+      let q := divRound (num * 10 ^ most) den
+      if q == 0 then ("", -prec) else let t := toString q; (t, (t.length : Int) - most)
+    | 'e' => let (q, e) := sigDigits num den (most + 1); (toString q, e + 1)
+    | _ => let (q, e) := sigDigits num den (max most 1); (toString q, e + 1)
   let digits := String.ofList (digits.toList.reverse.dropWhile (· == '0')).reverse
   let isZero := digits.isEmpty
   let prec : Int := if ty == 'g' then max prec 1 else prec

@@ -390,7 +390,7 @@ def initType : BaseIO Unit := do
     let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__name__, not '{← typeName x}'"
     if s.contains '\x00' then valueError "type name must not contain null characters"
     if s.any isSurr then discard <| encodeS s "utf-8" "strict"
-    modCls r ({ · with name := s }))
+    modCls r fun d => { d with name := s, qual := d.qualname })
   regGet typeT "__qualname__" (fun v => return .str (← rdCls (← cr v)).qualname) (some fun v x => do
     let r ← cr v
     heap r "__qualname__" x
@@ -661,7 +661,8 @@ def initFuncs : BaseIO Unit := do
         if f.owner matches .cls _ then return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[f.owner, .str n]]
         return .str n
       | s => return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, .str n]]
-  for t in [mdescT, wdescT, cdescT] do
+  reg cdescT "__reduce__" fun _ _ => typeError "cannot pickle 'classmethod_descriptor' object"
+  for t in [mdescT, wdescT] do
     reg t "__reduce__" fun a _ => do
       let (n, _, f, _) ← nf a[0]!
       return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[f.owner, .str n]]

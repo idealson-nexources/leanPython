@@ -300,14 +300,13 @@ def initOperator : BaseIO Unit := do
       ← two "iconcat" fun a b => do
         if !isSeqV a && (← special a "__getitem__").isNone then typeError s!"'{← typeName a}' object can't be concatenated"
         augment .add a b,
-      ← fnS "_operator" "call" "obj, /" fun _ => return .none,
       ← fnS "_operator" "length_hint" "obj, default=, /" fun a => do
         if !((dUnb a[1]! (.int 0)).prim matches .int _ | .bool _) then typeError s!"'{← typeName a[1]!}' object cannot be interpreted as an integer"
         return .int (← lengthHint a[0]! (← index (dUnb a[1]! (.int 0)))),
       ← two "_compare_digest" compareDigest,
-      ("call", ← fnV "call" fun a kw => do
+      ("call", .bi "call" 0 (← mkU ({ owner := .str "_operator", fn := fun a kw => do
         if a.isEmpty then typeError "call expected at least 1 argument, got 0"
-        callKw a[0]! (a.extract 1 a.size) kw)]
+        callKw a[0]! (a.extract 1 a.size) kw } : NFn)))]
 
 -- ============================================================
 -- bisect, heapq

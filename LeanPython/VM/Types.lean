@@ -321,9 +321,7 @@ def initProtocols : BaseIO Unit := do
           let es ← (← toArr a[0]!.prim).mapM reprV
           return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
     if [listT, dictT, setT, bytearrayT].any (isCls t ·) then regV t "__hash__" .none
-    else regN t "__hash__" 0 0 fun a => do
-      if let .obj .. := a[0]! then if let .float f := a[0]!.prim then if f.isNaN then return .int (idOf a[0]! / 16)
-      return .int (← hashV a[0]!).toInt64.toInt
+    else regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
     let own ← clsName t
     reg t "__format__" fun a kw => do
       if a.size != 2 || !kw.isEmpty then typeError s!"{own}.__format__() takes exactly one argument ({a.size - 1} given)"
