@@ -170,7 +170,7 @@ def loadName (n : String) (p : Sp) : CM E := do
   let m ← mangle n
   match ← resolve m with
   | .slot i => return .loc i m (pk p)
-  | .glob => useName m; return .glob (.of m) (pk p)
+  | .glob => useName m; return .glob m (pk p)
   | .name s => useName m; return .name m s (pk p)
 
 def storeName (n : String) (p : Sp) (del : Bool := false) : CM T := do
@@ -179,7 +179,7 @@ def storeName (n : String) (p : Sp) (del : Bool := false) : CM T := do
   let m ← mangle n
   match ← resolve m with
   | .slot i => return .loc i
-  | .glob => useName m; return .glob (.of m)
+  | .glob => useName m; return .glob m
   | .name _ => useName m; return .name m
 
 -- ============================================================
@@ -554,7 +554,7 @@ partial def expr1 (e : Expr) : CM E := do
     let m ← mangle n
     useName m
     let q := attrPos p p n
-    return .attr (pk q) (← back { q with l := q.l } (← cst o (← expr o))) (.of m)
+    return .attr (pk q) (← back { q with l := q.l } (← cst o (← expr o))) m
   | .subscript o i p => do
     checkSub o i
     let x ← cst o (← expr o)
@@ -641,7 +641,7 @@ partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp
       let o ← back q (← cst o (← expr o))
       let m ← mangle n
       useName m
-      return .meth (pk q) o (.of m) (← backLast q (← args.toArray.mapM arg))
+      return .meth (pk q) o m (← backLast q (← args.toArray.mapM arg))
     | _ =>
       let f ← expr f
       return .call (pk p) f (← backLast p (← args.toArray.mapM arg))
@@ -836,7 +836,7 @@ partial def target (t : Expr) (del : Bool := false) : CM T := do
     let m ← mangle n
     useName m
     let q := attrPos p p n
-    return .attr (pk q) (← back q (← cst o (← expr o))) (.of m)
+    return .attr (pk q) (← back q (← cst o (← expr o))) m
   | .subscript o i p => do
     checkSub o i
     let x ← cst o (← expr o)
