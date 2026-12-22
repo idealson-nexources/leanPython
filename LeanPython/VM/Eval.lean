@@ -1910,11 +1910,9 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
     if ← attending then
       match ← attendBlock fr b p with
       | .jump 0 =>
-        let f ← execB fr ss[i]
-        if f matches .err then
-          if let some l ← jumpOf fr (← pendErr.get) then
-            pendErr.set .none
-            return ← step b (.jump l) i
+        let f ← try execB fr ss[i] catch e => match ← jumpOf fr e with
+          | some l => pure (Flow.jump l)
+          | none => throw e
         step b f i
       | f => return f
     else step b (← execB fr ss[i]) i
