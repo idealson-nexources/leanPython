@@ -309,8 +309,8 @@ def initBytes : BaseIO Unit := do
       return .bool (ok && some_)
     for (n, right) in [("find", false), ("rfind", true), ("index", false), ("rindex", true)] do
       m n "sub, start=, end=, /" fun s a => do
-        let p ← needle a[0]!
         let r ← range a 1 s.size
+        let p ← needle a[0]!
         let i := r.bind fun (lo, hi) =>
           if hi - lo < p.size then none else
           let t := if lo == 0 && hi == s.size then s else s.extract lo hi
@@ -319,8 +319,9 @@ def initBytes : BaseIO Unit := do
         | some i => return .int i
         | none => if n == "find" || n == "rfind" then return .int (-1) else valueError "subsection not found"
     m "count" "sub, start=, end=, /" fun s a => do
+      let r ← range a 1 s.size
       let p ← needle a[0]!
-      let some (lo, hi) ← range a 1 s.size | return .int 0
+      let some (lo, hi) := r | return .int 0
       if p.size == 0 then return .int (hi - lo + 1)
       return .int (countSub (s.extract lo hi) p 0 0)
     for (n, pre) in [("startswith", true), ("endswith", false)] do
@@ -452,6 +453,7 @@ def initBytes : BaseIO Unit := do
       | none => do
         if !(← iterable a[0]!) then typeError s!"can't extend bytearray with {← typeName a[0]!}"
         if a[0]!.prim matches .str _ then typeError s!"expected iterable of integers; got: '{← typeName a[0]!}'"
+        if (← lengthHint a[0]! 32) > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
         pure ⟨← (← toArr a[0]!).mapM byteOf⟩
     if xs.size > 0 then
       free v

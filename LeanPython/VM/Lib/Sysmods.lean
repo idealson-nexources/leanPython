@@ -102,7 +102,12 @@ def abcSubclass (self sub : Value) : M Bool := do
   no
 
 def initAbc : BaseIO Unit := do
-  for (t, k) in [(listT, 1), (tupleT, 1), (mviewT, 1), (rangeT, 1), (dictT, 2), (mproxyT, 2)] do if let .cls r := t then modCls r ({ · with seqMap := k })
+  for (t, k) in [(listT, 1), (tupleT, 1), (mviewT, 1), (rangeT, 1), (dictT, 2), (mproxyT, 2)] do
+    let rec go (fuel : Nat) (t : Value) : BaseIO Unit := do
+      if let .cls r := t then
+        modCls r ({ · with seqMap := k })
+        if let fuel + 1 := fuel then for s in ← subclassesOf r do go fuel s
+    go 9 t
   defMod "_abc" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_abc" n sig g
     return [("_abc_data", abcDataT),

@@ -346,6 +346,21 @@ def isObjectFn (f : Value) (name : String) : BaseIO Bool := do
   | .bi n _ r => return n == name && (← rdFn r).owner.is objectT
   | _ => return false
 
+/-- Does creating an instance of `c` go through a `__new__` written in Python? A built-in one found in the namespace
+of a class leaves the slot inherited from its base. -/
+partial def pyNew (c : Value) : BaseIO Bool := do
+  let .cls r := c | return false
+  let cd ← rdCls r
+  if cd.builtin then return false
+  for k in cd.mro do
+    let .cls kr := k | continue
+    match (← rdDict (← rdCls kr).ns).getStr? "__new__" with
+    | none => continue
+    | some (.bi ..) => if (← rdCls kr).builtin then return false else if kr.addr == r.addr then break else return ← pyNew k
+    | some _ => return true
+  for b in cd.bases do if ← pyNew b then return true
+  return false
+
 /-- Names of methods that fill type slots. -/
 def slotNames : Std.HashSet String := Std.HashSet.ofList (["__repr__", "__str__", "__hash__", "__call__", "__getattribute__", "__setattr__", "__delattr__", "__lt__", "__le__",
   "__eq__", "__ne__", "__gt__", "__ge__", "__iter__", "__next__", "__get__", "__set__", "__delete__", "__init__", "__del__", "__len__", "__getitem__",
@@ -1193,6 +1208,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
                 | some (.list l) => (l.ref (Array Value)).modify (·.push note)
                 | _ => modDict ed (·.setStr "__notes__" (← mkList #[note]))
           throw e
+  if !((← rdCls r).mro.any (isCls c ·)) then typeError "super(type, obj): obj must be an instance or subtype of type"
   if let some f ← superAttr c c "__init_subclass__" then discard <| callKw f #[] kw
   return c
 where

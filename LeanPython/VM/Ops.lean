@@ -323,7 +323,8 @@ where
           | .tuple s, _ | _, .tuple s => pure (s.size, 8, "")
           | .list s, _ | _, .list s => pure ((← rdList s).size, 8, "")
           | .bytes s, _ | _, .bytes s => pure (s.size, 1, "repeated bytes are too long")
-          | _, _ => match ← bytesOf? a, ← bytesOf? b with | some x, _ | _, some x => pure (x.size, 1, "") | _, _ => pure (0, 1, "")
+          | .complex .., _ | _, .complex .. => pure (0, 1, "")
+          | _, _ => match ← bytesOf? a, ← bytesOf? b with | some x, _ | _, some x => pure (x.size, 1, "") | _, _ => return none
         if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
         if k * n.toNat > 0x7FFFFFFFFFFFFFFF && !long.isEmpty then raise "OverflowError" long
         if k * w * n.toNat > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
@@ -483,7 +484,7 @@ def unop (op : UnaryOp) (v : Value) : M Value := do
 
 /-- `operator.length_hint`. -/
 def lengthHint (v : Value) (d : Int) : M Int := do
-  if let some n ← lenOpt v then return n
+  if let some n ← (try lenOpt v catch e => if ← isExc e "TypeError" then pure none else throw e) then return n
   match ← special v "__length_hint__" with
   | none => return d
   | some f =>
@@ -659,6 +660,8 @@ partial def next? (it : Value) : M (Option Value) := do
         throw e
     | .call f s =>
       let v ← call f #[]
+      -- the call may have used up the iterator
+      if (← c.get) matches .done then return none
       if ← (← eqHook.get) v s then c.set .done; return none
       return some v
     | .fn f _ => f

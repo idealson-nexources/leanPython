@@ -151,7 +151,7 @@ def resolve (m : String) : CM Ref := do
       if u.kind.isFn then return match u.slots[m]? with | some i => .slot i | none => .glob
       return .name none
     | 4 =>
-      if u.kind == .cls || s.seesClass then return .name u.slots[m]?
+      if u.kind == .cls || s.seesClass then return .name ((u.slots["." ++ m]?).orElse fun _ => u.slots[m]?)
       return match u.slots[m]? with | some i => .slot i | none => .glob
     | _ => return if !u.kind.isFn || s.seesClass then .name none else .glob
 
@@ -180,7 +180,10 @@ def storeName (n : String) (p : Sp) (del : Bool := false) : CM T := do
   match ← resolve m with
   | .slot i => return .loc i
   | .glob => useName m; return .glob m
-  | .name _ => useName m; return .name m
+  | .name s =>
+    if (← unit).kind == .cls then if let some i := s then
+      if has ((← steOf (← unit).ste).syms[m]?.getD 0) Symtab.dNonlocal then return .loc i
+    useName m; return .name m
 
 -- ============================================================
 -- Emission
@@ -421,7 +424,7 @@ def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync i
       let j := slotNames.size
       caps := caps.push (i, j)
       -- a class body keeps its own `__class__` apart from the enclosing one
-      if !slots.contains n then slots := slots.insert n j
+      slots := slots.insert (if slots.contains n then "." ++ n else n) j
       slotNames := slotNames.push n
     | none => if scopeBits s.syms[n]! == sFree then err s!"compiler: no slot for '{n}'" s.p
   if params.size > 0 then first := some 0
@@ -1476,7 +1479,7 @@ partial def matchStmt (e : Expr) (cs : List MatchCase) : CM Unit := do
         match c.guard with
         | some g => let g ← hexpr g; emit (.ite g run default) run.susp
         | none => emit (.ite (.const (.bool true)) run default) run.susp
-      let m := S.match_ (← expr (nm v)) #[.mk p none body]
+      let m := S.match_ (← expr (nm v)) #[.mk (pk c.pattern.p) p none body]
       emit (.ite (← expr (nm done)) default (.mk #[m] #[← curPosn] body.susp)) body.susp
   else
     let mut out := #[]
@@ -1485,8 +1488,8 @@ partial def matchStmt (e : Expr) (cs : List MatchCase) : CM Unit := do
       i := i + 1
       let (p, _) ← pat c.pattern (c.guard.isSome || i == n)
       let g ← c.guard.mapM expr
-      out := out.push (C.mk p g (← block (stmts c.body)))
-    emit (.match_ e out) (out.any fun (.mk _ _ b) => b.susp)
+      out := out.push (C.mk (pk c.pattern.p) p g (← block (stmts c.body)))
+    emit (.match_ e out) (out.any fun (.mk _ _ _ b) => b.susp)
 
 /-- Pattern and the names it binds; `last` allows it to match anything. -/
 partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String) := do

@@ -74,23 +74,40 @@ partial def setContext (e ctx : Value) : BaseIO Unit := do
 
 /-- Local variables of a frame, as `locals()` returns them. -/
 def localsOf (fr : Frame) : M Value := do
-  if !fr.code.info.useNs then
-    if !(fr.nsObj matches .unbound) then return fr.nsObj
-    if let some n := fr.ns then return .dict n
-    if fr.code.info.flags &&& 2 == 0 then return .dict fr.globals
+  if !fr.code.info.useNs && (fr.ns.isSome || !(fr.nsObj matches .unbound) || fr.code.info.flags &&& 2 == 0) then
+    let ns := if !(fr.nsObj matches .unbound) then fr.nsObj else .dict (fr.ns.getD fr.globals)
+    -- the variables of a comprehension that is running are only seen in a copy
+    let i := fr.code.info
+    let raw ← fr.locals.get
+    let mut out := Dict.empty
+    for h : k in [0:i.slotNames.size] do
+      let some n := shownSlot i.slotNames[k] | continue
+      if i.cells.contains k && i.hasClass && k == 0 || i.caps.any (·.2 == k) then continue
+      let v ← match raw[k]! with | .cell c => (c.ref Value).get | v => pure v
+      if !(v matches .unbound) then out := out.setStr n v
+    if out.live == 0 then return ns
+    let .dict d := ns.prim | return ns
+    let mut all := (← rdDict d).copy
+    for (k, v) in out.items do if let .str n := k then all := all.setStr n v
+    return .dict (← mkU all)
   let u ← frameDict fr
   let d ← match (← rdDict u).getStr? "f_locals" with
     | some (.dict d) => pure d
     | _ => let d ← mkU Dict.empty; modDict u (·.setStr "f_locals" (.dict d)); pure d
   let raw ← fr.locals.get
   let names := fr.code.info.slotNames
+  -- the variables of running comprehensions come last and hide those of the function
+  let mut found := #[]
   for h : i in [0:names.size] do
-    let n := names[i]
-    if n.startsWith "$" then continue
+    let some n := shownSlot names[i] | continue
     let v ← match raw[i]! with
       | .cell c => (c.ref Value).get
       | v => pure v
-    if v matches .unbound then modDict d (·.eraseStr n) else modDict d (·.setStr n v)
+    if v matches .unbound then
+      if !found.contains n then modDict d (·.eraseStr n)
+    else
+      modDict d (·.setStr n v)
+      found := found.push n
   return .dict d
 
 /-- Follow the trace functions now set, unless one of them is running. -/
@@ -235,6 +252,24 @@ def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
 -- Names
 -- ============================================================
 
+/-- Mappings that look names up in their own way, given as globals or builtins: with the `Dict` that
+stands for them in frames, and whether that is an empty substitute. -/
+initialize oddNs : Cell (Array (U × Value)) ← mkCell #[]
+/-- Does the class of a dict change how items are read? -/
+def isOdd (v : Value) (missing : Bool) : BaseIO Bool := do
+  let .obj c _ (.dict _) := v | return false
+  if let some (.func _) ← lookupMro c "__getitem__" then return true
+  return missing && ((← lookupMro c "__missing__") matches some (.func _))
+/-- Look `n` up in the mapping that `d` stands for. -/
+def oddGet (d : U) (n : String) : M Value := do
+  let some (_, o) := (← oddNs.get).find? (·.1.addr == d.addr) | return .unbound
+  try getitem o (.str n) catch e => if ← isExc e "KeyError" then return .unbound else throw e
+/-- Remember the globals `v`, a dict of a subclass. -/
+def noteGlobals (v : Value) : BaseIO Unit := do
+  if let .obj _ _ (.dict d) := v then
+    if ← isOdd v true then
+      if !((← oddNs.get).any (·.1.addr == d.addr)) then oddNs.modify (·.push (d, v))
+
 def lookupGlobal (fr : Frame) (n : String) (p : Nat) : M Value := do
   let h := hashStr n
   let d ← rdDict fr.globals
@@ -245,6 +280,15 @@ def lookupGlobal (fr : Frame) (n : String) (p : Nat) : M Value := do
     match b.findStr h n with
     | some i => return b.entries[i]!.v
     | none =>
+      if (← oddNs.get).size > 0 then
+        for d in [fr.globals, fr.builtins] do
+          match ← oddGet d n with
+          | .unbound => pure ()
+          | v => return v
+      -- keys that only claim to be equal to the name
+      for d in [d, b] do
+        if d.entries.any fun e => e.k matches .obj .. then
+          if let some v ← dictGet? d (.str n) then return v
       curPos.set p
       nameError n
 
@@ -281,8 +325,16 @@ def mkLocals (i : CodeInfo) (args : Array Value) (caps : Array Value) : BaseIO (
 def builtinsFor (globals : U) : BaseIO U := do
   match (← rdDict globals).getStr? "__builtins__" with
   | some (.module d) => return d
-  | some v => match v.prim with | .dict d | .mproxy (.dict d) => return d | _ => return builtinsD
-  | none => return builtinsD
+  | some v =>
+    if ← isOdd v true then
+      match (← oddNs.get).find? fun (_, o) => o.is v with
+      | some (d, _) => return d
+      | none =>
+        let d ← mkU Dict.empty
+        oddNs.modify (·.push (d, v))
+        return d
+    match v.prim with | .dict d | .mproxy (.dict d) => return d | _ => return builtinsD
+  | none => match ← curFrame.get with | some f => return f.builtins | none => return builtinsD
 
 -- ============================================================
 -- Arguments
@@ -644,7 +696,7 @@ partial def stackTo (b : Block) (line : Nat) (ks : List K) : Option (List K) := 
       | .try_ x hs y f star =>
         let fin := if f.size == 0 then rest else .fin f :: rest
         ((stackTo x line (.try_ hs y f star :: rest)).orElse fun _ => stackTo y line fin).orElse fun _ => stackTo f line rest
-      | .match_ _ cs => cs.findSome? fun (.mk _ _ x) => stackTo x line rest
+      | .match_ _ cs => cs.findSome? fun (.mk _ _ _ x) => stackTo x line rest
       | _ => none
     if r.isSome then return r
   return none
@@ -1765,7 +1817,8 @@ partial def execStar (fr : Frame) (hs : Array H) (e : Value) : M Flow := do
 
 partial def findCase (fr : Frame) (v : Value) (cs : Array C) : M (Option Block) := do
   for c in cs do
-    let .mk p g b := c
+    let .mk q p g b := c
+    if ← attending then curPos.set q; attendIn fr q
     let binds ← mkCell (#[] : Array (T × Value))
     if ← matchP fr binds p v then
       for (t, v) in ← binds.get do assign fr t v
@@ -1826,7 +1879,7 @@ partial def matchP (fr : Frame) (binds : Cell (Array (T × Value))) (p : P) (v :
       | .dict _ | .mproxy _ => pure true
       | _ => isSeqMap v 2
     if !isD then return false
-    if ks.size > 0 && (← pyLen v) < ks.size then return false
+    if ks.size > 0 then if (← pyLen v) < ks.size then return false
     let keys ← ks.mapM (eval fr ·)
     let mut vals := #[]
     let miss ← mkObj objectT .unbound
@@ -2124,7 +2177,7 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
               return .go (.block body 0 :: .try_ hs e f star :: rest) (.ok .next)
             else plain
           | .match_ e cs =>
-            if cs.any (fun (.mk _ _ b) => b.susp) then
+            if cs.any (fun (.mk _ _ _ b) => b.susp) then
               match ← findCase fr (← eval fr e) cs with
               | some b => return .go (.block b 0 :: rest) (.ok .next)
               | none => return .go rest (.ok .next)
@@ -2399,8 +2452,11 @@ where
       if skip then
         skip := false
         continue
-      if isNm t "barry_as_FLUFL" && (toks.extract 0 i).any (isNm · "__future__") then on := true
+      if isNm t "barry_as_FLUFL" && ((toks.extract 0 i).findIdx? (isNm · "__future__")).any (fun j => j > 0 && isOp toks[j - 1]! "from") then on := true
       if on && isOp t "!=" then syntaxError ⟨"with Barry as BDFL, use '<>' instead of '!='", p, 0⟩ src file
+      if on && isOp t "<>" then
+        out := out.push (.op "!=", p)
+        continue
       if on && isOp t "<" then
         if let some u := toks[i + 1]? then
           if isOp u ">" && u.2.l == p.el && u.2.c == p.ec then

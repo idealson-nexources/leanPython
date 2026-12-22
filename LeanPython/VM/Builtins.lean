@@ -218,6 +218,7 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
   let gv := opt a 1
   let lv := opt a 2
   for (k, _) in kw do if !(fn == "exec" && k == "closure") then typeError s!"{fn}() takes no keyword arguments"
+  noteGlobals gv
   let g ← match gv.prim with
     | .none => pure fr.globals
     | .dict g => pure g
@@ -227,7 +228,7 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
   let l ← match lv with
     | .none => if gv matches .none then localsOf fr else pure (.dict g)
     | l => pure l
-  if ((← rdDict g).getStr? "__builtins__").isNone then modDict g (·.setStr "__builtins__" (.module builtinsD))
+  if ((← rdDict g).getStr? "__builtins__").isNone then modDict g (·.setStr "__builtins__" (.dict fr.builtins))
   if let some b := (← rdDict g).getStr? "__builtins__" then
     if b matches .int _ | .none | .str _ | .float _ | .tuple _ | .list _ then typeError s!"'{← typeName b}' object is not subscriptable"
   -- a subclass of dict sees the names stored and read by module code

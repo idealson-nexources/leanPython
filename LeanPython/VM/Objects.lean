@@ -156,7 +156,7 @@ def initObject : BaseIO Unit := do
         typeError s!"object.__new__({cd.name}) is not safe, use {ld.name}.__new__()"
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
-        if !(← isObjectFn n "__new__") then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
+        if !(← isObjectFn n "__new__") || (← pyNew c) then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
       if let some i ← lookupMro c "__init__" then
         if ← isObjectFn i "__init__" then typeError s!"{cd.name}() takes no arguments"
     if cd.abstract then
@@ -1030,11 +1030,22 @@ where
     | _ => return 0
   reduceIter (v : Value) : M Value := do
     let .iter _ r := v | return .none
-    let b (n : String) := getattr (.module builtinsD) n
+    let b (n : String) : M Value := do
+      let d := match ← curFrame.get with | some f => f.builtins | none => builtinsD
+      match ← dictGet? (← rdDict d) (.str n) with
+      | some f => return f
+      | none => attrError n
+    let kind := match v with | .iter k _ => k | _ => ""
+    -- finding the function may run code that uses the iterator
+    if !((← (r.ref Iter).get) matches .map .. | .filter .. | .zip .. | .enum ..) then
+      discard <| b (if kind == "list_reverseiterator" || kind == "reversed" then "reversed" else "iter")
     let it (x : Value) (i : Option Int) : M Value := do
       return .tuple (#[← b "iter", .tuple #[x]] ++ (match i with | some i => #[.int i] | none => #[]))
     match ← (r.ref Iter).get with
-    | .done => if v matches .iter "list_iterator" _ | .iter "list_reverseiterator" _ then it (← mkList #[]) none else it (.tuple #[]) none
+    | .done => match v with
+      | .iter "list_iterator" _ | .iter "list_reverseiterator" _ => it (← mkList #[]) none
+      | .iter "str_iterator" _ | .iter "str_ascii_iterator" _ => it (.str "") none
+      | _ => it (.tuple #[]) none
     | .arr a i =>
       let bs : ByteArray := ⟨a.map fun | .int n => n.toNat.toUInt8 | _ => 0⟩
       match v with
@@ -1086,7 +1097,7 @@ partial def stmtPos (s : S) : Array Nat :=
   | .ite _ a b | .loop _ a b | .for_ _ _ _ a b => blockPos a ++ blockPos b
   | .with_ _ _ _ b => blockPos b
   | .try_ b hs e f _ => blockPos b ++ (hs.map fun (.mk _ _ _ b) => blockPos b).flatten ++ blockPos e ++ blockPos f
-  | .match_ _ cs => (cs.map fun (.mk _ _ b) => blockPos b).flatten
+  | .match_ _ cs => (cs.map fun (.mk _ _ _ b) => blockPos b).flatten
   | _ => #[]
 end
 
@@ -1109,7 +1120,7 @@ partial def jumpLinesIn (s : S) (i : Nat) (up : List (Nat × Nat × String)) : A
   | .try_ b hs e f _ =>
     let no := "can't jump into an 'except' block as there's no exception"
     sub 0 "" b ++ (hs.mapIdx fun j (.mk p _ _ b) => #[(p, (i, j + 3, no) :: up)] ++ sub (j + 3) no b).flatten ++ sub 1 "" e ++ sub 2 "" f
-  | .match_ _ cs => (cs.mapIdx fun j (.mk _ _ b) => sub j "" b).flatten
+  | .match_ _ cs => (cs.mapIdx fun j (.mk _ _ _ b) => sub j "" b).flatten
   | _ => #[]
 end
 

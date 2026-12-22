@@ -41,6 +41,8 @@ def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array 
       if n == 0 then typeError s!"{qual}() takes no arguments ({a.size} given)"
       if n == 1 && minPos == 1 then typeError s!"{qual}() takes exactly one argument ({a.size} given)"
       let k := if a.size < minPos then minPos else n
+      if n == 3 && ["find", "rfind", "index", "rindex", "count", "startswith", "endswith"].contains fn then
+        typeError s!"{fn}() takes at {if a.size < minPos then "least" else "most"} {k} argument{pl k} ({a.size} given)"
       typeError s!"{fn} expected {if minPos == n then "" else if a.size < minPos then "at least " else "at most "}{k} argument{pl k}, got {a.size}"
     return a ++ Array.replicate (n - a.size) .unbound
   if a.size + kw.size > n then

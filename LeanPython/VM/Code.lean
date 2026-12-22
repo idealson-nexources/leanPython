@@ -24,6 +24,13 @@ structure Origin where
   tree : Option (BaseIO Value) := none
   deriving Inhabited
 
+/-- Name of the variable in a slot: `$x` holds the variable `x` of a comprehension, other names with `$` are temporary. -/
+def shownSlot (n : String) : Option String :=
+  if !n.startsWith "$" then some n
+  else match n.toList with
+    | _ :: c :: _ => if c == '!' || c.isDigit then none else some (String.ofList n.toList.tail!)
+    | _ => none
+
 /-- Everything about a function except its body. Slots start with the positional
 parameters, then keyword-only ones, `*args`, `**kwargs`. -/
 structure CodeInfo where
@@ -176,7 +183,8 @@ inductive S where
 inductive H where
   | mk (p : Nat) (type : Option E) (name : Option T) (body : Block)
 inductive C where
-  | mk (p : P) (guard : Option E) (body : Block)
+  /-- `pos`: where the pattern is. -/
+  | mk (pos : Nat) (p : P) (guard : Option E) (body : Block)
 /-- Statements with their packed source ranges; `susp` if a generator may suspend inside. -/
 inductive Block where
   | mk (ss : Array S) (pos : Array Nat) (susp : Bool)
