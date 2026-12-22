@@ -249,10 +249,10 @@ def osError {α : Type} (n : Nat) (file file2 : Value := .none) : M α := do
   throw e
 
 /-- Run host I/O, turning failures into `OSError`. -/
-def io {α : Type} (x : IO α) : M α := fun s => match x.toBaseIO s with
-  | .mk r s => match r with
-    | .ok a => .ok a s
-    | .error e => (err e : M α) s
+def io {α : Type} (x : IO α) : M α := do
+  match ← (x.toBaseIO : BaseIO _) with
+  | .ok a => return a
+  | .error e => err e
 where
   err (e : IO.Error) : M α := do
     let some f := (match e with

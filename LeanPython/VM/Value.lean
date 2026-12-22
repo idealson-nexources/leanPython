@@ -198,8 +198,61 @@ inductive Value where
 
 instance : Inhabited Value := ⟨.none⟩
 
+/-- Outcome of an `M`, without allocation. Seen from Lean `none` stands for an exception, which is then in `pendErr`.
+At run time it is the value itself, or else the address of an object that is never freed (its reference count is 0). -/
+def Res (α : Type) : Type := Option α
+namespace Res
+@[extern c inline "#2"] def ok {α : Type} (a : α) : Res α := some a
+@[extern c inline "({ extern lean_object leanpy_err_; #2 == &leanpy_err_; })"]
+def isErr {α : Type} (r : @& Res α) : Bool := Option.isNone r
+@[extern c inline "#2"] def get {α : Type} (r : Res α) (_ : ¬r.isErr) : α := Option.get r (by cases r <;> simp_all [isErr])
+/-- The exception of one computation as the outcome of another. -/
+@[extern c inline "#3"] def fail {α β : Type} (r : Res α) (_ : r.isErr) : Res β := none
+@[extern c inline "({ extern lean_object leanpy_err_; &leanpy_err_; })"]
+private def err {α : Type} (_ : Unit) : Res α := none
+end Res
+attribute [irreducible] Res
+@[extern c inline "({ __asm__(\".comm leanpy_err_,64,16\"); lean_box(0); })"]
+private opaque defineErr (u : Unit) : BaseIO Unit
+@[noinline] private def initErr : BaseIO Unit := defineErr ()
+initialize initErr
+
+/-- Exception on its way out. -/
+initialize pendErr : Cell Value ← mkCell .none
+@[noinline] def takeErr : BaseIO Value := pendErr.modifyGet fun v => (v, .none)
+/-- The outcome for the exception in `pendErr`. -/
+@[noinline] def failed {α : Type} : BaseIO (Res α) := return .err ()
+@[noinline] def fail {α : Type} (e : Value) : BaseIO (Res α) := do pendErr.set e; return .err ()
+
 /-- Interpreter monad: errors are Python exception instances. -/
-abbrev M := EIO Value
+def M (α : Type) : Type := BaseIO (Res α)
+namespace M
+variable {α β : Type}
+@[inline] def run (x : M α) : BaseIO (Res α) := x
+@[inline] def of (x : BaseIO (Res α)) : M α := x
+attribute [irreducible] M
+@[always_inline, inline] protected def bind (x : M α) (f : α → M β) : M β := of do
+  let r ← x.run
+  if h : r.isErr then return r.fail h else (f (r.get h)).run
+@[always_inline, inline] protected def pure (a : α) : M α := of (return .ok a)
+@[always_inline, inline] protected def tryCatch (x : M α) (h : Value → M α) : M α := of do
+  let r ← x.run
+  if r.isErr then (h (← takeErr)).run else return r
+@[always_inline, inline] def toBaseIO (x : M α) : BaseIO (Except Value α) := do
+  let r ← x.run
+  if h : r.isErr then return .error (← takeErr) else return .ok (r.get h)
+@[always_inline, inline] protected def lift (x : BaseIO α) : M α := of do return .ok (← x)
+end M
+@[always_inline] instance : Monad M where
+  pure := M.pure
+  bind := M.bind
+@[always_inline] instance : MonadExceptOf Value M := ⟨fun e => .of (fail e), M.tryCatch⟩
+@[always_inline] instance : MonadLift BaseIO M := ⟨M.lift⟩
+@[always_inline] instance : MonadFinally M where
+  tryFinally' x f := do
+    match ← M.lift x.toBaseIO with
+    | .ok a => return (a, ← f (some a))
+    | .error e => discard <| f none; throw e
 abbrev Kw := Array (String × Value)
 abbrev Fn := Array Value → Kw → M Value
 

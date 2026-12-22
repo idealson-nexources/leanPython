@@ -449,33 +449,25 @@ def unboundLoc {α : Type} (fr : Frame) (i : Nat) (n : String) (p : Nat) : M α 
   | .unbound => unboundLoc fr i n p
   | v => return v
 
-/-- Exception on its way out of `sealed`. -/
-initialize pendErr : Cell Value ← mkCell .none
-def takeErr (_ : Unit) : M Value := do
-  let e ← pendErr.get
-  pendErr.set .none
-  throw e
 /-- The value of `x`, or `dummy` for an exception, then found in `pendErr`: spares the allocation of an `Except`. -/
 @[inline] def sealed (x : M Value) : BaseIO Value := do
-  match ← x.toBaseIO with
-  | .ok v => return v
-  | .error e => pendErr.set e; return .dummy
-@[inline] def opened (x : BaseIO Value) : M Value := do
+  let r ← x.run
+  if h : r.isErr then return .dummy else return r.get h
+@[inline] def opened (x : BaseIO Value) : M Value := .of do
   match ← x with
-  | .dummy => takeErr ()
-  | v => return v
+  | .dummy => failed
+  | v => return .ok v
 
 instance : Inhabited Flow := ⟨.next⟩
 
 /-- `sealed` for the outcome of statements, `err` standing for an exception. -/
 @[inline] def sealedF (x : M Flow) : BaseIO Flow := do
-  match ← x.toBaseIO with
-  | .ok v => return v
-  | .error e => pendErr.set e; return .err
-@[inline] def openedF (x : BaseIO Flow) : M Flow := do
+  let r ← x.run
+  if h : r.isErr then return .err else return r.get h
+@[inline] def openedF (x : BaseIO Flow) : M Flow := .of do
   match ← x with
-  | .err => do let e ← pendErr.get; pendErr.set .none; throw e
-  | v => return v
+  | .err => failed
+  | v => return .ok v
 
 /-- Write the status of a generator in place, also when its state is being read: the first byte after the pointers and the `USize`. -/
 @[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#1)->m_value; lean_ctor_set_uint8(o_, (lean_ctor_num_objs(o_) + 1) * sizeof(void*), #2); lean_box(0); })"]

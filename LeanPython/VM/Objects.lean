@@ -567,7 +567,7 @@ def initFuncs : BaseIO Unit := do
     let known := ["__code__", "__defaults__", "__kwdefaults__"].contains n
     regGet funcT n (fun v => do
       if known then audit "object.__getattr__" #[v, .str n]
-      f (← (← fr v |> (·.map (·.ref FuncData))).get)) (s.map fun s v x => do
+      f (← ((← fr v).ref FuncData).get)) (s.map fun s v x => do
         if known then
           if x matches .unbound then audit "object.__delattr__" #[v, .str n] else audit "object.__setattr__" #[v, .str n, x]
         s (← fr v) x) member
