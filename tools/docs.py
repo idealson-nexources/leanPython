@@ -59,6 +59,24 @@ for c in [types.FunctionType, types.MethodType, types.CodeType, types.FrameType,
           types.WrapperDescriptorType, types.MethodWrapperType, types.MethodDescriptorType, types.ClassMethodDescriptorType,
           type({}.keys()), type({}.values()), type({}.items()), type(iter([])), type(iter(())), type(iter({})), type(iter(""))]:
     cls(c.__module__ + "." + c.__qualname__, c)
+
+
+def written_in_c(c):
+    d = vars(c)
+    return not ("__dict__" in d or "__weakref__" in d or "__slots__" in d) and all(b is object or written_in_c(b) for b in c.__bases__)
+
+
+# the types that no module names
+known = set()
+todo = [object]
+while todo:
+    for c in type.__subclasses__(todo.pop()):
+        if c in known:
+            continue
+        known.add(c)
+        todo.append(c)
+        if written_in_c(c) and isinstance(c.__module__, str) and c.__module__.split(".")[0] in MODS + ["re", "hashlib", "functools", "collections"]:
+            cls(c.__module__ + "." + c.__qualname__, c)
 with open(sys.argv[1], "w", encoding="utf-8", errors="surrogateescape") as f:
     f.write("\x01".join(f"{k}\x02{s}\x02{d}" for k, (s, d) in sorted(out.items())))
 print(len(out), "entries")

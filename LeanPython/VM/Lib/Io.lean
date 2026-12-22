@@ -133,7 +133,7 @@ def initIOBase : BaseIO Unit := do
       out := out.push l
       if h > 0 then
         n := n + (← pyLen l)
-        if n ≥ h then break
+        if n > h then break
     mkList out
   regS t "writelines" "lines, /" fun v a => do
     chkClosed v

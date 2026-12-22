@@ -1,12 +1,14 @@
 """Tracebacks shown by the interpreter itself.
 
 CPython's own printer (Python/pythonrun.c) shows the text of a SyntaxError in a
-slightly different way than the `traceback` module does.
+slightly different way than the `traceback` module does, and ends the advice to
+import a module with a question mark.
 """
 
 import traceback
 
 _format = traceback.TracebackException._format_syntax_error
+_init = traceback.TracebackException.__init__
 
 
 def _error_text(text, offset, end_offset):
@@ -48,10 +50,18 @@ def _syntax_error(self, stype):
     yield f"{stype}: {self.msg}\n"
 
 
+def _new_init(self, exc_type, *args, **kwds):
+    _init(self, exc_type, *args, **kwds)
+    if issubclass(exc_type, NameError) and "id you forget to import '" in self._str and self._str.endswith("'"):
+        self._str += '?'
+
+
 def print_exception(exc, /, *args, **kwds):
     cls = traceback.TracebackException
     cls._format_syntax_error = _syntax_error
+    cls.__init__ = _new_init
     try:
         traceback.print_exception(exc, *args, **kwds)
     finally:
         cls._format_syntax_error = _format
+        cls.__init__ = _init

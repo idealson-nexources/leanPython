@@ -453,7 +453,7 @@ def initType : BaseIO Unit := do
     return docOf (← docKey c)
   regGet typeT "__doc__" (fun v => do
     if isCls v typeT then return docOf "builtins.type"
-    -- the attribute of these classes is the one of their instances
+    -- in these classes the attribute describes the instances
     if isCls v funcT || isCls v methT then return docOf (← docKey v)
     match ← own "__doc__" v with
     | some d => match d with

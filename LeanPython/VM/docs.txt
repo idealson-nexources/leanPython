@@ -1,4 +1,4 @@
-_abcModule contains faster C implementation of abc.ABCMeta_abc._abc_init($module, self, /)Internal ABC helper for class set-up. Should be never used outside abc module._abc._abc_instancecheck($module, self, instance, /)Internal ABC helper for instance checks. Should be never used outside abc module._abc._abc_register($module, self, subclass, /)Internal ABC helper for subclasss registration. Should be never used outside abc module._abc._abc_subclasscheck($module, self, subclass, /)Internal ABC helper for subclasss checks. Should be never used outside abc module._abc._get_dump($module, self, /)Internal ABC helper for cache and registry debugging.
+_abcModule contains faster C implementation of abc.ABCMeta_abc._abc_dataInternal state held by ABC machinery._abc._abc_data.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._abc._abc_init($module, self, /)Internal ABC helper for class set-up. Should be never used outside abc module._abc._abc_instancecheck($module, self, instance, /)Internal ABC helper for instance checks. Should be never used outside abc module._abc._abc_register($module, self, subclass, /)Internal ABC helper for subclasss registration. Should be never used outside abc module._abc._abc_subclasscheck($module, self, subclass, /)Internal ABC helper for subclasss checks. Should be never used outside abc module._abc._get_dump($module, self, /)Internal ABC helper for cache and registry debugging.
 
 Return shallow copies of registry, of both caches, and
 negative cache version. Don't call this function directly,
@@ -52,7 +52,7 @@ If the future is already done when this method is called, raises
 InvalidStateError._asyncio.Future.set_result($self, result, /)Mark the future done and set its result.
 
 If the future is already done when this method is called, raises
-InvalidStateError._asyncio.Task(coro, *, loop=None, name=None, context=None, eager_start=False)A coroutine wrapped in a Future._asyncio.Task.__await__($self, /)Return an iterator to be used in await expression._asyncio.Task.__class_getitem__See PEP 585_asyncio.Task.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._asyncio.Task.__iter__($self, /)Implement iter(self)._asyncio.Task.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._asyncio.Task.__repr__($self, /)Return repr(self)._asyncio.Task._make_cancelled_error($self, /)Create the CancelledError to raise if the Task is cancelled.
+InvalidStateError._asyncio.FutureIter.__getattribute__($self, name, /)Return getattr(self, name)._asyncio.FutureIter.__iter__($self, /)Implement iter(self)._asyncio.FutureIter.__next__($self, /)Implement next(self)._asyncio.Task(coro, *, loop=None, name=None, context=None, eager_start=False)A coroutine wrapped in a Future._asyncio.Task.__await__($self, /)Return an iterator to be used in await expression._asyncio.Task.__class_getitem__See PEP 585_asyncio.Task.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._asyncio.Task.__iter__($self, /)Implement iter(self)._asyncio.Task.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._asyncio.Task.__repr__($self, /)Return repr(self)._asyncio.Task._make_cancelled_error($self, /)Create the CancelledError to raise if the Task is cancelled.
 
 This should only be called once when handling a cancellation since
 it erases the context exception value._asyncio.Task.add_done_callback($self, fn, /, *, context=<unrepresentable>)Add a callback to be run when the future becomes done.
@@ -124,7 +124,7 @@ the future is done and has an exception set, this exception is raised._asyncio.
 This should be used by tasks that catch CancelledError
 and wish to continue indefinitely until they are cancelled again.
 
-Returns the remaining number of cancellation requests._asyncio._enter_task($module, /, loop, task)Enter into task execution or resume suspended task.
+Returns the remaining number of cancellation requests._asyncio.TaskStepMethWrapper.__call__($self, /, *args, **kwargs)Call self as a function._asyncio.TaskStepMethWrapper.__getattribute__($self, name, /)Return getattr(self, name)._asyncio._enter_task($module, /, loop, task)Enter into task execution or resume suspended task.
 
 Task belongs to loop.
 
@@ -496,7 +496,7 @@ Construct and write a CSV record from an iterable of fields.  Non-string
 elements will be converted to string._csv.writer.writerowswriterows(iterable of iterables)
 
 Construct and write a series of iterables to a csv file.  Non-string
-elements will be converted to string._ctypesCreate and manipulate C compatible data types in Python._ctypes.ArrayXXX to be provided_ctypes.Array.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes.Array.__class_getitem__See PEP 585_ctypes.Array.__delitem__($self, key, /)Delete self[key]._ctypes.Array.__getitem__($self, key, /)Return self[key]._ctypes.Array.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes.Array.__len__($self, /)Return len(self)._ctypes.Array.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes.Array.__setitem__($self, key, value, /)Set self[key] to value._ctypes.CFuncPtrFunction Pointer_ctypes.CFuncPtr.__bool__($self, /)True if self else False_ctypes.CFuncPtr.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes.CFuncPtr.__call__($self, /, *args, **kwargs)Call self as a function._ctypes.CFuncPtr.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes.CFuncPtr.__repr__($self, /)Return repr(self)._ctypes.CFuncPtr.argtypesspecify the argument types_ctypes.CFuncPtr.errchecka function to check for errors_ctypes.CFuncPtr.restypespecify the result type_ctypes.StructureStructure base class_ctypes.Structure.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes.Structure.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes.Structure.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes.UnionUnion base class_ctypes.Union.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes.Union.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes.Union.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes._PointerXXX to be provided_ctypes._Pointer.__bool__($self, /)True if self else False_ctypes._Pointer.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes._Pointer.__delitem__($self, key, /)Delete self[key]._ctypes._Pointer.__getitem__($self, key, /)Return self[key]._ctypes._Pointer.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes._Pointer.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes._Pointer.__setitem__($self, key, value, /)Set self[key] to value._ctypes._Pointer.contentsthe object this pointer points to (read-write)_ctypes._SimpleCDataXXX to be provided_ctypes._SimpleCData.__bool__($self, /)True if self else False_ctypes._SimpleCData.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes._SimpleCData.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes._SimpleCData.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes._SimpleCData.__repr__($self, /)Return repr(self)._ctypes._SimpleCData.valuecurrent value_ctypes.addressofaddressof(C instance) -> integer
+elements will be converted to string._ctypesCreate and manipulate C compatible data types in Python._ctypes.ArrayXXX to be provided_ctypes.Array.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes.Array.__class_getitem__See PEP 585_ctypes.Array.__delitem__($self, key, /)Delete self[key]._ctypes.Array.__getitem__($self, key, /)Return self[key]._ctypes.Array.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes.Array.__len__($self, /)Return len(self)._ctypes.Array.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes.Array.__setitem__($self, key, value, /)Set self[key] to value._ctypes.CArgObject.__repr__($self, /)Return repr(self)._ctypes.CArgObject._objthe wrapped object_ctypes.CFieldStructure/Union member_ctypes.CField.__delete__($self, instance, /)Delete an attribute of instance._ctypes.CField.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner._ctypes.CField.__repr__($self, /)Return repr(self)._ctypes.CField.__set__($self, instance, value, /)Set an attribute of instance to value._ctypes.CField.offsetoffset in bytes of this field_ctypes.CField.sizesize in bytes of this field_ctypes.CFuncPtrFunction Pointer_ctypes.CFuncPtr.__bool__($self, /)True if self else False_ctypes.CFuncPtr.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes.CFuncPtr.__call__($self, /, *args, **kwargs)Call self as a function._ctypes.CFuncPtr.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes.CFuncPtr.__repr__($self, /)Return repr(self)._ctypes.CFuncPtr.argtypesspecify the argument types_ctypes.CFuncPtr.errchecka function to check for errors_ctypes.CFuncPtr.restypespecify the result type_ctypes.CThunkObjectCThunkObject_ctypes.DictRemoverdeletes a key from a dictionary_ctypes.DictRemover.__call__($self, /, *args, **kwargs)Call self as a function._ctypes.StructureStructure base class_ctypes.Structure.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes.Structure.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes.Structure.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes.UnionUnion base class_ctypes.Union.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes.Union.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes.Union.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes._CDataXXX to be provided_ctypes._CData.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes._CData.__hash__($self, /)Return hash(self)._ctypes._CData._b_base_the base object_ctypes._CData._b_needsfree_whether the object owns the memory or not_ctypes._CData._objectsinternal objects tree (NEVER CHANGE THIS OBJECT!)_ctypes._PointerXXX to be provided_ctypes._Pointer.__bool__($self, /)True if self else False_ctypes._Pointer.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes._Pointer.__delitem__($self, key, /)Delete self[key]._ctypes._Pointer.__getitem__($self, key, /)Return self[key]._ctypes._Pointer.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes._Pointer.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes._Pointer.__setitem__($self, key, value, /)Set self[key] to value._ctypes._Pointer.contentsthe object this pointer points to (read-write)_ctypes._SimpleCDataXXX to be provided_ctypes._SimpleCData.__bool__($self, /)True if self else False_ctypes._SimpleCData.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object._ctypes._SimpleCData.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature._ctypes._SimpleCData.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._ctypes._SimpleCData.__repr__($self, /)Return repr(self)._ctypes._SimpleCData.valuecurrent value_ctypes.addressofaddressof(C instance) -> integer
 Return the address of the C instance internal buffer_ctypes.alignmentalignment(C type) -> integer
 alignment(C instance) -> integer
 Return the alignment requirements of a C instance_ctypes.buffer_infoReturn buffer interface information_ctypes.byrefbyref(C instance[, offset=0]) -> byref-object
@@ -1116,7 +1116,9 @@ Display a vertical line.
 
 This does not delete the object, it just makes the window on screen invisible._curses_panel.panel.move($self, y, x, /)Move the panel to the screen coordinates (y, x)._curses_panel.panel.replace($self, win, /)Change the window associated with the panel to the window win._curses_panel.panel.set_userptr($self, obj, /)Set the panel's user pointer to obj._curses_panel.panel.show($self, /)Display the panel (which might have been hidden)._curses_panel.panel.top($self, /)Push panel to the top of the stack._curses_panel.panel.userptr($self, /)Return the user pointer for the panel._curses_panel.panel.window($self, /)Return the window object associated with the panel._curses_panel.top_panel($module, /)Return the top panel in the panel stack._curses_panel.update_panels($module, /)Updates the virtual screen after changes in the panel stack.
 
-This does not call curses.doupdate(), so you'll have to do this yourself._datetimeFast implementation of the datetime type._dbm_dbm.error.__weakref__list of weak references to the object_dbm.open($module, filename, flags='r', mode=0o666, /)Return a database object.
+This does not call curses.doupdate(), so you'll have to do this yourself._datetimeFast implementation of the datetime type._dbm_dbm.dbm.__bool__($self, /)True if self else False_dbm.dbm.__contains__($self, key, /)Return bool(key in self)._dbm.dbm.__delitem__($self, key, /)Delete self[key]._dbm.dbm.__getitem__($self, key, /)Return self[key]._dbm.dbm.__len__($self, /)Return len(self)._dbm.dbm.__setitem__($self, key, value, /)Set self[key] to value._dbm.dbm.close($self, /)Close the database._dbm.dbm.get($self, key, default=None, /)Return the value for key if present, otherwise default._dbm.dbm.keys($self, /)Return a list of all keys in the database._dbm.dbm.setdefault($self, key, default=b'', /)Return the value for key if present, otherwise default.
+
+If key is not in the database, it is inserted with default as the value._dbm.error.__weakref__list of weak references to the object_dbm.open($module, filename, flags='r', mode=0o666, /)Return a database object.
 
   filename
     The filename to open.
@@ -2030,7 +2032,7 @@ is None or smaller than 5._pickle.Pickler.__init__($self, /, *args, **kwargs)
 The memo is the data structure that remembers which objects the
 pickler has already seen, so that shared or recursive objects are
 pickled by reference and not by value.  This method is useful when
-re-using picklers._pickle.Pickler.dump($self, obj, /)Write a pickled representation of the given object to the open file._pickle.Unpickler(file, *, fix_imports=True, encoding='ASCII', errors='strict',
+re-using picklers._pickle.Pickler.dump($self, obj, /)Write a pickled representation of the given object to the open file._pickle.PicklerMemoProxy.__reduce__($self, /)Implement pickle support._pickle.PicklerMemoProxy.clear($self, /)Remove all items from memo._pickle.PicklerMemoProxy.copy($self, /)Copy the memo to a new object._pickle.Unpickler(file, *, fix_imports=True, encoding='ASCII', errors='strict',
           buffers=())This takes a binary file for reading a pickle data stream.
 
 The protocol version of the pickle is detected automatically, so no
@@ -2061,7 +2063,7 @@ needed.  Both arguments passed are str objects._pickle.Unpickler.load($self, /
 
 Read a pickled object representation from the open file object given
 in the constructor, and return the reconstituted object hierarchy
-specified therein._pickle.dump($module, /, obj, file, protocol=None, *, fix_imports=True,
+specified therein._pickle.UnpicklerMemoProxy.__reduce__($self, /)Implement pickling support._pickle.UnpicklerMemoProxy.clear($self, /)Remove all items from memo._pickle.UnpicklerMemoProxy.copy($self, /)Copy the memo to a new object._pickle.dump($module, /, obj, file, protocol=None, *, fix_imports=True,
      buffer_callback=None)Write a pickled representation of obj to the open file object file.
 
 This is equivalent to ``Pickler(file, protocol).dump(obj)``, but may
@@ -2580,7 +2582,7 @@ AF_UNIX if defined on the platform; otherwise, the default is AF_INET._sqlite3
         autocommit=sqlite3.LEGACY_TRANSACTION_CONTROL)Opens a connection to the SQLite database file database.
 
 You can use ":memory:" to open a database connection to a database that resides
-in RAM instead of on disk._sqlite3.enable_callback_tracebacks($module, enable, /)Enable or disable callback functions throwing errors to stderr._sqlite3.register_adapter($module, type, adapter, /)Register a function to adapt Python objects to SQLite values._sqlite3.register_converter($module, typename, converter, /)Register a function to convert SQLite values to Python objects._sre_sre.ascii_iscased($module, character, /)_sre.ascii_tolower($module, character, /)_sre.compile($module, /, pattern, flags, code, groups, groupindex,
+in RAM instead of on disk._sqlite3.enable_callback_tracebacks($module, enable, /)Enable or disable callback functions throwing errors to stderr._sqlite3.register_adapter($module, type, adapter, /)Register a function to adapt Python objects to SQLite values._sqlite3.register_converter($module, typename, converter, /)Register a function to convert SQLite values to Python objects._sre_sre.SRE_Scanner.match($self, /)_sre.SRE_Scanner.search($self, /)_sre.ascii_iscased($module, character, /)_sre.ascii_tolower($module, character, /)_sre.compile($module, /, pattern, flags, code, groups, groupindex,
         indexgroup)_sre.getcodesize($module, /)_sre.template($module, pattern, template, /)
 
   template
@@ -2801,7 +2803,7 @@ See help(struct) for more on format strings._struct.unpack_from($module, forma
 
 The buffer's size, minus offset, must be at least calcsize(format).
 
-See help(struct) for more on format strings._symtable_symtable.symtable($module, source, filename, startstr, /)Return symbol and scope dictionaries used internally by compiler._threadThis module provides primitive operations to write multi-threaded programs.
+See help(struct) for more on format strings._struct.unpack_iterator.__getattribute__($self, name, /)Return getattr(self, name)._struct.unpack_iterator.__iter__($self, /)Implement iter(self)._struct.unpack_iterator.__next__($self, /)Implement next(self)._symtable_symtable.symtable($module, source, filename, startstr, /)Return symbol and scope dictionaries used internally by compiler._threadThis module provides primitive operations to write multi-threaded programs.
 The 'threading' module provides a more convenient interface._thread.RLock.__enter__acquire(blocking=True) -> bool
 
 Lock the lock.  `blocking` indicates whether we should wait
@@ -2912,7 +2914,7 @@ In most applications `threading.enumerate()` should be used instead._thread._ex
 
 Handle uncaught Thread.run() exception._thread._is_main_interpreter_is_main_interpreter()
 
-Return True if the current interpreter is the main Python interpreter._thread._localThread-local data_thread._local.__delattr__($self, name, /)Implement delattr(self, name)._thread._local.__getattribute__($self, name, /)Return getattr(self, name)._thread._local.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._thread._local.__setattr__($self, name, value, /)Implement setattr(self, name, value)._thread._set_sentinel_set_sentinel() -> lock
+Return True if the current interpreter is the main Python interpreter._thread._localThread-local data_thread._local.__delattr__($self, name, /)Implement delattr(self, name)._thread._local.__getattribute__($self, name, /)Return getattr(self, name)._thread._local.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature._thread._local.__setattr__($self, name, value, /)Implement setattr(self, name, value)._thread._localdummyThread-local dummy_thread._set_sentinel_set_sentinel() -> lock
 
 Set a sentinel lock that will be released when the current thread
 state is finalized (after it is untied from the interpreter).
@@ -3168,7 +3170,7 @@ i defaults to -1.array.array.remove($self, v, /)Remove the first occurrence o
 
 Convert the array to a unicode string.  The array must be a unicode type array;
 otherwise a ValueError is raised.  Use array.tobytes().decode() to obtain a
-unicode string from an array of some other type.array.array.typecodethe typecode character used to create the arrayast.AST.__delattr__($self, name, /)Implement delattr(self, name).ast.AST.__getattribute__($self, name, /)Return getattr(self, name).ast.AST.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.ast.AST.__match_args__Built-in immutable sequence.
+unicode string from an array of some other type.array.array.typecodethe typecode character used to create the arrayarray.arrayiterator.__getattribute__($self, name, /)Return getattr(self, name).array.arrayiterator.__iter__($self, /)Implement iter(self).array.arrayiterator.__next__($self, /)Implement next(self).array.arrayiterator.__reduce__($self, /)Return state information for pickling.array.arrayiterator.__setstate__($self, state, /)Set state information for unpickling.ast.AST.__delattr__($self, name, /)Implement delattr(self, name).ast.AST.__getattribute__($self, name, /)Return getattr(self, name).ast.AST.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.ast.AST.__match_args__Built-in immutable sequence.
 
 If no argument is given, the constructor returns an empty tuple.
 If iterable is specified the tuple is initialized from iterable's items.
@@ -4650,13 +4652,67 @@ objects with the same name as a built-in value, but in
 which the built-in of that name is also needed.builtins.ArithmeticErrorBase class for arithmetic errors.builtins.ArithmeticError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ArithmeticError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.AssertionErrorAssertion failed.builtins.AssertionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.AssertionError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.AttributeErrorAttribute not found.builtins.AttributeError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.AttributeError.__str__($self, /)Return str(self).builtins.AttributeError.nameattribute namebuiltins.AttributeError.objobjectbuiltins.BaseExceptionCommon base class for all exceptionsbuiltins.BaseException.__cause__exception causebuiltins.BaseException.__context__exception contextbuiltins.BaseException.__getattribute__($self, name, /)Return getattr(self, name).builtins.BaseException.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.BaseException.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.BaseException.__repr__($self, /)Return repr(self).builtins.BaseException.__str__($self, /)Return str(self).builtins.BaseException.add_noteException.add_note(note) --
     add a note to the exceptionbuiltins.BaseException.with_tracebackException.with_traceback(tb) --
     set self.__traceback__ to tb and return self.builtins.BaseExceptionGroupA combination of multiple unrelated exceptions.builtins.BaseExceptionGroup.__class_getitem__See PEP 585builtins.BaseExceptionGroup.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.BaseExceptionGroup.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.BaseExceptionGroup.__str__($self, /)Return str(self).builtins.BaseExceptionGroup.exceptionsnested exceptionsbuiltins.BaseExceptionGroup.messageexception messagebuiltins.BlockingIOErrorI/O operation would block.builtins.BlockingIOError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.BrokenPipeErrorBroken pipe.builtins.BrokenPipeError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.BufferErrorBuffer error.builtins.BufferError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.BufferError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.BytesWarningBase class for warnings about bytes and buffer related problems, mostly
-related to conversion from str or comparing to str.builtins.BytesWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.BytesWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ChildProcessErrorChild process error.builtins.ChildProcessError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ConnectionAbortedErrorConnection aborted.builtins.ConnectionAbortedError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ConnectionErrorConnection error.builtins.ConnectionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ConnectionRefusedErrorConnection refused.builtins.ConnectionRefusedError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ConnectionResetErrorConnection reset.builtins.ConnectionResetError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.DeprecationWarningBase class for warnings about deprecated features.builtins.DeprecationWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.DeprecationWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.EOFErrorRead beyond end of file.builtins.EOFError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.EOFError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.EncodingWarningBase class for warnings about encodings.builtins.EncodingWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.EncodingWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ExceptionCommon base class for all non-exit exceptions.builtins.Exception.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.Exception.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ExceptionGroup.__weakref__list of weak references to the objectbuiltins.FileExistsErrorFile already exists.builtins.FileExistsError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.FileNotFoundErrorFile not found.builtins.FileNotFoundError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.FloatingPointErrorFloating-point operation failed.builtins.FloatingPointError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.FloatingPointError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.FutureWarningBase class for warnings about constructs that will change semantically
-in the future.builtins.FutureWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.FutureWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.GeneratorExitRequest that a generator exit.builtins.GeneratorExit.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.GeneratorExit.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ImportErrorImport can't find module, or can't find name in module.builtins.ImportError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ImportError.__str__($self, /)Return str(self).builtins.ImportError.msgexception messagebuiltins.ImportError.namemodule namebuiltins.ImportError.name_fromname imported from modulebuiltins.ImportError.pathmodule pathbuiltins.ImportWarningBase class for warnings about probable mistakes in module importsbuiltins.ImportWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ImportWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.IndentationErrorImproper indentation.builtins.IndentationError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.IndexErrorSequence index out of range.builtins.IndexError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.IndexError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.InterruptedErrorInterrupted by signal.builtins.InterruptedError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.IsADirectoryErrorOperation doesn't work on directories.builtins.IsADirectoryError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.KeyErrorMapping key not found.builtins.KeyError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.KeyError.__str__($self, /)Return str(self).builtins.KeyboardInterruptProgram interrupted by user.builtins.KeyboardInterrupt.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.KeyboardInterrupt.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.LookupErrorBase class for lookup errors.builtins.LookupError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.LookupError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.MemoryErrorOut of memory.builtins.MemoryError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.MemoryError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ModuleNotFoundErrorModule not found.builtins.ModuleNotFoundError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.NameErrorName not found globally.builtins.NameError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.NameError.__str__($self, /)Return str(self).builtins.NameError.namenamebuiltins.NoneType.__bool__($self, /)True if self else Falsebuiltins.NoneType.__eq__($self, value, /)Return self==value.builtins.NoneType.__ge__($self, value, /)Return self>=value.builtins.NoneType.__gt__($self, value, /)Return self>value.builtins.NoneType.__hash__($self, /)Return hash(self).builtins.NoneType.__le__($self, value, /)Return self<=value.builtins.NoneType.__lt__($self, value, /)Return self<value.builtins.NoneType.__ne__($self, value, /)Return self!=value.builtins.NoneType.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.NoneType.__repr__($self, /)Return repr(self).builtins.NotADirectoryErrorOperation only works on directories.builtins.NotADirectoryError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.NotImplementedErrorMethod or function hasn't been implemented yet.builtins.NotImplementedError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.NotImplementedError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.NotImplementedType.__bool__($self, /)True if self else Falsebuiltins.NotImplementedType.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.NotImplementedType.__repr__($self, /)Return repr(self).builtins.OSErrorBase class for I/O related errors.builtins.OSError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.OSError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.OSError.__str__($self, /)Return str(self).builtins.OSError.errnoPOSIX exception codebuiltins.OSError.filenameexception filenamebuiltins.OSError.filename2second exception filenamebuiltins.OSError.strerrorexception strerrorbuiltins.OverflowErrorResult too large to be represented.builtins.OverflowError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.OverflowError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.PendingDeprecationWarningBase class for warnings about features which will be deprecated
-in the future.builtins.PendingDeprecationWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.PendingDeprecationWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.PermissionErrorNot enough permissions.builtins.PermissionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ProcessLookupErrorProcess not found.builtins.ProcessLookupError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.RecursionErrorRecursion limit exceeded.builtins.RecursionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.RecursionError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ReferenceErrorWeak ref proxy used after referent went away.builtins.ReferenceError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ReferenceError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ResourceWarningBase class for warnings about resource usage.builtins.ResourceWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ResourceWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.RuntimeErrorUnspecified run-time error.builtins.RuntimeError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.RuntimeError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.RuntimeWarningBase class for warnings about dubious runtime behavior.builtins.RuntimeWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.RuntimeWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.StopAsyncIterationSignal the end from iterator.__anext__().builtins.StopAsyncIteration.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.StopAsyncIteration.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.StopIterationSignal the end from iterator.__next__().builtins.StopIteration.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.StopIteration.valuegenerator return valuebuiltins.SyntaxErrorInvalid syntax.builtins.SyntaxError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.SyntaxError.__str__($self, /)Return str(self).builtins.SyntaxError.end_linenoexception end linenobuiltins.SyntaxError.end_offsetexception end offsetbuiltins.SyntaxError.filenameexception filenamebuiltins.SyntaxError.linenoexception linenobuiltins.SyntaxError.msgexception msgbuiltins.SyntaxError.offsetexception offsetbuiltins.SyntaxError.print_file_and_lineexception print_file_and_linebuiltins.SyntaxError.textexception textbuiltins.SyntaxWarningBase class for warnings about dubious syntax.builtins.SyntaxWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.SyntaxWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.SystemErrorInternal error in the Python interpreter.
+related to conversion from str or comparing to str.builtins.BytesWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.BytesWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ChildProcessErrorChild process error.builtins.ChildProcessError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ConnectionAbortedErrorConnection aborted.builtins.ConnectionAbortedError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ConnectionErrorConnection error.builtins.ConnectionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ConnectionRefusedErrorConnection refused.builtins.ConnectionRefusedError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ConnectionResetErrorConnection reset.builtins.ConnectionResetError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.DeprecationWarningBase class for warnings about deprecated features.builtins.DeprecationWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.DeprecationWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.EOFErrorRead beyond end of file.builtins.EOFError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.EOFError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.EncodingMap.size($self, /)Return the size (in bytes) of this object.builtins.EncodingWarningBase class for warnings about encodings.builtins.EncodingWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.EncodingWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ExceptionCommon base class for all non-exit exceptions.builtins.Exception.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.Exception.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ExceptionGroup.__weakref__list of weak references to the objectbuiltins.FileExistsErrorFile already exists.builtins.FileExistsError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.FileNotFoundErrorFile not found.builtins.FileNotFoundError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.FloatingPointErrorFloating-point operation failed.builtins.FloatingPointError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.FloatingPointError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.FutureWarningBase class for warnings about constructs that will change semantically
+in the future.builtins.FutureWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.FutureWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.GeneratorExitRequest that a generator exit.builtins.GeneratorExit.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.GeneratorExit.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ImportErrorImport can't find module, or can't find name in module.builtins.ImportError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ImportError.__str__($self, /)Return str(self).builtins.ImportError.msgexception messagebuiltins.ImportError.namemodule namebuiltins.ImportError.name_fromname imported from modulebuiltins.ImportError.pathmodule pathbuiltins.ImportWarningBase class for warnings about probable mistakes in module importsbuiltins.ImportWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ImportWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.IndentationErrorImproper indentation.builtins.IndentationError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.IndexErrorSequence index out of range.builtins.IndexError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.IndexError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.InterpreterIDA interpreter ID identifies a interpreter and may be used as an int.builtins.InterpreterID.__eq__($self, value, /)Return self==value.builtins.InterpreterID.__ge__($self, value, /)Return self>=value.builtins.InterpreterID.__gt__($self, value, /)Return self>value.builtins.InterpreterID.__hash__($self, /)Return hash(self).builtins.InterpreterID.__index__($self, /)Return self converted to an integer, if self is suitable for use as an index into a list.builtins.InterpreterID.__int__($self, /)int(self)builtins.InterpreterID.__le__($self, value, /)Return self<=value.builtins.InterpreterID.__lt__($self, value, /)Return self<value.builtins.InterpreterID.__ne__($self, value, /)Return self!=value.builtins.InterpreterID.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.InterpreterID.__repr__($self, /)Return repr(self).builtins.InterpreterID.__str__($self, /)Return str(self).builtins.InterruptedErrorInterrupted by signal.builtins.InterruptedError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.IsADirectoryErrorOperation doesn't work on directories.builtins.IsADirectoryError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.KeyErrorMapping key not found.builtins.KeyError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.KeyError.__str__($self, /)Return str(self).builtins.KeyboardInterruptProgram interrupted by user.builtins.KeyboardInterrupt.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.KeyboardInterrupt.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.LookupErrorBase class for lookup errors.builtins.LookupError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.LookupError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.MemoryErrorOut of memory.builtins.MemoryError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.MemoryError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ModuleNotFoundErrorModule not found.builtins.ModuleNotFoundError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.NameErrorName not found globally.builtins.NameError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.NameError.__str__($self, /)Return str(self).builtins.NameError.namenamebuiltins.NoneType.__bool__($self, /)True if self else Falsebuiltins.NoneType.__eq__($self, value, /)Return self==value.builtins.NoneType.__ge__($self, value, /)Return self>=value.builtins.NoneType.__gt__($self, value, /)Return self>value.builtins.NoneType.__hash__($self, /)Return hash(self).builtins.NoneType.__le__($self, value, /)Return self<=value.builtins.NoneType.__lt__($self, value, /)Return self<value.builtins.NoneType.__ne__($self, value, /)Return self!=value.builtins.NoneType.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.NoneType.__repr__($self, /)Return repr(self).builtins.NotADirectoryErrorOperation only works on directories.builtins.NotADirectoryError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.NotImplementedErrorMethod or function hasn't been implemented yet.builtins.NotImplementedError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.NotImplementedError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.NotImplementedType.__bool__($self, /)True if self else Falsebuiltins.NotImplementedType.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.NotImplementedType.__repr__($self, /)Return repr(self).builtins.OSErrorBase class for I/O related errors.builtins.OSError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.OSError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.OSError.__str__($self, /)Return str(self).builtins.OSError.errnoPOSIX exception codebuiltins.OSError.filenameexception filenamebuiltins.OSError.filename2second exception filenamebuiltins.OSError.strerrorexception strerrorbuiltins.OverflowErrorResult too large to be represented.builtins.OverflowError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.OverflowError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.PendingDeprecationWarningBase class for warnings about features which will be deprecated
+in the future.builtins.PendingDeprecationWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.PendingDeprecationWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.PermissionErrorNot enough permissions.builtins.PermissionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ProcessLookupErrorProcess not found.builtins.ProcessLookupError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.PyCapsuleCapsule objects let you wrap a C "void *" pointer in a Python
+object.  They're a way of passing data through the Python interpreter
+without creating your own custom type.
+
+Capsules are used for communication between extension modules.
+They provide a way for an extension module to export a C interface
+to other extension modules, so that extension modules can use the
+Python import mechanism to link to one another.
+builtins.PyCapsule.__repr__($self, /)Return repr(self).builtins.RecursionErrorRecursion limit exceeded.builtins.RecursionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.RecursionError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ReferenceErrorWeak ref proxy used after referent went away.builtins.ReferenceError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ReferenceError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ResourceWarningBase class for warnings about resource usage.builtins.ResourceWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ResourceWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.RuntimeErrorUnspecified run-time error.builtins.RuntimeError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.RuntimeError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.RuntimeWarningBase class for warnings about dubious runtime behavior.builtins.RuntimeWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.RuntimeWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.StgDict.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.StopAsyncIterationSignal the end from iterator.__anext__().builtins.StopAsyncIteration.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.StopAsyncIteration.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.StopIterationSignal the end from iterator.__next__().builtins.StopIteration.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.StopIteration.valuegenerator return valuebuiltins.SyntaxErrorInvalid syntax.builtins.SyntaxError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.SyntaxError.__str__($self, /)Return str(self).builtins.SyntaxError.end_linenoexception end linenobuiltins.SyntaxError.end_offsetexception end offsetbuiltins.SyntaxError.filenameexception filenamebuiltins.SyntaxError.linenoexception linenobuiltins.SyntaxError.msgexception msgbuiltins.SyntaxError.offsetexception offsetbuiltins.SyntaxError.print_file_and_lineexception print_file_and_linebuiltins.SyntaxError.textexception textbuiltins.SyntaxWarningBase class for warnings about dubious syntax.builtins.SyntaxWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.SyntaxWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.SystemErrorInternal error in the Python interpreter.
 
 Please report this to the Python maintainer, along with the traceback,
 the Python version, and the hardware/OS platform and version.builtins.SystemError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.SystemError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.SystemExitRequest to exit from the interpreter.builtins.SystemExit.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.SystemExit.codeexception codebuiltins.TabErrorImproper mixture of spaces and tabs.builtins.TabError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.TimeoutErrorTimeout expired.builtins.TimeoutError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.TypeErrorInappropriate argument type.builtins.TypeError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.TypeError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.UnboundLocalErrorLocal name referenced but not bound to a value.builtins.UnboundLocalError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UnicodeDecodeErrorUnicode decoding error.builtins.UnicodeDecodeError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UnicodeDecodeError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.UnicodeDecodeError.__str__($self, /)Return str(self).builtins.UnicodeDecodeError.encodingexception encodingbuiltins.UnicodeDecodeError.endexception endbuiltins.UnicodeDecodeError.objectexception objectbuiltins.UnicodeDecodeError.reasonexception reasonbuiltins.UnicodeDecodeError.startexception startbuiltins.UnicodeEncodeErrorUnicode encoding error.builtins.UnicodeEncodeError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UnicodeEncodeError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.UnicodeEncodeError.__str__($self, /)Return str(self).builtins.UnicodeEncodeError.encodingexception encodingbuiltins.UnicodeEncodeError.endexception endbuiltins.UnicodeEncodeError.objectexception objectbuiltins.UnicodeEncodeError.reasonexception reasonbuiltins.UnicodeEncodeError.startexception startbuiltins.UnicodeErrorUnicode related error.builtins.UnicodeError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UnicodeError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.UnicodeTranslateErrorUnicode translation error.builtins.UnicodeTranslateError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UnicodeTranslateError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.UnicodeTranslateError.__str__($self, /)Return str(self).builtins.UnicodeTranslateError.encodingexception encodingbuiltins.UnicodeTranslateError.endexception endbuiltins.UnicodeTranslateError.objectexception objectbuiltins.UnicodeTranslateError.reasonexception reasonbuiltins.UnicodeTranslateError.startexception startbuiltins.UnicodeWarningBase class for warnings about Unicode related problems, mostly
-related to conversion problems.builtins.UnicodeWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UnicodeWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.UserWarningBase class for warnings generated by user code.builtins.UserWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UserWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ValueErrorInappropriate argument value (of correct type).builtins.ValueError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ValueError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.WarningBase class for warning categories.builtins.Warning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.Warning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ZeroDivisionErrorSecond argument to a division or modulo operation was zero.builtins.ZeroDivisionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ZeroDivisionError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.__build_class____build_class__(func, name, /, *bases, [metaclass], **kwds) -> class
+related to conversion problems.builtins.UnicodeWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UnicodeWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.UnraisableHookArgsUnraisableHookArgs
+
+Type used to pass arguments to sys.unraisablehook.builtins.UnraisableHookArgs.__match_args__Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.builtins.UnraisableHookArgs.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.UnraisableHookArgs.__repr__($self, /)Return repr(self).builtins.UnraisableHookArgs.err_msgError messagebuiltins.UnraisableHookArgs.exc_tracebackException tracebackbuiltins.UnraisableHookArgs.exc_typeException typebuiltins.UnraisableHookArgs.exc_valueException valuebuiltins.UnraisableHookArgs.n_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4builtins.UnraisableHookArgs.n_sequence_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4builtins.UnraisableHookArgs.n_unnamed_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4builtins.UnraisableHookArgs.objectObject causing the exceptionbuiltins.UserWarningBase class for warnings generated by user code.builtins.UserWarning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.UserWarning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ValueErrorInappropriate argument value (of correct type).builtins.ValueError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ValueError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.WarningBase class for warning categories.builtins.Warning.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.Warning.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.ZeroDivisionErrorSecond argument to a division or modulo operation was zero.builtins.ZeroDivisionError.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.ZeroDivisionError.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.__build_class____build_class__(func, name, /, *bases, [metaclass], **kwds) -> class
 
 Internal helper function used by the class statement.builtins.__import__($module, /, name, globals=None, locals=None, fromlist=(),
            level=0)Import a module.
@@ -4673,12 +4729,19 @@ When importing a module from a package, note that __import__('A.B', ...)
 returns package A when fromlist is empty, but its submodule B when
 fromlist is not empty.  The level argument is used to determine whether to
 perform absolute or relative imports: 0 is absolute, while a positive number
-is the number of parent directories to search relative to the current module.builtins.abs($module, x, /)Return the absolute value of the argument.builtins.aiter($module, async_iterable, /)Return an AsyncIterator for an AsyncIterable object.builtins.all($module, iterable, /)Return True if bool(x) is True for all values x in the iterable.
+is the number of parent directories to search relative to the current module.builtins._buffer_wrapper.__release_buffer__($self, buffer, /)Release the buffer object that exposes the underlying memory of the object.builtins.abs($module, x, /)Return the absolute value of the argument.builtins.aiter($module, async_iterable, /)Return an AsyncIterator for an AsyncIterable object.builtins.all($module, iterable, /)Return True if bool(x) is True for all values x in the iterable.
 
 If the iterable is empty, return True.builtins.anext($module, aiterator, default=<unrepresentable>, /)async anext(aiterator[, default])
 
 Return the next item from the async iterator.  If default is given and the async
-iterator is exhausted, it is returned instead of raising StopAsyncIteration.builtins.any($module, iterable, /)Return True if bool(x) is True for any x in the iterable.
+iterator is exhausted, it is returned instead of raising StopAsyncIteration.builtins.anext_awaitable.__await__($self, /)Return an iterator to be used in await expression.builtins.anext_awaitable.__iter__($self, /)Implement iter(self).builtins.anext_awaitable.__next__($self, /)Implement next(self).builtins.anext_awaitable.closeclose() -> raise GeneratorExit inside generator.builtins.anext_awaitable.sendsend(arg) -> send 'arg' into the wrapped iterator,
+return next yielded value or raise StopIteration.builtins.anext_awaitable.throwthrow(value)
+throw(typ[,val[,tb]])
+
+raise exception in the wrapped iterator, return next yielded value
+or raise StopIteration.
+the (type, val, tb) signature is deprecated, 
+and may be removed in a future version of Python.builtins.any($module, iterable, /)Return True if bool(x) is True for any x in the iterable.
 
 If the iterable is empty, return False.builtins.ascii($module, obj, /)Return an ASCII-only representation of an object.
 
@@ -4690,7 +4753,68 @@ athrow(type[,value[,tb]])
 
 raise exception in generator.
 the (type, val, tb) signature is deprecated, 
-and may be removed in a future version of Python.builtins.bin($module, number, /)Return the binary representation of an integer.
+and may be removed in a future version of Python.builtins.async_generator_asend.__await__($self, /)Return an iterator to be used in await expression.builtins.async_generator_asend.__iter__($self, /)Implement iter(self).builtins.async_generator_asend.__next__($self, /)Implement next(self).builtins.async_generator_asend.closeclose() -> raise GeneratorExit inside generator.builtins.async_generator_asend.sendsend(arg) -> send 'arg' into generator,
+return next yielded value or raise StopIteration.builtins.async_generator_asend.throwthrow(value)
+throw(type[,value[,tb]])
+
+Raise exception in generator, return next yielded value or raise
+StopIteration.
+the (type, val, tb) signature is deprecated, 
+and may be removed in a future version of Python.builtins.async_generator_athrow.__await__($self, /)Return an iterator to be used in await expression.builtins.async_generator_athrow.__iter__($self, /)Implement iter(self).builtins.async_generator_athrow.__next__($self, /)Implement next(self).builtins.async_generator_athrow.closeclose() -> raise GeneratorExit inside generator.builtins.async_generator_athrow.sendsend(arg) -> send 'arg' into generator,
+return next yielded value or raise StopIteration.builtins.async_generator_athrow.throwthrow(value)
+throw(type[,value[,tb]])
+
+Raise exception in generator, return next yielded value or raise
+StopIteration.
+the (type, val, tb) signature is deprecated, 
+and may be removed in a future version of Python.builtins.asyncgen_hooksasyncgen_hooks
+
+A named tuple providing information about asynchronous
+generators hooks.  The attributes are read only.builtins.asyncgen_hooks.__match_args__Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.builtins.asyncgen_hooks.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.asyncgen_hooks.__repr__($self, /)Return repr(self).builtins.asyncgen_hooks.finalizerHook to intercept finalizationbuiltins.asyncgen_hooks.firstiterHook to intercept first iterationbuiltins.asyncgen_hooks.n_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4builtins.asyncgen_hooks.n_sequence_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4builtins.asyncgen_hooks.n_unnamed_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4builtins.bin($module, number, /)Return the binary representation of an integer.
 
    >>> bin(2796202)
    '0b1010101010101010101010'builtins.boolbool(x) -> bool
@@ -4923,7 +5047,7 @@ The remaining characters are mapped through the given translation table.builtin
 
 Return a copy of B with all ASCII characters converted to uppercase.builtins.bytearray.zfill($self, width, /)Pad a numeric string with zeros on the left, to fill a field of the given width.
 
-The original string is never truncated.builtins.bytesbytes(iterable_of_ints) -> bytes
+The original string is never truncated.builtins.bytearray_iterator.__iter__($self, /)Implement iter(self).builtins.bytearray_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.bytearray_iterator.__next__($self, /)Implement next(self).builtins.bytearray_iterator.__reduce__($self, /)Return state information for pickling.builtins.bytearray_iterator.__setstate__Set state information for unpickling.builtins.bytesbytes(iterable_of_ints) -> bytes
 bytes(string, encoding[, errors]) -> bytes
 bytes(bytes_or_buffer) -> immutable copy of bytes_or_buffer
 bytes(int) -> bytes object of size given by the parameter initialized with null bytes
@@ -5121,10 +5245,10 @@ The remaining characters are mapped through the given translation table.builtin
 
 Return a copy of B with all ASCII characters converted to uppercase.builtins.bytes.zfill($self, width, /)Pad a numeric string with zeros on the left, to fill a field of the given width.
 
-The original string is never truncated.builtins.callable($module, obj, /)Return whether the object is callable (i.e., some kind of function).
+The original string is never truncated.builtins.bytes_iterator.__iter__($self, /)Implement iter(self).builtins.bytes_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.bytes_iterator.__next__($self, /)Implement next(self).builtins.bytes_iterator.__reduce__Return state information for pickling.builtins.bytes_iterator.__setstate__Set state information for unpickling.builtins.callable($module, obj, /)Return whether the object is callable (i.e., some kind of function).
 
 Note that classes are callable, as are instances of classes with a
-__call__() method.builtins.cell([contents])Create a new cell object.
+__call__() method.builtins.callable_iterator.__iter__($self, /)Implement iter(self).builtins.callable_iterator.__next__($self, /)Implement next(self).builtins.callable_iterator.__reduce__Return state information for pickling.builtins.cell([contents])Create a new cell object.
 
   contents
     the contents of the cell. If not specified, the cell will be empty,
@@ -5178,6 +5302,13 @@ throw(type[,value[,traceback]])
 Raise exception in coroutine, return next iterated value or raise
 StopIteration.
 the (type, val, tb) signature is deprecated, 
+and may be removed in a future version of Python.builtins.coroutine_wrapperA wrapper object implementing __await__ for coroutines.builtins.coroutine_wrapper.__iter__($self, /)Implement iter(self).builtins.coroutine_wrapper.__next__($self, /)Implement next(self).builtins.coroutine_wrapper.closeclose() -> raise GeneratorExit inside coroutine.builtins.coroutine_wrapper.sendsend(arg) -> send 'arg' into coroutine,
+return next iterated value or raise StopIteration.builtins.coroutine_wrapper.throwthrow(value)
+throw(type[,value[,traceback]])
+
+Raise exception in coroutine, return next iterated value or raise
+StopIteration.
+the (type, val, tb) signature is deprecated, 
 and may be removed in a future version of Python.builtins.delattr($module, obj, name, /)Deletes the named attribute from the given object.
 
 delattr(x, 'y') is equivalent to ``del x.y``builtins.dictdict() -> new empty dictionary
@@ -5199,7 +5330,7 @@ Raises KeyError if the dict is empty.builtins.dict.setdefault($self, key, defa
 Return the value for key if key is in the dictionary, else default.builtins.dict.updateD.update([E, ]**F) -> None.  Update D from mapping/iterable E and F.
 If E is present and has a .keys() method, then does:  for k in E.keys(): D[k] = E[k]
 If E is present and lacks a .keys() method, then does:  for k, v in E: D[k] = v
-In either case, this is followed by: for k in F:  D[k] = F[k]builtins.dict.valuesD.values() -> an object providing a view on D's valuesbuiltins.dict_items.__and__($self, value, /)Return self&value.builtins.dict_items.__contains__($self, key, /)Return bool(key in self).builtins.dict_items.__eq__($self, value, /)Return self==value.builtins.dict_items.__ge__($self, value, /)Return self>=value.builtins.dict_items.__gt__($self, value, /)Return self>value.builtins.dict_items.__iter__($self, /)Implement iter(self).builtins.dict_items.__le__($self, value, /)Return self<=value.builtins.dict_items.__len__($self, /)Return len(self).builtins.dict_items.__lt__($self, value, /)Return self<value.builtins.dict_items.__ne__($self, value, /)Return self!=value.builtins.dict_items.__or__($self, value, /)Return self|value.builtins.dict_items.__rand__($self, value, /)Return value&self.builtins.dict_items.__repr__($self, /)Return repr(self).builtins.dict_items.__reversed__Return a reverse iterator over the dict items.builtins.dict_items.__ror__($self, value, /)Return value|self.builtins.dict_items.__rsub__($self, value, /)Return value-self.builtins.dict_items.__rxor__($self, value, /)Return value^self.builtins.dict_items.__sub__($self, value, /)Return self-value.builtins.dict_items.__xor__($self, value, /)Return self^value.builtins.dict_items.isdisjointReturn True if the view and the given iterable have a null intersection.builtins.dict_items.mappingdictionary that this view refers tobuiltins.dict_keyiterator.__iter__($self, /)Implement iter(self).builtins.dict_keyiterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.dict_keyiterator.__next__($self, /)Implement next(self).builtins.dict_keyiterator.__reduce__Return state information for pickling.builtins.dict_keys.__and__($self, value, /)Return self&value.builtins.dict_keys.__contains__($self, key, /)Return bool(key in self).builtins.dict_keys.__eq__($self, value, /)Return self==value.builtins.dict_keys.__ge__($self, value, /)Return self>=value.builtins.dict_keys.__gt__($self, value, /)Return self>value.builtins.dict_keys.__iter__($self, /)Implement iter(self).builtins.dict_keys.__le__($self, value, /)Return self<=value.builtins.dict_keys.__len__($self, /)Return len(self).builtins.dict_keys.__lt__($self, value, /)Return self<value.builtins.dict_keys.__ne__($self, value, /)Return self!=value.builtins.dict_keys.__or__($self, value, /)Return self|value.builtins.dict_keys.__rand__($self, value, /)Return value&self.builtins.dict_keys.__repr__($self, /)Return repr(self).builtins.dict_keys.__reversed__Return a reverse iterator over the dict keys.builtins.dict_keys.__ror__($self, value, /)Return value|self.builtins.dict_keys.__rsub__($self, value, /)Return value-self.builtins.dict_keys.__rxor__($self, value, /)Return value^self.builtins.dict_keys.__sub__($self, value, /)Return self-value.builtins.dict_keys.__xor__($self, value, /)Return self^value.builtins.dict_keys.isdisjointReturn True if the view and the given iterable have a null intersection.builtins.dict_keys.mappingdictionary that this view refers tobuiltins.dict_values.__iter__($self, /)Implement iter(self).builtins.dict_values.__len__($self, /)Return len(self).builtins.dict_values.__repr__($self, /)Return repr(self).builtins.dict_values.__reversed__Return a reverse iterator over the dict values.builtins.dict_values.mappingdictionary that this view refers tobuiltins.dirdir([object]) -> list of strings
+In either case, this is followed by: for k in F:  D[k] = F[k]builtins.dict.valuesD.values() -> an object providing a view on D's valuesbuiltins.dict_itemiterator.__iter__($self, /)Implement iter(self).builtins.dict_itemiterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.dict_itemiterator.__next__($self, /)Implement next(self).builtins.dict_itemiterator.__reduce__Return state information for pickling.builtins.dict_items.__and__($self, value, /)Return self&value.builtins.dict_items.__contains__($self, key, /)Return bool(key in self).builtins.dict_items.__eq__($self, value, /)Return self==value.builtins.dict_items.__ge__($self, value, /)Return self>=value.builtins.dict_items.__gt__($self, value, /)Return self>value.builtins.dict_items.__iter__($self, /)Implement iter(self).builtins.dict_items.__le__($self, value, /)Return self<=value.builtins.dict_items.__len__($self, /)Return len(self).builtins.dict_items.__lt__($self, value, /)Return self<value.builtins.dict_items.__ne__($self, value, /)Return self!=value.builtins.dict_items.__or__($self, value, /)Return self|value.builtins.dict_items.__rand__($self, value, /)Return value&self.builtins.dict_items.__repr__($self, /)Return repr(self).builtins.dict_items.__reversed__Return a reverse iterator over the dict items.builtins.dict_items.__ror__($self, value, /)Return value|self.builtins.dict_items.__rsub__($self, value, /)Return value-self.builtins.dict_items.__rxor__($self, value, /)Return value^self.builtins.dict_items.__sub__($self, value, /)Return self-value.builtins.dict_items.__xor__($self, value, /)Return self^value.builtins.dict_items.isdisjointReturn True if the view and the given iterable have a null intersection.builtins.dict_items.mappingdictionary that this view refers tobuiltins.dict_keyiterator.__iter__($self, /)Implement iter(self).builtins.dict_keyiterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.dict_keyiterator.__next__($self, /)Implement next(self).builtins.dict_keyiterator.__reduce__Return state information for pickling.builtins.dict_keys.__and__($self, value, /)Return self&value.builtins.dict_keys.__contains__($self, key, /)Return bool(key in self).builtins.dict_keys.__eq__($self, value, /)Return self==value.builtins.dict_keys.__ge__($self, value, /)Return self>=value.builtins.dict_keys.__gt__($self, value, /)Return self>value.builtins.dict_keys.__iter__($self, /)Implement iter(self).builtins.dict_keys.__le__($self, value, /)Return self<=value.builtins.dict_keys.__len__($self, /)Return len(self).builtins.dict_keys.__lt__($self, value, /)Return self<value.builtins.dict_keys.__ne__($self, value, /)Return self!=value.builtins.dict_keys.__or__($self, value, /)Return self|value.builtins.dict_keys.__rand__($self, value, /)Return value&self.builtins.dict_keys.__repr__($self, /)Return repr(self).builtins.dict_keys.__reversed__Return a reverse iterator over the dict keys.builtins.dict_keys.__ror__($self, value, /)Return value|self.builtins.dict_keys.__rsub__($self, value, /)Return value-self.builtins.dict_keys.__rxor__($self, value, /)Return value^self.builtins.dict_keys.__sub__($self, value, /)Return self-value.builtins.dict_keys.__xor__($self, value, /)Return self^value.builtins.dict_keys.isdisjointReturn True if the view and the given iterable have a null intersection.builtins.dict_keys.mappingdictionary that this view refers tobuiltins.dict_reverseitemiterator.__iter__($self, /)Implement iter(self).builtins.dict_reverseitemiterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.dict_reverseitemiterator.__next__($self, /)Implement next(self).builtins.dict_reverseitemiterator.__reduce__Return state information for pickling.builtins.dict_reversekeyiterator.__iter__($self, /)Implement iter(self).builtins.dict_reversekeyiterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.dict_reversekeyiterator.__next__($self, /)Implement next(self).builtins.dict_reversekeyiterator.__reduce__Return state information for pickling.builtins.dict_reversevalueiterator.__iter__($self, /)Implement iter(self).builtins.dict_reversevalueiterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.dict_reversevalueiterator.__next__($self, /)Implement next(self).builtins.dict_reversevalueiterator.__reduce__Return state information for pickling.builtins.dict_valueiterator.__iter__($self, /)Implement iter(self).builtins.dict_valueiterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.dict_valueiterator.__next__($self, /)Implement next(self).builtins.dict_valueiterator.__reduce__Return state information for pickling.builtins.dict_values.__iter__($self, /)Implement iter(self).builtins.dict_values.__len__($self, /)Return len(self).builtins.dict_values.__repr__($self, /)Return repr(self).builtins.dict_values.__reversed__Return a reverse iterator over the dict values.builtins.dict_values.mappingdictionary that this view refers tobuiltins.dirdir([object]) -> list of strings
 
 If called without an argument, return the names in the current scope.
 Else, return an alphabetized list of names comprising (some of) the attributes
@@ -5233,7 +5364,7 @@ The globals must be a dictionary and locals can be any mapping,
 defaulting to the current globals and locals.
 If only globals is given, locals defaults to it.
 The closure must be a tuple of cellvars, and can only be used
-when source is a code object requiring exactly that many cellvars.builtins.filterfilter(function or None, iterable) --> filter object
+when source is a code object requiring exactly that many cellvars.builtins.fieldnameiterator.__iter__($self, /)Implement iter(self).builtins.fieldnameiterator.__next__($self, /)Implement next(self).builtins.filterfilter(function or None, iterable) --> filter object
 
 Return an iterator yielding those items of iterable for which function(item)
 is true. If function is None, return the items that are true.builtins.filter.__getattribute__($self, name, /)Return getattr(self, name).builtins.filter.__iter__($self, /)Implement iter(self).builtins.filter.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.filter.__next__($self, /)Implement next(self).builtins.filter.__reduce__Return state information for pickling.builtins.float(x=0, /)Convert a string or number to a floating-point number, if possible.builtins.float.__abs__($self, /)abs(self)builtins.float.__add__($self, value, /)Return self+value.builtins.float.__bool__($self, /)True if self else Falsebuiltins.float.__ceil__($self, /)Return the ceiling as an Integral.builtins.float.__divmod__($self, value, /)Return divmod(self, value).builtins.float.__eq__($self, value, /)Return self==value.builtins.float.__float__($self, /)float(self)builtins.float.__floor__($self, /)Return the floor as an Integral.builtins.float.__floordiv__($self, value, /)Return self//value.builtins.float.__format__($self, format_spec, /)Formats the float according to format_spec.builtins.float.__ge__($self, value, /)Return self>=value.builtins.float.__getformat__($type, typestr, /)You probably don't want to use this function.
@@ -5274,7 +5405,7 @@ Format Specification Mini-language. See help('FORMATTING').
 
 If type(value) does not supply a method named __format__
 and format_spec is empty, then str(value) is returned.
-See also help('SPECIALMETHODS').builtins.frame.__repr__($self, /)Return repr(self).builtins.frame.__sizeof__F.__sizeof__() -> size of F in memory, in bytesbuiltins.frame.clearF.clear(): clear most references held by the framebuiltins.frozensetfrozenset() -> empty frozenset object
+See also help('SPECIALMETHODS').builtins.formatteriterator.__iter__($self, /)Implement iter(self).builtins.formatteriterator.__next__($self, /)Implement next(self).builtins.frame.__repr__($self, /)Return repr(self).builtins.frame.__sizeof__F.__sizeof__() -> size of F in memory, in bytesbuiltins.frame.clearF.clear(): clear most references held by the framebuiltins.frozensetfrozenset() -> empty frozenset object
 frozenset(iterable) -> frozenset object
 
 Build an immutable unordered collection of unique elements.builtins.frozenset.__and__($self, value, /)Return self&value.builtins.frozenset.__class_getitem__See PEP 585builtins.frozenset.__contains__x.__contains__(y) <==> y in x.builtins.frozenset.__eq__($self, value, /)Return self==value.builtins.frozenset.__ge__($self, value, /)Return self>=value.builtins.frozenset.__gt__($self, value, /)Return self>value.builtins.frozenset.__hash__($self, /)Return hash(self).builtins.frozenset.__iter__($self, /)Implement iter(self).builtins.frozenset.__le__($self, value, /)Return self<=value.builtins.frozenset.__len__($self, /)Return len(self).builtins.frozenset.__lt__($self, value, /)Return self<value.builtins.frozenset.__ne__($self, value, /)Return self!=value.builtins.frozenset.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.frozenset.__or__($self, value, /)Return self|value.builtins.frozenset.__rand__($self, value, /)Return value&self.builtins.frozenset.__reduce__Return state information for pickling.builtins.frozenset.__repr__($self, /)Return repr(self).builtins.frozenset.__ror__($self, value, /)Return value|self.builtins.frozenset.__rsub__($self, value, /)Return value-self.builtins.frozenset.__rxor__($self, value, /)Return value^self.builtins.frozenset.__sizeof__S.__sizeof__() -> size of S in memory, in bytesbuiltins.frozenset.__sub__($self, value, /)Return self-value.builtins.frozenset.__xor__($self, value, /)Return self^value.builtins.frozenset.copyReturn a shallow copy of a set.builtins.frozenset.differenceReturn the difference of two or more sets as a new set.
@@ -5303,14 +5434,14 @@ throw(type[,value[,tb]])
 Raise exception in generator, return next yielded value or raise
 StopIteration.
 the (type, val, tb) signature is deprecated, 
-and may be removed in a future version of Python.builtins.getattrgetattr(object, name[, default]) -> value
+and may be removed in a future version of Python.builtins.generic_alias_iterator.__iter__($self, /)Implement iter(self).builtins.generic_alias_iterator.__next__($self, /)Implement next(self).builtins.getattrgetattr(object, name[, default]) -> value
 
 Get a named attribute from an object; getattr(x, 'y') is equivalent to x.y.
 When a default argument is given, it is returned when the attribute doesn't
 exist; without it, an exception is raised in that case.builtins.getset_descriptor.__delete__($self, instance, /)Delete an attribute of instance.builtins.getset_descriptor.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.getset_descriptor.__repr__($self, /)Return repr(self).builtins.getset_descriptor.__set__($self, instance, value, /)Set an attribute of instance to value.builtins.globals($module, /)Return the dictionary containing the current scope's global variables.
 
 NOTE: Updates to this dictionary *will* affect name lookups in the current
-global scope and vice-versa.builtins.hasattr($module, obj, name, /)Return whether the object has an attribute with the given name.
+global scope and vice-versa.builtins.hamt.__contains__($self, key, /)Return bool(key in self).builtins.hamt.__eq__($self, value, /)Return self==value.builtins.hamt.__ge__($self, value, /)Return self>=value.builtins.hamt.__getitem__($self, key, /)Return self[key].builtins.hamt.__gt__($self, value, /)Return self>value.builtins.hamt.__iter__($self, /)Implement iter(self).builtins.hamt.__le__($self, value, /)Return self<=value.builtins.hamt.__len__($self, /)Return len(self).builtins.hamt.__lt__($self, value, /)Return self<value.builtins.hamt.__ne__($self, value, /)Return self!=value.builtins.hamt.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.hasattr($module, obj, name, /)Return whether the object has an attribute with the given name.
 
 This is done by calling getattr(obj, name) and catching AttributeError.builtins.hash($module, obj, /)Return the hash value for the given object.
 
@@ -5327,7 +5458,7 @@ The prompt string, if given, is printed to standard output without a
 trailing newline before reading input.
 
 If the user hits EOF (*nix: Ctrl-D, Windows: Ctrl-Z+Return), raise EOFError.
-On *nix systems, readline is used if available.builtins.intint([x]) -> integer
+On *nix systems, readline is used if available.builtins.instancemethod(function, /)Bind a function to a class.builtins.instancemethod.__call__($self, /, *args, **kwargs)Call self as a function.builtins.instancemethod.__eq__($self, value, /)Return self==value.builtins.instancemethod.__func__the function (or other callable) implementing a methodbuiltins.instancemethod.__ge__($self, value, /)Return self>=value.builtins.instancemethod.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.instancemethod.__getattribute__($self, name, /)Return getattr(self, name).builtins.instancemethod.__gt__($self, value, /)Return self>value.builtins.instancemethod.__le__($self, value, /)Return self<=value.builtins.instancemethod.__lt__($self, value, /)Return self<value.builtins.instancemethod.__ne__($self, value, /)Return self!=value.builtins.instancemethod.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.instancemethod.__repr__($self, /)Return repr(self).builtins.intint([x]) -> integer
 int(x, base=10) -> integer
 
 Convert a number or string to an integer, or return 0 if no arguments
@@ -5400,12 +5531,12 @@ or ...`` etc.builtins.issubclass($module, cls, class_or_tuple, /)Return wheth
 
 A tuple, as in ``issubclass(x, (A, B, ...))``, may be given as the target to
 check against. This is equivalent to ``issubclass(x, A) or issubclass(x, B)
-or ...``.builtins.iteriter(iterable) -> iterator
+or ...``.builtins.items.__iter__($self, /)Implement iter(self).builtins.items.__len__($self, /)Return len(self).builtins.items.__next__($self, /)Implement next(self).builtins.iteriter(iterable) -> iterator
 iter(callable, sentinel) -> iterator
 
 Get an iterator from an object.  In the first form, the argument must
 supply its own iterator, or be a sequence.
-In the second form, the callable is called until it returns the sentinel.builtins.len($module, obj, /)Return the number of items in a container.builtins.list(iterable=(), /)Built-in mutable sequence.
+In the second form, the callable is called until it returns the sentinel.builtins.iterator.__iter__($self, /)Implement iter(self).builtins.iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.iterator.__next__($self, /)Implement next(self).builtins.iterator.__reduce__Return state information for pickling.builtins.iterator.__setstate__Set state information for unpickling.builtins.keys.__iter__($self, /)Implement iter(self).builtins.keys.__len__($self, /)Return len(self).builtins.keys.__next__($self, /)Implement next(self).builtins.len($module, obj, /)Return the number of items in a container.builtins.line_iterator.__iter__($self, /)Implement iter(self).builtins.line_iterator.__next__($self, /)Implement next(self).builtins.list(iterable=(), /)Built-in mutable sequence.
 
 If no argument is given, the constructor creates a new empty list.
 The argument must be an iterable if specified.builtins.list.__add__($self, value, /)Return self+value.builtins.list.__class_getitem__See PEP 585builtins.list.__contains__($self, key, /)Return bool(key in self).builtins.list.__delitem__($self, key, /)Delete self[key].builtins.list.__eq__($self, value, /)Return self==value.builtins.list.__ge__($self, value, /)Return self>=value.builtins.list.__getattribute__($self, name, /)Return getattr(self, name).builtins.list.__getitem__($self, index, /)Return self[index].builtins.list.__gt__($self, value, /)Return self>value.builtins.list.__iadd__($self, value, /)Implement self+=value.builtins.list.__imul__($self, value, /)Implement self*=value.builtins.list.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.list.__iter__($self, /)Implement iter(self).builtins.list.__le__($self, value, /)Return self<=value.builtins.list.__len__($self, /)Return len(self).builtins.list.__lt__($self, value, /)Return self<value.builtins.list.__mul__($self, value, /)Return self*value.builtins.list.__ne__($self, value, /)Return self!=value.builtins.list.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.list.__repr__($self, /)Return repr(self).builtins.list.__reversed__($self, /)Return a reverse iterator over the list.builtins.list.__rmul__($self, value, /)Return value*self.builtins.list.__setitem__($self, key, value, /)Set self[key] to value.builtins.list.__sizeof__($self, /)Return the size of the list in memory, in bytes.builtins.list.append($self, object, /)Append object to the end of the list.builtins.list.clear($self, /)Remove all items from list.builtins.list.copy($self, /)Return a shallow copy of the list.builtins.list.count($self, value, /)Return number of occurrences of value.builtins.list.extend($self, iterable, /)Extend list by appending elements from the iterable.builtins.list.index($self, value, start=0, stop=sys.maxsize, /)Return first index of value.
@@ -5422,11 +5553,11 @@ order of two equal elements is maintained).
 If a key function is given, apply it once to each list item and sort them,
 ascending or descending, according to their function values.
 
-The reverse flag can be set to sort in descending order.builtins.list_iterator.__iter__($self, /)Implement iter(self).builtins.list_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.list_iterator.__next__($self, /)Implement next(self).builtins.list_iterator.__reduce__Return state information for pickling.builtins.list_iterator.__setstate__Set state information for unpickling.builtins.locals($module, /)Return a dictionary containing the current scope's local variables.
+The reverse flag can be set to sort in descending order.builtins.list_iterator.__iter__($self, /)Implement iter(self).builtins.list_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.list_iterator.__next__($self, /)Implement next(self).builtins.list_iterator.__reduce__Return state information for pickling.builtins.list_iterator.__setstate__Set state information for unpickling.builtins.list_reverseiterator.__iter__($self, /)Implement iter(self).builtins.list_reverseiterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.list_reverseiterator.__next__($self, /)Implement next(self).builtins.list_reverseiterator.__reduce__Return state information for pickling.builtins.list_reverseiterator.__setstate__Set state information for unpickling.builtins.locals($module, /)Return a dictionary containing the current scope's local variables.
 
 NOTE: Whether or not updates to this dictionary will affect name lookups in
 the local scope and vice-versa is *implementation dependent* and not
-covered by any backwards compatibility guarantees.builtins.mapmap(func, *iterables) --> map object
+covered by any backwards compatibility guarantees.builtins.longrange_iterator.__iter__($self, /)Implement iter(self).builtins.longrange_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.longrange_iterator.__next__($self, /)Implement next(self).builtins.longrange_iterator.__reduce__Return state information for pickling.builtins.longrange_iterator.__setstate__Set state information for unpickling.builtins.mapmap(func, *iterables) --> map object
 
 Make an iterator that computes the function using arguments from
 each of the iterables.  Stops when the shortest iterable is exhausted.builtins.map.__getattribute__($self, name, /)Return getattr(self, name).builtins.map.__iter__($self, /)Implement iter(self).builtins.map.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.map.__next__($self, /)Implement next(self).builtins.map.__reduce__Return state information for pickling.builtins.mappingproxy.__class_getitem__See PEP 585builtins.mappingproxy.__contains__($self, key, /)Return bool(key in self).builtins.mappingproxy.__eq__($self, value, /)Return self==value.builtins.mappingproxy.__ge__($self, value, /)Return self>=value.builtins.mappingproxy.__getitem__($self, key, /)Return self[key].builtins.mappingproxy.__gt__($self, value, /)Return self>value.builtins.mappingproxy.__hash__($self, /)Return hash(self).builtins.mappingproxy.__ior__($self, value, /)Return self|=value.builtins.mappingproxy.__iter__($self, /)Implement iter(self).builtins.mappingproxy.__le__($self, value, /)Return self<=value.builtins.mappingproxy.__len__($self, /)Return len(self).builtins.mappingproxy.__lt__($self, value, /)Return self<value.builtins.mappingproxy.__ne__($self, value, /)Return self!=value.builtins.mappingproxy.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.mappingproxy.__or__($self, value, /)Return self|value.builtins.mappingproxy.__repr__($self, /)Return repr(self).builtins.mappingproxy.__reversed__D.__reversed__() -> reverse iteratorbuiltins.mappingproxy.__ror__($self, value, /)Return value|self.builtins.mappingproxy.__str__($self, /)Return str(self).builtins.mappingproxy.copyD.copy() -> a shallow copy of Dbuiltins.mappingproxy.getD.get(k[,d]) -> D[k] if k in D, else d.  d defaults to None.builtins.mappingproxy.itemsD.items() -> a set-like object providing a view on D's itemsbuiltins.mappingproxy.keysD.keys() -> a set-like object providing a view on D's keysbuiltins.mappingproxy.valuesD.values() -> an object providing a view on D's valuesbuiltins.maxmax(iterable, *[, default=obj, key=func]) -> value
@@ -5435,7 +5566,7 @@ max(arg1, arg2, *args, *[, key=func]) -> value
 With a single iterable argument, return its biggest item. The
 default keyword-only argument specifies an object to return if
 the provided iterable is empty.
-With two or more arguments, return the largest argument.builtins.member_descriptor.__delete__($self, instance, /)Delete an attribute of instance.builtins.member_descriptor.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.member_descriptor.__repr__($self, /)Return repr(self).builtins.member_descriptor.__set__($self, instance, value, /)Set an attribute of instance to value.builtins.memoryview(object)Create a new memoryview object which references the given object.builtins.memoryview.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object.builtins.memoryview.__delitem__($self, key, /)Delete self[key].builtins.memoryview.__eq__($self, value, /)Return self==value.builtins.memoryview.__ge__($self, value, /)Return self>=value.builtins.memoryview.__getattribute__($self, name, /)Return getattr(self, name).builtins.memoryview.__getitem__($self, key, /)Return self[key].builtins.memoryview.__gt__($self, value, /)Return self>value.builtins.memoryview.__hash__($self, /)Return hash(self).builtins.memoryview.__iter__($self, /)Implement iter(self).builtins.memoryview.__le__($self, value, /)Return self<=value.builtins.memoryview.__len__($self, /)Return len(self).builtins.memoryview.__lt__($self, value, /)Return self<value.builtins.memoryview.__ne__($self, value, /)Return self!=value.builtins.memoryview.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.memoryview.__release_buffer__($self, buffer, /)Release the buffer object that exposes the underlying memory of the object.builtins.memoryview.__repr__($self, /)Return repr(self).builtins.memoryview.__setitem__($self, key, value, /)Set self[key] to value.builtins.memoryview._from_flags($type, /, object, flags)Create a new memoryview object which references the given object.builtins.memoryview.c_contiguousA bool indicating whether the memory is C contiguous.builtins.memoryview.cast($self, /, format, shape=<unrepresentable>)Cast a memoryview to a new format or shape.builtins.memoryview.contiguousA bool indicating whether the memory is contiguous.builtins.memoryview.f_contiguousA bool indicating whether the memory is Fortran contiguous.builtins.memoryview.formatA string containing the format (in struct module style)
+With two or more arguments, return the largest argument.builtins.member_descriptor.__delete__($self, instance, /)Delete an attribute of instance.builtins.member_descriptor.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.member_descriptor.__repr__($self, /)Return repr(self).builtins.member_descriptor.__set__($self, instance, value, /)Set an attribute of instance to value.builtins.memory_iterator.__iter__($self, /)Implement iter(self).builtins.memory_iterator.__next__($self, /)Implement next(self).builtins.memoryview(object)Create a new memoryview object which references the given object.builtins.memoryview.__buffer__($self, flags, /)Return a buffer object that exposes the underlying memory of the object.builtins.memoryview.__delitem__($self, key, /)Delete self[key].builtins.memoryview.__eq__($self, value, /)Return self==value.builtins.memoryview.__ge__($self, value, /)Return self>=value.builtins.memoryview.__getattribute__($self, name, /)Return getattr(self, name).builtins.memoryview.__getitem__($self, key, /)Return self[key].builtins.memoryview.__gt__($self, value, /)Return self>value.builtins.memoryview.__hash__($self, /)Return hash(self).builtins.memoryview.__iter__($self, /)Implement iter(self).builtins.memoryview.__le__($self, value, /)Return self<=value.builtins.memoryview.__len__($self, /)Return len(self).builtins.memoryview.__lt__($self, value, /)Return self<value.builtins.memoryview.__ne__($self, value, /)Return self!=value.builtins.memoryview.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.memoryview.__release_buffer__($self, buffer, /)Release the buffer object that exposes the underlying memory of the object.builtins.memoryview.__repr__($self, /)Return repr(self).builtins.memoryview.__setitem__($self, key, value, /)Set self[key] to value.builtins.memoryview._from_flags($type, /, object, flags)Create a new memoryview object which references the given object.builtins.memoryview.c_contiguousA bool indicating whether the memory is C contiguous.builtins.memoryview.cast($self, /, format, shape=<unrepresentable>)Cast a memoryview to a new format or shape.builtins.memoryview.contiguousA bool indicating whether the memory is contiguous.builtins.memoryview.f_contiguousA bool indicating whether the memory is Fortran contiguous.builtins.memoryview.formatA string containing the format (in struct module style)
  for each element in the view.builtins.memoryview.hex($self, /, sep=<unrepresentable>, bytes_per_sep=1)Return the data in the buffer as a str of hexadecimal numbers.
 
   sep
@@ -5494,7 +5625,7 @@ overrides the normal algorithm (and the outcome is cached).
 builtins.oct($module, number, /)Return the octal representation of an integer.
 
    >>> oct(342391)
-   '0o1234567'builtins.ord($module, c, /)Return the Unicode code point for a one-character string.builtins.pow($module, /, base, exp, mod=None)Equivalent to base**exp with 2 arguments or base**exp % mod with 3 arguments
+   '0o1234567'builtins.odict_items.__iter__($self, /)Implement iter(self).builtins.odict_iterator.__iter__($self, /)Implement iter(self).builtins.odict_iterator.__next__($self, /)Implement next(self).builtins.odict_iterator.__reduce__Return state information for picklingbuiltins.odict_keys.__iter__($self, /)Implement iter(self).builtins.odict_values.__iter__($self, /)Implement iter(self).builtins.ord($module, c, /)Return the Unicode code point for a one-character string.builtins.positions_iterator.__iter__($self, /)Implement iter(self).builtins.positions_iterator.__next__($self, /)Implement next(self).builtins.pow($module, /, base, exp, mod=None)Equivalent to base**exp with 2 arguments or base**exp % mod with 3 arguments
 
 Some types, such as ints, are able to use a more efficient algorithm when
 invoked using the three argument form.builtins.print($module, /, *args, sep=' ', end='\n', file=None, flush=False)Prints the values to a stream, or to sys.stdout by default.
@@ -5545,7 +5676,7 @@ to stop (exclusive) by step.  range(i, j) produces i, i+1, i+2, ..., j-1.
 start defaults to 0, and stop is omitted!  range(4) produces 0, 1, 2, 3.
 These are exactly the valid indices for a list of 4 elements.
 When step is given, it specifies the increment (or decrement).builtins.range.__bool__($self, /)True if self else Falsebuiltins.range.__contains__($self, key, /)Return bool(key in self).builtins.range.__eq__($self, value, /)Return self==value.builtins.range.__ge__($self, value, /)Return self>=value.builtins.range.__getattribute__($self, name, /)Return getattr(self, name).builtins.range.__getitem__($self, key, /)Return self[key].builtins.range.__gt__($self, value, /)Return self>value.builtins.range.__hash__($self, /)Return hash(self).builtins.range.__iter__($self, /)Implement iter(self).builtins.range.__le__($self, value, /)Return self<=value.builtins.range.__len__($self, /)Return len(self).builtins.range.__lt__($self, value, /)Return self<value.builtins.range.__ne__($self, value, /)Return self!=value.builtins.range.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.range.__repr__($self, /)Return repr(self).builtins.range.__reversed__Return a reverse iterator.builtins.range.countrangeobject.count(value) -> integer -- return number of occurrences of valuebuiltins.range.indexrangeobject.index(value) -> integer -- return index of value.
-Raise ValueError if the value is not present.builtins.repr($module, obj, /)Return the canonical string representation of the object.
+Raise ValueError if the value is not present.builtins.range_iterator.__iter__($self, /)Implement iter(self).builtins.range_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.range_iterator.__next__($self, /)Implement next(self).builtins.range_iterator.__reduce__Return state information for pickling.builtins.range_iterator.__setstate__Set state information for unpickling.builtins.repr($module, obj, /)Return the canonical string representation of the object.
 
 For many object types, including most builtins, eval(repr(obj)) == obj.builtins.reversed(sequence, /)Return a reverse iterator over the values of the given sequence.builtins.reversed.__getattribute__($self, name, /)Return getattr(self, name).builtins.reversed.__iter__($self, /)Implement iter(self).builtins.reversed.__length_hint__Private method returning an estimate of len(list(it)).builtins.reversed.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.reversed.__next__($self, /)Implement next(self).builtins.reversed.__reduce__Return state information for pickling.builtins.reversed.__setstate__Set state information for unpickling.builtins.round($module, /, number, ndigits=None)Round a number to a given precision in decimal digits.
 
@@ -5569,7 +5700,7 @@ If the element is not a member, raise a KeyError.builtins.set.symmetric_differe
 
 (i.e. all elements that are in exactly one of the sets.)builtins.set.symmetric_difference_updateUpdate a set with the symmetric difference of itself and another.builtins.set.unionReturn the union of sets as a new set.
 
-(i.e. all elements that are in either set.)builtins.set.updateUpdate a set with the union of itself and others.builtins.setattr($module, obj, name, value, /)Sets the named attribute on the given object to the specified value.
+(i.e. all elements that are in either set.)builtins.set.updateUpdate a set with the union of itself and others.builtins.set_iterator.__iter__($self, /)Implement iter(self).builtins.set_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.set_iterator.__next__($self, /)Implement next(self).builtins.set_iterator.__reduce__Return state information for pickling.builtins.setattr($module, obj, name, value, /)Sets the named attribute on the given object to the specified value.
 
 setattr(x, 'y', v) is equivalent to ``x.y = v``builtins.sliceslice(stop)
 slice(start, stop[, step])
@@ -5599,7 +5730,7 @@ It can be called either on the class (e.g. C.f()) or on an instance
 neither is passed implicitly as the first argument to the method.
 
 Static methods in Python are similar to those found in Java or C++.
-For a more advanced concept, see the classmethod builtin.builtins.staticmethod.__call__($self, /, *args, **kwargs)Call self as a function.builtins.staticmethod.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.staticmethod.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.staticmethod.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.staticmethod.__repr__($self, /)Return repr(self).builtins.strstr(object='') -> str
+For a more advanced concept, see the classmethod builtin.builtins.staticmethod.__call__($self, /, *args, **kwargs)Call self as a function.builtins.staticmethod.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.staticmethod.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.staticmethod.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.staticmethod.__repr__($self, /)Return repr(self).builtins.stderrprinter.__repr__($self, /)Return repr(self).builtins.stderrprinter.closedTrue if the file is closedbuiltins.stderrprinter.encodingEncoding of the filebuiltins.stderrprinter.modeString giving the file modebuiltins.strstr(object='') -> str
 str(bytes_or_buffer[, encoding[, errors]]) -> str
 
 Create a new string object from the given object. If encoding or
@@ -5798,7 +5929,7 @@ The table must implement lookup/indexing via __getitem__, for instance a
 dictionary or list.  If this operation raises LookupError, the character is
 left untouched.  Characters mapped to None are deleted.builtins.str.upper($self, /)Return a copy of the string converted to uppercase.builtins.str.zfill($self, width, /)Pad a numeric string with zeros on the left, to fill a field of the given width.
 
-The string is never truncated.builtins.str_ascii_iterator.__iter__($self, /)Implement iter(self).builtins.str_ascii_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.str_ascii_iterator.__next__($self, /)Implement next(self).builtins.str_ascii_iterator.__reduce__Return state information for pickling.builtins.str_ascii_iterator.__setstate__Set state information for unpickling.builtins.sum($module, iterable, /, start=0)Return the sum of a 'start' value (default: 0) plus an iterable of numbers
+The string is never truncated.builtins.str_ascii_iterator.__iter__($self, /)Implement iter(self).builtins.str_ascii_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.str_ascii_iterator.__next__($self, /)Implement next(self).builtins.str_ascii_iterator.__reduce__Return state information for pickling.builtins.str_ascii_iterator.__setstate__Set state information for unpickling.builtins.str_iterator.__iter__($self, /)Implement iter(self).builtins.str_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.str_iterator.__next__($self, /)Implement next(self).builtins.str_iterator.__reduce__Return state information for pickling.builtins.str_iterator.__setstate__Set state information for unpickling.builtins.sum($module, iterable, /, start=0)Return the sum of a 'start' value (default: 0) plus an iterable of numbers
 
 When the iterable is empty, return the start value.
 This function is intended specifically for use with numeric values and may
@@ -5815,7 +5946,7 @@ class C(B):
     @classmethod
     def cmeth(cls, arg):
         super().cmeth(arg)
-builtins.super.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.super.__getattribute__($self, name, /)Return getattr(self, name).builtins.super.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.super.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.super.__repr__($self, /)Return repr(self).builtins.super.__self__the instance invoking super(); may be Nonebuiltins.super.__self_class__the type of the instance invoking super(); may be Nonebuiltins.super.__thisclass__the class invoking super()builtins.tracebackTracebackType(tb_next, tb_frame, tb_lasti, tb_lineno)
+builtins.super.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.super.__getattribute__($self, name, /)Return getattr(self, name).builtins.super.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.super.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.super.__repr__($self, /)Return repr(self).builtins.super.__self__the instance invoking super(); may be Nonebuiltins.super.__self_class__the type of the instance invoking super(); may be Nonebuiltins.super.__thisclass__the class invoking super()builtins.symtable entry.__repr__($self, /)Return repr(self).builtins.tracebackTracebackType(tb_next, tb_frame, tb_lasti, tb_lineno)
 --
 
 Create a new traceback object.builtins.traceback.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.tuple(iterable=(), /)Built-in immutable sequence.
@@ -5827,7 +5958,7 @@ If the argument is a tuple, the return value is the same object.builtins.tuple.
 
 Raises ValueError if the value is not present.builtins.tuple_iterator.__iter__($self, /)Implement iter(self).builtins.tuple_iterator.__length_hint__Private method returning an estimate of len(list(it)).builtins.tuple_iterator.__next__($self, /)Implement next(self).builtins.tuple_iterator.__reduce__Return state information for pickling.builtins.tuple_iterator.__setstate__Set state information for unpickling.builtins.typetype(object) -> the object's type
 type(name, bases, dict, **kwds) -> a new typebuiltins.type.__call__($self, /, *args, **kwargs)Call self as a function.builtins.type.__delattr__($self, name, /)Implement delattr(self, name).builtins.type.__dir__($self, /)Specialized __dir__ implementation for types.builtins.type.__getattribute__($self, name, /)Return getattr(self, name).builtins.type.__init__($self, /, *args, **kwargs)Initialize self.  See help(type(self)) for accurate signature.builtins.type.__instancecheck__($self, instance, /)Check if an object is an instance.builtins.type.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.builtins.type.__or__($self, value, /)Return self|value.builtins.type.__prepare____prepare__() -> dict
-used to create the namespace for the class statementbuiltins.type.__repr__($self, /)Return repr(self).builtins.type.__ror__($self, value, /)Return value|self.builtins.type.__setattr__($self, name, value, /)Implement setattr(self, name, value).builtins.type.__sizeof__($self, /)Return memory consumption of the type object.builtins.type.__subclasscheck__($self, subclass, /)Check if a class is a subclass.builtins.type.__subclasses__($self, /)Return a list of immediate subclasses.builtins.type.mro($self, /)Return a type's method resolution order.builtins.varsvars([object]) -> dictionary
+used to create the namespace for the class statementbuiltins.type.__repr__($self, /)Return repr(self).builtins.type.__ror__($self, value, /)Return value|self.builtins.type.__setattr__($self, name, value, /)Implement setattr(self, name, value).builtins.type.__sizeof__($self, /)Return memory consumption of the type object.builtins.type.__subclasscheck__($self, subclass, /)Check if a class is a subclass.builtins.type.__subclasses__($self, /)Return a list of immediate subclasses.builtins.type.mro($self, /)Return a type's method resolution order.builtins.values.__iter__($self, /)Implement iter(self).builtins.values.__len__($self, /)Return len(self).builtins.values.__next__($self, /)Implement next(self).builtins.varsvars([object]) -> dictionary
 
 Without arguments, equivalent to locals().
 With an argument, equivalent to object.__dict__.builtins.wrapper_descriptor.__call__($self, /, *args, **kwargs)Call self as a function.builtins.wrapper_descriptor.__get__($self, instance, owner=None, /)Return an attribute of instance, which is of type owner.builtins.wrapper_descriptor.__repr__($self, /)Return repr(self).builtins.zipzip(*iterables, strict=False) --> Yield tuples until an input is exhausted.
@@ -6518,7 +6649,7 @@ starts.  `whence` is as with fileobj.seek(), specifically:
 
     0 - relative to the start of the file (SEEK_SET)
     1 - relative to the current buffer position (SEEK_CUR)
-    2 - relative to the end of the file (SEEK_END)functools._lru_cache_wrapperCreate a cached callable that wraps another function.
+    2 - relative to the end of the file (SEEK_END)functools.KeyWrapper.__call__($self, /, *args, **kwargs)Call self as a function.functools.KeyWrapper.__eq__($self, value, /)Return self==value.functools.KeyWrapper.__ge__($self, value, /)Return self>=value.functools.KeyWrapper.__getattribute__($self, name, /)Return getattr(self, name).functools.KeyWrapper.__gt__($self, value, /)Return self>value.functools.KeyWrapper.__le__($self, value, /)Return self<=value.functools.KeyWrapper.__lt__($self, value, /)Return self<value.functools.KeyWrapper.__ne__($self, value, /)Return self!=value.functools.KeyWrapper.objValue wrapped by a key function.functools._lru_cache_wrapperCreate a cached callable that wraps another function.
 
 user_function:      the function being cached
 
@@ -7122,7 +7253,7 @@ Base 0 means to interpret the base from the string as an integer literal.
 Will raise BufferError is the buffer isn't contiguous.pickle.PickleBuffer.release($self, /)Release the underlying buffer exposed by the PickleBuffer object.posixThis module provides access to operating system functionality that is
 standardized by the C Standard and the POSIX standard (a thinly
 disguised Unix interface).  Refer to the library manual and
-corresponding Unix manual entries for more information on calls.posix.DirEntry.__class_getitem__See PEP 585posix.DirEntry.__fspath__($self, /)Returns the path for the entry.posix.DirEntry.__repr__($self, /)Return repr(self).posix.DirEntry.inode($self, /)Return inode of the entry; cached per entry.posix.DirEntry.is_dir($self, /, *, follow_symlinks=True)Return True if the entry is a directory; cached per entry.posix.DirEntry.is_file($self, /, *, follow_symlinks=True)Return True if the entry is a file; cached per entry.posix.DirEntry.is_junction($self, /)Return True if the entry is a junction; cached per entry.posix.DirEntry.is_symlink($self, /)Return True if the entry is a symbolic link; cached per entry.posix.DirEntry.namethe entry's base filename, relative to scandir() "path" argumentposix.DirEntry.paththe entry's full path name; equivalent to os.path.join(scandir_path, entry.name)posix.DirEntry.stat($self, /, *, follow_symlinks=True)Return stat_result object for the entry; cached per entry.posix.WCOREDUMP($module, status, /)Return True if the process returning status was dumped to a core file.posix.WEXITSTATUS($module, /, status)Return the process return code from status.posix.WIFCONTINUED($module, /, status)Return True if a particular process was continued from a job control stop.
+corresponding Unix manual entries for more information on calls.posix.DirEntry.__class_getitem__See PEP 585posix.DirEntry.__fspath__($self, /)Returns the path for the entry.posix.DirEntry.__repr__($self, /)Return repr(self).posix.DirEntry.inode($self, /)Return inode of the entry; cached per entry.posix.DirEntry.is_dir($self, /, *, follow_symlinks=True)Return True if the entry is a directory; cached per entry.posix.DirEntry.is_file($self, /, *, follow_symlinks=True)Return True if the entry is a file; cached per entry.posix.DirEntry.is_junction($self, /)Return True if the entry is a junction; cached per entry.posix.DirEntry.is_symlink($self, /)Return True if the entry is a symbolic link; cached per entry.posix.DirEntry.namethe entry's base filename, relative to scandir() "path" argumentposix.DirEntry.paththe entry's full path name; equivalent to os.path.join(scandir_path, entry.name)posix.DirEntry.stat($self, /, *, follow_symlinks=True)Return stat_result object for the entry; cached per entry.posix.ScandirIterator.__iter__($self, /)Implement iter(self).posix.ScandirIterator.__next__($self, /)Implement next(self).posix.WCOREDUMP($module, status, /)Return True if the process returning status was dumped to a core file.posix.WEXITSTATUS($module, /, status)Return the process return code from status.posix.WIFCONTINUED($module, /, status)Return True if a particular process was continued from a job control stop.
 
 Return True if the process returning status was continued from a
 job control stop.posix.WIFEXITED($module, /, status)Return True if the process returning status exited via the exit() system call.posix.WIFSIGNALED($module, /, status)Return True if the process returning status was terminated by a signal.posix.WIFSTOPPED($module, /, status)Return True if the process returning status was stopped.posix.WSTOPSIG($module, /, status)Return the signal that stopped the process that provided the status value.posix.WTERMSIG($module, /, status)Return the signal that terminated the process that provided the status value.posix._exit($module, /, status)Exit to the system with specified status, without normal exit processing.posix._path_normpath($module, /, path)Normalize path, eliminating double slashes, etc.posix.abort($module, /)Abort the interpreter immediately.
@@ -8008,7 +8139,20 @@ was successful.pyexpat.xmlparser.SetReparseDeferralEnabled($self, enabled, /)
 
 This readily allows the use of a 'default' document type controlled by the
 application, while still getting the advantage of providing document type
-information to the parser. 'flag' defaults to True if not provided.readlineImporting this module enables command line editing using libedit readline.readline.add_history($module, string, /)Add an item to the history buffer.readline.append_history_file($module, nelements, filename=None, /)Append the last nelements items of the history list to file.
+information to the parser. 'flag' defaults to True if not provided.re.MatchThe result of re.match() and re.search().
+Match objects always have a boolean value of True.re.Match.__class_getitem__See PEP 585re.Match.__copy__($self, /)re.Match.__deepcopy__($self, memo, /)re.Match.__getitem__($self, key, /)Return self[key].re.Match.__repr__($self, /)Return repr(self).re.Match.end($self, group=0, /)Return index of the end of the substring matched by group.re.Match.endposThe index into the string beyond which the RE engine will not go.re.Match.expand($self, /, template)Return the string obtained by doing backslash substitution on the string template, as done by the sub() method.re.Match.groupgroup([group1, ...]) -> str or tuple.
+    Return subgroup(s) of the match by indices or names.
+    For 0 returns the entire match.re.Match.groupdict($self, /, default=None)Return a dictionary containing all the named subgroups of the match, keyed by the subgroup name.
+
+  default
+    Is used for groups that did not participate in the match.re.Match.groups($self, /, default=None)Return a tuple containing all the subgroups of the match, from 1.
+
+  default
+    Is used for groups that did not participate in the match.re.Match.lastgroupThe name of the last matched capturing group.re.Match.lastindexThe integer index of the last matched capturing group.re.Match.posThe index into the string at which the RE engine started looking for a match.re.Match.reThe regular expression object.re.Match.span($self, group=0, /)For match object m, return the 2-tuple (m.start(group), m.end(group)).re.Match.start($self, group=0, /)Return index of the start of the substring matched by group.re.Match.stringThe string passed to match() or search().re.PatternCompiled regular expression object.re.Pattern.__class_getitem__See PEP 585re.Pattern.__copy__($self, /)re.Pattern.__deepcopy__($self, memo, /)re.Pattern.__eq__($self, value, /)Return self==value.re.Pattern.__ge__($self, value, /)Return self>=value.re.Pattern.__gt__($self, value, /)Return self>value.re.Pattern.__hash__($self, /)Return hash(self).re.Pattern.__le__($self, value, /)Return self<=value.re.Pattern.__lt__($self, value, /)Return self<value.re.Pattern.__ne__($self, value, /)Return self!=value.re.Pattern.__repr__($self, /)Return repr(self).re.Pattern.findall($self, /, string, pos=0, endpos=sys.maxsize)Return a list of all non-overlapping matches of pattern in string.re.Pattern.finditer($self, /, string, pos=0, endpos=sys.maxsize)Return an iterator over all non-overlapping matches for the RE pattern in string.
+
+For each match, the iterator returns a match object.re.Pattern.flagsThe regex matching flags.re.Pattern.fullmatch($self, /, string, pos=0, endpos=sys.maxsize)Matches against all of the string.re.Pattern.groupindexA dictionary mapping group names to group numbers.re.Pattern.groupsThe number of capturing groups in the pattern.re.Pattern.match($self, /, string, pos=0, endpos=sys.maxsize)Matches zero or more characters at the beginning of the string.re.Pattern.patternThe pattern string from which the RE object was compiled.re.Pattern.scanner($self, /, string, pos=0, endpos=sys.maxsize)re.Pattern.search($self, /, string, pos=0, endpos=sys.maxsize)Scan through string looking for a match, and return a corresponding match object instance.
+
+Return None if no position in the string matches.re.Pattern.split($self, /, string, maxsplit=0)Split string by the occurrences of pattern.re.Pattern.sub($self, /, repl, string, count=0)Return the string obtained by replacing the leftmost non-overlapping occurrences of pattern in string by the replacement repl.re.Pattern.subn($self, /, repl, string, count=0)Return the tuple (new_string, number_of_subs_made) found by replacing the leftmost non-overlapping occurrences of pattern with the replacement repl.readlineImporting this module enables command line editing using libedit readline.readline.add_history($module, string, /)Add an item to the history buffer.readline.append_history_file($module, nelements, filename=None, /)Append the last nelements items of the history list to file.
 
 The default filename is ~/.history.readline.clear_history($module, /)Clear the current readline history.readline.get_begidx($module, /)Get the beginning index of the completion scope.readline.get_completer($module, /)Get the current completer function.readline.get_completer_delims($module, /)Get the word delimiters for completion.readline.get_completion_type($module, /)Get the type of completion being attempted.readline.get_current_history_length($module, /)Return the current (not the maximum) length of history.readline.get_endidx($module, /)Get the ending index of the completion scope.readline.get_history_item($module, index, /)Return the current contents of history item at one-based index.readline.get_history_length($module, /)Return the maximum number of lines that will be written to the history file.readline.get_line_buffer($module, /)Return the current contents of the line buffer.readline.insert_text($module, string, /)Insert text into the line buffer at the cursor position.readline.parse_and_bind($module, string, /)Execute the init line provided in the string argument.readline.read_history_file($module, filename=None, /)Load a readline history file.
 
@@ -8123,7 +8267,26 @@ The epoll interface supports all file descriptors that support poll.select.epol
     the target file descriptor of the operationselect.poll($module, /)Returns a polling object.
 
 This object supports registering and unregistering file descriptors, and then
-polling them for I/O events.select.select($module, rlist, wlist, xlist, timeout=None, /)Wait until one or more file descriptors are ready for some kind of I/O.
+polling them for I/O events.select.poll.modify($self, fd, eventmask, /)Modify an already registered file descriptor.
+
+  fd
+    either an integer, or an object with a fileno() method returning
+    an int
+  eventmask
+    a bitmask describing the type of events to check forselect.poll.poll($self, timeout=None, /)Polls the set of registered file descriptors.
+
+  timeout
+    The maximum time to wait in milliseconds, or else None (or a negative
+    value) to wait indefinitely.
+
+Returns a list containing any descriptors that have events or errors to
+report, as a list of (fd, event) 2-tuples.select.poll.register($self, fd,
+         eventmask=select.POLLIN | select.POLLPRI | select.POLLOUT, /)Register a file descriptor with the polling object.
+
+  fd
+    either an integer, or an object with a fileno() method returning an int
+  eventmask
+    an optional bitmask describing the type of events to check forselect.poll.unregister($self, fd, /)Remove a file descriptor being tracked by the polling object.select.select($module, rlist, wlist, xlist, timeout=None, /)Wait until one or more file descriptors are ready for some kind of I/O.
 
 The first three arguments are iterables of file descriptors to be waited for:
 rlist -- wait until ready for reading
@@ -8401,7 +8564,101 @@ if no such exception exists.sys.exit($module, status=None, /)Exit the interpr
 If the status is omitted or None, it defaults to zero (i.e., success).
 If the status is an integer, it will be used as the system exit status.
 If it is another kind of object, it will be printed and the system
-exit status will be one (i.e., failure).sys.get_asyncgen_hooks($module, /)Return the installed asynchronous generators hooks.
+exit status will be one (i.e., failure).sys.flagssys.flags
+
+Flags provided through command line arguments or environment vars.sys.flags.__match_args__Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.sys.flags.__repr__($self, /)Return repr(self).sys.flags.bytes_warning-bsys.flags.debug-dsys.flags.dev_mode-X devsys.flags.dont_write_bytecode-Bsys.flags.hash_randomization-Rsys.flags.ignore_environment-Esys.flags.inspect-isys.flags.int_max_str_digits-X int_max_str_digitssys.flags.interactive-isys.flags.isolated-Isys.flags.n_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.flags.n_sequence_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.flags.n_unnamed_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.flags.no_site-Ssys.flags.no_user_site-ssys.flags.optimize-O or -OOsys.flags.quiet-qsys.flags.safe_path-Psys.flags.utf8_mode-X utf8sys.flags.verbose-vsys.flags.warn_default_encoding-X warn_default_encodingsys.float_infosys.float_info
+
+A named tuple holding information about the float type. It contains low level
+information about the precision and internal representation. Please study
+your system's :file:`float.h` for more information.sys.float_info.__match_args__Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.sys.float_info.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.sys.float_info.__repr__($self, /)Return repr(self).sys.float_info.digDBL_DIG -- maximum number of decimal digits that can be faithfully represented in a floatsys.float_info.epsilonDBL_EPSILON -- Difference between 1 and the next representable floatsys.float_info.mant_digDBL_MANT_DIG -- mantissa digitssys.float_info.maxDBL_MAX -- maximum representable finite floatsys.float_info.max_10_expDBL_MAX_10_EXP -- maximum int e such that 10**e is representablesys.float_info.max_expDBL_MAX_EXP -- maximum int e such that radix**(e-1) is representablesys.float_info.minDBL_MIN -- Minimum positive normalized floatsys.float_info.min_10_expDBL_MIN_10_EXP -- minimum int e such that 10**e is a normalized floatsys.float_info.min_expDBL_MIN_EXP -- minimum int e such that radix**(e-1) is a normalized floatsys.float_info.n_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.float_info.n_sequence_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.float_info.n_unnamed_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.float_info.radixFLT_RADIX -- radix of exponentsys.float_info.roundsFLT_ROUNDS -- rounding mode used for arithmetic operationssys.get_asyncgen_hooks($module, /)Return the installed asynchronous generators hooks.
 
 This returns a namedtuple of the form (firstiter, finalizer).sys.get_coroutine_origin_tracking_depth($module, /)Check status of origin tracking for coroutine objects in this thread.sys.get_int_max_str_digits($module, /)Return the maximum string digits limit for non-binary int<->str conversions.sys.getallocatedblocks($module, /)Return the number of memory blocks currently allocated.sys.getdefaultencoding($module, /)Return the current default encoding used by the Unicode implementation.sys.getdlopenflags($module, /)Return the current value of the flags that are used for dlopen calls.
 
@@ -8419,11 +8676,105 @@ getrefcount().sys.getsizeofgetsizeof(object [, default]) -> int
 
 Return the size of object in bytes.sys.getswitchinterval($module, /)Return the current thread switch interval; see sys.setswitchinterval().sys.gettrace($module, /)Return the global debug tracing function set with sys.settrace.
 
-See the debugger chapter in the library manual.sys.getunicodeinternedsize($module, /, *, _only_immortal=False)Return the number of elements of the unicode interned dictionarysys.intern($module, string, /)``Intern'' the given string.
+See the debugger chapter in the library manual.sys.getunicodeinternedsize($module, /, *, _only_immortal=False)Return the number of elements of the unicode interned dictionarysys.hash_infohash_info
+
+A named tuple providing parameters used for computing
+hashes. The attributes are read only.sys.hash_info.__match_args__Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.sys.hash_info.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.sys.hash_info.__repr__($self, /)Return repr(self).sys.hash_info.algorithmname of the algorithm for hashing of str, bytes and memoryviewssys.hash_info.cutoffsmall string optimization cutoffsys.hash_info.hash_bitsinternal output size of hash algorithmsys.hash_info.imagmultiplier used for the imaginary part of a complex numbersys.hash_info.infvalue to be used for hash of a positive infinitysys.hash_info.modulusprime number giving the modulus on which the hash function is basedsys.hash_info.n_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.hash_info.n_sequence_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.hash_info.n_unnamed_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.hash_info.nanvalue to be used for hash of a nansys.hash_info.seed_bitsseed size of hash algorithmsys.hash_info.widthwidth of the type used for hashing, in bitssys.int_infosys.int_info
+
+A named tuple that holds information about Python's
+internal representation of integers.  The attributes are read only.sys.int_info.__match_args__Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.sys.int_info.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.sys.int_info.__repr__($self, /)Return repr(self).sys.int_info.bits_per_digitsize of a digit in bitssys.int_info.default_max_str_digitsmaximum string conversion digits limitationsys.int_info.n_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.int_info.n_sequence_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.int_info.n_unnamed_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.int_info.sizeof_digitsize in bytes of the C type used to represent a digitsys.int_info.str_digits_check_thresholdminimum positive value for int_max_str_digitssys.intern($module, string, /)``Intern'' the given string.
 
 This enters the string in the (global) table of interned strings whose
 purpose is to speed up dictionary lookups. Return the string itself or
-the previously interned string object with the same value.sys.is_finalizing($module, /)Return True if Python is exiting.sys.is_stack_trampoline_active($module, /)Return *True* if a stack profiler trampoline is active.sys.set_asyncgen_hooksset_asyncgen_hooks([firstiter] [, finalizer])
+the previously interned string object with the same value.sys.is_finalizing($module, /)Return True if Python is exiting.sys.is_stack_trampoline_active($module, /)Return *True* if a stack profiler trampoline is active.sys.legacy_event_handler.__call__($self, /, *args, **kwargs)Call self as a function.sys.set_asyncgen_hooksset_asyncgen_hooks([firstiter] [, finalizer])
 
 Set a finalizer for async generators objects.sys.set_coroutine_origin_tracking_depth($module, /, depth)Enable or disable origin tracking for coroutine objects in this thread.
 
@@ -8455,7 +8806,53 @@ The parameter must represent the desired switching delay in seconds
 A typical value is 0.005 (5 milliseconds).sys.settracesettrace(function)
 
 Set the global debug tracing function.  It will be called on each
-function call.  See the debugger chapter in the library manual.sys.unraisablehook($module, unraisable, /)Handle an unraisable exception.
+function call.  See the debugger chapter in the library manual.sys.thread_infosys.thread_info
+
+A named tuple holding information about the thread implementation.sys.thread_info.__match_args__Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.sys.thread_info.__new__($type, *args, **kwargs)Create and return a new object.  See help(type) for accurate signature.sys.thread_info.__repr__($self, /)Return repr(self).sys.thread_info.lockname of the lock implementationsys.thread_info.n_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.thread_info.n_sequence_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.thread_info.n_unnamed_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.thread_info.namename of the thread implementationsys.thread_info.versionname and version of the thread librarysys.unraisablehook($module, unraisable, /)Handle an unraisable exception.
 
 The unraisable argument has the following attributes:
 
@@ -8463,7 +8860,53 @@ The unraisable argument has the following attributes:
 * exc_value: Exception value, can be None.
 * exc_traceback: Exception traceback, can be None.
 * err_msg: Error message, can be None.
-* object: Object causing the exception, can be None.syslogsyslog.LOG_MASK($module, pri, /)Calculates the mask for the individual priority pri.syslog.LOG_UPTO($module, pri, /)Calculates the mask for all priorities up to and including pri.syslog.closelog($module, /)Reset the syslog module values and call the system library closelog().syslog.openlog($module, /, ident=<unrepresentable>, logoption=0,
+* object: Object causing the exception, can be None.sys.version_infosys.version_info
+
+Version information as a named tuple.sys.version_info.__match_args__Built-in immutable sequence.
+
+If no argument is given, the constructor returns an empty tuple.
+If iterable is specified the tuple is initialized from iterable's items.
+
+If the argument is a tuple, the return value is the same object.sys.version_info.__repr__($self, /)Return repr(self).sys.version_info.majorMajor release numbersys.version_info.microPatch release numbersys.version_info.minorMinor release numbersys.version_info.n_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.version_info.n_sequence_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.version_info.n_unnamed_fieldsint([x]) -> integer
+int(x, base=10) -> integer
+
+Convert a number or string to an integer, or return 0 if no arguments
+are given.  If x is a number, return x.__int__().  For floating-point
+numbers, this truncates towards zero.
+
+If x is not a number or if base is given, then x must be a string,
+bytes, or bytearray instance representing an integer literal in the
+given base.  The literal can be preceded by '+' or '-' and be surrounded
+by whitespace.  The base defaults to 10.  Valid bases are 0 and 2-36.
+Base 0 means to interpret the base from the string as an integer literal.
+>>> int('0b100', base=0)
+4sys.version_info.releaselevel'alpha', 'beta', 'candidate', or 'final'sys.version_info.serialSerial release numbersyslogsyslog.LOG_MASK($module, pri, /)Calculates the mask for the individual priority pri.syslog.LOG_UPTO($module, pri, /)Calculates the mask for all priorities up to and including pri.syslog.closelog($module, /)Reset the syslog module values and call the system library closelog().syslog.openlog($module, /, ident=<unrepresentable>, logoption=0,
         facility=LOG_USER)Set logging options of subsequent syslog() calls.syslog.setlogmask($module, maskpri, /)Set the priority mask to maskpri and return the previous mask value.syslog.syslogsyslog([priority=LOG_INFO,] message)
 Send the string message to the system logger.termiosThis module provides an interface to the Posix calls for tty I/O control.
 For a complete description of these calls, see the Posix or Unix manual
@@ -8972,7 +9415,34 @@ decompressobj([wbits[, zdict]]) -- Return a decompressor object.
 
 'wbits' is window buffer size and container format.
 Compressor objects support compress() and flush() methods; decompressor
-objects support decompress() and flush().zlib._ZlibDecompressor(wbits=15, zdict=b'')Create a decompressor object for decompressing data incrementally.
+objects support decompress() and flush().zlib.Compress.__copy__($self, /)zlib.Compress.__deepcopy__($self, memo, /)zlib.Compress.compress($self, data, /)Returns a bytes object containing compressed data.
+
+  data
+    Binary data to be compressed.
+
+After calling this function, some of the input data may still
+be stored in internal buffers for later processing.
+Call the flush() method to clear these buffers.zlib.Compress.copy($self, /)Return a copy of the compression object.zlib.Compress.flush($self, mode=zlib.Z_FINISH, /)Return a bytes object containing any remaining compressed data.
+
+  mode
+    One of the constants Z_SYNC_FLUSH, Z_FULL_FLUSH, Z_FINISH.
+    If mode == Z_FINISH, the compressor object can no longer be
+    used after calling the flush() method.  Otherwise, more data
+    can still be compressed.zlib.Decompress.__copy__($self, /)zlib.Decompress.__deepcopy__($self, memo, /)zlib.Decompress.copy($self, /)Return a copy of the decompression object.zlib.Decompress.decompress($self, data, /, max_length=0)Return a bytes object containing the decompressed version of the data.
+
+  data
+    The binary data to decompress.
+  max_length
+    The maximum allowable length of the decompressed data.
+    Unconsumed input data will be stored in
+    the unconsumed_tail attribute.
+
+After calling this function, some of the input data may still be stored in
+internal buffers for later processing.
+Call the flush() method to clear these buffers.zlib.Decompress.flush($self, length=zlib.DEF_BUF_SIZE, /)Return a bytes object containing any remaining decompressed data.
+
+  length
+    the initial size of the output buffer.zlib._ZlibDecompressor(wbits=15, zdict=b'')Create a decompressor object for decompressing data incrementally.
 
   wbits = 15
   zdict

@@ -311,7 +311,11 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
       | .ok b => pure (b == ⟨#[0x50, 0x4B, 3, 4]⟩)
       | .error _ => pure false
     | _ => pure false
-  let p0 ← if isDir || isZip then pure (match p with | .file f => some f | _ => none) else path0 p cf
+  let p0 ← if isDir || isZip then
+      match p with
+      | .file f => do if f.startsWith "/" then pure (some f) else pure (some s!"{← IO.currentDir}/{f}")
+      | _ => pure none
+    else path0 p cf
   let r ← runToEnd do
     start (extra ++ (← libPath))
     if let some d := p0 then
