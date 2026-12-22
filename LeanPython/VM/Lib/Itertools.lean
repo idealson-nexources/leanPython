@@ -231,6 +231,7 @@ def initItertools : BaseIO Unit := do
     let pools := arr s[0]!
     if (arr x.prim).size != pools.size then valueError "invalid arguments"
     let mut ix := #[]
+    if pools.any fun p => (arr p).isEmpty then st.set #[s[0]!]; return
     for x in arr x.prim, p in pools do ix := ix.push (min (max (← index x) 0) (((arr p).size : Int) - 1)).toNat
     st.set #[s[0]!, ints ix, .bool false]
 
@@ -267,44 +268,34 @@ def initItertools : BaseIO Unit := do
     if s[1]! matches .int 1 then return .str s!"{n}({x})" else return .str s!"{n}({x}, {← reprV s[1]!})"
   reduce "count" fun v s => return .tuple #[typeOf v, .tuple (if s[1]! matches .int 1 then #[s[0]!] else s)]
 
-  -- iterator, saved items, position in them, items are being replayed
+  -- iterator (`None` once exhausted), saved items, position in them, saved items cover the iterator's
   new "cycle" "iterable, /" fun c a => do
     mk c "cycle" #[← getIter a[0]!, ← mkList #[], .int 0, .bool false] fun st => do
       let s ← st.get
       let .list l := s[1]! | return none
-      if !(s[3]! matches .bool true) then
-        if !(s[0]! matches .none) then
-          if let some x ← next? s[0]! then
-            (l.ref (Array Value)).modify (·.push x)
-            return some x
-          st.modify (·.set! 0 .none)
+      if !(s[0]! matches .none) then
+        if let some x ← next? s[0]! then
+          if !(s[3]! matches .bool true) then (l.ref (Array Value)).modify (·.push x)
+          return some x
+        st.modify (·.set! 0 .none)
       let xs ← rdList l
       if xs.isEmpty then return none
       let i := nat s[2]!
-      let x := xs[i]!
+      let some x := xs[i]? | return none
       st.modify (·.set! 2 (.int (if i + 1 ≥ xs.size then 0 else i + 1 : Nat)))
       return some x
   reduce "cycle" fun v s => do
-    let .list l := s[1]! | return .none
-    let xs ← rdList l
     if s[0]! matches .none then
-      let i := nat s[2]!
-      return .tuple #[typeOf v, .tuple #[← getIter (← mkList (xs.extract i xs.size ++ xs.extract 0 i))], .tuple #[← mkList xs, .bool true]]
-    return .tuple #[typeOf v, .tuple #[s[0]!], .tuple #[s[1]!, .bool false]]
+      let it ← getIter s[1]!
+      if nat s[2]! != 0 then discard <| callMeth it "__setstate__" #[s[2]!]
+      return .tuple #[typeOf v, .tuple #[it], .tuple #[s[1]!, .bool true]]
+    return .tuple #[typeOf v, .tuple #[s[0]!], .tuple #[s[1]!, s[3]!]]
   setstate "cycle" fun st x => do
     let .tuple xs := x.prim | typeError "state is not a tuple"
     if xs.size != 2 then typeError s!"function takes exactly 2 arguments ({xs.size} given)"
     if !(xs[0]!.prim matches .list _) then typeError s!"argument 1 must be list, not {← typeName xs[0]!}"
-    let first ← truthy xs[1]!
-    -- replayed items come from the iterator the first time
-    st.modify fun s => (s.set! 1 xs[0]!.prim).set! 3 (.bool false)
-    let _ := first
-    if first then
-      let s ← st.get
-      let rest ← toArr s[0]!
-      let .list l := xs[0]!.prim | return
-      let all ← rdList l
-      st.set #[.none, .list l, .int (if all.isEmpty then 0 else (all.size - rest.size) % all.size : Nat), .bool true]
+    let first := (← cInt xs[1]!) != 0
+    st.modify fun s => #[s[0]!, xs[0]!.prim, .int 0, .bool first]
 
   new "dropwhile" "predicate, iterable, /" fun c a => do
     mk c "dropwhile" #[a[0]!, ← getIter a[1]!, .bool false] fun st => do
@@ -342,44 +333,58 @@ def initItertools : BaseIO Unit := do
       return some (← call s[0]! (← toArr x))
   reduce "starmap" fun v s => return .tuple #[typeOf v, .tuple s]
 
-  -- iterator, key function, target key, current key, current value, id of the current group
+  -- iterator, key function, target key, current key, current value, number of the current group
+  let step (st : Cell (Array Value)) : M Bool := do
+    let s ← st.get
+    let some x ← next? s[0]! | return false
+    let k ← if s[1]! matches .none then pure x else call s[1]! #[x]
+    st.modify fun s => (s.set! 3 k).set! 4 x
+    return true
+  -- group of `parent` for `key`, from now on its current one
+  let grouper (st : Cell (Array Value)) (key : Value) : M Value := do
+    -- stands for the `groupby` object, whose state it shares
+    let parent ← mkIter "groupby" (.fn (return none) st)
+    let id := nat ((← st.get)[5]!) + 1
+    st.modify (·.set! 5 (.int id))
+    let gs ← mkCell #[parent, key, .int id]
+    mkIter "_grouper" (.fn (do
+      let #[parent, key, .int id] ← gs.get | return none
+      let st ← itState parent
+      let s ← st.get
+      if nat s[5]! != id.toNat then return none
+      if s[4]! matches .unbound then if !(← step st) then return none
+      let s ← st.get
+      if !(key.is s[3]!) then if !(← eqv key s[3]!) then return none
+      let v := s[4]!
+      st.modify (·.set! 4 .unbound)
+      return some v) gs)
   new "groupby" "iterable, key=" fun c a => do
     mk c "groupby" #[← getIter a[0]!, dUnb a[1]! .none, .unbound, .unbound, .unbound, .int 0] fun st => do
-      let id := (nat ((← st.get)[5]!)) + 1
-      st.modify (·.set! 5 (.int id))
-      let step : M Bool := do
-        let s ← st.get
-        let some x ← next? s[0]! | return false
-        let k ← if s[1]! matches .none then pure x else call s[1]! #[x]
-        st.modify fun s => (s.set! 3 k).set! 4 x
-        return true
+      st.modify fun s => s.set! 5 (.int (nat s[5]! + 1 : Nat))
       repeat
         let s ← st.get
         if s[3]! matches .unbound then pure ()
         else if s[2]! matches .unbound then break
         else if !(s[2]!.is s[3]!) then if !(← eqv s[2]! s[3]!) then break
-        if !(← step) then return none
+        if !(← step st) then return none
       let key := (← st.get)[3]!
       st.modify (·.set! 2 key)
-      let gs ← mkCell #[key]
-      let grp ← mkIter "_grouper" (.fn (do
-        let s ← st.get
-        if nat s[5]! != id then return none
-        if s[4]! matches .unbound then if !(← step) then return none
-        let s ← st.get
-        let #[key] ← gs.get | return none
-        if !(key.is s[3]!) then if !(← eqv key s[3]!) then return none
-        let v := s[4]!
-        st.modify (·.set! 4 .unbound)
-        return some v) gs)
-      return some (.tuple #[key, grp])
+      return some (.tuple #[key, ← grouper st key])
   reduce "groupby" fun v s => do
     if s[2]! matches .unbound then return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!]]
     return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!], .tuple #[s[4]!, s[2]!, s[3]!]]
   setstate "groupby" fun st x => do
     let .tuple #[v, t, k] := x.prim | typeError "state is not a tuple"
     st.modify fun s => ((s.set! 4 v).set! 2 t).set! 3 k
-  reduce "_grouper" fun _ _ => return .tuple #[← getattr (.module builtinsD) "iter", .tuple #[.tuple #[]]]
+  regNew (iterT "_grouper") "parent, tgtkey, /" fun _ a => do
+    if !(a[0]!.prim matches .iter "groupby" _) then typeError s!"argument 1 must be itertools.groupby, not {← typeName a[0]!}"
+    grouper (← itState a[0]!) a[1]!
+  regN (iterT "_grouper") "__reduce__" 0 0 fun a => do
+    let gs ← (← itState a[0]!).get
+    let #[parent, key, .int id] := gs | return .none
+    if nat ((← (← itState parent).get)[5]!) != id.toNat then
+      return .tuple #[← getattr (.module builtinsD) "iter", .tuple #[.tuple #[]]]
+    return .tuple #[iterT "_grouper", .tuple #[parent, key]]
 
   -- iterator, next index, stop, step, items consumed
   regStatic (iterT "islice") "__new__" fun a kw => do
@@ -479,7 +484,7 @@ def initItertools : BaseIO Unit := do
   setstate "zip_longest" fun st x => st.modify (·.set! 1 x)
 
   -- tee: iterators over a shared chain of links; a link is a list, empty until read, then value and next link
-  let running ← mkCell false
+  let running ← mkCell (#[] : Array Value)
   let teeOf (src link : Value) : M Value := mk (iterT "_tee") "_tee" #[src, link] fun st => do
     let s ← st.get
     let .list l := s[1]! | return none
@@ -487,10 +492,10 @@ def initItertools : BaseIO Unit := do
     | #[x, nx] => st.set #[s[0]!, nx]; return some x
     | #[_] => return none
     | _ =>
-      if ← running.get then raise "RuntimeError" "cannot re-enter the tee iterator"
-      running.set true
-      let r ← try next? s[0]! catch e => running.set false; throw e
-      running.set false
+      if (← running.get).any (·.is s[0]!) then raise "RuntimeError" "cannot re-enter the tee iterator"
+      running.modify (·.push s[0]!)
+      let r ← try next? s[0]! catch e => running.modify (·.pop); throw e
+      running.modify (·.pop)
       match r with
       | some x =>
         let nx ← mkList #[]
@@ -498,9 +503,11 @@ def initItertools : BaseIO Unit := do
         st.set #[s[0]!, nx]
         return some x
       | none => return none
-  regNew (iterT "_tee") "iterable, /" fun _ a => do teeOf (← getIter a[0]!) (← mkList #[])
+  regNew (iterT "_tee") "iterable, /" fun _ a => do
+    let it ← getIter a[0]!
+    if it matches .iter "_tee" _ then callMeth it "__copy__" #[] else teeOf it (← mkList #[])
   regS (iterT "_tee") "__copy__" "" fun v _ => do let s ← (← itState v).get; teeOf s[0]! s[1]!
-  setFlags (iterT "_tee") (weak := false)
+  setFlags (iterT "_tee") (weak := true)
   for k in ["accumulate", "batched", "chain", "combinations", "combinations_with_replacement", "compress", "count", "cycle", "dropwhile", "filterfalse",
       "groupby", "_grouper", "islice", "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "_tee", "zip_longest"] do
     let t := iterT k
@@ -521,6 +528,7 @@ def initItertools : BaseIO Unit := do
           | some _ => pure it
           | none => teeOf it (← mkList #[])
         let mut out := #[first]
+        if first.is it then out := #[← callMeth first "__copy__" #[]]
         for _ in [1:n.toNat] do out := out.push (← callMeth first "__copy__" #[])
         return .tuple out]
 where

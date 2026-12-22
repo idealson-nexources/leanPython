@@ -412,7 +412,10 @@ def initBuiltins : BaseIO Unit := do
   let attrN (v : Value) : M String := do
     match v.prim with | .str s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
   builtin "print" pyPrint
-  b "len" 1 1 fun a => return .int (← pyLen a[0]!)
+  b "len" 1 1 fun a => do
+    let n ← pyLen a[0]!
+    if n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "Python int too large to convert to C ssize_t"
+    return .int n
   b "repr" 1 1 fun a => return .str (← reprV a[0]!)
   b "ascii" 1 1 fun a => return .str (← asciiV a[0]!)
   b "abs" 1 1 fun a => do

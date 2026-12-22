@@ -38,8 +38,11 @@ attention flag, 3 takes the pending mark of a signal, 4 sets it without waking a
   case 4: marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
   } r; })"]
 private opaque sigOp (op : UInt32) (v : USize) : UInt32
-@[noinline] def sigState (op : UInt32) (v : USize) : UInt32 := sigOp op v
-@[export leanpython_on_signal] def onSignal (s : UInt32) : UInt32 := sigState 0 s.toUSize
+@[noinline, export leanpython_sig_state] def sigStatePure (op : UInt32) (v : USize) : UInt32 := sigOp op v
+@[export leanpython_on_signal] def onSignal (s : UInt32) : UInt32 := sigStatePure 0 s.toUSize
+/-- The same as an action, which the compiler can neither drop nor move. -/
+@[extern c inline "({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(#1, #2); })"]
+opaque sigState (op : UInt32) (v : USize) : BaseIO UInt32
 @[extern c inline "((size_t)leanpython_on_signal)"] private opaque onSignalAddrPrim (u : Unit) : BaseIO USize
 @[noinline] def onSignalAddr (u : Unit) : BaseIO USize := onSignalAddrPrim u
 

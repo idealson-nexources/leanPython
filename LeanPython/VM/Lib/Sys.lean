@@ -76,7 +76,13 @@ def toStderr (s : String) : M Unit := do
 /-- `file.write` for each piece of an exception, through `traceback` when it can be loaded. -/
 def showExc (e : Value) (file : Value) : M Unit := do
   let act : M Unit := do
-    discard <| callKw (← getattr (← importModule "traceback") "print_exception") #[e] #[("file", file)]
+    let pr ← getattr (← importModule "traceback") "print_exception"
+    match (← rdDict sysD).getStr? "tracebacklimit" with
+    | some (.int n) =>
+      -- the last calls are kept, unlike what the module does by itself
+      if n ≤ 0 then discard <| callKw pr #[typeOf e, e, .none] #[("file", file)]
+      else discard <| callKw pr #[e] #[("file", file), ("limit", .int (-(min n 0x7FFFFFFF)))]
+    | _ => discard <| callKw pr #[e] #[("file", file)]
   try act
   catch _ => if file matches .none then writeErr (← formatExc e) else writeTo file (← formatExc e)
 
@@ -167,7 +173,11 @@ def sizeOf (v : Value) : M Value := do
   let gc := match v with
     | .int _ | .float _ | .str _ | .bytes _ | .bytearray _ | .none | .bool _ | .complex .. | .range .. | .ellipsis | .notImpl => 0
     | _ => 16
-  return .int (n + gc)
+  -- dict and weak references of an instance, in front of it
+  let pre ← match v with
+    | .obj (.cls r) _ _ => do let cd ← rdCls r; pure (if !cd.builtin && (cd.hasDict || cd.hasWeak) then 16 else 0)
+    | _ => pure 0
+  return .int (n + gc + pre)
 
 /-- Current frame of every thread (set by the thread module). -/
 initialize framesHook : Cell (M (Array (Nat × Frame × Value))) ← mkCell do
@@ -251,7 +261,8 @@ def initSys (path : Array String) : M Unit := do
   let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "leanpython"), ("cache_tag", .str "leanpython-312"), ("version", vi), ("hexversion", hexv), ("_multiarch", .str "x86_64-linux-gnu")])) .unbound
   let excepthook ← f "excepthook" "exctype, value, traceback, /" fun a => do
     if !(a[1]!.prim matches .exc _) then
-      typeError s!"print_exception(): Exception expected for value, {← typeName a[1]!} found"
+      toStderr s!"TypeError: print_exception(): Exception expected for value, {← typeName a[1]!} found\n"
+      return .none
     if !(a[2]! matches .none) then if let .exc x := a[1]!.prim then if (← rdExc x).tb matches .none then modExc x ({ · with tb := a[2]! })
     let e ← stdNow "stderr"
     if e matches .none then return .none

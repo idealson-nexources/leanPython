@@ -30,7 +30,18 @@ def signed (f : Float) : Int × Int := let (n, m, e) := floatParts f; (if n then
 def toF (p : Int × Int) : Float :=
   if p.2 ≥ 0 then ratToFloat (p.1 < 0) (p.1.natAbs <<< p.2.toNat) 1 else ratToFloat (p.1 < 0) p.1.natAbs (1 <<< (-p.2).toNat)
 
-def isqrtN (n : Nat) : Nat := Hash.iroot 2 n
+/-- Integer square root: each step doubles the number of correct bits (as in CPython). -/
+partial def isqrtN (n : Nat) : Nat :=
+  if n < 0x10000000000000 then n.toFloat.sqrt.toUInt64.toNat else
+  let c := n.log2 / 2
+  let rec go (d : Nat) : Nat :=
+    -- `a` approximates the root of `n >>> 2 * (c - d)`
+    if d ≤ 25 then (n >>> (2 * (c - d))).toFloat.sqrt.toUInt64.toNat else
+    let e := (d + 1) / 2
+    let a := go e
+    (a <<< (d - e - 1)) + (n >>> (2 * c - e - d + 1)) / a
+  let a := go c
+  if a * a > n then a - 1 else a
 
 /-- Correctly rounded square root of the sum of the squares of finite numbers. -/
 def norm (xs : Array Float) : Float :=
@@ -116,6 +127,8 @@ partial def sumprod (p q : Value) : M Value := do
   let mut total : Value := .int 0
   let mut run : Run := {}
   let mut flt := true
+  let mut ints := true
+  let small (n : Int) : Bool := -0x8000000000000000 ≤ n && n < 0x8000000000000000
   let fl (v : Value) : Option Float := match v with
     | .float x => some x
     | .int n => let x := intToFloat n; if x.isInf then none else some x
@@ -126,6 +139,12 @@ partial def sumprod (p q : Value) : M Value := do
     let b ← next? qi
     if a.isSome != b.isSome then valueError "Inputs are not the same length"
     if let (some x, some y) := (a, b) then
+      if ints then
+        if let (.int u, .int w) := (x, y) then
+          if small u && small w && small (u * w) then
+            total ← binop .add total (.int (u * w))
+            continue
+        ints := false
       if flt && ((x matches .float _) || (y matches .float _)) then
         if let (some u, some w) := (fl x, fl y) then
           if u.isFinite && w.isFinite && (u * w).isFinite then
@@ -134,7 +153,7 @@ partial def sumprod (p q : Value) : M Value := do
             run := { parts := run.parts.push (m1 * m2, e1 + e2), any := true }
             if run.parts.size > 64 then run := { run with parts := #[exactSum run.parts] }
             continue
-      if flt && !((x matches .int _) && (y matches .int _)) || run.any then
+      if flt then
         flt := false
         if run.any then total ← binop .add total (.float (toF (exactSum run.parts)))
         run := {}
@@ -305,7 +324,7 @@ def initMath : BaseIO Unit := do
       let ky := key y
       let r := if ky > kx then min ky (kx + n) else max ky (kx - n)
       if r == ky then return .float y
-      return .float (Float.ofBits (if r < 0 || (r == 0 && kx < 0) then 0x8000000000000000 ||| r.natAbs.toUInt64 else r.natAbs.toUInt64)),
+      return .float (Float.ofBits (if r < 0 || (r == 0 && (kx < 0 || (kx == 0 && x.toBits != 0))) then 0x8000000000000000 ||| r.natAbs.toUInt64 else r.natAbs.toUInt64)),
     ← fnS "math" "ulp" "x, /" fun a => do
       let x := (← toFloat a[0]!).abs
       if !x.isFinite then return .float x

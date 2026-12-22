@@ -227,7 +227,7 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
   | .mod => if b == 0 then zeroDiv "integer modulo by zero" else return some (.int (a.fmod b))
   | .div =>
     if b == 0 then zeroDiv "division by zero"
-    let f := ratToFloat ((a < 0) != (b < 0) && a != 0) a.natAbs b.natAbs
+    let f := ratToFloat ((a < 0) != (b < 0)) a.natAbs b.natAbs
     if f.isInf then raise "OverflowError" "integer division result too large for a float"
     return some (.float f)
   | .pow =>
@@ -729,7 +729,7 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
   | .float x, .float y => return some (flt x y)
   | .none, .none => if isEq then return some (op == .eq) else return none
   | .tuple x, .tuple y => some <$> recurse " in comparison" (seqCmp op x y)
-  | .list x, .list y => if isEq && x.addr == y.addr then return some (op == .eq) else some <$> recurse " in comparison" (seqCmp op (← rdList x) (← rdList y))
+  | .list x, .list y => if isEq && x.addr == y.addr then return some (op == .eq) else some <$> recurse " in comparison" (listCmp op x y)
   | .dict x, .dict y => if isEq then return some ((← recurse " in comparison" (dictEq x y)) == (op == .eq)) else return none
   | .set x, .set y | .fset x, .fset y | .set x, .fset y | .fset x, .set y => do
     let sx ← rdSet x
@@ -833,6 +833,25 @@ partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
   for i in [0:min a.size b.size] do
     if !(← eqv a[i]! b[i]!) then return ← truthy (← richcmp op a[i]! b[i]!)
   return ordBool op (a.size < b.size) (a.size == b.size)
+
+/-- As `seqCmp`, on lists that comparing their items may change. -/
+partial def listCmp (op : CmpOp) (x y : U) : M Bool := do
+  let isEq := op == .eq || op == .notEq
+  if isEq && (← rdList x).size != (← rdList y).size then return op == .notEq
+  go isEq 0
+where
+  go (isEq : Bool) (i : Nat) : M Bool := do
+    match (← rdList x)[i]?, (← rdList y)[i]? with
+    | some a, some b =>
+      if ← eqv a b then go isEq (i + 1) else
+      match (← rdList x)[i]?, (← rdList y)[i]? with
+      | some a, some b => if isEq then return op == .notEq else truthy (← richcmp op a b)
+      | _, _ => sizes
+    | _, _ => sizes
+  sizes : M Bool := do
+    let n := (← rdList x).size
+    let m := (← rdList y).size
+    if op == .eq then return n == m else if op == .notEq then return n != m else return ordBool op (n < m) (n == m)
 
 /-- Rich comparison returning whatever the operands' methods return. -/
 partial def richcmp (op : CmpOp) (a b : Value) : M Value := do
@@ -1114,6 +1133,9 @@ partial def reprV (v : Value) : M String := do
     let t ← if own then pure s else typeOfM s
     return s!"<super: {cr}, <{← clsName t} object>>"
   | .mview r => return s!"<{if (← (r.ref MView).get).released then "released memory" else "memory"} at {addrText v}>"
+  | .iter "count" _ | .iter "repeat" _ => match ← special v "__repr__" with
+    | some f => strOf (← call f #[v])
+    | none => return "<iterator>"
   | .mproxy v => return s!"mappingproxy({← reprV v})"
   | .desc m r => do
     let d ← (r.ref DescData).get
@@ -1128,11 +1150,13 @@ where
 partial def intText (n : Int) : M String := do
   let lim ← maxDigits.get
   if lim > 0 && n.natAbs.log2 > 2128 then
-    let t := toString n
+    if n.natAbs.log2 * 30102 / 100000 > lim then
+      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+    let t := intStr n
     if (if n < 0 then t.length - 1 else t.length) > lim then
       valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
     return t
-  return toString n
+  return intStr n
 end
 
 def strV (v : Value) : M String := do

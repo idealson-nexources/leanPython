@@ -168,7 +168,7 @@ initialize rlockT : Value ← mkCls "_thread" "RLock" (weak := true)
 initialize hookArgsT : Value ← mkStructSeq "_thread" "_ExceptHookArgs" ["exc_type", "exc_value", "exc_traceback", "thread"] 4
 initialize localT : Value ← do
   let t ← mkCls "_thread" "_local" (dict := true) (weak := true)
-  if let .cls r := t then modCls r ({ · with hasDel := true })
+  if let .cls r := t then modCls r ({ · with hasDel := true, hasGetattribute := true, hasSetattr := true })
   return t
 
 def threadError {α : Type} (m : String) : M α := raise "RuntimeError" m
@@ -432,6 +432,10 @@ def initThread : BaseIO Unit := do
     return .none
   let base (n : String) : M Value := do return (← lookupMro objectT n).getD .none
   reg t "__getattribute__" fun a kw => do locSwitch a[0]!; callKw (← base "__getattribute__") a kw
+  regGet t "__dict__" fun v => do
+    locSwitch v
+    let some d ← dictOf? v | return .none
+    return .dict d
   reg t "__setattr__" fun a kw => do
     locSwitch a[0]!
     if (a[1]?.getD .none) matches (Value.str "__dict__") then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute '__dict__' is read-only"
@@ -461,8 +465,8 @@ def initThread : BaseIO Unit := do
         let n ← optInt a[0]! 2
         if n < 1 || n > 64 then valueError "signal number out of range"
         let h := (← sigHandlers.get)[n.toNat]!
-        if !(h matches .int _ | .none) then discard <| pure (sigState 4 n.toNat.toUSize)
-        if h matches .none then discard <| pure (sigState 4 n.toNat.toUSize)
+        if !(h matches .int _ | .none) then discard <| (sigState 4 n.toNat.toUSize)
+        if h matches .none then discard <| (sigState 4 n.toNat.toUSize)
         return .none,
       ← f "get_ident" "" fun _ => return .int (← ident),
       ← f "get_native_id" "" fun _ => return .int (← c "gettid"),

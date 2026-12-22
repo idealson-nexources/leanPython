@@ -492,6 +492,11 @@ def isSeqMap (v : Value) (k : Nat) : M Bool := do
 /-- Further work before a statement when `attention` is set: signal handlers, thread switches. -/
 initialize attendHook : Cell (M Unit) ← mkCell (pure ())
 
+/-- Read `attention`, which signal handlers change behind the compiler's back. -/
+@[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
+opaque attnPrim (r : @& U) : BaseIO UInt8
+@[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
+
 /-- Issued before the next statement when `attention` is set. -/
 def attend (fr : Frame) (p : Nat) : M Unit := do
   runPending
@@ -1214,7 +1219,7 @@ where
     if h : i < ss.size then
       let p := lines[i]!
       curPos.set p
-      if ← attention.get then
+      if ← attending then
         attend fr p
         curPos.set p
       match ← exec fr ss[i] with
@@ -1246,7 +1251,7 @@ partial def whileLoop (fr : Frame) (p : Nat) (c : E) (body orelse : Block) : M F
     match ← execBlock fr body with
     | .next | .cont =>
       curPos.set p
-      if ← attention.get then attend fr p
+      if ← attending then attend fr p
       whileLoop fr p c body orelse
     | .brk => return .next
     | f => return f
@@ -1795,7 +1800,7 @@ partial def genStep (fr : Frame) (stack : List K) (flow : Except Value Flow) : M
           curPos.set p
           let rest := if i + 1 < ss.size then K.block b (i + 1) :: ks else ks
           guarded rest do
-          if ← attention.get then
+          if ← attending then
             attend fr p
             curPos.set p
           let plain : M Next := return .go rest (.ok (← exec fr ss[i]))

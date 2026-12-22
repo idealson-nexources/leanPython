@@ -112,6 +112,35 @@ def abstractNames (c : Value) : M (Array String) := do
   | some s => (← sortV (← toArr s) .none false).filterMapM fun | .str s => return some s | _ => return none
   | none => return #[]
 
+/-- Sizes of the instances of built-in types in CPython on 64 bits: fixed part, then per item; `(16, 0)` when missing. -/
+def typeSizes : Std.HashMap String (Nat × Nat) := .ofList [
+  ("bool", 24, 4), ("memoryview", 144, 8), ("bytearray", 56, 0), ("bytes", 33, 1), ("classmethod", 32, 0), ("complex", 32, 0), ("dict", 48, 0),
+  ("enumerate", 56, 0), ("filter", 32, 0), ("float", 24, 0), ("frozenset", 200, 0), ("property", 64, 0), ("int", 24, 4), ("list", 40, 0),
+  ("map", 32, 0), ("range", 48, 0), ("reversed", 32, 0), ("set", 200, 0), ("slice", 40, 0), ("staticmethod", 32, 0), ("str", 64, 0), ("super", 40, 0),
+  ("tuple", 24, 8), ("type", 920, 40), ("zip", 48, 0), ("function", 144, 0), ("code", 192, 2), ("mappingproxy", 24, 0), ("SimpleNamespace", 24, 0),
+  ("cell", 24, 0), ("generator", 144, 8), ("coroutine", 144, 8), ("async_generator", 144, 8), ("method", 48, 0), ("builtin_function_or_method", 56, 0),
+  ("wrapper_descriptor", 56, 0), ("method-wrapper", 32, 0), ("method_descriptor", 56, 0), ("classmethod_descriptor", 56, 0), ("module", 56, 0),
+  ("traceback", 40, 0), ("frame", 120, 8), ("getset_descriptor", 48, 0), ("member_descriptor", 48, 0), ("GenericAlias", 64, 0), ("UnionType", 32, 0),
+  ("OrderedDict", 112, 0), ("ReferenceType", 64, 0), ("CallableProxyType", 64, 0), ("ProxyType", 64, 0), ("date", 32, 0), ("datetime", 48, 0),
+  ("time", 40, 0), ("timedelta", 40, 0), ("timezone", 32, 0), ("Decimal", 104, 0), ("Context", 96, 0), ("list_iterator", 32, 0),
+  ("tuple_iterator", 32, 0), ("str_ascii_iterator", 32, 0), ("dict_keyiterator", 56, 0), ("dict_itemiterator", 56, 0), ("dict_valueiterator", 56, 0),
+  ("set_iterator", 48, 0), ("bytes_iterator", 32, 0), ("range_iterator", 40, 0), ("longrange_iterator", 40, 0), ("dict_keys", 24, 0),
+  ("dict_items", 24, 0), ("dict_values", 24, 0), ("callable_iterator", 32, 0), ("list_reverseiterator", 32, 0)]
+
+/-- `(__basicsize__, __itemsize__)` as CPython would compute them. -/
+def sizesOf (c : Value) : M (Nat × Nat) := do
+  let .cls r := c | return (16, 0)
+  let cd ← rdCls r
+  if cd.builtin then return typeSizes.getD cd.name (16, 0)
+  let mut b := (16, 0)
+  for k in cd.mro do
+    if let .cls kr := k then
+      let kd ← rdCls kr
+      if kd.builtin then
+        b := typeSizes.getD kd.name (16, 0)
+        break
+  return (b.1 + 8 * cd.nslots + (if cd.hasDict && b.2 > 0 then 8 else 0), b.2)
+
 def initObject : BaseIO Unit := do
   regStatic objectT "__new__" fun a kw => do
     let some c := a[0]? | typeError "object.__new__(): not enough arguments"
@@ -182,8 +211,10 @@ def initObject : BaseIO Unit := do
     mkList (← classDir c d.copy).keys
   m1 "__sizeof__" 0 fun a => do
     match a[0]! with
-    | .obj (.cls r) _ _ => do let cd ← rdCls r; return .int (16 + 8 * cd.nslots + (if cd.hasDict then 16 else 0))
-    | _ => return .int 16
+    | v =>
+      let (b, i) ← sizesOf (typeOf v)
+      let n ← if i == 0 then pure 0 else try pyLen v catch _ => pure 0
+      return .int (b + i * n : Nat)
   m1 "__getstate__" 0 fun a => getState a[0]! false
   let reduce (v proto : Value) : M Value := do
     let p ← index proto
@@ -387,10 +418,8 @@ def initType : BaseIO Unit := do
     for (t, b) in [(intT, 24), (listT, 25), (tupleT, 26), (bytesT, 27), (strT, 28), (dictT, 29), (baseExcT, 30), (typeT, 31)] do
       if ← isSubclassRaw v t then f := f + (1 <<< b)
     return .int f) none true
-  regGet typeT "__basicsize__" (fun v => do let cd ← rdCls (← cr v); return .int (16 + 8 * cd.nslots)) none true
-  regGet typeT "__itemsize__" (fun v => do
-    for (t, n) in [(tupleT, 8), (bytesT, 1), (intT, 4)] do if ← isSubclassRaw v t then return .int n
-    return .int 0) none true
+  regGet typeT "__basicsize__" (fun v => do return .int (← sizesOf v).1) none true
+  regGet typeT "__itemsize__" (fun v => do return .int (← sizesOf v).2) none true
   regGet typeT "__dictoffset__" (fun v => do let cd ← rdCls (← cr v); return .int (if cd.hasDict then -1 else 0)) none true
   regGet typeT "__weakrefoffset__" (fun v => do let cd ← rdCls (← cr v); return .int (if cd.hasWeak then -32 else 0)) none true
   -- descriptors given to classes whose instances have a dict or can be weakly referenced
@@ -905,9 +934,12 @@ def initGens : BaseIO Unit := do
       match ← (r.ref Iter).get with
       | .arr a _ => (r.ref Iter).set (.arr a (min n a.size))
       | .list l _ => (r.ref Iter).set (.list l n)
-      | .revList l _ => (r.ref Iter).set (.revList l (min (n + 1) (← rdList l).size))
+      | .revList l _ => (r.ref Iter).set (.revList l (min ((← index a[1]!) + 1).toNat (← rdList l).size))
       | .getitem o _ => (r.ref Iter).set (.getitem o n)
       | .revSeq o xs _ => (r.ref Iter).set (.revSeq o xs (max (-1) (min (← index a[1]!) ((← pyLen o : Int) - 1))))
+      | .range x st k =>
+        let i := min n k
+        (r.ref Iter).set (.range (x + st * i) st (k - i))
       | .str s _ => (r.ref Iter).set (.str s (String.ofList (s.toList.take n)).rawEndPos)
       | _ => pure ()
       return .none
@@ -925,12 +957,12 @@ where
     let it (x : Value) (i : Option Int) : M Value := do
       return .tuple (#[← b "iter", .tuple #[x]] ++ (match i with | some i => #[.int i] | none => #[]))
     match ← (r.ref Iter).get with
-    | .done => it (.tuple #[]) none
+    | .done => if v matches .iter "list_iterator" _ | .iter "list_reverseiterator" _ then it (← mkList #[]) none else it (.tuple #[]) none
     | .arr a i => it (.tuple a) (some i)
     | .list l i => it (.list l) (some i)
     | .revList l i => return .tuple #[← b "reversed", .tuple #[.list l], .int ((i : Int) - 1)]
-    | .str s p => it (.str (String.Pos.Raw.extract s p s.rawEndPos)) none
-    | .range x st n => it (.range x (x + st * n) st) none
+    | .str s p => if p.byteIdx ≥ s.utf8ByteSize then it (.str "") none else it (.str s) (some (String.Pos.Raw.extract s 0 p).length)
+    | .range x st n => return .tuple #[← b "iter", .tuple #[.range x (x + st * n) st], .none]
     | .revSeq o _ i => do
       let f ← b "reversed"
       return .tuple (if i < 0 then #[f, .tuple #[.tuple #[]]] else #[f, .tuple #[o], .int i])

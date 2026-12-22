@@ -828,6 +828,18 @@ partial def runPending : BaseIO Unit := do
     match ← x.toBaseIO with
     | .ok _ => pure ()
     | .error e => (← unraisableHook.get) e msg what
+  -- every dead object is known as such before any code runs, which could meet a weak reference to it
+  let mut cbs := #[]
+  for k in keys do
+    if let some ws := (← weakTab.get)[k]? then
+      weakTab.modify (·.erase k)
+      let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
+      for w in ws, k in known do
+        -- references that only this table still knows are gone
+        if k then
+          let wd ← (w.ref WeakData).get
+          (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
+          if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, Value.obj wd.selfCls (← revive wd.self) (.weak w))
   for o in objs do
     match ← (o.ref.ref Value).get with
     | v@(.obj c d _) => do
@@ -836,18 +848,7 @@ partial def runPending : BaseIO Unit := do
       if let some f := ← lookupMro c "__del__" then
         protect (do discard <| call (← bind f v c) #[]) "Exception ignored in: " f
     | v => protect ((← closeHook.get) v) "Exception ignored in: " v
-  for k in keys do
-    if let some ws := (← weakTab.get)[k]? then
-      weakTab.modify (·.erase k)
-      let mut cbs := #[]
-      let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
-      for w in ws, k in known do
-        -- references that only this table still knows are gone
-        if k then
-          let wd ← (w.ref WeakData).get
-          (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
-          if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, Value.obj wd.selfCls (← revive wd.self) (.weak w))
-      for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
+  for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
   curPos.set savedPos
   tbDone.set savedDone
   runPending

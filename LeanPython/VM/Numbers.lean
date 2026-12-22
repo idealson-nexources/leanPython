@@ -183,7 +183,7 @@ initialize do
   regGet intT "denominator" fun _ => return .int 1
   regS intT "__sizeof__" "" fun v _ => do
     let n := (← index v.prim).natAbs
-    return .int (24 + 4 * (if n == 0 then 1 else n.log2 / 30 + 1))
+    return .int ((← sizesOf (typeOf v)).1 + 4 * (if n == 0 then 1 else n.log2 / 30 + 1) : Nat)
   regS intT "to_bytes" "length=1, byteorder='big', *, signed=False" fun v a => do
     let len ← optInt a[0]! 1
     let o ← order (dUnb a[1]! (.str "big"))

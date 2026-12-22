@@ -221,7 +221,7 @@ def sigCurrent (n : Int) : M USize := do
 def runSignals : M Unit := do
   if !(← inMain.get) then return
   for i in [1:65] do
-    if sigState 3 i.toUSize != 0 then
+    if (← sigState 3 i.toUSize) != 0 then
       let h := (← sigHandlers.get)[i]!
       if ← isCallable h then
         let fr ← match ← curFrame.get with | some f => frameObj f | none => pure .none
@@ -247,7 +247,7 @@ def sigsetRes (b : ByteArray) : M Value := do
 def initSignals : BaseIO Unit := do
   signalHook.set runSignals
   attendHook.modify fun old => do old; runSignals
-  discard <| pure (sigState 2 (← refValueAddr attention.ref))
+  discard <| (sigState 2 (← refValueAddr attention.ref))
   let ie ← mkExcClass "ItimerError" "signal" (excT "OSError")
   itimerErrorT.set ie
   let dflt ← fnS "_signal" "default_int_handler" "signalnum, frame, /" fun _ => do throw (← mkExc (excT "KeyboardInterrupt") #[])
@@ -301,7 +301,7 @@ def initSignals : BaseIO Unit := do
           let fl ← ci "fcntl" #[.i fd, .i 3]
           if fl == -1 then osErr
           if fl.toNat &&& 0x800 == 0 then valueError s!"the fd {fd} must be in non-blocking mode"
-        return .int (sigState 1 (usz fd)).toInt32.toInt,
+        return .int (← sigState 1 (usz fd)).toInt32.toInt,
       ← f "alarm" "seconds, /" fun a => return .int (← ci "alarm" #[.i (← cInt a[0]!)]),
       ← f "setitimer" "which, seconds, interval=, /" fun a => do
         let new := (← tv a[2]!) ++ (← tv a[1]!)

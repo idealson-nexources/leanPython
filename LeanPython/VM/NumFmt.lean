@@ -5,7 +5,29 @@ set_option autoImplicit false
 
 namespace LeanPython.VM
 
-def natDigits (n : Nat) : Nat := (toString n).length
+/-- `10 ^ (2 ^ k)`, from the largest power not above the square root of `n` down to `10 ^ 16`. -/
+partial def tenPowers (n : Nat) : List Nat := go (10 ^ 16) []
+where
+  go (p : Nat) (acc : List Nat) : List Nat := if p > n then acc else go (p * p) (p :: acc)
+
+/-- Text of a number below `10 ^ 16`, with leading zeros. -/
+def digits16 (n : Nat) : String := let t := toString n.toUInt64; "0000000000000000".toRawSubstring.take (16 - t.utf8ByteSize) |>.toString |> (· ++ t)
+
+/-- Decimal text, by halves for big numbers. -/
+partial def natText (n : Nat) : String :=
+  if n < 0x10000000000000000 then toString n.toUInt64 else
+  let rec full (n : Nat) (ps : List Nat) (out : String) : String :=
+    match ps with
+    | [] => out ++ digits16 n
+    | p :: ps => full (n % p) ps (full (n / p) ps out)
+  let rec top (n : Nat) (ps : List Nat) : String :=
+    match ps with
+    | [] => toString n.toUInt64
+    | p :: ps => if n < p then top n ps else full (n % p) ps (top (n / p) ps)
+  top n (tenPowers n)
+def intStr (n : Int) : String := if n < 0 then "-" ++ natText n.natAbs else natText n.natAbs
+
+def natDigits (n : Nat) : Nat := (natText n).utf8ByteSize
 
 /-- `num/den` rounded half-to-even. -/
 def divRound (num den : Nat) : Nat :=
@@ -95,7 +117,7 @@ def floatRepr (f : Float) : String :=
   if f == 0 then sgn ++ "0.0" else
   let (q, n, e) := shortest f.abs
   sgn ++ (if e ≥ 16 || e < -4 then digitsExp q n e
-  else if e ≥ (n : Int) - 1 then toString (q * 10 ^ (e.toNat + 1 - n)) ++ ".0"
+  else if e ≥ (n : Int) - 1 then natText (q * 10 ^ (e.toNat + 1 - n)) ++ ".0"
   else withPoint q ((n : Int) - 1 - e).toNat)
 
 /-- Digits of `f` in the manner of C Python's `format_float_short`: negative?, then the text without sign.
@@ -178,17 +200,6 @@ partial def natOfDigits (b : Nat) (a : Array Nat) : Nat :=
       let (y, q) := go m hi
       (x * q + y, p * q)
   (go 0 a.size).1
-
-/-- Decimal text, by halves for big numbers. -/
-partial def natText (n : Nat) : String :=
-  if n < 10 ^ 400 then toString n else
-  let rec go (n k : Nat) : String :=
-    -- exactly 2^k digits
-    if k ≤ 8 then let t := toString n; rep '0' (2 ^ k - t.length) ++ t
-    else let p := 10 ^ (2 ^ (k - 1)); go (n / p) (k - 1) ++ go (n % p) (k - 1)
-  let k := (n.log2 * 30103 / 100000 + 2).log2 + 1
-  let t := go n k
-  (t.dropWhile (· == '0')).toString
 
 /-- ASCII form of a decimal digit of any script. -/
 def asciiDigit (c : Char) : Char :=
