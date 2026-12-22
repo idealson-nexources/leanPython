@@ -5,11 +5,30 @@ set_option autoImplicit false
 namespace LeanPython.VM
 open LeanPython.AST (BinOp CmpOp UnaryOp)
 
+/-- Run a recursive native operation, limited like Python calls. -/
+def recurse {α : Type} (what : String) (x : M α) : M α := do
+  let d ← depth.get
+  if d ≥ (← recLimit.get) then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
+  depth.set (d + 1)
+  try
+    let r ← x
+    depth.set d
+    return r
+  catch e =>
+    depth.set d
+    throw e
+
+/-- Lone surrogates have no Lean `Char`; they are held at private code points. -/
+def surrBase : Nat := 0xF1800
+def ordC (c : Char) : Nat := let n := c.toNat; if surrBase ≤ n && n < surrBase + 0x800 then n - surrBase + 0xD800 else n
+def chrN (n : Nat) : Char := if 0xD800 ≤ n && n < 0xE000 then Char.ofNat (n - 0xD800 + surrBase) else Char.ofNat n
+def isSurr (c : Char) : Bool := surrBase ≤ c.toNat && c.toNat < surrBase + 0x800
+
 -- ============================================================
 -- Truth, integers
 -- ============================================================
 
-def lenOpt (v : Value) : M (Option Nat) := do
+partial def lenOpt (v : Value) : M (Option Nat) := do
   match v with
   | .str s => return some s.length
   | .bytes b => return some b.size
@@ -20,12 +39,24 @@ def lenOpt (v : Value) : M (Option Nat) := do
   | .bytearray r => return some (← (r.ref ByteArray).get).size
   | .mview (.bytes b) => return some b.size
   | .mview (.bytearray r) => return some (← (r.ref ByteArray).get).size
+  | .mproxy v => lenOpt v
   | .range a b s => return some (if s > 0 then ((b - a + s - 1) / s).toNat else ((a - b - s - 1) / (-s)).toNat)
   | _ => match ← special v "__len__" with
     | some f => match (← call f #[v]).prim with
-      | .int n => if n < 0 then valueError "__len__() should return >= 0" else return some n.toNat
-      | r => typeError s!"'{← typeName r}' object cannot be interpreted as an integer"
+      | .int n => lenInt n
+      | .bool b => return some (if b then 1 else 0)
+      | r => match ← special r "__index__" with
+        | some f => match (← call f #[r]).prim with
+          | .int n => lenInt n
+          | _ => typeError "__index__ returned non-int"
+        | none => typeError s!"'{← typeName r}' object cannot be interpreted as an integer"
     | none => return none
+
+where
+  lenInt (n : Int) : M (Option Nat) := do
+    if n < 0 then valueError "__len__() should return >= 0"
+    if n > 9223372036854775807 then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
+    return some n.toNat
 
 def pyLen (v : Value) : M Nat := do
   match ← lenOpt v with
@@ -46,7 +77,8 @@ def truthy (v : Value) : M Bool := do
   | .obj .. => match ← special v "__bool__" with
     | some f => truthy' (← call f #[v])
     | none => return (← lenOpt v) != some 0
-  | .func _ | .bi .. | .meth .. | .module _ | .gen .. | .iter .. | .super .. => return true
+  | .func _ | .bi .. | .meth .. | .module _ | .gen .. | .iter .. | .super .. | .slice .. | .ellipsis | .desc .. | .cell _ => return true
+  | .notImpl => return true
   | _ => return (← lenOpt v) != some 0
 where
   truthy' : Value → M Bool
@@ -61,7 +93,8 @@ def index? (v : Value) : M (Option Int) := do
   | _ => match ← special v "__index__" with
     | some f => match (← call f #[v]).prim with
       | .int n => return some n
-      | _ => typeError "__index__ returned non-int"
+      | .bool b => return some (if b then 1 else 0)
+      | r => typeError s!"__index__ returned non-int (type {← typeName r})"
     | none => return none
 def index (v : Value) : M Int := do
   match ← index? v with
@@ -80,7 +113,7 @@ def toFloat (v : Value) : M Float := do
   | none => match ← special v "__float__" with
     | some f => match (← call f #[v]).prim with
       | .float x => return x
-      | _ => typeError "__float__ returned non-float"
+      | r => typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
     | none => match ← index? v with
       | some n => return intToFloat n
       | none => typeError s!"must be real number, not {← typeName v}"
@@ -150,6 +183,7 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
   | .pow =>
     if b ≥ 0 then return some (.int (a ^ b.toNat))
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
+    if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
   | .lShift => if b < 0 then valueError "negative shift count" else match a with
     | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
@@ -177,14 +211,17 @@ def floatOp (op : BinOp) (a b : Float) : M (Option Value) := do
       let (x, y) := cpow (a, 0) (b, 0)
       return some (.complex x y)
     let v := Float.pow a b
-    if v.isInf && !a.isInf && !b.isInf then raise "OverflowError" "(34, 'Numerical result out of range')"
+    if v.isInf && !a.isInf && !b.isInf then throw (← mkExc (excT "OverflowError") #[.int 34, .str "Numerical result out of range"])
     r v
   | _ => return none
 
 def rangeLen (a b s : Int) : Nat :=
   if s > 0 then ((b - a + s - 1) / s).toNat else ((a - b - s - 1) / (-s)).toNat
 
-def repArr {α : Type} (a : Array α) (n : Int) : Array α := (List.range n.toNat).foldl (fun acc _ => acc ++ a) #[]
+def repArr {α : Type} (a : Array α) (n : Int) : Array α := Id.run do
+  let mut acc := Array.mkEmpty (a.size * n.toNat)
+  for _ in [0:n.toNat] do acc := acc ++ a
+  return acc
 
 def bytesOf? (v : Value) : BaseIO (Option ByteArray) := do
   match v.prim with
@@ -218,9 +255,18 @@ where
         | _ => return ← intOp op (intOf a) (intOf b)
       | .float _, _ | _, .float _ => return ← floatOp op (← toFloat a) (← toFloat b)
       | _, _ => return ← intOp op (intOf a) (intOf b)
+    if op == .mult then
+      if let .int n := (match a with | .int _ => a | _ => b) then
+        let k ← match a, b with
+          | .str s, _ | _, .str s => pure s.utf8ByteSize
+          | .tuple s, _ | _, .tuple s => pure (s.size * 8)
+          | .list s, _ | _, .list s => pure ((← rdList s).size * 8)
+          | _, _ => match ← bytesOf? a, ← bytesOf? b with | some x, _ | _, some x => pure x.size | _, _ => pure 0
+        if k * n.toNat > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
+        if k * n.toNat > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
     match op, a, b with
     | .mult, .int n, .str s | .mult, .str s, .int n =>
-      return some (.str (if s.length == 1 then rep (s.toList.head!) n.toNat else (List.range n.toNat).foldl (fun acc _ => acc ++ s) ""))
+      return some (.str (if s.length == 1 then rep (s.toList.head!) n.toNat else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
     | .mult, .int n, .tuple s | .mult, .tuple s, .int n => return some (.tuple (repArr s n))
     | .mult, .int n, .list s | .mult, .list s, .int n =>
       let s ← rdList s
@@ -274,21 +320,41 @@ def builtinOp (op : BinOp) (a b : Value) : M (Option Value) := do
   | some v => return some v
   | none => (← binHook.get) op a b
 
+def isSeqV (v : Value) : Bool :=
+  match v.prim with | .str _ | .bytes _ | .bytearray _ | .tuple _ | .list _ => true | _ => false
+
+/-- Failure of a binary operator. -/
+def badOp {α : Type} (op : BinOp) (a b : Value) (inplace : Bool) : M α := do
+  let (_, _, _, sym) := opNames op
+  let isStr (v : Value) := match v.prim with | .str _ => true | _ => false
+  match op, a.prim with
+  | .add, .str _ => typeError s!"can only concatenate str (not \"{← typeName b}\") to str"
+  | .add, .list _ => typeError s!"can only concatenate list (not \"{← typeName b}\") to list"
+  | .add, .tuple _ => typeError s!"can only concatenate tuple (not \"{← typeName b}\") to tuple"
+  | .add, .bytes _ | .add, .bytearray _ => typeError s!"can't concat {← typeName b} to {← typeName a}"
+  | .mult, _ =>
+    if isSeqV a then typeError s!"can't multiply sequence by non-int of type '{← typeName b}'"
+    if isSeqV b then typeError s!"can't multiply sequence by non-int of type '{← typeName a}'"
+  | _, _ => pure ()
+  let _ := isStr
+  let sym := if inplace then (if op == .pow then "**=" else sym ++ "=") else sym
+  typeError s!"unsupported operand type(s) for {sym}: '{← typeName a}' and '{← typeName b}'"
+
 def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
-  let user : Value → Bool | .obj .. | .cls _ => true | _ => false
+  let user : Value → Bool | .obj .. | .cls _ | .mproxy _ => true | _ => false
   if !user a && !user b then
     if let some v ← builtinOp op a b then return v
   else
     let (n, rn, _, _) := opNames op
     let ta ← typeOfM a
     let tb ← typeOfM b
-    let tryOp (x y : Value) (name : String) : M (Option Value) := do
+    let tryOp (x y : Value) (name : String) (rev : Bool) : M (Option Value) := do
       if user x then match ← special x name with
         | some f => match ← call f #[x, y] with
           | .notImpl => return none
           | r => return some r
         | none => return none
-      else builtinOp op a b.prim
+      else if rev then builtinOp op a.prim b else builtinOp op a b.prim
     let same := isCls ta tb
     let rfirst ← if same then pure false else do
       if !(← isSubclassRaw tb ta) then pure false else
@@ -296,16 +362,18 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
         | some x, some y => pure !(x.is y)
         | none, some _ => pure true
         | _, _ => pure false
-    if rfirst then if let some r ← tryOp b a rn then return r
-    if let some r ← tryOp a b n then return r
-    if !rfirst && !same && user b then if let some r ← tryOp b a rn then return r
+    if rfirst then if let some r ← tryOp b a rn true then return r
+    if let some r ← tryOp a b n false then return r
+    if !rfirst && !same && user b then if let some r ← tryOp b a rn true then return r
     if let some v ← (← binHook.get) op a b then return v
-  let (_, _, _, sym) := opNames op
-  match op, a, b with
-  | .add, .str _, _ => typeError s!"can only concatenate str (not \"{← typeName b}\") to str"
-  | .add, .list _, _ => typeError s!"can only concatenate list (not \"{← typeName b}\") to list"
-  | .add, .tuple _, _ => typeError s!"can only concatenate tuple (not \"{← typeName b}\") to tuple"
-  | _, _, _ => typeError s!"unsupported operand type(s) for {if inplace && op != .pow then sym ++ "=" else sym}: '{← typeName a}' and '{← typeName b}'"
+  if op == .mult then
+    -- repetition accepts any object with `__index__`
+    if isSeqV a && !(b.prim matches .int _) then if let some n ← index? b then return ← done (← builtinOp op a.prim (.int n)) a b
+    if isSeqV b && !(a.prim matches .int _) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
+  badOp op a b inplace
+where
+  done (r : Option Value) (a b : Value) : M Value := do
+    match r with | some r => return r | none => badOp op a b inplace
 
 def unop (op : UnaryOp) (v : Value) : M Value := do
   match op, v with
@@ -331,23 +399,28 @@ def unop (op : UnaryOp) (v : Value) : M Value := do
 
 def mkIter (kind : String) (it : Iter) : BaseIO Value := return .iter kind (← mkU it)
 
-def iterOpt (v : Value) : M (Option Value) := do
+partial def iterOpt (v : Value) : M (Option Value) := do
   match v with
   | .list r => return some (← mkIter "list_iterator" (.list r 0))
   | .tuple a => return some (← mkIter "tuple_iterator" (.arr a 0))
-  | .str s => return some (← mkIter "str_iterator" (.str s 0))
+  | .str s => return some (← mkIter (if s.length == s.utf8ByteSize then "str_ascii_iterator" else "str_iterator") (.str s 0))
   | .range a b s => return some (← mkIter "range_iterator" (.range a s (rangeLen a b s)))
-  | .dict r => return some (← mkIter "dict_iterator" (.dict 0 r 0 (← rdDict r).live))
-  | .dview k r => return some (← mkIter "dict_iterator" (.dict k r 0 (← rdDict r).live))
+  | .dict r => return some (← mkIter "dict_keyiterator" (.dict 0 r 0 (← rdDict r).live))
+  | .dview k r => return some (← mkIter (if k == 0 then "dict_keyiterator" else if k == 1 then "dict_valueiterator" else "dict_itemiterator") (.dict k r 0 (← rdDict r).live))
   | .set r | .fset r => return some (← mkIter "set_iterator" (.set r 0 (← rdSet r).used))
   | .bytes b => return some (← mkIter "bytes_iterator" (.arr (b.data.map fun x => .int x.toNat) 0))
-  | .bytearray _ | .mview _ => do
-    let b := (← bytesOf? v).getD .empty
-    return some (← mkIter "bytes_iterator" (.arr (b.data.map fun x => .int x.toNat) 0))
+  | .bytearray _ | .mview (.bytearray _) => return some (← mkIter "bytearray_iterator" (.getitem v 0))
   | .iter .. | .gen 0 _ => return some v
+  | .mproxy v => iterOpt v
   | _ => match ← special v "__iter__" with
-    | some f => return some (← call f #[v])
-    | none => match ← special v "__getitem__" with
+    | some f =>
+      let i ← call f #[v]
+      if i matches .iter .. | .gen 0 _ then return some i
+      if (← lookupMro (← typeOfM i) "__next__").isNone then typeError s!"iter() returned non-iterator of type '{← typeName i}'"
+      return some i
+    | none =>
+      if ← isNoneSlot v "__iter__" then return none
+      match ← special v "__getitem__" with
       | some _ => if v matches .cls _ then return none else return some (← mkIter "iterator" (.getitem v 0))
       | none => return none
 
@@ -450,12 +523,15 @@ partial def next? (it : Value) : M (Option Value) := do
         c.set (.getitem o (i + 1))
         return some v
       catch e =>
-        if (← isExc e "IndexError") || (← isExc e "StopIteration") then forgetTb; c.set .done; return none
+        if (← isExc e "IndexError") || (← isExc e "StopIteration") then c.set .done; return none
         throw e
     | .call f s =>
       let v ← call f #[]
       if ← (← eqHook.get) v s then c.set .done; return none
       return some v
+    | .coro g => match g with
+      | .gen _ r => (← genHook.get) r (.ok .none)
+      | _ => return none
     | .agen .. => match ← (← agenHook.get) it (.ok .none) with
       | .inl y => return some y
       | .inr r => throw (← mkExc (excT "StopIteration") #[r])
@@ -463,7 +539,7 @@ partial def next? (it : Value) : M (Option Value) := do
   | _ => match ← special it "__next__" with
     | some f =>
       try return some (← call f #[it])
-      catch e => if ← isExc e "StopIteration" then forgetTb; return none else throw e
+      catch e => if ← isExc e "StopIteration" then return none else throw e
     | none => typeError s!"'{← typeName it}' object is not an iterator"
 
 /-- Call `f` on every item until it returns false. -/
@@ -531,9 +607,9 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
   | .str x, .str y => return some (ordBool op (x < y) (x == y))
   | .float x, .float y => return some (flt x y)
   | .none, .none => if isEq then return some (op == .eq) else return none
-  | .tuple x, .tuple y => some <$> seqCmp op x y
-  | .list x, .list y => if isEq && x.addr == y.addr then return some (op == .eq) else some <$> seqCmp op (← rdList x) (← rdList y)
-  | .dict x, .dict y => if isEq then return some ((← dictEq x y) == (op == .eq)) else return none
+  | .tuple x, .tuple y => some <$> recurse " in comparison" (seqCmp op x y)
+  | .list x, .list y => if isEq && x.addr == y.addr then return some (op == .eq) else some <$> recurse " in comparison" (seqCmp op (← rdList x) (← rdList y))
+  | .dict x, .dict y => if isEq then return some ((← recurse " in comparison" (dictEq x y)) == (op == .eq)) else return none
   | .set x, .set y | .fset x, .fset y | .set x, .fset y | .fset x, .set y => do
     let sx ← rdSet x
     let sy ← rdSet y
@@ -616,7 +692,7 @@ partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
 
 /-- Rich comparison returning whatever the operands' methods return. -/
 partial def richcmp (op : CmpOp) (a b : Value) : M Value := do
-  let user : Value → Bool | .obj .. | .cls _ => true | _ => false
+  let user : Value → Bool | .obj .. | .cls _ | .mproxy _ => true | _ => false
   if !user a && !user b then
     if let some r ← primCmp op a b then return .bool r
   else
@@ -667,18 +743,25 @@ partial def hashV (v : Value) : M UInt64 := do
     hashV (.tuple #[.int n, if n == 0 then .none else .int a, if n ≤ 1 then .none else .int s])
   | .obj .. | .cls _ => match ← lookupMro (← typeOfM v) "__hash__" with
     | some .none | none => typeError s!"unhashable type: '{← typeName v}'"
-    | some (.bi "object.__hash__" _ _) => ident
-    | some f => match (← call f #[v]).prim with
-      | .int n => return hashInt n
+    | some f => match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with
+      | .int n => return ofInt n
       | .bool b => return if b then 1 else 0
       | _ => typeError "__hash__ method should return an integer"
-  | .meth s f => return (← hashV s) * 31 + (← hashV f)
+  | .meth s f => return (← match s.handle? with | some r => pure (r.addr.toUInt64 >>> 4) | none => hashV s) * 31 + (← hashV f)
+  | .mview _ => return hash ((← bytesOf? v).getD .empty)
   | .list _ | .dict _ | .set _ | .bytearray _ | .slice .. | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
-  | .prop a _ _ | .staticm a | .classm a => hashV a
+  | .mproxy v => hashV v
   | _ => ident
 where
+  /-- A hash returned by `__hash__`: kept if it fits in 64 bits. -/
+  ofInt (n : Int) : UInt64 :=
+    if -9223372036854775808 ≤ n && n ≤ 9223372036854775807 then (if n == -1 then intToU64 (-2) else intToU64 n) else hashInt n
+  viaBind (f : Value) : M UInt64 := do
+    match (← call (← bind f v (← typeOfM v)) #[]).prim with
+    | .int n => return ofInt n
+    | _ => typeError "__hash__ method should return an integer"
   ident : M UInt64 := do
     match v.handle? with
     | some r => return (r.addr.toUInt64 >>> 4)
@@ -743,6 +826,11 @@ def dictDel (r : U) (k : Value) : M (Option Value) := do
 -- Text
 -- ============================================================
 
+/-- Limit on the length of decimal integers in text, 0 for none. -/
+initialize maxDigits : Cell Nat ← mkCell 4300
+/-- `repr` of modules. -/
+initialize modReprHook : Cell Value ← mkCell .none
+
 def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
   match v.handle? with
   | none => x
@@ -758,16 +846,42 @@ def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
       reprStack.modify (·.pop)
       throw e
 
-def addrText (v : Value) : String :=
+/-- `id()`: an address, or a number derived from the value of immutable objects without one. -/
+partial def idOf (v : Value) : Nat :=
   match v.handle? with
-  | some u => "0x" ++ hexPad u.addr.toNat 12
-  | none => "0x0"
+  | some u => u.addr.toNat
+  | none => match v with
+    | .tuple a => if a.isEmpty then 0x7F0000001000 else (arrAddr a).toNat
+    | .none => 0x7F0000000010 | .bool b => if b then 0x7F0000000020 else 0x7F0000000030
+    | .ellipsis => 0x7F0000000040 | .notImpl => 0x7F0000000050
+    | .int n => 0x600000000000 + 32 * (hashInt n).toNat % 0x100000000000
+    | .str s => 0x500000000000 + 16 * (hashStr s).toNat % 0x100000000000
+    | .float f => 0x400000000000 + 16 * f.toBits.toNat % 0x100000000000
+    | .bytes b => 0x300000000000 + 16 * (hash b).toNat % 0x100000000000
+    | .meth a b => (idOf a * 31 + idOf b) % 0x7FFFFFFFFFFF
+    | .mview v | .mproxy v => idOf v + 8
+    | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
+    | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
+    | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000
+    | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
+    | _ => 0
+
+def addrText (v : Value) : String := "0x" ++ hexPad (idOf v) 12
+
+def qualName (c : Value) : BaseIO String := do
+  let .cls r := c | return "?"
+  let cd ← rdCls r
+  let d ← rdDict cd.ns
+  let q := match d.getStr? "__qualname__" with | some (.str q) => q | _ => cd.name
+  return match d.getStr? "__module__" with
+  | some (.str m) => if m == "builtins" then q else m ++ "." ++ q
+  | _ => q
 
 mutual
 partial def reprV (v : Value) : M String := do
   match v with
   | .str s => return strRepr s
-  | .int n => return toString n
+  | .int n => intText n
   | .none => return "None"
   | .bool b => return if b then "True" else "False"
   | .float f => return floatRepr f
@@ -776,67 +890,94 @@ partial def reprV (v : Value) : M String := do
   | .bytearray r => return s!"bytearray({bytesRepr (← (r.ref ByteArray).get)})"
   | .ellipsis => return "Ellipsis"
   | .notImpl => return "NotImplemented"
-  | .tuple a => do
+  | .tuple a => recurse " while getting the repr of an object" do
     let es ← a.mapM reprV
     return if es.size == 1 then s!"({es[0]!},)" else "(" ++ ", ".intercalate es.toList ++ ")"
-  | .list r => withReprGuard v "[...]" do
-    return "[" ++ ", ".intercalate (← (← rdList r).mapM reprV).toList ++ "]"
-  | .dict r => withReprGuard v "{...}" do
+  | .list r => withReprGuard v "[...]" <| recurse " while getting the repr of an object" do
+    let mut out := #[]
+    let mut i := 0
+    -- items may change while their `__repr__` runs
+    while i < (← rdList r).size do
+      out := out.push (← reprV (← rdList r)[i]!)
+      i := i + 1
+    return "[" ++ ", ".intercalate out.toList ++ "]"
+  | .dict r => withReprGuard v "{...}" <| recurse " while getting the repr of an object" do
     let es ← (← rdDict r).items.mapM fun (k, v) => return s!"{← reprV k}: {← reprV v}"
     return "{" ++ ", ".intercalate es.toList ++ "}"
   | .set r => withReprGuard v "set(...)" do
     let es ← (← rdSet r).elems.mapM reprV
     return if es.isEmpty then "set()" else "{" ++ ", ".intercalate es.toList ++ "}"
-  | .fset r => do
+  | .fset r => withReprGuard v "frozenset(...)" do
     let es ← (← rdSet r).elems.mapM reprV
     return if es.isEmpty then "frozenset()" else "frozenset({" ++ ", ".intercalate es.toList ++ "})"
   | .dview k r => do
     let n := if k == 0 then "dict_keys" else if k == 1 then "dict_values" else "dict_items"
-    return s!"{n}({← reprV (← mkList (← toArr (.dview k r)))})"
+    -- shares the guard of its dict through the inner list
+    let u ← (withReprGuard (.dict r) "..." do
+      let es ← (← toArr v).mapM reprV
+      return s!"{n}([{", ".intercalate es.toList}])")
+    return u
   | .slice a b c => return s!"slice({← reprV a}, {← reprV b}, {← reprV c})"
   | .range a b s => return if s == 1 then s!"range({a}, {b})" else s!"range({a}, {b}, {s})"
-  | .cls r => match ← special v "__repr__" with
+  | .cls _ => match ← special v "__repr__" with
     | some f@(.func _) => strOf (← call f #[v])
-    | _ => do
-      let cd ← rdCls r
-      let d ← rdDict cd.ns
-      let q := match d.getStr? "__qualname__" with | some (.str q) => q | _ => cd.name
-      match d.getStr? "__module__" with
-      | some (.str m) => return s!"<class '{m}.{q}'>"
-      | _ => return s!"<class '{q}'>"
+    | _ => return s!"<class '{← qualName v}'>"
   | .obj .. => match ← special v "__repr__" with
     | some f => strOf (← call f #[v])
     | none => return "<object>"
-  | .func r => return s!"<function {(← (r.ref FuncData).get).code.info.qual} at {addrText v}>"
-  | .bi n _ _ => return s!"<built-in function {n}>"
+  | .func r => return s!"<function {(← rdFunc r).qual} at {addrText v}>"
+  | .bi n k r => do
+    let nf ← rdFn r
+    if k == 1 || k == 3 then return s!"<method '{n}' of '{← clsName nf.owner}' objects>"
+    if k == 2 then return s!"<slot wrapper '{n}' of '{← clsName nf.owner}' objects>"
+    if nf.owner matches .cls _ then return s!"<built-in method {n} of type object at {addrText nf.owner}>"
+    return s!"<built-in function {n}>"
   | .meth s f =>
-    let t ← typeName s
-    let q ← getattr? f "__qualname__"
-    let rs ← if f matches .bi .. then pure "" else reprV s
-    return match f with
-    | .bi n _ _ => s!"<built-in method {n} of {t} object at {addrText s}>"
-    | _ => s!"<bound method {match q with | some (.str q) => q | _ => "?"} of {rs}>"
-  | .module d =>
-    let dd ← rdDict d
-    let n := match dd.getStr? "__name__" with | some (.str n) => n | _ => "?"
-    match dd.getStr? "__file__" with
-    | some (.str f) => return s!"<module '{n}' from '{f}'>"
-    | _ => return s!"<module '{n}' (built-in)>"
-  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).name} at {addrText v}>"
-  | .super c s => return s!"<super: {← reprV c}, <{← typeName s} object>>"
-  | .mview _ => return "<memory>"
+    match f with
+    | .bi n k _ =>
+      let t ← typeName s
+      return if k == 2 then s!"<method-wrapper '{n}' of {t} object at {addrText s}>" else s!"<built-in method {n} of {t} object at {addrText s}>"
+    | _ =>
+      let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
+      return s!"<bound method {q} of {← reprV s}>"
+  | .module _ => strOf (← call (← modReprHook.get) #[v])
+  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {addrText v}>"
+  | .super c s => do
+    let cr ← reprV c
+    if s matches .none then return s!"<super: {cr}, NULL>"
+    let own ← if s matches .cls _ then isSubclassRaw s c else pure false
+    let t ← if own then pure s else typeOfM s
+    return s!"<super: {cr}, <{← clsName t} object>>"
+  | .mview _ => return s!"<memory at {addrText v}>"
+  | .mproxy v => return s!"mappingproxy({← reprV v})"
+  | .desc m r => do
+    let d ← (r.ref DescData).get
+    return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← clsName d.owner}' objects>"
+  | .cell r => match ← (r.ref Value).get with
+    | .unbound => return s!"<cell at {addrText v}: empty>"
+    | x => return s!"<cell at {addrText v}: {← typeName x} object at {addrText x}>"
   | _ => return s!"<{← typeName v} object at {addrText v}>"
 where
   strOf (r : Value) : M String := do
     match r.prim with
     | .str s => return s
     | _ => typeError s!"__repr__ returned non-string (type {← typeName r})"
+/-- Decimal text of an integer, refused beyond the configured number of digits. -/
+partial def intText (n : Int) : M String := do
+  let lim ← maxDigits.get
+  if lim > 0 && n.natAbs.log2 > 2128 then
+    let t := toString n
+    if (if n < 0 then t.length - 1 else t.length) > lim then
+      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+    return t
+  return toString n
 end
 
 def strV (v : Value) : M String := do
   match v with
   | .str s => return s
-  | .obj .. => match ← special v "__str__" with
+  | .int n => intText n
+  | .obj .. | .cls _ => match ← special v "__str__" with
     | some f => match (← call f #[v]).prim with
       | .str s => return s
       | r => typeError s!"__str__ returned non-string (type {← typeName r})"
@@ -849,12 +990,14 @@ def liftE {α : Type} (x : Except String α) : M α :=
   | .error m => valueError m
 
 def formatV (v : Value) (spec : String) : M String := do
-  if let .obj .. := v then
+  if v matches .obj .. | .cls _ then
     if let some f ← special v "__format__" then
-      match ← call f #[v, .str spec] with
+      match (← call f #[v, .str spec]).prim with
       | .str s => return s
-      | _ => typeError "__format__ must return a str"
+      | r => typeError s!"__format__ must return a str, not {← typeName r}"
   if spec.isEmpty then return ← strV v
+  if (v matches .complex ..) then return ← fmtComplex v spec
+  if !(v matches .str _ | .int _ | .bool _ | .float _) then typeError s!"unsupported format string passed to {← typeName v}.__format__"
   let sp ← match parseSpec spec with
     | some s => pure s
     | none => valueError s!"Invalid format specifier '{spec}' for object of type '{← typeName v}'"
@@ -864,6 +1007,31 @@ def formatV (v : Value) (spec : String) : M String := do
   | .bool b => if sp.ty.isNone then liftE (fmtStr sp (if b then "True" else "False")) else liftE (fmtInt sp (if b then 1 else 0))
   | .float f => liftE (fmtFloat sp f)
   | _ => typeError s!"unsupported format string passed to {← typeName v}.__format__"
+where
+  fmtComplex (v : Value) (spec : String) : M String := do
+    let .complex a b := v | return ""
+    let some sp := parseSpec spec | valueError s!"Invalid format specifier '{spec}' for object of type 'complex'"
+    if sp.fill == '0' && sp.align == some '=' then valueError "Zero padding is not allowed in complex format specifier"
+    if sp.align == some '=' then valueError "'=' alignment flag is not allowed in complex format specifier"
+    let one := { sp with width := 0, align := none, fill := ' ' }
+    let skipRe := sp.ty.isNone && a == 0 && !(1.0 / a < 0)
+    let ps := if sp.ty.isNone && sp.prec.isNone then { one with ty := some 'r' } else if sp.ty.isNone then { one with ty := some 'g' } else one
+    let num (sp : Spec) (f : Float) : M String := do
+      if sp.ty == some 'r' then
+        let t := floatRepr f.abs
+        let t := if t.endsWith ".0" then (t.dropEnd 2).toString else t
+        return (if isNegF f then "-" else if sp.sign == '+' then "+" else if sp.sign == ' ' then " " else "") ++ t
+      else liftE (fmtFloat sp f)
+    let im ← num (if skipRe then ps else { ps with sign := '+' }) b
+    let re ← if skipRe then pure "" else num ps a
+    let body := re ++ im ++ "j"
+    let body := if sp.ty.isNone && !skipRe then s!"({body})" else body
+    let pad := sp.width - body.length
+    let f := fun n => rep sp.fill n
+    return match sp.align with
+    | some '<' => body ++ f pad
+    | some '^' => f (pad / 2) ++ body ++ f (pad - pad / 2)
+    | _ => f pad ++ body
 
 -- ============================================================
 -- Subscripts
@@ -898,13 +1066,25 @@ def normIdx (i : Int) (n : Nat) (what : String) : M Nat := do
 
 def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 
-def strAt (s : String) (i : Nat) : Char :=
-  if isAsciiS s then String.Pos.Raw.get s ⟨i⟩ else s.toList[i]!
+/-- Characters of the last long non-ASCII string that was indexed. -/
+initialize lastChars : Cell (String × Array Char) ← mkCell ("", #[])
+unsafe def sameStrImpl (a b : String) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
+@[implemented_by sameStrImpl] def sameStr (a b : String) : Bool := a == b
+
+def charsOf (s : String) : BaseIO (Array Char) := do
+  let (t, a) ← lastChars.get
+  if sameStr s t then return a
+  let a := s.foldl (·.push ·) (Array.mkEmpty s.length)
+  if a.size > 16 then lastChars.set (s, a)
+  return a
+
+def strAt (s : String) (i : Nat) : BaseIO Char := do
+  if isAsciiS s then return String.Pos.Raw.get s ⟨i⟩ else return (← charsOf s)[i]!
 
 def strSlice (s : String) (sp : Int × Int × Nat) : String :=
   let (st, step, n) := sp
   if step == 1 && isAsciiS s then String.Pos.Raw.extract s ⟨st.toNat⟩ ⟨st.toNat + n⟩
-  else String.ofList (pick s.toList.toArray sp).toList
+  else (pick (s.foldl (·.push ·) (Array.mkEmpty s.length)) sp).foldl String.push ""
 
 def needIdx (v : Value) (what : String) : M Int := do
   match v with
@@ -916,7 +1096,7 @@ def needIdx (v : Value) (what : String) : M Int := do
 /-- `cls[item]` for classes without `__class_getitem__`. -/
 initialize aliasHook : Cell (Value → Value → M Value) ← mkCell fun a _ => pure a
 
-def getitem (o i : Value) : M Value := do
+partial def getitem (o i : Value) : M Value := do
   match o with
   | .list r =>
     let a ← rdList r
@@ -931,7 +1111,7 @@ def getitem (o i : Value) : M Value := do
     | none => keyError i
   | .str s => match i with
     | .slice x y z => return .str (strSlice s (← sliceSpan x y z s.length))
-    | _ => return .str (strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
+    | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
   | .bytes b => bytesItem b (fun r => return .bytes r)
   | .bytearray r => bytesItem (← (r.ref ByteArray).get) (fun r => return .bytearray (← mkU r))
   | .mview _ => bytesItem ((← bytesOf? o).getD .empty) (fun r => return .mview (.bytes r))
@@ -942,13 +1122,13 @@ def getitem (o i : Value) : M Value := do
       let (st, step, m) ← sliceSpan x y z n
       return .range (a + s * st) (a + s * (st + step * m)) (s * step)
     | _ => return .int (a + s * (← normIdx (← needIdx i "range") n "range object"))
+  | .mproxy v => getitem v i
   | .cls r =>
-    if let some g ← lookupMro (← typeOfM o) "__getitem__" then return ← call g #[o, i]
-    match ← clsAttr r "__class_getitem__" with
+    if let some g ← special o "__getitem__" then return ← call g #[o, i]
+    if isCls o typeT then return ← (← aliasHook.get) o i
+    match ← tryAttr o "__class_getitem__" with
     | some f => call f #[i]
-    | none =>
-      if (← rdCls r).builtin then (← aliasHook.get) o i
-      else typeError s!"type '{(← rdCls r).name}' is not subscriptable"
+    | none => typeError s!"type '{(← rdCls r).name}' is not subscriptable"
   | _ => match ← special o "__getitem__" with
     | some f => call f #[o, i]
     | none => typeError s!"'{← typeName o}' object is not subscriptable"
@@ -958,7 +1138,7 @@ where
     | .slice x y z =>
       let (s, st, n) ← sliceSpan x y z b.size
       wrap (if st == 1 then b.extract s.toNat (s.toNat + n) else ⟨pick b.data (s, st, n)⟩)
-    | _ => return .int (b.get! (← normIdx (← needIdx i "byte") b.size "index out of range; bytes")).toNat
+    | _ => return .int (b.get! (← normIdx (← needIdx i "byte") b.size "index")).toNat
 
 /-- Replace the span of a slice. -/
 def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) : M (Array α) := do
@@ -1021,13 +1201,17 @@ def delitem (o i : Value) : M Unit := do
     match i with
     | .slice x y z =>
       let (s, st, n) ← sliceSpan x y z a.size
+      -- `__index__` may have changed the list
+      let a ← rdList r
+      let n := min n (rangeLen s (if st > 0 then a.size else -1) st)
       if st == 1 then (r.ref (Array Value)).set (← spliceArr a (s, st, n) #[])
       else
-        let dead := (List.range n).map fun (k : Nat) => (s + st * (k : Int)).toNat
-        (r.ref (Array Value)).set ((a.zipIdx.filter fun (_, k) => !dead.contains k).map (·.1))
+        let mut dead := Array.replicate a.size false
+        for k in [0:n] do dead := dead.set! (s + st * (k : Int)).toNat true
+        (r.ref (Array Value)).set ((a.zip dead).filterMap fun (x, d) => if d then none else some x)
     | _ =>
       let k ← normIdx (← needIdx i "list") a.size "list assignment"
-      (r.ref (Array Value)).modify fun a => a.eraseIdxIfInBounds k
+      (r.ref (Array Value)).modify fun a => if k + 1 == a.size then a.pop else a.eraseIdxIfInBounds k
   | .dict r => if (← dictDel r i).isNone then keyError i
   | .bytearray r =>
     let a ← (r.ref ByteArray).get
@@ -1048,13 +1232,19 @@ partial def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
 where
   go (i k : Nat) : Bool := if k ≥ p.size then true else if s.get! (i + k) == p.get! k then go i (k + 1) else false
 
-def contains (o x : Value) : M Bool := do
+partial def contains (o x : Value) : M Bool := do
   match o with
+  | .mproxy v => contains v x
   | .list _ | .tuple _ => do
     for y in ← toArr o do if ← eqv y x then return true
     return false
   | .dict r | .dview 0 r => return (← dictGet? (← rdDict r) x).isSome
-  | .set r | .fset r => match x with
+  | .dview 2 r => match x.prim with
+    | .tuple #[k, v] => match ← dictGet? (← rdDict r) k with
+      | some w => eqv w v
+      | none => return false
+    | _ => return false
+  | .set r | .fset r => match x.prim with
     | .set y => setHas (← rdSet r) (.fset y)
     | _ => setHas (← rdSet r) x
   | .str s => match x.prim with
@@ -1066,13 +1256,15 @@ def contains (o x : Value) : M Bool := do
   | .bytes _ | .bytearray _ | .mview _ =>
     let b := (← bytesOf? o).getD .empty
     match x.prim with
-    | .int n => return n ≥ 0 && b.data.contains n.toNat.toUInt8
+    | .int n =>
+      if n < 0 || n > 255 then valueError "byte must be in range(0, 256)"
+      return b.data.contains n.toNat.toUInt8
     | _ => match ← bytesOf? x with
       | some p => return (findBytes b p 0).isSome
       | none => typeError s!"a bytes-like object is required, not '{← typeName x}'"
   | _ => match ← special o "__contains__" with
     | some f => truthy (← call f #[o, x])
-    | none => iterHas
+    | none => if ← isNoneSlot o "__contains__" then typeError s!"'{← typeName o}' object is not a container" else iterHas
 where
   iterHas : M Bool := do
     match ← iterOpt o with
@@ -1102,12 +1294,23 @@ partial def isSubclass (a c : Value) : M Bool := do
   match c with
   | .tuple cs => cs.anyM (isSubclass a ·)
   | .cls _ =>
-    match ← lookupMro (← typeOfM c) "__subclasscheck__" with
+    match ← special c "__subclasscheck__" with
     | some f => truthy (← call f #[c, a])
     | none => isSubclassRaw a c
   | _ => match ← special c "__subclasscheck__" with
     | some f => truthy (← call f #[c, a])
     | none => typeError "issubclass() arg 2 must be a class, a tuple of classes, or a union"
+
+def instByClass (v c : Value) : M Bool := do
+  let t ← typeOfM v
+  let .cls tr := t | return false
+  if (← rdCls tr).builtin then return false
+  match ← lookupMro t "__class__" with
+  | some (.desc ..) => if !(← rdCls tr).hasGetattribute then return false
+  | _ => pure ()
+  match ← tryAttr v "__class__" with
+  | some k@(.cls _) => isSubclassRaw k c
+  | _ => return false
 
 partial def isInstance (v c : Value) : M Bool := do
   match c with
@@ -1117,18 +1320,18 @@ partial def isInstance (v c : Value) : M Bool := do
     if (← rdCls r).mcls matches .unbound then
       if ← isSubclassRaw (← typeOfM v) c then return true
       -- proxies and mocks claim another class through a `__class__` property
-      let .obj .. := v | return false
-      match ← lookupMro (← typeOfM v) "__class__" with
-      | some (.prop ..) => match ← getattr v "__class__" with
-        | k@(.cls _) => isSubclassRaw k c
-        | _ => return false
-      | _ => return false
-    else match ← lookupMro (← typeOfM c) "__instancecheck__" with
+      instByClass v c
+    else match ← special c "__instancecheck__" with
       | some f => truthy (← call f #[c, v])
       | none => isSubclassRaw (← typeOfM v) c
   | _ => match ← special c "__instancecheck__" with
     | some f => truthy (← call f #[c, v])
     | none => typeError "isinstance() arg 2 must be a type, a tuple of types, or a union"
+
+/-- `type.__instancecheck__`. -/
+partial def typeInstCheck (v c : Value) : M Bool := do
+  if ← isSubclassRaw (← typeOfM v) c then return true
+  instByClass v c
 
 /-- Stable merge sort. -/
 partial def msort (lt : Value → Value → M Bool) (a : Array Value) : M (Array Value) := do

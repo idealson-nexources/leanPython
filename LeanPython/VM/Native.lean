@@ -459,6 +459,12 @@ def structMod : BaseIO Dict := do
           else if e == 0 then ldexp m.toFloat (-24) else ldexp (1024 + m).toFloat ((e : Int) - 25)
         return .float (if b ≥ 0x8000 then -v else v)]
 
+/-- The frame `n` calls above the running one. -/
+def frameAt (n : Nat) : BaseIO (Option Frame) := do
+  let mut f ← curFrame.get
+  for _ in [0:n] do f := f.bind (·.back)
+  return f
+
 def sysMod : BaseIO Dict := do
   return Dict.ofStrs [
     ("modules", .dict sysModules), ("path", .list searchPath), ("argv", ← mkList #[.str ""]),
@@ -473,44 +479,25 @@ def sysMod : BaseIO Dict := do
       | .none => return .tuple #[.none, .none, .none]
       | e => return .tuple #[typeOf e, e, (← getattr? e "__traceback__").getD .none],
     ← nat "exception" 0 0 fun _ => curExc.get,
+    ← nat "settrace" 1 1 fun a => do
+      traceFn.set a[0]!
+      if let some f ← curFrame.get then modDict (← frameDict f) (·.setStr "$line" (.int (posLine (← curPos.get))))
+      startTracing
+      return .none,
+    ← nat "gettrace" 0 0 fun _ => traceFn.get,
+    ← nat "setprofile" 1 1 fun a => do profFn.set a[0]!; startTracing; return .none,
+    ← nat "getprofile" 0 0 fun _ => profFn.get,
+    ← nat "_getframe" 0 1 fun a => do
+      let some f ← frameAt (← index (opt a 0 (.int 0))).toNat | valueError "call stack is not deep enough"
+      frameObj f,
+    ← nat "_getframemodulename" 0 1 fun a => do
+      let some f ← frameAt (← index (opt a 0 (.int 0))).toNat | return .none
+      return ((← rdDict f.globals).getStr? "__name__").getD .none,
     ← nat "_register_stdout" 1 1 fun a => do stdoutObj.set a[0]!; return .none]
-
-/-- The frame `n` calls above the running one, with its current line. -/
-def frameAt (n : Nat) : M (Option (Frame × Nat)) := do
-  let some f ← curFrame.get | return none
-  let mut f := f
-  let mut l ← curLine.get
-  for _ in [0:n] do
-    let some b := f.back | return none
-    l := f.callLine
-    f := b
-  return some (f, l)
-
-/-- Make methods copied from class `old` to `new` see `new` as their `__class__`. -/
-partial def rebindClass (old new : Value) : M Unit := do
-  let .cls r := new | return
-  for e in (← rdDict (← (r.ref ClassData).get).ns).entries do fix e.v
-where
-  fix (v : Value) : M Unit := do match v with
-    | .func r =>
-      for c in (← (r.ref FuncData).get).caps do
-        if let .cell r := c then
-          if (← (r.ref Value).get).is old then (r.ref Value).set new
-    | .prop a b c => fix a; fix b; fix c
-    | .staticm f | .classm f => fix f
-    | _ => return
 
 def toolsMod : BaseIO Dict := do
   return Dict.ofStrs [
     ← nat "format_exception" 1 1 fun a => return .str (← formatExc a[0]!),
-    ← nat "caller_globals" 1 1 fun a => do
-      match ← frameAt (← index a[0]!).toNat with | some (f, _) => return .dict f.globals | none => raise "ValueError" "call stack is not deep enough",
-    ← nat "frame" 1 1 fun a => do
-      match ← frameAt (← index a[0]!).toNat with
-      | some (f, l) => return .tuple #[.dict f.globals, .str f.name, .str f.file, .int l, ← localsOf f]
-      | none => return .none,
-    ← nat "new_frame" 6 6 fun a => return ← newFrame a[0]! a[1]! a[2]! a[3]! a[4]! a[5]!,
-    ← nat "frame_types" 0 0 fun _ => return .tuple #[tracebackT, frameT, codeT],
     ← nat "inflate" 2 2 fun a => do
       match Zlib.inflate (← bytesArg a[0]!) (← index a[1]!).toNat with
       | .ok (o, n) => return .tuple #[.bytes o, .int n]
@@ -529,15 +516,11 @@ def toolsMod : BaseIO Dict := do
     ← nat "np_matmul" 6 6 NdArray.matmul,
     ← nat "embedded_names" 0 0 fun _ => do
       return .tuple ((((← embedded.get).toList.map (·.1)) ++ (← natives.get).toList.map (·.1)).toArray.map .str),
-    ← nat "exc_group_base" 0 0 fun _ => return excT "BaseExceptionGroup",
-    ← nat "rebind_class" 2 2 fun a => do rebindClass a[0]! a[1]!; return .none,
-    ← nat "headline" 1 1 fun a => return .str (← formatExc.headline a[0]!),
     ← nat "digest" 3 3 fun a => do
       match Hash.digest (← strArg a[0]! "name") (← index a[1]!).toNat (← bytesArg a[2]!) with
       | some b => return .bytes b
       | none => valueError s!"unsupported hash type {← strV a[0]!}",
-    ← nat "isidentifier" 1 1 fun a => return .bool (isIdentS (← strArg a[0]! "name")),
-    ← nat "gen_state" 1 1 fun a => getattr a[0]! "_state"]
+    ← nat "isidentifier" 1 1 fun a => return .bool (isIdentS (← strArg a[0]! "name"))]
 
 initialize natives.modify fun m =>
   [("math", mathMod), ("_re", reMod), ("_json", jsonMod), ("_os", osMod), ("_time", timeMod), ("_struct", structMod), ("sys", sysMod),
@@ -550,7 +533,12 @@ initialize
   initContainers
   initProtocols
   initObject
-  initExc
+  initType
+  initFuncs
+  initGens
+  initCode
+  initWeak
+  initExcs
   initBuiltins
   modDict sysModules (·.setStr "builtins" (.module builtinsD))
 

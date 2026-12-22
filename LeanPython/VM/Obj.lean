@@ -2,6 +2,7 @@
 import LeanPython.VM.Code
 import LeanPython.VM.NumFmt
 import Std.Data.HashMap
+import Std.Data.HashSet
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -10,30 +11,27 @@ namespace LeanPython.VM
 -- Global state
 -- ============================================================
 
-/-- Current line, and the traceback of the exception being propagated (innermost first). -/
-initialize curLine : Cell Nat ← mkCell 0
-initialize traceback : Cell (Array (String × Nat × String)) ← mkCell #[]
-
-/-- Drop the traceback of an exception the interpreter itself swallows. -/
-def forgetTb : BaseIO Unit := traceback.set #[]
+/-- Packed position of the running statement or call (see `packPos`). -/
+initialize curPos : Cell Nat ← mkCell 0
+/-- The exception being propagated already has a traceback entry for the running frame. -/
+initialize tbDone : Cell Bool ← mkCell false
 /-- Exception being handled (`sys.exc_info`, bare `raise`). -/
 initialize curExc : Cell Value ← mkCell .none
 initialize depth : Cell Nat ← mkCell 0
 initialize recLimit : Cell Nat ← mkCell 1000
+/-- Frame of the running Python function, for `globals()`, `locals()` and tracebacks. -/
+initialize curFrame : Cell (Option Frame) ← mkCell none
 /-- `sys.modules` (`Dict`). -/
 initialize sysModules : U ← mkU Dict.empty
 initialize builtinsD : U ← mkU Dict.empty
 initialize searchPath : U ← mkU (#[] : Array Value)
 initialize reprStack : Cell (Array USize) ← mkCell #[]
-/-- When set, standard output is recorded here as well as printed. -/
-initialize capture : Cell (Option (Array String)) ← mkCell none
 
 abbrev CallFn := Value → Array Value → Kw → M Value
 /-- Tie the knots between modules: calling Python functions, resuming generators, importing. -/
 initialize funcHook : Cell (U → Array Value → Kw → M Value) ← mkCell fun _ _ _ => pure .none
 /-- Resume a generator with a value or an exception; `none` when it returns (see `GenState.ret`). -/
 initialize genHook : Cell (U → Except Value Value → M (Option Value)) ← mkCell fun _ _ => pure none
-initialize annHook : Cell (Code → U → Option U → Array Value → M Value) ← mkCell fun _ _ _ _ => pure .none
 initialize importHook : Cell (String → M Value) ← mkCell fun _ => pure .none
 
 -- ============================================================
@@ -45,103 +43,163 @@ initialize importHook : Cell (String → M Value) ← mkCell fun _ => pure .none
 @[inline] def rdList (r : U) : BaseIO (Array Value) := (r.ref (Array Value)).get
 @[inline] def rdSet (r : U) : BaseIO PSet := (r.ref PSet).get
 @[inline] def rdCls (r : U) : BaseIO ClassData := (r.ref ClassData).get
+@[inline] def modCls (r : U) (f : ClassData → ClassData) : BaseIO Unit := (r.ref ClassData).modify f
+@[inline] def rdFn (r : U) : BaseIO NFn := (r.ref NFn).get
+@[inline] def rdFunc (r : U) : BaseIO FuncData := (r.ref FuncData).get
+@[inline] def rdExc (r : U) : BaseIO ExcData := (r.ref ExcData).get
+@[inline] def modExc (r : U) (f : ExcData → ExcData) : BaseIO Unit := (r.ref ExcData).modify f
 
 def mkList (a : Array Value) : BaseIO Value := return .list (← mkU a)
-def mkDict (d : Dict) : BaseIO Value := return .dict (← mkU d)
+def mkDict (d : Dict) : BaseIO Value := return .dict (← mkU d.copy)
+def newAttrs : BaseIO U := mkU Dict.empty
+/-- Instance of a built-in class around a payload. -/
+def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
 
-/-- Create a built-in class with single inheritance. -/
-def mkType (name : String) (base : Option Value) : BaseIO Value := do
-  let ns ← mkU Dict.empty
-  let r ← mkU ({ name, bases := base.toArray, mro := #[], ns, mcls := .unbound, builtin := true } : ClassData)
-  let bm ← match base with
-    | some (.cls b) => return .cls (← fill r (← rdCls b).mro)
-    | _ => pure #[]
-  return .cls (← fill r bm)
-where
-  fill (r : U) (bm : Array Value) : BaseIO U := do
-    (r.ref ClassData).modify fun c => { c with mro := #[.cls r] ++ bm }
-    return r
+/-- Create a built-in class. -/
+def mkTypeB (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
+  let ns ← mkU (Dict.empty.setStr "__module__" (.str module))
+  let mut inherit : ClassData := { name, bases, mro := #[], ns, mcls := .unbound, builtin := true, hasDict := false, hasWeak := false }
+  let mut mro := #[]
+  for b in bases do
+    if let .cls br := b then
+      let bd ← rdCls br
+      -- linearisation of the few multiple-inheritance cases, whose tails are shared
+      mro := (mro.filter fun c => !bd.mro.any fun d => match c, d with | .cls x, .cls y => x.addr == y.addr | _, _ => false) ++ bd.mro
+      inherit := { inherit with hasDict := inherit.hasDict || bd.hasDict, hasWeak := inherit.hasWeak || bd.hasWeak }
+  let r ← mkU inherit
+  modCls r fun c => { c with mro := #[.cls r] ++ mro, layout := .cls r }
+  for b in bases do
+    if let .cls br := b then modCls br fun c => { c with subs := c.subs.push (r.raw, 0) }
+  return .cls r
+def mkType (name : String) (base : Option Value) (module : String := "builtins") : BaseIO Value := mkTypeB name base.toArray module
 
 initialize objectT : Value ← mkType "object" none
-initialize typeT : Value ← mkType "type" (some objectT)
-initialize noneT : Value ← mkType "NoneType" (some objectT)
-initialize intT : Value ← mkType "int" (some objectT)
+def newT (name : String) (module : String := "builtins") : BaseIO Value := mkType name (some objectT) module
+initialize typeT : Value ← newT "type"
+initialize noneT : Value ← newT "NoneType"
+initialize intT : Value ← newT "int"
 initialize boolT : Value ← mkType "bool" (some intT)
-initialize floatT : Value ← mkType "float" (some objectT)
-initialize complexT : Value ← mkType "complex" (some objectT)
-initialize strT : Value ← mkType "str" (some objectT)
-initialize bytesT : Value ← mkType "bytes" (some objectT)
-initialize bytearrayT : Value ← mkType "bytearray" (some objectT)
-initialize mviewT : Value ← mkType "memoryview" (some objectT)
-initialize ellipsisT : Value ← mkType "ellipsis" (some objectT)
-initialize notImplT : Value ← mkType "NotImplementedType" (some objectT)
-initialize tupleT : Value ← mkType "tuple" (some objectT)
-initialize listT : Value ← mkType "list" (some objectT)
-initialize dictT : Value ← mkType "dict" (some objectT)
-initialize setT : Value ← mkType "set" (some objectT)
-initialize fsetT : Value ← mkType "frozenset" (some objectT)
-initialize sliceT : Value ← mkType "slice" (some objectT)
-initialize rangeT : Value ← mkType "range" (some objectT)
-initialize funcT : Value ← mkType "function" (some objectT)
-initialize biT : Value ← mkType "builtin_function_or_method" (some objectT)
-initialize methT : Value ← mkType "method" (some objectT)
-initialize moduleT : Value ← mkType "module" (some objectT)
-initialize propT : Value ← mkType "property" (some objectT)
-initialize staticT : Value ← mkType "staticmethod" (some objectT)
-initialize classmT : Value ← mkType "classmethod" (some objectT)
-initialize superT : Value ← mkType "super" (some objectT)
-initialize genT : Value ← mkType "generator" (some objectT)
-initialize coroT : Value ← mkType "coroutine" (some objectT)
-initialize agenT : Value ← mkType "async_generator" (some objectT)
-initialize keysT : Value ← mkType "dict_keys" (some objectT)
-initialize valuesT : Value ← mkType "dict_values" (some objectT)
-initialize itemsT : Value ← mkType "dict_items" (some objectT)
-initialize iteratorT : Value ← mkType "iterator" (some objectT)
-initialize mapT : Value ← mkType "map" (some iteratorT)
-initialize filterT : Value ← mkType "filter" (some iteratorT)
-initialize zipT : Value ← mkType "zip" (some iteratorT)
-initialize enumT : Value ← mkType "enumerate" (some iteratorT)
-initialize reversedT : Value ← mkType "reversed" (some iteratorT)
-initialize listIterT : Value ← mkType "list_iterator" (some iteratorT)
+initialize floatT : Value ← newT "float"
+initialize complexT : Value ← newT "complex"
+initialize strT : Value ← newT "str"
+initialize bytesT : Value ← newT "bytes"
+initialize bytearrayT : Value ← newT "bytearray"
+initialize mviewT : Value ← newT "memoryview"
+initialize ellipsisT : Value ← newT "ellipsis"
+initialize notImplT : Value ← newT "NotImplementedType"
+initialize tupleT : Value ← newT "tuple"
+initialize listT : Value ← newT "list"
+initialize dictT : Value ← newT "dict"
+initialize setT : Value ← newT "set"
+initialize fsetT : Value ← newT "frozenset"
+initialize sliceT : Value ← newT "slice"
+initialize rangeT : Value ← newT "range"
+initialize funcT : Value ← newT "function"
+initialize biT : Value ← newT "builtin_function_or_method"
+initialize mdescT : Value ← newT "method_descriptor"
+initialize wdescT : Value ← newT "wrapper_descriptor"
+initialize cdescT : Value ← newT "classmethod_descriptor"
+initialize mwrapT : Value ← newT "method-wrapper"
+initialize getsetT : Value ← newT "getset_descriptor"
+initialize memberT : Value ← newT "member_descriptor"
+initialize mproxyT : Value ← newT "mappingproxy"
+initialize cellT : Value ← newT "cell"
+initialize methT : Value ← newT "method"
+initialize moduleT : Value ← newT "module"
+initialize propT : Value ← newT "property"
+initialize staticT : Value ← newT "staticmethod"
+initialize classmT : Value ← newT "classmethod"
+initialize superT : Value ← newT "super"
+initialize genT : Value ← newT "generator"
+initialize coroT : Value ← newT "coroutine"
+initialize agenT : Value ← newT "async_generator"
+initialize keysT : Value ← newT "dict_keys"
+initialize valuesT : Value ← newT "dict_values"
+initialize itemsT : Value ← newT "dict_items"
+initialize weakT : Value ← newT "ReferenceType" "weakref"
+initialize tracebackT : Value ← newT "traceback"
+initialize frameT : Value ← newT "frame"
+initialize codeT : Value ← newT "code"
 
-/-- Exception class name, base name. -/
-def excTree : List (String × String) :=
-  [("Exception", "BaseException"), ("GeneratorExit", "BaseException"), ("KeyboardInterrupt", "BaseException"),
-   ("SystemExit", "BaseException"), ("BaseExceptionGroup", "BaseException"),
-   ("ArithmeticError", "Exception"), ("FloatingPointError", "ArithmeticError"),
-   ("OverflowError", "ArithmeticError"), ("ZeroDivisionError", "ArithmeticError"), ("AssertionError", "Exception"),
-   ("AttributeError", "Exception"), ("BufferError", "Exception"), ("EOFError", "Exception"),
-   ("ImportError", "Exception"), ("ModuleNotFoundError", "ImportError"), ("LookupError", "Exception"),
-   ("IndexError", "LookupError"), ("KeyError", "LookupError"), ("MemoryError", "Exception"),
-   ("NameError", "Exception"), ("UnboundLocalError", "NameError"), ("OSError", "Exception"),
-   ("BlockingIOError", "OSError"), ("ChildProcessError", "OSError"), ("ConnectionError", "OSError"),
-   ("BrokenPipeError", "ConnectionError"), ("ConnectionAbortedError", "ConnectionError"),
-   ("ConnectionRefusedError", "ConnectionError"), ("ConnectionResetError", "ConnectionError"),
-   ("FileExistsError", "OSError"), ("FileNotFoundError", "OSError"), ("InterruptedError", "OSError"),
-   ("IsADirectoryError", "OSError"), ("NotADirectoryError", "OSError"), ("PermissionError", "OSError"),
-   ("ProcessLookupError", "OSError"), ("TimeoutError", "OSError"), ("ReferenceError", "Exception"),
-   ("RuntimeError", "Exception"), ("NotImplementedError", "RuntimeError"), ("RecursionError", "RuntimeError"),
-   ("StopAsyncIteration", "Exception"), ("StopIteration", "Exception"), ("SyntaxError", "Exception"),
-   ("IndentationError", "SyntaxError"), ("SystemError", "Exception"), ("TypeError", "Exception"),
-   ("ValueError", "Exception"), ("UnicodeError", "ValueError"), ("UnicodeDecodeError", "UnicodeError"),
-   ("UnicodeEncodeError", "UnicodeError"), ("Warning", "Exception"), ("DeprecationWarning", "Warning"),
-   ("RuntimeWarning", "Warning"), ("UserWarning", "Warning"), ("FutureWarning", "Warning"),
-   ("ResourceWarning", "Warning"), ("PendingDeprecationWarning", "Warning"), ("SyntaxWarning", "Warning"),
-   ("ImportWarning", "Warning"), ("UnicodeWarning", "Warning"), ("BytesWarning", "Warning")]
+/-- Types of native iterators, by name. -/
+initialize iterTypes : Std.HashMap String Value ← do
+  let mut m : Std.HashMap String Value := {}
+  for n in ["map", "filter", "zip", "enumerate", "reversed", "list_iterator", "list_reverseiterator", "tuple_iterator", "str_iterator",
+      "str_ascii_iterator", "range_iterator", "longrange_iterator", "dict_keyiterator", "dict_valueiterator", "dict_itemiterator",
+      "dict_reversekeyiterator", "dict_reversevalueiterator", "dict_reverseitemiterator", "set_iterator", "bytes_iterator", "bytearray_iterator",
+      "memory_iterator", "callable_iterator", "iterator", "coroutine_wrapper", "async_generator_asend", "async_generator_athrow", "anext_awaitable",
+      "positions_iterator", "line_iterator"] do
+    m := m.insert n (← newT n)
+  return m
+def iterT (k : String) : Value := iterTypes[k]?.getD objectT
+initialize mapT : Value ← pure (iterT "map")
+initialize filterT : Value ← pure (iterT "filter")
+initialize zipT : Value ← pure (iterT "zip")
+initialize enumT : Value ← pure (iterT "enumerate")
+initialize reversedT : Value ← pure (iterT "reversed")
+initialize listIterT : Value ← pure (iterT "list_iterator")
 
-initialize tracebackT : Value ← mkType "traceback" (some objectT)
-initialize frameT : Value ← mkType "frame" (some objectT)
-initialize codeT : Value ← mkType "code" (some objectT)
-initialize baseExcT : Value ← mkType "BaseException" (some objectT)
+/-- Exception class name, base names. -/
+def excTree : List (String × List String) :=
+  let sub (b : String) (l : List String) := l.map fun n => (n, [b])
+  sub "BaseException" ["Exception", "GeneratorExit", "KeyboardInterrupt", "SystemExit", "BaseExceptionGroup"]
+  ++ [("ExceptionGroup", ["BaseExceptionGroup", "Exception"])]
+  ++ sub "Exception" ["ArithmeticError", "AssertionError", "AttributeError", "BufferError", "EOFError", "ImportError", "LookupError", "MemoryError",
+    "NameError", "OSError", "ReferenceError", "RuntimeError", "StopAsyncIteration", "StopIteration", "SyntaxError", "SystemError", "TypeError",
+    "ValueError", "Warning"]
+  ++ sub "ArithmeticError" ["FloatingPointError", "OverflowError", "ZeroDivisionError"]
+  ++ sub "ImportError" ["ModuleNotFoundError"] ++ sub "LookupError" ["IndexError", "KeyError"] ++ sub "NameError" ["UnboundLocalError"]
+  ++ sub "OSError" ["BlockingIOError", "ChildProcessError", "ConnectionError", "FileExistsError", "FileNotFoundError", "InterruptedError",
+    "IsADirectoryError", "NotADirectoryError", "PermissionError", "ProcessLookupError", "TimeoutError"]
+  ++ sub "ConnectionError" ["BrokenPipeError", "ConnectionAbortedError", "ConnectionRefusedError", "ConnectionResetError"]
+  ++ sub "RuntimeError" ["NotImplementedError", "RecursionError"] ++ sub "SyntaxError" ["IndentationError"] ++ sub "IndentationError" ["TabError"]
+  ++ sub "ValueError" ["UnicodeError"] ++ sub "UnicodeError" ["UnicodeDecodeError", "UnicodeEncodeError", "UnicodeTranslateError"]
+  ++ sub "Warning" ["BytesWarning", "DeprecationWarning", "EncodingWarning", "FutureWarning", "ImportWarning", "PendingDeprecationWarning",
+    "ResourceWarning", "RuntimeWarning", "SyntaxWarning", "UnicodeWarning", "UserWarning"]
+
+initialize baseExcT : Value ← newT "BaseException"
 initialize excTypes : Std.HashMap String Value ← do
+  if let .cls r := baseExcT then modCls r ({ · with hasDict := true })
   let mut m : Std.HashMap String Value := {}
   m := m.insert "BaseException" baseExcT
-  for (n, b) in excTree do m := m.insert n (← mkType n m[b]?)
+  for (n, bs) in excTree do m := m.insert n (← mkTypeB n (bs.toArray.filterMap (m[·]?)))
   return m
 
 def excT (name : String) : Value := excTypes[name]?.getD baseExcT
 
-def mkExc (cls : Value) (args : Array Value) : BaseIO Value := return .obj cls (← mkU Dict.empty) (.tuple args)
+/-- Instance attributes held in `ExcData.fields`, with their value when unset. -/
+def excFields : List (String × List String) :=
+  [("StopIteration", ["value"]), ("SystemExit", ["code"]), ("ImportError", ["msg", "name", "path", "name_from"]), ("NameError", ["name"]), ("AttributeError", ["name", "obj"]),
+   ("OSError", ["errno", "strerror", "filename", "filename2"]),
+   ("SyntaxError", ["msg", "filename", "lineno", "offset", "text", "end_lineno", "end_offset", "print_file_and_line"]),
+   ("UnicodeError", ["encoding", "object", "start", "end", "reason"]), ("BaseExceptionGroup", ["message", "exceptions"])]
+
+def errnoClass (n : Int) : String :=
+  match n with
+  | 11 | 114 | 115 => "BlockingIOError" | 10 => "ChildProcessError" | 32 | 108 => "BrokenPipeError" | 103 => "ConnectionAbortedError"
+  | 111 => "ConnectionRefusedError" | 104 => "ConnectionResetError" | 17 => "FileExistsError" | 2 => "FileNotFoundError" | 4 => "InterruptedError"
+  | 21 => "IsADirectoryError" | 20 => "NotADirectoryError" | 1 | 13 => "PermissionError" | 3 => "ProcessLookupError" | 110 => "TimeoutError"
+  | _ => "OSError"
+
+/-- Fields derived from the constructor's arguments. -/
+def excInitFields (kind : String) (a : Array Value) : Dict :=
+  let g (i : Nat) := a[i]?.getD .none
+  match kind with
+  | "StopIteration" => Dict.ofStrs [("value", g 0)]
+  | "SystemExit" => Dict.ofStrs [("code", if a.size > 1 then .tuple a else g 0)]
+  | "ImportError" => Dict.ofStrs (if a.size == 1 then [("msg", g 0)] else [])
+  | "OSError" => if 2 ≤ a.size && a.size ≤ 5 then
+      Dict.ofStrs ([("errno", g 0), ("strerror", g 1)] ++ (if a.size > 2 then [("filename", g 2)] else []) ++ (if a.size > 4 then [("filename2", g 4)] else []))
+    else .empty
+  | _ => .empty
+
+/-- Exception instance with explicit native attributes. -/
+def mkExcF (cls : Value) (args : Array Value) (fields : Dict) : BaseIO Value := do
+  return .obj cls (← newAttrs) (.exc (← mkU ({ args, fields } : ExcData)))
+/-- Instance of a built-in exception class. -/
+def mkExc (cls : Value) (args : Array Value) : BaseIO Value := do
+  let n ← match cls with | .cls r => return ← mkExcF cls args (excInitFields (← rdCls r).name args) | _ => pure ""
+  mkExcF cls args (excInitFields n args)
 
 def raise {α : Type} (cls msg : String) : M α := do throw (← mkExc (excT cls) #[.str msg])
 def typeError {α : Type} (m : String) : M α := raise "TypeError" m
@@ -150,11 +208,29 @@ def indexError {α : Type} (m : String) : M α := raise "IndexError" m
 def attrError {α : Type} (m : String) : M α := raise "AttributeError" m
 def keyError {α : Type} (k : Value) : M α := do throw (← mkExc (excT "KeyError") #[k])
 
+@[extern c inline "({ extern char* strerror(int); lean_mk_string(strerror((int)#1)); })"] private opaque strerrorPrim (n : UInt32) : BaseIO String
+@[noinline] def strerror (n : Nat) : BaseIO String := strerrorPrim n.toUInt32
+def osError {α : Type} (n : Nat) (file file2 : Value := .none) : M α := do
+  let args := #[Value.int n, .str (← strerror n)] ++ (if file matches .none then #[] else if file2 matches .none then #[file] else #[file, .none, file2])
+  let e ← mkExcF (excT (errnoClass n)) (args.extract 0 2) (excInitFields "OSError" args)
+  throw e
+
 /-- Run host I/O, turning failures into `OSError`. -/
 def io {α : Type} (x : IO α) : M α := fun s => match x.toBaseIO s with
   | .mk r s => match r with
     | .ok a => .ok a s
-    | .error e => (raise "OSError" (toString e) : M α) s
+    | .error e => (err e : M α) s
+where
+  err (e : IO.Error) : M α := do
+    let some f := (match e with
+      | .alreadyExists f c _ | .noFileOrDirectory f c _ | .invalidArgument f c _ | .permissionDenied f c _
+      | .resourceExhausted f c _ | .inappropriateType f c _ | .noSuchThing f c _ => some (c, (f : Option String))
+      | .interrupted f c _ => some (c, some f)
+      | .otherError c _ | .resourceBusy c _ | .resourceVanished c _ | .unsupportedOperation c _ | .hardwareFault c _ | .unsatisfiedConstraints c _
+      | .illegalOperation c _ | .protocolError c _ | .timeExpired c _ => some (c, none)
+      | _ => none) | raise "OSError" (toString e)
+    if f.1 == 0 then raise "OSError" (toString e)
+    osError f.1.toNat ((f.2.map Value.str).getD .none)
 
 def typeOf : Value → Value
   | .obj c _ _ => c
@@ -162,15 +238,20 @@ def typeOf : Value → Value
   | .list _ => listT | .tuple _ => tupleT | .dict _ => dictT | .set _ => setT | .fset _ => fsetT
   | .bytes _ => bytesT | .bytearray _ => bytearrayT | .mview _ => mviewT | .complex .. => complexT
   | .ellipsis => ellipsisT | .notImpl => notImplT | .slice .. => sliceT | .range .. => rangeT
-  | .func _ => funcT | .bi .. => biT | .meth .. => methT | .module _ => moduleT
+  | .func _ => funcT
+  | .bi _ k _ => if k == 0 then biT else if k == 1 then mdescT else if k == 2 then wdescT else cdescT
+  | .meth _ (.bi _ k _) => if k == 2 then mwrapT else biT
+  | .meth .. => methT | .module _ => moduleT
   | .prop .. => propT | .staticm _ => staticT | .classm _ => classmT | .super .. => superT
   | .gen k _ => if k == 0 then genT else if k == 1 then coroT else agenT
   | .dview k _ => if k == 0 then keysT else if k == 1 then valuesT else itemsT
-  | .iter k _ => match k with
-    | "map" => mapT | "filter" => filterT | "zip" => zipT | "enumerate" => enumT
-    | "reversed" => reversedT | "list_iterator" => listIterT | _ => iteratorT
+  | .iter k _ => iterT k
   | .cls _ => typeT
-  | .unbound | .dummy | .cell _ => objectT
+  | .desc m _ => if m then memberT else getsetT
+  | .mproxy _ => mproxyT
+  | .cell _ => cellT
+  | .weak _ => weakT
+  | .unbound | .dummy | .exc _ | .opq _ | .owned .. => objectT
 
 /-- `type(v)`, taking metaclasses into account. -/
 def typeOfM (v : Value) : BaseIO Value := do
@@ -205,6 +286,7 @@ where
       | _ => go mro h (i + 1)
     else return none
 
+def isCls (a b : Value) : Bool := match a, b with | .cls x, .cls y => x.addr == y.addr | _, _ => false
 def isSubclassRaw (a b : Value) : BaseIO Bool := do
   match a, b with
   | .cls x, .cls y =>
@@ -213,31 +295,48 @@ def isSubclassRaw (a b : Value) : BaseIO Bool := do
   | _, _ => return false
 
 def isExc (v : Value) (name : String) : BaseIO Bool := isSubclassRaw (typeOf v) (excT name)
-def isCls (a b : Value) : Bool := match a, b with | .cls x, .cls y => x.addr == y.addr | _, _ => false
 
+def excData? (v : Value) : BaseIO (Option ExcData) := do
+  match v.prim with | .exc r => some <$> rdExc r | _ => return none
 /-- Arguments of an exception instance. -/
-def excArgs (v : Value) : BaseIO (Array Value) := do
-  match v with
-  | .obj _ d p =>
-    match (← rdDict d).getStr? "args", p with
-    | some (.tuple a), _ => return a
-    | _, .tuple a => return a
-    | _, _ => return #[]
-  | _ => return #[]
+def excArgs (v : Value) : BaseIO (Array Value) := return ((← excData? v).map (·.args)).getD #[]
+/-- Native attribute of an exception. -/
+def excField (v : Value) (n : String) : BaseIO Value := return ((← excData? v).bind (·.fields.getStr? n)).getD .none
+def setExcField (e : Value) (n : String) (v : Value) : BaseIO Unit := do
+  if let .exc r := e.prim then modExc r fun d => { d with fields := d.fields.setStr n v }
 
-def fnV (name : String) (f : Fn) (binds : Bool := false) : BaseIO Value := return .bi name binds (← mkU f)
+def fnV (name : String) (f : Fn) (kind : Nat := 0) : BaseIO Value := return .bi name kind (← mkU ({ fn := f } : NFn))
 
-/-- Register a method on a built-in class. -/
-def reg (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
-  if let .cls r := c then modDict (← rdCls r).ns (·.setStr name (.bi name true (← mkU f)))
+/-- Is `f` the method `name` of `object`? -/
+def isObjectFn (f : Value) (name : String) : BaseIO Bool := do
+  match f with
+  | .bi n _ r => return n == name && (← rdFn r).owner.is objectT
+  | _ => return false
+
+/-- Names of methods that fill type slots. -/
+def slotNames : Std.HashSet String := Std.HashSet.ofList (["__repr__", "__str__", "__hash__", "__call__", "__getattribute__", "__setattr__", "__delattr__", "__lt__", "__le__",
+  "__eq__", "__ne__", "__gt__", "__ge__", "__iter__", "__next__", "__get__", "__set__", "__delete__", "__init__", "__del__", "__len__", "__getitem__",
+  "__setitem__", "__delitem__", "__contains__", "__bool__", "__neg__", "__pos__", "__abs__", "__invert__", "__int__", "__float__", "__index__",
+  "__await__", "__aiter__", "__anext__", "__buffer__", "__release_buffer__"]
+  ++ ["add", "sub", "mul", "matmul", "truediv", "mod", "pow", "lshift", "rshift", "or", "xor", "and", "floordiv", "divmod"].flatMap fun n =>
+    [s!"__{n}__", s!"__r{n}__", s!"__i{n}__"])
+
 def regV (c : Value) (name : String) (v : Value) : BaseIO Unit := do
   if let .cls r := c then modDict (← rdCls r).ns (·.setStr name v)
-/-- Read-only property on a built-in class. -/
-def regGet (c : Value) (name : String) (f : Value → M Value) : BaseIO Unit := do
-  regV c name (.prop (← fnV name fun a _ => f a[0]!) .none .none)
-def regStatic (c : Value) (name : String) (f : Fn) : BaseIO Unit := do regV c name (.staticm (← fnV name f))
-def regClass (c : Value) (name : String) (f : Fn) : BaseIO Unit := do regV c name (.classm (← fnV name f))
-def builtin (name : String) (f : Fn) : BaseIO Unit := do modDict builtinsD (·.setStr name (← fnV name f))
+/-- Register a method on a built-in class. -/
+def reg (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
+  regV c name (.bi name (if slotNames.contains name then 2 else 1) (← mkU ({ fn := f, owner := c } : NFn)))
+/-- Computed attribute of a built-in class. -/
+def regGet (c : Value) (name : String) (get : Value → M Value) (set : Option (Value → Value → M Unit) := none) (member : Bool := false) : BaseIO Unit := do
+  regV c name (.desc member (← mkU ({ name, owner := c, get, set } : DescData)))
+def regStatic (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
+  let b := Value.bi name 0 (← mkU ({ fn := f, owner := c } : NFn))
+  -- `__new__` is found as a plain function
+  if name == "__new__" then regV c name b else regV c name (← mkObj staticT (.staticm (← mkU b)))
+def regClass (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
+  regV c name (.bi name 3 (← mkU ({ fn := f, owner := c } : NFn)))
+def builtin (name : String) (f : Fn) : BaseIO Unit := do
+  modDict builtinsD (·.setStr name (.bi name 0 (← mkU ({ fn := f, owner := .str "builtins" } : NFn))))
 
 /-- Call-site helpers for native functions. -/
 def arity (name : String) (a : Array Value) (lo hi : Nat) : M Unit := do
@@ -256,9 +355,17 @@ initialize callHook : Cell CallFn ← mkCell fun _ _ _ => pure .none
 def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
   match f with
   | .func r => (← funcHook.get) r args kw
-  | .bi _ _ r => (← (r.ref Fn).get) args kw
+  | .bi _ 0 r => (← rdFn r).fn args kw
+  | .bi _ 1 r | .bi _ 2 r =>
+    let nf ← rdFn r
+    let name := match f with | .bi n _ _ => n | _ => ""
+    if h : 0 < args.size then
+      if !isCls (typeOf args[0]) nf.owner && !(← isSubclassRaw (typeOf args[0]) nf.owner) then
+        typeError s!"descriptor '{name}' for '{← clsName nf.owner}' objects doesn't apply to a '{← typeName args[0]}' object"
+      nf.fn args kw
+    else typeError s!"unbound method {← clsName nf.owner}.{name}() needs an argument"
   | .meth s (.func r) => (← funcHook.get) r (#[s] ++ args) kw
-  | .meth s (.bi _ _ r) => (← (r.ref Fn).get) (#[s] ++ args) kw
+  | .meth s (.bi _ _ r) => (← rdFn r).fn (#[s] ++ args) kw
   | _ => (← callHook.get) f args kw
 @[inline] def call (f : Value) (args : Array Value) : M Value := callKw f args #[]
 
@@ -267,21 +374,31 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
 -- ============================================================
 
 def noAttr {α : Type} (v : Value) (name : String) : M α := do
-  match v with
-  | .cls r => attrError s!"type object '{(← rdCls r).name}' has no attribute '{name}'"
-  | .module r => match (← rdDict r).getStr? "__name__" with
-    | some (.str n) => attrError s!"module '{n}' has no attribute '{name}'"
-    | _ => attrError s!"module has no attribute '{name}'"
-  | _ => attrError s!"'{← typeName v}' object has no attribute '{name}'"
+  let m ← match v with
+    | .cls r => pure s!"type object '{(← rdCls r).name}' has no attribute '{name}'"
+    | .module r => match (← rdDict r).getStr? "__name__" with
+      | some (.str n) => pure s!"module '{n}' has no attribute '{name}'"
+      | _ => pure s!"module has no attribute '{name}'"
+    | _ => pure s!"'{← typeName v}' object has no attribute '{name}'"
+  throw (← mkExcF (excT "AttributeError") #[.str m] (Dict.ofStrs [("name", .str name), ("obj", v)]))
+
+/-- Are `property`, `staticmethod`… behaving as built in for this class? -/
+def exactly (c t : Value) : Bool := isCls c t
 
 /-- Bind a class attribute found through instance `v` of class `c`. -/
 def bind (attr v c : Value) : M Value := do
   match attr with
-  | .func _ | .bi _ true _ => return .meth v attr
-  | .staticm f => return f
-  | .classm f => return .meth c f
-  | .prop g _ _ => if g matches .none then attrError "property has no getter" else call g #[v]
-  | .obj ac _ _ => match ← lookupMro ac "__get__" with
+  | .func _ | .bi _ 1 _ | .bi _ 2 _ => return .meth v attr
+  | .bi _ 3 _ => return .meth c attr
+  | .desc _ r => (← (r.ref DescData).get).get v
+  | .obj ac _ p =>
+    if exactly ac propT then
+      if let .prop r := p then
+        let pd ← (r.ref PropData).get
+        if !(pd.get matches .none) then return ← call pd.get #[v]
+    else if exactly ac staticT then
+      if let .staticm r := p then return ← (r.ref Value).get
+    match ← lookupMro ac "__get__" with
     | some g => call g #[attr, v, c]
     | none => return attr
   | _ => return attr
@@ -289,193 +406,113 @@ def bind (attr v c : Value) : M Value := do
 /-- Data descriptors take precedence over instance attributes. -/
 def isDataDescr (attr : Value) : BaseIO Bool := do
   match attr with
-  | .prop .. => return true
-  | .obj c _ _ => return (← lookupMro c "__set__").isSome
+  | .desc .. => return true
+  | .obj c _ _ => return exactly c propT || (← lookupMro c "__set__").isSome || (← lookupMro c "__delete__").isSome
   | _ => return false
 
-def funcAttr (r : U) (name : String) : M (Option Value) := do
-  let fd ← (r.ref FuncData).get
-  if let some v := (← rdDict fd.attrs).getStr? name then return some v
-  let i := fd.code.info
-  match name with
-  | "__name__" => return some (.str i.name)
-  | "__qualname__" => return some (.str i.qual)
-  | "__doc__" => return some ((i.doc.map .str).getD .none)
-  | "__module__" => return (← rdDict fd.globals).getStr? "__name__"
-  | "__dict__" => return some (.dict fd.attrs)
-  | "__globals__" => return some (.dict fd.globals)
-  | "__defaults__" => return some (if fd.defaults.isEmpty then .none else .tuple fd.defaults)
-  | "__kwdefaults__" => do
-    let names := i.params.extract i.npos (i.npos + i.nkw)
-    let d := (names.zip fd.kwDefaults).foldl (fun d (n, v) => match v with | some v => d.setStr n v | none => d) Dict.empty
-    if d.live == 0 then return some .none
-    return some (← mkDict d)
-  | "__closure__" => return some .none
-  | "__annotations__" => match fd.ann with
-    | none => return some (← mkDict .empty)
-    | some c => return some (← (← annHook.get) c fd.globals fd.ns fd.caps)
-  | "__code__" => do
-    let o := Dict.ofStrs [("co_name", .str i.name), ("co_varnames", .tuple (i.slotNames.map .str)),
-      ("co_argcount", .int i.npos), ("co_kwonlyargcount", .int i.nkw), ("co_posonlyargcount", .int i.nposonly),
-      ("co_filename", .str i.file), ("co_firstlineno", .int i.line),
-      ("co_flags", .int ((if i.hasVar then 4 else 0) + (if i.hasKw then 8 else 0) + (match i.kind with
-        | .plain => 0 | .gen => 32 | .coro => 128 | .agen => 512)))]
-    return some (.obj objectT (← mkU o) .unbound)
+/-- The dict of attributes of an object, if it has one. -/
+def dictOf? (v : Value) : BaseIO (Option U) := do
+  match v with
+  | .obj (.cls r) d _ => return if (← rdCls r).hasDict then some d else none
+  | .func r => return some (← rdFunc r).attrs
+  | .module d => return some d
+  | .obj _ d _ => return some d
   | _ => return none
 
-/-- Attributes every object has, looked up last. -/
-def commonAttr (v : Value) (name : String) : M (Option Value) := do
-  match name with
-  | "__class__" => return some (← typeOfM v)
-  | "__doc__" => return some .none
-  | "__dict__" => match v with
-    | .obj _ d _ | .module d => return some (.dict d)
-    | _ => return none
-  | "args" => if ← isSubclassRaw (typeOf v) baseExcT then return some (.tuple (← excArgs v)) else return none
-  | "__cause__" | "__context__" | "__traceback__" =>
-    if ← isSubclassRaw (typeOf v) baseExcT then return some .none else return none
-  | "__suppress_context__" => return some (.bool false)
-  | _ => return none
-
-/-- `commonAttr`, then the attributes of the type. -/
-def typeAttr (v : Value) (name : String) : M (Option Value) := do
-  if let some x ← commonAttr v name then return some x
-  match ← lookupMro (typeOf v) name with
-  | some a => return some (← bind a v (typeOf v))
-  | none => return none
-
-partial def clsAttr (r : U) (name : String) : M (Option Value) := do
-  let cd ← rdCls r
+def clsAttr (r : U) (name : String) : M (Option Value) := do
   let self := Value.cls r
   let mt ← typeOfM self
   let ma ← lookupMro mt name
   if let some m := ma then
     if ← isDataDescr m then return some (← bind m self mt)
-  if name == "__name__" then return some (.str cd.name)
   if let some a ← lookupMro self name then
     match a with
-    | .staticm f => return some f
-    | .classm f => match f with
-      | .prop .. => return some (← bind f self self)
-      | _ => return some (.meth self f)
-    | .obj ac _ _ => match ← lookupMro ac "__get__" with
-      | some g => if name != "__annotate__" then return some (← call g #[a, .none, self])
+    | .bi _ 3 _ => return some (.meth self a)
+    | .obj ac _ p =>
+      if exactly ac staticT then
+        if let .staticm r := p then return some (← (r.ref Value).get)
+      match ← lookupMro ac "__get__" with
+      | some g => return some (← call g #[a, .none, self])
       | none => return some a
-    | _ => if !(name == "__doc__" || name == "__module__" || name == "__qualname__") then return some a
-  match name with
-  | "__qualname__" => return some (((← rdDict cd.ns).getStr? name).getD (.str cd.name))
-  | "__module__" => return some (((← rdDict cd.ns).getStr? name).getD (.str "builtins"))
-  | "__doc__" => return some (((← rdDict cd.ns).getStr? name).getD .none)
-  | "__mro__" => return some (.tuple cd.mro)
-  | "__bases__" => return some (.tuple cd.bases)
-  | "__base__" => return some (cd.bases[0]?.getD .none)
-  | "__dict__" => return some (.dict cd.ns)
-  | "__class__" => return some mt
-  | "__annotations__" => match (← rdDict cd.ns).getStr? "__annotate__" with
-    | some f => return some (← call f #[])
-    | none => return some (← mkDict .empty)
-  | "__type_params__" => return some (.tuple #[])
-  | _ =>
-    if let some m := ma then return some (← bind m self mt)
-    if let some g ← lookupMro mt "__getattr__" then return some (← call g #[self, .str name])
-    return none
+    | _ => return some a
+  if let some m := ma then return some (← bind m self mt)
+  return none
 
-/-- Default instance lookup, without `__getattr__`. -/
+/-- Default lookup on any object, without `__getattr__`. -/
 def objAttr (v : Value) (name : String) : M (Option Value) := do
   match v with
-  | .obj c d _ =>
+  | .cls r => clsAttr r name
+  | _ =>
+    let c := typeOf v
     let ca ← lookupMro c name
     if let some a := ca then
       if ← isDataDescr a then return some (← bind a v c)
-    if let some x := (← rdDict d).getStr? name then return some x
-    if let some a := ca then return some (← bind a v c)
-    commonAttr v name
-  | _ => return none
+    if let some d ← dictOf? v then
+      if let some x := (← rdDict d).getStr? name then return some x
+    match ca with
+    | some a => return some (← bind a v c)
+    | none => return none
 
-partial def superAttr (c self : Value) (name : String) : M (Option Value) := do
-  let isC := match self with | .cls _ => true | _ => false
+def superAttr (c self : Value) (name : String) : M (Option Value) := do
+  if name == "__class__" then return some superT
   -- inside a metaclass, `self` is a class used as an instance
-  let asInst ← if isC then isSubclassRaw (← typeOfM self) c else pure false
-  let start ← if isC && !asInst then pure self else typeOfM self
+  let isC := self matches .cls _
+  let asCls ← if isC then isSubclassRaw self c else pure false
+  let start ← if asCls then pure self else typeOfM self
   let .cls r := start | return none
   let mro := (← rdCls r).mro
   let rest := mro.toList.dropWhile (fun k => !isCls k c) |>.drop 1
   for k in rest do
     if let .cls kr := k then
       if let some a := (← rdDict (← rdCls kr).ns).getStr? name then
-        if isC && !asInst then
+        if asCls then
           return ← match a with
-            | .staticm f => return some f
-            | .classm f => return some (.meth self f)
+            | .bi _ 3 _ => return some (.meth self a)
+            | .obj ac _ _ => match ← lookupMro ac "__get__" with
+              | some g => return some (← call g #[a, .none, self])
+              | none => return some a
             | a => return some a
         else return some (← bind a self start)
-  if name == "__class__" then return some superT
   return none
 
 def getattr? (v : Value) (name : String) : M (Option Value) := do
   match v with
-  | .obj c _ _ =>
+  | .super c s =>
+    if !(s matches .none) then
+      if let some x ← superAttr c s name then return some x
+    objAttr v name
+  | .module r =>
+    let d ← rdDict r
+    if let some x := d.getStr? name then if name != "__dict__" && name != "__class__" then return some x
+    if let some x ← objAttr v name then return some x
+    if let some g := d.getStr? "__getattr__" then return some (← call g #[.str name])
+    return none
+  | .meth _ f =>
+    if let some x ← objAttr v name then return some x
+    match f with
+    | .func _ | .bi .. => objAttr f name
+    | _ => return none
+  | _ =>
+    let c ← typeOfM v
     let .cls cr := c | return none
-    if (← rdCls cr).hasGetattribute then
-      if let some g ← lookupMro c "__getattribute__" then
-        try return some (← call g #[v, .str name])
-        catch e =>
-          if !(← isExc e "AttributeError") then throw e
-          match ← lookupMro c "__getattr__" with
-          | some g => forgetTb; return some (← call g #[v, .str name])
-          | none => throw e
-    let r ← try objAttr v name
+    let cd ← rdCls cr
+    if cd.builtin then objAttr v name else
+    let getter : M (Option Value) := do
+      if cd.hasGetattribute then
+        if let some g ← lookupMro c "__getattribute__" then return some (← call (← bind g v c) #[.str name])
+      objAttr v name
+    let r ← try getter
       catch e =>
-        -- a property raising AttributeError falls back to `__getattr__`
-        if (← isExc e "AttributeError") && (← lookupMro c "__getattr__").isSome then forgetTb; pure none else throw e
+        if (← isExc e "AttributeError") then
+          match ← lookupMro c "__getattr__" with
+          | some g => return some (← call (← bind g v c) #[.str name])
+          | none => throw e
+        else throw e
     match r with
     | some x => return some x
     | none => match ← lookupMro c "__getattr__" with
-      | some g => return some (← call g #[v, .str name])
+      | some g => return some (← call (← bind g v c) #[.str name])
       | none => return none
-  | .cls r => clsAttr r name
-  | .module r =>
-    let d ← rdDict r
-    if let some x := d.getStr? name then return some x
-    if let some g := d.getStr? "__getattr__" then return some (← call g #[.str name])
-    commonAttr v name
-  | .func r =>
-    if let some x ← funcAttr r name then return some x
-    typeAttr v name
-  | .super c s => superAttr c s name
-  | .meth s f => match name with
-    | "__self__" => return some s
-    | "__func__" => return some f
-    | _ => match f with
-      | .func r => do
-        if let some x ← funcAttr r name then return some x
-        typeAttr v name
-      | .bi n _ _ => if name == "__name__" || name == "__qualname__" then return some (.str n) else typeAttr v name
-      | _ => typeAttr v name
-  | .bi n _ _ => match name with
-    | "__name__" | "__qualname__" => return some (.str n)
-    | "__module__" => return some (.str "builtins")
-    | "__self__" => return none
-    | _ => typeAttr v name
-  | .prop g s d => match name with
-    | "fget" => return some g
-    | "fset" => return some s
-    | "fdel" => return some d
-    | "__doc__" => match g with | .func r => funcAttr r name | _ => return some .none
-    | "getter" => return some (.meth v (← fnV name fun a _ => return .prop a[1]! s d))
-    | "setter" => return some (.meth v (← fnV name fun a _ => return .prop g a[1]! d))
-    | "deleter" => return some (.meth v (← fnV name fun a _ => return .prop g s a[1]!))
-    | "__isabstractmethod__" => match g with | .func r => funcAttr r name | _ => return none
-    | _ => typeAttr v name
-  | .staticm f | .classm f => match name with
-    | "__func__" | "__wrapped__" => return some f
-    | "__isabstractmethod__" | "__name__" | "__doc__" => match f with | .func r => funcAttr r name | _ => return none
-    | _ => typeAttr v name
-  | _ =>
-    let c := typeOf v
-    match ← lookupMro c name with
-    | some a => return some (← bind a v c)
-    | none => commonAttr v name
 
 def getattr (v : Value) (name : String) : M Value := do
   match ← getattr? v name with
@@ -485,123 +522,284 @@ def getattr (v : Value) (name : String) : M Value := do
 /-- Attribute or `none`, also swallowing AttributeError raised on the way. -/
 def tryAttr (v : Value) (name : String) : M (Option Value) := do
   try getattr? v name
-  catch e => if ← isExc e "AttributeError" then forgetTb; return none else throw e
+  catch e => if ← isExc e "AttributeError" then return none else throw e
 
 /-- Look up a special method on the type; result still needs `self` as first argument. -/
 def special (v : Value) (name : String) : M (Option Value) := do
-  match ← lookupMro (← typeOfM v) name with
-  | some (.staticm f) => return some (← fnV name fun a kw => callKw f (a.extract 1 a.size) kw)
-  | some (.classm f) => do
-    let c ← typeOfM v
-    return some (← fnV name fun a kw => callKw f (#[c] ++ a.extract 1 a.size) kw)
+  let c ← typeOfM v
+  match ← lookupMro c name with
   | some .none => return none
-  | some o@(.obj ..) => do
-    let b ← bind o v (typeOf v)
+  | some o@(.obj ..) | some o@(.desc ..) | some o@(.bi _ 3 _) => do
+    let b ← bind o v c
     return some (← fnV name fun a kw => callKw b (a.extract 1 a.size) kw)
-  | r => return r
+  | some f@(.func _) | some f@(.bi _ 1 _) | some f@(.bi _ 2 _) => return some f
+  | some f => return some (← fnV name fun a kw => callKw f (a.extract 1 a.size) kw)
+  | none => return none
+
+/-- Is a special method explicitly disabled with `None`? -/
+def isNoneSlot (v : Value) (name : String) : BaseIO Bool := do
+  return (← lookupMro (← typeOfM v) name) matches some .none
 
 /-- Call `v.name(args)`, avoiding the bound-method object when possible. -/
 def callMeth (v : Value) (name : String) (args : Array Value) (kw : Kw := #[]) : M Value := do
   match v with
   | .obj c d _ =>
     let .cls cr := c | typeError "bad object"
-    if !(← rdCls cr).hasGetattribute then
+    let cd ← rdCls cr
+    if !cd.hasGetattribute then
       if let some a ← lookupMro c name then
         match a with
-        | .func _ | .bi _ true _ =>
-          if (← rdDict d).live == 0 || ((← rdDict d).getStr? name).isNone then
+        | .func _ | .bi _ 1 _ | .bi _ 2 _ =>
+          if !cd.hasDict || (← rdDict d).live == 0 || ((← rdDict d).getStr? name).isNone then
             return ← callKw a (#[v] ++ args) kw
         | _ => pure ()
     callKw (← getattr v name) args kw
-  | .cls _ | .module _ | .func _ | .super .. | .meth .. | .prop .. | .staticm _ | .classm _ | .bi .. =>
+  | .cls _ | .module _ | .func _ | .super .. =>
     callKw (← getattr v name) args kw
   | _ => match ← lookupMro (typeOf v) name with
-    | some a@(.bi _ true _) => callKw a (#[v] ++ args) kw
+    | some (.bi _ 1 r) => (← rdFn r).fn (#[v] ++ args) kw
     | _ => callKw (← getattr v name) args kw
 
 def objSetattr (v : Value) (name : String) (x : Value) : M Unit := do
-  match v with
-  | .obj c d _ =>
-    match ← lookupMro c name with
-    | some (.prop _ s _) =>
-      if s matches .none then attrError s!"property '{name}' of '{← clsName c}' object has no setter"
-      discard <| call s #[v, x]
-      return
-    | some a@(.obj ac _ _) =>
-      if let some s ← lookupMro ac "__set__" then
-        discard <| call s #[a, v, x]
-        return
-    | _ => pure ()
-    if let .cls cr := c then
-      if let some ss := (← rdCls cr).slots then
-        if !ss.contains name && !ss.contains "__dict__" then
-          attrError s!"'{← clsName c}' object has no attribute '{name}'"
-    modDict d (·.setStr name x)
-  | _ => attrError s!"'{← typeName v}' object has no attribute '{name}'"
-
-def setattr (v : Value) (name : String) (x : Value) : M Unit := do
-  match v with
-  | .obj c _ _ =>
-    if let .cls cr := c then
-      if (← rdCls cr).hasSetattr then
-        if let some s ← lookupMro c "__setattr__" then
-          discard <| call s #[v, .str name, x]
-          return
-    objSetattr v name x
-  | .cls r =>
-    let cd ← rdCls r
-    if cd.builtin then typeError s!"cannot set '{name}' attribute of immutable type '{cd.name}'"
-    if let some m ← lookupMro (← typeOfM v) "__setattr__" then
-      if m matches .func _ then
-        discard <| call m #[v, .str name, x]
-        return
-    match ← lookupMro (← typeOfM v) name with
-    | some (.prop _ s@(.func _) _) => discard <| call s #[v, x]
-    | _ =>
-    modDict cd.ns (·.setStr name x)
-    match name with
-    | "__setattr__" => (r.ref ClassData).modify ({ · with hasSetattr := true })
-    | "__getattribute__" => (r.ref ClassData).modify ({ · with hasGetattribute := true })
-    | "__name__" => if let .str s := x then (r.ref ClassData).modify ({ · with name := s })
-    | _ => pure ()
-  | .module d => modDict d (·.setStr name x)
-  | .func r => match name, x with
-    | "__defaults__", .tuple a => (r.ref FuncData).modify ({ · with defaults := a })
-    | _, _ => modDict (← (r.ref FuncData).get).attrs (·.setStr name x)
-  | .staticm f | .classm f => match f with
-    | .func r => modDict (← (r.ref FuncData).get).attrs (·.setStr name x)
-    | _ => pure ()
-  | _ => attrError s!"'{← typeName v}' object has no attribute '{name}'"
+  let c ← typeOfM v
+  let ca ← lookupMro c name
+  match ca with
+  | some a@(.desc ..) => setD a c x
+  | some a@(.obj ac _ p) =>
+    if exactly ac propT then
+      if let .prop r := p then
+        let pd ← (r.ref PropData).get
+        if !(pd.set matches .none) then discard <| call pd.set #[v, x]; return
+    match ← lookupMro ac "__set__" with
+    | some s => discard <| call s #[a, v, x]
+    | none => if (← lookupMro ac "__delete__").isSome then attrError "__set__" else plain c ca
+  | _ => plain c ca
+where
+  setD (a c x : Value) : M Unit := do
+    let .desc m r := a | return
+    let dd ← (r.ref DescData).get
+    match dd.set with
+    | some s => s v x
+    | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← clsName c}' objects is not writable"
+  plain (c : Value) (ca : Option Value) : M Unit := do
+    match ← dictOf? v with
+    | some d => modDict d (·.setStr name x)
+    | none =>
+      let cn ← clsName c
+      let m := if ca.isSome then s!"'{cn}' object attribute '{name}' is read-only" else s!"'{cn}' object has no attribute '{name}'"
+      throw (← mkExcF (excT "AttributeError") #[.str m] (Dict.ofStrs [("name", .str name), ("obj", v)]))
 
 def objDelattr (v : Value) (name : String) : M Unit := do
-  match v with
-  | .obj c d _ =>
-    match ← lookupMro c name with
-    | some (.prop _ _ s) =>
-      if s matches .none then attrError s!"property '{name}' of '{← clsName c}' object has no deleter"
-      discard <| call s #[v]
-      return
-    | some a@(.obj ac _ _) =>
-      if let some s ← lookupMro ac "__delete__" then
-        discard <| call s #[a, v]
-        return
-    | _ => pure ()
+  let c ← typeOfM v
+  match ← lookupMro c name with
+  | some (.desc m r) =>
+    match (← (r.ref DescData).get).set with
+    | some s => s v .unbound
+    | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← clsName c}' objects is not writable"
+  | some a@(.obj ac _ _) => match ← lookupMro ac "__delete__" with
+    | some s => discard <| call s #[a, v]
+    | none => if (← lookupMro ac "__set__").isSome then attrError "__delete__" else plain
+  | _ => plain
+where
+  plain : M Unit := do
+    let some d ← dictOf? v | noAttr v name
     if ((← rdDict d).getStr? name).isNone then noAttr v name
     modDict d (·.eraseStr name)
-  | _ => noAttr v name
 
-def delattr (v : Value) (name : String) : M Unit := do
+/-- Bring the cached flags of a class and its subclasses up to date after a change to `name`. -/
+partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := do
+  if isSet then
+    let f : Option (ClassData → ClassData) := match name with
+      | "__setattr__" | "__delattr__" => some ({ · with hasSetattr := true })
+      | "__getattribute__" => some ({ · with hasGetattribute := true })
+      | "__del__" => some ({ · with hasDel := true })
+      | _ => none
+    if let some f := f then go f r
+where
+  go (f : ClassData → ClassData) (r : U) : BaseIO Unit := do
+    modCls r f
+    for (a, _) in (← rdCls r).subs do go f (← revive a)
+
+def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
+  let q := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
+  typeError s!"cannot set '{name}' attribute of immutable type '{q}{cd.name}'"
+
+/-- `type.__setattr__`; `unbound` deletes. -/
+def clsSetattr (r : U) (name : String) (x : Value) : M Unit := do
+  let v := Value.cls r
+  let cd ← rdCls r
+  if cd.builtin then immutable cd name
+  let mt ← typeOfM v
+  match ← lookupMro mt name with
+  | some a@(.desc _ dr) =>
+    match (← (dr.ref DescData).get).set with
+    | some s => s v x
+    | none => attrError s!"attribute '{name}' of 'type' objects is not writable"
+    let _ := a
+    return
+  | some a@(.obj ac _ _) =>
+    match ← lookupMro ac (if x matches .unbound then "__delete__" else "__set__") with
+    | some s => discard <| call s (if x matches .unbound then #[a, v] else #[a, v, x]); return
+    | none => pure ()
+  | _ => pure ()
+  if x matches .unbound then
+    if ((← rdDict cd.ns).getStr? name).isNone then noAttr v name
+    modDict cd.ns (·.eraseStr name)
+  else modDict cd.ns (·.setStr name x)
+  refreshCls r name !(x matches .unbound)
+
+/-- Default attribute assignment, or deletion when `x` is `unbound`. -/
+def genericSet (v : Value) (name : String) (x : Value) : M Unit := do
   match v with
-  | .obj c _ _ => match ← lookupMro c "__delattr__" with
-    | some f@(.func _) => discard <| call f #[v, .str name]
-    | _ => objDelattr v name
-  | .cls r =>
-    let ns := (← rdCls r).ns
-    if ((← rdDict ns).getStr? name).isNone then noAttr v name
-    modDict ns (·.eraseStr name)
-  | .module d => modDict d (·.eraseStr name)
-  | .func r => modDict (← (r.ref FuncData).get).attrs (·.eraseStr name)
-  | _ => noAttr v name
+  | .cls r => clsSetattr r name x
+  | _ => if x matches .unbound then objDelattr v name else objSetattr v name x
+
+def setattr (v : Value) (name : String) (x : Value) : M Unit := do
+  let c ← typeOfM v
+  if let .cls cr := c then
+    if (← rdCls cr).hasSetattr then
+      let m := if x matches .unbound then "__delattr__" else "__setattr__"
+      match ← lookupMro c m with
+      | some (.bi ..) | none => pure ()
+      | some s =>
+        discard <| call (← bind s v c) (if x matches .unbound then #[.str name] else #[.str name, x])
+        return
+  genericSet v name x
+@[inline] def delattr (v : Value) (name : String) : M Unit := setattr v name .unbound
+
+-- ============================================================
+-- Weak references and finalization
+-- ============================================================
+
+/-- Weak references by guard key. -/
+initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
+initialize nextKey : Cell USize ← mkCell 1
+
+/-- Guard of an object, created on first use. -/
+def guardKey (v : Value) : M USize := do
+  let fresh : BaseIO Guard := do mkGuard (← nextKey.modifyGet fun k => (k, k + 1))
+  let use (old : Option Guard) (put : Guard → BaseIO Unit) : BaseIO USize := do
+    match old with
+    | some g => return g.key
+    | none => let g ← fresh; put g; return g.key
+  match v with
+  | .obj (.cls c) d _ => if (← rdCls c).hasWeak then use (← rdDict d).guard fun g => modDict d ({ · with guard := some g }) else bad
+  | .module d => use (← rdDict d).guard fun g => modDict d ({ · with guard := some g })
+  | .cls r => use (← rdCls r).guard fun g => modCls r ({ · with guard := some g })
+  | .func r => use (← rdFunc r).guard fun g => (r.ref FuncData).modify ({ · with guard := some g })
+  | .set r | .fset r => use (← rdSet r).guard fun g => (r.ref PSet).modify ({ · with guard := some g })
+  | .gen _ r => use (← (r.ref GenState).get).guard fun g => (r.ref GenState).modify ({ · with guard := some g })
+  | .bi _ _ r => use (← rdFn r).guard fun g => (r.ref NFn).modify ({ · with guard := some g })
+  | .meth .. => return ← nextKey.modifyGet fun k => (k, k + 1)
+  | _ => bad
+where bad {α : Type} : M α := do typeError s!"cannot create weak reference to '{← typeName v}' object"
+
+/-- Describe `v` without keeping it alive. -/
+def weakOf (v : Value) : M WeakData := do
+  let key ← guardKey v
+  let mk (k : Nat) (u : U) : WeakData := { kind := k, addr := u.raw, alive := true, key }
+  match v with
+  | .obj c d (.owned g p) => return { mk 0 d with cls := c, prim := p, own := g.addr }
+  | .obj c d p => return { mk 0 d with cls := c, prim := p }
+  | .module r => return mk 1 r
+  | .cls r => return mk 2 r
+  | .func r => return mk 3 r
+  | .set r => return mk 4 r
+  | .fset r => return mk 5 r
+  | .gen k r => return mk (10 + k) r
+  | .bi n k r => return { mk (20 + k) r with cls := .str n }
+  | _ => return { alive := false, key }
+
+/-- The referenced object, or `none` if it is gone. -/
+def weakGet (w : WeakData) : BaseIO (Option Value) := do
+  if !w.alive || (← deadKeys.get).contains w.key then return none
+  -- being finalized
+  let dead ← deadObjs.get
+  if dead.size > 0 then
+    for d in dead do
+      if let .obj _ a _ ← (d.ref.ref Value).get then if a.raw == w.addr then return none
+  let u ← revive w.addr
+  match w.kind with
+  | 0 =>
+    if w.own == 0 then return some (.obj w.cls u w.prim)
+    return some (.obj w.cls u (.owned (← reviveGuard w.own) w.prim))
+  | 1 => return some (.module u)
+  | 2 => return some (.cls u)
+  | 3 => return some (.func u)
+  | 4 => return some (.set u)
+  | 5 => return some (.fset u)
+  | k =>
+    if k < 20 then return some (.gen (k - 10) u)
+    return some (.bi (match w.cls with | .str n => n | _ => "") (k - 20) u)
+
+/-- `sys.set_asyncgen_hooks`: first iteration and finalizer. -/
+initialize agenHooks : Cell (Value × Value) ← mkCell (.none, .none)
+/-- Report an exception that cannot be propagated (`sys.unraisablehook`). -/
+initialize unraisableHook : Cell (Value → String → Value → BaseIO Unit) ← mkCell fun _ _ _ => pure ()
+/-- Issue a warning: category, message, stack level. -/
+initialize warnHook : Cell (String → String → Nat → M Unit) ← mkCell fun _ _ _ => pure ()
+/-- Issue a warning about a source line: category, message, file, line. -/
+initialize warnAtHook : Cell (String → String → String → Nat → M Unit) ← mkCell fun _ _ _ _ => pure ()
+def issue (cat msg : String) (level : Nat := 1) : M Unit := do (← warnHook.get) cat msg level
+/-- Close a dropped generator, given the owner contents. -/
+initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
+
+/-- A trace function is installed and not running. -/
+initialize tracing : Cell Bool ← mkCell false
+
+/-- Deliver the consequences of objects released since the last call. -/
+partial def runPending : BaseIO Unit := do
+  let objs ← deadObjs.modifyGet fun a => (a, #[])
+  let keys ← deadKeys.modifyGet fun a => (a, #[])
+  attention.set (← tracing.get)
+  if objs.isEmpty && keys.isEmpty then return
+  let savedPos ← curPos.get
+  let savedDone ← tbDone.get
+  let protect (x : M Unit) (msg : String) (what : Value) : BaseIO Unit := do
+    match ← x.toBaseIO with
+    | .ok _ => pure ()
+    | .error e => (← unraisableHook.get) e msg what
+  for o in objs do
+    match ← (o.ref.ref Value).get with
+    | v@(.obj c d _) => do
+      if let some g := (← rdDict d).guard then
+        for w in (← weakTab.get)[g.key]?.getD #[] do (w.ref WeakData).modify ({ · with own := 0 })
+      if let some f := ← lookupMro c "__del__" then
+        protect (do discard <| call (← bind f v c) #[]) "Exception ignored in: " f
+    | v => protect ((← closeHook.get) v) "Exception ignored in: " v
+  for k in keys do
+    if let some ws := (← weakTab.get)[k]? then
+      weakTab.modify (·.erase k)
+      let mut cbs := #[]
+      let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
+      for w in ws, k in known do
+        -- references that only this table still knows are gone
+        if k then
+          let wd ← (w.ref WeakData).get
+          (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
+          if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, Value.obj wd.selfCls (← revive wd.self) (.weak w))
+      for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
+  curPos.set savedPos
+  tbDone.set savedDone
+  runPending
+@[inline] def pending : BaseIO Unit := do
+  if ← attention.get then runPending
+
+/-- `weakref.ref(v, callback)` as an instance of `cls`. -/
+def mkWeak (cls v callback : Value) (reuse : Bool) : M Value := do
+  let w ← weakOf v
+  if reuse && w.alive then
+    let ws := (← weakTab.get)[w.key]?.getD #[]
+    let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
+    for r in ws, k in known do
+      if k then
+        let d ← (r.ref WeakData).get
+        if d.callback matches .none then
+          if isCls d.selfCls cls then return .obj cls (← revive d.self) (.weak r)
+  let attrs ← newAttrs
+  let r ← mkU { w with callback := if w.alive then callback else .none, self := attrs.raw, selfCls := cls }
+  if w.alive then weakTab.modify fun t => t.insert w.key ((t[w.key]?.getD #[]).push r)
+  return .obj cls attrs (.weak r)
 
 -- ============================================================
 -- Class creation
@@ -613,11 +811,13 @@ partial def c3 (ls : List (List Value)) : M (List Value) := do
   if ls.isEmpty then return []
   let ok (h : Value) := ls.all fun l => !(l.tail!.any (isCls h ·))
   match ls.findSome? fun l => if ok l.head! then some l.head! else none with
-  | none => typeError "Cannot create a consistent method resolution order (MRO) for bases"
+  | none =>
+    let heads := ls.foldl (fun a l => if a.any (isCls l.head! ·) then a else a ++ [l.head!]) []
+    typeError s!"Cannot create a consistent method resolution order (MRO) for bases {", ".intercalate (← heads.mapM fun h => clsName h)}"
   | some h => return h :: (← c3 (ls.map fun l => if isCls l.head! h then l.tail! else l))
 
 def strsOf (v : Value) : BaseIO (Array String) := do
-  let a ← match v with
+  let a ← match v.prim with
     | .str s => return #[s]
     | .tuple a => pure a
     | .list r => rdList r
@@ -625,51 +825,177 @@ def strsOf (v : Value) : BaseIO (Array String) := do
     | _ => pure #[]
   return a.filterMap fun k => match k with | .str s => some s | _ => none
 
-/-- Every class created by programs, for `__subclasses__`. -/
-initialize allClasses : Cell (Array Value) ← mkCell #[]
+def mangleName (cls n : String) : String :=
+  let c := (cls.dropWhile (· == '_')).toString
+  if n.startsWith "__" && !n.endsWith "__" && !n.contains '.' && !c.isEmpty then "_" ++ c ++ n else n
+
+/-- Live direct subclasses. -/
+def subclassesOf (r : U) : BaseIO (Array Value) := do
+  let dead ← deadKeys.get
+  let mut out := #[]
+  for (a, k) in (← rdCls r).subs do
+    if k == 0 || !dead.contains k then out := out.push (.cls (← revive a))
+  return out
+
+/-- Class whose payload or slots an instance of `c` needs. -/
+def layoutOf (c : Value) : BaseIO Value := do
+  match c with | .cls r => return (← rdCls r).layout | _ => return .unbound
+
+/-- Descriptor of the `i`-th slot value. -/
+def mkMember (owner : Value) (name : String) (i : Nat) : BaseIO Value := do
+  let slot (v : Value) : M U := do
+    match v with
+    | .obj c d _ => if ← isSubclassRaw c owner then return d
+    | _ => pure ()
+    typeError s!"descriptor '{name}' for '{← clsName owner}' objects doesn't apply to a '{← typeName v}' object"
+  let get (v : Value) : M Value := do
+    match (← rdDict (← slot v)).slots[i]?.getD .unbound with
+    | .unbound => noAttr v name
+    | x => return x
+  let set (v x : Value) : M Unit := do
+    let d ← slot v
+    if x matches .unbound then
+      if (← rdDict d).slots[i]?.getD .unbound matches .unbound then noAttr v name
+    modDict d fun d => { d with slots := (if d.slots.size ≤ i then d.slots ++ Array.replicate (i + 1 - d.slots.size) .unbound else d.slots).set! i x }
+  return .desc true (← mkU ({ name, owner, get, set := some set } : DescData))
+
+/-- `__dict__` descriptor of classes whose instances have attributes. -/
+initialize dictDescr : Cell (Value → BaseIO Value × BaseIO Value) ← mkCell fun _ => (pure .none, pure .none)
 
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
   let mut mros := []
-  let mut flagG := false
-  let mut flagS := false
-  let mut slotted := true
-  let mut slotNames := #[]
-  for b in bases do
+  let mut cd : ClassData := { name, bases, mro := #[], ns, mcls := if isCls mcls typeT then .unbound else mcls, hasDict := false, hasWeak := false }
+  let mut layout := Value.unbound
+  for h : i in [0:bases.size] do
+    let b := bases[i]
     let .cls br := b | typeError "bases must be types"
     let bd ← rdCls br
-    if [boolT, noneT, funcT, rangeT, sliceT, genT].any (isCls b ·) then
-      typeError s!"type '{bd.name}' is not an acceptable base type"
+    if bd.final then typeError s!"type '{← qname bd}' is not an acceptable base type"
+    if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]
-    flagG := flagG || bd.hasGetattribute
-    flagS := flagS || bd.hasSetattr
-    match bd.slots with
-    | some s => slotNames := slotNames ++ s
-    | none => if !isCls b objectT then slotted := false
-  let mro ← c3 (mros ++ [bases.toList])
+    cd := { cd with hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
+                    hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
+    if layout matches .unbound then
+      layout := bd.layout
+      cd := { cd with nslots := bd.nslots }
+    else if ← isSubclassRaw bd.layout layout then
+      layout := bd.layout
+      cd := { cd with nslots := bd.nslots }
+    else if !(← isSubclassRaw layout bd.layout) then typeError "multiple bases have instance lay-out conflict"
   let d ← rdDict ns
-  let slots ← match d.getStr? "__slots__" with
-    | some s => do
-      let own ← (← strsOf s).mapM fun n =>
-        return if n.startsWith "__" && !n.endsWith "__" then "_" ++ (name.dropWhile (· == '_')).toString ++ n else n
-      pure (if slotted then some (slotNames ++ own) else none)
-    | none => pure none
-  if (d.getStr? "__eq__").isSome && (d.getStr? "__hash__").isNone then modDict ns (·.setStr "__hash__" .none)
+  let baseDict := cd.hasDict
+  let baseWeak := cd.hasWeak
+  let mut members := #[]
+  match d.getStr? "__slots__" with
+  | none => cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
+  | some s =>
+    let raw ← match s.prim with
+      | .str x => pure #[Value.str x]
+      | .tuple a => pure a
+      | .list r => rdList r
+      | .dict r => pure (← rdDict r).keys
+      | _ => match ← special s "__iter__" with
+        | some _ => match ← call tupleT #[s] with | .tuple a => pure a | _ => pure #[]
+        | none => typeError s!"'{← typeName s}' object is not iterable"
+    for n in raw do
+      let .str n := n.prim | typeError s!"__slots__ items must be strings, not '{← typeName n}'"
+      if n == "__dict__" then
+        if cd.hasDict then typeError "__dict__ slot disallowed: we already got one"
+        cd := { cd with hasDict := true }
+      else if n == "__weakref__" then
+        if cd.hasWeak then typeError "__weakref__ slot disallowed: we already got one"
+        cd := { cd with hasWeak := true }
+      else
+        if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName bases[0]!}'"
+        if !isIdent n then typeError "__slots__ must be identifiers"
+        let n := mangleName name n
+        if (d.getStr? n).isSome && n != "__qualname__" && n != "__classcell__" then valueError s!"'{n}' in __slots__ conflicts with class variable"
+        if !members.contains n then members := members.push n
   -- these are implicitly static / class methods
-  if let some f@(.func _) := d.getStr? "__new__" then modDict ns (·.setStr "__new__" (.staticm f))
+  if let some f@(.func _) := d.getStr? "__new__" then modDict ns (·.setStr "__new__" (← mkObj staticT (.staticm (← mkU f))))
   for n in ["__init_subclass__", "__class_getitem__"] do
-    if let some f@(.func _) := d.getStr? n then modDict ns (·.setStr n (.classm f))
-  let r ← mkU ({ name, bases, mro := #[], ns, mcls := if isCls mcls typeT then .unbound else mcls, slots
-                 hasGetattribute := flagG || (d.getStr? "__getattribute__").isSome
-                 hasSetattr := flagS || (d.getStr? "__setattr__").isSome } : ClassData)
+    if let some f@(.func _) := d.getStr? n then modDict ns (·.setStr n (← mkObj classmT (.classm (← mkU f))))
+  if (d.getStr? "__eq__").isSome && (d.getStr? "__hash__").isNone then modDict ns (·.setStr "__hash__" .none)
+  let classcell := d.getStr? "__classcell__"
+  if classcell.isSome then modDict ns (·.eraseStr "__classcell__")
+  let r ← mkU cd
   let c := Value.cls r
-  (r.ref ClassData).modify fun cd => { cd with mro := #[c] ++ mro.toArray }
+  match d.getStr? "__qualname__" with
+  | some q => match q.prim with
+    | .str _ => modDict ns (·.eraseStr "__qualname__"); modCls r fun cd => { cd with guard := cd.guard }
+                modDict ns (·.setStr "__qualname__" q)
+    | _ => typeError s!"type __qualname__ must be a str, not {← typeName q}"
+  | none => modDict ns (·.setStr "__qualname__" (.str name))
+  if (d.getStr? "__module__").isNone then
+    if let some f ← curFrame.get then
+      if let some m := (← rdDict f.globals).getStr? "__name__" then modDict ns (·.setStr "__module__" m)
+  modCls r fun cd => { cd with
+    layout := if members.isEmpty && !(layout matches .unbound) then layout else c
+    nslots := cd.nslots + members.size
+    hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
+    hasSetattr := cd.hasSetattr || (d.getStr? "__setattr__").isSome || (d.getStr? "__delattr__").isSome
+    hasDel := cd.hasDel || (d.getStr? "__del__").isSome }
+  for h : i in [0:members.size] do modDict ns (·.setStr members[i] (← mkMember c members[i] (cd.nslots + i)))
+  let (dd, wd) := (← dictDescr.get) c
+  if cd.hasDict && !baseDict then modDict ns (·.setStr "__dict__" (← dd))
+  if cd.hasWeak && !baseWeak then modDict ns (·.setStr "__weakref__" (← wd))
+  if (d.getStr? "__doc__").isNone then modDict ns (·.setStr "__doc__" .none)
+  let std ← c3 (mros ++ [bases.toList])
+  modCls r fun cd => { cd with mro := #[c] ++ std.toArray }
+  -- metaclasses may compute their own linearisation
+  if !isCls mcls typeT then
+    match ← lookupMro mcls "mro" with
+    | some (.bi ..) | none => pure ()
+    | some f => match (← call f #[c]).prim with
+      | .list l => let l ← rdList l; modCls r fun cd => { cd with mro := l }
+      | .tuple l => modCls r fun cd => { cd with mro := l }
+      | _ => typeError "mro() returned a non-iterable"
+  let key ← guardKey c
+  for b in bases do
+    if let .cls br := b then
+      let dead ← deadKeys.get
+      let tab ← weakTab.get
+      modCls br fun bd => { bd with subs := (bd.subs.filter fun (_, k) => k == 0 || (tab.contains k && !dead.contains k)).push (r.raw, key) }
+  -- an entry in the table marks the class as alive
+  weakTab.modify fun t => if t.contains key then t else t.insert key #[]
+  match classcell with
+  | some (.cell u) => (u.ref Value).set c
+  | some v => typeError s!"type.__new__ expected __classcell__ to be a cell, not {← typeName v}"
+  | none => pure ()
   for (k, v) in d.items do
     if let .obj vc _ _ := v then
-      if let some f ← lookupMro vc "__set_name__" then discard <| call f #[v, c, k]
-  allClasses.modify (·.push c)
+      if let some f ← lookupMro vc "__set_name__" then
+        try discard <| call (← bind f v vc) #[c, k]
+        catch e =>
+          if let .str kn := k.prim then
+            if let .exc _ := e.prim then
+              if let .obj _ ed _ := e then
+                let note := Value.str s!"Error calling __set_name__ on '{← typeName v}' instance '{kn}' in '{name}'"
+                match (← rdDict ed).getStr? "__notes__" with
+                | some (.list l) => (l.ref (Array Value)).modify (·.push note)
+                | _ => modDict ed (·.setStr "__notes__" (← mkList #[note]))
+          throw e
   if let some f ← superAttr c c "__init_subclass__" then discard <| callKw f #[] kw
   return c
+where
+  qname (bd : ClassData) : BaseIO String := do
+    match (← rdDict bd.ns).getStr? "__module__" with
+    | some (.str m) => return if m == "builtins" then bd.name else m ++ "." ++ bd.name
+    | _ => return bd.name
+  isVar (l : Value) : Bool := [intT, boolT, bytesT, tupleT, typeT].any (isCls l ·)
+  isIdent (s : String) : Bool := match s.toList with
+    | [] => false
+    | c :: r => (c.isAlpha || c == '_' || c.toNat > 127) && r.all fun c => c.isAlphanum || c == '_' || c.toNat > 127
+
+/-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
+def newObj (c prim : Value) : BaseIO Value := do
+  let .cls r := c | mkObj c prim
+  let attrs ← newAttrs
+  if (← rdCls r).hasDel then
+    -- the owner refers to the attributes, so they outlive the instance
+    return .obj c attrs (.owned (← mkOwner (← mkU (Value.obj c attrs prim))) prim)
+  return .obj c attrs prim
 
 end LeanPython.VM

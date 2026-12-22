@@ -1,16 +1,14 @@
 """Interpreter state."""
 import _os
-from _tools import caller_globals as _cg
 
-version_info = None
-version = "3.12.0 (LeanPython)"
+version = "3.12.16 (LeanPython)"
 maxsize = 9223372036854775807
 maxunicode = 1114111
 byteorder = "little"
 platform = "linux"
 executable = "leanPython"
 prefix = base_prefix = exec_prefix = "/usr"
-hexversion = 0x030C00F0
+hexversion = 0x030C10F0
 api_version = 1013
 copyright = ""
 dont_write_bytecode = True
@@ -122,7 +120,7 @@ class _Info(tuple):
         return self
 
 
-version_info = _Info(("major", "minor", "micro", "releaselevel", "serial"), (3, 12, 0, "final", 0))
+version_info = _Info(("major", "minor", "micro", "releaselevel", "serial"), (3, 12, 16, "final", 0))
 
 
 class _NS:
@@ -166,17 +164,6 @@ def _is_gil_enabled():
     return True
 
 
-def settrace(f):
-    pass
-
-
-def gettrace():
-    return None
-
-
-setprofile = settrace
-
-
 def displayhook(value):
     import builtins
     if value is None:
@@ -193,20 +180,3 @@ def is_finalizing():
     return False
 
 
-def _caller_module():
-    return _cg(2).get("__name__", "__main__")
-
-
-def _getframe(depth=0):
-    from _tools import frame, new_frame
-    fs = []
-    n = depth + 1
-    while (x := frame(n)) is not None:
-        fs.append(x)
-        n += 1
-    if not fs:
-        raise ValueError("call stack is not deep enough")
-    r = None
-    for g, name, file, line, loc in reversed(fs):
-        r = new_frame(name, file, line, g, loc, r)
-    return r

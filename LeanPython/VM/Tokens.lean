@@ -1,0 +1,604 @@
+/- Tokenizer. Works on UTF-8 bytes; columns are byte offsets in their line. -/
+import LeanPython.VM.Syntax
+import LeanPython.VM.NumFmt
+import Std.Data.HashSet
+set_option autoImplicit false
+
+namespace LeanPython.VM.Syn
+
+/-- Message (prefixed with a class name and `: ` unless `SyntaxError`) and position. -/
+structure Err where
+  msg : String
+  p : Sp
+  deriving Inhabited
+
+/-- Column values standing for the offsets 0 and -1. -/
+def colZero : Nat := 1000000006
+def colNone : Nat := 1000000007
+
+/-- `lineno, offset, end_lineno, end_offset`, in characters. -/
+def Err.offsets (e : Err) (src : String) : Nat × Int × Nat × Int := Id.run do
+  let ls := src.splitOn "\n"
+  let conv (l c : Nat) : Int :=
+    if c == colZero then 0 else if c == colNone then -1 else
+    let t := (ls[l - 1]?).getD ""
+    if t.length == t.utf8ByteSize then c + 1 else Id.run do
+      let mut b := 0
+      let mut n := 0
+      for ch in t.toList do
+        if b ≥ c then return n + 1
+        b := b + ch.utf8Size
+        n := n + 1
+      return n + 1 + (c - b)
+  -- the end column is measured in the first line, as CPython does
+  (e.p.l, conv e.p.l e.p.c, e.p.el, conv e.p.l e.p.ec)
+
+mutual
+inductive Tk where
+  /-- An identifier; keywords are `op`. -/
+  | name (n : String)
+  | num (c : Constant)
+  | str (s : String) (u : Bool)
+  | bytes (b : ByteArray)
+  | fstr (parts : Array FPart)
+  | op (s : String)
+  | newline | indent | dedent | eof
+  | bad (e : Err)
+inductive FPart where
+  | lit (s : String) (p : Sp)
+  /-- Tokens of the expression, its text after `=` handling, conversion, format spec. -/
+  | expr (toks : Array (Tk × Sp)) (dbg : Option String) (conv : Option Char) (spec : Option (Array FPart × Sp)) (p : Sp)
+end
+instance : Inhabited Tk := ⟨.eof⟩
+abbrev Tok := Tk × Sp
+
+def keywords : Std.HashSet String := Std.HashSet.ofList ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
+  "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass",
+  "raise", "return", "try", "while", "with", "yield"]
+
+/-- `unicodedata.lookup`, identifier classes and NFKC, provided by the Unicode tables. -/
+structure UniFns where
+  lookup : String → Option String := fun _ => none
+  isStart : Char → Bool := fun c => c.toNat > 127
+  isCont : Char → Bool := fun c => c.toNat > 127
+  nfkc : String → String := id
+instance : Inhabited UniFns := ⟨{}⟩
+initialize uniFns : IO.Ref UniFns ← IO.mkRef {}
+
+structure LS where
+  /-- Byte position, line, byte offset of the line start. -/
+  i : Nat := 0
+  line : Nat := 1
+  bol : Nat := 0
+  toks : Array Tok := #[]
+  /-- Open brackets with their position. -/
+  parens : List (Char × Sp) := []
+  /-- Indentation columns, with tabs to 8 and to 1. -/
+  indents : List (Nat × Nat) := [(0, 0)]
+  warns : Array Err := #[]
+  /-- Quote and size of the f-string whose expression is being read. -/
+  fq : Option (Char × Bool) := none
+
+abbrev L := ReaderT (ByteArray × UniFns) (EStateM Err LS)
+
+namespace Lex
+
+@[inline] def byte (i : Nat) : L Char := do
+  let b := (← read).1
+  return if h : i < b.size then Char.ofNat b[i].toNat else '\x00'
+@[inline] def size : L Nat := return (← read).1.size
+def text (a b : Nat) : L String := return (String.fromUTF8? ((← read).1.extract a b)).getD ""
+/-- Position of byte `i` of the current line. -/
+def here (i : Nat) : L Sp := do let s ← get; return ⟨s.line, i - s.bol, s.line, i - s.bol⟩
+def spanTo (a : Sp) (j : Nat) : L Sp := do let s ← get; return ⟨a.l, a.c, s.line, j - s.bol⟩
+def fail {α : Type} (m : String) (p : Sp) : L α := throw ⟨m, p⟩
+def failAt {α : Type} (m : String) (i : Nat) : L α := do fail m (← here i)
+def push (t : Tk) (p : Sp) : L Unit := modify fun s => { s with toks := s.toks.push (t, p) }
+
+def isIdStart (c : Char) : Bool := c.isAlpha || c == '_' || c.toNat > 127
+def isIdCont (c : Char) : Bool := c.isAlphanum || c == '_' || c.toNat > 127
+def utf8Len (c : Char) : Nat := if c.toNat < 0x80 then 1 else if c.toNat < 0xE0 then 2 else if c.toNat < 0xF0 then 3 else 4
+
+partial def takeWhile (p : Char → Bool) (i : Nat) : L Nat := do
+  if i < (← size) && p (← byte i) then takeWhile p (i + 1) else return i
+
+def hexU (n : Nat) : String := (hexPad n 4).toUpper
+
+/-- An identifier starting at `i`; its end. -/
+def ident (i : Nat) : L (String × Nat) := do
+  let j ← takeWhile isIdCont i
+  let s ← text i j
+  if s.utf8ByteSize == s.length then return (s, j)
+  let u := (← read).2
+  let mut k := i
+  let mut first := true
+  for c in s.toList do
+    if !(if first then u.isStart c || c == '_' || c.isAlpha else u.isCont c || c.isAlphanum || c == '_') then
+      let p ← here k
+      if !isPrintable c then fail s!"invalid non-printable character U+{hexU c.toNat}" p
+      fail s!"invalid character '{c}' (U+{hexU c.toNat})" p
+    first := false
+    k := k + c.utf8Size
+  return (u.nfkc s, j)
+
+/-- Digits with single underscores between them. -/
+partial def digits (p : Char → Bool) (i : Nat) (kind : String := "decimal") : L Nat := do
+  let j ← takeWhile p i
+  if j > i && (← byte j) == '_' then
+    let c ← byte (j + 1)
+    if p c then return ← digits p (j + 1) kind
+    if c.isDigit then failAt s!"invalid digit '{c}' in {kind} literal" (j + 1)
+    failAt s!"invalid {kind} literal" j
+  return j
+
+def noUnd (s : String) : String := if s.contains '_' then String.ofList (s.toList.filter (· != '_')) else s
+
+/-- After a number: a letter directly behind it is an error unless it starts a keyword. -/
+def verifyEnd (kind : String) (start j : Nat) : L Unit := do
+  let c ← byte j
+  if c == '_' then failAt s!"invalid {kind} literal" (j - 1)
+  if isIdStart c && c.toNat < 128 then
+    let (w, _) ← ident j
+    if ["and", "else", "for", "if", "in", "is", "not", "or"].any (·.isPrefixOf w) && kind != "" then
+      modify fun s => { s with warns := s.warns.push ⟨s!"DeprecationWarning: invalid {kind} literal", ⟨s.line, start - s.bol, s.line, j - s.bol⟩⟩ }
+    else failAt s!"invalid {kind} literal" (j - 1)
+  else if c.toNat > 127 then discard <| ident j
+
+def number (i : Nat) : L (Constant × Nat) := do
+  let c0 ← byte i
+  let c1 := (← byte (i + 1)).toLower
+  if c0 == '0' && (c1 == 'x' || c1 == 'o' || c1 == 'b') then
+    let (base, nm, p) : Nat × String × (Char → Bool) := match c1 with
+      | 'x' => (16, "hexadecimal", fun c => c.isDigit || ('a' ≤ c.toLower && c.toLower ≤ 'f'))
+      | 'o' => (8, "octal", fun c => '0' ≤ c && c ≤ '7')
+      | _ => (2, "binary", fun c => c == '0' || c == '1')
+    let a := if (← byte (i + 2)) == '_' then i + 3 else i + 2
+    let j ← digits p a nm
+    if (← byte j).isDigit && base != 16 then failAt s!"invalid digit '{← byte j}' in {nm} literal" j
+    if j == a then failAt s!"invalid {nm} literal" (a - 1)
+    verifyEnd nm i j
+    return (.int ((← text a j).foldl (fun n c => if c == '_' then n else n * base + (digitVal c).getD 0) 0), j)
+  let j ← digits Char.isDigit i
+  let mut e := j
+  let mut isF := false
+  if (← byte e) == '.' then
+    isF := true
+    e ← digits Char.isDigit (e + 1)
+    if (← byte e) == '_' then failAt "invalid decimal literal" (e - 1)
+  if (← byte e).toLower == 'e' then
+    let k := if (← byte (e + 1)) == '+' || (← byte (e + 1)) == '-' then e + 2 else e + 1
+    if (← byte k).isDigit then
+      isF := true
+      e ← digits Char.isDigit k
+    else if k == e + 2 then failAt "invalid decimal literal" (e + 1)
+  let t := noUnd (← text i e)
+  if (← byte e).toLower == 'j' then
+    verifyEnd "imaginary" i (e + 1)
+    return (.imaginary ((parseFloat? t).getD 0), e + 1)
+  if isF then
+    verifyEnd "decimal" i e
+    return (.float_ ((parseFloat? t).getD 0), e)
+  if t.length > 1 && t.startsWith "0" && t.any (· != '0') then
+    fail "leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers" (← spanTo (← here i) (← takeWhile (fun c => c == '0' || c == '_') i))
+  verifyEnd "decimal" i e
+  if t.length > 4300 then
+    fail s!"Exceeds the limit (4300 digits) for integer string conversion: value has {t.length} digits; use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals to avoid decimal conversion limits." (← here i)
+  return (.int (t.foldl (fun n c => n * 10 + (c.toNat - 48)) 0), e)
+
+def hexVal (cs : List Char) : Option Nat := cs.foldlM (fun n c => do let d ← digitVal c; if d < 16 then some (n * 16 + d) else none) 0
+def surr (n : Nat) : Char := if 0xD800 ≤ n && n < 0xE000 then Char.ofNat (n - 0xD800 + 0xF1800) else Char.ofNat n
+
+/-- Replace escapes in the text of a string literal. The result carries the first unknown escape. -/
+partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (out : String) (bad : Option Char) : Except String (String × Option Char) := do
+  let num (n : Nat) (kind : String) (r : List Char) : Except String (String × Option Char) := do
+    let ds := r.take n
+    let ok := (ds.takeWhile fun c => (digitVal c).any (· < 16)).length
+    match (if ok == n then hexVal ds else none) with
+    | some v =>
+      if v > 0x10FFFF then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 1 + ok}: illegal Unicode character"
+      unesc u isBytes (r.drop n) (pos + 2 + n) (out.push (surr v)) bad
+    | none =>
+      if isBytes then throw s!"(value error) invalid \\x escape at position {pos}"
+      throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 1 + ok}: truncated {kind} escape"
+  match cs with
+  | [] => return (out, bad)
+  | '\\' :: c :: r =>
+    let lit (x : Char) := unesc u isBytes r (pos + 2) (out.push x) bad
+    match c with
+    | '\n' => unesc u isBytes r (pos + 2) out bad
+    | 'n' => lit '\n' | 't' => lit '\t' | 'r' => lit '\r' | '\\' => lit '\\' | '\'' => lit '\'' | '"' => lit '"'
+    | 'a' => lit '\x07' | 'b' => lit '\x08' | 'f' => lit '\x0c' | 'v' => lit '\x0b'
+    | 'x' => num 2 "\\xXX" r
+    | c =>
+      if '0' ≤ c && c ≤ '7' then
+        let ds := ((c :: r).take 3).takeWhile fun c => '0' ≤ c && c ≤ '7'
+        let v := ds.foldl (fun n c => n * 8 + (c.toNat - 48)) 0
+        unesc u isBytes ((c :: r).drop ds.length) (pos + 1 + ds.length) (out.push (Char.ofNat (if isBytes then v % 256 else v))) (if v > 255 then bad.or (some c) else bad)
+      else if !isBytes && c == 'u' then num 4 "\\uXXXX" r
+      else if !isBytes && c == 'U' then num 8 "\\UXXXXXXXX" r
+      else if !isBytes && c == 'N' then
+        match r with
+        | '{' :: r' =>
+          let (nm, rest) := r'.span (· != '}')
+          if rest.isEmpty then throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 2 + nm.length}: malformed \\N character escape"
+          match u.lookup (String.ofList nm) with
+          | some s => unesc u isBytes (rest.drop 1) (pos + 4 + nm.length) (out ++ s) bad
+          | none => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 3 + nm.length}: unknown Unicode character name"
+        | _ => throw s!"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos}-{pos + 1}: malformed \\N character escape"
+      else unesc u isBytes r (pos + 2) ((out.push '\\').push c) (bad.or (some c))
+  | c :: r => unesc u isBytes r (pos + c.utf8Size) (out.push c) bad
+
+/-- Literal text with escapes and line endings processed. -/
+def cook (raw : String) (isRaw isBytes : Bool) (p : Sp) : L String := do
+  let raw := if raw.contains '\r' then (raw.replace "\r\n" "\n").replace "\r" "\n" else raw
+  if isRaw || !raw.contains '\\' then return raw
+  match unesc (← read).2 isBytes raw.toList 0 "" none with
+  | .ok (s, bad) =>
+    if let some c := bad then
+      let txt := if '0' ≤ c && c ≤ '7' then "invalid octal escape sequence" else "invalid escape sequence"
+      modify fun s => { s with warns := s.warns.push ⟨s!"SyntaxWarning: {txt} '\\{c}'", p⟩ }
+    return s
+  | .error m => fail m p
+
+/-- Count a line break at byte `j`. -/
+def newLine (j : Nat) : L Unit := modify fun s => { s with line := s.line + 1, bol := j + 1 }
+
+mutual
+
+/-- Body of a plain string from `i`; position after the closing quote. -/
+partial def strBody (q : Char) (tri : Bool) (start : Sp) (i : Nat) : L (Nat × Nat) := do
+  if i ≥ (← size) then return ← unterminated
+  let c ← byte i
+  if c == '\\' then
+    if (← byte (i + 1)) == '\n' then newLine (i + 1)
+    else if (← byte (i + 1)) == '\r' then
+      if (← byte (i + 2)) == '\n' then newLine (i + 2); return ← strBody q tri start (i + 3)
+      newLine (i + 1)
+    strBody q tri start (i + 2)
+  else if c == q then
+    if !tri then return (i, i + 1)
+    if (← byte (i + 1)) == q && (← byte (i + 2)) == q then return (i, i + 3)
+    strBody q tri start (i + 1)
+  else if c == '\n' || c == '\r' then
+    if !tri then return ← unterminated
+    if c == '\r' && (← byte (i + 1)) == '\n' then newLine (i + 1); strBody q tri start (i + 2)
+    else newLine i; strBody q tri start (i + 1)
+  else strBody q tri start (i + 1)
+where
+  unterminated : L (Nat × Nat) := do
+    -- the quote may have been meant to end the enclosing f-string
+    if (← get).fq == some (q, tri) then fail "f-string: expecting '}'" start
+    fail s!"unterminated {if tri then "triple-quoted " else ""}string literal (detected at line {← eofLine})" start
+
+/-- Number of the last line read, not counting an empty one at the end. -/
+partial def eofLine : L Nat := do
+  let s ← get
+  return if s.bol ≥ (← size) && s.line > 1 then s.line - 1 else s.line
+
+/-- Parts of an f-string (or of a format spec) from `i`; position of the terminator. -/
+partial def fBody (q : Char) (tri raw spec : Bool) (depth : Nat) (start : Sp) (i : Nat) : L (Array FPart × Nat) := do
+  let mut parts : Array FPart := #[]
+  let mut j := i
+  let mut a := i
+  let mut p0 ← here i
+  let mut buf := ""
+  let flush (parts : Array FPart) (buf : String) (a j : Nat) (p0 : Sp) : L (Array FPart) := do
+    let t := buf ++ (← text a j)
+    if t.isEmpty then return parts
+    let p ← spanTo p0 j
+    return parts.push (.lit (← cook t raw false p) p)
+  repeat do
+    if j ≥ (← size) then
+      if tri then fail s!"unterminated triple-quoted f-string literal (detected at line {← eofLine})" start
+      fail s!"unterminated f-string literal (detected at line {start.l})" start
+    let c ← byte j
+    if c == '\\' && !(raw && ((← byte (j + 1)) == '{' || (← byte (j + 1)) == '}')) then
+      if (← byte (j + 1)) == '\n' then newLine (j + 1)
+      if !raw && (← byte (j + 1)) == 'N' && (← byte (j + 2)) == '{' then
+        j ← takeWhile (fun c => c != '}' && c != '\n' && c != q) (j + 3)
+        if (← byte j) == '}' then j := j + 1
+      else if !raw && ((← byte (j + 1)) == '{' || (← byte (j + 1)) == '}') then j := j + 1
+      else j := j + 2
+    else if c == q && (!tri || ((← byte (j + 1)) == q && (← byte (j + 2)) == q)) then
+      if spec then
+        fail "f-string: expecting '}'" (← here j)
+      return (← flush parts buf a j p0, j)
+    else if c == '\n' then
+      if !tri then
+        if spec then return (← flush parts buf a j p0, j)
+        fail s!"unterminated f-string literal (detected at line {(← get).line})" start
+      newLine j
+      j := j + 1
+    else if c == '{' then
+      if (← byte (j + 1)) == '{' && !spec then
+        buf := buf ++ (← text a (j + 1))
+        j := j + 2
+        a := j
+      else
+        parts ← flush parts buf a j p0
+        buf := ""
+        if depth ≥ 3 && spec then fail "f-string: expressions nested too deeply" (← here (j - 1))
+        let (ps, k) ← fExpr q tri raw depth start j
+        parts := parts ++ ps
+        j := k
+        a := j
+        p0 ← here j
+    else if c == '}' then
+      if spec then return (← flush parts buf a j p0, j)
+      if (← byte (j + 1)) == '}' then
+        buf := buf ++ (← text a (j + 1))
+        j := j + 2
+        a := j
+      else fail "f-string: single '}' is not allowed" (← here j)
+    else j := j + 1
+  return (parts, j)
+
+/-- A replacement field whose `{` is at `i`. -/
+partial def fExpr (q : Char) (tri raw : Bool) (depth : Nat) (start : Sp) (i : Nat) : L (Array FPart × Nat) := do
+  let p0 ← here i
+  let saved ← get
+  -- tokenize the expression with a fresh token list, stopping at the end of the field
+  modify fun s => { s with toks := #[], i := i + 1, parens := [('\x01', p0)], fq := some (q, tri) }
+  let base := 1
+  repeat do
+    let s ← get
+    let j ← skipWs s.i tri
+    modify ({ · with i := j })
+    if j ≥ (← size) then fail "'{' was never closed" { p0 with ec := colZero }
+    let c ← byte j
+    if (← get).parens.length == base then
+      if c == '}' || (c == '!' && (← byte (j + 1)) != '=') then break
+      if c == ':' then break
+      if c == '=' && (← byte (j + 1)) != '=' then
+        -- `=` for debugging ends the expression
+        break
+    if c == '\n' && !tri then
+      -- a comment hides the rest of the line
+      if (← text i j).contains '#' then fail "'{' was never closed" { p0 with ec := colZero }
+      fail s!"unterminated f-string literal (detected at line {start.l})" start
+    token
+  let st ← get
+  let mut j := st.i
+  let toks := st.toks
+  let mut dbg := none
+  let c ← byte j
+  if toks.isEmpty then
+    let w := if c == '!' then "'!'" else if c == ':' then "':'" else if c == '=' then "'='" else "'}'"
+    fail s!"f-string: valid expression required before {w}" (← spanTo (← here j) (j + 1))
+  let mut dbgTo := j
+  if c == '=' then
+    j ← skipWs (j + 1) tri
+    dbg := some (← text (i + 1) j)
+    dbgTo := j
+  let dp ← spanTo ⟨p0.l, p0.c + 1, p0.el, p0.ec + 1⟩ dbgTo
+  let mut conv := none
+  if (← byte j) == '!' then
+    let k := j + 1
+    let e ← takeWhile isIdCont k
+    let nm ← text k e
+    if nm.isEmpty then
+      if (← byte k).isWhitespace then fail "f-string: conversion type must come right after the exclamation mark" (← here k)
+      let c ← byte k
+      fail (if c == '}' || c == ':' then "f-string: missing conversion character" else "f-string: invalid conversion character") (← spanTo (← here k) (k + 1))
+    if !(nm == "s" || nm == "r" || nm == "a") then fail s!"f-string: invalid conversion character '{nm}': expected 's', 'r', or 'a'" (← spanTo (← here k) e)
+    conv := nm.toList.head?
+    j ← skipWs e tri
+    if !((← byte j) == ':' || (← byte j) == '}') then fail "f-string: expecting ':' or '}'" (← spanTo (← here j) (j + 1))
+  let mut spec := none
+  if (← byte j) == ':' then
+    let sp ← here (j)
+    let (ps, k) ← fBody q tri raw true (depth + 1) start (j + 1)
+    spec := some (ps, ← spanTo sp k)
+    j := k
+  if (← byte j) != '}' then
+    fail (if dbg.isSome || conv.isSome then "f-string: expecting '}'" else "f-string: expecting '=', or '!', or ':', or '}'") (← spanTo (← here j) (j + 1))
+  modify fun s => { s with toks := saved.toks, i := j + 1, parens := saved.parens, fq := saved.fq }
+  let p ← spanTo p0 (j + 1)
+  -- `f'{x=}'` shows the repr unless a conversion or a format is given
+  let conv' := if dbg.isSome && conv.isNone && spec.isNone then some 'r' else conv
+  let out : Array FPart := match dbg with | some t => #[.lit t dp] | none => #[]
+  return (out.push (.expr (toks.push (.eof, ← here j)) dbg conv' spec p), j + 1)
+
+/-- Skip blanks, comments, continuation lines, and line breaks when `nl`. -/
+partial def skipWs (i : Nat) (nl : Bool) : L Nat := do
+  let c ← byte i
+  if c == ' ' || c == '\t' || c == '\x0c' then skipWs (i + 1) nl
+  else if c == '#' then skipWs (← takeWhile (· != '\n') i) nl
+  else if c == '\r' && (← byte (i + 1)) == '\n' then skipWs (i + 1) nl
+  else if c == '\n' && (nl || !(← get).parens.isEmpty) then newLine i; skipWs (i + 1) nl
+  else if c == '\\' && i < (← size) then
+    let k := if (← byte (i + 1)) == '\r' then i + 2 else i + 1
+    if (← byte k) == '\n' then
+      if k + 1 ≥ (← size) then eofAfter i
+      newLine k
+      skipWs (k + 1) nl
+    else if k ≥ (← size) then eofAfter i
+    else fail "unexpected character after line continuation character" { (← here (i + 1)) with ec := colZero }
+  else return i
+
+/-- The input ends in the continuation line begun at `i`. -/
+partial def eofAfter {α : Type} (i : Nat) : L α := do
+  match (← get).parens with
+  | (c, p) :: _ => fail s!"'{if c == '\x01' then '{' else c}' was never closed" { p with ec := colZero }
+  | [] => fail "unexpected EOF while parsing" { (← here (i + 1)) with ec := colNone }
+
+/-- String literal whose prefix starts at `i` and quote is at `j`. -/
+partial def string (i j : Nat) : L Unit := do
+  let pre := (← text i j).toLower
+  let q ← byte j
+  let start ← here i
+  let tri := (← byte (j + 1)) == q && (← byte (j + 2)) == q
+  let a := if tri then j + 3 else j + 1
+  let raw := pre.contains 'r'
+  if pre.contains 'f' then
+    let (parts, k) ← fBody q tri raw false 0 start a
+    let e := if tri then k + 3 else k + 1
+    push (.fstr parts) (← spanTo start e)
+    modify ({ · with i := e })
+  else
+    let (b, e) ← if tri || (← byte a) != q then strBody q tri start a else pure (a, a + 1)
+    let p ← spanTo start e
+    let t ← text a b
+    if pre.contains 'b' then
+      if t.utf8ByteSize != t.length then fail "bytes can only contain ASCII literal characters" p
+      push (.bytes ⟨((← cook t raw true p).foldl (fun (a : Array UInt8) c => a.push c.toNat.toUInt8) #[])⟩) p
+    else push (.str (← cook t raw false p) (pre == "u")) p
+    modify ({ · with i := e })
+
+/-- One token at the current position, blanks already skipped. -/
+partial def token : L Unit := do
+  let i := (← get).i
+  let c ← byte i
+  let start ← here i
+  if isIdStart c then
+    let j ← takeWhile isIdCont i
+    let q ← byte j
+    if (q == '\'' || q == '"') && j - i ≤ 2 then
+      let pre := (← text i j).toLower
+      if ["r", "u", "b", "f", "br", "rb", "fr", "rf"].contains pre then return ← string i j
+    let (n, j) ← ident i
+    push (if keywords.contains n then .op n else .name n) (← spanTo start j)
+    modify ({ · with i := j })
+  else if c.isDigit || (c == '.' && (← byte (i + 1)).isDigit) then
+    let (n, j) ← number i
+    push (.num n) (← spanTo start j)
+    modify ({ · with i := j })
+  else if c == '\'' || c == '"' then string i i
+  else
+    let c1 ← byte (i + 1)
+    let c2 ← byte (i + 2)
+    let n := if (c == '*' && c1 == '*' && c2 == '=') || (c == '/' && c1 == '/' && c2 == '=') || (c == '<' && c1 == '<' && c2 == '=')
+        || (c == '>' && c1 == '>' && c2 == '=') || (c == '.' && c1 == '.' && c2 == '.') then 3
+      else if (c1 == '=' && "+-*/%@&|^=<>!:".contains c) || (c == '*' && c1 == '*') || (c == '/' && c1 == '/') || (c == '<' && (c1 == '<' || c1 == '>'))
+        || (c == '>' && c1 == '>') || (c == '-' && c1 == '>') then 2
+      else if "+-*/%@&|^=<>~()[]{},:;.".contains c then 1
+      else if c == '!' then 1 else 0
+    if n == 0 then
+      if c == '\x00' then fail "source code cannot contain null bytes" start
+      if c.toNat < 32 || c.toNat == 127 then fail s!"invalid non-printable character U+{hexU c.toNat}" start
+      push (.op c.toString) (← spanTo start (i + 1))
+      modify ({ · with i := i + 1 })
+      return
+    let t ← text i (i + n)
+    let p ← spanTo start (i + n)
+    if n == 1 then
+      if c == '(' || c == '[' || c == '{' then
+        if (← get).parens.length ≥ 200 then fail "too many nested parentheses" start
+        modify fun s => { s with parens := (c, start) :: s.parens }
+      else if c == ')' || c == ']' || c == '}' then
+        match (← get).parens with
+        | [] => fail s!"unmatched '{c}'" start
+        | (o, op) :: r =>
+          if o == '\x01' then fail s!"f-string: unmatched '{c}'" start
+          if (o, c) != ('(', ')') && (o, c) != ('[', ']') && (o, c) != ('{', '}') then
+            if op.l != start.l then fail s!"closing parenthesis '{c}' does not match opening parenthesis '{o}' on line {op.l}" start
+            fail s!"closing parenthesis '{c}' does not match opening parenthesis '{o}'" start
+          modify fun s => { s with parens := r }
+    push (.op t) p
+    modify ({ · with i := i + n })
+end
+
+/-- Indentation of the line starting at `i`: end of the blanks, columns with tabs to 8 and to 1. -/
+partial def blanks (i col alt : Nat) (cont : Option (Nat × Nat) := none) : L (Nat × Nat × Nat) := do
+  match ← byte i with
+  | '\\' =>
+    -- a continuation line inside the indentation: the first part counts
+    let j ← skipOne i
+    blanks j col alt (cont.or (if col > 0 then some (col, alt) else none))
+  | ' ' => blanks (i + 1) (col + 1) (alt + 1) cont
+  | '\t' => blanks (i + 1) ((col / 8 + 1) * 8) (alt + 1) cont
+  | '\x0c' => blanks (i + 1) 0 0 cont
+  | _ => return match cont with | some (c, a) => (i, c, a) | none => (i, col, alt)
+where
+  /-- Past the backslash and line break at `i`. -/
+  skipOne (i : Nat) : L Nat := do
+    let k := if (← byte (i + 1)) == '\r' then i + 2 else i + 1
+    if (← byte k) == '\n' then
+      if k + 1 ≥ (← size) then eofAfter i
+      newLine k
+      return k + 1
+    if k ≥ (← size) then eofAfter i
+    fail "unexpected character after line continuation character" { (← here (i + 1)) with ec := colZero }
+
+partial def lines : L Unit := do
+  let i := (← get).i
+  let n ← size
+  -- start of a logical line
+  let (j, col, alt) ← blanks i 0 0
+  let c ← byte j
+  if j < n && (c == '#' || c == '\n' || c == '\r') then
+    let k ← takeWhile (· != '\n') j
+    if k < n then newLine k; modify ({ · with i := k + 1 }); lines
+    else modify ({ · with i := n }); lines
+  else if j ≥ n then
+    let s ← get
+    -- the end of the input counts as the end of the last line
+    let len ← lineLen (s.bol - 1)
+    let p : Sp := if j > s.bol || s.line == 1 then ⟨s.line, j - s.bol, s.line, colNone⟩ else ⟨s.line - 1, len, s.line - 1, colNone⟩
+    for _ in [1:s.indents.length] do push .dedent p
+    push .eof p
+  else
+    let p ← here j
+    -- INDENT and DEDENT have no range of their own
+    let ip : Sp := ⟨p.l, if p.c == 0 then colZero else p.c - 1, p.l, colNone⟩
+    let (cur, curAlt) := (← get).indents.head!
+    let tabErr : L Unit := fail "TabError: inconsistent use of tabs and spaces in indentation" ⟨p.l, 0, p.l, colZero⟩
+    if col == cur then
+      if alt != curAlt then tabErr
+    else if col > cur then
+      if alt ≤ curAlt then tabErr
+      if (← get).indents.length ≥ 100 then fail "IndentationError: too many levels of indentation" ⟨p.l, 0, p.l, colZero⟩
+      modify fun s => { s with indents := (col, alt) :: s.indents }
+      push .indent ip
+    else
+      while (← get).indents.head!.1 > col do
+        modify fun s => { s with indents := s.indents.tail }
+        push .dedent ip
+      let (cur, curAlt) := (← get).indents.head!
+      if cur != col then fail "IndentationError: unindent does not match any outer indentation level" ⟨p.l, (← takeWhile (· != '\n') j) - (← get).bol, p.l, colNone⟩
+      if curAlt != alt then tabErr
+    modify ({ · with i := j })
+    rest
+    lines
+where
+  /-- Length of the line ending at byte `e`. -/
+  lineLen (e : Nat) : L Nat := do
+    let b := (← read).1
+    let mut n := 0
+    for k in [1:e + 1] do
+      if b.get! (e - k) == 10 then break
+      n := n + 1
+    return n
+  rest : L Unit := do
+    let i0 := (← get).i
+    let j ← skipWs i0 false
+    modify ({ · with i := j })
+    let n ← size
+    if j ≥ n then
+      match (← get).parens with
+      | (c, p) :: _ => fail s!"'{c}' was never closed" { p with ec := colZero }
+      | [] => push .newline (← spanTo (← here j) (j + 1))
+    else if (← byte j) == '\n' then
+      -- the token takes in a comment before it
+      let s ← get
+      let i0 := max i0 s.bol
+      let c := (← takeWhile (fun c => c == ' ' || c == '\t' || c == '\x0c') i0)
+      let p ← here (if (← byte c) == '#' then c else j)
+      push .newline { p with ec := j - s.bol + 1 }
+      newLine j
+      modify ({ · with i := j + 1 })
+    else
+      token
+      rest
+
+end Lex
+
+/-- Tokens of a source text. An error becomes a final `bad` token, met only if parsing gets that far. -/
+def tokenize (src : String) (u : UniFns) : Array Tok × Array Err :=
+  let b := src.toUTF8
+  let i := if b.size ≥ 3 && b.get! 0 == 0xEF && b.get! 1 == 0xBB && b.get! 2 == 0xBF then 3 else 0
+  match (Lex.lines.run (b, u)).run { i, bol := i } with
+  | .ok _ s => (s.toks, s.warns)
+  | .error e s => (s.toks.push (.bad e, e.p), s.warns)
+
+end LeanPython.VM.Syn

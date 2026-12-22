@@ -1,236 +1,212 @@
-/- AST → IR: name resolution, and rewriting of `yield`/`await` into statements so that a
-suspended frame is described by a stack of blocks (see `K`). -/
-import LeanPython.VM.Code
+/- Syntax tree → IR: name resolution from the symbol tables, and rewriting of `yield`/`await`
+into statements, so that a suspended frame is described by a stack of blocks (see `K`). -/
+import LeanPython.VM.Ops
+import LeanPython.VM.Symtab
+import LeanPython.VM.Unparse
 import Std.Data.HashMap
 import Std.Data.HashSet
 set_option autoImplicit false
 
 namespace LeanPython.VM.Compile
-open LeanPython.AST
-open LeanPython.Lexer (SourceSpan)
+open Syn
+open Syn.Symtab (Ste Table Kind has scopeBits sLocal sGlobalExp sGlobalImp sFree sCell dFreeClass dParam)
 open Std (HashMap HashSet)
 
-inductive ScopeKind where | module | cls | func
-  deriving BEq, Inhabited
+/-- Constructs around the statement being compiled. -/
+inductive FB where | loop | other | star
+  deriving BEq
 
-structure Scope where
-  kind : ScopeKind
-  names : HashMap String Nat := {}
-  /-- Comprehension variables, innermost first. -/
-  overlays : List (HashMap String Nat) := []
+/-- Inlined comprehension: its symbols, and the slots of the names it binds. -/
+structure Overlay where
+  ste : Nat
+  slots : HashMap String Nat
+
+/-- A code object under construction. -/
+structure CUnit where
+  ste : Nat
+  kind : Kind
+  isAsync : Bool := false
+  isLambda : Bool := false
+  name : String
+  qual : String
+  priv : Option String
+  /-- Slots of the function's variables, or of the outer variables a class body reads. -/
+  slots : HashMap String Nat := {}
   slotNames : Array String := #[]
   cells : Array Nat := #[]
   caps : Array (Nat × Nat) := #[]
-  /-- Class scopes: enclosing-function variables read from the body. -/
-  capd : HashMap String Nat := {}
-  globals : HashSet String := {}
-  isGenexp : Bool := false
-  qual : String := ""
-  deriving Inhabited
+  comps : List Overlay := []
+  fb : List FB := []
+  names : Array String := #[]
+  nameSet : HashSet String := {}
+  consts : Array Value := #[]
+  first : Option Nat := none
+instance : Inhabited CUnit := ⟨{ ste := 0, kind := .module, name := "", qual := "", priv := none }⟩
 
 structure St where
-  scopes : List Scope := []
+  units : List CUnit := []
   out : Array S := #[]
-  lines : Array Nat := #[]
+  poss : Array Nat := #[]
   susp : Bool := false
-  line : Nat := 0
-  file : String := ""
-  /-- Enclosing class name, for `__private` mangling. -/
-  cls : Option String := none
+  pos : Nat := 0
   tmp : Nat := 0
+  warnings : Array (String × Sp) := #[]
 
-abbrev CM := StateT St (Except String)
+structure Env where
+  table : Table
+  file : String
+  future : Symtab.Future
+  st : Cell St
+  /-- 0 keeps `assert`, 2 drops docstrings. -/
+  optimize : Nat := 0
+  interactive : Bool := false
+  /-- `await` allowed at module level. -/
+  topAwait : Bool := false
 
-/-- Compile errors carry their line after a NUL. -/
-def err {α : Type} (m : String) : CM α := do throw s!"{m}\x00{(← get).line}"
+abbrev CM := ReaderT Env (EIO Err)
 
-def scope : CM Scope := return (← get).scopes.head!
-def modScopeAt (i : Nat) (f : Scope → Scope) : CM Unit :=
-  modify fun s => { s with scopes := s.scopes.modify i f }
-def modScope (f : Scope → Scope) : CM Unit := modScopeAt 0 f
+def err {α : Type} (m : String) (p : Sp) : CM α := throw { msg := m, p }
+def warn (m : String) (p : Sp) : CM Unit := do (← read).st.modify fun s => { s with warnings := s.warnings.push (m, p) }
 
-def newSlotAt (i : Nat) (name : String) : CM Nat := do
-  let sc := (← get).scopes[i]!
-  let n := sc.slotNames.size
-  modScopeAt i fun s => { s with slotNames := s.slotNames.push name }
-  return n
+@[inline] def pk (p : Sp) : Nat := packPos p.l p.el p.c p.ec
 
-def addCell (i slot : Nat) : CM Unit := modScopeAt i fun s =>
-  if s.cells.contains slot || s.caps.any (·.2 == slot) then s else { s with cells := s.cells.push slot }
+def getSt : CM St := do (← read).st.get
+def modSt (f : St → St) : CM Unit := do (← read).st.modify f
+def unit : CM CUnit := return (← getSt).units.head!
+def modUnit (f : CUnit → CUnit) : CM Unit := modSt fun s => { s with units := match s.units with | u :: r => f u :: r | [] => [] }
+def steOf (i : Nat) : CM Ste := return (← (← read).table.all.get)[i]!
+
+/-- Next unused child scope matching a syntax node. -/
+def kid (kind : Kind) (comp : Nat) (p : Sp) : CM Nat := do
+  let u ← unit
+  let cur := match u.comps with | o :: _ => o.ste | [] => u.ste
+  let t := (← read).table
+  let all ← t.all.get
+  let s := all[cur]!
+  let n := s.kids.size
+  let used := if s.used.size == n then s.used else Array.replicate n false
+  for i in [s.cursor:n] do
+    if used[i]! then continue
+    let k := all[s.kids[i]!]!
+    if k.kind == kind && k.comp == comp && k.p == p then
+      let _ := all
+      t.all.modify (·.modify cur fun s =>
+        let used := used.set! i true
+        let c := if i == s.cursor then i + 1 else s.cursor
+        { s with used, cursor := c })
+      return s.kids[i]!
+  err "compiler: scope not found" p
 
 def mangle (n : String) : CM String := do
-  match (← get).cls with
-  | some c =>
-    if n.startsWith "__" && !n.endsWith "__" && !n.contains '.' then
-      return "_" ++ (c.dropWhile (· == '_')).toString ++ n
-    else return n
-  | none => return n
+  if !n.startsWith "__" then return n
+  let u ← unit
+  return Symtab.mangleIn u.priv (← steOf u.ste) n
 
-/-- Make variable `n` of an enclosing function available in scope `i`; its slot there. -/
-partial def capture (i : Nat) (n : String) : CM (Option Nat) := do
-  let some p := (← get).scopes[i + 1]? | return none
-  let own := (p.overlays.findSome? (·[n]?)).orElse fun _ =>
-    if p.kind == .func || n == "__class__" then p.names[n]? else none
-  let src ← match own with
-    | some s => addCell (i + 1) s; pure (some s)
-    | none =>
-      if p.globals.contains n then pure none else
-      match (if p.kind == .func then none else p.capd[n]?) with
-      | some s => pure (some s)
-      | none => capture (i + 1) n
-  let some src := src | return none
-  let s ← newSlotAt i n
-  modScopeAt i fun sc =>
-    let sc := { sc with caps := sc.caps.push (src, s) }
-    if sc.kind == .func then { sc with names := sc.names.insert n s } else { sc with capd := sc.capd.insert n s }
-  return some s
+/-- Remember a name for `co_names`. -/
+def useName (n : String) : CM Unit := modUnit fun u =>
+  if u.nameSet.contains n then u else { u with names := u.names.push n, nameSet := u.nameSet.insert n }
+def constE (v : Value) : CM E := do
+  modUnit fun u => if u.consts.size < 64 && u.consts.any (fun w => keyEqFast v w == some true) then u else { u with consts := u.consts.push v }
+  return .const v
 
-def loadName (n : String) : CM E := do
-  let n ← mangle n
-  let sc ← scope
-  if let some s := sc.overlays.findSome? (·[n]?) then return .loc s n
-  if sc.globals.contains n then return .glob n
-  match sc.kind with
-  | .func =>
-    if let some s := sc.names[n]? then return .loc s n
-    match ← capture 0 n with
-    | some s => return .loc s n
-    | none => return .glob n
-  | .cls =>
-    let slot ← match sc.capd[n]? with
-      | some s => pure (some s)
-      | none => capture 0 n
-    return .name n slot
-  | .module => return .glob n
-
-def storeName (n : String) : CM T := do
-  let n ← mangle n
-  let sc ← scope
-  if sc.globals.contains n then return .glob n
-  match sc.kind with
-  | .func => match sc.names[n]? with
-    | some s => return .loc s
-    | none =>
-      let s ← newSlotAt 0 n
-      modScope fun sc => { sc with names := sc.names.insert n s }
-      return .loc s
-  | .cls => return .name n
-  | .module => return .glob n
-
-/-- `:=` binds in the function containing any comprehension. -/
-partial def storeWalrus (n : String) : CM T := do
-  let sc ← scope
-  if !sc.isGenexp then return ← storeName n
-  let rec go (i : Nat) : CM Bool := do
-    let some sc := (← get).scopes[i]? | return false
-    if sc.isGenexp then go (i + 1)
-    else if sc.kind != .func || sc.globals.contains n then return false
-    else
-      if !sc.names.contains n then
-        let s ← newSlotAt i n
-        modScopeAt i fun sc => { sc with names := sc.names.insert n s }
-      return true
-  if ← go 1 then
-    match (← scope).names[n]? with
-    | some s => return .loc s
-    | none => return .loc ((← capture 0 n).getD 0)
-  else return .glob n
+def newSlot (name : String) : CM Nat := do
+  let n := (← unit).slotNames.size
+  modUnit fun u => { u with slotNames := u.slotNames.push name }
+  return n
 
 -- ============================================================
--- Names bound by a function body
+-- Names
 -- ============================================================
 
-partial def targetNames : Expr → List String
-  | .name n _ => [n]
-  | .tuple es _ | .list_ es _ => es.flatMap targetNames
-  | .starred e _ => targetNames e
-  | _ => []
+inductive Ref where
+  | slot (i : Nat)
+  | glob
+  /-- Through the namespace, then the captured slot. -/
+  | name (s : Option Nat)
 
-partial def patNames : MatchPattern → List String
-  | .matchCapture n p => n :: (p.map patNames).getD []
-  | .matchClass _ a _ b => (a ++ b).flatMap patNames
-  | .matchOr ps | .matchSequence ps => ps.flatMap patNames
-  | .matchStar n => n.toList
-  | .matchMapping _ ps r => ps.flatMap patNames ++ r.toList
-  | _ => []
+/-- Where a mangled name lives. -/
+def resolve (m : String) : CM Ref := do
+  let u ← unit
+  let outer (cs : List Overlay) : Option Nat := (cs.findSome? (·.slots[m]?)).orElse fun _ => u.slots[m]?
+  match u.comps with
+  | c :: rest =>
+    let s ← steOf c.ste
+    match scopeBits (s.syms[m]?.getD 0) with
+    | 1 | 5 => match c.slots[m]? with | some i => return .slot i | none => return .glob
+    | 4 => match outer rest with | some i => return .slot i | none => return .glob
+    | 3 => return if s.seesClass then .name none else .glob
+    | _ => return .glob
+  | [] =>
+    let s ← steOf u.ste
+    match scopeBits (s.syms[m]?.getD 0) with
+    | 2 => return .glob
+    | 1 | 5 =>
+      if u.kind.isFn then return match u.slots[m]? with | some i => .slot i | none => .glob
+      return .name none
+    | 4 =>
+      if u.kind == .cls || s.seesClass then return .name u.slots[m]?
+      return match u.slots[m]? with | some i => .slot i | none => .glob
+    | _ => return if !u.kind.isFn || s.seesClass then .name none else .glob
 
-structure Bound where
-  names : List String := []
-  globals : List String := []
-  nonlocals : List String := []
+def forbidden (n : String) (p : Sp) (del : Bool := false) : CM Unit := do
+  if n == "__debug__" then err (if del then "cannot delete __debug__" else "cannot assign to __debug__") p
 
-partial def bound (b : Bound) (ss : List Stmt) : Bound := ss.foldl one b
-where
-  add (b : Bound) (ns : List String) : Bound := { b with names := ns ++ b.names }
-  root (n : String) : String := (n.splitOn ".").head!
-  one (b : Bound) : Stmt → Bound
-    | .assign ts _ _ => add b (ts.flatMap targetNames)
-    | .augAssign t _ _ _ | .annAssign t _ _ _ _ => add b (targetNames t)
-    | .delete ts _ => add b (ts.flatMap targetNames)
-    | .import_ as_ _ => add b (as_.map fun a => a.asName.getD (root a.name))
-    | .importFrom _ as_ _ _ => add b (as_.map fun a => a.asName.getD a.name)
-    | .if_ _ x y _ | .while_ _ x y _ => bound (bound b x) y
-    | .for_ t _ x y _ | .asyncFor t _ x y _ => bound (bound (add b (targetNames t)) x) y
-    | .with_ is_ x _ | .asyncWith is_ x _ =>
-      bound (add b (is_.flatMap fun i => (i.optionalVars.map targetNames).getD [])) x
-    | .try_ x hs y z _ | .tryStar_ x hs y z _ =>
-      let b := hs.foldl (fun b h => bound (add b h.name.toList) h.body) (bound b x)
-      bound (bound b y) z
-    | .functionDef f | .asyncFunctionDef f => add b [f.name]
-    | .classDef c => add b [c.name]
-    | .global_ ns _ => { b with globals := ns ++ b.globals }
-    | .nonlocal_ ns _ => { b with nonlocals := ns ++ b.nonlocals }
-    | .match_ _ cs _ => cs.foldl (fun b c => bound (add b (patNames c.pattern)) c.body) b
-    | .typeAlias n _ _ => add b [n]
-    | _ => b
+/-- Temporaries: `$n` is read once, `$!n` any number of times. -/
+def isTmp (n : String) : Bool := n.startsWith "$"
+def tmpSlot (n : String) : CM Nat := return (← unit).slots[n]?.getD 0
 
--- ============================================================
--- Source text of annotations (for forward references)
--- ============================================================
+def loadName (n : String) (p : Sp) : CM E := do
+  if isTmp n then
+    let i ← tmpSlot n
+    return if n.startsWith "$!" then .loc i n 0 else .take i
+  if n == "__debug__" then return ← constE (.bool ((← read).optimize == 0))
+  let m ← mangle n
+  match ← resolve m with
+  | .slot i => return .loc i m (pk p)
+  | .glob => useName m; return .glob m (pk p)
+  | .name s => useName m; return .name m s (pk p)
 
-partial def exprText : Expr → String
-  | .name n _ => n
-  | .attribute e n _ => exprText e ++ "." ++ n
-  | .subscript e (.tuple es _) _ => s!"{exprText e}[{", ".intercalate (es.map exprText)}]"
-  | .subscript e i _ => s!"{exprText e}[{exprText i}]"
-  | .binOp a _ b _ => s!"{exprText a} | {exprText b}"
-  | .constant (.string s) _ => s
-  | .constant .none_ _ => "None"
-  | .constant (.int n) _ => toString n
-  | .list_ es _ => s!"[{", ".intercalate (es.map exprText)}]"
-  | _ => "..."
+def storeName (n : String) (p : Sp) (del : Bool := false) : CM T := do
+  if isTmp n then return .loc (← tmpSlot n)
+  forbidden n p del
+  let m ← mangle n
+  match ← resolve m with
+  | .slot i => return .loc i
+  | .glob => useName m; return .glob m
+  | .name _ => useName m; return .name m
 
 -- ============================================================
 -- Emission
 -- ============================================================
 
 def emit (s : S) (susp : Bool := false) : CM Unit :=
-  modify fun st => { st with out := st.out.push s, lines := st.lines.push st.line, susp := st.susp || susp }
+  modSt fun st => { st with out := st.out.push s, poss := st.poss.push st.pos, susp := st.susp || susp }
+def at_ (p : Sp) : CM Unit := modSt fun s => { s with pos := pk p }
+def curPosn : CM Nat := return (← getSt).pos
 
 /-- Collect the statements emitted by `x` into a block. -/
 def block (x : CM Unit) : CM Block := do
-  let st ← get
-  set { st with out := #[], lines := #[], susp := false }
+  let (o, ps, su, pos) ← (← read).st.modifyGet fun s => ((s.out, s.poss, s.susp, s.pos), { s with out := #[], poss := #[], susp := false })
   x
-  let st' ← get
-  set { st' with out := st.out, lines := st.lines, susp := st.susp }
-  return .mk st'.out st'.lines st'.susp
+  (← read).st.modifyGet fun s => (.mk s.out s.poss s.susp, { s with out := o, poss := ps, susp := su, pos })
 
-def sp0 : SourceSpan := default
-def nm (n : String) : Expr := .name n sp0
+def nm (n : String) (p : Sp := {}) : Expr := .name n p
 
-def freshTmp : CM String := do
-  let n := (← get).tmp
-  modify fun s => { s with tmp := n + 1 }
-  let name := s!"${n}"
-  let s ← newSlotAt 0 name
-  modScope fun sc => { sc with names := sc.names.insert name s }
+def fresh (many : Bool := false) : CM String := do
+  let n ← (← read).st.modifyGet fun s => (s.tmp, { s with tmp := s.tmp + 1 })
+  let name := (if many then "$!" else "$") ++ toString n
+  let i ← newSlot name
+  modUnit fun u => { u with slots := u.slots.insert name i }
   return name
+def tmpT (n : String) : CM T := return .loc (← tmpSlot n)
 
-/-- Temporaries live in slots whatever the scope kind. -/
-def tmpT (n : String) : CM T := return .loc ((← scope).names[n]?.getD 0)
+def susp (e : Expr) : Bool := hasYield true e
 
-def susp (e : Expr) : Bool := exprContainsYield true e
+def within (k : FB) (x : CM Unit) (p : Sp) : CM Unit := do
+  if (← unit).fb.length ≥ 20 then err "too many statically nested blocks" p
+  modUnit fun u => { u with fb := k :: u.fb }
+  x
+  modUnit fun u => { u with fb := u.fb.tail }
 
 def constV : Constant → Value
   | .none_ => .none
@@ -240,220 +216,492 @@ def constV : Constant → Value
   | .int n => .int n
   | .float_ f => .float f
   | .imaginary f => .complex 0 f
-  | .string s => .str s
+  | .string s _ => .str s
   | .bytes b => .bytes b
 
-def pushOverlay (ns : List String) : CM (Array Nat) := do
-  let mut m : HashMap String Nat := {}
-  let mut slots := #[]
-  for n in ns do
-    if !m.contains n then
-      let s ← newSlotAt 0 n
-      m := m.insert n s
-      slots := slots.push s
-  modScope fun sc => { sc with overlays := m :: sc.overlays }
-  return slots
-def popOverlay : CM Unit := modScope fun sc => { sc with overlays := sc.overlays.tail }
+/-- Type name of an expression whose type is evident. -/
+def typeText : Expr → Option String
+  | .tuple .. => some "tuple" | .list_ .. | .listComp .. => some "list" | .dict .. | .dictComp .. => some "dict"
+  | .set_ .. | .setComp .. => some "set" | .generatorExp .. => some "generator" | .lambda_ .. => some "function"
+  | .fstring .. | .formattedValue .. => some "str"
+  | .constant c _ => some (match c with
+    | .none_ => "NoneType" | .true_ | .false_ => "bool" | .ellipsis => "ellipsis" | .int _ => "int" | .float_ _ => "float"
+    | .imaginary _ => "complex" | .string .. => "str" | .bytes _ => "bytes")
+  | _ => none
 
-def argNames (a : Arguments) : List String :=
-  ((a.posOnlyArgs ++ a.args ++ a.kwOnlyArgs).map (·.name)) ++ (a.varArg.map (·.name)).toList ++ (a.kwArg.map (·.name)).toList
+def checkCaller (f : Expr) : CM Unit := do
+  match f with
+  | .lambda_ .. => pure ()
+  | f => if let some t := typeText f then warn s!"'{t}' object is not callable; perhaps you missed a comma?" f.p
+def checkSub (o i : Expr) : CM Unit := do
+  let bad := match o with
+    | .constant c _ => match c with | .none_ | .ellipsis | .int _ | .float_ _ | .imaginary _ | .true_ | .false_ => true | _ => false
+    | .set_ .. | .setComp .. | .generatorExp .. | .lambda_ .. => true
+    | _ => false
+  if bad then warn s!"'{(typeText o).getD ""}' object is not subscriptable; perhaps you missed a comma?" o.p
+  let seq := match o with
+    | .constant (.string ..) _ | .constant (.bytes _) _ | .tuple .. | .list_ .. | .listComp .. | .fstring .. | .formattedValue .. => true
+    | _ => false
+  if seq then
+    if let some t := typeText i then
+      if t != "int" && t != "bool" then
+        warn s!"{(typeText o).getD ""} indices must be integers or slices, not {t}; perhaps you missed a comma?" o.p
+def checkCompare (a : Expr) (r : List (CmpOp × Expr)) (p : Sp) : CM Unit := do
+  let lit : Expr → Bool
+    | .constant c _ => match c with | .none_ | .true_ | .false_ | .ellipsis => false | _ => true
+    | _ => false
+  let mut l := a
+  for (op, b) in r do
+    let (is, neg) := match op with | .is_ => (true, false) | .isNot => (true, true) | _ => (false, false)
+    if is && (lit l || lit b) then
+      let t := (typeText (if lit l then l else b)).getD ""
+      warn (if neg then s!"\"is not\" with '{t}' literal. Did you mean \"!=\"?" else s!"\"is\" with '{t}' literal. Did you mean \"==\"?") p
+      return
+    l := b
+
+/-- Methods called on a later line are reported at the attribute. -/
+def attrPos (f p : Sp) (n : String) : Sp :=
+  if f.l == f.el then p else
+  let w := n.utf8ByteSize
+  if w ≤ f.ec then { p with l := f.el, c := f.ec - w } else { p with l := f.el }
+
+def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := do
+  let r ← mkU (Code.mk info body .none)
+  return .mk info body (← mkObj codeT (.opq r))
+
+/-- Run `x` in a new code object; returns it and its description. -/
+def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync isLambda : Bool) (x : CM Unit) : CM (Block × CUnit) := do
+  let s ← steOf ste
+  let parent := (← getSt).units.head?
+  let mut slots : HashMap String Nat := {}
+  let mut slotNames := #[]
+  let mut cells := #[]
+  let mut caps := #[]
+  let cellNames := s.order.filter fun n => scopeBits s.syms[n]! == sCell
+  if s.kind.isFn then
+    let locals := s.order.filter fun n => scopeBits s.syms[n]! == sLocal
+    for n in params ++ locals ++ cellNames.qsort (· < ·) do
+      if !slots.contains n then
+        slots := slots.insert n slotNames.size
+        slotNames := slotNames.push n
+    for n in cellNames.qsort (· < ·) do cells := cells.push slots[n]!
+  else if s.needsClass then
+    slotNames := #["__class__"]
+    slots := slots.insert "__class__" 0
+    cells := #[0]
+  let free := s.order.filter fun n => n != "__classdict__" && let f := s.syms[n]!; scopeBits f == sFree || (s.kind == .cls && has f dFreeClass)
+  let mut first := none
+  for n in free.qsort (· < ·) do
+    let src := parent.bind fun u => (u.comps.findSome? (·.slots[n]?)).orElse fun _ => u.slots[n]?
+    match src with
+    | some i =>
+      let j := slotNames.size
+      caps := caps.push (i, j)
+      -- a class body keeps its own `__class__` apart from the enclosing one
+      if !slots.contains n then slots := slots.insert n j
+      slotNames := slotNames.push n
+    | none => if scopeBits s.syms[n]! == sFree then err s!"compiler: no slot for '{n}'" s.p
+  if params.size > 0 then first := some 0
+  let u : CUnit := { ste, kind := s.kind, isAsync, isLambda, name, qual, priv := parent.bind (·.priv), slots, slotNames, cells, caps, first }
+  let saved ← (← read).st.modifyGet fun st => ((st.pos, st.tmp), { st with units := u :: st.units, tmp := 0 })
+  let b ← block x
+  (← read).st.modifyGet fun st => ((b, st.units.head!), { st with units := st.units.tail!, pos := saved.1, tmp := saved.2 })
+
+/-- Code object of a finished unit. -/
+def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
+  let s ← steOf u.ste
+  let flags := (if u.kind.isFn then 3 else 0) + (if i.hasVar then 4 else 0) + (if i.hasKw then 8 else 0)
+    + (if s.nested && u.kind.isFn then 16 else 0) + (match i.kind with | .plain => 0 | .gen => 32 | .coro => 128 | .agen => 512)
+    + (if (← read).future.annotations then 0x1000000 else 0) + (if (← read).future.barry then 0x400000 else 0)
+  let seesNs := s.seesClass
+  let c ← mkCode { i with name := u.name, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
+                          cells := u.cells, caps := u.caps, names := u.names, consts := u.consts, flags, useNs := seesNs, hasClass := u.kind == .cls && s.needsClass } b
+  modUnit fun u => { u with consts := u.consts.push c.self }
+  return c
+
+/-- Qualified name of a function or class about to be created. -/
+def qualOf (name : String) : CM String := do
+  let us : List CUnit := (← getSt).units
+  let us : List CUnit := match us with
+    | u :: r => if u.kind == .params then r else u :: r
+    | [] => []
+  match us with
+  | [] => return name
+  | u :: _ =>
+    if u.kind == .module then return name
+    let s ← steOf u.ste
+    if scopeBits (s.syms[Symtab.mangleIn u.priv s name]?.getD 0) == sGlobalExp then return name
+    return if u.kind.isFn then s!"{u.qual}.<locals>.{name}" else s!"{u.qual}.{name}"
+
+def argList (a : Arguments) : List Arg := a.posOnlyArgs ++ a.args ++ a.kwOnlyArgs ++ a.varArg.toList ++ a.kwArg.toList
+
+def isConstE : E → Bool | .const _ => true | _ => false
+def constOf : E → Value | .const v => v | _ => .none
+/-- Membership tests in literal displays use constants. -/
+def container (o : CmpOp) (y : E) : CM E := do
+  if !(o == .in_ || o == .notIn) then return y
+  match y with
+  | .set _ es =>
+    if !es.all isConstE then return y
+    match ← (setOf (es.map constOf)).toBaseIO with
+    | .ok s => return .const (.fset (← mkU s))
+    | .error _ => return y
+  | .list es => return if es.all isConstE then .const (.tuple (es.map constOf)) else y
+  | _ => return y
+/-- Real part of a complex literal. -/
+def realOf : Value → Option Float
+  | .int n => some (intToFloat n) | .float f => some f | _ => none
 
 mutual
 
 partial def expr (e : Expr) : CM E := do
   match e with
-  | .name n _ => if n.startsWith "$" then return .loc ((← scope).names[n]?.getD 0) n else loadName n
-  | .constant c _ => return .const (constV c)
-  | .binOp a op b _ => return .bin op (← expr a) (← expr b)
-  | .unaryOp op a _ => do
+  | .name n p => loadName n p
+  | .constant c _ => constE (constV c)
+  | .binOp a op b p => do
+    let x ← expr a
+    let y ← expr b
+    -- complex literals are written as sums
+    match op, x, y with
+    | .add, .const u, .const (.complex 0 im) => if let some re := realOf u then return ← constE (.complex re im)
+    | .sub, .const u, .const (.complex 0 im) => if let some re := realOf u then return ← constE (.complex re (-im))
+    | _, _, _ => pure ()
+    return .bin (pk p) op x y
+  | .unaryOp op a p => do
     match op, ← expr a with
-    | .uSub, .const (.int n) => return .const (.int (-n))
-    | .uSub, .const (.float f) => return .const (.float (-f))
-    | op, a => return .un op a
+    | .uSub, .const (.int n) => constE (.int (-n))
+    | .uSub, .const (.float f) => constE (.float (-f))
+    | .uSub, .const (.complex re im) => constE (.complex (-re) (-im))
+    | op, a => return .un (pk p) op a
   | .boolOp op es _ => do
     let es ← es.mapM expr
     let f := match op with | .and_ => E.and_ | .or_ => E.or_
     match es.reverse with
     | [] => return default
     | l :: r => return r.foldl (fun acc x => f x acc) l
-  | .compare a cs _ => return .cmp (← expr a) (← cs.toArray.mapM fun (o, x) => return (o, ← expr x))
-  | .call f args kws _ => do
-    if let .name "super" _ := f then
-      if args.isEmpty && kws.isEmpty && (← scope).kind == .func then
-        if let .loc c _ ← loadName "__class__" then return .super0 c 0
-    let as ← args.toArray.mapM expr
-    let star := args.any fun a => match a with | .starred .. => true | _ => false
-    if kws.isEmpty && !star then
-      match f with
-      | .attribute o n _ => return .meth (← expr o) (← mangle n) as
-      | _ => return .call (← expr f) as
-    let kw ← kws.toArray.mapM fun k => return (k.name, ← expr k.value)
-    return .callX (← expr f) as kw
-  | .attribute o n _ => return .attr (← expr o) (← mangle n)
-  | .subscript o i _ => return .sub (← expr o) (← expr i)
-  | .starred e _ => return .star (← expr e)
+  | .compare a cs p => do
+    checkCompare a cs p
+    let x ← expr a
+    let r ← cs.toArray.mapM fun (o, x) => do
+      return (o, ← container o (← expr x))
+    return .cmp (pk p) x r
+  | .call f args kws p => callE f args kws p
+  | .attribute o n p => do
+    let m ← mangle n
+    useName m
+    return .attr (pk (attrPos p p n)) (← expr o) m
+  | .subscript o i p => do
+    checkSub o i
+    return .sub (pk p) (← expr o) (← expr i)
+  | .starred _ p => err "can't use starred expression here" p
   | .ifExp c a b _ => return .ite (← expr c) (← expr a) (← expr b)
-  | .lambda_ ps b sp =>
-    func "<lambda>" ps [.return_ (some b) sp] none false sp
-  | .listComp x gs _ => comp 0 gs x none
-  | .setComp x gs _ => comp 1 gs x none
-  | .dictComp k v gs _ => comp 2 gs k (some v)
-  | .generatorExp x gs sp => genexp x gs sp
+  | .lambda_ ps b p => do
+    let all := ps.defaults ++ ps.kwDefaults.filterMap id
+    all.forM fun _ => pure ()
+    checkParams ps
+    let ds ← ps.defaults.toArray.mapM expr
+    let ks ← ps.kwDefaults.toArray.mapM (·.mapM expr)
+    let s ← kid .func 0 p
+    funcE s "<lambda>" ps (.inr b) false p p.l ds ks none
+  | .listComp x gs p => comp 1 gs x none p
+  | .setComp x gs p => comp 2 gs x none p
+  | .dictComp k v gs p => comp 3 gs k (some v) p
+  | .generatorExp x gs p => genexp x gs p
   | .fstring ps _ => return .fstr (← ps.toArray.mapM expr)
-  | .formattedValue e c s _ => return .fmt (← expr e) c (← s.mapM expr)
+  | .formattedValue e c s p => return .fmt (pk p) (← expr e) c (← s.mapM expr)
   | .namedExpr t v _ => do
     let v ← expr v
     match t with
-    | .name n _ => return .walrus (← storeWalrus n) v
-    | _ => err "SyntaxError: cannot use assignment expressions with this target"
+    | .name n p => return .walrus (← storeName n p) v
+    | t => err "cannot use assignment expressions with this target" t.p
   | .slice a b c _ => do
-    let f (x : Option Expr) : CM E := match x with | some x => expr x | none => return .const .none
+    let f (x : Option Expr) : CM E := match x with | some x => expr x | none => constE .none
     return .slice (← f a) (← f b) (← f c)
   | .tuple es _ => do
-    let es ← es.toArray.mapM expr
-    let cs := es.filterMap fun e => match e with | .const v => some v | _ => none
-    if cs.size == es.size then return .const (.tuple cs)
+    let es ← items es
+    if es.all isConstE then return ← constE (.tuple (es.map constOf))
     return .tuple es
-  | .list_ es _ => return .list (← es.toArray.mapM expr)
-  | .set_ es _ => return .set (← es.toArray.mapM expr)
-  | .dict ps _ => return .dict (← ps.toArray.mapM fun (k, v) => return (← k.mapM expr, ← expr v))
-  | .await_ .. => err "SyntaxError: 'await' outside async function"
-  | .yield_ .. | .yieldFrom .. => err "SyntaxError: 'yield' outside function"
+  | .list_ es _ => return .list (← items es)
+  | .set_ es p => return .set (pk p) (← items es)
+  | .dict ps p => return .dict (pk p) (← ps.toArray.mapM fun (k, v) => return (← k.mapM expr, ← expr v))
+  | .await_ _ p | .yield_ _ p | .yieldFrom _ p => do
+    checkSuspension e
+    err "suspension in an unsupported position" p
 
-/-- Comprehensions run inline, with their variables in fresh slots (as in PEP 709). -/
-partial def comp (kind : Nat) (gs : List Comprehension) (x : Expr) (v : Option Expr) : CM E := do
-  let first ← match gs with
-    | g :: _ => expr g.iter
-    | [] => err "empty comprehension"
-  let fresh ← pushOverlay (gs.flatMap fun g => targetNames g.target)
-  let mut out := #[]
-  for g in gs do
-    let it ← if out.isEmpty then pure first else expr g.iter
-    let t ← target g.target true
-    out := out.push (G.mk t it (← g.ifs.toArray.mapM expr))
+/-- Elements of a display or call, where `*x` is allowed. -/
+partial def items (es : List Expr) : CM (Array E) := es.toArray.mapM fun e => match e with
+  | .starred x p => return .star (pk p) (← expr x)
+  | e => expr e
+
+partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp) : CM E := do
+  checkCaller f
+  let mut seen : List String := []
+  for k in kws do
+    if let some n := k.name then
+      forbidden n k.p
+      if seen.contains n then err s!"keyword argument repeated: {n}" k.p
+      seen := n :: seen
+  if let .name "super" q := f then
+    if args.isEmpty && kws.isEmpty then
+      let u ← unit
+      if u.kind.isFn then
+        if let .glob .. := ← loadName "super" q then
+          let c := match ← resolve "__class__" with | .slot i => some i | _ => none
+          return .super0 (pk p) c u.first
+  let star := args.any fun a => match a with | .starred .. => true | _ => false
+  if kws.isEmpty && !star then
+    match f with
+    | .attribute o n fp =>
+      let o ← expr o
+      let m ← mangle n
+      useName m
+      return .meth (pk (attrPos fp p n)) o m (← args.toArray.mapM expr)
+    | _ => return .call (pk p) (← expr f) (← args.toArray.mapM expr)
+  let f ← expr f
+  let as_ ← items args
+  return .callX (pk p) f as_ (← kws.toArray.mapM fun k => return (k.name, ← expr k.value))
+
+/-- Slots for the names bound by a comprehension running inside the current frame. -/
+partial def openComp (s : Nat) (separate : Bool) : CM (Array Nat) := do
+  let c ← steOf s
+  let u ← unit
+  let mut m : HashMap String Nat := {}
+  let mut slots := #[]
+  for n in c.order do
+    let f := c.syms[n]!
+    if has f dParam then continue
+    let sc := scopeBits f
+    if sc == sLocal || sc == sCell then
+      let shared := if separate || !u.kind.isFn then none else u.slots[n]?
+      let i ← match shared with
+        | some i => pure i
+        | none => newSlot ("$" ++ n)
+      if shared.isNone && sc == sCell then modUnit fun u => { u with cells := u.cells.push i }
+      m := m.insert n i
+      slots := slots.push i
+  modUnit fun u => { u with comps := { ste := s, slots := m } :: u.comps }
+  return slots
+partial def closeComp : CM Unit := modUnit fun u => { u with comps := u.comps.tail }
+
+partial def comp (kind : Nat) (gs : List Comprehension) (x : Expr) (v : Option Expr) (p : Sp) : CM E := do
+  let g :: rest := gs | err "empty comprehension" p
+  let first ← expr g.iter
+  let s ← kid .func kind p
+  let fresh ← openComp s false
+  let mut out := #[G.mk (← target g.target) first (← g.ifs.toArray.mapM expr)]
+  for h in rest do
+    let it ← expr h.iter
+    out := out.push (G.mk (← target h.target) it (← h.ifs.toArray.mapM expr))
   let x ← expr x
   let v ← match v with
     | some v => expr v
     | none => pure default
-  popOverlay
-  return .comp kind fresh out x v
+  closeComp
+  return .comp (pk p) (kind - 1) fresh out x v
 
-partial def genexp (x : Expr) (gs : List Comprehension) (sp : SourceSpan) : CM E := do
-  match gs with
-  | [] => err "empty comprehension"
-  | g :: rest =>
-    let inner := (gs.reverse.foldl (fun (body : List Stmt) (h : Comprehension) =>
-      let body := h.ifs.reverse.foldl (fun b c => [Stmt.if_ c b [] sp]) body
-      [if h.isAsync then .asyncFor h.target h.iter body [] sp else .for_ h.target h.iter body [] sp])
-      [.expr (.yield_ (some x) sp) sp])
-    let isAsync := gs.any (·.isAsync) || exprContainsYield true x || rest.any (compContainsYield true)
-      || g.ifs.any (exprContainsYield true)
-    let inner := match inner with
-      | [.for_ t _ b e s] => [.for_ t (nm ".0") b e s]
-      | [.asyncFor t _ b e s] => [.asyncFor t (nm ".0") b e s]
-      | s => s
-    let it ← expr g.iter
-    let f ← func "<genexpr>" (.mk [] [.mk ".0" none sp] none [] [] none []) inner none isAsync sp (isGenexp := true)
-    return .call f #[it]
+partial def genexp (x : Expr) (gs : List Comprehension) (p : Sp) : CM E := do
+  let g :: _ := gs | err "empty comprehension" p
+  let it ← expr g.iter
+  let s ← kid .func 4 p
+  let st ← steOf s
+  let qual ← qualOf "<genexpr>"
+  let (b, u) ← withUnit s "<genexpr>" qual #[".0"] st.coro false do
+    at_ p
+    let rec go (outer : Bool) : List Comprehension → CM Unit
+      | [] => do stmt (.expr (.yield_ (some x) x.p) x.p)
+      | g :: r => do
+        let body := conds g.ifs (go false r)
+        if g.isAsync then
+          let it ← if outer then pure (E.loc 0 ".0" 0) else return ← asyncFor g.target (← expr (← hoist g.iter)) true body (pure ()) p
+          asyncFor g.target it false body (pure ()) p
+        else
+          let it ← if outer then pure (E.star 0 (.loc 0 ".0" 0)) else hexpr g.iter
+          let (t, post) ← targetS g.target
+          let b ← block do post; body
+          emit (.for_ (pk g.iter.p) t it b default) b.susp
+    go true gs
+  let code ← finish u b p { name := "", qual := "", file := "", params := #[".0"], npos := 1, kind := if st.coro then .agen else .gen }
+  return .call (pk p) (.fn code #[] #[] none) #[.intr (pk g.iter.p) (if g.isAsync then .aiter else .iter) #[it]]
 
-/-- Compile a function to the expression creating it. -/
-partial def func (name : String) (ps : Arguments) (body : List Stmt) (returns : Option Expr) (isAsync : Bool)
-    (sp : SourceSpan) (isGenexp : Bool := false) : CM E := do
-  let dflts ← ps.defaults.toArray.mapM expr
-  let kwDflts ← ps.kwDefaults.toArray.mapM fun d => d.mapM expr
-  let outer ← scope
-  let qual := outer.qual ++ name
-  let anns := (ps.posOnlyArgs ++ ps.args ++ ps.varArg.toList ++ ps.kwOnlyArgs ++ ps.kwArg.toList).filterMap
-    fun a => a.annotation.map fun x => (a.name, x)
-  let anns := anns ++ (returns.map fun r => ("return", r)).toList
-  let ann ← if anns.isEmpty then pure none else some <$> annCode anns
-  let params ← (argNames ps).mapM mangle
-  let b := bound {} body
-  let nonlocals ← b.nonlocals.mapM mangle
-  let globals ← b.globals.mapM mangle
-  let locals ← b.names.reverse.mapM mangle
-  let mut names : HashMap String Nat := {}
-  let mut slots := #[]
-  for n in params ++ locals do
-    if !names.contains n && !(globals.contains n) && !(nonlocals.contains n) then
-      names := names.insert n slots.size
-      slots := slots.push n
-  let hasY := stmtsContainYield false body
-  let kind := if isAsync then (if hasY then .agen else .coro) else if hasY then CodeKind.gen else .plain
-  let saved ← get
-  modify fun s => { s with scopes := { kind := .func, names, slotNames := slots, isGenexp, qual := qual ++ ".<locals>."
-                                       globals := HashSet.ofList globals } :: s.scopes }
-  for n in nonlocals do
-    if (← capture 0 n).isNone then err s!"SyntaxError: no binding for nonlocal '{n}' found"
-  let blk ← block (stmts body)
-  let sc ← scope
-  modify fun s => { s with scopes := s.scopes.tail, line := saved.line, tmp := saved.tmp }
+/-- Nested conditions around `k`. -/
+partial def conds (cs : List Expr) (k : CM Unit) : CM Unit := do
+  match cs with
+  | [] => k
+  | c :: r =>
+    let c ← hexpr c
+    let b ← block (conds r k)
+    emit (.ite c b default) b.susp
+
+partial def checkParams (a : Arguments) : CM Unit := for x in argList a do forbidden x.name x.p
+
+/-- Function object from its body; defaults and annotations are already compiled. -/
+partial def funcE (ste : Nat) (name : String) (ps : Arguments) (body : List Stmt ⊕ Expr) (isAsync : Bool) (p : Sp) (line : Nat)
+    (ds : Array E) (ks : Array (Option E)) (ann : Option E) : CM E := do
+  let s ← steOf ste
+  let qual ← qualOf name
+  let params ← (argList ps).toArray.mapM fun a => mangle a.name
+  let optimize := (← read).optimize
   let doc := match body with
-    | .expr (.constant (.string d) _) _ :: _ => some d
+    | .inl (.expr (.constant (.string d _) _) _ :: _) => if optimize < 2 then some d else none
     | _ => none
-  let npos := ps.posOnlyArgs.length + ps.args.length
-  let info : CodeInfo := {
-    name, qual, file := saved.file, line := sp.start.line, params := params.toArray
-    nposonly := ps.posOnlyArgs.length, npos, nkw := ps.kwOnlyArgs.length
-    hasVar := ps.varArg.isSome, hasKw := ps.kwArg.isSome
-    slotNames := sc.slotNames, cells := sc.cells, caps := sc.caps, kind, doc }
-  return .fn (.mk info blk) dflts kwDflts ann
+  let (b, u) ← withUnit ste name qual params isAsync (body matches .inr _) do
+    match body with
+    | .inl ss =>
+      discard <| constE (match doc with | some d => .str d | none => .none)
+      stmts ss
+    | .inr e =>
+      at_ e.p
+      let v ← hexpr e
+      if s.gen then emit (.expr v) else emit (.ret v)
+  let kind : CodeKind := if isAsync then (if s.gen then .agen else .coro) else if s.gen then .gen else .plain
+  let code ← finish u b p { name := "", qual := "", file := "", line, params, nposonly := ps.posOnlyArgs.length
+                            npos := ps.posOnlyArgs.length + ps.args.length, nkw := ps.kwOnlyArgs.length
+                            hasVar := ps.varArg.isSome, hasKw := ps.kwArg.isSome, kind, doc }
+  return .fn code ds ks ann
 
-/-- Code evaluating annotations on demand, in the namespace of the current frame. -/
-partial def annCode (anns : List (String × Expr)) : CM Code := do
-  let saved ← get
-  modify fun s => { s with scopes := { kind := .cls } :: s.scopes }
-  let blk ← block do
-    let items ← anns.toArray.mapM fun (n, x) => do
-      -- `*args: *Ts` and suspensions have no value to compute
-      let x := match x with | .starred x _ => x | x => x
-      let x := match x with
-        | .constant (.string _) _ => x
-        | _ => if susp x then .constant (.string (exprText x)) sp0 else x
-      return (n, ← expr x, exprText x)
-    emit (.ret (.annDict items))
-  let sc ← scope
-  modify fun s => { s with scopes := s.scopes.tail }
-  return .mk { name := "__annotate__", qual := "__annotate__", file := saved.file, slotNames := sc.slotNames
-               cells := sc.cells, caps := sc.caps, useNs := true } blk
+/-- Annotations of a function, in the current scope. -/
+partial def annsE (ps : Arguments) (returns : Option Expr) (pre : List Expr) : CM (Option E) := do
+  let order := ps.posOnlyArgs ++ ps.args ++ ps.varArg.toList ++ ps.kwOnlyArgs ++ ps.kwArg.toList
+  let names ← (order.filter (·.annotation.isSome)).mapM fun a => mangle a.name
+  let names := names ++ (if returns.isSome then ["return"] else [])
+  if names.isEmpty then return none
+  let items ← (names.zip pre).toArray.mapM fun (n, x) => return (n, ← annE x)
+  return some (.annDict items)
+partial def annsOf (ps : Arguments) (returns : Option Expr) : List Expr :=
+  (ps.posOnlyArgs ++ ps.args ++ ps.varArg.toList ++ ps.kwOnlyArgs ++ ps.kwArg.toList).filterMap (·.annotation) ++ returns.toList
 
-partial def target (t : Expr) (inComp : Bool := false) : CM T := do
+partial def annE (x : Expr) : CM E := do
+  if (← read).future.annotations then return ← constE (.str (Unparse.expr x))
+  match x with
+  | .starred y p => return .sub (pk p) (.tuple #[.star (pk p) (← expr y)]) (.const (.int 0))
+  | x => expr x
+
+-- ------------------------------------------------------------
+-- Type parameters
+-- ------------------------------------------------------------
+
+partial def typeParamE (t : TypeParam) : CM E := do
+  let n := Value.str t.name
+  let p := pk t.p
+  match t.kind with
+  | 1 => return .intr p .typeVarTuple #[.const n]
+  | 2 => return .intr p .paramSpec #[.const n]
+  | _ => match t.bound with
+    | none => return .intr p .typeVar #[.const n, .const .none, .const (.bool false)]
+    | some b =>
+      let s ← kid .bound 0 t.p
+      let f ← lazyE s t.name b t.p
+      return .intr p .typeVar #[.const n, f, .const (.bool (b matches .tuple ..))]
+
+/-- Function without parameters computing an expression on demand. -/
+partial def lazyE (ste : Nat) (name : String) (x : Expr) (p : Sp) : CM E := do
+  let (b, u) ← withUnit ste name (← qualOf name) #[] false false do
+    at_ x.p
+    emit (.ret (← expr x))
+  return .fn (← finish u b p { name := "", qual := "", file := "" }) #[] #[] none
+
+/-- Run `body` in the scope of type parameters, given the tuple of parameters; the scope is called at once. -/
+partial def withParams (name : String) (tps : List TypeParam) (params : Array String) (args : Array E) (p : Sp) (priv : Option String) (isCls : Bool)
+    (body : E → CM E) : CM E := do
+  let s ← kid .params 0 p
+  let nm := s!"<generic parameters of {name}>"
+  let (b, u) ← withUnit s nm (← qualOf nm) params false false do
+    if let some c := priv then modUnit fun u => { u with priv := some c }
+    at_ p
+    let mut ts := #[]
+    for t in tps do
+      let v ← typeParamE t
+      let x ← storeName t.name t.p
+      emit (.assign #[x] v)
+      ts := ts.push (← loadName t.name t.p)
+    if isCls then
+      emit (.assign #[← storeName ".type_params" p] (.tuple ts))
+      emit (.ret (← body (← loadName ".type_params" p)))
+    else emit (.ret (← body (.tuple ts)))
+  let code ← finish u b p { name := "", qual := "", file := "", params, npos := params.size }
+  return .call (pk p) (.fn code #[] #[] none) args
+
+-- ------------------------------------------------------------
+-- Assignment targets
+-- ------------------------------------------------------------
+
+partial def target (t : Expr) (del : Bool := false) : CM T := do
   match t with
-  | .name n _ =>
-    if n.startsWith "$" then tmpT n
-    else if inComp then
-      match (← scope).overlays.findSome? (·[n]?) with
-      | some s => return .loc s
-      | none => storeName n
-    else storeName n
-  | .attribute o n _ => return .attr (← expr o) (← mangle n)
-  | .subscript o i _ => return .sub (← expr o) (← expr i)
-  | .tuple es _ | .list_ es _ => do
+  | .name n p => storeName n p del
+  | .attribute o n p => do
+    forbidden n p del
+    let m ← mangle n
+    useName m
+    return .attr (pk (attrPos p p n)) (← expr o) m
+  | .subscript o i p => do
+    checkSub o i
+    return .sub (pk p) (← expr o) (← expr i)
+  | .tuple es p | .list_ es p => do
+    let isStar : Expr → Bool := fun e => match e with | .starred .. => true | _ => false
+    let k := es.findIdx? isStar
+    if let some i := k then
+      if i ≥ 256 then err "too many expressions in star-unpacking assignment" p
+    if (es.filter isStar).length > 1 then err "multiple starred expressions in assignment" p
     let ts ← es.toArray.mapM fun e => match e with
-      | .starred e _ => target e inComp
-      | e => target e inComp
-    return .seq ts (es.findIdx? fun e => match e with | .starred .. => true | _ => false)
-  | .starred .. => err "SyntaxError: starred assignment target must be in a list or tuple"
-  | _ => err "SyntaxError: cannot assign to expression"
+      | .starred e _ => target e del
+      | e => target e del
+    return .seq (pk p) ts k
+  | .starred _ p => err "starred assignment target must be in a list or tuple" p
+  | t => err "cannot assign to expression" t.p
+
+/-- Target that may contain suspensions: a simple one, and what remains to do after storing. -/
+partial def targetS (t : Expr) : CM (T × CM Unit) := do
+  if !susp t then return (← target t, pure ())
+  let x ← fresh
+  return (← tmpT x, do
+    let t' ← hoistTarget t
+    emit (.assign #[← target t'] (← expr (nm x))))
+
+partial def hoistTarget (t : Expr) : CM Expr := do
+  match t with
+  | .attribute o n p => return .attribute (← hoist o) n p
+  | .subscript o i p => match ← hoistSeq [o, i] with
+    | [o, i] => return .subscript o i p
+    | _ => return t
+  | .tuple es p => return .tuple (← es.mapM hoistTarget) p
+  | .list_ es p => return .list_ (← es.mapM hoistTarget) p
+  | .starred x p => return .starred (← hoistTarget x) p
+  | t => return t
 
 -- ------------------------------------------------------------
 -- Suspension points
 -- ------------------------------------------------------------
 
+partial def checkSuspension (e : Expr) : CM Unit := do
+  let u ← unit
+  let top := (← read).topAwait && u.kind == .module
+  match e with
+  | .yield_ _ p => if !u.kind.isFn then err "'yield' outside function" p
+  | .yieldFrom _ p =>
+    if !u.kind.isFn then err "'yield from' outside function" p
+    if u.isAsync then err "'yield from' inside async function" p
+  | .await_ _ p =>
+    if !top then
+      if !u.kind.isFn then err "'await' outside function" p
+      if !u.isAsync then
+        if (← steOf u.ste).comp == 0 then err "'await' outside async function" p
+  | _ => pure ()
+
 partial def saveTmp (e : Expr) : CM Expr := do
   match e with
   | .constant .. => return e
-  | .name n _ => if n.startsWith "$" then return e
+  | .name n _ => if isTmp n then return e
   | _ => pure ()
-  let t ← freshTmp
+  let t ← fresh
   emit (.assign #[← tmpT t] (← expr e))
-  return nm t
+  return nm t e.p
 
 /-- Hoist a sequence evaluated left to right. -/
 partial def hoistSeq (es : List Expr) : CM (List Expr) := do
   match es with
   | [] => return []
   | e :: rest =>
+    if !(e :: rest).any susp then return e :: rest
     let later := rest.any susp
     let e ← match e with
       | .starred x s => do
@@ -467,23 +715,28 @@ partial def hoistSeq (es : List Expr) : CM (List Expr) := do
 /-- Emit statements performing the suspensions inside `e`; the result is suspension-free. -/
 partial def hoist (e : Expr) : CM Expr := do
   if !susp e then return e
-  let bad {α : Type} : CM α := err "SyntaxError: unexpected suspension"
+  let bad {α : Type} : CM α := err "unexpected suspension" e.p
+  let resume (p : Sp) (f : T → S) (drop : Bool := false) : CM Expr := do
+    if drop then emit (f .drop) true; return e
+    let t ← fresh
+    let saved ← curPosn
+    at_ p
+    emit (f (← tmpT t)) true
+    modSt fun s => { s with pos := saved }
+    return nm t p
   match e with
-  | .yield_ v s => do
-    let v ← hoist (v.getD (.constant .none_ s))
-    let t ← freshTmp
-    emit (.yield_ (← tmpT t) (← expr v)) true
-    return nm t
-  | .yieldFrom v _ => do
-    let v ← hoist v
-    let t ← freshTmp
-    emit (.yieldFrom (← tmpT t) (← expr v) false) true
-    return nm t
-  | .await_ v _ => do
-    let v ← hoist v
-    let t ← freshTmp
-    emit (.yieldFrom (← tmpT t) (← expr v) true) true
-    return nm t
+  | .yield_ v p => do
+    checkSuspension e
+    let v ← hexpr (v.getD (.constant .none_ p))
+    resume p (.yield_ · v)
+  | .yieldFrom v p => do
+    checkSuspension e
+    let v ← hexpr v
+    resume p (.yieldFrom · v false)
+  | .await_ v p => do
+    checkSuspension e
+    let v ← hexpr v
+    resume p (.yieldFrom · v true)
   | .binOp a op b s => match ← hoistSeq [a, b] with
     | [a, b] => return .binOp a op b s
     | _ => bad
@@ -493,37 +746,52 @@ partial def hoist (e : Expr) : CM Expr := do
     | [] => bad
     | [x] => hoist x
     | x :: rest =>
-      let t ← freshTmp
+      let t ← fresh true
       let tt ← tmpT t
-      emit (.assign #[tt] (← expr (← hoist x)))
-      let b ← block do emit (.assign #[tt] (← expr (← hoist (.boolOp op rest s))))
-      let c := E.loc (match tt with | .loc i => i | _ => 0) t
+      emit (.assign #[tt] (← hexpr x))
+      let b ← block do emit (.assign #[tt] (← hexpr (.boolOp op rest s)))
+      let c ← expr (nm t)
       match op with
       | .and_ => emit (.ite c b default) b.susp
       | .or_ => emit (.ite c default b) b.susp
       return nm t
+  | .compare a [(op, b)] s => do
+    match ← hoistSeq [a, b] with
+    | [a, b] => return .compare a [(op, b)] s
+    | _ => bad
   | .compare a cs s => do
-    match ← hoistSeq (a :: cs.map (·.2)) with
-    | a :: r => return .compare a ((cs.map (·.1)).zip r) s
-    | [] => bad
+    -- `a < b < c` is `a < b and b < c`, with `b` evaluated once
+    let mut parts := []
+    let mut l := a
+    let n := cs.length
+    let mut i := 0
+    for (op, b) in cs do
+      i := i + 1
+      if i == n then parts := parts ++ [Expr.compare l [(op, b)] s]
+      else
+        let t ← fresh true
+        parts := parts ++ [Expr.compare l [(op, .namedExpr (nm t) b b.p)] s]
+        l := nm t
+    hoist (.boolOp .and_ parts s)
   | .call f args kws s => do
-    let all ← hoistSeq (f :: args ++ kws.map (·.value))
-    match all with
-    | f :: r =>
-      let vs := r.drop args.length
-      return .call f (r.take args.length) ((kws.zip vs).map fun (k, v) => .mk k.name v k.span) s
-    | [] => bad
+    let (fs, back) : List Expr × (List Expr → Expr) := match f with
+      | .attribute o n p => if susp o || !(args.any susp || kws.any (susp ·.value)) then ([o], fun l => .attribute l.head! n p) else ([f], fun l => l.head!)
+      | f => ([f], fun l => l.head!)
+    let all ← hoistSeq (fs ++ args ++ kws.map (·.value))
+    let r := all.drop 1
+    let vs := r.drop args.length
+    return .call (back all) (r.take args.length) ((kws.zip vs).map fun (k, v) => .mk k.name v k.p) s
   | .attribute o n s => return .attribute (← hoist o) n s
   | .subscript o i s => match ← hoistSeq [o, i] with
     | [o, i] => return .subscript o i s
     | _ => bad
   | .starred x s => return .starred (← hoist x) s
   | .ifExp c a b _ => do
-    let c ← expr (← hoist c)
-    let t ← freshTmp
+    let c ← hexpr c
+    let t ← fresh
     let tt ← tmpT t
-    let x ← block do emit (.assign #[tt] (← expr (← hoist a)))
-    let y ← block do emit (.assign #[tt] (← expr (← hoist b)))
+    let x ← block do emit (.assign #[tt] (← hexpr a))
+    let y ← block do emit (.assign #[tt] (← hexpr b))
     emit (.ite c x y) (x.susp || y.susp)
     return nm t
   | .tuple es s => return .tuple (← hoistSeq es) s
@@ -536,13 +804,29 @@ partial def hoist (e : Expr) : CM Expr := do
       | (none, _) :: ps, v :: r => (none, v) :: back ps r
       | _, _ => []
     return .dict (back ps vs) s
-  | .slice a b c s => return .slice (← a.mapM hoist) (← b.mapM hoist) (← c.mapM hoist) s
+  | .slice a b c s => do
+    let f (x : Option Expr) := x.getD (.constant .none_ s)
+    match ← hoistSeq [f a, f b, f c] with
+    | [a, b, c] => return .slice a b c s
+    | _ => bad
   | .fstring ps s => return .fstring (← hoistSeq ps) s
-  | .formattedValue x c sp s => return .formattedValue (← hoist x) c (← sp.mapM hoist) s
+  | .formattedValue x c sp s => match sp with
+    | some f => match ← hoistSeq [x, f] with
+      | [x, f] => return .formattedValue x c f s
+      | _ => bad
+    | none => return .formattedValue (← hoist x) c none s
   | .namedExpr t v s => return .namedExpr t (← hoist v) s
-  | .listComp x gs s => hoistComp (.list_ [] s) gs fun t => return .call (.attribute t "append" s) [← hoist x] [] s
-  | .setComp x gs s => hoistComp (.call (nm "set") [] [] s) gs fun t => return .call (.attribute t "add" s) [← hoist x] [] s
-  | .dictComp k v gs s => hoistComp (.dict [] s) gs fun t => do
+  | .lambda_ a b p => do
+    let ds ← hoistSeq (a.defaults ++ a.kwDefaults.filterMap id)
+    let nd := a.defaults.length
+    let rec backK : List (Option Expr) → List Expr → List (Option Expr)
+      | some _ :: r, x :: xs => some x :: backK r xs
+      | none :: r, xs => none :: backK r xs
+      | _, _ => []
+    return .lambda_ (.mk a.posOnlyArgs a.args a.varArg a.kwOnlyArgs (backK a.kwDefaults (ds.drop nd)) a.kwArg (ds.take nd)) b p
+  | .listComp x gs s => hoistComp 1 (.list_ [] s) gs s fun t => return .call (.attribute t "append" s) [← hoist x] [] s
+  | .setComp x gs s => hoistComp 2 (.set_ [] s) gs s fun t => return .call (.attribute t "add" s) [← hoist x] [] s
+  | .dictComp k v gs s => hoistComp 3 (.dict [] s) gs s fun t => do
     match ← hoistSeq [k, v] with
     | [k, v] => return .call (.attribute t "__setitem__" s) [k, v] [] s
     | _ => bad
@@ -552,47 +836,51 @@ partial def hoist (e : Expr) : CM Expr := do
   | _ => bad
 
 /-- A comprehension containing suspensions becomes explicit loops filling a temporary. -/
-partial def hoistComp (init : Expr) (gs : List Comprehension) (add : Expr → CM Expr) : CM Expr := do
-  let t ← freshTmp
+partial def hoistComp (kind : Nat) (init : Expr) (gs : List Comprehension) (p : Sp) (add : Expr → CM Expr) : CM Expr := do
+  let g :: _ := gs | err "empty comprehension" p
+  let first ← hexpr g.iter
+  let s ← kid .func kind p
+  let u ← unit
+  if (← steOf s).coro && !u.isAsync && !((← read).topAwait && u.kind == .module) then
+    if (← steOf u.ste).comp == 0 then err "asynchronous comprehension outside of an asynchronous function" p
+  let t ← fresh true
+  let f ← fresh
+  emit (.assign #[← tmpT f] first)
   emit (.assign #[← tmpT t] (← expr init))
-  let first ← match gs with
-    | g :: _ => saveTmp (← hoist g.iter)
-    | [] => err "empty comprehension"
-  discard <| pushOverlay (gs.flatMap fun g => targetNames g.target)
-  let rec ifs : List Expr → CM Unit → CM Unit
-    | [], k => k
-    | c :: r, k => do
-      let c ← expr (← hoist c)
-      let b ← block (ifs r k)
-      emit (.ite c b default) b.susp
-  let rec go (first : Option Expr) : List Comprehension → CM Unit
+  discard <| openComp s true
+  let rec go (outer : Bool) : List Comprehension → CM Unit
     | [] => do emit (.expr (← expr (← add (nm t))))
     | g :: r => do
-      let it := first.getD g.iter
-      let tgt ← target g.target true
-      if g.isAsync then asyncFor tgt it (ifs g.ifs (go none r)) (pure ())
+      let it ← if outer then expr (nm f) else hexpr g.iter
+      if g.isAsync then asyncFor g.target it true (conds g.ifs (go false r)) (pure ()) p
       else
-        let it ← expr (← hoist it)
-        let b ← block (ifs g.ifs (go none r))
-        emit (.for_ tgt it b default) b.susp
-  go (some first) gs
-  popOverlay
+        let (tgt, post) ← targetS g.target
+        let b ← block do post; conds g.ifs (go false r)
+        emit (.for_ (pk g.iter.p) tgt it b default) b.susp
+  go true gs
+  closeComp
   return nm t
 
-partial def asyncFor (t : T) (it : Expr) (body orelse : CM Unit) : CM Unit := do
-  let i ← freshTmp
-  let x ← freshTmp
-  emit (.assign #[← tmpT i] (.call (.glob "__async_iter__") #[← expr (← hoist it)]))
+/-- `async for`; `get` when `it` still has to be turned into an iterator. -/
+partial def asyncFor (t : Expr) (it : E) (get : Bool) (body orelse : CM Unit) (p : Sp) : CM Unit := do
+  let i ← fresh true
+  let x ← fresh
+  let done ← fresh true
+  emit (.assign #[← tmpT i] (if get then .intr (pk p) .aiter #[it] else it))
+  emit (.assign #[← tmpT done] (.const (.bool false)))
   let ie ← expr (nm i)
   let xt ← tmpT x
-  let xe ← expr (nm x)
+  let dt ← tmpT done
   let loop ← block do
-    let b ← block (emit (.yieldFrom xt (.meth ie "__anext__" #[]) true) true)
-    let h ← block do orelse; emit .brk
-    emit (.try_ b #[.mk (some (.glob "StopAsyncIteration")) none h] default default false) true
-    emit (.assign #[t] xe)
+    let b ← block (emit (.yieldFrom xt (.intr (pk p) .anext #[ie]) true) true)
+    let h ← block do emit (.assign #[dt] (.const (.bool true))); emit .cont
+    emit (.try_ b #[.mk (some (.const (excT "StopAsyncIteration"))) none h] default default false) true
+    let (tt, post) ← targetS t
+    emit (.assign #[tt] (← expr (nm x)))
+    post
     body
-  emit (.loop (.const (.bool true)) loop default) true
+  let e ← block orelse
+  emit (.loop (.un 0 .not_ (← expr (nm done))) loop e) true
 
 -- ------------------------------------------------------------
 -- Statements
@@ -603,193 +891,511 @@ partial def stmts (ss : List Stmt) : CM Unit := ss.forM stmt
 /-- Hoist, then compile. -/
 partial def hexpr (e : Expr) : CM E := do expr (← hoist e)
 
-partial def at_ (sp : SourceSpan) : CM Unit :=
-  if sp.start.line == 0 then pure () else modify fun s => { s with line := sp.start.line }
-
-partial def decorate (decos : List Expr) (mk : CM E) : CM E := do
-  let ds ← decos.mapM hexpr
-  let e ← mk
-  return ds.reverse.foldl (fun e d => .call d #[e]) e
-
-partial def withItems (is_ : List WithItem) (body : CM Unit) : CM Unit := do
+partial def withItems (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit := do
   match is_ with
   | [] => body
   | i :: rest =>
+    at_ i.contextExpr.p
     let c ← hexpr i.contextExpr
-    let t ← i.optionalVars.mapM (target ·)
-    let b ← block (withItems rest body)
-    emit (.with_ c t b) b.susp
+    let (t, post) ← match i.optionalVars with
+      | some v => do let (t, post) ← targetS v; pure (some t, post)
+      | none => pure (none, pure ())
+    let b ← block (within .other (do post; withItems rest body p) p)
+    emit (.with_ (pk i.contextExpr.p) c t b) b.susp
+
+partial def asyncWith (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit := do
+  match is_ with
+  | [] => body
+  | i :: rest =>
+    at_ i.contextExpr.p
+    let q := pk i.contextExpr.p
+    let ex ← fresh true
+    let aw ← fresh
+    let ok ← fresh true
+    let v ← fresh
+    emit (.assign #[.seq q #[← tmpT ex, ← tmpT aw] none] (.intr q .aenter #[← hexpr i.contextExpr]))
+    emit (.yieldFrom (← tmpT v) (← expr (nm aw)) true) true
+    let okT ← tmpT ok
+    emit (.assign #[okT] (.const (.bool true)))
+    let exE ← expr (nm ex)
+    let b ← block <| within .other (p := p) do
+      match i.optionalVars with
+      | some t => do
+        let (t, post) ← targetS t
+        emit (.assign #[t] (← expr (nm v)))
+        post
+      | none => emit (.expr (← expr (nm v)))
+      asyncWith rest body p
+    let exit (args : Array E) (t : T) : CM Unit := do
+      at_ i.contextExpr.p
+      emit (.yieldFrom t (.callX q exE args #[]) true) true
+    let h ← block do
+      emit (.assign #[okT] (.const (.bool false)))
+      let r ← fresh
+      exit #[.star 0 (.intr 0 .excInfo #[])] (← tmpT r)
+      emit (.ite (← expr (nm r)) default (.mk #[.raise none none] #[q] false))
+    let inner ← block (emit (.try_ b #[.mk (some (.const baseExcT)) none h] default default false) true)
+    let fin ← block do
+      let c ← block (exit #[.const .none, .const .none, .const .none] .drop)
+      emit (.ite (← expr (nm ok)) c default) true
+    emit (.try_ inner #[] default fin false) true
+
+/-- Store an annotation in `__annotations__`. -/
+partial def annotate (n : String) (a : Expr) (p : Sp) : CM Unit := do
+  let e ← match a with
+    | .starred .. => annE a
+    | a => if (← read).future.annotations then annE a else hexpr a
+  let ns ← loadName "__annotations__" p
+  emit (.assign #[.sub (pk p) ns (.const (.str (← mangle n)))] e)
+
+partial def inAsync (what : String) (p : Sp) : CM Unit := do
+  let u ← unit
+  if !u.isAsync && !((← read).topAwait && u.kind == .module) then err s!"'{what}' outside async function" p
+
+partial def leaveLoop (what : String) (p : Sp) : CM Unit := do
+  let rec go : List FB → CM Unit
+    | [] => if what == "return" then pure () else err (if what == "break" then "'break' outside loop" else "'continue' not properly in loop") p
+    | .loop :: r => if what == "return" then go r else pure ()
+    | .other :: r => go r
+    | .star :: _ => err "'break', 'continue' and 'return' cannot appear in an except* block" p
+  go (← unit).fb
 
 partial def stmt (s : Stmt) : CM Unit := do
   match s with
-  | .expr (.constant ..) _ => pure ()
-  | .expr e sp => at_ sp; match e with
-    | .yield_ .. | .yieldFrom .. | .await_ .. => discard (hoist e)
-    | _ => emit (.expr (← hexpr e))
-  | .assign ts v sp => at_ sp; do
+  | .expr e p => at_ p; do
+    if (← read).interactive && (← unit).kind == .module then
+      emit (.expr (.intr (pk e.p) .display #[← hexpr e]))
+    else match e with
+      | .constant .. => pure ()
+      | .yield_ v q => checkSuspension e; at_ q; emit (.yield_ .drop (← hexpr (v.getD (.constant .none_ q)))) true
+      | .yieldFrom v q => checkSuspension e; at_ q; emit (.yieldFrom .drop (← hexpr v) false) true
+      | .await_ v q => checkSuspension e; at_ q; emit (.yieldFrom .drop (← hexpr v) true) true
+      | e => emit (.expr (← hexpr e))
+  | .assign ts v p => at_ p; do
     let v ← hexpr v
-    emit (.assign (← ts.toArray.mapM (target ·)) v)
-  | .augAssign t op v sp => at_ sp; do
-    let v ← hexpr v
-    emit (.aug (← target t) op v)
-  | .annAssign t _ v _ sp => at_ sp; do
+    if ts.any susp then
+      let t ← fresh true
+      emit (.assign #[← tmpT t] v)
+      for x in ts do
+        let x ← hoistTarget x
+        emit (.assign #[← target x] (← expr (nm t)))
+    else emit (.assign (← ts.toArray.mapM (target ·)) v)
+  | .augAssign t op v p => at_ p; do
+    let t ← hoistTarget t
+    if susp v then
+      -- the old value is read before suspending
+      let t ← match t with
+        | .attribute o n q => do
+          let x ← fresh true
+          emit (.assign #[← tmpT x] (← expr o))
+          pure (Expr.attribute (nm x o.p) n q)
+        | .subscript o i q => do
+          let x ← fresh true
+          let y ← fresh true
+          emit (.assign #[← tmpT x] (← expr o))
+          emit (.assign #[← tmpT y] (← expr i))
+          pure (.subscript (nm x o.p) (nm y i.p) q)
+        | t => pure t
+      let old ← fresh
+      let ot ← tmpT old
+      emit (.assign #[ot] (← expr t))
+      let v ← hexpr v
+      emit (.aug ot op v)
+      emit (.assign #[← target t] (← expr (nm old)))
+    else
+      let v ← expr v
+      emit (.aug (← target t) op v)
+  | .annAssign t a v simple p => at_ p; do
     if let some v := v then
       let v ← hexpr v
-      emit (.assign #[← target t] v)
-  | .return_ v sp => at_ sp; do
+      let (t, post) ← targetS t
+      emit (.assign #[t] v)
+      post
+    match t with
+    | .name n q =>
+      forbidden n q
+      if simple && !(← unit).kind.isFn then annotate n a p
+    | .attribute o n q =>
+      forbidden n q
+      if v.isNone then emit (.expr (← hexpr o))
+    | .subscript o i _ => if v.isNone then emit (.expr (← hexpr o)); emit (.expr (← hexpr i))
+    | _ => pure ()
+    if !simple && !(← unit).kind.isFn && !(← read).future.annotations then emit (.expr (← hexpr a))
+  | .return_ v p => at_ p; do
+    let u ← unit
+    if !u.kind.isFn then err "'return' outside function" p
+    let s ← steOf u.ste
+    if v.isSome && u.isAsync && s.gen then err "'return' with value in async generator" p
+    leaveLoop "return" p
     let e ← match v with
       | some v => hexpr v
-      | none => pure (.const .none)
+      | none => constE .none
     emit (.ret e)
-  | .delete ts sp => at_ sp; emit (.del (← ts.toArray.mapM (target ·)))
-  | .raise_ e c sp => at_ sp; do
-    let e ← e.mapM hexpr
-    emit (.raise e (← c.mapM hexpr))
-  | .assert_ e m sp => at_ sp; do
-    let e ← hexpr e
-    emit (.assert e (← m.mapM hexpr))
-  | .import_ as_ sp => at_ sp; for a in as_ do
+  | .delete ts p => at_ p; do
+    let ts ← ts.mapM hoistTarget
+    emit (.del (← ts.toArray.mapM (target · true)))
+  | .raise_ e c p => at_ p; do
+    match ← hoistSeq (e.toList ++ c.toList) with
+    | [] => emit (.raise none none)
+    | [e] => emit (.raise (some (← expr e)) none)
+    | e :: c :: _ => emit (.raise (some (← expr e)) (some (← expr c)))
+  | .assert_ e m p => at_ p; do
+    if let .tuple (_ :: _) _ := e then warn "assertion is always true, perhaps remove parentheses?" p
+    if (← read).optimize == 0 then
+      let c ← hexpr e
+      match m with
+      | some m =>
+        if susp m then
+          let b ← block do
+            let m ← hexpr m
+            emit (.assert (.const (.bool false)) (some m))
+          emit (.ite c default b) b.susp
+        else emit (.assert c (some (← expr m)))
+      | none => emit (.assert c none)
+  | .import_ as_ p => at_ p; do
+    for a in as_ do
       let root := (a.name.splitOn ".").head!
-      emit (.import_ a.name a.asName.isSome (← storeName (a.asName.getD root)))
-  | .importFrom m as_ lvl sp => at_ sp; do
+      emit (.import_ a.name a.asName.isSome (← storeName (a.asName.getD root) a.p))
+  | .importFrom m as_ lvl p => at_ p; do
+    if m == some "__future__" && lvl == 0 then
+      let ok := match (← read).future.last with
+        | some q => p.l < q.l || (p.l == q.l && p.c ≤ q.c)
+        | none => false
+      if !ok then err "from __future__ imports must occur at the beginning of the file" p
     match as_ with
-    | [⟨"*", _, _⟩] => emit (.importStar (m.getD "") (lvl.getD 0))
-    | _ => emit (.importFrom (m.getD "") (lvl.getD 0)
-        (← as_.toArray.mapM fun a => return (a.name, ← storeName (a.asName.getD a.name))))
-  | .if_ c a b sp => at_ sp; do
+    | [⟨"*", _, _⟩] => emit (.importStar (m.getD "") lvl)
+    | _ =>
+      for a in as_ do useName a.name
+      emit (.importFrom (m.getD "") lvl (← as_.toArray.mapM fun a => return (a.name, ← storeName (a.asName.getD a.name) a.p)))
+  | .if_ c a b _ => at_ c.p; do
     let c ← hexpr c
     let a ← block (stmts a)
     let b ← block (stmts b)
     emit (.ite c a b) (a.susp || b.susp)
-  | .while_ c b e sp => at_ sp; do
+  | .while_ c b e p => at_ c.p; do
     if susp c then
+      let stop ← fresh true
+      let st ← tmpT stop
+      emit (.assign #[st] (.const (.bool false)))
       let blk ← block do
         let c ← hexpr c
-        let stop ← block do stmts e; emit .brk
-        emit (.ite c default stop) stop.susp
-        stmts b
-      emit (.loop (.const (.bool true)) blk default) blk.susp
-    else
-      let c ← expr c
-      let b ← block (stmts b)
+        emit (.ite c default (.mk #[.assign #[st] (.const (.bool true)), .cont] #[0, 0] false))
+        within .loop (stmts b) p
       let e ← block (stmts e)
-      emit (.loop c b e) (b.susp || e.susp)
-  | .for_ t it b e sp => at_ sp; do
-    let it ← hexpr it
-    let t ← target t
-    let b ← block (stmts b)
+      emit (.loop (.un 0 .not_ (← expr (nm stop))) blk e) true
+    else
+      let c' ← expr c
+      let b ← block (within .loop (stmts b) p)
+      let e ← block (stmts e)
+      emit (.loop c' b e) (b.susp || e.susp)
+  | .for_ t it b e p => at_ it.p; do
+    let i ← hexpr it
+    let (t, post) ← targetS t
+    let b ← block (within .loop (do post; stmts b) p)
     let e ← block (stmts e)
-    emit (.for_ t it b e) (b.susp || e.susp)
-  | .asyncFor t it b e sp => at_ sp; do
-    let t ← target t
-    asyncFor t it (stmts b) (stmts e)
-  | .with_ is_ b sp => at_ sp; withItems is_ (stmts b)
-  | .asyncWith is_ b sp => at_ sp; do
-    match is_ with
-    | [] => stmts b
-    | i :: rest =>
-      let m ← freshTmp
-      let ok ← freshTmp
-      let x ← freshTmp
-      let (m, okE, x) := (nm m, nm ok, nm x)
-      let asg (t v : Expr) : Stmt := .assign [t] v sp
-      let exit (args : List Expr) : Expr := .await_ (.call (.attribute m "__aexit__" sp) args [] sp) sp
-      let none_ : Expr := .constant .none_ sp
-      stmt (asg m i.contextExpr)
-      let enter : Expr := .await_ (.call (.attribute m "__aenter__" sp) [] [] sp) sp
-      stmt (match i.optionalVars with | some t => asg t enter | none => .expr enter sp)
-      stmt (asg okE (.constant .true_ sp))
-      let body : List Stmt := if rest.isEmpty then b else [.asyncWith rest b sp]
-      let body ← block (stmts body)
-      let xt ← target x
-      let h ← block do
-        stmt (asg okE (.constant .false_ sp))
-        stmt (.if_ (.unaryOp .not_ (exit [.attribute x "__class__" sp, x, none_]) sp) [.raise_ (some x) none sp] [] sp)
-      let inner ← block (emit (.try_ body #[.mk (some (.glob "BaseException")) none (← block do
-          emit (.assign #[xt] (.call (.glob "__handled__") #[])); let .mk ss ls s := h; for (a, l) in ss.zip ls do
-            modify fun st => { st with line := l }
-            emit a s)] default default false) (body.susp || h.susp))
-      let fin ← block (stmt (.if_ okE [.expr (exit [none_, none_, none_]) sp] [] sp))
-      emit (.try_ inner #[] default fin false) true
-  | .try_ b hs e f sp => at_ sp; tryStmt b hs e f false
-  | .tryStar_ b hs e f sp => at_ sp; tryStmt b hs e f true
-  | .functionDef f => at_ f.span; do
-    let e ← decorate f.decoratorList (func f.name f.args f.body f.returns false f.span)
-    emit (.assign #[← storeName f.name] e)
-  | .asyncFunctionDef f => at_ f.span; do
-    let e ← decorate f.decoratorList (func f.name f.args f.body f.returns true f.span)
-    emit (.assign #[← storeName f.name] e)
-  | .classDef c => at_ c.span; do
-    let e ← decorate c.decoratorList (classDef c)
-    emit (.assign #[← storeName c.name] e)
-  | .global_ ns _ => do
-    if (← scope).kind != .func then modScope fun sc => { sc with globals := sc.globals.insertMany ns }
-  | .nonlocal_ .. | .pass_ _ => pure ()
-  | .break_ sp => at_ sp; emit .brk
-  | .continue_ sp => at_ sp; emit .cont
-  | .match_ e cs sp => at_ sp; do
-    let e ← hexpr e
-    let cs ← cs.toArray.mapM fun c => do
-      let p ← pat c.pattern
-      let g ← c.guard.mapM expr
-      return C.mk p g (← block (stmts c.body))
-    emit (.match_ e cs) (cs.any fun (.mk _ _ b) => b.susp)
-  | .typeAlias n v sp => at_ sp; do
-    let code ← annCode [(n, v)]
-    emit (.assign #[← storeName n] (.call (.glob "__typealias__") #[.const (.str n), .fn code #[] #[] none]))
+    emit (.for_ (pk it.p) t i b e) (b.susp || e.susp)
+  | .asyncFor t it b e p => at_ it.p; do
+    inAsync "async for" p
+    asyncFor t (← hexpr it) true (within .loop (stmts b) p) (stmts e) it.p
+  | .with_ is_ b p => withItems is_ (stmts b) p
+  | .asyncWith is_ b p => do
+    inAsync "async with" p
+    asyncWith is_ (stmts b) p
+  | .try_ b hs e f p => at_ p; tryStmt b hs e f false p
+  | .tryStar_ b hs e f p => at_ p; tryStmt b hs e f true p
+  | .functionDef f => funcDef f false
+  | .asyncFunctionDef f => funcDef f true
+  | .classDef c => classDef c
+  | .global_ .. | .nonlocal_ .. => pure ()
+  | .pass_ p => at_ p; emit .pass
+  | .break_ p => at_ p; leaveLoop "break" p; emit .brk
+  | .continue_ p => at_ p; leaveLoop "continue" p; emit .cont
+  | .match_ e cs _ => at_ e.p; matchStmt e cs
+  | .typeAlias n tps v p => at_ p; do
+    let name := match n with | .name n _ => n | _ => ""
+    let mk (ts : E) : CM E := do
+      let s ← kid .alias 0 p
+      return .intr (pk p) .typeAlias #[.const (.str name), ts, ← lazyE s name v p]
+    let e ← if tps.isEmpty then mk (.const .none) else withParams name tps #[] #[] p none false mk
+    emit (.assign #[← target n] e)
 
-partial def tryStmt (b : List Stmt) (hs : List ExceptHandler) (e f : List Stmt) (star : Bool) : CM Unit := do
-  let b ← block (stmts b)
-  let hs ← hs.toArray.mapM fun h => do
-    at_ h.span
+/-- Apply decorators, evaluated before `mk`, and bind the result. -/
+partial def bindDef (name : String) (decos : List Expr) (p : Sp) (mk : CM E) : CM Unit := do
+  let ds ← decos.mapM fun d => return (pk d.p, ← expr d)
+  let e ← mk
+  let e := ds.reverse.foldl (fun e (q, d) => .call q d #[e]) e
+  emit (.assign #[← storeName name p] e)
+
+partial def funcDef (f : FunctionDef) (isAsync : Bool) : CM Unit := do
+  let p := f.p
+  let line := match f.decos with | d :: _ => d.p.l | [] => p.l
+  at_ { p with l := line }
+  checkParams f.args
+  let ps := f.args
+  let generic := !f.tps.isEmpty
+  let anns := if generic || (← read).future.annotations then [] else annsOf ps f.returns
+  let all ← hoistSeq (f.decos ++ ps.defaults ++ ps.kwDefaults.filterMap id ++ anns)
+  let nd := f.decos.length
+  let np := ps.defaults.length
+  let nk := (ps.kwDefaults.filter (·.isSome)).length
+  let decos := all.take nd
+  let rest := all.drop nd
+  let anns := if generic || (← read).future.annotations then annsOf ps f.returns else rest.drop (np + nk)
+  bindDef f.name decos p do
+    let ds ← (rest.take np).toArray.mapM expr
+    let kws := (rest.drop np).take nk
+    let mut ks : Array (Option E) := #[]
+    let mut left := kws
+    for d in ps.kwDefaults do
+      match d, left with
+      | some _, x :: r => ks := ks.push (some (← expr x)); left := r
+      | _, _ => ks := ks.push none
+    if generic then
+      -- defaults are computed outside and handed over
+      let params := (Array.range (np + nk)).map fun i => s!".default{i}"
+      let args := ds ++ ks.filterMap id
+      withParams f.name f.tps params args p none false fun ts => do
+        let ds := (Array.range np).map fun i => E.loc i "" 0
+        let mut ks' := #[]
+        let mut i := np
+        for k in ks do
+          if k.isSome then ks' := ks'.push (some (E.loc i "" 0)); i := i + 1 else ks' := ks'.push none
+        let ann ← annsE ps f.returns anns
+        let s ← kid .func 0 p
+        let fe ← funcE s f.name ps (.inl f.body) isAsync p line ds ks' ann
+        return .intr (pk p) .setParams #[fe, ts]
+    else
+      let ann ← annsE ps f.returns anns
+      let s ← kid .func 0 p
+      funcE s f.name ps (.inl f.body) isAsync p line ds ks ann
+
+/-- Do the statements of a module or class contain annotations? -/
+partial def findAnn (ss : List Stmt) : Bool := ss.any fun s => match s with
+  | .annAssign .. => true
+  | .if_ _ a b _ | .while_ _ a b _ | .for_ _ _ a b _ | .asyncFor _ _ a b _ => findAnn a || findAnn b
+  | .with_ _ b _ | .asyncWith _ b _ => findAnn b
+  | .try_ b hs e f _ | .tryStar_ b hs e f _ => findAnn b || hs.any (findAnn ·.body) || findAnn e || findAnn f
+  | .match_ _ cs _ => cs.any (findAnn ·.body)
+  | _ => false
+
+partial def classDef (c : ClassDef) : CM Unit := do
+  let p := c.p
+  let line := match c.decos with | d :: _ => d.p.l | [] => p.l
+  at_ { p with l := line }
+  let generic := !c.tps.isEmpty
+  let mut seen : List String := []
+  for k in c.keywords do
+    if let some n := k.name then
+      forbidden n k.p
+      if seen.contains n then err s!"keyword argument repeated: {n}" k.p
+      seen := n :: seen
+  let inner := if generic then [] else c.bases ++ c.keywords.map (·.value)
+  let all ← hoistSeq (c.decos ++ inner)
+  let nd := c.decos.length
+  let mk (bases : List Expr) (kws : List Expr) (ts : Option E) : CM E := do
+    let s ← kid .cls 0 p
+    let bs ← items bases
+    let ks ← (c.keywords.zip kws).toArray.mapM fun (k, v) => return (k.name, ← expr v)
+    let qual ← qualOf c.name
+    let optimize := (← read).optimize
+    let (b, u) ← withUnit s c.name qual #[] false false do
+      modUnit fun u => { u with priv := some c.name }
+      at_ { p with l := line, el := line, c := 0, ec := 0 }
+      emit (.assign #[.name "__module__"] (.name "__name__" none 0))
+      emit (.assign #[.name "__qualname__"] (.const (.str qual)))
+      if ts.isSome then emit (.assign #[.name "__type_params__"] (← loadName ".type_params" p))
+      if findAnn c.body then emit .setupAnn
+      if let .expr (.constant (.string d _) _) q :: _ := c.body then
+        if optimize < 2 then at_ q; emit (.assign #[.name "__doc__"] (← constE (.str d)))
+      stmts c.body
+    let code ← finish u b p { name := "", qual := "", file := "", line }
+    let bs := match ts with
+      | some t => bs.push (.intr (pk p) .genericBase #[t])
+      | none => bs
+    return .cls code (pk p) bs ks
+  bindDef c.name (all.take nd) p do
+    if generic then
+      withParams c.name c.tps #[] #[] p (some c.name) true fun ts => mk c.bases (c.keywords.map (·.value)) (some ts)
+    else mk ((all.drop nd).take c.bases.length) (all.drop (nd + c.bases.length)) none
+
+partial def tryStmt (b : List Stmt) (hs : List ExceptHandler) (e f : List Stmt) (star : Bool) (p : Sp) : CM Unit := do
+  let wrap (x : CM Unit) : CM Unit := if f.isEmpty then x else within .other x p
+  let b ← block (wrap (within .other (stmts b) p))
+  let n := hs.length
+  let mut out := #[]
+  let mut i := 0
+  for h in hs do
+    i := i + 1
+    if h.type_.isNone && i < n then err "default 'except:' must be last" h.p
+    at_ h.p
     let t ← h.type_.mapM expr
-    let n ← h.name.mapM storeName
-    return H.mk t n (← block (stmts h.body))
-  let e ← block (stmts e)
+    let v ← h.name.mapM (storeName · h.p)
+    out := out.push (H.mk t v (← block (wrap (within (if star then .star else .other) (stmts h.body) p))))
+  let e ← block (wrap (stmts e))
   let f ← block (stmts f)
-  emit (.try_ b hs e f star) (b.susp || e.susp || f.susp || hs.any fun (.mk _ _ b) => b.susp)
+  emit (.try_ b out e f star) (b.susp || e.susp || f.susp || out.any fun (.mk _ _ b) => b.susp)
 
-partial def pat (p : MatchPattern) : CM P := do
-  match p with
-  | .matchValue e => return .val (← expr e)
-  | .matchWildcard => return .wild
-  | .matchCapture n p => return .cap (← storeName n) (← p.mapM pat)
-  | .matchOr ps => return .or (← ps.toArray.mapM pat)
-  | .matchSequence ps => return .seq (← ps.toArray.mapM pat)
-  | .matchStar n => return .star (← n.mapM storeName)
-  | .matchClass c pos ns ps => return .cls (← expr c) (← pos.toArray.mapM pat) ns.toArray (← ps.toArray.mapM pat)
-  | .matchMapping ks ps r => return .map (← ks.toArray.mapM expr) (← ps.toArray.mapM pat) (← r.mapM storeName)
+-- ------------------------------------------------------------
+-- Pattern matching
+-- ------------------------------------------------------------
 
-partial def classDef (c : ClassDef) : CM E := do
-  let bases ← c.bases.toArray.mapM hexpr
-  let kw ← c.keywords.toArray.mapM fun k => return (k.name, ← hexpr k.value)
-  let saved ← get
-  let qual := (← scope).qual ++ c.name
-  modify fun s => { s with cls := some c.name
-                           scopes := { kind := .cls, qual := qual ++ ".", slotNames := #["__class__"], cells := #[0]
-                                       names := HashMap.ofList [("__class__", 0)] } :: s.scopes }
-  let blk ← block do
-    if let .expr (.constant (.string d) _) _ :: _ := c.body then emit (.assign #[.name "__doc__"] (.const (.str d)))
-    stmts c.body
-    let anns := c.body.filterMap fun s => match s with
-      | .annAssign (.name n _) a _ _ _ => some (n, a)
-      | _ => none
-    if !anns.isEmpty then
-      emit (.assign #[.name "__annotate__"] (.fn (← annCode anns) #[] #[] none))
-  let sc ← scope
-  modify fun s => { s with scopes := s.scopes.tail, cls := saved.cls, line := saved.line, tmp := saved.tmp }
-  return .cls (.mk { name := c.name, qual, file := saved.file, line := c.span.start.line, slotNames := sc.slotNames
-                     cells := sc.cells, caps := sc.caps } blk) bases kw 0
+partial def matchStmt (e : Expr) (cs : List MatchCase) : CM Unit := do
+  let e ← hexpr e
+  let n := cs.length
+  if cs.any fun c => c.guard.any susp then
+    -- guards that suspend: try the cases one after the other
+    let v ← fresh true
+    let done ← fresh true
+    let dt ← tmpT done
+    emit (.assign #[← tmpT v] e)
+    emit (.assign #[dt] (.const (.bool false)))
+    let mut i := 0
+    for c in cs do
+      i := i + 1
+      let (p, _) ← pat c.pattern (c.guard.isSome || i == n)
+      let body ← block do
+        let run ← block do emit (.assign #[dt] (.const (.bool true))); stmts c.body
+        match c.guard with
+        | some g => let g ← hexpr g; emit (.ite g run default) run.susp
+        | none => emit (.ite (.const (.bool true)) run default) run.susp
+      let m := S.match_ (← expr (nm v)) #[.mk p none body]
+      emit (.ite (← expr (nm done)) default (.mk #[m] #[← curPosn] body.susp)) body.susp
+  else
+    let mut out := #[]
+    let mut i := 0
+    for c in cs do
+      i := i + 1
+      let (p, _) ← pat c.pattern (c.guard.isSome || i == n)
+      let g ← c.guard.mapM expr
+      out := out.push (C.mk p g (← block (stmts c.body)))
+    emit (.match_ e out) (out.any fun (.mk _ _ b) => b.susp)
+
+/-- Pattern and the names it binds; `last` allows it to match anything. -/
+partial def pat (q : MatchPattern) (last : Bool := true) : CM (P × List String) := do
+  let store (n : String) (p : Sp) (bound : List String) : CM (T × List String) := do
+    if bound.contains n then err s!"multiple assignments to name {strRepr n} in pattern" p
+    return (← storeName n p, bound ++ [n])
+  let many (ps : List MatchPattern) (bound : List String) : CM (Array P × List String) := do
+    let mut out := #[]
+    let mut b := bound
+    for x in ps do
+      let (y, ns) ← pat x
+      if let some n := ns.find? (b.contains ·) then err s!"multiple assignments to name {strRepr n} in pattern" x.p
+      out := out.push y
+      b := b ++ ns
+    return (out, b)
+  match q with
+  | .matchValue e p =>
+    let e' ← expr e
+    match e, e' with
+    | .attribute .., _ | .fstring .., _ | _, .const _ => return (.val e', [])
+    | _, _ => err "patterns may only match literals and attribute lookups" p
+  | .matchSingleton c _ => return (.val (.const (constV c)), [])
+  | .matchAs none none p =>
+    if !last then err "wildcard makes remaining patterns unreachable" p
+    return (.wild, [])
+  | .matchAs none (some n) p =>
+    if !last then err s!"name capture {strRepr n} makes remaining patterns unreachable" p
+    let (t, b) ← store n p []
+    return (.cap t none, b)
+  | .matchAs (some r) n p =>
+    let (r, b) ← pat r last
+    match n with
+    | some n => let (t, b) ← store n p b; return (.cap t (some r), b)
+    | none => return (r, b)
+  | .matchOr ps p =>
+    let mut out := #[]
+    let mut names := none
+    let mut i := 0
+    for x in ps do
+      i := i + 1
+      let (y, ns) ← pat x (last && i == ps.length)
+      let sorted := ns.toArray.qsort (· < ·)
+      match names with
+      | none => names := some (sorted, ns)
+      | some (s, _) => if s != sorted then err "alternative patterns bind different names" p
+      out := out.push y
+    return (.or out, (names.map (·.2)).getD [])
+  | .matchSequence ps p =>
+    if (ps.filter fun x => match x with | .matchStar .. => true | _ => false).length > 1 then err "multiple starred names in sequence pattern" p
+    let (out, b) ← many ps []
+    return (.seq out, b)
+  | .matchStar n p => match n with
+    | some n => let (t, b) ← store n p []; return (.star (some t), b)
+    | none => return (.star none, [])
+  | .matchClass c ps ns kps p =>
+    let mut seen := []
+    for (n, k) in ns.zip kps do
+      forbidden n p
+      if seen.contains n then err s!"attribute name repeated in class pattern: {n}" k.p
+      seen := n :: seen
+    let c ← expr c
+    let (a, b) ← many ps []
+    let (k, b) ← many kps b
+    return (.cls c a ns.toArray k, b)
+  | .matchMapping ks ps r p =>
+    let mut keys := #[]
+    let mut seen := PSet.empty
+    for k in ks do
+      let e ← expr k
+      match k, e with
+      | _, .const v =>
+        match ← (do if ← setHas seen v then return none else return some (← setAdd seen v) : M (Option PSet)).toBaseIO with
+        | .ok (some s) => seen := s
+        | .ok none =>
+          let t ← match ← (reprV v).toBaseIO with | .ok t => pure t | .error _ => pure "?"
+          err s!"mapping pattern checks duplicate key ({t})" p
+        | .error _ => pure ()
+      | .attribute .., _ => pure ()
+      | _, _ => err "mapping pattern keys may only match literals and attribute lookups" p
+      keys := keys.push e
+    let (out, b) ← many ps []
+    match r with
+    | some n => let (t, b) ← store n p b; return (.map keys out (some t), b)
+    | none => return (.map keys out none, b)
 
 end
 
-/-- Compile a module, or code run with a separate local namespace when `ns` is set. -/
-def module (body : List Stmt) (file : String) (ns : Bool := false) : Except String Code := do
+/-- What a source file is compiled to. -/
+inductive Mode where | exec | single
+  deriving BEq
+
+structure Options where
+  file : String
+  optimize : Nat := 0
+  interactive : Bool := false
+  topAwait : Bool := false
+  /-- Features inherited from the code calling `compile`. -/
+  annotations : Bool := false
+  barry : Bool := false
+  /-- Leave the symbol tables here as well. -/
+  table : Option (Cell (Option Table)) := none
+
+/-- Compile a module, or an expression; also returns the warnings to issue. -/
+def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (String × Sp)) := do
+  let fut ← match body with
+    | .inl ss => match Symtab.future ss with | .ok f => pure f | .error e => throw e
+    | .inr _ => pure {}
+  let fut := { fut with annotations := fut.annotations || o.annotations, barry := fut.barry || o.barry }
+  let ss := match body with | .inl ss => ss | .inr e => [.expr e e.p]
+  let table ← Symtab.build ss fut.annotations
+  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait }
   let go : CM Code := do
-    let blk ← block (stmts body)
-    let sc ← scope
-    return .mk { name := "<module>", qual := "<module>", file, slotNames := sc.slotNames, cells := sc.cells } blk
-  let (c, _) ← go.run { scopes := [{ kind := if ns then .cls else .module }], file }
-  return c
+    let (b, u) ← withUnit 0 "<module>" "<module>" #[] false false do
+      match body with
+      | .inl ss =>
+        if findAnn ss then emit .setupAnn
+        if !o.interactive then
+          if let .expr (.constant (.string d _) _) p :: _ := ss then
+            at_ p
+            if o.optimize < 2 then emit (.assign #[.name "__doc__"] (← constE (.str d)))
+        stmts ss
+      | .inr e =>
+        at_ e.p
+        emit (.ret (← hexpr e))
+    let kind : CodeKind := if o.topAwait && stmtsYield true ss then .coro else .plain
+    finish u b { l := 1, el := 1 } { name := "", qual := "", file := "", line := 1, kind }
+  let c ← go.run env
+  return (c, (← env.st.get).warnings)
 
 end LeanPython.VM.Compile

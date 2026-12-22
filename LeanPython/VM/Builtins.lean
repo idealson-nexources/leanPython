@@ -1,5 +1,5 @@
 /- Built-in functions, `print`, dynamic evaluation and traceback text. -/
-import LeanPython.VM.Types
+import LeanPython.VM.Excs
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -7,6 +7,10 @@ open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 /-- `sys.stdout` as created at start-up; `print` bypasses it while it is still in place. -/
 initialize stdoutObj : Cell Value ← mkCell .none
+/-- Output collected instead of being printed (see `interpret`). -/
+initialize capture : Cell (Option (Array String)) ← mkCell none
+/-- `-O` level. -/
+initialize optLevel : Cell Nat ← mkCell 0
 
 def writeOut (s : String) : M Unit := do
   if (← capture.get).isSome then capture.modify (·.map (·.push s))
@@ -17,7 +21,9 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
   let txt (n d : String) : M String := do
     match (kw.find n).getD .none with
     | .none => return d
-    | v => strArg v n
+    | v => match v.prim with
+      | .str s => return s
+      | _ => typeError s!"{n} must be None or a string, not {← typeName v}"
   for (k, _) in kw do
     if !["sep", "end", "file", "flush"].contains k then typeError s!"print() got an unexpected keyword argument '{k}'"
   let sep ← txt "sep" " "
@@ -28,21 +34,28 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
   s := s ++ (← txt "end" "\n")
   let file ← match (kw.find "file").getD .none with
     | .none => match (← rdDict sysModules).getStr? "sys" with
-      | some (.module d) => pure (((← rdDict d).getStr? "stdout").getD .none)
-      | _ => pure .none
+      | some (.module d) => match (← rdDict d).getStr? "stdout" with
+        | some f => pure f
+        | none => raise "RuntimeError" "lost sys.stdout"
+      | _ => pure .unbound
     | f => pure f
-  if (file matches .none) || file.is (← stdoutObj.get) then writeOut s
+  if file matches .none then return .none
+  if (file matches .unbound) || file.is (← stdoutObj.get) then writeOut s
   else discard <| callMeth file "write" #[.str s]
+  if ← truthy ((kw.find "flush").getD .none) then
+    if (file matches .unbound) || file.is (← stdoutObj.get) then io (do (← IO.getStdout).flush) else discard <| callMeth file "flush" #[]
   return .none
 
 def isCallable (v : Value) : M Bool := do
   match v with
-  | .func _ | .bi .. | .meth .. | .cls _ | .staticm _ => return true
-  | .obj c _ _ => return (← lookupMro c "__call__").any fun f => !(f matches .none)
-  | _ => return false
+  | .func _ | .bi .. | .meth .. | .cls _ => return true
+  | _ => return (← lookupMro (← typeOfM v) "__call__").isSome
 
 /-- `sum`, with the compensated float summation of Python 3.12. -/
 def pySum (xs : Array Value) (start : Value) : M Value := do
+  if start.prim matches .str _ then typeError "sum() can't sum strings [use ''.join(seq) instead]"
+  if start.prim matches .bytes _ then typeError "sum() can't sum bytes [use b''.join(seq) instead]"
+  if start.prim matches .bytearray _ then typeError "sum() can't sum bytearray [use b''.join(seq) instead]"
   let mut acc := start
   let mut i := 0
   while i < xs.size do
@@ -73,6 +86,8 @@ def minMax (name : String) (op : CmpOp) (a : Array Value) (kw : Kw) : M Value :=
     | 0 => typeError s!"{name} expected at least 1 argument, got 0"
     | 1 => toArr a[0]!
     | _ => pure a
+  for (k, _) in kw do if k != "key" && k != "default" then typeError s!"{name}() got an unexpected keyword argument '{k}'"
+  if a.size > 1 && (kw.find "default").isSome then typeError s!"Cannot specify a default for {name}() with multiple positional arguments"
   let key := (kw.find "key").getD .none
   if xs.isEmpty then
     match kw.find "default" with
@@ -88,80 +103,160 @@ def minMax (name : String) (op : CmpOp) (a : Array Value) (kw : Kw) : M Value :=
       bk := y
   return best
 
-/-- Current local variables as a dict. -/
-def localsOf (fr : Frame) : M Value := do
-  match fr.ns with
-  | some ns => return .dict ns
-  | none =>
-    if fr.names.isEmpty then return .dict fr.globals
-    let mut d := Dict.empty
-    for h : i in [0:fr.names.size] do
-      let n := fr.names[i]
-      if !(n.startsWith "$" || n.startsWith ".") && i < (← fr.locals.get).size then
-        match ← rawLoc fr i with
-        | .unbound => pure ()
-        | v => d := d.setStr n v
-    mkDict d
+/-- Syntax tree conversions, installed by `Ast.lean`: tree to `ast` object, `ast` object to tree. -/
+initialize astHook : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → M Value) ← mkCell fun _ _ => raise "NotImplementedError" "ast objects"
+initialize unAstHook : Cell (Value → SrcMode → M (Option (List Syn.Stmt ⊕ Syn.Expr))) ← mkCell fun _ _ => pure none
 
-def dynEnv (a : Array Value) (kw : Kw) : M (U × Option U) := do
+/-- Text of source code given as `str` or bytes. -/
+def srcText (v : Value) (fn : String) : M String := do
+  let s ← match v.prim with
+    | .str s => pure s
+    | p => match ← bytesOf? p with
+      | some b => (← decodeHook.get) b "<string>"
+      | none => typeError s!"{fn}() arg 1 must be a string, bytes or {if fn == "compile" then "AST" else "code"} object"
+  if s.contains '\x00' then raise "SyntaxError" "source code string cannot contain null bytes"
+  if s.any isSurr then discard <| encodeS s "utf-8" "strict"
+  return if s.startsWith "\uFEFF" then (s.drop 1).toString else s
+
+/-- Code flags the running code hands on to `compile`, `eval` and `exec`. -/
+def inherited : BaseIO Compile.Options := do
+  let fl := match ← curFrame.get with | some f => f.code.info.flags | none => 0
+  return { file := "", annotations := fl &&& 0x1000000 != 0, barry := fl &&& 0x400000 != 0 }
+
+/-- Namespaces for `eval` and `exec`: globals, local dict, local mapping. -/
+def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value) := do
   let some fr ← curFrame.get | raise "RuntimeError" "no frame"
-  let toD (v : Value) (n : String) : M U := do
-    match v.prim with | .dict r => return r | _ => typeError s!"{n} must be a dict, not {← typeName v}"
-  match argOr a kw 1 "globals" .none, argOr a kw 2 "locals" .none with
-  | .none, .none => match ← localsOf fr with
-    | .dict l => return (fr.globals, if l.addr == fr.globals.addr then none else some l)
-    | _ => return (fr.globals, none)
-  | .none, l => return (fr.globals, some (← toD l "locals"))
-  | g, l => do
-    let g ← toD g "globals"
-    if ((← rdDict g).getStr? "__builtins__").isNone then modDict g (·.setStr "__builtins__" (.module builtinsD))
-    let l ← if l matches .none then pure none else some <$> toD l "locals"
-    return (g, l.filter fun l => l.addr != g.addr)
+  if a.size > 3 then typeError s!"{fn} expected at most 3 arguments, got {a.size}"
+  let gv := opt a 1
+  let lv := opt a 2
+  for (k, _) in kw do if !(fn == "exec" && k == "closure") then typeError s!"{fn}() takes no keyword arguments"
+  let g ← match gv.prim with
+    | .none => pure fr.globals
+    | .dict g => pure g
+    | _ =>
+      if fn == "exec" then typeError s!"exec() globals must be a dict, not {← typeName gv}"
+      typeError (if (← special gv "__getitem__").isSome then "globals must be a real dict; try eval(code, {}, mapping)" else "globals must be a dict")
+  let l ← match lv with
+    | .none => if gv matches .none then localsOf fr else pure (.dict g)
+    | l => pure l
+  if ((← rdDict g).getStr? "__builtins__").isNone then modDict g (·.setStr "__builtins__" (.module builtinsD))
+  match l with
+  | .dict d => return (g, if d.addr == g.addr then none else some d, .unbound)
+  | l =>
+    if (← special l "__getitem__").isNone then
+      if fn == "eval" then typeError "locals must be a mapping" else typeError s!"locals must be a mapping or None, not {← typeName l}"
+    return (g, some (← mkU Dict.empty), l)
 
-def srcOf (v : Value) : M (String × String) := do
-  match v with
-  | .obj .. => return (← strArg (← getattr v "co_code") "source", ← strArg (← getattr v "co_filename") "file")
-  | _ => match ← bytesOf? v with
-    | some b => return (← decodeB b "utf-8" "strict", "<string>")
-    | none => return (← strArg v "source", "<string>")
+def isCode (v : Value) : Bool := isCls (typeOf v) codeT
 
-def pyEval (a : Array Value) (kw : Kw) : M Value := do
-  let (src, file) ← srcOf a[0]!
-  let (g, l) ← dynEnv a kw
-  let src := (stripBy isSpace src) ++ "\n"
-  let code ← match ← parseAst src file with
-    | [.expr e sp] => match Compile.module [.assign [.name "%eval" sp] e sp] file true with
-      | .ok c => pure c
-      | .error m => compileError m src file
-    | _ => syntaxError "invalid syntax" 1 0 src file
-  -- the result lands in a scratch namespace layered over the locals
-  let ns ← mkU (← match l with | some l => rdDict l | none => pure Dict.empty)
-  runModule code g (some ns)
-  let r := ((← rdDict ns).getStr? "%eval").getD .none
-  for (k, v) in (← rdDict ns).items do
-    if let .str n := k then if n != "%eval" then modDict (l.getD g) (·.setStr n v)
-  return r
+/-- Code for eval() or exec(). -/
+def dynCode (fn : String) (v : Value) (caps : Value) : M (Code × Array Value) := do
+  if isCode v then
+    let c ← codeOf v
+    let n := c.info.caps.size
+    if fn == "eval" && n > 0 then typeError "code object passed to eval() may not contain free variables"
+    match caps with
+    | .none => if n > 0 then typeError s!"code object requires a closure of exactly length {n}" else return (c, #[])
+    | .tuple cs =>
+      if n == 0 then typeError "cannot use a closure with this code object"
+      if cs.size != n || cs.any (!· matches .cell _) then typeError s!"code object requires a closure of exactly length {n}"
+      return (c, cs)
+    | _ => typeError s!"code object requires a closure of exactly length {n}"
+  if !(caps matches .none) then typeError "closure can only be used when source is a code object"
+  let s ← srcText v fn
+  let s := if fn == "eval" then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
+  return (← parseCode s "<string>" (if fn == "eval" then .eval else .exec) (← inherited), #[])
 
-def codeMode (v : Value) : BaseIO String := do
-  let .obj _ d _ := v | return ""
-  return match (← rdDict d).getStr? "co_mode" with | some (.str m) => m | _ => ""
+def pyEval (fn : String) (a : Array Value) (kw : Kw) : M Value := do
+  if a.isEmpty then typeError s!"{fn} expected at least 1 argument, got 0"
+  let (g, l, lo) ← dynEnv fn a kw
+  let (c, caps) ← dynCode fn a[0]! ((kw.find "closure").getD .none)
+  let r ← runModule c g l lo caps
+  return if fn == "exec" then .none else r
 
-def pyExec (a : Array Value) (kw : Kw) : M Value := do
-  let (src, file) ← srcOf a[0]!
-  let (g, l) ← dynEnv a kw
-  if (← codeMode a[0]!) == "single" then
-    -- an interactive statement: expressions show their value
-    let ss := (← parseAst src file).map fun s => match s with
-      | .expr e sp => .expr (.call (.name "__show__" sp) [e] [] sp) sp
-      | s => s
-    match Compile.module ss file l.isSome with
-    | .ok c => runModule c g l
-    | .error m => compileError m src file
-    return .none
-  runModule (← parseCode src file l.isSome) g l
-  return .none
+def pyCompile (a : Array Value) (kw : Kw) : M Value := do
+  let names := ["source", "filename", "mode", "flags", "dont_inherit", "optimize", "_feature_version"]
+  for (k, _) in kw do if !names.contains k then typeError s!"compile() got an unexpected keyword argument '{k}'"
+  let g (i : Nat) (d : Value) := argOr a kw i names[i]! d
+  for i in [0:3] do if g i .unbound matches .unbound then typeError s!"compile() missing required argument '{names[i]!}' (pos {i + 1})"
+  let file ← match (g 1 .none).prim with
+    | .str s => pure s
+    | .bytes b => decodeB b "utf-8" "surrogateescape"
+    | _ => match ← special (g 1 .none) "__fspath__" with
+      | some f => match ← call f #[g 1 .none] with
+        | .bytes b => decodeB b "utf-8" "surrogateescape"
+        | v => strV v
+      | none => typeError s!"expected str, bytes or os.PathLike object, not {← typeName (g 1 .none)}"
+  let mode ← strArg (g 2 .none) "compile() argument 'mode'"
+  let fl := (← index (g 3 (.int 0))).toNat
+  let optimize ← index (g 5 (.int (-1)))
+  if fl &&& (0x1FE0000 ||| 0x400000 ||| 0x7700) != fl then valueError "compile(): unrecognised flags"
+  if optimize < -1 || optimize > 2 then valueError "compile(): invalid optimize value"
+  let onlyAst := fl &&& 0x400 != 0
+  let m ← match mode with
+    | "exec" => pure SrcMode.exec
+    | "eval" => pure .eval
+    | "single" => pure .single
+    | "func_type" => if onlyAst then raise "NotImplementedError" "compile() mode 'func_type'" else valueError "compile() mode 'func_type' requires flag PyCF_ONLY_AST"
+    | _ => valueError (if onlyAst then "compile() mode must be 'exec', 'eval', 'single' or 'func_type'" else "compile() mode must be 'exec', 'eval' or 'single'")
+  let inh ← if ← truthy (g 4 (.bool false)) then pure { file } else inherited
+  let level ← if optimize == -1 then optLevel.get else pure optimize.toNat
+  let o : Compile.Options := { inh with file, optimize := level, interactive := m == .single, topAwait := fl &&& 0x2000 != 0
+                                        annotations := inh.annotations || fl &&& 0x1000000 != 0, barry := inh.barry || fl &&& 0x400000 != 0 }
+  let (tree, src) ← match ← (← unAstHook.get) (g 0 .none) m with
+    | some t => if onlyAst then return g 0 .none else pure (t, "")
+    | none => do
+      if isCode (g 0 .none) then typeError "compile() arg 1 must be a string, bytes or AST object"
+      let s ← srcText (g 0 .none) "compile"
+      let s := if m == .eval then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
+      pure (← parseSrc s file m (fl &&& 0x4000 != 0), s)
+  if onlyAst then return ← (← astHook.get) tree m
+  return (← compileAst tree src o).self
 
 def intPrefix (n : Int) (b : Nat) (p : String) : String := (if n < 0 then "-" else "") ++ p ++ natBase n.natAbs b
+
+/-- `dir()` of an object. -/
+def pyDir (v : Value) : M Value := do
+  let some f ← special v "__dir__" | typeError "object does not provide __dir__"
+  mkList (← sortV (← toArr (← call f #[v])) .none false)
+
+/-- `__import__`. -/
+def pyImport (a : Array Value) (kw : Kw) : M Value := do
+  let nv := argOr a kw 0 "name" .unbound
+  if nv matches .unbound then typeError "__import__() missing required argument 'name' (pos 1)"
+  let .str n := nv.prim | typeError s!"module name must be a string"
+  let level ← index (argOr a kw 4 "level" (.int 0))
+  if level < 0 then valueError "level must be >= 0"
+  let from_ := argOr a kw 3 "fromlist" .none
+  let abs ← if level == 0 then pure n else
+    match (argOr a kw 1 "globals" .none).prim with
+    | .dict g => absName g n level.toNat
+    | .none => raise "KeyError" "'__name__' not in globals"
+    | _ => typeError "globals must be a dict"
+  if abs.isEmpty then valueError "Empty module name"
+  let m ← importModule abs
+  let hasFrom ← truthy from_
+  if hasFrom then
+    -- submodules named in the list are imported too
+    if (← tryAttr m "__path__").isSome then
+      for x in ← toArr from_ do
+        let .str x := x.prim | typeError s!"Item in ``from list'' must be str, not {← typeName x}"
+        let xs ← if x == "*" then match ← tryAttr m "__all__" with
+            | some l => strsOf l
+            | none => pure #[]
+          else pure #[x]
+        for x in xs do
+          if (← tryAttr m x).isNone then
+            try discard <| importModule (abs ++ "." ++ x)
+            catch e =>
+              if (← isExc e "ModuleNotFoundError") && (← excField e "name").is (.str (abs ++ "." ++ x)) then pure () else throw e
+    return m
+  if level == 0 then importModule (n.splitOn ".").head!
+  else if n.isEmpty then return m
+  else
+    -- the part of the absolute name that stands for the first component of `n`
+    let cut := (n.splitOn ".").length - 1
+    importModule (".".intercalate ((abs.splitOn ".").take ((abs.splitOn ".").length - cut)))
 
 /-- Lines of `traceback.format_exception`. -/
 partial def formatExc (e : Value) : M String := do
@@ -174,11 +269,15 @@ partial def formatExc (e : Value) : M String := do
     let ctx ← attr "__context__"
     if !(ctx matches .none) && !(← truthy (← attr "__suppress_context__")) then
       s := s ++ (← formatExc ctx) ++ "\nDuring handling of the above exception, another exception occurred:\n\n"
-  if let some (.tuple fs) ← tryAttr (← attr "__traceback__") "frames" then
-    unless fs.isEmpty do s := s ++ "Traceback (most recent call last):\n"
-    s := s ++ (← frameText (← fs.filterMapM fun f => do match f with
-      | .tuple #[.str f, .int l, .str n] => return some (f, l.toNat, n)
-      | _ => return none))
+  let mut fs := #[]
+  let mut tb ← attr "__traceback__"
+  repeat
+    if tb matches .none then break
+    let d ← (← tbOf tb).get
+    let i := d.frame.code.info
+    fs := fs.push (i.file, posLine d.pos, i.name)
+    tb := d.next
+  unless fs.isEmpty do s := s ++ "Traceback (most recent call last):\n" ++ (← frameText fs)
   if ← isExc e "SyntaxError" then
     if let (.str f, .int l) := (← attr "filename", ← attr "lineno") then
       s := s ++ s!"  File \"{f}\", line {l}\n"
@@ -226,8 +325,7 @@ def initBuiltins : BaseIO Unit := do
   let ty (v : Value) := do modDict builtinsD (·.setStr (← clsName v) v)
   for t in [objectT, typeT, intT, boolT, floatT, complexT, strT, bytesT, bytearrayT, mviewT, tupleT, listT, dictT, setT, fsetT,
       sliceT, rangeT, propT, staticT, classmT, superT, mapT, filterT, zipT, enumT, reversedT, baseExcT] do ty t
-  for (n, _) in excTree do
-    unless n == "BaseExceptionGroup" do ty (excT n)
+  for (n, _) in excTree do ty (excT n)
   for (n, v) in [("EnvironmentError", excT "OSError"), ("IOError", excT "OSError"), ("NotImplemented", .notImpl), ("Ellipsis", .ellipsis),
       ("__debug__", .bool true), ("__name__", .str "builtins")] do
     modDict builtinsD (·.setStr n v)
@@ -237,6 +335,8 @@ def initBuiltins : BaseIO Unit := do
       if lo == hi then typeError s!"{n}() takes exactly {if lo == 1 then "one argument" else s!"{lo} arguments"} ({a.size} given)"
       arity n a lo hi
     f a
+  let attrN (v : Value) : M String := do
+    match v.prim with | .str s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
   builtin "print" pyPrint
   b "len" 1 1 fun a => return .int (← pyLen a[0]!)
   b "repr" 1 1 fun a => return .str (← reprV a[0]!)
@@ -249,34 +349,39 @@ def initBuiltins : BaseIO Unit := do
       | none => typeError s!"bad operand type for abs(): '{← typeName v}'"
   builtin "round" fun a kw => pyRound (argOr a kw 0 "number" .none) (argOr a kw 1 "ndigits" .none)
   b "divmod" 2 2 fun a => do
+    let x := a[0]!
+    let y := a[1]!
+    let try_ (v : Value) (n : String) (o : Value) : M (Option Value) := do
+      match ← special v n with
+      | some f => match ← call f #[v, o] with | .notImpl => return none | r => return some r
+      | none => return none
+    let same := isCls (← typeOfM x) (← typeOfM y)
     -- the reflected method of a subclass goes first
-    if (← isSubclassRaw (typeOf a[1]!) (typeOf a[0]!)) && !(← isSubclassRaw (typeOf a[0]!) (typeOf a[1]!)) then
-      if let some f ← special a[1]! "__rdivmod__" then
-        match ← call f #[a[1]!, a[0]!] with
-        | .notImpl => pure ()
-        | r => return r
-    if let some f ← special a[0]! "__divmod__" then
-      match ← call f a with
-      | .notImpl => pure ()
-      | r => return r
-    if let some f ← special a[1]! "__rdivmod__" then
-      match ← call f #[a[1]!, a[0]!] with
-      | .notImpl => pure ()
-      | r => return r
-    return .tuple #[← binop .floorDiv a[0]! a[1]!, ← binop .mod a[0]! a[1]!]
+    let first := !same && (← isSubclassRaw (← typeOfM y) (← typeOfM x))
+    if first then if let some r ← try_ y "__rdivmod__" x then return r
+    if let some r ← try_ x "__divmod__" y then return r
+    if !same && !first then if let some r ← try_ y "__rdivmod__" x then return r
+    typeError s!"unsupported operand type(s) for divmod(): '{← typeName x}' and '{← typeName y}'"
   builtin "pow" fun a kw => do
-    let x := argOr a kw 0 "base" .none
-    let y := argOr a kw 1 "exp" .none
+    let x := argOr a kw 0 "base" .unbound
+    let y := argOr a kw 1 "exp" .unbound
+    if x matches .unbound then typeError "pow() missing required argument 'base' (pos 1)"
+    if y matches .unbound then typeError "pow() missing required argument 'exp' (pos 2)"
     match argOr a kw 2 "mod" .none with
     | .none => binop .pow x y
-    | m => match ← special x "__pow__" with
-      | some f => call f #[x, y, m]
-      | none => typeError "unsupported operand type(s) for pow()"
-  builtin "sum" fun a kw => do pySum (← toArr a[0]!) (argOr a kw 1 "start" (.int 0))
+    | m =>
+      let bad {α : Type} : M α := do typeError s!"unsupported operand type(s) for ** or pow(): '{← typeName x}', '{← typeName y}', '{← typeName m}'"
+      match ← special x "__pow__" with
+      | some f => match ← call f #[x, y, m] with | .notImpl => bad | r => return r
+      | none => bad
+  builtin "sum" fun a kw => do
+    if a.isEmpty then typeError "sum() takes at least 1 positional argument (0 given)"
+    pySum (← toArr a[0]!) (argOr a kw 1 "start" (.int 0))
   builtin "min" (minMax "min" .lt)
   builtin "max" (minMax "max" .gt)
   builtin "sorted" fun a kw => do
     if a.size != 1 then typeError s!"sorted expected 1 argument, got {a.size}"
+    for (k, _) in kw do if k != "key" && k != "reverse" then typeError s!"sort() got an unexpected keyword argument '{k}'"
     mkList (← sortV (← toArr a[0]!) ((kw.find "key").getD .none) (← truthy ((kw.find "reverse").getD (.bool false))))
   b "any" 1 1 fun a => do
     let r ← mkCell false
@@ -286,43 +391,50 @@ def initBuiltins : BaseIO Unit := do
     let r ← mkCell true
     forEach a[0]! fun x => do if ← truthy x then return true else r.set false; return false
     return .bool (← r.get)
-  b "iter" 1 2 fun a => if a.size == 2 then mkIter "callable_iterator" (.call a[0]! a[1]!) else getIter a[0]!
+  b "iter" 1 2 fun a => do
+    if a.size == 1 then return ← getIter a[0]!
+    if !(← isCallable a[0]!) then typeError "iter(v, w): v must be callable"
+    mkIter "callable_iterator" (.call a[0]! a[1]!)
   b "next" 1 2 fun a => do
     match a[0]! with
-    | v@(.obj ..) =>
+    | v@(.gen 0 r) =>
+      match ← (← genHook.get) r (.ok .none) with
+      | some x => return x
+      | none => if a.size == 2 then return a[1]! else
+        let _ := v
+        stopIter (← (r.ref GenState).get).ret
+    | v@(.iter ..) => match ← next? v with
+      | some x => return x
+      | none => if a.size == 2 then return a[1]! else stopIter .none
+    | v =>
       let some f ← special v "__next__" | typeError s!"'{← typeName v}' object is not an iterator"
       if a.size == 1 then call f #[v] else
         try call f #[v] catch e => if ← isExc e "StopIteration" then return a[1]! else throw e
-    | v => match ← next? v with
-      | some x => return x
-      | none => if a.size == 2 then return a[1]! else stopIter (← genRet v)
-  b "__async_iter__" 1 1 fun a => do
-    if (← lookupMro (typeOf a[0]!) "__aiter__").isNone then
-      typeError s!"'async for' requires an object with __aiter__ method, got {← typeName a[0]!}"
-    callMeth a[0]! "__aiter__" #[]
-  b "aiter" 1 1 fun a => callMeth a[0]! "__aiter__" #[]
-  b "anext" 1 1 fun a => callMeth a[0]! "__anext__" #[]
+  b "aiter" 1 1 fun a => do
+    let some f ← special a[0]! "__aiter__" | typeError s!"'{← typeName a[0]!}' object is not an async iterable"
+    let r ← call f a
+    if (← special r "__anext__").isNone then typeError s!"aiter() returned not an async iterator of type '{← typeName r}'"
+    return r
+  b "anext" 1 2 fun a => do
+    let some f ← special a[0]! "__anext__" | typeError s!"'{← typeName a[0]!}' object is not an async iterator"
+    let r ← call f #[a[0]!]
+    if a.size == 1 then return r
+    mkIter "anext_awaitable" (.agen (← awaitIter r) 3 a[1]!)
   b "hash" 1 1 fun a => return .int (← hashV a[0]!).toInt64.toInt
-  b "id" 1 1 fun a => do match a[0]!.handle? with
-    | some u => return .int u.addr.toNat
-    | none =>
-      let n ← try (fun h => h.toNat % 0x7FFFFFFFFFFF) <$> hashV a[0]! catch _ => pure 1
-      return .int n
+  b "id" 1 1 fun a => return .int (idOf a[0]!)
   b "callable" 1 1 fun a => return .bool (← isCallable a[0]!)
   b "isinstance" 2 2 fun a => return .bool (← isInstance a[0]! a[1]!)
-  b "issubclass" 2 2 fun a => do
-    if !(a[0]! matches .cls _) then typeError "issubclass() arg 1 must be a class"
-    return .bool (← isSubclass a[0]! a[1]!)
+  b "issubclass" 2 2 fun a => return .bool (← isSubclass a[0]! a[1]!)
   b "getattr" 2 3 fun a => do
-    let n ← strArg a[1]! "attribute name"
+    let n ← attrN a[1]!
     if a.size == 3 then return (← tryAttr a[0]! n).getD a[2]! else getattr a[0]! n
-  b "hasattr" 2 2 fun a => return .bool (← tryAttr a[0]! (← strArg a[1]! "attribute name")).isSome
-  b "setattr" 3 3 fun a => do setattr a[0]! (← strArg a[1]! "attribute name") a[2]!; return .none
-  b "delattr" 2 2 fun a => do delattr a[0]! (← strArg a[1]! "attribute name"); return .none
+  b "hasattr" 2 2 fun a => return .bool (← tryAttr a[0]! (← attrN a[1]!)).isSome
+  b "setattr" 3 3 fun a => do setattr a[0]! (← attrN a[1]!) a[2]!; return .none
+  b "delattr" 2 2 fun a => do delattr a[0]! (← attrN a[1]!); return .none
   b "vars" 0 1 fun a => do
     match a[0]? with
     | none => match ← curFrame.get with | some f => localsOf f | none => return .none
-    | some v => match ← getattr? v "__dict__" with
+    | some v => match ← tryAttr v "__dict__" with
       | some d => return d
       | none => typeError "vars() argument must have __dict__ attribute"
   b "dir" 0 1 fun a => do
@@ -330,22 +442,21 @@ def initBuiltins : BaseIO Unit := do
     | none => match ← curFrame.get with
       | some f => mkList (← sortV (← toArr (← localsOf f)) .none false)
       | none => return .none
-    | some v => match ← special v "__dir__" with
-      | some f@(.func _) => mkList (← sortV (← toArr (← call f #[v])) .none false)
-      | _ => mkList (← dirOf v)
+    | some v => pyDir v
   b "globals" 0 0 fun _ => do match ← curFrame.get with | some f => return .dict f.globals | none => return .none
   b "locals" 0 0 fun _ => do match ← curFrame.get with | some f => localsOf f | none => return .none
   b "ord" 1 1 fun a => do
     let n ← match a[0]!.prim with
-      | .str s => if s.length == 1 then return .int s.toList.head!.toNat else pure s.length
+      | .str s => if s.length == 1 then return .int (ordC s.toList.head!) else pure s.length
       | v => match ← bytesOf? v with
         | some b => if b.size == 1 then return .int (b.get! 0).toNat else pure b.size
         | none => typeError s!"ord() expected string of length 1, but {← typeName v} found"
     typeError s!"ord() expected a character, but string of length {n} found"
   b "chr" 1 1 fun a => do
     let n ← index a[0]!
+    if n < -0x80000000 || n > 0x7FFFFFFF then raise "OverflowError" "Python int too large to convert to C int"
     if n < 0 || n > 0x10FFFF then valueError "chr() arg not in range(0x110000)"
-    return .str (Char.ofNat n.toNat).toString
+    return .str (chrN n.toNat).toString
   b "bin" 1 1 fun a => return .str (intPrefix (← index a[0]!) 2 "0b")
   b "oct" 1 1 fun a => return .str (intPrefix (← index a[0]!) 8 "0o")
   b "hex" 1 1 fun a => return .str (intPrefix (← index a[0]!) 16 "0x")
@@ -356,37 +467,19 @@ def initBuiltins : BaseIO Unit := do
     if l.isEmpty then raise "EOFError" "EOF when reading a line"
     return .str (if l.endsWith "\n" then (l.dropEnd 1).toString else l)
   builtin "open" fun a kw => do callKw (← getattr (← importModule "io") "open") a kw
-  builtin "eval" fun a kw => do
-    let m ← codeMode a[0]!
-    if m == "exec" || m == "single" then pyExec a kw else pyEval a kw
-  b "__show__" 1 1 fun a => do
-    if !(a[0]! matches .none) then
-      discard <| call (← getattr (← importModule "sys") "displayhook") #[a[0]!]
-    return .none
-  builtin "exec" pyExec
-  builtin "compile" fun a kw => do
-    let (src, _) ← srcOf a[0]!
-    let file ← strV (argOr a kw 1 "filename" (.str "<string>"))
-    let mode ← strV (argOr a kw 2 "mode" (.str "exec"))
-    if mode != "eval" then discard <| parseCode src file
-    if !["exec", "eval", "single"].contains mode then valueError "compile() mode must be 'exec', 'eval' or 'single'"
-    return .obj codeT (← mkU (Dict.ofStrs [("co_code", .str src), ("co_mode", .str mode), ("co_filename", .str file), ("co_name", .str "<module>")])) .unbound
-  builtin "__import__" fun a kw => do
-    let n ← strArg a[0]! "module name"
-    let from_ := argOr a kw 3 "fromlist" .none
-    let m ← importModule n
-    if ← truthy from_ then return m else importModule (n.splitOn ".").head!
-  for n in ["exit", "quit"] do
-    b n 0 1 fun a => do throw (← mkExc (excT "SystemExit") a)
-  -- helpers emitted by the compiler
-  b "__handled__" 0 0 fun _ => curExc.get
-  builtin "__typeparam__" fun a _ => do
-    let .int k := a[1]?.getD (.int 0) | return .none
-    call (← getattr (← importModule "typing") (if k == 0 then "TypeVar" else if k == 1 then "TypeVarTuple" else "ParamSpec")) #[a[0]!]
-  builtin "__generic__" fun a _ => do getitem (← getattr (← importModule "typing") "Generic") (.tuple a)
-  builtin "__typealias__" fun a _ => do call (← getattr (← importModule "typing") "TypeAliasType") a
-  -- lets the embedded library extend built-in classes
-  b "__patch__" 3 3 fun a => do regV a[0]! (← strArg a[1]! "name") a[2]!; return .none
-  aliasHook.set fun c i => do call (← getattr (← importModule "typing") "_alias") #[c, i]
-
+  builtin "eval" (pyEval "eval")
+  builtin "exec" (pyEval "exec")
+  builtin "compile" pyCompile
+  builtin "__import__" pyImport
+  builtin "__build_class__" fun a kw => do
+    if a.size < 2 then typeError "__build_class__: not enough arguments"
+    let .func f := a[0]! | typeError "__build_class__: func must be a function"
+    let name ← strArg a[1]! "__build_class__: name"
+    let bases := a.extract 2 a.size
+    let types ← importModule "types"
+    let ns ← mkCell Value.none
+    let body ← fnV "exec_body" fun x _ => do ns.set x[0]!; return .none
+    let r ← call (← getattr types "new_class") #[.str name, .tuple bases, ← mkDict (kw.foldl (fun d (k, v) => d.setStr k v) Dict.empty), body]
+    let _ := (f, r)
+    raise "NotImplementedError" "__build_class__ called directly"
 end LeanPython.VM

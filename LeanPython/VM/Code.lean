@@ -24,6 +24,8 @@ structure CodeInfo where
   nkw : Nat := 0
   hasVar : Bool := false
   hasKw : Bool := false
+  names : Array String := #[]
+  consts : Array Value := #[]
   slotNames : Array String := #[]
   /-- Slots captured by inner functions. -/
   cells : Array Nat := #[]
@@ -31,45 +33,79 @@ structure CodeInfo where
   caps : Array (Nat × Nat) := #[]
   kind : CodeKind := .plain
   doc : Option String := none
-  /-- Runs with the namespace of the frame that created it (annotations, class bodies). -/
+  /-- Runs with the namespace of the frame that created it (type parameters in a class). -/
   useNs : Bool := false
+  /-- `co_flags` -/
+  flags : Nat := 0
+  /-- First slot is `__class__` (class bodies). -/
+  hasClass : Bool := false
+  endLine : Nat := 0
   deriving Inhabited
+
+/-- Operations without a syntax of their own. -/
+inductive Intr where
+  /-- name, bound function or `None`, whether the bound lists constraints -/
+  | typeVar
+  | paramSpec
+  | typeVarTuple
+  /-- name, type parameters or `None`, function computing the value -/
+  | typeAlias
+  /-- function, type parameters -/
+  | setParams
+  | genericBase
+  | iter
+  | aiter
+  /-- Awaitable of the next item. -/
+  | anext
+  /-- `(__aexit__, awaitable of __aenter__())` -/
+  | aenter
+  /-- `(type, value, traceback)` of the handled exception. -/
+  | excInfo
+  /-- Print the result of an interactive statement. -/
+  | display
+  deriving Inhabited, BEq
 
 mutual
 inductive E where
   | const (v : Value)
-  | loc (i : Nat) (name : String)
+  | loc (i : Nat) (name : String) (p : Nat)
+  /-- Read a temporary and empty it. -/
+  | take (i : Nat)
   /-- Globals, then builtins. -/
-  | glob (n : String)
+  | glob (n : String) (p : Nat)
   /-- Namespace dict, then the captured slot, then globals and builtins. -/
-  | name (n : String) (slot : Option Nat)
+  | name (n : String) (slot : Option Nat) (p : Nat)
   | tuple (es : Array E)
   | list (es : Array E)
-  | set (es : Array E)
-  | dict (ps : Array (Option E × E))
-  | bin (op : BinOp) (a b : E)
-  | un (op : UnaryOp) (a : E)
+  | set (p : Nat) (es : Array E)
+  | dict (p : Nat) (ps : Array (Option E × E))
+  | bin (p : Nat) (op : BinOp) (a b : E)
+  | un (p : Nat) (op : UnaryOp) (a : E)
   | and_ (a b : E)
   | or_ (a b : E)
-  | cmp (a : E) (rest : Array (CmpOp × E))
-  | call (f : E) (args : Array E)
-  | callX (f : E) (args : Array E) (kw : Array (Option String × E))
-  | meth (o : E) (n : String) (args : Array E)
-  | attr (o : E) (n : String)
-  | sub (o i : E)
+  | cmp (p : Nat) (a : E) (rest : Array (CmpOp × E))
+  /-- `p` packs the source range (see `packPos`). -/
+  | call (p : Nat) (f : E) (args : Array E)
+  | callX (p : Nat) (f : E) (args : Array E) (kw : Array (Option String × E))
+  | meth (p : Nat) (o : E) (n : String) (args : Array E)
+  | attr (p : Nat) (o : E) (n : String)
+  | sub (p : Nat) (o i : E)
   | slice (a b c : E)
   | ite (c a b : E)
-  | star (e : E)
-  /-- Kind 0 list, 1 set, 2 dict. `fresh` slots are reset on entry. -/
-  | comp (kind : Nat) (fresh : Array Nat) (gens : Array G) (elt val : E)
+  | star (p : Nat) (e : E)
+  /-- Kind 0 list, 1 set, 2 dict. `fresh` slots are set aside while it runs. -/
+  | comp (p : Nat) (kind : Nat) (fresh : Array Nat) (gens : Array G) (elt val : E)
   | fstr (ps : Array E)
-  | fmt (e : E) (conv : Option Char) (spec : Option E)
+  | fmt (p : Nat) (e : E) (conv : Option Char) (spec : Option E)
   | walrus (t : T) (e : E)
-  | super0 (cls self : Nat)
-  | fn (code : Code) (defaults : Array E) (kwDefaults : Array (Option E)) (ann : Option Code)
-  /-- `cell` is the body's `__class__` slot. -/
-  | cls (code : Code) (bases : Array E) (kw : Array (Option String × E)) (cell : Nat)
-  | annDict (items : Array (String × E × String))
+  /-- `super()`: slots of `__class__` and of the first parameter. -/
+  | super0 (p : Nat) (cls self : Option Nat)
+  /-- `ann` evaluates to the annotations. -/
+  | fn (code : Code) (defaults : Array E) (kwDefaults : Array (Option E)) (ann : Option E)
+  | cls (code : Code) (p : Nat) (bases : Array E) (kw : Array (Option String × E))
+  | annDict (items : Array (String × E))
+  /-- Internal operation (see `Intr`). -/
+  | intr (p : Nat) (op : Intr) (args : Array E)
 /-- `for t in it if …` -/
 inductive G where
   | mk (t : T) (it : E) (ifs : Array E)
@@ -78,9 +114,10 @@ inductive T where
   | loc (i : Nat)
   | glob (n : String)
   | name (n : String)
-  | attr (o : E) (n : String)
-  | sub (o i : E)
-  | seq (ts : Array T) (star : Option Nat)
+  | attr (p : Nat) (o : E) (n : String)
+  | sub (p : Nat) (o i : E)
+  | seq (p : Nat) (ts : Array T) (star : Option Nat)
+  | drop
 inductive P where
   | val (e : E)
   | cls (c : E) (pos : Array P) (names : Array String) (pats : Array P)
@@ -97,8 +134,9 @@ inductive S where
   | ret (e : E)
   | ite (c : E) (a b : Block)
   | loop (c : E) (body orelse : Block)
-  | for_ (t : T) (it : E) (body orelse : Block)
-  | with_ (ctx : E) (t : Option T) (body : Block)
+  /-- `p` is the position of the iterable; `it` wrapped in `star` is already an iterator. -/
+  | for_ (p : Nat) (t : T) (it : E) (body orelse : Block)
+  | with_ (p : Nat) (ctx : E) (t : Option T) (body : Block)
   | try_ (body : Block) (hs : Array H) (orelse fin : Block) (star : Bool)
   | raise (e cause : Option E)
   | assert (e : E) (msg : Option E)
@@ -109,6 +147,8 @@ inductive S where
   | importStar (m : String) (level : Nat)
   | match_ (e : E) (cases : Array C)
   | pass
+  /-- Create `__annotations__` in the namespace. -/
+  | setupAnn
   | brk
   | cont
   | yield_ (t : T) (e : E)
@@ -117,11 +157,12 @@ inductive H where
   | mk (type : Option E) (name : Option T) (body : Block)
 inductive C where
   | mk (p : P) (guard : Option E) (body : Block)
-/-- Statements with their line numbers; `susp` if a generator may suspend inside. -/
+/-- Statements with their packed source ranges; `susp` if a generator may suspend inside. -/
 inductive Block where
-  | mk (ss : Array S) (lines : Array Nat) (susp : Bool)
+  | mk (ss : Array S) (pos : Array Nat) (susp : Bool)
 inductive Code where
-  | mk (info : CodeInfo) (body : Block)
+  /-- `self` is the Python code object. -/
+  | mk (info : CodeInfo) (body : Block) (self : Value)
 end
 
 instance : Inhabited E := ⟨.const .none⟩
@@ -129,9 +170,10 @@ instance : Inhabited S := ⟨.pass⟩
 instance : Inhabited T := ⟨.loc 0⟩
 instance : Inhabited P := ⟨.wild⟩
 instance : Inhabited Block := ⟨.mk #[] #[] false⟩
-instance : Inhabited Code := ⟨.mk default default⟩
-@[inline] def Code.info : Code → CodeInfo | .mk i _ => i
-@[inline] def Code.body : Code → Block | .mk _ b => b
+instance : Inhabited Code := ⟨.mk default default .none⟩
+@[inline] def Code.info : Code → CodeInfo | .mk i _ _ => i
+@[inline] def Code.body : Code → Block | .mk _ b _ => b
+@[inline] def Code.self : Code → Value | .mk _ _ s => s
 @[inline] def Block.susp : Block → Bool | .mk _ _ b => b
 @[inline] def Block.size : Block → Nat | .mk ss _ _ => ss.size
 
@@ -139,33 +181,63 @@ instance : Inhabited Code := ⟨.mk default default⟩
 -- Runtime structures built on code
 -- ============================================================
 
+/-- Source range as one number: line, end line, column, end column. -/
+def packPos (l el c ec : Nat) : Nat := (((l * 1048576 + (el - l) % 1048576) * 65536 + min c 65535) * 65536) + min ec 65535
+@[inline] def posLine (p : Nat) : Nat := p >>> 52
+/-- (line, end line, column, end column) -/
+def unpackPos (p : Nat) : Nat × Nat × Nat × Nat :=
+  let l := p >>> 52
+  (l, l + (p >>> 32) % 1048576, (p >>> 16) % 65536, p % 65536)
+
 structure FuncData where
   code : Code
   defaults : Array Value
-  kwDefaults : Array (Option Value)
+  /-- `Dict` or `none`. -/
+  kwDefaults : Value := .none
   caps : Array Value
   /-- `Dict` -/
   globals : U
-  /-- `Dict` of assigned attributes; `__name__` etc. fall back to the code. -/
+  /-- `Dict` of assigned attributes. -/
   attrs : U
-  ann : Option Code := none
-  /-- `Dict` namespace for `useNs` code and annotations. -/
+  name : String := ""
+  qual : String := ""
+  /-- `unbound`: taken from the code. -/
+  doc : Value := .unbound
+  /-- `unbound`: taken from the globals. -/
+  module : Value := .unbound
+  ann : Value := .none
+  typeParams : Value := .none
+  /-- `Dict` namespace for `useNs` code. -/
   ns : Option U := none
+  /-- `Dict` of built-in names. -/
+  builtins : U
+  guard : Option Guard := none
 
 structure Frame where
+  /-- Slots of the code, then the `Dict` of the frame object (created on demand) and the last position. -/
   locals : Cell (Array Value)
   globals : U
   /-- Namespace dict for class bodies and modules. -/
   ns : Option U
-  file : String
-  names : Array String := #[]
-  /-- Name of the running function. -/
-  name : String := "<module>"
-  /-- Calling frame, and the line it was executing. -/
+  code : Code
+  /-- Calling frame, and the position it was executing. -/
   back : Option Frame := none
-  callLine : Nat := 0
-  /-- Namespace returned by a metaclass's `__prepare__` when it is not a plain dict. -/
+  callPos : Nat := 0
+  /-- Namespace given by the caller or a metaclass's `__prepare__` when it is not a plain dict. -/
   nsObj : Value := .unbound
+  /-- `Dict` used for names found nowhere else. -/
+  builtins : U
+  /-- Generator running in this frame. -/
+  gen : Value := .none
+instance : Nonempty Frame :=
+  let u := Classical.choice (inferInstanceAs (Nonempty U))
+  ⟨{ locals := Classical.choice inferInstance, globals := u, ns := none, code := default, builtins := u }⟩
+
+structure TbData where
+  frame : Frame
+  pos : Nat
+  next : Value
+instance : Nonempty TbData := ⟨⟨Classical.choice inferInstance, 0, .none⟩⟩
 
 /-- How a block finished. -/
 inductive Flow where
@@ -176,14 +248,16 @@ inductive Flow where
 inductive K where
   | block (b : Block) (i : Nat)
   | loop (c : E) (body orelse : Block)
-  | for_ (t : T) (it : Value) (body orelse : Block)
-  | with_ (mgr exit : Value)
+  | for_ (p : Nat) (t : T) (it : Value) (body orelse : Block)
+  | with_ (p : Nat) (mgr exit : Value)
   /-- Running the body of a `try`. -/
   | try_ (hs : Array H) (orelse fin : Block) (star : Bool)
   /-- Running a handler or `else`; `finally` still to come. -/
   | fin (fin : Block)
   /-- Running a handler: restore this handled exception afterwards, unbind the name. -/
   | handler (saved : Value) (name : Option T)
+  /-- Running a clause of `except*`: exception, clauses and next one, unhandled rest, new exceptions. -/
+  | star (orig : Value) (hs : Array H) (i : Nat) (rest : Value) (raised : Array Value) (saved : Value) (name : Option T)
   /-- Running `finally`: then resume this outcome. -/
   | after (f : Except Value Flow)
 
@@ -195,6 +269,7 @@ structure GenState where
   stack : List K
   status : GenStatus
   name : String
+  qual : String
   /-- Target receiving the value sent into the pending `yield`. -/
   target : Option T := none
   /-- Iterator delegated to by `yield from`/`await`. -/
@@ -202,8 +277,18 @@ structure GenState where
   /-- Handled exception inside the generator while suspended. -/
   exc : Value := .none
   ret : Value := .none
-instance : Nonempty GenState := ⟨{ frame := ⟨Classical.choice inferInstance, Classical.choice inferInstance, none, "", #[], "", none, 0, .unbound⟩, stack := [], status := .done, name := "" }⟩
-instance : Nonempty FuncData := ⟨{ code := default, defaults := #[], kwDefaults := #[], caps := #[], globals := Classical.choice inferInstance, attrs := Classical.choice inferInstance }⟩
+  /-- Position of the suspended statement. -/
+  pos : Nat := 0
+  guard : Option Guard := none
+  /-- Holds what is needed to run pending `finally` blocks if the generator is dropped. -/
+  owner : Option Guard := none
+  /-- Async generators: firstiter hook called, finalizer hook, running step, closed. -/
+  hooked : Bool := false
+  finalizer : Value := .none
+  running : Bool := false
+  closed : Bool := false
+instance : Nonempty GenState := ⟨{ frame := Classical.choice inferInstance, stack := [], status := .done, name := "", qual := "" }⟩
+instance : Nonempty FuncData := ⟨{ code := default, defaults := #[], caps := #[], globals := Classical.choice inferInstance, attrs := Classical.choice inferInstance, builtins := Classical.choice inferInstance }⟩
 
 /-- Native iterators. -/
 inductive Iter where
@@ -224,6 +309,8 @@ inductive Iter where
   | call (f sentinel : Value)
   /-- Awaitable of one async-generator step: 0 send, 1 throw, 2 close. -/
   | agen (g : Value) (mode : Nat) (v : Value)
+  /-- `coroutine.__await__()` -/
+  | coro (g : Value)
 instance : Inhabited Iter := ⟨.done⟩
 
 end LeanPython.VM

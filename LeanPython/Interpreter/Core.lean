@@ -9,20 +9,18 @@ open LeanPython.VM
 
 /-- Forget everything a previous run left behind, keeping loaded library modules. -/
 def reset (path : Array String) (argv : List String) : BaseIO Unit := do
-  curLine.set 0
-  traceback.set #[]
+  curPos.set 0
+  tbDone.set false
   curExc.set .none
   depth.set 0
   recLimit.set 1000
   curFrame.set none
   reprStack.set #[]
+  traceFn.set .none
+  profFn.set .none
+  importing.set []
   let lib ← embedded.get
   let nat ← natives.get
-  -- Library modules stay loaded, so `__subclasses__` must keep finding their classes.
-  allClasses.set (← (← allClasses.get).filterM fun c => do
-    let .cls r := c | return false
-    let some (.str m) := (← rdDict (← rdCls r).ns).getStr? "__module__" | return false
-    return lib.contains m || nat.contains m)
   modDict sysModules fun d => Dict.ofStrs (d.items.toList.filterMap fun (k, v) => match k with
     | .str s => if s == "builtins" || nat.contains s || lib.contains s then some (s, v) else none
     | _ => none)
@@ -33,12 +31,15 @@ def reset (path : Array String) (argv : List String) : BaseIO Unit := do
 
 /-- Run `source` as `__main__`. -/
 def runMain (source : String) (file : String) (argv : List String) : M Unit := do
-  let d ← newModule "__main__" (if file == "<string>" then none else some file) false
+  let d ← newModule "__main__" (if file.startsWith "<" then none else some file) false
   modDict d (·.setStr "__package__" .none)
   modDict sysModules (·.setStr "__main__" (.module d))
   modDict (← match ← importModule "sys" with | .module r => pure r | _ => mkU Dict.empty) (·.setStr "argv" (← mkList (argv.map Value.str).toArray))
-  runModule (← parseCode source file) d
-  atExit
+  let r ← (do discard <| runModule (← parseCode source file) d : M Unit).toBaseIO
+  -- the traceback of an uncaught exception is shown before exit handlers run
+  match r with
+  | .ok _ => atExit
+  | .error e => throw e
 where
   atExit : M Unit := do
     if let some m := (← rdDict sysModules).getStr? "atexit" then discard <| callMeth m "_run_exitfuncs" #[]
@@ -58,7 +59,6 @@ def interpret (source : String) (filePath : Option String := none) : IO (Except 
   match r with
   | .ok _ => return .ok (lines out)
   | .error e =>
-    caught e
     match ← (formatExc.headline e).toBaseIO with
     | .ok m => return .error m
     | .error _ => return .error "unprintable exception"
@@ -79,13 +79,15 @@ def findModule (name : String) : IO (Option (String × String)) := do
 
 /-- Run a program as `python file args…` does; returns the exit status. -/
 def runProgram (source file : String) (path : String) (argv : List String) : IO UInt32 := do
-  reset #[path] argv
+  let extra := match ← IO.getEnv "PYTHONPATH" with
+    | some p => (p.splitOn ":").filter (!·.isEmpty)
+    | none => []
+  reset (path :: extra).toArray argv
   let r ← (runMain source file argv).toBaseIO
   let out ← IO.getStdout
   match r with
   | .ok _ => out.flush; return 0
   | .error e =>
-    caught e
     out.flush
     if ← isExc e "SystemExit" then
       match (← excArgs e)[0]?.getD .none with

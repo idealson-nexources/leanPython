@@ -61,6 +61,74 @@ unsafe def U.addrImpl (u : U) : USize := ptrAddrUnsafe u
 
 @[inline] def mkU {α : Type} (a : α) : BaseIO U := do return (← mkCell a).ref
 
+-- ============================================================
+-- Finalizers: Lean's reference counting tells when an object dies
+-- ============================================================
+
+opaque GuardPointed : NonemptyType
+/-- An object whose release is reported (see `mkGuard`, `mkOwner`). -/
+structure Guard where
+  ext : GuardPointed.type
+instance : Nonempty Guard := ⟨⟨Classical.choice GuardPointed.property⟩⟩
+
+/-- Keys of released guards, waiting for weak references to be cleared. -/
+initialize deadKeys : Cell (Array USize) ← mkCell #[]
+/-- Contents of released owners, waiting for `__del__` or `close` to run. -/
+initialize deadObjs : Cell (Array (Cell Unit)) ← mkCell #[]
+
+/-- Something must be looked at before the next statement: released objects, signals, tracing. -/
+initialize attention : Cell Bool ← mkCell false
+
+@[export lp_guard_dead] private def guardDead (k : USize) : BaseIO Unit := do deadKeys.modify (·.push k); attention.set true
+@[export lp_guard_scan] private def guardScan (_ : USize) (_ : U) : BaseIO Unit := pure ()
+@[export lp_owner_dead] private def ownerDead (o : U) : BaseIO Unit := do deadObjs.modify (·.push ⟨o, ⟨()⟩⟩); attention.set true
+
+/-- Fresh object reporting `k` in `deadKeys` when it is released. -/
+@[extern c inline "({ extern lean_object* lp_guard_dead(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_guard_dead, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
+private opaque guardPrim (k : USize) : BaseIO Guard
+@[noinline] def mkGuard (k : USize) : BaseIO Guard := guardPrim k
+
+@[extern c inline "((lean_object*)#1)"] private opaque fromWord (o : USize) : BaseIO U
+/-- The word is a reference owned by the guard, 0 once disarmed. -/
+@[export lp_owner_free] private def ownerFree (o : USize) : BaseIO Unit := do
+  if o != 0 then ownerDead (← fromWord o)
+
+/-- Fresh object owning `o`, which goes to `deadObjs` when the object is released. -/
+@[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_owner_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
+private opaque ownerPrim (o : U) : BaseIO Guard
+@[noinline] def mkOwner (o : U) : BaseIO Guard := ownerPrim o
+/-- Release the contents of an owner without reporting them. -/
+@[extern c inline "({ lean_object* d_ = (lean_object*)lean_to_external(#1)->m_data; lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); lean_box(0); })"]
+private opaque disarmPrim (g : @& Guard) : BaseIO Unit
+/-- The guard at an address known to be alive. -/
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"]
+private opaque reviveGuardPrim (a : USize) : BaseIO Guard
+@[noinline] def reviveGuard (a : USize) : BaseIO Guard := reviveGuardPrim a
+@[extern c inline "((size_t)#1)"] private opaque guardAddrPrim (g : @& Guard) : USize
+@[noinline] def Guard.addr (g : @& Guard) : USize := guardAddrPrim g
+@[noinline] def disarm (g : @& Guard) : BaseIO Unit := disarmPrim g
+
+/-- Address of a cell, without keeping it alive. -/
+@[extern c inline "((size_t)#1)"] private opaque addrPrim (u : @& U) : USize
+@[noinline] def U.raw (u : @& U) : USize := addrPrim u
+/-- Cell at an address known to be alive. -/
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"]
+private opaque revivePrim (a : USize) : BaseIO U
+@[noinline] def revive (a : USize) : BaseIO U := revivePrim a
+@[extern c inline "((size_t)lean_to_external(#1)->m_data)"] private opaque keyPrim (g : @& Guard) : USize
+/-- Key given to `mkGuard`. -/
+@[noinline] def Guard.key (g : @& Guard) : USize := keyPrim g
+
+@[extern c inline "((size_t)(lean_array_get_core(#1, #2)->m_rc))"] private opaque elemRefsPrim (a : @& Array U) (i : USize) : USize
+/-- Reference count of an array element, the array itself included. -/
+@[noinline] def elemRefs (a : @& Array U) (i : USize) : USize := elemRefsPrim a i
+
+unsafe def sameArrImpl {α : Type} (a b : Array α) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
+/-- Are these the same array in memory? -/
+@[implemented_by sameArrImpl] def sameArr {α : Type} (a b : Array α) : Bool := a.size == b.size
+unsafe def arrAddrImpl {α : Type} (a : Array α) : USize := ptrAddrUnsafe a
+@[implemented_by arrAddrImpl] opaque arrAddr {α : Type} (a : Array α) : USize
+
 inductive Value where
   /-- Unassigned local slot / deleted dict entry. Never visible to Python code. -/
   | unbound
@@ -95,8 +163,8 @@ inductive Value where
   | obj (c : Value) (attrs : U) (prim : Value)
   /-- `FuncData` -/
   | func (r : U)
-  /-- Native function (`Fn`); `binds` tells whether it becomes a method on instances. -/
-  | bi (name : String) (binds : Bool) (f : U)
+  /-- Native function (`NFn`); kind 0 function, 1 method, 2 slot wrapper such as `__add__`, 3 class method. -/
+  | bi (name : String) (kind : Nat) (f : U)
   | meth (self f : Value)
   /-- Closure cell (`Value`). Only found in frame slots. -/
   | cell (r : U)
@@ -106,9 +174,22 @@ inductive Value where
   | gen (kind : Nat) (r : U)
   /-- Module, as its namespace `Dict`. -/
   | module (r : U)
-  | prop (fget fset fdel : Value)
-  | staticm (f : Value)
-  | classm (f : Value)
+  /-- Below: payloads of `obj`. `property` (`PropData`), `staticmethod` and `classmethod` (`Value`). -/
+  | prop (r : U)
+  | staticm (r : U)
+  | classm (r : U)
+  /-- State of an exception (`ExcData`). -/
+  | exc (r : U)
+  /-- State of a weak reference (`WeakData`). -/
+  | weak (r : U)
+  /-- Descriptor of a native attribute or slot (`DescData`). -/
+  | desc (member : Bool) (r : U)
+  /-- Payload whose type depends on the class (`Frame`, `Code`, …). -/
+  | opq (r : U)
+  /-- Payload of an instance whose class defines `__del__`. -/
+  | owned (g : Guard) (p : Value)
+  /-- Read-only view of a mapping. -/
+  | mproxy (v : Value)
   /-- Dict view: 0 keys, 1 values, 2 items. -/
   | dview (kind : Nat) (r : U)
   | super (cls self : Value)
@@ -206,9 +287,15 @@ structure Dict where
   entries : Array Entry
   idx : Array Nat
   live : Nat
+  /-- Values of `__slots__`, for the attributes of an instance. -/
+  slots : Array Value := #[]
+  /-- Released with the dict; reports its death to weak references. -/
+  guard : Option Guard := none
 
 namespace Dict
-def empty : Dict := ⟨#[], #[], 0⟩
+def empty : Dict := ⟨#[], #[], 0, #[], none⟩
+/-- The same items, for another object. -/
+def copy (d : Dict) : Dict := { d with slots := #[], guard := none }
 instance : Inhabited Dict := ⟨empty⟩
 
 private def smallMax : Nat := 8
@@ -222,14 +309,14 @@ private partial def freeSlot (idx : Array Nat) (mask i : Nat) : Nat :=
 private def rebuild (d : Dict) : Dict := Id.run do
   let es := if d.live == d.entries.size then d.entries
             else d.entries.filter fun e => match e.k with | .unbound => false | _ => true
-  if es.size ≤ smallMax then return ⟨es, #[], es.size⟩
+  if es.size ≤ smallMax then return ⟨es, #[], es.size, d.slots, d.guard⟩
   let mut cap := 32
   while cap < es.size * 3 do cap := cap * 2
   let mut idx := Array.replicate cap 0
   for i in [0:es.size] do
     let s := freeSlot idx (cap - 1) (home es[i]!.h (cap - 1))
     idx := idx.set! s (i + 1)
-  return ⟨es, idx, es.size⟩
+  return ⟨es, idx, es.size, d.slots, d.guard⟩
 
 /-- Position of string key `s`. Never runs user code: keys of other kinds are unequal to a
 plain string unless they are str-subclass instances, handled through `unb`. -/
@@ -275,25 +362,25 @@ where
 
 /-- Append a key known to be absent. -/
 def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
-  let ⟨es, idx, live⟩ := d
+  let ⟨es, idx, live, sl, g⟩ := d
   let n := es.size
   if idx.isEmpty then
-    let d := ⟨es.push ⟨h, k, v⟩, idx, live + 1⟩
+    let d := ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, g⟩
     if n < smallMax then d else rebuild d
   else if (n + 1) * 2 > idx.size then
-    rebuild ⟨es.push ⟨h, k, v⟩, idx, live + 1⟩
+    rebuild ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, g⟩
   else
     let mask := idx.size - 1
     let s := freeSlot idx mask (home h mask)
-    ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1⟩
+    ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1, sl, g⟩
 
 def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
-  let ⟨es, idx, live⟩ := d
-  ⟨es.modify i fun e => { e with v := v }, idx, live⟩
+  let ⟨es, idx, live, sl, g⟩ := d
+  ⟨es.modify i fun e => { e with v := v }, idx, live, sl, g⟩
 
 def eraseAt (d : Dict) (i : Nat) : Dict :=
-  let ⟨es, idx, live⟩ := d
-  let d := ⟨es.modify i fun e => { e with k := .unbound, v := .unbound }, idx, live - 1⟩
+  let ⟨es, idx, live, sl, g⟩ := d
+  let d := ⟨es.modify i fun e => { e with k := .unbound, v := .unbound }, idx, live - 1, sl, g⟩
   if d.entries.size > 2 * d.live + 8 then rebuild d else d
 
 @[inline] def getStr? (d : Dict) (s : String) : Option Value :=
@@ -340,9 +427,10 @@ structure PSet where
   tab : Array SEntry
   fill : Nat
   used : Nat
+  guard : Option Guard := none
 
 namespace PSet
-def empty : PSet := ⟨Array.replicate 8 default, 0, 0⟩
+def empty : PSet := ⟨Array.replicate 8 default, 0, 0, none⟩
 instance : Inhabited PSet := ⟨empty⟩
 
 private partial def probeClean (tab : Array SEntry) (h : UInt64) : Nat :=
@@ -368,7 +456,7 @@ private def resize (s : PSet) (minused : Nat) : PSet := Id.run do
     match e.k with
     | .unbound | .dummy => pure ()
     | _ => tab := tab.set! (probeClean tab e.h) e
-  return ⟨tab, s.used, s.used⟩
+  return ⟨tab, s.used, s.used, s.guard⟩
 
 /-- Table position of `k`, or the free slot where it belongs. -/
 partial def locate (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Bool × Nat) :=
@@ -396,14 +484,14 @@ where
       go ((i * 5 + 1 + p) &&& mask) p
 
 def insertAt (s : PSet) (i : Nat) (h : UInt64) (k : Value) : PSet :=
-  let ⟨tab, fill, used⟩ := s
-  let s : PSet := ⟨tab.set! i ⟨h, k⟩, fill + 1, used + 1⟩
+  let ⟨tab, fill, used, g⟩ := s
+  let s : PSet := ⟨tab.set! i ⟨h, k⟩, fill + 1, used + 1, g⟩
   if s.fill * 5 < (s.tab.size - 1) * 3 then s
   else resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
 
 def eraseAt (s : PSet) (i : Nat) : PSet :=
-  let ⟨tab, fill, used⟩ := s
-  ⟨tab.set! i ⟨0, .dummy⟩, fill, used - 1⟩
+  let ⟨tab, fill, used, g⟩ := s
+  ⟨tab.set! i ⟨0, .dummy⟩, fill, used - 1, g⟩
 
 def elems (s : PSet) : Array Value :=
   s.tab.filterMap fun e => match e.k with | .unbound | .dummy => Option.none | k => some k
@@ -432,19 +520,33 @@ structure ClassData where
   /-- Some class in the MRO defines these in Python. -/
   hasGetattribute : Bool := false
   hasSetattr : Bool := false
-  /-- Allowed instance attributes when every class in the MRO has `__slots__`. -/
-  slots : Option (Array String) := Option.none
+  /-- Some class in the MRO defines `__del__`. -/
+  hasDel : Bool := false
+  /-- Instances have a `__dict__`; instances can be weakly referenced. -/
+  hasDict : Bool := true
+  hasWeak : Bool := true
+  /-- Number of slot values in an instance. -/
+  nslots : Nat := 0
+  /-- Built-in class giving instances their payload, and the last class adding slots. -/
+  layout : Value := .unbound
+  /-- Can be subclassed; can be modified. -/
+  final : Bool := false
+  abstract : Bool := false
+  /-- Addresses of the direct subclasses, with the key of their guard. -/
+  subs : Array (USize × USize) := #[]
+  guard : Option Guard := none
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
 @[inline] def Value.prim : Value → Value
   | v@(.obj _ _ .unbound) => v
+  | v@(.obj _ _ (.owned _ p)) => match p with | .unbound => v | p => p
   | .obj _ _ p => p
   | v => v
 
 /-- Handle identifying a heap object, for `is` and `id()`. -/
 def Value.handle? : Value → Option U
   | .list r | .dict r | .set r | .fset r | .bytearray r | .cls r | .obj _ r _ | .func r
-  | .bi _ _ r | .iter _ r | .gen _ r | .module r => some r
+  | .bi _ _ r | .iter _ r | .gen _ r | .module r | .cell r | .desc _ r => some r
   | _ => Option.none
 
 partial def Value.is : Value → Value → Bool
@@ -454,12 +556,71 @@ partial def Value.is : Value → Value → Bool
   | .float a, .float b => a.toBits == b.toBits
   | .str a, .str b => a == b
   | .bytes a, .bytes b => a == b
-  | .tuple a, .tuple b => a.size == b.size && (a.zip b).all fun (x, y) => x.is y
+  | .tuple a, .tuple b => a.isEmpty && b.isEmpty || sameArr a b
   | .meth a b, .meth c d => a.is c && b.is d
-  | .prop a b c, .prop d e f => a.is d && b.is e && c.is f
-  | .staticm a, .staticm b | .classm a, .classm b => a.is b
+  | .mview a, .mview b | .mproxy a, .mproxy b => a.is b
   | a, b => match a.handle?, b.handle? with
     | some x, some y => x.addr == y.addr
     | _, _ => false
+
+-- ============================================================
+-- Payloads
+-- ============================================================
+
+structure PropData where
+  get : Value := .none
+  set : Value := .none
+  del : Value := .none
+  doc : Value := .none
+  /-- The docstring comes from the getter. -/
+  getDoc : Bool := false
+  name : Value := .none
+instance : Inhabited PropData := ⟨{}⟩
+
+structure ExcData where
+  args : Array Value := #[]
+  cause : Value := .none
+  context : Value := .none
+  suppress : Bool := false
+  tb : Value := .none
+  /-- Native attributes such as `errno`. -/
+  fields : Dict := Dict.empty
+instance : Inhabited ExcData := ⟨{}⟩
+
+structure WeakData where
+  /-- Weakly held object: its variant, address and strongly held companions; `unbound` once dead. -/
+  kind : Nat := 0
+  addr : USize := 0
+  cls : Value := .none
+  prim : Value := .unbound
+  /-- Address of the owner guard in the payload, if any. -/
+  own : USize := 0
+  alive : Bool := false
+  callback : Value := .none
+  /-- Address of the reference object's own cell, and its class. -/
+  self : USize := 0
+  selfCls : Value := .none
+  key : USize := 0
+  hash : Option UInt64 := none
+instance : Inhabited WeakData := ⟨{}⟩
+
+structure DescData where
+  name : String
+  /-- Class it belongs to. -/
+  owner : Value
+  get : Value → M Value := fun _ => pure .none
+  /-- `unbound` deletes. -/
+  set : Option (Value → Value → M Unit) := none
+  doc : Value := .none
+instance : Inhabited DescData := ⟨{ name := "", owner := .none }⟩
+
+/-- Native function. -/
+structure NFn where
+  fn : Fn
+  /-- Class of a method, or module name of a function. -/
+  owner : Value := .none
+  doc : Value := .unbound
+  guard : Option Guard := none
+instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
 
 end LeanPython.VM

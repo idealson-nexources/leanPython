@@ -1,0 +1,1132 @@
+/- `object`, `type`, functions, descriptors, generators, frames, tracebacks, code objects, weak references. -/
+import LeanPython.VM.Types
+set_option autoImplicit false
+
+namespace LeanPython.VM
+open LeanPython.AST (BinOp CmpOp UnaryOp)
+
+def stopIter {α : Type} (r : Value) : M α := do
+  throw (← mkExcF (excT "StopIteration") (if r matches .none then #[] else #[r]) (Dict.ofStrs [("value", r)]))
+
+-- ============================================================
+-- object
+-- ============================================================
+
+def defaultRepr (v : Value) : M String := do
+  return s!"<{← qualName (← typeOfM v)} object at {addrText v}>"
+
+/-- Names found through the classes of an MRO, as `type.__dir__` collects them. -/
+partial def classDir (c : Value) (d : Dict) : M Dict := do
+  let mut d := d
+  if let .cls r := c then
+    for (k, _) in (← rdDict (← rdCls r).ns).items do d ← dictSet d k .none
+    for b in (← rdCls r).bases do d ← classDir b d
+  return d
+
+/-- `copyreg._slotnames`, `copyreg.__newobj__`… -/
+def fromCopyreg (n : String) : M Value := do getattr (← importModule "copyreg") n
+
+/-- `object.__getstate__`; `required` refuses objects with a native payload. -/
+def getState (v : Value) (required : Bool) : M Value := do
+  let c ← typeOfM v
+  let bad {α : Type} : M α := do typeError s!"cannot pickle {strRepr (← typeName v)} object"
+  let native ← match v with
+    | .obj .. => do
+      let l ← layoutOf c
+      let .cls lr := l | pure true
+      pure ((← rdCls lr).builtin && !isCls l objectT && !(← isSubclassRaw l baseExcT))
+    | _ => pure true
+  if required && native then bad
+  let mut state := Value.none
+  if let .obj .. := v then
+    if let some d ← dictOf? v then
+      let hasDict ← match c with | .cls r => pure (← rdCls r).hasDict | _ => pure false
+      if hasDict || (← rdDict d).live > 0 then
+        if let some x ← tryAttr v "__dict__" then state := x
+  let names ← match c with | .cls r => if (← rdCls r).nslots > 0 then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
+  let mut slots := Dict.empty
+  for n in names do
+    if let .str n := n then if let some x ← tryAttr v n then slots := slots.setStr n x
+  if slots.live > 0 then return .tuple #[state, .dict (← mkU slots)]
+  return state
+
+def reduceNew (v : Value) : M Value := do
+  let c ← typeOfM v
+  if (← lookupMro c "__new__").isNone then typeError s!"cannot pickle {strRepr (← typeName v)} object"
+  let mut args := none
+  let mut kwargs := Value.none
+  match ← special v "__getnewargs_ex__" with
+  | some f =>
+    match ← call f #[v] with
+    | .tuple #[a, k] =>
+      if !(a.prim matches .tuple _) then typeError s!"first item of the tuple returned by __getnewargs_ex__ must be a tuple, not '{← typeName a}'"
+      if !(k.prim matches .dict _) then typeError s!"second item of the tuple returned by __getnewargs_ex__ must be a dict, not '{← typeName k}'"
+      args := some (← toArr a)
+      kwargs := k
+    | .tuple a => valueError s!"__getnewargs_ex__ should return a tuple of length 2, not {a.size}"
+    | r => typeError s!"__getnewargs_ex__ should return a tuple, not '{← typeName r}'"
+  | none => if let some f ← special v "__getnewargs__" then
+      match (← call f #[v]).prim with
+      | .tuple a => args := some a
+      | r => typeError s!"__getnewargs__ should return a tuple, not '{← typeName r}'"
+  let isL := v.prim matches .list _
+  let isD := v.prim matches .dict _
+  let state ← match ← lookupMro c "__getstate__" with
+    | some g => if ← isObjectFn g "__getstate__" then getState v (args.isNone && !isL && !isD) else callMeth v "__getstate__" #[]
+    | none => pure .none
+  let li ← if isL then getIter v else pure .none
+  let di ← if isD then do getIter (← callMeth v "items" #[]) else pure .none
+  let hasKw := match kwargs with | .none => false | _ => true
+  if hasKw && (← pyLen kwargs) > 0 then
+    return .tuple #[← fromCopyreg "__newobj_ex__", .tuple #[c, .tuple (args.getD #[]), kwargs], state, li, di]
+  return .tuple #[← fromCopyreg "__newobj__", .tuple (#[c] ++ args.getD #[]), state, li, di]
+
+/-- Unimplemented abstract methods, sorted. -/
+def abstractNames (c : Value) : M (Array String) := do
+  match ← lookupMro c "__abstractmethods__" with
+  | some s => (← sortV (← toArr s) .none false).filterMapM fun | .str s => return some s | _ => return none
+  | none => return #[]
+
+def initObject : BaseIO Unit := do
+  regStatic objectT "__new__" fun a kw => do
+    let some c := a[0]? | typeError "object.__new__(): not enough arguments"
+    let .cls r := c | typeError s!"object.__new__(X): X is not a type object ({← typeName c})"
+    let cd ← rdCls r
+    let l := cd.layout
+    if let .cls lr := l then
+      let ld ← rdCls lr
+      if ld.builtin && !isCls l objectT then
+        typeError s!"object.__new__({cd.name}) is not safe, use {ld.name}.__new__()"
+    if a.size > 1 || !kw.isEmpty then
+      if let some n ← lookupMro c "__new__" then
+        if !(← isObjectFn n "__new__") then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
+      if let some i ← lookupMro c "__init__" then
+        if ← isObjectFn i "__init__" then typeError s!"{cd.name}() takes no arguments"
+    if cd.abstract then
+      let ns ← abstractNames c
+      if ns.size > 0 then
+        typeError s!"Can't instantiate abstract class {cd.name} without an implementation for abstract method{if ns.size == 1 then "" else "s"} {", ".intercalate (ns.toList.map fun n => s!"'{n}'")}"
+    newObj c .unbound
+  reg objectT "__init__" fun a kw => do
+    if a.size > 1 || !kw.isEmpty then
+      let c ← typeOfM a[0]!
+      if let some i ← lookupMro c "__init__" then
+        if !(← isObjectFn i "__init__") then typeError "object.__init__() takes exactly one argument (the instance to initialize)"
+      if let some n ← lookupMro c "__new__" then
+        if ← isObjectFn n "__new__" then typeError s!"{← clsName c}.__init__() takes exactly one argument (the instance to initialize)"
+    return .none
+  let m1 (n : String) (k : Nat) (f : Array Value → M Value) := reg objectT n fun a kw => do
+    if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"
+    if a.size != k + 1 then
+      typeError (if k == 0 then s!"object.{n}() takes no arguments ({a.size - 1} given)" else if k == 1 then s!"object.{n}() takes exactly one argument ({a.size - 1} given)"
+        else s!"expected {k} argument{if k == 1 then "" else "s"}, got {a.size - 1}")
+    f a
+  m1 "__eq__" 1 fun a => return if a[0]!.is a[1]! then .bool true else .notImpl
+  m1 "__ne__" 1 fun a => do
+    match ← special a[0]! "__eq__" with
+    | some f => match ← call f a with
+      | .notImpl => return .notImpl
+      | r => return .bool !(← truthy r)
+    | none => return .notImpl
+  for n in ["__lt__", "__le__", "__gt__", "__ge__"] do m1 n 1 fun _ => return .notImpl
+  m1 "__hash__" 0 fun a => return .int (idOf a[0]! / 16)
+  m1 "__repr__" 0 fun a => return .str (← defaultRepr a[0]!)
+  m1 "__str__" 0 fun a => return .str (← reprV a[0]!)
+  m1 "__format__" 1 fun a => do
+    if !(← strArg a[1]! "__format__() argument").isEmpty then typeError s!"unsupported format string passed to {← typeName a[0]!}.__format__"
+    return .str (← strV a[0]!)
+  let attrName (v : Value) : M String := do
+    match v.prim with | .str s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
+  m1 "__setattr__" 2 fun a => do
+    if a[0]! matches .cls _ then typeError s!"can't apply this __setattr__ to {← typeName a[0]!} object"
+    objSetattr a[0]! (← attrName a[1]!) a[2]!; return .none
+  m1 "__delattr__" 1 fun a => do
+    if a[0]! matches .cls _ then typeError s!"can't apply this __delattr__ to {← typeName a[0]!} object"
+    objDelattr a[0]! (← attrName a[1]!); return .none
+  m1 "__getattribute__" 1 fun a => do
+    let n ← attrName a[1]!
+    match ← objAttr a[0]! n with
+    | some v => return v
+    | none => noAttr a[0]! n
+  m1 "__dir__" 0 fun a => do
+    let mut d := Dict.empty
+    if let some x ← tryAttr a[0]! "__dict__" then
+      if x.prim matches .dict _ then d ← rdDict (match x.prim with | .dict r => r | _ => builtinsD)
+    let c ← match ← tryAttr a[0]! "__class__" with | some c => pure c | none => pure .none
+    mkList (← classDir c d.copy).keys
+  m1 "__sizeof__" 0 fun a => do
+    match a[0]! with
+    | .obj (.cls r) _ _ => do let cd ← rdCls r; return .int (16 + 8 * cd.nslots + (if cd.hasDict then 16 else 0))
+    | _ => return .int 16
+  m1 "__getstate__" 0 fun a => getState a[0]! false
+  let reduce (v proto : Value) : M Value := do
+    let p ← index proto
+    if p < 2 then call (← fromCopyreg "_reduce_ex") #[v, .int p] else reduceNew v
+  m1 "__reduce__" 0 fun a => reduce a[0]! (.int 0)
+  m1 "__reduce_ex__" 1 fun a => do
+    if let some f ← lookupMro (← typeOfM a[0]!) "__reduce__" then
+      if !(← isObjectFn f "__reduce__") then return ← callMeth a[0]! "__reduce__" #[]
+    reduce a[0]! a[1]!
+  regClass objectT "__init_subclass__" fun a kw => do
+    if !kw.isEmpty then typeError s!"{← clsName a[0]!}.__init_subclass__() takes no keyword arguments"
+    if a.size > 1 then typeError s!"{← clsName a[0]!}.__init_subclass__() takes no arguments ({a.size - 1} given)"
+    return .none
+  regClass objectT "__subclasshook__" fun _ _ => return .notImpl
+  regGet objectT "__class__" typeOfM' (some setClass)
+where
+  typeOfM' (v : Value) : M Value := do typeOfM v
+  setClass (v c : Value) : M Unit := do
+    if c matches .unbound then typeError "can't delete __class__ attribute"
+    let .cls nr := c | typeError s!"__class__ must be set to a class, not '{← typeName c}' object"
+    match v with
+    | .obj .. => do
+      let bad {α : Type} : M α := typeError "__class__ assignment only supported for mutable types or ModuleType subclasses"
+      let old := typeOf v
+      let .cls or := old | bad
+      let od ← rdCls or
+      let nd ← rdCls nr
+      if od.builtin || nd.builtin then bad
+      if !isCls od.layout nd.layout && !(od.nslots == nd.nslots && od.nslots > 0) || od.hasDict != nd.hasDict then
+        typeError s!"__class__ assignment: '{nd.name}' object layout differs from '{od.name}'"
+      raise "NotImplementedError" "__class__ assignment is not supported for this object"
+    | _ => typeError "__class__ assignment only supported for mutable types or ModuleType subclasses"
+
+-- ============================================================
+-- type
+-- ============================================================
+
+/-- Recompute the linearisation of a class and its subclasses. -/
+partial def remro (r : U) : M Unit := do
+  let cd ← rdCls r
+  let mut ls := []
+  for b in cd.bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
+  let m ← c3 (ls ++ [cd.bases.toList])
+  modCls r ({ · with mro := #[.cls r] ++ m.toArray })
+  for s in ← subclassesOf r do if let .cls sr := s then remro sr
+
+def initType : BaseIO Unit := do
+  let cr (v : Value) : M U := do match v with | .cls r => return r | _ => typeError s!"descriptor requires a 'type' object but received '{← typeName v}'"
+  let heap (r : U) (n : String) (x : Value) : M Unit := do
+    let cd ← rdCls r
+    if cd.builtin then immutable cd n
+    if x matches .unbound then typeError s!"cannot delete '{n}' attribute of immutable type '{cd.name}'"
+  regStatic typeT "__new__" fun a kw => do
+    let some meta_ := a[0]? | typeError "type.__new__(): not enough arguments"
+    if a.size != 4 then typeError s!"type.__new__() takes exactly 3 arguments ({a.size - 1} given)"
+    let .str name := a[1]!.prim | typeError s!"type.__new__() argument 1 must be str, not {← typeName a[1]!}"
+    let .tuple bs := a[2]!.prim | typeError s!"type.__new__() argument 2 must be tuple, not {← typeName a[2]!}"
+    let .dict src := a[3]!.prim | typeError s!"type.__new__() argument 3 must be dict, not {← typeName a[3]!}"
+    if name.contains '\x00' then valueError "type name must not contain null characters"
+    let mut mt := meta_
+    for b in bs do
+      if !(b matches .cls _) then
+        if (← tryAttr b "__mro_entries__").isSome then
+          typeError "type() doesn't support MRO entry resolution; use types.new_class()"
+        continue
+      let m ← typeOfM b
+      if ← isSubclassRaw mt m then pure ()
+      else if ← isSubclassRaw m mt then mt := m
+      else typeError "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases"
+    if !isCls mt meta_ then
+      if let some n ← lookupMro mt "__new__" then
+        if !(n matches .bi "__new__" 0 _) then return ← callKw (← getattr mt "__new__") (#[mt] ++ a.extract 1 a.size) kw
+    newClass mt name bs (← mkU { (← rdDict src) with guard := none }) kw
+  reg typeT "__init__" fun a kw => do
+    if a.size == 2 && !kw.isEmpty then typeError "type.__init__() takes no keyword arguments"
+    if a.size != 2 && a.size != 4 then typeError "type.__init__() takes 1 or 3 arguments"
+    return .none
+  reg typeT "__call__" fun a kw => do
+    if isCls a[0]! typeT && a.size == 2 && kw.isEmpty then typeOfM a[1]!
+    else instantiate a[0]! (a.extract 1 a.size) kw
+  regClass typeT "__prepare__" fun _ _ => return .dict (← mkU Dict.empty)
+  reg typeT "__instancecheck__" fun a _ => return .bool (← typeInstCheck a[1]! a[0]!)
+  reg typeT "__subclasscheck__" fun a _ => do
+    match a[1]! with
+    | .cls _ => return .bool (← isSubclassRaw a[1]! a[0]!)
+    | v =>
+      -- objects describing classes through `__bases__`
+      let rec up (v : Value) (fuel : Nat) : M Bool := do
+        if v.is a[0]! then return true
+        match fuel, ← tryAttr v "__bases__" with
+        | n + 1, some (.tuple bs) => bs.anyM (up · n)
+        | _, _ => return false
+      if !((← tryAttr v "__bases__") matches some (.tuple _)) then typeError "issubclass() arg 1 must be a class"
+      return .bool (← up v 100)
+  reg typeT "mro" fun a _ => do
+    let r ← cr a[0]!
+    let mut ls := []
+    for b in (← rdCls r).bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
+    mkList (#[a[0]!] ++ (← c3 (ls ++ [(← rdCls r).bases.toList])).toArray)
+  reg typeT "__subclasses__" fun a _ => do mkList (← subclassesOf (← cr a[0]!))
+  reg typeT "__repr__" fun a _ => return .str s!"<class '{← qualName a[0]!}'>"
+  reg typeT "__or__" fun a _ => return (← (← binHook.get) .bitOr a[0]! a[1]!).getD .notImpl
+  reg typeT "__ror__" fun a _ => return (← (← binHook.get) .bitOr a[1]! a[0]!).getD .notImpl
+  reg typeT "__setattr__" fun a _ => do clsSetattr (← cr a[0]!) (← strArg a[1]! "attribute name") a[2]!; return .none
+  reg typeT "__delattr__" fun a _ => do clsSetattr (← cr a[0]!) (← strArg a[1]! "attribute name") .unbound; return .none
+  reg typeT "__getattribute__" fun a _ => do
+    let n ← strArg a[1]! "attribute name"
+    match ← clsAttr (← cr a[0]!) n with
+    | some v => return v
+    | none => noAttr a[0]! n
+  reg typeT "__dir__" fun a _ => do mkList (← classDir a[0]! Dict.empty).keys
+  reg typeT "__sizeof__" fun _ _ => return .int 1064
+  let own (n : String) (v : Value) : M (Option Value) := do return (← rdDict (← rdCls (← cr v)).ns).getStr? n
+  let put (n : String) (v x : Value) : M Unit := do modDict (← rdCls (← cr v)).ns fun d => if x matches .unbound then d.eraseStr n else d.setStr n x
+  regGet typeT "__name__" (fun v => return .str (← rdCls (← cr v)).name) (some fun v x => do
+    let r ← cr v
+    heap r "__name__" x
+    let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__name__, not '{← typeName x}'"
+    if s.contains '\x00' then valueError "type name must not contain null characters"
+    modCls r ({ · with name := s }))
+  regGet typeT "__qualname__" (fun v => return (← own "__qualname__" v).getD (.str (← rdCls (← cr v)).name)) (some fun v x => do
+    let r ← cr v
+    heap r "__qualname__" x
+    if !(x.prim matches .str _) then typeError s!"can only assign string to {(← rdCls r).name}.__qualname__, not '{← typeName x}'"
+    put "__qualname__" v x)
+  regGet typeT "__module__" (fun v => do match ← own "__module__" v with | some m => return m | none => attrError "__module__") (some fun v x => do
+    heap (← cr v) "__module__" x
+    put "__module__" v x)
+  regGet typeT "__bases__" (fun v => return .tuple (← rdCls (← cr v)).bases) (some fun v x => do
+    let r ← cr v
+    heap r "__bases__" x
+    let cd ← rdCls r
+    let .tuple bs := x.prim | typeError s!"can only assign tuple to {cd.name}.__bases__, not {← typeName x}"
+    if bs.isEmpty then typeError s!"can only assign non-empty tuple to {cd.name}.__bases__, not ()"
+    let mut hasDict := false
+    for b in bs do
+      let .cls br := b | typeError s!"{cd.name}.__bases__ must be tuple of classes, not '{← typeName b}'"
+      if ← isSubclassRaw b v then typeError "a __bases__ item causes an inheritance cycle"
+      let bd ← rdCls br
+      if bd.final then typeError s!"type '{bd.name}' is not an acceptable base type"
+      hasDict := hasDict || bd.hasDict
+      if !isCls bd.layout cd.layout && !(← isSubclassRaw cd.layout bd.layout) then
+        typeError s!"__bases__ assignment: '{bd.name}' object layout differs from '{← clsName cd.bases[0]!}'"
+    if cd.bases.any (isCls · objectT) != bs.any (isCls · objectT) && !hasDict then
+      typeError s!"__bases__ assignment: '{← clsName bs[0]!}' object layout differs from '{← clsName cd.bases[0]!}'"
+    let old := cd.bases
+    modCls r ({ · with bases := bs })
+    try remro r catch e => modCls r ({ · with bases := old }); throw e
+    let key ← guardKey v
+    for b in old do if let .cls br := b then modCls br fun d => { d with subs := d.subs.filter (·.1 != r.raw) }
+    for b in bs do
+      if let .cls br := b then
+        modCls br fun d => { d with subs := d.subs.push (r.raw, key) }
+        let bd ← rdCls br
+        modCls r fun d => { d with hasGetattribute := d.hasGetattribute || bd.hasGetattribute, hasSetattr := d.hasSetattr || bd.hasSetattr, hasDel := d.hasDel || bd.hasDel })
+  regGet typeT "__mro__" (fun v => return .tuple (← rdCls (← cr v)).mro) none true
+  regGet typeT "__base__" (fun v => do
+    let cd ← rdCls (← cr v)
+    -- the base giving the layout
+    for b in cd.bases do if isCls (← layoutOf b) cd.layout then return b
+    let mut best := cd.bases[0]?.getD .none
+    for b in cd.bases do if ← isSubclassRaw (← layoutOf b) (← layoutOf best) then if !isCls (← layoutOf b) (← layoutOf best) then best := b
+    return best) none true
+  regGet typeT "__dict__" fun v => return .mproxy (.dict (← rdCls (← cr v)).ns)
+  regGet typeT "__doc__" (fun v => do
+    match ← own "__doc__" v with
+    | some d => match d with
+      | .obj c .. => match ← lookupMro c "__get__" with
+        | some g => call g #[d, .none, v]
+        | none => return d
+      | .func _ => bind d v typeT
+      | d => return d
+    | none => return .none) (some fun v x => do
+    let r ← cr v
+    heap r "__doc__" x
+    put "__doc__" v x)
+  regGet typeT "__abstractmethods__" (fun v => do
+    if isCls v typeT then attrError "__abstractmethods__"
+    match ← own "__abstractmethods__" v with | some x => return x | none => attrError "__abstractmethods__") (some fun v x => do
+    let r ← cr v
+    if x matches .unbound then
+      if (← own "__abstractmethods__" v).isNone then attrError "__abstractmethods__"
+    let t ← if x matches .unbound then pure false else truthy x
+    put "__abstractmethods__" v x
+    modCls r ({ · with «abstract» := t }))
+  regGet typeT "__annotations__" (fun v => do
+    let r ← cr v
+    if (← rdCls r).builtin then attrError s!"type object '{(← rdCls r).name}' has no attribute '__annotations__'"
+    match ← own "__annotations__" v with
+    | some x => return x
+    | none => let d := Value.dict (← mkU Dict.empty); put "__annotations__" v d; return d) (some fun v x => do
+    let r ← cr v
+    if (← rdCls r).builtin then immutable (← rdCls r) "__annotations__"
+    if x matches .unbound then if (← own "__annotations__" v).isNone then attrError "__annotations__"
+    put "__annotations__" v x)
+  regGet typeT "__type_params__" (fun v => return (← own "__type_params__" v).getD (.tuple #[])) (some fun v x => do
+    heap (← cr v) "__type_params__" x
+    put "__type_params__" v x)
+  regGet typeT "__text_signature__" fun v => return (← own "__text_signature__" v).getD .none
+  regGet typeT "__flags__" (fun v => do
+    let cd ← rdCls (← cr v)
+    let mut f : Nat := 0x1000 + (if cd.builtin then 0x100 else 0x200) + (if cd.final then 0 else 0x400) + (if cd.abstract then 0x100000 else 0)
+    if !cd.builtin then f := f + 0x4000 + (if cd.hasDict then 0x10 else 0) + (if cd.hasWeak then 8 else 0)
+    for (t, b) in [(intT, 24), (listT, 25), (tupleT, 26), (bytesT, 27), (strT, 28), (dictT, 29), (baseExcT, 30), (typeT, 31)] do
+      if ← isSubclassRaw v t then f := f + (1 <<< b)
+    return .int f) none true
+  regGet typeT "__basicsize__" (fun v => do let cd ← rdCls (← cr v); return .int (16 + 8 * cd.nslots)) none true
+  regGet typeT "__itemsize__" (fun v => do
+    for (t, n) in [(tupleT, 8), (bytesT, 1), (intT, 4)] do if ← isSubclassRaw v t then return .int n
+    return .int 0) none true
+  regGet typeT "__dictoffset__" (fun v => do let cd ← rdCls (← cr v); return .int (if cd.hasDict then -1 else 0)) none true
+  regGet typeT "__weakrefoffset__" (fun v => do let cd ← rdCls (← cr v); return .int (if cd.hasWeak then -32 else 0)) none true
+  -- descriptors given to classes whose instances have a dict or can be weakly referenced
+  let instDict (v : Value) : M Value := do
+    match ← dictOf? v with
+    | some d => return .dict d
+    | none => noAttr v "__dict__"
+  let setInstDict (v x : Value) : M Unit := do
+    let some d ← dictOf? v | noAttr v "__dict__"
+    let new ← match x with
+      | .unbound => pure Dict.empty
+      | x => match x.prim with
+        | .dict r => rdDict r
+        | _ => typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
+    modDict d fun old => { new with slots := old.slots, guard := old.guard }
+  dictDescr.set fun c => (
+    return .desc false (← mkU ({ name := "__dict__", owner := c, get := instDict, set := some setInstDict, doc := .str "dictionary for instance variables" } : DescData)),
+    return .desc false (← mkU ({ name := "__weakref__", owner := c, get := weakList, doc := .str "list of weak references to the object" } : DescData)))
+  for t in [funcT, moduleT, baseExcT] do regGet t "__dict__" instDict (some setInstDict)
+where
+  weakList (v : Value) : M Value := do
+    let .obj _ d _ := v | return .none
+    let some g := (← rdDict d).guard | return .none
+    match (← weakTab.get)[g.key]? with
+    | some ws => match ws[0]? with
+      | some w => do let wd ← (w.ref WeakData).get; return .obj wd.selfCls (← revive wd.self) (.weak w)
+      | none => return .none
+    | none => return .none
+
+-- ============================================================
+-- Functions and descriptors
+-- ============================================================
+
+/-- Attribute that must be a string. -/
+def needStr (n : String) (x : Value) : M String := do
+  match x.prim with | .str s => return s | _ => typeError s!"{n} must be set to a string object"
+
+def isAbstractFn (v : Value) : M Bool := do
+  match ← tryAttr v "__isabstractmethod__" with | some x => truthy x | none => return false
+
+/-- Copy the attributes that wrappers take from the wrapped function. -/
+def copyWrapped (self f : Value) : M Unit := do
+  if let .obj _ d _ := self then
+    for n in ["__module__", "__name__", "__qualname__", "__doc__", "__annotations__"] do
+      if let some x ← tryAttr f n then modDict d (·.setStr n x)
+
+def initFuncs : BaseIO Unit := do
+  let fr (v : Value) : M U := do match v with | .func r => return r | _ => typeError s!"expected a function, got {← typeName v}"
+  let getF (n : String) (f : FuncData → M Value) (s : Option (U → Value → M Unit) := none) (member := false) :=
+    regGet funcT n (fun v => do f (← (← fr v |> (·.map (·.ref FuncData))).get)) (s.map fun s v x => do s (← fr v) x) member
+  let upd (r : U) (f : FuncData → FuncData) : M Unit := (r.ref FuncData).modify f
+  regStatic funcT "__new__" fun a kw => do
+    let .obj _ _ (.opq cu) := argOr a kw 1 "code" .none | typeError s!"function() argument 'code' must be code, not {← typeName (argOr a kw 1 "code" .none)}"
+    let .dict g := (argOr a kw 2 "globals" .none).prim | typeError s!"function() argument 'globals' must be dict, not {← typeName (argOr a kw 2 "globals" .none)}"
+    let c0 ← (cu.ref Code).get
+    let code := Code.mk c0.info c0.body (argOr a kw 1 "code" .none)
+    let i := code.info
+    let name ← match argOr a kw 3 "name" .none with
+      | .none => pure i.name
+      | n => match n.prim with | .str s => pure s | _ => typeError "arg 3 (name) must be None or string"
+    let defaults ← match argOr a kw 4 "argdefs" .none with
+      | .none => pure #[]
+      | d => match d.prim with | .tuple a => pure a | _ => typeError "arg 4 (defaults) must be None or tuple"
+    let caps ← match argOr a kw 5 "closure" .none with
+      | .none => if i.caps.isEmpty then pure #[] else typeError "arg 5 (closure) must be tuple"
+      | d => match d.prim with
+        | .tuple a => do
+          if a.size != i.caps.size then valueError s!"{i.name} requires closure of length {i.caps.size}, not {a.size}"
+          for c in a do if !(c matches .cell _) then typeError s!"arg 5 (closure) expected cell, found {← typeName c}"
+          pure a
+        | _ => typeError "arg 5 (closure) must be None or tuple"
+    return .func (← mkU ({ code, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g } : FuncData))
+  getF "__name__" (fun d => return .str d.name) (some fun r x => do let s ← needStr "__name__" x; upd r ({ · with name := s }))
+  getF "__qualname__" (fun d => return .str d.qual) (some fun r x => do let s ← needStr "__qualname__" x; upd r ({ · with qual := s }))
+  getF "__module__" (fun d => do match d.module with
+    | .unbound => return ((← rdDict d.globals).getStr? "__name__").getD .none
+    | m => return m) (some fun r x => upd r ({ · with module := if x matches .unbound then .none else x }))
+  getF "__doc__" (fun d => return match d.doc with
+    | .unbound => match d.code.info.doc with | some s => .str s | none => .none
+    | x => x) (some fun r x => upd r ({ · with doc := if x matches .unbound then .none else x }))
+  getF "__defaults__" (fun d => return if d.defaults.isEmpty then .none else .tuple d.defaults) (some fun r x => do
+    match x.prim with
+    | .none | .unbound => upd r ({ · with defaults := #[] })
+    | .tuple a => upd r ({ · with defaults := a })
+    | _ => typeError "__defaults__ must be set to a tuple object")
+  getF "__kwdefaults__" (fun d => return d.kwDefaults) (some fun r x => do
+    match x.prim with
+    | .none | .unbound => upd r ({ · with kwDefaults := .none })
+    | .dict k => upd r ({ · with kwDefaults := .dict k })
+    | _ => typeError "__kwdefaults__ must be set to a dict object")
+  getF "__code__" (fun d => return d.code.self) (some fun r x => do
+    let .obj _ _ (.opq cu) := x | typeError "__code__ must be set to a code object"
+    if !isCls (typeOf x) codeT then typeError "__code__ must be set to a code object"
+    let c ← (cu.ref Code).get
+    let d ← (r.ref FuncData).get
+    if c.info.caps.size != d.caps.size then
+      valueError s!"{d.name}() requires a code object with {d.caps.size} free vars, not {c.info.caps.size}"
+    upd r ({ · with code := .mk c.info c.body x }))
+  getF "__globals__" (fun d => return .dict d.globals) none true
+  getF "__builtins__" (fun d => return .dict d.builtins) none true
+  getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple d.caps) none true
+  regGet funcT "__annotations__" (fun v => do
+    let r ← fr v
+    match (← (r.ref FuncData).get).ann with
+    | .none => let d := Value.dict (← mkU Dict.empty); upd r ({ · with ann := d }); return d
+    | a => return a) (some fun v x => do
+    let r ← fr v
+    match x.prim with
+    | .none | .unbound => upd r ({ · with ann := .none })
+    | .dict _ => upd r ({ · with ann := x })
+    | _ => typeError "__annotations__ must be set to a dict object")
+  getF "__type_params__" (fun d => return if d.typeParams matches .none then .tuple #[] else d.typeParams) (some fun r x => do
+    if !(x.prim matches .tuple _) then typeError "__type_params__ must be set to a tuple"
+    upd r ({ · with typeParams := x }))
+  for t in [funcT, methT, biT, mdescT, wdescT, cdescT, mwrapT] do reg t "__call__" fun a kw => callKw a[0]! (a.extract 1 a.size) kw
+  reg funcT "__repr__" fun a _ => return .str (← reprV a[0]!)
+  let getter (t : Value) := reg t "__get__" fun a _ => do
+    let obj := a[1]?.getD .none
+    if obj matches .none then
+      if (a[2]?.getD .none) matches .none then typeError "__get__(None, None) is invalid"
+      return if t.is cdescT then .meth a[2]! a[0]! else a[0]!
+    bind a[0]! obj (← typeOfM obj)
+  for t in [funcT, mdescT, wdescT, cdescT, getsetT, memberT] do getter t
+  reg methT "__get__" fun a _ => return a[0]!
+  -- built-in functions and methods
+  let nf (v : Value) : M (String × Nat × NFn × Value) := do
+    match v with
+    | .bi n k r => return (n, k, ← rdFn r, .none)
+    | .meth s (.bi n k r) => return (n, k, ← rdFn r, s)
+    | _ => typeError "not a built-in function"
+  for t in [biT, mdescT, wdescT, cdescT, mwrapT] do
+    regGet t "__name__" fun v => return .str (← nf v).1
+    regGet t "__qualname__" fun v => do
+      let (n, _, f, s) ← nf v
+      let o := match f.owner with | .cls _ => f.owner | _ => match s with | .none | .module _ => .none | s => typeOf s
+      match o with | .none => return .str n | o => return .str ((← rdDict (← match o with | .cls r => (·.ns) <$> rdCls r | _ => mkU Dict.empty)).getStr? "__qualname__" |>.bind (fun | .str q => some q | _ => none) |>.getD (← clsName o) |> (· ++ "." ++ n))
+    regGet t "__doc__" fun v => return match (← nf v).2.2.1.doc with | .unbound => .none | d => d
+    regGet t "__text_signature__" fun _ => return .none
+  for t in [mdescT, wdescT, cdescT, mwrapT] do regGet t "__objclass__" fun v => return (← nf v).2.2.1.owner
+  regGet biT "__module__" fun v => return match (← nf v).2.2.1.owner with | .str m => .str m | _ => .none
+  regGet biT "__self__" fun v => do
+    let (_, k, f, s) ← nf v
+    if k == 0 && s matches .none then
+      match f.owner with
+      | .str m => return ((← rdDict sysModules).getStr? m).getD .none
+      | o => return o
+    return s
+  regGet mwrapT "__self__" fun v => return (← nf v).2.2.2
+  for t in [biT, mwrapT] do
+    reg t "__reduce__" fun a _ => do
+      let (n, _, _, s) ← nf a[0]!
+      match s with
+      | .none | .module _ => return .str n
+      | s => return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, .str n]]
+  for t in [mdescT, wdescT, cdescT] do
+    reg t "__reduce__" fun a _ => do
+      let (n, _, f, _) ← nf a[0]!
+      return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[f.owner, .str n]]
+  -- bound methods
+  regStatic methT "__new__" fun a _ => do
+    if a.size != 3 then typeError s!"method expected 2 arguments, got {a.size - 1}"
+    if a[2]! matches .none then typeError "instance must not be None"
+    if (← lookupMro (← typeOfM a[1]!) "__call__").isNone then typeError "first argument must be callable"
+    return .meth a[2]! a[1]!
+  regGet methT "__func__" (fun v => return match v with | .meth _ f => f | _ => .none) none true
+  regGet methT "__self__" (fun v => return match v with | .meth s _ => s | _ => .none) none true
+  regGet methT "__doc__" fun v => do match v with | .meth _ f => return (← tryAttr f "__doc__").getD .none | _ => return .none
+  reg methT "__reduce__" fun a _ => do
+    let .meth s f := a[0]! | return .none
+    return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, ← getattr f "__name__"]]
+  -- attribute descriptors
+  for t in [getsetT, memberT] do
+    let dd (v : Value) : M DescData := do match v with | .desc _ r => (r.ref DescData).get | _ => return default
+    regGet t "__name__" fun v => return .str (← dd v).name
+    regGet t "__objclass__" fun v => return (← dd v).owner
+    regGet t "__doc__" fun v => return (← dd v).doc
+    regGet t "__qualname__" fun v => do let d ← dd v; return .str s!"{← clsName d.owner}.{d.name}"
+    let chk (v o : Value) : M DescData := do
+      let d ← dd v
+      if !(← isSubclassRaw (← typeOfM o) d.owner) then
+        typeError s!"descriptor '{d.name}' for '{← clsName d.owner}' objects doesn't apply to a '{← typeName o}' object"
+      return d
+    reg t "__get__" fun a _ => do
+      if (a[1]?.getD .none) matches .none then return a[0]!
+      (← chk a[0]! a[1]!).get a[1]!
+    let put (d : DescData) (o x : Value) : M Value := do
+      match d.set with
+      | some s => s o x; return .none
+      | none => if t.is memberT then attrError "readonly attribute" else attrError s!"attribute '{d.name}' of '{← clsName d.owner}' objects is not writable"
+    reg t "__set__" fun a _ => do put (← chk a[0]! a[1]!) a[1]! a[2]!
+    reg t "__delete__" fun a _ => do put (← chk a[0]! a[1]!) a[1]! .unbound
+    reg t "__reduce__" fun a _ => do let d ← dd a[0]!; return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[d.owner, .str d.name]]
+  -- property
+  let pr (v : Value) : M (Cell PropData) := do match v.prim with | .prop r => return r.ref PropData | _ => typeError "expected a property"
+  regStatic propT "__new__" fun a _ => do newObj a[0]! (.prop (← mkU ({} : PropData)))
+  reg propT "__init__" fun a kw => do
+    if a.size > 5 then typeError s!"property expected at most 4 arguments, got {a.size - 1}"
+    for (k, _) in kw do if !["fget", "fset", "fdel", "doc"].contains k then typeError s!"property() got an unexpected keyword argument '{k}'"
+    let g := argOr a kw 1 "fget" .none
+    let mut d : PropData := { get := g, set := argOr a kw 2 "fset" .none, del := argOr a kw 3 "fdel" .none, doc := argOr a kw 4 "doc" .none }
+    if d.doc matches .none then
+      if !(g matches .none) then
+        if let some x ← tryAttr g "__doc__" then d := { d with doc := x, getDoc := true }
+    (← pr a[0]!).set d
+    -- subclasses keep the docstring in their own dict
+    if !isCls (typeOf a[0]!) propT then
+      if !(d.doc matches .none) || d.getDoc then
+        try setattr a[0]! "__doc__" d.doc catch e => if !(← isExc e "AttributeError") then throw e
+    return .none
+  for (n, f) in [("fget", fun (d : PropData) => d.get), ("fset", (·.set)), ("fdel", (·.del))] do
+    regGet propT n (fun v => return f (← (← pr v).get)) none true
+  regGet propT "__doc__" (fun v => return (← (← pr v).get).doc) (some fun v x => do (← pr v).modify ({ · with doc := if x matches .unbound then .none else x })) true
+  regGet propT "__isabstractmethod__" fun v => do
+    let d ← (← pr v).get
+    return .bool (← #[d.get, d.set, d.del].anyM isAbstractFn)
+  let what (d : PropData) (o : Value) (k : String) : M Value := do
+    let c ← typeOfM o
+    let q := ((← match c with | .cls r => do pure ((← rdDict (← rdCls r).ns).getStr? "__qualname__") | _ => pure none).bind fun | .str q => some q | _ => none).getD "?"
+    match d.name with
+    | .none => attrError s!"property of {strRepr q} object has no {k}"
+    | n => attrError s!"property {← reprV n} of {strRepr q} object has no {k}"
+  reg propT "__get__" fun a _ => do
+    if (a[1]?.getD .none) matches .none then return a[0]!
+    let d ← (← pr a[0]!).get
+    if d.get matches .none then what d a[1]! "getter" else call d.get #[a[1]!]
+  reg propT "__set__" fun a _ => do
+    let d ← (← pr a[0]!).get
+    if d.set matches .none then what d a[1]! "setter" else do discard <| call d.set #[a[1]!, a[2]!]; return .none
+  reg propT "__delete__" fun a _ => do
+    let d ← (← pr a[0]!).get
+    if d.del matches .none then what d a[1]! "deleter" else do discard <| call d.del #[a[1]!]; return .none
+  reg propT "__set_name__" fun a _ => do
+    if a.size != 3 then typeError s!"__set_name__() takes 2 positional arguments but {a.size - 1} were given"
+    (← pr a[0]!).modify ({ · with name := a[2]! }); return .none
+  for (n, i) in [("getter", 0), ("setter", 1), ("deleter", 2)] do
+    reg propT n fun a _ => do
+      let d ← (← pr a[0]!).get
+      let f := a[1]!
+      let doc := if d.getDoc && (i != 0 || !(f matches .none)) then Value.none else d.doc
+      let r ← call (typeOf a[0]!) #[if i == 0 then f else d.get, if i == 1 then f else d.set, if i == 2 then f else d.del, doc]
+      if let .prop _ := r.prim then (← pr r).modify ({ · with name := d.name })
+      return r
+  -- staticmethod, classmethod
+  for (t, isS) in [(staticT, true), (classmT, false)] do
+    let inner (v : Value) : M (Cell Value) := do
+      match v.prim with | .staticm r | .classm r => return r.ref Value | _ => typeError "expected a method wrapper"
+    regStatic t "__new__" fun a _ => do let u ← mkU Value.none; newObj a[0]! (if isS then .staticm u else .classm u)
+    reg t "__init__" fun a kw => do
+      if !kw.isEmpty then typeError s!"{← clsName t}() takes no keyword arguments"
+      if a.size != 2 then typeError s!"{← clsName t} expected 1 argument, got {a.size - 1}"
+      (← inner a[0]!).set a[1]!
+      copyWrapped a[0]! a[1]!
+      return .none
+    reg t "__get__" fun a _ => do
+      let f ← (← inner a[0]!).get
+      if isS then return f
+      let c ← match a[2]?.getD .none with | .none => typeOfM a[1]! | c => pure c
+      -- chained descriptors
+      match f with
+      | .obj fc .. => match ← lookupMro fc "__get__" with
+        | some g => call g #[f, c, ← typeOfM c]
+        | none => return .meth c f
+      | _ => return .meth c f
+    for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
+    regGet t "__isabstractmethod__" fun v => return .bool (← isAbstractFn (← (← inner v).get))
+    regGet t "__dict__" fun v => do match v with | .obj _ d _ => return .dict d | _ => return .none
+    reg t "__repr__" fun a _ => return .str s!"<{← clsName (typeOf a[0]!)}({← reprV (← (← inner a[0]!).get)})>"
+    if isS then reg t "__call__" fun a kw => do callKw (← (← inner a[0]!).get) (a.extract 1 a.size) kw
+    if let .cls r := t then modCls r ({ · with hasDict := true })
+  -- super
+  regStatic superT "__new__" fun a kw => do
+    if !kw.isEmpty then typeError "super() takes no keyword arguments"
+    let chk (c o : Value) : M Unit := do
+      if !(c matches .cls _) then typeError s!"super() argument 1 must be a type, not {← typeName c}"
+      if o matches .none then return
+      if o matches .cls _ then if ← isSubclassRaw o c then return
+      if ← isSubclassRaw (← typeOfM o) c then return
+      if let some k ← tryAttr o "__class__" then if k matches .cls _ then if ← isSubclassRaw k c then return
+      typeError "super(type, obj): obj must be an instance or subtype of type"
+    match a.size with
+    | 1 => do
+      let some f ← curFrame.get | raise "RuntimeError" "super(): no current frame"
+      if f.code.info.params.isEmpty then raise "RuntimeError" "super(): no arguments"
+      let self ← rawLoc f 0
+      if self matches .unbound then raise "RuntimeError" "super(): arg[0] deleted"
+      match f.code.info.slotNames.idxOf? "__class__" with
+      | none => raise "RuntimeError" "super(): __class__ cell not found"
+      | some i =>
+        let c ← rawLoc f i
+        if c matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
+        chk c self
+        return .super c self
+    | 2 => chk a[1]! .none; return .super a[1]! .none
+    | 3 => chk a[1]! a[2]!; return .super a[1]! a[2]!
+    | n => typeError s!"super() expected at most 2 arguments, got {n - 1}"
+  regGet superT "__thisclass__" (fun v => return match v with | .super c _ => c | _ => .none) none true
+  regGet superT "__self__" (fun v => return match v with | .super _ s => s | _ => .none) none true
+  regGet superT "__self_class__" (fun v => do match v with
+    | .super c s => if s matches .none then return .none else if s matches .cls _ then if ← isSubclassRaw s c then return s else typeOfM s else typeOfM s
+    | _ => return .none) none true
+  reg superT "__get__" fun a _ => do
+    match a[0]!, a[1]?.getD .none with
+    | .super c .none, o => if o matches .none then return a[0]! else call superT #[c, o]
+    | v, _ => return v
+  -- modules
+  regStatic moduleT "__new__" fun a _ => do
+    if isCls a[0]! moduleT then return .module (← mkU Dict.empty)
+    newObj a[0]! .unbound
+  reg moduleT "__init__" fun a kw => do
+    let n := argOr a kw 1 "name" .unbound
+    if n matches .unbound then typeError "module() missing required argument 'name' (pos 1)"
+    if !(n.prim matches .str _) then typeError s!"module() argument 'name' must be str, not {← typeName n}"
+    if let some d ← dictOf? a[0]! then
+      for (k, v) in [("__name__", n), ("__doc__", argOr a kw 2 "doc" .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none)] do modDict d (·.setStr k v)
+    return .none
+  reg moduleT "__repr__" fun a _ => do call (← modReprHook.get) #[a[0]!]
+  reg moduleT "__getattribute__" fun a _ => do
+    let n ← strArg a[1]! "attribute name"
+    match ← getattr? a[0]! n with | some v => return v | none => noAttr a[0]! n
+  reg moduleT "__dir__" fun a _ => do
+    let some d ← dictOf? a[0]! | return .none
+    match (← rdDict d).getStr? "__dir__" with
+    | some f => call f #[]
+    | none => mkList (← rdDict d).keys
+  regGet moduleT "__annotations__" (fun v => do
+    let some d ← dictOf? v | return .none
+    match (← rdDict d).getStr? "__annotations__" with
+    | some x => return x
+    | none => let x := Value.dict (← mkU Dict.empty); modDict d (·.setStr "__annotations__" x); return x) (some fun v x => do
+    let some d ← dictOf? v | return
+    if x matches .unbound then
+      if ((← rdDict d).getStr? "__annotations__").isNone then attrError "__annotations__"
+      modDict d (·.eraseStr "__annotations__")
+    else modDict d (·.setStr "__annotations__" x))
+  -- cells
+  regStatic cellT "__new__" fun a _ => return .cell (← mkU (a[1]?.getD .unbound))
+  regGet cellT "cell_contents" (fun v => do match v with
+    | .cell r => match ← (r.ref Value).get with | .unbound => valueError "Cell is empty" | x => return x
+    | _ => return .none) (some fun v x => do if let .cell r := v then (r.ref Value).set x)
+  for (n, op) in cmpOps do
+    reg cellT n fun a _ => do
+      match a[0]!, a[1]! with
+      | .cell x, .cell y => match ← (x.ref Value).get, ← (y.ref Value).get with
+        | .unbound, .unbound => return .bool (ordBool op false true)
+        | .unbound, _ => return .bool (ordBool op true false)
+        | _, .unbound => return .bool (ordBool op false false)
+        | x, y => richcmp op x y
+      | _, _ => return .notImpl
+  regV cellT "__hash__" .none
+  -- singletons
+  regStatic noneT "__new__" fun _ _ => return .none
+  regN noneT "__bool__" 0 0 fun _ => return .bool false
+  regStatic ellipsisT "__new__" fun _ _ => return .ellipsis
+  regStatic notImplT "__new__" fun _ _ => return .notImpl
+  reg notImplT "__bool__" fun _ _ => do
+    issue "DeprecationWarning" "NotImplemented should not be used in a boolean context"
+    return .bool true
+  reg ellipsisT "__reduce__" fun _ _ => return .str "Ellipsis"
+  reg notImplT "__reduce__" fun _ _ => return .str "NotImplemented"
+
+-- ============================================================
+-- Generators and iterators
+-- ============================================================
+
+/-- Exception described by the arguments of `throw`. -/
+def excOfArgs (a : Array Value) : M Value := do
+  let tb := opt a 3
+  if !(tb matches .none) && !isCls (typeOf tb) tracebackT then typeError "throw() third argument must be a traceback object"
+  if a.size > 2 then issue "DeprecationWarning" "the (type, exc, tb) signature of throw() is deprecated, use the single-arg signature instead."
+  let t := a[1]!
+  let v := opt a 2
+  let e ← match t with
+    | .cls _ => do
+      if !(← isSubclassRaw t baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
+      match v with
+      | .none => call t #[]
+      | v => if ← isInstance v t then pure v else match v with | .tuple xs => call t xs | v => call t #[v]
+    | _ => do
+      if !(← isSubclassRaw (← typeOfM t) baseExcT) then typeError s!"exceptions must be classes or instances deriving from BaseException, not {← typeName t}"
+      if !(v matches .none) then typeError "instance exception may not have a separate value"
+      pure t
+  if !(tb matches .none) then if let .exc r := e.prim then modExc r ({ · with tb })
+  return e
+
+def initGens : BaseIO Unit := do
+  let gs (v : Value) : M (Nat × U) := do match v with | .gen k r => return (k, r) | _ => typeError "expected a generator"
+  let send (v x : Value) : M Value := do
+    match ← stepSub v (.ok x) with
+    | .inl y => return y
+    | .inr r => stopIter r
+  for t in [genT, coroT] do
+    regN t "send" 1 1 fun a => do
+      let (_, r) ← gs a[0]!
+      match ← (← genHook.get) r (.ok a[1]!) with
+      | some y => return y
+      | none => stopIter (← (r.ref GenState).get).ret
+    regN t "throw" 1 3 fun a => do
+      let (_, r) ← gs a[0]!
+      let e ← excOfArgs a
+      match ← (← genHook.get) r (.error e) with
+      | some y => return y
+      | none => stopIter (← (r.ref GenState).get).ret
+    regN t "close" 0 0 fun a => do let (k, r) ← gs a[0]!; closeGen k r; return .none
+  regN genT "__iter__" 0 0 fun a => return a[0]!
+  regN genT "__next__" 0 0 fun a => do
+    let (_, r) ← gs a[0]!
+    match ← (← genHook.get) r (.ok .none) with
+    | some y => return y
+    | none => stopIter (← (r.ref GenState).get).ret
+  regN coroT "__await__" 0 0 fun a => mkIter "coroutine_wrapper" (.coro a[0]!)
+  for t in [genT, coroT, agenT] do
+    let st (f : U → GenState → M Value) (v : Value) : M Value := do let (_, r) ← gs v; f r (← (r.ref GenState).get)
+    let p := if isCls t genT then "gi" else if isCls t coroT then "cr" else "ag"
+    regGet t (p ++ "_running") (st fun _ s => return .bool (if p == "ag" then s.running else s.status matches .running))
+    regGet t (p ++ "_suspended") (st fun _ s => return .bool (s.status matches .suspended))
+    regGet t (p ++ "_frame") (st fun _ s => do
+      if s.status matches .done then return .none
+      -- the frame of a generator that has not started is at its first line
+      if s.status matches .created then s.frame.locals.modify (·.set! (s.frame.code.info.slotNames.size + 1) (.int s.pos))
+      frameObj s.frame)
+    regGet t (p ++ "_code") (st fun _ s => return s.frame.code.self)
+    regGet t (if p == "gi" then "gi_yieldfrom" else p ++ "_await") (st fun _ s => return s.sub.getD .none)
+    if p == "cr" then regGet t "cr_origin" fun _ => return .none
+    regGet t "__name__" (st fun _ s => return .str s.name) (some fun v x => do
+      let (_, r) ← gs v; let s ← needStr "__name__" x; setStatus r ({ · with name := s }))
+    regGet t "__qualname__" (st fun _ s => return .str s.qual) (some fun v x => do
+      let (_, r) ← gs v; let s ← needStr "__qualname__" x; setStatus r ({ · with qual := s }))
+    regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
+  -- async generators
+  let first (g : Value) : M Unit := do
+    let (_, r) ← gs g
+    if (← (r.ref GenState).get).hooked then return
+    setStatus r ({ · with hooked := true })
+    let (ini, fin) ← agenHooks.get
+    setStatus r ({ · with finalizer := fin })
+    if !(ini matches .none) then discard <| call ini #[g]
+  let step (n : String) (g : Value) (mode : Nat) (v : Value) : M Value := do first g; mkIter n (.agen g mode v)
+  regN agenT "__aiter__" 0 0 fun a => return a[0]!
+  regN agenT "__anext__" 0 0 fun a => step "async_generator_asend" a[0]! 0 .none
+  regN agenT "asend" 1 1 fun a => step "async_generator_asend" a[0]! 0 a[1]!
+  regN agenT "athrow" 1 3 fun a => do step "async_generator_athrow" a[0]! 1 (← excOfArgs a)
+  regN agenT "aclose" 0 0 fun a => step "async_generator_athrow" a[0]! 2 .none
+  -- iterators
+  for (k, t) in iterTypes.toList do
+    regN t "__iter__" 0 0 fun a => return a[0]!
+    regN t "__next__" 0 0 fun a => do
+      match a[0]! with
+      | .iter "async_generator_asend" _ | .iter "async_generator_athrow" _ | .iter "anext_awaitable" _ | .iter "coroutine_wrapper" _ => send a[0]! .none
+      | v => match ← next? v with
+        | some x => return x
+        | none => stopIter .none
+    if ["async_generator_asend", "async_generator_athrow", "anext_awaitable", "coroutine_wrapper"].contains k then
+      regN t "__await__" 0 0 fun a => return a[0]!
+      regN t "send" 1 1 fun a => send a[0]! a[1]!
+      regN t "throw" 1 3 fun a => do
+        match ← stepSub a[0]! (.error (← excOfArgs a)) with
+        | .inl y => return y
+        | .inr r => stopIter r
+      regN t "close" 0 0 fun a => do
+        let .iter _ r := a[0]! | return .none
+        if let .agen g m _ ← (r.ref Iter).get then (r.ref Iter).set (.agen g (if m == 0 || m == 3 then 5 else 6) .none)
+        return .none
+    regN t "__length_hint__" 0 0 fun a => do
+      let .iter _ r := a[0]! | return .int 0
+      match ← (r.ref Iter).get with
+      | .arr a i => return .int (a.size - i : Nat)
+      | .list l i => return .int ((← rdList l).size - i : Nat)
+      | .revList l i => return .int (if i ≤ (← rdList l).size then i else 0)
+      | .range _ _ n => return .int n
+      | .str s p => return .int ((String.Pos.Raw.extract s p s.rawEndPos).length)
+      | .dict _ d _ live => do if (← rdDict d).live != live then return .int 0 else return .int (← left a[0]!)
+      | .set s _ used => do if (← rdSet s).used != used then return .int 0 else return .int (← left a[0]!)
+      | .getitem o i => return .int (max 0 ((← pyLen o : Int) - i))
+      | _ => return .notImpl
+    regN t "__reduce__" 0 0 fun a => reduceIter a[0]!
+    regN t "__setstate__" 1 1 fun a => do
+      let .iter _ r := a[0]! | return .none
+      let n := (← index a[1]!).toNat
+      match ← (r.ref Iter).get with
+      | .arr a _ => (r.ref Iter).set (.arr a (min n a.size))
+      | .list l _ => (r.ref Iter).set (.list l n)
+      | .revList l _ => (r.ref Iter).set (.revList l (min (n + 1) (← rdList l).size))
+      | .getitem o _ => (r.ref Iter).set (.getitem o n)
+      | .str s _ => (r.ref Iter).set (.str s (String.ofList (s.toList.take n)).rawEndPos)
+      | _ => pure ()
+      return .none
+where
+  /-- Remaining number of items of a dict or set iterator. -/
+  left (v : Value) : M Int := do
+    let .iter _ r := v | return 0
+    match ← (r.ref Iter).get with
+    | .dict _ d i _ => return (((← rdDict d).entries.extract i (← rdDict d).entries.size).filter fun e => !(e.k matches .unbound)).size
+    | .set s i _ => return (((← rdSet s).tab.extract i (← rdSet s).tab.size).filter fun e => !(e.k matches .unbound | .dummy)).size
+    | _ => return 0
+  reduceIter (v : Value) : M Value := do
+    let .iter _ r := v | return .none
+    let b (n : String) := getattr (.module builtinsD) n
+    let it (x : Value) (i : Option Int) : M Value := do
+      return .tuple (#[← b "iter", .tuple #[x]] ++ (match i with | some i => #[.int i] | none => #[]))
+    match ← (r.ref Iter).get with
+    | .done => it (.tuple #[]) none
+    | .arr a i => it (.tuple a) (some i)
+    | .list l i => it (.list l) (some i)
+    | .revList l i => return .tuple #[← b "reversed", .tuple #[.list l], .int ((i : Int) - 1)]
+    | .str s p => it (.str (String.Pos.Raw.extract s p s.rawEndPos)) none
+    | .range x st n => it (.range x (x + st * n) st) none
+    | .dict k d i live => do
+      let c ← mkIter "x" (.dict k d i live)
+      let xs ← toArr c
+      it (← mkList xs) none
+    | .set s i used => do let xs ← toArr (← mkIter "x" (.set s i used)); it (← mkList xs) none
+    | .map f its => return .tuple #[typeOf v, .tuple (#[f] ++ its)]
+    | .filter f i => return .tuple #[typeOf v, .tuple #[f, i]]
+    | .zip its strict => return .tuple (#[typeOf v, .tuple its] ++ (if strict then #[.bool true] else #[]))
+    | .enum i n => return .tuple #[typeOf v, .tuple #[i, .int n]]
+    | .getitem o i => it o (some i)
+    | .call f s => return .tuple #[← b "iter", .tuple #[f, s]]
+    | .agen .. | .coro _ => typeError s!"cannot pickle '{← typeName v}' object"
+
+-- ============================================================
+-- Code objects, frames, tracebacks
+-- ============================================================
+
+def codeOf (v : Value) : M Code := do
+  match v with
+  | .obj c _ (.opq u) => if isCls c codeT then return ← (u.ref Code).get else typeError "expected a code object"
+  | _ => typeError s!"expected a code object, got {← typeName v}"
+def frameOf (v : Value) : M Frame := do
+  match v with
+  | .obj c _ (.opq u) => if isCls c frameT then return ← (u.ref Frame).get else typeError "expected a frame"
+  | _ => typeError s!"expected a frame, got {← typeName v}"
+def tbOf (v : Value) : M (Cell TbData) := do
+  match v with
+  | .obj c _ (.opq u) => if isCls c tracebackT then return u.ref TbData else typeError "expected a traceback"
+  | _ => typeError s!"expected a traceback, got {← typeName v}"
+
+mutual
+/-- Positions of the statements of a block, in order. -/
+partial def blockPos (b : Block) : Array Nat := Id.run do
+  let .mk ss ps _ := b
+  let mut out := #[]
+  for s in ss, p in ps do out := (out.push p) ++ stmtPos s
+  return out
+partial def stmtPos (s : S) : Array Nat :=
+  match s with
+  | .ite _ a b | .loop _ a b | .for_ _ _ _ a b => blockPos a ++ blockPos b
+  | .with_ _ _ _ b => blockPos b
+  | .try_ b hs e f _ => blockPos b ++ (hs.map fun (.mk _ _ b) => blockPos b).flatten ++ blockPos e ++ blockPos f
+  | .match_ _ cs => (cs.map fun (.mk _ _ b) => blockPos b).flatten
+  | _ => #[]
+end
+
+/-- Index standing for a source position in the numbering used by `tb_lasti` and `co_positions`. -/
+def posIndex (code : Value) (p : Nat) : M Nat := do
+  let .obj _ a _ := code | return 0
+  let l ← match (← rdDict a).getStr? "$pos" with
+    | some (.list l) => pure l
+    | _ =>
+      let l ← mkU ((blockPos (← codeOf code).body).map fun (p : Nat) => Value.int p)
+      modDict a (·.setStr "$pos" (.list l))
+      pure l
+  match (← rdList l).findIdx? (·.is (.int p)) with
+  | some i => return i
+  | none =>
+    let n := (← rdList l).size
+    (l.ref (Array Value)).modify (·.push (.int p))
+    return n
+
+def initCode : BaseIO Unit := do
+  let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
+  let strs (a : Array String) : Value := .tuple (a.map .str)
+  let free (i : CodeInfo) : Array String := i.caps.map fun (_, s) => i.slotNames[s]?.getD ""
+  let cellN (i : CodeInfo) : Array String := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith "$"
+  let vars (i : CodeInfo) : Array String := if i.flags &&& 2 == 0 then #[] else
+    (Array.range i.slotNames.size).filterMap fun k =>
+      let n := i.slotNames[k]!
+      if n.startsWith "$" || i.caps.any (·.2 == k) || (i.cells.contains k && k ≥ i.params.size) then none else some n
+  get "co_name" fun i => .str i.name
+  get "co_qualname" fun i => .str i.qual
+  get "co_filename" fun i => .str i.file
+  get "co_firstlineno" fun i => .int i.line
+  get "co_argcount" fun i => .int i.npos
+  get "co_posonlyargcount" fun i => .int i.nposonly
+  get "co_kwonlyargcount" fun i => .int i.nkw
+  get "co_nlocals" fun i => .int (vars i).size
+  get "co_varnames" fun i => strs (vars i)
+  get "co_cellvars" fun i => strs (cellN i)
+  get "co_freevars" fun i => strs (free i)
+  get "co_names" fun i => strs i.names
+  get "co_consts" fun i => .tuple (if i.consts.isEmpty then #[.none] else i.consts)
+  get "co_flags" fun i => .int i.flags
+  get "co_stacksize" fun i => .int (i.slotNames.size + 10)
+  -- there is no bytecode behind these code objects
+  for n in ["co_code", "co_linetable", "co_exceptiontable", "co_lnotab"] do
+    regGet codeT n fun _ => raise "NotImplementedError" s!"{n}: code is not compiled to CPython bytecode"
+  reg codeT "co_positions" fun a _ => do
+    discard <| posIndex a[0]! 0
+    let .obj _ d _ := a[0]! | return .none
+    let some (.list l) := (← rdDict d).getStr? "$pos" | return .none
+    let xs := (← rdList l).map fun
+      | .int p => let (l, el, c, ec) := unpackPos p.toNat; Value.tuple (if l == 0 then #[.none, .none, .none, .none] else #[.int l, .int el, .int c, .int ec])
+      | _ => .none
+    mkIter "positions_iterator" (.arr xs 0)
+  reg codeT "co_lines" fun a _ => do
+    let c ← codeOf a[0]!
+    let ps := #[packPos c.info.line c.info.line 0 0] ++ blockPos c.body
+    let mut out := #[]
+    let mut last := 0
+    let mut i := 0
+    for p in ps do
+      let l := posLine p
+      if l != last then out := out.push (Value.tuple #[.int (2 * i), .int (2 * i + 2), .int l]); last := l
+      i := i + 1
+    mkIter "line_iterator" (.arr out 0)
+  reg codeT "__repr__" fun a _ => do
+    let i := (← codeOf a[0]!).info
+    return .str s!"<code object {i.name} at {addrText a[0]!}, file \"{i.file}\", line {i.line}>"
+  let key (c : Code) : Value := let i := c.info; .tuple #[.str i.name, .int i.npos, .int i.nposonly, .int i.nkw, .int i.flags, .int i.line, strs i.names, strs (free i), strs (cellN i), strs i.slotNames]
+  let eq (a b : Value) : M Bool := do
+    if a.is b then return true
+    let x ← codeOf a
+    let y ← codeOf b
+    if !(← eqv (key x) (key y)) then return false
+    -- constants of different types differ, as do the statements they belong to
+    if x.info.consts.size != y.info.consts.size || blockPos x.body != blockPos y.body then return false
+    for u in x.info.consts, v in y.info.consts do
+      if !isCls (typeOf u) (typeOf v) then return false
+      if !(← eqv u v) then return false
+    return true
+  reg codeT "__eq__" fun a _ => do if isCls (typeOf a[1]!) codeT then return .bool (← eq a[0]! a[1]!) else return .notImpl
+  reg codeT "__hash__" fun a _ => return .int (← hashV (key (← codeOf a[0]!))).toInt64.toInt
+  reg codeT "_varname_from_oparg" fun a _ => return .str ((← codeOf a[0]!).info.slotNames[(← index a[1]!).toNat]?.getD "")
+  reg codeT "replace" fun a kw => do
+    if a.size > 1 then typeError s!"replace() takes 0 positional arguments but {a.size - 1} were given"
+    let c ← codeOf a[0]!
+    let mut i := c.info
+    let s (v : Value) (n : String) : M String := do match v.prim with | .str s => return s | _ => typeError s!"replace() argument '{n}' must be str, not {← typeName v}"
+    for (k, v) in kw do
+      match k with
+      | "co_name" => i := { i with name := ← s v k }
+      | "co_qualname" => i := { i with qual := ← s v k }
+      | "co_filename" => i := { i with file := ← s v k }
+      | "co_firstlineno" => i := { i with line := (← index v).toNat }
+      | "co_flags" =>
+        let f := (← index v).toNat
+        let kind : CodeKind := if f &&& 0x200 != 0 then .agen else if f &&& 0x80 != 0 then .coro else if f &&& 0x20 != 0 then .gen else .plain
+        if kind != i.kind then raise "NotImplementedError" "changing the kind of a code object"
+        i := { i with flags := f }
+      | _ =>
+        if !(k.startsWith "co_") then typeError s!"replace() got an unexpected keyword argument '{k}'"
+        if ["co_code", "co_linetable", "co_exceptiontable"].contains k then raise "NotImplementedError" s!"replacing {k}"
+        if !(← eqv (← getattr a[0]! k) v) then raise "NotImplementedError" s!"replacing {k}"
+    return (← Compile.mkCode i c.body).self
+  regStatic codeT "__new__" fun _ _ => raise "NotImplementedError" "code objects cannot be built from CPython bytecode"
+  -- frames
+  let fget (n : String) (f : Frame → M Value) (s : Option (Frame → Value → M Unit) := none) (member := false) :=
+    regGet frameT n (fun v => do f (← frameOf v)) (s.map fun s v x => do s (← frameOf v) x) member
+  fget "f_code" (fun f => return f.code.self) none true
+  fget "f_globals" (fun f => return .dict f.globals) none true
+  fget "f_builtins" (fun f => return .dict f.builtins) none true
+  fget "f_locals" localsOf
+  fget "f_back" fun f => do
+    -- a frame that is running knows its caller better than a stored one
+    let mut cur ← curFrame.get
+    repeat
+      match cur with
+      | some c =>
+        if sameFrame c f then match c.back with | some b => return ← frameObj b | none => return .none
+        cur := c.back
+      | none => break
+    match f.gen, f.back with
+    | .none, some b => frameObj b
+    | _, _ => return .none
+  fget "f_lineno" (fun f => do let l := posLine (← framePos f); return .int (if l == 0 then f.code.info.line else l)) (some fun _ _ => raise "NotImplementedError" "jumping to another line is not supported")
+  fget "f_lasti" (fun f => do let p ← framePos f; if p == 0 then return .int (-1) else return .int (2 * (← posIndex f.code.self p)))
+  let slot (n : String) (d : Value) := fget n (fun f => return ((← rdDict (← frameDict f)).getStr? n).getD d) (some fun f x => do
+    modDict (← frameDict f) (·.setStr n (if x matches .unbound then .none else x)))
+  slot "f_trace" .none
+  slot "f_trace_lines" (.bool true)
+  slot "f_trace_opcodes" (.bool false)
+  reg frameT "clear" fun a _ => do
+    let f ← frameOf a[0]!
+    let mut cur ← curFrame.get
+    repeat
+      match cur with
+      | some c =>
+        if sameFrame c f then raise "RuntimeError" "cannot clear an executing frame"
+        cur := c.back
+      | none => break
+    if let .gen k r := f.gen then closeGen k r
+    f.locals.modify fun l => (Array.replicate f.code.info.slotNames.size Value.unbound) ++ l.extract f.code.info.slotNames.size l.size
+    return .none
+  reg frameT "__repr__" fun a _ => do
+    let f ← frameOf a[0]!
+    return .str s!"<frame at {addrText a[0]!}, file {strRepr f.code.info.file}, line {posLine (← framePos f)}, code {f.code.info.name}>"
+  -- tracebacks
+  regStatic tracebackT "__new__" fun a kw => do
+    let nx := argOr a kw 1 "tb_next" .none
+    if !(nx matches .none) then
+      if !isCls (typeOf nx) tracebackT then typeError s!"expected traceback object or None, got '{← typeName nx}'"
+    let fv := argOr a kw 2 "tb_frame" .none
+    if !isCls (typeOf fv) frameT then typeError s!"TracebackType() argument 'tb_frame' must be frame, not {← typeName fv}"
+    let l := (← index (argOr a kw 4 "tb_lineno" .none)).toNat
+    mkObj tracebackT (.opq (← mkU ({ frame := ← frameOf fv, pos := packPos l l 0 0, next := nx } : TbData)))
+  regGet tracebackT "tb_frame" (fun v => do frameObj (← (← tbOf v).get).frame) none true
+  regGet tracebackT "tb_lineno" fun v => return .int (posLine (← (← tbOf v).get).pos)
+  regGet tracebackT "tb_lasti" (fun v => do let d ← (← tbOf v).get; return .int (2 * (← posIndex d.frame.code.self d.pos))) none true
+  regGet tracebackT "tb_next" (fun v => return (← (← tbOf v).get).next) (some fun v x => do
+    if x matches .unbound then typeError "can't delete tb_next attribute"
+    if !(x matches .none) then
+      if !isCls (typeOf x) tracebackT then typeError s!"expected traceback object, got '{← typeName x}'"
+    let mut c := x
+    repeat
+      if c matches .none then break
+      if c.is v then valueError "traceback loop detected"
+      c := (← (← tbOf c).get).next
+    (← tbOf v).modify ({ · with next := x }))
+  reg tracebackT "__dir__" fun _ _ => mkList #[.str "tb_frame", .str "tb_next", .str "tb_lasti", .str "tb_lineno"]
+
+-- ============================================================
+-- Weak references
+-- ============================================================
+
+def initWeak : BaseIO Unit := do
+  let wd (v : Value) : M (Cell WeakData) := do match v.prim with | .weak r => return r.ref WeakData | _ => typeError "expected a weak reference"
+  let target (v : Value) : M (Option Value) := do weakGet (← (← wd v).get)
+  regStatic weakT "__new__" fun a _ => do
+    if a.size < 2 then typeError s!"__new__ expected at least 1 argument, got {a.size - 1}"
+    mkWeak a[0]! a[1]! (a[2]?.getD .none) (isCls a[0]! weakT && (a[2]?.getD .none) matches .none)
+  reg weakT "__init__" fun a kw => do
+    if !kw.isEmpty then typeError "ref() takes no keyword arguments"
+    if a.size > 3 then typeError s!"__init__ expected at most 2 arguments, got {a.size - 1}"
+    return .none
+  reg weakT "__call__" fun a kw => do
+    if a.size > 1 || !kw.isEmpty then typeError s!"weakref.__call__() takes no arguments"
+    return (← target a[0]!).getD .none
+  regGet weakT "__callback__" (fun v => return (← (← wd v).get).callback) none true
+  let cmp (op : CmpOp) (a : Array Value) : M Value := do
+    if !(a[1]!.prim matches .weak _) then return .notImpl
+    match ← target a[0]!, ← target a[1]! with
+    | some x, some y => richcmp op x y
+    | _, _ => return .bool (a[0]!.is a[1]! == (op == .eq))
+  reg weakT "__eq__" fun a _ => cmp .eq a
+  reg weakT "__ne__" fun a _ => cmp .notEq a
+  reg weakT "__hash__" fun a _ => do
+    let c ← wd a[0]!
+    if let some h := (← c.get).hash then return .int h.toInt64.toInt
+    match ← target a[0]! with
+    | none => typeError "weak object has gone away"
+    | some x =>
+      let h ← hashV x
+      c.modify ({ · with hash := some h })
+      return .int h.toInt64.toInt
+  reg weakT "__repr__" fun a _ => do
+    match ← target a[0]! with
+    | none => return .str s!"<weakref at {addrText a[0]!}; dead>"
+    | some x =>
+      let n ← match ← tryAttr x "__name__" with | some (.str s) => pure s!" ({s})" | _ => pure ""
+      return .str s!"<weakref at {addrText a[0]!}; to '{← typeName x}' at {addrText x}{n}>"
+  regClass weakT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
+
+end LeanPython.VM

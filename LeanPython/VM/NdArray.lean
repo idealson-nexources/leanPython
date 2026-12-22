@@ -59,7 +59,7 @@ def scalarOp (a : Array Value) : M Value := do
       | _ => return .notImpl
     | _, _ => return .notImpl
 where
-  fnV' (n : String) (f : Fn) : M Value := return .bi n true (← mkU f)
+  fnV' (n : String) (f : Fn) : M Value := return .bi n 1 (← mkU ({ owner := objectT, fn := f } : NFn))
 
 /-- Flat position of an all-integer index, or `none` when the general code has to deal with it. -/
 def flat? (shape : Array Value) (key : Value) : Option Nat :=
@@ -93,16 +93,16 @@ def flat? (shape : Array Value) (key : Value) : Option Nat :=
 /-- `getitem(general)` and `setitem(general)`: the subscript methods, handling single integer elements here. -/
 def getitemM (a : Array Value) : M Value := do
   let general := a[0]!
-  return .bi "__getitem__" true (← mkU (fun a _ => do
+  return .bi "__getitem__" 1 (← mkU ({ owner := objectT, fn := fun a _ => do
     if a.size == 2 then
       if let some (buf, i, t) ← element? a[0]! a[1]! then
         if let some (.int n) := (← rdList buf)[i]? then
           if (← lookupMro t "_bits").isSome then return ← scalar t n
-    call general a : Fn))
+    call general a } : NFn))
 
 def setitemM (a : Array Value) : M Value := do
   let general := a[0]!
-  return .bi "__setitem__" true (← mkU (fun a _ => do
+  return .bi "__setitem__" 1 (← mkU ({ owner := objectT, fn := fun a _ => do
     if a.size == 3 then
       if let some n := int? a[2]! then
         if let some (buf, i, t) ← element? a[0]! a[1]! then
@@ -110,7 +110,7 @@ def setitemM (a : Array Value) : M Value := do
             let bits8 := bits.natAbs
             (buf.ref (Array Value)).modify (·.set! i (.int (wrap bits8 (bits > 0) n)))
             return .none
-    call general a : Fn))
+    call general a } : NFn))
 
 /-- `vector(name, bits, a, b)`: element-wise operation on two integer lists, or a list and a number.
 `bits` is negative for unsigned types. Returns None when an operand is not an integer. -/
