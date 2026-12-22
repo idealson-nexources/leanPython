@@ -308,7 +308,9 @@ def initWarnings : BaseIO Unit := do
           tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
       let args ← structSeq unraisT 5 #[typeOf e, e, tb, (if msg == "Exception ignored in: " then .none else .str msg), what]
       match ← tryAttr sys "unraisablehook" with
-      | some h => discard <| call h #[args]
+      | some h =>
+        audit "sys.unraisablehook" #[h, args]
+        discard <| call h #[args]
       | none => pure ()
     match ← act.toBaseIO with | _ => pure ()
   defMod "_warnings" do
@@ -625,6 +627,7 @@ def initSmall : BaseIO Unit := do
       ← f "is_tracked" "obj, /" fun a => return .bool !(a[0]! matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. | .tuple #[]),
       ← f "is_finalized" "obj, /" fun _ => return .bool false,
       ← f "get_objects" "generation=" fun a => do
+        audit "gc.get_objects" #[if a[0]! matches .unbound | .none then .int (-1) else a[0]!]
         if !(a[0]! matches .unbound | .none) then
           let g ← cInt a[0]!
           if g < 0 then valueError "generation parameter cannot be negative"
@@ -632,11 +635,13 @@ def initSmall : BaseIO Unit := do
           if g != 2 then return ← mkList #[]
         mkList (← liveObjects),
       ("get_referrers", ← fnV "get_referrers" fun a _ => do
+        audit "gc.get_referrers" #[.tuple a]
         let mut out := #[]
         for v in ← liveObjects do
           if (← referents v).any fun x => a.any (·.is x) then out := out.push v
         mkList out),
       ("get_referents", ← fnV "get_referents" fun a _ => do
+        audit "gc.get_referents" #[.tuple a]
         let mut out := #[]
         for v in a do
           for x in ← referents v do if !(x matches .unbound | .dummy) then out := out.push x

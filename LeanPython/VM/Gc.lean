@@ -122,7 +122,8 @@ of cells that one more reference is known not to keep alive. -/
       kids own (← rd (objs + 8 * i)) fun c h => do
         let rc := h &&& 0xFFFFFFFF
         if h &&& metBit != 0 then wr32 c (rc - 1).toUInt32
-        else if rc != 0 && rc < 0x80000000 then
+        -- strings, big numbers and arrays of plain numbers lead nowhere
+        else if rc != 0 && rc < 0x80000000 && h >>> 56 - 248 > 2 then
           let n ← rd count
           if n < total then
             wr c ((h ||| metBit) - 1)

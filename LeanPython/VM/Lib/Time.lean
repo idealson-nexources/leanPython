@@ -233,6 +233,9 @@ def runSignals : M Unit := do
         let d ← depth.get
         if h matches .bi .. then depth.set 0
         try discard <| call h #[.int i, fr] finally depth.set d
+      else
+        -- the handler went away since the signal came
+        (← unraisableHook.get) (← mkExc (excT "OSError") #[.str s!"Signal {i} ignored due to race condition"]) "Exception ignored in: " .none
 
 def signum (v : Value) : M Int := do
   let n ← cInt v
@@ -269,6 +272,8 @@ def quietRuntime : M Unit := do
     if (← sigState 6 0).toNat ≥ n then break
     discard <| ci "usleep" #[.i 20]
   if (← sigState 6 0).toNat ≥ n then sigInstall 64 0
+  -- those signals were not for Python
+  discard <| sigState 3 64
 
 /-- Take note of the handlers in place, and make SIGINT raise KeyboardInterrupt. -/
 def sigSetup : BaseIO Unit := do
@@ -351,6 +356,7 @@ def initSignals : BaseIO Unit := do
         return .tuple #[tvF old 16, tvF old 0],
       ← f "pause" "" fun _ => do discard <| blocking (c "pause"); (← signalHook.get); return .none,
       ← f "pthread_kill" "thread_id, signalnum, /" fun a => do
+        audit "signal.pthread_kill" #[a[0]!, a[1]!]
         let r ← ci "pthread_kill" #[.i (← index a[0]!), .i (← cInt a[1]!)]
         if r != 0 then osErrN r
         (← signalHook.get)
@@ -463,7 +469,8 @@ def initSelect : BaseIO Unit := do
     let t ← match a[0]!.prim with
       | .none | .unbound => pure none
       | .float x => do
-        let n := (x * 1e6).ceil
+        -- away from zero: a tiny negative time still means for ever
+        let n := if x < 0 then (x * 1e6).floor else (x * 1e6).ceil
         if n.abs > 9.2e18 then raise "OverflowError" "timeout is too large"
         pure (some n.toInt64.toInt)
       | _ => do
@@ -535,10 +542,17 @@ def initSelect : BaseIO Unit := do
         let mut fds : Array (Int × Nat) := #[]
         let mut objs : Array (Value × Nat) := #[]
         for (l, ev, k) in [(a[0]!, 1, 0), (a[1]!, 4, 1), (a[2]!, 2, 2)] do
-          let xs ← match ← (try iterOpt l catch e => if ← isExc e "TypeError" then pure none else throw e) with
-            | some it => toArr it
-            | none => typeError s!"arguments 1-3 must be sequences"
-          for x in xs do
+          let l ← match l with
+            | .list _ => pure l
+            | _ => match ← (try iterOpt l catch e => if ← isExc e "TypeError" then pure none else throw e) with
+              | some it => mkList (← toArr it)
+              | none => typeError s!"arguments 1-3 must be sequences"
+          let .list xs := l | continue
+          -- `fileno()` may shorten the list
+          let mut i := 0
+          while i < (← rdList xs).size do
+            let x := (← rdList xs)[i]!
+            i := i + 1
             let fd ← fdPos x
             if fd ≥ 1024 then valueError "filedescriptor out of range in select()"
             fds := fds.push (fd, ev)
@@ -596,10 +610,12 @@ def forkExec (a : Array Value) : M Value := do
       if !(v.prim matches .list _) then typeError "setgroups argument must be a sequence"
       let l ← toArr v
       if l.size > 65536 then valueError "too many extra_groups"
-      pure (some (← l.mapM (idArg · "gid")))
+      pure (some (← l.mapM fun g => do try idArg g "gid" catch _ => valueError "invalid group id"))
   let uid ← if a[19]! matches .none then pure none else some <$> idArg a[19]! "uid"
   let umask ← cInt a[20]!
   let pre := a[21]!
+  if !(pre matches .none) && (← finalizing.get) then raise "RuntimeError" "preexec_fn not supported at interpreter shutdown"
+  if (args ++ env.getD #[]).any (·.data.contains 0) then valueError "embedded null byte"
   let (av, k1) ← cstrArray args
   let (ev, k2) ← cstrArray (env.getD #[])
   let xs := execs.map (·.push 0)
@@ -671,6 +687,7 @@ def initSystem : BaseIO Unit := do
     let ctl (n : String) (a : Array Value) : M Value := do
       let fd ← fdPos a[0]!
       let req := (← index a[1]!) % 0x100000000
+      audit s!"fcntl.{n}" #[.int fd, .int req, if a[2]! matches .unbound then .none else a[2]!]
       match a[2]! with
       | .unbound => return .int (int32 (← sys n #[.i fd, .i req, .i 0]))
       | v => match v.prim with
@@ -694,11 +711,15 @@ def initSystem : BaseIO Unit := do
           if mutate then bufStore v (r.extract 0 b.size); return .int (int32 x)
           return .bytes (r.extract 0 b.size)
     return k "fcntl" ++ [← f "fcntl" "fd, cmd, arg=, /" (ctl "fcntl"), ← f "ioctl" "fd, request, arg=, mutate_flag=, /" (ctl "ioctl"),
-      ← f "flock" "fd, operation, /" fun a => do sys0 "flock" #[.i (← fdPos a[0]!), .i (← cInt a[1]!)],
+      ← f "flock" "fd, operation, /" fun a => do
+        audit "fcntl.flock" #[.int (← fdPos a[0]!), .int (← cInt a[1]!)]
+        sys0 "flock" #[.i (← fdPos a[0]!), .i (← cInt a[1]!)],
       ← f "lockf" "fd, cmd, len=, start=, whence=, /" fun a => do
         let fd ← fdPos a[0]!
         let op ← cInt a[1]!
         let n := op.toNat
+        let orNone (v : Value) : Value := if v matches .unbound then .none else v
+        audit "fcntl.lockf" #[.int fd, .int op, orNone a[2]!, orNone a[3]!, .int (← optInt a[4]! 0)]
         let ty ← if n &&& 8 != 0 then pure 2 else if n &&& 1 != 0 then pure 0 else if n &&& 2 != 0 then pure 1 else valueError "unrecognized lockf argument"
         let l ← fresh <| leBytes ty 2 ++ leBytes (← optInt a[4]! 0) 2 ++ leBytes 0 4 ++ leBytes (← optInt a[3]! 0) 8 ++ leBytes (← optInt a[2]! 0) 8 ++ leBytes 0 8
         sys0 "fcntl" #[.i fd, .i (if n &&& 4 != 0 then 6 else 7), .b l]]
@@ -724,6 +745,7 @@ def initSystem : BaseIO Unit := do
       ← f "getrlimit" "resource, /" fun a => do let b ← room 16; discard <| sys "getrlimit" #[.i (← res a[0]!), .b b]; return pair b,
       ← f "setrlimit" "resource, limits, /" fun a => do
         let r ← res a[0]!
+        audit "resource.setrlimit" #[.int r, a[1]!]
         if (← ci "setrlimit" #[.i r, .b (← arg a[1]!)]) == -1 then
           match ← errno with
           | 22 => valueError "current limit exceeds maximum limit"
@@ -732,6 +754,7 @@ def initSystem : BaseIO Unit := do
         return .none,
       ← f "prlimit" "pid, resource, limits=, /" fun a => do
         let b ← room 16
+        audit "resource.prlimit" #[.int (← cInt a[0]!), .int (← res a[1]!), if a[2]! matches .unbound then .none else a[2]!]
         let new ← match a[2]! with | .unbound | .none => pure Arg.null | v => do pure (Arg.b (← arg v))
         discard <| sys "prlimit" #[.i (← cInt a[0]!), .i (← res a[1]!), new, .b b]
         return pair b]
@@ -786,6 +809,8 @@ def initSystem : BaseIO Unit := do
         let cc ← toArr l[6]!
         if cc.size != 32 then typeError "tcsetattr: attributes[6] must be 32 element list"
         let mut b := ByteArray.empty
+        -- each of them is read as a C long
+        for x in l.extract 0 6 do discard <| ssize x
         for i in [0:4] do b := b ++ leBytes (← index l[i]!) 4
         b := b.push 0
         for x in cc do
@@ -803,20 +828,56 @@ def initSystem : BaseIO Unit := do
       ← f "tcsetwinsize" "fd, winsize, /" fun a => do
         let l ← toArr a[1]!
         if l.size != 2 then typeError "tcsetwinsize, arg 2: must be a two-item sequence"
+        for x in l do
+          let n ← ssize x
+          if n < 0 || n > 65535 then raise "OverflowError" "winsize value(s) out of range."
         chk (← ci "ioctl" #[.i (← fdPos a[0]!), .i 0x5414, .b (leBytes (← index l[0]!) 2 ++ leBytes (← index l[1]!) 2 ++ leBytes 0 4)])]
   defMod "syslog" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "syslog" n sig g
+    -- the name is kept for the C library, which does not copy it
     let ident ← mkCell ByteArray.empty
+    let isOpen ← mkCell false
+    let openlog (id : Value) (opt fac : Int) : M Unit := do
+      let id ← if !(id matches .unbound) then pure id else do
+        let some l := (← rdDict sysD).getStr? "argv" | pure Value.none
+        let .list r := l | pure Value.none
+        match (← rdList r)[0]?.getD .none with
+        | Value.str s => pure (if s.isEmpty then Value.none else .str (s.splitOn "/").getLast!)
+        | _ => pure Value.none
+      let raw ← match id with
+        | .str s => do
+          let b ← encodeS s "utf-8" "strict"
+          if b.data.contains 0 then valueError "embedded null character"
+          pure (some (b.push 0))
+        | _ => pure none
+      audit "syslog.openlog" #[id, .int opt, .int fac]
+      if let some b := raw then ident.set b
+      let kept ← ident.get
+      discard <| c "openlog" #[if raw.isSome then .b kept else .null, .i opt, .i fac]
+      isOpen.set true
     return k "syslog" ++ [
       ← f "openlog" "ident=, logoption=, facility=" fun a => do
-        let id := match a[0]! with | .str s => s | _ => "python"
-        ident.set (id.toUTF8.push 0)
-        discard <| c "openlog" #[.b (← ident.get), .i (← optInt a[1]! 0), .i (← optInt a[2]! 8)]; return .none,
+        if !(a[0]! matches .unbound) then discard <| strArg a[0]! "openlog() argument 'ident'"
+        openlog a[0]! (← optInt a[1]! 0) (← optInt a[2]! 8)
+        return .none,
       ← f "syslog" "priority, message=, /" fun a => do
         let (p, m) := if a[1]! matches .unbound then (Value.int 6, a[0]!) else (a[0]!, a[1]!)
-        discard <| c "syslog" #[.i (← index p), z "%s".toUTF8, z (← fsEncode (← strArg m "message"))]; return .none,
-      ← f "closelog" "" fun _ => do discard <| c "closelog"; return .none,
-      ← f "setlogmask" "maskpri, /" fun a => return .int (← ci "setlogmask" #[.i (← index a[0]!)]),
+        let p ← cInt p
+        let text ← strArg m "syslog() argument"
+        let b ← encodeS text "utf-8" "strict"
+        if b.data.contains 0 then valueError "embedded null character"
+        audit "syslog.syslog" #[.int p, .str text]
+        if !(← isOpen.get) then openlog .unbound 0 8
+        discard <| c "syslog" #[.i p, z "%s".toUTF8, z b]; return .none,
+      ← f "closelog" "" fun _ => do
+        audit "syslog.closelog" #[]
+        if ← isOpen.get then discard <| c "closelog"
+        isOpen.set false
+        return .none,
+      ← f "setlogmask" "maskpri, /" fun a => do
+        let m ← index a[0]!
+        audit "syslog.setlogmask" #[.int m]
+        return .int (← ci "setlogmask" #[.i m]),
       ← f "LOG_MASK" "pri, /" fun a => return .int (1 <<< (← index a[0]!).toNat : Nat),
       ← f "LOG_UPTO" "pri, /" fun a => return .int ((1 <<< ((← index a[0]!).toNat + 1)) - 1 : Nat)]
 

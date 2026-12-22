@@ -297,14 +297,20 @@ def initMarshal : BaseIO Unit := do
     let f (n sig : String) (g : Array Value → M Value) := fnS "marshal" n sig g
     let ver (v : Value) : M Nat := return (max 0 (← optInt v 4)).toNat
     return [("version", .int 4),
-      ← f "dumps" "value, version=, /" fun a => do return .bytes (← mdump { version := ← ver a[1]! } a[0]!).out,
-      ← f "dump" "value, file, version=, /" fun a => do callMeth a[1]! "write" #[.bytes (← mdump { version := ← ver a[2]! } a[0]!).out],
+      ← f "dumps" "value, version=, /" fun a => do
+        audit "marshal.dumps" #[a[0]!, .int (← ver a[1]!)]
+        return .bytes (← mdump { version := ← ver a[1]! } a[0]!).out,
+      ← f "dump" "value, file, version=, /" fun a => do
+        audit "marshal.dumps" #[a[0]!, .int (← ver a[2]!)]
+        callMeth a[1]! "write" #[.bytes (← mdump { version := ← ver a[2]! } a[0]!).out],
       ← f "loads" "bytes, /" fun a => do
         let some b ← bytesOf? a[0]! | typeError s!"a bytes-like object is required, not '{← typeName a[0]!}'"
+        audit "marshal.loads" #[.bytes b]
         mloadBytes b,
       ← f "load" "file, /" fun a => do
         let r ← callMeth a[0]! "read" #[.int 0]
         if !(r.prim matches .bytes _) then typeError s!"file.read() returned not bytes but {← typeName r}"
+        audit "marshal.load" #[]
         mloadTop fun n => do
           let buf ← call bytearrayT #[.int n]
           let got ← ssize (← callMeth a[0]! "readinto" #[← call mviewT #[buf]])

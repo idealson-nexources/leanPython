@@ -300,6 +300,7 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
     let p ← pathOf file "open"
     if p.b.data.contains 0 then valueError "embedded null byte"
     if !closefd then valueError "Cannot use closefd=False with file name"
+    audit "open" #[file, .str mode, .int flags]
     if opener matches .none | .unbound then
       let n ← match ← Vfs.open? p.b flags file (dirErr := 21) with
         | some fd => pure fd
@@ -1435,9 +1436,9 @@ def textInit (v buffer enc errors nl : Value) (lineBuf thru : Bool) : M Unit := 
   if errors.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
   let nl ← nlMode nl "TextIOWrapper"
   let enc ← match enc with
-    | .none | .unbound => pure "UTF-8"
+    | .none | .unbound => textEnc
     | e => match e.prim with
-      | .str "locale" => pure "UTF-8"
+      | .str "locale" => localeEnc.get
       | .str s => pure s
       | _ => typeError s!"TextIOWrapper() argument 'encoding' must be str or None, not {← typeName e}"
   checkEncoding enc
@@ -1626,7 +1627,8 @@ def initTextIO : BaseIO Unit := do
     let wt ← match a[4]! with | .unbound | .none => pure s.writeThrough | x => truthy x
     for (x, n) in [(a[0]!, "encoding"), (a[1]!, "errors")] do
       if given x && !(x.prim matches .str _) then typeError s!"reconfigure() argument '{n}' must be str or None, not {← typeName x}"
-    let enc := match a[0]!.prim with | .str "locale" => "UTF-8" | .str e => e | _ => s.encoding
+    let loc ← localeEnc.get
+    let enc := match a[0]!.prim with | .str "locale" => loc | .str e => e | _ => s.encoding
     let errors := match a[1]!.prim with | .str e => e | _ => if given a[0]! then "strict" else s.errors
     if given a[0]! then checkEncoding enc
     textFlush c
@@ -1716,7 +1718,9 @@ def pyOpen (a : Array Value) : M Value := do
 def stdStream (fd : Nat) (enc errors : String) (unbuffered : Bool := false) : M Value := do
   let name := ["<stdin>", "<stdout>", "<stderr>"][fd]!
   let write := fd != 0
-  if int32 (← c "fcntl" #[.i fd, .i 1, .i 0]) == -1 then return .none
+  -- a descriptor that closes on exec cannot come from the parent: it took the number of a closed stream
+  let fl := int32 (← c "fcntl" #[.i fd, .i 1, .i 0])
+  if fl == -1 || fl.toNat &&& 1 != 0 then return .none
   let raw ← mkInst fileIOT ({ fd, readable := !write, writable := write, closefd := false } : FileSt)
   setattr raw "name" (.str name)
   let tty := (← ci "isatty" #[.i fd]) == 1
@@ -1741,7 +1745,9 @@ def initIoMod : BaseIO Unit := do
       ← f "open_code" "path" fun a => do
         if !(a[0]!.prim matches .str _) then typeError s!"open_code() argument 'path' must be str, not {← typeName a[0]!}"
         pyOpen #[a[0]!, .str "rb", .unbound, .unbound, .unbound, .unbound, .unbound, .unbound],
-      ← f "text_encoding" "encoding, stacklevel=, /" fun a => return if a[0]! matches .none then .str "locale" else a[0]!]
+      ← f "text_encoding" "encoding, stacklevel=, /" fun a => do
+        if !(a[0]! matches .none) then return a[0]!
+        return .str (if ← utf8Mode.get then "utf-8" else "locale")]
 
 initialize initIOBase
 initialize initFileIO

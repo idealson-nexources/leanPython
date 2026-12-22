@@ -2912,6 +2912,11 @@ partial def trimImport (e : Value) : M Unit := do
     next := x
   if let .exc x := e.prim then modExc x ({ · with tb := next })
 
+def auditImport (name : String) : M Unit := do
+  if ← audited.get then
+    let d ← rdDict sysD
+    audit "import" (#[.str name, .none] ++ #["path", "meta_path", "path_hooks"].map fun n => (d.getStr? n).getD .none)
+
 /-- Module of that name through `importlib`. -/
 def importWarm (boot : Value) (name : String) : M Value := do
   if let some m := (← rdDict sysModules).getStr? name then
@@ -2919,6 +2924,7 @@ def importWarm (boot : Value) (name : String) : M Value := do
       if let .module d := m then
         if ← isInitializing d then discard <| callMeth boot "_lock_unlock_module" #[.str name]
       return m
+  auditImport name
   try callMeth boot "_find_and_load" #[.str name, (← rdDict builtinsD).getStr? "__import__" |>.getD .none]
   catch e => trimImport e; throw e
 
@@ -2936,6 +2942,7 @@ partial def importModule (name : String) : M Value := do
     if name.any isSurr || name == "importlib" || name.startsWith "importlib." || name.startsWith "_frozen_importlib" then
       (← warmHook.get)
       return ← importModule name
+  auditImport name
   let parts := name.splitOn "."
   let parent := ".".intercalate parts.dropLast
   let there ← match (← nativeCond.get)[name]? with | some f => f | none => pure true
@@ -2973,7 +2980,9 @@ partial def importModule (name : String) : M Value := do
       if pkg then modDict d (·.setStr "__path__" (← mkList #[.str (path.dropEnd 12).toString]))
       let src ← match ← embeddedIn dir parts.getLast! with
         | some n => pure ((← embedded.get)[n]?.getD "")
-        | none => do (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+        | none => do
+          audit "open" #[.str path, .str "r", .int 524288]
+          (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
       load d src path
     | none =>
       if spaces.isEmpty then notFoundErr name
@@ -2991,7 +3000,11 @@ where
     let saved ← curExc.get
     curExc.set .none
     importing.modify (name :: ·)
-    try discard <| runModule (← parseCode src file) d
+    try
+      if ← audited.get then audit "compile" #[.bytes src.toUTF8, .str file]
+      let c ← parseCode src file
+      audit "exec" #[c.self]
+      discard <| runModule c d
     catch e =>
       importing.modify (·.erase name)
       modDict sysModules (·.eraseStr name)

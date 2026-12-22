@@ -250,6 +250,7 @@ where
   setClass (v c : Value) : M Unit := do
     if c matches .unbound then typeError "can't delete __class__ attribute"
     let .cls nr := c | typeError s!"__class__ must be set to a class, not '{← typeName c}' object"
+    audit "object.__setattr__" #[v, .str "__class__", c]
     match v with
     | .obj .. => do
       let bad {α : Type} : M α := typeError "__class__ assignment only supported for mutable types or ModuleType subclasses"
@@ -324,6 +325,7 @@ def initType : BaseIO Unit := do
     let cd ← rdCls r
     if cd.builtin && !cd.openT then immutable cd n
     if x matches .unbound then typeError s!"cannot delete '{n}' attribute of immutable type '{cd.name}'"
+    audit "object.__setattr__" #[.cls r, .str n, x]
   regStatic typeT "__new__" fun a kw => do
     let some meta_ := a[0]? | typeError "type.__new__(): not enough arguments"
     if a.size != 4 then typeError s!"type.__new__() takes exactly 3 arguments ({a.size - 1} given)"
@@ -549,11 +551,18 @@ def copyWrapped (self f : Value) : M Unit := do
 def initFuncs : BaseIO Unit := do
   let fr (v : Value) : M U := do match v with | .func r => return r | _ => typeError s!"expected a function, got {← typeName v}"
   let getF (n : String) (f : FuncData → M Value) (s : Option (U → Value → M Unit) := none) (member := false) :=
-    regGet funcT n (fun v => do f (← (← fr v |> (·.map (·.ref FuncData))).get)) (s.map fun s v x => do s (← fr v) x) member
+    let known := ["__code__", "__defaults__", "__kwdefaults__"].contains n
+    regGet funcT n (fun v => do
+      if known then audit "object.__getattr__" #[v, .str n]
+      f (← (← fr v |> (·.map (·.ref FuncData))).get)) (s.map fun s v x => do
+        if known then
+          if x matches .unbound then audit "object.__delattr__" #[v, .str n] else audit "object.__setattr__" #[v, .str n, x]
+        s (← fr v) x) member
   let upd (r : U) (f : FuncData → FuncData) : M Unit := (r.ref FuncData).modify f
   regStatic funcT "__new__" fun a kw => do
     let .obj _ _ (.opq cu) := argOr a kw 1 "code" .none | typeError s!"function() argument 'code' must be code, not {← typeName (argOr a kw 1 "code" .none)}"
     let .dict g := (argOr a kw 2 "globals" .none).prim | typeError s!"function() argument 'globals' must be dict, not {← typeName (argOr a kw 2 "globals" .none)}"
+    audit "function.__new__" #[argOr a kw 1 "code" .none]
     let c0 ← (cu.ref Code).get
     let code := Code.mk c0.info (.pure c0.body) (argOr a kw 1 "code" .none)
     let i := code.info
@@ -940,12 +949,12 @@ def initGens : BaseIO Unit := do
     let p := if isCls t genT then "gi" else if isCls t coroT then "cr" else "ag"
     regGet t (p ++ "_running") (st fun _ s => return .bool (if p == "ag" then s.running else s.status matches .running))
     regGet t (p ++ "_suspended") (st fun _ s => return .bool (s.status matches .suspended))
-    regGet t (p ++ "_frame") (st fun r s => do
+    regGet t (p ++ "_frame") (fun v => do audit "object.__getattr__" #[v, .str (p ++ "_frame")]; v |> st fun r s => do
       if s.status matches .done then return .none
       -- the frame of a generator that has not started is at its first line
       if s.status matches .created then markPos s.frame s.pos
       frameObj (if s.frame.gen matches .gen .. then s.frame else { s.frame with gen := .gen (if p == "cr" then 1 else if p == "ag" then 2 else 0) r }))
-    regGet t (p ++ "_code") (st fun _ s => return s.frame.code.self)
+    regGet t (p ++ "_code") (fun v => do audit "object.__getattr__" #[v, .str (p ++ "_code")]; v |> st fun _ s => return s.frame.code.self)
     regGet t (if p == "gi" then "gi_yieldfrom" else p ++ "_await") (st fun _ s => return s.sub.getD .none)
     if p == "cr" then regGet t "cr_origin" (st fun _ s => return s.origin)
     regGet t "__name__" (st fun _ s => return .str s.name) (some fun v x => do
@@ -1189,7 +1198,7 @@ def initCode : BaseIO Unit := do
   -- frames
   let fget (n : String) (f : Frame → M Value) (s : Option (Frame → Value → M Unit) := none) (member := false) :=
     regGet frameT n (fun v => do f (← frameOf v)) (s.map fun s v x => do s (← frameOf v) x) member
-  fget "f_code" (fun f => return f.code.self) none true
+  regGet frameT "f_code" (fun v => do audit "object.__getattr__" #[v, .str "f_code"]; return (← frameOf v).code.self) none true
   fget "f_globals" (fun f => return .dict f.globals) none true
   fget "f_builtins" (fun f => return .dict f.builtins) none true
   fget "f_locals" localsOf

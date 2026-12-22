@@ -305,6 +305,7 @@ def initArray : BaseIO Unit := do
       | .str s => if s.length == 1 then pure s.front else typeError "array() argument 1 must be a unicode character, not str"
       | _ => typeError s!"array() argument 1 must be a unicode character, not {← typeName a[1]!}"
     let ini := a[2]?.getD .none
+    audit "array.__new__" #[.str c.toString, ini]
     if c != 'u' then
       if let .str _ := ini.prim then typeError s!"cannot use a str to initialize an array with typecode '{c}'"
       if ← isInstance ini arrayT then if (← arr ini).tc == 'u' then typeError s!"cannot use a unicode array to initialize an array with typecode '{c}'"

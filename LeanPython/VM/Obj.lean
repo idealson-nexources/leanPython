@@ -1285,6 +1285,15 @@ def reachable (roots : Array Value) : BaseIO (Array Value) := do
     todo := todo ++ (← referents v)
   return out
 
+/-- Hooks installed by `sys.addaudithook`. -/
+initialize auditHooks : Cell (Array Value) ← mkCell #[]
+/-- Whether there is anyone to tell about audit events. -/
+initialize audited : Cell Bool ← mkCell false
+/-- Tell the audit hooks of an event (set by the `sys` module). -/
+initialize tellHook : Cell (String → Array Value → M Unit) ← mkCell fun _ _ => pure ()
+@[inline] def audit (event : String) (args : Array Value) : M Unit := do
+  if ← audited.get then (← tellHook.get) event args
+
 /-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
 def newObj (c prim : Value) : BaseIO Value := do
   let .cls r := c | mkObj c prim

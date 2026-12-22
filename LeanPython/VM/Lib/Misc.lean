@@ -54,15 +54,6 @@ initialize do
 
 def wide (s : String) : ByteArray := (s.foldl (fun b c => b ++ leBytes (ordC c) 4) ByteArray.empty) ++ leBytes 0 4
 
-initialize localeReady : Cell Bool ← mkCell false
-/-- `LC_CTYPE` follows the environment, as when CPython starts. -/
-def localeInit : M Unit := do
-  if ← localeReady.get then return
-  localeReady.set true
-  let p ← c "setlocale" #[.i 0, z "".toUTF8]
-  let s := fsDecode (← cstrAt (usz p))
-  if p == 0 || s == "C" || s == "POSIX" then discard <| c "setlocale" #[.i 0, z "C.UTF-8".toUTF8]
-
 def langinfo : List (String × Int) := [("RADIXCHAR", 65536), ("THOUSEP", 65537), ("CRNCYSTR", 262159), ("D_T_FMT", 131112), ("D_FMT", 131113), ("T_FMT", 131114),
     ("AM_STR", 131110), ("PM_STR", 131111), ("CODESET", 14), ("T_FMT_AMPM", 131115), ("ERA", 131116), ("ERA_D_FMT", 131118), ("ERA_D_T_FMT", 131120),
     ("ERA_T_FMT", 131121), ("ALT_DIGITS", 131119), ("YESEXPR", 327680), ("NOEXPR", 327681), ("_DATE_FMT", 131180)]
@@ -83,7 +74,6 @@ initialize do
   defMod "_locale" do return [("Error", errorT), ("LC_CTYPE", .int 0), ("LC_NUMERIC", .int 1), ("LC_TIME", .int 2), ("LC_COLLATE", .int 3), ("LC_MONETARY", .int 4),
       ("LC_MESSAGES", .int 5), ("LC_ALL", .int 6), ("CHAR_MAX", .int 127)] ++ langinfo.map (fun (n, v) => (n, Value.int v)) ++ [
     ← fnS "_locale" "setlocale" "category, locale=None, /" fun a => do
-      localeInit
       let k ← cInt a[0]!
       if a[1]! matches .unbound | .none then
         let p ← c "setlocale" #[.i k, .null]
@@ -103,11 +93,10 @@ initialize do
         ("p_sep_by_space", ← n 3), ("n_cs_precedes", ← n 4), ("n_sep_by_space", ← n 5), ("p_sign_posn", ← n 6), ("n_sign_posn", ← n 7),
         ("decimal_point", ← s 0), ("thousands_sep", ← s 1), ("grouping", ← g 2)])),
     ← fnS "_locale" "nl_langinfo" "key, /" fun a => do
-      localeInit
       let k ← cInt a[0]!
       if !(langinfo.any (·.2 == k)) then valueError "unsupported langinfo constant"
       return .str (← text (← c "nl_langinfo" #[.i k])),
-    ← fnS "_locale" "getencoding" "" fun _ => return .str "UTF-8",
+    ← fnS "_locale" "getencoding" "" fun _ => return .str (← localeEnc.get),
     ← fnS "_locale" "strcoll" "os1, os2, /" fun a => do
       let x ← strArg a[0]! "strcoll() argument 1"
       let y ← strArg a[1]! "strcoll() argument 2"

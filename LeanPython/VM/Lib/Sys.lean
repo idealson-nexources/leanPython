@@ -14,14 +14,14 @@ structure Config where
   inspect : Bool := false
   interactive : Bool := false
   optimize : Nat := 0
-  dontWrite : Bool := true
+  dontWrite : Bool := false
   noUserSite : Bool := false
   noSite : Bool := false
   ignoreEnv : Bool := false
   verbose : Nat := 0
   bytesWarning : Nat := 0
   quiet : Bool := false
-  hashRandom : Bool := false
+  hashRandom : Bool := true
   isolated : Bool := false
   devMode : Bool := false
   warnEncoding : Bool := false
@@ -35,7 +35,7 @@ structure Config where
   origArgv : Array String := #[]
   /-- Standard stream encoding and error handler, from `PYTHONIOENCODING`. -/
   ioEnc : String := "utf-8"
-  ioErrors : String := "strict"
+  ioErrors : String := "surrogateescape"
   pycachePrefix : Option String := none
 deriving Inhabited
 
@@ -74,11 +74,19 @@ def frameAt (n : Nat) : BaseIO (Option Frame) := do
   for _ in [0:n] do f := f.bind (·.back)
   return f
 
-initialize auditHooks : Cell (Array Value) ← mkCell #[]
-def audit (event : String) (args : Array Value) : M Unit := do
-  for h in ← auditHooks.get do discard <| call h #[.str event, .tuple args]
+/-- Tell the audit hooks of an event; a trace function sees those that have a true `__cantrace__`. -/
+def tellHooks (event : String) (args : Array Value) : M Unit := do
+  for h in ← auditHooks.get do
+    let traced ← tracing.get
+    let quiet ← if traced then (do match ← tryAttr h "__cantrace__" with | some v => return !(← truthy v) | none => return true) else pure false
+    if quiet then
+      tracing.set false
+      try discard <| call h #[.str event, .tuple args]
+      catch e => tracing.set true; throw e
+      tracing.set true
+    else discard <| call h #[.str event, .tuple args]
+initialize tellHook.set tellHooks
 initialize switchInterval : Cell Float ← mkCell 0.005
-initialize finalizing : Cell Bool ← mkCell false
 initialize dlFlags : Cell Int ← mkCell 2
 
 /-- Text to `sys.stderr`, or to the descriptor when there is none. -/
@@ -243,6 +251,7 @@ def mkMonitoring : BaseIO Value := do
       let t ← tool a[0]!
       let e ← cInt a[1]!
       if e ≤ 0 || !(evNames.any fun (_, v) => (v : Int) == e) then valueError "The callback can only be set for one event at a time"
+      audit "sys.monitoring.register_callback" #[a[2]!]
       let old := (← monCalls.get)[(t, e.toNat)]?.getD .none
       monCalls.modify (·.insert (t, e.toNat) a[2]!)
       return old,
@@ -273,7 +282,7 @@ def initSys (path : Array String) : M Unit := do
   let prefix_ := ((System.FilePath.mk real).parent.bind (·.parent)).map (·.toString) |>.getD "/usr"
   let b (x : Bool) : Value := .int (if x then 1 else 0)
   let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
-    .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, .int 1, b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
+    .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, b (← utf8Mode.get), b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
   let lst (xs : Array String) : BaseIO Value := mkList (xs.map .str)
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys" n sig g
   let none1 (x : M Unit) : M Value := do x; return .none
@@ -291,6 +300,7 @@ def initSys (path : Array String) : M Unit := do
   let unr ← f "unraisablehook" "unraisable, /" fun a => unraisable a[0]!
   let brk := ("breakpointhook", ← fnV "breakpointhook" breakpointHook)
   let trace (cell : Cell Value) (n : String) := f n "function, /" fun a => do
+    audit s!"sys.{if n.endsWith "trace" || n == "_settraceallthreads" then "settrace" else "setprofile"}" #[]
     cell.set a[0]!
     if n == "settrace" then if let some f ← curFrame.get then modDict (← frameDict f) (·.setStr "$line" (.int (posLine (← curPos.get))))
     startTracing
@@ -304,7 +314,9 @@ def initSys (path : Array String) : M Unit := do
     ("executable", .str exe), ("_base_executable", .str baseExe), ("prefix", .str prefix_), ("base_prefix", .str prefix_), ("exec_prefix", .str prefix_), ("base_exec_prefix", .str prefix_),
     ("platlibdir", .str "lib"), ("_stdlib_dir", .str (← libRoot.get)), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
     ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),
-    ("_git", .tuple #[.str "LeanPython", .str "", .str ""]), ("dont_write_bytecode", .bool cf.dontWrite), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
+    ("_git", .tuple #[.str "LeanPython", .str "", .str ""]), 
+    -- a compiled file holds its source and spares nothing
+    ("dont_write_bytecode", .bool true), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
     ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (cf.xopts.foldl (fun d (k, v) => d.setStr k (match v with | some v => .str v | none => .bool true)) Dict.empty)),
     ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (.str n)) PSet.empty))),
     ("builtin_module_names", .tuple (((← natives.get).toArray.map (·.1) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
@@ -357,20 +369,25 @@ def initSys (path : Array String) : M Unit := do
       catch e => back; throw e,
     ← f "_getframe" "depth=, /" fun a => do
       let some f ← frameAt (← optInt a[0]! 0).toNat | valueError "call stack is not deep enough"
-      frameObj f,
+      let o ← frameObj f
+      audit "sys._getframe" #[o]
+      return o,
     ← f "_getframemodulename" "depth=" fun a => do
+      audit "sys._getframemodulename" #[.int (← optInt a[0]! 0)]
       let some f ← frameAt (← optInt a[0]! 0).toNat | return .none
       return ((← rdDict f.globals).getStr? "__name__").getD .none,
     ← f "_current_frames" "" fun _ => do
+      audit "sys._current_frames" #[]
       let mut d := Dict.empty
       for (i, f, _) in ← (← framesHook.get) do d ← dictSet d (.int i) (← frameObj f)
       return ← mkDict d,
     ← f "_current_exceptions" "" fun _ => do
+      audit "sys._current_exceptions" #[]
       let mut d := Dict.empty
       for (i, _, e) in ← (← framesHook.get) do d ← dictSet d (.int i) e
       return ← mkDict d,
     ← f "getdefaultencoding" "" fun _ => return .str "utf-8",
-    ← f "getfilesystemencoding" "" fun _ => return .str "utf-8",
+    ← f "getfilesystemencoding" "" fun _ => return .str (if (← textEnc) == "ANSI_X3.4-1968" then "ascii" else "utf-8"),
     ← f "getfilesystemencodeerrors" "" fun _ => return .str "surrogateescape",
     ← f "get_int_max_str_digits" "" fun _ => return .int (← maxDigits.get),
     ← f "set_int_max_str_digits" "maxdigits" fun a => do
@@ -390,6 +407,7 @@ def initSys (path : Array String) : M Unit := do
       try audit "sys.addaudithook" #[]
       catch e => if ← isExc e "Exception" then return .none else throw e
       auditHooks.modify (·.push a[0]!)
+      audited.set true
       return .none,
     ("audit", ← fnV "audit" fun a kw => do
       if !kw.isEmpty then typeError "sys.audit() takes no keyword arguments"
@@ -401,6 +419,8 @@ def initSys (path : Array String) : M Unit := do
     ← f "set_asyncgen_hooks" "firstiter=, finalizer=" fun a => do
       for (v, n) in [(a[0]!, "firstiter"), (a[1]!, "finalizer")] do
         if !(v matches .none | .unbound) && !(← isCallable v) then typeError s!"callable {n} expected, got {← typeName v}"
+      if !(a[1]! matches .unbound) then audit "sys.set_asyncgen_hook_finalizer" #[]
+      if !(a[0]! matches .unbound) then audit "sys.set_asyncgen_hook_firstiter" #[]
       let (x, y) ← agenHooks.get
       agenHooks.set (dUnb a[0]! x, dUnb a[1]! y)
       return .none,

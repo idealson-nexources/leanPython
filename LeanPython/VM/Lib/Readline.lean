@@ -111,7 +111,6 @@ def freeEntry (e : Int) : M Unit := do
   discard <| c "free" #[.i d]
 
 def setup : M Unit := do
-  MiscMod.localeInit
   setPtr "rl_readline_name" (← strdup "python".toUTF8)
   discard <| c "using_history"
   let some insert ← sym? "rl_insert" | return

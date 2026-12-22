@@ -42,6 +42,10 @@ structure TS where
   implicitNl : Bool := false
   modes : Array Mode := #[{}]
   done : Bool := false
+  /-- Text of the line of the last token, that line, and bytes minus characters up to the end of the token. -/
+  lastText : Value := .none
+  lastLine : Nat := 0
+  diff : Int := 0
   deriving Inhabited
 
 abbrev T := ReaderT (Cell TS) M
@@ -581,16 +585,31 @@ def token : T Value := do
   let s ← st
   let str := match r with | some (a, b) => utf (s.buf.extract a b) | none => ""
   let trailing := ty == ENDMARKER || (ty == DEDENT && s.eof)
-  let isStr := ty == STRING || (FSTART ≤ ty && ty ≤ FEND)
+  let isStr := ty == STRING || ty == FMIDDLE
   let ls := if isStr then s.multiStart else s.lineStart
-  let line := if s.extra && trailing then "" else utf (s.buf.extract ls (if s.implicitNl then s.buf.size - 1 else s.buf.size))
+  -- the line is read once, however many tokens it has
+  let fresh := s.line != s.lastLine
+  let line := if s.extra && trailing then .str "" else if fresh then .str (utf (s.buf.extract ls (if s.implicitNl then s.buf.size - 1 else s.buf.size))) else s.lastText
+  let mut diff := if fresh then 0 else s.diff
   let mut l := if isStr then s.firstLine else s.line
   let mut el := s.line
   let mut c : Int := -1
   let mut ec : Int := -1
   if let some (a, b) := r then
-    if a ≥ ls then c := chars s.buf ls a
-    if b ≥ s.lineStart then ec := chars s.buf s.lineStart b
+    if a ≥ ls then
+      if fresh then
+        c := chars s.buf ls a
+        diff := (a - ls : Nat) - c
+      else c := (a - ls : Nat) - diff
+    if b ≥ s.lineStart then
+      if l == el && a ≥ ls then
+        ec := c + chars s.buf a b
+        diff := diff + (b - a : Nat) - chars s.buf a b
+      else
+        ec := chars s.buf s.lineStart b
+        diff := diff + (b - s.lineStart : Nat) - ec
+  let (lastText, lastLine, diff') := (line, l, diff)
+  upd ({ · with lastText, lastLine, diff := diff' })
   let mut ty := ty
   let mut str := str
   if s.extra then
@@ -606,7 +625,7 @@ def token : T Value := do
       ec := ec + 1
     else if ty == NL && s.implicitNl then str := ""
   if ty == ENDMARKER then upd ({ · with done := true })
-  return .tuple #[.int ty, .str str, .tuple #[.int l, .int c], .tuple #[.int el, .int ec], .str line]
+  return .tuple #[.int ty, .str str, .tuple #[.int l, .int c], .tuple #[.int el, .int ec], line]
 
 initialize do
   let t ← mkCls "_tokenize" "TokenizerIter" (final := true)

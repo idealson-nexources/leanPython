@@ -30,14 +30,14 @@ structure Check where
   c32 : UInt32 := 0
   c64 : UInt64 := 0xFFFFFFFFFFFFFFFF
   /-- Everything, for SHA-256. -/
-  all : ByteArray := .empty
+  sha : Hash.Ctx := (Hash.init? "sha256").getD default
   deriving Inhabited
 def checkSize (id : Nat) : Nat := #[0, 4, 4, 4, 8, 8, 8, 16, 16, 16, 32, 32, 32, 64, 64, 64][id]!
 def Check.add (c : Check) (b : ByteArray) : Check :=
   match c.id with
   | 1 => { c with c32 := Zlib.crc32 b c.c32 }
   | 4 => { c with c64 := b.foldl (fun (x : UInt64) y => crc64Tab[((x ^^^ y.toUInt64) &&& 0xFF).toNat]! ^^^ (x >>> 8)) c.c64 }
-  | 10 => { c with all := c.all ++ b }
+  | 10 => { c with sha := c.sha.update b }
   | _ => c
 def le (n v : Nat) : ByteArray := ⟨(Array.range n).map fun i => (v >>> (8 * i)).toUInt8⟩
 /-- The value, or nothing for a check that is not known. -/
@@ -46,7 +46,7 @@ def Check.value (c : Check) : Option ByteArray :=
   | 0 => some .empty
   | 1 => some (le 4 c.c32.toNat)
   | 4 => some (le 8 (c.c64 ^^^ 0xFFFFFFFFFFFFFFFF).toNat)
-  | 10 => some (Hash.sha2_32 Hash.h256 32 c.all)
+  | 10 => some c.sha.digest
   | _ => none
 
 partial def vli (v : Nat) (b : ByteArray := .empty) : ByteArray := if v < 128 then b.push v.toUInt8 else vli (v / 128) (b.push (v % 128 + 128).toUInt8)

@@ -5,7 +5,7 @@ set_option autoImplicit false
 
 namespace LeanPython.Interpreter
 
-open LeanPython.VM
+open LeanPython.VM LeanPython.VM.Ffi
 
 /-- What the command line asks for. -/
 inductive Program where
@@ -121,6 +121,8 @@ def finish : M Bool := do
   let ok ← flushStd
   finalizing.set true
   curExc.set .none
+  -- signals are still noted, but nothing in Python answers them any more
+  sigHandlers.modify (·.map fun _ => .int 0)
   -- names of the main module go away, private ones first
   if let some (.module d) := (← rdDict sysModules).getStr? "__main__" then
     sweep
@@ -143,7 +145,12 @@ def report (e : Value) : M Unit := do
     toStderr "sys.excepthook is missing\n"
     showExc e (← stdNow "stderr")
   | some h =>
-    try discard <| call h #[typeOf e, e, (← tryAttr e "__traceback__").getD .none]
+    let tb := (← tryAttr e "__traceback__").getD .none
+    try audit "sys.excepthook" #[h, typeOf e, e, tb]
+    catch e2 =>
+      if ← isExc e2 "RuntimeError" then return
+      (← unraisableHook.get) e2 "Exception ignored in audit hook" .none
+    try discard <| call h #[typeOf e, e, tb]
     catch e2 =>
       if ← isExc e2 "SystemExit" then throw e2
       toStderr "Error in sys.excepthook:\n"
@@ -173,9 +180,21 @@ def runToEnd (act : M Unit) : BaseIO UInt32 := do
   | .ok n => return n
   | .error _ => return 1
 
-def runSource (src : String) (file : String) (modFile : Option String) (cookie : Bool := true) : M Unit := do
-  let _ := cookie
+def runSource (src : String) (file : String) (modFile : Option String) : M Unit := do
+  -- `__loader__` needs `importlib`, which is only worth loading for a program that names it
+  if (src.splitOn "__loader__").length > 1 then warmUp
   let d ← newMain modFile
+  let boot ← warmMod.get
+  if boot matches .module _ then
+    let loader ← match modFile with
+      | some f => call (← getattr (← importModule "_frozen_importlib_external") "SourceFileLoader") #[.str "__main__", .str f]
+      | none => getattr boot "BuiltinImporter"
+    modDict d (·.setStr "__loader__" loader)
+  if modFile.isSome || file == "<stdin>" then
+    if src.contains '\x00' then
+      let before := ((src.splitOn "\x00")[0]!).splitOn "\n"
+      throw (← mkExc (excT "SyntaxError") #[.str "source code cannot contain null bytes",
+        .tuple #[.str file, .int before.length, .int 0, .str before.getLast!]])
   discard <| runModule (← parseCode src file .exec { file, optimize := ← optLevel.get }) d
 
 /-- `python -m name`, or `__main__` of the directory in front of `sys.path`. -/
@@ -210,13 +229,33 @@ where
     | last :: init => (init.map (· ++ "\n")).reverse ++ (if last.isEmpty then [] else [last])
     | [] => []
 
-/-- Read a program file; its text honours the encoding declaration. -/
-def readProgram (path : String) (skipFirst : Bool) : M String := do
-  let b ← match ← Vfs.find path.toUTF8 with
-    | some (some (.file s), _) => pure s.bytes
-    | _ => io (IO.FS.readBinFile path)
+/-- Contents of a program file. -/
+def readProgramFile (path : String) : M ByteArray := do
+  if let some (some (.file s), _) ← Vfs.find path.toUTF8 then return s.bytes
+  let fd ← Ffi.sys "open" #[Ffi.z (← Ffi.fsEncode path), .i 0x80000, .i 0]
+  let mut out := ByteArray.empty
+  repeat
+    let some b ← fdReadAll fd 65536 | break
+    out := out ++ b
+    break
+  discard <| Ffi.c "close" #[.i fd]
+  return out
+
+/-- Text of a program; it honours the encoding declaration. -/
+def readProgram (b : ByteArray) (path : String) (skipFirst : Bool) : M String := do
   let s ← (← decodeHook.get) b path false
   if skipFirst then return "\n" ++ "\n".intercalate ((s.splitOn "\n").drop 1) else return s
+
+/-- Run a compiled file. -/
+def runCompiled (b : ByteArray) (file : String) : M Unit := do
+  warmUp
+  let ext ← importModule "_frozen_importlib_external"
+  let .bytes magic := (← getattr ext "MAGIC_NUMBER").prim | return
+  if b.extract 0 4 != magic then raise "RuntimeError" "Bad magic number in .pyc file"
+  let d ← newMain (some file)
+  modDict d (·.setStr "__loader__" (← call (← getattr ext "SourcelessFileLoader") #[.str "__main__", .str file]))
+  let code ← callMeth (← importModule "marshal") "loads" #[.bytes (b.extract 16 b.size)]
+  discard <| callMeth (.module builtinsD) "exec" #[code, .dict d]
 
 /-- Directory in front of `sys.path`; `none` with `-P` or `-I`. -/
 def path0 (p : Program) (cf : Config) : IO (Option String) := do
@@ -277,17 +316,23 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
     start (extra ++ (← libPath))
     if let some d := p0 then
       if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str d] ++ a
-    match p with
-    | .command src => runSource src "<string>" none
-    | .module n => runMod n true
-    | .file f =>
+    let body : M Unit := do
+     match p with
+     | .command src =>
+      if src.any isSurr then toStderr "Unable to decode the command from the command line:\n"
+      runSource (← decodeB (← encodeS src "utf-8" "strict") "utf-8" "strict") "<string>" none
+     | .module n => runMod n true
+     | .file f =>
       if isDir || isZip then return ← runMod "__main__" false
-      if !(← System.FilePath.pathExists f) && !((← Vfs.find f.toUTF8) matches some (some _, _)) then
-        toStderr s!"{exe}: can't open file '{(← io IO.currentDir)}/{f}': [Errno 2] No such file or directory\n"
+      let cwd ← io IO.currentDir
+      let f := if f.startsWith "/" then f else s!"{cwd}/{f}"
+      let b ← try readProgramFile f catch e =>
+        let code := (← tryAttr e "errno").getD .none
+        toStderr s!"{exe}: can't open file '{f}': [Errno {← strV code}] {← strV ((← tryAttr e "strerror").getD .none)}\n"
         throw (← mkExc (excT "SystemExit") #[.int 2])
-      let src ← readProgram f cf.skipFirst
-      runSource src f (some f)
-    | .stdin =>
+      if f.endsWith ".pyc" then return ← runCompiled b f
+      runSource (← readProgram b f cf.skipFirst) f (some f)
+     | .stdin =>
       if cf.interactive || (← io (do (← IO.getStdin).isTty)) then
         discard <| newMain none
         discard <| callMeth (← importModule "_repl") "main" #[.bool (!cf.quiet)]
@@ -298,7 +343,11 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
           src := src ++ b
           break
         runSource (← (← decodeHook.get) src "<stdin>" false) "<stdin>" none
-    if cf.inspect && !(p matches .stdin && cf.interactive) then discard <| callMeth (← importModule "_repl") "main" #[.bool false]
+    if cf.inspect && !(p matches .stdin && cf.interactive) then
+      -- a session follows, whatever ended the program
+      try body catch e => report e
+      discard <| callMeth (← importModule "_repl") "main" #[.bool false]
+    else body
   (← IO.getStdout).flush
   -- threads that are still running do not hold up the exit
   discard <| Ffi.c? "_exit" #[.i r.toNat]

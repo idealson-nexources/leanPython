@@ -257,6 +257,7 @@ def dynCode (fn : String) (v : Value) (caps : Value) : M (Code × Array Value) :
     | _ => typeError s!"code object requires a closure of exactly length {n}"
   if !(caps matches .none) then typeError "closure can only be used when source is a code object"
   let s ← srcText v fn
+  audit "compile" #[if v.prim matches .str s then .bytes s.toUTF8 else v, .str "<string>"]
   let s := if fn == "eval" then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
   return (← parseCode s "<string>" (if fn == "eval" then .eval else .exec) (← inherited), #[])
 
@@ -264,6 +265,7 @@ def pyEval (fn : String) (a : Array Value) (kw : Kw) : M Value := do
   if a.isEmpty then typeError s!"{fn} expected at least 1 argument, got 0"
   let (g, l, lo) ← dynEnv fn a kw
   let (c, caps) ← dynCode fn a[0]! ((kw.find "closure").getD .none)
+  audit "exec" #[c.self]
   let r ← runModule c g l lo caps
   return if fn == "exec" then .none else r
 
@@ -298,6 +300,9 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
   let level ← if optimize == -1 then optLevel.get else pure optimize.toNat
   let o : Compile.Options := { inh with file, optimize := level, interactive := m == .single, topAwait := fl &&& 0x2000 != 0
                                         annotations := inh.annotations || fl &&& 0x1000000 != 0, barry := inh.barry || fl &&& 0x400000 != 0 }
+  if ← audited.get then
+    let src := g 0 .none
+    audit "compile" #[match src.prim with | .str s => .bytes s.toUTF8 | .bytes _ => src | _ => .none, .str file]
   let (tree, src, isTree) ← match ← (← unAstHook.get) (g 0 .none) m with
     | some t => if onlyAst then return g 0 .none else pure (t, "", true)
     | none => do
@@ -523,7 +528,10 @@ def initBuiltins : BaseIO Unit := do
     if a.size == 1 then return r
     mkIter "anext_awaitable" (.agen r 0 a[1]!)
   b "hash" 1 1 fun a => return .int (← hashV a[0]!).toInt64.toInt
-  b "id" 1 1 fun a => return .int (idOf a[0]!)
+  b "id" 1 1 fun a => do
+    let i := Value.int (idOf a[0]!)
+    audit "builtins.id" #[i]
+    return i
   b "callable" 1 1 fun a => return .bool (← isCallable a[0]!)
   b "isinstance" 2 2 fun a => return .bool (← isInstance a[0]! a[1]!)
   b "issubclass" 2 2 fun a => return .bool (← isSubclass a[0]! a[1]!)
@@ -571,17 +579,24 @@ def initBuiltins : BaseIO Unit := do
       let f ← stdNow n
       if f matches .none then raise "RuntimeError" s!"input(): lost sys.{n}"
       fs := fs.push f
+    audit "builtins.input" #[a[0]?.getD .none]
     if let some f ← tryAttr fs[2]! "flush" then discard <| call f #[]
-    if let some read := ← editHook.get then if let some l ← read fs[0]! fs[1]! a[0]? then return l
+    if let some read := ← editHook.get then if let some l ← read fs[0]! fs[1]! a[0]? then
+      audit "builtins.input/result" #[l]
+      return l
     if let some p := a[0]? then writeTo fs[1]! (← strV p)
     if let some f ← tryAttr fs[1]! "flush" then discard <| call f #[]
     let l ← callMeth fs[0]! "readline" #[]
     let .str l := l.prim | typeError "object.readline() returned non-string"
     if l.isEmpty then raise "EOFError" "EOF when reading a line"
-    return .str (if l.endsWith "\n" then (l.dropEnd 1).toString else l)
+    let l := Value.str (if l.endsWith "\n" then (l.dropEnd 1).toString else l)
+    audit "builtins.input/result" #[l]
+    return l
   builtin "breakpoint" fun a kw => do
     match (← rdDict sysD).getStr? "breakpointhook" with
-    | some h => callKw h a kw
+    | some h =>
+      audit "builtins.breakpoint" #[h]
+      callKw h a kw
     | none => raise "RuntimeError" "lost sys.breakpointhook"
   builtin "open" fun a kw => do callKw (← getattr (← importModule "_io") "open") a kw
   builtin "eval" (pyEval "eval")

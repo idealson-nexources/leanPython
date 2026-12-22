@@ -222,6 +222,15 @@ def osErrN {α : Type} (n : Int) (file file2 : Value := .none) : M α := do
 def errno : BaseIO Nat := return (← errnoOp 0 0).toNat
 def osErr {α : Type} (file file2 : Value := .none) : M α := do osErrN (← errno) file file2
 
+/-- The program is over: its last objects go away. -/
+initialize finalizing : Cell Bool ← mkCell false
+
+/-- UTF-8 mode, the encoding of the `LC_CTYPE` locale, and whether files names and arguments follow it (as `ascii`). -/
+initialize utf8Mode : Cell Bool ← mkCell true
+initialize localeEnc : Cell String ← mkCell "UTF-8"
+/-- Encoding of the files opened without saying which. -/
+def textEnc : BaseIO String := do if ← utf8Mode.get then return "utf-8" else localeEnc.get
+
 /-- Runs the Python handlers of the signals received. -/
 initialize signalHook : Cell (M Unit) ← mkCell (pure ())
 

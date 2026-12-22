@@ -191,6 +191,7 @@ def warnFork (name : String) : M Unit := do
     issue "DeprecationWarning" s!"This process (pid={← ci "getpid" #[]}) is multi-threaded, use of {name}() may lead to deadlocks in the child."
 
 def doFork : M Int := do
+  if ← finalizing.get then raise "RuntimeError" "can't fork at interpreter shutdown"
   let (b, p, ch) ← forkHooks.get
   let run (fs : Array Value) : M Unit := do for f in fs do try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
   run b.reverse
@@ -267,6 +268,7 @@ def spawn (search : Bool) (a : Array Value) : M Value := do
   if args.isEmpty then valueError s!"{fn}: argv must not be empty"
   let args ← args.mapM fun x => return (← pathOf (← fspathV x) fn).b
   if args[0]!.isEmpty then valueError s!"{fn}: argv first element cannot be empty"
+  audit "os.posix_spawn" #[a[0]!, a[1]!, a[2]!]
   if !(a[2]!.prim matches .none) && (← tryAttr a[2]! "keys").isNone then typeError s!"{fn}: environment must be a mapping object or None"
   let env ← if a[2]! matches .none then pure none else pure (some (← envOf a[2]!))
   let fa ← room 80
@@ -383,6 +385,8 @@ def initPosix : BaseIO Unit := do
     return cs.map (fun (k, n) => (k, Value.int n)) ++ [("errorcode", .dict (← mkU d))]
   defMod "posix" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "posix" n sig g
+    let orNone (v : Value) : Value := if v matches .unbound then .none else v
+    let dirA (v : Value) : Value := if v matches .unbound | .none then .int (-1) else v
     let int0 (n : String) := f n "" fun _ => return .int (← ci n)
     let uid0 (n : String) := f n "" fun _ => return .int ((← ci n) % 0x100000000)
     let st (n : String) (g : Int → Value) := f n "status" fun a => return g (← cInt a[0]!)
@@ -414,9 +418,11 @@ def initPosix : BaseIO Unit := do
     let rename (n : String) := f n "src, dst, *, src_dir_fd=, dst_dir_fd=" fun a => do
       let s ← pathOf a[0]! n "src"
       let d ← pathOf a[1]! n "dst"
+      audit "os.rename" #[a[0]!, a[1]!, dirA a[2]!, dirA a[3]!]
       sys0 "renameat" #[.i (← dirFd a[2]!), z s.b, .i (← dirFd a[3]!), z d.b] a[0]! a[1]!
     let unlink (n : String) := f n "path, *, dir_fd=" fun a => do
       let p ← pathOf a[0]! n
+      audit "os.remove" #[a[0]!, dirA a[1]!]
       sys0 "unlinkat" #[.i (← dirFd a[1]!), z p.b, .i 0] a[0]!
     let iov (v : Value) (fn : String) : M (Array ByteArray) := do
       if !(isSeqV v) then typeError s!"{fn}() arg 2 must be a sequence"
@@ -475,28 +481,33 @@ def initPosix : BaseIO Unit := do
         return .bool ((← ci "faccessat" #[.i (← dirFd a[2]!), z p.b, .i (← cInt a[1]!), .i fl]) == 0),
       ← f "chdir" "path" fun a => do
         let p ← pathOf a[0]! "chdir" (fd := true)
+        audit "os.chdir" #[a[0]!]
         match p.fd with | some fd => sys0 "fchdir" #[.i fd] a[0]! | none => sys0 "chdir" #[z p.b] a[0]!,
-      ← f "fchdir" "fd" fun a => do sys0 "fchdir" #[.i (← fdArg a[0]!)],
+      ← f "fchdir" "fd" fun a => do audit "os.chdir" #[a[0]!]; sys0 "fchdir" #[.i (← fdArg a[0]!)],
       ← f "chmod" "path, mode, *, dir_fd=, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "chmod" (fd := true)
         let fl ← optBool a[3]! true
         follow "chmod" p a[2]! fl
         if !fl then raise "NotImplementedError" "chmod: follow_symlinks unavailable on this platform"
+        audit "os.chmod" #[a[0]!, a[1]!, dirA a[2]!]
         match p.fd with
         | some fd => sys0 "fchmod" #[.i fd, .i (← cInt a[1]!)] a[0]!
         | none => sys0 "fchmodat" #[.i (← dirFd a[2]!), z p.b, .i (← cInt a[1]!), .i 0] a[0]!,
-      ← ints "fchmod" "fd, mode",
+      ← f "fchmod" "fd, mode" fun a => do
+        audit "os.chmod" #[a[0]!, a[1]!, .int (-1)]
+        sys0 "fchmod" #[.i (← cInt a[0]!), .i (← cInt a[1]!)],
       ← f "chown" "path, uid, gid, *, dir_fd=, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "chown" (fd := true)
         let u ← idArg a[1]! "uid"
         let g ← idArg a[2]! "gid"
         let fl ← optBool a[4]! true
         follow "chown" p a[3]! fl
+        audit "os.chown" #[a[0]!, .int (u % 0x100000000), .int (g % 0x100000000), dirA a[3]!]
         match p.fd with
         | some fd => sys0 "fchown" #[.i fd, .i u, .i g] a[0]!
         | none => sys0 "fchownat" #[.i (← dirFd a[3]!), z p.b, .i u, .i g, .i (nofollow fl)] a[0]!,
-      ← f "fchown" "fd, uid, gid" fun a => do sys0 "fchown" #[.i (← cInt a[0]!), .i (← idArg a[1]! "uid"), .i (← idArg a[2]! "gid")],
-      ← f "lchown" "path, uid, gid" fun a => do let p ← pathOf a[0]! "lchown"; sys0 "lchown" #[z p.b, .i (← idArg a[1]! "uid"), .i (← idArg a[2]! "gid")] a[0]!,
+      ← f "fchown" "fd, uid, gid" fun a => do audit "os.chown" #[a[0]!, .int ((← idArg a[1]! "uid") % 0x100000000), .int ((← idArg a[2]! "gid") % 0x100000000), .int (-1)]; sys0 "fchown" #[.i (← cInt a[0]!), .i (← idArg a[1]! "uid"), .i (← idArg a[2]! "gid")],
+      ← f "lchown" "path, uid, gid" fun a => do let p ← pathOf a[0]! "lchown"; audit "os.chown" #[a[0]!, .int ((← idArg a[1]! "uid") % 0x100000000), .int ((← idArg a[2]! "gid") % 0x100000000), .int (-1)]; sys0 "lchown" #[z p.b, .i (← idArg a[1]! "uid"), .i (← idArg a[2]! "gid")] a[0]!,
       ← f "chroot" "path" fun a => do let p ← pathOf a[0]! "chroot"; sys0 "chroot" #[z p.b] a[0]!,
       ← f "close" "fd" fun a => do
         if (← ci "close" #[.i (← cInt a[0]!)]) == -1 && (← errno) != 4 then osErr else return .none,
@@ -516,7 +527,8 @@ def initPosix : BaseIO Unit := do
       ← f "ctermid" "" fun _ => return .str "/dev/tty",
       ← f "device_encoding" "fd" fun a => do
         let fd ← cInt a[0]!
-        return if (← ci "isatty" #[.i fd]) == 1 then .str "UTF-8" else .none,
+        if (← ci "isatty" #[.i fd]) == 1 then return .str (← textEnc)
+        return .none,
       ← f "dup" "fd, /" fun a => return .int (int32 (← sys "fcntl" #[.i (← cInt a[0]!), .i 1030, .i 0])),
       ← f "dup2" "fd, fd2, inheritable=" fun a => do
         let x ← cInt a[0]!
@@ -530,6 +542,7 @@ def initPosix : BaseIO Unit := do
       ← f "execv" "path, argv, /" fun a => do
         let p ← pathOf a[0]! "execv"
         let (av, keep) ← cstrArray (← argvOf "execv" a[1]!)
+        audit "os.exec" #[a[0]!, a[1]!, .none]
         io (do (← IO.getStdout).flush)
         discard <| c "execv" #[z p.b, .b av]
         if keep.isEmpty then return .none
@@ -539,14 +552,16 @@ def initPosix : BaseIO Unit := do
         let (av, k1) ← cstrArray (← argvOf "execve" a[1]!)
         if (← tryAttr a[2]! "keys").isNone then typeError "execve: environment must be a mapping object"
         let (ev, k2) ← cstrArray (← envOf a[2]!)
+        audit "os.exec" #[a[0]!, a[1]!, a[2]!]
         io (do (← IO.getStdout).flush)
         match p.fd with
         | some fd => discard <| c "fexecve" #[.i fd, .b av, .b ev]
         | none => discard <| c "execve" #[z p.b, .b av, .b ev]
         if k1.isEmpty && k2.size > 100000 then return .none
         osErr a[0]!,
-      ← f "fork" "" fun _ => return .int (← doFork),
+      ← f "fork" "" fun _ => do audit "os.fork" #[]; return .int (← doFork),
       ← f "forkpty" "" fun _ => do
+        audit "os.forkpty" #[]
         let b ← room 8
         let r ← ci "forkpty" #[.b b, .null, .null, .null]
         if r == -1 then osErr
@@ -587,9 +602,10 @@ def initPosix : BaseIO Unit := do
       ← f "fstatvfs" "fd, /" fun a => do let b ← room 112; discard <| sys "fstatvfs" #[.i (← cInt a[0]!), .b b]; statvfs b,
       ← f "fsync" "fd" fun a => do sys0 "fsync" #[.i (← fdPos a[0]!)], ← f "fdatasync" "fd" fun a => do sys0 "fdatasync" #[.i (← fdPos a[0]!)],
       ← f "sync" "" fun _ => do discard <| c "sync"; return .none,
-      ← f "ftruncate" "fd, length, /" fun a => do sys0 "ftruncate" #[.i (← cInt a[0]!), .i (← ssize a[1]!)],
+      ← f "ftruncate" "fd, length, /" fun a => do audit "os.truncate" #[a[0]!, a[1]!]; sys0 "ftruncate" #[.i (← cInt a[0]!), .i (← ssize a[1]!)],
       ← f "truncate" "path, length" fun a => do
         let p ← pathOf a[0]! "truncate" (fd := true)
+        audit "os.truncate" #[a[0]!, a[1]!]
         match p.fd with | some fd => sys0 "ftruncate" #[.i fd, .i (← ssize a[1]!)] a[0]! | none => sys0 "truncate" #[z p.b, .i (← ssize a[1]!)] a[0]!,
       ← f "get_blocking" "fd, /" fun a => return .bool ((← sys "fcntl" #[.i (← cInt a[0]!), .i 3]).toNat &&& 0x800 == 0),
       ← f "set_blocking" "fd, blocking, /" fun a => do
@@ -648,12 +664,14 @@ def initPosix : BaseIO Unit := do
       ← f "getxattr" "path, attribute, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "getxattr" (fd := true)
         let n ← pathOf a[1]! "getxattr" "attribute"
+        audit "os.getxattr" #[a[0]!, a[1]!]
         let fl ← optBool a[2]! true
         let b ← room 65536
         let r ← xattr "getxattr" p fl #[z n.b, .b b, .i 65536]
         return .bytes (b.extract 0 r.toNat),
       ← f "listxattr" "path=, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "listxattr" (fd := true) (none := true)
+        audit "os.listxattr" #[orNone a[0]!]
         let fl ← optBool a[1]! true
         let b ← room 65536
         let r ← xattr "listxattr" p fl #[.b b, .i 65536]
@@ -663,11 +681,13 @@ def initPosix : BaseIO Unit := do
         let p ← pathOf a[0]! "setxattr" (fd := true)
         let n ← pathOf a[1]! "setxattr" "attribute"
         let v ← bufArg a[2]!
+        audit "os.setxattr" #[a[0]!, a[1]!, .bytes v, .int (← optInt a[3]! 0)]
         discard <| xattr "setxattr" p (← optBool a[4]! true) #[z n.b, .b v, .i v.size, .i (← optInt a[3]! 0)]
         return .none,
       ← f "removexattr" "path, attribute, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "removexattr" (fd := true)
         let n ← pathOf a[1]! "removexattr" "attribute"
+        audit "os.removexattr" #[a[0]!, a[1]!]
         discard <| xattr "removexattr" p (← optBool a[2]! true) #[z n.b]
         return .none,
       ← f "isatty" "fd, /" fun a => return .bool ((← ci "isatty" #[.i (← cInt a[0]!)]) == 1),
@@ -679,6 +699,7 @@ def initPosix : BaseIO Unit := do
       ← f "kill" "pid, signal, /" fun a => do
         let pid ← cInt a[0]!
         let sig ← cInt a[1]!
+        audit "os.kill" #[.int pid, .int sig]
         -- to itself: the signal has to be seen before the call returns, so it goes to this thread unless blocked here
         if pid == (← ci "getpid" #[]) then
           let set ← room 128
@@ -688,14 +709,18 @@ def initPosix : BaseIO Unit := do
             if r != 0 then osErr
             return .none
         sys0 "kill" #[.i pid, .i sig],
-      ← ints "killpg" "pgid, signal, /",
+      ← f "killpg" "pgid, signal, /" fun a => do
+        audit "os.killpg" #[a[0]!, a[1]!]
+        sys0 "killpg" #[.i (← cInt a[0]!), .i (← cInt a[1]!)],
       ← f "link" "src, dst, *, src_dir_fd=, dst_dir_fd=, follow_symlinks=" fun a => do
         let s ← pathOf a[0]! "link" "src"
         let d ← pathOf a[1]! "link" "dst"
+        audit "os.link" #[a[0]!, a[1]!, dirA a[2]!, dirA a[3]!]
         sys0 "linkat" #[.i (← dirFd a[2]!), z s.b, .i (← dirFd a[3]!), z d.b, .i (if ← optBool a[4]! true then 0x400 else 0)] a[0]! a[1]!,
       ← f "symlink" "src, dst, target_is_directory=, *, dir_fd=" fun a => do
         let s ← pathOf a[0]! "symlink" "src"
         let d ← pathOf a[1]! "symlink" "dst"
+        audit "os.symlink" #[a[0]!, a[1]!, dirA a[3]!]
         sys0 "symlinkat" #[z s.b, .i (← dirFd a[3]!), z d.b] a[0]! a[1]!,
       ← f "readlink" "path, *, dir_fd=" fun a => do
         let p ← pathOf a[0]! "readlink"
@@ -704,12 +729,14 @@ def initPosix : BaseIO Unit := do
         return nameOf p (b.extract 0 r.toNat),
       ← f "listdir" "path=" fun a => do
         let p ← pathOf a[0]! "listdir" (fd := true) (none := true)
+        audit "os.listdir" #[orNone a[0]!]
         mkList ((← readDir p).map fun (n, _) => nameOf p n),
       ← f "scandir" "path=" fun a => do
         let p ← pathOf a[0]! "scandir" (fd := true) (none := true)
+        audit "os.scandir" #[orNone a[0]!]
         let es ← readDir p
         mkInst scandirT (← es.reverse.mapM fun (name, type, ino) => mkInst dirEntryT ({ dir := p, name, type, ino } : DirEnt)),
-      ← f "lockf" "fd, command, length, /" fun a => do sys0 "lockf" #[.i (← cInt a[0]!), .i (← cInt a[1]!), .i (← ssize a[2]!)],
+      ← f "lockf" "fd, command, length, /" fun a => do audit "os.lockf" #[a[0]!, a[1]!, a[2]!]; sys0 "lockf" #[.i (← cInt a[0]!), .i (← cInt a[1]!), .i (← ssize a[2]!)],
       ← f "login_tty" "fd, /" fun a => do sys0 "login_tty" #[.i (← cInt a[0]!)],
       ← f "lseek" "fd, position, whence, /" fun a => return .int (← sys "lseek" #[.i (← cInt a[0]!), .i (← ssize a[1]!), .i (← cInt a[2]!)]),
       ← f "major" "device, /" fun a => do let d := (← index a[0]!).toNat; return .int (((d >>> 8) &&& 0xfff) ||| ((d >>> 32) &&& 0xfffff000) : Nat),
@@ -718,6 +745,7 @@ def initPosix : BaseIO Unit := do
       ← f "memfd_create" "name, flags=" fun a => do return .int (int32 (← sys "memfd_create" #[z (← pathOf a[0]! "memfd_create").b, .i (← optInt a[1]! 1)])),
       ← f "mkdir" "path, mode=, *, dir_fd=" fun a => do
         let p ← pathOf a[0]! "mkdir"
+        audit "os.mkdir" #[a[0]!, .int (← optInt a[1]! 0o777), dirA a[2]!]
         sys0 "mkdirat" #[.i (← dirFd a[2]!), z p.b, .i (← optInt a[1]! 0o777)] a[0]!,
       ← f "mkfifo" "path, mode=, *, dir_fd=" fun a => do
         let p ← pathOf a[0]! "mkfifo"
@@ -727,6 +755,7 @@ def initPosix : BaseIO Unit := do
         sys0 "mknodat" #[.i (← dirFd a[3]!), z p.b, .i (← optInt a[1]! 0o600), .i (← optInt a[2]! 0)],
       ← f "rmdir" "path, *, dir_fd=" fun a => do
         let p ← pathOf a[0]! "rmdir"
+        audit "os.rmdir" #[a[0]!, dirA a[1]!]
         sys0 "unlinkat" #[.i (← dirFd a[1]!), z p.b, .i 0x200] a[0]!,
       ← unlink "unlink", ← unlink "remove", ← rename "rename", ← rename "replace",
       ← f "nice" "increment, /" fun a => do
@@ -734,6 +763,7 @@ def initPosix : BaseIO Unit := do
         if r == -1 && (← errno) != 0 then osErr else return .int r,
       ← f "open" "path, flags, mode=, *, dir_fd=" fun a => do
         let p ← pathOf a[0]! "open"
+        audit "open" #[a[0]!, .none, .int (int32 ((← cInt a[1]!).toNat ||| 0x80000 : Nat))]
         if let some fd ← Vfs.open? p.b (← cInt a[1]!) a[0]! then return .int fd
         return .int (int32 (← sys "openat" #[.i (← dirFd a[3]!), z p.b, .i ((← cInt a[1]!).toNat ||| 0x80000 : Nat), .i (← optInt a[2]! 0o777)] a[0]!)),
       ← f "openpty" "" fun _ => do
@@ -792,8 +822,12 @@ def initPosix : BaseIO Unit := do
         let k := (← pathOf a[0]! "putenv" "name").b
         let v := (← pathOf a[1]! "putenv" "value").b
         if k.data.contains 61 then valueError "illegal environment variable name"
+        audit "os.putenv" #[.bytes k, .bytes v]
         sys0 "setenv" #[z k, z v, .i 1],
-      ← f "unsetenv" "name, /" fun a => do sys0 "unsetenv" #[z (← pathOf a[0]! "unsetenv" "name").b],
+      ← f "unsetenv" "name, /" fun a => do
+        let k := (← pathOf a[0]! "unsetenv" "name").b
+        audit "os.unsetenv" #[.bytes k]
+        sys0 "unsetenv" #[z k],
       ← f "sched_get_priority_max" "policy" fun a => return .int (int32 (← sys "sched_get_priority_max" #[.i (← cInt a[0]!)])),
       ← f "sched_get_priority_min" "policy" fun a => return .int (int32 (← sys "sched_get_priority_min" #[.i (← cInt a[0]!)])),
       ← f "sched_getaffinity" "pid, /" fun a => do
@@ -839,6 +873,7 @@ def initPosix : BaseIO Unit := do
       ← f "strerror" "code, /" fun a => return .str (← Ffi.strerror (← cInt a[0]!)),
       ← f "system" "command" fun a => do
         let p ← pathOf (← fspathV a[0]!) "system"
+        audit "os.system" #[.bytes p.b]
         io (do (← IO.getStdout).flush)
         return .int (int32 (← blocking (c "system" #[z p.b]))),
       ← f "tcgetpgrp" "fd, /" fun a => return .int (int32 (← sys "tcgetpgrp" #[.i (← cInt a[0]!)])),
@@ -872,6 +907,7 @@ def initPosix : BaseIO Unit := do
               pure (Arg.b ((← g x) ++ (← g y)))
         let fl ← optBool a[4]! true
         follow "utime" p a[3]! fl
+        audit "os.utime" #[a[0]!, orNone a[1]!, orNone a[2]!, dirA a[3]!]
         match p.fd with
         | some fd => sys0 "futimens" #[.i fd, ts] a[0]!
         | none => sys0 "utimensat" #[.i (← dirFd a[3]!), z p.b, ts, .i (nofollow fl)] a[0]!,

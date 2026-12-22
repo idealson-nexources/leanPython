@@ -12,20 +12,14 @@ def algs : List (String × Nat × Nat) :=
   [("md5", 16, 64), ("sha1", 20, 64), ("sha224", 28, 64), ("sha256", 32, 64), ("sha384", 48, 128), ("sha512", 64, 128),
    ("sha3_224", 28, 144), ("sha3_256", 32, 136), ("sha3_384", 48, 104), ("sha3_512", 64, 72), ("shake_128", 0, 168), ("shake_256", 0, 136)]
 
-/-- A hash object: the text so far, hashed when a digest is asked for. -/
+/-- A hash object: its algorithm and the hash under way. -/
 structure St where
   alg : String
-  data : ByteArray := ByteArray.empty
-  /-- BLAKE2: parameter block and last node flag. -/
-  param : ByteArray := ByteArray.empty
-  last : Bool := false
+  ctx : Hash.Ctx
   deriving Inhabited
 
-def St.digest (s : St) (n : Nat := 0) : ByteArray :=
-  match s.alg with
-  | "blake2b" => Hash.blake2 true s.param s.data s.last
-  | "blake2s" => Hash.blake2 false s.param s.data s.last
-  | a => (Hash.digest a n s.data).getD ByteArray.empty
+def St.digest (s : St) (n : Nat := 0) : ByteArray := s.ctx.digest n
+def fresh (alg : String) (data : ByteArray := ByteArray.empty) : St := { alg, ctx := ((Hash.init? alg).getD default).update data }
 
 def input (v : Value) : M ByteArray := do
   if v.prim matches .str _ then typeError "Strings must be encoded before hashing"
@@ -45,7 +39,7 @@ def common (t : Value) (name : St → String) : BaseIO Unit := do
   let shake (s : St) : Bool := s.alg.startsWith "shake"
   regS t "update" "obj, /" fun v a => do
     let b ← input a[0]!
-    (← st v).modify fun s => { s with data := s.data ++ b }
+    (← st v).modify fun s => { s with ctx := s.ctx.update b }
     return .none
   regS t "copy" "" fun v _ => do mkInst (typeOf v) (← (← st v).get)
   let sig (v : Value) : M St := do (← st v).get
@@ -61,7 +55,7 @@ def common (t : Value) (name : St → String) : BaseIO Unit := do
     return .str (hexStr s.digest)
   let size (s : St) : Nat × Nat := match algs.lookup s.alg with
     | some p => p
-    | none => ((s.param.data[0]?.getD 0).toNat, if s.alg == "blake2b" then 128 else 64)
+    | none => (s.ctx.size, s.ctx.block)
   regGet t "name" fun v => return .str (name (← sig v))
   regGet t "digest_size" fun v => return .int (size (← sig v)).1
   regGet t "block_size" fun v => return .int (size (← sig v)).2
@@ -79,14 +73,14 @@ initialize do
       hidden t s!"{m}.{cn}"
       out := out.push (export_, t)
       out := out.push (← fnS m alg "string=b'', *, usedforsecurity=True" fun a => do
-        mkInst t ({ alg, data := ← if a[0]! matches .unbound then pure ByteArray.empty else input a[0]! } : St))
+        mkInst t (fresh alg (← if a[0]! matches .unbound then pure ByteArray.empty else input a[0]!)))
     defMod m (return out.toList)
   let mut out := #[]
   for (alg, _, block) in algs.drop 6 do
     let t ← mkCls "_sha3" alg
     common t St.alg
     regNew t "data=b'', /, *, usedforsecurity=True" fun c a => do
-      mkInst c ({ alg, data := ← if a[0]! matches .unbound then pure ByteArray.empty else input a[0]! } : St)
+      mkInst c (fresh alg (← if a[0]! matches .unbound then pure ByteArray.empty else input a[0]!))
     regGet t "_rate_bits" fun _ => return .int (block * 8)
     regGet t "_capacity_bits" fun _ => return .int (1600 - block * 8)
     regGet t "_suffix" fun _ => return .bytes ⟨#[if alg.startsWith "shake" then 0x1F else 6]⟩
@@ -131,8 +125,9 @@ initialize do
       let param := ⟨#[size.toNat.toUInt8, key.size.toUInt8, fanout.toNat.toUInt8, dep.toNat.toUInt8]⟩ ++ le leaf.toNat 4 ++ le off.toNat (if w == 64 then 8 else 6)
         ++ ⟨#[nd.toNat.toUInt8, inner.toNat.toUInt8]⟩ ++ (if w == 64 then ⟨Array.replicate 14 0⟩ else ByteArray.empty) ++ pad salt (w / 4) ++ pad person (w / 4)
       let data ← if a[0]! matches .unbound then pure ByteArray.empty else input a[0]!
-      mkInst c ({ alg, param, last := ← (if a[11]! matches .unbound then pure false else truthy a[11]!)
-                  data := (if key.isEmpty then ByteArray.empty else pad key (2 * w)) ++ data } : St)
+      let ctx := Hash.blake2Init (w == 64) param (← (if a[11]! matches .unbound then pure false else truthy a[11]!))
+      let ctx := if key.isEmpty then ctx else ctx.update (pad key (2 * w))
+      mkInst c ({ alg, ctx := ctx.update data } : St)
     regV t "SALT_SIZE" (.int (w / 4))
     regV t "PERSON_SIZE" (.int (w / 4))
     regV t "MAX_KEY_SIZE" (.int w)
@@ -161,39 +156,10 @@ def algOf (n : String) : Option String :=
   | "sha-1" => some "sha1" | "sha-224" => some "sha224" | "sha-256" => some "sha256" | "sha-384" => some "sha384" | "sha-512" => some "sha512"
   | _ => none
 
-def fresh (alg : String) (data : ByteArray) : St :=
-  let p (n : Nat) (len : Nat) : ByteArray := ⟨#[n.toUInt8, 0, 1, 1] ++ Array.replicate (len - 4) 0⟩
-  { alg, data, param := if alg == "blake2b" then p 64 64 else if alg == "blake2s" then p 32 32 else ByteArray.empty }
-
 structure Mac where
   alg : String
-  key : ByteArray
-  data : ByteArray
+  mac : Hash.Mac
   deriving Inhabited
-
-def blockOf (alg : String) : Nat := match algs.lookup alg with | some (_, b) => b | none => if alg == "blake2b" then 128 else 64
-/-- Key of an HMAC, cut and padded to the block size. -/
-def macKey (alg : String) (key : ByteArray) : ByteArray :=
-  let k := if key.size > blockOf alg then (fresh alg key).digest else key
-  k ++ ⟨Array.replicate (blockOf alg - k.size) 0⟩
-def hmacK (alg : String) (k data : ByteArray) : ByteArray :=
-  let x (c : UInt8) : ByteArray := ⟨k.data.map (· ^^^ c)⟩
-  (fresh alg (x 0x5C ++ (fresh alg (x 0x36 ++ data)).digest)).digest
-def Mac.digest (m : Mac) : ByteArray := hmacK m.alg (macKey m.alg m.key) m.data
-
-def pbkdf2 (alg : String) (pw salt : ByteArray) (rounds len : Nat) : ByteArray := Id.run do
-  let k := macKey alg pw
-  let mut out := ByteArray.empty
-  let mut i := 1
-  while out.size < len do
-    let mut u := hmacK alg k (salt ++ writeNat i 4 true)
-    let mut t := u
-    for _ in [1:rounds] do
-      u := hmacK alg k u
-      t := ⟨t.data.zipWith (· ^^^ ·) u.data⟩
-    out := out ++ t
-    i := i + 1
-  return out.extract 0 len
 
 /-- `digestmod` argument: a name, or a constructor of this module. -/
 def modName (v : Value) : M String := do
@@ -221,13 +187,13 @@ initialize do
   let mc (v : Value) : M (Cell Mac) := payload Mac v
   regS hmacT "update" "msg" fun v a => do
     let b ← input a[0]!
-    (← mc v).modify fun m => { m with data := m.data ++ b }
+    (← mc v).modify fun m => { m with mac := m.mac.update b }
     return .none
-  regS hmacT "digest" "" fun v _ => return .bytes (← (← mc v).get).digest
-  regS hmacT "hexdigest" "" fun v _ => return .str (hexStr (← (← mc v).get).digest)
+  regS hmacT "digest" "" fun v _ => return .bytes (← (← mc v).get).mac.digest
+  regS hmacT "hexdigest" "" fun v _ => return .str (hexStr (← (← mc v).get).mac.digest)
   regS hmacT "copy" "" fun v _ => do mkInst hmacT (← (← mc v).get)
-  regGet hmacT "digest_size" fun v => return .int (← (← mc v).get).digest.size
-  regGet hmacT "block_size" fun v => return .int (blockOf (← (← mc v).get).alg)
+  regGet hmacT "digest_size" fun v => return .int (← (← mc v).get).mac.outer.size
+  regGet hmacT "block_size" fun v => return .int ((← (← mc v).get).mac.outer.block)
   regGet hmacT "name" fun v => return .str ("hmac-" ++ (← (← mc v).get).alg)
   reg hmacT "__repr__" fun a _ => return .str s!"<{(← (← mc a[0]!).get).alg} HMAC object @ {addrText a[0]!}>"
   let names := algs.map (·.1) ++ ["blake2b", "blake2s"]
@@ -251,11 +217,12 @@ initialize do
       let key ← bytesArg a[0]!
       if a[2]! matches .unbound | .none then typeError "Missing required parameter 'digestmod'."
       let alg ← modName a[2]!
-      mkInst hmacT ({ alg, key, data := ← if a[1]! matches .unbound | .none then pure ByteArray.empty else input a[1]! } : Mac),
+      let text ← if a[1]! matches .unbound | .none then pure ByteArray.empty else input a[1]!
+      mkInst hmacT ({ alg, mac := (Hash.Mac.init (fresh alg).ctx key).update text } : Mac),
     ← fnS "_hashlib" "hmac_digest" "key, msg, digest" fun a => do
       let alg ← modName a[2]!
       let key ← bytesArg a[0]!
-      return .bytes (hmacK alg (macKey alg key) (← bytesArg a[1]!)),
+      return .bytes ((Hash.Mac.init (fresh alg).ctx key).update (← bytesArg a[1]!)).digest,
     ← fnS "_hashlib" "pbkdf2_hmac" "hash_name, password, salt, iterations, dklen=None" fun a => do
       let .str n := a[0]!.prim | typeError s!"pbkdf2_hmac() argument 'hash_name' must be str, not {← typeName a[0]!}"
       let some alg := algOf n | valueError s!"unsupported hash type {n}"
@@ -264,10 +231,10 @@ initialize do
       let it ← index a[3]!
       if it < 1 then valueError "iteration value must be greater than 0."
       if it > 0x7FFFFFFF then raise "OverflowError" "iteration value is too great."
-      let len ← if a[4]! matches .unbound | .none then pure ((fresh alg ByteArray.empty).digest.size : Int) else index a[4]!
+      let len ← if a[4]! matches .unbound | .none then pure ((fresh alg).ctx.size : Int) else index a[4]!
       if len < 1 then valueError "key length must be greater than 0."
       if len > 0x7FFFFFFF then raise "OverflowError" "key length is too great."
-      return .bytes (pbkdf2 alg pw salt it.toNat len.toNat),
+      return .bytes (Hash.pbkdf2 (fresh alg).ctx pw salt it.toNat len.toNat),
     ← fnS "_hashlib" "scrypt" "password, *, salt=None, n=None, r=None, p=None, maxmem=0, dklen=64" fun a => do
       let pw ← bytesArg a[0]!
       if a[1]! matches .unbound | .none then typeError "salt is required"
@@ -282,9 +249,9 @@ initialize do
       if dk < 1 || dk > 0x7FFFFFFF then valueError "dklen must be greater than 0 and smaller than 2147483647"
       let limit := if mm == 0 then 0x2000000 else mm.toNat
       if r == 0 || p == 0 || r * p ≥ 2 ^ 30 || 128 * r * p + 32 * r * (n + 2) * 4 > limit then valueError "Invalid parameter combination for n, r, p, maxmem."
-      let b := pbkdf2 "sha256" pw salt 1 (128 * r * p)
+      let b := Hash.pbkdf2 (fresh "sha256").ctx pw salt 1 (128 * r * p)
       let mixed := (List.range p).foldl (fun o i => o ++ Hash.roMix (b.extract (128 * r * i) (128 * r * (i + 1))) n r) ByteArray.empty
-      return .bytes (pbkdf2 "sha256" pw mixed 1 dk.toNat),
+      return .bytes (Hash.pbkdf2 (fresh "sha256").ctx pw mixed 1 dk.toNat),
     ← fnS "_hashlib" "compare_digest" "a, b, /" fun a => do
       call (← getattr (← importModule "_operator") "_compare_digest") a]
 
