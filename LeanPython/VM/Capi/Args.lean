@@ -361,7 +361,7 @@ partial def convSimple (s : Parse) (p : USize) : M (Option String) := do
       fillInfo q p (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))
       return none
     if Ffi.int32 (toI (← bufferCall "PyObject_GetBuffer" p q flags)) != 0 then
-      discard <| getErr
+      if let some e ← getErr then if flags == 0 then throw e
       return ← err what
     if Ffi.int32 (toI (← bufferCall "PyBuffer_IsContiguous" q 67)) == 0 then
       discard <| bufferCall "PyBuffer_Release" q
