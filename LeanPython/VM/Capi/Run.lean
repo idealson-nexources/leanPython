@@ -25,6 +25,7 @@ vastub2 PySys_FormatStdout, 8, rsi, PyLean_VaFormatStdout\\n\
 vastub2 PySys_FormatStderr, 8, rsi, PyLean_VaFormatStderr\\n\
 vastub2 PySys_Audit, 16, rdx, PyLean_VaAudit\\n\
 vastub2 PyOS_snprintf, 24, rcx, PyOS_vsnprintf\\n\
+vastub2 _Py_FatalErrorFormat, 16, rdx, PyLean_VaFatalErrorFormat\\n\
 .purgem vastub2\\n.endif\\n.popsection\\n\"); lean_box(0); })"]
 private opaque variadicPrim2 (u : Unit) : BaseIO Unit
 @[noinline] private def defineVariadic2 : BaseIO Unit := variadicPrim2 ()
@@ -356,6 +357,11 @@ private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 
 @[export Py_InitializeEx] def pyInitializeEx (_n : UInt32) : BaseIO Unit := return ()
 -- one interpreter only: this is how the creation of another fails
 @[export Py_NewInterpreter] def newInterpreter : BaseIO USize := return 0
+@[export PyLean_Py_FatalErrorFunc] def fatalErrorFunc (f msg : USize) : BaseIO Unit := do fatal (← cstr f) (← cstr msg)
+@[export Py_FatalError] def fatalError (msg : USize) : BaseIO Unit := do
+  discard <| (IO.eprint s!"Fatal Python error: {← cstr msg}\n").toBaseIO
+  discard <| Ffi.c? "abort" #[]
+@[export PyLean_VaFatalErrorFormat] def vaFatalErrorFormat (f fmt va : USize) : BaseIO Unit := do fatal (← cstr f) (← cFormat fmt va)
 /-- `PyStatus` is written at the address given first. -/
 @[export Py_NewInterpreterFromConfig] def newInterpreterFrom (st t _config : USize) : BaseIO USize := do
   poke t 0
@@ -455,6 +461,6 @@ private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
 @[export PyUnicodeDecodeError_SetReason] def decodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 @[export PyUnicodeTranslateError_SetReason] def translateErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 
-underscored runNames "_PySys_GetAttr _PySys_GetSizeOf _Py_IsCoreInitialized _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
+underscored runNames "_Py_FatalErrorFunc _PySys_GetAttr _PySys_GetSizeOf _Py_IsCoreInitialized _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
 
 end LeanPython.VM.Capi

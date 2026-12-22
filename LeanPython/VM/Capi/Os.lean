@@ -275,6 +275,19 @@ def isCVar (p : USize) : M Value := do
   return r
 @[export PyLean_PyTime_GetMonotonicClock] def timeMonotonic : BaseIO USize := return (← IO.monoNanosNow).toUSize
 @[export PyLean_PyTime_GetPerfCounter] def timePerf : BaseIO USize := timeMonotonic
+@[extern c inline "((size_t)(#1 ? \"clock_gettime(CLOCK_MONOTONIC)\" : \"clock_gettime(CLOCK_REALTIME)\"))"] private opaque clockName (mono : UInt32) : BaseIO USize
+-- `_Py_clock_info_t`: implementation, monotonic, adjustable, resolution
+private def clockInfo (t out info : USize) (mono adjustable : UInt32) : BaseIO USize := do
+  poke out t
+  if info != 0 then
+    poke info (← clockName mono)
+    poke32 (info + 8) mono
+    poke32 (info + 12) adjustable
+    pokeF (info + 16) 1e-9
+  return 0
+@[export PyLean_PyTime_GetMonotonicClockWithInfo] def monotonicInfo (t info : USize) : BaseIO USize := do clockInfo (← timeMonotonic) t info 1 0
+@[export PyLean_PyTime_GetPerfCounterWithInfo] def perfInfo (t info : USize) : BaseIO USize := do clockInfo (← timeMonotonic) t info 1 0
+@[export PyLean_PyTime_GetSystemClockWithInfo] def systemInfo (t info : USize) : BaseIO USize := do clockInfo (← timeSystem) t info 0 1
 @[export PyLean_PyTime_AsSecondsDouble] def timeAsDouble (t : USize) : BaseIO Float := return Float.ofInt (Ffi.toI t) / 1e9
 @[export PyLean_PyTime_FromSeconds] def timeFromSeconds (n : UInt32) : BaseIO USize := return Ffi.usz (n.toInt32.toInt * 1000000000)
 @[export PyLean_PyTime_FromNanoseconds] def timeFromNs (n : USize) : BaseIO USize := return n
@@ -305,6 +318,6 @@ def divRound (t k : Int) (round : UInt32) : Int :=
   return 0
 @[export PyLean_PyOS_URandomNonblock] def osUrandomNb (p n : USize) : BaseIO USize := osUrandom p n
 
-underscored osNames "_PyLong_FileDescriptor_Converter _Py_fopen_obj _PyOS_IsMainThread _Py_HashPointerRaw _Py_HashPointer _Py_HashBytes _PyTime_GetSystemClock _PyTime_GetMonotonicClock _PyTime_GetPerfCounter _PyTime_AsSecondsDouble _PyTime_FromSeconds _PyTime_FromNanoseconds _PyTime_AsNanoseconds _PyTime_AsNanosecondsObject _PyLong_FromTime_t _PyTime_AsMilliseconds _PyTime_AsMicroseconds _PyDeadline_Init _PyDeadline_Get _PyOS_URandom _PyOS_URandomNonblock"
+underscored osNames "_PyLong_FileDescriptor_Converter _Py_fopen_obj _PyOS_IsMainThread _Py_HashPointerRaw _Py_HashPointer _Py_HashBytes _PyTime_GetSystemClock _PyTime_GetMonotonicClock _PyTime_GetPerfCounter _PyTime_GetMonotonicClockWithInfo _PyTime_GetPerfCounterWithInfo _PyTime_GetSystemClockWithInfo _PyTime_AsSecondsDouble _PyTime_FromSeconds _PyTime_FromNanoseconds _PyTime_AsNanoseconds _PyTime_AsNanosecondsObject _PyLong_FromTime_t _PyTime_AsMilliseconds _PyTime_AsMicroseconds _PyDeadline_Init _PyDeadline_Get _PyOS_URandom _PyOS_URandomNonblock"
 
 end LeanPython.VM.Capi

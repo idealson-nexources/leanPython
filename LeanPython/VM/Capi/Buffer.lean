@@ -24,6 +24,12 @@ structure Pin where
   count : Nat
 initialize pins : Cell (Std.HashMap USize Pin) ← mkCell {}
 
+/-- Tell the node of a bytearray that has a mirror who looks after the place of its bytes. -/
+private def mark (r : U) (w : USize) : BaseIO Unit := do
+  let p ← mirrorGet (← keyOf (.bytearray r))
+  if p != 0 then
+    let n ← nodeOf p
+    if n != 0 then if (← peek (n + 64)) == 2 then poke (n + 48) w
 /-- Address of the bytes of a cell, which stay there until as many `unpinCell`. Their number must not change meanwhile (`exportOf`). -/
 def pinCell (r : U) : BaseIO USize := do
   match (← pins.get)[r.raw]? with
@@ -32,16 +38,18 @@ def pinCell (r : U) : BaseIO USize := do
     dataAt p.bytes
   | none =>
     -- a copy of our own: the bytes may be shared with a value that must not change
-    (r.ref ByteArray).modify fun b => b.push 0 |>.extract 0 b.size
+    (r.ref ByteArray).modify roomy
     let b ← (r.ref ByteArray).get
     pins.modify (·.insert r.raw { cell := r, bytes := b, count := 1 })
     pinned.set true
+    mark r 1
     dataAt b
 def unpinCell (r : U) : BaseIO Unit := do
   let some p := (← pins.get)[r.raw]? | return
   if p.count > 1 then pins.modify (·.insert r.raw { p with count := p.count - 1 })
   else
     pins.modify (·.erase r.raw)
+    mark r 0
     if (← pins.get).isEmpty then pinned.set false
 initialize pinSync.set do
   for (_, p) in ← pins.get do
@@ -50,6 +58,7 @@ initialize pinSync.set do
     if old != new && b.size == p.bytes.size then
       memcpy old new b.usize
       (p.cell.ref ByteArray).set p.bytes
+    mark p.cell 1
 
 -- ============================================================
 -- Buffers of Lean, given to C

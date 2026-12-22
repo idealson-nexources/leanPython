@@ -127,7 +127,7 @@ def acquire (t : USize) : BaseIO Unit := do
   setState t
   syncOut
 
-@[noinline] private def fatal (f msg : String) : BaseIO Unit := do
+@[noinline] def fatal (f msg : String) : BaseIO Unit := do
   discard <| (IO.eprint s!"Fatal Python error: {f}: {msg}\n").toBaseIO
   discard <| Ffi.c? "abort" #[]
 private def needState (t : USize) (f : String) : BaseIO Unit := do
@@ -254,7 +254,7 @@ initialize interpDict : Cell USize ← mkCell 0
   | none => raise "RuntimeError" "interpreter has no __main__ module"
 /-- `Py_RTFLAGS_...` that the main interpreter has. -/
 @[export PyLean_PyInterpreterState_HasFeature] def interpHasFeature (_i f : USize) : BaseIO UInt32 :=
-  return if f != 0 && (((1 : USize) <<< 5 ||| 1 <<< 10 ||| 1 <<< 11 ||| 1 <<< 15 ||| 1 <<< 16) &&& f) == f then 1 else 0
+  return if f != 0 && ((0x18C20 : USize) &&& f) == f then 1 else 0
 
 -- ============================================================
 -- Exceptions sent to a thread, calls asked for by C

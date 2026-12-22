@@ -60,7 +60,7 @@ def cstr (p : USize) : BaseIO String := do
   if p == 0 then return ""
   return Ffi.fsDecode (← getBytes p (← strlen p))
 
-@[extern c inline "((int64_t)(int32_t)#1 < 0)"] private opaque neg32 (n : USize) : Bool
+@[extern c inline "((int64_t)(int32_t)#1 < 0)"] opaque neg32 (n : USize) : Bool
 
 -- ============================================================
 -- Lean objects held by C memory, as words
@@ -250,7 +250,7 @@ def extraOf (p : USize) : BaseIO (Cell Extra) := do
 def keepMem (p mem : USize) : BaseIO Unit := do (← extraOf p).modify fun e => { e with mem := e.mem.push mem }
 
 -- Lists (and the sizes of dicts and sets) that both sides read: a chain of nodes
--- [next, previous, object, Array last seen, copy of ob_item, its size, room of the copy (for a dict or a set: offset of its size), cell of the value, kind],
+-- [next, previous, object, Array last seen, copy of ob_item, its size, room of the copy (for a dict or a set: offset of its size; for a bytearray: 1 while `pinSync` looks after its place), cell of the value, kind],
 -- the kind being 0 for a list, 1 for a dict or a set, 2 for a bytearray.
 /-- First node from `n` on whose list C has changed, or 0. -/
 @[extern c inline "({ size_t* n_ = (size_t*)#1; for (; n_; n_ = (size_t*)n_[0]) if (n_[8] == 0) { size_t* p_ = (size_t*)n_[2]; \
@@ -263,7 +263,7 @@ private opaque walkInPrim (n : USize) : BaseIO USize
   if (lean_is_scalar(v_)) continue; \
   if (n_[8] == 0) { if ((size_t)v_ != n_[3]) break; } \
   else if (n_[8] == 1) { lean_object* k_ = lean_ctor_get(v_, 2); *(size_t*)((char*)p_ + n_[6]) = lean_unbox(k_); } \
-  else { if (!lean_is_exclusive(v_) || lean_to_sarray(v_)->m_capacity <= lean_sarray_size(v_)) break; lean_sarray_cptr(v_)[lean_sarray_size(v_)] = 0; p_[2] = lean_sarray_size(v_); p_[3] = lean_to_sarray(v_)->m_capacity; p_[4] = p_[5] = (size_t)lean_sarray_cptr(v_); } } (size_t)n_; })"]
+  else { if (!n_[6]) { if (!lean_is_exclusive(v_) || lean_to_sarray(v_)->m_capacity <= lean_sarray_size(v_)) break; lean_sarray_cptr(v_)[lean_sarray_size(v_)] = 0; } p_[2] = lean_sarray_size(v_); p_[3] = lean_to_sarray(v_)->m_capacity; p_[4] = p_[5] = (size_t)lean_sarray_cptr(v_); } } (size_t)n_; })"]
 private opaque walkOutPrim (n : USize) : BaseIO USize
 @[extern c inline "({ size_t n_ = lean_sarray_size(#1); lean_object* b_ = lean_alloc_sarray(1, n_, n_ + n_ / 8 + 8); __builtin_memcpy(lean_sarray_cptr(b_), lean_sarray_cptr(#1), n_); b_; })"]
 private opaque roomyPrim (b : @& ByteArray) : ByteArray
@@ -756,6 +756,10 @@ partial def native (p ty fl : USize) : M Value := do
       else match (← fromC d).prim with
         | .dict u => pure u
         | _ => raise "SystemError" "the __dict__ of an object is not a dict"
+    else if (← peek (ty + Off.ty.tp_weaklistoffset)) != 0 then do
+      -- weak references know the object by them
+      let w ← peek (extraAt p)
+      if w != 0 then getU w else newAttrs
     else newAttrs
   incRef p
   return .obj c attrs (.owned (← mkRef p attrs) pay)
@@ -823,6 +827,7 @@ where
       go (← walkIn next)
 /-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
 partial def syncOut : BaseIO Unit := do
+  if ← pinned.get then (← pinSync.get)
   go (← walkOut (← syncHead.get))
   handledOut
   let late ← lateRefs.get

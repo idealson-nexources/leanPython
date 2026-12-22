@@ -1,4 +1,5 @@
 /- C API: `datetime.h`, the capsule `datetime.datetime_CAPI`. -/
+import LeanPython.VM.Capi.Abstract
 import LeanPython.VM.Capi.Capsule
 import LeanPython.VM.Lib.Datetime
 set_option autoImplicit false
@@ -30,7 +31,7 @@ def timeMake (h mi s us : UInt32) (tz : USize) (fold : UInt32) (ty : USize) : M 
   if !(← isA o deltaT) then badCall
   newZone o (← if name == 0 then pure none else match (← fromC name).prim with | .str s => pure (some s) | _ => badCall)
 @[export PyLean_datetime_stamp] def datetimeStamp (cls args kw : USize) : BaseIO USize := obj do
-  let k ← if kw == 0 then pure #[] else kwOf (← fromC kw)
+  let k ← kwDict kw
   callKw (← getattr (← fromC cls) "fromtimestamp") (← toArr (← fromC args)) k
 @[export PyLean_date_stamp] def dateStamp (cls args : USize) : BaseIO USize := obj do
   call (← getattr (← fromC cls) "fromtimestamp") (← toArr (← fromC args))

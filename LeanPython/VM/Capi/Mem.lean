@@ -37,6 +37,20 @@ private def tooBig (n : USize) : Bool := n > 0x7fffffffffffffff
 @[extern c inline "((size_t)\"malloc\")"] private opaque mallocName (u : UInt8) : BaseIO USize
 @[export PyLean_PyMem_GetCurrentAllocatorName] def allocatorName : BaseIO USize := mallocName 0
 
+-- The functions in use, with the argument that they ignore. They cannot be replaced: there is no `PyMem_SetAllocator`.
+@[export PyLean_ctx_malloc] def ctxMalloc (_c n : USize) : BaseIO USize := rawMalloc n
+@[export PyLean_ctx_calloc] def ctxCalloc (_c n size : USize) : BaseIO USize := rawCalloc n size
+@[export PyLean_ctx_realloc] def ctxRealloc (_c p n : USize) : BaseIO USize := rawRealloc p n
+@[export PyLean_ctx_free] def ctxFree (_c p : USize) : BaseIO Unit := cfree p
+@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); size_t r_ = (size_t)mmap(0, #1, 3, 0x22, -1, 0); r_ == (size_t)-1 ? 0 : r_; })"] private opaque mapPrim (n : USize) : BaseIO USize
+@[extern c inline "({ extern int munmap(void*, size_t); munmap((void*)#1, #2); lean_box(0); })"] private opaque unmapPrim (p n : USize) : BaseIO Unit
+@[export PyLean_arena_alloc] def arenaAlloc (_c n : USize) : BaseIO USize := mapPrim n
+@[export PyLean_arena_free] def arenaFree (_c p n : USize) : BaseIO Unit := unmapPrim p n
+@[export PyObject_GetArenaAllocator] def getArenaAllocator (out : USize) : BaseIO Unit := do
+  poke out 0
+  poke (out + 8) (← symAddr "PyLean_arena_alloc")
+  poke (out + 16) (← symAddr "PyLean_arena_free")
+
 -- `tracemalloc.h`: nothing is traced
 @[export PyTraceMalloc_Track] def traceTrack (_domain : UInt32) (_p _n : USize) : BaseIO UInt32 := return (0 - 2)
 @[export PyTraceMalloc_Untrack] def traceUntrack (_domain : UInt32) (_p : USize) : BaseIO UInt32 := return (0 - 2)
@@ -118,6 +132,15 @@ def noMemory : BaseIO USize := leaf 0 do throw (← mkExc (excT "MemoryError") #
 def varSizeOf (ty n : USize) : BaseIO USize := do
   let n := if n.toNat ≥ 2 ^ 63 then 0 - n else n
   return ((← peek (ty + Off.ty.tp_basicsize)) + n * (← peek (ty + Off.ty.tp_itemsize)) + 7) &&& (0 - 8)
+@[export PyLean_ctx_omalloc] def ctxObjMalloc (_c n : USize) : BaseIO USize := objMalloc n
+@[export PyLean_ctx_ocalloc] def ctxObjCalloc (_c n size : USize) : BaseIO USize := objCalloc n size
+@[export PyLean_ctx_orealloc] def ctxObjRealloc (_c p n : USize) : BaseIO USize := objRealloc p n
+@[export PyLean_ctx_ofree] def ctxObjFree (_c p : USize) : BaseIO Unit := objFree p
+/-- Domains: 0 raw, 1 memory, 2 objects. -/
+@[export PyMem_GetAllocator] def getAllocator (domain : UInt32) (out : USize) : BaseIO Unit := do
+  let k := if domain == 2 then "o" else ""
+  poke out 0
+  for (n, i) in [("malloc", 1), ("calloc", 2), ("realloc", 3), ("free", 4)] do poke (out + 8 * i) (← symAddr s!"PyLean_ctx_{k}{n}")
 @[export PyLean_PyObject_New] def objNew (ty : USize) : BaseIO USize := do objInit (← objMalloc (← peek (ty + Off.ty.tp_basicsize))) ty
 @[export PyLean_PyObject_NewVar] def objNewVar (ty n : USize) : BaseIO USize := do objInitVar (← objMalloc (← varSizeOf ty n)) ty n
 @[export PyLean_PyObject_GC_New] def gcNew (ty : USize) : BaseIO USize := do objInit (← leanGcAlloc (← peek (ty + Off.ty.tp_basicsize))) ty

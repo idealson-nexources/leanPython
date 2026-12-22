@@ -33,7 +33,7 @@ private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
   else if word != 0 then for o in ownedFields fl (← getV word) do each (p + o) 1
   -- items lent
   let e ← peek (extraAt p)
-  if e != 0 then for (_, q) in (← ((← getU e).ref Extra).get).lent do if !neg32 (← peek q) then pushWord out q
+  if e != 0 then for (_, q) in (← ((← getU e).ref Extra).get).lent.toArray do if !neg32 (← peek q) then pushWord out q
 /-- Lean objects that a node owns. -/
 private def leanRefs (p fl out : USize) : BaseIO Unit := do
   let own (w : USize) : BaseIO Unit := do if w != 0 && w &&& 1 == 0 then pushWord out w
@@ -44,7 +44,8 @@ private def leanRefs (p fl out : USize) : BaseIO Unit := do
       if n != 0 then own (← peek (n + 24))
   else
     own (← peek (wordAt p))
-    if fl &&& fAttrs != 0 then own (← peek (extraAt p))
+    let ty ← tyOf p
+    if fl &&& fAttrs != 0 || ((← peek (ty + Off.ty.tp_dictoffset)) == 0 && (← peek (ty + Off.ty.tp_weaklistoffset)) != 0) then own (← peek (extraAt p))
 
 /-- See `Gc.CWorld.graph`. -/
 partial def graphOf (held : Array USize) : BaseIO USize := do
