@@ -1,0 +1,56 @@
+"""Run one file of CPython's own test suite: run.py name [test ...]. Ends with a line RESULT or nothing if it crashed."""
+import importlib
+import os
+import signal
+import sys
+import time
+import unittest
+
+# our replacements of these packages do not cover what the suite wants of them
+sys.modules["hypothesis"] = sys.modules["numpy"] = None
+from test import support
+
+name = sys.argv[1]
+start = time.time()
+sys.stdout.reconfigure(errors="backslashreplace")
+support.verbose = 0
+support.use_resources = ["cpu", "subprocess", "urlfetch"]
+module = importlib.import_module("test." + name)
+loader = unittest.defaultTestLoader
+suite = loader.loadTestsFromNames(sys.argv[2:], module) if len(sys.argv) > 2 else loader.loadTestsFromModule(module)
+# seconds for one test, 0 for no limit: these files use the alarm themselves or wait on purpose
+limit = int(os.environ.get("LIMIT", "20"))
+if name.split(".")[0] in ("test_signal", "test_selectors", "test_asyncio", "test_file_eintr", "test_socket", "test_threading",
+                          "test_subprocess", "test_select", "test_poll", "test_epoll"):
+    limit = 0
+
+
+class TooSlow(BaseException):
+    pass
+
+
+def on_alarm(number, frame):
+    if frame is None or not frame.f_code.co_filename.endswith(
+            ("unittest/case.py", "contextlib.py", "unittest/result.py", "unittest/runner.py", "unittest/suite.py")):
+        raise TooSlow("test too slow")
+
+
+class Result(unittest.TextTestResult):
+    def startTest(self, test):
+        super().startTest(test)
+        if limit:
+            signal.signal(signal.SIGALRM, on_alarm)
+            signal.setitimer(signal.ITIMER_REAL, limit)
+
+    def stopTest(self, test):
+        if limit:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+        super().stopTest(test)
+
+
+r = unittest.TextTestRunner(verbosity=0, stream=sys.stdout, resultclass=Result).run(suite)
+sys.stdout.flush()
+print("RESULT", name, "run", r.testsRun, "fail", len(r.failures), "err", len(r.errors), "skip", len(r.skipped),
+      f"{time.time() - start:.1f}", flush=True)
+# threads left by a failed test must not keep the process
+os._exit(bool(r.failures or r.errors))

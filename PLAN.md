@@ -1,8 +1,8 @@
 # LeanPython: Python Interpreter in Lean4
 
 > **Status.** All phases below are implemented, on an engine that differs from the one this plan
-> describes: `LeanPython/VM/` (AST compiled to an IR, then evaluated) with a library written mostly in
-> Python (`PythonLib/src/`). See `CLAUDE.md` for the current structure and `README.md` for the known
+> describes: `LeanPython/VM/` (AST compiled to an IR, then evaluated) with CPython's own
+> Python library (`PythonLib/cpython/`) over modules written in Lean (`LeanPython/VM/Lib/`). See `CLAUDE.md` for the current structure and `README.md` for the known
 > limitations. The rest of this document is kept for its analysis of leanSpec and its history.
 
 ## Vision

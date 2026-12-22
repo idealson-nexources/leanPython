@@ -10,19 +10,17 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 
 **Language**: all of Python 3.12's syntax, including generators and coroutines, `match`, decorators, `async`/`await`, exception groups (`except*`), type parameters (`def f[T]`, `type X = ...`), metaclasses and descriptors, `exec`/`eval`, tracebacks, and an interactive session.
 
-**Standard library**: around eighty modules, among them `argparse`, `asyncio`, `collections`, `csv`, `dataclasses`, `datetime`, `decimal`, `difflib`, `enum`, `fractions`, `functools`, `gzip`, `hashlib`, `inspect`, `io`, `ipaddress`, `itertools`, `json`, `logging`, `pathlib`, `pprint`, `random`, `re`, `sqlite3`, `statistics`, `struct`, `subprocess`, `tempfile`, `threading`, `traceback`, `typing`, `unittest`, `urllib.parse`, `uuid`, `zlib`.
+**Standard library**: the pure Python modules of CPython 3.12.16, unmodified, over modules written in Lean for what CPython writes in C (`_io`, `_datetime`, `_decimal`, `_pickle`, `_sre`, `_socket`, `zlib`, …). `ssl`, `sqlite3`, `ctypes`, `curses`, `readline`, `dbm` and `uuid` use the system's libraries, loaded at run time as CPython does; without the library the module is absent.
 
 **Third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. Installed packages (`site-packages`) are not searched.
 
 ### Known limitations
 
-- No sockets: network calls fail, except between an `httpx` client and an `aiohttp` server of the same program. No TLS.
-- `threading` runs each thread to completion on `start()`; there is no parallelism, and a wait that would need another thread to make progress raises `RuntimeError`.
-- `sqlite3` reads and writes real SQLite files but understands a subset of SQL (single table statements, no joins, no locking); the rest raises `NotSupportedError`.
+- Programs run on an evaluator over a tree, not on CPython's bytecode: what inspects bytecode is limited.
+- Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
+- No extension modules compiled for CPython: `ctypes` works, `ctypes.pythonapi` does not offer CPython's C interface.
+- Small integers and strings compare by value with `is`.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
-- `zlib` streams are processed as a whole, and compressed output differs from the C library's (it decompresses to the same data).
-- No C extensions, no `pickle`; tracebacks do not underline the failing expression.
-- Memory is reference counted without a cycle collector: cyclic garbage stays allocated.
 
 ## Getting started
 
@@ -35,7 +33,7 @@ curl https://elan.lean-lang.org/elan-init.sh -sSf | sh
 Clone and build:
 
 ```bash
-git clone --recurse-submodules https://github.com/zksecurity/leanPython.git
+git clone --recurse-submodules https://github.com/idealson-nexources/leanPython.git
 cd leanPython
 lake build
 ```
@@ -62,6 +60,7 @@ Run the tests:
 ```bash
 lake test                    # Lean unit tests (#eval/#guard assertions)
 ./test_conformance.sh        # programs whose output must equal the one recorded from CPython 3.12
+./test_cpython.sh test_dict  # CPython's own tests, all of them without a name
 ./test_leanspec.sh           # E2E integration tests (19 tiers against real leanSpec files)
 ./test_leanspec_imports.sh   # leanSpec module import coverage (PASS/XFAIL/FAIL)
 ```
@@ -70,15 +69,16 @@ lake test                    # Lean unit tests (#eval/#guard assertions)
 
 ```
 LeanPython/
-  Lexer/           -- Tokenizer (Python 3.12 tokens, INDENT/DEDENT)
-  AST/             -- Python AST node types (mutual inductives)
-  Parser/          -- PEG parser producing AST
-  VM/              -- Compiler from AST to a small IR, evaluator, object model, native modules
+  VM/              -- Tokenizer, parser, compiler to a small IR, evaluator, object model
+  VM/Lib/          -- The modules CPython writes in C
   Interpreter/     -- Entry points
-PythonLib/src/     -- The library written in Python, embedded in the binary at build time
+  Lexer/, Parser/, AST/ -- First lexer and parser, kept for their tests
+PythonLib/cpython/ -- The pure Python part of CPython's library, embedded in the binary at build time
+PythonLib/src/     -- Replacements of third-party packages, in Python
 Main.lean          -- CLI entry point
 LeanPythonTest/    -- Lean test suite (lexer, parser, interpreter, stdlib)
 tests/conformance/ -- Python programs with the output of CPython 3.12
+tests/cpython/     -- Runner for CPython's test suite
 ```
 
 See `CLAUDE.md` for the full file listing and `PLAN.md` for the development plan.
@@ -94,7 +94,8 @@ An earlier version of this page claimed a 6x advantage over CPython. That compar
 - Source is parsed to an AST, resolved and compiled to an intermediate form (`VM/Code.lean`, `VM/Compile.lean`), which `VM/Eval.lean` walks. Generators and coroutines are explicit continuations, so they need no threads.
 - Python objects are Lean values; mutable ones live behind reference cells (`Cell`, in `VM/Value.lean`) that allow in-place updates.
 - Integers are Lean's arbitrary-precision `Int`.
-- Whatever does not need speed or system access is written in Python, in `PythonLib/src`. Set `LEANPYTHON_LIB=$PWD/PythonLib/src` to try changes there without rebuilding.
+- Memory is reference counted, with a collector for cycles.
+- Set `LEANPYTHON_LIB=$PWD/PythonLib/src:$PWD/PythonLib/cpython` to try changes to the Python library without rebuilding.
 
 ## Contributing
 
