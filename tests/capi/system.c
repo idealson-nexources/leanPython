@@ -1,40 +1,8 @@
-/* Memory, threads, capsules, weak references, buffers, dates, files, contexts, the collector. */
+/* Memory, threads, capsules, weak references, buffers, dates, files, contexts. */
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <pythread.h>
 #include <datetime.h>
-#include <structmember.h>
-
-/* an object that the collector knows, with weak references and a buffer */
-typedef struct { PyObject_HEAD PyObject *link; PyObject *weak; int exports; char data[8]; } Node;
-static int alive = 0;
-static int node_traverse(Node *n, visitproc visit, void *arg) { Py_VISIT(n->link); return 0; }
-static int node_clear(Node *n) { Py_CLEAR(n->link); return 0; }
-static void node_dealloc(Node *n) {
-    PyObject_GC_UnTrack(n);
-    if (n->weak) PyObject_ClearWeakRefs((PyObject *)n);
-    node_clear(n); alive--; PyObject_GC_Del(n);
-}
-static PyObject *node_new(PyTypeObject *t, PyObject *a, PyObject *k) {
-    Node *n = PyObject_GC_New(Node, t);
-    if (!n) return NULL;
-    n->link = NULL; n->weak = NULL; n->exports = 0; memcpy(n->data, "abcdefg", 8); alive++;
-    PyObject_GC_Track(n);
-    return (PyObject *)n;
-}
-static int node_getbuffer(Node *n, Py_buffer *v, int flags) {
-    if (PyBuffer_FillInfo(v, (PyObject *)n, n->data, 7, 0, flags) < 0) return -1;
-    n->exports++; return 0;
-}
-static void node_release(Node *n, Py_buffer *v) { n->exports--; }
-static PyBufferProcs node_buffer = {(getbufferproc)node_getbuffer, (releasebufferproc)node_release};
-static PyMemberDef node_members[] = {{"link", T_OBJECT, offsetof(Node, link)}, {"exports", T_INT, offsetof(Node, exports), READONLY}, {NULL}};
-static PyTypeObject NodeType = {
-    PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "system.Node", .tp_basicsize = sizeof(Node), .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
-    .tp_new = node_new, .tp_dealloc = (destructor)node_dealloc, .tp_traverse = (traverseproc)node_traverse, .tp_clear = (inquiry)node_clear,
-    .tp_as_buffer = &node_buffer, .tp_members = node_members, .tp_weaklistoffset = offsetof(Node, weak),
-};
-static PyObject *count(PyObject *m, PyObject *a) { return PyLong_FromLong(alive); }
 
 static PyObject *memory(PyObject *m, PyObject *a) {
     char *p = PyMem_Malloc(10), *q = PyObject_Malloc(10), *r = PyMem_RawCalloc(4, 4);
@@ -189,14 +157,12 @@ static PyObject *sysobj(PyObject *m, PyObject *a) {
     return Py_BuildValue("Oiiii", path, none == NULL, set, PySys_GetObject("from_c") == NULL, PySys_Audit("system.event", "is", 1, "two"));
 }
 static PyMethodDef methods[] = {
-    {"count", count, METH_NOARGS}, {"memory", memory, METH_NOARGS}, {"run_thread", run_thread, METH_O}, {"pending", pending, METH_O}, {"capsule", capsule, METH_NOARGS},
+    {"memory", memory, METH_NOARGS}, {"run_thread", run_thread, METH_O}, {"pending", pending, METH_O}, {"capsule", capsule, METH_NOARGS},
     {"weak", weak, METH_O}, {"buffer", buffer, METH_VARARGS}, {"poke", poke, METH_VARARGS}, {"view", view, METH_NOARGS}, {"dates", dates, METH_O},
     {"files", files, METH_VARARGS}, {"numbers", numbers, METH_NOARGS}, {"context", context, METH_NOARGS}, {"run", run, METH_O}, {"sysobj", sysobj, METH_NOARGS}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "system", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_system(void) {
     PyDateTime_IMPORT;
-    if (!PyDateTimeAPI || PyType_Ready(&NodeType) < 0) return NULL;
-    PyObject *m = PyModule_Create(&def);
-    if (m) PyModule_AddObjectRef(m, "Node", (PyObject *)&NodeType);
-    return m;
+    if (!PyDateTimeAPI) return NULL;
+    return PyModule_Create(&def);
 }

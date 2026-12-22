@@ -997,10 +997,27 @@ def newExc (c v : Value) : M Value := do
 @[inline] def int0 (act : M Unit) : BaseIO USize := api (0 - 1) do act; return 0
 def ofBool (b : Bool) : USize := if b then 1 else 0
 
+/-- Borrowed references that nothing keeps, with the state of their thread: valid until the call of C code that got them returns. -/
+initialize pool : Cell (Array (USize × USize)) ← mkCell #[]
+def borrow (v : Value) : BaseIO USize := do
+  let p ← toC v
+  let t ← tstate.get
+  pool.modify (·.push (t, p))
+  return p
+@[noinline] def poolDrop (n : Nat) : BaseIO Unit := do
+  let t ← tstate.get
+  let all ← pool.get
+  -- other threads may be in the middle of their calls
+  let old := all.extract n all.size
+  pool.set (all.extract 0 n ++ old.filter (·.1 != t))
+  for (u, p) in old do if u == t then decRef p
+
 /-- Call a C function that works on Python objects. -/
 def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := do
   syncOut
+  let n := (← pool.get).size
   let r ← callRaw f a b c d e g h i
+  if (← pool.get).size > n then poolDrop n
   syncIn
   return r
 /-- Value of the new reference that the C function `what` returned, or its exception. -/

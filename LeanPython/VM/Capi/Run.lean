@@ -35,7 +35,7 @@ initialize defineVariadic2
 def aside (act : M Unit) : BaseIO Unit := do
   let run : BaseIO Unit := do
     let old ← getErr
-    try act catch _ => pure ()
+    discard <| act.toBaseIO
     if let some e := old then setErr e
   discard <| api 0 do run; return 0
 
@@ -62,7 +62,7 @@ def nameTag (s : String) : UInt64 := s.hash ||| 1
 @[export PySys_SetObject] def sysSetObject (name v : USize) : BaseIO USize := int0 do
   let n ← cstr name
   unlend (← sysMirror) (nameTag n)
-  if v == 0 then modDict sysD (·.erase (.str n))
+  if v == 0 then modDict sysD (·.eraseStr n)
   else
     let x ← fromC v
     modDict sysD (·.setStr n x)
@@ -160,17 +160,6 @@ initialize cHooks : Cell (Array (USize × USize)) ← mkCell #[]
 -- Exceptions shown
 -- ============================================================
 
-@[export PyErr_DisplayException] def errDisplayException (p : USize) : BaseIO Unit := aside do
-  let f ← stdNow "stderr"
-  if !(f matches .none) then showExc (← fromC p) f
-@[export PyErr_Display] def errDisplay (_tp v tb : USize) : BaseIO Unit := aside do
-  let e ← fromC v
-  if tb != 0 then if let .exc x := e.prim then
-    if (← rdExc x).tb matches .none then
-      let t ← fromC tb
-      modExc x ({ · with tb := t })
-  let f ← stdNow "stderr"
-  if !(f matches .none) then showExc e f
 
 /-- Functions of `Py_AtExit`, called last first. -/
 initialize atExits : Cell (Array USize) ← mkCell #[]
@@ -222,10 +211,6 @@ def printExc (e : Value) (setLast : Bool) : M Unit := do
       showExc e2 (← stdNow "stderr")
       toStderr "\nOriginal exception was:\n"
       showExc e (← stdNow "stderr")
-@[export PyErr_PrintEx] def errPrintEx (setLast : UInt32) : BaseIO Unit := discard <| api 0 do
-  if let some e ← getErr then printExc e (setLast != 0)
-  return 0
-@[export PyErr_Print] def errPrint : BaseIO Unit := errPrintEx 1
 
 -- ============================================================
 -- Source text
@@ -238,7 +223,7 @@ def compileC (src : ByteArray) (file : Value) (start : UInt32) (flags : USize) (
     | _ => badCall
   let fl ← if flags == 0 then pure 0 else peek32 flags
   let version ← if flags == 0 then pure 12 else peek32 (flags + 4)
-  let text ← if fl &&& 0x900 != 0 then decodeB src "utf-8" "strict" else pure (.bytes src)
+  let text : Value ← if fl &&& 0x900 != 0 then .str <$> decodeB src "utf-8" "strict" else pure (Value.bytes src)
   let mut kw : Array (String × Value) := #[]
   if fl &&& 0x400 != 0 then kw := kw.push ("_feature_version", .int version.toNat)
   callKw (← getattr (.module builtinsD) "compile") #[text, file, .str mode, .int (fl &&& 0x1FE7600).toNat, .bool true, .int opt.toInt32.toInt] kw
@@ -291,7 +276,7 @@ def simple (src : M ByteArray) (file : String) (flags : USize) (setFile : Bool) 
     try discard <| runC (← compileC (← src) (.str file) 257 flags 0xFFFFFFFF) g g flags
     finally
       decRef g
-      if own then modDict d fun x => (x.erase (.str "__file__")).erase (.str "__cached__")
+      if own then modDict d fun x => (x.eraseStr "__file__").eraseStr "__cached__"
     return 0
   catch e =>
     printExc e true

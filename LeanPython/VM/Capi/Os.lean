@@ -122,7 +122,7 @@ private opaque strtodPrim (s endAt : USize) : BaseIO Float
       pure (if flags &&& 2 == 0 && r.endsWith ".0" then (r.dropEnd 2).toString else r)
     else do
       let neg := x.toBits >>> 63 == 1
-      let b := fmtFloatBody x.abs c prec.toNat (flags &&& 4 != 0)
+      let b := fmtFloatBody x.abs c.toLower prec.toNat (flags &&& 4 != 0)
       let b := if flags &&& 2 != 0 && !(b.any fun d => d == '.' || d == 'e' || d == 'E') then b ++ ".0" else b
       pure (if neg then "-" ++ b else b)
   let s := if "EFG".toList.contains c then s.toUpper else s
@@ -185,13 +185,6 @@ def wideDup (s : String) : BaseIO USize := do
   match ← (do (← Ffi.signalHook.get) : M Unit).toBaseIO with
   | .ok _ => return 0
   | .error e => if ← isExc e "KeyboardInterrupt" then return 1 else setErr e; return 0
-@[export PyErr_SetInterruptEx] def setInterruptEx (n : UInt32) : BaseIO UInt32 := do
-  let n := n.toInt32.toInt
-  if n < 1 || n > 64 then return 0xFFFFFFFF
-  match ← (do discard <| call (← getattr (← importModule "_thread") "interrupt_main") #[.int n] : M Unit).toBaseIO with
-  | .ok _ => return 0
-  | .error _ => return 0xFFFFFFFF
-@[export PyErr_SetInterrupt] def setInterrupt : BaseIO Unit := discard <| setInterruptEx 2
 @[export PyLean_PyOS_IsMainThread] def osIsMain : BaseIO UInt32 := return if ← Ffi.inMain.get then 1 else 0
 @[extern c inline "({ extern int sigaction(int, const void*, void*); size_t a_[19]; sigaction(#1, 0, a_) == 0 ? a_[0] : (size_t)-1; })"] private opaque getsig (n : UInt32) : BaseIO USize
 @[extern c inline "({ extern void* signal(int, void*); extern int siginterrupt(int, int); size_t r_ = (size_t)signal(#1, (void*)#2); if (r_ != (size_t)-1) siginterrupt(#1, 1); r_; })"]

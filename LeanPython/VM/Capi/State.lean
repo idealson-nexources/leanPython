@@ -26,6 +26,8 @@ def rawState : BaseIO USize := curSlot 0 0
 def setState (t : USize) : BaseIO Unit := do
   discard <| curSlot 1 t
   tstate.set t
+  -- the exception that is handled goes with the state
+  handledP.set (← if t == 0 then pure 0 else handledAt)
 
 @[extern c inline "({ extern void lean_initialize_thread(void); lean_initialize_thread(); lean_box(0); })"] private opaque leanThread : BaseIO Unit
 @[extern c inline "({ extern int pause(void); for (;;) pause(); lean_box(0); })"] private opaque stopHere : BaseIO Unit
@@ -327,9 +329,9 @@ initialize attendHook.modify fun old => do
 @[extern c inline "({ extern int sem_destroy(void*); extern void free(void*); if (#1) { sem_destroy((void*)#1); free((void*)#1); } lean_box(0); })"] private opaque semFree (p : USize) : BaseIO Unit
 @[extern c inline "({ extern int sem_post(void*); sem_post((void*)#1); lean_box(0); })"] private opaque semPost (p : USize) : BaseIO Unit
 /-- 0 not acquired, 1 acquired, 2 interrupted by a signal; the time is in microseconds, negative for no limit. -/
-@[extern c inline "({ extern int sem_wait(void*); extern int sem_trywait(void*); extern int sem_clockwait(void*, int, void*); extern int clock_gettime(int, void*); extern int* __errno_location(void); \
-  int64_t us_ = (int64_t)#2; int64_t ts_[2]; int e_; if (us_ > 0) { clock_gettime(1, ts_); ts_[0] += us_ / 1000000; ts_[1] += (us_ % 1000000) * 1000; if (ts_[1] >= 1000000000) { ts_[0]++; ts_[1] -= 1000000000; } } \
-  do { int r_ = us_ > 0 ? sem_clockwait((void*)#1, 1, ts_) : us_ == 0 ? sem_trywait((void*)#1) : sem_wait((void*)#1); e_ = r_ == 0 ? 0 : *__errno_location(); } while (e_ == 4 && !#3); \
+@[extern c inline "({ extern int sem_wait(void*); extern int sem_trywait(void*); extern int sem_timedwait(void*, void*); extern int clock_gettime(int, void*); extern int* __errno_location(void); \
+  int64_t us_ = (int64_t)#2; int64_t ts_[2]; int e_; if (us_ > 0) { clock_gettime(0, ts_); ts_[0] += us_ / 1000000; ts_[1] += (us_ % 1000000) * 1000; if (ts_[1] >= 1000000000) { ts_[0]++; ts_[1] -= 1000000000; } } \
+  do { int r_ = us_ > 0 ? sem_timedwait((void*)#1, ts_) : us_ == 0 ? sem_trywait((void*)#1) : sem_wait((void*)#1); e_ = r_ == 0 ? 0 : *__errno_location(); } while (e_ == 4 && !#3); \
   (uint32_t)(e_ == 0 ? 1 : e_ == 4 ? 2 : 0); })"]
 private opaque semWait (p : USize) (us : USize) (intr : UInt32) : BaseIO UInt32
 

@@ -321,6 +321,7 @@ def runProgram (p : Program) (cf : Config) : IO UInt32 := do
   -- modules are not always initialized by the thread that runs the program
   let me ← ident
   curThread.set me
+  holder.set me
   mainThread.set me
   discard <| Ffi.sigState 5 0
   config.set cf

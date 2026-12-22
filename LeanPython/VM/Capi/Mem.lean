@@ -100,19 +100,6 @@ def untrack (p : USize) : BaseIO Unit := do
   Gc.tick 0
   objMalloc n
 
-/-- Borrowed references that nothing keeps: the last ones given stay valid. -/
-initialize pool : Cell (Array USize) ← mkCell #[]
-initialize poolAt : Cell Nat ← mkCell 0
-def borrow (v : Value) : BaseIO USize := do
-  let p ← toC v
-  if (← pool.get).size < 256 then pool.modify (·.push p)
-  else
-    let i ← poolAt.modifyGet fun i => (i, (i + 1) % 256)
-    let old := (← pool.get)[i]!
-    pool.modify (·.set! i p)
-    decRef old
-  return p
-
 -- Instances of a heap type own a reference to it.
 def initObj (p ty : USize) : BaseIO Unit := do
   poke (p + 8) ty
