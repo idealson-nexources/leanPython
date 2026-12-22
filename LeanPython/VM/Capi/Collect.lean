@@ -34,6 +34,15 @@ private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
   -- items lent
   let e ← peek (extraAt p)
   if e != 0 then for (_, q) in (← ((← getU e).ref Extra).get).lent.toArray do if !neg32 (← peek q) then pushWord out q
+/-- Attributes that an object of C keeps for Lean, or 0. -/
+private def attrsOf (p : USize) : BaseIO USize := do
+  let ty ← tyOf p
+  if (← flagsOf ty) &&& fAttrs != 0 || ((← peek (ty + Off.ty.tp_dictoffset)) == 0 && (← peek (ty + Off.ty.tp_weaklistoffset)) != 0) then peek (extraAt p)
+  else return 0
+/-- The collector has emptied the attributes of an object that is about to be freed: its functions find an empty dict. -/
+private def mend (p : USize) : BaseIO Unit := do
+  let w ← attrsOf p
+  if w != 0 && w &&& 1 == 0 then if (← peek (w + 8)) == 1 then ((← getU w).ref Dict).set Dict.empty
 /-- Lean objects that a node owns. -/
 private def leanRefs (p fl out : USize) : BaseIO Unit := do
   let own (w : USize) : BaseIO Unit := do if w != 0 && w &&& 1 == 0 then pushWord out w
@@ -44,8 +53,7 @@ private def leanRefs (p fl out : USize) : BaseIO Unit := do
       if n != 0 then own (← peek (n + 24))
   else
     own (← peek (wordAt p))
-    let ty ← tyOf p
-    if fl &&& fAttrs != 0 || ((← peek (ty + Off.ty.tp_dictoffset)) == 0 && (← peek (ty + Off.ty.tp_weaklistoffset)) != 0) then own (← peek (extraAt p))
+    own (← attrsOf p)
 
 /-- See `Gc.CWorld.graph`. -/
 partial def graphOf (held : Array USize) : BaseIO USize := do
@@ -144,6 +152,6 @@ initialize startHooks.modify (·.push do
     hold := incRef
     finalize := fun p => around (callFinalizer p)
     clear := fun p => around (clearC p)
-    release := fun p => around (decRef p) })
+    release := fun p => do mend p; around (decRef p) })
 
 end LeanPython.VM.Capi

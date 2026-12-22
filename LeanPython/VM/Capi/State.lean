@@ -123,6 +123,7 @@ def release : BaseIO USize := do
   return t
 /-- Take the lock again. -/
 def acquire (t : USize) : BaseIO Unit := do
+  let err ← errnoGet
   setMyState t
   gilAcquire
   -- daemon threads do not run any more once the interpreter ends
@@ -131,6 +132,7 @@ def acquire (t : USize) : BaseIO Unit := do
     stopHere
   setState t
   syncOut
+  errnoPut err
 
 @[noinline] def fatal (f msg : String) : BaseIO Unit := do
   discard <| (IO.eprint s!"Fatal Python error: {f}: {msg}\n").toBaseIO
@@ -170,12 +172,14 @@ private def holding : BaseIO Bool := do
   if !(← holding) then acquire t
   poke32 (t + Off.ts.gilstate_counter) ((← peek32 (t + Off.ts.gilstate_counter)) + 1)
 @[export PyGILState_Ensure] def gilStateEnsure : BaseIO UInt32 := do
+  let err ← errnoGet
   let had ← holding
   let t ← myState
   if t == 0 then
     leanThread
     newcomer
   else again t
+  errnoPut err
   return if had then 0 else 1
 @[export PyGILState_Release] def gilStateRelease (old : UInt32) : BaseIO Unit := do
   let t ← myState

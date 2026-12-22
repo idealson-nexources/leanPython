@@ -32,7 +32,8 @@ Exported Lean functions: `@[export PyX] def ... : BaseIO USize := api 0 do ...` 
 Addresses of our own symbols: `sym? "PyLong_Type"`: the executable exports `Py*` and `_Py*` (link option), so internal functions are called `PyLean_*`.
 Nothing is done before the first load of a .so (`start`).
 ## Questions and answers
-- **When a mirror dies**: at the `Py_DECREF` that brings ob_refcnt to 0, in `_Py_Dealloc`, at once, whether Lean still has the value or not: tp_dealloc removes
+- **When a mirror dies**: at the `Py_DECREF` that brings ob_refcnt to 0, in `_Py_Dealloc`, at once; that of a text, bytes, tuple or list that Lean still
+  has elsewhere waits in `pool` for the return of the running C call, since C may still use what is inside: tp_dealloc removes
   the line of the table, gives back the C references of its items (tuple, list, lent ones), its Lean word, and frees the block. If the Lean value dies
   with it, `__del__` waits for the next safe point as usual. A new mirror starts at 1, owned by the caller of `toC`.
 - **How a value finds its mirror**: one open-addressing table in static C memory (no Lean object in it), looked up by key at a `toC` only. Without extension nobody
@@ -52,3 +53,9 @@ Nothing is done before the first load of a .so (`start`).
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
+- `pool` keeps the last 2048 to 4096 references of a C call that does not return.
+- C stacks (greenlet): `datastack_top` of the thread's state, which greenlet saves and exchanges with the stack, holds the number of the stack; `stackMoved` changes
+  what Lean keeps in global cells about the calls in progress. `f_frame` of a frame and `cframe->current_frame` are NULL: there is no `_PyInterpreterFrame`.
+- `wr_object` of a weak reference to a value of Lean is `None`: `PyWeakref_GET_OBJECT` sees only objects of C, `PyWeakref_GetObject` sees all.
+- Buffers: `suboffsets` are not supported. What replaces the allocator of objects (`PyMem_SetAllocator`) must end in a call of the one it replaces.
+- One interpreter: `Py_NewInterpreter` fails, `Py_EndInterpreter` is a fatal error, the functions of cross-interpreter data raise. No `Py_Main`, no `PyConfig_*`.

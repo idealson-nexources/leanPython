@@ -174,6 +174,10 @@ def fType : USize := (1 : USize) <<< 31
 -- Calls of C functions, with as many arguments as they are given (at most 8).
 @[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
 private opaque callPrim (f a b c d e g h i : USize) : BaseIO USize
+/-- `errno`, which functions called between a system call and the reading of its error must keep. -/
+@[extern c inline "({ extern int* __errno_location(void); if (#1) *__errno_location() = (int)#2; (size_t)*__errno_location(); })"] private opaque errnoPrim (set : UInt8) (v : USize) : BaseIO USize
+@[noinline] def errnoGet : BaseIO USize := errnoPrim 0 0
+@[noinline] def errnoPut (v : USize) : BaseIO Unit := discard <| errnoPrim 1 v
 /-- Call without any preparation: the function must not look at Python objects that Lean may have changed. -/
 @[noinline] def callRaw (f : USize) (a b c d e g h i : USize := 0) : BaseIO USize := callPrim f a b c d e g h i
 
@@ -832,19 +836,34 @@ def handledOut : BaseIO Unit := do
   handledP.set (← handledAt)
   if was != 0 then lateRefs.modify (·.push was)
 
+/-- References kept for C code until its call returns: borrowed ones that nothing else keeps, and mirrors that C released while it may still
+use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`). -/
+initialize pool : Cell (Array USize) ← mkCell #[]
+/-- One more than the size of `pool` when the running call of C began, 0 outside of C. -/
+initialize poolLevel : Cell Nat ← mkCell 0
+@[noinline] def poolAdd (p : USize) : BaseIO Unit := do
+  pool.modify (·.push p)
+  let low := (← poolLevel.get) - 1
+  let n := (← pool.get).size
+  -- a call that does not end, the loop of a server, keeps the last ones
+  if n ≥ low + 4096 then
+    let all ← pool.get
+    pool.set (all.extract 0 low ++ all.extract (low + 2048) n)
+    for q in all.extract low (low + 2048) do decRef q
+/-- Has this Lean object other owners than the one asking? -/
+@[extern c inline "(uint8_t)(!(#1 & 1) && *(int32_t*)#1 != 1)"] private opaque sharedPrim (o : USize) : BaseIO UInt8
+
 -- C code may leave a call for another one that waits elsewhere: greenlet copies the C stack away and puts another in its place, along
 -- with fields of the thread's state. `datastack_top`, one of them, holds here the number of the stack; when it has changed, what Lean
 -- keeps in global cells about the calls in progress is changed as well.
 
-/-- Borrowed references that nothing keeps: valid until the call of C code that got them returns. -/
-initialize pool : Cell (Array USize) ← mkCell #[]
 /-- What waits with a stack: the calls of Lean, `pool`, and the `context` of the thread's state. -/
 structure Stack where
   calls : TState
   ctx : USize
 instance : Nonempty Stack := ⟨⟨{}, 0⟩⟩
 initialize stacks : Cell (Std.HashMap USize Stack) ← mkCell {}
-initialize pools : Cell (Std.HashMap USize (Array USize)) ← mkCell {}
+initialize pools : Cell (Std.HashMap USize (Array USize × Nat)) ← mkCell {}
 initialize stackCount : Cell USize ← mkCell 0
 /-- Number of the running stack, and the `context` of the thread's state as last seen. -/
 initialize stackNo : Cell USize ← mkCell 0
@@ -865,9 +884,12 @@ def stackOf (t : USize) : BaseIO Unit := do
   if n != old then
     stackNo.set n
     let p ← pool.get
-    pool.set ((← pools.get)[n]?.getD #[])
+    let l ← poolLevel.get
+    let (p', l') := (← pools.get)[n]?.getD (#[], 0)
+    pool.set p'
+    poolLevel.set l'
     pools.modify (·.erase n)
-    if !p.isEmpty then pools.modify (·.insert old p)
+    if !p.isEmpty || l != 0 then pools.modify (·.insert old (p, l))
 /-- Another stack than before, or another context. -/
 @[noinline] def stackMoved (t : USize) : M Unit := do
   let n ← peek (t + Off.ts.datastack_top)
@@ -991,8 +1013,13 @@ private opaque alone (w : USize) : BaseIO Bool
     decRef ty
     return
   let key ← peek (keyAt p)
-  if key != 0 then if (← mirrorGet key) == p then discard <| table 0 2 key 0
   let w ← peek (wordAt p)
+  if key != 0 && fl &&& fMirror != 0 && fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 then if (← poolLevel.get) != 0 then
+    if (← sharedPrim w) != 0 || (← sharedPrim key) != 0 then if (← mirrorGet key) == p then
+      poke p 1
+      poolAdd p
+      return
+  if key != 0 then if (← mirrorGet key) == p then discard <| table 0 2 key 0
   let v ← if w == 0 then pure Value.none else getV w
   if fl &&& fTuple != 0 then
     for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
@@ -1116,7 +1143,7 @@ def ofBool (b : Bool) : USize := if b then 1 else 0
 
 def borrow (v : Value) : BaseIO USize := do
   let p ← toC v
-  pool.modify (·.push p)
+  poolAdd p
   return p
 @[noinline] def poolDrop (n : Nat) : BaseIO Unit := do
   let all ← pool.get
@@ -1137,11 +1164,17 @@ def dropKept (all : Bool) : BaseIO Unit := do
 def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := do
   syncOut
   let n := (← pool.get).size
+  let level ← poolLevel.get
+  poolLevel.set (n + 1)
   let r ← callRaw f a b c d e g h i
+  -- first of all: the call may return on another stack than it began on, with another pool
+  let done ← syncIn.toBaseIO
+  poolLevel.set level
   if (← pool.get).size > n then poolDrop n
-  syncIn
   if (← kept.get).size > 0 then dropKept false
-  return r
+  match done with
+  | .ok _ => return r
+  | .error e => throw e
 /-- Value of the new reference that the C function `what` returned, or its exception. -/
 def result (r : USize) (what : BaseIO String := pure "a function") : M Value := do
   let err ← getErr

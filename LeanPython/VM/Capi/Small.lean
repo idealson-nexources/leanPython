@@ -14,6 +14,7 @@ open Ffi (peek peek32 poke32 peek8 poke8 toI)
 @[export PyLean_Py_IncRef] def pyIncRef' (o : USize) : BaseIO Unit := incRef o
 @[export PyLean_Py_DecRef] def pyDecRef' (o : USize) : BaseIO Unit := decRef o
 @[export PyLean_Py_NewReference] def newReference (o : USize) : BaseIO Unit := poke o 1
+@[export PyLean_Py_NewReferenceNoTotal] def newReferenceNoTotal (o : USize) : BaseIO Unit := poke o 1
 @[export Py_NewRef] def pyNewRef (o : USize) : BaseIO USize := do incRef o; return o
 @[export Py_XNewRef] def pyXNewRef (o : USize) : BaseIO USize := do if o != 0 then incRef o; return o else return 0
 @[export Py_Is] def pyIs (a b : USize) : BaseIO USize := return ofBool (a == b)
@@ -105,6 +106,6 @@ def handler (n : String) (e : USize) : BaseIO USize := obj do call (← codecCal
 @[export PyCodec_NameReplaceErrors] def codecName (e : USize) : BaseIO USize := handler "namereplace" e
 
 -- Names that begin with an underscore
-underscored smallNames "_Py_IncRef _Py_DecRef _Py_NewReference _PyObject_GetAttrId _PyObject_SetAttrId _PyObject_LookupAttrId _PyEval_SliceIndex _PyEval_SliceIndexNotNone _PyLong_Copy _PyUnicode_ToFoldedFull _PyCodec_Lookup"
+underscored smallNames "_Py_IncRef _Py_DecRef _Py_NewReference _Py_NewReferenceNoTotal _PyObject_GetAttrId _PyObject_SetAttrId _PyObject_LookupAttrId _PyEval_SliceIndex _PyEval_SliceIndexNotNone _PyLong_Copy _PyUnicode_ToFoldedFull _PyCodec_Lookup"
 
 end LeanPython.VM.Capi

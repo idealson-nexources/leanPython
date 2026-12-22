@@ -161,18 +161,22 @@ initialize cHooks : Cell (Array (USize × USize)) ← mkCell #[]
 -- ============================================================
 
 
-/-- Functions of `Py_AtExit`, called last first. -/
-initialize atExits : Cell (Array USize) ← mkCell #[]
+/-- Functions of `Py_AtExit` with an argument, called last first. -/
+initialize atExits : Cell (Array (USize × USize)) ← mkCell #[]
 @[export Py_AtExit] def pyAtExit (f : USize) : BaseIO UInt32 := do
   if (← atExits.get).size ≥ 32 then return 0xFFFFFFFF
-  atExits.modify (·.push f)
+  atExits.modify (·.push (f, 0))
   return 0
+@[export PyLean_Py_AtExit] def atExitWith (_interp f data : USize) : BaseIO UInt32 := do
+  atExits.modify (·.push (f, data))
+  return 0
+@[export PyUnstable_AtExit] def unstableAtExit (interp f data : USize) : BaseIO UInt32 := atExitWith interp f data
 /-- Last thing before the end of the process: what C code asked for, and its buffered files. -/
 def cExit : BaseIO Unit := do
   dropKept true
   let fs ← atExits.get
   atExits.set #[]
-  for f in fs.reverse do discard <| callRaw f
+  for (f, data) in fs.reverse do discard <| callRaw f data
   discard <| Ffi.c? "fflush" #[.i 0]
 initialize startHooks.modify (·.push do Ffi.endHook.set cExit)
 
@@ -348,17 +352,6 @@ private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 
   discard <| (IO.eprint s!"Fatal Python error: {← cstr msg}\n").toBaseIO
   discard <| Ffi.c? "abort" #[]
 @[export PyLean_VaFatalErrorFormat] def vaFatalErrorFormat (f fmt va : USize) : BaseIO Unit := do fatal (← cstr f) (← cFormat fmt va)
-/-- `PyStatus` is written at the address given first. -/
-@[export Py_NewInterpreterFromConfig] def newInterpreterFrom (st t _config : USize) : BaseIO USize := do
-  poke t 0
-  poke st 1
-  poke (st + 8) (← constStr "newinterp" "Py_NewInterpreterFromConfig")
-  poke (st + 16) (← constStr "nointerp" "sub-interpreters are not supported")
-  poke (st + 24) 0
-  return st
-where
-  constStr (_k s : String) : BaseIO USize := cdup s
-
 /-- Texts given to C for ever. -/
 initialize texts : Cell (Std.HashMap String USize) ← mkCell {}
 def forEver (key : String) (make : BaseIO USize) : BaseIO USize := do
@@ -366,6 +359,51 @@ def forEver (key : String) (make : BaseIO USize) : BaseIO USize := do
   let p ← make
   texts.modify (·.insert key p)
   return p
+/-- `PyStatus` is written at the address given first: kind (0 fine, 1 error, 2 end of the program), function, message, status of the process. -/
+private def putStatus (st kind func msg code : USize) : BaseIO USize := do
+  for (v, i) in [kind, func, msg, code].zipIdx do poke (st + 8 * i.toUSize) v
+  return st
+private def text (s : String) : BaseIO USize := forEver s (cdup s)
+@[export Py_NewInterpreterFromConfig] def newInterpreterFrom (st t _config : USize) : BaseIO USize := do
+  poke t 0
+  putStatus st 1 (← text "Py_NewInterpreterFromConfig") (← text "sub-interpreters are not supported") 0
+@[export Py_EndInterpreter] def endInterpreter (_t : USize) : BaseIO Unit := fatal "Py_EndInterpreter" "this is the main interpreter"
+@[export PyStatus_Ok] def statusOk (st : USize) : BaseIO USize := putStatus st 0 0 0 0
+@[export PyStatus_Error] def statusError (st msg : USize) : BaseIO USize := putStatus st 1 0 msg 0
+@[export PyStatus_NoMemory] def statusNoMemory (st : USize) : BaseIO USize := do putStatus st 1 0 (← text "memory allocation failed") 0
+@[export PyStatus_Exit] def statusExit (st : USize) (code : UInt32) : BaseIO USize := putStatus st 2 0 0 code.toUSize
+-- a `PyStatus` given by value stands on the stack, where arguments after the sixth are
+@[export PyStatus_Exception] def statusException (_1 _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if kind.toUInt32 != 0 then 1 else 0
+@[export PyStatus_IsError] def statusIsError (_1 _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if kind.toUInt32 == 1 then 1 else 0
+@[export PyStatus_IsExit] def statusIsExit (_1 _2 _3 _4 _5 _6 kind : USize) : BaseIO UInt32 := return if kind.toUInt32 == 2 then 1 else 0
+@[export PyLean_PyErr_SetFromPyStatus] def errFromStatus (_1 _2 _3 _4 _5 _6 kind func msg _code : USize) : BaseIO USize := leaf 0 do
+  if kind.toUInt32 != 1 then raise "SystemError" "_PyErr_SetFromPyStatus() expects an error PyStatus"
+  raise "RuntimeError" (← if func != 0 then do pure s!"{← cstr func}: {← cstr msg}" else cstr msg)
+
+/-- `stderrprinter`: what stands for `sys.stderr` before there are files. -/
+initialize printerT : Value ← do
+  let t ← mkCls "builtins" "stderrprinter" (final := true)
+  let fd (v : Value) : M Int := do (← payload Int v).get
+  for n in ["close", "flush"] do regS t n "" fun _ _ => return .none
+  regS t "fileno" "" fun v _ => return .int (← fd v)
+  regS t "isatty" "" fun v _ => return .bool ((← Ffi.c "isatty" #[.i (← fd v)]) == 1)
+  regS t "__repr__" "" fun v _ => return .str s!"<stdprinter(fd={← fd v}) object at {← strV (← call (← getattr (.module builtinsD) "hex") #[← call (← getattr (.module builtinsD) "id") #[v]])}>"
+  regS t "write" "text, /" fun v a => do
+    let .str s := a[0]!.prim | typeError s!"write() argument 1 must be str, not {← typeName a[0]!}"
+    call (← getattr (← importModule "posix") "write") #[.int (← fd v), ← callMeth (.str s) "encode" #[.str "utf-8", .str "backslashreplace"]]
+  for (n, v) in [("closed", Value.bool false), ("mode", .str "w"), ("encoding", .none)] do regGet t n fun _ => return v
+  return t
+@[export PyFile_NewStdPrinter] def newStdPrinter (fd : UInt32) : BaseIO USize := do
+  if fd != 1 && fd != 2 then return 0
+  obj do mkInst printerT (fd.toNat : Int)
+
+-- other interpreters, what only CPython's own tests look at
+@[export PyLean_PyObject_GetCrossInterpreterData] def crossData (_o _d : USize) : BaseIO USize := int0 noInterp
+where noInterp : M Unit := do raise "NotImplementedError" "sub-interpreters are not supported"
+@[export PyLean_PyCrossInterpreterData_NewObject] def crossObject (_d : USize) : BaseIO USize := obj do raise "NotImplementedError" "sub-interpreters are not supported"
+@[export PyLean_PyCrossInterpreterData_Release] def crossRelease (_d : USize) : BaseIO USize := int0 do raise "NotImplementedError" "sub-interpreters are not supported"
+@[export PyLean_PyContext_NewHamtForTests] def newHamt : BaseIO USize := obj do raise "NotImplementedError" "contexts do not use hash array mapped tries here"
+
 def sysText (n : String) : BaseIO String := return match (← rdDict sysD).getStr? n with | some (.str s) => s | _ => ""
 @[export Py_GetVersion] def getVersion : BaseIO USize := forEver "version" do cdup (← sysText "version")
 @[export Py_GetPlatform] def getPlatform : BaseIO USize := forEver "platform" do cdup (← sysText "platform")
@@ -447,6 +485,6 @@ private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
 @[export PyUnicodeDecodeError_SetReason] def decodeErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 @[export PyUnicodeTranslateError_SetReason] def translateErrorSetReason (p s : USize) : BaseIO USize := do setPart p "reason" (.str (← cstr s))
 
-underscored runNames "_Py_FatalErrorFunc _PySys_GetAttr _PySys_GetSizeOf _Py_IsCoreInitialized _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
+underscored runNames "_Py_AtExit _PyErr_SetFromPyStatus _PyObject_GetCrossInterpreterData _PyCrossInterpreterData_NewObject _PyCrossInterpreterData_Release _PyContext_NewHamtForTests _Py_FatalErrorFunc _PySys_GetAttr _PySys_GetSizeOf _Py_IsCoreInitialized _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
 
 end LeanPython.VM.Capi

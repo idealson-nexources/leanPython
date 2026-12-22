@@ -1095,9 +1095,8 @@ partial def collect : BaseIO Nat := do
     let gone ← stale f
     n := f.garbage - gone.size + f.natives.size
     for (k, w) in gone do weakTab.modify fun t => t.modify k (·.filter (·.raw != w.raw))
-    f.clear do
-      eachC f.natives (·.clear)
-      eachC natives (·.release)
+    f.clear do eachC f.natives (·.clear)
+    eachC natives (·.release)
     Gc.hold gone
     f.release
   else eachC natives (·.release)
