@@ -303,7 +303,7 @@ def initDicts : BaseIO Unit := do
   let plain (v : Value) : BaseIO Bool := do
     -- subclasses may override item access
     return isCls (typeOf v) odictT
-  regStatic odictT "__new__" fun a _ => do newObj a[0]! (.dict (← mkU Dict.empty))
+  regStatic odictT "__new__" fun a _ => do newObj a[0]! (.dict (← mkU { Dict.empty with slots := #[.int 0] }))
   let update (v : Value) (args : Array Value) (kw : Kw) (fn : String) : M Unit := do
     if args.size > 1 then typeError s!"{fn}() takes at most 1 positional argument ({args.size} given)"
     if let some o := args[0]? then
@@ -340,7 +340,7 @@ def initDicts : BaseIO Unit := do
     else
       modDict r fun d =>
         let rest := d.eraseAt i
-        rest.entries.foldl (fun n x => match x.k with | .unbound => n | _ => n.push x.h x.k x.v) ({ Dict.empty.push e.h e.k e.v with slots := d.slots, guard := d.guard })
+        rest.entries.foldl (fun n x => match x.k with | .unbound => n | _ => n.push x.h x.k x.v) ({ Dict.empty.push e.h e.k e.v with slots := d.slots.set! 0 (.int (odState d / 2 ^ 32 + 1)), guard := d.guard })
     return .none
   regS odictT "popitem" "last=" fun v a => do
     let r ← dOf v
@@ -349,6 +349,9 @@ def initDicts : BaseIO Unit := do
     let e := if ← optBool a[0]! true then (d.entries.reverse.find? fun e => !(e.k matches .unbound)) else (nextEntry d 0).map (·.2)
     let some e := e | return .none
         return .tuple #[e.k, (← dictDel r e.k).getD e.v]
+  regS odictT "__delitem__" "key, /" fun v a => do
+    if (← dictDel (← dOf v) a[0]!).isNone then keyError a[0]!
+    return .none
   regS odictT "pop" "key, default=" fun v a => do
     let r ← dOf v
     let k := a[0]!
@@ -360,7 +363,7 @@ def initDicts : BaseIO Unit := do
     if ← contains v a[0]! then return ← getitem v a[0]!
     setitem v a[0]! x
     return x
-  regS odictT "clear" "" fun v _ => do modDict (← dOf v) fun d => { Dict.empty with slots := d.slots, guard := d.guard }; return .none
+  regS odictT "clear" "" fun v _ => do modDict (← dOf v) fun d => { Dict.empty with slots := #[.int (odState d / 2 ^ 32 + 1)], guard := d.guard }; return .none
   regS odictT "copy" "" fun v _ => do
     let r ← call (typeOf v) #[]
     if let (.obj _ src _, .obj _ dst _) := (v, r) then
@@ -391,7 +394,6 @@ def initDicts : BaseIO Unit := do
       if ← isOd a[0]! then
         let x := (← rdDict (← dOf v)).keys
         let y := (← rdDict y).keys
-        if x.size != y.size then return .bool false
         let dx ← dOf v
         let dy ← match a[0]!.prim with | .dict y => pure y | _ => pure dx
         let same (r : U) (ks : Array Value) : M Unit := do
@@ -402,6 +404,7 @@ def initDicts : BaseIO Unit := do
           same dx x
           same dy y
           if !eq then return .bool false
+        return .bool (x.size == y.size)
       return .bool true
     | _ => return .notImpl
   regS odictT "__ne__" "other, /" fun v a => do
@@ -412,6 +415,7 @@ def initDicts : BaseIO Unit := do
       let n ← shortName v
       let d ← rdDict (← dOf v)
       if d.live == 0 then return n ++ "()"
+      for k in d.slots.extract 1 d.slots.size do if (← d.find (← hashV k) k eqv).isNone then keyError k
       let items ← if ← plain v then pure d.items else (← toArr (← callMeth v "items" #[])).mapM fun p => do
         match p with | .tuple #[k, x] => return (k, x) | p => return (p, .none)
       let xs ← items.toList.mapM fun (k, x) => return s!"{← reprV k}: {← reprV x}"

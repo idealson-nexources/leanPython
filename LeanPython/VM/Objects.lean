@@ -1051,7 +1051,7 @@ where
   left (v : Value) : M Int := do
     let .iter _ r := v | return 0
     match ← (r.ref Iter).get with
-    | .dict _ _ _ _ n => return n
+    | .dict k _ _ live n => return if k ≥ 6 then live else n
     | .set s i _ => return (((← rdSet s).tab.extract i (← rdSet s).tab.size).filter fun e => !(e.k matches .unbound | .dummy)).size
     | _ => return 0
   reduceIter (v : Value) : M Value := do

@@ -245,13 +245,14 @@ def initDicts : BaseIO Unit := do
     let r ← dref d
     if (← rdDict r).live == 0 then if !(a[1]! matches .unbound) then return a[1]!
     match ← dictDel r a[0]! with
-    | some v => return v
+    | some v => odLost r a[0]!; return v
     | none => if a[1]! matches .unbound then keyError a[0]! else return a[1]!
   regS dictT "popitem" "" fun d _ => do
     let r ← dref d
     match prevEntry (← rdDict r) 0 with
     | some (i, e) =>
       modDict r fun d => d.eraseAt (d.entries.size - 1 - i)
+      odLost r e.k
       return .tuple #[e.k, e.v]
     | none => keyError (.str "popitem(): dictionary is empty")
   regS dictT "clear" "" fun d _ => do

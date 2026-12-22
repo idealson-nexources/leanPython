@@ -932,7 +932,8 @@ def attendJ (fr : Frame) (p : Nat) (again : Bool := false) : M (Option Nat) := d
   let j ← jumpTo.get
   if j.isSome then
     jumpTo.set none
-    modDict (← frameDict fr) (·.setStr "$line" .none)
+    -- the line gone to is not told
+    modDict (← frameDict fr) (·.setStr "$line" (.int (j.getD 0)))
   return j
 
 /-- The control stack at the statement of `b` that begins at `line`, on top of `ks`. -/
@@ -1829,6 +1830,10 @@ partial def assign (fr : @& Frame) (t : @& T) (v : Value) : M Unit := do
       assign fr ts[k]! (← mkList (xs.extract k (xs.size - after)))
       for i in [0:after] do assign fr ts[k + 1 + i]! xs[xs.size - after + i]!
   | .drop => pure ()
+  | .at_ p t => do
+    curPos.set p
+    if ← attending then attendIn fr p
+    assign fr t v
 
 partial def assignAll (fr : @& Frame) (ts : @& Array T) (xs : @& Array Value) (i : Nat) : M Unit := do
   if h : i < ts.size then
@@ -1854,6 +1859,11 @@ partial def delTarget (fr : @& Frame) (t : @& T) : M Unit := do
     curPos.set p
     delitem o i
   | .seq _ ts _ => ts.forM (delTarget fr ·)
+  | .at_ p t => do
+    if !(t matches .seq ..) then
+      curPos.set p
+      if ← attending then attendIn fr p
+    delTarget fr t
   | .drop => pure ()
 where
   delName (d : U) (n : String) : M Unit := do
@@ -2094,7 +2104,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
       let r ← step x (← quick evalB fr e)
       curPos.set q
       setitem o i r
-    | .loc _ | .seq .. | .drop => typeError "illegal target for augmented assignment"
+    | .loc _ | .seq .. | .drop | .at_ .. => typeError "illegal target for augmented assignment"
     return .next
   | .setupAnn => do
     match fr.nsObj with

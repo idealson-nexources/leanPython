@@ -858,7 +858,8 @@ partial def target (t : Expr) (del : Bool := false) : CM T := do
     let ts ← es.toArray.mapM fun e => match e with
       | .starred e _ => target e del
       | e => target e del
-    return .seq (pk p) ts k
+    if p.l == p.el then return .seq (pk p) ts k
+    return .at_ (pk p) (.seq (pk p) (ts.zipWith (fun t (e : Expr) => .at_ (pk e.p) t) es.toArray) k)
   | .starred _ p => err "starred assignment target must be in a list or tuple" p
   | t => err "cannot assign to expression" t.p
 
@@ -1112,7 +1113,9 @@ partial def withItems (is_ : List WithItem) (body : CM Unit) (p : Sp) : CM Unit 
     at_ i.contextExpr.p
     let c ← hexpr i.contextExpr
     let (t, post) ← match i.optionalVars with
-      | some v => do let (t, post) ← targetS v; pure (some t, post)
+      | some v => do
+        let (t, post) ← targetS v
+        pure (some (if v.p.l == i.contextExpr.p.l then t else .at_ (pk v.p) t), post)
       | none => pure (none, pure ())
     let b ← block (within .other (do post; withItems rest body p) p)
     emit (.with_ (pk i.contextExpr.p) c t b) b.susp

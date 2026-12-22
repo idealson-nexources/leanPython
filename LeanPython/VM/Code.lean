@@ -165,6 +165,8 @@ inductive T where
   | sub (p : Nat) (o i : E)
   | seq (p : Nat) (ts : Array T) (star : Option Nat)
   | drop
+  /-- A target of a statement over several lines, told to trace functions. -/
+  | at_ (p : Nat) (t : T)
 inductive P where
   | val (e : E)
   | cls (c : E) (pos : Array P) (names : Array String) (pats : Array P)

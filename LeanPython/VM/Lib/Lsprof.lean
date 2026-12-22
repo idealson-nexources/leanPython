@@ -126,7 +126,9 @@ def quiet (x : BaseIO Unit) : BaseIO Unit := do
   let pos ← curPos.get
   x
   curPos.set pos
-  if was && (← profHook.get).isSome then tracing.set true
+  if was && (← profHook.get).isSome then
+    tracing.set true
+    attention.set true
 def isNative (f : Value) : Bool := f matches .bi .. | .meth _ (.bi ..)
 
 initialize do

@@ -497,14 +497,29 @@ def lengthHint (v : Value) (d : Int) : M Int := do
 
 def mkIter (kind : String) (it : Iter) : BaseIO Value := return .iter kind (← mkU it)
 
+-- The dict of a native `OrderedDict` has "slots": a count of reorderings, then the keys removed by the methods of `dict`,
+-- which `OrderedDict` does not know about.
+/-- Changes when keys are added, removed or moved in an `OrderedDict`. -/
+def odState (d : Dict) : Nat :=
+  d.entries.size + match d.slots[0]? with | some (.int n) => n.toNat <<< 32 | _ => 0
+/-- A method of `dict` has removed `k`. -/
+def odLost (r : U) (k : Value) : BaseIO Unit := do
+  if (← rdDict r).slots.size > 0 then modDict r fun d => { d with slots := d.slots.push k }
+
 partial def iterOpt (v : Value) : M (Option Value) := do
   match v with
   | .list r => return some (← mkIter "list_iterator" (.list r 0))
   | .tuple a => return some (← mkIter "tuple_iterator" (.arr a 0))
   | .str s => return some (← mkIter (if s.length == s.utf8ByteSize then "str_ascii_iterator" else "str_iterator") (.str s 0))
   | .range a b s => return some (← mkIter "range_iterator" (.range a s (rangeLen a b s)))
-  | .dict r => return some (← mkIter "dict_keyiterator" (let n := (← rdDict r).live; .dict 0 r 0 n n))
-  | .dview k r => return some (← mkIter (if k == 0 then "dict_keyiterator" else if k == 1 then "dict_valueiterator" else "dict_itemiterator") (let n := (← rdDict r).live; .dict k r 0 n n))
+  | .dict r => do
+    let d ← rdDict r
+    if d.slots.size > 0 then return some (← mkIter "odict_iterator" (.dict 6 r 0 d.live (odState d)))
+    return some (← mkIter "dict_keyiterator" (.dict 0 r 0 d.live d.live))
+  | .dview k r => do
+    let d ← rdDict r
+    if d.slots.size > 0 then return some (← mkIter "odict_iterator" (.dict (6 + k) r 0 d.live (odState d)))
+    return some (← mkIter (if k == 0 then "dict_keyiterator" else if k == 1 then "dict_valueiterator" else "dict_itemiterator") (.dict k r 0 d.live d.live))
   | .set r | .fset r => return some (← mkIter "set_iterator" (.set r 0 (← rdSet r).used))
   | .bytes b => return some (← mkIter "bytes_iterator" (.arr (b.data.map fun x => .int x.toNat) 0))
   | .bytearray _ => return some (← mkIter "bytearray_iterator" (.getitem v 0))
@@ -594,12 +609,15 @@ partial def next? (it : Value) : M (Option Value) := do
       let dd ← rdDict d
       if dd.live != live then
         c.set (.dict k d i 0xFFFFFFFFFFFFFFFF left)
-        raise "RuntimeError" "dictionary changed size during iteration"
-      match if k < 3 then nextEntry dd i else prevEntry dd i with
+        raise "RuntimeError" (if k ≥ 6 then "OrderedDict mutated during iteration" else "dictionary changed size during iteration")
+      if k ≥ 6 && left != odState dd then
+        c.set (.dict k d i 0xFFFFFFFFFFFFFFFF left)
+        raise "RuntimeError" "OrderedDict mutated during iteration"
+      match if k < 3 || k ≥ 6 then nextEntry dd i else prevEntry dd i with
       | none => c.set .done; return none
       | some (i, e) =>
         if left == 0 then raise "RuntimeError" "dictionary keys changed during iteration"
-        c.set (.dict k d (i + 1) live (left - 1))
+        c.set (.dict k d (i + 1) live (if k ≥ 6 then left else left - 1))
         let k := k % 3
         return some (if k == 0 then e.k else if k == 1 then e.v else .tuple #[e.k, e.v])
     | .revSeq o xs i =>

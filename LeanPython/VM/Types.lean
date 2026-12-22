@@ -345,7 +345,10 @@ def initProtocols : BaseIO Unit := do
     regN t "__getitem__" 1 1 fun a => getitem a[0]! a[1]!
   for t in [bytearrayT, listT, dictT, mviewT] do
     regN t "__setitem__" 2 2 fun a => do setitem a[0]! a[1]! a[2]!; return .none
-    regN t "__delitem__" 1 1 fun a => do delitem a[0]! a[1]!; return .none
+    regN t "__delitem__" 1 1 fun a => do
+      delitem a[0]! a[1]!
+      if let .dict r := a[0]! then odLost r a[1]!
+      return .none
   for t in [listT, dictT, setT, fsetT, tupleT] do
     regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
 
