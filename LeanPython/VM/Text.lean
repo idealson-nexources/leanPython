@@ -117,6 +117,16 @@ partial def splitWs (l : List Char) (m : Option Nat) : List String :=
     let (w, r) := l.span (!isSpace ·)
     String.ofList w :: splitWs r (m.map (· - 1))
 
+@[extern c inline "({ lean_object* s_ = #1; const char* c_ = lean_string_cstr(s_); size_t n_ = lean_string_size(s_) - 1; lean_object* r_ = lean_box(0); if (lean_string_len(s_) == n_) { lean_object* a_ = lean_mk_empty_array(); size_t i_ = 0; for (;;) { while (i_ < n_ && (c_[i_] == 32 || (c_[i_] >= 9 && c_[i_] <= 13) || (c_[i_] >= 28 && c_[i_] <= 31))) i_++; if (i_ >= n_) break; size_t b_ = i_; while (i_ < n_ && !(c_[i_] == 32 || (c_[i_] >= 9 && c_[i_] <= 13) || (c_[i_] >= 28 && c_[i_] <= 31))) i_++; lean_object* v_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(v_, 0, lean_mk_string_unchecked(c_ + b_, i_ - b_, i_ - b_)); a_ = lean_array_push(a_, v_); } r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, a_); } r_; })"]
+private opaque wordsPrim (s : @& String) : Option (Array Value)
+/-- `s.split()` of an ASCII string. -/
+@[noinline] def asciiWords (s : @& String) : Option (Array Value) := wordsPrim s
+
+@[extern c inline "({ const char* c_ = lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1; const char* p_ = lean_string_cstr(#2); size_t m_ = lean_string_size(#2) - 1; lean_object* a_ = lean_mk_empty_array(); size_t b_ = 0, i_ = 0; for (;;) { int hit_ = 0; while (i_ + m_ <= n_) { if (c_[i_] == p_[0]) { size_t k_ = 1; while (k_ < m_ && c_[i_ + k_] == p_[k_]) k_++; if (k_ == m_) { hit_ = 1; break; } } i_++; } size_t e_ = hit_ ? i_ : n_, l_ = 0; for (size_t k_ = b_; k_ < e_; k_++) l_ += (c_[k_] & 0xC0) != 0x80; lean_object* v_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(v_, 0, lean_mk_string_unchecked(c_ + b_, e_ - b_, l_)); a_ = lean_array_push(a_, v_); if (!hit_) break; i_ += m_; b_ = i_; } a_; })"]
+private opaque splitPrim (s sep : @& String) : Array Value
+/-- `s.split(sep)`, `sep` not being empty. -/
+@[noinline] def splitAll (s sep : @& String) : Array Value := if sep.isEmpty then #[.str s] else splitPrim s sep
+
 def splitSep (s sep : String) (m : Option Nat) (right : Bool) : List String :=
   let ps := s.splitOn sep
   match m with
@@ -168,8 +178,25 @@ def asciiV (v : Value) : M String := do
   let s ← reprV v
   return s.foldl (fun a c => if c.toNat < 127 then a.push c else a ++ let n := ordC c; if n < 256 then "\\x" ++ hexPad n 2 else if n < 65536 then "\\u" ++ hexPad n 4 else "\\U" ++ hexPad n 8) ""
 
+/-- Plain `%s` and `%d` of strings and small integers; `none` when there is anything else. `b` holds the bytes of `fmt`. -/
+partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Value) (i k st : Nat) (out : String) : Option String :=
+  if i ≥ b.size then (if k == xs.size then some (out ++ String.Pos.Raw.extract fmt ⟨st⟩ ⟨i⟩) else none)
+  else if b.get! i != 37 then percentQuick fmt b xs (i + 1) k st out
+  else if i + 1 ≥ b.size then none
+  else
+    let c := b.get! (i + 1)
+    let out := if st == i then out else out ++ String.Pos.Raw.extract fmt ⟨st⟩ ⟨i⟩
+    if c == 37 then percentQuick fmt b xs (i + 2) k (i + 2) (out.push '%')
+    else match xs[k]? with
+      | some (.int n) => if (c == 100 || c == 115) && n.natAbs < 1000000000000000000 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (out ++ toString n) else none
+      | some (.str s) => if c == 115 then percentQuick fmt b xs (i + 2) (k + 1) (i + 2) (out ++ s) else none
+      | _ => none
+
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
 partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String := do
+  if !bytesMode then
+    let xs := match args with | .tuple a => a | .int _ | .str _ => #[args] | _ => #[.none]
+    if let some s := percentQuick fmt fmt.toUTF8 xs 0 0 0 "" then return s
   let f := fmt.toList.toArray
   let tup := match args.prim with | .tuple a => some a | _ => none
   let isMap ← match args.prim with

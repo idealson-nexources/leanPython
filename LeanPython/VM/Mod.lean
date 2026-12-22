@@ -30,10 +30,9 @@ def pl (n : Nat) : String := if n == 1 then "" else "s"
 
 /-- Arguments in the order of the parameters, `unbound` when not given. `qual` names the function in the errors raised for
 functions without keywords. -/
-def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array Value) := do
+def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array Value) := do
   let n := g.names.size
   let d := if fn == "function" then fn else fn ++ "()"
-  if kw.isEmpty && a.size == n && g.npos == n then return a
   let minPos := (g.req.extract 0 g.npos).foldl (fun k b => if b then k + 1 else k) 0
   if g.posonly == n then
     if !kw.isEmpty then typeError s!"{qual}() takes no keyword arguments"
@@ -65,24 +64,28 @@ def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array 
     if g.req[i]! && (r[i]! matches .unbound) then typeError s!"{d} missing required argument '{g.names[i]!}' (pos {i + 1})"
   return r
 
+@[inline] def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array Value) :=
+  if kw.isEmpty && a.size == g.names.size && g.npos == a.size then pure a else bindSigS fn qual g a kw
+
 /-- Function of a module, described by a signature (see `parseSig`). -/
 def fnS (module name sig : String) (f : Array Value → M Value) : BaseIO (String × Value) := do
   let g := Thunk.mk fun _ => parseSig sig
-  return (name, .bi name 0 (← mkU ({ fn := fun a kw => do f (← bindSig name (if module == "builtins" then name else module ++ "." ++ name) g.get a kw), owner := .str module } : NFn)))
+  let q := if module == "builtins" then name else module ++ "." ++ name
+  return (name, .bi name 0 (← mkU ({ fn := fun a kw => do f (← bindSig name q g.get a kw), owner := .str module } : NFn)))
 
 /-- Method; the arguments follow `self`. -/
 def regS (c : Value) (name sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
-  let cn ← clsName c
-  reg c name fun a kw => do f a[0]! (← bindSig name s!"{cn}.{name}" g.get (a.extract 1 a.size) kw)
+  let q := s!"{← clsName c}.{name}"
+  reg c name fun a kw => do f a[0]! (← bindSig name q g.get (a.extract 1 a.size) kw)
 def regSClass (c : Value) (name sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
-  let cn ← clsName c
-  regClass c name fun a kw => do f a[0]! (← bindSig name s!"{cn}.{name}" g.get (a.extract 1 a.size) kw)
+  let q := s!"{← clsName c}.{name}"
+  regClass c name fun a kw => do f a[0]! (← bindSig name q g.get (a.extract 1 a.size) kw)
 def regSStatic (c : Value) (name sig : String) (f : Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
-  let cn ← clsName c
-  regStatic c name fun a kw => do f (← bindSig name s!"{cn}.{name}" g.get a kw)
+  let q := s!"{← clsName c}.{name}"
+  regStatic c name fun a kw => do f (← bindSig name q g.get a kw)
 /-- Constructor: `f cls args`. -/
 def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig

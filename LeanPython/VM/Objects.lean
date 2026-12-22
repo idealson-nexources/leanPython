@@ -943,7 +943,7 @@ def initGens : BaseIO Unit := do
     regGet t (p ++ "_frame") (st fun r s => do
       if s.status matches .done then return .none
       -- the frame of a generator that has not started is at its first line
-      if s.status matches .created then s.frame.locals.modify (·.set! (s.frame.code.info.slotNames.size + 1) (.int s.pos))
+      if s.status matches .created then markPos s.frame s.pos
       frameObj (if s.frame.gen matches .gen .. then s.frame else { s.frame with gen := .gen (if p == "cr" then 1 else if p == "ag" then 2 else 0) r }))
     regGet t (p ++ "_code") (st fun _ s => return s.frame.code.self)
     regGet t (if p == "gi" then "gi_yieldfrom" else p ++ "_await") (st fun _ s => return s.sub.getD .none)

@@ -1607,10 +1607,43 @@ partial def typeInstCheck (v c : Value) : M Bool := do
   if ← isSubclassRaw (← typeOfM v) c then return true
   instByClass v c
 
-/-- Stable merge sort. -/
-partial def msort (lt : Value → Value → M Bool) (a : Array Value) : M (Array Value) := do
+/-- Stable merge sort with a test that cannot fail. -/
+class SortItem (α : Type) extends Inhabited α where
+  lt : α → α → Bool
+
+namespace PureSort
+variable {α : Type} [SortItem α]
+@[specialize] partial def place (out : Array α) (x : α) (k : Nat) : Array α :=
+  if k > 0 && SortItem.lt x out[k - 1]! then place out x (k - 1) else if k == out.size then out.push x else out.insertIdx! k x
+@[specialize] partial def small (a : @& Array α) (i : Nat) (out : Array α) : Array α :=
+  if h : i < a.size then small a (i + 1) (place out a[i] out.size) else out
+@[specialize] partial def merge (x y : @& Array α) (i j : Nat) (out : Array α) : Array α :=
+  if h : i < x.size then
+    if h' : j < y.size then
+      if SortItem.lt y[j] x[i] then merge x y i (j + 1) (out.push y[j]) else merge x y (i + 1) j (out.push x[i])
+    else merge x y (i + 1) j (out.push x[i])
+  else if h' : j < y.size then merge x y i (j + 1) (out.push y[j]) else out
+@[specialize] partial def sort (a : Array α) : Array α :=
+  if a.size ≤ 8 then small a 0 (Array.mkEmpty a.size) else
+  let m := a.size / 2
+  let x := sort (a.extract 0 m)
+  let y := sort (a.extract m a.size)
+  if !SortItem.lt y[0]! x.back! then x ++ y else merge x y 0 0 (Array.mkEmpty a.size)
+end PureSort
+
+structure IntItem where
+  k : Int
+  v : Value
+instance : SortItem IntItem := { default := ⟨0, .none⟩, lt := fun a b => a.k < b.k }
+structure StrItem where
+  k : String
+  v : Value
+instance : SortItem StrItem := { default := ⟨"", .none⟩, lt := fun a b => a.k < b.k }
+
+partial def msort (a : Array (Value × Value)) : M (Array (Value × Value)) := do
+  let lt (x y : Value × Value) : M Bool := do truthy (← richcmp .lt x.1 y.1)
   if a.size ≤ 8 then
-    let mut out := #[]
+    let mut out := Array.mkEmpty a.size
     for x in a do
       let mut k := out.size
       while k > 0 do
@@ -1618,8 +1651,10 @@ partial def msort (lt : Value → Value → M Bool) (a : Array Value) : M (Array
       out := out.insertIdx! k x
     return out
   let m := a.size / 2
-  let x ← msort lt (a.extract 0 m)
-  let y ← msort lt (a.extract m a.size)
+  let x ← msort (a.extract 0 m)
+  let y ← msort (a.extract m a.size)
+  -- parts already in order
+  if !(← lt y[0]! x.back!) then return x ++ y
   let mut out := Array.mkEmpty a.size
   let mut i := 0
   let mut j := 0
@@ -1628,18 +1663,20 @@ partial def msort (lt : Value → Value → M Bool) (a : Array Value) : M (Array
     else out := out.push x[i]!; i := i + 1
   return out ++ x.extract i x.size ++ y.extract j y.size
 
+/-- Sort by keys; those that are all integers or all strings are compared directly. -/
+def sortPairs (a : Array (Value × Value)) : M (Array Value) := do
+  if a.all (·.1 matches .int _) then
+    return (PureSort.sort (a.map fun x => ({ k := match x.1 with | .int n => n | _ => 0, v := x.2 } : IntItem))).map (·.v)
+  if a.all (·.1 matches .str _) then
+    return (PureSort.sort (a.map fun x => ({ k := match x.1 with | .str s => s | _ => "", v := x.2 } : StrItem))).map (·.v)
+  return (← msort a).map (·.2)
+
 def sortV (a : Array Value) (key : Value) (reverse : Bool) : M (Array Value) := do
-  let lt (x y : Value) : M Bool := do
-    match x, y with
-    | .int a, .int b => return a < b
-    | .str a, .str b => return a < b
-    | _, _ => truthy (← richcmp .lt x y)
   -- reversing before and after keeps equal items in their original order
   let a := if reverse then a.reverse else a
-  let r ← if key matches .none then msort lt a else do
-    let ks ← a.mapM fun x => return Value.tuple #[← call key #[x], x]
-    let p : Value → Nat → Value := fun v i => match v with | .tuple t => t[i]! | v => v
-    return ← fin ((← msort (fun x y => lt (p x 0) (p y 0)) ks).map (p · 1))
+  let r ← if key matches .none then sortPairs (a.map fun x => (x, x)) else do
+    let ks ← a.mapM fun x => return (← call key #[x], x)
+    return ← fin (← sortPairs ks)
   fin r
 where fin (r : Array Value) : M (Array Value) := return if reverse then r.reverse else r
 

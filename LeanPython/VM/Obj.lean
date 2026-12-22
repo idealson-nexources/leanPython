@@ -312,21 +312,10 @@ def shortName (v : Value) : BaseIO String := do clsName (← typeOfM v)
 /-- Find `name` along a class's MRO. -/
 def lookupMro (c : Value) (name : String) : BaseIO (Option Value) := do
   match c with
-  | .cls r =>
-    let mro := (← rdCls r).mro
-    go mro (hashStr name) 0
+  | .cls r => match ← mroStr r (hashStr name) name with
+    | .unbound => return none
+    | v => return some v
   | _ => return none
-where
-  go (mro : Array Value) (h : UInt64) (i : Nat) : BaseIO (Option Value) := do
-    if g : i < mro.size then
-      match mro[i] with
-      | .cls kr =>
-        let d ← rdDict (← rdCls kr).ns
-        match d.findStr h name with
-        | some i => return some d.entries[i]!.v
-        | none => go mro h (i + 1)
-      | _ => go mro h (i + 1)
-    else return none
 
 def isCls (a b : Value) : Bool := match a, b with | .cls x, .cls y => x.addr == y.addr | _, _ => false
 def isSubclassRaw (a b : Value) : BaseIO Bool := do
@@ -335,6 +324,9 @@ def isSubclassRaw (a b : Value) : BaseIO Bool := do
     if x.addr == y.addr then return true
     return (← rdCls x).mro.any fun c => match c with | .cls z => z.addr == y.addr | _ => false
   | _, _ => return false
+
+/-- Addresses of the constructor and the initializer of `BaseException`. -/
+initialize excFns : Cell (USize × USize) ← mkCell (0, 0)
 
 def isExc (v : Value) (name : String) : BaseIO Bool := isSubclassRaw (typeOf v) (excT name)
 

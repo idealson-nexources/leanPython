@@ -142,12 +142,14 @@ def initStr : BaseIO Unit := do
       let k ← countOpt a[1]!
       let v := a[0]!.prim
       if v matches .unbound || v matches .none then
+        if k.isNone then if let some a := asciiWords s then return ← mkList a
         -- the separators 0x1c to 0x1f are white space in text only
         if plainAscii s then return ← mkList ((words s.toUTF8 k right).map ofUtf)
         if right && k.isSome then return ← strs ((splitWs s.toList.reverse k).reverse.map fun w => String.ofList w.toList.reverse)
         return ← strs (splitWs s.toList k)
       let .str p := v | typeError s!"must be str or None, not {← typeName a[0]!}"
       if p.isEmpty then valueError "empty separator"
+      if k.isNone && !right && p.utf8ByteSize ≤ 16 then return ← mkList (splitAll s p)
       mkList ((cuts s.toUTF8 p.toUTF8 k right).map ofUtf)
   m "splitlines" "keepends=" fun s a => do strs (splitLines s.toList (← optBool a[0]! false) [])
   for (n, right) in [("partition", false), ("rpartition", true)] do

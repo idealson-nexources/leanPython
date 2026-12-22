@@ -5,12 +5,13 @@ set_option autoImplicit false
 namespace LeanPython.VM
 
 /-- Closest built-in ancestor with native attributes. -/
+initialize fieldKinds : Std.HashSet String ← pure (Std.HashSet.ofList (excFields.map (·.1)))
 def excKind (c : Value) : BaseIO String := do
   let .cls r := c | return ""
   for k in (← rdCls r).mro do
     if let .cls kr := k then
       let cd ← rdCls kr
-      if cd.builtin && (excFields.lookup cd.name).isSome then return cd.name
+      if cd.builtin && fieldKinds.contains cd.name then return cd.name
   return ""
 
 def excRef (v : Value) : M U := do
@@ -299,5 +300,8 @@ def initExcs : BaseIO Unit := do
   reg grp "split" fun a _ => do let (x, y) ← splitExc a[0]! (← matcher a[1]!); return .tuple #[x, y]
   reg grp "subgroup" fun a _ => return (← splitExc a[0]! (← matcher a[1]!)).1
   regClass grp "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
+  match ← lookupMro baseExcT "__new__", ← lookupMro baseExcT "__init__" with
+  | some (.bi _ _ f), some (.bi _ _ g) => excFns.set (f.addr, g.addr)
+  | _, _ => pure ()
 
 end LeanPython.VM

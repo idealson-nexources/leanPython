@@ -353,23 +353,15 @@ private def rebuild (d : Dict) : Dict := Id.run do
     idx := idx.set! s (i + 1)
   return ⟨es, idx, es.size, d.slots, d.fwd, d.guard⟩
 
+-- See `dictStr` below about reading structures in place.
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; break; } } v_; })"]
+private opaque findStrPrim (d : @& Dict) (h : UInt64) (s : @& String) : USize
 /-- Position of string key `s`. Never runs user code: keys of other kinds are unequal to a
-plain string unless they are str-subclass instances, handled through `unb`. -/
-partial def findStr (d : Dict) (h : UInt64) (s : String) : Option Nat :=
-  if d.idx.isEmpty then scan 0 else
-    let mask := d.idx.size - 1
-    probe mask (home h mask)
-where
-  hit (e : Entry) : Bool := e.h == h && match e.k with
-    | .str t => t == s
-    | .obj _ _ (.str t) => t == s
-    | _ => false
-  scan (i : Nat) : Option Nat :=
-    if i < d.entries.size then (if hit d.entries[i]! then some i else scan (i + 1)) else Option.none
-  probe (mask i : Nat) : Option Nat :=
-    match d.idx[i]! with
-    | 0 => Option.none
-    | p + 1 => if hit d.entries[p]! then some p else probe mask ((i + 1) &&& mask)
+plain string unless they are instances of a subclass of `str`. -/
+@[noinline] def findStrU (d : @& Dict) (h : UInt64) (s : @& String) : USize := findStrPrim d h s
+@[inline] def findStr (d : Dict) (h : UInt64) (s : String) : Option Nat :=
+  let i := findStrU d h s
+  if i == 0xFFFFFFFFFFFFFFFF then Option.none else some i.toNat
 
 /-- Is there an entry with this hash? -/
 partial def hasHash (d : Dict) (h : UInt64) : Bool :=
@@ -438,11 +430,12 @@ def eraseAt (d : Dict) (i : Nat) : Dict :=
   | some i => some d.entries[i]!.v
   | Option.none => Option.none
 
-def setStr (d : Dict) (s : String) (v : Value) : Dict :=
-  let h := hashStr s
+/-- `setStr` with the hash of the name. -/
+def setStrH (d : Dict) (h : UInt64) (s : String) (v : Value) : Dict :=
   match d.findStr h s with
   | some i => d.setAt i v
   | Option.none => d.push h (.str s) v
+def setStr (d : Dict) (s : String) (v : Value) : Dict := d.setStrH (hashStr s) s v
 
 def eraseStr (d : Dict) (s : String) : Dict :=
   match d.findStr (hashStr s) s with
@@ -711,5 +704,55 @@ structure NFn where
   doc : Value := .unbound
   guard : Option Guard := none
 instance : Inhabited NFn := ⟨{ fn := fun _ _ => pure .none }⟩
+
+-- Accesses made for nearly every name, attribute and variable of a program: they read the structures above
+-- in place, without counting references to what is only passed through. The numbers of constructors
+-- and fields they rely on are checked here.
+example : (Value.str "").ctorIdx = 7 := rfl
+example : (Value.obj .none (Classical.choice inferInstance) .none).ctorIdx = 21 := rfl
+example : (Value.cls (Classical.choice inferInstance)).ctorIdx = 20 := rfl
+example : (Value.cell (Classical.choice inferInstance)).ctorIdx = 25 := rfl
+example : Value.unbound.ctorIdx = 0 := rfl
+
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } lean_inc(v_); v_; })"]
+private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value
+/-- Value of string key `s`, with hash `h`, in a `Dict`; `unbound` if there is none. -/
+@[noinline] def dictStr (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := dictStrPrim d h s
+
+@[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = 0; size_t c_ = lean_array_size(mro_); for (size_t j_ = 0; j_ < c_ && !v_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) continue; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } if (!v_) v_ = lean_box(0); lean_inc(v_); v_; })"]
+private opaque mroStrPrim (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value
+/-- Attribute `s`, with hash `h`, along the MRO of a class; `unbound` if there is none. -/
+@[noinline] def mroStr (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value := mroStrPrim c h s
+
+@[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* v_ = lean_box(0); if (i_ < lean_array_size(a_)) { v_ = lean_array_get_core(a_, i_); if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 25) v_ = ((lean_ref_object*)lean_ctor_get(v_, 0))->m_value; } lean_inc(v_); v_; })"]
+private opaque slotGetPrim (c : @& U) (i : @& Nat) : BaseIO Value
+/-- Element of an `Array Value`; for a closure cell, what it holds. -/
+@[noinline] def slotGet (c : @& U) (i : @& Nat) : BaseIO Value := slotGetPrim c i
+
+@[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } lean_dec(v_); lean_box(0); })"]
+private opaque slotSetPrim (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit
+/-- Change what `slotGet` reads. -/
+@[noinline] def slotSet (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit := slotSetPrim c i v
+
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t* p_ = (uint8_t*)(lean_ctor_obj_cptr(d_) + lean_ctor_num_objs(d_)); (uint8_t)(p_[2] | (p_[5] << 1) | (p_[3] << 2)); })"]
+private opaque clsKindPrim (c : @& U) : BaseIO UInt8
+/-- 1 if a class has a `__getattribute__` of its own, plus 2 if its instances have a `__dict__`, plus 4 for a `__setattr__`. -/
+@[noinline] def clsKind (c : @& U) : BaseIO UInt8 := clsKindPrim c
+
+@[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_unbox(#2), s_ = lean_array_size(a_); if (s_ < n_) { if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < n_) { lean_object* r_ = lean_mk_empty_array_with_capacity(#2); size_t k_ = 0; if (lean_is_exclusive(a_)) { for (; k_ < s_; k_++) lean_to_array(r_)->m_data[k_] = lean_to_array(a_)->m_data[k_]; lean_to_array(a_)->m_size = 0; } else for (; k_ < s_; k_++) { lean_object* e_ = lean_array_get_core(a_, k_); lean_inc(e_); lean_to_array(r_)->m_data[k_] = e_; } lean_dec(a_); a_ = r_; } for (size_t k_ = s_; k_ < n_; k_++) lean_to_array(a_)->m_data[k_] = lean_box(0); lean_to_array(a_)->m_size = n_; } a_; })"]
+private opaque padPrim (a : Array Value) (n : @& Nat) : Array Value
+/-- `a` extended to `n` elements with `unbound`. -/
+@[noinline] def padArr (a : Array Value) (n : @& Nat) : Array Value := padPrim a n
+
+/-- `True` or `False`, without allocating. -/
+@[inline] def Value.ofBool (b : Bool) : Value := if b then .bool true else .bool false
+
+/-- A name with its hash. -/
+structure Nm where
+  s : String
+  h : UInt64
+  deriving Inhabited
+def Nm.of (s : String) : Nm := ⟨s, hashStr s⟩
+instance : Coe Nm String := ⟨Nm.s⟩
 
 end LeanPython.VM
