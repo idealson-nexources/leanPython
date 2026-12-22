@@ -33,6 +33,7 @@ import LeanPython.VM.Lib.Bz2
 import LeanPython.VM.Lib.Lzma
 import LeanPython.VM.Lib.Audioop
 import LeanPython.VM.Lib.Opcode
+import LeanPython.VM.Lib.Curses
 import LeanPython.VM.Lib.Pickle
 import LeanPython.VM.Lib.Lsprof
 import PythonLib
