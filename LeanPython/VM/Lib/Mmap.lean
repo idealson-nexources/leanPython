@@ -127,6 +127,7 @@ def initMmap : BaseIO Unit := do
     let (c, m) ← openMap v
     let left := m.size - m.pos
     let n ← match a[0]! with | .unbound | .none => pure (-1) | x => ssize x
+    discard <| openMap v
     let n := if n < 0 || n > left then left else n.toNat
     c.modify ({ · with pos := m.pos + n })
     return .bytes (← m.read m.pos n)
@@ -154,6 +155,7 @@ def initMmap : BaseIO Unit := do
     if n < 0 then raise "OverflowError" "unsigned byte integer is less than minimum"
     if n > 255 then raise "OverflowError" "unsigned byte integer is greater than maximum"
     writable m
+    discard <| openMap v
     if m.pos ≥ m.size then valueError "write byte out of range"
     m.write m.pos ⟨#[n.toNat.toUInt8]⟩
     c.modify ({ · with pos := m.pos + 1 })
@@ -161,6 +163,7 @@ def initMmap : BaseIO Unit := do
   regS mmapT "resize" "newsize, /" fun v a => do
     let (c, m) ← openMap v
     let n ← ssize a[0]!
+    discard <| openMap v
     if ← exported m.key then raise "BufferError" "mmap can't resize with extant buffers exported."
     if m.access == 1 || m.access == 3 then typeError "mmap can't resize a readonly or copy-on-write memory map."
     if n < 0 || n + m.offset > 0x7FFFFFFFFFFFFFFF then valueError "new size out of range"
@@ -173,6 +176,7 @@ def initMmap : BaseIO Unit := do
     let (_, m) ← openMap v
     let o ← if a[0]! matches .unbound then pure 0 else ssize a[0]!
     let n ← if a[1]! matches .unbound then pure (m.size : Int) else ssize a[1]!
+    discard <| openMap v
     if n < 0 || o < 0 || m.size - o < n then valueError "flush values out of range"
     if m.access == 1 || m.access == 3 then return .none
     sys0 "msync" #[.p (m.addr + usz o), .i n, .i 4]
@@ -191,6 +195,7 @@ def initMmap : BaseIO Unit := do
     let (_, m) ← openMap v
     let (d, s, n) := (← ssize a[0]!, ← ssize a[1]!, ← ssize a[2]!)
     writable m
+    discard <| openMap v
     if d < 0 || s < 0 || n < 0 || m.size - d < n || m.size - s < n then valueError "source, destination, or count out of range"
     discard <| Ffi.c "memmove" #[.p (m.addr + usz d), .p (m.addr + usz s), .i n]
     return .none
@@ -199,6 +204,7 @@ def initMmap : BaseIO Unit := do
     let o ← cInt a[0]!
     let s ← if a[1]! matches .unbound then pure 0 else ssize a[1]!
     let n ← if a[2]! matches .unbound then pure (m.size : Int) else ssize a[2]!
+    discard <| openMap v
     if s < 0 || s ≥ m.size then valueError "madvise start out of bounds"
     if n < 0 then valueError "madvise length invalid"
     if s + n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "madvise length too large"
@@ -226,6 +232,7 @@ def initMmap : BaseIO Unit := do
       return .bytes ((Array.range n).foldl (fun (o : ByteArray) (i : Nat) => o.push b[(s + st * i - lo).toNat]!) .empty)
     | k =>
       let some i ← index? k | typeError "mmap indices must be integers"
+      let (_, m) ← openMap v
       return .int (← m.read (← pos m i) 1)[0]!.toNat
   regS mmapT "__setitem__" "key, value, /" fun v a => do
     let (_, m) ← openMap v
@@ -240,6 +247,7 @@ def initMmap : BaseIO Unit := do
       else for i in [0:n] do m.write (s + st * i).toNat (b.extract i (i + 1))
     | k =>
       let some i ← index? k | typeError "mmap indices must be integers"
+      let (_, m) ← openMap v
       let p ← pos m i
       let some x ← index? a[1]! | typeError "mmap item value must be an int"
       if x < 0 || x > 255 then valueError "mmap item value must be in range(0, 256)"

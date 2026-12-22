@@ -269,15 +269,7 @@ def initType : BaseIO Unit := do
   reg typeT "__subclasscheck__" fun a _ => do
     match a[1]! with
     | .cls _ => return .bool (← isSubclassRaw a[1]! a[0]!)
-    | v =>
-      -- objects describing classes through `__bases__`
-      let rec up (v : Value) (fuel : Nat) : M Bool := do
-        if v.is a[0]! then return true
-        match fuel, ← tryAttr v "__bases__" with
-        | n + 1, some (.tuple bs) => bs.anyM (up · n)
-        | _, _ => return false
-      if !((← tryAttr v "__bases__") matches some (.tuple _)) then typeError "issubclass() arg 1 must be a class"
-      return .bool (← up v 100)
+    | v => return .bool (← plainSubclass v a[0]!)
   reg typeT "mro" fun a _ => do
     let r ← cr a[0]!
     let mut ls := []

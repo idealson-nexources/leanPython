@@ -1357,11 +1357,26 @@ def delitem (o i : Value) : M Unit := do
     | some f => discard <| call f #[o, i]
     | none => typeError s!"'{← typeName o}' object doesn't support item deletion"
 
+/-- Longest proper border of every prefix of `p` (Knuth, Morris, Pratt). -/
+partial def kmpTable (p : ByteArray) : Array Nat := go 1 0 #[0]
+where
+  go (i k : Nat) (t : Array Nat) : Array Nat :=
+    if i ≥ p.size then t
+    else if p.get! i == p.get! k then go (i + 1) (k + 1) (t.push (k + 1))
+    else if k == 0 then go (i + 1) 0 (t.push 0) else go i (t[k - 1]!) t
+partial def kmpFind (s p : ByteArray) (t : Array Nat) (i k : Nat) : Option Nat :=
+  if k == p.size then some (i - k)
+  else if i ≥ s.size then none
+  else if s.get! i == p.get! k then kmpFind s p t (i + 1) (k + 1)
+  else if k == 0 then kmpFind s p t (i + 1) 0 else kmpFind s p t i (t[k - 1]!)
+
 /-- Byte offset of the first occurrence of `p` in `s` at or after offset `i`. -/
 partial def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
-  if i + p.size > s.size then none
-  else if go i 0 then some i else findBytes s p (i + 1)
+  if p.size > 64 && s.size > i + 4 * p.size / 3 then kmpFind s p (kmpTable p) i 0 else naive i
 where
+  naive (i : Nat) : Option Nat :=
+    if i + p.size > s.size then none
+    else if go i 0 then some i else naive (i + 1)
   go (i k : Nat) : Bool := if k ≥ p.size then true else if s.get! (i + k) == p.get! k then go i (k + 1) else false
 
 partial def contains (o x : Value) : M Bool := do
@@ -1423,16 +1438,34 @@ def compareOp (op : CmpOp) (a b : Value) : M Value := do
 -- Type tests
 -- ============================================================
 
-partial def isSubclass (a c : Value) : M Bool := do
+/-- `__bases__` of an object standing for a class. -/
+def basesOf? (v : Value) : M (Option (Array Value)) := do
+  match ← tryAttr v "__bases__" with | some (.tuple bs) => return some bs | _ => return none
+def tooDeep (n : Nat) (what : String) : M Unit := do
+  if n > (← recLimit.get) then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
+/-- Search among objects that describe classes through `__bases__`. -/
+partial def abstractSub (a c : Value) (n : Nat := 0) : M Bool := do
+  if a.is c then return true
+  tooDeep n " in __issubclass__"
+  match ← basesOf? a with
+  | some bs => bs.anyM (abstractSub · c (n + 1))
+  | none => return false
+/-- Without looking for `__subclasscheck__`. -/
+def plainSubclass (a c : Value) : M Bool := do
+  match a, c with
+  | .cls _, .cls _ => isSubclassRaw a c
+  | _, _ =>
+    if (← basesOf? a).isNone then typeError "issubclass() arg 1 must be a class"
+    if (← basesOf? c).isNone then typeError "issubclass() arg 2 must be a class, a tuple of classes, or a union"
+    abstractSub a c
+
+partial def isSubclass (a c : Value) (n : Nat := 0) : M Bool := do
   match c with
-  | .tuple cs => cs.anyM (isSubclass a ·)
-  | .cls _ =>
+  | .tuple cs => tooDeep n " in __subclasscheck__"; cs.anyM (isSubclass a · (n + 1))
+  | _ =>
     match ← special c "__subclasscheck__" with
     | some f => truthy (← call f #[c, a])
-    | none => isSubclassRaw a c
-  | _ => match ← special c "__subclasscheck__" with
-    | some f => truthy (← call f #[c, a])
-    | none => typeError "issubclass() arg 2 must be a class, a tuple of classes, or a union"
+    | none => plainSubclass a c
 
 def instByClass (v c : Value) : M Bool := do
   let t ← typeOfM v
@@ -1445,9 +1478,9 @@ def instByClass (v c : Value) : M Bool := do
   | some k@(.cls _) => isSubclassRaw k c
   | _ => return false
 
-partial def isInstance (v c : Value) : M Bool := do
+partial def isInstance (v c : Value) (n : Nat := 0) : M Bool := do
   match c with
-  | .tuple cs => cs.anyM (isInstance v ·)
+  | .tuple cs => tooDeep n " in __instancecheck__"; cs.anyM (isInstance v · (n + 1))
   | .cls r =>
     if isCls (typeOf v) c then return true
     if (← rdCls r).mcls matches .unbound then
@@ -1459,7 +1492,9 @@ partial def isInstance (v c : Value) : M Bool := do
       | none => isSubclassRaw (← typeOfM v) c
   | _ => match ← special c "__instancecheck__" with
     | some f => truthy (← call f #[c, v])
-    | none => typeError "isinstance() arg 2 must be a type, a tuple of types, or a union"
+    | none => do
+      if (← basesOf? c).isNone then typeError "isinstance() arg 2 must be a type, a tuple of types, or a union"
+      match ← tryAttr v "__class__" with | some k => abstractSub k c | none => return false
 
 /-- `type.__instancecheck__`. -/
 partial def typeInstCheck (v c : Value) : M Bool := do

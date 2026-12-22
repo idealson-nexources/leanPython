@@ -564,9 +564,12 @@ def augment (op : BinOp) (a b : Value) : M Value := do
       (r.ref ByteArray).modify (· ++ x)
       return a
   | .mult, .list r => if let some n ← index? b then
+      sizeOk ((← rdList r).size * n.toNat)
       (r.ref (Array Value)).modify (repArr · n)
       return a
   | .mult, .bytearray r => if let some n ← index? b then
+      noExports r
+      sizeOk ((← (r.ref ByteArray).get).size * n.toNat)
       (r.ref ByteArray).modify fun a => ⟨repArr a.data n⟩
       return a
   | .bitOr, .dict r => do

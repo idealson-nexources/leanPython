@@ -587,7 +587,7 @@ private def assertPyError (source errSubstr : String) : IO Unit := do
 #eval assertPy "import logging\nprint(logging.WARNING)" "30\n"
 
 -- Logger warning emits output
-#eval assertPy "import logging, sys\nsys.stderr = sys.stdout\nlogger = logging.getLogger('test')\nlogger.warning('hello')" ""
+#eval assertPy "import logging, sys\nsys.stderr = sys.stdout\nlogger = logging.getLogger('test')\nlogger.warning('hello')" "hello\n"
 
 -- Logger debug suppressed by default (level=WARNING)
 #eval assertPy "import logging\nlogger = logging.getLogger('test')\nlogger.debug('hidden')\nprint('ok')" "ok\n"
