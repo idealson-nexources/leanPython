@@ -159,14 +159,16 @@ partial def sameConst (a b : Value) : M Bool := do
   | .float x, .float y => return x.toBits == y.toBits
   | _, _ => eqv a b
 
-/-- Would the same tree do? The places are part of it. -/
-def sameRaw (a b : Raw) : M Bool := do
+/-- Same bytecode, tables and constants. `strict`: would the same tree do? The code objects in the constants must be the same ones. -/
+def sameRaw (a b : Raw) (strict : Bool := true) : M Bool := do
   if a.code != b.code || a.lines != b.lines || a.excs != b.excs || a.names != b.names || a.locals != b.locals || a.consts.size != b.consts.size then return false
-  for x in a.consts, y in b.consts do if !(← sameConst x y) then return false
+  for x in a.consts, y in b.consts do
+    if !(← if !strict && isCode x && isCode y then eqv x y else sameConst x y) then return false
   return true
 
 /-- The code object described by `i` and `r`, running what `like`, or another code object with that bytecode, runs. -/
 def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
+  let r := if ← noRanges then { r with lines := bareLines r.lines } else r
   let nargs := i.npos + i.nkw + (if i.hasVar then 1 else 0) + (if i.hasKw then 1 else 0)
   let vars := r.locals.filter (·.2 &&& 32 != 0)
   if i.nposonly > i.npos then raise "SystemError" "bad argument to internal function"
@@ -399,7 +401,7 @@ initialize do
     if known then
       let p ← rawOf a
       let q ← rawOf b
-      return p.lines == q.lines && (← sameRaw p q)
+      return ← sameRaw p q false
     -- constants of different types differ, as do the statements they belong to
     if x.info.consts.size != y.info.consts.size || blockPos x.body != blockPos y.body then return false
     for u in x.info.consts, v in y.info.consts do

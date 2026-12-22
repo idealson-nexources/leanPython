@@ -67,6 +67,11 @@ partial def codeRefs (v : Value) (m : Std.HashMap String Nat) : M (Std.HashMap S
     -- those have no other owner, or are always written as names
     if i == 0 || i == 4 || i == 6 then continue
     if i == 7 && !r.consts.any (fun | .str s => s == c.info.qual | _ => false) then continue
+    if i == 2 || i == 3 then
+      -- the names themselves are always written as such
+      let k ← constKey parts[i]
+      m := m.insert k (m.getD k 0 + 1)
+      continue
     m ← count parts[i] m
     -- the caller of the compiler holds the file name too
     if i == 5 then m ← count parts[i] m
@@ -161,9 +166,14 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
   | .set _ | .fset _ =>
     let xs ← toArr v
     -- in the order of what is written for the items
-    let ks ← xs.mapM fun x => return ((← mdump { version := w.version } x (lvl + 1)).out, x)
+    let ks ← xs.mapM fun x => return ((← mdump { version := w.version, counts := w.counts } x (lvl + 1)).out, x)
     let ks := ks.qsort fun a b => bytesLt a.1 b.1
-    items ((tag w (if v matches .set _ then '<' else '>')).long xs.size) (ks.map (·.2))
+    -- sorting them takes one more reference to each
+    let more ← ks.foldlM (init := w.counts) fun m (_, x) => do
+      let some m := m | return none
+      let k ← constKey x
+      return some (m.insert k (m.getD k 0 + 1))
+    items { (tag w (if v matches .set _ then '<' else '>')).long xs.size with counts := more } (ks.map (·.2))
   | _ =>
     if isCode v then
       let c ← codeOf v

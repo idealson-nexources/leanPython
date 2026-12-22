@@ -258,9 +258,9 @@ def superArgs (fr : Frame) : M (Array Value) := do
 
 /-- A call; what the stack holds below the arguments is `a`, `b`: a method with its object, or NULL and what is called. -/
 def callOn (fr : Frame) (a b : Value) (args : Array Value) (kw : Kw) : M Value := do
-  let (f, args) := match a with | .unbound => (b, args) | _ => (a, #[b] ++ args)
+  let (f, args) := match a with | .unbound | .dummy => (b, args) | _ => (a, #[b] ++ args)
   if args.isEmpty && kw.isEmpty && f.is superT then return ← call superT (← superArgs fr)
-  callT fr f args kw
+  callT fr f args kw (a matches .dummy)
 
 def intrinsic1 (fr : Frame) (k : Nat) (x : Value) : M Value := do
   match k with
@@ -308,6 +308,11 @@ def kwOf (v : Value) : M Kw := do
 -- ============================================================
 -- Instructions
 -- ============================================================
+
+/-- Raise again an exception that this frame has already seen. -/
+def again {α : Type} (fr : Frame) (e : Value) : M α := do
+  if ← tracing.get then mon fr Mon.reraise #[e]
+  rethrow e
 
 /-- Less common instructions, that only change the stack and the frame. -/
 def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
@@ -533,8 +538,6 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     if op ≥ 177 && op ≤ 236 || (popPush op arg).isNone then raise "SystemError" s!"{fr.code.info.file}:{posLine p.pos[i]!}: unknown opcode {op}"
     raise "NotImplementedError" s!"opcode {op}"
 
-/-- Raise again an exception that this frame has already seen. -/
-def again {α : Type} (e : Value) : M α := rethrow e
 
 /-- Tell monitoring tools of the jump or branch at unit `i`. -/
 @[noinline] def leap (fr : Frame) (ev i to : Nat) : M Unit := do
@@ -614,6 +617,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
       if arg &&& 1 != 0 then
         match v with
         | .meth s f@(.func _) => m.push f; m.push s
+        | .meth .. => m.push .dummy; m.push v
         | _ => m.push .unbound; m.push v
       else m.push v
       go fr m p (nx + 9)
@@ -675,7 +679,6 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
         -- a loop on one line tells of it each time
         let to := p.pos[nx - arg]!
         if posLine to == posLine q && q != 0 then
-          m.pc.set (nx - arg)
           if let some to ← newLine fr m p (nx - arg) to then return ← go fr m p to
       go fr m p (nx - arg)
     | 134 => go fr m p (nx - arg)
@@ -737,25 +740,25 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
     | 150 => return .yield (← m.pop) none -- YIELD_VALUE
     | 54 => do -- END_ASYNC_FOR
       let a ← m.popN 2
-      if ← isExc a[1]! "StopAsyncIteration" then go fr m p nx else again a[1]!
+      if ← isExc a[1]! "StopAsyncIteration" then go fr m p nx else again fr a[1]!
     | 55 => do -- CLEANUP_THROW
       let a ← m.popN 3
       if ← isExc a[2]! "StopIteration" then
         m.push .none
         m.push (← excField a[2]! "value")
         go fr m p nx
-      else again a[2]!
+      else again fr a[2]!
     | 119 => do -- RERAISE
       let e ← m.pop
       if arg > 0 then if let .int k ← m.peek arg then
         curPos.set (p.pos[k.toNat]?.getD 0)
         m.lasti.set (some k.toNat)
-      again e
+      again fr e
     | 130 => do -- RAISE_VARARGS
       match arg with
       | 0 => match ← curExc.get with
         | .none => raise "RuntimeError" "No active exception to reraise"
-        | e => again e
+        | e => again fr e
       | 1 => raiseFrom (← m.pop) none
       | _ => do
         let c ← m.pop
@@ -766,19 +769,24 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
   else raise "SystemError" "bytecode without an end"
 
 /-- Go to the handler of an exception raised at `m.pc`, or let it out. `seen`: the frame already is in its traceback. -/
-def unwind (fr : Frame) (m : Machine) (p : Prog) (e : Value) (seen : Bool) : M Nat := do
+partial def unwind (fr : Frame) (m : Machine) (p : Prog) (e : Value) (seen : Bool) : M Nat := do
   let i ← m.pc.get
   let at_ := (← m.lasti.get).getD i
   m.lasti.set none
   -- entries do not overlap
   match p.excs.find? fun h => h.start ≤ i && i < h.stop with
-  | none => if seen then rethrow e else throw e
+  | none =>
+    leftAt fr (p.pos[at_]?.getD 0)
+    if seen then rethrow e else throw e
   | some h =>
     if !seen then caughtAt fr e
     m.kw.set #[]
     m.stack.modify (·.shrink h.depth)
     if h.lasti then m.push (.int at_)
     m.push e
+    if ← tracing.get then
+      m.pc.set h.target
+      if let .error e ← (handledIn fr e).toBaseIO then return ← unwind fr m p e false
     return h.target
 
 partial def loop (fr : Frame) (m : Machine) (p : Prog) (i : Nat) : M Out := do

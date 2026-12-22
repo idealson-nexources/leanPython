@@ -145,6 +145,7 @@ def exceptions : FM Unit := do
     todo := rest
     let b ← bb i
     let mut st := b.excs
+    let mut ins := b.ins
     for h : j in [0:b.ins.size] do
       let x := b.ins[j]
       if isBlockPush x.op then
@@ -157,11 +158,12 @@ def exceptions : FM Unit := do
       else
         let top := st.head?.getD nil
         if isJump x.op then
-          modI i j ({ · with except := top })
+          ins := ins.modify j ({ · with except := top })
           if ← visit x.target st then todo := x.target :: todo
         else
           let n := st.length
-          modI i j fun y => { y with except := top, arg := if y.op == YIELD_VALUE then n else y.arg }
+          ins := ins.modify j fun y => { y with except := top, arg := if y.op == YIELD_VALUE then n else y.arg }
+    modB i ({ · with ins })
     let b ← bb i
     if b.falls && b.next != nil then
       if ← visit b.next st then todo := b.next :: todo
