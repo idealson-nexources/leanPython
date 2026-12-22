@@ -28,25 +28,13 @@ private def ok (st : USize) : BaseIO USize := setStatus st 0 0 0 0
 private def exits (st : USize) (code : UInt32) : BaseIO USize := setStatus st 2 0 0 code
 private def errs (st : USize) (f msg : String) : BaseIO USize := do setStatus st 1 (← text f) (← text msg) 0
 
-@[export PyStatus_Ok] def statusOk (st : USize) : BaseIO USize := ok st
-@[export PyStatus_Error] def statusError (st msg : USize) : BaseIO USize := setStatus st 1 0 msg 0
-@[export PyStatus_NoMemory] def statusNoMemory (st : USize) : BaseIO USize := do setStatus st 1 0 (← text "memory allocation failed") 0
-@[export PyStatus_Exit] def statusExit (st : USize) (code : UInt32) : BaseIO USize := exits st code
 -- a structure of this size is passed on the stack, after the six arguments that would be in registers
-@[export PyStatus_IsError] def statusIsError (_a _b _c _d _e _f type _func _msg _code : USize) : BaseIO UInt32 := return if type.toUInt32 == 1 then 1 else 0
-@[export PyStatus_IsExit] def statusIsExit (_a _b _c _d _e _f type _func _msg _code : USize) : BaseIO UInt32 := return if type.toUInt32 == 2 then 1 else 0
-@[export PyStatus_Exception] def statusException (_a _b _c _d _e _f type _func _msg _code : USize) : BaseIO UInt32 := return if type.toUInt32 != 0 then 1 else 0
 private def die (type func msg code : USize) : BaseIO Unit := do
   if type.toUInt32 == 1 then
     let f ← if func == 0 then pure "" else do pure ((← cstr func) ++ ": ")
     discard <| (IO.eprint s!"Fatal Python error: {f}{← if msg == 0 then pure "<message not set>" else cstr msg}\nPython runtime state: {if ← running.get then "initialized" else "core initialized"}\n").toBaseIO
   discard <| Ffi.c? "exit" #[.i (if type.toUInt32 == 1 then 1 else code.toUInt32.toNat)]
 @[export Py_ExitStatusException] def exitStatus (_a _b _c _d _e _f type func msg code : USize) : BaseIO Unit := die type func msg code
-@[export PyLean_PyErr_SetFromPyStatus] def errFromStatus (_a _b _c _d _e _f type func msg _code : USize) : BaseIO USize := api 0 do
-  if type.toUInt32 != 1 then raise "SystemError" "_PyErr_SetFromPyStatus() status is not an error"
-  let m ← cstr msg
-  let f ← if func == 0 then pure "" else do pure ((← cstr func) ++ ": ")
-  raise "RuntimeError" (f ++ m)
 
 -- ============================================================
 -- Wide strings and lists of them: { Py_ssize_t length; wchar_t **items }
@@ -193,8 +181,7 @@ initialize early : Cell Config ← mkCell { embedded := true }
   if ← running.get then return 0xFFFFFFFF
   let opt (p : USize) : BaseIO (Option String) := do if p == 0 then return none else return some (← cstr p)
   let (enc, errors) := (← opt enc, ← opt errors)
-  -- an encoding without a way to treat errors is strict
-  early.modify fun c => { c with ioEnc := enc.getD c.ioEnc, ioErrors := errors.getD (if enc.isSome then "strict" else c.ioErrors), ioFixed := true }
+  early.modify fun c => { c with ioEnc := enc.getD c.ioEnc, ioErrors := errors.getD c.ioErrors, ioFixed := true }
   return 0
 private def preRead (p : USize) : BaseIO Unit := do
   let at_ (f : String) : BaseIO Int := do
@@ -221,9 +208,23 @@ private opaque knownPrim (u : UInt8) : BaseIO Unit
 instance : Inhabited Program := ⟨.stdin⟩
 initialize todo : Cell (Program × Config) ← mkCell (.stdin, {})
 
+private def xOption (s : String) : String × Option String :=
+  match s.splitOn "=" with | k :: vs@(_ :: _) => (k, some ("=".intercalate vs)) | _ => (s, none)
+
+/-- Audit hooks given before the start. -/
+private def startHooks_ : M Unit := do
+  if (← earlyHooks.get).isEmpty then return
+  Capi.start
+  for (f, data) in ← earlyHooks.get do discard <| sysAddAuditHook f data
+  earlyHooks.set #[]
+initialize atStart.set startHooks_
+
 /-- Start the interpreter and the C API; the caller has the lock. -/
 private def startUp (cf : Config) (prog : Program) : BaseIO (Option String) := do
   let act : IO (Except String Unit) := do
+    let cf := { cf with warnopts := cf.warnopts ++ (← earlyWarn.get), xopts := cf.xopts ++ (← earlyX.get).map xOption }
+    earlyWarn.set #[]
+    earlyX.set #[]
     let cf ← match ← Cli.settle (← IO.appPath).toString cf with | .ok cf => pure cf | .error e => return .error ((e.splitOn "\nPython runtime").head!)
     let paths ← prepare cf
     todo.set (prog, cf)
@@ -231,7 +232,7 @@ private def startUp (cf : Config) (prog : Program) : BaseIO (Option String) := d
       Interpreter.start paths
       discard <| newMain none
       Capi.start
-      running.set true
+      startHooks_
     match ← body.toBaseIO with
     | .ok _ => syncOut; return .ok ()
     | .error e =>
@@ -271,7 +272,7 @@ private def configRead (p : USize) : IO ((Config × Program) ⊕ UInt32) := do
     isolated, ignoreEnv := isolated || !(← on "use_environment" true) || (compat && e.ignoreEnv)
     devMode := e.devMode || (← on "dev_mode")
     signals := (← on "install_signal_handlers" true)
-    xopts := (← listAt (p + off "xoptions")).map fun v => match v.splitOn "=" with | k :: vs@(_ :: _) => (k, some ("=".intercalate vs)) | _ => (v, none)
+    xopts := (← listAt (p + off "xoptions")).map xOption
     warnopts := (← listAt (p + off "warnoptions")), origArgv := (← listAt (p + off "orig_argv")), argv := (← listAt (p + off "argv"))
     noSite := !(← on "site_import" true), bytesWarning := (← pos "bytes_warning"), warnEncoding := (← on "warn_default_encoding"), inspect := (← on "inspect")
     interactive := (← on "interactive"), optimize := (← pos "optimization_level"), debug := (← pos "parser_debug"), dontWrite := !(← on "write_bytecode" true)
@@ -359,7 +360,6 @@ private def withConfig (st p : USize) (f : String) (act : Config → Program →
   for h : i in [0:a.size] do poke (items + i.toUSize * 8) (← wideDup a[i])
   if argc != 0 then poke32 argc a.size.toUInt32
   if argv != 0 then poke argv items
-@[export Py_EndInterpreter] def endInterpreter (_t : USize) : BaseIO Unit := fatal "Py_EndInterpreter" "sub-interpreters are not supported"
 
 -- ============================================================
 -- Run and end
@@ -375,6 +375,8 @@ private def lifted (act : IO UInt32) : BaseIO UInt32 := do
   if !(← running.get) then return 0
   discard <| syncIn.toBaseIO
   let good ← match ← finish.toBaseIO with | .ok b => pure b | .error _ => pure true
+  match ← (audit "cpython._PySys_ClearAuditHooks" #[]).toBaseIO with | _ => pure ()
+  cHooks.set #[]
   discard <| lifted (closed 0)
   early.set { embedded := true }
   return if good then 0 else 0xFFFFFFFF
@@ -398,6 +400,6 @@ private def mainWith (args : Array String) : BaseIO UInt32 := do
 @[export Py_BytesMain] def bytesMain (argc argv : USize) : BaseIO UInt32 := do mainWith (← textsAt (small argc) argv false)
 @[export Py_Main] def wideMain (argc argv : USize) : BaseIO UInt32 := do mainWith (← textsAt (small argc) argv true)
 
-underscored embedNames "_PyErr_SetFromPyStatus _PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized _Py_InitializeMain"
+underscored embedNames "_PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized _Py_InitializeMain"
 
 end LeanPython.Embed

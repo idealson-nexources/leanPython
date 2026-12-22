@@ -99,7 +99,7 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 ```
 
 - `libpython3.12.so` (46 MB) loads Lean's own shared library, `libleanshared.so` (246 MB), installed next to it: Lean's static runtime is compiled for programs only.
-- `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library, and makes programs of 270 MB. Extension modules look for the C API in the program: link it with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`.
+- `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library. Link with `-Wl,--gc-sections`, which leaves the Lean compiler out (programs of 60 MB), and with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`: extension modules look for the C API in the program.
 - Not supported: sub-interpreters, starting in two parts (`_init_main = 0`), choosing the hash seed in `PyConfig` (set `PYTHONHASHSEED`), `PyMem_SetAllocator`.
 
 `sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.

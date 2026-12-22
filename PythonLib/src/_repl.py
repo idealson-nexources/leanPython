@@ -22,22 +22,49 @@ def _show():
     sys.excepthook(t, e.with_traceback(tb), tb)
 
 
-def main(banner=True):
+def _startup(path):
+    """Run the file that PYTHONSTARTUP names, in `__main__`."""
+    sys.audit("cpython.run_startup", path)
+    try:
+        with open(path, "rb") as f:
+            source = f.read()
+    except OSError:
+        sys.stderr.write("Could not open PYTHONSTARTUP\n")
+        raise
+    names = sys.modules["__main__"].__dict__
+    names["__file__"], names["__cached__"] = path, None
+    try:
+        exec(compile(source, path, "exec"), names)
+    except Exception:
+        _show()
+    finally:
+        names.pop("__file__", None)
+        names.pop("__cached__", None)
+
+
+def main(banner=True, first=False):
+    """`first`: no program ran before."""
     from codeop import CommandCompiler
     namespace = sys.modules["__main__"].__dict__
     if banner:
         sys.stderr.write(f'Python {sys.version} on {sys.platform}\nType "help", "copyright", "credits" or "license" for more information.\n')
-    if not hasattr(sys, "ps1"):
-        sys.ps1 = ">>> "
-    if not hasattr(sys, "ps2"):
-        sys.ps2 = "... "
+    if first and not sys.flags.ignore_environment:
+        import os
+        if path := os.environ.get("PYTHONSTARTUP"):
+            _startup(path)
     hook = getattr(sys, "__interactivehook__", None)
-    if hook is not None and not sys.flags.isolated and sys.stdin.isatty():
+    if hook is not None and not sys.flags.isolated and (sys.flags.interactive or sys.stdin.isatty()):
+        sys.audit("cpython.run_interactivehook", hook)
         try:
             hook()
         except Exception:
             sys.stderr.write("Failed calling sys.__interactivehook__\n")
             _show()
+    sys.audit("cpython.run_stdin")
+    if not hasattr(sys, "ps1"):
+        sys.ps1 = ">>> "
+    if not hasattr(sys, "ps2"):
+        sys.ps2 = "... "
     compiler = CommandCompiler()
     lines = []
     while True:

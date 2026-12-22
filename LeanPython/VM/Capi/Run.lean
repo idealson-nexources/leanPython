@@ -75,16 +75,26 @@ def nameTag (s : String) : UInt64 := s.hash ||| 1
   | none => return 0
 def sysAppend (list : String) (v : Value) : M Unit := do
   if let some l := (← rdDict sysD).getStr? list then discard <| callMeth l "append" #[v]
-@[export PySys_ResetWarnOptions] def sysResetWarn : BaseIO Unit := discard <| api 0 do
+/-- What a program asks for before it starts the interpreter: warning options, `-X` options, audit hooks. -/
+initialize earlyWarn : Cell (Array String) ← mkCell #[]
+initialize earlyX : Cell (Array String) ← mkCell #[]
+initialize earlyHooks : Cell (Array (USize × USize)) ← mkCell #[]
+@[export PySys_ResetWarnOptions] def sysResetWarn : BaseIO Unit := do
+ if !(← started.get) then earlyWarn.set #[]; return
+ discard <| api 0 do
   if let some l := (← rdDict sysD).getStr? "warnoptions" then discard <| callMeth l "clear" #[]
   return 0
 @[export PySys_AddWarnOptionUnicode] def sysAddWarnU (p : USize) : BaseIO Unit := discard <| api 0 do sysAppend "warnoptions" (← fromC p); return 0
-@[export PySys_AddWarnOption] def sysAddWarn (w : USize) : BaseIO Unit := discard <| api 0 do sysAppend "warnoptions" (.str (← wideAt w)); return 0
+@[export PySys_AddWarnOption] def sysAddWarn (w : USize) : BaseIO Unit := do
+  if !(← started.get) then earlyWarn.modify (·.push (← wideAt w)); return
+  discard <| api 0 do sysAppend "warnoptions" (.str (← wideAt w)); return 0
 @[export PySys_HasWarnOptions] def sysHasWarn : BaseIO UInt32 := do
   match (← rdDict sysD).getStr? "warnoptions" with
   | some (.list l) => return if (← (l.ref (Array Value)).get).isEmpty then 0 else 1
   | _ => return 0
-@[export PySys_AddXOption] def sysAddX (w : USize) : BaseIO Unit := discard <| api 0 do
+@[export PySys_AddXOption] def sysAddX (w : USize) : BaseIO Unit := do
+ if !(← started.get) then earlyX.modify (·.push (← wideAt w)); return
+ discard <| api 0 do
   let s ← wideAt w
   let (k, v) := match s.splitOn "=" with
     | k :: r@(_ :: _) => (k, Value.str ("=".intercalate r))
@@ -137,7 +147,9 @@ initialize cHooks : Cell (Array (USize × USize)) ← mkCell #[]
       | .tuple a => pure a
       | _ => pure #[v]
     audit (← cstr event) args
-@[export PySys_AddAuditHook] def sysAddAuditHook (f data : USize) : BaseIO USize := int0 do
+@[export PySys_AddAuditHook] def sysAddAuditHook (f data : USize) : BaseIO USize := do
+ if !(← started.get) then earlyHooks.modify (·.push (f, data)); return 0
+ int0 do
   try audit "sys.addaudithook" #[]
   catch e => if ← isExc e "RuntimeError" then return else throw e
   if (← cHooks.get).isEmpty then

@@ -65,6 +65,7 @@ def start (path : Array String) : M Unit := do
   if (← config.get).devMode then devCheck.set (some checkNames)
   warnDefaultEnc.set (← config.get).warnEncoding
   initStreams
+  running.set true
   modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
   let cf ← config.get
   if !cf.noSite then initSite
@@ -349,11 +350,15 @@ def prepare (cf : Config) : IO (Array String) := do
 where
   /-- Where the shell would find this program; empty if nowhere. -/
   onPath (n : String) : IO String := do
-    if n.contains '/' then return (← if n.startsWith "/" then pure n else do pure s!"{← IO.currentDir}/{n}")
+    let explicit := n.contains '/'
+    let n := if n.startsWith "./" then (n.drop 2).toString else n
+    if explicit then return (← if n.startsWith "/" then pure n else do pure s!"{← IO.currentDir}/{n}")
     for d in ((← IO.getEnv "PATH").getD "").splitOn ":" do
       if ← System.FilePath.pathExists (d ++ "/" ++ n) then return d ++ "/" ++ n
     return ""
 
+/-- What a program that embeds the interpreter asked for before its start. -/
+initialize atStart : Cell (M Unit) ← mkCell (pure ())
 /-- Run a program in the interpreter that is started. -/
 def runBody (p : Program) (cf : Config) : M Unit := do
   let isDir ← match p with
@@ -375,10 +380,14 @@ def runBody (p : Program) (cf : Config) : M Unit := do
   let body : M Unit := do
    match p with
    | .command src =>
+    audit "cpython.run_command" #[.str src]
     if src.any isSurr then toStderr "Unable to decode the command from the command line:\n"
     runSource (← decodeB (← encodeS src "utf-8" "strict") "utf-8" "strict") "<string>" none
-   | .module n => runMod n true
+   | .module n =>
+    audit "cpython.run_module" #[.str n]
+    runMod n true
    | .file f =>
+    audit "cpython.run_file" #[.str f]
     if isDir || isZip then return ← runMod "__main__" false
     let cwd ← io IO.currentDir
     let f := if f.startsWith "/" then f else s!"{cwd}/{f}"
@@ -391,8 +400,9 @@ def runBody (p : Program) (cf : Config) : M Unit := do
    | .stdin =>
     if cf.interactive || (← io (do (← IO.getStdin).isTty)) then
       discard <| newMain none
-      discard <| callMeth (← importModule "_repl") "main" #[.bool (!cf.quiet)]
+      discard <| callMeth (← importModule "_repl") "main" #[.bool (!cf.quiet), .bool true]
     else
+      audit "cpython.run_stdin" #[]
       let mut src := ByteArray.empty
       repeat
         let some b ← fdReadAll 0 65536 | break
@@ -417,6 +427,6 @@ def closed (r : UInt32) : IO UInt32 := do
 /-- Run what the command line asks for. -/
 def runProgram (p : Program) (cf : Config) : IO UInt32 := do
   let paths ← prepare cf
-  closed (← runToEnd do start paths; running.set true; runBody p cf)
+  closed (← runToEnd do start paths; (← atStart.get); runBody p cf)
 
 end LeanPython.Interpreter
