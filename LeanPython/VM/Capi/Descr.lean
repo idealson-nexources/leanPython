@@ -240,7 +240,13 @@ def getsetOf (c : Value) (d : USize) : M Value := do
     descrCheck name c v
     let f ← peek (d + 8)
     if f == 0 then raise "AttributeError" s!"attribute '{name}' of '{← tpName c}' objects is not readable"
-    withC v fun p => do result (← callC f p (← peek (d + 32))) (return s!"the getter of {name}")
+    withC v fun p => do
+      let r ← callC f p (← peek (d + 32))
+      if r != 0 then return ← result r
+      if let some e ← getErr then throw e
+      let e ← mkExc (excT "SystemError") #[.str s!"the getter of {name} returned NULL without setting an exception"]
+      nothingGot.set e
+      throw e
   let set (v x : Value) : M Unit := do
     descrCheck name c v
     let f ← peek (d + 16)

@@ -31,6 +31,8 @@ def freshBytes (n : USize) : BaseIO USize := do
 @[export PyBytes_FromStringAndSize] def bytesFromSize (s n : USize) : BaseIO USize := do
   if toI n < 0 then return ← leaf 0 do raise "SystemError" "Negative size passed to PyBytes_FromStringAndSize"
   if n > 0x400000000000 then return ← leaf 0 do roomFor n; return 0
+  if n == 0 then return ← toC (.bytes .empty)
+  if n == 1 && s != 0 then return ← toC (.bytes (← getBytes s 1))
   let p ← freshBytes n
   if s != 0 then memcpy (p + Off.bytes.ob_sval) s n
   return p
@@ -487,6 +489,12 @@ def setSelf (o : USize) : M Value := return .set (← setIn o false)
 @[export PyCallIter_New] def callIterNew (f sentinel : USize) : BaseIO USize := obj do bltn "iter" #[← fromC f, ← fromC sentinel]
 
 -- Names that begin with an underscore
-underscored seqNames "_PyBytes_Resize _PyBytes_FormatEx _PyBytes_FromHex _PyBytes_Join _PyBytesWriter_Init _PyBytesWriter_Resize _PyBytesWriter_Prepare _PyBytesWriter_Alloc _PyBytesWriter_WriteBytes _PyBytesWriter_Dealloc _PyBytesWriter_Finish _PyTuple_Resize _PyTuple_MaybeUntrack _PyList_AppendTakeRefListResize _PyList_Extend _PySet_Update _PySet_NextEntry"
+@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); size_t r_ = (size_t)memmem((void*)#1, #2, (void*)#3, #4); r_ ? r_ - #1 : (size_t)-1; })"]
+private opaque memmem (s n p k : USize) : BaseIO USize
+@[export PyLean_PyBytes_Find] def bytesFind (s n p k offset : USize) : BaseIO USize := do
+  let i ← memmem s n p k
+  return if i == 0 - 1 then i else i + offset
+
+underscored seqNames "_PyBytes_Find _PyBytes_Resize _PyBytes_FormatEx _PyBytes_FromHex _PyBytes_Join _PyBytesWriter_Init _PyBytesWriter_Resize _PyBytesWriter_Prepare _PyBytesWriter_Alloc _PyBytesWriter_WriteBytes _PyBytesWriter_Dealloc _PyBytesWriter_Finish _PyTuple_Resize _PyTuple_MaybeUntrack _PyList_AppendTakeRefListResize _PyList_Extend _PySet_Update _PySet_NextEntry"
 
 end LeanPython.VM.Capi

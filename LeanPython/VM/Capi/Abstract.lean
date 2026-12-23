@@ -471,7 +471,7 @@ def vecCall (run : USize → USize → USize → USize → USize → M USize) (v
   let room ← calloc ((all.usize + 1) * 8)
   let mut q := room + 8
   for x in all do poke q (← toC x); q := q + 8
-  let names ← if kw.isEmpty then pure 0 else toC (.tuple (kw.map fun (k, _) => .str k))
+  let names ← namesC kw
   let r ← (run v f (room + 8) (a.usize ||| 0x8000000000000000) names).toBaseIO
   q := room + 8
   for _ in all do decRef (← peek q); q := q + 8

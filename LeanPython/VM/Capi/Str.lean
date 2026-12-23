@@ -204,8 +204,6 @@ private opaque asciiPrim (p n : USize) : BaseIO USize
     utf8At p (toI n)
 @[export PyUnicode_FromString] def fromStringC (p : USize) : BaseIO USize := do fromStringSize p (← strlen p)
 @[export PyLean_PyUnicode_FromASCII] def fromAscii (p n : USize) : BaseIO USize := obj do utf8At p (toI n)
-/-- The text whose address stands for a name used again and again. -/
-initialize interned : Cell (Std.HashMap String USize) ← mkCell {}
 def intern (s : String) : BaseIO USize := do
   if let some p := (← interned.get)[s]? then
     incRef p

@@ -200,7 +200,12 @@ partial def ready (t : USize) : M Unit := do
     if (← get ty.tp_bases) == 0 then put ty.tp_bases (← toC (.tuple #[← clsOf b]))
     let .tuple bases ← fromC (← get ty.tp_bases) | typeError "tp_bases is not a tuple"
     -- the class
-    let ns ← if (← get ty.tp_dict) == 0 then mkU Dict.empty else match (← fromC (← get ty.tp_dict)).prim with
+    -- attributes may have been set before (mypyc sets `__orig_bases__`)
+    let ns ← if (← get ty.tp_dict) == 0 then
+        match ← if (← get ty.tp_cache) == 0 then pure Value.none else clsOf t with
+        | .cls r => pure (← rdCls r).ns
+        | _ => mkU Dict.empty
+      else match (← fromC (← get ty.tp_dict)).prim with
       | .dict r => pure r
       | _ => systemError s!"type '{name}': tp_dict is not a dict"
     let parts := name.splitOn "."
@@ -504,7 +509,7 @@ def fillNative (p item : USize) (v : Value) : M Unit := do
   | .str s =>
     -- the characters stand in a block of their own, as in `unicode_subtype_new`
     let (kind, n, ascii) := strShape s
-    let d ← calloc ((n + 1).toUSize * kind)
+    let d ← callRaw (← symAddr "PyObject_Calloc") 1 ((n + 1).toUSize * kind)
     if d == 0 then raise "MemoryError" ""
     poke (p + Off.ascii.length) n.toUSize
     poke (p + Off.ascii.hash) (0 - 1)

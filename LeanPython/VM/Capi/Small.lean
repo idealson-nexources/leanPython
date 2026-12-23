@@ -66,6 +66,12 @@ def sliceBound (v at_ : USize) : BaseIO USize := api 0 do
 @[export PyLean_PyEval_SliceIndex] def evalSliceIndex (v at_ : USize) : BaseIO USize := do if v == noneC then return 1 else sliceBound v at_
 @[export PyLean_PyEval_SliceIndexNotNone] def evalSliceIndexNotNone (v at_ : USize) : BaseIO USize := sliceBound v at_
 @[export PyLean_PyLong_Copy] def longCopy (o : USize) : BaseIO USize := obj do return .int (← longOnly o)
+/-- `_PyLong_New`: an `int` whose digits (30 bits each) the caller fills. -/
+@[export PyLean_PyLong_New] def longNew (n : USize) : BaseIO USize := leaf 0 do
+  if n > 0x0FFFFFFFFFFFFFFF then raise "OverflowError" "too many digits in integer"
+  let p ← newBlock (← intTy) (Off.long.ob_digit + (max n 1) * 4)
+  poke (p + Off.long.lv_tag) (if n == 0 then 1 else n * 8)
+  return p
 @[export PyLean_PyUnicode_ToFoldedFull] def uFoldedFull (c : UInt32) (res : USize) : BaseIO USize := do
   match ← (callMeth (.str (String.singleton (chr1 c))) "casefold" #[]).toBaseIO with
   | .ok (.str s) => full s res
@@ -106,6 +112,6 @@ def handler (n : String) (e : USize) : BaseIO USize := obj do call (← codecCal
 @[export PyCodec_NameReplaceErrors] def codecName (e : USize) : BaseIO USize := handler "namereplace" e
 
 -- Names that begin with an underscore
-underscored smallNames "_Py_IncRef _Py_DecRef _Py_NewReference _Py_NewReferenceNoTotal _PyObject_GetAttrId _PyObject_SetAttrId _PyObject_LookupAttrId _PyEval_SliceIndex _PyEval_SliceIndexNotNone _PyLong_Copy _PyUnicode_ToFoldedFull _PyCodec_Lookup"
+underscored smallNames "_Py_IncRef _Py_DecRef _Py_NewReference _Py_NewReferenceNoTotal _PyObject_GetAttrId _PyObject_SetAttrId _PyObject_LookupAttrId _PyEval_SliceIndex _PyEval_SliceIndexNotNone _PyLong_Copy _PyLong_New _PyUnicode_ToFoldedFull _PyCodec_Lookup"
 
 end LeanPython.VM.Capi

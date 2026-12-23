@@ -695,10 +695,14 @@ def getattr (v : Value) (name : Nm) : M Value := do
   | some x => return x
   | none => noAttr v name
 
+/-- The error made for a function of an attribute, in C, that gave neither a value nor an exception: where CPython asks if there is an attribute
+(`getattr` with a default, `hasattr`), it takes that for a no (protobuf's `_concrete_class`). -/
+initialize nothingGot : Cell Value ← mkCell .none
+
 /-- Attribute or `none`, also swallowing AttributeError raised on the way. -/
 def tryAttr (v : Value) (name : Nm) : M (Option Value) := do
   try getattr? v name
-  catch e => if ← isExc e "AttributeError" then return none else throw e
+  catch e => if ← isExc e "AttributeError" then return none else if e.is (← nothingGot.get) then nothingGot.set .none; return none else throw e
 
 def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name else c.qual
 

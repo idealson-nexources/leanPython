@@ -696,6 +696,18 @@ def hasCell : Value → Bool
   | .meth .. | .owned .. | .mproxy _ | .dview .. | .super .. => false
   | _ => true
 
+/-- Place of a value that has one object for ever in CPython 3.12, whatever C code does with its count: the empty tuple, text and bytes, and
+those of one character below 256 (mypyc gives back the empty tuple more often than it takes it). -/
+def lasting (v : Value) : Option Nat := match v with
+  | .tuple a => if a.isEmpty then some 0 else none
+  | .bytes b => if b.size == 0 then some 1 else if b.size == 1 then some (2 + b[0]!.toNat) else none
+  | .str s =>
+    if s.utf8ByteSize == 0 then some 258
+    else if s.utf8ByteSize ≤ 2 && s.length == 1 && s.front.toNat < 256 then some (259 + s.front.toNat) else none
+  | _ => none
+/-- Their blocks, once made. -/
+initialize lastings : Cell (Array USize) ← mkCell #[]
+
 mutual
 /-- New reference to a value. -/
 partial def toC (v : Value) : BaseIO USize := do
@@ -716,6 +728,10 @@ partial def toC (v : Value) : BaseIO USize := do
     if p != 0 then
       incRef p
       return p
+  | .str s => if s.utf8ByteSize ≤ 2 then
+    if let some i := lasting v then return ← lastingOf v i
+  | .bytes b => if b.size ≤ 1 then return ← lastingOf v ((lasting v).getD 0)
+  | .tuple a => if a.isEmpty then return ← lastingOf v 0
   | _ => pure ()
   let key ← keyOf v
   if key != 0 then
@@ -724,6 +740,14 @@ partial def toC (v : Value) : BaseIO USize := do
       incRef p
       return p
   mirror v key
+
+/-- The block of a value that never ends, at its place. -/
+partial def lastingOf (v : Value) (i : Nat) : BaseIO USize := do
+  if let some p := (← lastings.get)[i]? then if p != 0 then return p
+  let p ← mirror v 0
+  poke p immortal
+  lastings.modify fun a => (if a.isEmpty then Array.replicate 515 0 else a).set! i p
+  return p
 
 /-- Keep the block of a long list or tuple after the call it was made for: a loop that hands the same list to C would copy it each time. -/
 partial def keepBig (p : USize) (n : Nat) : BaseIO Unit := do
@@ -776,6 +800,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   | .set r | .fset r =>
     if pay matches .set _ then discard <| addNode p r 1 Off.set.used
     poke (p + Off.set.used) (← rdSet r).used.toUSize
+  | .dview _ r => poke (p + 16) (← toC (.dict r))
   | .slice a b c => poke (p + Off.slice.start) (← toC a); poke (p + Off.slice.stop) (← toC b); poke (p + Off.slice.step) (← toC c)
   | .meth s f => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← toC f); poke (p + Off.meth.im_self) (← toC s)
   | .exc r => fillExc p r
@@ -868,8 +893,12 @@ partial def typeC (c : Value) : BaseIO USize := do
   let mt ← typeOfM c
   let room ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
   let p ← if own != 0 then pure own else blockAlloc room
-  -- asked before the block is known, which would answer
-  let get (n : String) : BaseIO Int := do match ← (getattr c n).toBaseIO with | .ok (.int n) => return n | _ => return 0
+  -- asked before the block is known, which would answer; and asked of `type`: the function for attributes of a metaclass
+  -- written in C would ask for the block
+  let get (n : String) : BaseIO Int := do
+    let .cls tr := typeT | return 0
+    let some g := (← rdDict (← rdCls tr).ns).getStr? n | return 0
+    match ← (bind g c mt).toBaseIO with | .ok (.int n) => return n | _ => return 0
   let old ← asking.get
   asking.set true
   let mut fl : Nat := (← get "__flags__").toNat
@@ -950,6 +979,59 @@ def weakAttrs (p ty : USize) : BaseIO USize := do
 /-- Lean may have kept the number of this block, whose release C code does not expect: see `deallocC`. -/
 @[inline] def seen (p : USize) : BaseIO Unit := do if !neg32 (← peek p) then poke (p - 40) 1
 
+@[extern c inline "({ extern int memcmp(const void*, const void*, size_t); (uint8_t)(memcmp(lean_sarray_cptr(#1), (void*)#2, lean_sarray_size(#1)) != 0); })"]
+private opaque otherBytes (b : @& ByteArray) (p : USize) : BaseIO Bool
+@[extern c inline "({ extern int memcmp(const void*, const void*, size_t); (uint8_t)(memcmp(lean_string_cstr(#1), (void*)#2, lean_string_size(#1) - 1) != 0); })"]
+private opaque otherText (s : @& String) (p : USize) : BaseIO Bool
+
+@[extern c inline "({ extern char PyDictKeys_Type[], PyDictValues_Type[], PyDictItems_Type[]; char* t_ = (char*)#1; (uint8_t)(t_ == PyDictKeys_Type || t_ == PyDictValues_Type || t_ == PyDictItems_Type); })"]
+private opaque viewOfPrim (ty : USize) : BaseIO Bool
+/-- Is it the type of a view of a dict? Those hold the dict at 16. -/
+def viewOf (ty : USize) : BaseIO Bool := viewOfPrim ty
+
+/-- Has C changed the tuple, text or bytes that it made since they were read? -/
+def refilled (p w : USize) : BaseIO Bool := do
+  let a ← match (← getV w).prim with
+    | .tuple a => pure a
+    | .bytes b => return b.usize != (← peek (p + Off.var.ob_size)) || (← otherBytes b (p + Off.bytes.ob_sval))
+    | .str s =>
+      if (← peek32 (p + Off.ascii.state)) &&& 0x60 == 0x60 then
+        return s.utf8ByteSize.toUSize != (← peek (p + Off.ascii.length)) || (← otherText s (p + asciiSize))
+      return (← readStr p) != s
+    | _ => return false
+  if a.usize != (← peek (p + Off.var.ob_size)) then return true
+  let mut i : USize := 0
+  for x in a do
+    let q ← peek (p + Off.tuple.ob_item + i * 8)
+    i := i + 1
+    if !(← sameItem x q) then return true
+  return false
+where
+  /-- Is `q` the block of `x`? -/
+  sameItem (x : Value) (q : USize) : BaseIO Bool := do
+    if q == 0 then return false
+    match x with
+    | .none => return q == noneC
+    | .bool b => return q == (if b then trueP () else falseP ())
+    | .int n => if (← tyOf q) == (← intTy) then return (← readInt q) == n else return false
+    | .float f => if (← tyOf q) == (← floatTy) then return (← peekF (q + Off.float.ob_fval)).toBits == f.toBits else return false
+    | .cls r => return (← mirrorGet r.raw) == q
+    | .obj _ _ (.owned g _) => let d := refData g; if d == 0 then return false else return (← peek d) == q
+    | .ellipsis => return q == ellipsisP ()
+    | .complex a b => if (← tyOf q) == (← typeC complexT) then return (← peekF (q + Off.complex.cval)).toBits == a.toBits && (← peekF (q + Off.complex.cval + 8)).toBits == b.toBits else return false
+    | _ =>
+      let key ← keyOf x
+      if key == 0 || (← peek (keyAt q)) == key then return true
+      return (lasting x).isSome && (← toC x) == q
+/-- Forget the value of a block. -/
+def unbindC (p : USize) : BaseIO Unit := do
+  let w ← peek (wordAt p)
+  let key ← peek (keyAt p)
+  if key != 0 then if (← mirrorGet key) == p then discard <| table 0 2 key 0
+  poke (keyAt p) 0
+  poke (wordAt p) 0
+  dropWord w
+
 mutual
 /-- Value of a borrowed reference. -/
 partial def fromC (p : USize) : M Value := do
@@ -958,7 +1040,12 @@ partial def fromC (p : USize) : M Value := do
   let fl ← flagsOf ty
   if fl &&& fMirror != 0 then
     let w ← peek (wordAt p)
-    if w != 0 then getV w
+    if w != 0 then
+      -- C code that sees no other reference to a tuple, text or bytes of its own fills it again, as the iterators of dicts do
+      if fl &&& (fTuple ||| fStr ||| fBytes) != 0 then if ← pure (fl &&& fTuple != 0) <||> (· == 2) <$> peek (p - 40) then if ← refilled p w then
+        unbindC p
+        return ← read p ty fl
+      getV w
     else if ty == (← intTy) then
       seen p
       return .int (← readInt p)
@@ -1011,10 +1098,15 @@ partial def read (p ty fl : USize) : M Value := do
     else if fl &&& fBytes != 0 then pure (Value.bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))))
     else if fl &&& fInt != 0 then pure (Value.int (← readInt p))
     else if ← isSubclassRaw c floatT then pure (Value.float (← peekF (p + Off.float.ob_fval)))
+    else if ← viewOf ty then
+      -- mypyc makes these itself
+      let .dict r := (← fromC (← peek (p + 16))).prim | badCall
+      pure (Value.dview (if isCls c keysT then 0 else if isCls c valuesT then 1 else 2) r)
     else raise "SystemError" s!"a '{← clsName c}' object without a value"
   let v ← (← readMore.get) c p pay
   let v ← if !sameObj v pay || isCls c (typeOf pay) then pure v else pure (Value.obj c (← newAttrs) pay)
   setWord p v
+  if fl &&& (fTuple ||| fStr ||| fBytes) != 0 then poke (p - 40) 2
   return v
 
 /-- What C changed in a list. -/
@@ -1143,6 +1235,23 @@ partial def dictAt (p ty off : USize) : BaseIO USize := do
   let size := (← peek (ty + Off.ty.tp_basicsize)) + n * (← peek (ty + Off.ty.tp_itemsize))
   return ((size + 7) &&& (0 - 8)) + off
 end
+
+/-- The text whose address stands for a name used again and again. -/
+initialize interned : Cell (Std.HashMap String USize) ← mkCell {}
+/-- The names of keyword arguments, for a `vectorcall`. In CPython the names of a call are interned, and C code looks for its own by
+their address alone (orjson). -/
+def namesC (kw : Kw) : BaseIO USize := do
+  if kw.isEmpty then return 0
+  let known ← interned.get
+  let t ← quickNew (← tupleTy) (Off.tuple.ob_item + kw.usize * 8)
+  poke (t + Off.var.ob_size) kw.usize
+  let mut q := t + Off.tuple.ob_item
+  for (n, _) in kw do
+    poke q (← match known[(n : String)]? with
+      | some p => do incRef p; pure p
+      | none => toC (.str n))
+    q := q + 8
+  return t
 
 /-- Value of a reference that is given to us. -/
 def takeC (p : USize) : M Value := do
@@ -1456,6 +1565,7 @@ def ownedFields (fl : USize) (v : Value) : List USize :=
   match v.prim with
   | .slice .. => [Off.slice.start, Off.slice.stop, Off.slice.step]
   | .meth _ f => if f matches .bi .. then [] else [Off.meth.im_func, Off.meth.im_self]
+  | .dview .. => [16]
   | _ => []
 /-- The same for the blocks that other files fill. -/
 initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
@@ -1500,6 +1610,7 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
     let r ← peek (heldAt p)
     if r != 0 then if !(← alone w) then lookSoon.modify (·.push r)
   let v ← if w == 0 then pure Value.none else getV w
+  if w == 0 then if ← viewOf ty then decRef? (← peek (p + 16))
   if fl &&& fTuple != 0 then
     for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
   else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _ | .bytearray _) then
@@ -1519,7 +1630,10 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
     let st ← peek32 (p + Off.ascii.state)
     if st &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
     -- the characters of an instance of a subclass stand in a block of their own
-    if st &&& 0x20 == 0 && fl &&& fMirror == 0 then cfree (← peek (p + Off.uni.data))
+    -- (C code may have made it, with `PyObject_Malloc`, as `unicode_subtype_new` does)
+    if st &&& 0x20 == 0 && fl &&& fMirror == 0 then
+      let d ← peek (p + Off.uni.data)
+      if d != 0 then discard <| callRaw (← symAddr "PyObject_Free") d
   else
     for o in ownedFields fl v do decRef? (← peek (p + o))
     (← moreFree.get) v p
@@ -1686,10 +1800,26 @@ def dropKept (all : Bool) : BaseIO Unit := do
 /-- Is this block one of ours, of a value that something else holds too? -/
 @[extern c inline "({ extern lean_object* PyLean_dealloc(size_t); size_t* p_ = (size_t*)#1; uint8_t b_ = 0; if (*(size_t*)(p_[1] + #2) == (size_t)(void*)PyLean_dealloc) { lean_object* w_ = (lean_object*)p_[-4]; int rc_ = w_ && !lean_is_scalar(w_) ? w_->m_rc : 1; b_ = w_ ? rc_ != 1 && rc_ != -1 : p_[-5] == 1; } b_; })"]
 private opaque sharedBlock (p off : USize) : BaseIO Bool
+/-- Run the finalizers of the objects that a `Py_DECREF` of C code has just ended: CPython runs them there. The rest of what waits for a
+safe point goes on waiting: C code may be in the middle of releasing one of its own objects. -/
+@[noinline] def finalizeNow : BaseIO Unit := do
+  let refs ← deadRefs.modifyGet fun a => (a, #[])
+  let due ← Gc.due.modifyGet fun b => (b, false)
+  -- an exception that is set stays set
+  let old ← getErr
+  discard <| api 0 do runPending; return 0
+  if let some e := old then setErr e
+  if due then Gc.due.set true
+  if !refs.isEmpty then deadRefs.modify (refs ++ ·)
+  if due || !refs.isEmpty then attention.set true
+
 /-- `_Py_Dealloc`. C code goes on using an object that it has just put in a container, or got from an attribute, after the release of its
 own reference: a container of ours holds the value and not the block, which stays then until the call of C code returns. -/
 @[export PyLean_Py_Dealloc] def deallocC (p : USize) : BaseIO Unit := do
-  if (← poolLevel.get) == 0 || !(← sharedBlock p Off.ty.tp_dealloc) then return ← dealloc p
+  if (← poolLevel.get) == 0 || !(← sharedBlock p Off.ty.tp_dealloc) then
+    dealloc p
+    if (← deadObjs.get).size > 0 then if (← poolLevel.get) != 0 then finalizeNow
+    return
   poke p 1
   poolAdd p
 

@@ -58,7 +58,7 @@ def callDef (f : USize) (flags : Nat) (full : BaseIO String) (self cls : USize) 
     for p in refs ++ kws do
       poke q p
       q := q + 8
-    let names ← if kw.isEmpty then pure 0 else toC (.tuple (kw.map fun (n, _) => .str n))
+    let names ← namesC kw
     let n := refs.size.toUSize
     let r ← if conv &&& mMethod != 0 then callC f self cls (a + 8) n names
       else callC f self (a + 8) n names

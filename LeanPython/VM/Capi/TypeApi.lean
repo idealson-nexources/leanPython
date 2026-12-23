@@ -93,6 +93,19 @@ def alignUp (n : USize) : USize := (n + 15) &&& (0 - 16)
   if !(← tyHas t fItemsEnd) then typeError s!"type '{← tyName t}' does not have Py_TPFLAGS_ITEMS_AT_END"
   return p + (← peek (t + ty.tp_basicsize))
 
+/-- The most derived of the metaclass `m` and those of the bases. -/
+def winner (m : Value) (bases : Array Value) : M Value := do
+  let mut m := m
+  for b in bases do
+    let mb ← typeOfM b
+    if ← isSubclassRaw m mb then continue
+    if ← isSubclassRaw mb m then m := mb
+    else typeError "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases"
+  return m
+@[export PyLean_PyType_CalculateMetaclass] def calcMeta (m bases : USize) : BaseIO USize := api 0 do
+  let .tuple bs := (← fromC bases).prim | badCall
+  typeC (← winner (← clsC m) bs)
+
 /-- `_PyType_FromMetaclass_impl` -/
 partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USize := do
   let nameP ← peek spec
@@ -152,12 +165,7 @@ partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USiz
       if p != 0 then if !(← tyHas p fImmutable) then
         issue "DeprecationWarning" s!"Creating immutable type {name} from mutable base {← tyName p} is deprecated, and slated to be disallowed in Python 3.14." 0
   -- the metaclass: the most derived one
-  let mut m ← if mc == 0 then pure typeT else clsC mc
-  for b in bases do
-    let mb ← typeOfM b
-    if ← isSubclassRaw m mb then continue
-    if ← isSubclassRaw mb m then m := mb
-    else typeError "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases"
+  let mut m ← winner (← if mc == 0 then pure typeT else clsC mc) bases
   let mt ← typeC m
   if !(← isSubclassRaw m typeT) then typeError s!"Metaclass '{← reprV m}' is not a subclass of 'type'."
   let new ← peek (mt + ty.tp_new)
@@ -646,6 +654,6 @@ def argArr (a : USize) (n : Nat) : M (Array Value) := do
 @[export PyCFunction_Call] def cFunctionCall (f args kw : USize) : BaseIO USize := obj do callKw (← fromC f) (← tupleOf args) (← kwOf kw)
 @[export PyEval_CallObjectWithKeywords] def callObjectWithKeywords (f args kw : USize) : BaseIO USize := cFunctionCall f args kw
 
-underscored typeNames "_PyType_Lookup _PyType_Name _PyObject_GetDictPtr _PyObject_GenericGetAttrWithDict _PyObject_GenericSetAttrWithDict _PyObject_VisitManagedDict _PyObject_ClearManagedDict _PyObject_NextNotImplemented _PyNamespace_New"
+underscored typeNames "_PyType_CalculateMetaclass _PyType_Lookup _PyType_Name _PyObject_GetDictPtr _PyObject_GenericGetAttrWithDict _PyObject_GenericSetAttrWithDict _PyObject_VisitManagedDict _PyObject_ClearManagedDict _PyObject_NextNotImplemented _PyNamespace_New"
 
 end LeanPython.VM.Capi
