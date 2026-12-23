@@ -806,7 +806,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     poke (p + Off.set.used) (← rdSet r).used.toUSize
   | .dview _ r => poke (p + 16) (← toC (.dict r))
   | .slice a b c => poke (p + Off.slice.start) (← toC a); poke (p + Off.slice.stop) (← toC b); poke (p + Off.slice.step) (← toC c)
-  | .meth s f => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← toC f); poke (p + Off.meth.im_self) (← toC s)
+  | .meth s f _ => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← toC f); poke (p + Off.meth.im_self) (← toC s)
   | .exc r => fillExc p r
   | _ => pure ()
   (← moreFill.get) v pay p
@@ -1596,7 +1596,7 @@ def ownedFields (fl : USize) (v : Value) : List USize :=
   if fl &&& fExc != 0 then [Off.exc.args, Off.exc.traceback, Off.exc.context, Off.exc.cause] else
   match v.prim with
   | .slice .. => [Off.slice.start, Off.slice.stop, Off.slice.step]
-  | .meth _ f => if f matches .bi .. then [] else [Off.meth.im_func, Off.meth.im_self]
+  | .meth _ f _ => if f matches .bi .. then [] else [Off.meth.im_func, Off.meth.im_self]
   | .dview .. => [16]
   | _ => []
 /-- The same for the blocks that other files fill. -/

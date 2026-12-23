@@ -40,6 +40,10 @@ They change what every holder of a value sees, though no cell is written; they s
 They write where nothing is anchored:
 - `slotSetPrim` (`Value.lean`): a slot of a frame, or the content of the closure cell that the slot holds. Takes the value; copies the array of the
   slots first if something else holds it.
+- `dropFramePrim` (`Code.lean`): takes a frame that has returned. If nothing else holds the frame, nor its cell, nor the array of its slots, releases
+  the slots from the first on, writing 0 in their place, and frees the three; or stops after a slot whose end has consequences (`attention`), and gives
+  the frame back.
+- `guardMethodPrim` (`Obj.lean`): takes a guard, written into the empty third field of a bound method, which may be shared. A guard leads to no cell.
 - `disarmPrim` (`Value.lean`): writes 0 into a guard, and releases what the guard owned without a word to `deadObjs`.
 - `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, and gives
   back what it changed before anything else runs.
@@ -48,6 +52,8 @@ They write into an array, a text or a dictionary that is theirs alone. In Lean t
 holds it, and a changed copy otherwise.
 - `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim` (`Fast.lean`), `padPrim`, `restPrim` (`Value.lean`): items of an array, or bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
+- `releasePrim` (`Value.lean`): takes an array and gives nothing back. If nothing else holds it, releases its items from the first to the last, once its size
+  is 0.
 - `setAtPrim` (`Value.lean`): the value of an entry. It is given the dictionary on loan and answers whether it changed it: only `setAt`, which has the
   dictionary for itself, may call it, and must go on with the changed one.
 

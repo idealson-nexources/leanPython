@@ -564,7 +564,7 @@ def defFor (name : String) (kind : Nat) (f : U) : M USize := do
 def cfuncOf (p : USize) : M (String × Nat × U) := do
   match ← fromC p with
   | .bi n k f => return (n, k, f)
-  | .meth _ (.bi n k f) => return (n, k, f)
+  | .meth _ (.bi n k f) _ => return (n, k, f)
   | _ => badCall
 @[export PyCFunction_GetFunction] def cFunctionGetFunction (p : USize) : BaseIO USize := leaf 0 do
   let (n, k, f) ← cfuncOf p
@@ -575,7 +575,7 @@ def cfuncOf (p : USize) : M (String × Nat × U) := do
 @[export PyCFunction_GetSelf] def cFunctionGetSelf (p : USize) : BaseIO USize := leaf 0 do
   let (_, _, f) ← cfuncOf p
   match ← fromC p with
-  | .meth s _ => lend p 1 s
+  | .meth s _ _ => lend p 1 s
   | _ => match (← rdFn f).self with
     | .unbound => return 0
     | s => lend p 1 s
@@ -588,7 +588,7 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
     if let .str m := (← rdFn f).owner then poke (p + 32) (← toC (.str m))
   match v with
   | .bi n 0 f => fn n 0 f (← rdFn f).self
-  | .meth s (.bi n k f) => if k != 2 then fn n k f s
+  | .meth s (.bi n k f) _ => if k != 2 then fn n k f s
   | .bi n k f =>
     if let .cls _ := (← rdFn f).owner then poke (p + 16) (← typeC (← rdFn f).owner)
     poke (p + 24) (← toC (.str n))
@@ -615,7 +615,7 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
   | _ => pure ()
 def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
   match v with
-  | .bi _ 0 _ | .meth _ (.bi ..) => decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
+  | .bi _ 0 _ | .meth _ (.bi ..) _ => decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
   | .bi n 2 f =>
     decRef? (← peek (p + 24))
     -- C code has put another definition, for its text

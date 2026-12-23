@@ -488,7 +488,7 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
       -- the specialized form does not bind the method
       let direct ← match p.sites with | some c => pure ((← c.get)[i]!.form == 67) | none => pure false
       match v with
-      | .meth o f@(.func _) => if direct && o.is a[2]! then m.push f; m.push o; return
+      | .meth o f@(.func _) _ => if direct && o.is a[2]! then m.push f; m.push o; return
       | _ => pure ()
       m.push .unbound
     m.push v
@@ -645,8 +645,8 @@ initialize codeJump.set jump
     let popped := (p.ops[i + 4]?.getD 0) == 1
     let b := top (arg + 1)
     Spec.simple sites i <| match top (arg + 2), b with
-      | .unbound, _ | .dummy, .meth (.cls _) _ | .dummy, .meth (.module _) _ => Spec.callForm b false arg kw popped
-      | .dummy, .meth _ f => Spec.callForm f true (arg + 1) kw popped
+      | .unbound, _ | .dummy, .meth (.cls _) _ _ | .dummy, .meth (.module _) _ _ => Spec.callForm b false arg kw popped
+      | .dummy, .meth _ f _ => Spec.callForm f true (arg + 1) kw popped
       | .dummy, _ => Spec.callForm b false arg kw popped
       | f, _ => Spec.callForm f true (arg + 1) kw popped
   | 122 =>
@@ -703,10 +703,10 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
       let v ← fetch o p.names[arg / 2]!
       if arg &&& 1 != 0 then
         match v with
-        | .meth s f@(.func _) =>
+        | .meth s f@(.func _) _ =>
           -- only objects that look up attributes in the general way give the function itself
           if s.is o && !(o matches .cls _) then m.push f; m.push s else m.push .unbound; m.push v
-        | .meth s _ => m.push (if s.is o then .dummy else .unbound); m.push v
+        | .meth s _ _ => m.push (if s.is o then .dummy else .unbound); m.push v
         | _ => m.push .unbound; m.push v
       else m.push v
       go fr m p (nx + 9)

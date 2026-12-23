@@ -1,0 +1,51 @@
+del a; del b; del c; A 1 B
+del a; del b; del c; in the list
+del a; del b; del c; del a; del b; del c; 2 sum
+'contents'
+(0, 1) (0, 0, 3)
+del arg 1; del arg 2; del c; del rest 2; del rest 1; del d; 2 arguments
+del 1; del 2; 3 lambda
+del first; del third; del second; second closure
+del b; del a; end del c; 
+del last; None last statement
+del a; del kept; kept returned
+del r; finally del a; r try
+exit del manager; 5 with
+del 4; del 3; del 1; del 0; del 2; 2 for
+raised del a; exception
+del a; del b; [1, 2] list of a generator
+del a; del b; del a; del b; 3 2 sum, max
+1 2 del a; del b; loop
+del 1; del 2; del x; del y; [1, 2] ['x', 'y'] comprehensions
+del a; del b; back del c; [1, 2] yield from
+del 1; del 2; 1 2 attributes
+del 1; del 2; 3 and
+del 1; then False None not
+del 1; p 1None formatted
+del 3; del 1; del 2; [1, 2, 3] key
+del 2; del 1; 2 len
+del 4; del 3; del 2; del 1; del 0; list
+del 4; del 3; del 2; del 1; del 0; tuple
+del 4; del 3; del 2; del 1; del 0; list.clear
+del 2; del 1; [1:3] = []
+del 4; del 3; del 0; [:] = []
+del 3; del 2; del 1; del [1:4]
+del 4; del 0; [:] = [7]
+del 0; del 2; del 4; del [::2]
+del 3; del 1; del [:]
+del 1; del 2; del 3; del [3:0:-1]
+del 0; del [0]
+del 4; pop
+del 0; del 2; del 4; [::2] =
+del 1; [1] =
+del 3; 
+del 4; del 3; del 2; [4:1:-1] =
+del 1; del 0; *= 0
+del 0; del 1; del 2; del 3; del 4; dict.clear
+del 1; del 3; update
+del 0; pop
+del 2; del 4; clear
+del a sees ['a', 'b', 'c']; del b sees [False, 'b', 'c']; del c sees [False, False, 'c']; neighbours
+del a; del b; [True] callback_before
+del a; [] callback_after
+del 0; del 0; del 1; del -1; del 2; del -2; del 3; del -3; deep

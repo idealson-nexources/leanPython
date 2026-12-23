@@ -310,7 +310,7 @@ def typeOf : Value → Value
   | .ellipsis => ellipsisT | .notImpl => notImplT | .slice .. => sliceT | .range .. => rangeT
   | .func _ => funcT
   | .bi _ k _ => if k == 0 then biT else if k == 1 then mdescT else if k == 2 then wdescT else cdescT
-  | .meth _ (.bi _ k _) => if k == 2 then mwrapT else biT
+  | .meth _ (.bi _ k _) _ => if k == 2 then mwrapT else biT
   | .meth .. => methT | .module _ => moduleT
   | .prop .. => propT | .staticm _ => staticT | .classm _ => classmT | .super .. => superT
   | .gen k _ => if k == 0 then genT else if k == 1 then coroT else agenT
@@ -489,7 +489,7 @@ initialize boundSelf : Cell USize ← mkCell 0
 @[extern c inline "((uint8_t)(!lean_is_scalar(#1) && !lean_is_exclusive(#1)))"] private opaque heldPrim (f : @& Value) : BaseIO Bool
 /-- `f` is a bound method, about to be called. One that ends with the call gives its reference to the array. -/
 @[noinline] def noteBound (f : @& Value) : BaseIO Unit := do
-  if let .meth (.obj _ d (.owned ..)) _ := f then if ← heldPrim f then boundSelf.set d.raw
+  if let .meth (.obj _ d (.owned ..)) _ _ := f then if ← heldPrim f then boundSelf.set d.raw
 
 def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
   if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded"
@@ -511,8 +511,8 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     let some c := args[0]? | typeError s!"descriptor '{name}' of '{← tpName nf.owner}' object needs an argument"
     cmethodCls name nf.owner c
     nf.fn args kw
-  | .meth s (.func r) => (← funcHook.get) r (#[s] ++ args) kw
-  | .meth s (.bi _ _ r) => noteBound f; (← rdFn r).fn (#[s] ++ args) kw
+  | .meth s (.func r) _ => (← funcHook.get) r (#[s] ++ args) kw
+  | .meth s (.bi _ _ r) _ => noteBound f; (← rdFn r).fn (#[s] ++ args) kw
   | _ => (← callHook.get) f args kw
 @[inline] def call (f : Value) (args : Array Value) : M Value := callKw f args #[]
 
@@ -676,7 +676,7 @@ partial def getattr? (v : Value) (name : Nm) : M (Option Value) := do
     if let some x ← objAttr v name then return some x
     if let some g := d.getStr? "__getattr__" then return some (← call g #[.str name])
     return none
-  | .meth _ f =>
+  | .meth _ f _ =>
     if let some x ← objAttr v name then return some x
     match f with
     | .func _ | .bi .. => objAttr f name
@@ -934,6 +934,13 @@ def newKey : BaseIO USize := do
   let k ← nextKey.modifyGet fun k => (k, k + 1)
   return k ||| (← place.get)
 
+-- writes: a guard leads to no cell
+@[extern c inline "({ lean_object* g_ = #2; ((lean_ctor_object*)#1)->m_objs[2] = g_; lean_box(0); })"]
+private opaque guardMethodPrim (m : @& Value) (g : Option Guard) : BaseIO Unit
+/-- Fill the empty third field of a bound method, in place: only `guardKey` reads this field, so nobody can have an earlier state of it,
+and a guard leads to no cell, so nothing changes for the collector. -/
+@[noinline] private def guardMethod (m : @& Value) (g : Guard) : BaseIO Unit := guardMethodPrim m (some g)
+
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
 
@@ -953,8 +960,9 @@ def guardKey (v : Value) (any := false) : M USize := do
   | .set r | .fset r => use (← rdSet r).guard fun g => (r.ref PSet).modify ({ · with guard := some g })
   | .gen _ r => use (← (r.ref GenState).get).guard fun g => (r.ref GenState).modify ({ · with guard := some g })
   | .mview _ => return ← (← viewKeyHook.get) v fresh
-  | .bi _ _ r => use (← rdFn r).guard fun g => (r.ref NFn).modify ({ · with guard := some g })
-  | .meth .. => return ← newKey
+  | .bi _ k r => if k != 0 && !any then bad else use (← rdFn r).guard fun g => (r.ref NFn).modify ({ · with guard := some g })
+  | .meth _ (.bi _ 2 _) _ => bad
+  | .meth _ _ old => use old fun g => guardMethod v g
   | _ => bad
 where bad {α : Type} : M α := do typeError s!"cannot create weak reference to '{← typeName v}' object"
 
@@ -971,6 +979,9 @@ def weakOf (v : Value) (any := false) : M WeakData := do
     if n != 0 then return { mk 0 d with cls := c, native := n }
   match v with
   | .obj c d (.owned g (.opq p)) => return { mk 0 d with cls := c, own := g.addr, state := p.raw }
+  -- a weak reference is not held either: it counts as gone when the table alone has it
+  | .obj c d (.owned g (.weak p)) => return { mk 8 d with cls := c, own := g.addr, state := p.raw }
+  | .obj c d (.weak p) => return { mk 8 d with cls := c, state := p.raw }
   | .obj c d (.owned g p) => return { mk 0 d with cls := c, prim := p, own := g.addr }
   | .obj c d (.opq p) =>
     -- without `__dict__`, the attributes and the state go together
@@ -985,6 +996,7 @@ def weakOf (v : Value) (any := false) : M WeakData := do
   | .fset r => return mk 5 r
   | .gen k r => return mk (10 + k) r
   | .bi n k r => return { mk (20 + k) r with cls := .str n }
+  | .meth .. => return { kind := 7, addr := v.raw, alive := true, key }
   | _ => return { alive := false, key }
 
 /-- The referenced object, or `none` if it is gone. -/
@@ -1010,6 +1022,11 @@ def weakGet (w : WeakData) : BaseIO (Option Value) := do
   | 4 => return some (.set u)
   | 5 => return some (.fset u)
   | 6 => return some (.mview u)
+  | 7 => return some (← Gc.valueAt w.addr)
+  | 8 =>
+    let p := Value.weak (← revive w.state)
+    if w.own == 0 then return some (.obj w.cls u p)
+    return some (.obj w.cls u (.owned (← reviveGuard w.own) p))
   | k =>
     if k < 20 then return some (.gen (k - 10) u)
     return some (.bi (match w.cls with | .str n => n | _ => "") (k - 20) u)
@@ -1657,7 +1674,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
     | .module r => return #[.dict r]
     | .set r | .fset r => return (← rdSet r).tab.filterMap fun e => if e.k matches .unbound | .dummy then none else some e.k
     | .slice a b c => return #[a, b, c]
-    | .meth a b => return #[a, b]
+    | .meth a b _ => return #[a, b]
     | .cell r | .staticm r | .classm r => return #[← (r.ref Value).get]
     | .cls r => do
       let d ← rdCls r

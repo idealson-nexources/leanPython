@@ -32,7 +32,7 @@ private def lentRefs (p out : USize) : BaseIO Unit := do
 /-- Fields that own a reference, for the blocks that `moreFill` fills (see what each `moreFree` releases). -/
 private def moreOwned (v : Value) : BaseIO (List USize) := do
   match v with
-  | .bi _ 0 _ | .meth _ (.bi ..) => return [Off.cfunc.m_self, Off.cfunc.m_module]
+  | .bi _ 0 _ | .meth _ (.bi ..) _ => return [Off.cfunc.m_self, Off.cfunc.m_module]
   | .func _ => return [Off.func.func_globals, Off.func.func_builtins, Off.func.func_name, Off.func.func_qualname, Off.func.func_code,
       Off.func.func_defaults, Off.func.func_kwdefaults, Off.func.func_closure]
   | .obj c _ (.opq _) => return if isCls c cellT then [cellRef] else []

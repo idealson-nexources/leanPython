@@ -372,8 +372,8 @@ def text (s : String) : BaseIO USize := do
   return p
 @[export PyEval_GetFuncName] def getFuncName (f : USize) : BaseIO USize := leaf 0 do
   match ← fromC f with
-  | .meth _ (.func r) | .func r => text (← rdFunc r).name
-  | .bi n .. | .meth _ (.bi n ..) => text n
+  | .meth _ (.func r) _ | .func r => text (← rdFunc r).name
+  | .bi n .. | .meth _ (.bi n ..) _ => text n
   | _ => peek ((← tyOf f) + ty.tp_name)
 @[export PyEval_GetFuncDesc] def getFuncDesc (f : USize) : BaseIO USize := leaf 0 do
   text (match ← fromC f with | .meth .. | .func _ | .bi .. => "()" | _ => " object")
@@ -458,9 +458,9 @@ def functionSet (p v : USize) (name what : String) (ok : Value → Bool) : BaseI
   callKw (← fromC f) (← argArr args k) (← fastStub.kwAfter args k names)
 
 @[export PyMethod_Function] def methodFunction (p : USize) : BaseIO USize := leaf 0 do
-  match ← fromC p with | .meth _ f => lend p 1 f | _ => badCall
+  match ← fromC p with | .meth _ f _ => lend p 1 f | _ => badCall
 @[export PyMethod_Self] def methodSelf (p : USize) : BaseIO USize := leaf 0 do
-  match ← fromC p with | .meth s _ => lend p 2 s | _ => badCall
+  match ← fromC p with | .meth s _ _ => lend p 2 s | _ => badCall
 
 /-- Functions of C that become methods when they are found in a class. -/
 initialize instanceMethodT : Value ← mkCls "builtins" "instancemethod"

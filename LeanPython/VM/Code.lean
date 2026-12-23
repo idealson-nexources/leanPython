@@ -301,6 +301,28 @@ instance : Nonempty Frame :=
   let u := Classical.choice (inferInstanceAs (Nonempty U))
   ⟨{ locals := Classical.choice inferInstance, globals := u, ns := none, code := default, builtins := u }⟩
 
+/-- What is left of a frame that ended. -/
+inductive Ended where
+  | clean
+  /-- What it held waits for its finalizer. -/
+  | waits
+  /-- The same, and here are the variables after that one. -/
+  | more (fr : Frame)
+instance : Nonempty Ended := ⟨.clean⟩
+-- writes: the slots of frames are never anchored
+@[extern c inline "({ lean_object* f_ = #1; lean_object* e_ = lean_box(0); if (lean_is_exclusive(f_)) { lean_object* r_ = lean_ctor_get(f_, 0); unsigned k_ = 0; \
+  if (lean_is_exclusive(r_)) { lean_object* a_ = ((lean_ref_object*)r_)->m_value; if (a_ && lean_is_exclusive(a_)) { \
+  size_t n_ = lean_array_size(a_); lean_object** p_ = lean_array_cptr(a_); size_t i_ = 0; for (; i_ < n_; i_++) { lean_object* x_ = p_[i_]; if (lean_is_scalar(x_)) continue; \
+  if (lean_is_exclusive(x_)) { p_[i_] = lean_box(0); lean_dec_ref_cold(x_); if (__builtin_expect(*(lean_object* volatile*)&((lean_ref_object*)#2)->m_value != lean_box(0), 0)) break; } else lean_dec_ref(x_); } \
+  if (__builtin_expect(i_ < n_, 0)) { for (size_t j_ = 0; j_ < i_; j_++) p_[j_] = lean_box(0); e_ = lean_alloc_ctor(2, 1, 0); lean_ctor_set(e_, 0, f_); } \
+  else { lean_free_object(a_); lean_free_object(r_); k_ = 1; } } } \
+  if (__builtin_expect(lean_is_scalar(e_), 1)) { for (; k_ < lean_ctor_num_objs(f_); k_++) lean_dec(lean_ctor_get(f_, k_)); lean_free_object(f_); } } else lean_dec_ref(f_); \
+  if (__builtin_expect(lean_is_scalar(e_) && *(lean_object* volatile*)&((lean_ref_object*)#2)->m_value != lean_box(0), 0)) e_ = lean_box(1); e_; })"]
+private opaque dropFramePrim (fr : Frame) (attention : @& U) : BaseIO Ended
+/-- Drop a frame that has returned: unless something keeps it, its variables are released from the first to the last, as CPython does (Lean
+would begin with the last), up to one whose end has consequences. -/
+@[inline] def dropFrame (fr : Frame) : BaseIO Ended := dropFramePrim fr attention.ref
+
 structure TbData where
   frame : Frame
   pos : Nat

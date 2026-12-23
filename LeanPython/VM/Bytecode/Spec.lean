@@ -147,7 +147,7 @@ def analyze (t : Value) (n : Nm) (store : Bool) : BaseIO (Found × Value) := do
   | .bi _ 1 _ | .bi _ 2 _ => return (.method, d)
   | .bi _ 3 _ => return (.classMethod, d)
   | .bi .. => return (.plain, d)
-  | .meth _ (.func _) => return (.nonOverriding, d)
+  | .meth _ (.func _) _ => return (.nonOverriding, d)
   | _ => return (if (← nameOf dc) == "_lru_cache_wrapper" then .method else .plain, d)
 where
   /-- Place of a slot among those of its class. -/
@@ -385,9 +385,9 @@ def quickTypes : List String := ["type", "super", "tuple", "enumerate", "reverse
 def callForm (f : Value) (self : Bool) (n : Nat) (kw popped : Bool) : BaseIO (Nat × Nat) := do
   match f with
   | .bi name 0 u => native name u none
-  | .meth s (.bi name 0 u) | .meth s (.bi name 1 u) | .meth s (.bi name 3 u) => native name u (some s)
+  | .meth s (.bi name 0 u) _ | .meth s (.bi name 1 u) _ | .meth s (.bi name 3 u) _ => native name u (some s)
   | .func r => function r n false
-  | .meth _ (.func r) => function r (n + 1) true
+  | .meth _ (.func r) _ => function r (n + 1) true
   | .cls r =>
     let cd ← rdCls r
     if !cd.builtin || cd.openT then return (0, 0)

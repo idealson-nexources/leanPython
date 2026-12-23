@@ -41,7 +41,7 @@ initialize subT : Value ← mkStructSeq "_lsprof" "profiler_subentry" ["code", "
 /-- What stands for a function in the results: a code object, or a text for a native one, which keeps no reference to its object. -/
 def describe (f : Value) : M Value := do
   match f with
-  | .meth self (.bi name ..) =>
+  | .meth self (.bi name ..) _ =>
     if let some d ← lookupMro (typeOf self) name then return .str (← reprV d)
     return .str s!"<built-in method {name}>"
   | .bi name kind _ =>
@@ -52,7 +52,7 @@ def describe (f : Value) : M Value := do
   | _ => return f
 def keyOf (f : Value) : USize :=
   match f with
-  | .meth _ (.bi _ _ u) | .bi _ _ u => u.addr
+  | .meth _ (.bi _ _ u) _ | .bi _ _ u => u.addr
   | .obj _ u _ => u.addr
   | _ => 0
 
@@ -129,7 +129,7 @@ def quiet (x : BaseIO Unit) : BaseIO Unit := do
   if was && (← profHook.get).isSome then
     tracing.set true
     attention.set true
-def isNative (f : Value) : Bool := f matches .bi .. | .meth _ (.bi ..)
+def isNative (f : Value) : Bool := f matches .bi .. | .meth _ (.bi ..) _
 
 initialize do
   let t ← mkCls "_lsprof" "Profiler"

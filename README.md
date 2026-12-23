@@ -161,7 +161,7 @@ What changed since the project was taken over, in short, then by subject.
 - The build moved to Lean 4.37.1.
 - CPython 3.12.16's own library replaced the earlier rewrites. It is taken unmodified and embedded in the program.
 - About fifty groups of modules that CPython writes in C are written in Lean: numbers and containers, `io`, `re`, `datetime`, `decimal`, `pickle`, `asyncio`, `json`, `csv`, `struct`, hashes, compression (zlib, bzip2, LZMA), text encodings with the East Asian ones, the Unicode tables, sockets, signals, threads, XML, and more.
-- Reference cycles are collected. A finalizer runs when the last reference goes, though what a function leaves is finalized after the statement that called it, which is [being corrected](#being-finished). Counts of objects alone decide when a collection comes, so a program is collected at the same points each time that it runs. `gc.callbacks` hears of every collection.
+- Reference cycles are collected. A finalizer runs when the last reference goes: what a function leaves is finalized before its caller goes on, from its first variable to its last (`tests/conformance/finalizer_order.py`; [some differences](#known-limitations) remain). A weak reference to a bound method lives as long as something holds the method. Counts of objects alone decide when a collection comes, so a program is collected at the same points each time that it runs. `gc.callbacks` hears of every collection.
 
 ### Bytecode, tracing and `.pyc` files
 
@@ -217,8 +217,6 @@ Each of these runs on a work branch and comes here once all checks pass.
 
 | Work | Why | State | What remains |
 | --- | --- | --- | --- |
-| **Moment and order of finalizers** | files, locks and `__del__` methods depend on it | written, being checked | what a function leaves must be finalized before its caller goes on, from its first variable to its last |
-| **Weak references to bound methods** | callbacks and signal libraries hold methods that way | written, being checked | `weakref.ref(obj.method)` must live as long as the method is held |
 | **More packages of PyPI** | programs of one page find some faults, whole test suites find others | begun | classes in C based on `weakref.ref` (gevent), numpy's whole suite again, the most downloaded packages again on one version, a part of pandas' suite |
 
 ### Known faults, to be corrected before the freeze
@@ -232,7 +230,7 @@ Each of these runs on a work branch and comes here once all checks pass.
 
 ### Order of the work
 
-1. Packages of PyPI and the corrections of the C API that they ask for; finalizers and bound methods; the last round of speed. These three hardly depend on each other.
+1. Packages of PyPI and the corrections of the C API that they ask for; the last round of speed. These two hardly depend on each other.
 2. **Code freeze**: only corrections of regressions after that.
 3. **Final check on the frozen version**: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone.
 4. Correction of the regressions that this check finds, and the check again for what they touch.
@@ -263,8 +261,10 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
 - Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string: names are looked up without running Python code.
 - `fork` waits for the threads that are ending (a tenth of a second at most), because Lean's allocator and its list of tasks do not repair their locks in the child. One case is left, never seen so far: a thread that takes a new region of memory from the system, outside of Python code, at the moment of the copy. The child may then wait for ever.
-- What a function leaves is finalized after the statement that called it and in the reverse order, not before its caller goes on. This will be corrected.
-- Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method. This will be corrected.
+- When a container goes, all that it holds is released before the first finalizer runs: with `l = [weakref.ref(o, print), o]; del o`, `del l` calls `print` in CPython and not here, where the reference is gone too.
+- What a container held is finalized from the last to the first, as CPython does for lists and tuples. For the values of a dict and the attributes of an object, CPython goes from the first to the last: `d = {1: a, 2: b}; del a, b, d` finalizes `a` first there and `b` first here (`d.clear()` finalizes `a` first in both).
+- The variables of a function that ends with an exception, and those of a generator dropped before its end, are finalized from the last to the first too: `def f(): a = A(); b = B(); raise ValueError` finalizes `b` first, CPython `a`.
+- What only a part of an expression held is finalized before the next call or statement, not before the next operation: where `__del__` adds 1 to `n`, `A().x, n` gives the old `n` here and the new one in CPython (and with `-X adaptive`).
 - The cyclic garbage collector has no generations: every collection finds all the garbage, whatever the generation asked, though it looks again only at what changed; `gc.callbacks` and `gc.get_stats()` give generation 2 to those that nobody asked for. An object that a collection found alive is an old one for `gc.get_objects(generation=n)`. Collections come after 200,000 new objects or more, in proportion to what there is to look at, sooner after `gc.collect()` and `gc.enable()`, or as `gc.set_threshold` says, though less often when there is much to look at; the first of its three numbers alone counts. The number that `gc.collect()` returns, and `gc.callbacks` hears, counts lists, dicts, sets, tuples, functions, classes and instances as CPython does, but not everything that CPython allocates beside them (the frames of a traceback, the iterators inside others); `gc.get_stats()` counts what the interpreter allocated for the collections that nobody listened to.
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.

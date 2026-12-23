@@ -1,0 +1,38 @@
+True
+True True (1, (5,)) False
+True 1 1
+end of m True
+None (1, (6,))
+False True True False False True
+True False True False True 0 1
+[1, 2] True
+end of append True
+True
+False False False False 
+cannot create weak reference to 'method-wrapper' object
+cannot create weak reference to 'method_descriptor' object
+cannot create weak reference to 'wrapper_descriptor' object
+cannot create weak reference to 'classmethod_descriptor' object
+cannot create weak reference to 'classmethod' object
+[0, 1, 2, 3, 4] True False
+[0, 3, 4] 3
+['first', 'second'] zero (3, ())
+[] 0 0
+[(3, ('x',)), (4, ('x',))]
+[(4, ('y',))]
+[]
+(5, ('a',)) C(5) True
+weakly-referenced object no longer exists
+True
+cycle cycle
+end of cycle True
+end of cycle in tuple True
+del cycle True
+None None
+True
+1 None back True
+(True, (8, (1,)), True)
+True
+(6, (1, 2)) True
+None
+(1000, 1000, True, True)

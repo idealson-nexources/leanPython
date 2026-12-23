@@ -729,7 +729,7 @@ def initFuncs : BaseIO Unit := do
     | .bi n k r =>
       let d ← rdFn r
       return (n, k, d, if d.self matches .unbound then .none else d.self)
-    | .meth s (.bi n k r) => return (n, k, ← rdFn r, s)
+    | .meth s (.bi n k r) _ => return (n, k, ← rdFn r, s)
     | _ => typeError "not a built-in function"
   for t in [biT, mdescT, wdescT, cdescT, mwrapT] do
     regGet t "__name__" fun v => return .str (← nf v).1
@@ -783,11 +783,11 @@ def initFuncs : BaseIO Unit := do
     if a[2]! matches .none then typeError "instance must not be None"
     if (← lookupMro (← typeOfM a[1]!) "__call__").isNone then typeError "first argument must be callable"
     return .meth a[2]! a[1]!
-  regGet methT "__func__" (fun v => return match v with | .meth _ f => f | _ => .none) none true
-  regGet methT "__self__" (fun v => return match v with | .meth s _ => s | _ => .none) none true
-  regGet methT "__doc__" fun v => do match v with | .meth _ f => return (← tryAttr f "__doc__").getD .none | _ => return .none
+  regGet methT "__func__" (fun v => return match v with | .meth _ f _ => f | _ => .none) none true
+  regGet methT "__self__" (fun v => return match v with | .meth s _ _ => s | _ => .none) none true
+  regGet methT "__doc__" fun v => do match v with | .meth _ f _ => return (← tryAttr f "__doc__").getD .none | _ => return .none
   reg methT "__reduce__" fun a _ => do
-    let .meth s f := a[0]! | return .none
+    let .meth s f _ := a[0]! | return .none
     return .tuple #[← getattr (.module builtinsD) "getattr", .tuple #[s, ← getattr f "__name__"]]
   -- attribute descriptors
   for t in [getsetT, memberT] do

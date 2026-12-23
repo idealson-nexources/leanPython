@@ -219,7 +219,8 @@ inductive Value where
   | func (r : U)
   /-- Native function (`NFn`); kind 0 function, 1 method, 2 slot wrapper such as `__add__`, 3 class method. -/
   | bi (name : String) (kind : Nat) (f : U)
-  | meth (self f : Value)
+  /-- Bound method. The guard comes with the first weak reference (`weakOf`), and is looked at by nothing else. -/
+  | meth (self f : Value) (guard : Option Guard := Option.none)
   /-- Closure cell (`Value`). Only found in frame slots. -/
   | cell (r : U)
   /-- Native iterator (`Iter`), with its Python type name. -/
@@ -867,6 +868,10 @@ private opaque becomePrim (v like : @& Value) (c p : Value) : BaseIO Bool
   | .obj _ _ p => p
   | v => v
 
+unsafe def Value.rawImpl (v : Value) : USize := ptrAddrUnsafe v
+/-- Address of the value itself, which identifies those that are no handle of something. -/
+@[implemented_by Value.rawImpl] opaque Value.raw (v : Value) : USize
+
 /-- Handle identifying a heap object, for `is` and `id()`. -/
 @[inline] def Value.handle? : Value → Option U
   | .list r | .dict r | .set r | .fset r | .bytearray r | .cls r | .obj _ r _ | .func r
@@ -883,7 +888,6 @@ partial def Value.is : Value → Value → Bool
   | .str a, .str b => a == b
   | .bytes a, .bytes b => a.size ≤ 1 && a == b || sameBytes a b
   | .tuple a, .tuple b => a.isEmpty && b.isEmpty || sameArr a b
-  | .meth a b, .meth c d => a.is c && b.is d
   | .mproxy a, .mproxy b => a.is b
   | .complex a b, .complex c d => a.toBits == c.toBits && b.toBits == d.toBits
   | .slice a b c, .slice d e f => a.is d && b.is e && c.is f
@@ -1043,6 +1047,16 @@ private opaque clsKindPrim (c : @& U) : BaseIO UInt8
 private opaque padPrim (a : Array Value) (n : @& Nat) : Array Value
 /-- `a` extended to `n` elements with `unbound`. -/
 @[noinline] def padArr (a : Array Value) (n : @& Nat) : Array Value := padPrim a n
+
+-- writes: an array that nothing else has
+@[extern c inline "({ lean_object* a_ = #2; if (lean_is_exclusive(a_)) { size_t n_ = lean_array_size(a_); lean_object** p_ = lean_array_cptr(a_); lean_to_array(a_)->m_size = 0; \
+  for (size_t i_ = 0; i_ < n_; i_++) lean_dec(p_[i_]); } lean_dec_ref(a_); lean_box(0); })"]
+private opaque releasePrim {α : Type} (a : Array α) : BaseIO Unit
+/-- Drop an array from its first element to the last, the order of CPython for the items of a dict. Lean, like CPython's lists, begins with the last. -/
+@[noinline] def release {α : Type} (a : Array α) : BaseIO Unit := releasePrim a
+/-- Drop a value here: Lean alone may keep it until the end of the function that borrows it. -/
+@[extern c inline "({ lean_dec(#2); lean_box(0); })"]
+opaque letGo {α : Type} (a : α) : BaseIO Unit
 
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_array_size(a_); if (n_ > 0) { lean_object** p_ = lean_array_cptr(a_); \

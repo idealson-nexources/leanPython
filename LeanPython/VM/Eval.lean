@@ -270,6 +270,11 @@ def monPos (fr : Frame) : BaseIO Nat := do
     let (to, back) ← Mon.after fr.code p
     if to != 0 && !back then monTo fr Mon.jump to
 
+/-- Read `attention`, which signal handlers change behind the compiler's back. -/
+@[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
+opaque attnPrim (r : @& U) : BaseIO UInt8
+@[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
+
 /-- The trace function is one of C: every frame uses it, without `f_trace`. -/
 initialize traceAll : Cell Bool ← mkCell false
 def traceLocal (fr : Frame) (event : String) (arg : Value) (kind : String := "") : M Unit := do
@@ -364,6 +369,8 @@ def callSuper (fr : Frame) (args : Array Value) : M Value := do
   return r
 /-- A call written in the program; profilers are told of those of native functions. -/
 def callLoud (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := false) : M Value := do
+  -- what was released while the arguments were evaluated
+  if ← attending then runPending
   if !(← tracing.get) then return ← callKw f a k
   let p ← curPos.get
   traceIn fr p
@@ -371,10 +378,10 @@ def callLoud (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool :=
   if ← Mon.wants Mon.call_ then
     -- a method called by its name counts as the function, called with the object
     let (g, x) := match f with
-      | .meth s g => if meth then (g, s) else (f, a[0]?.getD (k[0]?.elim Mon.missingV (·.2)))
+      | .meth s g _ => if meth then (g, s) else (f, a[0]?.getD (k[0]?.elim Mon.missingV (·.2)))
       | _ => (f, a[0]?.getD (k[0]?.elim Mon.missingV (·.2)))
     mon fr Mon.call_ #[g, x]
-    if !(g matches .func _ | .meth _ (.func _)) then
+    if !(g matches .func _ | .meth _ (.func _) _) then
       let r ← try callProf f p catch e =>
         mon fr Mon.cRaise #[g, x]
         throw e
@@ -383,7 +390,7 @@ def callLoud (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool :=
   callProf f p
 where callProf (f : Value) (p : Nat) : M Value := do
   setPos p
-  if !(match f with | .bi _ kind _ | .meth _ (.bi _ kind _) => kind != 2 | _ => false) then return ← callKw f a k
+  if !(match f with | .bi _ kind _ | .meth _ (.bi _ kind _) _ => kind != 2 | _ => false) then return ← callKw f a k
   traceNative fr "c_call" f
   let r ← try callKw f a k
     catch e =>
@@ -770,7 +777,11 @@ def bindArgs (fd : @& FuncData) (args : Array Value) (kw : Kw) : M (Array Value)
   let var := if i.hasVar then args.extract i.npos size else #[]
   let n := i.npos + i.nkw
   let a := padArr (if size > i.npos then args.extract 0 i.npos else args) n
-  let (a, extra) ← if kw.isEmpty then pure (a, Dict.empty) else placeKw fd i kw 0 a Dict.empty
+  let (a, extra) ← if kw.isEmpty then pure (a, Dict.empty) else do
+    let r ← placeKw fd i kw 0 a Dict.empty
+    -- only the variables hold the arguments now; without this the array would live as long as the call
+    letGo kw
+    pure r
   if size > i.npos && !i.hasVar then tooMany fd size a
   let a := fillDefaults fd.defaults (i.npos - fd.defaults.size) i.npos size a
   if anyUnbound a i.npos size then missingArgs fd a 0 i.npos "positional"
@@ -1032,6 +1043,22 @@ where
         if closing then return .inr .none
       throw e
 
+@[noinline] partial def endMore (e : Ended) : BaseIO Unit := do
+  runPending
+  if let .more fr := e then
+    let e ← dropFrame fr
+    if !(e matches .clean) then endMore e
+/-- The end of a frame: what only its variables held is released and finalized, one after the other. -/
+@[inline] def endFrame (fr : Frame) : BaseIO Unit := do
+  match ← dropFrame fr with
+  | .clean => pure ()
+  | e => endMore e
+
+/-- After `runBody`: finalize what only the variables held, before the caller goes on with `v`. -/
+@[inline] def finished (fr : Frame) (v : Value) : M Value := do
+  endFrame fr
+  return v
+
 def deadFrame (fr : Frame) : BaseIO Frame := return { fr with locals := ← mkCell (Array.replicate (fr.code.info.slotNames.size + 2) .unbound), back := none }
 
 /-- Must something run if a generator suspended here is dropped? -/
@@ -1076,10 +1103,6 @@ def isSeqMap (v : Value) (k : Nat) : M Bool := do
 /-- Further work before a statement when `attention` is set: signal handlers, thread switches. -/
 initialize attendHook : Cell (M Unit) ← mkCell (pure ())
 
-/-- Read `attention`, which signal handlers change behind the compiler's back. -/
-@[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
-opaque attnPrim (r : @& U) : BaseIO UInt8
-@[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
 /-- A statement changed a variable. -/
 @[noinline] def seenLoc (fr : @& Frame) (i : Nat) : M Unit := do memSee (← rawLoc fr i)
 /-- Within a statement that got the value `v`. -/
@@ -2789,7 +2812,8 @@ partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
   let locals ← mkCell (padArr args (i.slotNames.size + 2))
   let back ← curFrame.get
   let callPos ← curPos.get
-  runBody { locals, globals := fd.globals, ns := none, code := fd.code, back, callPos, builtins := fd.builtins }
+  let fr : Frame := { locals, globals := fd.globals, ns := none, code := fd.code, back, callPos, builtins := fd.builtins }
+  finished fr (← runBody fr)
 
 partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M Value := do
   let fd ← if ← pure fd.code.info.tracer <||> tracing.get then pure { fd with code := ← traced fd.code } else pure fd
@@ -2805,7 +2829,8 @@ partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M
   | .plain =>
     let back ← curFrame.get
     let callPos ← curPos.get
-    runBody { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, back, callPos, builtins := fd.builtins }
+    let fr : Frame := { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, back, callPos, builtins := fd.builtins }
+    finished fr (← runBody fr)
   | k => makeGen fd k { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, callPos := ← curPos.get, builtins := fd.builtins }
 
 /-- The generator or coroutine that a call returns. -/
@@ -2931,6 +2956,7 @@ partial def lightGo (r : @& U) (kind : Nat) (inp : Value) (f : Frame) (stack : L
   | .done (.ok v) =>
     let dead ← deadFrame fr
     (r.ref GenState).modify fun s => { s with status := .done, stack := [], frame := dead, ret := v }
+    endFrame fr
     return .ended
   | step => return .other step at1 exc
 
@@ -3056,7 +3082,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
     let dead ← deadFrame fr
     setStatus r fun s => { s with status := .done, stack := [], frame := dead, exc := .none }
     match res with
-    | .ok v => setStatus r ({ · with ret := v }); return none
+    | .ok v => setStatus r ({ · with ret := v }); endFrame fr; return none
     | .error e =>
       let conv ← if status == .created && inp matches .error _ then pure none
         else if ← isExc e "StopIteration" then pure (some "StopIteration")
@@ -3460,7 +3486,7 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     | m => match ← lookupMro m "__call__" with
       | some (.bi "__call__" 2 _) | none => instantiate f args kw
       | some c => callKw (← bind c f m) args kw
-  | .meth s g => noteBound f; callKw g (#[s] ++ args) kw
+  | .meth s g _ => noteBound f; callKw g (#[s] ++ args) kw
   | .obj _ _ (.owned ..) =>
     match ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) with
     | some r => return r

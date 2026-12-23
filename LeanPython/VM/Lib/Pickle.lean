@@ -1213,7 +1213,7 @@ def options (u : Up) (a : Array Value) : M Unit := do
 def methodRef (self : Value) (name : String) : M (Value × Bool) := do
   match ← tryAttr self name with
   | none => return (.unbound, false)
-  | some (.meth s f) => return if s.is self then (f, true) else (.meth s f, false)
+  | some m@(.meth s f _) => return if s.is self then (f, true) else (m, false)
   | some f => return (f, false)
 
 initialize do

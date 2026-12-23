@@ -410,7 +410,7 @@ def isSeqV (v : Value) : Bool :=
 
 /-- Is it a method of a built-in sequence, whose `+` and `*` are not operations of numbers? -/
 def seqMethod (f : Value) : M Bool := do
-  let r ← match f with | .bi _ _ r => pure r | .meth _ (.bi _ _ r) => pure r | _ => return false
+  let r ← match f with | .bi _ _ r => pure r | .meth _ (.bi _ _ r) _ => pure r | _ => return false
   let .cls c := (← rdFn r).owner | return false
   let d ← rdCls c
   return d.builtin && !d.native && ["list", "tuple", "str", "bytes", "bytearray", "deque", "array"].contains d.name
@@ -869,7 +869,7 @@ partial def idOf (v : Value) : Nat :=
     | .str s => 0x500000000000 + ((16 * hashStr s) &&& 0xFFFFFFFFFFF).toNat
     | .float f => 0x400000000000 + ((16 * f.toBits) &&& 0xFFFFFFFFFFF).toNat
     | .bytes b => if b.size > 1 then (bytesAddr b).toNat else 0x300000000000 + ((16 * hashBytes b) &&& 0xFFFFFFFFFFF).toNat
-    | .meth a b => (idOf a * 31 + idOf b) % 0x7FFFFFFFFFFF
+    | .meth .. => v.raw.toNat
     | .mproxy v => idOf v + 4
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
     | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
@@ -955,7 +955,11 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
     | _, _ => idCmp isEq
 where
   idCmp (isEq : Bool) : M (Option Bool) := do
-    if isEq && a.is b then return some (op == .eq) else return none
+    if isEq then
+      if a.is b then return some (op == .eq)
+      if let .meth s f _ := a then if let .meth t g _ := b then
+        if s.is t then if ← (if f matches .bi .. then pure (f.is g) else eqv f g) then return some (op == .eq)
+    return none
   flt (x y : Float) : Bool :=
     match op with
     | .eq => x == y | .notEq => x != y | .lt => x < y | .ltE => x ≤ y | .gt => x > y | .gtE => x ≥ y | _ => false
@@ -1103,7 +1107,7 @@ partial def hashV (v : Value) : M UInt64 := do
       hashBy (.bi "__hash__" k r)
     | some .none | none => typeError s!"unhashable type: '{← typeName v}'"
     | some f => hashBy f
-  | .meth s f => return (← match s.handle? with | some r => pure (r.addr.toUInt64 >>> 4) | none => hashV s) * 31 + (← hashV f)
+  | .meth s f _ => return (← match s.handle? with | some r => pure (r.addr.toUInt64 >>> 4) | none => hashV s) * 31 + (← hashV f)
   | .mview r =>
     let m ← (r.ref MView).get
     if let some h := m.hash then return h
@@ -1313,7 +1317,7 @@ partial def reprV (v : Value) : M String := do
     if k == 2 then return s!"<slot wrapper '{n}' of '{← tpName nf.owner}' objects>"
     if nf.owner matches .cls _ then return s!"<built-in method {n} of type object at {addrText nf.owner}>"
     return s!"<built-in function {n}>"
-  | .meth s f =>
+  | .meth s f _ =>
     match f with
     | .bi n k _ =>
       let t ← typeName s
@@ -1579,6 +1583,13 @@ def dropSpan {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) 
   for k in [0:n] do dead := dead.set! (s + st * (k : Int)).toNat true
   return (a.zip dead).filterMap fun (x, d) => if d then none else some x
 
+/-- The items of a span that is about to be replaced. They are held until this is done: CPython releases them afterwards. -/
+def removed (a : Array Value) (sp : Int × Int × Nat) : Array Value :=
+  let (s, st, n) := sp
+  if st == 1 then a.extract s.toNat (s.toNat + n) else (Array.range n).map fun (i : Nat) => a[(s + st * (i : Int)).toNat]!
+/-- From the last to the first, but from the first to the last when the step is not 1. -/
+@[noinline] def dropRemoved (old : Array Value) (step : Int) : BaseIO Unit := if step == 1 then release old.reverse else release old
+
 def byteOf (v : Value) : M UInt8 := do
   let n ← index v
   if n < 0 || n > 255 then valueError "byte must be in range(0, 256)"
@@ -1590,8 +1601,10 @@ def setitem (o i v : Value) : M Unit := do
     | .slice x y z =>
       let xs ← toArr v
       let (s, st, n) ← sliceSpan x y z (← rdList r).size
+      let old := removed (← rdList r) (s, st, n)
       if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) xs
       else (r.ref (Array Value)).set (← spliceArr (← rdList r) (s, st, n) xs)
+      dropRemoved old st
     | _ =>
       let k ← normIdx (← needIdx i "list") (← rdList r).size "list assignment"
       (r.ref (Array Value)).modify (·.set! k v)
@@ -1638,9 +1651,11 @@ def delitem (o i : Value) : M Unit := do
       -- `__index__` may have changed the list
       let size := (← rdList r).size
       let n := min n (rangeLen s (if st > 0 then size else -1) st)
+      let old := removed (← rdList r) (if st < 0 then (s + st * (n - 1 : Int), -st, n) else (s, st, n))
       if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) #[]
       else
         (r.ref (Array Value)).set (dropSpan (← rdList r) (s, st, n))
+      dropRemoved old st
     | _ =>
       let k ← normIdx (← needIdx i "list") (← rdList r).size "list assignment"
       (r.ref (Array Value)).modify fun a => if k + 1 == a.size then a.pop else arrErase a k
