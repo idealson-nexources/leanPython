@@ -102,6 +102,10 @@ def flushStd : M Bool := do
       if n == "stdout" then (← unraisableHook.get) e "Exception ignored in: " f; ok := false
   return ok
 
+/-- Does the guard own a Lean object, and not a reference to an object of C, which has its own finalizer? -/
+@[extern c inline "({ extern lean_object* lp_owner_free(size_t); (uint8_t)(lean_to_external(#1)->m_class->m_finalize == (void(*)(void*))lp_owner_free); })"]
+private opaque ownsLean (g : @& Guard) : Bool
+
 /-- Run the finalizers of the objects that the modules still reach, while everything they may use is still there. -/
 def sweep : M Unit := do
   if !(← anyDel.get) then return
@@ -109,7 +113,7 @@ def sweep : M Unit := do
   let main := mods.filter fun (k, _) => k matches .str "__main__"
   let mut dying := #[]
   for v in ← reachable ((main ++ mods).map (·.2)) do
-    if let .obj (.cls c) _ (.owned g _) := v then if !(← rdCls c).builtin then dying := dying.push (v, g)
+    if let .obj (.cls c) _ (.owned g _) := v then if ownsLean g then if !(← rdCls c).builtin then dying := dying.push (v, g)
   let own := (← rdDict sysD).items.filterMap fun (_, v) => match v with | .obj _ _ (.owned g _) => some g.addr | _ => none
   for (v, g) in dying do
     disarm g
