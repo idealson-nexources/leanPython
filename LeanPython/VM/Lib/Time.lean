@@ -226,7 +226,7 @@ initialize wakeWarn : Cell Bool ← mkCell true
 initialize sigWatch : Cell (Std.HashMap Nat (M Bool)) ← mkCell {}
 
 def runSignals : M Unit := do
-  if !(← inMain.get) then return
+  if !(← mayHandle) then return
   if (← sigState 10 0) == 0 then return
   let bad := (← sigState 8 0).toNat
   -- taken now: showing the error runs Python code, which would answer them
@@ -331,7 +331,7 @@ def initSignals : BaseIO Unit := do
       ← f "signal" "signalnum, handler, /" fun a => do
         let n ← cInt a[0]!
         let h := a[1]!
-        if !(← inMain.get) then valueError "signal only works in main thread of the main interpreter"
+        if !(← mayHandle) then valueError "signal only works in main thread of the main interpreter"
         if n < 1 || n > 64 then valueError "signal number out of range"
         let addr ← match h.prim with
           | .int 0 => pure (0 : USize)
@@ -356,7 +356,7 @@ def initSignals : BaseIO Unit := do
       ← f "siginterrupt" "signalnum, flag, /" fun a => do sys0 "siginterrupt" #[.i (← signum a[0]!), .i (if ← truthy a[1]! then 1 else 0)],
       ← f "set_wakeup_fd" "fd, /, *, warn_on_full_buffer=" fun a => do
         let fd ← cInt a[0]!
-        if !(← inMain.get) then valueError "set_wakeup_fd only works in main thread of the main interpreter"
+        if !(← mayHandle) then valueError "set_wakeup_fd only works in main thread of the main interpreter"
         if fd != -1 then
           let fl ← ci "fcntl" #[.i fd, .i 3]
           if fl == -1 then osErr
@@ -640,6 +640,7 @@ def forkExec (a : Array Value) : M Value := do
   let umask ← cInt a[20]!
   let pre := a[21]!
   if !(pre matches .none) && (← finalizing.get) then raise "RuntimeError" "preexec_fn not supported at interpreter shutdown"
+  if !(pre matches .none) && (← curInterp.get).id != 0 then raise "RuntimeError" "preexec_fn not supported within subinterpreters"
   if (args ++ env.getD #[]).any (·.data.contains 0) then valueError "embedded null byte"
   let (av, k1) ← cstrArray args
   let (ev, k2) ← cstrArray (env.getD #[])

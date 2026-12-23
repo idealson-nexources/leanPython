@@ -181,14 +181,15 @@ initialize cHooks : Cell (Array (USize × USize)) ← mkCell #[]
 -- ============================================================
 
 
-/-- Functions of `Py_AtExit` with an argument, called last first. -/
-initialize atExits : Cell (Array (USize × USize)) ← mkCell #[]
+/-- Functions of `Py_AtExit` with an argument and the interpreter whose end they wait for, called last first. -/
+initialize atExits : Cell (Array (USize × USize × Nat)) ← mkCell #[]
 @[export Py_AtExit] def pyAtExit (f : USize) : BaseIO UInt32 := do
   if (← atExits.get).size ≥ 32 then return 0xFFFFFFFF
-  atExits.modify (·.push (f, 0))
+  atExits.modify (·.push (f, 0, 0))
   return 0
-@[export PyLean_Py_AtExit] def atExitWith (_interp f data : USize) : BaseIO UInt32 := do
-  atExits.modify (·.push (f, data))
+@[export PyLean_Py_AtExit] def atExitWith (interp f data : USize) : BaseIO UInt32 := do
+  let id := (← interpAt interp).id
+  atExits.modify (·.push (f, data, id))
   return 0
 @[export PyUnstable_AtExit] def unstableAtExit (interp f data : USize) : BaseIO UInt32 := atExitWith interp f data
 /-- Last thing before the end of the process: what C code asked for, and its buffered files. -/
@@ -196,9 +197,12 @@ def cExit : BaseIO Unit := do
   dropKept true
   let fs ← atExits.get
   atExits.set #[]
-  for (f, data) in fs.reverse do discard <| callRaw f data
+  for (f, data, _) in fs.reverse do discard <| callRaw f data
   discard <| Ffi.c? "fflush" #[.i 0]
 initialize startHooks.modify (·.push do Ffi.endHook.set cExit)
+initialize interpEnd.modify (·.push fun id => do
+  let fs ← atExits.modifyGet fun a => (a.filter (·.2.2 == id), a.filter (·.2.2 != id))
+  for (f, data, _) in fs.reverse do discard <| callRaw f data)
 
 /-- End the process with this status, as at the end of the program. -/
 private def leave (n : UInt32) : M Unit := do
@@ -363,8 +367,8 @@ private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 
 
 @[export PyLean_Py_IsFinalizing] def isFinalizing : BaseIO UInt32 := return if ← Ffi.finalizing.get then 1 else 0
 @[export PyLean_Py_IsInterpreterFinalizing] def isInterpFinalizing (_i : USize) : BaseIO UInt32 := isFinalizing
--- one interpreter only: this is how the creation of another fails
-@[export Py_NewInterpreter] def newInterpreter : BaseIO USize := return 0
+@[export Py_NewInterpreter] def newInterpreter : BaseIO USize := do
+  match ← createInterp 0x18C20 false with | .ok t => return t | .error _ => return 0
 @[export PyLean_Py_FatalErrorFunc] def fatalErrorFunc (f msg : USize) : BaseIO Unit := do fatal (← cstr f) (← cstr msg)
 @[export Py_FatalError] def fatalError (msg : USize) : BaseIO Unit := do
   (← fatalReport.get) (← cstr msg)
@@ -381,10 +385,19 @@ private def putStatus (st kind func msg code : USize) : BaseIO USize := do
   for (v, i) in [kind, func, msg, code].zipIdx do poke (st + 8 * i.toUSize) v
   return st
 private def text (s : String) : BaseIO USize := forEver s (cdup s)
-@[export Py_NewInterpreterFromConfig] def newInterpreterFrom (st t _config : USize) : BaseIO USize := do
+@[export Py_NewInterpreterFromConfig] def newInterpreterFrom (st t config : USize) : BaseIO USize := do
   poke t 0
-  putStatus st 1 (← text "Py_NewInterpreterFromConfig") (← text "sub-interpreters are not supported") 0
-@[export Py_EndInterpreter] def endInterpreter (_t : USize) : BaseIO Unit := fatal "Py_EndInterpreter" "this is the main interpreter"
+  let bad (f msg : String) : BaseIO USize := do putStatus st 1 (← text f) (← text msg) 0
+  -- use_main_obmalloc, allow_fork, allow_exec, allow_threads, allow_daemon_threads, check_multi_interp_extensions, gil
+  let mut flags := 0
+  for (bit, i) in [0x20, 0x8000, 0x10000, 0x400, 0x800, 0x100].zipIdx do
+    if (← peek32 (config + 4 * i.toUSize)) != 0 then flags := flags ||| bit
+  if flags &&& 0x120 == 0 then return ← bad "init_interp_settings" "per-interpreter obmalloc does not support single-phase init extension modules"
+  let gil ← peek32 (config + 24)
+  if gil > 2 then return ← bad "init_interp_create_gil" "invalid interpreter config 'gil' value"
+  match ← createInterp flags (gil == 2) with
+  | .ok p => poke t p; putStatus st 0 0 0 0
+  | .error e => bad "Py_NewInterpreterFromConfig" e
 @[export PyStatus_Ok] def statusOk (st : USize) : BaseIO USize := putStatus st 0 0 0 0
 @[export PyStatus_Error] def statusError (st msg : USize) : BaseIO USize := putStatus st 1 0 msg 0
 @[export PyStatus_NoMemory] def statusNoMemory (st : USize) : BaseIO USize := do putStatus st 1 0 (← text "memory allocation failed") 0
@@ -414,11 +427,7 @@ initialize printerT : Value ← do
   if fd != 1 && fd != 2 then return 0
   obj do mkInst printerT (fd.toNat : Int)
 
--- other interpreters, what only CPython's own tests look at
-@[export PyLean_PyObject_GetCrossInterpreterData] def crossData (_o _d : USize) : BaseIO USize := int0 noInterp
-where noInterp : M Unit := do raise "NotImplementedError" "sub-interpreters are not supported"
-@[export PyLean_PyCrossInterpreterData_NewObject] def crossObject (_d : USize) : BaseIO USize := obj do raise "NotImplementedError" "sub-interpreters are not supported"
-@[export PyLean_PyCrossInterpreterData_Release] def crossRelease (_d : USize) : BaseIO USize := int0 do raise "NotImplementedError" "sub-interpreters are not supported"
+-- what only CPython's own tests look at
 @[export PyLean_PyContext_NewHamtForTests] def newHamt : BaseIO USize := obj do call (← getattr (← importModule "_hamt") "hamt") #[]
 
 def sysText (n : String) : BaseIO String := return match (← rdDict sysD).getStr? n with | some (.str s) => s | _ => ""

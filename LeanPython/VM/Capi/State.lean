@@ -5,6 +5,7 @@ The functions that may be called without the lock, or by a thread that Lean does
 a thread is made known to Lean by `PyGILState_Ensure`. -/
 import LeanPython.VM.Capi.Errors
 import LeanPython.VM.Lib.Thread
+import LeanPython.VM.Lib.Sysmods
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -19,13 +20,78 @@ open Ffi (peek peek32 poke32)
 /-- `PyThreadState` of this thread, whether it has the lock or not; 0 if it has none. -/
 def myState : BaseIO USize := ownSlot 0 0 0
 def setMyState (t : USize) : BaseIO Unit := discard <| ownSlot 1 0 t
+/-- The state whose frames and exceptions this thread has: C may give several states to one thread. -/
+def loaded : BaseIO USize := ownSlot 0 1 0
+def setLoaded (t : USize) : BaseIO Unit := discard <| ownSlot 1 1 t
 @[extern c inline "({ static size_t cur_; if (#1) __atomic_store_n(&cur_, #2, __ATOMIC_RELAXED); __atomic_load_n(&cur_, __ATOMIC_RELAXED); })"] private opaque curPrim (set : UInt8) (v : USize) : BaseIO USize
 @[noinline] private def curSlot (set : UInt8) (v : USize) : BaseIO USize := curPrim set v
 /-- The current state, for threads that may not have the lock, which must not touch the cell. -/
 def rawState : BaseIO USize := curSlot 0 0
+/-- A sub-interpreter, or the main one. All of them share the lock; `sys`, `builtins` and what else is kept in global cells
+holds the values of the one that runs, `saved` puts those of this one back. -/
+structure Interp where
+  ptr : USize
+  id : Nat
+  dict : USize := 0
+  saved : Array (BaseIO Unit) := #[]
+  /-- How many `InterpreterID` name it, and whether it ends with the last one; whether its `__main__` is running a text (`_xxsubinterpreters`). -/
+  holders : Nat := 0
+  needsHolder : Bool := false
+  running : Bool := false
+instance : Inhabited Interp := ⟨{ ptr := 0, id := 0 }⟩
+/-- All interpreters, the main one first. -/
+initialize interps : Cell (Array Interp) ← mkCell #[]
+/-- The one whose values stand in the cells. -/
+initialize inside : Cell USize ← mkCell 0
+/-- What a new interpreter is, at its first turn. -/
+initialize born : Cell InterpInfo ← mkCell {}
+/-- The number of an interpreter in keys and owners (`placeBits`). -/
+def placeOf (id : Nat) : USize := if id == 0 then 0 else (((id - 1) % 0xFFFF + 1).toUSize) <<< 48
+/-- Put the values of an interpreter in place of those of the one that ran, or new ones if it has none yet. Only cells are read and written:
+no Python code runs, nothing can fail, and no object ends, for each value that goes was kept just before. -/
+@[noinline] def enterInterp (p : USize) : BaseIO Unit := do
+  let old ← inside.get
+  inside.set p
+  let parts ← (← interpParts.get).mapM (·.keep)
+  interps.modify (·.map fun i => if i.ptr == old then { i with saved := parts } else i)
+  let back := ((← interps.get).find? (·.ptr == p)).map (·.saved) |>.getD #[]
+  interps.modify (·.map fun i => if i.ptr == p then { i with saved := #[] } else i)
+  if back.isEmpty then
+    for part in ← interpParts.get do part.renew
+    curInterp.set (← born.get)
+  for f in back do f
+  changePlace
+  attention.set true
+where
+  /-- What ended waits for the interpreter that made it, and what waited for this one is dealt with next. What is left of one that is over goes. -/
+  changePlace : BaseIO Unit := do
+    let out ← place.get
+    let here := placeOf (← curInterp.get).id
+    let objs ← deadObjs.modifyGet fun a => (a, #[])
+    let keys ← deadKeys.modifyGet fun a => (a, #[])
+    place.set here
+    let keys := (← awayKeys.modifyGet fun a => (a, #[])) ++ keys
+    let objs := (← awayObjs.modifyGet fun a => (a, #[])) ++ objs.map fun o => (out, o.ref)
+    let known := (← interps.get).map (placeOf ·.id)
+    for (p, u) in objs do
+      if p == here then deadObjs.modify (·.push ⟨u, ⟨()⟩⟩)
+      else if known.contains p then awayObjs.modify (·.push (p, u))
+    for k in keys do
+      let p := k &&& placeBits
+      if p == here then deadKeys.modify (·.push k)
+      else if known.contains p then awayKeys.modify (·.push k)
+      else
+        for w in (← weakTab.get)[k]?.getD #[] do
+          (w.ref WeakData).modify ({ · with alive := false, cls := .none, prim := .unbound, callback := .none })
+        weakTab.modify (·.erase k)
 def setState (t : USize) : BaseIO Unit := do
   discard <| curSlot 1 t
   tstate.set t
+  if t != 0 then
+    let i ← peek (t + Off.ts.interp)
+    if i != (← inside.get) then enterInterp i
+    if (← curInterp.get).id != 0 then Ffi.inMain.set false
+    else Ffi.inMain.set ((← curThread.get) == (← mainThread.get))
   stackOf t
   ctxP.set (← if t == 0 then pure 0 else peek (t + Off.ts.context))
   ctxSeen.set 0
@@ -73,12 +139,32 @@ def bindState (t : USize) : BaseIO Unit := do
   setMyState t
 initialize mainInterp : Cell USize ← mkCell 0
 
+/-- Frames and exceptions of the states that share their thread with the one in use. -/
+initialize stash : Cell (Std.HashMap USize TState) ← mkCell {}
+/-- Use the frames and exceptions of a state, once this thread has the lock. -/
+def load (t : USize) : BaseIO Unit := do
+  let was ← loaded
+  if was == t then return
+  if was != 0 then
+    let s ← snapshot
+    stash.modify (·.insert was s)
+  match (← stash.get)[t]? with
+  | some s =>
+    stash.modify (·.erase t)
+    restore s
+  | none => restore { ctx := ← mkInst contextT ({} : Ctx) }
+  setLoaded t
+
 /-- This thread has just taken the lock: its state is the current one. -/
 def entered : BaseIO Unit := do
   let mut t ← myState
   if t == 0 then
-    t ← newState (← mainInterp.get)
+    let me ← curThread.get
+    let id := (← bornIn.get)[me]?.getD 0
+    bornIn.modify (·.erase me)
+    t ← newState (((← interps.get).find? (·.id == id)).map (·.ptr) |>.getD (← mainInterp.get))
     bindState t
+    setLoaded t
     poke32 (t + Off.ts.gilstate_counter) 1
   setState t
 
@@ -89,6 +175,8 @@ def clearState (t : USize) : BaseIO Unit := do
     poke (t + o) 0
     decRef? p
 def freeState (t : USize) : BaseIO Unit := do
+  stash.modify (·.erase t)
+  if (← loaded) == t then setLoaded 0
   let prev ← peek (t + Off.ts.prev)
   let next ← peek (t + Off.ts.next)
   if prev == 0 then states'.set next else poke (prev + Off.ts.next) next
@@ -102,7 +190,10 @@ def startStates : BaseIO Unit := do
   let t ← tstate.get
   mainInterp.set (← peek (t + Off.ts.interp))
   states'.set t
+  interps.set #[{ ptr := ← mainInterp.get, id := 0 }]
+  inside.set (← mainInterp.get)
   setMyState t
+  setLoaded t
   setState t
   extLoaded.set true
   threadSwitch.set entered
@@ -132,6 +223,7 @@ def acquire (t : USize) : BaseIO Unit := do
   if ← Ffi.finalizing.get then if (← ident) != (← mainThread.get) then
     giveTurn
     stopHere
+  load t
   setState t
   syncOut
   errnoPut err
@@ -156,6 +248,8 @@ private def needState (t : USize) (f : String) : BaseIO Unit := do
 private def holding : BaseIO Bool := do
   let t ← myState
   return t != 0 && (← rawState) == t
+/-- The state of this thread, 0 if it does not have the lock: `tstate` is then the one of another. -/
+def current : BaseIO USize := do if ← holding then tstate.get else return 0
 @[export PyGILState_Check] def gilStateCheck : BaseIO UInt32 := return if ← holding then 1 else 0
 @[export PyGILState_GetThisThreadState] def gilStateThis : BaseIO USize := myState
 
@@ -206,15 +300,18 @@ private def holding : BaseIO Bool := do
   let t ← tstate.get
   needState t "PyThreadState_Get"
   return t
-@[export PyLean_PyThreadState_UncheckedGet] def threadStateUnchecked : BaseIO USize := tstate.get
+@[export PyLean_PyThreadState_UncheckedGet] def threadStateUnchecked : BaseIO USize := current
 @[export PyThreadState_Swap] def threadStateSwap (new : USize) : BaseIO USize := do
-  let old ← tstate.get
+  let old ← current
   if new == old then return old
   if new == 0 then discard release
   else if old == 0 then acquire new
   else
+    discard <| syncIn.toBaseIO
     setMyState new
+    load new
     setState new
+    syncOut
   return old
 @[export PyThreadState_New] def threadStateNew (interp : USize) : BaseIO USize := newState interp
 @[export PyLean_PyThreadState_Prealloc] def threadStatePrealloc (interp : USize) : BaseIO USize := newState interp
@@ -229,7 +326,14 @@ private def holding : BaseIO Bool := do
   freeState t
   restore {}
   giveTurn
-@[export PyThreadState_Next] def threadStateNext (t : USize) : BaseIO USize := peek (t + Off.ts.next)
+/-- The state of an interpreter that follows in the list. -/
+def threadStateNextOf (t i : USize) : BaseIO USize := do
+  let mut n ← peek (t + Off.ts.next)
+  while n != 0 do
+    if (← peek (n + Off.ts.interp)) == i then break
+    n ← peek (n + Off.ts.next)
+  return n
+@[export PyThreadState_Next] def threadStateNext (t : USize) : BaseIO USize := do threadStateNextOf t (← peek (t + Off.ts.interp))
 @[export PyThreadState_GetInterpreter] def threadStateInterp (t : USize) : BaseIO USize := peek (t + Off.ts.interp)
 @[export PyThreadState_GetID] def threadStateId (t : USize) : BaseIO USize := peek (t + Off.ts.id)
 @[export PyLean_PyThreadState_GetDict] def threadStateDictOf (t : USize) : BaseIO USize := do
@@ -250,27 +354,100 @@ private def holding : BaseIO Bool := do
   needState t "PyInterpreterState_Get"
   peek (t + Off.ts.interp)
 @[export PyInterpreterState_Main] def interpMain : BaseIO USize := mainInterp.get
-@[export PyInterpreterState_Head] def interpHead : BaseIO USize := mainInterp.get
-@[export PyInterpreterState_Next] def interpNext (_i : USize) : BaseIO USize := return 0
+@[export PyInterpreterState_Head] def interpHead : BaseIO USize := return ((← interps.get).back?.map (·.ptr)).getD 0
+@[export PyInterpreterState_Next] def interpNext (i : USize) : BaseIO USize := do
+  let all ← interps.get
+  let some k := all.findIdx? (·.ptr == i) | return 0
+  return if k == 0 then 0 else all[k - 1]!.ptr
+/-- What is known of an interpreter. -/
+def interpAt (p : USize) : BaseIO Interp := return ((← interps.get).find? (·.ptr == p)).getD { ptr := p, id := 0 }
 @[export PyLean_PyGILState_GetInterpreterStateUnsafe] def interpUnsafe : BaseIO USize := mainInterp.get
-@[export PyInterpreterState_GetID] def interpId (_i : USize) : BaseIO USize := return 0
-@[export PyInterpreterState_ThreadHead] def interpThreads (_i : USize) : BaseIO USize := states'.get
-initialize interpDict : Cell USize ← mkCell 0
-@[export PyInterpreterState_GetDict] def interpGetDict (_i : USize) : BaseIO USize := do
-  if (← interpDict.get) == 0 then interpDict.set (← toC (← mkDict Dict.empty))
-  interpDict.get
-@[export PyInterpreterState_New] def interpNew : BaseIO USize := leaf 0 do raise "RuntimeError" "one interpreter per process"
+@[export PyInterpreterState_GetID] def interpId (i : USize) : BaseIO USize := return (← interpAt i).id.toUSize
+@[export PyInterpreterState_ThreadHead] def interpThreads (i : USize) : BaseIO USize := do
+  let t ← states'.get
+  if t == 0 then return 0
+  if (← peek (t + Off.ts.interp)) == i then return t
+  threadStateNextOf t i
+@[export PyInterpreterState_GetDict] def interpGetDict (p : USize) : BaseIO USize := do
+  let i ← interpAt p
+  if i.dict != 0 then return i.dict
+  let d ← toC (← mkDict Dict.empty)
+  interps.modify (·.map fun i => if i.ptr == p then { i with dict := d } else i)
+  return d
+/-- Fill and empty the interpreter that is current (set by `Interpreter/Core.lean`). -/
+initialize interpStart : Cell (M Unit) ← mkCell (raise "RuntimeError" "the interpreter was not started")
+initialize interpStop : Cell (M Unit) ← mkCell (pure ())
+initialize interpCount : Cell Nat ← mkCell 0
+/-- What to do when the interpreter that has this number ends. -/
+initialize interpEnd : Cell (Array (Nat → BaseIO Unit)) ← mkCell #[]
+/-- A new interpreter and its first state, which becomes the current one; the error if it cannot be made. -/
+def createInterp (flags : Nat) (ownGil : Bool) : BaseIO (Except String USize) := do
+  let old ← current
+  if old == 0 then
+    gilAcquire
+    syncOut
+  let id ← interpCount.modifyGet fun n => (n + 1, n + 1)
+  let p ← calloc 65536
+  interps.modify (·.push { ptr := p, id })
+  let t ← newState p
+  bindState t
+  load t
+  born.set { id, flags, ownGil }
+  setState t
+  let r ← (← interpStart.get).toBaseIO
+  match r with
+  | .ok _ => syncOut; return .ok t
+  | .error e =>
+    let msg ← match ← (strV e).toBaseIO with | .ok s => pure s | .error _ => pure "the interpreter could not start"
+    dropInterp t
+    if old != 0 then acquire old
+    return .error msg
+where
+  /-- Forget a state and its interpreter, and give the lock. -/
+  dropInterp (t : USize) : BaseIO Unit := do
+    let p ← peek (t + Off.ts.interp)
+    for u in [sysModules, sysD, builtinsD] do modDict u fun _ => Dict.empty
+    runPending
+    discard <| collect 2 false
+    clearState t
+    let dict := (← interpAt p).dict
+    decRef? dict
+    discard <| syncIn.toBaseIO
+    setState 0
+    setMyState 0
+    freeState t
+    interps.modify (·.filter (·.ptr != p))
+    cfree p
+    restore {}
+    gilRelease
+@[export Py_EndInterpreter] def endInterpreter (t : USize) : BaseIO Unit := do
+  if t != (← tstate.get) then fatal "Py_EndInterpreter" "thread is not current"
+  if (← curFrame.get).isSome then fatal "Py_EndInterpreter" "thread still has a frame"
+  let p ← peek (t + Off.ts.interp)
+  if p == (← mainInterp.get) then fatal "Py_EndInterpreter" "this is the main interpreter"
+  discard <| syncIn.toBaseIO
+  if let some f := (← rdDict sysModules).getStr? "threading" then
+    match ← (do discard <| callMeth f "_shutdown" #[]).toBaseIO with | _ => pure ()
+  runPending
+  match ← runExitFns.toBaseIO with | _ => pure ()
+  if (← interpThreads p) != t || (← threadStateNextOf t p) != 0 then fatal "Py_EndInterpreter" "not the last thread"
+  match ← (← interpStop.get).toBaseIO with | _ => pure ()
+  let id := (← curInterp.get).id
+  for f in ← interpEnd.get do f id
+  createInterp.dropInterp t
+@[export PyInterpreterState_New] def interpNew : BaseIO USize := leaf 0 do raise "NotImplementedError" "PyInterpreterState_New: use Py_NewInterpreter()"
 @[export PyLean_PyInterpreterState_GetMainModule] def interpMainModule (_i : USize) : BaseIO USize := obj do
   match (← rdDict sysModules).getStr? "__main__" with
   | some m => return m
   | none => raise "RuntimeError" "interpreter has no __main__ module"
--- there is only the main interpreter, which these may not end
-@[export PyInterpreterState_Clear] def interpClear (_i : USize) : BaseIO Unit := fatal "PyInterpreterState_Clear" "this is the main interpreter"
-@[export PyInterpreterState_Delete] def interpDelete (_i : USize) : BaseIO Unit := fatal "PyInterpreterState_Delete" "this is the main interpreter"
+-- an interpreter is made and ended whole, by `Py_NewInterpreter` and `Py_EndInterpreter`
+@[export PyInterpreterState_Clear] def interpClear (_i : USize) : BaseIO Unit := fatal "PyInterpreterState_Clear" "use Py_EndInterpreter()"
+@[export PyInterpreterState_Delete] def interpDelete (_i : USize) : BaseIO Unit := fatal "PyInterpreterState_Delete" "use Py_EndInterpreter()"
 @[export PyLean_PyThreadState_Init] def threadStateInit (_t : USize) : BaseIO Unit := fatal "_PyThreadState_Init" "_PyThreadState_Init() is for internal use only"
-/-- `Py_RTFLAGS_...` that the main interpreter has. -/
-@[export PyLean_PyInterpreterState_HasFeature] def interpHasFeature (_i f : USize) : BaseIO UInt32 :=
-  return if f != 0 && ((0x18C20 : USize) &&& f) == f then 1 else 0
+/-- `Py_RTFLAGS_...` that the interpreter has. -/
+@[export PyLean_PyInterpreterState_HasFeature] def interpHasFeature (_i f : USize) : BaseIO UInt32 := do
+  let have_ := (← curInterp.get).flags.toUSize
+  return if f != 0 && (have_ &&& f) == f then 1 else 0
 
 -- ============================================================
 -- Exceptions sent to a thread, calls asked for by C
@@ -321,12 +498,12 @@ where go (_ : Unit) : M Unit := do
     go ()
 @[export Py_MakePendingCalls] def makePendingCalls : BaseIO USize := int0 do
   (← Ffi.signalHook.get)
-  if ← Ffi.inMain.get then runCalls
+  if ← Ffi.mayHandle then runCalls
 
 initialize attendHook.modify fun old => do
   old
   if ← started.get then
-    if ← Ffi.inMain.get then
+    if ← Ffi.mayHandle then
       runCalls
     else if (← pend 0) != 0 then alert
     if !(← asyncExcs.get).isEmpty then

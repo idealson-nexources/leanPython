@@ -58,9 +58,15 @@ def initSite : M Unit := do
   set "license" (← call (← getattr m "_Printer") #[.str "license", .str "See https://www.python.org/psf/license/"])
   set "help" (← call (← getattr m "_Helper") #[])
 
+/-- `sys.path` at the start. -/
+initialize libraryPath : Cell (Array String) ← mkCell #[]
+/-- What stands before it because of the way the program was started; a sub-interpreter has it too. -/
+initialize programPath : Cell (Option String) ← mkCell none
 /-- Prepare `sys`, the standard streams and the built-in names that `site` adds. -/
 def start (path : Array String) : M Unit := do
   reset
+  builtinsNew.set (← rdDict builtinsD)
+  libraryPath.set path
   initSys path
   if (← config.get).devMode then devCheck.set (some checkNames)
   warnDefaultEnc.set (← config.get).warnEncoding
@@ -76,10 +82,27 @@ def start (path : Array String) : M Unit := do
 
 def newMain (file : Option String) : M U := do
   let d ← newModule "__main__" file false
-  modDict d fun d => ((d.setStr "__package__" .none).setStr "__builtins__" (.module builtinsD)).setStr "__annotations__" .unbound |>.eraseStr "__annotations__"
+  let notes ← mkDict Dict.empty
+  modDict d fun d => ((d.setStr "__package__" .none).setStr "__annotations__" notes).setStr "__builtins__" (.module builtinsD)
   if file.isSome then modDict d (·.setStr "__cached__" .none)
   modDict sysModules (·.setStr "__main__" (.module d))
   return d
+
+/-- Fill the sub-interpreter that was just made: `sys`, `builtins`, the streams, `site` and `__main__`. -/
+initialize Capi.interpStart.set do
+  warmMod.set .none
+  let fresh ← builtinsNew.get
+  modDict builtinsD fun _ => fresh
+  modDict sysModules fun _ => Dict.ofStrs [("builtins", .module builtinsD)]
+  initSys (← libraryPath.get)
+  initStreams
+  let cf ← config.get
+  modDict builtinsD (·.setStr "__debug__" (.bool (cf.optimize == 0)))
+  if !cf.noSite then initSite
+  if !cf.warnopts.isEmpty then discard <| importModule "warnings"
+  if let some p := ← programPath.get then
+    if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str p] ++ a
+  discard <| newMain none
 
 def dirOfFile (p : String) : String :=
   let d := ((System.FilePath.mk p).parent.map (·.toString)).getD ""
@@ -123,6 +146,24 @@ def sweep : M Unit := do
         -- `sys` is gone, and with it the way to report errors, when its own names are cleared
         let quiet := own.contains g.addr
         try discard <| call (← bind f v c) #[] catch e => if !quiet then (← unraisableHook.get) e "Exception ignored in: " f
+
+/-- End of a sub-interpreter: the objects held by its modules, while the rest is there. -/
+initialize Capi.interpStop.set do
+  discard <| flushStd
+  sweep
+  runPending
+  -- finalizers of the cycles that nothing reaches any more, and of what suspended generators hold
+  if (← anyDel.get) || !(← legacyClasses.get).isEmpty then discard <| collect 2 false
+  (← gcEnd.get)
+  for (_, m) in (← rdDict sysModules).items.reverse do
+    if let .module d := m.prim then
+      if d.addr != sysD.addr && d.addr != builtinsD.addr then
+        for priv in [true, false] do
+          for (k, _) in (← rdDict d).items do
+            if let .str k := k then
+              if k != "__builtins__" && (k.startsWith "_" && !k.startsWith "__") == priv then modDict d (·.setStr k .none)
+        runPending
+  discard <| flushStd
 
 /-- End of the program: threads, exit functions, then the objects still held by its modules. -/
 def finish : M Bool := do
@@ -395,6 +436,7 @@ def runBody (p : Program) (cf : Config) : M Unit := do
       | .file f => do if f.startsWith "/" then pure (some f) else pure (some s!"{← io IO.currentDir}/{f}")
       | _ => pure none
     else io (path0 p cf)
+  programPath.set p0
   if let some d := p0 then
     if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str d] ++ a
   let body : M Unit := do

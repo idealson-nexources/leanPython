@@ -93,7 +93,11 @@ initialize threadEnd : Cell (BaseIO Unit) ← mkCell (pure ())
 /-- Thread that has the turn, 0 when it was given. -/
 initialize holder : Cell Nat ← mkCell 0
 
+/-- Interpreter of the threads that a sub-interpreter has just started. -/
+initialize bornIn : Cell (Std.HashMap Nat Nat) ← mkCell {}
+
 def gilShare : BaseIO Unit := do discard <| gilOp 7 (min 1e18 ((← switchInterval.get) * 1e9)).toUSize
+
 def gilSetup : BaseIO Unit := do
   discard <| gilOp 0
   holder.set (← ident)
@@ -319,6 +323,8 @@ private opaque setStackPrim (n : USize) : BaseIO Unit
 
 def startThread (f : Value) (a : Array Value) (kw : Kw) : M Nat := do
   if ← finalizing.get then threadError "can't create new thread at interpreter shutdown"
+  let interp ← curInterp.get
+  if interp.flags &&& 0x400 == 0 then raise "RuntimeError" "thread is not supported for isolated subinterpreters"
   if !(← threaded.get) then
     threaded.set true
   let no ← startNo.modifyGet fun n => (n, n + 1)
@@ -330,7 +336,10 @@ def startThread (f : Value) (a : Array Value) (kw : Kw) : M Nat := do
   let started ← IO.Promise.new (α := Nat)
   let t ← (IO.asTask (prio := .dedicated) (do started.resolve (← ident); threadBody no) : BaseIO _)
   tasks.modify fun ts => (if ts.size > 64 then ts.extract 32 ts.size else ts).push t
-  return (← IO.wait started.result?).getD 0
+  let id := (← IO.wait started.result?).getD 0
+  -- it reads this at its first turn, which this thread still has
+  if interp.id != 0 then bornIn.modify (·.insert id interp.id)
+  return id
 
 def threadHook (args : Value) : M Value := do
   if !isCls (typeOf args) hookArgsT then typeError "_thread.excepthook argument type must be ExceptHookArgs"
@@ -491,7 +500,7 @@ def initThread : BaseIO Unit := do
     let exit_ (_ : Array Value) : M Value := do throw (← mkExc (excT "SystemExit") #[])
     return [("error", excT "RuntimeError"), ("LockType", lockT), ("RLock", rlockT), ("_local", localT), ("_ExceptHookArgs", hookArgsT), ("TIMEOUT_MAX", .float timeoutMax.toFloat),
       ← f "start_new_thread" "function, args, kwargs=, /" start, ← f "start_new" "function, args, kwargs=, /" start,
-      ← f "daemon_threads_allowed" "" fun _ => return .bool true,
+      ← f "daemon_threads_allowed" "" fun _ => return .bool ((← curInterp.get).flags &&& 0x800 != 0),
       ← f "allocate_lock" "" alloc, ← f "allocate" "" alloc, ← f "exit" "" exit_, ← f "exit_thread" "" exit_,
       ← f "interrupt_main" "signum=, /" fun a => do
         let n ← optInt a[0]! 2
@@ -520,7 +529,7 @@ def initThread : BaseIO Unit := do
         sentinels.modify (·.insert me l)
         return l,
       ← f "_excepthook" "args, /" fun a => threadHook a[0]!,
-      ← f "_is_main_interpreter" "" fun _ => return .bool true]
+      ← f "_is_main_interpreter" "" fun _ => return .bool ((← curInterp.get).id == 0)]
 
 initialize initThread
 

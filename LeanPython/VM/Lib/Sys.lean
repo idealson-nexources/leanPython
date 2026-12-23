@@ -113,6 +113,8 @@ initialize switchInterval : Cell Float ← mkCell 0.005
 /-- Told when it changes. -/
 initialize switchHook : Cell (BaseIO Unit) ← mkCell (pure ())
 initialize dlFlags : Cell Int ← mkCell 2
+/-- `_imp._override_frozen_modules_for_tests` -/
+initialize frozenOverride : Cell Int ← mkCell 0
 
 /-- Text to `sys.stderr`, or to the descriptor when there is none. -/
 def toStderr (s : String) : M Unit := do

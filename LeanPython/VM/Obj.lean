@@ -30,6 +30,30 @@ initialize curFrame : Cell (Option Frame) ← mkCell none
 /-- `sys.modules` (`Dict`). -/
 initialize sysModules : U ← mkU Dict.empty
 initialize builtinsD : U ← mkU Dict.empty
+/-- What the names of `builtins` are at the start of an interpreter. -/
+initialize builtinsNew : Cell Dict ← mkCell Dict.empty
+/-- The interpreter that runs: its number (0 for the main one), what it allows (`Py_RTFLAGS_...`), whether it asked for a lock
+of its own (the lock is common all the same), and `_imp._override_multi_interp_extensions_check`. -/
+structure InterpInfo where
+  id : Nat := 0
+  flags : Nat := 0x18C20
+  ownGil : Bool := true
+  override : Int := 0
+instance : Nonempty InterpInfo := ⟨{}⟩
+initialize curInterp : Cell InterpInfo ← mkCell {}
+/-- A part of an interpreter that stands in a global cell: reading it gives what puts its present value back; the second makes it new. -/
+structure InterpPart where
+  keep : BaseIO (BaseIO Unit)
+  renew : BaseIO Unit
+instance : Nonempty InterpPart := ⟨⟨pure (pure ()), pure ()⟩⟩
+/-- All of them (`Lib/Interps.lean`). -/
+initialize interpParts : Cell (Array InterpPart) ← mkCell #[]
+/-- Each interpreter has a value of its own in this cell, `fresh` at first. -/
+def perInterp {α : Type} [Nonempty α] (c : Cell α) (fresh : α) : BaseIO Unit :=
+  interpParts.modify (·.push { keep := do let v ← c.get; return c.set v, renew := c.set fresh })
+/-- The same, `fresh` being made for each interpreter: a list or a dict must not be common to several. -/
+def madePerInterp {α : Type} [Nonempty α] (c : Cell α) (fresh : BaseIO α) : BaseIO Unit :=
+  interpParts.modify (·.push { keep := do let v ← c.get; return c.set v, renew := do c.set (← fresh) })
 /-- Namespace of `sys`. -/
 initialize sysD : U ← mkU Dict.empty
 /-- `importlib._bootstrap` once it is in charge of imports. -/
@@ -896,11 +920,19 @@ def setattr (v : Value) (name : Nm) (x : Value) : M Unit := do
   genericSet v name x
 @[inline] def delattr (v : Value) (name : Nm) : M Unit := setattr v name .unbound
 
+/-- The same for what a dict holds. -/
+def dictPerInterp (u : U) : BaseIO Unit :=
+  interpParts.modify (·.push { keep := do let d ← rdDict u; return modDict u fun _ => d, renew := modDict u fun _ => Dict.empty })
+
 -- ============================================================
 -- Weak references and finalization
 -- ============================================================
 
 initialize nextKey : Cell USize ← mkCell 1
+/-- A new key, with the running interpreter in it. -/
+def newKey : BaseIO USize := do
+  let k ← nextKey.modifyGet fun k => (k, k + 1)
+  return k ||| (← place.get)
 
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
@@ -908,7 +940,7 @@ initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fu
 
 /-- Guard of an object, created on first use; `any` is for objects that Python code cannot refer to weakly. -/
 def guardKey (v : Value) (any := false) : M USize := do
-  let fresh : BaseIO Guard := do mkGuard (← nextKey.modifyGet fun k => (k, k + 1))
+  let fresh : BaseIO Guard := do mkGuard (← newKey)
   let use (old : Option Guard) (put : Guard → BaseIO Unit) : BaseIO USize := do
     match old with
     | some g => return g.key
@@ -922,7 +954,7 @@ def guardKey (v : Value) (any := false) : M USize := do
   | .gen _ r => use (← (r.ref GenState).get).guard fun g => (r.ref GenState).modify ({ · with guard := some g })
   | .mview _ => return ← (← viewKeyHook.get) v fresh
   | .bi _ _ r => use (← rdFn r).guard fun g => (r.ref NFn).modify ({ · with guard := some g })
-  | .meth .. => return ← nextKey.modifyGet fun k => (k, k + 1)
+  | .meth .. => return ← newKey
   | _ => bad
 where bad {α : Type} : M α := do typeError s!"cannot create weak reference to '{← typeName v}' object"
 
@@ -1305,10 +1337,16 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     collecting.set false
     return n + left
   let mut refs := #[]
-  for (_, ws) in ← weakTab.get do
+  -- the objects of other interpreters that have weak references are held meanwhile: their callbacks are for those to call
+  let mut others := #[]
+  let here ← place.get
+  let ended ← awayKeys.get
+  for (k, ws) in ← weakTab.get do
     if let some w := ws[0]? then
       let d ← (w.ref WeakData).get
-      if d.alive then refs := refs.push d.addr
+      if d.alive then
+        if k &&& placeBits == here then refs := refs.push d.addr
+        else if !ended.contains k then others := others.push (← revive d.addr)
   if gcCheck then
     let whole ← Gc.search own true (← weak) refs
     let part ← Gc.search own false (← weak) refs
@@ -1332,7 +1370,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     let some f ← Gc.search own false (← weak) refs | return ← done 0 left
     pure f
   let n := f.garbage - (← stale f).size + f.natives.size
-  if n == 0 then f.release; return ← done 0 left
+  if n == 0 then f.release; Gc.hold others; return ← done 0 left
   let owned ← f.owned
   let natives := f.natives
   let eachC (ps : Array USize) (act : Gc.CWorld → USize → BaseIO Unit) : BaseIO Unit := do
@@ -1375,6 +1413,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     eachC more (·.release)
     Gc.hold gone
     f.release
+    Gc.hold others
   else eachC natives (·.release)
   runPending
   done n left

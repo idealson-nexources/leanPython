@@ -13,6 +13,7 @@ private abbrev tpWatched : USize := 408
 private def fValidTag : USize := 0x80000
 
 initialize typeWatchers : Cell (Array USize) ← mkCell (Array.replicate 8 0)
+initialize perInterp typeWatchers (Array.replicate 8 0)
 initialize lastTag : Cell UInt32 ← mkCell 0xFFFF
 initialize fixedTag : Cell UInt32 ← mkCell 0
 

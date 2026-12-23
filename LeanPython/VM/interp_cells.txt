@@ -1,0 +1,59 @@
+# Global cells that all interpreters share, and why; the others are in Lib/Interps.lean. Checked by tests/cells.py.
+# Cells that hold functions of Lean are not listed: those that a program changes while it runs have to be in Lib/Interps.lean.
+
+the state of the running thread: snapshot and restore (Lib/Thread.lean) change it with the thread
+curPos tbDone curExc depth curFrame reprStack importing traceEvent tracedFrame jumpTo genOuter traceFn profFn curCtx tracing
+midJump boundSelf newFromC opcodesOn opcodesSet traceErr Capi.handledP Capi.callDepth Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
+
+a table by thread, whose numbers no two interpreters share
+states bornIn sentinels locSaved locObjs starting tasks AsyncioMod.running CtypesMod.errnos Capi.stash Capi.asyncExcs
+
+there is one lock and one main thread
+curThread mainThread holder lastSwitch switchInterval threaded extLoaded threadStack startNo locIds Ffi.inMain Ffi.importLock
+
+the heap, its collector and what waits for the end of an object are common
+Gc.shown Gc.table Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting gcStep owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab awayKeys awayObjs place
+
+tracemalloc is about the whole process in CPython too
+memOn Tracemalloc.table Tracemalloc.blocks Tracemalloc.traces Tracemalloc.numbers Tracemalloc.limit Tracemalloc.now Tracemalloc.peak Tracemalloc.fresh
+
+a flag that saves time: it is true as soon as one interpreter needs it
+audited Compile.observing
+
+handed over within one operation, during which the lock is not given
+pendErr nothingGot AsyncioMod.wakeup capture originDepth notes warned CtypesMod.pending CtypesMod.holding SqliteMod.pending Bytecode.atLine
+Capi.inCollector Capi.asking Capi.pkgContext Capi.lookSoon Capi.lateRefs Capi.kept Capi.inRepr Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
+
+a constant that never changes once made, or a cache of such
+Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook
+DtMod.utcC DtMod.epochC DtMod.capsule interpParts itimerErrorT defaultInt oddNs natives nativeCond nativeExec pycHooks bufHooks
+Bytecode.lastModules Bytecode.knownCodes Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag
+
+the files, the options and the libraries of the process
+Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib libRoot replacements optLevel config running ownLibrary executable
+realExecutable warnDefaultEnc Ffi.syms Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread ioForks MmapMod.cryptAddr
+CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
+
+one for the process in CPython too: signals, faulthandler, readline, curses, _ctypes
+sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter
+Fault.on Fault.before Fault.altStack Fault.former Fault.watchNo Fault.watchFile Fault.due
+ReadlineMod.st CursesMod.st CursesMod.panels CtypesMod.arrayCache CtypesMod.pointerCache
+
+by the address or the number of an object of C or of Lean, which belongs to one interpreter
+CtypesMod.copies CtypesMod.objs CtypesMod.objsMax CtypesMod.handed CtypesMod.cLink CtypesMod.linked CtypesMod.cobjs CtypesMod.cobjsMax
+CtypesMod.thunks CtypesMod.nextThunk CtypesMod.leaked SqliteMod.contexts SqliteMod.aggregates SqliteMod.counter SslMod.conns SslMod.pws
+TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMod.files TkinterMod.jobs
+Capi.pins Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing
+
+the C API's own memory: blocks, pools, tables of functions, texts
+Capi.fmtB Capi.backOn Capi.numAsleep Capi.sleepLimit Capi.poolLevel Capi.pool Capi.pools Capi.started Capi.crowd Capi.syncHead
+Capi.pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.interned Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.lastDictTag
+
+common in CPython too: _PyRuntime, static variables, the table of single-phase extensions
+Capi.single Capi.cHooks Capi.atExits Capi.earlyWarn Capi.earlyX Capi.earlyHooks Capi.perfMap Capi.shareable Capi.cShareable Capi.crossed Capi.nextCrossed Capi.channels Capi.nextChannel
+
+which interpreters and which states of threads there are
+Capi.interps Capi.born Capi.inside Capi.states' Capi.stateCount Capi.mainInterp Capi.interpCount Capi.callsBusy Capi.tstate
+
+for the tests of CPython only
+Bytecode.waiting Bytecode.waitingBusy

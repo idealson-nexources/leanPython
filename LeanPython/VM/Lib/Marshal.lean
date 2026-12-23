@@ -482,8 +482,6 @@ def frozen : List (String × String × String) := [("_frozen_importlib", "import
   ("__hello_only__", "", "")]
 def frozenPkg (n : String) : Bool := ["__phello__", "__phello__.ham", "__phello_alias__"].contains n
 
-initialize frozenOverride : Cell Int ← mkCell 0
-
 /-- Loading of modules made of machine code (`Capi/Module.lean`): spec, name, file; module. -/
 initialize createDynamic : Cell (Value → String → String → M Value) ← mkCell fun _ _ _ => raise "NotImplementedError" "extension modules are not available"
 initialize execDynamic : Cell (Value → M Int) ← mkCell fun _ => return 0
@@ -650,7 +648,11 @@ def initMarshal : BaseIO Unit := do
         return .module d,
       ← f "_frozen_module_names" "" fun _ => mkList (frozen.toArray.map fun x => .str x.1),
       ← f "_override_frozen_modules_for_tests" "override, /" fun a => do frozenOverride.set (← index a[0]!); return .none,
-      ← f "_override_multi_interp_extensions_check" "override, /" fun _ => return .int 0,
+      ← f "_override_multi_interp_extensions_check" "override, /" fun a => do
+        let i ← curInterp.get
+        if i.id == 0 then raise "RuntimeError" "_imp._override_multi_interp_extensions_check() cannot be used in the main interpreter"
+        curInterp.set { i with override := ← cInt a[0]! }
+        return .int i.override,
       ← f "create_builtin" "spec, /" fun a => do
         let n ← name (← getattr a[0]! "name")
         if (← natives.get).contains n then if let some m := (← rdDict sysModules).getStr? n then return m

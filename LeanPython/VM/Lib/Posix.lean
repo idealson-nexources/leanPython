@@ -560,6 +560,7 @@ def initPosix : BaseIO Unit := do
       ← f "eventfd_read" "fd" fun a => do let b ← room 8; discard <| sys "read" #[.i (← cInt a[0]!), .b b, .i 8]; return .int (u64 b 0),
       ← f "eventfd_write" "fd, value" fun a => do sys0 "write" #[.i (← cInt a[0]!), .b (leBytes (← index a[1]!) 8), .i 8],
       ← f "execv" "path, argv, /" fun a => do
+        if (← curInterp.get).flags &&& 0x10000 == 0 then raise "RuntimeError" "exec not supported for isolated subinterpreters"
         let p ← pathOf a[0]! "execv"
         let (av, keep) ← cstrArray (← argvOf "execv" a[1]!)
         audit "os.exec" #[a[0]!, a[1]!, .none]
@@ -568,6 +569,7 @@ def initPosix : BaseIO Unit := do
         if keep.isEmpty then return .none
         osErr a[0]!,
       ← f "execve" "path, argv, env" fun a => do
+        if (← curInterp.get).flags &&& 0x10000 == 0 then raise "RuntimeError" "exec not supported for isolated subinterpreters"
         let p ← pathOf a[0]! "execve" (fd := true)
         let (av, k1) ← cstrArray (← argvOf "execve" a[1]!)
         if (← tryAttr a[2]! "keys").isNone then typeError "execve: environment must be a mapping object"
@@ -579,7 +581,10 @@ def initPosix : BaseIO Unit := do
         | none => discard <| c "execve" #[z p.b, .b av, .b ev]
         if k1.isEmpty && k2.size > 100000 then return .none
         osErr a[0]!,
-      ← f "fork" "" fun _ => do audit "os.fork" #[]; return .int (← doFork),
+      ← f "fork" "" fun _ => do
+        if (← curInterp.get).flags &&& 0x8000 == 0 then raise "RuntimeError" "fork not supported for isolated subinterpreters"
+        audit "os.fork" #[]
+        return .int (← doFork),
       ← f "forkpty" "" fun _ => do
         audit "os.forkpty" #[]
         let b ← room 8

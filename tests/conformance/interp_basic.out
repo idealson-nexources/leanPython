@@ -1,0 +1,9 @@
+0 2
+b"(False, False, '__main__', ['atexit', 'codecs', 'json', 'os', 'sys', 'w', 'warnings'])"
+False 1000 default
+no x
+RunFailedError <class 'ZeroDivisionError'>: division by zero
+b'abc' 42 é None
+[1] does not support cross-interpreter data
+b' atexit del-__main__' 1
+[0, 199990000, 399980000, 599970000, 799960000, 999950000] 1

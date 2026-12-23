@@ -573,7 +573,12 @@ def initBuiltins : BaseIO Unit := do
     mkIter "anext_awaitable" (.agen r 0 a[1]!)
   b "hash" 1 1 fun a => return .int (← hashV a[0]!).toInt64.toInt
   b "id" 1 1 fun a => do
-    let i := Value.int (idOf a[0]!)
+    let mut n := idOf a[0]!
+    -- these are others in each interpreter, although their place is the same
+    let p ← place.get
+    if p != 0 then if let some u := a[0]!.handle? then
+      if [sysModules, sysD, builtinsD].any (·.addr == u.addr) then n := n + p.toNat
+    let i := Value.int n
     audit "builtins.id" #[i]
     return i
   b "callable" 1 1 fun a => return .bool (← isCallable a[0]!)

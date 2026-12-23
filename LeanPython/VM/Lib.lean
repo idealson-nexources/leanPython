@@ -27,6 +27,7 @@ import LeanPython.VM.Lib.Asyncio
 import LeanPython.VM.Lib.Misc
 import LeanPython.VM.Lib.Tracemalloc
 import LeanPython.VM.Lib.Fault
+import LeanPython.VM.Lib.Interps
 import LeanPython.VM.Lib.Zlib
 import LeanPython.VM.Lib.Tokenize
 import LeanPython.VM.Lib.Mmap
@@ -59,6 +60,7 @@ import LeanPython.VM.Capi.Buffer
 import LeanPython.VM.Capi.Datetime
 import LeanPython.VM.Capi.Os
 import LeanPython.VM.Capi.Run
+import LeanPython.VM.Capi.Subinterp
 import LeanPython.VM.Capi.Collect
 import LeanPython.VM.Capi.Frame
 import LeanPython.VM.Capi.Watch

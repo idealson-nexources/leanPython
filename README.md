@@ -24,7 +24,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | C API and embedding | works | small extension modules (`tests/capi`) print what CPython prints; programs in C can embed the interpreter |
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
-| Several interpreters in one process | written, [being checked](#being-finished) | not on this branch yet |
+| Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
 | Speed | slower than CPython | 2.94 times as many instructions, geometric mean over 64 programs |
 | Final check of everything | to do | see the [plan](#order-of-the-work) |
 
@@ -137,7 +137,8 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 
 - `libpython3.12.so` (46 MB) loads Lean's own shared library, `libleanshared.so` (246 MB), installed next to it: Lean's static runtime is compiled for programs only.
 - `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library. Link with `-Wl,--gc-sections`, which leaves the Lean compiler out (programs of 60 MB), and with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`: extension modules look for the C API in the program.
-- Not supported: sub-interpreters (being written), starting in two parts (`_init_main = 0`), choosing the hash seed in `PyConfig` (set `PYTHONHASHSEED`).
+- Several interpreters: `Py_NewInterpreter`, `Py_NewInterpreterFromConfig`, `Py_EndInterpreter`, `PyInterpreterState_GetDict`, data shared between interpreters. `PyInterpreterConfig_OWN_GIL` is accepted, but all interpreters share one lock.
+- Not supported: starting in two parts (`_init_main = 0`), choosing the hash seed in `PyConfig` (set `PYTHONHASHSEED`).
 
 ## What has been done
 
@@ -183,6 +184,7 @@ What changed since the project was taken over, in short, then by subject.
 - Objects given to C keep their address as long as they live. Crossings between C and Lean no longer get slower with the number of lists and dicts that C knows: `a + a` on small numpy arrays went from 121 µs to about 10 µs.
 - `pip` installs the binary wheels made for CPython 3.12. Trying the most downloaded packages found faults that the first ten did not show, and they are corrected: `multidict` (so `aiohttp`) and `protobuf` crashed, `packaging`, `filelock`, `platformdirs` and `virtualenv` found an empty `__spec__`, and our replacements of third-party packages were seen where the real ones were not installed.
 - Whole test suites found what short programs did not: `greenlet` crashed when a greenlet that waits was in a cycle, or when its thread was over; a weak reference to some objects of C (`Py_TPFLAGS_MANAGED_WEAKREF`) died before the object; the result of a future was lost in coroutines of Cython; a package that has both machine code and its source (mypyc) ran the source. All are corrected, with a small program in C for each in `tests/capi`.
+- Several interpreters live in one process, from C and from Python (`_xxsubinterpreters`, and the queues of `_xxinterpchannels`). Each has its own `sys`, `builtins`, modules, codecs, warnings, limits, hooks, finalizers, pending calls and collector settings, and starts in the state in which the first one did: this was compared for every module of the library. Extension modules that were not made for that are refused where CPython refuses them. A program with one interpreter pays nothing measurable. `tests/cells.py` fails when a global variable of the interpreter is classed neither as common nor as one per interpreter.
 - Reads of memory that a condition was meant to prevent were found and corrected, one of which gevent met all the time. `tests/reads.py` now refuses code of this kind.
 
 ### Speed
@@ -212,7 +214,6 @@ Each of these runs on a work branch and comes here once all checks pass.
 
 | Work | Why | State | What remains |
 | --- | --- | --- | --- |
-| **Several interpreters in one process** (`Py_NewInterpreter`, `_xxsubinterpreters`, `_xxinterpchannels`) | asked by programs that embed Python, and part of CPython 3.12 | CPython's 209 tests about them pass; a program with one interpreter pays nothing measurable | a new interpreter must start in the same state as the first one: `warnings.simplefilter` fails there; then the landing |
 | **Moment and order of finalizers** | files, locks and `__del__` methods depend on it | written, being checked | what a function leaves must be finalized before its caller goes on, from its first variable to its last |
 | **Weak references to bound methods** | callbacks and signal libraries hold methods that way | written, being checked | `weakref.ref(obj.method)` must live as long as the method is held |
 | **Speed, last round before the freeze** | installing packages from their sources takes four times as long as with CPython | being written | installation, start of `venv`, `heapq`, lines of files, `itertools.product`, keys made from passwords with OpenSSL (a login in Django takes seconds) |
@@ -226,17 +227,16 @@ Each of these runs on a work branch and comes here once all checks pass.
 
 ### Planned
 
-- **Embedding**: the rest of `test_embed`, once several interpreters work.
+- **Embedding**: the rest of `test_embed`.
 - **C API**: the calls of classes that have a `tp_vectorcall` of their own; replacing the evaluation of frames (PEP 523), if it can be done without inventing anything.
 
 ### Order of the work
 
-1. Several interpreters, which touch the most files. The others wait for them, or adapt afterwards.
-2. Packages of PyPI and the corrections of the C API that they ask for; finalizers and bound methods; the last round of speed. These three hardly depend on each other.
-3. **Code freeze**: only corrections of regressions after that.
-4. **Final check on the frozen version**: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone.
-5. Correction of the regressions that this check finds, and the check again for what they touch.
-6. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason, or to the continuous work.
+1. Packages of PyPI and the corrections of the C API that they ask for; finalizers and bound methods; the last round of speed. These three hardly depend on each other.
+2. **Code freeze**: only corrections of regressions after that.
+3. **Final check on the frozen version**: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone.
+4. Correction of the regressions that this check finds, and the check again for what they touch.
+5. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason, or to the continuous work.
 
 ### Continuous work
 
@@ -252,7 +252,10 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Programs run on an evaluator over a tree. `co_code`, `dis` and `marshal` give CPython's bytecode, and code that is traced or monitored runs it.
 - Specialized instructions (`dis.dis(f, adaptive=True)`) come from bytecode that really ran, three to five times slower than the tree, so only observed code has them: what is typed at the prompt, and the functions made after the compilation of a program that names `_co_code_adaptive` or passes `adaptive=`. The library, and code that ran before, show the bytecode as it is before its first run. `-X adaptive`, or the environment variable `LEANPYTHON_ADAPTIVE=1`, observes everything from the start. The caches decide what is shown, never what is computed; versions and indexes in them are those of this interpreter.
 - Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
-- One interpreter per process (more are being written): `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
+- Several interpreters of one process share one lock, also when they ask for their own: they never run Python code at the same time. They share the built-in types and the exception classes of built-in modules: an attribute set on `binascii.Error` in one shows in the others. They also share interned strings: `sys.intern` of equal texts gives the same object in all of them. `PyInterpreterState_New` alone fails, for an interpreter is made and ended as a whole.
+- CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`) are absent, and `nis`, which needs `libnsl`. `_testinternalcapi.get_config` and `set_config` know only part of `PyConfig`.
+- C API: the capsules `_socket.CAPI` and `_curses._C_API` do not exist, `PyUnstable_GC_VisitObjects` does not see a list that only C code holds, and an instance that C code makes of a subclass of a heap type counts its class twice.
+- `sys.getsizeof` gives the sizes of this interpreter, not CPython's, for picklers, unpicklers and instances of subclasses of `OrderedDict` with `__slots__`.
 - A function that is already running when tracing or monitoring begins gets no `INSTRUCTION` or `opcode` events, unless its code itself names `settrace`, `set_trace`, `set_events` or `breakpoint`.
 - Modules of the library are never frozen: `-X frozen_modules` changes nothing. C code cannot replace the evaluation of frames (PEP 523).
 - For C code, `ma_version_tag` of a dict changes whenever the dict is written to, also when the value was the same one. Watchers of dicts, functions and code objects raise `NotImplementedError` (a change of a dict is seen when C runs next, not at once, and a function or a code object that ends has no block of its own left to give to C); those of types work. The instances of a class that a `class` statement made do not leave the garbage collector when C clears the flag of the class: C sees a copy of such classes. Memory comes from `malloc`: `PYTHONMALLOC=pymalloc` changes nothing, the `debug` values add CPython's checks.

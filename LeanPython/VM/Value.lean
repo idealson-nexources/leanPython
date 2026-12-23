@@ -110,30 +110,44 @@ initialize deadObjs : Cell (Array (Cell Unit)) ← mkCell #[]
 /-- Something must be looked at before the next statement: released objects, signals, tracing. -/
 initialize attention : Cell Bool ← mkCell false
 
-@[export lp_guard_dead] private def guardDead (k : USize) : BaseIO Unit := do deadKeys.modify (·.push k); attention.set true
+-- With several interpreters, an object that ends is dealt with by the one that made it: the number of that one (0 for the main one, never given
+-- again) is in the high bits of keys and of what owners have, above any address.
+def placeBits : USize := 0xFFFF000000000000
+/-- The running interpreter, in the same bits. -/
+initialize place : Cell USize ← mkCell 0
+/-- What ended while another interpreter ran, until its own runs again (`enterInterp`, `Capi/State.lean`). -/
+initialize awayKeys : Cell (Array USize) ← mkCell #[]
+initialize awayObjs : Cell (Array (USize × U)) ← mkCell #[]
+
+@[export lp_guard_dead] private def guardDead (k : USize) : BaseIO Unit := do
+  if k &&& placeBits == (← place.get) then deadKeys.modify (·.push k); attention.set true
+  else awayKeys.modify (·.push k)
 @[export lp_guard_scan] private def guardScan (_ : USize) (_ : U) : BaseIO Unit := pure ()
-@[export lp_owner_dead] private def ownerDead (o : U) : BaseIO Unit := do deadObjs.modify (·.push ⟨o, ⟨()⟩⟩); attention.set true
 /-- Objects of C code (their addresses) that lost their last reference, and what gives them back; see `Capi/Core.lean`. -/
 initialize deadRefs : Cell (Array USize) ← mkCell #[]
 initialize releaseRefs : Cell (Array USize → BaseIO Unit) ← mkCell fun _ => pure ()
 
-/-- Fresh object reporting `k` in `deadKeys` when it is released. -/
+/-- Fresh object reporting `k` in `deadKeys` when it is released; the running interpreter is in `k`. -/
 @[extern c inline "({ extern lean_object* lp_guard_dead(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_guard_dead, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
 private opaque guardPrim (k : USize) : BaseIO Guard
 @[noinline] def mkGuard (k : USize) : BaseIO Guard := guardPrim k
 
 @[extern c inline "((lean_object*)#1)"] private opaque fromWord (o : USize) : BaseIO U
-/-- The word is a reference owned by the guard, 0 once disarmed. -/
+/-- The word is a reference owned by the guard, 0 once disarmed, and the interpreter that made it. -/
 @[export lp_owner_free] private def ownerFree (o : USize) : BaseIO Unit := do
-  if o != 0 then ownerDead (← fromWord o)
+  let at_ := o &&& ~~~placeBits
+  if at_ == 0 then return
+  let u ← fromWord at_
+  if o &&& placeBits == (← place.get) then deadObjs.modify (·.push ⟨u, ⟨()⟩⟩); attention.set true
+  else awayObjs.modify (·.push (o &&& placeBits, u))
 
 /-- Fresh object owning `o`, which goes to `deadObjs` when the object is released. -/
-@[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_owner_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
-private opaque ownerPrim (o : U) : BaseIO Guard
-@[noinline] def mkOwner (o : U) : BaseIO Guard := ownerPrim o
+@[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_owner_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)((size_t)#1 | #2)); })"]
+private opaque ownerPrim (o : U) (place : USize) : BaseIO Guard
+@[noinline] def mkOwner (o : U) : BaseIO Guard := do ownerPrim o (← place.get)
 /-- Release the contents of an owner without reporting them. -/
 -- writes: no cell is anchored through a guard
-@[extern c inline "({ lean_object* d_ = (lean_object*)lean_to_external(#1)->m_data; lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); lean_box(0); })"]
+@[extern c inline "({ lean_object* d_ = (lean_object*)((size_t)lean_to_external(#1)->m_data & 0xFFFFFFFFFFFF); lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); lean_box(0); })"]
 private opaque disarmPrim (g : @& Guard) : BaseIO Unit
 /-- The guard at an address known to be alive. -/
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"]
@@ -166,6 +180,10 @@ private opaque revivePrim (a : USize) : BaseIO U
 unsafe def sameArrImpl {α : Type} (a b : Array α) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
 /-- Are these the same array in memory? -/
 @[implemented_by sameArrImpl] def sameArr {α : Type} (a b : Array α) : Bool := a.size == b.size
+unsafe def sameBytesImpl (a b : ByteArray) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
+@[implemented_by sameBytesImpl] def sameBytes (a b : ByteArray) : Bool := a.size == b.size
+unsafe def bytesAddrImpl (a : ByteArray) : USize := ptrAddrUnsafe a
+@[implemented_by bytesAddrImpl] opaque bytesAddr (a : ByteArray) : USize
 unsafe def arrAddrImpl {α : Type} (a : Array α) : USize := ptrAddrUnsafe a
 @[implemented_by arrAddrImpl] opaque arrAddr {α : Type} (a : Array α) : USize
 
@@ -851,7 +869,7 @@ partial def Value.is : Value → Value → Bool
   | .int a, .int b => a == b
   | .float a, .float b => a.toBits == b.toBits
   | .str a, .str b => a == b
-  | .bytes a, .bytes b => a == b
+  | .bytes a, .bytes b => a.size ≤ 1 && a == b || sameBytes a b
   | .tuple a, .tuple b => a.isEmpty && b.isEmpty || sameArr a b
   | .meth a b, .meth c d => a.is c && b.is d
   | .mproxy a, .mproxy b => a.is b

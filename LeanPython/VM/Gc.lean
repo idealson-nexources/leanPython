@@ -207,7 +207,9 @@ private def strHead : USize := 0x07010010
   else if tag == 251 then range (o + 8) 2
   else if tag == 254 then
     let cls ← rd (o + 8)
-    if cls == own then range (o + 16) 1
+    if cls == own then
+      let c := (← rd (o + 16)) &&& ~~~placeBits
+      if c != 0 then f c (← rd c)
     else
       let d ← ext cls o
       if d != 0 then
@@ -484,7 +486,7 @@ written by `Cell.set`; and so what only they lead to. An array is one of these u
 
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
 of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for.
-With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to. `held` are the objects of C that the caller holds. -/
+With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to; that of another interpreter always does. `held` are the objects of C that the caller holds. -/
 @[noinline] partial def search (own : USize) (all : Bool) (weak : Array USize) (refs : Array USize := #[]) (keep := false) (held : Array USize := #[]) : BaseIO (Option Found) := do
   let world ← cWorld.get
   -- C code runs here, before the counts are touched
@@ -541,13 +543,17 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
     if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) - 1).toUInt32
   -- what is held from elsewhere, then all it leads to; the counts are restored on the way
   let stack ← mallocPrim (8 * (num + numNodes) + 16)
+  let here ← place.get
   let rec roots (i n : USize) : BaseIO USize := do
     if i < num then
       let o ← rd (objs + 8 * i)
       let h ← rd o
       let held ← if h &&& 0xFFFFFFFF != 0 then pure true
-        else if keep && h >>> 56 == 254 && (← rd (o + 8)) == own then pure ((← rd (o + 16)) != 0)  -- read anyway: no block is shorter
-        else pure false
+        else if h >>> 56 != 254 then pure false
+        else if (← rd (o + 8)) != own then pure false
+        else
+          let d ← rd (o + 16)
+          pure (if keep || d &&& placeBits != here then d &&& ~~~placeBits != 0 else false)
       if held then
         wr o (h ||| aliveBit)
         wr (stack + 8 * n) o
@@ -585,7 +591,7 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
       let h ← rd o
       if h &&& aliveBit == 0 then
         kids own o g ext (fun _ => pure ()) fun c h => if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32 else pure ()
-        let owner ← if h >>> 56 != 254 then pure false else if (← rd (o + 8)) != own then pure false else pure ((← rd (o + 16)) != 0)
+        let owner ← if h >>> 56 != 254 then pure false else if (← rd (o + 8)) != own then pure false else pure ((← rd (o + 16)) &&& ~~~placeBits != 0)
         dead (i + 1) (if owner then out.push o else out)
       else dead (i + 1) out
     else return out
@@ -647,7 +653,7 @@ def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a
   let mut out := #[]
   for o in f.owners do
     -- the reference held by the owner is handed over
-    let u ← rd (o + 16)
+    let u := (← rd (o + 16)) &&& ~~~placeBits
     wr (o + 16) 0
     let c ← cellAt u
     decPrim u

@@ -58,4 +58,8 @@ Nothing is done before the first load of a .so (`start`).
   what Lean keeps in global cells about the calls in progress. `f_frame` of a frame and `cframe->current_frame` are NULL: there is no `_PyInterpreterFrame`.
 - `wr_object` of a weak reference to a value of Lean is `None`: `PyWeakref_GET_OBJECT` sees only objects of C, `PyWeakref_GetObject` sees all.
 - Buffers: `suboffsets` are not supported. What replaces the allocator of objects (`PyMem_SetAllocator`) must end in a call of the one it replaces.
-- One interpreter: `Py_NewInterpreter` fails, `Py_EndInterpreter` is a fatal error, the functions of cross-interpreter data raise. No `Py_Main`, no `PyConfig_*`.
+- Several interpreters (`State.lean`, `Subinterp.lean`): all share one lock, also with `PyInterpreterConfig_OWN_GIL`. What each has of its own stands in global cells, listed in
+  `VM/Lib/Interps.lean`, whose contents `enterInterp` exchanges when the state of another interpreter becomes the current one; `VM/interp_cells.txt` says why each other cell is
+  common, `tests/cells.py` checks that none is forgotten. The number of the interpreter stands in the high 16 bits of the words of owners and of the keys of weak references: what
+  ends while another one runs waits for its own. Built-in types and the classes of modules written in Lean are common to all. `PyInterpreterState_New` alone raises: an
+  interpreter is made and ended whole. A thread that calls `PyThreadState_Swap` may not have the lock: it looks at its own state (`current`), never at `tstate`.

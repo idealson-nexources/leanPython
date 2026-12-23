@@ -20,6 +20,7 @@ fail=0
 # what the sources must not do
 [ $# -gt 0 ] || python3 -I tests/reads.py || fail=1
 [ $# -gt 0 ] || python3 -I tests/writes.py || fail=1
+[ $# -gt 0 ] || python3 -I tests/cells.py || fail=1
 for n in "${names[@]}"; do
   if [ -f "$TMP/$n.res" ]; then echo "PASS  $n"; else
     fail=$((fail + 1))

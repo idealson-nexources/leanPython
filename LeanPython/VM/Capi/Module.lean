@@ -106,6 +106,7 @@ initialize pkgContext : Cell String ← mkCell ""
 /-- Number of definitions seen (`m_index`), modules known to `PyState_FindModule`. -/
 initialize defCount : Cell USize ← mkCell 0
 initialize stateMods : Cell (Std.HashMap USize USize) ← mkCell {}
+initialize perInterp stateMods {}
 /-- Modules made in one step, by name and file: address of the definition. -/
 initialize single : Cell (Std.HashMap (String × String) USize) ← mkCell {}
 
@@ -183,6 +184,11 @@ where
     if id == 0 then return a
     go (p + 16) (a.push (id, ← peek (p + 8)))
 
+/-- Is an extension that several interpreters cannot use refused here (`_PyImport_CheckSubinterpIncompatibleExtensionAllowed`)? -/
+def checkShared (name : String) : M Unit := do
+  let i ← curInterp.get
+  if i.id != 0 && (i.override > 0 || (i.override == 0 && i.flags &&& 0x100 != 0)) then
+    raise "ImportError" s!"module {name} does not support loading in subinterpreters"
 /-- `PyModule_FromDefAndSpec2`; new reference. -/
 def fromDef (d : USize) (spec : Value) (version : UInt32) : M USize := do
   discard <| moduleDefInit d
@@ -202,7 +208,9 @@ def fromDef (d : USize) (spec : Value) (version : UInt32) : M USize := do
     else if id == 3 then
       if multi then raise "SystemError" s!"module {name} has more than one 'multiple interpreters' slots"
       multi := true
+      if v == 0 || (v == 1 && (← curInterp.get).ownGil) then checkShared name
     else raise "SystemError" s!"module {name} uses unknown slot ID {id}"
+  if !multi && (← curInterp.get).ownGil then checkShared name
   let p ← match create with
     | none => toC (← freshModule nameV)
     | some f => do
@@ -378,6 +386,7 @@ def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M U
   let d ← if ← isModule p then peek (p + modDefAt) else pure 0
   if d == 0 then raise "SystemError" s!"initialization of {enc} did not return an extension module"
   poke (d + Off.mdef.m_init) f
+  if known.isNone || file != name then checkShared name
   if let .module u := (← fromC p).prim then modDict u (·.setStr "__file__" (.str file))
   fixup p d name file
   return p
@@ -388,9 +397,11 @@ initialize createDynamic.set fun spec name file => do
     let m ← takeC (← loadDynamic spec name file none)
     settleTypes
     return m
+  checkShared name
   if Ffi.toI (← peek (d + Off.mdef.m_size)) != -1 then
     return ← takeC (← loadDynamic spec name file (some (← peek (d + Off.mdef.m_init))))
-  -- the module cannot be made twice: a new one gets what the first had
+  -- the module cannot be made twice: a new one gets what the first had, unless that went with an interpreter
+  if (← peek (d + Off.mdef.m_copy)) == 0 then return ← takeC (← loadDynamic spec name file none)
   let m ← match (← rdDict sysModules).getStr? name with
     | some m => pure m
     | none => freshModule (.str name)
@@ -398,8 +409,8 @@ initialize createDynamic.set fun spec name file => do
   if copy != 0 then if let (.dict c, .module u) := ((← fromC copy).prim, m.prim) then
     for (k, v) in (← rdDict c).items do dictSetR u k v
   modDict sysModules (·.setStr name m)
+  -- it has no definition of its own (`PyModule_GetDef`), as in CPython
   let p ← toC m
-  if m.prim matches .module _ then bindDef p d 0
   stateSet p d
   decRef p
   return m

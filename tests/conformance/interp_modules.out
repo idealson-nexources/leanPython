@@ -1,0 +1,15 @@
+fin
+bb [1]
+True
+[['a', 'b']]
+1
+2020-01-01
+[(1,)]
+Counter({'a': 2, 'b': 1})
+del
+finalize
+1 seen
+['start', 'stop'] 1 []
+[]
+['start', 'stop']
+['start', 'stop', 'start', 'stop']

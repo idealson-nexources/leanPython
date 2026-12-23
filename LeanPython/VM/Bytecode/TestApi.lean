@@ -58,26 +58,38 @@ def localeEx (decode : Bool) (a : Array Value) : M Value := do
     if !(← isExc e "UnicodeError") then throw e
     raise "RuntimeError" s!"{what} error: pos={← strV (← getattr e "start")}, reason={if decode then "decoding" else "encoding"} error"
 
-/-- Calls that any thread may make, as those of `_PyEval_AddPendingCall`. -/
-initialize waiting : Cell (Array Value) ← mkCell #[]
+/-- Calls that any thread of an interpreter may make, as those of `_PyEval_AddPendingCall`: its number and the function. -/
+initialize waiting : Cell (Array (Nat × M Unit)) ← mkCell #[]
+/-- Put a call, if there is room. -/
+def addCall (interp : Nat) (f : M Unit) : BaseIO Bool := do
+  if ((← waiting.get).filter (·.1 == interp)).size ≥ 32 then return false
+  waiting.modify (·.push (interp, f))
+  alert
+  return true
+/-- Functions of `_testinternalcapi` that need the C API. -/
+initialize moreTests : Cell (M (List (String × Value))) ← mkCell (pure [])
 initialize waitingBusy : Cell Bool ← mkCell false
 initialize attendHook.modify fun old => do
   old
-  let n := (← waiting.get).size
-  if n > 0 && !(← waitingBusy.get) then
+  let me := (← curInterp.get).id
+  let n := ((← waiting.get).filter (·.1 == me)).size
+  if n == 0 then
+    if (← waiting.get).size > 0 then alert
+  else if !(← waitingBusy.get) then
     waitingBusy.set true
     try
       -- one that is put again is for another thread
       for _ in [0:n] do
-        let f := (← waiting.get)[0]!
-        waiting.modify fun q => q.extract 1 q.size
-        discard <| call f #[]
+        let some i := (← waiting.get).findIdx? (·.1 == me) | break
+        let f := (← waiting.get)[i]!.2
+        waiting.modify fun q => q.extract 0 i ++ q.extract (i + 1) q.size
+        f
     finally
       waitingBusy.set false
       if (← waiting.get).size > 0 then alert
 
 initialize
-  defMod "_testinternalcapi" do return [
+  defMod "_testinternalcapi" do return (← (← moreTests.get)) ++ [
     ← fnS "_testinternalcapi" "EncodeLocaleEx" "text, current_locale=0, errors=, /" (localeEx false),
     ← fnS "_testinternalcapi" "DecodeLocaleEx" "data, current_locale=0, errors=, /" (localeEx true),
     ← fnS "_testinternalcapi" "normalize_path" "filename, /" fun a => do callMeth (← (← importHook.get) "posix") "_path_normpath" a,
@@ -99,15 +111,12 @@ initialize
         return .none,
     ← fnS "_testinternalcapi" "get_interp_settings" "interpid=-1, /" fun a => do
         let id ← if a[0]! matches .unbound then pure (-1) else index a[0]!
-        if id > 0 then raise "NotImplementedError" s!"{id}"
-        -- memory shared, fork, exec, threads, daemon threads
-        return .dict (← mkU (Dict.ofStrs [("feature_flags", .int 0x18C20), ("own_gil", .bool true)])),
+        let me ← curInterp.get
+        let i ← if id < 0 || id == me.id then pure me else if id == 0 then pure {} else raise "NotImplementedError" s!"{id}"
+        return .dict (← mkU (Dict.ofStrs [("feature_flags", .int i.flags), ("own_gil", .bool i.ownGil)])),
     ← fnS "_testinternalcapi" "pending_threadfunc" "callable, /, *, ensure_added=False" fun a => do
         repeat
-          if (← waiting.get).size < 32 then
-            waiting.modify (·.push a[0]!)
-            alert
-            return .bool true
+          if ← addCall (← curInterp.get).id (do discard <| call a[0]! #[]) then return .bool true
           if !(← truthy a[1]!) then return .bool false
           curPos.set (← curPos.get)
           (← attendHook.get)

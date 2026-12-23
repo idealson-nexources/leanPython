@@ -114,6 +114,8 @@ where
 @[noinline] def errnoOp (op v : UInt32) : BaseIO UInt32 := errnoPrim op v
 /-- Is this the main thread (of Python)? -/
 initialize inMain : Cell Bool ← mkCell true
+/-- Signals, and the calls that wait for the main thread, are for the main thread while it runs the main interpreter. -/
+def mayHandle : BaseIO Bool := return (← inMain.get) && (← curInterp.get).id == 0
 
 /-- Call a C function; its `errno` is kept (see `errno`). -/
 def callAddr (f : USize) (args : Array Arg) : BaseIO Int := do

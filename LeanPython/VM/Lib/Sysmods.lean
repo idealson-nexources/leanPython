@@ -296,11 +296,15 @@ where
   frameLine (f : Frame) : M Int := do
     match ← tryAttr (← frameObj f) "f_lineno" with | some (.int n) => return n | _ => return 1
 
-def initWarnings : BaseIO Unit := do
+/-- The filters that an interpreter begins with. -/
+def firstFilters : BaseIO Value :=
   let flt (cat act : String) (mod : Value := .none) : Value := .tuple #[.str act, .none, excT cat, mod, .int 0]
-  warnFilters.set (← mkList #[flt "DeprecationWarning" "default" (.str "__main__"), flt "DeprecationWarning" "ignore", flt "PendingDeprecationWarning" "ignore",
-    flt "ImportWarning" "ignore", flt "ResourceWarning" "ignore"])
-  warnOnce.set (.dict (← mkU Dict.empty))
+  mkList #[flt "DeprecationWarning" "default" (.str "__main__"), flt "DeprecationWarning" "ignore", flt "PendingDeprecationWarning" "ignore",
+    flt "ImportWarning" "ignore", flt "ResourceWarning" "ignore"]
+
+def initWarnings : BaseIO Unit := do
+  warnFilters.set (← firstFilters)
+  warnOnce.set (← mkDict Dict.empty)
   warnHook.set fun cat m level => do discard <| doWarn (.str m) (excT cat) level .none
   warnAtHook.set fun cat m file line => do
     let (cat, m) := match ["SyntaxWarning", "DeprecationWarning"].find? fun c => m.startsWith (c ++ ": ") with
@@ -603,6 +607,10 @@ where
   -- a dict may change later
   inside (x : Value) : M Bool := match x with | .dict _ => pure true | x => tracked x
 
+/-- `gc.set_debug`, `gc.set_threshold`. -/
+initialize gcDebug : Cell Int ← mkCell 0
+initialize gcThreshold : Cell Value ← mkCell (.tuple #[.int 700, .int 10, .int 10])
+
 def initSmall : BaseIO Unit := do
   defMod "atexit" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "atexit" n sig g
@@ -626,9 +634,9 @@ def initSmall : BaseIO Unit := do
         let (first, rest, bad) ← fmtSplit s
         if let some e := bad then throw e
         return .tuple #[first, ← getIter (← mkList (rest.map fun (a, v) => .tuple #[.bool a, v]))]]
-  let dbg ← mkCell (0 : Int)
+  let dbg := gcDebug
   let frozen ← mkCell ({} : Std.HashSet Nat)
-  let thr ← mkCell (Value.tuple #[.int 700, .int 10, .int 10])
+  let thr := gcThreshold
   defMod "gc" do
     let cbs ← mkList #[]
     let garbage ← mkCell (#[] : Array Value)
