@@ -324,7 +324,8 @@ where
           | .list s, _ | _, .list s => pure ((← rdList s).size, 8, "")
           | .bytes s, _ | _, .bytes s => pure (s.size, 1, "repeated bytes are too long")
           | .complex .., _ | _, .complex .. => pure (0, 1, "")
-          | _, _ => match ← bytesOf? a, ← bytesOf? b with | some x, _ | _, some x => pure (x.size, 1, "") | _, _ => return none
+          | .bytearray s, _ | _, .bytearray s => pure ((← (s.ref ByteArray).get).size, 1, "")
+          | _, _ => return none
         if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
         if k * n.toNat > 0x7FFFFFFFFFFFFFFF && !long.isEmpty then raise "OverflowError" long
         if k * w * n.toNat > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
@@ -355,6 +356,9 @@ where
             return some (.complex p q)
           | none => zeroDiv "0.0 to a negative or complex power"
         | _ => return none
+    -- another object with a buffer (numpy's arrays) is asked first for its operators: see `binop`
+    let isInt : Value → Bool := fun | .int _ | .bool _ => true | _ => false
+    if !(match op with | .add => isBytes a && isBytes b | .mult => isBytes a && isInt b || isInt a && isBytes b | _ => false) then return none
     match ← bytesPlain? a, ← bytesPlain? b, op with
     | some x, some y, .add => if isBytes a then wrapB (x ++ y) else return none
     | some x, none, .mult => if isBytes a && b matches .int _ | .bool _ then wrapB (repBytes x (intOf b)) else return none
@@ -875,7 +879,10 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
       | _, _ => return some (ordBool op (intOf a < intOf b) (intOf a == intOf b))
     if (a matches .mview _) || (b matches .mview _) then
       if isEq then return (← (← viewEqHook.get) a b).map (· == (op == .eq)) else return none
-    match ← bytesOf? a, ← bytesOf? b with
+    -- bytes compare with bytes, a bytearray with any buffer
+    if !(a matches .bytearray _ || b matches .bytearray _ || (a matches .bytes _ && b matches .bytes _)) then return ← idCmp isEq
+    let get (v : Value) : M (Option ByteArray) := do try bytesOf? v catch _ => return none
+    match ← get a, ← get b with
     | some x, some y => return some (ordBool op (bytesLt x y) (x == y))
     | _, _ => idCmp isEq
 where
@@ -945,6 +952,10 @@ where
     let m := (← rdList y).size
     if op == .eq then return n == m else if op == .notEq then return n != m else return ordBool op (n < m) (n == m)
 
+/-- What of `v` is compared with `w`: a `bytearray` needs the class to find a buffer (`array.array`). -/
+partial def cmpPrim (v w : Value) : Value := match v.prim with
+  | .opq p => if w matches .bytearray _ then v else .opq p
+  | p => p
 /-- Rich comparison returning whatever the operands' methods return. -/
 partial def richcmp (op : CmpOp) (a b : Value) : M Value := do
   let user : Value → Bool | .obj .. | .cls _ | .mproxy _ => true | _ => false
@@ -960,11 +971,12 @@ partial def richcmp (op : CmpOp) (a b : Value) : M Value := do
           | .notImpl => return none
           | r => return some r
         | none => return none
-      else if y.prim matches .obj .. then return none
+      -- a `bytearray` compares with any buffer (`array.array`)
+      else if y.prim matches .obj .. && !(x matches .bytearray _) then return none
       else match x, y.prim with
       -- integers and floats leave wider numbers to the other operand, whose class may answer something else
       | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex .. => return none
-      | _, _ => return (← primCmp op a.prim b.prim).map .bool
+      | _, _ => return (← primCmp op (cmpPrim a b) (cmpPrim b a)).map .bool
     let ta ← typeOfM a
     let tb ← typeOfM b
     let rfirst ← if isCls ta tb then pure false else isSubclassRaw tb ta

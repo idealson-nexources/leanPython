@@ -37,7 +37,8 @@ def legal (p : USize) (what : String) : M Unit := do
   if !(← isCapsule p) then valueError s!"{what} called with invalid PyCapsule object"
 
 @[export PyCapsule_IsValid] def capsuleIsValid (p name : USize) : BaseIO UInt32 := do
-  return if (← isCapsule p) && (← sameName (← peek (p + capName)) name) then 1 else 0
+  if !(← isCapsule p) then return 0
+  return if ← sameName (← peek (p + capName)) name then 1 else 0
 @[export PyCapsule_GetPointer] def capsulePointer (p name : USize) : BaseIO USize := leaf 0 do
   legal p "PyCapsule_GetPointer"
   if !(← sameName (← peek (p + capName)) name) then valueError "PyCapsule_GetPointer called with incorrect name"

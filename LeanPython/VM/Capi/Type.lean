@@ -142,7 +142,16 @@ def newWrapper (c : Value) (t : USize) : M Value := do
     let f ← peek (t + ty.tp_new)
     let mut b := sub
     while b != 0 && (← peek (b + ty.tp_new)) == gen do b ← peek (b + ty.tp_base)
-    if b != 0 then if (← peek (b + ty.tp_new)) != f then typeError s!"{name}.__new__({← tpName s}) is not safe, use {← tyName b}.__new__()"
+    let mut f := f
+    if b != 0 then
+      let own ← peek (b + ty.tp_new)
+      if own != f then
+        -- the type got another function after it was ready (numpy's `DType`s): it has no `__new__`, but its call uses it
+        let named ← match ← lookupMro s "__new__" with
+          | some (.bi "__new__" 0 u) => pure ((← wrapped.get)[u.addr]? == some ("tp_new", f))
+          | _ => pure false
+        if !named || own == 0 then typeError s!"{name}.__new__({← tpName s}) is not safe, use {← tyName b}.__new__()"
+        f := own
     result (← callV f #[s, .tuple (a.extract 1 a.size), ← packKw kw]) (return s!"{name}.__new__()")
   let u ← mkU ({ fn, owner := c, doc := .str "__new__($type, *args, **kwargs)\n--\n\nCreate and return a new object.  See help(type) for accurate signature." } : NFn)
   wrapped.modify (·.insert u.addr ("tp_new", ← peek (t + ty.tp_new)))

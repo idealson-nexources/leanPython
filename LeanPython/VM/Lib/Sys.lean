@@ -231,6 +231,8 @@ def sizeOf (v : Value) : M Value := do
 @[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
 /-- The same for a value, whose cell other values may share. -/
 @[noinline] def valueRefs (a : @& Array Value) (i : USize) : USize := valueRefsPrim a i
+/-- What the references of C add to those that Lean counts. -/
+initialize cRefs : Cell (Value → BaseIO Int) ← mkCell fun _ => pure 0
 @[extern c inline "({ lean_object* p_ = lean_ctor_get(lean_array_get_core(#1, #2), 0); (uint32_t)(lean_is_scalar(p_) ? 0 : p_->m_rc < 0 ? -p_->m_rc : p_->m_rc); })"] private opaque contentRefsPrim (a : @& Array Value) (i : USize) : UInt32
 /-- References to the contents of a `bytes` or a tuple, 0 for a constant of the interpreter. -/
 @[noinline] def contentRefs (a : @& Array Value) (i : USize) : UInt32 := contentRefsPrim a i
@@ -429,7 +431,7 @@ def initSys (path : Array String) : M Unit := do
         let n := (elemRefs #[u] 0).toUInt32.toInt32.toInt
         -- not counted: it lives as long as the program
         if n ≤ 0 then return .int 0xFFFFFFFF
-        return .int ((valueRefs a 0).toNat + (n - 2))
+        return .int ((valueRefs a 0).toNat + (n - 2) + (← (← cRefs.get) a[0]!))
       | none =>
         if a[0]! matches .bytes _ | .tuple _ then
           let n := contentRefs a 0

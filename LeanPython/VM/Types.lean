@@ -322,7 +322,7 @@ def initProtocols : BaseIO Unit := do
         -- answered by the other operand
         | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex ..
         | .bytes _, .bytearray _ | .bytes _, .mview _ | .set _, .dview .. | .fset _, .dview .. => return .notImpl
-        | _, y => return ((← primCmp op a[0]! y).map Value.bool).getD .notImpl
+        | x, _ => return ((← primCmp op a[0]! (cmpPrim a[1]! x)).map Value.bool).getD .notImpl
     regN t "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
     if [setT, fsetT].any (isCls t ·) then
       reg t "__repr__" fun a _ => do

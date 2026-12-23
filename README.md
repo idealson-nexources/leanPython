@@ -112,14 +112,15 @@ Packages with native code, each checked with the program of its name in `tests/p
 | markupsafe | works | works | all pass |
 | python-ldap | no wheel on PyPI | works | all pass |
 | Pillow | works | works | 5004 pass, 1 fails |
-| cffi | works | works | `test_c.py`: 226 pass, 1 fails; crashes in others |
+| cffi | works | works | all pass but 1 and 3 that take too long |
 | greenlet | works | works | most pass; one runs out of memory |
-| gevent | works, but not `threading.local` once patched | same | 86 files of 131 pass |
-| lxml | works, but `lxml.builder` crashes | works | not run |
-| cryptography, psycopg2 | works | works | not run |
-| **numpy** | **loads, wrong values: do not use** | same | not run |
+| gevent | works | works | 86 files of 131 pass |
+| lxml | works | works | all pass, `test_xmlpullparser` takes too long |
+| cryptography | works | works | 4626 pass, as with CPython |
+| psycopg2 | works | works | 748 of 749 pass, as with CPython |
+| numpy | works | works | being checked |
 
-numpy's scalars that derive from a type of Python, `float64`, `str_` and `bytes_`, lose their value without an error: `np.float64(2)` is `0.0`, and so is the mean of an array.
+Calls between Python and C are slow: `a + a` with two small numpy arrays takes 100 times as long as with CPython.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing or wrong.
 

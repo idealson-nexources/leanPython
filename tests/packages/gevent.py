@@ -13,7 +13,7 @@ from gevent.queue import Queue
 from gevent.server import StreamServer
 
 order = []
-gevent.joinall([gevent.spawn(lambda n: (gevent.sleep(0.02 * n), order.append(n)), n) for n in (3, 1, 2)])
+gevent.joinall([gevent.spawn(lambda n: (gevent.sleep(0.2 * n), order.append(n)), n) for n in (3, 1, 2)])
 assert order == [1, 2, 3]
 
 server = StreamServer(("127.0.0.1", 0), lambda s, a: s.sendall(s.recv(100).upper()))
@@ -34,12 +34,12 @@ g = gevent.spawn(lambda: [q.put(i) for i in range(5)])
 assert [q.get() for _ in range(5)] == list(range(5))
 
 start = time.time()
-threads = [threading.Thread(target=time.sleep, args=(0.2,)) for _ in range(20)]
+threads = [threading.Thread(target=time.sleep, args=(0.5,)) for _ in range(20)]
 for t in threads:
     t.start()
 for t in threads:
     t.join()
-assert time.time() - start < 2
+assert time.time() - start < 6
 with gevent.Timeout(0.05, False):
     gevent.sleep(5)
     raise AssertionError

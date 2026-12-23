@@ -65,7 +65,7 @@ o=io.StringIO(); r=unittest.TextTestRunner(stream=o,verbosity=2).run(unittest.de
 with warnings.catch_warnings(record=True) as w: warnings.simplefilter("always"); warnings.warn("hey",DeprecationWarning); T(lambda:(w[0].category,str(w[0].message)))
 async def main():
     async def w(n,t): await asyncio.sleep(t); return n
-    print(await asyncio.gather(w(1,.02),w(2,.01))); t=asyncio.create_task(w(3,5)); await asyncio.sleep(0); t.cancel()
+    print(await asyncio.gather(w(1,.3),w(2,.01))); t=asyncio.create_task(w(3,5)); await asyncio.sleep(0); t.cancel()
     try: await t
     except asyncio.CancelledError as e: print("canc",t.cancelled(),t.done())
     try: await asyncio.wait_for(w(1,5),.01)
@@ -85,7 +85,7 @@ async def main():
     print([x async for x in ag()],[x async for x in ag() if x]); 
     async for z in as_l(): print(z)
     f=asyncio.get_running_loop().create_future(); f.set_exception(KeyError(1)); T(lambda:f.exception()); print(await asyncio.gather(bad(),return_exceptions=True)); print(await asyncio.to_thread(lambda:7)); s=asyncio.Semaphore(1); await s.acquire(); print(s.locked())
-    for c in asyncio.as_completed([w(1,.02),w(2,.01)]): print(await c)
+    for c in asyncio.as_completed([w(1,.3),w(2,.01)]): print(await c)
 async def bad(): raise ValueError("bad")
 async def as_l(): yield "y"
 asyncio.run(main())

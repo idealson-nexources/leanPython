@@ -497,4 +497,14 @@ private def edge (p out : USize) (bytes last : Bool) : BaseIO USize := int0 do
 
 underscored runNames "_Py_AtExit _PyErr_SetFromPyStatus _PyObject_GetCrossInterpreterData _PyCrossInterpreterData_NewObject _PyCrossInterpreterData_Release _PyContext_NewHamtForTests _Py_FatalErrorFunc _PySys_GetAttr _PySys_GetSizeOf _Py_IsFinalizing _Py_IsInterpreterFinalizing _Py_gitidentifier _Py_gitversion"
 
+initialize cRefs.set fun v => do
+  let n ← nativeOf v
+  let key ← keyOf v
+  let p ← if n != 0 then pure n else if key != 0 then mirrorGet key else pure 0
+  if p == 0 then return 0
+  let c ← peek32 p
+  if c == 0 || c ≥ 0x7FFFFFFF then return 0
+  -- one is Lean's; an object of C has a second word that knows its value
+  return (c.toNat : Int) - (if n != 0 then 2 else 1)
+
 end LeanPython.VM.Capi

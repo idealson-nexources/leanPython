@@ -70,12 +70,16 @@ structure Loan where
   pin : Option U := none
 instance : Nonempty Loan := ⟨⟨Classical.choice inferInstance, none⟩⟩
 
--- The block that `internal` points to: this mark, the word of the `Loan`, then the format, the shape and the strides.
-@[extern c inline "({ static char m_; (size_t)&m_; })"] private opaque markPrim (u : UInt8) : USize
-@[noinline] private def loanMark : USize := markPrim 0
+-- The block that `internal` points to: a free word, the word of the `Loan`, then the format, the shape and the strides.
 
 def bufferError {α : Type} (m : String) : M α := raise "BufferError" m
 
+/-- The blocks in use. -/
+initialize viewBlocks : Cell (Std.HashSet USize) ← mkCell {}
+/-- The block of a view, if it is `fillView` that filled it: others leave anything in `internal` (NumPy's scalars). -/
+def loanOf (v : USize) : BaseIO USize := do
+  let l ← peek (v + buf.internal)
+  return if l != 0 && (← viewBlocks.get).contains l then l else 0
 /-- Fill a `Py_buffer` from a view; `owner` is a reference that it takes. -/
 def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt : USize := 0) : M Unit := do
   let f := flags.toNat
@@ -107,7 +111,7 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
   let sh := l + 16
   let st := sh + n.toUSize * 8
   let fm := st + n.toUSize * 8
-  poke l loanMark
+  viewBlocks.modify (·.insert l)
   poke (l + 8) (← ownU (← mkU ({ view := m, pin } : Loan)))
   for i in [0:n] do
     poke (sh + i.toUSize * 8) m.shape[i]!.toUSize
@@ -126,8 +130,9 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
   poke (v + buf.internal) l
 /-- Give back what `fillView` took, `obj` apart. -/
 def dropLoan (v : USize) : BaseIO Unit := do
-  let l ← peek (v + buf.internal)
-  if ← pure (l != 0) <&&> (· == loanMark) <$> peek l then
+  let l ← loanOf v
+  if l != 0 then
+    viewBlocks.modify (·.erase l)
     poke (v + buf.internal) 0
     let u ← takeU (← peek (l + 8))
     if let some r := (← (u.ref Loan).get).pin then unpinCell r
@@ -186,8 +191,7 @@ def getBuffer (p v : USize) (flags : UInt32) : M Unit := do
 @[export PyBuffer_Release] def bufferRelease (v : USize) : BaseIO Unit := do
   let p ← peek (v + buf.obj)
   if p != 0 then
-    let l ← peek (v + buf.internal)
-    if ← pure (l != 0) <&&> (· == loanMark) <$> peek l then dropLoan v
+    if (← loanOf v) != 0 then dropLoan v
     else
       let f ← bufSlot p 8
       if f != 0 then discard <| callRaw f p v
@@ -365,6 +369,8 @@ def viewOfC (v : USize) (obj : Value) : M MView := do
   let empty := g.dims.contains 0
   let low : Int := if empty then 0 else ends.foldl (fun a x => if x < 0 then a + x else a) 0
   let high : Int := if empty then 0 else ends.foldl (fun a x => if x > 0 then a + x else a) (g.item : Int)
+  -- without dimensions, it is the length that says how many bytes there are (Cython's `ndim = 0` in lxml)
+  let high := if g.dims.isEmpty then max high g.len else high
   let o ← mkObj viewT (.opq (← mkU v))
   let own ← mkOwner (← mkU o)
   return { obj, store := .mem (rawMem (g.at_ + Ffi.usz low) (high - low).toNat), token := some (← mkU own), off := -low

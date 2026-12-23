@@ -402,7 +402,20 @@ def listRoom (o n : USize) : BaseIO Unit := do
 def listIt (o : USize) : M Value := do
   let v := (← fromC o).prim
   if v matches .list _ then return v else badCall
-@[export PyList_SetSlice] def listSetSlice (o i j v : USize) : BaseIO USize := int0 do
+@[export PyList_SetSlice] def listSetSlice (o i j v : USize) : BaseIO USize := do
+ -- the end of a list that C fills may be cut before it has all its items
+ if v == 0 && (← hasFlag o fList) then
+  let n ← peek (o + Off.var.ob_size)
+  let clip (k : USize) : USize := if toI k < 0 then 0 else min k n
+  let i := clip i
+  let j := max i (clip j)
+  let its ← peek (o + Off.list.ob_item)
+  let gone ← (Array.range (j - i).toNat).mapM fun k => peek (its + (i + k.toUSize) * 8)
+  for k in [0:(n - j).toNat] do poke (its + (i + k.toUSize) * 8) (← peek (its + (j + k.toUSize) * 8))
+  poke (o + Off.var.ob_size) (n - (j - i))
+  for x in gone do decRef? x
+  return 0
+ int0 do
   let l ← listIt o
   let i := if toI i < 0 then 0 else i
   let j := if toI j < 0 then 0 else j

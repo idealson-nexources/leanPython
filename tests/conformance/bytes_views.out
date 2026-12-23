@@ -1,0 +1,15 @@
++= b'' ok bytearray(b'xyz')
++= b'u' Existing exports of data: object cannot be re-sized
++= itself Existing exports of data: object cannot be re-sized
+*= 1 ok bytearray(b'xyz')
+*= 2 Existing exports of data: object cannot be re-sized
+*= 0 Existing exports of data: object cannot be re-sized
++= b'u' ok bytearray(b'xyzu')
+*= 2 ok bytearray(b'xyzuxyzu')
+False False True False True array('b', [97, 98, 97, 98])
+b'aab'
+bytearray(b'aab')
+can only append array (not "bytes") to array
+'<' not supported between instances of 'bytes' and 'array.array'
+unsupported operand type(s) for *: 'int' and 'memoryview'
+b'ab'

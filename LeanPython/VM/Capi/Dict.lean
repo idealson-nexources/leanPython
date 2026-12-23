@@ -60,11 +60,18 @@ def foundText (o : USize) (k : Value) : M USize := do
   match ← lookup (← dictOf o) k with
   | some (_, v) => poke at_ (← toC v); return 1
   | none => return 0
+/-- C code may give back its own reference to what it has just put in a dict and go on using the address, which the dict keeps alive in CPython
+(the loops of NumPy's functions): so the block stays with that of the dict. Not for numbers and texts, which nobody looks at that way. -/
+def keepItem (o k v : USize) : M Unit := do
+  let f ← flagsOf (← tyOf v)
+  if f &&& fMirror == 0 || f &&& (fInt ||| fStr ||| fBytes) != 0 || neg32 (← peek v) then return
+  discard <| found o k
 def dictSetC (o k v : USize) : BaseIO USize := int0 do
   if k == 0 || v == 0 then badCall
   let r ← dictOf o
   let key ← fromC k
   dictSetH r (← keyHash k key) key (← fromC v)
+  keepItem o k v
 @[export PyDict_SetItem] def dictSetItem (o k v : USize) : BaseIO USize := dictSetC o k v
 @[export PyLean_PyDict_SetItem_KnownHash] def dictSetHashC (o k v _h : USize) : BaseIO USize := dictSetC o k v
 @[export PyDict_SetItemString] def dictSetS (o k v : USize) : BaseIO USize := int0 do dictSetR (← dictOf o) (← utf8At k) (← fromC v)

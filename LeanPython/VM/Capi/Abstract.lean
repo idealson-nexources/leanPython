@@ -61,8 +61,12 @@ def deeper {α : Type} (act : M α) (doing : String := "calling a Python object"
   bytesFrom v
 where
   bytesFrom (v : Value) : M Value := do
-    if (v.prim matches .str _) || (← index? v).isSome then typeError s!"cannot convert '{← typeName v}' object to bytes"
-    call bytesT #[v]
+    if v.prim matches .str _ then typeError s!"cannot convert '{← typeName v}' object to bytes"
+    if (← index? v).isNone then return ← call bytesT #[v]
+    -- `bytes(v)` would make that many zeros
+    if let some b ← bytesOf? v then return .bytes b
+    if !(← has v "__iter__") then typeError s!"cannot convert '{← typeName v}' object to bytes"
+    call bytesT #[← mkList (← toArr v)]
 @[export PyObject_Hash] def objectHash (o : USize) : BaseIO USize := api (0 - 1) do
   let v ← fromC o
   if !(v matches .str _) then return (← hashV v).toUSize
@@ -126,11 +130,11 @@ def setAttrV (o v : USize) (n : Nm) : M Unit := do if v == 0 then delattr (← f
 -- Sizes, items
 -- ============================================================
 
-/-- Numbers of items that the block of a list, tuple, str or bytes tells. -/
+/-- Number of items that the block of a list, tuple or bytes tells; a class made of one may have its own `__len__`. -/
 @[inline] def quickSize (o : USize) : BaseIO (Option USize) := do
   if o == 0 then return none
   let fl ← flagsOf (← tyOf o)
-  if fl &&& (fTuple ||| fList ||| fBytes) != 0 then return some (← peek (o + 16)) else return none
+  if fl &&& (fTuple ||| fList ||| fBytes) != 0 && fl &&& fHeap == 0 then return some (← peek (o + 16)) else return none
 def sizeC (o : USize) : BaseIO USize := do
   if let some n ← quickSize o then return n
   size0 do return (← pyLen (← fromC o) : Nat)
@@ -245,17 +249,21 @@ def sizeC (o : USize) : BaseIO USize := do
 def isSeqish (v : Value) : M Bool := do
   match v.prim with
   | .str _ | .bytes _ | .bytearray _ | .tuple _ | .list _ | .range .. | .mview _ => return true
-  | .dict _ | .set _ | .fset _ | .mproxy _ => return false
+  | .dict _ | .mproxy _ => return false
+  | .set _ | .fset _ => has v "__getitem__"
   | _ =>
     let p ← nativeOf v
     if p == 0 then return ← has v "__getitem__"
     -- `sq_item` of the type
     let s ← peek ((← tyOf p) + Off.ty.tp_as_sequence)
     if s == 0 then return false else return (← peek (s + 24)) != 0
+/-- Its class is written in Python: it has a slot for every method, whatever the protocol. -/
+def ofUser (v : Value) : M Bool := do
+  if let .cls c := ← typeOfM v then return !(← rdCls c).builtin else return false
 def needSeq (v : Value) (what : String) : M Unit := do
   if ← isSeqish v then return
   -- a class written in Python on top of dict has the slot when it has the method
-  if let .cls c := ← typeOfM v then if !(← rdCls c).builtin && (v.prim matches .dict _) then return
+  if (v.prim matches .dict _) && (← ofUser v) then return
   if ← has v "__getitem__" then typeError s!"{← typeName v} is not a sequence"
   typeError s!"'{← typeName v}' object {what}"
 @[export PySequence_Check] def sCheck (o : USize) : BaseIO USize := do if o == 0 then return 0 else test do isSeqish (← fromC o)
@@ -263,7 +271,7 @@ def seqSize (o : USize) : BaseIO USize := do
   if let some n ← quickSize o then return n
   size0 do
     let v ← fromC o
-    if v.prim matches .dict _ then typeError s!"{← typeName v} is not a sequence"
+    if (v.prim matches .dict _) && !(← ofUser v) then typeError s!"{← typeName v} is not a sequence"
     return (← pyLen v : Nat)
 @[export PySequence_Size] def sSize (o : USize) : BaseIO USize := seqSize o
 @[export PySequence_Length] def sLength (o : USize) : BaseIO USize := seqSize o
@@ -285,7 +293,7 @@ def seqSize (o : USize) : BaseIO USize := do
   augment .mult x (sz n)
 @[export PySequence_GetItem] def sGetItem (o i : USize) : BaseIO USize := do
   let fl ← if o == 0 then pure 0 else flagsOf (← tyOf o)
-  if fl &&& (fTuple ||| fList) != 0 && i < (← peek (o + Off.var.ob_size)) then
+  if fl &&& (fTuple ||| fList) != 0 && fl &&& fHeap == 0 && i < (← peek (o + Off.var.ob_size)) then
     let q ← if fl &&& fTuple != 0 then pure (o + Off.tuple.ob_item) else peek (o + Off.list.ob_item)
     let x ← peek (q + i * 8)
     if x != 0 then
@@ -345,7 +353,7 @@ def span (i j : USize) : Value := .slice (sz i) (sz j) .none
 @[export PyMapping_Check] def mCheck (o : USize) : BaseIO USize := do if o == 0 then return 0 else test do has (← fromC o) "__getitem__"
 def mapSize (o : USize) : BaseIO USize := size0 do
   let v ← fromC o
-  if v.prim matches .set _ | .fset _ then typeError s!"{← typeName v} is not a mapping"
+  if (v.prim matches .set _ | .fset _) && !(← ofUser v) then typeError s!"{← typeName v} is not a mapping"
   return (← pyLen v : Nat)
 @[export PyMapping_Size] def mSize (o : USize) : BaseIO USize := mapSize o
 @[export PyMapping_Length] def mLength (o : USize) : BaseIO USize := mapSize o
