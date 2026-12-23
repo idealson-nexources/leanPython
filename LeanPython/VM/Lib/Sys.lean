@@ -118,11 +118,32 @@ def toStderr (s : String) : M Unit := do
   | .none => writeErr s
   | f => writeTo f s
 
+/-- Has an exception more than 4999 others behind it? CPython shows none of them then: its function calls itself, two calls for each, and stops
+at 10000. -/
+def tooChained (e : Value) : M Bool := do
+  let mut e := e
+  let mut seen : Std.HashSet Nat := {}
+  for _ in [0:4999] do
+    seen := seen.insert (idOf e)
+    let next ← match (← tryAttr e "__cause__").getD .none with
+      | .none => if ← truthy ((← tryAttr e "__suppress_context__").getD .none) then return false else pure ((← tryAttr e "__context__").getD .none)
+      | c => pure c
+    if next matches .none || seen.contains (idOf next) then return false
+    e := next
+  return true
+
 /-- `file.write` for each piece of an exception, through `traceback` when it can be loaded. -/
 def showExc (e : Value) (file : Value) : M Unit := do
   if !(e.prim matches .exc _) then
     let s := s!"TypeError: print_exception(): Exception expected for value, {← typeName e} found\n"
     if file matches .none then writeErr s else writeTo file s
+    return
+  if ← tooChained e then
+    let r ← try reprV e catch _ => pure "<object repr() failed>"
+    let n ← match (← rdDict sysD).getStr? "getrefcount" with
+      | some f => strV (← call f #[e])
+      | none => pure "1"
+    writeErr s!"object address  : 0x{natBase (idOf e) 16}\nobject refcount : {n}\nobject type     : 0x{natBase (idOf (typeOf e)) 16}\nobject type name: {← typeName e}\nobject repr     : {r}\nlost sys.stderr\n"
     return
   let act : M Unit := do
     let own ← if (← isExc e "SyntaxError") || (← isExc e "NameError") then pure true else pure !(((← tryAttr e "__context__").getD .none) matches .none)

@@ -488,6 +488,28 @@ initialize frozenOverride : Cell Int ← mkCell 0
 initialize createDynamic : Cell (Value → String → String → M Value) ← mkCell fun _ _ _ => raise "NotImplementedError" "extension modules are not available"
 initialize execDynamic : Cell (Value → M Int) ← mkCell fun _ => return 0
 
+/-- Hash of the files that decide how code is written, with those of `Tree.version`. -/
+def dumpVersion : UInt64 := mixHash Tree.version (UInt64.ofNat (files_hash% "Marshal.lean" "../Bytecode/Assemble.lean" "../Bytecode/CodeType.lean"
+  "../Bytecode/Codegen.lean" "../Bytecode/Flow.lean" "../Bytecode/Fold.lean" "../Bytecode/Jump.lean" "../Bytecode/Op.lean"))
+
+/-- What `marshal.dumps` gives. For the code of a module in a file it is kept by the contents of the source, since installing a package writes
+it in every environment: all but the name of the file, whose place comes first. -/
+def dumpAll (v : Value) : M ByteArray := do
+  let whole : M ByteArray := do return (← mdump {} v).out
+  if !isCode v then return ← whole
+  let i := (← codeOf v).info
+  let some o := i.origin | whole
+  if i.name != "<module>" || i.raw.isSome || o.mode != 0 || o.topAwait || o.annotations || o.barry || o.tree.isSome
+    || !i.file.startsWith "/" || !i.file.endsWith ".py" then return ← whole
+  let file := (← mdump { counts := some (({} : Std.HashMap String Nat).insert (← constKey (.str i.file)) 2) } (.str i.file)).out
+  if let some b ← Tree.getShared o.src o.optimize "marshal" dumpVersion then
+    let p := natAt b 0 8 false
+    return b.extract 8 (8 + p) ++ file ++ b.extract (8 + p) b.size
+  let b ← whole
+  if ← writesPyc then if let some p := findBytes b file 0 then if (findBytes b file (p + 1)).isNone then
+    Tree.putShared o.src o.optimize "marshal" dumpVersion (putNat p 8 false .empty ++ b.extract 0 p ++ b.extract (p + file.size) b.size)
+  return b
+
 def initMarshal : BaseIO Unit := do
   defMod "marshal" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "marshal" n sig g
@@ -495,7 +517,9 @@ def initMarshal : BaseIO Unit := do
     return [("version", .int 4),
       ← f "dumps" "value, version=, /" fun a => do
         audit "marshal.dumps" #[a[0]!, .int (← ver a[1]!)]
-        return .bytes (← mdump { version := ← ver a[1]! } a[0]!).out,
+        let n ← ver a[1]!
+        if n == 4 then return .bytes (← dumpAll a[0]!)
+        return .bytes (← mdump { version := n } a[0]!).out,
       ← f "dump" "value, file, version=, /" fun a => do
         audit "marshal.dumps" #[a[0]!, .int (← ver a[2]!)]
         callMeth a[1]! "write" #[.bytes (← mdump { version := ← ver a[2]! } a[0]!).out],
@@ -530,20 +554,26 @@ def initMarshal : BaseIO Unit := do
       -- compiled code as `Tree.lean` keeps it, for the `.pyc` file that begins with the bytes `head`
       ← f "keep" "code, head, /" fun a => do
         let some h ← bytesOf? a[1]! | return .none
-        if isCode a[0]! then if ← writesPyc then Tree.keep (← codeOf a[0]!) h
+        if isCode a[0]! then if ← writesPyc then
+          let c ← codeOf a[0]!
+          if let some o := c.info.origin then if !(← Tree.isShared o.src o.optimize) then Tree.keep c h
         return .none,
       ← f "find" "path, head, /" fun a => do
         let some h ← bytesOf? a[1]! | return .none
         let file := str a[0]!
         let level ← optLevel.get
-        if let some c ← Tree.find file level h then return c.self
-        -- compile it once more to have the tree next time; one that is not checked may differ from its source
-        if h.size != 16 || h.extract 4 8 != ⟨#[0, 0, 0, 0]⟩ || !(← writesPyc) then return .none
-        let some dir ← Tree.getCacheDir | return .none
-        if !(← Tree.canStore dir) then return .none
-        let .ok b ← (IO.FS.readBinFile (System.FilePath.mk file)).toBaseIO | return .none
-        let c ← parseCode (← (← decodeHook.get) b file false) file .exec { file := "", optimize := level }
-        Tree.keep c h
+        -- one that is not checked may differ from its source
+        if h.size == 16 && h.extract 4 8 == ⟨#[0, 0, 0, 0]⟩ then
+          if let .ok b ← (IO.FS.readBinFile (System.FilePath.mk file)).toBaseIO then
+            let src ← (← decodeHook.get) b file false
+            if let some c ← Tree.shared src file level then return c.self
+            if let some c ← Tree.find file level h then return c.self
+            -- compile it once more to have the tree next time
+            if ← writesPyc then if let some dir ← Tree.getCacheDir then if ← Tree.canStore dir then
+              let c ← sharedCode src file level
+              if !(← Tree.isShared src level) then Tree.keep c h
+              return c.self
+        let some c ← Tree.find file level h | return .none
         return c.self,
       -- for tests: a code object written and read again, `None` if it cannot be written; whether that changes nothing
       ← f "round" "code, /" fun a => do
@@ -652,6 +682,6 @@ def initMarshal : BaseIO Unit := do
 
 initialize
   initMarshal
-  pycHooks.set (some { loads := mloadBytes, dumps := fun v => return (← mdump {} v).out })
+  pycHooks.set (some { loads := mloadBytes, dumps := dumpAll })
 
 end LeanPython.VM

@@ -555,14 +555,6 @@ def appendH : UInt64 := hashStr "append"
     | v => return v
   | _ => ev fr e
 
-/-- Does the instance dictionary `d` have the name `n`? `k` is the `clsKind` of the class. -/
-@[inline] def shadowed (k : UInt8) (d : U) (n : Nm) : BaseIO Bool := do
-  if k &&& 2 == 0 then return false
-  let x ← rdDict d
-  if x.fwd.isSome then return true
-  if x.live == 0 then return false
-  return !((← dictStr d n.h n.s) matches .unbound)
-
 /-- After `AttributeError` from a descriptor: `__getattr__`, if there is one. -/
 @[noinline] def fetchLast (cr : U) (o : Value) (n : Nm) (e : Value) : M Value := do
   if !(← isExc e "AttributeError") then throw e
@@ -977,6 +969,21 @@ def deadFrame (fr : Frame) : BaseIO Frame := return { fr with locals := ← mkCe
 def needsClose (stack : List K) : Bool := stack.any fun
   | .with_ .. | .try_ .. | .fin _ | .code _ _ true => true
   | _ => false
+
+/-- May a generator be suspended with this stack without anything more to keep than the stack? No exception is handled, nothing runs if it is dropped. -/
+def restful (stack : @& List K) : Bool := stack.all fun
+  | .block .. | .loop .. | .for_ .. => true
+  | _ => false
+
+/-- Is it executed at once in a generator? The others are taken apart by `genStep`. -/
+def S.whole (s : @& S) : Bool :=
+  match s with
+  | .run _ | .yield_ .. | .yieldFrom .. => false
+  | .ite _ a b | .loop _ a b | .for_ _ _ _ a b => !a.susp && !b.susp
+  | .with_ _ _ _ b => !b.susp
+  | .try_ b hs e f _ => !(b.susp || e.susp || f.susp || hs.any fun (.mk _ _ _ b) => b.susp)
+  | .match_ _ cs => !cs.any fun (.mk _ _ _ b) => b.susp
+  | _ => true
 
 /-- Whether `match` takes an object for a sequence (1) or a mapping (2). -/
 def isSeqMap (v : Value) (k : Nat) : M Bool := do
@@ -1453,15 +1460,9 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     if ← attending then callOther fr o n args p else
     -- the method is looked up before the arguments are evaluated
     match o with
-    | .obj (.cls cr) d _ => do
-      let k ← clsKind cr
-      if k &&& 1 == 1 then callOther fr o n args p else
-      let f ← mroStr cr n.h n.s
-      match f with
-      | .func _ | .bi _ 1 _ | .bi _ 2 _ =>
-        if ← shadowed k d n then callOther fr o n args p
-        else callArgs fr f ((Array.mkEmpty (args.size + 5)).push o) args p
-      | _ => callOther fr o n args p
+    | .obj .. => do match ← methStr o n.h n.s with
+      | .unbound => callOther fr o n args p
+      | f => callArgs fr f ((Array.mkEmpty (args.size + 5)).push o) args p
     | .cls _ | .module _ | .func _ | .super .. | .cell _ => callOther fr o n args p
     | .list r =>
       if n.h != appendH then callNat fr o n args p else
@@ -1473,8 +1474,9 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | _ => callNat fr o n args p
   | .attr p o n => do
     let o ← quick evalB fr o
-    setPos p
-    fetch o n
+    match ← ownStr o n.h n.s with
+    | .unbound => setPos p; fetch o n
+    | v => return v
   | .sub p o i => do
     let o ← quick evalB fr o
     let i ← quick evalB fr i
@@ -2651,6 +2653,16 @@ partial def originOfCall : BaseIO Value := do
 partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := callFuncB r args kw
 partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
   let fd ← (r.ref FuncData).get
+  let i := fd.code.info
+  -- the usual call: positional arguments only, as many as there are parameters
+  if !(i.simple && !i.coded && !i.tracer && args.size == i.npos && kw.isEmpty && i.kind == .plain && !i.useNs) then callFuncS r fd args kw else
+  if ← tracing.get then callFuncS r fd args kw else
+  let locals ← mkCell (padArr args (i.slotNames.size + 2))
+  let back ← curFrame.get
+  let callPos ← curPos.get
+  runBody { locals, globals := fd.globals, ns := none, code := fd.code, back, callPos, builtins := fd.builtins }
+
+partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M Value := do
   let fd ← if ← pure fd.code.info.tracer <||> tracing.get then pure { fd with code := ← traced fd.code } else pure fd
   let i := fd.code.info
   if i.coded && !i.tracer && !(← tracing.get) then
@@ -2687,7 +2699,7 @@ partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
 
 /-- Usually a generator stops again where it was, in a loop or delegating to another one: then its state stays as it is
 but for `status`. -/
-partial def genLight (r : @& U) (s : @& GenState) : BaseIO Light := do
+partial def genLight (r : @& U) (s : GenState) : BaseIO Light := do
   if s.status != .suspended || s.owner.isSome || !(s.exc matches .none) then return .no
   let d ← depth.get
   if d ≥ (← recLimit.get) then return .no
@@ -2714,20 +2726,39 @@ partial def genLight (r : @& U) (s : @& GenState) : BaseIO Light := do
     setPos pos
     putStatus r .suspended
     return y
+  let .step x := x | return .no
+  let step ← match x with
+    | .stop (.yield y stack target sub) =>
+      let at_ ← curPos.get
+      if samePtr stack s.stack && at_ == s.pos && sameTarget target s.target && sameSub sub s.sub && !(← attending) then
+        genOuter.set outer2
+        depth.set d
+        curFrame.set caller
+        setPos pos
+        putStatus r .suspended
+        return .yielded y
+      pure (.yield y stack target sub)
+    | .stop x => pure x
+    | .go stack flow => lightRun r fr stack flow
   let at_ ← curPos.get
+  let exc ← curExc.get
   genOuter.set outer2
   depth.set d
   curFrame.set caller
   setPos pos
-  if let .step (.stop (.yield y stack target sub)) := x then
-    if samePtr stack s.stack && at_ == s.pos && sameTarget target s.target && sameSub sub s.sub && !(← attending) then
-      putStatus r .suspended
-      return .yielded y
-  let exc ← curExc.get
   curExc.set outer
-  match x with
-  | .step x => return .other x at_ exc
-  | .same y => return y
+  if let .yield y stack target sub := step then if restful stack && !(← attending) then
+    markPos fr at_
+    (r.ref GenState).modify fun s => { s with status := .suspended, stack, target, sub, pos := at_ }
+    return .yielded y
+  return .other (.stop step) at_ exc
+
+/-- Go on with a generator. What it was suspended with is only kept by the stack given here from now on. -/
+partial def lightRun (r : @& U) (fr : @& Frame) (stack : List K) (flow : Except Value Flow) : BaseIO Step := do
+  (r.ref GenState).modify fun s => { s with stack := [], target := none, sub := none }
+  match ← (genRun fr stack flow).toBaseIO with
+  | .ok x => return x
+  | .error e => caughtAt fr e; return .done (.error e)
 
 partial def lightStep (fr : @& Frame) (s : @& GenState) : BaseIO LightStep := do
   if let some (.gen k r) := s.sub then
@@ -2916,6 +2947,18 @@ partial def genRun (fr : @& Frame) (stack : List K) (flow : Except Value Flow) :
   | .go s f => genRun fr s f
   | .stop s => return s
 
+/-- Execute the statements of a block from `i` until one that has to be taken apart, or that ends the block. -/
+partial def genWhole (fr : @& Frame) (b : Block) (i : Nat) (ks : List K) : M Next := do
+  let .mk ss lines _ := b
+  if h : i < ss.size then
+    if !ss[i].whole then return .go (.block b i :: ks) (.ok .next)
+    setPos lines[i]!
+    if ← attending then return .go (.block b i :: ks) (.ok .next)
+    match ← execB fr ss[i] with
+    | .next => genWhole fr b (i + 1) ks
+    | f => return .go (.block b (i + 1) :: ks) (.ok f)
+  else return .go ks (.ok .next)
+
 /-- Advance the control stack once. Exceptions in `flow` have been recorded in the traceback already. -/
 partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) : M Next := do
   match stack with
@@ -2936,6 +2979,7 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           setPos p
           let rest := if i + 1 < ss.size || (← tracing.get) then K.block b (i + 1) :: ks else ks
           guarded fr rest do
+          if ss[i].whole then if !(← attending) then return ← genWhole fr b i ks
           if ← attending then
             if let some l ← attendJ fr p then return .go (.block b i :: ks) (.ok (.jump l))
             setPos p
@@ -3288,6 +3332,9 @@ initialize notes : Cell Notes ← mkCell {}
 /-- Tree of the last module that was parsed, for its bytecode: `py_compile` and imports ask for it at once. -/
 initialize lastTree : Cell (Option (String × Bool × List Syn.Stmt)) ← mkCell none
 
+/-- Has a warning been told since the last compilation of `sharedCode` began? -/
+initialize warned : Cell Bool ← mkCell false
+
 /-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
@@ -3368,6 +3415,7 @@ where
       out := out.push t
     return out
   warnSyn (m : String) (p : Syn.Sp) (src file : String) : M Unit := do
+    warned.set true
     try (← warnAtHook.get) "SyntaxWarning" m file p.l
     catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src file else throw e
 
@@ -3383,6 +3431,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
     | none => syntaxError e src o.file (hasText := false)
   | .ok (c, warns) =>
     for (m, p) in warns do
+      warned.set true
       try (← warnAtHook.get) "SyntaxWarning" m o.file p.l
       catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
     return c
@@ -3400,6 +3449,14 @@ initialize devLib : Cell (Option (Bool × List String)) ← mkCell none
 /-- Code of a module of the library, from the cache of compiled code if it is there. -/
 def libCode (src file : String) (optimize : Nat := 0) : M Code :=
   Tree.cached src file optimize (do match ← devLib.get with | some (b, _) => return b | none => writesPyc) (parseCode src file .exec { file := "", optimize })
+
+/-- Code of a module that is kept in a file, compiled only if no file with the same contents was. What warns is compiled each time. -/
+def sharedCode (src file : String) (optimize : Nat) : M Code := do
+  if let some c ← Tree.shared src file optimize then return c
+  warned.set false
+  let c ← parseCode src file .exec { file := "", optimize }
+  if !(← warned.get) then if ← writesPyc then try Tree.share c src optimize catch _ => pure ()
+  return c
 
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do
@@ -3548,6 +3605,10 @@ def readPyc (path place : String) (head : ByteArray) : M Pyc := do
     if b.extract 4 8 != head.extract 4 8 then return .other
     if b.extract 8 16 != head.extract 8 16 then return .none
   else if ← writesPyc then return .none
+  let readSrc : M (Option String) := do
+    let .ok b ← (IO.FS.readBinFile path).toBaseIO | return none
+    try return some (← (← decodeHook.get) b path false) catch _ => return none
+  if let some src ← readSrc then if let some c ← Tree.shared src path (← optLevel.get) then return .code c
   if let some c ← Tree.find path (← optLevel.get) head then return .code c
   if b.size < 16 || b.extract 0 4 != head.extract 0 4 then return .none
   -- compile once more to have the tree next time
@@ -3561,7 +3622,8 @@ def readPyc (path place : String) (head : ByteArray) : M Pyc := do
 
 /-- Keep the compiled form of a source. A place that cannot be written is no error. -/
 def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
-  try Tree.keep c head catch _ => pure ()
+  -- the others are kept by their contents
+  if ← warned.get then try Tree.keep c head catch _ => pure ()
   let some h ← pycHooks.get | return
   -- written already, for a tree that was missing
   if let .ok b ← (IO.FS.readBinFile place).toBaseIO then if b.extract 0 16 == head then return
@@ -3637,7 +3699,7 @@ partial def importModule (name : String) : M Value := do
     return ← importModule name
   let m ← match found with
     | some (dir, path, pkg) =>
-      let path := if dir.isEmpty then cwd ++ (path.drop 1).toString else path
+      let path := if dir.isEmpty then cwd ++ (path.drop 1).toString else if path.startsWith "/" then path else cwd ++ "/" ++ path
       let d ← newModule name (some path) pkg
       if pkg then modDict d (·.setStr "__path__" (← mkList #[.str (path.dropEnd 12).toString]))
       let ours ← embeddedIn dir parts.getLast!
@@ -3680,7 +3742,7 @@ where
     return m
   compiled (src file : String) : M Code := do
     if ← audited.get then audit "compile" #[.bytes src.toUTF8, .str file]
-    parseCode src file .exec { file := "", optimize := ← optLevel.get }
+    if file.endsWith ".py" then sharedCode src file (← optLevel.get) else parseCode src file .exec { file := "", optimize := ← optLevel.get }
   run (d : U) (get : M Code) : M Value := do
     let m ← mkModule d
     modDict sysModules (·.setStr name m)

@@ -206,7 +206,7 @@ partial def putCode (w : W) (c : Code) : Put := do
 end
 
 /-- Magic, version, what the source must be like, hash of what follows; then source, options, strings, constants, code objects. -/
-def encode (c : Code) (withSource : Bool) (stamp : UInt64) : BaseIO (Option ByteArray) := do
+def encode (c : Code) (withSource : Bool) (stamp : UInt64) (named : Bool := true) : BaseIO (Option ByteArray) := do
   let some o := c.info.origin | return none
   if o.tree.isSome then return none
   let w : W := { out := ← mkCell .empty, strs := ← mkCell default, vals := ← mkCell default, codes := ← mkCell default }
@@ -216,7 +216,7 @@ def encode (c : Code) (withSource : Bool) (stamp : UInt64) : BaseIO (Option Byte
     let mut b : ByteArray := .empty
     let str (b : ByteArray) (s : String) : ByteArray := varint b s.utf8ByteSize ++ s.toUTF8
     b := str b (if withSource then o.src else "")
-    b := str b c.info.file
+    b := str b (if named then c.info.file else "")
     for n in [o.mode, o.optimize, if o.topAwait then 1 else 0, if o.annotations then 1 else 0, if o.barry then 1 else 0] do b := varint b n
     let ss := (← w.strs.get).2
     b := varint b ss.size
@@ -444,8 +444,9 @@ def codeAt (r : R) (file : String) (origin : Option Origin) : BaseIO Code := do
   Compile.mkCodeT { name, qual, file, line, params, nposonly, npos, nkw, hasVar, hasKw, names, consts, slotNames, cells, caps, kind, doc, useNs, flags, hasClass
                     endLine, origin, no, ste, inlines } body
 
-/-- The code object of `file` in the bytes, if this version wrote them for that `stamp`; `src` is its source if they hold none. -/
-def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64) : M (Option Code) := do
+/-- The code object of `file` in the bytes, if this version wrote them for that `stamp`; `src` is its source if they hold none.
+Those that are not `named` serve every file with this source. -/
+def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64) (named : Bool := true) : M (Option Code) := do
   if b.size < 32 || b.extract 0 8 != "LeanPyT1".toUTF8 then return none
   let word (p : Nat) : UInt64 := Id.run do
     let mut h : UInt64 := 0
@@ -456,7 +457,7 @@ def decode (b : ByteArray) (src : Option String) (file : String) (stamp : UInt64
   if hash b != word 24 then return none
   let r : R := { b, pos := ← mkCell 0 }
   let own ← getText r
-  if (← getText r) != file then return none
+  if (← getText r) != (if named then file else "") then return none
   let mode ← getNat r
   let optimize ← getNat r
   let topAwait := (← getNat r) == 1
@@ -544,6 +545,33 @@ def cached (src file : String) (optimize : Nat) (write : M Bool) (make : M Code)
   let c ← make
   if ← write then if let some b ← encode c false 0 then store dir name b
   return c
+
+/-- Name for what is made of a source wherever its file is: the files of a package are the same in every environment. -/
+def shareName (src : String) (optimize : Nat) (kind : String) : String := s!"{(mixHash (mixHash (hash src) (hash src.utf8ByteSize)) (mixHash (hash kind) (hash optimize))).toNat}"
+/-- The code of a source, if any file with these contents was compiled before. -/
+def shared (src file : String) (optimize : Nat) : M (Option Code) := do
+  let some dir ← getCacheDir | return none
+  let .ok b ← (IO.FS.readBinFile s!"{dir}/{shareName src optimize "tree"}").toBaseIO | return none
+  decode b (some src) file src.utf8ByteSize.toUInt64 (named := false)
+def isShared (src : String) (optimize : Nat) : M Bool := do
+  let some dir ← getCacheDir | return false
+  io (System.FilePath.pathExists s!"{dir}/{shareName src optimize "tree"}")
+def share (c : Code) (src : String) (optimize : Nat) : M Unit := do
+  let some dir ← getCacheDir | return
+  if !(← canStore dir) then return
+  if let some b ← encode c false src.utf8ByteSize.toUInt64 (named := false) then store dir (shareName src optimize "tree") b
+
+/-- Something else made of a source, for `version`. -/
+def getShared (src : String) (optimize : Nat) (kind : String) (version : UInt64) : M (Option ByteArray) := do
+  let some dir ← getCacheDir | return none
+  let .ok b ← (IO.FS.readBinFile s!"{dir}/{shareName src optimize kind}").toBaseIO | return none
+  let n := b.size - 16
+  if b.size < 16 || natAt b n (n + 8) false != version.toNat then return none
+  let r := b.extract 0 n
+  return if natAt b (n + 8) (n + 16) false != (hash r).toNat then none else some r
+def putShared (src : String) (optimize : Nat) (kind : String) (version : UInt64) (b : ByteArray) : M Unit := do
+  let some dir ← getCacheDir | return
+  store dir (shareName src optimize kind) (VM.putNat (hash b).toNat 8 false (VM.putNat version.toNat 8 false b))
 
 /-- Name for the tree of a source file: the next version of the source takes its place. -/
 def nameOf (file : String) (optimize : Nat) : String := s!"{(mixHash (hash file) (hash (optimize + 100))).toNat}"

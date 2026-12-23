@@ -334,6 +334,9 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
     | none => do
       if isCode (g 0 .none) then typeError "compile() arg 1 must be a string, bytes or AST object"
       let s ← srcText (g 0 .none) "compile" file
+      -- as `importlib` and `py_compile` call it
+      if m == .exec && fl == 0 && !o.annotations && !o.barry && file.startsWith "/" && file.endsWith ".py" then if (g 0 .none).prim matches .bytes _ then
+        return (← sharedCode s file level).self
       let s := if m == .eval then (s.dropWhile fun c => c == ' ' || c == '\t').toString else s
       pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry (onlyAst && fl &&& 0x1000 != 0) version, s, false)
   if onlyAst then return ← (← astHook.get) tree m

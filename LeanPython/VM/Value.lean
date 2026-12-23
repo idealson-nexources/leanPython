@@ -906,6 +906,33 @@ opaque slotIntPrim (c : @& U) (i : @& Nat) (n : @& Int) : BaseIO Bool
 /-- Change what `slotGet` reads. -/
 @[noinline] def slotSet (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit := slotSetPrim c i v
 
+example : (Value.func (Classical.choice inferInstance)).ctorIdx = 22 := rfl
+example : (Value.bi "" 0 (Classical.choice inferInstance)).ctorIdx = 23 := rfl
+example : (Value.mview (Classical.choice inferInstance)).ctorIdx = 17 := rfl
+example : (Value.bool true).ctorIdx = 3 := rfl
+
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); lean_object* cl_ = !lean_is_scalar(o_) && lean_ptr_tag(o_) == 21 ? lean_ctor_get(o_, 0) : lean_box(0); \
+  if (!lean_is_scalar(cl_) && lean_ptr_tag(cl_) == 20) { lean_object* cd_ = ((lean_ref_object*)lean_ctor_get(cl_, 0))->m_value; uint8_t* f_ = (uint8_t*)(lean_ctor_obj_cptr(cd_) + lean_ctor_num_objs(cd_)); if (!f_[2]) { \
+  lean_object* mro_ = lean_ctor_get(cd_, 3); lean_object* a_ = 0; size_t c_ = lean_array_size(mro_); \
+  for (size_t j_ = 0; j_ < c_ && !a_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; \
+  lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) continue; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); \
+  for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
+    lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
+    if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { a_ = lean_ctor_get(e_, 1); break; } } } \
+  int fn_ = a_ && !lean_is_scalar(a_) && (lean_ptr_tag(a_) == 22 || (lean_ptr_tag(a_) == 23 && (lean_ctor_get(a_, 1) == lean_box(1) || lean_ctor_get(a_, 1) == lean_box(2)))); \
+  if (#4 ? fn_ : (!a_ || lean_is_scalar(a_) || fn_ || lean_ptr_tag(a_) <= 17)) { lean_object* w_ = 0; int ok_ = 1; \
+  if (f_[5]) { lean_object* d_ = ((lean_ref_object*)lean_ctor_get(o_, 1))->m_value; if (!lean_is_scalar(lean_ctor_get(d_, 4))) ok_ = 0; else { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); \
+  for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
+    lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
+    if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { w_ = lean_ctor_get(e_, 1); break; } } } } \
+  if (ok_) { if (#4) { if (!w_) v_ = a_; } else if (w_) v_ = w_; } } } } lean_inc(v_); v_; })"]
+private opaque ownStrPrim (o : @& Value) (h : UInt64) (s : @& String) (method : UInt8) : BaseIO Value
+/-- Attribute `s`, with hash `h`, that an instance has in its own dictionary while its class has none that comes first; `unbound` if it takes
+more than that to find it. -/
+@[noinline] def ownStr (o : @& Value) (h : UInt64) (s : @& String) : BaseIO Value := ownStrPrim o h s 0
+/-- The function in the class of an instance that `s` names, if the instance has nothing by that name; `unbound` for all others. -/
+@[noinline] def methStr (o : @& Value) (h : UInt64) (s : @& String) : BaseIO Value := ownStrPrim o h s 1
+
 @[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint8_t* p_ = (uint8_t*)(lean_ctor_obj_cptr(d_) + lean_ctor_num_objs(d_)); (uint8_t)(p_[2] | (p_[5] << 1) | (p_[3] << 2)); })"]
 private opaque clsKindPrim (c : @& U) : BaseIO UInt8
 /-- 1 if a class has a `__getattribute__` of its own, plus 2 if its instances have a `__dict__`, plus 4 for a `__setattr__`. -/
