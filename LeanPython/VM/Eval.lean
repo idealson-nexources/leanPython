@@ -543,6 +543,7 @@ def unboundLoc {α : Type} (fr : Frame) (i : Nat) (n : String) (p : Nat) : M α 
 instance : Inhabited Flow := ⟨.next⟩
 
 /-- Write the status of a generator in place, also when its state is being read: the first byte after the pointers and the `USize`. -/
+-- writes: a number
 @[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#1)->m_value; lean_ctor_set_uint8(o_, (lean_ctor_num_objs(o_) + 1) * sizeof(void*), #2); lean_box(0); })"]
 private opaque putStatusPrim (r : @& U) (s : UInt8) : BaseIO Unit
 def GenStatus.byte : GenStatus → UInt8 | .created => 0 | .suspended => 1 | .running => 2 | .done => 3

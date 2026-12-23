@@ -140,7 +140,7 @@ What changed since the project was taken over, by subject.
 - The build moved to Lean 4.37.1.
 - CPython 3.12.16's own library replaced the earlier rewrites. It is taken unmodified and embedded in the program.
 - About fifty groups of modules that CPython writes in C are written in Lean: numbers and containers, `io`, `re`, `datetime`, `decimal`, `pickle`, `asyncio`, `json`, `csv`, `struct`, hashes, compression (zlib, bzip2, LZMA), text encodings with the East Asian ones, the Unicode tables, sockets, signals, threads, XML, and more.
-- Reference cycles are collected, and finalizers run where CPython runs them: at once when the last reference goes, before the next instruction is reported to a debugger.
+- Reference cycles are collected, and finalizers run where CPython runs them: at once when the last reference goes, before the next instruction is reported to a debugger. Counts of objects alone decide when a collection comes, so a program is collected at the same points each time that it runs. `gc.callbacks` hears of every collection.
 
 ### Bytecode, tracing and `.pyc` files
 
@@ -180,7 +180,6 @@ What changed since the project was taken over, by subject.
 | **Binary wheels of PyPI** (`sys.implementation.name` = `cpython`) | the ten packages install and work | `multidict` (so `aiohttp`), `protobuf`, `packaging` and others that crashed are corrected in a branch and checked again there; then the 100 most downloaded packages of PyPI, one real use each |
 | **Several interpreters in one process** (`Py_NewInterpreter`, `_xxsubinterpreters`, `_xxinterpchannels`) | runs on a branch; `test_threading` passes whole | correct the failures left in about 210 tests, prove that a program with one interpreter pays nothing |
 | **`tracemalloc`** | designed, begun | record objects by a mark in their header; memory asked by C code is counted exactly. Small integers, constants and temporary objects inside a native function will not be counted, and the documentation will say so |
-| **Same collections at each run** | being built | the collector still looks at the clock to choose its moment, so a finalizer that waits for it may run earlier or later from one run to the next; it will count objects, as CPython does. `gc.callbacks` for automatic collections comes with it |
 
 ### Planned
 
@@ -215,7 +214,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
 - Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string: names are looked up without running Python code.
 - Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method. This will be corrected.
-- The cyclic garbage collector has no generations: every collection finds all the garbage, whatever the generation asked, though it looks again only at what changed. `gc.get_objects(generation=n)` finds nothing in the young ones, the moment of automatic collections is not CPython's, and the number that `gc.collect()` returns counts what the interpreter allocated, which is not always the number of objects CPython would count (functions, tuples).
+- The cyclic garbage collector has no generations: every collection finds all the garbage, whatever the generation asked, though it looks again only at what changed; `gc.callbacks` and `gc.get_stats()` give generation 2 to those that nobody asked for. `gc.get_objects(generation=n)` finds nothing in the young ones. Collections come after 200,000 new objects or more, in proportion to what there is to look at, sooner after `gc.collect()` and `gc.enable()`, or as `gc.set_threshold` says, though less often when there is much to look at; the first of its three numbers alone counts. The number that `gc.collect()` returns counts what the interpreter allocated, which is not always the number of objects CPython would count (functions, tuples).
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
 - The number that C code reads in `ob_refcnt` counts C's references only (`sys.getrefcount` counts all of them): a check in C that relies on it can miss that a second Python name holds an object.

@@ -224,22 +224,22 @@ def doneBit : USize := (1 : USize) <<< 63
   -- an exception that is set stays set
   let old ← getErr
   discard <| syncIn.toBaseIO
-  let n ← collect
+  let n ← collect 2
   syncOut
   if let some e := old then setErr e
   return n.toUSize
 @[export PyGC_Enable] def gcEnable : BaseIO UInt32 := do
   let was ← gcEnabled.get
-  gcEnabled.set true
+  gcSwitch true
   return if was then 1 else 0
 @[export PyGC_Disable] def gcDisable : BaseIO UInt32 := do
   let was ← gcEnabled.get
-  gcEnabled.set false
+  gcSwitch false
   return if was then 1 else 0
 @[export PyGC_IsEnabled] def gcIsEnabled : BaseIO UInt32 := return if ← gcEnabled.get then 1 else 0
 @[export PyUnstable_GC_VisitObjects] def gcVisitObjects (f arg : USize) : BaseIO Unit := do
   let was ← gcEnabled.get
-  gcEnabled.set false
+  gcSwitch false
   let mut p ← peek (nextAt gcHead)
   while p != 0 do
     incRef p
@@ -247,7 +247,7 @@ def doneBit : USize := (1 : USize) <<< 63
     let n ← peek (nextAt p)
     decRef p
     if r.toUInt32 == 0 then
-      gcEnabled.set was
+      gcSwitch was
       return
     p := n
   -- those of Lean, which the collector knows without a chain
@@ -260,7 +260,7 @@ def doneBit : USize := (1 : USize) <<< 63
       let r ← callRaw f q arg
       decRef q
       if r.toUInt32 == 0 then break
-  gcEnabled.set was
+  gcSwitch was
 
 /-- `PyObject_CallFinalizer`: once for each object that the collector knows. -/
 @[export PyObject_CallFinalizer] def callFinalizer (p : USize) : BaseIO Unit := do

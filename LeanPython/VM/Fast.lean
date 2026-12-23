@@ -38,12 +38,14 @@ def repBytes (b : ByteArray) (n : Int) : ByteArray := if n ≤ 0 || b.size == 0 
 /-- `n` bytes `x`. -/
 def repByte (n : Nat) (x : UInt8) : ByteArray := repU ⟨#[x]⟩ n.toUSize
 
+-- writes: an array that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ lean_object* a_ = lean_ensure_exclusive_array(#2); size_t i_ = #3, n_ = lean_array_size(a_) - 1; lean_object** p_ = lean_array_cptr(a_); lean_object* v_ = p_[i_]; \
   __builtin_memmove(p_ + i_, p_ + i_ + 1, (n_ - i_) * sizeof(void*)); lean_to_array(a_)->m_size = n_; lean_dec(v_); a_; })"]
 private opaque erasePrim {α : Type} (a : Array α) (i : USize) : Array α
 @[noinline] private def eraseU {α : Type} (a : Array α) (i : USize) : Array α := erasePrim a i
 /-- `Array.eraseIdxIfInBounds`, which exchanges elements one by one, in one move. -/
 def arrErase {α : Type} (a : Array α) (i : Nat) : Array α := if i < a.size then eraseU a i.toUSize else a
+-- writes: an array that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ size_t i_ = #3, n_ = lean_array_size(#2); lean_object* v_ = #4; lean_object* a_ = lean_array_push(#2, v_); lean_object** p_ = lean_array_cptr(a_); \
   __builtin_memmove(p_ + i_ + 1, p_ + i_, (n_ - i_) * sizeof(void*)); p_[i_] = v_; a_; })"]
 private opaque insertPrim {α : Type} (a : Array α) (i : USize) (v : α) : Array α
@@ -51,6 +53,7 @@ private opaque insertPrim {α : Type} (a : Array α) (i : USize) (v : α) : Arra
 /-- `Array.insertIdxIfInBounds` in one move. -/
 def arrInsert {α : Type} (a : Array α) (i : Nat) (v : α) : Array α := if i ≤ a.size then insertU a i.toUSize v else a
 
+-- writes: an array that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ lean_object* a_ = #2; size_t i_ = #3, j_ = #4; lean_object* x_ = (lean_object*)#5; size_t m_ = lean_array_size(x_), n_ = lean_array_size(a_), t_ = n_ - (j_ - i_) + m_; \
   if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < t_) { lean_object* r_ = lean_alloc_array(t_, t_ > n_ ? t_ + t_ / 4 + 4 : t_); lean_object** p_ = lean_array_cptr(a_); lean_object** q_ = lean_array_cptr(r_); \
     if (lean_is_exclusive(a_)) { __builtin_memcpy(q_, p_, i_ * sizeof(void*)); __builtin_memcpy(q_ + i_ + m_, p_ + j_, (n_ - j_) * sizeof(void*)); for (size_t k_ = i_; k_ < j_; k_++) lean_dec(p_[k_]); lean_to_array(a_)->m_size = 0; } \
@@ -64,6 +67,7 @@ private opaque splicePrim {α : Type} (a : Array α) (i j : USize) (xs : @& Arra
 def arrSplice {α : Type} (a : Array α) (i j : Nat) (xs : Array α) : Array α :=
   if i ≤ j && j ≤ a.size then spliceU a i.toUSize j.toUSize xs else a
 
+-- writes: an array that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ lean_object* a_ = #1; size_t i_ = #2, j_ = #3; lean_object* x_ = (lean_object*)#4; size_t m_ = lean_sarray_size(x_), n_ = lean_sarray_size(a_), t_ = n_ - (j_ - i_) + m_; uint8_t* p_ = lean_sarray_cptr(a_); \
   if (!lean_is_exclusive(a_) || lean_sarray_capacity(a_) < t_) { lean_object* r_ = lean_alloc_sarray(1, t_, t_ > n_ ? t_ + t_ / 4 + 16 : t_); uint8_t* q_ = lean_sarray_cptr(r_); \
     __builtin_memcpy(q_, p_, i_); __builtin_memcpy(q_ + i_, lean_sarray_cptr(x_), m_); __builtin_memcpy(q_ + i_ + m_, p_ + j_, n_ - j_); lean_dec(a_); a_ = r_; } \

@@ -629,32 +629,31 @@ def initSmall : BaseIO Unit := do
   let frozen ← mkCell ({} : Std.HashSet Nat)
   let thr ← mkCell (Value.tuple #[.int 700, .int 10, .int 10])
   defMod "gc" do
+    let cbs ← mkList #[]
+    gcHeard.set do match ← (toArr cbs : M _).toBaseIO with | .ok fs => return !fs.isEmpty | _ => return false
+    gcTell.set fun start g n => do
+      if !start then
+        -- every collection is a full one, whatever was asked for
+        gcSince.modify fun (b, c) => if g == 0 then (b + 1, c) else if g == 1 then (0, c + 1) else (0, 0)
+        gcAsked.modify fun s => s.set! g (let (k, m) := s[g]!; (k + 1, m + n))
+      let .ok fs ← (toArr cbs : M _).toBaseIO | return
+      if fs.isEmpty then return
+      let info ← mkU (Dict.ofStrs [("generation", .int g), ("collected", .int n), ("uncollectable", .int 0)])
+      for f in fs do
+        if let .error e ← (call f #[.str (if start then "start" else "stop"), .dict info] : M _).toBaseIO then (← unraisableHook.get) e "Exception ignored in: " f
     let f (n sig : String) (g : Array Value → M Value) := fnS "gc" n sig g
     return [("DEBUG_STATS", .int 1), ("DEBUG_COLLECTABLE", .int 2), ("DEBUG_UNCOLLECTABLE", .int 4), ("DEBUG_SAVEALL", .int 32), ("DEBUG_LEAK", .int 38),
-      ("garbage", ← mkList #[]), ("callbacks", ← mkList #[]),
+      ("garbage", ← mkList #[]), ("callbacks", cbs),
       ← f "enable" "" fun _ => do
-        -- what was made while it was off is looked at soon
-        if !(← gcEnabled.get) then
-          let n := min 2000 ((← gcEvery.get).getD 2000)
-          gcStep.set n
-          Gc.tick n.toUSize
-        gcEnabled.set true
-        return .none, ← f "disable" "" fun _ => do gcEnabled.set false; return .none,
+        gcSwitch true
+        return .none, ← f "disable" "" fun _ => do gcSwitch false; return .none,
       ← f "isenabled" "" fun _ => return .bool (← gcEnabled.get),
       ← f "collect" "generation=" fun a => do
         let g ← optInt a[0]! 2
         if g < 0 || g > 2 then valueError "invalid generation"
         runPending
-        let info (n : Int) : BaseIO Value := return .dict (← mkU (Dict.ofStrs [("generation", .int g), ("collected", .int n), ("uncollectable", .int 0)]))
-        let cbs ← toArr ((← tryAttr (← importModule "gc") "callbacks").getD (.tuple #[]))
-        for f in cbs do
-          try discard <| call f #[.str "start", ← info 0] catch e => (← unraisableHook.get) e "Exception ignored in: " f
-        let n ← collect
-        -- every collection is a full one, whatever was asked for
-        gcSince.modify fun (b, c) => if g == 0 then (b + 1, c) else if g == 1 then (0, c + 1) else (0, 0)
-        gcAsked.modify fun s => s.set! g.toNat (let (k, m) := s[g.toNat]!; (k + 1, m + n))
-        for f in cbs do
-          try discard <| call f #[.str "stop", ← info n] catch e => (← unraisableHook.get) e "Exception ignored in: " f
+        let n ← collect g.toNat
+        gcSoon
         return .int n,
       ← f "set_debug" "flags, /" fun a => do
         let n ← cInt a[0]!
@@ -678,16 +677,17 @@ def initSmall : BaseIO Unit := do
         let .tuple o ← thr.get | return .none
         thr.set (.tuple #[a[0]?.getD o[0]!, a[1]?.getD o[1]!, a[2]?.getD o[2]!])
         let n ← index (a[0]?.getD (.int 0))
-        gcEvery.set (some (if n ≤ 0 then 1000000000 else n.toNat))
-        gcStep.set (if n ≤ 0 then 1000000000 else n.toNat)
-        Gc.tick (if n ≤ 0 then 1000000000 else n.toNat).toUSize
+        let n := if n ≤ 0 then gcNever else min n.toNat gcNever
+        -- 700 stands for what happens when nothing was asked for
+        gcEvery.set (if n == 700 then none else some n)
+        Gc.tick (if n == 700 then 200000 else n.toUSize)
         return .none),
       ← f "get_threshold" "" fun _ => thr.get, ← f "get_count" "" fun _ => do
         let (b, c) ← gcSince.get
         return .tuple #[.int (← Gc.made).toNat, .int b, .int c],
       ← f "get_stats" "" fun _ => do
         -- those not asked for count as full ones
-        let (k, m, _) ← gcStats.get
+        let (k, m) ← gcStats.get
         let s ← gcAsked.get
         mkList (← (Array.range 3).mapM fun i => do
           let (a, b) := if i == 2 then (k - s[0]!.1 - s[1]!.1, m - s[0]!.2 - s[1]!.2) else s[i]!

@@ -14,6 +14,7 @@ namespace LeanPython.VM
 
 /-- Packed position of the running statement or call (see `packPos`). -/
 initialize curPos : Cell Nat ← mkCell 0
+-- writes: a number
 @[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; lean_object* o_ = r_->m_value; lean_object* p_ = (lean_object*)#2; if (o_ != p_) { lean_inc(p_); r_->m_value = p_; lean_dec(o_); } lean_box(0); })"]
 opaque setPosPrim (c : @& U) (p : @& Nat) : BaseIO Unit
 /-- `curPos.set p`, in the evaluator. -/
@@ -1023,12 +1024,37 @@ def weakList (key : USize) (own := false) : BaseIO (Array U) := do
 
 /-- Whether cycles are looked for without being asked. -/
 initialize gcEnabled : Cell Bool ← mkCell true
-/-- Collections made, cells freed by them, time of the end of the last one (ms). -/
-initialize gcStats : Cell (Nat × Nat × Nat) ← mkCell (0, 0, 0)
-/-- Objects created between two collections, when the program chose it. -/
+/-- Collections made, cells freed by them. -/
+initialize gcStats : Cell (Nat × Nat) ← mkCell (0, 0)
+/-- Told of the start and of the stop of a collection, with its generation and what it freed (`gc.callbacks`). -/
+initialize gcTell : Cell (Bool → Nat → Nat → BaseIO Unit) ← mkCell fun _ _ _ => pure ()
+/-- Is somebody listening? -/
+initialize gcHeard : Cell (BaseIO Bool) ← mkCell (return false)
+/-- Objects created between two collections, when the program chose it; `gcNever` if it wants none. -/
 initialize gcEvery : Cell (Option Nat) ← mkCell none
 /-- Objects created between the last two collections. -/
 initialize gcStep : Cell Nat ← mkCell 200000
+def gcNever : Nat := 1 <<< 62
+/-- How many objects are to be created before the next collection, when `made` were before this one, which freed `freed`. Counts alone decide, no
+clock, so that a program is collected at the same points each time that it runs. Every collection is a full one: there are four objects created for
+one gone through, up to twenty as long as few of them turn out to be garbage; or one, when the program asked for collections often. What was
+gone through is rounded up to a power of two, for it changes a little with what was found in caches. -/
+def pace (made freed : Nat) : BaseIO Nat := do
+  let work ← Gc.work.modifyGet fun w => (w, 0)
+  let w := if work ≤ 1 then 1 else 1 <<< (Nat.log2 (work - 1) + 1)
+  if let some n := ← gcEvery.get then return max n (if n < 700 then w else 4 * w)
+  let last ← gcStep.get
+  let more := if 2 * made < last then last else if 8 * freed < made then 2 * last else 0
+  return max 200000 (min 100000000 (max (4 * w) (min more (20 * w))))
+/-- The next collection comes soon, later if there is much to look at: after `gc.enable`, for what was created while it was off, and after
+`gc.collect`, for a program that asks for collections may wait for what the next one does. -/
+def gcSoon : BaseIO Unit := do
+  let n := (← gcEvery.get).getD 0
+  if n < gcNever then Gc.tick (max 2000 ((← gcStep.get) / 100)).toUSize
+/-- `gc.enable` and `gc.disable`. -/
+def gcSwitch (on : Bool) : BaseIO Unit := do
+  if on && !(← gcEnabled.get) then gcSoon
+  gcEnabled.set on
 /-- `LEANPYTHON_GCCHECK`: each collection is compared with one that relies on nothing. -/
 initialize gcCheck : Bool ← return (← IO.getEnv "LEANPYTHON_GCCHECK").isSome
 initialize collecting : Cell Bool ← mkCell false
@@ -1085,18 +1111,8 @@ partial def runPending : BaseIO Unit := do
   if ← Gc.due.get then
     Gc.due.set false
     if ← gcEnabled.get then
-      let t ← IO.monoMsNow
-      let last := (← gcStats.get).2.2
-      discard <| collect
-      -- every collection is a full one: at most a twentieth of the time goes to them, or half of it
-      -- when the program chose how often they come
-      let took := (← IO.monoMsNow) - t
-      let spent := max 1 (t - last)
-      let (least, share) := match ← gcEvery.get with | some n => (n, 1) | none => (200000, 20)
-      let step := max least (min 100000000 ((← gcStep.get) * (share * took) / spent))
-      gcStep.set step
-      Gc.tick step.toUSize
-    else Gc.tick 200000
+      -- one that is going on sets the count when it ends, except while `gc.callbacks` are told of it
+      if ← collecting.get then Gc.tick (← gcStep.get).toUSize else discard <| collect 2
   -- the end of one may be that of others
   repeat
     let refs ← deadRefs.get
@@ -1147,16 +1163,20 @@ partial def runPending : BaseIO Unit := do
   runPending
 
 /-- Free the objects that only refer to each other; returns the number of cells found. -/
-partial def collect : BaseIO Nat := do
+partial def collect (gen : Nat) : BaseIO Nat := do
   if ← collecting.get then return 0
   collecting.set true
+  (← gcTell.get) true gen 0
+  let made := (← Gc.made).toNat
   let own ← Gc.ownerClass
   let weak : BaseIO (Array USize) := return (← weakTab.get).fold (fun a _ ws => ws.foldl (fun a w => a.push w.raw) a) #[]
   let done (n : Nat) : BaseIO Nat := do
-    let t ← IO.monoMsNow
-    gcStats.modify fun (k, m, _) => (k + 1, m + n, t)
+    gcStats.modify fun (k, m) => (k + 1, m + n)
     Gc.anchor own sysD
-    Gc.tick (← gcStep.get).toUSize
+    let step ← pace made n
+    gcStep.set step
+    Gc.tick step.toUSize
+    (← gcTell.get) false gen n
     collecting.set false
     return n
   let mut refs := #[]

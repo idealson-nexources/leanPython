@@ -15,6 +15,16 @@ marked ones are read again, and what they do not lead to any more loses its anch
 through it (`loosen`). The search is about the other cells, and what an anchored one refers to counts as held
 from elsewhere: a mistake here can only keep something too long.
 
+So whoever makes a cell refer to something else must mark it. These write into Lean objects without `Cell.set`:
+- they mark the cell themselves: `parkPrim` (state of a generator, `Eval.lean`);
+- they set `classMoved`, after which all anchors are forgotten: `setClsPrim`, `becomePrim` (class of an instance, of a module);
+- they write where nothing is anchored: `slotSetPrim` (slots of frames, variables of closures), `disarmPrim` (guards), `Found.clear` (garbage);
+- they write into an array or a dict that `Cell.modify` took out of its cell and puts back: `setAtPrim`, `padPrim`, `restPrim` and those of `Fast.lean`;
+- they write numbers: `iterStepPrim`, `putStatusPrim`, `slotIntPrim`, `setPosPrim`.
+C code never writes into a cell: what it changed in its copy of a list or a dict is put back by `Cell.set`. `tests/writes.py` finds a piece of C
+that writes into a Lean object and does neither mark it nor say why (`-- writes: …`). `LEANPYTHON_GCCHECK=1` compares each collection with one that
+relies on none of this.
+
 Everything here reads raw memory, laid out as in `lean/lean.h`.
 -/
 import LeanPython.VM.Value
@@ -29,6 +39,8 @@ namespace LeanPython.VM.Gc
 @[extern c inline "(*(uint32_t*)#1)"] private opaque rd32 (a : USize) : BaseIO UInt32
 @[extern c inline "({ *(uint32_t*)#1 = #2; lean_box(0); })"] private opaque wr32 (a : USize) (v : UInt32) : BaseIO Unit
 @[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)calloc(#1, 1); })"] private opaque callocPrim (n : USize) : BaseIO USize
+-- for what is written before it is read
+@[extern c inline "({ extern void* malloc(size_t); (size_t)malloc(#1); })"] private opaque mallocPrim (n : USize) : BaseIO USize
 @[extern c inline "({ extern void free(void*); free((void*)#1); lean_box(0); })"] private opaque freePrim (a : USize) : BaseIO Unit
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque decPrim (a : USize) : BaseIO Unit
 @[extern c inline "((size_t)#1)"] private opaque addrOf (g : @& Guard) : BaseIO USize
@@ -39,11 +51,14 @@ private def anchorBit : USize := 0x8000000000000
 private def writtenBit : USize := 0x10000000000000
 private def anchorBits : USize := anchorBit ||| writtenBit
 
+/-- Words in big blocks (arrays, texts) met by the last search. -/
+initialize bigWords : Cell USize ← mkCell 0
 /-- Called for each area of the heap, whose blocks have one size; `arg` points to: room for cells, blocks met, cells met, cells, then
 the number of anchored cells, and these.
 A free block begins with the address of another one, never with what a cell begins with. -/
 @[export lp_gc_block] private partial def block (_ area _b size arg : USize) : BaseIO Bool := do
   wr (arg + 8) ((← rd (arg + 8)) + (← rd (area + 24)))
+  if size > 4096 then bigWords.set ((← bigWords.get) + size / 8 * (← rd (area + 24)))
   if size == 16 then
     let start ← rd area
     let room ← rd arg
@@ -220,6 +235,7 @@ private partial def visit (room : USize) : BaseIO USize := do
   let cells ← callocPrim (32 + 16 * room)
   if cells == 0 then return 0
   wr cells room
+  bigWords.set 0
   discard <| visitPrim cells
   let n := (← rd (cells + 16)) + (← rd (cells + 24 + 8 * room))
   if n ≤ room then return cells
@@ -244,6 +260,9 @@ initialize table : Cell (USize × USize) ← mkCell (0, 0)
 /-- Cells that the last search was about, and that the first one after the last `anchor` was. -/
 initialize seen : Cell Nat ← mkCell 0
 initialize base : Cell Nat ← mkCell 0
+/-- What was gone through since this was last set to 0, in cells: an anchored one counts for a sixteenth, as do four words of a big block (a list may
+have millions of them). It tells what a collection costs without a clock, and so does not differ from one run to the next. -/
+initialize work : Cell Nat ← mkCell 0
 
 /-- What leads nowhere (strings, big numbers, arrays of plain numbers) or is not to be marked. -/
 @[inline] private def isLeaf (h : USize) : Bool := h >>> 56 - 248 ≤ 2 || h >>> 32 == strHead
@@ -305,9 +324,14 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
     let all ← unanchored cells
     dropAnchors cells
     return all
+  let rec anyWritten (i stop : USize) : BaseIO Bool := do
+    if i < stop then
+      if (← rd (← rd i)) &&& writtenBit != 0 then return true else anyWritten (i + 8) stop
+    else return false
+  if !(← anyWritten (a + 8) (a + 8 + 8 * num.toUSize)) then return n
   let mut written : Std.HashMap USize (Std.HashSet USize) := {}
   let total := 2 * (← rd (cells + 8)) + 1024
-  let log ← callocPrim (8 * total + 8)
+  let log ← mallocPrim (8 * total + 8)
   if log == 0 then return n
   for i in [0:num] do
     let c ← rd (a + 8 + 8 * i.toUSize)
@@ -376,8 +400,8 @@ written by `Cell.set`; and so what only they lead to. An array is one of these u
   dropAnchors cells
   classMoved.set false
   let total := 2 * (← rd (cells + 8)) + 1024
-  let log ← callocPrim (8 * total + 8)
-  let t ← callocPrim (16 * room)
+  let log ← mallocPrim (8 * total + 8)
+  let t ← mallocPrim (16 * room)
   if log == 0 || t == 0 then
     freePrim cells; freePrim log; freePrim t
     return
@@ -408,6 +432,7 @@ written by `Cell.set`; and so what only they lead to. An array is one of these u
   let n ← count.get
   table.set (t, n)
   base.set (room.toNat - n.toNat)
+  work.modify (· + room.toNat)
   freePrim cells
   freePrim log
 
@@ -432,11 +457,13 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
   if cells == 0 then return none
   let numCells ← if all then unanchored cells else loosen own cells
   seen.set numCells.toNat
+  let light := (← rd (← anchoredOf cells)) + (← bigWords.get) / 4
+  work.modify (· + numCells.toNat + light.toNat / 16)
   let blocks ← rd (cells + 8)
   -- objects of other threads may be met too: they are left out when there is no room, and so are alive
   let total := 2 * blocks + 1024
-  let objs ← callocPrim (8 * total + 8)
-  let contents ← callocPrim (8 * numCells + 8)
+  let objs ← mallocPrim (8 * total + 8)
+  let contents ← mallocPrim (8 * numCells + 8)
   -- the number of objects is kept after them
   let count := objs + 8 * total
   let cell (i : USize) : USize := cells + 24 + 8 * i
@@ -467,7 +494,7 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
     let h ← rd w
     if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) - 1).toUInt32
   -- what is held from elsewhere, then all it leads to; the counts are restored on the way
-  let stack ← callocPrim (8 * (num + numNodes) + 16)
+  let stack ← mallocPrim (8 * (num + numNodes) + 16)
   let rec roots (i n : USize) : BaseIO USize := do
     if i < num then
       let o ← rd (objs + 8 * i)
@@ -610,7 +637,7 @@ where
 initialize due : Cell Bool ← mkCell false
 @[export lp_gc_due] private def setDue : BaseIO Unit := do due.set true; attention.set true
 /-- Count one more object that may belong to a cycle; also sets how many remain before a collection when `n` is not 0. The biggest `n`
-asks how many were counted since. -/
+asks how many were counted since, also when that went on after the time to collect. -/
 @[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_) left_ = all_ = n_; else if (--left_ == 0) lp_gc_due(); n_; })"]
 private opaque tickPrim (n : USize) : BaseIO USize
 @[noinline] private def tickAny (n : USize) : BaseIO USize := tickPrim n

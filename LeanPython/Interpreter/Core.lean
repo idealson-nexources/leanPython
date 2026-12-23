@@ -138,7 +138,8 @@ def finish : M Bool := do
     sweep
     pending
     -- finalizers of the cycles that nothing reaches any more
-    if ← anyDel.get then discard <| collect
+    let heard ← if ← gcEnabled.get then (← gcHeard.get) else do gcTell.set fun _ _ _ => pure (); pure false
+    if heard || (← anyDel.get) then discard <| collect 2
     for priv in [true, false] do
       for (k, _) in (← rdDict d).items do
         if let .str k := k then

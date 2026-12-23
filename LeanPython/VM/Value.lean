@@ -33,6 +33,7 @@ private opaque cellGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 private opaque cellRead {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 @[extern c inline "({ extern lean_object* lp_lent_out(size_t); if (__builtin_expect(((lean_object*)#2)->m_other & 10, 0)) { lean_object* m_ = (lean_object*)#2; if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]
 private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
+-- writes: `Cell.set` puts something back
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); if (__builtin_expect(((lean_object*)#3)->m_other & 1, 0)) lp_lent_in((size_t)#3); lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
 private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 
@@ -120,6 +121,7 @@ private opaque guardPrim (k : USize) : BaseIO Guard
 private opaque ownerPrim (o : U) : BaseIO Guard
 @[noinline] def mkOwner (o : U) : BaseIO Guard := ownerPrim o
 /-- Release the contents of an owner without reporting them. -/
+-- writes: no cell is anchored through a guard
 @[extern c inline "({ lean_object* d_ = (lean_object*)lean_to_external(#1)->m_data; lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); lean_box(0); })"]
 private opaque disarmPrim (g : @& Guard) : BaseIO Unit
 /-- The guard at an address known to be alive. -/
@@ -604,6 +606,7 @@ def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
     ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1, sl, fw, g⟩
 
 /-- Store the value in place if nothing else refers to the dict, its entries and this one; tells if it did. -/
+-- writes: a dict that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* es_ = lean_ctor_get(d_, 0); uint8_t r_ = 0; if (lean_is_exclusive(d_) && lean_is_exclusive(es_)) { lean_object* e_ = lean_array_get_core(es_, #2); \
   if (lean_is_exclusive(e_)) { lean_object* o_ = lean_ctor_get(e_, 1); lean_inc(#3); lean_ctor_set(e_, 1, #3); lean_dec(o_); r_ = 1; } } r_; })"]
 private opaque setAtPrim (d : @& Dict) (i : USize) (v : @& Value) : Bool
@@ -797,11 +800,13 @@ initialize classMoved : Cell Bool ← mkCell false
 
 -- Assignment to `__class__` changes the object seen through every reference, so the class is
 -- replaced inside the shared constructor object.
+-- writes: `setObjClass` sets `classMoved`
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_object* c_ = #2; if (!lean_is_st(o_)) lean_mark_mt(c_); lean_object* old_ = lean_ctor_get(o_, 0); lean_ctor_set(o_, 0, c_); lean_dec(old_); lean_box(0); })"]
 private opaque setClsPrim (v : @& Value) (c : Value) : BaseIO Unit
 -- A copy of a one-field constructor with room for three.
 @[extern c inline "({ lean_object* m_ = #1; lean_object* o_ = lean_alloc_ctor_memory(sizeof(lean_ctor_object) + 3 * sizeof(void*)); lean_set_st_header(o_, lean_ptr_tag(m_), 1); lean_object* r_ = lean_ctor_get(m_, 0); lean_inc(r_); lean_ctor_set(o_, 0, r_); lean_dec(m_); o_; })"]
 private opaque roomyPrim (v : Value) : BaseIO Value
+-- writes: `classMoved` is set
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_object* c_ = #3; uint8_t ok_ = lean_small_object_size(o_) >= sizeof(lean_ctor_object) + 3 * sizeof(void*); if (ok_) { if (!lean_is_st(o_)) lean_mark_mt(c_); lean_object* r_ = lean_ctor_get(o_, 0); o_->m_other = 3; o_->m_tag = lean_ptr_tag((lean_object*)#2); lean_ctor_set(o_, 1, r_); lean_ctor_set(o_, 0, c_); lean_ctor_set(o_, 2, #4); } else lean_dec(c_); ok_; })"]
 private opaque becomePrim (v like : @& Value) (c p : Value) : BaseIO Bool
 
@@ -950,8 +955,10 @@ opaque slotGetPrim (c : @& U) (i : @& Nat) : BaseIO Value
 /-- Element of an `Array Value`; for a closure cell, what it holds. -/
 @[noinline] def slotGet (c : @& U) (i : @& Nat) : BaseIO Value := slotGetPrim c i
 
+-- writes: the slots of frames and the variables of closures are never anchored
 @[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } if (!lean_is_scalar(v_)) { if (lean_is_exclusive(v_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) lean_free_object(v_); else lean_dec_ref(v_); } lean_box(0); })"]
 private opaque slotSetPrim (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit
+-- writes: a number
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* n_ = #3; uint8_t r_ = 0; if (i_ < lean_array_size(a_) && lean_is_scalar(n_)) { lean_object* v_ = lean_array_get_core(a_, i_); \
   if (!lean_is_scalar(v_) && lean_is_exclusive(v_) && lean_is_exclusive(a_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) { lean_ctor_set(v_, 0, n_); r_ = 1; } } r_; })"]
 opaque slotIntPrim (c : @& U) (i : @& Nat) (n : @& Int) : BaseIO Bool
@@ -990,11 +997,13 @@ private opaque clsKindPrim (c : @& U) : BaseIO UInt8
 /-- 1 if a class has a `__getattribute__` of its own, plus 2 if its instances have a `__dict__`, plus 4 for a `__setattr__`. -/
 @[noinline] def clsKind (c : @& U) : BaseIO UInt8 := clsKindPrim c
 
+-- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_unbox(#2), s_ = lean_array_size(a_); if (s_ < n_) { if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < n_) { lean_object* r_ = lean_mk_empty_array_with_capacity(#2); size_t k_ = 0; if (lean_is_exclusive(a_)) { for (; k_ < s_; k_++) lean_to_array(r_)->m_data[k_] = lean_to_array(a_)->m_data[k_]; lean_to_array(a_)->m_size = 0; } else for (; k_ < s_; k_++) { lean_object* e_ = lean_array_get_core(a_, k_); lean_inc(e_); lean_to_array(r_)->m_data[k_] = e_; } lean_dec(a_); a_ = r_; } for (size_t k_ = s_; k_ < n_; k_++) lean_to_array(a_)->m_data[k_] = lean_box(0); lean_to_array(a_)->m_size = n_; } a_; })"]
 private opaque padPrim (a : Array Value) (n : @& Nat) : Array Value
 /-- `a` extended to `n` elements with `unbound`. -/
 @[noinline] def padArr (a : Array Value) (n : @& Nat) : Array Value := padPrim a n
 
+-- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_array_size(a_); if (n_ > 0) { lean_object** p_ = lean_array_cptr(a_); \
   if (lean_is_exclusive(a_)) { lean_object* x_ = p_[0]; __builtin_memmove(p_, p_ + 1, (n_ - 1) * sizeof(void*)); lean_to_array(a_)->m_size = n_ - 1; lean_dec(x_); } \
   else { lean_object* b_ = lean_alloc_array(n_ - 1, n_ + 2); for (size_t i_ = 1; i_ < n_; i_++) { lean_inc(p_[i_]); lean_array_cptr(b_)[i_ - 1] = p_[i_]; } lean_dec_ref(a_); a_ = b_; } } a_; })"]
