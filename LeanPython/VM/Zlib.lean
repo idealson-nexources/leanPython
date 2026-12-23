@@ -379,62 +379,61 @@ structure Def where
   finished : Bool := false
   deriving Inhabited
 
-partial def matchLen (s : ByteArray) (a b n : Nat) : Nat :=
-  if n < 258 && b + n < s.size && s.get! (a + n) == s.get! (b + n) then matchLen s a b (n + 1) else n
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t e_ = lean_sarray_size(#1) - #3, n_ = 0; if (e_ > 258) e_ = 258; \
+  for (; n_ + 8 <= e_; n_ += 8) { uint64_t a_, b_; __builtin_memcpy(&a_, p_ + #2 + n_, 8); __builtin_memcpy(&b_, p_ + #3 + n_, 8); if (a_ != b_) break; } \
+  while (n_ < e_ && p_[#2 + n_] == p_[#3 + n_]) n_++; n_; })"]
+private opaque matchLenPrim (s : @& ByteArray) (a b : USize) : USize
+/-- How many bytes from `a` and from `b` are the same, 258 at most; `a < b ≤ s.size`. -/
+@[noinline] def matchLen (s : @& ByteArray) (a b : Nat) : Nat := (matchLenPrim s a.toUSize b.toUSize).toNat
+
+/-- The longest match for the text at `i` among the places in the chain that begins with `c`, as `len * 65536 + distance`. -/
+partial def longest (s : ByteArray) (prev : Array Nat) (window i c k best dist : Nat) : Nat :=
+  if c == 0 || k == 0 || i - (c - 1) > window then best * 65536 + dist else
+  let q := c - 1
+  if best < 3 || (i + best < s.size && s.get! (q + best) == s.get! (i + best)) then
+    let l := matchLen s q i
+    if l > best then
+      if l ≥ 258 then l * 65536 + (i - q) else longest s prev window i prev[q]! (k - 1) l (i - q)
+    else longest s prev window i prev[q]! (k - 1) best dist
+  else longest s prev window i prev[q]! (k - 1) best dist
+
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1) + #2; (size_t)((p_[0] << 10 ^ p_[1] << 5 ^ p_[2]) & 32767); })"]
+private opaque hash3 (s : @& ByteArray) (i : USize) : USize
+/-- Remember the places from `i` to `stop`, which begin no token. -/
+partial def pass (s : ByteArray) (head prev : Array Nat) (i stop : Nat) : Array Nat × Array Nat :=
+  if i ≥ stop then (head, prev) else
+  let h := (hash3 s i.toUSize).toNat
+  let c := head[h]!
+  pass s (head.set! h (i + 1)) (prev.set! i c) (i + 1) stop
+
+/-- `pend`, `pendD`: the match found at `i - 1`; no token begins before `skip`. -/
+partial def tokens (s : ByteArray) (window chain : Nat) (lazy : Bool) (head prev toks : Array Nat) (i pend pendD skip : Nat) : Array Nat :=
+  if i ≥ s.size then if pend > 0 then toks.push (pend * 65536 + pendD) else toks else
+  if i < skip then
+    let (head, prev) := pass s head prev i (min skip (s.size - 2))
+    tokens s window chain lazy head prev toks skip pend pendD skip
+  else if i + 2 < s.size then
+    let h := (hash3 s i.toUSize).toNat
+    let c := head[h]!
+    let m := if chain > 0 then longest s prev window i c chain 0 0 else 0
+    next (head.set! h (i + 1)) (prev.set! i c) m
+  else next head prev 0
+where
+  @[inline] next (head prev : Array Nat) (m : Nat) : Array Nat :=
+    let best := m >>> 16
+    let dist := m &&& 65535
+    let best := if best < 3 || (best == 3 && dist > 4096) then 0 else best
+    if pend > 0 then
+      if best > pend then tokens s window chain lazy head prev (toks.push (s.get! (i - 1)).toNat) (i + 1) best dist skip
+      else tokens s window chain lazy head prev (toks.push (pend * 65536 + pendD)) (i + 1) 0 pendD (i - 1 + pend)
+    else if best > 0 then
+      if lazy && best < 32 then tokens s window chain lazy head prev toks (i + 1) best dist skip
+      else tokens s window chain lazy head prev (toks.push (best * 65536 + dist)) (i + 1) pend pendD (i + best)
+    else tokens s window chain lazy head prev (toks.push (s.get! i).toNat) (i + 1) pend pendD skip
 
 /-- Tokens (`len * 65536 + distance`, or a byte) for the text from `start`. -/
-def lz77 (s : ByteArray) (start window chain : Nat) (lazy : Bool) : Array Nat := Id.run do
-  let mut head : Array Nat := Array.replicate 32768 0
-  let mut prev : Array Nat := Array.replicate s.size 0
-  let hash (i : Nat) : Nat := ((s.get! i).toNat <<< 10 ^^^ (s.get! (i + 1)).toNat <<< 5 ^^^ (s.get! (i + 2)).toNat) &&& 32767
-  let mut toks := Array.mkEmpty (s.size - start)
-  let mut i := start - min start window
-  let mut pend := 0  -- length of the match found at i - 1
-  let mut pendD := 0
-  let mut skip := start  -- no token before this position
-  while i < s.size do
-    let mut best := 0
-    let mut dist := 0
-    if i + 2 < s.size then
-      let h := hash i
-      let mut c := head[h]!
-      if i ≥ skip && chain > 0 then
-        let mut k := chain
-        while c > 0 && k > 0 do
-          let q := c - 1
-          if i - q > window then break
-          if best < 3 || (i + best < s.size && s.get! (q + best) == s.get! (i + best)) then
-            let l := matchLen s q i 0
-            if l > best then
-              best := l
-              dist := i - q
-              if l ≥ 258 then break
-          c := prev[q]!
-          k := k - 1
-      prev := prev.set! i head[h]!
-      head := head.set! h (i + 1)
-    if i ≥ skip then
-      if best < 3 || (best == 3 && dist > 4096) then best := 0
-      if pend > 0 then
-        if best > pend then
-          toks := toks.push (s.get! (i - 1)).toNat
-          pend := best
-          pendD := dist
-        else
-          toks := toks.push (pend * 65536 + pendD)
-          skip := i - 1 + pend
-          pend := 0
-      else if best > 0 then
-        if lazy && best < 32 then
-          pend := best
-          pendD := dist
-        else
-          toks := toks.push (best * 65536 + dist)
-          skip := i + best
-      else toks := toks.push (s.get! i).toNat
-    i := i + 1
-  if pend > 0 then toks := toks.push (pend * 65536 + pendD)
-  return toks
+def lz77 (s : ByteArray) (start window chain : Nat) (lazy : Bool) : Array Nat :=
+  tokens s window chain lazy (Array.replicate 32768 0) (Array.replicate s.size 0) (Array.mkEmpty (s.size - start)) (start - min start window) 0 0 start
 
 def runLens (a : Array Nat) : Array (Nat × Nat × Nat) := Id.run do
   let mut r := #[]

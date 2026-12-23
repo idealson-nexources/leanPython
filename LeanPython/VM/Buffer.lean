@@ -217,8 +217,9 @@ partial def readNat (b : ByteArray) (o n : Nat) (big : Bool := false) : Nat := I
     let mut r : UInt64 := 0
     for i in [0:n] do r := (r <<< 8) ||| (b[if big then o + i else o + n - 1 - i]?.getD 0).toUInt64
     return r.toNat
-  let mut r := 0
-  for i in [0:n] do r := r * 256 + (b[if big then o + i else o + n - 1 - i]?.getD 0).toNat
+  -- eight bytes at a time, the high ones first
+  let mut r := readNat b (if big then o else o + n - n % 8) (n % 8) big
+  for i in [0:n / 8] do r := r <<< 64 ||| readNat b (if big then o + n % 8 + 8 * i else o + n - n % 8 - 8 * (i + 1)) 8 big
   return r
 def readInt (b : ByteArray) (o n : Nat) (big : Bool := false) : Int :=
   let r := readNat b o n big
@@ -238,8 +239,10 @@ partial def writeNat (v n : Nat) (big : Bool := false) : ByteArray := Id.run do
     let hi := writeNat (v >>> (8 * k)) (n - k) big
     return if big then hi ++ lo else lo ++ hi
   let mut out := ByteArray.emptyWithCapacity n
-  for i in [0:n] do out := out.push (v >>> (8 * (if big then n - 1 - i else i))).toUInt8
-  return out
+  let top := writeNat (v >>> (8 * (n - n % 8))) (n % 8) big
+  if big then out := out ++ top
+  for i in [0:n / 8] do out := out ++ writeNat (v >>> (64 * (if big then n / 8 - 1 - i else i))) 8 big
+  return if big then out else out ++ top
 
 def ldexp (f : Float) (n : Int) : Float := if n > 2000 then f.scaleB 2000 else if n < -2200 then f.scaleB (-2200) else f.scaleB n
 def halfToFloat (b : Nat) : Float :=

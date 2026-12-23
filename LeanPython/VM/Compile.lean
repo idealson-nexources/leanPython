@@ -483,7 +483,10 @@ def isConstE : E → Bool | .const _ => true | _ => false
 def constOf : E → Value | .const v => v | _ => .none
 /-- Run `x` without recording the constants it meets. -/
 def quiet {α : Type} (x : CM α) : CM α := do
-  let cs := (← unit).consts
+  -- taken out: a second holder would have them copied at the next change
+  let cs ← (← read).st.modifyGet fun s => match s with
+    | { units := u :: r, .. } => (u.consts, { s with units := { u with consts := #[] } :: r })
+    | s => (#[], s)
   let a ← x
   modUnit ({ · with consts := cs })
   return a

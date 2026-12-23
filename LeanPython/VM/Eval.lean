@@ -1088,7 +1088,7 @@ def augment (op : BinOp) (a b : Value) : M Value := do
   | .mult, .bytearray r => if let some n ← index? b then
       noExports r
       sizeOk ((← (r.ref ByteArray).get).size * n.toNat)
-      (r.ref ByteArray).modify fun a => ⟨repArr a.data n⟩
+      (r.ref ByteArray).modify (repBytes · n)
       return a
   | .bitOr, .dict r => do
     if !(b.prim matches .dict _) then

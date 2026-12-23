@@ -25,4 +25,14 @@ private opaque rawKeyPrim (b : @& ByteArray) : String
 /-- Bytes as a key of a table of strings; it may not be a valid text, and is only to be compared and hashed. -/
 @[noinline] def rawKey (b : @& ByteArray) : String := rawKeyPrim b
 
+@[extern c inline "({ size_t n_ = lean_sarray_size(#1), z_ = n_ * #2; const uint8_t* p_ = lean_sarray_cptr(#1); lean_object* r_ = lean_alloc_sarray(1, z_, z_); uint8_t* o_ = lean_sarray_cptr(r_); \
+  if (n_ == 1) __builtin_memset(o_, p_[0], z_); else if (z_) { size_t d_ = n_; __builtin_memcpy(o_, p_, n_); \
+  while (d_ < z_) { size_t k_ = d_ < z_ - d_ ? d_ : z_ - d_; __builtin_memcpy(o_ + d_, o_, k_); d_ += k_; } } r_; })"]
+private opaque repPrim (b : @& ByteArray) (n : USize) : ByteArray
+@[noinline] private def repU (b : @& ByteArray) (n : USize) : ByteArray := repPrim b n
+/-- `b`, `n` times. -/
+def repBytes (b : ByteArray) (n : Int) : ByteArray := if n ≤ 0 || b.size == 0 then .empty else repU b n.toNat.toUSize
+/-- `n` bytes `x`. -/
+def repByte (n : Nat) (x : UInt8) : ByteArray := repU ⟨#[x]⟩ n.toUSize
+
 end LeanPython.VM

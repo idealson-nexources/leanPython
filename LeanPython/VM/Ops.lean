@@ -357,8 +357,8 @@ where
         | _ => return none
     match ← bytesPlain? a, ← bytesPlain? b, op with
     | some x, some y, .add => wrapB (x ++ y)
-    | some x, none, .mult => if b matches .int _ | .bool _ then wrapB ⟨repArr x.data (intOf b)⟩ else return none
-    | none, some y, .mult => if a matches .int _ | .bool _ then wrapB ⟨repArr y.data (intOf a)⟩ else return none
+    | some x, none, .mult => if b matches .int _ | .bool _ then wrapB (repBytes x (intOf b)) else return none
+    | none, some y, .mult => if a matches .int _ | .bool _ then wrapB (repBytes y (intOf a)) else return none
     | _, _, _ => return none
   wrapB (r : ByteArray) : M (Option Value) := do
     if (a matches .bytearray _) || (b matches .bytearray _ && !(a matches .bytes _)) then

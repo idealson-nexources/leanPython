@@ -224,7 +224,7 @@ def arrayOf (o : USize) : M U := do
   if (← c.get).usize == n then return
   noExports r
   roomFor n
-  c.modify fun b => if n < b.usize then b.extract 0 n.toNat else b ++ ⟨Array.replicate (n.toNat - b.size) 0⟩
+  c.modify fun b => if n < b.usize then b.extract 0 n.toNat else b ++ repByte (n.toNat - b.size) 0
 
 -- ============================================================
 -- tuple

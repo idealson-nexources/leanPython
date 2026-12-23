@@ -156,7 +156,7 @@ def initIOBase : BaseIO Unit := do
   regS rawBaseT "read" "size=, /" fun v a => do
     let n ← sizeArg a[0]!
     if n < 0 then return ← callMeth v "readall" #[]
-    let r ← mkU (⟨Array.replicate n.toNat 0⟩ : ByteArray)
+    let r ← mkU (repByte n.toNat 0 : ByteArray)
     match ← callMeth v "readinto" #[.bytearray r] with
     | .none => return .none
     | k =>
@@ -461,7 +461,7 @@ def bioWrite (c : Cell BIO) (s : BIO) (b : ByteArray) : M Unit := do
   if b.size == 0 then return
   let n := (← (s.data.ref ByteArray).get).size
   if s.pos + b.size > n then noExports s.data
-  if s.pos > n then (s.data.ref ByteArray).modify fun d => d ++ ⟨Array.replicate (s.pos - n) 0⟩
+  if s.pos > n then (s.data.ref ByteArray).modify fun d => d ++ repByte (s.pos - n) 0
   (s.data.ref ByteArray).modify fun d => if s.pos == d.size then d ++ b else b.copySlice 0 d s.pos b.size
   c.modify ({ · with pos := s.pos + b.size })
 
@@ -920,7 +920,7 @@ def rawRead (raw : Value) (n : Nat) : M (Option ByteArray) := do
     let s ← fileOpen raw
     if !s.readable then unsup "File not open for reading"
     return ← fdReadOpt s.fd n
-  let r ← mkU (⟨Array.replicate n 0⟩ : ByteArray)
+  let r ← mkU (repByte n 0)
   match ← callMeth raw "readinto" #[← viewNew (← viewOn (.bytearray r) r)] with
   | .none => return none
   | k =>

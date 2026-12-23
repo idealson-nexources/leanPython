@@ -278,7 +278,7 @@ def needle (v : Value) : M ByteArray := do
 
 def padB (s : ByteArray) (w : Nat) (fill : UInt8) (mode : Char) : ByteArray :=
   let n := w - s.size
-  let rep (k : Nat) : ByteArray := ⟨Array.replicate k fill⟩
+  let rep (k : Nat) : ByteArray := repByte k fill
   match mode with
   | '<' => s ++ rep n
   | '>' => rep n ++ s
@@ -403,7 +403,7 @@ def initBytes : BaseIO Unit := do
     m "zfill" "width, /" fun s a => do
       let n := (← ssize a[0]!).toNat - s.size
       sizeOk n
-      let zeros : ByteArray := ⟨Array.replicate n 48⟩
+      let zeros : ByteArray := repByte n 48
       wrap (if s.size > 0 && (s.get! 0 == 43 || s.get! 0 == 45) then s.extract 0 1 ++ zeros ++ s.extract 1 s.size else zeros ++ s)
     m "removeprefix" "prefix, /" fun s a => do
       let p ← bytesOf a[0]!
@@ -417,7 +417,7 @@ def initBytes : BaseIO Unit := do
       if size > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "result too long"
       sizeOk size
       wrap (s.data.foldl (fun (s, c) ch =>
-        if ch == 9 then let k := if n == 0 then 0 else n - c % n; (s ++ ⟨Array.replicate k 32⟩, c + k)
+        if ch == 9 then let k := if n == 0 then 0 else n - c % n; (s ++ repByte k 32, c + k)
         else (s.push ch, if ch == 10 || ch == 13 then 0 else c + 1)) (ByteArray.empty, 0)).1
     m "decode" "encoding=, errors=" fun s a => do
       let arg (v : Value) (d what : String) : M String := do if v matches .unbound then return d else needStr v s!"decode() argument '{what}' must be str"
