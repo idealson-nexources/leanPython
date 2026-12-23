@@ -487,7 +487,7 @@ def initArray : BaseIO Unit := do
         if (← rdList l).size != n then raise "RuntimeError" "list changed size during iteration"
     catch e => (x.data.ref ByteArray).set old; throw e
     return .none
-  regS arrayT "tobytes" "" fun v _ => do return .bytes (← (← arr v).bytes)
+  regS arrayT "tobytes" "" fun v _ => do let b ← (← arr v).bytes; return .bytes (b.extract 0 b.size)
   regS arrayT "frombytes" "buffer, /" fun v a => do arrFrombytes (← arr v) a[0]!; return .none
   regS arrayT "tofile" "f, /" fun v a => do
     let b ← (← arr v).bytes

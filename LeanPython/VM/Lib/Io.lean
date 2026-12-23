@@ -476,8 +476,8 @@ def initBytesIO : BaseIO Unit := do
     let c ← payload BIO v
     let s ← c.get
     noExports s.data
-    let b ← match a[0]! with | .unbound | .none => pure ByteArray.empty | x => do (← needBuf x).bytes
-    c.set { data := ← mkU b }
+    let b ← match a[0]! with | .unbound | .none => pure (.bytes .empty) | x => do anew x (.bytes (← (← needBuf x).bytes))
+    if let .bytes b := b then c.set { data := ← mkU b }
     return .none
   for n in ["readable", "writable", "seekable"] do regS t n "" fun v _ => do discard <| bioSt v; return .bool true
   regS t "flush" "" fun v _ => do discard <| bioSt v; return .none
@@ -491,7 +491,7 @@ def initBytesIO : BaseIO Unit := do
     let k ← sizeArg n
     let k := if k < 0 then left else min k.toNat left
     c.modify ({ · with pos := s.pos + k })
-    return .bytes (b.extract s.pos (s.pos + k))
+    return .bytes (if k == b.size then b else b.extract s.pos (s.pos + k))
   regS t "read" "size=, /" fun v a => rd v a[0]!
   regS t "read1" "size=, /" fun v a => rd v a[0]!
   let line (v : Value) (k : Int) : M ByteArray := do

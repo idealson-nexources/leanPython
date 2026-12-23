@@ -240,6 +240,24 @@ def bytesAny? (v : Value) : M (Option ByteArray) := do
 def bytesPlain? (v : Value) : M (Option ByteArray) := do
   try bytesOf? v catch e => if ← isExc e "Exception" then return none else throw e
 
+/-- The result `r` of an operation on `v`. Only an object that is exactly of class `bytes` or `tuple` is given back when nothing changes:
+for one of a subclass, or a buffer, what it holds is copied into a new object. -/
+def anew (v r : Value) : BaseIO Value := do
+  if let .tuple a := r then
+    if let .obj .. := v then if let .tuple b := v.prim then if sameArr a b then return .tuple (Array.mkEmpty a.size ++ a)
+    return r
+  let .bytes b := r | return r
+  if b.size ≤ 1 || v matches .bytes _ then return r
+  let held ← match v.prim with
+    | .bytes a => pure a
+    | .bytearray c => (c.ref ByteArray).get
+    | .mview m => match (← (m.ref MView).get).store with | .mem _ => return r | s => s.get
+    | _ => return r
+  return if sameBytes held b then .bytes (b.extract 0 b.size) else r
+/-- `a + b`, where `a` holds `x` and `b` holds `y`: one of them if the other is empty, as CPython does. -/
+def addBytes (a b : Value) (x y : ByteArray) : Value :=
+  if y.size == 0 && a matches .bytes _ then a else if x.size == 0 && b matches .bytes _ then b else .bytes (x ++ y)
+
 -- ============================================================
 -- Items
 -- ============================================================

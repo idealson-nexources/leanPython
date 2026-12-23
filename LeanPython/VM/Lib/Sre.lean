@@ -410,7 +410,7 @@ def Mat.span (m : Mat) (g : Nat) : Int × Int :=
   if i < 0 || j < 0 || j < i then (-1, -1) else (i, j)
 def Mat.text (m : Mat) (g : Nat) (d : Value := .none) : Value :=
   let (i, j) := m.span g
-  if i < 0 then d else if m.isBytes then .bytes (m.subj.bytes i.toNat j.toNat) else .str (m.subj.str i.toNat j.toNat)
+  if i < 0 then d else if i == 0 && j == m.subj.size && m.string matches .str _ | .bytes _ then m.string else if m.isBytes then .bytes (m.subj.bytes i.toNat j.toNat) else .str (m.subj.str i.toNat j.toNat)
 def Mat.group (m : Mat) (v : Value) : M Nat := do
   let p ← rdPat m.pat
   let bad {α : Type} : M α := indexError "no such group"

@@ -9,20 +9,23 @@ namespace LeanPython.VM.Strings
 -- Splitting, on bytes (text is split in its UTF-8 form)
 -- ============================================================
 
+/-- `s` from `i` to `j`: the same array when that is all of it, for then CPython gives back the same object. -/
+def cut (s : ByteArray) (i j : Nat) : ByteArray := if i == 0 && j == s.size then s else s.extract i j
+
 /-- Pieces between occurrences of `p`, at most `max` cuts, from the left or from the right. -/
 partial def cuts (s p : ByteArray) (max : Option Nat) (right : Bool) : Array ByteArray :=
   if right then (fromRight s.size max #[]).reverse else fromLeft 0 max #[]
 where
   fromLeft (i : Nat) (m : Option Nat) (acc : Array ByteArray) : Array ByteArray :=
-    if m == some 0 then acc.push (s.extract i s.size) else
+    if m == some 0 then acc.push (cut s i s.size) else
     match findBytes s p i with
-    | some k => fromLeft (k + p.size) (m.map (· - 1)) (acc.push (s.extract i k))
-    | none => acc.push (s.extract i s.size)
+    | some k => fromLeft (k + p.size) (m.map (· - 1)) (acc.push (cut s i k))
+    | none => acc.push (cut s i s.size)
   fromRight (e : Nat) (m : Option Nat) (acc : Array ByteArray) : Array ByteArray :=
-    if m == some 0 || e < p.size then acc.push (s.extract 0 e) else
+    if m == some 0 || e < p.size then acc.push (cut s 0 e) else
     match findLast e with
-    | some k => fromRight k (m.map (· - 1)) (acc.push (s.extract (k + p.size) e))
-    | none => acc.push (s.extract 0 e)
+    | some k => fromRight k (m.map (· - 1)) (acc.push (cut s (k + p.size) e))
+    | none => acc.push (cut s 0 e)
   findLast (e : Nat) : Option Nat := if p.size > 16 then rfindBytes (s.extract 0 e) p (e - p.size) else lastAt s p (e - p.size)
 
 def isW (x : UInt8) : Bool := x == 32 || (9 ≤ x && x ≤ 13)
@@ -36,23 +39,23 @@ where
     if i ≥ s.size then acc else
     if m == some 0 then acc.push (s.extract i s.size) else
     let j := skipClass s wSet i 0
-    goL j (m.map (· - 1)) (acc.push (s.extract i j))
+    goL j (m.map (· - 1)) (acc.push (cut s i j))
   goR (e : Nat) (m : Option Nat) (acc : Array ByteArray) : Array ByteArray :=
     let e := backClass s wSet e
     if e == 0 then acc else
     if m == some 0 then acc.push (s.extract 0 e) else
     let j := backClass s wSet e 0
-    goR j (m.map (· - 1)) (acc.push (s.extract j e))
+    goR j (m.map (· - 1)) (acc.push (cut s j e))
 
 def lineSet : ByteArray := byteSet fun x => x == 10 || x == 13
 partial def linesB (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array ByteArray) : Array ByteArray :=
-  if i ≥ s.size then if start < s.size then acc.push (s.extract start s.size) else acc else
+  if i ≥ s.size then if start < s.size then acc.push (cut s start s.size) else acc else
   let i := skipClass s lineSet i 0
-  if i ≥ s.size then acc.push (s.extract start s.size) else
+  if i ≥ s.size then acc.push (cut s start s.size) else
   let c := s.get! i
   if c == 10 || c == 13 then
     let e := if c == 13 && i + 1 < s.size && s.get! (i + 1) == 10 then i + 2 else i + 1
-    linesB s keep e e (acc.push (s.extract start (if keep then e else i)))
+    linesB s keep e e (acc.push (cut s start (if keep then e else i)))
   else linesB s keep (i + 1) start acc
 
 def joinB (sep : ByteArray) (xs : Array ByteArray) : ByteArray := Id.run do
@@ -73,6 +76,7 @@ private opaque replaceAllPrim (s old new : @& ByteArray) (max : USize) : ByteArr
 @[noinline] def replaceAll (s old new : @& ByteArray) (max : USize) : ByteArray := replaceAllPrim s old new max
 
 def replaceB (s old new : ByteArray) (count : Int) : ByteArray := Id.run do
+  if count == 0 || old.size == 0 && new.size == 0 then return s
   let max := if count < 0 then none else some count.toNat
   if old.size > 0 then return replaceAll s old new (match max with | some k => (min k s.size).toUSize | none => s.size.toUSize)
   let mut out := ByteArray.empty
@@ -332,6 +336,7 @@ def needle (v : Value) : M ByteArray := do
 def padB (s : ByteArray) (w : Nat) (fill : UInt8) (mode : Char) : ByteArray :=
   let n := w - s.size
   let rep (k : Nat) : ByteArray := repByte k fill
+  if n == 0 then s else
   match mode with
   | '<' => s ++ rep n
   | '>' => rep n ++ s
@@ -346,7 +351,7 @@ def initBytes : BaseIO Unit := do
       | .bytearray r => (r.ref ByteArray).get
       | _ => typeError s!"descriptor requires a '{cn}' object but received a '{← typeName v}'"
     let wrap (b : ByteArray) : BaseIO Value := do if ba then return .bytearray (← mkU b) else return .bytes b
-    let m (n sig : String) (f : ByteArray → Array Value → M Value) := regS c n sig fun v a => do f (← get v) a
+    let m (n sig : String) (f : ByteArray → Array Value → M Value) := regS c n sig fun v a => do anew v (← f (← get v) a)
     let conv (n : String) (f : ByteArray → ByteArray) := m n "" fun b _ => do wrap (f b)
     conv "upper" (mapBytes · upT)
     conv "lower" (mapBytes · loT)
@@ -396,17 +401,19 @@ def initBytes : BaseIO Unit := do
         | _ => match ← bufOf? a[0]! 0 with
           | some p => return .bool (test (← p.bytes))
           | none => typeError s!"{n} first arg must be bytes or a tuple of bytes, not {← typeName a[0]!}"
-    let list (xs : Array ByteArray) : M Value := do mkList (← xs.mapM fun b => wrap b)
+    let list (v : Value) (xs : Array ByteArray) : M Value := do mkList (← xs.mapM fun b => do anew v (← wrap b))
     for (n, right) in [("split", false), ("rsplit", true)] do
-      m n "sep=, maxsplit=" fun s a => do
+      regS c n "sep=, maxsplit=" fun v a => do
+        let s ← get v
         let k ← countOpt a[1]!
-        if a[0]! matches .unbound || a[0]! matches .none then return ← list (words s k right)
+        if a[0]! matches .unbound || a[0]! matches .none then return ← list v (words s k right)
         let p ← bytesOf a[0]!
         if p.size == 0 then valueError "empty separator"
-        list (cuts s p k right)
-    m "splitlines" "keepends=" fun s a => do list (linesB s (← optBool a[0]! false) 0 0 #[])
+        list v (cuts s p k right)
+    regS c "splitlines" "keepends=" fun v a => do list v (linesB (← get v) (← optBool a[0]! false) 0 0 #[])
     for (n, right) in [("partition", false), ("rpartition", true)] do
-      m n "sep, /" fun s a => do
+      regS c n "sep, /" fun v a => do
+        let s ← get v
         let p ← bytesOf a[0]!
         if p.size == 0 then valueError "empty separator"
         match cuts s p (some 1) right with
@@ -414,15 +421,17 @@ def initBytes : BaseIO Unit := do
           let q ← if ba then wrap p else pure a[0]!
           return .tuple #[← wrap x, q, ← wrap y]
         | _ => do
-          let e := ByteArray.empty
-          return .tuple (← (if right then #[e, e, s] else #[s, e, e]).mapM fun b => wrap b)
+          -- here an object of a subclass is given back too
+          let all ← if ba then wrap s else pure v
+          let (x, y) := (← wrap .empty, ← wrap .empty)
+          return .tuple (if right then #[x, y, all] else #[all, x, y])
     for (n, l, r) in [("strip", true, true), ("lstrip", true, false), ("rstrip", false, true)] do
       m n "bytes=, /" fun s a => do
         let set : Option ByteArray ← if a[0]! matches .unbound || a[0]! matches .none then pure none else some <$> bytesOf a[0]!
         let t := match set with | none => wSet | some c => usedBytes c
         let i := if l then skipClass s t 0 else 0
         let e := if r then max i (backClass s t s.size) else s.size
-        wrap (s.extract i e)
+        wrap (cut s i e)
     m "replace" "old, new, count=, /" fun s a => do
       let old ← bytesOf a[0]!
       let new ← bytesOf a[1]!
@@ -435,6 +444,7 @@ def initBytes : BaseIO Unit := do
       let hold ← bufOf? v
       let xs ← toArr a[0]!
       let _ := hold
+      if let (false, #[x@(.bytes _)]) := (ba, xs) then return x
       let mut out := ByteArray.empty
       for h : i in [0:xs.size] do
         if i > 0 && s.size > 0 then out := out ++ s
@@ -458,14 +468,15 @@ def initBytes : BaseIO Unit := do
     m "zfill" "width, /" fun s a => do
       let n := (← ssize a[0]!).toNat - s.size
       sizeOk n
+      if n == 0 then return ← wrap s
       let zeros : ByteArray := repByte n 48
       wrap (if s.size > 0 && (s.get! 0 == 43 || s.get! 0 == 45) then s.extract 0 1 ++ zeros ++ s.extract 1 s.size else zeros ++ s)
     m "removeprefix" "prefix, /" fun s a => do
       let p ← bytesOf a[0]!
-      wrap (if stands s p 0 then s.extract p.size s.size else s)
+      wrap (if stands s p 0 then cut s p.size s.size else s)
     m "removesuffix" "suffix, /" fun s a => do
       let p ← bytesOf a[0]!
-      wrap (if p.size ≤ s.size && stands s p (s.size - p.size) then s.extract 0 (s.size - p.size) else s)
+      wrap (if p.size ≤ s.size && stands s p (s.size - p.size) then cut s 0 (s.size - p.size) else s)
     m "expandtabs" "tabsize=" fun s a => do
       let n := (← if a[0]! matches .unbound then pure 8 else cInt a[0]!).toNat
       let (size, _) := s.data.foldl (fun (k, c) ch => if ch == 9 then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == 10 || ch == 13 then 0 else c + 1)) (0, 0)
@@ -484,7 +495,8 @@ def initBytes : BaseIO Unit := do
         pure (some t)
       let del ← if a[1]! matches .unbound then pure ByteArray.empty else bytesOf a[1]!
       let kept := if del.size == 0 then s else let d := usedBytes del; s.foldl (fun o x => if d.get! x.toNat == 1 then o else o.push x) (ByteArray.emptyWithCapacity s.size)
-      wrap (match t with | some t => mapBytes kept t | none => kept)
+      let r := match t with | some t => mapBytes kept t | none => kept
+      wrap (if r == s then s else r)
     regSStatic c "maketrans" "frm, to, /" fun a => do
       let x ← bytesOf a[0]!
       let y ← bytesOf a[1]!

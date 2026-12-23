@@ -116,7 +116,7 @@ def initSeqs : BaseIO Unit := do
   regS tupleT "__sizeof__" "" fun v _ => do
     let .tuple a := v.prim | return .none
     return .int (24 + 8 * a.size : Nat)
-  regS tupleT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
+  regS tupleT "__getnewargs__" "" fun v _ => return .tuple #[← anew v v.prim]
   regNew tupleT "iterable=(), /" fun cls a => do
     match a[0]! with
     | .unbound => wrapAs cls tupleT (.tuple #[])
@@ -142,14 +142,14 @@ def initSeqs : BaseIO Unit := do
   for t in [listT, tupleT, bytesT, bytearrayT, strT] do
     regS t "__add__" "value, /" fun v a => do
       match ← primOp .add v.prim a[0]!.prim with
-      | some r => return r
+      | some r => anew v (← anew a[0]! r)
       | none =>
         if v.prim matches .bytes _ | .bytearray _ then if !(a[0]! matches .str _ | .int _) then if let some x ← bytesPlain? a[0]! then
-          if let some r ← primOp .add v.prim (.bytes x) then return r
+          if let some r ← addBuffer v a[0]! x then return r
         badOp .add v a[0]! false
     for n in ["__mul__", "__rmul__"] do
       regS t n "value, /" fun v a => do
-        return (← primOp .mult v.prim (.int (← asSsize a[0]!))).getD .notImpl
+        anew v ((← primOp .mult v.prim (.int (← asSsize a[0]!))).getD .notImpl)
   -- range
   setFlags rangeT (final := true)
   setFlags sliceT (final := true)
@@ -466,7 +466,7 @@ def initText : BaseIO Unit := do
         let .bytes _ := r.prim | typeError s!"__bytes__ returned non-bytes (type {← typeName r})"
         if isCls cls bytesT then return r
         return ← wrapAs cls bytesT r.prim
-    wrapAs cls bytesT (.bytes (← bytesFrom v a[1]! a[2]! "bytes must be in range(0, 256)"))
+    wrapAs cls bytesT (← anew v (.bytes (← bytesFrom v a[1]! a[2]! "bytes must be in range(0, 256)")))
   newAny bytearrayT (return .bytearray (← mkU ByteArray.empty))
   let sg := Thunk.mk fun _ => parseSig "source=b'', encoding=, errors="
   reg bytearrayT "__init__" fun a kw => do
@@ -523,9 +523,10 @@ def initText : BaseIO Unit := do
     return .tuple #[typeOf v, .tuple (if b.size == 0 then #[] else #[.bytes b]), st]
   regS bytearrayT "__reduce__" "" fun v _ => baReduce v 2
   regS bytearrayT "__reduce_ex__" "proto=0, /" fun v a => do baReduce v (← optInt a[0]! 0)
-  regS bytesT "__bytes__" "" fun v _ => return .bytes (← selfB #[v.prim])
+  regS bytesT "__bytes__" "" fun v _ => do anew v (.bytes (← selfB #[v.prim]))
+  for t in [bytesT, tupleT] do regS t "__getitem__" "key, /" fun v a => do anew v (← getitem v.prim a[0]!)
   regS strT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
-  regS bytesT "__getnewargs__" "" fun v _ => return .tuple #[v.prim]
+  regS bytesT "__getnewargs__" "" fun v _ => do let b ← selfB #[v.prim]; return .tuple #[.bytes (b.extract 0 b.size)]
   regS strT "__sizeof__" "" fun v _ => do
     let .str s := v.prim | return .none
     let m := s.foldl (fun m c => max m c.toNat) 0

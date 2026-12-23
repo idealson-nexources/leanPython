@@ -303,7 +303,7 @@ def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
   | .int x, .int y => intOp op x y
   | .float x, .float y => floatOp op x y
   | .str x, .str y => if op == .add then return some (.str (x ++ y)) else return none
-  | .tuple x, .tuple y => if op == .add then return some (.tuple (x ++ y)) else return none
+  | .tuple x, .tuple y => if op == .add then return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
   | .list x, .list y => if op == .add then return some (← mkList ((← rdList x) ++ (← rdList y))) else return none
   | _, _ => other
 where
@@ -362,9 +362,13 @@ where
     let isInt : Value → Bool := fun | .int _ | .bool _ => true | _ => false
     if !(match op with | .add => isBytes a && isBytes b | .mult => isBytes a && isInt b || isInt a && isBytes b | _ => false) then return none
     match ← bytesPlain? a, ← bytesPlain? b, op with
-    | some x, some y, .add => if isBytes a then wrapB (x ++ y) else return none
-    | some x, none, .mult => if isBytes a && b matches .int _ | .bool _ then wrapB (repBytes x (intOf b)) else return none
-    | none, some y, .mult => if isBytes b && a matches .int _ | .bool _ then wrapB (repBytes y (intOf a)) else return none
+    | some x, some y, .add => if a matches .bytes _ then return some (addBytes a b x y) else if isBytes a then wrapB (x ++ y) else return none
+    | some x, none, .mult =>
+      if !(isBytes a && b matches .int _ | .bool _) then return none
+      if a matches .bytes _ && intOf b == 1 then return some a else wrapB (repBytes x (intOf b))
+    | none, some y, .mult =>
+      if !(isBytes b && a matches .int _ | .bool _) then return none
+      if b matches .bytes _ && intOf a == 1 then return some b else wrapB (repBytes y (intOf a))
     | _, _, _ => return none
   -- other objects with a buffer have operators of their own
   isBytes (v : Value) : Bool := v.prim matches .bytes _ | .bytearray _
@@ -431,6 +435,10 @@ def badOp {α : Type} (op : BinOp) (a b : Value) (inplace : Bool) : M α := do
   let sym := if inplace then (if op == .pow then "**=" else sym ++ "=") else sym
   typeError s!"unsupported operand type(s) for {sym}: '{← typeName a}' and '{← typeName b}'"
 
+/-- `a + b` for bytes and an object with a buffer that holds `y`. -/
+def addBuffer (a b : Value) (y : ByteArray) : M (Option Value) :=
+  match a.prim with | .bytes x => return some (addBytes a b x y) | p => builtinOp .add p (.bytes y)
+
 def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
   let user : Value → Bool | .obj .. | .cls _ | .mproxy _ => true | _ => false
   if !user a && !user b then
@@ -451,11 +459,11 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
           | .notImpl => return none
           | r => return some r
         | none => return none
-      else if rev then builtinOp op a.prim b
+      else if rev then done? a (← builtinOp op a.prim b)
       -- integers and floats leave wider numbers to the other operand, whose class may redefine the operator
       else match a, b.prim with
         | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex .. => return none
-        | _, bp => if op == .mult && isSeqV b && !isSeqV a then return none else builtinOp op a (if op == .mod then b else bp)
+        | _, bp => if op == .mult && isSeqV b && !isSeqV a then return none else done? b (← builtinOp op a (if op == .mod then b else bp))
     let same := isCls ta tb
     let rfirst ← if same then pure false else do
       if !(← isSubclassRaw tb ta) then pure false else
@@ -468,7 +476,7 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     if !rfirst && !same && user b then if let some r ← tryOp b a rn true then return r
     -- the number on the right may know a subclass of another number on the left
     if !rfirst && !same && user a && b matches .int _ | .float _ | .complex .. | .bool _ then
-      if let some r ← builtinOp op a.prim b then return r
+      if let some r ← done? a (← builtinOp op a.prim b) then return r
     if let some v ← (← binHook.get) op a b then return v
   if op == .add && user a then if let some f ← special a "__add__" then if ← seqMethod f then return ← call f #[a, b]
   if op == .mult && user a then if let some f ← special a "__mul__" then if ← seqMethod f then
@@ -483,11 +491,12 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     if isSeqV b && !(a matches .int _) && !(inplace && a matches .obj ..) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
   if op == .add then
     if a.prim matches .bytes _ | .bytearray _ then
-      if !(b matches .str _ | .int _) then if let some x ← bytesPlain? b then return ← done (← builtinOp op a.prim (.bytes x)) a b
+      if !(b matches .str _ | .int _) then if let some x ← bytesPlain? b then return ← done (← addBuffer a b x) a b
   badOp op a b inplace
 where
   done (r : Option Value) (a b : Value) : M Value := do
     match r with | some r => return r | none => badOp op a b inplace
+  done? (v : Value) (r : Option Value) : M (Option Value) := match r with | some r => some <$> anew v r | none => return none
 
 def unop (op : UnaryOp) (v : Value) : M Value := do
   match op, v with
@@ -1515,7 +1524,9 @@ partial def getitem (o i : Value) : M Value := do
     | .slice x y z => mkList (pick a (← sliceSpan x y z a.size))
     | _ => return a[← normIdx (← needIdx i "list") a.size "list"]!
   | .tuple a => match i with
-    | .slice x y z => return .tuple (pick a (← sliceSpan x y z a.size))
+    | .slice x y z => do
+      let sp ← sliceSpan x y z a.size
+      return if sp.2.1 == 1 && sp.2.2 == a.size then o else .tuple (pick a sp)
     | _ => return a[← normIdx (← needIdx i "tuple") a.size "tuple"]!
   | .dict r => match ← dictGet? (← rdDict r) i with
     | some v => return v
@@ -1548,7 +1559,7 @@ where
     match i with
     | .slice x y z =>
       let (s, st, n) ← sliceSpan x y z b.size
-      wrap (if st == 1 then b.extract s.toNat (s.toNat + n) else pickBytes b s st n)
+      wrap (if st == 1 then if n == b.size then b else b.extract s.toNat (s.toNat + n) else pickBytes b s st n)
     | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size (if o matches .bytes _ then "" else "bytearray"))).toNat
 
 /-- Replace the span of a slice. -/

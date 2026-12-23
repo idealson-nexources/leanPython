@@ -1,0 +1,125 @@
+-- operators
+x * 1, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+1 * x, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+x * True, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+__mul__, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+__rmul__, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+operator.mul, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+x + b'', 111 bytes, 000 bytes, 000 bytearray, 1, 1
+b'' + x, 111 bytes, 000 bytes, 000 bytes, 1, 1
+__add__, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+b''.__add__, 111 bytes, 000 bytes, 000 bytes, 1, 1
+x + bytearray(), 111 bytes, 000 bytes, 000 bytearray, 1, 1
+bytearray() + x, 000 bytearray, 000 bytearray, 000 bytearray
+x + memoryview, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+b'' + memoryview, 000 bytes, 000 bytes, 000 bytes
+b''.__add__(memoryview), 000 bytes, 000 bytes, 000 bytes
+operator.concat, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+True
+True
+-- slices
+x[:], 111 bytes, 000 bytes, 000 bytearray, 1, 1
+x[0:100], 111 bytes, 000 bytes, 000 bytearray, 1, 1
+x[-100:], 111 bytes, 000 bytes, 000 bytearray, 1, 1
+x[::1], 111 bytes, 000 bytes, 000 bytearray, 1, 1
+__getitem__, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+operator.getitem, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+-- copies
+bytes(x), 111 bytes, 000 bytes, 000 bytes, 1, 1
+bytes.__new__, 111 bytes, 000 bytes, 000 bytes, 1, 1
+copy.copy, 111 bytes, 000 B, 000 bytearray, 1, 1
+copy.deepcopy, 111 bytes, 000 B, 000 bytearray, 1, 1
+bytes(memoryview(x)), 000 bytes, 000 bytes, 000 bytes
+True False False bytes
+False True False
+False False False
+True True True
+False False 1
+-- methods
+strip, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+strip zz, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+lstrip, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+lstrip zz, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+rstrip, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+rstrip zz, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+replace, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+replace delete, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+replace one byte, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+replace longer, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+replace b'' by b'', 111 bytes, 000 bytes, 000 bytearray, 1, 1
+replace count 0, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+replace b'' count 0, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+join, 111 bytes, 000 bytes, 000 bytes, 1, 1
+join a tuple, 111 bytes, 000 bytes, 000 bytes, 1, 1
+join an iterator, 111 bytes, 000 bytes, 000 bytes, 1, 1
+join itself, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+ljust, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+ljust len, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+rjust, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+rjust len, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+center, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+center len, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+zfill, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+zfill len, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+translate None, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+translate table, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+translate delete, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+translate both, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+removeprefix, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+removeprefix b'', 111 bytes, 000 bytes, 000 bytearray, 1, 1
+removesuffix, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+removesuffix b'', 111 bytes, 000 bytes, 000 bytearray, 1, 1
+partition, 111 bytes, 111 B, 000 bytearray, 1, 1
+rpartition, 111 bytes, 111 B, 000 bytearray, 1, 1
+split, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+split one byte, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+split 0, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+rsplit, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+rsplit 0, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+splitlines, 111 bytes, 000 bytes, 000 bytearray, 1, 1
+-- always new, though equal
+expandtabs True False False bytes; expandtabs True False False bytes; 
+lower True False False bytes; lower True False False bytes; 
+swapcase True False False bytes; swapcase True False False bytes; 
+% True False False bytes; % True False False bytes; 
+%b True False False bytes; %b True False False bytes; 
+replace True False False bytes; replace True False False bytes; 
+x[::-1] True False False bytes; x[::-1] True False False bytes; 
+join two True False False bytes; join two True False False bytes; 
+split None 0 True False False bytes; split None 0 True False False bytes; 
+-- a word, a line
+True True False True
+True False False False
+False False
+True True False
+True True bytes
+-- io, re
+BytesIO.getvalue, 111 bytes, 111 B, 000 bytes, 1, 1
+True True b'' 1 True True
+re.sub, 111 bytes, 000 bytes, 000 bytes, 1, 1
+re.split, 111 bytes, 000 bytes, 000 bytes, 1, 1
+match.group, 111 bytes, 000 bytes, 000 bytes, 1, 1
+match[1], 111 bytes, 000 bytes, 000 bytes, 1, 1
+match.groups, 111 bytes, 000 bytes, 000 bytes, 1, 1
+findall, 111 bytes, 000 bytes, 000 bytes, 1, 1
+-- single objects
+True True True True True True
+True True True True True True
+True True False False False
+256 1
+False False False True
+-- tuples follow the same rule
+x[:] True False False tuple
+x[0:9] True False False tuple
+x * 1 True False False tuple
+1 * x True False False tuple
+x + () True False False tuple
+() + x True False False tuple
+tuple True False False tuple
+copy True False False T
+__getnewargs__ True False False tuple
+-- constants
+True True True
+True True True
+True True True
+True True

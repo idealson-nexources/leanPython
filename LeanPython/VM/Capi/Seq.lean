@@ -42,7 +42,7 @@ def freshBytes (n : USize) : BaseIO USize := do
   let v ← fromC o
   if v matches .bytes _ then return v
   if v.prim matches .str _ then typeError s!"cannot convert '{← typeName v}' object to bytes"
-  if let some b ← bytesOf? v then return .bytes b
+  if let some b ← bytesOf? v then return ← anew v (.bytes b)
   if (← has v "__iter__") || (← has v "__getitem__") then call bytesT #[v] else typeError s!"cannot convert '{← typeName v}' object to bytes"
 @[export PyBytes_Size] def bytesSizeC (o : USize) : BaseIO USize := do
   if ← hasFlag o fBytes then return ← peek (o + Off.var.ob_size)
@@ -74,9 +74,10 @@ def bytesAppend (at_ x : USize) : BaseIO Unit := do
     decRef l
     return
   let r ← obj do
-    let some a ← bytesPlain? (← fromC l) | typeError s!"can't concat {← nameOf x} to {← nameOf l}"
-    let some b ← bytesPlain? (← fromC x) | typeError s!"can't concat {← nameOf x} to {← nameOf l}"
-    return .bytes (a ++ b)
+    let (a, b) := (← fromC l, ← fromC x)
+    let some p ← bytesPlain? a | typeError s!"can't concat {← nameOf x} to {← nameOf l}"
+    let some q ← bytesPlain? b | typeError s!"can't concat {← nameOf x} to {← nameOf l}"
+    return addBytes a b p q
   poke at_ r
   decRef l
 @[export PyBytes_Concat] def bytesConcat (at_ x : USize) : BaseIO Unit := bytesAppend at_ x

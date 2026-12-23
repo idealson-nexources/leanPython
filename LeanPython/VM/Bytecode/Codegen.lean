@@ -1911,9 +1911,19 @@ def run (b : List Stmt ⊕ Expr) (m : Mode) (last : GM Unit) : EIO String St := 
   | .ok _ s => return s
   | .error e _ => throw e
 
+/-- Equal tables of locations or of handlers are one object in a module (`merge_const_one`). -/
+def merged (cs : Array (Option Code)) : Array (Option Code) := Id.run do
+  let mut seen : Std.HashMap ByteArray ByteArray := {}
+  let mut out := Array.mkEmpty cs.size
+  for c in cs do
+    let some c := c | out := out.push none
+    let (lines, excs) := (seen.getD c.lines c.lines, seen.getD c.excs c.excs)
+    seen := (seen.insert lines lines).insert excs excs
+    out := out.push (some { c with lines, excs })
+  return out
 /-- The code objects of a module or an expression, by the number of their scope. -/
 def program (b : List Stmt ⊕ Expr) (m : Mode) : EIO String (Array (Option Code)) :=
-  (·.out) <$> run b m (discard <| leave (b matches .inl _))
+  (merged ·.out) <$> run b m (discard <| leave (b matches .inl _))
 
 /-- The module before its instructions are optimized. -/
 def topUnit (b : List Stmt ⊕ Expr) (m : Mode) : EIO String Unit' :=

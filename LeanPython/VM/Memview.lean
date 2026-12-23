@@ -275,8 +275,8 @@ def initMemview : BaseIO Unit := do
   regS mviewT "tobytes" "order=" fun v a => do
     let m ← self v
     match a[0]! with
-    | .unbound | .none | .str "C" => return .bytes (← m.bytes)
-    | .str "A" => if !m.cContig && m.fContig then fortran m else return .bytes (← m.bytes)
+    | .unbound | .none | .str "C" => anew v (.bytes (← m.bytes))
+    | .str "A" => if !m.cContig && m.fContig then fortran m else anew v (.bytes (← m.bytes))
     | .str "F" => fortran m
     | .str _ => valueError "order must be 'C', 'F' or 'A'"
     | o => typeError s!"tobytes() argument 'order' must be str or None, not {← typeName o}"

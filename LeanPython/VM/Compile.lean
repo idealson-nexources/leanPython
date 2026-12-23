@@ -59,7 +59,7 @@ structure St where
   codeNo : Nat := 0
   /-- `_co_code_adaptive` or an argument `adaptive=` was met. -/
   adaptive : Bool := false
-  /-- The tuples among the constants of the module, by `shapeHash`: equal ones are one object. -/
+  /-- The tuples and the bytes among the constants of the module, by `shapeHash`: equal ones are one object. -/
   tuples : Std.HashMap UInt64 (List Value) := {}
 
 structure Env where
@@ -141,11 +141,12 @@ partial def sameShape : Value → Value → Bool
   | .none, .none | .ellipsis, .ellipsis => true
   | .tuple a, .tuple b => a.size == b.size && (Array.range a.size).all fun i => sameShape a[i]! b[i]!
   | _, _ => false
-/-- The tuple of the module that equals this one, the same for its items. -/
+/-- The tuple or the bytes of the module that equal this constant, the same for the items of a tuple. -/
 partial def shared (v : Value) : CM Value := do
-  let .tuple xs := v | return v
-  if xs.isEmpty then return v
-  let v := Value.tuple (← xs.mapM shared)
+  let v ← match v with
+    | .tuple xs => if xs.isEmpty then return v else pure (Value.tuple (← xs.mapM shared))
+    | .bytes b => if b.size ≤ 1 then return v else pure v
+    | _ => return v
   let h := shapeHash v
   let l := (← getSt).tuples.getD h []
   if let some w := l.find? (sameShape v) then return w
