@@ -45,7 +45,10 @@ initialize weakTarget.set fun p => do
     cfree q
   let old ← getErr
   let off ← peek (ty + Off.ty.tp_dictoffset)
-  let attrs : Option U ← if off == 0 then do
+  let attrs : Option U ← if (← flagsOf ty) &&& fAttrs != 0 then do
+      let x ← peek (extraAt p)
+      if x == 0 then pure none else some <$> getU x
+    else if off == 0 then do
       if w == 0 then pure none else some <$> getU w
     else do
       let d ← peek (p + (← dictAt p ty off))

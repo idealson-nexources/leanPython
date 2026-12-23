@@ -1386,4 +1386,13 @@ def start : M Unit := do
 
 underscored coreNames "_Py_Dealloc"
 
+/-- Static types made ready since a module was last loaded, without a dictionary or a list of weak references. -/
+initialize readied : Cell (Array (USize × U)) ← mkCell #[]
+/-- Cython writes `tp_dictoffset` and `tp_weaklistoffset` after `PyType_Ready`, when the module is loaded. -/
+def settleTypes : BaseIO Unit := do
+  for (t, r) in ← readied.modifyGet fun a => (a, #[]) do
+    let dict := (← peek (t + Off.ty.tp_dictoffset)) != 0
+    let weak := (← peek (t + Off.ty.tp_weaklistoffset)) != 0
+    modCls r fun cd => { cd with hasDict := cd.hasDict || dict, hasWeak := cd.hasWeak || weak }
+
 end LeanPython.VM.Capi

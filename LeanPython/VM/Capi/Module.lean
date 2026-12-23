@@ -82,9 +82,10 @@ def readDef (p : USize) : BaseIO MethodDef := do
   return { addr := p, name := ← cstr (← peek p), fn := ← peek (p + 8), flags := (← peek32 (p + 16)).toNat, doc := ← peek (p + 24) }
 /-- `__doc__` and `__text_signature__` of a documentation string. -/
 def splitDoc (name doc : String) : Value × Value :=
+  if doc.isEmpty then (.none, .none) else
   if doc.startsWith (name ++ "(") then
     match doc.splitOn ")\n--\n\n" with
-    | sig :: rest@(_ :: _) => (.str (")\n--\n\n".intercalate rest), .str ((sig.drop name.length).toString ++ ")"))
+    | sig :: rest@(_ :: _) => (if rest == [""] then .none else .str (")\n--\n\n".intercalate rest), .str ((sig.drop name.length).toString ++ ")"))
     | _ => (.str doc, .none)
   else (.str doc, .none)
 
@@ -392,7 +393,10 @@ def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M U
 
 initialize createDynamic.set fun spec name file => do
   start
-  let some d := (← single.get)[(name, file)]? | takeC (← loadDynamic spec name file none)
+  let some d := (← single.get)[(name, file)]? | do
+    let m ← takeC (← loadDynamic spec name file none)
+    settleTypes
+    return m
   if Ffi.toI (← peek (d + Off.mdef.m_size)) != -1 then
     return ← takeC (← loadDynamic spec name file (some (← peek (d + Off.mdef.m_init))))
   -- the module cannot be made twice: a new one gets what the first had
@@ -415,7 +419,9 @@ initialize execDynamic.set fun m => do
     let d ← peek (p + modDefAt)
     -- a state tells that it was done already
     if d != 0 then if (← peek (p + modStateAt)) == 0 && (← peek (d + Off.mdef.m_slots)) != 0 then execDef p d
-  finally decRef p
+  finally
+    decRef p
+    settleTypes
   return 0
 
 underscored moduleNames "_PyModule_Add"

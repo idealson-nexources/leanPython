@@ -613,7 +613,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
     if ← attending then
       -- `f_lasti`
       if ← tracing.get then noteUnit fr i q
-      if q != 0 && p.starts[i]! && (prev == i || posLine p.pos[prev]! != posLine q || (p.ops.get! prev).toNat == Op.RESUME) then
+      if q != 0 && p.starts[i]! && (posLine p.pos[prev]! != posLine q || (p.ops.get! prev).toNat == Op.RESUME) then
         if let some to ← newLine fr m p i q then return ← go fr m p to
       if ← tracing.get then
         if i ≥ p.first && op != Op.RESUME && op != Op.END_FOR then instr fr i
@@ -809,6 +809,8 @@ partial def unwind (fr : Frame) (m : Machine) (p : Prog) (e : Value) (seen : Boo
       m.pc.set h.target
       noteUnit fr h.target (← curPos.get)
       if let .error e ← (handledIn fr e).toBaseIO then return ← unwind fr m p e false
+      -- the line of the handler is new after that one
+      m.pc.set i
     return h.target
 
 partial def loop (fr : Frame) (m : Machine) (p : Prog) (i : Nat) : M Out := do

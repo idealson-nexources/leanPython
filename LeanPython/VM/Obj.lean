@@ -1027,8 +1027,10 @@ partial def runPending : BaseIO Unit := do
       gcStep.set step
       Gc.tick step.toUSize
     else Gc.tick 200000
-  let refs ← deadRefs.get
-  if refs.size > 0 then
+  -- the end of one may be that of others
+  repeat
+    let refs ← deadRefs.get
+    if refs.isEmpty then break
     deadRefs.set #[]
     (← releaseRefs.get) refs
   let objs ← deadObjs.modifyGet fun a => (a, #[])
@@ -1308,7 +1310,11 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   for h : i in [0:members.size] do modDict ns (·.setStr members[i] (← mkMember c members[i] (cd.nslots + i)))
   let (dd, wd) := (← dictDescr.get) c
   if cd.hasDict && !baseDict && ((← rdDict ns).getStr? "__dict__").isNone then modDict ns (·.setStr "__dict__" (← dd))
-  if cd.hasWeak && !baseWeak then modDict ns (·.setStr "__weakref__" (← wd))
+  -- a base in C may allow them without the attribute, and another one give the shape
+  let fresh ← if !baseWeak then pure true else match layout with
+    | .cls l => if (← rdCls l).hasWeak then pure false else bases.allM fun b => return (← lookupMro b "__weakref__").isNone
+    | _ => pure false
+  if cd.hasWeak && fresh then modDict ns (·.setStr "__weakref__" (← wd))
   if ((← rdDict ns).getStr? "__doc__").isNone then modDict ns (·.setStr "__doc__" .none)
   match classcell with
   | some v => match cell? v with

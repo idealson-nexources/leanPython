@@ -394,6 +394,10 @@ def kwOf (p : USize) : M Kw := do
 @[export PyLean_PyObject_ClearManagedDict] def clearManagedDict (p : USize) : BaseIO Unit := do
   let w ← peek (extraAt p)
   if w != 0 then modDict (← getU w) fun _ => Dict.empty
+  else if !(← isNative (← tyOf p)) then
+    discard <| leaf 0 do
+      setattr (← fromC p) "__dict__" (.dict (← mkU Dict.empty))
+      return 0
 @[export PyLean_PyObject_NextNotImplemented] def nextNotImplemented (p : USize) : BaseIO USize := obj do
   typeError s!"'{← typeName (← fromC p)}' object is not iterable"
 @[export PyLean_PyNamespace_New] def namespaceNew (kw : USize) : BaseIO USize := obj do

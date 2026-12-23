@@ -390,7 +390,9 @@ def functionAttr (p : USize) (tag : UInt64) (get : FuncData → M Value) : BaseI
 @[export PyFunction_GetCode] def functionGetCode (p : USize) : BaseIO USize := functionAttr p 1 fun d => return d.code.self
 @[export PyFunction_GetGlobals] def functionGetGlobals (p : USize) : BaseIO USize := functionAttr p 2 fun d => return .dict d.globals
 @[export PyFunction_GetModule] def functionGetModule (p : USize) : BaseIO USize := leaf 0 do
-  match ← getattr (← fromC p) "__module__" with | .unbound => return 0 | v => lend p 3 v
+  let v ← fromC p
+  if !(v matches .func _) then badCall
+  match ← getattr v "__module__" with | .unbound => return 0 | v => lend p 3 v
 @[export PyFunction_GetDefaults] def functionGetDefaults (p : USize) : BaseIO USize :=
   functionAttr p 4 fun d => return if d.defaults.isEmpty then .none else .tuple d.defaults
 @[export PyFunction_GetKwDefaults] def functionGetKwDefaults (p : USize) : BaseIO USize := functionAttr p 5 fun d => return d.kwDefaults

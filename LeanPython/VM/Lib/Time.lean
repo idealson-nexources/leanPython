@@ -601,14 +601,20 @@ def grAt (p : Int) : M Value := do
 
 /-- The child side of `subprocess`. Errors are sent as text through a pipe. -/
 def forkExec (a : Array Value) : M Value := do
-  let args ← match a[0]!.prim with
-    | .none => pure #[]
-    | _ => (← toArr a[0]!).mapM fun x => return (← pathOf (← fspathV x) "fork_exec").b
-  let execs ← (← toArr a[1]!).mapM fun x => return (← bufArg x)
   let closeFds ← truthy a[2]!
   let .tuple pass := a[3]!.prim | typeError s!"fork_exec() argument 4 must be tuple, not {← typeName a[3]!}"
   let keep ← pass.mapM fun v => do match v.prim with | .int n => if n < 0 then valueError "bad value(s) in fds_to_keep" else pure n | _ => valueError "bad value(s) in fds_to_keep"
   for i in [1:keep.size] do if keep[i - 1]! ≥ keep[i]! then valueError "bad value(s) in fds_to_keep"
+  -- `_PySequence_BytesToCharpArray`
+  let n ← pyLen a[1]!
+  if n > (2 ^ 63 - 1 - 8) / 8 then raise "MemoryError" ""
+  let mut execs := #[]
+  for i in [0:n] do
+    if (← special a[1]! "__getitem__").isNone then typeError s!"'{← typeName a[1]!}' object does not support indexing"
+    execs := execs.push (← bufArg (← getitem a[1]! (.int i)))
+  let args ← match a[0]!.prim with
+    | .none => pure #[]
+    | _ => (← toArr a[0]!).mapM fun x => return (← pathOf (← fspathV x) "fork_exec").b
   let cwd ← match a[4]! with | .none => pure none | v => do pure (some (← pathOf (← fspathV v) "fork_exec").b)
   let env ← match a[5]! with
     | .none => pure none

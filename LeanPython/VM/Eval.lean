@@ -543,6 +543,12 @@ instance : Nonempty GenTaken := ⟨{ frame := Classical.choice inferInstance, st
   if x.live == 0 then return false
   return !((← dictStr d n.h n.s) matches .unbound)
 
+/-- After `AttributeError` from a descriptor: `__getattr__`, if there is one. -/
+@[noinline] def fetchLast (cr : U) (o : Value) (n : Nm) (e : Value) : M Value := do
+  if !(← isExc e "AttributeError") then throw e
+  match ← lookupMro (.cls cr) "__getattr__" with
+  | some g => call (← bind g o (.cls cr)) #[.str n.s]
+  | none => throw e
 /-- `getattr`, with the most common cases first. -/
 def fetch (o : Value) (n : Nm) : M Value := do
   match o with
@@ -555,14 +561,19 @@ def fetch (o : Value) (n : Nm) : M Value := do
       if (← rdDict d).fwd.isSome then return ← getattr o n
       dictStr d n.h n.s
     match a with
-    | .desc _ r => (← (r.ref DescData).get).get o
+    | .desc _ r => match ← ((← (r.ref DescData).get).get o : M Value).toBaseIO with
+      | .ok v => return v
+      | .error e => fetchLast cr o n e
     | .func _ | .bi _ 1 _ | .bi _ 2 _ => match ← own with
       | .unbound => return .meth o a
       | v => return v
     | .obj ac _ (.prop r) =>
       if exactly ac propT then
         let g := (← (r.ref PropData).get).get
-        if g matches .func _ then return ← call g #[o]
+        if g matches .func _ then
+          match ← (call g #[o]).toBaseIO with
+          | .ok v => return v
+          | .error e => return ← fetchLast cr o n e
       getattr o n
     | .obj .. | .cls _ | .bi .. | .super .. | .meth .. => getattr o n
     | _ => match ← own with

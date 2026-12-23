@@ -283,6 +283,7 @@ partial def ready (t : USize) : M Unit := do
       hasSetattr := cd.hasSetattr || (d.getStr? "__setattr__").isSome || (d.getStr? "__delattr__").isSome
       seqMap := if coll == 32 then 1 else if coll == 64 then 2 else cd.seqMap }
     if !(← tyHas t fType) then nativeFlags t b (← rdCls r).hasDict
+    if (dictOff == 0 || weakOff == 0) then readied.modify (·.push (t, r))
     let key ← guardKey c
     for b in bases do
       if let .cls br := b then modCls br fun bd => { bd with subs := bd.subs.push (r.raw, key) }
