@@ -131,11 +131,13 @@ private def writeTable (p : USize) (t : CfgTable) (skip : List String := []) : B
     | .list l => listSet (p + off f) l
 /-- All its fields. -/
 private def readStruct (p : USize) : BaseIO CfgTable :=
-  configFields.mapM fun (f, kind) => return (f, ← match kind with
-    | .nat | .int => return .int (← int p f)
-    | .ulong => return .int (← peek (p + off f)).toNat
-    | .text | .opt => return .str (← str p f)
-    | .list => return .list (← listAt (p + off f)))
+  configFields.mapM fun (f, kind) => do
+    let v ← match kind with
+      | .nat | .int => do pure (CfgVal.int (← int p f))
+      | .ulong => do pure (.int (← peek (p + off f)).toNat)
+      | .text | .opt => do pure (.str (← str p f))
+      | .list => do pure (.list (← listAt (p + off f)))
+    return (f, v)
 /-- The settings in use. -/
 @[export PyLean_PyInterpreterState_GetConfigCopy] def getConfigCopy (p : USize) : BaseIO UInt32 :=
   return (← api (0 - 1) do writeTable p (← configTable); return 0).toUInt32
@@ -205,7 +207,8 @@ initialize early : Cell Config ← mkCell { embedded := true }
   if ← running.get then return 0xFFFFFFFF
   let opt (p : USize) : BaseIO (Option String) := do if p == 0 then return none else return some (← cstr p)
   let (enc, errors) := (← opt enc, ← opt errors)
-  early.modify fun c => { c with ioEnc := enc.getD c.ioEnc, ioErrors := errors.getD c.ioErrors,
+  early.modify fun c => { c with
+    ioEnc := enc.getD c.ioEnc, ioErrors := errors.getD c.ioErrors
     given := c.given ++ (if enc.isSome then ["stdio_encoding"] else []) ++ (if errors.isSome then ["stdio_errors"] else []) }
   return 0
 /-- `PyPreConfig` was read, once for each start. -/
@@ -320,12 +323,12 @@ private def configRead (p : USize) : IO ((Config × Program) ⊕ UInt32) := do
   earlyX.set #[]
   let given ← ["dev_mode", "use_hash_seed", "faulthandler", "tracemalloc", "int_max_str_digits"].filterM fun f => return (← int p f) >= 0
   let texts ← ["stdio_encoding", "stdio_errors"].filterM fun f => return (← str p f).isSome
-  let seed ← int p "use_hash_seed"
+  let seed ← if (← int p "use_hash_seed") > 0 then pure (some (← peek (p + off "hash_seed")).toNat) else pure none
   let argv ← listAt (p + off "argv")
   let origArgv ← listAt (p + off "orig_argv")
   let mut cf := { e with
     api := api.toNat, isolated, ignoreEnv := isolated || !(← on "use_environment" !e.ignoreEnv), devMode := (← on "dev_mode" e.devMode), given := e.given ++ given ++ texts
-    signals := (← on "install_signal_handlers" true), hashSeed := if seed > 0 then some (← peek (p + off "hash_seed")).toNat else none
+    signals := (← on "install_signal_handlers" true), hashSeed := seed
     faulthandler := (← on "faulthandler"), tracemalloc := (← pos "tracemalloc"), importTime := (← on "import_time"), noRanges := !(← on "code_debug_ranges" true)
     refCount := (← on "show_ref_count"), mallocStats := (← on "malloc_stats"), pycachePrefix := (← str p "pycache_prefix"), parseArgv := (← pos "parse_argv")
     xopts := (← listAt (p + off "xoptions")).map xOption, warnopts := #[], sysWarn, ownWarn := (← listAt (p + off "warnoptions"))

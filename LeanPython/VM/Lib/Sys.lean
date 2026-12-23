@@ -92,7 +92,6 @@ structure Config where
 deriving Inhabited
 
 initialize config : Cell Config ← mkCell {}
-/-- `sys.path` at the start of the interpreter. -/
 
 /-- Where the interpreter and its library are, as `PyConfig` tells it. -/
 structure Places where

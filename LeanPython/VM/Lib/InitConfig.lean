@@ -5,6 +5,7 @@ import LeanPython.VM.Bytecode.TestApi
 set_option autoImplicit false
 
 namespace LeanPython.VM
+open Ffi (utf8Mode)
 
 /-- Value of a field: `int`, `wchar_t*` that may be NULL, `PyWideStringList`. -/
 inductive CfgVal where
@@ -122,8 +123,15 @@ def setTable (t : CfgTable) : M Unit := do
     if (t.str k).isNone then t := t.put k (.str (t.str k'))
   let text (k : String) : String := (t.str k).getD ""
   givenTable.set (some t)
-  places.set { paths := t.list "module_search_paths", stdlib := text "stdlib_dir", exe := text "executable", baseExe := text "base_executable", prefix_ := text "prefix",
-    basePrefix := text "base_prefix", execPrefix := text "exec_prefix", baseExecPrefix := text "base_exec_prefix" }
+  places.set {
+    paths := t.list "module_search_paths"
+    stdlib := text "stdlib_dir"
+    exe := text "executable"
+    baseExe := text "base_executable"
+    prefix_ := text "prefix"
+    basePrefix := text "base_prefix"
+    execPrefix := text "exec_prefix"
+    baseExecPrefix := text "base_exec_prefix" }
   config.modify ({ · with interactive := t.on "interactive", ignoreEnv := !t.on "use_environment", programName := t.str "program_name", home := t.str "home" })
   optLevel.set (t.int "optimization_level").toNat
   maxDigits.set (t.int "int_max_str_digits").toNat

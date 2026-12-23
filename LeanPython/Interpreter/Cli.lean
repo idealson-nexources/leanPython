@@ -217,7 +217,8 @@ def progField (p : Program) : IO (Option (String × String)) := do
   | .module m => return some ("run_module", m)
   | .file f =>
     let rest := if f.startsWith "./" then (f.drop 2).toString else f
-    return some ("run_filename", if f.startsWith "/" then f else s!"{← IO.currentDir}/{rest}")
+    if f.startsWith "/" then return some ("run_filename", f)
+    return some ("run_filename", s!"{← IO.currentDir}/{rest}")
   | .stdin => return none
 
 /-- The name of the program and its arguments, as the system gave them: bytes that are not UTF-8 are kept as lone surrogates. -/
