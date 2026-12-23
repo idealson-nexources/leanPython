@@ -18,12 +18,13 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 
 ### Known limitations
 
-- Programs run on an evaluator over a tree, not on CPython's bytecode: what inspects bytecode is limited.
+- Programs run on an evaluator over a tree. `co_code`, `dis` and `marshal` give CPython's bytecode, and code that is traced or monitored runs it; it is never specialized, so `dis.dis(f, adaptive=True)` shows no specialized instruction.
 - Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
 - Extension modules compiled for CPython 3.12 (`.so`) are loaded through a C API written in Lean, which is being completed: a function that is still missing makes the import fail with `undefined symbol`. See `LeanPython/VM/Capi/README.md`.
 - One interpreter per process: `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
 - `tracemalloc.start()` raises `NotImplementedError`: Lean's runtime has no hook on its allocator, and values share or reuse memory in ways that would make sizes and tracebacks wrong. The other functions of the module answer as when tracing is off.
-- `INSTRUCTION` events of `sys.monitoring` and `f_trace_opcodes` raise `NotImplementedError`; a trace function cannot jump from one `with` or `except` block into another.
+- A function that is already running when tracing or monitoring begins gets no `INSTRUCTION` or `opcode` events, unless its code itself names `settrace`, `set_trace`, `set_events` or `breakpoint`.
+- For C code, `ma_version_tag` of a dict is always 0 and watchers of dicts, functions and code objects raise `NotImplementedError`; those of types work.
 - Small integers and strings compare by value with `is`.
 - Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method.
 - The cyclic garbage collector has no generations: every collection looks at everything. `gc.get_objects(generation=n)` finds nothing in the young ones, collections start less often than the thresholds say when there is much to look at, and the number that `gc.collect()` returns counts what the interpreter allocated, which is not always the number of objects CPython would count (functions, tuples).

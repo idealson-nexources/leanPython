@@ -179,6 +179,11 @@ initialize simpleT : Value ← dataCls "_SimpleCData" simpleMeta
 initialize funcT : Value ← dataCls "CFuncPtr" funcMeta
 initialize fieldT : Value ← mkCls "_ctypes" "CField" (final := true)
 initialize cargT : Value ← mkCls "_ctypes" "CArgObject" (final := true)
+/-- A reference of the C API, given back when its holder dies. -/
+initialize heldT : Value ← do
+  let t ← mkCls "_ctypes" "HeldReference" (final := true)
+  if let .cls r := t then modCls r ({ · with hasDel := true })
+  return t
 initialize thunkT : Value ← do
   let t ← mkCls "_ctypes" "CThunkObject" (final := true)
   if let .cls r := t then modCls r ({ · with hasDel := true })
@@ -252,7 +257,9 @@ structure CArg where
   obj : Value := .unbound
   /-- Copy of a structure passed by value. -/
   copy : ByteArray := .empty
-instance : Nonempty CArg := ⟨⟨'\x00', 0, .empty, .unbound, .empty⟩⟩
+  /-- Holder of the reference that C sees. -/
+  own : Value := .unbound
+instance : Nonempty CArg := ⟨⟨'\x00', 0, .empty, .unbound, .empty, .unbound⟩⟩
 
 -- ============================================================
 -- Python objects seen as pointers
@@ -421,13 +428,13 @@ def setV (a : Acc) (p : USize) (v : Value) (size : Nat := 0) : M Value := do
     | .bool b => poke8 p (if b then 1 else 0)
     | _ => bad
     return .none
-  | 'd' => let x ← toFloat v; (if a.sw then writeN p 8 x.toBits.toNat true else pokeD p x); return .none
+  | 'd' => let x ← toFloat v; (if a.sw then writeN p 8 (rawBits x).toNat true else pokeD p x); return .none
   | 'f' =>
     let x ← toFloat v
     if a.sw then
       let y := x.toFloat32
       if y.isInf && !x.isInf then raise "OverflowError" "float too large to pack with f format"
-      writeN p 4 y.toBits.toNat true
+      writeN p 4 (rawBits32 y).toNat true
     else pokeF p x
     return .none
   | 'g' => pokeG p (← toFloat v); return .none
@@ -585,8 +592,8 @@ def setItem (dst t : Value) (set : Option Acc) (v : Value) (index : Int) (size :
 -- Arguments
 -- ============================================================
 
-def carg (tag : Char) (ffi : USize) (val : ByteArray) (obj : Value) (copy : ByteArray := .empty) : BaseIO Value := do
-  mkInst cargT ({ tag, ffi, val, obj, copy } : CArg)
+def carg (tag : Char) (ffi : USize) (val : ByteArray) (obj : Value) (copy : ByteArray := .empty) (own : Value := .unbound) : BaseIO Value := do
+  mkInst cargT ({ tag, ffi, val, obj, copy, own } : CArg)
 def ptrArg (tag : Char) (p : USize) (obj : Value) : M Value := do
   let b ← room 16
   poke64 (← dataPtr b) p
@@ -720,6 +727,7 @@ def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USiz
   if use == 1 then discard <| swapErrno e'
   keepB (args.map (·.val) ++ args.map (·.copy) |>.push types |>.push values |>.push cif)
   keepV (args.map (·.obj))
+  keepV (args.map (·.own))
   if has flags pythonapiF then
     if let some x := ← pending.get then
       pending.set none
@@ -1303,6 +1311,10 @@ def pointsTo (v : Value) (ch : Char) : M Bool := do
   return false
 def valueArg (ch : Char) (v : Value) : M Value := do
   let b ← room 16
+  if ch == 'O' then if let some l := ← link? then
+    let p ← l.ref v
+    poke64 (← dataPtr b) p
+    return ← carg ch (← ffiType (ffiName ch)) b v (own := ← newObj heldT (.opq (← mkU p)))
   let obj ← setV { code := ch } (← dataPtr b) v
   carg ch (← ffiType (ffiName ch)) b obj
 
@@ -1972,6 +1984,9 @@ def initTypes : BaseIO Unit := do
   -- arguments
   regGet cargT "_obj" (fun v => do return opt (← (← payload CArg v).get).obj) none true
   reg cargT "__repr__" fun a _ => argRepr a[0]!
+  regS heldT "__del__" "" fun v _ => do
+    if let some l := ← link? then l.dec (← (← payload USize v).get)
+    return .none
   regS thunkT "__del__" "" fun v _ => do
     let t ← (← payload Thunk v).get
     if (← thunks.get).contains t.key then

@@ -101,27 +101,44 @@ def location (code : Value) (addr : UInt32) : M (Array Int) := do
   for (q, i) in [(l, 0), (el, 1), (c, 2), (ec, 3)] do poke32 q (usz a[i]!).toUInt32
   return 1
 
-/-- Data that debuggers attach to code objects, which are then kept. -/
-initialize extras : Cell (Std.HashMap USize (Value × Array USize)) ← mkCell {}
-initialize extraCount : Cell Nat ← mkCell 0
-@[export PyUnstable_Eval_RequestCodeExtraIndex] def requestExtra (_free : USize) : BaseIO USize := do
-  let n ← extraCount.get
+/-- Data that debuggers attach to a code object (`co_extra`): freed with it. -/
+initialize extraT : Value ← mkType "codeextra" (some objectT)
+/-- The functions that free them, one for each index given out. -/
+initialize freeExtra : Cell (Array USize) ← mkCell #[]
+initialize
+  regS extraT "__del__" "" fun v _ => do
+    let a ← (← payload (Array USize) v).get
+    let fs ← freeExtra.get
+    for x in a, i in [0:a.size] do if x != 0 && fs[i]?.getD 0 != 0 then discard <| callC fs[i]! x
+    return .none
+  if let .cls r := extraT then modCls r ({ · with hasDel := true })
+@[export PyUnstable_Eval_RequestCodeExtraIndex] def requestExtra (free : USize) : BaseIO USize := do
+  let n := (← freeExtra.get).size
   if n ≥ 255 then return 0 - 1
-  extraCount.set (n + 1)
+  freeExtra.modify (·.push free)
   return n.toUSize
-def extraKey (p i : USize) : M (Value × USize) := do
-  let v ← fromC p
-  if !isCls (typeOf v) codeT || i.toNat ≥ (← extraCount.get) then badCall
-  return (v, ← keyOf v)
-@[export PyUnstable_Code_GetExtra] def codeGetExtra (p i out : USize) : BaseIO USize := int0 do
-  let v ← fromC p
+def codeAttrs (p : USize) : M U := do
+  let v@(.obj _ a _) ← fromC p | badCall
   if !isCls (typeOf v) codeT then badCall
-  poke out ((((← extras.get)[← keyOf v]?).bind fun (_, a) => a[i.toNat]?).getD 0)
+  return a
+def extrasOf (a : U) : M (Array USize) := do
+  let some x := (← rdDict a).getStr? "$extra" | return #[]
+  (← payload (Array USize) x).get
+@[export PyUnstable_Code_GetExtra] def codeGetExtra (p i out : USize) : BaseIO USize := int0 do
+  poke out ((← extrasOf (← codeAttrs p))[i.toNat]?.getD 0)
 @[export PyUnstable_Code_SetExtra] def codeSetExtra (p i x : USize) : BaseIO USize := int0 do
-  let (v, k) ← extraKey p i
-  let a := ((← extras.get)[k]?.map (·.2)).getD #[]
-  let a := a ++ Array.replicate (i.toNat + 1 - a.size) 0
-  extras.modify (·.insert k (v, a.set! i.toNat x))
+  let d ← codeAttrs p
+  let fs ← freeExtra.get
+  if i.toNat ≥ fs.size then badCall
+  if let some e := (← rdDict d).getStr? "$extra" then
+    let c ← payload (Array USize) e
+    let a ← c.get
+    let old := a[i.toNat]?.getD 0
+    c.set ((a ++ Array.replicate (i.toNat + 1 - a.size) 0).set! i.toNat x)
+    if old != 0 && fs[i.toNat]! != 0 then discard <| callC fs[i.toNat]! old
+  else
+    let e ← newObj extraT (.opq (← mkU ((Array.replicate (i.toNat + 1) 0).set! i.toNat x)))
+    (d.ref Dict).modify (·.setStr "$extra" e)
 
 def noWatchers (what : String) : BaseIO USize := leaf (0 - 1) do raise "NotImplementedError" s!"{what} watchers are not supported"
 @[export PyCode_AddWatcher] def codeAddWatcher (_ : USize) : BaseIO USize := noWatchers "code"
@@ -408,7 +425,7 @@ def functionAttr (p : USize) (tag : UInt64) (get : FuncData → M Value) : BaseI
   if !(v matches .func _) then badCall
   match ← getattr v "__module__" with | .unbound => return 0 | v => lend p 3 v
 @[export PyFunction_GetDefaults] def functionGetDefaults (p : USize) : BaseIO USize :=
-  functionAttr p 4 fun d => return if d.defaults.isEmpty then .none else .tuple d.defaults
+  functionAttr p 4 fun d => return d.defaultsV
 @[export PyFunction_GetKwDefaults] def functionGetKwDefaults (p : USize) : BaseIO USize := functionAttr p 5 fun d => return d.kwDefaults
 @[export PyFunction_GetClosure] def functionGetClosure (p : USize) : BaseIO USize :=
   functionAttr p 6 fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)
@@ -600,7 +617,7 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
     ob func.func_name (.str d.name)
     ob func.func_qualname (.str d.qual)
     ob func.func_code d.code.self
-    if !d.defaults.isEmpty then ob func.func_defaults (.tuple d.defaults)
+    if !(d.defaultsV matches .none) then ob func.func_defaults d.defaultsV
     ob func.func_kwdefaults d.kwDefaults
     if !d.caps.isEmpty then ob func.func_closure (.tuple (d.caps.map cellV))
   | .obj c _ (.opq u) =>

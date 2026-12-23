@@ -334,9 +334,9 @@ partial def konst : Constant → K
   | .false_ => .bool false
   | .ellipsis => .ellipsis
   | .int n => .int n
-  | .float_ f => .float f.toBits
-  | .imaginary f => .complex 0 f.toBits
-  | .complex a b => .complex a.toBits b.toBits
+  | .float_ f => .float (rawBits f)
+  | .imaginary f => .complex 0 (rawBits f)
+  | .complex a b => .complex (rawBits a) (rawBits b)
   | .tuple cs => .tuple (cs.map konst)
   | .frozenset cs => .fset (cs.map konst)
   | .string s _ => .str s

@@ -658,6 +658,8 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
         args := args.extract 0 (args.size - ns.size)
       let r ← callOn fr two[0]! two[1]! args kw
       m.push r
+      -- a signal that came during a call is answered there
+      if ← attending then (← attendHook.get)
       go fr m p (nx + 3)
     | 107 => do -- COMPARE_OP
       let b ← m.pop

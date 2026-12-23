@@ -365,7 +365,6 @@ def initType : BaseIO Unit := do
       if !(b matches .cls _) then
         if (← tryAttr b "__mro_entries__").isSome then
           typeError "type() doesn't support MRO entry resolution; use types.new_class()"
-        continue
       let m ← typeOfM b
       if ← isSubclassRaw mt m then pure ()
       else if ← isSubclassRaw m mt then mt := m
@@ -381,6 +380,7 @@ def initType : BaseIO Unit := do
     return .none
   reg typeT "__call__" fun a kw => do
     if isCls a[0]! typeT && a.size == 2 && kw.isEmpty then typeOfM a[1]!
+    else if isCls a[0]! typeT && a.size != 4 then typeError "type() takes 1 or 3 arguments"
     else instantiate a[0]! (a.extract 1 a.size) kw
   regClass typeT "__prepare__" fun _ _ => return .dict (← mkU Dict.empty)
   reg typeT "__instancecheck__" fun a _ => return .bool (← typeInstCheck a[1]! a[0]!)
@@ -636,10 +636,10 @@ def initFuncs : BaseIO Unit := do
   getF "__doc__" (fun d => return match d.doc with
     | .unbound => match d.code.info.doc with | some s => .str s | none => .none
     | x => x) (some fun r x => upd r ({ · with doc := if x matches .unbound then .none else x }))
-  getF "__defaults__" (fun d => return if d.defaults.isEmpty then .none else .tuple d.defaults) (some fun r x => do
+  getF "__defaults__" (fun d => return d.defaultsV) (some fun r x => do
     match x.prim with
-    | .none | .unbound => upd r ({ · with defaults := #[] })
-    | .tuple a => upd r ({ · with defaults := a })
+    | .none | .unbound => upd r ({ · with defaults := #[], noDefaults := false })
+    | .tuple a => upd r ({ · with defaults := a, noDefaults := a.isEmpty })
     | _ => typeError "__defaults__ must be set to a tuple object")
   getF "__kwdefaults__" (fun d => return d.kwDefaults) (some fun r x => do
     match x.prim with

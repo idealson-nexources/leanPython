@@ -423,7 +423,8 @@ initialize do
     return (← Compile.mkCode i c.body).self
   let free (i : CodeInfo) : Array String := i.caps.map fun (_, s) => i.slotNames[s]?.getD ""
   let cellN (i : CodeInfo) : Array String := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith slotMark
-  let key (c : VM.Code) : Value := let i := c.info; .tuple #[.str i.name, .int i.npos, .int i.nposonly, .int i.nkw, .int i.flags, .int i.line, strs i.names, strs (free i), strs (cellN i), strs i.slotNames]
+  let key (c : VM.Code) : Value := let i := c.info; .tuple #[.str i.name, .int i.npos, .int i.nposonly, .int i.nkw, .int i.flags, .int i.line]
+  let names (c : VM.Code) : Value := let i := c.info; .tuple #[strs i.names, strs (free i), strs (cellN i), strs i.slotNames]
   let eq (a b : Value) : M Bool := do
     if a.is b then return true
     let x ← codeOf a
@@ -434,6 +435,7 @@ initialize do
       let p ← rawOf a
       let q ← rawOf b
       return ← sameRaw p q false
+    if !(← eqv (names x) (names y)) then return false
     -- constants of different types differ, as do the statements they belong to
     if x.info.consts.size != y.info.consts.size || blockPos x.body != blockPos y.body then return false
     for u in x.info.consts, v in y.info.consts do

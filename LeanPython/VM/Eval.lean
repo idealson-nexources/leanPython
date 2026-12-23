@@ -2781,6 +2781,13 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
   match first with
   | some (_, p, e) => do curPos.set p; curExc.set e
   | none => curPos.set st.pos
+  -- signals are answered where the generator goes on, after `yield` but not after `yield from`
+  let inp ← if inp matches .ok _ && status matches .suspended && st.sub.isNone then
+      if ← attending then match ← (← attendHook.get).toBaseIO with
+        | .ok _ => pure inp
+        | .error e => do setContext e st.exc; pure (.error e)
+      else pure inp
+    else pure inp
   let step ← try
       if !started then if ← tracing.get then stepEnter fr inp (status == .created)
       match first with
@@ -3083,6 +3090,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
       let o ← newObj c .unbound
       finish (← callKw f (#[o] ++ args) kw)
       return o
+  if !plain then if let .cls cr := c then if (← rdCls cr).noNew then typeError s!"cannot create '{← tpName c}' instances"
   let nw ← match nw with
     | .bi _ 0 _ => pure nw
     | .obj .. | .desc .. => bindC nw
@@ -3218,6 +3226,16 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
   let (toks, warns, ignores) := Syn.tokenize src { (← Syn.uniFns.get) with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
   let toks := if version < 7 then Syn.oldAsync toks else toks
   let toks ← flufl toks src file barry
+  if (mode matches .eval | .single) && !incomplete then
+    let ls := src.splitOn "\n"
+    let ls := if ls.length > 1 && ls.getLast! == "" then ls.dropLast else ls
+    if ls.all fun l => let t := l.trimAscii.toString; t.isEmpty || t.startsWith "#" then
+      -- no token at all: the place is the start of the last line
+      let l := ls.getLast!
+      if l.trimAscii.toString.isEmpty && !l.isEmpty && !src.endsWith "\n" then
+        Syn.raiseAt "unexpected indent" (ls.length, (l.length : Int), ls.length, -1) (.str l) file "IndentationError"
+      let n := if src.isEmpty then 0 else ls.length
+      Syn.raiseAt "invalid syntax" (n, 0, n, 0) (.str (if src.endsWith "\n" then l ++ "\n" else l)) file
   let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
   let fail {α : Type} (start : String) : M α := do
     let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete

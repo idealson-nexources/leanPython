@@ -680,6 +680,7 @@ partial def next? (it : Value) : M (Option Value) := do
       c.set (.enum i (n + 1))
       return some (.tuple #[.int n, v])
     | .getitem o i =>
+      if i ≥ 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "iter index too large"
       try
         let seq? ← match o with
           | .obj _ _ (.owned ..) => (← nativeItem.get) o i.toNat

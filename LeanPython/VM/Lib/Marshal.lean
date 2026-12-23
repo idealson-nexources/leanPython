@@ -15,6 +15,8 @@ structure MW where
   refs : Std.HashMap String Nat := {}
   /-- Within a code object: how often each object is referred to (see `codeRefs`). -/
   counts : Option (Std.HashMap String Nat) := none
+  /-- Names of the module the code object comes from. -/
+  idents : Std.HashSet String := {}
 
 def MW.byte (w : MW) (c : Char) : MW := { w with out := w.out.push c.toNat.toUInt8 }
 def MW.raw (w : MW) (b : ByteArray) : MW := { w with out := w.out ++ b }
@@ -30,8 +32,8 @@ partial def constKey (v : Value) : M String := do
   | .bool b => return if b then "T" else "F"
   | .ellipsis => return "."
   | .int n => return s!"i{n}"
-  | .float f => return s!"f{f.toBits}"
-  | .complex a b => return s!"c{a.toBits},{b.toBits}"
+  | .float f => return s!"f{rawBits f}"
+  | .complex a b => return s!"c{rawBits a},{rawBits b}"
   | .str s => return s!"s{s.length}:{s}"
   | .bytes b => return s!"b{b.size}:" ++ rawKey b
   | .tuple xs =>
@@ -51,6 +53,35 @@ def lasting : Value → Bool
   | .tuple xs => xs.isEmpty
   | _ => false
 
+partial def hasNaN : Value → Bool
+  | .float f => f.isNaN
+  | .complex a b => a.isNaN || b.isNaN
+  | .tuple xs => xs.any hasNaN
+  | _ => false
+
+/-- Names used by a code object and those below it. -/
+partial def identsOf (v : Value) (m : Std.HashSet String) : M (Std.HashSet String) := do
+  let r ← Bytecode.rawOf v
+  let mut m := (m.insert (← codeOf v).info.name).insertMany r.names
+  for (n, _) in r.locals do m := m.insert n
+  for k in r.consts do if isCode k then m ← identsOf k m
+  return m
+
+/-- A set of constants is made anew for each function if one of its strings was interned before as a name: by the parser, or
+because a built-in type has an attribute of that name. -/
+def remade (idents : Std.HashSet String) (v : Value) : M Bool := do
+  if !(v matches .fset _) then return false
+  let known (s : String) : BaseIO Bool := do
+    if idents.contains s then return true
+    for t in [objectT, strT, bytesT, listT, dictT, setT, intT, floatT, typeT, funcT, codeT, genT] do
+      if let .cls r := t then if ((← rdDict (← rdCls r).ns).getStr? s).isSome then return true
+    return false
+  (← toArr v).anyM fun | .str s => (do return s.length > 1 && nameLike s && (← known s)) | _ => pure false
+
+/-- In the body of a class, `__qualname__` is set from the qualified name itself, unless an equal constant came before. -/
+def ownsQual (c : Code) (r : Raw) (before : Bool) : Bool :=
+  !before && c.info.flags &&& 1 == 0 && r.names.contains "__qualname__" && r.consts.any fun | .str s => s == c.info.qual | _ => false
+
 /-- The parts of a code object that are objects, in the order `marshal` writes them; the line number comes before the last two. -/
 def codeParts (c : Code) (r : Raw) : Array Value :=
   #[.bytes r.code, .tuple r.consts, .tuple (r.names.map .str), .tuple (r.locals.map (.str ·.1)), .bytes ⟨r.locals.map (·.2.toUInt8)⟩
@@ -58,31 +89,30 @@ def codeParts (c : Code) (r : Raw) : Array Value :=
 
 /-- Count the references to each object below a code object. The compiler merges equal constants, names, tables of
 locations and of exceptions of a module. -/
-partial def codeRefs (v : Value) (m : Std.HashMap String Nat) : M (Std.HashMap String Nat) := do
+partial def codeRefs (idents : Std.HashSet String) (v : Value) (m : Std.HashMap String Nat) : M (Std.HashMap String Nat) := do
   let r ← Bytecode.rawOf v
   let c ← codeOf v
   let parts := codeParts c r
+  let ownQual := ownsQual c r (m.getD (← constKey (.str c.info.qual)) 0 > 0)
   let mut m := m
   for h : i in [0:parts.size] do
     -- those have no other owner, or are always written as names
-    if i == 0 || i == 4 || i == 6 then continue
-    if i == 7 && !r.consts.any (fun | .str s => s == c.info.qual | _ => false) then continue
+    if i == 0 || i == 4 || i == 5 || i == 6 || (i == 7 && !ownQual) then continue
     if i == 2 || i == 3 then
       -- the names themselves are always written as such
       let k ← constKey parts[i]
       m := m.insert k (m.getD k 0 + 1)
       continue
     m ← count parts[i] m
-    -- the caller of the compiler holds the file name too
-    if i == 5 then m ← count parts[i] m
   return m
 where
   count (v : Value) (m : Std.HashMap String Nat) : M (Std.HashMap String Nat) := do
+    if ← remade idents v then return ← (← toArr v).foldlM (fun m x => count x m) m
     let k ← constKey v
     let n := m.getD k 0
     let mut m := m.insert k (n + 1)
     if n > 0 then return m
-    if isCode v then return ← codeRefs v m
+    if isCode v then return ← codeRefs idents v m
     match v with
     | .tuple xs => for x in xs do m ← count x m
     | .fset _ => for x in ← toArr v do m ← count x m
@@ -120,7 +150,9 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
     | v => pure s!"o{idOf v}"
   let mut w := w
   let mut fl : UInt8 := 0
-  let single := match w.counts with | some m => m.getD key 1 ≤ 1 && !lasting v | none => false
+  let single ← match w.counts with
+    | some m => if m.getD key 1 ≤ 1 && !lasting v || hasNaN v then pure true else remade w.idents v
+    | none => pure false
   if w.version ≥ 3 && !single then
     if let some (i : Nat) := w.refs[key]? then return (w.byte 'r').long (i : Int)
     w := { w with refs := w.refs.insert key w.refs.size }
@@ -139,11 +171,11 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
     for (d : Nat) in ds do o := o.raw (Ffi.leBytes d 2)
     return o
   | .float f =>
-    if w.version > 1 then return (tag w 'g').raw (Ffi.leBytes f.toBits.toNat 8)
+    if w.version > 1 then return (tag w 'g').raw (Ffi.leBytes (rawBits f).toNat 8)
     let s := (← reprV v).toUTF8
     return ((tag w 'f').raw ⟨#[s.size.toUInt8]⟩).raw s
   | .complex a b =>
-    if w.version > 1 then return ((tag w 'y').raw (Ffi.leBytes a.toBits.toNat 8)).raw (Ffi.leBytes b.toBits.toNat 8)
+    if w.version > 1 then return ((tag w 'y').raw (Ffi.leBytes (rawBits a).toNat 8)).raw (Ffi.leBytes (rawBits b).toNat 8)
     let mut o := tag w 'x'
     for f in [a, b] do
       let s := (← reprV (.float f)).toUTF8
@@ -166,7 +198,7 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
   | .set _ | .fset _ =>
     let xs ← toArr v
     -- in the order of what is written for the items
-    let ks ← xs.mapM fun x => return ((← mdump { version := w.version, counts := w.counts } x (lvl + 1)).out, x)
+    let ks ← xs.mapM fun x => return ((← mdump { version := w.version, counts := w.counts, idents := w.idents } x (lvl + 1)).out, x)
     let ks := ks.qsort fun a b => bytesLt a.1 b.1
     -- sorting them takes one more reference to each
     let more ← ks.foldlM (init := w.counts) fun m (_, x) => do
@@ -179,7 +211,10 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
       let c ← codeOf v
       let r ← Bytecode.rawOf v
       let outer := w.counts
-      if outer.isNone then w := { w with counts := some (← codeRefs v {}) }
+      if outer.isNone then
+        let idents ← identsOf v {}
+        w := { w with counts := some (← codeRefs idents v {}), idents }
+      let ownQual := ownsQual c r w.refs[← constKey (.str c.info.qual)]?.isSome
       let i := c.info
       w := tag w 'c'
       for n in [i.npos, i.nposonly, i.nkw, r.stack, i.flags] do w := w.long (n : Int)
@@ -187,6 +222,16 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
       -- `co_code` is made for the occasion and kept by the code object
       w := (w.byte (if w.version ≥ 3 then Char.ofNat 0xF3 else 's')).long r.code.size |>.raw r.code
       if w.version ≥ 3 then w := { w with refs := w.refs.insert s!"code {idOf v}" w.refs.size }
+      -- a string that is not merged with others, known as `key` if more than one object refers to it
+      let lone (w : MW) (s key : String) : M MW := do
+        if let some (i : Nat) := w.refs[key]? then return (w.byte 'r').long (i : Int)
+        let k ← constKey (.str s)
+        let shared := key != "" && w.version ≥ 3
+        let o ← mdump { version := w.version, counts := some (({} : Std.HashMap String Nat).insert k (if shared then 2 else 1)) } (.str s) (lvl + 1)
+        let w := w.raw o.out
+        return if shared then { w with refs := w.refs.insert key w.refs.size } else w
+      let generic := i.name.startsWith "<generic parameters of "
+      let nameKey := if i.qual == i.name then s!"name {idOf v}" else ""
       for h : k in [1:parts.size] do
         if k == 8 then w := w.long (i.line : Int)
         let alone : Std.HashMap String Nat := {}
@@ -206,14 +251,12 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
           | 4, v => if r.locals.isEmpty then mdump w v (lvl + 1) else do
             let counts := w.counts
             pure { ← mdump { w with counts := some alone, version := min w.version 2 } v (lvl + 1) with counts, version := w.version }
-          | 6, .str s => wname w s
-          | 7, v@(.str s) => do
-            if s == i.name then wname w s
-            else if r.consts.any fun | .str t => s == t | _ => false then mdump w v (lvl + 1)
-            else do
-              -- a string of its own
-              let o ← mdump { version := w.version, counts := some alone } (.str (s ++ "")) (lvl + 1)
-              pure (w.raw o.out)
+          | 5, v@(.str s) => if nameLike s then mdump w v (lvl + 1) else lone w s s!"file {s}"
+          | 6, .str s => if generic then lone w s nameKey else wname w s
+          | 7, v@(.str s) =>
+            if s == i.name then (if generic then lone w s nameKey else wname w s)
+            else if ownQual then mdump w v (lvl + 1)
+            else lone w s ""
           | _, v => mdump w v (lvl + 1)
       return { w with counts := outer }
     match ← bytesOf? v with

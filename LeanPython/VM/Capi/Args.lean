@@ -429,7 +429,7 @@ partial def convSimple (s : Parse) (p : USize) : M (Option String) := do
     return none
   | 'f' => do
     let q ← next
-    poke32 q (← toFloat (← fromC p)).toFloat32.toBits
+    poke32 q (rawBits32 (← toFloat (← fromC p)).toFloat32)
     return none
   | 'd' => do
     let q ← next

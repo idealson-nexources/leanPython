@@ -107,9 +107,15 @@ where
   go (mods : Dict) (known : PSet) : BaseIO String := do
     let hidden := known.live.filterMap fun e => match e.k with | .str s => some s | _ => none
     let nat ← natives.get
-    let names := mods.items.filterMap fun (k, _) => match k with
-      | .str s => if (nat.contains s || s == "sys" || s == "builtins") && !hidden.contains s then some s else none
-      | _ => none
+    let mut names := #[]
+    for (k, m) in mods.items do
+      let .str s := k | continue
+      if hidden.contains s || s == "_embed" || s == "_tools" then continue
+      -- extension modules in C are known by their file
+      let file ← match m with
+        | .module m => do pure <| match (← rdDict m).getStr? "__file__" with | some (.str f) => f.endsWith ".so" | _ => false
+        | _ => pure false
+      if file || nat.contains s || s == "sys" || s == "builtins" then names := names.push s
     if names.isEmpty then return ""
     return s!"\nExtension modules: {", ".intercalate names.toList} (total: {names.size})\n"
 

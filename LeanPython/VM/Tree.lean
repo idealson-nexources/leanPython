@@ -72,8 +72,8 @@ where
     | .none => w.byte 0
     | .bool b => w.byte 1; putBool w b
     | .int n => w.byte (if n < 0 then 3 else 2); putNat w n.natAbs
-    | .float f => w.byte 4; putNat w f.toBits.toNat
-    | .complex a b => w.byte 5; putNat w a.toBits.toNat; putNat w b.toBits.toNat
+    | .float f => w.byte 4; putNat w (rawBits f).toNat
+    | .complex a b => w.byte 5; putNat w (rawBits a).toNat; putNat w (rawBits b).toNat
     | .str s => w.byte 6; putStr w s
     | .bytes b => w.byte 7; putNat w b.size; w.out.modify (· ++ b)
     | .ellipsis => w.byte 8

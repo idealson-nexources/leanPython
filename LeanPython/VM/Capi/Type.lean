@@ -198,7 +198,7 @@ partial def ready (t : USize) : M Unit := do
     let mut cd : ClassData := {
       name := short, module, bases, mro := #[], ns
       mcls := ← (do let m ← clsOf (← tyOf t); return if isCls m typeT then .unbound else m)
-      builtin := (← flagsOf t) &&& fImmutable != 0, native := true
+      builtin := (← flagsOf t) &&& fImmutable != 0, native := true, noNew := fl &&& fNoNew != 0
       final := fl &&& fBase == 0, abstract := fl &&& (0x100000 : USize) != 0
       -- every instance is made by `tp_alloc`: see `newObj`
       hasDel := true, hasDict := false, hasWeak := false }

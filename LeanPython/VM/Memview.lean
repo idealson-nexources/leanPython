@@ -7,11 +7,11 @@ namespace LeanPython.VM
 
 /-- Bits of a float at 2, 4 or 8 bytes. -/
 def packFloat (f : Float) (n : Nat) (native : Bool := false) : M Nat := do
-  if n == 8 then return f.toBits.toNat
+  if n == 8 then return (rawBits f).toNat
   if n == 4 then
     let r := f.toFloat32
     if r.isInf && !f.isInf && !native then raise "OverflowError" "float too large to pack with f format"
-    return r.toBits.toNat
+    return (rawBits32 r).toNat
   let s := if isNegF f then 0x8000 else 0
   if f.isNaN then return s + 0x7E00
   if f.isInf then return s + 0x7C00

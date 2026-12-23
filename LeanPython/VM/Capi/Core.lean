@@ -1204,11 +1204,20 @@ def errSet : BaseIO Bool := return (← peek ((← tstate.get) + Off.ts.current_
 /-- The exception that `PyErr_SetObject(c, v)` sets. -/
 def newExc (c v : Value) : M Value := do
   if !(← isSubclassRaw c baseExcT) then raise "SystemError" s!"_PyErr_SetObject: exception {← reprV c} is not a BaseException subclass"
-  if ← isSubclassRaw (← typeOfM v) c then return v
-  match v.prim with
-  | .none => call c #[]
-  | .tuple a => call c a
-  | _ => call c #[v]
+  let t ← typeOfM v
+  if ← isSubclassRaw t baseExcT then if ← isSubclass t c then return v
+  try
+    let e ← match v.prim with
+      | .none => call c #[]
+      | .tuple a => call c a
+      | _ => call c #[v]
+    if !(← isSubclassRaw (← typeOfM e) baseExcT) then
+      typeError s!"calling {← reprV c} should have returned an instance of BaseException, not {← tpName (← typeOfM e)}"
+    return e
+  catch e => do
+    let args ← try reprV v catch _ => pure "<unknown>"
+    try discard <| call (← getattr e "add_note") #[.str s!"Normalization failed: type={← tpName c} args={args}"] catch _ => pure ()
+    throw e
 
 /-- Body of an exported function that may run any code. -/
 @[inline] def api (bad : USize) (act : M USize) : BaseIO USize := do

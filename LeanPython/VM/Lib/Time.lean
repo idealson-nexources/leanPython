@@ -223,6 +223,7 @@ initialize sigWatch : Cell (Std.HashMap Nat (M Bool)) ← mkCell {}
 
 def runSignals : M Unit := do
   if !(← inMain.get) then return
+  if (← sigState 10 0) == 0 then return
   let bad := (← sigState 8 0).toNat
   -- taken now: showing the error runs Python code, which would answer them
   let mut todo := []
@@ -380,7 +381,7 @@ def initSignals : BaseIO Unit := do
         discard <| sys "syscall" #[.i 424, .i (← cInt a[0]!), .i (← cInt a[1]!), .null, .i (← optInt a[3]! 0)]
         -- a signal to this process may reach another of its threads first
         for _ in [0:20] do
-          if ← attending then break
+          if (← sigState 10 0) != 0 then break
           discard <| ci "usleep" #[.i 100]
         return .none,
       ← f "pthread_sigmask" "how, mask, /" fun a => do

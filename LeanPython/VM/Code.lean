@@ -273,6 +273,11 @@ structure FuncData where
   /-- `Dict` of built-in names. -/
   builtins : U
   guard : Option Guard := none
+  /-- `__defaults__` was set to an empty tuple. -/
+  noDefaults : Bool := false
+
+/-- `__defaults__` -/
+def FuncData.defaultsV (d : FuncData) : Value := if d.defaults.isEmpty && !d.noDefaults then .none else .tuple d.defaults
 
 structure Frame where
   /-- Slots of the code, then the `Dict` of the frame object (created on demand) and the last position. -/

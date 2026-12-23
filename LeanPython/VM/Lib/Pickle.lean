@@ -291,7 +291,7 @@ partial def save (j : Job) (v : Value) (persSave : Bool := false) : M Unit := do
   | .bool b => return ← if j.proto ≥ 2 then emit1 p (if b then 0x88 else 0x89) else emitS p (if b then "I01\n" else "I00\n")
   | .int n => return ← saveInt j n
   | .float f =>
-    if j.bin then return ← emit p (⟨#[0x47]⟩ ++ writeNat f.toBits.toNat 8 true)
+    if j.bin then return ← emit p (⟨#[0x47]⟩ ++ writeNat (rawBits f).toNat 8 true)
     return ← emitS p s!"F{← reprV v}\n"
   | _ => pure ()
   if let some i ← memoized? p v then return ← memoGet j i

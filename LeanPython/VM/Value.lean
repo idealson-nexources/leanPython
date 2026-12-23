@@ -277,6 +277,10 @@ instance {α : Type} : Inhabited (M α) := ⟨throw .none⟩
 /-- CPython reduces numeric hashes modulo the Mersenne prime 2^61 - 1. -/
 def hashModulus : Nat := 2305843009213693951
 
+/-- Bits of a float, those of a NaN included (`Float.toBits` gives the same ones for all NaNs). -/
+@[extern c inline "({ union { double d; uint64_t u; } x_; x_.d = #1; x_.u; })"] opaque rawBits (f : Float) : UInt64
+@[extern c inline "({ union { float d; uint32_t u; } x_; x_.d = #1; x_.u; })"] opaque rawBits32 (f : Float32) : UInt32
+
 def intToU64 (n : Int) : UInt64 := n.toInt64.toUInt64
 
 def hashInt (n : Int) : UInt64 :=
@@ -707,6 +711,8 @@ structure ClassData where
   abstract : Bool := false
   /-- A type made by C code. -/
   native : Bool := false
+  /-- A metaclass of C with `Py_TPFLAGS_DISALLOW_INSTANTIATION`. -/
+  noNew : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
