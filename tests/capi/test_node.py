@@ -68,3 +68,7 @@ for s in x, node, 3: f = node.function(s); print(f.__qualname__, f.__module__, f
 # the documentation of a slot begins with its signature
 import inspect
 for f in vars(node.Refuse)["__add__"], vars(Node)["__new__"]: print(inspect.signature(f), f.__text_signature__, f.__doc__)
+# `__buffer__` calls the slot
+n = Node(); m = n.__buffer__(0); print(n.exports, bytes(m), m.obj is n)
+for v in 3, memoryview(b"a"), m, m: T(lambda: n.__release_buffer__(v)); print(n.exports)
+T(lambda: Node.__buffer__(n)); T(lambda: n.__buffer__("a")); T(lambda: n.__buffer__(1 << 40)); T(lambda: n.__buffer__(1 << 70)); T(lambda: Node.__buffer__(3, 0))

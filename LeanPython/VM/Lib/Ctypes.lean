@@ -1905,7 +1905,7 @@ def initTypes : BaseIO Unit := do
     if !(own.prim matches .dict _) then typeError s!"{← typeName v}.__dict__ must be a dictionary, not {← typeName own}"
     discard <| callMeth own "update" #[a[0]!]
     return .none
-  bufHooks.modify (·.push (cdataT, fun v => do
+  regBuffer cdataT false (fun v => do
     let s ← (← stg (typeOf v)).get
     let r ← cdata v
     let d ← r.get
@@ -1916,7 +1916,7 @@ def initTypes : BaseIO Unit := do
       read := fun i n => do memRead ((← (← r.get).loc.at) + i.toUSize) n
       write := fun i b => do memWrite ((← (← r.get).loc.at) + i.toUSize) b
       addr := some do (← r.get).loc.at }
-    return { obj := v, store := .mem raw, format := s.format, item := e.size, shape := s.shape, strides := stridesOf s.shape e.size, ro := false }))
+    return { obj := v, store := .mem raw, format := s.format, item := e.size, shape := s.shape, strides := stridesOf s.shape e.size, ro := false })
   -- structures and unions
   for t in [structT, unionT] do
     regStatic t "__new__" fun a _ => newFrom a

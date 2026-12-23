@@ -1,0 +1,47 @@
+bytearray True True True
+b'abcd' B False b'abcd' ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+('TypeError', 'expected a memoryview object')
+('ValueError', "memoryview's buffer is not this object")
+None
+('ValueError', "memoryview's buffer has already been released")
+array True True True
+b'\x01\x00\x02\x00' h False b'\x01\x00\x02\x00' ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+('TypeError', 'expected a memoryview object')
+('ValueError', "memoryview's buffer is not this object")
+None
+('ValueError', "memoryview's buffer has already been released")
+A True True True
+b'xy' b False b'xy' ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+('TypeError', 'expected a memoryview object')
+('ValueError', "memoryview's buffer is not this object")
+None
+('ValueError', "memoryview's buffer has already been released")
+mmap True True True
+b'\x00\x00\x00\x00\x00\x00\x00\x00\x00' B False b'\x00\x00\x00\x00\x00\x00\x00\x00\x00' ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+('BufferError', 'cannot close exported pointers exist')
+('TypeError', 'expected a memoryview object')
+('ValueError', "memoryview's buffer is not this object")
+None
+('ValueError', "memoryview's buffer has already been released")
+None
+memoryview True True True
+b'a' B True ('BufferError', 'memoryview: underlying buffer is not writable') ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+_BytesIOBuffer True True True
+b'abc' B False b'abc' ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+('TypeError', 'expected a memoryview object')
+('ValueError', "memoryview's buffer is not this object")
+None
+('ValueError', "memoryview's buffer has already been released")
+PickleBuffer True True True
+b'ab' B True ('BufferError', 'Object is not writable.') ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+('TypeError', 'expected a memoryview object')
+('ValueError', "memoryview's buffer is not this object")
+('ValueError', "memoryview's buffer is not this object")
+('ValueError', "memoryview's buffer is not this object")
+c_char_Array_3 True False True
+b'\x00\x00\x00' <c False b'\x00\x00\x00' ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+c_int True False True
+b'\x05\x00\x00\x00' <i False b'\x05\x00\x00\x00' ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+bytes True False True
+b'a' B True ('BufferError', 'Object is not writable.') ('TypeError', "'str' object cannot be interpreted as an integer") ('OverflowError', 'buffer flags out of range')
+str False False False

@@ -562,9 +562,9 @@ def initBytesIO : BaseIO Unit := do
   regS t "getvalue" "" fun v _ => do let (_, s) ← bioSt v; return .bytes (← get s)
   regS t "getbuffer" "" fun v _ => do let (_, s) ← bioSt v; return ← viewNew (← viewOn (← mkObj bytesIOBufT v) s.data)
   regStatic bytesIOBufT "__new__" fun _ _ => typeError "cannot create '_io._BytesIOBuffer' instances"
-  bufHooks.modify (·.push (bytesIOBufT, fun b => do
+  regBuffer bytesIOBufT true (fun b => do
     let (_, s) ← bioSt b.prim
-    return ← viewOn b s.data))
+    return ← viewOn b s.data)
   regS t "close" "" fun v _ => do
     let c ← payload BIO v
     let s ← c.get

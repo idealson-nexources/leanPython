@@ -416,6 +416,8 @@ def fill (c : Value) (t : USize) : M Unit := do
       if g == 0 && o == 0 then continue
       let q ← slotAt t g o
       if ← pure (q == 0) <||> (· != 0) <$> peek q then continue
+      if n == "bf_getbuffer" then poke q (← symAddr "PyLean_getbuffer"); continue
+      if n == "bf_releasebuffer" then poke q (← symAddr "PyLean_releasebuffer"); continue
       if n == "tp_hash" then if ((ns.getStr? "__hash__").map (· matches .none)).getD false then
         poke q (← symAddr "PyObject_HashNotImplemented")
         continue

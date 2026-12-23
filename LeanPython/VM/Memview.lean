@@ -189,6 +189,26 @@ def MView.write (m : MView) (b : ByteArray) (at_ : Nat := 0) : BaseIO Unit := do
 
 def MView.shut (m : MView) : MView := { m with released := true, token := none, obj := .none, store := .const .empty }
 
+/-- `__buffer__` and `__release_buffer__` (PEP 688) of a class whose buffer `give` returns. -/
+def regBufferMethods (t : Value) (give : Value → M MView) (release : Bool) : BaseIO Unit := do
+  regS t "__buffer__" "flags, /" fun v a => do
+    let fl ← ssize a[0]!
+    if fl > 0x7FFFFFFF || fl < -0x80000000 then raise "OverflowError" "buffer flags out of range"
+    let m ← give v
+    if fl.toNat &&& 1 != 0 && m.ro then raise "BufferError" (if v matches .mview _ then "memoryview: underlying buffer is not writable" else "Object is not writable.")
+    viewNew m
+  if release then regS t "__release_buffer__" "buffer, /" fun v a => do
+    let .mview r := a[0]! | typeError "expected a memoryview object"
+    let m ← (r.ref MView).get
+    if m.released then valueError "memoryview's buffer has already been released"
+    if !m.obj.is v then valueError "memoryview's buffer is not this object"
+    (r.ref MView).modify MView.shut
+    return .none
+/-- A class implemented in Lean that has a buffer. -/
+def regBuffer (t : Value) (release : Bool) (give : Value → M MView) : BaseIO Unit := do
+  bufHooks.modify (·.push (t, give))
+  regBufferMethods t give release
+
 def initMemview : BaseIO Unit := do
   viewGet.set viewGetitem
   viewSet.set viewSetitem
@@ -288,21 +308,9 @@ def initMemview : BaseIO Unit := do
     match m.shape[0]? with | some (n : Nat) => return .int (n : Int) | none => typeError "0-dim memory has no length"
   regS mviewT "__delitem__" "key, /" fun _ _ => typeError "cannot delete memory"
   -- PEP 688
-  for t in [bytesT, bytearrayT, mviewT] do
-    regS t "__buffer__" "flags, /" fun v a => do
+  for t in [bytesT, bytearrayT, mviewT] do regBufferMethods t (fun v => do
       let some m ← bufOf? v.prim | typeError "a bytes-like object is required"
-      let fl ← ssize a[0]!
-      if fl > 0x7FFFFFFF || fl < -0x80000000 then raise "OverflowError" "buffer flags out of range"
-      if fl.toNat &&& 1 != 0 && m.ro then raise "BufferError" (if v matches .mview _ then "memoryview: underlying buffer is not writable" else "Object is not writable.")
-      viewNew { m with obj := if v matches .mview _ then m.obj else v }
-  for t in [bytearrayT, mviewT] do
-    regS t "__release_buffer__" "buffer, /" fun v a => do
-      let .mview r := a[0]! | typeError "expected a memoryview object"
-      let m ← (r.ref MView).get
-      if m.released then valueError "memoryview's buffer has already been released"
-      if !m.obj.is v then valueError "memoryview's buffer is not this object"
-      (r.ref MView).modify MView.shut
-      return .none
+      return if v matches .mview _ then m else { m with obj := v }) (!isCls t bytesT)
 
 initialize initMemview
 

@@ -319,9 +319,9 @@ def machFmt (c : Char) : Int := match c with
 
 def initArray : BaseIO Unit := do
   if let .cls r := arrayT then modCls r ({ · with seqMap := 1 })
-  bufHooks.modify (·.push (arrayT, fun v => do
+  regBuffer arrayT true (fun v => do
     let a ← arr v
-    return ← viewOn v a.data false (if a.tc == 'u' then "w" else String.singleton a.tc) (arrSize a.tc)))
+    return ← viewOn v a.data false (if a.tc == 'u' then "w" else String.singleton a.tc) (arrSize a.tc))
   regStatic arrayT "__new__" fun a kw => do
     if isCls a[0]! arrayT && !kw.isEmpty then typeError "array.array() takes no keyword arguments"
     let n := a.size - 1

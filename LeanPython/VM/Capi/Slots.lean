@@ -172,6 +172,23 @@ def wrapFn (wrap : String) (f : USize) : Fn :=
     obj #[a[0]!, o, t]
   | "wrap_descr_set" => one 2 fun a => do statusRes (← callV f a)
   | "wrap_descr_delete" => one 1 fun a => do statusRes (← callV f a #[0])
+  | "wrap_buffer" => fun a kw => do
+    if !kw.isEmpty then typeError "wrapper takes no keyword arguments"
+    arity "" (a.extract 1 a.size) 1 1
+    let n ← index a[1]!
+    if n > 0x7fffffffffffffff || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName a[1]!}' into an index-sized integer"
+    if n > 0x7fffffff || n < -0x80000000 then raise "OverflowError" "buffer flags out of range"
+    (← wrapBuffer.get) a[0]! f (usz n)
+  | "wrap_releasebuffer" => fun a kw => do
+    if !kw.isEmpty then typeError "wrapper takes no keyword arguments"
+    arity "" (a.extract 1 a.size) 1 1
+    let .mview r := a[1]!.prim | typeError "expected a memoryview object"
+    let m ← (r.ref MView).get
+    -- its release runs the function of the slot
+    if m.released then valueError "memoryview's buffer has already been released"
+    if m.obj matches .none then return .none
+    if !m.obj.is a[0]! then valueError "memoryview's buffer is not this object"
+    callMeth a[1]! "release" #[]
   | "richcmp_lt" => cmp 0
   | "richcmp_le" => cmp 1
   | "richcmp_eq" => cmp 2

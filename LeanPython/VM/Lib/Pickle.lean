@@ -1229,11 +1229,11 @@ initialize do
   regS bufT "release" "" fun v _ => do
     (← payload PBuf v).set { obj := .unbound, view := none }
     return .none
-  bufHooks.modify (·.push (bufT, fun v => do
+  regBuffer bufT true (fun v => do
     let (o, _) ← pbuf v
     match ← bufOf? o with
     | some m => return m
-    | none => typeError s!"a bytes-like object is required, not '{← typeName o}'"))
+    | none => typeError s!"a bytes-like object is required, not '{← typeName o}'")
   -- Pickler
   let t := picklerT
   let pk (v : Value) : M Pk := do (← payload Pk v).get

@@ -161,11 +161,16 @@ def giveBuffer (p v : USize) (flags : UInt32) : M Unit := do
 -- `pybuffer.h`
 -- ============================================================
 
+@[extern c inline "({ extern size_t PyLean_getbuffer(size_t, size_t, uint32_t); (size_t)(void*)PyLean_getbuffer; })"] private opaque leanProcP (u : Unit) : USize
+@[extern c inline "({ extern lean_object* PyLean_releasebuffer(size_t, size_t); (size_t)(void*)PyLean_releasebuffer; })"] private opaque leanReleaseP (u : Unit) : USize
+@[noinline] private def leanProc : USize := leanProcP ()
+@[noinline] private def leanRelease : USize := leanReleaseP ()
 /-- `bf_getbuffer` (0) or `bf_releasebuffer` (8) that C code gave to the type of an object. -/
 def bufSlot (p o : USize) : BaseIO USize := do
   let t ← peek ((← tyOf p) + ty.tp_as_buffer)
   if t == 0 then return 0
-  peek (t + o)
+  let f ← peek (t + o)
+  return if f == leanProc then 0 else if f == leanRelease then 0 else f
 @[export PyObject_CheckBuffer] def checkBuffer (p : USize) : BaseIO UInt32 := do
   if (← bufSlot p 0) != 0 then return 1
   match ← (do
@@ -395,6 +400,20 @@ initialize
     let o ← peek (w + buf.obj)
     let own ← if o == 0 then pure .none else fromC o
     return some (← viewOfC w own)
+
+initialize wrapBuffer.set fun v f flags => do
+  let p ← toC v
+  let w ← calloc bufSize
+  let r ← (callC f p w flags).toBaseIO
+  decRef p
+  if (match r with | .ok r => r.toUInt32 != 0 | .error _ => true) then
+    cfree w
+    match ← getErr with
+    | some e => throw e
+    | none => raise "SystemError" "bf_getbuffer failed without setting an exception"
+  let o ← peek (w + buf.obj)
+  let own ← if o == 0 then pure .none else fromC o
+  viewNew (← viewOfC w own)
 
 @[export PyMemoryView_FromObject] def memoryviewFromObject (p : USize) : BaseIO USize := obj do
   let x ← fromC p
