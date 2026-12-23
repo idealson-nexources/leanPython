@@ -12,15 +12,18 @@ def regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value)
     if a.isEmpty then typeError s!"unbound method {name}() needs an argument"
     let mut a := a.modify 0 Value.prim
     let given := a.size - 1
+    let bad := !kw.isEmpty || given < lo || given > hi
+    let cn ← if bad then clsName c else pure ""
+    if name.startsWith "__" && names.isEmpty && bad then slotArgs cn name given !kw.isEmpty
     for (k, v) in kw do
       match names.idxOf? k with
       | some i =>
         while a.size ≤ i + 1 do a := a.push .unbound
         a := a.set! (i + 1) v
-      | none => typeError (if names.isEmpty then s!"{name}() takes no keyword arguments" else s!"{name}() got an unexpected keyword argument '{k}'")
+      | none => typeError (if names.isEmpty then s!"{cn}.{name}() takes no keyword arguments" else s!"{name}() got an unexpected keyword argument '{k}'")
     if a.size - 1 < lo || given > hi then
       if lo == hi then
-        typeError (if lo == 0 then s!"{name}() takes no arguments ({given} given)" else if lo == 1 then s!"{name}() takes exactly one argument ({given} given)" else s!"{name} expected {lo} arguments, got {given}")
+        typeError (if lo == 0 then s!"{cn}.{name}() takes no arguments ({given} given)" else if lo == 1 then s!"{cn}.{name}() takes exactly one argument ({given} given)" else s!"{name} expected {lo} arguments, got {given}")
       else if ["find", "rfind", "index", "rindex", "count", "startswith", "endswith"].contains name then
         typeError s!"{name}() takes at {if given > hi then s!"most {hi}" else s!"least {lo}"} argument{if (if given > hi then hi else lo) == 1 then "" else "s"} ({given} given)"
       else typeError s!"{name} expected at {if given > hi then s!"most {hi}" else s!"least {lo}"} argument{if (if given > hi then hi else lo) == 1 then "" else "s"}, got {given}"

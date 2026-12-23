@@ -1,4 +1,5 @@
-"""Run one file of CPython's own test suite: run.py name [test ...]. Ends with a line RESULT or nothing if it crashed."""
+"""Run one file of CPython's own test suite: run.py name [test ...]. A line SKIP for each test skipped, with the reason, then a line RESULT, or
+nothing if it crashed. CPython runs this file too: `skips.py` compares."""
 import importlib
 import os
 import signal
@@ -10,6 +11,14 @@ import unittest
 sys.modules["hypothesis"] = sys.modules["numpy"] = None
 from test import support
 
+
+def check_impl_detail(**guards):
+    """What CPython's suite keeps for CPython is run here too: messages, details that programs come to rely on."""
+    guards, default = support._parse_guards(guards)
+    return guards.get("cpython", default)
+
+
+support.check_impl_detail = check_impl_detail
 limit = 0
 
 
@@ -52,6 +61,8 @@ if __name__ == "__main__":
                               "test_subprocess", "test_select", "test_poll", "test_epoll"):
         limit = 0
     r = unittest.TextTestRunner(verbosity=0, stream=sys.stdout, resultclass=Result).run(suite)
+    for test, reason in r.skipped:
+        print("SKIP", test.id() if hasattr(test, "id") else test, "|", " ".join(str(reason).split()))
     sys.stdout.flush()
     print("RESULT", name, "run", r.testsRun, "fail", len(r.failures), "err", len(r.errors), "skip", len(r.skipped),
           f"{time.time() - start:.1f}", flush=True)

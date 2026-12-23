@@ -3062,7 +3062,12 @@ where
     match ← special f "__call__" with
     | some g@(.func _) => callKw g (#[f] ++ args) kw
     | some g => recurse " while calling a Python object" (callKw g (#[f] ++ args) kw)
-    | none => typeError s!"'{← typeName f}' object is not callable"
+    | none =>
+      -- a module that holds what has its name
+      if let .module d := f then if let some (.str n) := (← rdDict d).getStr? "__name__" then
+        if let some g := (← rdDict d).getStr? n then if ← (if g matches .func _ | .bi .. | .cls _ | .meth .. then pure true else (·.isSome) <$> special g "__call__") then
+          typeError s!"'module' object is not callable. Did you mean: '{n}.{n}(...)'?"
+      typeError s!"'{← typeName f}' object is not callable"
 
 /-- Warn that a coroutine is dropped before being awaited. -/
 def warnUnawaited (v : Value) : M Unit := do

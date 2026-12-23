@@ -508,23 +508,22 @@ initialize nativeItem.set fun v i => do
   return some (← withC v fun p => do result (← callC f p i.toUSize) (return "sq_item"))
 initialize nativeAttr.set fun name c => do
   let .cls r := c | return none
-  let t ← mirrorGet r.raw
+  -- the table of CPython's classes, or the type to make for a class with C code in its bases
+  if ← asking.get then return none
+  let d ← rdCls r
+  if d.builtin then
+    if let some i := (typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]? then
+      match name with
+      | "__flags__" => return some (.int i.flags)
+      | "__basicsize__" => return some (.int i.basic)
+      | "__itemsize__" => return some (.int i.item)
+      | "__dictoffset__" => return some (.int i.dict)
+      | "__weakrefoffset__" => return some (.int i.weak)
+      | _ => return none
+  let mut t ← mirrorGet r.raw
   if t == 0 then
-    -- the table of CPython's classes, or the type to make for a class with C code in its bases
-    if ← asking.get then return none
-    let d ← rdCls r
-    if d.builtin then
-      let some i := (typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]? | return none
-      return match name with
-        | "__flags__" => some (.int i.flags)
-        | "__basicsize__" => some (.int i.basic)
-        | "__itemsize__" => some (.int i.item)
-        | "__dictoffset__" => some (.int i.dict)
-        | "__weakrefoffset__" => some (.int i.weak)
-        | _ => none
-    if !name.startsWith "__" || !(← newNative.inC c r) then return none
-    discard <| typeC c
-    return ← (← nativeAttr.get) name c
+    if d.builtin || !name.startsWith "__" || !(← newNative.inC c r) then return none
+    t ← typeC c
   -- a type that is being made says nothing yet
   if (← flagsOf t) == 0 || !(← isNative t) then return none
   let num (o : USize) : M (Option Value) := return some (.int (toI (← peek (t + o))))

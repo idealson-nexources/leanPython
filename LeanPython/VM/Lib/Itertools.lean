@@ -222,6 +222,7 @@ def initItertools : BaseIO Unit := do
         st.set #[s[0]!, ints ix, .bool false]
       return some (.tuple ((Array.range ix.size).map fun k => pools[k]![ix[k]!]!))
   regStatic (iterT "product") "__new__" fun a kw => do
+    if kw.size > 1 then typeError s!"product() takes at most 1 keyword argument ({kw.size} given)"
     for (k, _) in kw do if k != "repeat" then typeError s!"'{k}' is an invalid keyword argument for product()"
     let n ← match kw.find "repeat" with | none => pure 1 | some v => ssize v
     if n < 0 then valueError "repeat argument cannot be negative"

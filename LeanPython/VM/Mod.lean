@@ -38,6 +38,8 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
   let d := if fn == "function" then fn else fn ++ "()"
   let minPos := (g.req.extract 0 g.npos).foldl (fun k b => if b then k + 1 else k) 0
   if g.posonly == n then
+    if fn.startsWith "__" && (!kw.isEmpty || a.size < minPos || a.size > n) then
+      slotArgs (".".intercalate (qual.splitOn ".").dropLast) fn a.size !kw.isEmpty
     if !kw.isEmpty then typeError s!"{qual}() takes no keyword arguments"
     if a.size < minPos || a.size > n then
       if n == 0 then typeError s!"{qual}() takes no arguments ({a.size} given)"

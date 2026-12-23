@@ -191,7 +191,8 @@ def initObject : BaseIO Unit := do
         if ← isObjectFn n "__new__" then typeError s!"{← clsName c}.__init__() takes exactly one argument (the instance to initialize)"
     return .none
   let m1 (n : String) (k : Nat) (f : Array Value → M Value) := reg objectT n fun a kw => do
-    if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"
+    if !kw.isEmpty || a.size != k + 1 then slotArgs "object" n (a.size - 1) !kw.isEmpty
+    if !kw.isEmpty then typeError s!"object.{n}() takes no keyword arguments"
     if a.size != k + 1 then
       typeError (if k == 0 then s!"object.{n}() takes no arguments ({a.size - 1} given)" else if k == 1 then s!"object.{n}() takes exactly one argument ({a.size - 1} given)"
         else s!"expected {k} argument{if k == 1 then "" else "s"}, got {a.size - 1}")

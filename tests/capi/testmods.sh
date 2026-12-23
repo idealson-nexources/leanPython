@@ -18,6 +18,7 @@ for n in _testinternalcapi _testmultiphase _testsinglephase _testbuffer _testcli
   f=$n.c; [ -f "$f" ] || f=${n}module.c
   build $n $f || bad=1
 done
+build _ctypes_test _ctypes/_ctypes_test.c || bad=1
 nm -D --defined-only "$exe" | awk '{ print $3 }' | sort -u > "$tmp/have"
 nm -D --undefined-only "$out"/*.$suffix | awk '{ print $2 }' | grep '^_\?Py' | sort -u | comm -23 - "$tmp/have" > "$out/missing.txt"
 {

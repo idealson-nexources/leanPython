@@ -348,6 +348,28 @@ def setExcField (e : Value) (n : String) (v : Value) : BaseIO Unit := do
 
 def fnV (name : String) (f : Fn) (kind : Nat := 0) : BaseIO Value := return .bi name kind (← mkU ({ fn := f } : NFn))
 
+/-- Least and greatest number of arguments of the special methods that CPython makes from the slots of a type. -/
+def slotArity (name : String) : Option (Nat × Nat) :=
+  if ["__repr__", "__str__", "__hash__", "__iter__", "__next__", "__len__", "__neg__", "__pos__", "__abs__", "__invert__", "__bool__", "__int__",
+    "__float__", "__index__", "__await__", "__aiter__", "__anext__", "__del__"].contains name then some (0, 0)
+  else if ["__setattr__", "__setitem__", "__set__"].contains name then some (2, 2)
+  else if ["__pow__", "__rpow__", "__get__"].contains name then some (1, 2)
+  else if ["__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__", "__getattribute__", "__delattr__", "__getitem__", "__delitem__", "__contains__",
+    "__delete__", "__divmod__", "__rdivmod__"].contains name then some (1, 1)
+  else if ["add", "sub", "mul", "matmul", "mod", "truediv", "floordiv", "lshift", "rshift", "and", "xor", "or"].any (fun o =>
+    ["__" ++ o ++ "__", "__r" ++ o ++ "__", "__i" ++ o ++ "__"].contains name) || name == "__ipow__" then some (1, 1)
+  else none
+/-- The error of a special method called with the wrong arguments, when CPython makes it from a slot (`wrap_binaryfunc`…). -/
+def slotArgs (cls name : String) (count : Nat) (kw : Bool) : M Unit := do
+  if ["list.__getitem__", "dict.__getitem__", "dict.__contains__", "set.__contains__", "frozenset.__contains__"].contains (cls ++ "." ++ name) then return
+  match slotArity name with
+  | none => return
+  | some (lo, hi) =>
+  if kw then typeError s!"wrapper {name}() takes no keyword arguments"
+  if count < lo || count > hi then
+    let k := if count < lo then lo else hi
+    typeError s!"{if hi == 2 then " " else ""}expected {if lo == hi then "" else if count < lo then "at least " else "at most "}{k} argument{if k == 1 then "" else "s"}, got {count}"
+
 /-- Is `f` the method `name` of `object`? -/
 def isObjectFn (f : Value) (name : String) : BaseIO Bool := do
   match f with

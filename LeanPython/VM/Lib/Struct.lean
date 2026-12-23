@@ -192,8 +192,9 @@ def initStruct : BaseIO Unit := do
   regS structT "__init__" "format" fun v a => do (← payload SFmt v).set (← getFmt a[0]!); return .none
   regGet structT "format" fun v => return .str (← self v).fmt
   regGet structT "size" fun v => return .int (← self v).size
-  reg structT "pack" fun a _ => do return .bytes (← sPack (← self a[0]!) (a.extract 1 a.size) "pack")
-  reg structT "pack_into" fun a _ => do sPackInto (← self a[0]!) (a.extract 1 a.size)
+  let noKw (n : String) (kw : Kw) : M Unit := do if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"
+  reg structT "pack" fun a kw => do noKw "Struct.pack" kw; return .bytes (← sPack (← self a[0]!) (a.extract 1 a.size) "pack")
+  reg structT "pack_into" fun a kw => do noKw "Struct.pack_into" kw; sPackInto (← self a[0]!) (a.extract 1 a.size)
   regS structT "unpack" "buffer, /" fun v a => do sUnpackAll (← self v) a[0]!
   regS structT "unpack_from" "buffer, offset=" fun v a => do sUnpackFrom (← self v) a[0]! (← optInt a[1]! 0)
   regS structT "iter_unpack" "buffer, /" fun v a => do sIter (← self v) a[0]!
@@ -211,10 +212,12 @@ def initStruct : BaseIO Unit := do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_struct" n sig g
     return [("Struct", structT), ("error", structErrT), ← f "_clearcache" "" fun _ => do fmtCache.set {}; return .none,
       ← f "calcsize" "format, /" fun a => return .int (← getFmt a[0]!).size,
-      ("pack", ← fnV "pack" fun a _ => do
+      ("pack", ← fnV "pack" fun a kw => do
+        noKw "_struct.pack" kw
         if a.isEmpty then typeError "missing format argument"
         return .bytes (← sPack (← getFmt a[0]!) (a.extract 1 a.size) "pack")),
-      ("pack_into", ← fnV "pack_into" fun a _ => do
+      ("pack_into", ← fnV "pack_into" fun a kw => do
+        noKw "_struct.pack_into" kw
         if a.isEmpty then typeError "missing format argument"
         sPackInto (← getFmt a[0]!) (a.extract 1 a.size)),
       ← f "unpack" "format, buffer, /" fun a => do sUnpackAll (← getFmt a[0]!) a[1]!,

@@ -28,13 +28,15 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
     | v => match v.prim with
       | .str s => return s
       | _ => typeError s!"{n} must be None or a string, not {← typeName v}"
+  for (k, _) in kw do if !["sep", "end", "file", "flush"].contains k then typeError s!"'{k}' is an invalid keyword argument for print()"
+  if let some v := kw.find "sep" then sep ← txt "sep" v " "
   for (k, v) in kw do
     match k with
-    | "sep" => sep ← txt k v " "
+    | "sep" => pure ()
     | "end" => fin ← txt k v "\n"
     | "file" => file := v
     | "flush" => flush ← truthy v
-    | _ => typeError s!"'{k}' is an invalid keyword argument for print()"
+    | _ => pure ()
   if file matches .none then
     match (← rdDict sysD).getStr? "stdout" with
     | some f => file := f
@@ -90,11 +92,12 @@ def pySum (xs : Array Value) (start : Value) : M Value := do
   return acc
 
 def minMax (name : String) (op : CmpOp) (a : Array Value) (kw : Kw) : M Value := do
+  if a.isEmpty then typeError s!"{name} expected at least 1 argument, got 0"
+  if kw.size > 2 then typeError s!"{name}() takes at most 2 keyword arguments ({kw.size} given)"
+  for (k, _) in kw do if k != "key" && k != "default" then typeError s!"'{k}' is an invalid keyword argument for {name}()"
   let xs ← match a.size with
-    | 0 => typeError s!"{name} expected at least 1 argument, got 0"
     | 1 => toArr a[0]!
     | _ => pure a
-  for (k, _) in kw do if k != "key" && k != "default" then typeError s!"{name}() got an unexpected keyword argument '{k}'"
   if a.size > 1 && (kw.find "default").isSome then typeError s!"Cannot specify a default for {name}() with multiple positional arguments"
   let key := (kw.find "key").getD .none
   if xs.isEmpty then

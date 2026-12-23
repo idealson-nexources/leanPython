@@ -890,7 +890,11 @@ initialize pool : Cell (Array USize) ← mkCell #[]
   if n ≥ low + 4096 then
     let all ← pool.get
     pool.set (all.extract 0 low ++ all.extract (low + 2048) n)
+    -- released for good: nothing comes back to the pool, which is still full
+    let level ← poolLevel.get
+    poolLevel.set 0
     for q in all.extract low (low + 2048) do decRef q
+    poolLevel.set level
 /-- Has this Lean object other owners than the one asking? -/
 @[extern c inline "(uint8_t)(!(#1 & 1) && *(int32_t*)#1 != 1)"] private opaque sharedPrim (o : USize) : BaseIO UInt8
 

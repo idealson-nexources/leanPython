@@ -380,12 +380,23 @@ def kwTuple (names args : USize) : M Kw := do
   let vs ← argsAt args ns.usize
   ns.zip vs |>.mapM fun (k, v) => return (← kwName k, v)
 
+/-- Calls from C to the interpreter in progress; CPython allows `C_RECURSION_LIMIT` of them. -/
+initialize depth : Cell Nat ← mkCell 0
+def deeper (act : M Value) : M Value := do
+  let n ← depth.get
+  if n ≥ 10000 then raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
+  depth.set (n + 1)
+  let r ← act.toBaseIO
+  depth.set n
+  match r with | .ok r => return r | .error e => throw e
+
 @[export PyObject_Vectorcall] def vectorcall (f args nargsf names : USize) : BaseIO USize := do
   let g ← vectorOf f
   if g != 0 then return ← callRaw g f args nargsf names
   obj do
     let n := nargsOf nargsf
-    callKw (← fromC f) (← argsAt args n) (← kwTuple names (args + n * 8))
+    let (f, a, k) := (← fromC f, ← argsAt args n, ← kwTuple names (args + n * 8))
+    deeper (callKw f a k)
 @[export PyObject_VectorcallDict] def vectorcallDict (f args nargsf kw : USize) : BaseIO USize := obj do
   callKw (← fromC f) (← argsAt args (nargsOf nargsf)) (← kwDict kw)
 @[export PyLean_PyObject_FastCall] def fastCall (f args n : USize) : BaseIO USize := vectorcall f args n 0
@@ -411,7 +422,8 @@ def kwTuple (names args : USize) : M Kw := do
 def callTuple (f args kw : USize) : BaseIO USize := obj do
   if args == 0 then return ← callKw (← fromC f) #[] (← kwDict kw)
   let .tuple a := (← fromC args).prim | typeError "argument list must be a tuple"
-  callKw (← fromC f) a (← kwDict kw)
+  let (f, k) := (← fromC f, ← kwDict kw)
+  deeper (callKw f a k)
 @[export PyObject_Call] def objectCall (f args kw : USize) : BaseIO USize := callTuple f args kw
 /-- Call of a `vectorcall` function by `run`. -/
 def vecCall (run : USize → USize → USize → USize → USize → M USize) (v f : USize) (a : Array Value) (kw : Kw) : M USize := do
