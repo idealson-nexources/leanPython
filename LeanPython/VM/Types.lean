@@ -140,7 +140,7 @@ def bytesToInt (b : ByteArray) (big signed : Bool) : Int :=
 -- ============================================================
 
 def lref (v : Value) : M (Cell (Array Value)) := do
-  match v.prim with | .list r => return r.ref (Array Value) | _ => typeError s!"expected a list, got {← typeName v}"
+  match v.prim with | .list r => discard <| rdList r; return r.ref (Array Value) | _ => typeError s!"expected a list, got {← typeName v}"
 def dref (v : Value) : M U := do
   match v.prim with | .dict r => return r | _ => typeError s!"expected a dict, got {← typeName v}"
 def sref (v : Value) : M U := do

@@ -370,7 +370,7 @@ def initHeapq : BaseIO Unit := do
   let lt (a b : Value) : M Bool := do truthy (← compareOp .lt a b)
   let gt (a b : Value) : M Bool := lt b a
   let lref (fn : String) (v : Value) : M (Cell (Array Value)) := do
-    match v.prim with | .list r => return r.ref (Array Value) | _ => typeError s!"{fn}() argument{if fn == "heapify" || fn == "heappop" || fn.startsWith "_" && !fn.startsWith "_heapr" then "" else " 1"} must be list, not {← typeName v}"
+    match v.prim with | .list r => discard <| rdList r; return r.ref (Array Value) | _ => typeError s!"{fn}() argument{if fn == "heapify" || fn == "heappop" || fn.startsWith "_" && !fn.startsWith "_heapr" then "" else " 1"} must be list, not {← typeName v}"
   let heapify (lt : Value → Value → M Bool) (l : Cell (Array Value)) : M Value := do
     let n := (← l.get).size
     for i in [0:n / 2] do siftUp l lt (n / 2 - 1 - i)

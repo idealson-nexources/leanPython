@@ -90,7 +90,7 @@ initialize earlyHooks : Cell (Array (USize × USize)) ← mkCell #[]
   discard <| api 0 do sysAppend "warnoptions" (.str (← wideAt w)); return 0
 @[export PySys_HasWarnOptions] def sysHasWarn : BaseIO UInt32 := do
   match (← rdDict sysD).getStr? "warnoptions" with
-  | some (.list l) => return if (← (l.ref (Array Value)).get).isEmpty then 0 else 1
+  | some (.list l) => return if (← rdList l).isEmpty then 0 else 1
   | _ => return 0
 @[export PySys_AddXOption] def sysAddX (w : USize) : BaseIO Unit := do
  if !(← started.get) then earlyX.modify (·.push (← wideAt w)); return
@@ -432,7 +432,7 @@ def sysText (n : String) : BaseIO String := return match (← rdDict sysD).getSt
   | some h => forEver "w-home" (wideDup h)
 @[export Py_GetPath] def getPath : BaseIO USize := forEver "w-path" do
   let ps ← match (← rdDict sysD).getStr? "path" with
-    | some (.list l) => (l.ref (Array Value)).get
+    | some (.list l) => rdList l
     | _ => pure #[]
   wideDup (":".intercalate (ps.filterMap fun v => match v with | .str s => some s | _ => none).toList)
 

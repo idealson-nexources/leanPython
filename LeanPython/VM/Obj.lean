@@ -52,7 +52,7 @@ initialize globalsHook : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure (
 
 @[inline] def rdDict (r : U) : BaseIO Dict := (r.ref Dict).get
 @[inline] def modDict (r : U) (f : Dict → Dict) : BaseIO Unit := (r.ref Dict).modify f
-@[inline] def rdList (r : U) : BaseIO (Array Value) := (r.ref (Array Value)).get
+@[inline] def rdList (r : U) : BaseIO (Array Value) := (r.ref (Array Value)).read
 @[inline] def rdSet (r : U) : BaseIO PSet := (r.ref PSet).get
 @[inline] def rdCls (r : U) : BaseIO ClassData := (r.ref ClassData).get
 @[inline] def modCls (r : U) (f : ClassData → ClassData) : BaseIO Unit := (r.ref ClassData).modify f

@@ -146,9 +146,15 @@ def hugeSize (n : USize) : Bool := n > 0x7FFFFFFFFFFF
 def blockAlloc (size : USize) : BaseIO USize := do
   let p ← calloc (size + prefixSize)
   return if p == 0 then 0 else p + prefixSize
+/-- Number of freed blocks that a list was seen to hold, one more if `more`: what takes their place in memory looks the same in the list. -/
+@[extern c inline "({ static size_t k_; k_ += #1; k_; })"] private opaque heldFreedPrim (more : UInt8) : BaseIO USize
+@[noinline] def heldFreed (more : UInt8 := 0) : BaseIO USize := heldFreedPrim more
+/-- In the block of a mirror that a list was seen to hold: the cell of the last such list. The word serves another purpose in objects that are not mirrors. -/
+def heldAt (p : USize) : USize := p - 48
 /-- Free a block, with the Lean word and the attributes that it has. -/
 def blockFree (p : USize) : BaseIO Unit := do
   if p != 0 then
+    if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     let w ← peek (wordAt p)
     let x ← peek (extraAt p)
     cfree (p - prefixSize)
@@ -269,28 +275,86 @@ def extraOf (p : USize) : BaseIO (Cell Extra) := do
 /-- Memory that lives as long as the mirror. -/
 def keepMem (p mem : USize) : BaseIO Unit := do (← extraOf p).modify fun e => { e with mem := e.mem.push mem }
 
--- Lists (and the sizes of dicts and sets) that both sides read: a chain of nodes
--- [next, previous, object, Array last seen, copy of ob_item, its size, room of the copy (for a dict or a set: offset of its size; for a bytearray: 1 while `pinSync` looks after its place), cell of the value, kind],
--- the kind being 0 for a list, 1 for a dict or a set, 2 for a bytearray.
-/-- First node from `n` on whose list C has changed, or 0. -/
-@[extern c inline "({ size_t* n_ = (size_t*)#1; for (; n_; n_ = (size_t*)n_[0]) if (n_[8] == 0) { size_t* p_ = (size_t*)n_[2]; \
-  if (p_[2] != n_[5] || (p_[2] && __builtin_memcmp((void*)p_[3], (void*)n_[4], p_[2] * 8))) break; } (size_t)n_; })"]
-private opaque walkInPrim (n : USize) : BaseIO USize
-@[noinline] def walkIn (n : USize) : BaseIO USize := walkInPrim n
-/-- First node from `n` on whose list Lean has changed, or whose bytes others share or have no room for a final zero, or 0. The sizes of dicts and sets
-(third field of `Dict` and of `PSet`) and the place of the bytes of bytearrays are written on the way. -/
+-- Containers that both sides read. Each has a node of 14 words:
+--  0, 1  next and previous bytearray
+--  2     the object
+--  3     list: Array last seen, held, so that Lean's changes make another one
+--  4, 5, 6  list: copy of `ob_item`, its size, room of the copy; dict or set: 6 is the offset of its size; bytearray: 6 is 1 while `pinSync` looks after its place
+--  7, 8  cell of the value; kind: 0 list, 1 dict or set, 2 bytearray
+--  9     next node of the same cell
+--  10, 11  next and previous list that was compared since C ran last (`ringSeen`)
+--  12, 13  next and previous container that Lean changed (`ringDirty`)
+--  14    list: `heldFreed` when it was last found to be the same
+-- A crossing costs nothing for a container that nobody uses. C writes into lists without telling: the cell of a list that C may have changed is
+-- marked (1), and the list is compared when Lean reads it; before that if C gave back an item, whose end must not wait (`lookSoon`). Lean's changes of a marked cell (2) put its nodes among the dirty ones, which are
+-- written before C runs. The bytes of bytearrays may come to be shared by a mere read: they are all looked at each time.
+/-- Mark or unmark a cell. -/
+@[extern c inline "({ lean_object* r_ = (lean_object*)#1; r_->m_other = (r_->m_other | #2) & ~#3; lean_box(0); })"] private opaque markPrim (r : USize) (on off : UInt32) : BaseIO Unit
+@[noinline] def markCell (r : USize) (on off : UInt32) : BaseIO Unit := markPrim r on off
+/-- Rings of nodes, by the place of their links in the node: 0 put `n` at the end, 1 take it out, 2 take the first one out, 3 is the ring empty? -/
+@[extern c inline "({ static size_t head_[2][14]; size_t* n_ = (size_t*)#3; size_t a_ = #1; size_t* h_ = head_[a_ == 12]; if (!h_[a_]) h_[a_] = h_[a_ + 1] = (size_t)h_; size_t r_ = 0; \
+  if (#2 == 0) { if (!n_[a_]) { size_t* l_ = (size_t*)h_[a_ + 1]; l_[a_] = (size_t)n_; n_[a_ + 1] = (size_t)l_; n_[a_] = (size_t)h_; h_[a_ + 1] = (size_t)n_; } } \
+  else if (#2 == 3) r_ = (size_t*)h_[a_] == h_; \
+  else { if (#2 == 2) n_ = (size_t*)h_[a_] == h_ ? 0 : (size_t*)h_[a_]; if (n_ && n_[a_]) { ((size_t*)n_[a_ + 1])[a_] = n_[a_]; ((size_t*)n_[a_])[a_ + 1] = n_[a_ + 1]; n_[a_] = n_[a_ + 1] = 0; } r_ = (size_t)n_; } r_; })"]
+private opaque ringPrim (at_ : USize) (op : UInt32) (n : USize) : BaseIO USize
+@[noinline] def ringOp (at_ : USize) (op : UInt32) (n : USize) : BaseIO USize := ringPrim at_ op n
+def ringSeen : USize := 10
+def ringDirty : USize := 12
+@[extern c inline "({ extern char PyLong_Type[]; (size_t)PyLong_Type; })"] private opaque intTyC : BaseIO USize
+@[extern c inline "({ extern char PyFloat_Type[]; (size_t)PyFloat_Type; })"] private opaque floatTyC : BaseIO USize
+/-- First item of a list, from `i` on and before `j`, that is not the one that was seen, or `j`. A block at the same place may be another one, made after
+the end of the first: its value must be the one of the Array, a word that Lean knows, or a number. -/
+@[extern c inline "({ size_t* n_ = (size_t*)#1; size_t i_ = #2, j_ = #3; size_t** its_ = (size_t**)((size_t*)n_[2])[3]; size_t* s_ = (size_t*)n_[4]; lean_object* a_ = (lean_object*)n_[3]; \
+  for (; i_ < j_; i_++) { size_t* q_ = its_[i_]; if ((size_t)q_ != s_[i_]) break; \
+    if (!q_ || (int32_t)q_[0] < 0 || !(((size_t*)q_[1])[21] >> 40 & 1)) continue; \
+    if (!a_ || i_ >= lean_array_size(a_)) break; \
+    lean_object* v_ = lean_array_get_core(a_, i_); lean_object* w_ = (lean_object*)q_[-4]; if (v_ == w_) continue; if (lean_is_scalar(v_)) break; \
+    if (w_) { if (lean_is_scalar(w_) || lean_ptr_tag(w_) != lean_ptr_tag(v_)) break; unsigned c_ = lean_ctor_num_objs(v_), k_ = 0; \
+      while (k_ < c_ && lean_ctor_get(v_, k_) == lean_ctor_get(w_, k_)) k_++; if (!c_ || k_ < c_) break; } \
+    else if (q_[1] == #4 && lean_ptr_tag(v_) == 4) { lean_object* x_ = lean_ctor_get(v_, 0); size_t t_ = q_[2]; uint32_t* d_ = (uint32_t*)(q_ + 3); if (!lean_is_scalar(x_) || t_ >> 3 > 2) break; \
+      int64_t m_ = (t_ >> 3 ? (int64_t)d_[0] : 0) | (t_ >> 3 > 1 ? (int64_t)d_[1] << 30 : 0); if ((t_ & 3) == 2) m_ = -m_; if (m_ != lean_scalar_to_int64(x_)) break; } \
+    else if (q_[1] == #5 && lean_ptr_tag(v_) == 5) { double f_ = lean_ctor_get_float(v_, 0); if (__builtin_memcmp(&f_, q_ + 2, 8)) break; } \
+    else break; } i_; })"]
+private opaque sameItemsPrim (n i j intT floatT : USize) : BaseIO USize
+@[noinline] def sameItems (n i j : USize) : BaseIO USize := do sameItemsPrim n i j (← intTyC) (← floatTyC)
+/-- Did C change this list since it was seen? -/
+@[extern c inline "({ size_t* n_ = (size_t*)#1; size_t* p_ = (size_t*)n_[2]; (uint8_t)(p_[2] != n_[5] || (p_[2] && __builtin_memcmp((void*)p_[3], (void*)n_[4], p_[2] * 8))); })"]
+private opaque listChangedPrim (n : USize) : BaseIO Bool
+@[noinline] def listChanged (n : USize) : BaseIO Bool := do
+  if ← listChangedPrim n then return true
+  let k ← heldFreed
+  if (← peek (n + 112)) == k then return false
+  let size ← peek (n + 40)
+  if (← sameItems n 0 size) < size then return true
+  poke (n + 112) k
+  return false
+/-- Note the mirrors among the items of a list from `i` on, which were just seen. -/
+@[extern c inline "({ size_t* n_ = (size_t*)#1; for (size_t i_ = #2; i_ < n_[5]; i_++) { size_t* q_ = ((size_t**)n_[4])[i_]; if (q_ && (int32_t)q_[0] >= 0 && (((size_t*)q_[1])[21] >> 40 & 1)) q_[-6] = n_[7]; } lean_box(0); })"]
+private opaque notePrim (n i : USize) : BaseIO Unit
+@[noinline] def noteItems (n i : USize) : BaseIO Unit := do
+  notePrim n i
+  poke (n + 112) (← heldFreed)
+/-- Write the size of a dict or a set (third field of `Dict` and of `PSet`) into its block; for a list, is its Array another one? False in the middle of a change. -/
+@[extern c inline "({ size_t* n_ = (size_t*)#1; size_t* p_ = (size_t*)n_[2]; lean_object* v_ = ((lean_ref_object*)n_[7])->m_value; uint8_t r_ = 0; \
+  if (!lean_is_scalar(v_)) { if (n_[8] == 0) r_ = (size_t)v_ != n_[3]; else { lean_object* k_ = lean_ctor_get(v_, 2); *(size_t*)((char*)p_ + n_[6]) = lean_unbox(k_); } } r_; })"]
+private opaque writePrim (n : USize) : BaseIO Bool
+@[noinline] def writeNode (n : USize) : BaseIO Bool := writePrim n
+/-- First bytearray from `n` on whose bytes others share or have no room for a final zero, or 0. The place of the bytes is written on the way. -/
 @[extern c inline "({ size_t* n_ = (size_t*)#1; for (; n_; n_ = (size_t*)n_[0]) { size_t* p_ = (size_t*)n_[2]; lean_object* v_ = ((lean_ref_object*)n_[7])->m_value; \
   if (lean_is_scalar(v_)) continue; \
-  if (n_[8] == 0) { if ((size_t)v_ != n_[3]) break; } \
-  else if (n_[8] == 1) { lean_object* k_ = lean_ctor_get(v_, 2); *(size_t*)((char*)p_ + n_[6]) = lean_unbox(k_); } \
-  else { if (!n_[6]) { if (!lean_is_exclusive(v_) || lean_to_sarray(v_)->m_capacity <= lean_sarray_size(v_)) break; lean_sarray_cptr(v_)[lean_sarray_size(v_)] = 0; } p_[2] = lean_sarray_size(v_); p_[3] = lean_to_sarray(v_)->m_capacity; p_[4] = p_[5] = (size_t)lean_sarray_cptr(v_); } } (size_t)n_; })"]
+  if (!n_[6]) { if (!lean_is_exclusive(v_) || lean_to_sarray(v_)->m_capacity <= lean_sarray_size(v_)) break; lean_sarray_cptr(v_)[lean_sarray_size(v_)] = 0; } p_[2] = lean_sarray_size(v_); p_[3] = lean_to_sarray(v_)->m_capacity; p_[4] = p_[5] = (size_t)lean_sarray_cptr(v_); } (size_t)n_; })"]
 private opaque walkOutPrim (n : USize) : BaseIO USize
 @[extern c inline "({ size_t n_ = lean_sarray_size(#1); lean_object* b_ = lean_alloc_sarray(1, n_, n_ + n_ / 8 + 8); __builtin_memcpy(lean_sarray_cptr(b_), lean_sarray_cptr(#1), n_); b_; })"]
 private opaque roomyPrim (b : @& ByteArray) : ByteArray
 /-- A copy that nobody shares, with room for the zero that C wants after the bytes. -/
 @[noinline] def roomy (b : ByteArray) : ByteArray := roomyPrim b
 @[noinline] def walkOut (n : USize) : BaseIO USize := walkOutPrim n
+/-- First bytearray. -/
 initialize syncHead : Cell USize ← mkCell 0
+/-- Cells of lists from which C took an item. -/
+initialize lookSoon : Cell (Array USize) ← mkCell #[]
+/-- First node of a cell; its key is never one of the table of mirrors, since cells are aligned. -/
+def nodesOf (r : USize) : BaseIO USize := table 0 0 (r + 3) 0
 /-- Nodes by object: key + 1 of the object, never a key of the table of mirrors since objects are aligned. -/
 def nodeOf (p : USize) : BaseIO USize := table 0 0 (p + 1) 0
 
@@ -308,10 +372,26 @@ def keptItems : Nat := 1000000
 def dropNode (p : USize) : BaseIO Unit := do
   let n ← nodeOf p
   if n != 0 then
-    let next ← peek n
-    let prev ← peek (n + 8)
-    if prev == 0 then syncHead.set next else poke prev next
-    if next != 0 then poke (next + 8) prev
+    if (← peek (n + 64)) == 2 then
+      let next ← peek n
+      let prev ← peek (n + 8)
+      if prev == 0 then syncHead.set next else poke prev next
+      if next != 0 then poke (next + 8) prev
+    else
+      discard <| ringOp ringSeen 1 n
+      discard <| ringOp ringDirty 1 n
+      -- out of the nodes of its cell
+      let r ← peek (n + 56)
+      let next ← peek (n + 72)
+      let mut q ← nodesOf r
+      if q == n then
+        if next == 0 then
+          discard <| table 0 2 (r + 3) 0
+          markCell r 0 3
+        else mirrorSet (r + 3) next
+      else
+        while q != 0 && (← peek (q + 72)) != n do q ← peek (q + 72)
+        if q != 0 then poke (q + 72) next
     discard <| table 0 2 (p + 1) 0
     dropWord (← peek (n + 24))
     cfree (← peek (n + 32))
@@ -561,15 +641,20 @@ partial def fillExc (p : USize) (r : U) : BaseIO Unit := do
 
 /-- Follow the object that the cell `r` holds the value of. -/
 partial def addNode (p : USize) (r : U) (kind : USize) (room : USize := 0) : BaseIO USize := do
-  let n ← calloc 72
-  let h ← syncHead.get
-  poke n h
-  if h != 0 then poke (h + 8) n
+  let n ← calloc 120
   poke (n + 16) p
   poke (n + 48) room
   poke (n + 56) r.raw
   poke (n + 64) kind
-  syncHead.set n
+  if kind == 2 then
+    let h ← syncHead.get
+    poke n h
+    if h != 0 then poke (h + 8) n
+    syncHead.set n
+  else
+    poke (n + 72) (← nodesOf r.raw)
+    mirrorSet (r.raw + 3) n
+    markCell r.raw (if kind == 0 then 3 else 2) 0
   mirrorSet (p + 1) n
   return n
 
@@ -602,6 +687,7 @@ partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
   let oldSnap ← peek (n + 32)
   poke (n + 32) snap
   poke (n + 40) size
+  noteItems n 0
   poke (n + 48) (size + 1)
   cfree oldSnap
   -- the end of an object may run code: not in the middle of this
@@ -662,10 +748,7 @@ partial def typeC (c : Value) : BaseIO USize := do
     poke (p + Off.ty.tp_clear) (← symAddr "PyLean_noClear")
   poke (p + Off.ty.tp_bases) (← toC (.tuple d.bases))
   poke (p + Off.ty.tp_mro) (← toC (.tuple d.mro))
-  let ns ← toC (.dict d.ns)
-  poke (p + Off.ty.tp_dict) ns
-  -- nobody reads its size: not worth following
-  dropNode ns
+  poke (p + Off.ty.tp_dict) (← toC (.dict d.ns))
   (← fillType.get) c p
   return p
 end
@@ -738,7 +821,8 @@ partial def read (p ty fl : USize) : M Value := do
     if fl &&& fDict != 0 then discard <| addNode p r 1 Off.dict.ma_used
     else
       let n ← addNode p r 0
-      poke (n + 24) (← ownPrim (← rdList r))
+      -- `rdList` would look at the list, and give the node a word that this one replaces
+      poke (n + 24) (← ownPrim (← (r.ref (Array Value)).get))
       listIn n
     return v
   let pay ← if fl &&& fTuple != 0 then pure (Value.tuple (← items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))))
@@ -760,14 +844,19 @@ partial def listIn (n : USize) : M Unit := do
   let snap ← peek (n + 32)
   let k ← peek (n + 40)
   let .list r := (← getV (← peek (wordAt p))).prim | return
+  -- the collector has emptied the list, which nobody will read, or Lean is changing it
+  if (← peek (r.raw + 8)) == 1 then return
   let c := r.ref (Array Value)
+  -- being looked at: the change of the cell below must not begin it again; C may change the list later
+  markCell r.raw 0 1
+  discard <| ringOp ringSeen 0 n
   -- items that were added, after others that did not change
-  let more := size > k && (k == 0 || (← memEq its snap (k * 8)))
+  let more := size > k && (← sameItems n 0 k) == k
   let old ← c.get
   let mut new : Array Value := #[]
   for i in [(if more then k.toNat else 0):size.toNat] do
     let x ← peek (its + i.toUSize * 8)
-    if !more && i < old.size && i < k.toNat then if x == (← peek (snap + i.toUSize * 8)) then new := new.push old[i]!; continue
+    if !more && i < old.size && i < k.toNat then if (← sameItems n i.toUSize (i.toUSize + 1)) != i.toUSize then new := new.push old[i]!; continue
     -- a list that C is still filling
     if x == 0 then return
     new := new.push (← fromC x)
@@ -789,6 +878,7 @@ partial def listIn (n : USize) : M Unit := do
   let from_ := if more then k else 0
   if size > from_ then memcpy (snap + from_ * 8) (its + from_ * 8) ((size - from_) * 8)
   poke (n + 40) size
+  noteItems n from_
 
 partial def items (q n : USize) : M (Array Value) := do
   let mut a := Array.mkEmpty n.toNat
@@ -850,10 +940,7 @@ partial def native (p ty fl : USize) : M Value := do
       let d ← peek q
       if d == 0 then
         let u ← newAttrs
-        let d ← toC (.dict u)
-        -- one for each object: its size is not followed
-        dropNode d
-        poke q d
+        poke q (← toC (.dict u))
         pure u
       else match (← fromC d).prim with
         | .dict u => pure u
@@ -1027,6 +1114,44 @@ def stackOf (t : USize) : BaseIO Unit := do
     if old != 0 then lateRefs.modify (·.push old)
   ctxSeen.set key
 
+/-- Before Lean reads a list that C may have changed: `r` is its cell. -/
+def lookIn (r : USize) : BaseIO Unit := do
+  markCell r 0 1
+  let mut n ← nodesOf r
+  while n != 0 do
+    if (← peek (n + 64)) == 0 then
+      discard <| ringOp ringSeen 0 n
+      if ← listChanged n then
+        -- the node lives as long as its object
+        let p ← peek (n + 16)
+        incRef p
+        discard <| (listIn n).toBaseIO
+        let next ← peek (n + 72)
+        decRef p
+        n := next
+        continue
+    n ← peek (n + 72)
+/-- Look at the lists that lost an item to C, which may end with it. -/
+def lookNow : BaseIO Unit := do
+  if (← lookSoon.get).size > 0 then
+    let mut last := 0
+    for r in ← lookSoon.modifyGet fun a => (a, #[]) do
+      if r != last then if (← nodesOf r) != 0 then lookIn r
+      last := r
+/-- Before Lean changes a container that C may read. -/
+def lookOut (r : USize) : BaseIO Unit := do
+  markCell r 0 2
+  let mut n ← nodesOf r
+  let mut list := false
+  while n != 0 do
+    discard <| ringOp ringDirty 0 n
+    if (← peek (n + 64)) == 0 then list := true
+    n ← peek (n + 72)
+  -- C may have changed the list; not one that is being changed, which was looked at
+  if list then if (← peek r) &&& ((1 : USize) <<< 48) != 0 then lookIn r
+initialize lentIn.set lookIn
+initialize lentOut.set lookOut
+
 /-- Notice that C code went to another stack, or to another context. -/
 @[inline] def moved : M Unit := do
   let t ← tstate.get
@@ -1037,44 +1162,42 @@ def stackOf (t : USize) : BaseIO Unit := do
 def frameNow : BaseIO (Option Frame) := do
   discard <| moved.toBaseIO
   curFrame.get
-/-- Before Lean runs: what C wrote into lists. -/
+/-- Before Lean runs: C may have written into the lists, which are looked at when they are read. -/
 partial def syncIn : M Unit := do
   moved
-  go (← walkIn (← syncHead.get))
+  again (← ringOp ringSeen 2 0)
+  lookNow
   handledIn
 where
-  go (n : USize) : M Unit := do
+  again (n : USize) : BaseIO Unit := do
     if n != 0 then
-      let p ← peek (n + 16)
-      -- the node lives as long as its object
-      incRef p
-      let r ← (listIn n).toBaseIO
-      let next ← peek n
-      decRef p
-      if let .error e := r then throw e
-      go (← walkIn next)
+      markCell (← peek (n + 56)) 1 0
+      again (← ringOp ringSeen 2 0)
 /-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
 partial def syncOut : BaseIO Unit := do
   if ← pinned.get then (← pinSync.get)
   let ctx ← keyOf (← curCtx.get)
   if ctx != (← ctxSeen.get) then ctxOut ctx
-  go (← walkOut (← syncHead.get))
+  let h ← syncHead.get
+  if h != 0 then bytesOut (← walkOut h)
+  changes (← ringOp ringDirty 2 0)
   handledOut
   let late ← lateRefs.get
   if late.size > 0 then
     lateRefs.set #[]
     for q in late do decRef q
 where
-  go (n : USize) : BaseIO Unit := do
+  changes (n : USize) : BaseIO Unit := do
+    if n != 0 then
+      let r ← peek (n + 56)
+      markCell r 2 0
+      if ← writeNode n then listOut n (← rdList (← revive r))
+      changes (← ringOp ringDirty 2 0)
+  bytesOut (n : USize) : BaseIO Unit := do
     if n != 0 then
       let w ← peek (wordAt (← peek (n + 16)))
-      if w != 0 then
-        match (← getV w).prim with
-        | .list r => listOut n (← rdList r)
-        | .bytearray r => unshare (r.ref ByteArray)
-        | _ => pure ()
-      let next ← peek n
-      go (← walkOut (if (← peek (n + 64)) == 2 then n else next))
+      if w != 0 then if let .bytearray r := (← getV w).prim then unshare (r.ref ByteArray)
+      bytesOut (← walkOut n)
   /-- C may write into these bytes: they must not be those of another value. -/
   unshare (c : Cell ByteArray) : BaseIO Unit := do
     let b ← c.get
@@ -1114,6 +1237,7 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
       for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
     else if fl &&& fStr != 0 then
       if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
+    if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     cfree (p - prefixSize)
     decRef ty
     return
@@ -1125,6 +1249,9 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
       poolAdd p
       return
   if key != 0 then if (← mirrorGet key) == p then discard <| table 0 2 key 0
+  if fl &&& fMirror != 0 && w != 0 then
+    let r ← peek (heldAt p)
+    if r != 0 then if !(← alone w) then lookSoon.modify (·.push r)
   let v ← if w == 0 then pure Value.none else getV w
   if fl &&& fTuple != 0 then
     for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
@@ -1132,9 +1259,10 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
     if fl &&& fList != 0 && w != 0 then if !(← alone w) then
       -- what C wrote last, for those who have the list in Lean
       let n ← mirrorGet (p + 1)
-      -- the collector has emptied the list, which nobody will read
-      let gone ← match v.prim with | .list r => pure ((← peek (r.raw + 8)) == 1) | _ => pure false
-      if n != 0 && !gone then discard <| (listIn n).toBaseIO
+      if n != 0 then if ← listChanged n then
+        -- which holds the object for a while: this must not end it a second time
+        poke p 1
+        lookIn (← peek (n + 56))
     dropNode p
     if fl &&& fList != 0 then
       let its ← peek (p + Off.list.ob_item)
@@ -1279,6 +1407,7 @@ def borrow (v : Value) : BaseIO USize := do
   let all ← pool.get
   pool.set (all.extract 0 n)
   for p in all.extract n all.size do decRef p
+  lookNow
 
 /-- Release the long lists that only their blocks still hold, or `all` of them. -/
 def dropKept (all : Bool) : BaseIO Unit := do

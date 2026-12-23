@@ -22,9 +22,13 @@ instance : Nonempty U := ST.RefPointed.property
 -- thread. These accessors read and write the same reference objects without the marking.
 @[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#3)->m_value; lean_inc(v_); v_; })"]
 private opaque cellGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
-@[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]
+-- `m_other`, a byte of the header that the runtime does not use here, marks the cells of lists, dicts and sets that C code has a block for:
+-- 1, C may have changed the block of this list since it was compared; 2, tell when the cell changes (`Capi/Core.lean`).
+@[extern c inline "({ extern lean_object* lp_lent_in(size_t); lean_object* r_ = #3; if (__builtin_expect(r_->m_other & 1, 0)) lp_lent_in((size_t)r_); lean_object* v_ = ((lean_ref_object*)r_)->m_value; lean_inc(v_); v_; })"]
+private opaque cellRead {α : Type} [Nonempty α] (c : @& U) : BaseIO α
+@[extern c inline "({ extern lean_object* lp_lent_out(size_t); if (__builtin_expect(((lean_object*)#2)->m_other & 2, 0)) lp_lent_out((size_t)#2); lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]
 private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
-@[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
+@[extern c inline "({ extern lean_object* lp_lent_in(size_t); if (__builtin_expect(((lean_object*)#3)->m_other & 1, 0)) lp_lent_in((size_t)#3); lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
 private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 
 /-- A mutable reference for single-threaded use. -/
@@ -39,6 +43,8 @@ instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, infer
 @[noinline] private def setImpl (c : @& U) (a : α) : BaseIO Unit := cellSet c a
 @[noinline] private def takeImpl [Nonempty α] (c : @& U) : BaseIO α := cellTake c
 @[inline] def get (c : Cell α) : BaseIO α := have := c.h; getImpl c.ref
+/-- `get` for the items of a list, which C code may have changed in place. -/
+@[inline] def read (c : Cell α) : BaseIO α := have := c.h; cellRead c.ref
 @[inline] def set (c : Cell α) (a : α) : BaseIO Unit := setImpl c.ref a
 @[inline] def modify (c : Cell α) (f : α → α) : BaseIO Unit := do
   have := c.h
@@ -62,6 +68,12 @@ unsafe def U.addrImpl (u : U) : USize := ptrAddrUnsafe u
 @[implemented_by U.addrImpl] opaque U.addr (u : U) : USize
 
 @[inline] def mkU {α : Type} (a : α) : BaseIO U := do return (← mkCell a).ref
+
+/-- What to do with a marked cell, given by its address: before it is read, before it is changed (set by `Capi/Core.lean`). -/
+initialize lentIn : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
+initialize lentOut : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
+@[export lp_lent_in] private def lentInC (r : USize) : BaseIO Unit := do (← lentIn.get) r
+@[export lp_lent_out] private def lentOutC (r : USize) : BaseIO Unit := do (← lentOut.get) r
 
 -- ============================================================
 -- Finalizers: Lean's reference counting tells when an object dies

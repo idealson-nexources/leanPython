@@ -334,7 +334,10 @@ def listRoom (o n : USize) : BaseIO Unit := do
     let q := (← peek (o + Off.list.ob_item)) + i * 8
     let old ← peek q
     poke q v
-    decRef? old
+    if old != 0 then
+      let n ← nodeOf o
+      if n != 0 then lookSoon.modify (·.push (← peek (n + 56)))
+      decRef old
     return 0
   decRef? v
   leaf (0 - 1) do
