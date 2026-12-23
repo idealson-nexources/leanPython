@@ -1436,11 +1436,12 @@ def stackOf (t : USize) : BaseIO Unit := do
     let new := (← stacks.get)[n]?
     stacks.modify (·.erase n)
     known := new.map (·.ctx)
-    let calls := match new with
+    let c := match new with
       | some s => s.calls
       | none => { depth := s.depth }
-    -- of the thread: a trace function that leaves its stack stays the one that runs
-    restore { calls with trace := s.trace, prof := s.prof, traced := s.traced, event := s.event }
+    -- the rest is of the thread: a trace function that leaves its stack stays the one that runs
+    restore { s with frame := c.frame, exc := c.exc, outer := c.outer, depth := c.depth, pos := c.pos, tbDone := c.tbDone, reprs := c.reprs
+                     ctx := c.ctx, importing := c.importing, jump := c.jump, left := c.left, traceErr := c.traceErr }
     let deep ← callDepth.get
     stackOf t
     -- a new one begins where the other one stopped

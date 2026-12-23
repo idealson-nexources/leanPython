@@ -61,6 +61,9 @@ no Python code runs, nothing can fail, and no object ends, for each value that g
     curInterp.set (← born.get)
   for f in back do f
   changePlace
+  -- the tools that watch are those of the interpreter
+  tracing.set false
+  if (← untraced.get) == 0 then startTracing
   attention.set true
 where
   /-- What ended waits for the interpreter that made it, and what waited for this one is dealt with next. What is left of one that is over goes. -/
@@ -168,15 +171,23 @@ def entered : BaseIO Unit := do
     poke32 (t + Off.ts.gilstate_counter) 1
   setState t
 
+/-- Exceptions sent to a thread, by interpreter and thread. -/
+initialize asyncExcs : Cell (Std.HashMap (USize × USize) Value) ← mkCell {}
 /-- Release what a state holds. -/
 def clearState (t : USize) : BaseIO Unit := do
+  if !(← asyncExcs.get).isEmpty then
+    let k := (← peek (t + Off.ts.interp), ← peek (t + Off.ts.thread_id))
+    asyncExcs.modify (·.erase k)
   for o in [Off.ts.dict, Off.ts.current_exception, Off.ts.async_exc, Off.ts.exc_state, Off.ts.context] do
     let p ← peek (t + o)
     poke (t + o) 0
     decRef? p
 def freeState (t : USize) : BaseIO Unit := do
-  stash.modify (·.erase t)
-  if (← loaded) == t then setLoaded 0
+  let there ← stash.modifyGet fun m => (m[t]?, m.erase t)
+  if (← loaded) == t then
+    setLoaded 0
+    dropSentinel (← sentinel.modifyGet fun l => (l, .none))
+  if let some s := there then dropSentinel s.sentinel
   let prev ← peek (t + Off.ts.prev)
   let next ← peek (t + Off.ts.next)
   if prev == 0 then states'.set next else poke (prev + Off.ts.next) next
@@ -288,6 +299,7 @@ def current : BaseIO USize := do if ← holding then tstate.get else return 0
     locForget (← ident)
     curExc.set .none
     runPending
+    dropSentinel (← sentinel.modifyGet fun l => (l, .none))
     discard <| syncIn.toBaseIO
     restore {}
     setState 0
@@ -343,10 +355,12 @@ def threadStateNextOf (t i : USize) : BaseIO USize := do
 @[export PyThreadState_GetDict] def threadStateDict : BaseIO USize := do threadStateDictOf (← tstate.get)
 @[export PyThreadState_EnterTracing] def threadStateEnterTracing (t : USize) : BaseIO Unit := do
   poke32 (t + Off.ts.tracing) ((← peek32 (t + Off.ts.tracing)) + 1)
+  untraced.modify (· + 1)
   tracing.set false
 @[export PyThreadState_LeaveTracing] def threadStateLeaveTracing (t : USize) : BaseIO Unit := do
   let n := (← peek32 (t + Off.ts.tracing)) - 1
   poke32 (t + Off.ts.tracing) n
+  untraced.set n.toNat
   if n == 0 then startTracing
 
 @[export PyInterpreterState_Get] def interpGet : BaseIO USize := do
@@ -453,17 +467,20 @@ where
 -- Exceptions sent to a thread, calls asked for by C
 -- ============================================================
 
-initialize asyncExcs : Cell (Std.HashMap Nat Value) ← mkCell {}
+/-- Only a thread of this interpreter is found. -/
 @[export PyThreadState_SetAsyncExc] def setAsyncExc (id e : USize) : BaseIO UInt32 := do
-  let mut t ← states'.get
-  let mut known := (← VM.states.get).contains id.toNat || (← curThread.get) == id.toNat
+  let here ← inside.get
+  -- a thread that did not have its turn since the C API started has no state yet
+  let no := (← curInterp.get).id
+  let mut known := (← curThread.get) == id.toNat || ((← VM.states.get)[id.toNat]?).any (·.interp == no)
+  let mut t ← interpThreads here
   while t != 0 do
     if (← peek (t + Off.ts.thread_id)) == id then known := true
-    t ← peek (t + Off.ts.next)
+    t ← threadStateNextOf t here
   if !known then return 0
-  if e == 0 then asyncExcs.modify (·.erase id.toNat)
+  if e == 0 then asyncExcs.modify (·.erase (here, id))
   else match ← (fromC e).toBaseIO with
-    | .ok v => asyncExcs.modify (·.insert id.toNat v); alert
+    | .ok v => asyncExcs.modify (·.insert (here, id) v); alert
     | .error e => setErr e
   return 1
 
@@ -507,7 +524,7 @@ initialize attendHook.modify fun old => do
       runCalls
     else if (← pend 0) != 0 then alert
     if !(← asyncExcs.get).isEmpty then
-      let me ← curThread.get
+      let me := (← inside.get, (← curThread.get).toUSize)
       match (← asyncExcs.get)[me]? with
       | none => alert
       | some e =>

@@ -1,9 +1,10 @@
-"""Is every global cell known to be common to all interpreters, or to be one that each has of its own?
+"""Is every global cell known to be common to all interpreters, one that each has of its own, or one that each thread has in each of them?
 
     python3 tests/cells.py
 
 A cell that is forgotten would leak from one interpreter to another without a word. Those of each interpreter are in
-LeanPython/VM/Lib/Interps.lean, the common ones, with the reason, in LeanPython/VM/interp_cells.txt.
+LeanPython/VM/Lib/Interps.lean, those of a thread in one interpreter (fields of `PyThreadState` in CPython) in `snapshot` and `restore`
+of LeanPython/VM/Lib/Thread.lean, the common ones, with the reason, in LeanPython/VM/interp_cells.txt.
 """
 import pathlib
 import re
@@ -40,6 +41,11 @@ for group in re.findall(r"for \w+ in \[(.*?)\]", text):
     own += group.split(", ")
 for path in (root / "Capi").glob("*.lean"):
     own += ["Capi." + n for n in re.findall(r"^initialize perInterp (\w+)", path.read_text(), re.M)]
+text = (root / "Lib" / "Thread.lean").read_text()
+kept = re.findall(r"← ([\w.]+)\.get", re.search(r"^def snapshot.*?(?=^def )", text, re.M | re.S)[0])
+back = re.findall(r"([\w.]+)\.set s\.", re.search(r"^def restore.*?\n\n", text, re.M | re.S)[0])
+# the interpreter of a state never changes
+kept.remove("curInterp")
 common, reason = [], None
 for line in (root / "interp_cells.txt").read_text().splitlines():
     if not line:
@@ -50,8 +56,10 @@ for line in (root / "interp_cells.txt").read_text().splitlines():
         reason = line
     else:
         common += line.split()
-bad = [f"{cells[n]}: {n} is neither in Lib/Interps.lean nor in interp_cells.txt" for n in cells if n not in own and n not in common]
-bad += [f"{n}: there is no such cell" for n in [*own, *common] if n not in cells and n not in functions]
-bad += [f"{n}: listed twice" for n in {n for n in [*own, *common] if [*own, *common].count(n) > 1}]
+every = [*own, *kept, *common]
+bad = [f"{cells[n]}: {n} is neither in Lib/Interps.lean, nor in snapshot (Lib/Thread.lean), nor in interp_cells.txt" for n in cells if n not in every]
+bad += [f"{n}: there is no such cell" for n in every if n not in cells and n not in functions]
+bad += [f"{n}: listed twice" for n in {n for n in every if every.count(n) > 1}]
+bad += [f"{n}: in only one of snapshot and restore (Lib/Thread.lean)" for n in {*kept} ^ {*back}]
 print("\n".join(bad), end="\n" if bad else "")
 sys.exit(bool(bad))

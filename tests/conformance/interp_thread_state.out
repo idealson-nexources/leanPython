@@ -1,0 +1,19 @@
+import threading False
+import logging False
+import concurrent.futures False
+import asyncio, warnings False
+import threading False
+(False, None, None, None, 0, None, 0, 0, None)
+<class 'KeyError'>
+(True, None, <built-in function print>, None, 3, 7, 1, 33, 1)
+(None, None, asyncgen_hooks(firstiter=None, finalizer=None), 0, (None, None, None), 0, 0, 0)
+(None, None, asyncgen_hooks(firstiter=None, finalizer=<built-in function len>), 9, (None, None, None), 1, 0, 1048576)
+(False, None, None, None, 0, 5, 1, 0, None) 524288
+asyncgen_hooks(firstiter=None, finalizer=None) 0
+<built-in function print> 2
+<built-in function len> 1
+no running event loop True
+True
+None None
+None
+<class 'asyncgen_hooks'> asyncgen_hooks(firstiter=None, finalizer=None)

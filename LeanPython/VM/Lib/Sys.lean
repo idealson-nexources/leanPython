@@ -89,7 +89,10 @@ initialize floatInfoT : Value ← mkStructSeq "sys" "float_info" ["max", "max_ex
 initialize intInfoT : Value ← mkStructSeq "sys" "int_info" ["bits_per_digit", "sizeof_digit", "default_max_str_digits", "str_digits_check_threshold"] 4
 initialize hashInfoT : Value ← mkStructSeq "sys" "hash_info" ["width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff"] 9
 initialize threadInfoT : Value ← mkStructSeq "sys" "thread_info" ["name", "lock", "version"] 3
-initialize agenHooksT : Value ← mkStructSeq "sys" "asyncgen_hooks" ["firstiter", "finalizer"] 2
+initialize agenHooksT : Value ← do
+  let t ← mkStructSeq "builtins" "asyncgen_hooks" ["firstiter", "finalizer"] 2
+  if let .cls r := t then modCls r ({ · with openT := false })
+  return t
 
 /-- The frame `n` calls above the running one. -/
 def frameAt (n : Nat) : BaseIO (Option Frame) := do

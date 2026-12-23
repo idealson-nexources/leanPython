@@ -10,8 +10,35 @@ open Ffi
 -- Turns
 -- ============================================================
 
-/-- What belongs to a thread and is kept in global cells while it runs. -/
+/-- `PyThreadState_EnterTracing`: calls in progress that must not be traced. -/
+initialize untraced : Cell Nat ← mkCell 0
+/-- Lock to release when the thread ends (`_set_sentinel`). -/
+initialize sentinel : Cell Value ← mkCell .none
+/-- The event loop that runs (`_asyncio`). -/
+initialize runningLoop : Cell Value ← mkCell .none
+/-- `ctypes.get_errno()` -/
+initialize ownErrno : Cell UInt32 ← mkCell 0
+
+/-- What belongs to a thread in one interpreter: it is in global cells while the thread runs there, and here while it does not (in `states`
+for a thread that waits, in `Capi.stash` for one that runs in another interpreter). `tests/cells.py` reads the names of these cells in
+`snapshot` and `restore`.
+
+Where the fields of CPython's `PyThreadState` are:
+- `py_recursion_remaining`: `depth` (the limit is the interpreter's: `recLimit`); `c_recursion_remaining`: `Capi.callDepth`, for each stack of C;
+- `tracing`: `untraced`; `what_event`: `event`; `cframe`: `frame`, `pos`;
+- `c_tracefunc`, `c_traceobj`: `trace`, and `traced`, `jump`, `left`, `traceErr` while it runs; `c_profilefunc`, `c_profileobj`: `prof`;
+- `current_exception`: the error of a function of Lean is its result, that of a function of C is in the block of the state;
+- `exc_info`, `exc_state`: `exc`, `outer`;
+- `dict`: in the block; what modules of CPython keep in it: `reprs` (`Py_ReprEnter`), `loop`, `errno`, and the attributes of
+  `_thread._local` in `locSaved`, by thread, since an object is used in one interpreter;
+- `async_exc`: `Capi.asyncExcs`, by interpreter and thread; `trash`: `Capi.trash`, by stack of C;
+- `on_delete`, `on_delete_data`: `sentinel`;
+- `coroutine_origin_tracking_depth`: `origins`; `async_gen_firstiter`, `async_gen_finalizer`: `agens`; `context`: `ctx`;
+- `prev`, `next`, `interp`, `_status`, `gilstate_counter`, `thread_id`, `native_thread_id`, `id`: in the block (`Capi/State.lean`);
+- `datastack_chunk`, `datastack_top`: number of the stack of C (`Capi.stackOf`). -/
 structure TState where
+  /-- Number of the interpreter. -/
+  interp : Nat := 0
   frame : Option Frame := none
   exc : Value := .none
   outer : Value := .none
@@ -27,6 +54,14 @@ structure TState where
   traced : Option Frame := none
   event : String := ""
   jump : Option Nat := none
+  left : Option (Value × Nat) := none
+  traceErr : Option Value := none
+  untraced : Nat := 0
+  sentinel : Value := .none
+  origins : Nat := 0
+  agens : Value × Value := (.none, .none)
+  loop : Value := .none
+  errno : UInt32 := 0
 instance : Nonempty TState := ⟨{}⟩
 
 initialize states : Cell (Std.HashMap Nat TState) ← mkCell {}
@@ -45,15 +80,19 @@ initialize threadStack : Cell Nat ← mkCell 0
 def ident : BaseIO Nat := do return ((← c? "pthread_self" #[]).getD 0).toNat
 
 def snapshot : BaseIO TState := do
-  return { frame := ← curFrame.get, exc := ← curExc.get, outer := ← genOuter.get, depth := ← depth.get, pos := ← curPos.get, tbDone := ← tbDone.get, reprs := ← reprStack.get
+  return { interp := (← curInterp.get).id, frame := ← curFrame.get, exc := ← curExc.get, outer := ← genOuter.get, depth := ← depth.get, pos := ← curPos.get, tbDone := ← tbDone.get, reprs := ← reprStack.get
            trace := ← traceFn.get, prof := ← profFn.get, ctx := ← curCtx.get, importing := ← importing.get
-           traced := ← tracedFrame.get, event := ← traceEvent.get, jump := ← jumpTo.get }
+           traced := ← tracedFrame.get, event := ← traceEvent.get, jump := ← jumpTo.get, left := ← midJump.get, traceErr := ← traceErr.get
+           untraced := ← untraced.get, sentinel := ← sentinel.get, origins := ← originDepth.get, agens := ← agenHooks.get
+           loop := ← runningLoop.get, errno := ← ownErrno.get }
 def restore (s : TState) : BaseIO Unit := do
   curFrame.set s.frame; curExc.set s.exc; genOuter.set s.outer; depth.set s.depth; curPos.set s.pos; tbDone.set s.tbDone; reprStack.set s.reprs
   traceFn.set s.trace; profFn.set s.prof; curCtx.set s.ctx; importing.set s.importing
-  tracedFrame.set s.traced; traceEvent.set s.event; jumpTo.set s.jump
+  tracedFrame.set s.traced; traceEvent.set s.event; jumpTo.set s.jump; midJump.set s.left; traceErr.set s.traceErr
+  untraced.set s.untraced; sentinel.set s.sentinel; originDepth.set s.origins; agenHooks.set s.agens
+  runningLoop.set s.loop; ownErrno.set s.errno
   tracing.set false
-  startTracing
+  if s.untraced == 0 then startTracing
 
 /-- Counters and conditions of the turns, in memory of C: threads look at them before they have the turn, when no value of Lean
 may be touched. Operations: 0 make, 1 take the turn, 2 give it, 3 give it to a thread that waits, then take it back, 4 give it, wait for
@@ -216,14 +255,15 @@ structure RL where
   count : Nat := 0
 instance : Nonempty RL := ⟨{}⟩
 
-/-- Locks to release when a thread ends (`_set_sentinel`). -/
-initialize sentinels : Cell (Std.HashMap Nat Value) ← mkCell {}
-
 def lockRelease (v : Value) : M Unit := do
   let c ← payload Bool v
   if !(← c.get) then threadError "release unlocked lock"
   c.set false
   wakeLocks
+/-- What waits for the end of a thread in an interpreter goes on. -/
+def dropSentinel (l : Value) : BaseIO Unit := do
+  if l matches .none then return
+  if ← (← (payload Bool l).toBaseIO).toOption.elim (pure false) (·.get) then discard <| (lockRelease l).toBaseIO
 
 -- ============================================================
 -- Thread-local data
@@ -309,9 +349,7 @@ where
     curFrame.set none; curExc.set .none
     locForget me
     runPending
-    if let some l := (← sentinels.get)[me]? then
-      sentinels.modify (·.erase me)
-      discard <| (lockRelease l).toBaseIO
+    dropSentinel (← sentinel.modifyGet fun l => (l, .none))
     threadCount.modify (· - 1)
     restore {}
     if ← extLoaded.get then (← threadEnd.get)
@@ -384,9 +422,11 @@ def initThread : BaseIO Unit := do
     threaded.set false
     states.set {}
     starting.set {}
-    sentinels.set {}
-  allThreadsHook.set fun trace f =>
-    states.modify fun m => m.map fun _ s => if trace then { s with trace := f } else { s with prof := f }
+    -- the loop that ran is the parent's
+    runningLoop.set .none
+  allThreadsHook.set fun trace f => do
+    let here := (← curInterp.get).id
+    states.modify fun m => m.map fun _ s => if s.interp != here then s else if trace then { s with trace := f } else { s with prof := f }
   let others ← otherFrames.get
   otherFrames.set do
     let mut out ← others
@@ -524,9 +564,7 @@ def initThread : BaseIO Unit := do
         return .int old,
       ← f "_set_sentinel" "" fun _ => do
         let l ← mkInst lockT false
-        sentinels.modify (·.insert (← ident) l) |> fun (_ : BaseIO Unit) => pure ()
-        let me ← ident
-        sentinels.modify (·.insert me l)
+        sentinel.set l
         return l,
       ← f "_excepthook" "args, /" fun a => threadHook a[0]!,
       ← f "_is_main_interpreter" "" fun _ => return .bool ((← curInterp.get).id == 0)]
