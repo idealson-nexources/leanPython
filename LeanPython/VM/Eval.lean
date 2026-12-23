@@ -1911,9 +1911,9 @@ partial def evalKw (fr : @& Frame) (p : Nat) (f : Option Value) (kw : Array (Opt
 partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
   setPos p
   if ← tracing.get then traceIn fr p
-  match ← next? it with
-  | none => return
-  | some v =>
+  match ← nextV it with
+  | .unbound => return
+  | v =>
     if ← attending then
       -- there may be no statement for a long time
       runPending
@@ -2150,11 +2150,11 @@ partial def stopped (fr : @& Frame) (it : Value) : M Unit := do
 
 partial def forLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (it : Value) : M Flow := do
   setPos p
-  match ← next? it with
-  | none =>
+  match ← nextV it with
+  | .unbound =>
     if ← tracing.get then stopped fr it; monTo fr Mon.branch p
     return .next
-  | some v =>
+  | v =>
     if ← attending then monTo fr Mon.branch p
     assign fr t v
     match ← execFrom fr body 0 with
@@ -2807,11 +2807,11 @@ partial def lightStep (fr : @& Frame) (s : @& GenState) : BaseIO LightStep := do
     match ← (do
       if let some t := s.target then assign fr t .none
       setPos q
-      match ← next? it with
-      | some v => assign fr t v; return true
-      | none =>
+      match ← nextV it with
+      | .unbound =>
         if ← tracing.get then stopped fr it
-        return false : M Bool).toBaseIO with
+        return false
+      | v => assign fr t v; return true : M Bool).toBaseIO with
     | .ok true =>
       if ← attending then return .step (.go (.block (.mk #[.yield_ yt e] lines x) 0 :: s.stack) (.ok .next))
       setPos s.pos

@@ -352,7 +352,7 @@ def initArray : BaseIO Unit := do
   regS arrayT "__len__" "" fun v _ => do return .int (← (← arr v).len)
   let cut (a : Arr) (i j : Nat) : BaseIO Unit := do
     let n := arrSize a.tc
-    (a.data.ref ByteArray).modify fun b => b.extract 0 (i * n) ++ b.extract (j * n) b.size
+    (a.data.ref ByteArray).modify fun b => bytesSplice b (i * n) (j * n) .empty
   regS arrayT "__getitem__" "key, /" fun v a => do
     let x ← arr v
     let b ← x.bytes
@@ -366,6 +366,13 @@ def initArray : BaseIO Unit := do
       let j := if i < 0 then i + (b.size / n : Nat) else i
       if j < 0 || j ≥ (b.size / n : Nat) then indexError "array index out of range"
       return arrItem x.tc b j.toNat
+  let del (x : Arr) (sp : Int × Int × Nat) (len : Nat) : BaseIO Unit := do
+    let n := arrSize x.tc
+    let (st, step, k) := sp
+    if step == 1 then return ← cut x st.toNat (st.toNat + k)
+    let b ← x.bytes
+    let gone (i : Nat) : Bool := let d := (i : Int) - st; k > 0 && d % step == 0 && 0 ≤ d / step && d / step < k
+    (x.data.ref ByteArray).set ((Array.range len).foldl (fun (o : ByteArray) (i : Nat) => if gone i then o else b.copySlice (i * n) o o.size n) .empty)
   regS arrayT "__setitem__" "key, value, /" fun v a => do
     let x ← arr v
     let n := arrSize x.tc
@@ -379,9 +386,12 @@ def initArray : BaseIO Unit := do
       let sp ← sliceSpan p q r len
       let src := chunks (← o.bytes)
       let (_, step, k) := sp
+      if src.isEmpty || src.size != k then noExports x.data
+      if src.isEmpty then
+        del x sp len
+        return .none
       if step != 1 && src.size != k then valueError s!"attempt to assign array of size {src.size} to extended slice of size {k}"
       let new ← spliceArr (chunks (← x.bytes)) sp src
-      if new.size != len then noExports x.data
       (x.data.ref ByteArray).set (new.foldl (· ++ ·) .empty)
       return .none
     | k =>
@@ -397,13 +407,7 @@ def initArray : BaseIO Unit := do
     noExports x.data
     match a[0]! with
     | .slice p q r =>
-      let n := arrSize x.tc
-      let b ← x.bytes
-      let chunks := (Array.range len).map fun (i : Nat) => b.extract (i * n) ((i + 1) * n)
-      let (st, step, k) ← sliceSpan p q r len
-      let gone (i : Nat) : Bool := let d := (i : Int) - st; k > 0 && d % step == 0 && 0 ≤ d / step && d / step < k
-      let new := (Array.range len).filterMap fun (i : Nat) => if gone i then none else some chunks[i]!
-      (x.data.ref ByteArray).set (new.foldl (· ++ ·) .empty)
+      del x (← sliceSpan p q r len) len
     | k =>
       let some i ← index? k | typeError "array indices must be integers"
       let j := if i < 0 then i + len else i
@@ -420,7 +424,7 @@ def initArray : BaseIO Unit := do
     let j := (min (max (if i < 0 then i + len else i) 0) len).toNat
     let b ← arrPack x.tc a[1]!
     noExports x.data
-    (x.data.ref ByteArray).modify fun d => d.extract 0 (j * n) ++ b ++ d.extract (j * n) d.size
+    (x.data.ref ByteArray).modify fun d => bytesSplice d (j * n) (j * n) b
     return .none
   regS arrayT "pop" "i=, /" fun v a => do
     let x ← arr v
@@ -429,7 +433,9 @@ def initArray : BaseIO Unit := do
     if len == 0 then indexError "pop from empty array"
     let j := if i < 0 then i + len else i
     if j < 0 || j ≥ len then indexError "pop index out of range"
-    let r := arrItem x.tc (← x.bytes) j.toNat
+    let n := arrSize x.tc
+    let one := (← x.bytes).extract (j.toNat * n) ((j.toNat + 1) * n)
+    let r := arrItem x.tc one 0
     noExports x.data
     cut x j.toNat (j.toNat + 1)
     return r

@@ -395,4 +395,22 @@ inductive Iter where
   | fn (step : M (Option Value)) (state : Cell (Array Value))
 instance : Inhabited Iter := ⟨.done⟩
 
+example : (Iter.arr #[] 0).ctorIdx = 1 := rfl
+example : (Iter.list (Classical.choice inferInstance) 0).ctorIdx = 2 := rfl
+example : (Iter.str "" 0).ctorIdx = 4 := rfl
+example : (Iter.range 0 0 0).ctorIdx = 5 := rfl
+example : (Value.int 0).ctorIdx = 4 := rfl
+example : (Value.str "").ctorIdx = 7 := rfl
+
+@[extern c inline "({ lean_object* x_ = lean_box(0); lean_object* t_ = ((lean_ref_object*)#1)->m_value; if (t_ && !lean_is_scalar(t_) && lean_is_exclusive(t_)) { unsigned k_ = lean_ptr_tag(t_); \
+  if (k_ == 1 || k_ == 2) { lean_object* a_ = lean_ctor_get(t_, 0); if (k_ == 2) a_ = ((lean_ref_object*)a_)->m_value; lean_object* i_ = lean_ctor_get(t_, 1); \
+    if (a_ && !lean_is_scalar(a_) && lean_is_scalar(i_) && lean_unbox(i_) < lean_array_size(a_)) { x_ = lean_array_get_core(a_, lean_unbox(i_)); lean_inc(x_); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } \
+  else if (k_ == 5) { lean_object* c_ = lean_ctor_get(t_, 0); lean_object* s_ = lean_ctor_get(t_, 1); lean_object* n_ = lean_ctor_get(t_, 2); \
+    if (lean_is_scalar(c_) && lean_is_scalar(s_) && lean_is_scalar(n_) && lean_unbox(n_)) { x_ = lean_alloc_ctor(4, 1, 0); lean_ctor_set(x_, 0, c_); lean_ctor_set(t_, 0, lean_int64_to_int(lean_scalar_to_int64(c_) + lean_scalar_to_int64(s_))); lean_ctor_set(t_, 2, lean_box(lean_unbox(n_) - 1)); } } \
+  else if (k_ == 4) { lean_object* s_ = lean_ctor_get(t_, 0); lean_object* i_ = lean_ctor_get(t_, 1); if (lean_is_scalar(i_) && lean_unbox(i_) + 1 < lean_string_size(s_)) { char c_ = lean_string_cstr(s_)[lean_unbox(i_)]; \
+    if ((uint8_t)c_ < 0x80) { x_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(x_, 0, lean_mk_string_unchecked(&c_, 1, 1)); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } } } x_; })"]
+private opaque iterStepPrim (r : @& U) : BaseIO Value
+/-- Next item of the usual iterators, which are moved on in place; `unbound` for all others, and at the end. -/
+@[noinline] def iterStep (r : @& U) : BaseIO Value := iterStepPrim r
+
 end LeanPython.VM

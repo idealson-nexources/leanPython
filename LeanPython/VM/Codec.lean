@@ -189,7 +189,8 @@ def unit32 (be : Bool) (n : Nat) : ByteArray := if be then unit16 be (n / 65536)
   for (i_ = 0; i_ < n_; i_++) k_ += w_ ? 2 * ((p_[i_] & 0xC0) != 0x80) : ((p_[i_] & 0xC0) != 0x80) + (p_[i_] >= 0xF0); \
   size_t z_ = 2 * k_ + (m_ ? 2 + 2 * w_ : 0); lean_object* r_ = lean_alloc_sarray(1, z_, z_); uint8_t* o_ = lean_sarray_cptr(r_); uint16_t v_; \
   if (m_) { if (w_ && be_) { *o_++ = 0; *o_++ = 0; } *o_++ = be_ ? 0xFE : 0xFF; *o_++ = be_ ? 0xFF : 0xFE; if (w_ && !be_) { *o_++ = 0; *o_++ = 0; } } \
-  for (i_ = 0; i_ < n_;) { uint32_t c_ = p_[i_++]; if (c_ >= 0x80) { int e_ = c_ >= 0xF0 ? 3 : c_ >= 0xE0 ? 2 : 1; c_ &= 0x3F >> e_; while (e_-- && i_ < n_) c_ = c_ << 6 | (p_[i_++] & 0x3F); } \
+  for (i_ = 0; i_ < n_;) { if (!w_) for (uint64_t q_; i_ + 8 <= n_ && (__builtin_memcpy(&q_, p_ + i_, 8), !(q_ & 0x8080808080808080ull)); i_ += 8, o_ += 16) for (int j_ = 0; j_ < 8; j_++) { v_ = be_ ? p_[i_ + j_] << 8 : p_[i_ + j_]; __builtin_memcpy(o_ + 2 * j_, &v_, 2); } \
+  if (i_ >= n_) break; uint32_t c_ = p_[i_++]; if (c_ >= 0x80) { int e_ = c_ >= 0xF0 ? 3 : c_ >= 0xE0 ? 2 : 1; c_ &= 0x3F >> e_; while (e_-- && i_ < n_) c_ = c_ << 6 | (p_[i_++] & 0x3F); } \
   uint16_t h_ = c_ >> 16, l_ = (uint16_t)c_; int two_ = w_; if (!w_ && h_) { l_ = 0xDC00 | (c_ & 0x3FF); h_ = 0xD7C0 + (c_ >> 10); two_ = 1; } \
   if (two_ && w_ && !be_) { uint16_t t_ = h_; h_ = l_; l_ = t_; } \
   if (two_) { v_ = be_ ? __builtin_bswap16(h_) : h_; __builtin_memcpy(o_, &v_, 2); o_ += 2; } v_ = be_ ? __builtin_bswap16(l_) : l_; __builtin_memcpy(o_, &v_, 2); o_ += 2; } r_; })"]
@@ -199,7 +200,8 @@ private opaque encWidePrim (s : @& String) (be wide mark : Bool) : ByteArray
 
 @[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1) + #4; size_t n_ = lean_sarray_size(#1) - #4, i_ = 0, k_ = 0, l_ = 0; int be_ = #2, w_ = #3; lean_object* r_ = lean_box(0); int ok_ = n_ == 0; \
   char* o_ = (n_ & (w_ ? 3 : 1)) ? 0 : (char*)malloc(2 * n_ + 1); \
-  if (o_) { while (i_ < n_) { uint32_t a_ = be_ ? p_[i_] << 8 | p_[i_ + 1] : p_[i_ + 1] << 8 | p_[i_], c_ = a_; i_ += 2; \
+  if (o_) { while (i_ < n_) { if (!w_) for (uint64_t q_; i_ + 16 < n_; i_ += 8) { __builtin_memcpy(&q_, p_ + i_, 8); if (q_ & (be_ ? 0x80FF80FF80FF80FFull : 0xFF80FF80FF80FF80ull)) break; for (int j_ = 0; j_ < 4; j_++) o_[k_++] = p_[i_ + 2 * j_ + be_]; l_ += 4; } \
+  uint32_t a_ = be_ ? p_[i_] << 8 | p_[i_ + 1] : p_[i_ + 1] << 8 | p_[i_], c_ = a_; i_ += 2; \
   if (w_) { uint32_t b_ = be_ ? p_[i_] << 8 | p_[i_ + 1] : p_[i_ + 1] << 8 | p_[i_]; i_ += 2; c_ = be_ ? a_ << 16 | b_ : b_ << 16 | a_; if (c_ > 0x10FFFF || (c_ >= 0xD800 && c_ < 0xE000)) break; } \
   else if (a_ >= 0xD800 && a_ < 0xE000) { if (a_ >= 0xDC00 || i_ >= n_) { i_ = 0; break; } uint32_t b_ = be_ ? p_[i_] << 8 | p_[i_ + 1] : p_[i_ + 1] << 8 | p_[i_]; if (b_ < 0xDC00 || b_ > 0xDFFF) { i_ = 0; break; } i_ += 2; c_ = 0x10000 + ((a_ - 0xD800) << 10) + (b_ - 0xDC00); } \
   if (c_ < 0x80) o_[k_++] = c_; else if (c_ < 0x800) { o_[k_++] = 0xC0 | c_ >> 6; o_[k_++] = 0x80 | (c_ & 63); } \

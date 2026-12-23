@@ -72,7 +72,9 @@ def p10 (k : Nat) : Nat := if h : k < pows.size then pows[k] else 10 ^ k
 /-- Number of digits, 1 for zero. -/
 def nd (c : Nat) : Nat :=
   if c < 10 then 1 else
-    let t := (Nat.log2 c + 1) * 30102999566398119 / 100000000000000000
+    let bits := Nat.log2 c + 1
+    -- the shorter constant keeps the product within a word
+    let t := if bits < 10000 then bits * 301029995663 / 1000000000000 else bits * 30102999566398119 / 100000000000000000
     if p10 t ≤ c then t + 1 else t
 
 def mk (neg : Bool) (c : Nat) (e : Int) : Num := { neg, c, n := nd c, e }
@@ -111,8 +113,9 @@ def shr (c n s : Nat) : Nat × Nat :=
   else if s > n then (0, 1)
   else
     let p := p10 s
-    let r := c % p
-    (c / p, if r == 0 then 0 else if 2 * r < p then 1 else if 2 * r == p then 5 else 6)
+    let q := c / p
+    let r := c - q * p
+    (q, if r == 0 then 0 else if 2 * r < p then 1 else if 2 * r == p then 5 else 6)
 def incr (r : Rnd) (neg : Bool) (c rnd : Nat) : Bool :=
   match r with
   | .down => false
@@ -238,7 +241,7 @@ def addRaw (a b : Num) (x : Ctx) : Num := Id.run do
   if big.e != small.e && big.c != 0 then
     let e := if big.n > x.prec then big.e - 1 else big.e + big.n - x.prec - 2
     if small.adj < e then small := { small with c := if small.c == 0 then 0 else 1, n := 1, e }
-  let c := if big.c == 0 then 0 else big.c * p10 (big.e - small.e).toNat
+  let c := if big.c == 0 then 0 else if big.e == small.e then big.c else big.c * p10 (big.e - small.e).toNat
   let mix := a.neg != b.neg
   if !mix then return mk a.neg (c + small.c) small.e
   if c == small.c then return mk (x.round == .floor) 0 small.e
@@ -281,9 +284,8 @@ def divRaw (a b : Num) (x : Ctx) : S Num := do
   let ideal := a.e - b.e
   let (n, d) := if shift ≥ 0 then (a.c * p10 shift.toNat, b.c) else (a.c, b.c * p10 (-shift).toNat)
   let q := n / d
-  let r := n % d
   let e := ideal - shift
-  if r != 0 then return ← fix (mk s (if q % 5 == 0 then q + 1 else q) e) x
+  if q * d != n then return ← fix (mk s (if q % 5 == 0 then q + 1 else q) e) x
   let k := if shift > 0 then trail q shift.toNat else 0
   fix (mk s (q / p10 k) (e + k)) x
 def div (a b : Num) (x : Ctx) : S Num := do

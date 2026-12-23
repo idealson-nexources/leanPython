@@ -14,6 +14,17 @@ structure Deque where
   ver : Nat := 0
 instance : Inhabited Deque := ⟨{}⟩
 
+/-- Add 1 to the count of `k`. -/
+def bump (r : U) (k : Value) : M Bool := do
+  let h ← hashV k
+  match ← (← rdDict r).find h k eqv with
+  | some i => match ← readAt (← rdDict r).entries i with
+    | { v := .int n, .. } => modDict r (·.setAt i (.int (n + 1)))
+    -- adding may run a program, which may change the dict
+    | e => dictSetH r h k (← binop .add e.v (.int 1))
+  | none => modDict r (·.push h k (.int 1))
+  return true
+
 namespace Deque
 @[inline] def size (d : Deque) : Nat := d.front.size + d.back.size
 def toArray (d : Deque) : Array Value := if d.front.isEmpty then d.back else d.front.reverse ++ d.back
@@ -335,7 +346,7 @@ def initDicts : BaseIO Unit := do
     let h ← hashV k
     let d ← rdDict r
     let some i ← d.find h k eqv | keyError k
-    let e := d.entries[i]!
+    let e ← readAt d.entries i
     if ← optBool a[1]! true then modDict r fun d => (d.eraseAt i).push e.h e.k e.v
     else
       modDict r fun d =>
@@ -346,7 +357,7 @@ def initDicts : BaseIO Unit := do
     let r ← dOf v
     let d ← rdDict r
     if d.live == 0 then keyError (.str "dictionary is empty")
-    let e := if ← optBool a[0]! true then (d.entries.reverse.find? fun e => !(e.k matches .unbound)) else (nextEntry d 0).map (·.2)
+    let e := if ← optBool a[0]! true then (prevEntry d 0).map (·.2) else (nextEntry d 0).map (·.2)
     let some e := e | return .none
         return .tuple #[e.k, (← dictDel r e.k).getD e.v]
   regS odictT "__delitem__" "key, /" fun v a => do
@@ -462,24 +473,14 @@ def initDicts : BaseIO Unit := do
       ("_deque_iterator", iterT "_deque_iterator"), ("_deque_reverse_iterator", iterT "_deque_reverse_iterator"),
       ← fnS "_collections" "_count_elements" "mapping, iterable, /" fun a => do
         match a[0]! with
-        | .dict r => forEach a[1]! fun k => do
-            let h ← hashV k
-            match ← (← rdDict r).find h k eqv with
-            | some i =>
-              let n ← binop .add (← rdDict r).entries[i]!.v (.int 1)
-              modDict r (·.setAt i n)
-            | none => modDict r (·.push h k (.int 1))
-            return true
+        | .dict r => forEach a[1]! (bump r)
         | m =>
           -- `dict.get` and item assignment, unless overridden, work on the payload
           let direct ← match m, ← lookupMro (← typeOfM m) "get", ← lookupMro (← typeOfM m) "__setitem__" with
             | .obj _ _ (.dict r), some (.bi ..), some (.bi ..) => pure (some r)
             | _, _, _ => pure none
           match direct with
-          | some r => forEach a[1]! fun k => do
-              let old := (← dictGet? (← rdDict r) k).getD (.int 0)
-              dictSetR r k (← binop .add old (.int 1))
-              return true
+          | some r => forEach a[1]! (bump r)
           | none =>
             let get ← getattr m "get"
             forEach a[1]! fun k => do setitem m k (← binop .add (← call get #[k, .int 0]) (.int 1)); return true

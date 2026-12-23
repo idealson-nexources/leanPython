@@ -196,7 +196,8 @@ def initSeqs : BaseIO Unit := do
   regS rangeT "__reversed__" "" fun v _ => do
     let .range a b s := v | return .none
     let n := rangeLen a b s
-    mkIter "range_iterator" (.range (a + s * ((n : Int) - 1)) (-s) n)
+    let lo := a + s * ((n : Int) - 1)
+    mkIter (rangeIterName #[a, b, s, n, a - s]) (.range lo (-s) n)
   regS rangeT "__bool__" "" fun v _ => return .bool (← truthy v)
   -- slice
   regStatic sliceT "__new__" fun a kw => do
@@ -540,7 +541,7 @@ def initFns : BaseIO Unit := do
   fn "__import__" "name, globals=, locals=, fromlist=, level=" fun a =>
     pyImport #[] (named ["name", "globals", "locals", "fromlist", "level"] a)
   fn "sum" "iterable, /, start=" fun a => do
-    pySum (← toArr a[0]!) (dUnb a[1]! (.int 0))
+    pySum a[0]! (dUnb a[1]! (.int 0))
 
 initialize
   initFns

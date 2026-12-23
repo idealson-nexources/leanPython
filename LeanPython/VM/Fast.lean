@@ -51,6 +51,32 @@ private opaque insertPrim {α : Type} (a : Array α) (i : USize) (v : α) : Arra
 /-- `Array.insertIdxIfInBounds` in one move. -/
 def arrInsert {α : Type} (a : Array α) (i : Nat) (v : α) : Array α := if i ≤ a.size then insertU a i.toUSize v else a
 
+@[extern c inline "({ lean_object* a_ = #2; size_t i_ = #3, j_ = #4; lean_object* x_ = (lean_object*)#5; size_t m_ = lean_array_size(x_), n_ = lean_array_size(a_), t_ = n_ - (j_ - i_) + m_; \
+  if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < t_) { lean_object* r_ = lean_alloc_array(t_, t_ > n_ ? t_ + t_ / 4 + 4 : t_); lean_object** p_ = lean_array_cptr(a_); lean_object** q_ = lean_array_cptr(r_); \
+    if (lean_is_exclusive(a_)) { __builtin_memcpy(q_, p_, i_ * sizeof(void*)); __builtin_memcpy(q_ + i_ + m_, p_ + j_, (n_ - j_) * sizeof(void*)); for (size_t k_ = i_; k_ < j_; k_++) lean_dec(p_[k_]); lean_to_array(a_)->m_size = 0; } \
+    else { for (size_t k_ = 0; k_ < i_; k_++) { lean_inc(p_[k_]); q_[k_] = p_[k_]; } for (size_t k_ = j_; k_ < n_; k_++) { lean_inc(p_[k_]); q_[i_ + m_ + k_ - j_] = p_[k_]; } } \
+    for (size_t k_ = 0; k_ < m_; k_++) { lean_object* v_ = lean_array_get_core(x_, k_); lean_inc(v_); q_[i_ + k_] = v_; } lean_dec(a_); a_ = r_; } \
+  else { lean_object** p_ = lean_array_cptr(a_); for (size_t k_ = i_; k_ < j_; k_++) lean_dec(p_[k_]); __builtin_memmove(p_ + i_ + m_, p_ + j_, (n_ - j_) * sizeof(void*)); \
+    for (size_t k_ = 0; k_ < m_; k_++) { lean_object* v_ = lean_array_get_core(x_, k_); lean_inc(v_); p_[i_ + k_] = v_; } lean_to_array(a_)->m_size = t_; } a_; })"]
+private opaque splicePrim {α : Type} (a : Array α) (i j : USize) (xs : @& Array α) : Array α
+@[noinline] private def spliceU {α : Type} (a : Array α) (i j : USize) (xs : @& Array α) : Array α := splicePrim a i j xs
+/-- `a` with `xs` in the place of the elements from `i` to `j`, changed in place if nothing else holds it. -/
+def arrSplice {α : Type} (a : Array α) (i j : Nat) (xs : Array α) : Array α :=
+  if i ≤ j && j ≤ a.size then spliceU a i.toUSize j.toUSize xs else a
+
+@[extern c inline "({ lean_object* a_ = #1; size_t i_ = #2, j_ = #3; lean_object* x_ = (lean_object*)#4; size_t m_ = lean_sarray_size(x_), n_ = lean_sarray_size(a_), t_ = n_ - (j_ - i_) + m_; uint8_t* p_ = lean_sarray_cptr(a_); \
+  if (!lean_is_exclusive(a_) || lean_sarray_capacity(a_) < t_) { lean_object* r_ = lean_alloc_sarray(1, t_, t_ > n_ ? t_ + t_ / 4 + 16 : t_); uint8_t* q_ = lean_sarray_cptr(r_); \
+    __builtin_memcpy(q_, p_, i_); __builtin_memcpy(q_ + i_, lean_sarray_cptr(x_), m_); __builtin_memcpy(q_ + i_ + m_, p_ + j_, n_ - j_); lean_dec(a_); a_ = r_; } \
+  else { __builtin_memmove(p_ + i_ + m_, p_ + j_, n_ - j_); __builtin_memcpy(p_ + i_, lean_sarray_cptr(x_), m_); lean_to_sarray(a_)->m_size = t_; } a_; })"]
+private opaque spliceBPrim (a : ByteArray) (i j : USize) (xs : @& ByteArray) : ByteArray
+@[noinline] private def spliceBU (a : ByteArray) (i j : USize) (xs : @& ByteArray) : ByteArray := spliceBPrim a i j xs
+/-- `arrSplice` for bytes. -/
+def bytesSplice (a : ByteArray) (i j : Nat) (xs : ByteArray) : ByteArray :=
+  if i ≤ j && j ≤ a.size then spliceBU a i.toUSize j.toUSize xs else a
+
+/-- An element read at once: a pure `a[i]!` may be put off by the compiler, which keeps the whole array, and has it copied at the next change. -/
+@[noinline] def readAt {α : Type} [Inhabited α] (a : Array α) (i : Nat) : BaseIO α := return a[i]!
+
 @[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = 0; while (i_ < n_ && (unsigned char)(p_[i_] - '0') < 10) i_++; (uint8_t)(n_ && i_ == n_); })"]
 private opaque digitsPrim (s : @& String) : Bool
 @[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t i_ = #2, e_ = #3; uint64_t r_ = 0; for (; i_ < e_; i_++) r_ = r_ * 10 + (uint64_t)(p_[i_] - '0'); r_; })"]

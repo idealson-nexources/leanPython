@@ -109,8 +109,10 @@ def lowerAt (cs : Array Char) (i : Nat) : String :=
   let before := ((cs.extract 0 i).toList.reverse.dropWhile skip).head?
   let after := ((cs.extract (i + 1) cs.size).toList.dropWhile skip).head?
   if before.any cased && !after.any cased then "\u03c2" else "\u03c3"
-def upperS (s : String) : String := if isAsciiS s then s.toUpper else s.foldl (fun a c => a ++ upperC c) ""
-def lowerS (s : String) : String := if isAsciiS s then s.toLower else
+private def upTable : ByteArray := byteTable fun b => if 97 ≤ b && b ≤ 122 then b - 32 else b
+private def loTable : ByteArray := byteTable fun b => if 65 ≤ b && b ≤ 90 then b + 32 else b
+def upperS (s : String) : String := if isAsciiS s then mapText s upTable else s.foldl (fun a c => a ++ upperC c) ""
+def lowerS (s : String) : String := if isAsciiS s then mapText s loTable else
   let cs := (String.chars! s)
   (List.range cs.size).foldl (fun a i => a ++ lowerAt cs i) ""
 

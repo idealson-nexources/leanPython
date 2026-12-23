@@ -501,11 +501,15 @@ instance : Inhabited Dict := ⟨empty⟩
 
 private def smallMax : Nat := 8
 
-/-- First slot to probe for a hash. Masked before the conversion to `Nat`, which would be a big number otherwise. -/
-@[inline] def home (h : UInt64) (mask : Nat) : Nat := ((h ^^^ (h >>> 17) ^^^ (h >>> 37)) &&& mask.toUInt64).toNat
+/-- First slot to probe for a hash, scattered: with the hash itself, successive integers would fill a long run of slots, and any key
+that falls into it would be compared with all that follow. Masked before the conversion to `Nat`, which would be a big number otherwise. -/
+@[inline] def home (h : UInt64) (mask : Nat) : Nat := ((((h ^^^ (h >>> 32)) * 0x9E3779B97F4A7C15) >>> 32) &&& mask.toUInt64).toNat
 
-private partial def freeSlot (idx : Array Nat) (mask i : Nat) : Nat :=
-  if idx[i]! == 0 then i else freeSlot idx mask ((i + 1) &&& mask)
+/-- A slot for a key known to be absent: an empty one, or that of an entry that was erased. -/
+private partial def freeSlot (es : @& Array Entry) (idx : @& Array Nat) (mask i : Nat) : Nat :=
+  match idx[i]! with
+  | 0 => i
+  | p + 1 => if es[p]!.k matches .unbound then i else freeSlot es idx mask ((i + 1) &&& mask)
 
 private def rebuild (d : Dict) : Dict := Id.run do
   let es := if d.live == d.entries.size then d.entries
@@ -515,12 +519,12 @@ private def rebuild (d : Dict) : Dict := Id.run do
   while cap < es.size * 3 do cap := cap * 2
   let mut idx := Array.replicate cap 0
   for i in [0:es.size] do
-    let s := freeSlot idx (cap - 1) (home es[i]!.h (cap - 1))
+    let s := freeSlot es idx (cap - 1) (home es[i]!.h (cap - 1))
     idx := idx.set! s (i + 1)
   return ⟨es, idx, es.size, d.slots, d.fwd, d.guard⟩
 
 -- See `dictStr` below about reading structures in place.
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; break; } } v_; })"]
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; break; } } v_; })"]
 private opaque findStrPrim (d : @& Dict) (h : UInt64) (s : @& String) : USize
 /-- Position of string key `s`. Never runs user code: keys of other kinds are unequal to a
 plain string unless they are instances of a subclass of `str`. -/
@@ -539,6 +543,14 @@ where
     match d.idx[i]! with
     | 0 => false
     | p + 1 => let e := d.entries[p]!; (e.h == h && !(e.k matches .unbound)) || probe mask ((i + 1) &&& mask)
+
+/-- Slots read to learn that there is no other entry with this hash: what an operation on it costs (for the tests). -/
+partial def steps (d : Dict) (h : UInt64) : Nat :=
+  if d.idx.isEmpty then d.entries.size else
+    let mask := d.idx.size - 1
+    count mask (home h mask) 1
+where
+  count (mask i n : Nat) : Nat := if d.idx[i]! == 0 then n else count mask ((i + 1) &&& mask) (n + 1)
 
 partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) :=
   match k with
@@ -579,7 +591,7 @@ def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
     rebuild ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩
   else
     let mask := idx.size - 1
-    let s := freeSlot idx mask (home h mask)
+    let s := freeSlot es idx mask (home h mask)
     ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1, sl, fw, g⟩
 
 def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
@@ -893,12 +905,12 @@ example : (Value.cls (Classical.choice inferInstance)).ctorIdx = 20 := rfl
 example : (Value.cell (Classical.choice inferInstance)).ctorIdx = 25 := rfl
 example : Value.unbound.ctorIdx = 0 := rfl
 
-@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } lean_inc(v_); v_; })"]
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } lean_inc(v_); v_; })"]
 private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value
 /-- Value of string key `s`, with hash `h`, in a `Dict`; `unbound` if there is none. -/
 @[noinline] def dictStr (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := dictStrPrim d h s
 
-@[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = 0; size_t c_ = lean_array_size(mro_); for (size_t j_ = 0; j_ < c_ && !v_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) continue; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } if (!v_) v_ = lean_box(0); lean_inc(v_); v_; })"]
+@[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = 0; size_t c_ = lean_array_size(mro_); for (size_t j_ = 0; j_ < c_ && !v_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) continue; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } if (!v_) v_ = lean_box(0); lean_inc(v_); v_; })"]
 private opaque mroStrPrim (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value
 @[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); size_t n_ = lean_array_size(mro_); uint8_t r_ = 0; \
   for (size_t i_ = 0; i_ < n_; i_++) { lean_object* c_ = lean_array_cptr(mro_)[i_]; if (!lean_is_scalar(c_) && lean_ctor_get(c_, 0) == #2) { r_ = 1; break; } } r_; })"]
@@ -931,13 +943,13 @@ example : (Value.bool true).ctorIdx = 3 := rfl
   if (!lean_is_scalar(cl_) && lean_ptr_tag(cl_) == 20) { lean_object* cd_ = ((lean_ref_object*)lean_ctor_get(cl_, 0))->m_value; uint8_t* f_ = (uint8_t*)(lean_ctor_obj_cptr(cd_) + lean_ctor_num_objs(cd_)); if (!f_[2]) { \
   lean_object* mro_ = lean_ctor_get(cd_, 3); lean_object* a_ = 0; size_t c_ = lean_array_size(mro_); \
   for (size_t j_ = 0; j_ < c_ && !a_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; \
-  lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) continue; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); \
+  lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) continue; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
   for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
     lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
     if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { a_ = lean_ctor_get(e_, 1); break; } } } \
   int fn_ = a_ && !lean_is_scalar(a_) && (lean_ptr_tag(a_) == 22 || (lean_ptr_tag(a_) == 23 && (lean_ctor_get(a_, 1) == lean_box(1) || lean_ctor_get(a_, 1) == lean_box(2)))); \
   if (#4 ? fn_ : (!a_ || lean_is_scalar(a_) || fn_ || lean_ptr_tag(a_) <= 17)) { lean_object* w_ = 0; int ok_ = 1; \
-  if (f_[5]) { lean_object* d_ = ((lean_ref_object*)lean_ctor_get(o_, 1))->m_value; if (!lean_is_scalar(lean_ctor_get(d_, 4))) ok_ = 0; else { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((h_ ^ (h_ >> 17) ^ (h_ >> 37)) & m_) : 0, l_ = lean_array_size(es_); \
+  if (f_[5]) { lean_object* d_ = ((lean_ref_object*)lean_ctor_get(o_, 1))->m_value; if (!lean_is_scalar(lean_ctor_get(d_, 4))) ok_ = 0; else { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
   for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
     lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
     if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { w_ = lean_ctor_get(e_, 1); break; } } } } \

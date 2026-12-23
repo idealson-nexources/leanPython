@@ -61,58 +61,69 @@ def isCallable (v : Value) : M Bool := do
   | .func _ | .bi .. | .meth .. | .cls _ => return true
   | _ => return (← lookupMro (← typeOfM v) "__call__").isSome
 
+partial def sumInts (it : Value) (a : Int) : M (Int × Value) := do
+  match ← nextV it with
+  | .int b => sumInts it (a + b)
+  | x => return (a, x)
+/-- Floats are summed with a compensation. -/
+partial def sumFloats (it : Value) (f c : Float) : M (Float × Value) := do
+  match ← nextV it with
+  | .float x =>
+    let t := f + x
+    sumFloats it t (c + (if f.abs ≥ x.abs then (f - t) + x else (x - t) + f))
+  | .int n => if n.natAbs < 0x8000000000000000 then sumFloats it (f + intToFloat n) c else return (fin f c, .int n)
+  | .bool b => sumFloats it (if b then f + 1 else f) c
+  | x => return (fin f c, x)
+where fin (f c : Float) : Float := if c != 0 && c.isFinite then f + c else f
+partial def sumRest (it acc : Value) : M Value := do
+  match ← nextV it with
+  | .unbound => return acc
+  | x => sumRest it (← binop .add acc x)
 /-- `sum`, with the compensated float summation of Python 3.12. -/
-def pySum (xs : Array Value) (start : Value) : M Value := do
+partial def pySum (v start : Value) : M Value := do
+  let it ← getIter v
   if start.prim matches .str _ then typeError "sum() can't sum strings [use ''.join(seq) instead]"
   if start.prim matches .bytes _ then typeError "sum() can't sum bytes [use b''.join(seq) instead]"
   if start.prim matches .bytearray _ then typeError "sum() can't sum bytearray [use b''.join(seq) instead]"
-  let mut acc := start
-  let mut i := 0
-  while i < xs.size do
-    match acc, xs[i]! with
-    | .int a, .int b => acc := .int (a + b); i := i + 1
-    | .float _, _ => break
-    | a, b => acc ← binop .add a b; i := i + 1
-  if let .float f0 := acc then
-    let mut f := f0
-    let mut c := 0.0
-    while i < xs.size do
-      match xs[i]! with
-      | .float x =>
-        let t := f + x
-        c := c + (if f.abs ≥ x.abs then (f - t) + x else (x - t) + f)
-        f := t
-        i := i + 1
-      | .int n => f := f + intToFloat n; i := i + 1
-      | _ => break
-    acc := .float (if c != 0 && c.isFinite then f + c else f)
-    while i < xs.size do
-      acc ← binop .add acc xs[i]!
-      i := i + 1
-  return acc
+  go it start
+where
+  go (it acc : Value) : M Value := do
+    match acc with
+    | .int a =>
+      let (a, x) ← sumInts it a
+      if x matches .unbound then return .int a
+      go it (← binop .add (.int a) x)
+    | .float f =>
+      let (f, x) ← sumFloats it f 0
+      if x matches .unbound then return .float f
+      sumRest it (← binop .add (.float f) x)
+    | _ =>
+      let x ← nextV it
+      if x matches .unbound then return acc
+      go it (← binop .add acc x)
 
+partial def minMaxLoop (it : Value) (op : CmpOp) (key best bk : Value) : M Value := do
+  match ← nextV it with
+  | .unbound => return best
+  | x =>
+    let y ← if key matches .none then pure x else call key #[x]
+    let better ← match op, y, bk with
+      | .lt, .int a, .int b => pure (a < b : Bool)
+      | .gt, .int a, .int b => pure (b < a : Bool)
+      | _, _, _ => truthy (← compareOp op y bk)
+    if better then minMaxLoop it op key x y else minMaxLoop it op key best bk
 def minMax (name : String) (op : CmpOp) (a : Array Value) (kw : Kw) : M Value := do
   if a.isEmpty then typeError s!"{name} expected at least 1 argument, got 0"
   if kw.size > 2 then typeError s!"{name}() takes at most 2 keyword arguments ({kw.size} given)"
   for (k, _) in kw do if k != "key" && k != "default" then typeError s!"'{k}' is an invalid keyword argument for {name}()"
-  let xs ← match a.size with
-    | 1 => toArr a[0]!
-    | _ => pure a
   if a.size > 1 && (kw.find "default").isSome then typeError s!"Cannot specify a default for {name}() with multiple positional arguments"
+  let it ← getIter (if a.size == 1 then a[0]! else .tuple a)
   let key := (kw.find "key").getD .none
-  if xs.isEmpty then
-    match kw.find "default" with
+  match ← nextV it with
+  | .unbound => match kw.find "default" with
     | some d => return d
     | none => valueError s!"{name}() iterable argument is empty"
-  let k (v : Value) : M Value := if key matches .none then return v else call key #[v]
-  let mut best := xs[0]!
-  let mut bk ← k best
-  for h : i in [1:xs.size] do
-    let y ← k xs[i]
-    if ← truthy (← compareOp op y bk) then
-      best := xs[i]
-      bk := y
-  return best
+  | x => minMaxLoop it op key x (← if key matches .none then pure x else call key #[x])
 
 /-- Syntax tree conversions, installed by `Ast.lean`: tree to `ast` object, `ast` object to tree. -/
 initialize astHook : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → M Value) ← mkCell fun _ _ => raise "NotImplementedError" "ast objects"
@@ -516,7 +527,7 @@ def initBuiltins : BaseIO Unit := do
       bad
   builtin "sum" fun a kw => do
     if a.isEmpty then typeError "sum() takes at least 1 positional argument (0 given)"
-    pySum (← toArr a[0]!) (argOr a kw 1 "start" (.int 0))
+    pySum a[0]! (argOr a kw 1 "start" (.int 0))
   builtin "min" (minMax "min" .lt)
   builtin "max" (minMax "max" .gt)
   builtin "sorted" fun a kw => do

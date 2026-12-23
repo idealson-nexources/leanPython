@@ -1046,6 +1046,8 @@ def initGens : BaseIO Unit := do
     step "async_generator_athrow" a[0]! 1 (.tuple (a.extract 1 a.size))
   regN agenT "aclose" 0 0 fun a => step "async_generator_athrow" a[0]! 2 .none
   -- iterators
+  let noHint := ["memory_iterator", "zip", "map", "filter", "enumerate", "callable_iterator", "coroutine_wrapper", "async_generator_asend",
+    "async_generator_athrow", "anext_awaitable"]
   for (k, t) in iterTypes.toList do
     regN t "__iter__" 0 0 fun a => return a[0]!
     regN t "__next__" 0 0 fun a => do
@@ -1069,7 +1071,7 @@ def initGens : BaseIO Unit := do
         if let .coro (.gen k g) ← (r.ref Iter).get then closeGen k g; return .none
         if let .agen g m _ ← (r.ref Iter).get then (r.ref Iter).set (.agen g (if m == 0 || m == 3 then 5 else 6) .none)
         return .none
-    regN t "__length_hint__" 0 0 fun a => do
+    if !noHint.contains k then regN t "__length_hint__" 0 0 fun a => do
       let .iter _ r := a[0]! | return .int 0
       match ← (r.ref Iter).get with
       | .arr a i => return .int (a.size - i : Nat)
@@ -1081,9 +1083,10 @@ def initGens : BaseIO Unit := do
       | .set s _ used => do if (← rdSet s).used != used then return .int 0 else return .int (← left a[0]!)
       | .getitem o i => return .int (max 0 ((← pyLen o : Int) - i))
       | .revSeq o _ i => return .int (if (← pyLen o : Int) < i + 1 then 0 else i + 1)
+      | .done => return .int 0
       | _ => return .notImpl
     regN t "__reduce__" 0 0 fun a => reduceIter a[0]!
-    regN t "__setstate__" 1 1 fun a => do
+    if k == "zip" || !noHint.contains k then regN t "__setstate__" 1 1 fun a => do
       let .iter _ r := a[0]! | return .none
       let n := (← index a[1]!).toNat
       match ← (r.ref Iter).get with

@@ -528,6 +528,10 @@ def lengthHint (v : Value) (d : Int) : M Int := do
 
 def mkIter (kind : String) (it : Iter) : BaseIO Value := return .iter kind (← mkU it)
 
+/-- Name of the iterator of a range: another one if a number does not fit in a C `long`. -/
+def rangeIterName (xs : Array Int) : String :=
+  if xs.all fun x => -0x8000000000000000 ≤ x && x < 0x8000000000000000 then "range_iterator" else "longrange_iterator"
+
 -- The dict of a native `OrderedDict` has "slots": a count of reorderings, then the keys removed by the methods of `dict`,
 -- which `OrderedDict` does not know about.
 /-- Changes when keys are added, removed or moved in an `OrderedDict`. -/
@@ -545,7 +549,7 @@ partial def iterOpt (v : Value) : M (Option Value) := do
   | .list r => return some (← mkIter "list_iterator" (.list r 0))
   | .tuple a => return some (← mkIter "tuple_iterator" (.arr a 0))
   | .str s => return some (← mkIter (if s.length == s.utf8ByteSize then "str_ascii_iterator" else "str_iterator") (.str s 0))
-  | .range a b s => return some (← mkIter "range_iterator" (.range a s (rangeLen a b s)))
+  | .range a b s => return some (← mkIter (rangeIterName (let n := rangeLen a b s; #[a, b, s, n] ++ if n == 0 then #[] else #[if s > 0 then b + s - 1 else b + s + 1])) (.range a s (rangeLen a b s)))
   | .dict r => do
     let d ← rdDict r
     if d.slots.size > 0 then return some (← mkIter "odict_iterator" (.dict 6 r 0 d.live (odState d)))
@@ -624,6 +628,8 @@ termination_by s.tab.size - i
 partial def next? (it : Value) : M (Option Value) := do
   match it with
   | .iter _ r =>
+    let v ← iterStep r
+    if !(v matches .unbound) then return some v
     let c := r.ref Iter
     match ← c.get with
     | .done => return none
@@ -744,6 +750,15 @@ partial def next? (it : Value) : M (Option Value) := do
       catch e => if ← isExc e "StopIteration" then return none else throw e
     | none => typeError s!"'{← typeName it}' object is not an iterator"
 
+/-- Next item, or `unbound` at the end. -/
+@[inline] def nextV (it : Value) : M Value := do
+  let slow : M Value := do match ← next? it with | some v => return v | none => return .unbound
+  match it with
+  | .iter _ r => match ← iterStep r with
+    | .unbound => slow
+    | v => return v
+  | _ => slow
+
 /-- Call `f` on every item until it returns false. -/
 @[specialize] partial def forEach (v : Value) (f : Value → M Bool) : M Unit := do
   match v with
@@ -751,8 +766,9 @@ partial def next? (it : Value) : M (Option Value) := do
   | _ =>
     let it ← getIter v
     repeat do
-      let some x ← next? it | return
-      if !(← f x) then return
+      match ← nextV it with
+      | .unbound => return
+      | x => if !(← f x) then return
 
 /-- Refuse sizes that no memory holds. -/
 def sizeOk (n : Nat) : M Unit := do if n > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
@@ -776,9 +792,9 @@ def toArr (v : Value) : M (Array Value) := do
     let it ← getIter v
     let mut out := #[]
     repeat do
-      match ← next? it with
-      | some x => out := out.push x
-      | none => break
+      match ← nextV it with
+      | .unbound => break
+      | x => out := out.push x
     return out
 
 -- ============================================================
@@ -958,6 +974,10 @@ partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
       if !(← eqv a[i] b[i]!) then return op == .notEq
     return op == .eq
   for i in [0:min a.size b.size] do
+    match a[i]!, b[i]! with
+    | .int x, .int y => if x == y then continue else return ordBool op (x < y) false
+    | .str x, .str y => if x == y then continue else return ordBool op (x < y) false
+    | _, _ => pure ()
     if !(← eqv a[i]! b[i]!) then return ← truthy (← richcmp op a[i]! b[i]!)
   return ordBool op (a.size < b.size) (a.size == b.size)
 
@@ -1052,15 +1072,11 @@ partial def hashV (v : Value) : M UInt64 := do
     let n := rangeLen a b s
     hashV (.tuple #[.int n, if n == 0 then .none else .int a, if n ≤ 1 then .none else .int s])
   | .obj .. | .cls _ => match ← lookupMro (← typeOfM v) "__hash__" with
+    | some (.bi "__hash__" k r) =>
+      if (← rdFn r).owner.is objectT then if !(v.prim matches .float _) then return ofId v
+      hashBy (.bi "__hash__" k r)
     | some .none | none => typeError s!"unhashable type: '{← typeName v}'"
-    | some f =>
-      if f matches .bi .. then
-        if let .float x := v.prim then if x.isNaN then return ofInt (idOf v / 16)
-        if ← isObjectFn f "__hash__" then return ofInt (idOf v / 16)
-      match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with
-      | .int n => return ofInt n
-      | .bool b => return if b then 1 else 0
-      | _ => typeError "__hash__ method should return an integer"
+    | some f => hashBy f
   | .meth s f => return (← match s.handle? with | some r => pure (r.addr.toUInt64 >>> 4) | none => hashV s) * 31 + (← hashV f)
   | .mview r =>
     let m ← (r.ref MView).get
@@ -1078,6 +1094,20 @@ partial def hashV (v : Value) : M UInt64 := do
   | .mproxy v => hashV v
   | _ => ident
 where
+  /-- By the identity. -/
+  ofId (v : Value) : UInt64 := match v with
+    | .obj _ _ (.owned g _) => if g.block != 0 then g.block.toUInt64 >>> 4 else ofInt (idOf v / 16)
+    | .obj _ d _ => d.addr.toUInt64 >>> 4
+    | .cls r => r.addr.toUInt64 >>> 4
+    | _ => ofInt (idOf v / 16)
+  hashBy (f : Value) : M UInt64 := do
+    if f matches .bi .. then
+      if let .float x := v.prim then if x.isNaN then return ofInt (idOf v / 16)
+      if ← isObjectFn f "__hash__" then return ofInt (idOf v / 16)
+    match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with
+    | .int n => return ofInt n
+    | .bool b => return if b then 1 else 0
+    | _ => typeError "__hash__ method should return an integer"
   /-- A hash returned by `__hash__`: kept if it fits in 64 bits. -/
   ofInt (n : Int) : UInt64 :=
     if -9223372036854775808 ≤ n && n ≤ 9223372036854775807 then (if n == -1 then intToU64 (-2) else intToU64 n) else hashInt n
@@ -1209,7 +1239,10 @@ partial def reprV (v : Value) : M String := do
   | .float f => return floatRepr f
   | .complex a b => return complexRepr a b
   | .bytes b => return bytesRepr b
-  | .bytearray r => return s!"bytearray({bytesRepr (← (r.ref ByteArray).get)})"
+  | .bytearray r =>
+    let s := bytesRepr (← (r.ref ByteArray).get)
+    -- `bytearray` escapes a single quote even between double ones
+    return s!"bytearray({if s.startsWith "b\"" then s.replace "'" "\\'" else s})"
   | .ellipsis => return "Ellipsis"
   | .notImpl => return "NotImplemented"
   | .tuple a => recurse " while getting the repr of an object" do
@@ -1499,9 +1532,9 @@ where
     | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size (if o matches .bytes _ then "" else "bytearray"))).toNat
 
 /-- Replace the span of a slice. -/
-def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) (what : String := "sequence") : M (Array α) := do
+def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) (what := "sequence") : M (Array α) := do
   let (s, st, n) := sp
-  if st == 1 then return a.extract 0 s.toNat ++ xs ++ a.extract (s.toNat + n) a.size
+  if st == 1 then return arrSplice a s.toNat (s.toNat + n) xs
   if xs.size != n then valueError s!"attempt to assign {what} of size {xs.size} to extended slice of size {n}"
   let mut a := a
   for i in [0:n] do a := a.set! (s + st * i).toNat xs[i]!
@@ -1525,9 +1558,9 @@ def setitem (o i v : Value) : M Unit := do
   | .list r => match i with
     | .slice x y z =>
       let xs ← toArr v
-      let a ← rdList r
-      let a' ← spliceArr a (← sliceSpan x y z a.size) xs
-      (r.ref (Array Value)).set a'
+      let (s, st, n) ← sliceSpan x y z (← rdList r).size
+      if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) xs
+      else (r.ref (Array Value)).set (← spliceArr (← rdList r) (s, st, n) xs)
     | _ =>
       let k ← normIdx (← needIdx i "list") (← rdList r).size "list assignment"
       (r.ref (Array Value)).modify (·.set! k v)
@@ -1542,10 +1575,12 @@ def setitem (o i v : Value) : M Unit := do
       if number then typeError "can assign only bytes, buffers, or iterables of ints in range(0, 256)"
       let xs ← match ← bytesAny? v with
         | some b => pure b
-        | none => match v.prim with
-          | _ => pure ⟨← (← toArr v).mapM byteOf⟩
+        | none => pure ⟨← (← toArr v).mapM byteOf⟩
+      let sp ← sliceSpan x y z (← (r.ref ByteArray).get).size
+      if sp.2.1 == 1 then
+        if xs.size != sp.2.2 then noExports r
+        return ← (r.ref ByteArray).modify fun a => bytesSplice a sp.1.toNat (sp.1.toNat + sp.2.2) xs
       let a ← (r.ref ByteArray).get
-      let sp ← sliceSpan x y z a.size
       if xs.size == 0 && sp.2.1 != 1 then
         if sp.2.2 > 0 then noExports r
         (r.ref ByteArray).set ⟨dropSpan a.data sp⟩
@@ -1566,30 +1601,29 @@ def setitem (o i v : Value) : M Unit := do
 def delitem (o i : Value) : M Unit := do
   match o with
   | .list r =>
-    let a ← rdList r
     match i with
     | .slice x y z =>
-      let (s, st, n) ← sliceSpan x y z a.size
+      let (s, st, n) ← sliceSpan x y z (← rdList r).size
       -- `__index__` may have changed the list
-      let a ← rdList r
-      let n := min n (rangeLen s (if st > 0 then a.size else -1) st)
-      if st == 1 then (r.ref (Array Value)).set (← spliceArr a (s, st, n) #[])
+      let size := (← rdList r).size
+      let n := min n (rangeLen s (if st > 0 then size else -1) st)
+      if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) #[]
       else
-        (r.ref (Array Value)).set (dropSpan a (s, st, n))
+        (r.ref (Array Value)).set (dropSpan (← rdList r) (s, st, n))
     | _ =>
-      let k ← normIdx (← needIdx i "list") a.size "list assignment"
+      let k ← normIdx (← needIdx i "list") (← rdList r).size "list assignment"
       (r.ref (Array Value)).modify fun a => if k + 1 == a.size then a.pop else arrErase a k
   | .dict r => if (← dictDel r i).isNone then keyError i
   | .bytearray r =>
-    let a ← (r.ref ByteArray).get
     let sp ← match i with
-      | .slice x y z => sliceSpan x y z a.size
+      | .slice x y z => sliceSpan x y z (← (r.ref ByteArray).get).size
       | _ => return ← do
-        let k ← normIdx (← needIdx i "bytearray") a.size "bytearray"
+        let k ← normIdx (← needIdx i "bytearray") (← (r.ref ByteArray).get).size "bytearray"
         noExports r
-        (r.ref ByteArray).set (a.extract 0 k ++ a.extract (k + 1) a.size)
+        (r.ref ByteArray).modify fun a => bytesSplice a k (k + 1) .empty
     if sp.2.2 > 0 then noExports r
-    (r.ref ByteArray).set ⟨dropSpan a.data sp⟩
+    if sp.2.1 == 1 then (r.ref ByteArray).modify fun a => bytesSplice a sp.1.toNat (sp.1.toNat + sp.2.2) .empty
+    else (r.ref ByteArray).set ⟨dropSpan (← (r.ref ByteArray).get).data sp⟩
   | _ => match ← special o "__delitem__" with
     | some f => discard <| call f #[o, i]
     | none => typeError s!"'{← typeName o}' object doesn't support item deletion"

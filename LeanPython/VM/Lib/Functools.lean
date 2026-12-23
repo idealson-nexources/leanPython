@@ -342,8 +342,8 @@ partial def siftDown (l : Cell (Array Value)) (lt : Value → Value → M Bool) 
     let parent := (pos - 1) / 2
     let a ← l.get
     let n := a.size
-    let x := a[pos]!
-    let p := a[parent]!
+    let x ← readAt a pos
+    let p ← readAt a parent
     let less ← lt x p
     if (← l.get).size != n then raise "RuntimeError" "list changed size during iteration"
     if less then
@@ -356,8 +356,8 @@ partial def siftUp (l : Cell (Array Value)) (lt : Value → Value → M Bool) (p
     let mut c := 2 * pos + 1
     if c + 1 < n then
       let a ← l.get
-      let x := a[c]!
-      let y := a[c + 1]!
+      let x ← readAt a c
+      let y ← readAt a (c + 1)
       if !(← lt x y) then c := c + 1
       if (← l.get).size != n then raise "RuntimeError" "list changed size during iteration"
     let k := c
@@ -367,7 +367,12 @@ partial def siftUp (l : Cell (Array Value)) (lt : Value → Value → M Bool) (p
   siftDown l lt pos0 pos
 
 def initHeapq : BaseIO Unit := do
-  let lt (a b : Value) : M Bool := do truthy (← compareOp .lt a b)
+  let lt (a b : Value) : M Bool := do match a, b with
+    | .int x, .int y => return x < y
+    | .float x, .float y => return x < y
+    | .str x, .str y => return x < y
+    | .tuple x, .tuple y => seqCmp .lt x y
+    | _, _ => truthy (← compareOp .lt a b)
   let gt (a b : Value) : M Bool := lt b a
   let lref (fn : String) (v : Value) : M (Cell (Array Value)) := do
     match v.prim with | .list r => discard <| rdList r; return r.ref (Array Value) | _ => typeError s!"{fn}() argument{if fn == "heapify" || fn == "heappop" || fn.startsWith "_" && !fn.startsWith "_heapr" then "" else " 1"} must be list, not {← typeName v}"
@@ -378,17 +383,19 @@ def initHeapq : BaseIO Unit := do
   let pop (lt : Value → Value → M Bool) (l : Cell (Array Value)) : M Value := do
     let a ← l.get
     if a.isEmpty then indexError "index out of range"
-    let last := a.back!
+    let last ← readAt a (a.size - 1)
+    let top ← readAt a 0
+    -- the array is not kept, to be changed in place
+    let one := a.size == 1
     l.modify (·.pop)
-    if a.size == 1 then return last
-    let top := a[0]!
+    if one then return last
     l.modify (·.set! 0 last)
     siftUp l lt 0
     return top
   let replace (lt : Value → Value → M Bool) (l : Cell (Array Value)) (x : Value) : M Value := do
     let a ← l.get
     if a.isEmpty then indexError "index out of range"
-    let top := a[0]!
+    let top ← readAt a 0
     l.modify (·.set! 0 x)
     siftUp l lt 0
     return top
