@@ -886,6 +886,9 @@ def runCallback (t : Thunk) (res args : USize) (en : UInt32) : BaseIO UInt32 := 
   putErrno en
   return 0
 
+@[extern c inline "({ extern uint32_t lp_ct_closure(size_t,size_t,size_t,size_t); (size_t)lp_ct_closure; })"]
+private opaque closureAddr (u : Unit) : BaseIO USize
+
 def newThunk (f : Value) (argtypes : Array Value) (restype : Value) (flags : Nat) : M Value := do
   let key ← nextThunk.modifyGet fun k => (k, k + 1)
   let out ← room 8
@@ -911,9 +914,6 @@ def newThunk (f : Value) (argtypes : Array Value) (restype : Value) (flags : Nat
   let u ← mkU t
   thunks.modify (·.insert key u.raw)
   newObj thunkT (.opq u)
-where
-  @[extern c inline "({ extern uint32_t lp_ct_closure(size_t,size_t,size_t,size_t); (size_t)lp_ct_closure; })"]
-  closureAddr (u : Unit) : BaseIO USize := pure 0
 
 -- ============================================================
 -- Creation of the types

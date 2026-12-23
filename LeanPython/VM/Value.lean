@@ -177,11 +177,6 @@ private opaque revivePrim (a : USize) : BaseIO U
 /-- Reference count of an array element, the array itself included. -/
 @[noinline] def elemRefs (a : @& Array U) (i : USize) : USize := elemRefsPrim a i
 
-unsafe def sameArrImpl {α : Type} (a b : Array α) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
-/-- Are these the same array in memory? -/
-@[implemented_by sameArrImpl] def sameArr {α : Type} (a b : Array α) : Bool := a.size == b.size
-unsafe def sameBytesImpl (a b : ByteArray) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
-@[implemented_by sameBytesImpl] def sameBytes (a b : ByteArray) : Bool := a.size == b.size
 unsafe def bytesAddrImpl (a : ByteArray) : USize := ptrAddrUnsafe a
 @[implemented_by bytesAddrImpl] opaque bytesAddr (a : ByteArray) : USize
 unsafe def arrAddrImpl {α : Type} (a : Array α) : USize := ptrAddrUnsafe a
@@ -495,8 +490,25 @@ def hashTupleOf (hs : Array UInt64) : UInt64 := Id.run do
   acc := acc + ((UInt64.ofNat hs.size) ^^^ (2870177450012600261 ^^^ 3527539))
   return if acc == 0xFFFFFFFFFFFFFFFF then 1546275796 else acc
 
+/- Comparisons of addresses. To the logic they are unknown functions of which one thing is known: the same address means the same value. Nothing
+can be proved from `false`: equal values may have two addresses. Each type has its own, since the rule does not hold for a type that has
+propositions or types inside: they are erased, and all have the same address. (`native_decide` would still find two answers for equal
+arguments, as with every function of this kind: it is not used, see `LeanPythonTest/Logic.lean`.) -/
+private unsafe def sameObjImpl (a b : Value) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
+@[implemented_by sameObjImpl] private opaque sameObjPrim (a b : Value) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
 /-- The same object in memory (only used for NaNs, which have no other identity). -/
-def sameObj (a b : Value) : Bool := unsafe ptrAddrUnsafe a == ptrAddrUnsafe b
+def sameObj (a b : Value) : Bool := (sameObjPrim a b).1
+theorem eq_of_sameObj {a b : Value} (h : sameObj a b = true) : a = b := (sameObjPrim a b).2 h
+
+private unsafe def sameArrImpl (a b : Array Value) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
+@[implemented_by sameArrImpl] private opaque sameArrPrim (a b : Array Value) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
+/-- Are these the same array in memory? -/
+def sameArr (a b : Array Value) : Bool := (sameArrPrim a b).1
+theorem eq_of_sameArr {a b : Array Value} (h : sameArr a b = true) : a = b := (sameArrPrim a b).2 h
+
+private unsafe def sameBytesImpl (a b : ByteArray) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
+@[implemented_by sameBytesImpl] private opaque sameBytesPrim (a b : ByteArray) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
+def sameBytes (a b : ByteArray) : Bool := (sameBytesPrim a b).1
 
 /-- Key equality decidable without running Python code; `none` if user code may be needed. -/
 @[inline] def keyEqFast : Value → Value → Option Bool

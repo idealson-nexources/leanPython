@@ -1461,8 +1461,11 @@ def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 
 /-- Characters of the last long non-ASCII string that was indexed. -/
 initialize lastChars : Cell (String × Array Char) ← mkCell ("", #[])
-unsafe def sameStrImpl (a b : String) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
-@[implemented_by sameStrImpl] def sameStr (a b : String) : Bool := a == b
+private unsafe def sameStrImpl (a b : String) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
+@[implemented_by sameStrImpl] private opaque sameStrPrim (a b : String) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
+/-- Are these the same text in memory? See `sameObj` for what the logic knows of it. -/
+def sameStr (a b : String) : Bool := (sameStrPrim a b).1
+theorem eq_of_sameStr {a b : String} (h : sameStr a b = true) : a = b := (sameStrPrim a b).2 h
 
 def charsOf (s : String) : BaseIO (Array Char) := do
   let (t, a) ← lastChars.get

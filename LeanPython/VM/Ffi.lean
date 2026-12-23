@@ -90,6 +90,9 @@ def toI (u : USize) : Int := u.toUInt64.toInt64.toInt
 /-- Results that are a C `int`. -/
 def int32 (n : Int) : Int := (n % 0x100000000).toNat.toUInt32.toInt32.toInt
 
+/-- `n` bytes that nobody has written yet: what they are is unknown, to the logic too. -/
+@[extern c inline "lean_alloc_sarray(1, #1, #1)"] private opaque allocRaw (n : USize) : BaseIO ByteArray
+
 /-- Fresh memory filled with zeros. -/
 @[noinline] def room (n : Nat) : BaseIO ByteArray := do
   let some f ← sym? "memset" | return ByteArray.empty
@@ -103,8 +106,6 @@ def int32 (n : Int) : Int := (n % 0x100000000).toNat.toUInt32.toInt32.toInt
   let r ← allocRaw n.toUSize
   let _ ← call8 f (← dataPtr r) 0 n.toUSize 0 0 0 0 0
   return r
-where
-  @[extern c inline "lean_alloc_sarray(1, #1, #1)"] allocRaw (n : USize) : BaseIO ByteArray := pure (ByteArray.emptyWithCapacity n.toNat)
 
 /-- Copy that C may write to: a constant expression would be computed once and shared by all calls. -/
 @[noinline] def fresh (b : ByteArray) : BaseIO ByteArray := return b.copySlice 0 (← room b.size) 0 b.size
