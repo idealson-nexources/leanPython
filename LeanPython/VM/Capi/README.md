@@ -60,6 +60,7 @@ Nothing is done before the first load of a .so (`start`).
 - Buffers: `suboffsets` are not supported. What replaces the allocator of objects (`PyMem_SetAllocator`) must end in a call of the one it replaces.
 - Several interpreters (`State.lean`, `Subinterp.lean`): all share one lock, also with `PyInterpreterConfig_OWN_GIL`. What each has of its own stands in global cells, listed in
   `VM/Lib/Interps.lean`, whose contents `enterInterp` exchanges when the state of another interpreter becomes the current one; `VM/interp_cells.txt` says why each other cell is
-  common, `tests/cells.py` checks that none is forgotten. The number of the interpreter stands in the high 16 bits of the words of owners and of the keys of weak references: what
+  common, `tests/cells.py` checks that none is forgotten. What CPython has in `PyThreadState` belongs to a thread in one interpreter: `TState`
+  (`VM/Lib/Thread.lean`), which `load` exchanges first; its comment says where each field of `PyThreadState` is. The number of the interpreter stands in the high 16 bits of the words of owners and of the keys of weak references: what
   ends while another one runs waits for its own. Built-in types and the classes of modules written in Lean are common to all. `PyInterpreterState_New` alone raises: an
   interpreter is made and ended whole. A thread that calls `PyThreadState_Swap` may not have the lock: it looks at its own state (`current`), never at `tstate`.

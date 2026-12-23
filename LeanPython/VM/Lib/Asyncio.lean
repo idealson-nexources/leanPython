@@ -49,8 +49,6 @@ initialize currentTasks : Cell Value ← mkCell .none
 initialize scheduledTasks : Cell Value ← mkCell .none
 initialize eagerTasks : Cell Value ← mkCell .none
 initialize taskCounter : Cell Nat ← mkCell 0
-/-- The loop that each thread runs. -/
-initialize running : Cell (Std.HashMap Nat Value) ← mkCell {}
 /-- Types whose instances `asyncio.iscoroutine` accepted. -/
 initialize coroTypes : Cell (Array Value) ← mkCell #[]
 /-- Callback of what a task waits for, bound to the task. -/
@@ -69,9 +67,8 @@ def alive (r : Cell Fut) : M Fut := do
   if s.loop matches .unbound then raise "RuntimeError" "Future object is not initialized."
   return s
 
-def getRunning : BaseIO Value := return ((← running.get).get? (← curThread.get)).getD .none
 def eventLoop : M Value := do
-  let l ← getRunning
+  let l ← runningLoop.get
   if !(l matches .none) then return l
   callMeth (← call (← imported "asyncio.events" "get_event_loop_policy") #[]) "get_event_loop" #[]
 
@@ -491,14 +488,13 @@ initialize
     let unit (g : M Unit) : M Value := do g; return .none
     return [("Future", futureT), ("Task", taskT), ("_current_tasks", ← currentTasks.get), ("_scheduled_tasks", ← scheduledTasks.get),
       ("_eager_tasks", ← eagerTasks.get),
-      ← f "_get_running_loop" "" fun _ => getRunning,
+      ← f "_get_running_loop" "" fun _ => (return ← runningLoop.get),
       ← f "_set_running_loop" "loop, /" fun a => do
-        let me ← curThread.get
-        running.modify fun m => if a[0]! matches .none then m.erase me else m.insert me a[0]!
+        runningLoop.set a[0]!
         return .none,
       ← f "get_event_loop" "" fun _ => eventLoop,
       ← f "get_running_loop" "" fun _ => do
-        let l ← getRunning
+        let l ← runningLoop.get
         if l matches .none then raise "RuntimeError" "no running event loop"
         return l,
       ← f "_register_task" "task" fun a => unit (registerIn scheduledTasks "add" a[0]!),
@@ -509,7 +505,7 @@ initialize
       ← f "_leave_task" "loop, task" fun a => unit (leave a[0]! a[1]!),
       ← f "_swap_current_task" "loop, task" fun a => swap a[0]! a[1]!,
       ← f "current_task" "loop=None" fun a => do
-        let l ← if (orNone a[0]!) matches .none then getRunning else pure a[0]!
+        let l ← if (orNone a[0]!) matches .none then runningLoop.get else pure a[0]!
         if l matches .none then raise "RuntimeError" "no running event loop"
         return (← dictGet? (← rdDict (← dictOf currentTasks)) l).getD .none]
 

@@ -30,10 +30,10 @@ initialize do
   perInterp frozenOverride 0
   -- threads, the end
   perInterp threadCount 0
+  perInterp threadStack 0
   perInterp exitFns #[]
   perInterp SocketMod.defTimeout (-1)
   perInterp forkHooks (#[], #[], #[])
-  perInterp agenHooks (.none, .none)
   -- warnings
   madePerInterp warnFilters firstFilters
   madePerInterp warnOnce (mkDict Dict.empty)
@@ -61,6 +61,8 @@ initialize do
   perInterp someFunc .none
   -- tracing and sys.monitoring
   perInterp traceAll false
+  perInterp opcodesSet false
+  perInterp opcodesOn false
   perInterp profHook none
   perInterp Mon.tools (Array.replicate 6 .none)
   perInterp Mon.callbacks {}

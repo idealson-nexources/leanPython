@@ -700,14 +700,7 @@ private opaque ffiCall (fn cif target res : USize) (use e : UInt32) (args : USiz
 @[extern c inline "({ extern int* __errno_location(void); (uint32_t)*__errno_location(); })"] private opaque getErrno (u : Unit) : BaseIO UInt32
 @[extern c inline "({ extern int* __errno_location(void); *__errno_location() = (int)#1; lean_box(0); })"] private opaque putErrno (v : UInt32) : BaseIO Unit
 
-/-- `errno` as seen by Python code, for each thread. -/
-initialize errnos : Cell (Std.HashMap Nat UInt32) ← mkCell {}
-def ownErrno : BaseIO UInt32 := do return ((← errnos.get)[← ident]?).getD 0
-def swapErrno (v : UInt32) : BaseIO UInt32 := do
-  let old ← ownErrno
-  let me ← ident
-  errnos.modify (·.insert me v)
-  return old
+def swapErrno (v : UInt32) : BaseIO UInt32 := ownErrno.modifyGet fun old => (old, v)
 
 /-- Threads calling C without having released the interpreter lock. Read without that lock. -/
 initialize holding : IO.Ref (List Nat) ← IO.mkRef []
@@ -744,7 +737,7 @@ def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USiz
   let vp ← dataPtr values
   let me ← ident
   let use : UInt32 := if has flags useErrnoF then 1 else 0
-  let e ← if use == 1 then ownErrno else pure 0
+  let e ← if use == 1 then ownErrno.get else pure 0
   let was := (← holding.get).contains me
   let e' ← if has flags pythonapiF then
       if !was then holding.modify (me :: ·)
@@ -1764,7 +1757,7 @@ def functions : BaseIO (Array (String × Value)) := do
   return #[
     ← f "get_errno" "" fun _ => do
       audit "ctypes.get_errno" #[]
-      return .int (← ownErrno).toInt32.toInt,
+      return .int (← ownErrno.get).toInt32.toInt,
     ← f "set_errno" "value, /" fun a => do
       let n ← cInt a[0]!
       audit "ctypes.set_errno" #[a[0]!]

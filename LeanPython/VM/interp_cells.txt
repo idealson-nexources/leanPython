@@ -1,15 +1,18 @@
-# Global cells that all interpreters share, and why; the others are in Lib/Interps.lean. Checked by tests/cells.py.
+# Global cells that all interpreters share, and why; the others are in Lib/Interps.lean, or in TState (Lib/Thread.lean) when they are of a
+# thread in one interpreter. Checked by tests/cells.py.
 # Cells that hold functions of Lean are not listed: those that a program changes while it runs have to be in Lib/Interps.lean.
 
-the state of the running thread: snapshot and restore (Lib/Thread.lean) change it with the thread
-curPos tbDone curExc depth curFrame reprStack importing traceEvent tracedFrame jumpTo genOuter traceFn profFn curCtx tracing
-midJump boundSelf newFromC opcodesOn opcodesSet traceErr Capi.handledP Capi.callDepth Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
+follows the state of the thread that takes the lock: set anew each time (restore, setState)
+tracing Capi.handledP
 
-a table by thread, whose numbers no two interpreters share
-states bornIn sentinels locSaved locObjs starting tasks AsyncioMod.running CtypesMod.errnos Capi.stash Capi.asyncExcs
+the stacks of C and what waits with each: a number stands in the state of the thread, stackOf changes the rest
+Capi.callDepth Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
+
+a table by thread, whose numbers no two interpreters share, by state, or by interpreter and thread
+states bornIn locSaved locObjs starting tasks Capi.stash Capi.asyncExcs
 
 there is one lock and one main thread
-curThread mainThread holder leaving lastSwitch switchInterval threaded extLoaded threadStack startNo locIds Ffi.inMain Ffi.importLock
+curThread mainThread holder leaving lastSwitch switchInterval threaded extLoaded startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
 Gc.shown Gc.table Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting gcStep owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab awayKeys awayObjs place
@@ -21,7 +24,7 @@ a flag that saves time: it is true as soon as one interpreter needs it
 audited Compile.observing
 
 handed over within one operation, during which the lock is not given
-pendErr nothingGot AsyncioMod.wakeup capture originDepth notes warned CtypesMod.pending CtypesMod.holding SqliteMod.pending Bytecode.atLine
+pendErr nothingGot boundSelf newFromC AsyncioMod.wakeup capture notes warned CtypesMod.pending CtypesMod.holding SqliteMod.pending Bytecode.atLine
 Capi.inCollector Capi.asking Capi.pkgContext Capi.lookSoon Capi.lateRefs Capi.kept Capi.inRepr Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
 
 a constant that never changes once made, or a cache of such
