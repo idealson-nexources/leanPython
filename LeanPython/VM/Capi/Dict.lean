@@ -30,6 +30,59 @@ def found (o k : USize) : M USize := do
   match ← lookup (← dictOf o) k with
   | some (i, v) => lendAt o i v
   | none => return 0
+/-- Did the dict lend anything? -/
+def lends (o : USize) : BaseIO Bool := do
+  if !(← keeps o) then return false
+  let x ← peek (extraAt o)
+  if x == 0 then return false
+  return !(← ((← getU x).ref Extra).get).lent.isEmpty
+/-- Release what was lent under `tag` if that is no longer in the dict. `moved`: the entries may have changed places since;
+`late`: the release waits, see `lateRefs`. -/
+def settleTag (o : USize) (d : Dict) (tag : UInt64) (moved := false) (late := false) : BaseIO Unit := do
+  -- others are hashes of names
+  if tag > 0xFFFFFFFFFF then return
+  let e ← extraOf o
+  let some q := (← e.get).lent[tag]? | return
+  let now := match d.entries[(tag / 2).toNat]? with
+    | some x => if tag &&& 1 == 1 then x.v else x.k
+    | none => .unbound
+  let w ← peek (wordAt q)
+  let mirror := (← flagsOf (← tyOf q)) &&& fMirror != 0
+  let is (now : Value) : BaseIO Bool := do
+    if !mirror then (· == q) <$> nativeOf now
+    else if w == 0 then pure !(now matches .unbound) else pure (sameObj (← getV w) now)
+  let mut kept ← is now
+  if !kept && moved && !(now matches .unbound && (tag / 2).toNat < d.entries.size) then
+    kept ← d.entries.anyM fun x => is (if tag &&& 1 == 1 then x.v else x.k)
+  if !kept then
+    e.modify fun e => { e with lent := e.lent.erase tag }
+    if late then lateRefs.modify (·.push q) else decRef q
+def settleAt (o : USize) (r : U) (i : Nat) : BaseIO Unit := do
+  let d ← rdDict r
+  settleTag o d (2 * i).toUInt64
+  settleTag o d (2 * i + 1).toUInt64
+/-- Release all that the dict lent and does not have any more. -/
+def settle (o : USize) (r : U) (late := false) : BaseIO Unit := do
+  let d ← rdDict r
+  for t in (← (← extraOf o).get).lent.toArray.map (·.1) do settleTag o d t (moved := true) late
+/-- Dicts that lent much, which wait for the next collection. -/
+initialize owing : Cell (Std.HashSet USize) ← mkCell {}
+initialize settleHook.set fun o r => do
+  if (← hasFlag o fDict) && (← lends o) then
+    if (← (← extraOf o).get).lent.size ≤ 32 then settle o r (late := true)
+    else owing.modify (·.insert o)
+def dictPut (o : USize) (r : U) (h : UInt64) (k v : Value) : M Unit := do
+  dictSetH r h k v
+  if ← lends o then if let some i ← (← rdDict r).find h k eqv then settleAt o r i
+/-- An action that may take the key out of the dict. -/
+def taking {α : Type} (o : USize) (k : Value) (act : M α) : M α := do
+  if !(← lends o) then return ← act
+  let r ← dictOf o
+  let i ← (← rdDict r).find (← hashV k) k eqv
+  let x ← act
+  if let some i := i then settleAt o r i
+  return x
+
 /-- The name of a `_Py_Identifier`. -/
 def idText (id : USize) : M Value := do utf8At (← peek id)
 
@@ -70,14 +123,15 @@ def dictSetC (o k v : USize) : BaseIO USize := int0 do
   if k == 0 || v == 0 then badCall
   let r ← dictOf o
   let key ← fromC k
-  dictSetH r (← keyHash k key) key (← fromC v)
+  dictPut o r (← keyHash k key) key (← fromC v)
   keepItem o k v
 @[export PyDict_SetItem] def dictSetItem (o k v : USize) : BaseIO USize := dictSetC o k v
 @[export PyLean_PyDict_SetItem_KnownHash] def dictSetHashC (o k v _h : USize) : BaseIO USize := dictSetC o k v
-@[export PyDict_SetItemString] def dictSetS (o k v : USize) : BaseIO USize := int0 do dictSetR (← dictOf o) (← utf8At k) (← fromC v)
-@[export PyLean_PyDict_SetItemId] def dictSetId (o id v : USize) : BaseIO USize := int0 do dictSetR (← dictOf o) (← idText id) (← fromC v)
+private def putText (o : USize) (k v : Value) : M Unit := do dictPut o (← dictOf o) (← hashV k) k v
+@[export PyDict_SetItemString] def dictSetS (o k v : USize) : BaseIO USize := int0 do putText o (← utf8At k) (← fromC v)
+@[export PyLean_PyDict_SetItemId] def dictSetId (o id v : USize) : BaseIO USize := int0 do putText o (← idText id) (← fromC v)
 def dictDelV (o : USize) (k : Value) : M Unit := do
-  if (← dictDel (← dictOf o) k).isNone then throw (← mkExc (excT "KeyError") #[k])
+  if (← taking o k (do dictDel (← dictOf o) k)).isNone then throw (← mkExc (excT "KeyError") #[k])
 @[export PyDict_DelItem] def dictDelC (o k : USize) : BaseIO USize := int0 do dictDelV o (← fromC k)
 @[export PyLean_PyDict_DelItem_KnownHash] def dictDelH (o k _h : USize) : BaseIO USize := int0 do dictDelV o (← fromC k)
 @[export PyDict_DelItemString] def dictDelS (o k : USize) : BaseIO USize := int0 do dictDelV o (← utf8At k)
@@ -98,7 +152,9 @@ def dictDelV (o : USize) (k : Value) : M Unit := do
 /-- The dict itself, whatever its class redefines. -/
 def dictIt (o : USize) : M Value := return .dict (← dictOf o)
 @[export PyDict_Clear] def dictClear (o : USize) : BaseIO Unit := do
-  if ← hasFlag o fDict then discard <| int0 do discard <| callMeth (← dictIt o) "clear" #[]
+  if ← hasFlag o fDict then discard <| int0 do
+    discard <| callMeth (← dictIt o) "clear" #[]
+    if ← lends o then settle o (← dictOf o)
 def dictNextC (o pos key val hash : USize) : BaseIO USize := do
   if !(← hasFlag o fDict) then return 0
   match ← (dictOf o).toBaseIO with
@@ -165,7 +221,7 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
     i := i + 1
 @[export PyLean_PyDict_Pop] def dictPopC (o k dflt : USize) : BaseIO USize := obj do
   let k ← fromC k
-  callMeth (← dictIt o) "pop" (← if dflt == 0 then pure #[k] else (do return #[k, ← fromC dflt]))
+  taking o k do callMeth (← dictIt o) "pop" (← if dflt == 0 then pure #[k] else (do return #[k, ← fromC dflt]))
 @[export PyLean_PyDict_HasOnlyStringKeys] def dictOnlyStr (o : USize) : BaseIO USize := test do
   return (← rdDict (← dictOf o)).keys.all fun k => k.prim matches .str _
 @[export PyLean_PyDict_SizeOf] def dictSizeOf (o : USize) : BaseIO USize := size0 do intIn (← callMeth (← dictIt o) "__sizeof__" #[])

@@ -142,9 +142,9 @@ def extraAt (p : USize) : USize := p - 8
 
 /-- Can no machine hold a block of so many bytes? -/
 def hugeSize (n : USize) : Bool := n > 0x7FFFFFFFFFFF
-/-- Fresh block filled with zeros, after its prefix; 0 if there is no memory. -/
+/-- Fresh block filled with zeros, after its prefix; 0 if there is no memory. It has room for `ob_type`, see `blockFree`. -/
 def blockAlloc (size : USize) : BaseIO USize := do
-  let p ← calloc (size + prefixSize)
+  let p ← calloc ((if size < 16 then 16 else size) + prefixSize)
   return if p == 0 then 0 else p + prefixSize
 /-- Number of freed blocks that a list was seen to hold, one more if `more`: what takes their place in memory looks the same in the list. -/
 @[extern c inline "({ static size_t k_; k_ += #1; k_; })"] private opaque heldFreedPrim (more : UInt8) : BaseIO USize
@@ -157,6 +157,8 @@ def blockFree (p : USize) : BaseIO Unit := do
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     let w ← peek (wordAt p)
     let x ← peek (extraAt p)
+    -- its type, as `_PyObject_IsFreed` expects it of the debug allocator
+    poke (p + 8) 0xDDDDDDDDDDDDDDDD
     cfree (p - prefixSize)
     dropWord w
     dropWord x
@@ -351,6 +353,8 @@ private opaque roomyPrim (b : @& ByteArray) : ByteArray
 @[noinline] def walkOut (n : USize) : BaseIO USize := walkOutPrim n
 /-- First bytearray. -/
 initialize syncHead : Cell USize ← mkCell 0
+/-- Before C runs: Lean changed this dict, which may have lent what it does not have any more (`Capi/Dict.lean`). -/
+initialize settleHook : Cell (USize → U → BaseIO Unit) ← mkCell fun _ _ => pure ()
 /-- Cells of lists from which C took an item. -/
 initialize lookSoon : Cell (Array USize) ← mkCell #[]
 /-- First node of a cell; its key is never one of the table of mirrors, since cells are aligned. -/
@@ -853,7 +857,7 @@ partial def listIn (n : USize) : M Unit := do
   markCell r.raw 0 1
   discard <| ringOp ringSeen 0 n
   -- items that were added, after others that did not change
-  let more := size > k && (← sameItems n 0 k) == k
+  let more ← if size > k then (· == k) <$> sameItems n 0 k else pure false
   let old ← c.get
   let mut new : Array Value := #[]
   for i in [(if more then k.toNat else 0):size.toNat] do
@@ -989,18 +993,29 @@ def handledIn : M Unit := do
   if p != (← handledP.get) then
     handledP.set p
     curExc.set (← if p == 0 then pure .none else fromC p)
-def handledOut : BaseIO Unit := do
+/-- Gives the reference that was in the place of the exception, with its lowest bit set, or 0 if nothing changed. -/
+def handledOut : BaseIO USize := do
   let e ← curExc.get
   let old ← handledP.get
   let key ← keyOf e
-  if old == 0 then if key == 0 then return
-  if old != 0 && key != 0 then if (← mirrorGet key) == old || (← nativeOf e) == old then return
+  if old == 0 then if key == 0 then return 0
+  if old != 0 && key != 0 then if (← mirrorGet key) == old || (← nativeOf e) == old then return 0
   let at_ ← peek ((← tstate.get) + Off.ts.exc_info)
   let p ← if key == 0 then pure 0 else toC e
   let was ← peek at_
   poke at_ p
   handledP.set (← handledAt)
-  if was != 0 then lateRefs.modify (·.push was)
+  return was ||| 1
+/-- The call that was given `put` as the exception being handled is over: `was`, from `handledOut`, returns to its place. The exception
+does not outlive its `except` clause, then. -/
+@[noinline] def handledBack (put was : USize) : BaseIO Unit := do
+  let at_ ← peek ((← tstate.get) + Off.ts.exc_info)
+  let was := was &&& ~~~1
+  if (← peek at_) == put then
+    poke at_ was
+    handledP.set (← handledAt)
+    if put != 0 then decRef put
+  else if was != 0 then decRef was
 
 /-- References kept for C code until its call returns: borrowed ones that nothing else keeps, and mirrors that C released while it may still
 use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`); greenlet looks this way at the frame of the thread. -/
@@ -1045,6 +1060,21 @@ initialize
 initialize stackNo : Cell USize ← mkCell 0
 initialize ctxP : Cell USize ← mkCell 0
 
+/-- Size written in the false `_PyStackChunk` of a stack. -/
+def stackMark : USize := 0x5AC000005AC
+/-- The stack that runs now, once greenlet has said that it is its end. -/
+initialize lastRun : Cell USize ← mkCell 0
+/-- The stack `n` will not run again: what was kept to resume it goes, now or when it is left. -/
+def dropStack (n : USize) : BaseIO Unit := do
+  if n == (← stackNo.get) then
+    lastRun.set n
+    -- it runs a little longer, under the same number: a new one would never be freed
+    poke ((← tstate.get) + Off.ts.datastack_top) n
+  let p := (← pools.get)[n]?
+  pools.modify (·.erase n)
+  stacks.modify (·.erase n)
+  if let some (ps, _, _) := p then for q in ps do decRef q
+
 /-- Number of the stack that this state runs on; a new one gets a number. -/
 def stackIn (t : USize) : BaseIO USize := do
   let n ← peek (t + Off.ts.datastack_top)
@@ -1052,6 +1082,12 @@ def stackIn (t : USize) : BaseIO USize := do
   stackCount.modify (· + 1)
   let n ← stackCount.get
   poke (t + Off.ts.datastack_top) n
+  -- greenlet frees this when the stack will not run again: `previous`, `size` (`stackMark`), `top`, then the number
+  if (← peek (t + Off.ts.datastack_chunk)) == 0 then
+    let c ← calloc 32
+    poke (c + 8) stackMark
+    poke (c + 24) n
+    poke (t + Off.ts.datastack_chunk) c
   return n
 /-- The stack that this state runs on becomes the current one. -/
 def stackOf (t : USize) : BaseIO Unit := do
@@ -1067,7 +1103,10 @@ def stackOf (t : USize) : BaseIO Unit := do
     pool.set p'
     poolLevel.set l'
     pools.modify (·.erase n)
-    if !p.isEmpty || l != 0 || d != 0 then pools.modify (·.insert old (p, l, d))
+    if old != 0 && old == (← lastRun.get) then
+      lastRun.set 0
+      lateRefs.modify (· ++ p)
+    else if !p.isEmpty || l != 0 || d != 0 then pools.modify (·.insert old (p, l, d))
 /-- Another stack than before, or another context. -/
 @[noinline] def stackMoved (t : USize) : M Unit := do
   let n ← peek (t + Off.ts.datastack_top)
@@ -1075,8 +1114,8 @@ def stackOf (t : USize) : BaseIO Unit := do
   let mut known := some (← ctxP.get)
   if n != (← stackNo.get) then
     let s ← snapshot
-    if s.frame.isSome || !(s.exc matches .none) then
-      let old ← stackNo.get
+    let old ← stackNo.get
+    if old != (← lastRun.get) && (s.frame.isSome || !(s.exc matches .none)) then
       let c ← ctxP.get
       stacks.modify (·.insert old ⟨s, c⟩)
     let new := (← stacks.get)[n]?
@@ -1085,7 +1124,8 @@ def stackOf (t : USize) : BaseIO Unit := do
     let calls := match new with
       | some s => s.calls
       | none => { depth := s.depth }
-    restore { calls with trace := s.trace, prof := s.prof }
+    -- of the thread: a trace function that leaves its stack stays the one that runs
+    restore { calls with trace := s.trace, prof := s.prof, traced := s.traced, event := s.event }
     let deep ← callDepth.get
     stackOf t
     -- a new one begins where the other one stopped
@@ -1176,24 +1216,27 @@ where
       markCell (← peek (n + 56)) 1 0
       again (← ringOp ringSeen 2 0)
 /-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
-partial def syncOut : BaseIO Unit := do
+partial def syncOutKeep : BaseIO USize := do
   if ← pinned.get then (← pinSync.get)
   let ctx ← keyOf (← curCtx.get)
   if ctx != (← ctxSeen.get) then ctxOut ctx
   let h ← syncHead.get
   if h != 0 then bytesOut (← walkOut h)
   changes (← ringOp ringDirty 2 0)
-  handledOut
+  let was ← handledOut
   let late ← lateRefs.get
   if late.size > 0 then
     lateRefs.set #[]
     for q in late do decRef q
+  return was
 where
   changes (n : USize) : BaseIO Unit := do
     if n != 0 then
       let r ← peek (n + 56)
       markCell r 2 0
       if ← writeNode n then listOut n (← rdList (← revive r))
+      let p ← peek (n + 16)
+      if (← peek (n + 64)) == 1 && (← peek (extraAt p)) != 0 then (← settleHook.get) p (← revive r)
       changes (← ringOp ringDirty 2 0)
   bytesOut (n : USize) : BaseIO Unit := do
     if n != 0 then
@@ -1204,6 +1247,10 @@ where
   unshare (c : Cell ByteArray) : BaseIO Unit := do
     let b ← c.get
     c.set (roomy b)
+/-- The same, for good. -/
+def syncOut : BaseIO Unit := do
+  let was ← syncOutKeep
+  if was > 1 then decRef (was &&& ~~~1)
 
 -- ============================================================
 -- End of a mirror
@@ -1444,13 +1491,15 @@ def decRefC (p : USize) : BaseIO Unit := do
   let n := (← pool.get).size
   let level ← poolLevel.get
   poolLevel.set (n + 1)
-  syncOut
+  let was ← syncOutKeep
+  let put ← if was == 0 then pure 0 else peek (← peek ((← tstate.get) + Off.ts.exc_info))
   let r ← act
   -- first of all: the call may return on another stack than it began on, with another pool
   let done ← syncIn.toBaseIO
   poolLevel.set level
   if (← pool.get).size > n then poolDrop n
   if (← kept.get).size > 0 then dropKept false
+  if was != 0 then handledBack put was
   match done with
   | .ok _ => return r
   | .error e => throw e

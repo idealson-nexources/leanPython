@@ -60,7 +60,7 @@ def nameTag (s : String) : UInt64 := s.hash ||| 1
   | some v => lend (← sysMirror) (nameTag n) v
   | none => return 0
 @[export PySys_SetObject] def sysSetObject (name v : USize) : BaseIO USize := int0 do
-  let n ← cstr name
+  let .str n := (← utf8At name).prim | badCall
   unlend (← sysMirror) (nameTag n)
   if v == 0 then modDict sysD (·.eraseStr n)
   else
@@ -70,9 +70,17 @@ def nameTag (s : String) : UInt64 := s.hash ||| 1
   let .int n := (← callMeth (.module sysD) "getsizeof" #[← fromC p]).prim | badCall
   return Ffi.usz n
 @[export PySys_GetXOptions] def sysGetXOptions : BaseIO USize := api 0 do
-  match (← rdDict sysD).getStr? "_xoptions" with
-  | some v => lend (← sysMirror) (nameTag "_xoptions") v
-  | none => return 0
+  let v ← match (← rdDict sysD).getStr? "_xoptions" with
+    | some v => if v.prim matches .dict _ then pure v else fresh
+    | none => fresh
+  lend (← sysMirror) (nameTag "_xoptions") v
+where
+  /-- What takes the place of something that is not a dict. -/
+  fresh : M Value := do
+    let d ← mkDict Dict.empty
+    unlend (← sysMirror) (nameTag "_xoptions")
+    modDict sysD (·.setStr "_xoptions" d)
+    return d
 def sysAppend (list : String) (v : Value) : M Unit := do
   if let some l := (← rdDict sysD).getStr? list then discard <| callMeth l "append" #[v]
 /-- What a program asks for before it starts the interpreter: warning options, `-X` options, audit hooks. -/
@@ -502,8 +510,15 @@ initialize cRefs.set fun v => do
   let p ← if n != 0 then pure n else if key != 0 then mirrorGet key else pure 0
   if p == 0 then return 0
   let c ← peek32 p
-  if c == 0 || c ≥ 0x7FFFFFFF then return 0
-  -- one is Lean's; an object of C has a second word that knows its value
-  return (c.toNat : Int) - (if n != 0 then 2 else 1)
+  -- the block of a class stays as long as the class, and holds it
+  if c == 0 || c ≥ 0x7FFFFFFF then return if n == 0 && v matches .cls _ then -1 else 0
+  -- one is Lean's; an object of C has a second word that knows its attributes, and its block or its dict may have a third one
+  if n == 0 then return (c.toNat : Int) - 1
+  let t ← tyOf p
+  let off ← peek (t + Off.ty.tp_dictoffset)
+  let kept ← if (← flagsOf t) &&& fAttrs != 0 then peek (extraAt p)
+    else if off != 0 then peek (p + (← dictAt p t off))
+    else match ← weakAttrs p t with | 0 => pure 0 | q => peek q
+  return (c.toNat : Int) - (if kept != 0 then 3 else 2)
 
 end LeanPython.VM.Capi

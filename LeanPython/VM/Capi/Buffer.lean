@@ -68,7 +68,9 @@ initialize pinSync.set do
 structure Loan where
   view : MView
   pin : Option U := none
-instance : Nonempty Loan := ⟨⟨Classical.choice inferInstance, none⟩⟩
+  /-- The `memoryview` that the buffer comes from. -/
+  via : Option U := none
+instance : Nonempty Loan := ⟨{ view := Classical.choice inferInstance }⟩
 
 -- The block that `internal` points to: a free word, the word of the `Loan`, then the format, the shape and the strides.
 
@@ -95,9 +97,10 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
   if f &&& 0x98 == 0x98 && !(m.cContig || m.fContig) then bad s!"{pre}underlying buffer is not contiguous"
   if f &&& 0x18 != 0x18 && !m.cContig then bad s!"{pre}underlying buffer is not C-contiguous"
   if f &&& 8 != 8 && f &&& 4 != 0 then bad s!"{pre}cannot cast to unsigned bytes if the format flag is present"
+  if f &&& 0x118 != 0x118 && !m.subs.isEmpty then bad s!"{pre}underlying buffer requires suboffsets"
   let n := m.shape.size
   let fmt := m.format.toUTF8
-  let l ← calloc (16 + (fmt.size + 8).toUSize + n.toUSize * 16)
+  let l ← calloc (16 + (fmt.size + 8).toUSize + n.toUSize * 24)
   let mut pin := none
   let base ← if bytesAt != 0 then pure bytesAt else match m.store with
     | .const b => dataAt b
@@ -110,12 +113,14 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
         pure 0
   let sh := l + 16
   let st := sh + n.toUSize * 8
-  let fm := st + n.toUSize * 8
+  let sb := st + n.toUSize * 8
+  let fm := sb + n.toUSize * 8
   viewBlocks.modify (·.insert l)
   poke (l + 8) (← ownU (← mkU ({ view := m, pin } : Loan)))
   for i in [0:n] do
     poke (sh + i.toUSize * 8) m.shape[i]!.toUSize
     poke (st + i.toUSize * 8) (Ffi.usz m.strides[i]!)
+    if let some s := m.subs[i]? then poke (sb + i.toUSize * 8) (Ffi.usz s)
   putBytes fm fmt
   poke (v + buf.buf) (base + m.off.toNat.toUSize)
   poke (v + buf.obj) owner
@@ -126,7 +131,7 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
   poke (v + buf.format) (if f &&& 4 != 0 then fm else 0)
   poke (v + buf.shape) (if f &&& 8 == 8 then sh else 0)
   poke (v + buf.strides) (if f &&& 0x18 == 0x18 then st else 0)
-  poke (v + buf.suboffsets) 0
+  poke (v + buf.suboffsets) (if m.subs.isEmpty then 0 else sb)
   poke (v + buf.internal) l
 /-- Give back what `fillView` took, `obj` apart. -/
 def dropLoan (v : USize) : BaseIO Unit := do
@@ -135,7 +140,9 @@ def dropLoan (v : USize) : BaseIO Unit := do
     viewBlocks.modify (·.erase l)
     poke (v + buf.internal) 0
     let u ← takeU (← peek (l + 8))
-    if let some r := (← (u.ref Loan).get).pin then unpinCell r
+    let l' ← (u.ref Loan).get
+    if let some r := l'.pin then unpinCell r
+    if let some r := l'.via then (r.ref MView).modify fun m => { m with exports := m.exports - 1 }
     cfree l
 
 /-- `bf_getbuffer` of the values of Lean. -/
@@ -154,6 +161,10 @@ def giveBuffer (p v : USize) (flags : UInt32) : M Unit := do
       | .obj c .. => if c.is leaseT then toC m.obj else toC x
       | _ => toC x
     fillView v m owner flags
+    -- a view cannot be released as long as its buffers are in use
+    if let .mview r := x then
+      (r.ref MView).modify fun m => { m with exports := m.exports + 1 }
+      ((← getU (← peek ((← loanOf v) + 8))).ref Loan).modify ({ · with via := some r })
 @[export PyLean_getbuffer] def leanGetBuffer (p v : USize) (flags : UInt32) : BaseIO USize := int0 (giveBuffer p v flags)
 @[export PyLean_releasebuffer] def leanReleaseBuffer (_p v : USize) : BaseIO Unit := dropLoan v
 
@@ -284,7 +295,7 @@ where
       if let some s := g.subs[i]? then if s ≥ 0 then p := (← peek p) + Ffi.usz s
     return p
 def Geo.contig (g : Geo) (fortran : Bool) : Bool :=
-  if g.subs.any (· ≥ 0) then false else
+  if !g.subs.isEmpty then false else
   if g.len == 0 || g.dims.contains 0 then true else
   let want := if fortran then (stridesOf g.dims.reverse g.item).reverse else stridesOf g.dims g.item
   (Array.range g.dims.size).all fun i => g.dims[i]! ≤ 1 || g.steps[i]! == want[i]!
@@ -367,9 +378,6 @@ initialize viewT : Value ← mkType "managedbuffer" (some objectT)
 /-- View on a `Py_buffer`, which is released, then freed, when nobody looks any more. -/
 def viewOfC (v : USize) (obj : Value) : M MView := do
   let g ← geoOf v
-  if g.subs.any (· ≥ 0) then
-    bufferRelease v; cfree v
-    raise "NotImplementedError" "memoryview: buffers with suboffsets are not supported"
   -- the part of memory that the items are in
   let ends := (Array.range g.dims.size).map fun i => g.steps[i]! * (Int.ofNat g.dims[i]! - 1)
   let empty := g.dims.contains 0
@@ -379,6 +387,9 @@ def viewOfC (v : USize) (obj : Value) : M MView := do
   let high := if g.dims.isEmpty then max high g.len else high
   let o ← mkObj viewT (.opq (← mkU v))
   let own ← mkOwner (← mkU o)
+  if !g.subs.isEmpty then
+    return { obj, store := .mem (rawMem g.at_ 0), token := some (← mkU own)
+             format := g.fmt, item := g.item, shape := g.dims, strides := g.steps, subs := g.subs, ro := g.ro }
   return { obj, store := .mem (rawMem (g.at_ + Ffi.usz low) (high - low).toNat), token := some (← mkU own), off := -low
            format := g.fmt, item := g.item, shape := g.dims, strides := g.steps, ro := g.ro }
 initialize
@@ -439,6 +450,7 @@ initialize wrapBuffer.set fun v f flags => do
     let b ← m.bytes
     viewNew { viewConst (.bytes b) b with format := m.format, item := m.item, shape := m.shape, strides := stridesOf m.shape m.item }
   else
+    let m ← m.compact
     let t : MView := { m with shape := m.shape.reverse, strides := m.strides.reverse }
     let b ← t.bytes
     viewNew { viewConst (.bytes b) b with format := m.format, item := m.item, shape := m.shape, strides := (stridesOf m.shape.reverse m.item).reverse }

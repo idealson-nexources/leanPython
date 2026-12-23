@@ -118,7 +118,9 @@ def nativeFlags (t b : USize) (hasDict : Bool) : M Unit := do
       if f &&& fPayload == 0 && !m.is (.cls r) then
         let m ← typeC m
         if m != ob then if ← tyHas m fMirror then f := f ||| fPayload
-  if hasDict && (← peek (t + ty.tp_dictoffset)) == 0 || (← tyHas t fManagedDict) then f := f ||| fAttrs
+  -- so are the values of its `__slots__`
+  let hasOwn ← if let .cls r ← clsOf t then pure (hasDict || (← rdCls r).nslots > 0) else pure hasDict
+  if hasOwn && (← peek (t + ty.tp_dictoffset)) == 0 || (← tyHas t fManagedDict) then f := f ||| fAttrs
   addFlags t f
 
 /-- Signature at the head of a documentation (`_PyType_DocWithoutSignature`). -/
@@ -443,8 +445,8 @@ def fill (c : Value) (t : USize) : M Unit := do
     poke (t + ht.ht_qualname) (← toC (.str (if d.qual.isEmpty then d.name else d.qual)))
     if let some s := (← rdDict d.ns).getStr? "__slots__" then poke (t + ht.ht_slots) (← toC s)
     if native then
-      -- the instances are blocks of the C base, with their dictionary in the prefix
-      poke (t + ty.tp_flags) ((← flagsOf t) &&& ~~~(fMirror ||| fPayload ||| fAttrs))
+      -- the instances are blocks of the C base, with their dictionary where the base has its own, or in the prefix
+      poke (t + ty.tp_flags) ((← flagsOf t) &&& ~~~(fMirror ||| fPayload ||| fAttrs ||| fManagedDict))
       poke (t + ty.tp_dealloc) (← symAddr "PyLean_subtype_dealloc")
       modCls r ({ · with hasDel := true })
     if b != 0 then
@@ -453,6 +455,8 @@ def fill (c : Value) (t : USize) : M Unit := do
       if !native then poke (t + ty.tp_flags) fl
       for m in d.mro.extract 1 d.mro.size do inheritSlots t (← typeC m)
     if native then
+      -- it may come from a base that is not the first one
+      if (← peek (t + ty.tp_dictoffset)) == 0 - 1 then addFlags t fManagedDict
       nativeFlags t b d.hasDict
       -- as in CPython, for the code that looks at it: the dictionary is not in the block
       if d.hasDict && (← peek (t + ty.tp_dictoffset)) == 0 then

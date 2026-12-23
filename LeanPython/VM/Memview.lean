@@ -40,15 +40,16 @@ def viewPack (fmt : String) (v : Value) : M ByteArray := do
     | .bytes b => if b.size != 1 then badVal else return b
     | _ => badType
   | 'e' | 'f' | 'd' =>
-    let x ← try toFloat v catch e => if ← isExc e "TypeError" then badType else throw e
-    return writeNat (← packFloat x n (c == 'f')) n
+    let failed {α : Type} (e : Value) : M α := do if ← isExc e "TypeError" then badType else if ← isExc e "OverflowError" then badVal else throw e
+    let x ← try toFloat v catch e => failed e
+    return writeNat (← try packFloat x n (c == 'f') catch e => failed e) n
   | _ =>
     let some x ← index? v | badType
     let lim : Int := (1 <<< (8 * n) : Nat)
-    if (if signed then x < -(lim / 2) || x ≥ lim / 2 else x < 0 || x ≥ lim) then badVal
+    if (if signed then x < -(lim / 2) || x ≥ lim / 2 else x < (if c == 'P' then -(lim / 2) else 0) || x ≥ lim) then badVal
     return writeNat (twos x n) n
 
-def viewNew (m : MView) : BaseIO Value := return .mview (← mkU { m with guard := none, hash := none })
+def viewNew (m : MView) : BaseIO Value := return .mview (← mkU { m with guard := none, hash := none, exports := 0 })
 def rdView (r : U) : M MView := do
   let m ← (r.ref MView).get
   if m.released then released
@@ -62,8 +63,8 @@ def viewOffset (m : MView) (is : Array Value) : M Nat := do
     let n := m.shape[d]!
     let k := if i < 0 then i + n else i
     if k < 0 || k ≥ n then indexError s!"index out of bounds on dimension {d + 1}"
-    o := o + k * m.strides[d]!
-  return o.toNat
+    o ← m.step d o k
+  return if m.subs.isEmpty then o.toNat else (o % (2 ^ 64 : Nat)).toNat
 
 /-- The part of a view selected by a slice of its first dimension. -/
 def viewSlice (m : MView) (x y z : Value) : M MView := do
@@ -111,6 +112,7 @@ def viewGetitem (r : U) (i : Value) : M Value := do
 def viewSetitem (r : U) (i v : Value) : M Unit := do
   let m ← rdView r
   let nd := m.shape.size
+  if (nativeSize (viewChar m.format)).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
   if m.ro then typeError "cannot modify read-only memory"
   if m.store matches .const _ then typeError "cannot modify read-only memory"
   let put (o : Nat) : M Unit := do
@@ -146,27 +148,47 @@ def viewSetitem (r : U) (i v : Value) : M Unit := do
     put (← viewOffset m #[i])
 
 def viewEq (a b : Value) : M (Option Bool) := do
-  if a.is b then return some true
   let get (v : Value) : M (Option MView) := do match v with
     | .mview r => return some (← (r.ref MView).get)
     | v => try bufOf? v catch _ => return none
   let some x ← get a | return none
   let some y ← get b | return none
-  if x.released || y.released then return some false
+  if x.released || y.released then return some (a.is b)
   some <$> same x y
 where
  same (x y : MView) : M Bool := do
-  if x.shape != y.shape then return false
+  if !alike x.shape y.shape then return false
   let (cx, cy) := (viewChar x.format, viewChar y.format)
   let intLike (c : Char) : Bool := (nativeSize c).isSome && !['e', 'f', 'd'].contains c
   if cx == cy && intLike cx then return (← x.bytes) == (← y.bytes)
-  if (nativeSize cx).isNone || (nativeSize cy).isNone then return false
-  let u ← viewItems x
-  let v ← viewItems y
+  let (some u, some v) := (← itemsOf x, ← itemsOf y) | return false
+  if u.size != v.size then return false
   for p in u, q in v do if !(← eqv' p q) then return false
   return true
+ /-- The same dimensions, up to one that is 0. -/
+ alike (a b : Array Nat) : Bool := a.size == b.size && Id.run do
+  for p in a, q in b do
+    if p != q then return false
+    if p == 0 then return true
+  return true
+ /-- The items, by the module `struct` if the format is not one of `memoryview`; nothing if it does not know it either. -/
+ itemsOf (m : MView) : M (Option (Array Value)) := do
+  if (nativeSize (viewChar m.format)).isSome then return some (← viewItems m)
+  let st ← importModule "struct"
+  try
+    let s ← call (← getattr st "Struct") #[.str m.format]
+    let .int n ← getattr s "size" | return none
+    let b ← m.bytes
+    if n == 0 || b.isEmpty then return some #[]
+    if n != m.item then return none
+    some <$> toArr (← callMeth s "iter_unpack" #[.bytes b])
+  catch e => if ← isSubclassRaw (typeOf e) (← getattr st "error") then return none else throw e
  eqv' (p q : Value) : M Bool := do match p, q with
   | .float x, .float y => return x == y
+  | .tuple a, .tuple b =>
+    if a.size != b.size then return false
+    for x in a, y in b do if !(← match x, y with | .float x, .float y => pure (x == y) | _, _ => eqv x y) then return false
+    return true
   | _, _ => eqv p q
 
 /-- Contiguous buffer of an object, or the usual error. -/
@@ -242,19 +264,27 @@ def initMemview : BaseIO Unit := do
     match ← bufOf? b[0]! with
     | some m => viewNew m
     | none => typeError s!"memoryview: a bytes-like object is required, not '{← typeName b[0]!}'"
+  let fortran (m : MView) : M Value := do
+    let m ← m.compact
+    let t : MView := { m with shape := m.shape.reverse, strides := m.strides.reverse }
+    return .bytes (← t.bytes)
   let ints (a : Array Nat) : Value := .tuple (a.map fun (n : Nat) => .int (n : Int))
+  regS mviewT "__sizeof__" "" fun v _ => do
+    let .mview r := v | return .int 0
+    return .int (144 + 24 * (← (r.ref MView).get).shape.size : Nat)
   regS mviewT "tobytes" "order=" fun v a => do
     let m ← self v
     match a[0]! with
-    | .unbound | .none | .str "C" | .str "A" => return .bytes (← m.bytes)
-    | .str "F" =>
-      let t : MView := { m with shape := m.shape.reverse, strides := m.strides.reverse }
-      return .bytes (← t.bytes)
+    | .unbound | .none | .str "C" => return .bytes (← m.bytes)
+    | .str "A" => if !m.cContig && m.fContig then fortran m else return .bytes (← m.bytes)
+    | .str "F" => fortran m
     | .str _ => valueError "order must be 'C', 'F' or 'A'"
     | o => typeError s!"tobytes() argument 'order' must be str or None, not {← typeName o}"
   regS mviewT "tolist" "" fun v _ => do viewList (← self v)
   regS mviewT "release" "" fun v _ => do
     let r ← ref v
+    let n := (← (r.ref MView).get).exports
+    if n > 0 then raise "BufferError" s!"memoryview has {n} exported buffer{if n == 1 then "" else "s"}"
     (r.ref MView).modify MView.shut
     return .none
   regS mviewT "toreadonly" "" fun v _ => do viewNew { ← open_ v with ro := true }
@@ -297,7 +327,7 @@ def initMemview : BaseIO Unit := do
   g "ndim" fun m => .int m.shape.size
   g "shape" fun m => ints m.shape
   g "strides" fun m => .tuple (m.strides.map .int)
-  g "suboffsets" fun _ => .tuple #[]
+  g "suboffsets" fun m => .tuple (m.subs.map .int)
   g "readonly" fun m => .bool m.ro
   g "c_contiguous" fun m => .bool m.cContig
   g "f_contiguous" fun m => .bool m.fContig

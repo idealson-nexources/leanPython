@@ -403,7 +403,7 @@ example : (Value.int 0).ctorIdx = 4 := rfl
 example : (Value.str "").ctorIdx = 7 := rfl
 
 @[extern c inline "({ lean_object* x_ = lean_box(0); lean_object* t_ = ((lean_ref_object*)#1)->m_value; if (t_ && !lean_is_scalar(t_) && lean_is_exclusive(t_)) { unsigned k_ = lean_ptr_tag(t_); \
-  if (k_ == 1 || k_ == 2) { lean_object* a_ = lean_ctor_get(t_, 0); if (k_ == 2) a_ = ((lean_ref_object*)a_)->m_value; lean_object* i_ = lean_ctor_get(t_, 1); \
+  if (k_ == 1 || k_ == 2) { lean_object* a_ = lean_ctor_get(t_, 0); if (k_ == 2) a_ = a_->m_other & 1 ? 0 : ((lean_ref_object*)a_)->m_value; lean_object* i_ = lean_ctor_get(t_, 1); \
     if (a_ && !lean_is_scalar(a_) && lean_is_scalar(i_) && lean_unbox(i_) < lean_array_size(a_)) { x_ = lean_array_get_core(a_, lean_unbox(i_)); lean_inc(x_); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } \
   else if (k_ == 5) { lean_object* c_ = lean_ctor_get(t_, 0); lean_object* s_ = lean_ctor_get(t_, 1); lean_object* n_ = lean_ctor_get(t_, 2); \
     if (lean_is_scalar(c_) && lean_is_scalar(s_) && lean_is_scalar(n_) && lean_unbox(n_)) { x_ = lean_alloc_ctor(4, 1, 0); lean_ctor_set(x_, 0, c_); lean_ctor_set(t_, 0, lean_int64_to_int(lean_scalar_to_int64(c_) + lean_scalar_to_int64(s_))); lean_ctor_set(t_, 2, lean_box(lean_unbox(n_) - 1)); } } \

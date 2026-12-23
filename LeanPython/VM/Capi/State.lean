@@ -93,6 +93,8 @@ def freeState (t : USize) : BaseIO Unit := do
   let next ← peek (t + Off.ts.next)
   if prev == 0 then states'.set next else poke (prev + Off.ts.next) next
   if next != 0 then poke (next + Off.ts.prev) prev
+  let c ← peek (t + Off.ts.datastack_chunk)
+  if c != 0 then cfree c
   cfree t
 
 /-- Called at the start of the C API, by the thread that has the lock. -/

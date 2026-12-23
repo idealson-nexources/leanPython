@@ -1,0 +1,27 @@
+True
+True
+False
+False False False
+False
+False True False
+False True
+False False
+None 000102030405060708090a0b
+C 000102030405060708090a0b
+F 00040801050902060a03070b
+A 000102030405060708090a0b
+('ValueError', "order must be 'C', 'F' or 'A'") ('TypeError', "tobytes() argument 'order' must be str or None, not bytes") ('TypeError', "tobytes() argument 'order' must be str or None, not int")
+[[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] True False True ()
+b'\x0b\x08\x05\x02' b'\x0b\x08\x05\x02' False True
+True b'\x07\x00\x00\x00' 7
+('BufferError', 'Existing exports of data: object cannot be re-sized') None ('BufferError', 'Existing exports of data: object cannot be re-sized') None None bytearray(b'abcdef\x01')
+False ('ValueError', 'operation forbidden on released memoryview object') True
+[True, True, True, True, False, False, False, True, False, False, False, True, True]
+e [('ValueError', "memoryview: invalid value for format 'e'"), ('ValueError', "memoryview: invalid value for format 'e'"), ('ValueError', "memoryview: invalid value for format 'e'"), ('ValueError', "memoryview: invalid value for format 'e'"), ('TypeError', "memoryview: invalid type for format 'e'"), ('TypeError', "memoryview: invalid type for format 'e'"), None]
+f [None, None, None, ('ValueError', "memoryview: invalid value for format 'f'"), ('TypeError', "memoryview: invalid type for format 'f'"), ('TypeError', "memoryview: invalid type for format 'f'"), None]
+d [None, None, None, ('ValueError', "memoryview: invalid value for format 'd'"), ('TypeError', "memoryview: invalid type for format 'd'"), ('TypeError', "memoryview: invalid type for format 'd'"), None]
+P [('TypeError', "memoryview: invalid type for format 'P'"), None, ('ValueError', "memoryview: invalid value for format 'P'"), ('ValueError', "memoryview: invalid value for format 'P'"), ('TypeError', "memoryview: invalid type for format 'P'"), ('TypeError', "memoryview: invalid type for format 'P'"), None]
+[[[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]] (2, 3, 4) b'\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17' [[[12, 13, 14, 15], [16, 17, 18, 19], [20, 21, 22, 23]], [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]]
+('NotImplementedError', 'multi-dimensional sub-views are not implemented') ('NotImplementedError', 'multi-dimensional slicing is not implemented') ('NotImplementedError', 'sub-views are not implemented') 23 ('TypeError', 'memoryview: invalid slice key')
+('NotImplementedError', 'memoryview slice assignments are currently restricted to ndim = 1') ('NotImplementedError', 'sub-views are not implemented') None [[[99, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]], [[12, 13, 14, 15], [16, 17, 18, 19], [20, 21, 22, 23]]]
+[168, 192, 216]

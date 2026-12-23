@@ -430,7 +430,9 @@ def kwOf (p : USize) : M Kw := do
     -- the values of Lean that stand for the object see the new one too
     if let .obj _ d _ := o then if let .dict new := x.prim then
       modDict d ({ · with fwd := if new.addr == d.addr then none else some new })
-  else setattr (← fromC p) "__dict__" x
+  else if let (.obj _ d _, .dict new) := (o, x.prim) then
+    modDict d fun old => { Dict.empty with slots := old.slots, guard := old.guard, fwd := if new.addr == d.addr then none else some new }
+  else setattr o "__dict__" x
 initialize dictCell : Cell USize ← mkCell 0
 /-- Address where the dictionary of an object stands, or NULL if it cannot have one. When it is Lean that keeps the attributes, a cell with
 a borrowed reference, good until the next call; empty for the collector and for an object that is being freed, whose attributes go without C. -/

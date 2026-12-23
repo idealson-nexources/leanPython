@@ -1032,6 +1032,42 @@ initialize owed : Cell Bool ← mkCell false
 /-- Have the running thread call `attendHook` before its next statement. -/
 def alert : BaseIO Unit := do owed.set true; attention.set true
 
+/-- The values among what was found to be garbage, when they were asked for (`Gc.shown`). -/
+partial def saved (f : Gc.Found) : BaseIO (Array Value) := do
+  if f.boxes.isEmpty then return #[]
+  let u ← mkU Dict.empty
+  let like (v : Value) : BaseIO USize := Gc.headLike v
+  let dictHead ← Gc.headOf (← Gc.contentOf u.raw)
+  let s ← mkU PSet.empty
+  let setHead ← Gc.headOf (← Gc.contentOf s.raw)
+  let clsHead ← if let .cls r := typeT then Gc.headOf (← Gc.contentOf r.raw) else pure 0
+  let (hl, hd, hs, hf, ho, hc) := (← like (.list u), ← like (.dict u), ← like (.set s), ← like (.fset u), ← like (.obj .none u .none), ← like (.cls u))
+  let mut out := #[]
+  let mut seen : Std.HashSet USize := {}
+  for a in f.boxes do
+    let h ← Gc.headOf a
+    let x ← Gc.fieldAt a (if h == ho then 1 else 0)
+    let c ← Gc.contentOf x
+    if c == 0 || seen.contains x then continue
+    let k ← Gc.headOf c
+    -- other objects may look like values: what they hold tells
+    let ok ← if h == hl then pure (k >>> 24 == 246)
+      else if h == hd then pure (k == dictHead)
+      else if h == hs || h == hf then pure (k == setHead)
+      else if h == ho && k == dictHead then do
+        let t ← Gc.fieldAt a 0
+        if t &&& 1 != 0 then pure false else
+        if (← Gc.headOf t) != hc then pure false else
+        let d ← Gc.contentOf (← Gc.fieldAt t 0)
+        if d == 0 then pure false else pure ((← Gc.headOf d) == clsHead)
+      else pure false
+    if ok then
+      seen := seen.insert x
+      out := out.push (← Gc.valueAt a)
+  return out
+/-- What `gc.set_debug` asked for, and what is done with the garbage then; true: it is kept. -/
+initialize showGarbage : Cell (Array Value → BaseIO Bool) ← mkCell fun _ => return false
+
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
@@ -1157,7 +1193,8 @@ partial def collect : BaseIO Nat := do
       f.natives.filter (!known.contains ·)
     eachC more (·.hold)
     eachC f.mirrors (·.hold)
-    f.clear do eachC f.natives (·.clear)
+    if !(← (← showGarbage.get) (← saved f)) then
+      f.clear do eachC f.natives (·.clear)
     eachC f.mirrors (·.unlink)
     eachC f.mirrors (·.release)
     eachC natives (·.release)
@@ -1426,6 +1463,10 @@ def referents (v : Value) : BaseIO (Array Value) := do
 
 /-- What the `tp_traverse` of an object of C code shows, given its block. -/
 initialize blockRefs : Cell (USize → BaseIO (Array Value)) ← mkCell fun _ => pure #[]
+/-- Do the objects of this class take part in the collection, by the flags of its type in C, if it has one? -/
+initialize gcClass : Cell (U → BaseIO (Option Bool)) ← mkCell fun _ => pure none
+/-- The objects that C code gave to the collector. -/
+initialize blocksOfC : Cell (BaseIO (Array Value)) ← mkCell (pure #[])
 /-- `referents`, for `gc.get_referents` and `gc.get_referrers`. -/
 def allReferents (v : Value) : BaseIO (Array Value) := do
   let r ← referents v
@@ -1451,6 +1492,8 @@ def reachable (roots : Array Value) : BaseIO (Array Value) := do
   while i < todo.size do
     let v := todo[i]!
     i := i + 1
+    -- also what only a native frame holds, as the module locks of `importlib`
+    if let .weak w := v.prim then if let some x ← weakGet (← (w.ref WeakData).get) then todo := todo.push x
     if let some k := heapKey v then
       if k == 0 || seen.contains k then continue
       seen := seen.insert k

@@ -8,6 +8,7 @@ namespace LeanPython.VM
 /-- Memory outside of Lean: its size, and functions reading and writing at an offset. -/
 structure RawMem where
   size : Nat
+  /-- Offsets are taken modulo 2^64: with `addr`, they reach any address. -/
   read : Nat → Nat → BaseIO ByteArray
   write : Nat → ByteArray → BaseIO Unit
   /-- Address of the memory, if it stays in place. -/
@@ -38,7 +39,11 @@ structure MView where
   guard : Option Guard := none
   /-- Once computed, it outlives the buffer. -/
   hash : Option UInt64 := none
-instance : Nonempty MView := ⟨⟨.none, .const .empty, none, 0, "B", 1, #[], #[], true, false, false, none, none⟩⟩
+  /-- `suboffsets`: a number that is not negative says that the items of the dimension are pointers to follow, and what to add to them. -/
+  subs : Array Int := #[]
+  /-- How many buffers C code got from the view. -/
+  exports : Nat := 0
+instance : Nonempty MView := ⟨{ obj := .none, store := .const .empty, shape := #[], strides := #[] }⟩
 
 /-- A buffer obtained from a class written in Python, to be given back with `__release_buffer__`. -/
 structure Lease where
@@ -58,10 +63,12 @@ def MView.nbytes (m : MView) : Nat :=
 def stridesOf (shape : Array Nat) (item : Nat) : Array Int :=
   (shape.foldr (fun n (acc, k) => ((k : Int) :: acc, k * n)) (([] : List Int), item)).1.toArray
 def MView.cContig (m : MView) : Bool :=
+  if !m.subs.isEmpty then false else
   -- one dimension: the step counts even when there is nothing (`init_flags`)
   if m.shape.size == 1 then m.shape[0]! == 1 || m.strides[0]! == m.item else
   m.shape.contains 0 || ((Array.range m.shape.size).all fun i => m.shape[i]! ≤ 1 || m.strides[i]! == (stridesOf m.shape m.item)[i]!)
 def MView.fContig (m : MView) : Bool :=
+  if !m.subs.isEmpty then false else
   if m.shape.size == 1 then m.cContig else
   m.shape.contains 0 || ((Array.range m.shape.size).all fun i => m.shape[i]! ≤ 1 || m.strides[i]! == (stridesOf m.shape.reverse m.item).reverse[i]!)
 
@@ -78,7 +85,30 @@ where go (d : Nat) (o : Int) (acc : Array Nat) : Array Nat :=
   if d ≥ m.shape.size then acc.push o.toNat else
   (Array.range m.shape[d]!).foldl (fun acc (i : Nat) => go (d + 1) (o + m.strides[d]! * (i : Int)) acc) acc
 
+/-- Offset of the item `i` of dimension `d`, given that of the dimension. -/
+def MView.step (m : MView) (d : Nat) (o i : Int) : BaseIO Int := do
+  let o := o + m.strides[d]! * i
+  let some s := m.subs[d]? | return o
+  if s < 0 then return o
+  let .mem r := m.store | return o
+  let some a := r.addr | return o
+  let b ← r.read (o % (2 ^ 64 : Nat)).toNat 8
+  return (natAt b 0 8 false : Int) + s - (← a).toNat
+/-- Byte offsets of the items, last dimension fastest, through the pointers. -/
+partial def MView.places (m : MView) : BaseIO (Array Nat) := do
+  if m.subs.isEmpty then return m.offsets
+  go 0 m.off #[]
+where go (d : Nat) (o : Int) (acc : Array Nat) : BaseIO (Array Nat) := do
+  if d ≥ m.shape.size then return acc.push (o % (2 ^ 64 : Nat)).toNat
+  let mut acc := acc
+  for i in [0:m.shape[d]!] do acc ← go (d + 1) (← m.step d o i) acc
+  return acc
+
 def MView.bytes (m : MView) : BaseIO ByteArray := do
+  if !m.subs.isEmpty then if let .mem r := m.store then
+    let mut out := ByteArray.emptyWithCapacity m.nbytes
+    for o in ← m.places do out := out ++ (← r.read o m.item)
+    return out
   if let .mem r := m.store then if m.cContig then return ← r.read m.off.toNat m.nbytes
   let b ← m.store.get
   if m.cContig then
@@ -87,11 +117,16 @@ def MView.bytes (m : MView) : BaseIO ByteArray := do
   let out := m.offsets.foldl (fun (o : ByteArray) k => b.copySlice k o o.size m.item) (ByteArray.emptyWithCapacity m.nbytes)
   return out
 
+/-- A view without pointers: itself, or a copy. -/
+def MView.compact (m : MView) : BaseIO MView := do
+  if m.subs.isEmpty then return m
+  return { m with store := .const (← m.bytes), off := 0, strides := stridesOf m.shape m.item, subs := #[] }
+
 /-- Replace all the bytes seen through a view, in C order. -/
 def MView.setBytes (m : MView) (src : ByteArray) : BaseIO Unit := do
   if let .mem r := m.store then
     if m.cContig then r.write m.off.toNat (src.extract 0 m.nbytes)
-    else for (o, i) in m.offsets.toList.zipIdx do r.write o (src.extract (i * m.item) ((i + 1) * m.item))
+    else for (o, i) in (← m.places).toList.zipIdx do r.write o (src.extract (i * m.item) ((i + 1) * m.item))
   let .cell r := m.store | return
   if m.cContig then (r.ref ByteArray).modify fun d => src.copySlice 0 d m.off.toNat (min src.size m.nbytes)
   else
@@ -262,6 +297,7 @@ initialize viewSet : Cell (U → Value → Value → M Unit) ← mkCell fun _ _ 
 partial def viewList (m : MView) : M Value := do
   let c := viewChar m.format
   if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
+  let m ← m.compact
   let b ← m.store.get
   let rec go (d : Nat) (o : Int) : BaseIO Value := do
     if d ≥ m.shape.size then return (unpackItem c b o.toNat m.item).getD .none
@@ -270,6 +306,7 @@ partial def viewList (m : MView) : M Value := do
 def viewItems (m : MView) : M (Array Value) := do
   let c := viewChar m.format
   if (nativeSize c).isNone then raise "NotImplementedError" s!"memoryview: unsupported format {m.format}"
+  let m ← m.compact
   let b ← m.store.get
   return m.offsets.map fun o => (unpackItem c b o m.item).getD .none
 

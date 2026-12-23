@@ -55,13 +55,15 @@ structure Found where
   numCells : USize
   /-- The garbage owners. -/
   owners : Array USize
+  /-- The garbage values that `gc.garbage` is to show: see `shown`. -/
+  boxes : Array USize := #[]
   /-- The garbage among the cells given as `weak`. -/
   weak : Std.HashSet USize
   /-- The garbage among the objects of C. -/
   natives : Array USize := #[]
   /-- Blocks of garbage lists of Lean, or of others that lent something to C code. -/
   mirrors : Array USize := #[]
-instance : Inhabited Found := ⟨⟨0, 0, 0, #[], {}, #[], #[]⟩⟩
+instance : Inhabited Found := ⟨{ cells := 0, contents := 0, numCells := 0, owners := #[], weak := {} }⟩
 
 /-- What the C API gives once an extension module is loaded: references may also go through objects of C. -/
 structure CWorld where
@@ -79,6 +81,27 @@ structure CWorld where
   /-- Give back the references of a block of a Lean object. -/
   unlink : USize → BaseIO Unit
   release : USize → BaseIO Unit
+/-- Heads (above the count of references) of the values that the next collections must show; none most of the time. -/
+initialize shown : Cell (Array USize) ← mkCell #[]
+/-- Head of an object. -/
+def headOf (a : USize) : BaseIO USize := return (← rd a) >>> 32
+/-- Address of the contents of a cell, if `a` is that of a cell. -/
+def contentOf (a : USize) : BaseIO USize := do
+  if a &&& 1 != 0 || a == 0 then return 0
+  if (← rd a) >>> 56 != 253 then return 0
+  let c ← rd (a + 8)
+  return if c &&& 1 != 0 then 0 else c
+def fieldAt (a i : USize) : BaseIO USize := rd (a + 8 + 8 * i)
+@[extern c inline "((size_t)#1)"] private opaque addrOfValue (v : @& Value) : BaseIO USize
+/-- Head of values like `v`. -/
+@[noinline] def headLike (v : Value) : BaseIO USize := do
+  let a ← addrOfValue v
+  let h ← headOf a
+  keepAlive v
+  return h
+where @[extern c inline "lean_box(0)"] keepAlive (_v : @& Value) : BaseIO Unit := pure ()
+/-- The value at an address known to be that of one. -/
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"] opaque valueAt (a : USize) : BaseIO Value
 initialize cWorld : Cell (Option CWorld) ← mkCell none
 
 def Found.release (f : Found) : BaseIO Unit := do freePrim f.cells; freePrim f.contents
@@ -293,6 +316,13 @@ where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Boo
       else dead (i + 1) out
     else return out
   let owners ← if allAlive then pure #[] else dead 0 #[]
+  let shapes ← shown.get
+  let mut boxes := #[]
+  if !allAlive && !shapes.isEmpty then
+    for i in [0:num.toNat] do
+      let o ← rd (objs + 8 * i.toUSize)
+      let h ← rd o
+      if h &&& aliveBit == 0 && shapes.contains ((h &&& ~~~(metBit ||| aliveBit)) >>> 32) then boxes := boxes.push o
   let rec cDead (i : USize) (out mirrors : Array USize) : BaseIO (Array USize × Array USize) := do
     if i < numNodes then
       let n := nodes + 56 * i
@@ -322,7 +352,7 @@ where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Boo
       clean (i + 1)
   clean 0
   freePrim objs
-  return some { cells, contents, numCells := n, owners, weak := gone, natives, mirrors }
+  return some { cells, contents, numCells := n, owners, boxes, weak := gone, natives, mirrors }
 
 /-- Is a cell given as `weak` or `refs` garbage? -/
 def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a

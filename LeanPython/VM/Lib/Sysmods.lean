@@ -29,7 +29,7 @@ initialize gcSince : Cell (Nat × Nat) ← mkCell (0, 0)
 /-- Collections asked for by generation, and cells they freed. -/
 initialize gcAsked : Cell (Array (Nat × Nat)) ← mkCell (Array.replicate 3 (0, 0))
 
-/-- The containers that modules and running frames lead to. -/
+/-- The containers that modules and running frames lead to, and those that only C code may know. -/
 def liveObjects : M (Array Value) := do
   let mut roots := (← rdDict sysModules).items.map (·.2)
   let mut fr := ← curFrame.get
@@ -37,6 +37,8 @@ def liveObjects : M (Array Value) := do
     let some f := fr | break
     roots := (roots ++ (← f.locals.get)).push f.code.self
     fr := f.back
+  -- these first, as they were made: programs sort of rely on this (gevent prints its greenlets so)
+  roots := (← (← blocksOfC.get)) ++ roots
   return (← reachable roots).filter fun v => !(v matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .unbound | .tuple #[])
 
 def abcData (c : Value) : M (Cell AbcData) := do
@@ -591,7 +593,9 @@ partial def tracked (v : Value) : M Bool := do
     return !d.builtin || !["builtins", "types", "datetime", "decimal", "weakref", "contextvars"].contains d.module && d.name != "OrderedDict"
   | .tuple xs => xs.anyM inside
   | .dict r => (← rdDict r).items.anyM fun (k, x) => inside k <||> inside x
-  | .obj c _ .unbound => return !c.is objectT
+  | .obj (.cls r) _ p =>
+    if let some b ← (← gcClass.get) r then return b
+    return !(p matches .unbound) || !(Value.cls r).is objectT
   | .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. => return false
   | _ => return true
 where
@@ -655,9 +659,20 @@ def initSmall : BaseIO Unit := do
       ← f "set_debug" "flags, /" fun a => do
         let n ← cInt a[0]!
         -- nothing is ever uncollectable, so that `DEBUG_UNCOLLECTABLE` has nothing to show
-        for (k, x) in [(1, "DEBUG_STATS"), (2, "DEBUG_COLLECTABLE"), (32, "DEBUG_SAVEALL")] do
-          if n.toNat &&& k != 0 then raise "NotImplementedError" s!"gc.{x} is not supported"
-        dbg.set n; return .none,
+        if n.toNat &&& 1 != 0 then raise "NotImplementedError" "gc.DEBUG_STATS is not supported"
+        dbg.set n
+        let u ← mkU Dict.empty
+        Gc.shown.set (← if n.toNat &&& 34 == 0 then pure #[] else #[Value.list u, .dict u, .set u, .fset u, .obj .none u .none].mapM fun v => Gc.headLike v)
+        showGarbage.set fun vs => do
+          if n.toNat &&& 2 != 0 then for v in vs do
+            let name ← typeName v
+            discard <| (do (← IO.getStderr).putStr s!"gc: collectable <{name} {addrText v}>\n" : IO Unit).toBaseIO
+          if n.toNat &&& 32 != 0 then
+            if let .ok g ← (do getattr (← importModule "gc") "garbage" : M Value).toBaseIO then
+              if let .list r := g.prim then (r.ref (Array Value)).modify (· ++ vs)
+            return true
+          return false
+        return .none,
       ← f "get_debug" "" fun _ => return .int (← dbg.get),
       ("set_threshold", ← fnV "set_threshold" fun a _ => do
         let .tuple o ← thr.get | return .none

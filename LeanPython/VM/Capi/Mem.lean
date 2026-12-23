@@ -63,7 +63,12 @@ private def dup (d s : USize) : BaseIO USize := do
 @[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); size_t r_ = (size_t)mmap(0, #1, 3, 0x22, -1, 0); r_ == (size_t)-1 ? 0 : r_; })"] private opaque mapPrim (n : USize) : BaseIO USize
 @[extern c inline "({ extern int munmap(void*, size_t); munmap((void*)#1, #2); lean_box(0); })"] private opaque unmapPrim (p n : USize) : BaseIO Unit
 @[export PyLean_arena_alloc] def arenaAlloc (_c n : USize) : BaseIO USize := mapPrim n
-@[export PyLean_arena_free] def arenaFree (_c p n : USize) : BaseIO Unit := unmapPrim p n
+@[export PyLean_arena_free] def arenaFree (_c p n : USize) : BaseIO Unit := do
+  if n == stackMark then
+    let i ← peek (p + 24)
+    cfree p
+    dropStack i
+  else unmapPrim p n
 @[export PyObject_GetArenaAllocator] def getArenaAllocator (out : USize) : BaseIO Unit := do
   poke out 0
   poke (out + 8) (← symAddr "PyLean_arena_alloc")
@@ -112,7 +117,7 @@ private def ownCalloc (n size : USize) : BaseIO USize := do
 private def ownRealloc (p n : USize) : BaseIO USize := do
   if p == 0 then return ← ownMalloc n
   if tooBig n then return 0
-  let q ← crealloc (p - prefixSize) (n + prefixSize)
+  let q ← crealloc (p - prefixSize) ((if n < 16 then 16 else n) + prefixSize)
   return if q == 0 then 0 else q + prefixSize
 private def ownFree (p : USize) : BaseIO Unit := do
   if p != 0 then

@@ -190,6 +190,18 @@ def memberOf (c : Value) (d : USize) : M Value := do
   let u ← mkU ({ name, owner := c, get, set := some set, doc := ← docAt doc, cdef := d } : DescData)
   return .desc true u
 
+/-- C code may have given another dict to the object: the values of Lean that stand for it see that one. -/
+def newDict (v : Value) : M Unit := do
+  let .obj _ d _ := v | return
+  let p ← nativeOf v
+  if p == 0 then return
+  let t ← tyOf p
+  let off ← peek (t + Off.ty.tp_dictoffset)
+  if off == 0 || (← flagsOf t) &&& fAttrs != 0 then return
+  let q ← peek (p + (← dictAt p t off))
+  if q == 0 then return
+  if let .dict new := (← fromC q).prim then modDict d ({ · with fwd := if new.addr == d.addr then none else some new })
+
 /-- `PyDescr_NewGetSet`, from a `PyGetSetDef`: name, get, set, doc, closure. -/
 def getsetOf (c : Value) (d : USize) : M Value := do
   let name ← cstr (← peek d)
@@ -208,6 +220,7 @@ def getsetOf (c : Value) (d : USize) : M Value := do
     let r ← (withC v fun p => do status (← callC f p q (← peek (d + 32)))).toBaseIO
     decRef? q
     if let .error e := r then throw e
+    if name == "__dict__" then newDict v
   let u ← mkU ({ name, owner := c, get, set := some set, doc := ← docAt doc, cdef := d } : DescData)
   return .desc false u
 

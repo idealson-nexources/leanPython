@@ -4,10 +4,11 @@ import LeanPython.VM.Capi.Mem
 import LeanPython.VM.Capi.Buffer
 import LeanPython.VM.Capi.Frame
 import LeanPython.VM.Capi.Weak
+import LeanPython.VM.Capi.Dict
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
-open Ffi (peek)
+open Ffi (peek peek32)
 
 /-- Growing arrays of words: [number, room, address]. -/
 @[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; if (v_[0] == v_[1]) { v_[1] = v_[1] ? 2 * v_[1] : 1024; v_[2] = (size_t)realloc((void*)v_[2], 8 * v_[1]); } \
@@ -216,12 +217,37 @@ private def traversed (p : USize) : BaseIO (Array Value) := do
   if at_ != 0 then cfree at_
   cfree out
   return r
+/-- Dicts release what they lent and do not have any more, those that were too big for it to be done at once. -/
+private def settleAll : BaseIO Unit := do
+  for p in ← owing.modifyGet fun s => (s.toArray, {}) do
+    let n ← nodeOf p
+    if n == 0 then continue
+    if (← peek (n + 64)) == 1 && (← hasFlag p fDict) then if ← lends p then
+      incRef p
+      if let .ok r ← (dictOf p).toBaseIO then settle p r
+      decRef p
+private def trackedNow : BaseIO (Array Value) := do
+  let mut ps := #[]
+  let mut q ← peek (nextAt gcHead)
+  while q != 0 do
+    -- one that is being freed is left alone
+    if (← peek32 q) != 0 then if (← flagsOf (← tyOf q)) &&& fMirror == 0 then ps := ps.push q
+    q ← peek (nextAt q)
+  let mut out := #[]
+  -- the latest is the first of the chain
+  for p in ps.reverse do if let .ok v ← (fromC p).toBaseIO then out := out.push v
+  return out
 initialize startHooks.modify (·.push do
   blockRefs.set traversed
+  gcClass.set fun r => do
+    let t ← mirrorGet r.raw
+    if t == 0 || (← rdCls r).builtin then return none
+    return some ((← flagsOf t) &&& 0x4000 != 0)
+  blocksOfC.set trackedNow
   let g ← mkRef noneC (← mkU ())
   Gc.cWorld.set <| some {
     refs := ← classOf g
-    graph := fun held => do dropKept true; collecting (graphOf held)
+    graph := fun held => do dropKept true; settleAll; collecting (graphOf held)
     free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
     hold := incRef
     finalize := fun p => between (callFinalizer p)
