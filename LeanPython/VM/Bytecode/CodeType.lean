@@ -177,7 +177,7 @@ def codedInfo (i : CodeInfo) (r : Raw) : CodeInfo :=
   let frees := r.locals.filter (·.2 &&& 128 != 0)
   let n := r.locals.size - frees.size
   { i with
-    slotNames := (r.locals.map (·.1))++ #["$!sent", "$!last"], consts := #[], names := r.names, origin := none, raw := some r
+    slotNames := (r.locals.map (·.1))++ #[slotMark ++ "!sent", slotMark ++ "!last"], consts := #[], names := r.names, origin := none, raw := some r
     cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false, coded := true }
 
 /-- The code object described by `i` and `r`, running what `like`, or another code object with that bytecode, runs. -/
@@ -331,7 +331,7 @@ initialize do
     -- with two variables or more, the order is that in which the generator meets them
     let own := (Array.range i.slotNames.size).filter fun s => s ≥ i.params.size && !i.cells.contains s && !i.caps.any (·.2 == s)
     if i.raw.isSome || i.inlines || (k == 32 && i.flags &&& 2 != 0 && own.size > 1) then return namesOf (← rawOf v) k
-    let cells := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith "$"
+    let cells := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith slotMark
     if k == 64 then
       -- arguments keep their place among the variables
       let args := (i.cells.filter (· < i.params.size)).qsort (· < ·) |>.filterMap (i.slotNames[·]?)
@@ -340,7 +340,7 @@ initialize do
     if i.flags &&& 2 == 0 then return #[]
     return (Array.range i.slotNames.size).filterMap fun k =>
       let n := i.slotNames[k]!
-      if n.startsWith "$" || i.caps.any (·.2 == k) || (i.cells.contains k && k ≥ i.params.size) then none else some n
+      if n.startsWith slotMark || i.caps.any (·.2 == k) || (i.cells.contains k && k ≥ i.params.size) then none else some n
   regGet codeT "co_varnames" fun v => return strs (← shown v 32)
   regGet codeT "co_nlocals" fun v => return .int (← shown v 32).size
   regGet codeT "co_cellvars" fun v => return strs (← shown v 64)
@@ -422,7 +422,7 @@ initialize do
     if i.nposonly > i.npos then raise "SystemError" "bad argument to internal function"
     return (← Compile.mkCode i c.body).self
   let free (i : CodeInfo) : Array String := i.caps.map fun (_, s) => i.slotNames[s]?.getD ""
-  let cellN (i : CodeInfo) : Array String := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith "$"
+  let cellN (i : CodeInfo) : Array String := i.cells.filterMap fun s => i.slotNames[s]?.filter fun n => !n.startsWith slotMark
   let key (c : VM.Code) : Value := let i := c.info; .tuple #[.str i.name, .int i.npos, .int i.nposonly, .int i.nkw, .int i.flags, .int i.line, strs i.names, strs (free i), strs (cellN i), strs i.slotNames]
   let eq (a b : Value) : M Bool := do
     if a.is b then return true

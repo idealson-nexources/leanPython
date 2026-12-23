@@ -1221,7 +1221,7 @@ def bindMissing (f : Frame) : M Unit := do
   let raw ← f.locals.get
   let mut missing := #[]
   for h : i in [0:names.size] do
-    if !names[i].startsWith "$" && raw[i]! matches .unbound then missing := missing.push i
+    if !names[i].startsWith slotMark && raw[i]! matches .unbound then missing := missing.push i
   if !missing.isEmpty then
     issue "RuntimeWarning" s!"assigning None to {missing.size} unbound local{if missing.size == 1 then "" else "s"}"
     for i in missing do f.locals.modify (·.set! i .none)

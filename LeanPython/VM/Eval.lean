@@ -145,7 +145,7 @@ def storeLocals (fr : Frame) : M Unit := do
   let d ← rdDict d
   let names := fr.code.info.slotNames
   for h : i in [0:names.size] do
-    if names[i].startsWith "$" then continue
+    if names[i].startsWith slotMark then continue
     let raw := (← fr.locals.get)[i]!
     let old ← match raw with | .cell c => (c.ref Value).get | v => pure v
     let v := (d.getStr? names[i]).getD .unbound

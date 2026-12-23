@@ -24,9 +24,11 @@ structure Origin where
   tree : Option (BaseIO Value) := none
   deriving Inhabited
 
-/-- Name of the variable in a slot: `$x` holds the variable `x` of a comprehension, other names with `$` are temporary. -/
+/-- First character of the internal names of slots, which no name has: `$` can be in those of a tree that a program made (pytest does). -/
+def slotMark : String := "\x00"
+/-- Name of the variable in a slot: `slotMark` and `x` hold the variable `x` of a comprehension, other names with the mark are temporary. -/
 def shownSlot (n : String) : Option String :=
-  if !n.startsWith "$" then some n
+  if !n.startsWith slotMark then some n
   else match n.toList with
     | _ :: c :: _ => if c == '!' || c.isDigit then none else some (String.ofList n.toList.tail!)
     | _ => none

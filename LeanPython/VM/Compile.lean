@@ -160,14 +160,14 @@ def resolve (m : String) : CM Ref := do
 def forbidden (n : String) (p : Sp) (del : Bool := false) : CM Unit := do
   if n == "__debug__" then err (if del then "cannot delete __debug__" else "cannot assign to __debug__") p
 
-/-- Temporaries: `$n` is read once, `$!n` any number of times. -/
-def isTmp (n : String) : Bool := n.startsWith "$"
+/-- Temporaries: after `slotMark`, `n` is read once, `!n` any number of times. -/
+def isTmp (n : String) : Bool := n.startsWith slotMark
 def tmpSlot (n : String) : CM Nat := return (← unit).slots[n]?.getD 0
 
 def loadName (n : String) (p : Sp) : CM E := do
   if isTmp n then
     let i ← tmpSlot n
-    return if n.startsWith "$!" then .loc i n 0 else .take i
+    return if n.startsWith (slotMark ++ "!") then .loc i n 0 else .take i
   if n == "__debug__" then return ← constE (.bool ((← read).optimize == 0))
   let m ← mangle n
   match ← resolve m with
@@ -257,7 +257,7 @@ def nm (n : String) (p : Sp := {}) : Expr := .name n p
 
 def fresh (many : Bool := false) : CM String := do
   let n ← (← read).st.modifyGet fun s => (s.tmp, { s with tmp := s.tmp + 1 })
-  let name := (if many then "$!" else "$") ++ toString n
+  let name := slotMark ++ (if many then "!" else "") ++ toString n
   let i ← newSlot name
   modUnit fun u => { u with slots := u.slots.insert name i }
   return name
@@ -677,7 +677,7 @@ partial def openComp (s : Nat) (separate : Bool) : CM (Array Nat) := do
       let shared := if separate || !u.kind.isFn then none else u.slots[n]?
       let i ← match shared with
         | some i => pure i
-        | none => newSlot ("$" ++ n)
+        | none => newSlot (slotMark ++ n)
       if shared.isNone && sc == sCell then modUnit fun u => { u with cells := u.cells.push i }
       m := m.insert n i
       slots := slots.push i
