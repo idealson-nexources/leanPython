@@ -76,7 +76,7 @@ def toInt (v : Value) : M Int := do
         | some n => return n
         | none => typeError s!"__trunc__ returned non-Integral (type {← typeName r})"
     if v.prim matches .str _ then return ← intParse v 10
-    if let some b := ← bytesOf? v then return ← intParse (.bytes b) 10
+    if let some b := ← bytesPlain? v then return ← intParse (.bytes b) 10
     typeError s!"int() argument must be a string, a bytes-like object or a real number, not '{← typeName v}'"
 
 /-- Round half to even at `nd` decimal digits, exactly. -/
@@ -296,7 +296,7 @@ def bytesFrom (v enc errs : Value) (bad : String) : M ByteArray := do
   | .int n => return ← count n
   | _ => pure ()
   if let some n ← (try index? v catch e => if ← isExc e "TypeError" then pure none else throw e) then return ← count n
-  if let some b ← bytesOf? v then return b
+  if let some b ← bytesAny? v then return b
   match ← iterOpt v with
   | some it =>
     let mut out := ByteArray.empty

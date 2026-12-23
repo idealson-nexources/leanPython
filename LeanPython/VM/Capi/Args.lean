@@ -92,6 +92,10 @@ def utf8At (p : USize) (n : Int := -1) : M Value := do
   | some s => return .str s
   -- raises the right UnicodeDecodeError
   | none => callMeth (.bytes b) "decode" #[.str "utf-8"]
+def textAt (p : USize) : M String := do
+  if p == 0 then badCall
+  let .str s ← utf8At p | badCall
+  return s
 
 /-- `PyUnicode_AsUTF8AndSize`: address and size of the text in UTF-8, kept by the object. -/
 def asUtf8 (p : USize) : M (USize × USize) := do
@@ -913,6 +917,8 @@ def buildValue (fmt va : USize) (sized : Bool) : BaseIO USize := do
 @[export PyLean_Py_VaBuildValue_SizeT] def vaBuildValueS (fmt va : USize) : BaseIO USize := buildValue fmt va true
 
 @[export PyLean_VaTuplePack] def tuplePack (n va : USize) : BaseIO USize := do
+  if toI n < 0 then return ← leaf 0 badCall
+  if n > 0x80000000000 then return ← leaf 0 do roomFor (0 - 1); return 0
   if n == 0 then return ← toC (.tuple #[])
   -- the items are looked at when somebody needs them: the type of an instance may not be ready yet (NumPy)
   let p ← newBlock (← tupleTy) (Off.tuple.ob_item + n * 8)

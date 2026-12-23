@@ -84,6 +84,10 @@ def Found.garbage (f : Found) : Nat := f.numCells.toNat
 and that it is alive, and the references met are taken off its count. -/
 private def metBit : USize := 0x800000000000
 private def aliveBit : USize := 0x400000000000
+@[extern c inline "({ __builtin_prefetch((void*)#1); lean_box(0); })"] private opaque ahead (a : USize) : BaseIO Unit
+/-- What the headers of `CodeInfo` (20 objects in 176 bytes) and of `Value.str` have above the count of references. -/
+private def codeInfoHead : USize := 0x001400B0
+private def strHead : USize := 0x07010010
 
 /-- Node of an object of C, or 0. -/
 @[inline] private def nodeOf (g p : USize) : BaseIO USize := do
@@ -93,8 +97,9 @@ private def aliveBit : USize := 0x400000000000
     return if (← rd n) == p then n else 0
   return 0
 
-/-- Call `f` on each object that `o` refers to, with its header, and `fc` on the node of an object of C. `g`: their graph, or 0. -/
-@[inline] private partial def kids (own o g refs : USize) (fc : USize → BaseIO Unit) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
+/-- Call `f` on each object that `o` refers to, with its header, and `fc` on the node of an object of C. `g`: their graph;
+`ext`: the data of an object that owns a reference to one of C, given its class and address, or 0. -/
+@[inline] private partial def kids (own o g : USize) (ext : USize → USize → BaseIO USize) (fc : USize → BaseIO Unit) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
   let rec @[specialize] range (a n : USize) : BaseIO Unit := do
     if n == 0 then return
     let c ← rd a
@@ -102,7 +107,13 @@ private def aliveBit : USize := 0x400000000000
     range (a + 8) (n - 1)
   let h ← rd o
   let tag := h >>> 56
-  if tag ≤ 243 then range (o + 8) ((h >>> 48) &&& 0xFF)
+  if tag ≤ 243 then
+    if (h &&& ~~~(metBit ||| aliveBit)) >>> 32 == codeInfoHead then
+      -- `consts`, `origin`, `raw`: the names and numbers of a code object lead nowhere
+      range (o + 80) 1
+      range (o + 136) 1
+      range (o + 160) 1
+    else range (o + 8) ((h >>> 48) &&& 0xFF)
   else if tag == 253 then range (o + 8) 1
   else if tag == 246 then range (o + 24) (← rd (o + 8))
   else if tag == 245 then range (o + 24) ((← rd (o + 16)) >>> 16 &&& 0xFFFF)
@@ -110,11 +121,12 @@ private def aliveBit : USize := 0x400000000000
   else if tag == 254 then
     let cls ← rd (o + 8)
     if cls == own then range (o + 16) 1
-    else if g != 0 && cls == refs then
-      let d ← rd (o + 16)
-      range (d + 8) 1
-      let n ← nodeOf g (← rd d)
-      if n != 0 then fc n
+    else
+      let d ← ext cls o
+      if d != 0 then
+        range (d + 8) 1
+        let n ← nodeOf g (← rd d)
+        if n != 0 then fc n
 
 /-- Call `f` or `fc` on what a node of C refers to. -/
 @[inline] private partial def cKids (g n : USize) (fc : USize → BaseIO Unit) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
@@ -133,8 +145,8 @@ private def aliveBit : USize := 0x400000000000
 @[inline] private def meet (objs total count c h : USize) : BaseIO Unit := do
   let rc := h &&& 0xFFFFFFFF
   if h &&& metBit != 0 then wr32 c (rc - 1).toUInt32
-  -- strings, big numbers and arrays of plain numbers lead nowhere
-  else if rc != 0 && rc < 0x80000000 && h >>> 56 - 248 > 2 then
+  -- strings, big numbers and arrays of plain numbers lead nowhere; what is left out here counts as held from elsewhere
+  else if rc != 0 && rc < 0x80000000 && h >>> 56 - 248 > 2 && h >>> 32 != strHead then
     let n ← rd count
     if n < total then
       wr c ((h ||| metBit) - 1)
@@ -159,6 +171,8 @@ private def aliveBit : USize := 0x400000000000
       let n ← rd top
       wr (stack + 8 * n) c
       wr top (n + 1)
+      -- how many are alive
+      wr (top + 8) ((← rd (top + 8)) + 1)
     else wr32 c rc
 
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
@@ -171,10 +185,13 @@ With `keep`, an owner that is not disarmed counts as alive, and so does all it l
   let refCls := match world with | some w => w.refs | none => 0
   let numNodes : USize ← if g == 0 then pure 0 else rd g
   let nodes : USize ← if g == 0 then pure 0 else rd (g + 8)
-  let r ← searchIn own weak refs keep g refCls numNodes nodes
+  -- two copies of the loops, so that programs without extension modules do not pay for them
+  let r ← if g == 0 then searchIn own weak refs keep 0 0 0 (fun _ _ => pure 0)
+    else searchIn own weak refs keep g numNodes nodes (fun cls o => if cls == refCls then rd (o + 16) else pure 0)
   if g != 0 then if let some w := world then w.free g
   return r
-where searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g refCls numNodes nodes : USize) : BaseIO (Option Found) := do
+where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
+    (ext : USize → USize → BaseIO USize) : BaseIO (Option Found) := do
   let rec visit (room : USize) : BaseIO (USize × USize) := do
     let cells ← callocPrim (24 + 8 * room)
     if cells == 0 then return (0, 0)
@@ -211,9 +228,10 @@ where searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g refCls n
       cKids g (nodes + 56 * i) (fun _ => pure ()) fun c h => meet objs total count c h
       cEdges (i + 1)
   cEdges 0
-  let rec edges (i : USize) : BaseIO Unit := do
+  let rec @[specialize] edges (i : USize) : BaseIO Unit := do
     if i < (← rd count) then
-      kids own (← rd (objs + 8 * i)) g refCls (fun n => do wr (n + 8) ((← rd (n + 8)) - 1)) fun c h => meet objs total count c h
+      ahead (← rd (objs + 8 * i + 64))
+      kids own (← rd (objs + 8 * i)) g ext (fun n => do wr (n + 8) ((← rd (n + 8)) - 1)) fun c h => meet objs total count c h
       edges (i + 1)
   edges 0
   let num ← rd count
@@ -221,7 +239,7 @@ where searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g refCls n
     let h ← rd w
     if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) - 1).toUInt32
   -- what is held from elsewhere, then all it leads to; the counts are restored on the way
-  let stack ← callocPrim (8 * (num + numNodes) + 8)
+  let stack ← callocPrim (8 * (num + numNodes) + 16)
   let rec roots (i n : USize) : BaseIO USize := do
     if i < num then
       let o ← rd (objs + 8 * i)
@@ -236,37 +254,41 @@ where searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g refCls n
       else roots (i + 1) n
     else return n
   let top := stack + 8 * (num + numNodes)
-  wr top (← roots 0 0)
+  let n ← roots 0 0
+  wr top n
+  wr (top + 8) n
   let rec cRoots (i : USize) : BaseIO Unit := do
     if i < numNodes then
       let n := nodes + 56 * i
       if (← rd (n + 8)) != 0 || keep && (← rd (n + 48)) != 0 then cAlive stack top n
       cRoots (i + 1)
   cRoots 0
-  let rec spread : BaseIO Unit := do
+  let rec @[specialize] spread : BaseIO Unit := do
     let n ← rd top
     if n != 0 then
       wr top (n - 1)
       let o ← rd (stack + 8 * (n - 1))
-      if o &&& 1 == 1 then cKids g (o - 1) (fun n => cAlive stack top n) fun c h => reach stack top c h
-      else kids own o g refCls (fun n => cAlive stack top n) fun c h => reach stack top c h
+      if g != 0 && o &&& 1 == 1 then cKids g (o - 1) (fun n => cAlive stack top n) fun c h => reach stack top c h
+      else kids own o g ext (fun n => cAlive stack top n) fun c h => reach stack top c h
       spread
   spread
+  -- most of the time there is no garbage
+  let allAlive := (← rd (top + 8)) == num
   freePrim stack
   for w in weak do
     let h ← rd w
     if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) + 1).toUInt32
-  let rec dead (i : USize) (out : Array USize) : BaseIO (Array USize) := do
+  let rec @[specialize] dead (i : USize) (out : Array USize) : BaseIO (Array USize) := do
     if i < num then
       let o ← rd (objs + 8 * i)
       let h ← rd o
       if h &&& aliveBit == 0 then
-        kids own o g refCls (fun _ => pure ()) fun c h => if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32 else pure ()
+        kids own o g ext (fun _ => pure ()) fun c h => if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32 else pure ()
         if h >>> 56 == 254 && (← rd (o + 8)) == own && (← rd (o + 16)) != 0 then dead (i + 1) (out.push o)
         else dead (i + 1) out
       else dead (i + 1) out
     else return out
-  let owners ← dead 0 #[]
+  let owners ← if allAlive then pure #[] else dead 0 #[]
   let rec cDead (i : USize) (out : Array USize) : BaseIO (Array USize) := do
     if i < numNodes then
       let n := nodes + 56 * i
@@ -285,7 +307,7 @@ where searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g refCls n
       if (← rd c) &&& aliveBit == 0 then wr (cell n) c; pack (i + 1) (n + 1)
       else pack (i + 1) n
     else return n
-  let n ← pack 0 0
+  let n ← if allAlive then pure 0 else pack 0 0
   let rec clean (i : USize) : BaseIO Unit := do
     if i < num then
       let o ← rd (objs + 8 * i)

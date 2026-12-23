@@ -66,6 +66,26 @@ def legal (p : USize) (what : String) : M Unit := do
   if !(← isCapsule p) || !(← sameName (← peek (p + capName)) name) then raise "AttributeError" s!"PyCapsule_Import \"{full}\" is not valid"
   peek (p + capPointer)
 
+/-- What `ctypes.pythonapi` needs. -/
+initialize CtypesMod.cLink.set (some {
+  start, ref := toC, val := fromC, inc := incRef, dec := decRef
+  only := fun p => do
+    if (← Ffi.peek32 p) != 1 then return false
+    let w ← peek (wordAt p)
+    if w == 0 then return true else alone w
+  enter := syncIn, leave := syncOut, err := getErr
+  around := fun act => do
+    syncOut
+    let n := (← pool.get).size
+    let level ← poolLevel.get
+    poolLevel.set (n + 1)
+    act
+    let done ← syncIn.toBaseIO
+    poolLevel.set level
+    if (← pool.get).size > n then poolDrop n
+    if let .error e := done then throw e })
+initialize startHooks.modify (·.push do CtypesMod.linked.set true)
+
 /-- Capsules are not mirrors: their class is given back to C. -/
 initialize startHooks.modify (·.push do
   let ty ← symAddr "PyCapsule_Type"

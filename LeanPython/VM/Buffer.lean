@@ -191,6 +191,16 @@ def bytesOf? (v : Value) : M (Option ByteArray) := do
   | _ => match ← bufOf? v 0 with
     | some m => return some (← m.bytes)
     | none => return none
+/-- The same for a buffer of any layout. -/
+def bytesAny? (v : Value) : M (Option ByteArray) := do
+  match v with
+  | .mview _ | .obj .. | .opq _ => match ← bufOf? v with
+    | some m => return some (← m.bytes)
+    | none => return none
+  | _ => bytesOf? v
+/-- The same where a buffer that is not contiguous is no buffer. -/
+def bytesPlain? (v : Value) : M (Option ByteArray) := do
+  try bytesOf? v catch e => if ← isExc e "BufferError" then return none else throw e
 
 -- ============================================================
 -- Items

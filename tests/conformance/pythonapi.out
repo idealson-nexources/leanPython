@@ -1,0 +1,41 @@
+-- objects
+[1, 2]
+42
+601 179701
+TypeError 'str' object cannot be interpreted as an integer
+SystemError 
+{'key': [1, 0, 1]}
+AttributeError 'dict' object has no attribute 'nothing'
+[]
+5
+<class 'ValueError'>
+-- capsules
+1234 b'a.b'
+ValueError PyCapsule_GetPointer called with incorrect name
+-- formats
+text -3 € 7
+abc|[1
+-- callbacks
+{'x': [1]} [('x', [1])]
+3
+-- layouts
+TypeError can't concat memoryview to bytes
+TypeError can't concat memoryview to bytearray
+b'ac'
+bytearray(b'ac')
+BufferError memoryview: underlying buffer is not C-contiguous
+BufferError memoryview: underlying buffer is not C-contiguous
+BufferError memoryview: underlying buffer is not C-contiguous
+TypeError sequence item 0: expected a bytes-like object, memoryview found
+TypeError float() argument must be a string or a real number, not 'memoryview'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'memoryview'
+TypeError decoding to str: need a bytes-like object, memoryview found
+TypeError expected string or bytes-like object, got 'memoryview'
+24931
+TypeError can't set bytearray slice from memoryview
+BufferError memoryview: underlying buffer is not C-contiguous
+bytearray(b'aaccabc')
+-- products
+('a', 0, 'a', 0) ('a', 1, 'a', 1) ('a', 0, 'b', 0)
+(0, 1, 0, 1) 28
+[(2, 'x'), (2, 'y')] [] [()] []

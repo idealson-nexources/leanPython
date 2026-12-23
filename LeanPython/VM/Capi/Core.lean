@@ -56,6 +56,9 @@ def cdup (s : String) : BaseIO USize := do
   let p ← calloc (b.size + 1).toUSize
   putBytes p b
   return p
+/-- Raise `MemoryError` for a size that no block can have: Lean stops the program when it cannot allocate. -/
+def roomFor (n : USize) : M Unit := do if n > 0x400000000000 then throw (← mkExc (excT "MemoryError") #[])
+def badCall {α : Type} : M α := raise "SystemError" "bad argument to internal function"
 /-- Text at an address. -/
 def cstr (p : USize) : BaseIO String := do
   if p == 0 then return ""
@@ -454,6 +457,7 @@ mutual
 partial def toC (v : Value) : BaseIO USize := do
   match v with
   | .none => return noneC
+  | .unbound => return 0
   | .bool b => return if b then trueP () else falseP ()
   | .ellipsis => return ellipsisP ()
   | .notImpl => return notImplP ()
@@ -781,8 +785,8 @@ partial def items (q n : USize) : M (Array Value) := do
   let mut a := Array.mkEmpty n.toNat
   for i in [0:n.toNat] do
     let x ← peek (q + i.toUSize * 8)
-    if x == 0 then raise "SystemError" "an item of a tuple or a list was not set"
-    a := a.push (← fromC x)
+    -- a tuple that C has yet to fill: whoever reads the item finds nothing
+    a := a.push (← if x == 0 then pure Value.unbound else fromC x)
   return a
 
 partial def addTo (c : Cell (Array Value)) (_ : Array Value) (new : Array Value) : BaseIO Unit := c.modify (· ++ new)

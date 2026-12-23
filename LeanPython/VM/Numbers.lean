@@ -93,7 +93,7 @@ def floatOfText (v : Value) : M (Option Float) := do
   | .str s => match parseFloat? s with
     | some f => return some f
     | none => bad (← reprV v.prim)
-  | p => match ← bytesOf? (if p matches .opq _ then v else p) with
+  | p => match ← bytesPlain? (if p matches .opq _ then v else p) with
     | some b => match (if b.data.any (· > 127) then none else parseFloat? (latin1 b)) with
       | some f => return some f
       | none => bad (← reprV (if p matches .opq _ then v else p))
@@ -198,7 +198,7 @@ initialize do
       | some f => match (← call f #[v]).prim with
         | .bytes b => pure b
         | r => typeError s!"__bytes__ returned non-bytes (type {← typeName r})"
-      | none => match ← bytesOf? v with
+      | none => match ← bytesAny? v with
         | some b => pure b
         | none =>
           let isIt ← match v.prim with | .str _ | .int _ | .bool _ => pure none | _ => iterOpt v

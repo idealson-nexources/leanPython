@@ -134,7 +134,8 @@ def caches (op : Nat) : Nat :=
   if op == LOAD_ATTR then 9
   else if op == LOAD_GLOBAL || op == STORE_ATTR then 4
   else if op == CALL then 3
-  else if [BINARY_SUBSCR, STORE_SUBSCR, UNPACK_SEQUENCE, FOR_ITER, COMPARE_OP, BINARY_OP, SEND, LOAD_SUPER_ATTR].contains op then 1
+  else if op == BINARY_SUBSCR || op == STORE_SUBSCR || op == UNPACK_SEQUENCE || op == FOR_ITER || op == COMPARE_OP || op == BINARY_OP ||
+    op == SEND || op == LOAD_SUPER_ATTR then 1
   else 0
 
 /-- Code units taken by an instruction. -/

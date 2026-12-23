@@ -44,7 +44,8 @@ structure Raw where
   deriving Inhabited
 
 /-- Everything about a function except its body. Slots start with the positional
-parameters, then keyword-only ones, `*args`, `**kwargs`. -/
+parameters, then keyword-only ones, `*args`, `**kwargs`. The collector knows the places of `consts`, `origin`
+and `raw` (`Gc.kids`): the other members may not lead to a Python object. -/
 structure CodeInfo where
   name : String
   qual : String

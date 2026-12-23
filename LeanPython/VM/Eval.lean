@@ -3175,9 +3175,12 @@ structure Notes where
   deriving Inhabited
 initialize notes : Cell Notes ← mkCell {}
 
+/-- Tree of the last module that was parsed, for its bytecode: `py_compile` and imports ask for it at once. -/
+initialize lastTree : Cell (Option (String × Bool × List Syn.Stmt)) ← mkCell none
+
 /-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
-  let src := if src.contains '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
+  let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
   let (toks, warns, ignores) := Syn.tokenize src { (← Syn.uniFns.get) with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
   let toks := if version < 7 then Syn.oldAsync toks else toks
@@ -3214,6 +3217,7 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
         pure (.inl ss)
       | .error e => if e.msg == Syn.Parse.multiple then syntaxError e src file else fail "interactive"
   warnAll
+  if version == 12 && !incomplete && !comments then if let .inl ss := r then if mode == .exec then lastTree.set (some (src, barry, ss))
   return r
 where
   /-- With the `barry_as_FLUFL` future feature, `<>` stands for `!=`. -/
@@ -3272,10 +3276,10 @@ def parseCode (src file : String) (mode : SrcMode := .exec) (opts : Compile.Opti
 def writesPyc : M Bool := do return !(← truthy ((← rdDict sysD).getStr? "dont_write_bytecode" |>.getD .none))
 
 /-- The library comes from `LEANPYTHON_LIB`, near which no `.pyc` file is wanted: the cache is written unless `-B` was given. -/
-initialize devLib : Cell (Option Bool) ← mkCell none
+initialize devLib : Cell (Option (Bool × List String)) ← mkCell none
 /-- Code of a module of the library, from the cache of compiled code if it is there. -/
 def libCode (src file : String) (optimize : Nat := 0) : M Code :=
-  Tree.cached src file optimize (do match ← devLib.get with | some b => return b | none => writesPyc) (parseCode src file .exec { file := "", optimize })
+  Tree.cached src file optimize (do match ← devLib.get with | some (b, _) => return b | none => writesPyc) (parseCode src file .exec { file := "", optimize })
 
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do
@@ -3520,6 +3524,10 @@ partial def importModule (name : String) : M Value := do
       if ours.isNone then
         if let some (place, head) ← cachePlace path then
           modDict d (·.setStr "__cached__" (.str place))
+          if let some (_, ours) := ← devLib.get then if ours.any (fun d => path.startsWith d) then
+            audit "open" #[.str path, .str "r", .int 524288]
+            let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
+            return ← finish (← run d (do libCode src path (← optLevel.get)))
           match ← readPyc path place head with
           | .code c => return ← finish (← run d (pure c))
           | .other =>

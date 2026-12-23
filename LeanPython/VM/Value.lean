@@ -1,3 +1,5 @@
+import LeanPython.VM.Fast
+
 /-
 Runtime values.
 

@@ -1180,7 +1180,7 @@ def strsOf (v : Value) : BaseIO (Array String) := do
 
 def mangleName (cls n : String) : String :=
   let c := (cls.dropWhile (· == '_')).toString
-  if n.startsWith "__" && !n.endsWith "__" && !n.contains '.' && !c.isEmpty then "_" ++ c ++ n else n
+  if n.startsWith "__" && !n.endsWith "__" && !hasChar n '.' && !c.isEmpty then "_" ++ c ++ n else n
 
 /-- Live direct subclasses. -/
 def subclassesOf (r : U) : BaseIO (Array Value) := do

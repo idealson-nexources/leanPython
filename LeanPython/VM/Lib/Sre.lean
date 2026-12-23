@@ -373,8 +373,8 @@ def subject (v : Value) : M (Subj × Bool) := do
     lastSubj.set (some (.str s, x))
     return (x, false)
   | .bytes b => return (.narrow b, true)
-  | _ => match ← bufOf? v with
-    | some m => return (.narrow (← m.bytes), true)
+  | _ => match ← bytesPlain? v with
+    | some b => return (.narrow b, true)
     | none => typeError s!"expected string or bytes-like object, got '{← typeName v}'"
 
 def rdPat (v : Value) : M Pat := do

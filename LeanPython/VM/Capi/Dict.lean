@@ -129,6 +129,16 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
     if (v.prim matches .dict _) || (← tryAttr v "keys").isSome then discard <| callMeth (.dict r) "update" #[v]
     else throw (← mkExc (excT "AttributeError") #[.str s!"'{← typeName v}' object has no attribute 'keys'"])
     return
+  -- a subclass that iterates as `dict` does is read directly
+  if v matches .obj .. then if let .dict d := v.prim then
+    match ← lookupMro (← typeOfM v) "__iter__", ← lookupMro dictT "__iter__" with
+    | some f, some g => if sameObj f g then
+      for (k, x) in (← rdDict d).items do
+        if (← dictGet? (← rdDict r) k).isSome then
+          if how == 2 then throw (← mkExc (excT "KeyError") #[k])
+        else dictSetR r k x
+      return
+    | _, _ => pure ()
   let ks ← match v with | .dict d => pure (← rdDict d).keys | _ => toArr (← callMeth v "keys" #[])
   for k in ks do
     if (← dictGet? (← rdDict r) k).isSome then

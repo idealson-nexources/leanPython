@@ -9,16 +9,23 @@ def distBase : Array Nat := #[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385
 def distExtra : Array Nat := #[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13]
 def codeOrder : Array Nat := #[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
 
-def adler32 (s : ByteArray) (v : UInt32) : UInt32 :=
-  let (a, b) := s.foldl (fun (a, b) x =>
-    let a := (a + x.toUInt32) % 65521
-    (a, (b + a) % 65521)) (v &&& 0xFFFF, v >>> 16)
-  (b <<< 16) ||| a
+-- the sums of 5552 bytes fit in 32 bits
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1); uint32_t a_ = #2 & 0xFFFF, b_ = #2 >> 16; \
+  while (n_) { size_t k_ = n_ < 5552 ? n_ : 5552; n_ -= k_; while (k_--) { a_ += *p_++; b_ += a_; } a_ %= 65521; b_ %= 65521; } b_ << 16 | a_; })"]
+private opaque adlerPrim (s : @& ByteArray) (v : UInt32) : UInt32
+@[noinline] def adler32 (s : @& ByteArray) (v : UInt32) : UInt32 := adlerPrim s v
 
 def crcTab : Array UInt32 := (Array.range 256).map fun n =>
   (List.range 8).foldl (fun (c : UInt32) _ => if c &&& 1 == 1 then (0xEDB88320 : UInt32) ^^^ (c >>> 1) else c >>> 1) n.toUInt32
-def crc32 (s : ByteArray) (v : UInt32) : UInt32 :=
-  (s.foldl (fun (c : UInt32) x => crcTab[((c ^^^ x.toUInt32) &&& 0xFF).toNat]! ^^^ (c >>> 8)) (v ^^^ 0xFFFFFFFF)) ^^^ 0xFFFFFFFF
+@[extern c inline "({ static uint32_t t_[8][256]; static _Atomic int made_; const uint8_t* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1); uint32_t c_ = ~#2; \
+  if (!made_) { for (uint32_t i_ = 0; i_ < 256; i_++) { uint32_t x_ = i_; for (int k_ = 0; k_ < 8; k_++) x_ = x_ & 1 ? 0xEDB88320u ^ (x_ >> 1) : x_ >> 1; t_[0][i_] = x_; } \
+  for (int j_ = 1; j_ < 8; j_++) for (int i_ = 0; i_ < 256; i_++) t_[j_][i_] = t_[0][t_[j_ - 1][i_] & 255] ^ (t_[j_ - 1][i_] >> 8); made_ = 1; } \
+  for (; n_ >= 8; n_ -= 8, p_ += 8) { uint32_t a_, b_; __builtin_memcpy(&a_, p_, 4); __builtin_memcpy(&b_, p_ + 4, 4); a_ ^= c_; \
+  c_ = t_[7][a_ & 255] ^ t_[6][a_ >> 8 & 255] ^ t_[5][a_ >> 16 & 255] ^ t_[4][a_ >> 24] ^ t_[3][b_ & 255] ^ t_[2][b_ >> 8 & 255] ^ t_[1][b_ >> 16 & 255] ^ t_[0][b_ >> 24]; } \
+  while (n_--) c_ = t_[0][(c_ ^ *p_++) & 255] ^ (c_ >> 8); ~c_; })"]
+private opaque crcPrim (s : @& ByteArray) (v : UInt32) : UInt32
+/-- Eight bytes at a time, with as many tables. -/
+@[noinline] def crc32 (s : @& ByteArray) (v : UInt32) : UInt32 := crcPrim s v
 
 /-- `n` bits of `v`, reversed. -/
 def rev (v n : Nat) : Nat := Id.run do
@@ -102,17 +109,21 @@ structure Inf where
   dictId : UInt32 := 0
   deriving Inhabited
 
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = #2 >> 3; uint64_t v_ = 0; \
+  if (i_ + 8 <= n_) __builtin_memcpy(&v_, p_ + i_, 8); else for (int k_ = 0; i_ < n_ && k_ < 64; i_++, k_ += 8) v_ |= (uint64_t)p_[i_] << k_; (uint32_t)(v_ >> (#2 & 7)); })"]
+private opaque peekPrim (s : @& ByteArray) (p : USize) : UInt32
 /-- At least 25 bits from position `p`; zeros after the end. -/
-@[inline] def peek (s : ByteArray) (p : Nat) : Nat :=
-  let i := p / 8
-  let g (k : Nat) : UInt32 := if h : i + k < s.size then (s[i + k]).toUInt32 else 0
-  ((g 0 ||| (g 1 <<< 8) ||| (g 2 <<< 16) ||| (g 3 <<< 24)) >>> (p % 8).toUInt32).toNat
+@[inline] def peek (s : ByteArray) (p : Nat) : Nat := (peekPrim s p.toUSize).toNat
 
 inductive Stop where | short | full | eob | bad (m : String)
 instance : Inhabited Stop := ⟨.short⟩
 
-@[specialize] partial def copyBack (out : ByteArray) (back n : Nat) : ByteArray :=
-  if n == 0 then out else copyBack (out.push (out.get! (out.size - back))) back (n - 1)
+@[extern c inline "({ lean_object* o_ = #1; size_t b_ = #2, n_ = #3; lean_sarray_object* a_ = (lean_sarray_object*)o_; \
+  if (lean_is_exclusive(o_) && a_->m_size + n_ <= a_->m_capacity) { uint8_t* d_ = a_->m_data + a_->m_size; const uint8_t* s_ = d_ - b_; a_->m_size += n_; while (n_--) *d_++ = *s_++; } \
+  else while (n_--) o_ = lean_byte_array_push(o_, lean_sarray_cptr(o_)[lean_sarray_size(o_) - b_]); o_; })"]
+private opaque copyBackPrim (out : ByteArray) (back n : USize) : ByteArray
+/-- Add `n` bytes that begin `back` bytes before the end; `0 < back ≤ out.size`, and they may overlap the new ones. -/
+@[noinline] def copyBack (out : ByteArray) (back n : Nat) : ByteArray := copyBackPrim out back.toUSize n.toUSize
 
 /-- Symbols of a block, until its end, the end of the input or `limit` bytes of output. -/
 partial def codesLoop (s : ByteArray) (lit dist : Huff) (stop limit pos : Nat) (out : ByteArray) : Nat × ByteArray × Stop :=

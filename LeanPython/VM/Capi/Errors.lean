@@ -13,7 +13,6 @@ def raiseFrom {α : Type} (cls msg : String) (e : Value) : M α := do
   if let .exc x := n.prim then modExc x ({ · with cause := e, context := e, suppress := true })
   throw n
 def badArgument {α : Type} : M α := typeError "bad argument type for built-in operation"
-def badCall {α : Type} : M α := raise "SystemError" "bad argument to internal function"
 
 private def curAt : BaseIO USize := return (← tstate.get) + Off.ts.current_exception
 

@@ -198,7 +198,7 @@ def z (b : ByteArray) : Arg := .b (b.push 0)
 -- ============================================================
 
 partial def fsDecode (b : ByteArray) : String := Id.run do
-  if let some s := String.fromUTF8? b then return s
+  if let some s := utf8? b then return s
   let mut out := ""
   let mut i := 0
   while i < b.size do

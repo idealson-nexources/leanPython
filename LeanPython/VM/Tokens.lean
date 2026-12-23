@@ -158,7 +158,7 @@ partial def digits (p : Char → Bool) (i : Nat) (kind : String := "decimal") : 
     failAt s!"invalid {kind} literal" j
   return j
 
-def noUnd (s : String) : String := if s.contains '_' then String.ofList (s.toList.filter (· != '_')) else s
+def noUnd (s : String) : String := if hasChar s '_' then String.ofList (s.toList.filter (· != '_')) else s
 
 /-- After a number: a letter directly behind it is an error unless it starts a keyword. -/
 def verifyEnd (kind : String) (start j : Nat) : L Unit := do
@@ -259,8 +259,8 @@ partial def unesc (u : UniFns) (isBytes : Bool) (cs : List Char) (pos : Nat) (ou
 
 /-- Literal text with escapes and line endings processed; `p` is the literal's range, `base` the start of the text. -/
 def cook (raw : String) (isRaw isBytes : Bool) (p base : Sp) : L String := do
-  let raw := if raw.contains '\r' then (raw.replace "\r\n" "\n").replace "\r" "\n" else raw
-  if isRaw || !raw.contains '\\' then return raw
+  let raw := if hasChar raw '\r' then (raw.replace "\r\n" "\n").replace "\r" "\n" else raw
+  if isRaw || !hasChar raw '\\' then return raw
   match unesc (← read).2 isBytes raw.toList 0 "" none with
   | .ok (s, bad) =>
     if let some (c, pos) := bad then
@@ -421,7 +421,7 @@ partial def fExpr (q : Char) (tri raw : Bool) (depth : Nat) (start : Sp) (i : Na
     j ← skipWs (j + 1) tri
     let t ← text (i + 1) j
     -- comments are left out
-    dbg := some (if t.contains '#' then "\n".intercalate ((t.splitOn "\n").map fun l => (l.takeWhile (· != '#')).toString) else t)
+    dbg := some (if hasChar t '#' then "\n".intercalate ((t.splitOn "\n").map fun l => (l.takeWhile (· != '#')).toString) else t)
     dbgTo := j
   let dp ← spanTo ⟨p0.l, p0.c + 1, p0.el, p0.ec + 1⟩ dbgTo
   let toks := toks.push (.eof, ← spanTo (← here st.i) (st.i + 1))
@@ -566,9 +566,9 @@ partial def token : L Unit := do
     let c2 ← byte (i + 2)
     let n := if (c == '*' && c1 == '*' && c2 == '=') || (c == '/' && c1 == '/' && c2 == '=') || (c == '<' && c1 == '<' && c2 == '=')
         || (c == '>' && c1 == '>' && c2 == '=') || (c == '.' && c1 == '.' && c2 == '.') then 3
-      else if (c1 == '=' && "+-*/%@&|^=<>!:".contains c) || (c == '*' && c1 == '*') || (c == '/' && c1 == '/') || (c == '<' && (c1 == '<' || c1 == '>'))
+      else if (c1 == '=' && hasChar "+-*/%@&|^=<>!:" c) || (c == '*' && c1 == '*') || (c == '/' && c1 == '/') || (c == '<' && (c1 == '<' || c1 == '>'))
         || (c == '>' && c1 == '>') || (c == '-' && c1 == '>') then 2
-      else if "+-*/%@&|^=<>~()[]{},:;.".contains c then 1
+      else if hasChar "+-*/%@&|^=<>~()[]{},:;." c then 1
       else if c == '!' then 1 else 0
     if n == 0 then
       if c == '\x00' then fail "source code cannot contain null bytes" start

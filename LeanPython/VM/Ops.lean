@@ -355,7 +355,7 @@ where
             return some (.complex p q)
           | none => zeroDiv "0.0 to a negative or complex power"
         | _ => return none
-    match ← bytesOf? a, ← bytesOf? b, op with
+    match ← bytesPlain? a, ← bytesPlain? b, op with
     | some x, some y, .add => wrapB (x ++ y)
     | some x, none, .mult => if b matches .int _ | .bool _ then wrapB ⟨repArr x.data (intOf b)⟩ else return none
     | none, some y, .mult => if a matches .int _ | .bool _ then wrapB ⟨repArr y.data (intOf a)⟩ else return none
@@ -452,7 +452,7 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     if isSeqV b && !(a matches .int _) && !(inplace && a matches .obj ..) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
   if op == .add then
     if a.prim matches .bytes _ | .bytearray _ then
-      if !(b.prim matches .str _ | .int _) then if let some x ← bytesOf? b then return ← done (← builtinOp op a.prim (.bytes x)) a b
+      if !(b.prim matches .str _ | .int _) then if let some x ← bytesPlain? b then return ← done (← builtinOp op a.prim (.bytes x)) a b
   badOp op a b inplace
 where
   done (r : Option Value) (a b : Value) : M Value := do
@@ -1462,7 +1462,7 @@ def setitem (o i v : Value) : M Unit := do
   | .dict r => dictSetR r i v
   | .bytearray r => match i with
     | .slice x y z =>
-      let xs ← match ← bytesOf? v with
+      let xs ← match ← bytesAny? v with
         | some b => pure b
         | none => match v.prim with
           | .int _ | .str _ => typeError "can assign only bytes, buffers, or iterables of ints in range(0, 256)"

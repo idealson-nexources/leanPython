@@ -74,28 +74,35 @@ def charmapEnc (s errors : String) (map : Value) : M Value := do
   let known (c : Char) : Option ByteArray := (tab[c]?).join
   return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one)), .int cs.size]
 
-def charmapDec (b : ByteArray) (errors : String) (map : Value) : M Value := do
+/-- The last decoding table given as a string, taken apart. -/
+initialize lastTable : Cell (String × Array (Option String)) ← mkCell ("", #[])
+
+partial def charmapDec (b : ByteArray) (errors : String) (map : Value) : M Value := do
+  let finish (t : Array (Option String)) : M Value := do
+    let (s, _) ← decodeWith b "charmap" errors true fun b i =>
+      match t[(b.get! i).toNat]?.join with | some s => .ok 1 s | none => .bad 1 "character maps to <undefined>"
+    return .tuple #[.str s, .int b.size]
+  if let .str m := map then
+    let (m', t) ← lastTable.get
+    if m == m' then return ← finish t
+    let t := (m.toList.take 256).toArray.map fun c => if c == '\uFFFE' then none else some (String.singleton c)
+    lastTable.set (m, t)
+    return ← finish t
   let mut tab : Array (Option String) := Array.replicate 256 none
   let mut seen := Array.replicate 256 false
   for x in b.data do
     let i := x.toNat
     if seen[i]! then continue
     seen := seen.set! i true
-    let r ← match map with
-      | .str s => pure (match s.toList[i]? with | some c => some (String.singleton c) | none => none)
-      | _ =>
-        match ← (try some <$> getitem map (.int i) catch e => if ← isExc e "LookupError" then pure none else throw e) with
-        | none => pure none
-        | some r => match r.prim with
-          | .none => pure none
-          | .int n => if n < 0 || n > 0x10FFFF then typeError "character mapping must be in range(0x110000)" else pure (some (String.singleton (chrN n.toNat)))
-          | .str s => pure (some s)
-          | _ => typeError s!"character mapping must return integer, None or str"
+    let r ← match ← (try some <$> getitem map (.int i) catch e => if ← isExc e "LookupError" then pure none else throw e) with
+      | none => pure none
+      | some r => match r.prim with
+        | .none => pure none
+        | .int n => if n < 0 || n > 0x10FFFF then typeError "character mapping must be in range(0x110000)" else pure (some (String.singleton (chrN n.toNat)))
+        | .str s => pure (some s)
+        | _ => typeError s!"character mapping must return integer, None or str"
     tab := tab.set! i (if r == some "\uFFFE" then none else r)
-  let t := tab
-  let (s, _) ← decodeWith b "charmap" errors true fun b i =>
-    match t[(b.get! i).toNat]! with | some s => .ok 1 s | none => .bad 1 "character maps to <undefined>"
-  return .tuple #[.str s, .int b.size]
+  finish tab
 
 def initCodecs : BaseIO Unit := do
   codecHook.set fun enc v name errors => runCodec enc v name errors true

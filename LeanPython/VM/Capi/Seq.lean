@@ -30,6 +30,7 @@ def freshBytes (n : USize) : BaseIO USize := do
   return p
 @[export PyBytes_FromStringAndSize] def bytesFromSize (s n : USize) : BaseIO USize := do
   if toI n < 0 then return ← leaf 0 do raise "SystemError" "Negative size passed to PyBytes_FromStringAndSize"
+  if n > 0x400000000000 then return ← leaf 0 do roomFor n; return 0
   let p ← freshBytes n
   if s != 0 then memcpy (p + Off.bytes.ob_sval) s n
   return p
@@ -55,8 +56,14 @@ def freshBytes (n : USize) : BaseIO USize := do
   if n != 0 then poke n size
   else if (← strlen (o + Off.bytes.ob_sval)) != size then valueError "embedded null byte"
   return 0
-@[export PyBytes_Repr] def bytesReprC (o : USize) (_smart : UInt32) : BaseIO USize := obj do
-  match (← fromC o).prim with | .bytes b => return .str (← reprV (.bytes b)) | _ => badCall
+@[export PyBytes_Repr] def bytesReprC (o : USize) (smart : UInt32) : BaseIO USize := obj do
+  match (← fromC o).prim with
+  | .bytes b =>
+    let r ← reprV (.bytes b)
+    if smart != 0 || !r.startsWith "b\"" then return .str r
+    -- always between single quotes
+    return .str ("b'" ++ ((r.drop 2).dropEnd 1).toString.replace "'" "\\'" ++ "'")
+  | _ => badCall
 def bytesAppend (at_ x : USize) : BaseIO Unit := do
   let l ← peek at_
   if l == 0 then return
@@ -65,8 +72,8 @@ def bytesAppend (at_ x : USize) : BaseIO Unit := do
     decRef l
     return
   let r ← obj do
-    let some a ← bytesOf? (← fromC l) | typeError s!"can't concat {← nameOf x} to {← nameOf l}"
-    let some b ← bytesOf? (← fromC x) | typeError s!"can't concat {← nameOf x} to {← nameOf l}"
+    let some a ← bytesPlain? (← fromC l) | typeError s!"can't concat {← nameOf x} to {← nameOf l}"
+    let some b ← bytesPlain? (← fromC x) | typeError s!"can't concat {← nameOf x} to {← nameOf l}"
     return .bytes (a ++ b)
   poke at_ r
   decRef l
@@ -80,6 +87,10 @@ def bytesAppend (at_ x : USize) : BaseIO Unit := do
     badCall
   let size ← peek (o + Off.var.ob_size)
   if size == n then return 0
+  if n > 0x400000000000 then
+    poke at_ 0
+    decRef o
+  roomFor n
   let p ← freshBytes n
   memcpy (p + Off.bytes.ob_sval) (o + Off.bytes.ob_sval) (min n size)
   poke at_ p
@@ -92,6 +103,7 @@ def bytesAppend (at_ x : USize) : BaseIO Unit := do
   callMeth (if arr != 0 then bytearrayT else bytesT) "fromhex" #[← fromC s]
 @[export PyLean_PyBytes_Join] def bytesJoin (sep x : USize) : BaseIO USize := obj do callMeth (← fromC sep) "join" #[← fromC x]
 @[export PyBytes_DecodeEscape] def bytesDecodeEscape (s n errors _unicode _recode : USize) : BaseIO USize := obj do
+  if n > 0x400000000000 then raise "OverflowError" "byte string is too large"
   let .tuple a ← codecCall "escape_decode" #[.bytes (← getBytes s n), .str (← errorsOf errors)] | badCall
   return a[0]!
 /-- `PyBytes_FromFormatV`: the conversions of `PyUnicode_FromFormat` that it knows, `%s` with raw bytes. -/
@@ -193,10 +205,11 @@ def arrayOf (o : USize) : M U := do
 @[export PyByteArray_FromObject] def baFromObject (o : USize) : BaseIO USize := obj do call bytearrayT #[← fromC o]
 @[export PyByteArray_FromStringAndSize] def baFromSize (s n : USize) : BaseIO USize := obj do
   if toI n < 0 then raise "SystemError" "Negative size passed to PyByteArray_FromStringAndSize"
+  roomFor n
   call bytearrayT #[.bytes (← if s == 0 then Ffi.room n.toNat else getBytes s n)]
 @[export PyByteArray_Concat] def baConcat (a b : USize) : BaseIO USize := obj do
   let x ← fromC a; let y ← fromC b
-  match ← bytesOf? x, ← bytesOf? y with
+  match ← bytesPlain? x, ← bytesPlain? y with
   | some p, some q => call bytearrayT #[.bytes (p ++ q)]
   | _, _ => typeError s!"can't concat {← typeName x} to {← typeName y}"
 @[export PyByteArray_Size] def baSize (o : USize) : BaseIO USize := api (0 - 1) do return (← ((← arrayOf o).ref ByteArray).get).usize
@@ -210,6 +223,7 @@ def arrayOf (o : USize) : M U := do
   let c := r.ref ByteArray
   if (← c.get).usize == n then return
   noExports r
+  roomFor n
   c.modify fun b => if n < b.usize then b.extract 0 n.toNat else b ++ ⟨Array.replicate (n.toNat - b.size) 0⟩
 
 -- ============================================================
@@ -219,6 +233,7 @@ def arrayOf (o : USize) : M U := do
 @[export PyTuple_New] def tupleNew (n : USize) : BaseIO USize := do
   if toI n < 0 then return ← leaf 0 badCall
   if n == 0 then return ← toC (.tuple #[])
+  if n > 0x80000000000 then return ← leaf 0 do roomFor (0 - 1); return 0
   let p ← quickNew (← tupleTy) (Off.tuple.ob_item + n * 8)
   poke (p + Off.var.ob_size) n
   return p
@@ -267,6 +282,10 @@ def arrayOf (o : USize) : M U := do
   let size ← peek (o + Off.var.ob_size)
   if size == n then return 0
   let p ← tupleNew n
+  if p == 0 then
+    poke at_ 0
+    decRef o
+    return 0 - 1
   for k in [0:(min n size).toNat] do
     let x ← peek (o + Off.tuple.ob_item + k.toUSize * 8)
     if x != 0 then incRef x

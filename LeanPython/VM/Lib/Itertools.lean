@@ -205,22 +205,32 @@ def initItertools : BaseIO Unit := do
     mk c "product" (if pools.any fun p => (arr p).isEmpty then #[.tuple pools] else #[.tuple pools, ints ix, .bool first]) fun st => do
       let s ← st.get
       if s.size < 3 then return none
-      let pools := (arr s[0]!).map arr
-      let mut ix := (arr s[1]!).map nat
-      if s[2]! matches .bool true then st.modify (·.set! 2 (.bool false))
-      else
-        let mut i := ix.size
-        let mut found := false
-        while i > 0 do
-          i := i - 1
-          if ix[i]! + 1 < pools[i]!.size then
-            ix := ix.set! i (ix[i]! + 1)
-            found := true
-            break
-          ix := ix.set! i 0
-        if !found then st.set #[s[0]!]; return none
-        st.set #[s[0]!, ints ix, .bool false]
-      return some (.tuple ((Array.range ix.size).map fun k => pools[k]![ix[k]!]!))
+      if s[2]! matches .bool true then
+        let v := Value.tuple (((arr s[0]!).zip (arr s[1]!)).map fun (p, i) => (arr p)[nat i]!)
+        st.set #[s[0]!, s[1]!, .bool false, v]
+        return some v
+      -- the state is taken out, to change it in place
+      st.set #[]
+      let pools := arr s[0]!
+      let mut last := match s[3]? with
+        | some v => arr v
+        | none => (pools.zip (arr s[1]!)).map fun (p, i) => (arr p)[nat i]!
+      let ixV := s[1]!
+      let s := (s.set! 1 .none).setIfInBounds 3 .none
+      let mut ix := arr ixV
+      let mut i := ix.size
+      while i > 0 do
+        i := i - 1
+        let pool := arr pools[i]!
+        let k := nat ix[i]! + 1
+        if k < pool.size then
+          let v := Value.tuple (last.set! i pool[k]!)
+          st.set #[s[0]!, .tuple (ix.set! i (.int k)), .bool false, v]
+          return some v
+        ix := ix.set! i (.int 0)
+        last := last.set! i pool[0]!
+      st.set #[s[0]!]
+      return none
   regStatic (iterT "product") "__new__" fun a kw => do
     if kw.size > 1 then typeError s!"product() takes at most 1 keyword argument ({kw.size} given)"
     for (k, _) in kw do if k != "repeat" then typeError s!"'{k}' is an invalid keyword argument for product()"

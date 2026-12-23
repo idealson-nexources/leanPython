@@ -606,7 +606,7 @@ def newlinesV (n : Nat) : Value := match n with
   | 1 => .str "\n" | 2 => .str "\r" | 4 => .str "\r\n" | 3 => .tuple #[.str "\r", .str "\n"] | 5 => .tuple #[.str "\n", .str "\r\n"]
   | 6 => .tuple #[.str "\r", .str "\r\n"] | 7 => .tuple #[.str "\r", .str "\n", .str "\r\n"] | _ => .none
 
-def hasByte (s : String) (c : Char) : Bool := s.any (fun (d : Char) => d == c)
+abbrev hasByte := hasChar
 
 /-- Newline handling of a piece of decoded text. -/
 def nlFeed (c : Cell NlDec) (s : String) (final : Bool) : BaseIO String := do
@@ -1399,7 +1399,7 @@ def textRest (c : Cell TextSt) : BaseIO ByteArray := do
   let s ← c.get
   c.modify ({ · with dpos := s.dec.size })
   return if s.dpos == 0 then s.dec else s.dec.extract s.dpos s.dec.size
-def utf8S (b : ByteArray) : String := (String.fromUTF8? b).getD ""
+def utf8S (b : ByteArray) : String := (utf8? b).getD ""
 
 def textReadLine (c : Cell TextSt) (lim : Int) : M String := do
   textFlushW c

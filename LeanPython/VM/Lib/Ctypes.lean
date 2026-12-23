@@ -264,11 +264,53 @@ initialize objsMax : Cell Nat ← mkCell 256
 /-- New references returned by our own C functions. -/
 initialize handed : Cell (Std.HashMap Nat Value) ← mkCell {}
 
+/-- The C API, for `ctypes.pythonapi`: once it has started, Python objects are given to C as its functions know them. -/
+structure CLink where
+  start : M Unit
+  /-- New reference to the C form of an object. -/
+  ref : Value → BaseIO USize
+  /-- Object of a borrowed reference. -/
+  val : USize → M Value
+  inc : USize → BaseIO Unit
+  dec : USize → BaseIO Unit
+  /-- Does nothing else hold the object of this reference? -/
+  only : USize → BaseIO Bool
+  /-- To be called when C calls or returns, and before the opposite: each side sees what the other changed. -/
+  enter : M Unit
+  leave : BaseIO Unit
+  /-- A call to C, with both. -/
+  around : BaseIO Unit → M Unit
+  /-- Exception that C left, taken away. -/
+  err : BaseIO (Option Value)
+initialize cLink : Cell (Option CLink) ← mkCell none
+initialize linked : Cell Bool ← mkCell false
+def link? : BaseIO (Option CLink) := do if ← linked.get then cLink.get else return none
+/-- References that the table below stands for. -/
+initialize cobjs : Cell (Std.HashSet USize) ← mkCell {}
+initialize cobjsMax : Cell Nat ← mkCell 256
+/-- Does `p` point to an object of the C API? The word where they have their count starts with a tag and a size in the objects of Lean. -/
+def isCObj (p : USize) : BaseIO Bool := do
+  if p &&& 7 != 0 || !(← linked.get) then return false
+  return (← peek p) >>> 32 == 0
+
 def cellOf (v : Value) : Option U := match v with
   | .obj _ d _ => some d
   | .list r | .dict r | .set r | .fset r | .module r | .func r | .cls r | .bytearray r | .gen _ r => some r
   | _ => none
 def objPtr (v : Value) : BaseIO USize := do
+  if let some l := ← link? then
+    let p ← l.ref v
+    if (← cobjs.get).contains p then
+      l.dec p
+      return p
+    if (← cobjs.get).size ≥ (← cobjsMax.get) then
+      let all := (← cobjs.modifyGet fun t => (t, {})).toArray
+      let mut keep : Std.HashSet USize := {}
+      for q in all do if ← l.only q then l.dec q else keep := keep.insert q
+      cobjs.set keep
+      cobjsMax.set (max 256 (2 * keep.size))
+    cobjs.modify (·.insert p)
+    return p
   let id := idOf v
   if !(← objs.get).contains id then
     if (← objs.get).size ≥ (← objsMax.get) then
@@ -293,6 +335,10 @@ def objAt (p : USize) (own : Bool := false) : M Value := do
       handed.modify (·.erase id)
       return v
   if let some v := (← objs.get)[id]? then return v
+  if ← isCObj p then if let some l := ← link? then
+    let v ← l.val p
+    if own then l.dec p
+    return v
   for v in [Value.none, .bool true, .bool false, .ellipsis, .notImpl] do if idOf v == id then return v
   -- the address may come from `id()`
   for v in ← toArr (← callMeth (← importModule "gc") "get_objects" #[]) do if idOf v == id then return v
@@ -633,8 +679,13 @@ def ptrArray (a : Array USize) : BaseIO ByteArray := do
   return b
 
 def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USize) (res : USize) (fixed : Nat) : M Unit := do
+  let link ← if has flags pythonapiF then link? else pure none
   let mut vals := #[]
   for a in args do
+    -- made before the C API started
+    if link.isSome && a.tag == 'O' then
+      let q ← dataPtr a.val
+      if let some v := (← objs.get)[(← peek q).toNat]? then poke64 q (← objPtr v)
     let p ← dataPtr a.val
     vals := vals.push (← if (← ffiKind a.ffi) == 13 then peek p else pure p)
   let types ← ptrArray (args.map (·.ffi))
@@ -653,7 +704,12 @@ def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USiz
   let was := (← holding.get).contains me
   let e' ← if has flags pythonapiF then
       if !was then holding.modify (me :: ·)
-      let e' ← ffiCall fn cp target res use e vp
+      let e' ← match link with
+        | none => (ffiCall fn cp target res use e vp : BaseIO UInt32)
+        | some l => do
+          let r ← mkCell (0 : UInt32)
+          l.around do r.set (← ffiCall fn cp target res use e vp)
+          r.get
       if !was then holding.modify (·.erase me)
       pure e'
     else
@@ -668,6 +724,7 @@ def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USiz
     if let some x := ← pending.get then
       pending.set none
       throw x
+    if let some l := link then if let some x := ← l.err then throw x
 
 def resultOf (restype : Value) (p : USize) (checker : Value) : M Value := do
   if restype matches .unbound then return .int (← peek32 p).toInt32.toInt
@@ -757,6 +814,7 @@ def runCallback (t : Thunk) (res args : USize) (en : UInt32) : BaseIO UInt32 := 
     match ← (setV a res v 0 : M Value).toBaseIO with
     | .error e => unraisable e "on converting result of ctypes callback function" t.callable
     | .ok keep =>
+      if a.code == 'O' then if let some l := ← link? then l.inc (← peek res)
       if a.code != 'O' && !(keep matches .none) then
         -- the caller has no way to tell when it is done with the memory
         leaked.modify (·.push keep)
@@ -773,7 +831,12 @@ def runCallback (t : Thunk) (res args : USize) (en : UInt32) : BaseIO UInt32 := 
   if held then holding.modify (·.erase me) else acq
   let en ← match (← thunks.get).get? key with
     | none => pure en
-    | some a => do runCallback (← ((← revive a).ref Thunk).get) res args en
+    | some a => do
+      let link ← link?
+      if let some l := link then discard <| l.enter.toBaseIO
+      let en ← runCallback (← ((← revive a).ref Thunk).get) res args en
+      if let some l := link then l.leave
+      pure en
   if held then holding.modify (me :: ·) else rel
   putErrno en
   return 0
@@ -1195,7 +1258,11 @@ def handle (dll : Value) : M USize := do
 def lookup (h : USize) (name : ByteArray) : M (USize × String) := do
   discard <| c "dlerror"
   let p ← c "dlsym" #[.p h, z name]
-  if p != 0 then return (usz p, "")
+  if p != 0 then
+    if !(← linked.get) then if name.data.extract 0 2 == #[80, 121] || name.data.extract 0 3 == #[95, 80, 121] then
+      -- a symbol of this program, not of a library that has its own
+      if let some q ← sym? (String.fromUTF8! name) then if q == usz p then if let some l := ← cLink.get then l.start
+    return (usz p, "")
   let e ← c "dlerror"
   if e == 0 then return (0, "")
   return (0, fsDecode (← cstrAt (usz e)))

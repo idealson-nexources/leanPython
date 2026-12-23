@@ -475,7 +475,7 @@ def fmtNext (cs : Array Char) (i : Nat) : M (FmtItem × Nat) := do
 /-- First part of a field name, and the attributes (`true`) and items after it. -/
 def fmtSplit (s : String) : M (Value × Array (Bool × Value) × Option Value) := do
   let val (s : String) : M Value := return match ← fmtIndex s with | some n => .int n | none => .str s
-  if !(s.contains '.' || s.contains '[') then return (← val s, #[], none)
+  if !(hasChar s '.' || hasChar s '[') then return (← val s, #[], none)
   let cs := (String.chars! s)
   let stop (c : Char) : Bool := c == '.' || c == '['
   let str (a b : Nat) : String := (cs.extract a b).foldl String.push ""
@@ -535,7 +535,7 @@ where
     | none => indexError s!"Replacement index {i} out of range for positional args tuple"
   go (auto : Cell (Option Nat)) (depth : Nat) (s : String) : M String := do
     if depth == 0 then valueError "Max string recursion exceeded"
-    if !(s.contains '{' || s.contains '}') then return s
+    if !(hasChar s '{' || hasChar s '}') then return s
     let cs := (String.chars! s)
     let mut i := 0
     let mut acc := ""

@@ -352,7 +352,7 @@ def initType : BaseIO Unit := do
     let .tuple bs := a[2]!.prim | typeError s!"type.__new__() argument 2 must be tuple, not {← typeName a[2]!}"
     let .dict src := a[3]!.prim | typeError s!"type.__new__() argument 3 must be dict, not {← typeName a[3]!}"
     if let some (.str doc) := (← rdDict src).getStr? "__doc__" then if doc.any isSurr then discard <| encodeS doc "utf-8" "strict"
-    if name.contains '\x00' then valueError "type name must not contain null characters"
+    if hasChar name '\x00' then valueError "type name must not contain null characters"
     if name.any isSurr then discard <| encodeS name "utf-8" "strict"
     let mut mt := meta_
     for b in bs do
@@ -409,7 +409,7 @@ def initType : BaseIO Unit := do
     let r ← cr v
     heap r "__name__" x
     let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__name__, not '{← typeName x}'"
-    if s.contains '\x00' then valueError "type name must not contain null characters"
+    if hasChar s '\x00' then valueError "type name must not contain null characters"
     if s.any isSurr then discard <| encodeS s "utf-8" "strict"
     modCls r fun d => { d with name := s, qual := d.qualname })
   regGet typeT "__qualname__" (fun v => return .str (← rdCls (← cr v)).qualname) (some fun v x => do

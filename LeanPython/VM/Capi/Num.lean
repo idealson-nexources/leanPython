@@ -169,8 +169,8 @@ def unsignedConv (o p : USize) (bits : Nat) (ty : String) : BaseIO USize := api 
 @[export PyFloat_FromDouble] def floatFromDouble (f : Float) : BaseIO USize := newFloat f
 @[export PyFloat_FromString] def floatFromString (o : USize) : BaseIO USize := obj do
   let v ← fromC o
-  if !(v.prim matches .str _ | .bytes _ | .bytearray _ | .mview _) then
-    if (← bytesOf? v).isNone then typeError s!"float() argument must be a string or a real number, not '{← typeName v}'"
+  if !(v.prim matches .str _ | .bytes _ | .bytearray _) then
+    if (← bytesPlain? v).isNone then typeError s!"float() argument must be a string or a real number, not '{← typeName v}'"
   call floatT #[v]
 /-- Value of a float, or of what can become one; `bad` with an exception. -/
 def doubleOf (o : USize) : BaseIO Float := do
@@ -181,7 +181,14 @@ def doubleOf (o : USize) : BaseIO Float := do
     let v ← fromC o
     match v.prim with
     | .float f => return f
-    | _ => toFloat v).toBaseIO with
+    | _ =>
+      if let some f ← special v "__float__" then
+        let r ← call f #[v]
+        let .float x := r.prim | typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
+        if r matches .obj .. then subclassNote s!"{← typeName v}.__float__" r "float"
+        return x
+      if let some n ← index? v then return ← toFloat (.int n)
+      typeError s!"must be real number, not {← typeName v}").toBaseIO with
   | .ok f => syncOut; return f
   | .error e => setErr e; syncOut; return -1
 @[export PyFloat_AsDouble] def floatAsDouble (o : USize) : BaseIO Float := doubleOf o
@@ -214,9 +221,8 @@ def complexOf (o : USize) : M (Float × Float) := do
   if let .complex a b := v.prim then return (a, b)
   if let some f ← special v "__complex__" then
     let r ← call f #[v]
-    let .complex a b := r.prim | typeError s!"{← typeName v}.__complex__() returned non-complex (type {← typeName r})"
-    if r matches .obj .. then
-      issue "DeprecationWarning" s!"{← typeName v}.__complex__ returned non-complex (type {← typeName r}).  The ability to return an instance of a strict subclass of complex is deprecated, and may not be supported in a future version of Python."
+    let .complex a b := r.prim | typeError s!"__complex__ returned non-complex (type {← typeName r})"
+    if r matches .obj .. then subclassNote "__complex__" r "complex"
     return (a, b)
   match ← (doubleOf o : BaseIO Float) with
   | f => match ← getErr with
@@ -258,7 +264,6 @@ where
     return (0, 0)
 @[export PyLean_Py_c_abs] def complexAbs (a b : Float) : BaseIO Float := do
   let r := hypotF a b
-  -- ERANGE
   setErrno (if r.isInf && a.isFinite && b.isFinite then 34 else 0)
   return r
 

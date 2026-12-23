@@ -144,7 +144,9 @@ def _keep_trees(ext):
 
     def _code_to_timestamp_pyc(code, mtime=0, source_size=0):
         data = timestamp_pyc(code, mtime, source_size)
-        _embed.keep(code, data[:16])
+        # for `py_compile`, `_embed.find` does it at the first import: many installed modules are never used
+        if sys._getframe(1).f_code.co_name == "get_code":
+            _embed.keep(code, data[:16])
         return data
 
     def _code_to_hash_pyc(code, source_hash, checked=True):

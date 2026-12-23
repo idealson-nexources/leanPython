@@ -33,9 +33,13 @@ def has (v : Value) (n : Nm) : M Bool := return (← special v n).isSome
   let t ← tyOf o
   incRef t
   return t
-@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else return .str (← reprV (← fromC o))
+@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else reprObj (← fromC o)
 @[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else strObj (← fromC o)
-@[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else return .str (← asciiV (← fromC o))
+@[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else
+  let r ← reprObj (← fromC o)
+  let .str s := r.prim | return r
+  let plain : Bool := s.all fun (c : Char) => c.toNat < 128
+  if plain then return r else return .str (asciiText s)
 @[export PyObject_Bytes] def objectBytes (o : USize) : BaseIO USize := obj do
   if o == 0 then return .bytes "<NULL>".toUTF8
   let v ← fromC o
@@ -90,12 +94,12 @@ def attrName (n : USize) : M Nm := do
   | _ => typeError s!"attribute name must be string, not '{← nameOf n}'"
 def isAttrErr (e : Value) : BaseIO Bool := isExc e "AttributeError"
 @[export PyObject_GetAttr] def getAttrC (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (← attrName n)
-@[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (.of (← cstr n))
+@[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (.of (← textAt n))
 @[export PyObject_HasAttr] def hasAttrC (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (← attrName n)).isSome
 @[export PyObject_HasAttrString] def hasAttrS (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (.of (← cstr n))).isSome
 def setAttrV (o v : USize) (n : Nm) : M Unit := do if v == 0 then delattr (← fromC o) n else setattr (← fromC o) n (← fromC v)
 @[export PyObject_SetAttr] def setAttrC (o n v : USize) : BaseIO USize := int0 do setAttrV o v (← attrName n)
-@[export PyObject_SetAttrString] def setAttrS (o n v : USize) : BaseIO USize := int0 do setAttrV o v (.of (← cstr n))
+@[export PyObject_SetAttrString] def setAttrS (o n v : USize) : BaseIO USize := int0 do setAttrV o v (.of (← textAt n))
 /-- 1 with the attribute, 0 and no exception if there is none, -1 for another exception. -/
 @[export PyLean_PyObject_LookupAttr] def lookupAttr (o n res : USize) : BaseIO USize := api (0 - 1) do
   poke res 0
@@ -182,7 +186,13 @@ def sizeC (o : USize) : BaseIO USize := do
   if c matches .none then binop .pow (← fromC a) (← fromC b) else bltn "pow" #[← fromC a, ← fromC b, c]
 @[export PyNumber_InPlacePower] def niPow (a b c : USize) : BaseIO USize := obj do
   let c ← fromC c
-  if c matches .none then augment .pow (← fromC a) (← fromC b) else bltn "pow" #[← fromC a, ← fromC b, c]
+  if c matches .none then return ← augment .pow (← fromC a) (← fromC b)
+  -- `__ipow__` is given no third argument
+  let x ← fromC a
+  if x matches .obj .. then if let some f ← special x "__ipow__" then
+    let r ← call f #[x, ← fromC b]
+    if !(r matches .notImpl) then return r
+  bltn "pow" #[← fromC a, ← fromC b, c]
 @[export PyNumber_Negative] def nNeg (a : USize) : BaseIO USize := obj do unop .uSub (← fromC a)
 @[export PyNumber_Positive] def nPos (a : USize) : BaseIO USize := obj do unop .uAdd (← fromC a)
 @[export PyNumber_Invert] def nInv (a : USize) : BaseIO USize := obj do unop .invert (← fromC a)
@@ -292,7 +302,9 @@ def span (i j : USize) : Value := .slice (sz i) (sz j) .none
   if v matches .tuple _ | .list _ then return v
   let it ← try getIter v catch e => if ← isExc e "TypeError" then typeError (← cstr msg) else throw e
   mkList (← toArr it)
-@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := bool0 do contains (← fromC o) (← fromC x)
+@[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := bool0 do
+  if x == 0 then if let .list r := (← fromC o).prim then if (← rdList r).isEmpty then return false
+  contains (← fromC o) (← fromC x)
 @[export PySequence_In] def sIn (o x : USize) : BaseIO USize := bool0 do contains (← fromC o) (← fromC x)
 @[export PySequence_Count] def sCount (o x : USize) : BaseIO USize := size0 do
   let x ← fromC x
@@ -320,8 +332,8 @@ def mapSize (o : USize) : BaseIO USize := size0 do
   return (← pyLen v : Nat)
 @[export PyMapping_Size] def mSize (o : USize) : BaseIO USize := mapSize o
 @[export PyMapping_Length] def mLength (o : USize) : BaseIO USize := mapSize o
-@[export PyMapping_GetItemString] def mGetS (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (.str (← cstr k))
-@[export PyMapping_SetItemString] def mSetS (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (.str (← cstr k)) (← fromC v)
+@[export PyMapping_GetItemString] def mGetS (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (.str (← textAt k))
+@[export PyMapping_SetItemString] def mSetS (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (.str (← textAt k)) (← fromC v)
 @[export PyMapping_HasKey] def mHas (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (← fromC k); return true
 @[export PyMapping_HasKeyString] def mHasS (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (.str (← cstr k)); return true
 def listed (o : USize) (n : Nm) : BaseIO USize := obj do

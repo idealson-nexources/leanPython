@@ -375,7 +375,7 @@ def initSys (path : Array String) : M Unit := do
   -- the library may be read from the disk
   let dirs := ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":"
   let stdlib := (← dirs.filterM fun (d : String) => (System.FilePath.mk d / "os.py").pathExists).head?.getD (← libRoot.get)
-  if dirs != [""] then devLib.set (some !cf.dontWrite)
+  if dirs != [""] then devLib.set (some (!cf.dontWrite, dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")))
   let d := Dict.ofStrs [
     ("__name__", .str "sys"), ("__doc__", .str "This module provides access to some objects used or maintained by the\ninterpreter and to functions that interact strongly with the interpreter."),
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),

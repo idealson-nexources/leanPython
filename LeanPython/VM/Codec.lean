@@ -185,47 +185,44 @@ def encNarrow (s errors : String) (ascii : Bool) : M ByteArray := do
 def unit16 (be : Bool) (n : Nat) : ByteArray := if be then ⟨#[(n / 256).toUInt8, (n % 256).toUInt8]⟩ else ⟨#[(n % 256).toUInt8, (n / 256).toUInt8]⟩
 def unit32 (be : Bool) (n : Nat) : ByteArray := if be then unit16 be (n / 65536) ++ unit16 be (n % 65536) else unit16 be (n % 65536) ++ unit16 be (n / 65536)
 
-/-- UTF-16 or UTF-32 text of `s` from byte `i`, which holds no surrogate. -/
-partial def encWide (s : @& String) (be wide : Bool) (i : String.Pos.Raw) (out : ByteArray) : ByteArray :=
-  if i.atEnd s then out else
-  let n := (i.get s).val
-  let put (out : ByteArray) (n : UInt32) : ByteArray :=
-    if be then (out.push (n >>> 8).toUInt8).push n.toUInt8 else (out.push n.toUInt8).push (n >>> 8).toUInt8
-  encWide s be wide (i.next s) <|
-    if wide then (if be then put (put out (n >>> 16)) n else put (put out n) (n >>> 16))
-    else if n < 0x10000 then put out n
-    else put (put out ((0xD7C0 : UInt32) + (n >>> 10))) (0xDC00 + (n &&& 0x3FF))
+@[extern c inline "({ const unsigned char* p_ = (const unsigned char*)lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, k_ = 0, i_; int be_ = #2, w_ = #3, m_ = #4; \
+  for (i_ = 0; i_ < n_; i_++) k_ += w_ ? 2 * ((p_[i_] & 0xC0) != 0x80) : ((p_[i_] & 0xC0) != 0x80) + (p_[i_] >= 0xF0); \
+  size_t z_ = 2 * k_ + (m_ ? 2 + 2 * w_ : 0); lean_object* r_ = lean_alloc_sarray(1, z_, z_); uint8_t* o_ = lean_sarray_cptr(r_); uint16_t v_; \
+  if (m_) { if (w_ && be_) { *o_++ = 0; *o_++ = 0; } *o_++ = be_ ? 0xFE : 0xFF; *o_++ = be_ ? 0xFF : 0xFE; if (w_ && !be_) { *o_++ = 0; *o_++ = 0; } } \
+  for (i_ = 0; i_ < n_;) { uint32_t c_ = p_[i_++]; if (c_ >= 0x80) { int e_ = c_ >= 0xF0 ? 3 : c_ >= 0xE0 ? 2 : 1; c_ &= 0x3F >> e_; while (e_-- && i_ < n_) c_ = c_ << 6 | (p_[i_++] & 0x3F); } \
+  uint16_t h_ = c_ >> 16, l_ = (uint16_t)c_; int two_ = w_; if (!w_ && h_) { l_ = 0xDC00 | (c_ & 0x3FF); h_ = 0xD7C0 + (c_ >> 10); two_ = 1; } \
+  if (two_ && w_ && !be_) { uint16_t t_ = h_; h_ = l_; l_ = t_; } \
+  if (two_) { v_ = be_ ? __builtin_bswap16(h_) : h_; __builtin_memcpy(o_, &v_, 2); o_ += 2; } v_ = be_ ? __builtin_bswap16(l_) : l_; __builtin_memcpy(o_, &v_, 2); o_ += 2; } r_; })"]
+private opaque encWidePrim (s : @& String) (be wide mark : Bool) : ByteArray
+/-- UTF-16 or UTF-32 text of `s`, which holds no surrogate, after a byte order mark if asked for. -/
+@[noinline] def encWide (s : @& String) (be wide mark : Bool) : ByteArray := encWidePrim s be wide mark
 
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1) + #4; size_t n_ = lean_sarray_size(#1) - #4, i_ = 0, k_ = 0, l_ = 0; int be_ = #2, w_ = #3; lean_object* r_ = lean_box(0); int ok_ = n_ == 0; \
+  char* o_ = (n_ & (w_ ? 3 : 1)) ? 0 : (char*)malloc(2 * n_ + 1); \
+  if (o_) { while (i_ < n_) { uint32_t a_ = be_ ? p_[i_] << 8 | p_[i_ + 1] : p_[i_ + 1] << 8 | p_[i_], c_ = a_; i_ += 2; \
+  if (w_) { uint32_t b_ = be_ ? p_[i_] << 8 | p_[i_ + 1] : p_[i_ + 1] << 8 | p_[i_]; i_ += 2; c_ = be_ ? a_ << 16 | b_ : b_ << 16 | a_; if (c_ > 0x10FFFF || (c_ >= 0xD800 && c_ < 0xE000)) break; } \
+  else if (a_ >= 0xD800 && a_ < 0xE000) { if (a_ >= 0xDC00 || i_ >= n_) { i_ = 0; break; } uint32_t b_ = be_ ? p_[i_] << 8 | p_[i_ + 1] : p_[i_ + 1] << 8 | p_[i_]; if (b_ < 0xDC00 || b_ > 0xDFFF) { i_ = 0; break; } i_ += 2; c_ = 0x10000 + ((a_ - 0xD800) << 10) + (b_ - 0xDC00); } \
+  if (c_ < 0x80) o_[k_++] = c_; else if (c_ < 0x800) { o_[k_++] = 0xC0 | c_ >> 6; o_[k_++] = 0x80 | (c_ & 63); } \
+  else if (c_ < 0x10000) { o_[k_++] = 0xE0 | c_ >> 12; o_[k_++] = 0x80 | (c_ >> 6 & 63); o_[k_++] = 0x80 | (c_ & 63); } \
+  else { o_[k_++] = 0xF0 | c_ >> 18; o_[k_++] = 0x80 | (c_ >> 12 & 63); o_[k_++] = 0x80 | (c_ >> 6 & 63); o_[k_++] = 0x80 | (c_ & 63); } \
+  l_++; if (i_ == n_) ok_ = 1; } \
+  if (o_ && ok_) { r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, lean_mk_string_unchecked(o_, k_, l_)); } free(o_); } r_; })"]
+private opaque decWidePrim (b : @& ByteArray) (be wide : Bool) (i : USize) : Option String
 /-- The text of UTF-16 or UTF-32 bytes from `i`, if they have no error. -/
-partial def decWide (b : @& ByteArray) (be wide : Bool) (i : Nat) (out : String) : Option String :=
-  if i == b.size then some out else
-  let u (i : Nat) : UInt32 :=
-    let x := (b.get! i).toUInt32; let y := (b.get! (i + 1)).toUInt32
-    if be then (x <<< 8) ||| y else (y <<< 8) ||| x
-  if wide then
-    if i + 4 > b.size then none else
-    let n := if be then (u i <<< 16) ||| u (i + 2) else (u (i + 2) <<< 16) ||| u i
-    if n > 0x10FFFF || (0xD800 ≤ n && n < 0xE000) then none else decWide b be wide (i + 4) (out.push (Char.ofNat n.toNat))
-  else
-    if i + 2 > b.size then none else
-    let n := u i
-    if n < 0xD800 || n > 0xDFFF then decWide b be wide (i + 2) (out.push (Char.ofNat n.toNat))
-    else if n ≥ 0xDC00 || i + 4 > b.size then none else
-    let m := u (i + 2)
-    if m < 0xDC00 || m > 0xDFFF then none
-    else decWide b be wide (i + 4) (out.push (Char.ofNat ((0x10000 : UInt32) + ((n - 0xD800) <<< 10) + (m - 0xDC00)).toNat))
+@[noinline] private def decWideAt (b : @& ByteArray) (be wide : Bool) (i : USize) : Option String := decWidePrim b be wide i
+def decWide (b : ByteArray) (be wide : Bool) (i : Nat) : Option String := if i ≤ b.size then decWideAt b be wide i.toUSize else none
 
 /-- Byte order: -1 little, 1 big, 0 native with a mark. -/
 def encUtf16 (s errors : String) (order : Int) (name : String) : M ByteArray :=
   let be := order > 0
-  if !(s.any isSurr) then pure (encWide s be false 0 (if order == 0 then ⟨#[0xFF, 0xFE]⟩ else .empty)) else
+  if !(s.any isSurr) then pure (encWide s be false (order == 0)) else
   encodeWith s name errors "surrogates not allowed" (fun c =>
     if isSurr c then none else
     let n := c.toNat
     if n < 0x10000 then some (unit16 be n) else some (unit16 be (0xD800 + (n - 0x10000) / 1024) ++ unit16 be (0xDC00 + (n - 0x10000) % 1024)))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE]⟩ else .empty) (unit := 2)
 def encUtf32 (s errors : String) (order : Int) (name : String) : M ByteArray :=
-  if !(s.any isSurr) then pure (encWide s (order > 0) true 0 (if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty)) else
+  if !(s.any isSurr) then pure (encWide s (order > 0) true (order == 0)) else
   encodeWith s name errors "surrogates not allowed" (fun c => if isSurr c then none else some (unit32 (order > 0) c.toNat))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty) (unit := 4)
 
@@ -331,7 +328,7 @@ def stepUtf8 (b : ByteArray) (i : Nat) : DStep :=
   else .bad (k + 1) "invalid continuation byte"
 
 def decUtf8 (b : ByteArray) (errors : String) (final : Bool := true) : M (String × Nat) := do
-  if let some s := String.fromUTF8? b then
+  if let some s := utf8? b then
     -- private characters standing for surrogates cannot be told apart; they are not expected in input
     return (s, b.size)
   -- the longest valid beginning is taken at once
@@ -339,7 +336,7 @@ def decUtf8 (b : ByteArray) (errors : String) (final : Bool := true) : M (String
 
 def latin1' (b : ByteArray) : String := b.data.foldl (fun s x => s.push (Char.ofNat x.toNat)) ""
 def decAscii (b : ByteArray) (errors : String) : M String := do
-  if b.data.all (· < 128) then return (String.fromUTF8? b).getD ""
+  if b.data.all (· < 128) then return (utf8? b).getD ""
   return (← decodeWith b "ascii" errors true fun b i =>
     if (b.get! i) < 128 then .ok 1 (String.singleton (Char.ofNat (b.get! i).toNat)) else .bad 1 "ordinal not in range(128)").1
 
@@ -349,7 +346,7 @@ def decUtf16 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M 
       if b.get! 0 == 0xFF && b.get! 1 == 0xFE then (-1, 2) else if b.get! 0 == 0xFE && b.get! 1 == 0xFF then (1, 2) else ((0 : Int), 0)
     else (order, 0)
   let be := order > 0
-  if let some s := decWide b be false start "" then return (s, b.size, order)
+  if let some s := decWide b be false start then return (s, b.size, order)
   let name := if be then "utf-16-be" else "utf-16-le"
   let u (b : ByteArray) (i : Nat) := let x := (b.get! i).toNat; let y := (b.get! (i + 1)).toNat; if be then x * 256 + y else y * 256 + x
   let (s, n) ← decodeWith b name errors final (start := start) fun b i =>
@@ -367,7 +364,7 @@ def decUtf32 (b : ByteArray) (errors : String) (order : Int) (final : Bool) : M 
       if b.extract 0 4 == ⟨#[0xFF, 0xFE, 0, 0]⟩ then (-1, 4) else if b.extract 0 4 == ⟨#[0, 0, 0xFE, 0xFF]⟩ then (1, 4) else ((0 : Int), 0)
     else (order, 0)
   let be := order > 0
-  if let some s := decWide b be true start "" then return (s, b.size, order)
+  if let some s := decWide b be true start then return (s, b.size, order)
   let name := if be then "utf-32-be" else "utf-32-le"
   let (s, n) ← decodeWith b name errors final (start := start) fun b i =>
     if i + 3 ≥ b.size then .short (b.size - i) "truncated data" else

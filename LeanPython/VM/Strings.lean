@@ -262,12 +262,15 @@ def lo (x : UInt8) : UInt8 := if isUp x then x + 32 else x
 def titleB (b : ByteArray) : ByteArray :=
   (b.data.foldl (fun (o, prev) x => if isUp x || isLo x then (o.push (if prev then lo x else up x), true) else (o.push x, false)) (ByteArray.emptyWithCapacity b.size, false)).1
 
-def bytesOf (v : Value) : M ByteArray := do return ← (← needBuf v).bytes
+def bytesOf (v : Value) : M ByteArray := do
+  match ← bufOf? v 0 with
+  | some m => m.bytes
+  | none => typeError s!"a bytes-like object is required, not '{← typeName v}'"
 /-- What to look for: an integer or bytes. -/
 def needle (v : Value) : M ByteArray := do
   match v.prim with
   | .int _ | .bool _ => return ⟨#[← byteOf v]⟩
-  | _ => match ← bufOf? v with
+  | _ => match ← bufOf? v 0 with
     | some m => m.bytes
     | none => match ← index? v with
       | some _ => return ⟨#[← byteOf v]⟩
@@ -335,7 +338,7 @@ def initBytes : BaseIO Unit := do
         | .tuple ps =>
           for p in ps do if test (← bytesOf p) then return .bool true
           return .bool false
-        | _ => match ← bufOf? a[0]! with
+        | _ => match ← bufOf? a[0]! 0 with
           | some p => return .bool (test (← p.bytes))
           | none => typeError s!"{n} first arg must be bytes or a tuple of bytes, not {← typeName a[0]!}"
     let list (xs : Array ByteArray) : M Value := do mkList (← xs.mapM fun b => wrap b)
@@ -380,8 +383,8 @@ def initBytes : BaseIO Unit := do
       let mut out := ByteArray.empty
       for h : i in [0:xs.size] do
         if i > 0 && s.size > 0 then out := out ++ s
-        match ← bufOf? xs[i] with
-        | some b => out := out ++ (← b.bytes)
+        match ← bytesPlain? xs[i] with
+        | some b => out := out ++ b
         | none => typeError s!"sequence item {i}: expected a bytes-like object, {← typeName xs[i]} found"
       if hold.any (·.released) then return .none
       wrap out
@@ -451,7 +454,9 @@ def initBytes : BaseIO Unit := do
     return .none
   m "extend" "iterable_of_ints, /" fun v r a => do
     let xs ← match ← bufOf? a[0]! with
-      | some b => b.bytes
+      | some b =>
+        if !b.cContig then typeError s!"can't set bytearray slice from {← typeName a[0]!}"
+        b.bytes
       | none => do
         if !(← iterable a[0]!) then typeError s!"can't extend bytearray with {← typeName a[0]!}"
         if a[0]!.prim matches .str _ then typeError s!"expected iterable of integers; got: '{← typeName a[0]!}'"

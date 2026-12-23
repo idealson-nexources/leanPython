@@ -1,5 +1,6 @@
 /- Abstract syntax, shaped like Python's `ast` module. -/
 import LeanPython.AST.Types
+import LeanPython.VM.Fast
 set_option autoImplicit false
 
 namespace LeanPython.VM.Syn
