@@ -127,7 +127,7 @@ def typeSizes : Std.HashMap String (Nat × Nat) := .ofList [
   ("cell", 24, 0), ("generator", 144, 8), ("coroutine", 144, 8), ("async_generator", 144, 8), ("method", 48, 0), ("builtin_function_or_method", 56, 0),
   ("wrapper_descriptor", 56, 0), ("method-wrapper", 32, 0), ("method_descriptor", 56, 0), ("classmethod_descriptor", 56, 0), ("module", 56, 0),
   ("traceback", 40, 0), ("frame", 120, 8), ("getset_descriptor", 48, 0), ("member_descriptor", 48, 0), ("GenericAlias", 64, 0), ("UnionType", 32, 0),
-  ("OrderedDict", 112, 0), ("Element", 56, 0), ("_deque_iterator", 56, 0), ("_deque_reverse_iterator", 56, 0), ("Random", 2520, 0), ("ReferenceType", 64, 0), ("CallableProxyType", 64, 0), ("ProxyType", 64, 0), ("date", 32, 0), ("datetime", 48, 0),
+  ("OrderedDict", 112, 0), ("EncodingMap", 64, 0), ("Element", 56, 0), ("_deque_iterator", 56, 0), ("_deque_reverse_iterator", 56, 0), ("Random", 2520, 0), ("ReferenceType", 64, 0), ("CallableProxyType", 64, 0), ("ProxyType", 64, 0), ("date", 32, 0), ("datetime", 48, 0),
   ("time", 40, 0), ("timedelta", 40, 0), ("timezone", 32, 0), ("Decimal", 104, 0), ("Context", 96, 0), ("list_iterator", 32, 0),
   ("tuple_iterator", 32, 0), ("str_ascii_iterator", 32, 0), ("dict_keyiterator", 56, 0), ("dict_itemiterator", 56, 0), ("dict_valueiterator", 56, 0),
   ("set_iterator", 48, 0), ("bytes_iterator", 32, 0), ("range_iterator", 40, 0), ("longrange_iterator", 40, 0), ("dict_keys", 24, 0),
@@ -353,6 +353,21 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
   modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de })
   for s in ← subclassesOf r do if let .cls sr := s then remro sr old
 
+/-- Where instances keep their `__dict__` or their weak references: in front of them if this is less than 0, unless a class written in C, whose
+place its subclasses keep, says otherwise. -/
+def offsetIn (name : String) (has : ClassData → Bool) (front : Int) (c : Value) : M Int := do
+  if let some (.int x) ← (← nativeAttr.get) name c then return x
+  let .cls r := c | return 0
+  let cd ← rdCls r
+  if !has cd then return 0
+  if !cd.builtin then
+    for b in cd.mro do
+      if let .cls q := b then if (← rdCls q).builtin then
+        if let some (.int x) ← (← nativeAttr.get) name b then if x > 0 then return x
+  return front
+def dictOffset : Value → M Int := offsetIn "__dictoffset__" (·.hasDict) (-1)
+def weakOffset : Value → M Int := offsetIn "__weakrefoffset__" (·.hasWeak) (-32)
+
 def initType : BaseIO Unit := do
   for t in [noneT, ellipsisT, notImplT, funcT, biT, mdescT, wdescT, cdescT, mwrapT, getsetT, memberT, mproxyT, cellT, methT, genT, coroT, agenT, keysT, valuesT,
       itemsT, tracebackT, frameT, codeT, mviewT] do if let .cls r := t then modCls r ({ · with final := true })
@@ -551,12 +566,8 @@ def initType : BaseIO Unit := do
   regGet typeT "__itemsize__" (fun v => do
     if let some x ← (← nativeAttr.get) "__itemsize__" v then return x
     return .int (← sizesOf v).2) none true
-  regGet typeT "__dictoffset__" (fun v => do
-    if let some x ← (← nativeAttr.get) "__dictoffset__" v then return x
-    let cd ← rdCls (← cr v); return .int (if cd.hasDict then -1 else 0)) none true
-  regGet typeT "__weakrefoffset__" (fun v => do
-    if let some x ← (← nativeAttr.get) "__weakrefoffset__" v then return x
-    let cd ← rdCls (← cr v); return .int (if cd.hasWeak then -32 else 0)) none true
+  regGet typeT "__dictoffset__" (fun v => return .int (← dictOffset v)) none true
+  regGet typeT "__weakrefoffset__" (fun v => return .int (← weakOffset v)) none true
   -- descriptors given to classes whose instances have a dict or can be weakly referenced
   let instDict (v : Value) : M Value := do
     if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)

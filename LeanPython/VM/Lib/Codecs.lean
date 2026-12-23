@@ -58,8 +58,36 @@ def checkNames (enc errors : String) : M Unit := do
   if !["utf-8", "utf8", "ascii"].contains enc then discard <| lookupCodec enc
   if !["strict", "ignore", "replace", "surrogateescape", "surrogatepass"].contains errors then discard <| lookupHandler errors
 
+/-- Class of what `charmap_build` returns when the table allows it. -/
+initialize encMapT : Value ← do
+  let t ← mkCls "builtins" "EncodingMap" (final := true)
+  if let .cls r := t then modCls r ({ · with noNew := true })
+  return t
+/-- What an `EncodingMap` holds: the byte for each character, and the size that its three tables have in CPython. -/
+structure EncMap where
+  bytes : Std.HashMap Nat Nat
+  size : Nat
+instance : Inhabited EncMap := ⟨{}, 0⟩
+
+/-- `PyUnicode_BuildEncodingMap`: a dict if the first character is not a null one, or if one is out of the first plane. -/
+def charmapBuild (s : String) : M Value := do
+  let cs := (s.toList.take 256).map fun c => ordC c
+  if cs.isEmpty then typeError "bad argument type for built-in operation"
+  if cs.head! != 0 || cs.tail.any fun c => c == 0 || c > 0xFFFF then
+    let r ← mkU Dict.empty
+    for (c, i) in cs.zipIdx do dictSetR r (.int c) (.int i)
+    return .dict r
+  let used := (cs.zipIdx.drop 1).filter (·.1 != 0xFFFE)
+  let parts (bits : Nat) : Nat := (used.foldl (init := ({} : Std.HashSet Nat)) fun t (c, _) => t.insert (c >>> bits)).size
+  let m : EncMap := { bytes := used.foldl (init := ({} : Std.HashMap Nat Nat).insert 0 0) fun t (c, i) => t.insert c i, size := 63 + 16 * parts 11 + 128 * parts 7 }
+  mkObj encMapT (.opq (← mkU m))
+
 def charmapEnc (s errors : String) (map : Value) : M Value := do
+  let fast ← match map with
+    | .obj c _ (.opq u) => if c.is encMapT then pure (some (← (u.ref EncMap).get).bytes) else pure none
+    | _ => pure none
   let one (c : Char) : M (Option ByteArray) := do
+    if let some t := fast then return t[ordC c]?.map fun n => ⟨#[n.toUInt8]⟩
     let r ← try getitem map (.int (ordC c))
       catch e => if ← isExc e "LookupError" then return none else throw e
     match r.prim with
@@ -105,6 +133,9 @@ partial def charmapDec (b : ByteArray) (errors : String) (map : Value) : M Value
   finish tab
 
 def initCodecs : BaseIO Unit := do
+  regS encMapT "size" "" fun v _ => do
+    let .obj _ _ (.opq u) := v | return .none
+    return .int (← (u.ref EncMap).get).size
   codecHook.set fun enc v name errors => runCodec enc v name errors true
   defMod "_codecs" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_codecs" n sig g
@@ -223,13 +254,7 @@ def initCodecs : BaseIO Unit := do
         charmapDec b (← errs a[1]!) a[2]!,
       ← f "charmap_build" "map, /" fun a => do
         let s ← strArg a[0]! "map"
-        let mut d := Dict.empty
-        for (c, i) in s.toList.zipIdx do
-          if c.toNat != 0xFFFE then
-            let r ← mkU d
-            dictSetR r (.int (ordC c)) (.int i)
-            d ← rdDict r
-        return .dict (← mkU d),
+        charmapBuild s,
       ← f "readbuffer_encode" "data, errors=, /" fun a => do let b ← bytes a[0]!; return .tuple #[.bytes b, .int b.size]]
 
 -- ============================================================

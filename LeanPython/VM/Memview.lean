@@ -310,6 +310,7 @@ def initMemview : BaseIO Unit := do
           if m.shape.size != 1 && xs.size != 1 then typeError "memoryview: cast must be 1D -> ND or ND -> 1D"
           some <$> xs.mapM fun x => do
             let .int n := x.prim | typeError "memoryview.cast(): elements of shape must be integers"
+            if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" "Python int too large to convert to C ssize_t"
             if n ≤ 0 then valueError "memoryview.cast(): elements of shape must be integers > 0"
             return n.toNat
         | _ => typeError "shape must be a list or a tuple"
@@ -318,6 +319,7 @@ def initMemview : BaseIO Unit := do
     if !bytesLike (viewChar f) && !bytesLike (viewChar m.format) then typeError "memoryview: cannot cast between two non-byte formats"
     if m.nbytes % n != 0 then typeError "memoryview: length is not a multiple of itemsize"
     let shape := dims.getD #[m.nbytes / n]
+    if shape.foldl (· * ·) n > 0x7FFFFFFFFFFFFFFF then valueError "memoryview.cast(): product(shape) > SSIZE_MAX"
     if shape.foldl (· * ·) n != m.nbytes then typeError "memoryview: product(shape) * itemsize != buffer size"
     viewNew { m with format := f, item := n, shape, strides := stridesOf shape n }
   let g (n : String) (f : MView → Value) : BaseIO Unit := regGet mviewT n fun v => return f (← self v)

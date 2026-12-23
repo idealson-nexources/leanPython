@@ -1032,10 +1032,26 @@ def weakList (key : USize) (own := false) : BaseIO (Array U) := do
 
 /-- Whether cycles are looked for without being asked. -/
 initialize gcEnabled : Cell Bool ← mkCell true
-/-- Collections made, cells freed by them. -/
-initialize gcStats : Cell (Nat × Nat) ← mkCell (0, 0)
-/-- Told of the start and of the stop of a collection, with its generation and what it freed (`gc.callbacks`). -/
-initialize gcTell : Cell (Bool → Nat → Nat → BaseIO Unit) ← mkCell fun _ _ _ => pure ()
+/-- Collections made, objects freed by them, objects left to `gc.garbage`. -/
+initialize gcStats : Cell (Nat × Nat × Nat) ← mkCell (0, 0, 0)
+/-- Told of the start and of the stop of a collection, with its generation, what it freed and what it left (`gc.callbacks`). -/
+initialize gcTell : Cell (Bool → Nat → Nat → Nat → BaseIO Unit) ← mkCell fun _ _ _ _ => pure ()
+/-- Classes that C code gave a `tp_del`, the finalizer from before PEP 442: cycles with an instance of theirs are not freed, and `gc.garbage`
+shows the instances. `legacyKeep` is given all the garbage: it puts them there, and tells how many objects this keeps. -/
+initialize legacyClasses : Cell (Array USize) ← mkCell #[]
+initialize legacyKeep : Cell (Array Value → BaseIO Nat) ← mkCell fun _ => return 0
+def isLegacy (v : Value) : BaseIO Bool := do
+  let old ← legacyClasses.get
+  if old.isEmpty then return false
+  match v with
+  | .obj (.cls c) _ _ => return (← rdCls c).mro.any fun b => match b with | .cls b => old.contains b.raw | _ => false
+  | _ => return false
+/-- Calls the `tp_del` of an object that ends. -/
+initialize legacyEnd : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure ()
+/-- Cells and arrays that lived through a collection of the youngest objects alone, as far as `gc.get_objects` can tell. -/
+initialize middleAged : Cell (Std.HashSet USize) ← mkCell {}
+/-- At the end of the program: says what is left in `gc.garbage`. -/
+initialize gcEnd : Cell (M Unit) ← mkCell (pure ())
 /-- Is somebody listening? -/
 initialize gcHeard : Cell (BaseIO Bool) ← mkCell (return false)
 /-- Objects created between two collections, when the program chose it; `gcNever` if it wants none. -/
@@ -1077,41 +1093,133 @@ initialize owed : Cell Bool ← mkCell false
 /-- Have the running thread call `attendHook` before its next statement. -/
 def alert : BaseIO Unit := do owed.set true; attention.set true
 
-/-- The values among what was found to be garbage, when they were asked for (`Gc.shown`). -/
-partial def saved (f : Gc.Found) : BaseIO (Array Value) := do
-  if f.boxes.isEmpty then return #[]
+/-- What values look like in memory: heads (`Gc.headOf`) of the value for each kind of object that CPython's collector follows, and of what some of
+their cells hold. -/
+structure Heads where
+  list : USize
+  dict : USize
+  set : USize
+  fset : USize
+  obj : USize
+  cls : USize
+  tuple : USize
+  func : USize
+  module : USize
+  /-- Closure cells, generators, iterators. -/
+  others : Array USize
+  /-- What an instance whose class has a finalizer holds in the place of its builtin value (`Value.owned`). -/
+  owned : USize
+  dictIn : USize
+  setIn : USize
+  clsIn : USize
+  /-- 0 if no function was at hand. -/
+  funcIn : USize
+instance : Inhabited Heads := ⟨⟨0, 0, 0, 0, 0, 0, 0, 0, 0, #[], 0, 0, 0, 0, 0⟩⟩
+initialize someFunc : Cell Value ← mkCell .none
+/-- `someFunc`, looked for in the modules the first time. -/
+def aFunc : BaseIO Value := do
+  if (← someFunc.get) matches .none then
+    for (_, m) in (← rdDict sysModules).items do
+      if let .module d := m then
+        if let some (_, v) := (← rdDict d).items.find? fun (_, v) => v matches .func _ then someFunc.set v; break
+  someFunc.get
+def Heads.make : BaseIO Heads := do
   let u ← mkU Dict.empty
-  let like (v : Value) : BaseIO USize := Gc.headLike v
-  let dictHead ← Gc.headOf (← Gc.contentOf u.raw)
   let s ← mkU PSet.empty
-  let setHead ← Gc.headOf (← Gc.contentOf s.raw)
-  let clsHead ← if let .cls r := typeT then Gc.headOf (← Gc.contentOf r.raw) else pure 0
-  let (hl, hd, hs, hf, ho, hc) := (← like (.list u), ← like (.dict u), ← like (.set s), ← like (.fset u), ← like (.obj .none u .none), ← like (.cls u))
+  let like (v : Value) : BaseIO USize := Gc.headLike v
+  let inside (r : U) : BaseIO USize := do Gc.headOf (← Gc.contentOf r.raw)
+  return {
+    list := ← like (.list u), dict := ← like (.dict u), set := ← like (.set s), fset := ← like (.fset u), obj := ← like (.obj .none u .none)
+    cls := ← like (.cls u), tuple := ← like (.tuple #[]), func := ← like (.func u), module := ← like (.module u)
+    others := #[← like (.cell u), ← like (.gen 0 u), ← like (.iter "" u)]
+    owned := ← do let g ← mkOwner u; let h ← like (.owned g .none); disarm g; pure h
+    dictIn := ← inside u, setIn := ← inside s
+    clsIn := ← if let .cls r := typeT then inside r else pure 0
+    funcIn := ← if let .func r := ← aFunc then inside r else pure 0 }
+def Heads.all (h : Heads) : Array USize := #[h.list, h.dict, h.set, h.fset, h.obj, h.cls, h.tuple, h.func, h.module] ++ h.others
+
+/-- Is there, at `a`, a value that the collector of CPython would follow, for all that can be told without its type? Other objects may look like
+values: what they hold tells. 0 no, 1 yes, 2 something of `others`, which was not looked into. -/
+partial def Heads.kind (hs : Heads) (a : USize) : BaseIO Nat := do
+  let h ← Gc.headOf a
+  if h == hs.tuple then
+    let c ← Gc.fieldAt a 0
+    if c &&& 1 != 0 then return 0
+    if (← Gc.headOf c) >>> 24 != 246 then return 0
+    for i in [0:(← Gc.fieldAt c 0).toNat] do
+      let e ← Gc.fieldAt c (2 + i.toUSize)
+      if e &&& 1 == 0 then if (← hs.kind e) != 0 then return 1
+    return 0
+  -- an item of a tuple may be anything, whose first word need not be an address
+  if !(h == hs.obj || h == hs.list || h == hs.dict || h == hs.set || h == hs.fset || h == hs.func || h == hs.cls || h == hs.module || hs.others.contains h) then return 0
+  let x ← if h == hs.obj then Gc.fieldAt a 1 else if h == hs.others[2]! then Gc.fieldAt a 1 else if h == hs.others[1]! then Gc.fieldAt a 1 else Gc.fieldAt a 0
+  let c ← Gc.contentOf x
+  if c == 0 then return 0
+  if hs.others.contains h then return 2
+  let k ← Gc.headOf c
+  let ok ← if h == hs.list then pure (k >>> 24 == 246)
+    else if h == hs.dict || h == hs.module then pure (k == hs.dictIn)
+    else if h == hs.set || h == hs.fset then pure (k == hs.setIn)
+    else if h == hs.func then pure (k == hs.funcIn)
+    else if h == hs.cls then pure (k == hs.clsIn)
+    else if h == hs.obj && k == hs.dictIn then do
+      let t ← Gc.fieldAt a 0
+      if t &&& 1 != 0 then pure false else
+      if (← Gc.headOf t) != hs.cls then pure false else
+      let d ← Gc.contentOf (← Gc.fieldAt t 0)
+      if d == 0 then pure false else pure ((← Gc.headOf d) == hs.clsIn)
+    else pure false
+  return if ok then 1 else 0
+
+/-- The values among what was found to be garbage, when they were asked for (`Gc.shown`), and how many other objects of Python there are. -/
+def saved (f : Gc.Found) : BaseIO (Array Value × Nat) := do
+  if f.boxes.isEmpty then return (#[], 0)
+  let hs ← Heads.make
   let mut out := #[]
+  let mut more := 0
   let mut seen : Std.HashSet USize := {}
-  for a in f.boxes do
-    let h ← Gc.headOf a
-    let x ← Gc.fieldAt a (if h == ho then 1 else 0)
-    let c ← Gc.contentOf x
-    if c == 0 || seen.contains x then continue
-    let k ← Gc.headOf c
-    -- other objects may look like values: what they hold tells
-    let ok ← if h == hl then pure (k >>> 24 == 246)
-      else if h == hd then pure (k == dictHead)
-      else if h == hs || h == hf then pure (k == setHead)
-      else if h == ho && k == dictHead then do
-        let t ← Gc.fieldAt a 0
-        if t &&& 1 != 0 then pure false else
-        if (← Gc.headOf t) != hc then pure false else
-        let d ← Gc.contentOf (← Gc.fieldAt t 0)
-        if d == 0 then pure false else pure ((← Gc.headOf d) == clsHead)
-      else pure false
-    if ok then
+  -- the owner of an instance has a value for the same instance that does not hold the owner: the other one comes first
+  let whole (a : USize) : BaseIO Bool := do
+    if (← Gc.headOf a) != hs.obj then return false
+    let p ← Gc.fieldAt a 2
+    if p &&& 1 != 0 then return false
+    return (← Gc.headOf p) == hs.owned
+  for first in [true, false] do
+    for a in f.boxes do
+      if (← whole a) != first then continue
+      let k ← hs.kind a
+      if k == 0 then continue
+      let x ← Gc.homeAt a
+      if seen.contains x then continue
       seen := seen.insert x
-      out := out.push (← Gc.valueAt a)
-  return out
+      if k == 1 then out := out.push (← Gc.valueAt a) else more := more + 1
+  return (out, more)
+/-- Would the collector of CPython follow this object? Set by the module `gc`. -/
+initialize followHook : Cell (Value → BaseIO Bool) ← mkCell fun _ => return true
+/-- Is something kept because of `legacyClasses`? By itself, so that no value is held when it returns. -/
+@[noinline] def legacyLeft (f : Gc.Found) : BaseIO Nat := do
+  if (← legacyClasses.get).isEmpty then return 0
+  (← legacyKeep.get) (← saved f).1
 /-- What `gc.set_debug` asked for, and what is done with the garbage then; true: it is kept. -/
-initialize showGarbage : Cell (Array Value → BaseIO Bool) ← mkCell fun _ => return false
+initialize showGarbage : Cell (Option (Array Value → BaseIO Bool)) ← mkCell none
+/-- Objects that CPython would count among the garbage, objects of C aside, and whether they are kept. -/
+@[noinline] def counted (f : Gc.Found) : BaseIO (Nat × Bool) := do
+  let (vs, more) ← saved f
+  let follow ← followHook.get
+  let mut n := more
+  for v in vs do if ← follow v then
+    n := n + 1
+    match v with
+    -- the tuple of its cells
+    | .func r => if !(← (r.ref FuncData).get).caps.isEmpty then n := n + 1
+    -- its dict, its tuples of bases and of classes to look into, its descriptors
+    | .cls r =>
+      let d ← rdCls r
+      if !d.builtin then
+        n := n + 3
+        for (_, x) in (← rdDict d.ns).items do if (typeOf x).is getsetT || (typeOf x).is memberT then n := n + 1
+    | _ => pure ()
+  return (n, ← match ← showGarbage.get with | some show_ => show_ vs | none => pure false)
 
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
@@ -1120,7 +1228,7 @@ partial def runPending : BaseIO Unit := do
     Gc.due.set false
     if ← gcEnabled.get then
       -- one that is going on sets the count when it ends, except while `gc.callbacks` are told of it
-      if ← collecting.get then Gc.tick (← gcStep.get).toUSize else discard <| collect 2
+      if ← collecting.get then Gc.tick (← gcStep.get).toUSize else discard <| collect 2 false
   -- the end of one may be that of others
   repeat
     let refs ← deadRefs.get
@@ -1164,29 +1272,38 @@ partial def runPending : BaseIO Unit := do
         for w in (← weakTab.get)[g.key]?.getD #[] do (w.ref WeakData).modify ({ · with own := 0 })
       if let some f := ← lookupMro c "__del__" then
         protect (do discard <| call (← bind f v c) #[]) "Exception ignored in: " f
+      if ← isLegacy v then (← legacyEnd.get) v
     | v => protect ((← closeHook.get) v) "Exception ignored in: " v
   for (f, r) in cbs do protect (do discard <| call f #[r]) "Exception ignored in: " f
   curPos.set savedPos
   tbDone.set savedDone
   runPending
 
-/-- Free the objects that only refer to each other; returns the number of cells found. -/
-partial def collect (gen : Nat) : BaseIO Nat := do
+/-- Free the objects that only refer to each other. Returns how many there were, with those that `gc.garbage` got: the number that CPython would give if it
+is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. -/
+partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   if ← collecting.get then return 0
   collecting.set true
-  (← gcTell.get) true gen 0
+  (← gcTell.get) true gen 0 0
+  let exact ← if asked then pure true else if (← showGarbage.get).isSome then pure true else (← gcHeard.get)
+  if exact || !(← legacyClasses.get).isEmpty then Gc.shown.set (← Heads.make).all
+  if gen < 2 then Gc.grownUp.set (some #[])
   let made := (← Gc.made).toNat
   let own ← Gc.ownerClass
   let weak : BaseIO (Array USize) := return (← weakTab.get).fold (fun a _ ws => ws.foldl (fun a w => a.push w.raw) a) #[]
-  let done (n : Nat) : BaseIO Nat := do
-    gcStats.modify fun (k, m) => (k + 1, m + n)
+  let done (n : Nat) (left : Nat := 0) : BaseIO Nat := do
+    Gc.shown.set #[]
+    let new := (← Gc.grownUp.get).getD #[]
+    Gc.grownUp.set none
+    if gen == 0 then middleAged.modify (·.insertMany new) else middleAged.set {}
+    gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     Gc.anchor own sysD
     let step ← pace made n
     gcStep.set step
     Gc.tick step.toUSize
-    (← gcTell.get) false gen n
+    (← gcTell.get) false gen n left
     collecting.set false
-    return n
+    return n + left
   let mut refs := #[]
   for (_, ws) in ← weakTab.get do
     if let some w := ws[0]? then
@@ -1208,8 +1325,14 @@ partial def collect (gen : Nat) : BaseIO Nat := do
     if f.weak.isEmpty then return gone
     for (k, ws) in ← weakTab.get do for w in ws do if f.isDead w.raw then gone := gone.push (k, w)
     return gone
+  let left ← legacyLeft f
+  let f ← if left == 0 then pure f else do
+    -- `gc.garbage` holds them now
+    f.release
+    let some f ← Gc.search own false (← weak) refs | return ← done 0 left
+    pure f
   let n := f.garbage - (← stale f).size + f.natives.size
-  if n == 0 then f.release; return ← done 0
+  if n == 0 then f.release; return ← done 0 left
   let owned ← f.owned
   let natives := f.natives
   let eachC (ps : Array USize) (act : Gc.CWorld → USize → BaseIO Unit) : BaseIO Unit := do
@@ -1242,7 +1365,9 @@ partial def collect (gen : Nat) : BaseIO Nat := do
       f.natives.filter (!known.contains ·)
     eachC more (·.hold)
     eachC f.mirrors (·.hold)
-    if !(← (← showGarbage.get) (← saved f)) then
+    let (k, kept) ← if exact then counted f else pure (n, false)
+    if exact then n := k + f.natives.size
+    if !kept then
       f.clear do eachC f.natives (·.clear)
     eachC f.mirrors (·.unlink)
     eachC f.mirrors (·.release)
@@ -1252,7 +1377,7 @@ partial def collect (gen : Nat) : BaseIO Nat := do
     f.release
   else eachC natives (·.release)
   runPending
-  done n
+  done n left
 end
 @[inline] def pending : BaseIO Unit := do
   if ← attention.get then runPending

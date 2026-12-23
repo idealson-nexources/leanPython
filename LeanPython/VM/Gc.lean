@@ -50,6 +50,10 @@ namespace LeanPython.VM.Gc
 private def anchorBit : USize := 0x8000000000000
 private def writtenBit : USize := 0x10000000000000
 private def anchorBits : USize := anchorBit ||| writtenBit
+/-- A cell or an array that lived through a collection (64 in `m_other`; the runtime uses 128 for arrays): what `gc.get_objects(generation=0)` leaves out. -/
+private def oldBit : USize := 0x40000000000000
+/-- When it is set, the search notes the cells and arrays for which it is the first. -/
+initialize grownUp : Cell (Option (Array USize)) ← mkCell none
 
 /-- Words in big blocks (arrays, texts) met by the last search. -/
 initialize bigWords : Cell USize ← mkCell 0
@@ -146,6 +150,16 @@ def contentOf (a : USize) : BaseIO USize := do
   let c ← rd (a + 8)
   return if c &&& 1 != 0 then 0 else c
 def fieldAt (a i : USize) : BaseIO USize := rd (a + 8 + 8 * i)
+/-- Address of the cell or of the array that makes the identity of the value at this address, 0 if there is none among its first two fields. -/
+def homeAt (a : USize) : BaseIO USize := do
+  let h ← rd a
+  if h >>> 56 > 244 then return 0
+  for i in [0:min 2 ((h >>> 48) &&& 0xFF).toNat] do
+    let x ← fieldAt a i.toUSize
+    if x &&& 1 == 0 && x != 0 then
+      let t := (← rd x) >>> 56
+      if t == 253 || t == 246 then return x
+  return 0
 /-- The value at an address known to be that of one. -/
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"] opaque valueAt (a : USize) : BaseIO Value
 initialize cWorld : Cell (Option CWorld) ← mkCell none
@@ -413,6 +427,13 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   keepAlive v
   return h
 
+/-- `homeAt` of a value. -/
+@[noinline] def homeOf (v : Value) : BaseIO USize := do
+  let a ← addrOfValue v
+  let h ← if a &&& 1 != 0 then pure 0 else homeAt a
+  keepAlive v
+  return h
+
 /-- Anchor all that `root` leads to, after a search that was about many cells. Not anchored: the slots of frames and what closures hold, which are not
 written by `Cell.set`; and so what only they lead to. An array is one of these unless a value that is a list refers to it. -/
 @[noinline] partial def anchor (own : USize) (root : U) : BaseIO Unit := do
@@ -447,7 +468,7 @@ written by `Cell.set`; and so what only they lead to. An array is one of these u
         if (if tag == 246 then by_ == listHead else tag ≤ 245 && by_ != cellHead) then
           let n ← count.get
           if n < room then
-            wr c (h ||| anchorBit)
+            wr c (h ||| anchorBit ||| oldBit)
             wr (t + 16 * n) c
             wr (t + 16 * n + 8) i
             count.set (n + 1)
@@ -598,14 +619,25 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
       else pack (i + 1) n
     else return n
   let n ← if allAlive then pure 0 else pack 0 0
+  if let some was := ← grownUp.get then
+    let mut now := was
+    for i in [0:num.toNat] do
+      let o ← rd (objs + 8 * i.toUSize)
+      let h ← rd o
+      if h &&& (aliveBit ||| oldBit) == aliveBit && (h >>> 56 == 253 || h >>> 56 == 246) then now := now.push o
+    grownUp.set (some now)
   let rec clean (i : USize) : BaseIO Unit := do
     if i < num then
       let o ← rd (objs + 8 * i)
-      wr o ((← rd o) &&& ~~~(metBit ||| aliveBit))
+      let h ← rd o
+      wr o ((h &&& ~~~(metBit ||| aliveBit)) ||| (if h >>> 56 == 253 || h >>> 56 == 246 then oldBit else 0))
       clean (i + 1)
   clean 0
   freePrim objs
   return some { cells, contents, numCells := n, owners, boxes, weak := gone, natives, mirrors }
+
+/-- Did the cell or array at this address live through a collection? -/
+@[noinline] def isOld (a : USize) : BaseIO Bool := return (← rd a) &&& oldBit != 0
 
 /-- Is a cell given as `weak` or `refs` garbage? -/
 def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a

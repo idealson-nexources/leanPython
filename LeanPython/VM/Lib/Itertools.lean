@@ -201,7 +201,7 @@ def initItertools : BaseIO Unit := do
     st.set #[s[0]!, s[1]!, ints ix, ints cy, .bool false]
 
   -- the indices stand in memory of their own
-  for (k, base) in [("combinations", 72), ("combinations_with_replacement", 72), ("permutations", 80), ("product", 56)] do
+  for (k, base) in [("combinations", 56), ("combinations_with_replacement", 56), ("permutations", 64), ("product", 48)] do
     regS (iterT k) "__sizeof__" "" fun v _ => do
       let s ← (← itState v).get
       let p := (arr s[0]!).size

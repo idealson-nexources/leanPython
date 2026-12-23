@@ -139,11 +139,12 @@ def finish : M Bool := do
     sweep
     pending
     -- finalizers of the cycles that nothing reaches any more
-    let heard ← if ← gcEnabled.get then (← gcHeard.get) else do gcTell.set fun _ _ _ => pure (); pure false
-    if heard || (← anyDel.get) then
+    let heard ← if ← gcEnabled.get then (← gcHeard.get) else do gcTell.set fun _ _ _ _ => pure (); pure false
+    if heard || (← anyDel.get) || !(← legacyClasses.get).isEmpty then
       -- nothing is to be anchored for collections that will not come (`Gc.anchor`)
       Gc.base.set (1 <<< 60)
-      discard <| collect 2
+      discard <| collect 2 false
+    (← gcEnd.get)
     for priv in [true, false] do
       for (k, _) in (← rdDict d).items do
         if let .str k := k then

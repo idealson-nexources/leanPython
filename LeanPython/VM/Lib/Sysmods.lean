@@ -27,7 +27,7 @@ initialize abcCounter : Cell Nat ← mkCell 0
 /-- Collections of the first generation asked for since the last one of the second, of the second since the last of the third. -/
 initialize gcSince : Cell (Nat × Nat) ← mkCell (0, 0)
 /-- Collections asked for by generation, and cells they freed. -/
-initialize gcAsked : Cell (Array (Nat × Nat)) ← mkCell (Array.replicate 3 (0, 0))
+initialize gcAsked : Cell (Array (Nat × Nat × Nat)) ← mkCell (Array.replicate 3 (0, 0, 0))
 
 /-- The containers that modules and running frames lead to, and those that only C code may know. -/
 def liveObjects : M (Array Value) := do
@@ -595,6 +595,7 @@ partial def tracked (v : Value) : M Bool := do
   | .dict r => (← rdDict r).items.anyM fun (k, x) => inside k <||> inside x
   | .obj (.cls r) _ p =>
     if let some b ← (← gcClass.get) r then return b
+    if (← rdCls r).builtin then if let some (.int f) ← tryAttr (.cls r) "__flags__" then return f.toNat &&& 0x4000 != 0
     return !(p matches .unbound) || !(Value.cls r).is objectT
   | .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .bytearray _ | .range .. => return false
   | _ => return true
@@ -630,20 +631,48 @@ def initSmall : BaseIO Unit := do
   let thr ← mkCell (Value.tuple #[.int 700, .int 10, .int 10])
   defMod "gc" do
     let cbs ← mkList #[]
+    let garbage ← mkCell (#[] : Array Value)
+    let garbageV := Value.list garbage.ref
     gcHeard.set do match ← (toArr cbs : M _).toBaseIO with | .ok fs => return !fs.isEmpty | _ => return false
-    gcTell.set fun start g n => do
+    followHook.set fun v => do match ← (tracked v).toBaseIO with | .ok b => return b | _ => return false
+    let say (what : String) (v : Value) : BaseIO Unit := do
+      discard <| (do (← IO.getStderr).putStr s!"gc: {what} <{← typeName v} {addrText v}>\n" : IO Unit).toBaseIO
+    legacyKeep.set fun vs => do
+      let bad ← vs.filterM isLegacy
+      if bad.isEmpty then return 0
+      let all : Std.HashSet USize ← vs.foldlM (init := {}) fun s v => return s.insert (← Gc.homeOf v)
+      let left ← (← reachable bad).filterM fun v => do
+        let h ← Gc.homeOf v
+        return h != 0 && all.contains h
+      let flags := (← dbg.get).toNat
+      if flags &&& 4 != 0 then for v in left do say "uncollectable" v
+      garbage.modify (· ++ if flags &&& 32 != 0 then left else bad)
+      return left.size
+    gcEnd.set do
+      let n := (← garbage.get).size
+      let flags := (← dbg.get).toNat
+      if n == 0 || flags &&& 32 != 0 then return
+      let listed := flags &&& 4 != 0
+      let msg := s!"gc: {n} uncollectable objects at shutdown" ++ if listed then "" else "; use gc.set_debug(gc.DEBUG_UNCOLLECTABLE) to list them"
+      try
+        discard <| warnExplicit (excT "ResourceWarning") (.str msg) (.str "gc") 0 (.str "gc") .none .unbound .none
+        if listed then
+          let t ← reprV garbageV
+          discard <| (do (← IO.getStderr).putStr s!"      {t}\n" : IO Unit).toBaseIO
+      catch e => (← unraisableHook.get) e "" .none
+    gcTell.set fun start g n left => do
       if !start then
         -- every collection is a full one, whatever was asked for
         gcSince.modify fun (b, c) => if g == 0 then (b + 1, c) else if g == 1 then (0, c + 1) else (0, 0)
-        gcAsked.modify fun s => s.set! g (let (k, m) := s[g]!; (k + 1, m + n))
+        gcAsked.modify fun s => s.set! g (let (k, m, u) := s[g]!; (k + 1, m + n, u + left))
       let .ok fs ← (toArr cbs : M _).toBaseIO | return
       if fs.isEmpty then return
-      let info ← mkU (Dict.ofStrs [("generation", .int g), ("collected", .int n), ("uncollectable", .int 0)])
+      let info ← mkU (Dict.ofStrs [("generation", .int g), ("collected", .int n), ("uncollectable", .int left)])
       for f in fs do
         if let .error e ← (call f #[.str (if start then "start" else "stop"), .dict info] : M _).toBaseIO then (← unraisableHook.get) e "Exception ignored in: " f
     let f (n sig : String) (g : Array Value → M Value) := fnS "gc" n sig g
     return [("DEBUG_STATS", .int 1), ("DEBUG_COLLECTABLE", .int 2), ("DEBUG_UNCOLLECTABLE", .int 4), ("DEBUG_SAVEALL", .int 32), ("DEBUG_LEAK", .int 38),
-      ("garbage", ← mkList #[]), ("callbacks", cbs),
+      ("garbage", garbageV), ("callbacks", cbs),
       ← f "enable" "" fun _ => do
         gcSwitch true
         return .none, ← f "disable" "" fun _ => do gcSwitch false; return .none,
@@ -657,18 +686,13 @@ def initSmall : BaseIO Unit := do
         return .int n,
       ← f "set_debug" "flags, /" fun a => do
         let n ← cInt a[0]!
-        -- nothing is ever uncollectable, so that `DEBUG_UNCOLLECTABLE` has nothing to show
         if n.toNat &&& 1 != 0 then raise "NotImplementedError" "gc.DEBUG_STATS is not supported"
         dbg.set n
-        let u ← mkU Dict.empty
-        Gc.shown.set (← if n.toNat &&& 34 == 0 then pure #[] else #[Value.list u, .dict u, .set u, .fset u, .obj .none u .none].mapM fun v => Gc.headLike v)
-        showGarbage.set fun vs => do
-          if n.toNat &&& 2 != 0 then for v in vs do
-            let name ← typeName v
-            discard <| (do (← IO.getStderr).putStr s!"gc: collectable <{name} {addrText v}>\n" : IO Unit).toBaseIO
+        showGarbage.set <| if n.toNat &&& 34 == 0 then none else some fun vs => do
+          let vs ← vs.filterM fun v => do match ← (tracked v).toBaseIO with | .ok b => return b | _ => return false
+          if n.toNat &&& 2 != 0 then for v in vs do say "collectable" v
           if n.toNat &&& 32 != 0 then
-            if let .ok g ← (do getattr (← importModule "gc") "garbage" : M Value).toBaseIO then
-              if let .list r := g.prim then (r.ref (Array Value)).modify (· ++ vs)
+            garbage.modify (· ++ vs)
             return true
           return false
         return .none,
@@ -687,11 +711,11 @@ def initSmall : BaseIO Unit := do
         return .tuple #[.int (← Gc.made).toNat, .int b, .int c],
       ← f "get_stats" "" fun _ => do
         -- those not asked for count as full ones
-        let (k, m) ← gcStats.get
+        let (k, m, u) ← gcStats.get
         let s ← gcAsked.get
         mkList (← (Array.range 3).mapM fun i => do
-          let (a, b) := if i == 2 then (k - s[0]!.1 - s[1]!.1, m - s[0]!.2 - s[1]!.2) else s[i]!
-          return .dict (← mkU (Dict.ofStrs [("collections", .int a), ("collected", .int b), ("uncollectable", .int 0)]))),
+          let (a, b, c) := if i == 2 then (k - s[0]!.1 - s[1]!.1, m - s[0]!.2.1 - s[1]!.2.1, u - s[0]!.2.2 - s[1]!.2.2) else s[i]!
+          return .dict (← mkU (Dict.ofStrs [("collections", .int a), ("collected", .int b), ("uncollectable", .int c)]))),
       -- frozen objects are examined all the same: only their number is known
       ← f "freeze" "" fun _ => do
         let ids := (← liveObjects).map idOf
@@ -711,12 +735,16 @@ def initSmall : BaseIO Unit := do
         | _ => return .bool false,
       ← f "get_objects" "generation=" fun a => do
         audit "gc.get_objects" #[if a[0]! matches .unbound | .none then .int (-1) else a[0]!]
-        if !(a[0]! matches .unbound | .none) then
-          let g ← cInt a[0]!
-          if g < 0 then valueError "generation parameter cannot be negative"
-          if g > 2 then valueError "generation parameter must be less than the number of available generations (3)"
-          if g != 2 then return ← mkList #[]
-        mkList ((← liveObjects).map cellV),
+        if a[0]! matches .unbound | .none then return ← mkList ((← liveObjects).map cellV)
+        let g ← cInt a[0]!
+        if g < 0 then valueError "generation parameter cannot be negative"
+        if g > 2 then valueError "generation parameter must be less than the number of available generations (3)"
+        let middle ← middleAged.get
+        mkList ((← (← liveObjects).filterM fun v => do
+          let h ← Gc.homeOf v
+          if h == 0 then return g == 2
+          let old ← Gc.isOld h
+          return g == (if !old then 0 else if middle.contains h then 1 else 2)).map cellV),
       ("get_referrers", ← fnV "get_referrers" fun a _ => do
         audit "gc.get_referrers" #[.tuple a]
         let mut out := #[]

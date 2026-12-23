@@ -244,12 +244,14 @@ def sizeOf (v : Value) : M Value := do
   if n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "Python int too large to convert to C ssize_t"
   if n < 0 then valueError "__sizeof__() should return >= 0"
   -- header of the objects known to the cyclic collector
-  let gc := match v with
-    | .int _ | .float _ | .str _ | .bytes _ | .bytearray _ | .none | .bool _ | .complex .. | .range .. | .ellipsis | .notImpl => 0
-    | _ => 16
+  let gc ← match v with
+    | .int _ | .float _ | .str _ | .bytes _ | .bytearray _ | .none | .bool _ | .complex .. | .range .. | .ellipsis | .notImpl => pure 0
+    | _ => match ← tryAttr (typeOf v) "__flags__" with
+      | some (.int f) => pure (if f.toNat &&& 0x4000 != 0 then 16 else 0)
+      | _ => pure 16
   -- dict and weak references of an instance, in front of it
   let pre ← match v with
-    | .obj (.cls r) _ _ => do let cd ← rdCls r; pure (if !cd.builtin && (cd.hasDict || cd.hasWeak) then 16 else 0)
+    | .obj c@(.cls r) _ _ => do if (← rdCls r).builtin then pure 0 else if (← dictOffset c) < 0 then pure 16 else if (← weakOffset c) < 0 then pure 16 else pure 0
     | _ => pure 0
   return .int (n + gc + pre)
 
@@ -557,7 +559,14 @@ def initSys (path : Array String) : M Unit := do
     ← f "getallocatedblocks" "" fun _ => return .int 0,
     ← f "getunicodeinternedsize" "*, _only_immortal=" fun _ => return .int 0,
     ← f "_clear_type_cache" "" fun _ => return .none,
-    ← f "_debugmallocstats" "" fun _ => return .none,
+    ← f "_debugmallocstats" "" fun _ => do
+      -- there are no lists of free objects, and what CPython says about pymalloc it does not say with another allocator
+      let line (what : String) (size : Nat) : String :=
+        let s := s!"0 free {what}s * {size} bytes each"
+        "".pushn ' ' (48 - s.length) ++ s ++ " =                    0\n"
+      let tuples := (List.range 20).map fun i => line s!"{i + 1}-sized PyTupleObject" (32 + 8 * i)
+      discard <| ((do (← IO.getStderr).putStr (line "PyDictObject" 48 ++ line "PyFloatObject" 24 ++ line "PyListObject" 40 ++ String.join tuples)) : IO Unit).toBaseIO
+      return .none,
     ← f "activate_stack_trampoline" "backend, /" fun _ => valueError "perf trampoline not available",
     ← f "deactivate_stack_trampoline" "" fun _ => return .none,
     ← f "is_stack_trampoline_active" "" fun _ => return .bool false]

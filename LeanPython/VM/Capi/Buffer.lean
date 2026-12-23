@@ -72,7 +72,7 @@ structure Loan where
   via : Option U := none
 instance : Nonempty Loan := ⟨{ view := Classical.choice inferInstance }⟩
 
--- The block that `internal` points to: a free word, the word of the `Loan`, then the format, the shape and the strides.
+-- The block that `internal` points to: the owner, the word of the `Loan`, then the format, the shape and the strides.
 
 def bufferError {α : Type} (m : String) : M α := raise "BufferError" m
 
@@ -116,6 +116,7 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
   let sb := st + n.toUSize * 8
   let fm := sb + n.toUSize * 8
   viewBlocks.modify (·.insert l)
+  poke l owner
   poke (l + 8) (← ownU (← mkU ({ view := m, pin } : Loan)))
   for i in [0:n] do
     poke (sh + i.toUSize * 8) m.shape[i]!.toUSize
@@ -129,8 +130,8 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
   poke32 (v + buf.readonly) (if m.ro then 1 else 0)
   poke32 (v + buf.ndim) (if f &&& 8 == 8 then n.toUInt32 else 1)
   poke (v + buf.format) (if f &&& 4 != 0 then fm else 0)
-  poke (v + buf.shape) (if f &&& 8 == 8 then sh else 0)
-  poke (v + buf.strides) (if f &&& 0x18 == 0x18 then st else 0)
+  poke (v + buf.shape) (if f &&& 8 == 8 && n != 0 then sh else 0)
+  poke (v + buf.strides) (if f &&& 0x18 == 0x18 && n != 0 then st else 0)
   poke (v + buf.suboffsets) (if m.subs.isEmpty then 0 else sb)
   poke (v + buf.internal) l
 /-- Give back what `fillView` took, `obj` apart. -/
@@ -207,10 +208,11 @@ def getBuffer (p v : USize) (flags : UInt32) : M Unit := do
 @[export PyBuffer_Release] def bufferRelease (v : USize) : BaseIO Unit := do
   let p ← peek (v + buf.obj)
   if p != 0 then
-    if (← loanOf v) != 0 then dropLoan v
-    else
-      let f ← bufSlot p 8
-      if f != 0 then discard <| callRaw f p v
+    let f ← bufSlot p 8
+    if f != 0 then discard <| callRaw f p v
+    -- a function of C may have copied a view of an object of ours, whose block stays until that one is released
+    let l ← loanOf v
+    if l != 0 then if (← peek l) == p then dropLoan v
     poke (v + buf.obj) 0
     decRef p
 
@@ -387,6 +389,7 @@ def viewOfC (v : USize) (obj : Value) : M MView := do
   let high := if g.dims.isEmpty then max high g.len else high
   let o ← mkObj viewT (.opq (← mkU v))
   let own ← mkOwner (← mkU o)
+  if g.dims.size > 64 then valueError "memoryview: number of dimensions must not exceed 64"
   if !g.subs.isEmpty then
     return { obj, store := .mem (rawMem g.at_ 0), token := some (← mkU own)
              format := g.fmt, item := g.item, shape := g.dims, strides := g.steps, subs := g.subs, ro := g.ro }

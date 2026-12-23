@@ -109,7 +109,6 @@ def sPackOne (f : SFmt) (it : SItem) (v : Value) : M ByteArray := do
     return Ffi.zeroPad (⟨#[(min b.size 255).toUInt8]⟩ ++ b) it.size
   | 'c' => match v.prim with
     | .bytes b => if b.size == 1 then return b else structErr "char format requires a bytes object of length 1"
-    | .bytearray r => do let b ← (r.ref ByteArray).get; if b.size == 1 then return b else structErr "char format requires a bytes object of length 1"
     | _ => structErr "char format requires a bytes object of length 1"
   | '?' => return ⟨#[if ← truthy v then 1 else 0]⟩
   | 'e' | 'f' | 'd' =>

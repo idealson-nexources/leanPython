@@ -1078,7 +1078,13 @@ partial def fromC (p : USize) : M Value := do
       if x.isNaN then poke (wordAt p) (← ownV v)
       return v
     else read p ty fl
-  else if fl &&& fType != 0 then clsOf p
+  else if fl &&& fType != 0 then
+    let c ← clsOf p
+    if (← peek (p + Off.ty.tp_del)) != 0 then if let .cls r := c then
+      if !(← legacyClasses.get).contains r.raw then if (← flagsOf p) &&& (fMirror ||| fType) != 0 then
+        legacyClasses.modify (·.push r.raw)
+        modCls r ({ · with hasDel := true })
+    return c
   else native p ty fl
 
 /-- The value of a sleeping block whose address C had kept. -/
@@ -1921,6 +1927,14 @@ def status (r : USize) : M Int := do
     | some e => throw e
     | none => raise "SystemError" "error return without exception set"
   return n
+initialize legacyEnd.set fun v => do
+  let .ok p ← (toC v : M _).toBaseIO | return
+  let n ← peek p
+  -- it is written for an object that nothing refers to, and leaves the references that it added
+  poke p 0
+  between do discard <| callRaw (← peek ((← tyOf p) + Off.ty.tp_del)) p
+  poke p (n + (← peek p))
+  decRef p
 
 -- ============================================================
 -- Start
