@@ -130,6 +130,8 @@ class Grow:
         return len(items)
 items = [Grow()]; node.consume(items); print(len(items), flush=True)
 items = [Grow() for _ in range(5)]; i = iter(items); next(i); node.consume(i); print(len(items), list(i), flush=True)
+# a tuple that C fills again: its items keep no reference (each kept one, and then never ended)
+print(node.refill(lambda t: t[0] is None, [C(), C(), "text é", [], 7.5, 1 << 70]), flush=True)
 # a long list, item by item through its iterator: a step must not look at the whole list (it took 45 µs each here, 3 s for this one)
 import time
 items = [(i,) for i in range(80000)]; t = time.process_time(); print(node.walk(items), time.process_time() - t < 1.5, flush=True)

@@ -25,7 +25,7 @@ class Err(Mixin, ValueError): pass
 class Int(Mixin, int): pass
 for c in A, B, C, D, E, F: t(c.__name__, lambda: c().get()); print(c.__base__.__name__)
 for c in L, Di, X, Slots, Err, Int: t(c.__name__, lambda: type(c()).__name__); print(c.__base__.__name__)
-for x in Plain, Full, object, list, int, Exception:
+for x in Plain, Full, object, list, int, BaseException:
     for c in A, B, C, E, F, L, Err, Int: t(f"{x.__name__}.__new__({c.__name__})", lambda: type(x.__new__(c)).__name__)
 class M(type):
     def __call__(cls, *a): print("M.__call__"); return super().__call__(*a)

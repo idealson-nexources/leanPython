@@ -181,7 +181,7 @@ def tableSize (d : Dict) : Nat × Nat := Id.run do
   let text := d.entries.all fun e => e.k matches .str _ | .unbound
   return (32 + size * index + size * 2 / 3 * (if text then 16 else 24), size)
 def initObject : BaseIO Unit := do
-  regStatic objectT "__new__" fun a kw => do
+  regNewRaw objectT fun a kw => do
     let some c := a[0]? | typeError "object.__new__(): not enough arguments"
     let .cls r := c | typeError s!"object.__new__(X): X is not a type object ({← typeName c})"
     let cd ← rdCls r
@@ -194,7 +194,7 @@ def initObject : BaseIO Unit := do
       if cd.builtin && !cd.openT && cd.bases.size == 1 && isCls cd.bases[0]! objectT && ((← rdDict cd.ns).getStr? "__new__").isNone then
         if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
-      if (ld.builtin || ld.native) && own then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew objectT c "object"
+      if (ld.builtin || ld.native) && own then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew objectT c
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
         if !(← isObjectFn n "__new__") || (← pyNew c) then typeError "object.__new__() takes exactly one argument (the type to instantiate)"

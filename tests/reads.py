@@ -1,4 +1,4 @@
-"""Refuse reads of memory that Lean makes although the condition before them does not hold.
+"""Refuse reads of memory, and new references, that Lean makes although the condition before them does not hold.
 
     python3 tests/reads.py
 
@@ -11,6 +11,8 @@ import re
 import sys
 
 READS = r"peek\d*|rd\d*|cstr|strlen|getBytes|readStr|fromC|tyOf|flagsOf|tyHas|isNative|isText|isCapsule|hasFlag|sameName|sameItems|call\w*|clsOf|modOf|same|get|size"
+# these make a reference, which stays if the condition does not hold
+READS += r"|toC|ownV|borrow|incRef|newBlock|blockFor|tup"
 WHOLE = r"\(← (?:tyHas|isNative|flagsOf|get|same|peek|alone \(← peek) \(*(?:(?:wordAt|extraAt|workAt|keyAt) )?(\w+)(?: \+ (?:Off\.)?ty\.|\)| (?:\(?f[A-Z]|ty\.|\w+\)))"
 MARK = "-- read anyway: "
 

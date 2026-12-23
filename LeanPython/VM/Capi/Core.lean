@@ -1044,7 +1044,10 @@ where
     | _ =>
       let key ← keyOf x
       if key == 0 || (← peek (keyAt q)) == key then return true
-      return (lasting x).isSome && (← toC x) == q
+      if (lasting x).isNone then return false
+      let z ← toC x
+      decRef z
+      return z == q
 /-- Forget the value of a block. -/
 def unbindC (p : USize) : BaseIO Unit := do
   let w ← peek (wordAt p)

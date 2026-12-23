@@ -1,0 +1,222 @@
+BaseException BaseException.__new__(): not enough arguments
+BaseException BaseException.__new__(X): X is not a type object (int)
+BaseException BaseException.__new__(Other): Other is not a subtype of BaseException
+bool bool.__new__(): not enough arguments
+bool bool.__new__(X): X is not a type object (int)
+bool bool.__new__(Other): Other is not a subtype of bool
+bytearray bytearray.__new__(): not enough arguments
+bytearray bytearray.__new__(X): X is not a type object (int)
+bytearray bytearray.__new__(Other): Other is not a subtype of bytearray
+bytes bytes.__new__(): not enough arguments
+bytes bytes.__new__(X): X is not a type object (int)
+bytes bytes.__new__(Other): Other is not a subtype of bytes
+classmethod classmethod.__new__(): not enough arguments
+classmethod classmethod.__new__(X): X is not a type object (int)
+classmethod classmethod.__new__(Other): Other is not a subtype of classmethod
+complex complex.__new__(): not enough arguments
+complex complex.__new__(X): X is not a type object (int)
+complex complex.__new__(Other): Other is not a subtype of complex
+dict dict.__new__(): not enough arguments
+dict dict.__new__(X): X is not a type object (int)
+dict dict.__new__(Other): Other is not a subtype of dict
+enumerate enumerate.__new__(): not enough arguments
+enumerate enumerate.__new__(X): X is not a type object (int)
+enumerate enumerate.__new__(Other): Other is not a subtype of enumerate
+filter filter.__new__(): not enough arguments
+filter filter.__new__(X): X is not a type object (int)
+filter filter.__new__(Other): Other is not a subtype of filter
+float float.__new__(): not enough arguments
+float float.__new__(X): X is not a type object (int)
+float float.__new__(Other): Other is not a subtype of float
+frozenset frozenset.__new__(): not enough arguments
+frozenset frozenset.__new__(X): X is not a type object (int)
+frozenset frozenset.__new__(Other): Other is not a subtype of frozenset
+int int.__new__(): not enough arguments
+int int.__new__(X): X is not a type object (int)
+int int.__new__(Other): Other is not a subtype of int
+list list.__new__(): not enough arguments
+list list.__new__(X): X is not a type object (int)
+list list.__new__(Other): Other is not a subtype of list
+map map.__new__(): not enough arguments
+map map.__new__(X): X is not a type object (int)
+map map.__new__(Other): Other is not a subtype of map
+memoryview memoryview.__new__(): not enough arguments
+memoryview memoryview.__new__(X): X is not a type object (int)
+memoryview memoryview.__new__(Other): Other is not a subtype of memoryview
+property property.__new__(): not enough arguments
+property property.__new__(X): X is not a type object (int)
+property property.__new__(Other): Other is not a subtype of property
+range range.__new__(): not enough arguments
+range range.__new__(X): X is not a type object (int)
+range range.__new__(Other): Other is not a subtype of range
+reversed reversed.__new__(): not enough arguments
+reversed reversed.__new__(X): X is not a type object (int)
+reversed reversed.__new__(Other): Other is not a subtype of reversed
+set set.__new__(): not enough arguments
+set set.__new__(X): X is not a type object (int)
+set set.__new__(Other): Other is not a subtype of set
+slice slice.__new__(): not enough arguments
+slice slice.__new__(X): X is not a type object (int)
+slice slice.__new__(Other): Other is not a subtype of slice
+staticmethod staticmethod.__new__(): not enough arguments
+staticmethod staticmethod.__new__(X): X is not a type object (int)
+staticmethod staticmethod.__new__(Other): Other is not a subtype of staticmethod
+str str.__new__(): not enough arguments
+str str.__new__(X): X is not a type object (int)
+str str.__new__(Other): Other is not a subtype of str
+super super.__new__(): not enough arguments
+super super.__new__(X): X is not a type object (int)
+super super.__new__(Other): Other is not a subtype of super
+tuple tuple.__new__(): not enough arguments
+tuple tuple.__new__(X): X is not a type object (int)
+tuple tuple.__new__(Other): Other is not a subtype of tuple
+zip zip.__new__(): not enough arguments
+zip zip.__new__(X): X is not a type object (int)
+zip zip.__new__(Other): Other is not a subtype of zip
+cell cell.__new__(): not enough arguments
+cell cell.__new__(X): X is not a type object (int)
+cell cell.__new__(Other): Other is not a subtype of cell
+code code.__new__(): not enough arguments
+code code.__new__(X): X is not a type object (int)
+code code.__new__(Other): Other is not a subtype of code
+ellipsis ellipsis.__new__(): not enough arguments
+ellipsis ellipsis.__new__(X): X is not a type object (int)
+ellipsis ellipsis.__new__(Other): Other is not a subtype of ellipsis
+function function.__new__(): not enough arguments
+function function.__new__(X): X is not a type object (int)
+function function.__new__(Other): Other is not a subtype of function
+GenericAlias types.GenericAlias.__new__(): not enough arguments
+GenericAlias types.GenericAlias.__new__(X): X is not a type object (int)
+GenericAlias types.GenericAlias.__new__(Other): Other is not a subtype of types.GenericAlias
+mappingproxy mappingproxy.__new__(): not enough arguments
+mappingproxy mappingproxy.__new__(X): X is not a type object (int)
+mappingproxy mappingproxy.__new__(Other): Other is not a subtype of mappingproxy
+method method.__new__(): not enough arguments
+method method.__new__(X): X is not a type object (int)
+method method.__new__(Other): Other is not a subtype of method
+module module.__new__(): not enough arguments
+module module.__new__(X): X is not a type object (int)
+module module.__new__(Other): Other is not a subtype of module
+NoneType NoneType.__new__(): not enough arguments
+NoneType NoneType.__new__(X): X is not a type object (int)
+NoneType NoneType.__new__(Other): Other is not a subtype of NoneType
+NotImplementedType NotImplementedType.__new__(): not enough arguments
+NotImplementedType NotImplementedType.__new__(X): X is not a type object (int)
+NotImplementedType NotImplementedType.__new__(Other): Other is not a subtype of NotImplementedType
+SimpleNamespace types.SimpleNamespace.__new__(): not enough arguments
+SimpleNamespace types.SimpleNamespace.__new__(X): X is not a type object (int)
+SimpleNamespace types.SimpleNamespace.__new__(Other): Other is not a subtype of types.SimpleNamespace
+traceback traceback.__new__(): not enough arguments
+traceback traceback.__new__(X): X is not a type object (int)
+traceback traceback.__new__(Other): Other is not a subtype of traceback
+_grouper itertools._grouper.__new__(): not enough arguments
+_grouper itertools._grouper.__new__(X): X is not a type object (int)
+_grouper itertools._grouper.__new__(Other): Other is not a subtype of itertools._grouper
+_tee itertools._tee.__new__(): not enough arguments
+_tee itertools._tee.__new__(X): X is not a type object (int)
+_tee itertools._tee.__new__(Other): Other is not a subtype of itertools._tee
+_tee_dataobject itertools._tee_dataobject.__new__(): not enough arguments
+_tee_dataobject itertools._tee_dataobject.__new__(X): X is not a type object (int)
+_tee_dataobject itertools._tee_dataobject.__new__(Other): Other is not a subtype of itertools._tee_dataobject
+accumulate itertools.accumulate.__new__(): not enough arguments
+accumulate itertools.accumulate.__new__(X): X is not a type object (int)
+accumulate itertools.accumulate.__new__(Other): Other is not a subtype of itertools.accumulate
+batched itertools.batched.__new__(): not enough arguments
+batched itertools.batched.__new__(X): X is not a type object (int)
+batched itertools.batched.__new__(Other): Other is not a subtype of itertools.batched
+chain itertools.chain.__new__(): not enough arguments
+chain itertools.chain.__new__(X): X is not a type object (int)
+chain itertools.chain.__new__(Other): Other is not a subtype of itertools.chain
+combinations itertools.combinations.__new__(): not enough arguments
+combinations itertools.combinations.__new__(X): X is not a type object (int)
+combinations itertools.combinations.__new__(Other): Other is not a subtype of itertools.combinations
+combinations_with_replacement itertools.combinations_with_replacement.__new__(): not enough arguments
+combinations_with_replacement itertools.combinations_with_replacement.__new__(X): X is not a type object (int)
+combinations_with_replacement itertools.combinations_with_replacement.__new__(Other): Other is not a subtype of itertools.combinations_with_replacement
+compress itertools.compress.__new__(): not enough arguments
+compress itertools.compress.__new__(X): X is not a type object (int)
+compress itertools.compress.__new__(Other): Other is not a subtype of itertools.compress
+count itertools.count.__new__(): not enough arguments
+count itertools.count.__new__(X): X is not a type object (int)
+count itertools.count.__new__(Other): Other is not a subtype of itertools.count
+cycle itertools.cycle.__new__(): not enough arguments
+cycle itertools.cycle.__new__(X): X is not a type object (int)
+cycle itertools.cycle.__new__(Other): Other is not a subtype of itertools.cycle
+dropwhile itertools.dropwhile.__new__(): not enough arguments
+dropwhile itertools.dropwhile.__new__(X): X is not a type object (int)
+dropwhile itertools.dropwhile.__new__(Other): Other is not a subtype of itertools.dropwhile
+filterfalse itertools.filterfalse.__new__(): not enough arguments
+filterfalse itertools.filterfalse.__new__(X): X is not a type object (int)
+filterfalse itertools.filterfalse.__new__(Other): Other is not a subtype of itertools.filterfalse
+groupby itertools.groupby.__new__(): not enough arguments
+groupby itertools.groupby.__new__(X): X is not a type object (int)
+groupby itertools.groupby.__new__(Other): Other is not a subtype of itertools.groupby
+islice itertools.islice.__new__(): not enough arguments
+islice itertools.islice.__new__(X): X is not a type object (int)
+islice itertools.islice.__new__(Other): Other is not a subtype of itertools.islice
+pairwise itertools.pairwise.__new__(): not enough arguments
+pairwise itertools.pairwise.__new__(X): X is not a type object (int)
+pairwise itertools.pairwise.__new__(Other): Other is not a subtype of itertools.pairwise
+permutations itertools.permutations.__new__(): not enough arguments
+permutations itertools.permutations.__new__(X): X is not a type object (int)
+permutations itertools.permutations.__new__(Other): Other is not a subtype of itertools.permutations
+product itertools.product.__new__(): not enough arguments
+product itertools.product.__new__(X): X is not a type object (int)
+product itertools.product.__new__(Other): Other is not a subtype of itertools.product
+repeat itertools.repeat.__new__(): not enough arguments
+repeat itertools.repeat.__new__(X): X is not a type object (int)
+repeat itertools.repeat.__new__(Other): Other is not a subtype of itertools.repeat
+starmap itertools.starmap.__new__(): not enough arguments
+starmap itertools.starmap.__new__(X): X is not a type object (int)
+starmap itertools.starmap.__new__(Other): Other is not a subtype of itertools.starmap
+takewhile itertools.takewhile.__new__(): not enough arguments
+takewhile itertools.takewhile.__new__(X): X is not a type object (int)
+takewhile itertools.takewhile.__new__(Other): Other is not a subtype of itertools.takewhile
+zip_longest itertools.zip_longest.__new__(): not enough arguments
+zip_longest itertools.zip_longest.__new__(X): X is not a type object (int)
+zip_longest itertools.zip_longest.__new__(Other): Other is not a subtype of itertools.zip_longest
+RLock _thread.RLock.__new__(): not enough arguments
+RLock _thread.RLock.__new__(X): X is not a type object (int)
+RLock _thread.RLock.__new__(Other): Other is not a subtype of _thread.RLock
+_lru_cache_wrapper functools._lru_cache_wrapper.__new__(): not enough arguments
+_lru_cache_wrapper functools._lru_cache_wrapper.__new__(X): X is not a type object (int)
+_lru_cache_wrapper functools._lru_cache_wrapper.__new__(Other): Other is not a subtype of functools._lru_cache_wrapper
+partial functools.partial.__new__(): not enough arguments
+partial functools.partial.__new__(X): X is not a type object (int)
+partial functools.partial.__new__(Other): Other is not a subtype of functools.partial
+date datetime.date.__new__(): not enough arguments
+date datetime.date.__new__(X): X is not a type object (int)
+date datetime.date.__new__(Other): Other is not a subtype of datetime.date
+datetime datetime.datetime.__new__(): not enough arguments
+datetime datetime.datetime.__new__(X): X is not a type object (int)
+datetime datetime.datetime.__new__(Other): Other is not a subtype of datetime.datetime
+time datetime.time.__new__(): not enough arguments
+time datetime.time.__new__(X): X is not a type object (int)
+time datetime.time.__new__(Other): Other is not a subtype of datetime.time
+timedelta datetime.timedelta.__new__(): not enough arguments
+timedelta datetime.timedelta.__new__(X): X is not a type object (int)
+timedelta datetime.timedelta.__new__(Other): Other is not a subtype of datetime.timedelta
+timezone datetime.timezone.__new__(): not enough arguments
+timezone datetime.timezone.__new__(X): X is not a type object (int)
+timezone datetime.timezone.__new__(Other): Other is not a subtype of datetime.timezone
+tzinfo datetime.tzinfo.__new__(): not enough arguments
+tzinfo datetime.tzinfo.__new__(X): X is not a type object (int)
+tzinfo datetime.tzinfo.__new__(Other): Other is not a subtype of datetime.tzinfo
+attrgetter operator.attrgetter.__new__(): not enough arguments
+attrgetter operator.attrgetter.__new__(X): X is not a type object (int)
+attrgetter operator.attrgetter.__new__(Other): Other is not a subtype of operator.attrgetter
+itemgetter operator.itemgetter.__new__(): not enough arguments
+itemgetter operator.itemgetter.__new__(X): X is not a type object (int)
+itemgetter operator.itemgetter.__new__(Other): Other is not a subtype of operator.itemgetter
+methodcaller operator.methodcaller.__new__(): not enough arguments
+methodcaller operator.methodcaller.__new__(X): X is not a type object (int)
+methodcaller operator.methodcaller.__new__(Other): Other is not a subtype of operator.methodcaller
+object object.__new__(Err) is not safe, use Err.__new__()
+object object.__new__(Text) is not safe, use Text.__new__()
+BaseException gives Err
+BaseException BaseException.__new__(Text): Text is not a subtype of BaseException
+str str.__new__(Err): Err is not a subtype of str
+str gives Text
+int int.__new__(Err): Err is not a subtype of int
+int int.__new__(Text): Text is not a subtype of int
+Err('a', 1) 'b'

@@ -186,6 +186,22 @@ static PyObject *consume(PyObject *m, PyObject *a) {
     if (PyErr_Occurred()) return NULL;
     Py_RETURN_NONE;
 }
+/* one tuple shown to a function again and again, with another item each time, as the iterators of dicts do; how many references each item gained */
+static PyObject *refill(PyObject *m, PyObject *const *a, Py_ssize_t n) {
+    PyObject *list = a[1], *t = PyTuple_Pack(1, Py_None), *out = PyList_New(0);
+    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(list); i++) {
+        PyObject *x = PyList_GET_ITEM(list, i), *old = PyTuple_GET_ITEM(t, 0);
+        PyTuple_SET_ITEM(t, 0, Py_NewRef(x)); Py_DECREF(old);
+        Py_ssize_t before = Py_REFCNT(x);
+        PyObject *r = PyObject_CallOneArg(a[0], t); if (!r) return NULL;
+        Py_DECREF(r);
+        PyTuple_SET_ITEM(t, 0, Py_NewRef(Py_None)); Py_DECREF(x);
+        r = PyObject_CallOneArg(a[0], t); Py_XDECREF(r);
+        r = PyLong_FromSsize_t(Py_REFCNT(x) - before); PyList_Append(out, r); Py_DECREF(r);
+    }
+    Py_DECREF(t);
+    return out;
+}
 static PyObject *walk(PyObject *m, PyObject *a) {
     PyObject *x, *it = PyObject_GetIter(a);
     Py_ssize_t n = 0;
@@ -197,7 +213,7 @@ static PyObject *walk(PyObject *m, PyObject *a) {
 static PyObject *count(PyObject *m, PyObject *a) { return PyLong_FromLong(alive); }
 
 static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"function", function, METH_O}, {"dirty", dirty, METH_O}, {"store", store, METH_O}, {"stored", stored, METH_O},
-    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {"valued", (PyCFunction)(void *)valued, METH_FASTCALL}, {"consume", consume, METH_O}, {"walk", walk, METH_O}, {NULL}};
+    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {"valued", (PyCFunction)(void *)valued, METH_FASTCALL}, {"consume", consume, METH_O}, {"walk", walk, METH_O}, {"refill", (PyCFunction)(void *)refill, METH_FASTCALL}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "node", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_node(void) {
     if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0 || PyType_Ready(&OwnType) < 0 || PyType_Ready(&FastType) < 0 || (ValuedType.tp_base = &_PyWeakref_RefType, PyType_Ready(&ValuedType) < 0)) return NULL;

@@ -444,10 +444,19 @@ def reg (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
 /-- Computed attribute of a built-in class. -/
 def regGet (c : Value) (name : String) (get : Value → M Value) (set : Option (Value → Value → M Unit) := none) (member : Bool := false) : BaseIO Unit := do
   regV c name (.desc member (← mkU ({ name, owner := c, get, set } : DescData)))
+/-- `__new__` that looks at its arguments itself. -/
+def regNewRaw (c : Value) (f : Fn) : BaseIO Unit := do
+  -- it is found as a plain function
+  regV c "__new__" (.bi "__new__" 0 (← mkU ({ fn := f, owner := c } : NFn)))
+/-- Register a static method, or `__new__`, whose first argument is then a subclass of `c` (`tp_new_wrapper`). -/
 def regStatic (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
-  let b := Value.bi name 0 (← mkU ({ fn := f, owner := c } : NFn))
-  -- `__new__` is found as a plain function
-  if name == "__new__" then regV c name b else regV c name (← mkObj staticT (.staticm (← mkU b)))
+  if name != "__new__" then return ← regV c name (← mkObj staticT (.staticm (← mkU (Value.bi name 0 (← mkU ({ fn := f, owner := c } : NFn))))))
+  regNewRaw c fun a kw => do
+    if let some s := a[0]? then
+      if ← isSubclassRaw s c then return ← f a kw
+      if !(s matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
+      typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
+    typeError s!"{← tpName c}.__new__(): not enough arguments"
 def regClass (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   regV c name (.bi name 3 (← mkU ({ fn := f, owner := c } : NFn)))
 def builtin (name : String) (f : Fn) : BaseIO Unit := do
@@ -1513,20 +1522,21 @@ type written in C that comes before along the MRO has another one, which would l
 partial def newOf (c : Value) : BaseIO (Option Value) := do
   let .cls r := c | return none
   let cd ← rdCls r
-  let f ← if cd.builtin || cd.native then return (← rdDict cd.ns).getStr? "__new__" else lookupMro c "__new__"
-  match f with
-  | some f@(.bi "__new__" 0 _) => if cd.builtin || cd.native then return some f else newOf (← baseOf c)
+  let inC := cd.builtin || cd.native
+  let own := (← rdDict cd.ns).getStr? "__new__"
+  match ← if inC then pure own else lookupMro c "__new__" with
+  | some f@(.bi "__new__" 0 _) => if inC then return some f else newOf (← baseOf c)
   | some _ => return none
   | none => newOf (← baseOf c)
 /-- `tp_new_wrapper`: may the `__new__` of `c`, a type written in C, make an instance of `s`? -/
-def checkNew (c s : Value) (name : String) : M Unit := do
+def checkNew (c s : Value) : M Unit := do
   let mut b := s
   let mut f ← newOf b
   while f.isNone && b matches .cls _ do
     b ← baseOf b
     f ← newOf b
   if let (some x, some y) := (f, ← newOf c) then
-    if !x.is y then typeError s!"{name}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
+    if !x.is y then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
 
 /-- Descriptor of the `i`-th slot value. -/
 def mkMember (owner : Value) (name : String) (i : Nat) : BaseIO Value := do

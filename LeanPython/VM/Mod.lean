@@ -103,17 +103,17 @@ def regSStatic (c : Value) (name sig : String) (f : Array Value → M Value) : B
 def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
   let cn ← clsName c
-  regStatic c "__new__" fun a kw => do
-    if a.isEmpty then typeError s!"{cn}.__new__(): not enough arguments"
+  regNewRaw c fun a kw => do
+    if a.isEmpty then typeError s!"{← tpName c}.__new__(): not enough arguments"
     if isCls a[0]! c then return ← f c (← bindSig cn cn g.get (restArr a) kw)
-    if !(a[0]! matches .cls _) then typeError s!"{cn}.__new__(X): X is not a type object ({← typeName a[0]!})"
-    if !(← isSubclassRaw a[0]! c) then typeError s!"{cn}.__new__({← clsName a[0]!}): {← clsName a[0]!} is not a subtype of {cn}"
+    if !(a[0]! matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName a[0]!})"
+    if !(← isSubclassRaw a[0]! c) then typeError s!"{← tpName c}.__new__({← tpName a[0]!}): {← tpName a[0]!} is not a subtype of {← tpName c}"
     if let .cls r := a[0]! then
       let l := (← rdCls r).layout
       if let .cls lr := l then
         if !isCls c l && (← rdCls lr).builtin then
           match ← lookupMro l "__new__", ← lookupMro c "__new__" with
-          | some x, some y => if !(x.is y) then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew c a[0]! cn
+          | some x, some y => if !(x.is y) then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew c a[0]!
           | _, _ => pure ()
     -- subclasses with their own `__init__` may take other arguments
     let own ← lookupMro a[0]! "__init__"
