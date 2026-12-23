@@ -2,6 +2,7 @@
 map of generated code for `perf` (`Python/sysmodule.c`). -/
 import LeanPython.VM.Capi.TypeApi
 import LeanPython.VM.Eval
+import LeanPython.VM.Bytecode.Spec
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -12,12 +13,14 @@ private abbrev tpWatched : USize := 408
 private def fValidTag : USize := 0x80000
 
 initialize typeWatchers : Cell (Array USize) ← mkCell (Array.replicate 8 0)
-initialize lastTag : Cell UInt32 ← mkCell 0
+initialize lastTag : Cell UInt32 ← mkCell 0xFFFF
+initialize fixedTag : Cell UInt32 ← mkCell 0
 
 /-- The end of `PyType_Modified`: the tags of the type and its subclasses are void, and those who watch them are told.
 CPython tells once until the next search in the type; here each change is told. -/
 partial def touched (r : U) : BaseIO Unit := do
   for s in ← subclassesOf r do if let .cls s := s then touched s
+  if (← rdCls r).vtag != 0 then modCls r ({ · with vtag := 0 })
   let t ← mirrorGet r.raw
   if t == 0 then return
   let bits ← peek8 (t + tpWatched)
@@ -31,21 +34,46 @@ partial def touched (r : U) : BaseIO Unit := do
 
 def follow : BaseIO Unit := do if (← classTouched.get).isNone then classTouched.set (some touched)
 
+/-- The next version, for a class that can change or not (`NEXT_GLOBAL_VERSION_TAG`); `none` when all were given. -/
+def nextTag (fixed : Bool) : BaseIO (Option UInt32) := do
+  if fixed then
+    let n := (← fixedTag.get) + 1
+    if n > 0xFFFF then return none
+    fixedTag.set n
+    return some n
+  let n := (← lastTag.get) + 1
+  if n == 0 then return none
+  lastTag.set n
+  return some n
+
 /-- `assign_version_tag` -/
 partial def assignTag (t : USize) : BaseIO Bool := do
   if (← peek (t + ty.tp_flags)) &&& fValidTag != 0 then return true
   if (← peek (t + ty.tp_flags)) &&& 0x1000 == 0 then return false
   follow
+  let some n ← nextTag ((← peek (t + ty.tp_flags)) &&& 0x100 != 0) | return false
+  poke32 (t + ty.tp_version_tag) n
   let .ok c ← (clsOf t).toBaseIO | return false
   if let .cls r := c then
     for b in (← rdCls r).bases do if !(← assignTag (← typeC b)) then return false
-  let n := (← lastTag.get) + 1
-  -- all were given
-  if n == 0 then return false
-  lastTag.set n
-  poke32 (t + ty.tp_version_tag) n
   poke (t + ty.tp_flags) ((← peek (t + ty.tp_flags)) ||| fValidTag)
   return true
+/-- The version of a class, given if it has none; 0 if it cannot have one. A class that C code does not see gets no block for it: that would
+keep the class for ever. -/
+partial def tagOf (c : Value) : BaseIO Nat := do
+  let .cls r := c | return 0
+  let t ← mirrorGet r.raw
+  if t != 0 then
+    if !(← assignTag t) then return 0
+    return (← peek32 (t + ty.tp_version_tag)).toNat
+  let d ← rdCls r
+  if d.vtag != 0 then return d.vtag
+  follow
+  let some n ← nextTag (d.builtin && !d.openT) | return 0
+  for b in d.bases do if (← tagOf b) == 0 then return 0
+  modCls r ({ · with vtag := n.toNat })
+  return n.toNat
+initialize Bytecode.Spec.typeTag.set tagOf
 @[export PyUnstable_Type_AssignVersionTag] def typeAssignTag (t : USize) : BaseIO USize := return ofBool (← assignTag t)
 
 @[export PyType_AddWatcher] def typeAddWatcher (f : USize) : BaseIO USize := leaf (0 - 1) do

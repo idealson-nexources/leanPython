@@ -423,6 +423,20 @@ initialize lateRefs : Cell (Array USize) ← mkCell #[]
 /-- Long lists and tuples whose blocks stay between two calls, with their sizes (see `keepBig`), the oldest first. -/
 initialize kept : Cell (Array (USize × Nat)) ← mkCell #[]
 def keptItems : Nat := 1000000
+/-- `ma_version_tag` (PEP 509): numbers given to dicts that C sees, new ones once Lean wrote into them. -/
+initialize lastDictTag : Cell USize ← mkCell 0
+def nextDictTag : BaseIO USize := lastDictTag.modifyGet fun n => (n + 256, n + 256)
+/-- The numbers of the last dicts whose blocks went: they take them again, if their cells are still marked as unchanged. -/
+initialize goneTags : Cell (Array (USize × USize)) ← mkCell #[]
+/-- Is the cell marked with some of these bits? -/
+@[extern c inline "(uint8_t)((((lean_object*)#1)->m_other & #2) != 0)"] private opaque markedPrim (r : USize) (bits : UInt32) : BaseIO Bool
+/-- Number for a dict that gets a block, before its cell is marked. -/
+def dictTag (r : USize) : BaseIO USize := do
+  if ← markedPrim r 2 then
+    let n ← nodesOf r
+    if n != 0 then return ← peek ((← peek (n + 16)) + Off.dict.ma_version_tag)
+    if let some (_, t) := (← goneTags.get).findRev? (·.1 == r) then return t
+  nextDictTag
 /-- Stop following an object. -/
 def dropNode (p : USize) : BaseIO Unit := do
   let n ← nodeOf p
@@ -442,7 +456,12 @@ def dropNode (p : USize) : BaseIO Unit := do
       if q == n then
         if next == 0 then
           discard <| table 0 2 (r + 3) 0
-          markCell r 0 3
+          if ← andAlso ((← peek (n + 64)) == 1) (return (← peek (n + 48)) == Off.dict.ma_used) then
+            -- still marked: a change will tell that the number is void
+            let t ← peek (p + Off.dict.ma_version_tag)
+            goneTags.modify fun a => (if a.size ≥ 64 then a.extract 32 a.size else a).push (r, t)
+            markCell r 0 1
+          else markCell r 0 3
         else mirrorSet (r + 3) next
       else
         while ← andAlso (q != 0) (return (← peek (q + 72)) != n) do q ← peek (q + 72)
@@ -790,6 +809,7 @@ partial def addNode (p : USize) (r : U) (kind : USize) (room : USize := 0) : Bas
     if h != 0 then poke (h + 8) n
     syncHead.set n
   else
+    if kind == 1 && room == Off.dict.ma_used then poke (p + Off.dict.ma_version_tag) (← dictTag r.raw)
     poke (n + 72) (← nodesOf r.raw)
     mirrorSet (r.raw + 3) n
     markCell r.raw (if kind == 0 then 3 else 2) 0
@@ -876,7 +896,9 @@ partial def typeC (c : Value) : BaseIO USize := do
     poke (p + Off.ty.tp_itemsize) (← if base == 0 then pure 0 else peek (base + Off.ty.tp_itemsize))
   -- instances of classes are types, whose value is elsewhere
   let isMeta := (fl.toUSize ||| (← if base == 0 then pure 0 else flagsOf base)) &&& fType != 0
-  poke (p + Off.ty.tp_flags) ((fl ||| 0x1000).toUSize ||| (if isMeta then 0 else fMirror))
+  -- ready, with the version it already has
+  poke32 (p + Off.ty.tp_version_tag) (← rdCls r).vtag.toUInt32
+  poke (p + Off.ty.tp_flags) (((fl ||| 0x1000).toUSize &&& ~~~0x80000) ||| (if (← rdCls r).vtag != 0 then 0x80000 else 0) ||| (if isMeta then 0 else fMirror))
   poke (p + Off.ty.tp_base) base
   poke (p + Off.ty.tp_dealloc) (← symAddr "PyLean_dealloc")
   poke (p + Off.ty.tp_free) (← symAddr (if fl &&& 0x4000 != 0 then "PyObject_GC_Del" else "PyObject_Free"))
@@ -1407,6 +1429,7 @@ where
       markCell r 2 0
       if ← writeNode n then listOut n (← rdList (← revive r))
       let p ← peek (n + 16)
+      if ← andAlso ((← peek (n + 64)) == 1) (return (← peek (n + 48)) == Off.dict.ma_used) then poke (p + Off.dict.ma_version_tag) (← nextDictTag)
       if (← peek (n + 64)) == 1 && (← peek (extraAt p)) != 0 then (← settleHook.get) p (← revive r)
       changes (← ringOp ringDirty 2 0)
   bytesOut (n : USize) : BaseIO Unit := do

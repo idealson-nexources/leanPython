@@ -57,6 +57,8 @@ structure St where
   warnings : Array (String × Sp) := #[]
   codes : Array Code := #[]
   codeNo : Nat := 0
+  /-- `_co_code_adaptive` or an argument `adaptive=` was met. -/
+  adaptive : Bool := false
   /-- The tuples among the constants of the module, by `shapeHash`: equal ones are one object. -/
   tuples : Std.HashMap UInt64 (List Value) := {}
 
@@ -432,7 +434,23 @@ def attrPos (f p : Sp) (n : String) : Sp :=
 def isTracer (i : CodeInfo) : Bool :=
   i.names.any (fun n => n == "settrace" || n == "set_trace" || n == "f_trace_opcodes" || n == "set_events" || n == "set_local_events" || n == "breakpoint")
     && !i.file.startsWith "<frozen" && (i.file.splitOn "/lib/python3.12/").length == 1
+
+/-- Code whose bytecode is run, for the specialized instructions that it shows: 0 none, 1 what is typed at the prompt,
+2 all but the library, 3 all (`-X adaptive`). -/
+initialize observing : Cell Nat ← mkCell 0
+/-- Among the names of code that asks for specialized instructions, or that holds such code. -/
+def asksAdaptive : String := "adaptive="
+def ofLibrary (file : String) : Bool :=
+  file.startsWith "<frozen" || (file.splitOn "/lib/python3.12/").length > 1 || (file.splitOn "/PythonLib/cpython/").length > 1
+/-- Does the code of this file show the forms that its instructions take? -/
+@[noinline] def observes (file : String) : BaseIO Bool := do
+  match ← observing.get with
+  | 0 => return false
+  | 1 => return file == "<stdin>"
+  | 2 => return !ofLibrary file
+  | _ => return true
 def mkCodeT (info : CodeInfo) (body : Thunk Block) : BaseIO Code := do
+  if info.names.back? == some asksAdaptive then if !ofLibrary info.file then observing.modify (max 2)
   let info := { info with simple := info.nkw == 0 && !info.hasVar && !info.hasKw && info.cells.isEmpty && info.caps.isEmpty && !info.coded, tracer := isTracer info }
   let r ← mkU (Code.mk info body .none)
   return .mk info body (← mkObj codeT (.opq r))
@@ -492,9 +510,11 @@ def finish (u : CUnit) (b : Block) (p : Sp) (i : CodeInfo) : CM Code := do
     + (if (← read).future.annotations then 0x1000000 else 0) + (if (← read).future.barry then 0x400000 else 0)
   let seesNs := s.seesClass
   let inlines ← if u.mixed || u.kind == .params || s.needsClassdict || s.seesClass then pure true else s.kids.anyM fun k => return (← steOf k).inlined
-  let no ← (← read).st.modifyGet fun s => (s.codeNo, { s with codeNo := s.codeNo + 1 })
+  let no ← (← read).st.modifyGet fun s => (s.codeNo, { s with codeNo := s.codeNo + 1, adaptive := s.adaptive || u.nameSet.contains "_co_code_adaptive" })
+  -- the code around it tells too: it is made and run first
+  let names := if (← getSt).adaptive then u.names.push asksAdaptive else u.names
   let c ← mkCode { i with name := u.name, origin := (← read).origin, no, ste := u.ste, inlines, qual := u.qual, file := (← read).file, line := if i.line == 0 then p.l else i.line, endLine := p.el, slotNames := u.slotNames
-                          cells := u.cells, caps := u.caps, names := u.names, consts := u.consts, flags, useNs := seesNs, hasClass := u.kind == .cls && s.needsClass } b
+                          cells := u.cells, caps := u.caps, names, consts := u.consts, flags, useNs := seesNs, hasClass := u.kind == .cls && s.needsClass } b
   if (← read).collect then (← read).st.modify fun s => { s with codes := s.codes.push c }
   modUnit fun u => { u with consts := u.consts.push c.self }
   return c
@@ -677,6 +697,7 @@ partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp
       forbidden n k.p
       if seen.contains n then err s!"keyword argument repeated: {n}" k.p
       seen := n :: seen
+      if n == "adaptive" then modSt ({ · with adaptive := true })
   if let .name "super" q := f then
     if args.isEmpty && kws.isEmpty then
       let u ← unit

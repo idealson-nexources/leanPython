@@ -146,6 +146,7 @@ What changed since the project was taken over, by subject.
 
 - Code objects have CPython's bytecode, line and exception tables, and constants. `marshal` reads and writes CPython's format, and code that comes without a source runs from its bytecode.
 - Tracing and monitoring run that bytecode, so their events, `f_lasti` and jumps are exact, `opcode` events included.
+- Specialized instructions and their caches (`dis.dis(f, adaptive=True, show_caches=True)`) come from what the code met while it ran, with CPython's counters, forms and versions of types, functions and dicts. They are shown and never give a result: what runs is always the general operation.
 - `.pyc` files are written on import. Compiled trees, which start faster, are kept in `~/.cache/leanpython`. A `.pyc` file ends with a hash of its contents and one of its source: the tree is used only if both agree, so a file that somebody made or changed runs as it is, in every process. The files are named `*.leanpython-312-3.pyc`; those of earlier versions are ignored.
 
 ### The C API and native packages
@@ -179,7 +180,6 @@ What changed since the project was taken over, by subject.
 | **Binary wheels of PyPI** (`sys.implementation.name` = `cpython`) | the ten packages install and work | `multidict` (so `aiohttp`), `protobuf`, `packaging` and others that crashed are corrected in a branch and checked again there; then the 100 most downloaded packages of PyPI, one real use each |
 | **Several interpreters in one process** (`Py_NewInterpreter`, `_xxsubinterpreters`, `_xxinterpchannels`) | runs on a branch; `test_threading` passes whole | correct the failures left in about 210 tests, prove that a program with one interpreter pays nothing |
 | **`tracemalloc`** | designed, begun | record objects by a mark in their header; memory asked by C code is counted exactly. Small integers, constants and temporary objects inside a native function will not be counted, and the documentation will say so |
-| **Specialized bytecode** (`dis.dis(f, adaptive=True)`) | runs on a branch, 12 tests fail | an option `-X adaptive`; ordinary programs keep running on the tree and pay nothing |
 | **Same collections at each run** | being built | the collector still looks at the clock to choose its moment, so a finalizer that waits for it may run earlier or later from one run to the next; it will count objects, as CPython does. `gc.callbacks` for automatic collections comes with it |
 
 ### Planned
@@ -194,7 +194,7 @@ What changed since the project was taken over, by subject.
 
 1. Binary wheels and the corrections of the C API that come with them. The other changes of the C API are built on these.
 2. Several interpreters, which touch the most files.
-3. `tracemalloc`, specialized bytecode and the speed work, which hardly depend on the others.
+3. `tracemalloc` and the speed work, which hardly depend on the others.
 4. **Code freeze.**
 5. Final measure on the frozen version: all of CPython's suite, the ten packages, the tests of this repository and of leanSpec, and a build from a fresh clone.
 6. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason.
@@ -203,13 +203,14 @@ What changed since the project was taken over, by subject.
 
 Differences from CPython on this branch. Some of them are [being worked on](#what-remains-to-be-done). As a rule, what is not supported raises an exception; it does not return an invented result.
 
-- Programs run on an evaluator over a tree. `co_code`, `dis` and `marshal` give CPython's bytecode, and code that is traced or monitored runs it; it is not specialized yet, so `dis.dis(f, adaptive=True)` shows no specialized instruction (being written).
+- Programs run on an evaluator over a tree. `co_code`, `dis` and `marshal` give CPython's bytecode, and code that is traced or monitored runs it.
+- Specialized instructions (`dis.dis(f, adaptive=True)`) come from bytecode that really ran, three to five times slower than the tree, so only observed code has them: what is typed at the prompt, and the functions made after the compilation of a program that names `_co_code_adaptive` or passes `adaptive=`. The library, and code that ran before, show the bytecode as it is before its first run. `-X adaptive`, or the environment variable `LEANPYTHON_ADAPTIVE=1`, observes everything from the start. The caches decide what is shown, never what is computed; versions and indexes in them are those of this interpreter.
 - Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
 - One interpreter per process (more are being written): `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
 - `tracemalloc.start()` raises `NotImplementedError` (being written). The other functions of the module answer as when tracing is off.
 - A function that is already running when tracing or monitoring begins gets no `INSTRUCTION` or `opcode` events, unless its code itself names `settrace`, `set_trace`, `set_events` or `breakpoint`.
 - Modules of the library are never frozen: `-X frozen_modules` changes nothing. C code cannot replace the evaluation of frames (PEP 523).
-- For C code, `ma_version_tag` of a dict is always 0 and watchers of dicts, functions and code objects raise `NotImplementedError` (a change of a dict is seen when C runs next, not at once, and a function or a code object that ends has no block of its own left to give to C); those of types work. `tp_del`, the finalizer from before PEP 442, is not called for a class that a `class` statement made, nor do its instances leave the garbage collector when C clears the flag of the class: C sees a copy of such classes. Memory comes from `malloc`: `PYTHONMALLOC=pymalloc` changes nothing, the `debug` values add CPython's checks.
+- For C code, `ma_version_tag` of a dict changes whenever the dict is written to, also when the value was the same one. Watchers of dicts, functions and code objects raise `NotImplementedError` (a change of a dict is seen when C runs next, not at once, and a function or a code object that ends has no block of its own left to give to C); those of types work. `tp_del`, the finalizer from before PEP 442, is not called for a class that a `class` statement made, nor do its instances leave the garbage collector when C clears the flag of the class: C sees a copy of such classes. Memory comes from `malloc`: `PYTHONMALLOC=pymalloc` changes nothing, the `debug` values add CPython's checks.
 - Small integers and strings compare by value with `is`.
 - Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
 - Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string: names are looked up without running Python code.

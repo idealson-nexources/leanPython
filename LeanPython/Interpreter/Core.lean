@@ -413,6 +413,7 @@ def runBody (p : Program) (cf : Config) : M Unit := do
    | .stdin =>
     if cf.interactive || (← io (do (← IO.getStdin).isTty)) then
       discard <| newMain none
+      Compile.observing.modify (max 1)
       discard <| callMeth (← importModule "_repl") "main" #[.bool (!cf.quiet), .bool true]
     else
       audit "cpython.run_stdin" #[]
@@ -425,6 +426,7 @@ def runBody (p : Program) (cf : Config) : M Unit := do
   if cf.inspect && !(p matches .stdin && cf.interactive) then
     -- a session follows, whatever ended the program
     try body catch e => report e
+    Compile.observing.modify (max 1)
     discard <| callMeth (← importModule "_repl") "main" #[.bool false]
   else body
 

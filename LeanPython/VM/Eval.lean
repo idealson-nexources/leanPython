@@ -658,6 +658,14 @@ initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
   if c.info.coded || (← tracedFrame.get).isSome then return c
   if !c.info.tracer then if (← traceFn.get) matches .none then if (← Mon.wanted.get) == 0 then return c
   (← codedHook.get) c
+/-- What a new function runs: its bytecode if somebody looks at the instructions it is specialized to. -/
+@[noinline] def observed (c : Code) : BaseIO Code := do
+  if (← Compile.observing.get) == 0 then return c
+  if c.info.coded || !(← Compile.observes c.info.file) then return c
+  (← codedHook.get) c
+/-- The last number given to a code object or to a changed function (`_Py_next_func_version`). -/
+initialize lastFuncTag : Cell Nat ← mkCell 0
+def nextFuncTag : BaseIO Nat := lastFuncTag.modifyGet fun n => (n + 1, n + 1)
 
 /-- Frame slots with fresh cells for captured variables, then the captured cells. -/
 def mkLocals (i : CodeInfo) (args : Array Value) (caps : Array Value) : BaseIO (Array Value) := do
@@ -1815,7 +1823,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
         | _, o => some <$> standIn o
       else pure none
-    return .func (← mkU ({ code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
+    return .func (← mkU ({ code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
                            ann := an, ns, builtins := fr.builtins } : FuncData))
   | .comp _ kind fresh gens elt val => do
     let some (G.mk q t it ifs) := gens[0]? | return .none
@@ -1998,7 +2006,7 @@ partial def evalClass (fr : @& Frame) (code : Code) (p : Nat) (bases : Array E) 
   | some (.bi "__build_class__" ..) => buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
   | some f =>
     -- replaced by the program
-    let g := .func (← mkU ({ code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins } : FuncData))
+    let g := .func (← mkU ({ code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins } : FuncData))
     callKw f (#[g, .str code.info.name] ++ orig) kwv
 
 partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U) (name : String) (orig : Array Value) (kwv : Kw) (p : Nat) : M Value := do
@@ -2035,7 +2043,7 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
       if (← special nsv "__getitem__").isNone then
         typeError s!"{← (match mt with | .cls _ => clsName mt | _ => pure "<metaclass>")}.__prepare__() must return a mapping, not {← typeName nsv}"
       pure (match nsv.prim with | .dict r => r | _ => globals, nsv)
-  let code ← if ← tracing.get then traced code else pure code
+  let code ← if ← tracing.get then traced code else observed code
   let i := code.info
   let locals ← mkLocals i #[] caps
   let fr' : Frame := { locals := ← mkCell locals, globals, ns := some ns, code, back := ← curFrame.get, callPos := p, nsObj, builtins }
@@ -3645,7 +3653,7 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do
   let main := code.info.tracer && ((← rdDict globals).getStr? "__name__" matches some (.str "__main__"))
-  let code ← if ← pure main <||> tracing.get then traced code else pure code
+  let code ← if ← pure main <||> tracing.get then traced code else observed code
   let locals ← mkLocals code.info #[] caps
   let fr : Frame := { locals := ← mkCell locals, globals, ns, nsObj, code, back := ← curFrame.get, callPos := ← curPos.get, builtins := ← builtinsFor globals }
   if code.info.kind == .coro then

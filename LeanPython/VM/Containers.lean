@@ -259,7 +259,9 @@ def initDicts : BaseIO Unit := do
       return .tuple #[e.k, e.v]
     | none => keyError (.str "popitem(): dictionary is empty")
   regS dictT "clear" "" fun d _ => do
-    modDict (← dref d) fun d => { Dict.empty with slots := d.slots, guard := d.guard }
+    let r ← dref d
+    -- nothing changes for those who watch its version
+    if (← rdDict r).entries.size > 0 then modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard }
     return .none
   regS dictT "copy" "" fun d _ => dictCopy d
   regS dictT "keys" "" fun d _ => return .dview 0 (← dref d)

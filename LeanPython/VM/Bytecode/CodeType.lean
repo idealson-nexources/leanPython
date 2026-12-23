@@ -207,6 +207,8 @@ def codedInfo (i : CodeInfo) (r : Raw) : CodeInfo :=
 
 /-- The code object described by `i` and `r`, running what `like`, or another code object with that bytecode, runs. -/
 def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
+  if r.names.contains "_co_code_adaptive" || r.consts.any (fun | .tuple ks => ks.any (· matches .str "adaptive") | _ => false) then
+    if !Compile.ofLibrary i.file then Compile.observing.modify (max 2)
   let r := if ← noRanges then { r with lines := bareLines r.lines } else r
   let nargs := i.npos + i.nkw + (if i.hasVar then 1 else 0) + (if i.hasKw then 1 else 0)
   let vars := r.locals.filter (·.2 &&& 32 != 0)
@@ -273,6 +275,7 @@ def sourceCodes (file : String) : M (Array VM.Code) := do
 
 /-- The tree of a code object that has run a lot, if its source is still there and gives the same bytecode. -/
 def asTree (c : VM.Code) : M (Option VM.Code) := do
+  if ← Compile.observes c.info.file then return none
   -- another function with this code may have got the tree
   if !(← codeOf c.self).info.coded then return some (← codeOf c.self)
   let .mk #[.run u] _ _ := c.body | return none
@@ -296,10 +299,15 @@ def asTree (c : VM.Code) : M (Option VM.Code) := do
     return some (.mk e body c.self)
   return none
 
-/-- `traced`, by address of the code object; the object is kept, so that the address stays its own. -/
-initialize coded : Cell (Std.HashMap Nat (Value × VM.Code)) ← mkCell {}
-def codedForm (c : VM.Code) : BaseIO VM.Code := do
-  if let some (_, d) := (← coded.get)[idOf c.self]? then return d
+/-- What `codedHook` made of a code object; kept with it, without the object itself. -/
+def codedOf (v : Value) : BaseIO (Option VM.Code) := do
+  let .obj _ a _ := v | return none
+  let some (.opq u) := (← rdDict a).getStr? "$coded" | return none
+  let c ← (u.ref VM.Code).get
+  return some (.mk c.info c.body_ v)
+def coded (c : VM.Code) : BaseIO VM.Code := do
+  if c.info.coded then return c
+  if let some d ← codedOf c.self then return d
   let x : M VM.Code := do
     let r ← rawOf c.self
     let i := codedInfo c.info r
@@ -314,11 +322,11 @@ def codedForm (c : VM.Code) : BaseIO VM.Code := do
   warnAtHook.set warn
   curPos.set pos
   let d := match r with | .ok d => d | .error _ => c
-  coded.modify (·.insert (idOf c.self) (c.self, d))
+  if let .obj _ a _ := c.self then modDict a (·.setStr "$coded" (.opq (← mkU (VM.Code.mk d.info d.body_ .none))))
   return d
-initialize codedClosureHook.set codedForm
+initialize codedClosureHook.set coded
 initialize codedHook.set fun c => do
-  let d ← codedForm c
+  let d ← coded c
   -- the function was made with these cells, in this order
   if c.info.caps.map (fun (_, s) => c.info.slotNames[s]!) != d.info.caps.map (fun (_, s) => d.info.slotNames[s]!) then return c
   return d
@@ -349,7 +357,14 @@ initialize do
   let strs (a : Array String) : Value := .tuple (a.map .str)
   let get (n : String) (f : Raw → Value) := regGet codeT n (fun v => return f (← rawOf v)) none true
   get "co_code" (.bytes ·.code)
-  get "_co_code_adaptive" (.bytes ·.code)
+  -- with the forms and caches that the instructions took, if it was observed while it ran
+  regGet codeT "_co_code_adaptive" (fun v => do
+    let r ← rawOf v
+    let c ← codeOf v
+    let c ← if c.info.coded then pure c else pure ((← codedOf v).getD c)
+    if c.info.coded then if let .mk #[.run u] _ _ := c.body then
+      if let some s := (← (u.ref Prog).get).sites then return .bytes (Spec.shown r.code (← s.get))
+    return .bytes (Spec.quicken r.code)) none true
   get "co_linetable" (.bytes ·.lines)
   get "co_exceptiontable" (.bytes ·.excs)
   get "co_consts" (.tuple ·.consts)

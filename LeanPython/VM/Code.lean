@@ -275,6 +275,8 @@ structure FuncData where
   guard : Option Guard := none
   /-- `__defaults__` was set to an empty tuple. -/
   noDefaults : Bool := false
+  /-- `func_version`; 0 while it is that of the code object. -/
+  version : Nat := 0
 
 /-- `__defaults__` -/
 def FuncData.defaultsV (d : FuncData) : Value := if d.defaults.isEmpty && !d.noDefaults then .none else .tuple d.defaults

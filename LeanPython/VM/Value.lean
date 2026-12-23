@@ -785,6 +785,8 @@ structure ClassData where
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
   subs : Array (USize × USize) := #[]
+  /-- Version (`tp_version_tag`) of a class that C code does not see, 0 for none. -/
+  vtag : Nat := 0
   guard : Option Guard := none
   /-- Native state attached by a metaclass (`ctypes`). -/
   ext : Option U := none

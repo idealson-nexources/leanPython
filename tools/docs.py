@@ -13,9 +13,11 @@ _string _struct _symtable _thread _tokenize _tracemalloc _typing _uuid _warnings
 faulthandler fcntl gc grp itertools marshal math mmap posix pwd pyexpat readline resource select syslog termios time unicodedata zlib""".split()
 
 out = {}
+objects = {}
 
 
 def add(key, obj):
+    objects.setdefault(key, obj)
     doc = getattr(obj, "__doc__", None)
     sig = getattr(obj, "__text_signature__", None)
     if type(obj) is types.GetSetDescriptorType or type(obj) is types.MemberDescriptorType:

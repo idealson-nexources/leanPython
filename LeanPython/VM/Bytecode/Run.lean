@@ -3,6 +3,7 @@ or changed by `replace` (after Python/bytecodes.c). An opcode without a meaning 
 import LeanPython.VM.Builtins
 import LeanPython.VM.Bytecode.Assemble
 import LeanPython.VM.Bytecode.Jump
+import LeanPython.VM.Bytecode.Spec
 set_option autoImplicit false
 
 namespace LeanPython.VM.Bytecode
@@ -108,6 +109,8 @@ structure Prog where
   first : Nat
   /-- How much it has run: calls count for ten, jumps back for one. -/
   heat : Cell Nat
+  /-- The caches of observed code, by instruction. -/
+  sites : Option (Cell (Array Spec.Site)) := none
 instance : Nonempty Prog := ⟨{ ops := .empty, args := #[], pos := #[], starts := #[], excs := #[], consts := #[], names := #[], sent := 0, first := 0, heat := ⟨Classical.choice inferInstance, ⟨0⟩⟩ }⟩
 
 def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
@@ -235,6 +238,7 @@ def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := 
   let caps := match closure with | .tuple a => a | _ => #[]
   let c ← if caps.size != c.info.caps.size then (← codedClosureHook.get) c else pure c
   let i := c.info
+  let run ← observed c
   if caps.size != i.caps.size then raise "NotImplementedError" s!"closure of {i.name}"
   let ds ← match dflts with | .unbound => pure #[] | .tuple a => pure a | _ => typeError "defaults must be a tuple"
   let an ← match ann with
@@ -249,7 +253,7 @@ def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := 
     | .unbound => pure (some (fr.ns.getD fr.globals))
     | .obj _ _ (.dict d) => do noteGlobals fr.nsObj; pure (some d)
     | o => some <$> standIn o
-  return .func (← mkU ({ code := c, defaults := ds, kwDefaults := if kwd matches .unbound then .none else kwd, caps := caps.map fun | v@(.obj ..) => (cell? v).elim v .cell | v => v
+  return .func (← mkU ({ code := run, defaults := ds, kwDefaults := if kwd matches .unbound then .none else kwd, caps := caps.map fun | v@(.obj ..) => (cell? v).elim v .cell | v => v
                          globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, ann := an, ns, builtins := fr.builtins } : FuncData))
 
 /-- `super()` looks at the variables of the caller. -/
@@ -473,8 +477,15 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     let some n := p.names[arg / 4]? | raise "SystemError" "bad name index"
     let s ← if arg &&& 2 != 0 then callT fr a[0]! #[a[1]!, a[2]!] #[]
       else if a[0]!.is superT then callSuper fr #[a[1]!, a[2]!] else callT fr a[0]! #[] #[]
-    if arg &&& 1 != 0 then m.push .unbound
-    m.push (← getattr s n.s)
+    let v ← getattr s n.s
+    if arg &&& 1 != 0 then
+      -- the specialized form does not bind the method
+      let direct ← match p.sites with | some c => pure ((← c.get)[i]!.form == 67) | none => pure false
+      match v with
+      | .meth o f@(.func _) => if direct && o.is a[2]! then m.push f; m.push o; return
+      | _ => pure ()
+      m.push .unbound
+    m.push v
   | 146 => do -- SET_ADD
     let v ← m.pop
     if let .set r ← m.peek arg then
@@ -606,6 +617,49 @@ def jump (fr : Frame) (l : Int) : M Unit := do
     jumpTo.set (some to)
 initialize codeJump.set jump
 
+/-- Let the cache of an instruction with the opcode `op` see its operands. -/
+@[noinline] def adapt (fr : @& Frame) (m : @& Machine) (p : @& Prog) (sites : Cell (Array Spec.Site)) (i op arg : Nat) : BaseIO Unit := do
+  if caches op == 0 then return
+  let st ← m.stack.get
+  let top (k : Nat) : Value := st[st.size - k]?.getD .unbound
+  match op with
+  | 106 =>
+    let some n := p.names[arg / 2]? | return
+    Spec.pass sites i (Spec.loadAttrHolds (top 1) n) (Spec.loadAttr (top 1) n (arg &&& 1 != 0))
+  | 95 =>
+    let some n := p.names[arg]? | return
+    Spec.pass sites i (Spec.storeAttrHolds (top 1) n) (Spec.storeAttr (top 1) n)
+    let t := idOf (typeOf (top 1))
+    if (← sites.get)[i]!.a != t then sites.modify (·.modify i ({ · with a := t }))
+  | 116 =>
+    let some n := p.names[arg / 2]? | return
+    Spec.pass sites i (Spec.loadGlobalHolds fr.globals fr.builtins) (Spec.loadGlobal fr.globals fr.builtins n)
+  | 171 =>
+    let kw := (← m.kw.get).size > 0
+    let popped := (p.ops[i + 4]?.getD 0) == 1
+    let b := top (arg + 1)
+    Spec.simple sites i <| match top (arg + 2), b with
+      | .unbound, _ | .dummy, .meth (.cls _) _ | .dummy, .meth (.module _) _ => Spec.callForm b false arg kw popped
+      | .dummy, .meth _ f => Spec.callForm f true (arg + 1) kw popped
+      | .dummy, _ => Spec.callForm b false arg kw popped
+      | f, _ => Spec.callForm f true (arg + 1) kw popped
+  | 122 =>
+    let a := top 2
+    let into : BaseIO Bool := do
+      if (p.ops[i + 2]?.getD 0) != 125 then return false
+      match (← fr.locals.get)[p.args[i + 2]!]? with
+      | some (.cell _) | none => return false
+      | some v => return v.is a
+    Spec.simple sites i (return (← Spec.binaryOp arg a (top 1) into, 0))
+  | 107 => Spec.simple sites i (return (Spec.compare arg (top 2) (top 1), 0))
+  | 25 => Spec.simple sites i (Spec.subscr (top 2) (top 1))
+  | 60 => Spec.simple sites i (return (← Spec.storeSubscr (top 2) (top 1), 0))
+  | 92 => Spec.simple sites i (return (← Spec.unpackSeq (top 1) arg, 0))
+  | 93 => Spec.simple sites i (return (Spec.forIter (top 1), 0))
+  | 123 => Spec.simple sites i (return (if top 2 matches .gen 0 _ | .gen 1 _ then 168 else 0, 0))
+  | 141 => Spec.simple sites i (return (if (top 3).is superT && top 2 matches .cls _ then if arg &&& 1 != 0 then 67 else 66 else 0, 0))
+  | _ => return
+
 /-- Run instructions from `i` on, until the frame is left or an exception is raised (`m.pc` then tells where). -/
 partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out := do
   if h : i < p.args.size then
@@ -624,6 +678,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
         if let some to ← newLine fr m p i q then return ← go fr m p to
       if ← tracing.get then
         if i ≥ p.first && op != Op.RESUME && op != Op.END_FOR then instr fr i
+    if let some sites := p.sites then adapt fr m p sites i op arg
     let nx := i + 1
     match op with
     | 124 => do m.push (← fr.locals.get)[arg]!; go fr m p nx -- LOAD_FAST
@@ -645,7 +700,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
         | .meth s f@(.func _) =>
           -- only objects that look up attributes in the general way give the function itself
           if s.is o && !(o matches .cls _) then m.push f; m.push s else m.push .unbound; m.push v
-        | .meth .. => m.push .dummy; m.push v
+        | .meth s _ => m.push (if s.is o then .dummy else .unbound); m.push v
         | _ => m.push .unbound; m.push v
       else m.push v
       go fr m p (nx + 9)
@@ -833,6 +888,9 @@ def resume (fr : Frame) (u : Option U) (flow : Except Value Flow) : M Next := do
     | some u => pure u
     | none => do
       let .mk #[.run prog] _ _ := fr.code.body | raise "SystemError" "no bytecode"
+      if (← Compile.observing.get) != 0 then if (← (prog.ref Prog).get).sites.isNone then if ← Compile.observes fr.code.info.file then
+        let sites ← mkCell (Array.replicate (← (prog.ref Prog).get).args.size Spec.start)
+        (prog.ref Prog).modify ({ · with sites := some sites })
       let l := max 1 fr.code.info.line
       curPos.set (packPos l l 0 0)
       mkU ({ prog, stack := ← mkCell (Array.mkEmpty 8), pc := ← mkCell 0, kw := ← mkCell #[], handling := ← mkCell 0, sendTo := ← mkCell none, lasti := ← mkCell none } : Machine)
