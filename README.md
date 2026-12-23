@@ -270,6 +270,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
 - The number that C code reads in `ob_refcnt` counts C's references only (`sys.getrefcount` counts all of them): a check in C that relies on it can miss that a second Python name holds an object.
 - When C code consumes an item, the finalizer of an object may run at the end of the call of C and not in the middle of it.
+- C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
 - Names of keyword arguments are plain text: a call with two names that only differ by the class of one of them raises `TypeError`.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.

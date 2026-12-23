@@ -318,9 +318,10 @@ def anyCodec (f : String) (o enc e : USize) : BaseIO USize := obj do
   let some b ← bytesOf? v | typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
   return .str (← decodeB b (← encodingOf enc) (← errorsOf e))
 @[export PyUnicode_FromObject] def fromObject (o : USize) : BaseIO USize := obj do
-  match (← fromC o).prim with
+  match ← fromC o with
   | .str s => return .str s
-  | _ => typeError s!"Can't convert '{← nameOf o}' object to str implicitly"
+  -- another object than the one that an instance of a subclass was made of
+  | v => if let .str s := v.prim then return .str ("" ++ s) else typeError s!"Can't convert '{← nameOf o}' object to str implicitly"
 
 /-- Names of files: UTF-8, other bytes as surrogates. -/
 @[export PyUnicode_DecodeFSDefaultAndSize] def decFsSize (p n : USize) : BaseIO USize := obj do return .str (Ffi.fsDecode (← getBytes p n))

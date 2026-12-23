@@ -15,15 +15,60 @@ marked ones are read again, and what they do not lead to any more loses its anch
 through it (`loosen`). The search is about the other cells, and what an anchored one refers to counts as held
 from elsewhere: a mistake here can only keep something too long.
 
-So whoever makes a cell refer to something else must mark it. These write into Lean objects without `Cell.set`:
-- they mark the cell themselves: `parkPrim` (state of a generator, `Eval.lean`);
-- they set `classMoved`, after which all anchors are forgotten: `setClsPrim`, `becomePrim` (class of an instance, of a module);
-- they write where nothing is anchored: `slotSetPrim` (slots of frames, variables of closures), `disarmPrim` (guards), `Found.clear` (garbage);
-- they write into an array or a dict that `Cell.modify` took out of its cell and puts back: `setAtPrim`, `padPrim`, `restPrim` and those of `Fast.lean`;
-- they write numbers: `iterStepPrim`, `putStatusPrim`, `slotIntPrim`, `setPosPrim`.
-C code never writes into a cell: what it changed in its copy of a list or a dict is put back by `Cell.set`. `tests/writes.py` finds a piece of C
-that writes into a Lean object and does neither mark it nor say why (`-- writes: …`). `LEANPYTHON_GCCHECK=1` compares each collection with one that
-relies on none of this.
+So whoever makes a cell refer to something else must mark it. C code never writes into a cell: what it changed in its copy of a list or a dict is
+put back by `Cell.set`. `LEANPYTHON_GCCHECK=1` compares each collection with one that relies on none of this. What follows is every piece of C that
+writes into an object of Lean, with what it reads and what it writes; `tests/writes.py` refuses one that is not named here, or that neither marks the
+cell nor says why (`-- writes: …`). References are counted by all: "takes" means that the count of the argument passes to the place written, and what
+was there before is released (see the end).
+
+The four of `Cell` (`Value.lean`):
+- `cellGet`: reads the content. Writes nothing.
+- `cellRead`: the same, but if C may have changed its copy of this list (mark 1), what C holds is put into the cell first: a read that writes.
+- `cellSet`: takes the new content. If the cell is anchored, it is marked as written; if C has a copy (mark 2), the copy is noted as out of date.
+- `cellTake`: reads the content and leaves 0 in its place, for the time of a `Cell.modify`: whoever reads the cell meanwhile finds no value at all.
+  No code of Python runs in between. Does not mark: the `cellSet` that follows does.
+
+They mark the cell themselves:
+- `parkPrim` (`Eval.lean`): state of a generator that stops. Reads whether anything else holds the state; if not, takes four of its fields and
+  writes them in place, else writes nothing and says so.
+
+They change what every holder of a value sees, though no cell is written; they set `classMoved`, after which all anchors are forgotten:
+- `setClsPrim` (`Value.lean`): takes the class of an instance, written into the value itself, which may be shared.
+- `becomePrim` (`Value.lean`): turns the value of a module that has room for it (made by `roomyPrim`) into one of an instance: tag, number of
+  fields, and three fields, one of which is the dictionary that it held.
+
+They write where nothing is anchored:
+- `slotSetPrim` (`Value.lean`): a slot of a frame, or the content of the closure cell that the slot holds. Takes the value; copies the array of the
+  slots first if something else holds it.
+- `disarmPrim` (`Value.lean`): writes 0 into a guard, and releases what the guard owned without a word to `deadObjs`.
+- `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, and gives
+  back what it changed before anything else runs.
+
+They write into an array, a text or a dictionary that is theirs alone. In Lean they are functions: the result is the changed argument when nothing else
+holds it, and a changed copy otherwise.
+- `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim` (`Fast.lean`), `padPrim`, `restPrim` (`Value.lean`): items of an array, or bytes.
+- `copyBackPrim` (`Zlib.lean`): bytes added at the end.
+- `setAtPrim` (`Value.lean`): the value of an entry. It is given the dictionary on loan and answers whether it changed it: only `setAt`, which has the
+  dictionary for itself, may call it, and must go on with the changed one.
+
+They write numbers, which refer to nothing:
+- `iterStepPrim` (`Code.lean`): the place of an iterator, if nothing else holds its state; reads the item at that place.
+- `putStatusPrim` (`Eval.lean`): the status of a generator, also in a state that is shared.
+- `slotIntPrim` (`Value.lean`): a small integer in a slot, into the value that is there, if nothing else holds it.
+- `setPosPrim` (`Obj.lean`): the content of a cell that holds a number (`curPos`, `depth`).
+
+They write a mark into a header, which only their own readers look at:
+- `markPrim` of `Capi/Core.lean` (1, 2, 4: the copies of C) and of `Lib/Tracemalloc.lean` (32: known), `wr` of `Lib/Tracemalloc.lean` (its own table).
+
+The other pieces of C that write do so into the object that they have just made.
+
+Cells that change without being named. The last reference to an object can go at any point, in a function that is pure for Lean too, and then:
+- `deadKeys` gets the key of a guard (`mkGuard`), for the weak references to the object;
+- `deadObjs` gets the content of an owner (`mkOwner`), so that `__del__` or `close` runs at the next safe point;
+- `deadRefs` gets the address of an object of C whose last reference this was; if it was not the last, its count goes down by one (`refFree`);
+- `attention` becomes true in these three cases.
+No code of Python runs then: `runPending` deals with these lists, between two statements. `due` and `attention` also change when enough objects were
+made (`tick`), and a signal sets a word of C that `attending` and `signalled` read. All other cells change only where they are named.
 
 Everything here reads raw memory, laid out as in `lean/lean.h`.
 -/

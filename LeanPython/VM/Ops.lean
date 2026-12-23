@@ -774,6 +774,10 @@ partial def next? (it : Value) : M (Option Value) := do
 /-- Refuse sizes that no memory holds. -/
 def sizeOk (n : Nat) : M Unit := do if n > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
 
+/-- Refuse a number of times, the index `n` of `v`, that is no `Py_ssize_t`. -/
+def countOk (v : Value) (n : Int) : M Unit := do
+  if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName v}' into an index-sized integer"
+
 /-- All items of an iterable. -/
 def toArr (v : Value) : M (Array Value) := do
   match v with
