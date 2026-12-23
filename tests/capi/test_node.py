@@ -83,3 +83,7 @@ node.set_busy(False); gc.collect(); print(node.count() - start, r[0](), r[1]())
 # a weak reference lasts as long as the object that only C holds
 n = Node(); n.link = node.Managed(); r = weakref.ref(n.link); print(r() is n.link, weakref.getweakrefcount(n.link)); gc.collect(); print(type(r()))
 n.link = None; print(r())
+# the fields of a new object are empty, whatever gives the memory
+import os, subprocess, sys
+for how in "malloc", "debug", "malloc_debug":
+    print(how, subprocess.run([sys.executable, "-c", "import node; print(node.empty())"], env={**os.environ, "PYTHONMALLOC": how}, capture_output=True, text=True).stdout)

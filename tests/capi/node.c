@@ -54,6 +54,19 @@ static void managed_dealloc(PyObject *n) {
     PyObject_GC_UnTrack(n); PyObject_ClearWeakRefs(n); alive--; t->tp_free(n); Py_DECREF(t);
 }
 static PyObject *managed_new(PyTypeObject *t, PyObject *a, PyObject *k) { alive++; return t->tp_alloc(t, 0); }
+/* are the fields of what `tp_alloc` returns empty? */
+static PyObject *empty(PyObject *m, PyObject *ignored) {
+    int ok = 1;
+    PyTypeObject *types[] = {&NodeType, &BusyType};
+    for (int i = 0; i < 2; i++) for (int k = 0; k < 20; k++) {
+        PyTypeObject *t = types[i];
+        PyObject *o = t->tp_alloc(t, 0);
+        for (size_t j = sizeof(PyObject); j < t->tp_basicsize; j++) if (((char *)o)[j]) { ok = 0; ((char *)o)[j] = 0; }
+        alive++;
+        Py_DECREF(o);
+    }
+    return PyBool_FromLong(ok);
+}
 static PyType_Slot managed_slots[] = {{Py_tp_new, managed_new}, {Py_tp_dealloc, managed_dealloc}, {Py_tp_traverse, managed_traverse}, {0, NULL}};
 static PyType_Spec managed_spec = {"node.Managed", sizeof(PyObject), 0, Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_MANAGED_WEAKREF, managed_slots};
 /* its buffer is refused, but it has operators (numpy's dates) */
@@ -108,7 +121,7 @@ static PyObject *null_capsule(PyObject *m, PyObject *a) { return PyBool_FromLong
 static PyObject *count(PyObject *m, PyObject *a) { return PyLong_FromLong(alive); }
 
 static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"function", function, METH_O}, {"dirty", dirty, METH_O}, {"store", store, METH_O}, {"stored", stored, METH_O},
-    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {NULL}};
+    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "node", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_node(void) {
     if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0) return NULL;

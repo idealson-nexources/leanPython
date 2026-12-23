@@ -132,10 +132,14 @@ private def ownFree (p : USize) : BaseIO Unit := do
 @[export PyObject_Realloc] def objRealloc (p n : USize) : BaseIO USize := viaAlloc 2 3 p n (ownRealloc p n)
 @[export PyObject_Free] def objFree (p : USize) : BaseIO Unit := discard <| viaAlloc 2 4 p 0 do ownFree p; return 0
 @[export PyObject_GC_Del] def gcDel (p : USize) : BaseIO Unit := objFree p
-@[export PyLean_alloc] def leanAlloc (n : USize) : BaseIO USize := objMalloc n
-@[export PyLean_gc_alloc] def leanGcAlloc (n : USize) : BaseIO USize := do
+def leanGcAlloc (n : USize) : BaseIO USize := do
   Gc.tick 0
   objMalloc n
+-- `PyType_GenericAlloc`: C code finds its fields empty, also when the functions of `PYTHONMALLOC=debug` or of a program give the memory
+@[export PyLean_alloc] def zeroAlloc (n : USize) : BaseIO USize := objCalloc 1 n
+@[export PyLean_gc_alloc] def zeroGcAlloc (n : USize) : BaseIO USize := do
+  Gc.tick 0
+  objCalloc 1 n
 
 -- Instances of a heap type own a reference to it.
 def initObj (p ty : USize) : BaseIO Unit := do
