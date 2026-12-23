@@ -4,37 +4,40 @@
 
 No theorem proving is involved yet. This is plain Lean4 code that happens to be written in a language with a proof assistant -- we're not using that capability at this stage.
 
-LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to interpret the [leanSpec](https://github.com/leanEthereum/leanSpec) Ethereum consensus specification, making Python specs usable from within Lean4. It runs leanSpec's own test suite (106 files) with the same results as CPython: 2792 tests pass, and the 29 that need the native `lean_multisig_py` prover fail in both.
+LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two goals:
+
+1. **To behave like CPython 3.12.16**: the same language, the same standard library, the same tools (`pip`, `venv`, `setuptools`), and the same C API, so that extension modules compiled for CPython load unchanged. CPython's own test suite is the measure.
+2. **To run the [leanSpec](https://github.com/leanEthereum/leanSpec) Ethereum consensus specification**, so that Python specs are usable from within Lean 4.
+
+**Contents**: [Status](#status) · [Features](#features) · [Getting started](#getting-started) · [Installing packages](#installing-packages) · [Embedding](#embedding-the-interpreter-in-a-c-program) · [What has been done](#what-has-been-done) · [What remains to be done](#what-remains-to-be-done) · [Known limitations](#known-limitations) · [Performance](#performance) · [Design](#design) · [Testing](#testing) · [Project structure](#project-structure)
+
+## Status
+
+*23 December 2026.* The project was taken over in December 2026, after nine months without a change. The interpreter core was rewritten, and work goes on every day.
+
+| Area | State | Measure |
+| --- | --- | --- |
+| Language | complete, small differences left | the bytecode it generates equals CPython's on 1217 files of the library |
+| Standard library | complete, except what is listed below | 626 failures out of 34,440 tests of CPython's own suite: 98.2 % without failure |
+| Packages with native code | ten packages checked in depth | same output as CPython for each, from a wheel and compiled from source |
+| Speed | slower than CPython | 3.3 times as many instructions, geometric mean over 64 programs |
+| Several interpreters, `tracemalloc`, specialized bytecode | being written | not on this branch yet |
+
+How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run. **A new measure of everything, on a frozen version, is the last step of the [plan](#what-remains-to-be-done).**
 
 ## Features
 
-**Language**: all of Python 3.12's syntax, including generators and coroutines, `match`, decorators, `async`/`await`, exception groups (`except*`), type parameters (`def f[T]`, `type X = ...`), metaclasses and descriptors, `exec`/`eval`, tracebacks, and an interactive session.
+**Language**: all of Python 3.12's syntax, including generators and coroutines, `match`, decorators, `async`/`await`, exception groups (`except*`), type parameters (`def f[T]`, `type X = ...`), metaclasses and descriptors, `exec`/`eval`, tracebacks, and an interactive session. Syntax errors carry CPython's messages and positions.
 
-**Standard library**: the pure Python modules of CPython 3.12.16, unmodified, over modules written in Lean for what CPython writes in C (`_io`, `_datetime`, `_decimal`, `_pickle`, `_sre`, `_socket`, `zlib`, …). `ssl`, `sqlite3`, `ctypes`, `curses`, `readline`, `dbm` and `uuid` use the system's libraries, loaded at run time as CPython does; without the library the module is absent.
+**Standard library**: the pure Python modules of CPython 3.12.16, unmodified, over modules written in Lean for what CPython writes in C (`_io`, `_datetime`, `_decimal`, `_pickle`, `_sre`, `_socket`, `_asyncio`, `zlib`, …). `ssl`, `sqlite3`, `ctypes`, `curses`, `tkinter`, `readline`, `dbm` and `uuid` use the system's libraries, loaded at run time as CPython does; without the library the module is absent.
 
-**Third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. A real one that is installed goes before its replacement.
+**Introspection**: `dis`, `marshal` and `co_code` give CPython's bytecode; `sys.settrace`, `sys.setprofile` and `sys.monitoring` report the same events; debuggers can jump to another line.
 
-**Packaging**: virtual environments, `pip`, `setuptools`, `wheel`, `build` and the usual build backends work with pure Python packages; a few packages with native code work too, see [Installing packages](#installing-packages).
+**Packaging**: virtual environments, `pip`, `setuptools`, `wheel`, `build` and the usual build backends work, for pure Python packages and for packages with native code, see [Installing packages](#installing-packages).
 
-### Known limitations
+**C API**: the functions, macros and memory layout of `Python.h` for CPython 3.12, written in Lean. What Debian ships as `python3-dev` (headers, `python3.12-config`, `pkg-config` files, `libpython3.12` shared and static) can be produced and installed.
 
-- Programs run on an evaluator over a tree. `co_code`, `dis` and `marshal` give CPython's bytecode, and code that is traced or monitored runs it; it is never specialized, so `dis.dis(f, adaptive=True)` shows no specialized instruction.
-- Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
-- Extension modules compiled for CPython 3.12 (`.so`) are loaded through a C API written in Lean, which is being completed: a function that is still missing makes the import fail with `undefined symbol`. See `LeanPython/VM/Capi/README.md`.
-- One interpreter per process: `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
-- `tracemalloc.start()` raises `NotImplementedError`: Lean's runtime has no hook on its allocator, and values share or reuse memory in ways that would make sizes and tracebacks wrong. The other functions of the module answer as when tracing is off.
-- A function that is already running when tracing or monitoring begins gets no `INSTRUCTION` or `opcode` events, unless its code itself names `settrace`, `set_trace`, `set_events` or `breakpoint`.
-- Modules of the library are never frozen: `-X frozen_modules` changes nothing. C code cannot replace the evaluation of frames (PEP 523).
-- For C code, `ma_version_tag` of a dict is always 0 and watchers of dicts, functions and code objects raise `NotImplementedError` (a change of a dict is seen when C runs next, not at once, and a function or a code object that ends has no block of its own left to give to C); those of types work. `tp_del`, the finalizer from before PEP 442, is not called for a class that a `class` statement made, nor do its instances leave the garbage collector when C clears the flag of the class: C sees a copy of such classes. Memory comes from `malloc`: `PYTHONMALLOC=pymalloc` changes nothing, the `debug` values add CPython's checks.
-- Small integers and strings compare by value with `is`.
-- Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
-- Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string: names are looked up without running Python code.
-- Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method.
-- The cyclic garbage collector has no generations: every collection looks at everything. `gc.get_objects(generation=n)` finds nothing in the young ones, collections start less often than the thresholds say when there is much to look at, and the number that `gc.collect()` returns counts what the interpreter allocated, which is not always the number of objects CPython would count (functions, tuples).
-- `gc.DEBUG_SAVEALL` raises `NotImplementedError`: what the collector finds is memory, from which an object cannot be made again.
-- The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
-- Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
-- `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
+**Replacements of third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. A real one that is installed goes before its replacement.
 
 ## Getting started
 
@@ -58,7 +61,7 @@ If you already cloned without `--recurse-submodules`, run:
 git submodule update --init --recursive
 ```
 
-The first build downloads the Lean toolchain and compiles everything -- this takes a few minutes.
+The first build downloads the Lean toolchain and compiles everything: count on about half an hour with four processors. The result is one program of about 60 MB that contains the Python library.
 
 Write a Python file and run it:
 
@@ -69,15 +72,7 @@ lake exe leanPython hello.py
 
 The binary takes the usual options: `leanPython [-c command | -m module | file | -] [arg ...]`, and opens an interactive session without arguments. `-m pytest` and `-m unittest` run test files.
 
-Run the tests:
-
-```bash
-lake test                    # Lean unit tests (#eval/#guard assertions)
-./test_conformance.sh        # programs whose output must equal the one recorded from CPython 3.12
-./test_cpython.sh test_dict  # CPython's own tests, all of them without a name
-./test_leanspec.sh           # E2E integration tests (19 tiers against real leanSpec files)
-./test_leanspec_imports.sh   # leanSpec module import coverage (PASS/XFAIL/FAIL)
-```
+See [Testing](#testing) for the test suites.
 
 ## Installing packages
 
@@ -93,6 +88,35 @@ lake exe leanPython -m _dev install /opt/leanpython   # bin/python3.12, python3.
 lake exe leanPython -m _dev config --includes         # what python3.12-config prints, without installing
 ```
 
+`sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
+
+**Wheels or sources?** On this branch the interpreter calls itself `leanpython` (`sys.implementation.name`), so `pip` takes pure Python wheels and compiles the rest. A version that calls itself `cpython`, and for which `pip` therefore takes the binary wheels made for CPython 3.12, is being checked: the ten packages below install that way from PyPI in a new environment, in 3 to 14 seconds each. It comes to this branch once the faults found on other popular packages are corrected.
+
+### Packages with native code
+
+Each is checked with the program of its name in `tests/packages/`, whose output must equal the one recorded from CPython, with PyPI's wheel and compiled from source. The last column is about the package's own test suite:
+
+| Package | Wheel | From source | Its own tests |
+| --- | --- | --- | --- |
+| markupsafe | works | works | all pass |
+| python-ldap | no wheel on PyPI | works | all pass |
+| Pillow | works | works | 5004 pass, 1 fails |
+| cffi | works | works | all pass but about 4 |
+| greenlet | works | works | 172 run, 2 fail: they expect a leak of CPython |
+| gevent | works | works | 2200 run (135 files), 2 differ from CPython |
+| lxml | works | works | all 2036 pass, in one process |
+| cryptography | works | works | 4626 pass, as with CPython |
+| psycopg2 | works | works | 748 of 749 pass, as with CPython |
+| numpy | works | works | 48,114 pass (CPython: 48,125), 5 failures of our own |
+
+The failures of numpy: `resize` accepts an array that a second Python name holds, where CPython raises `ValueError` (2 tests), counts of references (2), `tracemalloc` (1). Of about thirty other packages with native code, 26 worked at the last count.
+
+The C API is recent: programs that do more than these checks may still find a function that is missing (the import then fails with `undefined symbol`) or wrong.
+
+`tests/packages.sh` checks all this, and compiles the packages listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
+
+## Embedding the interpreter in a C program
+
 Programs written in C can embed the interpreter (`Py_Initialize`, `PyConfig`, `PyRun_SimpleString`, `Py_RunMain`, `Py_FinalizeEx`…). The libraries for that are a separate target, since most users do not need them:
 
 ```bash
@@ -104,63 +128,171 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 
 - `libpython3.12.so` (46 MB) loads Lean's own shared library, `libleanshared.so` (246 MB), installed next to it: Lean's static runtime is compiled for programs only.
 - `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library. Link with `-Wl,--gc-sections`, which leaves the Lean compiler out (programs of 60 MB), and with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`: extension modules look for the C API in the program.
-- Not supported: sub-interpreters, starting in two parts (`_init_main = 0`), choosing the hash seed in `PyConfig` (set `PYTHONHASHSEED`).
+- Not supported: sub-interpreters (being written), starting in two parts (`_init_main = 0`), choosing the hash seed in `PyConfig` (set `PYTHONHASHSEED`).
 
-`sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
+## What has been done
 
-Packages with native code, each checked with the program of its name in `tests/packages/`, from PyPI's wheel and compiled from source:
+What changed since the project was taken over, by subject.
 
-| Package | Wheel | From source | Its own tests |
-| --- | --- | --- | --- |
-| markupsafe | works | works | all pass |
-| python-ldap | no wheel on PyPI | works | all pass |
-| Pillow | works | works | 5004 pass, 1 fails |
-| cffi | works | works | all pass but 1 and 3 that take too long |
-| greenlet | works | works | most pass; one runs out of memory |
-| gevent | works | works | 86 files of 131 pass |
-| lxml | works | works | all pass, `test_xmlpullparser` takes too long |
-| cryptography | works | works | 4626 pass, as with CPython |
-| psycopg2 | works | works | 748 of 749 pass, as with CPython |
-| numpy | works | works | being checked |
+### A new interpreter core
 
-Calls between Python and C are slow: `a + a` with two small numpy arrays takes 100 times as long as with CPython.
+- The first engine was replaced by a new one in `LeanPython/VM/`: tokenizer, parser, symbol tables, compiler to an intermediate form, evaluator and object model, each written after CPython's sources. The files of the first engine are kept, but nothing imports them.
+- The build moved to Lean 4.37.1.
+- CPython 3.12.16's own library replaced the earlier rewrites. It is taken unmodified and embedded in the program.
+- About fifty groups of modules that CPython writes in C are written in Lean: numbers and containers, `io`, `re`, `datetime`, `decimal`, `pickle`, `asyncio`, `json`, `csv`, `struct`, hashes, compression (zlib, bzip2, LZMA), text encodings with the East Asian ones, the Unicode tables, sockets, signals, threads, XML, and more.
+- Reference cycles are collected, and finalizers run where CPython runs them: at once when the last reference goes, before the next instruction is reported to a debugger.
 
-The C API is recent: programs that do more than these checks may still find a function that is missing or wrong.
+### Bytecode, tracing and `.pyc` files
 
-`tests/packages.sh` checks all this, and compiles the packages listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
+- Code objects have CPython's bytecode, line and exception tables, and constants. `marshal` reads and writes CPython's format, and code that comes without a source runs from its bytecode.
+- Tracing and monitoring run that bytecode, so their events, `f_lasti` and jumps are exact, `opcode` events included.
+- `.pyc` files are written on import. Compiled trees, which start faster, are kept in `~/.cache/leanpython`. A `.pyc` file that somebody changed must run as it is; this works in the process that made the change, and a fault that remains in the next ones is being corrected.
 
-## Project structure
+### The C API and native packages
 
-```
-LeanPython/
-  VM/              -- Tokenizer, parser, compiler to a small IR, evaluator, object model
-  VM/Lib/          -- The modules CPython writes in C
-  Interpreter/     -- Entry points
-  Lexer/, Parser/, AST/ -- First lexer and parser, kept for their tests
-PythonLib/cpython/ -- The pure Python part of CPython's library, embedded in the binary at build time
-PythonLib/src/     -- Replacements of third-party packages, in Python
-Main.lean          -- CLI entry point
-LeanPythonTest/    -- Lean test suite (lexer, parser, interpreter, stdlib)
-tests/conformance/ -- Python programs with the output of CPython 3.12
-tests/cpython/     -- Runner for CPython's test suite
-tests/packages.sh  -- pip, build tools and real packages
-```
+- The C API is written in Lean with the exact binary interface of CPython 3.12: types and slots, vectorcall, buffers, capsules, weak references, `datetime`, threads and their states, the memory allocators, the collector (`tp_traverse`, `tp_clear`), frames, and the private functions that Cython, pybind11 and greenlet use.
+- Headers, build variables, `python3.12-config`, `libpython3.12` and the embedding functions make up for `python3-dev`.
+- Ten packages (table above) run and are compared with CPython on the values that they compute. An early version loaded numpy but gave wrong values without a message; since then a package counts as working only if its output equals CPython's.
+- Objects given to C keep their address as long as they live. Crossings between C and Lean no longer get slower with the number of lists and dicts that C knows: `a + a` on small numpy arrays went from 121 µs to about 10 µs.
+- Reads of memory that a condition was meant to prevent were found and corrected, one of which gevent met all the time. `tests/reads.py` now refuses code of this kind.
 
-See `CLAUDE.md` for the full file listing and `PLAN.md` for the development plan.
+### Speed
+
+- Compiled code is cached, which divides the time to create a virtual environment and to start `pip`.
+- Attribute access, calls, loops, exceptions and generators take far fewer instructions than in the first version of the new core. Generators in the last round: a plain loop 5348 → 3441 instructions a value, inside a `with` block 4844 → 2086.
+- Deleting and setting again 20,000 keys of a dict went from 5.3 s to 0.05 s, 20,000 `heappop` from 757 to 66 ms.
+- A garbage collection looks only at what changed since the last one: about 25 → 5 ms in a program with `asyncio` loaded, 210 → 12 ms with a million objects. `LEANPYTHON_GCCHECK=1` compares each collection with a complete search; no difference was found on the tests where it ran to the end.
+
+### Checks
+
+- CPython's test suite runs from `./test_cpython.sh`, including the tests reserved for CPython itself, and says what it skips.
+- Programs in `tests/conformance`, `tests/capi` and `tests/packages` are compared with outputs of CPython 3.12. They pass before each change comes to this branch.
+
+## What remains to be done
+
+### Being written
+
+| Work | State | What remains |
+| --- | --- | --- |
+| **Binary wheels of PyPI** (`sys.implementation.name` = `cpython`) | the ten packages install and work | `multidict` (so `aiohttp`), `protobuf`, `packaging` and others that crashed are corrected in a branch and checked again there; then the 100 most downloaded packages of PyPI, one real use each |
+| **Several interpreters in one process** (`Py_NewInterpreter`, `_xxsubinterpreters`, `_xxinterpchannels`) | runs on a branch; `test_threading` passes whole | correct the failures left in about 210 tests, prove that a program with one interpreter pays nothing |
+| **`tracemalloc`** | designed, begun | record objects by a mark in their header; memory asked by C code is counted exactly. Small integers, constants and temporary objects inside a native function will not be counted, and the documentation will say so |
+| **Specialized bytecode** (`dis.dis(f, adaptive=True)`) | runs on a branch, 12 tests fail | an option `-X adaptive`; ordinary programs keep running on the tree and pay nothing |
+| **Same collections at each run** | being built | the collector still looks at the clock to choose its moment, so a finalizer that waits for it may run earlier or later from one run to the next; it will count objects, as CPython does. `gc.callbacks` for automatic collections comes with it |
+| **`.pyc` files changed in place** | corrected on a branch | the next processes must run the changed file too; `compileall --hardlink-dupes`; generic methods under a debugger; a crash of `gc.get_referents` on the variable of a closure |
+| **Faster calls** | being built | `super().__init__()`, classes without `__init__`, `str.replace` with another length |
+
+### Planned
+
+- **Weak references to bound methods**: `weakref.ref(obj.method)` must live as long as the method is held.
+- **Packages**: numpy's suite again on the final version, multidict's whole suite, `black`, `mypy`, a part of pandas' suite.
+- **Speed**: generators (still 4 to 6 times CPython's instructions), `tokenize`, `pickle`, text files, start of child processes.
+- **Embedding**: the rest of `test_embed`, once several interpreters work.
+- **Remaining failures** of CPython's suite: `test_gc` (9), and the list that the final measure will give.
+
+### Order of the work
+
+1. Binary wheels and the corrections of the C API that come with them. The other changes of the C API are built on these.
+2. Several interpreters, which touch the most files.
+3. `tracemalloc`, specialized bytecode and the speed work, which hardly depend on the others.
+4. **Code freeze.**
+5. Final measure on the frozen version: all of CPython's suite, the ten packages, the tests of this repository and of leanSpec, and a build from a fresh clone.
+6. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason.
+
+## Known limitations
+
+Differences from CPython on this branch. Some of them are [being worked on](#what-remains-to-be-done). As a rule, what is not supported raises an exception; it does not return an invented result.
+
+- Programs run on an evaluator over a tree. `co_code`, `dis` and `marshal` give CPython's bytecode, and code that is traced or monitored runs it; it is not specialized yet, so `dis.dis(f, adaptive=True)` shows no specialized instruction (being written).
+- Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
+- One interpreter per process (more are being written): `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
+- `tracemalloc.start()` raises `NotImplementedError` (being written). The other functions of the module answer as when tracing is off.
+- A function that is already running when tracing or monitoring begins gets no `INSTRUCTION` or `opcode` events, unless its code itself names `settrace`, `set_trace`, `set_events` or `breakpoint`.
+- Modules of the library are never frozen: `-X frozen_modules` changes nothing. C code cannot replace the evaluation of frames (PEP 523).
+- For C code, `ma_version_tag` of a dict is always 0 and watchers of dicts, functions and code objects raise `NotImplementedError` (a change of a dict is seen when C runs next, not at once, and a function or a code object that ends has no block of its own left to give to C); those of types work. `tp_del`, the finalizer from before PEP 442, is not called for a class that a `class` statement made, nor do its instances leave the garbage collector when C clears the flag of the class: C sees a copy of such classes. Memory comes from `malloc`: `PYTHONMALLOC=pymalloc` changes nothing, the `debug` values add CPython's checks.
+- Small integers and strings compare by value with `is`.
+- Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
+- Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string: names are looked up without running Python code.
+- Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method. This will be corrected.
+- The cyclic garbage collector has no generations: every collection finds all the garbage, whatever the generation asked, though it looks again only at what changed. `gc.get_objects(generation=n)` finds nothing in the young ones, the moment of automatic collections is not CPython's, and the number that `gc.collect()` returns counts what the interpreter allocated, which is not always the number of objects CPython would count (functions, tuples).
+- The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
+- Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
+- The number that C code reads in `ob_refcnt` counts C's references only (`sys.getrefcount` counts all of them): a check in C that relies on it can miss that a second Python name holds an object.
+- An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
+- `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
 
 ## Performance
 
-LeanPython is slower than CPython 3.12: about 6 to 14 times on tight loops over integers, attributes, calls and containers, and much more on code that leans on C or JIT-compiled packages (leanSpec's `xmss/test_interface.py` takes 90 s against 1.4 s, `test_hypercube.py` 60 s against 5 s). It starts in about 35 ms. Hash functions, regular expressions, compression and the element-wise operations of `numpy` are written in Lean.
+LeanPython is slower than CPython 3.12. Counted in instructions, which do not depend on the load of the machine, it takes **3.3 times** as many as CPython: geometric mean over 64 programs, on version `4af8d7a`.
+
+| Kind of program | Instructions, against CPython |
+| --- | --- |
+| Sorting, very large integers | 0.2 to 0.9 (fewer than CPython) |
+| Compiling, splitting and joining text, slices | 1 to 1.5 |
+| Formatting, hashes, sets, random numbers, `json.dumps` | 2 to 3.5 |
+| `json.loads`, `datetime`, `csv`, `pickle`, regular expressions | 4 to 6.5 |
+| Generators and coroutines (version `832fd70`) | 4 to 6 |
+| `ast.walk`, `decimal`, `heapq` (the last two improved since) | 9 to 12 |
+
+- **Start**: about twice as long as CPython's.
+- **Garbage collection**: about 8 ms with `asyncio`, `unittest` and `json` loaded, against 4 ms.
+- **Calls between Python and C** are slow: `a + a` with two small numpy arrays takes about 10 µs against 0.5. On an array of a million elements, where the work is in C, 2.5 ms against 1.6.
+- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there: when last measured, before most of the speed work, `xmss/test_interface.py` took 90 s against 1.4.
 
 An earlier version of this page claimed a 6x advantage over CPython. That compared very short scripts, where CPython's time was mostly the import of `pydantic`.
 
 ## Design
 
-- Source is parsed to an AST, resolved and compiled to an intermediate form (`VM/Code.lean`, `VM/Compile.lean`), which `VM/Eval.lean` walks. Generators and coroutines are explicit continuations, so they need no threads.
-- Python objects are Lean values; mutable ones live behind reference cells (`Cell`, in `VM/Value.lean`) that allow in-place updates.
-- Integers are Lean's arbitrary-precision `Int`.
-- Memory is reference counted, with a collector for cycles.
+- **From source to execution**: the source is parsed to a syntax tree, resolved and compiled to an intermediate form (`VM/Code.lean`, `VM/Compile.lean`), which `VM/Eval.lean` walks. CPython's bytecode is generated only when something asks for it: `dis`, `marshal`, a debugger.
+- **Generators and coroutines** are explicit continuations, so they need no threads.
+- **Objects**: Python objects are Lean values; mutable ones live behind reference cells (`Cell`, in `VM/Value.lean`) that allow in-place updates. Integers are Lean's arbitrary-precision `Int`.
+- **Memory** is reference counted, with a collector for cycles. Cells reached from `sys` are remembered, with a mark set at each write, so that a collection looks again only at what changed.
+- **C API**: a Lean value that goes to C gets a block with CPython's memory layout (a "mirror"); objects of types written in C are the blocks themselves. Lists and dicts are brought up to date at each crossing, if they changed. `LeanPython/VM/Capi/README.md` describes this in detail.
+- **System libraries** (OpenSSL, SQLite, libffi, ncurses…) are found by name at run time, so that the program starts without them.
 - Set `LEANPYTHON_LIB=$PWD/PythonLib/src:$PWD/PythonLib/cpython` to try changes to the Python library without rebuilding.
+
+## Testing
+
+```bash
+lake test                    # Lean unit tests (#eval/#guard assertions)
+./test_conformance.sh        # programs whose output must equal the one recorded from CPython 3.12
+./test_cpython.sh test_dict  # CPython's own tests, all of them without a name
+tests/capi/run.sh python3.12 # extension modules in C, compared with the CPython given
+tests/packages.sh            # pip, build tools and packages with native code; needs PyPI
+./test_leanspec.sh           # E2E integration tests (19 tiers against real leanSpec files)
+./test_leanspec_imports.sh   # leanSpec module import coverage (PASS/XFAIL/FAIL)
+```
+
+leanSpec's own test suite (106 files) gave the same results as CPython at its last full run: 2792 tests pass, and the 29 that need the native `lean_multisig_py` prover fail in both. `CLAUDE.md` has the command.
+
+When a test and CPython disagree, the test is wrong: CPython 3.12 is the reference for everything.
+
+## Project structure
+
+```
+LeanPython/
+  VM/              -- Tokenizer, parser, compiler to a small IR, evaluator, object model, garbage collector
+  VM/Lib/          -- The modules CPython writes in C
+  VM/Bytecode/     -- CPython's bytecode: generation, execution when traced, code objects
+  VM/Capi/         -- The C API, for extension modules and programs that embed the interpreter
+  Interpreter/     -- Entry points
+  Lexer/, Parser/, AST/ -- First lexer and parser, kept for their tests
+  Runtime/, Stdlib/     -- First engine, no longer used, kept on purpose
+PythonLib/cpython/ -- The pure Python part of CPython's library, embedded in the binary at build time
+PythonLib/src/     -- Replacements of third-party packages, and helpers, in Python
+PythonLib/src/_dev/ -- Headers and build variables for extension modules
+Main.lean          -- CLI entry point
+LibPython.lean     -- Entry point of libpython3.12
+LeanPythonTest/    -- Lean test suite (lexer, parser, interpreter, stdlib)
+tests/conformance/ -- Python programs with the output of CPython 3.12
+tests/cpython/     -- Runner for CPython's test suite
+tests/capi/        -- Extension modules in C, compared with CPython
+tests/packages/, tests/packages.sh -- pip, build tools and real packages
+tests/embed/, tests/embed.sh       -- Programs in C that embed the interpreter
+tools/             -- Generators of tables, headers and libpython3.12
+```
+
+See `CLAUDE.md` for the full file listing. `PLAN.md` is the first development plan, kept for its analysis of leanSpec and its history; the current plan is [above](#what-remains-to-be-done).
 
 ## Contributing
 
