@@ -3,4 +3,6 @@
 raised x
 [('switch', True, False), ('switch', False, True), ('throw', True, False), ('throw', False, True)] True
 [0, 1, 2] [0.0, 2.5, 5.0] 0
+True []
+None [1]
 ok greenlet

@@ -105,7 +105,13 @@ def cmpOf (op : UInt32) : M CmpOp := match op with
   if a == b then
     if op == 2 then return 1
     if op == 3 then return 0
-  bool0 do truthy (← richcmp (← cmpOf op) (← fromC a) (← fromC b))
+  bool0 do
+    let x ← fromC a
+    let y ← fromC b
+    -- two blocks may stand for one object: a NaN is equal to itself here
+    if op == 2 then eqv x y
+    else if op == 3 && keyEqFast x y == some true then return false
+    else truthy (← richcmp (← cmpOf op) x y)
 
 /-- Name of an attribute given as an object. -/
 def attrName (n : USize) : M Nm := do

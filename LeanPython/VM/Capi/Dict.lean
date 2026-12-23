@@ -26,10 +26,15 @@ def lookup (r : U) (k : USize) : M (Option (Nat × Value)) := do
   | some i => return some (i, d.entries[i]!.v)
   | none => return none
 def lendAt (o : USize) (i : Nat) (v : Value) : BaseIO USize := lend o (2 * i + 1).toUInt64 v
-def found (o k : USize) : M USize := do
-  match ← lookup (← dictOf o) k with
-  | some (i, v) => lendAt o i v
+/-- What the dict has under a key whose hash is known: a `__hash__` of Python runs once a call. -/
+def foundBy (o : USize) (h : UInt64) (k : Value) : M USize := do
+  let d ← rdDict (← dictOf o)
+  match ← d.find h k eqv with
+  | some i => lendAt o i d.entries[i]!.v
   | none => return 0
+def found (o k : USize) : M USize := do
+  let v ← fromC k
+  foundBy o (← keyHash k v) v
 /-- Did the dict lend anything? -/
 def lends (o : USize) : BaseIO Bool := do
   if !(← keeps o) then return false
@@ -100,10 +105,7 @@ def idText (id : USize) : M Value := do utf8At (← peek id)
   if !(← hasFlag o fDict) then return 0
   quiet do found o k
 def foundText (o : USize) (k : Value) : M USize := do
-  let d ← rdDict (← dictOf o)
-  match ← d.find (← hashV k) k eqv with
-  | some i => lendAt o i d.entries[i]!.v
-  | none => return 0
+  foundBy o (← hashV k) k
 @[export PyDict_GetItemString] def dictGetS (o k : USize) : BaseIO USize := quiet do foundText o (← utf8At k)
 @[export PyLean_PyDict_GetItemStringWithError] def dictGetSE (o k : USize) : BaseIO USize := api 0 do foundText o (← utf8At k)
 @[export PyLean_PyDict_GetItemIdWithError] def dictGetId (o id : USize) : BaseIO USize := api 0 do foundText o (← idText id)
@@ -115,16 +117,17 @@ def foundText (o : USize) (k : Value) : M USize := do
   | none => return 0
 /-- C code may give back its own reference to what it has just put in a dict and go on using the address, which the dict keeps alive in CPython
 (the loops of NumPy's functions): so the block stays with that of the dict. Not for numbers and texts, which nobody looks at that way. -/
-def keepItem (o k v : USize) : M Unit := do
+def keepItem (o : USize) (h : UInt64) (k : Value) (v : USize) : M Unit := do
   let f ← flagsOf (← tyOf v)
   if f &&& fMirror == 0 || f &&& (fInt ||| fStr ||| fBytes) != 0 || neg32 (← peek v) then return
-  discard <| found o k
+  discard <| foundBy o h k
 def dictSetC (o k v : USize) : BaseIO USize := int0 do
   if k == 0 || v == 0 then badCall
   let r ← dictOf o
   let key ← fromC k
-  dictPut o r (← keyHash k key) key (← fromC v)
-  keepItem o k v
+  let h ← keyHash k key
+  dictPut o r h key (← fromC v)
+  keepItem o h key v
 @[export PyDict_SetItem] def dictSetItem (o k v : USize) : BaseIO USize := dictSetC o k v
 @[export PyLean_PyDict_SetItem_KnownHash] def dictSetHashC (o k v _h : USize) : BaseIO USize := dictSetC o k v
 private def putText (o : USize) (k v : Value) : M Unit := do dictPut o (← dictOf o) (← hashV k) k v
@@ -146,9 +149,12 @@ def dictDelV (o : USize) (k : Value) : M Unit := do
     if (← status r) != 0 then dictDelV o (← fromC k)
 @[export PyDict_SetDefault] def dictSetDefault (o k v : USize) : BaseIO USize := api 0 do
   let r ← dictOf o
-  if let some (i, x) ← lookup r k then return ← lendAt o i x
-  dictSetH r (← keyHash k (← fromC k)) (← fromC k) (← fromC v)
-  found o k
+  let key ← fromC k
+  let h ← keyHash k key
+  let d ← rdDict r
+  if let some i ← d.find h key eqv then return ← lendAt o i d.entries[i]!.v
+  dictSetH r h key (← fromC v)
+  foundBy o h key
 /-- The dict itself, whatever its class redefines. -/
 def dictIt (o : USize) : M Value := return .dict (← dictOf o)
 @[export PyDict_Clear] def dictClear (o : USize) : BaseIO Unit := do

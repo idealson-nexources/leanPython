@@ -104,4 +104,57 @@ def ctx(v):
 
 both = [greenlet.greenlet(ctx) for _ in range(3)]
 print([x.switch(i) for i, x in enumerate(both)], [x.switch() for x in both], var.get())
+import threading
+
+
+# one that waits is never collected, cycle or not; one whose thread is over ends without running
+class Last:
+    def __del__(self):
+        ended.append(1)
+
+
+def cycle():
+    def body():
+        getcurrent().last = Last()
+        main.switch()
+
+    c = greenlet.greenlet(body)
+    c.links = [c]
+    c.switch()
+    return weakref.ref(c)
+
+
+ended = []
+c = cycle()
+gc.collect()
+print(c() is not None, ended)
+c().switch()
+gc.collect()
+print(c(), ended)
+
+
+def waits(out, go):
+    def body():
+        last = Last()
+        while True:
+            getcurrent().parent.switch()
+
+    x = greenlet.greenlet(body)
+    x.switch()
+    out.append(x)
+    go.wait()
+
+
+for i in range(20):
+    out, go = [], threading.Event()
+    threads = [threading.Thread(target=waits, args=(out, go)) for _ in range(8)]
+    for t in threads:
+        t.start()
+    go.set()
+    for t in threads:
+        t.join()
+    if i % 2:
+        out.append(out)
+    del out, threads, t
+    gc.collect()
 print("ok greenlet")

@@ -1580,6 +1580,20 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
 @[export PyLean_noClear] def noClear (_p : USize) : BaseIO USize := return 0
 
 @[extern c inline "({ extern char PyFrame_Type[]; (size_t)PyFrame_Type; })"] private opaque frameTyP (u : Unit) : USize
+/-- Number of the stack in whose pool the block of a frame was put. -/
+initialize framePool : Cell (Std.HashMap USize USize) ← mkCell {}
+/-- The block of a frame goes to the pool of this stack. greenlet keeps the address of the frame where a stack stopped without a reference,
+and releases it as its own when that stack will not run again (its thread is over): the reference was the one of the pool of that stack. -/
+def claimFrame (p : USize) : BaseIO Unit := do
+  let now ← stackNo.get
+  match (← framePool.get)[p]? with
+  | some n =>
+    if n == now then if (← pool.get).contains p then return
+    if let some (a, l, d) := (← pools.get)[n]? then if n != now then if let some i := a.idxOf? p then
+      pools.modify (·.insert n (a.extract 0 i ++ a.extract (i + 1) a.size, l, d))
+  | none => pure ()
+  framePool.modify (·.insert p now)
+  poolAdd p
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
@@ -1599,7 +1613,7 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
   if key != 0 && fl &&& fMirror != 0 && (fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 || ty == frameTyP ()) then if (← poolLevel.get) != 0 then
     if (← sharedPrim w) != 0 || (← sharedPrim (key &&& ~~~7)) != 0 then if (← mirrorGet key) == p then
       poke p 1
-      poolAdd p
+      if ty == frameTyP () then claimFrame p else poolAdd p
       return
   let mine ← if key == 0 then pure false else pure ((← mirrorGet key) == p)
   let sleeps ← if mine && fl &&& fMirror != 0 && w != 0 then
@@ -1822,7 +1836,7 @@ own reference: a container of ours holds the value and not the block, which stay
     if (← deadObjs.get).size > 0 then if (← poolLevel.get) != 0 then if !(← collecting.get) then finalizeNow
     return
   poke p 1
-  poolAdd p
+  if (← tyOf p) == frameTyP () then claimFrame p else poolAdd p
 
 /-- `Py_DECREF`, done by C code. -/
 def decRefC (p : USize) : BaseIO Unit := do
