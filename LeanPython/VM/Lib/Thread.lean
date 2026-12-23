@@ -77,7 +77,7 @@ initialize fatalReport : Cell (String → BaseIO Unit) ← mkCell fun s => do
 initialize otherThreads.set do return (← threadCount.get) > 0
 initialize threadStack : Cell Nat ← mkCell 0
 
-def ident : BaseIO Nat := do return ((← c? "pthread_self" #[]).getD 0).toNat
+def ident : BaseIO Nat := thisThread
 
 def snapshot : BaseIO TState := do
   return { interp := (← curInterp.get).id, frame := ← curFrame.get, exc := ← curExc.get, outer := ← genOuter.get, depth := ← depth.get, pos := ← curPos.get, tbDone := ← tbDone.get, reprs := ← reprStack.get
@@ -129,8 +129,6 @@ initialize extLoaded : Cell Bool ← mkCell false
 /-- Called by a thread that has just taken its turn, and by one that ends, when an extension module is loaded. -/
 initialize threadSwitch : Cell (BaseIO Unit) ← mkCell (pure ())
 initialize threadEnd : Cell (BaseIO Unit) ← mkCell (pure ())
-/-- Thread that has the turn, 0 when it was given. -/
-initialize holder : Cell Nat ← mkCell 0
 
 /-- Interpreter of the threads that a sub-interpreter has just started. -/
 initialize bornIn : Cell (Std.HashMap Nat Nat) ← mkCell {}

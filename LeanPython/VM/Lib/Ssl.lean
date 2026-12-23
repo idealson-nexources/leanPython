@@ -370,13 +370,6 @@ def distrusted : List String := [
 -- Functions called by OpenSSL
 -- ============================================================
 
-/-- Run Python code from a callback: the interpreter lock was released by the caller. -/
-def locked {α : Type} (act : BaseIO α) : BaseIO α := do
-  let (rel, acq) ← releaseHook.get
-  acq
-  let r ← act
-  rel
-  return r
 def guarded (d : UInt32) (act : M UInt32) : BaseIO UInt32 := do
   match ← act.toBaseIO with | .ok r => return r | .error _ => return d
 
@@ -416,7 +409,7 @@ def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
     | none, none => pure (some v)
   return some (r, who)
 
-@[export lp_ssl_sni] def sniCb (ssl al _arg : USize) : BaseIO UInt32 := locked do
+@[export lp_ssl_sni] def sniCb (ssl al _arg : USize) : BaseIO UInt32 := withTurn do
   guarded 2 do
     let some (r, who) ← conn? ssl | return 0
     let ctx := (← r.get).ctx
@@ -440,7 +433,7 @@ def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
       (← unraisableHook.get) e "Exception ignored in: " res
       return ← fatal 80
 
-@[export lp_ssl_msg] def msgCb (wr version kind : UInt32) (buf len ssl _arg : USize) : BaseIO UInt32 := locked do
+@[export lp_ssl_msg] def msgCb (wr version kind : UInt32) (buf len ssl _arg : USize) : BaseIO UInt32 := withTurn do
   guarded 0 do
     let some (r, who) ← conn? ssl | return 0
     let cb := (← (← payload Ctx (← r.get).ctx).get).msgCb
@@ -457,7 +450,7 @@ def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
     catch e => r.modify ({ · with exc := some e })
     return 0
 
-@[export lp_ssl_keylog] def keylogCb (ssl line : USize) : BaseIO UInt32 := locked do
+@[export lp_ssl_keylog] def keylogCb (ssl line : USize) : BaseIO UInt32 := withTurn do
   guarded 0 do
     let some (r, _) ← conn? ssl | return 0
     let ctx ← (← payload Ctx (← r.get).ctx).get
@@ -480,7 +473,7 @@ def pwBytes (v : Value) (bad : String) : M ByteArray := do
   | .str s => encodeS s "utf-8" "strict"
   | .bytes _ | .bytearray _ => bytesArg v
   | _ => typeError bad
-@[export lp_ssl_password] def pwCb (buf : USize) (size _rw : UInt32) (arg : USize) : BaseIO UInt32 := locked do
+@[export lp_ssl_password] def pwCb (buf : USize) (size _rw : UInt32) (arg : USize) : BaseIO UInt32 := withTurn do
   let some r := (← pws.get).1.get? arg | return 0xFFFFFFFF
   if (← r.get).error.isSome then return 0xFFFFFFFF
   let act : M UInt32 := do

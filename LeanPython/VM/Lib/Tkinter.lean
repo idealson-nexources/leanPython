@@ -211,40 +211,33 @@ def objectResult (a : App) : M Value := do
 -- Functions called by Tcl
 -- ============================================================
 
-/-- Run Python code from a callback: the interpreter lock was released by the caller. -/
-def locked {α : Type} (act : BaseIO α) : BaseIO α := do
-  let (rel, acq) ← releaseHook.get
-  acq
-  let r ← act
-  rel
-  return r
 /-- Exceptions wait for the end of the main loop. -/
 def guarded (act : M Unit) : BaseIO UInt32 := do
   match ← act.toBaseIO with
   | .ok _ => return 0
   | .error e => st.modify ({ · with failed := some e }); return 1
 
-@[export lp_tk_command] def commandCb (id interp : USize) (objc : UInt32) (objv : USize) : BaseIO UInt32 := locked do guarded do
+@[export lp_tk_command] def commandCb (id interp : USize) (objc : UInt32) (objv : USize) : BaseIO UInt32 := withTurn do guarded do
   let some (_, f) := (← commands.get).get? id | return
   let mut args := #[]
   for i in [1:objc.toNat] do args := args.push (← text (← peek (objv + 8 * i.toUSize)))
   let r ← call f args
   discard <| c "Tcl_SetObjResult" #[.p interp, .p (← asObj r)]
-@[export lp_tk_deleted] def deletedCb (id : USize) : BaseIO UInt32 := locked do
+@[export lp_tk_deleted] def deletedCb (id : USize) : BaseIO UInt32 := withTurn do
   let old := (← commands.get).get? id
   commands.modify (·.erase id)
   return if old.isSome then 1 else 0
-@[export lp_tk_timer] def timerCb (id : USize) : BaseIO UInt32 := locked do guarded do
+@[export lp_tk_timer] def timerCb (id : USize) : BaseIO UInt32 := withTurn do guarded do
   let some t := (← timers.get).get? id | return
   timers.modify (·.erase id)
   let r ← payload Timer t
   let some f := (← r.get).func | return
   r.modify ({ · with func := none })
   discard <| call f #[]
-@[export lp_tk_file] def fileCb (id : USize) (mask : UInt32) : BaseIO UInt32 := locked do guarded do
+@[export lp_tk_file] def fileCb (id : USize) (mask : UInt32) : BaseIO UInt32 := withTurn do guarded do
   let some (_, f, file) := (← files.get).get? id | return
   discard <| call f #[file, .int mask.toNat]
-@[export lp_tk_event] def eventCb (ev : USize) (_ : UInt32) : BaseIO UInt32 := locked do
+@[export lp_tk_event] def eventCb (ev : USize) (_ : UInt32) : BaseIO UInt32 := withTurn do
   let id ← peek (ev + 16)
   let job := (← jobs.get).get? id
   jobs.modify (·.erase id)

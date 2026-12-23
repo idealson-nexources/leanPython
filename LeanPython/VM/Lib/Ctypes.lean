@@ -702,8 +702,6 @@ private opaque ffiCall (fn cif target res : USize) (use e : UInt32) (args : USiz
 
 def swapErrno (v : UInt32) : BaseIO UInt32 := ownErrno.modifyGet fun old => (old, v)
 
-/-- Threads calling C without having released the interpreter lock. Read without that lock. -/
-initialize holding : IO.Ref (List Nat) ← IO.mkRef []
 /-- Exceptions raised by our own C functions. -/
 initialize pending : Cell (Option Value) ← mkCell none
 
@@ -735,25 +733,16 @@ def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USiz
   let some fn ← sym? "ffi_call" | raise "NotImplementedError" "ffi_call() is not available on this platform"
   let cp ← dataPtr cif
   let vp ← dataPtr values
-  let me ← ident
   let use : UInt32 := if has flags useErrnoF then 1 else 0
   let e ← if use == 1 then ownErrno.get else pure 0
-  let was := (← holding.get).contains me
   let e' ← if has flags pythonapiF then
-      if !was then holding.modify (me :: ·)
-      let e' ← match link with
-        | none => (ffiCall fn cp target res use e vp : BaseIO UInt32)
-        | some l => do
-          let r ← mkCell (0 : UInt32)
-          l.around do r.set (← ffiCall fn cp target res use e vp)
-          r.get
-      if !was then holding.modify (·.erase me)
-      pure e'
-    else
-      if was then holding.modify (·.erase me)
-      let e' ← blocking (ffiCall fn cp target res use e vp : M UInt32)
-      if was then holding.modify (me :: ·)
-      pure e'
+      match link with
+      | none => (ffiCall fn cp target res use e vp : BaseIO UInt32)
+      | some l => do
+        let r ← mkCell (0 : UInt32)
+        l.around do r.set (← ffiCall fn cp target res use e vp)
+        r.get
+    else blocking (ffiCall fn cp target res use e vp : M UInt32)
   if use == 1 then discard <| swapErrno e'
   keepB (args.map (·.val) ++ args.map (·.copy) |>.push types |>.push values |>.push cif)
   keepV (args.map (·.obj))
@@ -863,11 +852,7 @@ def runCallback (t : Thunk) (res args : USize) (en : UInt32) : BaseIO UInt32 := 
 
 @[export lp_ct_closure] def closureCb (_cif res args key : USize) : BaseIO UInt32 := do
   let en ← getErrno ()
-  let me ← ident
-  let held := (← holding.get).contains me
-  let (rel, acq) ← releaseHook.get
-  if held then holding.modify (·.erase me) else acq
-  let en ← match (← thunks.get).get? key with
+  let en ← withTurn do match (← thunks.get).get? key with
     | none => pure en
     | some a => do
       let link ← link?
@@ -875,7 +860,6 @@ def runCallback (t : Thunk) (res args : USize) (en : UInt32) : BaseIO UInt32 := 
       let en ← runCallback (← ((← revive a).ref Thunk).get) res args en
       if let some l := link then l.leave
       pure en
-  if held then holding.modify (me :: ·) else rel
   putErrno en
   return 0
 
@@ -1417,16 +1401,10 @@ def castTo (p : USize) (src t : Value) : M Value := do
   return r
 
 /-- Run `x` for C code that waits for a new reference, or a null pointer after an error. -/
-def forC (x : M Value) : BaseIO USize := do
-  let me ← ident
-  let held := (← holding.get).contains me
-  let (rel, acq) ← releaseHook.get
-  if held then holding.modify (·.erase me) else acq
-  let r ← match ← x.toBaseIO with
-    | .ok v => give v
-    | .error e => do pending.set (some e); pure 0
-  if held then holding.modify (me :: ·) else rel
-  return r
+def forC (x : M Value) : BaseIO USize := withTurn do
+  match ← x.toBaseIO with
+  | .ok v => give v
+  | .error e => do pending.set (some e); return 0
 @[export lp_ct_cast] def castCb (p src t : USize) : BaseIO USize := forC do castTo p (← objAt src) (← objAt t)
 @[export lp_ct_string_at] def stringAtCb (p : USize) (n : UInt32) : BaseIO USize := forC do
   let n := n.toInt32.toInt

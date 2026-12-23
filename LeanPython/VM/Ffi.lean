@@ -256,6 +256,19 @@ initialize signalHook : Cell (M Unit) ← mkCell (pure ())
 
 /-- Lets other threads run during a blocking call (set by the thread module). -/
 initialize releaseHook : Cell (BaseIO Unit × BaseIO Unit) ← mkCell (pure (), pure ())
+/-- Thread that has the turn, 0 when it was given. -/
+initialize holder : Cell Nat ← mkCell 0
+def thisThread : BaseIO Nat := do return ((← c? "pthread_self" #[]).getD 0).toNat
+/-- Run `act` for the C code that called us. The turn is taken for it and given back, unless this thread has kept it: in a finalizer, or in a
+function of C that was called without giving the turn. To give it then would let this thread and another one run at the same time. -/
+def withTurn {α : Type} (act : BaseIO α) : BaseIO α := do
+  if (← holder.get) == (← thisThread) then act
+  else
+    let (rel, acq) ← releaseHook.get
+    acq
+    let r ← act
+    rel
+    return r
 def blocking {α : Type} (act : M α) : M α := do
   let (rel, acq) ← releaseHook.get
   rel

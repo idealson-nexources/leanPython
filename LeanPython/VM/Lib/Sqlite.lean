@@ -219,13 +219,6 @@ def addContext (f : Value) : BaseIO USize := do
 /-- Exception of a collation function, to raise when the statement returns. -/
 initialize pending : Cell (Option Value) ← mkCell none
 
-/-- Run Python code from a callback: the interpreter lock was released by the caller. -/
-def locked {α : Type} (act : BaseIO α) : BaseIO α := do
-  let (rel, acq) ← releaseHook.get
-  acq
-  let r ← act
-  rel
-  return r
 def guarded (d : UInt32) (act : M UInt32) : BaseIO UInt32 := do
   match ← act.toBaseIO with | .ok r => return r | .error _ => return d
 
@@ -274,7 +267,7 @@ def params (n : UInt32) (argv : USize) : M (Array Value) := do
     r := r.push x
   return r
 
-@[export lp_sq_func] def funcCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_func] def funcCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn do
   guarded 0 do
     try setResult ctx (← call (← userData ctx) (← params n argv))
     catch e => sqlError ctx e "user-defined function raised exception"
@@ -283,7 +276,7 @@ def params (n : UInt32) (argv : USize) : M (Array Value) := do
 /-- Place for the number of the instance of an aggregate. -/
 def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_aggregate_context" #[.p ctx, .i (if make then 8 else 0)])
 
-@[export lp_sq_step] def stepCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_step] def stepCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn do
   guarded 0 do
     let p ← slot ctx true
     if p == 0 then
@@ -304,7 +297,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     catch e => sqlError ctx e "user-defined aggregate's 'step' method raised error"
     return 0
 
-@[export lp_sq_final] def finalCb (ctx : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_final] def finalCb (ctx : USize) : BaseIO UInt32 := withTurn do
   guarded 0 do
     let p ← slot ctx false
     -- no row, or `__init__` failed
@@ -316,7 +309,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     catch e => sqlError ctx e (if ← isExc e "AttributeError" then "user-defined aggregate's 'finalize' method not defined" else "user-defined aggregate's 'finalize' method raised error")
     return 0
 
-@[export lp_sq_value] def valueCb (ctx : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_value] def valueCb (ctx : USize) : BaseIO UInt32 := withTurn do
   guarded 0 do
     let some o := (← aggregates.get).get? (← peek (← slot ctx true)) | return 0
     let v ← try callMeth o "value" #[] catch e =>
@@ -325,7 +318,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     try setResult ctx v catch e => sqlError ctx e "unable to set result from user-defined aggregate's 'value' method"
     return 0
 
-@[export lp_sq_inverse] def inverseCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_inverse] def inverseCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn do
   guarded 0 do
     let some o := (← aggregates.get).get? (← peek (← slot ctx true)) | return 0
     let f ← try getattr o "inverse" catch e =>
@@ -337,11 +330,11 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     try discard <| call f a catch e => sqlError ctx e "user-defined aggregate's 'inverse' method raised error"
     return 0
 
-@[export lp_sq_destroy] def destroyCb (ctx : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_destroy] def destroyCb (ctx : USize) : BaseIO UInt32 := withTurn do
   contexts.modify (·.erase ctx)
   return 0
 
-@[export lp_sq_auth] def authCb (ctx : USize) (action : UInt32) (a b d s : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_auth] def authCb (ctx : USize) (action : UInt32) (a b d s : USize) : BaseIO UInt32 := withTurn do
   guarded 1 do
     let f ← callable ctx
     let str (p : USize) : M Value := do if p == 0 then return .none else return .str (← decodeB (← cstrAt p) "utf-8" "strict")
@@ -352,13 +345,13 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     -- SQLITE_DENY
     return 1
 
-@[export lp_sq_progress] def progressCb (ctx : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_progress] def progressCb (ctx : USize) : BaseIO UInt32 := withTurn do
   guarded 1 do
     let f ← callable ctx
     try return if ← truthy (← call f #[]) then 1 else 0
     catch e => report e f; return 1
 
-@[export lp_sq_trace] def traceCb (kind : UInt32) (ctx stmt sql : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_trace] def traceCb (kind : UInt32) (ctx stmt sql : USize) : BaseIO UInt32 := withTurn do
   guarded 0 do
     if kind != 1 then return 0
     let f ← callable ctx
@@ -373,7 +366,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     try discard <| call f #[.str (← decodeB text "utf-8" "strict")] catch e => report e f
     return 0
 
-@[export lp_sq_collate] def collateCb (ctx : USize) (n : UInt32) (a : USize) (m : UInt32) (b : USize) : BaseIO UInt32 := locked do
+@[export lp_sq_collate] def collateCb (ctx : USize) (n : UInt32) (a : USize) (m : UInt32) (b : USize) : BaseIO UInt32 := withTurn do
   if (← pending.get).isSome then return 0
   let str (p : USize) (n : UInt32) : M Value := do return .str (← decodeB (← if n == 0 then pure .empty else memAt p n.toNat) "utf-8" "strict")
   let act : M UInt32 := do
