@@ -83,6 +83,13 @@ node.set_busy(False); gc.collect(); print(node.count() - start, r[0](), r[1]())
 # a weak reference lasts as long as the object that only C holds
 n = Node(); n.link = node.Managed(); r = weakref.ref(n.link); print(r() is n.link, weakref.getweakrefcount(n.link)); gc.collect(); print(type(r()))
 n.link = None; print(r())
+# a class in Python keeps its attributes where the C code of its base looks for them
+class Sub(node.Own): pass
+class Two(node.Own):
+    __slots__ = ("slot",)
+for c in node.Own, Sub, Two:
+    o = c(); o.first = 1; o.__dict__["second"] = 2; r = weakref.ref(o)
+    print(c.__name__, o.__dict__ is o.__dict__, o.first, o.second, o.__dict__, r() is o); del o; print(r())
 # the fields of a new object are empty, whatever gives the memory
 import os, subprocess, sys
 for how in "malloc", "debug", "malloc_debug":

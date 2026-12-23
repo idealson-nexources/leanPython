@@ -54,6 +54,23 @@ static void managed_dealloc(PyObject *n) {
     PyObject_GC_UnTrack(n); PyObject_ClearWeakRefs(n); alive--; t->tp_free(n); Py_DECREF(t);
 }
 static PyObject *managed_new(PyTypeObject *t, PyObject *a, PyObject *k) { alive++; return t->tp_alloc(t, 0); }
+/* its C code looks for the dictionary in the object (greenlet) */
+typedef struct { PyObject_HEAD PyObject *weak; PyObject *dict; } Own;
+static PyObject *own_dict(Own *o, void *c) { if (!o->dict) o->dict = PyDict_New(); return Py_XNewRef(o->dict); }
+static int own_traverse(Own *o, visitproc visit, void *arg) { Py_VISIT(o->dict); return 0; }
+static int own_clear(Own *o) { Py_CLEAR(o->dict); return 0; }
+static void own_dealloc(Own *o) {
+    PyObject_GC_UnTrack(o);
+    if (o->weak) PyObject_ClearWeakRefs((PyObject *)o);
+    own_clear(o); Py_TYPE(o)->tp_free(o);
+}
+static PyGetSetDef own_getset[] = {{"__dict__", (getter)own_dict}, {0}};
+static PyTypeObject OwnType = {
+    PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "node.Own", .tp_basicsize = sizeof(Own),
+    .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_HAVE_GC, .tp_new = PyType_GenericNew, .tp_dealloc = (destructor)own_dealloc,
+    .tp_traverse = (traverseproc)own_traverse, .tp_clear = (inquiry)own_clear, .tp_getset = own_getset,
+    .tp_dictoffset = offsetof(Own, dict), .tp_weaklistoffset = offsetof(Own, weak),
+};
 /* are the fields of what `tp_alloc` returns empty? */
 static PyObject *empty(PyObject *m, PyObject *ignored) {
     int ok = 1;
@@ -124,13 +141,14 @@ static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"function", func
     {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "node", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_node(void) {
-    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0) return NULL;
+    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0 || PyType_Ready(&OwnType) < 0) return NULL;
     PyObject *m = PyModule_Create(&def);
     if (m) PyModule_AddObjectRef(m, "Node", (PyObject *)&NodeType);
     if (m) PyModule_AddObjectRef(m, "Held", (PyObject *)&HeldType);
     if (m) PyModule_AddObjectRef(m, "Refuse", (PyObject *)&RefuseType);
     if (m) PyModule_AddObjectRef(m, "Flat", (PyObject *)&FlatType);
     if (m) PyModule_AddObjectRef(m, "Busy", (PyObject *)&BusyType);
+    if (m) PyModule_AddObjectRef(m, "Own", (PyObject *)&OwnType);
     if (m) PyModule_AddObject(m, "Managed", PyType_FromSpec(&managed_spec));
     return m;
 }
