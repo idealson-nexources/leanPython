@@ -100,3 +100,7 @@ class St(str):
 print(St("hi").shout(), St("hi") == "hi")
 print(object() == object(), type(1), type(int), type("a") is str)
 f = Animal.speak; print(f(d), Dog.speak.__name__, Dog.__qualname__, Dog.__bases__[0].__name__)
+# what has no storage of its own is itself all the same
+for v in [{1: 2}.keys(), {}.items(), super(Dog, Dog("x")) if Dog.__init__ is not object.__init__ else super(int, 1), property(), slice(1)]:
+    l = [v]
+    print(type(v).__name__, v is v, l[0] is v, v in l)

@@ -826,7 +826,7 @@ partial def Value.is : Value → Value → Bool
   | .complex a b, .complex c d => a.toBits == c.toBits && b.toBits == d.toBits
   | .slice a b c, .slice d e f => a.is d && b.is e && c.is f
   | .range a b c, .range d e f => a == d && b == e && c == f
-  | a, b => let x := a.addr; x != 0 && x == b.addr
+  | a, b => let x := a.addr; x != 0 && x == b.addr || sameObj a b
 
 -- ============================================================
 -- Payloads

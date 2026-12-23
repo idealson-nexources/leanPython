@@ -151,8 +151,8 @@ def isMirror (n : USize) : BaseIO Bool := do
     backOn.set true
     for (k, p) in ← tableAll do discard <| tableOp 2 1 p k
   return (← tableOp 2 0 n 0) != 0
-/-- Mirror of the value with this key, or 0. -/
-def mirrorGet (key : USize) : BaseIO USize := table 0 0 key 0
+/-- Mirror of the value with this key, which may sleep, or 0. -/
+def mirrorAt (key : USize) : BaseIO USize := table 0 0 key 0
 def mirrorSet (key p : USize) : BaseIO Unit := discard <| table 0 1 key p
 
 -- ============================================================
@@ -193,6 +193,26 @@ def blockFree (p : USize) : BaseIO Unit := do
     dropWord x
 
 def immortal : USize := 0xFFFFFFFF
+def sleepBit : USize := (1 : USize) <<< 61
+/-- Does this mirror sleep? The block of an object that has a cell stays where it is when C gives its last reference back and Lean still has the object:
+C code relies on addresses that do not change. It holds nothing but its type then, has a reference count of one, and wakes up when C gets the object
+again (`mirror`) or uses an address that it kept (`rouse`). The word is 0, or this bit and the kind of value (`sleepKind`). -/
+def asleep (p : USize) : BaseIO Bool := return (← peek (workAt p)) &&& sleepBit != 0
+/-- Mirror of the value with this key, or 0 if C has no reference to it. -/
+def mirrorGet (key : USize) : BaseIO USize := do
+  let p ← mirrorAt key
+  if p == 0 then return 0
+  return if ← asleep p then 0 else p
+/-- Set during `sweepSleepers`. -/
+def stayBit : USize := (1 : USize) <<< 62
+initialize numAsleep : Cell Nat ← mkCell 0
+/-- Sleeping blocks from which on those of ended objects are looked for. -/
+initialize sleepLimit : Cell Nat ← mkCell 20000
+@[extern c inline "({ extern size_t malloc_usable_size(void*); malloc_usable_size((void*)(#1 - 48)) - 48; })"] private opaque roomPrim (p : USize) : BaseIO USize
+/-- Bytes that a block has. -/
+@[noinline] def roomOf (p : USize) : BaseIO USize := roomPrim p
+@[extern c inline "(__builtin_memset((void*)(#1 + 16), 0, #2 - 16), lean_box(0))"] private opaque wipePrim (p size : USize) : BaseIO Unit
+@[noinline] def wipe (p size : USize) : BaseIO Unit := wipePrim p size
 /-- `ob_type` -/
 @[inline] def tyOf (p : USize) : BaseIO USize := peek (p + 8)
 @[inline] def flagsOf (ty : USize) : BaseIO USize := peek (ty + Off.ty.tp_flags)
@@ -574,6 +594,89 @@ def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run 
 /-- Symbol of a class made for one, by the address of its cell. -/
 initialize symbolOf : Cell (Std.HashMap USize String) ← mkCell {}
 
+/-- Free a sleeping block, unless C has a reference to it that it took by itself: what uses that one will raise. -/
+def endSleeper (p : USize) : BaseIO Unit := do
+  numAsleep.modify (· - 1)
+  poke (keyAt p) 0
+  if (← peek32 p) == 1 then
+    let ty ← tyOf p
+    if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
+    cfree (p - prefixSize)
+    if !neg32 (← peek ty) then lateRefs.modify (·.push ty)
+/-- Is there, at this address, the cell of an object that has a sleeping block? The mark 4 is in the header, which a new cell at the same place writes. -/
+@[extern c inline "({ size_t h_ = *(size_t*)#1; (uint8_t)(h_ >> 56 == 253 && (h_ >> 50 & 1)); })"] private opaque ownsPrim (r : USize) : BaseIO Bool
+@[noinline] def ownsSleeper (r : USize) : BaseIO Bool := ownsPrim r
+@[extern c inline "((uint8_t)(#1 % 8 == 0 && mi_is_in_heap_region((void*)#1)))"] private opaque inHeapPrim (a : USize) : BaseIO Bool
+@[noinline] def inHeap (a : USize) : BaseIO Bool := inHeapPrim a
+/-- Called for the areas of Lean's heap (see `Gc.lean`): the blocks of the cells that still live are told to stay. -/
+@[export lp_sleep_area] private partial def sleepArea (_ area _b size arg : USize) : BaseIO Bool := do
+  if size == 16 then
+    let start ← peek area
+    let stop := start + (← peek (area + 16))
+    let rec go (r n : USize) : BaseIO USize := do
+      if r < stop then
+        if ← ownsPrim r then
+          for key in [r, r + 2, r + 4] do
+            let p ← mirrorAt key
+            if p != 0 then
+              let w ← peek (workAt p)
+              if w &&& sleepBit != 0 then poke (workAt p) (w ||| stayBit)
+        go (r + 16) (n + 1)
+      else return n
+    poke arg ((← peek arg) + (← go start 0))
+  return true
+@[extern c inline "({ extern uint8_t lp_sleep_area(size_t, size_t, size_t, size_t, size_t); size_t n_ = 0; mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_sleep_area, (void*)&n_); n_; })"]
+private opaque visitSleepPrim : BaseIO USize
+@[noinline] private def visitSleep : BaseIO USize := visitSleepPrim
+/-- Free the sleeping blocks of the objects that ended: nothing tells their end. Done when there are many, by a walk of the heap whose price
+the blocks put to sleep since the last one share. -/
+def sweepSleepers : BaseIO Unit := do
+  let cells ← visitSleep
+  let mut gone := #[]
+  for (_, p) in ← tableAll do
+    let w ← peek (workAt p)
+    if w &&& sleepBit != 0 then
+      if w &&& stayBit != 0 then poke (workAt p) (w &&& ~~~stayBit) else gone := gone.push p
+  for p in gone do
+    discard <| table 0 2 (← peek (keyAt p)) 0
+    endSleeper p
+  sleepLimit.set (max 20000 (max (2 * (← numAsleep.get)) (cells.toNat / 8)))
+/-- Block for a value of this key: the one that it had, if it sleeps. -/
+def blockFor (key ty size : USize) : BaseIO USize := do
+  let p ← if key == 0 then pure 0 else mirrorAt key
+  if p == 0 then return ← newBlock ty size
+  if !(← asleep p) then return ← newBlock ty size
+  if !(← ownsSleeper (key &&& ~~~7)) || (← roomOf p) < size then
+    -- it was the one of an object that ended, whose place this one has
+    endSleeper p
+    return ← newBlock ty size
+  numAsleep.modify (· - 1)
+  poke (workAt p) 0
+  poke (extraAt p) 0
+  let old ← tyOf p
+  if old != ty then
+    incRef ty
+    poke (p + 8) ty
+    if !neg32 (← peek old) then lateRefs.modify (·.push old)
+  return p
+-- The class of an instance stands in its value, which `__class__` changes in place: what C gets again must be that very value. A sleeping block
+-- remembers where it was (`extraAt`) and how it began (bits 8 to 23 of `workAt`); it may have ended, and something else have its place.
+@[extern c inline "((*(size_t*)#1) >> 40 & 0xffff00)"] private opaque shapePrim (a : USize) : BaseIO USize
+@[noinline] def shapeAt (a : USize) : BaseIO USize := shapePrim a
+@[extern c inline "({ size_t* o_ = (size_t*)#1; lean_object* r_ = lean_box(0); if (#1 && #1 % 8 == 0 && mi_is_in_heap_region(o_) && (o_[0] >> 40 & 0xffff00) == #2 && (uint32_t)o_[0]) { \
+  size_t n_ = o_[0] >> 48 & 255; for (size_t i_ = 1; i_ <= n_; i_++) if (o_[i_] == #3) { lean_inc((lean_object*)o_); r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, (lean_object*)o_); break; } } r_; })"]
+private opaque instPrim (a shape cell : USize) : BaseIO (Option Value)
+@[noinline] def instAt (a shape cell : USize) : BaseIO (Option Value) := instPrim a shape cell
+/-- What `rouse` needs to make the value again from its cell and its type, 0 if they are not enough. -/
+def sleepKind : Value → USize
+  | .list _ => 1 | .dict _ => 2 | .set _ => 3 | .fset _ => 4 | .bytearray _ => 5 | .mview _ => 6 | .func _ => 7 | .module _ => 8 | .obj _ _ .unbound => 9
+  | .prop _ => 10 | .staticm _ => 11 | .classm _ => 12 | _ => 0
+/-- Has this value a cell of its own that stands for it? Types stay for ever by themselves. -/
+def hasCell : Value → Bool
+  | .str _ | .bytes _ | .tuple _ | .cls _ | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl | .slice .. | .range ..
+  | .meth .. | .owned .. | .mproxy _ | .dview .. | .super .. => false
+  | _ => true
+
 mutual
 /-- New reference to a value. -/
 partial def toC (v : Value) : BaseIO USize := do
@@ -625,7 +728,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     | .int n => Off.long.ob_digit + (max 1 (digitsOf n.natAbs).size).toUSize * 4
     | .tuple a => Off.tuple.ob_item + a.usize * 8
     | _ => 16
-  let p ← newBlock ty (max basic size)
+  let p ← blockFor key ty (max basic size)
   poke (wordAt p) (← ownV v)
   -- known before its items are made, which may refer to it
   if key != 0 then
@@ -844,8 +947,29 @@ partial def fromC (p : USize) : M Value := do
   else if fl &&& fType != 0 then clsOf p
   else native p ty fl
 
+/-- The value of a sleeping block whose address C had kept. -/
+partial def rouse (p ty : USize) : M Value := do
+  let key ← peek (keyAt p)
+  let kind := (← peek (workAt p)) &&& 255
+  if key == 0 then raise "SystemError" "C code uses an object to which it has no reference"
+  let gone : M USize := raise "SystemError" "C code uses an object that has ended, to which it has no reference"
+  let cell := key &&& ~~~7
+  if !(← inHeap cell) then discard gone
+  if !(← ownsSleeper cell) || (← mirrorAt key) != p then discard gone
+  let r ← revive cell
+  let v ← if let some v := ← instAt (← peek (extraAt p)) ((← peek (workAt p)) &&& 0xffff00) cell then pure v else match kind.toNat with
+    | 0 => raise "SystemError" "C code uses an object to which it has no reference"
+    | 1 => pure (Value.list r) | 2 => pure (.dict r) | 3 => pure (.set r) | 4 => pure (.fset r) | 5 => pure (.bytearray r) | 6 => pure (.mview r)
+    | 7 => pure (.func r) | 8 => pure (.module r) | 9 => pure (.obj (← clsOf ty) r .unbound) | 10 => pure (.prop r) | 11 => pure (.staticm r)
+    | _ => pure (.classm r)
+  -- the reference that kept the block goes when the call of C returns
+  let q ← mirror v key
+  lateRefs.modify (·.push q)
+  return v
+
 /-- First look at an object that C made and filled. -/
 partial def read (p ty fl : USize) : M Value := do
+  if ← asleep p then return ← rouse p ty
   let c ← clsOf ty
   if fl &&& (fList ||| fDict) != 0 then
     let r ← if fl &&& fList != 0 then mkU (#[] : Array Value) else mkU Dict.empty
@@ -1326,7 +1450,11 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
       poke p 1
       poolAdd p
       return
-  if key != 0 then if (← mirrorGet key) == p then discard <| table 0 2 key 0
+  let mine ← if key == 0 then pure false else pure ((← mirrorGet key) == p)
+  let sleeps ← if mine && fl &&& fMirror != 0 && w != 0 then
+      if !hasCell (← getV w) then pure false else pure ((← sharedPrim w) != 0 || (← sharedPrim (key &&& ~~~7)) != 0)
+    else pure false
+  if mine then discard <| table 0 2 key 0
   if fl &&& fMirror != 0 && w != 0 then
     let r ← peek (heldAt p)
     if r != 0 then if !(← alone w) then lookSoon.modify (·.push r)
@@ -1336,7 +1464,7 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
   else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _ | .bytearray _) then
     if fl &&& fList != 0 && w != 0 then if !(← alone w) then
       -- what C wrote last, for those who have the list in Lean
-      let n ← mirrorGet (p + 1)
+      let n ← mirrorAt (p + 1)
       if n != 0 then if ← listChanged n then
         -- which holds the object for a while: this must not end it a second time
         poke p 1
@@ -1365,6 +1493,22 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
   if fl &&& fMirror == 0 then
     -- an instance of a C type that has this one as base; its type is not ours to release
     discard <| callRaw (← peek (ty + Off.ty.tp_free)) p
+    return
+  -- not if what it owned gave the object to C again as it ended
+  if sleeps then if (← mirrorAt key) == 0 then
+    let x ← peek (extraAt p)
+    poke (wordAt p) 0
+    poke (extraAt p) 0
+    wipe p (← roomOf p)
+    poke p 1
+    poke (extraAt p) w
+    poke (workAt p) (sleepBit ||| sleepKind v ||| (← shapeAt w))
+    mirrorSet key p
+    markCell (key &&& ~~~7) 4 0
+    numAsleep.modify (· + 1)
+    dropWord w
+    dropWord x
+    if (← numAsleep.get) > (← sleepLimit.get) then sweepSleepers
     return
   blockFree p
   decRef ty

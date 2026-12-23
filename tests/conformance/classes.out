@@ -21,3 +21,8 @@ abab
 HI! True
 False <class 'int'> <class 'type'> True
 ... speak Dog Animal
+dict_keys True True True
+dict_items True True True
+super True True True
+property True True True
+slice True True True

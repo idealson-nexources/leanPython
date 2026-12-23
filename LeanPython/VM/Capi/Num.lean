@@ -20,11 +20,15 @@ def fromU64 (n : USize) : BaseIO USize := newInt n.toNat
 @[export PyLong_FromUnsignedLong] def longFromUlong (n : USize) : BaseIO USize := fromU64 n
 @[export PyLong_FromUnsignedLongLong] def longFromUlonglong (n : USize) : BaseIO USize := fromU64 n
 @[export PyLong_FromSize_t] def longFromSize (n : USize) : BaseIO USize := fromU64 n
-/-- Mirrors whose address was given as a number. -/
+/-- Mirrors of values without a cell of their own (`hasCell`) whose address was given as a number; those of the others stay where they are. -/
 initialize told : Cell (Std.HashSet USize) ← mkCell {}
-/-- The number may be made an object again later (`PyLong_AsVoidPtr`), as long as the object lives: its mirror stays. -/
+def ownPlace (n : USize) : BaseIO Bool := do
+  let w ← peek (wordAt n)
+  if w == 0 then return ← asleep n
+  return hasCell (← getV w)
+/-- The number may be made an object again later (`PyLong_AsVoidPtr`), as long as the object lives. -/
 @[export PyLong_FromVoidPtr] def longFromPtr (n : USize) : BaseIO USize := do
-  if n != 0 then if ← isMirror n then if !(← told.get).contains n then
+  if n != 0 then if ← isMirror n then if !(← told.get).contains n then if !(← ownPlace n) then
     incRef n
     told.modify (·.insert n)
   fromU64 n
