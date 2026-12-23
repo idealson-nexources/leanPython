@@ -261,7 +261,9 @@ def initDicts : BaseIO Unit := do
   regS dictT "clear" "" fun d _ => do
     let r ← dref d
     -- nothing changes for those who watch its version
-    if (← rdDict r).entries.size > 0 then modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard }
+    if (← rdDict r).entries.size > 0 then
+      if let some f ← dictWatch.get then f r .unbound
+      modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard }
     return .none
   regS dictT "copy" "" fun d _ => dictCopy d
   regS dictT "keys" "" fun d _ => return .dview 0 (← dref d)

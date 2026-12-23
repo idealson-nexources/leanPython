@@ -574,6 +574,8 @@ def initBuiltins : BaseIO Unit := do
   b "hash" 1 1 fun a => return .int (← hashV a[0]!).toInt64.toInt
   b "id" 1 1 fun a => do
     let mut n := idOf a[0]!
+    let (stand, former) ← formerId.get
+    if stand == n && n != 0 then n := former
     -- these are others in each interpreter, although their place is the same
     let p ← place.get
     if p != 0 then if let some u := a[0]!.handle? then

@@ -85,6 +85,9 @@ initialize do
   perInterp AsyncioMod.taskCounter 0
   perInterp AsyncioMod.coroTypes #[]
   perInterp Etree.factories (.none, .none)
+  perInterp dictWatch none
+  perInterp funcWatch none
+  perInterp codeWatch none
   perInterp CsvMod.limit 131072
   dictPerInterp CsvMod.dialects
   perInterp DecMod.envC {}

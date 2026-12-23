@@ -453,7 +453,9 @@ def mkCodeT (info : CodeInfo) (body : Thunk Block) : BaseIO Code := do
   if info.names.back? == some asksAdaptive then if !ofLibrary info.file then observing.modify (max 2)
   let info := { info with simple := info.nkw == 0 && !info.hasVar && !info.hasKw && info.cells.isEmpty && info.caps.isEmpty && !info.coded, tracer := isTracer info }
   let r ← mkU (Code.mk info body .none)
-  return .mk info body (← mkObj codeT (.opq r))
+  let self ← mkObj codeT (.opq r)
+  if let some f ← codeWatch.get then f self
+  return .mk info body self
 def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := mkCodeT info (.pure body)
 
 /-- Run `x` in a new code object; returns it and its description. -/

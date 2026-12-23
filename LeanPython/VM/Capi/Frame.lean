@@ -140,11 +140,6 @@ def extrasOf (a : U) : M (Array USize) := do
     let e ← newObj extraT (.opq (← mkU ((Array.replicate (i.toNat + 1) 0).set! i.toNat x)))
     (d.ref Dict).modify (·.setStr "$extra" e)
 
-def noWatchers (what : String) : BaseIO USize := leaf (0 - 1) do raise "NotImplementedError" s!"{what} watchers are not supported"
-@[export PyCode_AddWatcher] def codeAddWatcher (_ : USize) : BaseIO USize := noWatchers "code"
-@[export PyCode_ClearWatcher] def codeClearWatcher (_ : UInt32) : BaseIO USize := noWatchers "code"
-@[export PyFunction_AddWatcher] def functionAddWatcher (_ : USize) : BaseIO USize := noWatchers "function"
-@[export PyFunction_ClearWatcher] def functionClearWatcher (_ : UInt32) : BaseIO USize := noWatchers "function"
 
 /-- Fields of the block of a code object. -/
 def fillCode (v : Value) (p : USize) : M Unit := do

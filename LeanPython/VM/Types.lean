@@ -175,6 +175,7 @@ def dictUpdate (r : U) (v : Value) : M Unit := do
     if s.addr == r.addr then return
     let es := (← rdDict s).entries
     let n := (← rdDict s).live
+    if let some f ← dictWatch.get then if n == es.size && n != 0 then if (← rdDict r).live == 0 then f r v
     for e in es do
       if !(e.k matches .unbound) then
         dictSetH r e.h e.k e.v

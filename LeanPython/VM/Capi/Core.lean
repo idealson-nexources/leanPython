@@ -430,6 +430,10 @@ initialize lastDictTag : Cell USize ← mkCell 0
 def nextDictTag : BaseIO USize := lastDictTag.modifyGet fun n => (n + 256, n + 256)
 /-- The numbers of the last dicts whose blocks went: they take them again, if their cells are still marked as unchanged. -/
 initialize goneTags : Cell (Array (USize × USize)) ← mkCell #[]
+/-- The dicts that C code watches (`Observe.lean`), by their cells, which keep the marks 1 and 2, with the numbers of their guards. -/
+initialize watched : Cell (Std.HashMap USize USize) ← mkCell {}
+def remark (r : USize) : BaseIO Unit := do
+  if !(← watched.get).isEmpty then if (← watched.get).contains r then markCell r 3 0
 /-- Is the cell marked with some of these bits? -/
 @[extern c inline "(uint8_t)((((lean_object*)#1)->m_other & #2) != 0)"] private opaque markedPrim (r : USize) (bits : UInt32) : BaseIO Bool
 /-- Number for a dict that gets a block, before its cell is marked. -/
@@ -464,6 +468,7 @@ def dropNode (p : USize) : BaseIO Unit := do
             goneTags.modify fun a => (if a.size ≥ 64 then a.extract 32 a.size else a).push (r, t)
             markCell r 0 1
           else markCell r 0 3
+          remark r
         else mirrorSet (r + 3) next
       else
         while ← andAlso (q != 0) (return (← peek (q + 72)) != n) do q ← peek (q + 72)
@@ -617,8 +622,11 @@ def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run 
 /-- Symbol of a class made for one, by the address of its cell. -/
 initialize symbolOf : Cell (Std.HashMap USize String) ← mkCell {}
 
+/-- Takes charge of the sleeping block of an object that ended if C code is still to be told (`Observe.lean`). -/
+initialize lastHolder : Cell (USize → BaseIO Bool) ← mkCell fun _ => return false
 /-- Free a sleeping block, unless C has a reference to it that it took by itself: what uses that one will raise. -/
 def endSleeper (p : USize) : BaseIO Unit := do
+  if ← (← lastHolder.get) p then return
   numAsleep.modify (· - 1)
   poke (keyAt p) 0
   if (← peek32 p) == 1 then
@@ -1511,7 +1519,7 @@ def lookOut (r : USize) : BaseIO Unit := do
     n ← peek (n + 72)
   -- C may have changed the list; not one that is being changed, which was looked at
   if list then if (← peek r) &&& ((1 : USize) <<< 48) != 0 then lookIn r
-initialize lentIn.set lookIn
+initialize lentIn.set fun r => lookIn (r &&& ~~~1)
 initialize lentOut.set lookOut
 
 /-- Notice that C code went to another stack, or to another context. -/

@@ -25,7 +25,7 @@ audited Compile.observing
 
 handed over within one operation, during which the lock is not given
 pendErr nothingGot boundSelf newFromC AsyncioMod.wakeup capture notes warned CtypesMod.pending CtypesMod.holding SqliteMod.pending Bytecode.atLine
-Capi.inCollector Capi.asking Capi.pkgContext Capi.lookSoon Capi.lateRefs Capi.kept Capi.inRepr Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
+formerId Capi.telling Capi.inCollector Capi.asking Capi.pkgContext Capi.lookSoon Capi.lateRefs Capi.kept Capi.inRepr Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
 
 a constant that never changes once made, or a cache of such
 Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook
@@ -43,7 +43,7 @@ Fault.on Fault.before Fault.altStack Fault.former Fault.watchNo Fault.watchFile 
 ReadlineMod.st CursesMod.st CursesMod.panels CtypesMod.arrayCache CtypesMod.pointerCache
 
 by the address or the number of an object of C or of Lean, which belongs to one interpreter
-CtypesMod.copies CtypesMod.objs CtypesMod.objsMax CtypesMod.handed CtypesMod.cLink CtypesMod.linked CtypesMod.cobjs CtypesMod.cobjsMax
+CtypesMod.copies CtypesMod.objs CtypesMod.objsMax CtypesMod.handed CtypesMod.cLink CtypesMod.linked CtypesMod.cobjs CtypesMod.cobjsMax Capi.watched Capi.seen Capi.seenAt
 CtypesMod.thunks CtypesMod.nextThunk CtypesMod.leaked SqliteMod.contexts SqliteMod.aggregates SqliteMod.counter SslMod.conns SslMod.pws
 TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMod.files TkinterMod.jobs
 Capi.pins Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing

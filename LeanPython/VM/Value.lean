@@ -45,7 +45,7 @@ private opaque cellRead {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 @[extern c inline "({ extern lean_object* lp_lent_out(size_t); if (__builtin_expect(((lean_object*)#2)->m_other & 10, 0)) { lean_object* m_ = (lean_object*)#2; if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]
 private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
 -- writes: `Cell.set` puts something back
-@[extern c inline "({ extern lean_object* lp_lent_in(size_t); if (__builtin_expect(((lean_object*)#3)->m_other & 1, 0)) lp_lent_in((size_t)#3); lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
+@[extern c inline "({ extern lean_object* lp_lent_in(size_t); if (__builtin_expect(((lean_object*)#3)->m_other & 1, 0)) lp_lent_in((size_t)#3 | 1); lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
 private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 
 /-- A mutable reference for single-threaded use. -/

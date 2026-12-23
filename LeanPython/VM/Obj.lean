@@ -1044,6 +1044,21 @@ def issue (cat msg : String) (level : Nat := 1) : M Unit := do (← warnHook.get
 /-- Close a dropped generator, given the owner contents. -/
 initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 
+/-- `PyFunction_AddWatcher`: told of each function that is made (0) and, before it changes, of its new code (2), defaults (3) and keyword defaults (4), the
+numbers of `PyFunction_WatchEvent`; `none` while nobody watches. The same for the code objects that are made, and for a dict that is about to be
+cleared (`.unbound`) or, while it has nothing, to receive all that another one has. -/
+initialize funcWatch : Cell (Option (UInt32 → Value → Value → BaseIO Unit)) ← mkCell none
+initialize codeWatch : Cell (Option (Value → BaseIO Unit)) ← mkCell none
+initialize dictWatch : Cell (Option (U → Value → BaseIO Unit)) ← mkCell none
+/-- While C code is told of the end of an object: the `id` of what stands for it, and the one that it had. -/
+initialize formerId : Cell (Nat × Nat) ← mkCell (0, 0)
+@[noinline] def tellFunc (event : UInt32) (f v : Value) : BaseIO Unit := do if let some g ← funcWatch.get then g event f v
+/-- A new function. -/
+@[inline] def newFunc (d : FuncData) : BaseIO Value := do
+  let f := .func (← mkU d)
+  if (← funcWatch.get).isSome then tellFunc 0 f .unbound
+  return f
+
 /-- A trace function is installed and not running. -/
 initialize tracing : Cell Bool ← mkCell false
 /-- `tracemalloc` is on, and what it does with the values that the evaluator gets; `attention` is set meanwhile. -/

@@ -1848,8 +1848,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
         | _, o => some <$> standIn o
       else pure none
-    return .func (← mkU ({ code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
-                           ann := an, ns, builtins := fr.builtins } : FuncData))
+    newFunc { code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
+              ann := an, ns, builtins := fr.builtins }
   | .comp _ kind fresh gens elt val => do
     let some (G.mk q t it ifs) := gens[0]? | return .none
     let src ← eval fr it
@@ -2031,7 +2031,7 @@ partial def evalClass (fr : @& Frame) (code : Code) (p : Nat) (bases : Array E) 
   | some (.bi "__build_class__" ..) => buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
   | some f =>
     -- replaced by the program
-    let g := .func (← mkU ({ code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins } : FuncData))
+    let g := (← newFunc { code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins })
     callKw f (#[g, .str code.info.name] ++ orig) kwv
 
 partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U) (name : String) (orig : Array Value) (kwv : Kw) (p : Nat) : M Value := do
