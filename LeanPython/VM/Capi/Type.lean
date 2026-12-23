@@ -375,14 +375,6 @@ def updateSlot (c : Value) (t : USize) (g : Array SlotDef) : M Unit := do
   else if specific != 0 then poke q specific
   else if !found then poke q 0
 
-/-- Slots that a built-in class has in CPython, by the name of the class. -/
-def builtinSlots : Thunk (Std.HashMap String (Array String)) := Thunk.mk fun _ => Id.run do
-  let mut m := {}
-  for l in typeText.splitOn "\n" do
-    let f := l.splitOn "|"
-    if f.length ≥ 12 then m := m.insert f[1]! ((f[11]!.splitOn " ").filter (· != "")).toArray
-  return m
-
 /-- Room for the structures of slots in a block of `PyHeapTypeObject`; for a static symbol, memory of its own. -/
 def slotRoom (t : USize) (heapBlock : Bool) : BaseIO Unit := do
   let base ← if heapBlock then pure t else do
@@ -411,8 +403,8 @@ def fill (c : Value) (t : USize) : M Unit := do
   if d.builtin then
     let full := d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)
     let ns ← rdDict d.ns
-    let names := match (builtinSlots.get)[full]? with
-      | some a => a
+    let names := match (typeInfos.get)[full]? with
+      | some i => ((Uni.split1 i.slots ' ').filter (· != "")).toArray
       -- not a class of CPython: what its methods say
       | none => ((slotDefs.filter fun (s : SlotDef) => s.gen && (ns.getStr? s.name).isSome).map fun (s : SlotDef) => s.slot)
     -- structures that are absent in CPython stay so, for the macros that test them

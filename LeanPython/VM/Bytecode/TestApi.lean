@@ -124,8 +124,6 @@ initialize
     ← fnS "_testinternalcapi" "iframe_getcode" "frame, /" fun a => do return (← frameOf a[0]!).code.self,
     ← fnS "_testinternalcapi" "iframe_getlasti" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lasti",
     ← fnS "_testinternalcapi" "iframe_getline" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lineno",
-    -- what is known of `PyConfig`
-    ← fnS "_testinternalcapi" "get_config" "" fun _ => return .dict (← mkU (Dict.ofStrs [("code_debug_ranges", .int (if ← noRanges then 0 else 1))])),
     ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do
         let mode := match a[3]! with | .int 1 => SrcMode.eval | .int 2 => .single | _ => .exec
         let some tree ← (← unAstHook.get) a[0]! mode | typeError "expected an AST"

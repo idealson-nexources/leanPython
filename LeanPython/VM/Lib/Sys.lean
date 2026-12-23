@@ -49,13 +49,17 @@ structure Config where
   -- the rest is for programs that embed the interpreter
   embedded : Bool := false
   signals : Bool := true
-  /-- `ioEnc` and `ioErrors` were chosen by the program. -/
-  ioFixed : Bool := false
+  /-- Fields of `PyConfig` that the program gave: neither the environment nor `-X` changes them. -/
+  given : List String := []
   programName : Option String := none
   exe : Option String := none
   pythonPath : Option String := none
   /-- `sys.path` was given by `Py_SetPath`, which leaves `sys.prefix` empty. -/
   bare : Bool := false
+  /-- `use_frozen_modules`: it changes nothing here. -/
+  noFrozen : Bool := false
+  /-- `_init_main = 0`: the program finishes the start with `_Py_InitializeMain`. -/
+  twoParts : Bool := false
   /-- `_config_init` of `PyConfig` and of `PyPreConfig`: 1 for the functions without a configuration, 2 as `python`, 3 isolated. -/
   api : Nat := 2
   preApi : Nat := 2
@@ -72,7 +76,6 @@ structure Config where
   cStdio : Bool := true
   pathWarnings : Bool := true
   faulthandler : Bool := false
-  tracemalloc : Nat := 0
   importTime : Bool := false
   noRanges : Bool := false
   refCount : Bool := false
@@ -81,15 +84,44 @@ structure Config where
   hashSeed : Option Nat := none
   checkPycs : String := "default"
   platlib : String := "lib"
-  /-- `PyConfig.warnoptions` and those of `PySys_AddWarnOption`, which come after all others. -/
-  lateWarn : Array String := #[]
+  /-- The filters of `PySys_AddWarnOption`, and those of `PyConfig.warnoptions`. -/
+  sysWarn : Array String := #[]
+  ownWarn : Array String := #[]
   /-- `run_command`, `run_module` or `run_filename`, with its value. -/
   run : Option (String × String) := none
 deriving Inhabited
 
 initialize config : Cell Config ← mkCell {}
 /-- `sys.path` at the start of the interpreter. -/
-initialize searchPath : Cell (Array String) ← mkCell #[]
+
+/-- Where the interpreter and its library are, as `PyConfig` tells it. -/
+structure Places where
+  paths : Array String := #[]
+  /-- Empty if not known. -/
+  stdlib : String := ""
+  exe : String := ""
+  baseExe : String := ""
+  prefix_ : String := ""
+  basePrefix : String := ""
+  execPrefix : String := ""
+  baseExecPrefix : String := ""
+deriving Inhabited
+/-- As they were at the start, and as `_PyInterpreterState_SetConfig` left them. -/
+initialize firstPlaces : Cell Places ← mkCell {}
+initialize places : Cell Places ← mkCell {}
+
+/-- `config_init_warnoptions`: filters from the weakest to the strongest; those of the program itself keep their order. -/
+def warnList (dev : Bool) (bytes : Nat) (env cmd sys own : Array String) : Array String :=
+  let b := if bytes == 0 then #[] else #[if bytes > 1 then "error::BytesWarning" else "default::BytesWarning"]
+  ((if dev then #["default"] else #[]) ++ env ++ cmd ++ b ++ sys).foldl (fun a o => if own.contains o || a.contains o then a else a.push o) #[] ++ own
+/-- `PYTHONWARNINGS`. -/
+def envWarn (s : String) : Array String := ((s.splitOn ",").filter (!·.isEmpty)).toArray
+/-- `name` or `name=value`. -/
+def xOption (s : String) : String × Option String :=
+  match s.splitOn "=" with | k :: vs@(_ :: _) => (k, some ("=".intercalate vs)) | _ => (s, none)
+def xOptions (xs : Array (String × Option String)) : Dict := xs.foldl (fun d (k, v) => d.setStr k (match v with | some v => .str v | none => .bool true)) Dict.empty
+/-- The encoding of file names. -/
+def fsEnc : BaseIO String := return if (← textEnc) == "ANSI_X3.4-1968" then "ascii" else "utf-8"
 /-- The interpreter is ready: `Py_IsInitialized`. -/
 initialize running : Cell Bool ← mkCell false
 /-- The shared library that holds the interpreter, when it is not in an executable. -/
@@ -425,7 +457,6 @@ def initSys (path : Array String) : M Unit := do
   let path := if cf.paths.isSome then path else match path.findIdx? (· == lib) with
     | some i => path.insertIdx! i (prefix_ ++ "/lib/python312.zip")
     | none => path
-  searchPath.set path
   let b (x : Bool) : Value := .int (if x then 1 else 0)
   let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
     .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, b (← utf8Mode.get), b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
@@ -459,6 +490,9 @@ def initSys (path : Array String) : M Unit := do
   -- the library may be read from the disk
   let dirs := ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":"
   let stdlib := (← dirs.filterM fun (d : String) => (System.FilePath.mk d / "os.py").pathExists).head?.getD (← libRoot.get)
+  let here : Places := { paths := path, stdlib := if cf.bare then "" else stdlib, exe, baseExe, prefix_, basePrefix := prefix_, execPrefix := prefix_, baseExecPrefix := prefix_ }
+  firstPlaces.set here
+  places.set here
   if dirs != [""] then devLib.set (some (!cf.dontWrite, dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")))
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [
@@ -473,7 +507,7 @@ def initSys (path : Array String) : M Unit := do
     ("_git", .tuple #[.str "LeanPython", .str "", .str ""]),
     -- no `.pyc` files while one works on the library
     ("dont_write_bytecode", .bool (cf.dontWrite || dirs != [""])), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
-    ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (cf.xopts.foldl (fun d (k, v) => d.setStr k (match v with | some v => .str v | none => .bool true)) Dict.empty)),
+    ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (xOptions cf.xopts)),
     ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (.str n)) PSet.empty))),
     ("builtin_module_names", .tuple (((← natives.get).toArray.map (·.1) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
     ("float_info", ← structSeq floatInfoT 11 #[.float 1.7976931348623157e308, .int 1024, .int 308, .float 2.2250738585072014e-308, .int (-1021), .int (-307), .int 15, .int 53, .float 2.220446049250313e-16, .int 2, .int 1]),
@@ -552,7 +586,7 @@ def initSys (path : Array String) : M Unit := do
       for (i, _, e) in ← (← framesHook.get) do d ← dictSet d (.int i) e
       return ← mkDict d,
     ← f "getdefaultencoding" "" fun _ => return .str "utf-8",
-    ← f "getfilesystemencoding" "" fun _ => return .str (if (← textEnc) == "ANSI_X3.4-1968" then "ascii" else "utf-8"),
+    ← f "getfilesystemencoding" "" fun _ => return .str (← fsEnc),
     ← f "getfilesystemencodeerrors" "" fun _ => return .str "surrogateescape",
     ← f "get_int_max_str_digits" "" fun _ => return .int (← maxDigits.get),
     ← f "set_int_max_str_digits" "maxdigits" fun a => do

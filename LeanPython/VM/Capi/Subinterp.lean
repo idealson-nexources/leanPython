@@ -537,7 +537,7 @@ initialize interpEnd.modify (·.push fun _ => do
 -- What `_testinternalcapi` looks at
 -- ============================================================
 
-initialize Bytecode.moreTests.set do return [
+initialize Bytecode.moreTests.modify fun old => do return (← old) ++ [
   ← fnS "_testinternalcapi" "pending_identify" "interpid, /" fun a => do
     let n ← interpNumber a[0]!
     if !(← interps.get).any (·.id == n) then raise "RuntimeError" s!"unrecognized interpreter ID {n}"

@@ -62,14 +62,17 @@ def initSite : M Unit := do
 initialize libraryPath : Cell (Array String) ← mkCell #[]
 /-- What stands before it because of the way the program was started; a sub-interpreter has it too. -/
 initialize programPath : Cell (Option String) ← mkCell none
-/-- Prepare `sys`, the standard streams and the built-in names that `site` adds. -/
-def start (path : Array String) : M Unit := do
+/-- `sys` and the built-in names: enough to run code that imports nothing (`_init_main = 0`). -/
+def startCore (path : Array String) : M Unit := do
   reset
   builtinsNew.set (← rdDict builtinsD)
   libraryPath.set path
+  givenTable.set none
   initSys path
-  if (← config.get).devMode then devCheck.set (some checkNames)
   warnDefaultEnc.set (← config.get).warnEncoding
+/-- The rest: the standard streams and the built-in names that `site` adds. -/
+def startMain : M Unit := do
+  if (← config.get).devMode then devCheck.set (some checkNames)
   initStreams
   running.set true
   modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
@@ -79,6 +82,10 @@ def start (path : Array String) : M Unit := do
   if !cf.warnopts.isEmpty then discard <| importModule "warnings"
   if cf.faulthandler then
     try discard <| callMeth (← importModule "faulthandler") "enable" #[] catch _ => pure ()
+/-- Prepare the interpreter for a program. -/
+def start (path : Array String) : M Unit := do
+  startCore path
+  startMain
 
 def newMain (file : Option String) : M U := do
   let d ← newModule "__main__" file false

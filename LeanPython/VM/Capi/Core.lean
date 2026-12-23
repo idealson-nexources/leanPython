@@ -14,6 +14,7 @@ For those who write exported functions:
 import LeanPython.VM.Objects
 import LeanPython.VM.Ffi
 import LeanPython.VM.Lib.Thread
+import LeanPython.VM.Lib.InitConfig
 import LeanPython.VM.Capi.Data
 set_option autoImplicit false
 
@@ -598,16 +599,18 @@ structure TypeInfo where
   dict : Int
   weak : Int
   vector : Nat
+  /-- Slots that the class has in CPython, with spaces between them. -/
+  slots : String
 def typeText : String := include_str "types.txt"
 /-- The type of a class is being made, from what the interpreter alone knows of the class. -/
 initialize asking : Cell Bool ← mkCell false
 def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run do
   let mut m := {}
-  for l in typeText.splitOn "\n" do
-    match l.splitOn "|" with
-    | sym :: name :: _ :: _ :: flags :: basic :: item :: dict :: weak :: vector :: _ =>
+  for l in Uni.split1 typeText '\n' do
+    match Uni.split1 l '|' with
+    | sym :: name :: _ :: _ :: flags :: basic :: item :: dict :: weak :: vector :: more =>
       let i (s : String) := (s.toInt?).getD 0
-      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat }
+      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "" }
     | _ => pure ()
   return m
 /-- Symbol of a class made for one, by the address of its cell. -/
@@ -1961,12 +1964,11 @@ where
     for (a, k) in d.subs do if k == 0 then m ← go (.cls (← revive a)) m
     return m
 
-/-- `sys.flags`, for the variables that repeat them. -/
-def flagVars : List (String × String) :=
-  [("Py_BytesWarningFlag", "bytes_warning"), ("Py_DebugFlag", "debug"), ("Py_DontWriteBytecodeFlag", "dont_write_bytecode"),
-   ("Py_HashRandomizationFlag", "hash_randomization"), ("Py_IgnoreEnvironmentFlag", "ignore_environment"), ("Py_InspectFlag", "inspect"),
-   ("Py_InteractiveFlag", "interactive"), ("Py_IsolatedFlag", "isolated"), ("Py_NoSiteFlag", "no_site"), ("Py_NoUserSiteDirectory", "no_user_site"),
-   ("Py_OptimizeFlag", "optimize"), ("Py_QuietFlag", "quiet"), ("Py_UTF8Mode", "utf8_mode"), ("Py_VerboseFlag", "verbose")]
+/-- The variables that repeat the settings (`Py_VerboseFlag`…). -/
+def writeFlags (t : CfgTable) : BaseIO Unit := do
+  for (k, v) in ← globalsOf t do
+    if let .int n := v then if let some p ← sym? k then poke32 p (usz n).toUInt32
+initialize flagsHook.set writeFlags
 
 /-- Threads of the process, those of Lean's runtime included. -/
 def osThreads : BaseIO Nat := do
@@ -1984,8 +1986,8 @@ def start : M Unit := do
   let own := (← osThreads) - (← threadCount.get)
   otherThreads.set do return (← threadCount.get) > 0 || (← osThreads) > own
   let cf ← config.get
-  let asked ← if cf.ignoreEnv then pure none else IO.getEnv "PYTHONMALLOC"
-  if (match asked with | some "" | none => cf.devMode | some m => m.endsWith "debug") then (← debugAlloc.get)
+  -- `debug`, `malloc_debug`, `pymalloc_debug`
+  if [2, 4, 6].contains cf.allocator then (← debugAlloc.get)
   let fixed (p : USize) (v : Value) : BaseIO Unit := do
     poke p immortal
     poke (wordAt p) (← ownV v)
@@ -2039,13 +2041,7 @@ def start : M Unit := do
   var "PyStructSequence_UnnamedField" (← cdup "unnamed field")
   var "Py_FileSystemDefaultEncoding" (← cdup "utf-8")
   var "Py_FileSystemDefaultEncodeErrors" (← cdup "surrogateescape")
-  let sys ← getattr (.module sysD) "flags"
-  for (v, f) in flagVars do
-    match ← getattr sys f with
-    | .int n => poke32 (← symAddr v) n.toNat.toUInt32
-    | .bool b => poke32 (← symAddr v) (if b then 1 else 0)
-    | _ => pure ()
-  poke32 (← symAddr "Py_HasFileSystemDefaultEncoding") 1
+  writeFlags (← match ← givenTable.get with | some t => pure t | none => do tableOf cf (← places.get))
   poke32 (← symAddr "_Py_HashSecret_Initialized") 1
   poke (← symAddr "_Py_HashSecret") hashKey0.toUSize
   poke ((← symAddr "_Py_HashSecret") + 8) hashKey1.toUSize

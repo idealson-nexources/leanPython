@@ -119,12 +119,18 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   if ← on "PYTHONNOUSERSITE" then cf := { cf with noUserSite := true }
   if ← on "PYTHONSAFEPATH" then cf := { cf with safePath := true }
   if (← on "PYTHONWARNDEFAULTENCODING") || (x "warn_default_encoding").isSome then cf := { cf with warnEncoding := true }
-  if (← on "PYTHONDEVMODE") || (x "dev").isSome then cf := { cf with devMode := true }
+  if !cf.given.contains "dev_mode" && ((← on "PYTHONDEVMODE") || (x "dev").isSome) then cf := { cf with devMode := true }
   let fromEnv ← env "PYTHONPYCACHEPREFIX"
-  cf := { cf with pycachePrefix := match x "pycache_prefix" with
-    | some v => v.filter (!·.isEmpty)
-    | none => fromEnv }
-  if !cf.forceRandom then if let some s ← env "PYTHONHASHSEED" then
+  if cf.pycachePrefix.isNone then
+    cf := { cf with pycachePrefix := match x "pycache_prefix" with
+      | some v => v.filter (!·.isEmpty)
+      | none => fromEnv }
+  if cf.pythonPath.isNone then cf := { cf with pythonPath := ← env "PYTHONPATH" }
+  match x "frozen_modules" with
+  | none | some (some "on") | some (some "") | some none => pure ()
+  | some (some "off") => cf := { cf with noFrozen := true }
+  | some _ => return .error "PyConfig_Read: bad value for option -X frozen_modules (expected \"on\" or \"off\")\nPython runtime state: preinitialized"
+  if !cf.forceRandom && !cf.given.contains "use_hash_seed" then if let some s ← env "PYTHONHASHSEED" then
     if s != "random" then
       let some n := s.toNat?.filter (· < 0x100000000) |
         return .error "config_init_hash_seed: PYTHONHASHSEED must be \"random\" or an integer in range [0; 4294967295]\nPython runtime state: preinitialized"
@@ -147,9 +153,9 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   let mode := cf.utf8.orElse fun _ => mode
   utf8Mode.set (mode.getD classic)
   let mut name := name
+  let coerce ← if cf.mayCoerce then env "PYTHONCOERCECLOCALE" else pure none
+  if coerce == some "warn" then cf := { cf with coerceWarn := true }
   if classic && cf.setLocale && cf.mayCoerce then
-    let coerce ← env "PYTHONCOERCECLOCALE"
-    cf := { cf with coerceWarn := coerce == some "warn" }
     let fixed := ((← IO.getEnv "LC_ALL").getD "") != ""
     if coerce != some "0" && !fixed then
       if let some n ← setCtype (some "C.UTF-8") then
@@ -166,28 +172,22 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
       -- arguments are bytes in that locale
       let argv ← cf.argv.mapM fun s => (asciiArg s : IO String)
       let origArgv ← cf.origArgv.mapM fun s => (asciiArg s : IO String)
-      cf := { cf with argv, origArgv, ioEnc := "ascii" }
-    if !["C", "POSIX", "C.UTF-8", "C.utf8", "UTF-8"].contains name then cf := { cf with ioErrors := "strict" }
+      cf := { cf with argv, origArgv, ioEnc := if cf.given.contains "stdio_encoding" then cf.ioEnc else "ascii" }
+    if !cf.given.contains "stdio_errors" && !["C", "POSIX", "C.UTF-8", "C.utf8", "UTF-8"].contains name then cf := { cf with ioErrors := "strict" }
   let digits := match x "int_max_str_digits" with
     | some v => some (v.getD "", "-X int_max_str_digits")
     | none => none
   let digits ← match digits with
     | some d => pure (some d)
     | none => do pure ((← env "PYTHONINTMAXSTRDIGITS").map (·, "PYTHONINTMAXSTRDIGITS"))
-  if let some (v, n) := digits then
+  if !cf.given.contains "int_max_str_digits" then if let some (v, n) := digits then
     match v.toNat? with
     | some k => if k == 0 || (k ≥ 640 && k ≤ 0x7FFFFFFF) then cf := { cf with intMax := k } else return .error s!"config_init_int_max_str_digits: {n}: invalid limit; must be >= 640 or 0 for unlimited.\nPython runtime state: preinitialized"
     | none => return .error s!"config_init_int_max_str_digits: {n}: invalid limit; must be >= 640 or 0 for unlimited.\nPython runtime state: preinitialized"
-  if !cf.ioFixed then if let some e ← env "PYTHONIOENCODING" then
+  if let some e ← env "PYTHONIOENCODING" then
     let (enc, err) := match e.splitOn ":" with | [a] => (a, "") | a :: b => (a, ":".intercalate b) | [] => ("", "")
-    cf := { cf with ioEnc := if enc.isEmpty then cf.ioEnc else enc, ioErrors := if err.isEmpty then (if enc.isEmpty then cf.ioErrors else "strict") else err }
-  let mut w : Array String := #[]
-  if cf.devMode then w := w.push "default"
-  if let some e ← env "PYTHONWARNINGS" then w := w ++ ((e.splitOn ",").filter (!·.isEmpty)).toArray
-  w := w ++ cf.warnopts
-  if cf.bytesWarning > 0 then w := w.push (if cf.bytesWarning > 1 then "error::BytesWarning" else "default::BytesWarning")
-  w := w ++ cf.lateWarn
-  w := w.foldl (fun a o => if a.contains o then a else a.push o) #[]
+    cf := { cf with ioEnc := if enc.isEmpty || cf.given.contains "stdio_encoding" then cf.ioEnc else enc, ioErrors := if cf.given.contains "stdio_errors" then cf.ioErrors else if err.isEmpty then (if enc.isEmpty then cf.ioErrors else "strict") else err }
+  let w := warnList cf.devMode cf.bytesWarning (envWarn ((← env "PYTHONWARNINGS").getD "")) cf.warnopts cf.sysWarn cf.ownWarn
   let known := [("default", 1), ("debug", 2), ("malloc", 3), ("malloc_debug", 4), ("pymalloc", 5), ("pymalloc_debug", 6)]
   if cf.allocator == 0 then if let some a ← env "PYTHONMALLOC" then
     let some n := known.lookup a | return .error "preconfig_init_allocator: PYTHONMALLOC: unknown allocator\nPython runtime state: preinitializing"
@@ -195,7 +195,7 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   if cf.allocator == 0 && cf.devMode then cf := { cf with allocator := 2 }
   if let some d ← env "PYTHONPLATLIBDIR" then if cf.platlib == "lib" then cf := { cf with platlib := d }
   cf := { cf with
-    faulthandler := cf.faulthandler || (x "faulthandler").isSome || (← on "PYTHONFAULTHANDLER") || cf.devMode
+    faulthandler := cf.faulthandler || (!cf.given.contains "faulthandler" && ((x "faulthandler").isSome || (← on "PYTHONFAULTHANDLER") || cf.devMode))
     importTime := cf.importTime || (x "importtime").isSome || (← on "PYTHONPROFILEIMPORTTIME")
     noRanges := cf.noRanges || (x "no_debug_ranges").isSome || (← on "PYTHONNODEBUGRANGES")
     refCount := cf.refCount || (x "showrefcount").isSome
@@ -203,7 +203,7 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   let frames ← match x "tracemalloc" with
     | some v => pure (some (v.getD "1", "-X tracemalloc=NFRAME"))
     | none => do pure ((← env "PYTHONTRACEMALLOC").map (·, "PYTHONTRACEMALLOC"))
-  if let some (v, n) := frames then if !v.isEmpty then
+  if !cf.given.contains "tracemalloc" then if let some (v, n) := frames then if !v.isEmpty then
     let some k := v.toNat? | return .error s!"config_init_tracemalloc: {n}: invalid number of frames\nPython runtime state: preinitialized"
     if k > 65535 then return .error s!"config_init_tracemalloc: {n}: invalid number of frames\nPython runtime state: preinitialized"
     cf := { cf with tracemalloc := k }

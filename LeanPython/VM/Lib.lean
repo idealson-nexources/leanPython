@@ -46,6 +46,7 @@ import LeanPython.VM.Lib.Small
 import LeanPython.VM.Lib.Etree
 import LeanPython.VM.Bytecode.CodeType
 import LeanPython.VM.Bytecode.TestApi
+import LeanPython.VM.Lib.InitConfig
 import LeanPython.VM.Capi.Module
 import LeanPython.VM.Capi.Small
 import LeanPython.VM.Capi.Import

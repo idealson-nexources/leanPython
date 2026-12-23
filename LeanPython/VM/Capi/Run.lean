@@ -438,20 +438,22 @@ def sysText (n : String) : BaseIO String := return match (← rdDict sysD).getSt
 @[export Py_GetBuildInfo] def getBuildInfo : BaseIO USize := forEver "build" do cdup "main, Jan  1 2026, 00:00:00"
 @[export PyLean_Py_gitidentifier] def gitIdentifier : BaseIO USize := forEver "git" do cdup "main"
 @[export PyLean_Py_gitversion] def gitVersion : BaseIO USize := forEver "gitv" do cdup ""
-@[export Py_GetProgramName] def getProgramName : BaseIO USize := forEver "w-name" do wideDup (← sysText "executable")
-@[export Py_GetProgramFullPath] def getProgramFull : BaseIO USize := getProgramName
-@[export Py_GetPrefix] def getPrefix : BaseIO USize := forEver "w-prefix" do wideDup (← sysText "prefix")
-@[export Py_GetExecPrefix] def getExecPrefix : BaseIO USize := forEver "w-exec" do wideDup (← sysText "exec_prefix")
+-- what the interpreter found at the start; nothing before
+private def placeText (key : String) (f : Places → String) : BaseIO USize := do
+  if !(← started.get) then return 0
+  let s := f (← places.get)
+  forEver s!"w-{key}-{s}" (wideDup s)
+@[export Py_GetProgramName] def getProgramName : BaseIO USize := do
+  let n := (← config.get).programName.getD "python3"
+  forEver s!"w-name-{n}" (wideDup n)
+@[export Py_GetProgramFullPath] def getProgramFull : BaseIO USize := placeText "full" (·.exe)
+@[export Py_GetPrefix] def getPrefix : BaseIO USize := placeText "prefix" (·.prefix_)
+@[export Py_GetExecPrefix] def getExecPrefix : BaseIO USize := placeText "exec" (·.execPrefix)
 @[export Py_GetPythonHome] def getHome : BaseIO USize := do
-  if (← config.get).ignoreEnv then return 0
-  match ← IO.getEnv "PYTHONHOME" with
+  match (← config.get).home with
   | none | some "" => return 0
-  | some h => forEver "w-home" (wideDup h)
-@[export Py_GetPath] def getPath : BaseIO USize := forEver "w-path" do
-  let ps ← match (← rdDict sysD).getStr? "path" with
-    | some (.list l) => rdList l
-    | _ => pure #[]
-  wideDup (":".intercalate (ps.filterMap fun v => match v with | .str s => some s | _ => none).toList)
+  | some h => forEver s!"w-home-{h}" (wideDup h)
+@[export Py_GetPath] def getPath : BaseIO USize := placeText "path" fun p => ":".intercalate p.paths.toList
 
 -- ============================================================
 -- Fork
