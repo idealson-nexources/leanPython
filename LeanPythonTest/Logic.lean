@@ -38,7 +38,7 @@ open Lean Elab Command in
 run_cmd do
   let env ← getEnv
   let mine (n : Name) := (env.getModuleIdxFor? n).any fun i => (`LeanPython.VM).isPrefixOf env.header.moduleNames[i.toNat]!
-  let mut n := 0
+  let mut n : Nat := 0
   for (c, i) in env.constants.fold (fun a c i => a.push (c, i)) (#[] : Array (Name × ConstantInfo)) do
     unless mine c do continue
     n := n + 1
