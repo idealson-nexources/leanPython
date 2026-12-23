@@ -346,6 +346,16 @@ def mkMonitoring : BaseIO Value := do
 where
   nsT : Value := simpleNsT
 
+/-- A package is there when it is installed: programs do not see the replacements of packages unless `LEANPYTHON_REPLACEMENTS` asks for them. -/
+def hideReplacements : BaseIO Unit := do
+  if !["", "0"].contains ((← IO.getEnv "LEANPYTHON_REPLACEMENTS").getD "") then return
+  let gone ← replacements.get
+  if gone.isEmpty then return
+  let keep (n : String) : Bool := !gone.contains ((n.splitOn ".").headD "")
+  embedded.modify (·.filter fun n _ => keep n)
+  libPackages.modify (·.filter keep)
+  replacements.set {}
+
 /-- `sys.prefix` and `sys._base_executable`. -/
 def prefixes (cf : Config) : BaseIO (String × String) := do
   let exe ← executable.get

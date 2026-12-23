@@ -58,6 +58,7 @@ t_tools() {
 # real packages go before the replacements that the interpreter holds
 t_replaced() {
   fresh replaced typing_extensions pyyaml pytest
+  python -c 'import numpy' 2>&1 | grep -q "No module named 'numpy'" || die "replacement in an environment"
   python -c 'import sys, typing_extensions as t, yaml as y; assert all(m.__file__.startswith(sys.prefix) for m in (t, y))' || die order
   echo 'def test(tmp_path): assert tmp_path.is_dir()' > test_x.py
   pytest -q test_x.py | grep '1 passed' && python -c 'import pytest, sys; assert pytest.__file__.startswith(sys.prefix)' || die pytest

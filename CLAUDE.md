@@ -15,7 +15,8 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `tools/libpython.py`, then `tests/embed.sh CONFIG [static]` — build and check `libpython3.12` (programs in C that embed the interpreter)
 - leanSpec's own tests: from `references/leanSpec`,
   `leanPython -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec/types']))"`
-  (with `LEAN_ENV=test` in the environment)
+  (with `LEAN_ENV=test LEANPYTHON_REPLACEMENTS=1` in the environment)
+- `LEANPYTHON_REPLACEMENTS=1` — let programs import the replacements of third-party packages (`PythonLib/src`), which are hidden otherwise
 - `export LEANPYTHON_LIB=$PWD/PythonLib/src:$PWD/PythonLib/cpython` — use the Python library from disk, to test edits there without rebuilding
 - Compiled code is kept in `~/.cache/leanpython` (`LEANPYTHON_CACHE=<dir>` moves it, `LEANPYTHON_CACHE=` turns it off; `-B` writes nothing)
 - `LAKE_ARTIFACT_CACHE=true LAKE_CACHE_DIR=<dir> lake build` — share build results between several worktrees

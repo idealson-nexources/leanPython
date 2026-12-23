@@ -1447,7 +1447,7 @@ def create_model(model_name, /, *, __config__=None, __doc__=None, __base__=None,
             ann[n], ns[n] = type(d), d
     ns.update(__validators__ or {})
     ns["__annotations__"] = ann
-    ns["__module__"] = __module__ or _sys._caller_module()
+    ns["__module__"] = __module__ or _sys._getframemodulename(1) or "__main__"
     ns["__qualname__"] = model_name
     if __doc__:
         ns["__doc__"] = __doc__

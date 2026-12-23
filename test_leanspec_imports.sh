@@ -8,6 +8,7 @@
 set -euo pipefail
 
 EXE=".lake/build/bin/leanPython"
+export LEANPYTHON_REPLACEMENTS=1  # leanSpec runs without the packages it depends on
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SRC="$SCRIPT_DIR/references/leanSpec/src"
 

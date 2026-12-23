@@ -352,6 +352,7 @@ def prepare (cf : Config) : IO (Array String) := do
     | some l => pure ("/".intercalate (l.splitOn "/").dropLast.dropLast ++ "/bin/python3.12")
     | none => pure exe
   realExecutable.set own
+  hideReplacements
   executable.set (← match cf.exe with
     | some e => pure e
     | none => if cf.embedded then onPath (cf.programName.getD "python3") else launchPath exe)

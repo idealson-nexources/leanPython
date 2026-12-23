@@ -5,6 +5,7 @@
 
 set -e
 EXE=".lake/build/bin/leanPython"
+export LEANPYTHON_REPLACEMENTS=1  # leanSpec runs without the packages it depends on
 SRC="references/leanSpec/src/lean_spec"
 PASS=0
 FAIL=0
