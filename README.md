@@ -25,8 +25,10 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 - `tracemalloc.start()` raises `NotImplementedError`: Lean's runtime has no hook on its allocator, and values share or reuse memory in ways that would make sizes and tracebacks wrong. The other functions of the module answer as when tracing is off.
 - A function that is already running when tracing or monitoring begins gets no `INSTRUCTION` or `opcode` events, unless its code itself names `settrace`, `set_trace`, `set_events` or `breakpoint`.
 - Modules of the library are never frozen: `-X frozen_modules` changes nothing. C code cannot replace the evaluation of frames (PEP 523).
-- For C code, `ma_version_tag` of a dict is always 0 and watchers of dicts, functions and code objects raise `NotImplementedError`; those of types work.
+- For C code, `ma_version_tag` of a dict is always 0 and watchers of dicts, functions and code objects raise `NotImplementedError`; those of types work. `tp_del`, the finalizer from before PEP 442, is not called for a class that a `class` statement made. Memory comes from `malloc`: `PYTHONMALLOC=pymalloc` changes nothing, the `debug` values add CPython's checks.
 - Small integers and strings compare by value with `is`.
+- Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
+- Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string.
 - Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method.
 - The cyclic garbage collector has no generations: every collection looks at everything. `gc.get_objects(generation=n)` finds nothing in the young ones, collections start less often than the thresholds say when there is much to look at, and the number that `gc.collect()` returns counts what the interpreter allocated, which is not always the number of objects CPython would count (functions, tuples).
 - `gc.DEBUG_SAVEALL` raises `NotImplementedError`: what the collector finds is memory, from which an object cannot be made again.

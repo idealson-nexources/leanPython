@@ -57,6 +57,8 @@ structure St where
   warnings : Array (String × Sp) := #[]
   codes : Array Code := #[]
   codeNo : Nat := 0
+  /-- The tuples among the constants of the module, by `shapeHash`: equal ones are one object. -/
+  tuples : Std.HashMap UInt64 (List Value) := {}
 
 structure Env where
   table : Table
@@ -114,7 +116,41 @@ def mangle (n : String) : CM String := do
 /-- Remember a name for `co_names`. -/
 def useName (n : String) : CM Unit := modUnit fun u =>
   if u.nameSet.contains n then u else { u with names := u.names.push n, nameSet := u.nameSet.insert n }
+/-- Hash of a constant that tells types and the bits of floats apart. -/
+partial def shapeHash : Value → UInt64
+  | .str s => mixHash 1 (hashStr s)
+  | .int n => mixHash 2 (hashInt n)
+  | .bytes b => mixHash 3 (hashBytes b)
+  | .float f => mixHash 4 f.toBits
+  | .complex a b => mixHash 5 (mixHash a.toBits b.toBits)
+  | .bool b => if b then 6 else 7
+  | .none => 8
+  | .ellipsis => 9
+  | .tuple xs => xs.foldl (fun h x => mixHash h (shapeHash x)) (10 + xs.usize.toUInt64)
+  | _ => 11
+/-- Same type and same value; false for what is not a plain constant. -/
+partial def sameShape : Value → Value → Bool
+  | .str a, .str b => a == b
+  | .int a, .int b => a == b
+  | .bytes a, .bytes b => a == b
+  | .float a, .float b => !a.isNaN && a.toBits == b.toBits
+  | .complex a b, .complex c d => !a.isNaN && !b.isNaN && a.toBits == c.toBits && b.toBits == d.toBits
+  | .bool a, .bool b => a == b
+  | .none, .none | .ellipsis, .ellipsis => true
+  | .tuple a, .tuple b => a.size == b.size && (Array.range a.size).all fun i => sameShape a[i]! b[i]!
+  | _, _ => false
+/-- The tuple of the module that equals this one, the same for its items. -/
+partial def shared (v : Value) : CM Value := do
+  let .tuple xs := v | return v
+  if xs.isEmpty then return v
+  let v := Value.tuple (← xs.mapM shared)
+  let h := shapeHash v
+  let l := (← getSt).tuples.getD h []
+  if let some w := l.find? (sameShape v) then return w
+  modSt fun s => { s with tuples := s.tuples.insert h (v :: l) }
+  return v
 def constE (v : Value) : CM E := do
+  let v ← shared v
   modUnit fun u => if u.consts.size < 64 && u.consts.any (fun w => keyEqFast v w == some true) then u else { u with consts := u.consts.push v }
   return .const v
 

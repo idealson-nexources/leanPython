@@ -1613,7 +1613,9 @@ def start : M Unit := do
   -- C code may start threads that are not Python's
   let own := (← osThreads) - (← threadCount.get)
   otherThreads.set do return (← threadCount.get) > 0 || (← osThreads) > own
-  if !(← config.get).ignoreEnv then if let some m ← IO.getEnv "PYTHONMALLOC" then if m.endsWith "debug" then (← debugAlloc.get)
+  let cf ← config.get
+  let asked ← if cf.ignoreEnv then pure none else IO.getEnv "PYTHONMALLOC"
+  if (match asked with | some "" | none => cf.devMode | some m => m.endsWith "debug") then (← debugAlloc.get)
   let fixed (p : USize) (v : Value) : BaseIO Unit := do
     poke p immortal
     poke (wordAt p) (← ownV v)

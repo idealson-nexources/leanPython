@@ -51,8 +51,12 @@ private def dup (d s : USize) : BaseIO USize := do
   let p ← mallocPrim n
   if p != 0 then memcpy p s n
   return p
-@[extern c inline "((size_t)\"malloc\")"] private opaque mallocName (u : UInt8) : BaseIO USize
-@[export PyLean_PyMem_GetCurrentAllocatorName] def allocatorName : BaseIO USize := mallocName 0
+@[extern c inline "((size_t)(#1 ? \"malloc_debug\" : \"malloc\"))"] private opaque mallocName (debug : UInt8) : BaseIO USize
+@[export PyLean_PyMem_GetCurrentAllocatorName] def allocatorName : BaseIO USize := do
+  let f ← peek (allocTable + 48)
+  if f == 0 then return ← mallocName 0
+  -- functions that a program installed have no name
+  if f == (← symAddr "PyLean_dbg_mmalloc") then mallocName 1 else return 0
 
 -- The functions in use, with the argument that they ignore. An object needs the prefix that `PyObject_Malloc` puts before it:
 -- what replaces the allocator of objects must end in a call of the one it replaces.

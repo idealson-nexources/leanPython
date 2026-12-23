@@ -11,6 +11,10 @@ def textOnly (o : USize) (msg : String := "bad argument type for built-in operat
   if o == 0 then badCall
   match (← fromC o).prim with | .str s => return s | _ => typeError msg
 def isText (o : USize) : BaseIO Bool := return (← flagsOf (← tyOf o)) &&& fStr != 0
+/-- Refuses what is not a text as `PyErr_BadArgument` does. -/
+def textArg (o : USize) : M Unit := do
+  if o == 0 then badCall
+  if !(← isText o) then typeError "bad argument type for built-in operation"
 def mustBeStr (o : USize) (what : String := "must be str, not ") : M String := do
   match (← fromC o).prim with | .str s => return s | _ => typeError s!"{what}{← nameOf o}"
 /-- Name of the error handler, `strict` by default. -/
@@ -157,8 +161,7 @@ def fromUnits (p n kind : USize) : BaseIO String := do
     if c > 0x10FFFF then valueError s!"character U+{hexPad c.toNat 1} is not in range [U+0000; U+10ffff]"
   return .str (← fromUnits p k 4)
 @[export PyUnicode_AsWideChar] def asWide (o buf size : USize) : BaseIO USize := leaf (0 - 1) do
-  if o == 0 then badCall
-  if !(← isText o) then typeError "bad argument type for built-in operation"
+  textArg o
   let (d, k, n) ← strData o
   if buf == 0 then return n + 1
   let m := if size > n then n + 1 else size
@@ -166,8 +169,7 @@ def fromUnits (p n kind : USize) : BaseIO String := do
   return if size > n then n else size
 /-- Memory given to the caller, who frees it with `PyMem_Free`. -/
 @[export PyUnicode_AsWideCharString] def asWideString (o size : USize) : BaseIO USize := leaf 0 do
-  if o == 0 then badCall
-  if !(← isText o) then typeError "bad argument type for built-in operation"
+  textArg o
   let (d, k, n) ← strData o
   if size == 0 then
     for i in [0:n.toNat] do if (← rdCh d k i.toUSize) == 0 then valueError "embedded null character"
@@ -411,6 +413,7 @@ def sepOf (o : USize) : M Value := do if o == 0 then return .none else return .s
   callMeth (.str (← mustBeStr o)) "replace" #[.str (← mustBeStr a), .str (← mustBeStr b), sz n]
 @[export PyUnicode_Translate] def unicodeTranslate (o map e : USize) : BaseIO USize := obj do
   let s ← mustBeStr o
+  if map == 0 then typeError "bad argument type for built-in operation"
   let map ← fromC map
   let e ← errorsOf e
   if e == "ignore" then return ← callMeth (.str s) "translate" #[map]
@@ -425,14 +428,9 @@ def sepOf (o : USize) : M Value := do if o == 0 then return .none else return .s
     if ← gone cs[i]! then
       let mut j := i + 1
       while (← if h : j < cs.size then gone cs[j] else pure false) do j := j + 1
-      let x ← call (excT "UnicodeTranslateError") #[.str s, .int i, .int j, .str "character maps to <undefined>"]
-      if e == "strict" then throw x
-      let h ← callMeth (← importModule "_codecs") "lookup_error" #[.str e]
-      let .tuple #[.str t, .int k] ← call h #[x] | typeError "translating error handler must return (str, int) tuple"
-      let to := if k < 0 then k + cs.size else k
-      if to < 0 || to > cs.size then indexError s!"position {k} from error handler out of bounds"
-      out := out ++ t
-      i := to.toNat
+      let (rep, p, _) ← handleErr e .trans "" cs (.str s) .empty i j "character maps to <undefined>"
+      if let .str t := rep then out := out ++ t
+      i := p
     else
       let .str t ← callMeth (.str (String.singleton cs[i]!)) "translate" #[map] | badCall
       out := out ++ t
@@ -447,6 +445,7 @@ def intIn (v : Value) : M Int := match v with | .int n => pure n | _ => badCall
 @[export PyUnicode_Find] def unicodeFind (o x i j : USize) (dir : UInt32) : BaseIO USize := api (0 - 2) do
   return Ffi.usz (← intIn (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "find" else "rfind") #[.str (← mustBeStr x), sz i, sz j]))
 @[export PyUnicode_FindChar] def unicodeFindChar (o : USize) (c : UInt32) (i j : USize) (dir : UInt32) : BaseIO USize := api (0 - 2) do
+  if c > 0x10FFFF then return 0 - 1
   return Ffi.usz (← intIn (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "find" else "rfind") #[.str (String.singleton (chrN c.toNat)), sz i, sz j]))
 @[export PyUnicode_Tailmatch] def unicodeTail (o x i j : USize) (dir : UInt32) : BaseIO USize := bool0 do
   truthy (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "endswith" else "startswith") #[.str (← mustBeStr x), sz i, sz j])
@@ -484,8 +483,7 @@ def sameText (a b : USize) : BaseIO USize := do
 @[export PyLean_PyUnicode_XStrip] def unicodeXStrip (o : USize) (kind : UInt32) (sep : USize) : BaseIO USize := obj do
   callMeth (.str (← mustBeStr o)) (if kind == 0 then "lstrip" else if kind == 1 then "rstrip" else "strip") #[.str (← mustBeStr sep)]
 @[export PyLean_PyUnicode_TransformDecimalAndSpaceToASCII] def decimalAscii (o : USize) : BaseIO USize := obj do
-  if o == 0 then badCall
-  if !(← isText o) then badCall
+  if ← pure (o == 0) <||> (! ·) <$> isText o then badCall
   let s ← textOnly o
   if isAsciiS s then return .str s
   -- the first character that is neither a space nor a digit ends the text with a question mark
