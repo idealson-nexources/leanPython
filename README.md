@@ -110,9 +110,15 @@ Packages with native code, each checked with the program of its name in `tests/p
 | --- | --- | --- | --- |
 | markupsafe | works | works | all pass |
 | python-ldap | no wheel on PyPI | works | all pass |
-| Pillow | works | works | not finished |
-| cryptography, psycopg2, lxml, greenlet, gevent, numpy | works | works | not run, or not finished |
-| cffi | works, but the interpreter may crash at the end of the program | same | crashes in some tests |
+| Pillow | works | works | 5004 pass, 1 fails |
+| cffi | works | works | `test_c.py`: 226 pass, 1 fails; crashes in others |
+| greenlet | works | works | most pass; one runs out of memory |
+| gevent | works, but not `threading.local` once patched | same | 86 files of 131 pass |
+| lxml | works, but `lxml.builder` crashes | works | not run |
+| cryptography, psycopg2 | works | works | not run |
+| **numpy** | **loads, wrong values: do not use** | same | not run |
+
+numpy's scalars that derive from a type of Python, `float64`, `str_` and `bytes_`, lose their value without an error: `np.float64(2)` is `0.0`, and so is the mean of an array.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing or wrong.
 
