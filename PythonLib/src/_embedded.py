@@ -141,22 +141,36 @@ def _keep_trees(ext):
     timestamp_pyc = ext._code_to_timestamp_pyc
     hash_pyc = ext._code_to_hash_pyc
     compile_bytecode = ext._compile_bytecode
+    write_atomic = ext._write_atomic
+    made = None
+
+    def end(size):
+        return b"LeanPy" + size.to_bytes(8, "little")
+
+    def _write_atomic(path, data, *mode):
+        # `marshal` does not look at what follows its data: this end tells our files from those that somebody made or changed
+        if data is made:
+            data += end(len(data))
+        write_atomic(path, data, *mode)
 
     def _code_to_timestamp_pyc(code, mtime=0, source_size=0):
-        data = timestamp_pyc(code, mtime, source_size)
+        nonlocal made
+        made = data = timestamp_pyc(code, mtime, source_size)
         # for `py_compile`, `_embed.find` does it at the first import: many installed modules are never used
         if sys._getframe(1).f_code.co_name == "get_code":
             _embed.keep(code, data[:16])
         return data
 
     def _code_to_hash_pyc(code, source_hash, checked=True):
-        data = hash_pyc(code, source_hash, checked)
+        nonlocal made
+        made = data = hash_pyc(code, source_hash, checked)
         _embed.keep(code, data[:16])
         return data
 
     def _compile_bytecode(data, name=None, bytecode_path=None, source_path=None):
         # `importlib` has checked the file, and gives a view of what follows its first 16 bytes
-        if type(data) is memoryview and type(data.obj) is bytes and type(source_path) is str and len(data) + 16 == len(data.obj):
+        if type(data) is memoryview and type(data.obj) is bytes and type(source_path) is str and len(data) + 16 == len(data.obj) \
+                and data.obj[-14:] == end(len(data.obj) - 14):
             code = _embed.find(source_path, data.obj[:16])
             if code is not None:
                 ext._bootstrap._verbose_message("code object from {!r}", bytecode_path)
@@ -166,6 +180,7 @@ def _keep_trees(ext):
     ext._code_to_timestamp_pyc = _code_to_timestamp_pyc
     ext._code_to_hash_pyc = _code_to_hash_pyc
     ext._compile_bytecode = _compile_bytecode
+    ext._write_atomic = _write_atomic
 
 
 def setup(boot, ext, old, root):
