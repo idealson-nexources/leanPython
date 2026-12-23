@@ -103,7 +103,7 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 | Pillow | works | works | 5005 pass, 713 skipped, none fails |
 | cffi | works | works | 1958 pass, 103 skipped, none fails |
 | greenlet | works | works | 172 run, 1 fails: the main greenlet of a finished thread is kept when one of its greenlets had not ended |
-| gevent | works | works | 2200 run (135 files), 2 differ from CPython |
+| gevent | works | works | 2174 run, 3 fail that pass with CPython: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test still holds |
 | lxml | works | works | all 2036 pass, in one process |
 | cryptography | works | works | 4626 pass, as with CPython |
 | psycopg2 | works | works | 748 of 749 pass, as with CPython |
