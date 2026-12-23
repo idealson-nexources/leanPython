@@ -1104,7 +1104,8 @@ partial def hoistComp (kind : Nat) (init : Expr) (gs : List Comprehension) (p : 
   let f ← fresh
   emit (.assign #[← tmpT f] first)
   emit (.assign #[← tmpT t] (← expr init))
-  discard <| openComp s true
+  let slots ← openComp s true
+  let cells := (← unit).cells
   let rec go (outer : Bool) : List Comprehension → CM Unit
     | [] => do emit (.expr (← expr (← add (nm t))))
     | g :: r => do
@@ -1114,8 +1115,14 @@ partial def hoistComp (kind : Nat) (init : Expr) (gs : List Comprehension) (p : 
         let (tgt, post) ← targetS g.target
         let b ← block do post; conds g.ifs (go false r)
         emit (.for_ (pk g.iter.p) tgt it b default) b.susp
-  go true gs
-  closeComp
+  let own := slots.filter (!cells.contains ·)
+  if own.isEmpty then go true gs; closeComp
+  else
+    let body ← block (go true gs)
+    closeComp
+    -- its variables are gone, also when it raises; those that a function has captured live on in their cells
+    let clear ← block do for i in own do emit (.assign #[.loc i] (.const .unbound))
+    emit (.try_ body #[] default clear false) body.susp
   return nm t
 
 /-- `async for`; `get` when `it` still has to be turned into an iterator. -/

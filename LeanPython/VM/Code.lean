@@ -126,7 +126,7 @@ inductive E where
   /-- Globals, then builtins. -/
   | glob (n : Nm) (p : Nat)
   /-- Namespace dict, then the captured slot, then globals and builtins. -/
-  | name (n : String) (slot : Option Nat) (p : Nat)
+  | name (n : Nm) (slot : Option Nat) (p : Nat)
   | tuple (es : Array E)
   | list (es : Array E)
   | set (p : Nat) (es : Array E)
@@ -167,7 +167,7 @@ inductive G where
 inductive T where
   | loc (i : Nat)
   | glob (n : Nm)
-  | name (n : String)
+  | name (n : Nm)
   | attr (p : Nat) (o : E) (n : Nm)
   | sub (p : Nat) (o i : E)
   | seq (p : Nat) (ts : Array T) (star : Option Nat)

@@ -46,27 +46,43 @@ def frameDict (fr : Frame) : BaseIO U := do
     let u ← mkU Dict.empty
     fr.locals.modify (·.set! i (.dict u))
     return u
-/-- The object of a frame does not keep its generator alive. -/
-def frameObj (fr : Frame) : BaseIO Value := do
-  let fr ← if fr.gen matches .gen .. then match ← (ownWeak fr.gen).toBaseIO with
-      | .ok w => pure { fr with gen := .weak w }
-      | .error _ => pure fr
-    else pure fr
-  return .obj frameT (← frameDict fr) (.opq (← mkU fr))
-/-- The generator of a frame, if it still lives. -/
-def frameGen (fr : Frame) : BaseIO Value := do
-  match fr.gen with
-  | .weak w => return (← weakGet (← (w.ref WeakData).get)).getD .none
-  | g => return g
 /-- Is there an object for this frame? -/
 @[inline] def hasFrameObj (fr : @& Frame) : BaseIO Bool := return (← fr.locals.get)[fr.code.info.slotNames.size]?.getD .unbound matches .dict _
 def sameFrame (a b : Frame) : Bool := a.locals.ref.addr == b.locals.ref.addr
 
-/-- Remember where a frame that is not running has stopped (the position stands in a payload that needs no conversion). -/
-def markPos (fr : @& Frame) (pos : Nat) : BaseIO Unit := fr.locals.modify (·.set! (fr.code.info.slotNames.size + 1) (.dview pos fr.globals))
-
 /-- Frames other threads stopped in, with their positions. -/
 initialize otherFrames : Cell (BaseIO (Array (Frame × Nat))) ← mkCell (pure #[])
+
+/-- What stands for its generator in a frame that runs: the address of its state, which does not keep it alive. -/
+@[inline] def genMark (g : U) (r : @& U) : Value := .dview r.raw.toNat g
+/-- A frame that is kept after it has run knows its generator by a weak reference. -/
+partial def looseFrame (fr : Frame) : BaseIO Frame := do
+  let weak (g : Value) : BaseIO Frame := do match ← (ownWeak g).toBaseIO with
+    | .ok w => return { fr with gen := .weak w }
+    | .error _ => return { fr with gen := .none, back := none }
+  match fr.gen with
+  | .gen .. => weak fr.gen
+  | .dview a _ =>
+    -- the address is good as long as the generator runs
+    let rec find (at_ : Option Frame) : Bool := match at_ with
+      | none => false
+      | some f => if sameFrame f fr then f.gen matches .dview .. else find f.back
+    if find (← curFrame.get) || (← (← otherFrames.get)).any (fun (f, _) => find (some f)) then
+      weak (.gen (match fr.code.info.kind with | .coro => 1 | .agen => 2 | _ => 0) (← revive a.toUSize))
+    else return { fr with gen := .none, back := none }
+  | _ => return fr
+/-- The object of a frame. -/
+def frameObj (fr : Frame) : BaseIO Value := do
+  let fr ← looseFrame fr
+  return .obj frameT (← frameDict fr) (.opq (← mkU fr))
+/-- The generator of a frame, if it still lives. -/
+def frameGen (fr : Frame) : BaseIO Value := do
+  match (← looseFrame fr).gen with
+  | .weak w => return (← weakGet (← (w.ref WeakData).get)).getD .none
+  | g => return g
+
+/-- Remember where a frame that is not running has stopped (the position stands in a payload that needs no conversion). -/
+def markPos (fr : @& Frame) (pos : Nat) : BaseIO Unit := fr.locals.modify (·.set! (fr.code.info.slotNames.size + 1) (.dview pos fr.globals))
 
 /-- Position the frame is at, or stopped at. -/
 def framePos (fr : Frame) : BaseIO Nat := do
@@ -390,7 +406,9 @@ def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
   markPos fr pos
   let ctx ← curExc.get
   let ctx := if d.tb matches .none && d.context matches .none && !(ctx.is e) then ctx else d.context
-  let tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos, next := d.tb } : TbData)))
+  -- a generator that keeps an exception it has caught must still end when it is dropped
+  let own ← if fr.gen matches .dview .. then (do return { ← looseFrame fr with back := none } : BaseIO Frame) else pure fr
+  let tb ← mkObj tracebackT (.opq (← mkU ({ frame := own, pos, next := d.tb } : TbData)))
   let _ := d
   modExc r ({ · with tb, context := ctx })
   if ← tracing.get then
@@ -518,6 +536,16 @@ instance : Inhabited Flow := ⟨.next⟩
 private opaque putStatusPrim (r : @& U) (s : UInt8) : BaseIO Unit
 def GenStatus.byte : GenStatus → UInt8 | .created => 0 | .suspended => 1 | .running => 2 | .done => 3
 @[noinline] def putStatus (r : @& U) (s : GenStatus) : BaseIO Unit := putStatusPrim r s.byte
+
+/-- Set what a suspended generator goes on with, in place unless the state is shared; tells if it was. Fields of `GenState`: 1 `stack`,
+4 `target`, 5 `sub`, 8 `pos`. -/
+@[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#1)->m_value; uint8_t x_ = lean_is_exclusive(o_); if (x_) { \
+  lean_object* a_ = lean_ctor_get(o_, 1); lean_object* b_ = lean_ctor_get(o_, 4); lean_object* c_ = lean_ctor_get(o_, 5); lean_object* e_ = lean_ctor_get(o_, 8); \
+  lean_inc(#2); lean_ctor_set(o_, 1, #2); lean_inc(#3); lean_ctor_set(o_, 4, #3); lean_inc(#4); lean_ctor_set(o_, 5, #4); lean_inc(#5); lean_ctor_set(o_, 8, #5); \
+  lean_dec(a_); lean_dec(b_); lean_dec(c_); lean_dec(e_); } x_; })"]
+private opaque parkPrim (r : @& U) (stack : @& List K) (target : @& Option T) (sub : @& Option Value) (pos : @& Nat) : BaseIO Bool
+@[noinline] def park (r : @& U) (stack : @& List K) (target : @& Option T) (sub : @& Option Value) (pos : @& Nat) : BaseIO Unit := do
+  if !(← parkPrim r stack target sub pos) then (r.ref GenState).modify ({ · with stack, target, sub, pos })
 
 @[extern c inline "(#2 == #3)"] opaque samePtr {α : Type} (a b : @& α) : Bool
 def sameTarget (a b : Option T) : Bool := match a, b with | some a, some b => samePtr a b | none, none => true | _, _ => false
@@ -970,10 +998,23 @@ def needsClose (stack : List K) : Bool := stack.any fun
   | .with_ .. | .try_ .. | .fin _ | .code _ _ true => true
   | _ => false
 
-/-- May a generator be suspended with this stack without anything more to keep than the stack? No exception is handled, nothing runs if it is dropped. -/
-def restful (stack : @& List K) : Bool := stack.all fun
-  | .block .. | .loop .. | .for_ .. => true
-  | _ => false
+/-- Is no exception handled in a generator suspended with this stack? -/
+def calm (stack : @& List K) : Bool := stack.all fun
+  | .handler .. | .star .. | .code .. | .after _ => false
+  | _ => true
+
+/-- Keep what is needed to finish a suspended generator that is dropped. -/
+@[noinline] def keepOwner (r : @& U) (kind : Nat) : BaseIO Unit := do
+  let own ← mkOwner (← mkU (Value.gen kind (← mkU { ← (r.ref GenState).get with guard := none, owner := none })))
+  (r.ref GenState).modify ({ · with owner := some own })
+
+/-- Where `break` or `continue` leads, if nothing has to be done on the way. -/
+def leave (f : @& Flow) (ks : @& List K) : Option (List K) :=
+  match f, ks with
+  | .brk, .block .. :: ks | .cont, .block .. :: ks => leave f ks
+  | .brk, .loop .. :: ks | .brk, .for_ .. :: ks => some ks
+  | .cont, .loop .. :: _ | .cont, .for_ .. :: _ => some ks
+  | _, _ => none
 
 /-- Is it executed at once in a generator? The others are taken apart by `genStep`. -/
 def S.whole (s : @& S) : Bool :=
@@ -1428,14 +1469,11 @@ instance : Inhabited Next := ⟨.go [] (.ok .next)⟩
 inductive Light where
   | no
   | yielded (v : Value)
-  /-- It has not stopped where it was: outcome of the step, position, handled exception. -/
-  | other (n : Next) (pos : Nat) (exc : Value)
+  /-- The generator has returned; `ret` of its state is the value. -/
+  | ended
+  /-- It has stopped in an unusual way: how, position, handled exception. -/
+  | other (s : Step) (pos : Nat) (exc : Value)
 instance : Inhabited Light := ⟨.no⟩
-/-- `same`: the generator delegated to has yielded (a `Light.yielded`), and nothing else has changed. -/
-inductive LightStep where
-  | same (l : Light)
-  | step (n : Next)
-instance : Inhabited LightStep := ⟨.same .no⟩
 
 /-- Runs bytecode: the frame, the suspended machine if there is one, how it is resumed. -/
 initialize codeHook : Cell (Frame → Option U → Except Value Flow → M Next) ← mkCell fun _ _ _ => raise "NotImplementedError" "bytecode"
@@ -1635,7 +1673,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       setPos p
       if let some v ← (try some <$> getitem fr.nsObj (.str n) catch e => if ← isExc e "KeyError" then pure none else throw e) then return v
     else if let some ns := fr.ns then
-      if let some v := (← rdDict ns).getStr? n then return v
+      match ← dictStr ns n.h n.s with | .unbound => pure () | v => return v
       if (← oddNs.get).size > 0 then match ← oddGet ns n with | .unbound => pure () | v => return v
     if let some i := slot then
       match ← rawLoc fr i with
@@ -1643,7 +1681,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
         setPos p
         nameError n s!"cannot access free variable '{n}' where it is not associated with a value in enclosing scope"
       | v => return v
-    lookupGlobal fr (.of n) p
+    lookupGlobal fr n p
   | .cmp p a rest =>
     if h : rest.size = 1 then
       let (op, b) := rest[0]
@@ -2730,111 +2768,130 @@ partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
 -- Generators
 -- ------------------------------------------------------------
 
-/-- Usually a generator stops again where it was, in a loop or delegating to another one: then its state stays as it is
-but for `status`. -/
-partial def genLight (r : @& U) (s : GenState) : BaseIO Light := do
-  if s.status != .suspended || s.owner.isSome || !(s.exc matches .none) then return .no
-  let d ← depth.get
-  if d ≥ (← recLimit.get) then return .no
+/-- Resume a generator with a value, without taking its state apart: the usual case. Tells if it could do so. -/
+partial def genLight (r : @& U) (inp : Value) : BaseIO Light := do
+  let s ← (r.ref GenState).get
+  match s.status with
+  | .running | .done => return .no
+  | .created => if !(inp matches .none) then return .no
+  | .suspended => pure ()
+  if !(s.exc matches .none) then return .no
+  if (← depth.get) ≥ (← recLimit.get) then return .no
   if ← attending then return .no
-  let kind := s.frame.code.info.kind
-  if kind == .agen then return .no
+  let kind := match s.frame.code.info.kind with | .agen => 2 | .coro => 1 | _ => 0
+  if kind == 2 then return .no
+  -- nothing refers to `s` any more when `lightGo` changes the state
+  lightGo r kind inp s.frame s.stack s.target s.sub s.pos s.owner
+
+partial def lightGo (r : @& U) (kind : Nat) (inp : Value) (f : Frame) (stack : List K) (target : Option T) (sub : Option Value) (at0 : Nat)
+    (owner : Option Guard) : BaseIO Light := do
+  let d ← depth.get
   let pos ← curPos.get
   let caller ← curFrame.get
   let outer ← curExc.get
   let outer2 ← genOuter.get
   putStatus r .running
-  let f := s.frame
   let fr : Frame := { locals := f.locals, globals := f.globals, ns := f.ns, nsObj := f.nsObj, code := f.code, builtins := f.builtins, back := caller, callPos := pos
-                      gen := .gen (if kind == .coro then 1 else 0) r }
+                      gen := genMark f.globals r }
   depth.set (d + 1)
   curFrame.set (some fr)
   genOuter.set outer
-  setPos s.pos
-  let x ← lightStep fr s
-  if let .same y := x then
+  setPos at0
+  -- it stops again where it was: the state, and what is kept for the case it is dropped, are still right
+  let same (v : Value) : BaseIO Light := do
     genOuter.set outer2
     depth.set d
     curFrame.set caller
     setPos pos
     putStatus r .suspended
-    return y
-  let .step x := x | return .no
-  let step ← match x with
-    | .stop (.yield y stack target sub) =>
-      let at_ ← curPos.get
-      if samePtr stack s.stack && at_ == s.pos && sameTarget target s.target && sameSub sub s.sub && !(← attending) then
-        genOuter.set outer2
-        depth.set d
-        curFrame.set caller
-        setPos pos
-        putStatus r .suspended
-        return .yielded y
-      pure (.yield y stack target sub)
-    | .stop x => pure x
-    | .go stack flow => lightRun r fr stack flow
-  let at_ ← curPos.get
+    return .yielded v
+  let clear : BaseIO Unit := do
+    if let some o := owner then disarm o; (r.ref GenState).modify ({ · with owner := none })
+    park r [] none none at0
+  let on (flow : Next) : BaseIO Step := do
+    match ← (match flow with | .go s f => genRun fr s f | .stop s => pure s : M Step).toBaseIO with
+    | .ok x => return x
+    | .error e => caughtAt fr e; return .done (.error e)
+  let step ← match sub with
+    | some (.gen k g) =>
+      let l ← genLight g inp
+      if let .yielded v := l then if !(← attending) then return ← same v
+      let res ← (genAfter g inp l).toBaseIO
+      setPos at0
+      clear
+      on (← delegated fr stack target k g res)
+    | some sub => do
+      clear
+      match ← (delegate fr stack target sub (.ok inp)).toBaseIO with
+      | .ok n => on n
+      | .error e => caughtAt fr e; pure (.done (.error e))
+    | none =>
+      match stack with
+      | .for_ q t it (.mk #[.yield_ yt e] lines x) els false :: ks =>
+        -- the usual `for x in it: yield e`
+        match ← (do
+          if let some t := target then assign fr t inp
+          setPos q
+          match ← nextV it with
+          | .unbound =>
+            if ← tracing.get then stopped fr it
+            return false
+          | v => assign fr t v; return true : M Bool).toBaseIO with
+        | .ok true =>
+          if ← attending then
+            clear
+            on (.go (.block (.mk #[.yield_ yt e] lines x) 0 :: stack) (.ok .next))
+          else
+            setPos at0
+            match ← (eval fr e).toBaseIO with
+            | .ok v =>
+              if ← attending then clear; pure (.yield v stack target none) else return ← same v
+            | .error e => caughtAt fr e; clear; on (.go stack (.error e))
+        | .ok false => clear; on (.go (.block els 0 :: ks) (.ok .next))
+        | .error e => caughtAt fr e; clear; on (.go ks (.error e))
+      | _ =>
+        clear
+        match ← (do if let some t := target then assign fr t inp : M Unit).toBaseIO with
+        | .ok _ => on (.go stack (.ok .next))
+        | .error e => caughtAt fr e; on (.go stack (.error e))
+  let at1 ← curPos.get
   let exc ← curExc.get
   genOuter.set outer2
   depth.set d
   curFrame.set caller
   setPos pos
   curExc.set outer
-  if let .yield y stack target sub := step then if restful stack && !(← attending) then
-    markPos fr at_
-    (r.ref GenState).modify fun s => { s with status := .suspended, stack, target, sub, pos := at_ }
-    return .yielded y
-  return .other (.stop step) at_ exc
+  if ← attending then return .other step at1 exc
+  match step with
+  | .yield v stack target sub =>
+    if !calm stack then return .other (.yield v stack target sub) at1 exc
+    markPos fr at1
+    park r stack target sub at1
+    putStatus r .suspended
+    if needsClose stack then keepOwner r kind
+    return .yielded v
+  | .done (.ok v) =>
+    let dead ← deadFrame fr
+    (r.ref GenState).modify fun s => { s with status := .done, stack := [], frame := dead, ret := v }
+    return .ended
+  | step => return .other step at1 exc
 
-/-- Go on with a generator. What it was suspended with is only kept by the stack given here from now on. -/
-partial def lightRun (r : @& U) (fr : @& Frame) (stack : List K) (flow : Except Value Flow) : BaseIO Step := do
-  (r.ref GenState).modify fun s => { s with stack := [], target := none, sub := none }
-  match ← (genRun fr stack flow).toBaseIO with
-  | .ok x => return x
-  | .error e => caughtAt fr e; return .done (.error e)
-
-partial def lightStep (fr : @& Frame) (s : @& GenState) : BaseIO LightStep := do
-  if let some (.gen k r) := s.sub then
-    let p ← curPos.get
-    let l ← genLight r (← (r.ref GenState).get)
-    let res ← match l with
-      | .yielded _ => if !(← attending) then return .same l else (genAfter r l).toBaseIO
-      | _ => (genAfter r l).toBaseIO
-    setPos p
-    return .step (← delegated fr s.stack s.target k r res)
-  else if let .for_ q t it (.mk #[.yield_ yt e] lines x) els false :: ks := s.stack then
-    -- the usual `for x in it: yield e`
-    match ← (do
-      if let some t := s.target then assign fr t .none
-      setPos q
-      match ← nextV it with
-      | .unbound =>
-        if ← tracing.get then stopped fr it
-        return false
-      | v => assign fr t v; return true : M Bool).toBaseIO with
-    | .ok true =>
-      if ← attending then return .step (.go (.block (.mk #[.yield_ yt e] lines x) 0 :: s.stack) (.ok .next))
-      setPos s.pos
-      match ← (eval fr e).toBaseIO with
-      | .ok v => return if ← attending then .step (.stop (.yield v s.stack s.target none)) else .same (.yielded v)
-      | .error e => caughtAt fr e; return .step (.go s.stack (.error e))
-    | .ok false => return .step (.go (.block els 0 :: ks) (.ok .next))
-    | .error e => caughtAt fr e; return .step (.go ks (.error e))
-  match ← (do
-    match s.sub with
-    | some sub => delegate fr s.stack s.target sub (.ok .none)
-    | none =>
-      if let some t := s.target then assign fr t .none
-      genStep fr s.stack (.ok .next) : M Next).toBaseIO with
-  | .ok n => return .step n
-  | .error e => caughtAt fr e; return .step (.go s.stack (.error e))
-
-/-- End of a resumption with `None` that `genLight` has begun. -/
-partial def genAfter (r : @& U) (l : Light) : M (Option Value) := do
+/-- End of a resumption with a value that `genLight` has begun. -/
+partial def genAfter (r : @& U) (inp : Value) (l : Light) : M (Option Value) := do
   match l with
   | .yielded v => return some v
-  | .no => genFull r (.ok .none) none
-  | .other n p e => genFull r (.ok .none) (some (n, p, e))
+  | .ended => return none
+  | .no => genFull r (.ok inp) none
+  | .other n p e => genFull r (.ok inp) (some (n, p, e))
+
+/-- Next value of a generator, or `unbound` at the end. -/
+partial def genNext (r : U) : M Value := do
+  match ← genLight r .none with
+  | .yielded v => return v
+  | .ended => return .unbound
+  | l => match ← genAfter r .none l with
+    | some v => return v
+    | none => return .unbound
 
 /-- What follows a step of the generator that another one delegates to. -/
 partial def delegated (fr : @& Frame) (stack : List K) (t : Option T) (k : Nat) (r : U) (res : Except Value (Option Value)) : BaseIO Next := do
@@ -2851,13 +2908,12 @@ partial def delegated (fr : @& Frame) (stack : List K) (t : Option T) (k : Nat) 
   | .error e => caughtAt fr e; return .go stack (.error e)
 
 partial def genResume (r : U) (inp : Except Value Value) : M (Option Value) := do
-  if inp matches .ok .none then
-    let s ← (r.ref GenState).get
-    genAfter r (← genLight r s)
-  else genFull r inp none
+  match inp with
+  | .ok v => genAfter r v (← genLight r v)
+  | _ => genFull r inp none
 
-/-- `first`: outcome of the first step of this resumption, if it has been made, with the position and the handled exception it left. -/
-partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × Nat × Value)) : M (Option Value) := do
+/-- `first`: how it has stopped, if this resumption has been made, with the position and the handled exception it left. -/
+partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × Nat × Value)) : M (Option Value) := do
   let (status, kind) ← (do let s ← (r.ref GenState).get; pure (s.status, s.frame.code.info.kind) : BaseIO (GenStatus × CodeKind))
   let what := match kind with | .coro => "coroutine" | .agen => "async generator" | _ => "generator"
   if first.isNone then
@@ -2888,7 +2944,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
   if d ≥ (← recLimit.get) then
     setStatus r fun s => { s with status := .done }
     raise "RecursionError" "maximum recursion depth exceeded"
-  let fr := { st.frame with back := caller, callPos := pos, gen := .gen (match kind with | .coro => 1 | .agen => 2 | _ => 0) r }
+  let fr := { st.frame with back := caller, callPos := pos, gen := genMark st.frame.globals r }
   depth.set (d + 1)
   curFrame.set (some fr)
   genOuter.set outer
@@ -2907,8 +2963,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
   let step ← try
       if !started then if ← tracing.get then stepEnter fr inp (status == .created)
       match first with
-      | some (.go s f, _) => genRun fr s f
-      | some (.stop s, _) => pure s
+      | some (s, _) => pure s
       | none =>
       match st.sub with
       | some sub => match ← delegate fr st.stack st.target sub inp with
@@ -2950,22 +3005,23 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
     match res with
     | .ok v => setStatus r ({ · with ret := v }); return none
     | .error e =>
-      let conv ← if ← isExc e "StopIteration" then pure (some "StopIteration")
+      let conv ← if status == .created && inp matches .error _ then pure none
+        else if ← isExc e "StopIteration" then pure (some "StopIteration")
         else if kind == .agen && (← isExc e "StopAsyncIteration") then pure (some "StopAsyncIteration") else pure none
       if let some n := conv then
         let x ← mkExc (excT "RuntimeError") #[.str s!"{what} raised {n}"]
         if let .exc xr := x.prim then modExc xr ({ · with cause := e, context := e, suppress := true })
-        -- the conversion happens in the generator's frame
-        if let .exc xr := x.prim then
-          let tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := gpos, next := .none } : TbData)))
-          modExc xr ({ · with tb })
         throw x
       throw e
 
 /-- Resume the delegate; on completion continue the generator body. -/
 partial def delegate (fr : @& Frame) (stack : List K) (t : Option T) (sub : Value) (inp : Except Value Value) : M Next := do
   let p ← curPos.get
-  let r ← try Except.ok <$> stepSub sub inp catch e => setPos p; caughtAt fr e; pure (.error e)
+  let r ← try Except.ok <$> stepSub sub inp catch e =>
+    setPos p
+    -- a `StopIteration` thrown into an iterator without `throw` ends it
+    if ← (do if inp matches .error _ then isExc e "StopIteration" else pure false : M Bool) then pure (.ok (.inr (← excField e "value")))
+    else caughtAt fr e; pure (.error e)
   setPos p
   match r with
   | .ok (.inl y) => return .stop (.yield y stack t (some sub))
@@ -2976,9 +3032,82 @@ partial def delegate (fr : @& Frame) (stack : List K) (t : Option T) (sub : Valu
   | .error e => return .go stack (.error e)
 
 partial def genRun (fr : @& Frame) (stack : List K) (flow : Except Value Flow) : M Step := do
-  match ← genStep fr stack flow with
+  match ← (if flow matches .ok .next then genGo fr stack (.mk #[] #[] false) 0 else genStep fr stack flow) with
   | .go s f => genRun fr s f
   | .stop s => return s
+
+/-- Go on in a generator from statement `i` of a block, then with `ks`, until it stops or something unusual happens: what `genStep` does,
+without making what stands for each step. Everything else is left to `genStep`. -/
+partial def genGo (fr : @& Frame) (ks : List K) (b : Block) (i : Nat) : M Next := do
+  let .mk ss lines _ := b
+  let fail (under : List K) (e : Value) : M Next := do caughtAt fr e; return .go under (.error e)
+  if h : i < ss.size then
+    let p := lines[i]!
+    setPos p
+    if ← attending then genStep fr (.block b i :: ks) (.ok .next) else
+    let rest (_ : Unit) : List K := if i + 1 < ss.size then .block b (i + 1) :: ks else ks
+    let whole : M Next := (execB fr ss[i]).cases (err := fail (rest ())) fun
+      | .next => genGo fr ks b (i + 1)
+      | f => match leave f ks with
+        | some ks => genGo fr ks (.mk #[] #[] false) 0
+        | none => return .go (.block b (i + 1) :: ks) (.ok f)
+    match ss[i] with
+    | .yield_ t e => (quick eval fr e).cases (err := fail (rest ())) fun v => do
+        setPos p
+        return .stop (.yield v (rest ()) (some t) none)
+    | .ite c x y =>
+      if x.susp || y.susp then
+        (evalCond fr c).cases (err := fail (rest ())) fun t => genGo fr (rest ()) (if t then x else y) 0
+      else whole
+    | .loop c body e => if body.susp || e.susp then genGo fr (.loop p c body e false :: rest ()) (.mk #[] #[] false) 0 else whole
+    | .for_ q t it body e =>
+      if body.susp || e.susp then
+        (do let v ← eval fr it
+            setPos q
+            if it matches .star .. then pure v else getIter v : M Value).cases (err := fail (rest ())) fun v => do
+          -- a trace function may have been set by the iterable
+          if ← attending then return .go (.for_ q t v body e true :: rest ()) (.ok .next)
+          genGo fr (.for_ q t v body e false :: rest ()) (.mk #[] #[] false) 0
+      else whole
+    | .try_ body hs e f star =>
+      if body.susp || e.susp || f.susp || hs.any (fun (.mk _ _ _ b) => b.susp) then genGo fr (.try_ hs e f star :: rest ()) body 0
+      else whole
+    | .yieldFrom t e aw => (do let v ← eval fr e; setPos p; delegateOf fr v aw : M Value).cases (err := fail (rest ())) fun
+        | it@(.gen k g) => do
+          let l ← genLight g .none
+          let res ← (genAfter g .none l).toBaseIO
+          setPos p
+          delegated fr (rest ()) (some t) k g res
+        | it => delegate fr (rest ()) (some t) it (.ok .none)
+    | .run _ => genStep fr (.block b i :: ks) (.ok .next)
+    | .with_ _ _ _ body => if body.susp then genStep fr (.block b i :: ks) (.ok .next) else whole
+    | .match_ _ cs => if cs.any (fun (.mk _ _ _ b) => b.susp) then genStep fr (.block b i :: ks) (.ok .next) else whole
+    | _ => whole
+  else match ks with
+    | [] => return .stop (.done (.ok .none))
+    | .block b i :: ks => genGo fr ks b i
+    | .loop p c body e _ :: ks' =>
+      setPos p
+      if ← attending then genStep fr ks (.ok .next) else
+      (evalCond fr c).cases (err := fail ks') fun t => if t then genGo fr ks body 0 else genGo fr ks' e 0
+    | .for_ q t it body e _ :: ks' =>
+      setPos q
+      if ← attending then genStep fr ks (.ok .next) else
+      (nextV it).cases (err := fail ks') fun
+        | .unbound => (do if ← tracing.get then stopped fr it; monTo fr Mon.branch q : M Unit).cases (err := fail ks') fun _ => genGo fr ks' e 0
+        | v => (do if ← attending then monTo fr Mon.branch q
+                   assign fr t v : M Unit).cases (err := fail ks') fun _ => genGo fr ks body 0
+    | .try_ _ e f _ :: ks => genGo fr (if f.size == 0 then ks else .fin f :: ks) e 0
+    | _ => genStep fr ks (.ok .next)
+
+/-- The iterator that `yield from` or `await` goes through. -/
+partial def delegateOf (fr : @& Frame) (v : Value) (aw : Bool) : M Value := do
+  if aw then return ← awaitIter v
+  match v with
+  | .gen 1 _ =>
+    if fr.code.info.flags &&& 0x180 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
+    return v
+  | _ => getIter v
 
 /-- Execute the statements of a block from `i` until one that has to be taken apart, or that ends the block. -/
 partial def genWhole (fr : @& Frame) (b : Block) (i : Nat) (ks : List K) : M Next := do
@@ -3026,12 +3155,7 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           | .yieldFrom t e aw =>
             let v ← eval fr e
             setPos p
-            let it ← if aw then awaitIter v else match v with
-              | .gen 1 _ =>
-                if fr.code.info.flags &&& 0x180 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
-                pure v
-              | _ => getIter v
-            delegate fr rest (some t) it (.ok .none)
+            delegate fr rest (some t) (← delegateOf fr v aw) (.ok .none)
           | .ite c a b' =>
             if a.susp || b'.susp then
               let x := if ← evalCond fr c then a else b'
@@ -3317,7 +3441,11 @@ def closeOwned (v : Value) : M Unit := do
   -- the copy kept by the owner was made before the end of the step
   if st.sub.isNone then setStatus r ({ · with running := false })
   if k == 2 && !(st.finalizer matches .none) && !st.closed then discard <| call st.finalizer #[v]
-  else closeGen k r
+  else
+    (closeGen k r).cases pure fun e => do
+      -- a generator that has yielded again is finished only once
+      if let some o := (← (r.ref GenState).get).owner then disarm o; setStatus r ({ · with owner := none })
+      throw e
 
 -- ============================================================
 -- Compiling source text
@@ -3826,6 +3954,7 @@ def warmUp : M Unit := do
 initialize
   funcHook.set callFunc
   genHook.set genResume
+  genNextHook.set genNext
   agenHook.set stepSub
   callHook.set callAny
   importHook.set importModule

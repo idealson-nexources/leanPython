@@ -757,6 +757,7 @@ partial def next? (it : Value) : M (Option Value) := do
   | .iter _ r => match ← iterStep r with
     | .unbound => slow
     | v => return v
+  | .gen _ r => (← genNextHook.get) r
   | _ => slow
 
 /-- Call `f` on every item until it returns false. -/

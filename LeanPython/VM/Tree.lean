@@ -85,6 +85,7 @@ where
       let same := match excT n with | .cls w => w.addr == u.addr | _ => false
       if !same then throw ()
       w.byte 11; putStr w n
+    | .unbound => w.byte 12
     | _ => throw ()
 
 def putBinOp (w : W) (x : BinOp) : Put := w.byte (match x with | .add => 0 | .sub => 1 | .mult => 2 | .matMult => 3 | .div => 4 | .mod => 5 | .pow => 6 | .lShift => 7 | .rShift => 8 | .bitOr => 9 | .bitXor => 10 | .bitAnd => 11 | .floorDiv => 12)
@@ -98,7 +99,7 @@ partial def putE (w : W) : E → Put
   | .loc i name p => do w.byte 1; putNat w i; putStr w name; putPos w p
   | .take i => do w.byte 2; putNat w i
   | .glob n p => do w.byte 3; putNm w n; putPos w p
-  | .name n slot p => do w.byte 4; putStr w n; (putOption putNat) w slot; putPos w p
+  | .name n slot p => do w.byte 4; putNm w n; (putOption putNat) w slot; putPos w p
   | .tuple es => do w.byte 5; (putArray putE) w es
   | .list es => do w.byte 6; (putArray putE) w es
   | .set p es => do w.byte 7; putPos w p; (putArray putE) w es
@@ -131,7 +132,7 @@ partial def putG (w : W) : G → Put
 partial def putT (w : W) : T → Put
   | .loc i => do w.byte 0; putNat w i
   | .glob n => do w.byte 1; putNm w n
-  | .name n => do w.byte 2; putStr w n
+  | .name n => do w.byte 2; putNm w n
   | .attr p o n => do w.byte 3; putPos w p; putE w o; putNm w n
   | .sub p o i => do w.byte 4; putPos w p; putE w o; putE w i
   | .seq p ts star => do w.byte 5; putPos w p; (putArray putT) w ts; (putOption putNat) w star
@@ -309,7 +310,7 @@ partial def getE (r : R) : BaseIO E := do
   | 1 => return .loc (← getNat r) (← getStr r) (← getPos r)
   | 2 => return .take (← getNat r)
   | 3 => return .glob (← getNm r) (← getPos r)
-  | 4 => return .name (← getStr r) (← (getOption getNat) r) (← getPos r)
+  | 4 => return .name (← getNm r) (← (getOption getNat) r) (← getPos r)
   | 5 => return .tuple (← (getArray getE) r)
   | 6 => return .list (← (getArray getE) r)
   | 7 => return .set (← getPos r) (← (getArray getE) r)
@@ -343,7 +344,7 @@ partial def getT (r : R) : BaseIO T := do
   match ← r.byte with
   | 0 => return .loc (← getNat r)
   | 1 => return .glob (← getNm r)
-  | 2 => return .name (← getStr r)
+  | 2 => return .name (← getNm r)
   | 3 => return .attr (← getPos r) (← getE r) (← getNm r)
   | 4 => return .sub (← getPos r) (← getE r) (← getE r)
   | 5 => return .seq (← getPos r) (← (getArray getT) r) (← (getOption getNat) r)
@@ -408,6 +409,7 @@ def constant (r : R) : M Value := do
   | 8 => return .ellipsis
   | 9 => return .tuple (← getArray getVal r)
   | 11 => return excT (← getStr r)
+  | 12 => return .unbound
   | _ =>
     let mut s := PSet.empty
     for v in ← getArray getVal r do s ← setAdd s v

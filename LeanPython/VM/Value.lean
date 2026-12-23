@@ -598,7 +598,13 @@ def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
     let s := freeSlot es idx mask (home h mask)
     ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1, sl, fw, g⟩
 
+/-- Store the value in place if nothing else refers to the dict, its entries and this one; tells if it did. -/
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* es_ = lean_ctor_get(d_, 0); uint8_t r_ = 0; if (lean_is_exclusive(d_) && lean_is_exclusive(es_)) { lean_object* e_ = lean_array_get_core(es_, #2); \
+  if (lean_is_exclusive(e_)) { lean_object* o_ = lean_ctor_get(e_, 1); lean_inc(#3); lean_ctor_set(e_, 1, #3); lean_dec(o_); r_ = 1; } } r_; })"]
+private opaque setAtPrim (d : @& Dict) (i : USize) (v : @& Value) : Bool
+@[noinline] private def setAtFast (d : @& Dict) (i : USize) (v : @& Value) : Bool := setAtPrim d i v
 def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
+  if i < d.entries.size && setAtFast d i.toUSize v then d else
   let ⟨es, idx, live, sl, fw, g⟩ := d
   ⟨es.modify i fun e => { e with v := v }, idx, live, sl, fw, g⟩
 

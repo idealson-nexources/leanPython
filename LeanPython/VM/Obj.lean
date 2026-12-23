@@ -42,6 +42,8 @@ abbrev CallFn := Value → Array Value → Kw → M Value
 initialize funcHook : Cell (U → Array Value → Kw → M Value) ← mkCell fun _ _ _ => pure .none
 /-- Resume a generator with a value or an exception; `none` when it returns (see `GenState.ret`). -/
 initialize genHook : Cell (U → Except Value Value → M (Option Value)) ← mkCell fun _ _ => pure none
+/-- Next value of a generator, or `unbound` at the end. -/
+initialize genNextHook : Cell (U → M Value) ← mkCell fun _ => pure .unbound
 initialize importHook : Cell (String → M Value) ← mkCell fun _ => pure .none
 /-- Told of the dict that a new function has as globals. -/
 initialize globalsHook : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure ()
