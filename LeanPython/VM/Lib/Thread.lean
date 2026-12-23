@@ -299,6 +299,24 @@ initialize tasks : Cell (Array (Task (Except IO.Error Unit))) ← mkCell #[]
   | .ok _ => pure ()
   | .error e => if !(← isExc e "SystemExit") then (← unraisableHook.get) e "Exception ignored in thread started by" f
 
+/-- System numbers of the threads that have ended for Python, and may still be on their way out. -/
+initialize leaving : Cell (Array Int) ← mkCell #[]
+def gone (tid : Int) : BaseIO Bool := do
+  return int32 ((← c? "tgkill" #[.i ((← c? "getpid" #[]).getD 0), .i tid, .i 0]).getD (-1)) == -1
+/-- Lean's allocator (mimalloc) and its list of tasks have locks that nobody makes anew in a new process. A thread takes them when it begins
+and when it ends, without its turn: none may be there when the process is copied. (Elsewhere the allocator takes one to get another
+region from the system only.) At most a tenth of a second, for a thread that ends in C code which waits for a turn. -/
+def settleThreads : BaseIO Unit := do
+  let ts ← leaving.get
+  if !(← threaded.get) && ts.isEmpty then return
+  let stop := (← IO.monoNanosNow) + 100000000
+  for t in ts do
+    while !(← gone t) && (← IO.monoNanosNow) < stop do discard <| c? "usleep" #[.i 20]
+  leaving.set #[]
+  -- one that begins has told its number, with the lock that this takes in its turn
+  let p ← IO.Promise.new (α := Nat)
+  p.resolve 0
+
 def threadBody (no : Nat) : IO Unit := do
   let me ← ident
   takeTurn me
@@ -315,6 +333,8 @@ where
     threadCount.modify (· - 1)
     restore {}
     if ← extLoaded.get then (← threadEnd.get)
+    let l ← leaving.get
+    leaving.set ((← if l.size < 64 then pure l else l.filterM fun t => return !(← gone t)).push ((← c? "gettid" #[]).getD 0))
     giveTurn
 
 @[extern c inline "({ extern void _ZN4lean7lthread21set_thread_stack_sizeEm(size_t) __attribute__((weak)); if (_ZN4lean7lthread21set_thread_stack_sizeEm) _ZN4lean7lthread21set_thread_stack_sizeEm(#1); lean_box(0); })"]
@@ -371,6 +391,7 @@ def initThread : BaseIO Unit := do
   switchHook.set gilShare
   releaseHook.set (gilRelease, gilAcquire)
   attendHook.modify fun old => do old; yieldTurn
+  beforeFork.set settleThreads
   afterForkChild.modify fun old => do
     old
     let id ← ident
@@ -384,6 +405,7 @@ def initThread : BaseIO Unit := do
     threaded.set false
     states.set {}
     starting.set {}
+    leaving.set #[]
     sentinels.set {}
   allThreadsHook.set fun trace f =>
     states.modify fun m => m.map fun _ s => if trace then { s with trace := f } else { s with prof := f }

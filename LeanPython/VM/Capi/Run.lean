@@ -460,7 +460,9 @@ def sysText (n : String) : BaseIO String := return match (← rdDict sysD).getSt
 private def forkCalls (fs : Array Value) : M Unit := do
   for f in fs do
     try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
-@[export PyOS_BeforeFork] def beforeFork : BaseIO Unit := discard <| api 0 do forkCalls (← forkHooks.get).1.reverse; return 0
+@[export PyOS_BeforeFork] def beforeFork : BaseIO Unit := do
+  discard <| api 0 do forkCalls (← forkHooks.get).1.reverse; return 0
+  (← VM.beforeFork.get)
 @[export PyOS_AfterFork_Parent] def afterForkParent : BaseIO Unit := discard <| api 0 do forkCalls (← forkHooks.get).2.1; return 0
 @[export PyOS_AfterFork_Child] def afterForkInChild : BaseIO Unit := do
   (← afterForkChild.get)

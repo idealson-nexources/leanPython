@@ -213,6 +213,8 @@ def unregister (n : Nat) : M Bool := do
 /-- Number of the current watch; a watching thread ends when it is no longer its own. -/
 initialize watchNo : Cell Nat ← mkCell 0
 initialize watchFile : Cell Value ← mkCell .none
+/-- System number of the watching thread. -/
+initialize watchTid : Cell Int ← mkCell 0
 /-- What to write when the time has come: descriptor, first line, whether to exit afterwards. -/
 initialize due : Cell (Int × String × Bool) ← mkCell (2, "", false)
 
@@ -239,6 +241,11 @@ partial def watch (no ns : Nat) (again : Bool) : BaseIO Unit := do
   if n == 100 then if (← sigState 3 0) != 0 then report
   if again then watch no ns again
 
+/-- The watching thread is no longer needed: it sees that within 20 ms. -/
+def dismiss : BaseIO Unit := do
+  let tid ← watchTid.get
+  if tid != 0 then leaving.modify (·.push tid)
+  watchTid.set 0
 def later (secs : Value) (again : Bool) (file : Value) (exit : Bool) : M Unit := do
   let ns ← nsOf secs true
   let us := ((ns + 999) / 1000).toNat
@@ -250,10 +257,14 @@ def later (secs : Value) (again : Bool) (file : Value) (exit : Bool) : M Unit :=
   let frac := if us % 1000000 == 0 then "" else "." ++ String.ofList ((toString (1000000 + us % 1000000)).toList.drop 1)
   due.set (fd, s!"Timeout ({s / 3600}:{two (s / 60 % 60)}:{two (s % 60)}{frac})!\n", exit)
   watchFile.set keep
+  dismiss
   let no ← watchNo.modifyGet fun n => (n + 1, n + 1)
-  let t ← (IO.asTask (prio := .dedicated) (watch no (us * 1000) again) : BaseIO _)
+  let started ← IO.Promise.new (α := Int)
+  let t ← (IO.asTask (prio := .dedicated) (do started.resolve ((← c? "gettid" #[]).getD 0); watch no (us * 1000) again) : BaseIO _)
   tasks.modify (·.push t)
+  watchTid.set ((← IO.wait started.result?).getD 0)
 def cancel : BaseIO Unit := do
+  dismiss
   watchNo.modify (· + 1)
   discard <| sigState 3 0
   watchFile.set .none

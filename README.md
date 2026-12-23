@@ -221,7 +221,6 @@ Each of these runs on a work branch and comes here once all checks pass.
 
 ### Known faults, to be corrected before the freeze
 
-- **A child process may wait for ever** when the program that starts it runs other threads: about 2 times out of 130 in our test. One of these threads holds a table of the interpreter at the moment of the `fork`, and nobody gives it back in the child.
 - **Passwords in Django**: PBKDF2 takes 3.6 times as long as with CPython.
 - **The shared `libpython3.12.so`** keeps the slow mode of the allocator described [above](#speed).
 
@@ -262,7 +261,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Small integers and strings compare by value with `is`.
 - Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
 - Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string: names are looked up without running Python code.
-- Starting a child process while other threads run can, rarely, leave it waiting for ever ([to be corrected](#known-faults-to-be-corrected-before-the-freeze)).
+- `fork` waits for the threads that are ending (a tenth of a second at most), because Lean's allocator and its list of tasks do not repair their locks in the child. One case is left, never seen so far: a thread that takes a new region of memory from the system, outside of Python code, at the moment of the copy. The child may then wait for ever.
 - What a function leaves is finalized after the statement that called it and in the reverse order, not before its caller goes on. This will be corrected.
 - Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method. This will be corrected.
 - The cyclic garbage collector has no generations: every collection finds all the garbage, whatever the generation asked, though it looks again only at what changed; `gc.callbacks` and `gc.get_stats()` give generation 2 to those that nobody asked for. An object that a collection found alive is an old one for `gc.get_objects(generation=n)`. Collections come after 200,000 new objects or more, in proportion to what there is to look at, sooner after `gc.collect()` and `gc.enable()`, or as `gc.set_threshold` says, though less often when there is much to look at; the first of its three numbers alone counts. The number that `gc.collect()` returns, and `gc.callbacks` hears, counts lists, dicts, sets, tuples, functions, classes and instances as CPython does, but not everything that CPython allocates beside them (the frames of a traceback, the iterators inside others); `gc.get_stats()` counts what the interpreter allocated for the collections that nobody listened to.

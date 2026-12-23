@@ -186,8 +186,12 @@ def bufStore (v : Value) (b : ByteArray) : M Unit := do (← needWritable v).wri
 def bufLen (v : Value) : M Nat := do return (← needWritable v).nbytes
 
 initialize forkHooks : Cell (Array Value × Array Value × Array Value) ← mkCell (#[], #[], #[])
-/-- Work of the runtime itself in a new process. -/
+/-- Work of the runtime itself in a new process. Only the thread that forks goes on there, and it had its turn: what threads touch in
+their turn is whole. What they touch at other times must need no lock (`Ffi.sym?`), or be made anew here before it is used: a lock taken by a
+thread that is gone stays so. That is true of an `IO.Ref` too, where `get` and even `set` wait. -/
 initialize afterForkChild : Cell (BaseIO Unit) ← mkCell (pure ())
+/-- Before a process is copied: waits for what cannot be made anew. -/
+initialize beforeFork : Cell (BaseIO Unit) ← mkCell (pure ())
 
 /-- Does the process have other threads than this one? -/
 initialize otherThreads : Cell (BaseIO Bool) ← mkCell (pure false)
@@ -204,6 +208,7 @@ def forkWith (name : String) (act : M Int) : M Int := do
   io (do (← IO.getStdout).flush)
   -- a module half imported by another thread would stay so in the child
   acquireImport
+  (← beforeFork.get)
   let r ← act
   let e ← errno
   releaseImport

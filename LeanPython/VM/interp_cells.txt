@@ -9,7 +9,7 @@ a table by thread, whose numbers no two interpreters share
 states bornIn sentinels locSaved locObjs starting tasks AsyncioMod.running CtypesMod.errnos Capi.stash Capi.asyncExcs
 
 there is one lock and one main thread
-curThread mainThread holder lastSwitch switchInterval threaded extLoaded threadStack startNo locIds Ffi.inMain Ffi.importLock
+curThread mainThread holder leaving lastSwitch switchInterval threaded extLoaded threadStack startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
 Gc.shown Gc.table Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting gcStep owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab awayKeys awayObjs place
@@ -31,12 +31,12 @@ Bytecode.lastModules Bytecode.knownCodes Bytecode.sources Bytecode.Spec.lastKeys
 
 the files, the options and the libraries of the process
 Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib libRoot replacements optLevel config running ownLibrary executable
-realExecutable warnDefaultEnc Ffi.syms Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread ioForks MmapMod.cryptAddr
+realExecutable warnDefaultEnc Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread ioForks MmapMod.cryptAddr
 CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
 
 one for the process in CPython too: signals, faulthandler, readline, curses, _ctypes
 sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter
-Fault.on Fault.before Fault.altStack Fault.former Fault.watchNo Fault.watchFile Fault.due
+Fault.on Fault.before Fault.altStack Fault.former Fault.watchNo Fault.watchFile Fault.watchTid Fault.due
 ReadlineMod.st CursesMod.st CursesMod.panels CtypesMod.arrayCache CtypesMod.pointerCache
 
 by the address or the number of an object of C or of Lean, which belongs to one interpreter

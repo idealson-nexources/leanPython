@@ -68,13 +68,24 @@ def closedStd : BaseIO Nat := do return (closedStdPure 0).toNat &&& 7
 /-- Address of the value held by a reference. -/
 def refValueAddr (r : U) : BaseIO USize := do return r.addr + 8
 
-initialize syms : IO.Ref (Std.TreeMap String USize) ← IO.mkRef {}
+/-- Addresses already found, plus one; 0 for a name not seen yet. `v` other than 0 is kept for this name. Threads come here without
+their turn, hence neither a value of Lean, whose reference would be taken in turn, nor a lock: a process copied by `fork` in the meantime would
+wait for ever for a thread that it does not have. A name is put in a free place, then its address; between the two it is looked for again. -/
+@[extern c inline "({ static struct { char* n; size_t a; } t_[4096]; extern int strcmp(const char*, const char*); extern char* strdup(const char*); extern void free(void*); \
+  char const* n_ = lean_string_cstr(#1); size_t v_ = #2, r_ = 0; uint32_t h_ = 2166136261u; for (char const* p_ = n_; *p_; p_++) h_ = (h_ ^ (uint8_t)*p_) * 16777619u; \
+  for (uint32_t k_ = 0; k_ < 4096; k_++) { size_t i_ = (h_ + k_) & 4095; char* m_ = __atomic_load_n(&t_[i_].n, __ATOMIC_ACQUIRE); \
+    if (!m_) { char* c_ = v_ ? strdup(n_) : 0; if (!c_) break; \
+      if (__atomic_compare_exchange_n(&t_[i_].n, &m_, c_, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) m_ = c_; else free(c_); } \
+    if (strcmp(m_, n_) == 0) { if (v_) __atomic_store_n(&t_[i_].a, v_, __ATOMIC_RELAXED); r_ = __atomic_load_n(&t_[i_].a, __ATOMIC_RELAXED); break; } } r_; })"]
+private opaque symsPrim (n : @& String) (v : USize) : BaseIO USize
+@[noinline] private def symsOp (n : String) (v : USize) : BaseIO USize := symsPrim n v
 
 def sym? (n : String) : BaseIO (Option USize) := do
-  if let some p := (← syms.get).get? n then return if p == 0 then none else some p
+  let known ← symsOp n 0
+  if known != 0 then return if known == 1 then none else some (known - 1)
   let p ← dlsym 0 (← strPtr n)
   touchS n
-  syms.modify (·.insert n p)
+  discard <| symsOp n (p + 1)
   return if p == 0 then none else some p
 
 /-- Argument of a C function. -/
