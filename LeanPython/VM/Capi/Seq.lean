@@ -447,7 +447,8 @@ def setSelf (o : USize) : M Value := return .set (← setIn o false)
 @[export PySeqIter_New] def seqIterNew (o : USize) : BaseIO USize := obj do
   let v ← fromC o
   needSeq v "is not a sequence"
-  getIter v
+  -- not by `__iter__`, which may be what calls this
+  mkIter "iterator" (.getitem v 0)
 @[export PyCallIter_New] def callIterNew (f sentinel : USize) : BaseIO USize := obj do bltn "iter" #[← fromC f, ← fromC sentinel]
 
 -- Names that begin with an underscore

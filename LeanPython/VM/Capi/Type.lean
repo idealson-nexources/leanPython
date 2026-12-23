@@ -357,6 +357,13 @@ def slotRoom (t : USize) (heapBlock : Bool) : BaseIO Unit := do
 initialize filled : Cell (Std.HashSet USize) ← mkCell {}
 initialize waiting : Cell (Array (USize × USize)) ← mkCell #[]
 
+/-- `type_new_set_attrs`: `tp_new` comes from the base, except from `object`. C code calls the one of `Exception`. -/
+private def inheritNew (t : USize) : M Unit := do
+  if (← peek (t + ty.tp_new)) != 0 then return
+  let b ← peek (t + ty.tp_base)
+  if b == 0 then return
+  if b != (← typeC objectT) then poke (t + ty.tp_new) (← peek (b + ty.tp_new))
+
 /-- Completes the type made for a class of Lean. -/
 def fill (c : Value) (t : USize) : M Unit := do
   let .cls r := c | return
@@ -393,8 +400,11 @@ def fill (c : Value) (t : USize) : M Unit := do
         let m ← typeC m
         if (← filled.get).contains m then inheritSlots t m else waiting.modify (·.push (t, m))
       inheritStructs t b
+      inheritNew t
     filled.modify (·.insert t)
-    for (u, m) in ← waiting.get do if m == t then inheritSlots u t
+    for (u, m) in ← waiting.get do if m == t then
+      inheritSlots u t
+      inheritNew u
     waiting.modify (·.filter (·.2 != t))
   else
     slotRoom t true
