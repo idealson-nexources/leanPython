@@ -538,11 +538,11 @@ def GenStatus.byte : GenStatus → UInt8 | .created => 0 | .suspended => 1 | .ru
 @[noinline] def putStatus (r : @& U) (s : GenStatus) : BaseIO Unit := putStatusPrim r s.byte
 
 /-- Set what a suspended generator goes on with, in place unless the state is shared; tells if it was. Fields of `GenState`: 1 `stack`,
-4 `target`, 5 `sub`, 8 `pos`. -/
+4 `target`, 5 `sub`, 8 `pos`. The collector is told, as by `Cell.set`. -/
 @[extern c inline "({ lean_object* o_ = ((lean_ref_object*)#1)->m_value; uint8_t x_ = lean_is_exclusive(o_); if (x_) { \
   lean_object* a_ = lean_ctor_get(o_, 1); lean_object* b_ = lean_ctor_get(o_, 4); lean_object* c_ = lean_ctor_get(o_, 5); lean_object* e_ = lean_ctor_get(o_, 8); \
   lean_inc(#2); lean_ctor_set(o_, 1, #2); lean_inc(#3); lean_ctor_set(o_, 4, #3); lean_inc(#4); lean_ctor_set(o_, 5, #4); lean_inc(#5); lean_ctor_set(o_, 8, #5); \
-  lean_dec(a_); lean_dec(b_); lean_dec(c_); lean_dec(e_); } x_; })"]
+  if (((lean_object*)#1)->m_other & 8) ((lean_object*)#1)->m_other ^= 24; lean_dec(a_); lean_dec(b_); lean_dec(c_); lean_dec(e_); } x_; })"]
 private opaque parkPrim (r : @& U) (stack : @& List K) (target : @& Option T) (sub : @& Option Value) (pos : @& Nat) : BaseIO Bool
 @[noinline] def park (r : @& U) (stack : @& List K) (target : @& Option T) (sub : @& Option Value) (pos : @& Nat) : BaseIO Unit := do
   if !(← parkPrim r stack target sub pos) then (r.ref GenState).modify ({ · with stack, target, sub, pos })
