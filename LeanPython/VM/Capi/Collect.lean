@@ -128,6 +128,12 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
   cfree edges
   return g
 
+private def collecting {α : Type} (act : BaseIO α) : BaseIO α := do
+  let old ← inCollector.get
+  inCollector.set true
+  let r ← act
+  inCollector.set old
+  return r
 /-- Clear one object, with an exception that it would leave shown. -/
 private def clearC (p : USize) : BaseIO Unit := do
   let f ← peek ((← tyOf p) + Off.ty.tp_clear)
@@ -140,11 +146,11 @@ initialize startHooks.modify (·.push do
   let g ← mkRef noneC (← mkU ())
   Gc.cWorld.set <| some {
     refs := ← classOf g
-    graph := fun held => do dropKept true; graphOf held
+    graph := fun held => do dropKept true; collecting (graphOf held)
     free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
     hold := incRef
     finalize := fun p => between (callFinalizer p)
-    clear := fun p => between (clearC p)
+    clear := fun p => between (collecting (clearC p))
     release := fun p => do mend p; between (decRef p) })
 
 end LeanPython.VM.Capi

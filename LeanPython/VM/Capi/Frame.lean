@@ -434,6 +434,7 @@ def instanceFunc (v : Value) : M Value := do
   match v with | .obj _ _ (.opq u) => if isCls (typeOf v) instanceMethodT then return ← (u.ref Value).get else badCall | _ => badCall
 initialize
   let t := instanceMethodT
+  if let .cls r := t then modCls r ({ · with hasGetattribute := true })
   reg t "__call__" fun a kw => do callKw (← instanceFunc a[0]!) (a.extract 1 a.size) kw
   reg t "__get__" fun a _ => do
     let f ← instanceFunc a[0]!

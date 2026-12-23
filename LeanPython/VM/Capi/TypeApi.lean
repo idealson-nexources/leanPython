@@ -1,5 +1,6 @@
 /- Exported functions about types, descriptors, functions of C and calls (`object.h`, `descrobject.h`, `methodobject.h`, `abstract.h`). -/
 import LeanPython.VM.Capi.Type
+import LeanPython.VM.Capi.Mem
 import LeanPython.VM.Lib.Generic
 set_option autoImplicit false
 
@@ -427,12 +428,29 @@ def kwOf (p : USize) : M Kw := do
     if let .obj _ d _ := o then if let .dict new := x.prim then
       modDict d ({ · with fwd := if new.addr == d.addr then none else some new })
   else setattr (← fromC p) "__dict__" x
-/-- Address of the dictionary of an object that has a place for one in its block, or NULL. -/
+initialize dictCell : Cell USize ← mkCell 0
+/-- Address where the dictionary of an object stands, or NULL if it cannot have one. When it is Lean that keeps the attributes, a cell with
+a borrowed reference, good until the next call; empty for the collector and for an object that is being freed, whose attributes go without C. -/
 @[export PyLean_PyObject_GetDictPtr] def getDictPtr (p : USize) : BaseIO USize := do
   let t ← tyOf p
+  if ← tyHas t fType then return if (← peek (p + ty.tp_dict)) == 0 then 0 else p + ty.tp_dict
   let off ← peek (t + ty.tp_dictoffset)
-  if off == 0 || !(← isNative t) || (← tyHas t fManagedDict) then return 0
-  return p + (← dictAt p t off)
+  if (← isNative t) && !(← tyHas t fManagedDict) then
+    if off == 0 then return 0
+    return p + (← dictAt p t off)
+  if (← dictCell.get) == 0 then dictCell.set (← calloc 8)
+  let cell ← dictCell.get
+  poke cell 0
+  if (← inCollector.get) || (← peek p) == 0 then return cell
+  let d? ← (do
+    match ← fromC p with
+    | .obj (.cls r) d _ =>
+      if !(← rdCls r).hasDict then return none
+      return some (.dict ((← rdDict d).fwd.getD d))
+    | v => if let d@(.dict _) ← getattr v "__dict__" then return some d else return none : M (Option Value)).toBaseIO
+  let .ok (some d) := d? | return 0
+  poke cell (← borrow d)
+  return cell
 
 -- ============================================================
 -- Descriptors

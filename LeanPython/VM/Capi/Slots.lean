@@ -305,6 +305,11 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
   | "sq_inplace_repeat" => some fun a n _ _ _ => obj do must (← fromC a) "__imul__" #[.int (toI n)]
   | "tp_hash" => some fun a _ _ _ _ => size do
     let self ← fromC a
+    if self matches .str _ then
+      -- it stays in the block, where extensions read it afterwards
+      let h ← hashV self
+      poke (a + Off.ascii.hash) h.toUSize
+      return h.toInt64.toInt
     match ← find self "__hash__" with
     | none | some .none => typeError s!"unhashable type: '{← typeName self}'"
     | some f =>
