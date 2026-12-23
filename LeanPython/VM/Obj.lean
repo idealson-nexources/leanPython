@@ -1505,6 +1505,9 @@ def mangleName (cls n : String) : String :=
 def subclassesOf (r : U) : BaseIO (Array Value) := do
   return (← subsOf r).map .cls
 
+/-- `a && (← b)` runs `b` first, whatever `a` is. This runs it only if `a` holds, for what calls code in Python (`tests/reads.py`). -/
+@[inline] def onlyIf (a : Bool) (b : M Bool) : M Bool := if a then b else pure false
+
 /-- Class whose payload or slots an instance of `c` needs. -/
 def layoutOf (c : Value) : BaseIO Value := do
   match c with | .cls r => return (← rdCls r).layout | _ => return .unbound

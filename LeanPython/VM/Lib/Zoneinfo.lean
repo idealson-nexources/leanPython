@@ -204,7 +204,7 @@ def load (common file : Value) : M Zone := do
   let fixed ← if n > 1 || after.dst.isSome then pure false
     else match tt[0]? with
       | none => pure true
-      | some t => pure (t.off == after.std.off && (← eqv t.dstoff after.std.dstoff) && (← eqv t.name after.std.name))
+      | some t => pure (t.off == after.std.off && (← eqv t.dstoff after.std.dstoff) && (← eqv t.name after.std.name))  -- read anyway: durations and names
   return { utc, wall0, wall1, infos := idx.map (tt[·]!), before, after, fixed }
 
 -- ============================================================

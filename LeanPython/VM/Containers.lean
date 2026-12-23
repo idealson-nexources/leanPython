@@ -331,11 +331,11 @@ def initSets : BaseIO Unit := do
     regS t "issubset" "other, /" fun v a => do
       let s ← rdSet (← sref v)
       let o ← match a[0]!.prim with | .set r | .fset r => rdSet r | _ => toSet a[0]!
-      return .bool (s.used ≤ o.used && (← subset s o))
+      return .bool (← onlyIf (s.used ≤ o.used) (subset s o))
     regS t "issuperset" "other, /" fun v a => do
       let s ← rdSet (← sref v)
       match a[0]!.prim with
-      | .set r | .fset r => let o ← rdSet r; return .bool (o.used ≤ s.used && (← subset o s))
+      | .set r | .fset r => let o ← rdSet r; return .bool (← onlyIf (o.used ≤ s.used) (subset o s))
       | _ =>
         let it ← getIter a[0]!
         repeat do

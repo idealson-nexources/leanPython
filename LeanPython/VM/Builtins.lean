@@ -401,7 +401,7 @@ partial def formatExc (e : Value) : M String := do
     s := s ++ (← formatExc cause) ++ "\nThe above exception was the direct cause of the following exception:\n\n"
   else
     let ctx ← attr "__context__"
-    if !(ctx matches .none) && !(← truthy (← attr "__suppress_context__")) then
+    if !(ctx matches .none) && !(← truthy (← attr "__suppress_context__")) then  -- read anyway: every exception has it
       s := s ++ (← formatExc ctx) ++ "\nDuring handling of the above exception, another exception occurred:\n\n"
   let mut fs := #[]
   let mut tb ← attr "__traceback__"

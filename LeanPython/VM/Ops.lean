@@ -897,11 +897,11 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
     let sx ← rdSet x
     let sy ← rdSet y
     match op with
-    | .eq | .notEq => return some ((sx.used == sy.used && (← subset sx sy)) == (op == .eq))
-    | .ltE => return some (sx.used ≤ sy.used && (← subset sx sy))
-    | .lt => return some (sx.used < sy.used && (← subset sx sy))
-    | .gtE => return some (sy.used ≤ sx.used && (← subset sy sx))
-    | .gt => return some (sy.used < sx.used && (← subset sy sx))
+    | .eq | .notEq => return some ((← onlyIf (sx.used == sy.used) (subset sx sy)) == (op == .eq))
+    | .ltE => return some (← onlyIf (sx.used ≤ sy.used) (subset sx sy))
+    | .lt => return some (← onlyIf (sx.used < sy.used) (subset sx sy))
+    | .gtE => return some (← onlyIf (sy.used ≤ sx.used) (subset sy sx))
+    | .gt => return some (← onlyIf (sy.used < sx.used) (subset sy sx))
     | _ => return none
   | .range a b s, .range c d t =>
     let n := rangeLen a b s
@@ -929,11 +929,11 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
         let n := (← rdDict x).live
         let m := (← rdDict y).live
         match op with
-        | .eq | .notEq => return some ((n == m && (← sub x y)) == (op == .eq))
-        | .ltE => return some (n ≤ m && (← sub x y))
-        | .lt => return some (n < m && (← sub x y))
-        | .gtE => return some (m ≤ n && (← sub y x))
-        | .gt => return some (m < n && (← sub y x))
+        | .eq | .notEq => return some ((← onlyIf (n == m) (sub x y)) == (op == .eq))
+        | .ltE => return some (← onlyIf (n ≤ m) (sub x y))
+        | .lt => return some (← onlyIf (n < m) (sub x y))
+        | .gtE => return some (← onlyIf (m ≤ n) (sub y x))
+        | .gt => return some (← onlyIf (m < n) (sub y x))
         | _ => return none
     | _, _ => pure ()
     match ← k a, ← k b with

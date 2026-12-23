@@ -285,7 +285,7 @@ def spawn (search : Bool) (a : Array Value) : M Value := do
   let args ← args.mapM fun x => return (← pathOf (← fspathV x) fn).b
   if args[0]!.isEmpty then valueError s!"{fn}: argv first element cannot be empty"
   audit "os.posix_spawn" #[a[0]!, a[1]!, a[2]!]
-  if !(a[2]!.prim matches .none) && (← tryAttr a[2]! "keys").isNone then typeError s!"{fn}: environment must be a mapping object or None"
+  if !(a[2]!.prim matches .none) && (← tryAttr a[2]! "keys").isNone then typeError s!"{fn}: environment must be a mapping object or None"  -- read anyway: `None` has no such attribute
   let env ← if a[2]! matches .none then pure none else pure (some (← envOf a[2]!))
   let fa ← room 80
   let at_ ← room 336

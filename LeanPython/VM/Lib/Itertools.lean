@@ -294,7 +294,7 @@ def initItertools : BaseIO Unit := do
     let isN (v : Value) : M Bool := do
       match v.prim with
       | .int _ | .float _ | .bool _ | .complex .. => return true
-      | _ => return (← special v "__add__").isSome && ((← special v "__index__").isSome || (← special v "__float__").isSome || (← special v "__complex__").isSome || (← tryAttr v "numerator").isSome || (← tryAttr v "as_tuple").isSome)
+      | _ => return (← special v "__add__").isSome && ((← special v "__index__").isSome || (← special v "__float__").isSome || (← special v "__complex__").isSome || (← tryAttr v "numerator").isSome || (← tryAttr v "as_tuple").isSome)  -- read anyway: only looked up
     let x := dUnb a[0]! (.int 0)
     let d := dUnb a[1]! (.int 1)
     if !(← isN x) || !(← isN d) then typeError "a number is required"

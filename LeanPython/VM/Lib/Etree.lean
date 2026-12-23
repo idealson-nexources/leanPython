@@ -314,7 +314,7 @@ def newParser (target : Value) (encoding : Option String) : M Pars := do
   let hPi ← tryAttr target "pi"
   let close ← tryAttr target "close"
   let hDoc ← tryAttr target "doctype"
-  if (← tryAttr target "start_ns").isSome || (← tryAttr target "end_ns").isSome then setNs c target
+  if (← tryAttr target "start_ns").isSome || (← tryAttr target "end_ns").isSome then setNs c target  -- read anyway: both are looked up in C too
   let start (tag : Value) (attrs : Array Value) : M Unit := do
     let tag ← universal tag
     let attrib ← if attrs.isEmpty then pure Value.unbound else

@@ -210,7 +210,7 @@ def seqIndex (a b : Value) (count : Bool) : M Value := do
     | none => typeError s!"argument of type '{← typeName a}' is not iterable"
   repeat
     let some x ← next? it | break
-    if x.is b || (← eqv x b) then
+    if ← if x.is b then pure true else eqv x b then
       if !count then return .int i
       n := n + 1
     i := i + 1

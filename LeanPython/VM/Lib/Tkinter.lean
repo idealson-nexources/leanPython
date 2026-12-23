@@ -553,7 +553,7 @@ initialize
     if let some o ← tclObjOf v then check p (← c "Tcl_GetDoubleFromObj" #[.p p.interp, .p o, .b out])
     else if v.prim matches .str _ then check p (← c "Tcl_GetDouble" #[.p p.interp, z (← textArg "getdouble() argument" v), .b out])
     else
-      if !(v.prim matches .int _ | .bool _ | .float _) && (← tryAttr v "__float__").isNone && (← tryAttr v "__index__").isNone then
+      if !(v.prim matches .int _ | .bool _ | .float _) && (← tryAttr v "__float__").isNone && (← tryAttr v "__index__").isNone then  -- read anyway: only looked up
         typeError s!"getdouble() argument must be str, not {← typeName v}"
       return .float (← toFloat v)
     return .float (Float.ofBits (u64 out 0).toUInt64)
@@ -700,7 +700,7 @@ initialize
         match a[0]!.prim with
         | .dict _ | .set _ | .fset _ | .int _ | .none => typeError s!"{← typeName a[0]!} is not a sequence"
         | _ => pure ()
-        if !(a[0]!.prim matches .tuple _ | .list _) && (← pyLen a[0]!) == 0 then return .tuple #[]
+        if !(a[0]!.prim matches .tuple _ | .list _) && (← pyLen a[0]!) == 0 then return .tuple #[]  -- read anyway: the length of a tuple or list
         return .tuple (← flatten a[0]! #[]),
       ← fnS "_tkinter" "create" "screenName=, baseName=, className=, interactive=, wantobjects=, wantTk=, sync=, use=, /" createApp,
       ← fnS "_tkinter" "setbusywaitinterval" "new_val, /" fun a => do

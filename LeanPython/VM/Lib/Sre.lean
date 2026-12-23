@@ -583,7 +583,7 @@ def initSre : BaseIO Unit := do
     regClass c "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   let same (a b : Value) : M Bool := do
     let x ← rdPat a; let y ← rdPat b
-    return x.flags == y.flags && x.bytes == y.bytes && x.groups == y.groups && x.code == y.code && (← eqv x.pattern y.pattern)
+    return x.flags == y.flags && x.bytes == y.bytes && x.groups == y.groups && x.code == y.code && (← eqv x.pattern y.pattern)  -- read anyway: patterns are texts
   regS t "__eq__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool (v.is a[0]! || (← same v a[0]!))
   regS t "__ne__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool !(v.is a[0]! || (← same v a[0]!))
   regS t "__hash__" "" fun v _ => do
