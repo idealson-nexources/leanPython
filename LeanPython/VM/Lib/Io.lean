@@ -25,6 +25,8 @@ initialize bufBaseT : Value ← mkCls "_io" "_BufferedIOBase" ioBaseT
 initialize textBaseT : Value ← mkCls "_io" "_TextIOBase" ioBaseT
 initialize fileIOT : Value ← mkCls "_io" "FileIO" rawBaseT
 initialize bytesIOT : Value ← mkCls "_io" "BytesIO" bufBaseT
+/-- What the views of a `BytesIO` refer to. -/
+initialize bytesIOBufT : Value ← mkCls "_io" "_BytesIOBuffer"
 initialize stringIOT : Value ← mkCls "_io" "StringIO" textBaseT
 initialize bufCommonT : Value ← mkCls "_io" "_BufferedIOMixin" bufBaseT
 initialize bufReaderT : Value ← mkCls "_io" "BufferedReader" bufBaseT
@@ -53,7 +55,7 @@ def sizeArg (v : Value) : M Int := do
   match v with
   | .none | .unbound => return -1
   | v => match ← index? v with
-    | some _ => ssize v
+    | some _ => asSsize v
     | none => typeError s!"argument should be integer or None, not '{← typeName v}'"
 
 def readAll (v : Value) : M Value := do
@@ -163,6 +165,7 @@ def initIOBase : BaseIO Unit := do
       let k ← ssize k
       return .bytes ((← (r.ref ByteArray).get).extract 0 k.toNat)
   regS rawBaseT "readall" "" fun v _ => readAll v
+  for n in ["readinto", "write"] do reg rawBaseT n fun _ _ => raise "NotImplementedError" ""
   -- buffered streams
   un bufBaseT "detach" "" "detach"
   un bufBaseT "read" "size=, /" "read"
@@ -557,7 +560,11 @@ def initBytesIO : BaseIO Unit := do
       (s.data.ref ByteArray).modify fun b => b.extract 0 n.toNat
     return .int n
   regS t "getvalue" "" fun v _ => do let (_, s) ← bioSt v; return .bytes (← get s)
-  regS t "getbuffer" "" fun v _ => do let (_, s) ← bioSt v; viewNew (← viewOn v s.data)
+  regS t "getbuffer" "" fun v _ => do let (_, s) ← bioSt v; return ← viewNew (← viewOn (← mkObj bytesIOBufT v) s.data)
+  regStatic bytesIOBufT "__new__" fun _ _ => typeError "cannot create '_io._BytesIOBuffer' instances"
+  bufHooks.modify (·.push (bytesIOBufT, fun b => do
+    let (_, s) ← bioSt b.prim
+    return ← viewOn b s.data))
   regS t "close" "" fun v _ => do
     let c ← payload BIO v
     let s ← c.get
@@ -586,7 +593,7 @@ def initBytesIO : BaseIO Unit := do
     | _ => typeError s!"third item of state should be a dict, got a {← typeName xs[2]!}"
     c.set { data := ← mkU b, pos := p.toNat }
     return .none
-  regS t "__sizeof__" "" fun v _ => do let s ← (← payload BIO v).get; return .int (112 + (← get s).size : Nat)
+  regS t "__sizeof__" "" fun v _ => do let s ← (← payload BIO v).get; let n := (← get s).size; return .int ((← sizesOf (typeOf v)).1 + if n == 0 then 0 else 33 + n : Nat)
 
 -- ============================================================
 -- Newlines
@@ -1173,7 +1180,10 @@ def initBuffered : BaseIO Unit := do
       match n with
       | none => return .str s!"<{← fullName v}>"
       | some n => return .str s!"<{← fullName v} name={← nameRepr v n}>"
-    regS t "__sizeof__" "" fun v _ => do return .int (144 + (← bufSt v).2.size : Nat)
+    regS t "__sizeof__" "" fun v _ => do
+      let s := (← bufSt v).2
+      -- closing frees the buffer
+      return .int (152 + (if ← rawClosed s.raw then 0 else s.size) : Nat)
     cannotPickle t
     let _ := name
     if r then
@@ -1815,13 +1825,15 @@ def stdStream (fd : Nat) (enc errors : String) (unbuffered : Bool := false) : M 
 
 def initIoMod : BaseIO Unit := do
   regStatic bufCommonT "__new__" fun _ _ => typeError "abstract"
+  let (_, open_) ← fnS "_io" "open" "file, mode=, buffering=, encoding=, errors=, newline=, closefd=, opener=" pyOpen
+  modDict builtinsD (·.setStr "open" open_)
   defMod "_io" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_io" n sig g
     return [("DEFAULT_BUFFER_SIZE", .int 8192), ("BlockingIOError", excT "BlockingIOError"), ("UnsupportedOperation", unsupT),
       ("_IOBase", ioBaseT), ("_RawIOBase", rawBaseT), ("_BufferedIOBase", bufBaseT), ("_TextIOBase", textBaseT), ("FileIO", fileIOT),
-      ("BytesIO", bytesIOT), ("StringIO", stringIOT), ("BufferedReader", bufReaderT), ("BufferedWriter", bufWriterT), ("BufferedRandom", bufRandomT),
+      ("BytesIO", bytesIOT), ("_BytesIOBuffer", bytesIOBufT), ("StringIO", stringIOT), ("BufferedReader", bufReaderT), ("BufferedWriter", bufWriterT), ("BufferedRandom", bufRandomT),
       ("BufferedRWPair", bufPairT), ("TextIOWrapper", textIOT), ("IncrementalNewlineDecoder", nlDecT),
-      ← f "open" "file, mode=, buffering=, encoding=, errors=, newline=, closefd=, opener=" pyOpen,
+      ("open", open_),
       ← f "open_code" "path" fun a => do
         if !(a[0]!.prim matches .str _) then typeError s!"open_code() argument 'path' must be str, not {← typeName a[0]!}"
         if let some h ← openCodeHook.get then return ← h a[0]!

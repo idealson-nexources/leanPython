@@ -443,14 +443,6 @@ where
 /-- `input` with editing, set by the `readline` module: files, prompt; `none` when they are not the terminal. -/
 initialize editHook : Cell (Option (Value → Value → Option Value → M (Option Value))) ← mkCell none
 
-/-- `repr(v)`: what `__repr__` returns may be an instance of a subclass of `str`. -/
-def reprObj (v : Value) : M Value := do
-  if v matches .obj .. then if let some f@(.func _) ← special v "__repr__" then
-    let r : Value ← recurse " while getting the repr of an object" (call f #[v])
-    if !(r.prim matches .str _) then typeError s!"__repr__ returned non-string (type {← typeName r})"
-    return r
-  return .str (← reprV v)
-
 def initBuiltins : BaseIO Unit := do
   let ty (v : Value) := do modDict builtinsD (·.setStr (← clsName v) v)
   for t in [objectT, typeT, intT, boolT, floatT, complexT, strT, bytesT, bytearrayT, mviewT, tupleT, listT, dictT, setT, fsetT,
@@ -635,7 +627,6 @@ def initBuiltins : BaseIO Unit := do
       audit "builtins.breakpoint" #[h]
       callKw h a kw
     | none => raise "RuntimeError" "lost sys.breakpointhook"
-  builtin "open" fun a kw => do callKw (← getattr (← importModule "_io") "open") a kw
   builtin "eval" (pyEval "eval")
   builtin "exec" (pyEval "exec")
   builtin "compile" pyCompile

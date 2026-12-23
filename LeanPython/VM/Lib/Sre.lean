@@ -492,6 +492,7 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
 def initSre : BaseIO Unit := do
   let t := patternT
   regStatic t "__new__" fun _ _ => typeError "cannot create 're.Pattern' instances"
+  regStatic scannerT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Scanner' instances"
   regStatic matchT "__new__" fun _ _ => typeError "cannot create 're.Match' instances"
   let one (n : String) (f : Run → Option (Nat × Nat × Sre.Marks)) : BaseIO Unit := regS t n "string, pos=, endpos=" fun v a => do
     let r ← startRun v a[0]! (← match a[1]! with | .unbound => pure 0 | x => ssize x) (← match a[2]! with | .unbound => pure 0x7FFFFFFFFFFFFFFF | x => ssize x)
@@ -659,6 +660,8 @@ def initSre : BaseIO Unit := do
       ← f "unicode_tolower" "character, /" fun a => do return .int (Uni.sreLower (← ch a[0]!)),
       ← f "compile" "pattern, flags, code, groups, groupindex, indexgroup" fun a => do
         let .list l := a[2]!.prim | typeError s!"compile() argument 'code' must be list, not {← typeName a[2]!}"
+        if !(a[4]!.prim matches .dict _) then typeError s!"compile() argument 'groupindex' must be dict, not {← typeName a[4]!}"
+        if !(a[5]!.prim matches .tuple _) then typeError s!"compile() argument 'indexgroup' must be tuple, not {← typeName a[5]!}"
         let code ← (← rdList l).mapM fun v => do
           let n ← index v
           if n < 0 || n > 4294967295 then raise "OverflowError" "regular expression code size limit exceeded"
@@ -674,7 +677,7 @@ def initSre : BaseIO Unit := do
         if xs.size % 2 != 1 then typeError "invalid template"
         let mut items := #[]
         for k in [0:xs.size / 2] do
-          let g ← index xs[2 * k + 1]!
+          let .int g := xs[2 * k + 1]!.prim | typeError "an integer is required"
           if g < 0 then typeError "invalid template"
           let lit := xs[2 * k + 2]!
           let empty ← match lit with | .none => pure true | v => do pure ((← pyLen v) == 0)

@@ -1,0 +1,93 @@
+int int T F F T F T
+int bool T F F T F T
+int float N N N N N N
+int complex N N N N N N
+int bytes N N N N N N
+int bytearray N N N N N N
+int set N N N N N N
+int frozenset N N N N N N
+int dict_keys N N N N N N
+bool int T F F T F T
+bool bool T F F T F T
+bool float N N N N N N
+bool complex N N N N N N
+bool bytes N N N N N N
+bool bytearray N N N N N N
+bool set N N N N N N
+bool frozenset N N N N N N
+bool dict_keys N N N N N N
+float int T F F T F T
+float bool T F F T F T
+float float T F F T F T
+float complex N N N N N N
+float bytes N N N N N N
+float bytearray N N N N N N
+float set N N N N N N
+float frozenset N N N N N N
+float dict_keys N N N N N N
+complex int F T N N N N
+complex bool F T N N N N
+complex float F T N N N N
+complex complex T F N N N N
+complex bytes N N N N N N
+complex bytearray N N N N N N
+complex set N N N N N N
+complex frozenset N N N N N N
+complex dict_keys N N N N N N
+bytes int N N N N N N
+bytes bool N N N N N N
+bytes float N N N N N N
+bytes complex N N N N N N
+bytes bytes T F F T F T
+bytes bytearray N N N N N N
+bytes set N N N N N N
+bytes frozenset N N N N N N
+bytes dict_keys N N N N N N
+bytearray int N N N N N N
+bytearray bool N N N N N N
+bytearray float N N N N N N
+bytearray complex N N N N N N
+bytearray bytes T F F T F T
+bytearray bytearray T F F T F T
+bytearray set N N N N N N
+bytearray frozenset N N N N N N
+bytearray dict_keys N N N N N N
+set int N N N N N N
+set bool N N N N N N
+set float N N N N N N
+set complex N N N N N N
+set bytes N N N N N N
+set bytearray N N N N N N
+set set T F F T F T
+set frozenset T F F T F T
+set dict_keys N N N N N N
+frozenset int N N N N N N
+frozenset bool N N N N N N
+frozenset float N N N N N N
+frozenset complex N N N N N N
+frozenset bytes N N N N N N
+frozenset bytearray N N N N N N
+frozenset set T F F T F T
+frozenset frozenset T F F T F T
+frozenset dict_keys N N N N N N
+dict_keys int N N N N N N
+dict_keys bool N N N N N N
+dict_keys float N N N N N N
+dict_keys complex N N N N N N
+dict_keys bytes N N N N N N
+dict_keys bytearray N N N N N N
+dict_keys set T F F T F T
+dict_keys frozenset T F F T F T
+dict_keys dict_keys T F F T F T
+unsupported operand type(s) for *: 'int' and 'memoryview'
+unsupported operand type(s) for *: 'memoryview' and 'int'
+unsupported operand type(s) for +: 'memoryview' and 'bytes'
+b'bab'
+bytearray(b'bab')
+array('b', [1, 1, 1])
+array('b', [1, 1])
+can only append array (not "bytes") to array
+b'b\x01'
+bytearray(b'b\x01')
+bytearray(b'5') b'-a' NotImplemented
+gt eq gt gt gt

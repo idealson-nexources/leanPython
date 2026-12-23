@@ -198,7 +198,10 @@ def initStruct : BaseIO Unit := do
   regS structT "unpack" "buffer, /" fun v a => do sUnpackAll (← self v) a[0]!
   regS structT "unpack_from" "buffer, offset=" fun v a => do sUnpackFrom (← self v) a[0]! (← optInt a[1]! 0)
   regS structT "iter_unpack" "buffer, /" fun v a => do sIter (← self v) a[0]!
-  regS structT "__sizeof__" "" fun v _ => do let f ← self v; return .int (64 + 32 * (f.items.size + 1) : Nat)
+  regS structT "__sizeof__" "" fun v _ => do
+    let f ← self v
+    let codes := f.items.filter fun i => i.c != 'x' && (i.n > 0 || i.c == 's' || i.c == 'p')
+    return .int (56 + 32 * (codes.size + 1) : Nat)
   regStatic unpackIterT "__new__" fun _ _ => typeError "cannot create '_struct.unpack_iterator' instances"
   regS unpackIterT "__iter__" "" fun v _ => return v
   regS unpackIterT "__next__" "" fun v _ => do
@@ -518,6 +521,7 @@ def initArray : BaseIO Unit := do
     if b.size != (← x.bytes).size then noExports x.data
     (x.data.ref ByteArray).set b
     return v
+  regStatic (iterT "arrayiterator") "__new__" fun _ _ => typeError "cannot create 'array.arrayiterator' instances"
   regS arrayT "__iter__" "" fun v _ => mkIter "arrayiterator" (.getitem v 0)
   for (n, op) in cmpOps do
     regS arrayT n "other, /" fun v a => do
@@ -539,7 +543,7 @@ def initArray : BaseIO Unit := do
     let some m ← tryAttr (← importModule "array") "_array_reconstructor" | return .none
     return .tuple #[m, .tuple #[typeOf v, tc, .int (machFmt x.tc), .bytes (← x.bytes)], d]
   regClass arrayT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
-  regS arrayT "__sizeof__" "" fun v _ => do return .int (64 + (← (← arr v).bytes).size : Nat)
+  regS arrayT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + (← (← arr v).bytes).size : Nat)
   nativeExec.modify (·.insert "array" (discard <| do callMeth (← getattr (← importModule "collections.abc") "MutableSequence") "register" #[arrayT]))
   defMod "array" do
     return [("array", arrayT), ("ArrayType", arrayT), ("typecodes", .str "bBuhHiIlLqQfd"),

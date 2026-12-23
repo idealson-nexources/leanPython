@@ -56,6 +56,7 @@ def lruKey (c : LruCache) (args : Array Value) (kw : Kw) : Value := Id.run do
   return .tuple k
 
 def initFunctools : BaseIO Unit := do
+  regStatic keyWrapT "__new__" fun _ _ => typeError "cannot create 'functools.KeyWrapper' instances"
   regStatic partialT "__new__" fun a kw => do
     if a.size < 2 then typeError "type 'partial' takes at least one argument"
     let f := a[1]!

@@ -110,7 +110,14 @@ def isNative (t : USize) : BaseIO Bool := return !(← tyHas t (fMirror ||| fTyp
 def nativeFlags (t b : USize) (hasDict : Bool) : M Unit := do
   let fb ← flagsOf b
   let mut f := fb &&& (fPayload ||| fAttrs)
-  if fb &&& fMirror != 0 && b != (← typeC objectT) then f := f ||| fPayload
+  let ob ← typeC objectT
+  if fb &&& fMirror != 0 && b != ob then f := f ||| fPayload
+  -- the value may come from another base than the first: `numpy.float64`
+  if let .cls r ← clsOf t then
+    for m in (← rdCls r).mro do
+      if f &&& fPayload == 0 && !m.is (.cls r) then
+        let m ← typeC m
+        if m != ob then if ← tyHas m fMirror then f := f ||| fPayload
   if hasDict && (← peek (t + ty.tp_dictoffset)) == 0 || (← tyHas t fManagedDict) then f := f ||| fAttrs
   addFlags t f
 
@@ -458,6 +465,39 @@ def initSlots : M Unit := do
       let p ← mkStub f
       genericStubs.modify (·.insert n p)
 
+/-- The fields of a built-in base, which C code reads and writes, in an instance of a class with C code. -/
+def fillNative (p item : USize) (v : Value) : M Unit := do
+  match v with
+  | .float x => pokeF (p + Off.float.ob_fval) x
+  | .complex a b => pokeF (p + Off.complex.cval) a; pokeF (p + Off.complex.cval + 8) b
+  | .int n => if item != 0 then fillInt p n
+  | .bytes b => if item != 0 then
+    poke (p + Off.bytes.ob_shash) (0 - 1)
+    putBytes (p + Off.bytes.ob_sval) b
+  | .tuple a => if item != 0 then
+    let mut q := p + Off.tuple.ob_item
+    for x in a do poke q (← toC x); q := q + 8
+  | .str s =>
+    -- the characters stand in a block of their own, as in `unicode_subtype_new`
+    let (kind, n, ascii) := strShape s
+    let d ← calloc ((n + 1).toUSize * kind)
+    if d == 0 then raise "MemoryError" ""
+    poke (p + Off.ascii.length) n.toUSize
+    poke (p + Off.ascii.hash) (0 - 1)
+    poke32 (p + Off.ascii.state) (strState kind ascii &&& ~~~32)
+    poke (p + Off.uni.data) d
+    if ascii then
+      putBytes d s.toUTF8
+      poke (p + Off.compact.utf8) d
+      poke (p + Off.compact.utf8_length) n.toUSize
+    else
+      let mut q := d
+      for c in s.toList do
+        let x := ordC c
+        if kind == 1 then poke8 q x.toUInt8 else if kind == 2 then poke16 q x.toUInt16 else poke32 q x.toUInt32
+        q := q + kind
+  | _ => pure ()
+
 /-- An instance of a class with C code in its bases is made by `tp_alloc`; its payload stands before the block. -/
 def newNative (c prim : Value) : M (Option Value) := do
   let .cls r := c | return none
@@ -465,13 +505,29 @@ def newNative (c prim : Value) : M (Option Value) := do
   if !(← inC c r) then return none
   let t ← typeC c
   if !(← isNative t) then return none
-  let p ← callC (← peek (t + ty.tp_alloc)) t 0
+  let n := match prim with
+    | .int n => max 1 (digitsOf n.natAbs).size
+    | .bytes b => b.size
+    | .tuple a => a.size
+    | _ => 0
+  let p ← callC (← peek (t + ty.tp_alloc)) t n.toUSize
   if p == 0 then
     match ← getErr with
     | some e => throw e
     | none => systemError "tp_alloc returned NULL"
-  if !(prim matches .unbound) then poke (wordAt p) (← ownV prim)
-  return some (← takeC p)
+  if !(prim matches .unbound) then
+    poke (wordAt p) (← ownV prim)
+    fillNative p (← peek (t + ty.tp_itemsize)) prim
+  let v ← takeC p
+  match prim with
+  | .list r => listOut (← addNode p r 0) (← rdList r)
+  | .dict r => discard <| addNode p r 1 Off.dict.ma_used; poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
+  | .bytearray r => discard <| addNode p r 2
+  | .set r => discard <| addNode p r 1 Off.set.used; poke (p + Off.set.used) (← rdSet r).used.toUSize
+  | .fset r => poke (p + Off.set.used) (← rdSet r).used.toUSize
+  | .opq _ => (← moreFill.get) v prim p
+  | _ => pure ()
+  return some v
 where
   /-- Has the class, or one of its bases, a type made by C? -/
   inC (c : Value) (r : U) : BaseIO Bool := do
@@ -534,6 +590,7 @@ initialize nativeAttr.set fun name c => do
   | "__itemsize__" => num ty.tp_itemsize
   | "__dictoffset__" => num ty.tp_dictoffset
   | "__weakrefoffset__" => num ty.tp_weaklistoffset
+  | "no tp_new" => return if (← flagsOf t) &&& fNoNew != 0 || (← peek (t + ty.tp_new)) == 0 then some .none else none
   | "sq_item" =>
     let s ← peek (t + ty.tp_as_sequence)
     if s == 0 then return none

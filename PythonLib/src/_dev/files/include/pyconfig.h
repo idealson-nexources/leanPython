@@ -1829,7 +1829,7 @@
 /* #undef WITH_NEXT_FRAMEWORK */
 
 /* Define if you want to compile in Python-specific mallocs */
-#define WITH_PYMALLOC 1
+/* #undef WITH_PYMALLOC */
 
 /* Define if you want pymalloc to be disabled when running under valgrind */
 /* #undef WITH_VALGRIND */

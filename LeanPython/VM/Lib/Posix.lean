@@ -752,8 +752,12 @@ def initPosix : BaseIO Unit := do
       ← f "lockf" "fd, command, length, /" fun a => do audit "os.lockf" #[a[0]!, a[1]!, a[2]!]; sys0 "lockf" #[.i (← cInt a[0]!), .i (← cInt a[1]!), .i (← ssize a[2]!)],
       ← f "login_tty" "fd, /" fun a => do sys0 "login_tty" #[.i (← cInt a[0]!)],
       ← f "lseek" "fd, position, whence, /" fun a => return .int (← sys "lseek" #[.i (← cInt a[0]!), .i (← ssize a[1]!), .i (← cInt a[2]!)]),
-      ← f "major" "device, /" fun a => do let d ← device a[0]!; return .int (((d >>> 8) &&& 0xfff) ||| ((d >>> 32) &&& 0xfffff000) : Nat),
-      ← f "minor" "device, /" fun a => do let d ← device a[0]!; return .int ((d &&& 0xff) ||| ((d >>> 12) &&& 0xffffff00) : Nat),
+      ← f "major" "device, /" fun a => do
+        if a[0]!.prim matches .int (-1) then return .int (-1)
+        let d ← device a[0]!; return .int (((d >>> 8) &&& 0xfff) ||| ((d >>> 32) &&& 0xfffff000) : Nat),
+      ← f "minor" "device, /" fun a => do
+        if a[0]!.prim matches .int (-1) then return .int (-1)
+        let d ← device a[0]!; return .int ((d &&& 0xff) ||| ((d >>> 12) &&& 0xffffff00) : Nat),
       ← f "makedev" "major, minor, /" fun a => do
         let part (v : Value) : M Nat := do
           -- `NODEV`, whose parts are all ones too

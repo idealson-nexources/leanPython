@@ -127,23 +127,27 @@ def typeSizes : Std.HashMap String (Nat × Nat) := .ofList [
   ("cell", 24, 0), ("generator", 144, 8), ("coroutine", 144, 8), ("async_generator", 144, 8), ("method", 48, 0), ("builtin_function_or_method", 56, 0),
   ("wrapper_descriptor", 56, 0), ("method-wrapper", 32, 0), ("method_descriptor", 56, 0), ("classmethod_descriptor", 56, 0), ("module", 56, 0),
   ("traceback", 40, 0), ("frame", 120, 8), ("getset_descriptor", 48, 0), ("member_descriptor", 48, 0), ("GenericAlias", 64, 0), ("UnionType", 32, 0),
-  ("OrderedDict", 112, 0), ("ReferenceType", 64, 0), ("CallableProxyType", 64, 0), ("ProxyType", 64, 0), ("date", 32, 0), ("datetime", 48, 0),
+  ("OrderedDict", 112, 0), ("Element", 56, 0), ("_deque_iterator", 56, 0), ("_deque_reverse_iterator", 56, 0), ("Random", 2520, 0), ("ReferenceType", 64, 0), ("CallableProxyType", 64, 0), ("ProxyType", 64, 0), ("date", 32, 0), ("datetime", 48, 0),
   ("time", 40, 0), ("timedelta", 40, 0), ("timezone", 32, 0), ("Decimal", 104, 0), ("Context", 96, 0), ("list_iterator", 32, 0),
   ("tuple_iterator", 32, 0), ("str_ascii_iterator", 32, 0), ("dict_keyiterator", 56, 0), ("dict_itemiterator", 56, 0), ("dict_valueiterator", 56, 0),
   ("set_iterator", 48, 0), ("bytes_iterator", 32, 0), ("range_iterator", 40, 0), ("longrange_iterator", 40, 0), ("dict_keys", 24, 0),
   ("dict_items", 24, 0), ("dict_values", 24, 0), ("callable_iterator", 32, 0), ("list_reverseiterator", 32, 0)]
 
 /-- `(__basicsize__, __itemsize__)` as CPython would compute them. -/
-def sizesOf (c : Value) : M (Nat × Nat) := do
+partial def sizesOf (c : Value) : M (Nat × Nat) := do
   let .cls r := c | return (16, 0)
   let cd ← rdCls r
-  if cd.builtin then return typeSizes.getD cd.name (16, 0)
+  if cd.builtin then
+    if let some s := typeSizes[cd.name]? then return s
+    -- the table made for the C API knows the other classes
+    let ask (n : String) : M Nat := return match ← (← nativeAttr.get) n c with | some (.int n) => n.toNat | _ => 0
+    return (max 16 (← ask "__basicsize__"), ← ask "__itemsize__")
   let mut b := (16, 0)
   for k in cd.mro do
     if let .cls kr := k then
       let kd ← rdCls kr
       if kd.builtin then
-        b := typeSizes.getD kd.name (16, 0)
+        b ← sizesOf k
         break
   return (b.1 + 8 * cd.nslots + (if cd.hasDict && b.2 > 0 then 8 else 0), b.2)
 
@@ -163,6 +167,8 @@ def initObject : BaseIO Unit := do
     let some c := a[0]? | typeError "object.__new__(): not enough arguments"
     let .cls r := c | typeError s!"object.__new__(X): X is not a type object ({← typeName c})"
     let cd ← rdCls r
+    if cd.hasDel then if !(← newFromC.get) then if ((← (← nativeAttr.get) "no tp_new" c)).isSome then
+      typeError s!"object.__new__({cd.fullName}) is not safe, use {cd.fullName}.__new__()"
     let l := cd.layout
     if let .cls lr := l then
       let ld ← rdCls lr
@@ -207,7 +213,7 @@ def initObject : BaseIO Unit := do
   for n in ["__lt__", "__le__", "__gt__", "__ge__"] do m1 n 1 fun _ => return .notImpl
   m1 "__hash__" 0 fun a => do if a[0]! matches .float _ then return .int (← hashV a[0]!).toInt64.toInt else return .int (idOf a[0]! / 16)
   m1 "__repr__" 0 fun a => return .str (← defaultRepr a[0]!)
-  m1 "__str__" 0 fun a => return .str (← reprV a[0]!)
+  m1 "__str__" 0 fun a => reprObj a[0]!
   m1 "__format__" 1 fun a => do
     if !(← strArg a[1]! "__format__() argument").isEmpty then typeError s!"unsupported format string passed to {← typeName a[0]!}.__format__"
     return .str (← strV a[0]!)

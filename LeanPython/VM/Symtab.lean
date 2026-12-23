@@ -71,6 +71,8 @@ structure Table where
   stack : Cell (List Nat)
   priv : Cell (Option String)
   future : Bool
+  /-- Nesting of the expression being visited. -/
+  depth : Nat := 0
 
 abbrev SM := ReaderT Table (EIO Err)
 
@@ -177,7 +179,8 @@ partial def extendNamed (n : String) (p : Sp) : SM Unit := do
     | .annotation => pure ()
 
 mutual
-partial def expr (e : Expr) : SM Unit := do
+partial def expr (e : Expr) : SM Unit := withReader (fun t => { t with depth := t.depth + 1 }) do
+  if (← read).depth > 10000 then throw { msg := "RecursionError: maximum recursion depth exceeded during compilation", p := {} }
   match e with
   | .name n p =>
     define n dUse p

@@ -424,6 +424,12 @@ initialize execDynamic.set fun m => do
     settleTypes
   return 0
 
-underscored moduleNames "_PyModule_Add"
+/-- That of `PyState_AddModule` that multi-phase initialization may not use. -/
+@[export PyLean_PyState_AddModule] def stateAddFor (_t p d : USize) : BaseIO USize := int0 do
+  if d == 0 then raise "SystemError" "module definition is NULL"
+  if (← peek (d + Off.mdef.m_slots)) != 0 then raise "SystemError" "PyState_AddModule called on module with slots"
+  stateSet p d
+
+underscored moduleNames "_PyModule_Add _PyState_AddModule"
 
 end LeanPython.VM.Capi

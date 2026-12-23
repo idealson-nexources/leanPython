@@ -243,7 +243,12 @@ def monPos (fr : Frame) : BaseIO Nat := do
     let (to, back) ← Mon.after fr.code p
     if to != 0 && !back then monTo fr Mon.jump to
 
+/-- The trace function is one of C: every frame uses it, without `f_trace`. -/
+initialize traceAll : Cell Bool ← mkCell false
 def traceLocal (fr : Frame) (event : String) (arg : Value) (kind : String := "") : M Unit := do
+  if ← traceAll.get then
+    discard <| traceCall fr (← traceFn.get) event arg kind
+    return
   let u ← frameDict fr
   match (← rdDict u).getStr? "f_trace" with
   | none | some .none => pure ()
@@ -258,7 +263,7 @@ def traceEnter (fr : Frame) (kind : String := "") : M Unit := do
   if f matches .none then if p matches .none then return
   if !(f matches .none) then
     let r ← traceCall fr f "call" .none kind
-    if !(r matches .none) then modDict (← frameDict fr) (·.setStr "f_trace" r)
+    if !(r matches .none) then if !(← traceAll.get) then modDict (← frameDict fr) (·.setStr "f_trace" r)
   if !(p matches .none) then discard <| traceCall fr p "call" .none
 def traceLeave (fr : Frame) (v : Value) (kind : String := "") : M Unit := do
   -- the generators the frame was the last to use end before it does
@@ -3050,6 +3055,8 @@ end
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   let some nw ← lookupMro c "__new__" | typeError s!"cannot create '{← qualName c}' instances"
   let plain ← isObjectFn nw "__new__"
+  if plain then if let .cls r := c then if (← rdCls r).hasDel then
+    if ((← (← nativeAttr.get) "no tp_new" c)).isSome then typeError s!"cannot create '{(← rdCls r).fullName}' instances"
   let ini ← lookupMro c "__init__"
   if kw.isEmpty then
     if let .bi _ 0 f := nw then
@@ -3161,6 +3168,8 @@ def Syn.raiseAt {α : Type} (msg : String) (pos : Nat × Int × Nat × Int) (tex
                                                 , ("end_lineno", .int el), ("end_offset", .int ec)]))
 
 def syntaxError {α : Type} (e : Syn.Err) (src file : String) (exec : Bool := false) (hasText : Bool := true) (raw : Bool := !hasText) : M α := do
+  for n in ["RecursionError", "MemoryError"] do
+    if e.msg.startsWith (n ++ ": ") then raise n (e.msg.drop (n.length + 2)).toString
   let (cls, msg) := match ["IndentationError", "TabError"].find? fun n => e.msg.startsWith (n ++ ": ") with
     | some n => (n, (e.msg.drop (n.length + 2)).toString)
     | none => ("SyntaxError", e.msg)

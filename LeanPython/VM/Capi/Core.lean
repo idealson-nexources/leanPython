@@ -103,14 +103,15 @@ def cstr (p : USize) : BaseIO String := do
   | v => return ctorAddr v
 
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
-Operations: 0 look up, 1 set, 2 remove. -/
+Operations: 0 look up, 1 set, 2 remove, 3 key of a word. -/
 @[extern c inline "({ static size_t* tab_[2]; static size_t cap_[2], num_[2]; extern void* calloc(size_t, size_t); extern void free(void*); \
   uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
   if (op_ == 1 && (num_[w_] + 1) * 2 > cap_[w_]) { size_t oc_ = cap_[w_], nc_ = oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)calloc(nc_, 16); \
     for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
       while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
     free(ot_); tab_[w_] = nt_; cap_[w_] = nc_; } \
-  if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
+  if (op_ == 3) { for (size_t i_ = 0; i_ < cap_[w_]; i_++) if (tab_[w_][2 * i_ + 1] == x_ && tab_[w_][2 * i_]) { r_ = tab_[w_][2 * i_]; break; } } \
+  else if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
     else if (op_ == 1) { if (!t_[2 * i_]) num_[w_]++; t_[2 * i_] = k_; t_[2 * i_ + 1] = x_; } \
@@ -139,6 +140,8 @@ def workAt (p : USize) : USize := p - 16
 /-- Mirrors: what goes with them (`Extra`); instances of C types: their attributes. -/
 def extraAt (p : USize) : USize := p - 8
 
+/-- Can no machine hold a block of so many bytes? -/
+def hugeSize (n : USize) : Bool := n > 0x7FFFFFFFFFFF
 /-- Fresh block filled with zeros, after its prefix; 0 if there is no memory. -/
 def blockAlloc (size : USize) : BaseIO USize := do
   let p ← calloc (size + prefixSize)
@@ -799,12 +802,32 @@ partial def setWord (p : USize) (v : Value) : BaseIO Unit := do
     poke (keyAt p) key
     mirrorSet key p
 
+/-- The value of a built-in base in an instance that C code made and filled. -/
+partial def nativeValue (p : USize) (c : Value) (fl : USize) : M Value := do
+  if fl &&& (fStr ||| fBytes ||| fInt ||| fTuple) == 0 then
+    if ← isSubclassRaw c floatT then return .float (← peekF (p + Off.float.ob_fval))
+    if ← isSubclassRaw c complexT then return .complex (← peekF (p + Off.complex.cval)) (← peekF (p + Off.complex.cval + 8))
+    return .unbound
+  let v ← if fl &&& fStr != 0 then pure (Value.str (← readStr p))
+    else if fl &&& fBytes != 0 then pure (Value.bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))))
+    else if fl &&& fInt != 0 then pure (Value.int (← readInt p))
+    else pure (Value.tuple (← items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))))
+  -- a tuple that C is still filling is read again
+  if let .tuple a := v then if a.any (· matches .unbound) then return v
+  poke (wordAt p) (← ownV v)
+  return v
+
 /-- Proxy of an instance of a type with C code. -/
 partial def native (p ty fl : USize) : M Value := do
   let c ← clsOf ty
   let pay ← if fl &&& fPayload == 0 then pure Value.unbound else do
     let w ← peek (wordAt p)
-    if w == 0 then pure Value.unbound else getV w
+    if w == 0 then nativeValue p c fl else
+      -- C code may write the number at any time
+      match ← getV w with
+      | .float _ => pure (Value.float (← peekF (p + Off.float.ob_fval)))
+      | .complex .. => pure (Value.complex (← peekF (p + Off.complex.cval)) (← peekF (p + Off.complex.cval + 8)))
+      | v => pure v
   let g ← table 1 0 p 0
   if g != 0 then
     let g ← reviveGuard g
@@ -841,6 +864,7 @@ partial def native (p ty fl : USize) : M Value := do
 partial def dictAt (p ty off : USize) : BaseIO USize := do
   if off.toNat < 2 ^ 63 then return off
   let n ← peek (p + Off.var.ob_size)
+  let n := if (← flagsOf ty) &&& fInt != 0 then n >>> 3 else n
   let n := if n.toNat ≥ 2 ^ 63 then 0 - n else n
   let size := (← peek (ty + Off.ty.tp_basicsize)) + n * (← peek (ty + Off.ty.tp_itemsize))
   return ((size + 7) &&& (0 - 8)) + off
@@ -1085,7 +1109,10 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
       if its != 0 then for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (its + i.toUSize * 8))
       cfree its
   else if fl &&& fStr != 0 then
-    if (← peek32 (p + Off.ascii.state)) &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
+    let st ← peek32 (p + Off.ascii.state)
+    if st &&& 0x40 == 0 then cfree (← peek (p + Off.compact.utf8))
+    -- the characters of an instance of a subclass stand in a block of their own
+    if st &&& 0x20 == 0 && fl &&& fMirror == 0 then cfree (← peek (p + Off.uni.data))
   else
     for o in ownedFields fl v do decRef? (← peek (p + o))
     (← moreFree.get) v p
@@ -1108,11 +1135,19 @@ def sameNum (r : Except Value Value) (v : Value) : BaseIO Bool := return match r
   | .ok (.float a), .float b => a.toBits == b.toBits
   | _, _ => false
 
-/-- Borrowed reference to an item, kept by the object it is in. -/
+/-- Has the block of this object the prefix where what it lends is noted? Objects of C types may stand anywhere, static types in the data of
+their library. -/
+def keeps (p : USize) : BaseIO Bool := do
+  let fl ← flagsOf (← tyOf p)
+  return fl &&& (fMirror ||| fPayload) != 0 && fl &&& fAttrs == 0
+/-- Borrowed reference to an item, kept by the object it is in, or until the call of C code returns if that object cannot. -/
 def lend (c : USize) (tag : UInt64) (v : Value) : BaseIO USize := do
   let q ← toC v
   -- what is fixed needs no keeper
   if neg32 (← peek q) then return q
+  if !(← keeps c) then
+    poolAdd q
+    return q
   let e ← extraOf c
   if let some x := (← e.get).lent[tag]? then
     let same ← if x == q then pure true else do
@@ -1136,6 +1171,7 @@ where
       e.modify fun e => { e with old := l.extract 256 l.size }
       for i in [0:256] do decRef l[i]!
 def unlend (c : USize) (tag : UInt64) : BaseIO Unit := do
+  if !(← keeps c) then return
   if (← peek (extraAt c)) == 0 then return
   let e ← extraOf c
   if let some q := (← e.get).lent[tag]? then

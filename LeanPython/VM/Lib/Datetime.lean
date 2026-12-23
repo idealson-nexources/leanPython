@@ -1075,6 +1075,9 @@ def initDatetime : BaseIO Unit := do
       pure r
     callMeth tz "fromutc" #[r]
 
+/-- `datetime_CAPI`, once the C API has started. -/
+initialize capsule : Cell Value ← mkCell .unbound
+
 initialize do
   initDelta
   initDate
@@ -1103,7 +1106,8 @@ initialize do
   regV zoneT "max" (← mkZone (← delta 0 86340 0) none)
   epochC.set (← day dtT { y := 1970, tz := utc })
   defMod "_datetime" do
-    return [("date", dateT), ("datetime", dtT), ("time", timeT), ("timedelta", deltaT), ("tzinfo", tzT), ("timezone", zoneT),
+    let capi ← capsule.get
+    return (if capi matches .unbound then [] else [("datetime_CAPI", capi)]) ++ [("date", dateT), ("datetime", dtT), ("time", timeT), ("timedelta", deltaT), ("tzinfo", tzT), ("timezone", zoneT),
       ("MINYEAR", .int 1), ("MAXYEAR", .int 9999), ("UTC", utc), ("__doc__", .str "Fast implementation of the datetime type.")]
 
 end LeanPython.VM.DtMod

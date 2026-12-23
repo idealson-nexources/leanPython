@@ -261,6 +261,10 @@ initialize interpDict : Cell USize ← mkCell 0
   match (← rdDict sysModules).getStr? "__main__" with
   | some m => return m
   | none => raise "RuntimeError" "interpreter has no __main__ module"
+-- there is only the main interpreter, which these may not end
+@[export PyInterpreterState_Clear] def interpClear (_i : USize) : BaseIO Unit := fatal "PyInterpreterState_Clear" "this is the main interpreter"
+@[export PyInterpreterState_Delete] def interpDelete (_i : USize) : BaseIO Unit := fatal "PyInterpreterState_Delete" "this is the main interpreter"
+@[export PyLean_PyThreadState_Init] def threadStateInit (_t : USize) : BaseIO Unit := fatal "_PyThreadState_Init" "_PyThreadState_Init() is for internal use only"
 /-- `Py_RTFLAGS_...` that the main interpreter has. -/
 @[export PyLean_PyInterpreterState_HasFeature] def interpHasFeature (_i f : USize) : BaseIO UInt32 :=
   return if f != 0 && ((0x18C20 : USize) &&& f) == f then 1 else 0
@@ -412,6 +416,6 @@ private opaque createPrim (f a size : USize) : BaseIO USize
 @[export PyThread_tss_set] def tssSet (p v : USize) : BaseIO UInt32 := do keySet (← peek32 (p + 4)) v
 @[export PyThread_tss_get] def tssGet (p : USize) : BaseIO USize := do keyGet (← peek32 (p + 4))
 
-underscored stateNames "_PyThreadState_UncheckedGet _PyThreadState_Prealloc _PyThreadState_GetDict _PyGILState_GetInterpreterStateUnsafe _PyInterpreterState_GetMainModule _PyInterpreterState_HasFeature _PyThread_at_fork_reinit"
+underscored stateNames "_PyThreadState_Init _PyThreadState_UncheckedGet _PyThreadState_Prealloc _PyThreadState_GetDict _PyGILState_GetInterpreterStateUnsafe _PyInterpreterState_GetMainModule _PyInterpreterState_HasFeature _PyThread_at_fork_reinit"
 
 end LeanPython.VM.Capi

@@ -56,6 +56,8 @@ initialize weakTarget.set fun p => do
         | .ok (.dict u) => pure (some u)
         | _ => pure none
   if let some u := attrs then
+    -- emptied by the collector, which has seen to the weak references
+    if (← peek (u.raw + 8)) == 1 then (u.ref Dict).set Dict.empty
     if let some g := (← rdDict u).guard then
       let k := g.key
       -- the dictionary may outlive the object: another object would need another key

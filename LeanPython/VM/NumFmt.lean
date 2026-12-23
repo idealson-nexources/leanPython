@@ -415,6 +415,8 @@ def padNum (sp : Spec) (pre ip tail : String) : String :=
 
 /-- Text of a float without sign nor padding, and whether to show a minus. -/
 def floatText (sp : Spec) (f : Float) (addDot : Bool) (tn : String) : Except String (String × Bool) := do
+  -- as `PyOS_double_to_string`
+  if sp.prec.getD 0 > 0x7FFFFFFF - 1024 && (sp.ty.all fun c => "eEfFgGn%".contains c) then throw "precision too big"
   let neg := isNegF f && !f.isNaN
   let r (f : Float) (ty : Char) (dp : Nat) (dot : Bool := false) : String × Bool :=
     let (t, z) := fmtShort f ty (sp.prec.getD dp) sp.alt dot

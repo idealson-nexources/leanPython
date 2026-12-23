@@ -1464,6 +1464,8 @@ partial def classDef (c : ClassDef) : CM Unit := do
 
 partial def tryStmt (b : List Stmt) (hs : List ExceptHandler) (e f : List Stmt) (star : Bool) (p : Sp) : CM Unit := do
   let wrap (x : CM Unit) : CM Unit := if f.isEmpty then x else within .other x p
+  -- the name of the exception is deleted at the end of its handler
+  let named (yes : Bool) (x : CM Unit) : CM Unit := if yes then within .other x p else x
   let b ← block (wrap (within .other (stmts b) p))
   let n := hs.length
   let mut out := #[]
@@ -1474,7 +1476,7 @@ partial def tryStmt (b : List Stmt) (hs : List ExceptHandler) (e f : List Stmt) 
     at_ h.p
     let t ← h.type_.mapM expr
     let v ← h.name.mapM (storeName · h.p)
-    out := out.push (H.mk (pk h.p) t v (← block (wrap (within (if star then .star else .other) (stmts h.body) p))))
+    out := out.push (H.mk (pk h.p) t v (← block (wrap (named h.name.isSome (within (if star then .star else .other) (stmts h.body) p)))))
   let e ← block (wrap (stmts e))
   let f ← block (stmts f)
   at_ p

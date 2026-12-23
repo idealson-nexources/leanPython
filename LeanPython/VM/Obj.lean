@@ -1009,6 +1009,10 @@ initialize collecting : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
 
+/-- Not zero if a signal waits for its handler. -/
+@[extern c inline "({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(10, 0); })"]
+private opaque signalled : BaseIO UInt32
+
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
@@ -1036,6 +1040,8 @@ partial def runPending : BaseIO Unit := do
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
   attention.set ((← tracing.get) || (← threaded.get))
+  -- a signal that came meanwhile still has to be answered
+  if (← signalled) != 0 then attention.set true
   if objs.isEmpty && keys.isEmpty then return
   let savedPos ← curPos.get
   let savedDone ← tbDone.get
@@ -1168,7 +1174,7 @@ partial def c3 (ls : List (List Value)) : M (List Value) := do
   match ls.findSome? fun l => if ok l.head! then some l.head! else none with
   | none =>
     let heads := ls.foldl (fun a l => if a.any (isCls l.head! ·) then a else a ++ [l.head!]) []
-    typeError s!"Cannot create a consistent method resolution order (MRO) for bases {", ".intercalate (← heads.mapM fun h => clsName h)}"
+    typeError s!"Cannot create a consistent method resolution\norder (MRO) for bases {", ".intercalate (← heads.mapM fun h => clsName h)}"
   | some h => return h :: (← c3 (ls.map fun l => if isCls l.head! h then l.tail! else l))
 
 def strsOf (v : Value) : BaseIO (Array String) := do

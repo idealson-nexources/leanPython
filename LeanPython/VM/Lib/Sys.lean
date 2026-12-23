@@ -212,6 +212,7 @@ def sizeOf (v : Value) : M Value := do
   let some f ← lookupMro (typeOf v) "__sizeof__" | typeError s!"Type {← typeName v} doesn't define __sizeof__"
   let r ← call (← bind f v (typeOf v)) #[]
   let some n ← index? r | typeError s!"'{← typeName r}' object cannot be interpreted as an integer"
+  if n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "Python int too large to convert to C ssize_t"
   if n < 0 then valueError "__sizeof__() should return >= 0"
   -- header of the objects known to the cyclic collector
   let gc := match v with
@@ -369,7 +370,9 @@ def initSys (path : Array String) : M Unit := do
     cell.set a[0]!
     if n.endsWith "trace" || n == "_settraceallthreads" then opcodesOn.set (← opcodesSet.get)
     if n.endsWith "threads" then (← allThreadsHook.get) (n == "_settraceallthreads") a[0]!
-    if n == "settrace" then syncLines
+    if n == "settrace" then
+      traceAll.set false
+      syncLines
     startTracing
     return .none
   -- the library may be read from the disk

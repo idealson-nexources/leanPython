@@ -1,7 +1,7 @@
 """Make PythonLib/src/_dev: what CPython installs for extension modules (headers, Makefile, python-config, pkg-config files).
 
 usage: python3.12 tools/dev_files.py CPYTHON BUILD [OUT]
-CPYTHON is a source tree of CPython 3.12.16 and BUILD the directory where its `configure --prefix=/usr/local` was run.
+CPYTHON is a source tree of CPython 3.12.16 and BUILD the directory where its `configure --prefix=/usr/local --without-pymalloc` was run: memory comes from malloc.
 """
 import hashlib
 import os

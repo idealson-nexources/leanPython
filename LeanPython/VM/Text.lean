@@ -383,6 +383,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
       let x ← if (toFloat? v).isNone && (← special v "__float__").isNone && (← special v "__index__").isNone then
           typeError ((if bytesMode then "float argument required" else "must be real number") ++ ", not " ++ (← typeName v))
         else toFloat v
+      if prec.getD 0 > 0x7FFFFFFF - 1024 then valueError "precision too big"
       let t := fmtFloatBody x ty.toLower (prec.getD 6) alt
       body := if ty.isUpper then t.toUpper else t
       sign := minus (isNegF x && !x.isNaN)

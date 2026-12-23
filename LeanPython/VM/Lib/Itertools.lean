@@ -200,6 +200,13 @@ def initItertools : BaseIO Unit := do
     for x in arr b, i in [0:r] do cy := cy.push (min (max (← index x) 1) ((n : Int) - i)).toNat
     st.set #[s[0]!, s[1]!, ints ix, ints cy, .bool false]
 
+  -- the indices stand in memory of their own
+  for (k, base) in [("combinations", 72), ("combinations_with_replacement", 72), ("permutations", 80), ("product", 56)] do
+    regS (iterT k) "__sizeof__" "" fun v _ => do
+      let s ← (← itState v).get
+      let p := (arr s[0]!).size
+      return .int (base + 8 * (if k == "product" then p else if k == "permutations" then p + nat s[1]! else nat s[1]!) : Nat)
+
   -- pools, indices, first
   let prod (c : Value) (pools : Array Value) (ix : Array Nat) (first : Bool) : M Value :=
     mk c "product" (if pools.any fun p => (arr p).isEmpty then #[.tuple pools] else #[.tuple pools, ints ix, .bool first]) fun st => do
@@ -232,6 +239,7 @@ def initItertools : BaseIO Unit := do
       st.set #[s[0]!]
       return none
   regStatic (iterT "product") "__new__" fun a kw => do
+    if kw.size > 1 then typeError s!"product() takes at most 1 keyword argument ({kw.size} given)"
     if kw.size > 1 then typeError s!"product() takes at most 1 keyword argument ({kw.size} given)"
     for (k, _) in kw do if k != "repeat" then typeError s!"'{k}' is an invalid keyword argument for product()"
     let n ← match kw.find "repeat" with | none => pure 1 | some v => ssize v

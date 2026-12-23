@@ -26,6 +26,7 @@ def freshStr (n : USize) (maxchar : UInt32) : BaseIO USize := leaf 0 do
   if maxchar > 0x10FFFF then raise "SystemError" "invalid maximum character passed to PyUnicode_New"
   if toI n < 0 then raise "SystemError" "Negative size passed to PyUnicode_New"
   if n == 0 then return ← toC (.str "")
+  if hugeSize n then raise "MemoryError" ""
   let ascii := maxchar < 128
   let kind : USize := if maxchar < 256 then 1 else if maxchar < 0x10000 then 2 else 4
   let p ← quickNew (← strTy) (strBlockSize kind n.toNat ascii)
@@ -145,7 +146,8 @@ def fromUnits (p n kind : USize) : BaseIO String := do
   if !(kind == 1 || kind == 2 || kind == 4) then raise "SystemError" "invalid kind"
   return .str (← fromUnits p n kind.toUSize)
 @[export PyUnicode_FromWideChar] def fromWide (p n : USize) : BaseIO USize := obj do
-  if p == 0 && n != 0 then badCall
+  if p == 0 && n != 0 || toI n < -1 then badCall
+  if toI n ≥ 0 && hugeSize n then raise "MemoryError" ""
   let mut k := n
   if toI n < 0 then
     k := 0
@@ -183,7 +185,7 @@ def decodeC (p n : USize) (enc : String) (errors : USize) : BaseIO USize := obj 
 private opaque asciiPrim (p n : USize) : BaseIO USize
 @[noinline] def asciiBlock (p n : USize) : BaseIO USize := do if n == 0 then return 0 else asciiPrim p n
 @[export PyUnicode_FromStringAndSize] def fromStringSize (p n : USize) : BaseIO USize := do
-  if p != 0 && toI n > 0 then
+  if p != 0 && toI n > 0 && !hugeSize n then
     let r ← asciiBlock p n
     if r != 0 then return r
   obj do
@@ -191,6 +193,7 @@ private opaque asciiPrim (p n : USize) : BaseIO USize
     if p == 0 then
       if n == 0 then return .str ""
       raise "SystemError" "NULL string with positive size with NULL passed to PyUnicode_FromStringAndSize"
+    if hugeSize n then raise "MemoryError" ""
     utf8At p (toI n)
 @[export PyUnicode_FromString] def fromStringC (p : USize) : BaseIO USize := do fromStringSize p (← strlen p)
 @[export PyLean_PyUnicode_FromASCII] def fromAscii (p n : USize) : BaseIO USize := obj do utf8At p (toI n)
@@ -629,6 +632,9 @@ def writerBytes (w p n : USize) : BaseIO USize := do
   decRef? b
 
 -- Names that begin with an underscore
+@[export PyUnicode_InternImmortal] def internImmortal (at_ : USize) : BaseIO Unit := internInPlace at_
+@[export PyUnicode_GetSize] def unicodeGetSize (_ : USize) : BaseIO USize := leaf (0 - 1) do raise "RuntimeError" "PyUnicode_GetSize has been removed."
+
 underscored strNames "_PyUnicode_FastFill _PyUnicode_FastCopyCharacters _PyUnicode_FindMaxChar _PyUnicode_Copy _PyUnicode_FromASCII _PyUnicode_FromId _PyUnicode_AsUTF8String _PyUnicode_AsLatin1String _PyUnicode_AsASCIIString _PyUnicode_EncodeUTF16 _PyUnicode_EncodeUTF32 _PyUnicode_EncodeUTF7 _PyUnicode_EncodeCharmap _PyUnicode_WideCharString_Converter _PyUnicode_WideCharString_Opt_Converter _PyUnicode_JoinArray _PyUnicode_EQ _PyUnicode_Equal _PyUnicode_EqualToASCIIString _PyUnicode_EqualToASCIIId _PyUnicode_XStrip _PyUnicode_TransformDecimalAndSpaceToASCII _PyUnicode_CheckConsistency _PyUnicode_IsAlpha _PyUnicode_IsLowercase _PyUnicode_IsUppercase _PyUnicode_IsTitlecase _PyUnicode_IsWhitespace _PyUnicode_IsLinebreak _PyUnicode_IsPrintable _PyUnicode_IsDecimalDigit _PyUnicode_IsDigit _PyUnicode_IsNumeric _PyUnicode_IsCased _PyUnicode_IsXidStart _PyUnicode_IsXidContinue _PyUnicode_ToLowercase _PyUnicode_ToUppercase _PyUnicode_ToTitlecase _PyUnicode_ToLowerFull _PyUnicode_ToUpperFull _PyUnicode_ToTitleFull _PyUnicode_ToDecimalDigit _PyUnicode_ToDigit _PyUnicode_ToNumeric _PyUnicodeWriter_Init _PyUnicodeWriter_PrepareInternal _PyUnicodeWriter_PrepareKindInternal _PyUnicodeWriter_WriteChar _PyUnicodeWriter_WriteSubstring _PyUnicodeWriter_WriteStr _PyUnicodeWriter_WriteASCIIString _PyUnicodeWriter_WriteLatin1String _PyUnicodeWriter_Finish _PyUnicodeWriter_Dealloc"
 
 end LeanPython.VM.Capi

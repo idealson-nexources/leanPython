@@ -412,7 +412,7 @@ initialize printerT : Value ← do
 where noInterp : M Unit := do raise "NotImplementedError" "sub-interpreters are not supported"
 @[export PyLean_PyCrossInterpreterData_NewObject] def crossObject (_d : USize) : BaseIO USize := obj do raise "NotImplementedError" "sub-interpreters are not supported"
 @[export PyLean_PyCrossInterpreterData_Release] def crossRelease (_d : USize) : BaseIO USize := int0 do raise "NotImplementedError" "sub-interpreters are not supported"
-@[export PyLean_PyContext_NewHamtForTests] def newHamt : BaseIO USize := obj do raise "NotImplementedError" "contexts do not use hash array mapped tries here"
+@[export PyLean_PyContext_NewHamtForTests] def newHamt : BaseIO USize := obj do call (← getattr (← importModule "_hamt") "hamt") #[]
 
 def sysText (n : String) : BaseIO String := return match (← rdDict sysD).getStr? n with | some (.str s) => s | _ => ""
 @[export Py_GetVersion] def getVersion : BaseIO USize := forEver "version" do cdup (← sysText "version")

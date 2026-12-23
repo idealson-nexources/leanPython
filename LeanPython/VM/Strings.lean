@@ -503,7 +503,6 @@ def initBytes : BaseIO Unit := do
       r.set (b.extract 0 i ++ b.extract (i + 1) b.size)
       return .none
   for c in [bytesT, bytearrayT] do
-    regS c "__rmod__" "value, /" fun _ _ => return .notImpl
     regS c "hex" "sep=, bytes_per_sep=" fun v a => do
       let b ← match v.prim with
         | .mview _ => do (← needBuf v).bytes

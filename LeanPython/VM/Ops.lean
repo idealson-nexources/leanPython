@@ -356,10 +356,12 @@ where
           | none => zeroDiv "0.0 to a negative or complex power"
         | _ => return none
     match ← bytesPlain? a, ← bytesPlain? b, op with
-    | some x, some y, .add => wrapB (x ++ y)
-    | some x, none, .mult => if b matches .int _ | .bool _ then wrapB (repBytes x (intOf b)) else return none
-    | none, some y, .mult => if a matches .int _ | .bool _ then wrapB (repBytes y (intOf a)) else return none
+    | some x, some y, .add => if isBytes a then wrapB (x ++ y) else return none
+    | some x, none, .mult => if isBytes a && b matches .int _ | .bool _ then wrapB (repBytes x (intOf b)) else return none
+    | none, some y, .mult => if isBytes b && a matches .int _ | .bool _ then wrapB (repBytes y (intOf a)) else return none
     | _, _, _ => return none
+  -- other objects with a buffer have operators of their own
+  isBytes (v : Value) : Bool := v.prim matches .bytes _ | .bytearray _
   wrapB (r : ByteArray) : M (Option Value) := do
     if (a matches .bytearray _) || (b matches .bytearray _ && !(a matches .bytes _)) then
       return some (.bytearray (← mkU r))
@@ -626,7 +628,7 @@ partial def next? (it : Value) : M (Option Value) := do
         if left == 0 then raise "RuntimeError" "dictionary keys changed during iteration"
         c.set (.dict k d (i + 1) live (if k ≥ 6 then left else left - 1))
         -- values are looked up by their keys
-        if k ≥ 7 && (← (← hashHook.get) e.k) != e.h then keyError e.k
+        if k ≥ 7 then if (← (← hashHook.get) e.k) != e.h then keyError e.k
         let k := k % 3
         return some (if k == 0 then e.k else if k == 1 then e.v else .tuple #[e.k, e.v])
     | .revSeq o xs i =>
@@ -684,7 +686,9 @@ partial def next? (it : Value) : M (Option Value) := do
           | _ => pure none
         let v ← match seq? with
           | some v => pure v
-          | none => (← getitemHook.get) o (.int i)
+          | none =>
+            if i ≥ 0x7fffffffffffffff then raise "OverflowError" "iter index too large"
+            (← getitemHook.get) o (.int i)
         c.set (.getitem o (i + 1))
         return some v
       catch e =>
@@ -956,7 +960,10 @@ partial def richcmp (op : CmpOp) (a b : Value) : M Value := do
           | r => return some r
         | none => return none
       else if y.prim matches .obj .. then return none
-      else return (← primCmp op a.prim b.prim).map .bool
+      else match x, y.prim with
+      -- integers and floats leave wider numbers to the other operand, whose class may answer something else
+      | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex .. => return none
+      | _, _ => return (← primCmp op a.prim b.prim).map .bool
     let ta ← typeOfM a
     let tb ← typeOfM b
     let rfirst ← if isCls ta tb then pure false else isSubclassRaw tb ta
@@ -1050,6 +1057,18 @@ partial def setAdd (s : PSet) (x : Value) : M PSet := do
   return if found then s else s.insertAt i h x
 
 end
+
+/-- Add an element to a set in place. A comparison may run code that changes the set: the search is made again, as CPython does. -/
+partial def setPut (r : Cell PSet) (h : UInt64) (k : Value) : M Unit := do
+  let size := (← r.get).tab.size
+  let (found, i) ← (← r.get).locate h k eqv
+  let s ← r.get
+  if s.tab.size != size then drop s; return ← setPut r h k
+  if found then return
+  match s.tab[i]!.k with
+  | .unbound | .dummy => drop s; r.modify (·.insertAt i h k)
+  | _ => drop s; setPut r h k
+where drop (_ : PSet) : M Unit := pure ()
 
 /-- Position of an element; an unhashable set stands for the frozenset with the same elements. -/
 def setFind (s : PSet) (x : Value) : M (Bool × Nat) := do
@@ -1267,6 +1286,14 @@ def strV (v : Value) : M String := do
       | r => typeError s!"__str__ returned non-string (type {← typeName r})"
     | none => reprV v
   | _ => reprV v
+
+/-- `repr(v)`, which may be an instance of a subclass of `str`. -/
+def reprObj (v : Value) : M Value := do
+  if v matches .obj .. then if let some f@(.func _) ← special v "__repr__" then
+    let r : Value ← recurse " while getting the repr of an object" (call f #[v])
+    if r.prim matches .str _ then return r
+    typeError s!"__repr__ returned non-string (type {← typeName r})"
+  return .str (← reprV v)
 
 /-- `str(v)`, which may be an instance of a subclass of `str`. -/
 def strObj (v : Value) : M Value := do

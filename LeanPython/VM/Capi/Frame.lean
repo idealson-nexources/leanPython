@@ -213,13 +213,17 @@ def frameVar (p : USize) (name : Value) : M Value := do
       | none, _ => if clear != 0 then f.locals.modify (·.set! i .unbound)
   discard <| act.toBaseIO
 
-/-- Add a frame to the traceback of the current exception. -/
-def traceHere (f : Frame) (line : Nat) : M Unit := do
-  let some e ← getErr | return
+def traceOn (e : Value) (f : Frame) (line : Nat) : M Unit := do
   if let .exc r := e.prim then
     let tb ← mkObj tracebackT (.opq (← mkU ({ frame := f, pos := packPos line line 0 0, next := (← rdExc r).tb, lasti := if (← framePos f) == 0 then some (-1) else none } : TbData)))
     modExc r ({ · with tb })
+/-- Add a frame to the traceback of the current exception. -/
+def traceHere (f : Frame) (line : Nat) : M Unit := do
+  let some e ← getErr | return
+  traceOn e f line
   setErr e
+initialize addTrace.set fun e name file line => do
+  traceOn e (← frameNew (← emptyCode file name line) (← mkDict .empty) .unbound) line
 @[export PyTraceBack_Here] def tracebackHere (p : USize) : BaseIO USize := leaf (0 - 1) do
   let f ← frameC p
   traceHere f (← lineOf p f)
@@ -328,6 +332,13 @@ def nsOf (p : USize) : M (Option U × Value) := do
     return ← leaf (0 - 1) do raise "RecursionError" s!"maximum recursion depth exceeded{← if whr == 0 then pure "" else cstr whr}"
   poke32 q (n - 1)
   return 0
+/-- What the old macro of `Py_EnterRecursiveCall` calls once it has counted. -/
+@[export PyLean_Py_CheckRecursiveCall] def checkCounted (t whr : USize) : BaseIO USize := do
+  let q := t + ts.c_recursion_remaining
+  let n ← peek32 q
+  if n.toInt32 > 0 then return 0
+  poke32 q (n + 1)
+  leaf (0 - 1) do raise "RecursionError" s!"maximum recursion depth exceeded{← if whr == 0 then pure "" else cstr whr}"
 @[export Py_LeaveRecursiveCall] def leaveRecursive : BaseIO Unit := do
   let q := (← tstate.get) + ts.c_recursion_remaining
   poke32 q ((← peek32 q) + 1)
@@ -368,7 +379,10 @@ def tracer (f arg : USize) : M Value := do
   me.set t
   return t
 def setTracer (name : String) (f arg : USize) : M Unit := do discard <| call (← getattr (← importModule "sys") name) #[← tracer f arg]
-@[export PyEval_SetTrace] def evalSetTrace (f arg : USize) : BaseIO Unit := do discard <| int0 (setTracer "settrace" f arg)
+@[export PyEval_SetTrace] def evalSetTrace (f arg : USize) : BaseIO Unit := do
+  discard <| int0 do
+    setTracer "settrace" f arg
+    traceAll.set (f != 0)
 @[export PyEval_SetProfile] def evalSetProfile (f arg : USize) : BaseIO Unit := do discard <| int0 (setTracer "setprofile" f arg)
 
 -- ============================================================
@@ -623,6 +637,6 @@ initialize nativeCall.set fun f args kw => do
   if g == 0 || g == (← genericStubs.get).getD "tp_call" 0 then return none
   return some (← result (← callV g #[f, .tuple args, ← packKw kw]) name)
 
-underscored frameNames "_PyTraceback_Add _PyEval_GetBuiltin _PyEval_EvalFrameDefault _PyFunction_Vectorcall _PyGen_SetStopIterationValue _PyGen_FetchStopIterationValue"
+underscored frameNames "_Py_CheckRecursiveCall _PyTraceback_Add _PyEval_GetBuiltin _PyEval_EvalFrameDefault _PyFunction_Vectorcall _PyGen_SetStopIterationValue _PyGen_FetchStopIterationValue"
 
 end LeanPython.VM.Capi

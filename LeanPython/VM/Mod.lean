@@ -147,8 +147,16 @@ def optInt (v : Value) (d : Int) : M Int := do match v with | .unbound | .none =
 /-- Boolean option. -/
 def optBool (v : Value) (d : Bool) : M Bool := do if v matches .unbound then return d else truthy v
 
-/-- Index limited to a C `Py_ssize_t`. -/
+/-- Put a frame of C code on the traceback of an exception: function, file, line (`_PyTraceback_Add`; set by `Capi/Frame.lean`). -/
+initialize addTrace : Cell (Value → String → String → Nat → M Unit) ← mkCell fun _ _ _ _ => pure ()
+
+/-- An argument that is a C `Py_ssize_t`. -/
 def ssize (v : Value) : M Int := do
+  let n ← index v
+  if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" "Python int too large to convert to C ssize_t"
+  return n
+/-- `PyNumber_AsSsize_t` -/
+def asSsize (v : Value) : M Int := do
   let n ← index v
   if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName v}' into an index-sized integer"
   return n

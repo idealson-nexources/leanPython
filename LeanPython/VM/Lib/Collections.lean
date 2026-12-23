@@ -194,7 +194,7 @@ def initDeque : BaseIO Unit := do
   regS dequeT "__bool__" "" fun v _ => return .bool ((← (← dq v).get).size > 0)
   regS dequeT "__iter__" "" fun v _ => dequeIter "_deque_iterator" v false
   regS dequeT "__reversed__" "" fun v _ => dequeIter "_deque_reverse_iterator" v true
-  regS dequeT "__sizeof__" "" fun v _ => return .int (232 + 528 * ((← (← dq v).get).size / 64 + 1))
+  regS dequeT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + 528 * ((← (← dq v).get).size / 64 + 1))
   regGet dequeT "maxlen" fun v => return ((← (← dq v).get).max.map fun n => Value.int n).getD .none
   regV dequeT "__hash__" .none
   regS dequeT "__repr__" "" fun v _ => do

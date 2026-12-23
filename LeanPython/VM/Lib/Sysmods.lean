@@ -306,17 +306,24 @@ def initWarnings : BaseIO Unit := do
   unraisableHook.set fun e msg what => do
     let act : M Unit := do
       let some sys := (← rdDict sysModules).getStr? "sys" | return
-      let mut tb := (← tryAttr e "__traceback__").getD .none
-      if tb matches .none then
-        if let some fr ← curFrame.get then
-          tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
-      let args ← structSeq unraisT 5 #[typeOf e, e, tb, (if msg == "Exception ignored in: " then .none else .str msg), what]
+      let mk (e : Value) (msg : String) (what : Value) : M Value := do
+        let mut tb := (← tryAttr e "__traceback__").getD .none
+        if tb matches .none then
+          if let some fr ← curFrame.get then
+            tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
+            try setattr e "__traceback__" tb catch _ => pure ()
+        structSeq unraisT 5 #[typeOf e, e, tb, (if msg == "Exception ignored in: " then .none else .str msg), what]
+      let usual (args : Value) : M Unit := do
+        if let some h := (← rdDict sysD).getStr? "__unraisablehook__" then discard <| call h #[args]
+      let args ← mk e msg what
       match ← tryAttr sys "unraisablehook" with
       | none | some .none =>
-        if let some f := (← rdDict sysD).getStr? "__unraisablehook__" then discard <| call f #[args]
+        usual args
       | some h =>
-        audit "sys.unraisablehook" #[h, args]
-        discard <| call h #[args]
+        match ← (audit "sys.unraisablehook" #[h, args]).toBaseIO with
+        | .error e => usual (← mk e "Exception ignored in audit hook" .none)
+        | .ok _ =>
+          if let .error e ← (call h #[args]).toBaseIO then usual (← mk e "Exception ignored in sys.unraisablehook" h)
     match ← act.toBaseIO with | _ => pure ()
   defMod "_warnings" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_warnings" n sig g

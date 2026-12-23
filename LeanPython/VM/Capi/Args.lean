@@ -33,7 +33,9 @@ vastub PyErr_Format, 16, rdx, PyErr_FormatV\\n\
 vastub PyTuple_Pack, 8, rsi, PyLean_VaTuplePack\\n\
 vastub PyObject_CallFunction, 16, rdx, PyLean_VaCallFunction\\n\
 vastub _PyObject_CallFunction_SizeT, 16, rdx, PyLean_VaCallFunction_SizeT\\n\
+vastub PyEval_CallFunction, 16, rdx, PyLean_VaCallFunction\\n\
 vastub PyObject_CallMethod, 24, rcx, PyLean_VaCallMethod\\n\
+vastub PyEval_CallMethod, 24, rcx, PyLean_VaCallMethod\\n\
 vastub _PyObject_CallMethod_SizeT, 24, rcx, PyLean_VaCallMethod_SizeT\\n\
 vastub _PyObject_CallMethodId, 24, rcx, PyLean_VaCallMethodId\\n\
 vastub _PyObject_CallMethodId_SizeT, 24, rcx, PyLean_VaCallMethodId_SizeT\\n\

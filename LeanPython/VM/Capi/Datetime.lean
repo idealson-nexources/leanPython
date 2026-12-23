@@ -2,6 +2,7 @@
 import LeanPython.VM.Capi.Abstract
 import LeanPython.VM.Capi.Capsule
 import LeanPython.VM.Lib.Datetime
+import LeanPython.VM.Lib.Struct
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -73,7 +74,12 @@ initialize
         poke32 (p + 28) (Ffi.usz x.s).toUInt32
         poke32 (p + 32) (Ffi.usz x.us).toUInt32
       | some k => fillDate k (← (u.ref DT).get) p
-      | none => old v pay p
+      | none =>
+        if ← isA v structT then
+          let f ← (u.ref SFmt).get
+          poke (p + 16) f.size.toUSize
+          poke (p + 24) f.len.toUSize
+        else old v pay p
     | _ => old v pay p
   let old ← moreFree.get
   moreFree.set fun v p => do
@@ -94,6 +100,7 @@ initialize startHooks.modify (·.push do
   for (s, i) in ["PyLean_date_new", "PyLean_datetime_new", "PyLean_time_new", "PyLean_delta_new", "PyLean_timezone_new", "PyLean_datetime_stamp",
       "PyLean_date_stamp", "PyLean_datetime_new_fold", "PyLean_time_new_fold"].zipIdx do put (i.toUSize + 6) (← symAddr s)
   let v ← takeC (← newCapsule t (← cdup "datetime.datetime_CAPI") 0)
+  DtMod.capsule.set v
   for m in ["_datetime", "datetime"] do
     match ← (importModule m).toBaseIO with
     | .ok m => setattr m "datetime_CAPI" v

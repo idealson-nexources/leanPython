@@ -220,6 +220,7 @@ def arrayOf (o : USize) : M U := do
 @[export PyByteArray_Resize] def baResize (o n : USize) : BaseIO USize := int0 do
   let r ← arrayOf o
   if toI n < 0 then raise "SystemError" "Can only resize to positive sizes"
+  if hugeSize n then raise "MemoryError" ""
   let c := r.ref ByteArray
   if (← c.get).usize == n then return
   noExports r
@@ -427,8 +428,7 @@ def setIn (o : USize) (frozen : Bool := true) : M U := do
   let r ← setIn o ((← peek o) == 1)
   let k ← fromC k
   let h ← hashV k
-  let (found, i) ← (← rdSet r).locate h k eqv
-  if !found then (r.ref PSet).modify (·.insertAt i h k)
+  setPut (r.ref PSet) h k
   poke (o + Off.set.used) (← rdSet r).used.toUSize
 @[export PySet_Contains] def setHasC (o k : USize) : BaseIO USize := bool0 do
   let k ← fromC k

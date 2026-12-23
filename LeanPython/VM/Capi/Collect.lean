@@ -48,12 +48,15 @@ private def mend (p : USize) : BaseIO Unit := do
 /-- Lean objects that a node owns. -/
 private def leanRefs (p fl out : USize) : BaseIO Unit := do
   let own (w : USize) : BaseIO Unit := do if w != 0 && w &&& 1 == 0 then pushWord out w
-  if fl &&& fMirror != 0 then
-    own (← peek (wordAt p))
+  let copy : BaseIO Unit := do
     if fl &&& fList != 0 then
       let n ← nodeOf p
       if n != 0 then own (← peek (n + 24))
+  if fl &&& fMirror != 0 then
+    own (← peek (wordAt p))
+    copy
   else
+    if fl &&& fPayload != 0 then copy
     own (← peek (wordAt p))
     own (← attrsOf p)
 
@@ -95,6 +98,14 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
       else
         let f ← peek (ty + Off.ty.tp_traverse)
         if f != 0 then discard <| callRaw f p visitProc edges
+        -- the items of a built-in base, whose `tp_traverse` says nothing
+        if fl &&& fPayload != 0 then
+          let each (at_ : USize) : BaseIO Unit := do
+            for i in [0:(← peek (p + Off.var.ob_size)).toNat] do
+              let q ← peek (at_ + i.toUSize * 8)
+              if q != 0 then pushWord edges q
+          if fl &&& fTuple != 0 then each (p + Off.tuple.ob_item)
+          else if fl &&& fList != 0 then each (← peek (p + Off.list.ob_item))
       let stop ← peek edges
       -- objects become numbers of nodes
       let rec name (k : USize) : BaseIO Unit := do

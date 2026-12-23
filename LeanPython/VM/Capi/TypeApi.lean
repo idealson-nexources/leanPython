@@ -258,7 +258,10 @@ where
     let c ← clsC t
     let .str n := (← fromC name).prim | return 0
     match ← lookupMro c n with
-    | some v => lend t (hash n) v
+    | some v => do
+      -- the block of a type has no place for it, that of its dictionary has
+      let d ← peek (t + ty.tp_dict)
+      lend (if d == 0 then t else d) (hash n) v
     | none => return 0
   match ← act.toBaseIO with
   | .ok p => return p

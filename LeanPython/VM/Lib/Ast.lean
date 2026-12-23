@@ -61,15 +61,16 @@ initialize singles : Std.HashMap String Value ← do
     if ["expr_context", "boolop", "operator", "unaryop", "cmpop"].contains k.sum then m := m.insert n (← mkObj c .none)
   return m
 
-partial def toObj : Nd → BaseIO Value
+partial def toObj (n : Nd) (depth : Nat := 0) : M Value := match n with
   | .none => return .none
   | .val v => return v
-  | .list xs => do mkList (← xs.mapM toObj)
+  | .list xs => do mkList (← xs.mapM (toObj · depth))
   | .node k fs p => do
+    if depth > 10000 then raise "RecursionError" "maximum recursion depth exceeded during ast construction"
     if let some v := singles[k]? then return v
     let some (kd, c) := kinds[k]? | return .none
     let mut d := Dict.empty
-    for h : i in [0:kd.fields.size] do d := d.setStr kd.fields[i].2 (← toObj (fs[i]?.getD .none))
+    for h : i in [0:kd.fields.size] do d := d.setStr kd.fields[i].2 (← toObj (fs[i]?.getD .none) (depth + 1))
     if kd.located then
       d := (((d.setStr "lineno" (.int p.l)).setStr "col_offset" (.int p.c)).setStr "end_lineno" (.int p.el)).setStr "end_col_offset" (.int p.ec)
     return .obj c (← mkU d) .none

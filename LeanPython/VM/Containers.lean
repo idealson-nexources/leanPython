@@ -62,7 +62,7 @@ def initSeqs : BaseIO Unit := do
     return l
   regS listT "__imul__" "value, /" fun l a => do
     if (← index? a[0]!).isNone then return .notImpl
-    let some v ← primOp .mult l.prim (.int (← ssize a[0]!)) | return .notImpl
+    let some v ← primOp .mult l.prim (.int (← asSsize a[0]!)) | return .notImpl
     (← lref l).set (← toArr v)
     return l
   regS listT "clear" "" fun l _ => do (← lref l).set #[]; return .none
@@ -113,7 +113,7 @@ def initSeqs : BaseIO Unit := do
   regS listT "__reversed__" "" fun l _ => do
     let .list r := l.prim | return .none
     mkIter "list_reverseiterator" (.revList r (← rdList r).size)
-  regS listT "__sizeof__" "" fun l _ => do return .int (40 + 8 * (← (← lref l).get).size : Nat)
+  regS listT "__sizeof__" "" fun l _ => do return .int ((← sizesOf (typeOf l)).1 + 8 * (← (← lref l).get).size : Nat)
   regS tupleT "__sizeof__" "" fun v _ => do
     let .tuple a := v.prim | return .none
     return .int (24 + 8 * a.size : Nat)
@@ -147,7 +147,7 @@ def initSeqs : BaseIO Unit := do
       | none => badOp .add v.prim a[0]! false
     for n in ["__mul__", "__rmul__"] do
       regS t n "value, /" fun v a => do
-        return (← primOp .mult v.prim (.int (← ssize a[0]!))).getD .notImpl
+        return (← primOp .mult v.prim (.int (← asSsize a[0]!))).getD .notImpl
   -- range
   setFlags rangeT (final := true)
   setFlags sliceT (final := true)
@@ -231,7 +231,7 @@ def initDicts : BaseIO Unit := do
     let it ← getIter a[0]!
     repeat do
       let some k ← next? it | break
-      setitem o k v
+      if let .dict r := o then dictSetR r k v else setitem o k v
     return o
   regS dictT "get" "key, default=None, /" fun d a => return (← dictGet? (← rdDict (← dref d)) a[0]!).getD (dUnb a[1]! .none)
   regS dictT "setdefault" "key, default=None, /" fun d a => do
@@ -348,7 +348,7 @@ def initSets : BaseIO Unit := do
     regS t "__reduce__" "" fun v _ => do
       let st ← if v matches .obj .. then getState v false else pure .none
       return .tuple #[← typeOfM v, .tuple #[← mkList (← rdSet (← sref v)).elems], st]
-    regS t "__sizeof__" "" fun v _ => do let n := (← rdSet (← sref v)).tab.size; return .int (200 + if n ≤ 8 then 0 else 16 * n : Nat)
+    regS t "__sizeof__" "" fun v _ => do let n := (← rdSet (← sref v)).tab.size; return .int ((← sizesOf (typeOf v)).1 + if n ≤ 8 then 0 else 16 * n : Nat)
     for op in [BinOp.bitOr, .bitAnd, .sub, .bitXor] do
       let (n, rn, _, _) := opNames op
       let ok (v : Value) := v.prim matches .set _ | .fset _
@@ -356,14 +356,13 @@ def initSets : BaseIO Unit := do
       regS t rn "value, /" fun v a => do if ok a[0]! then return (← (← binHook.get) op a[0]!.prim v.prim).getD .notImpl else return .notImpl
   regS setT "add" "object, /" fun v a => do
     let h ← hashV a[0]!
-    let r ← setRef v
-    let (found, i) ← (← r.get).locate h a[0]! eqv
-    if !found then r.modify (·.insertAt i h a[0]!)
+    setPut (← setRef v) h a[0]!
     return .none
   let del (v x : Value) : M Bool := do
     let r ← setRef v
     let (found, i) ← setFind (← r.get) x
-    if found then r.modify (·.eraseAt i)
+    -- the comparison may have changed the set
+    if found then r.modify fun s => if s.tab[i]?.any (fun e => !(e.k matches .unbound | .dummy)) then s.eraseAt i else s
     return found
   regS setT "discard" "object, /" fun v a => do discard <| del v a[0]!; return .none
   regS setT "remove" "object, /" fun v a => do if ← del v a[0]! then return .none else keyError a[0]!
@@ -385,15 +384,12 @@ def initSets : BaseIO Unit := do
     for x in a.extract 1 a.size do
       match ← hashed? x with
       | some es => for e in es do
-          let (found, i) ← (← r.get).locate e.h e.k eqv
-          if !found then r.modify (·.insertAt i e.h e.k)
+          setPut r e.h e.k
       | none =>
         let it ← getIter x
         repeat do
           let some y ← next? it | break
-          let h ← hashV y
-          let (found, i) ← (← r.get).locate h y eqv
-          if !found then r.modify (·.insertAt i h y)
+          setPut r (← hashV y) y
     return .none
   inplace "intersection_update" fun s x => do
     let mut s := s
@@ -501,6 +497,13 @@ def initText : BaseIO Unit := do
     | none => typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
   regS strT "__mod__" "value, /" fun v a => return .str (← percent (← selfS #[v.prim]) a[0]! false)
   regS strT "__rmod__" "value, /" fun v a => do match a[0]!.prim with | .str s => return .str (← percent s v false) | _ => return .notImpl
+  regS bytearrayT "__mod__" "value, /" fun v a => return .bytearray (← mkU (unLatin1 (← percent (latin1 (← selfB #[v.prim])) a[0]! true)))
+  regS bytearrayT "__rmod__" "value, /" fun v a => do match a[0]!.prim with
+    | .bytearray _ => return .bytearray (← mkU (unLatin1 (← percent (latin1 (← selfB #[a[0]!.prim])) v true)))
+    | _ => return .notImpl
+  regS bytesT "__rmod__" "value, /" fun v a => do match a[0]!.prim with
+    | .bytes b => return .bytes (unLatin1 (← percent (latin1 b) v true))
+    | _ => return .notImpl
   regS bytesT "__mod__" "value, /" fun v a => return .bytes (unLatin1 (← percent (latin1 (← selfB #[v.prim])) a[0]! true))
   let baReduce (v : Value) (proto : Int) : M Value := do
     let b ← selfB #[v.prim]
@@ -519,7 +522,7 @@ def initText : BaseIO Unit := do
     let m := s.foldl (fun m c => max m c.toNat) 0
     return .int (if m < 128 then 41 + s.length else if m < 256 then 57 + s.length else if m < 65536 then 58 + 2 * s.length else 60 + 4 * s.length : Nat)
   regS bytesT "__sizeof__" "" fun v _ => do return .int (33 + (← selfB #[v.prim]).size : Nat)
-  regS bytearrayT "__sizeof__" "" fun v _ => do let n := (← selfB #[v.prim]).size; return .int (56 + if n == 0 then 0 else n + 1 : Nat)
+  regS bytearrayT "__sizeof__" "" fun v _ => do let n := (← selfB #[v.prim]).size; return .int ((← sizesOf (typeOf v)).1 + if n == 0 then 0 else n + 1 : Nat)
 
 /-- Built-in functions with keyword arguments checked as in CPython. -/
 def initFns : BaseIO Unit := do

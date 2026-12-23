@@ -20,7 +20,14 @@ def fromU64 (n : USize) : BaseIO USize := newInt n.toNat
 @[export PyLong_FromUnsignedLong] def longFromUlong (n : USize) : BaseIO USize := fromU64 n
 @[export PyLong_FromUnsignedLongLong] def longFromUlonglong (n : USize) : BaseIO USize := fromU64 n
 @[export PyLong_FromSize_t] def longFromSize (n : USize) : BaseIO USize := fromU64 n
-@[export PyLong_FromVoidPtr] def longFromPtr (n : USize) : BaseIO USize := fromU64 n
+/-- Mirrors whose address was given as a number. -/
+initialize told : Cell (Std.HashSet USize) ← mkCell {}
+/-- The number may be made an object again later (`PyLong_AsVoidPtr`), as long as the object lives: its mirror stays. -/
+@[export PyLong_FromVoidPtr] def longFromPtr (n : USize) : BaseIO USize := do
+  if n != 0 then if (← table 0 3 0 n) != 0 then if !(← told.get).contains n then
+    incRef n
+    told.modify (·.insert n)
+  fromU64 n
 @[export PyLong_FromDouble] def longFromDouble (f : Float) : BaseIO USize := obj do call intT #[.float f]
 /-- `end_` receives where reading stopped, for texts in the memory of C. -/
 @[export PyLong_FromString] def longFromString (s end_ : USize) (base : UInt32) : BaseIO USize := obj do

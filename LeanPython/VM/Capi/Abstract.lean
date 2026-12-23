@@ -33,8 +33,18 @@ def has (v : Value) (n : Nm) : M Bool := return (← special v n).isSome
   let t ← tyOf o
   incRef t
   return t
-@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else reprObj (← fromC o)
-@[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else strObj (← fromC o)
+/-- Calls from C to the interpreter in progress; CPython allows `C_RECURSION_LIMIT` of them. -/
+initialize depth : Cell Nat ← mkCell 0
+def deeper {α : Type} (act : M α) (doing : String := "calling a Python object") : M α := do
+  let n ← depth.get
+  if n ≥ 10000 then raise "RecursionError" s!"maximum recursion depth exceeded while {doing}"
+  depth.set (n + 1)
+  let r ← act.toBaseIO
+  depth.set n
+  match r with | .ok r => return r | .error e => throw e
+
+@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (reprObj (← fromC o)) "getting the repr of an object"
+@[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) "getting the str of an object"
 @[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else
   let r ← reprObj (← fromC o)
   let .str s := r.prim | return r
@@ -96,7 +106,7 @@ def isAttrErr (e : Value) : BaseIO Bool := isExc e "AttributeError"
 @[export PyObject_GetAttr] def getAttrC (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (← attrName n)
 @[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (.of (← textAt n))
 @[export PyObject_HasAttr] def hasAttrC (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (← attrName n)).isSome
-@[export PyObject_HasAttrString] def hasAttrS (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (.of (← cstr n))).isSome
+@[export PyObject_HasAttrString] def hasAttrS (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (.of (← textAt n))).isSome
 def setAttrV (o v : USize) (n : Nm) : M Unit := do if v == 0 then delattr (← fromC o) n else setattr (← fromC o) n (← fromC v)
 @[export PyObject_SetAttr] def setAttrC (o n v : USize) : BaseIO USize := int0 do setAttrV o v (← attrName n)
 @[export PyObject_SetAttrString] def setAttrS (o n v : USize) : BaseIO USize := int0 do setAttrV o v (.of (← textAt n))
@@ -131,7 +141,7 @@ def sizeC (o : USize) : BaseIO USize := do
 @[export PyObject_GetItem] def getItemC (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (← fromC k)
 @[export PyObject_SetItem] def setItemC (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (← fromC k) (← fromC v)
 @[export PyObject_DelItem] def delItemC (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (← fromC k)
-@[export PyObject_DelItemString] def delItemS (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (.str (← cstr k))
+@[export PyObject_DelItemString] def delItemS (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (.str (← textAt k))
 @[export PyObject_GetIter] def getIterC (o : USize) : BaseIO USize := obj do getIter (← fromC o)
 @[export PyObject_GetAIter] def getAIterC (o : USize) : BaseIO USize := obj do bltn "aiter" #[← fromC o]
 @[export PyObject_Format] def objectFormat (o spec : USize) : BaseIO USize := obj do
@@ -236,7 +246,12 @@ def isSeqish (v : Value) : M Bool := do
   match v.prim with
   | .str _ | .bytes _ | .bytearray _ | .tuple _ | .list _ | .range .. | .mview _ => return true
   | .dict _ | .set _ | .fset _ | .mproxy _ => return false
-  | _ => has v "__getitem__"
+  | _ =>
+    let p ← nativeOf v
+    if p == 0 then return ← has v "__getitem__"
+    -- `sq_item` of the type
+    let s ← peek ((← tyOf p) + Off.ty.tp_as_sequence)
+    if s == 0 then return false else return (← peek (s + 24)) != 0
 def needSeq (v : Value) (what : String) : M Unit := do
   if ← isSeqish v then return
   -- a class written in Python on top of dict has the slot when it has the method
@@ -303,8 +318,10 @@ def span (i j : USize) : Value := .slice (sz i) (sz j) .none
   let it ← try getIter v catch e => if ← isExc e "TypeError" then typeError (← cstr msg) else throw e
   mkList (← toArr it)
 @[export PySequence_Contains] def sContains (o x : USize) : BaseIO USize := bool0 do
-  if x == 0 then if let .list r := (← fromC o).prim then if (← rdList r).isEmpty then return false
-  contains (← fromC o) (← fromC x)
+  let v ← fromC o
+  -- nothing is compared
+  if x == 0 then if (match v.prim with | .tuple a => a.isEmpty | .list _ => true | _ => false) then if (← pyLen v) == 0 then return false
+  contains v (← fromC x)
 @[export PySequence_In] def sIn (o x : USize) : BaseIO USize := bool0 do contains (← fromC o) (← fromC x)
 @[export PySequence_Count] def sCount (o x : USize) : BaseIO USize := size0 do
   let x ← fromC x
@@ -335,7 +352,7 @@ def mapSize (o : USize) : BaseIO USize := size0 do
 @[export PyMapping_GetItemString] def mGetS (o k : USize) : BaseIO USize := obj do getitem (← fromC o) (.str (← textAt k))
 @[export PyMapping_SetItemString] def mSetS (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (.str (← textAt k)) (← fromC v)
 @[export PyMapping_HasKey] def mHas (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (← fromC k); return true
-@[export PyMapping_HasKeyString] def mHasS (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (.str (← cstr k)); return true
+@[export PyMapping_HasKeyString] def mHasS (o k : USize) : BaseIO USize := test do discard <| getitem (← fromC o) (.str (← textAt k)); return true
 def listed (o : USize) (n : Nm) : BaseIO USize := obj do
   let v ← fromC o
   let r ← callMeth v n #[]
@@ -400,16 +417,6 @@ def kwTuple (names args : USize) : M Kw := do
   let vs ← argsAt args ns.usize
   ns.zip vs |>.mapM fun (k, v) => return (← kwName k, v)
 
-/-- Calls from C to the interpreter in progress; CPython allows `C_RECURSION_LIMIT` of them. -/
-initialize depth : Cell Nat ← mkCell 0
-def deeper (act : M Value) : M Value := do
-  let n ← depth.get
-  if n ≥ 10000 then raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
-  depth.set (n + 1)
-  let r ← act.toBaseIO
-  depth.set n
-  match r with | .ok r => return r | .error e => throw e
-
 @[export PyObject_Vectorcall] def vectorcall (f args nargsf names : USize) : BaseIO USize := do
   let g ← vectorOf f
   if g != 0 then return ← callRaw g f args nargsf names
@@ -441,7 +448,9 @@ def deeper (act : M Value) : M Value := do
   obj do call (← fromC f) #[← fromC x]
 def callTuple (f args kw : USize) : BaseIO USize := obj do
   if args == 0 then return ← callKw (← fromC f) #[] (← kwDict kw)
-  let .tuple a := (← fromC args).prim | typeError "argument list must be a tuple"
+  if (← flagsOf (← tyOf args)) &&& fTuple == 0 then typeError "argument list must be a tuple"
+  -- from the block: the caller may have put another item in a tuple that is already known here
+  let a ← items (args + Off.tuple.ob_item) (← peek (args + Off.var.ob_size))
   let (f, k) := (← fromC f, ← kwDict kw)
   deeper (callKw f a k)
 @[export PyObject_Call] def objectCall (f args kw : USize) : BaseIO USize := callTuple f args kw

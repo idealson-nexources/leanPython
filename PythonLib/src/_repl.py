@@ -11,7 +11,11 @@ def _read(prompt):
     sys.stdout.flush()
     sys.stderr.write(str(prompt))
     sys.stderr.flush()
-    return sys.stdin.readline()
+    try:
+        return sys.stdin.readline()
+    except OSError:
+        # as the tokenizer, for which it is the end of the file
+        return ""
 
 
 def _show():

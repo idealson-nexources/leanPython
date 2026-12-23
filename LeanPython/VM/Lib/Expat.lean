@@ -364,6 +364,9 @@ def convert (c : C) : BaseIO Unit := c.modify fun p =>
 -- Calls to the handlers
 -- ============================================================
 
+/-- Lines of `pyexpat.c` where the handlers are called, which tracebacks show. -/
+def handlerLines : Array Nat := #[492, 546, 552, 357, 564, 702, 709, 714, 718, 722, 726, 730, 734, 739, 752, 762, 764, 581, 590, 658, 683, 691]
+
 def callH (c : C) (i : Nat) (args : Array Value) : M Value := do
   let h := (← c.get).hs[i]!
   c.modify ({ · with inCb := true })
@@ -373,6 +376,7 @@ def callH (c : C) (i : Nat) (args : Array Value) : M Value := do
     return r
   catch e =>
     c.modify fun p => { p with inCb := false, hs := Array.replicate 22 .none, dflt := none, finished := true, err := code "ABORTED", proc := .error }
+    try (← addTrace.get) e (if i == 12 then "DefaultHandlerExpand" else (handlerNames[i]!.dropEnd 7).toString) "./Modules/pyexpat.c" handlerLines[i]! catch _ => pure ()
     throw e
 
 def flush (c : C) : M Unit := do

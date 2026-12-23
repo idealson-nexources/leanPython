@@ -371,7 +371,7 @@ EXEMODE=	755
 FILEMODE=	644
 
 # configure script arguments
-CONFIG_ARGS=	 '--prefix=/usr/local' '--with-ensurepip=no' 'CC=gcc'
+CONFIG_ARGS=	 '--prefix=/usr/local' '--without-pymalloc' '--with-ensurepip=no' 'CC=gcc'
 
 
 # Subdirectories with code

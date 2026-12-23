@@ -1,4 +1,5 @@
-/- Version tags of types and `PyType_AddWatcher` and its like (`Objects/typeobject.c`); `PyUnstable_Exc_PrepReraiseStar`. -/
+/- Version tags of types and `PyType_AddWatcher` and its like (`Objects/typeobject.c`); `PyUnstable_Exc_PrepReraiseStar`;
+map of generated code for `perf` (`Python/sysmodule.c`). -/
 import LeanPython.VM.Capi.TypeApi
 import LeanPython.VM.Eval
 set_option autoImplicit false
@@ -82,5 +83,27 @@ def watchBits (id : UInt32) (t : USize) (f : UInt8 → UInt8 → UInt8) : M USiz
   for x in xs, i in [0:xs.size] do if !(x.prim matches .exc _ | .none) then typeError s!"item {i} of excs is not an exception"
   if (← rdExc d).tb matches .none | .unbound then raise "ValueError" "orig must be a raised exception"
   return (← finishStar o .none (xs.filter fun x => !(x matches .none))).getD .none
+
+/-- Descriptor of `/tmp/perf-PID.map`, or -1. -/
+initialize perfMap : Cell Int ← mkCell (-1)
+def perfOpen : M USize := do
+  let fd ← Ffi.c "open" #[.b (s!"/tmp/perf-{← Ffi.c "getpid" #[]}.map\x00").toUTF8, .i 0xA0441, .i 0o600]
+  if fd == -1 then return 0xFFFFFFFF
+  perfMap.set fd
+  return 0
+@[export PyUnstable_PerfMapState_Init] def perfMapInit : BaseIO USize := leaf 0xFFFFFFFF perfOpen
+@[export PyUnstable_WritePerfMapEntry] def perfMapWrite (addr : USize) (size : UInt32) (name : USize) : BaseIO USize := leaf 0xFFFFFFFF do
+  if (← perfMap.get) == -1 then
+    let r ← perfOpen
+    if r != 0 then return r
+  let hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
+  let line := s!"{hex addr.toNat} {hex size.toNat} ".toUTF8 ++ (← getBytes name (← strlen name)) ++ "\n".toUTF8
+  discard <| Ffi.c "write" #[.i (← perfMap.get), .b line, .i line.size]
+  return 0
+@[export PyUnstable_PerfMapState_Fini] def perfMapFini : BaseIO Unit := do
+  discard <| leaf 0 do
+    if (← perfMap.get) != -1 then discard <| Ffi.c "close" #[.i (← perfMap.get)]
+    perfMap.set (-1)
+    return 0
 
 end LeanPython.VM.Capi

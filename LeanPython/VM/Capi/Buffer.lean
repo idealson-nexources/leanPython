@@ -439,6 +439,28 @@ def viewAt : USize := 56
   mirrorGet (p + 2)
 @[export PyPickleBuffer_Release] def picklebufferRelease (p : USize) : BaseIO USize := int0 do discard <| callMeth (← fromC p) "release" #[]
 
+-- the buffers of Python 2: their address stays in use after the release
+def oldBuffer (p out len : USize) (flags : UInt32) : M Unit := do
+  if p == 0 || out == 0 || len == 0 then raise "SystemError" "null argument to internal routine"
+  let v ← calloc 80
+  try getBuffer p v flags catch e => cfree v; throw e
+  poke out (← peek (v + buf.buf))
+  poke len (← peek (v + buf.len))
+  bufferRelease v
+  cfree v
+@[export PyObject_AsCharBuffer] def asCharBuffer (p out len : USize) : BaseIO USize := int0 (oldBuffer p out len 0)
+@[export PyObject_AsReadBuffer] def asReadBuffer (p out len : USize) : BaseIO USize := int0 (oldBuffer p out len 0)
+@[export PyObject_AsWriteBuffer] def asWriteBuffer (p out len : USize) : BaseIO USize := int0 do
+  try oldBuffer p out len 1 catch e =>
+    if p == 0 || out == 0 || len == 0 then throw e
+    typeError "expected a writable bytes-like object"
+@[export PyObject_CheckReadBuffer] def checkReadBuffer (p : USize) : BaseIO USize := do
+  let v ← calloc 80
+  let r ← (getBuffer p v 0).toBaseIO
+  if r matches .ok _ then bufferRelease v
+  cfree v
+  return if r matches .ok _ then 1 else 0
+
 initialize
   let old ← moreFill.get
   moreFill.set fun v pay p => do

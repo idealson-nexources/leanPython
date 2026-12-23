@@ -89,7 +89,7 @@ partial def feed (c : Cell DS) (data : ByteArray) (max : Option Nat) (what : Str
   return out
 
 def wantPositive (v : Value) : M (Option Nat) := do
-  let n ← optInt v 0
+  let n ← match v with | .unbound | .none => pure 0 | v => ssize v
   if n < 0 then valueError "max_length must be non-negative"
   return if n == 0 then none else some n.toNat
 
@@ -135,7 +135,7 @@ initialize do
     c.modify fun d => { d with s := { d.s with buf := if d.tail.isEmpty then d.s.buf else d.s.buf.extract 0 (d.s.buf.size - d.tail.size) }, tail := ByteArray.empty }
     return .bytes (← feed c b m "while decompressing data")
   regS dT "flush" "length=16384, /" fun v a => do
-    if (← optInt a[0]! 16384) ≤ 0 then valueError "length must be greater than zero"
+    if (← ssize (dUnb a[0]! (.int 16384))) ≤ 0 then valueError "length must be greater than zero"
     let c ← ds v
     let out ← feed c ByteArray.empty none "while decompressing data"
     c.modify fun d => { d with ended := d.ended || d.eof }

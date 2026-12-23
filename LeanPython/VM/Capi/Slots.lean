@@ -346,7 +346,9 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
   | "tp_getattro" => some fun a n _ _ _ => obj do
     let (self, .str s) := (← fromC a, (← fromC n).prim) | typeError "attribute name must be string"
     match own with
-    | some _ => must self "__getattribute__" #[.str s]
+    | some _ => match ← find self "__getattribute__" with
+      | some f => callFound f self #[.str s]
+      | none => getattr self s
     | none => getattr self s
   | "tp_setattro" => some fun a n v _ _ => int0 do
     let (self, name) := (← fromC a, ← fromC n)

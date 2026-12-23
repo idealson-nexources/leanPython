@@ -27,7 +27,7 @@ private opaque call8 (f a b c d e g h i : USize) : BaseIO USize
 /-- State shared with the signal handler: operation 7 makes the thread interrupted by a signal block all others but the two of the C library, given its
 context (the mask is at another place on x86-64), 6 counts those done; 8 takes the error of the last failed write to the
 wake-up descriptor; operation 5 makes the calling thread the one whose blocking calls signals interrupt; operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
-attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it. -/
+attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it, 10 tells whether any is set. -/
 @[extern c inline "({ enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40 }; static volatile uint32_t marks[65], masked; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
   extern long write(int, const void*, unsigned long); extern int* __errno_location(void); \
   extern unsigned long pthread_self(void); extern int pthread_kill(unsigned long, int); static volatile unsigned long target; static volatile int known; \
@@ -41,6 +41,7 @@ attention flag, 3 takes the pending mark of a signal, 4 sets it without waking a
   case 1: r = (uint32_t)wake; wake = (int)v; break; \
   case 2: flag = (uint8_t*)v; break; \
   case 3: r = __atomic_exchange_n(&marks[v & 63], 0, __ATOMIC_SEQ_CST); break; case 9: r = marks[v & 63]; break; \
+  case 10: for (int i = 0; i < 64; i++) r |= marks[i]; break; \
   case 4: marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
   } r; })"]
 private opaque sigOp (op : UInt32) (v : USize) : UInt32

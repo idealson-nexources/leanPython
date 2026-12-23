@@ -317,13 +317,18 @@ def initProtocols : BaseIO Unit := do
   let numeric := [intT, floatT, complexT]
   for t in containers ++ numeric ++ [sliceT, noneT] do
     for (n, op) in cmpOps do
-      regN t n 1 1 fun a => return ((← primCmp op a[0]! a[1]!.prim).map Value.bool).getD .notImpl
+      regN t n 1 1 fun a => do
+        match a[0]!.prim, a[1]!.prim with
+        -- answered by the other operand
+        | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex ..
+        | .bytes _, .bytearray _ | .bytes _, .mview _ | .set _, .dview .. | .fset _, .dview .. => return .notImpl
+        | _, y => return ((← primCmp op a[0]! y).map Value.bool).getD .notImpl
     regN t "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
     if [setT, fsetT].any (isCls t ·) then
       reg t "__repr__" fun a _ => do
         if isCls (typeOf a[0]!) t then return .str (← reprV a[0]!)
         -- subclasses show their name
-        let n ← shortName a[0]!
+        let n ← typeName a[0]!
         return .str (← withReprGuard a[0]! s!"{n}(...)" do
           let es ← (← toArr a[0]!.prim).mapM reprV
           return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
