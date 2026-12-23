@@ -223,7 +223,8 @@ def intern (s : String) : BaseIO USize := do
   | .error _ => return
 @[export PyLean_PyUnicode_FromId] def fromId (id : USize) : BaseIO USize := do
   let p ← internFrom (← peek id)
-  if p != 0 then decRef p
+  -- it lives as long as the program
+  if p != 0 then poke p immortal
   return p
 @[export PyUnicode_AsUTF8AndSize] def asUtf8Size (o size : USize) : BaseIO USize := leaf 0 do
   let (p, n) ← asUtf8 o

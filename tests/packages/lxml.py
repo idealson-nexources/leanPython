@@ -7,8 +7,11 @@ assert root.xpath("sum(//b/@x)") == 3.0
 assert root.xpath("//b[@x=$v]/text()", v="2") == ["two", "tail"]
 assert etree.tostring(root[0]) == b'<b x="1">one</b>'
 e = etree.SubElement(root, "{http://n}d", nsmap={"n": "http://n"}, k="é")
+assert e.get("k") == "é"
+# how libxml2 writes "é" in an attribute depends on its version
+e.set("k", "v")
 e.text = "日本"
-assert etree.tostring(e, encoding="unicode") == '<n:d xmlns:n="http://n" k="é">日本</n:d>'
+assert etree.tostring(e, encoding="unicode") == '<n:d xmlns:n="http://n" k="v">日本</n:d>'
 root.remove(e)
 
 xslt = etree.XSLT(etree.XML("""

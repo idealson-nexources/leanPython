@@ -101,10 +101,30 @@ private def optName (p : USize) : BaseIO Value := if p == 0 then pure .none else
 @[export PyImport_GetMagicNumber] def importMagic : BaseIO USize := return 0x0A0D0DCB
 initialize magicTag : USize ← cdup "leanpython-312-2"
 @[export PyImport_GetMagicTag] def importMagicTag : BaseIO USize := return magicTag
+/-- Module of the table that `PyImport_FrozenModules` points to: its code, and is it a package? -/
+def frozenOf (name : String) : BaseIO (Option (ByteArray × Bool)) := do
+  -- { const char *name; const unsigned char *code; int size; int is_package; PyObject *(*get_code)(void) }
+  let mut p ← peek (← symAddr "PyImport_FrozenModules")
+  if p == 0 then return none
+  repeat
+    let q ← peek p
+    if q == 0 then return none
+    let code ← peek (p + 8)
+    if code != 0 && (← cstr q) == name then
+      return some (← Ffi.memRead code (← Ffi.peek32 (p + 16)).toNat, (← Ffi.peek32 (p + 20)) != 0)
+    p := p + 32
+  return none
 @[export PyImport_ImportFrozenModuleObject] def importFrozen (name : USize) : BaseIO USize := api (0 - 1) do
   if name == 0 then return 0
   let n ← fromC name
-  if !(n.prim matches .str _) then return 0
+  let .str s := n.prim | return 0
+  if let some (code, isPkg) ← frozenOf s then
+    let c ← callMeth (← importModule "marshal") "loads" #[.bytes code]
+    if !(← isInstance c (← getattr (← importModule "types") "CodeType")) then typeError s!"frozen object {← reprV n} is not a code object"
+    let m ← addModule n
+    if isPkg then setattr m "__path__" (← mkList #[])
+    discard <| call (← getattr (.module builtinsD) "exec") #[c, ← getattr m "__dict__"]
+    return 1
   let r ← callMeth (← importModule "_imp") "init_frozen" #[n]
   return if r matches .none then 0 else 1
 @[export PyImport_ImportFrozenModule] def importFrozenName (name : USize) : BaseIO USize := do

@@ -71,6 +71,11 @@ initialize
           n := n + 1
           f := g.back
         return .int n,
+    ← fnS "_testinternalcapi" "get_interp_settings" "interpid=-1, /" fun a => do
+        let id ← if a[0]! matches .unbound then pure (-1) else index a[0]!
+        if id > 0 then raise "NotImplementedError" s!"{id}"
+        -- memory shared, fork, exec, threads, daemon threads
+        return .dict (← mkU (Dict.ofStrs [("feature_flags", .int 0x18C20), ("own_gil", .bool true)])),
     -- what is known of `PyConfig`
     ← fnS "_testinternalcapi" "get_config" "" fun _ => return .dict (← mkU (Dict.ofStrs [("code_debug_ranges", .int (if ← noRanges then 0 else 1))])),
     ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do

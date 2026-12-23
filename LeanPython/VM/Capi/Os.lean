@@ -67,6 +67,19 @@ def optText (p : USize) : M Value := do if p == 0 then return .none else utf8At 
   call (← getattr (← importModule "io") "open_code") #[← fromC path]
 @[export PyFile_OpenCode] def fileOpenCode (path : USize) : BaseIO USize := obj do
   call (← getattr (← importModule "io") "open_code") #[← utf8At path]
+@[export PyFile_SetOpenCodeHook] def setOpenCodeHook (f data : USize) : BaseIO UInt32 := do
+  let live ← started.get
+  if live then if (← int0 (audit "setopencodehook" #[])) != 0 then return 0xFFFFFFFF
+  if (← openCodeHook.get).isSome then
+    if live then setErr (← mkExc (excT "SystemError") #[.str "failed to change existing open_code hook"])
+    return 0xFFFFFFFF
+  openCodeHook.set <| some fun path => do
+    start
+    let p ← toC path
+    let r ← callC f p data
+    decRef p
+    result r (pure "the open_code hook")
+  return 0
 @[export PyOS_FSPath] def osFsPath (p : USize) : BaseIO USize := obj do
   if p == 0 then typeError "expected str, bytes or os.PathLike object, not NULL"
   call (← getattr (← importModule "os") "fspath") #[← fromC p]

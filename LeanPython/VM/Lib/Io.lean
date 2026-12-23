@@ -7,6 +7,9 @@ set_option autoImplicit false
 namespace LeanPython.VM
 open Ffi
 
+/-- What `PyFile_SetOpenCodeHook` gave. -/
+initialize openCodeHook : Cell (Option (Value → M Value)) ← mkCell none
+
 initialize unsupT : Value ← do
   let c ← mkTypeB "UnsupportedOperation" #[excT "OSError", excT "ValueError"] "io"
   openCls c
@@ -1821,6 +1824,7 @@ def initIoMod : BaseIO Unit := do
       ← f "open" "file, mode=, buffering=, encoding=, errors=, newline=, closefd=, opener=" pyOpen,
       ← f "open_code" "path" fun a => do
         if !(a[0]!.prim matches .str _) then typeError s!"open_code() argument 'path' must be str, not {← typeName a[0]!}"
+        if let some h ← openCodeHook.get then return ← h a[0]!
         pyOpen #[a[0]!, .str "rb", .unbound, .unbound, .unbound, .unbound, .unbound, .unbound],
       ← f "text_encoding" "encoding, stacklevel=, /" fun a => do
         if !(a[0]! matches .none) then return a[0]!

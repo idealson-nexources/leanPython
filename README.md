@@ -104,13 +104,17 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 
 `sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
 
-State of packages with native code, each checked with the program of its name in `tests/packages/`. The C API is recent: this list says what runs, not that every function of the package does.
+Packages with native code, each checked with the program of its name in `tests/packages/`, from PyPI's wheel and compiled from source:
 
-| Package | State |
-| --- | --- |
-| markupsafe, python-ldap | compiled from source and working |
-| Pillow | working from the wheel of PyPI; not yet compiled from source here |
-| cffi, greenlet, psycopg2, lxml, cryptography, gevent, numpy | the module loads or compiles, then the interpreter crashes: do not use them yet |
+| Package | Wheel | From source | Its own tests |
+| --- | --- | --- | --- |
+| markupsafe | works | works | all pass |
+| python-ldap | no wheel on PyPI | works | all pass |
+| Pillow | works | works | not finished |
+| cryptography, psycopg2, lxml, greenlet, gevent, numpy | works | works | not run, or not finished |
+| cffi | works, but the interpreter may crash at the end of the program | same | crashes in some tests |
+
+The C API is recent: programs that do more than these checks may still find a function that is missing or wrong.
 
 `tests/packages.sh` checks all this, and compiles the packages listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
 

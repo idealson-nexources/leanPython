@@ -399,6 +399,24 @@ private def mainWith (args : Array String) : BaseIO UInt32 := do
   leave (← lifted (Cli.mainArgs (args.toList.drop 1)))
 @[export Py_BytesMain] def bytesMain (argc argv : USize) : BaseIO UInt32 := do mainWith (← textsAt (small argc) argv false)
 @[export Py_Main] def wideMain (argc argv : USize) : BaseIO UInt32 := do mainWith (← textsAt (small argc) argv true)
+/-- `Py_FrozenMain`: the program is the module `__main__` of `PyImport_FrozenModules`. -/
+@[export Py_FrozenMain] def frozenMain (argc argv : USize) : BaseIO UInt32 := do
+  let config ← calloc layout.2
+  let st ← calloc 32
+  initPython config
+  setInt config "parse_argv" 0
+  let check : BaseIO Unit := do
+    if (← peek32 st) != 0 then die (← peek st) (← peek (st + 8)) (← peek (st + 16)) (← peek (st + 24))
+  discard <| configSetBytesArgv st config argc argv
+  check
+  discard <| initializeFromConfig st config
+  check
+  configClear config
+  let n := (← importFrozenName (← text "__main__")).toUInt32.toInt32.toInt
+  if n == 0 then fatal "Py_FrozenMain" "the __main__ module is not frozen"
+  if n < 0 then errPrint
+  let bad ← finalizeEx
+  return if bad != 0 then 120 else if n < 0 then 1 else 0
 
 underscored embedNames "_PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized _Py_InitializeMain"
 

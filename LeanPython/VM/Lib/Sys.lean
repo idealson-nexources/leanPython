@@ -418,7 +418,11 @@ def initSys (path : Array String) : M Unit := do
         | .list r | .dict r | .set r | .fset r | .module r | .func r | .cls r | .bytearray r | .gen _ r => some r
         | _ => none
       match u with
-      | some u => return .int ((valueRefs a 0).toNat + ((elemRefs #[u] 0).toNat - 2))
+      | some u =>
+        let n := (elemRefs #[u] 0).toUInt32.toInt32.toInt
+        -- not counted: it lives as long as the program
+        if n ≤ 0 then return .int 0xFFFFFFFF
+        return .int ((valueRefs a 0).toNat + (n - 2))
       | none =>
         if a[0]! matches .bytes _ | .tuple _ then
           let n := contentRefs a 0
