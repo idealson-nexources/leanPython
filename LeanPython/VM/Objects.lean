@@ -379,9 +379,7 @@ def initType : BaseIO Unit := do
     if a.size != 2 && a.size != 4 then typeError "type.__init__() takes 1 or 3 arguments"
     return .none
   reg typeT "__call__" fun a kw => do
-    if isCls a[0]! typeT && a.size == 2 && kw.isEmpty then typeOfM a[1]!
-    else if isCls a[0]! typeT && a.size != 4 then typeError "type() takes 1 or 3 arguments"
-    else instantiate a[0]! (a.extract 1 a.size) kw
+    instantiate a[0]! (a.extract 1 a.size) kw
   regClass typeT "__prepare__" fun _ _ => return .dict (← mkU Dict.empty)
   reg typeT "__instancecheck__" fun a _ => return .bool (← typeInstCheck a[1]! a[0]!)
   reg typeT "__subclasscheck__" fun a _ => do

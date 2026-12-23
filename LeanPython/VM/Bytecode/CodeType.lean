@@ -13,10 +13,15 @@ open Std (HashMap)
 -- Generation
 -- ============================================================
 
-/-- Results for the last modules: source, file, way of compiling. -/
-initialize lastModules : Cell (List (Origin × String × Array (Option Code))) ← mkCell []
+/-- The code of the scopes of a module, and the tuples and frozensets among its constants: equal ones are one object. -/
+structure Module where
+  codes : Array (Option Code)
+  pool : Cell (HashMap K Value)
 
-def moduleCodes (o : Origin) (file : String) : M (Array (Option Code)) := do
+/-- Results for the last modules: source, file, way of compiling. -/
+initialize lastModules : Cell (List (Origin × String × Module)) ← mkCell []
+
+def moduleCodes (o : Origin) (file : String) : M Module := do
   let same (q : Origin) := q.mode == o.mode && q.optimize == o.optimize && q.topAwait == o.topAwait && q.annotations == o.annotations &&
     q.barry == o.barry && q.src == o.src
   if o.tree.isNone then
@@ -34,23 +39,36 @@ def moduleCodes (o : Origin) (file : String) : M (Array (Option Code)) := do
   match ← (Gen.program tree { optimize := o.optimize, interactive := o.mode == 2, topAwait := o.topAwait, annotations := o.annotations }).toBaseIO with
   | .error e => raise "SystemError" e
   | .ok cs =>
-    if o.tree.isNone then lastModules.modify fun l => (o, file, cs) :: l.take 7
-    return cs
+    let m : Module := { codes := cs, pool := ← mkCell {} }
+    if o.tree.isNone then lastModules.modify fun l => (o, file, m) :: l.take 7
+    return m
 
-partial def constant (kids : Array Value) (k : K) : M Value := do
+/-- Code objects would refer to the module that keeps them, and a NaN is equal to no other. -/
+partial def pooled : K → Bool
+  | .code _ => false
+  | .tuple xs | .fset xs => xs.all pooled
+  | k => !Gen.hasNaN k
+
+partial def constant (pool : Cell (HashMap K Value)) (kids : Array Value) (k : K) : M Value := do
+  let share := (k matches .tuple _ | .fset _) && pooled k
+  if share then if let some v := (← pool.get)[k]? then return v
+  let v ← make
+  if share then pool.modify (·.insert k v)
+  return v
+where make : M Value := do
   match k with
   | .none_ => return .none
   | .ellipsis => return .ellipsis
   | .bool b => return .bool b
   | .int n => return .int n
-  | .float b => return .float (Float.ofBits b)
-  | .complex a b => return .complex (Float.ofBits a) (Float.ofBits b)
+  | .float b => return .float (ofRawBits b)
+  | .complex a b => return .complex (ofRawBits a) (ofRawBits b)
   | .str s => return .str s
   | .bytes b => return .bytes b
-  | .tuple ks => return .tuple (← ks.mapM (constant kids)).toArray
+  | .tuple ks => return .tuple (← ks.mapM (constant pool kids)).toArray
   | .fset ks =>
     let mut s := PSet.empty
-    for k in ks do s ← setAdd s (← constant kids k)
+    for k in ks do s ← setAdd s (← constant pool kids k)
     return .fset (← mkU s)
   | .code i =>
     for v in kids do
@@ -58,8 +76,11 @@ partial def constant (kids : Array Value) (k : K) : M Value := do
         if isCode v then if (← (u.ref VM.Code).get).info.ste == i then return v
     raise "NotImplementedError" "a code object of this constant has no counterpart"
 
-/-- Code objects whose bytecode was asked for, by that bytecode. -/
-initialize knownCodes : Cell (HashMap UInt64 (List (Raw × VM.Code))) ← mkCell {}
+/-- Code objects whose bytecode was asked for, by that bytecode: weak references. -/
+initialize knownCodes : Cell (HashMap UInt64 (List U)) ← mkCell {}
+/-- Those that still live. -/
+def liveCodes (l : List U) : BaseIO (List (U × Value)) :=
+  l.filterMapM fun w => do return (← weakGet (← (w.ref WeakData).get)).map (w, ·)
 
 def cached (v : Value) : BaseIO (Option Raw) := do
   let .obj _ a _ := v | return none
@@ -87,18 +108,20 @@ def bareLines (t : ByteArray) : ByteArray := Id.run do
       line := r.line
   return out
 
-partial def fill (cs : Array (Option Code)) (v : Value) : M Raw := do
+partial def fill (m : Module) (v : Value) : M Raw := do
   if let some r ← cached v then return r
   let c ← codeOf v
-  let some (some b) := cs[c.info.ste]? | raise "NotImplementedError" s!"no bytecode for {c.info.qual}"
-  let r : Raw := { code := b.code, lines := if ← noRanges then bareLines b.lines else b.lines, excs := b.excs, consts := ← b.consts.mapM (constant c.info.consts), names := b.names, stack := b.stack, locals := b.locals }
+  let some (some b) := m.codes[c.info.ste]? | raise "NotImplementedError" s!"no bytecode for {c.info.qual}"
+  let consts := match ← constant m.pool c.info.consts (.tuple b.consts.toList) with | .tuple a => a | _ => #[]
+  let r : Raw := { code := b.code, lines := if ← noRanges then bareLines b.lines else b.lines, excs := b.excs, consts, names := b.names, stack := b.stack, locals := b.locals }
   cache v r
-  knownCodes.modify fun m =>
-    let h := hash r.code
-    let l := m.getD h []
-    if l.length ≥ 16 then m else m.insert h ((r, c) :: l)
+  let h := hash r.code
+  let l ← liveCodes ((← knownCodes.get).getD h [])
+  if l.length < 16 then
+    let w ← ownWeak v
+    knownCodes.modify (·.insert h (w :: l.map (·.1)))
   -- a tree would have to be read again for each function
-  if c.info.origin.any (·.tree.isSome) then for k in r.consts do if isCode k then discard <| fill cs k
+  if c.info.origin.any (·.tree.isSome) then for k in r.consts do if isCode k then discard <| fill m k
   return r
 
 def rawOf (v : Value) : M Raw := do
@@ -194,8 +217,9 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
     let c ← codeOf v
     if c.info.line == i.line then if ← sameRaw r (← rawOf v) then found := some c
   if found.isNone then
-    for (q, c) in (← knownCodes.get).getD (hash r.code) [] do
-      if found.isNone && c.info.kind == kindOf i.flags then if c.info.line == i.line then if ← sameRaw r q then found := some c
+    for (_, v) in ← liveCodes ((← knownCodes.get).getD (hash r.code) []) do
+      let c ← codeOf v
+      if found.isNone && c.info.kind == kindOf i.flags then if c.info.line == i.line then if ← sameRaw r (← rawOf v) then found := some c
   let params := (vars.extract 0 nargs).map (·.1)
   match found with
   | some c => if c.info.kind == kindOf i.flags && nargs ≤ c.info.slotNames.size then

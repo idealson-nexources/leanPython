@@ -245,8 +245,8 @@ def unpackItem (c : Char) (b : ByteArray) (o n : Nat) (big : Bool := false) : Op
   | 'b' | 'h' | 'i' | 'l' | 'q' | 'n' => some (.int (readInt b o n big))
   | 'B' | 'H' | 'I' | 'L' | 'Q' | 'N' | 'P' => some (.int (readNat b o n big))
   | 'e' => some (.float (halfToFloat (readNat b o 2 big)))
-  | 'f' => some (.float (Float32.ofBits (readNat b o 4 big).toUInt32).toFloat)
-  | 'd' => some (.float (Float.ofBits (readNat b o 8 big).toUInt64))
+  | 'f' => some (.float (ofRawBits32 (readNat b o 4 big).toUInt32).toFloat)
+  | 'd' => some (.float (ofRawBits (readNat b o 8 big).toUInt64))
   | _ => none
 
 /-- Format character of a view, without the mark for native order. -/

@@ -325,7 +325,7 @@ partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
     let v ← mload r (lvl + 1)
     if v matches .dummy then typeError s!"NULL object in marshal data for {what}"
     return v
-  let flt : M Float := do return Float.ofBits (Ffi.u64 (← need 8) 0).toUInt64
+  let flt : M Float := do return ofRawBits (Ffi.u64 (← need 8) 0).toUInt64
   let fstr : M Float := do
     let b ← need (← byte)
     match ← call floatT #[.str (String.fromUTF8? b |>.getD "")] with | .float f => return f | _ => return 0

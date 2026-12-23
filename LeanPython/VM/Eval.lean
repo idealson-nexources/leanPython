@@ -3186,6 +3186,9 @@ end
 /-- Call a class: `__new__` then `__init__`. -/
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   if args.size == 1 && kw.isEmpty then if let some r := convQuick c args[0]! then return r
+  if isCls c typeT && args.size != 3 then
+    if args.size == 1 && kw.isEmpty then return ← typeOfM args[0]!
+    typeError "type() takes 1 or 3 arguments"
   let some nw ← lookupMro c "__new__" | typeError s!"cannot create '{← qualName c}' instances"
   let plain ← isObjectFn nw "__new__"
   if plain then if let .cls r := c then if (← rdCls r).hasDel then
@@ -3291,13 +3294,13 @@ def closeOwned (v : Value) : M Unit := do
 initialize decodeHook : Cell (ByteArray → String → Bool → M String) ← mkCell fun b _ _ => pure (String.fromUTF8! b)
 
 /-- Raise the `SyntaxError` described by `e`. -/
-def Syn.raiseAt {α : Type} (msg : String) (pos : Nat × Int × Nat × Int) (text : Value) (file : String) (cls : String := "SyntaxError") (bare : Bool := false) : M α := do
+def Syn.raiseAt {α : Type} (msg : String) (pos : Nat × Int × Nat × Int) (text : Value) (file : String) (cls : String := "SyntaxError") (bare : Bool := false) (zero : Bool := false) : M α := do
   let (l, c, el, ec) := pos
   -- the end is looked for in the text of the first line, even when it is on another one
   let ec := match text with
     | .str t => if el > l && ec > 0 then min ec (((t.toList.takeWhile (· != '\n')).length : Int) + 1) else ec
     | _ => ec
-  let args := if l == 0 || bare then #[.str msg] else #[.str msg, .tuple #[.str file, .int l, .int c, text, .int el, .int ec]]
+  let args := if (l == 0 && !zero) || bare then #[.str msg] else #[.str msg, .tuple #[.str file, .int l, .int c, text, .int el, .int ec]]
   throw (← mkExcF (excT cls) args (Dict.ofStrs [("msg", .str msg), ("filename", .str file), ("lineno", .int l), ("offset", .int c), ("text", text)
                                                 , ("end_lineno", .int el), ("end_offset", .int ec)]))
 
@@ -3351,7 +3354,7 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       if l.trimAscii.toString.isEmpty && !l.isEmpty && !src.endsWith "\n" then
         Syn.raiseAt "unexpected indent" (ls.length, (l.length : Int), ls.length, -1) (.str l) file "IndentationError"
       let n := if src.isEmpty then 0 else ls.length
-      Syn.raiseAt "invalid syntax" (n, 0, n, 0) (.str (if src.endsWith "\n" then l ++ "\n" else l)) file
+      Syn.raiseAt "invalid syntax" (n, 0, n, 0) (.str (if src.endsWith "\n" then l ++ "\n" else l)) file (zero := true)
   let warnAll : M Unit := do for w in warns do warnSyn w.msg w.p src file
   let fail {α : Type} (start : String) : M α := do
     let e := Syn.Gram.explain (← Syn.Gram.rules) toks start incomplete

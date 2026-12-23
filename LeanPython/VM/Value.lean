@@ -284,6 +284,10 @@ def hashModulus : Nat := 2305843009213693951
 @[extern c inline "({ union { double d; uint64_t u; } x_; x_.d = #1; x_.u; })"] opaque rawBits (f : Float) : UInt64
 @[extern c inline "({ union { float d; uint32_t u; } x_; x_.d = #1; x_.u; })"] opaque rawBits32 (f : Float32) : UInt32
 
+/-- The float with these bits, those of a NaN included (`Float.ofBits` makes all NaNs the same). -/
+@[extern c inline "({ union { double d; uint64_t u; } x_; x_.u = #1; x_.d; })"] opaque ofRawBits (b : UInt64) : Float
+@[extern c inline "({ union { float d; uint32_t u; } x_; x_.u = #1; x_.d; })"] opaque ofRawBits32 (b : UInt32) : Float32
+
 def intToU64 (n : Int) : UInt64 := n.toInt64.toUInt64
 
 -- size of an `mpz_t`: after the 8 bytes of the header and its `int` of allocation

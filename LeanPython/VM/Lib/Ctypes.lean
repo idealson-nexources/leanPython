@@ -342,7 +342,8 @@ def objAt (p : USize) (own : Bool := false) : M Value := do
       handed.modify (·.erase id)
       return v
   if let some v := (← objs.get)[id]? then return v
-  if ← isCObj p then if let some l := ← link? then
+  -- the `id()` of a text or a number is not an address: is there any memory?
+  if (← ci "msync" #[.p (p &&& ~~~4095), .i 1, .i 1]) == 0 then if ← isCObj p then if let some l := ← link? then
     let v ← l.val p
     if own then l.dec p
     return v
@@ -386,8 +387,8 @@ def getV (a : Acc) (p : USize) (size : Nat := 0) (own : Bool := false) : M Value
   | '?' => return .bool ((← peek8 p) != 0)
   | 'v' => return .bool ((← peek16 p) != 0)
   | 'c' => return .bytes (ByteArray.empty.push (← peek8 p))
-  | 'd' => if a.sw then return .float (Float.ofBits (← readN p 8 true).toUInt64) else return .float (← peekD p)
-  | 'f' => if a.sw then return .float (Float32.ofBits (← readN p 4 true).toUInt32).toFloat else return .float (← peekF p)
+  | 'd' => if a.sw then return .float (ofRawBits (← readN p 8 true).toUInt64) else return .float (← peekD p)
+  | 'f' => if a.sw then return .float (ofRawBits32 (← readN p 4 true).toUInt32).toFloat else return .float (← peekF p)
   | 'g' => return .float (← peekG p)
   | 'u' => return .str (← wideAt p 1)
   | 'P' => let q ← peek p; return if q == 0 then .none else .int q.toNat

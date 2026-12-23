@@ -116,14 +116,15 @@ initialize
         | .error e => raise "SystemError" e
         | .ok u =>
           let mut consts := Dict.empty
+          let pool ← mkCell {}
           let mut n := 0
           for k in u.consts do
             let v ← match k with
               | .code _ => raise "NotImplementedError" "code objects that are not optimized"
               | .bool b => pure (.tuple #[boolT, .bool b])
               | .bytes b => pure (.tuple #[bytesT, .bytes b])
-              | .none_ | .ellipsis | .int _ | .str _ => constant #[] k
-              | k => do let v ← constant #[] k; pure (.tuple #[typeOf v, v])
+              | .none_ | .ellipsis | .int _ | .str _ => constant pool #[] k
+              | k => do let v ← constant pool #[] k; pure (.tuple #[typeOf v, v])
             consts ← dictSet consts v (.int n)
             n := n + 1
           let is_ := u.ins.map fun x => showInstr x.op (if hasTarget x.op then u.labels[x.arg]!.toNat else x.arg) x.loc
@@ -151,7 +152,7 @@ initialize
         match go.run {} with
         | .error e _ => valueError e
         | .ok (ks, out) _ =>
-          (cr.ref (Array Value)).set (← ks.mapM (constant #[]))
+          (cr.ref (Array Value)).set (← ks.mapM (constant (← mkCell {}) #[]))
           mkList out,
     ← fnS "_testinternalcapi" "assemble_code_object" "filename, instructions, metadata" fun a => do
         let (is_, labels) ← readInstrs a[1]!
@@ -172,7 +173,7 @@ initialize
         match assemble m is_ labels true with
         | .error e => valueError e
         | .ok c =>
-          let r : Raw := { code := c.code, lines := c.lines, excs := c.excs, consts := ← c.consts.mapM (constant #[]), names := c.names, stack := c.stack, locals := c.locals }
+          let r : Raw := { code := c.code, lines := c.lines, excs := c.excs, consts := ← c.consts.mapM (constant (← mkCell {}) #[]), names := c.names, stack := c.stack, locals := c.locals }
           build { name := c.name, qual := c.qual, file := ← str a[0]!, line := c.first, npos := c.argc, nposonly := c.posonly, nkw := c.kwonly, flags := c.flags } r none]
 
 end LeanPython.VM.Bytecode

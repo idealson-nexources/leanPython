@@ -397,8 +397,8 @@ def constant (r : R) : M Value := do
   | 1 => return .bool (← getBool r)
   | 2 => return .int (← getNat r)
   | 3 => return .int (-(← getNat r : Int))
-  | 4 => return .float (Float.ofBits (← getNat r).toUInt64)
-  | 5 => return .complex (Float.ofBits (← getNat r).toUInt64) (Float.ofBits (← getNat r).toUInt64)
+  | 4 => return .float (ofRawBits (← getNat r).toUInt64)
+  | 5 => return .complex (ofRawBits (← getNat r).toUInt64) (ofRawBits (← getNat r).toUInt64)
   | 6 => return .str (← getStr r)
   | 7 =>
     let n ← getNat r

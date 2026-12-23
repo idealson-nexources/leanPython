@@ -530,6 +530,7 @@ partial def saveGlobal (j : Job) (v name : Value) : M Unit := do
   if j.proto ≥ 2 then
     if let some c ← look e.extReg (.tuple #[mname, gname]) then
       let c ← index c
+      if c < -(2 ^ 63) || c ≥ 2 ^ 63 then raise "OverflowError" "Python int too large to convert to C long"
       if c ≤ 0 || c > 0x7FFFFFFF then raise "RuntimeError" s!"extension code {c} is out of range"
       let c := c.toNat
       return ← emit p (if c ≤ 0xFF then ⟨#[0x82, c.toUInt8]⟩ else if c ≤ 0xFFFF then ⟨#[0x83]⟩ ++ le c 2 else ⟨#[0x84]⟩ ++ le c 4)
@@ -1036,7 +1037,7 @@ def load (u : Up) (self : Value) : M Value := do
         if f.isInf && s.any Char.isDigit then raise "OverflowError" s!"value too large to convert to float: '{s}\n'"
         push u (.float f)
       | none => valueError "could not convert string to float"
-    | 0x47 => push u (.float (Float.ofBits (readNat (← bytes u 8) 0 8 true).toUInt64))
+    | 0x47 => push u (.float (ofRawBits (readNat (← bytes u 8) 0 8 true).toUInt64))
     | 0x43 => binbytes 1
     | 0x42 => binbytes 4
     | 0x8E => binbytes 8
