@@ -9,6 +9,7 @@ import LeanPython.VM.Lib.Decimal
 import LeanPython.VM.Lib.Pickle
 import LeanPython.VM.Lib.Socket
 import LeanPython.VM.Monitor
+import LeanPython.VM.Lib.InitConfig
 /-!
 What each interpreter has of its own among the global cells. One interpreter runs at a time: its values stand in the cells,
 those of the others are kept (`enterInterp`, `Capi/State.lean`). `interp_cells.txt` says why the other cells are common to all;
@@ -28,6 +29,9 @@ initialize do
   perInterp auditHooks #[]
   perInterp patched #[]
   perInterp dlFlags 2
+  -- the settings, of which a new interpreter gets a copy
+  madePerInterp givenTable givenTable.get
+  madePerInterp places places.get
   perInterp frozenOverride 0
   -- threads, the end
   perInterp threadCount 0
