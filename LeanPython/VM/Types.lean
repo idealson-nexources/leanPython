@@ -196,6 +196,13 @@ def dictUpdate (r : U) (v : Value) : M Unit := do
       if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
       dictSetR r kv[0]! kv[1]!
       i := i + 1
+/-- `PyDict_Copy`: a class that redefines `__iter__` is asked for its keys. -/
+def dictCopy (v : Value) : M Value := do
+  let d ← rdDict (← dref v)
+  if d.live == 0 || (← isStock v "__iter__") then return ← mkDict d.copy
+  let r ← mkU Dict.empty
+  dictUpdate r v
+  return .dict r
 
 def setAnd (a : PSet) (o : Value) : M PSet := do
   let mut s := PSet.empty

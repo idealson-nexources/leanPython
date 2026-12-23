@@ -272,7 +272,7 @@ where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Boo
       let o ← rd (objs + 8 * i)
       let h ← rd o
       let held ← if h &&& 0xFFFFFFFF != 0 then pure true
-        else if keep && h >>> 56 == 254 && (← rd (o + 8)) == own then pure ((← rd (o + 16)) != 0)
+        else if keep && h >>> 56 == 254 && (← rd (o + 8)) == own then pure ((← rd (o + 16)) != 0)  -- read anyway: no block is shorter
         else pure false
       if held then
         wr o (h ||| aliveBit)
@@ -287,7 +287,7 @@ where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Boo
   let rec cRoots (i : USize) : BaseIO Unit := do
     if i < numNodes then
       let n := nodes + 56 * i
-      if (← rd (n + 8)) != 0 || keep && (← rd (n + 48)) != 0 then cAlive stack top n
+      if (← rd (n + 8)) != 0 || keep && (← rd (n + 48)) != 0 then cAlive stack top n  -- read anyway: a whole node
       cRoots (i + 1)
   cRoots 0
   let rec @[specialize] spread : BaseIO Unit := do
@@ -311,8 +311,8 @@ where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Boo
       let h ← rd o
       if h &&& aliveBit == 0 then
         kids own o g ext (fun _ => pure ()) fun c h => if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32 else pure ()
-        if h >>> 56 == 254 && (← rd (o + 8)) == own && (← rd (o + 16)) != 0 then dead (i + 1) (out.push o)
-        else dead (i + 1) out
+        let owner ← if h >>> 56 != 254 then pure false else if (← rd (o + 8)) != own then pure false else pure ((← rd (o + 16)) != 0)
+        dead (i + 1) (if owner then out.push o else out)
       else dead (i + 1) out
     else return out
   let owners ← if allAlive then pure #[] else dead 0 #[]

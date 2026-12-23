@@ -24,7 +24,7 @@ def fromU64 (n : USize) : BaseIO USize := newInt n.toNat
 initialize told : Cell (Std.HashSet USize) ← mkCell {}
 /-- The number may be made an object again later (`PyLong_AsVoidPtr`), as long as the object lives: its mirror stays. -/
 @[export PyLong_FromVoidPtr] def longFromPtr (n : USize) : BaseIO USize := do
-  if n != 0 then if (← table 0 3 0 n) != 0 then if !(← told.get).contains n then
+  if n != 0 then if ← isMirror n then if !(← told.get).contains n then
     incRef n
     told.modify (·.insert n)
   fromU64 n

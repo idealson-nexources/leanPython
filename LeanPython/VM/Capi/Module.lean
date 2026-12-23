@@ -230,7 +230,7 @@ def fromDef (d : USize) (spec : Value) (version : UInt32) : M USize := do
 def execDef (p d : USize) : M Unit := do
   let name ← modName (← modOf p)
   let size := Ffi.toI (← peek (d + Off.mdef.m_size))
-  if size ≥ 0 && (← peek (p + modStateAt)) == 0 then
+  if size ≥ 0 && (← peek (p + modStateAt)) == 0 then  -- read anyway: `p` is a module
     -- its address also tells that the module was initialized
     poke (p + modStateAt) (← calloc (max size.toNat 1).toUSize)
   for (id, v) in ← slots d do
@@ -409,7 +409,7 @@ initialize execDynamic.set fun m => do
   try
     let d ← peek (p + modDefAt)
     -- a state tells that it was done already
-    if d != 0 then if (← peek (p + modStateAt)) == 0 && (← peek (d + Off.mdef.m_slots)) != 0 then execDef p d
+    if d != 0 then if (← peek (p + modStateAt)) == 0 && (← peek (d + Off.mdef.m_slots)) != 0 then execDef p d  -- read anyway: both are there
   finally
     decRef p
     settleTypes

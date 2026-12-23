@@ -546,6 +546,7 @@ def initArray : BaseIO Unit := do
     if b.size != (← x.bytes).size then noExports x.data
     (x.data.ref ByteArray).set b
     return v
+  regStatic (iterT "_element_iterator") "__new__" fun _ _ => typeError "cannot create '_elementtree._element_iterator' instances"
   regStatic (iterT "arrayiterator") "__new__" fun _ _ => typeError "cannot create 'array.arrayiterator' instances"
   regS arrayT "__iter__" "" fun v _ => mkIter "arrayiterator" (.getitem v 0)
   for (n, op) in cmpOps do

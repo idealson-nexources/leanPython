@@ -111,7 +111,7 @@ private opaque strtodPrim (s endAt : USize) : BaseIO Float
   cfree cell
   if endAt != 0 then poke endAt stop
   let msg (what : String) : M String := return s!"{what}: '{cut (← cstr s) 200}'"
-  if stop == s || (endAt == 0 && (← peek8 stop) != 0) then
+  if stop == s || (endAt == 0 && (← peek8 stop) != 0) then  -- read anyway: `stop` is in the text
     discard <| leaf 0 do valueError (← msg "could not convert string to float")
     return -1.0
   if x.isInf && overflow != 0 then

@@ -410,7 +410,8 @@ example : (Value.str "").ctorIdx = 7 := rfl
   else if (k_ == 4) { lean_object* s_ = lean_ctor_get(t_, 0); lean_object* i_ = lean_ctor_get(t_, 1); if (lean_is_scalar(i_) && lean_unbox(i_) + 1 < lean_string_size(s_)) { char c_ = lean_string_cstr(s_)[lean_unbox(i_)]; \
     if ((uint8_t)c_ < 0x80) { x_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(x_, 0, lean_mk_string_unchecked(&c_, 1, 1)); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } } } x_; })"]
 private opaque iterStepPrim (r : @& U) : BaseIO Value
-/-- Next item of the usual iterators, which are moved on in place; `unbound` for all others, and at the end. -/
+/-- Next item of the usual iterators, which are moved on in place; `unbound` for all others, and at the end. A list that C may have
+changed (its mark, `Value.lean`) is one of the others. -/
 @[noinline] def iterStep (r : @& U) : BaseIO Value := iterStepPrim r
 
 end LeanPython.VM

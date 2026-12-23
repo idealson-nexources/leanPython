@@ -46,6 +46,34 @@ def withC {α : Type} (v : Value) (f : USize → M α) : M α := do
   decRef p
   match r with | .ok r => return r | .error e => throw e
 
+/-- References that Lean has on the first argument, an object of C, besides that of one variable: C knows of none of them. -/
+@[noinline] def sharedRefs (a : @& Array Value) : BaseIO USize := do
+  match a[0]! with
+  | v@(.obj _ d (.owned ..)) =>
+    let n := (elemRefs #[d] 0).toUInt32.toInt32.toInt
+    if n ≤ 0 then return 0
+    let p ← nativeOf v
+    if p == 0 then return 0
+    -- one is the guard's, and the block may have the attributes
+    let ty ← tyOf p
+    let own : Int ← if (← flagsOf ty) &&& fAttrs != 0 then pure 1 else do
+      let off ← peek (ty + Off.ty.tp_dictoffset)
+      if off == 0 then pure 0 else if (← peek (p + (← dictAt p ty off))) != 0 then pure 1 else pure 0
+    let bound : Int := if (← boundSelf.get) == d.raw then 1 else 0
+    boundSelf.set 0
+    let k := (valueRefs a 0).toNat + n - 5 - own - bound
+    return if k > 0 then k.toNat.toUSize else 0
+  | _ => return 0
+/-- The object of a method, during a call: C sees as many references as in CPython, for those that ask whether someone else has the object. -/
+def withSelf {α : Type} (self : Value) (more : USize) (f : USize → M α) : M α := withC self fun s => do
+  if more == 0 then return ← f s
+  let c ← peek32 s
+  if c ≥ 0x3FFFFFFF then return ← f s
+  poke32 s (c + more.toUInt32)
+  let r ← (f s).toBaseIO
+  poke32 s ((← peek32 s) - more.toUInt32)
+  match r with | .ok r => return r | .error e => throw e
+
 /-- `PyDescr_NewMethod`, `PyDescr_NewClassMethod`, and static methods. -/
 def methodOf (c : Value) (t : USize) (m : MethDef) : M Value := do
   checkConv m
@@ -62,9 +90,10 @@ def methodOf (c : Value) (t : USize) (m : MethDef) : M Value := do
     mkObj staticT (.staticm (← mkU (Value.bi m.name 0 u)))
   else
     let u ← mkU ({ fn := fun a kw => do
+      let more ← if a.isEmpty then pure 0 else sharedRefs a
       let some self := a[0]? | typeError s!"unbound method {← what}() needs an argument"
       descrCheck m.name c self
-      withC self fun s => callDef m.fn m.flags what s t (a.extract 1 a.size) kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
+      withSelf self more fun s => callDef m.fn m.flags what s t (a.extract 1 a.size) kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     return .bi m.name 1 u
 
 @[extern c inline "((double)((float*)#1)[0])"] opaque peekF32 (p : USize) : BaseIO Float
@@ -177,7 +206,7 @@ def memberOf (c : Value) (d : USize) : M Value := do
   if flags &&& 8 != 0 then systemError "PyDescr_NewMember used with Py_RELATIVE_OFFSET"
   let get (v : Value) : M Value := do
     descrCheck name c v
-    if type == 6 || type == 16 then if ← withC v fun p => return off != 0 && off == (← peek ((← tyOf p) + Off.ty.tp_weaklistoffset)) then
+    if type == 6 || type == 16 then if ← withC v fun p => return off != 0 && off == (← peek ((← tyOf p) + Off.ty.tp_weaklistoffset)) then  -- read anyway: a whole type
       -- the list of weak references is not in the block: its head is the first one
       match (← call (← getattr (← importModule "_weakref") "getweakrefs") #[v]).prim with
       | .list r => if let some w := (← rdList r)[0]? then return w

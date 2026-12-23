@@ -585,7 +585,7 @@ def seqFields (c : Value) : M (Nat × Nat) := do
   poke q v
   decRef? old
 @[export PyStructSequence_GetItem] def structSeqGetItem (p i : USize) : BaseIO USize := do
-  if (← peek (wordAt p)) == 0 || i < (← peek (p + var.ob_size)) then return ← peek (p + tuple.ob_item + i * 8)
+  if (← peek (wordAt p)) == 0 || i < (← peek (p + var.ob_size)) then return ← peek (p + tuple.ob_item + i * 8)  -- read anyway: `p` is a tuple
   leaf 0 do
     let .obj _ d _ ← fromC p | badCall
     let n := (← peek (p + var.ob_size)).toNat

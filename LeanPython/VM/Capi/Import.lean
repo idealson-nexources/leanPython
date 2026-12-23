@@ -110,7 +110,7 @@ def frozenOf (name : String) : BaseIO (Option (ByteArray × Bool)) := do
     let q ← peek p
     if q == 0 then return none
     let code ← peek (p + 8)
-    if code != 0 && (← cstr q) == name then
+    if code != 0 then if (← cstr q) == name then
       return some (← Ffi.memRead code (← Ffi.peek32 (p + 16)).toNat, (← Ffi.peek32 (p + 20)) != 0)
     p := p + 32
   return none

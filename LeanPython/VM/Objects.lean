@@ -131,7 +131,18 @@ def typeSizes : Std.HashMap String (Nat × Nat) := .ofList [
   ("time", 40, 0), ("timedelta", 40, 0), ("timezone", 32, 0), ("Decimal", 104, 0), ("Context", 96, 0), ("list_iterator", 32, 0),
   ("tuple_iterator", 32, 0), ("str_ascii_iterator", 32, 0), ("dict_keyiterator", 56, 0), ("dict_itemiterator", 56, 0), ("dict_valueiterator", 56, 0),
   ("set_iterator", 48, 0), ("bytes_iterator", 32, 0), ("range_iterator", 40, 0), ("longrange_iterator", 40, 0), ("dict_keys", 24, 0),
-  ("dict_items", 24, 0), ("dict_values", 24, 0), ("callable_iterator", 32, 0), ("list_reverseiterator", 32, 0)]
+  ("dict_items", 24, 0), ("dict_values", 24, 0), ("callable_iterator", 32, 0), ("list_reverseiterator", 32, 0),
+  ("blake2b", 448, 0), ("blake2s", 240, 0), ("BZ2Compressor", 112, 0), ("BZ2Decompressor", 152, 0), ("Dialect", 48, 0), ("reader", 88, 0),
+  ("writer", 72, 0), ("_element_iterator", 64, 0), ("HASH", 32, 0), ("HASHXOF", 32, 0), ("HMAC", 32, 0), ("Encoder", 80, 0), ("Scanner", 72, 0),
+  ("LZMACompressor", 192, 0), ("LZMADecompressor", 224, 0), ("Pickler", 152, 0), ("PicklerMemoProxy", 24, 0), ("Unpickler", 272, 0),
+  ("UnpicklerMemoProxy", 24, 0), ("SimpleQueue", 56, 0), ("SHA224Type", 40, 0), ("SHA256Type", 40, 0), ("SHA384Type", 40, 0), ("SHA512Type", 40, 0),
+  ("mmap", 80, 0), ("xmlparser", 88, 0), ("TreeBuilder", 168, 0), ("XMLParser", 136, 0), ("Compress", 168, 0), ("Decompress", 168, 0),
+  ("_ZlibDecompressor", 184, 0), ("Blob", 48, 0), ("Connection", 224, 0), ("Cursor", 104, 0), ("PrepareProtocol", 16, 0), ("Row", 32, 0),
+  ("Statement", 32, 0)]
+/-- Those of `typeSizes` outside `builtins` that the collector of CPython visits. -/
+def gcTypes : Std.HashSet String := .ofList [
+  "Dialect", "reader", "writer", "_element_iterator", "Encoder", "Scanner", "Pickler", "PicklerMemoProxy", "Unpickler", "UnpicklerMemoProxy", "SimpleQueue", "SHA224Type", "SHA256Type", "SHA384Type", "SHA512Type", "mmap",
+  "xmlparser", "Element", "TreeBuilder", "XMLParser", "Blob", "Connection", "Cursor", "PrepareProtocol", "Row", "Statement"]
 
 /-- `(__basicsize__, __itemsize__)` as CPython would compute them. -/
 partial def sizesOf (c : Value) : M (Nat × Nat) := do
@@ -149,7 +160,7 @@ partial def sizesOf (c : Value) : M (Nat × Nat) := do
       if kd.builtin then
         b ← sizesOf k
         break
-  return (b.1 + 8 * cd.nslots + (if cd.hasDict && b.2 > 0 then 8 else 0), b.2)
+  return (b.1 + 8 * cd.nslots, b.2)
 
 /-- Size in CPython of the table of a dict filled item by item, and its number of slots. -/
 def tableSize (d : Dict) : Nat × Nat := Id.run do
@@ -168,7 +179,7 @@ def initObject : BaseIO Unit := do
     let .cls r := c | typeError s!"object.__new__(X): X is not a type object ({← typeName c})"
     let cd ← rdCls r
     if cd.hasDel then if !(← newFromC.get) then if ((← (← nativeAttr.get) "no tp_new" c)).isSome then
-      typeError s!"object.__new__({cd.fullName}) is not safe, use {cd.fullName}.__new__()"
+      typeError s!"object.__new__({← tpName c}) is not safe, use {← tpName c}.__new__()"
     let l := cd.layout
     if let .cls lr := l then
       let ld ← rdCls lr
@@ -177,7 +188,7 @@ def initObject : BaseIO Unit := do
         if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
       if ld.builtin && own then if !(← newFromC.modifyGet fun b => (b, false)) then
-        typeError s!"object.__new__({cd.fullName}) is not safe, use {ld.fullName}.__new__()"
+        typeError s!"object.__new__({← tpName c}) is not safe, use {← tpName l}.__new__()"
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
         if !(← isObjectFn n "__new__") || (← pyNew c) then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
@@ -528,8 +539,11 @@ def initType : BaseIO Unit := do
     let cd ← rdCls (← cr v)
     let mut f : Nat := 0x1000 + (if cd.builtin && !cd.openT then 0x100 else 0x200) + (if cd.final then 0 else 0x400) + (if cd.abstract then 0x100000 else 0) + (cd.seqMap <<< 5)
     if !cd.builtin then f := f + 0x4000 + (if cd.hasDict then 0x10 else 0) + (if cd.hasWeak then 8 else 0)
+    else if cd.module != "builtins" && gcTypes.contains cd.name then f := f + 0x4000
     for (t, b) in [(intT, 24), (listT, 25), (tupleT, 26), (bytesT, 27), (strT, 28), (dictT, 29), (baseExcT, 30), (typeT, 31)] do
       if ← isSubclassRaw v t then f := f + (1 <<< b)
+    -- a class pattern with one argument matches the object itself
+    if ← [intT, floatT, strT, bytesT, bytearrayT, tupleT, listT, dictT, setT, fsetT].anyM (isSubclassRaw v ·) then f := f + (1 <<< 22)
     return .int f) none true
   regGet typeT "__basicsize__" (fun v => do
     if let some x ← (← nativeAttr.get) "__basicsize__" v then return x

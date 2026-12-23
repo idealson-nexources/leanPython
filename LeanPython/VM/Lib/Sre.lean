@@ -490,6 +490,7 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
   return (← joinPieces r.isBytes out, n)
 
 def initSre : BaseIO Unit := do
+  regStatic templateT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Template' instances"
   let t := patternT
   regStatic t "__new__" fun _ _ => typeError "cannot create 're.Pattern' instances"
   regStatic scannerT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Scanner' instances"

@@ -220,6 +220,10 @@ inductive Value where
 
 instance : Inhabited Value := ⟨.none⟩
 
+@[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
+/-- `elemRefs` for a value, whose cell other values may share. -/
+@[noinline] def valueRefs (a : @& Array Value) (i : USize) : USize := valueRefsPrim a i
+
 /-- Outcome of an `M`, without allocation. Seen from Lean `none` stands for an exception, which is then in `pendErr`.
 At run time it is the value itself, or else the address of an object that is never freed (its reference count is 0). -/
 def Res (α : Type) : Type := Option α

@@ -23,9 +23,9 @@ def encodingOf (e : USize) : BaseIO String := if e == 0 then pure "utf-8" else c
 
 /-- Text of `n` characters that C will write: its value is read at its first use. -/
 def freshStr (n : USize) (maxchar : UInt32) : BaseIO USize := leaf 0 do
+  if n == 0 then return ← toC (.str "")
   if maxchar > 0x10FFFF then raise "SystemError" "invalid maximum character passed to PyUnicode_New"
   if toI n < 0 then raise "SystemError" "Negative size passed to PyUnicode_New"
-  if n == 0 then return ← toC (.str "")
   if hugeSize n then raise "MemoryError" ""
   let ascii := maxchar < 128
   let kind : USize := if maxchar < 256 then 1 else if maxchar < 0x10000 then 2 else 4
@@ -91,7 +91,7 @@ def widest (o i j : USize) : BaseIO UInt32 := do
 def kindName (o : USize) : BaseIO String := do
   return match ← maxOf o with | 127 => "ascii" | 255 => "latin1" | 0xFFFF => "UCS2" | _ => "UCS4"
 @[export PyUnicode_CopyCharacters] def unicodeCopy (to at_ from_ i n : USize) : BaseIO USize := leaf (0 - 1) do
-  if !((← isText to) && (← isText from_)) then badCall
+  if !((← isText to) && (← isText from_)) then badCall  -- read anyway: objects
   let lt ← peek (to + Off.ascii.length); let lf ← peek (from_ + Off.ascii.length)
   if i > lf || at_ > lt then indexError "string index out of range"
   if toI n < 0 then raise "SystemError" "how_many cannot be negative"
@@ -157,7 +157,8 @@ def fromUnits (p n kind : USize) : BaseIO String := do
     if c > 0x10FFFF then valueError s!"character U+{hexPad c.toNat 1} is not in range [U+0000; U+10ffff]"
   return .str (← fromUnits p k 4)
 @[export PyUnicode_AsWideChar] def asWide (o buf size : USize) : BaseIO USize := leaf (0 - 1) do
-  if ← pure (o == 0) <||> (! ·) <$> isText o then badCall
+  if o == 0 then badCall
+  if !(← isText o) then typeError "bad argument type for built-in operation"
   let (d, k, n) ← strData o
   if buf == 0 then return n + 1
   let m := if size > n then n + 1 else size
@@ -165,7 +166,8 @@ def fromUnits (p n kind : USize) : BaseIO String := do
   return if size > n then n else size
 /-- Memory given to the caller, who frees it with `PyMem_Free`. -/
 @[export PyUnicode_AsWideCharString] def asWideString (o size : USize) : BaseIO USize := leaf 0 do
-  if ← pure (o == 0) <||> (! ·) <$> isText o then badCall
+  if o == 0 then badCall
+  if !(← isText o) then typeError "bad argument type for built-in operation"
   let (d, k, n) ← strData o
   if size == 0 then
     for i in [0:n.toNat] do if (← rdCh d k i.toUSize) == 0 then valueError "embedded null character"
@@ -421,16 +423,20 @@ def sepOf (o : USize) : M Value := do if o == 0 then return .none else return .s
   let mut i := 0
   while i < cs.size do
     if ← gone cs[i]! then
-      if e == "strict" then
-        let mut j := i + 1
-        while (← if h : j < cs.size then gone cs[j] else pure false) do j := j + 1
-        throw (← call (excT "UnicodeTranslateError") #[.str s, .int i, .int j, .str "character maps to <undefined>"])
-      if e != "replace" then raise "NotImplementedError" s!"PyUnicode_Translate with the error handler '{e}'"
-      out := out.push '?'
+      let mut j := i + 1
+      while (← if h : j < cs.size then gone cs[j] else pure false) do j := j + 1
+      let x ← call (excT "UnicodeTranslateError") #[.str s, .int i, .int j, .str "character maps to <undefined>"]
+      if e == "strict" then throw x
+      let h ← callMeth (← importModule "_codecs") "lookup_error" #[.str e]
+      let .tuple #[.str t, .int k] ← call h #[x] | typeError "translating error handler must return (str, int) tuple"
+      let to := if k < 0 then k + cs.size else k
+      if to < 0 || to > cs.size then indexError s!"position {k} from error handler out of bounds"
+      out := out ++ t
+      i := to.toNat
     else
       let .str t ← callMeth (.str (String.singleton cs[i]!)) "translate" #[map] | badCall
       out := out ++ t
-    i := i + 1
+      i := i + 1
   return .str out
 @[export PyUnicode_Format] def unicodeFormat (o args : USize) : BaseIO USize := obj do binop .mod (.str (← mustBeStr o)) (← fromC args)
 @[export PyUnicode_Contains] def unicodeContains (o x : USize) : BaseIO USize := bool0 do
@@ -441,7 +447,6 @@ def intIn (v : Value) : M Int := match v with | .int n => pure n | _ => badCall
 @[export PyUnicode_Find] def unicodeFind (o x i j : USize) (dir : UInt32) : BaseIO USize := api (0 - 2) do
   return Ffi.usz (← intIn (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "find" else "rfind") #[.str (← mustBeStr x), sz i, sz j]))
 @[export PyUnicode_FindChar] def unicodeFindChar (o : USize) (c : UInt32) (i j : USize) (dir : UInt32) : BaseIO USize := api (0 - 2) do
-  if toI i < 0 || toI j < 0 then indexError "string index out of range"
   return Ffi.usz (← intIn (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "find" else "rfind") #[.str (String.singleton (chrN c.toNat)), sz i, sz j]))
 @[export PyUnicode_Tailmatch] def unicodeTail (o x i j : USize) (dir : UInt32) : BaseIO USize := bool0 do
   truthy (← callMeth (.str (← mustBeStr o)) (if dir.toInt32 > 0 then "endswith" else "startswith") #[.str (← mustBeStr x), sz i, sz j])
@@ -472,13 +477,15 @@ def sameText (a b : USize) : BaseIO USize := do
 @[export PyLean_PyUnicode_Equal] def unicodeEqual (a b : USize) : BaseIO USize := sameText a b
 @[export PyLean_PyUnicode_EqualToASCIIString] def equalAscii (a p : USize) : BaseIO USize := do
   let (d, _, n) ← strData a
-  if (← peek32 (a + Off.ascii.state)) &&& 0x40 == 0 || (← strlen p) != n then return 0
+  if (← peek32 (a + Off.ascii.state)) &&& 0x40 == 0 || (← strlen p) != n then return 0  -- read anyway: a text that has an end
   return ofBool (← memEq d p n)
 @[export PyLean_PyUnicode_EqualToASCIIId] def equalId (a id : USize) : BaseIO USize := do equalAscii a (← peek id)
 @[export PyUnicode_IsIdentifier] def unicodeIsIdent (o : USize) : BaseIO USize := leaf 0 do return ofBool (isIdentS (← textOnly o))
 @[export PyLean_PyUnicode_XStrip] def unicodeXStrip (o : USize) (kind : UInt32) (sep : USize) : BaseIO USize := obj do
   callMeth (.str (← mustBeStr o)) (if kind == 0 then "lstrip" else if kind == 1 then "rstrip" else "strip") #[.str (← mustBeStr sep)]
 @[export PyLean_PyUnicode_TransformDecimalAndSpaceToASCII] def decimalAscii (o : USize) : BaseIO USize := obj do
+  if o == 0 then badCall
+  if !(← isText o) then badCall
   let s ← textOnly o
   if isAsciiS s then return .str s
   -- the first character that is neither a space nor a digit ends the text with a question mark
@@ -575,7 +582,7 @@ def writerBuffer (w b : USize) : BaseIO Unit := do
   let maxchar := max maxchar (← peek32 (w + Wr.minChar))
   let top ← if old == 0 then pure maxchar else pure (max maxchar (← peek32 (w + Wr.maxchar)))
   let shared := (← peek8 (w + Wr.readonly)) != 0
-  if old != 0 && !shared && need ≤ have_ && maxchar ≤ (← peek32 (w + Wr.maxchar)) then return 0
+  if old != 0 && !shared && need ≤ have_ && maxchar ≤ (← peek32 (w + Wr.maxchar)) then return 0  -- read anyway: `w` is a writer
   let room := max need (← peek (w + Wr.least))
   let room := if (← peek8 (w + Wr.over)) != 0 then room + room / 4 else room
   let b ← freshStr (max 1 (max room (if shared then 0 else have_))) top

@@ -26,7 +26,7 @@ initialize textBaseT : Value ← mkCls "_io" "_TextIOBase" ioBaseT
 initialize fileIOT : Value ← mkCls "_io" "FileIO" rawBaseT
 initialize bytesIOT : Value ← mkCls "_io" "BytesIO" bufBaseT
 /-- What the views of a `BytesIO` refer to. -/
-initialize bytesIOBufT : Value ← mkCls "_io" "_BytesIOBuffer"
+initialize bytesIOBufT : Value ← mkCls "_io" "_BytesIOBuffer" (final := true)
 initialize stringIOT : Value ← mkCls "_io" "StringIO" textBaseT
 initialize bufCommonT : Value ← mkCls "_io" "_BufferedIOMixin" bufBaseT
 initialize bufReaderT : Value ← mkCls "_io" "BufferedReader" bufBaseT
@@ -282,7 +282,8 @@ def fileInit (v file : Value) (mode : String) (closefd : Bool) (opener : Value) 
   if (← r.get).fd ≥ 0 then if (← r.get).closefd then fileCloseFd v else r.modify ({ · with fd := -1 })
   let fd ← match file.prim with
     | .int _ | .bool _ => do
-      let n ← cInt file
+      let n ← index file
+      if n > 0x7FFFFFFF || n < -0x80000000 then typeError s!"expected str, bytes or os.PathLike object, not {← typeName file}"
       if n < 0 then valueError "negative file descriptor"
       pure n
     | .float _ => typeError "integer argument expected, got float" |> fun (_ : M Int) => pure (-1)

@@ -179,7 +179,9 @@ def dictNextC (o pos key val hash : USize) : BaseIO USize := do
 @[export PyDict_Items] def dictItems (o : USize) : BaseIO USize := obj do
   mkList ((← rdDict (← dictOf o)).items.map fun (k, v) => .tuple #[k, v])
 @[export PyDict_Size] def dictSizeC (o : USize) : BaseIO USize := size0 do return ((← rdDict (← dictOf o)).live : Nat)
-@[export PyDict_Copy] def dictCopy (o : USize) : BaseIO USize := obj do mkDict (← rdDict (← dictOf o))
+@[export PyDict_Copy] def dictCopyC (o : USize) : BaseIO USize := obj do
+  discard <| dictOf o
+  dictCopy (← fromC o)
 @[export PyDict_Contains] def dictHas (o k : USize) : BaseIO USize := bool0 do return (← lookup (← dictOf o) k).isSome
 @[export PyLean_PyDict_Contains_KnownHash] def dictHasH (o k _h : USize) : BaseIO USize := bool0 do return (← lookup (← dictOf o) k).isSome
 @[export PyDict_ContainsString] def dictHasS (o k : USize) : BaseIO USize := bool0 do return (← dictGet? (← rdDict (← dictOf o)) (← utf8At k)).isSome
@@ -189,7 +191,7 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   let r ← dictOf o
   let v ← fromC other
   if how == 1 then
-    if (v.prim matches .dict _) || (← tryAttr v "keys").isSome then discard <| callMeth (.dict r) "update" #[v]
+    if ← (if v.prim matches .dict _ then pure true else return (← tryAttr v "keys").isSome) then discard <| callMeth (.dict r) "update" #[v]
     else throw (← mkExc (excT "AttributeError") #[.str s!"'{← typeName v}' object has no attribute 'keys'"])
     return
   -- a subclass that iterates as `dict` does is read directly
@@ -217,7 +219,7 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   for x in ← toArr (← fromC seq) do
     let p ← try toArr x catch e => if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
     if p.size != 2 then valueError s!"dictionary update sequence element #{i} has length {p.size}; 2 is required"
-    if over != 0 || (← dictGet? (← rdDict r) p[0]!).isNone then dictSetR r p[0]! p[1]!
+    if ← (if over != 0 then pure true else return (← dictGet? (← rdDict r) p[0]!).isNone) then dictSetR r p[0]! p[1]!
     i := i + 1
 @[export PyLean_PyDict_Pop] def dictPopC (o k dflt : USize) : BaseIO USize := obj do
   let k ← fromC k

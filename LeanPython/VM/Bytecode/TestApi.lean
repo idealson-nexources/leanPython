@@ -1,4 +1,5 @@
 /- The part of `_testinternalcapi` that gives access to the stages of the compiler. -/
+import LeanPython.VM.Ffi
 import LeanPython.VM.Bytecode.CodeType
 import LeanPython.VM.Mod
 set_option autoImplicit false
@@ -89,6 +90,13 @@ initialize
           n := n + 1
           f := g.back
         return .int n,
+    ← fnS "_testinternalcapi" "write_perf_map_entry" "code_addr, code_size, entry_name, /" fun a => do
+        let .str n := a[2]!.prim | typeError "entry_name must be str"
+        let r ← Ffi.c "PyUnstable_WritePerfMapEntry" #[.i (← index a[0]!), .i (← index a[1]!), .b (n.toUTF8.push 0)]
+        return .int (Ffi.int32 r),
+    ← fnS "_testinternalcapi" "perf_map_state_teardown" "" fun _ => do
+        discard <| Ffi.c "PyUnstable_PerfMapState_Fini"
+        return .none,
     ← fnS "_testinternalcapi" "get_interp_settings" "interpid=-1, /" fun a => do
         let id ← if a[0]! matches .unbound then pure (-1) else index a[0]!
         if id > 0 then raise "NotImplementedError" s!"{id}"

@@ -166,7 +166,9 @@ def sizeC (o : USize) : BaseIO USize := do
   bool0 do isSubclass (← fromC o) (← fromC c)
 @[export PyLean_PyObject_RealIsInstance] def realIsInstance (o c : USize) : BaseIO USize := bool0 do
   let v ← fromC o; let k ← fromC c
-  if k matches .cls _ then return (← isSubclassRaw (← typeOfM v) k) || (← instByClass v k) else isInstance v k
+  if !(k matches .cls _) then return ← isInstance v k
+  if ← isSubclassRaw (← typeOfM v) k then return true
+  instByClass v k
 @[export PyLean_PyObject_RealIsSubclass] def realIsSubclass (o c : USize) : BaseIO USize := bool0 do plainSubclass (← fromC o) (← fromC c)
 
 -- ============================================================
@@ -294,7 +296,7 @@ initialize seqCheck.set isSeqish
   augment .mult x (sz n)
 @[export PySequence_GetItem] def sGetItem (o i : USize) : BaseIO USize := do
   let fl ← if o == 0 then pure 0 else flagsOf (← tyOf o)
-  if fl &&& (fTuple ||| fList) != 0 && fl &&& fHeap == 0 && i < (← peek (o + Off.var.ob_size)) then
+  if fl &&& (fTuple ||| fList) != 0 && fl &&& fHeap == 0 then if i < (← peek (o + Off.var.ob_size)) then
     let q ← if fl &&& fTuple != 0 then pure (o + Off.tuple.ob_item) else peek (o + Off.list.ob_item)
     let x ← peek (q + i * 8)
     if x != 0 then

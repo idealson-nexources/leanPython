@@ -786,3 +786,88 @@ _PyWeakref_RefType|weakref.ReferenceType|weakref.ReferenceType|object|548098|64|
 -|datetime.timedelta|datetime.timedelta|object|5376|40|0|0|0|0|False|nb_absolute nb_add nb_bool nb_divmod nb_floor_divide nb_multiply nb_negative nb_positive nb_remainder nb_subtract nb_true_divide tp_hash tp_new tp_repr tp_richcompare tp_str
 -|datetime.tzinfo|datetime.tzinfo|object|5376|16|0|0|0|0|False|tp_new
 -|datetime.timezone|datetime.timezone|tzinfo|4352|32|0|0|0|0|False|tp_dealloc tp_hash tp_new tp_repr tp_richcompare tp_str
+-|_blake2.blake2b|_blake2.blake2b|object|4864|448|0|0|0|0|False|tp_dealloc tp_new
+-|_blake2.blake2s|_blake2.blake2s|object|4864|240|0|0|0|0|False|tp_dealloc tp_new
+-|_bz2.BZ2Compressor|_bz2.BZ2Compressor|object|4864|112|0|0|0|0|False|tp_dealloc tp_new tp_traverse
+-|_bz2.BZ2Decompressor|_bz2.BZ2Decompressor|object|4864|152|0|0|0|0|False|tp_dealloc tp_new tp_traverse
+-|_csv.Dialect|_csv.Dialect|object|22272|48|0|0|0|0|False|tp_clear tp_dealloc tp_new tp_traverse tp_free
+-|_csv.Error|_csv.Error|Exception|1073763840|72|0|16|0|0|False|tp_dealloc
+-|_csv.reader|_csv.reader|object|22400|88|0|0|0|0|False|tp_clear tp_dealloc tp_iter tp_iternext -tp_new tp_traverse tp_free
+-|_csv.writer|_csv.writer|object|22400|72|0|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|_curses.error|error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_curses.window|_curses.window|object|4480|32|0|0|0|0|False|tp_dealloc -tp_new
+-|_curses_panel.error|error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_curses_panel.panel|_curses_panel.panel|object|4736|32|0|0|0|0|False|tp_dealloc -tp_new
+-|_dbm.error|error|OSError|1073763848|112|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_hashlib.HASH|_hashlib.HASH|object|6016|32|0|0|0|0|False|tp_dealloc -tp_new tp_repr
+-|_hashlib.HASHXOF|_hashlib.HASHXOF|HASH|6016|32|0|0|0|0|False|tp_dealloc
+-|_hashlib.HMAC|_hashlib.HMAC|object|4992|32|0|0|0|0|False|tp_dealloc -tp_new tp_repr
+-|_hashlib.UnsupportedDigestmodError|UnsupportedDigestmodError|ValueError|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_json.Encoder|_json.Encoder|object|20992|80|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_new tp_traverse tp_free
+-|_json.Scanner|_json.Scanner|object|20992|72|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_new tp_traverse tp_free
+-|_lsprof.Profiler|_lsprof.Profiler|object|22272|80|0|0|0|0|False|tp_dealloc tp_init tp_traverse tp_free
+-|_lsprof.profiler_entry|_lsprof.profiler_entry|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|_lsprof.profiler_subentry|_lsprof.profiler_subentry|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|_lzma.LZMACompressor|_lzma.LZMACompressor|object|4864|192|0|0|0|0|False|tp_dealloc tp_new tp_traverse
+-|_lzma.LZMADecompressor|_lzma.LZMADecompressor|object|4864|224|0|0|0|0|False|tp_dealloc tp_new tp_traverse
+-|_lzma.LZMAError|LZMAError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_md5.md5|_md5.md5|object|21376|32|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+-|_multibytecodec.MultibyteIncrementalDecoder|_multibytecodec.MultibyteIncrementalDecoder|object|22272|56|0|0|0|0|False|tp_dealloc tp_init tp_new tp_traverse tp_free
+-|_multibytecodec.MultibyteIncrementalEncoder|_multibytecodec.MultibyteIncrementalEncoder|object|22272|48|0|0|0|0|False|tp_dealloc tp_init tp_new tp_traverse tp_free
+-|_multibytecodec.MultibyteStreamReader|_multibytecodec.MultibyteStreamReader|object|22272|64|0|0|0|0|False|tp_dealloc tp_init tp_new tp_traverse tp_free
+-|_multibytecodec.MultibyteStreamWriter|_multibytecodec.MultibyteStreamWriter|object|22272|56|0|0|0|0|False|tp_dealloc tp_init tp_new tp_traverse tp_free
+-|_multiprocessing.SemLock|_multiprocessing.SemLock|object|22272|56|0|0|0|0|False|tp_dealloc tp_new tp_traverse tp_free
+-|_pickle.PickleError|PickleError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_pickle.Pickler|_pickle.Pickler|object|22272|152|0|0|0|0|False|tp_clear tp_dealloc tp_init tp_new tp_traverse tp_free
+-|_pickle.PicklingError|PicklingError|PickleError|1073763848|72|0|16|-32|0|False|
+-|_pickle.Unpickler|_pickle.Unpickler|object|22272|272|0|0|0|0|False|tp_clear tp_dealloc tp_init tp_new tp_traverse tp_free
+-|_pickle.UnpicklingError|UnpicklingError|PickleError|1073763848|72|0|16|-32|0|False|
+-|_queue.Empty|Empty|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_queue.SimpleQueue|_queue.SimpleQueue|object|22272|56|0|0|48|0|False|tp_clear tp_dealloc tp_new tp_traverse tp_free
+-|_random.Random|_random.Random|object|5632|2520|0|0|0|0|False|tp_dealloc tp_init tp_new
+-|_sha1.sha1|_sha1.sha1|object|21376|32|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+-|_sha2.SHA224Type|_sha2.SHA224Type|object|21376|40|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+-|_sha2.SHA256Type|_sha2.SHA256Type|object|21376|40|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+-|_sha2.SHA384Type|_sha2.SHA384Type|object|21376|40|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+-|_sha2.SHA512Type|_sha2.SHA512Type|object|21376|40|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+-|_sha3.sha3_224|_sha3.sha3_224|object|4864|32|0|0|0|0|False|tp_dealloc tp_new
+-|_sha3.sha3_256|_sha3.sha3_256|object|4864|32|0|0|0|0|False|tp_dealloc tp_new
+-|_sha3.sha3_384|_sha3.sha3_384|object|4864|32|0|0|0|0|False|tp_dealloc tp_new
+-|_sha3.sha3_512|_sha3.sha3_512|object|4864|32|0|0|0|0|False|tp_dealloc tp_new
+-|_sha3.shake_128|_sha3.shake_128|object|4864|32|0|0|0|0|False|tp_dealloc tp_new
+-|_sha3.shake_256|_sha3.shake_256|object|4864|32|0|0|0|0|False|tp_dealloc tp_new
+-|_tkinter.TclError|TclError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|_tkinter.Tcl_Obj|_tkinter.Tcl_Obj|object|4736|32|0|0|0|0|False|tp_dealloc tp_hash -tp_new tp_repr tp_richcompare tp_str
+-|_tkinter.tkapp|_tkinter.tkapp|object|4736|144|0|0|0|0|False|tp_dealloc -tp_new
+-|_tkinter.tktimertoken|_tkinter.tktimertoken|object|4736|32|0|0|0|0|False|tp_dealloc -tp_new tp_repr
+-|audioop.error|error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|grp.struct_group|grp.struct_group|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|mmap.mmap|mmap.mmap|object|22272|80|0|0|64|0|False|bf_getbuffer bf_releasebuffer mp_ass_subscript mp_length mp_subscript sq_ass_item sq_item sq_length tp_dealloc tp_new tp_repr tp_traverse tp_free
+-|pwd.struct_passwd|pwd.struct_passwd|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|pyexpat.xmlparser|pyexpat.xmlparser|object|21376|88|0|0|0|0|False|tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|resource.struct_rusage|resource.struct_rusage|tuple|71324192|24|8|0|0|0|False|tp_dealloc tp_new tp_repr tp_traverse
+-|sqlite3.Blob|sqlite3.Blob|object|21376|48|0|0|40|0|False|mp_ass_subscript mp_length mp_subscript tp_clear tp_dealloc -tp_new tp_traverse tp_free
+-|sqlite3.Connection|sqlite3.Connection|object|22272|224|0|0|0|0|False|tp_call tp_clear tp_dealloc tp_init tp_traverse tp_free
+-|sqlite3.Cursor|sqlite3.Cursor|object|22272|104|0|0|96|0|False|tp_clear tp_dealloc tp_init tp_iter tp_iternext tp_traverse tp_free
+-|sqlite3.DataError|DataError|DatabaseError|1073763848|72|0|16|-32|0|False|
+-|sqlite3.DatabaseError|DatabaseError|Error|1073763848|72|0|16|-32|0|False|
+-|sqlite3.Error|Error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|sqlite3.IntegrityError|IntegrityError|DatabaseError|1073763848|72|0|16|-32|0|False|
+-|sqlite3.InterfaceError|InterfaceError|Error|1073763848|72|0|16|-32|0|False|
+-|sqlite3.InternalError|InternalError|DatabaseError|1073763848|72|0|16|-32|0|False|
+-|sqlite3.NotSupportedError|NotSupportedError|DatabaseError|1073763848|72|0|16|-32|0|False|
+-|sqlite3.OperationalError|OperationalError|DatabaseError|1073763848|72|0|16|-32|0|False|
+-|sqlite3.PrepareProtocol|sqlite3.PrepareProtocol|object|21248|16|0|0|0|0|False|tp_dealloc tp_init tp_traverse tp_free
+-|sqlite3.ProgrammingError|ProgrammingError|DatabaseError|1073763848|72|0|16|-32|0|False|
+-|sqlite3.Row|sqlite3.Row|object|22272|32|0|0|0|0|False|mp_length mp_subscript sq_item sq_length tp_clear tp_dealloc tp_hash tp_iter tp_new tp_richcompare tp_traverse tp_free
+-|sqlite3.Warning|Warning|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|termios.error|error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|unicodedata.UCD|unicodedata.UCD|object|21376|40|0|0|0|0|False|tp_dealloc -tp_new tp_traverse tp_free
+-|xml.etree.ElementTree.Element|xml.etree.ElementTree.Element|object|22272|56|0|0|48|0|False|mp_ass_subscript mp_length mp_subscript nb_bool sq_ass_item sq_item sq_length tp_clear tp_dealloc tp_init tp_new tp_repr tp_traverse tp_free
+-|xml.etree.ElementTree.ParseError|ParseError|SyntaxError|1073763848|136|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|xml.etree.ElementTree.TreeBuilder|xml.etree.ElementTree.TreeBuilder|object|22272|168|0|0|0|0|False|tp_clear tp_dealloc tp_init tp_new tp_traverse tp_free
+-|xml.etree.ElementTree.XMLParser|xml.etree.ElementTree.XMLParser|object|22272|136|0|0|0|0|False|tp_clear tp_dealloc tp_init tp_new tp_traverse tp_free
+-|xml.parsers.expat.ExpatError|ExpatError|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|zlib._ZlibDecompressor|zlib._ZlibDecompressor|object|4864|184|0|0|0|0|False|tp_dealloc tp_new
+-|zlib.error|error|Exception|1073763848|72|0|16|-32|0|False|tp_clear tp_dealloc tp_iternext tp_traverse
+-|zoneinfo.ZoneInfo|zoneinfo.ZoneInfo|tzinfo|22272|208|0|0|32|0|False|tp_clear tp_dealloc tp_new tp_repr tp_str tp_traverse tp_free

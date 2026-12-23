@@ -1058,8 +1058,8 @@ def mapItems? (v : Value) : M (Option (Array (Value × Value))) := do
   | .dict r => return some (← rdDict r).items
   | _ =>
     if let .dict r := v.prim then
-      if let some (.bi ..) ← lookupMro (typeOf v) "keys" then
-        if let some (.bi ..) ← lookupMro (typeOf v) "__getitem__" then return some (← rdDict r).items
+      -- CPython reads directly those that iterate as `dict` does, whatever else they redefine
+      if let some (.bi ..) ← lookupMro (typeOf v) "__iter__" then return some (← rdDict r).items
     match ← tryAttr v "keys" with
     | some k => return some (← (← toArr (← call k #[])).mapM fun k => return (k, ← getitem v k))
     | none => return none
@@ -3272,7 +3272,7 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     | m => match ← lookupMro m "__call__" with
       | some (.bi "__call__" 2 _) | none => instantiate f args kw
       | some c => callKw (← bind c f m) args kw
-  | .meth s g => callKw g (#[s] ++ args) kw
+  | .meth s g => noteBound f; callKw g (#[s] ++ args) kw
   | .obj _ _ (.owned ..) =>
     match ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) with
     | some r => return r

@@ -127,7 +127,7 @@ partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USiz
           if basic > 0 then systemError "With Py_RELATIVE_OFFSET, basicsize must be negative."
           if toI o < 0 || toI o ≥ -basic then systemError "Member offset out of range (0..-basicsize)"
         if ["__weaklistoffset__", "__dictoffset__", "__vectorcalloffset__"].contains n then
-          if (← peek32 (d + 8)).toNat != 19 || (← peek32 (d + 24)) &&& 1 == 0 then systemError s!"type {name} has a wrong {n}"
+          if (← peek32 (d + 8)).toNat != 19 || (← peek32 (d + 24)) &&& 1 == 0 then systemError s!"type {name} has a wrong {n}"  -- read anyway: `d` is a whole definition
           if n == "__weaklistoffset__" then weakOff := o
           else if n == "__dictoffset__" then dictOff := o
           else vecOff := o
@@ -161,7 +161,7 @@ partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USiz
   let mt ← typeC m
   if !(← isSubclassRaw m typeT) then typeError s!"Metaclass '{← reprV m}' is not a subclass of 'type'."
   let new ← peek (mt + ty.tp_new)
-  if new != 0 && new != (← peek ((← typeC typeT) + ty.tp_new)) then
+  if new != 0 && new != (← peek ((← typeC typeT) + ty.tp_new)) then  -- read anyway: the type of types
     if allowNew then issue "DeprecationWarning" s!"Type {name} uses PyType_Spec with a metaclass that has custom tp_new. This is deprecated and will no longer be allowed in Python 3.14."
     else typeError "Metaclasses with custom tp_new are not supported."
   -- the base that gives the layout
@@ -245,7 +245,7 @@ where
     let b ← peek (t + ty.tp_base)
     let s ← if b == 0 then typeC objectT else solid b
     let same (o : USize) : BaseIO Bool := return (← peek (t + o)) == (← peek (s + o))
-    return if (← same ty.tp_basicsize) && (← same ty.tp_itemsize) then s else t
+    return if (← same ty.tp_basicsize) && (← same ty.tp_itemsize) then s else t  -- read anyway: whole types
 
 @[export PyType_FromMetaclass] def typeFromMetaclass (mc module spec bases : USize) : BaseIO USize := api 0 (fromSpec mc module spec bases false)
 @[export PyType_FromModuleAndSpec] def typeFromModuleAndSpec (module spec bases : USize) : BaseIO USize := api 0 (fromSpec 0 module spec bases true)
@@ -284,7 +284,7 @@ where
   let r ← api 0 do
     let me ← symAddr "PyLean_object_new"
     let size (p o : USize) : BaseIO USize := if p == 0 then pure 0 else peek (p + o)
-    let extra := (← size args Off.var.ob_size) != 0 || (← size kw Off.dict.ma_used) != 0
+    let extra := (← size args Off.var.ob_size) != 0 || (← size kw Off.dict.ma_used) != 0  -- read anyway: `size` looks
     if extra then
       if (← peek (t + ty.tp_new)) != me then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
       if (← peek (t + ty.tp_init)) == (← peek ((← typeC objectT) + ty.tp_init)) then typeError s!"{← tyName t}() takes no arguments"

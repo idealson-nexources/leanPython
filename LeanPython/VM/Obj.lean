@@ -457,6 +457,13 @@ def cmethodCls (name : String) (owner c : Value) : M Unit := do
   if !(c matches .cls _) then typeError s!"descriptor '{name}' for type '{← tpName owner}' needs a type, not a '{← typeName c}' as arg 2"
   if !(← isSubclassRaw c owner) then typeError s!"descriptor '{name}' requires a subtype of '{← tpName owner}' but received '{← tpName c}'"
 
+/-- Cell of the object of C whose bound method is being called: the array of arguments then has one more reference to it than CPython's stack. -/
+initialize boundSelf : Cell USize ← mkCell 0
+@[extern c inline "((uint8_t)(!lean_is_scalar(#1) && !lean_is_exclusive(#1)))"] private opaque heldPrim (f : @& Value) : BaseIO Bool
+/-- `f` is a bound method, about to be called. One that ends with the call gives its reference to the array. -/
+@[noinline] def noteBound (f : @& Value) : BaseIO Unit := do
+  if let .meth (.obj _ d (.owned ..)) _ := f then if ← heldPrim f then boundSelf.set d.raw
+
 def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
   if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded"
   match f with
@@ -478,7 +485,7 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     cmethodCls name nf.owner c
     nf.fn args kw
   | .meth s (.func r) => (← funcHook.get) r (#[s] ++ args) kw
-  | .meth s (.bi _ _ r) => (← rdFn r).fn (#[s] ++ args) kw
+  | .meth s (.bi _ _ r) => noteBound f; (← rdFn r).fn (#[s] ++ args) kw
   | _ => (← callHook.get) f args kw
 @[inline] def call (f : Value) (args : Array Value) : M Value := callKw f args #[]
 
@@ -1339,6 +1346,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
         | some _ => match ← call tupleT #[s] with | .tuple a => pure a | _ => pure #[]
         | none => typeError s!"'{← typeName s}' object is not iterable"
     for n in raw do
+      if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName bases[0]!}'"
       let .str n := n.prim | typeError s!"__slots__ items must be strings, not '{← typeName n}'"
       if n == "__dict__" then
         if cd.hasDict then typeError "__dict__ slot disallowed: we already got one"
@@ -1347,7 +1355,6 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
         if cd.hasWeak then typeError "__weakref__ slot disallowed: we already got one"
         cd := { cd with hasWeak := true }
       else
-        if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName bases[0]!}'"
         if !isIdent n then typeError "__slots__ must be identifiers"
         let n := mangleName name n
         if (d.getStr? n).isSome && n != "__qualname__" && n != "__classcell__" then valueError s!"'{n}' in __slots__ conflicts with class variable"

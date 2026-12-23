@@ -174,14 +174,14 @@ partial def fromFormat (fmt : USize) (va : USize) : M String := do
     let cstring (p : USize) : M String := do
       let n ← if prec == -1 then strlen p else do
         let mut n : USize := 0
-        while (prec < 0 || (n.toNat : Int) < prec) && (← peek8 (p + n)) != 0 do n := n + 1
+        while ← andAlso (prec < 0 || (n.toNat : Int) < prec) (return (← peek8 (p + n)) != 0) do n := n + 1
         pure n
       let .str s ← callMeth (.bytes (← getBytes p n)) "decode" #[.str "utf-8", .str "replace"] | return ""
       return str s
     let wide (p : USize) : M String := do
       let mut s := ""
       let mut q := p
-      while (prec < 0 || (s.length : Int) < prec) && (← peek32 q) != 0 do s := s.push (chrN (← peek32 q).toNat); q := q + 4
+      while ← andAlso (prec < 0 || (s.length : Int) < prec) (return (← peek32 q) != 0) do s := s.push (chrN (← peek32 q).toNat); q := q + 4
       return str s
     match c with
     | 'c' =>

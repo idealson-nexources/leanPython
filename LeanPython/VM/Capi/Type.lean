@@ -143,7 +143,7 @@ def newWrapper (c : Value) (t : USize) : M Value := do
     let gen := (← genericStubs.get).getD "tp_new" 0
     let f ← peek (t + ty.tp_new)
     let mut b := sub
-    while b != 0 && (← peek (b + ty.tp_new)) == gen do b ← peek (b + ty.tp_base)
+    while ← andAlso (b != 0) (return (← peek (b + ty.tp_new)) == gen) do b ← peek (b + ty.tp_base)
     let mut f := f
     if b != 0 then
       let own ← peek (b + ty.tp_new)
@@ -286,10 +286,10 @@ partial def ready (t : USize) : M Unit := do
     if (← get ty.tp_hash) == 0 && ((← rdDict ns).getStr? "__hash__").isNone then
       modDict ns (·.setStr "__hash__" .none)
       put ty.tp_hash (← symAddr "PyObject_HashNotImplemented")
-    if (← tyHas t fGc) && (← get ty.tp_traverse) == 0 then systemError s!"type {name} has the Py_TPFLAGS_HAVE_GC flag but has no traverse function"
+    if (← tyHas t fGc) && (← get ty.tp_traverse) == 0 then systemError s!"type {name} has the Py_TPFLAGS_HAVE_GC flag but has no traverse function"  -- read anyway: a whole type
     -- what the interpreter must know of the class
     let d ← rdDict ns
-    let layout ← if (← get ty.tp_basicsize) != (← peek (b + ty.tp_basicsize)) || (← get ty.tp_itemsize) != (← peek (b + ty.tp_itemsize)) then pure c
+    let layout ← if (← get ty.tp_basicsize) != (← peek (b + ty.tp_basicsize)) || (← get ty.tp_itemsize) != (← peek (b + ty.tp_itemsize)) then pure c  -- read anyway: whole types
       else match ← clsOf b with | .cls br => pure (← rdCls br).layout | _ => pure c
     let dictOff ← get ty.tp_dictoffset
     let weakOff ← get ty.tp_weaklistoffset

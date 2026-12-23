@@ -556,6 +556,7 @@ def signalText (f : UInt32) : String :=
   "[" ++ ", ".intercalate bits ++ "]"
 
 def initCtx : BaseIO Unit := do
+  regStatic mgrT "__new__" fun _ _ => typeError "cannot create 'decimal.ContextManager' instances"
   let t := ctxT
   let kws := "prec=, rounding=, Emin=, Emax=, capitals=, clamp=, flags=, traps="
   regStatic t "__new__" fun a _ => do

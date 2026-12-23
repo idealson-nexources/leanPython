@@ -251,9 +251,6 @@ def sizeOf (v : Value) : M Value := do
     | _ => pure 0
   return .int (n + gc + pre)
 
-@[extern c inline "((size_t)(lean_is_scalar(lean_array_get_core(#1, #2)) ? 1 : lean_array_get_core(#1, #2)->m_rc))"] private opaque valueRefsPrim (a : @& Array Value) (i : USize) : USize
-/-- The same for a value, whose cell other values may share. -/
-@[noinline] def valueRefs (a : @& Array Value) (i : USize) : USize := valueRefsPrim a i
 /-- What the references of C add to those that Lean counts. -/
 initialize cRefs : Cell (Value → BaseIO Int) ← mkCell fun _ => pure 0
 @[extern c inline "({ lean_object* p_ = lean_ctor_get(lean_array_get_core(#1, #2), 0); (uint32_t)(lean_is_scalar(p_) ? 0 : p_->m_rc < 0 ? -p_->m_rc : p_->m_rc); })"] private opaque contentRefsPrim (a : @& Array Value) (i : USize) : UInt32

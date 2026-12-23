@@ -102,15 +102,19 @@ def cstr (p : USize) : BaseIO String := do
   | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl => return 0
   | v => return ctorAddr v
 
+/-- `a && (← b)` runs `b` first whatever `a` is. This runs it only if `a` holds, for what may not be read otherwise (`tests/reads.py`). -/
+@[inline] def andAlso (a : Bool) (b : BaseIO Bool) : BaseIO Bool := if a then b else pure false
+
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
-Operations: 0 look up, 1 set, 2 remove, 3 key of a word. -/
-@[extern c inline "({ static size_t* tab_[2]; static size_t cap_[2], num_[2]; extern void* calloc(size_t, size_t); extern void free(void*); \
+2 keys of the mirrors by their address, once asked for (`isMirror`).
+Operations: 0 look up, 1 set, 2 remove, 4 number of places, 5 key and 6 word of a place. -/
+@[extern c inline "({ static size_t* tab_[3]; static size_t cap_[3], num_[3]; extern void* calloc(size_t, size_t); extern void free(void*); \
   uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
   if (op_ == 1 && (num_[w_] + 1) * 2 > cap_[w_]) { size_t oc_ = cap_[w_], nc_ = oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)calloc(nc_, 16); \
     for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
       while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
     free(ot_); tab_[w_] = nt_; cap_[w_] = nc_; } \
-  if (op_ == 3) { for (size_t i_ = 0; i_ < cap_[w_]; i_++) if (tab_[w_][2 * i_ + 1] == x_ && tab_[w_][2 * i_]) { r_ = tab_[w_][2 * i_]; break; } } \
+  if (op_ == 4) r_ = cap_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
   else if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
@@ -121,7 +125,32 @@ Operations: 0 look up, 1 set, 2 remove, 3 key of a word. -/
       t_[2 * hole_] = 0; } } \
   r_; })"]
 private opaque tablePrim (which op : UInt32) (k v : USize) : BaseIO USize
-@[noinline] def table (which op : UInt32) (k v : USize) : BaseIO USize := tablePrim which op k v
+-- in one place only: the tables are static variables of this expression
+@[noinline] private def tableOp (which op : UInt32) (k v : USize) : BaseIO USize := tablePrim which op k v
+/-- Is table 2 kept? -/
+initialize backOn : Cell Bool ← mkCell false
+/-- Keys of objects are multiples of 8, or 2 or 4 more; those of nodes are odd. -/
+@[inline] def ofObject (k : USize) : Bool := k != 0 && k &&& 1 == 0
+@[noinline] def table (which op : UInt32) (k v : USize) : BaseIO USize := do
+  if which == 0 && (op == 1 || op == 2) then if ofObject k then if ← backOn.get then
+    let old ← tableOp 0 0 k 0
+    if old != 0 then discard <| tableOp 2 2 old 0
+    if op == 1 then discard <| tableOp 2 1 v k
+  tableOp which op k v
+/-- Mirrors of the table, with their keys. -/
+def tableAll : BaseIO (Array (USize × USize)) := do
+  let n ← tableOp 0 4 0 0
+  let mut out := #[]
+  for i in [0:n.toNat] do
+    let k ← tableOp 0 5 i.toUSize 0
+    if ofObject k then out := out.push (k, ← tableOp 0 6 i.toUSize 0)
+  return out
+/-- Is there a mirror at this address, which may be any number? -/
+def isMirror (n : USize) : BaseIO Bool := do
+  if !(← backOn.get) then
+    backOn.set true
+    for (k, p) in ← tableAll do discard <| tableOp 2 1 p k
+  return (← tableOp 2 0 n 0) != 0
 /-- Mirror of the value with this key, or 0. -/
 def mirrorGet (key : USize) : BaseIO USize := table 0 0 key 0
 def mirrorSet (key p : USize) : BaseIO Unit := discard <| table 0 1 key p
@@ -396,7 +425,7 @@ def dropNode (p : USize) : BaseIO Unit := do
           markCell r 0 3
         else mirrorSet (r + 3) next
       else
-        while q != 0 && (← peek (q + 72)) != n do q ← peek (q + 72)
+        while ← andAlso (q != 0) (return (← peek (q + 72)) != n) do q ← peek (q + 72)
         if q != 0 then poke (q + 72) next
     discard <| table 0 2 (p + 1) 0
     dropWord (← peek (n + 24))

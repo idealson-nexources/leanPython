@@ -28,7 +28,8 @@ def newCapsule (pointer name destructor : USize) : M USize := do
 
 def isCapsule (p : USize) : BaseIO Bool := do
   if p == 0 then return false
-  return (← tyOf p) == (← symAddr "PyCapsule_Type") && (← peek (p + capPointer)) != 0
+  if (← tyOf p) != (← symAddr "PyCapsule_Type") then return false
+  return (← peek (p + capPointer)) != 0
 /-- The two names are equal texts, or both absent. -/
 def sameName (a b : USize) : BaseIO Bool := do
   if a == 0 || b == 0 then return a == b
@@ -62,10 +63,12 @@ def legal (p : USize) (what : String) : M Unit := do
   let mut o ← importModule first
   for part in rest do o ← getattr o part
   let p ← toC o
+  let good ← if ← isCapsule p then sameName (← peek (p + capName)) name else pure false
+  let pointer ← if good then peek (p + capPointer) else pure 0
   -- the module keeps it
   decRef p
-  if !(← isCapsule p) || !(← sameName (← peek (p + capName)) name) then raise "AttributeError" s!"PyCapsule_Import \"{full}\" is not valid"
-  peek (p + capPointer)
+  if !good then raise "AttributeError" s!"PyCapsule_Import \"{full}\" is not valid"
+  return pointer
 
 /-- What `ctypes.pythonapi` needs. -/
 initialize CtypesMod.cLink.set (some {

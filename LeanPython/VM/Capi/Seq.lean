@@ -144,7 +144,7 @@ partial def bytesFormat (f : ByteArray) (va : USize) : M ByteArray := do
     | 's' =>
       let p ← vaNext va
       let mut n : USize := 0
-      while n.toNat < prec.getD (1 <<< 62) && (← peek8 (p + n)) != 0 do n := n + 1
+      while ← andAlso (n.toNat < prec.getD (1 <<< 62)) (return (← peek8 (p + n)) != 0) do n := n + 1
       out := out ++ (← getBytes p n)
     | '%' => out := out.push 37
     | _ => return out ++ f.extract start f.size
@@ -264,7 +264,7 @@ def arrayOf (o : USize) : M U := do
   let size ← peek (o + Off.var.ob_size)
   let i := if toI i < 0 then 0 else i
   let j := if toI j < 0 then 0 else min j size
-  if i == 0 && j == size && (← tyOf o) == (← tupleTy) then
+  if i == 0 && j == size && (← tyOf o) == (← tupleTy) then  -- read anyway: an object
     incRef o
     return o
   let p ← tupleNew (if i < j then j - i else 0)
@@ -407,7 +407,7 @@ def listIt (o : USize) : M Value := do
   if v matches .list _ then return v else badCall
 @[export PyList_SetSlice] def listSetSlice (o i j v : USize) : BaseIO USize := do
  -- the end of a list that C fills may be cut before it has all its items
- if v == 0 && (← hasFlag o fList) then
+ if v == 0 && (← hasFlag o fList) then  -- read anyway: an object
   let n ← peek (o + Off.var.ob_size)
   let clip (k : USize) : USize := if toI k < 0 then 0 else min k n
   let i := clip i

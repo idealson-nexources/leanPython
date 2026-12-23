@@ -261,7 +261,7 @@ def initDicts : BaseIO Unit := do
   regS dictT "clear" "" fun d _ => do
     modDict (← dref d) fun d => { Dict.empty with slots := d.slots, guard := d.guard }
     return .none
-  regS dictT "copy" "" fun d _ => do mkDict (← rdDict (← dref d)).copy
+  regS dictT "copy" "" fun d _ => dictCopy d
   regS dictT "keys" "" fun d _ => return .dview 0 (← dref d)
   regS dictT "values" "" fun d _ => return .dview 1 (← dref d)
   regS dictT "items" "" fun d _ => return .dview 2 (← dref d)

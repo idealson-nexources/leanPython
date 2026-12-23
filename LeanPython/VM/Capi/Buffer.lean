@@ -89,7 +89,7 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
     decRef owner
     poke (v + buf.obj) 0
     bufferError msg
-  let view := m.obj matches .mview _ || (← flagsOf (← tyOf owner)) &&& fMirror != 0 && (← fromC owner) matches .mview _
+  let view ← if m.obj matches .mview _ then pure true else if (← flagsOf (← tyOf owner)) &&& fMirror != 0 then pure ((← fromC owner) matches .mview _) else pure false
   let pre := if view then "memoryview: " else ""
   if f &&& 1 != 0 && m.ro then bad (if view then "memoryview: underlying buffer is not writable" else "Object is not writable.")
   if f &&& 0x38 == 0x38 && !m.cContig then bad s!"{pre}underlying buffer is not C-contiguous"
@@ -468,13 +468,13 @@ def viewAt : USize := 56
   let v ← fromC p
   if !(← isSubclassRaw (← typeOfM v) (← getattr (← importModule "pickle") "PickleBuffer")) then
     typeError s!"expected PickleBuffer, {← typeName v} found"
-  if (← mirrorGet (p + 2)) == 0 then
+  if (← mirrorGet (p + 5)) == 0 then
     let w ← calloc bufSize
     try giveBuffer p w 0x11C catch e => cfree w; throw e
     -- it does not hold its own object
     decRef (← peek (w + buf.obj))
-    mirrorSet (p + 2) w
-  mirrorGet (p + 2)
+    mirrorSet (p + 5) w
+  mirrorGet (p + 5)
 @[export PyPickleBuffer_Release] def picklebufferRelease (p : USize) : BaseIO USize := int0 do discard <| callMeth (← fromC p) "release" #[]
 
 -- the buffers of Python 2: their address stays in use after the release
@@ -520,9 +520,9 @@ initialize
       dropLoan (p + viewAt)
       decRef? (← peek (p + viewAt + buf.obj))
     else
-      let w ← mirrorGet (p + 2)
+      let w ← mirrorGet (p + 5)
       if w != 0 && (v matches .obj ..) then
-        discard <| table 0 2 (p + 2) 0
+        discard <| table 0 2 (p + 5) 0
         dropLoan w
         cfree w
       old v p

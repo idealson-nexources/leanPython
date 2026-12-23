@@ -222,7 +222,7 @@ private def settleAll : BaseIO Unit := do
   for p in ← owing.modifyGet fun s => (s.toArray, {}) do
     let n ← nodeOf p
     if n == 0 then continue
-    if (← peek (n + 64)) == 1 && (← hasFlag p fDict) then if ← lends p then
+    if (← peek (n + 64)) == 1 then if ← hasFlag p fDict then if ← lends p then
       incRef p
       if let .ok r ← (dictOf p).toBaseIO then settle p r
       decRef p
