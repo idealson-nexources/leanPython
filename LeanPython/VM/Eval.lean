@@ -23,6 +23,9 @@ initialize nativeExec : Cell (Std.HashMap String (M Unit)) ← mkCell {}
 initialize intrHook : Cell (Intr → Array Value → M Value) ← mkCell fun _ _ => pure .none
 /-- `sys.settrace` and `sys.setprofile` functions. -/
 initialize traceFn : Cell Value ← mkCell .none
+/-- `f_trace_opcodes` was set in some frame; it was when `sys.settrace` was last called, from which on CPython tells of instructions. -/
+initialize opcodesSet : Cell Bool ← mkCell false
+initialize opcodesOn : Cell Bool ← mkCell false
 initialize profFn : Cell Value ← mkCell .none
 /-- Profiler written in Lean: told of a code object or native function that is entered (0) or left (1). -/
 initialize profHook : Cell (Option (Nat → Value → BaseIO Unit)) ← mkCell none
@@ -210,14 +213,22 @@ def monCall (fr : Frame) (f : Value) (a : Array Value) : M Value := do
     back
     return r
   catch e => back; throw e
+/-- Remember that a frame that runs bytecode, and is traced, runs the unit `i`, at position `q`. -/
+def noteUnit (fr : Frame) (i q : Nat) : BaseIO Unit := fr.locals.modify (·.set! (fr.code.info.slotNames.size - 1) (.tuple #[.int i, .int q]))
+/-- Where the running frame is, for tools: the unit itself if it runs bytecode. -/
+def monPos (fr : Frame) : BaseIO Nat := do
+  let q ← curPos.get
+  if fr.code.info.coded then if let some (.tuple #[.int i, .int p]) := (← fr.locals.get)[fr.code.info.slotNames.size - 1]? then
+    if p == q then return Mon.exact i.toNat
+  return q
 /-- Tell monitoring tools of an event. -/
 @[noinline] def mon (fr : Frame) (ev : Nat) (args : Array Value := #[]) : M Unit := do
-  if (← tracing.get) && (← tracedFrame.get).isNone then Mon.fire (monCall fr) fr.code.self ev (← curPos.get) (pure args)
+  if (← tracing.get) && (← tracedFrame.get).isNone then Mon.fire (monCall fr) fr.code.self ev (← monPos fr) (pure args)
 /-- Tell of a jump or branch from the current position. -/
 @[noinline] def monTo (fr : Frame) (ev to : Nat) : M Unit := do
   if (← tracing.get) && (← Mon.wants ev) && (← tracedFrame.get).isNone then
     let code := fr.code.self
-    Mon.fire (monCall fr) code ev (← curPos.get) do return #[.int (← (← Mon.offsetHook.get) code to)]
+    Mon.fire (monCall fr) code ev (← monPos fr) do return #[.int (← (← Mon.offsetHook.get) code to)]
 /-- The branch taken by the `if` or loop at `p`: `b` is run next. -/
 @[noinline] def monBranch (fr : Frame) (p : Nat) (b : Block) : M Unit := do
   if ← Mon.wants Mon.branch then
@@ -252,17 +263,19 @@ def traceEnter (fr : Frame) (kind : String := "") : M Unit := do
 def traceLeave (fr : Frame) (v : Value) (kind : String := "") : M Unit := do
   -- the generators the frame was the last to use end before it does
   if kind != "unwind" then runPending
+  -- the body of a class ends with its `__class__` cell
+  let v := cellV v
   if let some h ← profHook.get then h 1 fr.code.self
   if (← Mon.wanted.get) != 0 && kind != "unwind" then mon fr (if kind == "yield" then Mon.pyYield else Mon.pyReturn) #[v]
   if !((← traceFn.get) matches .none) then traceLocal fr "return" v kind
   let p ← profFn.get
   if !(p matches .none) then discard <| traceCall fr p "return" v
 /-- Tell the trace function of a new line; `again`: also if it is the same one, after a jump back. -/
-def traceLine (fr : Frame) (p : Nat) (again : Bool := false) : M Unit := do
+def traceLine (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool := false) : M Unit := do
   if p == 0 then return
   if !(← tracing.get) then return
   let own := !((← traceFn.get) matches .none)
-  let told ← Mon.wants Mon.line
+  let told := !onlyTrace && (← Mon.wants Mon.line)
   if !own && !told then return
   let u ← frameDict fr
   let l := Value.int (posLine p)
@@ -303,6 +316,16 @@ def jumpOf (fr : Frame) (e : Value) : BaseIO (Option Nat) := do
   return some l
 /-- Keeps the arguments of a call until its end has been told: what they release comes after. -/
 @[noinline] def keepArgs (a : @& Array Value) : BaseIO Unit := do if a.size > 0xFFFFFFFF then curPos.set 0
+/-- `super()` with the arguments that the compiler of CPython leaves out: tools are told of a call without any. -/
+def callSuper (fr : Frame) (args : Array Value) : M Value := do
+  if !(← tracing.get) then return ← call superT args
+  if !(← Mon.wants Mon.call_) then return ← call superT args
+  mon fr Mon.call_ #[superT, Mon.missingV]
+  let r ← try call superT args catch e =>
+    mon fr Mon.cRaise #[superT, Mon.missingV]
+    throw e
+  mon fr Mon.cReturn #[superT, Mon.missingV]
+  return r
 /-- A call written in the program; profilers are told of those of native functions. -/
 def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := false) : M Value := do
   if !(← tracing.get) then return ← callKw f a k
@@ -562,6 +585,14 @@ def store (o : Value) (n : Nm) (v : Value) : M Unit := do
       else modDict d (·.setStrH n.h n.s v)
     | _ => setattr o n v
   | _ => setattr o n v
+
+/-- The bytecode that a code object stands for, as something to run. -/
+initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
+/-- Lines, jumps and instructions are those of the bytecode: that is what runs for trace functions and monitoring tools. -/
+@[noinline] def traced (c : Code) : BaseIO Code := do
+  if c.info.coded || (← tracedFrame.get).isSome then return c
+  if !c.info.tracer then if (← traceFn.get) matches .none then if (← Mon.wanted.get) == 0 then return c
+  (← codedHook.get) c
 
 /-- Frame slots with fresh cells for captured variables, then the captured cells. -/
 def mkLocals (i : CodeInfo) (args : Array Value) (caps : Array Value) : BaseIO (Array Value) := do
@@ -931,11 +962,11 @@ opaque attnPrim (r : @& U) : BaseIO UInt8
 @[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
 
 /-- Issued before the next statement when `attention` is set. -/
-def attend (fr : Frame) (p : Nat) (again : Bool := false) : M Unit := do
+def attend (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool := false) : M Unit := do
   runPending
   (← attendHook.get)
   if ← tracing.get then
-    traceLine fr p again
+    traceLine fr p again onlyTrace
     if let some e ← traceErr.get then traceErr.set none; throw e
 
 /-- `attend` where no jump is possible. -/
@@ -1346,6 +1377,10 @@ initialize treeHook : Cell (Code → BaseIO (Option Code)) ← mkCell fun _ => p
 
 /-- Tell of a generator that goes on. -/
 @[noinline] def stepEnter (fr : @& Frame) (inp : @& Except Value Value) (first : Bool) : M Unit := do
+  -- it goes on after `YIELD_VALUE`
+  let i := fr.code.info
+  if i.coded && !first then if let some (.tuple #[.int k, q]) := (← fr.locals.get)[i.slotNames.size - 1]? then
+    noteUnit fr (k.toNat + 1) (match q with | .int q => q.toNat | _ => 0)
   traceEnter fr (if inp matches .error _ then "throw" else if first then "" else "resume")
   if let .error e := inp then if ← tracing.get then mon fr Mon.throw_ #[e]
 /-- Tell of a generator that suspends or ends. -/
@@ -1626,12 +1661,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let cls ← rawLoc fr c
     if cls matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
     if !(cls matches .cls _) then raise "RuntimeError" s!"super(): __class__ is not a type ({← typeName cls})"
-    if (← attending) && (← Mon.wants Mon.call_) then
-      mon fr Mon.call_ #[superT, Mon.missingV]
-      let r ← call superT #[cls, self]
-      mon fr Mon.cReturn #[superT, Mon.missingV]
-      return r
-    call superT #[cls, self]
+    callSuper fr #[cls, self]
   | .fn code dflts kwd ann => do
     let i := code.info
     let ds ← dflts.mapM (eval fr ·)
@@ -1871,6 +1901,8 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
       if (← special nsv "__getitem__").isNone then
         typeError s!"{← (match mt with | .cls _ => clsName mt | _ => pure "<metaclass>")}.__prepare__() must return a mapping, not {← typeName nsv}"
       pure (match nsv.prim with | .dict r => r | _ => globals, nsv)
+  let code ← if ← tracing.get then traced code else pure code
+  let i := code.info
   let locals ← mkLocals i #[] caps
   let fr' : Frame := { locals := ← mkCell locals, globals, ns := some ns, code, back := ← curFrame.get, callPos := p, nsObj, builtins }
   let r ← runBody fr'
@@ -2538,8 +2570,9 @@ partial def originOfCall : BaseIO Value := do
 partial def callFunc (r : U) (args : Array Value) (kw : Kw) : M Value := callFuncB r args kw
 partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
   let fd ← (r.ref FuncData).get
+  let fd ← if ← pure fd.code.info.tracer <||> tracing.get then pure { fd with code := ← traced fd.code } else pure fd
   let i := fd.code.info
-  if i.coded then
+  if i.coded && !i.tracer && !(← tracing.get) then
     if let some code ← (← treeHook.get) fd.code then
       (r.ref FuncData).modify ({ · with code })
       return ← callFunc r args kw
@@ -3246,6 +3279,8 @@ def libCode (src file : String) (optimize : Nat := 0) : M Code :=
 
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do
+  let main := code.info.tracer && ((← rdDict globals).getStr? "__name__" matches some (.str "__main__"))
+  let code ← if ← pure main <||> tracing.get then traced code else pure code
   let locals ← mkLocals code.info #[] caps
   let fr : Frame := { locals := ← mkCell locals, globals, ns, nsObj, code, back := ← curFrame.get, callPos := ← curPos.get, builtins := ← builtinsFor globals }
   if code.info.kind == .coro then

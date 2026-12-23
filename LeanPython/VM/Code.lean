@@ -85,6 +85,8 @@ structure CodeInfo where
   raw : Option Raw := none
   /-- What runs is that bytecode, not a tree. -/
   coded : Bool := false
+  /-- Names a function that begins to trace or monitor: runs bytecode from its start, as a frame does not change on the way. Set by `mkCode`. -/
+  tracer : Bool := false
   deriving Inhabited
 
 /-- Operations without a syntax of their own. -/

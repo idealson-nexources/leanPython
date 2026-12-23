@@ -257,7 +257,6 @@ def mkMonitoring : BaseIO Value := do
     if n' &&& 0x18000 != 0 && n' &&& 16 == 0 then valueError "cannot set C_RETURN or C_RAISE events independently"
     let n' := n' &&& (0xFFFFFFFF ^^^ 0x18000)
     if n' ≥ 1 <<< most then bad
-    if n' >>> Mon.instruction &&& 1 != 0 then raise "NotImplementedError" "INSTRUCTION events: the bytecode is not what runs"
     return n'
   let update : BaseIO Unit := do
     let was ← tracing.get
@@ -368,6 +367,7 @@ def initSys (path : Array String) : M Unit := do
   let trace (cell : Cell Value) (n : String) := f n "function, /" fun a => do
     audit s!"sys.{if n.endsWith "trace" || n == "_settraceallthreads" then "settrace" else "setprofile"}" #[]
     cell.set a[0]!
+    if n.endsWith "trace" || n == "_settraceallthreads" then opcodesOn.set (← opcodesSet.get)
     if n.endsWith "threads" then (← allThreadsHook.get) (n == "_settraceallthreads") a[0]!
     if n == "settrace" then syncLines
     startTracing

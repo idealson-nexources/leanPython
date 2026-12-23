@@ -1316,12 +1316,20 @@ def initCode : BaseIO Unit := do
     | .none, some b => frameObj b
     | _, _ => return .none
   fget "f_lineno" (fun f => do let p ← framePos f; return if p == 0 && f.code.info.raw.isSome then .none else .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
-  fget "f_lasti" (fun f => do let p ← framePos f; if p == 0 then return .int (-1) else return .int (2 * (← posIndex f.code.self p)))
+  fget "f_lasti" (fun f => do
+    let p ← framePos f
+    if p == 0 then return .int (-1)
+    if f.code.info.coded then if let some (.tuple #[i, .int q]) := (← f.locals.get)[f.code.info.slotNames.size - 1]? then
+      if q == p then return .int (2 * (← index i))
+    return .int (2 * (← posIndex f.code.self p)))
   let slot (n : String) (d : Value) := fget n (fun f => return ((← rdDict (← frameDict f)).getStr? n).getD d) (some fun f x => do
     modDict (← frameDict f) (·.setStr n (if x matches .unbound then .none else x)))
   slot "f_trace" .none
   slot "f_trace_lines" (.bool true)
-  slot "f_trace_opcodes" (.bool false)
+  fget "f_trace_opcodes" (fun f => return ((← rdDict (← frameDict f)).getStr? "f_trace_opcodes").getD (.bool false)) (some fun f x => do
+    let .bool b := x | typeError "attribute value type must be bool"
+    if b then opcodesSet.set true
+    modDict (← frameDict f) (·.setStr "f_trace_opcodes" x))
   reg frameT "clear" fun a _ => do
     let f ← frameOf a[0]!
     for top in #[← curFrame.get] ++ (← (← otherFrames.get)).map (some ·.1) do

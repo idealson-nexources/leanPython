@@ -57,6 +57,24 @@ def localeEx (decode : Bool) (a : Array Value) : M Value := do
     if !(← isExc e "UnicodeError") then throw e
     raise "RuntimeError" s!"{what} error: pos={← strV (← getattr e "start")}, reason={if decode then "decoding" else "encoding"} error"
 
+/-- Calls that any thread may make, as those of `_PyEval_AddPendingCall`. -/
+initialize waiting : Cell (Array Value) ← mkCell #[]
+initialize waitingBusy : Cell Bool ← mkCell false
+initialize attendHook.modify fun old => do
+  old
+  let n := (← waiting.get).size
+  if n > 0 && !(← waitingBusy.get) then
+    waitingBusy.set true
+    try
+      -- one that is put again is for another thread
+      for _ in [0:n] do
+        let f := (← waiting.get)[0]!
+        waiting.modify fun q => q.extract 1 q.size
+        discard <| call f #[]
+    finally
+      waitingBusy.set false
+      if (← waiting.get).size > 0 then attention.set true
+
 initialize
   defMod "_testinternalcapi" do return [
     ← fnS "_testinternalcapi" "EncodeLocaleEx" "text, current_locale=0, errors=, /" (localeEx false),
@@ -76,6 +94,19 @@ initialize
         if id > 0 then raise "NotImplementedError" s!"{id}"
         -- memory shared, fork, exec, threads, daemon threads
         return .dict (← mkU (Dict.ofStrs [("feature_flags", .int 0x18C20), ("own_gil", .bool true)])),
+    ← fnS "_testinternalcapi" "pending_threadfunc" "callable, /, *, ensure_added=False" fun a => do
+        repeat
+          if (← waiting.get).size < 32 then
+            waiting.modify (·.push a[0]!)
+            attention.set true
+            return .bool true
+          if !(← truthy a[1]!) then return .bool false
+          curPos.set (← curPos.get)
+          (← attendHook.get)
+        return .bool false,
+    ← fnS "_testinternalcapi" "iframe_getcode" "frame, /" fun a => do return (← frameOf a[0]!).code.self,
+    ← fnS "_testinternalcapi" "iframe_getlasti" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lasti",
+    ← fnS "_testinternalcapi" "iframe_getline" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lineno",
     -- what is known of `PyConfig`
     ← fnS "_testinternalcapi" "get_config" "" fun _ => return .dict (← mkU (Dict.ofStrs [("code_debug_ranges", .int (if ← noRanges then 0 else 1))])),
     ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do

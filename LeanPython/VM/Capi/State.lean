@@ -293,8 +293,17 @@ private opaque pendPrim (op : UInt8) (f a : USize) : BaseIO USize
   if (← pend 1 f a) == 0 then return 0xFFFFFFFF
   attention.set true
   return 0
-/-- The main thread makes the calls that wait. -/
-partial def runCalls : M Unit := go ()
+initialize callsBusy : Cell Bool ← mkCell false
+/-- The main thread makes the calls that wait, except from within one of them. -/
+partial def runCalls : M Unit := do
+  if ← callsBusy.get then return
+  callsBusy.set true
+  try go ()
+  catch e =>
+    callsBusy.set false
+    if (← pend 0) != 0 then attention.set true
+    throw e
+  callsBusy.set false
 where go (_ : Unit) : M Unit := do
   if (← pend 0) != 0 then
     let f ← pend 2

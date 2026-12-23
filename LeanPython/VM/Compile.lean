@@ -392,8 +392,12 @@ def attrPos (f p : Sp) (n : String) : Sp :=
   let w := n.utf8ByteSize
   if w ≤ f.ec then { p with l := f.el, c := f.ec - w } else { p with l := f.el }
 
+/-- Names met where tracing begins; the library itself does without. -/
+def isTracer (i : CodeInfo) : Bool :=
+  i.names.any (fun n => n == "settrace" || n == "set_trace" || n == "f_trace_opcodes" || n == "set_events" || n == "set_local_events" || n == "breakpoint")
+    && !i.file.startsWith "<frozen" && (i.file.splitOn "/lib/python3.12/").length == 1
 def mkCodeT (info : CodeInfo) (body : Thunk Block) : BaseIO Code := do
-  let info := { info with simple := info.nkw == 0 && !info.hasVar && !info.hasKw && info.cells.isEmpty && info.caps.isEmpty && !info.coded }
+  let info := { info with simple := info.nkw == 0 && !info.hasVar && !info.hasKw && info.cells.isEmpty && info.caps.isEmpty && !info.coded, tracer := isTracer info }
   let r ← mkU (Code.mk info body .none)
   return .mk info body (← mkObj codeT (.opq r))
 def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := mkCodeT info (.pure body)

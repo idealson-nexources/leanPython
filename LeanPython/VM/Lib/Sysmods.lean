@@ -312,10 +312,11 @@ def initWarnings : BaseIO Unit := do
           tb ← mkObj tracebackT (.opq (← mkU ({ frame := fr, pos := ← curPos.get, next := .none } : TbData)))
       let args ← structSeq unraisT 5 #[typeOf e, e, tb, (if msg == "Exception ignored in: " then .none else .str msg), what]
       match ← tryAttr sys "unraisablehook" with
+      | none | some .none =>
+        if let some f := (← rdDict sysD).getStr? "__unraisablehook__" then discard <| call f #[args]
       | some h =>
         audit "sys.unraisablehook" #[h, args]
         discard <| call h #[args]
-      | none => pure ()
     match ← act.toBaseIO with | _ => pure ()
   defMod "_warnings" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_warnings" n sig g

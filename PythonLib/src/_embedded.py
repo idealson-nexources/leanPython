@@ -182,6 +182,8 @@ def setup(boot, ext, old, root):
         module = sys.modules.get(name)
         if module is not None and module.__dict__.get("__spec__") is None:
             _fix(name, module)
+    # debuggers skip the frames of the import system by this name
+    globals()["__name__"] = "importlib._embedded"
     import zipimport
     sys.path_hooks.insert(0, zipimport.zipimporter)
     zipimport.__dict__.pop("__file__", None)

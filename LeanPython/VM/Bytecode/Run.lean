@@ -104,9 +104,11 @@ structure Prog where
   names : Array Nm
   /-- Slot for the value sent into a `yield`. -/
   sent : Nat
+  /-- Unit where tracing begins. -/
+  first : Nat
   /-- How much it has run: calls count for ten, jumps back for one. -/
   heat : Cell Nat
-instance : Nonempty Prog := ⟨{ ops := .empty, args := #[], pos := #[], starts := #[], excs := #[], consts := #[], names := #[], sent := 0, heat := ⟨Classical.choice inferInstance, ⟨0⟩⟩ }⟩
+instance : Nonempty Prog := ⟨{ ops := .empty, args := #[], pos := #[], starts := #[], excs := #[], consts := #[], names := #[], sent := 0, first := 0, heat := ⟨Classical.choice inferInstance, ⟨0⟩⟩ }⟩
 
 def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
   let n := r.code.size / 2
@@ -139,13 +141,14 @@ def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
   let excs := handlers r.excs
   let mut starts := Array.replicate n false
   let first := (List.range n).find? (fun i => (ops.get! i).toNat == Op.RESUME) |>.getD n
-  let mut last := 0
+  let mut last : Int := -1
   let mut i := first
   while i < n do
     let op := (ops.get! i).toNat
     if ![Op.END_ASYNC_FOR, Op.END_FOR, Op.END_SEND, Op.RESUME].contains op then
-      let l := posLine pos[i]!
-      if l != last && l != 0 then starts := starts.setIfInBounds i true
+      -- an empty file has the line 0
+      let l : Int := if pos[i]! == 0 then -1 else posLine pos[i]!
+      if l != last && l != -1 then starts := starts.setIfInBounds i true
       last := l
     i := i + 1 + (if op == Op.EXTENDED_ARG then 0 else caches op)
   -- lines also begin where jumps and exceptions lead
@@ -161,7 +164,7 @@ def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
     if pos[to]?.getD 0 != 0 then starts := starts.setIfInBounds to true
   for h in excs do
     if pos[h.target]?.getD 0 != 0 && (ops.get! h.target).toNat != Op.END_ASYNC_FOR then starts := starts.setIfInBounds h.target true
-  return { ops, args, pos, starts, excs, consts := r.consts, names := r.names.map .of, sent := r.locals.size, heat }
+  return { ops, args, pos, starts, excs, consts := r.consts, names := r.names.map .of, sent := r.locals.size, first, heat }
 
 /-- State of a frame that runs bytecode. In `stack`, `.unbound` stands for NULL and `.cell` for a closure cell. -/
 structure Machine where
@@ -259,7 +262,7 @@ def superArgs (fr : Frame) : M (Array Value) := do
 /-- A call; what the stack holds below the arguments is `a`, `b`: a method with its object, or NULL and what is called. -/
 def callOn (fr : Frame) (a b : Value) (args : Array Value) (kw : Kw) : M Value := do
   let (f, args) := match a with | .unbound | .dummy => (b, args) | _ => (a, #[b] ++ args)
-  if args.isEmpty && kw.isEmpty && f.is superT then return ← call superT (← superArgs fr)
+  if args.isEmpty && kw.isEmpty && f.is superT then return ← callSuper fr (← superArgs fr)
   callT fr f args kw (a matches .dummy)
 
 def intrinsic1 (fr : Frame) (k : Nat) (x : Value) : M Value := do
@@ -463,7 +466,8 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
   | 141 => do -- LOAD_SUPER_ATTR
     let a ← m.popN 3
     let some n := p.names[arg / 4]? | raise "SystemError" "bad name index"
-    let s ← if arg &&& 2 != 0 || a[0]!.is superT then callT fr a[0]! #[a[1]!, a[2]!] #[] else callT fr a[0]! #[] #[]
+    let s ← if arg &&& 2 != 0 then callT fr a[0]! #[a[1]!, a[2]!] #[]
+      else if a[0]!.is superT then callSuper fr #[a[1]!, a[2]!] else callT fr a[0]! #[] #[]
     if arg &&& 1 != 0 then m.push .unbound
     m.push (← getattr s n.s)
   | 146 => do -- SET_ADD
@@ -544,13 +548,23 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
   if (← tracedFrame.get).isNone then
     Mon.fire (monCall fr) fr.code.self ev (Mon.exact i) (return #[.int (2 * to)])
 
+/-- Tell of one instruction. -/
+@[noinline] def instr (fr : Frame) (i : Nat) : M Unit := do
+  if (← tracedFrame.get).isSome then return
+  let q ← curPos.get
+  if ← Mon.wants Mon.instruction then Mon.fire (monCall fr) fr.code.self Mon.instruction (Mon.exact i) (pure #[])
+  if (← opcodesOn.get) && !((← traceFn.get) matches .none) then
+    if (← rdDict (← frameDict fr)).getStr? "f_trace_opcodes" matches some (.bool true) then traceLocal fr "opcode" .none
+  curPos.set q
+
 /-- The machine that tells of a new line, and the unit that begins it. -/
 initialize atLine : Cell (Option (Machine × Prog × Nat)) ← mkCell none
 
 /-- Tell of a new line; where the trace function wants to go on, if it does. -/
-@[noinline] def newLine (fr : Frame) (m : Machine) (p : Prog) (i q : Nat) : M (Option Nat) := do
+@[noinline] def newLine (fr : Frame) (m : Machine) (p : Prog) (i q : Nat) (jump : Bool := false) : M (Option Nat) := do
   atLine.set (some (m, p, i))
-  try attend fr q true finally atLine.set none
+  noteUnit fr i q
+  try attend fr q true jump finally atLine.set none
   if (← tracedFrame.get).isSome then return none
   let j ← jumpTo.get
   if let some to := j then
@@ -597,8 +611,12 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
     let q := p.pos[i]!
     curPos.set q
     if ← attending then
+      -- `f_lasti`
+      if ← tracing.get then noteUnit fr i q
       if q != 0 && p.starts[i]! && (prev == i || posLine p.pos[prev]! != posLine q || (p.ops.get! prev).toNat == Op.RESUME) then
         if let some to ← newLine fr m p i q then return ← go fr m p to
+      if ← tracing.get then
+        if i ≥ p.first && op != Op.RESUME && op != Op.END_FOR then instr fr i
     let nx := i + 1
     match op with
     | 124 => do m.push (← fr.locals.get)[arg]!; go fr m p nx -- LOAD_FAST
@@ -613,10 +631,13 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
       m.push (← lookupGlobal fr p.names[arg / 2]! q)
       go fr m p (nx + 4)
     | 106 => do -- LOAD_ATTR
-      let v ← fetch (← m.pop) p.names[arg / 2]!
+      let o ← m.pop
+      let v ← fetch o p.names[arg / 2]!
       if arg &&& 1 != 0 then
         match v with
-        | .meth s f@(.func _) => m.push f; m.push s
+        | .meth s f@(.func _) =>
+          -- only objects that look up attributes in the general way give the function itself
+          if s.is o && !(o matches .cls _) then m.push f; m.push s else m.push .unbound; m.push v
         | .meth .. => m.push .dummy; m.push v
         | _ => m.push .unbound; m.push v
       else m.push v
@@ -676,10 +697,10 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
       p.heat.modify (· + 1)
       if ← tracing.get then
         leap fr Mon.jump i (nx - arg)
-        -- a loop on one line tells of it each time
+        -- a loop on one line tells trace functions of it each time
         let to := p.pos[nx - arg]!
         if posLine to == posLine q && q != 0 then
-          if let some to ← newLine fr m p (nx - arg) to then return ← go fr m p to
+          if let some to ← newLine fr m p (nx - arg) to true then return ← go fr m p to
       go fr m p (nx - arg)
     | 134 => go fr m p (nx - arg)
     | 68 => do m.push (← getIter (← m.pop)); go fr m p nx -- GET_ITER
@@ -786,6 +807,7 @@ partial def unwind (fr : Frame) (m : Machine) (p : Prog) (e : Value) (seen : Boo
     m.push e
     if ← tracing.get then
       m.pc.set h.target
+      noteUnit fr h.target (← curPos.get)
       if let .error e ← (handledIn fr e).toBaseIO then return ← unwind fr m p e false
     return h.target
 
@@ -827,6 +849,8 @@ def resume (fr : Frame) (u : Option U) (flow : Except Value Flow) : M Next := do
     -- the outermost handler only converts `StopIteration`
     let needs := p.excs.any fun h => h.start ≤ i && i < h.stop && !(p.ops.get! h.target == 173 && p.args[h.target]! == 3)
       && !(p.ops.get! h.target == 55 && !(p.excs.any fun g => g.start ≤ h.target && h.target < g.stop && !(p.ops.get! g.target == 173 && p.args[g.target]! == 3)))
+    -- trace functions are told of a generator that is closed
+    let needs := needs || (← tracing.get)
     return .stop (.yield v [.code u ((← m.handling.get) > 0) needs] (some (.loc p.sent)) sub)
 
 initialize codeHook.set resume

@@ -166,6 +166,14 @@ def sameRaw (a b : Raw) (strict : Bool := true) : M Bool := do
     if !(← if !strict && isCode x && isCode y then eqv x y else sameConst x y) then return false
   return true
 
+/-- What to know about code that runs the bytecode `r`. -/
+def codedInfo (i : CodeInfo) (r : Raw) : CodeInfo :=
+  let frees := r.locals.filter (·.2 &&& 128 != 0)
+  let n := r.locals.size - frees.size
+  { i with
+    slotNames := (r.locals.map (·.1))++ #["$!sent", "$!last"], consts := #[], names := r.names, origin := none, raw := some r
+    cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false, coded := true }
+
 /-- The code object described by `i` and `r`, running what `like`, or another code object with that bytecode, runs. -/
 def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
   let r := if ← noRanges then { r with lines := bareLines r.lines } else r
@@ -190,13 +198,8 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
         name := i.name, qual := i.qual, file := i.file, line := i.line, npos := i.npos, nposonly := i.nposonly, nkw := i.nkw, hasVar := i.hasVar
         hasKw := i.hasKw, flags := i.flags, params, raw := some r } c.body).self
   | none => pure ()
-  let frees := r.locals.filter (·.2 &&& 128 != 0)
-  let n := r.locals.size - frees.size
   let doc : Option String := match r.consts[0]?.getD .none with | .str s => some s | _ => none
-  let info : CodeInfo := { i with
-    params, slotNames := (r.locals.map (·.1)).push "$!sent", consts := #[], names := r.names, kind := kindOf i.flags, origin := none, raw := some r
-    cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false, coded := true
-    doc }
+  let info := codedInfo { i with params, kind := kindOf i.flags, doc } r
   return (← Compile.mkCode info (← bodyOf r i.line)).self
 
 /-- Is the code object `b`, made from a source, what the bytecode of `a` came from? -/
@@ -260,6 +263,29 @@ def asTree (c : VM.Code) : M (Option VM.Code) := do
     if let .obj _ _ (.opq w) := c.self then (w.ref VM.Code).set (.mk e body .none)
     return some (.mk e body c.self)
   return none
+
+/-- `traced`, by address of the code object; the object is kept, so that the address stays its own. -/
+initialize coded : Cell (Std.HashMap Nat (Value × VM.Code)) ← mkCell {}
+initialize codedHook.set fun c => do
+  if let some (_, d) := (← coded.get)[idOf c.self]? then return d
+  let x : M VM.Code := do
+    let r ← rawOf c.self
+    let i := codedInfo c.info r
+    -- the function was made with these cells, in this order
+    if c.info.caps.map (fun (_, s) => c.info.slotNames[s]!) != i.caps.map (fun (_, s) => i.slotNames[s]!) then return c
+    return .mk i (← bodyOf r i.line) c.self
+  let pos ← curPos.get
+  let warn ← warnAtHook.get
+  warnAtHook.set fun _ _ _ _ => pure ()
+  let was ← tracing.get
+  tracing.set false
+  let r ← x.toBaseIO
+  tracing.set was
+  warnAtHook.set warn
+  curPos.set pos
+  let d := match r with | .ok d => d | .error _ => c
+  coded.modify (·.insert (idOf c.self) (c.self, d))
+  return d
 
 initialize treeHook.set fun c => do
   let pos ← curPos.get

@@ -64,6 +64,7 @@ private def curAt : BaseIO USize := return (← tstate.get) + Off.ts.current_exc
       let e ← newExc (← fromC t) (← if v == 0 then pure .none else fromC v)
       if tb != 0 && tb != noneC then if let .exc x := e.prim then
         let b ← fromC tb
+        if !isCls (typeOf b) tracebackT then typeError "traceback must be a Traceback or None"
         modExc x ({ · with tb := b })
       throw e
     decRef t
