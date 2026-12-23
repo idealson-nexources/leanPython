@@ -3705,7 +3705,10 @@ def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × B
     if !(← embedded.get).contains n then return none
     return some (if (← libPackages.get).contains n then (dir ++ "/" ++ last ++ "/__init__.py", true) else (dir ++ "/" ++ last ++ ".py", false))
   let base := (if dir.isEmpty then "." else dir) ++ "/" ++ last
-  if ← isFile (base ++ "/__init__.py") then return some (base ++ "/__init__.py", true)
+  if ← isFile (base ++ "/__init__.py") then
+    -- machine code goes before the source, in a package too (mypyc keeps both)
+    for x in extSuffixes do if ← isFile (base ++ "/__init__" ++ x) then return some (base ++ "/__init__" ++ x, true)
+    return some (base ++ "/__init__.py", true)
   for x in extSuffixes do if ← isFile (base ++ x) then return some (base ++ x, false)
   if ← isFile (base ++ ".py") then return some (base ++ ".py", false)
   if namespaces then if ← isFile (base ++ ".pyc") <||> isFile (base ++ "/__init__.pyc") then return some ("?", false)

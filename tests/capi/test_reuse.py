@@ -19,3 +19,19 @@ seen = []; reuse.keep(D()); print(reuse.drop(seen), seen)
 d = {1: 2, 3: 4}; v = reuse.views(d); print(v, len(v[2]), 3 in v[0], sorted(v[2]), v[0] & {1}); d[5] = 6; print(v[1])
 del v; print(sys.getrefcount(d)); print(reuse.lasting(), reuse.lasting(), (), "a")
 E = reuse.early([1]); print(E.__name__, E.early, "early" in E.__dict__, E.__mro__)
+# the value that iterators end with
+import asyncio
+def g(x): yield 1; return x
+loop = asyncio.new_event_loop(); f = loop.create_future(); f.set_result([7])
+class I:
+    def __next__(self): raise StopIteration(8)
+print(reuse.end(g(5)), reuse.end(g(None)), reuse.end(iter([1])), reuse.end(iter(f)), reuse.end(g((1, 2))), reuse.end(I()))
+print([reuse.end2(x) for _ in range(3) for x in (g(5), g(None), iter(f), g("a" + str(_)), I())]); loop.close()
+# machine code goes before the source, for a package too
+import os, shutil, subprocess, tempfile
+with tempfile.TemporaryDirectory() as d:
+    p = os.path.join(d, "reuse"); os.mkdir(p); shutil.copy(reuse.__file__, os.path.join(p, "__init__" + reuse.__file__[reuse.__file__.index(".c"):]))
+    with open(os.path.join(p, "__init__.py"), "w") as f: f.write("wrong = 1")
+    print(subprocess.run([sys.executable, "-c", "import os, reuse; print(os.path.basename(reuse.__file__), hasattr(reuse, 'wrong'), len(reuse.__path__))"], env={**os.environ, "PYTHONPATH": d}, capture_output=True, text=True).stdout)
+# a NaN that goes through C is still the same one
+x = float("nan"); t = reuse.named(option=(x, [x])); print(x in t, t == (x, [x]), reuse.same(x, t[0]), reuse.same(x, float("nan")))

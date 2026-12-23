@@ -718,7 +718,11 @@ partial def toC (v : Value) : BaseIO USize := do
   | .ellipsis => return ellipsisP ()
   | .notImpl => return notImplP ()
   | .int n => return ← newInt n
-  | .float x => return ← newFloat x
+  | .float x =>
+    let p ← newFloat x
+    -- a NaN is only equal to itself: its block remembers which one it is
+    if x.isNaN then poke (wordAt p) (← ownV v)
+    return p
   | .cls _ =>
     let p ← typeC v
     incRef p
@@ -820,6 +824,24 @@ partial def fillExc (p : USize) (r : U) : BaseIO Unit := do
   opt Off.exc.context d.context
   opt Off.exc.cause d.cause
   poke8 (p + Off.exc.suppress_context) (if d.suppress then 1 else 0)
+  -- what follows depends on the class: Cython reads the value of a `StopIteration` there
+  let ty ← tyOf p
+  if (← peek (ty + Off.ty.tp_basicsize)) ≥ 80 && (← flagsOf ty) &&& (fMirror ||| fAttrs) == fMirror then
+    let stop ← typeC (excT "StopIteration")
+    let leave ← typeC (excT "SystemExit")
+    let mut b := ty
+    while b != 0 && b != stop && b != leave do b ← peek (b + Off.ty.tp_base)
+    let first := d.args[0]?.getD .none
+    let more := if b == 0 then none
+      else if b == stop then some ((d.fields.getStr? "value").getD first)
+      else some ((d.fields.getStr? "code").getD (if d.args.size > 1 then .tuple d.args else first))
+    if let some v := more then
+      let q ← toC v
+      poke (p + Off.excGroup.msg) q
+      let e ← extraOf p
+      let old := (← e.get).lent[(Off.excGroup.msg).toUInt64]?
+      e.modify fun e => { e with lent := e.lent.insert (Off.excGroup.msg).toUInt64 q }
+      decRef? (old.getD 0)
 
 /-- Follow the object that the cell `r` holds the value of. -/
 partial def addNode (p : USize) (r : U) (kind : USize) (room : USize := 0) : BaseIO USize := do
@@ -1051,7 +1073,10 @@ partial def fromC (p : USize) : M Value := do
       return .int (← readInt p)
     else if ty == (← floatTy) then
       seen p
-      return .float (← peekF (p + Off.float.ob_fval))
+      let x ← peekF (p + Off.float.ob_fval)
+      let v := Value.float x
+      if x.isNaN then poke (wordAt p) (← ownV v)
+      return v
     else read p ty fl
   else if fl &&& fType != 0 then clsOf p
   else native p ty fl

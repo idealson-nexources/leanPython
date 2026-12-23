@@ -106,12 +106,32 @@ static PyObject *digits(PyObject *m, PyObject *a) {
     return (PyObject *)r;
 }
 
+/* the value that an iterator ends with, as Cython's coroutines read it */
+static PyObject *end(PyObject *m, PyObject *it) {
+    PyObject *x, *v = NULL;
+    while ((x = Py_TYPE(it)->tp_iternext(it))) Py_DECREF(x);
+    return _PyGen_FetchStopIterationValue(&v) < 0 ? NULL : v;
+}
+/* the same, from the block of the exception */
+static PyObject *end2(PyObject *m, PyObject *it) {
+    PyObject *x, *r;
+    while ((x = Py_TYPE(it)->tp_iternext(it))) Py_DECREF(x);
+    if (!PyErr_Occurred()) Py_RETURN_NONE;
+    x = PyErr_GetRaisedException();
+    r = Py_IS_TYPE(x, (PyTypeObject *)PyExc_StopIteration) ? Py_NewRef(((PyStopIterationObject *)x)->value) : Py_NewRef(x);
+    Py_DECREF(x); return r;
+}
+static PyObject *kept_nan;
+static PyObject *same(PyObject *m, PyObject *const *a, Py_ssize_t n) {
+    Py_XSETREF(kept_nan, Py_NewRef(a[0]));
+    return Py_BuildValue("ii", PyObject_RichCompareBool(kept_nan, a[1], Py_EQ), PyObject_RichCompareBool(a[1], kept_nan, Py_NE));
+}
 static long asked;
 static PyObject *meta_getattro(PyObject *c, PyObject *n) { asked++; return PyType_Type.tp_getattro(c, n); }
 static PyTypeObject MetaType = {PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "reuse.Meta", .tp_getattro = meta_getattro,
     .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE};
 static PyObject *name(PyObject *m, PyObject *c) { return PyUnicode_FromString(((PyTypeObject *)c)->tp_name); }
-static PyMethodDef methods[] = {{"pairs", pairs, METH_NOARGS}, {"text", text, METH_O}, {"name", name, METH_O}, {"again", again, METH_O}, {"early", early, METH_O}, {"views", views, METH_O}, {"lasting", lasting, METH_NOARGS}, {"keep", keep, METH_O}, {"drop", drop, METH_O}, {"named", (PyCFunction)(void *)named, METH_FASTCALL | METH_KEYWORDS}, {"digits", digits, METH_NOARGS}, {NULL}};
+static PyMethodDef methods[] = {{"pairs", pairs, METH_NOARGS}, {"text", text, METH_O}, {"name", name, METH_O}, {"again", again, METH_O}, {"early", early, METH_O}, {"views", views, METH_O}, {"lasting", lasting, METH_NOARGS}, {"keep", keep, METH_O}, {"drop", drop, METH_O}, {"named", (PyCFunction)(void *)named, METH_FASTCALL | METH_KEYWORDS}, {"digits", digits, METH_NOARGS}, {"end", end, METH_O}, {"end2", end2, METH_O}, {"same", (PyCFunction)(void *)same, METH_FASTCALL}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "reuse", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_reuse(void) {
     option = PyUnicode_InternFromString("option");

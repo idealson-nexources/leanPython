@@ -313,9 +313,15 @@ def intrinsic2 (k : Nat) (x y : Value) : M Value := do
 
 /-- Fill what `CALL_FUNCTION_EX` and `DICT_MERGE` give as keywords. -/
 def kwOf (v : Value) : M Kw := do
-  (← mapItems v).mapM fun (k, x) => do
+  let mut out : Kw := #[]
+  let mut odd := false
+  for (k, x) in ← mapItems v do
     let .str s := k.prim | typeError "keywords must be strings"
-    return (s, x)
+    odd := odd || !(k matches .str _)
+    -- names are texts here: two that are only told apart by the class of one cannot both be given
+    if odd then if out.any (·.1 == s) then typeError s!"got multiple values for keyword argument '{s}'"
+    out := out.push (s, x)
+  return out
 
 -- ============================================================
 -- Instructions
