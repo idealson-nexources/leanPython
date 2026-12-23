@@ -1,0 +1,21 @@
+(0, 20000, 'k0', 'k19999') (0, 20001, 'k0', 'z') (0, 20001, 'a', 'k19999') (0, 20001, 'k0', 'other') (0, 20001, 'x', 'k19999') 20000 20000
+True
+TypeError f() got multiple values for keyword argument 'k19999'
+TypeError f() got multiple values for keyword argument 'k5'
+TypeError f() got multiple values for keyword argument 'a'
+TypeError f() got multiple values for keyword argument 'a'
+TypeError f() got multiple values for keyword argument 's39'
+(0, 2, 'a', 'b')
+TypeError f() got multiple values for keyword argument 'a'
+TypeError f() got multiple values for keyword argument 'k0'
+TypeError f() got multiple values for keyword argument 'c'
+TypeError f() got multiple values for keyword argument 'k49'
+TypeError keywords must be strings
+TypeError keywords must be strings
+(0, 2, 'a', 'b')
+TypeError f() got multiple values for keyword argument 'a'
+TypeError f() got multiple values for keyword argument 'a'
+TypeError f() argument after ** must be a mapping, not int
+(0, 0, None, None)
+{'p': 1, 'q': 2}
+__build_class__() got multiple values for keyword argument 'p'

@@ -199,14 +199,14 @@ def decodeSource (b : ByteArray) (file : String) (inMem : Bool) : M String := do
     let pos := if inMem then #[Value.str file, .int 0, .int (-1), .none] else #[.none, .none, .none, .none]
     throw (← mkExcF (excT "SyntaxError") (if inMem then #[.str m, .tuple pos] else #[.str m]) (Dict.ofStrs
       [("msg", .str m), ("filename", pos[0]!), ("lineno", pos[1]!), ("offset", pos[2]!), ("text", .none), ("end_lineno", .none), ("end_offset", .none)]))
-  if !inMem then if let some i := b.data.toList.idxOf? 0 then
+  if !inMem then if let some i := findBytes b ⟨#[0]⟩ 0 then
     let start := i - ((b.extract 0 i).data.toList.reverse.takeWhile (· != 10)).length
     let line := (b.extract 0 i).data.foldl (fun n x => if x == 10 then n + 1 else n) 1
     let text ← decodeB (b.extract start i) "utf-8" "replace"
     Syn.raiseAt "source code cannot contain null bytes" (line, 0, line, 0) (.str text) file
   match ck.getD "utf-8" with
   | "utf-8" =>
-    if let some s := String.fromUTF8? b then return s
+    if let some s := utf8? b then return s
     -- the first byte that cannot be decoded, its line and where that starts
     let mut line := 1
     let mut start := 0

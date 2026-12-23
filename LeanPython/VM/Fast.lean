@@ -97,6 +97,20 @@ where
 /-- Value of a text made only of ASCII decimal digits. -/
 def plainNat? (s : String) : Option Nat := if digitsOnly s then some (decNat s 0 s.utf8ByteSize) else none
 
+/-- The value of a few plain digits in a base from 2 to 36, `none` for anything else: too many of them, signs, spaces, underscores. -/
+def smallNat? (b : ByteArray) (base : Nat) : Option Nat :=
+  let bits := if base ≤ 2 then 1 else if base ≤ 4 then 2 else if base ≤ 8 then 3 else if base ≤ 16 then 4 else if base ≤ 32 then 5 else 6
+  if b.size == 0 || b.size * bits > 63 then none else go b.size 0 0
+where
+  go (left i : Nat) (a : UInt64) : Option Nat :=
+    match left with
+    | 0 => some a.toNat
+    | left + 1 =>
+      let c := b.get! i
+      let d := if c < 58 then c - 48 else (c ||| 32) - 87
+      -- what is no digit has become a large number, or a letter's value under a digit's place
+      if d.toNat < base && (c ≥ 48 && c < 58 || c ≥ 65 && d ≥ 10) then go left (i + 1) (a * base.toUInt64 + d.toUInt64) else none
+
 -- ============================================================
 -- Bytes by a table of 256
 -- ============================================================

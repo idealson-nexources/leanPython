@@ -1,0 +1,101 @@
+md5 16 f6acd4bda3e4d3d831a5f61da9ca9d5c
+101 042407b552be345ad6eee2cf2f7ed01dd9662d8f0c6950ea
+sha1 20 6b4e26125c25cf21ae35ead955f479ea2e71f6ff
+101 ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957cae93136
+sha224 28 947cf079cfc7f2016dcd7ec418840443edaabb90c496f98c
+101 93200ffa96c5776d38fa10abdf8f5bfc0054b9718513df47
+sha256 32 ad35240ac683febfaf3cd49d845473fbbbaa2437f5f82d5a
+101 ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251df
+sha384 48 1bfb451b6087e5d24eeffb57d7284448da95b581d35a1887
+101 54f775c6d790f21930459162fc535dbf04a939185127016a
+sha512 64 b6b07cb2cebf4ad84468391a543824fccffe0e0769dbe6bd
+101 e1d9c16aa681708a45f5c7c4e215ceb66e011a2e9f004071
+sha3_224 28 78f53c723000c6648b2685ceb66277b3bbc3830063b32ac0
+101 7979d7e05025f5b056e995939694ad55c644f43f1f748895
+sha3_256 32 6677065466c97fdef1c15ae8d95020ca948334f53eceeafc
+101 4c915baedd1773383e77fcfe38114ca7514010adec24b472
+sha3_384 48 3c7efe23b2a10f89837270324712c2e0bd8559d6c8ed0702
+101 0a163df94a9e97f05fb5bf609c4b02854299dc46099e115f
+sha3_512 64 cf022071b51477a7783157cbf39fe43377494e295da4d9bb
+101 d6824ab17801706ad465f3196eb80dde20378696ab1fd6c6
+blake2b 64 0543fd2a48f0d9ecdec59863cf9234bfbb1d35cc76df3ae5
+101 40b77cc2ee4b4c44eeb5babc299be14af5670e39ea3ce14c
+blake2s 32 9f84af2eacd0690a30558c9d31363c6828015792b820bd4f
+101 7b88e65e6e95a118bc995f681a391cbd7b46e0cf9750a811
+SHA256 32 ad35240ac683febfaf3cd49d845473fbbbaa2437f5f82d5a
+101 ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251df
+Sha512 64 b6b07cb2cebf4ad84468391a543824fccffe0e0769dbe6bd
+101 e1d9c16aa681708a45f5c7c4e215ceb66e011a2e9f004071
+sha3-256 32 6677065466c97fdef1c15ae8d95020ca948334f53eceeafc
+101 4c915baedd1773383e77fcfe38114ca7514010adec24b472
+sha2-256 32 ad35240ac683febfaf3cd49d845473fbbbaa2437f5f82d5a
+101 ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251df
+UnsupportedDigestmodError [digital envelope routines] unsupported
+UnsupportedDigestmodError [digital envelope routines] unsupported
+ValueError embedded null character
+TypeError pbkdf2_hmac() argument 'hash_name' must be str, not int
+TypeError pbkdf2_hmac() argument 'hash_name' must be str, not None
+ValueError [Provider routines] xof digests not allowed
+32 f7ce0b653d2d72a4108cf5abe912ffdd777616dbbb27a70e
+65 4a75a3a191fc3bbce1a64e2225ad885dbaad49fab1e3a19f
+1 3a
+32 1915763fa3e93dbd21b2876ef920c4a4bfe06f769a4be9f2
+7 23217b3276b58d
+ValueError iteration value must be greater than 0.
+ValueError iteration value must be greater than 0.
+OverflowError iteration value is too great.
+OverflowError Python int too large to convert to C long
+OverflowError Python int too large to convert to C long
+TypeError 'float' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+ValueError key length must be greater than 0.
+ValueError key length must be greater than 0.
+OverflowError key length is too great.
+OverflowError Python int too large to convert to C long
+TypeError 'float' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError a bytes-like object is required, not 'str'
+TypeError a bytes-like object is required, not 'NoneType'
+TypeError pbkdf2_hmac() missing required argument 'iterations' (pos 4)
+UnsupportedDigestmodError [digital envelope routines] unsupported
+32 68bb750bab992bb5ed6ba5a3926e3b3a5ea52b406dcc859d
+64 77d6576238657b203b19ca42c18a0497f16b4844e3074ae8
+64 fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830
+200 fa50442bff0b8bf974d8b1f045d1ee93aa79e442b353fc91
+64 c0ed26d3daf65eab8e4d293216af3fc6e5a83065e506c6db
+1048576 8 1 {} ValueError [digital envelope routines] memory limit exceeded
+1024 8 1 {'maxmem': 1} ValueError [digital envelope routines] memory limit exceeded
+1024 8 1 {'maxmem': 1048576} ValueError [digital envelope routines] memory limit exceeded
+131072 1 1 {} ValueError [digital envelope routines] memory limit exceeded
+65536 1 1 {} ValueError [digital envelope routines] memory limit exceeded
+3 8 1 {} ValueError n must be a power of 2.
+1 8 1 {} ValueError n must be a power of 2.
+0 8 1 {} ValueError n must be a power of 2.
+2 0 1 {} ValueError Invalid parameter combination for n, r, p, maxmem.
+2 1 0 {} ValueError Invalid parameter combination for n, r, p, maxmem.
+-2 1 1 {} TypeError n is required and must be an unsigned int
+2 -1 1 {} TypeError r is required and must be an unsigned int
+2 1 18446744073709551616 {} TypeError p is required and must be an unsigned int
+18446744073709551616 1 1 {} TypeError n is required and must be an unsigned int
+2 1.0 1 {} TypeError scrypt() argument 'r' must be int, not float
+None 1 1 {} TypeError scrypt() argument 'n' must be int, not None
+2 1 1 {} TypeError scrypt() argument 'n' must be int, not str
+3 1.0 1 {} TypeError scrypt() argument 'r' must be int, not float
+3 -1 1 {} ValueError n must be a power of 2.
+True 1 1 {} ValueError n must be a power of 2.
+2 1 1 {'maxmem': -1} ValueError maxmem must be positive and smaller than 2147483647
+2 1 1 {'maxmem': 2147483648} ValueError maxmem must be positive and smaller than 2147483647
+2 1 1 {'maxmem': 1180591620717411303424} OverflowError Python int too large to convert to C long
+2 1 1 {'maxmem': 1.0} TypeError 'float' object cannot be interpreted as an integer
+2 1 1 {'dklen': 0} ValueError dklen must be greater than 0 and smaller than 2147483647
+2 1 1 {'dklen': -1} ValueError dklen must be greater than 0 and smaller than 2147483647
+2 1 1 {'dklen': 2147483648} ValueError dklen must be greater than 0 and smaller than 2147483647
+2 1 1 {'dklen': None} TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError salt is required
+TypeError n is required and must be an unsigned int
+TypeError r is required and must be an unsigned int
+TypeError p is required and must be an unsigned int
+TypeError a bytes-like object is required, not 'str'
+TypeError a bytes-like object is required, not 'str'
+TypeError a bytes-like object is required, not 'NoneType'
+[(0, '562f909a61307eeb'), (1, '7563ffb5dbaa6bc1'), (2, '26ce8145f7d6a003'), (3, 'c210c79df6caf46e')]

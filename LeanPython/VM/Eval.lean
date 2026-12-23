@@ -1984,10 +1984,15 @@ partial def evalKw (fr : @& Frame) (p : Nat) (f : Option Value) (kw : Array (Opt
     | none =>
       setPos p
       let some items ← mapItems? v | typeError s!"{← who} argument after ** must be a mapping, not {← typeName v}"
+      -- the names of a dict are not repeated: they are compared with those before it only
+      let before := if v matches .dict _ then out.size else out.size + items.size
+      let set : Std.HashSet String := if before * items.size > 1000 then out.foldl (fun h x => h.insert x.1) {} else {}
+      let useSet := !set.isEmpty && v matches .dict _
       for (k, x) in items do
         match k.prim with
         | .str s =>
-          if out.any (·.1 == s) then typeError s!"{← who} got multiple values for keyword argument '{s}'"
+          if if useSet then set.contains s else before != 0 && out.any (·.1 == s) (stop := min before out.size) then
+            typeError s!"{← who} got multiple values for keyword argument '{s}'"
           out := out.push (s, x)
         | _ =>
           for o in others do if ← eqv o k then typeError s!"{← who} got multiple values for keyword argument '{← strV k}'"

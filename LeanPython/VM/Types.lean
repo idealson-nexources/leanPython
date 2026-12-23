@@ -25,6 +25,7 @@ def intParse (v : Value) (base : Int) : M Int := do
       | some b => pure (latin1 b)
       | none => typeError "int() can't convert non-string with explicit base"
   if base != 0 && (base < 2 || base > 36) then valueError "int() base must be >= 2 and <= 36, or 0"
+  if base != 0 then if let some n := few v.prim then return n
   let isB := !(v.prim matches .str _)
   let lim ← maxDigits.get
   if base == 10 && lim > 0 && s.utf8ByteSize > lim + 1 then
@@ -45,6 +46,11 @@ def intParse (v : Value) (base : Int) : M Int := do
   | none =>
     let shown ← match v.prim with | .str _ | .bytes _ => reprV v.prim | v => do reprV (.bytes ((← bytesOf? v).getD .empty))
     valueError s!"invalid literal for int() with base {base}: {shown}"
+where
+  few : Value → Option Nat
+    | .str s => if base != 10 && s.utf8ByteSize < 64 then smallNat? s.toUTF8 base.toNat else none
+    | .bytes b => smallNat? b base.toNat
+    | _ => none
 
 def subclassNote (what : String) (r : Value) (base : String) : M Unit := do
   issue "DeprecationWarning" s!"{what} returned non-{base} (type {← typeName r}).  The ability to return an instance of a strict subclass of {base} is deprecated, and may not be supported in a future version of Python."

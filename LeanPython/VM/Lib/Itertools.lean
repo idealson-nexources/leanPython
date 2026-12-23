@@ -12,6 +12,12 @@ def itState (v : Value) : M (Cell (Array Value)) := do
 
 initialize teeDataT : Value ← mkCls "itertools" "_tee_dataobject" (final := true)
 
+/-- `PyLong_AsSsize_t`: an integer itself, not something with `__index__`. -/
+def stateInt (v : Value) : M Int := do
+  match v.prim with
+  | .int _ | .bool _ => ssize v
+  | _ => typeError "an integer is required"
+
 /-- Next item of `chain`, whose state is the current iterator and the source of iterables. -/
 partial def chainNext (st : Cell (Array Value)) : M (Option Value) := do
   let s ← st.get
@@ -195,9 +201,9 @@ def initItertools : BaseIO Unit := do
     let n := (arr s[0]!).size
     let r := nat s[1]!
     if (arr a).size != n || (arr b).size != r then valueError "invalid arguments"
-    let ix ← (arr a).mapM fun x => return (min (max (← index x) 0) ((n : Int) - 1)).toNat
+    let ix ← (arr a).mapM fun x => return (min (max (← stateInt x) 0) ((n : Int) - 1)).toNat
     let mut cy := #[]
-    for x in arr b, i in [0:r] do cy := cy.push (min (max (← index x) 1) ((n : Int) - i)).toNat
+    for x in arr b, i in [0:r] do cy := cy.push (min (max (← stateInt x) 1) ((n : Int) - i)).toNat
     st.set #[s[0]!, s[1]!, ints ix, ints cy, .bool false]
 
   -- the indices stand in memory of their own
@@ -207,39 +213,50 @@ def initItertools : BaseIO Unit := do
       let p := (arr s[0]!).size
       return .int (base + 8 * (if k == "product" then p else if k == "permutations" then p + nat s[1]! else nat s[1]!) : Nat)
 
-  -- pools, indices, first
-  let prod (c : Value) (pools : Array Value) (ix : Array Nat) (first : Bool) : M Value :=
-    mk c "product" (if pools.any fun p => (arr p).isEmpty then #[.tuple pools] else #[.tuple pools, ints ix, .bool first]) fun st => do
+  -- pools, number of the item, first, last item; the indices are the digits of the number, in the bases that the sizes of the pools give
+  let digits (pools : Array Value) (n : Nat) : Array Nat × Nat := Id.run do
+    let mut n := n
+    let mut ds := Array.replicate pools.size 0
+    for k in [0:pools.size] do
+      let i := pools.size - 1 - k
+      let m := (arr pools[i]!).size
+      ds := ds.set! i (n % m)
+      n := n / m
+    return (ds, n)
+  let prod (c : Value) (pools : Array Value) : M Value :=
+    mk c "product" (if pools.any fun p => (arr p).isEmpty then #[.tuple pools] else #[.tuple pools, .int 0, .bool true]) fun st => do
       let s ← st.get
       if s.size < 3 then return none
-      if s[2]! matches .bool true then
-        let v := Value.tuple (((arr s[0]!).zip (arr s[1]!)).map fun (p, i) => (arr p)[nat i]!)
-        st.set #[s[0]!, s[1]!, .bool false, v]
-        return some v
-      -- the state is taken out, to change it in place
-      st.set #[]
       let pools := arr s[0]!
-      let mut last := match s[3]? with
-        | some v => arr v
-        | none => (pools.zip (arr s[1]!)).map fun (p, i) => (arr p)[nat i]!
-      let ixV := s[1]!
-      let s := (s.set! 1 .none).setIfInBounds 3 .none
-      let mut ix := arr ixV
-      let mut i := ix.size
-      while i > 0 do
-        i := i - 1
-        let pool := arr pools[i]!
-        let k := nat ix[i]! + 1
-        if k < pool.size then
-          let v := Value.tuple (last.set! i pool[k]!)
-          st.set #[s[0]!, .tuple (ix.set! i (.int k)), .bool false, v]
-          return some v
-        ix := ix.set! i (.int 0)
-        last := last.set! i pool[0]!
-      st.set #[s[0]!]
-      return none
+      let first := s[2]! matches .bool true
+      let n := if first then 0 else nat s[1]! + 1
+      match s[3]? with
+      | some last =>
+        -- the state is taken out, to change it in place; only the digits up to the first that is not 0 are new
+        st.set #[]
+        let s := s.set! 3 .none
+        let mut last := arr last
+        let mut n' := n
+        let mut i := pools.size
+        while i > 0 do
+          i := i - 1
+          let pool := arr pools[i]!
+          let d := n' % pool.size
+          last := last.set! i pool[d]!
+          if d != 0 then
+            let v := Value.tuple last
+            st.set ((s.set! 1 (.int n)).set! 3 v)
+            return some v
+          n' := n' / pool.size
+        st.set #[s[0]!]
+        return none
+      | none =>
+        let (ds, over) := digits pools n
+        if over != 0 then st.set #[s[0]!]; return none
+        let v := Value.tuple ((pools.zip ds).map fun (p, d) => (arr p)[d]!)
+        st.set #[s[0]!, .int n, .bool false, v]
+        return some v
   regStatic (iterT "product") "__new__" fun a kw => do
-    if kw.size > 1 then typeError s!"product() takes at most 1 keyword argument ({kw.size} given)"
     if kw.size > 1 then typeError s!"product() takes at most 1 keyword argument ({kw.size} given)"
     for (k, _) in kw do if k != "repeat" then typeError s!"'{k}' is an invalid keyword argument for product()"
     let n ← match kw.find "repeat" with | none => pure 1 | some v => ssize v
@@ -248,19 +265,19 @@ def initItertools : BaseIO Unit := do
     if args.size * n.toNat > 0xFFFFFFFFFFFFFFF then raise "OverflowError" "repeat argument too large"
     let ps ← if n == 0 then pure #[] else args.mapM fun x => return Value.tuple (← toArr x)
     let pools := if ps.isEmpty then #[] else repArr ps n
-    prod a[0]! pools (Array.replicate pools.size 0) true
+    prod a[0]! pools
   reduce "product" fun v s => do
     if s.size < 3 then return .tuple #[typeOf v, .tuple #[.tuple #[]]]
     if s[2]! matches .bool true then return .tuple #[typeOf v, s[0]!]
-    return .tuple #[typeOf v, s[0]!, s[1]!]
+    return .tuple #[typeOf v, s[0]!, ints (digits (arr s[0]!) (nat s[1]!)).1]
   setstate "product" fun st x => do
     let s ← st.get
     let pools := arr s[0]!
     if (arr x.prim).size != pools.size then valueError "invalid arguments"
-    let mut ix := #[]
     if pools.any fun p => (arr p).isEmpty then st.set #[s[0]!]; return
-    for x in arr x.prim, p in pools do ix := ix.push (min (max (← index x) 0) (((arr p).size : Int) - 1)).toNat
-    st.set #[s[0]!, ints ix, .bool false]
+    let mut n := 0
+    for x in arr x.prim, p in pools do n := n * (arr p).size + (min (max (← stateInt x) 0) (((arr p).size : Int) - 1)).toNat
+    st.set #[s[0]!, .int n, .bool false]
 
   new "compress" "data, selectors" fun c a => do
     mk c "compress" #[← getIter a[0]!, ← getIter a[1]!] fun st => do
@@ -452,7 +469,7 @@ def initItertools : BaseIO Unit := do
   reduce "islice" fun v s => do
     if s.isEmpty then return .tuple #[typeOf v, .tuple #[← getIter (← mkList #[]), .int 0], .int 0]
     return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!, s[2]!, s[3]!], s[4]!]
-  setstate "islice" fun st x => do let n ← index x; st.modify fun s => if s.isEmpty then s else s.set! 4 (.int n)
+  setstate "islice" fun st x => do let n ← stateInt x; st.modify fun s => if s.isEmpty then s else s.set! 4 (.int n)
 
   new "pairwise" "iterable, /" fun c a => do
     mk c "pairwise" #[← getIter a[0]!, .unbound] fun st => do

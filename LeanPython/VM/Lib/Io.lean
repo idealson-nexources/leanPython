@@ -1412,21 +1412,31 @@ def textRest (c : Cell TextSt) : BaseIO ByteArray := do
   return if s.dpos == 0 then s.dec else s.dec.extract s.dpos s.dec.size
 def utf8S (b : ByteArray) : String := (utf8? b).getD ""
 
+/-- The next line, if the text decoded so far holds it whole. Iterating (`iter`) turns `tell` off. -/
+def textLine? (c : Cell TextSt) (iter : Bool) : BaseIO (Option String) := do
+  let s ← c.get
+  let dec := s.dec
+  let i := s.dpos
+  let nl := s.nl
+  if i < dec.size then
+    if let some e := lineEndNl dec i nl then
+      if !(nl.universal && !nl.translate && e == dec.size && dec.get! (e - 1) == 13) then
+        -- `s` is not used any more: the state is changed in place
+        c.modify fun s => { s with dpos := e, telling := s.telling && !iter }
+        return some (textOf dec i.toUSize e.toUSize)
+  return none
+
 def textReadLine (c : Cell TextSt) (lim : Int) : M String := do
   textFlushW c
   discard <| textDecoder c
   -- a line inside the decoded text
-  let s ← c.get
-  if s.dpos < s.dec.size && lim < 0 then
-    if let some e := lineEndNl s.dec s.dpos s.nl then
-      if !(s.nl.universal && !s.nl.translate && e == s.dec.size && s.dec.get! (e - 1) == 13) then
-        c.modify ({ · with dpos := e })
-        return textOf s.dec s.dpos.toUSize e.toUSize
+  if lim < 0 then if let some l ← textLine? c false then return l
+  let nl := (← c.get).nl
   let mut line ← textRest c
   let mut from_ := 0
   let mut end_ := none
   repeat
-    if let some e := lineEndNl line from_ s.nl then
+    if let some e := lineEndNl line from_ nl then
       end_ := some e
       break
     if lim ≥ 0 && charCount line 0 line.size ≥ lim then break
@@ -1656,6 +1666,17 @@ def initTextIO : BaseIO Unit := do
       ssize x
     let (c, _) ← textOpen v
     return .str (← textReadLine c n)
+  lineHook.set fun v u => do
+    let .obj k .. := v | return .unbound
+    if !isCls k textIOT then return .unbound
+    let c := u.ref TextSt
+    let s ← c.get
+    if !s.ok || s.pending.size != 0 || s.decoder.isNone || !plainBuf s.buffer then return .unbound
+    let b ← (← payload BufSt s.buffer).get
+    if !b.ok || (← rawClosed b.raw) then return .unbound
+    match ← textLine? c true with
+    | some l => return .str l
+    | none => return .unbound
   regS t "__next__" "" fun v _ => do
     let (c, _) ← textSt v
     c.modify ({ · with telling := false })

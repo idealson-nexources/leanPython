@@ -45,7 +45,8 @@ def initSite : M Unit := do
   let dirs := [dir ++ "/pyvenv.cfg", up dir ++ "/pyvenv.cfg", p ++ "/lib/python3.12/site-packages"] ++ (match ← IO.getEnv "HOME" with | some h => [h ++ "/.local/lib/python3.12/site-packages"] | none => [])
   for d in dirs do
     if ← System.FilePath.pathExists d then
-      discard <| callMeth (← importModule "site") "main" #[]
+      -- the module runs its `main` itself
+      discard <| importModule "site"
       return
   let m ← importModule "_sitebuiltins"
   let q ← getattr m "Quitter"

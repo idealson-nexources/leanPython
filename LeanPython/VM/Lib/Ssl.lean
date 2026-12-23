@@ -6,20 +6,18 @@ set_option autoImplicit false
 namespace LeanPython.VM.SslMod
 open Ffi SocketMod
 
-/-- Names of the errors of OpenSSL: by library number, and by library and reason. -/
-def errNames : Std.TreeMap Nat String × Std.TreeMap Nat String := Id.run do
-  let mut libs : Std.TreeMap Nat String := {}
-  let mut reasons : Std.TreeMap Nat String := {}
-  for l in (include_str "../ssl_errors.txt").splitOn "\n" do
-    match (l.trimAscii.toString).splitOn " " with
-    | name :: num :: rest =>
-      let n := num.toNat!
-      libs := libs.insert n name
-      for x in rest do
-        if let [r, s] := x.splitOn ":" then reasons := reasons.insert (n * 0x1000000 + r.toNat!) s
-    | _ => pure ()
-  return (libs, reasons)
-initialize errTab : Thunk (Std.TreeMap Nat String × Std.TreeMap Nat String) ← pure (Thunk.mk fun _ => errNames)
+def errText : String := include_str "../ssl_errors.txt"
+/-- Names of a library of OpenSSL and of one of its errors, by their numbers. -/
+def errNames (lib reason : Nat) : Option String × Option String := Id.run do
+  let num := toString lib
+  let pre := toString reason ++ ":"
+  let mut r : Option String × Option String := (none, none)
+  for l in Uni.pieces errText 10 do
+    let w := Uni.pieces l 32
+    if w[1]? == some num then
+      r := (w[0]?, r.2)
+      for x in w do if x.startsWith pre then r := (r.1, some (x.drop pre.length).toString)
+  return r
 
 /-- The libraries are loaded when first needed. -/
 initialize loaded : Cell (Option Bool) ← mkCell none
@@ -119,13 +117,13 @@ def cstrV (p : Int) : BaseIO Value := do if p == 0 then return .none else return
 
 /-- Raise an error of class `cls` for the error `code` of OpenSSL (0: none) or with the text `msg`. -/
 def sslErr {α : Type} (cls : Value) (st : Option Ssl) (no : Nat) (msg : Option String) (line code : Nat) : M α := do
-  let (libs, reasons) := errTab.get
   let mut reason := Value.none
   let mut lib := Value.none
   let mut what := msg
   if code != 0 then
-    if let some s := reasons.get? (errLib code * 0x1000000 + errReason code) then reason := .str s
-    if let some s := libs.get? (errLib code) then lib := .str s
+    let (l, r) := errNames (errLib code) (errReason code)
+    if let some s := r then reason := .str s
+    if let some s := l then lib := .str s
     if what.isNone then if let .str s := ← cstrV (← c "ERR_reason_error_string" #[.i code]) then what := some s
   let text := what.getD "unknown error"
   let mut verify : Option (Int × Value) := none

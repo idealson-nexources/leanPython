@@ -25,7 +25,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
-| Speed | slower than CPython | 2.94 times as many instructions, geometric mean over 64 programs |
+| Speed | slower than CPython | 2.88 times as many instructions, geometric mean over 64 programs |
 | Final check of everything | to do | see the [plan](#order-of-the-work) |
 
 How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. **A new measure of everything, on a frozen version, is the last step of the plan.**
@@ -189,14 +189,17 @@ What changed since the project was taken over, in short, then by subject.
 
 ### Speed
 
-The mean over 64 programs went from 3.34 times CPython's instructions to 2.94 within the day of 23 December. The main steps:
+The mean over 64 programs went from 3.34 times CPython's instructions to 2.88 within the day of 23 December. The main steps:
 
 - Compiled code is cached, which divides the time to create a virtual environment and to start `pip`.
 - Attribute access, calls, loops, exceptions and generators take far fewer instructions than in the first version of the new core. Generators in the last round: a plain loop 5348 → 3441 instructions a value, inside a `with` block 4844 → 2086.
 - Creating an instance of a class without `__init__` went from 4185 to 2241 instructions, of a subclass that calls `super().__init__()` with three attributes from 14,841 to 10,508. `str.replace` with a replacement of another length, 50,000 times in a text: from 11 ms to 1.4.
 - Deleting and setting again 20,000 keys of a dict went from 5.3 s to 0.05 s, 20,000 `heappop` from 757 to 66 ms.
 - A garbage collection looks only at what changed since the last one: about 25 → 5 ms in a program with `asyncio` loaded, 210 → 12 ms with a million objects. `LEANPYTHON_GCCHECK=1` compares each collection with a complete search; it stopped at one mistake (what a suspended generator had let go of), since corrected, and finds no difference on the programs of `tests/conformance`.
-- The memory allocator of Lean sometimes fell into a slow mode, in which it took a new page for each object of a loop: a program made for that took 1298 pages, now 216. The shared `libpython3.12.so` does not have this correction yet.
+- The memory allocator of Lean sometimes fell into a slow mode, in which it took a new page for each object of a loop: a program made for that took 1298 pages, now 216. The thread that loads the shared `libpython3.12.so` does not get this correction.
+- The bare start went from 154 to 62 million instructions (CPython: 47): constants of hashes, names of OpenSSL's errors and the table of documentation are made when something asks for them, and `site` runs once.
+- Reading a text file by lines takes 24 % fewer instructions with a loop and 41 % fewer with `readlines`; `heapq` on tuples that hold floats, 23 % fewer. `int(text, base)` no longer goes through lists for short numbers, of which `re` reads many when it compiles a pattern.
+- `hashlib.pbkdf2_hmac` and `hashlib.scrypt` use OpenSSL when the system has `libcrypto.so.3`, as CPython does, and our own code otherwise: 50,000 rounds of SHA-256 went from 277 to 63 ms, where CPython took 48 on the same loaded machine. `pbkdf2_hmac` with `shake_128` ran for ever; it raises `ValueError`.
 
 ### Checks
 
@@ -216,13 +219,11 @@ Each of these runs on a work branch and comes here once all checks pass.
 | --- | --- | --- | --- |
 | **Moment and order of finalizers** | files, locks and `__del__` methods depend on it | written, being checked | what a function leaves must be finalized before its caller goes on, from its first variable to its last |
 | **Weak references to bound methods** | callbacks and signal libraries hold methods that way | written, being checked | `weakref.ref(obj.method)` must live as long as the method is held |
-| **Speed, last round before the freeze** | installing packages from their sources takes four times as long as with CPython | being written | installation, start of `venv`, `heapq`, lines of files, `itertools.product`, keys made from passwords with OpenSSL (a login in Django takes seconds) |
 | **More packages of PyPI** | programs of one page find some faults, whole test suites find others | begun | classes in C based on `weakref.ref` (gevent), numpy's whole suite again, the most downloaded packages again on one version, a part of pandas' suite |
 
 ### Known faults, to be corrected before the freeze
 
-- **Passwords in Django**: PBKDF2 takes 3.6 times as long as with CPython.
-- **The shared `libpython3.12.so`** keeps the slow mode of the allocator described [above](#speed).
+- **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
 
 ### Planned
 
@@ -276,19 +277,20 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 ## Performance
 
-LeanPython is slower than CPython 3.12. Counted in instructions, which do not depend on the load of the machine, it takes **2.94 times** as many as CPython: geometric mean over 64 programs, on version `fa887c2` (3.34 on `4af8d7a`, nine hours earlier). By kind of program, measured on `4af8d7a`, so rather better now:
+LeanPython is slower than CPython 3.12. Counted in instructions, which hardly depend on the load of the machine, it takes **2.88 times** as many as CPython: geometric mean over 64 programs, measured on 23 December with the changes listed [above](#speed) and with several interpreters in the program. It was 3.34 on `4af8d7a` and 2.94 on `0473b62`, the same day. The CPython of all these comparisons is 3.12.13, built with every optimization (`--enable-optimizations --with-lto`); the library files that the 64 programs use are those of 3.12.16, but for `csv` and `os`. By kind of program:
 
 | Kind of program | Instructions, against CPython |
 | --- | --- |
 | Sorting, very large integers | 0.2 to 0.9 (fewer than CPython) |
-| Compiling, splitting and joining text, slices | 1 to 1.5 |
-| Formatting, hashes, sets, random numbers, `json.dumps` | 2 to 3.5 |
-| `json.loads`, `datetime`, `csv`, `pickle`, regular expressions | 4 to 6.5 |
+| Compiling, splitting, joining and replacing text, slices, named tuples | 1 to 1.5 |
+| `%` formatting, f-strings, sets, counters, `tokenize`, garbage collection, random numbers, SHA-256, `json.dumps` | 1.6 to 3.5 |
+| `readlines`, `json.loads`, `csv`, `datetime`, `struct`, `heapq`, lines of a file, `pickle`, compiling a regular expression | 3.9 to 5.5 |
 | Generators and coroutines (version `832fd70`) | 4 to 6 |
-| `ast.walk`, `decimal`, `heapq` (the last two improved since) | 9 to 12 |
+| `itertools.chain` and `product`, `deepcopy`, `re.sub`, `re.findall`, `pickle` in pure Python, `ast.walk` | 5.7 to 6.7 |
+| `decimal` | 15; 9.6 when no garbage collection falls within the measure |
 
-- **Passwords**: PBKDF2 with SHA-256 takes 3.6 times as long as with CPython; making or checking a password in Django takes seconds. OpenSSL will do this work, as in CPython.
-- **Start**: about twice as long as CPython's.
+- **Start**: 1.3 times CPython's instructions for an empty program.
+- **Installation**, in processor time (medians of three runs, on a machine busy with other work, so within 10 to 20 %): `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, takes 20 s against 6; the same again, with the wheel that `pip` kept, 2.6 s against 0.7; `python -m venv` 4.1 s against 3.0.
 - **Garbage collection**: about 8 ms with `asyncio`, `unittest` and `json` loaded, against 4 ms.
 - **Calls between Python and C** are slow: `a + a` with two small numpy arrays takes about 10 µs against 0.5. On an array of a million elements, where the work is in C, 2.5 ms against 1.6.
 - leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there: when last measured, before most of the speed work, `xmss/test_interface.py` took 90 s against 1.4.

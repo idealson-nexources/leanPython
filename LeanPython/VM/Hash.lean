@@ -5,15 +5,17 @@ set_option autoImplicit false
 
 namespace LeanPython.VM.Hash
 
-/-- Largest `r` with `r ^ k ≤ n`. -/
-def iroot (k n : Nat) : Nat := Id.run do
-  let mut r := 0
-  for i in (List.range (n.log2 / k + 1)).reverse do
-    if (r + 2 ^ i) ^ k ≤ n then r := r + 2 ^ i
-  return r
+/-- Largest `r` with `r ^ k ≤ n`, by Newton's method from above. -/
+def iroot (k n : Nat) : Nat := go n (2 ^ (n.log2 / k + 1))
+where
+  go : Nat → Nat → Nat
+    | 0, r => r
+    | fuel + 1, r =>
+      let s := ((k - 1) * r + n / r ^ (k - 1)) / k
+      if s < r then go fuel s else r
 
 def primes (n : Nat) : List Nat :=
-  ((List.range 420).filter fun p => p ≥ 2 && (List.range p).all fun d => d < 2 || d * d > p || p % d != 0).take n
+  ((List.range 420).filter fun p => p ≥ 2 && (List.range 21).all fun d => d < 2 || d * d > p || p % d != 0).take n
 
 def k256 : Array UInt32 := ((primes 64).map fun p => (iroot 3 (p <<< 96)).toUInt32).toArray
 def h256 : Array UInt32 := ((primes 8).map fun p => (iroot 2 (p <<< 64)).toUInt32).toArray

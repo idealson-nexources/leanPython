@@ -272,7 +272,8 @@ def getPos (r : R) : BaseIO Nat := do
   return ((l * 1048576 + d) * 65536 + c) * 65536 + e
 @[extern c inline "({ size_t n_ = lean_sarray_size(#1), o_ = lean_is_scalar(#2) ? lean_unbox(#2) : n_, k_ = lean_is_scalar(#3) ? lean_unbox(#3) : 0; \
   if (o_ > n_) o_ = n_; if (k_ > n_ - o_) k_ = n_ - o_; \
-  lean_mk_string_from_bytes((char const*)lean_sarray_cptr(#1) + o_, k_); })"]
+  unsigned char const* p_ = lean_sarray_cptr(#1) + o_; unsigned char a_ = 0; for (size_t i_ = 0; i_ < k_; i_++) a_ |= p_[i_]; \
+  a_ < 128 ? lean_mk_string_unchecked((char const*)p_, k_, k_) : lean_mk_string_from_bytes((char const*)p_, k_); })"]
 opaque textAt (b : @& ByteArray) (at_ n : @& Nat) : String
 /-- A text with its length before it. -/
 def getText (r : R) : BaseIO String := do

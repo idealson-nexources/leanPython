@@ -53,8 +53,9 @@ def bitmap (s : String) : ByteArray := Id.run do
     let lo := hex (l.headD "")
     for c in [lo : hex (l.getLastD "") + 1] do b := b.set! (c / 8) (b[c / 8]! ||| (1 <<< (c % 8).toUInt8))
   return b
-def startBits : ByteArray := bitmap startRanges
-def nameBits : ByteArray := bitmap nameRanges
+-- made when first needed: a constant would be computed at each start of the interpreter
+initialize startBits : Thunk ByteArray ← pure (Thunk.mk fun _ => bitmap startRanges)
+initialize nameBits : Thunk ByteArray ← pure (Thunk.mk fun _ => bitmap nameRanges)
 
 /-- What stands at a position: a character of so many bytes that is wanted, one that is not, the start of a character cut off by
 the end of the data, or something that XML does not allow. -/
@@ -92,7 +93,7 @@ inductive Step where | ok (n : Nat) | no | part | bad
     else .no
   else match multi b p e c with
     | (.ok n, k) =>
-      let t := if first then startBits else nameBits
+      let t := if first then startBits.get else nameBits.get
       if n < 4 && t[k / 8]! >>> (k % 8).toUInt8 &&& 1 == 1 then .ok n else .bad
     | (r, _) => r
 

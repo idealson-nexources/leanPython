@@ -17,22 +17,29 @@ def defaultRepr (v : Value) : M String := do
 
 /-- Docstrings and signatures of CPython's built-in objects (see `tools/docs.py`): name, signature, text. -/
 def docsText : String := include_str "docs.txt"
-def mkDocs (_ : Unit) : Std.HashMap String (String × String) := Id.run do
-  let mut m : Std.HashMap String (String × String) := {}
-  for e in Uni.pieces docsText 1 do
-    match Uni.pieces e 2 with
-    | #[k, s, d] => m := m.insert k (s, d)
-    | _ => pure ()
-  return m
-initialize docs : Thunk (Std.HashMap String (String × String)) ← pure (Thunk.mk mkDocs)
+@[extern c inline "({ extern void* memrchr(const void*, int, size_t); \
+  const char* p_ = lean_string_cstr(#1); const char* k_ = lean_string_cstr(#2); size_t m_ = lean_string_size(#2) - 1; \
+  const char *lo_ = p_, *hi_ = p_ + lean_string_size(#1) - 1, *end_ = hi_, *r_ = p_, *z_ = p_; \
+  while (lo_ < hi_) { \
+    const char* mid_ = lo_ + (hi_ - lo_) / 2; \
+    const char* s_ = (const char*)memrchr(lo_, 1, mid_ - lo_); s_ = s_ ? s_ + 1 : lo_; \
+    const char* q_ = (const char*)__builtin_memchr(s_, 2, end_ - s_); size_t n_ = q_ - s_; \
+    int c_ = __builtin_memcmp(s_, k_, n_ < m_ ? n_ : m_); if (c_ == 0) c_ = n_ < m_ ? -1 : n_ > m_; \
+    const char* e_ = (const char*)__builtin_memchr(q_, 1, end_ - q_); if (!e_) e_ = end_; \
+    if (c_ == 0) { r_ = q_ + 1; z_ = (const char*)__builtin_memchr(r_, 2, e_ - r_); if (!#3) { r_ = z_ + 1; z_ = e_; } break; } \
+    if (c_ < 0) lo_ = e_ < end_ ? e_ + 1 : end_; else hi_ = s_; } \
+  lean_mk_string_from_bytes(r_, z_ - r_); })"]
+private opaque docField (text key : @& String) (sig : Bool) : String
+/-- The signature or the text of an entry, looked for by halves: `docs.py` sorts the names. Empty without one. -/
+@[noinline] def docEntry (key : String) (sig : Bool) : String := docField docsText key sig
 /-- `module.name` of a built-in class. -/
 def docKey (c : Value) : BaseIO String := do
   let .cls r := c | return ""
   let cd ← rdCls r
   let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => m | _ => "builtins"
   return m ++ "." ++ cd.name
-def docOf (key : String) : Value := match docs.get[key]? with | some (_, d) => if d.isEmpty then .none else .str d | none => .none
-def sigOf (key : String) : Value := match docs.get[key]? with | some (s, _) => if s.isEmpty then .none else .str s | none => .none
+def docOf (key : String) : Value := let d := docEntry key false; if d.isEmpty then .none else .str d
+def sigOf (key : String) : Value := let s := docEntry key true; if s.isEmpty then .none else .str s
 
 /-- Names found through the classes of an MRO, as `type.__dir__` collects them. -/
 partial def classDir (c : Value) (d : Dict) : M Dict := do

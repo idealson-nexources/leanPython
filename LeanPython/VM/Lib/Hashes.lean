@@ -3,6 +3,7 @@ import LeanPython.VM.Builtins
 import LeanPython.VM.Mod
 import LeanPython.VM.Memview
 import LeanPython.VM.Hash
+import LeanPython.VM.Ffi
 set_option autoImplicit false
 
 namespace LeanPython.VM.HashMod
@@ -172,6 +173,101 @@ def modName (v : Value) : M String := do
   | some a => return a
   | none => throw (← call unsupT #[.str s!"Unsupported digestmod {n}"])
 
+-- ============================================================
+-- Keys from passwords: with OpenSSL if the system has it, which is several times faster, else with `Hash.lean`
+-- ============================================================
+
+initialize cryptoLoaded : Cell (Option Bool) ← mkCell none
+def crypto : BaseIO Bool := do
+  if let some b := ← cryptoLoaded.get then return b
+  -- RTLD_NOW | RTLD_LOCAL would do, but `_ssl` wants the same library for all
+  let ok := ((← Ffi.c? "dlopen" #[Ffi.z "libcrypto.so.3".toUTF8, .i 0x102]).getD 0) != 0
+  let ok := ok && (← ["EVP_MD_fetch", "PKCS5_PBKDF2_HMAC", "EVP_PBE_scrypt"].allM fun n => return (← Ffi.sym? n).isSome)
+  cryptoLoaded.set (some ok)
+  return ok
+
+/-- Raise the last error of OpenSSL (`_setException`). -/
+def sslFail {α : Type} (other : String) (fail : String → M α := valueError) : M α := do
+  let code ← Ffi.c "ERR_peek_last_error"
+  discard <| Ffi.c "ERR_clear_error"
+  let text (f : String) : M (Option String) := do
+    let p ← Ffi.c f #[.i code]
+    if p == 0 then return none else return some (Ffi.fsDecode (← Ffi.cstrAt (Ffi.usz p)))
+  let why ← if code == 0 then pure none else text "ERR_reason_error_string"
+  let msg ← match why with
+    | none => pure other
+    | some why => match ← text "ERR_lib_error_string" with
+      | some lib => pure s!"[{lib}] {why}"
+      | none => pure why
+  fail msg
+
+def unsupported {α : Type} (m : String) : M α := do throw (← call unsupT #[.str m])
+/-- `PyLong_AsLong`. -/
+def cLong (v : Value) : M Int := do
+  let n ← index v
+  if n < -(2 ^ 63) || n ≥ 2 ^ 63 then raise "OverflowError" "Python int too large to convert to C long"
+  return n
+
+/-- OpenSSL's name of an algorithm. -/
+def cryptoName (n : String) : String :=
+  match algOf n with
+  | some "blake2b" => "blake2b512"
+  | some "blake2s" => "blake2s256"
+  | some a => a.replace "_" "-"
+  | none => if n == "sha512_224" || n == "sha512_256" then n.replace "_" "-" else n
+
+/-- `pbkdf2_hmac` once its arguments are read. -/
+def pbkdf2 (name : String) (pw salt : ByteArray) (it : Int) (dklen : Value) : M Value := do
+  let useSsl ← crypto
+  let md ← if useSsl then Ffi.c "EVP_MD_fetch" #[.null, Ffi.z (cryptoName name).toUTF8, .null] else pure 0
+  if useSsl && md == 0 then sslFail s!"unsupported hash type {name}" unsupported
+  let own ← match algOf name with
+    | some alg => pure (fresh alg).ctx
+    | none => if useSsl then pure default else unsupported "[digital envelope routines] unsupported"
+  try
+    if pw.size > 0x7FFFFFFF then raise "OverflowError" "password is too long."
+    if salt.size > 0x7FFFFFFF then raise "OverflowError" "salt is too long."
+    if it < 1 then valueError "iteration value must be greater than 0."
+    if it > 0x7FFFFFFF then raise "OverflowError" "iteration value is too great."
+    -- digests of any length: OpenSSL refuses them, before version 3.2 without telling why
+    let xof := (algOf name).any (·.startsWith "shake")
+    let len ← if !(dklen matches .unbound | .none) then cLong dklen
+      else if xof then pure 0
+      else if useSsl then Ffi.ci "EVP_MD_get_size" #[.p (Ffi.usz md)] else pure (own.size : Int)
+    if len < 1 then valueError "key length must be greater than 0."
+    if len > 0x7FFFFFFF then raise "OverflowError" "key length is too great."
+    if xof then valueError "[Provider routines] xof digests not allowed"
+    if useSsl then
+      let key ← Ffi.room len.toNat
+      let ok ← Ffi.blocking (Ffi.ci "PKCS5_PBKDF2_HMAC" #[.b pw, .i pw.size, .b salt, .i salt.size, .i it, .p (Ffi.usz md), .i len, .b key])
+      if ok == 0 then sslFail "unknown reasons"
+      return .bytes key
+    return .bytes (Hash.pbkdf2 own pw salt it.toNat len.toNat)
+  finally
+    if md != 0 then discard <| Ffi.c "EVP_MD_free" #[.p (Ffi.usz md)]
+
+/-- `EVP_PBE_scrypt`; without room for a key it only checks the numbers. -/
+@[extern c inline "(uint32_t)((int(*)(const void*,size_t,const void*,size_t,uint64_t,uint64_t,uint64_t,uint64_t,void*,size_t))#1)(lean_sarray_cptr(#2),lean_sarray_size(#2),lean_sarray_cptr(#3),lean_sarray_size(#3),#4,#5,#6,#7,lean_sarray_size(#8)?lean_sarray_cptr(#8):0,lean_sarray_size(#8))"]
+private opaque scryptPrim (f : USize) (pw salt : @& ByteArray) (n r p maxmem : UInt64) (key : @& ByteArray) : BaseIO UInt32
+
+/-- `scrypt` once its arguments are read. -/
+def scrypt (pw salt : ByteArray) (n r p maxmem dklen : Nat) : M Value := do
+  let bad := "Invalid parameter combination for n, r, p, maxmem."
+  if ← crypto then
+    if let some f ← Ffi.sym? "EVP_PBE_scrypt" then
+      let run (pw salt key : ByteArray) : BaseIO Bool := return (← scryptPrim f pw salt n.toUInt64 r.toUInt64 p.toUInt64 maxmem.toUInt64 key) != 0
+      if !(← run .empty .empty .empty) then sslFail bad
+      let key ← Ffi.room dklen
+      if !(← Ffi.blocking (run pw salt key)) then sslFail "unknown reasons"
+      return .bytes key
+  if r == 0 || p == 0 then valueError bad
+  let limit := if maxmem == 0 then 0x2000000 else maxmem
+  if p * r ≥ 2 ^ 30 || (r < 4 && n ≥ 2 ^ (16 * r)) || 128 * r * p + 32 * r * (n + 2) * 4 > limit then valueError "[digital envelope routines] memory limit exceeded"
+  let c := (fresh "sha256").ctx
+  let b := Hash.pbkdf2 c pw salt 1 (128 * r * p)
+  let mixed := (List.range p).foldl (fun o i => o ++ Hash.roMix (b.extract (128 * r * i) (128 * r * (i + 1))) n r) ByteArray.empty
+  return .bytes (Hash.pbkdf2 c pw mixed 1 dklen)
+
 def sslName (a : String) : String := if a == "blake2b" then "blake2b" else a
 
 initialize do
@@ -199,11 +295,6 @@ initialize do
   let names := algs.map (·.1) ++ ["blake2b", "blake2s"]
   let ctors ← (algs.map (·.1)).mapM fun alg => fnS "_hashlib" ("openssl_" ++ alg) "string=b'', *, usedforsecurity=True" fun a => mk alg a[0]!
   let set ← mkCell (none : Option Value)
-  let uint (v : Value) (what : String) : M Nat := do
-    if v matches .unbound | .none then typeError what
-    let n ← index v
-    if n < 0 then typeError what
-    return n.toNat
   let _ := set
   defMod "_hashlib" do return ctors ++ [("HASH", hashT), ("HASHXOF", xofT), ("HMAC", hmacT), ("UnsupportedDigestmodError", unsupT), ("_GIL_MINSIZE", .int 2048),
     ("openssl_md_meth_names", ← (do
@@ -224,34 +315,40 @@ initialize do
       let key ← bytesArg a[0]!
       return .bytes ((Hash.Mac.init (fresh alg).ctx key).update (← bytesArg a[1]!)).digest,
     ← fnS "_hashlib" "pbkdf2_hmac" "hash_name, password, salt, iterations, dklen=None" fun a => do
+      if a[0]! matches .none then typeError "pbkdf2_hmac() argument 'hash_name' must be str, not None"
       let .str n := a[0]!.prim | typeError s!"pbkdf2_hmac() argument 'hash_name' must be str, not {← typeName a[0]!}"
-      let some alg := algOf n | valueError s!"unsupported hash type {n}"
+      if n.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
       let pw ← bytesArg a[1]!
       let salt ← bytesArg a[2]!
-      let it ← index a[3]!
-      if it < 1 then valueError "iteration value must be greater than 0."
-      if it > 0x7FFFFFFF then raise "OverflowError" "iteration value is too great."
-      let len ← if a[4]! matches .unbound | .none then pure ((fresh alg).ctx.size : Int) else index a[4]!
-      if len < 1 then valueError "key length must be greater than 0."
-      if len > 0x7FFFFFFF then raise "OverflowError" "key length is too great."
-      return .bytes (Hash.pbkdf2 (fresh alg).ctx pw salt it.toNat len.toNat),
+      let it ← cLong a[3]!
+      pbkdf2 n pw salt it a[4]!,
     ← fnS "_hashlib" "scrypt" "password, *, salt=None, n=None, r=None, p=None, maxmem=0, dklen=64" fun a => do
       let pw ← bytesArg a[0]!
-      if a[1]! matches .unbound | .none then typeError "salt is required"
+      if a[1]! matches .unbound then typeError "salt is required"
       let salt ← bytesArg a[1]!
-      let n ← uint a[2]! "n is required and must be an unsigned int"
+      let whole (i : Nat) (name : String) : M (Option Int) := do
+        match a[i]! with
+        | .unbound => return none
+        | .bool b => return some (if b then 1 else 0)
+        | v => match v.prim with
+          | .int n => return some n
+          | .none => typeError s!"scrypt() argument '{name}' must be int, not None"
+          | _ => typeError s!"scrypt() argument '{name}' must be int, not {← typeName v}"
+      let (n, r, p) := (← whole 2 "n", ← whole 3 "r", ← whole 4 "p")
+      let maxmem ← if a[5]! matches .unbound then pure 0 else cLong a[5]!
+      let dklen ← if a[6]! matches .unbound then pure 64 else cLong a[6]!
+      let uint (v : Option Int) (name : String) : M Nat := do
+        match v with
+        | some n => if n ≥ 0 && n < 2 ^ 64 then return n.toNat
+        | none => pure ()
+        typeError s!"{name} is required and must be an unsigned int"
+      let n ← uint n "n"
       if n < 2 || n &&& (n - 1) != 0 then valueError "n must be a power of 2."
-      let r ← uint a[3]! "r is required and must be an unsigned int"
-      let p ← uint a[4]! "p is required and must be an unsigned int"
-      let mm ← if a[5]! matches .unbound then pure 0 else index a[5]!
-      if mm < 0 || mm > 0x7FFFFFFF then valueError "maxmem must be positive and smaller than 2147483647"
-      let dk ← if a[6]! matches .unbound then pure 64 else index a[6]!
-      if dk < 1 || dk > 0x7FFFFFFF then valueError "dklen must be greater than 0 and smaller than 2147483647"
-      let limit := if mm == 0 then 0x2000000 else mm.toNat
-      if r == 0 || p == 0 || r * p ≥ 2 ^ 30 || 128 * r * p + 32 * r * (n + 2) * 4 > limit then valueError "Invalid parameter combination for n, r, p, maxmem."
-      let b := Hash.pbkdf2 (fresh "sha256").ctx pw salt 1 (128 * r * p)
-      let mixed := (List.range p).foldl (fun o i => o ++ Hash.roMix (b.extract (128 * r * i) (128 * r * (i + 1))) n r) ByteArray.empty
-      return .bytes (Hash.pbkdf2 (fresh "sha256").ctx pw mixed 1 dk.toNat),
+      let r ← uint r "r"
+      let p ← uint p "p"
+      if maxmem < 0 || maxmem > 0x7FFFFFFF then valueError "maxmem must be positive and smaller than 2147483647"
+      if dklen < 1 || dklen > 0x7FFFFFFF then valueError "dklen must be greater than 0 and smaller than 2147483647"
+      scrypt pw salt n r p maxmem.toNat dklen.toNat,
     ← fnS "_hashlib" "compare_digest" "a, b, /" fun a => do
       call (← getattr (← importModule "_operator") "_compare_digest") a]
 

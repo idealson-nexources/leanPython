@@ -595,6 +595,8 @@ def getIter (v : Value) : M Value := do
 /-- Resume an awaitable: `inl` when it suspends with a value, `inr` with its result. -/
 initialize agenHook : Cell (Value → Except Value Value → M (Value ⊕ Value)) ← mkCell fun _ _ => pure (.inr .none)
 initialize getitemHook : Cell (Value → Value → M Value) ← mkCell fun _ _ => pure .none
+/-- The next line of a text file, if it is at hand and no method of a subclass has a say; `unbound` otherwise. -/
+initialize lineHook : Cell (Value → U → M Value) ← mkCell fun _ _ => pure .unbound
 initialize hashHook : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
 initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => pure false
 
@@ -744,7 +746,15 @@ partial def next? (it : Value) : M (Option Value) := do
       | .inl y => return some y
       | .inr r => throw (← mkExc (excT "StopIteration") #[r])
   | .gen _ r => (← genHook.get) r (.ok .none)
-  | _ => match ← special it "__next__" with
+  | .obj .. => match it.prim with
+    | .opq u => match ← (← lineHook.get) it u with
+      | .unbound => other
+      | l => return some l
+    | _ => other
+  | _ => other
+where
+  other : M (Option Value) := do
+    match ← special it "__next__" with
     | some f =>
       try return some (← call f #[it])
       catch e => if ← isExc e "StopIteration" then return none else throw e
@@ -982,6 +992,8 @@ partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
     match a[i]!, b[i]! with
     | .int x, .int y => if x == y then continue else return ordBool op (x < y) false
     | .str x, .str y => if x == y then continue else return ordBool op (x < y) false
+    -- not a number: left to what follows
+    | .float x, .float y => if x == y then continue else if x < y then return ordBool op true false else if y < x then return ordBool op false false
     | _, _ => pure ()
     if !(← eqv a[i]! b[i]!) then return ← truthy (← richcmp op a[i]! b[i]!)
   return ordBool op (a.size < b.size) (a.size == b.size)

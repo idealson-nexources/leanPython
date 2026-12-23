@@ -1,0 +1,82 @@
+None ['un\n', 'deux é\n', 'trois\n', 'quatre\n', '\n', 'cinq €']
+['un\n', 'deux é\n', 'tr', 'ois\n', ['quatre\n', '\n', 'cinq €']]
+'' ['un\n', 'deux é\r\n', 'trois\r', 'quatre\n', '\n', 'cinq €']
+['un\n', 'deux é\r\n', 'tr', 'ois\r', ['quatre\n', '\n', 'cinq €']]
+'\n' ['un\n', 'deux é\r\n', 'trois\rquatre\n', '\n', 'cinq €']
+['un\n', 'deux é\r\n', 'tr', 'ois\rquatre\n', ['\n', 'cinq €']]
+'\r' ['un\ndeux é\r', '\ntrois\r', 'quatre\n\ncinq €']
+['un\ndeux é\r', '\ntrois\r', 'qu', 'atre\n\ncinq €', []]
+'\r\n' ['un\ndeux é\r\n', 'trois\rquatre\n\ncinq €']
+['un\ndeux é\r\n', 'trois\rquatre\n\ncinq €', '', None, []]
+3
+OSError telling position disabled by next() call
+OSError telling position disabled by next() call
+34
+8190 5001 8191 b
+ True
+8190 5001 8192 b
+8191 5001 8192 b
+ True
+8191 5001 8193 b
+8192 5001 8193 b
+ True
+8192 5001 8194 b
+8193 5001 8194 b
+ True
+8193 5001 8195 b
+20000 5001 20001 b
+ True
+20000 5001 20002 b
+ValueError I/O operation on closed file.
+a
+
+ValueError I/O operation on closed file.
+a
+
+ValueError underlying buffer has been detached
+b''
+a
+
+a
+
+a
+
+['a\n', 'b\n', 'c\n', 'd\n']
+['A\n', 'B\n', 'C\n', 'D\n'] x
+
+['<a\n>', '<b\n>', '<c\n>', '<d\n>']
+['a', 'b']
+'utf-8' codec can't decode byte 0xff in position 3: invalid start byte
+[()] [] [] [('a',), ('b',)] [(0, 'x', None), (0, 'y', None), (1, 'x', None), (1, 'y', None), (2, 'x', None), (2, 'y', None)]
+[('a', 'a', 'a'), ('a', 'a', 'b'), ('a', 'b', 'a'), ('a', 'b', 'b'), ('b', 'a', 'a'), ('b', 'a', 'b'), ('b', 'b', 'a'), ('b', 'b', 'b')] [('a', 'c', 'a', 'c'), ('a', 'c', 'b', 'c'), ('b', 'c', 'a', 'c'), ('b', 'c', 'b', 'c')] [()]
+('a', 1, 'x') (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2), ('x', 'y')), (0, 0, 0))
+('a', 1, 'y') (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2), ('x', 'y')), (0, 0, 1))
+('a', 2, 'x') (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2), ('x', 'y')), (0, 1, 0))
+('a', 2, 'y') (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2), ('x', 'y')), (0, 1, 1))
+('b', 1, 'x') (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2), ('x', 'y')), (1, 0, 0))
+True end end (<class 'itertools.product'>, ((),))
+(<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2)))
+(0, 0) (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2)), (0, 0)) [('a', 2), ('b', 1), ('b', 2), ('c', 1), ('c', 2)]
+(2, 0) (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2)), (2, 0)) [('c', 2)]
+(2, 1) (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2)), (2, 1)) []
+(-5, 9) (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2)), (0, 1)) [('b', 1), ('b', 2), ('c', 1), ('c', 2)]
+(1, 1) (<class 'itertools.product'>, (('a', 'b', 'c'), (1, 2)), (1, 1)) [('c', 1), ('c', 2)]
+ValueError invalid arguments
+ValueError invalid arguments
+ValueError invalid arguments
+TypeError an integer is required
+[] (<class 'itertools.product'>, ((),))
+9 (0, 0) (2, 2)
+(999, 999, 999, 999, 999, 999, 999) end
+None 2
+p
+del x
+ValueError repeat argument cannot be negative
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'other' is an invalid keyword argument for product()
+TypeError product() takes at most 1 keyword argument (2 given)
+False True True False False
+[True, False, True, True, True, True, True]
+[False, False, True, False, False, False, False, False, False] [True, False, True, False, True, False, False, False, True]
+True True True
+True
