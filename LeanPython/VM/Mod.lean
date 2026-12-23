@@ -203,7 +203,7 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
     if !f.startsWith "$" then regGet t f (fun v => get v i) none true
   regStatic t "__new__" fun a kw => do
     if noNew then typeError s!"cannot create '{if module == "builtins" then "" else module ++ "."}{name}' instances"
-    let q := s!"{module}.{name}"
+    let q := if module == "builtins" then name else s!"{module}.{name}"
     let s := argOr a kw 1 "sequence" .unbound
     if s matches .unbound then typeError s!"{name}() missing required argument 'sequence' (pos 1)"
     let xs ← try toArr s catch e => if ← isExc e "TypeError" then typeError "constructor requires a sequence" else throw e

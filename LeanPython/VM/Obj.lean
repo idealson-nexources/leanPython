@@ -56,6 +56,9 @@ def madePerInterp {α : Type} [Nonempty α] (c : Cell α) (fresh : BaseIO α) : 
   interpParts.modify (·.push { keep := do let v ← c.get; return c.set v, renew := do c.set (← fresh) })
 /-- Namespace of `sys`. -/
 initialize sysD : U ← mkU Dict.empty
+/-- Where the collector begins (`Gc.anchor`): the names of the interpreter that runs, then a cell for each that does not, with what these three had
+when it stopped (`enterInterp`). What it knows of the objects of an interpreter so remains true when another one runs. -/
+initialize worlds : U ← mkU #[sysModules, sysD, builtinsD]
 /-- `importlib._bootstrap` once it is in charge of imports. -/
 initialize warmMod : Cell Value ← mkCell .none
 /-- Puts `importlib` in charge of imports. -/
@@ -1344,7 +1347,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     Gc.grownUp.set none
     if gen == 0 then middleAged.modify (·.insertMany new) else middleAged.set {}
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
-    Gc.anchor own sysD
+    Gc.anchor own worlds
     let step ← pace made n
     gcStep.set step
     Gc.tick step.toUSize

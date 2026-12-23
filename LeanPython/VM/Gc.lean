@@ -352,7 +352,8 @@ private def dropAnchors (cells : USize) : BaseIO Unit := do
   if t != 0 then freePrim t
   table.set (0, 0)
 
-/-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. -/
+/-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. The path of one that one
+of the first cells was given stays: the modules of an interpreter go from one of them to another (`worlds`). -/
 private partial def loosen (own cells : USize) : BaseIO USize := do
   let mut n ← rd (cells + 16)
   let a ← anchoredOf cells
@@ -385,6 +386,10 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   freePrim log
   if written.isEmpty then return n
   let (t, m) ← table.get
+  let mut given : Std.HashMap USize Nat := {}
+  for i in [0:min m.toNat 256] do
+    if let some to := written[(← rd (t + 16 * i.toUSize))]? then
+      for c in to do if !given.contains c then given := given.insert c i
   -- in order, so that a cell comes after the one it was reached from
   let mut out : Std.HashSet USize := {}
   let mut place : Array USize := Array.mkEmpty m.toNat
@@ -393,13 +398,16 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   for i in [0:m.toNat] do
     let e := t + 16 * i.toUSize
     let c ← rd e
-    let p := (← rd (e + 8)).toNat
-    let kept ← if i == 0 then pure true else
+    let mut p := (← rd (e + 8)).toNat
+    let mut kept ← if i == 0 then pure true else
       let q : USize := place[p]!
       if q == lost then pure false
       else match written[(← rd (t + 16 * q))]? with
         | some to => pure (to.contains c)
         | none => pure true
+    if !kept then if let some q := given[c]? then if q < i then if place[q]! != lost then
+      p := q
+      kept := true
     if kept then
       place := place.push k
       if k != i.toUSize then wr (t + 16 * k) c
