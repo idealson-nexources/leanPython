@@ -612,6 +612,8 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
     let q := p.pos[i]!
     curPos.set q
     if ← attending then
+      -- objects released by the last instruction are finalized before anything is told
+      runPending
       -- `f_lasti`
       if ← tracing.get then noteUnit fr i q
       if q != 0 && p.starts[i]! && (posLine p.pos[prev]! != posLine q || (p.ops.get! prev).toNat == Op.RESUME) then
