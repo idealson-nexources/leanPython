@@ -182,7 +182,7 @@ def frameC (p : USize) : M Frame := do frameOf (← fromC p)
 @[export PyFrame_GetGlobals] def frameGetGlobals (p : USize) : BaseIO USize := obj do return .dict (← frameC p).globals
 @[export PyFrame_GetBuiltins] def frameGetBuiltins (p : USize) : BaseIO USize := obj do return .dict (← frameC p).builtins
 @[export PyFrame_GetGenerator] def frameGetGenerator (p : USize) : BaseIO USize := api 0 do
-  match (← frameC p).gen with | .none => return 0 | g => toC g
+  match ← frameGen (← frameC p) with | .none => return 0 | g => toC g
 @[export PyFrame_GetLasti] def frameGetLasti (p : USize) : BaseIO USize := api (0 - 1) do return usz (← index (← getattr (← fromC p) "f_lasti"))
 def frameVar (p : USize) (name : Value) : M Value := do
   let .str n := name.prim | typeError s!"name must be str, not {← typeName name}"

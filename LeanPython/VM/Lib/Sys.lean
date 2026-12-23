@@ -118,6 +118,10 @@ def toStderr (s : String) : M Unit := do
 
 /-- `file.write` for each piece of an exception, through `traceback` when it can be loaded. -/
 def showExc (e : Value) (file : Value) : M Unit := do
+  if !(e.prim matches .exc _) then
+    let s := s!"TypeError: print_exception(): Exception expected for value, {← typeName e} found\n"
+    if file matches .none then writeErr s else writeTo file s
+    return
   let act : M Unit := do
     let own ← if (← isExc e "SyntaxError") || (← isExc e "NameError") then pure true else pure !(((← tryAttr e "__context__").getD .none) matches .none)
     let pr ← getattr (← importModule (if own then "_excprint" else "traceback")) "print_exception"

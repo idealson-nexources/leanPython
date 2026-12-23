@@ -177,12 +177,13 @@ def memberOf (c : Value) (d : USize) : M Value := do
   if flags &&& 8 != 0 then systemError "PyDescr_NewMember used with Py_RELATIVE_OFFSET"
   let get (v : Value) : M Value := do
     descrCheck name c v
-    withC v fun p => do
-      -- the list of weak references is not one of blocks
-      if (type == 6 || type == 16) && off != 0 && (← peek ((← tyOf p) + Off.ty.tp_weaklistoffset)) == off then
-        let .list r ← call (← getattr (← importModule "_weakref") "getweakrefs") #[v] | return .none
-        return (← rdList r)[0]?.getD .none
-      memberGet (p + off) type name (pure v)
+    if type == 6 || type == 16 then if ← withC v fun p => return off != 0 && off == (← peek ((← tyOf p) + Off.ty.tp_weaklistoffset)) then
+      -- the list of weak references is not in the block: its head is the first one
+      match (← call (← getattr (← importModule "_weakref") "getweakrefs") #[v]).prim with
+      | .list r => if let some w := (← rdList r)[0]? then return w
+      | _ => pure ()
+      if type == 6 then return .none else raise "AttributeError" s!"'{← typeName v}' object has no attribute '{name}'"
+    withC v fun p => memberGet (p + off) type name (pure v)
   let set (v x : Value) : M Unit := do
     descrCheck name c v
     withC v fun p => memberSet (p + off) type flags name x

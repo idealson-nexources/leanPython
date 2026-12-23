@@ -455,13 +455,14 @@ def initThread : BaseIO Unit := do
     locSwitch v
     let some d ← dictOf? v | return .none
     return .dict d
+  let isDict (n : Value) : M Bool := do match n with | .str s => return s == "__dict__" | n => eqv n (.str "__dict__")
   reg t "__setattr__" fun a kw => do
     locSwitch a[0]!
-    if (a[1]?.getD .none) matches (Value.str "__dict__") then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute '__dict__' is read-only"
+    if ← isDict (a[1]?.getD .none) then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute '__dict__' is read-only"
     callKw (← base "__setattr__") a kw
   reg t "__delattr__" fun a kw => do
     locSwitch a[0]!
-    if (a[1]?.getD .none) matches (Value.str "__dict__") then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute '__dict__' is read-only"
+    if ← isDict (a[1]?.getD .none) then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute '__dict__' is read-only"
     callKw (← base "__delattr__") a kw
   defMod "_thread" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_thread" n sig g

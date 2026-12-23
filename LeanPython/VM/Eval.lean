@@ -46,7 +46,18 @@ def frameDict (fr : Frame) : BaseIO U := do
     let u ← mkU Dict.empty
     fr.locals.modify (·.set! i (.dict u))
     return u
-def frameObj (fr : Frame) : BaseIO Value := do return .obj frameT (← frameDict fr) (.opq (← mkU fr))
+/-- The object of a frame does not keep its generator alive. -/
+def frameObj (fr : Frame) : BaseIO Value := do
+  let fr ← if fr.gen matches .gen .. then match ← (ownWeak fr.gen).toBaseIO with
+      | .ok w => pure { fr with gen := .weak w }
+      | .error _ => pure fr
+    else pure fr
+  return .obj frameT (← frameDict fr) (.opq (← mkU fr))
+/-- The generator of a frame, if it still lives. -/
+def frameGen (fr : Frame) : BaseIO Value := do
+  match fr.gen with
+  | .weak w => return (← weakGet (← (w.ref WeakData).get)).getD .none
+  | g => return g
 /-- Is there an object for this frame? -/
 @[inline] def hasFrameObj (fr : @& Frame) : BaseIO Bool := return (← fr.locals.get)[fr.code.info.slotNames.size]?.getD .unbound matches .dict _
 def sameFrame (a b : Frame) : Bool := a.locals.ref.addr == b.locals.ref.addr
@@ -1692,10 +1703,12 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | none => pure Value.none
     let raw ← fr.locals.get
     let caps := i.caps.map fun (p, _) => raw[p]!
-    let ns ← if i.useNs then match fr.ns with
-        | some n => pure (some n)
-        | none => if !(fr.nsObj matches .unbound) then some <$> standIn fr.nsObj else
+    let ns ← if i.useNs then match fr.ns, fr.nsObj with
+        | some n, .unbound => pure (some n)
+        | _, .obj _ _ (.dict d) => do noteGlobals fr.nsObj; pure (some d)
+        | _, .unbound =>
           pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
+        | _, o => some <$> standIn o
       else pure none
     return .func (← mkU ({ code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
                            ann := an, ns, builtins := fr.builtins } : FuncData))

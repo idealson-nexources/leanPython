@@ -676,7 +676,18 @@ def initFuncs : BaseIO Unit := do
     let obj := a[1]?.getD .none
     if obj matches .none then
       if (a[2]?.getD .none) matches .none then typeError "__get__(None, None) is invalid"
-      return if t.is cdescT then .meth a[2]! a[0]! else a[0]!
+      if let .bi n 3 r := a[0]! then
+        cmethodCls n (← rdFn r).owner a[2]!
+        return .meth a[2]! a[0]!
+      return a[0]!
+    if let .bi n k r := a[0]! then
+      let o := (← rdFn r).owner
+      if k == 3 then
+        let c ← match a[2]?.getD .none with | .none => typeOfM obj | c => pure c
+        cmethodCls n o c
+        return .meth c a[0]!
+      if !(← isSubclassRaw (typeOf obj) o) && !(← isSubclassRaw (← typeOfM obj) o) then
+        typeError s!"descriptor '{n}' for '{← tpName o}' objects doesn't apply to a '{← typeName obj}' object"
     bind a[0]! obj (← typeOfM obj)
   for t in [funcT, mdescT, wdescT, cdescT, getsetT, memberT] do getter t
   reg methT "__get__" fun a _ => return a[0]!
@@ -1346,10 +1357,10 @@ def initCode : BaseIO Unit := do
           if sameFrame c f then raise "RuntimeError" "cannot clear an executing frame"
           cur := c.back
         | none => break
-    if let .gen k r := f.gen then
+    if let g@(.gen k r) ← frameGen f then
       let created := (← (r.ref GenState).get).status == .created
       closeGen k r
-      if created && k == 1 then warnUnawaited f.gen
+      if created && k == 1 then warnUnawaited g
     f.locals.modify fun l => (Array.replicate f.code.info.slotNames.size Value.unbound) ++ l.extract f.code.info.slotNames.size l.size
     return .none
   reg frameT "__repr__" fun a _ => do

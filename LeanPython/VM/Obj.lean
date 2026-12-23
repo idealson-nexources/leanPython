@@ -448,6 +448,11 @@ private opaque stackLowPrim (u : Unit) : BaseIO UInt8
 def cellV (v : Value) : Value := match v with | .cell u => .obj cellT u (.opq u) | v => v
 def cell? (v : Value) : Option U := match v with | .obj c _ (.opq u) => if isCls c cellT then some u else none | _ => none
 
+/-- The class that a class method written in C is bound to (`classmethod_get`). -/
+def cmethodCls (name : String) (owner c : Value) : M Unit := do
+  if !(c matches .cls _) then typeError s!"descriptor '{name}' for type '{← tpName owner}' needs a type, not a '{← typeName c}' as arg 2"
+  if !(← isSubclassRaw c owner) then typeError s!"descriptor '{name}' requires a subtype of '{← tpName owner}' but received '{← tpName c}'"
+
 def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
   if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded"
   match f with
@@ -463,6 +468,11 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
       nf.fn args kw
     else if isCls (typeOf f) wdescT then typeError s!"descriptor '{name}' of '{← tpName nf.owner}' object needs an argument"
     else typeError s!"unbound method {← clsName nf.owner}.{name}() needs an argument"
+  | .bi name 3 r =>
+    let nf ← rdFn r
+    let some c := args[0]? | typeError s!"descriptor '{name}' of '{← tpName nf.owner}' object needs an argument"
+    cmethodCls name nf.owner c
+    nf.fn args kw
   | .meth s (.func r) => (← funcHook.get) r (#[s] ++ args) kw
   | .meth s (.bi _ _ r) => (← rdFn r).fn (#[s] ++ args) kw
   | _ => (← callHook.get) f args kw
