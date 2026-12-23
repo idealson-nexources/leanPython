@@ -157,3 +157,32 @@ print(f is g.gi_frame, f.f_back, next(g), f.f_back)
 g.close()
 print(g.gi_frame, sorted(f.f_locals))
 f.clear()
+
+
+# the context of what is thrown into a delegate; variables of a frame that is cleared
+def sub():
+    try:
+        yield 5
+    except KeyError as e:
+        yield repr(e.__context__)
+
+
+def handling():
+    try:
+        yield 0
+    except GeneratorExit:
+        yield from sub()
+
+
+g = handling(); next(g); g.throw(GeneratorExit())
+print(g.throw(KeyError()))
+
+
+def var():
+    v = 1
+    yield v
+
+
+g = var(); next(g); f = g.gi_frame
+f.clear(); print(g.gi_frame, f.f_locals, list(g))
+f.clear(); print(f.f_locals)

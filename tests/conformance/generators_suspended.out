@@ -36,4 +36,7 @@ RuntimeError generator ignored GeneratorExit NoneType ['show']
 StopIteration  NoneType ['show']
 True None (True, 3) None
 None ['f']
+None
+None {'v': 1} []
+{}
 del

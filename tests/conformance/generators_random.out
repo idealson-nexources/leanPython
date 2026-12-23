@@ -1,0 +1,2712 @@
+# 72
+async def gen(x,y):
+    d=None
+    for x in (j for j in range(2)):
+        pass
+        for x in [3,4]:
+            x=await aw(0)
+            d=D(6)
+            y=await co2(1)
+        else:
+            await aw(1)
+            w("a",str(x)[:9],str(y)[:9])
+        try:
+            x=[i for i in range(3)]
+            x=[await aw(1) for i in range(2)]
+            x=await aw(0)
+        finally:
+            w("fin",13)
+            if c()>7: raise GeneratorExit
+            x=await aw(1)
+            x=await aw(1)
+    else:
+        await aw(1)
+        for i in range(2):
+            match x:
+                case 1|3:
+                    x=await aw(1)
+                case _:
+                    await aw(1)
+                    y=await co2(0)
+            if True:
+                for i in It(3,1):
+                    y=await co2(1)
+        await aw(1)
+    try:
+        x=x
+        with CM(17,False) as x:
+            if c()>11: return x
+            for i in range(2):
+                y=y
+                x=await aw(0)
+                w("a",str(x)[:9],str(y)[:9])
+        if c()>3: raise IndexError from ValueError(1)
+    finally:
+        w("fin",24)
+    x=await aw(1)
+    await aw(1)
+
+('v', ('aw', 0))
+('got', None)
+('del', 6)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('a', '0', '1')
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('drop',)
+('fin', 13)
+('unr', 'RuntimeError', 'coroutine ignored GeneratorExit', None)
+('del', 6)
+('dropped',)
+('v', ('aw', 0))
+((8, True, [('x', '0'), ('y', '2')], True), False, True, 'coroutine')
+('del', 6)
+('v', 'closed')
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', ('aw', 0))
+((8, True, [('x', '0'), ('y', '2')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+('del', 6)
+((8, True, [('x', '0'), ('y', '1')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((10, True, [('x', '0'), ('y', '1')], True), False, True, 'generator')
+('del', 6)
+('v', 'closed')
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 145
+def gen(x,y):
+    d=None
+    try:
+        d=D(3)
+    except (IndexError,TypeError):
+        yield
+    else:
+        try:
+            yield
+            try:
+                match x:
+                    case 1|3:
+                        x=yield from It(2,3)
+                        yield D(7)and 1
+                        yield from [1,2]
+                    case _:
+                        x=yield from sub(0)
+                        yield from (i*2 for i in range(2))
+            except Exception as e:
+                yield D(11)and 1
+                z=(yield 7),2
+                try:
+                    yield D(13)and 1
+                    f((yield y))
+                    yield from (i*2 for i in range(2))
+                except KeyError:
+                    yield from [1,2]
+                    yield (yield 1)
+                    yield (yield 1)
+                except ValueError:
+                    yield x
+                    y=yield x
+                    raise
+                raise
+            except RuntimeError as e:
+                if c()>8: raise KeyError(1)
+                while c()%5:
+                    yield x
+                    x=yield from sub(1)
+                    yield from [1,2]
+                raise
+            finally:
+                w("fin",24)
+                while c()%2:
+                    yield
+            f((yield y))
+        except GeneratorExit:
+            pass
+            if c()>3: raise ValueError("v")
+            raise
+        else:
+            pass
+            for i,y in enumerate("ab"):
+                yield
+                if y==2:
+                    yield
+                    yield x
+                    yield y if x else 3
+                if c()>2: break
+            else:
+                yield x
+                for i in It(3,1):
+                    f((yield y))
+                f((yield y))
+        try:
+            if c()>5: return x
+            x=len(str(x))
+        except ValueError:
+            yield x
+    finally:
+        w("fin",45)
+        if c()>5: raise ValueError("v")
+    if c()>3: return D(46)and 5
+    yield
+
+('v', None)
+((9, True, [('x', '2'), ('y', '0')], True), False, True, False)
+('subfin', 0)
+('v', 0)
+((18, True, [('x', '0'), ('y', '0')], True), False, True, 'generator')
+('v', 2)
+((18, True, [('x', '0'), ('y', '0')], True), False, True, 'generator')
+('fin', 24)
+('v', None)
+((45, True, [('x', '0'), ('y', '0')], True), False, True, False)
+('v', 0)
+((46, True, [('x', '0'), ('y', '0')], True), False, True, False)
+('v', None)
+((54, True, [('i', '0'), ('x', '0'), ('y', 'a')], True), False, True, False)
+('fin', 45)
+('del', 46)
+('del', 3)
+('E', [('StopIteration', '5', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('E', [('TypeError', "can't send non-None value to a just-started genera", [], False)])
+((1, True, [('x', '1'), ('y', '2')], True), False, False, False)
+('v', None)
+((9, True, [('x', '1'), ('y', '2')], True), False, True, False)
+('v', 1)
+((13, True, [('x', '1'), ('y', '2')], True), False, True, 'It')
+('v', 2)
+((13, True, [('x', '1'), ('y', '2')], True), False, True, 'It')
+('del', 7)
+('v', 1)
+((14, True, [('x', '4'), ('y', '2')], True), False, True, False)
+('v', 1)
+((15, True, [('x', '4'), ('y', '2')], True), False, True, 'list_iterator')
+('drop',)
+('fin', 24)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('del', 3)
+('dropped',)
+('v', None)
+((9, True, [('x', '1'), ('y', '1')], True), False, True, False)
+('v', 1)
+((13, True, [('x', '1'), ('y', '1')], True), False, True, 'It')
+('fin', 24)
+('E', [('RuntimeError', 'generator ignored GeneratorExit', [], False)])
+((45, True, [('x', '1'), ('y', '1')], True), False, True, False)
+('fin', 45)
+('E', [('GeneratorExit', '', [('gen', 13)], False)])
+('del', 3)
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('GeneratorExit', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('KeyError', '1', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 875
+def gen(x,y):
+    d=None
+    try:
+        d=D(3)
+        if c()>8: return [i for i in range(3)]
+    except ValueError:
+        try:
+            if not y:
+                if x:
+                    yield x
+                    x=yield from It(2,4)
+            else:
+                yield D(7)and 1
+                for i in It(3,3):
+                    yield x
+                    yield (yield 1)
+                x=D(10)and 5
+        finally:
+            w("fin",13)
+        if x:
+            while c()%5:
+                try:
+                    yield
+                finally:
+                    w("fin",15)
+                    yield from (i*2 for i in range(2))
+                    y=yield x
+                    x=yield from sub(2)
+            else:
+                yield from (i*2 for i in range(2))
+                yield y if x else 3
+                if True:
+                    y=yield x
+                    yield x
+                    yield y if x else 3
+                else:
+                    yield from [1,2]
+            while c()%3:
+                yield D(25)and 1
+                yield D(26)and 1
+        while c()%4:
+            yield from [1,2]
+            yield D(28)and 1
+    else:
+        yield D(29)and 1
+    finally:
+        w("fin",30)
+        while c()%5:
+            x=yield from It(2,0)
+    if f(x)%2:
+        x,y=y,x
+    else:
+        z=(yield 7),2
+        f((yield y))
+    for i in It(3,5):
+        for i in range(3):
+            if c()>3: break
+        x=yield from It(2,0)
+    y=yield x
+
+('del', 29)
+('v', 1)
+((45, True, [('x', '0'), ('y', '1')], True), False, True, False)
+('fin', 30)
+('v', 1)
+((49, True, [('x', '0'), ('y', '1')], True), False, True, 'It')
+('v', 2)
+((49, True, [('x', '0'), ('y', '1')], True), False, True, 'It')
+('v', 1)
+((49, True, [('x', 'None'), ('y', '1')], True), False, True, 'It')
+('v', 2)
+((49, True, [('x', 'None'), ('y', '1')], True), False, True, 'It')
+('v', 1)
+((49, True, [('x', 'None'), ('y', '1')], True), False, True, 'It')
+('v', 2)
+((49, True, [('x', 'None'), ('y', '1')], True), False, True, 'It')
+('v', 1)
+((58, True, [('i', '0'), ('x', '1'), ('y', 'None')], True), False, True, 'It')
+('drop',)
+('del', 3)
+('dropped',)
+('del', 29)
+('v', 1)
+((45, True, [('x', '1'), ('y', '2')], True), False, True, False)
+('drop',)
+('fin', 30)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('del', 3)
+('dropped',)
+('del', 29)
+('v', 1)
+((45, True, [('x', '0'), ('y', '0')], True), False, True, False)
+('fin', 30)
+('v', 1)
+((49, True, [('x', '0'), ('y', '0')], True), False, True, 'It')
+('E', [('GeneratorExit', '', [('gen', 49)], False)])
+('del', 3)
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 1028
+def gen(x,y):
+    d=None
+    try:
+        for i,y in enumerate("ab"):
+            x=(x,y)
+            yield (yield 1)
+            if x:
+                y=yield x
+                d=D(8)
+                yield x
+            else:
+                if c()>4: return D(10)and 5
+                x=yield from sub(1)
+                for x in [3,4]:
+                    yield from (i*2 for i in range(2))
+                    yield
+                    yield (yield 1)
+                else:
+                    yield (yield 1)
+                    yield x
+                    yield from [1,2]
+        else:
+            yield x
+            x=D(19)and 5
+        with CM(22,False):
+            if c()>6: raise IndexError from ValueError(1)
+    except RuntimeError as e:
+        try:
+            w("a",str(x)[:9],str(y)[:9])
+        finally:
+            w("fin",26)
+            yield (yield 1)
+        if c()>5: raise GeneratorExit
+        yield (yield 1)
+    finally:
+        w("fin",29)
+    try:
+        with CM(30,False):
+            for x in (j for j in range(2)):
+                try:
+                    yield
+                except Exception as e:
+                    yield
+                    yield D(33)and 1
+                    raise
+                else:
+                    x=yield from sub(0)
+                finally:
+                    w("fin",35)
+                yield y if x else 3
+            else:
+                x=yield from sub(2)
+        try:
+            yield x
+        finally:
+            w("fin",39)
+            match x:
+                case 1|3:
+                    if c()>7: raise GeneratorExit
+                    if y==2:
+                        x=yield from sub(2)
+                    yield from [1,2]
+                case _:
+                    try:
+                        yield D(42)and 1
+                        yield from (i*2 for i in range(2))
+                    except (IndexError,TypeError):
+                        x=yield from sub(2)
+                        z=(yield 7),2
+                        raise
+                    y=yield x
+    finally:
+        w("fin",47)
+        f((yield y))
+        yield x
+        x=f(x)+1
+    yield
+
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', 1)
+((6, True, [('d', 'None'), ('i', '0'), ('x', "(0, 'a')"), ('y', 'a')], True), False, True, False)
+('fin', 29)
+('E', [('KeyError', '1', [('gen', 6)], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '4', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', 1)
+('v', None)
+('v', (1, 'a'))
+('v', (1, 'a'))
+('v', 1)
+('v', None)
+('v', ((1, 'a'), 'b'))
+('del', 8)
+('v', ((1, 'a'), 'b'))
+('v', ((1, 'a'), 'b'))
+('del', 19)
+('enter', 22)
+('exit', 22, None, 'None', None)
+('fin', 29)
+('enter', 30)
+('v', None)
+('subfin', 0)
+('fin', 35)
+('v', 3)
+('v', None)
+('subfin', 0)
+('fin', 35)
+('v', 3)
+('v', ('s', 0))
+('v', ('s', 1))
+('subfin', 2)
+('exit', 30, None, 'None', None)
+('v', 20)
+('fin', 39)
+('del', 42)
+('v', 1)
+('drop',)
+('fin', 47)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('del', 8)
+('dropped',)
+# 1719
+def gen(x,y):
+    d=None
+    try:
+        d=D(3)
+        for i in range(0):
+            if y==2:
+                try:
+                    yield
+                    x=yield from sub(0)
+                except ValueError:
+                    yield from [1,2]
+                    yield
+                    y=yield x
+            else:
+                for i in range(2):
+                    yield D(9)and 1
+                else:
+                    yield (yield 1)
+                    x=yield from sub(0)
+                while c()%2:
+                    x=yield from It(2,2)
+                    yield D(13)and 1
+            try:
+                while c()%2:
+                    yield y if x else 3
+            except Exception as e:
+                x=yield from sub(0)
+            try:
+                try:
+                    yield from (i*2 for i in range(2))
+                finally:
+                    w("fin",17)
+                    yield
+                    z=(yield 7),2
+                y=yield x
+            finally:
+                w("fin",21)
+                if c()>8: continue
+                for x in [3,4]:
+                    yield from [1,2]
+                yield from (i*2 for i in range(2))
+        else:
+            if y==2:
+                for x in (j for j in range(2)):
+                    yield from [1,2]
+                    z=(yield 7),2
+                    yield from (i*2 for i in range(2))
+                try:
+                    z=(yield 7),2
+                    yield (yield 1)
+                    yield
+                except KeyError:
+                    yield x
+                    yield y if x else 3
+                except Exception as e:
+                    yield y if x else 3
+            if c()>8: raise GeneratorExit
+        if f(x)%2:
+            try:
+                while c()%4:
+                    f((yield y))
+                    f((yield y))
+                    x=yield from It(2,1)
+                yield
+            except GeneratorExit:
+                y=[i for i in range(3)]
+                x,y=y,x
+                raise
+            except RuntimeError as e:
+                yield (yield 1)
+                if x:
+                    yield (yield 1)
+                else:
+                    yield (yield 1)
+                    yield from (i*2 for i in range(2))
+                for i in range(1):
+                    z=(yield 7),2
+                    yield
+                else:
+                    x=yield from It(2,4)
+        else:
+            for x in [3,4]:
+                yield y if x else 3
+    finally:
+        w("fin",51)
+        yield
+    yield (yield 1)
+
+('v', 1)
+('v', 2)
+('v', 7)
+('v', 0)
+('v', 2)
+('v', 1)
+('v', 2)
+('v', 7)
+('drop',)
+('fin', 51)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('del', 3)
+('dropped',)
+('v', 1)
+((45, True, [('x', '0'), ('y', '2')], True), False, True, 'list_iterator')
+('fin', 51)
+('v', None)
+((86, True, [('x', '0'), ('y', '2')], True), False, True, False)
+('E', [('IndexError', '', [('gen', 45)], False)])
+('del', 3)
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', 0)
+((61, True, [('x', '1'), ('y', '0')], True), False, True, False)
+('fin', 51)
+('E', [('RuntimeError', 'generator ignored GeneratorExit', [], False)])
+((86, True, [('x', '[0, 1, 2]'), ('y', '1')], True), False, True, False)
+('E', [('GeneratorExit', '', [('gen', 61)], False)])
+('del', 3)
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('ValueError', 'T', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 1854
+def gen(x,y):
+    d=None
+    while c()%3:
+        try:
+            yield x
+            yield
+            if not y:
+                if c()>7: raise GeneratorExit
+            else:
+                if c()>7: return [i for i in range(3)]
+                try:
+                    x=yield from It(2,1)
+                    f((yield y))
+                finally:
+                    w("fin",6)
+                    f((yield y))
+                    z=(yield 7),2
+                    f((yield y))
+                with CM(10,True):
+                    yield
+                    yield from [1,2]
+                    f((yield y))
+        finally:
+            w("fin",14)
+            match x:
+                case 1|3:
+                    if f(x)%2:
+                        x=yield from sub(1)
+                        yield x
+                        x=yield from It(2,3)
+                case _:
+                    x=yield from It(2,2)
+                    y=f(x)+1
+                    while c()%3:
+                        y=yield x
+            if c()>7: return y
+        yield y if x else 3
+    else:
+        yield from (i*2 for i in range(2))
+    x=yield from It(2,4)
+
+('v', 0)
+((5, True, [('d', 'None'), ('x', '0'), ('y', '0')], True), False, True, False)
+('v', None)
+((6, True, [('d', 'None'), ('x', '0'), ('y', '0')], True), False, True, False)
+('fin', 14)
+('v', 1)
+((32, True, [('d', 'None'), ('x', '0'), ('y', '0')], True), False, True, 'It')
+('E', [('ValueError', 'T', [('gen', 32)], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', 1)
+('v', None)
+('fin', 6)
+('v', 1)
+('v', 7)
+('v', 1)
+('fin', 14)
+('v', ('s', 0))
+('subfin', 1)
+('v', 10)
+('v', 1)
+('v', 2)
+('E', [('KeyError', "('it', 2)", [('gen', 30), ('__next__', 26)], False), ('KeyError', "('it', 2)", [('gen', 12), ('__next__', 26)], False)])
+('E', [('StopIteration', '', [], False)])
+('E', [('StopIteration', '', [], False)])
+('drop',)
+('dropped',)
+('v', 1)
+('drop',)
+('fin', 14)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('subfin', 1)
+('dropped',)
+# 2050
+def gen(x,y):
+    d=None
+    try:
+        for x in (j for j in range(2)):
+            if y==2:
+                try:
+                    yield (yield 1)
+                    z=(yield 7),2
+                finally:
+                    w("fin",3)
+                d=D(6)
+            try:
+                x,y=y,x
+                for i in range(2):
+                    yield y if x else 3
+                    yield y if x else 3
+                    yield (yield 1)
+            except ValueError:
+                for i in range(1):
+                    yield y if x else 3
+                else:
+                    z=(yield 7),2
+            except KeyError:
+                d=D(17)
+            for i in It(3,5):
+                try:
+                    f((yield y))
+                    yield D(19)and 1
+                except GeneratorExit:
+                    f((yield y))
+                    z=(yield 7),2
+                    f((yield y))
+                except Exception as e:
+                    f((yield y))
+                    raise
+                finally:
+                    w("fin",24)
+                if f(x)%2:
+                    x=yield from It(2,1)
+                if c():
+                    yield y if x else 3
+                else:
+                    x=yield from sub(2)
+                    yield y if x else 3
+                    f((yield y))
+        yield y if x else 3
+    finally:
+        w("fin",31)
+        d=D(34)
+        z=(yield 7),2
+    yield from (i*2 for i in range(2))
+
+('v', 3)
+((15, True, [('d', 'None'), ('i', '0'), ('x', '0'), ('y', '0')], True), False, True, False)
+('v', 3)
+((16, True, [('d', 'None'), ('i', '0'), ('x', '0'), ('y', '0')], True), False, True, False)
+('drop',)
+('fin', 31)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('del', 34)
+('dropped',)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('ValueError', 'T', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', 3)
+('v', 3)
+('v', 1)
+('v', None)
+('v', 3)
+('v', 3)
+('v', 1)
+('v', None)
+('v', 0)
+('del', 19)
+('v', 1)
+('fin', 24)
+('v', 3)
+('drop',)
+('fin', 31)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('del', 34)
+('dropped',)
+# 2148
+def gen(x,y):
+    d=None
+    yield from (i*2 for i in range(2))
+    try:
+        match x:
+            case 1|3:
+                with CM(2,False) as x:
+                    if c()>4: raise IndexError from ValueError(1)
+                    if c()>5: return x if y else 0
+                    if c()>4: return x
+                if c()>9: return y
+                x=yield from sub(2)
+            case _:
+                for x in (j for j in range(2)):
+                    pass
+    except KeyError:
+        y=1
+        y=f(x)+1
+        if y==2:
+            w("a",str(x)[:9],str(y)[:9])
+            yield
+            with CM(20,False) as x:
+                y=yield x
+                for x in [3,4]:
+                    yield from [1,2]
+                yield from (i*2 for i in range(2))
+        else:
+            for i in It(3,0):
+                with CM(24,True):
+                    z=(yield 7),2
+                    yield D(26)and 1
+    finally:
+        w("fin",27)
+        for i,y in enumerate("ab"):
+            if c()>4: continue
+            for i in range(2):
+                x=yield from It(2,1)
+            d=D(31)
+        d=D(34)
+    if c():
+        try:
+            if y==2:
+                if c()>10: return f(x)
+                if x:
+                    z=(yield 7),2
+                else:
+                    x=yield from sub(1)
+                    yield from [1,2]
+                for x in (j for j in range(2)):
+                    y=yield x
+            else:
+                yield
+                y=yield x
+                for x in [3,4]:
+                    y=yield x
+            while c()%5:
+                if c()>6: continue
+                yield (yield 1)
+                if c()>10: return D(44)and 5
+            else:
+                try:
+                    yield
+                except ValueError:
+                    yield
+                    x=yield from sub(0)
+                except KeyError:
+                    x=yield from It(2,4)
+                finally:
+                    w("fin",49)
+                    yield
+                    yield (yield 1)
+        finally:
+            w("fin",52)
+            for x in [3,4]:
+                yield y if x else 3
+                while c()%2:
+                    yield
+                    z=(yield 7),2
+                else:
+                    yield D(56)and 1
+            else:
+                f((yield y))
+                try:
+                    yield (yield 1)
+                    z=(yield 7),2
+                except RuntimeError as e:
+                    yield from [1,2]
+                    f((yield y))
+                else:
+                    f((yield y))
+                yield from (i*2 for i in range(2))
+    else:
+        x=yield from sub(0)
+    yield
+
+('v', 0)
+('drop',)
+('dropped',)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', 0)
+('v', 2)
+('enter', 2)
+('exit', 2, None, 'None', None)
+('v', ('s', 0))
+('v', ('s', 1))
+('subfin', 2)
+('fin', 27)
+('v', None)
+('v', 20)
+('v', 3)
+('v', 4)
+('drop',)
+('fin', 52)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('del', 34)
+('dropped',)
+# 2295
+def gen(x,y):
+    d=None
+    y=D(2)and 5
+    try:
+        try:
+            f((yield y))
+            d=D(7)
+            pass
+        finally:
+            w("fin",11)
+            f((yield y))
+            try:
+                yield (yield 1)
+            except (IndexError,TypeError):
+                try:
+                    yield y if x else 3
+                    x=yield from It(2,2)
+                finally:
+                    w("fin",16)
+                    x=yield from sub(1)
+        try:
+            yield from [1,2]
+            yield from (i*2 for i in range(2))
+            for x in (j for j in range(2)):
+                with CM(20,False):
+                    yield from (i*2 for i in range(2))
+                y=yield x
+                for i in range(2):
+                    yield from [1,2]
+                    yield y if x else 3
+        except GeneratorExit:
+            while c()%5:
+                x,y=y,x
+                x,y=y,x
+            y=y
+            raise
+        else:
+            for i,y in enumerate("ab"):
+                if c()>5: return x
+            else:
+                if c()>10: return x if y else 0
+        finally:
+            w("fin",36)
+            if c()>4: raise ValueError("v")
+            if c()>4: return y
+            if c()>10: return (x,y)
+        if x:
+            yield D(39)and 1
+        else:
+            if not y:
+                w("a",str(x)[:9],str(y)[:9])
+            else:
+                pass
+                for i in It(3,3):
+                    yield from (i*2 for i in range(2))
+                    yield y if x else 3
+                pass
+            if c()>5: raise StopIteration(3)
+    finally:
+        w("fin",51)
+        yield from [1,2]
+        try:
+            yield from [1,2]
+            y=yield x
+        except RuntimeError as e:
+            x=y
+        yield x
+    for i in range(3):
+        try:
+            if c()>11: return f(x)+1
+            if c()>7: continue
+            yield D(60)and 1
+        except ValueError:
+            if x:
+                yield from (i*2 for i in range(2))
+            if c()<3:
+                if c()>9: return len(str(x))
+                yield from [1,2]
+                while c()%5:
+                    yield D(64)and 1
+                    yield from [1,2]
+                    yield
+            raise
+        except RuntimeError as e:
+            while c()%4:
+                if c()>6: return f(x)+1
+                yield x
+                w("a",str(x)[:9],str(y)[:9])
+            x=yield from sub(0)
+            if f(x)%2:
+                yield from [1,2]
+                for x in (j for j in range(2)):
+                    yield from (i*2 for i in range(2))
+                    yield
+                    y=yield x
+                else:
+                    yield
+                    y=yield x
+                    yield (yield 1)
+                if c()>8: return y
+        finally:
+            w("fin",81)
+            try:
+                try:
+                    yield
+                    yield
+                finally:
+                    w("fin",84)
+                x,y=y,x
+            except (IndexError,TypeError):
+                try:
+                    yield x
+                except GeneratorExit:
+                    z=(yield 7),2
+                    raise
+                else:
+                    y=yield x
+                    x=yield from sub(1)
+                    x=yield from sub(0)
+                while c()%3:
+                    yield x
+                    yield x
+                    yield from (i*2 for i in range(2))
+                y=yield x
+            except RuntimeError as e:
+                with CM(97,True) as x:
+                    yield y if x else 3
+                    x=yield from sub(2)
+                    yield x
+                if True:
+                    f((yield y))
+                    yield D(102)and 1
+                    x=yield from It(2,4)
+                else:
+                    x=yield from It(2,0)
+                    yield y if x else 3
+                    x=yield from It(2,0)
+                while c()%5:
+                    yield x
+                    z=(yield 7),2
+        yield D(109)and 1
+    else:
+        try:
+            for i in range(1):
+                yield from (i*2 for i in range(2))
+            if f(x)%2:
+                for i in range(0):
+                    yield D(111)and 1
+                    x=yield from It(2,4)
+                for x in [3,4]:
+                    yield from (i*2 for i in range(2))
+                    z=(yield 7),2
+            else:
+                f((yield y))
+                for i,y in enumerate("ab"):
+                    yield
+                    yield
+                    yield y if x else 3
+                else:
+                    yield
+                    y=yield x
+                yield D(121)and 1
+        except ValueError:
+            if c()>7: raise KeyError(1)
+        except GeneratorExit:
+            x=yield from sub(2)
+            yield
+            while c()%2:
+                f((yield y))
+                pass
+                try:
+                    yield
+                    yield x
+                except KeyError:
+                    x=yield from sub(0)
+                    yield from (i*2 for i in range(2))
+                    f((yield y))
+        else:
+            pass
+            yield D(136)and 1
+            for i,y in enumerate("ab"):
+                for i in range(2):
+                    y=yield x
+                    y=yield x
+                else:
+                    yield D(139)and 1
+                    x=yield from sub(1)
+                    yield
+        if not y:
+            z=(yield 7),2
+            if c()>4: return [i for i in range(3)]
+        else:
+            for i in range(1):
+                if not y:
+                    yield x
+                    yield from [1,2]
+            with CM(146,True) as x:
+                while c()%5:
+                    yield D(147)and 1
+                    yield
+            x=x
+    x=yield from sub(1)
+
+('del', 2)
+('v', 5)
+((6, True, [('d', 'None'), ('x', '0'), ('y', '5')], True), False, True, False)
+('fin', 11)
+('v', 5)
+((11, True, [('x', '0'), ('y', '5')], True), False, True, False)
+('v', 1)
+((13, True, [('x', '0'), ('y', '5')], True), False, True, False)
+('drop',)
+('fin', 51)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('del', 7)
+('dropped',)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('KeyError', '1', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('KeyError', '1', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('E', [('GeneratorExit', '', [('gen', 1)], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 2468
+def gen(x,y):
+    d=None
+    try:
+        yield x
+    finally:
+        w("fin",2)
+        x=yield from sub(1)
+    yield from [1,2]
+    z=(yield 7),2
+
+('v', 2)
+((4, True, [('d', 'None'), ('x', '2'), ('y', '0')], True), False, True, False)
+('drop',)
+('fin', 2)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('subfin', 1)
+('dropped',)
+('v', 1)
+((4, True, [('d', 'None'), ('x', '1'), ('y', '1')], True), False, True, False)
+('fin', 2)
+('v', ('s', 0))
+((7, True, [('d', 'None'), ('x', '1'), ('y', '1')], True), False, True, 'generator')
+('subfin', 1)
+('v', 1)
+((8, True, [('d', 'None'), ('x', '10'), ('y', '1')], True), False, True, 'list_iterator')
+('v', 2)
+((8, True, [('d', 'None'), ('x', '10'), ('y', '1')], True), False, True, 'list_iterator')
+('v', 7)
+((9, True, [('d', 'None'), ('x', '10'), ('y', '1')], True), False, True, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('ValueError', 'T', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '4', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('KeyError', '1', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', 0)
+('fin', 2)
+('v', ('s', 0))
+('subfin', 1)
+('v', 1)
+('v', 2)
+('v', 7)
+('E', [('StopIteration', '', [], False)])
+('E', [('StopIteration', '', [], False)])
+('E', [('StopIteration', '', [], False)])
+('E', [('StopIteration', '', [], False)])
+('drop',)
+('dropped',)
+# 2701
+def gen(x,y):
+    d=None
+    yield D(1)and 1
+    if x:
+        yield from [1,2]
+        for i in It(3,0):
+            if c():
+                try:
+                    yield from [1,2]
+                    yield y if x else 3
+                    z=(yield 7),2
+                except KeyError:
+                    yield x
+                    yield from (i*2 for i in range(2))
+                except ValueError:
+                    x=yield from It(2,1)
+                    yield from [1,2]
+                    yield D(10)and 1
+                else:
+                    y=yield x
+                    y=yield x
+                finally:
+                    w("fin",13)
+                    x=yield from sub(1)
+                yield from [1,2]
+        y=yield x
+    else:
+        while c()%5:
+            if c()>4: raise ValueError("v")
+            for i in range(2):
+                for x in [3,4]:
+                    yield (yield 1)
+                yield from [1,2]
+        else:
+            try:
+                for i in It(3,1):
+                    yield
+                    z=(yield 7),2
+                    yield from (i*2 for i in range(2))
+                yield (yield 1)
+            except ValueError:
+                if True:
+                    yield x
+                    x=yield from It(2,2)
+                    y=yield x
+                try:
+                    yield from (i*2 for i in range(2))
+                    x=yield from sub(2)
+                except (IndexError,TypeError):
+                    yield x
+                    x=yield from It(2,0)
+                else:
+                    yield (yield 1)
+                    y=yield x
+                raise
+        yield from (i*2 for i in range(2))
+    if c()>6: return 1
+    y=yield x
+
+('del', 1)
+('v', 1)
+((3, True, [('d', 'None'), ('x', '2'), ('y', '1')], True), False, True, False)
+('v', 1)
+((5, True, [('d', 'None'), ('x', '2'), ('y', '1')], True), False, True, 'list_iterator')
+('v', 2)
+((5, True, [('d', 'None'), ('x', '2'), ('y', '1')], True), False, True, 'list_iterator')
+('E', [('AttributeError', "'list_iterator' object has no attribute 'send'", [('gen', 5)], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('IndexError', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('GeneratorExit', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('KeyError', '1', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('del', 1)
+('v', 1)
+('v', 1)
+('v', None)
+('v', 1)
+('v', None)
+('v', 1)
+('v', 2)
+('v', 1)
+('v', None)
+('v', 1)
+('v', None)
+('v', 1)
+('drop',)
+('dropped',)
+('del', 1)
+('v', 1)
+('v', 1)
+('v', 2)
+('v', 1)
+('v', 2)
+('v', 1)
+('v', 7)
+('v', 2)
+('v', 2)
+('fin', 13)
+('v', ('s', 0))
+('subfin', 1)
+('v', 1)
+('v', 2)
+('v', 1)
+('v', 2)
+('v', None)
+('v', 7)
+('v', 10)
+('drop',)
+('fin', 13)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('subfin', 1)
+('dropped',)
+# 2724
+def gen(x,y):
+    d=None
+    match x:
+        case 1|3:
+            y=f(x)
+            try:
+                if c()>11: return D(4)and 5
+                yield
+            finally:
+                w("fin",6)
+            pass
+        case _:
+            x=yield from sub(1)
+            for i in It(3,2):
+                y=len(str(x))
+                x=yield from It(2,4)
+                try:
+                    if c():
+                        f((yield y))
+                    else:
+                        yield (yield 1)
+                        yield from [1,2]
+                    if c()>6: raise KeyError(1)
+                    for x in [3,4]:
+                        x=yield from It(2,2)
+                        x=yield from It(2,4)
+                finally:
+                    w("fin",20)
+                    x=yield from sub(1)
+                    if c()>5: continue
+                    z=(yield 7),2
+    d=D(25)
+    while c()%5:
+        yield D(26)and 1
+        if c()>5: raise ValueError("v")
+        f((yield y))
+    x=yield from It(2,0)
+
+('v', None)
+((8, True, [('d', 'None'), ('x', '1'), ('y', '1')], True), False, True, False)
+('fin', 6)
+('del', 26)
+('v', 1)
+((34, True, [('x', '1'), ('y', '1')], True), False, True, False)
+('v', 1)
+((36, True, [('x', '1'), ('y', '1')], True), False, True, False)
+('del', 26)
+('v', 1)
+((34, True, [('x', '1'), ('y', '1')], True), False, True, False)
+('del', 25)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', ('s', 0))
+((13, True, [('d', 'None'), ('x', '0'), ('y', '0')], True), False, True, 'generator')
+('subfin', 1)
+('v', 1)
+((16, True, [('d', 'None'), ('i', '1'), ('x', 'x'), ('y', '1')], True), False, True, 'It')
+('v', 2)
+((16, True, [('d', 'None'), ('i', '1'), ('x', 'x'), ('y', '1')], True), False, True, 'It')
+('v', 1)
+((19, True, [('d', 'None'), ('i', '1'), ('x', 'None'), ('y', '1')], True), False, True, False)
+('v', 1)
+((25, True, [('d', 'None'), ('i', '1'), ('x', '3'), ('y', '1')], True), False, True, 'It')
+('drop',)
+('fin', 20)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('subfin', 1)
+('dropped',)
+('E', [('TypeError', "can't send non-None value to a just-started genera", [], False)])
+((1, True, [('x', '1'), ('y', '2')], True), False, False, False)
+('v', None)
+((8, True, [('d', 'None'), ('x', '1'), ('y', '1')], True), False, True, False)
+('fin', 6)
+('del', 26)
+('v', 1)
+((34, True, [('x', '1'), ('y', '1')], True), False, True, False)
+('E', [('ValueError', 'T', [('gen', 34)], False)])
+('del', 25)
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('KeyError', '1', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 2833
+def gen(x,y):
+    d=None
+    try:
+        try:
+            try:
+                x=yield from sub(2)
+                if c()>9: return y
+                try:
+                    yield from (i*2 for i in range(2))
+                finally:
+                    w("fin",4)
+            except ValueError:
+                y=f(x)+1
+                while c()%2:
+                    yield from [1,2]
+                if c()>6: raise ValueError("v")
+            finally:
+                w("fin",9)
+            for i in range(2):
+                try:
+                    x=yield from sub(1)
+                finally:
+                    w("fin",11)
+                    x=yield from sub(2)
+                    yield D(13)and 1
+                    yield D(14)and 1
+                yield D(15)and 1
+            y=1
+        except ValueError:
+            yield
+        else:
+            x=yield from It(2,0)
+            yield D(21)and 1
+        for i,y in enumerate("ab"):
+            if c()>7: continue
+    except (IndexError,TypeError):
+        x,y=y,x
+    except GeneratorExit:
+        for i,y in enumerate("ab"):
+            for i in It(3,3):
+                while c()%5:
+                    yield
+                    z=(yield 7),2
+                try:
+                    yield (yield 1)
+                finally:
+                    w("fin",28)
+            with CM(29,False) as x:
+                yield y if x else 3
+                if c()>4: raise StopIteration(3)
+        if f(x)%2:
+            x=yield from sub(2)
+        else:
+            yield D(32)and 1
+            yield D(33)and 1
+    y=yield x
+
+('v', ('s', 0))
+('v', ('s', 1))
+('subfin', 2)
+('v', 0)
+('v', 2)
+('fin', 4)
+('fin', 9)
+('v', ('s', 0))
+('subfin', 1)
+('fin', 11)
+('v', ('s', 0))
+('v', ('s', 1))
+('subfin', 2)
+('del', 13)
+('v', 1)
+('del', 14)
+('v', 1)
+('del', 15)
+('v', 1)
+('v', ('s', 0))
+('drop',)
+('subfin', 1)
+('fin', 11)
+('unr', 'RuntimeError', 'generator ignored GeneratorExit', None)
+('subfin', 2)
+('dropped',)
+('v', ('s', 0))
+((6, True, [('d', 'None'), ('x', '1'), ('y', '0')], True), False, True, 'generator')
+('v', ('s', 1))
+((6, True, [('d', 'None'), ('x', '1'), ('y', '0')], True), False, True, 'generator')
+('subfin', 2)
+('v', 0)
+((9, True, [('d', 'None'), ('x', '20'), ('y', '0')], True), False, True, 'generator')
+('v', 2)
+((9, True, [('d', 'None'), ('x', '20'), ('y', '0')], True), False, True, 'generator')
+('fin', 4)
+('fin', 9)
+('v', ('s', 0))
+((21, True, [('d', 'None'), ('i', '0'), ('x', '20'), ('y', '0')], True), False, True, 'generator')
+('subfin', 1)
+('fin', 11)
+('v', ('s', 0))
+((24, True, [('d', 'None'), ('i', '0'), ('x', '10'), ('y', '0')], True), False, True, 'generator')
+('v', ('s', 1))
+((24, True, [('d', 'None'), ('i', '0'), ('x', '10'), ('y', '0')], True), False, True, 'generator')
+('subfin', 2)
+('del', 13)
+('v', 1)
+((25, True, [('d', 'None'), ('i', '0'), ('x', '20'), ('y', '0')], True), False, True, False)
+('del', 14)
+('v', 1)
+((26, True, [('d', 'None'), ('i', '0'), ('x', '20'), ('y', '0')], True), False, True, False)
+('del', 15)
+('v', 1)
+((27, True, [('d', 'None'), ('i', '0'), ('x', '20'), ('y', '0')], True), False, True, False)
+('v', ('s', 0))
+((21, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', '0')], True), False, True, 'generator')
+('subfin', 1)
+('fin', 11)
+('v', ('s', 0))
+((24, True, [('d', 'None'), ('i', '1'), ('x', 'x'), ('y', '0')], True), False, True, 'generator')
+('v', ('s', 1))
+((24, True, [('d', 'None'), ('i', '1'), ('x', 'x'), ('y', '0')], True), False, True, 'generator')
+('subfin', 2)
+('del', 13)
+('v', 1)
+((25, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', '0')], True), False, True, False)
+('del', 14)
+('v', 1)
+((26, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', '0')], True), False, True, False)
+('del', 15)
+('v', 1)
+((27, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', '0')], True), False, True, False)
+('E', [('RuntimeError', 'generator ignored GeneratorExit', [], False)])
+((42, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', 'a')], True), False, True, False)
+('v', 7)
+((43, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', 'a')], True), False, True, False)
+('v', None)
+((42, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', 'a'), ('z', '(None, 2)')], True), False, True, False)
+('v', 7)
+((43, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', 'a'), ('z', '(None, 2)')], True), False, True, False)
+('v', None)
+((42, True, [('d', 'None'), ('i', '1'), ('x', '20'), ('y', 'a'), ('z', '(None, 2)')], True), False, True, False)
+('drop',)
+('dropped',)
+('v', ('s', 0))
+((6, True, [('d', 'None'), ('x', '0'), ('y', '2')], True), False, True, 'generator')
+('v', ('s', 1))
+((6, True, [('d', 'None'), ('x', '0'), ('y', '2')], True), False, True, 'generator')
+('subfin', 2)
+('v', 0)
+((9, True, [('d', 'None'), ('x', '20'), ('y', '2')], True), False, True, 'generator')
+('v', 2)
+((9, True, [('d', 'None'), ('x', '20'), ('y', '2')], True), False, True, 'generator')
+('fin', 4)
+('fin', 9)
+('v', ('s', 0))
+((21, True, [('d', 'None'), ('i', '0'), ('x', '20'), ('y', '2')], True), False, True, 'generator')
+('subfin', 1)
+('fin', 11)
+('v', ('s', 0))
+((24, True, [('d', 'None'), ('i', '0'), ('x', '10'), ('y', '2')], True), False, True, 'generator')
+('v', ('s', 1))
+((24, True, [('d', 'None'), ('i', '0'), ('x', '10'), ('y', '2')], True), False, True, 'generator')
+('subfin', 2)
+('del', 13)
+('v', 1)
+((25, True, [('d', 'None'), ('i', '0'), ('x', 'x'), ('y', '2')], True), False, True, False)
+('del', 14)
+('v', 1)
+((26, True, [('d', 'None'), ('i', '0'), ('x', 'x'), ('y', '2')], True), False, True, False)
+('del', 15)
+('v', 1)
+((27, True, [('d', 'None'), ('i', '0'), ('x', 'x'), ('y', '2')], True), False, True, False)
+('E', [('RuntimeError', 'generator ignored GeneratorExit', [], False)])
+((42, True, [('d', 'None'), ('i', '1'), ('x', 'x'), ('y', 'a')], True), False, True, False)
+('v', 7)
+((43, True, [('d', 'None'), ('i', '1'), ('x', 'x'), ('y', 'a')], True), False, True, False)
+('E', [('GeneratorExit', '', [('gen', 43)], False), ('GeneratorExit', '', [('gen', 27)], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 341
+def gen(x,y):
+    d=None
+    match x:
+        case 1|3:
+            yield D(1)and 1
+        case _:
+            yield (yield 1)
+    while c()%4:
+        yield D(3)and 1
+        if y==2:
+            yield x
+        else:
+            try:
+                match x:
+                    case 1|3:
+                        x=yield from It(2,4)
+                        x=yield from It(2,2)
+                        yield
+                    case _:
+                        y=yield x
+                        yield x
+                        yield x
+                y=yield x
+            except Exception as e:
+                yield (yield 1)
+                try:
+                    x=yield from sub(0)
+                finally:
+                    w("fin",14)
+                    x=yield from It(2,3)
+                    y=yield x
+                raise
+            except RuntimeError as e:
+                if True:
+                    yield (yield 1)
+            finally:
+                w("fin",18)
+    while c()%5:
+        if x:
+            yield y if x else 3
+        while c()%3:
+            for i in range(3):
+                for i in It(3,4):
+                    x=yield from It(2,1)
+                    x=yield from sub(2)
+                x=yield from It(2,3)
+                if True:
+                    yield
+                    yield
+                    yield D(25)and 1
+            yield from [1,2]
+        else:
+            for x in (j for j in range(2)):
+                yield from [1,2]
+                while c()%3:
+                    yield from (i*2 for i in range(2))
+                    x=yield from It(2,3)
+    yield y if x else 3
+
+('v', 1)
+('v', None)
+('del', 3)
+('v', 1)
+('v', 2)
+('del', 3)
+('v', 1)
+('v', 2)
+('del', 3)
+('v', 1)
+('v', 2)
+('drop',)
+('dropped',)
+('del', 1)
+('v', 1)
+('del', 3)
+('v', 1)
+('v', 1)
+('v', 2)
+('v', 1)
+('v', 1)
+('drop',)
+('fin', 18)
+('dropped',)
+('del', 1)
+('v', 1)
+('del', 3)
+('v', 1)
+('v', 1)
+('v', 2)
+('v', 1)
+('drop',)
+('fin', 18)
+('dropped',)
+# 998
+async def gen(x,y):
+    d=None
+    if c()>6: raise KeyError(1)
+    try:
+        if c()>8: raise GeneratorExit
+    finally:
+        w("fin",1)
+        for i,y in enumerate("ab"):
+            y=await co2(1)
+            y=await co2(0)
+            for x in [3,4]:
+                x=[await aw(1) for i in range(2)]
+                try:
+                    await aw(1)
+                    x=[await aw(1) for i in range(2)]
+                    await aw(1)
+                except RuntimeError as e:
+                    y=await co2(2)
+                    await aw(1)
+                    x=await aw(1)
+                    raise
+                except GeneratorExit:
+                    await aw(1)
+                    x=await aw(2)
+                    y=await co2(1)
+                else:
+                    y=await co2(1)
+                finally:
+                    w("fin",2)
+                await aw(1)
+            else:
+                x=[await aw(1) for i in range(2)]
+                if c()>4: raise ValueError("v")
+        await aw(1)
+        w("a",str(x)[:9],str(y)[:9])
+    if c()>11: return x
+    x=await aw(0)
+
+('fin', 1)
+('v', ('aw', 0))
+((9, True, [('d', 'None'), ('i', '0'), ('x', '2'), ('y', 'a')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((12, True, [('d', 'None'), ('i', '0'), ('x', '3'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((12, True, [('d', 'None'), ('i', '1'), ('x', '3'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((14, True, [('d', 'None'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((15, True, [('d', 'None'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('v', ('aw', 0))
+((23, True, [('d', 'None'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('fin', 2)
+('E', [('RuntimeError', 'generator raised StopIteration', [('gen', 23)], True), ('StopIteration', '4', [('__await__', 91)], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('fin', 1)
+('v', ('aw', 0))
+((9, True, [('d', 'None'), ('i', '0'), ('x', '1'), ('y', 'a')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((12, True, [('d', 'None'), ('i', '0'), ('x', '3'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((12, True, [('d', 'None'), ('i', '1'), ('x', '3'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((14, True, [('d', 'None'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((15, True, [('d', 'None'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((15, True, [('d', 'None'), ('i', '1'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('got', 'x')
+('v', ('aw', 0))
+((16, True, [('d', 'None'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('v', ('aw', 0))
+((18, True, [('d', 'None'), ('e', 'generator raised StopIteration'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'coroutine')
+('drop',)
+('fin', 2)
+('dropped',)
+('fin', 1)
+('v', ('aw', 0))
+((9, True, [('d', 'None'), ('i', '0'), ('x', '2'), ('y', 'a')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((12, True, [('d', 'None'), ('i', '0'), ('x', '3'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((12, True, [('d', 'None'), ('i', '1'), ('x', '3'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((14, True, [('d', 'None'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((15, True, [('d', 'None'), ('i', '0'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((15, True, [('d', 'None'), ('i', '1'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'generator')
+('fin', 2)
+('E', [('KeyError', '1', [('gen', 15), ('__await__', 91)], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 1163
+async def gen(x,y):
+    d=None
+    for i in range(0):
+        y=await co2(1)
+    if y==2:
+        for x in (j for j in range(2)):
+            d=D(3)
+            for i in It(3,2):
+                if not y:
+                    x=[await aw(1) for i in range(2)]
+                    await aw(1)
+                    y=await co2(2)
+                else:
+                    y=await co2(0)
+                    x=[await aw(1) for i in range(2)]
+                    y=await co2(2)
+                try:
+                    x=await aw(1)
+                    await aw(1)
+                finally:
+                    w("fin",4)
+                    x=await aw(2)
+                    await aw(1)
+                    y=await co2(0)
+                x=await aw(2)
+            else:
+                with CM(5,True):
+                    y=await co2(1)
+                    x=[await aw(1) for i in range(2)]
+                if c()>6: break
+                for i,y in enumerate("ab"):
+                    x=await aw(2)
+                    x=await aw(0)
+                    y=await co2(1)
+        for i,y in enumerate("ab"):
+            d=D(8)
+            while c()%5:
+                x=[await aw(1) for i in range(2)]
+        else:
+            for i,y in enumerate("ab"):
+                for x in (j for j in range(2)):
+                    x=await aw(0)
+                    y=await co2(2)
+                if x:
+                    y=await co2(1)
+                    await aw(1)
+                y=len(str(x))
+            else:
+                await aw(1)
+            for x in (j for j in range(2)):
+                for i,y in enumerate("ab"):
+                    await aw(1)
+                    x=await aw(0)
+        w("a",str(x)[:9],str(y)[:9])
+    x=[await aw(1) for i in range(2)]
+
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('fin', 4)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 1))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 1))
+('got', None)
+('E', [('KeyError', "('it', 3)", [('gen', 8), ('__next__', 26)], False)])
+('del', 3)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+('drop',)
+('dropped',)
+('v', ('aw', 0))
+((15, True, [('i', '0'), ('x', '0'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((15, True, [('i', '1'), ('x', '0'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((16, True, [('i', '1'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((16, True, [('i', '1'), ('x', '[1, 1]'), ('y', '0')], True), False, True, 'coroutine')
+('got', 1)
+('v', ('aw', 0))
+((18, True, [('i', '1'), ('x', '[1, 1]'), ('y', '2')], True), False, True, 'generator')
+('fin', 4)
+('v', ('aw', 0))
+((22, True, [('i', '1'), ('x', '[1, 1]'), ('y', '2')], True), False, True, 'generator')
+('E', [('RuntimeError', 'generator raised StopIteration', [('gen', 22)], True), ('StopIteration', '4', [('__await__', 91)], False)])
+('del', 3)
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', ('aw', 0))
+((15, True, [('i', '0'), ('x', '0'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((15, True, [('i', '1'), ('x', '0'), ('y', '0')], True), False, True, 'generator')
+('del', 3)
+('v', 'closed')
+(None, False, False, False)
+('v', 'closed')
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 1475
+async def gen(x,y):
+    d=None
+    await aw(1)
+    x=[await aw(1) for i in range(2)]
+    with CM(1,True):
+        y=await co2(2)
+        with CM(2,False) as x:
+            try:
+                if x:
+                    x=[await aw(1) for i in range(2)]
+                    await aw(1)
+                    x=await aw(2)
+                else:
+                    await aw(1)
+                try:
+                    x=[await aw(1) for i in range(2)]
+                except Exception as e:
+                    x=[await aw(1) for i in range(2)]
+                    y=await co2(1)
+                    x=[await aw(1) for i in range(2)]
+                except GeneratorExit:
+                    y=await co2(0)
+                    y=await co2(0)
+                    raise
+                else:
+                    x=await aw(1)
+                    y=await co2(0)
+                finally:
+                    w("fin",3)
+                    x=[await aw(1) for i in range(2)]
+                    y=await co2(1)
+                    y=await co2(2)
+            except KeyError:
+                y=await co2(0)
+                pass
+            finally:
+                w("fin",7)
+                try:
+                    await aw(1)
+                finally:
+                    w("fin",8)
+                x=[await aw(1) for i in range(2)]
+    x=await aw(2)
+
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('enter', 1)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('enter', 2)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 1))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('fin', 3)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('fin', 7)
+('v', ('aw', 0))
+('got', None)
+('fin', 8)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('exit', 2, None, 'None', None)
+('exit', 1, None, 'None', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 1))
+('drop',)
+('dropped',)
+('v', ('aw', 0))
+((3, True, [('d', 'None'), ('x', '0'), ('y', '1')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((4, True, [('d', 'None'), ('i', '0'), ('x', '0'), ('y', '1')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((4, True, [('d', 'None'), ('i', '1'), ('x', '0'), ('y', '1')], True), False, True, 'generator')
+('got', None)
+('enter', 1)
+('v', ('aw', 0))
+((6, True, [('d', 'None'), ('x', '[1, 1]'), ('y', '1')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((6, True, [('d', 'None'), ('x', '[1, 1]'), ('y', '1')], True), False, True, 'coroutine')
+('got', None)
+('enter', 2)
+('v', ('aw', 0))
+((10, True, [('d', 'None'), ('i', '0'), ('x', '2'), ('y', '2')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((10, True, [('d', 'None'), ('i', '1'), ('x', '2'), ('y', '2')], True), False, True, 'generator')
+('fin', 7)
+('v', ('aw', 0))
+((39, True, [('d', 'None'), ('x', '2'), ('y', '2')], True), False, True, 'generator')
+('got', None)
+('fin', 8)
+('v', ('aw', 0))
+((42, True, [('d', 'None'), ('i', '0'), ('x', '2'), ('y', '2')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 0))
+((42, True, [('d', 'None'), ('i', '1'), ('x', '2'), ('y', '2')], True), False, True, 'generator')
+('exit', 2, 'IndexError', '', 42)
+('exit', 1, 'IndexError', '', 42)
+('v', ('aw', 0))
+((43, True, [('d', 'None'), ('x', '2'), ('y', '2')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 1))
+((43, True, [('d', 'None'), ('x', '2'), ('y', '2')], True), False, True, 'generator')
+('got', None)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('enter', 1)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('enter', 2)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 1))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('fin', 3)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('fin', 7)
+('v', ('aw', 0))
+('got', None)
+('fin', 8)
+('v', ('aw', 0))
+('got', None)
+('v', ('aw', 0))
+('got', None)
+('exit', 2, None, 'None', None)
+('exit', 1, None, 'None', None)
+('v', ('aw', 0))
+('drop',)
+('dropped',)
+# 1766
+def gen(x,y):
+    d=None
+    if f(x)%2:
+        while c()%3:
+            if c()>7: raise KeyError(1)
+            x=yield from sub(2)
+            yield D(2)and 1
+    with CM(3,False) as x:
+        for i,y in enumerate("ab"):
+            yield (yield 1)
+            yield from (i*2 for i in range(2))
+            x=1
+        try:
+            yield D(9)and 1
+            for i in It(3,1):
+                yield from (i*2 for i in range(2))
+                for i,y in enumerate("ab"):
+                    f((yield y))
+                    y=yield x
+                    y=yield x
+                else:
+                    yield D(14)and 1
+                if x:
+                    yield from [1,2]
+                else:
+                    yield
+                    x=yield from sub(1)
+                    yield from (i*2 for i in range(2))
+            else:
+                yield y if x else 3
+                while c()%3:
+                    f((yield y))
+                    yield y if x else 3
+                    f((yield y))
+                else:
+                    x=yield from It(2,4)
+                    yield D(24)and 1
+                    yield y if x else 3
+                while c()%3:
+                    yield from [1,2]
+                    x=yield from It(2,3)
+            if f(x)%2:
+                if y==2:
+                    z=(yield 7),2
+                    yield
+                if c()>6: return 1
+                while c()%4:
+                    f((yield y))
+                    yield (yield 1)
+                    x=yield from It(2,1)
+        except KeyError:
+            x=yield from sub(2)
+            for x in [3,4]:
+                for i,y in enumerate("ab"):
+                    z=(yield 7),2
+                    yield y if x else 3
+            raise
+        else:
+            if c()>10: return len(str(x))
+            if not y:
+                z=(yield 7),2
+                try:
+                    yield y if x else 3
+                except KeyError:
+                    x=yield from sub(1)
+                    f((yield y))
+                    x=yield from It(2,4)
+                    raise
+                except RuntimeError as e:
+                    yield y if x else 3
+                else:
+                    yield (yield 1)
+    y=yield x
+
+('enter', 3)
+('v', 1)
+('v', None)
+('v', 0)
+('v', 2)
+('v', 1)
+('v', None)
+('v', 0)
+('v', 2)
+('del', 9)
+('v', 1)
+('v', ('s', 0))
+('v', ('s', 1))
+('subfin', 2)
+('v', 7)
+('v', 'a')
+('v', 7)
+('v', 'b')
+('v', 7)
+('v', 'a')
+('v', 7)
+('drop',)
+('exit', 3, 'GeneratorExit', '', 55)
+('dropped',)
+('v', ('s', 0))
+((6, True, [('d', 'None'), ('x', '1'), ('y', '1')], True), False, True, 'generator')
+('subfin', 2)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', 'closed')
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '4', [], False)])
+(None, False, False, False)
+('E', [('IndexError', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('KeyError', '1', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+# 2430
+async def gen(x,y):
+    d=None
+    try:
+        await aw(1)
+        try:
+            d=D(3)
+        except RuntimeError as e:
+            pass
+        except GeneratorExit:
+            if c()>5: return x
+            if c()>7: raise GeneratorExit
+            raise
+        else:
+            for i in It(3,4):
+                x=await aw(0)
+            if c()>3: return x
+        finally:
+            w("fin",7)
+    except KeyError:
+        for x in [3,4]:
+            y=await co2(2)
+    x=await aw(2)
+
+('v', ('aw', 0))
+('got', None)
+('fin', 7)
+('v', ('aw', 0))
+('drop',)
+('del', 3)
+('dropped',)
+('v', ('aw', 0))
+((4, True, [('d', 'None'), ('x', '1'), ('y', '0')], True), False, True, 'generator')
+('got', None)
+('fin', 7)
+('v', ('aw', 0))
+((21, True, [('i', '3'), ('x', '3'), ('y', '0')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((21, True, [('i', '3'), ('x', '3'), ('y', '0')], True), False, True, 'coroutine')
+('E', [('IndexError', '', [('gen', 21), ('co2', 100), ('__await__', 91)], False), ('KeyError', "('it', 3)", [('gen', 14), ('__next__', 26)], False)])
+('del', 3)
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)
+('v', ('aw', 0))
+((4, True, [('d', 'None'), ('x', '0'), ('y', '2')], True), False, True, 'generator')
+('got', None)
+('fin', 7)
+('v', ('aw', 0))
+((21, True, [('i', '3'), ('x', '3'), ('y', '2')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((21, True, [('i', '3'), ('x', '3'), ('y', '2')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((21, True, [('i', '3'), ('x', '4'), ('y', '2')], True), False, True, 'coroutine')
+('got', None)
+('v', ('aw', 0))
+((21, True, [('i', '3'), ('x', '4'), ('y', '2')], True), False, True, 'coroutine')
+('got', 0)
+('v', ('aw', 0))
+((22, True, [('i', '3'), ('x', '4'), ('y', '2')], True), False, True, 'generator')
+('got', None)
+('v', ('aw', 1))
+((22, True, [('i', '3'), ('x', '4'), ('y', '2')], True), False, True, 'generator')
+('got', 'x')
+('del', 3)
+('E', [('StopIteration', '', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('E', [('RuntimeError', 'cannot reuse already awaited coroutine', [], False)])
+(None, False, False, False)
+('drop',)
+('dropped',)

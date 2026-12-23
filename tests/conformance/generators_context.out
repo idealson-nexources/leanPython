@@ -1,0 +1,48 @@
+None
+None
+None
+OSError()
+KeyError()
+KeyError()
+KeyError()
+KeyError()
+outer It ['ValueError', 'GeneratorExit']
+  in except ['ValueError', 'GeneratorExit']
+outer It ['KeyError', 'GeneratorExit']
+  in except ['KeyError', 'GeneratorExit']
+outer Th ['KeyError', 'GeneratorExit']
+  in except ['KeyError', 'GeneratorExit']
+outer Th ['KeyError', 'GeneratorExit']
+  in except ['KeyError', 'GeneratorExit']
+outer Th2 ['ValueError', 'GeneratorExit']
+  in except ['ValueError', 'GeneratorExit']
+outer Th2 ['KeyError', 'GeneratorExit']
+  in except ['KeyError', 'GeneratorExit']
+outer sub ['IndexError', 'GeneratorExit']
+  in except ['IndexError', 'GeneratorExit']
+outer sub ['KeyError', 'GeneratorExit']
+  in except ['KeyError', 'GeneratorExit']
+outer sub2 ['ValueError', 'GeneratorExit']
+  in except ['ValueError', 'GeneratorExit']
+outer sub2 ['KeyError', 'GeneratorExit']
+  in except ['KeyError', 'GeneratorExit']
+plain It ['ValueError']
+  in except ['ValueError']
+plain It ['KeyError']
+  in except ['KeyError']
+plain Th ['KeyError']
+  in except ['KeyError', 'OSError']
+plain Th ['KeyError']
+  in except ['KeyError', 'OSError']
+plain Th2 ['ValueError']
+  in except ['ValueError', 'OSError']
+plain Th2 ['KeyError']
+  in except ['KeyError', 'OSError']
+plain sub ['IndexError', 'ValueError']
+  in except ['IndexError', 'ValueError']
+plain sub ['KeyError']
+  in except ['KeyError']
+plain sub2 ['ValueError']
+  in except ['ValueError']
+plain sub2 ['KeyError']
+  in except ['KeyError']

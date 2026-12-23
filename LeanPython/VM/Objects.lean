@@ -1373,9 +1373,11 @@ def initCode : BaseIO Unit := do
           cur := c.back
         | none => break
     if let g@(.gen k r) ← frameGen f then
-      let created := (← (r.ref GenState).get).status == .created
+      let status := (← (r.ref GenState).get).status
       closeGen k r
-      if created && k == 1 then warnUnawaited g
+      if status == .created && k == 1 then warnUnawaited g
+      -- as in CPython 3.12, the variables of one that had not ended stay
+      if status != .done then return .none
     f.locals.modify fun l => (Array.replicate f.code.info.slotNames.size Value.unbound) ++ l.extract f.code.info.slotNames.size l.size
     return .none
   reg frameT "__repr__" fun a _ => do

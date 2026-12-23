@@ -350,7 +350,11 @@ def jumpOf (fr : Frame) (e : Value) : BaseIO (Option Nat) := do
 @[noinline] def keepArgs (a : @& Array Value) : BaseIO Unit := do if a.size > 0xFFFFFFFF then setPos 0
 /-- `super()` with the arguments that the compiler of CPython leaves out: tools are told of a call without any. -/
 def callSuper (fr : Frame) (args : Array Value) : M Value := do
-  if !(← tracing.get) then return ← call superT args
+  if !(← tracing.get) then
+    -- what `super.__new__` does for a class and one of its instances
+    if h : args.size = 2 then if let .cls c := args[0] then if let .obj (.cls r) _ _ := args[1] then
+      if ← inMro r c then return .super args[0] args[1]
+    return ← call superT args
   if !(← Mon.wants Mon.call_) then return ← call superT args
   mon fr Mon.call_ #[superT, Mon.missingV]
   let r ← try call superT args catch e =>
@@ -416,6 +420,13 @@ def caughtAt (fr : Frame) (e : Value) : BaseIO Unit := do
     match ← (traceExc fr e).toBaseIO with
     | .ok _ => pure ()
     | .error e2 => traceErr.set (some e2)
+/-- `caughtAt` for what was thrown into a generator: its context is only what that generator handles, not what its caller does. -/
+def caughtThrown (fr : Frame) (e own : Value) : BaseIO Unit := do
+  let now ← curExc.get
+  curExc.set own
+  setContext e own
+  caughtAt fr e
+  curExc.set now
 @[noinline] def handledIn (fr : Frame) (e : Value) : M Unit := do
   if let some e2 ← traceErr.get then traceErr.set none; throw e2
   mon fr Mon.handled #[e]
@@ -592,6 +603,9 @@ def appendH : UInt64 := hashStr "append"
 /-- `getattr`, with the most common cases first. -/
 def fetch (o : Value) (n : Nm) : M Value := do
   match o with
+  | .super (.cls c) s@(.obj (.cls r) _ _) =>
+    if n.s != "__class__" then if let f@(.func _) ← mroStrAfter r c n.h n.s then return .meth s f
+    getattr o n
   | .obj (.cls cr) d _ =>
     let k ← clsKind cr
     if k &&& 1 == 1 then return ← getattr o n
@@ -2949,7 +2963,6 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
   curFrame.set (some fr)
   genOuter.set outer
   if !(st.exc matches .none) then curExc.set st.exc
-  if let .error e := inp then setContext e st.exc
   match first with
   | some (_, p, e) => do setPos p; curExc.set e
   | none => setPos st.pos
@@ -2974,12 +2987,8 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
           if let some t := st.target then assign fr t v
           genRun fr st.stack (.ok .next)
         | .error e =>
-          if status == .created then
-            caughtAt fr e
-            pure (.done (.error e))
-          else
-            caughtAt fr e
-            genRun fr st.stack (.error e)
+          caughtThrown fr e st.exc
+          if status == .created then pure (.done (.error e)) else genRun fr st.stack (.error e)
     catch e => caughtAt fr e; pure (.done (.error e))
   if ← tracing.get then stepLeave fr step
   let inner ← curExc.get
@@ -3017,11 +3026,17 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
 /-- Resume the delegate; on completion continue the generator body. -/
 partial def delegate (fr : @& Frame) (stack : List K) (t : Option T) (sub : Value) (inp : Except Value Value) : M Next := do
   let p ← curPos.get
-  let r ← try Except.ok <$> stepSub sub inp catch e =>
+  let mine ← curExc.get
+  -- this generator does not run yet when something is thrown into its delegate: what it handles is not the context of that
+  if inp matches .error _ then curExc.set (← genOuter.get)
+  let r : Except Value (Value ⊕ Value) ← try let r ← stepSub sub inp; curExc.set mine; pure (.ok r) catch e =>
+    curExc.set mine
     setPos p
     -- a `StopIteration` thrown into an iterator without `throw` ends it
     if ← (do if inp matches .error _ then isExc e "StopIteration" else pure false : M Bool) then pure (.ok (.inr (← excField e "value")))
-    else caughtAt fr e; pure (.error e)
+    else
+      if inp matches .error _ then caughtThrown fr e (if mine.is (← genOuter.get) then .none else mine) else caughtAt fr e
+      pure (.error e)
   setPos p
   match r with
   | .ok (.inl y) => return .stop (.yield y stack t (some sub))
@@ -3359,6 +3374,11 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
           if samePtr (← rdFn g).fn fi then return ← newObj c (.exc (← mkU ({ args } : ExcData)))
   -- the common case: `object.__new__` and an `__init__` written in Python
   if plain && !(← isAbstract c) then
+    -- neither is written in Python
+    if args.isEmpty && kw.isEmpty then if let some i@(.bi ..) := ini then if let .cls r := c then
+      if ← isObjectFn i "__init__" then
+        let cd ← rdCls r
+        if !cd.builtin && !cd.hasDel && (cd.layout.is objectT || cd.layout.is c) then return ← newObj c .unbound
     if let some f@(.func _) := ini then
       let o ← newObj c .unbound
       finish (← callKw f (args.foldl (·.push ·) ((Array.mkEmpty (args.size + 5)).push o)) kw)

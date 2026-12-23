@@ -61,11 +61,20 @@ def joinB (sep : ByteArray) (xs : Array ByteArray) : ByteArray := Id.run do
     if i > 0 then out := out ++ sep
     out := out ++ xs[i]
   return out
+/-- `s` with at most `max` occurrences of `old`, which is not empty, replaced: they are counted, then the result is filled. -/
+@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); const uint8_t* s_ = lean_sarray_cptr(#1); const uint8_t* e_ = s_ + lean_sarray_size(#1); \
+  const uint8_t* o_ = lean_sarray_cptr(#2); size_t ol_ = lean_sarray_size(#2), nl_ = lean_sarray_size(#3), k_ = 0; const uint8_t* p_ = s_; const uint8_t* q_; lean_object* r_; \
+  while (k_ < #4 && (q_ = (const uint8_t*)(ol_ == 1 ? __builtin_memchr(p_, *o_, e_ - p_) : memmem(p_, e_ - p_, o_, ol_)))) { k_++; p_ = q_ + ol_; } \
+  if (!k_) { r_ = (lean_object*)#1; lean_inc(r_); } else { size_t z_ = (e_ - s_) - k_ * ol_ + k_ * nl_; r_ = lean_alloc_sarray(1, z_, z_); uint8_t* w_ = lean_sarray_cptr(r_); p_ = s_; \
+    for (; k_; k_--) { q_ = (const uint8_t*)(ol_ == 1 ? __builtin_memchr(p_, *o_, e_ - p_) : memmem(p_, e_ - p_, o_, ol_)); __builtin_memcpy(w_, p_, q_ - p_); w_ += q_ - p_; \
+      __builtin_memcpy(w_, lean_sarray_cptr(#3), nl_); w_ += nl_; p_ = q_ + ol_; } \
+    __builtin_memcpy(w_, p_, e_ - p_); } r_; })"]
+private opaque replaceAllPrim (s old new : @& ByteArray) (max : USize) : ByteArray
+@[noinline] def replaceAll (s old new : @& ByteArray) (max : USize) : ByteArray := replaceAllPrim s old new max
+
 def replaceB (s old new : ByteArray) (count : Int) : ByteArray := Id.run do
   let max := if count < 0 then none else some count.toNat
-  if old.size > 0 then
-    if old.size > s.size then return s
-    return joinB new (cuts s old max false)
+  if old.size > 0 then return replaceAll s old new (match max with | some k => (min k s.size).toUSize | none => s.size.toUSize)
   let mut out := ByteArray.empty
   let mut k := 0
   for x in s.data do

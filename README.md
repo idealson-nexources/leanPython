@@ -160,13 +160,15 @@ What changed since the project was taken over, by subject.
 
 - Compiled code is cached, which divides the time to create a virtual environment and to start `pip`.
 - Attribute access, calls, loops, exceptions and generators take far fewer instructions than in the first version of the new core. Generators in the last round: a plain loop 5348 → 3441 instructions a value, inside a `with` block 4844 → 2086.
+- Creating an instance of a class without `__init__` went from 4185 to 2241 instructions, of a subclass that calls `super().__init__()` with three attributes from 14,841 to 10,508. `str.replace` with a replacement of another length, 50,000 times in a text: from 11 ms to 1.4.
 - Deleting and setting again 20,000 keys of a dict went from 5.3 s to 0.05 s, 20,000 `heappop` from 757 to 66 ms.
-- A garbage collection looks only at what changed since the last one: about 25 → 5 ms in a program with `asyncio` loaded, 210 → 12 ms with a million objects. `LEANPYTHON_GCCHECK=1` compares each collection with a complete search; no difference was found on the tests where it ran to the end.
+- A garbage collection looks only at what changed since the last one: about 25 → 5 ms in a program with `asyncio` loaded, 210 → 12 ms with a million objects. `LEANPYTHON_GCCHECK=1` compares each collection with a complete search; it stopped at one mistake (what a suspended generator had let go of), since corrected, and finds no difference on the programs of `tests/conformance`.
 
 ### Checks
 
 - CPython's test suite runs from `./test_cpython.sh`, including the tests reserved for CPython itself, and says what it skips.
 - Programs in `tests/conformance`, `tests/capi` and `tests/packages` are compared with outputs of CPython 3.12. They pass before each change comes to this branch.
+- 3000 random generators and coroutines, driven at random (`next`, `send`, `throw`, `close`, dropped at any point), show the same values, variables, tracebacks and finalizers as in CPython, when a collection follows each drop: `tests/conformance/generators_random.py 0 3000`.
 
 ## What remains to be done
 
@@ -179,7 +181,6 @@ What changed since the project was taken over, by subject.
 | **`tracemalloc`** | designed, begun | record objects by a mark in their header; memory asked by C code is counted exactly. Small integers, constants and temporary objects inside a native function will not be counted, and the documentation will say so |
 | **Specialized bytecode** (`dis.dis(f, adaptive=True)`) | runs on a branch, 12 tests fail | an option `-X adaptive`; ordinary programs keep running on the tree and pay nothing |
 | **Same collections at each run** | being built | the collector still looks at the clock to choose its moment, so a finalizer that waits for it may run earlier or later from one run to the next; it will count objects, as CPython does. `gc.callbacks` for automatic collections comes with it |
-| **Faster calls** | being built | `super().__init__()`, classes without `__init__`, `str.replace` with another length |
 
 ### Planned
 

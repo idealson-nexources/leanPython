@@ -1,0 +1,59 @@
+E {}
+TypeError E() takes no arguments
+TypeError E() takes no arguments
+Slots -
+TypeError Slots() takes no arguments
+TypeError Slots() takes no arguments
+SubE {}
+TypeError SubE() takes no arguments
+TypeError SubE() takes no arguments
+Int 0
+Int 1
+TypeError 'x' is an invalid keyword argument for int()
+Exc {}
+Exc {}
+TypeError Exc() takes no keyword arguments
+Lst []
+TypeError 'int' object is not iterable
+TypeError list() takes no keyword arguments
+New {}
+New {}
+TypeError New.__new__() got an unexpected keyword argument 'x'
+int 5
+TypeError NewOther.__new__() takes 1 positional argument but 2 were given
+TypeError NewOther.__new__() got an unexpected keyword argument 'x'
+TypeError __init__() should return None, not 'str'
+TypeError expected 0 arguments, got 1
+TypeError wrapper __repr__() takes no keyword arguments
+IniObj {}
+TypeError IniObj() takes no arguments
+TypeError IniObj() takes no arguments
+TypeError Can't instantiate abstract class Abs without an implementation for abstract method 'f'
+TypeError Abs() takes no arguments
+TypeError Abs() takes no arguments
+tuple ('meta', ())
+tuple ('meta', (1,))
+TypeError Meta.__call__() got an unexpected keyword argument 'x'
+Del {}
+del
+TypeError Del() takes no arguments
+TypeError Del() takes no arguments
+TypeError __init__() should return None, not 'int'
+TypeError BadIni.__init__() takes 1 positional argument but 2 were given
+TypeError BadIni.__init__() got an unexpected keyword argument 'x'
+E {'x': 3}
+SubE {'x': 3}
+int 7
+2 ('B.f', ('A.f', 2), 'A.k', ('A.c', 'B'), 'A.s', ('A.p', 2)) ('A.f', 2) ('B.c', ('A.c', 'B')) ('B.c', ('A.c', 'B')) ('B.p', ('A.p', 2)) ('super', True, 'B') True
+AttributeError 'super' object has no attribute 'nothing'
+(<class '__main__.C'>, <class '__main__.B'>, <class '__main__.A'>, <class '__main__.M'>, <class 'object'>)
+('D.f', ('B.f', ('M.f', ('A.f', 6)), 'A.k', ('A.c', 'D'), 'A.s', ('A.p', 6))) ('B.p', ('A.p', 6)) ('M.f', ('A.f', 6)) ['D', 'B', 'M', 'A', 'object']
+('A.f', 2) B.f M.f
+TypeError super(type, obj): obj must be an instance or subtype of type
+super -
+TypeError super(type, obj): obj must be an instance or subtype of type
+('A.f', 9)
+('Mt2.m', ('Mt.m', 'X'))
+12
+new
+super(): __class__ cell not found
