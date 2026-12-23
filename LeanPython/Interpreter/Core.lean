@@ -116,7 +116,8 @@ def sweep : M Unit := do
     if let .obj (.cls c) _ (.owned g _) := v then if ownsLean g then if !(← rdCls c).builtin then dying := dying.push (v, g)
   let own := (← rdDict sysD).items.filterMap fun (_, v) => match v with | .obj _ _ (.owned g _) => some g.addr | _ => none
   for (v, g) in dying do
-    disarm g
+    -- the objects of C types run `tp_finalize` when they are released
+    if !(← disarmed g) then continue
     if let .obj c _ _ := v then
       if let some f := ← lookupMro c "__del__" then
         -- `sys` is gone, and with it the way to report errors, when its own names are cleared
