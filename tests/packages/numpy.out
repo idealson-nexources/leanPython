@@ -1,0 +1,390 @@
+== float64 np.float64(2.5) 2.5 True True True True 2.5 float64 0000000000000440
+add float64 np.float64(5.5)
+radd float64 np.float64(5.5)
+sub float64 np.float64(-0.5)
+rsub float64 np.float64(0.5)
+mul float64 np.float64(7.5)
+rmul float64 np.float64(7.5)
+truediv float64 np.float64(0.8333333333333334)
+rtruediv float64 np.float64(1.2)
+floordiv float64 np.float64(0.0)
+rfloordiv float64 np.float64(1.0)
+mod float64 np.float64(2.5)
+rmod float64 np.float64(0.5)
+pow float64 np.float64(15.625)
+rpow float64 np.float64(15.588457268119896)
+lt bool np.True_
+rlt bool np.False_
+eq bool np.False_
+req bool np.False_
+neg float64 np.float64(-2.5)
+abs float64 np.float64(2.5)
+float float 2.5
+int int 2
+complex complex (2.5+0j)
+round int 2
+sqrt float 1.5811388300841898
+format str '2.5'
+__mod__ str '2.5'
+__mod__ str '2.50'
+dumps str '2.5'
+dumps float64 np.float64(2.5)
+== float32 np.float32(2.5) 2.5 True True True True 2.5 float32 00002040
+add float32 np.float32(5.5)
+radd float32 np.float32(5.5)
+sub float32 np.float32(-0.5)
+rsub float32 np.float32(0.5)
+mul float32 np.float32(7.5)
+rmul float32 np.float32(7.5)
+truediv float32 np.float32(0.8333333)
+rtruediv float32 np.float32(1.2)
+floordiv float32 np.float32(0.0)
+rfloordiv float32 np.float32(1.0)
+mod float32 np.float32(2.5)
+rmod float32 np.float32(0.5)
+pow float32 np.float32(15.625)
+rpow float32 np.float32(15.588457)
+lt bool np.True_
+rlt bool np.False_
+eq bool np.False_
+req bool np.False_
+neg float32 np.float32(-2.5)
+abs float32 np.float32(2.5)
+float float 2.5
+int int 2
+complex complex (2.5+0j)
+round int 2
+sqrt float 1.5811388300841898
+format str '2.5'
+__mod__ str '2.5'
+__mod__ str '2.50'
+dumps raises TypeError
+dumps float32 np.float32(2.5)
+== float16 np.float16(2.5) 2.5 True True True True 2.5 float16 0041
+add float16 np.float16(5.5)
+radd float16 np.float16(5.5)
+sub float16 np.float16(-0.5)
+rsub float16 np.float16(0.5)
+mul float16 np.float16(7.5)
+rmul float16 np.float16(7.5)
+truediv float16 np.float16(0.8335)
+rtruediv float16 np.float16(1.2)
+floordiv float16 np.float16(0.0)
+rfloordiv float16 np.float16(1.0)
+mod float16 np.float16(2.5)
+rmod float16 np.float16(0.5)
+pow float16 np.float16(15.625)
+rpow float16 np.float16(15.586)
+lt bool np.True_
+rlt bool np.False_
+eq bool np.False_
+req bool np.False_
+neg float16 np.float16(-2.5)
+abs float16 np.float16(2.5)
+float float 2.5
+int int 2
+complex complex (2.5+0j)
+round int 2
+sqrt float 1.5811388300841898
+format str '2.5'
+__mod__ str '2.5'
+__mod__ str '2.50'
+dumps raises TypeError
+dumps float16 np.float16(2.5)
+== longdouble np.longdouble('2.5') 2.5 True True True True 2.5 float128 00000000000000a00040
+add longdouble np.longdouble('5.5')
+radd longdouble np.longdouble('5.5')
+sub longdouble np.longdouble('-0.5')
+rsub longdouble np.longdouble('0.5')
+mul longdouble np.longdouble('7.5')
+rmul longdouble np.longdouble('7.5')
+truediv longdouble np.longdouble('0.8333333333333333333')
+rtruediv longdouble np.longdouble('1.2')
+floordiv longdouble np.longdouble('0.0')
+rfloordiv longdouble np.longdouble('1.0')
+mod longdouble np.longdouble('2.5')
+rmod longdouble np.longdouble('0.5')
+pow longdouble np.longdouble('15.625')
+rpow longdouble np.longdouble('15.5884572681198956415')
+lt bool np.True_
+rlt bool np.False_
+eq bool np.False_
+req bool np.False_
+neg longdouble np.longdouble('-2.5')
+abs longdouble np.longdouble('2.5')
+float float 2.5
+int int 2
+complex complex (2.5+0j)
+round int 2
+sqrt float 1.5811388300841898
+format str '2.5'
+__mod__ str '2.5'
+__mod__ str '2.50'
+dumps raises TypeError
+dumps longdouble np.longdouble('2.5')
+== int8 np.int8(7) 7 True True True True 7 int8 07
+add int8 np.int8(9)
+radd int8 np.int8(9)
+sub int8 np.int8(5)
+rsub int8 np.int8(-5)
+mul int8 np.int8(14)
+rmul int8 np.int8(14)
+truediv float64 np.float64(3.5)
+rtruediv float64 np.float64(0.2857142857142857)
+floordiv int8 np.int8(3)
+rfloordiv int8 np.int8(0)
+mod int8 np.int8(1)
+rmod int8 np.int8(2)
+pow int8 np.int8(49)
+rpow int8 np.int8(-128)
+lt bool np.False_
+rlt bool np.True_
+eq bool np.False_
+req bool np.False_
+neg int8 np.int8(-7)
+abs int8 np.int8(7)
+float float 7.0
+int int 7
+complex complex (7+0j)
+round int 7
+sqrt float 2.6457513110645907
+format raises ValueError
+__mod__ str '7'
+__mod__ str '7.00'
+dumps raises TypeError
+dumps int8 np.int8(7)
+== int64 np.int64(7) 7 True True True True 7 int64 0700000000000000
+add int64 np.int64(9)
+radd int64 np.int64(9)
+sub int64 np.int64(5)
+rsub int64 np.int64(-5)
+mul int64 np.int64(14)
+rmul int64 np.int64(14)
+truediv float64 np.float64(3.5)
+rtruediv float64 np.float64(0.2857142857142857)
+floordiv int64 np.int64(3)
+rfloordiv int64 np.int64(0)
+mod int64 np.int64(1)
+rmod int64 np.int64(2)
+pow int64 np.int64(49)
+rpow int64 np.int64(128)
+lt bool np.False_
+rlt bool np.True_
+eq bool np.False_
+req bool np.False_
+neg int64 np.int64(-7)
+abs int64 np.int64(7)
+float float 7.0
+int int 7
+complex complex (7+0j)
+round int 7
+sqrt float 2.6457513110645907
+format raises ValueError
+__mod__ str '7'
+__mod__ str '7.00'
+dumps raises TypeError
+dumps int64 np.int64(7)
+== uint32 np.uint32(7) 7 True True True True 7 uint32 07000000
+add uint32 np.uint32(9)
+radd uint32 np.uint32(9)
+sub uint32 np.uint32(5)
+rsub uint32 np.uint32(4294967291)
+mul uint32 np.uint32(14)
+rmul uint32 np.uint32(14)
+truediv float64 np.float64(3.5)
+rtruediv float64 np.float64(0.2857142857142857)
+floordiv uint32 np.uint32(3)
+rfloordiv uint32 np.uint32(0)
+mod uint32 np.uint32(1)
+rmod uint32 np.uint32(2)
+pow uint32 np.uint32(49)
+rpow uint32 np.uint32(128)
+lt bool np.False_
+rlt bool np.True_
+eq bool np.False_
+req bool np.False_
+neg uint32 np.uint32(4294967289)
+abs uint32 np.uint32(7)
+float float 7.0
+int int 7
+complex complex (7+0j)
+round int 7
+sqrt float 2.6457513110645907
+format raises ValueError
+__mod__ str '7'
+__mod__ str '7.00'
+dumps raises TypeError
+dumps uint32 np.uint32(7)
+== bool np.True_ True True True True True True bool 01
+add bool np.True_
+radd bool np.True_
+sub raises TypeError
+rsub raises TypeError
+mul bool np.False_
+rmul bool np.False_
+truediv float64 np.float64(inf)
+rtruediv float64 np.float64(0.0)
+floordiv int8 np.int8(0)
+rfloordiv int8 np.int8(0)
+mod int8 np.int8(0)
+rmod int8 np.int8(0)
+pow int8 np.int8(1)
+rpow int8 np.int8(0)
+lt bool np.False_
+rlt bool np.True_
+eq bool np.False_
+req bool np.False_
+neg raises TypeError
+abs bool np.True_
+float float 1.0
+int int 1
+complex complex (1+0j)
+round raises TypeError
+sqrt float 1.0
+format raises ValueError
+__mod__ str 'True'
+__mod__ str '1.00'
+dumps raises TypeError
+dumps bool np.True_
+== complex64 np.complex64(1+2j) (1+2j) True True True True (1+2j) complex64 0000803f00000040
+add complex64 np.complex64(3+2j)
+radd complex64 np.complex64(3+2j)
+sub complex64 np.complex64(-1+2j)
+rsub complex64 np.complex64(1-2j)
+mul complex64 np.complex64(2+4j)
+rmul complex64 np.complex64(2+4j)
+truediv complex64 np.complex64(0.5+1j)
+rtruediv complex64 np.complex64(0.4-0.8j)
+floordiv raises TypeError
+rfloordiv raises TypeError
+mod raises TypeError
+rmod raises TypeError
+pow complex64 np.complex64(-3+4j)
+rpow complex64 np.complex64(0.36691394+1.9660555j)
+lt bool np.True_
+rlt bool np.False_
+eq bool np.False_
+req bool np.False_
+neg complex64 np.complex64(-1-2j)
+abs float32 np.float32(2.236068)
+float float 1.0
+int int 1
+complex complex (1+2j)
+round raises TypeError
+sqrt float 1.0
+format str '(1+2j)'
+__mod__ str '(1+2j)'
+__mod__ str '1.00'
+dumps raises TypeError
+dumps complex64 np.complex64(1+2j)
+== complex128 np.complex128(1+2j) (1+2j) True True True True (1+2j) complex128 000000000000f03f0000
+add complex128 np.complex128(3+2j)
+radd complex128 np.complex128(3+2j)
+sub complex128 np.complex128(-1+2j)
+rsub complex128 np.complex128(1-2j)
+mul complex128 np.complex128(2+4j)
+rmul complex128 np.complex128(2+4j)
+truediv complex128 np.complex128(0.5+1j)
+rtruediv complex128 np.complex128(0.4-0.8j)
+floordiv raises TypeError
+rfloordiv raises TypeError
+mod raises TypeError
+rmod raises TypeError
+pow complex128 np.complex128(-3+4j)
+rpow complex128 np.complex128(0.36691394948660344+1.9660554808224875j)
+lt bool np.True_
+rlt bool np.False_
+eq bool np.False_
+req bool np.False_
+neg complex128 np.complex128(-1-2j)
+abs float64 np.float64(2.23606797749979)
+float float 1.0
+int int 1
+complex complex (1+2j)
+round raises TypeError
+sqrt float 1.0
+format str '(1+2j)'
+__mod__ str '(1+2j)'
+__mod__ str '1.00'
+dumps raises TypeError
+dumps complex128 np.complex128(1+2j)
+False 0x1.4000000000000p+1 (5, 2) b'\x00\x00\x00\x00\x00\x00\x04@' True 3.5 2.5 (np.float64(2.0), np.float64(2.0))
+1 a [np.float64(0.5), 1.5, np.float64(2.5)] 0002.500 3 1
+np.str_('aé') aéz zaé 2 AÉ True 1 é aéaé aé True b'a\xc3\xa9'
+np.bytes_(b'ab\x00c') b'ab\x00cz' b'zab\x00c' 4 True 98 b'ab\x00cab\x00c' True
+2026-01-05 1624 minutes
+2.220446049250313e-16 8.881784197001252e-16 3.4028235e+38 Machine parameters for int16
+---------------------------------------------------------------
+min = -32768
+max = 32767
+---------------------------------------------------------------
+ 6.283185307179586
+sum float64 np.float64(9.428571428571429)
+sum axis ndarray [0.8571428571428571, 3.142857142857143, 5.428571428571429]
+mean float64 np.float64(0.7857142857142857)
+mean axis ndarray [0.21428571428571427, 0.7857142857142857, 1.3571428571428572]
+std float64 np.float64(0.4931503613620947)
+std axis ndarray [0.15971914124998496, 0.15971914124998499, 0.15971914124998499]
+var float64 np.float64(0.24319727891156462)
+var axis ndarray [0.02551020408163265, 0.025510204081632654, 0.025510204081632654]
+min float64 np.float64(0.0)
+min axis ndarray [0.0, 0.5714285714285714, 1.1428571428571428]
+max float64 np.float64(1.5714285714285714)
+max axis ndarray [0.42857142857142855, 1.0, 1.5714285714285714]
+argmin int64 np.int64(0)
+argmin axis ndarray [0, 0, 0]
+argmax int64 np.int64(11)
+argmax axis ndarray [3, 3, 3]
+prod float64 np.float64(0.0)
+prod axis ndarray [0.0, 0.3498542274052478, 3.298625572678051]
+cumsum ndarray [0.0, 0.14285714285714285, 0.42857142857142855, 0.8571428571428571, 1.4285714285714284, 2.142857142857143, 3.0, 4.0, 5.142857142857142, 6.428571428571428, 7.857142857142857, 9.428571428571429]
+cumsum axis ndarray [[0.0, 0.14285714285714285, 0.42857142857142855, 0.8571428571428571], [0.5714285714285714, 1.2857142857142856, 2.142857142857143, 3.142857142857143], [1.1428571428571428, 2.428571428571429, 3.8571428571428577, 5.428571428571429]]
+ptp float64 np.float64(1.5714285714285714)
+ptp axis ndarray [0.42857142857142855, 0.4285714285714286, 0.4285714285714286]
+round ndarray [[0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 2.0]]
+sqrt ndarray [[0.0, 0.377964473, 0.534522484, 0.654653671], [0.755928946, 0.845154255, 0.9258201, 1.0], [1.069044968, 1.133893419, 1.195228609, 1.253566341]]
+exp ndarray [[1.0, 1.153564995, 1.330712197, 1.535063009], [1.770794952, 2.04272707, 2.356418442, 2.718281828], [3.135714764, 3.617250785, 4.172733884, 4.813519741]]
+log1p ndarray [[0.0, 0.133531393, 0.251314428, 0.356674944], [0.451985124, 0.538996501, 0.619039208, 0.693147181], [0.762140052, 0.826678573, 0.887303195, 0.944461609]]
+sin ndarray [[0.0, 0.14237173, 0.281842852, 0.415571855], [0.540834213, 0.655077897, 0.755975365, 0.841470985], [0.909822913, 0.959638583, 0.989903076, 0.9999998]]
+arctan2 ndarray [[0.0, 0.124354995, 0.218668946, 0.291456794], [0.348771004, 0.39479112, 0.432407776, 0.463647609], [0.489957326, 0.51238946, 0.531724067, 0.548549402]]
+hypot ndarray [[1.0, 1.151751107, 1.31707778, 1.491472358], [1.672099987, 1.857142857, 2.045403009, 2.236067977], [2.428571429, 2.622508536, 2.817583275, 3.01357473]]
+floor ndarray [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0, 1.0]]
+sign ndarray [[0.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]]
+isfinite raises UFuncTypeError
+percentile ndarray [0.15714285714285714, 0.7857142857142857, 1.4142857142857144]
+median float64 np.float64(0.7857142857142857)
+average float64 np.float64(1.6)
+matmul ndarray [[0.2857142857142857, 0.7755102040816326, 1.2653061224489794], [0.7755102040816326, 2.571428571428571, 4.36734693877551], [1.2653061224489794, 4.36734693877551, 7.469387755102041]]
+einsum ndarray [[0.2857142857142857, 0.7755102040816325, 1.2653061224489797], [0.7755102040816325, 2.571428571428571, 4.36734693877551], [1.2653061224489797, 4.36734693877551, 7.469387755102042]]
+concatenate ndarray [0.0, 0.014285714285714285, 0.02857142857142857, 0.04285714285714286, 0.5714285714285714, 0.7142857142857143, 0.8571428571428571, 1.0, 7.142857142857143]
+where ndarray [[-1.0, -1.0, -1.0, -1.0], [0.5714285714285714, 0.7142857142857143, 0.8571428571428571, 1.0], [1.1428571428571428, 1.2857142857142858, 1.4285714285714286, 1.5714285714285714]]
+fancy ndarray [0.14285714285714285, 1.5714285714285714]
+mask ndarray [1.1428571428571428, 1.2857142857142858, 1.4285714285714286, 1.5714285714285714]
+sort ndarray [-1.5714285714285714, -1.4285714285714286, -1.2857142857142858, -1.1428571428571428, -1.0, -0.8571428571428571, -0.7142857142857143, -0.5714285714285714, -0.42857142857142855, -0.2857142857142857, -0.14285714285714285, -0.0]
+unique ndarray [1, 1, 2]
+searchsorted ndarray [0, 1, 3]
+histogram ndarray [1, 2, 0, 1]
+linspace ndarray [0.0, 0.25, 0.5, 0.75, 1.0]
+interp ndarray [5.0, 20.0]
+polyfit ndarray [2.0, 1.0]
+solve ndarray [0.8, 1.4]
+det float 5.0
+eigvalsh ndarray [1.381966011, 3.618033989]
+norm float64 np.float64(5.0)
+fft ndarray [(10+0j), (-2+2j), (-2+0j), (-2-2j)]
+random ndarray [47, 51, 75, 95, 3]
+normal ndarray [1.6243453636632417, -0.6117564136500754, -0.5281717522634557]
+strings ndarray ['AB', 'É']
+frompyfunc ndarray [4, 6]
+vectorize ndarray [2.5, 5.0]
+object ndarray [1, 'a', None]
+shapes raises ValueError
+divide ndarray [0, 1]
+[[0.         0.14285714 0.28571429 0.42857143]
+ [0.57142857 0.71428571 0.85714286 1.        ]
+ [1.14285714 1.28571429 1.42857143 1.57142857]] array([0.        , 0.14285714, 0.28571429, 0.42857143]) array(['a', 'bc'], dtype='<U2') [1.5, 2.0] ['float64', 'float64']
+[(3, 'abc', 1.5) (0, '', 0. )] [3, 0] np.str_('abc') 2.5 [('x', '<i4'), ('name', '<U5'), ('f', '<f8')]
+True [[1.0, 2.0], [3.0, 4.5]] True
+b'\x01\x02' [1, 2] (3, 4)
+[1.0 -- 3.0] 2.0 [1.0, 0.0, 3.0]
+ok numpy

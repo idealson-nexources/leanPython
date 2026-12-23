@@ -59,4 +59,49 @@ r = weakref.ref(w)
 del w
 gc.collect()
 assert seen == [1] and r() is None
+
+# values that are compared with those of CPython
+def tree(n):
+    if n:
+        yield_(n)
+        for k in range(2):
+            greenlet.greenlet(tree).switch(n - 1)
+
+
+order = []
+yield_ = order.append
+tree(4)
+print(order, sum(order))
+
+
+def fib():
+    a, b = 0, 1
+    while True:
+        got = main.switch(a)
+        a, b = b, a + b + (got or 0)
+
+
+f = greenlet.greenlet(fib)
+print([f.switch(*([] if i < 5 or i % 3 else [1.5])) for i in range(12)], bool(f), f.dead, f.parent is main)
+events = []
+old = greenlet.settrace(lambda e, a: events.append((e, a[0] is main, a[1] is main)))
+f.switch()
+try:
+    f.throw(ValueError("x"))
+except ValueError as e:
+    print("raised", e)
+greenlet.settrace(old)
+print(events, f.dead)
+import contextvars
+var = contextvars.ContextVar("var", default=0)
+
+
+def ctx(v):
+    var.set(v)
+    main.switch(var.get())
+    return var.get() * 2.5
+
+
+both = [greenlet.greenlet(ctx) for _ in range(3)]
+print([x.switch(i) for i, x in enumerate(both)], [x.switch() for x in both], var.get())
 print("ok greenlet")

@@ -83,4 +83,35 @@ with tempfile.TemporaryDirectory() as d:
 
     assert lib.add(2, 3) == 5 and lib.LIMIT == 99 and lib.apply(10) == 21
     assert lib.total(f.new("rec[]", [{"a": 1}, {"a": 2}]), 2) == 3
+
+# values that are compared with those of CPython
+for t, values in {
+    "signed char": (-128, 127), "unsigned char": (0, 255), "short": (-32768,), "unsigned short": (65535,), "int": (-2**31, 2**31 - 1), "unsigned int": (2**32 - 1,),
+    "long long": (-2**63, 2**63 - 1), "unsigned long long": (2**64 - 1,), "float": (1.1, -0.0), "double": (1.1, 1e300), "long double": (1.5,), "_Bool": (0, 1),
+    "wchar_t": ("é", "\U0001f600"), "char": (b"x",), "float _Complex": (1 + 2j,), "double _Complex": (1.5 - 2j,), "void *": (ffi.NULL,), "int8_t": (-5,), "size_t": (7,),
+}.items():
+    cell = ffi.new(t + "[2]")
+    for v in values:
+        try:
+            cell[1] = v
+            got = float(cell[1]) if t == "long double" else cell[1]
+            print(t, ffi.sizeof(t), ffi.alignof(t), type(got).__name__, got if t != "void *" else got == v, bytes(ffi.buffer(cell)[ffi.sizeof(t):])[:10].hex())
+        except Exception as e:
+            print(t, repr(v), type(e).__name__, e)
+for t, v in (("signed char", 128), ("unsigned", -1), ("int", 2**31), ("unsigned long long", 2**64), ("int", 1.5), ("char", "x"), ("int", "a"), ("double", "a")):
+    try:
+        ffi.new(t + " *", v)
+    except Exception as e:
+        print(t, v, type(e).__name__, e)
+for t, v in (("int", 3.9), ("int", 2**33 + 5), ("unsigned char", -1), ("double", 3), ("float", 1.1), ("char", 65), ("_Bool", 7)):
+    c = ffi.cast(t, v)
+    print("cast", t, v, repr(c), int(c) if t != "char" else c == ffi.cast("char", b"A"), hash(c) == hash(ffi.cast(t, v)))
+ffi.cdef("typedef enum { RED, GREEN = 5, BLUE } color; union u { int i; float f; char c[4]; }; struct bits { int a : 3; unsigned b : 5; long long c; int d[3]; };")
+u = ffi.new("union u *", {"f": 1.0})
+print(hex(u.i), list(u.c), ffi.cast("color", 5), repr(ffi.cast("color", 6)), int(ffi.cast("color", 0)))
+s = ffi.new("struct bits *", {"a": -3, "b": 17, "c": 2**40, "d": [1, 2, 3]})
+print(s.a, s.b, s.c, list(s.d), ffi.sizeof("struct bits"), [(n, f.type.cname, f.offset, f.bitshift, f.bitsize) for n, f in ffi.typeof("struct bits").fields])
+a = ffi.new("int[5]", [1, 2, 3])
+print(ffi.unpack(a, 5), (a + 2)[0], ffi.cast("int *", a) + 3 - a, list(a[1:3]), len(a), a == a + 0, a + 1 > a, repr(ffi.typeof(a)), ffi.getctype("int(*)(int)", "f"))
+print(ffi.string(ffi.new("char[]", b"ab\0c")), ffi.unpack(ffi.new("char[]", b"ab\0c"), 4), ffi.string(ffi.new("wchar_t[]", "é日")), ffi.buffer(a, 8)[:])
 print("ok cffi")

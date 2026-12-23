@@ -61,4 +61,37 @@ page.make_links_absolute("http://h/")
 assert [l[2] for l in page.iterlinks()] == ["http://h/x"] and page.text_content() == "Hello linkbye"
 o = objectify.fromstring("<r><n>3</n><n>4</n><s>t</s></r>")
 assert o.n + o.n[1] == 7 and o.s == "t"
+
+# values that are compared with those of CPython
+from decimal import Decimal
+
+from lxml.builder import E, ElementMaker
+
+M = ElementMaker(namespace="http://m", nsmap={"m": "http://m"})
+print(etree.tostring(E.p("a", E.b("c", id="1"), "d", {"class": "k"})), etree.tostring(M.x(M.y("1"), "t")))
+doc = etree.fromstring("<r a='1' b='2.5'><i>1</i><i>2</i><!--c--><?pi x?>t<e:n xmlns:e='http://u'>é</e:n></r>")
+for path in ("count(//i)", "sum(//i) div 4", "string(/r/@b)", "boolean(//z)", "//i[last()]/text()", "/r/@*", "name(/r/*[3])", "number('x')", "//i | //z",
+             "//comment()", "string-length(string(/r))", "//i[. > 1]", "normalize-space(' a  b ')"):
+    v = doc.xpath(path)
+    print(path, type(v).__name__, [x if isinstance(x, str) else x.tag if isinstance(x.tag, str) else str(x) for x in v] if isinstance(v, list) else repr(v))
+print(dict(doc.attrib), doc.attrib.items(), doc.get("b"), float(doc.get("b")) * 2, len(doc), doc[4].nsmap, etree.QName(doc[4]).localname, doc[1].tail, doc[3].tail)
+print(etree.tostring(doc, pretty_print=True), etree.tostring(doc, encoding="utf-16")[:6], etree.tostring(doc, method="text", encoding="unicode"))
+print(etree.tostring(doc, method="c14n"), doc.getroottree().getpath(doc[1]), doc.find("{http://u}n").text, [x.tag for x in doc.iter("i")])
+for bad in ("<a>", "<a b=1/>", "", "<a/><b/>", "<a>&x;</a>"):
+    try:
+        etree.fromstring(bad)
+    except etree.XMLSyntaxError as err:
+        print(type(err).__name__, err.position, err.code)
+o = objectify.fromstring("<r><i>3</i><f>2.5</f><b>true</b><s>x</s><e/><i>4</i><l>99999999999999999999</l></r>")
+for v in (o.i, o.f, o.b, o.s, o.e, o.l):
+    print(type(v).__name__, repr(v.pyval), str(v))
+print(o.i + 1, 1 + o.i, o.i * o.f, o.f / 2, -o.f, o.i < o.f, o.s + "y", "y" + o.s, int(o.i), float(o.f), hash(o.i) == hash(3), bool(o.b), [int(x) for x in o.i],
+      o.i % 2, o.f ** 2, abs(o.i), "%d %.2f" % (o.i, o.f))
+o.n = Decimal("1.5")
+o.m = 7
+print(etree.tostring(o), o.m == 7, objectify.dump(o))
+h = html.fromstring("<form action=/f><input name=a value=1><select name=s><option value=x selected>X</select><p class='u v'>&eacute;</form>")
+print(dict(h.fields), h.action, h.method, h.xpath("//p")[0].get("class"), html.tostring(h), h.form_values())
+rng = etree.RelaxNG(etree.XML("<element name='a' xmlns='http://relaxng.org/ns/structure/1.0'><oneOrMore><element name='b'><text/></element></oneOrMore></element>"))
+print(rng.validate(etree.XML("<a><b/></a>")), rng.validate(etree.XML("<a/>")), etree.DTD(io.StringIO("<!ELEMENT a (b)><!ELEMENT b EMPTY>")).validate(etree.XML("<a><b/></a>")))
 print("ok lxml")

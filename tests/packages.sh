@@ -164,8 +164,9 @@ package() {
   fresh "$1"
   if [ "$MODE" = wheel ]; then binaries $req; else pip install --no-binary="$1" $opts $req || die install; fi
   # -P: the program has the name of the package
-  # the last line tells that the program went to its end
-  python -P "$ROOT/tests/packages/$1.py" > use.txt; r=$?; cat use.txt; [ $r = 0 ] && [ "$(tail -n1 use.txt)" = "ok $1" ] || die "use (status $r)"
+  # its output was recorded from CPython 3.12
+  python -W ignore -P "$ROOT/tests/packages/$1.py" > use.txt || die "use (status $?)"
+  diff "$ROOT/tests/packages/$1.out" use.txt || die "values differ from those of CPython"
   if [ -n "$SUITE" ] && [ -n "${suite// }" ]; then
     pip install -q pytest && pip download -q --no-deps --no-binary=:all: -d sources "$1" || die sources
     tar xf sources/*.tar.gz -C sources && cd sources/*/ && bash -c "$suite" || die suite

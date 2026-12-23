@@ -1,0 +1,29 @@
+resize RGB (17, 23) 76bfc072b667bc70
+rotate RGB (40, 30) b782eea094da1084
+blur RGB (40, 30) 22c4dc619767a7a2
+median RGB (40, 30) 91486572f8ce22d4
+kernel RGB (40, 30) 4d48465f6af475f1
+L L (40, 30) ac7f59c224868007
+HSV HSV (40, 30) 7fe8a60a51493303
+CMYK CMYK (40, 30) 582bee3bfb091631
+F F (40, 30) cef9d45d75302601
+I;16 I;16 (40, 30) 3a46e30af837c62e
+1 1 (40, 30) 56940dd23a4d5d99
+quantize P (40, 30) acb741c4850982c2
+point RGB (40, 30) 4e9cf42c36ddc0ad
+blend RGB (40, 30) f0435f7aa92007d1
+merge RGB (40, 30) 4a1a209b909815c9
+affine RGB (30, 30) b79659e820b9a3b7
+composite RGB (40, 30) 05f5ef173a2e6fae
+draw RGB (64, 48) bd1d2e61717e1c01
+(208, 174, 140) 38.0 ((0, 234), (17, 251), (0, 255)) [(15, 11), (6, 12), (43, 17)] (0, 0, 40, 30)
+[116.95, 134.025, 128.913333] 8.837545
+('RGB', (40, 30), 'f712e1dd88865a3f') (72.0, 90.5) maker 72.0 40
+BMP RGB (40, 30) f712e1dd88865a3f
+PPM RGB (40, 30) f712e1dd88865a3f
+TGA RGB (40, 30) f712e1dd88865a3f
+PCX RGB (40, 30) f712e1dd88865a3f
+WEBP RGB (40, 30) f712e1dd88865a3f
+2 40 2
+(1, 2, 31, 13)
+ok pillow

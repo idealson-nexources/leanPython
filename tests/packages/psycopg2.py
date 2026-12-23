@@ -62,6 +62,25 @@ def use(dsn):
     large.close()
     assert conn.lobject(oid, "rb").read() == b"x" * 10000
     conn.rollback()
+    # values that are compared with those of CPython
+    for q in ("1::int2", "9223372036854775807", "1.5::float4", "1e300::float8", "'nan'::float8", "1.10::numeric(5,2)", "'a'::char(3)", "'\\x00ff'::bytea", "true",
+              "'2026-01-02'::date", "'10:11:12.5'::time", "'2026-01-02 03:04:05+02'::timestamptz at time zone 'utc'", "'1 day 2:03'::interval", "null",
+              "array[1.5,null]::float8[]", "array[['a','b'],['c','d']]", "'{\"a\": [1, 2.5]}'::jsonb", "'[1,5)'::int4range", "'infinity'::float8", "'{}'::int[]", "'1,2'::text", "12::oid"):
+        cur.execute("SELECT " + q)
+        v = cur.fetchone()[0]
+        print(q, type(v).__name__, bytes(v) if isinstance(v, memoryview) else repr(v), cur.description[0].type_code, cur.description[0].internal_size)
+    for v in (1, -2**70, 1.5, float("inf"), True, None, "a'\\é%", b"\0'\\", (1, "a"), [1.5, None], [], decimal.Decimal("-1.50"), datetime.date(2026, 1, 2), datetime.time(1, 2, 3),
+              datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc), datetime.timedelta(-1, 5), ext.AsIs("x"), psycopg2.Binary(b"z")):
+        print(cur.mogrify("%s", (v,)))
+    for q in ("SELEC", "SELECT 1/0", "SELECT * FROM nothing", "SELECT 'a'::int"):
+        try:
+            cur.execute(q)
+        except psycopg2.Error as e:
+            print(type(e).__name__, type(e).__mro__[1].__name__, e.pgcode, e.pgerror, e.diag.severity, e.diag.statement_position)
+        conn.rollback()
+    cur.execute("SELECT n, s FROM generate_series(1, 5) n, lateral (SELECT n / 2.0 AS s) q")
+    print(cur.rowcount, cur.fetchone(), cur.fetchmany(2), cur.rownumber, cur.fetchall(), cur.statusmessage, conn.status, conn.encoding)
+    conn.rollback()
     conn.set_session(autocommit=True)
     cur.execute("LISTEN c")
     cur.execute("NOTIFY c, 'hey'")
@@ -79,6 +98,7 @@ def use(dsn):
 dsn = os.environ.get("PGDSN")
 if dsn:
     use(dsn)
+    print("ok psycopg2")
     sys.exit()
 found = sorted(glob.glob("/usr/lib/postgresql/*/bin"))
 if not found:

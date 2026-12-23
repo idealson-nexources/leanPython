@@ -47,4 +47,9 @@ bad = gevent.spawn(lambda: 1 / 0)
 bad.join()
 assert isinstance(bad.exception, ZeroDivisionError)
 assert gevent.get_hub().threadpool.apply(lambda: 7) == 7
+local = threading.local()
+local.x = 1
+seen = []
+gevent.joinall([gevent.spawn(lambda n: (setattr(local, "x", n), gevent.sleep(0), seen.append(local.x)), n) for n in range(5)])
+assert seen == list(range(5)) and local.x == 1
 print("ok gevent")

@@ -1,0 +1,56 @@
+1::int2 int 1 21 2
+9223372036854775807 int 9223372036854775807 20 8
+1.5::float4 float 1.5 700 4
+1e300::float8 float 1e+300 701 8
+'nan'::float8 float nan 701 8
+1.10::numeric(5,2) Decimal Decimal('1.10') 1700 5
+'a'::char(3) str 'a  ' 1042 3
+'\x00ff'::bytea memoryview b'\x00\xff' 17 -1
+true bool True 16 1
+'2026-01-02'::date date datetime.date(2026, 1, 2) 1082 4
+'10:11:12.5'::time time datetime.time(10, 11, 12, 500000) 1083 8
+'2026-01-02 03:04:05+02'::timestamptz at time zone 'utc' datetime datetime.datetime(2026, 1, 2, 1, 4, 5) 1114 8
+'1 day 2:03'::interval timedelta datetime.timedelta(days=1, seconds=7380) 1186 16
+null NoneType None 25 -1
+array[1.5,null]::float8[] list [1.5, None] 1022 -1
+array[['a','b'],['c','d']] list [['a', 'b'], ['c', 'd']] 1009 -1
+'{"a": [1, 2.5]}'::jsonb dict {'a': [1, 2.5]} 3802 -1
+'[1,5)'::int4range NumericRange NumericRange(1, 5, '[)') 3904 -1
+'infinity'::float8 float inf 701 8
+'{}'::int[] list [] 1007 -1
+'1,2'::text str '1,2' 25 -1
+12::oid int 12 26 4
+b'1'
+b' -1180591620717411303424'
+b'1.5'
+b"'Infinity'::float"
+b'true'
+b'NULL'
+b"'a''\\\xc3\xa9%'"
+b"'\\x00275c'::bytea"
+b"(1, 'a')"
+b'ARRAY[1.5,NULL]'
+b"'{}'"
+b' -1.50'
+b"'2026-01-02'::date"
+b"'01:02:03'::time"
+b"'2026-01-02T00:00:00+00:00'::timestamptz"
+b"'-1 days 5.000000 seconds'::interval"
+b'x'
+b"'\\x7a'::bytea"
+SyntaxError ProgrammingError 42601 ERROR:  syntax error at or near "SELEC"
+LINE 1: SELEC
+        ^
+ ERROR 1
+DivisionByZero DataError 22012 ERROR:  division by zero
+ ERROR None
+UndefinedTable ProgrammingError 42P01 ERROR:  relation "nothing" does not exist
+LINE 1: SELECT * FROM nothing
+                      ^
+ ERROR 15
+InvalidTextRepresentation DataError 22P02 ERROR:  invalid input syntax for type integer: "a"
+LINE 1: SELECT 'a'::int
+               ^
+ ERROR 8
+5 (1, Decimal('0.50000000000000000000')) [(2, Decimal('1.00000000000000000000')), (3, Decimal('1.5000000000000000'))] 3 [(4, Decimal('2.0000000000000000')), (5, Decimal('2.5000000000000000'))] SELECT 5 2 UTF8
+ok psycopg2

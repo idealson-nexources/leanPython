@@ -1,0 +1,12 @@
+Markup('&lt;a&amp;b&gt;&#39;&#34;') Markup
+Markup('') Markup
+Markup('5') Markup
+Markup('1.5') Markup
+Markup('None') Markup
+Markup('<i>') Markup
+Markup('<x>') Markup
+Markup('\ud800&lt;') Markup
+Markup('\xe9\xe9\xe9&lt;') Markup
+Markup('aaaaaaaaa\U0001f600&gt;') Markup
+<b>&lt; 3 2.50</b>     &lt;&amp; a&lt; &lt;a <b><b> [Markup('a'), Markup('<')] <b>%s %d %.2f</b> Markup('<b>') &lt;-< <'é
+ok markupsafe

@@ -1,0 +1,14 @@
+cn=a\,b\+\"é,dc=x# [[('cn', 'é', 4)], [('dc', 'x', 1)]] \ a\;b\\\  a\28b\29\2a\00é
+b'0\x05\x02\x01\n\x04\x00' b'\xa3\x07\x04\x02cn\x04\x01a' b'0\t0\x07\x04\x02cn\x81\x01\x01'
+SUCCESS ('SUCCESS', 'LDAPError', 0)
+NO_SUCH_OBJECT ('NO_SUCH_OBJECT', 'LDAPError', 32)
+SCOPE_SUBTREE 2
+OPT_X_TLS_DEMAND 2
+MOD_REPLACE 2
+PORT 389
+-1 0 ldap://127.0.0.1:1 3 None
+2.5.4.3 ('cn', 'commonName') name ('name',) 1.3.6.1.4.1.1466.115.121.1.15 64 True ( 2.5.4.3 NAME ( 'cn' 'commonName' ) DESC 'name' SUP name EQUALITY caseIgnoreMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.15{64} SINGLE-VALUE )
+ldaps h:637 dc=a b ['cn', 'sn'] 2 (cn=x) y ldaps://h:637/dc%3Da%20b?cn,sn?sub?%28cn%3Dx%29?bindname=y
+TypeError a bytes-like object is required, not 'int'
+TypeError str2dn() takes at most 2 arguments (3 given)
+ok python-ldap

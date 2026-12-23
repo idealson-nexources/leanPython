@@ -1,0 +1,43 @@
+b'<p class="k">a<b id="1">c</b>d</p>' b'<m:x xmlns:m="http://m"><m:y>1</m:y>t</m:x>'
+count(//i) float 2.0
+sum(//i) div 4 float 0.75
+string(/r/@b) _ElementUnicodeResult '2.5'
+boolean(//z) bool False
+//i[last()]/text() list ['2']
+/r/@* list ['1', '2.5']
+name(/r/*[3]) _ElementUnicodeResult 'e:n'
+number('x') float nan
+//i | //z list ['i', 'i']
+//comment() list ['<!--c-->']
+string-length(string(/r)) float 4.0
+//i[. > 1] list ['i']
+normalize-space(' a  b ') _ElementUnicodeResult 'a b'
+{'a': '1', 'b': '2.5'} [('a', '1'), ('b', '2.5')] 2.5 5.0 5 {'e': 'http://u'} n None t
+b'<r a="1" b="2.5"><i>1</i><i>2</i><!--c--><?pi x?>t<e:n xmlns:e="http://u">&#233;</e:n></r>\n' b'\xff\xfe<\x00?\x00' 12té
+b'<r a="1" b="2.5"><i>1</i><i>2</i><!--c--><?pi x?>t<e:n xmlns:e="http://u">\xc3\xa9</e:n></r>' /r/i[2] é ['i', 'i']
+XMLSyntaxError (1, 4) 77
+XMLSyntaxError (1, 6) 39
+XMLSyntaxError (1, 1) 4
+XMLSyntaxError (1, 5) 5
+XMLSyntaxError (1, 7) 26
+IntElement 3 3
+FloatElement 2.5 2.5
+BoolElement True True
+StringElement 'x' x
+StringElement '' 
+IntElement 99999999999999999999 99999999999999999999
+4 4 7.5 1.25 -2.5 False xy yx 3 2.5 True True [3, 4] 1 6.25 3 3 2.50
+b'<r><i>3</i><f>2.5</f><b>true</b><s>x</s><e/><i>4</i><l>99999999999999999999</l><n>1.5</n><m xmlns:py="http://codespeak.net/lxml/objectify/pytype" py:pytype="int">7</m></r>' True r = None [ObjectifiedElement]
+    i = 3 [IntElement]
+    f = 2.5 [FloatElement]
+    b = True [BoolElement]
+    s = 'x' [StringElement]
+    e = '' [StringElement]
+    i = 4 [IntElement]
+    l = 99999999999999999999 [IntElement]
+    n = 1.5 [FloatElement]
+    m = 7 [IntElement]
+      * py:pytype = 'int'
+{'a': '1', 's': 'x'} /f GET u v b'<form action="/f"><input name="a" value="1"><select name="s"><option value="x" selected>X</option></select><p class="u v">&#233;</p></form>' [('a', '1'), ('s', 'x')]
+True False True
+ok lxml

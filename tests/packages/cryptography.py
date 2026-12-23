@@ -49,4 +49,37 @@ cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_ke
 again = x509.load_pem_x509_certificate(cert.public_bytes(serialization.Encoding.PEM))
 assert again == cert and again.serial_number == 7
 assert again.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName) == ["a.example"]
+
+# values that are compared with those of CPython
+from cryptography.hazmat.primitives import hmac
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+for alg in (hashes.SHA1(), hashes.SHA224(), hashes.SHA384(), hashes.SHA512(), hashes.SHA3_256(), hashes.BLAKE2b(64), hashes.MD5()):
+    h = hashes.Hash(alg)
+    h.update(b"data")
+    print(alg.name, alg.digest_size, h.finalize().hex())
+m = hmac.HMAC(b"key", hashes.SHA256())
+m.update(b"data")
+print(m.finalize().hex(), HKDF(hashes.SHA256(), 20, b"salt", b"info").derive(b"key").hex(), Scrypt(b"salt", 16, 16, 8, 1).derive(b"pw").hex())
+print(gcm.encrypt(b"n" * 12, b"data", b"more").hex(), ChaCha20Poly1305(b"k" * 32).encrypt(b"n" * 12, b"data", None).hex())
+for mode in (modes.CBC(b"i" * 16), modes.CTR(b"i" * 16), modes.ECB()):
+    e = Cipher(algorithms.AES(b"k" * 16), mode).encryptor()
+    print(mode.name, (e.update(b"0123456789abcdef" * 2) + e.finalize()).hex())
+fixed = ed25519.Ed25519PrivateKey.from_private_bytes(b"s" * 32)
+print(fixed.sign(b"m").hex(), fixed.public_key().public_bytes_raw().hex())
+ek = ec.derive_private_key(12345, ec.SECP256R1())
+n = ek.public_key().public_numbers()
+print(n.x, n.y, ek.key_size, ek.curve.name, ek.private_numbers().private_value)
+print(ek.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode())
+print(ek.exchange(ec.ECDH(), ec.derive_private_key(99, ec.SECP256R1()).public_key()).hex())
+cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(fixed.public_key()).serial_number(2**70)
+        .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1)).add_extension(x509.BasicConstraints(True, 2), True)
+        .add_extension(x509.KeyUsage(True, False, False, False, False, True, False, False, False), True).sign(fixed, None))
+print(cert.public_bytes(serialization.Encoding.DER).hex())
+print(cert.fingerprint(hashes.SHA256()).hex(), cert.not_valid_after_utc, cert.serial_number, cert.subject.rfc4514_string(), cert.version, repr(cert))
+for x in cert.extensions:
+    print(x.critical, x.value)
 print("ok cryptography")
