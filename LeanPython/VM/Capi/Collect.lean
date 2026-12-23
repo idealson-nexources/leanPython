@@ -219,6 +219,7 @@ private def traversed (p : USize) : BaseIO (Array Value) := do
   return r
 /-- Dicts release what they lent and do not have any more, those that were too big for it to be done at once. -/
 private def settleAll : BaseIO Unit := do
+  settleCells (← cellsLent.get).size
   for p in ← owing.modifyGet fun s => (s.toArray, {}) do
     let n ← nodeOf p
     if n == 0 then continue

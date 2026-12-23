@@ -1029,6 +1029,8 @@ initialize gcStats : Cell (Nat × Nat × Nat) ← mkCell (0, 0, 0)
 initialize gcEvery : Cell (Option Nat) ← mkCell none
 /-- Objects created between the last two collections. -/
 initialize gcStep : Cell Nat ← mkCell 200000
+/-- `LEANPYTHON_GCCHECK`: each collection is compared with one that relies on nothing. -/
+initialize gcCheck : Bool ← return (← IO.getEnv "LEANPYTHON_GCCHECK").isSome
 initialize collecting : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
@@ -1153,6 +1155,7 @@ partial def collect : BaseIO Nat := do
   let done (n : Nat) : BaseIO Nat := do
     let t ← IO.monoMsNow
     gcStats.modify fun (k, m, _) => (k + 1, m + n, t)
+    Gc.anchor own sysD
     Gc.tick (← gcStep.get).toUSize
     collecting.set false
     return n
@@ -1161,7 +1164,16 @@ partial def collect : BaseIO Nat := do
     if let some w := ws[0]? then
       let d ← (w.ref WeakData).get
       if d.alive then refs := refs.push d.addr
-  let some f ← Gc.search own (← weak) refs | done 0
+  if gcCheck then
+    let whole ← Gc.search own true (← weak) refs
+    let part ← Gc.search own false (← weak) refs
+    if let (some a, some b) := (whole, part) then
+      if a.garbage != b.garbage || a.owners.size != b.owners.size || a.natives.size != b.natives.size then
+        discard <| (IO.eprintln s!"gc: {a.garbage} {a.owners.size} {a.natives.size} found by a whole search, {b.garbage} {b.owners.size} {b.natives.size} without the anchored cells").toBaseIO
+        discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
+      a.release
+      b.release
+  let some f ← Gc.search own false (← weak) refs | done 0
   -- references that only the table still knows are not worth mentioning
   let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
     let mut gone := #[]
@@ -1190,7 +1202,7 @@ partial def collect : BaseIO Nat := do
     runPending
     eachC natives (·.finalize)
     -- what only the finalizers made unreachable has not been finalized: it is left to the next collection
-    Gc.search own (← weak) (keep := true) (held := natives)
+    Gc.search own false (← weak) (keep := true) (held := natives)
   let mut n := n
   if let some f := f then
     let gone ← stale f

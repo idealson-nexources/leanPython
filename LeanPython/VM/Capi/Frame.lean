@@ -625,7 +625,10 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
     if !d.caps.isEmpty then ob func.func_closure (.tuple (d.caps.map cellV))
   | .obj c _ (.opq u) =>
     if isCls c codeT then fillCode v p
-    else if isCls c cellT then ob cellRef (← (u.ref Value).get)
+    else if isCls c cellT then
+      let x ← (u.ref Value).get
+      if !(x matches .unbound) then poke (p + cellRef) (← toC x)
+      cellsLent.modify (·.push p)
   | _ => pure ()
 def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
   match v with
@@ -634,7 +637,9 @@ def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
       decRef? (← peek (p + o))
   | .obj c _ (.opq _) =>
     if isCls c codeT then freeCode p
-    else if isCls c cellT then decRef? (← peek (p + cellRef))
+    else if isCls c cellT then
+      cellsLent.modify (·.filter (· != p))
+      decRef? (← peek (p + cellRef))
   | _ => pure ()
 initialize
   let old ← moreFill.get

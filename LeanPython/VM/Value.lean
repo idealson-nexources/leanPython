@@ -24,9 +24,10 @@ instance : Nonempty U := ST.RefPointed.property
 private opaque cellGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 -- `m_other`, a byte of the header that the runtime does not use here, marks the cells of lists, dicts and sets that C code has a block for:
 -- 1, C may have changed the block of this list since it was compared; 2, tell when the cell changes (`Capi/Core.lean`).
+-- 4, the object has a block that sleeps. For the collector (`Gc.lean`): 8, the cell is anchored; it becomes 16 when the cell is written.
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); lean_object* r_ = #3; if (__builtin_expect(r_->m_other & 1, 0)) lp_lent_in((size_t)r_); lean_object* v_ = ((lean_ref_object*)r_)->m_value; lean_inc(v_); v_; })"]
 private opaque cellRead {α : Type} [Nonempty α] (c : @& U) : BaseIO α
-@[extern c inline "({ extern lean_object* lp_lent_out(size_t); if (__builtin_expect(((lean_object*)#2)->m_other & 2, 0)) lp_lent_out((size_t)#2); lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]
+@[extern c inline "({ extern lean_object* lp_lent_out(size_t); if (__builtin_expect(((lean_object*)#2)->m_other & 10, 0)) { lean_object* m_ = (lean_object*)#2; if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]
 private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); if (__builtin_expect(((lean_object*)#3)->m_other & 1, 0)) lp_lent_in((size_t)#3); lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
 private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
@@ -785,6 +786,9 @@ structure ClassData where
   ext : Option U := none
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
+/-- A value was changed in place, not through its cell: the collector must not rely on what it knew (see `Gc.loosen`). -/
+initialize classMoved : Cell Bool ← mkCell false
+
 -- Assignment to `__class__` changes the object seen through every reference, so the class is
 -- replaced inside the shared constructor object.
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_object* c_ = #2; if (!lean_is_st(o_)) lean_mark_mt(c_); lean_object* old_ = lean_ctor_get(o_, 0); lean_ctor_set(o_, 0, c_); lean_dec(old_); lean_box(0); })"]
@@ -796,13 +800,13 @@ private opaque roomyPrim (v : Value) : BaseIO Value
 private opaque becomePrim (v like : @& Value) (c p : Value) : BaseIO Bool
 
 /-- Change the class of `.obj c d p`. -/
-@[noinline] def setObjClass (v c : Value) : BaseIO Unit := setClsPrim v c
+@[noinline] def setObjClass (v c : Value) : BaseIO Unit := do classMoved.set true; setClsPrim v c
 /-- The module with dictionary `r`, whose `__class__` can be assigned. -/
 @[noinline] def mkModule (r : U) : BaseIO Value := roomyPrim (.module r)
 /-- Turn a module into an instance of a module subclass; false if `mkModule` did not make it. -/
 @[noinline] def moduleToObj (v c : Value) : BaseIO Bool := do
   match v with
-  | .module r => becomePrim v (.obj c r .none) c .unbound
+  | .module r => classMoved.set true; becomePrim v (.obj c r .none) c .unbound
   | _ => return false
 
 @[inline] def Value.prim : Value → Value

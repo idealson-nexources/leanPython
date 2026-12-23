@@ -1368,6 +1368,23 @@ where
     if n != 0 then
       markCell (← peek (n + 56)) 1 0
       again (← ringOp ringSeen 2 0)
+/-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
+initialize cellsLent : Cell (Array USize) ← mkCell #[]
+/-- Blocks of cells show what is in the cells: when there are more than `most` of them, it can wait. -/
+@[noinline] def settleCells (most : Nat) : BaseIO Unit := do
+  let cs ← cellsLent.get
+  if cs.size > most then return
+  for p in cs do
+    -- it may be gone after what was done for another one
+    if !(← cellsLent.get).contains p then continue
+    let .obj _ _ (.opq u) ← getV (← peek (wordAt p)) | continue
+    let v ← (u.ref Value).get
+    let old ← peek (p + 16)
+    let same ← if old == 0 then pure (v matches .unbound) else match ← (fromC old).toBaseIO with | .ok x => pure (x.is v) | .error _ => pure true
+    if !same then
+      poke (p + 16) (← if v matches .unbound then pure 0 else toC v)
+      if old != 0 then lateRefs.modify (·.push old)
+
 /-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
 partial def syncOutKeep : BaseIO USize := do
   if ← pinned.get then (← pinSync.get)
@@ -1376,6 +1393,7 @@ partial def syncOutKeep : BaseIO USize := do
   let h ← syncHead.get
   if h != 0 then bytesOut (← walkOut h)
   changes (← ringOp ringDirty 2 0)
+  if (← cellsLent.get).size > 0 then settleCells 16
   let was ← handledOut
   let late ← lateRefs.get
   if late.size > 0 then

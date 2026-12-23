@@ -8,10 +8,18 @@ counts for a moment. An object with references left is held by the stack, a glob
 native structure, and so is all it leads to. The rest is garbage: every cycle goes through a cell, and
 emptying the cells lets reference counting free the whole.
 
+Most of a program does not change from one collection to the next: modules, classes, functions. The cells
+that `sys` leads to are anchored, each with the one it was reached from (`anchor`). An anchored cell stays
+alive as long as this path exists, and every write of a cell passes by `Cell.set`, which marks it: only the
+marked ones are read again, and what they do not lead to any more loses its anchor, with all that was reached
+through it (`loosen`). The search is about the other cells, and what an anchored one refers to counts as held
+from elsewhere: a mistake here can only keep something too long.
+
 Everything here reads raw memory, laid out as in `lean/lean.h`.
 -/
 import LeanPython.VM.Value
 import Std.Data.HashSet
+import Std.Data.HashMap
 set_option autoImplicit false
 
 namespace LeanPython.VM.Gc
@@ -26,18 +34,30 @@ namespace LeanPython.VM.Gc
 @[extern c inline "((size_t)#1)"] private opaque addrOf (g : @& Guard) : BaseIO USize
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"] private opaque cellAt (a : USize) : BaseIO U
 
-/-- Called for each area of the heap, whose blocks have one size; `arg` points to: room for cells, blocks met, cells met, cells.
+/-- Marks of a cell (`m_other`, see `cellSet`) as they stand in its header: anchored, written since. -/
+private def anchorBit : USize := 0x8000000000000
+private def writtenBit : USize := 0x10000000000000
+private def anchorBits : USize := anchorBit ||| writtenBit
+
+/-- Called for each area of the heap, whose blocks have one size; `arg` points to: room for cells, blocks met, cells met, cells, then
+the number of anchored cells, and these.
 A free block begins with the address of another one, never with what a cell begins with. -/
 @[export lp_gc_block] private partial def block (_ area _b size arg : USize) : BaseIO Bool := do
   wr (arg + 8) ((← rd (arg + 8)) + (← rd (area + 24)))
   if size == 16 then
     let start ← rd area
     let room ← rd arg
+    let anchored := arg + 24 + 8 * room
     let rec scan (b stop n : USize) : BaseIO USize := do
       if b < stop then
         let h ← rd b
+        if h >>> 56 == 253 && h &&& anchorBits != 0 then
+          let k ← rd anchored
+          if k < room then wr (anchored + 8 + 8 * k) b
+          wr anchored (k + 1)
+          scan (b + 16) stop n
         -- a cell (`LeanRef`) used by one thread
-        if h >>> 56 == 253 && h &&& 0x80000000 == 0 && h &&& 0x7FFFFFFF != 0 then
+        else if h >>> 56 == 253 && h &&& 0x80000000 == 0 && h &&& 0x7FFFFFFF != 0 then
           if n < room then wr (arg + 24 + 8 * n) b
           scan (b + 16) stop (n + 1)
         else scan (b + 16) stop n
@@ -92,14 +112,6 @@ def contentOf (a : USize) : BaseIO USize := do
   let c ← rd (a + 8)
   return if c &&& 1 != 0 then 0 else c
 def fieldAt (a i : USize) : BaseIO USize := rd (a + 8 + 8 * i)
-@[extern c inline "((size_t)#1)"] private opaque addrOfValue (v : @& Value) : BaseIO USize
-/-- Head of values like `v`. -/
-@[noinline] def headLike (v : Value) : BaseIO USize := do
-  let a ← addrOfValue v
-  let h ← headOf a
-  keepAlive v
-  return h
-where @[extern c inline "lean_box(0)"] keepAlive (_v : @& Value) : BaseIO Unit := pure ()
 /-- The value at an address known to be that of one. -/
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"] opaque valueAt (a : USize) : BaseIO Value
 initialize cWorld : Cell (Option CWorld) ← mkCell none
@@ -172,6 +184,7 @@ private def strHead : USize := 0x07010010
 @[inline] private def meet (objs total count c h : USize) : BaseIO Unit := do
   let rc := h &&& 0xFFFFFFFF
   if h &&& metBit != 0 then wr32 c (rc - 1).toUInt32
+  else if h >>> 56 == 253 && h &&& anchorBits != 0 then return
   -- strings, big numbers and arrays of plain numbers lead nowhere; what is left out here counts as held from elsewhere
   else if rc != 0 && rc < 0x80000000 && h >>> 56 - 248 > 2 && h >>> 32 != strHead then
     let n ← rd count
@@ -202,10 +215,206 @@ private def strHead : USize := 0x07010010
       wr (top + 8) ((← rd (top + 8)) + 1)
     else wr32 c rc
 
+/-- All cells: see `block`. 0 if there is no memory. `room`: most of it is never touched, nor taken from the system. -/
+private partial def visit (room : USize) : BaseIO USize := do
+  let cells ← callocPrim (32 + 16 * room)
+  if cells == 0 then return 0
+  wr cells room
+  discard <| visitPrim cells
+  let n := (← rd (cells + 16)) + (← rd (cells + 24 + 8 * room))
+  if n ≤ room then return cells
+  freePrim cells
+  visit (n + 16)
+private def anchoredOf (cells : USize) : BaseIO USize := return cells + 24 + 8 * (← rd cells)
+
+/-- For a search about all the cells: the anchored ones join the others, but keep their marks. -/
+private def unanchored (cells : USize) : BaseIO USize := do
+  let mut n ← rd (cells + 16)
+  let a ← anchoredOf cells
+  for i in [0:(← rd a).toNat] do
+    let c ← rd (a + 8 + 8 * i.toUSize)
+    if (← rd c) &&& 0xFFFFFFFF != 0 then
+      wr (cells + 24 + 8 * n) c
+      n := n + 1
+  wr (cells + 16) n
+  return n
+
+/-- The anchored cells, in the order in which they were reached: address of pairs [cell, number of the one it was reached from], and how many. -/
+initialize table : Cell (USize × USize) ← mkCell (0, 0)
+/-- Cells that the last search was about, and that the first one after the last `anchor` was. -/
+initialize seen : Cell Nat ← mkCell 0
+initialize base : Cell Nat ← mkCell 0
+
+/-- What leads nowhere (strings, big numbers, arrays of plain numbers) or is not to be marked. -/
+@[inline] private def isLeaf (h : USize) : Bool := h >>> 56 - 248 ≤ 2 || h >>> 32 == strHead
+
+/-- Go through what the contents of the cell `c` refer to without passing by another cell, and call `f` on each cell met with the object that
+refers to it. `log` is room for `total` objects. -/
+@[specialize] private partial def around (own c log total : USize) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
+  let v ← rd (c + 8)
+  if v == 0 || v &&& 1 == 1 then return
+  wr log 0
+  step c v
+  go 0
+  clean 0
+where
+  step (o c : USize) : BaseIO Unit := do
+    let h ← rd c
+    if h >>> 56 == 253 then f o c
+    else if isLeaf h || h >>> 56 == 254 || h &&& metBit != 0 || h &&& 0x80000000 != 0 then return
+    else if h &&& 0xFFFFFFFF == 0 then
+      -- constants are not marked; the only ones that lead to a cell that may change are the values of the built-in classes
+      if h >>> 56 ≤ 243 && (h >>> 48) &&& 0xFF == 1 then
+        let q ← rd (c + 8)
+        if q != 0 && q &&& 1 == 0 then if (← rd q) >>> 56 == 253 then f c q
+    else
+      let n ← rd log
+      if n < total then
+        wr c (h ||| metBit)
+        wr (log + 8 + 8 * n) c
+        wr log (n + 1)
+  go (i : USize) : BaseIO Unit := do
+    if i < (← rd log) then
+      let o ← rd (log + 8 + 8 * i)
+      kids own o 0 (fun _ _ => pure 0) (fun _ => pure ()) fun c _ => step o c
+      go (i + 1)
+  clean (i : USize) : BaseIO Unit := do
+    if i < (← rd log) then
+      let o ← rd (log + 8 + 8 * i)
+      wr o ((← rd o) &&& ~~~metBit)
+      clean (i + 1)
+
+/-- Take the marks of all anchored cells off, and forget them. -/
+private def dropAnchors (cells : USize) : BaseIO Unit := do
+  let a ← anchoredOf cells
+  for i in [0:(← rd a).toNat] do
+    let c ← rd (a + 8 + 8 * i.toUSize)
+    wr c ((← rd c) &&& ~~~anchorBits)
+  let (t, _) ← table.get
+  if t != 0 then freePrim t
+  table.set (0, 0)
+
+/-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. -/
+private partial def loosen (own cells : USize) : BaseIO USize := do
+  let mut n ← rd (cells + 16)
+  let a ← anchoredOf cells
+  let num := (← rd a).toNat
+  if num == 0 then return n
+  if ← classMoved.get then
+    classMoved.set false
+    let all ← unanchored cells
+    dropAnchors cells
+    return all
+  let mut written : Std.HashMap USize (Std.HashSet USize) := {}
+  let total := 2 * (← rd (cells + 8)) + 1024
+  let log ← callocPrim (8 * total + 8)
+  if log == 0 then return n
+  for i in [0:num] do
+    let c ← rd (a + 8 + 8 * i.toUSize)
+    let h ← rd c
+    if h &&& writtenBit != 0 then
+      let to ← mkCell ({} : Std.HashSet USize)
+      around own c log total fun _ q => do
+        -- one that has no anchor took the place of one that had
+        if (← rd q) &&& anchorBits != 0 then to.modify (·.insert q)
+      written := written.insert c (← to.get)
+      wr c ((h &&& ~~~writtenBit) ||| anchorBit)
+  freePrim log
+  if written.isEmpty then return n
+  let (t, m) ← table.get
+  -- in order, so that a cell comes after the one it was reached from
+  let mut out : Std.HashSet USize := {}
+  let mut place : Array USize := Array.mkEmpty m.toNat
+  let mut k : USize := 0
+  let lost : USize := 0xFFFFFFFFFFFFFFFF
+  for i in [0:m.toNat] do
+    let e := t + 16 * i.toUSize
+    let c ← rd e
+    let p := (← rd (e + 8)).toNat
+    let kept ← if i == 0 then pure true else
+      let q : USize := place[p]!
+      if q == lost then pure false
+      else match written[(← rd (t + 16 * q))]? with
+        | some to => pure (to.contains c)
+        | none => pure true
+    if kept then
+      place := place.push k
+      if k != i.toUSize then wr (t + 16 * k) c
+      if i != 0 then wr (t + 16 * k + 8) place[p]!
+      k := k + 1
+    else
+      place := place.push lost
+      out := out.insert c
+  if out.isEmpty then return n
+  table.set (t, k)
+  for i in [0:num] do
+    let c ← rd (a + 8 + 8 * i.toUSize)
+    if out.contains c then
+      let h ← rd c
+      wr c (h &&& ~~~anchorBits)
+      if h &&& 0xFFFFFFFF != 0 then
+        wr (cells + 24 + 8 * n) c
+        n := n + 1
+  wr (cells + 16) n
+  return n
+
+@[extern c inline "((size_t)#1)"] private opaque addrOfValue (v : @& Value) : BaseIO USize
+@[extern c inline "lean_box(0)"] private opaque keepAlive (v : @& Value) : BaseIO Unit
+/-- Head (above the count of references) of values like `v`. -/
+@[noinline] def headLike (v : Value) : BaseIO USize := do
+  let h := (← rd (← addrOfValue v)) >>> 32
+  keepAlive v
+  return h
+
+/-- Anchor all that `root` leads to, after a search that was about many cells. Not anchored: the slots of frames and what closures hold, which are not
+written by `Cell.set`; and so what only they lead to. An array is one of these unless a value that is a list refers to it. -/
+@[noinline] partial def anchor (own : USize) (root : U) : BaseIO Unit := do
+  if (← seen.get) < 2 * (← base.get) + 4000 then return
+  let cells ← visit 0x400000
+  if cells == 0 then return
+  let room := (← rd (cells + 16)) + (← rd (← anchoredOf cells)) + 1
+  dropAnchors cells
+  classMoved.set false
+  let total := 2 * (← rd (cells + 8)) + 1024
+  let log ← callocPrim (8 * total + 8)
+  let t ← callocPrim (16 * room)
+  if log == 0 || t == 0 then
+    freePrim cells; freePrim log; freePrim t
+    return
+  let listHead ← headLike (.list root)
+  let cellHead ← headLike (.cell root)
+  let r := root.raw
+  wr r ((← rd r) ||| anchorBit)
+  wr t r
+  let count ← mkCell (1 : USize)
+  let rec go (i : USize) : BaseIO Unit := do
+    if i < (← count.get) then
+      around own (← rd (t + 16 * i)) log total fun o c => do
+        let h ← rd c
+        if h &&& (anchorBits ||| 0x80000000) != 0 then return
+        let v ← rd (c + 8)
+        if v == 0 || v &&& 1 == 1 then return
+        let tag := (← rd v) >>> 56
+        let by_ := ((← rd o) &&& ~~~metBit) >>> 32
+        if (if tag == 246 then by_ == listHead else tag ≤ 245 && by_ != cellHead) then
+          let n ← count.get
+          if n < room then
+            wr c (h ||| anchorBit)
+            wr (t + 16 * n) c
+            wr (t + 16 * n + 8) i
+            count.set (n + 1)
+      go (i + 1)
+  go 0
+  let n ← count.get
+  table.set (t, n)
+  base.set (room.toNat - n.toNat)
+  freePrim cells
+  freePrim log
+
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
 of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for.
 With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to. `held` are the objects of C that the caller holds. -/
-@[noinline] partial def search (own : USize) (weak : Array USize) (refs : Array USize := #[]) (keep := false) (held : Array USize := #[]) : BaseIO (Option Found) := do
+@[noinline] partial def search (own : USize) (all : Bool) (weak : Array USize) (refs : Array USize := #[]) (keep := false) (held : Array USize := #[]) : BaseIO (Option Found) := do
   let world ← cWorld.get
   -- C code runs here, before the counts are touched
   let g ← match world with | some w => w.graph held | none => pure 0
@@ -213,24 +422,16 @@ With `keep`, an owner that is not disarmed counts as alive, and so does all it l
   let numNodes : USize ← if g == 0 then pure 0 else rd g
   let nodes : USize ← if g == 0 then pure 0 else rd (g + 8)
   -- two copies of the loops, so that programs without extension modules do not pay for them
-  let r ← if g == 0 then searchIn own weak refs keep 0 0 0 (fun _ _ => pure 0)
-    else searchIn own weak refs keep g numNodes nodes (fun cls o => if cls == refCls then rd (o + 16) else pure 0)
+  let r ← if g == 0 then searchIn own all weak refs keep 0 0 0 (fun _ _ => pure 0)
+    else searchIn own all weak refs keep g numNodes nodes (fun cls o => if cls == refCls then rd (o + 16) else pure 0)
   if g != 0 then if let some w := world then w.free g
   return r
-where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
+where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
     (ext : USize → USize → BaseIO USize) : BaseIO (Option Found) := do
-  let rec visit (room : USize) : BaseIO (USize × USize) := do
-    let cells ← callocPrim (24 + 8 * room)
-    if cells == 0 then return (0, 0)
-    wr cells room
-    discard <| visitPrim cells
-    let n ← rd (cells + 16)
-    if n ≤ room then return (cells, n)
-    freePrim cells
-    visit (n + 16)
-  -- most of this is never touched, nor taken from the system
-  let (cells, numCells) ← visit 0x400000
+  let cells ← visit 0x400000
   if cells == 0 then return none
+  let numCells ← if all then unanchored cells else loosen own cells
+  seen.set numCells.toNat
   let blocks ← rd (cells + 8)
   -- objects of other threads may be met too: they are left out when there is no room, and so are alive
   let total := 2 * blocks + 1024
