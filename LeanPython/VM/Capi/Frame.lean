@@ -1,5 +1,6 @@
 /- Code objects, frames, tracebacks, functions, cells, generators and what evaluates them, as Cython and other generators of C code use them (`Objects/codeobject.c`, `Objects/frameobject.c`, `Objects/funcobject.c`, `Objects/cellobject.c`, `Objects/genobject.c`, `Objects/classobject.c`, `Objects/structseq.c`, `Python/ceval.c`, `Python/traceback.c`). -/
 import LeanPython.VM.Capi.TypeApi
+import LeanPython.VM.Capi.Abstract
 import LeanPython.VM.Bytecode.CodeType
 set_option autoImplicit false
 
@@ -593,6 +594,17 @@ initialize
   moreFree.set fun v p => do
     old v p
     freeRuntime v p
+
+initialize nativeCall.set fun f args kw => do
+  let p ← nativeOf f
+  if p == 0 then return none
+  let t ← tyOf p
+  let name : BaseIO String := return match ← (reprV f).toBaseIO with | .ok r => r | .error _ => "a function"
+  let v ← vectorOf p
+  if v != 0 then return some (← withC f fun p => do result (← vecCall (fun v a b c d => callC v a b c d) v p args kw) name)
+  let g ← peek (t + ty.tp_call)
+  if g == 0 || g == (← genericStubs.get).getD "tp_call" 0 then return none
+  return some (← result (← callV g #[f, .tuple args, ← packKw kw]) name)
 
 underscored frameNames "_PyTraceback_Add _PyEval_GetBuiltin _PyEval_EvalFrameDefault _PyFunction_Vectorcall _PyGen_SetStopIterationValue _PyGen_FetchStopIterationValue"
 

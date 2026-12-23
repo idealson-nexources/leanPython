@@ -769,6 +769,8 @@ initialize cdefDoc : Cell (String → USize → BaseIO (Value × Value)) ← mkC
 /-- What the type in C memory of a class says of `__flags__`, `__basicsize__`…, for classes with C code in their bases. -/
 initialize nativeAttr : Cell (String → Value → M (Option Value)) ← mkCell fun _ _ => pure none
 
+/-- Call of an object of C, by its `vectorcall` or by the `tp_call` of its type; `none` when a method in Python answers. -/
+initialize nativeCall : Cell (Value → Array Value → Kw → M (Option Value)) ← mkCell fun _ _ _ => pure none
 /-- Item of a sequence of C by its position (`sq_item`), which iteration uses, whatever `__getitem__` does. -/
 initialize nativeItem : Cell (Value → Nat → M (Option Value)) ← mkCell fun _ _ => pure none
 

@@ -3052,7 +3052,14 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
       | some (.bi "__call__" 2 _) | none => instantiate f args kw
       | some c => callKw (← bind c f m) args kw
   | .meth s g => callKw g (#[s] ++ args) kw
-  | _ => match ← special f "__call__" with
+  | .obj _ _ (.owned ..) =>
+    match ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) with
+    | some r => return r
+    | none => byMethod
+  | _ => byMethod
+where
+  byMethod : M Value := do
+    match ← special f "__call__" with
     | some g@(.func _) => callKw g (#[f] ++ args) kw
     | some g => recurse " while calling a Python object" (callKw g (#[f] ++ args) kw)
     | none => typeError s!"'{← typeName f}' object is not callable"

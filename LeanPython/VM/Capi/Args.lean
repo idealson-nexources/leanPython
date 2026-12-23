@@ -766,7 +766,8 @@ partial def parseKw (s : Parse) (args : Array USize) (kw : KwArgs) (names : USiz
         if i < pos then skip := true
         else typeError s!"{fn} missing required argument '{keys[i]!}' (pos {i + 1})"
       if nkw == 0 && !skip then return
-    if let some m ← skipItem s then raise "SystemError" s!"{m}: '{Ffi.fsDecode (s.fmt.extract (← s.pos.get) s.fmt.size)}'"
+    let start ← s.pos.get
+    if let some m ← skipItem s then raise "SystemError" s!"{m}: '{Ffi.fsDecode (s.fmt.extract start s.fmt.size)}'"
     i := i + 1
   if skip then
     let k := match min with | some m => Nat.min pos m | none => pos

@@ -429,6 +429,8 @@ structure TypeInfo where
   weak : Int
   vector : Nat
 def typeText : String := include_str "types.txt"
+/-- The type of a class is being made, from what the interpreter alone knows of the class. -/
+initialize asking : Cell Bool ← mkCell false
 def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run do
   let mut m := {}
   for l in typeText.splitOn "\n" do
@@ -605,8 +607,11 @@ partial def typeC (c : Value) : BaseIO USize := do
   let p ← if own != 0 then pure own else blockAlloc room
   -- asked before the block is known, which would answer
   let get (n : String) : BaseIO Int := do match ← (getattr c n).toBaseIO with | .ok (.int n) => return n | _ => return 0
+  let old ← asking.get
+  asking.set true
   let mut fl : Nat := (← get "__flags__").toNat
   let basicsize ← get "__basicsize__"
+  asking.set old
   poke p immortal
   mirrorSet r.raw p
   poke (p + Off.ty.tp_cache) (← ownV c)
@@ -1195,7 +1200,7 @@ def dropKept (all : Bool) : BaseIO Unit := do
   for p in go do decRef p
 
 /-- Is this block one of ours, of a value that something else holds too? -/
-@[extern c inline "({ extern lean_object* PyLean_dealloc(size_t); size_t* p_ = (size_t*)#1; lean_object* w_ = (lean_object*)p_[-4]; int rc_ = w_ && !lean_is_scalar(w_) ? w_->m_rc : 1; (uint8_t)(*(size_t*)(p_[1] + #2) == (size_t)(void*)PyLean_dealloc && (w_ ? rc_ != 1 && rc_ != -1 : p_[-5] == 1)); })"]
+@[extern c inline "({ extern lean_object* PyLean_dealloc(size_t); size_t* p_ = (size_t*)#1; uint8_t b_ = 0; if (*(size_t*)(p_[1] + #2) == (size_t)(void*)PyLean_dealloc) { lean_object* w_ = (lean_object*)p_[-4]; int rc_ = w_ && !lean_is_scalar(w_) ? w_->m_rc : 1; b_ = w_ ? rc_ != 1 && rc_ != -1 : p_[-5] == 1; } b_; })"]
 private opaque sharedBlock (p off : USize) : BaseIO Bool
 /-- `_Py_Dealloc`. C code goes on using an object that it has just put in a container, or got from an attribute, after the release of its
 own reference: a container of ours holds the value and not the block, which stays then until the call of C code returns. -/

@@ -333,7 +333,10 @@ def updateSlot (c : Value) (t : USize) (g : Array SlotDef) : M Unit := do
           else pure 0
       if own == 0 || (specific != 0 && specific != own) then generic := true else specific := own
     | some _ => found := true; generic := true
-  if generic then poke q gen
+  if generic then
+    poke q gen
+    -- a method in Python is not reached by `vectorcall`
+    if d0.slot == "tp_call" then poke (t + ty.tp_flags) ((← flagsOf t) &&& ~~~fVectorcall)
   else if specific != 0 then poke q specific
   else if !found then poke q 0
 
@@ -506,7 +509,22 @@ initialize nativeItem.set fun v i => do
 initialize nativeAttr.set fun name c => do
   let .cls r := c | return none
   let t ← mirrorGet r.raw
-  if t == 0 then return none
+  if t == 0 then
+    -- the table of CPython's classes, or the type to make for a class with C code in its bases
+    if ← asking.get then return none
+    let d ← rdCls r
+    if d.builtin then
+      let some i := (typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]? | return none
+      return match name with
+        | "__flags__" => some (.int i.flags)
+        | "__basicsize__" => some (.int i.basic)
+        | "__itemsize__" => some (.int i.item)
+        | "__dictoffset__" => some (.int i.dict)
+        | "__weakrefoffset__" => some (.int i.weak)
+        | _ => none
+    if !name.startsWith "__" || !(← newNative.inC c r) then return none
+    discard <| typeC c
+    return ← (← nativeAttr.get) name c
   -- a type that is being made says nothing yet
   if (← flagsOf t) == 0 || !(← isNative t) then return none
   let num (o : USize) : M (Option Value) := return some (.int (toI (← peek (t + o))))
