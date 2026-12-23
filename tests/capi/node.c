@@ -38,6 +38,24 @@ static PyTypeObject HeldType = {
     .tp_new = node_new, .tp_dealloc = (destructor)node_dealloc, .tp_traverse = (traverseproc)node_traverse,
     .tp_members = node_members, .tp_weaklistoffset = offsetof(Node, weak),
 };
+/* not to be collected as long as it is busy (greenlet: a stack that waits) */
+static int busy = 0;
+static int node_is_gc(PyObject *n) { return !busy; }
+static PyObject *set_busy(PyObject *m, PyObject *v) { busy = PyObject_IsTrue(v); Py_RETURN_NONE; }
+static PyTypeObject BusyType = {
+    PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "node.Busy", .tp_basicsize = sizeof(Node), .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
+    .tp_new = node_new, .tp_dealloc = (destructor)node_dealloc, .tp_traverse = (traverseproc)node_traverse, .tp_clear = (inquiry)node_clear,
+    .tp_members = node_members, .tp_weaklistoffset = offsetof(Node, weak), .tp_is_gc = node_is_gc,
+};
+/* the list of its weak references is not in the object (multidict) */
+static int managed_traverse(PyObject *n, visitproc visit, void *arg) { Py_VISIT(Py_TYPE(n)); return 0; }
+static void managed_dealloc(PyObject *n) {
+    PyTypeObject *t = Py_TYPE(n);
+    PyObject_GC_UnTrack(n); PyObject_ClearWeakRefs(n); alive--; t->tp_free(n); Py_DECREF(t);
+}
+static PyObject *managed_new(PyTypeObject *t, PyObject *a, PyObject *k) { alive++; return t->tp_alloc(t, 0); }
+static PyType_Slot managed_slots[] = {{Py_tp_new, managed_new}, {Py_tp_dealloc, managed_dealloc}, {Py_tp_traverse, managed_traverse}, {0, NULL}};
+static PyType_Spec managed_spec = {"node.Managed", sizeof(PyObject), 0, Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_MANAGED_WEAKREF, managed_slots};
 /* its buffer is refused, but it has operators (numpy's dates) */
 static int no_buffer(PyObject *o, Py_buffer *v, int flags) { PyErr_SetString(PyExc_ValueError, "no buffer"); return -1; }
 static PyObject *op_mul(PyObject *a, PyObject *b) { return PyUnicode_FromFormat("mul(%s, %s)", Py_TYPE(a)->tp_name, Py_TYPE(b)->tp_name); }
@@ -90,14 +108,16 @@ static PyObject *null_capsule(PyObject *m, PyObject *a) { return PyBool_FromLong
 static PyObject *count(PyObject *m, PyObject *a) { return PyLong_FromLong(alive); }
 
 static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"function", function, METH_O}, {"dirty", dirty, METH_O}, {"store", store, METH_O}, {"stored", stored, METH_O},
-    {"null_capsule", null_capsule, METH_NOARGS}, {NULL}};
+    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "node", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_node(void) {
-    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0) return NULL;
+    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0) return NULL;
     PyObject *m = PyModule_Create(&def);
     if (m) PyModule_AddObjectRef(m, "Node", (PyObject *)&NodeType);
     if (m) PyModule_AddObjectRef(m, "Held", (PyObject *)&HeldType);
     if (m) PyModule_AddObjectRef(m, "Refuse", (PyObject *)&RefuseType);
     if (m) PyModule_AddObjectRef(m, "Flat", (PyObject *)&FlatType);
+    if (m) PyModule_AddObjectRef(m, "Busy", (PyObject *)&BusyType);
+    if (m) PyModule_AddObject(m, "Managed", PyType_FromSpec(&managed_spec));
     return m;
 }

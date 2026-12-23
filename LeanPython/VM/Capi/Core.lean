@@ -1818,7 +1818,8 @@ own reference: a container of ours holds the value and not the block, which stay
 @[export PyLean_Py_Dealloc] def deallocC (p : USize) : BaseIO Unit := do
   if (← poolLevel.get) == 0 || !(← sharedBlock p Off.ty.tp_dealloc) then
     dealloc p
-    if (← deadObjs.get).size > 0 then if (← poolLevel.get) != 0 then finalizeNow
+    -- the collector runs those it finds in its own order
+    if (← deadObjs.get).size > 0 then if (← poolLevel.get) != 0 then if !(← collecting.get) then finalizeNow
     return
   poke p 1
   poolAdd p

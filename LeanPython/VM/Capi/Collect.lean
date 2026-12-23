@@ -102,8 +102,12 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
     return if n == 0 || neg32 n then (1 : USize) <<< 40 else n
   let mut p ← peek (nextAt gcHead)
   while p != 0 do
-    let waits := (← peek ((← tyOf p) + Off.ty.tp_finalize)) != 0 && (← peek (workAt p)) &&& doneBit == 0
-    discard <| addNode p (← refsOf p) 1 (if waits then 1 else 0)
+    let ty ← tyOf p
+    let waits := (← peek (ty + Off.ty.tp_finalize)) != 0 && (← peek (workAt p)) &&& doneBit == 0
+    -- an object may say that it is not to be collected for now, as a greenlet that waits: it is reached from outside
+    let is ← peek (ty + Off.ty.tp_is_gc)
+    let refs ← if is != 0 && (← callRaw is p).toUInt32 == 0 then pure ((1 : USize) <<< 40) else refsOf p
+    discard <| addNode p refs 1 (if waits then 1 else 0)
     p ← peek (nextAt p)
   let nodeAt (i : USize) : BaseIO USize := return (← peek (nodes + 16)) + nodeSize * i
   let lookup (q : USize) : BaseIO (Option USize) := do

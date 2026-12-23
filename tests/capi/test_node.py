@@ -72,3 +72,14 @@ for f in vars(node.Refuse)["__add__"], vars(Node)["__new__"]: print(inspect.sign
 n = Node(); m = n.__buffer__(0); print(n.exports, bytes(m), m.obj is n)
 for v in 3, memoryview(b"a"), m, m: T(lambda: n.__release_buffer__(v)); print(n.exports)
 T(lambda: Node.__buffer__(n)); T(lambda: n.__buffer__("a")); T(lambda: n.__buffer__(1 << 40)); T(lambda: n.__buffer__(1 << 70)); T(lambda: Node.__buffer__(3, 0))
+# one that says that it is not to be collected keeps what it reaches
+class C: pass
+def busy():
+    n = node.Busy(); n.link = c = C(); c.n = [n]
+    return weakref.ref(n), weakref.ref(c)
+n = c = m = None; gc.collect(); start = node.count()
+node.set_busy(True); r = busy(); gc.collect(); gc.collect(); print(node.count() - start, r[0]() is r[1]().n[0])
+node.set_busy(False); gc.collect(); print(node.count() - start, r[0](), r[1]())
+# a weak reference lasts as long as the object that only C holds
+n = Node(); n.link = node.Managed(); r = weakref.ref(n.link); print(r() is n.link, weakref.getweakrefcount(n.link)); gc.collect(); print(type(r()))
+n.link = None; print(r())

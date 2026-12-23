@@ -120,7 +120,8 @@ def nativeFlags (t b : USize) (hasDict : Bool) : M Unit := do
         if m != ob then if ← tyHas m fMirror then f := f ||| fPayload
   -- so are the values of its `__slots__`
   let hasOwn ← if let .cls r ← clsOf t then pure (hasDict || (← rdCls r).nslots > 0) else pure hasDict
-  if hasOwn && (← peek (t + ty.tp_dictoffset)) == 0 || (← tyHas t fManagedDict) then f := f ||| fAttrs
+  -- weak references know an object by its attributes: here too when the list of them is not in the object (Py_TPFLAGS_MANAGED_WEAKREF)
+  if hasOwn && (← peek (t + ty.tp_dictoffset)) == 0 || (← tyHas t fManagedDict) || (← tyHas t fManagedWeak) then f := f ||| fAttrs
   addFlags t f
 
 /-- Signature at the head of a documentation (`_PyType_DocWithoutSignature`). -/
