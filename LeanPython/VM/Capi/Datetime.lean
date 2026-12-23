@@ -99,10 +99,6 @@ initialize startHooks.modify (·.push do
   put 5 (← toC (← utcC.get))
   for (s, i) in ["PyLean_date_new", "PyLean_datetime_new", "PyLean_time_new", "PyLean_delta_new", "PyLean_timezone_new", "PyLean_datetime_stamp",
       "PyLean_date_stamp", "PyLean_datetime_new_fold", "PyLean_time_new_fold"].zipIdx do put (i.toUSize + 6) (← symAddr s)
-  let v ← takeC (← newCapsule t (← cdup "datetime.datetime_CAPI") 0)
-  DtMod.capsule.set v
-  -- modules made later have it from the start
-  for m in ["_datetime", "datetime"] do
-    if let some (.module d) := (← rdDict sysModules).getStr? m then modDict d (·.setStr "datetime_CAPI" v))
+  offer ["_datetime", "datetime"] "datetime_CAPI" "datetime.datetime_CAPI" t)
 
 end LeanPython.VM.Capi

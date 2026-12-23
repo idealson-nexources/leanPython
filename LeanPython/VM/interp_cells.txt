@@ -29,7 +29,7 @@ Capi.inCollector Capi.asking Capi.pkgContext Capi.lookSoon Capi.lateRefs Capi.ke
 
 a constant that never changes once made, or a cache of such
 Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook
-DtMod.utcC DtMod.epochC DtMod.capsule interpParts itimerErrorT defaultInt oddNs natives nativeCond nativeExec pycHooks bufHooks
+DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddNs natives nativeCond nativeExec pycHooks bufHooks
 Bytecode.lastModules Bytecode.knownCodes Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag
 
 the files, the options and the libraries of the process

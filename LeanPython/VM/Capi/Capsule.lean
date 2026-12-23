@@ -24,6 +24,12 @@ def newCapsule (pointer name destructor : USize) : M USize := do
   poke (p + capName) name
   poke (p + capDestructor) destructor
   return p
+/-- Give a table of functions to the modules of these names, those that are there and those that will be made. -/
+def offer (modules : List String) (attr full : String) (table : USize) : M Unit := do
+  let v ← takeC (← newCapsule table (← cdup full) 0)
+  for m in modules do
+    capsules.modify ((m, attr, v) :: ·)
+    if let some (.module d) := (← rdDict sysModules).getStr? m then modDict d (·.setStr attr v)
 @[export PyCapsule_New] def capsuleNew (pointer name destructor : USize) : BaseIO USize := leaf 0 (newCapsule pointer name destructor)
 
 def isCapsule (p : USize) : BaseIO Bool := do

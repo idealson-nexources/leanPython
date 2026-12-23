@@ -167,6 +167,8 @@ def cInt (v : Value) : M Int := do
   if n < -0x80000000 then raise "OverflowError" "signed integer is less than minimum"
   return n
 
+/-- Capsules that modules hold for C code (`_socket.CAPI`), by module: they exist once the C API has started. -/
+initialize capsules : Cell (List (String × String × Value)) ← mkCell []
 /-- Modules implemented in Lean: `defMod "name" contents`. -/
 def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := do
   natives.modify (·.insert name do
@@ -176,7 +178,7 @@ def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := 
       if let .bi _ 0 u := v then
         let r := u.ref NFn
         if (← r.get).owner matches .none | .unbound then r.modify ({ · with owner := .str name })
-    return Dict.ofStrs items)
+    return Dict.ofStrs (items ++ (← capsules.get).filterMap fun (m, n, v) => if m == name then some (n, v) else none))
 
 -- ============================================================
 -- Struct sequences (`os.stat_result`, `time.struct_time`…)

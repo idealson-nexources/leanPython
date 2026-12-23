@@ -26,6 +26,7 @@ initialize do
   perInterp maxDigits 4300
   perInterp modReprHook .none
   perInterp auditHooks #[]
+  perInterp patched #[]
   perInterp dlFlags 2
   perInterp frozenOverride 0
   -- threads, the end

@@ -59,6 +59,7 @@ import LeanPython.VM.Capi.Capsule
 import LeanPython.VM.Capi.Weak
 import LeanPython.VM.Capi.Buffer
 import LeanPython.VM.Capi.Datetime
+import LeanPython.VM.Capi.Tables
 import LeanPython.VM.Capi.Os
 import LeanPython.VM.Capi.Run
 import LeanPython.VM.Capi.Subinterp

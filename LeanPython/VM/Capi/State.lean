@@ -52,6 +52,7 @@ no Python code runs, nothing can fail, and no object ends, for each value that g
 @[noinline] def enterInterp (p : USize) : BaseIO Unit := do
   let old ← inside.get
   inside.set p
+  swapPatched
   let parts ← (← interpParts.get).mapM (·.keep)
   interps.modify (·.map fun i => if i.ptr == old then { i with saved := parts } else i)
   let back := ((← interps.get).find? (·.ptr == p)).map (·.saved) |>.getD #[]
@@ -60,6 +61,7 @@ no Python code runs, nothing can fail, and no object ends, for each value that g
     for part in ← interpParts.get do part.renew
     curInterp.set (← born.get)
   for f in back do f
+  swapPatched
   changePlace
   -- the tools that watch are those of the interpreter
   tracing.set false

@@ -874,6 +874,18 @@ def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
   let q := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
   typeError s!"cannot set '{name}' attribute of immutable type '{q}{if q.isEmpty then cd.fullName else cd.name}'"
 
+/-- Attributes that programs changed in classes that modules written in C make for each interpreter, and which are here the same for all: the class,
+the name, and what the other interpreters see in that place. One list for each interpreter. -/
+initialize patched : Cell (Array (U × Nm × Value)) ← mkCell #[]
+/-- Exchange what is in the classes and what `patched` holds: before another interpreter takes its turn, and after. No code runs here, not even
+that of those who watch classes. -/
+def swapPatched : BaseIO Unit := do
+  if (← patched.get).isEmpty then return
+  patched.set (← (← patched.modifyGet fun a => (a, #[])).mapM fun (r, name, x) => do
+    let ns := (← rdCls r).ns
+    let now := ((← rdDict ns).getStr? name).getD .unbound
+    modDict ns fun d => if x matches .unbound then d.eraseStr name else d.setStr name x
+    return (r, name, now))
 /-- `type.__setattr__`; `unbound` deletes. -/
 def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
   let v := Value.cls r
@@ -892,8 +904,11 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
     | some s => discard <| call s (if x matches .unbound then #[a, v] else #[a, v, x]); return
     | none => pure ()
   | _ => pure ()
+  let was := (← rdDict cd.ns).getStr? name
+  if cd.builtin && !cd.native then
+    if !(← patched.get).any fun (c, n, _) => c.addr == r.addr && n.s == name.s then patched.modify (·.push (r, name, was.getD .unbound))
   if x matches .unbound then
-    if ((← rdDict cd.ns).getStr? name).isNone then noAttr v name
+    if was.isNone then noAttr v name
     modDict cd.ns (·.eraseStr name)
   else modDict cd.ns (·.setStr name x)
   refreshCls r name !(x matches .unbound)

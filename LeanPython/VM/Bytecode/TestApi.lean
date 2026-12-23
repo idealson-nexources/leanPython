@@ -93,6 +93,7 @@ initialize
     ← fnS "_testinternalcapi" "EncodeLocaleEx" "text, current_locale=0, errors=, /" (localeEx false),
     ← fnS "_testinternalcapi" "DecodeLocaleEx" "data, current_locale=0, errors=, /" (localeEx true),
     ← fnS "_testinternalcapi" "normalize_path" "filename, /" fun a => do callMeth (← (← importHook.get) "posix") "_path_normpath" a,
+    ← fnS "_testinternalcapi" "gh_119213_getargs" "spam=None" fun a => do return a[0]!,
     ("SIZEOF_PYGC_HEAD", .int 16),
     ← fnS "_testinternalcapi" "get_recursion_depth" "" fun _ => do
         let mut n := 0
