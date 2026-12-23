@@ -58,13 +58,16 @@ def nameOf (p : Path) (b : ByteArray) : Value := if p.isB then .bytes b else .st
 /-- File descriptor, or the result of `fileno()`. -/
 def fdArg (v : Value) : M Int := do
   match v.prim with
-  | .int n => if n > 0x7FFFFFFF || n < -0x80000000 then raise "OverflowError" "Python int too large to convert to C int" else return n
+  | .int n => small n
   | .bool _ => cInt v
   | _ =>
     let some f ← tryAttr v "fileno" | typeError "argument must be an int, or have a fileno() method."
     let r ← call f #[]
     let .int n := r.prim | typeError "fileno() returned a non-integer"
-    return n
+    small n
+where small (n : Int) : M Int := do
+  if n > 0x7FFFFFFF || n < -0x80000000 then raise "OverflowError" "Python int too large to convert to C int"
+  return n
 def fdPos (v : Value) : M Int := do
   let n ← fdArg v
   if n < 0 then valueError s!"file descriptor cannot be a negative integer ({n})"
@@ -186,8 +189,10 @@ initialize forkHooks : Cell (Array Value × Array Value × Array Value) ← mkCe
 /-- Work of the runtime itself in a new process. -/
 initialize afterForkChild : Cell (BaseIO Unit) ← mkCell (pure ())
 
+/-- Does the process have other threads than this one? -/
+initialize otherThreads : Cell (BaseIO Bool) ← mkCell (pure false)
 def warnFork (name : String) : M Unit := do
-  if ← threaded.get then
+  if ← (← otherThreads.get) then
     issue "DeprecationWarning" s!"This process (pid={← ci "getpid" #[]}) is multi-threaded, use of {name}() may lead to deadlocks in the child."
 
 /-- Fork by `act`, with the hooks of `os.register_at_fork` around it. -/
@@ -753,20 +758,20 @@ def initPosix : BaseIO Unit := do
       ← f "login_tty" "fd, /" fun a => do sys0 "login_tty" #[.i (← cInt a[0]!)],
       ← f "lseek" "fd, position, whence, /" fun a => return .int (← sys "lseek" #[.i (← cInt a[0]!), .i (← ssize a[1]!), .i (← cInt a[2]!)]),
       ← f "major" "device, /" fun a => do
-        if a[0]!.prim matches .int (-1) then return .int (-1)
-        let d ← device a[0]!; return .int (((d >>> 8) &&& 0xfff) ||| ((d >>> 32) &&& 0xfffff000) : Nat),
+        let d ← device a[0]!
+        if d == noDev then return .int (-1)
+        return .int (((d >>> 8) &&& 0xfff) ||| ((d >>> 32) &&& 0xfffff000) : Nat),
       ← f "minor" "device, /" fun a => do
-        if a[0]!.prim matches .int (-1) then return .int (-1)
-        let d ← device a[0]!; return .int ((d &&& 0xff) ||| ((d >>> 12) &&& 0xffffff00) : Nat),
+        let d ← device a[0]!
+        if d == noDev then return .int (-1)
+        return .int ((d &&& 0xff) ||| ((d >>> 12) &&& 0xffffff00) : Nat),
       ← f "makedev" "major, minor, /" fun a => do
         let part (v : Value) : M Nat := do
-          -- `NODEV`, whose parts are all ones too
-          if let .int (-1) := v.prim then return 2 ^ 64 - 1
           let n ← device v
-          if n ≥ 2 ^ 32 then raise "OverflowError" "Python int too large to convert to C unsigned int"
+          if n ≥ 2 ^ 32 && n != noDev then raise "OverflowError" "Python int too large to convert to C unsigned int"
           return n
         let (x, y) := (← part a[0]!, ← part a[1]!)
-        if x == 2 ^ 64 - 1 && y == x then return .int (-1)
+        if x == noDev && y == x then return .int (-1)
         return .int (makedev x y),
       ← f "memfd_create" "name, flags=" fun a => do return .int (int32 (← sys "memfd_create" #[z (← pathOf a[0]! "memfd_create").b, .i (← optInt a[1]! 1)])),
       ← f "mkdir" "path, mode=, *, dir_fd=" fun a => do
@@ -958,8 +963,11 @@ def initPosix : BaseIO Unit := do
       ["sysconf_names", "confstr_names", "pathconf_names"].map (fun _ => ("$", Value.none)) ++ part1 ++ part2 ++ part3 ++ [
       ("sysconf_names", ← names "sysconf_names"), ("confstr_names", ← names "confstr_names"), ("pathconf_names", ← names "pathconf_names")]
 where
+  /-- `NODEV`, whose parts are all ones too -/
+  noDev : Nat := 2 ^ 64 - 1
   device (v : Value) : M Nat := do
     let n ← index v
+    if n == -1 then return noDev
     if n < 0 then raise "OverflowError" "can't convert negative int to unsigned"
     if n ≥ 2 ^ 64 then raise "OverflowError" "int too big to convert"
     return n.toNat

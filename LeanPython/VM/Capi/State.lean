@@ -135,8 +135,7 @@ def acquire (t : USize) : BaseIO Unit := do
   errnoPut err
 
 @[noinline] def fatal (f msg : String) : BaseIO Unit := do
-  discard <| (IO.eprint s!"Fatal Python error: {f}: {msg}\n").toBaseIO
-  discard <| Ffi.c? "abort" #[]
+  (← fatalReport.get) s!"{f}: {msg}"
 private def needState (t : USize) (f : String) : BaseIO Unit := do
   if t == 0 then fatal f "the function must be called with the GIL held, after Python initialization and before Python finalization, but the GIL is released (the current Python thread state is NULL)"
 

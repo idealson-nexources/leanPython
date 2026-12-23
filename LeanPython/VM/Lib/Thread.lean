@@ -35,6 +35,11 @@ initialize curThread : Cell Nat ← mkCell 0
 initialize mainThread : Cell Nat ← mkCell 0
 /-- Threads started and not finished, the main one apart. -/
 initialize threadCount : Cell Nat ← mkCell 0
+/-- `Py_FatalError`: reports and ends the process; set by `faulthandler`. -/
+initialize fatalReport : Cell (String → BaseIO Unit) ← mkCell fun s => do
+  discard <| (IO.eprint s!"Fatal Python error: {s}\n").toBaseIO
+  discard <| Ffi.c? "abort" #[]
+initialize otherThreads.set do return (← threadCount.get) > 0
 initialize threadStack : Cell Nat ← mkCell 0
 
 def ident : BaseIO Nat := do return ((← c? "pthread_self" #[]).getD 0).toNat
@@ -373,8 +378,9 @@ def initThread : BaseIO Unit := do
     sentinels.set {}
   allThreadsHook.set fun trace f =>
     states.modify fun m => m.map fun _ s => if trace then { s with trace := f } else { s with prof := f }
+  let others ← otherFrames.get
   otherFrames.set do
-    let mut out := #[]
+    let mut out ← others
     for (_, s) in ← states.get do if let some f := s.frame then out := out.push (f, s.pos)
     return out
   framesHook.set do
@@ -461,11 +467,11 @@ def initThread : BaseIO Unit := do
   let isDict (n : Value) : M Bool := do match n with | .str s => return s == "__dict__" | n => eqv n (.str "__dict__")
   reg t "__setattr__" fun a kw => do
     locSwitch a[0]!
-    if ← isDict (a[1]?.getD .none) then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute '__dict__' is read-only"
+    if ← isDict (a[1]?.getD .none) then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute {← reprV a[1]!} is read-only"
     callKw (← base "__setattr__") a kw
   reg t "__delattr__" fun a kw => do
     locSwitch a[0]!
-    if ← isDict (a[1]?.getD .none) then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute '__dict__' is read-only"
+    if ← isDict (a[1]?.getD .none) then raise "AttributeError" s!"'{← typeName a[0]!}' object attribute {← reprV a[1]!} is read-only"
     callKw (← base "__delattr__") a kw
   defMod "_thread" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_thread" n sig g

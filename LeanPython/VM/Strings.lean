@@ -498,6 +498,18 @@ def initBytes : BaseIO Unit := do
     free v
     r.modify (·.push b)
     return .none
+  m "__iadd__" "value, /" fun v r a => do
+    let some x ← bytesOf? a[0]! | typeError s!"can't concat {← typeName a[0]!} to {← typeName v}"
+    if x.size > 0 then free v
+    r.modify (· ++ x)
+    return v
+  m "__imul__" "value, /" fun v r a => do
+    let n ← ssize a[0]!
+    let size := (← r.get).size
+    sizeOk (size * n.toNat)
+    if size * n.toNat != size then free v
+    r.modify (repBytes · n)
+    return v
   m "extend" "iterable_of_ints, /" fun v r a => do
     let xs ← match ← bufOf? a[0]! with
       | some b =>

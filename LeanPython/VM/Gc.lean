@@ -371,9 +371,13 @@ where
 /-- Set by `tick` when it is time to collect. -/
 initialize due : Cell Bool ← mkCell false
 @[export lp_gc_due] private def setDue : BaseIO Unit := do due.set true; attention.set true
-/-- Count one more object that may belong to a cycle; also sets how many remain before a collection when `n` is not 0. -/
-@[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000; if (#1) left_ = #1; else if (--left_ == 0) lp_gc_due(); lean_box(0); })"]
-private opaque tickPrim (n : USize) : BaseIO Unit
-@[noinline] def tick (n : USize) : BaseIO Unit := tickPrim n
+/-- Count one more object that may belong to a cycle; also sets how many remain before a collection when `n` is not 0. The biggest `n`
+asks how many were counted since. -/
+@[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_) left_ = all_ = n_; else if (--left_ == 0) lp_gc_due(); n_; })"]
+private opaque tickPrim (n : USize) : BaseIO USize
+@[noinline] private def tickAny (n : USize) : BaseIO USize := tickPrim n
+def tick (n : USize) : BaseIO Unit := discard <| tickAny n
+/-- Objects counted since the last collection. -/
+def made : BaseIO USize := tickAny (0 - 1)
 
 end LeanPython.VM.Gc

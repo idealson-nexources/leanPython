@@ -116,8 +116,7 @@ def sweep : M Unit := do
     if let .obj (.cls c) _ (.owned g _) := v then if ownsLean g then if !(← rdCls c).builtin then dying := dying.push (v, g)
   let own := (← rdDict sysD).items.filterMap fun (_, v) => match v with | .obj _ _ (.owned g _) => some g.addr | _ => none
   for (v, g) in dying do
-    -- the objects of C types run `tp_finalize` when they are released
-    if !(← disarmed g) then continue
+    disarm g
     if let .obj c _ _ := v then
       if let some f := ← lookupMro c "__del__" then
         -- `sys` is gone, and with it the way to report errors, when its own names are cleared
@@ -126,6 +125,7 @@ def sweep : M Unit := do
 
 /-- End of the program: threads, exit functions, then the objects still held by its modules. -/
 def finish : M Bool := do
+  pending
   finishWith "threading" "_shutdown"
   runExitFns
   let ok ← flushStd
@@ -137,6 +137,8 @@ def finish : M Bool := do
   if let some (.module d) := (← rdDict sysModules).getStr? "__main__" then
     sweep
     pending
+    -- finalizers of the cycles that nothing reaches any more
+    if ← anyDel.get then discard <| collect
     for priv in [true, false] do
       for (k, _) in (← rdDict d).items do
         if let .str k := k then

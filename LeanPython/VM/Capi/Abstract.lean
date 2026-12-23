@@ -33,14 +33,15 @@ def has (v : Value) (n : Nm) : M Bool := return (← special v n).isSome
   let t ← tyOf o
   incRef t
   return t
-/-- Calls from C to the interpreter in progress; CPython allows `C_RECURSION_LIMIT` of them. -/
-initialize depth : Cell Nat ← mkCell 0
+/-- CPython allows `C_RECURSION_LIMIT` calls from C to the interpreter in progress. -/
 def deeper {α : Type} (act : M α) (doing : String := "calling a Python object") : M α := do
-  let n ← depth.get
+  let n ← callDepth.get
   if n ≥ 10000 then raise "RecursionError" s!"maximum recursion depth exceeded while {doing}"
-  depth.set (n + 1)
+  callDepth.set (n + 1)
   let r ← act.toBaseIO
-  depth.set n
+  -- what the call dropped is finalized before C goes on (greenlet: on the same stack)
+  pending
+  callDepth.set n
   match r with | .ok r => return r | .error e => throw e
 
 @[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (reprObj (← fromC o)) "getting the repr of an object"

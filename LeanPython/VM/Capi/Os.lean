@@ -36,8 +36,8 @@ def optText (p : USize) : M Value := do if p == 0 then return .none else utf8At 
 @[export PyFile_WriteObject] def fileWriteObject (v f : USize) (flags : UInt32) : BaseIO USize := int0 do
   if f == 0 then typeError "writeobject with NULL file"
   let w ← getattr (← fromC f) "write"
-  let x ← if v == 0 then pure (.str "<NULL>") else fromC v
-  discard <| call w #[.str (← if flags &&& 1 != 0 then strV x else reprV x)]
+  let s ← if v == 0 then pure "<NULL>" else do let x ← fromC v; if flags &&& 1 != 0 then strV x else reprV x
+  discard <| call w #[.str s]
 @[export PyFile_WriteString] def fileWriteString (s f : USize) : BaseIO USize := do
   if ← errSet then return 0 - 1
   int0 do

@@ -448,7 +448,8 @@ def fill (c : Value) (t : USize) : M Unit := do
       if d.hasDict && (← peek (t + ty.tp_dictoffset)) == 0 then
         poke (t + ty.tp_dictoffset) (0 - 1)
         addFlags t fManagedDict
-      if (← peek (t + ty.tp_traverse)) == 0 then poke (t + ty.tp_traverse) (← symAddr "PyLean_subtype_traverse")
+      poke (t + ty.tp_traverse) (← symAddr "PyLean_subtype_traverse")
+      poke (t + ty.tp_clear) (← peek (b + ty.tp_clear))
       addFlags t fGc
       poke (t + ty.tp_free) (← symAddr "PyObject_GC_Del")
       poke (t + ty.tp_alloc) (← symAddr "PyType_GenericAlloc")

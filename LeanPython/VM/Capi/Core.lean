@@ -125,6 +125,7 @@ private opaque tablePrim (which op : UInt32) (k v : USize) : BaseIO USize
 /-- Mirror of the value with this key, or 0. -/
 def mirrorGet (key : USize) : BaseIO USize := table 0 0 key 0
 def mirrorSet (key p : USize) : BaseIO Unit := discard <| table 0 1 key p
+initialize blockAt.set fun u => mirrorGet u.raw
 
 -- ============================================================
 -- Blocks
@@ -246,6 +247,10 @@ def nativeOf (v : @& Value) : BaseIO USize := do
 /-- `PyThreadState*` of the running thread. -/
 initialize tstate : Cell USize ← mkCell 0
 initialize started : Cell Bool ← mkCell false
+/-- Set while the items of a long list are given to C. -/
+initialize crowd : Cell Bool ← mkCell false
+/-- Installs the checks of `PYTHONMALLOC=debug`. -/
+initialize debugAlloc : Cell (BaseIO Unit) ← mkCell (pure ())
 
 /-- Shapes of the blocks of mirrors that have something to keep beside their fields. -/
 structure Extra where
@@ -578,6 +583,7 @@ partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
   let oldSize ← peek (n + 40)
   let items ← calloc ((a.usize + 1) * 8)
   let mut i : USize := 0
+  let many ← crowd.modifyGet fun c => (c, c || a.size > 1000)
   for x in a do
     let same := match old[i.toNat]? with | some y => sameObj x y | none => false
     if same && i < oldSize then
@@ -586,6 +592,7 @@ partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
       poke (items + i * 8) q
     else poke (items + i * 8) (← toC x)
     i := i + 1
+  crowd.set many
   poke (p + Off.list.ob_item) items
   poke (p + Off.list.allocated) a.usize
   poke (p + Off.var.ob_size) a.usize
@@ -936,8 +943,16 @@ structure Stack where
   ctx : USize
 instance : Nonempty Stack := ⟨⟨{}, 0⟩⟩
 initialize stacks : Cell (Std.HashMap USize Stack) ← mkCell {}
-initialize pools : Cell (Std.HashMap USize (Array USize × Nat)) ← mkCell {}
+initialize pools : Cell (Std.HashMap USize (Array USize × Nat × Nat)) ← mkCell {}
+/-- Calls from C to the interpreter in progress on this stack. -/
+initialize callDepth : Cell Nat ← mkCell 0
 initialize stackCount : Cell USize ← mkCell 0
+initialize
+  let old ← otherFrames.get
+  otherFrames.set do
+    let mut out ← old
+    for (_, s) in (← stacks.get).toList do if let some f := s.calls.frame then out := out.push (f, s.calls.pos)
+    return out
 /-- Number of the running stack, and the `context` of the thread's state as last seen. -/
 initialize stackNo : Cell USize ← mkCell 0
 initialize ctxP : Cell USize ← mkCell 0
@@ -958,11 +973,13 @@ def stackOf (t : USize) : BaseIO Unit := do
     stackNo.set n
     let p ← pool.get
     let l ← poolLevel.get
-    let (p', l') := (← pools.get)[n]?.getD (#[], 0)
+    let d ← callDepth.get
+    let (p', l', d') := (← pools.get)[n]?.getD (#[], 0, 0)
+    callDepth.set d'
     pool.set p'
     poolLevel.set l'
     pools.modify (·.erase n)
-    if !p.isEmpty || l != 0 then pools.modify (·.insert old (p, l))
+    if !p.isEmpty || l != 0 || d != 0 then pools.modify (·.insert old (p, l, d))
 /-- Another stack than before, or another context. -/
 @[noinline] def stackMoved (t : USize) : M Unit := do
   let n ← peek (t + Off.ts.datastack_top)
@@ -981,35 +998,49 @@ def stackOf (t : USize) : BaseIO Unit := do
       | some s => s.calls
       | none => { depth := s.depth }
     restore { calls with trace := s.trace, prof := s.prof }
+    let deep ← callDepth.get
     stackOf t
+    -- a new one begins where the other one stopped
+    if new.isNone then callDepth.set (max deep (← callDepth.get))
     handledP.set (← handledAt)
   if known != some ctx then
     curCtx.set (← if ctx == 0 then mkInst contextT ({} : Ctx) else fromC ctx)
     ctxSeen.set (← keyOf (← curCtx.get))
   else ctxSeen.set 0
   ctxP.set ctx
-/-- `context` of the thread's state: like CPython, nothing as long as no variable was set. -/
+/-- `context` of the thread's state: like CPython, nothing as long as no variable was set outside of `Context.run`. -/
 @[noinline] def ctxOut (key : USize) : BaseIO Unit := do
   let t ← tstate.get
   if t == 0 then return
   let v ← curCtx.get
   let old ← peek (t + Off.ts.context)
-  let empty ← match ← (do return (← (← ctxData v).get).vars.live == 0 : M Bool).toBaseIO with
+  let nothing ← match ← (do let c ← (← ctxData v).get; return c.vars.live == 0 && !c.entered : M Bool).toBaseIO with
     | .ok b => pure b
     | .error _ => pure true
-  if old != 0 || !empty then
-    let p ← toC v
+  if old != 0 || !nothing then
+    let same ← match nothing, ← (fromC old).toBaseIO with
+      | false, _ => pure true
+      | true, .ok o => pure (o.is v)
+      | true, .error _ => pure false
+    let p ← if same then toC v else pure 0
     poke (t + Off.ts.context) p
     ctxP.set p
     if old != 0 then lateRefs.modify (·.push old)
   ctxSeen.set key
 
-/-- Before Lean runs: what C wrote into lists. -/
-partial def syncIn : M Unit := do
+/-- Notice that C code went to another stack, or to another context. -/
+@[inline] def moved : M Unit := do
   let t ← tstate.get
   if t != 0 then
     if (← peek (t + Off.ts.datastack_top)) != (← stackNo.get) then stackMoved t
     else if (← peek (t + Off.ts.context)) != (← ctxP.get) then stackMoved t
+/-- Frame that runs, for C code: a stack on which nothing ran yet has none. -/
+def frameNow : BaseIO (Option Frame) := do
+  discard <| moved.toBaseIO
+  curFrame.get
+/-- Before Lean runs: what C wrote into lists. -/
+partial def syncIn : M Unit := do
+  moved
   go (← walkIn (← syncHead.get))
   handledIn
 where
@@ -1346,11 +1377,22 @@ def flagVars : List (String × String) :=
    ("Py_InteractiveFlag", "interactive"), ("Py_IsolatedFlag", "isolated"), ("Py_NoSiteFlag", "no_site"), ("Py_NoUserSiteDirectory", "no_user_site"),
    ("Py_OptimizeFlag", "optimize"), ("Py_QuietFlag", "quiet"), ("Py_UTF8Mode", "utf8_mode"), ("Py_VerboseFlag", "verbose")]
 
+/-- Threads of the process, those of Lean's runtime included. -/
+def osThreads : BaseIO Nat := do
+  let .ok s ← (IO.FS.readFile "/proc/self/status").toBaseIO | return 0
+  for l in s.splitOn "\n" do
+    if l.startsWith "Threads:" then return (String.ofList (l.toList.filter Char.isDigit)).toNat?.getD 0
+  return 0
+
 /-- Fill the data symbols, once, before the first extension module is loaded. -/
 def start : M Unit := do
   if ← started.get then return
   if (← sym? "PyLong_Type").isNone then raise "ImportError" "this program does not export the symbols of the C API"
   started.set true
+  -- C code may start threads that are not Python's
+  let own := (← osThreads) - (← threadCount.get)
+  otherThreads.set do return (← threadCount.get) > 0 || (← osThreads) > own
+  if !(← config.get).ignoreEnv then if let some m ← IO.getEnv "PYTHONMALLOC" then if m.endsWith "debug" then (← debugAlloc.get)
   let fixed (p : USize) (v : Value) : BaseIO Unit := do
     poke p immortal
     poke (wordAt p) (← ownV v)

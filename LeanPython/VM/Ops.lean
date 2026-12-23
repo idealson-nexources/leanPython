@@ -792,6 +792,9 @@ partial def bytesLt (a b : ByteArray) : Bool :=
   go 0
 
 partial def idOf (v : Value) : Nat :=
+  let c : USize := match v with | .obj _ _ (.owned g _) => g.block | _ => 0
+  -- what stands for an object of C may be made again
+  if c != 0 then c.toNat else
   match v.handle? with
   -- the attributes of an object share its address
   | some u => u.addr.toNat + (if v matches .dict _ then 8 else 0)

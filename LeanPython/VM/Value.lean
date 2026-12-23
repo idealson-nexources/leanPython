@@ -102,18 +102,21 @@ private opaque guardPrim (k : USize) : BaseIO Guard
 @[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_owner_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
 private opaque ownerPrim (o : U) : BaseIO Guard
 @[noinline] def mkOwner (o : U) : BaseIO Guard := ownerPrim o
-/-- Release the contents of an owner without reporting them; false for a guard of another kind, which stays as it is. -/
-@[extern c inline "({ extern lean_object* lp_owner_free(size_t); uint8_t is_ = lean_to_external(#1)->m_class->m_finalize == (void(*)(void*))lp_owner_free; \
-  if (is_) { lean_object* d_ = (lean_object*)lean_to_external(#1)->m_data; lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); } is_; })"]
-private opaque disarmPrim (g : @& Guard) : BaseIO Bool
+/-- Release the contents of an owner without reporting them. -/
+@[extern c inline "({ lean_object* d_ = (lean_object*)lean_to_external(#1)->m_data; lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); lean_box(0); })"]
+private opaque disarmPrim (g : @& Guard) : BaseIO Unit
 /-- The guard at an address known to be alive. -/
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"]
 private opaque reviveGuardPrim (a : USize) : BaseIO Guard
 @[noinline] def reviveGuard (a : USize) : BaseIO Guard := reviveGuardPrim a
 @[extern c inline "((size_t)#1)"] private opaque guardAddrPrim (g : @& Guard) : USize
 @[noinline] def Guard.addr (g : @& Guard) : USize := guardAddrPrim g
-@[noinline] def disarmed (g : @& Guard) : BaseIO Bool := disarmPrim g
-def disarm (g : @& Guard) : BaseIO Unit := discard <| disarmed g
+@[noinline] def disarm (g : @& Guard) : BaseIO Unit := disarmPrim g
+/-- The other kind of guard is a reference to an object of C (`mkRef`, `Capi/Core.lean`): the address of that object. -/
+@[extern c inline "({ extern lean_object* lp_owner_free(size_t); extern lean_object* lp_guard_dead(size_t); lean_external_object* x_ = lean_to_external(#1); void(*f_)(void*) = x_->m_class->m_finalize; \
+  f_ == (void(*)(void*))lp_owner_free || f_ == (void(*)(void*))lp_guard_dead || !x_->m_data ? 0 : *(size_t*)x_->m_data; })"]
+private opaque blockPrim (g : @& Guard) : USize
+@[noinline] def Guard.block (g : @& Guard) : USize := blockPrim g
 
 /-- Address of a cell, without keeping it alive. -/
 @[extern c inline "((size_t)#1)"] private opaque addrPrim (u : @& U) : USize

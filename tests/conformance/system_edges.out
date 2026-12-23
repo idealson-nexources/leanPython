@@ -1,0 +1,13 @@
+OverflowError Python int too large to convert to C int
+OverflowError Python int too large to convert to C int
+-1 -1 -1
+OverflowError can't convert negative int to unsigned
+OverflowError Python int too large to convert to C unsigned int
+AttributeError 'Loc' object attribute same is read-only
+0 []
+0 ['DeprecationWarning']
+BufferError Existing exports of data: object cannot be re-sized
+BufferError Existing exports of data: object cannot be re-sized
+bytearray(b'ab')
+bytearray(b'ab')
+bytearray(b'abcabc')

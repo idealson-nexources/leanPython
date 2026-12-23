@@ -359,8 +359,7 @@ private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 
 @[export Py_NewInterpreter] def newInterpreter : BaseIO USize := return 0
 @[export PyLean_Py_FatalErrorFunc] def fatalErrorFunc (f msg : USize) : BaseIO Unit := do fatal (← cstr f) (← cstr msg)
 @[export Py_FatalError] def fatalError (msg : USize) : BaseIO Unit := do
-  discard <| (IO.eprint s!"Fatal Python error: {← cstr msg}\n").toBaseIO
-  discard <| Ffi.c? "abort" #[]
+  (← fatalReport.get) (← cstr msg)
 @[export PyLean_VaFatalErrorFormat] def vaFatalErrorFormat (f fmt va : USize) : BaseIO Unit := do fatal (← cstr f) (← cFormat fmt va)
 /-- Texts given to C for ever. -/
 initialize texts : Cell (Std.HashMap String USize) ← mkCell {}

@@ -24,6 +24,8 @@ instance : Nonempty AbcData := ⟨{}⟩
 initialize abcDataT : Value ← mkCls "_abc" "_abc_data"
 initialize abcCounter : Cell Nat ← mkCell 0
 
+/-- Collections of the first generation asked for since the last one of the second, of the second since the last of the third. -/
+initialize gcSince : Cell (Nat × Nat) ← mkCell (0, 0)
 /-- Collections asked for by generation, and cells they freed. -/
 initialize gcAsked : Cell (Array (Nat × Nat)) ← mkCell (Array.replicate 3 (0, 0))
 
@@ -645,6 +647,7 @@ def initSmall : BaseIO Unit := do
           try discard <| call f #[.str "start", ← info 0] catch e => (← unraisableHook.get) e "Exception ignored in: " f
         let n ← collect
         -- every collection is a full one, whatever was asked for
+        gcSince.modify fun (b, c) => if g == 0 then (b + 1, c) else if g == 1 then (0, c + 1) else (0, 0)
         gcAsked.modify fun s => s.set! g.toNat (let (k, m) := s[g.toNat]!; (k + 1, m + n))
         for f in cbs do
           try discard <| call f #[.str "stop", ← info n] catch e => (← unraisableHook.get) e "Exception ignored in: " f
@@ -664,7 +667,9 @@ def initSmall : BaseIO Unit := do
         gcStep.set (if n ≤ 0 then 1000000000 else n.toNat)
         Gc.tick (if n ≤ 0 then 1000000000 else n.toNat).toUSize
         return .none),
-      ← f "get_threshold" "" fun _ => thr.get, ← f "get_count" "" fun _ => return .tuple #[.int 0, .int 0, .int 0],
+      ← f "get_threshold" "" fun _ => thr.get, ← f "get_count" "" fun _ => do
+        let (b, c) ← gcSince.get
+        return .tuple #[.int (← Gc.made).toNat, .int b, .int c],
       ← f "get_stats" "" fun _ => do
         -- those not asked for count as full ones
         let (k, m, _) ← gcStats.get

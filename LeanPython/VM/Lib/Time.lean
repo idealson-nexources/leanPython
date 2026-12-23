@@ -608,7 +608,7 @@ def grAt (p : Int) : M Value := do
 def forkExec (a : Array Value) : M Value := do
   let closeFds ← truthy a[2]!
   let .tuple pass := a[3]!.prim | typeError s!"fork_exec() argument 4 must be tuple, not {← typeName a[3]!}"
-  let keep ← pass.mapM fun v => do match v.prim with | .int n => if n < 0 then valueError "bad value(s) in fds_to_keep" else pure n | _ => valueError "bad value(s) in fds_to_keep"
+  let keep ← pass.mapM fun v => do match v.prim with | .int n => if n < 0 || n > 0x7FFFFFFF then valueError "bad value(s) in fds_to_keep" else pure n | _ => valueError "bad value(s) in fds_to_keep"
   for i in [1:keep.size] do if keep[i - 1]! ≥ keep[i]! then valueError "bad value(s) in fds_to_keep"
   -- `_PySequence_BytesToCharpArray`
   let n ← pyLen a[1]!

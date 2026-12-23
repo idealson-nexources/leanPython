@@ -161,6 +161,17 @@ def enable (o : On) : M Unit := do
     if (← ci "sigaction" #[.i n, .b act, .b old]) != 0 then osErr
     before.modify (·.push (n, old))
 
+/-- `Py_FatalError`: `known` when a thread of Python is at fault. -/
+def fatalError (known : Bool) (msg : String) : BaseIO Unit := do
+  discard <| (do (← IO.getStderr).flush : IO Unit).toBaseIO
+  disable
+  write 2 s!"Fatal Python error: {msg}\nPython runtime state: {if ← finalizing.get then "finalizing" else "initialized"}\n\n"
+  let me := ((← c? "pthread_self" #[]).getD 0).toNat
+  write 2 (← allText (if known then some me else none))
+  write 2 (← extensions)
+  discard <| c? "abort" #[]
+initialize fatalReport.set (fatalError true)
+
 -- ============================================================
 -- Chosen signals
 -- ============================================================
@@ -286,6 +297,10 @@ def init : BaseIO Unit := do
       ← f "_sigsegv" "release_gil=False, /" fun a => do
         for _ in [0:2] do
           if ← optBool a[0]! false then discard <| blocking (c "raise" #[.i 11]) else discard <| c "raise" #[.i 11]
+        return .none,
+      ← f "_fatal_error_c_thread" "" fun _ => do
+        let t ← (IO.asTask (prio := .dedicated) (fatalError false "faulthandler_fatal_error_thread: in new thread" : BaseIO Unit) : BaseIO _)
+        discard <| IO.wait t
         return .none,
       ← f "_sigabrt" "" fun _ => do discard <| c "abort"; return .none,
       ← f "_sigfpe" "" fun _ => do discard <| c "raise" #[.i 8]; return .none,

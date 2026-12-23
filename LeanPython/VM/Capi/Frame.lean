@@ -153,21 +153,24 @@ def fillCode (v : Value) (p : USize) : M Unit := do
   let n32 (o : USize) (n : Nat) : BaseIO Unit := poke32 (p + o) n.toUInt32
   let get (n : String) : M Value := getattr v n
   let len (x : Value) : Nat := match x with | .tuple a => a.size | _ => 0
-  let vars ← get "co_varnames"
-  let cells ← get "co_cellvars"
-  let frees ← get "co_freevars"
   n32 code.co_flags i.flags
   n32 code.co_argcount i.npos
   n32 code.co_posonlyargcount i.nposonly
   n32 code.co_kwonlyargcount i.nkw
   n32 code.co_firstlineno i.line
+  ob code.co_filename (.str i.file)
+  ob code.co_name (.str i.name)
+  ob code.co_qualname (.str i.qual)
+  -- the rest comes from CPython's bytecode, made from the source of the whole module: not for each of the thousands of
+  -- objects of `gc.get_objects()`, where these fields stay empty
+  if ← crowd.get then return
+  let vars ← get "co_varnames"
+  let cells ← get "co_cellvars"
+  let frees ← get "co_freevars"
   n32 code.co_nlocals (len vars)
   n32 code.co_ncellvars (len cells)
   n32 code.co_nfreevars (len frees)
   n32 code.co_nlocalsplus (len vars + len cells + len frees)
-  ob code.co_filename (.str i.file)
-  ob code.co_name (.str i.name)
-  ob code.co_qualname (.str i.qual)
   ob code.co_names (← get "co_names")
 def freeCode (p : USize) : BaseIO Unit := do
   for o in [code.co_filename, code.co_name, code.co_qualname, code.co_names] do decRef? (← peek (p + o))
@@ -268,24 +271,24 @@ initialize addTrace.set fun e name file line => do
 -- ============================================================
 
 @[export PyEval_GetFrame] def evalGetFrame : BaseIO USize := do
-  match ← curFrame.get with
+  match ← frameNow with
   | some f => loan (← frameObj f)
   | none => return 0
 /-- The frame of the thread, a new reference. -/
 @[export PyThreadState_GetFrame] def tstateGetFrame (_ts : USize) : BaseIO USize := do
-  match ← curFrame.get with
+  match ← frameNow with
   | some f => toC (← frameObj f)
   | none => return 0
 @[export PyEval_GetGlobals] def evalGetGlobals : BaseIO USize := do
-  match ← curFrame.get with
+  match ← frameNow with
   | some f => loan (.dict f.globals)
   | none => return 0
 @[export PyEval_GetBuiltins] def evalGetBuiltins : BaseIO USize := do
-  match ← curFrame.get with
+  match ← frameNow with
   | some f => loan (.dict f.builtins)
   | none => loan (.dict builtinsD)
 @[export PyEval_GetLocals] def evalGetLocals : BaseIO USize := api 0 do
-  match ← curFrame.get with
+  match ← frameNow with
   | some f => loan (← localsOf f)
   | none => systemError "frame does not exist"
 @[export PyLean_PyEval_GetBuiltin] def evalGetBuiltin (name : USize) : BaseIO USize := obj do
@@ -334,7 +337,7 @@ def nsOf (p : USize) : M (Option U × Value) := do
 
 @[export PyEval_MergeCompilerFlags] def mergeFlags (cf : USize) : BaseIO USize := do
   let own ← peek32 cf
-  let some f ← curFrame.get | return if own != 0 then 1 else 0
+  let some f ← frameNow | return if own != 0 then 1 else 0
   let fl := f.code.info.flags &&& 0x1FE0000
   poke32 cf (own ||| fl.toUInt32)
   return if own != 0 || fl != 0 then 1 else 0

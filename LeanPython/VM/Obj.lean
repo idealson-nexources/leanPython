@@ -891,6 +891,9 @@ initialize nextKey : Cell USize ← mkCell 1
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
 
+/-- Address of the block that C knows an object by, 0 without one; it has a reference of its own to the object. -/
+initialize blockAt : Cell (U → BaseIO USize) ← mkCell fun _ => pure 0
+
 /-- Guard of an object, created on first use; `any` is for objects that Python code cannot refer to weakly. -/
 def guardKey (v : Value) (any := false) : M USize := do
   let fresh : BaseIO Guard := do mkGuard (← nextKey.modifyGet fun k => (k, k + 1))
@@ -1107,6 +1110,7 @@ partial def collect : BaseIO Nat := do
   let done (n : Nat) : BaseIO Nat := do
     let t ← IO.monoMsNow
     gcStats.modify fun (k, m, _) => (k + 1, m + n, t)
+    Gc.tick (← gcStep.get).toUSize
     collecting.set false
     return n
   let mut refs := #[]
@@ -1149,8 +1153,14 @@ partial def collect : BaseIO Nat := do
     let gone ← stale f
     n := f.garbage - gone.size + f.natives.size
     for (k, w) in gone do weakTab.modify fun t => t.modify k (·.filter (·.raw != w.raw))
+    -- objects of C that the finalizers made unreachable
+    let more := if f.natives.isEmpty then #[] else
+      let known : Std.HashSet USize := natives.foldl (·.insert ·) {}
+      f.natives.filter (!known.contains ·)
+    eachC more (·.hold)
     f.clear do eachC f.natives (·.clear)
     eachC natives (·.release)
+    eachC more (·.release)
     Gc.hold gone
     f.release
   else eachC natives (·.release)
