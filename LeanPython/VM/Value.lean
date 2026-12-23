@@ -933,6 +933,8 @@ structure WeakData where
   /-- Address of the reference object's own cell, and its class. -/
   self : USize := 0
   selfCls : Value := .none
+  /-- Address of its block, if its class is made by C. -/
+  selfNative : USize := 0
   key : USize := 0
   hash : Option UInt64 := none
   /-- A plain `ref` (1) or proxy (2) without callback, shared by all who ask for one. -/

@@ -385,7 +385,7 @@ def weakRefsOf (v : Value) : M (Array Value) := do
   let mut out := #[]
   for r in ← weakList w.key do
     let d ← (r.ref WeakData).get
-    if d.alive then out := out.push (Value.obj d.selfCls (← revive d.self) (.weak r))
+    if d.alive then out := out.push (← weakSelf d r)
   return out
 where
   canWeak (v : Value) : M Bool := do try discard <| weakOf v; return true catch _ => return false

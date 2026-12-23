@@ -557,6 +557,9 @@ def newNative (c prim : Value) : M (Option Value) := do
   | .bytearray r => discard <| addNode p r 2
   | .set r => discard <| addNode p r 1 Off.set.used; poke (p + Off.set.used) (← rdSet r).used.toUSize
   | .fset r => poke (p + Off.set.used) (← rdSet r).used.toUSize
+  | .weak r =>
+    (r.ref WeakData).modify ({ · with selfNative := p })
+    (← moreFill.get) v prim p
   | .opq _ => (← moreFill.get) v prim p
   | _ => pure ()
   return some v

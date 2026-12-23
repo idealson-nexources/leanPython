@@ -90,6 +90,20 @@ class Two(node.Own):
 for c in node.Own, Sub, Two:
     o = c(); o.first = 1; o.__dict__["second"] = 2; r = weakref.ref(o)
     print(c.__name__, o.__dict__ is o.__dict__, o.first, o.second, o.__dict__, r() is o); del o; print(r())
+# a class of C based on `weakref.ref`
+class Low(node.Valued): pass
+start = node.count(); ends = []
+def ended(r): ends.append((type(r).__name__, r.value, r()))
+for c in node.Valued, Low:
+    for make in C, node.Own, Node, set:
+        target = make(); r = c(target, ended); r.value = [c.__name__]; s = c(target); plain = weakref.ref(target)
+        print(r() is target, s() is target, r is s, r == s == plain, repr(r)[:12], r.__callback__ is ended, s.__callback__, s.value, isinstance(r, weakref.ref))
+        print(weakref.getweakrefcount(target), [type(x).__name__ for x in weakref.getweakrefs(target)], r in weakref.getweakrefs(target))
+        if type(target) is not set: print(hash(r) == hash(target), {r: 3}[plain])
+        del target; print(r(), s(), len(ends), ends[-1][:2]); print(r == s, r == r)
+o = C(); r, check, target = node.valued(o, ended, 7); print(r(), check, target is o, r.value) if r() is not o else print("same", check, target is o, r.value)
+kept = weakref.WeakKeyDictionary(); kept[o] = r; gc.collect(); print(len(kept), kept[o] is r); del o, target; print(len(kept), ends[-1])
+r.value = r; r = s = None; gc.collect(); ends.clear(); plain = None; gc.collect(); print(node.count() - start)
 # the fields of a new object are empty, whatever gives the memory
 import os, subprocess, sys
 for how in "malloc", "debug", "malloc_debug":

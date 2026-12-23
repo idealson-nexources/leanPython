@@ -1031,6 +1031,11 @@ def weakGet (w : WeakData) : BaseIO (Option Value) := do
     if k < 20 then return some (.gen (k - 10) u)
     return some (.bi (match w.cls with | .str n => n | _ => "") (k - 20) u)
 
+/-- The reference object itself, `d` being what `r` holds. -/
+def weakSelf (d : WeakData) (r : U) : BaseIO Value := do
+  if d.selfNative != 0 then if let some v ← (← weakTarget.get) d.selfNative then return v
+  return .obj d.selfCls (← revive d.self) (.weak r)
+
 /-- `sys.set_asyncgen_hooks`: first iteration and finalizer. -/
 initialize agenHooks : Cell (Value × Value) ← mkCell (.none, .none)
 /-- Report an exception that cannot be propagated (`sys.unraisablehook`). -/
@@ -1304,7 +1309,7 @@ partial def runPending : BaseIO Unit := do
       for w in ws do
         let wd ← (w.ref WeakData).get
         (w.ref WeakData).set { wd with alive := false, cls := .none, prim := .unbound, callback := .none }
-        if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, Value.obj wd.selfCls (← revive wd.self) (.weak w))
+        if !(wd.callback matches .none) then cbs := cbs.push (wd.callback, ← weakSelf wd w)
   -- a class of `lateClasses` frees what the other finalizers may still use
   let mut objs := objs
   if objs.size > 1 then
@@ -1444,10 +1449,12 @@ def mkWeak (cls v callback : Value) (basic : Nat := 0) : M Value := do
   if basic != 0 && w.alive then
     for r in ← weakList w.key do
       let d ← (r.ref WeakData).get
-      if d.basic == basic then return .obj cls (← revive d.self) (.weak r)
+      if d.basic == basic then return ← weakSelf d r
   let attrs ← newAttrs
   let r ← mkU { w with callback := if w.alive then callback else .none, self := attrs.raw, selfCls := cls, basic }
   if w.alive then weakTab.modify fun t => t.insert w.key ((t[w.key]?.getD #[]).push r)
+  -- an instance of a class of C stands in a block
+  if !isCls cls weakT then if let some v ← (← nativeNew.get) cls (.weak r) then return v
   return .obj cls attrs (.weak r)
 
 /-- A reference for the interpreter's own use, that Python code does not see; read it with `weakGet`. -/

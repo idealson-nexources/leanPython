@@ -71,6 +71,33 @@ static PyTypeObject OwnType = {
     .tp_traverse = (traverseproc)own_traverse, .tp_clear = (inquiry)own_clear, .tp_getset = own_getset,
     .tp_dictoffset = offsetof(Own, dict), .tp_weaklistoffset = offsetof(Own, weak),
 };
+/* a weak reference with a value, made as Cython does (gevent) */
+typedef struct { PyWeakReference ref; PyObject *value; } Valued;
+static PyTypeObject ValuedType;
+static PyObject *valued_new(PyTypeObject *t, PyObject *a, PyObject *k) {
+    Valued *v = (Valued *)_PyWeakref_RefType.tp_new(t, a, k);
+    if (v) { v->value = Py_NewRef(Py_None); alive++; }
+    return (PyObject *)v;
+}
+static int valued_traverse(Valued *v, visitproc visit, void *arg) { Py_VISIT(v->value); return _PyWeakref_RefType.tp_traverse((PyObject *)v, visit, arg); }
+static int valued_clear(Valued *v) { Py_CLEAR(v->value); return _PyWeakref_RefType.tp_clear((PyObject *)v); }
+static void valued_dealloc(Valued *v) {
+    PyObject_GC_UnTrack(v); Py_CLEAR(v->value); alive--; PyObject_GC_Track(v);
+    _PyWeakref_RefType.tp_dealloc((PyObject *)v);
+}
+static PyMemberDef valued_members[] = {{"value", T_OBJECT, offsetof(Valued, value)}, {0}};
+static PyTypeObject ValuedType = {
+    PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "node.Valued", .tp_basicsize = sizeof(Valued), .tp_base = NULL,
+    .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_HAVE_GC, .tp_new = valued_new, .tp_dealloc = (destructor)valued_dealloc,
+    .tp_traverse = (traverseproc)valued_traverse, .tp_clear = (inquiry)valued_clear, .tp_members = valued_members,
+};
+/* a new one from C, and what it leads to */
+static PyObject *valued(PyObject *m, PyObject *const *a, Py_ssize_t n) {
+    PyObject *v = PyObject_CallFunctionObjArgs((PyObject *)&ValuedType, a[0], a[1], NULL);
+    if (!v) return NULL;
+    Py_XSETREF(((Valued *)v)->value, Py_NewRef(a[2]));
+    return Py_BuildValue("NiN", v, PyWeakref_CheckRef(v) && !PyWeakref_CheckProxy(v), Py_NewRef(PyWeakref_GetObject(v)));
+}
 /* are the fields of what `tp_alloc` returns empty? */
 static PyObject *empty(PyObject *m, PyObject *ignored) {
     int ok = 1;
@@ -138,10 +165,10 @@ static PyObject *null_capsule(PyObject *m, PyObject *a) { return PyBool_FromLong
 static PyObject *count(PyObject *m, PyObject *a) { return PyLong_FromLong(alive); }
 
 static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"function", function, METH_O}, {"dirty", dirty, METH_O}, {"store", store, METH_O}, {"stored", stored, METH_O},
-    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {NULL}};
+    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {"valued", (PyCFunction)(void *)valued, METH_FASTCALL}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "node", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_node(void) {
-    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0 || PyType_Ready(&OwnType) < 0) return NULL;
+    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0 || PyType_Ready(&OwnType) < 0 || (ValuedType.tp_base = &_PyWeakref_RefType, PyType_Ready(&ValuedType) < 0)) return NULL;
     PyObject *m = PyModule_Create(&def);
     if (m) PyModule_AddObjectRef(m, "Node", (PyObject *)&NodeType);
     if (m) PyModule_AddObjectRef(m, "Held", (PyObject *)&HeldType);
@@ -149,6 +176,7 @@ PyMODINIT_FUNC PyInit_node(void) {
     if (m) PyModule_AddObjectRef(m, "Flat", (PyObject *)&FlatType);
     if (m) PyModule_AddObjectRef(m, "Busy", (PyObject *)&BusyType);
     if (m) PyModule_AddObjectRef(m, "Own", (PyObject *)&OwnType);
+    if (m) PyModule_AddObjectRef(m, "Valued", (PyObject *)&ValuedType);
     if (m) PyModule_AddObject(m, "Managed", PyType_FromSpec(&managed_spec));
     return m;
 }

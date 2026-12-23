@@ -604,7 +604,7 @@ where
     let some g := (← rdDict d).guard | return .none
     let some w := (← LeanPython.VM.weakList g.key)[0]? | return .none
     let wd ← (w.ref WeakData).get
-    return .obj wd.selfCls (← revive wd.self) (.weak w)
+    weakSelf wd w
 
 -- ============================================================
 -- Functions and descriptors
