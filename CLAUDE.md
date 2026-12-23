@@ -10,6 +10,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `./test_conformance.sh [name ...]` — compare `tests/conformance/*.py` with output recorded from CPython 3.12
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
 - `tests/packages.sh [name ...]` — pip, setuptools, build backends and native packages, from PyPI
+- `tests/packages/pip.sh [package ...]` — only a new venv, `pip install` of the ten native packages from PyPI (wheels) and a program for each; `EXE=` chooses the interpreter
 - `./test_leanspec.sh`, `./test_leanspec_imports.sh` — run and import real leanSpec files
 - `tools/libpython.py`, then `tests/embed.sh CONFIG [static]` — build and check `libpython3.12` (programs in C that embed the interpreter)
 - leanSpec's own tests: from `references/leanSpec`,
