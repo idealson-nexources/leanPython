@@ -99,7 +99,7 @@ private def optName (p : USize) : BaseIO Value := if p == 0 then pure .none else
 @[export PyImport_GetImporter] def importImporter (path : USize) : BaseIO USize := obj do
   callMeth (← importModule "pkgutil") "get_importer" #[← fromC path]
 @[export PyImport_GetMagicNumber] def importMagic : BaseIO USize := return 0x0A0D0DCB
-initialize magicTag : USize ← cdup "leanpython-312-2"
+initialize magicTag : USize ← cdup "leanpython-312-3"
 @[export PyImport_GetMagicTag] def importMagicTag : BaseIO USize := return magicTag
 /-- Module of the table that `PyImport_FrozenModules` points to: its code, and is it a package? -/
 def frozenOf (name : String) : BaseIO (Option (ByteArray × Bool)) := do

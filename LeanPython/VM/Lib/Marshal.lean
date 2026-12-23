@@ -510,6 +510,13 @@ def dumpAll (v : Value) : M ByteArray := do
     Tree.putShared o.src o.optimize "marshal" dumpVersion (putNat p 8 false .empty ++ b.extract 0 p ++ b.extract (p + file.size) b.size)
   return b
 
+def word64 (n : UInt64) : ByteArray := Ffi.leBytes n.toNat 8
+/-- What we write at the end of a `.pyc` file: this, a hash of the data, a hash of the source (0 if the code is not that of a plain source file). -/
+def pycMark : ByteArray := "LeanPy".toUTF8
+def pycSource (src : String) (optimize : Nat) : UInt64 := mixHash (mixHash (hash src) (hash src.utf8ByteSize)) (hash optimize)
+/-- What tells the tree that goes with a `.pyc` file: its first 16 bytes and a hash of all. -/
+def pycKey (data : ByteArray) : ByteArray := data.extract 0 16 ++ word64 (hash data)
+
 def initMarshal : BaseIO Unit := do
   defMod "marshal" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "marshal" n sig g
@@ -551,30 +558,40 @@ def initMarshal : BaseIO Unit := do
       ← f "code" "name, path, optimize, /" fun a => do
         let some s := (← embedded.get)[str a[0]!]? | return .none
         return (← libCode s (str a[1]!) (← index a[2]!).toNat).self,
-      -- compiled code as `Tree.lean` keeps it, for the `.pyc` file that begins with the bytes `head`
-      ← f "keep" "code, head, /" fun a => do
-        let some h ← bytesOf? a[1]! | return .none
+      -- compiled code as `Tree.lean` keeps it, for the `.pyc` file with these contents
+      ← f "keep" "code, data, /" fun a => do
+        let some d ← bytesOf? a[1]! | return .none
         if isCode a[0]! then if ← writesPyc then
           let c ← codeOf a[0]!
-          if let some o := c.info.origin then if !(← Tree.isShared o.src o.optimize) then Tree.keep c h
+          if let some o := c.info.origin then if !(← Tree.isShared o.src o.optimize) then Tree.keep c (pycKey d)
         return .none,
-      ← f "find" "path, head, /" fun a => do
-        let some h ← bytesOf? a[1]! | return .none
+      -- what we write after the data of a `.pyc` file, where `marshal` does not look: it tells whether these are still what we wrote, and of what source
+      ← f "mark" "code, data, /" fun a => do
+        let some d ← bytesOf? a[1]! | typeError "a bytes-like object is required"
+        let origin ← if isCode a[0]! then pure (← codeOf a[0]!).info.origin else pure none
+        let src : UInt64 := match origin with
+          | some o => if o.mode == 0 && !o.topAwait && !o.annotations && !o.barry && o.tree.isNone then pycSource o.src o.optimize else 0
+          | none => 0
+        return .bytes (pycMark ++ word64 (hash d) ++ word64 src),
+      ← f "find" "path, data, /" fun a => do
+        let some b ← bytesOf? a[1]! | return .none
+        if b.size < 38 then return .none
+        let d := b.extract 0 (b.size - 22)
+        if b.extract d.size (d.size + 14) != pycMark ++ word64 (hash d) then return .none
         let file := str a[0]!
         let level ← optLevel.get
-        -- one that is not checked may differ from its source
-        if h.size == 16 && h.extract 4 8 == ⟨#[0, 0, 0, 0]⟩ then
-          if let .ok b ← (IO.FS.readBinFile (System.FilePath.mk file)).toBaseIO then
-            let src ← (← decodeHook.get) b file false
+        if let some c ← Tree.find file level (pycKey d) then return c.self
+        if let .ok t ← (IO.FS.readBinFile (System.FilePath.mk file)).toBaseIO then
+          let src ← (← decodeHook.get) t file false
+          -- the source may have changed since, unseen: in the same second, or because nobody checks it
+          if b.extract (d.size + 14) b.size == word64 (pycSource src level) then
             if let some c ← Tree.shared src file level then return c.self
-            if let some c ← Tree.find file level h then return c.self
             -- compile it once more to have the tree next time
             if ← writesPyc then if let some dir ← Tree.getCacheDir then if ← Tree.canStore dir then
               let c ← sharedCode src file level
-              if !(← Tree.isShared src level) then Tree.keep c h
+              if !(← Tree.isShared src level) then Tree.keep c (pycKey d)
               return c.self
-        let some c ← Tree.find file level h | return .none
-        return c.self,
+        return .none,
       -- for tests: a code object written and read again, `None` if it cannot be written; whether that changes nothing
       ← f "round" "code, /" fun a => do
         let c ← codeOf a[0]!

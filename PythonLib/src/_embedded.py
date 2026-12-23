@@ -142,36 +142,34 @@ def _keep_trees(ext):
     hash_pyc = ext._code_to_hash_pyc
     compile_bytecode = ext._compile_bytecode
     write_atomic = ext._write_atomic
-    made = None
-
-    def end(size):
-        return b"LeanPy" + size.to_bytes(8, "little")
+    made = mark = None
 
     def _write_atomic(path, data, *mode):
-        # `marshal` does not look at what follows its data: this end tells our files from those that somebody made or changed
+        # `marshal` does not look at what follows its data: the mark tells our files from those that somebody made or changed
         if data is made:
-            data += end(len(data))
+            data += mark
         write_atomic(path, data, *mode)
 
     def _code_to_timestamp_pyc(code, mtime=0, source_size=0):
-        nonlocal made
+        nonlocal made, mark
         made = data = timestamp_pyc(code, mtime, source_size)
+        mark = _embed.mark(code, data)
         # for `py_compile`, `_embed.find` does it at the first import: many installed modules are never used
         if sys._getframe(1).f_code.co_name == "get_code":
-            _embed.keep(code, data[:16])
+            _embed.keep(code, data)
         return data
 
     def _code_to_hash_pyc(code, source_hash, checked=True):
-        nonlocal made
+        nonlocal made, mark
         made = data = hash_pyc(code, source_hash, checked)
-        _embed.keep(code, data[:16])
+        mark = _embed.mark(code, data)
+        _embed.keep(code, data)
         return data
 
     def _compile_bytecode(data, name=None, bytecode_path=None, source_path=None):
         # `importlib` has checked the file, and gives a view of what follows its first 16 bytes
-        if type(data) is memoryview and type(data.obj) is bytes and type(source_path) is str and len(data) + 16 == len(data.obj) \
-                and data.obj[-14:] == end(len(data.obj) - 14):
-            code = _embed.find(source_path, data.obj[:16])
+        if type(data) is memoryview and type(data.obj) is bytes and type(source_path) is str and len(data) + 16 == len(data.obj):
+            code = _embed.find(source_path, data.obj)
             if code is not None:
                 ext._bootstrap._verbose_message("code object from {!r}", bytecode_path)
                 return code
