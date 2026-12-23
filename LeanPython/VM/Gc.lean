@@ -267,15 +267,24 @@ initialize work : Cell Nat ← mkCell 0
 /-- What leads nowhere (strings, big numbers, arrays of plain numbers) or is not to be marked. -/
 @[inline] private def isLeaf (h : USize) : Bool := h >>> 56 - 248 ≤ 2 || h >>> 32 == strHead
 
+/-- Take the marks off the objects in `log`, from the `i`th on. -/
+private partial def cleanLog (log i : USize) : BaseIO Unit := do
+  if i < (← rd log) then
+    let o ← rd (log + 8 + 8 * i)
+    wr o ((← rd o) &&& ~~~metBit)
+    cleanLog log (i + 1)
+
 /-- Go through what the contents of the cell `c` refer to without passing by another cell, and call `f` on each cell met with the object that
-refers to it. `log` is room for `total` objects. -/
-@[specialize] private partial def around (own c log total : USize) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
+refers to it. `log` is room for `total` objects. With `once`, what is in `log` already, from other cells, is not gone through again, and the marks
+stay until `cleanLog`: many functions lead to the same code, and going through it for each of them takes a time in the square of their number. -/
+@[specialize] private partial def around (own c log total : USize) (once : Bool) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
   let v ← rd (c + 8)
   if v == 0 || v &&& 1 == 1 then return
-  wr log 0
+  if !once then wr log 0
+  let first ← rd log
   step c v
-  go 0
-  clean 0
+  go first
+  if !once then cleanLog log 0
 where
   step (o c : USize) : BaseIO Unit := do
     let h ← rd c
@@ -297,11 +306,6 @@ where
       let o ← rd (log + 8 + 8 * i)
       kids own o 0 (fun _ _ => pure 0) (fun _ => pure ()) fun c _ => step o c
       go (i + 1)
-  clean (i : USize) : BaseIO Unit := do
-    if i < (← rd log) then
-      let o ← rd (log + 8 + 8 * i)
-      wr o ((← rd o) &&& ~~~metBit)
-      clean (i + 1)
 
 /-- Take the marks of all anchored cells off, and forget them. -/
 private def dropAnchors (cells : USize) : BaseIO Unit := do
@@ -338,7 +342,7 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
     let h ← rd c
     if h &&& writtenBit != 0 then
       let to ← mkCell ({} : Std.HashSet USize)
-      around own c log total fun _ q => do
+      around own c log total false fun _ q => do
         -- one that has no anchor took the place of one that had
         if (← rd q) &&& anchorBits != 0 then to.modify (·.insert q)
       written := written.insert c (← to.get)
@@ -405,6 +409,7 @@ written by `Cell.set`; and so what only they lead to. An array is one of these u
   if log == 0 || t == 0 then
     freePrim cells; freePrim log; freePrim t
     return
+  wr log 0
   let listHead ← headLike (.list root)
   let cellHead ← headLike (.cell root)
   let r := root.raw
@@ -413,7 +418,7 @@ written by `Cell.set`; and so what only they lead to. An array is one of these u
   let count ← mkCell (1 : USize)
   let rec go (i : USize) : BaseIO Unit := do
     if i < (← count.get) then
-      around own (← rd (t + 16 * i)) log total fun o c => do
+      around own (← rd (t + 16 * i)) log total true fun o c => do
         let h ← rd c
         if h &&& (anchorBits ||| 0x80000000) != 0 then return
         let v ← rd (c + 8)
@@ -429,6 +434,7 @@ written by `Cell.set`; and so what only they lead to. An array is one of these u
             count.set (n + 1)
       go (i + 1)
   go 0
+  cleanLog log 0
   let n ← count.get
   table.set (t, n)
   base.set (room.toNat - n.toNat)
