@@ -1,0 +1,25 @@
+False (0, 0) None
+the tracemalloc module must be tracing memory allocations to take a snapshot
+the number of frames must be in range [1; 65535]
+the number of frames must be in range [1; 65535]
+the number of frames must be in range [1; 65535]
+True 3
+constant None
+pair [[28, 24, 22], [28, 25, 22]]
+a [29] None [31, 22]
+joined [32]
+rows {(33,)}
+old None None
+22 [1033, 1034] [1441]
+[]
+None True
+True True True
+True True
+True
+4000000 True True
+True True
+[(22, 10, 30330)]
+return bytes(n)
+False (0, 0) None []
+True True b'JJJJJJJJJJCCC' bytearray(b'DDDD') b'HHH'
+True True

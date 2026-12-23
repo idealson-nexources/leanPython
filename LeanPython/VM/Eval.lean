@@ -363,7 +363,7 @@ def callSuper (fr : Frame) (args : Array Value) : M Value := do
   mon fr Mon.cReturn #[superT, Mon.missingV]
   return r
 /-- A call written in the program; profilers are told of those of native functions. -/
-def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := false) : M Value := do
+def callLoud (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := false) : M Value := do
   if !(← tracing.get) then return ← callKw f a k
   let p ← curPos.get
   traceIn fr p
@@ -392,6 +392,17 @@ where callProf (f : Value) (p : Nat) : M Value := do
   traceNative fr "c_return" f
   keepArgs a
   return r
+
+/-- Call a function where something wants to know of it: `sys.settrace` and the like, `tracemalloc`. -/
+def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := false) : M Value := do
+  if !(← memOn.get) then return ← callLoud fr f a k meth
+  for v in a do memSee v
+  for (_, v) in k do memSee v
+  let p ← curPos.get
+  let v ← callLoud fr f a k meth
+  setPos p
+  memSee v
+  return v
 
 def traceExc (fr : Frame) (e : Value) : M Unit := do
   mon fr Mon.raise_ #[e]
@@ -1069,6 +1080,12 @@ initialize attendHook : Cell (M Unit) ← mkCell (pure ())
 @[extern c inline "(uint8_t)lean_unbox(*(lean_object* volatile*)((char*)(#1) + 8))"]
 opaque attnPrim (r : @& U) : BaseIO UInt8
 @[inline] def attending : BaseIO Bool := do return (← attnPrim attention.ref) != 0
+/-- A statement changed a variable. -/
+@[noinline] def seenLoc (fr : @& Frame) (i : Nat) : M Unit := do memSee (← rawLoc fr i)
+/-- Within a statement that got the value `v`. -/
+def attendOf (v : Value) : M Unit := do
+  memSee v
+  (← attendHook.get)
 
 /-- Issued before the next statement when `attention` is set. -/
 def attend (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool := false) : M Unit := do
@@ -1985,7 +2002,7 @@ partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Ar
     if ← attending then
       -- there may be no statement for a long time
       runPending
-      (← attendHook.get)
+      attendOf v
       setPos p
     assign fr t v
     if ← conds 0 then
@@ -2223,7 +2240,7 @@ partial def forLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (it :
     if ← tracing.get then stopped fr it; monTo fr Mon.branch p
     return .next
   | v =>
-    if ← attending then monTo fr Mon.branch p
+    if ← attending then memSee v; monTo fr Mon.branch p
     assign fr t v
     match ← execFrom fr body 0 with
     | .next | .cont =>
@@ -2240,7 +2257,7 @@ partial def listLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (l :
     if ← attending then monTo fr Mon.branch p
     return .next
   | some v =>
-    if ← attending then monTo fr Mon.branch p
+    if ← attending then memSee v; monTo fr Mon.branch p
     assign fr t v
     match ← execFrom fr body 0 with
     | .next | .cont =>
@@ -2316,7 +2333,7 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
       assignAll fr ts xs 0
       return .next
     let v ← evalRare fr (.tuple es)
-    if ← attending then (← attendHook.get)
+    if ← attending then attendOf v
     assign fr (.seq p ts none) v
     return .next
   | .assign #[.loc i] (.bin p op a b) => do
@@ -2332,12 +2349,12 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
     | _, _, _ => do
       setPos p
       let v ← binop op x y
-      if ← attending then (← attendHook.get)
+      if ← attending then attendOf v
       setLoc fr i v
     return .next
   | .assign ts e => do
     let v ← quick evalB fr e
-    if ← attending then (← attendHook.get)
+    if ← attending then attendOf v
     if h : ts.size = 1 then
       match ts[0] with
       | .loc i => setLoc fr i v
@@ -2346,7 +2363,7 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
     return .next
   | .ret e =>
     let v ← quick evalB fr e
-    if ← attending then (← attendHook.get)
+    if ← attending then attendOf v
     return .ret v
   | .ite c a b => do
     if ← attending then iteTraced fr c a b else
@@ -2363,7 +2380,11 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
       -- drop the slot's reference first, so appending can happen in place
       setLoc fr i .none
       setLoc fr i (.str (a ++ b))
-    | _, _, _ => setPos p; setLoc fr i (← augment op x y)
+      if ← attending then seenLoc fr i
+    | _, _, _ =>
+      setPos p
+      setLoc fr i (← augment op x y)
+      if ← attending then seenLoc fr i
     return .next
   | .loop c body orelse => do whileLoop fr (← curPos.get) c body orelse
   | .for_ p t it body orelse => do

@@ -1,4 +1,4 @@
-/- Small modules: `_queue`, `_locale`, `_symtable`, `_uuid`, `_tracemalloc`. -/
+/- Small modules: `_queue`, `_locale`, `_symtable`, `_uuid`. -/
 import LeanPython.VM.Builtins
 import LeanPython.VM.Lib.Thread
 set_option autoImplicit false
@@ -204,23 +204,11 @@ initialize do
       return objs[0]!]
 
 -- ============================================================
--- _uuid, _tracemalloc
+-- _uuid
 -- ============================================================
 
 initialize do
-  let no (m n sig : String) : BaseIO (String × Value) := fnS m n sig fun _ => raise "NotImplementedError" s!"{m.replace "_tr" "tr"}.{n}() is not supported"
   defMod "_uuid" do return [("has_uuid_generate_time_safe", .int 0), ("generate_time_safe", .none)]
-  defMod "_tracemalloc" do return [
-    ← fnS "_tracemalloc" "is_tracing" "" fun _ => return .bool false,
-    ← fnS "_tracemalloc" "clear_traces" "" fun _ => return .none,
-    ← fnS "_tracemalloc" "stop" "" fun _ => return .none,
-    ← fnS "_tracemalloc" "reset_peak" "" fun _ => return .none,
-    ← no "_tracemalloc" "start" "nframe=1, /",
-    ← fnS "_tracemalloc" "get_traceback_limit" "" fun _ => return .int 1,
-    ← fnS "_tracemalloc" "get_tracemalloc_memory" "" fun _ => return .int 0,
-    ← fnS "_tracemalloc" "get_traced_memory" "" fun _ => return .tuple #[.int 0, .int 0],
-    ← fnS "_tracemalloc" "_get_traces" "" fun _ => do mkList #[],
-    ← fnS "_tracemalloc" "_get_object_traceback" "obj, /" fun _ => return .none]
 
 -- methods that CPython repeats in the classes themselves
 initialize do

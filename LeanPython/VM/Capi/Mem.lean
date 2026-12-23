@@ -78,10 +78,6 @@ private def dup (d s : USize) : BaseIO USize := do
   poke (out + 8) (← symAddr "PyLean_arena_alloc")
   poke (out + 16) (← symAddr "PyLean_arena_free")
 
--- `tracemalloc.h`: nothing is traced
-@[export PyTraceMalloc_Track] def traceTrack (_domain : UInt32) (_p _n : USize) : BaseIO UInt32 := return (0 - 2)
-@[export PyTraceMalloc_Untrack] def traceUntrack (_domain : UInt32) (_p : USize) : BaseIO UInt32 := return (0 - 2)
-@[export PyLean_PyTraceMalloc_GetTraceback] def traceGet (_domain : UInt32) (_p : USize) : BaseIO USize := obj do return .none
 /-- Does the memory of an object look freed? -/
 @[export PyLean_PyObject_IsFreed] def isFreed (p : USize) : BaseIO UInt32 := do
   let gone (v : USize) : Bool := v == 0 || [0xCDCDCDCDCDCDCDCD, 0xDDDDDDDDDDDDDDDD, 0xFDFDFDFDFDFDFDFD].contains v

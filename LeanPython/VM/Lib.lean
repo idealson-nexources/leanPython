@@ -25,6 +25,7 @@ import LeanPython.VM.Lib.Readline
 import LeanPython.VM.Lib.Csv
 import LeanPython.VM.Lib.Asyncio
 import LeanPython.VM.Lib.Misc
+import LeanPython.VM.Lib.Tracemalloc
 import LeanPython.VM.Lib.Fault
 import LeanPython.VM.Lib.Zlib
 import LeanPython.VM.Lib.Tokenize
@@ -50,6 +51,7 @@ import LeanPython.VM.Capi.Import
 import LeanPython.VM.Capi.Priv
 import LeanPython.VM.Capi.Time
 import LeanPython.VM.Capi.Mem
+import LeanPython.VM.Capi.Tracemalloc
 import LeanPython.VM.Capi.State
 import LeanPython.VM.Capi.Capsule
 import LeanPython.VM.Capi.Weak

@@ -188,7 +188,7 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   if let some (v, n) := frames then if !v.isEmpty then
     let some k := v.toNat? | return .error s!"config_init_tracemalloc: {n}: invalid number of frames\nPython runtime state: preinitialized"
     if k > 65535 then return .error s!"config_init_tracemalloc: {n}: invalid number of frames\nPython runtime state: preinitialized"
-    if k > 0 then IO.eprintln "Warning: tracemalloc is not supported: memory allocations are not traced"
+    cf := { cf with tracemalloc := k }
   let _ := exe
   return .ok { cf with warnopts := w }
 

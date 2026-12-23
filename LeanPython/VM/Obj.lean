@@ -996,6 +996,10 @@ initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 
 /-- A trace function is installed and not running. -/
 initialize tracing : Cell Bool ← mkCell false
+/-- `tracemalloc` is on, and what it does with the values that the evaluator gets; `attention` is set meanwhile. -/
+initialize memOn : Cell Bool ← mkCell false
+initialize memSeen : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure ()
+@[inline] def memSee (v : Value) : BaseIO Unit := do if ← memOn.get then (← memSeen.get) v
 /-- What a trace function is being told, `""` outside of one. -/
 initialize traceEvent : Cell String ← mkCell ""
 /-- The frame a trace function is being told of. -/
@@ -1125,7 +1129,7 @@ partial def runPending : BaseIO Unit := do
     (← releaseRefs.get) refs
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
-  attention.set ((← tracing.get) || (← owed.get))
+  attention.set ((← tracing.get) || (← memOn.get) || (← owed.get))
   if ← signalled then attention.set true
   if objs.isEmpty && keys.isEmpty then return
   let savedPos ← curPos.get

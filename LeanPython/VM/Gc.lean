@@ -82,6 +82,25 @@ A free block begins with the address of another one, never with what a cell begi
 @[extern c inline "({ extern uint8_t lp_gc_block(size_t, size_t, size_t, size_t, size_t); mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_gc_block, (void*)#1); })"]
 private opaque visitPrim (arg : USize) : BaseIO Bool
 
+/-- For `tracemalloc`: called for each area; the objects that hold a text, bytes, an array or a cell get its mark (`Tracemalloc.markPrim`). -/
+@[export lp_gc_old] private partial def oldBlock (_heap area block size _arg : USize) : BaseIO Bool := do
+  if block == 0 && size != 0 then
+    let start ← rd (area + 0)
+    let stop := start + (← rd (area + 16))
+    let rec scan (b : USize) : BaseIO Unit := do
+      if b < stop then
+        let h ← rd b
+        let tag := h >>> 56
+        if (tag == 253 || tag == 249 || tag == 248 || tag == 246) && h &&& 0xFFFFFFFF != 0 then
+          wr b (h ||| if tag == 248 then 0x200000000000 else 0x20000000000000)
+        scan (b + size)
+    scan start
+  return true
+@[extern c inline "({ extern uint8_t lp_gc_old(size_t, size_t, size_t, size_t, size_t); mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_gc_old, (void*)#1); })"]
+private opaque visitOldPrim (arg : USize) : BaseIO Bool
+/-- Mark all the objects there are as older than what follows. -/
+@[noinline] def markOld : BaseIO Unit := discard <| visitOldPrim 0
+
 /-- Outcome of a search. The arrays are raw, to be given back with `release`. -/
 structure Found where
   /-- The garbage cells, and room for as many contents. -/

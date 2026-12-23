@@ -277,7 +277,7 @@ private def configRead (p : USize) : IO ((Config × Program) ⊕ UInt32) := do
     noSite := !(← on "site_import" true), bytesWarning := (← pos "bytes_warning"), warnEncoding := (← on "warn_default_encoding"), inspect := (← on "inspect")
     interactive := (← on "interactive"), optimize := (← pos "optimization_level"), debug := (← pos "parser_debug"), dontWrite := !(← on "write_bytecode" true)
     verbose := (← pos "verbose"), quiet := (← on "quiet"), noUserSite := isolated || !(← on "user_site_directory" true), unbuffered := !(← on "buffered_stdio" true)
-    safePath := isolated || (← on "safe_path"), intMax := (← pos "int_max_str_digits" 4300), skipFirst := (← on "skip_source_first_line")
+    safePath := isolated || (← on "safe_path"), tracemalloc := (← pos "tracemalloc"), intMax := (← pos "int_max_str_digits" 4300), skipFirst := (← on "skip_source_first_line")
     pycachePrefix := (← str p "pycache_prefix"), home := (← str p "home").orElse (fun _ => e.home), programName := (← str p "program_name").orElse (fun _ => e.programName)
     exe := (← str p "executable").orElse (fun _ => e.exe), pythonPath := (← str p "pythonpath_env") }
   if ← on "faulthandler" then cf := { cf with xopts := cf.xopts.push ("faulthandler", none) }
@@ -308,7 +308,7 @@ private def configWrite (p : USize) (cf : Config) (prog : Program) : IO Unit := 
     ("warn_default_encoding", b cf.warnEncoding), ("inspect", b cf.inspect), ("interactive", b cf.interactive), ("optimization_level", cf.optimize), ("parser_debug", cf.debug),
     ("write_bytecode", b !cf.dontWrite), ("verbose", cf.verbose), ("quiet", b cf.quiet), ("user_site_directory", b !cf.noUserSite), ("buffered_stdio", b !cf.unbuffered),
     ("safe_path", b cf.safePath), ("int_max_str_digits", cf.intMax), ("skip_source_first_line", b cf.skipFirst),
-    ("faulthandler", b (cf.xopts.any (·.1 == "faulthandler"))), ("tracemalloc", 0), ("perf_profiling", 0), ("use_hash_seed", 0)]
+    ("faulthandler", b (cf.xopts.any (·.1 == "faulthandler"))), ("tracemalloc", (cf.tracemalloc : Int)), ("perf_profiling", 0), ("use_hash_seed", 0)]
   if (← int p "parse_argv") == 1 then setInt p "parse_argv" 2
   if (← int p "pathconfig_warnings") < 0 then setInt p "pathconfig_warnings" 1
   listSet (p + off "xoptions") (cf.xopts.map fun (k, v) => match v with | some v => s!"{k}={v}" | none => k)

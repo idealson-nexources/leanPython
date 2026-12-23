@@ -32,6 +32,8 @@ structure Config where
   unbuffered : Bool := false
   skipFirst : Bool := false
   xopts : Array (String × Option String) := #[]
+  /-- Lines kept by `tracemalloc` for each object, 0 to leave it off. -/
+  tracemalloc : Nat := 0
   warnopts : Array String := #[]
   argv : Array String := #[""]
   origArgv : Array String := #[]

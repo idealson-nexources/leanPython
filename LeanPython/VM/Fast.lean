@@ -33,8 +33,8 @@ private opaque rawKeyPrim (b : @& ByteArray) : String
   while (d_ < z_) { size_t k_ = d_ < z_ - d_ ? d_ : z_ - d_; __builtin_memcpy(o_ + d_, o_, k_); d_ += k_; } } r_; })"]
 private opaque repPrim (b : @& ByteArray) (n : USize) : ByteArray
 @[noinline] private def repU (b : @& ByteArray) (n : USize) : ByteArray := repPrim b n
-/-- `b`, `n` times. -/
-def repBytes (b : ByteArray) (n : Int) : ByteArray := if n ≤ 0 || b.size == 0 then .empty else repU b n.toNat.toUSize
+/-- `b`, `n` times; a new array even if it is empty, as in CPython. -/
+def repBytes (b : ByteArray) (n : Int) : ByteArray := repU b n.toNat.toUSize
 /-- `n` bytes `x`. -/
 def repByte (n : Nat) (x : UInt8) : ByteArray := repU ⟨#[x]⟩ n.toUSize
 

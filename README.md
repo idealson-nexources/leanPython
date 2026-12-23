@@ -21,7 +21,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | Standard library | complete, except what is listed below | 626 failures out of 34,440 tests of CPython's own suite: 98.2 % without failure |
 | Packages with native code | ten packages checked in depth | same output as CPython for each, from a wheel and compiled from source |
 | Speed | slower than CPython | 3.3 times as many instructions, geometric mean over 64 programs |
-| Several interpreters, `tracemalloc`, specialized bytecode | being written | not on this branch yet |
+| Several interpreters, specialized bytecode | being written | not on this branch yet |
 
 How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run. **A new measure of everything, on a frozen version, is the last step of the [plan](#what-remains-to-be-done).**
 
@@ -151,6 +151,7 @@ What changed since the project was taken over, by subject.
 - Code objects have CPython's bytecode, line and exception tables, and constants. `marshal` reads and writes CPython's format, and code that comes without a source runs from its bytecode.
 - Tracing and monitoring run that bytecode, so their events, `f_lasti` and jumps are exact, `opcode` events included.
 - Specialized instructions and their caches (`dis.dis(f, adaptive=True, show_caches=True)`) come from what the code met while it ran, with CPython's counters, forms and versions of types, functions and dicts. They are shown and never give a result: what runs is always the general operation.
+- `tracemalloc` says which line made the objects that are alive, and how much memory C code holds. A program that does not start it pays next to nothing (0.2 % at most on a loop of `x += 1`).
 - `.pyc` files are written on import. Compiled trees, which start faster, are kept in `~/.cache/leanpython`. A `.pyc` file ends with a hash of its contents and one of its source: the tree is used only if both agree, so a file that somebody made or changed runs as it is, in every process. The files are named `*.leanpython-312-3.pyc`; those of earlier versions are ignored.
 
 ### The C API and native packages
@@ -185,7 +186,6 @@ What changed since the project was taken over, by subject.
 | --- | --- | --- |
 | **More packages of PyPI** | 132 of 133 widely used ones pass one real use | all of them again on one version, whole test suites of some (numpy again, a part of pandas) |
 | **Several interpreters in one process** (`Py_NewInterpreter`, `_xxsubinterpreters`, `_xxinterpchannels`) | runs on a branch; `test_threading` passes whole | correct the failures left in about 210 tests, prove that a program with one interpreter pays nothing |
-| **`tracemalloc`** | designed, begun | record objects by a mark in their header; memory asked by C code is counted exactly. Small integers, constants and temporary objects inside a native function will not be counted, and the documentation will say so |
 
 ### Planned
 
@@ -199,7 +199,7 @@ What changed since the project was taken over, by subject.
 
 1. Several interpreters, which touch the most files.
 2. More packages of PyPI, and the corrections of the C API that they ask for.
-3. `tracemalloc` and the speed work, which hardly depend on the others.
+3. The speed work, which hardly depends on the others.
 4. **Code freeze.**
 5. Final measure on the frozen version: all of CPython's suite, the ten packages, the tests of this repository and of leanSpec, and a build from a fresh clone.
 6. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason.
@@ -212,7 +212,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Specialized instructions (`dis.dis(f, adaptive=True)`) come from bytecode that really ran, three to five times slower than the tree, so only observed code has them: what is typed at the prompt, and the functions made after the compilation of a program that names `_co_code_adaptive` or passes `adaptive=`. The library, and code that ran before, show the bytecode as it is before its first run. `-X adaptive`, or the environment variable `LEANPYTHON_ADAPTIVE=1`, observes everything from the start. The caches decide what is shown, never what is computed; versions and indexes in them are those of this interpreter.
 - Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
 - One interpreter per process (more are being written): `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
-- `tracemalloc.start()` raises `NotImplementedError` (being written). The other functions of the module answer as when tracing is off.
+- `tracemalloc` counts an object once, for the size that `sys.getsizeof` gives when it is asked for and for the line that made it, where CPython counts blocks of memory (the items of a list go to the line that made it grow last). Numbers, temporary objects inside a native function and what the interpreter keeps for itself (compiled code, names) do not count, and the peak is known to about 3 %. What C code allocates is counted exactly.
 - A function that is already running when tracing or monitoring begins gets no `INSTRUCTION` or `opcode` events, unless its code itself names `settrace`, `set_trace`, `set_events` or `breakpoint`.
 - Modules of the library are never frozen: `-X frozen_modules` changes nothing. C code cannot replace the evaluation of frames (PEP 523).
 - For C code, `ma_version_tag` of a dict changes whenever the dict is written to, also when the value was the same one. Watchers of dicts, functions and code objects raise `NotImplementedError` (a change of a dict is seen when C runs next, not at once, and a function or a code object that ends has no block of its own left to give to C); those of types work. `tp_del`, the finalizer from before PEP 442, is not called for a class that a `class` statement made, nor do its instances leave the garbage collector when C clears the flag of the class: C sees a copy of such classes. Memory comes from `malloc`: `PYTHONMALLOC=pymalloc` changes nothing, the `debug` values add CPython's checks.

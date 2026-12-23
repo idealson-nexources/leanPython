@@ -68,6 +68,7 @@ def start (path : Array String) : M Unit := do
   running.set true
   modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
   let cf ← config.get
+  if cf.tracemalloc > 0 then Tracemalloc.start cf.tracemalloc
   if !cf.noSite then initSite
   if !cf.warnopts.isEmpty then discard <| importModule "warnings"
   if cf.xopts.any (·.1 == "faulthandler") then
