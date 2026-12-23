@@ -54,9 +54,42 @@ structure Config where
   programName : Option String := none
   exe : Option String := none
   pythonPath : Option String := none
+  /-- `sys.path` was given by `Py_SetPath`, which leaves `sys.prefix` empty. -/
+  bare : Bool := false
+  /-- `_config_init` of `PyConfig` and of `PyPreConfig`: 1 for the functions without a configuration, 2 as `python`, 3 isolated. -/
+  api : Nat := 2
+  preApi : Nat := 2
+  parseArgv : Nat := 2
+  preParse : Bool := true
+  /-- `configure_locale`: follow the environment. -/
+  setLocale : Bool := true
+  /-- `coerce_c_locale`: may another locale stand in for `C`? What was done: 0 or 2. -/
+  mayCoerce : Bool := true
+  coerced : Nat := 0
+  coerceWarn : Bool := false
+  /-- `PyMemAllocatorName`, for `PYTHONMALLOC`: 0 if nothing was asked. -/
+  allocator : Nat := 0
+  cStdio : Bool := true
+  pathWarnings : Bool := true
+  faulthandler : Bool := false
+  tracemalloc : Nat := 0
+  importTime : Bool := false
+  noRanges : Bool := false
+  refCount : Bool := false
+  mallocStats : Bool := false
+  /-- `PYTHONHASHSEED`. -/
+  hashSeed : Option Nat := none
+  checkPycs : String := "default"
+  platlib : String := "lib"
+  /-- `PyConfig.warnoptions` and those of `PySys_AddWarnOption`, which come after all others. -/
+  lateWarn : Array String := #[]
+  /-- `run_command`, `run_module` or `run_filename`, with its value. -/
+  run : Option (String × String) := none
 deriving Inhabited
 
 initialize config : Cell Config ← mkCell {}
+/-- `sys.path` at the start of the interpreter. -/
+initialize searchPath : Cell (Array String) ← mkCell #[]
 /-- The interpreter is ready: `Py_IsInitialized`. -/
 initialize running : Cell Bool ← mkCell false
 /-- The shared library that holds the interpreter, when it is not in an executable. -/
@@ -372,6 +405,7 @@ def prefixes (cf : Config) : BaseIO (String × String) := do
   let own ← realExecutable.get
   let real := match venv with | some (h, _) => h ++ "/python" | none => own
   let baseExe := match venv with | some (_, b) => b | none => exe
+  if cf.bare then return ("", baseExe)
   let prefix_ := match cf.home with
     | some h => (h.splitOn ":").head!
     | none => ((System.FilePath.mk real).parent.bind (·.parent)).map (·.toString) |>.getD "/usr"
@@ -391,6 +425,7 @@ def initSys (path : Array String) : M Unit := do
   let path := if cf.paths.isSome then path else match path.findIdx? (· == lib) with
     | some i => path.insertIdx! i (prefix_ ++ "/lib/python312.zip")
     | none => path
+  searchPath.set path
   let b (x : Bool) : Value := .int (if x then 1 else 0)
   let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
     .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, b (← utf8Mode.get), b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
@@ -433,7 +468,7 @@ def initSys (path : Array String) : M Unit := do
     ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
     ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str "linux"),
     ("executable", .str exe), ("_base_executable", .str baseExe), ("prefix", .str prefix_), ("base_prefix", .str prefix_), ("exec_prefix", .str prefix_), ("base_exec_prefix", .str prefix_),
-    ("platlibdir", .str "lib"), ("_stdlib_dir", .str stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
+    ("platlibdir", .str cf.platlib), ("_stdlib_dir", if cf.bare then .none else .str stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
     ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),
     ("_git", .tuple #[.str "LeanPython", .str "", .str ""]),
     -- no `.pyc` files while one works on the library

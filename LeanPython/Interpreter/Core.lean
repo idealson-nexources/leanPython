@@ -77,7 +77,7 @@ def start (path : Array String) : M Unit := do
   if cf.tracemalloc > 0 then Tracemalloc.start cf.tracemalloc
   if !cf.noSite then initSite
   if !cf.warnopts.isEmpty then discard <| importModule "warnings"
-  if cf.xopts.any (·.1 == "faulthandler") then
+  if cf.faulthandler then
     try discard <| callMeth (← importModule "faulthandler") "enable" #[] catch _ => pure ()
 
 def newMain (file : Option String) : M U := do
@@ -455,7 +455,7 @@ def runBody (p : Program) (cf : Config) : M Unit := do
     let f := if f.startsWith "/" then f else s!"{cwd}/{f}"
     let b ← try readProgramFile f catch e =>
       let code := (← tryAttr e "errno").getD .none
-      toStderr s!"{(← io IO.appPath).toString}: can't open file '{f}': [Errno {← strV code}] {← strV ((← tryAttr e "strerror").getD .none)}\n"
+      toStderr s!"{cf.programName.getD (← io IO.appPath).toString}: can't open file '{f}': [Errno {← strV code}] {← strV ((← tryAttr e "strerror").getD .none)}\n"
       throw (← mkExc (excT "SystemExit") #[.int 2])
     if f.endsWith ".pyc" then return ← runCompiled b f
     runSource (← readProgram b f cf.skipFirst) f (some f)

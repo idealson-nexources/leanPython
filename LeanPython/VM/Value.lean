@@ -418,6 +418,8 @@ initialize hashKeys : UInt64 × UInt64 ← do
   let rnd ← try IO.getRandomBytes 16 catch _ => pure .empty
   let word (b : ByteArray) := b.foldl (fun n b => n * 256 + b.toUInt64) 0
   return hashSeedOf (args.splitOn "\x00") (← IO.getEnv "PYTHONHASHSEED") (word (rnd.extract 0 8), word (rnd.extract 8 16))
+/-- Are the hashes those of `PYTHONHASHSEED=n`? -/
+def sameSeed (n : Nat) : Bool := hashSeedOf [] (some (toString n)) (0, 0) == hashKeys
 initialize hashKey0 : UInt64 ← pure hashKeys.1
 initialize hashKey1 : UInt64 ← pure hashKeys.2
 
