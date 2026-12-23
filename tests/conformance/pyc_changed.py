@@ -108,3 +108,10 @@ compileall.compile_dir("levels", quiet=1, optimize=(0, 1, 2), hardlink_dupes=Tru
 for name in "plain", "asserts", "doc", "both":
     files = [importlib.util.cache_from_source(f"levels/{name}.py", optimization=level) for level in ("", 1, 2)]
     print(name, os.path.samefile(files[0], files[1]), os.path.samefile(files[1], files[2]))
+
+# a module read from its compiled file alone, without the cache of the interpreter
+write("frames", "import sys\ndef caller(): return sys._getframe(1).f_code\nclass C: code = caller()\ncode = caller()\nprint(code.co_name, C.code.co_name)\ndef wrong(): return [1][0] + None\n")
+for cache in None, "", "":
+    environment = {k: v for k, v in os.environ.items() if k != "LEANPYTHON_CACHE"} | ({} if cache is None else {"LEANPYTHON_CACHE": cache})
+    done = subprocess.run([sys.executable, "-c", "import frames, sys, traceback; print(frames.code is frames.C.code)\ntry: frames.wrong()\nexcept TypeError: print(*traceback.format_exc().splitlines()[-3:], sep='\\n')"], capture_output=True, text=True, env=environment)
+    print(done.stdout, done.stderr)

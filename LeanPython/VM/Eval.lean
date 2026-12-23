@@ -3842,9 +3842,10 @@ def readPyc (path place : String) (head : ByteArray) : M Pyc := do
   | .changed => pure ()
   let some h ← pycHooks.get | return .none
   match ← (h.loads (b.extract 16 b.size)).toBaseIO with
-  | .ok (.obj _ _ (.opq u)) =>
+  | .ok v@(.obj _ _ (.opq u)) =>
+    -- what the object holds does not tell the object itself (`frame.f_code`)
     let c ← (u.ref Code).get
-    if c.info.file == path then return .code c else return .other
+    if c.info.file == path then return .code (.mk c.info c.body_ v) else return .other
   | _ => return .other
 
 /-- Keep the compiled form of a source. A place that cannot be written is no error. -/

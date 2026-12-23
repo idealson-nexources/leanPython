@@ -44,3 +44,21 @@ plain True True
 asserts False True
 doc True False
 both False False
+<module> C
+False
+    def wrong(): return [1][0] + None
+                        ~~~~~~~^~~~~~
+TypeError: unsupported operand type(s) for +: 'int' and 'NoneType'
+ 
+<module> C
+False
+    def wrong(): return [1][0] + None
+                        ~~~~~~~^~~~~~
+TypeError: unsupported operand type(s) for +: 'int' and 'NoneType'
+ 
+<module> C
+False
+    def wrong(): return [1][0] + None
+                        ~~~~~~~^~~~~~
+TypeError: unsupported operand type(s) for +: 'int' and 'NoneType'
+ 
