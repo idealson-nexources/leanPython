@@ -1132,7 +1132,9 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
     if fl &&& fList != 0 && w != 0 then if !(← alone w) then
       -- what C wrote last, for those who have the list in Lean
       let n ← mirrorGet (p + 1)
-      if n != 0 then discard <| (listIn n).toBaseIO
+      -- the collector has emptied the list, which nobody will read
+      let gone ← match v.prim with | .list r => pure ((← peek (r.raw + 8)) == 1) | _ => pure false
+      if n != 0 && !gone then discard <| (listIn n).toBaseIO
     dropNode p
     if fl &&& fList != 0 then
       let its ← peek (p + Off.list.ob_item)
@@ -1359,6 +1361,15 @@ def status (r : USize) : M Int := do
 -- ============================================================
 -- Start
 -- ============================================================
+
+/-- `__doc__` and `__text_signature__` of a documentation string. -/
+def splitDoc (name doc : String) : Value × Value :=
+  if doc.isEmpty then (.none, .none) else
+  if doc.startsWith (name ++ "(") then
+    match doc.splitOn ")\n--\n\n" with
+    | sig :: rest@(_ :: _) => (if rest == [""] then .none else .str (")\n--\n\n".intercalate rest), .str ((sig.drop name.length).toString ++ ")"))
+    | _ => (.str doc, .none)
+  else (.str doc, .none)
 
 /-- Every built-in class, by module and name. -/
 partial def allClasses : BaseIO (Std.HashMap String Value) := do go objectT {}

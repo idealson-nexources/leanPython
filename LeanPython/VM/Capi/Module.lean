@@ -80,15 +80,6 @@ structure MethodDef where
   doc : USize
 def readDef (p : USize) : BaseIO MethodDef := do
   return { addr := p, name := ← cstr (← peek p), fn := ← peek (p + 8), flags := (← peek32 (p + 16)).toNat, doc := ← peek (p + 24) }
-/-- `__doc__` and `__text_signature__` of a documentation string. -/
-def splitDoc (name doc : String) : Value × Value :=
-  if doc.isEmpty then (.none, .none) else
-  if doc.startsWith (name ++ "(") then
-    match doc.splitOn ")\n--\n\n" with
-    | sig :: rest@(_ :: _) => (if rest == [""] then .none else .str (")\n--\n\n".intercalate rest), .str ((sig.drop name.length).toString ++ ")"))
-    | _ => (.str doc, .none)
-  else (.str doc, .none)
-
 /-- Function of a module, or bound to some object. -/
 def cfunction (d : MethodDef) (self : Value) (module : Option String) : M Value := do
   let (doc, sig) ← if d.doc == 0 then pure (Value.none, Value.none) else pure (splitDoc d.name (← cstr d.doc))

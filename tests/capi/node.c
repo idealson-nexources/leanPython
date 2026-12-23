@@ -32,15 +32,26 @@ static PyTypeObject NodeType = {
     .tp_new = node_new, .tp_dealloc = (destructor)node_dealloc, .tp_traverse = (traverseproc)node_traverse, .tp_clear = (inquiry)node_clear,
     .tp_as_buffer = &node_buffer, .tp_members = node_members, .tp_weaklistoffset = offsetof(Node, weak),
 };
+/* without `tp_clear`: the collector empties what it holds before its release */
+static PyTypeObject HeldType = {
+    PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "node.Held", .tp_basicsize = sizeof(Node), .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
+    .tp_new = node_new, .tp_dealloc = (destructor)node_dealloc, .tp_traverse = (traverseproc)node_traverse,
+    .tp_members = node_members, .tp_weaklistoffset = offsetof(Node, weak),
+};
 /* its buffer is refused, but it has operators (numpy's dates) */
 static int no_buffer(PyObject *o, Py_buffer *v, int flags) { PyErr_SetString(PyExc_ValueError, "no buffer"); return -1; }
 static PyObject *op_mul(PyObject *a, PyObject *b) { return PyUnicode_FromFormat("mul(%s, %s)", Py_TYPE(a)->tp_name, Py_TYPE(b)->tp_name); }
 static PyObject *op_add(PyObject *a, PyObject *b) { return PyUnicode_FromFormat("add(%s, %s)", Py_TYPE(a)->tp_name, Py_TYPE(b)->tp_name); }
+static PyObject *no_concat(PyObject *a, PyObject *b) { PyErr_SetString(PyExc_TypeError, "no concatenation"); return NULL; }
+static PySequenceMethods refuse_sequence = {.sq_concat = no_concat};
+static PyObject *nothing(PyObject *s, PyObject *a) { return Py_NewRef(s ? s : Py_None); }
+static PyMethodDef nothing_def = {"nothing", nothing, METH_NOARGS};
+static PyObject *function(PyObject *m, PyObject *self) { PyObject *n = PyUnicode_FromString("mod"), *f = PyCFunction_NewEx(&nothing_def, self, n); Py_DECREF(n); return f; }
 static PyBufferProcs refuse_buffer = {no_buffer, NULL};
 static PyNumberMethods refuse_number = {.nb_add = op_add, .nb_multiply = op_mul};
 static PyTypeObject RefuseType = {
     PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "node.Refuse", .tp_basicsize = sizeof(PyObject), .tp_flags = Py_TPFLAGS_DEFAULT,
-    .tp_new = PyType_GenericNew, .tp_as_buffer = &refuse_buffer, .tp_as_number = &refuse_number,
+    .tp_new = PyType_GenericNew, .tp_as_buffer = &refuse_buffer, .tp_as_number = &refuse_number, .tp_as_sequence = &refuse_sequence,
 };
 /* a buffer without dimensions but several bytes (lxml's results), with `internal` never written */
 static int flat_buffer(PyObject *o, Py_buffer *v, int flags) {
@@ -62,7 +73,9 @@ static PyObject *dirty(PyObject *m, PyObject *o) {
 }
 /* what a dict holds keeps its address: the pointer is used without a reference (numpy's loops) */
 static PyObject *loops[50];
+static PyObject *held; /* the dict, as a ufunc holds its loops */
 static PyObject *store(PyObject *m, PyObject *d) {
+    Py_XSETREF(held, Py_NewRef(d));
     for (int i = 0; i < 50; i++) {
         PyObject *k = PyLong_FromLong(i); loops[i] = Py_BuildValue("(iN)", i, PyUnicode_FromFormat("loop %d", i));
         int r = PyDict_SetItem(d, k, loops[i]);
@@ -76,13 +89,14 @@ static PyObject *null_capsule(PyObject *m, PyObject *a) { return PyBool_FromLong
 
 static PyObject *count(PyObject *m, PyObject *a) { return PyLong_FromLong(alive); }
 
-static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"dirty", dirty, METH_O}, {"store", store, METH_O}, {"stored", stored, METH_O},
+static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"function", function, METH_O}, {"dirty", dirty, METH_O}, {"store", store, METH_O}, {"stored", stored, METH_O},
     {"null_capsule", null_capsule, METH_NOARGS}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "node", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_node(void) {
-    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0) return NULL;
+    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0) return NULL;
     PyObject *m = PyModule_Create(&def);
     if (m) PyModule_AddObjectRef(m, "Node", (PyObject *)&NodeType);
+    if (m) PyModule_AddObjectRef(m, "Held", (PyObject *)&HeldType);
     if (m) PyModule_AddObjectRef(m, "Refuse", (PyObject *)&RefuseType);
     if (m) PyModule_AddObjectRef(m, "Flat", (PyObject *)&FlatType);
     return m;

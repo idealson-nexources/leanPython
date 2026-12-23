@@ -58,8 +58,11 @@ def MView.nbytes (m : MView) : Nat :=
 def stridesOf (shape : Array Nat) (item : Nat) : Array Int :=
   (shape.foldr (fun n (acc, k) => ((k : Int) :: acc, k * n)) (([] : List Int), item)).1.toArray
 def MView.cContig (m : MView) : Bool :=
+  -- one dimension: the step counts even when there is nothing (`init_flags`)
+  if m.shape.size == 1 then m.shape[0]! == 1 || m.strides[0]! == m.item else
   m.shape.contains 0 || ((Array.range m.shape.size).all fun i => m.shape[i]! ≤ 1 || m.strides[i]! == (stridesOf m.shape m.item)[i]!)
 def MView.fContig (m : MView) : Bool :=
+  if m.shape.size == 1 then m.cContig else
   m.shape.contains 0 || ((Array.range m.shape.size).all fun i => m.shape[i]! ≤ 1 || m.strides[i]! == (stridesOf m.shape.reverse m.item).reverse[i]!)
 
 @[inline] def Store.get (s : Store) : BaseIO ByteArray := match s with | .cell r => (r.ref ByteArray).get | .const b => pure b | .mem m => m.read 0 m.size
@@ -198,9 +201,9 @@ def bytesAny? (v : Value) : M (Option ByteArray) := do
     | some m => return some (← m.bytes)
     | none => return none
   | _ => bytesOf? v
-/-- The same where a buffer that is not contiguous is no buffer. -/
+/-- The same where a buffer that is refused is no buffer. -/
 def bytesPlain? (v : Value) : M (Option ByteArray) := do
-  try bytesOf? v catch e => if ← isExc e "BufferError" then return none else throw e
+  try bytesOf? v catch e => if ← isExc e "Exception" then return none else throw e
 
 -- ============================================================
 -- Items

@@ -1,0 +1,111 @@
+b 200 OverflowError signed char is greater than maximum
+B 200 ok
+h 200 ok
+H 200 ok
+i 200 ok
+I 200 ok
+l 200 ok
+L 200 ok
+q 200 ok
+Q 200 ok
+b 32767 OverflowError signed char is greater than maximum
+B 32767 OverflowError unsigned byte integer is greater than maximum
+h 32767 ok
+H 32767 ok
+i 32767 ok
+I 32767 ok
+l 32767 ok
+L 32767 ok
+q 32767 ok
+Q 32767 ok
+b 32768 OverflowError signed short integer is greater than maximum
+B 32768 OverflowError unsigned byte integer is greater than maximum
+h 32768 OverflowError signed short integer is greater than maximum
+H 32768 ok
+i 32768 ok
+I 32768 ok
+l 32768 ok
+L 32768 ok
+q 32768 ok
+Q 32768 ok
+b 70000 OverflowError signed short integer is greater than maximum
+B 70000 OverflowError unsigned byte integer is greater than maximum
+h 70000 OverflowError signed short integer is greater than maximum
+H 70000 OverflowError unsigned short is greater than maximum
+i 70000 ok
+I 70000 ok
+l 70000 ok
+L 70000 ok
+q 70000 ok
+Q 70000 ok
+b 2147483648 OverflowError signed short integer is greater than maximum
+B 2147483648 OverflowError unsigned byte integer is greater than maximum
+h 2147483648 OverflowError signed short integer is greater than maximum
+H 2147483648 OverflowError signed integer is greater than maximum
+i 2147483648 OverflowError signed integer is greater than maximum
+I 2147483648 ok
+l 2147483648 ok
+L 2147483648 ok
+q 2147483648 ok
+Q 2147483648 ok
+b 1180591620717411303424 OverflowError Python int too large to convert to C long
+B 1180591620717411303424 OverflowError Python int too large to convert to C long
+h 1180591620717411303424 OverflowError Python int too large to convert to C long
+H 1180591620717411303424 OverflowError Python int too large to convert to C long
+i 1180591620717411303424 OverflowError Python int too large to convert to C long
+I 1180591620717411303424 OverflowError Python int too large to convert to C unsigned long
+l 1180591620717411303424 OverflowError Python int too large to convert to C long
+L 1180591620717411303424 OverflowError Python int too large to convert to C unsigned long
+q 1180591620717411303424 OverflowError int too big to convert
+Q 1180591620717411303424 OverflowError int too big to convert
+b -200 OverflowError signed char is less than minimum
+B -200 OverflowError unsigned byte integer is less than minimum
+h -200 ok
+H -200 OverflowError unsigned short is less than minimum
+i -200 ok
+I -200 OverflowError can't convert negative value to unsigned int
+l -200 ok
+L -200 OverflowError can't convert negative value to unsigned int
+q -200 ok
+Q -200 OverflowError can't convert negative int to unsigned
+b -40000 OverflowError signed short integer is less than minimum
+B -40000 OverflowError unsigned byte integer is less than minimum
+h -40000 OverflowError signed short integer is less than minimum
+H -40000 OverflowError unsigned short is less than minimum
+i -40000 ok
+I -40000 OverflowError can't convert negative value to unsigned int
+l -40000 ok
+L -40000 OverflowError can't convert negative value to unsigned int
+q -40000 ok
+Q -40000 OverflowError can't convert negative int to unsigned
+b -2147483648 OverflowError signed short integer is less than minimum
+B -2147483648 OverflowError unsigned byte integer is less than minimum
+h -2147483648 OverflowError signed short integer is less than minimum
+H -2147483648 OverflowError unsigned short is less than minimum
+i -2147483648 ok
+I -2147483648 OverflowError can't convert negative value to unsigned int
+l -2147483648 ok
+L -2147483648 OverflowError can't convert negative value to unsigned int
+q -2147483648 ok
+Q -2147483648 OverflowError can't convert negative int to unsigned
+b -2147483649 OverflowError signed short integer is less than minimum
+B -2147483649 OverflowError unsigned byte integer is less than minimum
+h -2147483649 OverflowError signed short integer is less than minimum
+H -2147483649 OverflowError signed integer is less than minimum
+i -2147483649 OverflowError signed integer is less than minimum
+I -2147483649 OverflowError can't convert negative value to unsigned int
+l -2147483649 ok
+L -2147483649 OverflowError can't convert negative value to unsigned int
+q -2147483649 ok
+Q -2147483649 OverflowError can't convert negative int to unsigned
+b -1180591620717411303424 OverflowError Python int too large to convert to C long
+B -1180591620717411303424 OverflowError Python int too large to convert to C long
+h -1180591620717411303424 OverflowError Python int too large to convert to C long
+H -1180591620717411303424 OverflowError Python int too large to convert to C long
+i -1180591620717411303424 OverflowError Python int too large to convert to C long
+I -1180591620717411303424 OverflowError can't convert negative value to unsigned int
+l -1180591620717411303424 OverflowError Python int too large to convert to C long
+L -1180591620717411303424 OverflowError can't convert negative value to unsigned int
+q -1180591620717411303424 OverflowError int too big to convert
+Q -1180591620717411303424 OverflowError can't convert negative int to unsigned
+b'x\x9c\x03\x00\x00\x00\x00\x01'

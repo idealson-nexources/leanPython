@@ -1100,13 +1100,15 @@ def unpack (v : Value) (n : Nat) (more : Bool) : M (Array Value) := do
 
 /-- In-place operator. -/
 def augment (op : BinOp) (a b : Value) : M Value := do
+  -- the number protocol of the other operand comes before the sequence itself
+  if let some r ← reflected then return r
   match op, a with
   | .add, .int m => if let .int n := b then return .int (m + n)
   | .add, .list r => do
     let xs ← toArr b
     (r.ref (Array Value)).modify (· ++ xs)
     return a
-  | .add, .bytearray r => if let some x ← bytesOf? b then
+  | .add, .bytearray r => if let some x ← bytesPlain? b then
       if x.size > 0 then noExports r
       (r.ref ByteArray).modify (· ++ x)
       return a
@@ -1138,11 +1140,42 @@ def augment (op : BinOp) (a b : Value) : M Value := do
       return a
   | _, .obj .. =>
     if let some f ← special a (opNames op).2.2.1 then
+      if op == .add || op == .mult then if ← seqMethod f then
+        if let some r ← reflectedBy then return r
+        if op == .mult then if (← index? b).isNone then typeError s!"can't multiply sequence by non-int of type '{← typeName b}'"
       match ← call f #[a, b] with
       | .notImpl => pure ()
       | r => return r
   | _, _ => pure ()
   binop op a b true
+where
+  reflected : M (Option Value) := do
+    unless op == .add || op == .mult do return none
+    unless a matches .list _ | .bytearray _ do return none
+    reflectedBy
+  reflectedBy : M (Option Value) := do
+    unless b matches .obj .. do return none
+    let some f ← special b (opNames op).2.1 | return none
+    if ← seqMethod f then return none
+    match ← call f #[b, a] with
+    | .notImpl => return none
+    | r => return some r
+
+/-- `PySequence_Concat` and `PySequence_InPlaceConcat`: the function of the sequence, without the reflected method; the operator only between two sequences. -/
+def seqConcat (inplace : Bool) (a b : Value) : M Value := do
+  if let some r ← (← concatHook.get) inplace a b then return r
+  let t ← typeOfM a
+  -- the method, if it is the one of a sequence written in Lean
+  let own (n : String) : M (Option Value) := do
+    let some f ← lookupMro t n | return none
+    return if ← seqMethod f then some f else none
+  if inplace then if let some f ← own "__iadd__" then return ← call f #[a, b]
+  if let some f ← own "__add__" then return ← call f #[a, b]
+  let seq ← seqCheck.get
+  if !((← seq a) && (← seq b)) then typeError s!"'{← typeName a}' object can't be concatenated"
+  try if inplace then augment .add a b else binop .add a b
+  catch e =>
+    if a matches .range .. | .mview _ then typeError s!"'{← typeName a}' object can't be concatenated" else throw e
 
 -- ============================================================
 -- Exception groups

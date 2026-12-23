@@ -391,7 +391,7 @@ def initFileIO : BaseIO Unit := do
   regS t "readinto" "buffer, /" fun v a => do
     let s ← fileOpen v
     if !s.readable then modeErr "reading"
-    let w ← needWritable a[0]! s!"readinto() argument must be read-write bytes-like object, not {← typeName a[0]!}"
+    let w ← needWritable a[0]! s!"readinto() argument 1 must be read-write bytes-like object, not {← typeName a[0]!}"
     match ← fdReadOpt s.fd w.nbytes with
     | none => return .none
     | some b => w.write b; return .int b.size

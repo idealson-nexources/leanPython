@@ -43,7 +43,9 @@ def mkDef (level wbits : Int) (method mem strategy : Int) (zdict : Option ByteAr
   if level < -1 || level > 9 || method != 8 || mem < 1 || mem > 9 || strategy < 0 || strategy > 4 || (wb == 8 && wrap != .zlib) then return none
   let d : Def := { wrap, wbits := max wb 9, level := if level == -1 then 6 else level.toNat, strategy := strategy.toNat, check := if wrap == .gzip then 0 else 1 }
   match zdict with
-  | some z => return some { d with buf := z.extract (z.size - min z.size 32768) z.size, done := min z.size 32768, dict := if wrap == .zlib then some (adler32 z 1) else none }
+  | some z =>
+    if z.isEmpty then return some d
+    return some { d with buf := z.extract (z.size - min z.size 32768) z.size, done := min z.size 32768, dict := if wrap == .zlib then some (adler32 z 1) else none }
   | none => return some d
 
 def setDict (s : Inf) (z : ByteArray) : M Inf := do

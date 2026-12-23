@@ -259,7 +259,7 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
             else lone w s ""
           | _, v => mdump w v (lvl + 1)
       return { w with counts := outer }
-    match ← bytesOf? v with
+    match ← bytesPlain? v with
     | some b => return ((tag w 's').long b.size).raw b
     | none => valueError "unmarshallable object"
 

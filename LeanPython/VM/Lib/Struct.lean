@@ -268,9 +268,17 @@ def arrPack (c : Char) (v : Value) : M ByteArray := do
     let lim : Int := (1 <<< (8 * n) : Nat)
     let over {α : Type} (m : String) : M α := raise "OverflowError" m
     let kind := match c with | 'b' => "signed char" | 'B' => "unsigned byte integer" | 'h' => "signed short integer" | 'H' => "unsigned short" | 'i' => "signed integer" | _ => ""
+    if c == 'Q' && x < 0 then over "can't convert negative int to unsigned"
+    if c == 'q' || c == 'Q' then over "int too big to convert"
+    if c == 'I' && x ≥ 2 ^ 64 then over "Python int too large to convert to C unsigned long"
+    if "bBhHi".contains c then
+      if x ≥ 2 ^ 63 || x < -(2 ^ 63) then over "Python int too large to convert to C long"
+    if c == 'H' then
+      if x ≥ 2 ^ 31 then over "signed integer is greater than maximum"
+      if x < -(2 ^ 31) then over "signed integer is less than minimum"
     if c.isLower then
-      if x ≥ lim / 2 then over (match c with | 'b' => "signed char is greater than maximum" | 'l' | 'q' => "Python int too large to convert to C long" | _ => s!"{kind} is greater than maximum")
-      if x < -(lim / 2) then over (match c with | 'b' => "signed char is less than minimum" | 'l' | 'q' => "Python int too large to convert to C long" | _ => s!"{kind} is less than minimum")
+      if x ≥ lim / 2 then over (match c with | 'b' => (if x ≥ 32768 then "signed short integer is greater than maximum" else "signed char is greater than maximum") | 'l' | 'q' => "Python int too large to convert to C long" | _ => s!"{kind} is greater than maximum")
+      if x < -(lim / 2) then over (match c with | 'b' => (if x < -32768 then "signed short integer is less than minimum" else "signed char is less than minimum") | 'l' | 'q' => "Python int too large to convert to C long" | _ => s!"{kind} is less than minimum")
     else
       if x < 0 then over (match c with | 'B' => "unsigned byte integer is less than minimum" | 'H' => "unsigned short is less than minimum" | _ => "can't convert negative value to unsigned int")
       if x ≥ lim then over (match c with | 'B' => "unsigned byte integer is greater than maximum" | 'H' => "unsigned short is greater than maximum" | 'I' => "unsigned int is greater than maximum" | _ => "Python int too large to convert to C unsigned long")
@@ -281,7 +289,9 @@ def Arr.grow (a : Arr) (b : ByteArray) : M Unit := do
   (a.data.ref ByteArray).modify (· ++ b)
 
 def arrFrombytes (a : Arr) (v : Value) : M Unit := do
-  let b ← (← needBuf v).bytes
+  let m ← needBuf v
+  if m.item != 1 then typeError "a bytes-like object is required"
+  let b ← m.bytes
   if b.size % arrSize a.tc != 0 then valueError "bytes length not a multiple of item size"
   a.grow b
 def arrExtend (a : Arr) (v : Value) (cls : String := "") : M Unit := do
@@ -513,18 +523,18 @@ def initArray : BaseIO Unit := do
     if x.tc != y.tc then typeError "bad argument type for built-in operation"
     mkArr arrayT x.tc ((← x.bytes) ++ (← y.bytes))
   regS arrayT "__iadd__" "other, /" fun v a => do
-    if !(← isInstance a[0]! arrayT) then typeError s!"can only extend with array (not \"{← typeName a[0]!}\")"
+    if !(← isInstance a[0]! arrayT) then typeError s!"can only extend array with array (not \"{← typeName a[0]!}\")"
     arrExtend (← arr v) a[0]!; return v
   let rep (b : ByteArray) (n : Int) : M ByteArray := do
     if n * b.size > 0x7FFFFFFFFFFF then raise "MemoryError" ""
     return (Array.range n.toNat).foldl (fun (o : ByteArray) _ => o ++ b) .empty
   for n in ["__mul__", "__rmul__"] do
     regS arrayT n "value, /" fun v a => do
-      let some k ← index? a[0]! | typeError s!"can't multiply sequence by non-int of type '{← typeName a[0]!}'"
+      let k ← index a[0]!
       let x ← arr v
       mkArr arrayT x.tc (← rep (← x.bytes) k)
   regS arrayT "__imul__" "value, /" fun v a => do
-    let some k ← index? a[0]! | typeError s!"can't multiply sequence by non-int of type '{← typeName a[0]!}'"
+    let k ← index a[0]!
     let x ← arr v
     let b ← rep (← x.bytes) k
     if b.size != (← x.bytes).size then noExports x.data

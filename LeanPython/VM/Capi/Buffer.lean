@@ -240,7 +240,8 @@ def geoOf (v : USize) : BaseIO Geo := do
     some <$> (Array.range nd).mapM fun i => return Ffi.toI (← peek (a + i.toUSize * 8))
   let dims := match ← arr buf.shape with
     | some a => a.map (·.toNat)
-    | none => if nd == 0 then #[] else #[if item == 0 then 0 else len / item]
+    -- without `PyBUF_ND`, numpy says 0 dimensions whatever the length is
+    | none => if nd == 0 && len == item then #[] else #[if item == 0 then 0 else len / item]
   let steps := (← arr buf.strides).getD (stridesOf dims item)
   let f ← peek (v + buf.format)
   let fmt ← if f == 0 then pure "B" else cstr f
@@ -389,7 +390,7 @@ initialize
     let p ← nativeOf v
     if ← pure (p == 0) <||> (· == 0) <$> bufSlot p 0 then return none
     let w ← calloc bufSize
-    try getBuffer p w (if flags &&& 1 != 0 then flags.toUInt32 else 0x11C)
+    try getBuffer p w flags.toUInt32
     catch e => cfree w; throw e
     let o ← peek (w + buf.obj)
     let own ← if o == 0 then pure .none else fromC o

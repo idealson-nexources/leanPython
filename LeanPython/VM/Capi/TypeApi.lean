@@ -503,8 +503,14 @@ def newCFunc (d self module cls : USize) : M Value := do
     | .module r => pure (((← rdDict r).getStr? "__name__").getD .none)
     | v => pure v
   let modStr := match modName with | .str s => s | _ => ""
-  let what : BaseIO String := return if modStr.isEmpty || modStr == "builtins" then m.name else s!"{modStr}.{m.name}"
   let me ← if self == 0 then pure Value.unbound else fromC self
+  let what : BaseIO String := do
+    let q ← match me with
+      | .unbound | .none | .module _ => pure m.name
+      | me => match typeOf me with
+        | .cls r => pure s!"{(← rdCls r).qualname}.{m.name}"
+        | _ => pure m.name
+    return if modStr.isEmpty || modStr == "builtins" then q else s!"{modStr}.{q}"
   let fn : Fn := fun a kw => if self == 0 then callDef m.fn m.flags what 0 cls a kw else withC me fun s => callDef m.fn m.flags what s cls a kw
   if cls != 0 then incRef cls
   return .bi m.name 0 (← mkU ({ fn, owner := modName, doc := m.text, sig := m.sig, self := me, cdef := d } : NFn))
@@ -586,7 +592,8 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
           discard <| ownU f
           poke b (← cdup n)
           if let some (_, g) := (← wrapped.get)[f.addr]? then poke (b + 16) g
-          if let .str s := (← rdFn f).doc then poke (b + 32) (← cdup s)
+          let sig := match (← rdFn f).sig with | .str t => n ++ t ++ "\n--\n\n" | _ => ""
+          if let .str s := (← rdFn f).doc then poke (b + 32) (← cdup (sig ++ s))
           madeDefs.modify (·.insert f.addr b)
           pure b
       poke (p + 40) b
@@ -599,13 +606,15 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
 def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
   match v with
   | .bi _ 0 _ | .meth _ (.bi ..) => decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
-  | .bi _ 2 f =>
+  | .bi n 2 f =>
     decRef? (← peek (p + 24))
     -- C code has put another definition, for its text
     let b ← peek (p + 40)
     if b != 0 && (← madeDefs.get)[f.addr]? != some b then
       let d ← peek (b + 32)
-      if d != 0 then let d ← cstr d; (f.ref NFn).modify ({ · with doc := .str d })
+      if d != 0 then
+        let (doc, sig) := splitDoc n (← cstr d)
+        (f.ref NFn).modify ({ · with doc, sig })
   | .bi .. | .desc .. => decRef? (← peek (p + 24))
   | _ => pure ()
 initialize

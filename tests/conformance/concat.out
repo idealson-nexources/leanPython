@@ -1,0 +1,868 @@
+concat list list [1, 1]
+concat list tuple TypeError: can only concatenate list (not "tuple") to list
+concat list str TypeError: can only concatenate list (not "str") to list
+concat list bytes TypeError: can only concatenate list (not "bytes") to list
+concat list bytearray TypeError: can only concatenate list (not "bytearray") to list
+concat list L [1, 2]
+concat list LR [1, 3]
+concat list LA [1, 4]
+concat list A TypeError: can only concatenate list (not "A") to list
+concat list AS TypeError: can only concatenate list (not "AS") to list
+concat list int TypeError: can only concatenate list (not "int") to list
+concat list NoneType TypeError: can only concatenate list (not "NoneType") to list
+concat list dict TypeError: can only concatenate list (not "dict") to list
+concat list set TypeError: can only concatenate list (not "set") to list
+concat list range TypeError: can only concatenate list (not "range") to list
+concat list memoryview TypeError: can only concatenate list (not "memoryview") to list
+concat list deque TypeError: can only concatenate list (not "collections.deque") to list
+concat list array TypeError: can only concatenate list (not "array.array") to list
+concat list Counter TypeError: can only concatenate list (not "Counter") to list
+concat list UserList TypeError: can only concatenate list (not "UserList") to list
+concat tuple list TypeError: can only concatenate tuple (not "list") to tuple
+concat tuple tuple (1, 1)
+concat tuple str TypeError: can only concatenate tuple (not "str") to tuple
+concat tuple bytes TypeError: can only concatenate tuple (not "bytes") to tuple
+concat tuple bytearray TypeError: can only concatenate tuple (not "bytearray") to tuple
+concat tuple L TypeError: can only concatenate tuple (not "L") to tuple
+concat tuple LR TypeError: can only concatenate tuple (not "LR") to tuple
+concat tuple LA TypeError: can only concatenate tuple (not "LA") to tuple
+concat tuple A TypeError: can only concatenate tuple (not "A") to tuple
+concat tuple AS TypeError: can only concatenate tuple (not "AS") to tuple
+concat tuple int TypeError: can only concatenate tuple (not "int") to tuple
+concat tuple NoneType TypeError: can only concatenate tuple (not "NoneType") to tuple
+concat tuple dict TypeError: can only concatenate tuple (not "dict") to tuple
+concat tuple set TypeError: can only concatenate tuple (not "set") to tuple
+concat tuple range TypeError: can only concatenate tuple (not "range") to tuple
+concat tuple memoryview TypeError: can only concatenate tuple (not "memoryview") to tuple
+concat tuple deque TypeError: can only concatenate tuple (not "collections.deque") to tuple
+concat tuple array TypeError: can only concatenate tuple (not "array.array") to tuple
+concat tuple Counter TypeError: can only concatenate tuple (not "Counter") to tuple
+concat tuple UserList TypeError: can only concatenate tuple (not "UserList") to tuple
+concat str list TypeError: can only concatenate str (not "list") to str
+concat str tuple TypeError: can only concatenate str (not "tuple") to str
+concat str str aa
+concat str bytes TypeError: can only concatenate str (not "bytes") to str
+concat str bytearray TypeError: can only concatenate str (not "bytearray") to str
+concat str L TypeError: can only concatenate str (not "L") to str
+concat str LR TypeError: can only concatenate str (not "LR") to str
+concat str LA TypeError: can only concatenate str (not "LA") to str
+concat str A TypeError: can only concatenate str (not "A") to str
+concat str AS TypeError: can only concatenate str (not "AS") to str
+concat str int TypeError: can only concatenate str (not "int") to str
+concat str NoneType TypeError: can only concatenate str (not "NoneType") to str
+concat str dict TypeError: can only concatenate str (not "dict") to str
+concat str set TypeError: can only concatenate str (not "set") to str
+concat str range TypeError: can only concatenate str (not "range") to str
+concat str memoryview TypeError: can only concatenate str (not "memoryview") to str
+concat str deque TypeError: can only concatenate str (not "collections.deque") to str
+concat str array TypeError: can only concatenate str (not "array.array") to str
+concat str Counter TypeError: can only concatenate str (not "Counter") to str
+concat str UserList TypeError: can only concatenate str (not "UserList") to str
+concat bytes list TypeError: can't concat list to bytes
+concat bytes tuple TypeError: can't concat tuple to bytes
+concat bytes str TypeError: can't concat str to bytes
+concat bytes bytes b'aa'
+concat bytes bytearray b'aa'
+concat bytes L TypeError: can't concat L to bytes
+concat bytes LR TypeError: can't concat LR to bytes
+concat bytes LA TypeError: can't concat LA to bytes
+concat bytes A TypeError: can't concat A to bytes
+concat bytes AS TypeError: can't concat AS to bytes
+concat bytes int TypeError: can't concat int to bytes
+concat bytes NoneType TypeError: can't concat NoneType to bytes
+concat bytes dict TypeError: can't concat dict to bytes
+concat bytes set TypeError: can't concat set to bytes
+concat bytes range TypeError: can't concat range to bytes
+concat bytes memoryview b'aab'
+concat bytes deque TypeError: can't concat collections.deque to bytes
+concat bytes array b'az'
+concat bytes Counter TypeError: can't concat Counter to bytes
+concat bytes UserList TypeError: can't concat UserList to bytes
+concat bytearray list TypeError: can't concat list to bytearray
+concat bytearray tuple TypeError: can't concat tuple to bytearray
+concat bytearray str TypeError: can't concat str to bytearray
+concat bytearray bytes bytearray(b'aa')
+concat bytearray bytearray bytearray(b'aa')
+concat bytearray L TypeError: can't concat L to bytearray
+concat bytearray LR TypeError: can't concat LR to bytearray
+concat bytearray LA TypeError: can't concat LA to bytearray
+concat bytearray A TypeError: can't concat A to bytearray
+concat bytearray AS TypeError: can't concat AS to bytearray
+concat bytearray int TypeError: can't concat int to bytearray
+concat bytearray NoneType TypeError: can't concat NoneType to bytearray
+concat bytearray dict TypeError: can't concat dict to bytearray
+concat bytearray set TypeError: can't concat set to bytearray
+concat bytearray range TypeError: can't concat range to bytearray
+concat bytearray memoryview bytearray(b'aab')
+concat bytearray deque TypeError: can't concat collections.deque to bytearray
+concat bytearray array bytearray(b'az')
+concat bytearray Counter TypeError: can't concat Counter to bytearray
+concat bytearray UserList TypeError: can't concat UserList to bytearray
+concat L list [2, 1]
+concat L tuple TypeError: can only concatenate list (not "tuple") to list
+concat L str TypeError: can only concatenate list (not "str") to list
+concat L bytes TypeError: can only concatenate list (not "bytes") to list
+concat L bytearray TypeError: can only concatenate list (not "bytearray") to list
+concat L L [2, 2]
+concat L LR [2, 3]
+concat L LA [2, 4]
+concat L A TypeError: can only concatenate list (not "A") to list
+concat L AS TypeError: can only concatenate list (not "AS") to list
+concat L int TypeError: can only concatenate list (not "int") to list
+concat L NoneType TypeError: can only concatenate list (not "NoneType") to list
+concat L dict TypeError: can only concatenate list (not "dict") to list
+concat L set TypeError: can only concatenate list (not "set") to list
+concat L range TypeError: can only concatenate list (not "range") to list
+concat L memoryview TypeError: can only concatenate list (not "memoryview") to list
+concat L deque TypeError: can only concatenate list (not "collections.deque") to list
+concat L array TypeError: can only concatenate list (not "array.array") to list
+concat L Counter TypeError: can only concatenate list (not "Counter") to list
+concat L UserList TypeError: can only concatenate list (not "UserList") to list
+concat LR list [3, 1]
+concat LR tuple TypeError: can only concatenate list (not "tuple") to list
+concat LR str TypeError: can only concatenate list (not "str") to list
+concat LR bytes TypeError: can only concatenate list (not "bytes") to list
+concat LR bytearray TypeError: can only concatenate list (not "bytearray") to list
+concat LR L [3, 2]
+concat LR LR [3, 3]
+concat LR LA [3, 4]
+concat LR A TypeError: can only concatenate list (not "A") to list
+concat LR AS TypeError: can only concatenate list (not "AS") to list
+concat LR int TypeError: can only concatenate list (not "int") to list
+concat LR NoneType TypeError: can only concatenate list (not "NoneType") to list
+concat LR dict TypeError: can only concatenate list (not "dict") to list
+concat LR set TypeError: can only concatenate list (not "set") to list
+concat LR range TypeError: can only concatenate list (not "range") to list
+concat LR memoryview TypeError: can only concatenate list (not "memoryview") to list
+concat LR deque TypeError: can only concatenate list (not "collections.deque") to list
+concat LR array TypeError: can only concatenate list (not "array.array") to list
+concat LR Counter TypeError: can only concatenate list (not "Counter") to list
+concat LR UserList TypeError: can only concatenate list (not "UserList") to list
+concat LA list LA.add
+concat LA tuple LA.add
+concat LA str LA.add
+concat LA bytes LA.add
+concat LA bytearray LA.add
+concat LA L LA.add
+concat LA LR LA.add
+concat LA LA LA.add
+concat LA A TypeError: 'LA' object can't be concatenated
+concat LA AS LA.add
+concat LA int TypeError: 'LA' object can't be concatenated
+concat LA NoneType TypeError: 'LA' object can't be concatenated
+concat LA dict TypeError: 'LA' object can't be concatenated
+concat LA set TypeError: 'LA' object can't be concatenated
+concat LA range LA.add
+concat LA memoryview LA.add
+concat LA deque LA.add
+concat LA array LA.add
+concat LA Counter TypeError: 'LA' object can't be concatenated
+concat LA UserList LA.add
+concat A list TypeError: 'A' object can't be concatenated
+concat A tuple TypeError: 'A' object can't be concatenated
+concat A str TypeError: 'A' object can't be concatenated
+concat A bytes TypeError: 'A' object can't be concatenated
+concat A bytearray TypeError: 'A' object can't be concatenated
+concat A L TypeError: 'A' object can't be concatenated
+concat A LR TypeError: 'A' object can't be concatenated
+concat A LA TypeError: 'A' object can't be concatenated
+concat A A TypeError: 'A' object can't be concatenated
+concat A AS TypeError: 'A' object can't be concatenated
+concat A int TypeError: 'A' object can't be concatenated
+concat A NoneType TypeError: 'A' object can't be concatenated
+concat A dict TypeError: 'A' object can't be concatenated
+concat A set TypeError: 'A' object can't be concatenated
+concat A range TypeError: 'A' object can't be concatenated
+concat A memoryview TypeError: 'A' object can't be concatenated
+concat A deque TypeError: 'A' object can't be concatenated
+concat A array TypeError: 'A' object can't be concatenated
+concat A Counter TypeError: 'A' object can't be concatenated
+concat A UserList TypeError: 'A' object can't be concatenated
+concat AS list add
+concat AS tuple add
+concat AS str add
+concat AS bytes add
+concat AS bytearray add
+concat AS L add
+concat AS LR add
+concat AS LA add
+concat AS A TypeError: 'AS' object can't be concatenated
+concat AS AS add
+concat AS int TypeError: 'AS' object can't be concatenated
+concat AS NoneType TypeError: 'AS' object can't be concatenated
+concat AS dict TypeError: 'AS' object can't be concatenated
+concat AS set TypeError: 'AS' object can't be concatenated
+concat AS range add
+concat AS memoryview add
+concat AS deque add
+concat AS array add
+concat AS Counter TypeError: 'AS' object can't be concatenated
+concat AS UserList add
+concat int list TypeError: 'int' object can't be concatenated
+concat int tuple TypeError: 'int' object can't be concatenated
+concat int str TypeError: 'int' object can't be concatenated
+concat int bytes TypeError: 'int' object can't be concatenated
+concat int bytearray TypeError: 'int' object can't be concatenated
+concat int L TypeError: 'int' object can't be concatenated
+concat int LR TypeError: 'int' object can't be concatenated
+concat int LA TypeError: 'int' object can't be concatenated
+concat int A TypeError: 'int' object can't be concatenated
+concat int AS TypeError: 'int' object can't be concatenated
+concat int int TypeError: 'int' object can't be concatenated
+concat int NoneType TypeError: 'int' object can't be concatenated
+concat int dict TypeError: 'int' object can't be concatenated
+concat int set TypeError: 'int' object can't be concatenated
+concat int range TypeError: 'int' object can't be concatenated
+concat int memoryview TypeError: 'int' object can't be concatenated
+concat int deque TypeError: 'int' object can't be concatenated
+concat int array TypeError: 'int' object can't be concatenated
+concat int Counter TypeError: 'int' object can't be concatenated
+concat int UserList TypeError: 'int' object can't be concatenated
+concat NoneType list TypeError: 'NoneType' object can't be concatenated
+concat NoneType tuple TypeError: 'NoneType' object can't be concatenated
+concat NoneType str TypeError: 'NoneType' object can't be concatenated
+concat NoneType bytes TypeError: 'NoneType' object can't be concatenated
+concat NoneType bytearray TypeError: 'NoneType' object can't be concatenated
+concat NoneType L TypeError: 'NoneType' object can't be concatenated
+concat NoneType LR TypeError: 'NoneType' object can't be concatenated
+concat NoneType LA TypeError: 'NoneType' object can't be concatenated
+concat NoneType A TypeError: 'NoneType' object can't be concatenated
+concat NoneType AS TypeError: 'NoneType' object can't be concatenated
+concat NoneType int TypeError: 'NoneType' object can't be concatenated
+concat NoneType NoneType TypeError: 'NoneType' object can't be concatenated
+concat NoneType dict TypeError: 'NoneType' object can't be concatenated
+concat NoneType set TypeError: 'NoneType' object can't be concatenated
+concat NoneType range TypeError: 'NoneType' object can't be concatenated
+concat NoneType memoryview TypeError: 'NoneType' object can't be concatenated
+concat NoneType deque TypeError: 'NoneType' object can't be concatenated
+concat NoneType array TypeError: 'NoneType' object can't be concatenated
+concat NoneType Counter TypeError: 'NoneType' object can't be concatenated
+concat NoneType UserList TypeError: 'NoneType' object can't be concatenated
+concat dict list TypeError: 'dict' object can't be concatenated
+concat dict tuple TypeError: 'dict' object can't be concatenated
+concat dict str TypeError: 'dict' object can't be concatenated
+concat dict bytes TypeError: 'dict' object can't be concatenated
+concat dict bytearray TypeError: 'dict' object can't be concatenated
+concat dict L TypeError: 'dict' object can't be concatenated
+concat dict LR TypeError: 'dict' object can't be concatenated
+concat dict LA TypeError: 'dict' object can't be concatenated
+concat dict A TypeError: 'dict' object can't be concatenated
+concat dict AS TypeError: 'dict' object can't be concatenated
+concat dict int TypeError: 'dict' object can't be concatenated
+concat dict NoneType TypeError: 'dict' object can't be concatenated
+concat dict dict TypeError: 'dict' object can't be concatenated
+concat dict set TypeError: 'dict' object can't be concatenated
+concat dict range TypeError: 'dict' object can't be concatenated
+concat dict memoryview TypeError: 'dict' object can't be concatenated
+concat dict deque TypeError: 'dict' object can't be concatenated
+concat dict array TypeError: 'dict' object can't be concatenated
+concat dict Counter TypeError: 'dict' object can't be concatenated
+concat dict UserList TypeError: 'dict' object can't be concatenated
+concat set list TypeError: 'set' object can't be concatenated
+concat set tuple TypeError: 'set' object can't be concatenated
+concat set str TypeError: 'set' object can't be concatenated
+concat set bytes TypeError: 'set' object can't be concatenated
+concat set bytearray TypeError: 'set' object can't be concatenated
+concat set L TypeError: 'set' object can't be concatenated
+concat set LR TypeError: 'set' object can't be concatenated
+concat set LA TypeError: 'set' object can't be concatenated
+concat set A TypeError: 'set' object can't be concatenated
+concat set AS TypeError: 'set' object can't be concatenated
+concat set int TypeError: 'set' object can't be concatenated
+concat set NoneType TypeError: 'set' object can't be concatenated
+concat set dict TypeError: 'set' object can't be concatenated
+concat set set TypeError: 'set' object can't be concatenated
+concat set range TypeError: 'set' object can't be concatenated
+concat set memoryview TypeError: 'set' object can't be concatenated
+concat set deque TypeError: 'set' object can't be concatenated
+concat set array TypeError: 'set' object can't be concatenated
+concat set Counter TypeError: 'set' object can't be concatenated
+concat set UserList TypeError: 'set' object can't be concatenated
+concat range list TypeError: 'range' object can't be concatenated
+concat range tuple TypeError: 'range' object can't be concatenated
+concat range str TypeError: 'range' object can't be concatenated
+concat range bytes TypeError: 'range' object can't be concatenated
+concat range bytearray TypeError: 'range' object can't be concatenated
+concat range L TypeError: 'range' object can't be concatenated
+concat range LR LR.radd
+concat range LA TypeError: 'range' object can't be concatenated
+concat range A TypeError: 'range' object can't be concatenated
+concat range AS radd
+concat range int TypeError: 'range' object can't be concatenated
+concat range NoneType TypeError: 'range' object can't be concatenated
+concat range dict TypeError: 'range' object can't be concatenated
+concat range set TypeError: 'range' object can't be concatenated
+concat range range TypeError: 'range' object can't be concatenated
+concat range memoryview TypeError: 'range' object can't be concatenated
+concat range deque TypeError: 'range' object can't be concatenated
+concat range array TypeError: 'range' object can't be concatenated
+concat range Counter TypeError: 'range' object can't be concatenated
+concat range UserList [0, 1, 1]
+concat memoryview list TypeError: 'memoryview' object can't be concatenated
+concat memoryview tuple TypeError: 'memoryview' object can't be concatenated
+concat memoryview str TypeError: 'memoryview' object can't be concatenated
+concat memoryview bytes TypeError: 'memoryview' object can't be concatenated
+concat memoryview bytearray TypeError: 'memoryview' object can't be concatenated
+concat memoryview L TypeError: 'memoryview' object can't be concatenated
+concat memoryview LR LR.radd
+concat memoryview LA TypeError: 'memoryview' object can't be concatenated
+concat memoryview A TypeError: 'memoryview' object can't be concatenated
+concat memoryview AS radd
+concat memoryview int TypeError: 'memoryview' object can't be concatenated
+concat memoryview NoneType TypeError: 'memoryview' object can't be concatenated
+concat memoryview dict TypeError: 'memoryview' object can't be concatenated
+concat memoryview set TypeError: 'memoryview' object can't be concatenated
+concat memoryview range TypeError: 'memoryview' object can't be concatenated
+concat memoryview memoryview TypeError: 'memoryview' object can't be concatenated
+concat memoryview deque TypeError: 'memoryview' object can't be concatenated
+concat memoryview array TypeError: 'memoryview' object can't be concatenated
+concat memoryview Counter TypeError: 'memoryview' object can't be concatenated
+concat memoryview UserList [97, 98, 1]
+concat deque list TypeError: can only concatenate deque (not "list") to deque
+concat deque tuple TypeError: can only concatenate deque (not "tuple") to deque
+concat deque str TypeError: can only concatenate deque (not "str") to deque
+concat deque bytes TypeError: can only concatenate deque (not "bytes") to deque
+concat deque bytearray TypeError: can only concatenate deque (not "bytearray") to deque
+concat deque L TypeError: can only concatenate deque (not "L") to deque
+concat deque LR TypeError: can only concatenate deque (not "LR") to deque
+concat deque LA TypeError: can only concatenate deque (not "LA") to deque
+concat deque A TypeError: can only concatenate deque (not "A") to deque
+concat deque AS TypeError: can only concatenate deque (not "AS") to deque
+concat deque int TypeError: can only concatenate deque (not "int") to deque
+concat deque NoneType TypeError: can only concatenate deque (not "NoneType") to deque
+concat deque dict TypeError: can only concatenate deque (not "dict") to deque
+concat deque set TypeError: can only concatenate deque (not "set") to deque
+concat deque range TypeError: can only concatenate deque (not "range") to deque
+concat deque memoryview TypeError: can only concatenate deque (not "memoryview") to deque
+concat deque deque deque([1, 1])
+concat deque array TypeError: can only concatenate deque (not "array.array") to deque
+concat deque Counter TypeError: can only concatenate deque (not "Counter") to deque
+concat deque UserList TypeError: can only concatenate deque (not "UserList") to deque
+concat array list TypeError: can only append array (not "list") to array
+concat array tuple TypeError: can only append array (not "tuple") to array
+concat array str TypeError: can only append array (not "str") to array
+concat array bytes TypeError: can only append array (not "bytes") to array
+concat array bytearray TypeError: can only append array (not "bytearray") to array
+concat array L TypeError: can only append array (not "L") to array
+concat array LR TypeError: can only append array (not "LR") to array
+concat array LA TypeError: can only append array (not "LA") to array
+concat array A TypeError: can only append array (not "A") to array
+concat array AS TypeError: can only append array (not "AS") to array
+concat array int TypeError: can only append array (not "int") to array
+concat array NoneType TypeError: can only append array (not "NoneType") to array
+concat array dict TypeError: can only append array (not "dict") to array
+concat array set TypeError: can only append array (not "set") to array
+concat array range TypeError: can only append array (not "range") to array
+concat array memoryview TypeError: can only append array (not "memoryview") to array
+concat array deque TypeError: can only append array (not "collections.deque") to array
+concat array array array('b', [122, 122])
+concat array Counter TypeError: can only append array (not "Counter") to array
+concat array UserList TypeError: can only append array (not "UserList") to array
+concat Counter list TypeError: 'Counter' object can't be concatenated
+concat Counter tuple TypeError: 'Counter' object can't be concatenated
+concat Counter str TypeError: 'Counter' object can't be concatenated
+concat Counter bytes TypeError: 'Counter' object can't be concatenated
+concat Counter bytearray TypeError: 'Counter' object can't be concatenated
+concat Counter L TypeError: 'Counter' object can't be concatenated
+concat Counter LR TypeError: 'Counter' object can't be concatenated
+concat Counter LA TypeError: 'Counter' object can't be concatenated
+concat Counter A TypeError: 'Counter' object can't be concatenated
+concat Counter AS TypeError: 'Counter' object can't be concatenated
+concat Counter int TypeError: 'Counter' object can't be concatenated
+concat Counter NoneType TypeError: 'Counter' object can't be concatenated
+concat Counter dict TypeError: 'Counter' object can't be concatenated
+concat Counter set TypeError: 'Counter' object can't be concatenated
+concat Counter range TypeError: 'Counter' object can't be concatenated
+concat Counter memoryview TypeError: 'Counter' object can't be concatenated
+concat Counter deque TypeError: 'Counter' object can't be concatenated
+concat Counter array TypeError: 'Counter' object can't be concatenated
+concat Counter Counter TypeError: 'Counter' object can't be concatenated
+concat Counter UserList TypeError: 'Counter' object can't be concatenated
+concat UserList list [1, 1]
+concat UserList tuple [1, 1]
+concat UserList str [1, 'a']
+concat UserList bytes [1, 97]
+concat UserList bytearray [1, 97]
+concat UserList L [1, 2]
+concat UserList LR ['L', 'R', '.', 'r', 'a', 'd', 'd']
+concat UserList LA [1, 4]
+concat UserList A TypeError: 'UserList' object can't be concatenated
+concat UserList AS [1]
+concat UserList int TypeError: 'UserList' object can't be concatenated
+concat UserList NoneType TypeError: 'UserList' object can't be concatenated
+concat UserList dict TypeError: 'UserList' object can't be concatenated
+concat UserList set TypeError: 'UserList' object can't be concatenated
+concat UserList range [1, 0, 1]
+concat UserList memoryview [1, 97, 98]
+concat UserList deque [1, 1]
+concat UserList array [1, 122]
+concat UserList Counter TypeError: 'UserList' object can't be concatenated
+concat UserList UserList [1, 1]
+iconcat list list [1, 1]
+iconcat list tuple [1, 1]
+iconcat list str [1, 'a']
+iconcat list bytes [1, 97]
+iconcat list bytearray [1, 97]
+iconcat list L [1, 2]
+iconcat list LR [1, 3]
+iconcat list LA [1, 4]
+iconcat list A TypeError: 'A' object is not iterable
+iconcat list AS [1]
+iconcat list int TypeError: 'int' object is not iterable
+iconcat list NoneType TypeError: 'NoneType' object is not iterable
+iconcat list dict [1, 1]
+iconcat list set [1, 1]
+iconcat list range [1, 0, 1]
+iconcat list memoryview [1, 97, 98]
+iconcat list deque [1, 1]
+iconcat list array [1, 122]
+iconcat list Counter [1, 'a']
+iconcat list UserList [1, 1]
+iconcat tuple list TypeError: can only concatenate tuple (not "list") to tuple
+iconcat tuple tuple (1, 1)
+iconcat tuple str TypeError: can only concatenate tuple (not "str") to tuple
+iconcat tuple bytes TypeError: can only concatenate tuple (not "bytes") to tuple
+iconcat tuple bytearray TypeError: can only concatenate tuple (not "bytearray") to tuple
+iconcat tuple L TypeError: can only concatenate tuple (not "L") to tuple
+iconcat tuple LR TypeError: can only concatenate tuple (not "LR") to tuple
+iconcat tuple LA TypeError: can only concatenate tuple (not "LA") to tuple
+iconcat tuple A TypeError: can only concatenate tuple (not "A") to tuple
+iconcat tuple AS TypeError: can only concatenate tuple (not "AS") to tuple
+iconcat tuple int TypeError: can only concatenate tuple (not "int") to tuple
+iconcat tuple NoneType TypeError: can only concatenate tuple (not "NoneType") to tuple
+iconcat tuple dict TypeError: can only concatenate tuple (not "dict") to tuple
+iconcat tuple set TypeError: can only concatenate tuple (not "set") to tuple
+iconcat tuple range TypeError: can only concatenate tuple (not "range") to tuple
+iconcat tuple memoryview TypeError: can only concatenate tuple (not "memoryview") to tuple
+iconcat tuple deque TypeError: can only concatenate tuple (not "collections.deque") to tuple
+iconcat tuple array TypeError: can only concatenate tuple (not "array.array") to tuple
+iconcat tuple Counter TypeError: can only concatenate tuple (not "Counter") to tuple
+iconcat tuple UserList TypeError: can only concatenate tuple (not "UserList") to tuple
+iconcat str list TypeError: can only concatenate str (not "list") to str
+iconcat str tuple TypeError: can only concatenate str (not "tuple") to str
+iconcat str str aa
+iconcat str bytes TypeError: can only concatenate str (not "bytes") to str
+iconcat str bytearray TypeError: can only concatenate str (not "bytearray") to str
+iconcat str L TypeError: can only concatenate str (not "L") to str
+iconcat str LR TypeError: can only concatenate str (not "LR") to str
+iconcat str LA TypeError: can only concatenate str (not "LA") to str
+iconcat str A TypeError: can only concatenate str (not "A") to str
+iconcat str AS TypeError: can only concatenate str (not "AS") to str
+iconcat str int TypeError: can only concatenate str (not "int") to str
+iconcat str NoneType TypeError: can only concatenate str (not "NoneType") to str
+iconcat str dict TypeError: can only concatenate str (not "dict") to str
+iconcat str set TypeError: can only concatenate str (not "set") to str
+iconcat str range TypeError: can only concatenate str (not "range") to str
+iconcat str memoryview TypeError: can only concatenate str (not "memoryview") to str
+iconcat str deque TypeError: can only concatenate str (not "collections.deque") to str
+iconcat str array TypeError: can only concatenate str (not "array.array") to str
+iconcat str Counter TypeError: can only concatenate str (not "Counter") to str
+iconcat str UserList TypeError: can only concatenate str (not "UserList") to str
+iconcat bytes list TypeError: can't concat list to bytes
+iconcat bytes tuple TypeError: can't concat tuple to bytes
+iconcat bytes str TypeError: can't concat str to bytes
+iconcat bytes bytes b'aa'
+iconcat bytes bytearray b'aa'
+iconcat bytes L TypeError: can't concat L to bytes
+iconcat bytes LR TypeError: can't concat LR to bytes
+iconcat bytes LA TypeError: can't concat LA to bytes
+iconcat bytes A TypeError: can't concat A to bytes
+iconcat bytes AS TypeError: can't concat AS to bytes
+iconcat bytes int TypeError: can't concat int to bytes
+iconcat bytes NoneType TypeError: can't concat NoneType to bytes
+iconcat bytes dict TypeError: can't concat dict to bytes
+iconcat bytes set TypeError: can't concat set to bytes
+iconcat bytes range TypeError: can't concat range to bytes
+iconcat bytes memoryview b'aab'
+iconcat bytes deque TypeError: can't concat collections.deque to bytes
+iconcat bytes array b'az'
+iconcat bytes Counter TypeError: can't concat Counter to bytes
+iconcat bytes UserList TypeError: can't concat UserList to bytes
+iconcat bytearray list TypeError: can't concat list to bytearray
+iconcat bytearray tuple TypeError: can't concat tuple to bytearray
+iconcat bytearray str TypeError: can't concat str to bytearray
+iconcat bytearray bytes bytearray(b'aa')
+iconcat bytearray bytearray bytearray(b'aa')
+iconcat bytearray L TypeError: can't concat L to bytearray
+iconcat bytearray LR TypeError: can't concat LR to bytearray
+iconcat bytearray LA TypeError: can't concat LA to bytearray
+iconcat bytearray A TypeError: can't concat A to bytearray
+iconcat bytearray AS TypeError: can't concat AS to bytearray
+iconcat bytearray int TypeError: can't concat int to bytearray
+iconcat bytearray NoneType TypeError: can't concat NoneType to bytearray
+iconcat bytearray dict TypeError: can't concat dict to bytearray
+iconcat bytearray set TypeError: can't concat set to bytearray
+iconcat bytearray range TypeError: can't concat range to bytearray
+iconcat bytearray memoryview bytearray(b'aab')
+iconcat bytearray deque TypeError: can't concat collections.deque to bytearray
+iconcat bytearray array bytearray(b'az')
+iconcat bytearray Counter TypeError: can't concat Counter to bytearray
+iconcat bytearray UserList TypeError: can't concat UserList to bytearray
+iconcat L list [2, 1]
+iconcat L tuple [2, 1]
+iconcat L str [2, 'a']
+iconcat L bytes [2, 97]
+iconcat L bytearray [2, 97]
+iconcat L L [2, 2]
+iconcat L LR [2, 3]
+iconcat L LA [2, 4]
+iconcat L A TypeError: 'A' object is not iterable
+iconcat L AS [2]
+iconcat L int TypeError: 'int' object is not iterable
+iconcat L NoneType TypeError: 'NoneType' object is not iterable
+iconcat L dict [2, 1]
+iconcat L set [2, 1]
+iconcat L range [2, 0, 1]
+iconcat L memoryview [2, 97, 98]
+iconcat L deque [2, 1]
+iconcat L array [2, 122]
+iconcat L Counter [2, 'a']
+iconcat L UserList [2, 1]
+iconcat LR list [3, 1]
+iconcat LR tuple [3, 1]
+iconcat LR str [3, 'a']
+iconcat LR bytes [3, 97]
+iconcat LR bytearray [3, 97]
+iconcat LR L [3, 2]
+iconcat LR LR [3, 3]
+iconcat LR LA [3, 4]
+iconcat LR A TypeError: 'A' object is not iterable
+iconcat LR AS [3]
+iconcat LR int TypeError: 'int' object is not iterable
+iconcat LR NoneType TypeError: 'NoneType' object is not iterable
+iconcat LR dict [3, 1]
+iconcat LR set [3, 1]
+iconcat LR range [3, 0, 1]
+iconcat LR memoryview [3, 97, 98]
+iconcat LR deque [3, 1]
+iconcat LR array [3, 122]
+iconcat LR Counter [3, 'a']
+iconcat LR UserList [3, 1]
+iconcat LA list LA.iadd
+iconcat LA tuple LA.iadd
+iconcat LA str LA.iadd
+iconcat LA bytes LA.iadd
+iconcat LA bytearray LA.iadd
+iconcat LA L LA.iadd
+iconcat LA LR LA.iadd
+iconcat LA LA LA.iadd
+iconcat LA A TypeError: 'LA' object can't be concatenated
+iconcat LA AS LA.iadd
+iconcat LA int TypeError: 'LA' object can't be concatenated
+iconcat LA NoneType TypeError: 'LA' object can't be concatenated
+iconcat LA dict TypeError: 'LA' object can't be concatenated
+iconcat LA set TypeError: 'LA' object can't be concatenated
+iconcat LA range LA.iadd
+iconcat LA memoryview LA.iadd
+iconcat LA deque LA.iadd
+iconcat LA array LA.iadd
+iconcat LA Counter TypeError: 'LA' object can't be concatenated
+iconcat LA UserList LA.iadd
+iconcat A list TypeError: 'A' object can't be concatenated
+iconcat A tuple TypeError: 'A' object can't be concatenated
+iconcat A str TypeError: 'A' object can't be concatenated
+iconcat A bytes TypeError: 'A' object can't be concatenated
+iconcat A bytearray TypeError: 'A' object can't be concatenated
+iconcat A L TypeError: 'A' object can't be concatenated
+iconcat A LR TypeError: 'A' object can't be concatenated
+iconcat A LA TypeError: 'A' object can't be concatenated
+iconcat A A TypeError: 'A' object can't be concatenated
+iconcat A AS TypeError: 'A' object can't be concatenated
+iconcat A int TypeError: 'A' object can't be concatenated
+iconcat A NoneType TypeError: 'A' object can't be concatenated
+iconcat A dict TypeError: 'A' object can't be concatenated
+iconcat A set TypeError: 'A' object can't be concatenated
+iconcat A range TypeError: 'A' object can't be concatenated
+iconcat A memoryview TypeError: 'A' object can't be concatenated
+iconcat A deque TypeError: 'A' object can't be concatenated
+iconcat A array TypeError: 'A' object can't be concatenated
+iconcat A Counter TypeError: 'A' object can't be concatenated
+iconcat A UserList TypeError: 'A' object can't be concatenated
+iconcat AS list add
+iconcat AS tuple add
+iconcat AS str add
+iconcat AS bytes add
+iconcat AS bytearray add
+iconcat AS L add
+iconcat AS LR add
+iconcat AS LA add
+iconcat AS A TypeError: 'AS' object can't be concatenated
+iconcat AS AS add
+iconcat AS int TypeError: 'AS' object can't be concatenated
+iconcat AS NoneType TypeError: 'AS' object can't be concatenated
+iconcat AS dict TypeError: 'AS' object can't be concatenated
+iconcat AS set TypeError: 'AS' object can't be concatenated
+iconcat AS range add
+iconcat AS memoryview add
+iconcat AS deque add
+iconcat AS array add
+iconcat AS Counter TypeError: 'AS' object can't be concatenated
+iconcat AS UserList add
+iconcat int list TypeError: 'int' object can't be concatenated
+iconcat int tuple TypeError: 'int' object can't be concatenated
+iconcat int str TypeError: 'int' object can't be concatenated
+iconcat int bytes TypeError: 'int' object can't be concatenated
+iconcat int bytearray TypeError: 'int' object can't be concatenated
+iconcat int L TypeError: 'int' object can't be concatenated
+iconcat int LR TypeError: 'int' object can't be concatenated
+iconcat int LA TypeError: 'int' object can't be concatenated
+iconcat int A TypeError: 'int' object can't be concatenated
+iconcat int AS TypeError: 'int' object can't be concatenated
+iconcat int int TypeError: 'int' object can't be concatenated
+iconcat int NoneType TypeError: 'int' object can't be concatenated
+iconcat int dict TypeError: 'int' object can't be concatenated
+iconcat int set TypeError: 'int' object can't be concatenated
+iconcat int range TypeError: 'int' object can't be concatenated
+iconcat int memoryview TypeError: 'int' object can't be concatenated
+iconcat int deque TypeError: 'int' object can't be concatenated
+iconcat int array TypeError: 'int' object can't be concatenated
+iconcat int Counter TypeError: 'int' object can't be concatenated
+iconcat int UserList TypeError: 'int' object can't be concatenated
+iconcat NoneType list TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType tuple TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType str TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType bytes TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType bytearray TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType L TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType LR TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType LA TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType A TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType AS TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType int TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType NoneType TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType dict TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType set TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType range TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType memoryview TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType deque TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType array TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType Counter TypeError: 'NoneType' object can't be concatenated
+iconcat NoneType UserList TypeError: 'NoneType' object can't be concatenated
+iconcat dict list TypeError: 'dict' object can't be concatenated
+iconcat dict tuple TypeError: 'dict' object can't be concatenated
+iconcat dict str TypeError: 'dict' object can't be concatenated
+iconcat dict bytes TypeError: 'dict' object can't be concatenated
+iconcat dict bytearray TypeError: 'dict' object can't be concatenated
+iconcat dict L TypeError: 'dict' object can't be concatenated
+iconcat dict LR TypeError: 'dict' object can't be concatenated
+iconcat dict LA TypeError: 'dict' object can't be concatenated
+iconcat dict A TypeError: 'dict' object can't be concatenated
+iconcat dict AS TypeError: 'dict' object can't be concatenated
+iconcat dict int TypeError: 'dict' object can't be concatenated
+iconcat dict NoneType TypeError: 'dict' object can't be concatenated
+iconcat dict dict TypeError: 'dict' object can't be concatenated
+iconcat dict set TypeError: 'dict' object can't be concatenated
+iconcat dict range TypeError: 'dict' object can't be concatenated
+iconcat dict memoryview TypeError: 'dict' object can't be concatenated
+iconcat dict deque TypeError: 'dict' object can't be concatenated
+iconcat dict array TypeError: 'dict' object can't be concatenated
+iconcat dict Counter TypeError: 'dict' object can't be concatenated
+iconcat dict UserList TypeError: 'dict' object can't be concatenated
+iconcat set list TypeError: 'set' object can't be concatenated
+iconcat set tuple TypeError: 'set' object can't be concatenated
+iconcat set str TypeError: 'set' object can't be concatenated
+iconcat set bytes TypeError: 'set' object can't be concatenated
+iconcat set bytearray TypeError: 'set' object can't be concatenated
+iconcat set L TypeError: 'set' object can't be concatenated
+iconcat set LR TypeError: 'set' object can't be concatenated
+iconcat set LA TypeError: 'set' object can't be concatenated
+iconcat set A TypeError: 'set' object can't be concatenated
+iconcat set AS TypeError: 'set' object can't be concatenated
+iconcat set int TypeError: 'set' object can't be concatenated
+iconcat set NoneType TypeError: 'set' object can't be concatenated
+iconcat set dict TypeError: 'set' object can't be concatenated
+iconcat set set TypeError: 'set' object can't be concatenated
+iconcat set range TypeError: 'set' object can't be concatenated
+iconcat set memoryview TypeError: 'set' object can't be concatenated
+iconcat set deque TypeError: 'set' object can't be concatenated
+iconcat set array TypeError: 'set' object can't be concatenated
+iconcat set Counter TypeError: 'set' object can't be concatenated
+iconcat set UserList TypeError: 'set' object can't be concatenated
+iconcat range list TypeError: 'range' object can't be concatenated
+iconcat range tuple TypeError: 'range' object can't be concatenated
+iconcat range str TypeError: 'range' object can't be concatenated
+iconcat range bytes TypeError: 'range' object can't be concatenated
+iconcat range bytearray TypeError: 'range' object can't be concatenated
+iconcat range L TypeError: 'range' object can't be concatenated
+iconcat range LR LR.radd
+iconcat range LA TypeError: 'range' object can't be concatenated
+iconcat range A TypeError: 'range' object can't be concatenated
+iconcat range AS radd
+iconcat range int TypeError: 'range' object can't be concatenated
+iconcat range NoneType TypeError: 'range' object can't be concatenated
+iconcat range dict TypeError: 'range' object can't be concatenated
+iconcat range set TypeError: 'range' object can't be concatenated
+iconcat range range TypeError: 'range' object can't be concatenated
+iconcat range memoryview TypeError: 'range' object can't be concatenated
+iconcat range deque TypeError: 'range' object can't be concatenated
+iconcat range array TypeError: 'range' object can't be concatenated
+iconcat range Counter TypeError: 'range' object can't be concatenated
+iconcat range UserList [0, 1, 1]
+iconcat memoryview list TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview tuple TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview str TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview bytes TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview bytearray TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview L TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview LR LR.radd
+iconcat memoryview LA TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview A TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview AS radd
+iconcat memoryview int TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview NoneType TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview dict TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview set TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview range TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview memoryview TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview deque TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview array TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview Counter TypeError: 'memoryview' object can't be concatenated
+iconcat memoryview UserList [97, 98, 1]
+iconcat deque list deque([1, 1])
+iconcat deque tuple deque([1, 1])
+iconcat deque str deque([1, 'a'])
+iconcat deque bytes deque([1, 97])
+iconcat deque bytearray deque([1, 97])
+iconcat deque L deque([1, 2])
+iconcat deque LR deque([1, 3])
+iconcat deque LA deque([1, 4])
+iconcat deque A TypeError: 'A' object is not iterable
+iconcat deque AS deque([1])
+iconcat deque int TypeError: 'int' object is not iterable
+iconcat deque NoneType TypeError: 'NoneType' object is not iterable
+iconcat deque dict deque([1, 1])
+iconcat deque set deque([1, 1])
+iconcat deque range deque([1, 0, 1])
+iconcat deque memoryview deque([1, 97, 98])
+iconcat deque deque deque([1, 1])
+iconcat deque array deque([1, 122])
+iconcat deque Counter deque([1, 'a'])
+iconcat deque UserList deque([1, 1])
+iconcat array list TypeError: can only extend array with array (not "list")
+iconcat array tuple TypeError: can only extend array with array (not "tuple")
+iconcat array str TypeError: can only extend array with array (not "str")
+iconcat array bytes TypeError: can only extend array with array (not "bytes")
+iconcat array bytearray TypeError: can only extend array with array (not "bytearray")
+iconcat array L TypeError: can only extend array with array (not "L")
+iconcat array LR TypeError: can only extend array with array (not "LR")
+iconcat array LA TypeError: can only extend array with array (not "LA")
+iconcat array A TypeError: can only extend array with array (not "A")
+iconcat array AS TypeError: can only extend array with array (not "AS")
+iconcat array int TypeError: can only extend array with array (not "int")
+iconcat array NoneType TypeError: can only extend array with array (not "NoneType")
+iconcat array dict TypeError: can only extend array with array (not "dict")
+iconcat array set TypeError: can only extend array with array (not "set")
+iconcat array range TypeError: can only extend array with array (not "range")
+iconcat array memoryview TypeError: can only extend array with array (not "memoryview")
+iconcat array deque TypeError: can only extend array with array (not "collections.deque")
+iconcat array array array('b', [122, 122])
+iconcat array Counter TypeError: can only extend array with array (not "Counter")
+iconcat array UserList TypeError: can only extend array with array (not "UserList")
+iconcat Counter list TypeError: 'Counter' object can't be concatenated
+iconcat Counter tuple TypeError: 'Counter' object can't be concatenated
+iconcat Counter str TypeError: 'Counter' object can't be concatenated
+iconcat Counter bytes TypeError: 'Counter' object can't be concatenated
+iconcat Counter bytearray TypeError: 'Counter' object can't be concatenated
+iconcat Counter L TypeError: 'Counter' object can't be concatenated
+iconcat Counter LR TypeError: 'Counter' object can't be concatenated
+iconcat Counter LA TypeError: 'Counter' object can't be concatenated
+iconcat Counter A TypeError: 'Counter' object can't be concatenated
+iconcat Counter AS TypeError: 'Counter' object can't be concatenated
+iconcat Counter int TypeError: 'Counter' object can't be concatenated
+iconcat Counter NoneType TypeError: 'Counter' object can't be concatenated
+iconcat Counter dict TypeError: 'Counter' object can't be concatenated
+iconcat Counter set TypeError: 'Counter' object can't be concatenated
+iconcat Counter range TypeError: 'Counter' object can't be concatenated
+iconcat Counter memoryview TypeError: 'Counter' object can't be concatenated
+iconcat Counter deque TypeError: 'Counter' object can't be concatenated
+iconcat Counter array TypeError: 'Counter' object can't be concatenated
+iconcat Counter Counter TypeError: 'Counter' object can't be concatenated
+iconcat Counter UserList TypeError: 'Counter' object can't be concatenated
+iconcat UserList list [1, 1]
+iconcat UserList tuple [1, 1]
+iconcat UserList str [1, 'a']
+iconcat UserList bytes [1, 97]
+iconcat UserList bytearray [1, 97]
+iconcat UserList L [1, 2]
+iconcat UserList LR 'LR.radd'
+iconcat UserList LA [1, 4]
+iconcat UserList A TypeError: 'UserList' object can't be concatenated
+iconcat UserList AS [1]
+iconcat UserList int TypeError: 'UserList' object can't be concatenated
+iconcat UserList NoneType TypeError: 'UserList' object can't be concatenated
+iconcat UserList dict TypeError: 'UserList' object can't be concatenated
+iconcat UserList set TypeError: 'UserList' object can't be concatenated
+iconcat UserList range [1, 0, 1]
+iconcat UserList memoryview [1, 97, 98]
+iconcat UserList deque [1, 1]
+iconcat UserList array [1, 122]
+iconcat UserList Counter TypeError: 'UserList' object can't be concatenated
+iconcat UserList UserList [1, 1]
+list __iadd__ TypeError 'int' object is not iterable
+list __iadd__ TypeError 'int' object is not iterable
+list __iadd__ True [1, 'x']
+list __iadd__ True [1, 99, 100]
+list __iadd__ True [1, 0, 1]
+list __iadd__ True [1, 101, 102]
+list __iadd__ TypeError 'NoneType' object is not iterable
+list __iadd__ TypeError 'float' object is not iterable
+list __imul__ True [1, 1, 1]
+list __imul__ True []
+list __imul__ TypeError 'str' object cannot be interpreted as an integer
+list __imul__ TypeError 'bytes' object cannot be interpreted as an integer
+list __imul__ TypeError 'range' object cannot be interpreted as an integer
+list __imul__ TypeError 'memoryview' object cannot be interpreted as an integer
+list __imul__ TypeError 'NoneType' object cannot be interpreted as an integer
+list __imul__ TypeError 'float' object cannot be interpreted as an integer
+bytearray __iadd__ TypeError can't concat int to bytearray
+bytearray __iadd__ TypeError can't concat int to bytearray
+bytearray __iadd__ TypeError can't concat str to bytearray
+bytearray __iadd__ True bytearray(b'abcd')
+bytearray __iadd__ TypeError can't concat range to bytearray
+bytearray __iadd__ True bytearray(b'abef')
+bytearray __iadd__ TypeError can't concat NoneType to bytearray
+bytearray __iadd__ TypeError can't concat float to bytearray
+bytearray __imul__ True bytearray(b'ababab')
+bytearray __imul__ True bytearray(b'')
+bytearray __imul__ TypeError 'str' object cannot be interpreted as an integer
+bytearray __imul__ TypeError 'bytes' object cannot be interpreted as an integer
+bytearray __imul__ TypeError 'range' object cannot be interpreted as an integer
+bytearray __imul__ TypeError 'memoryview' object cannot be interpreted as an integer
+bytearray __imul__ TypeError 'NoneType' object cannot be interpreted as an integer
+bytearray __imul__ TypeError 'float' object cannot be interpreted as an integer
+deque __iadd__ TypeError 'int' object is not iterable
+deque __iadd__ TypeError 'int' object is not iterable
+deque __iadd__ True deque([1, 'x'])
+deque __iadd__ True deque([1, 99, 100])
+deque __iadd__ True deque([1, 0, 1])
+deque __iadd__ True deque([1, 101, 102])
+deque __iadd__ TypeError 'NoneType' object is not iterable
+deque __iadd__ TypeError 'float' object is not iterable
+deque __imul__ True deque([1, 1, 1])
+deque __imul__ True deque([])
+deque __imul__ TypeError 'str' object cannot be interpreted as an integer
+deque __imul__ TypeError 'bytes' object cannot be interpreted as an integer
+deque __imul__ TypeError 'range' object cannot be interpreted as an integer
+deque __imul__ TypeError 'memoryview' object cannot be interpreted as an integer
+deque __imul__ TypeError 'NoneType' object cannot be interpreted as an integer
+deque __imul__ TypeError 'float' object cannot be interpreted as an integer
+array __iadd__ TypeError can only extend array with array (not "int")
+array __iadd__ TypeError can only extend array with array (not "int")
+array __iadd__ TypeError can only extend array with array (not "str")
+array __iadd__ TypeError can only extend array with array (not "bytes")
+array __iadd__ TypeError can only extend array with array (not "range")
+array __iadd__ TypeError can only extend array with array (not "memoryview")
+array __iadd__ TypeError can only extend array with array (not "NoneType")
+array __iadd__ TypeError can only extend array with array (not "float")
+array __imul__ True array('b', [122, 122, 122])
+array __imul__ True array('b')
+array __imul__ TypeError 'str' object cannot be interpreted as an integer
+array __imul__ TypeError 'bytes' object cannot be interpreted as an integer
+array __imul__ TypeError 'range' object cannot be interpreted as an integer
+array __imul__ TypeError 'memoryview' object cannot be interpreted as an integer
+array __imul__ TypeError 'NoneType' object cannot be interpreted as an integer
+array __imul__ TypeError 'float' object cannot be interpreted as an integer
+Existing exports of data: object cannot be re-sized
+Existing exports of data: object cannot be re-sized
+bytearray(b'ab')
+bytearray(b'ab')

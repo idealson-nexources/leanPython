@@ -93,7 +93,8 @@ def viewGetitem (r : U) (i : Value) : M Value := do
   match i with
   | .slice x y z =>
     if m.restricted then valueError "cannot create new view on restricted memoryview"
-    if nd != 1 then raise "NotImplementedError" "multi-dimensional slicing is not implemented" else viewNew (← viewSlice m x y z)
+    -- of the first dimension
+    viewNew (← viewSlice m x y z)
   | .tuple t =>
     if t.all fun v => !(v matches .slice ..) then
       for v in t do if (← index? v).isNone then typeError "memoryview: invalid slice key"
@@ -129,7 +130,7 @@ def viewSetitem (r : U) (i v : Value) : M Unit := do
     let d ← viewSlice m x y z
     let some s ← bufOf? v | typeError s!"a bytes-like object is required, not '{← typeName v}'"
     if viewChar s.format != viewChar d.format || s.shape != d.shape || (nativeSize (viewChar s.format)).isNone then
-      valueError "memoryview assignment: lvalue and rhs have different structures"
+      valueError "memoryview assignment: lvalue and rvalue have different structures"
     discard <| rdView r
     d.setBytes (← s.bytes)
   | .tuple t =>
@@ -168,9 +169,9 @@ where
   | .float x, .float y => return x == y
   | _, _ => eqv p q
 
-/-- Buffer of an object, or the usual error. -/
+/-- Contiguous buffer of an object, or the usual error. -/
 def needBuf (v : Value) (what : String := "a bytes-like object is required") : M MView := do
-  match ← bufOf? v with
+  match ← bufOf? v 0 with
   | some m => return m
   | none => typeError s!"{what}, not '{← typeName v}'"
 

@@ -432,7 +432,7 @@ initialize do
     let (b, ad) ← recvfrom (← get v) n.toNat (← cInt? a[1]! 0)
     return .tuple #[.bytes b, ad]
   let into (a : Array Value) (fn small : String) : M (MView × Nat × Int) := do
-    let m ← needWritable a[0]!
+    let m ← needWritable a[0]! s!"{fn}() argument 1 must be read-write bytes-like object, not {← typeName a[0]!}"
     let n ← if a[1]! matches .unbound then pure 0 else ssize a[1]!
     if n < 0 then valueError s!"negative buffersize in {fn}"
     let n := if n == 0 then m.nbytes else n.toNat
@@ -535,7 +535,7 @@ initialize do
     let r ← if a.size == 5 then do
         if !(a[3]! matches .none) then typeError s!"setsockopt() argument 3 must be NoneType, not {← typeName a[3]!}"
         ci "setsockopt" #[.i s.fd, .i l, .i o, .null, .i (← index a[4]!)]
-      else if (← index? a[3]!).isSome then do
+      else if (← try index? a[3]! catch e => if ← isExc e "TypeError" then pure none else throw e).isSome then do
         let n ← if s.family == 40 then index a[3]! else cInt a[3]!
         let w := if s.family == 40 then 8 else 4
         ci "setsockopt" #[.i s.fd, .i l, .i o, .b (leBytes n w), .i w]
@@ -651,7 +651,7 @@ initialize do
       return .bytes o,
     ← fnS "_socket" "inet_ntoa" "packed_ip, /" fun a => do
       let b ← bytesArg a[0]!
-      if b.size != 4 then oserr "packed IP wrong length"
+      if b.size != 4 then oserr "packed IP wrong length for inet_ntoa"
       return .str (← ntop 2 b),
     ← fnS "_socket" "inet_pton" "af, ip, /" fun a => do
       let af ← cInt a[0]!

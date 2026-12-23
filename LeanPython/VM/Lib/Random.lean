@@ -146,7 +146,7 @@ def ascii (v : Value) : M ByteArray := do
   | .str s =>
     if s.any fun (c : Char) => c.toNat > 127 then valueError "string argument should contain only ASCII characters"
     return s.toUTF8
-  | _ => match ← bytesOf? v with
+  | _ => match ← bytesPlain? v with
     | some b => return b
     | none => typeError s!"argument should be bytes, buffer or ASCII string, not '{← typeName v}'"
 

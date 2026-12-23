@@ -493,23 +493,23 @@ def initBytes : BaseIO Unit := do
     | _ => typeError s!"descriptor requires a 'bytearray' object but received a '{← typeName v}'"
   let free (v : Value) : M Unit := do if let .bytearray r := v.prim then noExports r
   let m (n sig : String) (f : Value → Cell ByteArray → Array Value → M Value) := regS bytearrayT n sig fun v a => do f v (← ref v) a
-  m "append" "item, /" fun v r a => do
-    let b ← byteOf a[0]!
-    free v
-    r.modify (·.push b)
-    return .none
   m "__iadd__" "value, /" fun v r a => do
-    let some x ← bytesOf? a[0]! | typeError s!"can't concat {← typeName a[0]!} to {← typeName v}"
-    if x.size > 0 then free v
+    let some x ← bytesPlain? a[0]! | typeError s!"can't concat {← typeName a[0]!} to {← typeName v}"
+    if x.size != 0 then free v
     r.modify (· ++ x)
     return v
   m "__imul__" "value, /" fun v r a => do
-    let n ← ssize a[0]!
+    let n ← asSsize a[0]!
     let size := (← r.get).size
     sizeOk (size * n.toNat)
     if size * n.toNat != size then free v
     r.modify (repBytes · n)
     return v
+  m "append" "item, /" fun v r a => do
+    let b ← byteOf a[0]!
+    free v
+    r.modify (·.push b)
+    return .none
   m "extend" "iterable_of_ints, /" fun v r a => do
     let xs ← match ← bufOf? a[0]! with
       | some b =>
@@ -563,7 +563,7 @@ def initBytes : BaseIO Unit := do
   for c in [bytesT, bytearrayT] do
     regS c "hex" "sep=, bytes_per_sep=" fun v a => do
       let b ← match v.prim with
-        | .mview _ => do (← needBuf v).bytes
+        | .mview _ => pure ((← bytesAny? v).getD .empty)
         | _ => bytesOf v
       let k ← if a[1]! matches .unbound then pure 1 else cInt a[1]!
       if a[0]! matches .unbound then return .str (hexStr b)

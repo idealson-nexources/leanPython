@@ -1,6 +1,9 @@
 /- C API: the part of the collector that looks at objects of C (see `VM/Gc.lean`). `tp_traverse` runs before the search, which only reads the
 graph made here. Nodes: the objects that C tracks, and the mirrors met on the way. What is not recognised counts as held from elsewhere. -/
 import LeanPython.VM.Capi.Mem
+import LeanPython.VM.Capi.Buffer
+import LeanPython.VM.Capi.Frame
+import LeanPython.VM.Capi.Weak
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -25,6 +28,24 @@ private def nodeSize : USize := 56
 private def lentRefs (p out : USize) : BaseIO Unit := do
   let e ← peek (extraAt p)
   if e != 0 then for (_, q) in (← ((← getU e).ref Extra).get).lent.toArray do if !neg32 (← peek q) then pushWord out q
+/-- Fields that own a reference, for the blocks that `moreFill` fills (see what each `moreFree` releases). -/
+private def moreOwned (v : Value) : BaseIO (List USize) := do
+  match v with
+  | .bi _ 0 _ | .meth _ (.bi ..) => return [Off.cfunc.m_self, Off.cfunc.m_module]
+  | .func _ => return [Off.func.func_globals, Off.func.func_builtins, Off.func.func_name, Off.func.func_qualname, Off.func.func_code,
+      Off.func.func_defaults, Off.func.func_kwdefaults, Off.func.func_closure]
+  | .obj c _ (.opq _) => return if isCls c cellT then [cellRef] else []
+  | _ => return match v.prim with
+    | .mview _ => [viewAt + Off.buf.obj]
+    | .weak _ => [wrCallback]
+    | _ => []
+/-- The fields of a block that `unlinkMirror` empties: like the C types that have no `tp_clear`, tuples are left out. -/
+private def clearable (p fl : USize) : BaseIO (List USize) := do
+  let word ← peek (wordAt p)
+  if fl &&& (fTuple ||| fList) != 0 || word == 0 then return []
+  let v ← getV word
+  if v.prim matches .mview _ then return []
+  return ownedFields fl v ++ (← moreOwned v)
 /-- References that a mirror owns, but for that to its type. -/
 private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
   let each (at_ n : USize) : BaseIO Unit := do
@@ -34,7 +55,9 @@ private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
   let word ← peek (wordAt p)
   if fl &&& fTuple != 0 then each (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))
   else if fl &&& fList != 0 then each (← peek (p + Off.list.ob_item)) (← peek (p + Off.var.ob_size))
-  else if word != 0 then for o in ownedFields fl (← getV word) do each (p + o) 1
+  else if word != 0 then
+    let v ← getV word
+    for o in ownedFields fl v ++ (← moreOwned v) do each (p + o) 1
   lentRefs p out
 /-- Attributes that an object of C keeps for Lean, or 0. -/
 private def attrsOf (p : USize) : BaseIO USize := do
@@ -123,7 +146,7 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
               | some j => less j; pure (2 * j + 1)
               | none =>
                 if fl &&& fMirror == 0 then pure 0 else
-                let j ← addNode q ((← refsOf q) - 1) 0 0
+                let j ← addNode q ((← refsOf q) - 1) (if fl &&& fList != 0 || (← peek (extraAt q)) != 0 || !(← clearable q fl).isEmpty then 2 else 0) 0
                 pure (2 * j + 1)
           poke ((← peek (edges + 16)) + 8 * k) e
           name (k + 1)
@@ -156,6 +179,28 @@ private def clearC (p : USize) : BaseIO Unit := do
     if let some e ← getErr then
       let c ← match ← (clsOf (← tyOf p)).toBaseIO with | .ok c => pure c | .error _ => pure Value.none
       (← unraisableHook.get) e "Exception ignored in tp_clear of " c
+/-- A cycle may go through the blocks alone, once the values of Lean are emptied. -/
+private def unlinkMirror (p : USize) : BaseIO Unit := do
+  let mut out := #[]
+  let fl ← flagsOf (← tyOf p)
+  for o in ← clearable p fl do
+    let q ← peek (p + o)
+    poke (p + o) 0
+    if q != 0 then out := out.push q
+  if fl &&& fList != 0 then
+    dropNode p
+    let its ← peek (p + Off.list.ob_item)
+    let size ← peek (p + Off.var.ob_size)
+    poke (p + Off.var.ob_size) 0
+    for i in [0:size.toNat] do
+      let q ← peek (its + i.toUSize * 8)
+      if q != 0 then out := out.push q
+  let x ← peek (extraAt p)
+  if x != 0 then
+    let e ← ((← getU x).ref Extra).modifyGet fun e => (e, { e with lent := {}, old := #[] })
+    for (_, q) in e.lent do out := out.push q
+    out := out ++ e.old
+  for q in out do decRef q
 private def traversed (p : USize) : BaseIO (Array Value) := do
   let ty ← tyOf p
   let f ← peek (ty + Off.ty.tp_traverse)
@@ -181,6 +226,7 @@ initialize startHooks.modify (·.push do
     hold := incRef
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
+    unlink := fun p => between (collecting (unlinkMirror p))
     release := fun p => do mend p; between (decRef p) })
 
 end LeanPython.VM.Capi

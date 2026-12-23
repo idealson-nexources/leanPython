@@ -61,7 +61,6 @@ def initSeqs : BaseIO Unit := do
     extend l a[0]!
     return l
   regS listT "__imul__" "value, /" fun l a => do
-    if (← index? a[0]!).isNone then return .notImpl
     let some v ← primOp .mult l.prim (.int (← asSsize a[0]!)) | return .notImpl
     (← lref l).set (← toArr v)
     return l
@@ -144,7 +143,10 @@ def initSeqs : BaseIO Unit := do
     regS t "__add__" "value, /" fun v a => do
       match ← primOp .add v.prim a[0]!.prim with
       | some r => return r
-      | none => badOp .add v.prim a[0]! false
+      | none =>
+        if v.prim matches .bytes _ | .bytearray _ then if !(a[0]! matches .str _ | .int _) then if let some x ← bytesPlain? a[0]! then
+          if let some r ← primOp .add v.prim (.bytes x) then return r
+        badOp .add v a[0]! false
     for n in ["__mul__", "__rmul__"] do
       regS t n "value, /" fun v a => do
         return (← primOp .mult v.prim (.int (← asSsize a[0]!))).getD .notImpl

@@ -57,27 +57,49 @@ def alloc (n : Nat) : BaseIO (ByteArray × USize) := do
   let b ← room (n + 32)
   return (b, ((← dataPtr b) + 15) &&& (0 - 16))
 
-/-- The last copies that `cbytes` made, with their addresses: for CPython this memory is that of the object, which lives as long as the program
-keeps it. The last place is for those that are large. -/
-initialize copies : Cell (Array (USize × ByteArray)) ← mkCell (Array.replicate 65 (0, .empty))
-initialize nextCopy : Cell Nat ← mkCell 0
-/-- The copy that starts at `p`. -/
-def copyAt (p : USize) : BaseIO ByteArray := return ((← copies.get).find? (·.1 == p)).elim .empty (·.2)
+/-- Bytes without room for the final zero, and the copies of them that C was given: a copy lives as long as they do, since C may keep the address. -/
+structure Copies where
+  srcs : Array Value := #[]
+  dsts : Array ByteArray := #[]
+  idx : Std.HashMap USize Nat := {}
+  size : Nat := 0
+  limit : Nat := 1000000
+instance : Inhabited Copies := ⟨{}⟩
+initialize copies : Cell Copies ← mkCell {}
+/-- Forget the copies of the bytes that nothing else holds. -/
+def sweepCopies : BaseIO Unit := do
+  let c ← copies.get
+  let mut n : Copies := {}
+  for i in [0:c.srcs.size] do
+    if contentRefs c.srcs i.toUSize == 1 then continue
+    if let .bytes b := c.srcs[i]! then
+      let e := c.dsts[i]!
+      n := { n with srcs := n.srcs.push (.bytes b), dsts := n.dsts.push e, idx := n.idx.insert (← dataPtr b) n.srcs.size, size := n.size + b.size + 200 }
+  copies.set { n with limit := max 1000000 (2 * n.size) }
 
-/-- Memory of `b` followed by a zero, with the bytes that own it. -/
+/-- The copy that starts at `p`, for a pointer that outlives the bytes. -/
+def copyAt (p : USize) : BaseIO ByteArray := do
+  let ds := (← copies.get).dsts
+  for i in [0:ds.size] do
+    let e := ds[ds.size - 1 - i]!
+    if (← dataPtr e) == p then return e
+  return .empty
+
+/-- Memory of `b` followed by a zero, with the bytes that own it. The address does not change as long as `b` lives. -/
 def cbytes (b : ByteArray) : BaseIO (ByteArray × USize) := do
   if (← capacity b) > b.size.toUSize then
     let p ← dataPtr b
     poke8 (p + b.size.toUSize) 0
     return (b, p)
+  let k ← dataPtr b
+  if let some i := (← copies.get).idx[k]? then
+    let e := (← copies.get).dsts[i]!
+    return (e, ← dataPtr e)
   let e := ByteArray.emptyWithCapacity (b.size + 16) ++ b
   let p ← dataPtr e
   if (← capacity e) > e.size.toUSize then poke8 (p + e.size.toUSize) 0
-  let i ← nextCopy.get
-  if e.size > 0x10000 then copies.modify (·.set! 64 (p, e))
-  else
-    nextCopy.set ((i + 1) % 64)
-    copies.modify (·.set! i (p, e))
+  copies.modify fun c => { c with srcs := c.srcs.push (.bytes b), dsts := c.dsts.push e, idx := c.idx.insert k c.srcs.size, size := c.size + b.size + 200 }
+  if (← copies.get).size > (← copies.get).limit then sweepCopies
   return (e, p)
 
 def wide (s : String) : ByteArray := s.foldl (fun b c => b ++ leBytes (ordC c) 4) ByteArray.empty
@@ -1247,7 +1269,7 @@ def fromBuffer (t : Value) (a : Array Value) : M Value := do
   let .mview r := mv | typeError "expected a memoryview"
   let m ← (r.ref MView).get
   if m.ro then typeError "underlying buffer is not writable"
-  if !m.cContig then typeError "underlying buffer is not C contiguous"
+  if !m.cContig && m.nbytes != 0 then typeError "underlying buffer is not C contiguous"
   if off < 0 then valueError "offset cannot be negative"
   if (s.size : Int) > (m.nbytes : Int) - off then valueError s!"Buffer size too small ({m.nbytes} instead of at least {s.size + off} bytes)"
   let loc : Loc ← match m.store with

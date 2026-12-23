@@ -295,12 +295,7 @@ def initOperator : BaseIO Unit := do
       ← two "delitem" fun a b => do delitem a b; return .none,
       ← two "contains" fun a b => return .bool (← contains a b),
       ← two "countOf" fun a b => seqIndex a b true, ← two "indexOf" fun a b => seqIndex a b false,
-      ← two "concat" fun a b => do
-        if !isSeqV a && (← special a "__getitem__").isNone then typeError s!"'{← typeName a}' object can't be concatenated"
-        binop .add a b,
-      ← two "iconcat" fun a b => do
-        if !isSeqV a && (← special a "__getitem__").isNone then typeError s!"'{← typeName a}' object can't be concatenated"
-        augment .add a b,
+      ← two "concat" (seqConcat false), ← two "iconcat" (seqConcat true),
       ← fnS "_operator" "length_hint" "obj, default=, /" fun a => do
         if !((dUnb a[1]! (.int 0)).prim matches .int _ | .bool _) then typeError s!"'{← typeName a[1]!}' object cannot be interpreted as an integer"
         return .int (← lengthHint a[0]! (← index (dUnb a[1]! (.int 0)))),

@@ -126,12 +126,14 @@ def srcText (v : Value) (fn : String) (file : String := "<string>") : M String :
   let s ← match v.prim with
     | .str s => pure s
     | _ => decode v
-  if hasChar s '\x00' then Syn.raiseAt "source code string cannot contain null bytes" (0, 0, 0, 0) .none file
+  if hasChar s '\x00' then
+    let m := Value.str "source code string cannot contain null bytes"
+    throw (← mkExcF (excT "SyntaxError") #[m] (Dict.ofStrs [("msg", m)]))
   if hasSurr s then discard <| encodeS s "utf-8" "strict"
   return if s.startsWith "\uFEFF" then (s.drop 1).toString else s
 where
   none? : M String := typeError s!"{fn}() arg 1 must be a string, bytes or {if fn == "compile" then "AST" else "code"} object"
-  decode (v : Value) : M String := do match ← bytesOf? v with
+  decode (v : Value) : M String := do match ← bytesPlain? v with
     | some b => (← decodeHook.get) b file true
     | none => none?
 

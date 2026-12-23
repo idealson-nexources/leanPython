@@ -376,6 +376,11 @@ where
 /-- Extra operators needing hashing or user calls (sets, dict merge, `%` on strings, unions). -/
 initialize binHook : Cell (BinOp → Value → Value → M (Option Value)) ← mkCell fun _ _ _ => pure none
 
+/-- `sq_concat`, or `sq_inplace_concat` with `true`, of an object made by C that has one. -/
+initialize concatHook : Cell (Bool → Value → Value → M (Option Value)) ← mkCell fun _ _ _ => pure none
+/-- `PySequence_Check`. -/
+initialize seqCheck : Cell (Value → M Bool) ← mkCell fun _ => pure false
+
 def opNames : BinOp → String × String × String × String
   | .add => ("__add__", "__radd__", "__iadd__", "+")
   | .sub => ("__sub__", "__rsub__", "__isub__", "-")
@@ -398,6 +403,13 @@ def builtinOp (op : BinOp) (a b : Value) : M (Option Value) := do
 
 def isSeqV (v : Value) : Bool :=
   match v.prim with | .str _ | .bytes _ | .bytearray _ | .tuple _ | .list _ => true | _ => false
+
+/-- Is it a method of a built-in sequence, whose `+` and `*` are not operations of numbers? -/
+def seqMethod (f : Value) : M Bool := do
+  let r ← match f with | .bi _ _ r => pure r | .meth _ (.bi _ _ r) => pure r | _ => return false
+  let .cls c := (← rdFn r).owner | return false
+  let d ← rdCls c
+  return d.builtin && !d.native && ["list", "tuple", "str", "bytes", "bytearray", "deque", "array"].contains d.name
 
 /-- Failure of a binary operator. -/
 def badOp {α : Type} (op : BinOp) (a b : Value) (inplace : Bool) : M α := do
@@ -430,7 +442,11 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     let tryOp (x y : Value) (name : String) (rev : Bool) : M (Option Value) := do
       if user x then match ← special x name with
         | some f =>
-          if op == .mult && isSeqV x && (f matches .bi .. | .meth _ (.bi ..)) then if (← index? y).isNone then return none
+          -- the operators of numbers come first, those of sequences after them
+          if op == .mult || op == .add then if ← seqMethod f then
+            -- unless the class redefines one of the two methods in Python, which fills the slot of numbers
+            let other ← lookupMro (← typeOfM x) (if name == n then rn else n)
+            if other matches none | some (.bi ..) | some (.meth ..) then return none
           match ← call f #[x, y] with
           | .notImpl => return none
           | r => return some r
@@ -454,13 +470,20 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     if !rfirst && !same && user a && b matches .int _ | .float _ | .complex .. | .bool _ then
       if let some r ← builtinOp op a.prim b then return r
     if let some v ← (← binHook.get) op a b then return v
+  if op == .add && user a then if let some f ← special a "__add__" then if ← seqMethod f then return ← call f #[a, b]
+  if op == .mult && user a then if let some f ← special a "__mul__" then if ← seqMethod f then
+    if (← index? b).isNone then typeError s!"can't multiply sequence by non-int of type '{← typeName b}'"
+    return ← call f #[a, b]
+  if op == .mult && user b then if let some f ← special b "__rmul__" then if !isSeqV a then if ← seqMethod f then
+    if (← index? a).isNone then typeError s!"can't multiply sequence by non-int of type '{← typeName a}'"
+    return ← call f #[b, a]
   if op == .mult then
     -- repetition accepts any object with `__index__`
     if isSeqV a && !(b matches .int _) then if let some n ← index? b then return ← done (← builtinOp op a.prim (.int n)) a b
     if isSeqV b && !(a matches .int _) && !(inplace && a matches .obj ..) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
   if op == .add then
     if a.prim matches .bytes _ | .bytearray _ then
-      if !(b.prim matches .str _ | .int _) then if let some x ← bytesPlain? b then return ← done (← builtinOp op a.prim (.bytes x)) a b
+      if !(b matches .str _ | .int _) then if let some x ← bytesPlain? b then return ← done (← builtinOp op a.prim (.bytes x)) a b
   badOp op a b inplace
 where
   done (r : Option Value) (a b : Value) : M Value := do
@@ -1044,6 +1067,7 @@ partial def hashV (v : Value) : M UInt64 := do
     if let some h := m.hash then return h
     if m.released then released
     if !m.ro then valueError "cannot hash writable memoryview object"
+    if !(m.obj matches .none) then discard <| hashV m.obj
     if !['B', 'b', 'c'].contains (viewChar m.format) then valueError "memoryview: hashing is restricted to formats 'B', 'b' or 'c'"
     let h := hashBytes (← m.bytes)
     (r.ref MView).modify ({ · with hash := some h })
@@ -1475,10 +1499,10 @@ where
     | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size (if o matches .bytes _ then "" else "bytearray"))).toNat
 
 /-- Replace the span of a slice. -/
-def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) : M (Array α) := do
+def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) (what : String := "sequence") : M (Array α) := do
   let (s, st, n) := sp
   if st == 1 then return a.extract 0 s.toNat ++ xs ++ a.extract (s.toNat + n) a.size
-  if xs.size != n then valueError s!"attempt to assign sequence of size {xs.size} to extended slice of size {n}"
+  if xs.size != n then valueError s!"attempt to assign {what} of size {xs.size} to extended slice of size {n}"
   let mut a := a
   for i in [0:n] do a := a.set! (s + st * i).toNat xs[i]!
   return a
@@ -1510,10 +1534,15 @@ def setitem (o i v : Value) : M Unit := do
   | .dict r => dictSetR r i v
   | .bytearray r => match i with
     | .slice x y z =>
+      -- numbers are refused, arrays of numpy too (`PyNumber_Check`)
+      let number ← match v.prim with
+        | .int _ | .bool _ | .float _ | .complex .. | .str _ => pure true
+        | .bytes _ | .bytearray _ | .mview _ | .list _ | .tuple _ => pure false
+        | _ => pure ((← special v "__index__").isSome || (← special v "__int__").isSome || (← special v "__float__").isSome)
+      if number then typeError "can assign only bytes, buffers, or iterables of ints in range(0, 256)"
       let xs ← match ← bytesAny? v with
         | some b => pure b
         | none => match v.prim with
-          | .int _ | .str _ => typeError "can assign only bytes, buffers, or iterables of ints in range(0, 256)"
           | _ => pure ⟨← (← toArr v).mapM byteOf⟩
       let a ← (r.ref ByteArray).get
       let sp ← sliceSpan x y z a.size
@@ -1521,7 +1550,7 @@ def setitem (o i v : Value) : M Unit := do
         if sp.2.2 > 0 then noExports r
         (r.ref ByteArray).set ⟨dropSpan a.data sp⟩
         return
-      let new ← spliceArr a.data sp xs.data
+      let new ← spliceArr a.data sp xs.data "bytes"
       if new.size != a.size then noExports r
       (r.ref ByteArray).set ⟨new⟩
     | _ =>

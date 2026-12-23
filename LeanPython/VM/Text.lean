@@ -333,7 +333,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
           let r ← call g #[v]
           let some b ← bytesOf? r | typeError s!"__bytes__ returned non-bytes (type {← typeName r})"
           body := cut (latin1 b)
-        | none => match ← bytesOf? v with
+        | none => match ← bytesAny? v with
           | some b => body := cut (latin1 b)
           | none => typeError s!"%b requires a bytes-like object, or an object that implements __bytes__, not '{← typeName v}'"
     | 'r' => body := cut (← if bytesMode then asciiV v else reprV v)
@@ -795,7 +795,7 @@ def initBytes : BaseIO Unit := do
       let mut out := ByteArray.empty
       for h : i in [0:xs.size] do
         if i > 0 && s.size > 0 then out := out ++ s
-        match ← bytesOf? xs[i] with
+        match ← bytesPlain? xs[i] with
         | some b => out := out ++ b
         | none => typeError s!"sequence item {i}: expected a bytes-like object, {← typeName xs[i]} found"
       wrap out

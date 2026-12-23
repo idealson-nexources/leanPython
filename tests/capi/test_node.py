@@ -20,9 +20,25 @@ def cycle(kind):
         first.link = n
     elif kind == "method": n.link = [n].append
     return weakref.ref(n)
-for k in "self", "list", "dict", "object", "chain":
+for k in "self", "list", "dict", "object", "chain", "method":
     r = cycle(k)
     before = node.count(), r() is None
+    gc.collect(); print(k, before, node.count(), r() is None)
+class L(list):
+    def end(self): pass
+def held(kind):
+    n = node.Held(); l = L([(1, n), "x"])
+    if kind == "list": n.link = l
+    elif kind == "method": n.link = l.end
+    elif kind == "both": n.link = l.end; m = node.Held(); m.link = l; l.append(m)
+    elif kind == "append": n.link = l.append
+    elif kind == "function": n.link = lambda x=l: n
+    elif kind == "weak": n.link = weakref.ref(L, lambda r: l)
+    elif kind == "property": n.link = property(l.append)
+    elif kind == "generator": n.link = (y for y in l)
+    return weakref.ref(n)
+for k in "list", "method", "both", "append", "function", "weak", "property", "generator":
+    r = held(k); before = node.count(), r() is None
     gc.collect(); print(k, before, node.count(), r() is None)
 # what is held stays
 n = Node(); n.link = [n]; keep = n.link; del n
@@ -45,3 +61,10 @@ T(lambda: bytearray(b"a") == x); T(lambda: b"a" + x); T(lambda: b"a" * x)
 f = node.Flat(); print(bytes(f), bytearray(f), node.dirty(f), node.dirty(b"abc"), node.dirty(bytearray(b"de")), node.dirty(Node()), node.dirty(memoryview(b"xyz")[1:]))
 d = {}; node.store(d); junk = [(i, str(i)) for i in range(5000)]; print([node.stored(i) for i in (0, 7, 49)], d[7])
 print(node.null_capsule())
+# `sq_concat` is not `nb_add`; a function bound to an object is named after its class
+import operator
+T(lambda: x + x); T(lambda: operator.concat(x, x)); T(lambda: operator.iconcat(x, x))
+for s in x, node, 3: f = node.function(s); print(f.__qualname__, f.__module__, f() is s); T(lambda: f(1)); T(lambda: f(a=1))
+# the documentation of a slot begins with its signature
+import inspect
+for f in vars(node.Refuse)["__add__"], vars(Node)["__new__"]: print(inspect.signature(f), f.__text_signature__, f.__doc__)

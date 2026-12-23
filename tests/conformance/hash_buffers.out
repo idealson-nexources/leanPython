@@ -1,0 +1,53 @@
+(2, 6) (12, 1) [[0, 1, 2, 3, 4, 5], [12, 13, 14, 15, 16, 17]] False 12 b'\x00\x01\x02\x03\x04\x05\x0c\r\x0e\x0f\x10\x11'
+12 [18, 19, 20, 21, 22, 23] b'\x12\x13\x14\x15\x16\x17\x0c'
+[[252579084, 319951120, 387323156]] 319951120 True True 0 []
+1d64ad
+447bec
+2aade3
+8bd9c8
+2190845590
+b'000102030405060708090a0b0c0d0e0f1011121314151617'
+1d64ad
+447bec
+2aade3
+8bd9c8
+2190845590
+b'000102030405060708090a0b0c0d0e0f1011121314151617'
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+BufferError: memoryview: underlying buffer is not C-contiguous
+1d64ad
+447bec
+2aade3
+8bd9c8
+2190845590
+b'000102030405060708090a0b0c0d0e0f1011121314151617'
+34fb5c
+ab8872
+d981c4
+4f04e2
+58791804
+b'0100000002000000'
+TypeError: Strings must be encoded before hashing
+TypeError: Strings must be encoded before hashing
+TypeError: Strings must be encoded before hashing
+TypeError: Strings must be encoded before hashing
+TypeError: a bytes-like object is required, not 'str'
+TypeError: a bytes-like object is required, not 'str'
+TypeError: object supporting the buffer API required
+TypeError: object supporting the buffer API required
+TypeError: object supporting the buffer API required
+TypeError: object supporting the buffer API required
+TypeError: a bytes-like object is required, not 'int'
+TypeError: a bytes-like object is required, not 'int'
+TypeError cannot modify read-only memory
+multi-dimensional slicing is not implemented

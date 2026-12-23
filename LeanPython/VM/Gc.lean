@@ -59,7 +59,9 @@ structure Found where
   weak : Std.HashSet USize
   /-- The garbage among the objects of C. -/
   natives : Array USize := #[]
-instance : Inhabited Found := ⟨⟨0, 0, 0, #[], {}, #[]⟩⟩
+  /-- Blocks of garbage lists of Lean, or of others that lent something to C code. -/
+  mirrors : Array USize := #[]
+instance : Inhabited Found := ⟨⟨0, 0, 0, #[], {}, #[], #[]⟩⟩
 
 /-- What the C API gives once an extension module is loaded: references may also go through objects of C. -/
 structure CWorld where
@@ -67,13 +69,15 @@ structure CWorld where
   refs : USize
   /-- The objects of C that take part and what they refer to, given those that one more reference is known not to keep alive:
   address of [number of nodes, nodes, edges]; a node is [object, references not explained, first edge, end of the edges, 1 when alive,
-  1 for an object that the collector may clear, 1 when its finalizer has yet to run]; an edge is a Lean object, or twice the number of
+  1 for an object of C that the collector may clear, 2 for a block to `unlink`, 1 when its finalizer has yet to run]; an edge is a Lean object, or twice the number of
   a node plus one, or 0. The word at -16 of an object, but for its first bit, is the number of its node. -/
   graph : Array USize → BaseIO USize
   free : USize → BaseIO Unit
   hold : USize → BaseIO Unit
   finalize : USize → BaseIO Unit
   clear : USize → BaseIO Unit
+  /-- Give back the references of a block of a Lean object. -/
+  unlink : USize → BaseIO Unit
   release : USize → BaseIO Unit
 initialize cWorld : Cell (Option CWorld) ← mkCell none
 
@@ -289,15 +293,18 @@ where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Boo
       else dead (i + 1) out
     else return out
   let owners ← if allAlive then pure #[] else dead 0 #[]
-  let rec cDead (i : USize) (out : Array USize) : BaseIO (Array USize) := do
+  let rec cDead (i : USize) (out mirrors : Array USize) : BaseIO (Array USize × Array USize) := do
     if i < numNodes then
       let n := nodes + 56 * i
       if (← rd (n + 32)) == 0 then
         cKids g n (fun _ => pure ()) fun c h => if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32 else pure ()
-        if (← rd (n + 40)) != 0 then cDead (i + 1) (out.push (← rd n)) else cDead (i + 1) out
-      else cDead (i + 1) out
-    else return out
-  let natives ← cDead 0 #[]
+        let kind ← rd (n + 40)
+        if kind == 1 then cDead (i + 1) (out.push (← rd n)) mirrors
+        else if kind == 2 then cDead (i + 1) out (mirrors.push (← rd n))
+        else cDead (i + 1) out mirrors
+      else cDead (i + 1) out mirrors
+    else return (out, mirrors)
+  let (natives, mirrors) ← cDead 0 #[] #[]
   let mut gone : Std.HashSet USize := {}
   for w in weak do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
   for w in refs do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
@@ -315,7 +322,7 @@ where @[specialize] searchIn (own : USize) (weak refs : Array USize) (keep : Boo
       clean (i + 1)
   clean 0
   freePrim objs
-  return some { cells, contents, numCells := n, owners, weak := gone, natives }
+  return some { cells, contents, numCells := n, owners, weak := gone, natives, mirrors }
 
 /-- Is a cell given as `weak` or `refs` garbage? -/
 def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a

@@ -1,0 +1,1512 @@
+S + A str 'radd'
+S * A str 'rmul'
+S r+ A TypeError: unsupported operand type(s) for +: 'A' and 'S'
+S r* A TypeError: can't multiply sequence by non-int of type 'A'
+S + No TypeError: can only concatenate str (not "No") to str
+S * No TypeError: can't multiply sequence by non-int of type 'No'
+S r+ No TypeError: unsupported operand type(s) for +: 'No' and 'S'
+S r* No TypeError: can't multiply sequence by non-int of type 'No'
+S + Ix TypeError: can only concatenate str (not "Ix") to str
+S * Ix str 'xx'
+S r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'S'
+S r* Ix str 'xx'
+S + Buf TypeError: can only concatenate str (not "Buf") to str
+S * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+S r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'S'
+S r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+S + S str 'xy'
+S * S TypeError: can't multiply sequence by non-int of type 'S'
+S r+ S str 'yx'
+S r* S TypeError: can't multiply sequence by non-int of type 'S'
+S + L TypeError: can only concatenate str (not "L") to str
+S * L TypeError: can't multiply sequence by non-int of type 'L'
+S r+ L TypeError: can only concatenate list (not "S") to list
+S r* L TypeError: can't multiply sequence by non-int of type 'S'
+S + T TypeError: can only concatenate str (not "T") to str
+S * T TypeError: can't multiply sequence by non-int of type 'T'
+S r+ T TypeError: can only concatenate tuple (not "S") to tuple
+S r* T TypeError: can't multiply sequence by non-int of type 'S'
+S + B TypeError: can only concatenate str (not "B") to str
+S * B TypeError: can't multiply sequence by non-int of type 'B'
+S r+ B TypeError: can't concat S to B
+S r* B TypeError: can't multiply sequence by non-int of type 'S'
+S + BA TypeError: can only concatenate str (not "BA") to str
+S * BA TypeError: can't multiply sequence by non-int of type 'BA'
+S r+ BA TypeError: can't concat S to BA
+S r* BA TypeError: can't multiply sequence by non-int of type 'S'
+S + D TypeError: can only concatenate str (not "D") to str
+S * D TypeError: can't multiply sequence by non-int of type 'D'
+S r+ D TypeError: can only concatenate deque (not "S") to deque
+S r* D TypeError: can't multiply sequence by non-int of type 'S'
+S + LA TypeError: can only concatenate str (not "LA") to str
+S * LA TypeError: can't multiply sequence by non-int of type 'LA'
+S r+ LA str 'LA.add'
+S r* LA TypeError: can't multiply sequence by non-int of type 'S'
+S + LM str 'LM.radd'
+S * LM str 'LM.rmul'
+S r+ LM TypeError: can only concatenate list (not "S") to list
+S r* LM TypeError: 'S' object cannot be interpreted as an integer
+S + str str 'xy'
+S * str TypeError: can't multiply sequence by non-int of type 'str'
+S r+ str str 'yx'
+S r* str TypeError: can't multiply sequence by non-int of type 'S'
+S + list TypeError: can only concatenate str (not "list") to str
+S * list TypeError: can't multiply sequence by non-int of type 'list'
+S r+ list TypeError: can only concatenate list (not "S") to list
+S r* list TypeError: can't multiply sequence by non-int of type 'S'
+S + tuple TypeError: can only concatenate str (not "tuple") to str
+S * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+S r+ tuple TypeError: can only concatenate tuple (not "S") to tuple
+S r* tuple TypeError: can't multiply sequence by non-int of type 'S'
+S + bytes TypeError: can only concatenate str (not "bytes") to str
+S * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+S r+ bytes TypeError: can't concat S to bytes
+S r* bytes TypeError: can't multiply sequence by non-int of type 'S'
+S + int TypeError: can only concatenate str (not "int") to str
+S * int str 'xx'
+S r+ int TypeError: unsupported operand type(s) for +: 'int' and 'S'
+S r* int str 'xx'
+S + bool TypeError: can only concatenate str (not "bool") to str
+S * bool str 'x'
+S r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'S'
+S r* bool str 'x'
+S + float TypeError: can only concatenate str (not "float") to str
+S * float TypeError: can't multiply sequence by non-int of type 'float'
+S r+ float TypeError: unsupported operand type(s) for +: 'float' and 'S'
+S r* float TypeError: can't multiply sequence by non-int of type 'float'
+S + NoneType TypeError: can only concatenate str (not "NoneType") to str
+S * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+S r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'S'
+S r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+S + memoryview TypeError: can only concatenate str (not "memoryview") to str
+S * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+S r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'S'
+S r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+L + A str 'radd'
+L * A str 'rmul'
+L r+ A TypeError: unsupported operand type(s) for +: 'A' and 'L'
+L r* A TypeError: can't multiply sequence by non-int of type 'A'
+L + No TypeError: can only concatenate list (not "No") to list
+L * No TypeError: can't multiply sequence by non-int of type 'No'
+L r+ No TypeError: unsupported operand type(s) for +: 'No' and 'L'
+L r* No TypeError: can't multiply sequence by non-int of type 'No'
+L + Ix TypeError: can only concatenate list (not "Ix") to list
+L * Ix list [1, 1]
+L r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'L'
+L r* Ix list [1, 1]
+L + Buf TypeError: can only concatenate list (not "Buf") to list
+L * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+L r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'L'
+L r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+L + S TypeError: can only concatenate list (not "S") to list
+L * S TypeError: can't multiply sequence by non-int of type 'S'
+L r+ S TypeError: can only concatenate str (not "L") to str
+L r* S TypeError: can't multiply sequence by non-int of type 'L'
+L + L list [1, 2]
+L * L TypeError: can't multiply sequence by non-int of type 'L'
+L r+ L list [2, 1]
+L r* L TypeError: can't multiply sequence by non-int of type 'L'
+L + T TypeError: can only concatenate list (not "T") to list
+L * T TypeError: can't multiply sequence by non-int of type 'T'
+L r+ T TypeError: can only concatenate tuple (not "L") to tuple
+L r* T TypeError: can't multiply sequence by non-int of type 'L'
+L + B TypeError: can only concatenate list (not "B") to list
+L * B TypeError: can't multiply sequence by non-int of type 'B'
+L r+ B TypeError: can't concat L to B
+L r* B TypeError: can't multiply sequence by non-int of type 'L'
+L + BA TypeError: can only concatenate list (not "BA") to list
+L * BA TypeError: can't multiply sequence by non-int of type 'BA'
+L r+ BA TypeError: can't concat L to BA
+L r* BA TypeError: can't multiply sequence by non-int of type 'L'
+L + D TypeError: can only concatenate list (not "D") to list
+L * D TypeError: can't multiply sequence by non-int of type 'D'
+L r+ D TypeError: can only concatenate deque (not "L") to deque
+L r* D TypeError: can't multiply sequence by non-int of type 'L'
+L + LA list [1, 2]
+L * LA TypeError: can't multiply sequence by non-int of type 'LA'
+L r+ LA str 'LA.add'
+L r* LA TypeError: can't multiply sequence by non-int of type 'L'
+L + LM str 'LM.radd'
+L * LM str 'LM.rmul'
+L r+ LM list [2, 1]
+L r* LM TypeError: 'L' object cannot be interpreted as an integer
+L + str TypeError: can only concatenate list (not "str") to list
+L * str TypeError: can't multiply sequence by non-int of type 'str'
+L r+ str TypeError: can only concatenate str (not "L") to str
+L r* str TypeError: can't multiply sequence by non-int of type 'L'
+L + list list [1, 2]
+L * list TypeError: can't multiply sequence by non-int of type 'list'
+L r+ list list [2, 1]
+L r* list TypeError: can't multiply sequence by non-int of type 'L'
+L + tuple TypeError: can only concatenate list (not "tuple") to list
+L * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+L r+ tuple TypeError: can only concatenate tuple (not "L") to tuple
+L r* tuple TypeError: can't multiply sequence by non-int of type 'L'
+L + bytes TypeError: can only concatenate list (not "bytes") to list
+L * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+L r+ bytes TypeError: can't concat L to bytes
+L r* bytes TypeError: can't multiply sequence by non-int of type 'L'
+L + int TypeError: can only concatenate list (not "int") to list
+L * int list [1, 1]
+L r+ int TypeError: unsupported operand type(s) for +: 'int' and 'L'
+L r* int list [1, 1]
+L + bool TypeError: can only concatenate list (not "bool") to list
+L * bool list [1]
+L r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'L'
+L r* bool list [1]
+L + float TypeError: can only concatenate list (not "float") to list
+L * float TypeError: can't multiply sequence by non-int of type 'float'
+L r+ float TypeError: unsupported operand type(s) for +: 'float' and 'L'
+L r* float TypeError: can't multiply sequence by non-int of type 'float'
+L + NoneType TypeError: can only concatenate list (not "NoneType") to list
+L * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+L r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'L'
+L r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+L + memoryview TypeError: can only concatenate list (not "memoryview") to list
+L * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+L r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'L'
+L r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+T + A str 'radd'
+T * A str 'rmul'
+T r+ A TypeError: unsupported operand type(s) for +: 'A' and 'T'
+T r* A TypeError: can't multiply sequence by non-int of type 'A'
+T + No TypeError: can only concatenate tuple (not "No") to tuple
+T * No TypeError: can't multiply sequence by non-int of type 'No'
+T r+ No TypeError: unsupported operand type(s) for +: 'No' and 'T'
+T r* No TypeError: can't multiply sequence by non-int of type 'No'
+T + Ix TypeError: can only concatenate tuple (not "Ix") to tuple
+T * Ix tuple (1, 1)
+T r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'T'
+T r* Ix tuple (1, 1)
+T + Buf TypeError: can only concatenate tuple (not "Buf") to tuple
+T * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+T r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'T'
+T r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+T + S TypeError: can only concatenate tuple (not "S") to tuple
+T * S TypeError: can't multiply sequence by non-int of type 'S'
+T r+ S TypeError: can only concatenate str (not "T") to str
+T r* S TypeError: can't multiply sequence by non-int of type 'T'
+T + L TypeError: can only concatenate tuple (not "L") to tuple
+T * L TypeError: can't multiply sequence by non-int of type 'L'
+T r+ L TypeError: can only concatenate list (not "T") to list
+T r* L TypeError: can't multiply sequence by non-int of type 'T'
+T + T tuple (1, 2)
+T * T TypeError: can't multiply sequence by non-int of type 'T'
+T r+ T tuple (2, 1)
+T r* T TypeError: can't multiply sequence by non-int of type 'T'
+T + B TypeError: can only concatenate tuple (not "B") to tuple
+T * B TypeError: can't multiply sequence by non-int of type 'B'
+T r+ B TypeError: can't concat T to B
+T r* B TypeError: can't multiply sequence by non-int of type 'T'
+T + BA TypeError: can only concatenate tuple (not "BA") to tuple
+T * BA TypeError: can't multiply sequence by non-int of type 'BA'
+T r+ BA TypeError: can't concat T to BA
+T r* BA TypeError: can't multiply sequence by non-int of type 'T'
+T + D TypeError: can only concatenate tuple (not "D") to tuple
+T * D TypeError: can't multiply sequence by non-int of type 'D'
+T r+ D TypeError: can only concatenate deque (not "T") to deque
+T r* D TypeError: can't multiply sequence by non-int of type 'T'
+T + LA TypeError: can only concatenate tuple (not "LA") to tuple
+T * LA TypeError: can't multiply sequence by non-int of type 'LA'
+T r+ LA str 'LA.add'
+T r* LA TypeError: can't multiply sequence by non-int of type 'T'
+T + LM str 'LM.radd'
+T * LM str 'LM.rmul'
+T r+ LM TypeError: can only concatenate list (not "T") to list
+T r* LM TypeError: 'T' object cannot be interpreted as an integer
+T + str TypeError: can only concatenate tuple (not "str") to tuple
+T * str TypeError: can't multiply sequence by non-int of type 'str'
+T r+ str TypeError: can only concatenate str (not "T") to str
+T r* str TypeError: can't multiply sequence by non-int of type 'T'
+T + list TypeError: can only concatenate tuple (not "list") to tuple
+T * list TypeError: can't multiply sequence by non-int of type 'list'
+T r+ list TypeError: can only concatenate list (not "T") to list
+T r* list TypeError: can't multiply sequence by non-int of type 'T'
+T + tuple tuple (1, 2)
+T * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+T r+ tuple tuple (2, 1)
+T r* tuple TypeError: can't multiply sequence by non-int of type 'T'
+T + bytes TypeError: can only concatenate tuple (not "bytes") to tuple
+T * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+T r+ bytes TypeError: can't concat T to bytes
+T r* bytes TypeError: can't multiply sequence by non-int of type 'T'
+T + int TypeError: can only concatenate tuple (not "int") to tuple
+T * int tuple (1, 1)
+T r+ int TypeError: unsupported operand type(s) for +: 'int' and 'T'
+T r* int tuple (1, 1)
+T + bool TypeError: can only concatenate tuple (not "bool") to tuple
+T * bool tuple (1,)
+T r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'T'
+T r* bool tuple (1,)
+T + float TypeError: can only concatenate tuple (not "float") to tuple
+T * float TypeError: can't multiply sequence by non-int of type 'float'
+T r+ float TypeError: unsupported operand type(s) for +: 'float' and 'T'
+T r* float TypeError: can't multiply sequence by non-int of type 'float'
+T + NoneType TypeError: can only concatenate tuple (not "NoneType") to tuple
+T * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+T r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'T'
+T r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+T + memoryview TypeError: can only concatenate tuple (not "memoryview") to tuple
+T * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+T r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'T'
+T r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+B + A str 'radd'
+B * A str 'rmul'
+B r+ A TypeError: unsupported operand type(s) for +: 'A' and 'B'
+B r* A TypeError: can't multiply sequence by non-int of type 'A'
+B + No TypeError: can't concat No to B
+B * No TypeError: can't multiply sequence by non-int of type 'No'
+B r+ No TypeError: unsupported operand type(s) for +: 'No' and 'B'
+B r* No TypeError: can't multiply sequence by non-int of type 'No'
+B + Ix TypeError: can't concat Ix to B
+B * Ix bytes b'xx'
+B r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'B'
+B r* Ix bytes b'xx'
+B + Buf bytes b'xbuf'
+B * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+B r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'B'
+B r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+B + S TypeError: can't concat S to B
+B * S TypeError: can't multiply sequence by non-int of type 'S'
+B r+ S TypeError: can only concatenate str (not "B") to str
+B r* S TypeError: can't multiply sequence by non-int of type 'B'
+B + L TypeError: can't concat L to B
+B * L TypeError: can't multiply sequence by non-int of type 'L'
+B r+ L TypeError: can only concatenate list (not "B") to list
+B r* L TypeError: can't multiply sequence by non-int of type 'B'
+B + T TypeError: can't concat T to B
+B * T TypeError: can't multiply sequence by non-int of type 'T'
+B r+ T TypeError: can only concatenate tuple (not "B") to tuple
+B r* T TypeError: can't multiply sequence by non-int of type 'B'
+B + B bytes b'xy'
+B * B TypeError: can't multiply sequence by non-int of type 'B'
+B r+ B bytes b'yx'
+B r* B TypeError: can't multiply sequence by non-int of type 'B'
+B + BA bytes b'xy'
+B * BA TypeError: can't multiply sequence by non-int of type 'BA'
+B r+ BA bytearray bytearray(b'yx')
+B r* BA TypeError: can't multiply sequence by non-int of type 'B'
+B + D TypeError: can't concat D to B
+B * D TypeError: can't multiply sequence by non-int of type 'D'
+B r+ D TypeError: can only concatenate deque (not "B") to deque
+B r* D TypeError: can't multiply sequence by non-int of type 'B'
+B + LA TypeError: can't concat LA to B
+B * LA TypeError: can't multiply sequence by non-int of type 'LA'
+B r+ LA str 'LA.add'
+B r* LA TypeError: can't multiply sequence by non-int of type 'B'
+B + LM str 'LM.radd'
+B * LM str 'LM.rmul'
+B r+ LM TypeError: can only concatenate list (not "B") to list
+B r* LM TypeError: 'B' object cannot be interpreted as an integer
+B + str TypeError: can't concat str to B
+B * str TypeError: can't multiply sequence by non-int of type 'str'
+B r+ str TypeError: can only concatenate str (not "B") to str
+B r* str TypeError: can't multiply sequence by non-int of type 'B'
+B + list TypeError: can't concat list to B
+B * list TypeError: can't multiply sequence by non-int of type 'list'
+B r+ list TypeError: can only concatenate list (not "B") to list
+B r* list TypeError: can't multiply sequence by non-int of type 'B'
+B + tuple TypeError: can't concat tuple to B
+B * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+B r+ tuple TypeError: can only concatenate tuple (not "B") to tuple
+B r* tuple TypeError: can't multiply sequence by non-int of type 'B'
+B + bytes bytes b'xy'
+B * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+B r+ bytes bytes b'yx'
+B r* bytes TypeError: can't multiply sequence by non-int of type 'B'
+B + int TypeError: can't concat int to B
+B * int bytes b'xx'
+B r+ int TypeError: unsupported operand type(s) for +: 'int' and 'B'
+B r* int bytes b'xx'
+B + bool TypeError: can't concat bool to B
+B * bool bytes b'x'
+B r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'B'
+B r* bool bytes b'x'
+B + float TypeError: can't concat float to B
+B * float TypeError: can't multiply sequence by non-int of type 'float'
+B r+ float TypeError: unsupported operand type(s) for +: 'float' and 'B'
+B r* float TypeError: can't multiply sequence by non-int of type 'float'
+B + NoneType TypeError: can't concat NoneType to B
+B * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+B r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'B'
+B r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+B + memoryview bytes b'xz'
+B * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+B r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'B'
+B r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+BA + A str 'radd'
+BA * A str 'rmul'
+BA r+ A TypeError: unsupported operand type(s) for +: 'A' and 'BA'
+BA r* A TypeError: can't multiply sequence by non-int of type 'A'
+BA + No TypeError: can't concat No to BA
+BA * No TypeError: can't multiply sequence by non-int of type 'No'
+BA r+ No TypeError: unsupported operand type(s) for +: 'No' and 'BA'
+BA r* No TypeError: can't multiply sequence by non-int of type 'No'
+BA + Ix TypeError: can't concat Ix to BA
+BA * Ix bytearray bytearray(b'xx')
+BA r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'BA'
+BA r* Ix bytearray bytearray(b'xx')
+BA + Buf bytearray bytearray(b'xbuf')
+BA * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+BA r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'BA'
+BA r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+BA + S TypeError: can't concat S to BA
+BA * S TypeError: can't multiply sequence by non-int of type 'S'
+BA r+ S TypeError: can only concatenate str (not "BA") to str
+BA r* S TypeError: can't multiply sequence by non-int of type 'BA'
+BA + L TypeError: can't concat L to BA
+BA * L TypeError: can't multiply sequence by non-int of type 'L'
+BA r+ L TypeError: can only concatenate list (not "BA") to list
+BA r* L TypeError: can't multiply sequence by non-int of type 'BA'
+BA + T TypeError: can't concat T to BA
+BA * T TypeError: can't multiply sequence by non-int of type 'T'
+BA r+ T TypeError: can only concatenate tuple (not "BA") to tuple
+BA r* T TypeError: can't multiply sequence by non-int of type 'BA'
+BA + B bytearray bytearray(b'xy')
+BA * B TypeError: can't multiply sequence by non-int of type 'B'
+BA r+ B bytes b'yx'
+BA r* B TypeError: can't multiply sequence by non-int of type 'BA'
+BA + BA bytearray bytearray(b'xy')
+BA * BA TypeError: can't multiply sequence by non-int of type 'BA'
+BA r+ BA bytearray bytearray(b'yx')
+BA r* BA TypeError: can't multiply sequence by non-int of type 'BA'
+BA + D TypeError: can't concat D to BA
+BA * D TypeError: can't multiply sequence by non-int of type 'D'
+BA r+ D TypeError: can only concatenate deque (not "BA") to deque
+BA r* D TypeError: can't multiply sequence by non-int of type 'BA'
+BA + LA TypeError: can't concat LA to BA
+BA * LA TypeError: can't multiply sequence by non-int of type 'LA'
+BA r+ LA str 'LA.add'
+BA r* LA TypeError: can't multiply sequence by non-int of type 'BA'
+BA + LM str 'LM.radd'
+BA * LM str 'LM.rmul'
+BA r+ LM TypeError: can only concatenate list (not "BA") to list
+BA r* LM TypeError: 'BA' object cannot be interpreted as an integer
+BA + str TypeError: can't concat str to BA
+BA * str TypeError: can't multiply sequence by non-int of type 'str'
+BA r+ str TypeError: can only concatenate str (not "BA") to str
+BA r* str TypeError: can't multiply sequence by non-int of type 'BA'
+BA + list TypeError: can't concat list to BA
+BA * list TypeError: can't multiply sequence by non-int of type 'list'
+BA r+ list TypeError: can only concatenate list (not "BA") to list
+BA r* list TypeError: can't multiply sequence by non-int of type 'BA'
+BA + tuple TypeError: can't concat tuple to BA
+BA * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+BA r+ tuple TypeError: can only concatenate tuple (not "BA") to tuple
+BA r* tuple TypeError: can't multiply sequence by non-int of type 'BA'
+BA + bytes bytearray bytearray(b'xy')
+BA * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+BA r+ bytes bytes b'yx'
+BA r* bytes TypeError: can't multiply sequence by non-int of type 'BA'
+BA + int TypeError: can't concat int to BA
+BA * int bytearray bytearray(b'xx')
+BA r+ int TypeError: unsupported operand type(s) for +: 'int' and 'BA'
+BA r* int bytearray bytearray(b'xx')
+BA + bool TypeError: can't concat bool to BA
+BA * bool bytearray bytearray(b'x')
+BA r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'BA'
+BA r* bool bytearray bytearray(b'x')
+BA + float TypeError: can't concat float to BA
+BA * float TypeError: can't multiply sequence by non-int of type 'float'
+BA r+ float TypeError: unsupported operand type(s) for +: 'float' and 'BA'
+BA r* float TypeError: can't multiply sequence by non-int of type 'float'
+BA + NoneType TypeError: can't concat NoneType to BA
+BA * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+BA r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'BA'
+BA r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+BA + memoryview bytearray bytearray(b'xz')
+BA * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+BA r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'BA'
+BA r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+D + A str 'radd'
+D * A str 'rmul'
+D r+ A TypeError: unsupported operand type(s) for +: 'A' and 'D'
+D r* A TypeError: can't multiply sequence by non-int of type 'A'
+D + No TypeError: can only concatenate deque (not "No") to deque
+D * No TypeError: can't multiply sequence by non-int of type 'No'
+D r+ No TypeError: unsupported operand type(s) for +: 'No' and 'D'
+D r* No TypeError: can't multiply sequence by non-int of type 'No'
+D + Ix TypeError: can only concatenate deque (not "Ix") to deque
+D * Ix D D([1, 1])
+D r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'D'
+D r* Ix D D([1, 1])
+D + Buf TypeError: can only concatenate deque (not "Buf") to deque
+D * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+D r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'D'
+D r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+D + S TypeError: can only concatenate deque (not "S") to deque
+D * S TypeError: can't multiply sequence by non-int of type 'S'
+D r+ S TypeError: can only concatenate str (not "D") to str
+D r* S TypeError: can't multiply sequence by non-int of type 'D'
+D + L TypeError: can only concatenate deque (not "L") to deque
+D * L TypeError: can't multiply sequence by non-int of type 'L'
+D r+ L TypeError: can only concatenate list (not "D") to list
+D r* L TypeError: can't multiply sequence by non-int of type 'D'
+D + T TypeError: can only concatenate deque (not "T") to deque
+D * T TypeError: can't multiply sequence by non-int of type 'T'
+D r+ T TypeError: can only concatenate tuple (not "D") to tuple
+D r* T TypeError: can't multiply sequence by non-int of type 'D'
+D + B TypeError: can only concatenate deque (not "B") to deque
+D * B TypeError: can't multiply sequence by non-int of type 'B'
+D r+ B TypeError: can't concat D to B
+D r* B TypeError: can't multiply sequence by non-int of type 'D'
+D + BA TypeError: can only concatenate deque (not "BA") to deque
+D * BA TypeError: can't multiply sequence by non-int of type 'BA'
+D r+ BA TypeError: can't concat D to BA
+D r* BA TypeError: can't multiply sequence by non-int of type 'D'
+D + D D D([1, 2])
+D * D TypeError: can't multiply sequence by non-int of type 'D'
+D r+ D D D([2, 1])
+D r* D TypeError: can't multiply sequence by non-int of type 'D'
+D + LA TypeError: can only concatenate deque (not "LA") to deque
+D * LA TypeError: can't multiply sequence by non-int of type 'LA'
+D r+ LA str 'LA.add'
+D r* LA TypeError: can't multiply sequence by non-int of type 'D'
+D + LM str 'LM.radd'
+D * LM str 'LM.rmul'
+D r+ LM TypeError: can only concatenate list (not "D") to list
+D r* LM TypeError: 'D' object cannot be interpreted as an integer
+D + str TypeError: can only concatenate deque (not "str") to deque
+D * str TypeError: can't multiply sequence by non-int of type 'str'
+D r+ str TypeError: can only concatenate str (not "D") to str
+D r* str TypeError: can't multiply sequence by non-int of type 'D'
+D + list TypeError: can only concatenate deque (not "list") to deque
+D * list TypeError: can't multiply sequence by non-int of type 'list'
+D r+ list TypeError: can only concatenate list (not "D") to list
+D r* list TypeError: can't multiply sequence by non-int of type 'D'
+D + tuple TypeError: can only concatenate deque (not "tuple") to deque
+D * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+D r+ tuple TypeError: can only concatenate tuple (not "D") to tuple
+D r* tuple TypeError: can't multiply sequence by non-int of type 'D'
+D + bytes TypeError: can only concatenate deque (not "bytes") to deque
+D * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+D r+ bytes TypeError: can't concat D to bytes
+D r* bytes TypeError: can't multiply sequence by non-int of type 'D'
+D + int TypeError: can only concatenate deque (not "int") to deque
+D * int D D([1, 1])
+D r+ int TypeError: unsupported operand type(s) for +: 'int' and 'D'
+D r* int D D([1, 1])
+D + bool TypeError: can only concatenate deque (not "bool") to deque
+D * bool D D([1])
+D r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'D'
+D r* bool D D([1])
+D + float TypeError: can only concatenate deque (not "float") to deque
+D * float TypeError: can't multiply sequence by non-int of type 'float'
+D r+ float TypeError: unsupported operand type(s) for +: 'float' and 'D'
+D r* float TypeError: can't multiply sequence by non-int of type 'float'
+D + NoneType TypeError: can only concatenate deque (not "NoneType") to deque
+D * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+D r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'D'
+D r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+D + memoryview TypeError: can only concatenate deque (not "memoryview") to deque
+D * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+D r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'D'
+D r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+AR + A str 'radd'
+AR * A str 'rmul'
+AR r+ A TypeError: unsupported operand type(s) for +: 'A' and 'AR'
+AR r* A TypeError: can't multiply sequence by non-int of type 'A'
+AR + No TypeError: can only append array (not "No") to array
+AR * No TypeError: can't multiply sequence by non-int of type 'No'
+AR r+ No TypeError: unsupported operand type(s) for +: 'No' and 'AR'
+AR r* No TypeError: can't multiply sequence by non-int of type 'No'
+AR + Ix TypeError: can only append array (not "Ix") to array
+AR * Ix array array('b', [120, 120])
+AR r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'AR'
+AR r* Ix array array('b', [120, 120])
+AR + Buf TypeError: can only append array (not "Buf") to array
+AR * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+AR r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'AR'
+AR r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+AR + S TypeError: can only append array (not "S") to array
+AR * S TypeError: can't multiply sequence by non-int of type 'S'
+AR r+ S TypeError: can only concatenate str (not "AR") to str
+AR r* S TypeError: can't multiply sequence by non-int of type 'AR'
+AR + L TypeError: can only append array (not "L") to array
+AR * L TypeError: can't multiply sequence by non-int of type 'L'
+AR r+ L TypeError: can only concatenate list (not "AR") to list
+AR r* L TypeError: can't multiply sequence by non-int of type 'AR'
+AR + T TypeError: can only append array (not "T") to array
+AR * T TypeError: can't multiply sequence by non-int of type 'T'
+AR r+ T TypeError: can only concatenate tuple (not "AR") to tuple
+AR r* T TypeError: can't multiply sequence by non-int of type 'AR'
+AR + B TypeError: can only append array (not "B") to array
+AR * B TypeError: can't multiply sequence by non-int of type 'B'
+AR r+ B bytes b'yx'
+AR r* B TypeError: can't multiply sequence by non-int of type 'AR'
+AR + BA TypeError: can only append array (not "BA") to array
+AR * BA TypeError: can't multiply sequence by non-int of type 'BA'
+AR r+ BA bytearray bytearray(b'yx')
+AR r* BA TypeError: can't multiply sequence by non-int of type 'AR'
+AR + D TypeError: can only append array (not "D") to array
+AR * D TypeError: can't multiply sequence by non-int of type 'D'
+AR r+ D TypeError: can only concatenate deque (not "AR") to deque
+AR r* D TypeError: can't multiply sequence by non-int of type 'AR'
+AR + LA TypeError: can only append array (not "LA") to array
+AR * LA TypeError: can't multiply sequence by non-int of type 'LA'
+AR r+ LA str 'LA.add'
+AR r* LA TypeError: can't multiply sequence by non-int of type 'AR'
+AR + LM str 'LM.radd'
+AR * LM str 'LM.rmul'
+AR r+ LM TypeError: can only concatenate list (not "AR") to list
+AR r* LM TypeError: 'AR' object cannot be interpreted as an integer
+AR + str TypeError: can only append array (not "str") to array
+AR * str TypeError: can't multiply sequence by non-int of type 'str'
+AR r+ str TypeError: can only concatenate str (not "AR") to str
+AR r* str TypeError: can't multiply sequence by non-int of type 'AR'
+AR + list TypeError: can only append array (not "list") to array
+AR * list TypeError: can't multiply sequence by non-int of type 'list'
+AR r+ list TypeError: can only concatenate list (not "AR") to list
+AR r* list TypeError: can't multiply sequence by non-int of type 'AR'
+AR + tuple TypeError: can only append array (not "tuple") to array
+AR * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+AR r+ tuple TypeError: can only concatenate tuple (not "AR") to tuple
+AR r* tuple TypeError: can't multiply sequence by non-int of type 'AR'
+AR + bytes TypeError: can only append array (not "bytes") to array
+AR * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+AR r+ bytes bytes b'yx'
+AR r* bytes TypeError: can't multiply sequence by non-int of type 'AR'
+AR + int TypeError: can only append array (not "int") to array
+AR * int array array('b', [120, 120])
+AR r+ int TypeError: unsupported operand type(s) for +: 'int' and 'AR'
+AR r* int array array('b', [120, 120])
+AR + bool TypeError: can only append array (not "bool") to array
+AR * bool array array('b', [120])
+AR r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'AR'
+AR r* bool array array('b', [120])
+AR + float TypeError: can only append array (not "float") to array
+AR * float TypeError: can't multiply sequence by non-int of type 'float'
+AR r+ float TypeError: unsupported operand type(s) for +: 'float' and 'AR'
+AR r* float TypeError: can't multiply sequence by non-int of type 'float'
+AR + NoneType TypeError: can only append array (not "NoneType") to array
+AR * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+AR r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'AR'
+AR r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+AR + memoryview TypeError: can only append array (not "memoryview") to array
+AR * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+AR r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'AR'
+AR r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+LA + A str 'LA.add'
+LA * A str 'rmul'
+LA r+ A TypeError: unsupported operand type(s) for +: 'A' and 'LA'
+LA r* A TypeError: can't multiply sequence by non-int of type 'A'
+LA + No str 'LA.add'
+LA * No TypeError: can't multiply sequence by non-int of type 'No'
+LA r+ No TypeError: unsupported operand type(s) for +: 'No' and 'LA'
+LA r* No TypeError: can't multiply sequence by non-int of type 'No'
+LA + Ix str 'LA.add'
+LA * Ix list [1, 1]
+LA r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'LA'
+LA r* Ix list [1, 1]
+LA + Buf str 'LA.add'
+LA * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+LA r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'LA'
+LA r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+LA + S str 'LA.add'
+LA * S TypeError: can't multiply sequence by non-int of type 'S'
+LA r+ S TypeError: can only concatenate str (not "LA") to str
+LA r* S TypeError: can't multiply sequence by non-int of type 'LA'
+LA + L str 'LA.add'
+LA * L TypeError: can't multiply sequence by non-int of type 'L'
+LA r+ L list [2, 1]
+LA r* L TypeError: can't multiply sequence by non-int of type 'LA'
+LA + T str 'LA.add'
+LA * T TypeError: can't multiply sequence by non-int of type 'T'
+LA r+ T TypeError: can only concatenate tuple (not "LA") to tuple
+LA r* T TypeError: can't multiply sequence by non-int of type 'LA'
+LA + B str 'LA.add'
+LA * B TypeError: can't multiply sequence by non-int of type 'B'
+LA r+ B TypeError: can't concat LA to B
+LA r* B TypeError: can't multiply sequence by non-int of type 'LA'
+LA + BA str 'LA.add'
+LA * BA TypeError: can't multiply sequence by non-int of type 'BA'
+LA r+ BA TypeError: can't concat LA to BA
+LA r* BA TypeError: can't multiply sequence by non-int of type 'LA'
+LA + D str 'LA.add'
+LA * D TypeError: can't multiply sequence by non-int of type 'D'
+LA r+ D TypeError: can only concatenate deque (not "LA") to deque
+LA r* D TypeError: can't multiply sequence by non-int of type 'LA'
+LA + LA str 'LA.add'
+LA * LA TypeError: can't multiply sequence by non-int of type 'LA'
+LA r+ LA str 'LA.add'
+LA r* LA TypeError: can't multiply sequence by non-int of type 'LA'
+LA + LM str 'LA.add'
+LA * LM str 'LM.rmul'
+LA r+ LM list [2, 1]
+LA r* LM TypeError: 'LA' object cannot be interpreted as an integer
+LA + str str 'LA.add'
+LA * str TypeError: can't multiply sequence by non-int of type 'str'
+LA r+ str TypeError: can only concatenate str (not "LA") to str
+LA r* str TypeError: can't multiply sequence by non-int of type 'LA'
+LA + list str 'LA.add'
+LA * list TypeError: can't multiply sequence by non-int of type 'list'
+LA r+ list list [2, 1]
+LA r* list TypeError: can't multiply sequence by non-int of type 'LA'
+LA + tuple str 'LA.add'
+LA * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+LA r+ tuple TypeError: can only concatenate tuple (not "LA") to tuple
+LA r* tuple TypeError: can't multiply sequence by non-int of type 'LA'
+LA + bytes str 'LA.add'
+LA * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+LA r+ bytes TypeError: can't concat LA to bytes
+LA r* bytes TypeError: can't multiply sequence by non-int of type 'LA'
+LA + int str 'LA.add'
+LA * int list [1, 1]
+LA r+ int TypeError: unsupported operand type(s) for +: 'int' and 'LA'
+LA r* int list [1, 1]
+LA + bool str 'LA.add'
+LA * bool list [1]
+LA r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'LA'
+LA r* bool list [1]
+LA + float str 'LA.add'
+LA * float TypeError: can't multiply sequence by non-int of type 'float'
+LA r+ float TypeError: unsupported operand type(s) for +: 'float' and 'LA'
+LA r* float TypeError: can't multiply sequence by non-int of type 'float'
+LA + NoneType str 'LA.add'
+LA * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+LA r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'LA'
+LA r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+LA + memoryview str 'LA.add'
+LA * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+LA r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'LA'
+LA r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+LM + A TypeError: can only concatenate list (not "A") to list
+LM * A TypeError: 'A' object cannot be interpreted as an integer
+LM r+ A str 'LM.radd'
+LM r* A str 'LM.rmul'
+LM + No TypeError: can only concatenate list (not "No") to list
+LM * No TypeError: 'No' object cannot be interpreted as an integer
+LM r+ No str 'LM.radd'
+LM r* No str 'LM.rmul'
+LM + Ix TypeError: can only concatenate list (not "Ix") to list
+LM * Ix list [1, 1]
+LM r+ Ix str 'LM.radd'
+LM r* Ix str 'LM.rmul'
+LM + Buf TypeError: can only concatenate list (not "Buf") to list
+LM * Buf TypeError: 'Buf' object cannot be interpreted as an integer
+LM r+ Buf str 'LM.radd'
+LM r* Buf str 'LM.rmul'
+LM + S TypeError: can only concatenate list (not "S") to list
+LM * S TypeError: 'S' object cannot be interpreted as an integer
+LM r+ S str 'LM.radd'
+LM r* S str 'LM.rmul'
+LM + L list [1, 2]
+LM * L TypeError: 'L' object cannot be interpreted as an integer
+LM r+ L str 'LM.radd'
+LM r* L str 'LM.rmul'
+LM + T TypeError: can only concatenate list (not "T") to list
+LM * T TypeError: 'T' object cannot be interpreted as an integer
+LM r+ T str 'LM.radd'
+LM r* T str 'LM.rmul'
+LM + B TypeError: can only concatenate list (not "B") to list
+LM * B TypeError: 'B' object cannot be interpreted as an integer
+LM r+ B str 'LM.radd'
+LM r* B str 'LM.rmul'
+LM + BA TypeError: can only concatenate list (not "BA") to list
+LM * BA TypeError: 'BA' object cannot be interpreted as an integer
+LM r+ BA str 'LM.radd'
+LM r* BA str 'LM.rmul'
+LM + D TypeError: can only concatenate list (not "D") to list
+LM * D TypeError: 'D' object cannot be interpreted as an integer
+LM r+ D str 'LM.radd'
+LM r* D str 'LM.rmul'
+LM + LA list [1, 2]
+LM * LA TypeError: 'LA' object cannot be interpreted as an integer
+LM r+ LA str 'LA.add'
+LM r* LA str 'LM.rmul'
+LM + LM list [1, 2]
+LM * LM TypeError: 'LM' object cannot be interpreted as an integer
+LM r+ LM list [2, 1]
+LM r* LM TypeError: 'LM' object cannot be interpreted as an integer
+LM + str TypeError: can only concatenate list (not "str") to list
+LM * str TypeError: 'str' object cannot be interpreted as an integer
+LM r+ str str 'LM.radd'
+LM r* str str 'LM.rmul'
+LM + list list [1, 2]
+LM * list TypeError: 'list' object cannot be interpreted as an integer
+LM r+ list str 'LM.radd'
+LM r* list str 'LM.rmul'
+LM + tuple TypeError: can only concatenate list (not "tuple") to list
+LM * tuple TypeError: 'tuple' object cannot be interpreted as an integer
+LM r+ tuple str 'LM.radd'
+LM r* tuple str 'LM.rmul'
+LM + bytes TypeError: can only concatenate list (not "bytes") to list
+LM * bytes TypeError: 'bytes' object cannot be interpreted as an integer
+LM r+ bytes str 'LM.radd'
+LM r* bytes str 'LM.rmul'
+LM + int TypeError: can only concatenate list (not "int") to list
+LM * int list [1, 1]
+LM r+ int str 'LM.radd'
+LM r* int str 'LM.rmul'
+LM + bool TypeError: can only concatenate list (not "bool") to list
+LM * bool list [1]
+LM r+ bool str 'LM.radd'
+LM r* bool str 'LM.rmul'
+LM + float TypeError: can only concatenate list (not "float") to list
+LM * float TypeError: 'float' object cannot be interpreted as an integer
+LM r+ float str 'LM.radd'
+LM r* float str 'LM.rmul'
+LM + NoneType TypeError: can only concatenate list (not "NoneType") to list
+LM * NoneType TypeError: 'NoneType' object cannot be interpreted as an integer
+LM r+ NoneType str 'LM.radd'
+LM r* NoneType str 'LM.rmul'
+LM + memoryview TypeError: can only concatenate list (not "memoryview") to list
+LM * memoryview TypeError: 'memoryview' object cannot be interpreted as an integer
+LM r+ memoryview str 'LM.radd'
+LM r* memoryview str 'LM.rmul'
+str + A str 'radd'
+str * A str 'rmul'
+str r+ A TypeError: unsupported operand type(s) for +: 'A' and 'str'
+str r* A TypeError: can't multiply sequence by non-int of type 'A'
+str + No TypeError: can only concatenate str (not "No") to str
+str * No TypeError: can't multiply sequence by non-int of type 'No'
+str r+ No TypeError: unsupported operand type(s) for +: 'No' and 'str'
+str r* No TypeError: can't multiply sequence by non-int of type 'No'
+str + Ix TypeError: can only concatenate str (not "Ix") to str
+str * Ix str 'xx'
+str r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'str'
+str r* Ix str 'xx'
+str + Buf TypeError: can only concatenate str (not "Buf") to str
+str * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+str r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'str'
+str r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+str + S str 'xy'
+str * S TypeError: can't multiply sequence by non-int of type 'S'
+str r+ S str 'yx'
+str r* S TypeError: can't multiply sequence by non-int of type 'str'
+str + L TypeError: can only concatenate str (not "L") to str
+str * L TypeError: can't multiply sequence by non-int of type 'L'
+str r+ L TypeError: can only concatenate list (not "str") to list
+str r* L TypeError: can't multiply sequence by non-int of type 'str'
+str + T TypeError: can only concatenate str (not "T") to str
+str * T TypeError: can't multiply sequence by non-int of type 'T'
+str r+ T TypeError: can only concatenate tuple (not "str") to tuple
+str r* T TypeError: can't multiply sequence by non-int of type 'str'
+str + B TypeError: can only concatenate str (not "B") to str
+str * B TypeError: can't multiply sequence by non-int of type 'B'
+str r+ B TypeError: can't concat str to B
+str r* B TypeError: can't multiply sequence by non-int of type 'str'
+str + BA TypeError: can only concatenate str (not "BA") to str
+str * BA TypeError: can't multiply sequence by non-int of type 'BA'
+str r+ BA TypeError: can't concat str to BA
+str r* BA TypeError: can't multiply sequence by non-int of type 'str'
+str + D TypeError: can only concatenate str (not "D") to str
+str * D TypeError: can't multiply sequence by non-int of type 'D'
+str r+ D TypeError: can only concatenate deque (not "str") to deque
+str r* D TypeError: can't multiply sequence by non-int of type 'str'
+str + LA TypeError: can only concatenate str (not "LA") to str
+str * LA TypeError: can't multiply sequence by non-int of type 'LA'
+str r+ LA str 'LA.add'
+str r* LA TypeError: can't multiply sequence by non-int of type 'str'
+str + LM str 'LM.radd'
+str * LM str 'LM.rmul'
+str r+ LM TypeError: can only concatenate list (not "str") to list
+str r* LM TypeError: 'str' object cannot be interpreted as an integer
+str + str str 'xy'
+str * str TypeError: can't multiply sequence by non-int of type 'str'
+str r+ str str 'yx'
+str r* str TypeError: can't multiply sequence by non-int of type 'str'
+str + list TypeError: can only concatenate str (not "list") to str
+str * list TypeError: can't multiply sequence by non-int of type 'list'
+str r+ list TypeError: can only concatenate list (not "str") to list
+str r* list TypeError: can't multiply sequence by non-int of type 'str'
+str + tuple TypeError: can only concatenate str (not "tuple") to str
+str * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+str r+ tuple TypeError: can only concatenate tuple (not "str") to tuple
+str r* tuple TypeError: can't multiply sequence by non-int of type 'str'
+str + bytes TypeError: can only concatenate str (not "bytes") to str
+str * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+str r+ bytes TypeError: can't concat str to bytes
+str r* bytes TypeError: can't multiply sequence by non-int of type 'str'
+str + int TypeError: can only concatenate str (not "int") to str
+str * int str 'xx'
+str r+ int TypeError: unsupported operand type(s) for +: 'int' and 'str'
+str r* int str 'xx'
+str + bool TypeError: can only concatenate str (not "bool") to str
+str * bool str 'x'
+str r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'str'
+str r* bool str 'x'
+str + float TypeError: can only concatenate str (not "float") to str
+str * float TypeError: can't multiply sequence by non-int of type 'float'
+str r+ float TypeError: unsupported operand type(s) for +: 'float' and 'str'
+str r* float TypeError: can't multiply sequence by non-int of type 'float'
+str + NoneType TypeError: can only concatenate str (not "NoneType") to str
+str * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+str r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'
+str r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+str + memoryview TypeError: can only concatenate str (not "memoryview") to str
+str * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+str r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'str'
+str r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+list + A str 'radd'
+list * A str 'rmul'
+list r+ A TypeError: unsupported operand type(s) for +: 'A' and 'list'
+list r* A TypeError: can't multiply sequence by non-int of type 'A'
+list + No TypeError: can only concatenate list (not "No") to list
+list * No TypeError: can't multiply sequence by non-int of type 'No'
+list r+ No TypeError: unsupported operand type(s) for +: 'No' and 'list'
+list r* No TypeError: can't multiply sequence by non-int of type 'No'
+list + Ix TypeError: can only concatenate list (not "Ix") to list
+list * Ix list [1, 1]
+list r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'list'
+list r* Ix list [1, 1]
+list + Buf TypeError: can only concatenate list (not "Buf") to list
+list * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+list r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'list'
+list r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+list + S TypeError: can only concatenate list (not "S") to list
+list * S TypeError: can't multiply sequence by non-int of type 'S'
+list r+ S TypeError: can only concatenate str (not "list") to str
+list r* S TypeError: can't multiply sequence by non-int of type 'list'
+list + L list [1, 2]
+list * L TypeError: can't multiply sequence by non-int of type 'L'
+list r+ L list [2, 1]
+list r* L TypeError: can't multiply sequence by non-int of type 'list'
+list + T TypeError: can only concatenate list (not "T") to list
+list * T TypeError: can't multiply sequence by non-int of type 'T'
+list r+ T TypeError: can only concatenate tuple (not "list") to tuple
+list r* T TypeError: can't multiply sequence by non-int of type 'list'
+list + B TypeError: can only concatenate list (not "B") to list
+list * B TypeError: can't multiply sequence by non-int of type 'B'
+list r+ B TypeError: can't concat list to B
+list r* B TypeError: can't multiply sequence by non-int of type 'list'
+list + BA TypeError: can only concatenate list (not "BA") to list
+list * BA TypeError: can't multiply sequence by non-int of type 'BA'
+list r+ BA TypeError: can't concat list to BA
+list r* BA TypeError: can't multiply sequence by non-int of type 'list'
+list + D TypeError: can only concatenate list (not "D") to list
+list * D TypeError: can't multiply sequence by non-int of type 'D'
+list r+ D TypeError: can only concatenate deque (not "list") to deque
+list r* D TypeError: can't multiply sequence by non-int of type 'list'
+list + LA list [1, 2]
+list * LA TypeError: can't multiply sequence by non-int of type 'LA'
+list r+ LA str 'LA.add'
+list r* LA TypeError: can't multiply sequence by non-int of type 'list'
+list + LM str 'LM.radd'
+list * LM str 'LM.rmul'
+list r+ LM list [2, 1]
+list r* LM TypeError: 'list' object cannot be interpreted as an integer
+list + str TypeError: can only concatenate list (not "str") to list
+list * str TypeError: can't multiply sequence by non-int of type 'str'
+list r+ str TypeError: can only concatenate str (not "list") to str
+list r* str TypeError: can't multiply sequence by non-int of type 'list'
+list + list list [1, 2]
+list * list TypeError: can't multiply sequence by non-int of type 'list'
+list r+ list list [2, 1]
+list r* list TypeError: can't multiply sequence by non-int of type 'list'
+list + tuple TypeError: can only concatenate list (not "tuple") to list
+list * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+list r+ tuple TypeError: can only concatenate tuple (not "list") to tuple
+list r* tuple TypeError: can't multiply sequence by non-int of type 'list'
+list + bytes TypeError: can only concatenate list (not "bytes") to list
+list * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+list r+ bytes TypeError: can't concat list to bytes
+list r* bytes TypeError: can't multiply sequence by non-int of type 'list'
+list + int TypeError: can only concatenate list (not "int") to list
+list * int list [1, 1]
+list r+ int TypeError: unsupported operand type(s) for +: 'int' and 'list'
+list r* int list [1, 1]
+list + bool TypeError: can only concatenate list (not "bool") to list
+list * bool list [1]
+list r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'list'
+list r* bool list [1]
+list + float TypeError: can only concatenate list (not "float") to list
+list * float TypeError: can't multiply sequence by non-int of type 'float'
+list r+ float TypeError: unsupported operand type(s) for +: 'float' and 'list'
+list r* float TypeError: can't multiply sequence by non-int of type 'float'
+list + NoneType TypeError: can only concatenate list (not "NoneType") to list
+list * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+list r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'list'
+list r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+list + memoryview TypeError: can only concatenate list (not "memoryview") to list
+list * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+list r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'list'
+list r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+tuple + A str 'radd'
+tuple * A str 'rmul'
+tuple r+ A TypeError: unsupported operand type(s) for +: 'A' and 'tuple'
+tuple r* A TypeError: can't multiply sequence by non-int of type 'A'
+tuple + No TypeError: can only concatenate tuple (not "No") to tuple
+tuple * No TypeError: can't multiply sequence by non-int of type 'No'
+tuple r+ No TypeError: unsupported operand type(s) for +: 'No' and 'tuple'
+tuple r* No TypeError: can't multiply sequence by non-int of type 'No'
+tuple + Ix TypeError: can only concatenate tuple (not "Ix") to tuple
+tuple * Ix tuple (1, 1)
+tuple r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'tuple'
+tuple r* Ix tuple (1, 1)
+tuple + Buf TypeError: can only concatenate tuple (not "Buf") to tuple
+tuple * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+tuple r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'tuple'
+tuple r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+tuple + S TypeError: can only concatenate tuple (not "S") to tuple
+tuple * S TypeError: can't multiply sequence by non-int of type 'S'
+tuple r+ S TypeError: can only concatenate str (not "tuple") to str
+tuple r* S TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + L TypeError: can only concatenate tuple (not "L") to tuple
+tuple * L TypeError: can't multiply sequence by non-int of type 'L'
+tuple r+ L TypeError: can only concatenate list (not "tuple") to list
+tuple r* L TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + T tuple (1, 2)
+tuple * T TypeError: can't multiply sequence by non-int of type 'T'
+tuple r+ T tuple (2, 1)
+tuple r* T TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + B TypeError: can only concatenate tuple (not "B") to tuple
+tuple * B TypeError: can't multiply sequence by non-int of type 'B'
+tuple r+ B TypeError: can't concat tuple to B
+tuple r* B TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + BA TypeError: can only concatenate tuple (not "BA") to tuple
+tuple * BA TypeError: can't multiply sequence by non-int of type 'BA'
+tuple r+ BA TypeError: can't concat tuple to BA
+tuple r* BA TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + D TypeError: can only concatenate tuple (not "D") to tuple
+tuple * D TypeError: can't multiply sequence by non-int of type 'D'
+tuple r+ D TypeError: can only concatenate deque (not "tuple") to deque
+tuple r* D TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + LA TypeError: can only concatenate tuple (not "LA") to tuple
+tuple * LA TypeError: can't multiply sequence by non-int of type 'LA'
+tuple r+ LA str 'LA.add'
+tuple r* LA TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + LM str 'LM.radd'
+tuple * LM str 'LM.rmul'
+tuple r+ LM TypeError: can only concatenate list (not "tuple") to list
+tuple r* LM TypeError: 'tuple' object cannot be interpreted as an integer
+tuple + str TypeError: can only concatenate tuple (not "str") to tuple
+tuple * str TypeError: can't multiply sequence by non-int of type 'str'
+tuple r+ str TypeError: can only concatenate str (not "tuple") to str
+tuple r* str TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + list TypeError: can only concatenate tuple (not "list") to tuple
+tuple * list TypeError: can't multiply sequence by non-int of type 'list'
+tuple r+ list TypeError: can only concatenate list (not "tuple") to list
+tuple r* list TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + tuple tuple (1, 2)
+tuple * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple r+ tuple tuple (2, 1)
+tuple r* tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + bytes TypeError: can only concatenate tuple (not "bytes") to tuple
+tuple * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+tuple r+ bytes TypeError: can't concat tuple to bytes
+tuple r* bytes TypeError: can't multiply sequence by non-int of type 'tuple'
+tuple + int TypeError: can only concatenate tuple (not "int") to tuple
+tuple * int tuple (1, 1)
+tuple r+ int TypeError: unsupported operand type(s) for +: 'int' and 'tuple'
+tuple r* int tuple (1, 1)
+tuple + bool TypeError: can only concatenate tuple (not "bool") to tuple
+tuple * bool tuple (1,)
+tuple r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'tuple'
+tuple r* bool tuple (1,)
+tuple + float TypeError: can only concatenate tuple (not "float") to tuple
+tuple * float TypeError: can't multiply sequence by non-int of type 'float'
+tuple r+ float TypeError: unsupported operand type(s) for +: 'float' and 'tuple'
+tuple r* float TypeError: can't multiply sequence by non-int of type 'float'
+tuple + NoneType TypeError: can only concatenate tuple (not "NoneType") to tuple
+tuple * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+tuple r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'tuple'
+tuple r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+tuple + memoryview TypeError: can only concatenate tuple (not "memoryview") to tuple
+tuple * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+tuple r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'tuple'
+tuple r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+bytes + A str 'radd'
+bytes * A str 'rmul'
+bytes r+ A TypeError: unsupported operand type(s) for +: 'A' and 'bytes'
+bytes r* A TypeError: can't multiply sequence by non-int of type 'A'
+bytes + No TypeError: can't concat No to bytes
+bytes * No TypeError: can't multiply sequence by non-int of type 'No'
+bytes r+ No TypeError: unsupported operand type(s) for +: 'No' and 'bytes'
+bytes r* No TypeError: can't multiply sequence by non-int of type 'No'
+bytes + Ix TypeError: can't concat Ix to bytes
+bytes * Ix bytes b'xx'
+bytes r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'bytes'
+bytes r* Ix bytes b'xx'
+bytes + Buf bytes b'xbuf'
+bytes * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+bytes r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'bytes'
+bytes r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+bytes + S TypeError: can't concat S to bytes
+bytes * S TypeError: can't multiply sequence by non-int of type 'S'
+bytes r+ S TypeError: can only concatenate str (not "bytes") to str
+bytes r* S TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + L TypeError: can't concat L to bytes
+bytes * L TypeError: can't multiply sequence by non-int of type 'L'
+bytes r+ L TypeError: can only concatenate list (not "bytes") to list
+bytes r* L TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + T TypeError: can't concat T to bytes
+bytes * T TypeError: can't multiply sequence by non-int of type 'T'
+bytes r+ T TypeError: can only concatenate tuple (not "bytes") to tuple
+bytes r* T TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + B bytes b'xy'
+bytes * B TypeError: can't multiply sequence by non-int of type 'B'
+bytes r+ B bytes b'yx'
+bytes r* B TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + BA bytes b'xy'
+bytes * BA TypeError: can't multiply sequence by non-int of type 'BA'
+bytes r+ BA bytearray bytearray(b'yx')
+bytes r* BA TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + D TypeError: can't concat D to bytes
+bytes * D TypeError: can't multiply sequence by non-int of type 'D'
+bytes r+ D TypeError: can only concatenate deque (not "bytes") to deque
+bytes r* D TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + LA TypeError: can't concat LA to bytes
+bytes * LA TypeError: can't multiply sequence by non-int of type 'LA'
+bytes r+ LA str 'LA.add'
+bytes r* LA TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + LM str 'LM.radd'
+bytes * LM str 'LM.rmul'
+bytes r+ LM TypeError: can only concatenate list (not "bytes") to list
+bytes r* LM TypeError: 'bytes' object cannot be interpreted as an integer
+bytes + str TypeError: can't concat str to bytes
+bytes * str TypeError: can't multiply sequence by non-int of type 'str'
+bytes r+ str TypeError: can only concatenate str (not "bytes") to str
+bytes r* str TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + list TypeError: can't concat list to bytes
+bytes * list TypeError: can't multiply sequence by non-int of type 'list'
+bytes r+ list TypeError: can only concatenate list (not "bytes") to list
+bytes r* list TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + tuple TypeError: can't concat tuple to bytes
+bytes * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+bytes r+ tuple TypeError: can only concatenate tuple (not "bytes") to tuple
+bytes r* tuple TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + bytes bytes b'xy'
+bytes * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes r+ bytes bytes b'yx'
+bytes r* bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+bytes + int TypeError: can't concat int to bytes
+bytes * int bytes b'xx'
+bytes r+ int TypeError: unsupported operand type(s) for +: 'int' and 'bytes'
+bytes r* int bytes b'xx'
+bytes + bool TypeError: can't concat bool to bytes
+bytes * bool bytes b'x'
+bytes r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'bytes'
+bytes r* bool bytes b'x'
+bytes + float TypeError: can't concat float to bytes
+bytes * float TypeError: can't multiply sequence by non-int of type 'float'
+bytes r+ float TypeError: unsupported operand type(s) for +: 'float' and 'bytes'
+bytes r* float TypeError: can't multiply sequence by non-int of type 'float'
+bytes + NoneType TypeError: can't concat NoneType to bytes
+bytes * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+bytes r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'bytes'
+bytes r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+bytes + memoryview bytes b'xz'
+bytes * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+bytes r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'
+bytes r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+bytearray + A str 'radd'
+bytearray * A str 'rmul'
+bytearray r+ A TypeError: unsupported operand type(s) for +: 'A' and 'bytearray'
+bytearray r* A TypeError: can't multiply sequence by non-int of type 'A'
+bytearray + No TypeError: can't concat No to bytearray
+bytearray * No TypeError: can't multiply sequence by non-int of type 'No'
+bytearray r+ No TypeError: unsupported operand type(s) for +: 'No' and 'bytearray'
+bytearray r* No TypeError: can't multiply sequence by non-int of type 'No'
+bytearray + Ix TypeError: can't concat Ix to bytearray
+bytearray * Ix bytearray bytearray(b'xx')
+bytearray r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'bytearray'
+bytearray r* Ix bytearray bytearray(b'xx')
+bytearray + Buf bytearray bytearray(b'xbuf')
+bytearray * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+bytearray r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'bytearray'
+bytearray r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+bytearray + S TypeError: can't concat S to bytearray
+bytearray * S TypeError: can't multiply sequence by non-int of type 'S'
+bytearray r+ S TypeError: can only concatenate str (not "bytearray") to str
+bytearray r* S TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + L TypeError: can't concat L to bytearray
+bytearray * L TypeError: can't multiply sequence by non-int of type 'L'
+bytearray r+ L TypeError: can only concatenate list (not "bytearray") to list
+bytearray r* L TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + T TypeError: can't concat T to bytearray
+bytearray * T TypeError: can't multiply sequence by non-int of type 'T'
+bytearray r+ T TypeError: can only concatenate tuple (not "bytearray") to tuple
+bytearray r* T TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + B bytearray bytearray(b'xy')
+bytearray * B TypeError: can't multiply sequence by non-int of type 'B'
+bytearray r+ B bytes b'yx'
+bytearray r* B TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + BA bytearray bytearray(b'xy')
+bytearray * BA TypeError: can't multiply sequence by non-int of type 'BA'
+bytearray r+ BA bytearray bytearray(b'yx')
+bytearray r* BA TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + D TypeError: can't concat D to bytearray
+bytearray * D TypeError: can't multiply sequence by non-int of type 'D'
+bytearray r+ D TypeError: can only concatenate deque (not "bytearray") to deque
+bytearray r* D TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + LA TypeError: can't concat LA to bytearray
+bytearray * LA TypeError: can't multiply sequence by non-int of type 'LA'
+bytearray r+ LA str 'LA.add'
+bytearray r* LA TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + LM str 'LM.radd'
+bytearray * LM str 'LM.rmul'
+bytearray r+ LM TypeError: can only concatenate list (not "bytearray") to list
+bytearray r* LM TypeError: 'bytearray' object cannot be interpreted as an integer
+bytearray + str TypeError: can't concat str to bytearray
+bytearray * str TypeError: can't multiply sequence by non-int of type 'str'
+bytearray r+ str TypeError: can only concatenate str (not "bytearray") to str
+bytearray r* str TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + list TypeError: can't concat list to bytearray
+bytearray * list TypeError: can't multiply sequence by non-int of type 'list'
+bytearray r+ list TypeError: can only concatenate list (not "bytearray") to list
+bytearray r* list TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + tuple TypeError: can't concat tuple to bytearray
+bytearray * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+bytearray r+ tuple TypeError: can only concatenate tuple (not "bytearray") to tuple
+bytearray r* tuple TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + bytes bytearray bytearray(b'xy')
+bytearray * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+bytearray r+ bytes bytes b'yx'
+bytearray r* bytes TypeError: can't multiply sequence by non-int of type 'bytearray'
+bytearray + int TypeError: can't concat int to bytearray
+bytearray * int bytearray bytearray(b'xx')
+bytearray r+ int TypeError: unsupported operand type(s) for +: 'int' and 'bytearray'
+bytearray r* int bytearray bytearray(b'xx')
+bytearray + bool TypeError: can't concat bool to bytearray
+bytearray * bool bytearray bytearray(b'x')
+bytearray r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'bytearray'
+bytearray r* bool bytearray bytearray(b'x')
+bytearray + float TypeError: can't concat float to bytearray
+bytearray * float TypeError: can't multiply sequence by non-int of type 'float'
+bytearray r+ float TypeError: unsupported operand type(s) for +: 'float' and 'bytearray'
+bytearray r* float TypeError: can't multiply sequence by non-int of type 'float'
+bytearray + NoneType TypeError: can't concat NoneType to bytearray
+bytearray * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+bytearray r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'bytearray'
+bytearray r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+bytearray + memoryview bytearray bytearray(b'xz')
+bytearray * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+bytearray r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytearray'
+bytearray r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+deque + A str 'radd'
+deque * A str 'rmul'
+deque r+ A TypeError: unsupported operand type(s) for +: 'A' and 'collections.deque'
+deque r* A TypeError: can't multiply sequence by non-int of type 'A'
+deque + No TypeError: can only concatenate deque (not "No") to deque
+deque * No TypeError: can't multiply sequence by non-int of type 'No'
+deque r+ No TypeError: unsupported operand type(s) for +: 'No' and 'collections.deque'
+deque r* No TypeError: can't multiply sequence by non-int of type 'No'
+deque + Ix TypeError: can only concatenate deque (not "Ix") to deque
+deque * Ix deque deque([1, 1])
+deque r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'collections.deque'
+deque r* Ix deque deque([1, 1])
+deque + Buf TypeError: can only concatenate deque (not "Buf") to deque
+deque * Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+deque r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'collections.deque'
+deque r* Buf TypeError: can't multiply sequence by non-int of type 'Buf'
+deque + S TypeError: can only concatenate deque (not "S") to deque
+deque * S TypeError: can't multiply sequence by non-int of type 'S'
+deque r+ S TypeError: can only concatenate str (not "collections.deque") to str
+deque r* S TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + L TypeError: can only concatenate deque (not "L") to deque
+deque * L TypeError: can't multiply sequence by non-int of type 'L'
+deque r+ L TypeError: can only concatenate list (not "collections.deque") to list
+deque r* L TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + T TypeError: can only concatenate deque (not "T") to deque
+deque * T TypeError: can't multiply sequence by non-int of type 'T'
+deque r+ T TypeError: can only concatenate tuple (not "collections.deque") to tuple
+deque r* T TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + B TypeError: can only concatenate deque (not "B") to deque
+deque * B TypeError: can't multiply sequence by non-int of type 'B'
+deque r+ B TypeError: can't concat collections.deque to B
+deque r* B TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + BA TypeError: can only concatenate deque (not "BA") to deque
+deque * BA TypeError: can't multiply sequence by non-int of type 'BA'
+deque r+ BA TypeError: can't concat collections.deque to BA
+deque r* BA TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + D deque deque([1, 2])
+deque * D TypeError: can't multiply sequence by non-int of type 'D'
+deque r+ D D D([2, 1])
+deque r* D TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + LA TypeError: can only concatenate deque (not "LA") to deque
+deque * LA TypeError: can't multiply sequence by non-int of type 'LA'
+deque r+ LA str 'LA.add'
+deque r* LA TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + LM str 'LM.radd'
+deque * LM str 'LM.rmul'
+deque r+ LM TypeError: can only concatenate list (not "collections.deque") to list
+deque r* LM TypeError: 'collections.deque' object cannot be interpreted as an integer
+deque + str TypeError: can only concatenate deque (not "str") to deque
+deque * str TypeError: can't multiply sequence by non-int of type 'str'
+deque r+ str TypeError: can only concatenate str (not "collections.deque") to str
+deque r* str TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + list TypeError: can only concatenate deque (not "list") to deque
+deque * list TypeError: can't multiply sequence by non-int of type 'list'
+deque r+ list TypeError: can only concatenate list (not "collections.deque") to list
+deque r* list TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + tuple TypeError: can only concatenate deque (not "tuple") to deque
+deque * tuple TypeError: can't multiply sequence by non-int of type 'tuple'
+deque r+ tuple TypeError: can only concatenate tuple (not "collections.deque") to tuple
+deque r* tuple TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + bytes TypeError: can only concatenate deque (not "bytes") to deque
+deque * bytes TypeError: can't multiply sequence by non-int of type 'bytes'
+deque r+ bytes TypeError: can't concat collections.deque to bytes
+deque r* bytes TypeError: can't multiply sequence by non-int of type 'collections.deque'
+deque + int TypeError: can only concatenate deque (not "int") to deque
+deque * int deque deque([1, 1])
+deque r+ int TypeError: unsupported operand type(s) for +: 'int' and 'collections.deque'
+deque r* int deque deque([1, 1])
+deque + bool TypeError: can only concatenate deque (not "bool") to deque
+deque * bool deque deque([1])
+deque r+ bool TypeError: unsupported operand type(s) for +: 'bool' and 'collections.deque'
+deque r* bool deque deque([1])
+deque + float TypeError: can only concatenate deque (not "float") to deque
+deque * float TypeError: can't multiply sequence by non-int of type 'float'
+deque r+ float TypeError: unsupported operand type(s) for +: 'float' and 'collections.deque'
+deque r* float TypeError: can't multiply sequence by non-int of type 'float'
+deque + NoneType TypeError: can only concatenate deque (not "NoneType") to deque
+deque * NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+deque r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'collections.deque'
+deque r* NoneType TypeError: can't multiply sequence by non-int of type 'NoneType'
+deque + memoryview TypeError: can only concatenate deque (not "memoryview") to deque
+deque * memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+deque r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'collections.deque'
+deque r* memoryview TypeError: can't multiply sequence by non-int of type 'memoryview'
+int + A str 'radd'
+int * A str 'rmul'
+int r+ A TypeError: unsupported operand type(s) for +: 'A' and 'int'
+int r* A TypeError: unsupported operand type(s) for *: 'A' and 'int'
+int + No TypeError: unsupported operand type(s) for +: 'int' and 'No'
+int * No TypeError: unsupported operand type(s) for *: 'int' and 'No'
+int r+ No TypeError: unsupported operand type(s) for +: 'No' and 'int'
+int r* No TypeError: unsupported operand type(s) for *: 'No' and 'int'
+int + Ix TypeError: unsupported operand type(s) for +: 'int' and 'Ix'
+int * Ix TypeError: unsupported operand type(s) for *: 'int' and 'Ix'
+int r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'int'
+int r* Ix TypeError: unsupported operand type(s) for *: 'Ix' and 'int'
+int + Buf TypeError: unsupported operand type(s) for +: 'int' and 'Buf'
+int * Buf TypeError: unsupported operand type(s) for *: 'int' and 'Buf'
+int r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'int'
+int r* Buf TypeError: unsupported operand type(s) for *: 'Buf' and 'int'
+int + S TypeError: unsupported operand type(s) for +: 'int' and 'S'
+int * S str 'yy'
+int r+ S TypeError: can only concatenate str (not "int") to str
+int r* S str 'yy'
+int + L TypeError: unsupported operand type(s) for +: 'int' and 'L'
+int * L list [2, 2]
+int r+ L TypeError: can only concatenate list (not "int") to list
+int r* L list [2, 2]
+int + T TypeError: unsupported operand type(s) for +: 'int' and 'T'
+int * T tuple (2, 2)
+int r+ T TypeError: can only concatenate tuple (not "int") to tuple
+int r* T tuple (2, 2)
+int + B TypeError: unsupported operand type(s) for +: 'int' and 'B'
+int * B bytes b'yy'
+int r+ B TypeError: can't concat int to B
+int r* B bytes b'yy'
+int + BA TypeError: unsupported operand type(s) for +: 'int' and 'BA'
+int * BA bytearray bytearray(b'yy')
+int r+ BA TypeError: can't concat int to BA
+int r* BA bytearray bytearray(b'yy')
+int + D TypeError: unsupported operand type(s) for +: 'int' and 'D'
+int * D D D([2, 2])
+int r+ D TypeError: can only concatenate deque (not "int") to deque
+int r* D D D([2, 2])
+int + LA TypeError: unsupported operand type(s) for +: 'int' and 'LA'
+int * LA list [2, 2]
+int r+ LA str 'LA.add'
+int r* LA list [2, 2]
+int + LM str 'LM.radd'
+int * LM str 'LM.rmul'
+int r+ LM TypeError: can only concatenate list (not "int") to list
+int r* LM list [2, 2]
+int + str TypeError: unsupported operand type(s) for +: 'int' and 'str'
+int * str str 'yy'
+int r+ str TypeError: can only concatenate str (not "int") to str
+int r* str str 'yy'
+int + list TypeError: unsupported operand type(s) for +: 'int' and 'list'
+int * list list [2, 2]
+int r+ list TypeError: can only concatenate list (not "int") to list
+int r* list list [2, 2]
+int + tuple TypeError: unsupported operand type(s) for +: 'int' and 'tuple'
+int * tuple tuple (2, 2)
+int r+ tuple TypeError: can only concatenate tuple (not "int") to tuple
+int r* tuple tuple (2, 2)
+int + bytes TypeError: unsupported operand type(s) for +: 'int' and 'bytes'
+int * bytes bytes b'yy'
+int r+ bytes TypeError: can't concat int to bytes
+int r* bytes bytes b'yy'
+int + int int 4
+int * int int 4
+int r+ int int 4
+int r* int int 4
+int + bool int 3
+int * bool int 2
+int r+ bool int 3
+int r* bool int 2
+int + float float 3.5
+int * float float 3.0
+int r+ float float 3.5
+int r* float float 3.0
+int + NoneType TypeError: unsupported operand type(s) for +: 'int' and 'NoneType'
+int * NoneType TypeError: unsupported operand type(s) for *: 'int' and 'NoneType'
+int r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+int r* NoneType TypeError: unsupported operand type(s) for *: 'NoneType' and 'int'
+int + memoryview TypeError: unsupported operand type(s) for +: 'int' and 'memoryview'
+int * memoryview TypeError: unsupported operand type(s) for *: 'int' and 'memoryview'
+int r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'int'
+int r* memoryview TypeError: unsupported operand type(s) for *: 'memoryview' and 'int'
+bool + A str 'radd'
+bool * A str 'rmul'
+bool r+ A TypeError: unsupported operand type(s) for +: 'A' and 'bool'
+bool r* A TypeError: unsupported operand type(s) for *: 'A' and 'bool'
+bool + No TypeError: unsupported operand type(s) for +: 'bool' and 'No'
+bool * No TypeError: unsupported operand type(s) for *: 'bool' and 'No'
+bool r+ No TypeError: unsupported operand type(s) for +: 'No' and 'bool'
+bool r* No TypeError: unsupported operand type(s) for *: 'No' and 'bool'
+bool + Ix TypeError: unsupported operand type(s) for +: 'bool' and 'Ix'
+bool * Ix TypeError: unsupported operand type(s) for *: 'bool' and 'Ix'
+bool r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'bool'
+bool r* Ix TypeError: unsupported operand type(s) for *: 'Ix' and 'bool'
+bool + Buf TypeError: unsupported operand type(s) for +: 'bool' and 'Buf'
+bool * Buf TypeError: unsupported operand type(s) for *: 'bool' and 'Buf'
+bool r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'bool'
+bool r* Buf TypeError: unsupported operand type(s) for *: 'Buf' and 'bool'
+bool + S TypeError: unsupported operand type(s) for +: 'bool' and 'S'
+bool * S str 'y'
+bool r+ S TypeError: can only concatenate str (not "bool") to str
+bool r* S str 'y'
+bool + L TypeError: unsupported operand type(s) for +: 'bool' and 'L'
+bool * L list [2]
+bool r+ L TypeError: can only concatenate list (not "bool") to list
+bool r* L list [2]
+bool + T TypeError: unsupported operand type(s) for +: 'bool' and 'T'
+bool * T tuple (2,)
+bool r+ T TypeError: can only concatenate tuple (not "bool") to tuple
+bool r* T tuple (2,)
+bool + B TypeError: unsupported operand type(s) for +: 'bool' and 'B'
+bool * B bytes b'y'
+bool r+ B TypeError: can't concat bool to B
+bool r* B bytes b'y'
+bool + BA TypeError: unsupported operand type(s) for +: 'bool' and 'BA'
+bool * BA bytearray bytearray(b'y')
+bool r+ BA TypeError: can't concat bool to BA
+bool r* BA bytearray bytearray(b'y')
+bool + D TypeError: unsupported operand type(s) for +: 'bool' and 'D'
+bool * D D D([2])
+bool r+ D TypeError: can only concatenate deque (not "bool") to deque
+bool r* D D D([2])
+bool + LA TypeError: unsupported operand type(s) for +: 'bool' and 'LA'
+bool * LA list [2]
+bool r+ LA str 'LA.add'
+bool r* LA list [2]
+bool + LM str 'LM.radd'
+bool * LM str 'LM.rmul'
+bool r+ LM TypeError: can only concatenate list (not "bool") to list
+bool r* LM list [2]
+bool + str TypeError: unsupported operand type(s) for +: 'bool' and 'str'
+bool * str str 'y'
+bool r+ str TypeError: can only concatenate str (not "bool") to str
+bool r* str str 'y'
+bool + list TypeError: unsupported operand type(s) for +: 'bool' and 'list'
+bool * list list [2]
+bool r+ list TypeError: can only concatenate list (not "bool") to list
+bool r* list list [2]
+bool + tuple TypeError: unsupported operand type(s) for +: 'bool' and 'tuple'
+bool * tuple tuple (2,)
+bool r+ tuple TypeError: can only concatenate tuple (not "bool") to tuple
+bool r* tuple tuple (2,)
+bool + bytes TypeError: unsupported operand type(s) for +: 'bool' and 'bytes'
+bool * bytes bytes b'y'
+bool r+ bytes TypeError: can't concat bool to bytes
+bool r* bytes bytes b'y'
+bool + int int 3
+bool * int int 2
+bool r+ int int 3
+bool r* int int 2
+bool + bool int 2
+bool * bool int 1
+bool r+ bool int 2
+bool r* bool int 1
+bool + float float 2.5
+bool * float float 1.5
+bool r+ float float 2.5
+bool r* float float 1.5
+bool + NoneType TypeError: unsupported operand type(s) for +: 'bool' and 'NoneType'
+bool * NoneType TypeError: unsupported operand type(s) for *: 'bool' and 'NoneType'
+bool r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'bool'
+bool r* NoneType TypeError: unsupported operand type(s) for *: 'NoneType' and 'bool'
+bool + memoryview TypeError: unsupported operand type(s) for +: 'bool' and 'memoryview'
+bool * memoryview TypeError: unsupported operand type(s) for *: 'bool' and 'memoryview'
+bool r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'bool'
+bool r* memoryview TypeError: unsupported operand type(s) for *: 'memoryview' and 'bool'
+float + A str 'radd'
+float * A str 'rmul'
+float r+ A TypeError: unsupported operand type(s) for +: 'A' and 'float'
+float r* A TypeError: unsupported operand type(s) for *: 'A' and 'float'
+float + No TypeError: unsupported operand type(s) for +: 'float' and 'No'
+float * No TypeError: unsupported operand type(s) for *: 'float' and 'No'
+float r+ No TypeError: unsupported operand type(s) for +: 'No' and 'float'
+float r* No TypeError: unsupported operand type(s) for *: 'No' and 'float'
+float + Ix TypeError: unsupported operand type(s) for +: 'float' and 'Ix'
+float * Ix TypeError: unsupported operand type(s) for *: 'float' and 'Ix'
+float r+ Ix TypeError: unsupported operand type(s) for +: 'Ix' and 'float'
+float r* Ix TypeError: unsupported operand type(s) for *: 'Ix' and 'float'
+float + Buf TypeError: unsupported operand type(s) for +: 'float' and 'Buf'
+float * Buf TypeError: unsupported operand type(s) for *: 'float' and 'Buf'
+float r+ Buf TypeError: unsupported operand type(s) for +: 'Buf' and 'float'
+float r* Buf TypeError: unsupported operand type(s) for *: 'Buf' and 'float'
+float + S TypeError: unsupported operand type(s) for +: 'float' and 'S'
+float * S TypeError: can't multiply sequence by non-int of type 'float'
+float r+ S TypeError: can only concatenate str (not "float") to str
+float r* S TypeError: can't multiply sequence by non-int of type 'float'
+float + L TypeError: unsupported operand type(s) for +: 'float' and 'L'
+float * L TypeError: can't multiply sequence by non-int of type 'float'
+float r+ L TypeError: can only concatenate list (not "float") to list
+float r* L TypeError: can't multiply sequence by non-int of type 'float'
+float + T TypeError: unsupported operand type(s) for +: 'float' and 'T'
+float * T TypeError: can't multiply sequence by non-int of type 'float'
+float r+ T TypeError: can only concatenate tuple (not "float") to tuple
+float r* T TypeError: can't multiply sequence by non-int of type 'float'
+float + B TypeError: unsupported operand type(s) for +: 'float' and 'B'
+float * B TypeError: can't multiply sequence by non-int of type 'float'
+float r+ B TypeError: can't concat float to B
+float r* B TypeError: can't multiply sequence by non-int of type 'float'
+float + BA TypeError: unsupported operand type(s) for +: 'float' and 'BA'
+float * BA TypeError: can't multiply sequence by non-int of type 'float'
+float r+ BA TypeError: can't concat float to BA
+float r* BA TypeError: can't multiply sequence by non-int of type 'float'
+float + D TypeError: unsupported operand type(s) for +: 'float' and 'D'
+float * D TypeError: can't multiply sequence by non-int of type 'float'
+float r+ D TypeError: can only concatenate deque (not "float") to deque
+float r* D TypeError: can't multiply sequence by non-int of type 'float'
+float + LA TypeError: unsupported operand type(s) for +: 'float' and 'LA'
+float * LA TypeError: can't multiply sequence by non-int of type 'float'
+float r+ LA str 'LA.add'
+float r* LA TypeError: can't multiply sequence by non-int of type 'float'
+float + LM str 'LM.radd'
+float * LM str 'LM.rmul'
+float r+ LM TypeError: can only concatenate list (not "float") to list
+float r* LM TypeError: 'float' object cannot be interpreted as an integer
+float + str TypeError: unsupported operand type(s) for +: 'float' and 'str'
+float * str TypeError: can't multiply sequence by non-int of type 'float'
+float r+ str TypeError: can only concatenate str (not "float") to str
+float r* str TypeError: can't multiply sequence by non-int of type 'float'
+float + list TypeError: unsupported operand type(s) for +: 'float' and 'list'
+float * list TypeError: can't multiply sequence by non-int of type 'float'
+float r+ list TypeError: can only concatenate list (not "float") to list
+float r* list TypeError: can't multiply sequence by non-int of type 'float'
+float + tuple TypeError: unsupported operand type(s) for +: 'float' and 'tuple'
+float * tuple TypeError: can't multiply sequence by non-int of type 'float'
+float r+ tuple TypeError: can only concatenate tuple (not "float") to tuple
+float r* tuple TypeError: can't multiply sequence by non-int of type 'float'
+float + bytes TypeError: unsupported operand type(s) for +: 'float' and 'bytes'
+float * bytes TypeError: can't multiply sequence by non-int of type 'float'
+float r+ bytes TypeError: can't concat float to bytes
+float r* bytes TypeError: can't multiply sequence by non-int of type 'float'
+float + int float 3.5
+float * int float 3.0
+float r+ int float 3.5
+float r* int float 3.0
+float + bool float 2.5
+float * bool float 1.5
+float r+ bool float 2.5
+float r* bool float 1.5
+float + float float 3.0
+float * float float 2.25
+float r+ float float 3.0
+float r* float float 2.25
+float + NoneType TypeError: unsupported operand type(s) for +: 'float' and 'NoneType'
+float * NoneType TypeError: unsupported operand type(s) for *: 'float' and 'NoneType'
+float r+ NoneType TypeError: unsupported operand type(s) for +: 'NoneType' and 'float'
+float r* NoneType TypeError: unsupported operand type(s) for *: 'NoneType' and 'float'
+float + memoryview TypeError: unsupported operand type(s) for +: 'float' and 'memoryview'
+float * memoryview TypeError: unsupported operand type(s) for *: 'float' and 'memoryview'
+float r+ memoryview TypeError: unsupported operand type(s) for +: 'memoryview' and 'float'
+float r* memoryview TypeError: unsupported operand type(s) for *: 'memoryview' and 'float'

@@ -1156,7 +1156,10 @@ partial def collect : BaseIO Nat := do
       let known : Std.HashSet USize := natives.foldl (·.insert ·) {}
       f.natives.filter (!known.contains ·)
     eachC more (·.hold)
+    eachC f.mirrors (·.hold)
     f.clear do eachC f.natives (·.clear)
+    eachC f.mirrors (·.unlink)
+    eachC f.mirrors (·.release)
     eachC natives (·.release)
     eachC more (·.release)
     Gc.hold gone

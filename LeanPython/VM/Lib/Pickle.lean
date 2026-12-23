@@ -500,7 +500,7 @@ partial def batchDict (j : Job) (it : Value) : M Unit :=
 partial def saveBuffer (j : Job) (v : Value) : M Unit := do
   if j.proto < 5 then pErr "PickleBuffer can only be pickled with protocol >= 5"
   let (_, m) ← pbuf v
-  if !m.cContig && !m.fContig then pErr "PickleBuffer can not be pickled when pointing to a non-contiguous buffer"
+  if !m.cContig && !m.fContig && m.nbytes != 0 then pErr "PickleBuffer can not be pickled when pointing to a non-contiguous buffer"
   let cb ← j.p.callback.get
   let inBand ← if cb matches .unbound then pure true else do truthy (← call cb #[v])
   if inBand then
@@ -1224,7 +1224,7 @@ initialize do
     mkInst cls ({ obj := v, view := some m } : PBuf)
   regS bufT "raw" "" fun v _ => do
     let (_, m) ← pbuf v
-    if !m.cContig && !m.fContig then raise "BufferError" "cannot extract raw buffer from non-contiguous buffer"
+    if !m.cContig && !m.fContig && m.nbytes != 0 then raise "BufferError" "cannot extract raw buffer from non-contiguous buffer"
     return .mview (← mkU (rawView m))
   regS bufT "release" "" fun v _ => do
     (← payload PBuf v).set { obj := .unbound, view := none }

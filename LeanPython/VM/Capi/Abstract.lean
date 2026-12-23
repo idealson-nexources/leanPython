@@ -281,14 +281,9 @@ def seqSize (o : USize) : BaseIO USize := do
     return (← pyLen v : Nat)
 @[export PySequence_Size] def sSize (o : USize) : BaseIO USize := seqSize o
 @[export PySequence_Length] def sLength (o : USize) : BaseIO USize := seqSize o
-@[export PySequence_Concat] def sConcat (a b : USize) : BaseIO USize := obj do
-  let x ← fromC a; let y ← fromC b
-  if !((← isSeqish x) && (← isSeqish y)) then typeError s!"'{← typeName x}' object can't be concatenated"
-  binop .add x y
-@[export PySequence_InPlaceConcat] def sIConcat (a b : USize) : BaseIO USize := obj do
-  let x ← fromC a; let y ← fromC b
-  if !((← isSeqish x) && (← isSeqish y)) then typeError s!"'{← typeName x}' object can't be concatenated"
-  augment .add x y
+initialize seqCheck.set isSeqish
+@[export PySequence_Concat] def sConcat (a b : USize) : BaseIO USize := obj do seqConcat false (← fromC a) (← fromC b)
+@[export PySequence_InPlaceConcat] def sIConcat (a b : USize) : BaseIO USize := obj do seqConcat true (← fromC a) (← fromC b)
 @[export PySequence_Repeat] def sRepeat (a n : USize) : BaseIO USize := obj do
   let x ← fromC a
   if !(← isSeqish x) then typeError s!"'{← typeName x}' object can't be repeated"

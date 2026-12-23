@@ -200,7 +200,8 @@ def addOperators (c : Value) (t : USize) : M Unit := do
       if !(← isSubclassRaw (← typeOfM self) c) then
         typeError s!"descriptor '{name}' requires a '{← clsName c}' object but received a '{← typeName self}'"
       run a kw
-    let u ← mkU ({ fn, owner := c, doc := .str d.doc } : NFn)
+    let (doc, sig) := splitDoc d.name d.doc
+    let u ← mkU ({ fn, owner := c, doc, sig } : NFn)
     wrapped.modify (·.insert u.addr (d.slot, f))
     modDict ns (·.setStr d.name (.bi d.name 2 u))
 
@@ -404,5 +405,16 @@ where
       let v ← maybe x l y
       if !(v matches .notImpl) || same then return v
     if other then maybe y r x else return .notImpl
+
+initialize concatHook.set fun inplace a b => do
+  let p ← nativeOf a
+  if p == 0 then return none
+  let s ← peek ((← tyOf p) + Off.ty.tp_as_sequence)
+  if s == 0 then return none
+  -- `sq_inplace_concat`, then `sq_concat`
+  let g ← if inplace then peek (s + 64) else pure 0
+  let f ← if g != 0 then pure g else peek (s + 8)
+  if f == 0 then return none
+  return some (← result (← callV f #[a, b]))
 
 end LeanPython.VM.Capi

@@ -225,7 +225,7 @@ def initDeque : BaseIO Unit := do
     return r
   regS dequeT "__iadd__" "other, /" fun v a => do extend (← dq v) a[0]! false; return v
   let times (v n : Value) (inplace : Bool) : M Value := do
-    let some k ← index? n | typeError s!"can't multiply sequence by non-int of type '{← typeName n}'"
+    let k ← index n
     let r ← if inplace then pure v else copy v
     let c ← dq r
     let d ← c.get

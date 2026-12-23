@@ -153,7 +153,7 @@ def newWrapper (c : Value) (t : USize) : M Value := do
         if !named || own == 0 then typeError s!"{name}.__new__({← tpName s}) is not safe, use {← tyName b}.__new__()"
         f := own
     result (← callV f #[s, .tuple (a.extract 1 a.size), ← packKw kw]) (return s!"{name}.__new__()")
-  let u ← mkU ({ fn, owner := c, doc := .str "__new__($type, *args, **kwargs)\n--\n\nCreate and return a new object.  See help(type) for accurate signature." } : NFn)
+  let u ← mkU ({ fn, owner := c, doc := .str "Create and return a new object.  See help(type) for accurate signature.", sig := .str "($type, *args, **kwargs)" } : NFn)
   wrapped.modify (·.insert u.addr ("tp_new", ← peek (t + ty.tp_new)))
   return .bi "__new__" 0 u
 
@@ -333,11 +333,19 @@ def updateSlot (c : Value) (t : USize) (g : Array SlotDef) : M Unit := do
   let mut specific : USize := 0
   let mut generic := false
   let mut found := false
+  -- `__add__` and `__mul__` of the built-in sequences are `sq_concat` and `sq_repeat`: the slot of numbers stays empty (`resolve_slotdups`)
+  let twin (f : U) : M Bool := do
+    if !["nb_add", "nb_multiply", "nb_inplace_add", "nb_inplace_multiply"].contains d0.slot then return false
+    let o@(.cls r) := (← rdFn f).owner | return false
+    let d ← rdCls r
+    if !d.builtin || d.native then return false
+    return (← slotGet (← typeC o) d0.group d0.off) == 0
   for d in g do
     match ← lookupMro c d.name with
     | none => if d0.slot == "tp_iternext" then specific ← symAddr "_PyObject_NextNotImplemented"
     | some .none => if d.name == "__hash__" then specific ← symAddr "PyObject_HashNotImplemented"; found := true else generic := true
     | some (.bi n k f) =>
+      if ← twin f then continue
       found := true
       -- the function of the slot itself, when the method is its wrapper
       let own ← if k != 2 && n != "__new__" then pure 0 else match (← wrapped.get)[f.addr]? with

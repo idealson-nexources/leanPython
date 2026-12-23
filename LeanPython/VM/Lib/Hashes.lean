@@ -24,7 +24,6 @@ def fresh (alg : String) (data : ByteArray := ByteArray.empty) : St := { alg, ct
 def input (v : Value) : M ByteArray := do
   if v.prim matches .str _ then typeError "Strings must be encoded before hashing"
   let some m ← bufOf? v 0 | typeError "object supporting the buffer API required"
-  if m.shape.size > 1 then raise "BufferError" "Buffer must be single dimension"
   m.bytes
 
 def shakeLen (v : Value) : M Nat := do
