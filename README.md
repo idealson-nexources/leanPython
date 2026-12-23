@@ -14,7 +14,7 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 
 **Third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. A real one that is installed goes before its replacement.
 
-**Packaging**: virtual environments, `pip`, `setuptools`, `wheel`, `build` and the usual build backends work with pure Python packages, see [Installing packages](#installing-packages).
+**Packaging**: virtual environments, `pip`, `setuptools`, `wheel`, `build` and the usual build backends work with pure Python packages; a few packages with native code work too, see [Installing packages](#installing-packages).
 
 ### Known limitations
 
@@ -100,9 +100,17 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 
 - `libpython3.12.so` (46 MB) loads Lean's own shared library, `libleanshared.so` (246 MB), installed next to it: Lean's static runtime is compiled for programs only.
 - `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library. Link with `-Wl,--gc-sections`, which leaves the Lean compiler out (programs of 60 MB), and with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`: extension modules look for the C API in the program.
-- Not supported: sub-interpreters, starting in two parts (`_init_main = 0`), choosing the hash seed in `PyConfig` (set `PYTHONHASHSEED`), `PyMem_SetAllocator`.
+- Not supported: sub-interpreters, starting in two parts (`_init_main = 0`), choosing the hash seed in `PyConfig` (set `PYTHONHASHSEED`).
 
 `sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
+
+State of packages with native code, each checked with the program of its name in `tests/packages/`. The C API is recent: this list says what runs, not that every function of the package does.
+
+| Package | State |
+| --- | --- |
+| markupsafe, python-ldap | compiled from source and working |
+| Pillow | working from the wheel of PyPI; not yet compiled from source here |
+| cffi, greenlet, psycopg2, lxml, cryptography, gevent, numpy | the module loads or compiles, then the interpreter crashes: do not use them yet |
 
 `tests/packages.sh` checks all this, and compiles the packages listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
 
