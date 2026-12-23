@@ -226,11 +226,15 @@ def itemOr (o k : Value) (els : M Value) : M Value := do
   | some v => return v
   | none => els
 
+/-- The code as bytecode, whatever the closure of its tree is: that of a scope that sees a class lacks `__classdict__`. -/
+initialize codedClosureHook : Cell (VM.Code → BaseIO VM.Code) ← mkCell fun c => return c
+
 def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := do
   if !isCode code then typeError "expected code object"
   let c ← codeOf code
-  let i := c.info
   let caps := match closure with | .tuple a => a | _ => #[]
+  let c ← if caps.size != c.info.caps.size then (← codedClosureHook.get) c else pure c
+  let i := c.info
   if caps.size != i.caps.size then raise "NotImplementedError" s!"closure of {i.name}"
   let ds ← match dflts with | .unbound => pure #[] | .tuple a => pure a | _ => typeError "defaults must be a tuple"
   let an ← match ann with

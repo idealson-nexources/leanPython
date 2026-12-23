@@ -1,0 +1,5 @@
+((3, 5), <class 'int'>, <class 'int'>, (<class 'int'>, <class 'bytes'>), <class 'int'>, dict[T, int])
+((3, 5), <class 'int'>, <class 'int'>, (<class 'int'>, <class 'bytes'>), <class 'int'>, dict[T, int])
+((3, 5), <class 'int'>, <class 'int'>, (<class 'int'>, <class 'bytes'>), <class 'int'>, dict[T, int])
+[[1]] [[1], [1]]
+True

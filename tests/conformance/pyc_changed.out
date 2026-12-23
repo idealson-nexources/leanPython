@@ -19,3 +19,28 @@ compiled again ORIGINAL
 original original
 MODIFIED MODIFIED
 original original
+py_compile ['original', 'original', 'original', 'original']
+changed ['MODIFIED', 'MODIFIED', 'MODIFIED', 'MODIFIED']
+back ['original', 'original', 'original', 'original']
+source changed ['original', 'original', 'original', 'original']
+no compiled file ORIGINAL ORIGINAL True
+empty ['ORIGINAL', 'ORIGINAL', 'ORIGINAL', 'ORIGINAL']
+import ['original', 'original', 'original', 'original']
+changed ['MODIFIED', 'MODIFIED', 'MODIFIED', 'MODIFIED']
+back ['original', 'original', 'original', 'original']
+source changed ['original', 'original', 'original', 'original']
+no compiled file ORIGINAL ORIGINAL True
+empty ['ORIGINAL', 'ORIGINAL', 'ORIGINAL', 'ORIGINAL']
+importlib ['original', 'original', 'original', 'original']
+changed ['MODIFIED', 'MODIFIED', 'MODIFIED', 'MODIFIED']
+back ['original', 'original', 'original', 'original']
+source changed ['original', 'original', 'original', 'original']
+no compiled file ORIGINAL ORIGINAL True
+empty ['ORIGINAL', 'ORIGINAL', 'ORIGINAL', 'ORIGINAL']
+False 2
+False 0
+False 0
+plain True True
+asserts False True
+doc True False
+both False False

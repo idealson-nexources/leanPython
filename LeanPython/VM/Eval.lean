@@ -3762,21 +3762,45 @@ inductive Pyc where
   /-- Checked by its contents, or made for another file: for `importlib`. -/
   | other
 
+def sourceText (path : String) : M (Option String) := do
+  let .ok b ← (IO.FS.readBinFile path).toBaseIO | return none
+  try return some (← (← decodeHook.get) b path false) catch _ => return none
+
+/-- What our tree cache has for a `.pyc` file. -/
+inductive Own where
+  | code (c : Code)
+  /-- Nothing, but this source gives the same code: compile it once more to have the tree next time. -/
+  | again (src : String)
+  /-- What the file says must be run: somebody made or changed it, or the source changed since. -/
+  | changed
+
+/-- The code of the `.pyc` file with the contents `b`, made of the source `path`, if they are what we wrote. -/
+def ownPyc (path : String) (b : ByteArray) : M Own := do
+  if !Tree.pycOwn b then return .changed
+  let level ← optLevel.get
+  if let some c ← Tree.find path level (Tree.pycKey (Tree.pycData b)) then return .code c
+  let some src ← sourceText path | return .changed
+  -- the source may have changed unseen: in the same second, or because nobody checks it
+  if !Tree.pycOf b src level then return .changed
+  if let some c ← Tree.shared src path level then return .code c
+  if ← writesPyc then if let some dir ← Tree.getCacheDir then if ← Tree.canStore dir then return .again src
+  return .changed
+
 /-- Compiled form of the source `path`, whose version `head` tells: from the file `place`, or the tree that belongs to it. -/
 def readPyc (path place : String) (head : ByteArray) : M Pyc := do
   let b := match ← (IO.FS.readBinFile place).toBaseIO with | .ok b => b | .error _ => .empty
   if b.size ≥ 16 && b.extract 0 4 == head.extract 0 4 then
     if b.extract 4 8 != head.extract 4 8 then return .other
     if b.extract 8 16 != head.extract 8 16 then return .none
-  else if ← writesPyc then return .none
-  let readSrc : M (Option String) := do
-    let .ok b ← (IO.FS.readBinFile path).toBaseIO | return none
-    try return some (← (← decodeHook.get) b path false) catch _ => return none
-  if let some src ← readSrc then if let some c ← Tree.shared src path (← optLevel.get) then return .code c
-  if let some c ← Tree.find path (← optLevel.get) head then return .code c
-  if b.size < 16 || b.extract 0 4 != head.extract 0 4 then return .none
-  -- compile once more to have the tree next time
-  if ← writesPyc then if let some dir ← Tree.getCacheDir then if ← Tree.canStore dir then return .none
+  else
+    -- a source without a compiled form is compiled
+    if ← writesPyc then return .none
+    if let some src ← sourceText path then if let some c ← Tree.shared src path (← optLevel.get) then return .code c
+    return .none
+  match ← ownPyc path b with
+  | .code c => return .code c
+  | .again _ => return .none
+  | .changed => pure ()
   let some h ← pycHooks.get | return .none
   match ← (h.loads (b.extract 16 b.size)).toBaseIO with
   | .ok (.obj _ _ (.opq u)) =>
@@ -3786,11 +3810,12 @@ def readPyc (path place : String) (head : ByteArray) : M Pyc := do
 
 /-- Keep the compiled form of a source. A place that cannot be written is no error. -/
 def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
-  -- the others are kept by their contents
-  if ← warned.get then try Tree.keep c head catch _ => pure ()
+  -- what warns is not kept by its contents
+  let keep (data : ByteArray) : M Unit := do if ← warned.get then try Tree.keep c (Tree.pycKey data) catch _ => pure ()
   let some h ← pycHooks.get | return
   -- written already, for a tree that was missing
-  if let .ok b ← (IO.FS.readBinFile place).toBaseIO then if b.extract 0 16 == head then return
+  if let .ok b ← (IO.FS.readBinFile place).toBaseIO then if b.extract 0 16 == head && Tree.pycOwn b then
+    if let some o := c.info.origin then if Tree.pycOf b o.src o.optimize then return ← keep (Tree.pycData b)
   let tmp := s!"{place}.{← IO.Process.getPID}"
   let act : IO Unit := do
     IO.FS.createDirAll ("/".intercalate (place.splitOn "/").dropLast)
@@ -3798,7 +3823,8 @@ def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
   if (← act.toBaseIO) matches .error _ then return
   let done ← try
     let b := head ++ (← h.dumps c.self)
-    let .ok _ ← (IO.FS.writeBinFile tmp b).toBaseIO | pure false
+    let .ok _ ← (IO.FS.writeBinFile tmp (b ++ Tree.pycEnd b c.info.origin)).toBaseIO | pure false
+    keep b
     (← likeHook.get) path tmp
     pure ((← (IO.FS.rename tmp place).toBaseIO) matches .ok _)
   catch _ => pure false

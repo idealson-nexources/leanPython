@@ -1478,6 +1478,8 @@ def referents (v : Value) : BaseIO (Array Value) := do
       let st ← (r.ref GenState).get
       if st.status matches .running then return #[] else st.frame.locals.get
     | _ => return #[]
+  -- a cell seen from Python has no attributes
+  if let some u := cell? v then return ← plain (.cell u)
   match v with
   | .obj c d _ => return #[c] ++ (← plain v.prim) ++ (← dict d)
   | v => plain v

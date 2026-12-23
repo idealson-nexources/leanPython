@@ -201,7 +201,9 @@ def codedInfo (i : CodeInfo) (r : Raw) : CodeInfo :=
   let n := r.locals.size - frees.size
   { i with
     slotNames := (r.locals.map (·.1))++ #[slotMark ++ "!sent", slotMark ++ "!last"], consts := #[], names := r.names, origin := none, raw := some r
-    cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false, coded := true }
+    cells := #[], caps := (Array.range frees.size).map fun k => (k, n + k), hasClass := false, useNs := false, coded := true
+    -- the tree of a scope that sees a class has no `__classdict__`
+    simple := i.simple && frees.isEmpty }
 
 /-- The code object described by `i` and `r`, running what `like`, or another code object with that bytecode, runs. -/
 def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
@@ -296,13 +298,11 @@ def asTree (c : VM.Code) : M (Option VM.Code) := do
 
 /-- `traced`, by address of the code object; the object is kept, so that the address stays its own. -/
 initialize coded : Cell (Std.HashMap Nat (Value × VM.Code)) ← mkCell {}
-initialize codedHook.set fun c => do
+def codedForm (c : VM.Code) : BaseIO VM.Code := do
   if let some (_, d) := (← coded.get)[idOf c.self]? then return d
   let x : M VM.Code := do
     let r ← rawOf c.self
     let i := codedInfo c.info r
-    -- the function was made with these cells, in this order
-    if c.info.caps.map (fun (_, s) => c.info.slotNames[s]!) != i.caps.map (fun (_, s) => i.slotNames[s]!) then return c
     return .mk i (← bodyOf r i.line) c.self
   let pos ← curPos.get
   let warn ← warnAtHook.get
@@ -315,6 +315,12 @@ initialize codedHook.set fun c => do
   curPos.set pos
   let d := match r with | .ok d => d | .error _ => c
   coded.modify (·.insert (idOf c.self) (c.self, d))
+  return d
+initialize codedClosureHook.set codedForm
+initialize codedHook.set fun c => do
+  let d ← codedForm c
+  -- the function was made with these cells, in this order
+  if c.info.caps.map (fun (_, s) => c.info.slotNames[s]!) != d.info.caps.map (fun (_, s) => d.info.slotNames[s]!) then return c
   return d
 
 initialize treeHook.set fun c => do

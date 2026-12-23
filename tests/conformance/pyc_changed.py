@@ -1,5 +1,5 @@
 # compiled files that somebody changed are run as they are
-import importlib, importlib.util, marshal, os, py_compile, sys, tempfile
+import importlib, importlib.util, marshal, os, py_compile, subprocess, sys, tempfile
 
 folder = tempfile.mkdtemp()
 os.chdir(folder)
@@ -54,3 +54,57 @@ with open(path, "wb") as file:
 print(result("n"), result("n"))
 os.remove(path)
 print(result("n"), result("n"))
+
+
+# in other processes, where the import system may not have been started in full
+def other(name, *options):
+    done = subprocess.run([sys.executable, *options, "-c", f"import {name}; print({name}.f())"], capture_output=True, text=True)
+    return done.stdout.strip() or done.stderr
+
+
+def all_ways(name):
+    return [other(name), other(name, "-B"), other(name), result(name)]
+
+
+for writer in "py_compile", "import", "importlib":
+    name = "p_" + writer
+    write(name, 'def f(): return "original"\n')
+    path = importlib.util.cache_from_source(name + ".py")
+    if writer == "py_compile":
+        py_compile.compile(name + ".py")
+    elif writer == "import":
+        other(name)
+    else:
+        result(name)
+    with open(path, "rb") as file:
+        data = file.read()
+    print(writer, all_ways(name))
+    with open(path, "wb") as file:
+        file.write(data.replace(b"original", b"MODIFIED"))
+    print("changed", all_ways(name))
+    with open(path, "wb") as file:
+        file.write(data)
+    print("back", all_ways(name))
+    write(name, 'def f(): return "ORIGINAL"\n')
+    print("source changed", all_ways(name))
+    os.remove(path)
+    print("no compiled file", other(name, "-B"), other(name), os.path.exists(path))
+    with open(path, "wb") as file:
+        file.write(b"")
+    print("empty", all_ways(name))
+
+# what warns when it is compiled
+write("w", 'def f(): return "\\d" is 1\n')
+for options in (), (), ("-B",):
+    done = subprocess.run([sys.executable, *options, "-c", "import w; print(w.f())"], capture_output=True, text=True)
+    print(done.stdout.strip(), done.stderr.count("Warning"))
+
+# files that are the same at several levels
+import compileall
+os.mkdir("levels")
+for name, text in ("plain", "x = 1\n"), ("asserts", "x = 1\nassert x\n"), ("doc", '"""Text."""\n'), ("both", '"""Text."""\nassert True\n'):
+    write("levels/" + name, text)
+compileall.compile_dir("levels", quiet=1, optimize=(0, 1, 2), hardlink_dupes=True)
+for name in "plain", "asserts", "doc", "both":
+    files = [importlib.util.cache_from_source(f"levels/{name}.py", optimization=level) for level in ("", 1, 2)]
+    print(name, os.path.samefile(files[0], files[1]), os.path.samefile(files[1], files[2]))

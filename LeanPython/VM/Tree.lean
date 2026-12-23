@@ -577,7 +577,7 @@ def putShared (src : String) (optimize : Nat) (kind : String) (version : UInt64)
 
 /-- Name for the tree of a source file: the next version of the source takes its place. -/
 def nameOf (file : String) (optimize : Nat) : String := s!"{(mixHash (hash file) (hash (optimize + 100))).toNat}"
-/-- The tree of a source file, if it was made with the `.pyc` file that begins with the bytes `head`, which tell the version of the source. -/
+/-- The tree of a source file, if it was made with the `.pyc` file that has the key `head` (`pycKey`). -/
 def find (file : String) (optimize : Nat) (head : ByteArray) : M (Option Code) := do
   let some dir ← getCacheDir | return none
   let .ok b ← (IO.FS.readBinFile s!"{dir}/{nameOf file optimize}").toBaseIO | return none
@@ -589,5 +589,29 @@ def keep (c : Code) (head : ByteArray) : M Unit := do
   if !c.info.file.startsWith "/" then return
   let some o := c.info.origin | return
   if let some b ← encode c true (hash head) then store dir (nameOf c.info.file o.optimize) b
+
+private def word64 (n : UInt64) : ByteArray := VM.putNat n.toNat 8 false .empty
+/-- Beginning of what we write after the data of a `.pyc` file. -/
+def pycMark : ByteArray := "LeanPy".toUTF8
+/-- Hash of a source and of what `-O` changes in it: files that are the same at several levels stay so (`compileall --hardlink-dupes`). -/
+def pycSource (src : String) (optimize : Nat) : UInt64 :=
+  let has (s : String) := (src.splitOn s).length > 1
+  let level := if optimize ≥ 2 && (has "\"" || has "'") then 2 else if optimize ≥ 1 && (has "assert" || has "__debug__") then 1 else 0
+  mixHash (mixHash (hash src) (hash src.utf8ByteSize)) (hash level)
+/-- What tells the tree that goes with a `.pyc` file: its first 16 bytes and a hash of all. -/
+def pycKey (data : ByteArray) : ByteArray := data.extract 0 16 ++ word64 (hash data)
+
+/-- What we write after the data of a `.pyc` file, where `marshal` does not look: it tells whether the data are still what we wrote, and
+of what source they are (0 if the code is not that of a plain source file). -/
+def pycEnd (data : ByteArray) (origin : Option Origin) : ByteArray :=
+  let src : UInt64 := match origin with
+    | some o => if o.mode == 0 && !o.topAwait && !o.annotations && !o.barry && o.tree.isNone then pycSource o.src o.optimize else 0
+    | none => 0
+  pycMark ++ word64 (hash data) ++ word64 src
+/-- A `.pyc` file without the end that we write. -/
+def pycData (b : ByteArray) : ByteArray := b.extract 0 (b.size - 22)
+/-- Is this `.pyc` file as we wrote it? -/
+def pycOwn (b : ByteArray) : Bool := b.size ≥ 38 && b.extract (b.size - 22) (b.size - 8) == pycMark ++ word64 (hash (pycData b))
+def pycOf (b : ByteArray) (src : String) (optimize : Nat) : Bool := b.extract (b.size - 8) b.size == word64 (pycSource src optimize)
 
 end LeanPython.VM.Tree
