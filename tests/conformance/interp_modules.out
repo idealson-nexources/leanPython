@@ -10,10 +10,10 @@ del
 finalize
 1 seen
 ['start', 'stop'] 1 []
-['start', 'stop']
-False False
 []
+['start', 'stop']
 ['start', 'stop', 'start', 'stop']
+False False
 main False
 sub sub
 False 1
