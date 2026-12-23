@@ -194,8 +194,7 @@ def initObject : BaseIO Unit := do
       if cd.builtin && !cd.openT && cd.bases.size == 1 && isCls cd.bases[0]! objectT && ((← rdDict cd.ns).getStr? "__new__").isNone then
         if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
-      if ld.builtin && own then if !(← newFromC.modifyGet fun b => (b, false)) then
-        typeError s!"object.__new__({← tpName c}) is not safe, use {← tpName l}.__new__()"
+      if (ld.builtin || ld.native) && own then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew objectT c "object"
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
         if !(← isObjectFn n "__new__") || (← pyNew c) then typeError "object.__new__() takes exactly one argument (the type to instantiate)"
@@ -479,6 +478,7 @@ def initType : BaseIO Unit := do
       typeError s!"__bases__ assignment: '{← clsName bs[0]!}' object layout differs from '{← clsName cd.bases[0]!}'"
     let old := cd.bases
     modCls r ({ · with bases := bs })
+    if bs.size > 1 then modCls r ({ · with mixed := true })
     let mros ← mkCell #[]
     -- `mro()` may itself assign the bases; that assignment is then the one that counts
     let mine : M Bool := do
@@ -496,13 +496,7 @@ def initType : BaseIO Unit := do
       if let .cls br := b then
         modCls br fun d => { d with subs := d.subs.push (r.raw, key) })
   regGet typeT "__mro__" (fun v => do let m := (← rdCls (← cr v)).mro; return if m.isEmpty then .none else .tuple m) none true
-  regGet typeT "__base__" (fun v => do
-    let cd ← rdCls (← cr v)
-    -- the base giving the layout
-    for b in cd.bases do if isCls (← layoutOf b) cd.layout then return b
-    let mut best := cd.bases[0]?.getD .none
-    for b in cd.bases do if ← isSubclassRaw (← layoutOf b) (← layoutOf best) then if !isCls (← layoutOf b) (← layoutOf best) then best := b
-    return best) none true
+  regGet typeT "__base__" (fun v => do discard <| cr v; baseOf v) none true
   regGet typeT "__dict__" fun v => return .mproxy (.dict (← rdCls (← cr v)).ns)
   reg lazyDocT "__get__" fun a _ => do
     let c := if (a[1]?.getD .none) matches .none then a[2]?.getD .none else typeOf a[1]!

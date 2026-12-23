@@ -3453,7 +3453,11 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
       let o ← newObj c .unbound
       finish (← callKw f (args.foldl (·.push ·) ((Array.mkEmpty (args.size + 5)).push o)) kw)
       return o
-  if !plain then if let .cls cr := c then if (← rdCls cr).noNew then typeError s!"cannot create '{← tpName c}' instances"
+  let mut nw := nw
+  if !plain then if let .cls cr := c then
+    let cd ← rdCls cr
+    if cd.noNew then typeError s!"cannot create '{← tpName c}' instances"
+    if cd.mixed then if let some f ← newOf c then nw := f
   let nw ← match nw with
     | .bi _ 0 _ => pure nw
     | .obj .. | .desc .. => bindC nw

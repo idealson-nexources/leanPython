@@ -831,6 +831,8 @@ structure ClassData where
   native : Bool := false
   /-- A metaclass of C with `Py_TPFLAGS_DISALLOW_INSTANTIATION`. -/
   noNew : Bool := false
+  /-- Some class in the MRO has several bases: the first `__new__` may not be the one of `tp_new` (`newOf`). -/
+  mixed : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/

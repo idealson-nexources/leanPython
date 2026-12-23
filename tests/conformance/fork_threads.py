@@ -1,5 +1,7 @@
 # A process copied while other threads run: the child has only one, and must not wait for what the others held.
 # The threads wake up at any time: some do so at the very moment of a copy (2 of 100, on a machine with 4 processors).
+# An interpreter with the fault waits for ever in 13 runs of 15, with 4 processors and 15 to 37 programs that want them; never tried on a calm machine.
+# A whole run takes 10 s then, and up to a minute when 45 programs want them: what is cut before the end tells nothing.
 import os
 import random
 import signal

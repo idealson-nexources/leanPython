@@ -1500,6 +1500,34 @@ def subclassesOf (r : U) : BaseIO (Array Value) := do
 def layoutOf (c : Value) : BaseIO Value := do
   match c with | .cls r => return (← rdCls r).layout | _ => return .unbound
 
+/-- `tp_base`: the base that gives the layout. -/
+def baseOf (c : Value) : BaseIO Value := do
+  let .cls r := c | return .none
+  let cd ← rdCls r
+  for b in cd.bases do if isCls (← layoutOf b) cd.layout then return b
+  let mut best := cd.bases[0]?.getD .none
+  for b in cd.bases do if ← isSubclassRaw (← layoutOf b) (← layoutOf best) then if !isCls (← layoutOf b) (← layoutOf best) then best := b
+  return best
+/-- The `__new__` that stands for `tp_new`; none for a class where it is written in Python. A class takes the function of its `tp_base`, even if a
+type written in C that comes before along the MRO has another one, which would leave the instance without what its base puts in it. -/
+partial def newOf (c : Value) : BaseIO (Option Value) := do
+  let .cls r := c | return none
+  let cd ← rdCls r
+  let f ← if cd.builtin || cd.native then return (← rdDict cd.ns).getStr? "__new__" else lookupMro c "__new__"
+  match f with
+  | some f@(.bi "__new__" 0 _) => if cd.builtin || cd.native then return some f else newOf (← baseOf c)
+  | some _ => return none
+  | none => newOf (← baseOf c)
+/-- `tp_new_wrapper`: may the `__new__` of `c`, a type written in C, make an instance of `s`? -/
+def checkNew (c s : Value) (name : String) : M Unit := do
+  let mut b := s
+  let mut f ← newOf b
+  while f.isNone && b matches .cls _ do
+    b ← baseOf b
+    f ← newOf b
+  if let (some x, some y) := (f, ← newOf c) then
+    if !x.is y then typeError s!"{name}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
+
 /-- Descriptor of the `i`-th slot value. -/
 def mkMember (owner : Value) (name : String) (i : Nat) : BaseIO Value := do
   let slot (v : Value) : M U := do
@@ -1541,7 +1569,7 @@ initialize dictDescr : Cell (Value → BaseIO Value × BaseIO Value) ← mkCell 
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
   let mut mros := []
-  let mut cd : ClassData := { name, bases, mro := #[], ns, mcls := if isCls mcls typeT then .unbound else mcls, hasDict := false, hasWeak := false }
+  let mut cd : ClassData := { name, bases, mro := #[], ns, mixed := bases.size > 1, mcls := if isCls mcls typeT then .unbound else mcls, hasDict := false, hasWeak := false }
   let mut layout := Value.unbound
   for h : i in [0:bases.size] do
     let b := bases[i]
@@ -1551,7 +1579,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
     if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]
-    cd := { cd with hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
+    cd := { cd with mixed := cd.mixed || bd.mixed, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
                     seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
       layout := bd.layout

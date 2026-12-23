@@ -152,7 +152,8 @@ def newWrapper (c : Value) (t : USize) : M Value := do
       let own ← peek (b + ty.tp_new)
       if own != f then
         -- the type got another function after it was ready (numpy's `DType`s): it has no `__new__`, but its call uses it
-        let named ← match ← lookupMro s "__new__" with
+        let mixed ← match s with | .cls r => pure (← rdCls r).mixed | _ => pure false
+        let named ← match ← if mixed then newOf s else lookupMro s "__new__" with
           | some (.bi "__new__" 0 u) => pure ((← wrapped.get)[u.addr]? == some ("tp_new", f))
           | _ => pure false
         if !named || own == 0 then typeError s!"{name}.__new__({← tpName s}) is not safe, use {← tyName b}.__new__()"
@@ -215,7 +216,7 @@ partial def ready (t : USize) : M Unit := do
     let short := (parts.getLast?).getD name
     let module := if parts.length > 1 then ".".intercalate parts.dropLast else "builtins"
     let mut cd : ClassData := {
-      name := short, module, bases, mro := #[], ns
+      name := short, module, bases, mro := #[], ns, mixed := bases.size > 1
       mcls := ← (do let m ← clsOf (← tyOf t); return if isCls m typeT then .unbound else m)
       builtin := (← flagsOf t) &&& fImmutable != 0, native := true, noNew := fl &&& fNoNew != 0
       final := fl &&& fBase == 0, abstract := fl &&& (0x100000 : USize) != 0
@@ -227,7 +228,7 @@ partial def ready (t : USize) : M Unit := do
       let bd ← rdCls br
       if bd.mro.isEmpty then typeError s!"Cannot extend an incomplete type '{bd.name}'"
       mros := mros ++ [bd.mro.toList]
-      cd := { cd with hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
+      cd := { cd with mixed := cd.mixed || bd.mixed, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
                       hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak, nslots := max cd.nslots bd.nslots
                       seqMap := if cd.seqMap == 0 then bd.seqMap else cd.seqMap }
     let r ← match ← get ty.tp_cache with
@@ -340,6 +341,9 @@ def updateSlot (c : Value) (t : USize) (g : Array SlotDef) : M Unit := do
   let q ← slotAt t d0.group d0.off
   if q == 0 then return
   let some gen := (← genericStubs.get)[d0.slot]? | return
+  if d0.slot == "tp_new" then if let some (.bi "__new__" 0 _) ← lookupMro c "__new__" then
+    if (← peek q) == 0 then poke q (← peek ((← peek (t + ty.tp_base)) + ty.tp_new))
+    return
   let mut specific : USize := 0
   let mut generic := false
   let mut found := false

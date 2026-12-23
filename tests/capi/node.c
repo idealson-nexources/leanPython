@@ -186,10 +186,18 @@ static PyObject *consume(PyObject *m, PyObject *a) {
     if (PyErr_Occurred()) return NULL;
     Py_RETURN_NONE;
 }
+static PyObject *walk(PyObject *m, PyObject *a) {
+    PyObject *x, *it = PyObject_GetIter(a);
+    Py_ssize_t n = 0;
+    if (!it) return NULL;
+    while ((x = PyIter_Next(it))) { n += PyTuple_GET_SIZE(x); Py_DECREF(x); }
+    Py_DECREF(it);
+    return PyErr_Occurred() ? NULL : PyLong_FromSsize_t(n);
+}
 static PyObject *count(PyObject *m, PyObject *a) { return PyLong_FromLong(alive); }
 
 static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"function", function, METH_O}, {"dirty", dirty, METH_O}, {"store", store, METH_O}, {"stored", stored, METH_O},
-    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {"valued", (PyCFunction)(void *)valued, METH_FASTCALL}, {"consume", consume, METH_O}, {NULL}};
+    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {"valued", (PyCFunction)(void *)valued, METH_FASTCALL}, {"consume", consume, METH_O}, {"walk", walk, METH_O}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "node", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_node(void) {
     if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0 || PyType_Ready(&OwnType) < 0 || PyType_Ready(&FastType) < 0 || (ValuedType.tp_base = &_PyWeakref_RefType, PyType_Ready(&ValuedType) < 0)) return NULL;
