@@ -146,7 +146,7 @@ What changed since the project was taken over, by subject.
 
 - Code objects have CPython's bytecode, line and exception tables, and constants. `marshal` reads and writes CPython's format, and code that comes without a source runs from its bytecode.
 - Tracing and monitoring run that bytecode, so their events, `f_lasti` and jumps are exact, `opcode` events included.
-- `.pyc` files are written on import. Compiled trees, which start faster, are kept in `~/.cache/leanpython`. A `.pyc` file that somebody changed must run as it is; this works in the process that made the change, and a fault that remains in the next ones is being corrected.
+- `.pyc` files are written on import. Compiled trees, which start faster, are kept in `~/.cache/leanpython`. A `.pyc` file ends with a hash of its contents and one of its source: the tree is used only if both agree, so a file that somebody made or changed runs as it is, in every process. The files are named `*.leanpython-312-3.pyc`; those of earlier versions are ignored.
 
 ### The C API and native packages
 
@@ -179,7 +179,6 @@ What changed since the project was taken over, by subject.
 | **`tracemalloc`** | designed, begun | record objects by a mark in their header; memory asked by C code is counted exactly. Small integers, constants and temporary objects inside a native function will not be counted, and the documentation will say so |
 | **Specialized bytecode** (`dis.dis(f, adaptive=True)`) | runs on a branch, 12 tests fail | an option `-X adaptive`; ordinary programs keep running on the tree and pay nothing |
 | **Same collections at each run** | being built | the collector still looks at the clock to choose its moment, so a finalizer that waits for it may run earlier or later from one run to the next; it will count objects, as CPython does. `gc.callbacks` for automatic collections comes with it |
-| **`.pyc` files changed in place** | corrected on a branch | the next processes must run the changed file too; `compileall --hardlink-dupes`; generic methods under a debugger; a crash of `gc.get_referents` on the variable of a closure |
 | **Faster calls** | being built | `super().__init__()`, classes without `__init__`, `str.replace` with another length |
 
 ### Planned
