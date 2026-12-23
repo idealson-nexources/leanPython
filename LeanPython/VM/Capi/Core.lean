@@ -181,8 +181,15 @@ private opaque callPrim (f a b c d e g h i : USize) : BaseIO USize
 /-- Call without any preparation: the function must not look at Python objects that Lean may have changed. -/
 @[noinline] def callRaw (f : USize) (a b c d e g h i : USize := 0) : BaseIO USize := callPrim f a b c d e g h i
 
+/-- One more than the size of `pool` when the running call of C began, 0 outside of C. -/
+initialize poolLevel : Cell Nat ← mkCell 0
+/-- Release of an object of a C type outside of a call of C. -/
+initialize deallocHook : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
+/-- Call `tp_dealloc`. -/
 def dealloc (p : USize) : BaseIO Unit := do
-  discard <| callRaw (← peek ((← tyOf p) + Off.ty.tp_dealloc)) p
+  let ty ← tyOf p
+  if (← poolLevel.get) == 0 then if (← flagsOf ty) &&& fMirror == 0 then return ← (← deallocHook.get) p
+  discard <| callRaw (← peek (ty + Off.ty.tp_dealloc)) p
 def decRef (p : USize) : BaseIO Unit := do
   let n ← peek p
   if !neg32 n then
@@ -225,7 +232,6 @@ def nativeOf (v : @& Value) : BaseIO USize := do
   | .obj _ _ (.owned g _) => let d := refData g; if d == 0 then return 0 else peek d
   | _ => return 0
 
-initialize releaseRefs.set fun ps => for p in ps do decRef p
 
 -- ============================================================
 -- The thread's state and its exception
@@ -874,10 +880,8 @@ def handledOut : BaseIO Unit := do
   if was != 0 then lateRefs.modify (·.push was)
 
 /-- References kept for C code until its call returns: borrowed ones that nothing else keeps, and mirrors that C released while it may still
-use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`). -/
+use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`); greenlet looks this way at the frame of the thread. -/
 initialize pool : Cell (Array USize) ← mkCell #[]
-/-- One more than the size of `pool` when the running call of C began, 0 outside of C. -/
-initialize poolLevel : Cell Nat ← mkCell 0
 @[noinline] def poolAdd (p : USize) : BaseIO Unit := do
   pool.modify (·.push p)
   let low := (← poolLevel.get) - 1
@@ -1037,6 +1041,7 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
 @[export PyLean_noTraverse] def noTraverse (_p _visit _arg : USize) : BaseIO USize := return 0
 @[export PyLean_noClear] def noClear (_p : USize) : BaseIO USize := return 0
 
+@[extern c inline "({ extern char PyFrame_Type[]; (size_t)PyFrame_Type; })"] private opaque frameTyP (u : Unit) : USize
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
@@ -1052,8 +1057,8 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
     return
   let key ← peek (keyAt p)
   let w ← peek (wordAt p)
-  if key != 0 && fl &&& fMirror != 0 && fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 then if (← poolLevel.get) != 0 then
-    if (← sharedPrim w) != 0 || (← sharedPrim key) != 0 then if (← mirrorGet key) == p then
+  if key != 0 && fl &&& fMirror != 0 && (fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 || ty == frameTyP ()) then if (← poolLevel.get) != 0 then
+    if (← sharedPrim w) != 0 || (← sharedPrim (key &&& ~~~7)) != 0 then if (← mirrorGet key) == p then
       poke p 1
       poolAdd p
       return
@@ -1062,7 +1067,7 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
   if fl &&& fTuple != 0 then
     for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
   else if fl &&& (fList ||| fDict) != 0 || (v.prim matches .set _ | .bytearray _) then
-    if fl &&& fList != 0 && w != 0 && !(← alone w) then
+    if fl &&& fList != 0 && w != 0 then if !(← alone w) then
       -- what C wrote last, for those who have the list in Lean
       let n ← mirrorGet (p + 1)
       if n != 0 then discard <| (listIn n).toBaseIO
@@ -1216,13 +1221,13 @@ def decRefC (p : USize) : BaseIO Unit := do
     poke p (n - 1)
     if n == 1 then deallocC p
 
-/-- Call a C function that works on Python objects. -/
-def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := do
-  syncOut
+/-- Let C code work on Python objects. -/
+@[inline] def inC {α : Type} (act : BaseIO α) : M α := do
   let n := (← pool.get).size
   let level ← poolLevel.get
   poolLevel.set (n + 1)
-  let r ← callRaw f a b c d e g h i
+  syncOut
+  let r ← act
   -- first of all: the call may return on another stack than it began on, with another pool
   let done ← syncIn.toBaseIO
   poolLevel.set level
@@ -1231,6 +1236,19 @@ def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := do
   match done with
   | .ok _ => return r
   | .error e => throw e
+/-- Call a C function that works on Python objects. -/
+def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := inC (callRaw f a b c d e g h i)
+/-- C code between two steps of Lean, the release of an object for example. An exception that is set stays set, one that C leaves is only shown. -/
+def between (act : BaseIO Unit) : BaseIO Unit := do
+  let old ← getErr
+  let r ← (inC act).toBaseIO
+  let err ← getErr
+  let show_ (e : Value) : BaseIO Unit := do (← unraisableHook.get) e "Exception ignored in: " .none
+  if let some e := err then show_ e
+  if let .error e := r then show_ e
+  if let some e := old then setErr e
+initialize deallocHook.set fun p => between do discard <| callRaw (← peek ((← tyOf p) + Off.ty.tp_dealloc)) p
+initialize releaseRefs.set fun ps => if ps.isEmpty then pure () else between do for p in ps do decRef p
 /-- Value of the new reference that the C function `what` returned, or its exception. -/
 def result (r : USize) (what : BaseIO String := pure "a function") : M Value := do
   let err ← getErr

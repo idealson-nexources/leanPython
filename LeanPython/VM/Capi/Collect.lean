@@ -136,15 +136,6 @@ private def clearC (p : USize) : BaseIO Unit := do
     if let some e ← getErr then
       let c ← match ← (clsOf (← tyOf p)).toBaseIO with | .ok c => pure c | .error _ => pure Value.none
       (← unraisableHook.get) e "Exception ignored in tp_clear of " c
-/-- An exception that is set stays set, and lists are up to date on both sides. -/
-private def around (act : BaseIO Unit) : BaseIO Unit := do
-  let old ← getErr
-  syncOut
-  act
-  if let some e ← getErr then (← unraisableHook.get) e "Exception ignored in: " .none
-  discard <| syncIn.toBaseIO
-  if let some e := old then setErr e
-
 initialize startHooks.modify (·.push do
   let g ← mkRef noneC (← mkU ())
   Gc.cWorld.set <| some {
@@ -152,8 +143,8 @@ initialize startHooks.modify (·.push do
     graph := fun held => do dropKept true; graphOf held
     free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
     hold := incRef
-    finalize := fun p => around (callFinalizer p)
-    clear := fun p => around (clearC p)
-    release := fun p => do mend p; around (decRef p) })
+    finalize := fun p => between (callFinalizer p)
+    clear := fun p => between (clearC p)
+    release := fun p => do mend p; between (decRef p) })
 
 end LeanPython.VM.Capi
