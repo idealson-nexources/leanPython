@@ -37,7 +37,7 @@ How to read the 98.2 %: it comes from the last run of the whole suite (463 files
 
 **C API**: the functions, macros and memory layout of `Python.h` for CPython 3.12, written in Lean. What Debian ships as `python3-dev` (headers, `python3.12-config`, `pkg-config` files, `libpython3.12` shared and static) can be produced and installed.
 
-**Replacements of third-party packages**, rewritten to the extent leanSpec needs them: `pydantic`, `numpy`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `cryptography`, `prometheus_client`. A real one that is installed goes before its replacement.
+**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement.
 
 ## Getting started
 
@@ -70,7 +70,7 @@ echo 'print("Hello, World!")' > hello.py
 lake exe leanPython hello.py
 ```
 
-The binary takes the usual options: `leanPython [-c command | -m module | file | -] [arg ...]`, and opens an interactive session without arguments. `-m pytest` and `-m unittest` run test files.
+The binary takes the usual options: `leanPython [-c command | -m module | file | -] [arg ...]`, and opens an interactive session without arguments. `-m unittest` runs test files, and so does `-m pytest` when `pytest` is installed.
 
 See [Testing](#testing) for the test suites.
 
@@ -90,7 +90,7 @@ lake exe leanPython -m _dev config --includes         # what python3.12-config p
 
 `sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
 
-**Wheels or sources?** On this branch the interpreter calls itself `leanpython` (`sys.implementation.name`), so `pip` takes pure Python wheels and compiles the rest. A version that calls itself `cpython`, and for which `pip` therefore takes the binary wheels made for CPython 3.12, is being checked: the ten packages below install that way from PyPI in a new environment, in 3 to 14 seconds each. It comes to this branch once the faults found on other popular packages are corrected.
+**Binary wheels**: `sys.implementation.name` is `cpython`, so that `pip` takes the wheels that PyPI holds for CPython 3.12 (`cp312`, `abi3`), which load without being compiled again. In a new environment, `pip` takes 3 to 5 seconds for each of the packages below, and 14 for `python-ldap`, which has no wheel and is compiled. To tell LeanPython from CPython, look at `sys.implementation._leanpython` or `sys.version`; its `.pyc` files have a name of their own (`leanpython-312-3`).
 
 ### Packages with native code
 
@@ -109,11 +109,13 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 | psycopg2 | works | works | 748 of 749 pass, as with CPython |
 | numpy | works | works | 48,114 pass (CPython: 48,125), 5 failures of our own |
 
-The failures of numpy: `resize` accepts an array that a second Python name holds, where CPython raises `ValueError` (2 tests), counts of references (2), `tracemalloc` (1). Of about thirty other packages with native code, 26 worked at the last count.
+The failures of numpy: `resize` accepts an array that a second Python name holds, where CPython raises `ValueError` (2 tests), counts of references (2), `tracemalloc` (1).
+
+Beyond these ten: `pandas`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt` and `protobuf` were installed from PyPI and gave the right result in a short program. The 100 most downloaded packages of PyPI are being tried; about forty worked so far. Known not to work: `numba`.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing (the import then fails with `undefined symbol`) or wrong.
 
-`tests/packages.sh` checks all this, and compiles the packages listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
+`tests/packages/pip.sh [package ...]` does what a user does: a new virtual environment, `pip install` from PyPI, then the program of each package. `tests/packages.sh` checks all this, and compiles the packages (or, with `MODE=wheel`, installs the wheels) listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
 
 ## Embedding the interpreter in a C program
 
@@ -155,6 +157,7 @@ What changed since the project was taken over, by subject.
 - Headers, build variables, `python3.12-config`, `libpython3.12` and the embedding functions make up for `python3-dev`.
 - Ten packages (table above) run and are compared with CPython on the values that they compute. An early version loaded numpy but gave wrong values without a message; since then a package counts as working only if its output equals CPython's.
 - Objects given to C keep their address as long as they live. Crossings between C and Lean no longer get slower with the number of lists and dicts that C knows: `a + a` on small numpy arrays went from 121 µs to about 10 µs.
+- `pip` installs the binary wheels made for CPython 3.12. Trying the most downloaded packages found faults that the first ten did not show, and they are corrected: `multidict` (so `aiohttp`) and `protobuf` crashed, `packaging`, `filelock`, `platformdirs` and `virtualenv` found an empty `__spec__`, and our replacements of third-party packages were seen where the real ones were not installed.
 - Reads of memory that a condition was meant to prevent were found and corrected, one of which gevent met all the time. `tests/reads.py` now refuses code of this kind.
 
 ### Speed
@@ -177,22 +180,22 @@ What changed since the project was taken over, by subject.
 
 | Work | State | What remains |
 | --- | --- | --- |
-| **Binary wheels of PyPI** (`sys.implementation.name` = `cpython`) | the ten packages install and work | `multidict` (so `aiohttp`), `protobuf`, `packaging` and others that crashed are corrected in a branch and checked again there; then the 100 most downloaded packages of PyPI, one real use each |
+| **More packages of PyPI** | about forty of the 100 most downloaded work | a real use of each of the others, and the corrections that follow |
 | **Several interpreters in one process** (`Py_NewInterpreter`, `_xxsubinterpreters`, `_xxinterpchannels`) | runs on a branch; `test_threading` passes whole | correct the failures left in about 210 tests, prove that a program with one interpreter pays nothing |
 | **`tracemalloc`** | designed, begun | record objects by a mark in their header; memory asked by C code is counted exactly. Small integers, constants and temporary objects inside a native function will not be counted, and the documentation will say so |
 
 ### Planned
 
 - **Weak references to bound methods**: `weakref.ref(obj.method)` must live as long as the method is held.
-- **Packages**: numpy's suite again on the final version, multidict's whole suite, `black`, `mypy`, a part of pandas' suite.
+- **Packages**: numpy's suite again on the final version, multidict's whole suite (97 failures in its four hardest files, nearly all about the moment when a finalizer runs), `black`, `mypy`, a part of pandas' suite.
 - **Speed**: generators (still 4 to 6 times CPython's instructions), `tokenize`, `pickle`, text files, start of child processes.
 - **Embedding**: the rest of `test_embed`, once several interpreters work.
 - **Remaining failures** of CPython's suite: `test_gc` (9), and the list that the final measure will give.
 
 ### Order of the work
 
-1. Binary wheels and the corrections of the C API that come with them. The other changes of the C API are built on these.
-2. Several interpreters, which touch the most files.
+1. Several interpreters, which touch the most files.
+2. More packages of PyPI, and the corrections of the C API that they ask for.
 3. `tracemalloc` and the speed work, which hardly depend on the others.
 4. **Code freeze.**
 5. Final measure on the frozen version: all of CPython's suite, the ten packages, the tests of this repository and of leanSpec, and a build from a fresh clone.
@@ -258,7 +261,8 @@ lake test                    # Lean unit tests (#eval/#guard assertions)
 ./test_conformance.sh        # programs whose output must equal the one recorded from CPython 3.12
 ./test_cpython.sh test_dict  # CPython's own tests, all of them without a name
 tests/capi/run.sh python3.12 # extension modules in C, compared with the CPython given
-tests/packages.sh            # pip, build tools and packages with native code; needs PyPI
+tests/packages/pip.sh        # a new environment, ten packages from PyPI and a program for each
+tests/packages.sh            # pip, build tools, packages compiled from source; needs PyPI
 ./test_leanspec.sh           # E2E integration tests (19 tiers against real leanSpec files)
 ./test_leanspec_imports.sh   # leanSpec module import coverage (PASS/XFAIL/FAIL)
 ```

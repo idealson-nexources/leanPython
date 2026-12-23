@@ -162,7 +162,9 @@ package() {
   line=$(grep "^$1 *|" tests/packages/matrix.txt) || die "unknown name $1"
   IFS='|' read -r name req opts suite <<< "$line"
   fresh "$1"
-  if [ "$MODE" = wheel ]; then binaries $req; else pip install --no-binary="$1" $opts $req || die install; fi
+  # psycopg2 has its wheels under another name; python-ldap has none for Linux
+  if [ "$MODE" = wheel ]; then pip install --only-binary=:all: --no-binary=python-ldap ${req/psycopg2/psycopg2-binary} || die install
+  else pip install --no-binary="$1" $opts $req || die install; fi
   # -P: the program has the name of the package
   # its output was recorded from CPython 3.12
   python -W ignore -P "$ROOT/tests/packages/$1.py" > use.txt || die "use (status $?)"
@@ -172,23 +174,7 @@ package() {
     tar xf sources/*.tar.gz -C sources && cd sources/*/ && bash -c "$suite" || die suite
   fi
 }
-# Binary wheels of PyPI for CPython 3.12, unpacked by hand as long as their tags are not ours.
-binaries() {
-  local tags=() v
-  for v in 2_34 2_28 2_17; do tags+=(--platform "manylinux_${v}_x86_64"); done
-  pip download -d wheels --only-binary=:all: --python-version 312 --implementation cp --abi cp312 --abi abi3 --abi none "${tags[@]}" \
-    --platform manylinux2014_x86_64 --platform any "${@/#psycopg2/psycopg2-binary}" || die download
-  python - <<'END' || die unpack
-import glob, os, sysconfig, zipfile
-site = sysconfig.get_path("platlib")
-for wheel in glob.glob("wheels/*.whl"):
-    zipfile.ZipFile(wheel).extractall(site)
-ours, theirs = sysconfig.get_config_var("EXT_SUFFIX"), ".cpython-312-x86_64-linux-gnu.so"
-for name in glob.glob(f"{site}/**/*{theirs}", recursive=True):
-    os.rename(name, name.removesuffix(theirs) + ours)
-END
-}
-export -f die fresh same project package binaries $(declare -F | sed -n 's/.* \(t_\)/\1/p')
+export -f die fresh same project package $(declare -F | sed -n 's/.* \(t_\)/\1/p')
 
 [ $# = 0 ] && set -- $(declare -F | sed -n 's/.* t_//p') $(sed -n 's/^\([a-z][^ |]*\).*/\1/p' tests/packages/matrix.txt)
 bad=0
