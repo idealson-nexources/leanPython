@@ -517,6 +517,13 @@ def lookupGlobal (fr : Frame) (n : Nm) (p : Nat) : M Value := do
   | .unbound => match ← dictStr fr.builtins n.h n.s with
     | .unbound => lookupOdd fr n.s p
     | v => return v
+  | .none =>
+    -- filled in when `importlib` takes over, see `getattr?`
+    if (n.s == "__spec__" || n.s == "__loader__") && (← warmMod.get) matches .none then
+      if !((← rdDict fr.globals).getStr? "__name__" matches some (.str "__main__")) then
+        (← warmHook.get)
+        return ← dictStr fr.globals n.h n.s
+    return .none
   | v => return v
 
 @[inline] def setLoc (fr : Frame) (i : Nat) (v : Value) : M Unit := do
