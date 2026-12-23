@@ -16,6 +16,16 @@ namespace LeanPython.VM
 abbrev U : Type := ST.RefPointed.type
 instance : Nonempty U := ST.RefPointed.property
 
+@[extern c inline "({ extern void _Z22_mi_theap_options_initP10mi_theap_s(mi_theap_t*) __attribute__((weak)); \
+  mi_option_set_default(mi_option_page_full_retain, 0); \
+  if (_Z22_mi_theap_options_initP10mi_theap_s) _Z22_mi_theap_options_initP10mi_theap_s(mi_theap_get_default()); lean_box(0); })"]
+private opaque keepPagePrim : BaseIO Unit
+/- The allocator gives a page back as soon as it is empty, unless it is the only one of its size in the queue; but it also leaves two full pages in
+there. An object made and dropped at each turn of a loop then takes a page and gives it back each time (2500 instructions) when all others are full:
+which programs, and which runs, are concerned depends on how many objects they happen to have. So full pages leave the queue. Threads read
+this when they start; the second call is for the one that is running. `MIMALLOC_PAGE_FULL_RETAIN` still has the last word. -/
+initialize keepPagePrim
+
 -- Lean marks every value stored in a reference that is reachable from a global (`initialize`)
 -- as shared between threads, and such values are copied on each update. That covers nearly the
 -- whole Python heap (`sys.modules`, classes, frames), while the interpreter runs on a single
