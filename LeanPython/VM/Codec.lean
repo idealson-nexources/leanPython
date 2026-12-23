@@ -174,7 +174,7 @@ partial def encodeWith (s : String) (enc errors why : String) (f : Char → Opti
   return out
 
 def encUtf8 (s errors : String) : M ByteArray := do
-  if !(s.any isSurr) then return s.toUTF8
+  if !(hasSurr s) then return s.toUTF8
   encodeWith s "utf-8" errors "surrogates not allowed" fun c => if isSurr c then none else some (String.singleton c).toUTF8
 
 def encNarrow (s errors : String) (ascii : Bool) : M ByteArray := do
@@ -215,14 +215,14 @@ def decWide (b : ByteArray) (be wide : Bool) (i : Nat) : Option String := if i �
 /-- Byte order: -1 little, 1 big, 0 native with a mark. -/
 def encUtf16 (s errors : String) (order : Int) (name : String) : M ByteArray :=
   let be := order > 0
-  if !(s.any isSurr) then pure (encWide s be false (order == 0)) else
+  if !(hasSurr s) then pure (encWide s be false (order == 0)) else
   encodeWith s name errors "surrogates not allowed" (fun c =>
     if isSurr c then none else
     let n := c.toNat
     if n < 0x10000 then some (unit16 be n) else some (unit16 be (0xD800 + (n - 0x10000) / 1024) ++ unit16 be (0xDC00 + (n - 0x10000) % 1024)))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE]⟩ else .empty) (unit := 2)
 def encUtf32 (s errors : String) (order : Int) (name : String) : M ByteArray :=
-  if !(s.any isSurr) then pure (encWide s (order > 0) true (order == 0)) else
+  if !(hasSurr s) then pure (encWide s (order > 0) true (order == 0)) else
   encodeWith s name errors "surrogates not allowed" (fun c => if isSurr c then none else some (unit32 (order > 0) c.toNat))
     (runs := false) (start := if order == 0 then ⟨#[0xFF, 0xFE, 0, 0]⟩ else .empty) (unit := 4)
 
@@ -334,9 +334,9 @@ def decUtf8 (b : ByteArray) (errors : String) (final : Bool := true) : M (String
   -- the longest valid beginning is taken at once
   decodeWith b "utf-8" errors final stepUtf8
 
-def latin1' (b : ByteArray) : String := b.data.foldl (fun s x => s.push (Char.ofNat x.toNat)) ""
+def latin1' (b : ByteArray) : String := latin1 b
 def decAscii (b : ByteArray) (errors : String) : M String := do
-  if b.data.all (· < 128) then return (utf8? b).getD ""
+  if allClass b asciiTable then return (utf8? b).getD ""
   return (← decodeWith b "ascii" errors true fun b i =>
     if (b.get! i) < 128 then .ok 1 (String.singleton (Char.ofNat (b.get! i).toNat)) else .bad 1 "ordinal not in range(128)").1
 
@@ -564,7 +564,7 @@ initialize devCheck : Cell (Option (String → String → M Unit)) ← mkCell no
 /-- The name of an encoding or of an error handler goes to C as UTF-8 text without zeros. -/
 def checkName (n : String) : M Unit := do
   if n.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
-  if n.any isSurr then discard <| encUtf8 n "strict"
+  if hasSurr n then discard <| encUtf8 n "strict"
 
 def encodeS (s : String) (enc errors : String) : M ByteArray := do
   if enc != "utf-8" then checkName enc

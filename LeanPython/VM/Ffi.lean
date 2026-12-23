@@ -27,7 +27,7 @@ private opaque call8 (f a b c d e g h i : USize) : BaseIO USize
 /-- State shared with the signal handler: operation 7 makes the thread interrupted by a signal block all others but the two of the C library, given its
 context (the mask is at another place on x86-64), 6 counts those done; 8 takes the error of the last failed write to the
 wake-up descriptor; operation 5 makes the calling thread the one whose blocking calls signals interrupt; operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
-attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it, 10 tells whether any is set. -/
+attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it; 10: is any signal marked? 12 only sets the attention flag. -/
 @[extern c inline "({ enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40 }; static volatile uint32_t marks[65], masked; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
   extern long write(int, const void*, unsigned long); extern int* __errno_location(void); \
   extern unsigned long pthread_self(void); extern int pthread_kill(unsigned long, int); static volatile unsigned long target; static volatile int known; \
@@ -41,7 +41,7 @@ attention flag, 3 takes the pending mark of a signal, 4 sets it without waking a
   case 1: r = (uint32_t)wake; wake = (int)v; break; \
   case 2: flag = (uint8_t*)v; break; \
   case 3: r = __atomic_exchange_n(&marks[v & 63], 0, __ATOMIC_SEQ_CST); break; case 9: r = marks[v & 63]; break; \
-  case 10: for (int i = 0; i < 64; i++) r |= marks[i]; break; \
+  case 10: for (int i = 0; i < 64; i++) r |= marks[i]; break; case 12: if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
   case 4: marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
   } r; })"]
 private opaque sigOp (op : UInt32) (v : USize) : UInt32
@@ -154,18 +154,12 @@ def math3 (name : String) (x y z : Float) : BaseIO Float := do
 def isMainThread : BaseIO Bool := do return (← c? "gettid" #[]) == (← c? "getpid" #[])
 
 -- little-endian access
-def getN (b : ByteArray) (o n : Nat) : Nat := (List.range n).foldr (fun i a => a * 256 + (b[o + i]?.getD 0).toNat) 0
+def getN (b : ByteArray) (o n : Nat) : Nat := if o + n ≤ b.size then natAt b o (o + n) false else (List.range n).foldr (fun i a => a * 256 + (b[o + i]?.getD 0).toNat) 0
 def u32 (b : ByteArray) (o : Nat) : Nat := getN b o 4
 def i32 (b : ByteArray) (o : Nat) : Int := (getN b o 4).toUInt32.toInt32.toInt
 def u64 (b : ByteArray) (o : Nat) : Nat := getN b o 8
 def i64 (b : ByteArray) (o : Nat) : Int := (getN b o 8).toUInt64.toInt64.toInt
-def leBytes (v : Int) (n : Nat) : ByteArray := Id.run do
-  let mut x := (v % (256 ^ n : Nat)).toNat
-  let mut b := ByteArray.empty
-  for _ in [0:n] do
-    b := b.push (x % 256).toUInt8
-    x := x / 256
-  return b
+def leBytes (v : Int) (n : Nat) : ByteArray := putNat (if v < 0 then (v % (256 ^ n : Nat)).toNat else v.toNat) n false (ByteArray.emptyWithCapacity n)
 /-- Structure made of (value, size) fields. -/
 def struct (fs : List (Int × Nat)) : ByteArray := fs.foldl (fun b (v, n) => b ++ leBytes v n) .empty
 def zeroPad (b : ByteArray) (n : Nat) : ByteArray := (List.range (n - b.size)).foldl (fun b _ => b.push 0) b
@@ -210,7 +204,7 @@ partial def fsDecode (b : ByteArray) : String := Id.run do
     | none => out := out.push (chrN (0xDC00 + x)); i := i + 1
   return out
 def fsEncode (s : String) : M ByteArray := do
-  if !(s.any isSurr) then return s.toUTF8
+  if !(hasSurr s) then return s.toUTF8
   let mut b := ByteArray.empty
   for (c, i) in s.toList.zipIdx do
     let n := ordC c

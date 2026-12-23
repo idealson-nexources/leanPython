@@ -108,6 +108,8 @@ def tellHooks (event : String) (args : Array Value) : M Unit := do
     else discard <| call h #[.str event, .tuple args]
 initialize tellHook.set tellHooks
 initialize switchInterval : Cell Float ← mkCell 0.005
+/-- Told when it changes. -/
+initialize switchHook : Cell (BaseIO Unit) ← mkCell (pure ())
 initialize dlFlags : Cell Int ← mkCell 2
 
 /-- Text to `sys.stderr`, or to the descriptor when there is none. -/
@@ -490,6 +492,7 @@ def initSys (path : Array String) : M Unit := do
       let x ← toFloat a[0]!
       if !(x > 0) then valueError "switch interval must be strictly positive"
       switchInterval.set x
+      (← switchHook.get)
       return .none,
     ← f "getdlopenflags" "" fun _ => return .int (← dlFlags.get), ← f "setdlopenflags" "flags, /" fun a => do none1 (dlFlags.set (← cInt a[0]!)),
     ← f "addaudithook" "hook" fun a => do

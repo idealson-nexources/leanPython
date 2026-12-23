@@ -168,7 +168,7 @@ def initDeque : BaseIO Unit := do
   regS dequeT "remove" "x, /" fun v a => do
     let c ← dq v
     match ← findIn c a[0]! 0 (← c.get).size (indexError "deque mutated during remove().") with
-    | some i => c.modify fun d => d.ofArray (d.toArray.eraseIdxIfInBounds i); return .none
+    | some i => c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
     | none => valueError s!"{← reprV a[0]!} is not in deque"
   regS dequeT "insert" "i, x, /" fun v a => do
     let c ← dq v
@@ -177,7 +177,7 @@ def initDeque : BaseIO Unit := do
     let i ← ssize a[0]!
     let n := d.size
     let i := min n (if i < 0 then max 0 (i + n) else i).toNat
-    c.modify fun d => d.ofArray (d.toArray.insertIdx! i a[1]!)
+    c.modify fun d => d.ofArray (arrInsert d.toArray i a[1]!)
     return .none
   let idx (d : Deque) (v : Value) : M Nat := do
     let some i ← index? v | typeError s!"sequence index must be integer, not '{← typeName v}'"
@@ -189,7 +189,7 @@ def initDeque : BaseIO Unit := do
   regS dequeT "__delitem__" "i, /" fun v a => do
     let c ← dq v
     let i ← idx (← c.get) a[0]!
-    c.modify fun d => d.ofArray (d.toArray.eraseIdxIfInBounds i); return .none
+    c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
   regS dequeT "__len__" "" fun v _ => return .int (← (← dq v).get).size
   regS dequeT "__bool__" "" fun v _ => return .bool ((← (← dq v).get).size > 0)
   regS dequeT "__iter__" "" fun v _ => dequeIter "_deque_iterator" v false

@@ -105,6 +105,7 @@ def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : 
   let cn ← clsName c
   regStatic c "__new__" fun a kw => do
     if a.isEmpty then typeError s!"{cn}.__new__(): not enough arguments"
+    if isCls a[0]! c then return ← f c (← bindSig cn cn g.get (restArr a) kw)
     if !(a[0]! matches .cls _) then typeError s!"{cn}.__new__(X): X is not a type object ({← typeName a[0]!})"
     if !(← isSubclassRaw a[0]! c) then typeError s!"{cn}.__new__({← clsName a[0]!}): {← clsName a[0]!} is not a subtype of {cn}"
     if let .cls r := a[0]! then

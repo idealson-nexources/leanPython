@@ -283,7 +283,15 @@ def hashModulus : Nat := 2305843009213693951
 
 def intToU64 (n : Int) : UInt64 := n.toInt64.toUInt64
 
+-- size of an `mpz_t`: after the 8 bytes of the header and its `int` of allocation
+@[extern c inline "(lean_is_scalar(#1) || (((int*)((char*)#1 + 8))[1] != 1 && ((int*)((char*)#1 + 8))[1] != -1) ? (uint64_t)0 : **(uint64_t**)((char*)#1 + 16))"]
+private opaque oneLimbPrim (n : @& Int) : UInt64
+/-- Absolute value of an integer that is not a small object of Lean and fits in 64 bits, else 0. -/
+@[noinline] def oneLimb (n : @& Int) : UInt64 := oneLimbPrim n
+
 def hashInt (n : Int) : UInt64 :=
+  let l := oneLimb n
+  if l != 0 && l < 0x1FFFFFFFFFFFFFFF then (if n < 0 then 0 - l else l) else
   if n.natAbs < 0x7fffffff then (if n == -1 then intToU64 (-2) else intToU64 n) else
   let a := n.natAbs
   let m := (if a < hashModulus then a else a % hashModulus).toUInt64
@@ -390,8 +398,22 @@ private opaque sip (p n : USize) (k0 k1 : UInt64) : UInt64
     if most ≥ 0x100 then b := b.push (n >>> 8).toUInt8
     if most ≥ 0x10000 then b := (b.push (n >>> 16).toUInt8).push 0
   return hashBytes b
-@[noinline] def hashStr (s : String) : UInt64 :=
-  if strAscii s then (let n := strBytes s; if n == 0 then 0 else afterS s (sip (strData s) n hashKey0 hashKey1)) else hashWide s
+-- table of the hashes of short texts, by their contents; `h` = 0 looks one up (0: not there), else it is kept
+@[extern c inline "({ static __thread struct { uint64_t a, b, n, h; } t_[1024]; const char* p_ = lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1; uint64_t a_ = 0, b_ = 0, h_ = #2; \
+  if (n_ >= 8) { __builtin_memcpy(&a_, p_, 8); __builtin_memcpy(&b_, p_ + n_ - 8, 8); } else if (n_ >= 4) { __builtin_memcpy(&a_, p_, 4); __builtin_memcpy(&b_, p_ + n_ - 4, 4); } \
+  else a_ = (uint64_t)(uint8_t)p_[0] | (uint64_t)(uint8_t)p_[n_ >> 1] << 8 | (uint64_t)(uint8_t)p_[n_ - 1] << 16; \
+  size_t i_ = ((a_ ^ (b_ << 7 | b_ >> 57) ^ n_) * 0x9E3779B97F4A7C15ULL) >> 54; \
+  if (h_) { t_[i_].a = a_; t_[i_].b = b_; t_[i_].n = n_; t_[i_].h = h_; } else if (t_[i_].a == a_ && t_[i_].b == b_ && t_[i_].n == n_) h_ = t_[i_].h; h_; })"]
+private opaque hashMemoPrim (s : @& String) (h : UInt64) : UInt64
+/-- For texts of 1 to 16 bytes. -/
+@[noinline] private def hashMemo (s : @& String) (h : UInt64) : UInt64 := hashMemoPrim s h
+@[noinline] def hashStr (s : @& String) : UInt64 :=
+  if strAscii s then
+    let n := strBytes s
+    if n == 0 then 0 else if n > 16 then afterS s (sip (strData s) n hashKey0 hashKey1) else
+    let h := hashMemo s 0
+    if h != 0 then h else hashMemo s (afterS s (sip (strData s) n hashKey0 hashKey1))
+  else hashWide s
 
 /-- A name with its hash, which is computed once for a literal. -/
 structure Nm where
@@ -869,12 +891,15 @@ private opaque inMroPrim (c d : @& U) : BaseIO Bool
 @[noinline] def mroStr (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value := mroStrPrim c h s
 
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* v_ = lean_box(0); if (i_ < lean_array_size(a_)) { v_ = lean_array_get_core(a_, i_); if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 25) v_ = ((lean_ref_object*)lean_ctor_get(v_, 0))->m_value; } lean_inc(v_); v_; })"]
-private opaque slotGetPrim (c : @& U) (i : @& Nat) : BaseIO Value
+opaque slotGetPrim (c : @& U) (i : @& Nat) : BaseIO Value
 /-- Element of an `Array Value`; for a closure cell, what it holds. -/
 @[noinline] def slotGet (c : @& U) (i : @& Nat) : BaseIO Value := slotGetPrim c i
 
-@[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } lean_dec(v_); lean_box(0); })"]
+@[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } if (!lean_is_scalar(v_)) { if (lean_is_exclusive(v_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) lean_free_object(v_); else lean_dec_ref(v_); } lean_box(0); })"]
 private opaque slotSetPrim (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit
+@[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* n_ = #3; uint8_t r_ = 0; if (i_ < lean_array_size(a_) && lean_is_scalar(n_)) { lean_object* v_ = lean_array_get_core(a_, i_); \
+  if (!lean_is_scalar(v_) && lean_is_exclusive(v_) && lean_is_exclusive(a_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) { lean_ctor_set(v_, 0, n_); r_ = 1; } } r_; })"]
+opaque slotIntPrim (c : @& U) (i : @& Nat) (n : @& Int) : BaseIO Bool
 /-- Change what `slotGet` reads. -/
 @[noinline] def slotSet (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit := slotSetPrim c i v
 

@@ -33,6 +33,7 @@ def intParse (v : Value) (base : Int) : M Int := do
     let i := if t.get! 0 == 43 || t.get! 0 == 45 then 1 else 0
     if t.size - i > lim && t.foldl (fun ok c => ok && c ≥ 48 && c ≤ 57) true i then
       valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {t.size - i} digits; use sys.set_int_max_str_digits() to increase the limit"
+  if base == 10 && (lim == 0 || s.utf8ByteSize ≤ lim) then if let some n := plainNat? s then return n
   match (if isB && s.any (fun (c : Char) => c.toNat > 127) then none else intDigits? s base.toNat) with
   | some (neg, b, ds) =>
     if b &&& (b - 1) != 0 && ds.size > 640 then
@@ -120,39 +121,19 @@ def floatHex (f : Float) : String :=
   let ex := e + 52
   s ++ (if norm then "0x1." else "0x0.") ++ hexPad (m % 0x10000000000000) 13 ++ "p" ++ (if ex ≥ 0 then "+" else "") ++ toString ex
 
-partial def intToBytes (n : Int) (len : Nat) (big signed : Bool) : M ByteArray := do
+def intToBytes (n : Int) (len : Nat) (big signed : Bool) : M ByteArray := do
   if n < 0 && !signed then raise "OverflowError" "can't convert negative int to unsigned"
-  let lim : Nat := 256 ^ len
-  if (if signed then 2 * n ≥ lim || 2 * n < -(lim : Int) else n ≥ lim) && !(n == 0) then raise "OverflowError" "int too big to convert"
-  let m := (n % lim).toNat
-  return if big then putBE m len (ByteArray.emptyWithCapacity len) else ⟨(putBE m len (ByteArray.emptyWithCapacity len)).data.reverse⟩
-where
-  /-- The low `k` bytes of a number, the highest first. -/
-  putBE (m k : Nat) (out : ByteArray) : ByteArray :=
-    if k > 8 then
-      let h := (k + 7) / 16 * 8
-      let h := if h == 0 then 8 else h
-      putBE (m % 2 ^ (8 * h)) h (putBE (m >>> (8 * h)) (k - h) out)
-    else word m.toUInt64 k out
-  word (w : UInt64) (k : Nat) (out : ByteArray) : ByteArray :=
-    match k with
-    | 0 => out
-    | k + 1 => word w k (out.push (w >>> (8 * k).toUInt64).toUInt8)
-
-/-- Number written by bytes `lo … hi - 1`, by halves. -/
-partial def beNat (b : ByteArray) (lo hi : Nat) : Nat :=
-  if hi - lo ≤ 8 then (word lo 0).toNat else
-  let h := (hi - lo + 7) / 16 * 8
-  let h := if h == 0 then 8 else h
-  (beNat b lo (hi - h) <<< (8 * h)) ||| beNat b (hi - h) hi
-where
-  word (i : Nat) (w : UInt64) : UInt64 := if i < hi then word (i + 1) ((w <<< 8) ||| b[i]!.toUInt64) else w
+  let bits := 8 * len - (if signed then 1 else 0)
+  let fits := match n with
+    | .ofNat 0 => true
+    | .ofNat m => m.log2 < bits
+    | .negSucc m => len > 0 && (m == 0 || m.log2 < bits)
+  if !fits then raise "OverflowError" "int too big to convert"
+  return putNat (if n < 0 then (n + 2 ^ (8 * len)).toNat else n.toNat) len big (ByteArray.emptyWithCapacity len)
 
 def bytesToInt (b : ByteArray) (big signed : Bool) : Int :=
-  let b := if big then b else ⟨b.data.reverse⟩
-  let n : Nat := beNat b 0 b.size
-  let lim : Nat := 256 ^ b.size
-  if signed && b.size > 0 && 2 * n ≥ lim then (n : Int) - (lim : Int) else n
+  let n := natAt b 0 b.size big
+  if signed && b.size > 0 && b.get! (if big then 0 else b.size - 1) ≥ 128 then (n : Int) - (2 ^ (8 * b.size) : Nat) else n
 
 -- ============================================================
 -- Containers

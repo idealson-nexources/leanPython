@@ -178,6 +178,8 @@ def fmtFloatBody (f : Float) (ty : Char) (prec : Nat) (alt : Bool) : String := (
 def digitChar (n : Nat) : Char := if n < 10 then Char.ofNat (48 + n) else Char.ofNat (87 + n)
 /-- Digits of `n` in base `b`, by halves for big numbers. -/
 partial def natBase (n b : Nat) : String :=
+  if b == 16 then let s := hexStr (putNat n (n.log2 / 8 + 1) true .empty); if n.log2 % 8 < 4 then String.Pos.Raw.extract s ⟨1⟩ ⟨s.utf8ByteSize⟩ else s else
+  if b == 10 then natText n else
   let small (n : Nat) := String.ofList (Nat.toDigits b n)
   if n.log2 < 512 then small n else
   let bits := if b == 16 then 4 else if b == 8 then 3 else if b == 2 then 1 else 0
@@ -245,6 +247,7 @@ def intDigits? (s : String) (base : Nat) : Option (Bool × Nat × Array Nat) := 
 
 /-- Python's `int(s, base)`; base 0 follows literal prefixes. -/
 def parseInt? (s : String) (base : Nat) : Option Int := do
+  if base == 10 then if let some n := plainNat? s then return n
   let (neg, b, ds) ← intDigits? s base
   let n := natOfDigits b ds
   return if neg then -(n : Int) else n

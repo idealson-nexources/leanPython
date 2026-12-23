@@ -306,7 +306,7 @@ partial def save (j : Job) (v : Value) (persSave : Bool := false) : M Unit := do
       p.out.modify (· ++ rawEscape s)
       p.out.modify (·.push 10)
     else
-      let b ← if s.any isSurr then encUtf8 s "surrogatepass" else pure s.toUTF8
+      let b ← if hasSurr s then encUtf8 s "surrogatepass" else pure s.toUTF8
       let n := b.size
       let h ← if n < 256 && j.proto ≥ 4 then pure ⟨#[0x8C, n.toUInt8]⟩ else if n < 0x100000000 then pure (⟨#[0x58]⟩ ++ le n 4)
         else if j.proto ≥ 4 then pure (⟨#[0x8D]⟩ ++ le n 8)

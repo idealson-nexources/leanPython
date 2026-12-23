@@ -127,7 +127,7 @@ def srcText (v : Value) (fn : String) (file : String := "<string>") : M String :
     | .str s => pure s
     | _ => decode v
   if hasChar s '\x00' then Syn.raiseAt "source code string cannot contain null bytes" (0, 0, 0, 0) .none file
-  if s.any isSurr then discard <| encodeS s "utf-8" "strict"
+  if hasSurr s then discard <| encodeS s "utf-8" "strict"
   return if s.startsWith "\uFEFF" then (s.drop 1).toString else s
 where
   none? : M String := typeError s!"{fn}() arg 1 must be a string, bytes or {if fn == "compile" then "AST" else "code"} object"

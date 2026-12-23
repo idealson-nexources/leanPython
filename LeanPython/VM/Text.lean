@@ -47,12 +47,12 @@ def span (a : Array Value) (i n : Nat) : M (Nat × Nat) := do
 def subStr (s : String) (lo hi : Nat) : String := if lo == 0 && hi ≥ s.length then s else strSlice s (lo, 1, hi - lo)
 
 /-- Offset of the last occurrence of `p` in `s` starting at `i` or before. -/
-partial def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
+def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
   if p.size > 16 && p.size ≤ s.size then
     let e := min (i + p.size) s.size
-    let rev (b : ByteArray) : ByteArray := ⟨b.data.reverse⟩
+    let rev (b : ByteArray) : ByteArray := pickBytes b (b.size - 1) (-1) b.size
     (findBytes (rev (s.extract 0 e)) (rev p) 0).map (e - p.size - ·)
-  else if i + p.size ≤ s.size && findBytes.go s p i 0 then some i else if i == 0 then none else rfindBytes s p (i - 1)
+  else lastAt s p i
 
 /-- Offset of the first occurrence of `p` in the bytes `lo` to `hi` of `s`, without copying them. -/
 @[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); const char* a_ = lean_string_cstr(#1); void* r_ = memmem(a_ + #3, #4 - #3, lean_string_cstr(#2), lean_string_size(#2) - 1); r_ ? (size_t)((char*)r_ - a_) : (size_t)-1; })"]
@@ -69,7 +69,7 @@ def strFind (s p : String) (lo hi : Nat) (right : Bool) : Option Nat :=
   let tb := t.toUTF8
   let r := if right then rfindBytes tb p.toUTF8 (tb.size - p.utf8ByteSize) else findBytes tb p.toUTF8 0
   r.bind fun off => if p.utf8ByteSize > tb.size then none else
-    some (lo + if isAsciiS t then off else (String.Pos.Raw.extract t 0 ⟨off⟩).length)
+    some (lo + if isAsciiS t then off else (charIndex t off.toUSize).toNat)
 
 partial def countSub (s p : ByteArray) (i acc : Nat) : Nat :=
   match findBytes s p i with
@@ -91,7 +91,9 @@ def isLowerC (c : Char) : Bool := if c.toNat < 128 then c.isLower else Uni.lower
 def isUpperC (c : Char) : Bool := if c.toNat < 128 then c.isUpper else Uni.upperP c.toNat
 def isTitleC (c : Char) : Bool := c.toNat ≥ 128 && Uni.titleP c.toNat
 def isAlphaC (c : Char) : Bool := if c.toNat < 128 then c.isAlpha else Uni.alpha (ordC c)
+def identSet : ByteArray := byteSet fun x => (48 ≤ x && x ≤ 57) || (65 ≤ x && x ≤ 90) || (97 ≤ x && x ≤ 122) || x == 95
 def isIdentS (s : String) : Bool :=
+  if isAsciiS s then let b := s.toUTF8; b.size > 0 && !(48 ≤ b.get! 0 && b.get! 0 ≤ 57) && allClass b identSet else
   match s.toList with
   | [] => false
   | c :: r => (if c.toNat < 128 then c.isAlpha || c == '_' else Uni.tIdStart.get.has c.toNat) &&
@@ -179,7 +181,6 @@ def padStr (s : String) (w : Nat) (fill : Char) (mode : Char) : String :=
 -- Encodings
 -- ============================================================
 
-def latin1 (b : ByteArray) : String := b.data.foldl (fun s x => s.push (Char.ofNat x.toNat)) ""
 def unLatin1 (s : String) : ByteArray := s.foldl (fun b c => b.push c.toNat.toUInt8) .empty
 -- ============================================================
 -- Formatting
@@ -585,7 +586,7 @@ def initStr : BaseIO Unit := do
   test "isnumeric" isNum
   test "isalnum" fun c => isAlphaC c || isDig c || isDigit' c || isNum c
   test "isspace" isSpace
-  regN strT "isascii" 0 0 fun a => return .bool ((← selfS a).toList.all fun c => c.toNat < 128)
+  regN strT "isascii" 0 0 fun a => return .bool (isAsciiS (← selfS a))
   regN strT "isprintable" 0 0 fun a => return .bool ((← selfS a).all isPrintable)
   regN strT "isidentifier" 0 0 fun a => return .bool (isIdentS (← selfS a))
   regN strT "islower" 0 0 fun a => do let s ← selfS a; return .bool (s.any isLowerC && !s.any fun c => isUpperC c || isTitleC c)
@@ -743,8 +744,8 @@ partial def toLatin (v : Value) : M Value := do
     | some b => return .str (latin1 b)
     | none => return v
 
-def hexStr (b : ByteArray) : String := b.data.foldl (fun s x => (s.push (digitChar (x.toNat / 16))).push (digitChar (x.toNat % 16))) ""
 def unhex (s : String) : M ByteArray := do
+  if let some b := unhex? s.toUTF8 then return b
   let l := (String.chars! s)
   let bad {α : Type} (i : Nat) : M α := valueError s!"non-hexadecimal number found in fromhex() arg at position {i}"
   if let some i := l.findIdx? (·.toNat > 127) then bad i
@@ -844,7 +845,7 @@ def initBytes : BaseIO Unit := do
     return .none
   regN bytearrayT "clear" 0 0 fun a => do (ref a[0]!).set .empty; return .none
   regN bytearrayT "copy" 0 0 fun a => return .bytearray (← mkU (← selfB a))
-  regN bytearrayT "reverse" 0 0 fun a => do (ref a[0]!).modify fun b => ⟨b.data.reverse⟩; return .none
+  regN bytearrayT "reverse" 0 0 fun a => do (ref a[0]!).modify fun b => pickBytes b (b.size - 1) (-1) b.size; return .none
   regN bytearrayT "pop" 0 1 fun a => do
     let b ← selfB a
     if b.size == 0 then indexError "pop from empty bytearray"

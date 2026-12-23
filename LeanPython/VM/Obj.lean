@@ -14,6 +14,10 @@ namespace LeanPython.VM
 
 /-- Packed position of the running statement or call (see `packPos`). -/
 initialize curPos : Cell Nat ← mkCell 0
+@[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; lean_object* o_ = r_->m_value; lean_object* p_ = (lean_object*)#2; if (o_ != p_) { lean_inc(p_); r_->m_value = p_; lean_dec(o_); } lean_box(0); })"]
+opaque setPosPrim (c : @& U) (p : @& Nat) : BaseIO Unit
+/-- `curPos.set p`, in the evaluator. -/
+@[inline] def setPos (p : Nat) : BaseIO Unit := setPosPrim curPos.ref p
 /-- The exception being propagated already has a traceback entry for the running frame. -/
 initialize tbDone : Cell Bool ← mkCell false
 /-- Exception being handled (`sys.exc_info`, bare `raise`). -/
@@ -1019,9 +1023,13 @@ initialize collecting : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
 
-/-- Not zero if a signal waits for its handler. -/
-@[extern c inline "({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(10, 0); })"]
-private opaque signalled : BaseIO UInt32
+/-- Has a signal come whose handler was not called yet? (`Ffi.sigState`) -/
+@[extern c inline "((uint8_t)({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(10, 0); }))"]
+private opaque signalled : BaseIO Bool
+/-- Something waits for `attendHook`, which `runPending` alone does not deal with: `attention` stays set until then. -/
+initialize owed : Cell Bool ← mkCell false
+/-- Have the running thread call `attendHook` before its next statement. -/
+def alert : BaseIO Unit := do owed.set true; attention.set true
 
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
@@ -1049,9 +1057,8 @@ partial def runPending : BaseIO Unit := do
     (← releaseRefs.get) refs
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
-  attention.set ((← tracing.get) || (← threaded.get))
-  -- a signal that came meanwhile still has to be answered
-  if (← signalled) != 0 then attention.set true
+  attention.set ((← tracing.get) || (← owed.get))
+  if ← signalled then attention.set true
   if objs.isEmpty && keys.isEmpty then return
   let savedPos ← curPos.get
   let savedDone ← tbDone.get

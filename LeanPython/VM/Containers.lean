@@ -73,7 +73,7 @@ def initSeqs : BaseIO Unit := do
     let r ← lref l
     let n := (← r.get).size
     let i := if i < 0 then max 0 (i + n) else min i n
-    r.modify (·.insertIdxIfInBounds i.toNat a[1]!)
+    r.modify (arrInsert · i.toNat a[1]!)
     return .none
   regS listT "pop" "index=-1, /" fun l a => do
     let i ← if a[0]! matches .unbound then pure (-1) else ssize a[0]!
@@ -83,14 +83,14 @@ def initSeqs : BaseIO Unit := do
     let i := if i < 0 then i + n else i
     if i < 0 || i ≥ n then indexError "pop index out of range"
     let v := (← r.get)[i.toNat]!
-    r.modify fun l => if i.toNat + 1 == n then l.pop else l.eraseIdxIfInBounds i.toNat
+    r.modify fun l => if i.toNat + 1 == n then l.pop else arrErase l i.toNat
     return v
   regS listT "remove" "value, /" fun l a => do
     let r ← lref l
     let mut i := 0
     while i < (← r.get).size do
       if ← eqv ((← r.get)[i]?.getD .none) a[0]! then
-        r.modify (·.eraseIdxIfInBounds i)
+        r.modify (arrErase · i)
         return .none
       i := i + 1
     valueError "list.remove(x): x not in list"
@@ -337,7 +337,11 @@ def initSets : BaseIO Unit := do
     regS t "isdisjoint" "other, /" fun v a => do
       let s ← rdSet (← sref v)
       match a[0]!.prim with
-      | .set _ | .fset _ => return .bool ((← setAnd s a[0]!).used == 0)
+      | .set r | .fset r =>
+        let o ← rdSet r
+        let (s, o) := if o.used > s.used then (o, s) else (s, o)
+        for e in o.live do if (← s.locate e.h e.k eqv).1 then return .bool false
+        return .bool true
       | _ =>
         let it ← getIter a[0]!
         repeat do

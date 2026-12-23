@@ -22,7 +22,11 @@ def nsOf (v : Value) (up : Bool := false) : M Int := do
     if n.natAbs > 9223372036 then raise "OverflowError" "timestamp too large to convert to C PyTime_t"
     return n * 1000000000
 def timespecOf (ns : Int) : ByteArray := leBytes (ns.fdiv 1000000000) 8 ++ leBytes (ns.fmod 1000000000) 8
+@[extern c inline "({ extern int clock_gettime(int, long*); long t_[2] = {0, 0}; int r_ = clock_gettime(#1, t_); (uint64_t)(r_ ? 0 : t_[0] * 1000000000L + t_[1]); })"]
+private opaque clockPrim (id : UInt32) : BaseIO UInt64
+@[noinline] private def clockQuick (id : UInt32) : BaseIO UInt64 := clockPrim id
 def clockNs (id : Int) : M Int := do
+  if 0 ≤ id && id < 4 then let t ← clockQuick id.toNat.toUInt32; if t != 0 then return t.toNat
   let b ← room 16
   discard <| sys "clock_gettime" #[.i id, .b b]
   return i64 b 0 * 1000000000 + i64 b 8

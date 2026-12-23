@@ -163,7 +163,7 @@ private def holding : BaseIO Bool := do
   -- its state is made as soon as it has the lock (`entered`)
   gilAcquire
   threaded.set true
-  attention.set true
+  alert
   let small := ((← stackRoom 0) / 0x4000).toNat
   let limit ← recLimit.get
   restore { ctx := ← mkInst contextT ({} : Ctx), depth := if small < limit then limit - small else 0 }
@@ -283,7 +283,7 @@ initialize asyncExcs : Cell (Std.HashMap Nat Value) ← mkCell {}
   if !known then return 0
   if e == 0 then asyncExcs.modify (·.erase id.toNat)
   else match ← (fromC e).toBaseIO with
-    | .ok v => asyncExcs.modify (·.insert id.toNat v); attention.set true
+    | .ok v => asyncExcs.modify (·.insert id.toNat v); alert
     | .error e => setErr e
   return 1
 
@@ -295,7 +295,7 @@ private opaque pendPrim (op : UInt8) (f a : USize) : BaseIO USize
 @[noinline] private def pend (op : UInt8) (f a : USize := 0) : BaseIO USize := pendPrim op f a
 @[export Py_AddPendingCall] def addPendingCall (f a : USize) : BaseIO UInt32 := do
   if (← pend 1 f a) == 0 then return 0xFFFFFFFF
-  attention.set true
+  alert
   return 0
 initialize callsBusy : Cell Bool ← mkCell false
 /-- The main thread makes the calls that wait, except from within one of them. -/
@@ -305,7 +305,7 @@ partial def runCalls : M Unit := do
   try go ()
   catch e =>
     callsBusy.set false
-    if (← pend 0) != 0 then attention.set true
+    if (← pend 0) != 0 then alert
     throw e
   callsBusy.set false
 where go (_ : Unit) : M Unit := do
@@ -325,11 +325,11 @@ initialize attendHook.modify fun old => do
   if ← started.get then
     if ← Ffi.inMain.get then
       runCalls
-    else if (← pend 0) != 0 then attention.set true
+    else if (← pend 0) != 0 then alert
     if !(← asyncExcs.get).isEmpty then
       let me ← curThread.get
       match (← asyncExcs.get)[me]? with
-      | none => attention.set true
+      | none => alert
       | some e =>
         asyncExcs.modify (·.erase me)
         throw (← if e matches .cls _ then call e #[] else pure e)

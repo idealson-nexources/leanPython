@@ -9,6 +9,9 @@ private opaque hasBytePrim (s : @& String) (c : UInt8) : Bool
 /-- Is the character `c` in `s`? -/
 def hasChar (s : String) (c : Char) : Bool := if c.val < 128 then hasByte s c.val.toUInt8 else s.contains c
 
+/-- False when no character of `s` is between U+C0000 and U+FFFFF. -/
+def mayHaveSurr (s : String) : Bool := hasByte s 0xF3
+
 -- a new text if all is ASCII, else an empty one
 @[extern c inline "({ const char* p_ = (const char*)lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = 0; uint64_t w_ = 0; \
   for (; i_ + 8 <= n_; i_ += 8) { uint64_t x_; __builtin_memcpy(&x_, p_ + i_, 8); w_ |= x_; } for (; i_ < n_; i_++) w_ |= (uint64_t)(unsigned char)p_[i_]; \
@@ -34,5 +37,177 @@ private opaque repPrim (b : @& ByteArray) (n : USize) : ByteArray
 def repBytes (b : ByteArray) (n : Int) : ByteArray := if n ≤ 0 || b.size == 0 then .empty else repU b n.toNat.toUSize
 /-- `n` bytes `x`. -/
 def repByte (n : Nat) (x : UInt8) : ByteArray := repU ⟨#[x]⟩ n.toUSize
+
+@[extern c inline "({ lean_object* a_ = lean_ensure_exclusive_array(#2); size_t i_ = #3, n_ = lean_array_size(a_) - 1; lean_object** p_ = lean_array_cptr(a_); lean_object* v_ = p_[i_]; \
+  __builtin_memmove(p_ + i_, p_ + i_ + 1, (n_ - i_) * sizeof(void*)); lean_to_array(a_)->m_size = n_; lean_dec(v_); a_; })"]
+private opaque erasePrim {α : Type} (a : Array α) (i : USize) : Array α
+@[noinline] private def eraseU {α : Type} (a : Array α) (i : USize) : Array α := erasePrim a i
+/-- `Array.eraseIdxIfInBounds`, which exchanges elements one by one, in one move. -/
+def arrErase {α : Type} (a : Array α) (i : Nat) : Array α := if i < a.size then eraseU a i.toUSize else a
+@[extern c inline "({ size_t i_ = #3, n_ = lean_array_size(#2); lean_object* v_ = #4; lean_object* a_ = lean_array_push(#2, v_); lean_object** p_ = lean_array_cptr(a_); \
+  __builtin_memmove(p_ + i_ + 1, p_ + i_, (n_ - i_) * sizeof(void*)); p_[i_] = v_; a_; })"]
+private opaque insertPrim {α : Type} (a : Array α) (i : USize) (v : α) : Array α
+@[noinline] private def insertU {α : Type} (a : Array α) (i : USize) (v : α) : Array α := insertPrim a i v
+/-- `Array.insertIdxIfInBounds` in one move. -/
+def arrInsert {α : Type} (a : Array α) (i : Nat) (v : α) : Array α := if i ≤ a.size then insertU a i.toUSize v else a
+
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t n_ = lean_string_size(#1) - 1, i_ = 0; while (i_ < n_ && (unsigned char)(p_[i_] - '0') < 10) i_++; (uint8_t)(n_ && i_ == n_); })"]
+private opaque digitsPrim (s : @& String) : Bool
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t i_ = #2, e_ = #3; uint64_t r_ = 0; for (; i_ < e_; i_++) r_ = r_ * 10 + (uint64_t)(p_[i_] - '0'); r_; })"]
+private opaque chunkPrim (s : @& String) (lo hi : USize) : UInt64
+@[noinline] private def chunk (s : @& String) (lo hi : USize) : UInt64 := chunkPrim s lo hi
+@[noinline] private def digitsOnly (s : @& String) : Bool := digitsPrim s
+/-- Value of the decimal digits from `lo` to `hi`, by halves when there are many. -/
+private partial def decNat (s : @& String) (lo hi : Nat) : Nat :=
+  if hi - lo ≤ 18 then (chunk s lo.toUSize hi.toUSize).toNat
+  else if hi - lo ≤ 360 then row (lo + (hi - lo) % 18) (chunk s lo.toUSize (lo + (hi - lo) % 18).toUSize).toNat
+  else let k := (hi - lo) / 2; decNat s lo (hi - k) * 10 ^ k + decNat s (hi - k) hi
+where
+  row (i n : Nat) : Nat := if i ≥ hi then n else row (i + 18) (n * 1000000000000000000 + (chunk s i.toUSize (i + 18).toUSize).toNat)
+/-- Value of a text made only of ASCII decimal digits. -/
+def plainNat? (s : String) : Option Nat := if digitsOnly s then some (decNat s 0 s.utf8ByteSize) else none
+
+-- ============================================================
+-- Bytes by a table of 256
+-- ============================================================
+
+/-- The bytes for which `p` holds are 1. -/
+def byteSet (p : UInt8 → Bool) : ByteArray := Id.run do
+  let mut b := ByteArray.emptyWithCapacity 256
+  for i in [0:256] do b := b.push (if p i.toUInt8 then 1 else 0)
+  return b
+def byteTable (f : UInt8 → UInt8) : ByteArray := Id.run do
+  let mut b := ByteArray.emptyWithCapacity 256
+  for i in [0:256] do b := b.push (f i.toUInt8)
+  return b
+@[extern c inline "({ size_t n_ = lean_sarray_size(#1); const uint8_t* p_ = lean_sarray_cptr(#1); const uint8_t* t_ = lean_sarray_cptr(#2); lean_object* r_ = lean_alloc_sarray(1, n_, n_); uint8_t* o_ = lean_sarray_cptr(r_); \
+  for (size_t i_ = 0; i_ < n_; i_++) o_[i_] = t_[p_[i_]]; r_; })"]
+private opaque mapPrim (b t : @& ByteArray) : ByteArray
+@[extern c inline "({ size_t n_ = lean_string_size(#1); const uint8_t* p_ = (const uint8_t*)lean_string_cstr(#1); const uint8_t* t_ = lean_sarray_cptr(#2); lean_object* r_ = lean_alloc_object(sizeof(lean_string_object) + n_); \
+  lean_set_st_header(r_, LeanString, 0); lean_to_string(r_)->m_size = n_; lean_to_string(r_)->m_capacity = n_; lean_to_string(r_)->m_length = n_ - 1; uint8_t* o_ = (uint8_t*)lean_to_string(r_)->m_data; \
+  for (size_t i_ = 0; i_ + 1 < n_; i_++) o_[i_] = t_[p_[i_]]; o_[n_ - 1] = 0; r_; })"]
+private opaque mapTextPrim (s : @& String) (t : @& ByteArray) : String
+/-- Each byte replaced by its entry in a table of 256. -/
+@[noinline] def mapBytes (b t : @& ByteArray) : ByteArray := mapPrim b t
+/-- The same for a text; it and the table's entries for its characters must be ASCII. -/
+@[noinline] def mapText (s : @& String) (t : @& ByteArray) : String := mapTextPrim s t
+
+@[extern c inline "({ size_t n_ = lean_sarray_size(#1), i_ = #3; const uint8_t* p_ = lean_sarray_cptr(#1); const uint8_t* t_ = lean_sarray_cptr(#2); while (i_ < n_ && t_[p_[i_]] == #4) i_++; i_; })"]
+private opaque skipPrim (b t : @& ByteArray) (i : USize) (x : UInt8) : USize
+@[extern c inline "({ size_t i_ = #3; const uint8_t* p_ = lean_sarray_cptr(#1); const uint8_t* t_ = lean_sarray_cptr(#2); while (i_ > 0 && t_[p_[i_ - 1]] == #4) i_--; i_; })"]
+private opaque backPrim (b t : @& ByteArray) (i : USize) (x : UInt8) : USize
+@[noinline] private def skipU (b t : @& ByteArray) (i : USize) (x : UInt8) : USize := skipPrim b t i x
+@[noinline] private def backU (b t : @& ByteArray) (i : USize) (x : UInt8) : USize := backPrim b t i x
+/-- First place from `i` on whose entry in the table is not `x`, or the end. -/
+def skipClass (b t : ByteArray) (i : Nat) (x : UInt8 := 1) : Nat := (skipU b t i.toUSize x).toNat
+/-- Least `k` such that all from `k` to `e` have the entry `x`. -/
+def backClass (b t : ByteArray) (e : Nat) (x : UInt8 := 1) : Nat := (backU b t (min e b.size).toUSize x).toNat
+/-- Are all entries 1? -/
+def allClass (b t : ByteArray) : Bool := skipClass b t 0 == b.size
+def anyClass (b t : ByteArray) : Bool := skipClass b t 0 0 != b.size
+def asciiTable : ByteArray := byteSet (· < 128)
+
+-- ============================================================
+-- Pieces
+-- ============================================================
+
+@[extern c inline "({ const char* p_ = (const char*)lean_sarray_cptr(#1) + #2; size_t n_ = #3 - #2, l_ = 0; for (size_t i_ = 0; i_ < n_; i_++) l_ += (p_[i_] & 0xC0) != 0x80; lean_mk_string_unchecked(p_, n_, l_); })"]
+private opaque textPrim (b : @& ByteArray) (lo hi : USize) : String
+@[noinline] private def textU (b : @& ByteArray) (lo hi : USize) : String := textPrim b lo hi
+/-- The text in the bytes from `lo` to `hi`, known to be UTF-8 that is cut between characters. -/
+def textAt (b : ByteArray) (lo hi : Nat) : String := if lo < hi && hi ≤ b.size then textU b lo.toUSize hi.toUSize else ""
+
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t z_ = lean_string_size(#1) - 1, i_ = 0, k_ = #2, n_ = #3; \
+  while (k_ && i_ < z_) { i_++; while (i_ < z_ && (p_[i_] & 0xC0) == 0x80) i_++; k_--; } size_t j_ = i_, m_ = 0; \
+  while (m_ < n_ && j_ < z_) { j_++; while (j_ < z_ && (p_[j_] & 0xC0) == 0x80) j_++; m_++; } lean_mk_string_unchecked(p_ + i_, j_ - i_, m_); })"]
+private opaque charsPrim (s : @& String) (i n : USize) : String
+@[noinline] private def charsU (s : @& String) (i n : USize) : String := charsPrim s i n
+/-- `n` characters from the character `i`. -/
+def charSlice (s : String) (i n : Nat) : String := charsU s i.toUSize n.toUSize
+@[extern c inline "({ const char* p_ = lean_string_cstr(#1); size_t l_ = 0; for (size_t i_ = 0; i_ < #2; i_++) l_ += (p_[i_] & 0xC0) != 0x80; l_; })"]
+private opaque charAtPrim (s : @& String) (off : USize) : USize
+/-- Number of characters before a byte offset. -/
+@[noinline] def charIndex (s : @& String) (off : USize) : USize := charAtPrim s off
+
+@[extern c inline "({ size_t n_ = #4, i_ = #2, d_ = #3; const uint8_t* p_ = lean_sarray_cptr(#1); lean_object* r_ = lean_alloc_sarray(1, n_, n_); uint8_t* o_ = lean_sarray_cptr(r_); for (size_t k_ = 0; k_ < n_; k_++, i_ += d_) o_[k_] = p_[i_]; r_; })"]
+private opaque pickPrim (b : @& ByteArray) (i step n : USize) : ByteArray
+@[noinline] private def pickU (b : @& ByteArray) (i step n : USize) : ByteArray := pickPrim b i step n
+/-- `n` bytes from `i`, `step` apart; all must be inside. -/
+def pickBytes (b : ByteArray) (i step : Int) (n : Nat) : ByteArray := if n == 0 then .empty else pickU b i.toInt64.toUInt64.toUSize step.toInt64.toUInt64.toUSize n.toUSize
+@[extern c inline "({ size_t n_ = #5, i_ = #3, d_ = #4; lean_object** p_ = lean_array_cptr(#2); lean_object* r_ = lean_alloc_array(n_, n_); lean_object** o_ = lean_array_cptr(r_); for (size_t k_ = 0; k_ < n_; k_++, i_ += d_) { o_[k_] = p_[i_]; lean_inc(o_[k_]); } r_; })"]
+private opaque pickArrPrim {α : Type} (b : @& Array α) (i step n : USize) : Array α
+@[noinline] private def pickArrU {α : Type} (b : @& Array α) (i step n : USize) : Array α := pickArrPrim b i step n
+/-- `n` elements from `i`, `step` apart; all must be inside. -/
+def pickArr {α : Type} (b : Array α) (i step : Int) (n : Nat) : Array α := if n == 0 then #[] else pickArrU b i.toInt64.toUInt64.toUSize step.toInt64.toUInt64.toUSize n.toUSize
+
+@[extern c inline "(uint8_t)(__builtin_memcmp(lean_sarray_cptr(#1) + #3, lean_sarray_cptr(#2), lean_sarray_size(#2)) == 0)"]
+private opaque standsPrim (s p : @& ByteArray) (i : USize) : Bool
+@[noinline] private def standsU (s p : @& ByteArray) (i : USize) : Bool := standsPrim s p i
+/-- Does `p` stand at offset `i` of `s`? -/
+def stands (s p : ByteArray) (i : Nat) : Bool := i + p.size ≤ s.size && standsU s p i.toUSize
+@[extern c inline "({ const uint8_t* s_ = lean_sarray_cptr(#1); const uint8_t* p_ = lean_sarray_cptr(#2); size_t m_ = lean_sarray_size(#2), i_ = #3 + 1; while (i_ > 0 && !((m_ == 0 || s_[i_ - 1] == p_[0]) && __builtin_memcmp(s_ + i_ - 1, p_, m_) == 0)) i_--; i_ - 1; })"]
+private opaque lastPrim (s p : @& ByteArray) (i : USize) : USize
+@[noinline] private def lastU (s p : @& ByteArray) (i : USize) : USize := lastPrim s p i
+/-- Last place at `i` or before where `p` stands in `s`, by trying each. -/
+def lastAt (s p : ByteArray) (i : Nat) : Option Nat :=
+  if p.size > s.size then none else
+  let r := lastU s p (min i (s.size - p.size)).toUSize
+  if r == (0 : USize) - 1 then none else some r.toNat
+
+-- ============================================================
+-- Latin-1 and hexadecimal
+-- ============================================================
+
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), h_ = 0; for (size_t i_ = 0; i_ < n_; i_++) h_ += p_[i_] >> 7; size_t z_ = n_ + h_ + 1; lean_object* r_ = lean_alloc_object(sizeof(lean_string_object) + z_); \
+  lean_set_st_header(r_, LeanString, 0); lean_to_string(r_)->m_size = z_; lean_to_string(r_)->m_capacity = z_; lean_to_string(r_)->m_length = n_; uint8_t* o_ = (uint8_t*)lean_to_string(r_)->m_data; \
+  if (!h_) __builtin_memcpy(o_, p_, n_); else for (size_t i_ = 0, k_ = 0; i_ < n_; i_++) { uint8_t c_ = p_[i_]; if (c_ < 128) o_[k_++] = c_; else { o_[k_++] = 0xC0 | c_ >> 6; o_[k_++] = 0x80 | (c_ & 63); } } o_[z_ - 1] = 0; r_; })"]
+private opaque latin1Prim (b : @& ByteArray) : String
+/-- Each byte as the character of its number. -/
+@[noinline] def latin1 (b : @& ByteArray) : String := latin1Prim b
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), z_ = 2 * n_ + 1; lean_object* r_ = lean_alloc_object(sizeof(lean_string_object) + z_); \
+  lean_set_st_header(r_, LeanString, 0); lean_to_string(r_)->m_size = z_; lean_to_string(r_)->m_capacity = z_; lean_to_string(r_)->m_length = z_ - 1; char* o_ = lean_to_string(r_)->m_data; \
+  for (size_t i_ = 0; i_ < n_; i_++) { o_[2 * i_] = \"0123456789abcdef\"[p_[i_] >> 4]; o_[2 * i_ + 1] = \"0123456789abcdef\"[p_[i_] & 15]; } o_[z_ - 1] = 0; r_; })"]
+private opaque hexPrim (b : @& ByteArray) : String
+/-- Two hexadecimal digits for each byte. -/
+@[noinline] def hexStr (b : @& ByteArray) : String := hexPrim b
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#1), i_ = 0; lean_object* r_ = lean_alloc_sarray(1, n_ / 2, n_ / 2); uint8_t* o_ = lean_sarray_cptr(r_); int ok_ = n_ % 2 == 0; \
+  for (; ok_ && i_ < n_; i_++) { uint8_t c_ = p_[i_]; int v_ = c_ >= '0' && c_ <= '9' ? c_ - '0' : (c_ | 32) >= 'a' && (c_ | 32) <= 'f' ? (c_ | 32) - 87 : -1; if (v_ < 0) ok_ = 0; else if (i_ % 2 == 0) o_[i_ / 2] = v_ << 4; else o_[i_ / 2] |= v_; } \
+  lean_object* q_; if (ok_) { q_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(q_, 0, r_); } else { lean_dec(r_); q_ = lean_box(0); } q_; })"]
+private opaque unhexPrim (b : @& ByteArray) : Option ByteArray
+/-- The bytes that pairs of hexadecimal digits give, if there is nothing else. -/
+@[noinline] def unhex? (b : @& ByteArray) : Option ByteArray := unhexPrim b
+
+@[extern c inline "(uint8_t)(lean_sarray_size(#1) && __builtin_memchr(lean_sarray_cptr(#1), (int)#2, lean_sarray_size(#1)) != 0)"]
+private opaque hasByteBPrim (b : @& ByteArray) (x : UInt8) : Bool
+/-- Is the byte `x` in `b`? -/
+@[noinline] def hasByteB (b : @& ByteArray) (x : UInt8) : Bool := hasByteBPrim b x
+@[extern c inline "({ size_t n_ = lean_sarray_size(#1); const uint8_t* p_ = lean_sarray_cptr(#1); lean_object* r_ = lean_alloc_sarray(1, 256, 256); uint8_t* o_ = lean_sarray_cptr(r_); __builtin_memset(o_, 0, 256); for (size_t i_ = 0; i_ < n_; i_++) o_[p_[i_]] = 1; r_; })"]
+private opaque usedPrim (b : @& ByteArray) : ByteArray
+/-- Table of the bytes that `b` holds. -/
+@[noinline] def usedBytes (b : @& ByteArray) : ByteArray := usedPrim b
+
+-- ============================================================
+-- Numbers in bytes
+-- ============================================================
+
+@[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1) + #2; size_t k_ = #3; uint64_t r_ = 0; if (#4) for (size_t i_ = 0; i_ < k_; i_++) r_ = r_ << 8 | p_[i_]; else for (size_t i_ = k_; i_ > 0; i_--) r_ = r_ << 8 | p_[i_ - 1]; r_; })"]
+private opaque wordPrim (b : @& ByteArray) (i k : USize) (big : Bool) : UInt64
+@[noinline] private def wordAt (b : @& ByteArray) (i k : USize) (big : Bool) : UInt64 := wordPrim b i k big
+/-- Number written by the bytes from `lo` to `hi`, which must be inside; by halves. -/
+partial def natAt (b : ByteArray) (lo hi : Nat) (big : Bool) : Nat :=
+  if hi - lo ≤ 8 then (wordAt b lo.toUSize (hi - lo).toUSize big).toNat else
+  let h := (hi - lo + 7) / 16 * 8
+  if big then (natAt b lo (hi - h) big <<< (8 * h)) ||| natAt b (hi - h) hi big
+  else (natAt b (lo + h) hi big <<< (8 * h)) ||| natAt b lo (lo + h) big
+@[extern c inline "({ lean_object* o_ = #1; uint64_t w_ = #2; size_t k_ = #3; for (size_t i_ = 0; i_ < k_; i_++) o_ = lean_byte_array_push(o_, (uint8_t)(w_ >> 8 * (#4 ? k_ - 1 - i_ : i_))); o_; })"]
+private opaque putPrim (out : ByteArray) (w : UInt64) (k : USize) (big : Bool) : ByteArray
+@[noinline] private def putWord (out : ByteArray) (w : UInt64) (k : USize) (big : Bool) : ByteArray := putPrim out w k big
+/-- The low `k` bytes of a number added to `out`. -/
+partial def putNat (m k : Nat) (big : Bool) (out : ByteArray) : ByteArray :=
+  if k > 8 then
+    let h := (k + 7) / 16 * 8
+    if big then putNat (m % 2 ^ (8 * h)) h big (putNat (m >>> (8 * h)) (k - h) big out)
+    else putNat (m >>> (8 * h)) (k - h) big (putNat (m % 2 ^ (8 * h)) h big out)
+  else putWord out m.toUInt64 k.toUSize big
 
 end LeanPython.VM

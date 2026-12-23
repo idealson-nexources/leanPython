@@ -119,6 +119,7 @@ def sPackOne (f : SFmt) (it : SItem) (v : Value) : M ByteArray := do
     let x ← match v.prim with
       | .int n => pure n
       | _ => match ← index? v with | some n => pure n | none => structErr "required argument is not an integer"
+    if fitsInt x it.size (c.isLower && c != 'P') then return writeNat (twos x it.size) it.size f.big
     let lim : Int := (1 <<< (8 * it.size) : Nat)
     if c == 'P' then
       if x ≥ lim || x < -(lim / 2) then structErr "int too large to convert"
@@ -263,6 +264,7 @@ def arrPack (c : Char) (v : Value) : M ByteArray := do
       | .int n => pure n
       | .bool b => pure (if b then 1 else 0)
       | _ => match ← index? v with | some n => pure n | none => typeError s!"'{← typeName v}' object cannot be interpreted as an integer"
+    if fitsInt x n c.isLower then return writeNat (twos x n) n
     let lim : Int := (1 <<< (8 * n) : Nat)
     let over {α : Type} (m : String) : M α := raise "OverflowError" m
     let kind := match c with | 'b' => "signed char" | 'B' => "unsigned byte integer" | 'h' => "signed short integer" | 'H' => "unsigned short" | 'i' => "signed integer" | _ => ""
@@ -289,6 +291,13 @@ def arrExtend (a : Arr) (v : Value) (cls : String := "") : M Unit := do
     a.grow (← o.bytes)
   else
     let _ := cls
+    if v matches .list _ | .tuple _ | .range .. then
+      let mut out := ByteArray.empty
+      for x in ← toArr v do
+        match ← (arrPack a.tc x).toBaseIO with
+        | .ok b => out := out ++ b
+        | .error e => a.grow out; throw e
+      return ← a.grow out
     let it ← getIter v
     repeat
       let some x ← next? it | break

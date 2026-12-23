@@ -73,7 +73,7 @@ initialize attendHook.modify fun old => do
         discard <| call f #[]
     finally
       waitingBusy.set false
-      if (← waiting.get).size > 0 then attention.set true
+      if (← waiting.get).size > 0 then alert
 
 initialize
   defMod "_testinternalcapi" do return [
@@ -98,7 +98,7 @@ initialize
         repeat
           if (← waiting.get).size < 32 then
             waiting.modify (·.push a[0]!)
-            attention.set true
+            alert
             return .bool true
           if !(← truthy a[1]!) then return .bool false
           curPos.set (← curPos.get)

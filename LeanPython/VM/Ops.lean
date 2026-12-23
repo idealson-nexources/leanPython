@@ -24,6 +24,8 @@ def surrBase : Nat := 0xF1800
 def ordC (c : Char) : Nat := let n := c.toNat; if surrBase ≤ n && n < surrBase + 0x800 then n - surrBase + 0xD800 else n
 def chrN (n : Nat) : Char := if 0xD800 ≤ n && n < 0xE000 then Char.ofNat (n - 0xD800 + surrBase) else Char.ofNat n
 def isSurr (c : Char) : Bool := surrBase ≤ c.toNat && c.toNat < surrBase + 0x800
+/-- Does the text hold a lone surrogate? Their UTF-8 begins with F3. -/
+def hasSurr (s : String) : Bool := mayHaveSurr s && s.any isSurr
 
 -- ============================================================
 -- Truth, integers
@@ -1026,7 +1028,9 @@ partial def hashV (v : Value) : M UInt64 := do
   | .obj .. | .cls _ => match ← lookupMro (← typeOfM v) "__hash__" with
     | some .none | none => typeError s!"unhashable type: '{← typeName v}'"
     | some f =>
-      if f matches .bi .. then if let .float x := v.prim then if x.isNaN then return ofInt (idOf v / 16)
+      if f matches .bi .. then
+        if let .float x := v.prim then if x.isNaN then return ofInt (idOf v / 16)
+        if ← isObjectFn f "__hash__" then return ofInt (idOf v / 16)
       match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with
       | .int n => return ofInt n
       | .bool b => return if b then 1 else 0
@@ -1380,7 +1384,7 @@ def sliceSpan (a b c : Value) (n : Nat) : M (Int × Int × Nat) := do
 def pick {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) : Array α :=
   let (s, st, n) := sp
   if st == 1 then a.extract s.toNat (s.toNat + n)
-  else (Array.range n).map fun (i : Nat) => a[(s + st * (i : Int)).toNat]!
+  else pickArr a s st n
 
 /-- Normalised index or IndexError. -/
 def normIdx (i : Int) (n : Nat) (what : String) : M Nat := do
@@ -1407,7 +1411,8 @@ def strAt (s : String) (i : Nat) : BaseIO Char := do
 
 def strSlice (s : String) (sp : Int × Int × Nat) : String :=
   let (st, step, n) := sp
-  if step == 1 && isAsciiS s then String.Pos.Raw.extract s ⟨st.toNat⟩ ⟨st.toNat + n⟩
+  if step == 1 then if isAsciiS s then String.Pos.Raw.extract s ⟨st.toNat⟩ ⟨st.toNat + n⟩ else charSlice s st.toNat n
+  else if isAsciiS s then latin1 (pickBytes s.toUTF8 st step n)
   else (pick (s.foldl (·.push ·) (Array.mkEmpty s.length)) sp).foldl String.push ""
 
 def needIdx (v : Value) (what : String) : M Int := do
@@ -1463,7 +1468,7 @@ where
     match i with
     | .slice x y z =>
       let (s, st, n) ← sliceSpan x y z b.size
-      wrap (if st == 1 then b.extract s.toNat (s.toNat + n) else ⟨pick b.data (s, st, n)⟩)
+      wrap (if st == 1 then b.extract s.toNat (s.toNat + n) else pickBytes b s st n)
     | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size (if o matches .bytes _ then "" else "bytearray"))).toNat
 
 /-- Replace the span of a slice. -/
@@ -1541,7 +1546,7 @@ def delitem (o i : Value) : M Unit := do
         (r.ref (Array Value)).set (dropSpan a (s, st, n))
     | _ =>
       let k ← normIdx (← needIdx i "list") a.size "list assignment"
-      (r.ref (Array Value)).modify fun a => if k + 1 == a.size then a.pop else a.eraseIdxIfInBounds k
+      (r.ref (Array Value)).modify fun a => if k + 1 == a.size then a.pop else arrErase a k
   | .dict r => if (← dictDel r i).isNone then keyError i
   | .bytearray r =>
     let a ← (r.ref ByteArray).get
@@ -1564,8 +1569,6 @@ def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
   if i + p.size > s.size then none else
   let r := memmem s p i.toUSize
   if r == (0 : USize) - 1 then none else some r.toNat
-/-- `p` stands at offset `i` of `s`, from its byte `k` on. -/
-partial def findBytes.go (s p : ByteArray) (i k : Nat) : Bool := if k ≥ p.size then true else if s.get! (i + k) == p.get! k then go s p i (k + 1) else false
 
 partial def contains (o x : Value) : M Bool := do
   match o with
@@ -1594,7 +1597,7 @@ partial def contains (o x : Value) : M Bool := do
     match x.prim with
     | .int n =>
       if n < 0 || n > 255 then valueError "byte must be in range(0, 256)"
-      return b.data.contains n.toNat.toUInt8
+      return hasByteB b n.toNat.toUInt8
     | _ => match ← bytesOf? x with
       | some p => return (findBytes b p 0).isSome
       | none => typeError s!"a bytes-like object is required, not '{← typeName x}'"
@@ -1722,6 +1725,11 @@ structure StrItem where
   v : Value
 instance : SortItem StrItem := { default := ⟨"", .none⟩, lt := fun a b => a.k < b.k }
 
+structure FloatItem where
+  k : Float
+  v : Value
+instance : SortItem FloatItem := { default := ⟨0, .none⟩, lt := fun a b => a.k < b.k }
+
 partial def msort (a : Array (Value × Value)) : M (Array (Value × Value)) := do
   let lt (x y : Value × Value) : M Bool := do truthy (← richcmp .lt x.1 y.1)
   if a.size ≤ 8 then
@@ -1745,21 +1753,27 @@ partial def msort (a : Array (Value × Value)) : M (Array (Value × Value)) := d
     else out := out.push x[i]!; i := i + 1
   return out ++ x.extract i x.size ++ y.extract j y.size
 
+@[extern c inline "({ extern void* malloc(size_t); extern void free(void*); struct e_ { int64_t k; size_t i; }; size_t n_ = lean_array_size(#1); lean_object** p_ = lean_array_cptr(#1); lean_object** v_ = lean_array_cptr(#2); lean_object* r_ = lean_box(0); struct e_* a_ = (struct e_*)malloc((2 * n_ + 1) * sizeof(struct e_)); struct e_* b_ = a_ + n_; int t_ = n_ ? lean_obj_tag(p_[0]) : 0, s_ = t_ == 7, ok_ = a_ && (t_ == 4 || t_ == 5 || t_ == 7); for (size_t i_ = 0; ok_ && i_ < n_; i_++) { lean_object* o_ = p_[i_]; int64_t k_ = 0; if (lean_obj_tag(o_) != t_) { ok_ = 0; break; } if (t_ == 4) { lean_object* z_ = lean_ctor_get(o_, 0); if (lean_is_scalar(z_)) k_ = lean_scalar_to_int64(z_); else { int l_ = ((int*)((char*)z_ + 8))[1]; uint64_t h_ = **(uint64_t**)((char*)z_ + 16); if ((l_ != 1 && l_ != -1) || h_ >> 63) { ok_ = 0; break; } k_ = l_ > 0 ? (int64_t)h_ : -(int64_t)h_; } } else if (t_ == 5) { double f_ = lean_ctor_get_float(o_, 0); if (f_ != f_) { ok_ = 0; break; } if (f_ == 0) f_ = 0; __builtin_memcpy(&k_, &f_, 8); if (k_ < 0) k_ = -(k_ & 0x7fffffffffffffffLL); } else { lean_object* z_ = lean_ctor_get(o_, 0); size_t l_ = lean_string_size(z_) - 1; const uint8_t* q_ = (const uint8_t*)lean_string_cstr(z_); uint64_t h_ = 0; if (l_ >= 8) { __builtin_memcpy(&h_, q_, 8); h_ = __builtin_bswap64(h_); } else for (size_t j_ = 0; j_ < 8; j_++) h_ = h_ << 8 | (j_ < l_ ? q_[j_] : 0); k_ = (int64_t)(h_ ^ 0x8000000000000000ULL); } a_[i_].k = k_; a_[i_].i = i_; } if (ok_) { for (size_t l_ = 0; l_ < n_; l_ += 8) { size_t h_ = l_ + 8 < n_ ? l_ + 8 : n_; for (size_t i_ = l_ + 1; i_ < h_; i_++) { struct e_ x_ = a_[i_]; size_t j_ = i_; while (j_ > l_ && (x_.k < a_[j_ - 1].k || (s_ && x_.k == a_[j_ - 1].k && ({ lean_object* u_ = lean_ctor_get(p_[x_.i], 0); lean_object* w_ = lean_ctor_get(p_[a_[j_ - 1].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) { a_[j_] = a_[j_ - 1]; j_--; } a_[j_] = x_; } } for (size_t g_ = 8; g_ < n_; g_ *= 2) { for (size_t l_ = 0; l_ < n_; l_ += 2 * g_) { size_t i_ = l_, m_ = l_ + g_ < n_ ? l_ + g_ : n_, j_ = m_, h_ = l_ + 2 * g_ < n_ ? l_ + 2 * g_ : n_, k_ = l_; if (m_ == h_ || !(a_[m_].k < a_[m_ - 1].k || (s_ && a_[m_].k == a_[m_ - 1].k && ({ lean_object* u_ = lean_ctor_get(p_[a_[m_].i], 0); lean_object* w_ = lean_ctor_get(p_[a_[m_ - 1].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) { __builtin_memcpy(b_ + l_, a_ + l_, (h_ - l_) * sizeof(struct e_)); continue; } while (i_ < m_ && j_ < h_) if ((a_[j_].k < a_[i_].k || (s_ && a_[j_].k == a_[i_].k && ({ lean_object* u_ = lean_ctor_get(p_[a_[j_].i], 0); lean_object* w_ = lean_ctor_get(p_[a_[i_].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) b_[k_++] = a_[j_++]; else b_[k_++] = a_[i_++]; while (i_ < m_) b_[k_++] = a_[i_++]; while (j_ < h_) b_[k_++] = a_[j_++]; } struct e_* y_ = a_; a_ = b_; b_ = y_; } lean_object* o_ = lean_alloc_array(n_, n_); for (size_t i_ = 0; i_ < n_; i_++) { lean_object* x_ = v_[a_[i_].i]; lean_inc(x_); lean_array_cptr(o_)[i_] = x_; } r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, o_); } free(a_ < b_ ? a_ : b_); r_; })"]
+private opaque sortPrim (keys vals : @& Array Value) : Option (Array Value)
+/-- `vals` in the order of `keys`, if these are all integers of 64 bits, all floats (without NaN) or all strings. -/
+@[noinline] def sortQuick (keys vals : @& Array Value) : Option (Array Value) := if keys.size == 0 || keys.size != vals.size then none else sortPrim keys vals
+
 /-- Sort by keys; those that are all integers or all strings are compared directly. -/
 def sortPairs (a : Array (Value × Value)) : M (Array Value) := do
   if a.all (·.1 matches .int _) then
     return (PureSort.sort (a.map fun x => ({ k := match x.1 with | .int n => n | _ => 0, v := x.2 } : IntItem))).map (·.v)
   if a.all (·.1 matches .str _) then
     return (PureSort.sort (a.map fun x => ({ k := match x.1 with | .str s => s | _ => "", v := x.2 } : StrItem))).map (·.v)
+  if a.all (·.1 matches .float _) then
+    return (PureSort.sort (a.map fun x => ({ k := match x.1 with | .float f => f | _ => 0, v := x.2 } : FloatItem))).map (·.v)
   return (← msort a).map (·.2)
 
 def sortV (a : Array Value) (key : Value) (reverse : Bool) : M (Array Value) := do
   -- reversing before and after keeps equal items in their original order
   let a := if reverse then a.reverse else a
-  let r ← if key matches .none then sortPairs (a.map fun x => (x, x)) else do
-    let ks ← a.mapM fun x => return (← call key #[x], x)
-    return ← fin (← sortPairs ks)
-  fin r
+  let ks ← if key matches .none then pure a else a.mapM fun x => call key #[x]
+  if let some r := sortQuick ks a then return ← fin r
+  fin (← sortPairs (ks.zip a))
 where fin (r : Array Value) : M (Array Value) := return if reverse then r.reverse else r
 
 initialize

@@ -206,43 +206,21 @@ def bytesPlain? (v : Value) : M (Option ByteArray) := do
 -- Items
 -- ============================================================
 
-partial def readNat (b : ByteArray) (o n : Nat) (big : Bool := false) : Nat := Id.run do
-  if n > 64 then
-    -- halves keep long conversions fast
-    let k := n / 2
-    let lo := readNat b (if big then o + (n - k) else o) k big
-    let hi := readNat b (if big then o else o + k) (n - k) big
-    return hi <<< (8 * k) ||| lo
-  if n ≤ 8 then
-    let mut r : UInt64 := 0
-    for i in [0:n] do r := (r <<< 8) ||| (b[if big then o + i else o + n - 1 - i]?.getD 0).toUInt64
-    return r.toNat
-  -- eight bytes at a time, the high ones first
-  let mut r := readNat b (if big then o else o + n - n % 8) (n % 8) big
-  for i in [0:n / 8] do r := r <<< 64 ||| readNat b (if big then o + n % 8 + 8 * i else o + n - n % 8 - 8 * (i + 1)) 8 big
-  return r
+def readNat (b : ByteArray) (o n : Nat) (big : Bool := false) : Nat :=
+  if o + n ≤ b.size then natAt b o (o + n) big else
+  let b := b.extract o (o + n)
+  natAt (b ++ repByte (n - b.size) 0) 0 n big
 def readInt (b : ByteArray) (o n : Nat) (big : Bool := false) : Int :=
   let r := readNat b o n big
-  if r ≥ 1 <<< (8 * n - 1) then (r : Int) - (1 <<< (8 * n) : Nat) else r
-partial def writeNat (v n : Nat) (big : Bool := false) : ByteArray := Id.run do
-  if n ≤ 8 then
-    let x := v.toUInt64
-    let mut out := ByteArray.emptyWithCapacity n
-    let mut k : UInt64 := if big then (8 * (n - 1)).toUInt64 else 0
-    for _ in [0:n] do
-      out := out.push (x >>> k).toUInt8
-      k := if big then k - 8 else k + 8
-    return out
-  if n > 64 then
-    let k := n / 2
-    let lo := writeNat (v &&& ((1 <<< (8 * k)) - 1)) k big
-    let hi := writeNat (v >>> (8 * k)) (n - k) big
-    return if big then hi ++ lo else lo ++ hi
-  let mut out := ByteArray.emptyWithCapacity n
-  let top := writeNat (v >>> (8 * (n - n % 8))) (n % 8) big
-  if big then out := out ++ top
-  for i in [0:n / 8] do out := out ++ writeNat (v >>> (64 * (if big then n / 8 - 1 - i else i))) 8 big
-  return if big then out else out ++ top
+  if n == 0 || (b[if big then o else o + n - 1]?.getD 0) < 128 then r else
+  if n == 8 then r.toUInt64.toInt64.toInt else (r : Int) - (1 <<< (8 * n) : Nat)
+/-- Is `x` a value of an integer of `n` bytes? -/
+def fitsInt (x : Int) (n : Nat) (signed : Bool) : Bool :=
+  match x with
+  | .ofNat 0 => true
+  | .ofNat m => m.log2 < 8 * n - (if signed then 1 else 0)
+  | .negSucc m => signed && (m == 0 || m.log2 < 8 * n - 1)
+def writeNat (v n : Nat) (big : Bool := false) : ByteArray := putNat v n big (ByteArray.emptyWithCapacity n)
 
 def ldexp (f : Float) (n : Int) : Float := if n > 2000 then f.scaleB 2000 else if n < -2200 then f.scaleB (-2200) else f.scaleB n
 def halfToFloat (b : Nat) : Float :=

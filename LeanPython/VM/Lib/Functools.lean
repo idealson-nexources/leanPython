@@ -334,7 +334,7 @@ def initBisect : BaseIO Unit := do
     let key := dUnb a[4]! .none
     let i ← if key matches .none then find right a else do find right (a.set! 1 (← call key #[a[1]!]))
     match a[0]! with
-    | .list r => (r.ref (Array Value)).modify fun l => l.insertIdx! (min i l.size) a[1]!
+    | .list r => (r.ref (Array Value)).modify fun l => arrInsert l (min i l.size) a[1]!
     | l => discard <| callMeth l "insert" #[.int i, a[1]!]
     return .none
   defMod "_bisect" do

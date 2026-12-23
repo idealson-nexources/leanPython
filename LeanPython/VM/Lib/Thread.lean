@@ -52,15 +52,17 @@ def restore (s : TState) : BaseIO Unit := do
 
 /-- Counters and conditions of the turns, in memory of C: threads look at them before they have the turn, when no value of Lean
 may be touched. Operations: 0 make, 1 take the turn, 2 give it, 3 give it to a thread that waits, then take it back, 4 give it, wait for
-the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 how many wait for the turn. -/
-@[extern c inline "({ static struct { size_t m[8], c[3][8]; int held; size_t waiting, switches, locks; } g_; \
+the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 how many wait for the turn, 7 set the share of a
+thread to `ns`: one that has waited so long while no other got the turn asks for it, by the attention flag. -/
+@[extern c inline "({ static struct { size_t m[8], c[3][8]; int held; size_t waiting, switches, locks; int64_t share; } g_; extern uint32_t leanpython_sig_state(uint32_t, size_t); \
   extern int pthread_mutex_init(void*, void*); extern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); \
   extern int pthread_condattr_init(void*); extern int pthread_condattr_setclock(void*, int); extern int pthread_cond_init(void*, void*); \
   extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
   extern int pthread_cond_broadcast(void*); extern int clock_gettime(int, void*); \
   uint8_t op_ = #1; int64_t ns_ = (int64_t)#2; size_t r_ = 0; \
   if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); pthread_condattr_setclock(a_, 1); \
-    for (int i_ = 0; i_ < 3; i_++) pthread_cond_init(g_.c[i_], a_); g_.held = 1; g_.waiting = 0; g_.locks = 0; } \
+    for (int i_ = 0; i_ < 3; i_++) pthread_cond_init(g_.c[i_], a_); g_.held = 1; g_.waiting = 0; g_.locks = 0; if (!g_.share) g_.share = 5000000; } \
+  else if (op_ == 7) __atomic_store_n(&g_.share, ns_, __ATOMIC_RELAXED); \
   else if (op_ == 6) r_ = __atomic_load_n(&g_.waiting, __ATOMIC_RELAXED); \
   else if (op_ == 5 && !__atomic_load_n(&g_.locks, __ATOMIC_RELAXED)) ; \
   else { pthread_mutex_lock(g_.m); \
@@ -70,7 +72,9 @@ the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 
     if (op_ == 4) { g_.locks++; if (ns_ < 0) pthread_cond_wait(g_.c[2], g_.m); \
       else { int64_t t_[2]; clock_gettime(1, t_); t_[1] += ns_ % 1000000000; t_[0] += ns_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
         pthread_cond_timedwait(g_.c[2], g_.m, t_); } g_.locks--; } \
-    if (op_ == 1 || op_ == 3 || op_ == 4) { g_.waiting++; while (g_.held) pthread_cond_wait(g_.c[0], g_.m); g_.waiting--; g_.held = 1; g_.switches++; \
+    if (op_ == 1 || op_ == 3 || op_ == 4) { g_.waiting++; while (g_.held) { size_t n_ = g_.switches; int64_t t_[2], s_ = __atomic_load_n(&g_.share, __ATOMIC_RELAXED); clock_gettime(1, t_); \
+        t_[1] += s_ % 1000000000; t_[0] += s_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
+        if (pthread_cond_timedwait(g_.c[0], g_.m, t_) && g_.held && g_.switches == n_) leanpython_sig_state(12, 0); } g_.waiting--; g_.held = 1; g_.switches++; \
       pthread_cond_broadcast(g_.c[1]); } \
     pthread_mutex_unlock(g_.m); } r_; })"]
 private opaque gilPrim (op : UInt8) (ns : USize) : BaseIO USize
@@ -84,6 +88,7 @@ initialize threadEnd : Cell (BaseIO Unit) ← mkCell (pure ())
 /-- Thread that has the turn, 0 when it was given. -/
 initialize holder : Cell Nat ← mkCell 0
 
+def gilShare : BaseIO Unit := do discard <| gilOp 7 (min 1e18 ((← switchInterval.get) * 1e9)).toUSize
 def gilSetup : BaseIO Unit := do
   discard <| gilOp 0
   holder.set (← ident)
@@ -94,6 +99,8 @@ def tookTurn (me : Nat) : BaseIO Unit := do
   curThread.set me
   ioThread.set me
   inMain.set (me == (← mainThread.get))
+  -- what came for this thread meanwhile
+  alert
   if ← extLoaded.get then (← threadSwitch.get)
 def takeTurn (me : Nat) : BaseIO Unit := do
   discard <| gilOp 1
@@ -309,21 +316,16 @@ def startThread (f : Value) (a : Array Value) (kw : Kw) : M Nat := do
   if ← finalizing.get then threadError "can't create new thread at interpreter shutdown"
   if !(← threaded.get) then
     threaded.set true
-    attention.set true
   let no ← startNo.modifyGet fun n => (n, n + 1)
   starting.modify (·.insert no (f, a, kw))
   threadCount.modify (· + 1)
   let sz ← threadStack.get
   setStack (if sz == 0 then 0x4000000 else max 0x1000000 sz).toUSize
   -- the new thread's identifier is known once it has had a turn or is waiting for one
-  let idBox ← IO.mkRef 0
-  let t ← (IO.asTask (prio := .dedicated) (do idBox.set (← ident); threadBody no) : BaseIO _)
+  let started ← IO.Promise.new (α := Nat)
+  let t ← (IO.asTask (prio := .dedicated) (do started.resolve (← ident); threadBody no) : BaseIO _)
   tasks.modify fun ts => (if ts.size > 64 then ts.extract 32 ts.size else ts).push t
-  let mut id := 0
-  while id == 0 do
-    id ← idBox.get
-    if id == 0 then IO.sleep 0
-  return id
+  return (← IO.wait started.result?).getD 0
 
 def threadHook (args : Value) : M Value := do
   if !isCls (typeOf args) hookArgsT then typeError "_thread.excepthook argument type must be ExceptHookArgs"
@@ -352,6 +354,7 @@ def initThread : BaseIO Unit := do
   mainThread.set id
   discard <| Ffi.sigState 5 0
   gilSetup
+  switchHook.set gilShare
   releaseHook.set (gilRelease, gilAcquire)
   attendHook.modify fun old => do old; yieldTurn
   afterForkChild.modify fun old => do

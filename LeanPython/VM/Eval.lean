@@ -185,7 +185,7 @@ def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) (kind : St
     traceEvent.set old
     tracedFrame.set oldFr
     startTracing
-    curPos.set pos
+    setPos pos
     tbDone.set done
     return r
   catch e =>
@@ -193,7 +193,7 @@ def traceCall (fr : Frame) (f : Value) (event : String) (arg : Value) (kind : St
     tracedFrame.set oldFr
     traceFn.set .none
     profFn.set .none
-    curPos.set pos
+    setPos pos
     throw e
 /-- Tracing begins: what is left of the current lines is not a new line. -/
 def syncLines : BaseIO Unit := do
@@ -217,7 +217,7 @@ def monCall (fr : Frame) (f : Value) (a : Array Value) : M Value := do
     traceEvent.set old
     tracedFrame.set oldFr
     startTracing
-    curPos.set pos
+    setPos pos
     tbDone.set done
   try
     let r ← call f a
@@ -244,10 +244,10 @@ def monPos (fr : Frame) : BaseIO Nat := do
 @[noinline] def monBranch (fr : Frame) (p : Nat) (b : Block) : M Unit := do
   if ← Mon.wants Mon.branch then
     let q ← curPos.get
-    curPos.set p
+    setPos p
     let to ← if b.size > 0 then pure (Mon.first b 0) else (·.1) <$> Mon.after fr.code p
     monTo fr Mon.branch to
-    curPos.set q
+    setPos q
 /-- The first part of the `if` at `p` is over, and another part follows. -/
 @[noinline] def monSkip (fr : Frame) (p : Nat) : M Unit := do
   if ← Mon.wants Mon.jump then
@@ -299,11 +299,11 @@ def traceLine (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool :
   if !again && (d.getStr? "$line").any (·.is l) then return
   modDict u (·.setStr "$line" l)
   if told && (← tracedFrame.get).isNone then
-    curPos.set p
+    setPos p
     Mon.fire (monCall fr) fr.code.self Mon.line (posLine p) (pure #[l])
   if !own then return
   if d.getStr? "f_trace_lines" matches some (.bool false) then return
-  curPos.set p
+  setPos p
   traceLocal fr "line" .none
 /-- A native function is called or left. -/
 def traceNative (fr : Frame) (event : String) (f : Value) : M Unit := do
@@ -331,7 +331,7 @@ def jumpOf (fr : Frame) (e : Value) : BaseIO (Option Nat) := do
   modDict (← frameDict fr) (·.setStr "$line" (.int l))
   return some l
 /-- Keeps the arguments of a call until its end has been told: what they release comes after. -/
-@[noinline] def keepArgs (a : @& Array Value) : BaseIO Unit := do if a.size > 0xFFFFFFFF then curPos.set 0
+@[noinline] def keepArgs (a : @& Array Value) : BaseIO Unit := do if a.size > 0xFFFFFFFF then setPos 0
 /-- `super()` with the arguments that the compiler of CPython leaves out: tools are told of a call without any. -/
 def callSuper (fr : Frame) (args : Array Value) : M Value := do
   if !(← tracing.get) then return ← call superT args
@@ -347,7 +347,7 @@ def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := fa
   if !(← tracing.get) then return ← callKw f a k
   let p ← curPos.get
   traceIn fr p
-  curPos.set p
+  setPos p
   if ← Mon.wants Mon.call_ then
     -- a method called by its name counts as the function, called with the object
     let (g, x) := match f with
@@ -362,7 +362,7 @@ def callT (fr : Frame) (f : Value) (a : Array Value) (k : Kw) (meth : Bool := fa
       return r
   callProf f p
 where callProf (f : Value) (p : Nat) : M Value := do
-  curPos.set p
+  setPos p
   if !(match f with | .bi _ kind _ | .meth _ (.bi _ kind _) => kind != 2 | _ => false) then return ← callKw f a k
   traceNative fr "c_call" f
   let r ← try callKw f a k
@@ -436,7 +436,7 @@ def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
     let e ← mkExc (excT "StopIteration") (if v matches .none then #[] else #[v])
     if !(it matches .gen ..) then mon fr Mon.raise_ #[e]
     traceLocal fr "exception" (.tuple #[typeOf e, e, .none])
-    curPos.set p
+    setPos p
 
 -- ============================================================
 -- Names
@@ -480,7 +480,7 @@ def lookupOdd (fr : Frame) (n : String) (p : Nat) : M Value := do
   for d in [← rdDict fr.globals, ← rdDict fr.builtins] do
     if d.entries.any fun e => e.k matches .obj .. then
       if let some v ← dictGet? d (.str n) then return v
-  curPos.set p
+  setPos p
   nameError n
 
 def lookupGlobal (fr : Frame) (n : Nm) (p : Nat) : M Value := do
@@ -492,12 +492,15 @@ def lookupGlobal (fr : Frame) (n : Nm) (p : Nat) : M Value := do
 
 @[inline] def setLoc (fr : Frame) (i : Nat) (v : Value) : M Unit := do
   slotSet fr.locals.ref i v
+/-- `setLoc fr i (.int n)`, in place when nothing else holds the integer that was there. -/
+@[inline] def setInt (fr : Frame) (i : Nat) (n : Int) : M Unit := do
+  if !(← slotIntPrim fr.locals.ref i n) then slotSet fr.locals.ref i (.int n)
 
 @[inline] def rawLoc (fr : Frame) (i : Nat) : M Value := do
-  slotGet fr.locals.ref i
+  slotGetPrim fr.locals.ref i
 
 def unboundLoc {α : Type} (fr : Frame) (i : Nat) (n : String) (p : Nat) : M α := do
-  if p != 0 then curPos.set p
+  if p != 0 then setPos p
   let n := if n.isEmpty then fr.code.info.slotNames[i]?.getD "?" else n
   if fr.code.info.caps.any (·.2 == i) then
     nameError n s!"cannot access free variable '{n}' where it is not associated with a value in enclosing scope"
@@ -542,6 +545,7 @@ structure GenTaken where
   owner : Option Guard
 instance : Nonempty GenTaken := ⟨{ frame := Classical.choice inferInstance, stack := [], target := none, sub := none, exc := .none, pos := 0, owner := none }⟩
 
+def appendH : UInt64 := hashStr "append"
 /-- `ev fr e`, with constants and variables read in place. -/
 @[inline] def quick (ev : Frame → E → M Value) (fr : Frame) (e : E) : M Value := do
   match e with
@@ -769,7 +773,7 @@ def exitCtx (fr : Frame) (p : Nat) (m ex e : Value) : M Bool := do
   traceIn fr p
   let saved ← curExc.get
   curExc.set e
-  curPos.set p
+  setPos p
   try
     let r ← truthy (← call ex #[m, typeOf e, e, ← excTb e])
     curExc.set saved
@@ -990,6 +994,7 @@ opaque attnPrim (r : @& U) : BaseIO UInt8
 
 /-- Issued before the next statement when `attention` is set. -/
 def attend (fr : Frame) (p : Nat) (again : Bool := false) (onlyTrace : Bool := false) : M Unit := do
+  owed.set false
   runPending
   (← attendHook.get)
   if ← tracing.get then
@@ -1437,13 +1442,13 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | .add, .float m, .float n => return .float (m + n)
     | .sub, .float m, .float n => return .float (m - n)
     | .mult, .float m, .float n => return .float (m * n)
-    | _, _, _ => curPos.set p; binop op x y
+    | _, _, _ => setPos p; binop op x y
   | .call p f args => do
     let f ← quick evalB fr f
     callArgs fr f (Array.mkEmpty (args.size + 4)) args p
   | .meth p o n args => do
     let o ← quick evalB fr o
-    curPos.set p
+    setPos p
     if ← attending then callOther fr o n args p else
     -- the method is looked up before the arguments are evaluated
     match o with
@@ -1457,16 +1462,17 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
         else callArgs fr f ((Array.mkEmpty (args.size + 5)).push o) args p
       | _ => callOther fr o n args p
     | .cls _ | .module _ | .func _ | .super .. | .cell _ => callOther fr o n args p
-    | _ => match typeOf o with
-      | .cls cr => do
-        let f ← mroStr cr n.h n.s
-        match f with
-        | .bi _ 1 _ => callArgs fr f ((Array.mkEmpty (args.size + 1)).push o) args p
-        | _ => callOther fr o n args p
-      | _ => callOther fr o n args p
+    | .list r =>
+      if n.h != appendH then callNat fr o n args p else
+      if h : args.size = 1 then
+        let v ← quick evalB fr args[0]
+        (r.ref (Array Value)).modify (·.push v)
+        return .none
+      else callNat fr o n args p
+    | _ => callNat fr o n args p
   | .attr p o n => do
     let o ← quick evalB fr o
-    curPos.set p
+    setPos p
     fetch o n
   | .sub p o i => do
     let o ← quick evalB fr o
@@ -1475,7 +1481,7 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
       | .list r => if let some v := (← rdList r)[k.toNat]? then return v
       | .tuple a => if let some v := a[k.toNat]? then return v
       | _ => pure ()
-    curPos.set p
+    setPos p
     getitem o i
   | .cmp p a rest =>
     if h : rest.size = 1 then
@@ -1488,7 +1494,7 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
       | .lt, .int x, .int y => return .ofBool (x < y)
       | .gt, .int x, .int y => return .ofBool (y < x)
       | .eq, .int x, .int y => return .ofBool (x == y)
-      | _, _, _ => curPos.set p; compareOp op x y
+      | _, _, _ => setPos p; compareOp op x y
     else evalRare fr e
   | .and_ a b => do
     let x ← eval fr a
@@ -1509,26 +1515,36 @@ partial def evalArgs (fr : @& Frame) (es : @& Array E) (a : Array Value) (i : Na
 
 partial def evalLine (fr : @& Frame) (p back : Nat) (e : @& E) : M Value := do
   if p != 0 then
-    curPos.set p
+    setPos p
     if ← attending then attendIn fr p
   let v ← eval fr e
   if back != 0 then
-    curPos.set back
+    setPos back
     if ← attending then traceIn fr back
   return v
 
 /-- Evaluate arguments, after those in `a`, then call. -/
 partial def callArgs (fr : @& Frame) (f : Value) (a : Array Value) (args : @& Array E) (p : Nat) : M Value := do
   let a ← evalArgs fr args a 0
-  curPos.set p
+  setPos p
   callV fr f a
+
+/-- Method of a value that is not a plain instance. -/
+partial def callNat (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p : Nat) : M Value := do
+  match typeOf o with
+  | .cls cr => do
+    let f ← mroStr cr n.h n.s
+    match f with
+    | .bi _ 1 _ => callArgs fr f ((Array.mkEmpty (args.size + 1)).push o) args p
+    | _ => callOther fr o n args p
+  | _ => callOther fr o n args p
 
 /-- Call the attribute `n` of `o`. -/
 partial def callOther (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p : Nat) : M Value := do
   if ← tracing.get then
     let f ← getattr o n
     let a ← evalArgs fr args #[] 0
-    curPos.set p
+    setPos p
     return ← callT fr f a #[] (meth := !(o matches .super ..))
   let f ← fetch o n
   callArgs fr f (Array.mkEmpty (args.size + 4)) args p
@@ -1564,7 +1580,7 @@ partial def evalCond (fr : @& Frame) (e : @& E) : M Bool := do
       | .eq, .int x, .int y => return x == y
       | .notEq, .int x, .int y => return x != y
       | _, _, _ =>
-        curPos.set p
+        setPos p
         truthy (← compareOp op x y)
     else truthy (← evalRare fr e)
   | .un _ .not_ a => return !(← evalCond fr a)
@@ -1580,7 +1596,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     return v
   | .name n slot p => do
     if !(fr.nsObj matches .unbound) then
-      curPos.set p
+      setPos p
       if let some v ← (try some <$> getitem fr.nsObj (.str n) catch e => if ← isExc e "KeyError" then pure none else throw e) then return v
     else if let some ns := fr.ns then
       if let some v := (← rdDict ns).getStr? n then return v
@@ -1588,7 +1604,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     if let some i := slot then
       match ← rawLoc fr i with
       | .unbound =>
-        curPos.set p
+        setPos p
         nameError n s!"cannot access free variable '{n}' where it is not associated with a value in enclosing scope"
       | v => return v
     lookupGlobal fr (.of n) p
@@ -1597,14 +1613,14 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       let (op, b) := rest[0]
       let x ← eval fr a
       let y ← eval fr b
-      curPos.set p
+      setPos p
       compareOp op x y
     else
       let mut x ← eval fr a
       let mut r := Value.bool true
       for (op, b) in rest do
         let y ← eval fr b
-        curPos.set p
+        setPos p
         r ← compareOp op x y
         if !(← truthy r) then return r
         x := y
@@ -1613,11 +1629,11 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let x ← eval fr a
     match op with
     | .not_ => return .bool (!(← truthy x))
-    | _ => curPos.set p; unop op x
+    | _ => setPos p; unop op x
   | .list es => mkList (← evalStar fr es)
   | .set p es => do
     let a ← evalStar fr es true
-    curPos.set p
+    setPos p
     return .set (← mkU (← setOf a))
   | .dict p ps => do
     let mut d := Dict.empty
@@ -1626,11 +1642,11 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | some k =>
         let k ← eval fr k
         let v ← eval fr v
-        curPos.set p
+        setPos p
         d ← dictSet d k v
       | none =>
         let v ← eval fr v
-        curPos.set p
+        setPos p
         for (k, v) in ← mapItems v do d ← dictSet d k v
     return .dict (← mkU d)
   | .callX p f args kw => do
@@ -1638,17 +1654,17 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let a ← match args with
       | #[.star q x] => do
         let v ← eval fr x
-        curPos.set q
+        setPos q
         match v with
         | .tuple a => pure a
         | _ =>
           if !(← iterable v) then
-            curPos.set p
+            setPos p
             typeError s!"{← funcStr f} argument after * must be an iterable, not {← typeName v}"
           toArr v
       | _ => if args.any (· matches .star ..) then evalStar fr args else evalArgs fr args (Array.mkEmpty (args.size + 4)) 0
     let k ← if kw.any (·.1.isNone) then evalKw fr p (some f) kw else plainKw fr kw 0 (Array.mkEmpty kw.size)
-    curPos.set p
+    setPos p
     callT fr f a k
   | .slice a b c => return .slice (← eval fr a) (← eval fr b) (← eval fr c)
   | .star _ e => eval fr e
@@ -1661,7 +1677,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     return .str s
   | .fmt p e conv spec => do
     let v ← eval fr e
-    curPos.set p
+    setPos p
     let v ← match conv with
       | some 'r' => pure (.str (← reprV v))
       | some 's' => pure (Value.str (← strV v))
@@ -1672,7 +1688,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | .str _ => return v
       | _ => return .str (← formatV v "")
     | some s => match ← eval fr s with
-      | .str sp => curPos.set p; return .str (← formatV v sp)
+      | .str sp => setPos p; return .str (← formatV v sp)
       | _ => return v
   | .walrus t e => do
     let v ← eval fr e
@@ -1680,7 +1696,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     return v
   | .super0 p c s => do
     let f ← lookupGlobal fr (.of "super") p
-    curPos.set p
+    setPos p
     if !f.is superT then return ← call f #[]
     let some s := s | raise "RuntimeError" "super(): no arguments"
     let self ← rawLoc fr s
@@ -1716,7 +1732,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .comp _ kind fresh gens elt val => do
     let some (G.mk q t it ifs) := gens[0]? | return .none
     let src ← eval fr it
-    curPos.set q
+    setPos q
     let src ← getIter src
     let saved ← fresh.mapM fun s => return (← fr.locals.get)[s]!
     for s in fresh, v in saved do
@@ -1757,7 +1773,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     return .dict (← mkU d)
   | .intr p op args => do
     let a ← args.mapM (eval fr ·)
-    curPos.set p
+    setPos p
     intrinsic op a
   | _ => eval fr e
 where
@@ -1820,7 +1836,7 @@ partial def evalStar (fr : @& Frame) (es : @& Array E) (set : Bool := false) : M
     match e with
     | .star p x =>
       let v ← eval fr x
-      curPos.set p
+      setPos p
       if !set && !(← iterable v) then typeError s!"Value after * must be an iterable, not {← typeName v}"
       a := a ++ (← toArr v)
     | _ => a := a.push (← eval fr e)
@@ -1840,10 +1856,10 @@ partial def evalKw (fr : @& Frame) (p : Nat) (f : Option Value) (kw : Array (Opt
     let v ← eval fr e
     match n with
     | some n =>
-      if out.any (·.1 == n) then curPos.set p; typeError s!"{← who} got multiple values for keyword argument '{n}'"
+      if out.any (·.1 == n) then setPos p; typeError s!"{← who} got multiple values for keyword argument '{n}'"
       out := out.push (n, v)
     | none =>
-      curPos.set p
+      setPos p
       let some items ← mapItems? v | typeError s!"{← who} argument after ** must be a mapping, not {← typeName v}"
       for (k, x) in items do
         match k.prim with
@@ -1857,7 +1873,7 @@ partial def evalKw (fr : @& Frame) (p : Nat) (f : Option Value) (kw : Array (Opt
   return out
 
 partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
-  curPos.set p
+  setPos p
   if ← tracing.get then traceIn fr p
   match ← next? it with
   | none => return
@@ -1866,13 +1882,13 @@ partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Ar
       -- there may be no statement for a long time
       runPending
       (← attendHook.get)
-      curPos.set p
+      setPos p
     assign fr t v
     if ← conds 0 then
       if h : i + 1 < gens.size then
         let .mk q t2 it2 ifs2 := gens[i + 1]
         let v ← eval fr it2
-        curPos.set q
+        setPos q
         loopComp fr q t2 (← getIter v) ifs2 gens (i + 1) leaf
       else leaf
     if ← tracing.get then traceLine fr p true
@@ -1886,7 +1902,7 @@ where
 partial def evalClass (fr : @& Frame) (code : Code) (p : Nat) (bases : Array E) (kw : Array (Option String × E)) : M Value := do
   let orig ← evalStar fr bases
   let kwv ← evalKw fr p none kw
-  curPos.set p
+  setPos p
   let raw ← fr.locals.get
   let caps := code.info.caps.map fun (p, _) => raw[p]!
   match (← rdDict fr.builtins).getStr? "__build_class__" with
@@ -1963,15 +1979,15 @@ partial def assign (fr : @& Frame) (t : @& T) (v : Value) : M Unit := do
     | o => setitem o (.str n) v
   | .attr p o n => do
     let o ← quick evalB fr o
-    curPos.set p
+    setPos p
     store o n v
   | .sub p o i => do
     let o ← quick evalB fr o
     let i ← quick evalB fr i
-    curPos.set p
+    setPos p
     setitem o i v
   | .seq p ts star => do
-    curPos.set p
+    setPos p
     match star with
     | none =>
       assignAll fr ts (← unpack v ts.size false) 0
@@ -1983,7 +1999,7 @@ partial def assign (fr : @& Frame) (t : @& T) (v : Value) : M Unit := do
       for i in [0:after] do assign fr ts[k + 1 + i]! xs[xs.size - after + i]!
   | .drop => pure ()
   | .at_ p t => do
-    curPos.set p
+    setPos p
     if ← attending then attendIn fr p
     assign fr t v
 
@@ -1991,6 +2007,12 @@ partial def assignAll (fr : @& Frame) (ts : @& Array T) (xs : @& Array Value) (i
   if h : i < ts.size then
     assign fr ts[i] xs[i]!
     assignAll fr ts xs (i + 1)
+
+/-- The same value given to several targets. -/
+partial def assignEach (fr : @& Frame) (ts : @& Array T) (v : @& Value) (i : Nat) : M Unit := do
+  if h : i < ts.size then
+    assign fr ts[i] v
+    assignEach fr ts v (i + 1)
 
 partial def delTarget (fr : @& Frame) (t : @& T) : M Unit := do
   match t with
@@ -2003,17 +2025,17 @@ partial def delTarget (fr : @& Frame) (t : @& T) : M Unit := do
     | o => try delitem o (.str n) catch e => if ← isExc e "KeyError" then nameError n else throw e
   | .attr p o n => do
     let o ← eval fr o
-    curPos.set p
+    setPos p
     delattr o n
   | .sub p o i => do
     let o ← eval fr o
     let i ← eval fr i
-    curPos.set p
+    setPos p
     delitem o i
   | .seq _ ts _ => ts.forM (delTarget fr ·)
   | .at_ p t => do
     if !(t matches .seq ..) then
-      curPos.set p
+      setPos p
       if ← attending then attendIn fr p
     delTarget fr t
   | .drop => pure ()
@@ -2040,7 +2062,7 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
   let .mk ss lines _ := b
   if h : i < ss.size then
     let p := lines[i]!
-    curPos.set p
+    setPos p
     if ← attending then
       match ← attendBlock fr b p with
       | .jump 0 =>
@@ -2049,7 +2071,10 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
           | none => throw e
         step b f i
       | f => return f
-    else step b (← execB fr ss[i]) i
+    else match ← execB fr ss[i] with
+      | .next => if i + 1 < ss.size then execFrom fr b (i + 1) else return .next
+      | .jump l => jumpIn fr b l
+      | f => return f
   else return .next
 where
   @[inline] step (b : @& Block) (f : Flow) (i : Nat) : M Flow := do
@@ -2062,7 +2087,7 @@ where
 partial def attendBlock (fr : @& Frame) (b : @& Block) (p : Nat) : M Flow := do
   match ← attendJ fr p with
   | some l => jumpIn fr b l
-  | none => curPos.set p; return .jump 0
+  | none => setPos p; return .jump 0
 
 /-- Go on at another line of a block. -/
 partial def jumpIn (fr : @& Frame) (b : @& Block) (l : Nat) : M Flow := do
@@ -2088,7 +2113,7 @@ partial def stopped (fr : @& Frame) (it : Value) : M Unit := do
   traceStop fr it v false
 
 partial def forLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (it : Value) : M Flow := do
-  curPos.set p
+  setPos p
   match ← next? it with
   | none =>
     if ← tracing.get then stopped fr it; monTo fr Mon.branch p
@@ -2105,7 +2130,7 @@ partial def forLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (it :
 
 /-- Iterate over a list without an iterator object: nothing could reach it. -/
 partial def listLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (l : @& U) (i : Nat) : M Flow := do
-  curPos.set p
+  setPos p
   match (← rdList l)[i]? with
   | none =>
     if ← attending then monTo fr Mon.branch p
@@ -2121,7 +2146,7 @@ partial def listLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (l :
     | f => return f
 
 partial def tupLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (a : @& Array Value) (i : Nat) : M Flow := do
-  curPos.set p
+  setPos p
   if ← attending then monTo fr Mon.branch p
   if h : i < a.size then
     assign fr t a[i]
@@ -2136,15 +2161,17 @@ partial def tupLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (a : 
 partial def rangeLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (x step : Int) (n : Nat) : M Flow := do
   match n with
   | 0 =>
-    if ← attending then curPos.set p; monTo fr Mon.branch p
+    if ← attending then setPos p; monTo fr Mon.branch p
     return .next
   | n + 1 =>
-    if ← attending then curPos.set p; monTo fr Mon.branch p
-    assign fr t (.int x)
+    if ← attending then setPos p; monTo fr Mon.branch p
+    match t with
+    | .loc i => setInt fr i x
+    | _ => assign fr t (.int x)
     match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l
-      curPos.set p
+      setPos p
       rangeLoop fr p t body (x + step) step n
     | .jump l => if l == posLine p then rangeLoop fr p t body (x + step) step n else return .jump l
     | f => return f
@@ -2164,7 +2191,7 @@ partial def whileLoop (fr : @& Frame) (p : Nat) (c : @& E) (body orelse : @& Blo
     match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l
-      curPos.set p
+      setPos p
       whileLoop fr p c body orelse
     | .brk => return .next
     | f => return f
@@ -2181,17 +2208,37 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
   | .assign #[.seq p ts none] (.tuple es) => do
     if es.size == ts.size && !(← attending) && !(es.any (· matches .star ..)) then
       let xs ← evalArgs fr es (Array.mkEmpty es.size) 0
-      curPos.set p
+      setPos p
       assignAll fr ts xs 0
       return .next
     let v ← evalRare fr (.tuple es)
     if ← attending then (← attendHook.get)
     assign fr (.seq p ts none) v
     return .next
+  | .assign #[.loc i] (.bin p op a b) => do
+    let x ← quick evalB fr a
+    let y ← quick evalB fr b
+    match op, x, y with
+    | .add, .int m, .int n => setInt fr i (m + n)
+    | .sub, .int m, .int n => setInt fr i (m - n)
+    | .mult, .int m, .int n => setInt fr i (m * n)
+    | .add, .float m, .float n => setLoc fr i (.float (m + n))
+    | .sub, .float m, .float n => setLoc fr i (.float (m - n))
+    | .mult, .float m, .float n => setLoc fr i (.float (m * n))
+    | _, _, _ => do
+      setPos p
+      let v ← binop op x y
+      if ← attending then (← attendHook.get)
+      setLoc fr i v
+    return .next
   | .assign ts e => do
     let v ← quick evalB fr e
     if ← attending then (← attendHook.get)
-    for t in ts do assign fr t v
+    if h : ts.size = 1 then
+      match ts[0] with
+      | .loc i => setLoc fr i v
+      | t => assign fr t v
+    else assignEach fr ts v 0
     return .next
   | .ret e =>
     let v ← quick evalB fr e
@@ -2205,14 +2252,14 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
     let x ← getLoc fr i "" p
     let y ← quick evalB fr e
     match op, x, y with
-    | .add, .int a, .int b => setLoc fr i (.int (a + b))
-    | .sub, .int a, .int b => setLoc fr i (.int (a - b))
+    | .add, .int a, .int b => setInt fr i (a + b)
+    | .sub, .int a, .int b => setInt fr i (a - b)
     | .add, .float a, .float b => setLoc fr i (.float (a + b))
     | .add, .str a, .str b =>
       -- drop the slot's reference first, so appending can happen in place
       setLoc fr i .none
       setLoc fr i (.str (a ++ b))
-    | _, _, _ => curPos.set p; setLoc fr i (← augment op x y)
+    | _, _, _ => setPos p; setLoc fr i (← augment op x y)
     return .next
   | .loop c body orelse => do whileLoop fr (← curPos.get) c body orelse
   | .for_ p t it body orelse => do
@@ -2222,7 +2269,7 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
       | .list l => if it matches .star .. then forLoop fr p t body v else listLoop fr p t body l 0
       | .tuple a => if it matches .star .. then forLoop fr p t body v else tupLoop fr p t body a 0
       | _ => do
-        curPos.set p
+        setPos p
         forLoop fr p t body (← (if it matches .star .. then pure v else getIter v))
     match r with
     | .next => execFrom fr orelse 0
@@ -2237,7 +2284,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
   match s with
   | .aug t op e => do
     let p ← curPos.get
-    let step (x y : Value) : M Value := do curPos.set p; augment op x y
+    let step (x y : Value) : M Value := do setPos p; augment op x y
     match t with
     | .glob n => do
       let x ← lookupGlobal fr n p
@@ -2247,18 +2294,18 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
       assign fr t (← step x (← quick evalB fr e))
     | .attr q o n => do
       let o ← quick evalB fr o
-      curPos.set q
+      setPos q
       let x ← fetch o n
       let r ← step x (← quick evalB fr e)
-      curPos.set q
+      setPos q
       store o n r
     | .sub q o i => do
       let o ← quick evalB fr o
       let i ← quick evalB fr i
-      curPos.set q
+      setPos q
       let x ← getitem o i
       let r ← step x (← quick evalB fr e)
-      curPos.set q
+      setPos q
       setitem o i r
     | .loc _ | .seq .. | .drop | .at_ .. => typeError "illegal target for augmented assignment"
     return .next
@@ -2273,17 +2320,17 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     return .next
   | .with_ p ctx t body => do
     let m ← eval fr ctx
-    curPos.set p
+    setPos p
     let (v, ex) ← enterCtx m
     let r ← try
         if let some t := t then assign fr t v
         Except.ok <$> execBlock fr body
       catch e => pure (.error e)
     match r with
-    | .ok (.jump l) => if l != posLine p then return .jump l else curPos.set p; discard <| call ex #[m, .none, .none, .none]; return .next
+    | .ok (.jump l) => if l != posLine p then return .jump l else setPos p; discard <| call ex #[m, .none, .none, .none]; return .next
     | .ok f =>
       if ← attending then if let some l ← attendJ fr p then return .jump l
-      curPos.set p
+      setPos p
       discard <| call ex #[m, .none, .none, .none]
       return f
     | .error e =>
@@ -2323,7 +2370,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
       let p ← curPos.get
       let v ← eval fr e
       let c ← cause.mapM (eval fr ·)
-      curPos.set p
+      setPos p
       let x ← toExc v
       if let some c := c then
         let c ← match c with
@@ -2336,7 +2383,7 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     let p ← curPos.get
     if !(← truthy (← eval fr e)) then
       let a ← m.toArray.mapM (eval fr ·)
-      curPos.set p
+      setPos p
       throw (← mkExc (excT "AssertionError") a)
     return .next
   | .del ts => do ts.forM (delTarget fr ·); return .next
@@ -2405,7 +2452,7 @@ where
     if h : i < hs.size then
       let .mk p ty name body := hs[i]
       if ← attending then attendIn fr p
-      curPos.set p
+      setPos p
       let ok ← match ty with
         | none => pure true
         | some t => do
@@ -2435,9 +2482,9 @@ partial def execStar (fr : @& Frame) (hs : Array H) (e : Value) : M Flow := do
         let .mk p ty name body := h
         if rest matches .none then break
         if ← attending then attendIn fr p
-        curPos.set p
+        setPos p
         let t ← match ty with | some t => eval fr t | none => pure baseExcT
-        curPos.set p
+        setPos p
         let (hit, other) ← matchStar fr rest t
         rest := other
         if ← attending then monTo fr Mon.branch (if hit matches .none then p else Mon.first body p)
@@ -2460,7 +2507,7 @@ partial def execStar (fr : @& Frame) (hs : Array H) (e : Value) : M Flow := do
 partial def findCase (fr : @& Frame) (v : Value) (cs : Array C) : M (Option Block) := do
   for c in cs do
     let .mk q p g b := c
-    if ← attending then curPos.set q; attendIn fr q
+    if ← attending then setPos q; attendIn fr q
     let binds ← mkCell (#[] : Array (T × Value))
     if ← matchP fr binds p v then
       for (t, v) in ← binds.get do assign fr t v
@@ -2546,12 +2593,12 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
 partial def runBody (fr : @& Frame) : M Value := do
   let d ← depth.get
   if d ≥ (← recLimit.get) then raise "RecursionError" "maximum recursion depth exceeded" else
-  depth.set (d + 1)
+  setPosPrim depth.ref (d + 1)
   curFrame.set (some fr)
   (bodyValue fr).cases (err := bodyError fr d) fun v => do
-    depth.set d
+    setPosPrim depth.ref d
     if ← hasFrameObj fr then markPos fr (← curPos.get)
-    curPos.set fr.callPos
+    setPos fr.callPos
     curFrame.set fr.back
     return v
 
@@ -2565,7 +2612,7 @@ partial def bodyValue (fr : @& Frame) : M Value := do
 
 partial def bodyTraced (fr : @& Frame) : M Value := do
   let l := max 1 fr.code.info.line
-  curPos.set (if fr.code.info.name == "<module>" then packPos 0 1 0 0 else packPos l l 0 0)
+  setPos (if fr.code.info.name == "<module>" then packPos 0 1 0 0 else packPos l l 0 0)
   traceEnter fr
   let v ← match ← execBlock fr fr.code.body with
     | .ret v => pure v
@@ -2582,7 +2629,7 @@ partial def bodyError (fr : @& Frame) (d : Nat) (e : Value) : M Value := do
       traceLeave fr .none "unwind"
     catch e2 => traceErr.set (some e2)
   depth.set d
-  curPos.set fr.callPos
+  setPos fr.callPos
   curFrame.set fr.back
   if let some e2 ← traceErr.get then traceErr.set none; throw e2
   throw e
@@ -2654,20 +2701,20 @@ partial def genLight (r : @& U) (s : @& GenState) : BaseIO Light := do
   depth.set (d + 1)
   curFrame.set (some fr)
   genOuter.set outer
-  curPos.set s.pos
+  setPos s.pos
   let x ← lightStep fr s
   if let .same y := x then
     genOuter.set outer2
     depth.set d
     curFrame.set caller
-    curPos.set pos
+    setPos pos
     putStatus r .suspended
     return y
   let at_ ← curPos.get
   genOuter.set outer2
   depth.set d
   curFrame.set caller
-  curPos.set pos
+  setPos pos
   if let .step (.stop (.yield y stack target sub)) := x then
     if samePtr stack s.stack && at_ == s.pos && sameTarget target s.target && sameSub sub s.sub && !(← attending) then
       putStatus r .suspended
@@ -2685,13 +2732,13 @@ partial def lightStep (fr : @& Frame) (s : @& GenState) : BaseIO LightStep := do
     let res ← match l with
       | .yielded _ => if !(← attending) then return .same l else (genAfter r l).toBaseIO
       | _ => (genAfter r l).toBaseIO
-    curPos.set p
+    setPos p
     return .step (← delegated fr s.stack s.target k r res)
   else if let .for_ q t it (.mk #[.yield_ yt e] lines x) els false :: ks := s.stack then
     -- the usual `for x in it: yield e`
     match ← (do
       if let some t := s.target then assign fr t .none
-      curPos.set q
+      setPos q
       match ← next? it with
       | some v => assign fr t v; return true
       | none =>
@@ -2699,7 +2746,7 @@ partial def lightStep (fr : @& Frame) (s : @& GenState) : BaseIO LightStep := do
         return false : M Bool).toBaseIO with
     | .ok true =>
       if ← attending then return .step (.go (.block (.mk #[.yield_ yt e] lines x) 0 :: s.stack) (.ok .next))
-      curPos.set s.pos
+      setPos s.pos
       match ← (eval fr e).toBaseIO with
       | .ok v => return if ← attending then .step (.stop (.yield v s.stack s.target none)) else .same (.yielded v)
       | .error e => caughtAt fr e; return .step (.go s.stack (.error e))
@@ -2780,8 +2827,8 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
   if !(st.exc matches .none) then curExc.set st.exc
   if let .error e := inp then setContext e st.exc
   match first with
-  | some (_, p, e) => do curPos.set p; curExc.set e
-  | none => curPos.set st.pos
+  | some (_, p, e) => do setPos p; curExc.set e
+  | none => setPos st.pos
   -- signals are answered where the generator goes on, after `yield` but not after `yield from`
   let inp ← if inp matches .ok _ && status matches .suspended && st.sub.isNone then
       if ← attending then match ← (← attendHook.get).toBaseIO with
@@ -2818,7 +2865,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
   genOuter.set outer2
   depth.set d
   curFrame.set caller
-  curPos.set pos
+  setPos pos
   match step with
   | .yield v stack target sub =>
     markPos fr gpos
@@ -2850,8 +2897,8 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Next × 
 /-- Resume the delegate; on completion continue the generator body. -/
 partial def delegate (fr : @& Frame) (stack : List K) (t : Option T) (sub : Value) (inp : Except Value Value) : M Next := do
   let p ← curPos.get
-  let r ← try Except.ok <$> stepSub sub inp catch e => curPos.set p; caughtAt fr e; pure (.error e)
-  curPos.set p
+  let r ← try Except.ok <$> stepSub sub inp catch e => setPos p; caughtAt fr e; pure (.error e)
+  setPos p
   match r with
   | .ok (.inl y) => return .stop (.yield y stack t (some sub))
   | .ok (.inr v) =>
@@ -2882,22 +2929,22 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
         let .mk ss lines _ := b
         if h : i < ss.size then
           let p := lines[i]!
-          curPos.set p
+          setPos p
           let rest := if i + 1 < ss.size || (← tracing.get) then K.block b (i + 1) :: ks else ks
           guarded fr rest do
           if ← attending then
             if let some l ← attendJ fr p then return .go (.block b i :: ks) (.ok (.jump l))
-            curPos.set p
+            setPos p
           let plain : M Next := return .go rest (.ok (← exec fr ss[i]))
           match ss[i] with
           | .run _ => (← codeHook.get) fr none flow
           | .yield_ t e =>
             let v ← eval fr e
-            curPos.set p
+            setPos p
             return .stop (.yield v rest (some t) none)
           | .yieldFrom t e aw =>
             let v ← eval fr e
-            curPos.set p
+            setPos p
             let it ← if aw then awaitIter v else match v with
               | .gen 1 _ =>
                 if fr.code.info.flags &&& 0x180 == 0 then typeError "cannot 'yield from' a coroutine object in a non-coroutine generator"
@@ -2914,14 +2961,14 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           | .for_ q t it body e =>
             if body.susp || e.susp then
               let v ← eval fr it
-              curPos.set q
+              setPos q
               let v ← if it matches .star .. then pure v else getIter v
               return .go (.for_ q t v body e true :: rest) (.ok .next)
             else plain
           | .with_ q ctx t body =>
             if body.susp then
               let m ← eval fr ctx
-              curPos.set q
+              setPos q
               let (v, ex) ← enterCtx m
               let under := .with_ q m ex :: rest
               guarded fr under do
@@ -2946,10 +2993,10 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
       | _ => return .go ks flow
     | .loop p c body e first => match flow with
       | .ok .next | .ok .cont => guarded fr ks do
-          curPos.set p
+          setPos p
           if ← attending then
             if let some l ← attendJ fr p (!first) then return .go ks (.ok (.jump l))
-            curPos.set p
+            setPos p
           let t ← evalCond fr c
           if ← attending then monBranch fr p (if t then body else e)
           if t then return .go (.block body 0 :: .loop p c body e false :: ks) (.ok .next)
@@ -2959,10 +3006,10 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
     | .for_ q t it body e first => match flow with
       | .ok (.jump l) => if l == posLine q then return .go stack (.ok .next) else return .go ks flow
       | .ok .next | .ok .cont => guarded fr ks do
-          curPos.set q
+          setPos q
           if ← attending then
             if let some l ← attendJ fr q (!first) then return .go ks (.ok (.jump l))
-          curPos.set q
+          setPos q
           match ← next? it with
           | some v =>
             if ← attending then monTo fr Mon.branch q
@@ -2973,10 +3020,10 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
               if ← attending then return .go (.block body 0 :: again) (.ok .next)
               -- the usual `for x in it: yield e`
               let p := lines[0]!
-              curPos.set p
+              setPos p
               guarded fr again do
                 let v ← eval fr e
-                curPos.set p
+                setPos p
                 return .stop (.yield v again (some t) none)
             | _ => return .go (.block body 0 :: again) (.ok .next)
           | none =>
@@ -2990,12 +3037,12 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           if ← exitCtx fr q m ex e then return .go ks (.ok .next) else return .go ks flow
       | .ok (.jump l) => guarded fr ks do
           if l != posLine q then return .go ks flow
-          curPos.set q
+          setPos q
           discard <| call ex #[m, .none, .none, .none]
           return .go ks (.ok .next)
       | f => guarded fr ks do
           if ← attending then if let some l ← attendJ fr q then return .go ks (.ok (.jump l))
-          curPos.set q
+          setPos q
           discard <| call ex #[m, .none, .none, .none]
           return .go ks f
     | .try_ hs e f star =>
@@ -3016,7 +3063,7 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           for h in hs do
             let .mk p ty name b := h
             if ← attending then attendIn fr p
-            curPos.set p
+            setPos p
             let ok ← match ty with
               | none => pure true
               | some t => do
@@ -3042,9 +3089,9 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
           if !(rest matches .none) then
             let .mk p ty name b := hs[i]
             if ← attending then attendIn fr p
-            curPos.set p
+            setPos p
             let t ← match ty with | some t => eval fr t | none => pure baseExcT
-            curPos.set p
+            setPos p
             let (hit, other) ← matchStar fr rest t
             if hit matches .none then return .go (.star x hs (i + 1) other raised saved none :: ks) (.ok .next)
             curExc.set hit
@@ -3072,14 +3119,31 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
 
 end
 
+/-- `int(x)`, `float(x)` and `str(x)` of one plain argument, without going through `__new__`. -/
+@[noinline] def convQuick (c x : Value) : Option Value :=
+  match x with
+  | .int n =>
+    if isCls c intT then some x
+    else if isCls c strT then (if n.natAbs < 0x10000000000000000 then some (.str (intStr n)) else none)
+    else if isCls c floatT then (if n.natAbs < 0x20000000000000 then some (.float (Float.ofInt n)) else none) else none
+  | .float f =>
+    if isCls c floatT then some x
+    else if isCls c intT then (if f.abs < 9e15 then some (.int f.toInt64.toInt) else none) else none
+  | .str s =>
+    if isCls c strT then some x
+    else if isCls c intT then (if s.utf8ByteSize ≤ 18 then (plainNat? s).map fun n => .int n else none)
+    else if isCls c floatT then (let f := plainFloat s; if f.isNaN then none else some (.float f)) else none
+  | _ => none
+
 /-- Call a class: `__new__` then `__init__`. -/
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
+  if args.size == 1 && kw.isEmpty then if let some r := convQuick c args[0]! then return r
   let some nw ← lookupMro c "__new__" | typeError s!"cannot create '{← qualName c}' instances"
   let plain ← isObjectFn nw "__new__"
   if plain then if let .cls r := c then if (← rdCls r).hasDel then
     if ((← (← nativeAttr.get) "no tp_new" c)).isSome then typeError s!"cannot create '{(← rdCls r).fullName}' instances"
   let ini ← lookupMro c "__init__"
-  if kw.isEmpty then
+  if kw.isEmpty && !plain then
     if let .bi _ 0 f := nw then
       let (fn, fi) ← excFns.get
       if samePtr (← rdFn f).fn fn then
@@ -3089,7 +3153,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   if plain && !(← isAbstract c) then
     if let some f@(.func _) := ini then
       let o ← newObj c .unbound
-      finish (← callKw f (#[o] ++ args) kw)
+      finish (← callKw f (args.foldl (·.push ·) ((Array.mkEmpty (args.size + 5)).push o)) kw)
       return o
   if !plain then if let .cls cr := c then if (← rdCls cr).noNew then typeError s!"cannot create '{← tpName c}' instances"
   let nw ← match nw with
@@ -3521,7 +3585,7 @@ partial def importModule (name : String) : M Value := do
     return m
   if boot matches .none then
     -- names that are not text need the encoding of file names
-    if name.any isSurr || name == "importlib" || name.startsWith "importlib." || name.startsWith "_frozen_importlib" then
+    if hasSurr name || name == "importlib" || name.startsWith "importlib." || name.startsWith "_frozen_importlib" then
       (← warmHook.get)
       return ← importModule name
   auditImport name

@@ -23,31 +23,32 @@ where
     match findLast e with
     | some k => fromRight k (m.map (· - 1)) (acc.push (s.extract (k + p.size) e))
     | none => acc.push (s.extract 0 e)
-  findLast (e : Nat) : Option Nat := if p.size > 16 then rfindBytes (s.extract 0 e) p (e - p.size) else back (e - p.size)
-  back (i : Nat) : Option Nat := if findBytes.go s p i 0 then some i else if i == 0 then none else back (i - 1)
+  findLast (e : Nat) : Option Nat := if p.size > 16 then rfindBytes (s.extract 0 e) p (e - p.size) else lastAt s p (e - p.size)
 
 def isW (x : UInt8) : Bool := x == 32 || (9 ≤ x && x ≤ 13)
+def wSet : ByteArray := byteSet isW
 /-- Pieces between runs of white space. -/
 partial def words (s : ByteArray) (max : Option Nat) (right : Bool) : Array ByteArray :=
   if right then (goR s.size max #[]).reverse else goL 0 max #[]
 where
-  skipL (p : UInt8 → Bool) (i : Nat) : Nat := if i < s.size && p (s.get! i) then skipL p (i + 1) else i
-  skipR (p : UInt8 → Bool) (e : Nat) : Nat := if e > 0 && p (s.get! (e - 1)) then skipR p (e - 1) else e
   goL (i : Nat) (m : Option Nat) (acc : Array ByteArray) : Array ByteArray :=
-    let i := skipL isW i
+    let i := skipClass s wSet i
     if i ≥ s.size then acc else
     if m == some 0 then acc.push (s.extract i s.size) else
-    let j := skipL (!isW ·) i
+    let j := skipClass s wSet i 0
     goL j (m.map (· - 1)) (acc.push (s.extract i j))
   goR (e : Nat) (m : Option Nat) (acc : Array ByteArray) : Array ByteArray :=
-    let e := skipR isW e
+    let e := backClass s wSet e
     if e == 0 then acc else
     if m == some 0 then acc.push (s.extract 0 e) else
-    let j := skipR (!isW ·) e
+    let j := backClass s wSet e 0
     goR j (m.map (· - 1)) (acc.push (s.extract j e))
 
+def lineSet : ByteArray := byteSet fun x => x == 10 || x == 13
 partial def linesB (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array ByteArray) : Array ByteArray :=
   if i ≥ s.size then if start < s.size then acc.push (s.extract start s.size) else acc else
+  let i := skipClass s lineSet i 0
+  if i ≥ s.size then acc.push (s.extract start s.size) else
   let c := s.get! i
   if c == 10 || c == 13 then
     let e := if c == 13 && i + 1 < s.size && s.get! (i + 1) == 10 then i + 2 else i + 1
@@ -95,7 +96,8 @@ def countOpt (v : Value) : M (Option Nat) := do
 -- str
 -- ============================================================
 
-def ofUtf (b : ByteArray) : Value := .str (String.fromUTF8! b)
+/-- A piece of a text, cut between characters. -/
+def ofUtf (b : ByteArray) : Value := .str (textAt b 0 b.size)
 def needStr (v : Value) (msg : String := "must be str") : M String := do
   match v.prim with
   | .str s => return s
@@ -108,7 +110,23 @@ def fillChar (v : Value) : M Char := do
   | .str s => if h : s.toList.length = 1 then return s.toList[0] else typeError "The fill character must be exactly one character long"
   | _ => typeError s!"The fill character must be a unicode character, not {← typeName v}"
 
-def plainAscii (s : String) : Bool := s.toUTF8.data.all fun x => x < 128 && (x < 0x1c || x ≥ 0x20)
+def plainSet : ByteArray := byteSet fun x => x < 128 && (x < 0x1c || x ≥ 0x20)
+def plainAscii (s : String) : Bool := allClass s.toUTF8 plainSet
+/-- White space of ASCII text. -/
+def spaceSet : ByteArray := byteSet fun x => x == 32 || (9 ≤ x && x ≤ 13) || (28 ≤ x && x ≤ 31)
+/-- Lines of a text; `i`: where to look for the end of the one that begins at `start`. -/
+partial def linesS (s : ByteArray) (keep : Bool) (i start : Nat) (acc : Array Value) : Array Value :=
+  let i := skipClass s ends i 0
+  if i ≥ s.size then if start < s.size then acc.push (.str (textAt s start s.size)) else acc else
+  let c := s.get! i
+  -- the last byte of an end of line
+  let e := if c == 13 then (if i + 1 < s.size && s.get! (i + 1) == 10 then i + 2 else i + 1)
+    else if c == 0xC2 then (if s.get! (i + 1) == 0x85 then i + 2 else 0)
+    else if c == 0xE2 then (if s.get! (i + 1) == 0x80 && (s.get! (i + 2) == 0xA8 || s.get! (i + 2) == 0xA9) then i + 3 else 0)
+    else i + 1
+  if e == 0 then linesS s keep (i + 1) start acc
+  else linesS s keep e e (acc.push (.str (textAt s start (if keep then e else i))))
+where ends : ByteArray := byteSet fun x => (10 ≤ x && x ≤ 13) || (28 ≤ x && x ≤ 30) || x == 0xC2 || x == 0xE2
 
 def initStr : BaseIO Unit := do
   let m (n sig : String) (f : String → Array Value → M Value) := regS strT n sig fun v a => f (self v) a
@@ -151,7 +169,7 @@ def initStr : BaseIO Unit := do
       if p.isEmpty then valueError "empty separator"
       if k.isNone && !right && p.utf8ByteSize ≤ 16 then return ← mkList (splitAll s p)
       mkList ((cuts s.toUTF8 p.toUTF8 k right).map ofUtf)
-  m "splitlines" "keepends=" fun s a => do strs (splitLines s.toList (← optBool a[0]! false) [])
+  m "splitlines" "keepends=" fun s a => do mkList (linesS s.toUTF8 (← optBool a[0]! false) 0 0 #[])
   for (n, right) in [("partition", false), ("rpartition", true)] do
     m n "sep, /" fun s a => do
       let p ← needStr a[0]!
@@ -165,6 +183,12 @@ def initStr : BaseIO Unit := do
         | .unbound | .none => pure none
         | .str c => pure (some c)
         | _ => typeError s!"{n} arg must be None or str"
+      if isAsciiS s && set.all isAsciiS then
+        let b := s.toUTF8
+        let t := match set with | none => spaceSet | some c => usedBytes c.toUTF8
+        let i := if l then skipClass b t 0 else 0
+        let e := if r then max i (backClass b t b.size) else b.size
+        return .str (if i == 0 && e == b.size then s else textAt b i e)
       let p (c : Char) : Bool := match set with | none => isSpace c | some s => s.contains c
       let s := if l then (s.dropWhile p).toString else s
       return .str (if r then (s.dropEndWhile p).toString else s)
@@ -214,8 +238,23 @@ def initStr : BaseIO Unit := do
       else (s.push ch, if ch == '\n' || ch == '\r' then 0 else c + 1)) ("", 0)).1
   m "encode" "encoding=, errors=" fun s a => do
     let get (v : Value) (d what : String) : M String := do if v matches .unbound then return d else needStr v s!"encode() argument '{what}' must be str"
+    if a[0]! matches .unbound then if a[1]! matches .unbound then if !hasSurr s then return .bytes s.toUTF8
     return .bytes (← encodeS s (← get a[0]! "utf-8" "encoding") (← get a[1]! "strict" "errors"))
   m "translate" "table, /" fun s a => do
+    -- a dictionary that sends ASCII to ASCII, as `fast_translate` finds out
+    if let .dict _ := a[0]! then if s.utf8ByteSize > 64 && isAsciiS s then
+      let b := s.toUTF8
+      let used := usedBytes b
+      let mut t := ByteArray.emptyWithCapacity 256
+      for i in [0:256] do
+        if used.get! i == 0 then t := t.push i.toUInt8 else
+        let v ← try getitem a[0]! (.int i) catch e => if ← isExc e "LookupError" then pure .unbound else throw e
+        match v.prim with
+        | .unbound => t := t.push i.toUInt8
+        | .int n => if 0 ≤ n && n < 128 then t := t.push n.toNat.toUInt8 else break
+        | .str x => if x.utf8ByteSize == 1 then t := t.push (x.toUTF8.get! 0) else break
+        | _ => break
+      if t.size == 256 then return .str (mapText s t)
     let mut out := ""
     for c in s.toList do
       let v ← try getitem a[0]! (.int (ordC c)) catch e => if ← isExc e "LookupError" then pure .unbound else throw e
@@ -259,6 +298,11 @@ def isLo (x : UInt8) : Bool := 97 ≤ x && x ≤ 122
 def isDi (x : UInt8) : Bool := 48 ≤ x && x ≤ 57
 def up (x : UInt8) : UInt8 := if isLo x then x - 32 else x
 def lo (x : UInt8) : UInt8 := if isUp x then x + 32 else x
+def upT : ByteArray := byteTable up
+def loT : ByteArray := byteTable lo
+def swT : ByteArray := byteTable fun x => if isUp x then lo x else up x
+def upSet : ByteArray := byteSet isUp
+def loSet : ByteArray := byteSet isLo
 def titleB (b : ByteArray) : ByteArray :=
   (b.data.foldl (fun (o, prev) x => if isUp x || isLo x then (o.push (if prev then lo x else up x), true) else (o.push x, false)) (ByteArray.emptyWithCapacity b.size, false)).1
 
@@ -295,19 +339,21 @@ def initBytes : BaseIO Unit := do
     let wrap (b : ByteArray) : BaseIO Value := do if ba then return .bytearray (← mkU b) else return .bytes b
     let m (n sig : String) (f : ByteArray → Array Value → M Value) := regS c n sig fun v a => do f (← get v) a
     let conv (n : String) (f : ByteArray → ByteArray) := m n "" fun b _ => do wrap (f b)
-    conv "upper" fun b => ⟨b.data.map up⟩
-    conv "lower" fun b => ⟨b.data.map lo⟩
-    conv "swapcase" fun b => ⟨b.data.map fun x => if isUp x then lo x else up x⟩
+    conv "upper" (mapBytes · upT)
+    conv "lower" (mapBytes · loT)
+    conv "swapcase" (mapBytes · swT)
     conv "title" titleB
-    conv "capitalize" fun b => ⟨b.data.mapIdx fun i x => if i == 0 then up x else lo x⟩
-    let test (n : String) (p : UInt8 → Bool) := m n "" fun b _ => return .bool (b.size > 0 && b.data.all p)
+    conv "capitalize" fun b => mapBytes (b.extract 0 1) upT ++ mapBytes (b.extract 1 b.size) loT
+    let test (n : String) (p : UInt8 → Bool) := do
+      let t := byteSet p
+      m n "" fun b _ => return .bool (b.size > 0 && allClass b t)
     test "isalpha" fun x => isUp x || isLo x
     test "isdigit" isDi
     test "isalnum" fun x => isUp x || isLo x || isDi x
     test "isspace" isW
-    m "isascii" "" fun b _ => return .bool (b.data.all (· < 128))
-    m "islower" "" fun b _ => return .bool (b.data.any isLo && !b.data.any isUp)
-    m "isupper" "" fun b _ => return .bool (b.data.any isUp && !b.data.any isLo)
+    m "isascii" "" fun b _ => return .bool (allClass b asciiTable)
+    m "islower" "" fun b _ => return .bool (anyClass b loSet && !anyClass b upSet)
+    m "isupper" "" fun b _ => return .bool (anyClass b upSet && !anyClass b loSet)
     m "istitle" "" fun b _ => do
       let (ok, some_, _) := b.data.foldl (fun (ok, any, prev) x =>
         if isUp x then (ok && !prev, true, true) else if isLo x then (ok && prev, true, true) else (ok, any, false)) (true, false, false)
@@ -333,7 +379,7 @@ def initBytes : BaseIO Unit := do
       m n "prefix, start=, end=, /" fun s a => do
         let r ← range a 1 s.size
         let test (p : ByteArray) : Bool := r.any fun (lo, hi) =>
-          p.size ≤ hi - lo && findBytes.go s p (if pre then lo else hi - p.size) 0
+          p.size ≤ hi - lo && stands s p (if pre then lo else hi - p.size)
         match a[0]!.prim with
         | .tuple ps =>
           for p in ps do if test (← bytesOf p) then return .bool true
@@ -364,9 +410,9 @@ def initBytes : BaseIO Unit := do
     for (n, l, r) in [("strip", true, true), ("lstrip", true, false), ("rstrip", false, true)] do
       m n "bytes=, /" fun s a => do
         let set : Option ByteArray ← if a[0]! matches .unbound || a[0]! matches .none then pure none else some <$> bytesOf a[0]!
-        let p (x : UInt8) : Bool := match set with | none => isW x | some s => s.data.contains x
-        let i := if l then (s.data.findIdx? (!p ·)).getD s.size else 0
-        let e := if r then s.size - (s.data.reverse.findIdx? (!p ·)).getD s.size else s.size
+        let t := match set with | none => wSet | some c => usedBytes c
+        let i := if l then skipClass s t 0 else 0
+        let e := if r then max i (backClass s t s.size) else s.size
         wrap (s.extract i e)
     m "replace" "old, new, count=, /" fun s a => do
       let old ← bytesOf a[0]!
@@ -407,10 +453,10 @@ def initBytes : BaseIO Unit := do
       wrap (if s.size > 0 && (s.get! 0 == 43 || s.get! 0 == 45) then s.extract 0 1 ++ zeros ++ s.extract 1 s.size else zeros ++ s)
     m "removeprefix" "prefix, /" fun s a => do
       let p ← bytesOf a[0]!
-      wrap (if p.size ≤ s.size && findBytes.go s p 0 0 then s.extract p.size s.size else s)
+      wrap (if stands s p 0 then s.extract p.size s.size else s)
     m "removesuffix" "suffix, /" fun s a => do
       let p ← bytesOf a[0]!
-      wrap (if p.size ≤ s.size && findBytes.go s p (s.size - p.size) 0 then s.extract 0 (s.size - p.size) else s)
+      wrap (if p.size ≤ s.size && stands s p (s.size - p.size) then s.extract 0 (s.size - p.size) else s)
     m "expandtabs" "tabsize=" fun s a => do
       let n := (← if a[0]! matches .unbound then pure 8 else cInt a[0]!).toNat
       let (size, _) := s.data.foldl (fun (k, c) ch => if ch == 9 then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == 10 || ch == 13 then 0 else c + 1)) (0, 0)
@@ -428,8 +474,8 @@ def initBytes : BaseIO Unit := do
         if t.size != 256 then valueError "translation table must be 256 characters long"
         pure (some t)
       let del ← if a[1]! matches .unbound then pure ByteArray.empty else bytesOf a[1]!
-      let kept := if del.size == 0 then s.data else s.data.filter fun x => !del.data.contains x
-      wrap ⟨match t with | some t => kept.map fun x => t.get! x.toNat | none => kept⟩
+      let kept := if del.size == 0 then s else let d := usedBytes del; s.foldl (fun o x => if d.get! x.toNat == 1 then o else o.push x) (ByteArray.emptyWithCapacity s.size)
+      wrap (match t with | some t => mapBytes kept t | none => kept)
     regSStatic c "maketrans" "frm, to, /" fun a => do
       let x ← bytesOf a[0]!
       let y ← bytesOf a[1]!
@@ -473,7 +519,7 @@ def initBytes : BaseIO Unit := do
     return .none
   m "copy" "" fun _ r _ => do return .bytearray (← mkU (← r.get))
   m "reverse" "" fun _ r _ => do
-    r.modify fun b => ⟨b.data.reverse⟩
+    r.modify fun b => pickBytes b (b.size - 1) (-1) b.size
     return .none
   m "pop" "index=, /" fun v r a => do
     let i ← if a[0]! matches .unbound then pure (-1) else ssize a[0]!
