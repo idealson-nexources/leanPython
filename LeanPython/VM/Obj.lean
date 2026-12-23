@@ -891,8 +891,6 @@ initialize nextKey : Cell USize ← mkCell 1
 /-- Key of a memory view, whose state is defined later. -/
 initialize viewKeyHook : Cell (Value → BaseIO Guard → M USize) ← mkCell fun _ _ => pure 0
 
-/-- Address of the block that C knows an object by, 0 without one; it has a reference of its own to the object. -/
-initialize blockAt : Cell (U → BaseIO USize) ← mkCell fun _ => pure 0
 
 /-- Guard of an object, created on first use; `any` is for objects that Python code cannot refer to weakly. -/
 def guardKey (v : Value) (any := false) : M USize := do
@@ -1420,8 +1418,17 @@ def referents (v : Value) : BaseIO (Array Value) := do
       if st.status matches .running then return #[] else st.frame.locals.get
     | _ => return #[]
   match v with
-  | .obj c d p => return #[c] ++ (← plain v.prim) ++ (← dict d) ++ (if p matches .owned .. then #[] else #[])
+  | .obj c d _ => return #[c] ++ (← plain v.prim) ++ (← dict d)
   | v => plain v
+
+/-- What the `tp_traverse` of an object of C code shows, given its block. -/
+initialize blockRefs : Cell (USize → BaseIO (Array Value)) ← mkCell fun _ => pure #[]
+/-- `referents`, for `gc.get_referents` and `gc.get_referrers`. -/
+def allReferents (v : Value) : BaseIO (Array Value) := do
+  let r ← referents v
+  match v with
+  | .obj _ _ (.owned g _) => if g.block == 0 then return r else return r ++ (← (← blockRefs.get) g.block)
+  | _ => return r
 
 /-- Identity of a container, 0 for what refers to nothing, `none` for one rebuilt at each use. -/
 def heapKey : Value → Option USize

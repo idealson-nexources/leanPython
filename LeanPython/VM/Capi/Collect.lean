@@ -21,6 +21,10 @@ private opaque pushPrim (v x : USize) : BaseIO Unit
 
 private def nodeSize : USize := 56
 
+/-- Items that an object lent to C code. -/
+private def lentRefs (p out : USize) : BaseIO Unit := do
+  let e ← peek (extraAt p)
+  if e != 0 then for (_, q) in (← ((← getU e).ref Extra).get).lent.toArray do if !neg32 (← peek q) then pushWord out q
 /-- References that a mirror owns, but for that to its type. -/
 private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
   let each (at_ n : USize) : BaseIO Unit := do
@@ -31,9 +35,7 @@ private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
   if fl &&& fTuple != 0 then each (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))
   else if fl &&& fList != 0 then each (← peek (p + Off.list.ob_item)) (← peek (p + Off.var.ob_size))
   else if word != 0 then for o in ownedFields fl (← getV word) do each (p + o) 1
-  -- items lent
-  let e ← peek (extraAt p)
-  if e != 0 then for (_, q) in (← ((← getU e).ref Extra).get).lent.toArray do if !neg32 (← peek q) then pushWord out q
+  lentRefs p out
 /-- Attributes that an object of C keeps for Lean, or 0. -/
 private def attrsOf (p : USize) : BaseIO USize := do
   let ty ← tyOf p
@@ -106,6 +108,7 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
               if q != 0 then pushWord edges q
           if fl &&& fTuple != 0 then each (p + Off.tuple.ob_item)
           else if fl &&& fList != 0 then each (← peek (p + Off.list.ob_item))
+          if fl &&& fAttrs == 0 then lentRefs p edges
       let stop ← peek edges
       -- objects become numbers of nodes
       let rec name (k : USize) : BaseIO Unit := do
@@ -153,7 +156,23 @@ private def clearC (p : USize) : BaseIO Unit := do
     if let some e ← getErr then
       let c ← match ← (clsOf (← tyOf p)).toBaseIO with | .ok c => pure c | .error _ => pure Value.none
       (← unraisableHook.get) e "Exception ignored in tp_clear of " c
+private def traversed (p : USize) : BaseIO (Array Value) := do
+  let ty ← tyOf p
+  let f ← peek (ty + Off.ty.tp_traverse)
+  if f == 0 || (← flagsOf ty) &&& fMirror != 0 then return #[]
+  let out ← calloc 24
+  discard <| callRaw f p visitProc out
+  let at_ ← peek (out + 16)
+  let mut r := #[]
+  for i in [0:(← peek out).toNat] do
+    let q ← peek (at_ + i.toUSize * 8)
+    -- the type is known already
+    if q != ty then if let .ok v ← (fromC q).toBaseIO then r := r.push v
+  if at_ != 0 then cfree at_
+  cfree out
+  return r
 initialize startHooks.modify (·.push do
+  blockRefs.set traversed
   let g ← mkRef noneC (← mkU ())
   Gc.cWorld.set <| some {
     refs := ← classOf g

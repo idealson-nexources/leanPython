@@ -125,7 +125,6 @@ private opaque tablePrim (which op : UInt32) (k v : USize) : BaseIO USize
 /-- Mirror of the value with this key, or 0. -/
 def mirrorGet (key : USize) : BaseIO USize := table 0 0 key 0
 def mirrorSet (key p : USize) : BaseIO Unit := discard <| table 0 1 key p
-initialize blockAt.set fun u => mirrorGet u.raw
 
 -- ============================================================
 -- Blocks
@@ -1147,16 +1146,18 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
   else
     for o in ownedFields fl v do decRef? (← peek (p + o))
     (← moreFree.get) v p
+  -- what it lent goes with it; for objects with attributes these are at this place instead
+  if fl &&& fAttrs == 0 && fl &&& (fMirror ||| fPayload) != 0 then
+    let x ← peek (extraAt p)
+    if x != 0 then
+      let e ← ((← getU x).ref Extra).modifyGet fun e => (e, { e with lent := {}, old := #[], mem := #[] })
+      for (_, q) in e.lent do decRef q
+      for q in e.old do decRef q
+      for m in e.mem do cfree m
   if fl &&& fMirror == 0 then
     -- an instance of a C type that has this one as base; its type is not ours to release
     discard <| callRaw (← peek (ty + Off.ty.tp_free)) p
     return
-  let x ← peek (extraAt p)
-  if x != 0 then
-    let e ← ((← getU x).ref Extra).get
-    for (_, q) in e.lent do decRef q
-    for q in e.old do decRef q
-    for m in e.mem do cfree m
   blockFree p
   decRef ty
 

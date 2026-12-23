@@ -706,13 +706,13 @@ def initSmall : BaseIO Unit := do
         audit "gc.get_referrers" #[.tuple a]
         let mut out := #[]
         for v in ← liveObjects do
-          if (← referents v).any fun x => a.any (·.is x) then out := out.push (cellV v)
+          if (← allReferents v).any fun x => a.any (·.is x) then out := out.push (cellV v)
         mkList out),
       ("get_referents", ← fnV "get_referents" fun a _ => do
         audit "gc.get_referents" #[.tuple a]
         let mut out := #[]
         for v in a do
-          for x in ← referents v do if !(x matches .unbound | .dummy) then out := out.push (cellV x)
+          for x in ← allReferents v do if !(x matches .unbound | .dummy) then out := out.push (cellV x)
         mkList out)]
   let sf (n : String) (m v : Nat) : BaseIO (String × Value) := fnS "_stat" n "mode, /" fun a => return .bool ((← index a[0]!).toNat &&& m == v)
   defMod "_stat" do
