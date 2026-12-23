@@ -68,15 +68,20 @@ where
     if let some b ← bytesOf? v then return .bytes b
     if !(← has v "__iter__") then typeError s!"cannot convert '{← typeName v}' object to bytes"
     call bytesT #[← mkList (← toArr v)]
-@[export PyObject_Hash] def objectHash (o : USize) : BaseIO USize := api (0 - 1) do
-  let v ← fromC o
-  if !(v matches .str _) then return (← hashV v).toUSize
-  -- it stays in the block, where Cython compares it
-  let h ← peek (o + Off.ascii.hash)
-  if h != 0 - 1 then return h
-  let h ← hashV v
-  poke (o + Off.ascii.hash) h.toUSize
-  return h.toUSize
+@[extern c inline "({ extern size_t PyType_Ready(size_t); PyType_Ready(#1); })"] private opaque readyC (t : USize) : BaseIO USize
+@[export PyObject_Hash] def objectHash (o : USize) : BaseIO USize := do
+  -- a type is made ready by its first use
+  let t ← tyOf o
+  if (← peek (t + Off.ty.tp_dict)) == 0 then if (← readyC t).toUInt32 != 0 then return 0 - 1
+  api (0 - 1) do
+    let v ← fromC o
+    if !(v matches .str _) then return (← hashV v).toUSize
+    -- it stays in the block, where Cython compares it
+    let h ← peek (o + Off.ascii.hash)
+    if h != 0 - 1 then return h
+    let h ← hashV v
+    poke (o + Off.ascii.hash) h.toUSize
+    return h.toUSize
 @[export PyObject_HashNotImplemented] def objectHashNot (o : USize) : BaseIO USize := leaf (0 - 1) do typeError s!"unhashable type: '{← nameOf o}'"
 @[export PyObject_IsTrue] def objectIsTrue (o : USize) : BaseIO USize := do
   if o == trueC then return 1

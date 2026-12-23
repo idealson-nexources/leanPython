@@ -24,6 +24,7 @@ LeanPython is a Python 3.12 interpreter written in Lean4. The end goal is to int
 - One interpreter per process: `_xxsubinterpreters` and `_xxinterpchannels` do not exist, as on a CPython built without them. Neither do CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`), nor `nis`, which needs `libnsl`.
 - `tracemalloc.start()` raises `NotImplementedError`: Lean's runtime has no hook on its allocator, and values share or reuse memory in ways that would make sizes and tracebacks wrong. The other functions of the module answer as when tracing is off.
 - A function that is already running when tracing or monitoring begins gets no `INSTRUCTION` or `opcode` events, unless its code itself names `settrace`, `set_trace`, `set_events` or `breakpoint`.
+- Modules of the library are never frozen: `-X frozen_modules` changes nothing. C code cannot replace the evaluation of frames (PEP 523).
 - For C code, `ma_version_tag` of a dict is always 0 and watchers of dicts, functions and code objects raise `NotImplementedError`; those of types work.
 - Small integers and strings compare by value with `is`.
 - Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method.

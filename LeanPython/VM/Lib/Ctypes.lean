@@ -57,6 +57,13 @@ def alloc (n : Nat) : BaseIO (ByteArray × USize) := do
   let b ← room (n + 32)
   return (b, ((← dataPtr b) + 15) &&& (0 - 16))
 
+/-- The last copies that `cbytes` made, with their addresses: for CPython this memory is that of the object, which lives as long as the program
+keeps it. The last place is for those that are large. -/
+initialize copies : Cell (Array (USize × ByteArray)) ← mkCell (Array.replicate 65 (0, .empty))
+initialize nextCopy : Cell Nat ← mkCell 0
+/-- The copy that starts at `p`. -/
+def copyAt (p : USize) : BaseIO ByteArray := return ((← copies.get).find? (·.1 == p)).elim .empty (·.2)
+
 /-- Memory of `b` followed by a zero, with the bytes that own it. -/
 def cbytes (b : ByteArray) : BaseIO (ByteArray × USize) := do
   if (← capacity b) > b.size.toUSize then
@@ -66,6 +73,11 @@ def cbytes (b : ByteArray) : BaseIO (ByteArray × USize) := do
   let e := ByteArray.emptyWithCapacity (b.size + 16) ++ b
   let p ← dataPtr e
   if (← capacity e) > e.size.toUSize then poke8 (p + e.size.toUSize) 0
+  let i ← nextCopy.get
+  if e.size > 0x10000 then copies.modify (·.set! 64 (p, e))
+  else
+    nextCopy.set ((i + 1) % 64)
+    copies.modify (·.set! i (p, e))
   return (e, p)
 
 def wide (s : String) : ByteArray := s.foldl (fun b c => b ++ leBytes (ordC c) 4) ByteArray.empty
@@ -227,6 +239,8 @@ structure CData where
   objects : Value := .unbound
   needsFree : Bool := false
   fn : FnState := {}
+  /-- Copy of a bytes object that a pointer made by `cast` points to. -/
+  keep : ByteArray := .empty
 instance : Nonempty CData := ⟨{}⟩
 
 def cdata? (v : Value) : BaseIO (Option (Cell CData)) := do
@@ -1381,6 +1395,9 @@ def castTo (p : USize) (src t : Value) : M Value := do
     let o := (← c.get).objects
     rc.modify ({ · with objects := o })
     if let .dict d := o then dictSetR d (.int (idOf src)) src
+  else if src.prim matches .bytes _ then
+    let b ← copyAt p
+    if b.size != 0 then rc.modify ({ · with keep := b })
   poke64 (← (← rc.get).loc.at) p
   return r
 

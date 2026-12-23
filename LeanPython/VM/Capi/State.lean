@@ -186,6 +186,8 @@ private def holding : BaseIO Bool := do
   let n := (← peek32 (t + Off.ts.gilstate_counter)) - 1
   poke32 (t + Off.ts.gilstate_counter) n
   if n == 0 then
+    -- finalizers may ask for the lock and give it back meanwhile
+    poke32 (t + Off.ts.gilstate_counter) 1
     clearState t
     locForget (← ident)
     curExc.set .none

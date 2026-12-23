@@ -228,7 +228,6 @@ def doneBit : USize := (1 : USize) <<< 63
   gcEnabled.set false
   return if was then 1 else 0
 @[export PyGC_IsEnabled] def gcIsEnabled : BaseIO UInt32 := return if ← gcEnabled.get then 1 else 0
-/-- Only the objects made by C are visited. -/
 @[export PyUnstable_GC_VisitObjects] def gcVisitObjects (f arg : USize) : BaseIO Unit := do
   let was ← gcEnabled.get
   gcEnabled.set false
@@ -238,7 +237,20 @@ def doneBit : USize := (1 : USize) <<< 63
     let r ← callRaw f p arg
     let n ← peek (nextAt p)
     decRef p
-    p := if r.toUInt32 == 0 then 0 else n
+    if r.toUInt32 == 0 then
+      gcEnabled.set was
+      return
+    p := n
+  -- those of Lean, which the collector knows without a chain
+  let vs ← match ← (do toArr (← call (← getattr (← importModule "gc") "get_objects") #[]) : M (Array Value)).toBaseIO with
+    | .ok vs => pure vs
+    | .error _ => pure #[]
+  for v in vs do
+    if !(v matches .obj _ _ (.owned ..)) then
+      let q ← toC v
+      let r ← callRaw f q arg
+      decRef q
+      if r.toUInt32 == 0 then break
   gcEnabled.set was
 
 /-- `PyObject_CallFinalizer`: once for each object that the collector knows. -/

@@ -152,6 +152,9 @@ def fromUnits (p n kind : USize) : BaseIO String := do
   if toI n < 0 then
     k := 0
     while (← peek32 (p + 4 * k)) != 0 do k := k + 1
+  for i in [0:k.toNat] do
+    let c ← peek32 (p + 4 * i.toUSize)
+    if c > 0x10FFFF then valueError s!"character U+{hexPad c.toNat 1} is not in range [U+0000; U+10ffff]"
   return .str (← fromUnits p k 4)
 @[export PyUnicode_AsWideChar] def asWide (o buf size : USize) : BaseIO USize := leaf (0 - 1) do
   if ← pure (o == 0) <||> (! ·) <$> isText o then badCall
