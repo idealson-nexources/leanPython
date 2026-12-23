@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run tests/conformance/*.py and compare stdout with the output recorded from CPython 3.12.
+# Run tests/conformance/*.py and compare stdout with the output recorded from CPython 3.12; each must also end with exit status 0.
 # Usage: ./test_conformance.sh [name ...]
 cd "$(dirname "$0")" || exit 1
 BIN="${LEANPYTHON:-.lake/build/bin/leanPython}"
@@ -9,8 +9,8 @@ names=("$@")
 if [ $# -eq 0 ]; then for f in tests/conformance/*.py; do names+=("$(basename "$f" .py)"); done; fi
 
 run() {
-  timeout 60 "$BIN" "tests/conformance/$1.py" > "$2/$1.got" 2> "$2/$1.err"
-  if diff -q "tests/conformance/$1.out" "$2/$1.got" > /dev/null; then echo ok > "$2/$1.res"; fi
+  timeout 60 "$BIN" "tests/conformance/$1.py" > "$2/$1.got" 2> "$2/$1.err"; echo $? > "$2/$1.code"
+  if [ "$(cat "$2/$1.code")" = 0 ] && diff -q "tests/conformance/$1.out" "$2/$1.got" > /dev/null; then echo ok > "$2/$1.res"; fi
 }
 export -f run
 export BIN
@@ -22,7 +22,7 @@ fail=0
 for n in "${names[@]}"; do
   if [ -f "$TMP/$n.res" ]; then echo "PASS  $n"; else
     fail=$((fail + 1))
-    echo "FAIL  $n"
+    echo "FAIL  $n (exit status $(cat "$TMP/$n.code"))"
     diff "tests/conformance/$n.out" "$TMP/$n.got" | head -${LINES_SHOWN:-6} | sed 's/^/      /'
     tail -${LINES_SHOWN:-4} "$TMP/$n.err" | sed 's/^/      ! /'
   fi

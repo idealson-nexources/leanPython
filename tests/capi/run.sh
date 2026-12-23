@@ -10,8 +10,8 @@ bad=0
 for c in ${@:-$(ls *.c | sed 's/\.c$//')}; do
   c=${c%.c}
   ${CC:-gcc} -shared -fPIC -w -Werror=implicit-function-declaration -I"$inc" "$c.c" -o "$out/$c.cpython-312-x86_64-linux-gnu.so" || { bad=1; continue; }
-  PYTHONPATH=$out "$py" "test_$c.py" > "$out/$c.want" 2>&1
-  PYTHONPATH=$out timeout 60 "$lean" "test_$c.py" > "$out/$c.got" 2>&1
+  PYTHONPATH=$out "$py" "test_$c.py" > "$out/$c.want" 2>&1; echo "exit status $?" >> "$out/$c.want"
+  PYTHONPATH=$out timeout 60 "$lean" "test_$c.py" > "$out/$c.got" 2>&1; echo "exit status $?" >> "$out/$c.got"
   if diff "$out/$c.want" "$out/$c.got"; then echo "ok $c"; else echo "FAILED $c"; bad=1; fi
 done
 exit $bad
