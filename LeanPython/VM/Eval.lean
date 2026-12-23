@@ -2325,7 +2325,10 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     let (v, ex) ← enterCtx m
     let r ← try
         if let some t := t then assign fr t v
-        Except.ok <$> execBlock fr body
+        let f ← execBlock fr body
+        -- a signal that came in the last statement is for `__exit__`
+        if ← attending then (← attendHook.get)
+        pure (Except.ok f)
       catch e => pure (.error e)
     match r with
     | .ok (.jump l) => if l != posLine p then return .jump l else setPos p; discard <| call ex #[m, .none, .none, .none]; return .next
