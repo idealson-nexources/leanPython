@@ -13,17 +13,22 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 
 ## Status
 
-*23 December 2026.* The project was taken over in December 2026, after nine months without a change. The interpreter core was rewritten, and work goes on every day.
+*23 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten, and work goes on every day.
 
 | Area | State | Measure |
 | --- | --- | --- |
 | Language | complete, small differences left | the bytecode it generates equals CPython's on 1217 files of the library |
-| Standard library | complete, except what is listed below | 626 failures out of 34,440 tests of CPython's own suite: 98.2 % without failure |
+| Standard library | complete, except what is listed below | 626 failures out of 34,440 tests of CPython's own suite: 98.2 % without failure, at the last full run |
+| `pip` and PyPI | works, binary wheels included | 132 of 133 widely used packages give CPython's output in one real use each |
 | Packages with native code | ten packages checked in depth | same output as CPython for each, from a wheel and compiled from source |
-| Speed | slower than CPython | 3.3 times as many instructions, geometric mean over 64 programs |
-| Several interpreters | being written | not on this branch yet |
+| C API and embedding | works | small extension modules (`tests/capi`) print what CPython prints; programs in C can embed the interpreter |
+| Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
+| `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
+| Several interpreters in one process | written, [being checked](#being-finished) | not on this branch yet |
+| Speed | slower than CPython | 2.94 times as many instructions, geometric mean over 64 programs |
+| Final check of everything | to do | see the [plan](#order-of-the-work) |
 
-How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run. **A new measure of everything, on a frozen version, is the last step of the [plan](#what-remains-to-be-done).**
+How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. **A new measure of everything, on a frozen version, is the last step of the plan.**
 
 ## Features
 
@@ -136,23 +141,39 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 
 ## What has been done
 
-What changed since the project was taken over, by subject.
+What changed since the project was taken over, in short, then by subject.
+
+| | In April 2026 | Now |
+| --- | --- | --- |
+| Lean | 4.29 | 4.37.1 |
+| Execution | a walk over the syntax tree | compiler to an intermediate form, kept in a cache; CPython's bytecode when it is asked for |
+| Standard library | about twenty modules, rewritten for leanSpec | CPython 3.12.16's own library, over modules written in Lean where CPython has C |
+| Garbage | reference counts only: no `__del__`, no `weakref`, cycles never freed | reference counts, finalizers, weak references, and a collector for cycles |
+| Packages | a stand-in for `pydantic` | `venv`, `pip`, `setuptools`, `wheel`, and the packages of PyPI |
+| Packages with native code | none | they load unchanged: `numpy`, `lxml`, `Pillow`, `cryptography`, `gevent`, … |
+| Use from C | none | `Python.h`, `libpython3.12`, `python3.12-config` |
+| Reference for the tests | expected results written by hand, and nineteen programs of leanSpec | CPython 3.12: its own test suite, and recorded outputs |
 
 ### A new interpreter core
 
-- The first engine was replaced by a new one in `LeanPython/VM/`: tokenizer, parser, symbol tables, compiler to an intermediate form, evaluator and object model, each written after CPython's sources. The files of the first engine are kept, but nothing imports them.
+- About 78,000 lines of Lean, in `LeanPython/VM/`. The first engine was replaced by a new one: tokenizer, parser, symbol tables, compiler to an intermediate form, evaluator and object model, each written after CPython's sources. The files of the first engine are kept, but nothing imports them.
 - The build moved to Lean 4.37.1.
 - CPython 3.12.16's own library replaced the earlier rewrites. It is taken unmodified and embedded in the program.
 - About fifty groups of modules that CPython writes in C are written in Lean: numbers and containers, `io`, `re`, `datetime`, `decimal`, `pickle`, `asyncio`, `json`, `csv`, `struct`, hashes, compression (zlib, bzip2, LZMA), text encodings with the East Asian ones, the Unicode tables, sockets, signals, threads, XML, and more.
-- Reference cycles are collected, and finalizers run where CPython runs them: at once when the last reference goes, before the next instruction is reported to a debugger. Counts of objects alone decide when a collection comes, so a program is collected at the same points each time that it runs. `gc.callbacks` hears of every collection.
+- Reference cycles are collected. A finalizer runs when the last reference goes, though what a function leaves is finalized after the statement that called it, which is [being corrected](#being-finished). Counts of objects alone decide when a collection comes, so a program is collected at the same points each time that it runs. `gc.callbacks` hears of every collection.
 
 ### Bytecode, tracing and `.pyc` files
 
 - Code objects have CPython's bytecode, line and exception tables, and constants. `marshal` reads and writes CPython's format, and code that comes without a source runs from its bytecode.
 - Tracing and monitoring run that bytecode, so their events, `f_lasti` and jumps are exact, `opcode` events included.
 - Specialized instructions and their caches (`dis.dis(f, adaptive=True, show_caches=True)`) come from what the code met while it ran, with CPython's counters, forms and versions of types, functions and dicts. They are shown and never give a result: what runs is always the general operation.
-- `tracemalloc` says which line made the objects that are alive, and how much memory C code holds, which is counted exactly. A program that does not start it pays next to nothing (0.2 % at most on a loop of `x += 1`). An object is counted once, for the size that `sys.getsizeof` gives when it is asked for and for the line that made it, where CPython counts blocks of memory: the items of a list go to the line that made the list, not to the one that made it grow last. Not counted: numbers, small ones or not, constants, temporary objects inside a native function, and what the interpreter keeps for itself (compiled code, names). The peak is known to about 3 %.
 - `.pyc` files are written on import. Compiled trees, which start faster, are kept in `~/.cache/leanpython`. A `.pyc` file ends with a hash of its contents and one of its source: the tree is used only if both agree, so a file that somebody made or changed runs as it is, in every process. The files are named `*.leanpython-312-3.pyc`; those of earlier versions are ignored.
+
+### Memory tools
+
+- `tracemalloc` says which line made the objects that are alive, and how much memory C code holds, which is counted exactly. A program that does not start it pays next to nothing (0.2 % at most on a loop of `x += 1`). An object is counted once, for the size that `sys.getsizeof` gives when it is asked for and for the line that made it, where CPython counts blocks of memory: the items of a list go to the line that made the list, not to the one that made it grow last. Not counted: numbers, small ones or not, constants, temporary objects inside a native function, and what the interpreter keeps for itself (compiled code, names). The peak is known to about 3 %.
+- `gc` answers as CPython does where the collector allows it: `gc.callbacks`, `gc.get_stats()`, `gc.is_tracked`, `gc.freeze`, objects finalized by `tp_del`. The [differences left](#known-limitations) come from a collector without generations.
+- `PYTHONMALLOC=debug` adds CPython's checks to the memory that C code asks for, and `LEANPYTHON_GCCHECK=1` compares each collection with a complete search of the memory.
 
 ### The C API and native packages
 
@@ -166,11 +187,14 @@ What changed since the project was taken over, by subject.
 
 ### Speed
 
+The mean over 64 programs went from 3.34 times CPython's instructions to 2.94 within the day of 23 December. The main steps:
+
 - Compiled code is cached, which divides the time to create a virtual environment and to start `pip`.
 - Attribute access, calls, loops, exceptions and generators take far fewer instructions than in the first version of the new core. Generators in the last round: a plain loop 5348 → 3441 instructions a value, inside a `with` block 4844 → 2086.
 - Creating an instance of a class without `__init__` went from 4185 to 2241 instructions, of a subclass that calls `super().__init__()` with three attributes from 14,841 to 10,508. `str.replace` with a replacement of another length, 50,000 times in a text: from 11 ms to 1.4.
 - Deleting and setting again 20,000 keys of a dict went from 5.3 s to 0.05 s, 20,000 `heappop` from 757 to 66 ms.
 - A garbage collection looks only at what changed since the last one: about 25 → 5 ms in a program with `asyncio` loaded, 210 → 12 ms with a million objects. `LEANPYTHON_GCCHECK=1` compares each collection with a complete search; it stopped at one mistake (what a suspended generator had let go of), since corrected, and finds no difference on the programs of `tests/conformance`.
+- The memory allocator of Lean sometimes fell into a slow mode, in which it took a new page for each object of a loop: a program made for that took 1298 pages, now 216. The shared `libpython3.12.so` does not have this correction yet.
 
 ### Checks
 
@@ -180,29 +204,46 @@ What changed since the project was taken over, by subject.
 
 ## What remains to be done
 
-### Being written
+The work before the closing of the project is of three kinds: what is being finished, the faults that we know, and the final check. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
 
-| Work | State | What remains |
-| --- | --- | --- |
-| **More packages of PyPI** | 132 of 133 widely used ones pass one real use | all of them again on one version, whole test suites of some (numpy again, a part of pandas) |
-| **Several interpreters in one process** (`Py_NewInterpreter`, `_xxsubinterpreters`, `_xxinterpchannels`) | runs on a branch; `test_threading` passes whole | correct the failures left in about 210 tests, prove that a program with one interpreter pays nothing |
+### Being finished
+
+Each of these runs on a work branch and comes here once all checks pass.
+
+| Work | Why | State | What remains |
+| --- | --- | --- | --- |
+| **Several interpreters in one process** (`Py_NewInterpreter`, `_xxsubinterpreters`, `_xxinterpchannels`) | asked by programs that embed Python, and part of CPython 3.12 | CPython's 209 tests about them pass; a program with one interpreter pays nothing measurable | a new interpreter must start in the same state as the first one: `warnings.simplefilter` fails there; then the landing |
+| **Moment and order of finalizers** | files, locks and `__del__` methods depend on it | written, being checked | what a function leaves must be finalized before its caller goes on, from its first variable to its last |
+| **Weak references to bound methods** | callbacks and signal libraries hold methods that way | written, being checked | `weakref.ref(obj.method)` must live as long as the method is held |
+| **Speed, last round before the freeze** | installing packages from their sources takes four times as long as with CPython | being written | installation, start of `venv`, `heapq`, lines of files, `itertools.product`, keys made from passwords with OpenSSL (a login in Django takes seconds) |
+| **More packages of PyPI** | programs of one page find some faults, whole test suites find others | begun | classes in C based on `weakref.ref` (gevent), numpy's whole suite again, the most downloaded packages again on one version, a part of pandas' suite |
+
+### Known faults, to be corrected before the freeze
+
+- **A child process may wait for ever** when the program that starts it runs other threads: about 2 times out of 130 in our test. One of these threads holds a table of the interpreter at the moment of the `fork`, and nobody gives it back in the child.
+- **Passwords in Django**: PBKDF2 takes 3.6 times as long as with CPython.
+- **The shared `libpython3.12.so`** keeps the slow mode of the allocator described [above](#speed).
 
 ### Planned
 
-- **Weak references to bound methods**: `weakref.ref(obj.method)` must live as long as the method is held.
-- **Packages**: numpy's suite again on the final version, a part of pandas' suite, the calls of classes that have a `tp_vectorcall` of their own.
-- **Speed**: generators (still 4 to 6 times CPython's instructions), `tokenize`, `pickle`, text files, start of child processes.
 - **Embedding**: the rest of `test_embed`, once several interpreters work.
-- **Remaining failures** of CPython's suite: the list that the final measure will give.
+- **C API**: the calls of classes that have a `tp_vectorcall` of their own; replacing the evaluation of frames (PEP 523), if it can be done without inventing anything.
 
 ### Order of the work
 
-1. Several interpreters, which touch the most files.
-2. More packages of PyPI, and the corrections of the C API that they ask for.
-3. The speed work, which hardly depends on the others.
-4. **Code freeze.**
-5. Final measure on the frozen version: all of CPython's suite, the ten packages, the tests of this repository and of leanSpec, and a build from a fresh clone.
-6. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason.
+1. Several interpreters, which touch the most files. The others wait for them, or adapt afterwards.
+2. Packages of PyPI and the corrections of the C API that they ask for; finalizers and bound methods; the last round of speed. These three hardly depend on each other.
+3. **Code freeze**: only corrections of regressions after that.
+4. **Final check on the frozen version**: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone.
+5. Correction of the regressions that this check finds, and the check again for what they touch.
+6. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason, or to the continuous work.
+
+### Continuous work
+
+Two subjects have no natural end. They do not hold the freeze, and they go on after it, version after version:
+
+- **Speed**: generators and coroutines (still 4 to 6 times CPython's instructions), `tokenize`, `pickle`, text files, start of child processes, installation of packages from their sources, calls between Python and C. Each step is measured in instructions on the same 64 programs, and must not slow the others down.
+- **Remaining differences from CPython**: the failures that the final check will list, among them those of `test_finalization`, `test_descr`, `test_marshal`, `test_dict` and `test_exceptions`, and what users report. Each one is either corrected, with a test, or explained in the known limitations.
 
 ## Known limitations
 
@@ -218,6 +259,8 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Small integers and strings compare by value with `is`.
 - Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
 - Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string: names are looked up without running Python code.
+- Starting a child process while other threads run can, rarely, leave it waiting for ever ([to be corrected](#known-faults-to-be-corrected-before-the-freeze)).
+- What a function leaves is finalized after the statement that called it and in the reverse order, not before its caller goes on. This will be corrected.
 - Bound methods have no identity of their own: a weak reference to one is dead at once, even while a variable holds the method. This will be corrected.
 - The cyclic garbage collector has no generations: every collection finds all the garbage, whatever the generation asked, though it looks again only at what changed; `gc.callbacks` and `gc.get_stats()` give generation 2 to those that nobody asked for. An object that a collection found alive is an old one for `gc.get_objects(generation=n)`. Collections come after 200,000 new objects or more, in proportion to what there is to look at, sooner after `gc.collect()` and `gc.enable()`, or as `gc.set_threshold` says, though less often when there is much to look at; the first of its three numbers alone counts. The number that `gc.collect()` returns, and `gc.callbacks` hears, counts lists, dicts, sets, tuples, functions, classes and instances as CPython does, but not everything that CPython allocates beside them (the frames of a traceback, the iterators inside others); `gc.get_stats()` counts what the interpreter allocated for the collections that nobody listened to.
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
@@ -230,7 +273,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 ## Performance
 
-LeanPython is slower than CPython 3.12. Counted in instructions, which do not depend on the load of the machine, it takes **3.3 times** as many as CPython: geometric mean over 64 programs, on version `4af8d7a`.
+LeanPython is slower than CPython 3.12. Counted in instructions, which do not depend on the load of the machine, it takes **2.94 times** as many as CPython: geometric mean over 64 programs, on version `fa887c2` (3.34 on `4af8d7a`, nine hours earlier). By kind of program, measured on `4af8d7a`, so rather better now:
 
 | Kind of program | Instructions, against CPython |
 | --- | --- |
@@ -241,6 +284,7 @@ LeanPython is slower than CPython 3.12. Counted in instructions, which do not de
 | Generators and coroutines (version `832fd70`) | 4 to 6 |
 | `ast.walk`, `decimal`, `heapq` (the last two improved since) | 9 to 12 |
 
+- **Passwords**: PBKDF2 with SHA-256 takes 3.6 times as long as with CPython; making or checking a password in Django takes seconds. OpenSSL will do this work, as in CPython.
 - **Start**: about twice as long as CPython's.
 - **Garbage collection**: about 8 ms with `asyncio`, `unittest` and `json` loaded, against 4 ms.
 - **Calls between Python and C** are slow: `a + a` with two small numpy arrays takes about 10 µs against 0.5. On an array of a million elements, where the work is in C, 2.5 ms against 1.6.
