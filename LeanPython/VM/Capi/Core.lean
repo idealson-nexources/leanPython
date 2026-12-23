@@ -1348,8 +1348,17 @@ initialize pool : Cell (Array USize) ← mkCell #[]
     poolLevel.set 0
     for q in all.extract low (low + 2048) do decRef q
     poolLevel.set level
-/-- Has this Lean object other owners than the one asking? -/
-@[extern c inline "(uint8_t)(!(#1 & 1) && *(int32_t*)#1 != 1)"] private opaque sharedPrim (o : USize) : BaseIO UInt8
+/-- Has this Lean object other owners than the `mine` references of the one asking? -/
+@[extern c inline "(uint8_t)(!(#1 & 1) && *(int32_t*)#1 != (int32_t)#2)"] private opaque sharedPrim (o mine : USize) : BaseIO UInt8
+/-- Has something else than its block at `p` the value of this word, or its cell? A block with attributes owns those, which are the cell, and
+so does the owner that keeps them for `__del__` (`newObj`). -/
+private def heldElse (p w key fl : USize) : BaseIO Bool := do
+  if (← sharedPrim w 1) != 0 then return true
+  let cell := key &&& ~~~7
+  let mut mine : USize := 1
+  if fl &&& fAttrs != 0 then if (← peek (extraAt p)) == cell then mine := mine + 1
+  if let .obj _ _ (.owned g _) := ← getV w then if ← g.owns then mine := mine + 1
+  return (← sharedPrim cell mine) != 0
 
 -- C code may leave a call for another one that waits elsewhere: greenlet copies the C stack away and puts another in its place, along
 -- with fields of the thread's state. `datastack_top`, one of them, holds here the number of the stack; when it has changed, what Lean
@@ -1643,13 +1652,13 @@ def claimFrame (p : USize) : BaseIO Unit := do
   let key ← peek (keyAt p)
   let w ← peek (wordAt p)
   if key != 0 && fl &&& fMirror != 0 && (fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 || ty == frameTyP ()) then if (← poolLevel.get) != 0 then
-    if (← sharedPrim w) != 0 || (← sharedPrim (key &&& ~~~7)) != 0 then if (← mirrorGet key) == p then
+    if ← heldElse p w key fl then if (← mirrorGet key) == p then
       poke p 1
       if ty == frameTyP () then claimFrame p else poolAdd p
       return
   let mine ← if key == 0 then pure false else pure ((← mirrorGet key) == p)
   let sleeps ← if mine && fl &&& fMirror != 0 && w != 0 then
-      if !hasCell (← getV w) then pure false else pure ((← sharedPrim w) != 0 || (← sharedPrim (key &&& ~~~7)) != 0)
+      if !hasCell (← getV w) then pure false else heldElse p w key fl
     else pure false
   if mine then discard <| table 0 2 key 0
   if fl &&& fMirror != 0 && w != 0 then
@@ -1826,6 +1835,25 @@ def borrow (v : Value) : BaseIO USize := do
   let p ← toC v
   poolAdd p
   return p
+/-- Next item of an iterator on a list that C code has too, taken from its block, or 0: Lean would have to compare the whole list each time with
+what it saw of it (see `lookIn`). -/
+@[noinline] def listStep (o : USize) : BaseIO USize := do
+  if o == 0 then return 0
+  if (← flagsOf (← tyOf o)) &&& fMirror == 0 then return 0
+  let w ← peek (wordAt o)
+  if w == 0 then return 0
+  let .iter _ r ← getV w | return 0
+  let c := r.ref Iter
+  let .list l i ← c.get | return 0
+  let n ← nodesOf l.raw
+  if n == 0 then return 0
+  let p ← peek (n + 16)
+  if i.toUSize ≥ (← peek (p + Off.var.ob_size)) then return 0
+  let q ← peek ((← peek (p + Off.list.ob_item)) + i.toUSize * 8)
+  if q != 0 then
+    incRef q
+    c.set (.list l (i + 1))
+  return q
 @[noinline] def poolDrop (n : Nat) : BaseIO Unit := do
   let all ← pool.get
   pool.set (all.extract 0 n)

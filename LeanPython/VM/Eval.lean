@@ -3482,9 +3482,9 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
   | .cls r =>
     match (← rdCls r).mcls with
     | .unbound =>
-      if args.size == 1 && kw.isEmpty && isCls f typeT then typeOfM args[0]! else instantiate f args kw
+      if args.size == 1 && kw.isEmpty && isCls f typeT then typeOfM args[0]! else make r
     | m => match ← lookupMro m "__call__" with
-      | some (.bi "__call__" 2 _) | none => instantiate f args kw
+      | some (.bi "__call__" 2 _) | none => make r
       | some c => callKw (← bind c f m) args kw
   | .meth s g _ => noteBound f; callKw g (#[s] ++ args) kw
   | .obj _ _ (.owned ..) =>
@@ -3493,6 +3493,10 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     | none => byMethod
   | _ => byMethod
 where
+  make (r : U) : M Value := do
+    -- a type of C may have a `tp_vectorcall`, called in place of `tp_new` and `tp_init`
+    if (← rdCls r).native then if let some v ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) then return v
+    instantiate f args kw
   byMethod : M Value := do
     match ← special f "__call__" with
     | some g@(.func _) => callKw g (#[f] ++ args) kw

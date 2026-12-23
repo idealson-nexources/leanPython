@@ -153,8 +153,7 @@ def showExc (e : Value) (file : Value) : M Unit := do
     writeErr s!"object address  : 0x{natBase (idOf e) 16}\nobject refcount : {n}\nobject type     : 0x{natBase (idOf (typeOf e)) 16}\nobject type name: {← typeName e}\nobject repr     : {r}\nlost sys.stderr\n"
     return
   let act : M Unit := do
-    let own ← if (← isExc e "SyntaxError") || (← isExc e "NameError") then pure true else pure !(((← tryAttr e "__context__").getD .none) matches .none)
-    let pr ← getattr (← importModule (if own then "_excprint" else "traceback")) "print_exception"
+    let pr ← getattr (← importModule "_excprint") "print_exception"
     match (← rdDict sysD).getStr? "tracebacklimit" with
     | some (.int n) =>
       -- the last calls are kept, unlike what the module does by itself

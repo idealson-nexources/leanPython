@@ -9,6 +9,7 @@ import traceback
 
 _format = traceback.TracebackException._format_syntax_error
 _init = traceback.TracebackException.__init__
+_format_frame = traceback.StackSummary.format_frame_summary
 
 
 def _error_text(text, offset, end_offset):
@@ -56,8 +57,29 @@ def _new_init(self, exc_type, *args, **kwds):
         self._str += '?'
 
 
+def _frame_summary(self, frame_summary):
+    # blanks at the end of a line are shown, and do not move the marks below it
+    line = frame_summary._original_line
+    text = line.rstrip('\n') if line else ''
+    bare = text.rstrip()
+    if not bare or bare == text:
+        return _format_frame(self, frame_summary)
+    blanks = len(text) - len(bare)
+    frame_summary._line = bare + '#' * blanks + '\n'
+    try:
+        row = _format_frame(self, frame_summary)
+    finally:
+        frame_summary._line = line
+    head, shown, marks = row.partition(f"    {bare.strip()}{'#' * blanks}\n")
+    if frame_summary.colno is not None and frame_summary.end_lineno != frame_summary.lineno:
+        # up to the last character, even from the first one
+        marks = marks[:-1 - blanks] + '\n' if marks else f"    {'^' * len(bare.strip())}\n"
+    return f"{head}    {text.lstrip()}\n{marks}" if shown else row
+
+
 def print_exception(exc, /, *args, **kwds):
     cls = traceback.TracebackException
+    traceback.StackSummary.format_frame_summary = _frame_summary
     cls._format_syntax_error = _syntax_error
     cls.__init__ = _new_init
     try:
@@ -65,3 +87,4 @@ def print_exception(exc, /, *args, **kwds):
     finally:
         cls._format_syntax_error = _format
         cls.__init__ = _init
+        traceback.StackSummary.format_frame_summary = _format_frame

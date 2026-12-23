@@ -283,13 +283,16 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
       if (← find self "__getitem__").isNone then typeError s!"'{← typeName self}' object is not iterable"
       getIter self
     | _, _ => must self name #[]
-  | "tp_iternext" => some fun a _ _ _ _ => api 0 do
-    let self ← fromC a
-    -- the end is told by NULL without an exception
-    -- unless it has a value, as the result of a future that a coroutine of Cython waits for
-    try toC (← must self "__next__" #[]) catch e =>
-      if !(← isExc e "StopIteration") then throw e
-      if (← getattr e "value") matches .none then return 0 else throw e
+  | "tp_iternext" => some fun a _ _ _ _ => do
+    let q ← listStep a
+    if q != 0 then return q
+    api 0 do
+      let self ← fromC a
+      -- the end is told by NULL without an exception
+      -- unless it has a value, as the result of a future that a coroutine of Cython waits for
+      try toC (← must self "__next__" #[]) catch e =>
+        if !(← isExc e "StopIteration") then throw e
+        if (← getattr e "value") matches .none then return 0 else throw e
   | "nb_power" => some fun a b m _ _ => obj do
     let (x, y, z) := (← fromC a, ← fromC b, ← fromC m)
     if z matches .none then binary "nb_power" "__pow__" "__rpow__" x y

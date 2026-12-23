@@ -39,7 +39,12 @@ def liveObjects : M (Array Value) := do
     fr := f.back
   -- these first, as they were made: programs sort of rely on this (gevent prints its greenlets so)
   roots := (← (← blocksOfC.get)) ++ roots
-  return (← reachable roots).filter fun v => !(v matches .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .unbound | .tuple #[])
+  let kind ← gcClass.get
+  (← reachable roots).filterM fun v => do match v with
+    | .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .complex .. | .ellipsis | .notImpl | .unbound | .tuple #[] => return false
+    -- types of C say whether the collector knows their objects
+    | .obj (.cls r) .. => return (← kind r) != some false
+    | _ => return true
 
 def abcData (c : Value) : M (Cell AbcData) := do
   let some d ← tryAttr c "_abc_impl" | typeError "_abc_impl is set to a wrong type"

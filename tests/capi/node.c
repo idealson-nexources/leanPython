@@ -162,13 +162,37 @@ static PyObject *store(PyObject *m, PyObject *d) {
 static PyObject *stored(PyObject *m, PyObject *i) { return Py_NewRef(PyTuple_GET_ITEM(loops[PyLong_AsLong(i)], 1)); }
 static PyObject *null_capsule(PyObject *m, PyObject *a) { return PyBool_FromLong(PyCapsule_IsValid(NULL, "x")); }
 
+/* a type with a `tp_vectorcall` of its own, which its subclasses do not have */
+static PyObject *fast_new(PyTypeObject *t, PyObject *a, PyObject *k) { puts("tp_new"); fflush(stdout); return t->tp_alloc(t, 0); }
+static PyObject *fast_vectorcall(PyObject *t, PyObject *const *a, size_t nf, PyObject *names) {
+    printf("tp_vectorcall %zd %zd\n", PyVectorcall_NARGS(nf), names ? PyTuple_GET_SIZE(names) : 0); fflush(stdout);
+    if (names) return PyErr_Format(PyExc_TypeError, "%s() takes no keyword arguments", ((PyTypeObject *)t)->tp_name);
+    return ((PyTypeObject *)t)->tp_alloc((PyTypeObject *)t, 0);
+}
+static PyTypeObject FastType = {
+    PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "node.Fast", .tp_basicsize = sizeof(PyObject), .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+    .tp_new = fast_new, .tp_vectorcall = fast_vectorcall,
+};
+/* what a finalizer sees: the object ends with its last reference, not later */
+static PyObject *consume(PyObject *m, PyObject *a) {
+    PyObject *x, *it = PyObject_GetIter(a);
+    if (!it) return NULL;
+    while ((x = PyIter_Next(it))) {
+        PyObject *a = PyObject_GetAttrString(x, "name");
+        printf("%s, size %zd", PyUnicode_AsUTF8(a), PyObject_Size(x)); Py_DECREF(a);
+        fflush(stdout); Py_DECREF(x); puts(", released"); fflush(stdout);
+    }
+    Py_DECREF(it);
+    if (PyErr_Occurred()) return NULL;
+    Py_RETURN_NONE;
+}
 static PyObject *count(PyObject *m, PyObject *a) { return PyLong_FromLong(alive); }
 
 static PyMethodDef methods[] = {{"count", count, METH_NOARGS}, {"function", function, METH_O}, {"dirty", dirty, METH_O}, {"store", store, METH_O}, {"stored", stored, METH_O},
-    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {"valued", (PyCFunction)(void *)valued, METH_FASTCALL}, {NULL}};
+    {"null_capsule", null_capsule, METH_NOARGS}, {"set_busy", set_busy, METH_O}, {"empty", empty, METH_NOARGS}, {"valued", (PyCFunction)(void *)valued, METH_FASTCALL}, {"consume", consume, METH_O}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "node", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_node(void) {
-    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0 || PyType_Ready(&OwnType) < 0 || (ValuedType.tp_base = &_PyWeakref_RefType, PyType_Ready(&ValuedType) < 0)) return NULL;
+    if (PyType_Ready(&NodeType) < 0 || PyType_Ready(&HeldType) < 0 || PyType_Ready(&RefuseType) < 0 || PyType_Ready(&FlatType) < 0 || PyType_Ready(&BusyType) < 0 || PyType_Ready(&OwnType) < 0 || PyType_Ready(&FastType) < 0 || (ValuedType.tp_base = &_PyWeakref_RefType, PyType_Ready(&ValuedType) < 0)) return NULL;
     PyObject *m = PyModule_Create(&def);
     if (m) PyModule_AddObjectRef(m, "Node", (PyObject *)&NodeType);
     if (m) PyModule_AddObjectRef(m, "Held", (PyObject *)&HeldType);
@@ -176,6 +200,7 @@ PyMODINIT_FUNC PyInit_node(void) {
     if (m) PyModule_AddObjectRef(m, "Flat", (PyObject *)&FlatType);
     if (m) PyModule_AddObjectRef(m, "Busy", (PyObject *)&BusyType);
     if (m) PyModule_AddObjectRef(m, "Own", (PyObject *)&OwnType);
+    if (m) PyModule_AddObjectRef(m, "Fast", (PyObject *)&FastType);
     if (m) PyModule_AddObjectRef(m, "Valued", (PyObject *)&ValuedType);
     if (m) PyModule_AddObject(m, "Managed", PyType_FromSpec(&managed_spec));
     return m;

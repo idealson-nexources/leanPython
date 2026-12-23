@@ -104,7 +104,35 @@ for c in node.Valued, Low:
 o = C(); r, check, target = node.valued(o, ended, 7); print(r(), check, target is o, r.value) if r() is not o else print("same", check, target is o, r.value)
 kept = weakref.WeakKeyDictionary(); kept[o] = r; gc.collect(); print(len(kept), kept[o] is r); del o, target; print(len(kept), ends[-1])
 r.value = r; r = s = None; gc.collect(); ends.clear(); plain = None; gc.collect(); print(node.count() - start)
-# the fields of a new object are empty, whatever gives the memory
+# a type of C with a `tp_vectorcall`: Python's calls use it too, not those of a subclass, nor an explicit `type.__call__`
 import os, subprocess, sys
+class Slow(node.Fast): pass
+sys.stdout.flush()
+for f in node.Fast, Slow, lambda *a, **k: type.__call__(node.Fast, *a, **k), node.Fast.__new__:
+    for a, k in ((), {}), ((1, 2), {}), ((), {"x": 1}):
+        try: r = type(f(*((node.Fast,) if f == node.Fast.__new__ else ()), *a, **k)).__name__
+        except TypeError as e: r = e
+        print(r, flush=True)
+# finalizers of what an iterator gives to C code run when it releases it
+for base in object, list, tuple, str, dict, int, set, bytes:
+    class L(base):
+        def __del__(self): print(" del", self.name, end="", flush=True)
+        def __len__(self): return 0
+    def new(n): o = L(); o.name = n; return o
+    def g(): yield new("a"); print("next", flush=True); yield new("b")
+    print(base.__name__, flush=True); node.consume(g()); node.consume(map(new, "cd")); node.consume(iter([new("e")]))
+# an iterator on a list that C code holds sees what changes in it meanwhile
+class Grow:
+    name = "grow"
+    def __len__(self):
+        if len(items) < 6: items.append(Grow()); items.append(Grow())
+        elif len(items) == 6: del items[4:]
+        return len(items)
+items = [Grow()]; node.consume(items); print(len(items), flush=True)
+items = [Grow() for _ in range(5)]; i = iter(items); next(i); node.consume(i); print(len(items), list(i), flush=True)
+# the collector knows the objects of a type of C if the type says so
+one, other = node.Fast(), node.Node(); found = gc.get_objects()
+print([gc.is_tracked(x) for x in (one, other)], [any(x is y for y in found) for x in (one, other)], flush=True); del one, other, found
+# the fields of a new object are empty, whatever gives the memory
 for how in "malloc", "debug", "malloc_debug":
     print(how, subprocess.run([sys.executable, "-c", "import node; print(node.empty())"], env={**os.environ, "PYTHONMALLOC": how}, capture_output=True, text=True).stdout)

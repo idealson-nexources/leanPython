@@ -386,10 +386,13 @@ def listed (o : USize) (n : Nm) : BaseIO USize := obj do
 
 @[export PyIter_Check] def iterCheck (o : USize) : BaseIO USize := test do has (← fromC o) "__next__"
 @[export PyAIter_Check] def aiterCheck (o : USize) : BaseIO USize := test do has (← fromC o) "__anext__"
-@[export PyIter_Next] def iterNext (o : USize) : BaseIO USize := api 0 do
-  match ← next? (← fromC o) with
-  | some x => toC x
-  | none => return 0
+@[export PyIter_Next] def iterNext (o : USize) : BaseIO USize := do
+  let q ← listStep o
+  if q != 0 then return q
+  api 0 do
+    match ← next? (← fromC o) with
+    | some x => toC x
+    | none => return 0
 /-- 1 with what is yielded, 0 with the value returned, -1 for an exception. -/
 @[export PyIter_Send] def iterSend (o arg res : USize) : BaseIO USize := api (0 - 1) do
   poke res 0

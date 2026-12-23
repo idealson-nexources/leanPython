@@ -652,10 +652,15 @@ initialize
     freeRuntime v p
 
 initialize nativeCall.set fun f args kw => do
+  let name : BaseIO String := return match ← (reprV f).toBaseIO with | .ok r => r | .error _ => "a function"
+  if let .cls r := f then
+    let t ← mirrorGet r.raw
+    let v ← if t == 0 then pure 0 else peek (t + ty.tp_vectorcall)
+    if v == 0 then return none
+    return some (← withC f fun p => do result (← vecCall (fun v a b c d => callC v a b c d) v p args kw) name)
   let p ← nativeOf f
   if p == 0 then return none
   let t ← tyOf p
-  let name : BaseIO String := return match ← (reprV f).toBaseIO with | .ok r => r | .error _ => "a function"
   let v ← vectorOf p
   if v != 0 then return some (← withC f fun p => do result (← vecCall (fun v a b c d => callC v a b c d) v p args kw) name)
   let g ← peek (t + ty.tp_call)

@@ -162,6 +162,11 @@ private opaque reviveGuardPrim (a : USize) : BaseIO Guard
 private opaque blockPrim (g : @& Guard) : USize
 @[noinline] def Guard.block (g : @& Guard) : USize := blockPrim g
 
+@[extern c inline "({ extern lean_object* lp_owner_free(size_t); lean_external_object* x_ = lean_to_external(#1); (uint8_t)(x_->m_class->m_finalize == (void(*)(void*))lp_owner_free && x_->m_data != 0); })"]
+private opaque ownsPrim (g : @& Guard) : BaseIO Bool
+/-- Does this guard still own something (`mkOwner`)? -/
+@[noinline] def Guard.owns (g : @& Guard) : BaseIO Bool := ownsPrim g
+
 /-- Address of a cell, without keeping it alive. -/
 @[extern c inline "((size_t)#1)"] private opaque addrPrim (u : @& U) : USize
 @[noinline] def U.raw (u : @& U) : USize := addrPrim u

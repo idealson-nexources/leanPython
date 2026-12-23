@@ -247,7 +247,9 @@ initialize startHooks.modify (·.push do
   blockRefs.set traversed
   gcClass.set fun r => do
     let t ← mirrorGet r.raw
-    if t == 0 || (← rdCls r).builtin then return none
+    if t == 0 then return none
+    let d ← rdCls r
+    if d.builtin && !d.native then return none
     return some ((← flagsOf t) &&& 0x4000 != 0)
   blocksOfC.set trackedNow
   let g ← mkRef noneC (← mkU ())
