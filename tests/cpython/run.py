@@ -45,6 +45,11 @@ class Result(unittest.TextTestResult):
         super().stopTest(test)
 
 
+def deeper(n, f):
+    """Call f below n frames: regrtest has that many, and test_tracemalloc counts them."""
+    return f() if n == 0 else deeper(n - 1, f)
+
+
 # processes started by the tests (multiprocessing) import this file again: they must not run them
 if __name__ == "__main__":
     name = sys.argv[1]
@@ -60,7 +65,7 @@ if __name__ == "__main__":
     if name.split(".")[0] in ("test_signal", "test_selectors", "test_asyncio", "test_file_eintr", "test_socket", "test_threading",
                               "test_subprocess", "test_select", "test_poll", "test_epoll"):
         limit = 0
-    r = unittest.TextTestRunner(verbosity=0, stream=sys.stdout, resultclass=Result).run(suite)
+    r = deeper(12, lambda: unittest.TextTestRunner(verbosity=0, stream=sys.stdout, resultclass=Result).run(suite))
     for test, reason in r.skipped:
         print("SKIP", test.id() if hasattr(test, "id") else test, "|", " ".join(str(reason).split()))
     sys.stdout.flush()

@@ -34,43 +34,112 @@ namespace LeanPython.VM.Tracemalloc
 
 @[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)calloc(#1, 8); })"] private opaque roomPrim (n : USize) : BaseIO USize
 @[extern c inline "({ extern void free(void*); free((void*)#1); lean_box(0); })"] private opaque freePrim (p : USize) : BaseIO Unit
-@[extern c inline "({ ((size_t*)#1)[#2] = #3; lean_box(0); })"] private opaque putPrim (p i v : USize) : BaseIO Unit
-@[extern c inline "(((size_t*)#1)[#2])"] private opaque getPrim (p i : USize) : BaseIO USize
-@[noinline] private def room (n : USize) : BaseIO USize := roomPrim n
-@[noinline] private def free (p : USize) : BaseIO Unit := freePrim p
-@[noinline] private def put (p i v : USize) : BaseIO Unit := putPrim p i v
-@[noinline] private def at_ (p i : USize) : BaseIO USize := getPrim p i
-/- Put the headers of the objects in the place of their addresses. The memory of a big object may have been given back to the system: the
-system reads it for us, and stops where there is nothing (14 is `EFAULT`; where it refuses to do this at all, the headers are read directly). -/
+@[extern c inline "(*(size_t*)#1)"] private opaque rd (a : USize) : BaseIO USize
+@[extern c inline "({ *(size_t*)#1 = #2; lean_box(0); })"] private opaque wr (a v : USize) : BaseIO Unit
+/- Put the headers of `n` objects (256 at most) in the place of their addresses. The memory of a big object may have been given back to the system:
+the system reads it for us into `room` (64 KB), and stops where there is nothing (14 is `EFAULT`; where it refuses to do this at all, the headers are
+read directly). Addresses of the same page that follow each other are read at once: this is what makes it cheap. -/
 @[extern c inline "({ extern long process_vm_readv(int, const void*, unsigned long, const void*, unsigned long, unsigned long); extern int getpid(void); extern int* __errno_location(void); \
-  size_t* a_ = (size_t*)#1; size_t n_ = #2, i_ = 0; struct { void* b; size_t l; } loc_, rem_[256]; size_t out_[256]; int pid_ = getpid(); \
-  while (i_ < n_) { size_t k_ = n_ - i_ < 256 ? n_ - i_ : 256; for (size_t j_ = 0; j_ < k_; j_++) { rem_[j_].b = (void*)a_[i_ + j_]; rem_[j_].l = 8; } loc_.b = out_; loc_.l = 8 * k_; \
-    long r_ = process_vm_readv(pid_, &loc_, 1, rem_, k_, 0); \
-    if (r_ < 0 && *__errno_location() != 14) { for (size_t j_ = 0; j_ < k_; j_++) a_[i_ + j_] = *(size_t*)a_[i_ + j_]; i_ += k_; continue; } \
-    size_t d_ = r_ < 0 ? 0 : (size_t)r_ / 8; for (size_t j_ = 0; j_ < d_; j_++) a_[i_ + j_] = out_[j_]; i_ += d_; if (d_ < k_) a_[i_++] = 0; } lean_box(0); })"]
-private opaque headsPrim (a n : USize) : BaseIO Unit
-@[noinline] private def heads (a n : USize) : BaseIO Unit := headsPrim a n
+  size_t* a_ = (size_t*)#1; size_t n_ = #2, i_ = 0, room_ = #3, at_[256], end_[256]; struct { size_t b, l; } loc_, rem_[256]; int pid_ = getpid(); \
+  while (i_ < n_) { size_t k_ = 0, len_ = 0, j_ = i_; \
+    while (j_ < n_) { size_t lo_ = a_[j_], hi_ = lo_, m_ = j_ + 1; \
+      while (m_ < n_ && a_[m_] >> 12 == lo_ >> 12) { if (a_[m_] < lo_) lo_ = a_[m_]; if (a_[m_] > hi_) hi_ = a_[m_]; m_++; } \
+      size_t l_ = hi_ - lo_ + 8; if (len_ + l_ > 65536) break; \
+      rem_[k_].b = lo_; rem_[k_].l = l_; at_[k_] = len_; end_[k_++] = m_; len_ += l_; j_ = m_; } \
+    loc_.b = room_; loc_.l = len_; long r_ = process_vm_readv(pid_, &loc_, 1, rem_, k_, 0); \
+    if (r_ < 0 && *__errno_location() != 14) { for (; i_ < j_; i_++) a_[i_] = *(size_t*)a_[i_]; continue; } \
+    size_t d_ = r_ < 0 ? 0 : (size_t)r_; \
+    for (size_t e_ = 0; e_ < k_; e_++) { int ok_ = at_[e_] + rem_[e_].l <= d_; \
+      for (; i_ < end_[e_]; i_++) a_[i_] = ok_ ? *(size_t*)(room_ + at_[e_] + (a_[i_] - rem_[e_].b)) : 0; \
+      if (!ok_) break; } } lean_box(0); })"]
+private opaque headsPrim (a n room : USize) : BaseIO Unit
 
 /-- What an object is, for its size: a list, dict, set, frozenset, bytearray, instance, text, bytes, tuple, or anything else. -/
 private inductive Kind where
   | list | dict | set | fset | barr | inst | str | bytes | tuple | other
-deriving BEq
+deriving BEq, Inhabited
+private def Kind.code : Kind → USize
+  | .list => 0 | .dict => 1 | .set => 2 | .fset => 3 | .barr => 4 | .inst => 5 | .str => 6 | .bytes => 7 | .tuple => 8 | .other => 9
+private def Kind.of (n : USize) : Kind :=
+  if n == 0 then .list else if n == 1 then .dict else if n == 2 then .set else if n == 3 then .fset else if n == 4 then .barr else if n == 5 then .inst
+  else if n == 6 then .str else if n == 7 then .bytes else if n == 8 then .tuple else .other
 /-- First byte of the header of an object of that kind. -/
-private def Kind.tag : Kind → USize
+@[inline] private def Kind.tag : Kind → USize
   | .str => 249 | .bytes => 248 | .tuple => 246 | _ => 253
 /-- Where the mark is in the header. -/
-private def Kind.mark : Kind → USize
+@[inline] private def Kind.mark : Kind → USize
   | .bytes => 0x200000000000 | _ => 0x20000000000000
 
-private structure Rec where
-  kind : Kind
-  /-- Bytes; for an instance, those of its attributes are in `more`. -/
-  size : Nat
-  more : Nat
-  trace : Nat
+/- The table of the objects of Lean, by address, in plain memory: it is gone through often (`sweep`), and nothing of it is to be counted. Three words:
+its number of places (a power of two), of objects, of places ever used; then four words for each place: the address (0: never used, 1: free again),
+the size, the size of the attributes of an instance, the kind and 256 times the number of the trace. -/
+initialize table : Cell USize ← mkCell 0
+@[inline] private def place (t i : USize) : USize := t + 24 + 32 * i
+/-- Where to look for an address first. The objects of a page of memory are neighbours, for `headsPrim`: each page has 256 places that follow each other,
+begun anywhere in them. -/
+@[inline] private def hash (cap a : USize) : USize :=
+  let x := (a >>> 12) * 0x9E3779B97F4A7C15
+  (((x >>> 32) <<< 8) ||| (((a >>> 4) + (x >>> 24)) &&& 0xFF)) &&& (cap - 1)
+private partial def seek (t cap a i : USize) : BaseIO USize := do
+  let x ← rd (place t i)
+  if x == a then return place t i
+  if x == 0 then return 0
+  seek t cap a ((i + 1) &&& (cap - 1))
+/-- The place of an object, 0 if it has none. -/
+private def find (a : USize) : BaseIO USize := do
+  let t ← table.get
+  if t == 0 then return 0
+  let cap ← rd t
+  seek t cap a (hash cap a)
+private partial def vacant (t cap i : USize) : BaseIO USize := do
+  if (← rd (place t i)) ≤ 1 then return place t i
+  vacant t cap ((i + 1) &&& (cap - 1))
+/-- Put an object that is not there. -/
+private def enter (t a size more info : USize) : BaseIO Unit := do
+  let cap ← rd t
+  let e ← vacant t cap (hash cap a)
+  if (← rd e) == 0 then wr (t + 16) ((← rd (t + 16)) + 1)
+  wr (t + 8) ((← rd (t + 8)) + 1)
+  wr e a
+  wr (e + 8) size
+  wr (e + 16) more
+  wr (e + 24) info
+/-- Call `f` on each place in use. -/
+@[specialize] private partial def eachPlace (f : USize → BaseIO Unit) : BaseIO Unit := do
+  let t ← table.get
+  if t != 0 then go t (← rd t) 0
+where
+  go (t cap i : USize) : BaseIO Unit := do
+    if i < cap then
+      if (← rd (place t i)) > 1 then f (place t i)
+      go t cap (i + 1)
+/-- Note an object: a new one, or one that has the address of one that ended. False if there is no memory for the table. -/
+private def note (a size more info : USize) : BaseIO Bool := do
+  let e ← find a
+  if e != 0 then
+    wr (e + 8) size
+    wr (e + 16) more
+    wr (e + 24) info
+    return true
+  let t ← table.get
+  let cap ← if t == 0 then pure 0 else rd t
+  let used ← if t == 0 then pure 0 else rd (t + 16)
+  if 2 * (used + 1) ≤ cap then enter t a size more info; return true
+  let live ← if t == 0 then pure 0 else rd (t + 8)
+  let cap' := if cap == 0 then 1024 else if 4 * live ≥ cap then 2 * cap else cap
+  let t' ← roomPrim (3 + 4 * cap')
+  if t' == 0 then return false
+  wr t' cap'
+  eachPlace fun e => do enter t' (← rd e) (← rd (e + 8)) (← rd (e + 16)) (← rd (e + 24))
+  if t != 0 then freePrim t
+  table.set t'
+  enter t' a size more info
+  return true
+private def count : BaseIO Nat := do
+  let t ← table.get
+  if t == 0 then return 0 else return (← rd (t + 8)).toNat
 
-/-- Objects of Lean by address; memory of C by address and domain, with its size and lines. -/
-initialize objs : Cell (Std.HashMap USize Rec) ← mkCell {}
+/-- Memory of C by address and domain, with its size and lines. -/
 initialize blocks : Cell (Std.HashMap (USize × UInt32) (Nat × Nat)) ← mkCell {}
 /-- Lines of an allocation, the last call first, and how many there were in all: numbered, each once. -/
 initialize traces : Cell (Array (Value × Nat)) ← mkCell #[]
@@ -115,53 +184,97 @@ private def kindOf (v : Value) : Kind × USize := if let some u := cell? v then 
   | .meth .. | .mproxy _ | .module _ => (.other, 0)
   | _ => match v.handle? with | some r => (.other, r.raw) | none => (.other, 0)
 
+/-- Bytes of a text at this address: `sys.getsizeof`, without going through it if it is ASCII. -/
+private def textSize (a : USize) : BaseIO USize := do
+  let n ← rd (a + 24)
+  if (← rd (a + 8)) == n + 1 then return 41 + n
+  let m := (← held String a).foldl (fun m c => max m c.toNat) 0
+  return if m < 256 then 57 + n else if m < 65536 then 58 + 2 * n else 60 + 4 * n
 /-- Bytes of an object, without calling a `__sizeof__` written in Python, nor its attributes. -/
-private def bytesOf (v : Value) : BaseIO Nat := do
-  let r ← (do
-    match ← lookupMro (typeOf v) "__sizeof__" with
-    | some (.bi ..) => sizeOf v
-    | _ => match ← lookupMro objectT "__sizeof__" with
-      | some f => call f #[v]
-      | none => return .int 16 : M Value).toBaseIO
-  return match r with | .ok (.int n) => n.toNat | _ => 16
+private def bytesOf (v : Value) (kind : Kind) (a : USize) : BaseIO USize := do
+  match kind, v with
+  | .str, _ => textSize a
+  | .bytes, _ => return 33 + (← rd (a + 8))
+  | .tuple, _ => return 40 + 8 * (← rd (a + 8))
+  | .list, .list r => return 56 + 8 * (← (r.ref (Array Value)).get).usize
+  | .dict, .dict r => return 64 + (tableSize (← (r.ref Dict).get)).1.toUSize
+  | .set, .set r | .fset, .fset r =>
+    let n := (← (r.ref PSet).get).tab.size
+    return 216 + if n ≤ 8 then 0 else 16 * n.toUSize
+  | .barr, .bytearray r =>
+    let n := (← (r.ref ByteArray).get).usize
+    return 56 + if n == 0 then 0 else n + 1
+  | _, _ =>
+    let r ← (do
+      match ← lookupMro (typeOf v) "__sizeof__" with
+      | some (.bi ..) => sizeOf v
+      | _ => match ← lookupMro objectT "__sizeof__" with
+        | some f => call f #[v]
+        | none => return .int 16 : M Value).toBaseIO
+    return match r with | .ok (.int n) => n.toNat.toUSize | _ => 16
 /-- Bytes of the attributes of an instance. -/
-private def attrsOf (d : U) : BaseIO Nat := do
+private def attrsOf (d : U) : BaseIO USize := do
   let d ← (d.ref Dict).get
-  return if d.fwd.isSome || d.live == 0 then 0 else 16 + 8 * d.live
+  return if d.fwd.isSome || d.live == 0 then 0 else 16 + 8 * d.live.toUSize
 
-/-- The object at an address, if its size may have changed. -/
-private def again (r : Rec) (a : USize) : BaseIO Rec := do
-  let of (v : Value) : BaseIO Rec := return { r with size := ← bytesOf v }
-  match r.kind with
-  | .list => of (.list (← revive a)) | .dict => of (.dict (← revive a)) | .set => of (.set (← revive a)) | .barr => of (.bytearray (← revive a))
-  | .inst => return { r with more := ← attrsOf (← revive a) }
+/-- Read the size of the object at a place again, if it may have changed; gives it with that of its attributes. -/
+private def again (e : USize) (kind : Kind) : BaseIO USize := do
+  let a ← rd e
+  let known (n : USize) : BaseIO USize := do wr (e + 8) n; return n
+  match kind with
   -- a text may have been made longer in place
-  | .str => of (.str (← held String a))
-  | .bytes => of (.bytes (← held ByteArray a))
-  | .tuple | .fset | .other => return r
+  | .str => known (← textSize a)
+  | .list => known (← bytesOf (.list (← revive a)) kind a)
+  | .dict => known (← bytesOf (.dict (← revive a)) kind a)
+  | .set => known (← bytesOf (.set (← revive a)) kind a)
+  | .barr => known (← bytesOf (.bytearray (← revive a)) kind a)
+  | .inst => do
+    let n ← attrsOf (← revive a)
+    wr (e + 16) n
+    return (← rd (e + 8)) + n
+  | .bytes | .tuple | .fset | .other => rd (e + 8)
 
+/-- `sweep` for the `n` places whose addresses are in the second half of `p`, and whose objects are in the first one; adds up the sizes. -/
+private partial def sweepPart (t p n : USize) : BaseIO USize := do
+  if n == 0 then return 0
+  headsPrim p n (p + 4096)
+  go 0 0
+where
+  go (i sum : USize) : BaseIO USize := do
+    if i == n then return sum
+    let h ← rd (p + 8 * i)
+    let e ← rd (p + 2048 + 8 * i)
+    let kind := Kind.of ((← rd (e + 24)) &&& 0xFF)
+    if h >>> 56 == kind.tag && h &&& kind.mark != 0 && h &&& 0xFFFFFFFF != 0 then
+      let k ← again e kind
+      go (i + 1) (sum + k)
+    else
+      wr e 1
+      wr (t + 8) ((← rd (t + 8)) - 1)
+      go (i + 1) sum
 /-- Forget the objects that ended, and read the sizes of the others again. -/
-def sweep : BaseIO Unit := do
-  let mut tab ← objs.modifyGet fun t => (t, {})
-  let keys := tab.fold (fun a k _ => a.push k) (Array.mkEmpty tab.size)
-  let p ← room keys.size.toUSize
-  if p != 0 then
-    for h : i in [0:keys.size] do put p i.toUSize keys[i]
-    heads p keys.size.toUSize
-    let mut sum := (← blocks.get).fold (fun n _ (s, _) => n + s) 0
-    for h : i in [0:keys.size] do
-      let a := keys[i]
-      let some r := tab[a]? | continue
-      let h ← at_ p i.toUSize
-      if h >>> 56 == r.kind.tag && h &&& r.kind.mark != 0 && h &&& 0xFFFFFFFF != 0 then
-        let r' ← again r a
-        sum := sum + r'.size + r'.more
-        if r'.size != r.size || r'.more != r.more then tab := tab.insert a r'
-      else tab := tab.erase a
-    free p
-    now.set sum
-  objs.set tab
+partial def sweep : BaseIO Unit := do
   fresh.set (0, 0)
+  let blocks := (← blocks.get).fold (fun n _ (s, _) => n + s) 0
+  let t ← table.get
+  if t == 0 then now.set blocks; return
+  let p ← roomPrim (512 + 8192)
+  if p == 0 then return
+  let sum ← go t (← rd t) p 0 0 0
+  freePrim p
+  now.set (blocks + sum.toNat)
+where
+  go (t cap p i n sum : USize) : BaseIO USize := do
+    if i == cap then return sum + (← sweepPart t p n)
+    if n == 256 then
+      let k ← sweepPart t p n
+      go t cap p i 0 (sum + k)
+    else
+      let a ← rd (place t i)
+      if a ≤ 1 then go t cap p (i + 1) n sum else
+      wr (p + 8 * n) a
+      wr (p + 2048 + 8 * n) (place t i)
+      go t cap p (i + 1) (n + 1) sum
 
 /-- Count `n` more bytes. -/
 private def grown (n : Nat) : BaseIO Unit := do
@@ -170,12 +283,13 @@ private def grown (n : Nat) : BaseIO Unit := do
   fresh.set (k + 1, s + n)
   if (← now.get) > (← peak.get) then
     -- those that ended since are still counted
-    if 32 * (s + n) ≥ (← now.get) || 8 * k ≥ (← objs.get).size + 800 then
+    if 32 * (s + n) ≥ (← now.get) || 8 * k ≥ (← count) + 800 then
       sweep
       if (← now.get) > (← peak.get) then peak.set (← now.get)
 
 /-- Note a value that the program got, and what it holds, unless it is known. -/
 partial def seen (v : Value) : BaseIO Unit := do
+  if v matches .int _ | .none | .bool _ | .float _ | .unbound then return
   let t ← mkCell (none : Option Nat)
   let todo ← mkCell #[v]
   repeat
@@ -188,11 +302,13 @@ partial def seen (v : Value) : BaseIO Unit := do
     let i ← match ← t.get with
       | some i => pure i
       | none => do let i ← trace; t.set (some i); pure i
-    let size ← bytesOf v
+    let size ← bytesOf v kind a
     let more ← match v with | .obj _ d _ => if kind == .inst then attrsOf d else pure 0 | _ => pure 0
-    let old := (← objs.get)[a]?
-    if let some r := old then now.modify (· - (r.size + r.more))
-    objs.modify (·.insert a { kind, size, more, trace := i })
+    let old ← find a
+    if old != 0 then
+      let gone := (← rd (old + 8)) + (← rd (old + 16))
+      now.modify (· - gone.toNat)
+    if !(← note a size more (kind.code ||| i.toUSize <<< 8)) then continue
     if let some u := cell? v then todo.modify (·.push (← (u.ref Value).get)) else
     match v with
     | .tuple xs => todo.modify (· ++ xs)
@@ -206,11 +322,13 @@ partial def seen (v : Value) : BaseIO Unit := do
       | .tuple _ | .str _ | .bytes _ | .list _ | .dict _ | .set _ | .fset _ => todo.modify (·.push p)
       | _ => pure ()
     | _ => pure ()
-    grown (size + more)
+    grown (size + more).toNat
 
 def clear : BaseIO Unit := do
   -- those that are known keep their mark: they are older than what comes now
-  objs.set {}
+  let t ← table.get
+  if t != 0 then freePrim t
+  table.set 0
   blocks.set {}
   traces.set #[]
   numbers.set {}
@@ -251,9 +369,9 @@ def blockTrace (domain : UInt32) (p : USize) : BaseIO Value := do
 def objTrace (v : Value) : BaseIO Value := do
   if let .obj _ _ (.owned g _) := v then if g.block != 0 then return ← blockTrace 0 g.block
   let (_, a) := kindOf v
-  match (← objs.get)[a]? with
-  | some r => framesOf r.trace
-  | none => return .none
+  let e ← find a
+  if e == 0 then return .none
+  framesOf ((← rd (e + 24)) >>> 8).toNat
 
 initialize defMod "_tracemalloc" do
   let f := fnS "_tracemalloc"
@@ -270,8 +388,11 @@ initialize defMod "_tracemalloc" do
       start n.toNat
       return .none,
     ← f "get_traceback_limit" "" fun _ => return .int (← limit.get),
-    -- the tables, by the size of what they hold
-    ← f "get_tracemalloc_memory" "" fun _ => return .int (80 * (← objs.get).size + 88 * (← blocks.get).size + 160 * (← traces.get).size : Nat),
+    -- the table of the objects, and the others by the size of what they hold
+    ← f "get_tracemalloc_memory" "" fun _ => do
+      let t ← table.get
+      let cap ← if t == 0 then pure 0 else rd t
+      return .int (24 + 32 * cap.toNat + 88 * (← blocks.get).size + 160 * (← traces.get).size : Nat),
     ← f "get_traced_memory" "" fun _ => do
       if !(← memOn.get) then return .tuple #[.int 0, .int 0]
       sweep
@@ -282,8 +403,12 @@ initialize defMod "_tracemalloc" do
       sweep
       let ts ← traces.get
       let row (domain : UInt32) (size t : Nat) : Value := .tuple #[.int domain.toNat, .int size, ts[t]!.1, .int ts[t]!.2]
-      let out := (← objs.get).fold (fun a _ r => a.push (row 0 (r.size + r.more) r.trace)) #[]
-      mkList ((← blocks.get).fold (fun a (_, d) (n, t) => a.push (row d n t)) out),
+      let out ← mkCell (#[] : Array Value)
+      eachPlace fun e => do
+        let size := (← rd (e + 8)) + (← rd (e + 16))
+        let i := (← rd (e + 24)) >>> 8
+        out.modify (·.push (row 0 size.toNat i.toNat))
+      mkList ((← blocks.get).fold (fun a (_, d) (n, t) => a.push (row d n t)) (← out.get)),
     ← f "_get_object_traceback" "obj, /" fun a => do objTrace a[0]!]
 
 end LeanPython.VM.Tracemalloc
