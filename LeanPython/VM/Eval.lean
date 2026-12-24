@@ -2980,6 +2980,7 @@ partial def genLight (r : @& U) (inp : Value) : BaseIO Light := do
   | .suspended => pure ()
   if !(s.exc matches .none) then return .no
   if (← depth.get) ≥ (← recLimit.get) then return .no
+  if ← stackLow then return .no
   if ← attending then return .no
   if ← Mon.watching.get then if ← Mon.watched s.frame.code then return .no
   let kind := match s.frame.code.info.kind with | .agen => 2 | .coro => 1 | _ => 0
@@ -3148,7 +3149,7 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
     (({ frame := s.frame, stack := s.stack, target := s.target, sub := s.sub, exc := s.exc, pos := s.pos, owner := s.owner } : GenTaken),
      { s with status := .running, stack := [], target := none, sub := none, owner := none })
   if let some o := st.owner then disarm o
-  if d ≥ (← recLimit.get) then
+  if (← stackLow) || d ≥ (← recLimit.get) then
     setStatus r fun s => { s with status := .done }
     raise "RecursionError" "maximum recursion depth exceeded"
   let fr := { st.frame with back := caller, callPos := pos, gen := genMark st.frame.globals r }
