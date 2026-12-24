@@ -495,18 +495,13 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     m.push v
   | 146 => do -- SET_ADD
     let v ← m.pop
-    if let .set r ← m.peek arg then
-      let s ← (r.ref PSet).get
-      (r.ref PSet).set (← setAdd s v)
+    if let .set r ← m.peek arg then setPut (r.ref PSet) (← hashV v) v
   | 147 => do -- MAP_ADD
     let a ← m.popN 2
     if let .dict r ← m.peek arg then dictSetR r a[0]! a[1]!
   | 163 => do -- SET_UPDATE
     let v ← m.pop
-    if let .set r ← m.peek arg then
-      for x in ← toArr v do
-        let s ← (r.ref PSet).get
-        (r.ref PSet).set (← setAdd s x)
+    if let .set r ← m.peek arg then for x in ← toArr v do setPut (r.ref PSet) (← hashV x) x
   | 162 => do -- LIST_EXTEND
     let v ← m.pop
     if !(← iterable v) then typeError s!"Value after * must be an iterable, not {← typeName v}"
