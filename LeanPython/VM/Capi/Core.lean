@@ -982,9 +982,11 @@ end
 -- ============================================================
 
 /-- The class of a type. -/
-partial def clsOf (ty : USize) : M Value := do
+partial def clsOf (ty : USize) : M Value := .of do
   let w ← peek (ty + Off.ty.tp_cache)
-  if w == 0 then
+  if w != 0 then return .ok (← getV w) else (fresh ty).run
+where
+  fresh (ty : USize) : M Value := do
     -- C code handles objects of a type before `PyType_Ready`, which will fill this class
     let mt ← tyOf ty
     let mcls ← if mt == 0 then pure Value.unbound else clsOf mt
@@ -997,7 +999,6 @@ partial def clsOf (ty : USize) : M Value := do
     mirrorSet r.raw ty
     poke (ty + Off.ty.tp_cache) (← ownV (.cls r))
     return .cls r
-  getV w
 
 /-- Position of the list of weak references in an object, 0 if C code does not see it. -/
 def weakListAt (p : USize) : BaseIO USize := do
@@ -1073,36 +1074,40 @@ def unbindC (p : USize) : BaseIO Unit := do
 
 mutual
 /-- Value of a borrowed reference. -/
-partial def fromC (p : USize) : M Value := do
-  if p == 0 then raise "SystemError" "null argument to internal routine"
+partial def fromC (p : USize) : M Value := .of do
+  if p == 0 then return ← (raise "SystemError" "null argument to internal routine" : M Value).run
   let ty ← tyOf p
   let fl ← flagsOf ty
   if fl &&& fMirror != 0 then
     let w ← peek (wordAt p)
     if w != 0 then
       -- C code that sees no other reference to a tuple, text or bytes of its own fills it again, as the iterators of dicts do
-      if fl &&& (fTuple ||| fStr ||| fBytes) != 0 then if ← pure (fl &&& fTuple != 0) <||> (· == 2) <$> peek (p - 40) then if ← refilled p w then
-        unbindC p
-        return ← read p ty fl
-      getV w
+      if fl &&& (fTuple ||| fStr ||| fBytes) != 0 then
+        let again ← if fl &&& fTuple != 0 then pure true else (· == 2) <$> peek (p - 40)
+        if again then if ← refilled p w then
+          unbindC p
+          return ← (read p ty fl).run
+      return .ok (← getV w)
     else if ty == (← intTy) then
       seen p
-      return .int (← readInt p)
+      return .ok (.int (← readInt p))
     else if ty == (← floatTy) then
       seen p
       let x ← peekF (p + Off.float.ob_fval)
       let v := Value.float x
       if x.isNaN then poke (wordAt p) (← ownV v)
-      return v
-    else read p ty fl
+      return .ok v
+    else (read p ty fl).run
   else if fl &&& fType != 0 then
-    let c ← clsOf p
-    if (← peek (p + Off.ty.tp_del)) != 0 then if let .cls r := c then
+    if (← peek (p + Off.ty.tp_del)) != 0 then legacy p
+    (clsOf p).run
+  else (native p ty fl).run
+where
+  legacy (p : USize) : BaseIO Unit := do
+    if let .ok (.cls r) ← (clsOf p).toBaseIO then
       if !(← legacyClasses.get).contains r.raw then if (← flagsOf p) &&& (fMirror ||| fType) != 0 then
         legacyClasses.modify (·.push r.raw)
         modCls r ({ · with hasDel := true })
-    return c
-  else native p ty fl
 
 /-- The value of a sleeping block whose address C had kept. -/
 partial def rouse (p ty : USize) : M Value := do
@@ -1125,8 +1130,21 @@ partial def rouse (p ty : USize) : M Value := do
   return v
 
 /-- First look at an object that C made and filled. -/
-partial def read (p ty fl : USize) : M Value := do
-  if ← asleep p then return ← rouse p ty
+partial def read (p ty fl : USize) : M Value := .of do
+  if ← asleep p then return ← (rouse p ty).run
+  if ty == (← strTy) then return ← bind_ p (.str (← readStr p))
+  if ty == (← tupleTy) then
+    let r ← (items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))).run
+    if h : r.isErr then return r.fail h else return ← bind_ p (.tuple (r.get h))
+  if ty == (← bytesTy) then return ← bind_ p (.bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))))
+  (readOther p ty fl).run
+where
+  bind_ (p : USize) (v : Value) : BaseIO (Res Value) := do
+    setWord p v
+    poke (p - 40) 2
+    return .ok v
+
+partial def readOther (p ty fl : USize) : M Value := do
   let c ← clsOf ty
   if fl &&& (fList ||| fDict) != 0 then
     let r ← if fl &&& fList != 0 then mkU (#[] : Array Value) else mkU Dict.empty
@@ -1202,13 +1220,15 @@ partial def listIn (n : USize) : M Unit := do
   poke (n + 40) size
   noteItems n from_
 
-partial def items (q n : USize) : M (Array Value) := do
-  let mut a := Array.mkEmpty n.toNat
-  for i in [0:n.toNat] do
-    let x ← peek (q + i.toUSize * 8)
-    -- a tuple that C has yet to fill: whoever reads the item finds nothing
-    a := a.push (← if x == 0 then pure Value.unbound else fromC x)
-  return a
+partial def items (q n : USize) : M (Array Value) := itemsFrom q n 0 (Array.mkEmpty n.toNat)
+partial def itemsFrom (q n i : USize) (a : Array Value) : M (Array Value) := .of do
+  if i ≥ n then return .ok a
+  let x ← peek (q + i * 8)
+  -- a tuple that C has yet to fill: whoever reads the item finds nothing
+  if x == 0 then (itemsFrom q n (i + 1) (a.push .unbound)).run
+  else
+    let r ← (fromC x).run
+    if h : r.isErr then return r.fail h else (itemsFrom q n (i + 1) (a.push (r.get h))).run
 
 partial def addTo (c : Cell (Array Value)) (_ : Array Value) (new : Array Value) : BaseIO Unit := c.modify (· ++ new)
 
@@ -1236,7 +1256,15 @@ partial def nativeValue (p : USize) (c : Value) (fl : USize) : M Value := do
   return v
 
 /-- Proxy of an instance of a type with C code. -/
-partial def native (p ty fl : USize) : M Value := do
+partial def native (p ty fl : USize) : M Value := .of do
+  if fl &&& fPayload == 0 then
+    let w ← peek (ty + Off.ty.tp_cache)
+    let g ← table 1 0 p 0
+    if g != 0 && w != 0 then
+      let g ← reviveGuard g
+      return .ok (.obj (← getV w) (← getU (← peek (refData g + 8))) (.owned g .unbound))
+  (nativeFirst p ty fl).run
+partial def nativeFirst (p ty fl : USize) : M Value := do
   let c ← clsOf ty
   let pay ← if fl &&& fPayload == 0 then pure Value.unbound else do
     let w ← peek (wordAt p)
@@ -1580,7 +1608,7 @@ where
     if n != 0 then
       markCell (← peek (n + 56)) 1 0
       again (← ringOp ringSeen 2 0)
-@[inline] def syncIn : M Unit := do if !(← calmIn) then syncInAll
+@[inline] def syncIn : M Unit := .of do if ← calmIn then return .ok () else syncInAll.run
 /-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
 initialize cellsLent : Cell (Array USize) ← mkCell #[]
 /-- Blocks of cells show what is in the cells: when there are more than `most` of them, it can wait. -/
@@ -1856,20 +1884,33 @@ def newExc (c v : Value) : M Value := do
     try discard <| call (← getattr e "add_note") #[.str s!"Normalization failed: type={← tpName c} args={args}"] catch _ => pure ()
     throw e
 
+/-- The exception on its way goes to C, with the result `bad`. -/
+@[noinline] def givenUp (bad : USize) : BaseIO USize := do
+  let e ← takeErr
+  -- C code may look at it before it comes to a handler
+  if let .exc r := e.prim then if (← rdExc r).context matches .none then setContext e (← curExc.get)
+  setErr e
+  return bad
 /-- Body of an exported function that may run any code. -/
 @[inline] def api (bad : USize) (act : M USize) : BaseIO USize := do
-  let r ← match ← (do syncIn; act).toBaseIO with
-    | .ok r => pure r
-    | .error e => setErr e; pure bad
+  let i ← syncIn.run
+  let r ← if i.isErr then givenUp bad else
+    let r ← act.run
+    if h : r.isErr then givenUp bad else pure (r.get h)
   syncOut
   return r
 /-- Body of an exported function that touches no container. -/
 @[inline] def leaf (bad : USize) (act : M USize) : BaseIO USize := do
-  match ← act.toBaseIO with
-  | .ok r => return r
-  | .error e => setErr e; return bad
+  let r ← act.run
+  if h : r.isErr then givenUp bad else return r.get h
 /-- Body of an exported function that returns a new reference. -/
-@[inline] def obj (act : M Value) : BaseIO USize := api 0 do toC (← act)
+@[inline] def obj (act : M Value) : BaseIO USize := do
+  let i ← syncIn.run
+  let r ← if i.isErr then givenUp 0 else
+    let r ← act.run
+    if h : r.isErr then givenUp 0 else toC (r.get h)
+  syncOut
+  return r
 /-- Body of an exported function that returns 0, or -1 with an exception. -/
 @[inline] def int0 (act : M Unit) : BaseIO USize := api (0 - 1) do act; return 0
 def ofBool (b : Bool) : USize := if b then 1 else 0
@@ -1949,7 +1990,7 @@ def decRefC (p : USize) : BaseIO Unit := do
     if n == 1 then deallocC p
 
 /-- Let C code work on Python objects. -/
-@[inline] def inC {α : Type} (act : BaseIO α) : M α := do
+@[inline] def inC {α : Type} (act : BaseIO α) : M α := .of do
   let n := (← pool.get).size
   let level ← poolLevel.get
   poolLevel.set (n + 1)
@@ -1957,14 +1998,12 @@ def decRefC (p : USize) : BaseIO Unit := do
   let put ← if was == 0 then pure 0 else peek (← peek ((← tstate.get) + Off.ts.exc_info))
   let r ← act
   -- first of all: the call may return on another stack than it began on, with another pool
-  let done ← syncIn.toBaseIO
+  let done ← syncIn.run
   poolLevel.set level
   if (← pool.get).size > n then poolDrop n
   if (← kept.get).size > 0 then dropKept false
   if was != 0 then handledBack put was
-  match done with
-  | .ok _ => return r
-  | .error e => throw e
+  if h : done.isErr then return done.fail h else return .ok r
 /-- Call a C function that works on Python objects. -/
 def callC (f : USize) (a b c d e g h i : USize := 0) : M USize := inC (callRaw f a b c d e g h i)
 /-- C code between two steps of Lean, the release of an object for example. An exception that is set stays set, one that C leaves is only shown. -/
@@ -1991,10 +2030,11 @@ initialize releaseRefs.set fun ps => if ps.isEmpty then pure () else between do 
     throw n
   return v
 /-- Value of the new reference that the C function `what` returned, or its exception. -/
-@[inline] def result (r : USize) (what : BaseIO String := pure "a function") : M Value := do
-  if ← pure (r == 0) <||> errSet then resultAll r what
-  else if r == noneC then return .none
-  else takeC r
+@[inline] def result (r : USize) (what : BaseIO String := pure "a function") : M Value := .of do
+  let bad ← if r == 0 then pure true else errSet
+  if bad then (resultAll r what).run
+  else if r == noneC then return .ok .none
+  else (takeC r).run
 /-- The exception of a C function that returned a negative `int`. -/
 def status (r : USize) : M Int := do
   let n := Ffi.int32 (Ffi.toI r)

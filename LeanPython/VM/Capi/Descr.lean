@@ -40,11 +40,11 @@ def descrCheck (name : String) (c self : Value) : M Unit := do
   if !(← isSubclassRaw (← typeOfM self) c) then
     typeError s!"descriptor '{name}' for '{← tpName c}' objects doesn't apply to a '{← typeName self}' object"
 /-- Use the block of a value during an action. -/
-def withC {α : Type} (v : Value) (f : USize → M α) : M α := do
+def withC {α : Type} (v : Value) (f : USize → M α) : M α := .of do
   let p ← toC v
-  let r ← (f p).toBaseIO
+  let r ← (f p).run
   decRef p
-  match r with | .ok r => return r | .error e => throw e
+  return r
 
 /-- References that Lean has on the first argument, an object of C, besides that of one variable: C knows of none of them. -/
 @[noinline] def sharedRefs (a : @& Array Value) : BaseIO USize := do
@@ -65,14 +65,14 @@ def withC {α : Type} (v : Value) (f : USize → M α) : M α := do
     return if k > 0 then k.toNat.toUSize else 0
   | _ => return 0
 /-- The object of a method, during a call: C sees as many references as in CPython, for those that ask whether someone else has the object. -/
-def withSelf {α : Type} (self : Value) (more : USize) (f : USize → M α) : M α := withC self fun s => do
-  if more == 0 then return ← f s
+def withSelf {α : Type} (self : Value) (more : USize) (f : USize → M α) : M α := withC self fun s => .of do
+  if more == 0 then return ← (f s).run
   let c ← peek32 s
-  if c ≥ 0x3FFFFFFF then return ← f s
+  if c ≥ 0x3FFFFFFF then return ← (f s).run
   poke32 s (c + more.toUInt32)
-  let r ← (f s).toBaseIO
+  let r ← (f s).run
   poke32 s ((← peek32 s) - more.toUInt32)
-  match r with | .ok r => return r | .error e => throw e
+  return r
 
 /-- `PyDescr_NewMethod`, `PyDescr_NewClassMethod`, and static methods. -/
 def methodOf (c : Value) (t : USize) (m : MethDef) : M Value := do

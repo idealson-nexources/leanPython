@@ -57,14 +57,29 @@ def slotOff (n : String) : USize × USize := match slotIds.find? (·.1 == n) wit
 def check : M Unit := do if let some e ← getErr then throw e
 def systemError {α : Type} (m : String) : M α := raise "SystemError" m
 /-- Call a C function with objects, then words; `unbound` is NULL. -/
-def callV (f : USize) (vs : Array Value) (ws : Array USize := #[]) : M USize := do
-  let mut ps := #[]
-  for v in vs do ps := ps.push (← if v matches .unbound then pure 0 else toC v)
+def callV (f : USize) (vs : Array Value) (ws : Array USize := #[]) : M USize := .of do
   let n := vs.size
-  let a (i : Nat) : USize := if i < n then ps[i]! else ws[i - n]?.getD 0
-  let r ← (callC f (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7)).toBaseIO
-  for p in ps do decRef? p
-  match r with | .ok r => return r | .error e => throw e
+  if n == 0 || n > 3 || ws.size > 2 then return ← (many f vs ws).run
+  let p ← one vs 0
+  let q ← one vs 1
+  let s ← one vs 2
+  let (v, w) := if ws.isEmpty then ((0 : USize), (0 : USize)) else (ws[0]!, ws[1]?.getD 0)
+  let r ← (if n == 1 then callC f p v w else if n == 2 then callC f p q v w else callC f p q s v w).run
+  decRef? p
+  decRef? q
+  decRef? s
+  return r
+where
+  one (vs : Array Value) (i : Nat) : BaseIO USize := do
+    if h : i < vs.size then if vs[i] matches .unbound then return 0 else toC vs[i] else return 0
+  many (f : USize) (vs : Array Value) (ws : Array USize) : M USize := do
+    let mut ps := #[]
+    for v in vs do ps := ps.push (← if v matches .unbound then pure 0 else toC v)
+    let n := vs.size
+    let a (i : Nat) : USize := if i < n then ps[i]! else ws[i - n]?.getD 0
+    let r ← (callC f (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) (a 7)).toBaseIO
+    for p in ps do decRef? p
+    match r with | .ok r => return r | .error e => throw e
 
 def nArgs (a : Array Value) (n : Nat) : M Unit := do
   if a.size != n + 1 then typeError s!"expected {n} argument{if n == 1 then "" else "s"}, got {a.size - 1}"
