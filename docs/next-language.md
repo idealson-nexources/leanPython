@@ -2,7 +2,7 @@
 
 What still differs from CPython 3.12.16 in the language, the built-in types and the modules: the work list of whoever goes on with them. Speed and memory have their own page (`speed.md`).
 
-- Each program was run on both on 24 December 2026, on the lot that followed `886e4ca`. The outputs are written by a script: `python3 tests/gaps.py CPYTHON LEANPYTHON [word of a title]` runs the programs and writes them again. ` / ` stands for a new line; of a traceback only the last line is kept.
+- Each program was run on both on 24 December 2026, at commit `802f330`. The outputs are written by a script: `python3 tests/gaps.py CPYTHON LEANPYTHON [word of a title]` runs the programs and writes them again. ` / ` stands for a new line; of a traceback only the last line is kept.
 - The order: first what a real program can meet, then extensions in C, then what is short to correct, then the limits of the design.
 - When a program gives CPython's output: put it in `tests/conformance/`, remove the entry here, and take the matching lines out of `README.md` ("Known limitations") and `tests/cpython/known.txt`. Add what you find.
 - Files are those of `LeanPython/VM/`. Causes were read in the code unless "a guess" is said; none of the corrections below was tried unless it says so.
