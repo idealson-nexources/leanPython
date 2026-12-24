@@ -1,0 +1,72 @@
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in') True '' True
+['__main__']
+codecs True True True False
+True
+encodings True True True True
+True
+41
+['__main__']
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in') True '' True
+['__main__']
+codecs True True True False
+True
+encodings True True True True
+True
+41
+['__main__']
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in')
+
+zipimport
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in') zipimport
+
+ModuleSpec(name='__hello__', loader=<class '_frozen_importlib.FrozenImporter'>, origin='frozen')
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in') <class '_frozen_importlib.BuiltinImporter'>
+
+unittest.mock
+
+_asyncio
+
+None
+
+python: No module named this_is_not_there
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in') True '' True
+['__main__']
+codecs True True True False
+True
+encodings True True True True
+True
+41
+['__main__']
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in') True '' True
+['__main__']
+codecs True True True False
+True
+encodings True True True True
+True
+41
+['__main__']
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in')
+
+zipimport
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in') zipimport
+
+ModuleSpec(name='__hello__', loader=<class '_frozen_importlib.FrozenImporter'>, origin='frozen')
+
+ModuleSpec(name='time', loader=<class '_frozen_importlib.BuiltinImporter'>, origin='built-in') <class '_frozen_importlib.BuiltinImporter'>
+
+unittest.mock
+
+_asyncio
+
+None
+
+python: No module named this_is_not_there
+

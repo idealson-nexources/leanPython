@@ -3755,6 +3755,10 @@ initialize libRoot : Cell String ← mkCell "/leanpython/lib/python3.12"
 def completed (name src : String) : String :=
   if name == "sysconfig" then src ++ "\nfrom _dev import get_makefile_filename\n" else src
 
+/-- Is it a frozen module for `_imp` (`frozen` in Lib/Marshal.lean)? When `importlib` starts, it refuses those that something else has loaded. -/
+def isFrozen (name : String) : Bool :=
+  name == "zipimport" || name.startsWith "_frozen_importlib" || name.startsWith "__hello" || name.startsWith "__phello"
+
 /-- Directories of the library when the program started. -/
 initialize startDirs : Cell (Array Value) ← mkCell #[]
 /-- Modules that CPython has loaded before the program runs, and that are loaded here when they are asked for, and helpers of this interpreter:
@@ -3960,7 +3964,7 @@ partial def importModule (name : String) : M Value := do
     return m
   if boot matches .none then
     -- names that are not text need the encoding of file names
-    if hasSurr name || name == "importlib" || name.startsWith "importlib." || name.startsWith "_frozen_importlib" then
+    if hasSurr name || isFrozen name || name == "importlib" || name.startsWith "importlib." then
       (← warmHook.get)
       return ← importModule name
   auditImport name
@@ -3973,7 +3977,7 @@ partial def importModule (name : String) : M Value := do
     let m ← mkModule d
     modDict sysModules (·.setStr name m)
     if let some f := (← nativeExec.get)[name]? then f
-    return m
+    return ← specified d m
   let mut dirs := #[]
   if atStart then dirs ← startDirs.get
   else if parent.isEmpty then
@@ -4012,6 +4016,7 @@ partial def importModule (name : String) : M Value := do
       let path := if dir.isEmpty then cwd ++ (path.drop 1).toString else if path.startsWith "/" then path else cwd ++ "/" ++ path
       let d ← newModule name (some path) pkg
       if pkg then modDict d (·.setStr "__path__" (← mkList #[.str (path.dropEnd 12).toString]))
+      let load (code : M Code) : M Value := do specified d (← run d code)
       let ours ← embeddedIn dir parts.getLast!
       if ours.isNone then
         if let some (place, head) ← cachePlace path then
@@ -4019,16 +4024,16 @@ partial def importModule (name : String) : M Value := do
           if let some (_, ours) := ← devLib.get then if ours.any (fun d => path.startsWith d) then
             audit "open" #[.str path, .str "r", .int 524288]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
-            return ← finish (← run d (do libCode (completed name src) path (← optLevel.get)))
+            return ← finish (← load (do libCode (completed name src) path (← optLevel.get)))
           match ← readPyc path place head with
-          | .code c => return ← finish (← run d (pure c))
+          | .code c => return ← finish (← load (pure c))
           | .other =>
             (← warmHook.get)
             return ← importModule name
           | .none =>
             audit "open" #[.str path, .str "r", .int 524288]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
-            return ← finish (← run d do
+            return ← finish (← load do
               let c ← compiled src path
               if ← writesPyc then writePyc c path place head
               return c)
@@ -4037,10 +4042,7 @@ partial def importModule (name : String) : M Value := do
         | none => do
           audit "open" #[.str path, .str "r", .int 524288]
           (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
-      let m ← run d (if ours.isSome then (do libCode (completed name src) path (← optLevel.get)) else compiled src path)
-      -- what `importlib` would have set, if it runs already
-      if boot matches .module _ then if let some e := (← rdDict sysModules).getStr? "_embedded" then discard <| callMeth e "_fix" #[.str name, m]
-      pure m
+      load (if ours.isSome then (do libCode (completed name src) path (← optLevel.get)) else compiled src path)
     | none =>
       if spaces.isEmpty then notFoundErr name
       -- a namespace package needs the real thing
@@ -4052,6 +4054,11 @@ where
     let parts := name.splitOn "."
     if parts.length > 1 then
       if let some p := (← rdDict sysModules).getStr? (".".intercalate parts.dropLast) then setattr p parts.getLast! m
+    return m
+  /-- What `importlib` would have set, if it runs by now: it may have started meanwhile. -/
+  specified (d : U) (m : Value) : M Value := do
+    if (← rdDict d).getStr? "__spec__" matches some .none then if (← warmMod.get) matches .module _ then
+      if let some e := (← rdDict sysModules).getStr? "_embedded" then discard <| callMeth e "_fix" #[.str name, m]
     return m
   compiled (src file : String) : M Code := do
     if ← audited.get then audit "compile" #[.bytes src.toUTF8, .str file]

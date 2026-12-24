@@ -121,6 +121,8 @@ def _fix(name, module):
     """Give a module loaded at start-up the attributes importlib would have set."""
     path = getattr(module, "__file__", None)
     if not isinstance(path, str):
+        if name in sys.builtin_module_names:
+            _boot._init_module_attrs(_boot._spec_from_module(module, _boot.BuiltinImporter), module)
         return
     if _module_name(path) is not None:
         loader = EmbeddedLoader(name, path)
@@ -206,3 +208,7 @@ def setup(boot, ext, old, root):
     if zipimport.__spec__.loader_state.filename:
         zipimport.__file__ = zipimport.__spec__.loader_state.filename
     zipimport.__loader__ = boot.FrozenImporter
+    # what was loaded since `old` was made (`zipimport` needs `time`): `_bootstrap._setup` came too early for it
+    for name, module in list(sys.modules.items()):
+        if name not in old and module.__dict__.get("__spec__") is None:
+            _fix(name, module)
