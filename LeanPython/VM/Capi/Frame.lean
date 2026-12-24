@@ -665,9 +665,7 @@ initialize nativeCall.set fun f args kw => do
       if t == 0 then return none
       if !(← callsC t) then return none
       let k ← if kw.isEmpty then pure 0 else toC (← mkDict (kw.foldl (fun d (n, v) => d.setStr n v) .empty))
-      let a ← toC (.tuple args)
-      let o ← (inC (typeCall t a k)).toBaseIO
-      decRef a
+      let o ← (withTuple args 0 fun a => inC (typeCall t a k)).toBaseIO
       decRef? k
       match o with
       | .ok o => return some (← result o name)

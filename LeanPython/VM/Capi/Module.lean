@@ -23,60 +23,94 @@ def mCoexist : Nat := 0x40
 def mFastcall : Nat := 0x80
 def mMethod : Nat := 0x200
 
-/-- Call a C function of a `PyMethodDef`: `self` is a borrowed reference (or 0), `cls` the defining class for `METH_METHOD`, `full` its name in messages. -/
-def callDef (f : USize) (flags : Nat) (full : BaseIO String) (self cls : USize) (args : Array Value) (kw : Kw) : M Value := do
-  let conv := flags &&& 0x28F
-  let short : BaseIO String := return ((← full).splitOn ".").getLast!
-  -- the two conventions that need nothing but the arguments
+/-- Write the references to values at an address, for C. -/
+partial def refsTo (q : USize) (vs : Array Value) (i : Nat) : BaseIO Unit := do
+  if h : i < vs.size then
+    poke q (← toC vs[i])
+    refsTo (q + 8) vs (i + 1)
+/-- Release `n` references that stand one after the other. -/
+partial def dropRefs (q n : USize) : BaseIO Unit := do
+  if n != 0 then
+    decRef (← peek q)
+    dropRefs (q + 8) (n - 1)
+/-- Room for a few words that live as long as a call. -/
+@[extern c inline "({ extern void* malloc(size_t); size_t* p_ = (size_t*)malloc(#1); if (!p_) lean_internal_panic_out_of_memory(); (size_t)p_; })"] private opaque wordsPrim (n : USize) : BaseIO USize
+/-- Call C code with a tuple of the values after the first `skip`. The caller of a function has its arguments too: C code that may change an object that
+nobody else has (`PySet_Add` of a frozenset, `PyTuple_SetItem`) counts those references, which stand after the items, where the tuple ends for C. The value
+of the tuple is read if someone asks for it. -/
+@[inline] def withTuple (vs : Array Value) (skip : Nat) (act : USize → M USize) : M USize := .of do
+  let t ← tupleOut vs skip
+  let r ← (act t).run
+  if vs.size > skip then
+    let n := (vs.size - skip).toUSize
+    dropRefs (t + Off.tuple.ob_item + n * 8) n
+  decRef t
+  return r
+where
+  tupleOut (vs : Array Value) (skip : Nat) : BaseIO USize := do
+    if vs.size ≤ skip then return ← toC (.tuple #[])
+    let n := (vs.size - skip).toUSize
+    let t ← quickNew (← tupleTy) (Off.tuple.ob_item + n * 16)
+    poke (t + Off.var.ob_size) n
+    refsTo (t + Off.tuple.ob_item) vs skip
+    copyRefs (t + Off.tuple.ob_item + n * 8) (t + Off.tuple.ob_item) n
+    return t
+
+/-- Call a C function of a `PyMethodDef`: `self` is a borrowed reference (or 0), `cls` the defining class for `METH_METHOD`, `full` its name in messages.
+The first `skip` of the arguments are not for the function. -/
+def callDef (f : USize) (flags : Nat) (full : BaseIO String) (self cls : USize) (args : Array Value) (kw : Kw) (skip : Nat := 0) : M Value := .of do
+  let given := args.size - skip
+  let conv := flags.toUSize &&& 0x28F
+  let short : BaseIO String := return s!"<built-in function {((← full).splitOn ".").getLast!}>"
   if kw.isEmpty then
-    if conv == mNoargs && args.isEmpty then return ← result (← callC f self 0) (return s!"<built-in function {← short}>")
-    if h : conv == mO ∧ args.size = 1 then
-      let p ← toC args[0]
-      let r ← callC f self p
+    if conv == 4 && given == 0 then
+      let r ← (callC f self 0).run
+      if h : r.isErr then return r.fail h else return ← (result (r.get h) short).run
+    if h : conv == 8 ∧ args.size = skip + 1 then
+      let p ← toC (args[skip]'(by omega))
+      let r ← (callC f self p).run
       decRef p
-      return ← result r (return s!"<built-in function {← short}>")
-  if conv &&& mKeywords == 0 && !kw.isEmpty then typeError s!"{← if conv == mVarargs then short else full}() takes no keyword arguments"
-  if conv == mNoargs && !args.isEmpty then typeError s!"{← full}() takes no arguments ({args.size} given)"
-  if conv == mO && args.size != 1 then typeError s!"{← full}() takes exactly one argument ({args.size} given)"
-  let refs ← args.mapM fun v => (toC v : BaseIO _)
-  let done (r : USize) : M Value := do
-    for p in refs do decRef p
-    result r (return s!"<built-in function {← short}>")
-  if conv == mNoargs then done (← callC f self 0)
-  else if conv == mO then done (← callC f self refs[0]!)
-  else if conv == mVarargs || conv == mVarargs ||| mKeywords then
-    -- the tuple takes the references; its value is read if someone asks for it
-    let t ← if refs.isEmpty then toC (.tuple args) else quickNew (← tupleTy) (Off.tuple.ob_item + refs.usize * 8)
-    if !refs.isEmpty then poke (t + Off.var.ob_size) refs.usize
-    let mut q := t + Off.tuple.ob_item
-    for p in refs do
-      incRef p
-      poke q p
-      q := q + 8
-    let k ← if kw.isEmpty then pure 0 else toC (← mkDict (kw.foldl (fun d (n, v) => d.setStr n v) .empty))
-    let r ← callC f self t k
-    decRef t
-    decRef? k
-    done r
-  else if conv &&& mFastcall != 0 then
-    let kws ← kw.mapM fun (_, v) => (toC v : BaseIO _)
-    -- one more word before the arguments, which the callee may use (`PY_VECTORCALL_ARGUMENTS_OFFSET`)
-    let a ← calloc ((refs.size + kws.size + 1) * 8).toUSize
-    let mut q := a + 8
-    for p in refs ++ kws do
-      poke q p
-      q := q + 8
-    let names ← namesC kw
-    let n := refs.size.toUSize
-    let r ← if conv &&& mMethod != 0 then callC f self cls (a + 8) n names
-      else callC f self (a + 8) n names
-    for p in kws do decRef p
-    decRef? names
-    cfree a
-    done r
-  else
-    for p in refs do decRef p
-    raise "SystemError" s!"{← full}() method: bad call flags"
+      if h : r.isErr then return r.fail h else return ← (result (r.get h) short).run
+    if conv == 0x80 || conv == 0x82 then
+      let n := given.toUSize
+      -- one more word before the arguments, which the callee may use (`PY_VECTORCALL_ARGUMENTS_OFFSET`)
+      let a ← wordsPrim ((n + 1) * 8)
+      poke a 0
+      refsTo (a + 8) args skip
+      let r ← (callC f self (a + 8) n 0).run
+      dropRefs (a + 8) n
+      cfree a
+      if h : r.isErr then return r.fail h else return ← (result (r.get h) short).run
+    if conv == 1 || conv == 3 then
+      let r ← (withTuple args skip fun t => callC f self t 0).run
+      if h : r.isErr then return r.fail h else return ← (result (r.get h) short).run
+  (other conv short given).run
+where
+  other (conv : USize) (short : BaseIO String) (given : Nat) : M Value := do
+    let bare : BaseIO String := return ((← full).splitOn ".").getLast!
+    let conv := conv.toNat
+    if conv &&& mKeywords == 0 && !kw.isEmpty then typeError s!"{← if conv == mVarargs then bare else full}() takes no keyword arguments"
+    if conv == mNoargs then typeError s!"{← full}() takes no arguments ({given} given)"
+    if conv == mO then typeError s!"{← full}() takes exactly one argument ({given} given)"
+    if conv == mVarargs ||| mKeywords then
+      let k ← toC (← mkDict (kw.foldl (fun d (n, v) => d.setStr n v) .empty))
+      let r ← withTuple args skip fun t => callC f self t k
+      decRef k
+      result r short
+    else if conv &&& mFastcall != 0 && conv &&& mVarargs == 0 then
+      let n := given.toUSize
+      let a ← wordsPrim ((n + kw.usize + 1) * 8)
+      poke a 0
+      refsTo (a + 8) args skip
+      refsTo (a + 8 + n * 8) (kw.map (·.2)) 0
+      let names ← namesC kw
+      let r ← if conv &&& mMethod != 0 then callC f self cls (a + 8) n names
+        else callC f self (a + 8) n names
+      dropRefs (a + 8) (n + kw.usize)
+      decRef? names
+      cfree a
+      result r short
+    else raise "SystemError" s!"{← full}() method: bad call flags"
 
 /-- A `PyMethodDef`: name, function, flags, documentation (0 if none). -/
 structure MethodDef where

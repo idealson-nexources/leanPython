@@ -10,6 +10,14 @@ State: commit `acc1534`. How things are designed is in `LeanPython/VM/Capi/READM
 - **What ended** (`VM/Value.lean`): the end of an object puts its key in `deadKeys` / `deadObjs`, or in `awayKeys` / `awayObjs` if another interpreter than its own runs. The high 16 bits of the key tell whose it is.
 - **Native packages**: no code for a package by name in the C API. `tests/packages/*.py` are programs whose output is compared with CPython's.
 
+## Short ways
+Most calls of the API by an extension begin and end in C. These are done without a value of Lean:
+- **From C to C** (`Direct.lean`): `direct` calls a type (`type_call`: `tp_new`, `tp_init` if the result is an instance), a bound function of C, or an object with its own `tp_call`; `directMethod` a method by its name; `directAttr` gives a bound function, or an `AttributeError`, as a block whose value is made when somebody asks for it (`readBound`, `rawFields`). Each asks the slots at the moment of the call: a slot that belongs to Lean (`stubP`), a class of a class statement (`PyLean_subtype_dealloc`), a metaclass, a type with a `tp_vectorcall` take the long way, which `noWay` stands for. What Lean has to know of an object, it learns when it meets its block: nothing is told, from any thread. The depth is counted (`nested`).
+- **Answers that are kept**: `PyDict_GetItem` for a key made of classes and small ints (`memoPrim` in `Dict.lean`), valid as long as the dict has its `ma_version_tag` and no class has ended; the value and the address of what a cell of a closure holds (`cellSeen`), so that a crossing compares words.
+- **Hooks**: `hasMore` tells whether a value has anything for `moreFill` and `moreFree`. A new hook for another kind of value must be named there.
+- **Values given back** (`takeC`): new lists, tuples, texts, bytes and ints that nobody else has end there, item by item, without being entered in a table.
+- **`M` without boxes**: a `USize` or `Float` that crosses a bind of `M` is allocated (60 instructions). `fromC`, `inC`, `callDef`, `callV` are written as `.of do` over `BaseIO (Res α)`, where it is not.
+
 ## Rules that cost time to learn
 1. Ask `hasEnded`, `endedKeys` or `waitingObjs` before you use an address or a key; never read the four lists (`tests/cells.py` refuses it).
 2. Counting references in a freed block is silent: it repairs itself, except where the address looks like a count that ran over (one place of the heap in sixteen). A crash that comes "sometimes" may be a fault of every run: build with `tests/freed.py` instead of repeating the program.

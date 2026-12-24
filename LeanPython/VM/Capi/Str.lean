@@ -19,6 +19,8 @@ def mustBeStr (o : USize) (what : String := "must be str, not ") : M String := d
   match (← fromC o).prim with | .str s => return s | _ => typeError s!"{what}{← nameOf o}"
 /-- Name of the error handler, `strict` by default. -/
 def errorsOf (e : USize) : BaseIO String := if e == 0 then pure "strict" else cstr e
+/-- An encoding where the characters of ASCII are their own bytes. -/
+def likeAscii (enc : String) : Bool := enc == "utf-8" || enc == "utf8" || enc == "latin-1" || enc == "ascii"
 def encodingOf (e : USize) : BaseIO String := if e == 0 then pure "utf-8" else cstr e
 
 -- ============================================================
@@ -182,15 +184,11 @@ def fromUnits (p n kind : USize) : BaseIO String := do
 -- UTF-8 and the other codecs
 -- ============================================================
 
-def decodeC (p n : USize) (enc : String) (errors : USize) : BaseIO USize := obj do
-  return .str (← decodeB (← getBytes p n) enc (← errorsOf errors))
-/-- Block with a copy of these bytes if they are ASCII, or 0. -/
-@[extern c inline "({ const uint8_t* s_ = (const uint8_t*)#1; size_t n_ = #2, i_ = 0, r_ = 0; for (; i_ + 8 <= n_; i_ += 8) { uint64_t w_; __builtin_memcpy(&w_, s_ + i_, 8); if (w_ & 0x8080808080808080ULL) break; } \
-  while (i_ < n_ && s_[i_] < 128) i_++; \
-  if (i_ == n_) { extern void* calloc(size_t, size_t); extern char PyUnicode_Type[]; size_t* q_ = (size_t*)calloc(1, n_ + 89); if (!q_) lean_internal_panic_out_of_memory(); \
-    size_t* p_ = q_ + 6; p_[0] = 1; p_[1] = (size_t)PyUnicode_Type; p_[2] = n_; p_[3] = (size_t)-1; ((uint32_t*)p_)[8] = 4 | 32 | 64; __builtin_memcpy(p_ + 5, s_, n_); r_ = (size_t)p_; } r_; })"]
-private opaque asciiPrim (p n : USize) : BaseIO USize
-@[noinline] def asciiBlock (p n : USize) : BaseIO USize := do if n == 0 then return 0 else asciiPrim p n
+def decodeC (p n : USize) (enc : String) (errors : USize) : BaseIO USize := do
+  if p != 0 && toI n > 1 && !hugeSize n && likeAscii enc then
+    let r ← asciiBlock p n
+    if r != 0 then return r
+  obj do return .str (← decodeB (← getBytes p n) enc (← errorsOf errors))
 @[export PyUnicode_FromStringAndSize] def fromStringSize (p n : USize) : BaseIO USize := do
   if p != 0 && toI n > 0 && !hugeSize n then
     let r ← asciiBlock p n
@@ -242,8 +240,11 @@ def intern (s : String) : BaseIO USize := do
 initialize utf8Name : USize ← cdup "utf-8"
 @[export PyUnicode_GetDefaultEncoding] def defaultEncoding : BaseIO USize := return utf8Name
 
-def encodeC (o : USize) (enc : String) (errors : USize) : BaseIO USize := obj do
-  return .bytes (← encodeS (← textOnly o) enc (← errorsOf errors))
+def encodeC (o : USize) (enc : String) (errors : USize) : BaseIO USize := do
+  if likeAscii enc then
+    let r ← asciiBytes o
+    if r != noWay then return r
+  obj do return .bytes (← encodeS (← textOnly o) enc (← errorsOf errors))
 @[export PyUnicode_AsEncodedString] def asEncoded (o enc errors : USize) : BaseIO USize := do
   if !(← isText o) then return ← leaf 0 do typeError "bad argument type for built-in operation"
   encodeC o (← encodingOf enc) errors

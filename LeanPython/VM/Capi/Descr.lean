@@ -78,22 +78,29 @@ def withSelf {α : Type} (self : Value) (more : USize) (f : USize → M α) : M 
 def methodOf (c : Value) (t : USize) (m : MethDef) : M Value := do
   checkConv m
   let what : BaseIO String := return s!"{← match c with | .cls r => (·.qualname) <$> rdCls r | _ => pure ""}.{m.name}"
-  let callDef (fn : USize) (flags : Nat) (what : BaseIO String) (self cls : USize) (args : Array Value) (kw : Kw) : M Value := do
-    if m.conv == 1 && !kw.isEmpty then typeError s!"{m.name}() takes no keyword arguments"
-    callDef fn flags what self cls args kw
+  let only : Bool := m.conv == 1
+  let callDef (fn : USize) (flags : Nat) (what : BaseIO String) (self cls : USize) (args : Array Value) (kw : Kw) (skip : Nat := 0) : M Value := do
+    if only then if !kw.isEmpty then typeError s!"{m.name}() takes no keyword arguments"
+    callDef fn flags what self cls args kw skip
   if m.flags &&& 0x10 != 0 then
     if m.flags &&& 0x20 != 0 then valueError "method cannot be both class and static"
-    let u ← mkU ({ fn := fun a kw => do withC a[0]! fun s => callDef m.fn m.flags what s t (a.extract 1 a.size) kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
+    let u ← mkU ({ fn := fun a kw => do withC a[0]! fun s => callDef m.fn m.flags what s t a kw 1, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     return .bi m.name 3 u
   else if m.flags &&& 0x20 != 0 then
     let u ← mkU ({ fn := fun a kw => callDef m.fn m.flags what 0 0 a kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     mkObj staticT (.staticm (← mkU (Value.bi m.name 0 u)))
   else
-    let u ← mkU ({ fn := fun a kw => do
-      let more ← if a.isEmpty then pure 0 else sharedRefs a
-      let some self := a[0]? | typeError s!"unbound method {← what}() needs an argument"
-      descrCheck m.name c self
-      withSelf self more fun s => callDef m.fn m.flags what s t (a.extract 1 a.size) kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
+    let fn : Fn := fun a kw => .of do
+      if h : 0 < a.size then
+        let more ← sharedRefs a
+        let self := a[0]
+        let ok := match self with | .obj d _ _ => isCls d c | _ => false
+        if !ok then
+          let r ← (descrCheck m.name c self).run
+          if h : r.isErr then return r.fail h
+        (withSelf self more fun s => callDef m.fn m.flags what s t a kw 1).run
+      else (typeError s!"unbound method {← what}() needs an argument" : M Value).run
+    let u ← mkU ({ fn, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     return .bi m.name 1 u
 
 @[extern c inline "((double)((float*)#1)[0])"] opaque peekF32 (p : USize) : BaseIO Float

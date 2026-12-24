@@ -518,6 +518,8 @@ private opaque copyPrim (to from_ n : USize) : BaseIO Unit
 def noneC : USize := noneP ()
 def trueC : USize := trueP ()
 def falseC : USize := falseP ()
+/-- The small int number `i`, from -5 on. -/
+def smallAt (i : USize) : USize := intsP () + 48 + i * 80
 def smallInt (n : Int) : USize := intsP () + 48 + (n + 5).toNat.toUSize * 80
 
 /-- Digits of an `int`, 30 bits each. -/
@@ -534,13 +536,28 @@ def fillInt (p : USize) (n : Int) : BaseIO Unit := do
   poke (p + Off.long.lv_tag) (ds.size.toUSize * 8 + (if n < 0 then 2 else if n == 0 then 1 else 0))
   let mut q := p + Off.long.ob_digit
   for d in ds do poke32 q d; q := q + 4
+/-- Block of an int of 60 bits at most, which is not one of the small ints, or 0. -/
+@[extern c inline "({ int64_t n_ = (int64_t)#1; uint64_t a_ = n_ < 0 ? -(uint64_t)n_ : (uint64_t)n_; size_t r_ = 0; \
+  if (a_ >> 60 == 0) { extern void* calloc(size_t, size_t); extern char PyLong_Type[]; size_t* q_ = (size_t*)calloc(1, 48 + 32); if (!q_) lean_internal_panic_out_of_memory(); \
+    q_[6] = 1; q_[7] = (size_t)PyLong_Type; q_[8] = (a_ >> 30 ? 16 : 8) | (n_ < 0 ? 2 : 0); ((uint32_t*)q_)[18] = a_ & 0x3fffffff; ((uint32_t*)q_)[19] = a_ >> 30; r_ = (size_t)(q_ + 6); } r_; })"]
+private opaque intPrim (n : USize) : BaseIO USize
+/-- Value of an int that is not a big number for Lean, or 1 << 63. -/
+@[extern c inline "(lean_is_scalar(#1) ? (size_t)lean_scalar_to_int64(#1) : (size_t)1 << 63)"] private opaque scalarPrim (n : @& Int) : BaseIO USize
 /-- An `int`: it has no Lean value, which its first use reads each time. -/
 def newInt (n : Int) : BaseIO USize := do
-  if -5 ≤ n && n ≤ 256 then return smallInt n
+  let m ← scalarPrim n
+  if m != (1 : USize) <<< 63 then
+    if m + 5 < 262 then return smallAt (m + 5)
+    return ← intPrim m
   let k := if n.natAbs < 0x1000000000000000 then 2 else Nat.log2 n.natAbs / 30 + 1
   let p ← quickNew (← intTy) (Off.long.ob_digit + k.toUSize * 4)
   fillInt p n
   return p
+/-- The same for a signed number of 64 bits. -/
+def intOf (n : USize) : BaseIO USize := do
+  if n + 5 < 262 then return smallAt (n + 5)
+  let r ← intPrim n
+  if r != 0 then return r else newInt (Ffi.toI n)
 def newFloat (x : Float) : BaseIO USize := do
   let p ← quickNew (← floatTy) 24
   pokeF (p + Off.float.ob_fval) x
@@ -583,9 +600,13 @@ def strData (p : USize) : BaseIO (USize × USize × USize) := do
   let kind := ((st >>> 2) &&& 7).toUSize
   let data ← if st &&& 0x20 == 0 then peek (p + Off.uni.data) else pure (p + (if st &&& 0x40 != 0 then asciiSize else compactSize))
   return (data, kind, ← peek (p + Off.ascii.length))
+/-- Text of `n` bytes of ASCII. -/
+@[extern c inline "lean_mk_string_unchecked((const char*)#1, #2, #2)"] private opaque asciiStrPrim (p n : USize) : BaseIO String
 def readStr (p : USize) : BaseIO String := do
+  let state ← peek32 (p + Off.ascii.state)
+  if state &&& 0x60 == 0x60 then return ← asciiStrPrim (p + asciiSize) (← peek (p + Off.ascii.length))
   let (data, kind, n) ← strData p
-  if (← peek32 (p + Off.ascii.state)) &&& 0x40 != 0 then return (String.fromUTF8? (← getBytes data n)).getD ""
+  if state &&& 0x40 != 0 then return (String.fromUTF8? (← getBytes data n)).getD ""
   let mut s := ""
   let mut q := data
   for _ in [0:n.toNat] do
@@ -1375,11 +1396,53 @@ def namesC (kw : Kw) : BaseIO USize := do
     q := q + 8
   return t
 
-/-- Value of a reference that is given to us. -/
-def takeC (p : USize) : M Value := do
-  let v ← fromC p
+/-- Is this a block that Lean has never looked at, and whose only reference is ours? Then its value can be made without binding the two. -/
+@[extern c inline "({ size_t* p_ = (size_t*)#1; (uint8_t)(p_[0] == 1 && !(p_[-1] | p_[-2] | p_[-3] | p_[-4] | p_[-6])); })"] private opaque untouchedPrim (p : USize) : BaseIO Bool
+/-- Are the `n` words at an address all other than 0? -/
+@[extern c inline "({ size_t* q_ = (size_t*)#1; size_t i_ = 0; while (i_ < #2 && q_[i_]) i_++; (uint8_t)(i_ == #2); })"] private opaque filledPrim (q n : USize) : BaseIO Bool
+/-- Value of a reference that is given to us. Rows of a table, and what C code returns in general, are new lists, tuples, texts and numbers that
+nobody else has: their blocks end here, one after the other, and no table ever knows them. -/
+partial def takeC (p : USize) : M Value := .of do
+  if p != 0 then if ← untouchedPrim p then
+    let ty ← tyOf p
+    if ty == (← strTy) then
+      if (← peek32 (p + Off.ascii.state)) &&& 0x60 == 0x60 then
+        let s ← readStr p
+        cfree (p - prefixSize)
+        return .ok (.str s)
+    else if ty == (← bytesTy) then
+      let b ← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))
+      cfree (p - prefixSize)
+      return .ok (.bytes b)
+    else if ty == (← intTy) then
+      let n ← readInt p
+      cfree (p - prefixSize)
+      return .ok (.int n)
+    else if ty == (← tupleTy) then
+      let n ← peek (p + Off.var.ob_size)
+      if ← filledPrim (p + Off.tuple.ob_item) n then
+        let r ← (each (p + Off.tuple.ob_item) n 0 (Array.mkEmpty n.toNat)).run
+        if h : r.isErr then return r.fail h else
+          cfree (p - prefixSize)
+          return .ok (.tuple (r.get h))
+    else if ty == (← listTy) then
+      let n ← peek (p + Off.var.ob_size)
+      let its ← peek (p + Off.list.ob_item)
+      if ← filledPrim its n then
+        let r ← (each its n 0 (Array.mkEmpty n.toNat)).run
+        if h : r.isErr then return r.fail h else
+          cfree its
+          cfree (p - prefixSize)
+          return .ok (.list (← mkU (r.get h)))
+  let r ← (fromC p).run
+  if r.isErr then return r
   decRef p
-  return v
+  return r
+where
+  each (q n i : USize) (a : Array Value) : M (Array Value) := .of do
+    if i ≥ n then return .ok a
+    let r ← (takeC (← peek (q + i * 8))).run
+    if h : r.isErr then return r.fail h else (each q n (i + 1) (a.push (r.get h))).run
 
 -- The exception being handled: `curExc` in Lean, `exc_info` of the thread in C (whose functions, and Cython's code, write there).
 /-- Reference that `curExc` was last given for, or given as. -/

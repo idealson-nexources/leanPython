@@ -12,7 +12,11 @@ open Ffi (peek peek32 poke32 peek8 poke8 toI)
 -- int
 -- ============================================================
 
-def fromI64 (n : USize) : BaseIO USize := newInt (toI n)
+def fromI64 (n : USize) : BaseIO USize := intOf n
+/-- Number of at most 18 digits of ASCII, with nothing else than a minus sign before it; 1 << 63 for another text. -/
+@[extern c inline "({ const char* s_ = (const char*)#1; int neg_ = *s_ == 45; size_t k_ = 0; int64_t v_ = 0; s_ += neg_; while (k_ < 19 && s_[k_] >= 48 && s_[k_] <= 57) v_ = v_ * 10 + (s_[k_++] - 48); \
+  k_ == 0 || k_ > 18 || s_[k_] || (k_ > 1 && *s_ == 48) ? (size_t)1 << 63 : (size_t)(neg_ ? -v_ : v_); })"]
+private opaque decimalPrim (s : USize) : BaseIO USize
 def fromU64 (n : USize) : BaseIO USize := newInt n.toNat
 @[export PyLong_FromLong] def longFromLong (n : USize) : BaseIO USize := fromI64 n
 @[export PyLong_FromLongLong] def longFromLongLong (n : USize) : BaseIO USize := fromI64 n
@@ -33,8 +37,7 @@ def ownPlace (n : USize) : BaseIO Bool := do
     told.modify (·.insert n)
   fromU64 n
 @[export PyLong_FromDouble] def longFromDouble (f : Float) : BaseIO USize := obj do call intT #[.float f]
-/-- `end_` receives where reading stopped, for texts in the memory of C. -/
-@[export PyLong_FromString] def longFromString (s end_ : USize) (base : UInt32) : BaseIO USize := obj do
+def longFromText (s end_ : USize) (base : UInt32) : BaseIO USize := obj do
   let b := base.toInt32.toInt
   if (b != 0 && b < 2) || b > 36 then valueError "int() arg 2 must be >= 2 and <= 36"
   let bytes ← getBytes s (← strlen s)
@@ -45,6 +48,14 @@ def ownPlace (n : USize) : BaseIO Bool := do
     while k > 0 && (parseInt? (latin1 (bytes.extract 0 k)) b.toNat).isNone do k := k - 1
     poke end_ (s + k.toUSize)
   call intT #[.str t, .int b]
+/-- `end_` receives where reading stopped, for texts in the memory of C. -/
+@[export PyLong_FromString] def longFromString (s end_ : USize) (base : UInt32) : BaseIO USize := do
+  if base == 10 || base == 0 then
+    let n ← decimalPrim s
+    if n != (1 : USize) <<< 63 then
+      if end_ != 0 then poke end_ (s + (← strlen s))
+      return ← fromI64 n
+  longFromText s end_ base
 @[export PyLong_FromUnicodeObject] def longFromUnicode (u : USize) (base : UInt32) : BaseIO USize := obj do call intT #[← fromC u, .int base.toInt32.toInt]
 @[export PyLong_GetInfo] def longInfo : BaseIO USize := obj do getattr (← importModule "sys") "int_info"
 
