@@ -4,6 +4,8 @@
 #   static  link with libpython3.12.a
 # With RECORD=1, write embed.out instead (with CPython's python3.12-config).
 cd "$(dirname "$0")/embed" || exit 1
+# embed.out was recorded so: otherwise what Python writes comes after what C writes, in CPython too
+export PYTHONUNBUFFERED=1
 CONFIG=${1:?python3.12-config}
 lib=$("$CONFIG" --prefix)/lib tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 if [ "$2" = static ]; then

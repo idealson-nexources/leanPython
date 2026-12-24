@@ -25,7 +25,7 @@ for f in free.ask, cb:
     count[0] = 0
     turn.later(ctypes.cast(f, ctypes.c_void_p).value)
     while count[0] < 2: pass
-    print("loop", count[0], "states", turn.states())
+    print("loop, states", turn.states())
 
 # several ones, which drop objects whose end asks for the lock
 class Local:
