@@ -42,3 +42,13 @@ ok        gevent-stream
 ok        gevent-pywsgi 
     cpython: 57 s; KB [28684, 28716, 28700, 28700, 28716, 28716, 28716, 28736, 28736, 28740]; 0.2 bytes a request in the second half; threads 1 to 1, files 7 to 7, objects 20133 to 20133; other tracebacks 0
     ours: 283 s; KB [122284, 127112, 137876, 145076, 153664, 160900, 169064, 153128, 164868, 170900]; 85.3 bytes a request in the second half; threads 2 to 2, files 14 to 14, objects 20480 to 20480; other tracebacks 0
+
+== the suites with the same correction
+greenlet: 172 run, 1 fails, 7 skipped: the known one (test_issue251_issue252_need_to_collect_in_background)
+gevent: 133 files of 135 as CPython; test__core_timer passes here and failed with CPython; test__socket.test_sendall_timeout: 0.35 s, limit 0.21 (known)
+
+StreamServer alone with the same correction, one kind of request: bytes lost by a request, then KB
+text   new each 1000, 1 clients:     50.4 a request [101244, 104276, 110940, 107280, 108900, 111464, 112148, 112240, 116636, 123512, 120552, 125324, 129688, 133780]
+text   new each    1, 1 clients:    193.5 a request [113336, 118896, 127136, 134392, 139280, 143896, 146952, 149468, 152664, 155340, 157364, 158124, 159940, 164244]
+text   new each 1000, 8 clients:     59.6 a request [113464, 109400, 125080, 119188, 115964, 118900, 120556, 120740, 126912, 143096, 143508, 137264, 154168, 144332]
+error  new each    1, 1 clients:    216.1 a request [109448, 110716, 112692, 115872, 119124, 120388, 123984, 125172, 126196, 129560, 130412, 132472, 133264, 136036]
