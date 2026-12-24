@@ -1,0 +1,45 @@
+cannot set 'format' attribute of immutable type 'str'
+<method 'format' of 'str' objects> <method 'format_map' of 'str' objects>
+('<1 2>', '{3}') <1> <11> {1} <2> T:<3>
+['<a>', '<y>'] <4> <5> <6>
+  1 1 {} 1 {} 001
+<7>
+<8>
+True True True
+True True
+('1 2', '3') 1 11 1 2 T:3
+['a', 'y'] 4 5 6
+  1 1 {} 1 {} 001
+7
+8
+builtin_function_or_method True
+True True
+'' True nam 'Point' object has no attribute 'nam'
+'' 5
+'' None
+'' True
+["AttributeError: 'Point' object has no attribute 'nam'\n"]
+Empty True
+["AttributeError: 'Point' object has no attribute 'nam'. Did you mean: 'name'?\n"]
+('int',) ('int', 1) ('int', 2) True True False False
+('list',) ('list', 1) ('list', 2) True True False False
+('dict',) ('dict', 1) ('dict', 2) True True False False
+('tuple',) ('tuple', 1) ('tuple', 2) True True False False
+('Mine',) ('Mine', 1) ('Mine', 2) True True False False
+('float',) ('float', 1) ('float', 2) True True False False
+('set',) ('set', 1) ('set', 2) True True False False
+('function',) ('function', 1) ('function', 2) True True False False
+int list str Sub property function L function
+[False, False, False, False, False]
+cursed Mine cursed Mine
+Mine Mine False
+('int', 4) ('bool', 6) 3.0
+[] ['a', 'b'] [1, 2]
+[1] <method 'append' of 'list' objects> False
+<class 'dict'> True True True
+str(object='') -> s str True
+A! B!
+False
+False True True True True
+1000 True True
+True

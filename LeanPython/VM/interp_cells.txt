@@ -46,7 +46,7 @@ by the address or the number of an object of C or of Lean, which belongs to one 
 CtypesMod.copies CtypesMod.objs CtypesMod.objsMax CtypesMod.handed CtypesMod.cLink CtypesMod.linked CtypesMod.cobjs CtypesMod.cobjsMax
 CtypesMod.thunks CtypesMod.nextThunk CtypesMod.leaked SqliteMod.contexts SqliteMod.aggregates SqliteMod.counter SslMod.conns SslMod.pws
 TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMod.files TkinterMod.jobs
-Capi.pins Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing
+Capi.proxies Capi.proxiesMax Capi.pins Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing
 
 the C API's own memory: blocks, pools, tables of functions, texts
 Capi.fmtB Capi.backOn Capi.numAsleep Capi.sleepLimit Capi.poolLevel Capi.pool Capi.pools Capi.started Capi.crowd Capi.syncHead
@@ -60,3 +60,9 @@ Capi.interps Capi.born Capi.inside Capi.states' Capi.stateCount Capi.mainInterp 
 
 for the tests of CPython only
 Bytecode.waiting Bytecode.waitingBusy
+
+the built-in classes, which are common
+builtinNs
+
+only makes `list.append` be looked for, which gives the same where nothing was replaced
+listOpen

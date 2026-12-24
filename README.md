@@ -310,6 +310,9 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Names of keyword arguments are plain text: a call with two names that only differ by the class of one of them raises `TypeError`, and a name that is an instance of a subclass of `str` arrives as a `str`.
 - `socket` has every family of addresses of Linux but Bluetooth, which CPython has only when it is built with BlueZ's headers.
 - An object that its finalizer brought back is not finalized a second time, also when its class has no room for a mark of it, where CPython calls `__del__` again. When a cycle is garbage, its parts are emptied in an order that is not CPython's: a finalizer called meanwhile can find `None` where CPython still has the function, or the reverse.
+- `id()` of a class is no address of its type, so programs that write the slots of a built-in type through `ctypes` do not work (`forbiddenfruit`'s `curse(int, "__add__", …)`
+  ends the process). Methods and attributes written in its dict do, through `id(cls.__dict__)` or `gc.get_referents(cls.__dict__)` (Odoo, `forbiddenfruit`); the change is
+  seen at once, where CPython may wait for `PyType_Modified`.
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.

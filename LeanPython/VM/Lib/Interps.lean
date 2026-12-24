@@ -28,6 +28,7 @@ initialize do
   perInterp modReprHook .none
   perInterp auditHooks #[]
   perInterp patched #[]
+  perInterp handedOut #[]
   perInterp dlFlags 2
   -- the settings, of which a new interpreter gets a copy
   madePerInterp givenTable givenTable.get

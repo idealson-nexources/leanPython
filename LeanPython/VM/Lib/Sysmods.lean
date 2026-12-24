@@ -768,7 +768,9 @@ def initSmall : BaseIO Unit := do
         audit "gc.get_referents" #[.tuple a]
         let mut out := #[]
         for v in a do
-          for x in ← allReferents v do if !(x matches .unbound | .dummy) then out := out.push (cellV x)
+          for x in ← allReferents v do
+            if let .dict d := x then handOut d
+            if !(x matches .unbound | .dummy) then out := out.push (cellV x)
         mkList out)]
   let sf (n : String) (m v : Nat) : BaseIO (String × Value) := fnS "_stat" n "mode, /" fun a => return .bool ((← index a[0]!).toNat &&& m == v)
   defMod "_stat" do

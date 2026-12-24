@@ -817,6 +817,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     if pay matches .set _ then discard <| addNode p r 1 Off.set.used
     poke (p + Off.set.used) (← rdSet r).used.toUSize
   | .dview _ r => poke (p + 16) (← toC (.dict r))
+  | .mproxy m => poke (p + 16) (← toC m)
   | .slice a b c => poke (p + Off.slice.start) (← toC a); poke (p + Off.slice.stop) (← toC b); poke (p + Off.slice.step) (← toC c)
   | .meth s f _ => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← toC f); poke (p + Off.meth.im_self) (← toC s)
   | .exc r => fillExc p r
@@ -1648,7 +1649,7 @@ def ownedFields (fl : USize) (v : Value) : List USize :=
   match v.prim with
   | .slice .. => [Off.slice.start, Off.slice.stop, Off.slice.step]
   | .meth _ f _ => if f matches .bi .. then [] else [Off.meth.im_func, Off.meth.im_self]
-  | .dview .. => [16]
+  | .dview .. | .mproxy _ => [16]
   | _ => []
 /-- The same for the blocks that other files fill. -/
 initialize moreFree : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()

@@ -1610,6 +1610,7 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | .list r =>
       if n.h != appendH then callNat fr o n args p else
       if h : args.size = 1 then
+        if ← listOpen.get then return ← callNat fr o n args p
         let v ← quick evalB fr args[0]
         (r.ref (Array Value)).modify (·.push v)
         return .none

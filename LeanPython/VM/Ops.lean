@@ -878,13 +878,15 @@ partial def idOf (v : Value) : Nat :=
     | .str s => 0x500000000000 + ((16 * hashStr s) &&& 0xFFFFFFFFFFF).toNat
     | .float f => 0x400000000000 + ((16 * f.toBits) &&& 0xFFFFFFFFFFF).toNat
     | .bytes b => if b.size > 1 then (bytesAddr b).toNat else 0x300000000000 + ((16 * hashBytes b) &&& 0xFFFFFFFFFFF).toNat
-    | .meth .. => v.raw.toNat
-    | .mproxy v => idOf v + 4
+    | .meth .. | .mproxy _ => v.raw.toNat
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
     | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
     | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000
     | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
     | _ => 0
+
+/-- `id()` of a `mappingproxy`: programs read the dict of a class from the memory at that address (`Capi/TypeApi.lean`). -/
+initialize proxyId : Cell (Value → BaseIO Nat) ← mkCell fun v => pure (idOf v)
 
 /-- Equality of a memory view and another object, if that one has a buffer. -/
 initialize viewEqHook : Cell (Value → Value → M (Option Bool)) ← mkCell fun _ _ => pure none

@@ -915,7 +915,6 @@ partial def Value.is : Value → Value → Bool
   | .str a, .str b => a == b
   | .bytes a, .bytes b => a.size ≤ 1 && a == b || sameBytes a b
   | .tuple a, .tuple b => a.isEmpty && b.isEmpty || sameArr a b
-  | .mproxy a, .mproxy b => a.is b
   | .complex a b, .complex c d => a.toBits == c.toBits && b.toBits == d.toBits
   | .slice a b c, .slice d e f => a.is d && b.is e && c.is f
   | .range a b c, .range d e f => a == d && b == e && c == f

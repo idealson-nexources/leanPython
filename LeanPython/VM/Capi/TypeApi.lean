@@ -30,9 +30,11 @@ def clsC (t : USize) : M Value := do
     if !(← tyHas t fReady) then return
     let .cls r ← clsOf t | return
     let d ← rdDict (← rdCls r).ns
+    -- those that the class was made with are what an access does without them
+    let new (n : String) : Bool := match d.getStr? n with | none | some (.bi ..) => false | _ => true
     modCls r fun cd => { cd with
-      hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
-      hasSetattr := cd.hasSetattr || (d.getStr? "__setattr__").isSome || (d.getStr? "__delattr__").isSome }
+      hasGetattribute := cd.hasGetattribute || new "__getattribute__", hasSetattr := cd.hasSetattr || new "__setattr__" || new "__delattr__" }
+    if isCls (.cls r) listT then listOpen.set true
   discard <| act.toBaseIO
   if let some f ← classTouched.get then if let .ok (.cls r) ← (clsOf t).toBaseIO then f r
 @[export PyType_ClearCache] def typeClearCache (_ : USize) : BaseIO USize := return 0
@@ -486,6 +488,30 @@ a borrowed reference, good until the next call; empty for the collector and for 
   memberSet (p + (← peek (d + 16))) (← peek32 (d + 8)).toNat (← peek32 (d + 24)).toNat (← cstr (← peek d)) (← if v == 0 then pure .unbound else fromC v)
 @[export PyDictProxy_New] def dictProxyNew (p : USize) : BaseIO USize := obj do
   call mproxyT #[← fromC p]
+
+/-- The views of mappings whose `id()` was asked for. Those that the program dropped are forgotten from time to time. -/
+initialize proxies : Cell (Std.HashSet USize) ← mkCell {}
+initialize proxiesMax : Cell Nat ← mkCell 256
+/-- `id()` of a `mappingproxy` is the address of a block with the fields of CPython's (`descrobject.c`: count, type, mapping). `ctypes` programs that
+change built-in classes read `mapping` there: for `cls.__dict__`, the dict of the class. -/
+def proxyAddr (v : Value) : BaseIO Nat := do
+  if !(← started.get) then if let .error _ ← start.toBaseIO then return idOf v
+  if let .mproxy (.dict d) := v then handOut d
+  let p ← toC v
+  if (← proxies.get).contains p then
+    decRef p
+    return p.toNat
+  if (← proxies.get).size ≥ (← proxiesMax.get) then
+    let mut keep : Std.HashSet USize := {}
+    for q in (← proxies.modifyGet fun a => (a, {})).toArray do
+      -- the count of the block and the one of its value, at the start of an object of Lean (-1: seen by several threads)
+      let own ← if (← peek32 q) == 1 then do let n ← peek32 (← peek (wordAt q)); pure (n == 1 || n == 0xFFFFFFFF) else pure false
+      if own then decRef q else keep := keep.insert q
+    proxies.set keep
+    proxiesMax.set (max 256 (2 * keep.size))
+  proxies.modify (·.insert p)
+  return p.toNat
+initialize proxyId.set proxyAddr
 @[export PyWrapper_New] def wrapperNew (d self : USize) : BaseIO USize := obj do
   let s ← fromC self
   bind (← fromC d) s (← typeOfM s)

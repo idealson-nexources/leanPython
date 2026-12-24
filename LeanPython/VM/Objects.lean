@@ -550,7 +550,12 @@ def initType : BaseIO Unit := do
         modCls br fun d => { d with subs := d.subs.push (r.raw, key) })
   regGet typeT "__mro__" (fun v => do let m := (← rdCls (← cr v)).mro; return if m.isEmpty then .none else .tuple m) none true
   regGet typeT "__base__" (fun v => do discard <| cr v; baseOf v) none true
-  regGet typeT "__dict__" fun v => return .mproxy (.dict (← rdCls (← cr v)).ns)
+  regGet typeT "__dict__" fun v => do
+    let cd ← rdCls (← cr v)
+    if cd.builtin then
+      if let some (.obj c ..) := (← rdDict cd.ns).getStr? "__doc__" then
+        if c.is lazyDocT then modDict cd.ns (·.setStr "__doc__" (docOf (← docKey v)))
+    return .mproxy (.dict cd.ns)
   reg lazyDocT "__get__" fun a _ => do
     let c := if (a[1]?.getD .none) matches .none then a[2]?.getD .none else typeOf a[1]!
     return docOf (← docKey c)

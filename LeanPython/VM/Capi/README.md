@@ -47,6 +47,9 @@ Nothing is done before the first load of a .so (`start`).
   (`api`), and when a C function called by Lean returns (`callC`). Exported functions that touch no container (`leaf`: PyLong_FromLong, PyErr_Occurred...) skip it.
   Lean -> C (Array address compared with the one held, then ob_item rewritten): on leaving `api`, and just before Lean calls C.
 
+- **`id()` of a `mappingproxy`** is the address of its mirror, kept in `proxies` until the program has dropped the view: `mapping` (offset 16) leads to the dict of the class
+  itself. `handOut` notes the dicts of built-in classes given so, whose contents `swapPatched` exchanges between interpreters.
+
 ## Known limits
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.

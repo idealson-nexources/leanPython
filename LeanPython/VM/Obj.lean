@@ -115,9 +115,12 @@ def newAttrs : BaseIO U := do
 /-- Instance of a built-in class around a payload. -/
 def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
 
+/-- The dicts of the classes made here, by their addresses. -/
+initialize builtinNs : Cell (Std.HashSet USize) ← mkCell {}
 def mkType0 (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
   -- as in CPython, built-in classes have no `__module__` in their dictionary
   let ns ← mkU (if module == "builtins" then Dict.empty else Dict.empty.setStr "__module__" (.str module))
+  builtinNs.modify (·.insert ns.addr)
   let mut inherit : ClassData := { name, bases, mro := #[], ns, mcls := .unbound, builtin := true, module, hasDict := false, hasWeak := false }
   let mut mro := #[]
   for b in bases do
@@ -585,6 +588,8 @@ def bind (attr v c : Value) : M Value := do
   | .obj ac _ p =>
     if exactly ac propT then
       if let .prop r := p then
+        -- in C, `None` stands for no object: `None.x` gives the property itself
+        if v matches .none then return attr
         let pd ← (r.ref PropData).get
         if !(pd.get matches .none) then return ← call pd.get #[v]
     else if exactly ac staticT then
@@ -593,6 +598,12 @@ def bind (attr v c : Value) : M Value := do
     | some g => call g #[attr, v, c]
     | none => return attr
   | _ => return attr
+
+/-- Call the special method `f`, found in the class `c` of `self`. -/
+def callFound (f self c : Value) (args : Array Value) : M Value := do
+  match f with
+  | .func _ | .bi _ 1 _ | .bi _ 2 _ => call f (#[self] ++ args)
+  | f => call (← bind f self c) args
 
 /-- Data descriptors take precedence over instance attributes. -/
 def isDataDescr (attr : Value) : BaseIO Bool := do
@@ -813,7 +824,7 @@ def objSetattr (v : Value) (name : Nm) (x : Value) : M Unit := do
         let pd ← (r.ref PropData).get
         if !(pd.set matches .none) then discard <| call pd.set #[v, x]; return
     match ← lookupMro ac "__set__" with
-    | some s => discard <| call s #[a, v, x]
+    | some s => discard <| callFound s a ac #[v, x]
     | none => if (← lookupMro ac "__delete__").isSome then attrError "__set__" else plain c ca
   | _ => plain c ca
 where
@@ -840,7 +851,7 @@ def objDelattr (v : Value) (name : Nm) : M Unit := do
     | some s => s v .unbound
     | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← tpName dd.owner}' objects is not writable"
   | some a@(.obj ac _ _) => match ← lookupMro ac "__delete__" with
-    | some s => discard <| call s #[a, v]
+    | some s => discard <| callFound s a ac #[v]
     | none => if (← lookupMro ac "__set__").isSome then attrError "__delete__" else plain
   | _ => plain
 where
@@ -920,9 +931,24 @@ def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
 /-- Attributes that programs changed in classes that modules written in C make for each interpreter, and which are here the same for all: the class,
 the name, and what the other interpreters see in that place. One list for each interpreter. -/
 initialize patched : Cell (Array (U × Nm × Value)) ← mkCell #[]
-/-- Exchange what is in the classes and what `patched` holds: before another interpreter takes its turn, and after. No code runs here, not even
-that of those who watch classes. -/
+/-- Dicts of built-in classes that the program got (`handOut`), with their contents for the other interpreters. One list for each interpreter. -/
+initialize handedOut : Cell (Array (U × Dict)) ← mkCell #[]
+/-- May `list.append` have been replaced? Else `x.append(y)` does not look for it. -/
+initialize listOpen : Cell Bool ← mkCell false
+/-- The dict of a class goes to the program itself, not a view of it (`id()` of the view and `ctypes`, `gc.get_referents`): it may change even a
+built-in class, whose attributes are looked for in this dict each time. -/
+def handOut (ns : U) : BaseIO Unit := do
+  if !(← builtinNs.get).contains ns.addr || (← handedOut.get).any (·.1.addr == ns.addr) then return
+  if let .cls l := listT then if (← rdCls l).ns.addr == ns.addr then listOpen.set true
+  handedOut.modify (·.push (ns, ← rdDict ns))
+/-- Exchange what is in the classes and what `patched` and `handedOut` hold: before another interpreter takes its turn, and after. No code runs here,
+not even that of those who watch classes. -/
 def swapPatched : BaseIO Unit := do
+  if !(← handedOut.get).isEmpty then
+    handedOut.set (← (← handedOut.modifyGet fun a => (a, #[])).mapM fun (ns, others) => do
+      let now ← rdDict ns
+      modDict ns fun _ => others
+      return (ns, now))
   if (← patched.get).isEmpty then return
   patched.set (← (← patched.modifyGet fun a => (a, #[])).mapM fun (r, name, x) => do
     let ns := (← rdCls r).ns
@@ -944,7 +970,7 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
     return
   | some a@(.obj ac _ _) =>
     match ← lookupMro ac (if x matches .unbound then "__delete__" else "__set__") with
-    | some s => discard <| call s (if x matches .unbound then #[a, v] else #[a, v, x]); return
+    | some s => discard <| callFound s a ac (if x matches .unbound then #[v] else #[v, x]); return
     | none => pure ()
   | _ => pure ()
   let was := (← rdDict cd.ns).getStr? name
@@ -1804,6 +1830,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
     | .set r | .fset r => return (← rdSet r).tab.filterMap fun e => if e.k matches .unbound | .dummy then none else some e.k
     | .slice a b c => return #[a, b, c]
     | .meth a b _ => return #[a, b]
+    | .mproxy a => return #[a]
     | .cell r | .staticm r | .classm r => return #[← (r.ref Value).get]
     | .cls r => do
       let d ← rdCls r
@@ -1841,7 +1868,7 @@ def heapKey : Value → Option USize
   -- a module and its dictionary share their storage
   | .module r => some (r.addr + 1)
   | .obj _ d _ => some d.addr
-  | .tuple _ | .slice .. | .meth .. => none
+  | .tuple _ | .slice .. | .meth .. | .mproxy _ => none
   | _ => some 0
 
 /-- Everything that can be reached from `roots`, them included. -/
