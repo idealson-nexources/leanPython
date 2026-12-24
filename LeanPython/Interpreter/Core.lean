@@ -1,5 +1,6 @@
 /- Entry points: start the interpreter and run a program from source text or from a file. -/
 import LeanPython.VM.Lib
+import Std.Sync.Mutex
 
 set_option autoImplicit false
 
@@ -288,9 +289,24 @@ def runMod (name : String) (setArgv : Bool) : M Unit := do
   discard <| newMain none
   discard <| callMeth (← importModule "runpy") "_run_module_as_main" #[.str name, .bool setArgv]
 
+/-- The thread that calls this is the main one, and has the turn: modules are not always initialized by the thread that runs the program, and one that
+waits for a turn that nobody has waits for ever. -/
+def hereIsMain : BaseIO Unit := do
+  let me ← ident
+  curThread.set me
+  holder.set me
+  mainThread.set me
+  discard <| Ffi.sigState 5 0
+
+/-- One `interpret` at a time: there is one main interpreter. The turn is not given at the end: threads that a program left would go on. -/
+private initialize calls : Std.Mutex Unit ← Std.Mutex.new ()
+
 /-- Interpret a Python source string, returning the lines it printed (each with its newline) or the error that
-stopped it (`"TypeError: …"`). With `filePath`, its directory is searched for imports. -/
-def interpret (source : String) (filePath : Option String := none) : IO (Except String (List String)) := do
+stopped it (`"TypeError: …"`). With `filePath`, its directory is searched for imports.
+For programs in Lean, from any thread; a second call waits for the end of the first. Cycles are not collected (`hosted`). -/
+def interpret (source : String) (filePath : Option String := none) : IO (Except String (List String)) := calls.atomically do
+  hosted.set true
+  hereIsMain
   config.set { argv := #[filePath.getD ""] }
   capture.set (some #[])
   let act : M Unit := do
@@ -398,12 +414,7 @@ def withPth (cf : Config) : IO Config := do
 
 /-- Settings, before anything runs; the entries of `sys.path`. -/
 def prepare (cf : Config) : IO (Array String) := do
-  -- modules are not always initialized by the thread that runs the program
-  let me ← ident
-  curThread.set me
-  holder.set me
-  mainThread.set me
-  discard <| Ffi.sigState 5 0
+  hereIsMain
   config.set cf
   if cf.signals then sigSetup
   let exe := (← IO.appPath).toString
