@@ -167,13 +167,14 @@ def frameAt (n : Nat) : BaseIO (Option Frame) := do
 /-- Tell the audit hooks of an event; a trace function sees those that have a true `__cantrace__`. -/
 def tellHooks (event : String) (args : Array Value) : M Unit := do
   for h in ← auditHooks.get do
-    let traced ← tracing.get
-    let quiet ← if traced then (do match ← tryAttr h "__cantrace__" with | some v => return !(← truthy v) | none => return true) else pure false
+    let quiet ← if ← tracing.get <||> Mon.watching.get then (do match ← tryAttr h "__cantrace__" with | some v => return !(← truthy v) | none => return true) else pure false
     if quiet then
+      let back : BaseIO Unit := do untraced.modify (· - 1); startTracing
+      untraced.modify (· + 1)
       tracing.set false
       try discard <| call h #[.str event, .tuple args]
-      catch e => tracing.set true; throw e
-      tracing.set true
+      catch e => back; throw e
+      back
     else discard <| call h #[.str event, .tuple args]
 initialize tellHook.set tellHooks
 initialize switchInterval : Cell Float ← mkCell 0.005
@@ -357,11 +358,6 @@ def mkMonitoring : BaseIO Value := do
     let n' := n' &&& (0xFFFFFFFF ^^^ 0x18000)
     if n' ≥ 1 <<< most then bad
     return n'
-  let update : BaseIO Unit := do
-    let was ← tracing.get
-    Mon.refresh
-    startTracing
-    if !was && (← tracing.get) then syncLines
   let code (v : Value) : M Unit := do if !isCode v then typeError "code must be a code object"
   let d := Dict.ofStrs [("__name__", .str "sys.monitoring"), ("__doc__", .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none),
     ("events", ← mkInst nsT () |> fun (x : BaseIO Value) => do let _ ← x; return .obj nsT events .unbound),
@@ -389,24 +385,26 @@ def mkMonitoring : BaseIO Value := do
       let t ← tool a[0]!
       let n ← evs a[1]! 17 "event"
       discard <| used a[0]!
-      Mon.globals.modify (·.set! t n)
-      update
+      let was ← everywhere
+      Mon.setWide t n
+      startTracing
+      if !was && n != 0 then if ← tracing.get then syncLines
       return .none,
     ← f "get_local_events" "tool_id, code, /" fun a => do
       code a[1]!
       let t ← tool a[0]!
-      return .int (match (← Mon.locals.get)[Mon.addrOf a[1]!]? with | some (_, l) => l[t]! | none => 0),
+      let some o ← Mon.own? a[1]! | return .int 0
+      return .int (← o.get).sets[t]!,
     ← f "set_local_events" "tool_id, code, event_set, /" fun a => do
       code a[1]!
       let t ← tool a[0]!
       let n ← evs a[2]! 10 "local event"
       discard <| used a[0]!
-      Mon.locals.modify fun m => m.alter (Mon.addrOf a[1]!) fun e =>
-        let l := (match e with | some (_, l) => l | none => Array.replicate 6 0).set! t n
-        if l.all (· == 0) then none else some (a[1]!, l)
-      update
+      let before ← Mon.begun
+      if ← Mon.setOwn a[1]! t n then beginFrames (Mon.since before)
+      startTracing
       return .none,
-    ← f "restart_events" "" fun _ => do Mon.disabled.set {}; return .none,
+    ← f "restart_events" "" fun _ => do Mon.restarts.modify (· + 1); return .none,
     ← f "_all_events" "" fun _ => do
       let g ← Mon.globals.get
       let mut d := Dict.empty

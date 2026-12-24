@@ -40,7 +40,8 @@ private opaque cellGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 -- `if (r->m_other & 8) r->m_other ^= 24` (`parkPrim` in `Eval.lean`), and `lp_lent_out` for 2 if C may have a block for the cell.
 -- Without a mark: `slotSetPrim` and `slotIntPrim`, since slots of frames and closures are never anchored (`Gc.anchor`); `iterStepPrim`,
 -- `putStatusPrim` and `setPosPrim`, which change numbers only. A miss keeps garbage: `LEANPYTHON_GCCHECK=1` stops at it.
--- For `tracemalloc`, on texts and arrays too: 32, known. The runtime uses 128 in texts and arrays, and the whole of it in bytes and constructors.
+-- For `tracemalloc`, on texts and arrays too: 32, known. The runtime uses 128 in texts and arrays, and the whole of it in bytes and constructors;
+-- on the attributes of a code object: 128, `sys.monitoring` has events for it (`Mon.watched`).
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); lean_object* r_ = #3; if (__builtin_expect(r_->m_other & 1, 0)) lp_lent_in((size_t)r_); lean_object* v_ = ((lean_ref_object*)r_)->m_value; lean_inc(v_); v_; })"]
 private opaque cellRead {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 @[extern c inline "({ extern lean_object* lp_lent_out(size_t); if (__builtin_expect(((lean_object*)#2)->m_other & 10, 0)) { lean_object* m_ = (lean_object*)#2; if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]

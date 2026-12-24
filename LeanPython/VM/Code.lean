@@ -28,10 +28,11 @@ structure Origin where
 def slotMark : String := "\x00"
 /-- Name of the variable in a slot: `slotMark` and `x` hold the variable `x` of a comprehension, other names with the mark are temporary. -/
 def shownSlot (n : String) : Option String :=
-  if !n.startsWith slotMark then some n
-  else match n.toList with
-    | _ :: c :: _ => if c == '!' || c.isDigit then none else some (String.ofList n.toList.tail!)
-    | _ => none
+  -- this is asked for each variable whenever a frame is looked at
+  if n.isEmpty || String.Pos.Raw.get n ⟨0⟩ != '\x00' then some n else
+  if n.utf8ByteSize == 1 then none else
+  let c := String.Pos.Raw.get n ⟨1⟩
+  if c == '!' || c.isDigit then none else some (n.drop 1).toString
 
 /-- What CPython 3.12 would hold of the code besides its description. -/
 structure Raw where

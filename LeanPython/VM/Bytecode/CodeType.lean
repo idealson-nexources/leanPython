@@ -319,6 +319,7 @@ def coded (c : VM.Code) : BaseIO VM.Code := do
   tracing.set false
   let r ← x.toBaseIO
   tracing.set was
+  if was then attention.set true
   warnAtHook.set warn
   curPos.set pos
   let d := match r with | .ok d => d | .error _ => c

@@ -143,12 +143,13 @@ def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
   -- as `initialize_lines` in Python/instrumentation.c does
   let excs := handlers r.excs
   let mut starts := Array.replicate n false
-  let first := (List.range n).find? (fun i => (ops.get! i).toNat == Op.RESUME) |>.getD n
+  let mut first := 0
+  while first < n && (ops.get! first).toNat != Op.RESUME do first := first + 1
   let mut last : Int := -1
   let mut i := first
   while i < n do
     let op := (ops.get! i).toNat
-    if ![Op.END_ASYNC_FOR, Op.END_FOR, Op.END_SEND, Op.RESUME].contains op then
+    if !(op == Op.END_ASYNC_FOR || op == Op.END_FOR || op == Op.END_SEND || op == Op.RESUME) then
       -- an empty file has the line 0
       let l : Int := if pos[i]! == 0 then -1 else posLine pos[i]!
       if l != last && l != -1 then starts := starts.setIfInBounds i true
@@ -160,7 +161,8 @@ def prepare (r : Raw) (line : Nat) (heat : Cell Nat) : Prog := Id.run do
     let op := (ops.get! i).toNat
     let a := args[i]!
     i := i + 1 + (if op == Op.EXTENDED_ARG then 0 else caches op)
-    let to := if [Op.POP_JUMP_IF_FALSE, Op.POP_JUMP_IF_TRUE, Op.POP_JUMP_IF_NONE, Op.POP_JUMP_IF_NOT_NONE, Op.JUMP_FORWARD].contains op then i + a
+    let to := if op == Op.POP_JUMP_IF_FALSE || op == Op.POP_JUMP_IF_TRUE || op == Op.POP_JUMP_IF_NONE || op == Op.POP_JUMP_IF_NOT_NONE
+        || op == Op.JUMP_FORWARD then i + a
       else if op == Op.FOR_ITER || op == Op.SEND then i + a + 1
       else if op == Op.JUMP_BACKWARD || op == Op.JUMP_BACKWARD_NO_INTERRUPT then i - a
       else n
@@ -566,6 +568,15 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
   if (← tracedFrame.get).isNone then
     Mon.fire (monCall fr) fr.code.self ev (Mon.exact i) (return #[.int (2 * to)])
 
+/-- For what is told next, the frame is at unit `i`. -/
+@[noinline] def comeTo (fr : Frame) (p : Prog) (i : Nat) : BaseIO Unit := do
+  let q := p.pos[i]!
+  curPos.set q
+  noteUnit fr i q
+initialize stoppedHook.set fun fr u => do
+  let m ← (u.ref Machine).get
+  comeTo fr (← (m.prog.ref Prog).get) (← m.pc.get)
+
 /-- Tell of one instruction. -/
 @[noinline] def instr (fr : Frame) (i : Nat) : M Unit := do
   if (← tracedFrame.get).isSome then return
@@ -823,11 +834,14 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
         if p.ops.get! nx == 150 && nx + 1 < p.ops.size && p.ops.get! (nx + 1) == 151 && resume &&& 3 ≥ 2 then
           m.pc.set nx
           m.sendTo.set (some (nx + arg))
+          if ← tracing.get then comeTo fr p nx
           return .yield y (some it)
         m.push y
         go fr m p nx
       | .inr v =>
-        if ← tracing.get then traceStop fr it v true
+        if ← tracing.get then
+          comeTo fr p (nx + 1 + arg)
+          traceStop fr it v true
         m.push v
         go fr m p (nx + 1 + arg)
     | 150 => return .yield (← m.pop) none -- YIELD_VALUE
@@ -914,9 +928,18 @@ def resume (fr : Frame) (u : Option U) (flow : Except Value Flow) : M Next := do
       unwind fr m p e true
     | .ok _ =>
       if fr.code.info.kind != .plain && (← m.stack.get).size + at_ > 0 then
-        m.push (← slotGet fr.locals.ref p.sent)
+        let v ← slotGet fr.locals.ref p.sent
         fr.locals.modify (·.set! p.sent .none)
-        pure (to.getD (at_ + 1))
+        -- the iterator that was asked instead of this frame is exhausted
+        let told : Except Value Unit ← if let some k := to then if ← tracing.get then (do
+            m.pc.set k
+            comeTo fr p k
+            traceStop fr (← m.peek 1) v true : M Unit).toBaseIO else pure (.ok ())
+          else pure (.ok ())
+        m.push v
+        match told with
+        | .ok _ => pure (to.getD (at_ + 1))
+        | .error e => unwind fr m p e false
       else pure at_
   match ← loop fr m p start with
   | .ret v => return .stop (.done (.ok v))

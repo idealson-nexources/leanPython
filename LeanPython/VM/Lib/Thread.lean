@@ -10,8 +10,6 @@ open Ffi
 -- Turns
 -- ============================================================
 
-/-- `PyThreadState_EnterTracing`: calls in progress that must not be traced. -/
-initialize untraced : Cell Nat ← mkCell 0
 /-- Lock to release when the thread ends (`_set_sentinel`). -/
 initialize sentinel : Cell Value ← mkCell .none
 /-- The event loop that runs (`_asyncio`). -/
@@ -57,6 +55,8 @@ structure TState where
   left : Option (Value × Nat) := none
   traceErr : Option Value := none
   untraced : Nat := 0
+  /-- How many code objects had begun to be watched when the thread stopped. -/
+  seen : Nat := 0
   sentinel : Value := .none
   origins : Nat := 0
   agens : Value × Value := (.none, .none)
@@ -83,7 +83,7 @@ def snapshot : BaseIO TState := do
   return { interp := (← curInterp.get).id, frame := ← curFrame.get, exc := ← curExc.get, outer := ← genOuter.get, depth := ← depth.get, pos := ← curPos.get, tbDone := ← tbDone.get, reprs := ← reprStack.get
            trace := ← traceFn.get, prof := ← profFn.get, ctx := ← curCtx.get, importing := ← importing.get
            traced := ← tracedFrame.get, event := ← traceEvent.get, jump := ← jumpTo.get, left := ← midJump.get, traceErr := ← traceErr.get
-           untraced := ← untraced.get, sentinel := ← sentinel.get, origins := ← originDepth.get, agens := ← agenHooks.get
+           untraced := ← untraced.get, seen := ← Mon.begun, sentinel := ← sentinel.get, origins := ← originDepth.get, agens := ← agenHooks.get
            loop := ← runningLoop.get, errno := ← ownErrno.get }
 def restore (s : TState) : BaseIO Unit := do
   curFrame.set s.frame; curExc.set s.exc; genOuter.set s.outer; depth.set s.depth; curPos.set s.pos; tbDone.set s.tbDone; reprStack.set s.reprs
@@ -91,8 +91,9 @@ def restore (s : TState) : BaseIO Unit := do
   tracedFrame.set s.traced; traceEvent.set s.event; jumpTo.set s.jump; midJump.set s.left; traceErr.set s.traceErr
   untraced.set s.untraced; sentinel.set s.sentinel; originDepth.set s.origins; agenHooks.set s.agens
   runningLoop.set s.loop; ownErrno.set s.errno
+  if (← Mon.begun) != s.seen then beginFrames (Mon.since s.seen)
   tracing.set false
-  if s.untraced == 0 then startTracing
+  startTracing
 
 /-- Counters and conditions of the turns, in memory of C: threads look at them before they have the turn, when no value of Lean
 may be touched. Operations: 0 make, 1 take the turn, 2 give it, 3 give it to a thread that waits, then take it back, 4 give it, wait for

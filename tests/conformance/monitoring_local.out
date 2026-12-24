@@ -1,0 +1,334 @@
+6 True 0
+-- expression
+   CALL <module> 8 helper -3
+   CALL <module> 22 len 'ab'
+   C_RETURN <module> 22 len 'ab'
+6
+-- no more
+[2, 2] 2
+-- function
+   PY_START watched 0
+   LINE watched 1
+   LINE watched 2
+   CALL watched 18 range 3
+   C_RETURN watched 18 range 3
+   BRANCH watched 28 32
+   LINE watched 3
+   BRANCH watched 42 44
+   JUMP watched 44 28
+   LINE watched 2
+   BRANCH watched 28 32
+   LINE watched 3
+   BRANCH watched 42 46
+   LINE watched 4
+   CALL watched 60 helper 1
+   JUMP watched 74 28
+   LINE watched 2
+   BRANCH watched 28 32
+   LINE watched 3
+   BRANCH watched 42 44
+   JUMP watched 44 28
+   LINE watched 2
+   BRANCH watched 28 78
+   LINE watched 5
+   PY_RETURN watched 80 2
+   PY_START watched 0
+   LINE watched 1
+   LINE watched 2
+   CALL watched 18 range 3
+   C_RETURN watched 18 range 3
+   BRANCH watched 28 32
+   LINE watched 3
+   BRANCH watched 42 44
+   JUMP watched 44 28
+   LINE watched 2
+   BRANCH watched 28 32
+   LINE watched 3
+   BRANCH watched 42 46
+   LINE watched 4
+   CALL watched 60 helper 1
+   JUMP watched 74 28
+   LINE watched 2
+   BRANCH watched 28 32
+   LINE watched 3
+   BRANCH watched 42 44
+   JUMP watched 44 28
+   LINE watched 2
+   BRANCH watched 28 78
+   LINE watched 5
+   PY_RETURN watched 80 2
+[2, 2]
+-- lines
+   LINE watched 1
+   LINE watched 2
+   LINE watched 3
+   LINE watched 2
+   LINE watched 3
+   LINE watched 4
+   LINE watched 2
+   LINE watched 5
+   LINE watched 1
+   LINE watched 2
+   LINE watched 3
+   LINE watched 2
+   LINE watched 3
+   LINE watched 4
+   LINE watched 2
+   LINE watched 5
+itself 3
+-- itself
+   LINE itself 3
+   LINE itself 4
+   PY_RETURN itself 3
+itself 3
+by_other 3
+-- by_other
+   LINE by_other 3
+   CALL by_other helper 1
+   LINE by_other 4
+   PY_RETURN by_other 3
+by_other 3
+by_deeper 7
+-- by_deeper
+   CALL by_deeper helper 1
+   LINE by_deeper 2
+   CALL by_deeper helper 3
+   LINE by_deeper 3
+   PY_RETURN by_deeper 7
+by_deeper 7
+by_failure 2
+-- by_failure
+   LINE by_failure 3
+   LINE by_failure 4
+   LINE by_failure 5
+   CALL by_failure helper 1
+   PY_RETURN by_failure 2
+by_failure 2
+by_generator 6
+-- by_generator
+   LINE by_generator 3
+   LINE by_generator 2
+   LINE by_generator 3
+   LINE by_generator 2
+   LINE by_generator 4
+   PY_RETURN by_generator 6
+by_generator 6
+5
+-- stops
+   PY_START stops 0
+   LINE stops 1
+   CALL stops 14 helper 1
+   LINE stops 2
+   CALL stops 66 switch code stops
+[0, 1]
+-- generator
+   PY_START numbers 4
+   LINE numbers 1
+   CALL numbers 18 range 2
+   C_RETURN numbers 18 range 2
+   BRANCH numbers 28 32
+   LINE numbers 2
+   PY_YIELD numbers 36 0
+   PY_RESUME numbers 38
+   LINE numbers 3
+   BRANCH numbers 44 46
+   JUMP numbers 46 28
+   LINE numbers 1
+   BRANCH numbers 28 32
+   LINE numbers 2
+   PY_YIELD numbers 36 1
+   PY_RESUME numbers 38
+   LINE numbers 3
+   BRANCH numbers 44 46
+   JUMP numbers 46 28
+   LINE numbers 1
+   BRANCH numbers 28 74
+   LINE numbers 5
+   PY_RETURN numbers 74 'end'
+0 1 2
+-- send and close
+   PY_START numbers 4
+   LINE numbers 1
+   CALL numbers 18 range 3
+   C_RETURN numbers 18 range 3
+   BRANCH numbers 28 32
+   LINE numbers 2
+   PY_YIELD numbers 36 0
+   PY_RESUME numbers 38
+   LINE numbers 3
+   BRANCH numbers 44 48
+   LINE numbers 4
+   CALL numbers 60 helper 5
+   JUMP numbers 70 28
+   LINE numbers 1
+   BRANCH numbers 28 32
+   LINE numbers 2
+   PY_YIELD numbers 36 1
+   PY_RESUME numbers 38
+   LINE numbers 3
+   BRANCH numbers 44 46
+   JUMP numbers 46 28
+   LINE numbers 1
+   BRANCH numbers 28 32
+   LINE numbers 2
+   PY_YIELD numbers 36 2
+0
+1 over
+-- begun before
+   PY_YIELD numbers 1
+   PY_RETURN numbers 'end'
+[0, 1, 'end']
+-- yield from
+   PY_START delegates 4
+   LINE delegates 1
+   CALL delegates 18 numbers 2
+   PY_YIELD delegates 34 0
+   PY_RESUME delegates 36
+   PY_YIELD delegates 34 1
+   PY_RESUME delegates 36
+   STOP_ITERATION delegates 40 StopIteration('end')
+   LINE delegates 2
+   PY_YIELD delegates 46 'end'
+   PY_RESUME delegates 48
+   PY_RETURN delegates 52 None
+[0, 1, 'end']
+-- yield from, both
+   PY_START delegates 4
+   LINE delegates 1
+   CALL delegates 18 numbers 2
+   PY_START numbers 4
+   LINE numbers 1
+   CALL numbers 18 range 2
+   C_RETURN numbers 18 range 2
+   BRANCH numbers 28 32
+   LINE numbers 2
+   PY_YIELD numbers 36 0
+   PY_YIELD delegates 34 0
+   PY_RESUME delegates 36
+   PY_RESUME numbers 38
+   LINE numbers 3
+   BRANCH numbers 44 46
+   JUMP numbers 46 28
+   LINE numbers 1
+   BRANCH numbers 28 32
+   LINE numbers 2
+   PY_YIELD numbers 36 1
+   PY_YIELD delegates 34 1
+   PY_RESUME delegates 36
+   PY_RESUME numbers 38
+   LINE numbers 3
+   BRANCH numbers 44 46
+   JUMP numbers 46 28
+   LINE numbers 1
+   BRANCH numbers 28 74
+   LINE numbers 5
+   PY_RETURN numbers 74 'end'
+   STOP_ITERATION delegates 40 StopIteration('end')
+   LINE delegates 2
+   PY_YIELD delegates 46 'end'
+   PY_RESUME delegates 48
+   PY_RETURN delegates 52 None
+sent 0
+sent 1
+got 2
+-- coroutine
+   PY_START waits 4
+   LINE waits 1
+   CALL waits 18 sleep 2
+   C_RETURN waits 18 sleep 2
+   PY_YIELD waits 34 0
+   PY_RESUME waits 36
+   PY_YIELD waits 34 1
+   PY_RESUME waits 36
+   STOP_ITERATION waits 40 StopIteration()
+   LINE waits 2
+   PY_RETURN waits 46 2
+['abs', 'len', 'abs']
+['abs', 'len', 'abs', 'abs', 'len', 'abs']
+[2, 2]
+-- both kinds
+   C_RETURN <module> 8 abs 1
+   C_RETURN <module> 22 len 'a'
+   C_RETURN <module> 36 abs 2
+   C_RETURN <module> 8 abs 1
+   C_RETURN <module> 22 len 'a'
+   C_RETURN <module> 36 abs 2
+   LINE helper 1
+   LINE helper 2
+   PY_RETURN helper 32 2
+   PY_RETURN watched 80 2
+   LINE helper 1
+   LINE helper 2
+   PY_RETURN helper 32 2
+   PY_RETURN watched 80 2
+   PY_RETURN caller 68 [2, 2]
+[2, 2]
+-- local ones left
+   LINE helper 1
+   LINE helper 2
+   LINE helper 1
+   LINE helper 2
+[2, 2]
+-- two functions
+   PY_START watched 0
+   LINE helper 1
+   LINE helper 2
+   PY_START watched 0
+   LINE helper 1
+   LINE helper 2
+-- two tools
+   LINE helper 1
+   other helper 1
+   LINE helper 2
+   other helper 2
+-- one tool
+   LINE helper 1
+   LINE helper 2
+-- trace function
+   trace helper call 0
+   trace helper line 1
+   LINE helper 1
+   trace helper line 2
+   LINE helper 2
+   trace helper return 2
+   trace watched call 0
+   trace watched line 1
+   trace watched line 2
+   trace watched line 3
+   trace watched line 2
+   trace watched line 5
+   trace watched return 5
+-- without it
+   LINE helper 1
+   LINE helper 2
+-- nested
+   nested 1
+   nested 2
+refused at 1
+refused at 1
+-- after a refusal
+   LINE helper 1
+   LINE helper 2
+[3, 2]
+-- another thread
+   LINE works 4
+   LINE works 5
+   PY_RETURN works 116 3
+8 True 21
+5
+   <module> <lambda> True ['x'] True True
+   <lambda> abs True ['v'] True True
+   C_RETURN <lambda> 14 abs 2
+   <lambda> helper True ['v'] True True
+1
+-- class body
+   PY_START C 0
+   LINE C 0
+   LINE C 1
+   CALL C 16 abs -1
+   C_RETURN C 16 abs -1
+   LINE C 2
+   PY_RETURN C 32 None
+150 0
+deep True
+[]

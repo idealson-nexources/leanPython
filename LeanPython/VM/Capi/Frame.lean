@@ -330,7 +330,7 @@ def nsOf (p : USize) : M (Option U × Value) := do
   callKw (.func f) (← argArr args argc.toNat) kw
 @[export PyEval_EvalFrameEx] def evalFrameEx (p : USize) (exc : UInt32) : BaseIO USize := obj do
   if exc != 0 then raise "NotImplementedError" "a frame cannot be resumed with an exception"
-  runBody { ← frameC p with back := ← curFrame.get, callPos := ← curPos.get }
+  runSeen { ← frameC p with back := ← curFrame.get, callPos := ← curPos.get }
 @[export PyEval_EvalFrame] def evalFrame (p : USize) : BaseIO USize := evalFrameEx p 0
 @[export PyLean_PyEval_EvalFrameDefault] def evalFrameDefault (_ts _frame : USize) (_exc : UInt32) : BaseIO USize := obj do
   raise "NotImplementedError" "frames of the interpreter are not those of CPython"

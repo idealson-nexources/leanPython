@@ -1133,8 +1133,10 @@ def issue (cat msg : String) (level : Nat := 1) : M Unit := do (← warnHook.get
 /-- Close a dropped generator, given the owner contents. -/
 initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 
-/-- A trace function is installed and not running. -/
+/-- Something wants to know what the running frame does, and is not running itself: a trace function, or tools (see `startTracing` in `Eval.lean`). -/
 initialize tracing : Cell Bool ← mkCell false
+/-- Calls of `PyThreadState_EnterTracing` that were not undone yet. -/
+initialize untraced : Cell Nat ← mkCell 0
 /-- `tracemalloc` is on, and what it does with the values that the evaluator gets; `attention` is set meanwhile. -/
 initialize memOn : Cell Bool ← mkCell false
 initialize memSeen : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure ()

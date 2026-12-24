@@ -1381,7 +1381,7 @@ initialize codeUnit : Cell (Value → Nat → M Nat) ← mkCell fun _ _ => pure 
 def posIndex (code : Value) (p : Nat) : M Nat := do (← codeUnit.get) code p
 
 def initCode : BaseIO Unit := do
-  Mon.offsetHook.set fun c p => return 2 * (← if p ≥ Mon.exact 0 then pure (p - Mon.exact 0 : Int) else posIndex c p)
+  Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p)
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
   get "co_name" fun i => .str i.name
   get "co_qualname" fun i => .str i.qual
@@ -1417,8 +1417,7 @@ def initCode : BaseIO Unit := do
   fget "f_lasti" (fun f => do
     let p ← framePos f
     if p == 0 then return .int (-1)
-    if f.code.info.coded then if let some (.tuple #[i, .int q]) := (← f.locals.get)[f.code.info.slotNames.size - 1]? then
-      if q == p then return .int (2 * (← index i))
+    if let some (i, q) ← notedUnit f then if q == p then return .int (2 * i : Nat)
     return .int (2 * (← posIndex f.code.self p)))
   let slot (n : String) (d : Value) := fget n (fun f => return ((← rdDict (← frameDict f)).getStr? n).getD d) (some fun f x => do
     modDict (← frameDict f) (·.setStr n (if x matches .unbound then .none else x)))

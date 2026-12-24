@@ -1466,7 +1466,7 @@ def stackOf (t : USize) : BaseIO Unit := do
       | none => { depth := s.depth }
     -- the rest is of the thread: a trace function that leaves its stack stays the one that runs
     restore { s with frame := c.frame, exc := c.exc, outer := c.outer, depth := c.depth, pos := c.pos, tbDone := c.tbDone, reprs := c.reprs
-                     ctx := c.ctx, importing := c.importing, jump := c.jump, left := c.left, traceErr := c.traceErr }
+                     ctx := c.ctx, importing := c.importing, jump := c.jump, left := c.left, traceErr := c.traceErr, seen := c.seen }
     let deep ← callDepth.get
     stackOf t
     -- a new one begins where the other one stopped

@@ -73,10 +73,11 @@ initialize do
   perInterp Mon.tools (Array.replicate 6 .none)
   perInterp Mon.callbacks {}
   perInterp Mon.globals (Array.replicate 6 0)
-  perInterp Mon.locals {}
+  perInterp Mon.wide 0
+  perInterp Mon.asked 0
   perInterp Mon.wanted 0
-  perInterp Mon.disabled {}
-  perInterp Mon.follows {}
+  perInterp Mon.watching false
+  perInterp Mon.restarts 0
   -- the state of modules that CPython writes in C
   perInterp AsyncioMod.cancelledError .none
   perInterp AsyncioMod.invalidState .none

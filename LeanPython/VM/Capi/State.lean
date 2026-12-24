@@ -78,7 +78,7 @@ no Python code runs, nothing can fail, and no object ends, for each value that g
   changePlace
   -- the tools that watch are those of the interpreter
   tracing.set false
-  if (← untraced.get) == 0 then startTracing
+  startTracing
   attention.set true
 where
   /-- What ended waits for the interpreter that made it, and what waited for this one is dealt with next. What is left of one that is over goes. -/
