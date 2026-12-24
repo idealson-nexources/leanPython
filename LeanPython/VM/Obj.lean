@@ -77,6 +77,9 @@ initialize funcHook : Cell (U → Array Value → Kw → M Value) ← mkCell fun
 initialize genHook : Cell (U → Except Value Value → M (Option Value)) ← mkCell fun _ _ => pure none
 /-- Next value of a generator, or `unbound` at the end. -/
 initialize genNextHook : Cell (U → M Value) ← mkCell fun _ => pure .unbound
+/-- The class of the functions made by `functools.lru_cache`, and a call of one, given its state. -/
+initialize lruClass : Cell USize ← mkCell 0
+initialize lruHook : Cell (U → Array Value → M Value) ← mkCell fun _ _ => pure .none
 initialize importHook : Cell (String → M Value) ← mkCell fun _ => pure .none
 /-- Told of the dict that a new function has as globals. -/
 initialize globalsHook : Cell (Value → BaseIO Unit) ← mkCell fun _ => pure ()

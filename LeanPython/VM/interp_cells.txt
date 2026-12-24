@@ -28,7 +28,7 @@ pendErr nothingGot boundSelf newFromC AsyncioMod.wakeup capture notes warned Cty
 Capi.inCollector Capi.asking Capi.pkgContext Capi.lookSoon Capi.lateRefs Capi.kept Capi.inRepr Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
 
 a constant that never changes once made, or a cache of such
-Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook
+Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook lruClass lruHook
 DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddNs natives nativeCond nativeExec pycHooks bufHooks
 Bytecode.lastModules Bytecode.knownCodes Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag
 
