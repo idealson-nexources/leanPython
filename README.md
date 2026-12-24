@@ -297,6 +297,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
 - The number that C code reads in `ob_refcnt` counts C's references only (`sys.getrefcount` counts all of them): a check in C that relies on it can miss that a second Python name holds an object.
+- A class that an extension has seen never ends, and takes 3 KB. This is met by a program that makes classes in a loop and gives each of them, or an instance, to C code: `for _ in range(100_000): numpy.array([type("C", (), {})()])` keeps 300 MB. A program that makes its classes once loses nothing.
 - Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies.
 - A greenlet that is dropped while it waits, after the end of its thread, never gives back what its local variables hold: so it is with CPython. This interpreter keeps about 0.6 KB more for each.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
