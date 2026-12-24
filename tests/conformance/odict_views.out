@@ -1,0 +1,49 @@
+odict_keys([1]) <class 'odict_keys'> (<class 'odict_keys'>, <class 'dict_keys'>, <class 'object'>) <class 'odict_iterator'> <class 'odict_iterator'>
+odict_values([2]) <class 'odict_values'> (<class 'odict_values'>, <class 'dict_values'>, <class 'object'>) <class 'odict_iterator'> <class 'odict_iterator'>
+odict_items([(1, 2)]) <class 'odict_items'> (<class 'odict_items'>, <class 'dict_items'>, <class 'object'>) <class 'odict_iterator'> <class 'odict_iterator'>
+odict_keys([1]) <class 'odict_keys'> (<class 'odict_keys'>, <class 'dict_keys'>, <class 'object'>) <class 'odict_iterator'> <class 'odict_iterator'>
+odict_values([2]) <class 'odict_values'> (<class 'odict_values'>, <class 'dict_values'>, <class 'object'>) <class 'odict_iterator'> <class 'odict_iterator'>
+odict_items([(1, 2)]) <class 'odict_items'> (<class 'odict_items'>, <class 'dict_items'>, <class 'object'>) <class 'odict_iterator'> <class 'odict_iterator'>
+True True {1} {(3, 4)} {1, 3} True True True False
+True True True 2 True OrderedDict({1: 2, 3: 4}) [(1, 2), (3, 4)] {1: 2, 3: 4} [2, 4] 3 [(1, 2), (3, 4)] {1: 2, 3: 4}
+odict_keys TypeError cannot pickle 'odict_keys' object
+odict_keys TypeError cannot pickle 'odict_keys' object
+odict_keys TypeError cannot pickle 'odict_keys' object
+odict_keys TypeError unhashable type: 'odict_keys'
+odict_keys TypeError cannot create 'odict_keys' instances
+odict_keys TypeError 'odict_keys' object is not subscriptable
+odict_keys AttributeError 'odict_keys' object has no attribute 'z'
+odict_keys AttributeError 'odict_keys' object has no attribute '__dict__'
+odict_keys TypeError '<' not supported between instances of 'odict_keys' and 'int'
+odict_keys (<built-in function iter>, ([1, 3],))
+odict_keys AttributeError 'odict_iterator' object has no attribute '__length_hint__'
+odict_keys TypeError type 'odict_keys' is not an acceptable base type
+odict_values TypeError cannot pickle 'odict_values' object
+odict_values TypeError cannot pickle 'odict_values' object
+odict_values TypeError cannot pickle 'odict_values' object
+odict_values hash
+odict_values TypeError cannot create 'odict_values' instances
+odict_values TypeError 'odict_values' object is not subscriptable
+odict_values AttributeError 'odict_values' object has no attribute 'z'
+odict_values AttributeError 'odict_values' object has no attribute '__dict__'
+odict_values TypeError '<' not supported between instances of 'odict_values' and 'int'
+odict_values (<built-in function iter>, ([2, 4],))
+odict_values AttributeError 'odict_iterator' object has no attribute '__length_hint__'
+odict_values TypeError type 'odict_values' is not an acceptable base type
+odict_items TypeError cannot pickle 'odict_items' object
+odict_items TypeError cannot pickle 'odict_items' object
+odict_items TypeError cannot pickle 'odict_items' object
+odict_items TypeError unhashable type: 'odict_items'
+odict_items TypeError cannot create 'odict_items' instances
+odict_items TypeError 'odict_items' object is not subscriptable
+odict_items AttributeError 'odict_items' object has no attribute 'z'
+odict_items AttributeError 'odict_items' object has no attribute '__dict__'
+odict_items TypeError '<' not supported between instances of 'odict_items' and 'int'
+odict_items (<built-in function iter>, ([(1, 2), (3, 4)],))
+odict_items AttributeError 'odict_iterator' object has no attribute '__length_hint__'
+odict_items TypeError type 'odict_items' is not an acceptable base type
+1 [3] True True True
+OrderedDict mutated during iteration
+3 4
+1 2
+odict_keys([1, 3, 9]) odict_items([(1, 2), (3, 4), (9, 1)]) True True

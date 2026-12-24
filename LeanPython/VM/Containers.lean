@@ -111,7 +111,7 @@ def initSeqs : BaseIO Unit := do
     return .none
   regS listT "__reversed__" "" fun l _ => do
     let .list r := l.prim | return .none
-    mkIter "list_reverseiterator" (.revList r (← rdList r).size)
+    heldIter l (← mkIter "list_reverseiterator" (.revList r (← rdList r).size))
   regS listT "__sizeof__" "" fun l _ => do return .int ((← sizesOf (typeOf l)).1 + 8 * (← (← lref l).get).size : Nat)
   regS tupleT "__sizeof__" "" fun v _ => do
     let .tuple a := v.prim | return .none
@@ -215,6 +215,12 @@ def initSeqs : BaseIO Unit := do
     let e ← if y matches .none then pure (if st > 0 then n else -1) else (·.1) <$> sliceSpan y .none z n.toNat
     return .tuple #[.int s, .int e, .int st]
 
+/-- A view, of class `t`, that is an object by itself and keeps `d`, an instance of a subclass of `dict`, among its attributes. -/
+def ownView (k : Nat) (t d : Value) : M Value := do
+  let at_ ← newAttrs
+  modDict at_ (·.setStr "$of" d)
+  return .obj t at_ (.dview k (← dref d))
+
 def initDicts : BaseIO Unit := do
   newAny dictT (mkDict .empty)
   let upd (r : U) (a : Array Value) (kw : Kw) (n : String) : M Value := do
@@ -267,9 +273,15 @@ def initDicts : BaseIO Unit := do
       release old
     return .none
   regS dictT "copy" "" fun d _ => dictCopy d
-  regS dictT "keys" "" fun d _ => return .dview 0 (← dref d)
-  regS dictT "values" "" fun d _ => return .dview 1 (← dref d)
-  regS dictT "items" "" fun d _ => return .dview 2 (← dref d)
+  /- A view keeps an instance of a subclass alive, if anything can tell: it has a finalizer or is referred to weakly. -/
+  let view (k : Nat) (t d : Value) : M Value := do
+    if let .obj _ own p := d then
+      let told ← if p matches .owned .. then pure true else (·.guard.isSome) <$> rdDict own
+      if told then return ← ownView k t d
+    return .dview k (← dref d)
+  regS dictT "keys" "" fun d _ => view 0 keysT d
+  regS dictT "values" "" fun d _ => view 1 valuesT d
+  regS dictT "items" "" fun d _ => view 2 itemsT d
   let isD (v : Value) := v.prim matches .dict _
   -- subclasses that redefine `__iter__` are asked for their keys
   let union (x y : Value) : M Value := do let r ← dictCopy x; dictUpdate (← dref r) y; return r
@@ -284,8 +296,10 @@ def initDicts : BaseIO Unit := do
       if v matches .obj .. then if let some f ← special v "__missing__" then return ← call f #[v, a[0]!]
       keyError a[0]!
   let names := #["dict_reversekeyiterator", "dict_reversevalueiterator", "dict_reverseitemiterator"]
-  let rev (k : Nat) (r : U) : M Value := do let n := (← rdDict r).live; mkIter names[k]! (.dict (k + 3) r 0 n n)
-  regS dictT "__reversed__" "" fun d _ => do rev 0 (← dref d)
+  let rev (k : Nat) (r : U) : M Value := do
+    let d ← rdDict r
+    mkIter (if d.slots.size > 0 then "odict_iterator" else names[k]!) (.dict (k + 3) r 0 d.live d.live)
+  regS dictT "__reversed__" "" fun d _ => do heldIter d (← rev 0 (← dref d))
   regS dictT "__sizeof__" "" fun d _ => do return .int ((← sizesOf (typeOf d)).1 + (tableSize (← rdDict (← dref d))).1 : Nat)
   for t in [keysT, itemsT] do
     regS t "isdisjoint" "other, /" fun v a => do
@@ -296,11 +310,14 @@ def initDicts : BaseIO Unit := do
       return .bool true
     for op in [BinOp.bitOr, .bitAnd, .sub, .bitXor] do
       let (n, rn, _, _) := opNames op
-      regS t n "value, /" fun v a => return (← (← binHook.get) op v a[0]!).getD .notImpl
-      regS t rn "value, /" fun v a => return (← (← binHook.get) op a[0]! v).getD .notImpl
+      let own : Value → Value | .obj _ _ p@(.dview ..) => p | v => v
+      regS t n "value, /" fun v a => return (← (← binHook.get) op (own v) (own a[0]!)).getD .notImpl
+      regS t rn "value, /" fun v a => return (← (← binHook.get) op (own a[0]!) (own v)).getD .notImpl
   for t in [keysT, valuesT, itemsT] do
-    regGet t "mapping" fun v => match v with | .dview _ r => return .mproxy (.dict r) | _ => return .none
-    regS t "__reversed__" "" fun v _ => do match v with | .dview k r => rev k r | _ => return .none
+    regGet t "mapping" fun v => do
+      if let .obj _ at_ _ := v then if let some d := (← rdDict at_).getStr? "$of" then return .mproxy d
+      match v with | .dview _ r => return .mproxy (.dict r) | _ => return .none
+    regS t "__reversed__" "" fun v _ => do match v.prim with | .dview k r => heldIter v (← rev k r) | _ => return .none
 
 def initSets : BaseIO Unit := do
   newAny setT (newSet PSet.empty)

@@ -1,5 +1,5 @@
 /- `_collections`: deque, defaultdict, OrderedDict and helpers. -/
-import LeanPython.VM.Mod
+import LeanPython.VM.Containers
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -391,10 +391,14 @@ def initDicts : BaseIO Unit := do
     let r ← call c #[]
     forEach a[0]! fun k => do setitem r k (dUnb a[1]! .none); return true
     return r
+  for (n, base, k) in [("keys", keysT, 0), ("values", valuesT, 1), ("items", itemsT, 2)] do
+    let t ← mkCls "builtins" s!"odict_{n}" base (final := true)
+    regS odictT n "" fun v _ => Containers.ownView k t v
+    regS t "__repr__" "" fun v _ => do let s ← reprV v.prim; return .str (if s.startsWith "dict_" then "o" ++ s else s)
   regS odictT "__reversed__" "" fun v _ => do
     let r ← dOf v
     let ks := (← rdDict r).keys.reverse
-    mkIter "odict_iterator" (.arr ks 0)
+    heldIter v (← mkIter "odict_iterator" (.arr ks 0))
   regS odictT "__sizeof__" "" fun v _ => do
     let d ← rdDict (← dOf v)
     let (n, slots) := tableSize d

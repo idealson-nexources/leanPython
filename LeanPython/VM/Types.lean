@@ -326,7 +326,7 @@ def initProtocols : BaseIO Unit := do
         return .str (← withReprGuard a[0]! s!"{n}(...)" do
           let es ← (← toArr a[0]!.prim).mapM reprV
           return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
-    if [listT, dictT, setT, bytearrayT].any (isCls t ·) then regV t "__hash__" .none
+    if [listT, dictT, setT, bytearrayT, keysT, itemsT].any (isCls t ·) then regV t "__hash__" .none
     else regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
     let own ← clsName t
     reg t "__format__" fun a kw => do
@@ -338,7 +338,11 @@ def initProtocols : BaseIO Unit := do
   regN strT "__str__" 0 0 fun a => return a[0]!
   for t in containers do
     regN t "__len__" 0 0 fun a => return .int (← pyLen a[0]!)
-    regN t "__iter__" 0 0 fun a => getIter a[0]!
+    let own ← clsName t
+    reg t "__iter__" fun a kw => do
+      if a.isEmpty then typeError "unbound method __iter__() needs an argument"
+      if a.size != 1 || !kw.isEmpty then slotArgs own "__iter__" (a.size - 1) !kw.isEmpty
+      heldIter a[0]! (← getIter a[0]!.prim)
     regN t "__contains__" 1 1 fun a => return .bool (← contains a[0]! a[1]!)
   for t in [strT, bytesT, bytearrayT, mviewT, tupleT, listT, rangeT] do
     regN t "__getitem__" 1 1 fun a => getitem a[0]! a[1]!

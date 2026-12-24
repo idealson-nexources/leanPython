@@ -191,7 +191,8 @@ def initObject : BaseIO Unit := do
     if let .cls lr := l then
       let ld ← rdCls lr
       -- static types made only by the interpreter itself
-      if cd.builtin && !cd.openT && cd.bases.size == 1 && isCls cd.bases[0]! objectT && ((← rdDict cd.ns).getStr? "__new__").isNone then
+      let final : Value → BaseIO Bool | .cls r => (·.final) <$> rdCls r | _ => pure false
+      if cd.builtin && !cd.openT && cd.bases.size == 1 && (isCls cd.bases[0]! objectT || (← final cd.bases[0]!)) && ((← rdDict cd.ns).getStr? "__new__").isNone then
         if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
       if (ld.builtin || ld.native) && own then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew objectT c
@@ -1123,7 +1124,7 @@ def initGens : BaseIO Unit := do
     step "async_generator_athrow" a[0]! 1 (.tuple (a.extract 1 a.size))
   regN agenT "aclose" 0 0 fun a => step "async_generator_athrow" a[0]! 2 .none
   -- iterators
-  let noHint := ["memory_iterator", "zip", "map", "filter", "enumerate", "callable_iterator", "coroutine_wrapper", "async_generator_asend",
+  let noHint := ["memory_iterator", "odict_iterator", "zip", "map", "filter", "enumerate", "callable_iterator", "coroutine_wrapper", "async_generator_asend",
     "async_generator_athrow", "anext_awaitable"]
   for (k, t) in iterTypes.toList do
     regN t "__iter__" 0 0 fun a => return a[0]!
@@ -1150,7 +1151,7 @@ def initGens : BaseIO Unit := do
         return .none
     if !noHint.contains k then regN t "__length_hint__" 0 0 fun a => do
       let .iter _ r := a[0]! | return .int 0
-      match ← (r.ref Iter).get with
+      match ← (← iterRef r).1.get with
       | .arr a i => return .int (a.size - i : Nat)
       | .list l i => return .int ((← rdList l).size - i : Nat)
       | .revList l i => return .int (if i ≤ (← rdList l).size then i else 0)
@@ -1166,23 +1167,24 @@ def initGens : BaseIO Unit := do
     if k == "zip" || !noHint.contains k then regN t "__setstate__" 1 1 fun a => do
       let .iter _ r := a[0]! | return .none
       let n := (← index a[1]!).toNat
-      match ← (r.ref Iter).get with
-      | .arr a _ => (r.ref Iter).set (.arr a (min n a.size))
-      | .list l _ => (r.ref Iter).set (.list l n)
-      | .revList l _ => (r.ref Iter).set (.revList l (min ((← index a[1]!) + 1).toNat (← rdList l).size))
-      | .getitem o _ => (r.ref Iter).set (.getitem o n)
-      | .revSeq o xs _ => (r.ref Iter).set (.revSeq o xs (max (-1) (min (← index a[1]!) ((← pyLen o : Int) - 1))))
+      let (c, _) ← iterRef r
+      match ← c.get with
+      | .arr a _ => c.set (.arr a (min n a.size))
+      | .list l _ => c.set (.list l n)
+      | .revList l _ => c.set (.revList l (min ((← index a[1]!) + 1).toNat (← rdList l).size))
+      | .getitem o _ => c.set (.getitem o n)
+      | .revSeq o xs _ => c.set (.revSeq o xs (max (-1) (min (← index a[1]!) ((← pyLen o : Int) - 1))))
       | .range x st k =>
         let i := min n k
-        (r.ref Iter).set (.range (x + st * i) st (k - i))
-      | .str s _ => (r.ref Iter).set (.str s (String.ofList (s.toList.take n)).rawEndPos)
+        c.set (.range (x + st * i) st (k - i))
+      | .str s _ => c.set (.str s (String.ofList (s.toList.take n)).rawEndPos)
       | _ => pure ()
       return .none
 where
   /-- Remaining number of items of a dict or set iterator. -/
   left (v : Value) : M Int := do
     let .iter _ r := v | return 0
-    match ← (r.ref Iter).get with
+    match ← (← iterRef r).1.get with
     | .dict k _ _ live n => return if k ≥ 6 then live else n
     | .set s i _ => return (((← rdSet s).tab.extract i (← rdSet s).tab.size).filter fun e => !(e.k matches .unbound | .dummy)).size
     | _ => return 0
@@ -1195,9 +1197,10 @@ where
     if !((← (r.ref Iter).get) matches .map .. | .filter .. | .zip .. | .enum ..) then
       found := some (← b (if kind == "list_reverseiterator" || kind == "reversed" then "reversed" else "iter"))
     let b (n : String) : M Value := do match found with | some f => return f | none => b n
+    let (c, whole) ← iterRef r
     let it (x : Value) (i : Option Int) : M Value := do
-      return .tuple (#[← b "iter", .tuple #[x]] ++ (match i with | some i => #[.int i] | none => #[]))
-    match ← (r.ref Iter).get with
+      return .tuple (#[← b "iter", .tuple #[if i.isSome then whole.getD x else x]] ++ (match i with | some i => #[.int i] | none => #[]))
+    match ← c.get with
     | .done => match v with
       | .iter "list_reverseiterator" _ => return .tuple #[← b "reversed", .tuple #[← mkList #[]]]
       | .iter "reversed" _ => return .tuple #[← b "reversed", .tuple #[.tuple #[]]]
@@ -1211,7 +1214,7 @@ where
       | .iter "bytearray_iterator" _ => it (.bytearray (← mkU bs)) (some i)
       | _ => it (.tuple a) (some i)
     | .list l i => it (.list l) (some i)
-    | .revList l i => return .tuple #[← b "reversed", .tuple #[.list l], .int ((i : Int) - 1)]
+    | .revList l i => return .tuple #[← b "reversed", .tuple #[whole.getD (.list l)], .int ((i : Int) - 1)]
     | .str s p => if p.byteIdx ≥ s.utf8ByteSize then it (.str "") none else it (.str s) (some (String.Pos.Raw.extract s 0 p).length)
     | .range x st n => return .tuple #[← b "iter", .tuple #[.range x (x + st * n) st], .none]
     | .revSeq o _ i => do
@@ -1228,7 +1231,7 @@ where
     | .enum i n _ => return .tuple #[typeOf v, .tuple #[i, .int n]]
     | .getitem o i => it o (some i)
     | .call f s => return .tuple #[← b "iter", .tuple #[f, s]]
-    | .fn .. | .agen .. | .coro _ => typeError s!"cannot pickle '{← typeName v}' object"
+    | .fn .. | .agen .. | .coro _ | .held .. => typeError s!"cannot pickle '{← typeName v}' object"
 
 -- ============================================================
 -- Code objects, frames, tracebacks

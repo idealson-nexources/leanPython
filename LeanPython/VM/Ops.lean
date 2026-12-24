@@ -536,6 +536,16 @@ def lengthHint (v : Value) (d : Int) : M Int := do
       | _ => typeError s!"__length_hint__ must be an integer, not {← typeName r}"
 
 def mkIter (kind : String) (it : Iter) : BaseIO Value := return .iter kind (← mkU it)
+/-- The iterator `it` of a built-in type over `v`: an instance of a subclass lives as long as it is gone through. -/
+def heldIter (v it : Value) : BaseIO Value := do
+  let .obj .. := v | return it
+  let .iter k r := it | return it
+  return .iter k (← mkU (Iter.held v r))
+/-- The cell with the place of an iterator, and the instance that it goes through if it holds one. -/
+def iterRef (r : U) : BaseIO (Cell Iter × Option Value) := do
+  match ← (r.ref Iter).get with
+  | .held o u => return (u.ref Iter, some o)
+  | _ => return (r.ref Iter, none)
 
 /-- Name of the iterator of a range: another one if a number does not fit in a C `long`. -/
 def rangeIterName (xs : Array Int) : String :=
@@ -757,6 +767,10 @@ partial def next? (it : Value) : M (Option Value) := do
       if ← (← eqHook.get) v s then c.set .done; return none
       return some v
     | .fn f _ => f
+    | .held _ u =>
+      let v ← next? (.iter "" u)
+      if v.isNone then c.set .done
+      return v
     | .coro g => match g with
       | .gen _ r => (← genHook.get) r (.ok .none)
       | _ => return none
@@ -878,7 +892,7 @@ partial def idOf (v : Value) : Nat :=
     | .str s => 0x500000000000 + ((16 * hashStr s) &&& 0xFFFFFFFFFFF).toNat
     | .float f => 0x400000000000 + ((16 * f.toBits) &&& 0xFFFFFFFFFFF).toNat
     | .bytes b => if b.size > 1 then (bytesAddr b).toNat else 0x300000000000 + ((16 * hashBytes b) &&& 0xFFFFFFFFFFF).toNat
-    | .meth .. | .mproxy _ => v.raw.toNat
+    | .meth .. | .mproxy _ | .dview .. => v.raw.toNat
     | .slice a b c => (idOf a * 961 + idOf b * 31 + idOf c) % 0x7FFFFFFFFFFF
     | .super a b => (idOf a * 37 + idOf b) % 0x7FFFFFFFFFFF
     | .complex a b => 0x200000000000 + (a.toBits.toNat * 31 + b.toBits.toNat) % 0x100000000000
@@ -1130,6 +1144,7 @@ partial def hashV (v : Value) : M UInt64 := do
     let h := hashBytes (← m.bytes)
     (r.ref MView).modify ({ · with hash := some h })
     return h
+  | .dview 1 _ => return v.raw.toUInt64 >>> 4
   | .list _ | .dict _ | .set _ | .bytearray _ | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
@@ -1395,7 +1410,7 @@ partial def intText (n : Int) : M String := do
   return intStr n
 end
 
-def strV (v : Value) : M String := do
+partial def strV (v : Value) : M String := do
   match v with
   | .str s => return s
   | .int n => intText n
@@ -1404,6 +1419,7 @@ def strV (v : Value) : M String := do
       | .str s => return s
       | r => typeError s!"__str__ returned non-string (type {← typeName r})"
     | none => reprV v
+  | .mproxy v => strV v
   | _ => reprV v
 
 /-- `repr(v)`, which may be an instance of a subclass of `str`. -/
