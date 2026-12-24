@@ -25,7 +25,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
-| Speed | slower than CPython | about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs |
+| Speed | slower than CPython | <!-- speed.py mean -->about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs<!-- /mean --> |
 | Final check of everything | to do | see the [plan](#order-of-the-work) |
 
 How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. **A new measure of everything, on a frozen version, is the last step of the plan.**
@@ -309,6 +309,8 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 ## Performance
 
+<!-- speed.py figures -->
+
 LeanPython is slower than CPython 3.12. Over 64 programs it takes **about 3.2 times** the processor time (geometric mean; 3.1 to 3.4 in three series), and **2.85 times** the instructions. Time is what one feels; instructions hardly depend on the load of the machine, and serve to follow the progress: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, all on 23 December, and 2.85 on `f033321`. For the last figure each program starts just after a full garbage collection, which is not counted, in both interpreters: the collections counted are those that its own allocations cause. The figures before it depended a little on where a collection fell.
 
 The machine was busy with other work for everything here that is a time or a duration: read them as orders of magnitude, until the final measure on a machine that does nothing else. The CPython of these comparisons is 3.12.13, built with every optimization (PGO and LTO); the library files that the 64 programs use are those of 3.12.16, but for `csv` and `os`. Against CPython, the mean for each kind of program, then the least and the greatest:
@@ -341,9 +343,11 @@ The machine was busy with other work for everything here that is a time or a dur
 
 - **Start**: 1.3 times CPython's instructions for an empty program.
 - **Installation**, in processor time (medians of three runs, on a machine busy with other work, so within 10 to 20 %): `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, takes 20 s against 6; the same again, with the wheel that `pip` kept, 2.6 s against 0.7; `python -m venv` 4.1 s against 3.0.
+- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there. `xmss/test_interface.py` took 1.4 s with CPython and 90 s here on 22 December, on the former core. The new core (`f325447`, the same day) no longer took the short way to the elements of our replacement of numpy, without a word: 632 s of processor time. That is corrected, a test counts the ways taken, and sums, slices and operations on whole arrays now run in Lean too: 212 s of processor time, on a loaded machine. leanSpec also runs with the real packages of PyPI: with `pydantic`, `pydantic-core`, `numpy` and `pytest` as installed, the 722 tests of its types pass, and this file takes 377 s of processor time. The real `numba` is what makes it fast, and does not work yet ([known faults](#known-faults-to-be-corrected-before-the-freeze)): with its two causes worked around by hand, all tests of this file pass in 59 s, where CPython takes 21 with the same packages. Until that is corrected, our replacements are the faster way; after it, the real packages will be.
+<!-- /figures -->
+
 - **Garbage collection**: a collection costs what changed since the last one, more or less: 4.4 million instructions in a small program, 12.5 million with 60,000 objects that stay as they are.
 - **Several interpreters**: 12 threads that make 36 interpreters one after the other, each importing ten modules, while the main thread collects without a pause, take 4 to 9 times CPython's processor time, according to the load of the machine.
-- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there. `xmss/test_interface.py` took 1.4 s with CPython and 90 s here on 22 December, on the former core. The new core (`f325447`, the same day) no longer took the short way to the elements of our replacement of numpy, without a word: 632 s of processor time. That is corrected, a test counts the ways taken, and sums, slices and operations on whole arrays now run in Lean too: 212 s of processor time, on a loaded machine. leanSpec also runs with the real packages of PyPI: with `pydantic`, `pydantic-core`, `numpy` and `pytest` as installed, the 722 tests of its types pass, and this file takes 377 s of processor time. The real `numba` is what makes it fast, and does not work yet ([known faults](#known-faults-to-be-corrected-before-the-freeze)): with its two causes worked around by hand, all tests of this file pass in 59 s, where CPython takes 21 with the same packages. Until that is corrected, our replacements are the faster way; after it, the real packages will be.
 
 An earlier version of this page claimed a 6x advantage over CPython. That compared very short scripts, where CPython's time was mostly the import of `pydantic`.
 
