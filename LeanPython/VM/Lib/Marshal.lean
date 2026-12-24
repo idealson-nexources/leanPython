@@ -25,9 +25,13 @@ def MW.long (w : MW) (n : Int) : MW := w.raw (Ffi.leBytes n 4)
 /-- Does CPython intern this string when it is a constant? -/
 def nameLike (s : String) : Bool := s.length ≤ 1 && s.toList.all (·.toNat < 256) || s.toList.all fun c => c.isAlphanum || c == '_'
 
+/-- `marshal` writes 2,000 levels at most. What looks at an object before that must not go on for ever either. -/
+def notDeeper (lvl : Nat := 0) : M Unit := do
+  if lvl ≥ 2000 || (← stackLow) then valueError "object too deeply nested to marshal"
+
 /-- Identity of a constant as the compiler of CPython merges them. -/
 partial def constKey (v : Value) (lvl : Nat := 0) : M String := do
-  if lvl ≥ 2000 || (← stackLow) then valueError "object too deeply nested to marshal" else
+  notDeeper lvl
   match v with
   | .none => return "N"
   | .bool b => return if b then "T" else "F"
@@ -62,6 +66,7 @@ partial def hasNaN : Value → Bool
 
 /-- Names used by a code object and those below it. -/
 partial def identsOf (v : Value) (m : Std.HashSet String) : M (Std.HashSet String) := do
+  notDeeper
   let r ← Bytecode.rawOf v
   let mut m := (m.insert (← codeOf v).info.name).insertMany r.names
   for (n, _) in r.locals do m := m.insert n
@@ -91,6 +96,7 @@ def codeParts (c : Code) (r : Raw) : Array Value :=
 /-- Count the references to each object below a code object. The compiler merges equal constants, names, tables of
 locations and of exceptions of a module. -/
 partial def codeRefs (idents : Std.HashSet String) (v : Value) (m : Std.HashMap String Nat) : M (Std.HashMap String Nat) := do
+  notDeeper
   let r ← Bytecode.rawOf v
   let c ← codeOf v
   let parts := codeParts c r
@@ -137,7 +143,7 @@ def wname (w : MW) (s : String) : M MW := do
   return ((tag (if w.version ≥ 3 then 't' else 'u')).long b.size).raw b
 
 partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
-  if lvl ≥ 2000 || (← stackLow) then valueError "object too deeply nested to marshal"
+  notDeeper lvl
   match v with
   | .none => return w.byte 'N'
   | .bool b => return w.byte (if b then 'T' else 'F')
