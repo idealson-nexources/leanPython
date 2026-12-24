@@ -4,6 +4,7 @@ package puts in REGISTRY, several processes, servers. Names with other character
 import functools as _ft
 import re as _re
 import time as _time
+from _thread import allocate_lock as _lock
 
 CONTENT_TYPE_PLAIN_0_0_4 = "text/plain; version=0.0.4; charset=utf-8"
 CONTENT_TYPE_PLAIN_1_0_0 = CONTENT_TYPE_LATEST = "text/plain; version=1.0.0; charset=utf-8"
@@ -168,15 +169,37 @@ class _Metric:
                 yield self._name + suffix, {**dict(zip(m._labels, m._values or ())), **extra}, v
 
 
+class _Value:
+    """One number of a metric (`MutexValue` of the package): programs read `metric._value.get()`."""
+    def __init__(self):
+        self._value, self._lock = 0.0, _lock()
+
+    def inc(self, amount):
+        with self._lock:
+            self._value += amount
+
+    def set(self, value, timestamp=None):
+        with self._lock:
+            self._value = value
+
+    def get(self):
+        with self._lock:
+            return self._value
+
+    def get_exemplar(self): return None
+    def set_exemplar(self, exemplar): _refuse("exemplars")
+
+
 class Counter(_Metric):
     _type = "counter"
 
     def _reset(self):
-        self._value, self._created = 0.0, _time.time()
+        self._value, self._created = _Value(), _time.time()
 
     def reset(self):
         self._check()
-        self._reset()
+        self._value.set(0)
+        self._created = _time.time()
 
     def inc(self, amount=1, exemplar=None):
         self._check()
@@ -184,14 +207,14 @@ class Counter(_Metric):
             raise ValueError("Counters can only be incremented by non-negative amounts.")
         if exemplar:
             _refuse("exemplars")
-        self._value += amount
+        self._value.inc(amount)
 
     def count_exceptions(self, exception=Exception):
         self._check()
         return _Block(lambda: None, lambda _, value: self.inc() if isinstance(value, exception) else None)
 
     def _own(self):
-        return [("_total", {}, self._value), ("_created", {}, self._created)]
+        return [("_total", {}, self._value.get()), ("_created", {}, self._created)]
 
 
 class Gauge(_Metric):
@@ -202,19 +225,19 @@ class Gauge(_Metric):
             _refuse("multiprocess_mode")
 
     def _reset(self):
-        self._value = 0.0
+        self._value = _Value()
 
     def inc(self, amount=1):
         self._check()
-        self._value += amount
+        self._value.inc(amount)
 
     def dec(self, amount=1):
         self._check()
-        self._value += -amount
+        self._value.inc(-amount)
 
     def set(self, value):
         self._check()
-        self._value = float(value)
+        self._value.set(float(value))
 
     def set_to_current_time(self):
         self.set(_time.time())
@@ -231,7 +254,7 @@ class Gauge(_Metric):
         return _timer(self.set)
 
     def _own(self):
-        return [("", {}, self._value)]
+        return [("", {}, self._value.get())]
 
 
 class Histogram(_Metric):
@@ -248,45 +271,45 @@ class Histogram(_Metric):
             b.append(_INF)
         if len(b) < 2:
             raise ValueError("Must have at least two buckets")
-        self._bounds = b
+        self._upper_bounds = b
 
     def _reset(self):
-        self._counts, self._sum, self._created = [0.0] * len(self._bounds), 0.0, _time.time()
+        self._buckets, self._sum, self._created = [_Value() for _ in self._upper_bounds], _Value(), _time.time()
 
     def observe(self, amount, exemplar=None):
         self._check()
         if exemplar:
             _refuse("exemplars")
-        self._sum += amount
-        self._counts[next((i for i, b in enumerate(self._bounds) if amount <= b), -1)] += 1
+        self._sum.inc(amount)
+        self._buckets[next((i for i, b in enumerate(self._upper_bounds) if amount <= b), -1)].inc(1)
 
     def time(self):
         return _timer(self.observe)
 
     def _own(self):
         n, out = 0.0, []
-        for b, c in zip(self._bounds, self._counts):
-            n += c
+        for b, c in zip(self._upper_bounds, self._buckets):
+            n += c.get()
             out.append(("_bucket", {"le": _number(b)}, n))
-        return [*out, ("_count", {}, n), ("_sum", {}, self._sum), ("_created", {}, self._created)]
+        return [*out, ("_count", {}, n), ("_sum", {}, self._sum.get()), ("_created", {}, self._created)]
 
 
 class Summary(_Metric):
     _type, _reserved = "summary", "quantile"
 
     def _reset(self):
-        self._count, self._sum, self._created = 0.0, 0.0, _time.time()
+        self._count, self._sum, self._created = _Value(), _Value(), _time.time()
 
     def observe(self, amount):
         self._check()
-        self._count += 1
-        self._sum += amount
+        self._count.inc(1)
+        self._sum.inc(amount)
 
     def time(self):
         return _timer(self.observe)
 
     def _own(self):
-        return [("_count", {}, self._count), ("_sum", {}, self._sum), ("_created", {}, self._created)]
+        return [("_count", {}, self._count.get()), ("_sum", {}, self._sum.get()), ("_created", {}, self._created)]
 
 
 def _number(v):

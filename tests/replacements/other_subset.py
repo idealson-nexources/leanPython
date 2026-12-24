@@ -219,6 +219,15 @@ for kind in prom.Counter, prom.Gauge, prom.Histogram, prom.Summary:
 for buckets in [1, 2, 3], [3, 2], [], [1], (.1, .5), [1, float("inf")], [1, 1], ["1", "2"], [-1, 0, 1], [1e-9, 1e9], [float("inf")]:
     case(f"buckets {buckets}", metrics, lambda r: prom.Histogram("a", "d", registry=r, buckets=buckets), lambda m: [m.observe(x) for x in (0, 1, 1.5, 2, 99)])
 
+# the numbers as programs read them, without the text
+g, c, h, m = (kind("a", "d", registry=prom.CollectorRegistry()) for kind in (prom.Gauge, prom.Counter, prom.Histogram, prom.Summary))
+case("gauge's number", lambda: [g._value.get(), g.set(3), g._value.get(), g.inc(), g.dec(5), g._value.get(), g._value.set(7), g._value.inc(1), g._value.get()])
+case("counter's number", lambda: [c._value.get(), c.inc(), c.inc(2.5), c._value.get(), c.reset(), c._value.get()])
+case("histogram's numbers", lambda: [h.observe(x) for x in (0, .3, 99)] + [h._sum.get(), h._upper_bounds, [b.get() for b in h._buckets]])
+case("summary's numbers", lambda: [m.observe(2), m.observe(3), m._count.get(), m._sum.get()])
+labelled = prom.Gauge("b", "d", ["x"], registry=prom.CollectorRegistry())
+case("number of a label", lambda: [labelled.labels("p").set(4), labelled.labels("p")._value.get(), labelled.labels("q")._value.get(), hasattr(labelled, "_value")])
+
 
 # ------------------------------------------------------------------ httpx and aiohttp
 async def echo(request):
