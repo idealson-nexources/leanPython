@@ -1,0 +1,12 @@
+base: 767 tests, 1 differ; 92 s, 243 s (2.6 times)
+    base.tests.test_ir_attachment:TestIrAttachment.test_17_text_file_index_memory_optimization
+        cpy: ok
+        lp: FAIL
+inherit: 20 tests, 0 differ; 37 s, 79 s (2.1 times)
+test_assetsbundle: 95 tests, 0 differ; 47 s, 86 s (1.8 times)
+test_http: 222 tests, 0 differ; 71 s, 179 s (2.5 times)
+test_translation: 49 tests, 0 differ; 38 s, 85 s (2.2 times)
+test_web: 221 tests, 0 differ; 51 s, 114 s (2.2 times)
+test_base: 1490 tests, 0 differ; 146 s, 423 s (2.9 times)
+web: 140 tests, 0 differ; 146 s, 269 s (1.8 times)
+3003 of 3004 tests alike
