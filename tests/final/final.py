@@ -116,7 +116,7 @@ def read(log):
         while i < len(lines) and lines[i] not in ("=" * 70, "-" * 70):
             l = lines[i]; i += 1
             if l.strip(): last = l
-            if re.match(r"[A-Za-z_][\w.]*(Error|Exception|TooSlow|Interrupt|Exit|Warning|Failed|Group)\b", l): said = l
+            if re.match(r"([A-Za-z_][\w.]*(Error|Exception|Interrupt|Exit|Warning|Failed|Group)|TooSlow)\b", l): said = l
             if n := re.search(r"NotImplementedError: (_?Py\w+)", l): lacks = "lacks " + n[1]
         ends.setdefault((h[1], h[2]), lacks or (said or last)[:200])
     def end(kind, what): return ends.get((kind, what), "")

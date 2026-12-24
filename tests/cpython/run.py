@@ -22,6 +22,8 @@ def check_impl_detail(**guards):
 
 support.check_impl_detail = check_impl_detail
 limit = 0
+# the alarm rang during the test that runs
+rang = False
 
 
 class TooSlow(BaseException):
@@ -29,14 +31,37 @@ class TooSlow(BaseException):
 
 
 def on_alarm(number, frame):
+    global rang
     if frame is None or not frame.f_code.co_filename.endswith(
             ("unittest/case.py", "contextlib.py", "unittest/result.py", "unittest/runner.py", "unittest/suite.py")):
+        rang = True
         raise TooSlow("test too slow")
 
 
+def after_alarm(err):
+    """The alarm may ring in a `__del__` or in a callback, where its exception is only printed: the test goes on, short of what that code had to do,
+    and fails later on something else (`1 != 0` in `test_trashcan_python_class2`). It is too slow, whatever it says; what it says is shown first."""
+    if not rang or issubclass(err[0], TooSlow):
+        return err
+    slow = TooSlow("test too slow: it failed after the alarm")
+    slow.__cause__ = err[1]
+    return TooSlow, slow, None
+
+
 class Result(unittest.TextTestResult):
+    def addFailure(self, test, err):
+        super().addFailure(test, after_alarm(err))
+
+    def addError(self, test, err):
+        super().addError(test, after_alarm(err))
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err and after_alarm(err))
+
     def startTest(self, test):
+        global rang
         super().startTest(test)
+        rang = False
         if limit:
             signal.signal(signal.SIGALRM, on_alarm)
             signal.setitimer(signal.ITIMER_REAL, limit, limit)
