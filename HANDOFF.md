@@ -49,14 +49,14 @@
 
 | Work | State | Where |
 | --- | --- | --- |
-| **`numba`** crashes at the second call of a compiled function | a correction is written; it worked on a trial build, it has to be built and checked again on `acc1534` | [docs/c-api.md](docs/c-api.md#numba-0681), local branch `stay` |
-| **Regular expressions**: a new engine, `find` in 530,000 instructions instead of 3,534,000 (CPython 934,000) | written and tested on a trial build | [docs/speed.md](docs/speed.md), local branch `wt/vitesse-gen` |
+| **`numba`** crashes at the second call of a compiled function | a correction is written; it worked on a trial build, it has to be built and checked again on `acc1534` | [docs/c-api.md](docs/c-api.md#numba-0681), branch `stay` |
+| **Regular expressions**: a new engine, `find` in 530,000 instructions instead of 3,534,000 (CPython 934,000) | written and tested on a trial build | [docs/speed.md](docs/speed.md), branch `wt/vitesse-gen` |
 | **`itertools`, dicts, `lru_cache`, `pickle`, `struct`, `decimal`**: 1.4 to 3.5 times fewer instructions | written, tested in part | same branch |
-| **Watchers of dicts, functions and code objects** | a draft that was never compiled as a whole | [docs/language.md](docs/language.md), local branch `watchers` |
+| **Watchers of dicts, functions and code objects** | a draft that was never compiled as a whole | [docs/language.md](docs/language.md), branch `watchers` |
 | **`pyvenv.cfg`** beside a program that embeds the interpreter | not begun | [docs/c-api.md](docs/c-api.md) |
 | **The rest of `pandas`' suite**: 174 of 417 files | part of the final check | [docs/packages.md](docs/packages.md) |
 
-**The three local branches are not on GitHub.** They were in the container where the work was done and go with it, unless they are pushed. The pages say enough to write their content again.
+**The three branches are on GitHub** (`stay`, `wt/vitesse-gen`, `watchers`), as they were at the freeze: work in progress, with "wip" commits, not checked enough to be merged. Do not merge them as they are: each page says what must be built and tested first. `watchers` starts from an older version (`ce19d40`); only its last commit, `1854977`, is the draft of the watchers.
 
 ### Without an end
 

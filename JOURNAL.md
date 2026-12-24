@@ -45,6 +45,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **07:05, code freeze: `acc1534`.** `numba`, the new engine of regular expressions and faster `pickle`, `itertools` and `decimal` are left for afterwards: written, not checked enough.
 - 07:13, the final check begins.
 - Handover: `HANDOFF.md`, `PASSATION.md`, `docs/`, the tools of the final check and of the table of packages, the reasons of the expected failures.
+- The three branches of work in progress (`stay`, `wt/vitesse-gen`, `watchers`) are pushed as they are, at the owner's word, so that nothing is lost. They are not merged.
 
 ## Decisions that still hold
 

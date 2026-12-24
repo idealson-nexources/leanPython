@@ -28,7 +28,7 @@
 | Observateurs de dictionnaires, de fonctions et de code (API C) | brouillon, jamais compilé en entier |
 | `pyvenv.cfg` à côté d'un programme qui embarque l'interpréteur | pas commencé |
 
-Ces travaux sont sur trois branches locales, **pas sur GitHub** : `stay` (`numba`), `wt/vitesse-gen` (vitesse) et `watchers`. Elles disparaîtront avec la machine de travail si on ne les envoie pas.
+Les travaux déjà écrits sont sur trois branches de GitHub : `stay` (`numba`), `wt/vitesse-gen` (vitesse) et `watchers`. Ce sont des sauvegardes de travaux en cours : ne pas les fusionner sans les avoir compilées et contrôlées.
 
 **Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version.
 

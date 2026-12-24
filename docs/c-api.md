@@ -34,10 +34,10 @@ State: commit `acc1534`. How things are designed is in `LeanPython/VM/Capi/READM
 5. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
 6. Embedding: a `pyvenv.cfg` beside the program that embeds.
 7. C API: `PyFunction_SetVectorcall` (raises `NotImplementedError` now); `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`; 7 tests of `_testinternalcapi`.
-8. Watchers of dicts, functions and code objects, and PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`). Watchers of types exist (`Watch.lean`); `Dict.lean` and `Frame.lean` hold the functions that refuse the others. A draft, never compiled as a whole, is in the local branch `watchers`, not pushed.
+8. Watchers of dicts, functions and code objects, and PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`). Watchers of types exist (`Watch.lean`); `Dict.lean` and `Frame.lean` hold the functions that refuse the others. A draft, never compiled as a whole, is in the last commit of the branch `watchers` (`1854977`).
 
 ## numba (0.68.1)
-Why it crashes: see "Known faults" in `README.md`. A correction exists in the local branch `stay`, five commits on `acc1534`. **It was not pushed: with the repository alone, redo it from this list.** Neither its types nor a build were checked since it was put on `acc1534`; before, on the lot of the C API, numba's examples gave right values without a workaround.
+Why it crashes: see "Known faults" in `README.md`. A correction exists in the branch `stay`, five commits on `acc1534`, not merged. Neither its types nor a build were checked since it was put on `acc1534`; before, on the lot of the C API, numba's examples gave right values without a workaround.
 - `a4e1a3b`, the correction (`Core.lean`, `Collect.lean`, `Ops.lean`, `Objects.lean`, `Ctypes.lean`, `Builtins.lean`): the block of a function or descriptor that C let go "sleeps" with its fields (`staysFull`, `heldBits`, `emptySleeper`) until the object ends, so the address stays good; a module keeps what it lent while `sys.modules` has it (`keptMods`); `id()` of a class is the address of its type (`classPlace` reserves the place at the first question). With `tests/capi/borrow.c` and `test_borrow.py`.
 - `4e734a7`: `id()` of `None` and the other constants, and the notes for `Capi/README.md`.
 - `a2eaaa7`: the test. `53833cd`, `7cd4638`: two limits in `README.md`.
