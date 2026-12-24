@@ -10,7 +10,7 @@ export LEANPYTHON_CACHE=$O/cache PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_INPUT=1 
 export PATH=$PATH:$HOME/.cargo/bin
 say() { echo "== $(date -u +%H:%M:%S) $* (load $(cut -d' ' -f1 /proc/loadavg), $(df --output=avail -BM "$O" | tail -1 | xargs) free)" | tee -a "$D/steps.txt"; }
 stop() { echo "STOPPED: $*" | tee -a "$D/steps.txt" >&2; exit 1; }
-[ -z "$(git -C "$R" status --porcelain -- ':!tests/*/results')" ] || stop "$R is not clean: a result belongs to a commit"
+[ -z "$(git -C "$R" status --porcelain -- ':!tests/final/results' ':!tests/packages/results' ':!tests/odoo/results')" ] || stop "$R is not clean: a result belongs to a commit"
 if [ ! -f "$BIN" ]; then cp -p "$B/.lake/build/bin/leanPython" "$BIN" || stop "no binary in $B: tests/build.sh"; fi
 cmp "$BIN" "$B/.lake/build/bin/leanPython" || stop "$B holds another binary than the one measured in $O"
 { git -C "$R" log -1 --format='%H %cd %s' --date=iso; sha256sum "$BIN" | cut -d' ' -f1; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r), $(nproc) processors, $(free -h | awk '/^Mem/{print $2}')"; } > "$D/about.txt"

@@ -13,7 +13,7 @@ C=${PYTHON:-$FINAL_WORK/python/python}; D=$(realpath -m "${RESULTS:-$H/results}"
 export LEANPYTHON_CACHE=$OUT/cache; unset LEANPYTHON_LIB LEANPYTHON_REPLACEMENTS PYTHONPATH PYTHONDONTWRITEBYTECODE
 say() { echo "== $(date -u +%H:%M:%S) $* (load $(cut -d' ' -f1 /proc/loadavg))" | tee -a "$D/steps.txt"; }
 stop() { echo "STOPPED: $*" | tee -a "$D/steps.txt" >&2; exit 1; }
-[ -z "$(git -C "$R" status --porcelain -- ':!tests/*/results')" ] || stop "$R is not clean: a result belongs to a commit"
+[ -z "$(git -C "$R" status --porcelain -- ':!tests/final/results' ':!tests/packages/results' ':!tests/odoo/results')" ] || stop "$R is not clean: a result belongs to a commit"
 [ -x "$C" ] || stop "no CPython at $C: setup.sh"
 # the binary of the whole measure: a copy, so that nothing can replace it on the way
 if [ ! -f "$BIN" ]; then cp -p "$B/.lake/build/bin/leanPython" "$BIN" || stop "no binary in $B: tests/build.sh"; fi
