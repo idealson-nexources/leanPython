@@ -7,3 +7,5 @@ Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the
 | `apps.txt` | creation of the databases: errors and time |
 | `db.txt` | `apps_cpy` against `apps_lp` |
 | `db-control.txt` | `apps_cpy` against a second database made by CPython: what changes without our interpreter |
+| `web-DATABASE-INTERPRETER.txt` | the 1,839 answers: time, and those that are errors (18, the same everywhere: rights, faults of Odoo) |
+| `webcmp-DATABASE.txt` | the answers of both interpreters on the same database |

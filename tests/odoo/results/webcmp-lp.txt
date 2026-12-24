@@ -1,0 +1,8 @@
+1836 of 1839 answers alike; 77 s, 265 s
+== html im_livechat.report_livechat_conversation
+   +                ^^^^^^^^^^^^^^
+== html hr_holidays.report_holidayssummary
+   +                ^^^^^^^^^^^^^^
+== html sale_stock.return_label
+   +                ^^^^^^^^^^^^^^
+differences by kind: {'html': 3}

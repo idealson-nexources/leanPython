@@ -1,0 +1,20 @@
+ready in 2.9 s
+1839 answers in 76.7 s, 18 errors
+   wrong password {'error': 'odoo.exceptions.AccessDenied: Access Denied'}
+   views account.analytic.plan list,form {'error': "odoo.exceptions.AccessError: You are not allowed to access 'Analytic Plan' (account.analytic.plan) records.\n\nThis operation is allowed for the following groups:\n\t- Analytic Accounting\n
+   views account.automatic.entry.wizard form {'error': "odoo.exceptions.AccessError: You are not allowed to access 'Create Automatic Entries' (account.automatic.entry.wizard) records.\n\nThis operation is allowed for the following groups:\n\t- S
+   records account.analytic.plan {'error': "odoo.exceptions.AccessError: You are not allowed to access 'Analytic Plan' (account.analytic.plan) records.\n\nThis operation is allowed for the following groups:\n\t- Analytic Accounting\n
+   groups account.analytic.plan default_applicability {'error': "odoo.exceptions.AccessError: You are not allowed to access 'Analytic Plan' (account.analytic.plan) records.\n\nThis operation is allowed for the following groups:\n\t- Analytic Accounting\n
+   groups account.analytic.plan parent_id {'error': "odoo.exceptions.AccessError: You are not allowed to access 'Analytic Plan' (account.analytic.plan) records.\n\nThis operation is allowed for the following groups:\n\t- Analytic Accounting\n
+   records account.automatic.entry.wizard {'error': "odoo.exceptions.AccessError: You are not allowed to access 'Create Automatic Entries' (account.automatic.entry.wizard) records.\n\nThis operation is allowed for the following groups:\n\t- S
+   groups account.automatic.entry.wizard account_type {'error': "odoo.exceptions.AccessError: You are not allowed to access 'Create Automatic Entries' (account.automatic.entry.wizard) records.\n\nThis operation is allowed for the following groups:\n\t- S
+   groups account.automatic.entry.wizard action {'error': "odoo.exceptions.AccessError: You are not allowed to access 'Create Automatic Entries' (account.automatic.entry.wizard) records.\n\nThis operation is allowed for the following groups:\n\t- S
+   records digest.digest {'error': 'psycopg2.errors.UndefinedFunction: operator does not exist: timestamp without time zone >= boolean\nLINE 5: ...WHERE v.website_id IN (1, 2) AND t.visit_datetime >= false A...\n             
+   records project.task.burndown.chart.report {'error': 'psycopg2.errors.UndefinedColumn: column project_task_burndown_chart_report.milestone_id does not exist\nLINE 1: ..., "project_task_burndown_chart_report"."is_open", "project_t...\n         
+   groups project.task.burndown.chart.report is_canceled {'error': 'odoo.exceptions.UserError: The view must be grouped by date and by Stage - Burndown chart'}
+   groups project.task.burndown.chart.report is_done {'error': 'odoo.exceptions.UserError: The view must be grouped by date and by Stage - Burndown chart'}
+   html product.report_product_label_pdf [500, '\n        \n        \n        \n        \n        \n        <html>\n            <head>\n                <title>Internal Server Error</title>\n\n                <link rel="stylesheet" href="/web
+   html product.report_product_label_dymo [500, '\n        \n        \n        \n        \n        \n        <html>\n            <head>\n                <title>Internal Server Error</title>\n\n                <link rel="stylesheet" href="/web
+   html im_livechat.report_livechat_conversation [500, '\n        \n        \n        \n        \n        \n        <html>\n            <head>\n                <title>Internal Server Error</title>\n\n                <link rel="stylesheet" href="/web
+   html hr_holidays.report_holidayssummary [500, '\n        \n        \n        \n        \n        \n        <html>\n            <head>\n                <title>Internal Server Error</title>\n\n                <link rel="stylesheet" href="/web
+   html sale_stock.return_label [500, '\n        \n        \n        \n        \n        \n        <html>\n            <head>\n                <title>Internal Server Error</title>\n\n                <link rel="stylesheet" href="/web

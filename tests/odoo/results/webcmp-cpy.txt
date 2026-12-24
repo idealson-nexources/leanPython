@@ -1,0 +1,15 @@
+1835 of 1839 answers alike; 78 s, 265 s
+== records project.task.stage.report
+   - \"time_spent\": 0.45,
+   + \"time_spent\": 0.@hex,
+   - \"time_spent\": 0.45,
+   + \"time_spent\": 0.@hex,
+   - \"time_spent\": 0.45,
+   + \"time_spent\": 0.@hex,
+== html im_livechat.report_livechat_conversation
+   +                ^^^^^^^^^^^^^^
+== html hr_holidays.report_holidayssummary
+   +                ^^^^^^^^^^^^^^
+== html sale_stock.return_label
+   +                ^^^^^^^^^^^^^^
+differences by kind: {'records': 1, 'html': 3}
