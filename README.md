@@ -130,11 +130,11 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 
 The two failures of numpy count references: one of an integer, which has no count here, the other of objects that are in the tuple which `zip` keeps for its next step.
 
-**Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: 132 gave the same output on one of the versions of the last days, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, which reads CPython's own bytecode and the memory of its objects.
+**Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: all 133 gave the same output on commit `64a386c`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, which reads CPython's own bytecode and the memory of its objects.
 
 `multidict`, on which `aiohttp` rests, is checked with its whole suite: 4819 tests pass, 197 are skipped, 13 fail and pass with CPython. 12 of them look at the names of keyword arguments, which are plain text here: 8 give two names that only differ by their class, 4 want the very object that the caller wrote. One counts the references of a text, which has no count here.
 
-A part of `pandas`' suite, 118 of its 417 files, gives the same counts as with CPython: 18,579 tests pass, 6220 are skipped, 34 fail as its authors expect. The first run had crashed in 75 tests, for one reason: a class of Cython with two bases was made by the constructor of the wrong one.
+A part of `pandas`' suite, 244 of its 417 files, was run: 50,756 tests pass and 7377 are skipped. 6 tests fail that pass with CPython: they want two NaNs made apart to differ for `is`. The others that fail (105, and 116 errors) do so with CPython too, for want of the files that they read. The first run had crashed in 75 tests, for one reason: a class of Cython with two bases was made by the constructor of the wrong one.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing (the import then fails with `undefined symbol`) or wrong.
 
@@ -239,7 +239,7 @@ Each of these runs on a work branch and comes here once all checks pass.
 
 | Work | Why | State | What remains |
 | --- | --- | --- | --- |
-| **More packages of PyPI** | programs of one page find some faults, whole test suites find others | begun | classes in C based on `weakref.ref` (gevent), numpy's whole suite again, the most downloaded packages again on one version, a part of pandas' suite |
+| **More packages of PyPI** | programs of one page find some faults, whole test suites find others | the 133 packages are done | the rest of pandas' suite; the ten packages above compiled from source again on the last version |
 
 ### Known faults, to be corrected before the freeze
 
