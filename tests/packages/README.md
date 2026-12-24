@@ -32,7 +32,7 @@ The steps of `final.sh`, and what each leaves in `tests/packages/results` (`RESU
 | `pip` | `pip.sh`: ten packages with native code, from wheels, one program each | `pip.txt` |
 | `tools` | `packages.sh`: pip, setuptools, wheel, build backends, editable installs, headers | `tools.txt` |
 | `many` | `many.py`: 133 packages, one program each, against the same version with CPython 3.12.13 | `many.txt`, `PACKAGES.md` |
-| `suites` | the own tests of the packages of `suites.txt`, each installed in a new environment; for cryptography, numpy and pandas each file is compared with CPython's counts | `suites.txt`, `suite-*.txt`, `suite-*.all` |
+| `suites` | the own tests of the packages of `suites.txt`, each installed in a new environment; for cryptography, gevent, numpy and pandas each file is compared with CPython's counts; psycopg2 gets a PostgreSQL server of its own | `suites.txt`, `suite-*.txt`, `suite-*.all` |
 | `sources` | the ten packages of `matrix.txt` compiled from source, one program each; with `SUITE=1`, their own tests too | `sources.txt` |
 | `results` | the logs | `logs.tar.xz` |
 
@@ -40,4 +40,4 @@ Settings: `WT`, the worktree that is measured; `FINAL_WORK` (default `.lake/fina
 
 ## The results of CPython
 
-`suites/{cryptography,numpy,pandas}.txt`: the counts of each file, with CPython 3.12.13 and the versions that their first line gives, on 23 December 2026 (Ubuntu 24.04, 4 processors, 15 GB, as root). pandas has 106 failures and 116 errors of its own there. The head of `suite.py` says how to make them again. `NAME.out`: what each program `NAME.py` prints with CPython 3.12.
+`suites/{cryptography,numpy,pandas}.txt`: the counts of each file, with CPython 3.12.13 and the versions that their first line gives, on 23 December 2026 (Ubuntu 24.04, 4 processors, 15 GB, as root). pandas has 106 failures and 116 errors of its own there. The head of `suite.py` says how to make them again. `suites/gevent.txt`: a line for each file, gevent 26.9.0, made by `suites/gevent.sh`; six files do not end with status 0 with CPython either. `NAME.out`: what each program `NAME.py` prints with CPython 3.12.

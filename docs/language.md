@@ -35,6 +35,8 @@ What works and what does not is in `README.md` ("What has been done", "Known lim
 
 ## What remains, in order
 
+Every known difference, with a program and both outputs: [next-language.md](next-language.md). This list: the tests of CPython's suite behind some of them, and what was tried.
+
 1. **`opcode` events for a function that already runs** when a function that it calls sets the trace function (`test_sys_settrace`, `test_09`). It passes only if the file comes from its `.pyc` and the cache has no tree of it. A guess at the way: turn a waiting frame into bytecode at the call that it is in; or run as bytecode what calls a function that `isTracer` accepts.
 2. **`test_ast`, two tests.** `test_issue31592`: names are normalized without calling `unicodedata.normalize`, so a program that replaced it is not heard. `test_singletons`: `compile` copies the constants of a tree made by hand, so a tuple put there is not the very object that comes back.
 3. **`test_frame.test_sneaky_frame_object`**: a collection that begins while a traced generator is resumed sees its frame; CPython's comes before the frame object is made.
