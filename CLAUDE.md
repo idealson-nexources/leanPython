@@ -5,10 +5,13 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 ## Build Commands
 
 - `lake build` — build the LeanPython library and executable
-- `lake test` — run tests (builds LeanPythonTest driver; `#guard` failures = build errors)
+- `lake test` — run tests (builds LeanPythonTest driver; `#guard` failures = build errors); it reads the files of `references/leanSpec`
 - `lake exe leanPython` — run the interpreter
 - `./test_conformance.sh [name ...]` — compare `tests/conformance/*.py` with output recorded from CPython 3.12
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
+- `tests/capi/run.sh` — extension modules written for our tests, compiled with CPython's headers, against CPython's output
+- `python3 tests/reads.py`, `tests/writes.py`, `tests/cells.py` — checks of the source: reads made too early, writes that the collector would not hear of, global cells and whose they are (interpreter, thread, all)
+- `LEANPYTHON_GCCHECK=1` — every collection is compared with a full search; for the tests, slow
 - `tests/packages.sh [name ...]` — pip, setuptools, build backends and native packages, from PyPI
 - `tests/packages/pip.sh [package ...]` — only a new venv, `pip install` of the ten native packages from PyPI (wheels) and a program for each; `EXE=` chooses the interpreter
 - `tests/replacements.sh [-v] [name ...]` — compare the replacements of third-party packages with output recorded from the real ones (`-v` shows what they refuse)
@@ -37,6 +40,9 @@ LeanPython/
     Gc.lean          — cyclic garbage collector
     Ops.lean         — operators, protocols (iteration, hashing, comparison), repr/str
     Eval.lean        — expressions, statements, function calls, generators, imports
+    Bytecode/        — CPython's bytecode: made from the IR for `dis`, and run (`Run.lean`) for code that is traced, monitored or shown with its specialized forms
+    Monitor.lean     — `sys.monitoring`
+    Capi/            — the C API for extension modules; read `Capi/README.md` before changing it
     Builtins.lean    — built-in functions, exec/eval/compile, traceback text
     Types.lean, Objects.lean, Excs.lean, Numbers.lean, Containers.lean, Strings.lean, Text.lean — the built-in types
     Buffer.lean, Memview.lean — buffers and memoryview
@@ -44,7 +50,9 @@ LeanPython/
     Codec.lean, Unicode.lean, cjk.txt, unicode.txt — text encodings, character database
     Hash.lean, Zlib.lean, Bz2.lean, Lzma.lean — hashes and compression
     Mod.lean         — helpers for writing a module in Lean (`defMod`, `fnS`, `regS`, `mkCls`, `mkStructSeq`…)
-    Ffi.lean         — functions of system libraries, found by name at run time (dlopen)
+    Ffi.lean         — functions of system libraries, found by name at run time (dlopen); `withTurn`: the one way in for C code that calls Python back
+    Vfs.lean         — the embedded library seen as files; Fast.lean — searches in text done in C
+    interp_cells.txt — global cells that all interpreters share, and why (checked by `tests/cells.py`)
     Lib/*.lean       — the modules CPython writes in C, one or a few per file; the first line of each file names them
     Lib.lean         — imports them all, registers the embedded library
     Regex.lean, NdArray.lean, Native.lean — helpers behind the replacements of third-party packages
@@ -61,6 +69,7 @@ tools/               — generators of the tables (`docs.py`, `unicode_tables.py
 Main.lean            — CLI entry point; LibPython.lean — entry point of `libpython3.12.so`
 LeanPythonTest/      — `lake test`: lexer, parser, interpreter, modules, library
 tests/conformance/   — Python programs (.py) with CPython 3.12's output (.out)
+tests/capi/, tests/embed/, tests/packages/ — extension modules, programs that embed the interpreter, packages of PyPI with native code
 tests/replacements/   — programs for the replacements in `PythonLib/src`, with the output of CPython 3.12 and the real package
 tests/cpython/run.py — runs one file of CPython's test suite (used by `test_cpython.sh`)
 ```
@@ -71,6 +80,10 @@ tests/cpython/run.py — runs one file of CPython's test suite (used by `test_cp
 - What CPython writes in C is written in Lean (`VM/Lib`), after the C source; what it writes in Python is taken unmodified (`PythonLib/cpython`).
 - A feature that is not supported must raise (`NotImplementedError`, `NotSupportedError`…), never return an invented result.
 - After changing `docs.txt` or another included table, delete the compiled module that includes it: Lake does not see the change.
+- A global cell is shared by all interpreters (`interp_cells.txt` says why), or each has its own (`Lib/Interps.lean`), or each thread in each interpreter (`TState`, `Lib/Thread.lean`).
+- What a thread touches without holding the turn (the GIL), with a lock or an `IO.Ref`, must be made new in the child of a fork (`afterForkChild`, `Lib/Posix.lean`).
+- A definition whose code is replaced (`@[extern]`, `@[implemented_by]`) and whose logical body does not say what runs must be `opaque` (`LeanPythonTest/Logic.lean` refuses others).
+- `a && (← f x)` runs `f` even when `a` is false: write `if a then f x else pure false` when `f` reads memory, makes a reference or runs Python code (`tests/reads.py`).
 - Mutable state in `VM/` uses `Cell`/`mkCell`, not `IO.Ref`: values reachable from an `initialize`d `IO.Ref` are marked multi-threaded and get copied on every update.
 
 ## Code Style

@@ -1,9 +1,12 @@
 # LeanPython: Python Interpreter in Lean4
 
 > **Status.** All phases below are implemented, on an engine that differs from the one this plan
-> describes: `LeanPython/VM/` (AST compiled to an IR, then evaluated) with CPython's own
-> Python library (`PythonLib/cpython/`) over modules written in Lean (`LeanPython/VM/Lib/`). See `CLAUDE.md` for the current structure and `README.md` for the known
-> limitations. The rest of this document is kept for its analysis of leanSpec and its history.
+> describes: `LeanPython/VM/` (syntax tree compiled to an IR, then evaluated; CPython's bytecode for
+> traced code) with CPython's own Python library (`PythonLib/cpython/`) over modules written in Lean
+> (`LeanPython/VM/Lib/`). The goal has also grown: it is now the whole of CPython 3.12.16, with its C API,
+> `pip` and the packages of PyPI. See `CLAUDE.md` for the present structure, and `README.md` for what has
+> been done, what remains, the order of the work and the known limitations. The rest of this document is
+> kept for its analysis of leanSpec and its history: it is not the present plan.
 
 ## Vision
 
@@ -812,6 +815,9 @@ For non-deterministic tests, structural equivalence is checked.
 ---
 
 ## Non-Goals
+
+These were the limits of the first plan. Extension modules in C, `eval()`/`exec()`, the interactive mode,
+the network and compatibility with the whole of CPython have been done since; speed is continuous work.
 
 - Full CPython compatibility (only the subset used by leanSpec)
 - Performance parity with CPython
