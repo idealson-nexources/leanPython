@@ -991,6 +991,20 @@ partial def usual (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Arr
     match asciiPrim b (pos + 2).toUSize n.toUSize with
     | some s => usual b (pos + 2 + n) (st.push (.str s)) marks fence memo
     | none => return ⟨pos, st, marks, fence, memo⟩
+  | 0x58 =>
+    let n := at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4
+    if b.size < pos + 5 + n then return ⟨pos, st, marks, fence, memo⟩
+    match asciiPrim b (pos + 5).toUSize n.toUSize with
+    | some s => usual b (pos + 5 + n) (st.push (.str s)) marks fence memo
+    | none => return ⟨pos, st, marks, fence, memo⟩
+  | 0x71 =>
+    if st.size ≤ fence || at_ 1 != memo.size then return ⟨pos, st, marks, fence, memo⟩
+    let v := st.back!
+    usual b (pos + 2) st marks fence (memo.push v)
+  | 0x72 =>
+    if st.size ≤ fence || at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4 != memo.size then return ⟨pos, st, marks, fence, memo⟩
+    let v := st.back!
+    usual b (pos + 5) st marks fence (memo.push v)
   | 0x4E => usual b (pos + 1) (st.push .none) marks fence memo
   | 0x88 => usual b (pos + 1) (st.push (.bool true)) marks fence memo
   | 0x89 => usual b (pos + 1) (st.push (.bool false)) marks fence memo
