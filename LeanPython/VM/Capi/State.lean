@@ -255,10 +255,11 @@ private def needState (t : USize) (f : String) : BaseIO Unit := do
 @[export PyEval_InitThreads] def evalInitThreads : BaseIO Unit := pure ()
 @[export PyEval_ThreadsInitialized] def evalThreadsInitialized : BaseIO UInt32 := return 1
 
-/-- Does this thread have the lock? Only the holder can find its own state there. -/
+/-- Does this thread have the lock? Only the holder can find its own state there; but a function of C that Lean calls after giving the lock
+(`Ffi.blocking`) leaves the state in its place, hence the look at `holder`, which every way of giving it empties. -/
 private def holding : BaseIO Bool := do
   let t ← myState
-  return t != 0 && (← rawState) == t
+  return t != 0 && (← rawState) == t && (← Ffi.holder.get) == (← self_ 0).toNat
 /-- The state of this thread, 0 if it does not have the lock: `tstate` is then the one of another. -/
 def current : BaseIO USize := do if ← holding then tstate.get else return 0
 @[export PyGILState_Check] def gilStateCheck : BaseIO UInt32 := return if ← holding then 1 else 0
