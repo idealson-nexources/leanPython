@@ -783,5 +783,143 @@
     ]
    }
   }
+ },
+ "spec": {
+  "load": [
+   0.68359375,
+   0.6826171875
+  ],
+  "result": {
+   "types, replacements": {
+    "ours": [
+     {
+      "cpu": 1.310708,
+      "real": 1.3183310240001447,
+      "last line": "==== 722 passed in 1.05s ===="
+     }
+    ]
+   },
+   "replacements": {
+    "ours": [
+     {
+      "cpu": 62.268260999999995,
+      "real": 62.413632748000055,
+      "last line": "==== 11 passed in 62.24s ===="
+     }
+    ]
+   },
+   "no numba": {
+    "ours": [
+     {
+      "cpu": 151.033004,
+      "real": 150.8768705829998,
+      "last line": "11 passed, 1 warning in 146.85s (0:02:26)"
+     }
+    ],
+    "cpy": [
+     {
+      "cpu": 17.12181499999998,
+      "real": 16.787505086000237,
+      "last line": "11 passed, 1 warning in 15.41s"
+     }
+    ]
+   },
+   "numba, first": {
+    "ours": [
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     },
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     },
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     }
+    ],
+    "cpy": [
+     {
+      "cpu": 9.402044000000043,
+      "real": 9.104134704999524,
+      "last line": "11 passed, 1 warning in 7.32s"
+     },
+     {
+      "cpu": 9.482474,
+      "real": 9.103688856999725,
+      "last line": "11 passed, 1 warning in 7.26s"
+     },
+     {
+      "cpu": 7.063037000000022,
+      "real": 6.686359790000097,
+      "last line": "11 passed, 1 warning in 5.42s"
+     }
+    ]
+   },
+   "numba, again": {
+    "ours": [
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     },
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     },
+     {
+      "failed": "  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 387 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 333 in wrap_session\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/main.py\", line 380 in pytest_cmdline_main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_execution.py\", line 147 in _multicall\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_manager.py\", line 183 in _hookexec\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/pluggy/_caller.py\", line 197 in __call__\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 262 in _main\n  File \"/home/user/leanPython/.lake/final/speed/leanspec/ours/_pytest/config/__init__.py\", line 231 in main\n  File \"<string>\", line 1 in <module>\n\nExtension modules: hypothesis._native, pydantic_core._pydantic_core, numpy._core._multiarray_umath, numpy.linalg._umath_linalg, yaml._yaml, numba.core.typeconv._typeconv, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._pcg64, numpy.random._generator, numpy.random._mt19937, numpy.random._philox, numpy.random._sfc64, numpy.random.mtrand, numba._helperlib, numba._dynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24)\n"
+     }
+    ],
+    "cpy": [
+     {
+      "cpu": 3.58698800000004,
+      "real": 3.206929707999734,
+      "last line": "11 passed, 1 warning in 1.66s"
+     },
+     {
+      "cpu": 2.985205000000012,
+      "real": 2.6034356000000116,
+      "last line": "11 passed, 1 warning in 1.46s"
+     },
+     {
+      "cpu": 4.411427999999989,
+      "real": 4.030488827000227,
+      "last line": "11 passed, 1 warning in 2.49s"
+     }
+    ]
+   },
+   "types": {
+    "ours": [
+     {
+      "cpu": 8.276160999999949,
+      "real": 7.921457247000035,
+      "last line": "722 passed, 1 warning in 3.07s"
+     },
+     {
+      "cpu": 7.682825999999986,
+      "real": 7.30534271399938,
+      "last line": "722 passed, 1 warning in 3.02s"
+     },
+     {
+      "cpu": 7.464101000000039,
+      "real": 7.085730642999806,
+      "last line": "722 passed, 1 warning in 3.01s"
+     }
+    ],
+    "cpy": [
+     {
+      "cpu": 2.102363999999986,
+      "real": 1.778776958999515,
+      "last line": "722 passed, 1 warning in 0.65s"
+     },
+     {
+      "cpu": 2.2817520000000076,
+      "real": 1.905199958000594,
+      "last line": "722 passed, 1 warning in 0.64s"
+     },
+     {
+      "cpu": 2.218610000000024,
+      "real": 1.839480781999555,
+      "last line": "722 passed, 1 warning in 0.56s"
+     }
+    ]
+   }
+  }
  }
 }

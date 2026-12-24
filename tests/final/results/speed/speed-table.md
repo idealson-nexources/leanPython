@@ -89,4 +89,29 @@
 | threads, ours, slow mode | 1.22 (1.09 to 1.35) | 1.22 (1.09 to 1.36) | 92.32 (86.30 to 98.23) |
 | threads, ours | 1.21 (1.05 to 1.23) | 1.21 (1.05 to 1.24) | 96.31 (86.01 to 100.34) |
 
-Load of the machine before and after each step: instr 0.8, 1.2; gen 1.2, 2.0; start 2.0, 0.6; time64 0.6, 0.8; venv 0.8, 0.8; pass 0.8, 0.7; alloc 0.7, 0.5; misc 0.5, 0.6
+| leanSpec | processor s | real s | |
+|---|---|---|---|
+| types, replacements, ours | 1.3 | 1.3 | ==== 722 passed in 1.05s ==== |
+| replacements, ours | 62.3 | 62.4 | ==== 11 passed in 62.24s ==== |
+| no numba, ours | 151.0 | 150.9 | 11 passed, 1 warning in 146.85s (0:02:26) |
+| no numba, cpy | 17.1 | 16.8 | 11 passed, 1 warning in 15.41s |
+| numba, first, ours | | | failed: ynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24) |
+| numba, first, ours | | | failed: ynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24) |
+| numba, first, ours | | | failed: ynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24) |
+| numba, first, cpy | 9.4 | 9.1 | 11 passed, 1 warning in 7.32s |
+| numba, first, cpy | 9.5 | 9.1 | 11 passed, 1 warning in 7.26s |
+| numba, first, cpy | 7.1 | 6.7 | 11 passed, 1 warning in 5.42s |
+| numba, again, ours | | | failed: ynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24) |
+| numba, again, ours | | | failed: ynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24) |
+| numba, again, ours | | | failed: ynfunc, numba._devicearray, numba._dispatcher, numba.core.runtime._nrt_python, numba.np.ufunc._internal, numba.experimental.jitclass._box, _cffi_backend, cryptography.hazmat.bindings._rust (total: 24) |
+| numba, again, cpy | 3.6 | 3.2 | 11 passed, 1 warning in 1.66s |
+| numba, again, cpy | 3.0 | 2.6 | 11 passed, 1 warning in 1.46s |
+| numba, again, cpy | 4.4 | 4.0 | 11 passed, 1 warning in 2.49s |
+| types, ours | 8.3 | 7.9 | 722 passed, 1 warning in 3.07s |
+| types, ours | 7.7 | 7.3 | 722 passed, 1 warning in 3.02s |
+| types, ours | 7.5 | 7.1 | 722 passed, 1 warning in 3.01s |
+| types, cpy | 2.1 | 1.8 | 722 passed, 1 warning in 0.65s |
+| types, cpy | 2.3 | 1.9 | 722 passed, 1 warning in 0.64s |
+| types, cpy | 2.2 | 1.8 | 722 passed, 1 warning in 0.56s |
+
+Load of the machine before and after each step: instr 0.8, 1.2; gen 1.2, 2.0; start 2.0, 0.6; time64 0.6, 0.8; venv 0.8, 0.8; pass 0.8, 0.7; alloc 0.7, 0.5; misc 0.5, 0.6; spec 0.7, 0.7
