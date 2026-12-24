@@ -1,4 +1,4 @@
-/- Small modules: `_queue`, `_locale`, `_symtable`, `_uuid`. -/
+/- Small modules: `_queue`, `_locale`, `_symtable`. -/
 import LeanPython.VM.Builtins
 import LeanPython.VM.Lib.Thread
 set_option autoImplicit false

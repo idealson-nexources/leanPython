@@ -57,6 +57,15 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(errors="backslashreplace")
     support.verbose = 0
     support.use_resources = ["cpu", "subprocess", "urlfetch"]
+    sources = os.path.dirname(os.path.dirname(os.path.realpath(support.TEST_HOME_DIR)))
+    if name == "test_idle" and os.path.isdir(sources + "/Lib/idlelib/idle_test"):
+        # these tests are not installed with the package
+        import idlelib
+        idlelib.__path__.append(sources + "/Lib/idlelib")
+    if name == "test_asdl_parser":
+        # it reads `Parser/` beside the suite, and asks this first
+        import sysconfig
+        sysconfig.is_python_build = lambda: True
     module = importlib.import_module("test." + name)
     loader = unittest.defaultTestLoader
     suite = loader.loadTestsFromNames(sys.argv[2:], module) if len(sys.argv) > 2 else loader.loadTestsFromModule(module)
