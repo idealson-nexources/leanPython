@@ -502,7 +502,10 @@ initialize proxiesMax : Cell Nat ← mkCell 256
 change built-in classes read `mapping` there: for `cls.__dict__`, the dict of the class. -/
 def proxyAddr (v : Value) : BaseIO Nat := do
   if !(← started.get) then if let .error _ ← start.toBaseIO then return idOf v
-  if let .mproxy (.dict d) := v then handOut d
+  match v with
+  | .mproxy (.dict d) => handOut d
+  | .mproxy (.mproxy _) => return idOf v
+  | _ => pure ()
   let p ← toC v
   if (← proxies.get).contains p then
     decRef p

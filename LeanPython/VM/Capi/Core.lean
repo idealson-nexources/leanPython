@@ -804,6 +804,10 @@ partial def toC (v : Value) : BaseIO USize := do
       return p
   mirror v key
 
+/-- What the block of another value refers to. Nested without end, the blocks would not fit the stack: the last ones lack what is in them, as a tuple
+that C has yet to fill (`items`). Code that calls itself for each level ends before. -/
+partial def partC (v : Value) : BaseIO USize := do if ← stackOut () then return 0 else toC v
+
 /-- The block of a value that never ends, at its place. -/
 partial def lastingOf (v : Value) (i : Nat) : BaseIO USize := do
   if let some p := (← lastings.get)[i]? then if p != 0 then return p
@@ -854,7 +858,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   | .tuple a =>
     poke (p + Off.var.ob_size) a.usize
     let mut q := p + Off.tuple.ob_item
-    for x in a do poke q (← toC x); q := q + 8
+    for x in a do poke q (← partC x); q := q + 8
     keepBig p a.size
   | .list r =>
     let a ← rdList r
@@ -866,9 +870,9 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     if pay matches .set _ then discard <| addNode p r 1 Off.set.used
     poke (p + Off.set.used) (← rdSet r).used.toUSize
   | .dview _ r => poke (p + 16) (← toC (.dict r))
-  | .mproxy m => poke (p + 16) (← toC m)
-  | .slice a b c => poke (p + Off.slice.start) (← toC a); poke (p + Off.slice.stop) (← toC b); poke (p + Off.slice.step) (← toC c)
-  | .meth s f _ => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← toC f); poke (p + Off.meth.im_self) (← toC s)
+  | .mproxy m => poke (p + 16) (← partC m)
+  | .slice a b c => poke (p + Off.slice.start) (← partC a); poke (p + Off.slice.stop) (← partC b); poke (p + Off.slice.step) (← partC c)
+  | .meth s f _ => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← partC f); poke (p + Off.meth.im_self) (← partC s)
   | .exc r => fillExc p r
   | _ => pure ()
   if hasMore v pay then (← moreFill.get) v pay p
@@ -879,7 +883,7 @@ partial def fillExc (p : USize) (r : U) : BaseIO Unit := do
   let d ← rdExc r
   let opt (o : USize) (v : Value) : BaseIO Unit := do
     let old ← peek (p + o)
-    poke (p + o) (← if v matches .none | .unbound then pure 0 else toC v)
+    poke (p + o) (← if v matches .none | .unbound then pure 0 else partC v)
     decRef? old
   opt Off.exc.args (.tuple d.args)
   opt Off.exc.traceback d.tb
@@ -941,7 +945,7 @@ partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
       let q ← peek (oldItems + i * 8)
       incRef q
       poke (items + i * 8) q
-    else poke (items + i * 8) (← toC x)
+    else poke (items + i * 8) (← partC x)
     i := i + 1
   crowd.set many
   poke (p + Off.list.ob_item) items
@@ -1766,12 +1770,16 @@ partial def syncOutAll : BaseIO USize := do
   changes (← ringOp ringDirty 2 0)
   if (← cellsLent.get).size > 0 then settleCells 16
   let was ← handledOut
-  let late ← lateRefs.get
-  if late.size > 0 then
-    lateRefs.set #[]
-    for q in late do decRef q
+  late
   return was
 where
+  /-- Some may have to wait again (`mirrorFree`). -/
+  late : BaseIO Unit := do
+    let l ← lateRefs.get
+    if l.size > 0 then
+      lateRefs.set #[]
+      for q in l do decRef q
+      if !(← stackLow) then late
   changes (n : USize) : BaseIO Unit := do
     if n != 0 then
       let r ← peek (n + 56)
@@ -1837,6 +1845,11 @@ def claimFrame (p : USize) : BaseIO Unit := do
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
   let fl ← flagsOf ty
+  -- what is nested without end ends in several times, as with the trashcan of CPython
+  if fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr) == 0 then if ← stackLow then
+    poke p 1
+    lateRefs.modify (·.push p)
+    return
   let plain := fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) != 0 || ty == (← floatTy)
   if (← peek (wordAt p)) == 0 && (← peek (extraAt p)) == 0 && (plain || ty == cfuncTyP () || ty == (← attrErr.get)) && fl &&& fMirror != 0 then
     -- never looked at by Lean
