@@ -114,11 +114,11 @@ initialize bigWords : Cell USize ← mkCell 0
 initialize gcCheck : Bool ← return (← IO.getEnv "LEANPYTHON_GCCHECK").isSome
 @[extern c inline "mi_good_size(#1)"] private opaque goodSize (n : USize) : USize
 /-- Does a block that begins with `h` hold nothing, or an object of its size? The header of an object says how many bytes were asked for, or 0 for
-closures, arrays, bytes and texts. Something else that lies in this heap must begin with a word 0, as the digits of integers do (`digitsPrim`), or the
+closures, arrays, bytes, texts and tasks (252, one for each thread). Something else that lies in this heap must begin with a word 0, as the digits of integers do (`digitsPrim`), or the
 search takes it for an object: this is what is checked here, whether or not it would do harm this time. -/
 private def fits (h size : USize) : Bool :=
   let n := (h >>> 32) &&& 0x1FFF
-  h >>> 48 == 0 || n == size || (if n == 0 then h >>> 56 ≥ 245 && h >>> 56 ≤ 249 else n < size && goodSize n == size)
+  h >>> 48 == 0 || n == size || (if n == 0 then h >>> 56 ≥ 245 && h >>> 56 ≤ 249 || h >>> 56 == 252 else n < size && goodSize n == size)
 /-- Called for each area of the heap, whose blocks have one size; `arg` points to: room for cells, blocks met, cells met, cells, then
 the number of anchored cells, and these.
 A free block begins with the address of another one, never with what a cell begins with. -/
