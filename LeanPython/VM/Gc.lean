@@ -110,12 +110,31 @@ initialize grownUp : Cell (Option (Array USize)) ← mkCell none
 
 /-- Words in big blocks (arrays, texts) met by the last search. -/
 initialize bigWords : Cell USize ← mkCell 0
+/-- `LEANPYTHON_GCCHECK`: each collection is compared with one that relies on nothing, and all blocks are looked at (`fits`). -/
+initialize gcCheck : Bool ← return (← IO.getEnv "LEANPYTHON_GCCHECK").isSome
+@[extern c inline "mi_good_size(#1)"] private opaque goodSize (n : USize) : USize
+/-- Does a block that begins with `h` hold nothing, or an object of its size? The header of an object says how many bytes were asked for, or 0 for
+closures, arrays, bytes and texts. Something else that lies in this heap must begin with a word 0, as the digits of integers do (`digitsPrim`), or the
+search takes it for an object: this is what is checked here, whether or not it would do harm this time. -/
+private def fits (h size : USize) : Bool :=
+  let n := (h >>> 32) &&& 0x1FFF
+  h >>> 48 == 0 || n == size || (if n == 0 then h >>> 56 ≥ 245 && h >>> 56 ≤ 249 else n < size && goodSize n == size)
 /-- Called for each area of the heap, whose blocks have one size; `arg` points to: room for cells, blocks met, cells met, cells, then
 the number of anchored cells, and these.
 A free block begins with the address of another one, never with what a cell begins with. -/
 @[export lp_gc_block] private partial def block (_ area _b size arg : USize) : BaseIO Bool := do
   wr (arg + 8) ((← rd (arg + 8)) + (← rd (area + 24)))
   if size > 4096 then bigWords.set ((← bigWords.get) + size / 8 * (← rd (area + 24)))
+  else if gcCheck then
+    let stop := (← rd area) + (← rd (area + 16))
+    let rec look (b : USize) : BaseIO Unit := do
+      if b < stop then
+        let h ← rd b
+        if !fits h size then
+          discard <| (IO.eprintln s!"gc: a block of {size} bytes at {b} is no object: it begins with {h}").toBaseIO
+          discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
+        look (b + size)
+    look (← rd area)
   if size == 16 then
     let start ← rd area
     let room ← rd arg

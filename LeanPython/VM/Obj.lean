@@ -1298,8 +1298,6 @@ def gcSoon : BaseIO Unit := do
 def gcSwitch (on : Bool) : BaseIO Unit := do
   if on && !(← gcEnabled.get) then gcSoon
   gcEnabled.set on
-/-- `LEANPYTHON_GCCHECK`: each collection is compared with one that relies on nothing. -/
-initialize gcCheck : Bool ← return (← IO.getEnv "LEANPYTHON_GCCHECK").isSome
 initialize collecting : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
@@ -1576,7 +1574,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       if d.alive then
         if k &&& placeBits == here then refs := refs.push d.addr
         else others := others.push (← revive d.addr)
-  if gcCheck then
+  if Gc.gcCheck then
     let whole ← Gc.search own true (← weak) refs
     let part ← Gc.search own false (← weak) refs
     if let (some a, some b) := (whole, part) then
