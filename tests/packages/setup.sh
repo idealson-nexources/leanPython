@@ -11,7 +11,7 @@ for s in ${*:-packages python sources}; do echo "== $(date -u +%H:%M:%S) $s"; ca
   packages)
     export DEBIAN_FRONTEND=noninteractive; apt-get update -q | tail -n 1
     apt-get install -y -q --no-upgrade gcc g++ make pkg-config git curl xz-utils zstd binutils libffi-dev libssl-dev \
-      libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev postgresql slapd ldap-utils | tail -n 1
+      libpq-dev libxml2-dev libxslt1-dev libjpeg-dev libtiff-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev postgresql slapd ldap-utils | tail -n 1
     command -v cargo > /dev/null || { curl -sSf https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init -o "$W/rustup-init"; chmod +x "$W/rustup-init"; "$W/rustup-init" -y -q --profile minimal; }
     PATH=$PATH:$HOME/.cargo/bin cargo --version ;;
   python)
