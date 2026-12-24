@@ -84,6 +84,24 @@ def getFmt (v : Value) (what : String := "Struct() argument 1 must be a str or b
   fmtCache.modify (·.insert s f)
   return f
 
+/-- Is it the code of an integer, and of one with a sign? -/
+@[inline] def intCode (c : Char) : Option Bool := match c with
+  | 'b' | 'h' | 'i' | 'l' | 'q' | 'n' => some true
+  | 'B' | 'H' | 'I' | 'L' | 'Q' | 'N' | 'P' => some false
+  | _ => none
+
+/-- `n` items of `size` bytes from `o` on. -/
+partial def sItems (c : Char) (size : Nat) (big : Bool) (b : @& ByteArray) (o n : Nat) (out : Array Value) : Array Value :=
+  if n == 0 then out else
+  let v := if o + size > b.size || size > 8 then (unpackItem c b o size big).getD .none else
+    match intCode c with
+    | some signed =>
+      let w := wordAt b o.toUSize size.toUSize big
+      let s : UInt64 := 64 - 8 * size.toUInt64
+      .int (if signed then ((w <<< s).toInt64 >>> s.toInt64).toInt else Int.ofNat w.toNat)
+    | none => if c == 'd' then .float (ofRawBits (wordAt b o.toUSize 8 big)) else (unpackItem c b o size big).getD .none
+  sItems c size big b (o + size) (n - 1) (out.push v)
+
 def sUnpack (f : SFmt) (b : ByteArray) (o : Nat) : Array Value := Id.run do
   let mut out := Array.mkEmpty f.len
   for it in f.items do
@@ -92,7 +110,7 @@ def sUnpack (f : SFmt) (b : ByteArray) (o : Nat) : Array Value := Id.run do
     | 'p' =>
       let n := if it.size == 0 then 0 else min (b.get! (o + it.off)).toNat (it.size - 1)
       out := out.push (.bytes (b.extract (o + it.off + 1) (o + it.off + 1 + n)))
-    | c => for i in [0:it.n] do out := out.push ((unpackItem c b (o + it.off + i * it.size) it.size f.big).getD .none)
+    | c => out := sItems c it.size f.big b (o + it.off) it.n out
   return out
 
 def sPackOne (f : SFmt) (it : SItem) (v : Value) : M ByteArray := do
@@ -128,15 +146,29 @@ def sPackOne (f : SFmt) (it : SItem) (v : Value) : M ByteArray := do
       if x < lo || x > hi then structErr s!"'{c}' format requires {lo} <= number <= {hi}"
     return writeNat (twos x it.size) it.size f.big
 
-def sPack (f : SFmt) (args : Array Value) (what : String) : M ByteArray := do
-  if args.size != f.len then structErr s!"{what} expected {f.len} items for packing (got {args.size})"
+/-- `n` items written, the values of which are in `args` from `k` on. -/
+partial def sPackMany (f : SFmt) (it : @& SItem) (args : @& Array Value) (k n : Nat) (out : ByteArray) : M ByteArray := do
+  if n == 0 then return out
+  let v := args[k]!
+  let out ← match v with
+    | .int x => match intCode it.c with
+      | some signed =>
+        if it.size ≤ 8 && fitsInt x it.size (signed) then pure (putWord out (if x < 0 then x.toInt64.toUInt64 else x.toNat.toUInt64) it.size.toUSize f.big)
+        else pure (out ++ (← sPackOne f it v))
+      | none => pure (out ++ (← sPackOne f it v))
+    | .float x => if it.c == 'd' then pure (putWord out (rawBits x) 8 f.big) else pure (out ++ (← sPackOne f it v))
+    | _ => pure (out ++ (← sPackOne f it v))
+  sPackMany f it args (k + 1) (n - 1) out
+
+/-- The bytes of `args`, less the first `skip`. -/
+def sPack (f : SFmt) (args : Array Value) (what : String) (skip : Nat := 0) : M ByteArray := do
+  if args.size - skip != f.len then structErr s!"{what} expected {f.len} items for packing (got {args.size - skip})"
   let mut out := ByteArray.emptyWithCapacity f.size
-  let mut k := 0
+  let mut k := skip
   for it in f.items do
-    while out.size < it.off do out := out.push 0
-    for _ in [0:it.n] do
-      out := out ++ (← sPackOne f it args[k]!)
-      k := k + 1
+    if out.size < it.off then out := Ffi.zeroPad out it.off
+    out ← sPackMany f it args k it.n out
+    k := k + it.n
   while out.size < f.size do out := out.push 0
   return out
 
@@ -144,11 +176,12 @@ initialize structT : Value ← mkCls "_struct" "Struct" (weak := true)
 initialize unpackIterT : Value ← mkCls "_struct" "unpack_iterator" (final := true)
 
 def sUnpackAll (f : SFmt) (v : Value) : M Value := do
+  if let .bytes b := v then if b.size == f.size then return .tuple (sUnpack f b 0)
   let m ← needBuf v
   if m.nbytes != f.size then structErr s!"unpack requires a buffer of {f.size} bytes"
   return .tuple (sUnpack f (← m.bytes) 0)
 def sUnpackFrom (f : SFmt) (v : Value) (off : Int) : M Value := do
-  let b ← (← needBuf v).bytes
+  let b ← match v with | .bytes b => pure b | _ => (← needBuf v).bytes
   let mut o := off
   if o < 0 then
     if o + f.size > 0 then structErr s!"not enough data to unpack {f.size} bytes at offset {o}"
@@ -169,7 +202,7 @@ def sPackInto (f : SFmt) (args : Array Value) : M Value := do
     o := o + n
   if (n : Int) - o < f.size then
     structErr s!"pack_into requires a buffer of at least {o + f.size} bytes for packing {f.size} bytes at offset {o} (actual buffer size is {n})"
-  let b ← sPack f (args.extract 2 args.size) "pack_into"
+  let b ← sPack f args "pack_into" 2
   m.write b o.toNat
   return .none
 structure SIter where
@@ -193,7 +226,7 @@ def initStruct : BaseIO Unit := do
   regGet structT "format" fun v => return .str (← self v).fmt
   regGet structT "size" fun v => return .int (← self v).size
   let noKw (n : String) (kw : Kw) : M Unit := do if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"
-  reg structT "pack" fun a kw => do noKw "Struct.pack" kw; return .bytes (← sPack (← self a[0]!) (a.extract 1 a.size) "pack")
+  reg structT "pack" fun a kw => do noKw "Struct.pack" kw; return .bytes (← sPack (← self a[0]!) a "pack" 1)
   reg structT "pack_into" fun a kw => do noKw "Struct.pack_into" kw; sPackInto (← self a[0]!) (a.extract 1 a.size)
   regS structT "unpack" "buffer, /" fun v a => do sUnpackAll (← self v) a[0]!
   regS structT "unpack_from" "buffer, offset=" fun v a => do sUnpackFrom (← self v) a[0]! (← optInt a[1]! 0)
@@ -218,7 +251,7 @@ def initStruct : BaseIO Unit := do
       ("pack", ← fnV "pack" fun a kw => do
         noKw "_struct.pack" kw
         if a.isEmpty then typeError "missing format argument"
-        return .bytes (← sPack (← getFmt a[0]!) (a.extract 1 a.size) "pack")),
+        return .bytes (← sPack (← getFmt a[0]!) a "pack" 1)),
       ("pack_into", ← fnV "pack_into" fun a kw => do
         noKw "_struct.pack_into" kw
         if a.isEmpty then typeError "missing format argument"

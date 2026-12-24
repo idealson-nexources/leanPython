@@ -236,7 +236,8 @@ private opaque usedPrim (b : @& ByteArray) : ByteArray
 
 @[extern c inline "({ const uint8_t* p_ = lean_sarray_cptr(#1) + #2; size_t k_ = #3; uint64_t r_ = 0; if (#4) for (size_t i_ = 0; i_ < k_; i_++) r_ = r_ << 8 | p_[i_]; else for (size_t i_ = k_; i_ > 0; i_--) r_ = r_ << 8 | p_[i_ - 1]; r_; })"]
 private opaque wordPrim (b : @& ByteArray) (i k : USize) (big : Bool) : UInt64
-@[noinline] private def wordAt (b : @& ByteArray) (i k : USize) (big : Bool) : UInt64 := wordPrim b i k big
+/-- Number written by `k` bytes from `i` on, 8 at most, which must be inside. -/
+@[noinline] def wordAt (b : @& ByteArray) (i k : USize) (big : Bool) : UInt64 := wordPrim b i k big
 /-- Number written by the bytes from `lo` to `hi`, which must be inside; by halves. -/
 partial def natAt (b : ByteArray) (lo hi : Nat) (big : Bool) : Nat :=
   if hi - lo ≤ 8 then (wordAt b lo.toUSize (hi - lo).toUSize big).toNat else
@@ -245,7 +246,8 @@ partial def natAt (b : ByteArray) (lo hi : Nat) (big : Bool) : Nat :=
   else (natAt b (lo + h) hi big <<< (8 * h)) ||| natAt b lo (lo + h) big
 @[extern c inline "({ lean_object* o_ = #1; uint64_t w_ = #2; size_t k_ = #3; for (size_t i_ = 0; i_ < k_; i_++) o_ = lean_byte_array_push(o_, (uint8_t)(w_ >> 8 * (#4 ? k_ - 1 - i_ : i_))); o_; })"]
 private opaque putPrim (out : ByteArray) (w : UInt64) (k : USize) (big : Bool) : ByteArray
-@[noinline] private def putWord (out : ByteArray) (w : UInt64) (k : USize) (big : Bool) : ByteArray := putPrim out w k big
+/-- The low `k` bytes of `w`, 8 at most, added to `out`. -/
+@[noinline] def putWord (out : ByteArray) (w : UInt64) (k : USize) (big : Bool) : ByteArray := putPrim out w k big
 /-- The low `k` bytes of a number added to `out`. -/
 partial def putNat (m k : Nat) (big : Bool) (out : ByteArray) : ByteArray :=
   if k > 8 then
