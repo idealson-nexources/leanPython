@@ -105,23 +105,22 @@ def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : 
   let cn ← clsName c
   regNewRaw c fun a kw => do
     if a.isEmpty then typeError s!"{← tpName c}.__new__(): not enough arguments"
-    if isCls a[0]! c then return ← f c (← bindSig cn cn g.get (restArr a) kw)
-    if !(a[0]! matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName a[0]!})"
-    if !(← isSubclassRaw a[0]! c) then typeError s!"{← tpName c}.__new__({← tpName a[0]!}): {← tpName a[0]!} is not a subtype of {← tpName c}"
-    if let .cls r := a[0]! then
-      let l := (← rdCls r).layout
-      if let .cls lr := l then
-        if !isCls c l && (← rdCls lr).builtin then
-          match ← lookupMro l "__new__", ← lookupMro c "__new__" with
-          | some x, some y => if !(x.is y) then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew c a[0]!
-          | _, _ => pure ()
-    -- subclasses with their own `__init__` may take other arguments
-    let own ← lookupMro a[0]! "__init__"
-    let foreign ← if isCls a[0]! c then pure false else match own with | some (.func _) => pure true | _ => pure false
-    let args := a.extract 1 a.size
+    let s := a[0]!
+    if isCls s c then return ← f c (← bindSig cn cn g.get (restArr a) kw)
+    let .cls r := s | typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
+    if !(← isSubclassRaw s c) then typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
+    let l := (← rdCls r).layout
+    if !isCls c l then if let .cls lr := l then
+      if (← rdCls lr).builtin then
+        match ← lookupMro l "__new__", ← lookupMro c "__new__" with
+        | some x, some y => if !(x.is y) then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew c s
+        | _, _ => pure ()
+    let args := restArr a
     let gs := g.get
-    if foreign then f a[0]! (← bindSig cn cn gs (args.extract 0 gs.npos) (kw.filter fun (k, _) => gs.names.contains k))
-    else f a[0]! (← bindSig cn cn gs args kw)
+    -- subclasses with their own `__init__` may take other arguments
+    if !kw.isEmpty || args.size > gs.npos then if let some (.func _) ← lookupMro s "__init__" then
+      return ← f s (← bindSig cn cn gs (args.extract 0 gs.npos) (kw.filter fun (k, _) => gs.names.contains k))
+    f s (← bindSig cn cn gs args kw)
 
 /-- Class of a library module. -/
 def mkCls (module name : String) (base : Value := objectT) (dict weak final : Bool := false) : BaseIO Value := do

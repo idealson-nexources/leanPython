@@ -1,0 +1,118 @@
+New [('new', 'New', (), {})] 
+New [('new', 'New', (1,), {})] 
+New [('new', 'New', (1,), {'c': 2})] 
+Both [('new', 'Both', (), {}), ('init', (), {})] 
+Both [('new', 'Both', (1,), {}), ('init', (1,), {})] 
+Both [('new', 'Both', (1,), {'c': 2}), ('init', (1,), {'c': 2})] 
+Other [('new', 'Other', (), {}), 'other'] 
+Both [('new', 'Both', (1,), {}), ('init', (1,), {})] 
+TypeError Other.__new__() got an unexpected keyword argument 'c'
+TypeError Sub.__init__() missing 1 required positional argument: 'a'
+Sub [('new', 'Sub', (1,), {}), (1, 2, 3)] 
+Sub [('new', 'Sub', (1,), {'c': 2}), (1, 2, 2)] 
+TypeError Sub.__init__() missing 1 required positional argument: 'a'
+Sub [('new', 'Sub', (1,), {}), (1, 2, 3)] 
+TypeError Child.__new__() got an unexpected keyword argument 'c'
+Wrong [('new', 'Wrong', (), {})] 
+TypeError __init__() should return None, not 'tuple'
+TypeError Wrong.__init__() got an unexpected keyword argument 'c'
+TypeError descriptor 'update' for 'dict' objects doesn't apply to a 'Built' object
+TypeError descriptor 'update' for 'dict' objects doesn't apply to a 'Built' object
+TypeError descriptor 'update' for 'dict' objects doesn't apply to a 'Built' object
+static ()
+Bound [('new', 'Bound', (), {})] 
+static (1,)
+Bound [('new', 'Bound', (1,), {})] 
+TypeError Bound.<lambda>() got an unexpected keyword argument 'c'
+called ()
+Called [('new', 'Called', (), {})] 
+called (1,)
+Called [('new', 'Called', (1,), {})] 
+TypeError Called.init.__call__() got an unexpected keyword argument 'c'
+Late ('late', (1,)) 
+Late ('late', (2,)) 
+Plain - 
+TypeError Plain() takes no arguments
+TypeError Plain() takes no arguments
+Init (1, 2) 
+TypeError Can't instantiate abstract class ABCish without an implementation for abstract method 'f'
+Done - 
+TypeError Done() takes no arguments
+TypeError object.__new__(): not enough arguments
+TypeError object.__new__(X): X is not a type object (int)
+TypeError Plain() takes no arguments
+Init - 
+TypeError object.__new__(int) is not safe, use int.__new__()
+TypeError object.__new__(I) is not safe, use I.__new__()
+TypeError Can't instantiate abstract class ABCish without an implementation for abstract method 'f'
+TypeError object() takes no arguments
+TypeError object.__new__(Mixed) is not safe, use Mixed.__new__()
+Text ('', (), {}) 
+Text ('a', (), {}) a
+Text (b'\xc3\xa9', ('utf-8',), {}) é
+Text (b'a', (), {'encoding': 'ascii'}) a
+Quiet - 
+Quiet - 5
+Quiet - a
+TypeError 'x' is an invalid keyword argument for str()
+TypeError str() takes at most 3 arguments (4 given)
+Number - 12
+Number - 10
+TypeError int() takes at most 2 arguments (3 given)
+Row - (1, 2)
+Items 3 [1, 2, 3]
+TypeError str.__new__(int): int is not a subtype of str
+TypeError str.__new__(X): X is not a type object (int)
+TypeError str.__new__(): not enough arguments
+TypeError int.__new__(bool) is not safe, use bool.__new__()
+Quiet - q
+abc B [None, [1], [2], None, None] [[0], [1], [2], None, None] [[0], [1], [2], None, None]
+a
+abc C [None, [1], [2], None, None] [[0], [1], [2], None, None] [[0], [1], [2], None, None]
+a
+cba B [None, [1], [0], None, None] [[2], [1], [0], None, None] [[2], [1], [0], None, None]
+a
+cba C [None, [1], [0], None, None] [[2], [1], [0], None, None] [[2], [1], [0], None, None]
+a
+bed B [None, [0], None, [2], [1]] [None, [0], None, [2], [1]] [None, [0], None, [2], [1]]
+a
+bed C [None, [0], None, [2], [1]] [None, [0], None, [2], [1]] [None, [0], None, [2], [1]]
+a
+e B [None, None, None, None, [0]] [None, None, None, None, [0]] [None, None, None, None, [0]]
+a
+e C [None, None, None, None, [0]] [None, None, None, None, [0]] [None, None, None, None, [0]]
+a
+d B [None, None, None, [0], None] [None, None, None, [0], None] [None, None, None, [0], None]
+a
+d C [None, None, None, [0], None] [None, None, None, [0], None] [None, None, None, [0], None]
+a
+eabcd B [None, [2], [3], [4], [0]] [[1], [2], [3], [4], [0]] [[1], [2], [3], [4], [0]]
+a
+eabcd C [None, [2], [3], [4], [0]] [[1], [2], [3], [4], [0]] [[1], [2], [3], [4], [0]]
+a
+[5, 1, None, None, 4] D {'y': 3} 3
+[5, 1, None, 7, 4] dict {'z': 6}
+AttributeError 'A' object has no attribute 'd'
+AttributeError 'A' object has no attribute 'x'
+TypeError __class__ must be set to a class, not 'int' object
+descriptor 'a' for 'A' objects doesn't apply to a 'int' object
+set 5
+Written 'Written' object attribute 'h' is read-only
+Written 'Written' object attribute 'k' is read-only
+Written property 'r' of 'Written' object has no setter
+Written 'Written' object has no attribute 'z'
+[5, 5, 'half', 1, 1, None]
+set 5
+Free property 'r' of 'Free' object has no setter
+[5, 5, 5, 5, 1, 5]
+loud p
+loud q
+loud w
+set 5
+loud h
+loud k
+loud r
+Loud property 'r' of 'Loud' object has no setter
+loud z
+[5, 5, 5, 5, 1, 5]
+1 [True, True, True, True, True] False [False, False, True, True, True, True, True] True

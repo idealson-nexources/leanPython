@@ -194,8 +194,8 @@ def initObject : BaseIO Unit := do
       let plain : Option Value → BaseIO Bool | some b@(.cls r) => if isCls b objectT then pure true else (·.final) <$> rdCls r | _ => pure false
       if cd.builtin && !cd.openT && cd.bases.size == 1 && (← plain cd.bases[0]?) && ((← rdDict cd.ns).getStr? "__new__").isNone then
         if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
-      let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
-      if (ld.builtin || ld.native) && own then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew objectT c
+      if (ld.builtin || ld.native) && !isCls l objectT then if let some n ← lookupMro l "__new__" then
+        if !(← isObjectFn n "__new__") then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew objectT c
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
         if !(← isObjectFn n "__new__") || (← pyNew c) then typeError "object.__new__() takes exactly one argument (the type to instantiate)"

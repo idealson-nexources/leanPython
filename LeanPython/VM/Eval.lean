@@ -721,8 +721,11 @@ def store (o : Value) (n : Nm) (v : Value) : M Unit := do
   match o with
   | .obj (.cls cr) d _ =>
     let k ← clsKind cr
-    if k &&& 6 != 2 then return ← setattr o n v
-    match ← mroStr cr n.h n.s with
+    if k &&& 4 != 0 then return ← setattr o n v
+    let a ← mroStr cr n.h n.s
+    if let .desc _ r := a then if let some s := (← (r.ref DescData).get).set then return ← s o v
+    if k &&& 2 == 0 then return ← setattr o n v
+    match a with
     | .unbound | .func _ | .none | .int _ | .str _ | .bool _ | .tuple _ | .dict _ | .list _ | .bi .. =>
       if (← rdDict d).fwd.isSome then setattr o n v
       else modDict d (·.setStrH n.h n.s v)
@@ -3566,7 +3569,8 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   let plain ← isObjectFn nw "__new__"
   if plain then if let .cls r := c then if (← rdCls r).hasDel then
     if ((← (← nativeAttr.get) "no tp_new" c)).isSome then typeError s!"cannot create '{(← rdCls r).fullName}' instances"
-  let ini ← lookupMro c "__init__"
+  -- another `__new__` may change the class: `__init__` is looked up after it
+  let ini ← if plain || nw matches .bi _ 0 _ then lookupMro c "__init__" else pure none
   if kw.isEmpty && !plain then
     if let .bi _ 0 f := nw then
       let (fn, fi) ← excFns.get
@@ -3582,7 +3586,7 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
         if !cd.builtin && !cd.hasDel && (cd.layout.is objectT || cd.layout.is c) then return ← newObj c .unbound
     if let some f@(.func _) := ini then
       let o ← newObj c .unbound
-      finish (← callKw f (args.foldl (·.push ·) ((Array.mkEmpty (args.size + 5)).push o)) kw)
+      finish (← callKw f (consArr o args) kw)
       return o
   let mut made := nw
   if !plain then if let .cls cr := c then
@@ -3593,12 +3597,12 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     | .bi _ 0 _ => pure made
     | .obj .. | .desc .. => bindC nw
     | f => pure f
-  let o ← callKw nw (#[c] ++ args) kw
+  let o ← callKw nw (consArr c args) kw
   let t ← typeOfM o
   if !(← isSubclassRaw t c) then return o
   match ← lookupMro t "__init__" with
   | none => pure ()
-  | some f@(.func _) | some f@(.bi _ 1 _) | some f@(.bi _ 2 _) => finish (← callKw f (#[o] ++ args) kw)
+  | some f@(.func _) | some f@(.bi _ 1 _) | some f@(.bi _ 2 _) => finish (← callKw f (consArr o args) kw)
   | some f => finish (← callKw (← bind f o c) args kw)
   return o
 where

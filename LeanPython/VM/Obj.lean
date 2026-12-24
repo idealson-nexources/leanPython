@@ -1734,8 +1734,8 @@ def checkNew (c s : Value) : M Unit := do
   if let (some x, some y) := (f, ← newOf c) then
     if !x.is y then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
 
-/-- Descriptor of the `i`-th slot value. -/
-def mkMember (owner : Value) (name : String) (i : Nat) : BaseIO Value := do
+/-- Descriptor of the `i`-th slot value; there are `n` with those of the bases, and the first one that is set makes room for all. -/
+def mkMember (owner : Value) (name : String) (i n : Nat) : BaseIO Value := do
   let slot (v : Value) : M U := do
     match v with
     | .obj c d _ => if ← isSubclassRaw c owner then return d
@@ -1748,8 +1748,8 @@ def mkMember (owner : Value) (name : String) (i : Nat) : BaseIO Value := do
   let set (v x : Value) : M Unit := do
     let d ← slot v
     if x matches .unbound then
-      if (← rdDict d).slots[i]?.getD .unbound matches .unbound then noAttr v name
-    modDict d fun d => { d with slots := (if d.slots.size ≤ i then d.slots ++ Array.replicate (i + 1 - d.slots.size) .unbound else d.slots).set! i x }
+      if (← rdDict d).slots[i]?.getD .unbound matches .unbound then attrError name
+    modDict d fun d => { d with slots := (if d.slots.size ≤ i then padArr d.slots n else d.slots).set! i x }
   return .desc true (← mkU ({ name, owner, get, set := some set } : DescData))
 
 /-- Linearisation computed by an `mro` method of the metaclass of `c`. -/
@@ -1851,7 +1851,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
     hasSetattr := cd.hasSetattr || (d.getStr? "__setattr__").isSome || (d.getStr? "__delattr__").isSome
     hasDel := cd.hasDel || (d.getStr? "__del__").isSome }
-  for h : i in [0:members.size] do modDict ns (·.setStr members[i] (← mkMember c members[i] (cd.nslots + i)))
+  for h : i in [0:members.size] do modDict ns (·.setStr members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size)))
   let (dd, wd) := (← dictDescr.get) c
   if cd.hasDict && !baseDict && ((← rdDict ns).getStr? "__dict__").isNone then modDict ns (·.setStr "__dict__" (← dd))
   -- a base in C may allow them without the attribute, and another one give the shape

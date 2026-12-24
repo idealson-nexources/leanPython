@@ -1099,9 +1099,10 @@ private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO Valu
 @[noinline] def dictStr (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := dictStrPrim d h s
 
 @[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); size_t n_ = lean_array_size(mro_); uint8_t r_ = 0; \
-  for (size_t i_ = 0; i_ < n_; i_++) { lean_object* c_ = lean_array_cptr(mro_)[i_]; if (!lean_is_scalar(c_) && lean_ctor_get(c_, 0) == #2) { r_ = 1; break; } } r_; })"]
+  for (size_t i_ = 0; 2 * i_ < n_ && !r_; i_++) { lean_object* c_ = lean_array_cptr(mro_)[i_]; lean_object* e_ = lean_array_cptr(mro_)[n_ - 1 - i_]; \
+    r_ = (!lean_is_scalar(c_) && lean_ctor_get(c_, 0) == #2) || (!lean_is_scalar(e_) && lean_ctor_get(e_, 0) == #2); } r_; })"]
 private opaque inMroPrim (c d : @& U) : BaseIO Bool
-/-- Is the class `d` in the MRO of the class `c`? -/
+/-- Is the class `d` in the MRO of the class `c`? It is looked for from both ends: the class that has the slots of the others is often one of the last. -/
 @[noinline] def inMro (c d : @& U) : BaseIO Bool := inMroPrim c d
 
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* v_ = lean_box(0); if (i_ < lean_array_size(a_)) { v_ = lean_array_get_core(a_, i_); if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 25) v_ = ((lean_ref_object*)lean_ctor_get(v_, 0))->m_value; } lean_inc(v_); v_; })"]
