@@ -14,3 +14,6 @@
 == 21:00:23 end (load 0.63, 53720M free)
 == 21:03:21 suites (load 4.39, 53719M free)
 == 21:25:13 end (load 3.13, 53681M free)
+== 21:27:39 many (load 0.66, 53373M free)
+== 21:27:39 end (load 0.66, 53373M free)
+(The steps of `sources` for markupsafe and python-ldap, with their own tests, were run first, from 20:13:13 to 20:14:17.)
