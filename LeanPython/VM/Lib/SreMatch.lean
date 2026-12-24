@@ -560,7 +560,8 @@ partial def all (c : @& Ctx) (body lo hi n ptr before : USize) (a : Array Nat) (
 partial def redo (a : @& Array Nat) (last : Nat) (b : @& Array Nat) (st : Stack) : Stack :=
   match st with
   | .nil => .nil
-  | st => (List.range a.size).foldl (fun st i => if a[i]! == b[i]! then st else .undo st i a[i]! last) (.undo st 0 (a.getD 0 0) last)
+  -- a pattern without groups has nothing to give back, not even a last one
+  | st => if a.isEmpty then st else (List.range a.size).foldl (fun st i => if a[i]! == b[i]! then st else .undo st i a[i]! last) (.undo st 0 (a.getD 0 0) last)
 
 end
 

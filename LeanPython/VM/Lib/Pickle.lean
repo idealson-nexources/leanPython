@@ -1187,7 +1187,7 @@ partial def usual (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Arr
       (r.ref (Array Value)).modify (·.push v)
       usual b (pos + 1) st.pop marks fence memo
     | _ => return ⟨pos, st, marks, fence, memo⟩
-  | 0x65 => match below, st[below - 1]! with
+  | 0x65 => match below, st[below - 1]?.getD .unbound with
     | 0, _ => return ⟨pos, st, marks, fence, memo⟩
     | i, .list r =>
       let marks := marks.pop
@@ -1200,7 +1200,7 @@ partial def usual (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Arr
     match st[st.size - 3]! with
     | .dict r => if ← fill r (st.size - 2) st then usual b (pos + 1) (st.shrink (st.size - 2)) marks fence memo else return ⟨pos, st, marks, fence, memo⟩
     | _ => return ⟨pos, st, marks, fence, memo⟩
-  | 0x75 => match below, st[below - 1]! with
+  | 0x75 => match below, st[below - 1]?.getD .unbound with
     | 0, _ => return ⟨pos, st, marks, fence, memo⟩
     | i, .dict r =>
       if ← fill r i st then

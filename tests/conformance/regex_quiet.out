@@ -1,0 +1,13 @@
+(?>)b| [[(0, 0), (0, 0), (0, 0), ''], [(0, 0), (0, 0), None, '', 'b', ''], [(0, 0), (0, 0), None, '', 'b', '', ''], [(0, 0), (0, 0), None, '', '', '', ''], [(0, 1), (0, 1), None, 'b', '', '', 'b', '']]
+(?>a)c|ab [[None, None, None], [(0, 2), (0, 2), (0, 2), 'ab'], [(0, 2), (0, 2), None, 'ab'], [None, None, None], [(2, 4), None, None, 'ab']]
+(?=a)b|a [[None, None, None], [(0, 1), (0, 1), None, 'a'], [(0, 1), (0, 1), None, 'a'], [None, None, None], [(1, 2), None, None, 'a', 'a']]
+(?:a|ab)(?=c)d| [[(0, 0), (0, 0), (0, 0), ''], [(0, 0), (0, 0), None, '', '', ''], [(0, 0), (0, 0), None, '', '', '', ''], [(0, 0), (0, 0), None, '', '', '', ''], [(0, 0), (0, 0), None, '', '', '', '', '']]
+x*(?=y)z|xx [[None, None, None], [None, None, None], [None, None, None], [(0, 2), (0, 2), None, 'xx'], [None, None, None]]
+a?(?>b)c|a [[None, None, None], [(0, 1), (0, 1), None, 'a'], [(0, 3), (0, 3), (0, 3), 'abc'], [None, None, None], [(1, 2), None, None, 'a', 'a']]
+(?:a|b)*(?=c)d|b [[None, None, None], [(1, 2), None, None, 'b'], [(1, 2), None, None, 'b'], [None, None, None], [(0, 1), (0, 1), None, 'b', 'b']]
+(?:ab?)++c|. [[None, None, None], [(0, 1), (0, 1), None, 'a', 'b'], [(0, 3), (0, 3), (0, 3), 'abc'], [(0, 1), (0, 1), None, 'x', 'x', 'y'], [(0, 1), (0, 1), None, 'b', 'a', 'a', 'b']]
+(?>a|b)*+c|ba [[None, None, None], [None, None, None], [(0, 3), (0, 3), (0, 3), 'abc'], [None, None, None], [(0, 2), (0, 2), None, 'ba']]
+(?!b)a(?=b)c|a [[None, None, None], [(0, 1), (0, 1), None, 'a'], [(0, 1), (0, 1), None, 'a'], [None, None, None], [(1, 2), None, None, 'a', 'a']]
+(?<=a)b(?>c)d|b [[None, None, None], [(1, 2), None, None, 'b'], [(1, 2), None, None, 'b'], [None, None, None], [(0, 1), (0, 1), None, 'b', 'b']]
+(a)|(?=b)c|b [[None, None, None], [(0, 1), (0, 1), None, 'a', ''], [(0, 1), (0, 1), None, 'a', ''], [None, None, None], [(0, 1), (0, 1), None, '', 'a', 'a', '']]
+b''

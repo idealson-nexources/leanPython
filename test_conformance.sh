@@ -1,5 +1,6 @@
 #!/bin/bash
-# Run tests/conformance/*.py and compare stdout with the output recorded from CPython 3.12; each must also end with exit status 0.
+# Run tests/conformance/*.py and compare stdout with the output recorded from CPython 3.12; each must also end with exit status 0,
+# and Lean must not have gone on after a fault (a place outside an array, `panic!`): it would only write on stderr.
 # Usage: ./test_conformance.sh [name ...]
 cd "$(dirname "$0")" || exit 1
 BIN="${LEANPYTHON:-.lake/build/bin/leanPython}"
@@ -12,7 +13,7 @@ if [ $# -eq 0 ]; then for f in tests/conformance/*.py; do names+=("$(basename "$
 
 run() {
   timeout 60 "$BIN" "tests/conformance/$1.py" > "$2/$1.got" 2> "$2/$1.err"; echo $? > "$2/$1.code"
-  if [ "$(cat "$2/$1.code")" = 0 ] && diff -q "tests/conformance/$1.out" "$2/$1.got" > /dev/null; then echo ok > "$2/$1.res"; fi
+  if [ "$(cat "$2/$1.code")" = 0 ] && ! grep -aqE '^(Error: index out of bounds|PANIC at )' "$2/$1.err" && diff -q "tests/conformance/$1.out" "$2/$1.got" > /dev/null; then echo ok > "$2/$1.res"; fi
 }
 export -f run
 export BIN
