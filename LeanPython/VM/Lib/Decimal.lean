@@ -425,7 +425,7 @@ def cmpOp (op : CmpOp) (v w : Value) : M Value := do
 
 def initDec : BaseIO Unit := do
   let t := decT
-  regNew t "value=, context=" fun cls a => do
+  regNew t "value=, context=" (shown := "function") fun cls a => do
     let c ← ctxArg a[1]!
     if isCls cls decT && isCls (typeOf a[0]!) decT then return a[0]!
     mkDec (← exactNum c a[0]!) cls

@@ -429,17 +429,15 @@ def initSets : BaseIO Unit := do
 
 def initIters : BaseIO Unit := do
   regStatic mapT "__new__" fun a kw => do
-    let own := if isCls a[0]! mapT then false else true
-    if !kw.isEmpty && !(own && (← lookupMro a[0]! "__init__") matches some (.func _)) then typeError "map() takes no keyword arguments"
+    if !kw.isEmpty then if !(← otherInit a[0]! mapT) then typeError "map() takes no keyword arguments"
     if a.size < 3 then typeError "map() must have at least two arguments."
     wrapAs a[0]! mapT (← mkIter "map" (.map a[1]! (← (a.extract 2 a.size).mapM getIter)))
   regNew filterT "function, iterable, /" fun cls a => do wrapAs cls filterT (← mkIter "filter" (.filter a[0]! (← getIter a[1]!)))
   regStatic zipT "__new__" fun a kw => do
-    let foreign := !isCls a[0]! zipT && (← lookupMro a[0]! "__init__") matches some (.func _)
     let mut strict := false
     for (k, v) in kw do
-      if k == "strict" then strict ← truthy v
-      else if !foreign then typeError s!"'{k}' is an invalid keyword argument for zip()"
+      if k != "strict" then typeError s!"'{k}' is an invalid keyword argument for zip()"
+      strict ← truthy v
     let mut its := #[]
     for x in a.extract 1 a.size do its := its.push (← getIter x)
     wrapAs a[0]! zipT (← mkIter "zip" (.zip its strict (← mkCell #[])))

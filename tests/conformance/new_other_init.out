@@ -1,0 +1,91 @@
+-- parameters with names: all is checked
+str 1 Own | ok | TypeError: 'bogus' is an invalid keyword argument for str() | TypeError: str() takes at most 3 arguments (4 given)
+str 1 Plain | ok | TypeError: 'bogus' is an invalid keyword argument for str() | TypeError: str() takes at most 3 arguments (4 given)
+str 3 Own | ok | TypeError: str() takes at most 3 arguments (4 given) | TypeError: str() takes at most 3 arguments (12 given)
+str 3 Plain | ok | TypeError: str() takes at most 3 arguments (4 given) | TypeError: str() takes at most 3 arguments (12 given)
+bytes 1 Own | ok | TypeError: 'bogus' is an invalid keyword argument for bytes() | TypeError: bytes() takes at most 3 arguments (4 given)
+bytes 1 Plain | ok | TypeError: 'bogus' is an invalid keyword argument for bytes() | TypeError: bytes() takes at most 3 arguments (4 given)
+bytes 3 Own | ok | TypeError: bytes() takes at most 3 arguments (4 given) | TypeError: bytes() takes at most 3 arguments (12 given)
+bytes 3 Plain | ok | TypeError: bytes() takes at most 3 arguments (4 given) | TypeError: bytes() takes at most 3 arguments (12 given)
+int 1 Own | ok | TypeError: 'bogus' is an invalid keyword argument for int() | TypeError: int() takes at most 2 arguments (4 given)
+int 1 Plain | ok | TypeError: 'bogus' is an invalid keyword argument for int() | TypeError: int() takes at most 2 arguments (4 given)
+int 2 Own | ok | TypeError: int() takes at most 2 arguments (3 given) | TypeError: int() takes at most 2 arguments (8 given)
+int 2 Plain | ok | TypeError: int() takes at most 2 arguments (3 given) | TypeError: int() takes at most 2 arguments (8 given)
+complex 2 Own | ok | TypeError: complex() takes at most 2 arguments (3 given) | TypeError: complex() takes at most 2 arguments (8 given)
+complex 2 Plain | ok | TypeError: complex() takes at most 2 arguments (3 given) | TypeError: complex() takes at most 2 arguments (8 given)
+enumerate 2 Own | ok | TypeError: enumerate() takes at most 2 arguments (3 given) | TypeError: enumerate() takes at most 2 arguments (8 given)
+enumerate 2 Plain | ok | TypeError: enumerate() takes at most 2 arguments (3 given) | TypeError: enumerate() takes at most 2 arguments (8 given)
+Decimal 2 Own | ok | TypeError: function takes at most 2 arguments (3 given) | TypeError: function takes at most 2 arguments (8 given)
+Decimal 2 Plain | ok | TypeError: function takes at most 2 arguments (3 given) | TypeError: function takes at most 2 arguments (8 given)
+count 2 Own | ok | TypeError: count() takes at most 2 arguments (3 given) | TypeError: count() takes at most 2 arguments (8 given)
+count 2 Plain | ok | TypeError: count() takes at most 2 arguments (3 given) | TypeError: count() takes at most 2 arguments (8 given)
+repeat 2 Own | ok | TypeError: repeat() takes at most 2 arguments (3 given) | TypeError: repeat() takes at most 2 arguments (8 given)
+repeat 2 Plain | ok | TypeError: repeat() takes at most 2 arguments (3 given) | TypeError: repeat() takes at most 2 arguments (8 given)
+accumulate 1 Own | ok | TypeError: 'bogus' is an invalid keyword argument for accumulate() | TypeError: accumulate() takes at most 3 arguments (4 given)
+accumulate 1 Plain | ok | TypeError: 'bogus' is an invalid keyword argument for accumulate() | TypeError: accumulate() takes at most 3 arguments (4 given)
+groupby 2 Own | ok | TypeError: groupby() takes at most 2 arguments (3 given) | TypeError: groupby() takes at most 2 arguments (8 given)
+groupby 2 Plain | ok | TypeError: groupby() takes at most 2 arguments (3 given) | TypeError: groupby() takes at most 2 arguments (8 given)
+compress 2 Own | ok | TypeError: compress() takes at most 2 arguments (3 given) | TypeError: compress() takes at most 2 arguments (8 given)
+compress 2 Plain | ok | TypeError: compress() takes at most 2 arguments (3 given) | TypeError: compress() takes at most 2 arguments (8 given)
+batched 2 Own | ok | TypeError: batched() takes at most 2 arguments (3 given) | TypeError: batched() takes at most 2 arguments (8 given)
+batched 2 Plain | ok | TypeError: batched() takes at most 2 arguments (3 given) | TypeError: batched() takes at most 2 arguments (8 given)
+combinations 2 Own | ok | TypeError: combinations() takes at most 2 arguments (3 given) | TypeError: combinations() takes at most 2 arguments (8 given)
+combinations 2 Plain | ok | TypeError: combinations() takes at most 2 arguments (3 given) | TypeError: combinations() takes at most 2 arguments (8 given)
+permutations 2 Own | ok | TypeError: permutations() takes at most 2 arguments (3 given) | TypeError: permutations() takes at most 2 arguments (8 given)
+permutations 2 Plain | ok | TypeError: permutations() takes at most 2 arguments (3 given) | TypeError: permutations() takes at most 2 arguments (8 given)
+date 3 Own | ok | TypeError: function takes at most 3 arguments (4 given) | TypeError: function takes at most 3 arguments (12 given)
+date 3 Plain | ok | TypeError: function takes at most 3 arguments (4 given) | TypeError: function takes at most 3 arguments (12 given)
+zip 2 Own | ok | TypeError: 'bogus' is an invalid keyword argument for zip() | 
+zip 2 Plain | ok | TypeError: 'bogus' is an invalid keyword argument for zip() | 
+-- parameters without names: keywords are left to `__init__`
+float Own | ok | ok
+float Plain | ok | TypeError: float() takes no keyword arguments
+tuple Own | ok | ok
+tuple Plain | ok | TypeError: tuple() takes no keyword arguments
+frozenset Own | ok | ok
+frozenset Plain | ok | TypeError: frozenset() takes no keyword arguments
+filter Own | ok | ok
+filter Plain | ok | TypeError: filter() takes no keyword arguments
+map Own | ok | ok
+map Plain | ok | TypeError: map() takes no keyword arguments
+reversed Own | ok | ok
+reversed Plain | ok | TypeError: reversed() takes no keyword arguments
+cycle Own | ok | ok
+cycle Plain | ok | TypeError: cycle() takes no keyword arguments
+chain Own | ok | ok
+chain Plain | ok | TypeError: chain() takes no keyword arguments
+islice Own | ok | ok
+islice Plain | ok | TypeError: islice() takes no keyword arguments
+pairwise Own | ok | ok
+pairwise Plain | ok | TypeError: pairwise() takes no keyword arguments
+starmap Own | ok | ok
+starmap Plain | ok | TypeError: starmap() takes no keyword arguments
+takewhile Own | ok | ok
+takewhile Plain | ok | TypeError: takewhile() takes no keyword arguments
+dropwhile Own | ok | ok
+dropwhile Plain | ok | TypeError: dropwhile() takes no keyword arguments
+filterfalse Own | ok | ok
+filterfalse Plain | ok | TypeError: filterfalse() takes no keyword arguments
+float TypeError: float expected at most 1 argument, got 3 | TypeError: float expected at most 1 argument, got 3
+tuple TypeError: tuple expected at most 1 argument, got 3 | TypeError: tuple expected at most 1 argument, got 3
+filter TypeError: filter expected 2 arguments, got 3 | TypeError: filter expected 2 arguments, got 3
+takewhile TypeError: takewhile expected 2 arguments, got 3 | TypeError: takewhile expected 2 arguments, got 3
+-- no parameters
+SimpleQueue ok ok ok ok ok | TypeError: SimpleQueue() takes no keyword arguments
+-- all is for `__init__`
+list ok ok ok ok
+dict ok ok ok ok
+set ok ok ok ok
+bytearray ok ok ok ok
+StringIO ok ok ok ok
+BytesIO ok ok ok ok
+Random ok ok ok ok
+SystemRandom ok ok ok ok
+x [6, 1, 1, 6, 3, 2, 2, 2] 0.6394267984578837
+abc 1 {'k': 2}
+('abc',) {} ok
+(b'abc', 'ascii') {} ok
+('abc',) {'extra': 1} TypeError: 'extra' is an invalid keyword argument for str()
+('abc', 1) {} TypeError: str() argument 'encoding' must be str, not int
+() {'object': 5} TypeError: Plain.__init__() got an unexpected keyword argument 'object'
+('a', 'b', 'c', 'd') {} TypeError: str() takes at most 3 arguments (4 given)

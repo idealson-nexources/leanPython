@@ -865,10 +865,10 @@ def init : BaseIO Unit := do
       let .str s := x.prim | typeError "errors must be a string"
       (← payload Inc v).modify ({ · with errors := s }))
     reg t "__init__" fun _ _ => return .none
-  regNew encT "errors='strict'" fun cls a => make true cls "IncrementalEncoder" a[0]! .none
-  regNew decT "errors='strict'" fun cls a => make false cls "IncrementalDecoder" a[0]! .none
-  regNew readT "stream, errors='strict'" fun cls a => make false cls "StreamReader" a[1]! a[0]!
-  regNew writeT "stream, errors='strict'" fun cls a => make true cls "StreamWriter" a[1]! a[0]!
+  regNew encT "errors='strict'" (shown := "IncrementalEncoder") fun cls a => make true cls "IncrementalEncoder" a[0]! .none
+  regNew decT "errors='strict'" (shown := "IncrementalDecoder") fun cls a => make false cls "IncrementalDecoder" a[0]! .none
+  regNew readT "stream, errors='strict'" (shown := "StreamReader") fun cls a => make false cls "StreamReader" a[1]! a[0]!
+  regNew writeT "stream, errors='strict'" (shown := "StreamWriter") fun cls a => make true cls "StreamWriter" a[1]! a[0]!
   for t in [readT, writeT] do regGet t "stream" (member := true) fun v => return (← (← payload Inc v).get).stream
   regS codecT "encode" "input, errors=None" fun v a => do
     let c ← (← payload Cdc v).get

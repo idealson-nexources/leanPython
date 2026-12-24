@@ -230,7 +230,7 @@ def names : List String := ["dialect", "delimiter", "doublequote", "escapechar",
 
 initialize do
   let dia (v : Value) : M Dia := do (← payload Dia v).get
-  regNew dialectT (String.intercalate ", " (names.map (· ++ "=None"))) newDialect
+  regNew dialectT (String.intercalate ", " (names.map (· ++ "=None"))) newDialect "function"
   let ch (c : Option Char) : Value := match c with | some c => .str c.toString | none => .none
   regGet dialectT "delimiter" fun v => return ch (← dia v).delim
   regGet dialectT "escapechar" fun v => return ch (← dia v).esc

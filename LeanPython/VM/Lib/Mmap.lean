@@ -99,7 +99,7 @@ def mapFind (rev : Bool) (v : Value) (a : Array Value) : M Value := do
   | none => return .int (-1)
 
 def initMmap : BaseIO Unit := do
-  regNew mmapT "fileno, length, flags=, prot=, access=, offset=" newMap
+  regNew mmapT "fileno, length, flags=, prot=, access=, offset=" newMap "function"
   regBuffer mmapT true (fun v => do
     let (c, m) ← openMap v
     let raw : RawMem := { size := m.size, read := fun i n => do (← c.get).read i n, write := fun i b => do (← c.get).write i b, addr := some (return (← c.get).addr) }

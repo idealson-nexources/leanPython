@@ -78,13 +78,13 @@ initialize randomT : Value ← mkCls "_random" "Random"
 
 initialize do
   let st (v : Value) : M (Cell Twister) := payload Twister v
-  regStatic randomT "__new__" fun a kw => do
-    let c := a[0]!
-    if isCls c randomT && !kw.isEmpty then typeError "Random() takes no keyword arguments"
-    if a.size > 2 then typeError s!"Random() takes at most 1 argument ({a.size - 1} given)"
-    mkInst c (← seed (a[1]?.getD .none))
-  reg randomT "__init__" fun a _ => do
-    if isCls (typeOf a[0]!) randomT then return .none
+  regStatic randomT "__new__" fun a _ => do
+    -- the arguments are those of `__init__`
+    mkInst a[0]! ({ s := Array.replicate 624 0, i := 0 } : Twister)
+  reg randomT "__init__" fun a kw => do
+    if !kw.isEmpty then if !(← otherInit (typeOf a[0]!) randomT) then typeError "Random() takes no keyword arguments"
+    if a.size > 2 then typeError "Random() requires 0 or 1 argument"
+    (← st a[0]!).set (← seed (a[1]?.getD .none))
     return .none
   regS randomT "random" "" fun v _ => do
     let t ← st v

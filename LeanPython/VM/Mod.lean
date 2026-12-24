@@ -58,15 +58,19 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
   if a.size < minOnly then
     typeError s!"{d} takes {if minOnly < g.npos then "at least" else "exactly"} {minOnly} positional argument{pl minOnly} ({a.size} given)"
   let mut r := a ++ Array.replicate (n - a.size) .unbound
+  -- first what is missing, then what is given twice, then what has no such name
+  let mut twice : Option (String × Nat) := none
+  let mut unknown : Option String := none
   for (k, v) in kw do
     match (g.names.extract g.posonly n).idxOf? k with
     | some i =>
       let i := i + g.posonly
-      if i < a.size then typeError s!"argument for {d} given by name ('{k}') and position ({i + 1})"
-      r := r.set! i v
-    | none => typeError s!"'{k}' is an invalid keyword argument for {d}"
+      if i < a.size then twice := twice <|> some (k, i) else r := r.set! i v
+    | none => unknown := unknown <|> some k
   for i in [0:n] do
     if g.req[i]! && (r[i]! matches .unbound) then typeError s!"{d} missing required argument '{g.names[i]!}' (pos {i + 1})"
+  if let some (k, i) := twice then typeError s!"argument for {d} given by name ('{k}') and position ({i + 1})"
+  if let some k := unknown then typeError s!"'{k}' is an invalid keyword argument for {if fn == "function" then "this function" else d}"
   return r
 
 @[inline] def bindSig (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array Value) :=
@@ -99,14 +103,23 @@ def regSStatic (c : Value) (name sig : String) (f : Array Value → M Value) : B
   let g := Thunk.mk fun _ => parseSig sig
   let q := s!"{← clsName c}.{name}"
   regStatic c name fun a kw => do f (← bindSig name q g.get a kw)
-/-- Constructor: `f cls args`. -/
-def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : BaseIO Unit := do
+/-- Does the subclass `s` of `c` have another `__init__` (`tp_init`)? `_PyArg_NoKeywords` and `_PyArg_NoPositional` leave the arguments to it. -/
+def otherInit (s c : Value) : BaseIO Bool := do
+  if isCls s c then return false
+  match ← lookupMro s "__init__", ← lookupMro c "__init__" with
+  | some x, some y => return !(x.is y)
+  | _, _ => return false
+/-- Constructor: `f cls args`. `shown`: the name in messages, "function" where the source in C gives none. -/
+def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) (shown : String := "") : BaseIO Unit := do
   let g := Thunk.mk fun _ => parseSig sig
-  let cn ← clsName c
+  let cn ← if shown.isEmpty then clsName c else pure shown
+  let bind (gs : Sig) (a : Array Value) (kw : Kw) : M (Array Value) := do
+    if gs.posonly == 1 && gs.least == 1 && gs.names.size == 1 && a.size != 1 && kw.isEmpty then typeError s!"{cn} expected 1 argument, got {a.size}"
+    bindSig cn cn gs a kw
   regNewRaw c fun a kw => do
     if a.isEmpty then typeError s!"{← tpName c}.__new__(): not enough arguments"
     let s := a[0]!
-    if isCls s c then return ← f c (← bindSig cn cn g.get (restArr a) kw)
+    if isCls s c then return ← f c (← bind g.get (restArr a) kw)
     let .cls r := s | typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
     if !(← isSubclassRaw s c) then typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
     let l := (← rdCls r).layout
@@ -117,10 +130,11 @@ def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : 
         | _, _ => pure ()
     let args := restArr a
     let gs := g.get
-    -- subclasses with their own `__init__` may take other arguments
-    if !kw.isEmpty || args.size > gs.npos then if let some (.func _) ← lookupMro s "__init__" then
-      return ← f s (← bindSig cn cn gs (args.extract 0 gs.npos) (kw.filter fun (k, _) => gs.names.contains k))
-    f s (← bindSig cn cn gs args kw)
+    -- where no parameter has a name, keywords are left to another `__init__`, and all arguments where there is no parameter
+    let n := gs.names.size
+    if (!kw.isEmpty || (n == 0 && !args.isEmpty)) && gs.posonly == n then if ← otherInit s c then
+      return ← f s (← bind gs (if n == 0 then #[] else args) #[])
+    f s (← bind gs args kw)
 
 /-- Class of a library module. -/
 def mkCls (module name : String) (base : Value := objectT) (dict weak final : Bool := false) : BaseIO Value := do
