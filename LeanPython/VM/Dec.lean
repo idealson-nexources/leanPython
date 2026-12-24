@@ -107,12 +107,33 @@ def Ctx.etop (x : Ctx) : Int := x.emax - x.prec + 1
 -- Rounding
 -- ============================================================
 
+-- numbers of Lean that are not small objects are `mpz_t`s of GMP: after the 8 bytes of the header, an `int` of allocation, the number of words
+-- as an `int`, and the address of the words, the least significant one first
+/-- Is `c` a number of 2 to 8 words (or one that is no small object), and `p` one with no more words than `c`? -/
+@[extern c inline "({ int n_ = lean_is_scalar(#1) ? 0 : ((int*)#1)[3], k_ = lean_is_scalar(#2) ? (lean_unbox(#2) != 0 ? 1 : 9) : ((int*)#2)[3]; n_ > 0 && n_ <= 8 && k_ <= n_; })"]
+private opaque wordsPrim (c p : @& Nat) : Bool
+/-- `c / p`, and how the rest compares with half of `p`: 0 for no rest, 1 less, 5 equal, 6 more. For numbers with `wordsPrim`. -/
+@[extern c inline "({ extern void __gmpn_tdiv_qr(uint64_t*, uint64_t*, long, const uint64_t*, long, const uint64_t*, long); extern lean_object* lean_alloc_mpz(void*); \
+  uint64_t q_[9], r_[8], s_; lean_object* c_ = #1; lean_object* p_ = #2; long n_ = ((int*)c_)[3], k_ = 1, m_; const uint64_t* d_ = &s_; \
+  if (lean_is_scalar(p_)) s_ = lean_unbox(p_); else { k_ = ((int*)p_)[3]; d_ = *(const uint64_t**)((char*)p_ + 16); } \
+  __gmpn_tdiv_qr(q_, r_, 0, *(const uint64_t**)((char*)c_ + 16), n_, d_, k_); \
+  int z_ = 0; long i_ = k_; while (i_ > 0 && r_[i_ - 1] == 0) i_--; \
+  if (i_ > 0) { z_ = 5; if (r_[k_ - 1] >> 63) z_ = 6; else for (i_ = k_ - 1; i_ >= 0; i_--) { uint64_t t_ = r_[i_] << 1 | (i_ > 0 ? r_[i_ - 1] >> 63 : 0); if (t_ != d_[i_]) { z_ = t_ > d_[i_] ? 6 : 1; break; } } } \
+  m_ = n_ - k_ + 1; while (m_ > 0 && q_[m_ - 1] == 0) m_--; \
+  lean_object* o_ = lean_alloc_ctor(0, 2, 0); \
+  if (m_ == 0) lean_ctor_set(o_, 0, lean_box(0)); else if (m_ == 1) lean_ctor_set(o_, 0, lean_uint64_to_nat(q_[0])); \
+  else { struct { int a, n; const uint64_t* d; } v_ = { (int)m_, (int)m_, q_ }; lean_ctor_set(o_, 0, lean_alloc_mpz(&v_)); } \
+  lean_ctor_set(o_, 1, lean_box(z_)); o_; })"]
+private opaque divPrim (c p : @& Nat) : Nat × Nat
+@[noinline] private def divWords (c p : @& Nat) : Option (Nat × Nat) := if wordsPrim c p then some (divPrim c p) else none
+
 /-- Drop the last `s` digits; the second result is 0 if they were zeros, below 5, 5 or above 5 according to the rest. -/
 def shr (c n s : Nat) : Nat × Nat :=
   if s == 0 || c == 0 then (c, 0)
   else if s > n then (0, 1)
   else
     let p := p10 s
+    if let some r := divWords c p then r else
     let q := c / p
     let r := c - q * p
     (q, if r == 0 then 0 else if 2 * r < p then 1 else if 2 * r == p then 5 else 6)

@@ -386,7 +386,7 @@ initialize concatHook : Cell (Bool → Value → Value → M (Option Value)) ←
 /-- `PySequence_Check`. -/
 initialize seqCheck : Cell (Value → M Bool) ← mkCell fun _ => pure false
 
-def opNames : BinOp → String × String × String × String
+def opNames : BinOp → Nm × Nm × Nm × String
   | .add => ("__add__", "__radd__", "__iadd__", "+")
   | .sub => ("__sub__", "__rsub__", "__isub__", "-")
   | .mult => ("__mul__", "__rmul__", "__imul__", "*")
@@ -441,6 +441,15 @@ def addBuffer (a b : Value) (y : ByteArray) : M (Option Value) :=
   match a.prim with | .bytes x => return some (addBytes a b x y) | p => builtinOp .add p (.bytes y)
 
 def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
+  -- two objects of the same class: only the method of the first is asked
+  let mut asked := false
+  if let .obj (.cls c) _ _ := a then if let .obj (.cls c') _ _ := b then if c.addr == c'.addr then
+    let n := (opNames op).1
+    let f ← mroStr c n.h n.s
+    if ← match f with | .func _ => pure true | .bi _ 1 _ => (if op == .mult || op == .add then (!·) <$> seqMethod f else pure true) | _ => pure false then
+      let r ← call f #[a, b]
+      if !(r matches .notImpl) then return r
+      asked := true
   let user : Value → Bool | .obj .. | .cls _ | .mproxy _ => true | _ => false
   if !user a && !user b then
     if let some v ← builtinOp op a b then return v
@@ -448,7 +457,7 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
     let (n, rn, _, _) := opNames op
     let ta ← typeOfM a
     let tb ← typeOfM b
-    let tryOp (x y : Value) (name : String) (rev : Bool) : M (Option Value) := do
+    let tryOp (x y : Value) (name : Nm) (rev : Bool) : M (Option Value) := do
       if user x then match ← special x name with
         | some f =>
           -- the operators of numbers come first, those of sequences after them
@@ -473,7 +482,7 @@ def binop (op : BinOp) (a b : Value) (inplace : Bool := false) : M Value := do
         | none, some _ => pure true
         | _, _ => pure false
     if rfirst then if let some r ← tryOp b a rn true then return r
-    if let some r ← tryOp a b n false then return r
+    if !asked then if let some r ← tryOp a b n false then return r
     if !rfirst && !same && user b then if let some r ← tryOp b a rn true then return r
     -- the number on the right may know a subclass of another number on the left
     if !rfirst && !same && user a && b matches .int _ | .float _ | .complex .. | .bool _ then

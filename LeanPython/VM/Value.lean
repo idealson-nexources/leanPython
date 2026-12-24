@@ -27,6 +27,26 @@ which programs, and which runs, are concerned depends on how many objects they h
 this when they start; the second call is for the one that is running. `MIMALLOC_PAGE_FULL_RETAIN` still has the last word. -/
 initialize keepPagePrim
 
+/- GMP takes the digits of its numbers from `malloc`, which costs more than the operation itself for numbers of a few words: it is given the
+allocator of the other objects. What it allocated before that still goes back to where it came from. A word 0 goes before the digits: whoever walks the
+heap (`Gc.block`, `Gc.oldBlock`) takes the first word of a block for the header of an object, and digits may look like any header. -/
+@[extern c inline "({ size_t* p_ = (size_t*)mi_malloc(#1 + 8); if (__builtin_expect(!p_, 0)) lean_internal_panic_out_of_memory(); *p_ = 0; (size_t)(p_ + 1); })"]
+private opaque digitsPrim (n : USize) : USize
+@[extern c inline "({ extern void* realloc(void*, size_t); size_t* o_ = (size_t*)#1; size_t r_; \
+  if (mi_is_in_heap_region(o_)) { size_t* p_ = (size_t*)mi_realloc(o_ - 1, #2 + 8); r_ = p_ ? (size_t)(p_ + 1) : 0; } else r_ = (size_t)realloc(o_, #2); \
+  if (__builtin_expect(!r_, 0)) lean_internal_panic_out_of_memory(); r_; })"]
+private opaque moreDigitsPrim (p n : USize) : USize
+@[extern c inline "({ extern void free(void*); size_t* o_ = (size_t*)#1; if (__builtin_expect(mi_is_in_heap_region(o_), 1)) mi_free(o_ - 1); else free(o_); (size_t)0; })"]
+private opaque dropDigitsPrim (p : USize) : USize
+@[export lp_digits] private def digits (n : USize) : USize := digitsPrim n
+@[export lp_more_digits] private def moreDigits (p _ n : USize) : USize := moreDigitsPrim p n
+@[export lp_drop_digits] private def dropDigits (p _ : USize) : USize := dropDigitsPrim p
+@[extern c inline "({ extern void __gmp_set_memory_functions(void* (*)(size_t), void* (*)(void*, size_t, size_t), void (*)(void*, size_t)); \
+  extern size_t lp_digits(size_t); extern size_t lp_more_digits(size_t, size_t, size_t); extern size_t lp_drop_digits(size_t, size_t); \
+  __gmp_set_memory_functions((void* (*)(size_t))lp_digits, (void* (*)(void*, size_t, size_t))lp_more_digits, (void (*)(void*, size_t))lp_drop_digits); lean_box(0); })"]
+private opaque ownDigitsPrim : BaseIO Unit
+initialize ownDigitsPrim
+
 -- Lean marks every value stored in a reference that is reachable from a global (`initialize`)
 -- as shared between threads, and such values are copied on each update. That covers nearly the
 -- whole Python heap (`sys.modules`, classes, frames), while the interpreter runs on a single

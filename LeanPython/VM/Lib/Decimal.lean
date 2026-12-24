@@ -80,7 +80,12 @@ def curV : M Value := do
     let v ← copyCtx e.dflt true
     cvarSet e.var v
     return v
-def cur : M (Cell DCtx) := do ctxOf (← curV)
+def cur : M (Cell DCtx) := do
+  let c ← ctxData (← curCtx.get)
+  if let some u := (← c.get).decimal then return u.ref DCtx
+  let r ← ctxOf (← curV)
+  c.modify ({ · with decimal := some r.ref })
+  return r
 def setCur (v : Value) : M Unit := do
   if !(← isA v ctxT) then typeError "argument must be a context"
   let e ← envC.get
@@ -96,7 +101,7 @@ def ctxArg (v : Value) : M (Cell DCtx) := do
 /-- Record conditions; raise the exception of a trapped one. -/
 def addStatus (c : Cell DCtx) (st : UInt32) : M Unit := do
   if st == 0 then return
-  c.modify fun x => { x with status := x.status ||| st }
+  if (← c.get).status &&& st != st then c.modify fun x => { x with status := x.status ||| st }
   if st &&& Dec.Malloc != 0 then outOfMemory
   let bad := st &&& (← c.get).traps
   if bad != 0 then
