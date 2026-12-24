@@ -24,8 +24,9 @@ def clsC (t : USize) : M Value := do
   | .ok r => return ofBool r
   | .error _ => return 0
 @[export PyType_GetFlags] def typeGetFlags (t : USize) : BaseIO USize := return (← flagsOf t) &&& 0xFFFFFFFF
-/-- Nothing keeps the attributes found in a class: only the slots of its type follow it, which may have been changed through `tp_dict`. -/
+/-- The slots of the type of a class follow it, and may have been changed through `tp_dict`. -/
 @[export PyType_Modified] def typeModified (t : USize) : BaseIO Unit := do
+  clsGrew
   let act : M Unit := do
     if !(← tyHas t fReady) then return
     let .cls r ← clsOf t | return

@@ -122,7 +122,8 @@ def mkObj (c prim : Value) : BaseIO Value := return .obj c (← newAttrs) prim
 initialize builtinNs : Cell (Std.HashSet USize) ← mkCell {}
 def mkType0 (name : String) (bases : Array Value) (module : String := "builtins") : BaseIO Value := do
   -- as in CPython, built-in classes have no `__module__` in their dictionary
-  let ns ← mkU (if module == "builtins" then Dict.empty else Dict.empty.setStr "__module__" (.str module))
+  let empty := { Dict.empty with fwd := some Dict.ofClass }
+  let ns ← mkU (if module == "builtins" then empty else empty.setStr "__module__" (.str module))
   builtinNs.modify (·.insert ns.addr)
   let mut inherit : ClassData := { name, bases, mro := #[], ns, mcls := .unbound, builtin := true, module, hasDict := false, hasWeak := false }
   let mut mro := #[]
@@ -135,6 +136,7 @@ def mkType0 (name : String) (bases : Array Value) (module : String := "builtins"
       inherit := { inherit with hasSetattr := inherit.hasSetattr || bd.hasSetattr, hasGetattribute := inherit.hasGetattribute || bd.hasGetattribute }
   let r ← mkU inherit
   modCls r fun c => { c with mro := #[.cls r] ++ mro, layout := .cls r }
+  clsGrew
   for b in bases do
     if let .cls br := b then modCls br fun c => { c with subs := c.subs.push (r.raw, 0) }
   return .cls r
@@ -960,6 +962,8 @@ def swapPatched : BaseIO Unit := do
       let now ← rdDict ns
       modDict ns fun _ => others
       return (ns, now))
+    -- other names may come first along an MRO
+    clsGrew
   if (← patched.get).isEmpty then return
   patched.set (← (← patched.modifyGet fun a => (a, #[])).mapM fun (r, name, x) => do
     let ns := (← rdCls r).ns
@@ -1734,6 +1738,7 @@ initialize dictDescr : Cell (Value → BaseIO Value × BaseIO Value) ← mkCell 
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
+  modDict ns ({ · with fwd := some Dict.ofClass })
   let mut mros := []
   let mut cd : ClassData := { name, bases, mro := #[], ns, mixed := bases.size > 1, mcls := if isCls mcls typeT then .unbound else mcls, hasDict := false, hasWeak := false }
   let mut layout := Value.unbound
@@ -1827,6 +1832,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   match ← customMro c mcls with
   | some l => modCls r fun cd => { cd with mro := l }
   | none => modCls r fun cd => { cd with mro := #[c] ++ std.toArray }
+  clsGrew
   let key ← guardKey c
   -- every class is a cycle, and takes the place of ten small objects
   for _ in [0:10] do Gc.tick 0

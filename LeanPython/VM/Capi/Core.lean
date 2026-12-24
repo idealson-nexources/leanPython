@@ -990,9 +990,10 @@ partial def clsOf (ty : USize) : M Value := do
     let mcls ← if mt == 0 then pure Value.unbound else clsOf mt
     let r ← mkU ({
       name := ((← cstr (← peek (ty + Off.ty.tp_name))).splitOn ".").getLast!, module := "builtins"
-      bases := #[objectT], mro := #[], ns := ← mkU Dict.empty, native := true, hasDel := true
+      bases := #[objectT], mro := #[], ns := ← mkU { Dict.empty with fwd := some Dict.ofClass }, native := true, hasDel := true
       mcls := if isCls mcls typeT then .unbound else mcls } : ClassData)
     modCls r ({ · with mro := #[.cls r, objectT] })
+    clsGrew
     mirrorSet r.raw ty
     poke (ty + Off.ty.tp_cache) (← ownV (.cls r))
     return .cls r

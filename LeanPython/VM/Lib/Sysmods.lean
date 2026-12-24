@@ -204,7 +204,7 @@ def alreadyWarned (reg key : Value) (set : Bool) : M Bool := do
   if (match v with | some (.int n) => n == (cur : Int) | _ => false) then
     if let some x ← dictGet? (← rdDict r) key then if ← truthy x then return true
   else
-    modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard }
+    modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
     dictSetR r (.str "version") (.int cur)
   if set then dictSetR r key (.bool true)
   return false

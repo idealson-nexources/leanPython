@@ -212,6 +212,7 @@ partial def ready (t : USize) : M Unit := do
       else match (← fromC (← get ty.tp_dict)).prim with
       | .dict r => pure r
       | _ => systemError s!"type '{name}': tp_dict is not a dict"
+    modDict ns ({ · with fwd := some Dict.ofClass })
     let parts := name.splitOn "."
     let short := (parts.getLast?).getD name
     let module := if parts.length > 1 then ".".intercalate parts.dropLast else "builtins"
@@ -246,6 +247,7 @@ partial def ready (t : USize) : M Unit := do
       | some l => pure l
       | none => pure (#[c] ++ std.toArray)
     modCls r ({ · with mro })
+    clsGrew
     let old ← get ty.tp_mro
     put ty.tp_mro (← toC (.tuple mro))
     decRef? old

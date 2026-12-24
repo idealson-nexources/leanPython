@@ -346,6 +346,7 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
       pure (#[c] ++ (← c3 (ls ++ [cd.bases.toList])).toArray)
   old.modify (·.push (r, cd.mro))
   modCls r ({ · with mro := l })
+  clsGrew
   -- methods that need special care may have come or gone
   let mut (ga, sa, de) := (false, false, false)
   for k in l do
@@ -494,7 +495,8 @@ def initType : BaseIO Unit := do
     -- the dict of `type` holds the descriptors themselves
     if isCls v typeT then return if n == "__module__" then some (.str "builtins") else none
     return (← rdDict (← rdCls (← cr v)).ns).getStr? n
-  let put (n : String) (v x : Value) : M Unit := do modDict (← rdCls (← cr v)).ns fun d => if x matches .unbound then d.eraseStr n else d.setStr n x
+  let put (n : String) (v x : Value) : M Unit := do
+    modDict (← rdCls (← cr v)).ns fun d => if x matches .unbound then d.eraseStr n else d.setStr n x
   regGet typeT "__name__" (fun v => return .str (← rdCls (← cr v)).name) (some fun v x => do
     let r ← cr v
     heap r "__name__" x
@@ -541,6 +543,7 @@ def initType : BaseIO Unit := do
     try remro r mros catch e =>
       if ← mine then
         for (r, m) in (← mros.get).reverse do modCls r ({ · with mro := m })
+        clsGrew
         modCls r ({ · with bases := old })
       throw e
     if !(← mine) then return
