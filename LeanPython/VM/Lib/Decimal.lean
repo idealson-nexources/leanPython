@@ -378,8 +378,16 @@ def fmt (v : Value) (a : Array Value) : M Value := do
     let (dot, sep, grouping) ← conv a[1]! "invalid override dict"
     sp := { sp with dot, sep, grouping }
   else if sp.locale then
-    let (dot, sep, grouping) ← conv (← callMeth (← importModule "_locale") "localeconv" #[]) "invalid decimal point or unsupported combination of LC_CTYPE and LC_NUMERIC"
-    sp := { sp with dot, sep, grouping }
+    -- one character each, in the encoding of `LC_CTYPE` whatever that of `LC_NUMERIC` is
+    let l := Ffi.usz (← Ffi.c "localeconv")
+    let text (i : USize) : M String := do
+      let b ← Ffi.cstrAt (← Ffi.peek (l + i))
+      if b.size ≤ 1 && b.data.all (· < 128) then return Ffi.fsDecode b
+      let o ← Ffi.room 8
+      if (← Ffi.c "mbstowcs" #[.b o, .b (b.push 0), .i 2]) != 1 then
+        valueError "invalid decimal point or unsupported combination of LC_CTYPE and LC_NUMERIC"
+      return String.singleton (chrN (Ffi.u32 o 0))
+    sp := { sp with dot := ← text 0, sep := ← text 8, grouping := (← Ffi.cstrAt (← Ffi.peek (l + 16))).data.toList.map (·.toNat) }
   match Dec.format n sp x with
   | some s => return .str s
   | none => valueError "format specification exceeds internal limits of _decimal"
