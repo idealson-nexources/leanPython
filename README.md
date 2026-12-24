@@ -134,7 +134,7 @@ The two failures of numpy count references: one of an integer, which has no coun
 
 `multidict`, on which `aiohttp` rests, is checked with its whole suite: 4819 tests pass, 197 are skipped, 13 fail and pass with CPython. 12 of them look at the names of keyword arguments, which are plain text here: 8 give two names that only differ by their class, 4 want the very object that the caller wrote. One counts the references of a text, which has no count here.
 
-A part of `pandas`' suite, 244 of its 417 files, was run: 50,756 tests pass and 7377 are skipped. 6 tests fail that pass with CPython: they want two NaNs made apart to differ for `is`. The others that fail (105, and 116 errors) do so with CPython too, for want of the files that they read. The first run had crashed in 75 tests, for one reason: a class of Cython with two bases was made by the constructor of the wrong one.
+A part of `pandas`' suite, 243 of its 417 files, was run: 50,756 tests pass and 7377 are skipped. 6 tests fail that pass with CPython: they want two NaNs made apart to differ for `is`. The others that fail (105, and 116 errors) do so with CPython too, for want of the files that they read. The first run had crashed in 75 tests, for one reason: a class of Cython with two bases was made by the constructor of the wrong one.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing (the import then fails with `undefined symbol`) or wrong.
 
