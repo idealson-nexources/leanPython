@@ -203,13 +203,6 @@ initialize do
                                            children := ← mkList (s.kids.map (objs[·]!)) } : Entry))
       return objs[0]!]
 
--- ============================================================
--- _uuid
--- ============================================================
-
-initialize do
-  defMod "_uuid" do return [("has_uuid_generate_time_safe", .int 0), ("generate_time_safe", .none)]
-
 -- methods that CPython repeats in the classes themselves
 initialize do
   let copy (c : Value) (name : String) : BaseIO Unit := do
