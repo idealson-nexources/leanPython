@@ -468,6 +468,8 @@ initialize ctxTokenT : Value ← mkCls "_contextvars" "Token" (final := true)
 /-- Values of a context (keyed by variable) and whether it is entered. -/
 structure Ctx where
   vars : Dict := Dict.empty
+  /-- The numbers of the decimal context that `vars` give, once they were looked for. -/
+  decimal : Option U := none
   prev : Option Value := none
   entered : Bool := false
 instance : Nonempty Ctx := ⟨{}⟩
@@ -497,7 +499,7 @@ def cvarSet (v x : Value) : M Unit := do
   let r ← mkU (← c.get).vars
   if x matches .unbound then discard <| dictDel r v else dictSetR r v x
   let d ← rdDict r
-  c.modify ({ · with vars := d })
+  c.modify ({ · with vars := d, decimal := none })
 
 def initContext : BaseIO Unit := do
   let cd := ctxData

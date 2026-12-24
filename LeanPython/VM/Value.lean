@@ -26,6 +26,23 @@ which programs, and which runs, are concerned depends on how many objects they h
 this when they start; the second call is for the one that is running. `MIMALLOC_PAGE_FULL_RETAIN` still has the last word. -/
 initialize keepPagePrim
 
+/- GMP takes the digits of its numbers from `malloc`, which costs more than the operation itself for numbers of a few words: it is given the
+allocator of the other objects. What it allocated before that still goes back to where it came from. -/
+@[extern c inline "({ void* p_ = mi_malloc(#1); if (__builtin_expect(!p_, 0)) lean_internal_panic_out_of_memory(); (size_t)p_; })"]
+private opaque digitsPrim (n : USize) : USize
+@[extern c inline "({ extern void* realloc(void*, size_t); void* o_ = (void*)#1; void* p_ = mi_is_in_heap_region(o_) ? mi_realloc(o_, #2) : realloc(o_, #2); if (__builtin_expect(!p_, 0)) lean_internal_panic_out_of_memory(); (size_t)p_; })"]
+private opaque moreDigitsPrim (p n : USize) : USize
+@[extern c inline "({ extern void free(void*); void* o_ = (void*)#1; if (__builtin_expect(mi_is_in_heap_region(o_), 1)) mi_free(o_); else free(o_); (size_t)0; })"]
+private opaque dropDigitsPrim (p : USize) : USize
+@[export lp_digits] private def digits (n : USize) : USize := digitsPrim n
+@[export lp_more_digits] private def moreDigits (p _ n : USize) : USize := moreDigitsPrim p n
+@[export lp_drop_digits] private def dropDigits (p _ : USize) : USize := dropDigitsPrim p
+@[extern c inline "({ extern void __gmp_set_memory_functions(void* (*)(size_t), void* (*)(void*, size_t, size_t), void (*)(void*, size_t)); \
+  extern size_t lp_digits(size_t); extern size_t lp_more_digits(size_t, size_t, size_t); extern size_t lp_drop_digits(size_t, size_t); \
+  __gmp_set_memory_functions((void* (*)(size_t))lp_digits, (void* (*)(void*, size_t, size_t))lp_more_digits, (void (*)(void*, size_t))lp_drop_digits); lean_box(0); })"]
+private opaque ownDigitsPrim : BaseIO Unit
+initialize ownDigitsPrim
+
 -- Lean marks every value stored in a reference that is reachable from a global (`initialize`)
 -- as shared between threads, and such values are copied on each update. That covers nearly the
 -- whole Python heap (`sys.modules`, classes, frames), while the interpreter runs on a single
