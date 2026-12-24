@@ -268,9 +268,156 @@ def isIterV (v : Value) : M Bool := do
   if v matches .iter .. | .gen .. then return true
   return (← special v "__next__").isSome
 
+/-- What a pickler writes to, out of its cells while usual objects are saved. -/
+structure Out where
+  out : ByteArray
+  memo : Std.HashMap Nat (Nat × Value)
+  /-- Start of the current frame. -/
+  frame : Nat
+  /-- Is there something that `plain` does not handle: no frames, no memo, persistent objects? -/
+  other : Bool
+
+@[extern c inline "({ lean_object* o_ = #1; size_t n_ = lean_string_size(#2) - 1, m_ = lean_sarray_size(o_); if (lean_is_exclusive(o_) && lean_sarray_capacity(o_) >= m_ + n_) { __builtin_memcpy(lean_sarray_cptr(o_) + m_, lean_string_cstr(#2), n_); lean_sarray_set_size(o_, m_ + n_); } else { lean_object* t_ = lean_string_to_utf8(#2); o_ = lean_byte_array_copy_slice(t_, lean_box(0), o_, lean_box(m_), lean_box(n_), 0); lean_dec(t_); } o_; })"]
+private opaque appendText (b : ByteArray) (s : @& String) : ByteArray
+
+namespace Out
+def take (p : Pk) : BaseIO Out := do
+  let other := !(← p.framing.get) || (← p.fast.get) != 0 || !((← p.pers.get).1 matches .unbound)
+  if other then return { out := .empty, memo := {}, frame := 0, other }
+  startFrame p
+  return { out := ← p.out.modifyGet ((·, .empty)), memo := ← p.memo.modifyGet ((·, {})), frame := (← p.frame.get).getD 0, other }
+def back (w : Out) (p : Pk) : BaseIO Unit := do
+  if w.other then return
+  p.out.set w.out
+  p.memo.set w.memo
+@[inline] def push (w : Out) (b : UInt8) : Out := { w with out := w.out.push b }
+@[inline] def push4 (w : Out) (n : UInt32) : Out :=
+  { w with out := (((w.out.push n.toUInt8).push (n >>> 8).toUInt8).push (n >>> 16).toUInt8).push (n >>> 24).toUInt8 }
+/-- Most significant byte first. -/
+def push8 (w : Out) (n : UInt64) : Out :=
+  { w with out := (((((((w.out.push (n >>> 56).toUInt8).push (n >>> 48).toUInt8).push (n >>> 40).toUInt8).push (n >>> 32).toUInt8).push
+    (n >>> 24).toUInt8).push (n >>> 16).toUInt8).push (n >>> 8).toUInt8).push n.toUInt8 }
+@[inline] def text (w : Out) (s : String) : Out := { w with out := appendText w.out s }
+/-- Remember `v`, whose identity is `k`. -/
+def keep (w : Out) (k : Nat) (v : Value) : Out := { w with out := w.out.push 0x94, memo := let i := w.memo.size; w.memo.insert k (i, v) }
+end Out
+
 mutual
 
 partial def save (j : Job) (v : Value) (persSave : Bool := false) : M Unit := do
+  let w ← Out.take j.p
+  if w.other then
+    w.back j.p
+    saveAny j v persSave
+  else (← plain j v w).back j.p
+
+/-- `save` for the usual objects, with protocol 4 or 5; the others are left to `saveAny`. -/
+partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
+  if w.other || w.out.size ≥ w.frame + 65545 then other w else
+  match v with
+  | .none => return w.push 0x4E
+  | .bool b => return w.push (if b then 0x88 else 0x89)
+  | .int n =>
+    if n < 0 || n > 0x7FFFFFFF then other w
+    else
+      let n := n.toNat.toUInt32
+      if n < 256 then return (w.push 0x4B).push n.toUInt8
+      if n < 65536 then return ((w.push 0x4D).push n.toUInt8).push (n >>> 8).toUInt8
+      return (w.push 0x4A).push4 n
+  | .float f => return (w.push 0x47).push8 (rawBits f)
+  | .str s =>
+    let k := idOf v
+    match w.memo[k]? with
+    | some (i, _) => old i w
+    | none =>
+      let n := s.utf8ByteSize
+      if n ≥ 256 || hasSurr s then other w else
+      let w := (w.push 0x8C).push n.toUInt8
+      return (w.text s).keep k v
+  | .tuple a =>
+    if a.isEmpty then return w.push 0x29
+    let k := idOf v
+    match w.memo[k]? with
+    | some (i, _) => old i w
+    | none =>
+      if (← depth.get) ≥ (← recLimit.get) then other w else
+      recurse "" do
+        let small := a.size ≤ 3
+        let mut w := if small then w else w.push 0x28
+        for x in a do w ← plain j x w
+        match w.memo[k]? with
+        | some (i, _) =>
+          w := if small then a.foldl (fun w _ => w.push 0x30) w else w.push 0x31
+          old i w
+        | none =>
+          w := w.push (if small then (0x84 + a.size).toUInt8 else 0x74)
+          if !w.other then return w.keep k v
+          w.back j.p
+          memoPut j v
+          Out.take j.p
+  | .list r =>
+    let k := idOf v
+    match w.memo[k]? with
+    | some (i, _) => old i w
+    | none =>
+      if (← depth.get) ≥ (← recLimit.get) then other w else
+      recurse "" do
+        let w := (w.push 0x5D).keep k v
+        match (← rdList r).size with
+        | 0 => return w
+        | 1 => return (← plain j (← rdList r)[0]! w).push 0x61
+        | _ => plainList j r 0 0 (w.push 0x28)
+  | .dict r =>
+    let k := idOf v
+    match w.memo[k]? with
+    | some (i, _) => old i w
+    | none =>
+      if (← depth.get) ≥ (← recLimit.get) then other w else
+      recurse "" do
+        let w := (w.push 0x7D).keep k v
+        match (← rdDict r).live with
+        | 0 => return w
+        | 1 => match nextEntry (← rdDict r) 0 with
+          | some (_, e) => return (← plain j e.v (← plain j e.k w)).push 0x73
+          | none => return w
+        | n => plainDict j r n 0 0 (w.push 0x28)
+  | _ => other w
+where
+  other (w : Out) : M Out := do
+    w.back j.p
+    saveAny j v
+    Out.take j.p
+  old (i : Nat) (w : Out) : M Out := do
+    if i < 256 then return (w.push 0x68).push i.toUInt8
+    if i < 0x100000000 then return (w.push 0x6A).push4 i.toUInt32
+    w.back j.p
+    pErr "memo id too large for LONG_BINGET"
+
+/-- The items of a list from `i` on; `k`: how many are in this group. -/
+partial def plainList (j : Job) (r : U) (i k : Nat) (w : Out) : M Out := do
+  match (← rdList r)[i]? with
+  | none => return w.push 0x65
+  | some x =>
+    let w ← plain j x w
+    if k < 999 then plainList j r (i + 1) (k + 1) w
+    else if i + 1 ≥ (← rdList r).size then return w.push 0x65
+    else plainList j r (i + 1) 0 ((w.push 0x65).push 0x28)
+
+/-- The items of a dict of `n`, from the entry `i` on. -/
+partial def plainDict (j : Job) (r : U) (n i k : Nat) (w : Out) : M Out := do
+  match nextEntry (← rdDict r) i with
+  | none => same (w.push 0x75)
+  | some (q, e) =>
+    let w ← plain j e.v (← plain j e.k w)
+    if k < 999 then plainDict j r n (q + 1) (k + 1) w
+    else plainDict j r n (q + 1) 0 ((← same (w.push 0x75)).push 0x28)
+where
+  same (w : Out) : M Out := do
+    if (← rdDict r).live == n then return w
+    w.back j.p
+    raise "RuntimeError" "dictionary changed size during iteration"
+
+partial def saveAny (j : Job) (v : Value) (persSave : Bool := false) : M Unit := do
   let p := j.p
   boundary p
   if !persSave then
