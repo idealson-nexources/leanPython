@@ -28,7 +28,7 @@ def intParse (v : Value) (base : Int) : M Int := do
   if base != 0 then if let some n := few v.prim then return n
   let isB := !(v.prim matches .str _)
   let lim ← maxDigits.get
-  if base == 10 && lim > 0 && s.utf8ByteSize > lim + 1 then
+  if base == 10 && lim > 0 && s.utf8ByteSize > lim then
     -- without splitting the text
     let t := s.toUTF8
     let i := if t.get! 0 == 43 || t.get! 0 == 45 then 1 else 0
