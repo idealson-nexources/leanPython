@@ -298,6 +298,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
 - The number that C code reads in `ob_refcnt` counts C's references only (`sys.getrefcount` counts all of them): a check in C that relies on it can miss that a second Python name holds an object.
 - Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies.
+- A greenlet that is dropped while it waits, after the end of its thread, never gives back what its local variables hold: so it is with CPython. This interpreter keeps about 0.6 KB more for each.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
 - Names of keyword arguments are plain text: a call with two names that only differ by the class of one of them raises `TypeError`, and a name that is an instance of a subclass of `str` arrives as a `str`.
 - `socket` has every family of addresses of Linux but Bluetooth, which CPython has only when it is built with BlueZ's headers.
