@@ -1,6 +1,6 @@
 # Handover: speed, replacements of packages, leanSpec (24 December 2026, freeze `acc1534`)
 
-Figures by kind of program are in README, "Performance"; they are replaced by the final measure, not run yet when this was written. Commits of the branch `wt/vitesse-gen` are **not merged**.
+Figures by kind of program are in README, "Performance"; they are replaced by the final measure, not run yet when this was written. The branch `wt/vitesse-gen` has landed since that freeze, with later commits: see the last table.
 
 ## How speed is measured
 - **Two units.** Time is what the user feels, but moved by 10 to 20 % and more on a shared machine. Instructions (`valgrind --tool=callgrind --callgrind-out-file=/dev/null`, line `Collected`) hardly depend on the load: they serve to compare two builds. They do not see memory: time was about 3.2 times CPython's where instructions were 2.85.
@@ -18,7 +18,7 @@ Traps, each met at least once:
 
 ## Where time goes
 - Allocating and freeing: a call made 5 objects and a value of a generator up to 12 (count of 23 December). In the profile of `decimal` below, `mi_free`, `lean_dec_ref_cold` and allocation are at the top.
-- `decimal`: digits are GMP numbers, each result an instance. Regular expressions: general matcher (replaced on `wt/vitesse-gen`). Names of attributes and operators looked up as strings (`mroStr`).
+- `decimal`: digits are GMP numbers, each result an instance. Names of attributes and operators are found through a table shared by all classes (`mroStr`), and by a search along the MRO when they are not in it.
 - Installation (`venv`, `pip install --no-binary`): no single cause; imports, regular expressions, collections during imports.
 - Calls between Python and C, and instances of classes based on a class in C: the largest ratios (README).
 
@@ -30,28 +30,39 @@ Traps, each met at least once:
 - Fast paths, all of which must fall back to the general code: `VM/Eval.lean` (`execFrom`, `callFuncB`, `callFuncS`, `setLoc`, `forLoop`), `VM/Value.lean` (`ownStr`, `methStr`, slots, hashes of texts), `VM/Code.lean` (`iterStep`; its `example`s check constructor numbers used by the C), `VM/Ops.lean` (`sortQuick`, `again`), `VM/Fast.lean` (bytes and texts), `VM/NdArray.lean` (`element?`).
 - `VM/Obj.lean`, `pace`: when collections come. Flags cached in classes are refreshed when an attribute of a class changes (same file). `VM/Tree.lean`: compiled code on disk, its version is a hash of the files that decide its meaning.
 
+- `VM/Value.lean`, the table of the attributes of classes: a line holds the cell of the dict that has the name. **Whoever adds a name to the dict of a class, takes one away, or gives a class other bases calls `clsGrew`**, C code included; otherwise an old answer is given. `tests/conformance/class_lookups` tries these changes between two lookups.
+- `VM/Code.lean`, `iterStep`; `VM/Lib/Pickle.lean`, `usual` and `plain`; `VM/Lib/Struct.lean`: they answer for the exact built-in types only and leave all else to the general code before anything is changed.
+- `VM/Eval.lean`, `lightEnd`: takes the frame, does not borrow it. The variables of a generator that ends are released from the first to the last only if nothing else holds the frame (`tests/conformance/finalizer_order`).
+
 ## What remains, in order (aims are guesses made from profiles, not promises)
-1. Regular expressions: 6 times CPython's instructions → 3.5 or better; mean of the 64 about −0.06 (computed). Written, first to land.
-2. `itertools`, iteration of dicts, `lru_cache`: 4 to 7 → 3 to 4; mean about −0.04. Written, falls short of the aim: see the table. `combinations`, `groupby`, `filter`, `pairwise` are not done.
-3. `pickle`, `struct`: about 5 → 3.5; mean about −0.02. Written; `struct` remains at 2.7 to 4.2.
-4. `decimal`: 15 → 7. Written: 12 → 7.5 on additions and products.
-5. Reuse of the frame of a call or generator: about −0.10 on the mean. Nothing begun; touches finalizers and the end of calls (`Eval.lean`).
-6. Not studied enough for a figure: installation, instances of classes based on C, first collection, second interpreter, memory (56 MB against 14), generators, `math.comb`, a thread started and joined (5 ms against 0.09, an old measure, to be taken again), `strftime` (1.18 times its instructions since `f9a3f1c`).
-7. To check on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`); `json.loads` on small texts (12,144 against 4,834 in one trial, probably a first compilation).
-8. **The test of the stack** (`stackLowOp`, `VM/Obj.lean`), about 30 instructions for each call, and since the lot on nested values for each item of `map`, `filter`, `zip`, `enumerate` and the like (`askRoom`). Its first part, which finds the limits of the thread, runs once in each thread, but it makes the whole function save registers and reserve room every time: put it in a function of its own. All calls would gain. The lot cost 0.27% on average (64 programs of `tests/speed`, instructions, against `802f330`); above 1%: lines 2.2%, product 2.1%, groupby 2.0%, enum and ast.parse 1.7%, fstring 1.4%, chain and matmul 1.2%.
+1. Reuse of the frame of a call or generator: about −0.10 on the mean. Nothing begun; touches finalizers and the end of calls (`Eval.lean`).
+2. Memory of a large program. Odoo's server with 34 applications took 836 MB before this lot, 324 with CPython; 283 of them are compiled code, against 60. Estimated gains, nothing begun but the 4-byte positions of dicts (−12 MB, landed):
+   - compiled code: each body keeps only the codes that it refers to, not the list of the whole module (`Tree.decode`, `codeAt`): −42 MB, small and safe, to be done first; names and short texts shared by all code when they are decoded: −40 MB, and faster; the source text read again from the file, checked by its hash, instead of kept: −38 MB;
+   - instances whose keys belong to the class, with an array of values instead of a dict: −30 to −35 MB, large work, risk for `__dict__`, the collector and the C API;
+   - dicts with keys and values in one array, without an object for each entry: −20 MB, and −13 MB for shared keys.
+3. `re.compile`: 1.12 times its instructions since the nodes. They can be made at the first search; what raises "invalid SRE code" must stay in `compile`.
+4. `struct` (2.7 to 4.2 times CPython's instructions), `combinations`, `groupby`, `filter`, `pairwise`, `zip` (4.5): not in one step yet.
+5. Not studied enough for a figure: installation, instances of classes based on C, first collection, second interpreter, generators, `math.comb`, a thread started and joined (5 ms against 0.09, an old measure, to be taken again), `strftime` (1.18 times its instructions since `f9a3f1c`).
+6. To check on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`); `json.loads` on small texts (12,144 against 4,834 in one trial, probably a first compilation).
+7. **The test of the stack** (`stackLowOp`, `VM/Obj.lean`), about 30 instructions for each call, and since the lot on nested values for each item of `map`, `filter`, `zip`, `enumerate` and the like (`askRoom`). Its first part, which finds the limits of the thread, runs once in each thread, but it makes the whole function save registers and reserve room every time: put it in a function of its own. All calls would gain. The lot cost 0.27% on average (64 programs of `tests/speed`, instructions, against `802f330`); above 1%: lines 2.2%, product 2.1%, groupby 2.0%, enum and ast.parse 1.7%, fstring 1.4%, chain and matmul 1.2%.
 
-## Branch `wt/vitesse-gen` (tip `0c9885d`, on `9284390`, 15 commits "wip")
-It merges with `acc1534` without conflict (tried with git only, not built). Built once at `d4b7bcf`, then relinked with `559a0dd`. State of the tests on that binary: same results as the pushed branch on 30 files of CPython's suite (17 of them before the relinking); conformance 75 of 76 with and without `LEANPYTHON_GCCHECK`, the last one waiting for `0c9885d`. **Not run**: `test_set`, `test_tokenize`, `tests/capi`, `tests/packages.sh`, the 64 programs.
+## What landed after `acc1534`
+Instructions of the 64 programs, against `f3d8c52`: geometric mean 0.8430.
 
-| Commits | Content | Before → after (CPython), instructions an item | State |
-| --- | --- | --- | --- |
-| `1f7e9c3` `d3c8623` | `Lib/SreMatch.lean`: matcher on nodes | find 3534 → 530 (934), sub 5276 → 453 (1161), group 8082 → 1474 (1416), thousands | tested; 37,000 lines of random cases equal to CPython on an earlier trial |
-| `9aadf0e` `74fba03` `eebcc07` `63c599c` `d4b7bcf` | iterators in one step of C | dict keys 977 → 283 (117), zip 1748 → 979 (220), product 2288 → 1380 (256) | tested |
-| `5b5989c` | `lru_cache` called directly | 3548 → 1747 (568) | tested |
-| `6fd30a0` `adc9ce4` `585b092` `559a0dd` | `pickle`, usual objects in a row | loads 3894 → 1430 (554), dumps 3104 → 1661 (541) | tested; `559a0dd` corrects a memory fault of `585b092`: never take one without the other |
-| `64cb74a` | `struct` in place | unpack 5165 → 3687 (1391), pack 5635 → 3886 (921) | tested before `559a0dd` |
-| `51a1329` | `decimal`, GMP's memory from mimalloc | 12,939 → 8,029 (1,072) | tested; also changes `binop` in `Ops.lean` for all classes |
-| `0c9885d` | `zip`, `enumerate`, `zip_longest` keep their first tuple, as CPython | | type-checked in part, never linked nor run |
+| Content | Programs, times their instructions before |
+| --- | --- |
+| `Lib/SreMatch.lean`: matcher on nodes | 0.03 `re.findall`, 0.08 `re.sub`, 0.57 `textwrap`, 0.92 `tokenize`; 1.12 `re.compile` |
+| `pickle`, usual objects in a row | 0.36 `loads`, 0.52 `dumps` |
+| `struct` in place | 0.62 |
+| Iterators in one step of C | 0.67 `chain`, 0.76 dicts, 0.77 `product` |
+| `decimal`, GMP's memory from mimalloc | 0.73 |
+| Attributes, `super`, abstract classes, instances | 0.91 `class`, 0.95 `enum`, 0.93 `inspect`; more in programs with deep classes (Odoo) |
+
+Losses: `re.compile` 1.12 (item 3 above), the others 1.02 at most.
+
+Checked on 24 December, on the last builds before it landed: 77 files of CPython, then 31 of them again (3,283 tests), all failures in `tests/cpython/known.txt` or beyond their time on a loaded machine (replayed alone; `math` test_sumprod_stress and `json` with 100,000 nested lists stay beyond 400 s, as before); the conformance programs and 22 files of CPython on a build that aborts when a counted reference is used after its end (`tests/freed.py`; the few changes made after that build count no references in C).
+
+A fault of this lot, found late and worth knowing: GMP's digits now come from mimalloc, whose heap the collector walks. They must begin with a word 0, or a number of two words is taken for a cell when its lowest word looks like the header of one (one random number in 256). `LEANPYTHON_GCCHECK=1` now looks at the header of every block of that heap: anything else that is placed there must begin with a word 0 too.
 
 ## Replacements of packages (`PythonLib/src`) and leanSpec
 - Rules: hidden unless `LEANPYTHON_REPLACEMENTS=1`; limited to what leanSpec needs; what is not supported raises, never an invented value; `tests/replacements.sh` compares them with recorded outputs of the real packages (`-v`: what they refuse). A new feature needs its lines there.
