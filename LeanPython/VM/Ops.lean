@@ -886,6 +886,14 @@ partial def idOf (v : Value) : Nat :=
     | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
     | _ => 0
 
+/-- Where the block of a class is, or will be if C code gets it, and the class of such a place (`Capi/Core.lean`). -/
+initialize classPlace : Cell (U → BaseIO USize) ← mkCell fun r => return r.addr
+initialize classAt : Cell (USize → BaseIO (Option U)) ← mkCell fun _ => return none
+/-- What `id()` tells: `idOf`, but for classes. -/
+def pyId (v : Value) : BaseIO Nat := do
+  if let .cls r := v then return (← (← classPlace.get) r).toNat
+  return idOf v
+
 /-- Equality of a memory view and another object, if that one has a buffer. -/
 initialize viewEqHook : Cell (Value → Value → M (Option Bool)) ← mkCell fun _ _ => pure none
 
@@ -1259,6 +1267,8 @@ def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
 
 /-- `id()`: an address, or a number derived from the value of immutable objects without one. -/
 def addrText (v : Value) : String := "0x" ++ hexPad (idOf v) 12
+/-- The same for what may be a class. -/
+def idText (v : Value) : BaseIO String := return "0x" ++ hexPad (← pyId v) 12
 
 def qualName (c : Value) : BaseIO String := do
   let .cls r := c | return "?"
@@ -1325,13 +1335,14 @@ partial def reprV (v : Value) : M String := do
     let nf ← rdFn r
     if k == 1 || k == 3 then return s!"<method '{n}' of '{← tpName nf.owner}' objects>"
     if k == 2 then return s!"<slot wrapper '{n}' of '{← tpName nf.owner}' objects>"
-    if nf.owner matches .cls _ then return s!"<built-in method {n} of type object at {addrText nf.owner}>"
+    if nf.owner matches .cls _ then return s!"<built-in method {n} of type object at {← idText nf.owner}>"
     return s!"<built-in function {n}>"
   | .meth s f _ =>
     match f with
     | .bi n k _ =>
       let t ← typeName s
-      return if k == 2 then s!"<method-wrapper '{n}' of {t} object at {addrText s}>" else s!"<built-in method {n} of {t} object at {addrText s}>"
+      let at_ ← idText s
+      return if k == 2 then s!"<method-wrapper '{n}' of {t} object at {at_}>" else s!"<built-in method {n} of {t} object at {at_}>"
     | _ =>
       let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
       return s!"<bound method {q} of {← reprV s}>"

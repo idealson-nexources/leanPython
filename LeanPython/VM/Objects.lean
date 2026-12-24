@@ -13,7 +13,7 @@ def stopIter {α : Type} (r : Value) : M α := do
 -- ============================================================
 
 def defaultRepr (v : Value) : M String := do
-  return s!"<{← qualName (← typeOfM v)} object at {addrText v}>"
+  return s!"<{← qualName (← typeOfM v)} object at {← idText v}>"
 
 /-- Docstrings and signatures of CPython's built-in objects (see `tools/docs.py`): name, signature, text. -/
 def docsText : String := include_str "docs.txt"
@@ -1027,7 +1027,7 @@ def initFuncs : BaseIO Unit := do
     let some r := cell? a[0]! | return .none
     match ← (r.ref Value).get with
     | .unbound => return .str s!"<cell at {addrText a[0]!}: empty>"
-    | x => return .str s!"<cell at {addrText a[0]!}: {← typeName x} object at {addrText x}>"
+    | x => return .str s!"<cell at {addrText a[0]!}: {← typeName x} object at {← idText x}>"
   for (n, op) in cmpOps do
     reg cellT n fun a _ => do
       match cell? a[0]!, cell? a[1]! with
@@ -1509,7 +1509,7 @@ def initWeak : BaseIO Unit := do
       let n ← match ← lookupMro (← typeOfM x) "__name__" with
         | some d => match ← bind d x (← typeOfM x) with | .str s => pure s!" ({s})" | _ => pure ""
         | none => pure ""
-      return .str s!"<weakref at {addrText a[0]!}; to '{← typeName x}' at {addrText x}{n}>"
+      return .str s!"<weakref at {addrText a[0]!}; to '{← typeName x}' at {← idText x}{n}>"
   regClass weakT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
 
 end LeanPython.VM

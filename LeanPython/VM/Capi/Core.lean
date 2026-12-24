@@ -624,6 +624,16 @@ initialize symbolOf : Cell (Std.HashMap USize String) ← mkCell {}
 initialize framePool : Cell (Std.HashMap USize USize) ← mkCell {}
 /-- The block of an object of this type ends: its address may be the one of something else later. -/
 def frameGone (p ty : USize) : BaseIO Unit := do if ty == frameTyP () then framePool.modify (·.erase p)
+/-- In the word of a sleeping block: it still has what C reads in it without a function (`staysFull`), and owns the object at 24, that at 32. -/
+def fullBit : USize := (1 : USize) <<< 24
+def heldBits : List (USize × USize) := [(24, (1 : USize) <<< 25), (32, (1 : USize) <<< 26)]
+/-- The references that a sleeping block owns, given back. `w` is its word. -/
+def emptySleeper (p w : USize) : BaseIO Unit := do
+  if w &&& fullBit != 0 then
+    for (o, b) in heldBits do
+      if w &&& b != 0 then
+        let q ← peek (p + o)
+        lateRefs.modify (·.push q)
 /-- Free a sleeping block, unless C has a reference to it that it took by itself: what uses that one will raise. -/
 def endSleeper (p : USize) : BaseIO Unit := do
   numAsleep.modify (· - 1)
@@ -632,6 +642,7 @@ def endSleeper (p : USize) : BaseIO Unit := do
     let ty ← tyOf p
     frameGone p ty
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
+    emptySleeper p (← peek (workAt p))
     cfree (p - prefixSize)
     if !neg32 (← peek ty) then lateRefs.modify (·.push ty)
 /-- Is there, at this address, the cell of an object that has a sleeping block? The mark 4 is in the header, which a new cell at the same place writes. -/
@@ -665,6 +676,8 @@ def sweepSleepers : BaseIO Unit := do
   let cells ← visitSleep
   let mut gone := #[]
   for (_, p) in ← tableAll do
+    -- a type may be of an extension, without words before it
+    if (← flagsOf (← tyOf p)) &&& fType != 0 then continue
     let w ← peek (workAt p)
     if w &&& sleepBit != 0 then
       if w &&& stayBit != 0 then poke (workAt p) (w &&& ~~~stayBit) else gone := gone.push p
@@ -682,6 +695,10 @@ def blockFor (key ty size : USize) : BaseIO USize := do
     endSleeper p
     return ← newBlock ty size
   numAsleep.modify (· - 1)
+  let w ← peek (workAt p)
+  if w &&& fullBit != 0 then
+    emptySleeper p w
+    wipe p (← roomOf p)
   poke (workAt p) 0
   poke (extraAt p) 0
   let old ← tyOf p
@@ -701,12 +718,24 @@ private opaque instPrim (a shape cell : USize) : BaseIO (Option Value)
 /-- What `rouse` needs to make the value again from its cell and its type, 0 if they are not enough. -/
 def sleepKind : Value → USize
   | .list _ => 1 | .dict _ => 2 | .set _ => 3 | .fset _ => 4 | .bytearray _ => 5 | .mview _ => 6 | .func _ => 7 | .module _ => 8 | .obj _ _ .unbound => 9
-  | .prop _ => 10 | .staticm _ => 11 | .classm _ => 12 | _ => 0
+  | .prop _ => 10 | .staticm _ => 11 | .classm _ => 12 | .desc g _ => if g then 13 else 14 | .bi _ k _ => 16 + k.toUSize | _ => 0
 /-- Has this value a cell of its own that stands for it? Types stay for ever by themselves. -/
 def hasCell : Value → Bool
   | .str _ | .bytes _ | .tuple _ | .cls _ | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl | .slice .. | .range ..
   | .meth .. | .owned .. | .mproxy _ | .dview .. | .super .. => false
   | _ => true
+
+/-- Functions and descriptors of functions: what calls one often keeps its address without a reference, as long as the object lives, and reads its
+fields itself (the dispatcher of numba does). Its block sleeps with them. -/
+def staysFull : Value → Bool | .bi .. | .desc .. => true | _ => false
+/-- Does the block of this object stay where it is as long as a value of Lean has the object? -/
+def staysAt (q : USize) : BaseIO Bool := do
+  if neg32 (← peek q) then return true
+  let fl ← flagsOf (← tyOf q)
+  if fl &&& fType != 0 || fl &&& fMirror == 0 then return true
+  let w ← peek (wordAt q)
+  if w == 0 then return false
+  return hasCell (← getV w)
 
 /-- Place of a value that has one object for ever in CPython 3.12, whatever C code does with its count: the empty tuple, text and bytes, and
 those of one character below 256 (mypyc gives back the empty tuple more often than it takes it). -/
@@ -719,6 +748,61 @@ def lasting (v : Value) : Option Nat := match v with
   | _ => none
 /-- Their blocks, once made. -/
 initialize lastings : Cell (Array USize) ← mkCell #[]
+
+-- `id()` of a class is the address of its block, for programs that give it to C as a number. The question only reserves the place, that `typeC` fills:
+-- the types that C knows stay for ever, and most programs that ask have no C.
+/-- Reserved places by the address of the cell of the class, and the other way (with 1 more for a built-in class, which never ends). -/
+initialize placed : Cell (Std.HashMap USize USize) ← mkCell {}
+initialize owners : Cell (Std.HashMap USize USize) ← mkCell {}
+def unplace (r : USize) : BaseIO Unit := do
+  if (← placed.get).isEmpty then return
+  if let some p := (← placed.get)[r]? then
+    placed.modify (·.erase r)
+    owners.modify (·.erase p)
+/-- Symbol of a built-in class, or "". -/
+def symName (r : U) : BaseIO String := do
+  if let some s := (← symbolOf.get)[r.raw]? then return s
+  let d ← rdCls r
+  if !d.builtin then return ""
+  return ((typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]?.map (·.sym)).getD ""
+initialize placedMax : Cell Nat ← mkCell 1024
+/-- Free the places of classes that ended: nothing tells their end. -/
+def sweepPlaces : BaseIO Unit := do
+  for (p, r) in (← owners.get).toArray do
+    if r &&& 1 == 0 then if !(← andAlso (← inHeap r) (ownsSleeper r)) then
+      unplace r
+      cfree (p - prefixSize)
+  placedMax.set (max 1024 (2 * (← placed.get).size))
+initialize classPlace.set fun r => do
+  let p ← mirrorGet r.raw
+  if p != 0 then return p
+  -- it may be that of a class that ended, whose cell was at the same place
+  if let some p := (← placed.get)[r.raw]? then
+    if (← owners.get)[p]?.getD 0 &&& 1 == 0 then markCell r.raw 4 0
+    return p
+  let d ← rdCls r
+  let own ← match ← symName r with | "" => pure 0 | s => symAddr s
+  let p ← if own != 0 then pure own else do
+    let t := match d.mcls with | .cls m => m.raw | _ => 0
+    let t ← if t == 0 then pure 0 else mirrorGet t
+    let size ← if t == 0 then pure htSize else peek (t + Off.ty.tp_basicsize)
+    let p ← blockAlloc (max htSize size)
+    poke p immortal
+    poke (p + 8) (← symAddr "PyType_Type")
+    pure p
+  if (← placed.get).size ≥ (← placedMax.get) then sweepPlaces
+  if !d.builtin then markCell r.raw 4 0
+  placed.modify (·.insert r.raw p)
+  owners.modify (·.insert p (r.raw + (if d.builtin then 1 else 0)))
+  return p
+/-- The class whose place is at this address, if it lives. -/
+def classAtPlace (p : USize) : BaseIO (Option U) := do
+  let some r := (← owners.get)[p]? | return none
+  if r &&& 1 != 0 then return some (← revive (r - 1))
+  if !(← inHeap r) then return none
+  if !(← ownsSleeper r) then return none
+  return some (← revive r)
+initialize classAt.set classAtPlace
 
 mutual
 /-- New reference to a value. -/
@@ -923,10 +1007,12 @@ partial def typeC (c : Value) : BaseIO USize := do
   let info := if d.builtin then (typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]? else none
   let symName := ((← symbolOf.get)[r.raw]?).getD ((info.map (·.sym)).getD "")
   let own ← if symName.isEmpty then pure 0 else symAddr symName
+  let told := ((← placed.get)[r.raw]?).getD 0
   -- a metaclass written in C has more fields
   let mt ← typeOfM c
   let room ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
-  let p ← if own != 0 then pure own else blockAlloc room
+  let p ← if own != 0 then pure own else if told != 0 then if (← roomOf told) ≥ room then pure told else blockAlloc room else blockAlloc room
+  unplace r.raw
   -- asked before the block is known, which would answer; and asked of `type`: the function for attributes of a metaclass
   -- written in C would ask for the block
   let get (n : String) : BaseIO Int := do
@@ -984,6 +1070,9 @@ end
 partial def clsOf (ty : USize) : M Value := do
   let w ← peek (ty + Off.ty.tp_cache)
   if w == 0 then
+    if let some r := ← classAtPlace ty then
+      discard <| typeC (.cls r)
+      return .cls r
     -- C code handles objects of a type before `PyType_Ready`, which will fill this class
     let mt ← tyOf ty
     let mcls ← if mt == 0 then pure Value.unbound else clsOf mt
@@ -1116,7 +1205,11 @@ partial def rouse (p ty : USize) : M Value := do
     | 0 => raise "SystemError" "C code uses an object to which it has no reference"
     | 1 => pure (Value.list r) | 2 => pure (.dict r) | 3 => pure (.set r) | 4 => pure (.fset r) | 5 => pure (.bytearray r) | 6 => pure (.mview r)
     | 7 => pure (.func r) | 8 => pure (.module r) | 9 => pure (.obj (← clsOf ty) r .unbound) | 10 => pure (.prop r) | 11 => pure (.staticm r)
-    | _ => pure (.classm r)
+    | 12 => pure (.classm r) | 13 => pure (.desc true r) | 14 => pure (.desc false r)
+    | 16 => pure (.bi (← cstr (← peek (← peek (p + 16)))) 0 r)
+    | k => do
+      let .str n := (← fromC (← peek (p + 24))).prim | badCall
+      pure (.bi n (k - 16) r)
   -- the reference that kept the block goes when the call of C returns
   let q ← mirror v key
   lateRefs.modify (·.push q)
@@ -1674,6 +1767,12 @@ def claimFrame (p : USize) : BaseIO Unit := do
   | none => pure ()
   framePool.modify (·.insert p now)
   poolAdd p
+/-- Blocks of modules of `sys.modules` from which C borrowed something, kept with it, and the interpreter that they belong to (`place`). -/
+initialize keptMods : Cell (Array (USize × USize)) ← mkCell #[]
+def inModules (r : U) : BaseIO Bool := do
+  let some (.str n) := ((← rdDict r).getStr? "__name__").map Value.prim | return false
+  let some (.module q) := (← rdDict sysModules).getStr? n | return false
+  return q.addr == r.addr
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
@@ -1696,10 +1795,26 @@ def claimFrame (p : USize) : BaseIO Unit := do
       if ty == frameTyP () then claimFrame p else poolAdd p
       return
   let mine ← if key == 0 then pure false else pure ((← mirrorGet key) == p)
+  -- code that keeps what it borrowed from a module relies on `sys.modules`, which has it
+  if mine && fl &&& fMirror != 0 && w != 0 then if (← peek (extraAt p)) != 0 then if let .module r := ← getV w then if ← inModules r then
+    poke p 1
+    let n ← place.get
+    keptMods.modify (·.push (p, n))
+    return
   let sleeps ← if mine && fl &&& fMirror != 0 && w != 0 then
       if !hasCell (← getV w) then pure false else heldElse p w key fl
     else pure false
   if mine then discard <| table 0 2 key 0
+  let mut full := #[]
+  let mut bits : USize := 0
+  if sleeps then if staysFull (← getV w) then
+    bits := fullBit
+    for o in [16, 24, 32, 40] do full := full.push (o, ← peek (p + o))
+    for (o, b) in heldBits do
+      let q ← peek (p + o)
+      if q != 0 then if !(← staysAt q) then
+        incRef q
+        bits := bits ||| b
   if fl &&& fMirror != 0 && w != 0 then
     let r ← peek (heldAt p)
     if r != 0 then if !(← alone w) then lookSoon.modify (·.push r)
@@ -1751,7 +1866,8 @@ def claimFrame (p : USize) : BaseIO Unit := do
     wipe p (← roomOf p)
     poke p 1
     poke (extraAt p) w
-    poke (workAt p) (sleepBit ||| sleepKind v ||| (← shapeAt w))
+    for (o, q) in full do poke (p + o) q
+    poke (workAt p) (sleepBit ||| bits ||| sleepKind v ||| (← shapeAt w))
     mirrorSet key p
     markCell (key &&& ~~~7) 4 0
     numAsleep.modify (· + 1)
@@ -1760,6 +1876,7 @@ def claimFrame (p : USize) : BaseIO Unit := do
     if (← numAsleep.get) > (← sleepLimit.get) then sweepSleepers
     return
   frameGone p ty
+  for (o, b) in heldBits do if bits &&& b != 0 then decRef? (← peek (p + o))
   blockFree p
   decRef ty
 
