@@ -3747,6 +3747,10 @@ def isFile (p : System.FilePath) : BaseIO Bool := do
 /-- Directory name standing for the embedded library in `sys.path`. -/
 initialize libRoot : Cell String ← mkCell "/leanpython/lib/python3.12"
 
+/-- Text of a module of the library, with what this interpreter adds at its end. `sysconfig` names a file that has to be written first. -/
+def completed (name src : String) : String :=
+  if name == "sysconfig" then src ++ "\nfrom _dev import get_makefile_filename\n" else src
+
 /-- Directories of the library when the program started. -/
 initialize startDirs : Cell (Array Value) ← mkCell #[]
 /-- Modules that CPython has loaded before the program runs, and that are loaded here when they are asked for, and helpers of this interpreter:
@@ -4011,7 +4015,7 @@ partial def importModule (name : String) : M Value := do
           if let some (_, ours) := ← devLib.get then if ours.any (fun d => path.startsWith d) then
             audit "open" #[.str path, .str "r", .int 524288]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
-            return ← finish (← run d (do libCode src path (← optLevel.get)))
+            return ← finish (← run d (do libCode (completed name src) path (← optLevel.get)))
           match ← readPyc path place head with
           | .code c => return ← finish (← run d (pure c))
           | .other =>
@@ -4029,7 +4033,7 @@ partial def importModule (name : String) : M Value := do
         | none => do
           audit "open" #[.str path, .str "r", .int 524288]
           (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
-      let m ← run d (if ours.isSome then (do libCode src path (← optLevel.get)) else compiled src path)
+      let m ← run d (if ours.isSome then (do libCode (completed name src) path (← optLevel.get)) else compiled src path)
       -- what `importlib` would have set, if it runs already
       if boot matches .module _ then if let some e := (← rdDict sysModules).getStr? "_embedded" then discard <| callMeth e "_fix" #[.str name, m]
       pure m

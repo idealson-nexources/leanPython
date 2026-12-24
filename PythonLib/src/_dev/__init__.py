@@ -146,10 +146,11 @@ def build_time_vars():
                 if scheme.get(name, "").startswith(("{installed_base}/include", "{installed_platbase}/include")):
                     scheme[name] = _Place(scheme[name])
                     scheme[name].place = f"{dev}/include/python{_VERSION}"
-
-        def get_makefile_filename():
-            """Return the path of the Makefile."""
-            return f"{dev}/{_CONFIG}/Makefile"
-
+        # `sysconfig` has it from its import, except when `importlib` read it from a library on disk (LEANPYTHON_LIB)
         sysconfig.get_makefile_filename = get_makefile_filename
     return out
+
+
+def get_makefile_filename():
+    """Return the path of the Makefile."""
+    return f"{prefix()}/{_CONFIG}/Makefile"

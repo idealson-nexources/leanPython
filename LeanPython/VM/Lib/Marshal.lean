@@ -548,7 +548,7 @@ def initMarshal : BaseIO Unit := do
       ← f "source" "name, /" fun a => do match (← embedded.get)[str a[0]!]? with | some s => return .str s | none => return .none,
       ← f "code" "name, path, optimize, /" fun a => do
         let some s := (← embedded.get)[str a[0]!]? | return .none
-        return (← libCode s (str a[1]!) (← index a[2]!).toNat).self,
+        return (← libCode (completed (str a[0]!) s) (str a[1]!) (← index a[2]!).toNat).self,
       -- compiled code as `Tree.lean` keeps it, for the `.pyc` file with these contents
       ← f "keep" "code, data, /" fun a => do
         let some d ← bytesOf? a[1]! | return .none
