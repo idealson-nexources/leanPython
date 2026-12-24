@@ -27,7 +27,7 @@ case $tag in
     ln -sf $N/ours/mods/*.so $N/lib/python3.12/site-packages/; chmod -R a+rX $N/lib
     xargs -P$J -n1 bash -c 'one our $1' _ < ${NAMES:-$here/names} | tee $N/our.log ;;
   cpy) cp $here/../../cpython/run.py $N/run.py; xargs -P$J -n1 bash -c 'one cpy $1' _ < ${NAMES:-$here/names} | tee $N/cpy.log ;;
-  diff) python3 - $N/out $here/names $here/../../cpython/known.txt <<'P'
+  diff) python3 - $N/out ${NAMES:-$here/names} $here/../../cpython/known.txt <<'P'
 import re, sys
 out, names, known = sys.argv[1:]
 rules = [[x.strip() for x in l.split(" | ", 2)] for l in open(known) if l.strip() and l[0] != "#"]
