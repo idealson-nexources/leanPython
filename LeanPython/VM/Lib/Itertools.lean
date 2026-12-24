@@ -533,8 +533,8 @@ def initItertools : BaseIO Unit := do
   reduce "zip_longest" fun v s => return .tuple #[typeOf v, .tuple ((arr s[0]!).map fun i => if i matches .none then .tuple #[] else i), s[1]!]
   setstate "zip_longest" fun st x => st.modify (·.set! 1 x)
 
-  -- tee: iterators over a shared chain of links; a link is a list, empty until read, then value and next link
-  let running ← mkCell (#[] : Array Value)
+  -- tee: iterators over a shared chain of links; a link is a list, empty until read, then value and next link;
+  -- of three elements while the source is asked for the value (`tdo->running`), when another thread may come
   let isTee (v : Value) : Bool := isCls (typeOf v) (iterT "_tee")
   -- an object of its own, for weak references
   let weakly (v : Value) : M Value := return .obj (iterT "_tee") (← mkU Dict.empty) v
@@ -548,22 +548,20 @@ def initItertools : BaseIO Unit := do
         if (← d.get)[2]! matches .none then d.modify (·.set! 2 (← dataOf s[0]! s[1]!))
         pure #[s[0]!, s[1]!, (← d.get)[2]!, .int 0]
     let .list l := s[1]! | return none
+    let link := l.ref (Array Value)
     let i := Value.int (match s[3]! with | .int i => i + 1 | _ => 0)
     match ← rdList l with
     | #[x, nx] => st.set #[s[0]!, nx, s[2]!, i]; return some x
-    | #[_] => return none
-    | _ =>
-      if (← running.get).any (·.is s[0]!) then raise "RuntimeError" "cannot re-enter the tee iterator"
-      running.modify (·.push s[0]!)
-      let r ← try next? s[0]! catch e => running.modify (·.pop); throw e
-      running.modify (·.pop)
-      match r with
+    | #[] =>
+      link.set #[.none, .none, .none]
+      match ← (try next? s[0]! catch e => link.set #[]; throw e) with
       | some x =>
         let nx ← mkList #[]
-        (l.ref (Array Value)).set #[x, nx]
+        link.set #[x, nx]
         st.set #[s[0]!, nx, s[2]!, i]
         return some x
-      | none => return none
+      | none => link.set #[]; return none
+    | _ => raise "RuntimeError" "cannot re-enter the tee iterator"
   let teeNew (src : Value) : M Value := do let l ← mkList #[]; teeOf src l (← dataOf src l) (.int 0)
   regNew (iterT "_tee") "iterable, /" fun _ a => do
     let it ← getIter a[0]!
