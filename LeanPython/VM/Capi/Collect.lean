@@ -80,6 +80,7 @@ private def leanRefs (p fl out : USize) : BaseIO Unit := do
       if n != 0 then own (← peek (n + 24))
   if fl &&& fMirror != 0 then
     own (← peek (wordAt p))
+    if (← tyOf p) == cellTyP () then own (← peek (cellSeen p))
     copy
   else
     if fl &&& fPayload != 0 then copy
@@ -193,6 +194,10 @@ private def unlinkMirror (p : USize) : BaseIO Unit := do
     let q ← peek (p + o)
     poke (p + o) 0
     if q != 0 then out := out.push q
+  if (← tyOf p) == cellTyP () then
+    let w ← peek (cellSeen p)
+    poke (cellSeen p) 0
+    dropWord w
   if fl &&& fList != 0 then
     dropNode p
     let its ← peek (p + Off.list.ob_item)

@@ -505,10 +505,12 @@ def cellOf (p : USize) : M U := do match cell? (← fromC p) with | some u => re
   match ← ((← cellOf p).ref Value).get with | .unbound => return 0 | v => toC v
 @[export PyCell_Set] def cellSet (p v : USize) : BaseIO USize := int0 do
   let u ← cellOf p
-  (u.ref Value).set (← if v == 0 then pure .unbound else fromC v)
+  let x ← if v == 0 then pure .unbound else fromC v
+  (u.ref Value).set x
   if v != 0 then incRef v
   let old ← peek (p + cellRef)
   poke (p + cellRef) v
+  cellNote p u x
   decRef? old
 
 def noFrameGen : BaseIO USize := obj do raise "NotImplementedError" "a generator cannot be made from a frame"
@@ -628,6 +630,7 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
     else if isCls c cellT then
       let x ← (u.ref Value).get
       if !(x matches .unbound) then poke (p + cellRef) (← toC x)
+      cellNote p u x
       cellsLent.modify (·.push p)
   | _ => pure ()
 def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
@@ -639,6 +642,7 @@ def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
     if isCls c codeT then freeCode p
     else if isCls c cellT then
       cellsLent.modify (·.filter (· != p))
+      dropWord (← peek (cellSeen p))
       decRef? (← peek (p + cellRef))
   | _ => pure ()
 initialize

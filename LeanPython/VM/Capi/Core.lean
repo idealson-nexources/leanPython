@@ -495,6 +495,8 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[extern c inline "({ extern char PyBytes_Type[]; (size_t)PyBytes_Type; })"] private opaque bytesTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyTuple_Type[]; (size_t)PyTuple_Type; })"] private opaque tupleTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyList_Type[]; (size_t)PyList_Type; })"] private opaque listTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyCFunction_Type[]; (size_t)PyCFunction_Type; })"] opaque cfuncTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyCell_Type[]; (size_t)PyCell_Type; })"] opaque cellTyP (u : Unit) : USize
 @[noinline] def intTy : BaseIO USize := return intTyP ()
 @[noinline] def floatTy : BaseIO USize := return floatTyP ()
 @[noinline] def strTy : BaseIO USize := return strTyP ()
@@ -587,6 +589,13 @@ def readStr (p : USize) : BaseIO String := do
 
 /-- Payloads whose blocks other files know how to fill: room needed, and what fills a block given its value. -/
 initialize moreFill : Cell (Value → Value → USize → BaseIO Unit) ← mkCell fun _ _ _ => pure ()
+/-- Has a value anything for `moreFill` and `moreFree`? One question for what most blocks do not need: a kind of value that one of those hooks looks for must
+be here. -/
+def hasMore (v pay : Value) : Bool := match v with
+  | .bi .. | .meth .. | .desc .. | .func _ => true
+  | _ => match pay with
+    | .opq _ | .mview _ | .weak _ => true
+    | _ => false
 /-- Completes the block of a class: its slots. -/
 initialize fillType : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
 
@@ -786,6 +795,8 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     | .bytes b => bytesSize + b.usize
     | .int n => Off.long.ob_digit + (max 1 (digitsOf n.natAbs).size).toUSize * 4
     | .tuple a => Off.tuple.ob_item + a.usize * 8
+    -- see `cellSeen`
+    | .opq _ => 40
     | _ => 16
   let p ← blockFor key ty (max basic size)
   poke (wordAt p) (← ownV v)
@@ -822,7 +833,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
   | .meth s f _ => if !(f matches .bi ..) then poke (p + Off.meth.im_func) (← toC f); poke (p + Off.meth.im_self) (← toC s)
   | .exc r => fillExc p r
   | _ => pure ()
-  (← moreFill.get) v pay p
+  if hasMore v pay then (← moreFill.get) v pay p
   return p
 
 /-- The fields of an exception that C code reads directly. -/
@@ -1584,14 +1595,14 @@ def frameNow : BaseIO (Option Frame) := do
     r_ = h_ == lean_unbox_usize(((lean_ref_object*)#9)->m_value); } \
   r_; })"]
 private opaque calmInPrim (t stack ctx exc none ring : USize) (stackNo ctxP handledP lookSoon : @& U) : BaseIO Bool
-/-- Has `syncOutKeep` nothing to do? The beginning of the ring of `ringDirty`; `pinned`, `curCtx`, `ctxSeen`, `syncHead`, `cellsLent`, `curExc`, `handledP`,
-`lateRefs`. An exception that is being handled is left to `handledOut`. -/
+/-- Has `syncOutKeep` nothing to do? The beginning of the ring of `ringDirty`; `pinned`, `curCtx`, `ctxSeen`, `syncHead`, `curExc`, `handledP`,
+`lateRefs`; `cellsSamePrim` is asked after it. An exception that is being handled is left to `handledOut`. -/
 @[extern c inline "({ lean_object* c_ = ((lean_ref_object*)#3)->m_value; \
   (uint8_t)(((size_t*)#1)[12] == #1 && ((lean_ref_object*)#2)->m_value == lean_box(0) && !lean_is_scalar(c_) && lean_ptr_tag(c_) == 21 \
     && (size_t)lean_ctor_get(c_, 1) + 4 == lean_unbox_usize(((lean_ref_object*)#4)->m_value) && lean_unbox_usize(((lean_ref_object*)#5)->m_value) == 0 \
-    && lean_array_size(((lean_ref_object*)#6)->m_value) == 0 && lean_is_scalar(((lean_ref_object*)#7)->m_value) \
-    && lean_unbox_usize(((lean_ref_object*)#8)->m_value) == 0 && lean_array_size(((lean_ref_object*)#9)->m_value) == 0); })"]
-private opaque calmOutPrim (ring : USize) (pinned curCtx ctxSeen syncHead cellsLent curExc handledP lateRefs : @& U) : BaseIO Bool
+    && lean_is_scalar(((lean_ref_object*)#6)->m_value) \
+    && lean_unbox_usize(((lean_ref_object*)#7)->m_value) == 0 && lean_array_size(((lean_ref_object*)#8)->m_value) == 0); })"]
+private opaque calmOutPrim (ring : USize) (pinned curCtx ctxSeen syncHead curExc handledP lateRefs : @& U) : BaseIO Bool
 initialize seenRing : USize ← ringOp ringSeen 4 0
 initialize dirtyRing : USize ← ringOp ringDirty 4 0
 @[noinline] def calmIn : BaseIO Bool := do
@@ -1611,6 +1622,20 @@ where
 @[inline] def syncIn : M Unit := .of do if ← calmIn then return .ok () else syncInAll.run
 /-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
 initialize cellsLent : Cell (Array USize) ← mkCell #[]
+/-- In the block of a cell, after its fields: the value that `ob_ref` stands for, which is kept, and at the next word the address of the cell. The
+value is another one as soon as its address is another one. -/
+def cellSeen (p : USize) : USize := p + 24
+@[extern c inline "({ size_t* p_ = (size_t*)#1; (uint8_t)((size_t)((lean_ref_object*)p_[4])->m_value == p_[3]); })"] private opaque cellSamePrim (p : USize) : BaseIO Bool
+/-- Do all these blocks, or more than 16, show what is in their cells? -/
+@[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t n_ = lean_array_size(a_); uint8_t r_ = 1; \
+  if (n_ <= 16) for (size_t i_ = 0; i_ < n_ && r_; i_++) { size_t* p_ = (size_t*)lean_unbox_usize(lean_array_cptr(a_)[i_]); r_ = (size_t)((lean_ref_object*)p_[4])->m_value == p_[3]; } r_; })"]
+private opaque cellsSamePrim (lent : @& U) : BaseIO Bool
+/-- Note what the cell `u` holds, for its block. -/
+def cellNote (p : USize) (u : U) (v : Value) : BaseIO Unit := do
+  let old ← peek (cellSeen p)
+  poke (cellSeen p) (← ownV v)
+  poke (cellSeen p + 8) u.raw
+  dropWord old
 /-- Blocks of cells show what is in the cells: when there are more than `most` of them, it can wait. -/
 @[noinline] def settleCells (most : Nat) : BaseIO Unit := do
   let cs ← cellsLent.get
@@ -1618,16 +1643,18 @@ initialize cellsLent : Cell (Array USize) ← mkCell #[]
   for p in cs do
     -- it may be gone after what was done for another one
     if !(← cellsLent.get).contains p then continue
+    if ← cellSamePrim p then continue
     let .obj _ _ (.opq u) ← getV (← peek (wordAt p)) | continue
     let v ← (u.ref Value).get
     let old ← peek (p + 16)
     let same ← if old == 0 then pure (v matches .unbound) else match ← (fromC old).toBaseIO with | .ok x => pure (x.is v) | .error _ => pure true
+    cellNote p u v
     if !same then
       poke (p + 16) (← if v matches .unbound then pure 0 else toC v)
       if old != 0 then lateRefs.modify (·.push old)
 
-@[noinline] def calmOut : BaseIO Bool :=
-  calmOutPrim dirtyRing pinned.ref curCtx.ref ctxSeen.ref syncHead.ref cellsLent.ref curExc.ref handledP.ref lateRefs.ref
+@[noinline] def calmOut : BaseIO Bool := do
+  if ← calmOutPrim dirtyRing pinned.ref curCtx.ref ctxSeen.ref syncHead.ref curExc.ref handledP.ref lateRefs.ref then cellsSamePrim cellsLent.ref else return false
 /-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
 partial def syncOutAll : BaseIO USize := do
   if ← pinned.get then (← pinSync.get)
@@ -1761,7 +1788,7 @@ def claimFrame (p : USize) : BaseIO Unit := do
       if d != 0 then discard <| callRaw (← symAddr "PyObject_Free") d
   else
     for o in ownedFields fl v do decRef? (← peek (p + o))
-    (← moreFree.get) v p
+    if hasMore v v.prim then (← moreFree.get) v p
   -- what it lent goes with it; for objects with attributes these are at this place instead
   if fl &&& fAttrs == 0 && fl &&& (fMirror ||| fPayload) != 0 then
     let x ← peek (extraAt p)
