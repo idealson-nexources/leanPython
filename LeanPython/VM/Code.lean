@@ -406,8 +406,9 @@ inductive Iter where
   | set (r : U) (i used : Nat)
   | map (f : Value) (its : Array Value)
   | filter (f it : Value)
-  | zip (its : Array Value) (strict : Bool)
-  | enum (it : Value) (n : Int)
+  /-- `last` holds the items of the tuple given last: the next one is the same object when the program did not keep it. -/
+  | zip (its : Array Value) (strict : Bool) (last : Cell (Array Value))
+  | enum (it : Value) (n : Int) (last : Cell (Array Value))
   /-- Old-style iteration through `__getitem__`. -/
   | getitem (o : Value) (i : Int)
   | call (f sentinel : Value)

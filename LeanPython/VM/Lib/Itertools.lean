@@ -47,6 +47,12 @@ def initItertools : BaseIO Unit := do
   let arr (v : Value) : Array Value := match v with | .tuple a => a | _ => #[]
   let ints (a : Array Nat) : Value := .tuple (a.map fun (n : Nat) => .int n)
   let nat (v : Value) : Nat := match v with | .int n => n.toNat | _ => 0
+  -- the next tuple, which is the last one if the program did not keep it
+  let give (last : Cell (Array Value)) (n : Nat) (item : Nat → Value) : M (Option Value) := do
+    let mut out ← again last n
+    for k in [0:n] do out := out.set! k (item k)
+    last.set out
+    return some (.tuple out)
   -- copying through pickle is deprecated
   let reduce (kind : String) (f : Value → Array Value → M Value) := regS (iterT kind) "__reduce__" "" fun v _ => do
     issue "DeprecationWarning" "Pickle, copy, and deepcopy support will be removed from itertools in Python 3.14."
@@ -118,6 +124,7 @@ def initItertools : BaseIO Unit := do
       let r := r.toNat
       let n := pool.size
       let dead := if repl then n == 0 && r > 0 else r > n
+      let last ← mkCell #[]
       mk c kind (if dead then #[.tuple pool, .int r] else #[.tuple pool, .int r, ints (if repl then Array.replicate r 0 else Array.range r), .bool true]) fun st => do
         let s ← st.get
         if s.size < 4 then return none
@@ -126,7 +133,7 @@ def initItertools : BaseIO Unit := do
         let r := nat s[1]!
         if s[3]! matches .bool true then
           st.modify (·.set! 3 (.bool false))
-          return some (.tuple ((arr s[2]!).map fun i => pool[nat i]!))
+          return ← give last r fun k => pool[nat (arr s[2]!)[k]!]!
         let mut ix := (arr s[2]!).map nat
         let mut i := r
         let mut found := false
@@ -137,7 +144,7 @@ def initItertools : BaseIO Unit := do
         let v := ix[i]! + 1
         for j in [i:r] do ix := ix.set! j (if repl then v else v + (j - i))
         st.modify (·.set! 2 (ints ix))
-        return some (.tuple (ix.map (pool[·]!)))
+        give last r fun k => pool[ix[k]!]!
     reduce kind fun v s => do
       if s.size < 4 then return .tuple #[typeOf v, .tuple #[.tuple #[], s[1]!]]
       if s[3]! matches .bool true then return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!]]
@@ -164,6 +171,7 @@ def initItertools : BaseIO Unit := do
       | v => match v.prim with
         | .int k => if k < 0 then valueError "r must be non-negative" else pure k.toNat
         | _ => typeError "Expected int as r"
+    let last ← mkCell #[]
     mk c "permutations" (if r > n then #[.tuple pool, .int r] else
         #[.tuple pool, .int r, ints (Array.range n), ints ((Array.range r).map (n - ·)), .bool true]) fun st => do
       let s ← st.get
@@ -172,7 +180,7 @@ def initItertools : BaseIO Unit := do
       let r := nat s[1]!
       if s[4]! matches .bool true then
         st.modify (·.set! 4 (.bool false))
-        return some (.tuple (pool.extract 0 r))
+        return ← give last r (pool[·]!)
       let mut ix := (arr s[2]!).map nat
       let mut cy := (arr s[3]!).map nat
       let n := pool.size
@@ -188,7 +196,7 @@ def initItertools : BaseIO Unit := do
           let (x, y) := (ix[i]!, ix[n - k]!)
           ix := (ix.set! i y).set! (n - k) x
           st.set #[s[0]!, s[1]!, ints ix, ints cy, .bool false]
-          return some (.tuple ((ix.extract 0 r).map (pool[·]!)))
+          return ← give last r fun k => pool[ix[k]!]!
       st.set #[s[0]!, s[1]!]
       return none
   reduce "permutations" fun v s => do
@@ -506,23 +514,25 @@ def initItertools : BaseIO Unit := do
   regStatic (iterT "zip_longest") "__new__" fun a kw => do
     for (k, _) in kw do if k != "fillvalue" then typeError "zip_longest() got an unexpected keyword argument"
     let its ← (a.extract 1 a.size).mapM getIter
+    let last ← mkCell #[]
     mk a[0]! "zip_longest" #[.tuple its, (kw.find "fillvalue").getD .none] fun st => do
       let s ← st.get
       let its := arr s[0]!
       let mut its' := its
-      let mut out := #[]
       let mut left := (its.filter fun i => !(i matches .none)).size
       if left == 0 then return none
+      let mut out ← again last its.size
       for i in [0:its.size] do
-        if its[i]! matches .none then out := out.push s[1]!
+        if its[i]! matches .none then out := out.set! i s[1]!
         else match ← (try next? its[i]! catch e => st.set #[.tuple #[], s[1]!]; throw e) with
-          | some x => out := out.push x
+          | some x => out := out.set! i x
           | none =>
             left := left - 1
             its' := its'.set! i .none
             st.set #[.tuple its', s[1]!]
             if left == 0 then return none
-            out := out.push s[1]!
+            out := out.set! i s[1]!
+      last.set out
       return some (.tuple out)
   reduce "zip_longest" fun v s => return .tuple #[typeOf v, .tuple ((arr s[0]!).map fun i => if i matches .none then .tuple #[] else i), s[1]!]
   setstate "zip_longest" fun st x => st.modify (·.set! 1 x)

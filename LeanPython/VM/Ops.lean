@@ -635,6 +635,12 @@ def nextElem (s : PSet) (i : Nat) : Option (Nat × Value) :=
   else none
 termination_by s.tab.size - i
 
+/-- Where an iterator puts the items of its next tuple: those of the last one, changed in place when the program did not keep it, as in
+CPython. They are taken out of the iterator meanwhile, since what gives the items may run any code. -/
+def again (last : Cell (Array Value)) (n : Nat) : BaseIO (Array Value) := do
+  let a ← last.modifyGet fun a => (a, #[])
+  return if a.size == n then a else Array.replicate n .none
+
 /-- Next item, or `none` at the end. -/
 partial def next? (it : Value) : M (Option Value) := do
   match it with
@@ -707,12 +713,12 @@ partial def next? (it : Value) : M (Option Value) := do
         let some v ← next? i | return none
         if ← (if f matches .none then truthy v else do truthy (← call f #[v])) then return some v
       return none
-    | .zip its strict =>
+    | .zip its strict last =>
       if its.isEmpty then return none
-      let mut args := #[]
+      let mut args ← again last its.size
       for h : k in [0:its.size] do
         match ← next? its[k] with
-        | some v => args := args.push v
+        | some v => args := args.set! k v
         | none =>
           if strict then
             if k > 0 then valueError s!"zip() argument {k + 1} is shorter than argument{if k == 1 then "" else "s"} {if k == 1 then "1" else s!"1-{k}"}"
@@ -720,11 +726,14 @@ partial def next? (it : Value) : M (Option Value) := do
               if (← next? its[j]!).isSome then
                 valueError s!"zip() argument {j + 1} is longer than argument{if j == 1 then "" else "s"} {if j == 1 then "1" else s!"1-{j}"}"
           return none
+      last.set args
       return some (.tuple args)
-    | .enum i n =>
+    | .enum i n last =>
       let some v ← next? i | return none
-      c.set (.enum i (n + 1))
-      return some (.tuple #[.int n, v])
+      let args := ((← again last 2).set! 0 (.int n)).set! 1 v
+      last.set args
+      c.set (.enum i (n + 1) last)
+      return some (.tuple args)
     | .getitem o i =>
       if i ≥ 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "iter index too large"
       try

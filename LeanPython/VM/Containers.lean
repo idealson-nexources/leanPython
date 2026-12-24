@@ -433,23 +433,23 @@ def initIters : BaseIO Unit := do
       else if !foreign then typeError s!"'{k}' is an invalid keyword argument for zip()"
     let mut its := #[]
     for x in a.extract 1 a.size do its := its.push (← getIter x)
-    wrapAs a[0]! zipT (← mkIter "zip" (.zip its strict))
+    wrapAs a[0]! zipT (← mkIter "zip" (.zip its strict (← mkCell #[])))
   for t in [mapT, filterT, zipT, enumT] do regS t "__reduce__" "" fun v _ => do
     let .iter _ r := v.prim | return .none
     let c ← typeOfM v
     match ← (r.ref Iter).get with
     | .map f its => return .tuple #[c, .tuple (#[f] ++ its)]
     | .filter f i => return .tuple #[c, .tuple #[f, i]]
-    | .zip its strict => return .tuple (#[c, .tuple its] ++ (if strict then #[.bool true] else #[]))
-    | .enum i n => return .tuple #[c, .tuple #[i, .int n]]
+    | .zip its strict _ => return .tuple (#[c, .tuple its] ++ (if strict then #[.bool true] else #[]))
+    | .enum i n _ => return .tuple #[c, .tuple #[i, .int n]]
     | _ => return .tuple #[c, .tuple (if isCls t mapT || isCls t filterT then #[.none, .tuple #[]] else if isCls t enumT then #[.tuple #[]] else #[])]
   regS zipT "__setstate__" "state, /" fun v a => do
     let .iter _ r := v.prim | return .none
-    if let .zip its _ ← (r.ref Iter).get then (r.ref Iter).set (.zip its (← truthy a[0]!))
+    if let .zip its _ last ← (r.ref Iter).get then (r.ref Iter).set (.zip its (← truthy a[0]!) last)
     return .none
   regNew enumT "iterable, start=0" fun cls a => do
     let it ← getIter a[0]!
-    wrapAs cls enumT (← mkIter "enumerate" (.enum it (← if a[1]! matches .unbound then pure 0 else index a[1]!)))
+    wrapAs cls enumT (← mkIter "enumerate" (.enum it (← if a[1]! matches .unbound then pure 0 else index a[1]!) (← mkCell #[])))
   for t in [enumT, reversedT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regNew reversedT "sequence, /" fun cls a => do
     let v := a[0]!

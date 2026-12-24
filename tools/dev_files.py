@@ -44,6 +44,8 @@ def main(cpython, build, out="PythonLib/src/_dev"):
     with open(os.path.join(include, "pyconfig.h")) as f:
         sysconfig.parse_config_h(f, values)
     values["LDSHARED"] = values["BLDSHARED"]
+    # `sys.activate_stack_trampoline` refuses; the header keeps the macro, on which the layout of the internal structures depends
+    values["PY_HAVE_PERF_TRAMPOLINE"] = 0
     with open(os.path.join(out, "build_vars.py"), "w") as f:
         f.write("# Made by tools/dev_files.py: the variables of CPython's Makefile and pyconfig.h.\nvalues = ")
         pprint.pprint(values, stream=f, width=200)

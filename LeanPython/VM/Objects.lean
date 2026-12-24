@@ -1175,8 +1175,8 @@ where
     | .set s i used => do let xs ← toArr (← mkIter "x" (.set s i used)); it (← mkList xs) none
     | .map f its => return .tuple #[typeOf v, .tuple (#[f] ++ its)]
     | .filter f i => return .tuple #[typeOf v, .tuple #[f, i]]
-    | .zip its strict => return .tuple (#[typeOf v, .tuple its] ++ (if strict then #[.bool true] else #[]))
-    | .enum i n => return .tuple #[typeOf v, .tuple #[i, .int n]]
+    | .zip its strict _ => return .tuple (#[typeOf v, .tuple its] ++ (if strict then #[.bool true] else #[]))
+    | .enum i n _ => return .tuple #[typeOf v, .tuple #[i, .int n]]
     | .getitem o i => it o (some i)
     | .call f s => return .tuple #[← b "iter", .tuple #[f, s]]
     | .fn .. | .agen .. | .coro _ => typeError s!"cannot pickle '{← typeName v}' object"
