@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""servers.py OUT INTERPRETER CPYTHON [NAME ...]: servers that last. Each answers REQUESTS (default 100000) requests, once run by each interpreter; the client is always run by CPython.
+"""servers.py OUT INTERPRETER CPYTHON [NAME ...]: servers that last. Each answers 100,000 requests, those of gevent 300,000 (REQUESTS: another number, for all), once run by each interpreter; the client is always run by CPython.
 
 8 clients at once, a new connection after 5 requests; 1 request in 100 makes the handler raise, 1 in 1000 is left without waiting for the answer. In 10 rounds: after each, gc.collect() in the server,
 then its memory (VmRSS), threads and open files. At the end SIGTERM, and the status of the process. Compared: each answer (status, headers without Date and Server, body), the tracebacks of our exception,
@@ -8,6 +8,7 @@ Written by servers.py itself:  servers.py serve NAME   (a server; prints its por
 import gc, json, os, re, signal, socket, subprocess, sys, threading, time, zlib
 
 PIP = "gevent aiohttp uvicorn httptools uvloop psycopg2-binary".split()
+MANY = 300000  # for gevent: with a fault that left a level of calls at each greenlet, StreamServer stopped after 120,000 requests only, pywsgi after 70,000
 NAMES = "http.server socketserver gevent-stream gevent-pywsgi aiohttp uvicorn uvicorn-uvloop psycopg2-pool".split()
 LINES = "socketserver", "gevent-stream", "psycopg2-pool"  # our own protocol: `KIND N LENGTH\n` body; the others speak HTTP
 
@@ -154,12 +155,12 @@ def run(out, which, name, total):
 
 
 def main():
-    out, ours, cpython, *names = sys.argv[1:]; out = os.path.abspath(out); os.makedirs(out, exist_ok=True); total = int(os.environ.get("REQUESTS", 100000)); worst = 0
+    out, ours, cpython, *names = sys.argv[1:]; out = os.path.abspath(out); os.makedirs(out, exist_ok=True); worst = 0
     for w, e in ("ours", ours), ("cpython", cpython):
         if not os.path.exists(f"{out}/env-{w}/ok"):
             subprocess.run([os.path.abspath(e), "-m", "venv", f"{out}/env-{w}"], check=True); subprocess.run([f"{out}/env-{w}/bin/python", "-m", "pip", "install", "-q", *PIP], check=True); open(f"{out}/env-{w}/ok", "w")
     for name in names or NAMES:
-        r = {w: run(out, w, name, total) for w in ("cpython", "ours")}; a, b = r["cpython"], r["ours"]; why = []
+        total = int(os.environ.get("REQUESTS") or (MANY if name.startswith("gevent") else 100000)); r = {w: run(out, w, name, total) for w in ("cpython", "ours")}; a, b = r["cpython"], r["ours"]; why = []
         if "states" in a and "states" in b:
             x, y = (open(f"{out}/{name}.{w}").read().split("\n") for w in ("cpython", "ours")); d = [(i, j) for i, j in zip(x, y) if i != j]
             if d: why.append(f"{len(d)} answers differ, first:\n    CPython {d[0][0][:200]}\n    ours    {d[0][1][:200]}")

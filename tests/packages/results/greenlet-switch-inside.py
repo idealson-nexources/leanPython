@@ -1,5 +1,6 @@
 # greenlet-switch-inside.py NAME: memory (KB) while a greenlet switches in and out, again and again, from inside a function of the interpreter that called Python back.
 # direct: from Python code alone; readline: from readinto(), called by BufferedReader.readline(); buffered: the same, the greenlet reads and the main one gives; sort, map: from the function that they were given.
+# Reduced further by another session (not run here): what matters is a new memoryview held while the greenlets switch, not the reader.
 # both, bothsort: the two sides switch from inside; bothsize N: with buffers of N bytes.
 import sys, gc, io, os, time, greenlet
 main = greenlet.getcurrent()
