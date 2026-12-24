@@ -4,3 +4,8 @@ ok     upgrade 11 s
 ok     setuptools 16 s
 ok     setup_py 6 s
 ok     editable 22 s
+ok     backends 29 s
+ok     requirements 12 s
+ok     wheel 13 s
+ok     dev 5 s
+ok     install 5 s
