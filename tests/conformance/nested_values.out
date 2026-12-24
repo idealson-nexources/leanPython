@@ -1,0 +1,76 @@
+frozenset repr ends
+frozenset str ends
+frozenset format ends
+frozenset eq ends
+frozenset ne ends
+frozenset member ends
+frozenset index ends
+frozenset subset ends
+frozenset union ends
+frozenset key ends
+frozenset pprint ends
+method eq ends
+method ne ends
+method hash ends
+method member ends
+method key ends
+method repr ends
+method self ends
+map next ends
+filter next ends
+zip next ends
+enumerate next ends
+chain next ends
+islice next ends
+from_iterable next ends
+cycle next ends
+compress next ends
+dropwhile next ends
+takewhile next ends
+filterfalse next ends
+starmap next ends
+accumulate next ends
+pairwise next ends
+batched next ends
+zip_longest next ends
+tee next ends
+groupby next ends
+proxy repr ends
+proxy get ends
+proxy item ends
+proxy len ends
+proxy iter ends
+proxy member ends
+proxy eq ends
+proxy id ends
+proxy pprint ends
+staticmethod abstract ends
+classmethod abstract ends
+property abstract ends
+tuple tracked ends
+tuple marshal ends
+tuple repr ends
+tuple hash ends
+tuple eq ends
+tuple copy ends
+tuple pickle ends
+1999 4003
+1999 10000
+2000 object too deeply nested to marshal
+2000 object too deeply nested to marshal
+5000 object too deeply nested to marshal
+5000 object too deeply nested to marshal
+30000 object too deeply nested to marshal
+30000 object too deeply nested to marshal
+pickle loads ends
+slice ends
+slice eq ends
+ast add ends
+compile add ends
+ast attribute ends
+compile attribute ends
+ast call ends
+compile call ends
+gen ends
+genexp ends
+coro ends
