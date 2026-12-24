@@ -47,7 +47,7 @@
 | wrapt | yes, 2.5.2, native code | yes |  |
 | greenlet | yes, 3.5.6, native code | yes | 172 run, 1 fails: the main greenlet of a finished thread is kept |
 | sqlalchemy | yes, 2.1.10, native code | yes |  |
-| pandas | yes, 3.1.2, native code | yes | 75,191 pass; 47 fail that pass with CPython: 36 for a false `ChainedAssignmentError`, 7 want two NaNs to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 a message |
+| pandas | yes, 3.1.2, native code | yes | 411 of 417 files give CPython's counts, 75,191 tests pass; 47 fail that pass with CPython: 36 for a false `ChainedAssignmentError` (a warning that ordinary programs get too: `self.df["b"] = 1`), 7 want two NaNs to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 a message |
 | pytz | yes, 2026.6, Python only | yes |  |
 | tzdata | yes, 2026.6, Python only | yes |  |
 | grpcio | yes, 1.86.1, native code | yes |  |

@@ -8,4 +8,4 @@ lxml	all 2036 pass
 cryptography	4627 pass, as with CPython
 psycopg2-binary	748 of 749 pass, as with CPython (run with `psycopg2`, the same code)
 markupsafe	all pass
-pandas	75,191 pass; 47 fail that pass with CPython: 36 for a false `ChainedAssignmentError`, 7 want two NaNs to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 a message
+pandas	411 of 417 files give CPython's counts, 75,191 tests pass; 47 fail that pass with CPython: 36 for a false `ChainedAssignmentError` (a warning that ordinary programs get too: `self.df["b"] = 1`), 7 want two NaNs to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 a message
