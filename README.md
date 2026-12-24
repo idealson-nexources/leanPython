@@ -309,7 +309,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies.
 - A greenlet that is dropped while it waits, after the end of its thread, never gives back what its local variables hold: so it is with CPython. This interpreter keeps about 0.6 KB more for each.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
-- Names of keyword arguments are plain text: a call with two names that only differ by the class of one of them raises `TypeError`, and a name that is an instance of a subclass of `str` arrives as a `str`.
+- Names of keyword arguments are plain text: a name that is an instance of a subclass of `str` arrives as a `str`. When two names of one call are only told apart by the class of one of them, the first value is lost without a word (`TypeError` in code that is traced), where CPython passes both. To be corrected first.
 - `socket` has every family of addresses of Linux but Bluetooth, which CPython has only when it is built with BlueZ's headers.
 - An object that its finalizer brought back is not finalized a second time, also when its class has no room for a mark of it, where CPython calls `__del__` again. When a cycle is garbage, its parts are emptied in an order that is not CPython's: a finalizer called meanwhile can find `None` where CPython still has the function, or the reverse.
 - `id()` of a class is no address of its type, so programs that write the slots of a built-in type through `ctypes` do not work (`forbiddenfruit`'s `curse(int, "__add__", …)`

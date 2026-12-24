@@ -405,6 +405,22 @@ here:    enumerate() missing required argument 'iterable' (pos 1)
 
 The one left of those that the tests of 24 December 2026 compared.
 
+### 3.9 Two keyword names with the same text
+
+```python
+class K(str):
+    def __hash__(self): return 12345
+def f(**k): return list(k.values())
+print(f(**{"a": 1, K("a"): 2}))
+```
+
+```text
+CPython: [1, 2]
+here:    [2]
+```
+
+A value is lost without a word; in code that is traced, the same call raises `TypeError` (`kwOf` in `Bytecode/Run.lean`; `evalKw` in `Eval.lean` does not look). **To be corrected first**: both values, or the same error everywhere. Found with the tests of `multidict`.
+
 ## 4. Limits of the design
 
 Correct one only if a program needs it.
