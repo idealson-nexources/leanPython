@@ -60,7 +60,7 @@ python3 tests/speed/compare.py old/leanPython .lake/build/bin/leanPython pickle.
 python3 tests/speed/compare.py old/leanPython .lake/build/bin/leanPython -c "d = dict.fromkeys(range(9))" "list(d)" 1000
 ```
 
-The last column is B / A: below 1, the second is faster. To see where instructions go, run `valgrind --tool=callgrind` on one program, then `callgrind_annotate`.
+The last column is B / A: below 1, the second is faster. To see where instructions go: `objects.py -f` for a statement, `valgrind --tool=callgrind` and `callgrind_annotate` for a program.
 
 ## How to read it
 
@@ -68,6 +68,22 @@ The last column is B / A: below 1, the second is faster. To see where instructio
 - Each program starts just after a full garbage collection. The collections that its own allocations cause are counted. A change elsewhere can bring one more or one less: look at the profile before you believe a difference in a single program.
 - The first run of a new binary compiles the library, and keeps it in `~/.cache/leanpython`. The scripts do one run before they count.
 - The programs of `programs.py` must not change, or the figures can no longer be compared with the former ones: 3.34 times CPython's instructions on `4af8d7a`, 2.85 on `f033321` (geometric means).
+
+## To find out what is slow, or large
+
+What `docs/next-speed.md` was written from. All write under `.lake/speed` (`SPEED_DIR`); without arguments each says how it is used. `CPYTHON` as above.
+
+| Tool | Answers |
+| --- | --- |
+| `samples.py` | Where the processor time of a long program goes, by kind of work or by function of the machine code, on any load. Needs gcc and binutils. |
+| `objects.py` | What one turn of a statement costs: instructions, and which functions make its objects. |
+| `operations.py` | Some 30 operations in the shapes of large programs, in nanoseconds, against CPython. |
+| `lxml_calls.py` | Small calls of an extension module, against CPython. Needs lxml in `.lake/speed/sites/lxml`. |
+| `sizes.py` | Bytes of one object of each kind, against CPython. |
+| `census/census.py` | What fills the memory of a running program. Needs gcc, g++ and nm. |
+| `regex_fuzz.py` | Whether random regular expressions still give CPython's results. |
+
+`tests/odoo/drive.sh` runs Odoo's server under `samples.py` or with a census at its end, and `tests/odoo/stacks.py` says which Python code takes its time.
 
 ## Files
 

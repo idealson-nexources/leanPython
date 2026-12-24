@@ -13,7 +13,7 @@ with cf.ThreadPoolExecutor(2) as ex:
         if not 3 <= len(rest) <= 4: sys.exit(__doc__)
         n = int(rest[3]) if len(rest) == 4 else 1000
         def turn(x):
-            code = lambda k: [x, "-c", f"{rest[1]}\nfor _ in range({k * n}): {rest[2]}"]
+            code = lambda k: [x, "-c", f"{rest[1]}\nfor _ in range({k * n}):\n {rest[2]}"]
             # the first run of an interpreter may compile the library, and keep it
             collected(code(0)); return (collected(code(7)) - collected(code(2))) / (5 * n)
         x, y = ex.map(turn, (a, b)); print(f"{x:.0f} {y:.0f} instructions a turn, {y / x:.3f} times")

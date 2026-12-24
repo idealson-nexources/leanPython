@@ -1,0 +1,46 @@
+# The types of what lies in the heap, written by hand from VM/Value.lean, VM/Code.lean and VM/Tree.lean, for report.py.
+# NAME: constructor field field…; constructor…   A constructor is given by its tag. Num: no block of its own (or a number of GMP). Opt, Pair, Arr, Ref: Option, pairs, arrays, cells.
+# `NAME = TYPE`: another name for a type, to count it apart. Thunk<X>: decoded at the first use; before, it holds the bytes of its module (Closure).
+# A name without a line (Str, Num, Pos, Ext, Any…) has nothing below it that counts. When Lean's structures change, the report says so under "mismatches": correct the line.
+Value: 0; 1; 2; 3; 4 Num; 5; 6; 7 Str; 8 SArr; 9; 10; 11 Arr<Value>; 12 Ref<ListArr>; 13 Ref<DictPlain>; 14 Ref<PSet>; 15 Ref<PSet>; 16 Ref<SArr>; 17 Ref<MView>; 18 Value Value Value; 19 Num Num Num; 20 Ref<ClassData>; 21 Value Ref<DictInst> Value; 22 Ref<FuncData>; 23 Str Num Ref<NFn>; 24 Value Value Opt<Ext>; 25 Ref<Value>; 26 Str Ref<Iter>; 27 Num Ref<GenState>; 28 Ref<DictMod>; 29 Ref<PropData>; 30 Ref<Value>; 31 Ref<Value>; 32 Ref<ExcData>; 33 Ref<WeakData>; 34 Ref<DescData>; 35 Ref<Opq>; 36 Ext Value; 37 Value; 38 Num Ref<DictPlain>; 39 Value Value
+DictPlain: 0 Arr<EntryP> IdxArr Num Arr<Value> Opt<Any> Opt<Ext>
+DictInst: 0 Arr<EntryI> IdxArr Num Slots Opt<Any> Opt<Ext>
+DictMod: 0 Arr<EntryP> IdxArr Num Arr<Value> Opt<Any> Opt<Ext>
+DictCls: 0 Arr<EntryC> IdxArr Num Arr<Value> Opt<Any> Opt<Ext>
+DictFn: 0 Arr<EntryP> IdxArr Num Arr<Value> Opt<Any> Opt<Ext>
+EntryP: 0 Value Value
+EntryI: 0 KeyVal Value
+EntryC: 0 Value Value
+KeyVal: 7 KStr; 21 Value Ref<DictInst> Value; 11 Arr<Value>; 4 Num; 0
+PSet: 0 Arr<SEntry> Num Num Opt<Ext> Num
+SEntry: 0 Value
+ClassData: 0 Str Str Arr<Value> Arr<Value> Ref<DictCls> Value Str Num Value Num Arr<Num> Num Opt<Ext> Opt<Any>
+FuncData: 0 Code Arr<Value> Value Arr<Value> Ref<DictMod> Ref<DictFn> Str Str Value Value Value Value Opt<Ref<DictPlain>> Ref<DictMod> Opt<Ext> Num
+Code: 0 CodeInfo Body Value
+CodeInfo: 0 Str Str Str Num Arr<Str> Num Num Num Arr<Str> Arr<Value> Arr<Str> Arr<Num> Arr<Pair<Num,Num>> Opt<Str> Num Num Opt<Origin> Num Num Opt<Raw>
+Origin: 0 SrcStr Num Num Opt<Any>
+Raw: 0 SArr SArr SArr Arr<Value> Arr<Str> Num Arr<Pair<Str,Num>>
+Nm: 0 Str
+E: 0 Value; 1 Num Str Pos; 2 Num; 3 Nm Pos; 4 Nm Opt<Num> Pos; 5 Arr<E>; 6 Arr<E>; 7 Pos Arr<E>; 8 Pos Arr<Pair<Opt<E>,E>>; 9 Pos E E; 10 Pos E; 11 E E; 12 E E; 13 Pos E Arr<Pair<Num,E>>; 14 Pos E Arr<E>; 15 Pos E Arr<E> Arr<Pair<Opt<Str>,E>>; 16 Pos Pos E Nm Arr<E>; 17 Pos E Nm; 18 Pos E E; 19 E E E; 20 E E E; 21 Pos E; 22 Pos Num Arr<Num> Arr<G> E E; 23 Arr<E>; 24 Pos E Opt<Num> Opt<E>; 25 T E; 26 Pos Pos E; 27 Pos Opt<Num> Opt<Num>; 28 Code Arr<E> Arr<Opt<E>> Opt<E>; 29 Code Pos Arr<E> Arr<Pair<Opt<Str>,E>>; 30 Arr<Pair<Str,E>>; 31 Pos Arr<E>
+G: 0 Pos T E Arr<E>
+T: 0 Num; 1 Nm; 2 Nm; 3 Pos E Nm; 4 Pos E E; 5 Pos Arr<T> Opt<Num>; 6; 7 Pos T
+P: 0 E; 1 E Arr<P> Arr<Str> Arr<P>; 2; 3 T Opt<P>; 4 Arr<P>; 5 Arr<P>; 6 Opt<T>; 7 Arr<E> Arr<P> Opt<T>
+S: 0 E; 1 Arr<T> E; 2 T E; 3 E; 4 E Block Block; 5 E Block Block; 6 Pos T E Block Block; 7 Pos E Opt<T> Block; 8 Block Arr<H> Block Block; 9 Opt<E> Opt<E>; 10 E Opt<E>; 11 Arr<T>; 12 Str T; 13 Str Num Arr<Pair<Str,T>>; 14 Str Num; 15 E Arr<C>; 16; 17; 18; 19; 20 T E; 21 T E; 22 Ref<Opq>
+H: 0 Pos Opt<E> Opt<T> Block
+C: 0 Pos P Opt<E> Block
+Block: 0 Arr<S> Arr<Pos>
+Frame: 0 Ref<Arr<Value>> Ref<DictMod> Opt<Ref<DictPlain>> Code Opt<Frame> Num Value Ref<DictMod> Value
+GenState: 0 Frame Any Str Str Opt<T> Opt<Value> Value Value Num Opt<Ext> Opt<Ext> Value Value
+NFn: 0 Clo Value Value Opt<Ext> Value Value
+DescData: 0 Str Value Clo Opt<Clo> Value
+PropData: 0 Value Value Value Value Value
+ExcData: 0 Arr<Value> Value Value Value DictPlain
+WeakData: 0 Num Value Value Value Value Opt<Any> Num
+R: 0 ModBytes Ref<Num> TextsOfModule NamesOfModule ValuesOfModule CodesOfModule
+TextsOfModule = Arr<Str>
+NamesOfModule = Arr<Nm>
+ValuesOfModule = Arr<Value>
+CodesOfModule = Arr<Code>
+ListArr = Arr<Value>
+Slots = Arr<Value>
+Body = Thunk<Block>

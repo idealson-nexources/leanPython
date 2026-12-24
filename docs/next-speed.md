@@ -1,0 +1,176 @@
+# Speed and memory: what remains (24 December 2026)
+
+For whoever takes up this work: what each subject costs today, the idea, the files, the risk, what was tried. How the parts hold together and what must not be broken: `speed.md`. How to measure: the end of this page.
+
+**Where things stand.** Geometric mean over the 64 programs: 2.85 times CPython's instructions on `f033321`; what landed since takes 0.843 of the instructions, so about 2.4 (computed; the final measure is in `README.md`). In processor time it was about 3.2 then. Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
+
+"CPython" is 3.12.13 with PGO and LTO. Figures were taken on a loaded machine (4 processors, load 5 to 20): ratios of time move by 20 % and more, shares and instructions do not. Gains are guesses made from profiles unless the text says "measured".
+
+## In order
+
+| | Subject | Expected gain | Work | Risk |
+| --- | --- | --- | --- | --- |
+| 1 | Memory: a body keeps only its own codes | −64 MB of 750 on Odoo's server | small | low |
+| 2 | Cython methods called without a bound method | not estimated; serves lxml and all Cython extensions | small | low |
+| 3 | Records: `C(…)` with `__slots__`, `__new__`, `__init__` | 3 to 5 % of Odoo | medium | low |
+| 4 | Table of the MRO keeps the value | 4 to 5 % of Odoo | medium | medium |
+| 5 | Frames used again | 13 % on programs made of calls, −0.10 on the mean | large | high |
+| 6 | Names and short texts shared; source text not kept | −40 and −38 MB | medium | low |
+| 7 | `re.compile`: nodes at the first search | the 12 % lost, then more | small | low |
+| 8 | Small iterators, `struct`, sets in one step of C | 1.5 to 3 times on each | small, one by one | low |
+| 9 | Generators | at most their share of Odoo, 4 to 5 % | medium | medium |
+| 10 | Numbers: `fractions`, subclasses of `int` and `float` | `math` test_sumprod_stress is 8 to 12 times CPython | medium | low |
+| 11 | Collections in a program that starts | at most their share of first pages, 7 to 11 % | not studied | |
+| 12 | Instances with keys shared by the class | −30 to −35 MB, faster attributes | large | high |
+
+## 1. The server of Odoo
+Processor seconds of the Python process (`tests/odoo/drive.sh`, 34 applications; PostgreSQL not counted). The first two columns were taken side by side before the last lot, the third is the last lot, an hour later, on a busier machine: compare shares, not seconds.
+
+| | CPython | before | now |
+| --- | --- | --- | --- |
+| 153 windows opened (`get_views`) | 9.6 | 69.7 | 54.7 |
+| the JavaScript bundle | 5.8 | 37.4 | 10.4 |
+| 12 pages of the site, first time | 5.5 | 26.8 | 29.4 |
+| the same, three times | 5.7 | 36.9 | 39.8 |
+| memory at the end, MB (2^20) | 306 | 797 | 737 |
+
+Where the time goes now, in % (`samples.py kinds`):
+
+| | windows | JavaScript | pages, first | pages, again |
+| --- | --- | --- | --- | --- |
+| C API, extension modules (lxml, psycopg2) | 17 | 18 | 25 | 9 |
+| calls of functions | 15 | 11 | 10 | 16 |
+| evaluation itself | 14 | 6 | 11 | 16 |
+| attributes: search along the MRO | 10 | 3 | 7 | 11 |
+| attributes: descriptors, properties, slots | 9 | 3 | 7 | 10 |
+| dicts, sets, comparisons | 7 | 5 | 7 | 9 |
+| instances | 7 | 2 | 5 | 8 |
+| objects made, freed, counted (not under the others) | 5 | 2 | 4 | 6 |
+| generators | 4 | 4 | 4 | 5 |
+| regular expressions | 1 | 40 | 2 | 1 |
+| garbage collector | 0 | 0 | 7 | 0 |
+
+The profile is flat: no single cause is left, nearly every part of Odoo is 5 to 9 times slower than with CPython (`stacks.py … parts`: `Field.__get__` 6 times, `ormcache.lookup` 9, `_postprocess_view` 11, which is lxml). Subjects 2, 3, 4, 5, 9 are its largest parts. Good first targets seen by function: `SQL.__new__` and `LiteralSQL.__init__` (`odoo/tools/sql.py`, 6 % of the windows, 6 to 10 times), `BaseModel.__init__`.
+
+Single operations in Odoo's shapes (`operations.py`, nanoseconds, CPython and us): `not record` 106 and 1,827 (`__bool__` that calls `bool(self._ids)`), `property(attrgetter)` 116 and 1,656, `weak_key_dict[k]` 287 and 6,385, `Mapping.get` 122 and 1,182, `Markup('abc')` 499 and 4,003, `sys._getframe` followed 40 levels 4,141 and 53,327. Each is short enough to be looked at alone with `objects.py`.
+
+## 2. Small calls of C extensions
+Today, in µs for one node (`lxml_calls.py`), CPython and us: `iter` 0.03 and 0.9, `children` 0.26 and 9.2, `get` 0.16 and 3.0, `getparent` 0.04 and 2.8, `tag` 0.03 and 0.25, `text` 0.09 and 0.6, `set` 0.7 and 5.5, `xpath` 29 and 157, make and move 2.7 and 26.5. psycopg2: `description` 0.22 and 1.6, `execute` 21 and 43. In instructions: `iter` 4,526 a node (1 passage from Python to C, 15 objects made), `getparent` 15,065 (3 passages, 50 objects), `get` 19,196 (3 passages, 58 objects). No function dominates: the number of objects has to go down.
+- **First idea, seen but not tried**: for `n.getparent()` we ask `tp_descr_get` of Cython's function, which makes a method with `PyMethod_New`: a view for C, a wrapper, and their end, at each call. Its type has `Py_TPFLAGS_METHOD_DESCRIPTOR` (bit 17), which nothing in `VM/Capi` reads: CPython then calls the function itself, with `self` as first argument. This would serve all Cython extensions. Keep the order of `_PyObject_GetMethod`: the dict of the instance goes before this descriptor.
+- Then: `PyObject_GetAttr` with a name that is an object already; `PyObject_HasAttr`, `_PyObject_LookupAttr` through `classHas`/`cMethod`; `PyLong_FromUnicodeObject` through `decimalPrim`; for `iter`, the closures of `methodOf` (`Capi/Descr.lean`).
+- An empty call to C: 0.59 µs against 0.05, measured before several lots, to be taken again (`callC`, `calmIn`, `calmOut` in `Capi/Core.lean`).
+- Instances of a class based on a class in C: 24 µs against 1.5 (a subclass of `greenlet`: 12.7 against 0.33). Not profiled.
+- **Do not undo**: `callDef` holds a second reference on each argument (else `PyTuple_SetItem` and `PySet_Add` change the original); each way from C to C asks `stackLow` (else nested tuples made by C overflow the stack of a thread); the kept answer of `PyDict_GetItem` is not valid when comparing a key runs Python code. Three shortcuts were wrong there. Read `Capi/README.md` first.
+
+## 3 to 5. Records, attributes, calls
+Instructions of one turn (`compare.py CPYTHON BIN -c …`):
+
+| | CPython | here | times |
+| --- | --- | --- | --- |
+| `f(1)` | 839 | 2,075 | 2.5 |
+| `o.m()` | 777 | 2,146 | 2.8 |
+| `o.a`, 10 times | 1,930 | 6,380 | 3.3 |
+| `A(1, 2, 3)`, three attributes set in `__init__` | 2,201 | 6,873 | 3.1 |
+| the same with `__slots__` | 2,019 | 7,039 | 3.5 |
+| a generator used up, 10 values | 6,566 | 34,550 | 5.3 |
+
+- **Instances** (`instantiate`, `Eval.lean`): `C(a, b)` for a class with `__slots__` takes 1.3 µs against 0.2 to 0.35, with `__new__` and `__init__` 3.5 against 0.5. No fast way exists for a Python `__new__` that ends in `object.__new__(cls)`, nor for `super().__new__`. Look at the objects made with `objects.py`.
+- **Search along the MRO** (`attrOp`, table in `Value.lean`): 8.8 % of all samples are in this one function. The table holds the cell of the dict and the place of the name, not the value: 8 reads in a row, most of them outside the caches. Keep the value, and void everything as well when a value changes or leaves a class (today: only when names come or go, `clsGrew`). A value kept by mistake is a fault of memory: test with `tests/freed.py` and `LEANPYTHON_GCCHECK=1`. The table itself brought 680 → 99 ns on a class 40 deep, but only 4 to 6 % in Odoo: do not expect more from this step than the estimate.
+- **Frames** (`callFuncB`, `callFuncS`, `runBody`, `genGo` in `Eval.lean`): a call makes 5 objects, of which `Frame`, its `Cell` and its `Array` could serve the next call when nobody else holds them. Touches tracing, generators, finalizers and the order in which variables are released (`lightEnd`). Nothing begun. Agree with whoever works on the language.
+- `f(1, 2, d=3)` with `*c, **k`: 789 ns against 117.
+
+## 6 and 12. Memory
+Odoo's server after the pages above, 836 MB (10^6) before the last lot; 748 MB after a restart, when code comes from the cache. Of its 516 MB of living blocks (second census):
+
+| | MB | |
+| --- | --- | --- |
+| compiled code | 275 | CPython: about 60 |
+| instances | 51 | a field of Odoo: 1.3 KB with 14 attributes |
+| dicts, with those of modules | 46 | |
+| texts outside code | 42 | |
+| functions, classes, tuples, lists, others | 58 | |
+| not identified | 43 | 21 are two copies of a bundle of JavaScript |
+
+Beside them: 75 MB of room in the pages of mimalloc (it follows the living blocks), 97 MB in the heaps of malloc, about 60 of files. Of those 97: 34 free between blocks, 23 for views that C has of 184,000 objects, of which 171,000 sleep, 17 for the two tables of these views, 9 for the collector's table.
+
+Compiled code: 64 lists of codes, one for each decoded body, of which 45 never filled; 40 bytes of modules not decoded to the end; 38 source texts; 26 trees; 45 names and short texts, of which 35 are there already; 12 nodes of names (481,000, of which 134,000 differ).
+
+1. **Each body keeps only the codes that it refers to**, not the list of its whole module (`Tree.decode`, `codeAt`): −64 MB on a server that was restarted, −42 when everything has just been compiled. No change of speed. First thing to do.
+2. **Names and short texts shared by all code** when it is decoded: −40 MB. Two equal names then have the same address, so comparisons are faster; decoding a little slower.
+3. **Source text not kept**: read again from the file when a traceback or `inspect` asks, and checked by its hash: −38 MB. A file that has changed since: CPython reads it all the same.
+4. **Instances with keys that belong to the class**, an array of values instead of a dict: −30 to −35 MB and faster to make and read. Large: attributes, `__dict__`, collector, C API.
+5. **Dicts with keys and values in one array**, no object for each entry: −20 MB, and −13 for the nodes of keys (nearly free after 2).
+6. **Views of sleeping objects given back sooner**: `sweepSleepers` waits for one eighth of the number of cells (`sleepLimit`, `Capi/Core.lean`), and the table never shrinks: at most −20 MB and −8 to −13. Each sweep goes through the whole heap: measure the time of a program that calls C a lot.
+
+Bytes for one object, CPython and us (`sizes.py`): instance with 5 attributes 112 and 419, dict of 5 193 and 325, of 20 474 and 1,363, slots 5 80 and 184, weak reference 80 and 407, empty class 2,346 and 1,154; tuples, lists, numbers, short texts: the same or less. Compiled code: 80 bytes a line, 365 before functions are called, 914 when all have been. The weak reference is the only small object that is much larger: worth a look for programs that make many.
+
+Done: positions of 4 bytes in dicts (−12 MB). **Tried and rejected**: a table of twice the entries instead of three times gains nothing, as tables grow by doubling, and a dict one key short of the limit would get a new table for each key that comes and goes.
+
+## 7. Regular expressions
+Matching is done (`Lib/SreMatch.lean`): 0.03 to 0.08 of the former instructions. `re.compile` lost 12 %, the only loss over 2 % in the 64 programs: `build` makes the nodes and their tables of 256 bytes at once. Make them at the first search (`prog : Thunk Prog` in `Pat`), but leave the walk of `targets` in `compile`: it raises "invalid SRE code".
+Then the whole of compiling: 870 µs against 159 for a usual pattern. It is Python code (`re/_parser.py`, `_compiler.py`) made of small methods, attributes and lists: it follows subjects 3 to 5.
+Whoever changes the matcher runs `tests/speed/regex_fuzz.py` with several seeds, beside `test_re`: it found a fault that no test showed (a message on stderr, right results).
+
+## 8 and 9. Iterators, struct, sets, generators
+- In one step of C today (`iterStep`, `Code.lean`): lists, tuples, texts, `range`, dicts, sets, `enumerate`, `zip`, `chain`. Not yet: `filter`, `map` of a built-in function, `combinations`, `groupby`, `pairwise` (`Lib/Itertools.lean`). These steps answer for exact built-in types only, and leave all else to the general code before anything is changed.
+- `@[export]` functions cannot have borrowed parameters: export a copy that owns them, and count a reference in the C text before the call.
+- A generator: `genGo`, `genRun`, `genLight` in `Eval.lean`; up to 12 objects a value on 23 December. Done: the end of generators that are used up (`lightEnd`).
+- `struct` (`Lib/Struct.lean`): numbers are read and written in place now (0.62 of the instructions). Look at what is left with `objects.py -f` before writing anything.
+
+## 10. Numbers
+`test_math` test_sumprod_stress: 486 s against 58, later more than 400 s without an end on a loaded machine. It is made of `Fraction`, `Decimal`, and subclasses of `int` and `float`. Not profiled. `fractions` is Python code: calls and instances again; subclasses of `int` and `float` go through the general operators (`Ops.lean`), where exact types have their own way.
+
+## 11. Programs that start, and others not studied enough
+- First collection of a program that has loaded `asyncio`, `unittest`, `json`: 111 ms against 25, the next ones 1.6 against 10. 7 % of Odoo's first pages, 11 % of the very first. `pace` in `Obj.lean` says when, `Gc.lean` how.
+- A second interpreter: 0.5 s against 0.15. Each imports everything again.
+- Installation: `venv` 4.1 s against 3.0, `pip install --no-binary` 20 against 6. No single cause: imports, collections during imports, calls.
+- A thread started and joined: 5 ms against 0.09, an old measure.
+- Slow tests of CPython's suite, beside ours: `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
+- To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`); `json.loads` on small texts (12,144 instructions against 4,834 in one trial, probably a first compilation).
+
+## How to measure
+All from the root of a clone, after `lake build`. `BIN=.lake/build/bin/leanPython`; `CPYTHON` names a CPython 3.12 built with PGO (`python3.12` if it is not set). `tests/speed/README.md` says what each needs.
+
+Before and after a change: keep the former binary, then
+
+```bash
+python3 tests/speed/compare.py old/leanPython .lake/build/bin/leanPython
+```
+
+which gives the 64 programs in instructions (a quarter of an hour, any load); one statement:
+
+```bash
+python3 tests/speed/compare.py old/leanPython .lake/build/bin/leanPython -c "class A: pass" "A()"
+```
+
+Where the objects and the instructions of one statement go:
+
+```bash
+python3 tests/speed/objects.py -f .lake/build/bin/leanPython 'def f(a): return a||f(i)'
+```
+
+Where the time of a whole program goes, by kind of work, then by function:
+
+```bash
+python3 tests/speed/samples.py run mine .lake/build/bin/leanPython program.py
+python3 tests/speed/samples.py kinds mine
+```
+
+What fills the memory of a program: `tests/speed/census` (its first lines say how); bytes of one object: `tests/speed/sizes.py`.
+
+Odoo, once `tests/odoo/README.md` has been followed as far as `apps.sh` (environments `cpy` and `lp`):
+
+```bash
+SAMPLES=1 tests/odoo/drive.sh lp lp
+python3 tests/speed/samples.py kinds lp 1 2 3 4
+```
+
+```bash
+STACKS=20 tests/odoo/drive.sh lp-py lp
+STACKS=20 tests/odoo/drive.sh cpy-py cpy
+python3 tests/odoo/stacks.py lp-py cpy-py 1 parts
+```
+
+`CENSUS=1` takes the census at the end. Run one server at a time, and both interpreters in the same hour. An upgrade of the system's C library changes counts of instructions: do both halves of a comparison again.
+
+Before a change lands: the 64 programs, `./test_conformance.sh`, the same with `LEANPYTHON_GCCHECK=1`, `lake test`, the files of CPython's suite that touch the change (`./test_cpython.sh`), all with `LEAN_ABORT_ON_PANIC=1`: a place outside an array is otherwise only told on stderr, and the program goes on.

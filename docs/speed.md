@@ -7,7 +7,7 @@ Figures by kind of program are in README, "Performance"; they are replaced by th
 - **Reference**: CPython 3.12.13 built with PGO, LTO and BOLT. A plain build of CPython flatters us.
 - **64 programs** of the standard library and small loops, geometric mean of the ratios. Each runs in a child made by `fork`, after one run of the same program and a `gc.collect()`; the instructions of a child that does nothing are taken away. History: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, 2.85 on `f033321`.
 - **For one operation**: run it 2 and 7 times in two processes and divide the difference by the items: start and imports cancel out.
-- The tools are in `tests/speed` (its README says how to run them; small runners of ours for iterators and regular expressions are not there): `speed.py` (all steps of the final measure, resumable; waits for a load under 0.7; writes README's section between the marks `<!-- speed.py … -->`), `programs.py` (the 64 programs), `count.py` (their instructions), `compare.py` (two builds).
+- The tools are in `tests/speed` (its README says how to run them): `speed.py` (all steps of the final measure, resumable; waits for a load under 0.7; writes README's section between the marks `<!-- speed.py … -->`), `programs.py` (the 64 programs), `count.py` (their instructions), `compare.py` (two builds), and tools that find what is slow or large.
 
 Traps, each met at least once:
 - The first run of a new binary compiles the library into `~/.cache/leanpython`: it once gave 72,592 instructions an item instead of 2,288. Throw the first run away, or fill the cache first.
@@ -34,17 +34,8 @@ Traps, each met at least once:
 - `VM/Code.lean`, `iterStep`; `VM/Lib/Pickle.lean`, `usual` and `plain`; `VM/Lib/Struct.lean`: they answer for the exact built-in types only and leave all else to the general code before anything is changed.
 - `VM/Eval.lean`, `lightEnd`: takes the frame, does not borrow it. The variables of a generator that ends are released from the first to the last only if nothing else holds the frame (`tests/conformance/finalizer_order`).
 
-## What remains, in order (aims are guesses made from profiles, not promises)
-1. Reuse of the frame of a call or generator: about −0.10 on the mean. Nothing begun; touches finalizers and the end of calls (`Eval.lean`).
-2. Memory of a large program. Odoo's server with 34 applications took 836 MB before this lot, 324 with CPython; 283 of them are compiled code, against 60. Estimated gains, nothing begun but the 4-byte positions of dicts (−12 MB, landed):
-   - compiled code: each body keeps only the codes that it refers to, not the list of the whole module (`Tree.decode`, `codeAt`): −42 MB, small and safe, to be done first; names and short texts shared by all code when they are decoded: −40 MB, and faster; the source text read again from the file, checked by its hash, instead of kept: −38 MB;
-   - instances whose keys belong to the class, with an array of values instead of a dict: −30 to −35 MB, large work, risk for `__dict__`, the collector and the C API;
-   - dicts with keys and values in one array, without an object for each entry: −20 MB, and −13 MB for shared keys.
-3. `re.compile`: 1.12 times its instructions since the nodes. They can be made at the first search; what raises "invalid SRE code" must stay in `compile`.
-4. `struct` (2.7 to 4.2 times CPython's instructions), `combinations`, `groupby`, `filter`, `pairwise`, `zip` (4.5): not in one step yet.
-5. Not studied enough for a figure: installation, instances of classes based on C, first collection, second interpreter, generators, `math.comb`, a thread started and joined (5 ms against 0.09, an old measure, to be taken again), `strftime` (1.18 times its instructions since `f9a3f1c`).
-6. To check on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`); `json.loads` on small texts (12,144 against 4,834 in one trial, probably a first compilation).
-7. **The test of the stack** (`stackLowOp`, `VM/Obj.lean`), about 30 instructions for each call, and since the lot on nested values for each item of `map`, `filter`, `zip`, `enumerate` and the like (`askRoom`). Its first part, which finds the limits of the thread, runs once in each thread, but it makes the whole function save registers and reserve room every time: put it in a function of its own. All calls would gain. The lot cost 0.27% on average (64 programs of `tests/speed`, instructions, against `802f330`); above 1%: lines 2.2%, product 2.1%, groupby 2.0%, enum and ast.parse 1.7%, fstring 1.4%, chain and matmul 1.2%.
+## What remains
+`next-speed.md`: each subject with its cost today, the idea, the files, the risk, what was tried, and how to measure.
 
 ## What landed after `acc1534`
 Instructions of the 64 programs, against `f3d8c52`: geometric mean 0.8430.
@@ -58,7 +49,7 @@ Instructions of the 64 programs, against `f3d8c52`: geometric mean 0.8430.
 | `decimal`, GMP's memory from mimalloc | 0.73 |
 | Attributes, `super`, abstract classes, instances | 0.91 `class`, 0.95 `enum`, 0.93 `inspect`; more in programs with deep classes (Odoo) |
 
-Losses: `re.compile` 1.12 (item 3 above), the others 1.02 at most.
+Losses: `re.compile` 1.12 (`next-speed.md`), the others 1.02 at most.
 
 Checked on 24 December, on the last builds before it landed: 77 files of CPython, then 31 of them again (3,283 tests), all failures in `tests/cpython/known.txt` or beyond their time on a loaded machine (replayed alone; `math` test_sumprod_stress and `json` with 100,000 nested lists stay beyond 400 s, as before); the conformance programs and 22 files of CPython on a build that aborts when a counted reference is used after its end (`tests/freed.py`; the few changes made after that build count no references in C).
 
