@@ -37,6 +37,16 @@ partial def chainNext (st : Cell (Array Value)) : M (Option Value) := do
     st.modify fun s => if s.isEmpty then s else s.set! 0 .unbound
     chainNext st
 
+/-- The item `n` of a product, made from the one before: only the digits up to the first that is not 0 are new. `i` digits are left. -/
+partial def prodNext (pools : @& Array Value) (last : Array Value) (n i : Nat) : Option (Array Value) :=
+  if i == 0 then none else
+  match pools[i - 1]! with
+  | .tuple pool =>
+    let d := n % pool.size
+    let last := last.set! (i - 1) pool[d]!
+    if d != 0 then some last else prodNext pools last (n / pool.size) (i - 1)
+  | _ => none
+
 def initItertools : BaseIO Unit := do
   let mk (cls : Value) (kind : String) (state : Array Value) (step : Cell (Array Value) → M (Option Value)) : M Value := do
     let st ← mkCell state
@@ -232,38 +242,23 @@ def initItertools : BaseIO Unit := do
       n := n / m
     return (ds, n)
   let prod (c : Value) (pools : Array Value) : M Value :=
-    mk c "product" (if pools.any fun p => (arr p).isEmpty then #[.tuple pools] else #[.tuple pools, .int 0, .bool true]) fun st => do
-      let s ← st.get
-      if s.size < 3 then return none
-      let pools := arr s[0]!
+    mk c "product" (if pools.any fun p => (arr p).isEmpty then #[.tuple pools] else #[.tuple pools, .int 0, .bool true]) fun st => st.modifyGet fun s =>
+      if s.size < 3 then (none, s) else
       let first := s[2]! matches .bool true
       let n := if first then 0 else nat s[1]! + 1
       match s[3]? with
       | some last =>
-        -- the state is taken out, to change it in place; only the digits up to the first that is not 0 are new
-        st.set #[]
         let s := s.set! 3 .none
-        let mut last := arr last
-        let mut n' := n
-        let mut i := pools.size
-        while i > 0 do
-          i := i - 1
-          let pool := arr pools[i]!
-          let d := n' % pool.size
-          last := last.set! i pool[d]!
-          if d != 0 then
-            let v := Value.tuple last
-            st.set ((s.set! 1 (.int n)).set! 3 v)
-            return some v
-          n' := n' / pool.size
-        st.set #[s[0]!]
-        return none
+        let pools := arr s[0]!
+        match prodNext pools (arr last) n pools.size with
+        | some a => let v := Value.tuple a; (some v, (s.set! 1 (.int n)).set! 3 v)
+        | none => (none, #[s[0]!])
       | none =>
+        let pools := arr s[0]!
         let (ds, over) := digits pools n
-        if over != 0 then st.set #[s[0]!]; return none
+        if over != 0 then (none, #[s[0]!]) else
         let v := Value.tuple ((pools.zip ds).map fun (p, d) => (arr p)[d]!)
-        st.set #[s[0]!, .int n, .bool false, v]
-        return some v
+        (some v, #[s[0]!, .int n, .bool false, v])
   regStatic (iterT "product") "__new__" fun a kw => do
     if kw.size > 1 then typeError s!"product() takes at most 1 keyword argument ({kw.size} given)"
     for (k, _) in kw do if k != "repeat" then typeError s!"'{k}' is an invalid keyword argument for product()"
