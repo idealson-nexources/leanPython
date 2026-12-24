@@ -22,6 +22,7 @@ For whoever takes up this work: what each subject costs today, the idea, the fil
 | 10 | Numbers: `fractions`, subclasses of `int` and `float` | `math` test_sumprod_stress is 8 to 12 times CPython | medium | low |
 | 11 | Collections in a program that starts | at most their share of first pages, 7 to 11 % | not studied | |
 | 12 | Instances with keys shared by the class | −30 to −35 MB, faster attributes | large | high |
+| 13 | The test of the stack: its first part in a function of its own | about 30 instructions for each call | small | low |
 
 ## 1. The server of Odoo
 Processor seconds of the Python process (`tests/odoo/drive.sh`, 34 applications; PostgreSQL not counted). The first two columns were taken side by side before the last lot, the third is the last lot, an hour later, on a busier machine: compare shares, not seconds.
@@ -81,6 +82,8 @@ Instructions of one turn (`compare.py CPYTHON BIN -c …`):
 - **Search along the MRO** (`attrOp`, table in `Value.lean`): 8.8 % of all samples are in this one function. The table holds the cell of the dict and the place of the name, not the value: 8 reads in a row, most of them outside the caches. Keep the value, and void everything as well when a value changes or leaves a class (today: only when names come or go, `clsGrew`). A value kept by mistake is a fault of memory: test with `tests/freed.py` and `LEANPYTHON_GCCHECK=1`. The table itself brought 680 → 99 ns on a class 40 deep, but only 4 to 6 % in Odoo: do not expect more from this step than the estimate.
 - **Frames** (`callFuncB`, `callFuncS`, `runBody`, `genGo` in `Eval.lean`): a call makes 5 objects, of which `Frame`, its `Cell` and its `Array` could serve the next call when nobody else holds them. Touches tracing, generators, finalizers and the order in which variables are released (`lightEnd`). Nothing begun. Agree with whoever works on the language.
 - `f(1, 2, d=3)` with `*c, **k`: 789 ns against 117.
+
+**13.** **The test of the stack** (`stackLowOp`, `VM/Obj.lean`), about 30 instructions for each call, and since the lot on nested values for each item of `map`, `filter`, `zip`, `enumerate` and the like (`askRoom`). Its first part, which finds the limits of the thread, runs once in each thread, but it makes the whole function save registers and reserve room every time: put it in a function of its own. All calls would gain. The lot cost 0.27% on average (64 programs of `tests/speed`, instructions, against `802f330`); above 1%: lines 2.2%, product 2.1%, groupby 2.0%, enum and ast.parse 1.7%, fstring 1.4%, chain and matmul 1.2%.
 
 ## 6 and 12. Memory
 Odoo's server after the pages above, 836 MB (10^6) before the last lot; 748 MB after a restart, when code comes from the cache. Of its 516 MB of living blocks (second census):

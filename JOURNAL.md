@@ -47,6 +47,17 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - Handover: `HANDOFF.md`, `PASSATION.md`, `docs/`, the tools of the final check and of the table of packages, the reasons of the expected failures.
 - The three branches of work in progress (`stay`, `wt/vitesse-gen`, `watchers`) are pushed as they are, at the owner's word, so that nothing is lost. They are not merged.
 
+## 24 December, after the first freeze: Odoo, and a second freeze
+
+- **The first measure**, on `acc1534`: 669 parts of 669, 99.39 % of CPython's tests as CPython.
+- **Odoo 20**, asked for by the owner: PostgreSQL 16, all dependencies by `pip`, 34 applications with their demo data, the answers of the server and Odoo's own tests, on both interpreters. It found what no suite had found, so the freeze was lifted.
+- **What Odoo showed** (`f3d8c52`, 15:09 UTC): writing in the dict of a built-in class through `ctypes`; `sys.monitoring` on one code object that slowed down all the others, 10 to 20 times; the order of sets; the order in which `__iter__` and `__len__` are asked.
+- **Memory** (`886e4ca`, 16:15): 3 GB of addresses reserved at the start made the server restart without end; now 120 MB, and `MemoryError` where CPython raises it.
+- **The common lot** (`802f330`, 18:56, 40 commits): regular expressions, `pickle`, iterators, `struct`, `decimal`, attributes; 0.843 of the instructions over the 64 programs. Calls between C and Python; `itertools.tee` read by several threads.
+- **Found by the checks before that landing**, never on the main branch: a big integer whose words the collector took for a cell (a crash, or a wrong value in silence). `LEANPYTHON_GCCHECK=1` now looks at the header of every block. A pattern without a group that wrote "index out of bounds" though its result was right: the tests now stop at a panic of Lean (`LEAN_ABORT_ON_PANIC=1`).
+- **The last lot**: values nested 200,000 levels deep, and code nested deep in a thread with a small stack, raise an error or work, and no longer crash; a thread that C starts can call Python back through `ctypes` in a program without threads.
+- **Second freeze: `ed43d48`, 19:30 UTC.** The final check is made again, whole, on three machines.
+
 ## Decisions that still hold
 
 | Decision | Reason |

@@ -13,7 +13,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 
 ## Status
 
-*24 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The code is frozen since commit `acc1534`**: until the [final check](#order-of-the-work) is over, only corrections of regressions come in. [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
+*24 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The code is frozen since commit `ed43d48`**: until the [final check](#order-of-the-work) is over, only corrections of regressions come in. [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
 
 | Area | State | Measure |
 | --- | --- | --- |
@@ -26,7 +26,8 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
 | Speed | slower than CPython | <!-- speed.py mean -->about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs<!-- /mean --> |
-| Final check of everything | running on `acc1534` | see the [plan](#order-of-the-work) |
+| Final check of everything | running on `ed43d48`; a first one, on `acc1534`: 99.39 % of CPython's 42,871 tests give CPython's result | see the [plan](#order-of-the-work) |
+| Odoo 20 | a database with 34 applications and its server run; Odoo's own tests are part of the final check | [docs/odoo.md](docs/odoo.md) |
 
 How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **The measure of everything on the frozen version is running; its figures will replace these.**
 
@@ -246,11 +247,11 @@ The mean over 64 programs went from 3.34 times CPython's instructions to 2.88 wi
 
 ## What remains to be done
 
-The code is frozen (`acc1534`). What is left before the closing of the project is the final check, the corrections that it asks for, and its figures on this page. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
+The code is frozen (`ed43d48`). What is left before the closing of the project is the final check, the corrections that it asks for, and its figures on this page. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
 
 ### Known faults
 
-- **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions). A correction is written on a work branch: with it, `numba`'s examples and leanSpec's tests that use it pass. It was not ready for the freeze and is the first thing to come after it, with the new engine of regular expressions.
+- **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions). A correction is written on a work branch: with it, `numba`'s examples and leanSpec's tests that use it pass. It was not ready for the freeze and is the first thing to come after it.
 - **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
 
 ### Planned
@@ -261,14 +262,14 @@ The code is frozen (`acc1534`). What is left before the closing of the project i
 ### Order of the work
 
 1. ~~Packages of PyPI, corrections of the C API, last round of speed.~~ Done.
-2. ~~**Code freeze**: only corrections of regressions after that.~~ Done on 24 December 2026, commit `acc1534`.
-3. **Final check on the frozen version**, running: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone.
+2. ~~**Code freeze**: only corrections of regressions after that.~~ Done on 24 December 2026: `acc1534`, opened again for the faults that Odoo showed, then `ed43d48`.
+3. **Final check on the frozen version**, running: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone; Odoo, with its own tests, against CPython 3.12. Three sessions do it, each on a machine of its own (`tests/final`, `tests/packages`, `tests/odoo`).
 4. Correction of the regressions that this check finds, and the check again for what they touch.
 5. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason, or to the continuous work.
 
 ### Continuous work
 
-Two subjects have no natural end. They do not hold the freeze, and they go on after it, version after version:
+Two subjects have no natural end. They do not hold the freeze, and they go on after it, version after version. Their lists, in order and with measures: [docs/next-speed.md](docs/next-speed.md) and [docs/next-language.md](docs/next-language.md).
 
 - **Speed**: generators and coroutines (still 4 to 6 times CPython's instructions), `tokenize`, `pickle`, text files, start of child processes, installation of packages from their sources, calls between Python and C. Each step is measured in instructions on the same 64 programs, and must not slow the others down.
 - **Remaining differences from CPython**: the failures that the final check will list, among them those of `test_finalization`, `test_descr`, `test_marshal`, `test_dict` and `test_exceptions`, and what users report. Each one is either corrected, with a test, or explained in the known limitations.

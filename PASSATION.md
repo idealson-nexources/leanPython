@@ -4,11 +4,12 @@
 
 ## Où en est le projet
 
-- **Le code est gelé sur `acc1534`**, branche `claude/epic-bohr-mbysyk`. Seules les corrections de régressions y entrent jusqu'à la fin de la mesure finale. Les commits suivants ne touchent que la documentation et les outils de test.
-- **La mesure finale est en cours** : suite complète de CPython 3.12.16, paquets, leanSpec, vitesse. Ses chiffres remplaceront ceux du README.
-- **Répétition de cette mesure**, sur une version plus ancienne : 99,10 % des 42 871 tests de CPython donnent le même résultat, sans plantage.
+- **Le code est gelé sur `ed43d48`**, branche `claude/epic-bohr-mbysyk`. Seules les corrections de régressions y entrent jusqu'à la fin de la mesure finale. Les commits suivants ne touchent que la documentation et les outils de test.
+- **Un premier gel**, `acc1534`, a été mesuré : 99,39 % des 42 871 tests de CPython donnent le même résultat. Odoo a ensuite montré des défauts qu'aucun autre test n'avait vus ; le code a donc été rouvert pour les corriger, réduire la mémoire et gagner en vitesse.
+- **La mesure finale** se fait dans trois sessions, chacune sur sa machine : la suite de CPython, les paquets, Odoo. Chacune pousse ses résultats sur sa branche (`claude/mesure-suite`, `claude/mesure-paquets`, `claude/mesure-odoo`). Ses chiffres remplaceront ceux du README.
+- **Odoo 20** tourne : une base avec 34 applications et leurs données de démonstration, 1 839 réponses du serveur équivalentes à celles de CPython, sur une version d'avant le gel ([docs/odoo.md](docs/odoo.md)).
 - **Paquets** : les 133 paquets de notre liste s'installent avec `pip` et donnent la sortie de CPython. Dix paquets avec du code natif sont vérifiés en profondeur.
-- **Vitesse** : environ 3,2 fois le temps de CPython en moyenne.
+- **Vitesse** : environ 3,2 fois le temps de CPython en moyenne, avant le dernier lot, qui retire environ 16 % des instructions ; à remesurer.
 
 ## Ce qui reste
 
@@ -23,14 +24,12 @@
 | Travail | État |
 | --- | --- |
 | `numba` plante au second appel d'une fonction compilée | corrigé sur une version d'essai ; à recompiler et à recontrôler |
-| Nouveau moteur d'expressions régulières | écrit et essayé ; plus rapide que CPython sur la recherche simple |
-| `itertools`, `pickle`, `struct`, `decimal` plus rapides | écrits, essayés en partie |
 | Observateurs de dictionnaires, de fonctions et de code (API C) | brouillon, jamais compilé en entier |
 | `pyvenv.cfg` à côté d'un programme qui embarque l'interpréteur | pas commencé |
 
-Les travaux déjà écrits sont sur trois branches de GitHub : `stay` (`numba`), `wt/vitesse-gen` (vitesse) et `watchers`. Ce sont des sauvegardes de travaux en cours : ne pas les fusionner sans les avoir compilées et contrôlées.
+Les travaux déjà écrits sont sur deux branches de GitHub : `stay` (`numba`) et `watchers`. Une troisième, `wt/vitesse-gen`, est dépassée : son contenu est livré. Ce sont des sauvegardes de travaux en cours : ne pas les fusionner sans les avoir compilées et contrôlées.
 
-**Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version.
+**Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version, dans deux sessions durables. Leurs listes : [docs/next-speed.md](docs/next-speed.md) et [docs/next-language.md](docs/next-language.md).
 
 ## Les 10 échecs attendus de `test_embed`
 
