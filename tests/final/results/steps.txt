@@ -1,0 +1,6 @@
+== 20:05:58 limits (load 2.71)
+== 20:05:58 embed (load 2.71)
+STOPPED: libpython:                              output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '('ld', '-r', '-o', '/home/user/measured/.lake/build/lib/embed/tmpkln9z4x3/python.o')' returned non-zero exit status 1.
+== 20:06:35 embed (load 1.51)
+== 20:06:55 end (load 1.50)

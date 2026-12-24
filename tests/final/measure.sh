@@ -28,7 +28,8 @@ check() { local n=$1 s=$SECONDS; shift; [[ -z $N || " $N " = *" $n "* ]] || retu
 python13() { [ -n "$PYTHON13" ] || { command -v uv > /dev/null || python3 -m pip install -q --break-system-packages uv; uv python install -q 3.12.13; PYTHON13=$(uv python find --no-project 3.12.13); }; [ -x "$PYTHON13" ] || stop "no CPython 3.12.13"; }
 for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed results}; do say "$s"; case $s in
   limits) python3 "$H/limits.py" "$R/README.md" | tee "$D/limits.txt" ;;
-  embed) [ -e "$P" ] || [ "$B/.lake/build/lib/embed/libpython3.12.so.1.0" -nt "$B/.lake/build/bin/leanPython" ] || (cd "$B" && python3 tools/libpython.py) > "$OUT/libpython.log" 2>&1 || stop "libpython: $(tail -n 2 "$OUT/libpython.log")"
+  # the tool of this clone, as all scripts, from a folder of $B that git ignores: it builds the tree that is one level above it
+  embed) [ -e "$P" ] || [ "$B/.lake/build/lib/embed/libpython3.12.so.1.0" -nt "$B/.lake/build/bin/leanPython" ] || (cp "$H/../../tools/libpython.py" "$B/.lake/" && cd "$B" && python3 .lake/libpython.py) > "$OUT/libpython.log" 2>&1 || stop "libpython: $(tail -n 2 "$OUT/libpython.log")"
     [ -e "$P" ] || "$H/embed.sh" "$B" "$P" > "$OUT/embed.log" 2>&1 || { rm -rf "$P"; stop "embed: $(tail -n 2 "$OUT/embed.log")"; }
     cmp "$BIN" "$P/bin/python3.12" || stop "$P holds another binary" ;;
   suite) [ -f "$OUT/cpy.jsonl" ] || cp "$FINAL_WORK/cpy.jsonl" "$OUT/" || stop "setup.sh reference"
