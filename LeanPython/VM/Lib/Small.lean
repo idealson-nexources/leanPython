@@ -128,7 +128,7 @@ def ctlInt (fd : Int) (cmd : Nat) (x : Int := 0) (file : Value := .none) : M Int
   return i32 b 0
 /-- `ioctl` that fills `n` bytes. -/
 def ctlGet (fd : Int) (cmd n : Nat) : M ByteArray := do
-  let b ← room n
+  let b ← roomM n
   if (← ci "ioctl" #[.i fd, .i cmd, .b b]) == -1 then osErr
   return b
 def ctl0 (fd : Int) (cmd : Nat) : M Value := do

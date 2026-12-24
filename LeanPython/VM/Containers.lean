@@ -44,7 +44,7 @@ def initSeqs : BaseIO Unit := do
     let .list r := l.prim | return
     listExtend r v
   regS listT "append" "object, /" fun l a => do
-    (← lref l).modify (·.push a[0]!)
+    listPush (← lref l).ref a[0]!
     return .none
   regS listT "extend" "iterable, /" fun l a => do
     extend l a[0]!

@@ -65,6 +65,8 @@ instance [Nonempty α] : Nonempty (Cell α) := ⟨⟨Classical.ofNonempty, infer
 /-- `get` for the items of a list, which C code may have changed in place. -/
 @[inline] def read (c : Cell α) : BaseIO α := have := c.h; cellRead c.ref
 @[inline] def set (c : Cell α) (a : α) : BaseIO Unit := setImpl c.ref a
+/-- The value, out of the cell: another must be put back. -/
+@[inline] def take (c : Cell α) : BaseIO α := have := c.h; takeImpl c.ref
 @[inline] def modify (c : Cell α) (f : α → α) : BaseIO Unit := do
   have := c.h
   set c (f (← takeImpl c.ref))
@@ -111,6 +113,41 @@ initialize deadObjs : Cell (Array (Cell Unit)) ← mkCell #[]
 
 /-- Something must be looked at before the next statement: released objects, signals, tracing. -/
 initialize attention : Cell Bool ← mkCell false
+/-- Something waits for `attendHook`, which `runPending` alone does not deal with: `attention` stays set until then. -/
+initialize owed : Cell Bool ← mkCell false
+/-- Have the running thread call `attendHook` before its next statement. -/
+def alert : BaseIO Unit := do owed.set true; attention.set true
+
+-- Memory that the system refuses (`RLIMIT_AS`, mostly). Lean's runtime stops the program when an allocation fails, so:
+-- - what a program asks for at once is tried first (`sizeOk`), and `MemoryError` raised;
+-- - for all the rest, once there is a limit, 1/16 of it is kept aside, in 8 parts. When the allocator finds nothing more it calls `lowMemory`, which gives
+--   half of them back: what was running succeeds, and `MemoryError` is raised before the next statement. They are kept aside again as soon as the program
+--   has freed enough.
+/-- 0: keep memory aside if there is a limit, from the system or, since the allocator never gives addresses back, from what is free there; 1: nothing is
+left: give some back, 1 if that was done; 2: 1 once after that; 3: keep aside again what was given back; 4: what this thread does from now on is no sign that
+nothing is left; 5: end of 4. -/
+@[extern c inline "({ extern int getrlimit(int, void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); \
+  static struct { void* at; int ours; } part_[8]; static size_t size_; static int parts_, given_, busy_, known_; static __thread int quiet_; uint8_t op_ = #1, r_ = 0; \
+  if (op_ >= 4) quiet_ = op_ == 4; \
+  else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } \
+  else if (op_ == 3 ? !size_ || given_ || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
+  else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
+    if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, 0x22, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
+    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(9, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; left_ = 0; \
+      while (parts_ > 0) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
+      size_ = a_[0] == (size_t)-1 ? 0 : a_[0] / 128 & ~(size_t)0xffff; size_ = size_ > 0x2000000 ? 0x2000000 : size_ && size_ < 0x200000 ? 0x200000 : size_; \
+      if (size_ && !known_) { known_ = 1; mi_register_deferred_free((mi_deferred_free_fun*)lp_low_memory, 0); } } \
+    if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, 0x4022, -1, 0); part_[parts_].ours = p_ != (void*)-1; if (!part_[parts_].ours && !(p_ = mi_malloc(size_))) break; part_[parts_++].at = p_; } \
+      left_ = parts_ == 8 ? 8 : (left_ + parts_) / 2; } \
+    while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
+    __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } r_; })"]
+private opaque keepAsidePrim (op : UInt8) : BaseIO UInt8
+@[noinline] def keepAside (op : UInt8) : BaseIO UInt8 := keepAsidePrim op
+/-- Called by the allocator now and then, and when it finds nothing (`force`): nothing is allocated here. -/
+@[export lp_low_memory] private def lowMemory (force : Bool) (_ : UInt64) (_ : USize) : BaseIO Unit := do
+  if force then
+    if (← keepAside 1) != 0 then alert
+  else discard <| keepAside 3
 
 -- With several interpreters, an object that ends is dealt with by the one that made it: the number of that one (0 for the main one, never given
 -- again) is in the high bits of keys and of what owners have, above any address.

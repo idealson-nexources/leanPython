@@ -9,7 +9,7 @@ the stacks of C and what waits with each: a number stands in the state of the th
 Capi.callDepth Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
 
 a table by thread, whose numbers no two interpreters share, by state, or by interpreter and thread
-states bornIn locSaved locObjs starting tasks Capi.stash Capi.asyncExcs
+states bornIn locSaved locObjs starting Capi.stash Capi.asyncExcs
 
 there is one lock and one main thread
 curThread mainThread Ffi.holder leaving lastSwitch switchInterval threaded extLoaded startNo locIds Ffi.inMain Ffi.importLock

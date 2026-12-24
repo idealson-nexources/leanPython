@@ -118,6 +118,11 @@ def int32 (n : Int) : Int := (n % 0x100000000).toNat.toUInt32.toInt32.toInt
   let _ ← call8 f (← dataPtr r) 0 n.toUSize 0 0 0 0 0
   return r
 
+/-- The same for a size that a program chose. -/
+def roomM (n : Nat) : M ByteArray := do
+  sizeOk n
+  room n
+
 /-- Copy that C may write to: a constant expression would be computed once and shared by all calls. -/
 @[noinline] def fresh (b : ByteArray) : BaseIO ByteArray := return b.copySlice 0 (← room b.size) 0 b.size
 
@@ -256,6 +261,22 @@ initialize signalHook : Cell (M Unit) ← mkCell (pure ())
 
 /-- Lets other threads run during a blocking call (set by the thread module). -/
 initialize releaseHook : Cell (BaseIO Unit × BaseIO Unit) ← mkCell (pure (), pure ())
+/-- The stack of the first thread is the one that the system makes longer as it is used, up to a limit (`RLIMIT_STACK`): its addresses count only once
+they are used. That limit is raised here, as far as nothing else stands below; other programs, and `resource`, know the one that was given.
+0: raise it, to `n` at most; 1: put the given one back, for a program that takes our place; 2: raise it again; 3: the given one; 4: ours, 0 if it is not
+in place; 5: the one in place is ours and `n` the given one. -/
+@[extern c inline "({ extern int getrlimit(int, void*); extern int setrlimit(int, const void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern unsigned long getauxval(unsigned long); \
+  static size_t given_, ours_; uint8_t op_ = #1; size_t n_ = #2, r_ = 0, l_[2]; if (getrlimit(3, l_) != 0) l_[0] = l_[1] = 0; \
+  if (op_ == 0) { if (l_[0] < n_ && !ours_) { char* top_ = (char*)((getauxval(31) | 0xFFF) + 1); size_t w_ = n_ < l_[1] ? n_ : l_[1]; \
+    for (; w_ > l_[0]; w_ -= w_ > 0x800000 ? 0x800000 : w_) { size_t z_ = (w_ - l_[0]) & ~(size_t)0xFFF; if (!z_) break; char* a_ = top_ - (l_[0] & ~(size_t)0xFFF) - z_; \
+      char* m_ = (char*)mmap(a_, z_, 0, 0x104022, -1, 0); if (m_ != (char*)-1) munmap(m_, z_); if (m_ == a_) { given_ = l_[0]; l_[0] = w_; if (setrlimit(3, l_) == 0) ours_ = w_; break; } } } } \
+  else if (op_ == 4) r_ = ours_ && l_[0] == ours_ ? ours_ : 0; \
+  else if (op_ == 5) { given_ = n_; ours_ = l_[0]; } \
+  else if (op_ == 2) { if (ours_ && l_[0] == given_) { l_[0] = ours_; setrlimit(3, l_); } } \
+  else if (ours_ && l_[0] == ours_) { r_ = given_; if (op_ == 1) { l_[0] = given_; setrlimit(3, l_); } } else r_ = l_[0]; r_; })"]
+private opaque stackLimitPrim (op : UInt8) (n : USize) : BaseIO USize
+@[noinline] def stackLimit (op : UInt8) (n : USize := 0) : BaseIO USize := stackLimitPrim op n
+
 /-- Thread that has the turn, 0 when it was given. -/
 initialize holder : Cell Nat ← mkCell 0
 def thisThread : BaseIO Nat := do return ((← c? "pthread_self" #[]).getD 0).toNat

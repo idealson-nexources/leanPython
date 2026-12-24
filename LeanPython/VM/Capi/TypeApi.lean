@@ -45,7 +45,7 @@ def clsC (t : USize) : M Value := do
   -- one more than the size, for the sentinel
   let size := (← peek (t + ty.tp_basicsize)) + (if item == 0 then 0 else (n + 1) * item)
   let p ← callRaw (← symAddr (if ← tyHas t fGc then "PyLean_gc_alloc" else "PyLean_alloc")) ((size + 7) &&& (0 - 8))
-  if p == 0 then raise "MemoryError" ""
+  if p == 0 then outOfMemory
   poke p 1
   poke (p + 8) t
   if ← tyHas t fHeap then incRef t
@@ -198,7 +198,7 @@ partial def fromSpec (mc module spec basesIn : USize) (allowNew : Bool) : M USiz
   -- the type, with its members behind it
   let mtSize := max htSize (← peek (mt + ty.tp_basicsize))
   let t ← blockAlloc (mtSize + members.usize * 40 + 40)
-  if t == 0 then raise "MemoryError" ""
+  if t == 0 then outOfMemory
   poke t 1
   poke (t + 8) mt
   incRef mt

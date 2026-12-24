@@ -510,7 +510,7 @@ def fillNative (p item : USize) (v : Value) : M Unit := do
     -- the characters stand in a block of their own, as in `unicode_subtype_new`
     let (kind, n, ascii) := strShape s
     let d ← callRaw (← symAddr "PyObject_Calloc") 1 ((n + 1).toUSize * kind)
-    if d == 0 then raise "MemoryError" ""
+    if d == 0 then outOfMemory
     poke (p + Off.ascii.length) n.toUSize
     poke (p + Off.ascii.hash) (0 - 1)
     poke32 (p + Off.ascii.state) (strState kind ascii &&& ~~~32)

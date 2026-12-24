@@ -569,6 +569,7 @@ def checkName (n : String) : M Unit := do
   if hasSurr n then discard <| encUtf8 n "strict"
 
 def encodeS (s : String) (enc errors : String) : M ByteArray := do
+  sizeOk s.utf8ByteSize
   if enc != "utf-8" then checkName enc
   if errors != "strict" then checkName errors
   if let some f ← devCheck.get then f enc errors
@@ -587,6 +588,7 @@ def encodeS (s : String) (enc errors : String) : M ByteArray := do
     | v => typeError s!"'{enc}' encoder returned '{← typeName v}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types"
 
 def decodeB (b : ByteArray) (enc errors : String) : M String := do
+  sizeOk b.size
   if enc != "utf-8" then checkName enc
   if errors != "strict" then checkName errors
   if let some f ← devCheck.get then f enc errors

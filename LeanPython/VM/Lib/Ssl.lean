@@ -233,7 +233,7 @@ def objTxt (obj : Int) (num : Bool) (l1 l2 : Nat) : M Value := do
   if n < 0 then lastError l1
   if n == 0 && num then return .none
   if n ≤ 255 then return ← utf8 (b.extract 0 n.toNat)
-  let b ← room (n.toNat + 1)
+  let b ← roomM (n.toNat + 1)
   if (← ci "OBJ_obj2txt" #[.b b, .i (n + 1), .i obj, f]) < 0 then lastError l2
   utf8 (b.extract 0 n.toNat)
 
@@ -780,7 +780,7 @@ initialize do
     memWrite p (leBytes b.size 4 ++ b)
     if (← ci "SSL_CTX_set_alpn_protos" #[.p s.ctx, .b b, .i b.size]) != 0 then
       discard <| c "free" #[.p p]
-      raise "MemoryError" ""
+      outOfMemory
     discard <| c "SSL_CTX_set_alpn_select_cb" #[.p s.ctx, .p (← alpnAddr ()), .p p]
     r.set { s with alpn := p }
     if s.alpn != 0 then discard <| c "free" #[.p s.alpn]
@@ -1079,7 +1079,7 @@ initialize do
         if len > 0x7FFFFFFF then raise "OverflowError" "maximum length can't fit in a C 'int'"
         if len == 0 then return .int 0
     else if len == 0 then return .bytes .empty
-    let b ← room len.toNat
+    let b ← roomM len.toNat
     let cnt ← room 8
     let n ← drive v r sock (· == 0) "read" "" "" (ci "SSL_read_ex" #[.p s.ssl, .b b, .i len, .b cnt]) fun e =>
       if e == 6 then return (← ci "SSL_get_shutdown" #[.p s.ssl]) == 2 else return false
@@ -1233,7 +1233,7 @@ initialize do
     let avail := min (← pend v) 0x7FFFFFFF
     let n := if n < 0 || n > avail then avail else n
     if n == 0 then return .bytes .empty
-    let b ← room n.toNat
+    let b ← roomM n.toNat
     let k ← ci "BIO_read" #[.p (← (← bio v).get).bio, .b b, .i n]
     if k < 0 then lastError 4917
     return .bytes (b.extract 0 k.toNat)
@@ -1378,7 +1378,7 @@ initialize do
     ← fnS "_ssl" "RAND_bytes" "n, /" fun a => do
       let n ← cInt a[0]!
       if n < 0 then valueError "num must be positive"
-      let b ← room n.toNat
+      let b ← roomM n.toNat
       if (← ci "RAND_bytes" #[.b b, .i n]) != 1 then
         let e ← c "ERR_get_error"
         throw (← call errT #[.int e, ← cstrV (← c "ERR_reason_error_string" #[.i e])])

@@ -1140,7 +1140,9 @@ def isSeqMap (v : Value) (k : Nat) : M Bool := do
   | _ => return false
 
 /-- Further work before a statement when `attention` is set: signal handlers, thread switches. -/
-initialize attendHook : Cell (M Unit) ← mkCell (pure ())
+initialize attendHook : Cell (M Unit) ← mkCell do
+  if (← keepAside 2) != 0 then outOfMemory
+initialize discard <| keepAside 0
 
 /-- A statement changed a variable. -/
 @[noinline] def seenLoc (fr : @& Frame) (i : Nat) : M Unit := do memSee (← rawLoc fr i)
@@ -1266,7 +1268,7 @@ def augment (op : BinOp) (a b : Value) : M Value := do
       return a
   | .mult, .list r => if let some n ← index? b then
       countOk b n
-      sizeOk ((← rdList r).size * n.toNat)
+      sizeOk ((← rdList r).size * n.toNat) 8
       (r.ref (Array Value)).modify (repArr · n)
       return a
   | .mult, .bytearray r => if let some n ← index? b then
@@ -1649,7 +1651,7 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
       if h : args.size = 1 then
         if ← listOpen.get then return ← callNat fr o n args p
         let v ← quick evalB fr args[0]
-        (r.ref (Array Value)).modify (·.push v)
+        listPush r v
         return .none
       else callNat fr o n args p
     | _ => callNat fr o n args p
@@ -1939,7 +1941,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           let acc ← mkCell (#[] : Array Value)
           loopComp fr q t src ifs gens 0 do
             let v ← eval fr elt
-            acc.modify (·.push v)
+            listPush acc.ref v
           mkList (← acc.get)
         | 1 => do
           let acc ← mkCell PSet.empty

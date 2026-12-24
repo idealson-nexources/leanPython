@@ -10,6 +10,7 @@ open LeanPython.AST (BinOp CmpOp UnaryOp)
 def recurse {α : Type} (what : String) (x : M α) : M α := do
   let d ← depth.get
   if d ≥ (← recLimit.get) then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
+  if ← stackLow then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
   depth.set (d + 1)
   try
     let r ← x
@@ -235,12 +236,12 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
   | .pow =>
     if b ≥ 0 then
       if a.natAbs ≤ 1 then return some (.int (if a == -1 then (if b % 2 == 0 then 1 else -1) else if b == 0 then 1 else a))
-      if (a.natAbs.log2 : Int) * b > 0x400000000 then throw (← mkExc (excT "MemoryError") #[])
+      sizeOk (a.natAbs.log2 * b.toNat / 8)
       return some (.int (a ^ b.toNat))
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
-  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then raise "OverflowError" "too many digits in integer" else match a with
+  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then raise "OverflowError" "too many digits in integer" else do sizeOk (b.toNat / 8); match a with
     | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
     | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
   | .rShift => if b < 0 then valueError "negative shift count" else if b > a.natAbs.log2 then return some (.int (if a < 0 then -1 else 0)) else match a with
@@ -302,9 +303,9 @@ def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
   match a, b with
   | .int x, .int y => intOp op x y
   | .float x, .float y => floatOp op x y
-  | .str x, .str y => if op == .add then return some (.str (x ++ y)) else return none
-  | .tuple x, .tuple y => if op == .add then return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
-  | .list x, .list y => if op == .add then return some (← mkList ((← rdList x) ++ (← rdList y))) else return none
+  | .str x, .str y => if op == .add then sizeOk (x.utf8ByteSize + y.utf8ByteSize); return some (.str (x ++ y)) else return none
+  | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 8; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
+  | .list x, .list y => if op == .add then let (x, y) := (← rdList x, ← rdList y); sizeOk (x.size + y.size) 8; return some (← mkList (x ++ y)) else return none
   | _, _ => other
 where
   other : M (Option Value) := do
@@ -330,7 +331,7 @@ where
           | _, _ => return none
         if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
         if k * n.toNat > 0x7FFFFFFFFFFFFFFF && !long.isEmpty then raise "OverflowError" long
-        if k * w * n.toNat > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
+        sizeOk (k * n.toNat) w
     match op, a, b with
     | .mult, .int n, .str s | .mult, .str s, .int n =>
       return some (.str (if s.length == 1 then rep (s.toList.head!) n.toNat else if s.isEmpty then s else Nat.fold n.toNat (fun _ _ acc => acc ++ s) ""))
@@ -362,7 +363,7 @@ where
     let isInt : Value → Bool := fun | .int _ | .bool _ => true | _ => false
     if !(match op with | .add => isBytes a && isBytes b | .mult => isBytes a && isInt b || isInt a && isBytes b | _ => false) then return none
     match ← bytesPlain? a, ← bytesPlain? b, op with
-    | some x, some y, .add => if a matches .bytes _ then return some (addBytes a b x y) else if isBytes a then wrapB (x ++ y) else return none
+    | some x, some y, .add => sizeOk (x.size + y.size); if a matches .bytes _ then return some (addBytes a b x y) else if isBytes a then wrapB (x ++ y) else return none
     | some x, none, .mult =>
       if !(isBytes a && b matches .int _ | .bool _) then return none
       if a matches .bytes _ && intOf b == 1 then return some a else wrapB (repBytes x (intOf b))
@@ -816,9 +817,6 @@ where
       | .unbound => return
       | x => if !(← f x) then return
 
-/-- Refuse sizes that no memory holds. -/
-def sizeOk (n : Nat) : M Unit := do if n > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
-
 /-- Refuse a number of times, the index `n` of `v`, that is no `Py_ssize_t`. -/
 def countOk (v : Value) (n : Int) : M Unit := do
   if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName v}' into an index-sized integer"
@@ -830,6 +828,7 @@ def drain (it : Value) : M (Array Value) := do
     match ← nextV it with
     | .unbound => break
     | x => out := out.push x
+    if out.usize &&& 0x3FFFF == 0 then sizeOk (out.size * 3) 8
   return out
 /-- How many items `v` says that it has, once its iterator is there. Nothing here needs the number: what counts is that programs see the question,
 that an exception goes on, and that no list holds that much, with the `held` items that it has. Objects that would not run code of the program are
@@ -861,7 +860,7 @@ def toArr (v : Value) (held : Nat := 0) : M (Array Value) := do
     return if k == 0 then d.keys else if k == 1 then d.values else d.items.map fun (k, v) => .tuple #[k, v]
   | .set r | .fset r => return (← rdSet r).elems
   | .range a b s =>
-    sizeOk (rangeLen a b s)
+    sizeOk (rangeLen a b s) 40
     return (Array.range (rangeLen a b s)).map fun (i : Nat) => .int (a + s * (i : Int))
   | _ =>
     let it ← getIter v
@@ -885,7 +884,7 @@ def listExtend (r : U) (v : Value) : M Unit := do
     repeat do
       match ← nextV it with
       | .unbound => break
-      | x => c.modify (·.push x)
+      | x => listPush r x
 
 -- ============================================================
 -- Equality, ordering, hashing
@@ -1153,7 +1152,9 @@ partial def hashV (v : Value) : M UInt64 := do
   | .float f => return if f.isNaN then ofInt (idOf v / 16) else hashFloat f
   | .complex a b => let h := hashFloat a + 1000003 * hashFloat b; return if h == 0xFFFFFFFFFFFFFFFF then 0xFFFFFFFFFFFFFFFE else h
   | .bytes b => return hashBytes b
-  | .tuple a => return hashTupleOf (← a.mapM hashV)
+  | .tuple a =>
+    if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded"
+    return hashTupleOf (← a.mapM hashV)
   | .fset r =>
     let mut h : UInt64 := 0
     for e in (← rdSet r).live do h := h ^^^ ((e.h ^^^ (89869747 : UInt64) ^^^ (e.h <<< (16 : UInt64))) * (3644798167 : UInt64))
@@ -1715,6 +1716,12 @@ def sliceSpan (a b c : Value) (n : Nat) : M (Int × Int × Nat) := do
   let e := ((← opt b).map clamp).getD (if step > 0 then hi else lo)
   return (s, step, rangeLen s e step)
 
+/-- The same for a slice whose items, of so many bytes, will be copied: refused if there is no memory for them. -/
+def copySpan (a b c : Value) (n each : Nat) : M (Int × Int × Nat) := do
+  let sp ← sliceSpan a b c n
+  sizeOk sp.2.2 each
+  return sp
+
 def pick {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) : Array α :=
   let (s, st, n) := sp
   if st == 1 then a.extract s.toNat (s.toNat + n)
@@ -1769,18 +1776,18 @@ partial def getitem (o i : Value) : M Value := do
   | .list r =>
     let a ← rdList r
     match i with
-    | .slice x y z => mkList (pick a (← sliceSpan x y z a.size))
+    | .slice x y z => mkList (pick a (← copySpan x y z a.size 8))
     | _ => return a[← normIdx (← needIdx i "list") a.size "list"]!
   | .tuple a => match i with
     | .slice x y z => do
-      let sp ← sliceSpan x y z a.size
+      let sp ← copySpan x y z a.size 8
       return if sp.2.1 == 1 && sp.2.2 == a.size then o else .tuple (pick a sp)
     | _ => return a[← normIdx (← needIdx i "tuple") a.size "tuple"]!
   | .dict r => match ← dictGet? (← rdDict r) i with
     | some v => return v
     | none => keyError i
   | .str s => match i with
-    | .slice x y z => return .str (strSlice s (← sliceSpan x y z s.length))
+    | .slice x y z => return .str (strSlice s (← copySpan x y z s.length 1))
     | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
   | .bytes b => bytesItem b (fun r => return .bytes r)
   | .bytearray r => bytesItem (← (r.ref ByteArray).get) (fun r => return .bytearray (← mkU r))
@@ -1806,7 +1813,7 @@ where
   bytesItem (b : ByteArray) (wrap : ByteArray → M Value) : M Value := do
     match i with
     | .slice x y z =>
-      let (s, st, n) ← sliceSpan x y z b.size
+      let (s, st, n) ← copySpan x y z b.size 1
       wrap (if st == 1 then if n == b.size then b else b.extract s.toNat (s.toNat + n) else pickBytes b s st n)
     | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size (if o matches .bytes _ then "" else "bytearray"))).toNat
 

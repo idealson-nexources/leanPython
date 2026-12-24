@@ -260,8 +260,7 @@ def later (secs : Value) (again : Bool) (file : Value) (exit : Bool) : M Unit :=
   dismiss
   let no ← watchNo.modifyGet fun n => (n + 1, n + 1)
   let started ← IO.Promise.new (α := Int)
-  let t ← (IO.asTask (prio := .dedicated) (do started.resolve ((← c? "gettid" #[]).getD 0); watch no (us * 1000) again) : BaseIO _)
-  tasks.modify (·.push t)
+  if !(← newThread 0x800000 (do started.resolve ((← c? "gettid" #[]).getD 0); watch no (us * 1000) again)) then raise "RuntimeError" "unable to start watchdog thread"
   watchTid.set ((← IO.wait started.result?).getD 0)
 def cancel : BaseIO Unit := do
   dismiss

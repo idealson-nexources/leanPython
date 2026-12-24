@@ -218,6 +218,7 @@ def initStr : BaseIO Unit := do
     if h : xs.size = 1 then if let .str _ := xs[0] then return xs[0]
     let mut out := ""
     for h : i in [0:xs.size] do
+      if i &&& 0xFFFF == 0xFFFF then sizeOk (3 * out.utf8ByteSize)
       if i > 0 then out := out ++ s
       match xs[i] with
       | .str t => out := out ++ t

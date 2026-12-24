@@ -50,7 +50,7 @@ They write where nothing is anchored:
 
 They write into an array, a text or a dictionary that is theirs alone. In Lean they are functions: the result is the changed argument when nothing else
 holds it, and a changed copy otherwise.
-- `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim` (`Fast.lean`), `padPrim`, `restPrim` (`Value.lean`): items of an array, or bytes.
+- `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim` (`Fast.lean`), `padPrim`, `restPrim` (`Value.lean`), `widen` (`Obj.lean`): items of an array, or bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
 - `releasePrim` (`Value.lean`): takes an array and gives nothing back. If nothing else holds it, releases its items from the first to the last, once its size
   is 0.
@@ -898,6 +898,9 @@ private opaque memoryPrim (most : Bool) : BaseIO USize
 @[noinline] def memory (most : Bool) : BaseIO Nat := return (← memoryPrim most).toNat
 @[extern c inline "({ extern void mi_collect(_Bool); mi_collect(1); lean_box(0); })"] private opaque giveBackPrim : BaseIO Unit
 /-- Give the pages that have nothing any more to the system now, which the allocator would do some time later: about 0.1 ms for a MB. -/
-@[noinline] def giveBack : BaseIO Unit := giveBackPrim
+def giveBack : BaseIO Unit := do
+  discard <| keepAside 4
+  giveBackPrim
+  discard <| keepAside 5
 
 end LeanPython.VM.Gc

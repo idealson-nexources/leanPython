@@ -30,7 +30,7 @@ def freshStr (n : USize) (maxchar : UInt32) : BaseIO USize := leaf 0 do
   if n == 0 then return ← toC (.str "")
   if maxchar > 0x10FFFF then raise "SystemError" "invalid maximum character passed to PyUnicode_New"
   if toI n < 0 then raise "SystemError" "Negative size passed to PyUnicode_New"
-  if hugeSize n then raise "MemoryError" ""
+  if hugeSize n then outOfMemory
   let ascii := maxchar < 128
   let kind : USize := if maxchar < 256 then 1 else if maxchar < 0x10000 then 2 else 4
   let p ← quickNew (← strTy) (strBlockSize kind n.toNat ascii)
@@ -151,7 +151,7 @@ def fromUnits (p n kind : USize) : BaseIO String := do
   return .str (← fromUnits p n kind.toUSize)
 @[export PyUnicode_FromWideChar] def fromWide (p n : USize) : BaseIO USize := obj do
   if p == 0 && n != 0 || toI n < -1 then badCall
-  if toI n ≥ 0 && hugeSize n then raise "MemoryError" ""
+  if toI n ≥ 0 && hugeSize n then outOfMemory
   let mut k := n
   if toI n < 0 then
     k := 0
@@ -200,7 +200,7 @@ private opaque asciiPrim (p n : USize) : BaseIO USize
     if p == 0 then
       if n == 0 then return .str ""
       raise "SystemError" "NULL string with positive size with NULL passed to PyUnicode_FromStringAndSize"
-    if hugeSize n then raise "MemoryError" ""
+    if hugeSize n then outOfMemory
     utf8At p (toI n)
 @[export PyUnicode_FromString] def fromStringC (p : USize) : BaseIO USize := do fromStringSize p (← strlen p)
 @[export PyLean_PyUnicode_FromASCII] def fromAscii (p n : USize) : BaseIO USize := obj do utf8At p (toI n)

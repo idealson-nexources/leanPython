@@ -53,8 +53,8 @@ def Loc.at (l : Loc) : BaseIO USize := do
     return (← dataPtr (← r.get)) + l.off
 
 /-- Zeroed memory, aligned on 16 bytes: its owner and address. -/
-def alloc (n : Nat) : BaseIO (ByteArray × USize) := do
-  let b ← room (n + 32)
+def alloc (n : Nat) : M (ByteArray × USize) := do
+  let b ← roomM (n + 32)
   return (b, ((← dataPtr b) + 15) &&& (0 - 16))
 
 /-- Bytes without room for the final zero, and the copies of them that C was given: a copy lives as long as they do, since C may keep the address. -/
@@ -870,7 +870,7 @@ def newThunk (f : Value) (argtypes : Array Value) (restype : Value) (flags : Nat
   let key ← nextThunk.modifyGet fun k => (k, k + 1)
   let out ← room 8
   let w ← c "ffi_closure_alloc" #[.i 128, .b out]
-  if w == 0 then raise "MemoryError" ""
+  if w == 0 then outOfMemory
   let mut t : Thunk := { key, closure := usz w, code := (u64 out 0).toUSize, flags, converters := argtypes, callable := f, restype, set := none }
   let mut rt : USize := 0
   if restype matches .none then rt ← ffiType "void"

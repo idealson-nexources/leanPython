@@ -1,0 +1,52 @@
+-- server 0
+True
+[(0, 20000), (1, 20000), (2, 20000), (3, 20000), (4, 20000), (5, 20000), (6, 20000), (7, 20000), (8, 20000), (9, 20000)] 300
+bytearray MemoryError ()
+bytes MemoryError ()
+bytes * MemoryError ()
+bytearray * MemoryError ()
+str * MemoryError ()
+list * MemoryError ()
+tuple * MemoryError ()
+list(range) MemoryError ()
+ljust MemoryError ()
+zfill MemoryError ()
+os.read MemoryError ()
+bytearray MemoryError ()
+bytes MemoryError ()
+bytes * MemoryError ()
+bytearray * MemoryError ()
+str * MemoryError ()
+list * MemoryError ()
+tuple * MemoryError ()
+list(range) MemoryError ()
+ljust MemoryError ()
+zfill MemoryError ()
+os.read MemoryError ()
+read MemoryError ()
+read(n) MemoryError ()
+raw read MemoryError ()
+text read MemoryError ()
+int
+314572800
+209715200 20971520
+-- fill 0
+lists MemoryError True
+text MemoryError True
+dict MemoryError True
+one list MemoryError True
+comprehension MemoryError True
+499500
+-- large 0
+(0, 9223372036854775807, 1) (9223372036854775806, -1, -1)
+range(1, 9223372036854775807) range(0, 1180591620717411303424, 2) True
+abc [1, 2] (1, 2) b'bc' [98, 99]
+-- threads 0
+can't start new thread True
+True
+again
+1
+-- children 0
+0 '(2684354560, 2684354560)\nthread\n' ''
+child MemoryError ()
+7

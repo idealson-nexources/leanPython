@@ -58,7 +58,7 @@ def cdup (s : String) : BaseIO USize := do
   putBytes p b
   return p
 /-- Raise `MemoryError` for a size that no block can have: Lean stops the program when it cannot allocate. -/
-def roomFor (n : USize) : M Unit := do if n > 0x400000000000 then throw (← mkExc (excT "MemoryError") #[])
+def roomFor (n : USize) : M Unit := sizeOk n.toNat
 def badCall {α : Type} : M α := raise "SystemError" "bad argument to internal function"
 /-- Text at an address. -/
 def cstr (p : USize) : BaseIO String := do

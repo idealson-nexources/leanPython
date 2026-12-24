@@ -811,7 +811,7 @@ def readInto (u : Up) (n : Nat) : M ByteArray := do
     let .bytes d := d.prim | valueError s!"read() returned non-bytes object ({← reprV (← typeOfM d)})"
     if d.size < n then cut
     return head ++ d.extract 0 n
-  if n > 0x4000000000 then raise "MemoryError" ""
+  if n > 0x4000000000 then outOfMemory
   let r ← mkU (⟨Array.replicate n 0⟩ : ByteArray)
   let got ← index (← call ri #[.mview (← mkU (← viewOn (.bytearray r) r))])
   if got < 0 then valueError "readinto() returned negative size"
@@ -820,7 +820,7 @@ def readInto (u : Up) (n : Nat) : M ByteArray := do
 def tooLong (what : String) (n : Nat) : M Unit := do
   if n > 9223372036854775807 then raise "OverflowError" s!"{what} exceeds system's maximum size of 9223372036854775807 bytes"
   if n > 9223372036854775774 then raise "OverflowError" "byte string is too large"
-  if n > 0x400000000000 then raise "MemoryError" ""
+  if n > 0x400000000000 then outOfMemory
 
 def underflow {α : Type} (u : Up) : M α := do
   uErr (if (← u.marks.get).isEmpty then "unpickling stack underflow" else "unexpected MARK found")
@@ -998,7 +998,7 @@ def load (u : Up) (self : Value) : M Value := do
   let put (i : Int) (v : Value) : M Unit := do
     if i < 0 then valueError "negative PUT argument"
     if i > 9223372036854775807 then raise "OverflowError" "Python int too large to convert to C ssize_t"
-    if i > 0x1000000000000 then raise "MemoryError" ""
+    if i > 0x1000000000000 then outOfMemory
     u.memo.modify (·.put i.toNat v)
   let ext (k : Nat) : M Unit := do
     let e ← envC.get

@@ -313,7 +313,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     if !(idx < len) then few
     let v := if len < 0 then args else (tup.getD #[])[idx.toNat]!
     idx := idx + 1
-    if width > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
+    sizeOk width
     let zero := flags.contains '0'
     let alt := flags.contains '#'
     let cut (s : String) := match prec with | some p => subStr s 0 p | none => s

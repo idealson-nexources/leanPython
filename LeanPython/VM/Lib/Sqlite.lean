@@ -827,7 +827,7 @@ def blobError (k : Con) (rc : Int) : M Unit := do
   if rc != 0 then dbError k.db
 def blobRead (b : Blob) (k : Con) (n at' : Nat) : M ByteArray := do
   if n == 0 then return .empty
-  let out ← room n
+  let out ← roomM n
   blobError k (← blocking (ci "sqlite3_blob_read" #[.p b.blob, .b out, .i n, .i at']))
   return out.extract 0 n
 def blobLen (b : Blob) : M Nat := return (← ci "sqlite3_blob_bytes" #[.p b.blob]).toNat
@@ -1081,7 +1081,7 @@ initialize do
       if rc == 0 then discard <| c "sqlite3_busy_timeout" #[.i (u64 out 0), .i (timeout * 1000).toInt32.toInt]
       return rc
     let db := (u64 out 0).toUSize
-    if db == 0 then raise "MemoryError" ""
+    if db == 0 then outOfMemory
     try
       if rc != 0 then dbError db
       let cache ← call (← call (← getattr (← importModule "functools") "lru_cache") #[.int cached]) #[v]
@@ -1258,7 +1258,7 @@ initialize do
     let name ← argS "deserialize" "argument 'name'" (dUnb a[1]! (.str "main"))
     let s ← con v
     let p ← c "sqlite3_malloc64" #[.i d.size]
-    if p == 0 then raise "MemoryError" ""
+    if p == 0 then outOfMemory
     memWrite (usz p) d
     -- SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE
     if (← blocking (ci "sqlite3_deserialize" #[.p s.db, z name, .i p, .i d.size, .i d.size, .i 3])) != 0 then dbError s.db

@@ -236,8 +236,8 @@ def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
   let count (n : Int) : M ByteArray := do
     if n < 0 then valueError "negative count"
     if n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
-    if n > 0x1000000000 then throw (← mkExc (excT "MemoryError") #[])
-    return ⟨Array.replicate n.toNat 0⟩
+    sizeOk n.toNat
+    return repByte n.toNat 0
   match v with
   | .bytes b => return b
   | .int n => return ← count n

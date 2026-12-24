@@ -373,7 +373,7 @@ def recvmsg (s : Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array B
   let mut iov := ByteArray.empty
   for h : i in [0:bufs.size] do iov := iov ++ leBytes (toI (← dataPtr bufs[i])) 8 ++ leBytes bufs[i].size 8
   let addr ← room 128
-  let cb ← room ctl.toNat
+  let cb ← roomM ctl.toNat
   let cp ← dataPtr cb
   let msg := struct [(toI (← dataPtr addr), 8), (128, 8), (toI (← dataPtr iov), 8), (bufs.size, 8), (if ctl == 0 then 0 else toI cp, 8), (ctl, 8), (0, 8)]
   let n ← sockCall s false (c "recvmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b addr, .b cb, .b iov] ++ bufs.map .b))
@@ -503,11 +503,11 @@ initialize do
       fromAddr b (min 128 (u32 l 0)) s.fd s.proto
   let recv (s : Sock) (n : Nat) (flags : Int) : M ByteArray := do
     if n == 0 then return ByteArray.empty
-    let b ← room n
+    let b ← roomM n
     let r ← sockCall s false (c "recv" #[.i s.fd, .b b, .i n, .i flags])
     return if r.toNat == n then b else b.extract 0 r.toNat
   let recvfrom (s : Sock) (n : Nat) (flags : Int) : M (ByteArray × Value) := do
-    let b ← room n
+    let b ← roomM n
     let ad ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
     let r ← sockCall s false (c "recvfrom" #[.i s.fd, .b b, .i n, .i flags, .b ad, .b l])
@@ -633,11 +633,11 @@ initialize do
     let o ← cInt a[1]!
     if n == 0 then
       let w := if s.family == 40 then 8 else 4
-      let b ← room w
+      let b ← roomM w
       if (← ci "getsockopt" #[.i s.fd, .i l, .i o, .b b, .b (← Ffi.fresh (leBytes w 4))]) < 0 then osErr
       return .int (if w == 8 then u64 b 0 else i32 b 0)
     if n < 0 || n > 1024 then oserr "getsockopt buflen out of range"
-    let b ← room n.toNat
+    let b ← roomM n.toNat
     let len ← Ffi.fresh (leBytes n 4 ++ leBytes 0 1)
     if (← ci "getsockopt" #[.i s.fd, .i l, .i o, .b b, .b len]) < 0 then osErr
     return .bytes (b.extract 0 (u32 len 0))

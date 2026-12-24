@@ -531,7 +531,7 @@ def initArray : BaseIO Unit := do
     if !(← isInstance a[0]! arrayT) then typeError s!"can only extend array with array (not \"{← typeName a[0]!}\")"
     arrExtend (← arr v) a[0]!; return v
   let rep (b : ByteArray) (n : Int) : M ByteArray := do
-    if n * b.size > 0x7FFFFFFFFFFF then raise "MemoryError" ""
+    if n * b.size > 0x7FFFFFFFFFFF then outOfMemory
     return (Array.range n.toNat).foldl (fun (o : ByteArray) _ => o ++ b) .empty
   for n in ["__mul__", "__rmul__"] do
     regS arrayT n "value, /" fun v a => do

@@ -6,10 +6,6 @@ namespace LeanPython.Cli
 
 open LeanPython.VM LeanPython.Interpreter LeanPython.VM.Ffi
 
-/-- Let the main thread's stack grow up to `bytes` (the system maps it on demand): deeply nested programs recurse on it. -/
-@[extern c inline "({ extern int getrlimit(int, void*); extern int setrlimit(int, const void*); unsigned long l_[2]; if (getrlimit(3, l_) == 0 && l_[0] < #1) { l_[0] = l_[1] < #1 ? l_[1] : #1; setrlimit(3, l_); } lean_box(0); })"]
-opaque growStack (bytes : USize) : BaseIO Unit
-
 def usageTexts : List String := (include_str "../VM/usage.txt").splitOn "\x01"
 def usageLine (exe : String) : String := s!"usage: {exe} [option] ... [-c cmd | -m mod | file | -] [arg] ...\n"
 
@@ -235,7 +231,8 @@ def rawArgs (args : List String) : IO (Option String × List String) := do
 
 /-- The program `python`, called by this name, with these arguments. -/
 def mainArgs (args : List String) (name : Option String := none) : IO UInt32 := do
-  growStack 0x20000000
+  -- deeply nested programs recurse on it
+  discard <| stackLimit 0 0x10200000
   let exe := (← IO.appPath).toString
   let name := (name.filter (!·.isEmpty)).getD exe
   match ← parseOpts name {} args with

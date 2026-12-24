@@ -240,7 +240,7 @@ def initDeque : BaseIO Unit := do
     let r ← if inplace then pure v else copy v
     let c ← dq r
     let d ← c.get
-    if d.max.isNone && d.size * k.toNat > 0x7FFFFFFFFFFFFFF then raise "MemoryError" ""
+    if d.max.isNone && d.size * k.toNat > 0x7FFFFFFFFFFFFFF then outOfMemory
     let k := match d.max with | some m => if d.size == 0 then 0 else min k (m / d.size + 2) | none => k
     c.modify fun d => limit d (repArr d.toArray k)
     return r

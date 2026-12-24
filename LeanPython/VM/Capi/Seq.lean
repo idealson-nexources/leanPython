@@ -223,7 +223,7 @@ def arrayOf (o : USize) : M U := do
 @[export PyByteArray_Resize] def baResize (o n : USize) : BaseIO USize := int0 do
   let r ← arrayOf o
   if toI n < 0 then raise "SystemError" "Can only resize to positive sizes"
-  if hugeSize n then raise "MemoryError" ""
+  if hugeSize n then outOfMemory
   let c := r.ref ByteArray
   if (← c.get).usize == n then return
   noExports r

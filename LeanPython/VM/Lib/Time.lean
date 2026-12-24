@@ -613,7 +613,7 @@ def forkExec (a : Array Value) : M Value := do
   for i in [1:keep.size] do if keep[i - 1]! ≥ keep[i]! then valueError "bad value(s) in fds_to_keep"
   -- `_PySequence_BytesToCharpArray`
   let n ← pyLen a[1]!
-  if n > (2 ^ 63 - 1 - 8) / 8 then raise "MemoryError" ""
+  if n > (2 ^ 63 - 1 - 8) / 8 then outOfMemory
   let mut execs := #[]
   for i in [0:n] do
     if (← special a[1]! "__getitem__").isNone then typeError s!"'{← typeName a[1]!}' object does not support indexing"
@@ -697,6 +697,7 @@ def forkExec (a : Array Value) : M Value := do
           lo := k + 1
       discard <| c "close_range" #[.i lo, .i 0xFFFFFFFF, .i 0]
     let mut saved := 0
+    discard <| stackLimit 1
     for x in xs do
       if env.isSome then discard <| c "execve" #[.b x, .b av, .b ev] else discard <| c "execv" #[.b x, .b av]
       let e ← errno
@@ -771,6 +772,16 @@ def initSystem : BaseIO Unit := do
       let n ← cInt v
       if n < 0 || n ≥ 16 then valueError "invalid resource specified"
       return n
+    -- the limit of the stack is higher than the one given to this program (`stackLimit`)
+    let told (r : Int) (b : ByteArray) : M Value := do
+      if r != 3 then return pair b
+      return pair (leBytes (toI (← stackLimit 3)) 8 ++ b.extract 8 16)
+    let kept (r : Int) (new : ByteArray) : M ByteArray := do
+      let ours := (← stackLimit 4).toNat
+      if r != 3 || ours == 0 || u64 new 0 > u64 new 8 then return new
+      return leBytes (toI (max (u64 new 0) (min ours (u64 new 8))).toUSize) 8 ++ new.extract 8 16
+    let given (r : Int) (new : ByteArray) : M Unit := do
+      if r == 3 then discard <| stackLimit 5 (u64 new 0).toUSize
     return k "resource" ++ [("error", excT "OSError"), ("struct_rusage", rusageT),
       ← f "getpagesize" "" fun _ => return .int (← c "sysconf" #[.i 30]),
       ← f "getrusage" "who, /" fun a => do
@@ -778,22 +789,35 @@ def initSystem : BaseIO Unit := do
         let w ← cInt a[0]!
         if (← ci "getrusage" #[.i w, .b u]) == -1 then if (← errno) == 22 then valueError "invalid who parameter" else osErr
         waitRusage u,
-      ← f "getrlimit" "resource, /" fun a => do let b ← room 16; discard <| sys "getrlimit" #[.i (← res a[0]!), .b b]; return pair b,
+      ← f "getrlimit" "resource, /" fun a => do
+        let b ← room 16
+        let r ← res a[0]!
+        discard <| sys "getrlimit" #[.i r, .b b]
+        return ← told r b,
       ← f "setrlimit" "resource, limits, /" fun a => do
         let r ← res a[0]!
         audit "resource.setrlimit" #[.int r, a[1]!]
-        if (← ci "setrlimit" #[.i r, .b (← arg a[1]!)]) == -1 then
+        let new ← arg a[1]!
+        if (← ci "setrlimit" #[.i r, .b (← kept r new)]) == -1 then
           match ← errno with
           | 22 => valueError "current limit exceeds maximum limit"
           | 1 => valueError "not allowed to raise maximum limit"
           | _ => osErr
+        given r new
+        discard <| keepAside 0
         return .none,
       ← f "prlimit" "pid, resource, limits=, /" fun a => do
         let b ← room 16
         audit "resource.prlimit" #[.int (← cInt a[0]!), .int (← res a[1]!), if a[2]! matches .unbound then .none else a[2]!]
-        let new ← match a[2]! with | .unbound | .none => pure Arg.null | v => do pure (Arg.b (← arg v))
-        discard <| sys "prlimit" #[.i (← cInt a[0]!), .i (← res a[1]!), new, .b b]
-        return pair b]
+        let new ← match a[2]! with | .unbound | .none => pure none | v => some <$> arg v
+        let pid ← cInt a[0]!
+        let r ← res a[1]!
+        let r' := if pid == 0 || pid == (← ci "getpid" #[]) then r else -1
+        let old ← if r' == -1 then pure .none else do discard <| sys "getrlimit" #[.i r, .b b]; told r b
+        discard <| sys "prlimit" #[.i pid, .i r, ← match new with | some n => do pure (Arg.b (← kept r' n)) | none => pure .null, .b b]
+        if r' == -1 then return pair b
+        if let some n := new then given r n; discard <| keepAside 0
+        return old]
   let listAll (set next end_ : String) (g : Int → M Value) : M Value := do
     discard <| c set
     let mut l := #[]

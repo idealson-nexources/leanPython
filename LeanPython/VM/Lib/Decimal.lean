@@ -97,7 +97,7 @@ def ctxArg (v : Value) : M (Cell DCtx) := do
 def addStatus (c : Cell DCtx) (st : UInt32) : M Unit := do
   if st == 0 then return
   c.modify fun x => { x with status := x.status ||| st }
-  if st &&& Dec.Malloc != 0 then raise "MemoryError" ""
+  if st &&& Dec.Malloc != 0 then outOfMemory
   let bad := st &&& (← c.get).traps
   if bad != 0 then
     let e ← envC.get
@@ -291,7 +291,7 @@ def rounded (c : Cell DCtx) (v : Value) : M Value := do
 def toIntVal (c : Cell DCtx) (a : Num) (r : Rnd) : M Value := do
   if a.isNan then valueError "cannot convert NaN to integer"
   if a.isInf then raise "OverflowError" "cannot convert Infinity to integer"
-  if a.c != 0 && a.e > Dec.tooBig then raise "MemoryError" ""
+  if a.c != 0 && a.e > Dec.tooBig then outOfMemory
   let (b, st) := Dec.toInt false a { ← c.get with round := r } 0
   addStatus c st
   let n := if b.c == 0 then 0 else b.c * Dec.p10 b.e.toNat
@@ -506,7 +506,7 @@ def initDec : BaseIO Unit := do
     if x.isNan then valueError "cannot convert NaN to integer ratio"
     if x.isInf then raise "OverflowError" "cannot convert Infinity to integer ratio"
     if x.c == 0 then return .tuple #[.int 0, .int 1]
-    if x.e.natAbs > Dec.tooBig then raise "MemoryError" ""
+    if x.e.natAbs > Dec.tooBig then outOfMemory
     let s (n : Nat) : Value := .int (if x.neg then -(n : Int) else n)
     if x.e ≥ 0 then return .tuple #[s (x.c * Dec.p10 x.e.toNat), .int 1]
     let d := Dec.p10 x.e.natAbs

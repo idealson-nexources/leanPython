@@ -130,7 +130,7 @@ partial def asObj (v : Value) : M USize := do
     let big ← room 24
     discard <| c "TclBN_mp_init" #[.b big]
     let r ← ci "TclBN_mp_read_radix" #[.b big, z (String.ofList (Nat.toDigits 16 n.natAbs)).toUTF8, .i 16]
-    if r != 0 then raise "MemoryError" ""
+    if r != 0 then outOfMemory
     if n < 0 then poke32 ((← dataPtr big) + 8) 1
     return usz (← c "Tcl_NewBignumObj" #[.b big])
   | _ =>
@@ -158,13 +158,13 @@ def fromBignum (a : App) (o : USize) : M Value := do
   let big ← room 24
   check a (← c "Tcl_GetBignumFromObj" #[.p a.interp, .p o, .b big])
   let n ← ci "TclBN_mp_unsigned_bin_size" #[.b big]
-  let out ← room (n.toNat + 8)
+  let out ← roomM (n.toNat + 8)
   let size ← room 8
   pokePtr (← dataPtr size) (usz n)
   let r ← ci "TclBN_mp_to_unsigned_bin_n" #[.b big, .b out, .b size]
   let neg := u32 big 8 == 1
   discard <| c "TclBN_mp_clear" #[.b big]
-  if r != 0 then raise "MemoryError" ""
+  if r != 0 then outOfMemory
   let v := (out.extract 0 n.toNat).foldl (init := 0) fun r x => r * 256 + x.toNat
   return .int (if neg then -(v : Int) else v)
 

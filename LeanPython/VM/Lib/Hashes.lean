@@ -240,7 +240,7 @@ def pbkdf2 (name : String) (pw salt : ByteArray) (it : Int) (dklen : Value) : M 
     if len > 0x7FFFFFFF then raise "OverflowError" "key length is too great."
     if xof then valueError "[Provider routines] xof digests not allowed"
     if useSsl then
-      let key ← Ffi.room len.toNat
+      let key ← Ffi.roomM len.toNat
       let ok ← Ffi.blocking (Ffi.ci "PKCS5_PBKDF2_HMAC" #[.b pw, .i pw.size, .b salt, .i salt.size, .i it, .p (Ffi.usz md), .i len, .b key])
       if ok == 0 then sslFail "unknown reasons"
       return .bytes key
@@ -259,7 +259,7 @@ def scrypt (pw salt : ByteArray) (n r p maxmem dklen : Nat) : M Value := do
     if let some f ← Ffi.sym? "EVP_PBE_scrypt" then
       let run (pw salt key : ByteArray) : BaseIO Bool := return (← scryptPrim f pw salt n.toUInt64 r.toUInt64 p.toUInt64 maxmem.toUInt64 key) != 0
       if !(← run .empty .empty .empty) then sslFail bad
-      let key ← Ffi.room dklen
+      let key ← Ffi.roomM dklen
       if !(← Ffi.blocking (run pw salt key)) then sslFail "unknown reasons"
       return .bytes key
   if r == 0 || p == 0 then valueError bad

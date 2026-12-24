@@ -326,7 +326,6 @@ def locForget (me : Nat) : BaseIO Unit := do
 /-- Function, arguments of the threads being started. -/
 initialize starting : Cell (Std.HashMap Nat (Value × Array Value × Kw)) ← mkCell {}
 initialize startNo : Cell Nat ← mkCell 0
-initialize tasks : Cell (Array (Task (Except IO.Error Unit))) ← mkCell #[]
 
 /-- Run the function of a thread. Its values are released on return, while the thread still has its turn. -/
 @[noinline] def threadWork (no : Nat) : BaseIO Unit := do
@@ -356,7 +355,7 @@ def settleThreads : BaseIO Unit := do
   let p ← IO.Promise.new (α := Nat)
   p.resolve 0
 
-def threadBody (no : Nat) : IO Unit := do
+def threadBody (no : Nat) : BaseIO Unit := do
   let me ← ident
   takeTurn me
   threadWork no
@@ -374,9 +373,19 @@ where
     leaving.set ((← if l.size < 64 then pure l else l.filterM fun t => return !(← gone t)).push ((← c? "gettid" #[]).getD 0))
     giveTurn
 
-@[extern c inline "({ extern void _ZN4lean7lthread21set_thread_stack_sizeEm(size_t) __attribute__((weak)); if (_ZN4lean7lthread21set_thread_stack_sizeEm) _ZN4lean7lthread21set_thread_stack_sizeEm(#1); lean_box(0); })"]
-private opaque setStackPrim (n : USize) : BaseIO Unit
-@[noinline] def setStack (n : USize) : BaseIO Unit := setStackPrim n
+@[extern c inline "({ extern void lean_initialize_thread(void); extern void lean_finalize_thread(void); lean_initialize_thread(); \
+  lean_dec(lean_apply_1((lean_object*)#1, lean_box(0))); lean_finalize_thread(); (size_t)0; })"]
+private opaque threadMainPrim (act : USize) : BaseIO USize
+@[export lp_thread_main] private def threadMain (act : USize) : BaseIO USize := do
+  let r ← threadMainPrim act
+  discard <| keepAside 4
+  return r
+@[extern c inline "({ extern int pthread_create(unsigned long*, void*, void*(*)(void*), void*); extern int pthread_detach(unsigned long); extern int pthread_attr_init(void*); extern int pthread_attr_setstacksize(void*, size_t); \
+  extern int pthread_attr_destroy(void*); extern size_t lp_thread_main(size_t); size_t at_[8]; unsigned long t_ = 0; lean_object* f_ = #2; lean_mark_mt(f_); pthread_attr_init(at_); pthread_attr_setstacksize(at_, #1); \
+  int r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_thread_main, (void*)f_); pthread_attr_destroy(at_); if (r_ == 0) pthread_detach(t_); else lean_dec(f_); (uint8_t)(r_ == 0); })"]
+private opaque spawnPrim (stack : USize) (act : BaseIO Unit) : BaseIO Bool
+/-- Run `act` in a new thread, with this many bytes of stack; false if the system refuses it. (Lean stops the program then.) -/
+@[noinline] def newThread (stack : USize) (act : BaseIO Unit) : BaseIO Bool := spawnPrim stack act
 
 def startThread (f : Value) (a : Array Value) (kw : Kw) : M Nat := do
   if ← finalizing.get then threadError "can't create new thread at interpreter shutdown"
@@ -388,11 +397,15 @@ def startThread (f : Value) (a : Array Value) (kw : Kw) : M Nat := do
   starting.modify (·.insert no (f, a, kw))
   threadCount.modify (· + 1)
   let sz ← threadStack.get
-  setStack (if sz == 0 then 0x4000000 else max 0x1000000 sz).toUSize
   -- the new thread's identifier is known once it has had a turn or is waiting for one
   let started ← IO.Promise.new (α := Nat)
-  let t ← (IO.asTask (prio := .dedicated) (do started.resolve (← ident); threadBody no) : BaseIO _)
-  tasks.modify fun ts => (if ts.size > 64 then ts.extract 32 ts.size else ts).push t
+  -- addresses are counted too (`docs/runtime.md`): 8 MB, as in C, hold 1,800 levels of the recursions that take most, 14,000 calls of a function
+  let limit ← recLimit.get
+  let sz := if sz != 0 then max 0x1000000 sz else if limit ≤ 1500 then 0x800000 else if limit ≤ 3000 then 0x1000000 else 0x4000000
+  if !(← newThread ((sz + 4095) / 4096 * 4096).toUSize (do started.resolve (← ident); threadBody no)) then
+    starting.modify (·.erase no)
+    threadCount.modify (· - 1)
+    raise "RuntimeError" "can't start new thread"
   let id := (← IO.wait started.result?).getD 0
   -- it reads this at its first turn, which this thread still has
   if interp.id != 0 then bornIn.modify (·.insert id interp.id)

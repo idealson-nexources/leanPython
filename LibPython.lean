@@ -7,6 +7,7 @@ namespace LeanPython.Embed
 @[extern c inline "({ extern lean_object* initialize_LeanPython_LibPython(uint8_t); extern void lean_io_mark_end_initialization(void); extern void lean_init_task_manager(void);
   __asm__(\".pushsection .init_array,\\\"aw\\\"\\n.balign 8\\n.quad PyLean_load\\n.popsection\\n\");
   static int once_; if (once_++) return lean_box(0);
+  extern void _ZN4lean7lthread21set_thread_stack_sizeEm(size_t); mi_option_set(mi_option_arena_reserve, 65536); _ZN4lean7lthread21set_thread_stack_sizeEm(0x100000); /* as in Main.lean */
   lean_object* r_ = initialize_LeanPython_LibPython(1); lean_io_mark_end_initialization();
   if (!lean_io_result_is_ok(r_)) { lean_io_result_show_error(r_); __builtin_trap(); }
   lean_dec_ref(r_); lean_init_task_manager(); lean_box(0); })"]

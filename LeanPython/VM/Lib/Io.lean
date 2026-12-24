@@ -70,6 +70,7 @@ def readAll (v : Value) : M Value := do
       match d.prim with | .bytes _ => x | _ => typeError "read() should return bytes"
     if b.size == 0 then break
     any := true
+    if (out.size + b.size) / 0x1000000 != out.size / 0x1000000 then sizeOk (2 * (out.size + b.size))
     out := out ++ b
   return .bytes out
 
@@ -222,6 +223,7 @@ def FileSt.mode (s : FileSt) : String :=
 
 /-- Read once; `none` when it would block. -/
 def fdReadOpt (fd : Int) (n : Nat) : M (Option ByteArray) := do
+  sizeOk n
   let b ← room n
   let r ← blocking (c "read" #[.i fd, .b b, .i n])
   if int32 r == -1 then
@@ -249,6 +251,7 @@ partial def fdReadAll (fd : Int) (hint : Nat) : M (Option ByteArray) := do
     | none => if out.size == 0 then return none else break
     | some b =>
       if b.size == 0 then break
+      if out.size > 0 then sizeOk (2 * (out.size + b.size))
       out := if out.size == 0 then b else out ++ b
       want := max 65536 (min out.size 16777216)
   return some out
@@ -1101,7 +1104,7 @@ def initBuffered : BaseIO Unit := do
       if w then checkCan a[0]! "writable"
       let n ← match a[1]! with | .unbound => pure (8192 : Int) | x => ssize x
       if n ≤ 0 then valueError "buffer size must be strictly positive"
-      if n ≥ 2 ^ 46 then raise "MemoryError" ""
+      sizeOk n.toNat
       c.set { raw := a[0]!, size := n.toNat, readable := r, writable := w, ok := true }
       try discard <| rawTell a[0]! catch e => if ← isExc e "Exception" then pure () else throw e
       return .none

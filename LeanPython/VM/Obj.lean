@@ -290,6 +290,8 @@ def mkExc (cls : Value) (args : Array Value) : BaseIO Value := do
   mkExcF cls args (excInitFields n args)
 
 def raise {α : Type} (cls msg : String) : M α := do throw (← mkExc (excT cls) #[.str msg])
+/-- `PyErr_NoMemory`. -/
+@[noinline] def outOfMemory {α : Type} : M α := do throw (← mkExc (excT "MemoryError") #[])
 def typeError {α : Type} (m : String) : M α := raise "TypeError" m
 def valueError {α : Type} (m : String) : M α := raise "ValueError" m
 def indexError {α : Type} (m : String) : M α := raise "IndexError" m
@@ -496,8 +498,14 @@ def argOr (a : Array Value) (kw : Kw) (i : Nat) (n : String) (d : Value) : Value
 
 initialize callHook : Cell CallFn ← mkCell fun _ _ _ => pure .none
 
-/-- Is little left of this thread's stack? -/
-@[extern c inline "({ static __thread char *lim_; if (!lim_) { extern int pthread_getattr_np(unsigned long, void*); extern unsigned long pthread_self(void); extern int pthread_attr_getstack(const void*, void**, size_t*); extern int pthread_attr_destroy(void*); char a_[64]; void *p_ = 0; size_t n_ = 0; if (pthread_getattr_np(pthread_self(), a_) == 0) { pthread_attr_getstack(a_, &p_, &n_); pthread_attr_destroy(a_); } lim_ = p_ ? (char*)p_ + (n_ > 0x10000000 ? n_ - 0x10000000 : 0) + 0x400000 : (char*)1; } (char*)__builtin_frame_address(0) < lim_; })"]
+/-- Is little left of this thread's stack? 256 MB of it are used at most. The first thread's is that of the process, whose size is a limit (`stackLimit`). -/
+@[extern c inline "({ static __thread char *lim_; char* at_ = (char*)__builtin_frame_address(0); if (!lim_) { \
+  extern int pthread_getattr_np(unsigned long, void*); extern unsigned long pthread_self(void); extern int pthread_attr_getstack(const void*, void**, size_t*); extern int pthread_attr_destroy(void*); \
+  extern int getrlimit(int, void*); extern int getpid(void); extern long syscall(long, ...); extern unsigned long getauxval(unsigned long); \
+  size_t a_[8], l_[2] = {0, 0}, n_ = 0; void* p_ = 0; char* e_ = (char*)((getauxval(31) | 0xFFF) + 1); const size_t most_ = 0x10000000; getrlimit(3, l_); \
+  if (at_ < e_ && (size_t)(e_ - at_) < l_[0] && (size_t)(e_ - at_) < most_ && getpid() == (int)syscall(186)) { n_ = l_[0] < most_ ? l_[0] : most_; p_ = e_ - n_; } \
+  else if (pthread_getattr_np(pthread_self(), a_) == 0) { pthread_attr_getstack(a_, &p_, &n_); pthread_attr_destroy(a_); } \
+  lim_ = p_ ? (char*)p_ + (n_ > most_ ? n_ - most_ : 0) + (n_ > 0x800000 ? 0x400000 : n_ / 2) : (char*)1; } at_ < lim_; })"]
 private opaque stackLowPrim (u : Unit) : BaseIO UInt8
 @[noinline] def stackLowOp (u : Unit) : BaseIO UInt8 := stackLowPrim u
 @[inline] def stackLow : BaseIO Bool := do return (← stackLowOp ()) != 0
@@ -1249,10 +1257,44 @@ initialize lateClasses : Cell (Array Value) ← mkCell #[]
 /-- Has a signal come whose handler was not called yet? (`Ffi.sigState`) -/
 @[extern c inline "((uint8_t)({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(10, 0); }))"]
 private opaque signalled : BaseIO Bool
-/-- Something waits for `attendHook`, which `runPending` alone does not deal with: `attention` stays set until then. -/
-initialize owed : Cell Bool ← mkCell false
-/-- Have the running thread call `attendHook` before its next statement. -/
-def alert : BaseIO Unit := do owed.set true; attention.set true
+/-- Would the system give `n` bytes more? The allocator may have them still, from what the program freed. -/
+@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); size_t n_ = #1, z_ = n_ + n_ / 8 + 0x2000000; \
+  uint8_t r_ = 0; if (n_ < 0x100000000000) { void* p_ = mmap(0, z_, 3, 0x22, -1, 0); if (p_ != (void*)-1) { munmap(p_, z_); r_ = 1; } else { p_ = mi_malloc(n_); if (p_) { mi_free(p_); r_ = 1; } } } r_; })"]
+private opaque hasRoomPrim (n : USize) : BaseIO Bool
+@[noinline] def hasRoom (n : USize) : BaseIO Bool := do
+  -- the answer no is not the end of the memory
+  discard <| keepAside 4
+  let r ← hasRoomPrim n
+  discard <| keepAside 5
+  return r
+/-- Raise `MemoryError` if there is no room for `n` things of `each` bytes. -/
+@[inline] def sizeOk (n : Nat) (each : Nat := 1) : M Unit := do
+  if n * each > 0x1000000 then if !(← tryRoom (n * each)) then outOfMemory
+where
+  @[noinline] tryRoom (n : Nat) : BaseIO Bool := do
+    if n > 0x1000000000 || (← keepAside 2) != 0 then return false
+    hasRoom n.toUSize
+
+/-- Does one more element need another array? -/
+@[extern c inline "((uint8_t)(!lean_is_exclusive(#1) || lean_array_size(#1) == lean_array_capacity(#1)))"] private opaque isFull (a : @& Array Value) : Bool
+-- writes: an array that nothing else has, which `listPush` puts back
+/-- The same array with room for 1/8 more, where Lean's own doubles it. -/
+@[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_array_size(a_); lean_object* w_ = lean_alloc_array(n_, n_ + n_ / 8 + 8); lean_object** p_ = lean_array_cptr(a_); lean_object** q_ = lean_array_cptr(w_); \
+  uint8_t x_ = lean_is_exclusive(a_); for (size_t i_ = 0; i_ < n_; i_++) { q_[i_] = p_[i_]; if (!x_) lean_inc(p_[i_]); } if (x_) lean_to_array(a_)->m_size = 0; lean_dec_ref(a_); w_; })"]
+private opaque widen (a : Array Value) : Array Value
+/-- Put `v` at the end of a list. -/
+@[inline] def listPush (r : U) (v : Value) : M Unit := do
+  let c := r.ref (Array Value)
+  let a ← c.take
+  if a.usize < 0x40000 then c.set (a.push v) else long c a v
+where
+  @[noinline] long (c : Cell (Array Value)) (a : Array Value) (v : Value) : M Unit := do
+    if !isFull a then c.set (a.push v)
+    else if ← hasRoom (a.usize * 16) then c.set (a.push v)
+    else if ← hasRoom (a.usize * 9 + 64) then c.set ((widen a).push v)
+    else
+      c.set a
+      outOfMemory
 
 /-- What values look like in memory: heads (`Gc.headOf`) of the value for each kind of object that CPython's collector follows, and of what some of
 their cells hold. -/

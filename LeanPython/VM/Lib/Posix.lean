@@ -172,6 +172,7 @@ def readDir (p : Path) : M (Array (ByteArray × Nat × Nat)) := do
 
 /-- Read at most `n` bytes. -/
 def fdRead (fd : Int) (n : Nat) : M ByteArray := do
+  sizeOk n
   let b ← room n
   let r ← sys "read" #[.i fd, .b b, .i n]
   return b.extract 0 r.toNat
@@ -337,10 +338,40 @@ def spawn (search : Bool) (a : Array Value) : M Value := do
     | none => match ← sym? "environ" with | some e => pure (Arg.p (← peek e)) | none => pure .null
   let pid ← room 8
   io (do (← IO.getStdout).flush)
+  discard <| stackLimit 1
   let r ← ci fn #[.b pid, z p.b, .b fa, .b at_, .b av, envp]
+  discard <| stackLimit 2
   if keep.size + k1.size + k2.size == 0 then return .none
   if r != 0 then osErrN r a[0]!
   return .int (i32 pid 0)
+
+/-- `system` of the C library, which would give our limit of the stack to the command (`stackLimit`) or leave the first thread without it until the end. -/
+partial def system (cmd : ByteArray) : M Int := do
+  let ign := leBytes 1 152
+  let (oint, oquit, old) := (← room 152, ← room 152, ← room 128)
+  discard <| c "pthread_sigmask" #[.i 0, .b (leBytes (1 <<< 16) 128), .b old]
+  discard <| c "sigaction" #[.i 2, .b ign, .b oint]
+  discard <| c "sigaction" #[.i 3, .b ign, .b oquit]
+  let at_ ← room 336
+  discard <| c "posix_spawnattr_init" #[.b at_]
+  discard <| c "posix_spawnattr_setsigmask" #[.b at_, .b old]
+  discard <| c "posix_spawnattr_setsigdefault" #[.b at_, .b (leBytes ((if u64 oint 0 == 1 then 0 else 2) + if u64 oquit 0 == 1 then 0 else 4) 128)]
+  discard <| c "posix_spawnattr_setflags" #[.b at_, .i 12]
+  let (av, keep) ← cstrArray #["sh".toUTF8, "-c".toUTF8, cmd]
+  let envp ← match ← sym? "environ" with | some e => pure (Arg.p (← peek e)) | none => pure .null
+  let pid ← room 8
+  discard <| stackLimit 1
+  let r ← ci "posix_spawn" #[.b pid, z "/bin/sh".toUTF8, .null, .b at_, .b av, envp]
+  discard <| stackLimit 2
+  let st ← room 8
+  let rec wait : M Int := do
+    if int32 (← blocking (c "waitpid" #[.i (i32 pid 0), .b st, .i 0])) == i32 pid 0 then return i32 st 0
+    if (← errno) == 4 then wait else return -1
+  let st ← if r != 0 || keep.isEmpty then pure 0x7F00 else wait
+  discard <| c "sigaction" #[.i 2, .b oint, .null]
+  discard <| c "sigaction" #[.i 3, .b oquit, .null]
+  discard <| c "pthread_sigmask" #[.i 2, .b old, .null]
+  return st
 
 def passwdStr (p : ByteArray) (o : Nat) : BaseIO Value := do
   let q := u64 p o
@@ -545,7 +576,7 @@ def initPosix : BaseIO Unit := do
         let n ← confName "confstr_names" a[0]!
         let l ← c "confstr" #[.i n, .null, .i 0]
         if l == 0 then if (← errno) != 0 then osErr else return .none
-        let b ← room l.toNat
+        let b ← roomM l.toNat
         discard <| c "confstr" #[.i n, .b b, .i l]
         return .str (fsDecode (b.extract 0 (l.toNat - 1))),
       ← f "cpu_count" "" fun _ => return .int (← c "sysconf" #[.i 84]),
@@ -570,7 +601,9 @@ def initPosix : BaseIO Unit := do
         let (av, keep) ← cstrArray (← argvOf "execv" a[1]!)
         audit "os.exec" #[a[0]!, a[1]!, .none]
         io (do (← IO.getStdout).flush)
+        discard <| stackLimit 1
         discard <| c "execv" #[z p.b, .b av]
+        discard <| stackLimit 2
         if keep.isEmpty then return .none
         osErr a[0]!,
       ← f "execve" "path, argv, env" fun a => do
@@ -581,9 +614,11 @@ def initPosix : BaseIO Unit := do
         let (ev, k2) ← cstrArray (← envOf a[2]!)
         audit "os.exec" #[a[0]!, a[1]!, a[2]!]
         io (do (← IO.getStdout).flush)
+        discard <| stackLimit 1
         match p.fd with
         | some fd => discard <| c "fexecve" #[.i fd, .b av, .b ev]
         | none => discard <| c "execve" #[z p.b, .b av, .b ev]
+        discard <| stackLimit 2
         if k1.isEmpty && k2.size > 100000 then return .none
         osErr a[0]!,
       ← f "fork" "" fun _ => do
@@ -832,7 +867,7 @@ def initPosix : BaseIO Unit := do
       ← f "pread" "fd, length, offset, /" fun a => do
         let n ← ssize a[1]!
         if n < 0 then osErrN 22
-        let b ← room n.toNat
+        let b ← roomM n.toNat
         let r ← sys "pread" #[.i (← cInt a[0]!), .b b, .i n, .i (← ssize a[2]!)]
         return .bytes (b.extract 0 r.toNat),
       ← f "pwrite" "fd, buffer, offset, /" fun a => do
@@ -847,7 +882,7 @@ def initPosix : BaseIO Unit := do
         return .int (← fdWrite (← cInt a[0]!) (bs.foldl (· ++ ·) .empty)),
       ← f "preadv" "fd, buffers, offset, flags=, /" fun a => do
         let n ← total a[1]! "preadv2"
-        let b ← room n
+        let b ← roomM n
         let io ← fresh (leBytes (toI (← dataPtr b)) 8 ++ leBytes n 8)
         let off ← ssize a[2]!
         let r ← sys "preadv2" #[.i (← cInt a[0]!), .b io, .i 1, .i off, .i (← optInt a[3]! 0)]
@@ -907,7 +942,7 @@ def initPosix : BaseIO Unit := do
       ← f "getrandom" "size, flags=" fun a => do
         let n ← ssize a[0]!
         if n < 0 then osErrN 22
-        let b ← room n.toNat
+        let b ← roomM n.toNat
         let r ← sys "getrandom" #[.b b, .i n, .i (← optInt a[1]! 0)]
         return .bytes (b.extract 0 r.toNat),
       ← ints "setns" "fd, nstype=", ← ints "unshare" "flags",
@@ -916,7 +951,7 @@ def initPosix : BaseIO Unit := do
         let p ← pathOf (← fspathV a[0]!) "system"
         audit "os.system" #[.bytes p.b]
         io (do (← IO.getStdout).flush)
-        return .int (int32 (← blocking (c "system" #[z p.b]))),
+        return .int (← system p.b),
       ← f "tcgetpgrp" "fd, /" fun a => return .int (int32 (← sys "tcgetpgrp" #[.i (← cInt a[0]!)])),
       ← ints "tcsetpgrp" "fd, pgid, /",
       ← f "times" "" fun _ => do

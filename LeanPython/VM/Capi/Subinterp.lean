@@ -318,7 +318,7 @@ initialize defMod "_xxsubinterpreters" do
       | _ => raise "SystemError" "bad argument to internal function"
       match ← runIn i code ns with
       | none => return .none
-      | some none => raise "MemoryError" ""
+      | some none => outOfMemory
       | some (some (name, msg)) => throw (← call runFailed #[.str s!"{name}: {msg}"]),
     ← fnS m "is_shareable" "obj" fun a => return .bool (← canShare a[0]!)]
 
