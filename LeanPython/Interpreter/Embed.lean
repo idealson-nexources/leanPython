@@ -97,6 +97,10 @@ private def int (p : USize) (f : String) : BaseIO Int := return Ffi.int32 (Ffi.t
 private def setInt (p : USize) (f : String) (n : Int) : BaseIO Unit := poke32 (p + off f) (Ffi.usz n).toUInt32
 private def setInts (p : USize) (l : List (String × Int)) : BaseIO Unit := for (f, n) in l do setInt p f n
 private def str (p : USize) (f : String) : BaseIO (Option String) := do wideOpt (← peek (p + off f))
+private def flag (n : String) : BaseIO Int := do
+  let some p ← Ffi.sym? n | return 0
+  return Ffi.int32 (Ffi.toI (← peek32 p).toUSize)
+private def setFlag (n : String) (x : Bool) : BaseIO Unit := do if let some p ← Ffi.sym? n then poke32 p (if x then 1 else 0)
 private def setStr (p : USize) (f : String) (s : Option String) : BaseIO Unit := do
   cfree (← peek (p + off f))
   poke (p + off f) (← match s with | some s => wideDup s | none => pure 0)
@@ -118,6 +122,29 @@ private def initDefaults (p : USize) : BaseIO Unit := do
   initDefaults p
   setInts p [("_config_init", 3), ("isolated", 1), ("use_environment", 0), ("user_site_directory", 0), ("dev_mode", 0), ("install_signal_handlers", 0),
     ("use_hash_seed", 0), ("faulthandler", 0), ("tracemalloc", 0), ("perf_profiling", 0), ("int_max_str_digits", 4300), ("safe_path", 1), ("pathconfig_warnings", 0)]
+/-- Write the fields of a table, except these. -/
+private def writeTable (p : USize) (t : CfgTable) (skip : List String := []) : BaseIO Unit := do
+  for (f, v) in t do
+    if skip.contains f then continue
+    match v with
+    | .int n => if f == "hash_seed" then poke (p + off f) (Ffi.usz n) else setInt p f n
+    | .str v => setStr p f v
+    | .list l => listSet (p + off f) l
+/-- All its fields. -/
+private def readStruct (p : USize) : BaseIO CfgTable :=
+  configFields.mapM fun (f, kind) => do
+    let v ← match kind with
+      | .nat | .int => do pure (CfgVal.int (← int p f))
+      | .ulong => do pure (.int (← peek (p + off f)).toNat)
+      | .text | .opt => do pure (.str (← str p f))
+      | .list => do pure (.list (← listAt (p + off f)))
+    return (f, v)
+/-- The settings in use. -/
+@[export PyLean_PyInterpreterState_GetConfigCopy] def getConfigCopy (p : USize) : BaseIO UInt32 :=
+  return (← api (0 - 1) do writeTable p (← configTable); return 0).toUInt32
+@[export PyLean_PyInterpreterState_SetConfig] def setConfig (p : USize) : BaseIO UInt32 :=
+  return (← api (0 - 1) do setTable (← readStruct p); return 0).toUInt32
+
 @[export PyConfig_Clear] def configClear (p : USize) : BaseIO Unit := do
   for (f, size) in fields do
     if size == 16 then listClear (p + off f)
@@ -176,25 +203,56 @@ initialize early : Cell Config ← mkCell { embedded := true }
   if (n.getD "") != "" then early.modify ({ · with home := n })
 @[export Py_SetPath] def setPath (w : USize) : BaseIO Unit := do
   let n ← wideOpt w
-  early.modify ({ · with paths := n.map fun s => (s.splitOn ":").toArray })
+  early.modify ({ · with paths := n.map fun s => (s.splitOn ":").toArray, bare := n.isSome })
 @[export Py_SetStandardStreamEncoding] def setStreams (enc errors : USize) : BaseIO UInt32 := do
   if ← running.get then return 0xFFFFFFFF
   let opt (p : USize) : BaseIO (Option String) := do if p == 0 then return none else return some (← cstr p)
   let (enc, errors) := (← opt enc, ← opt errors)
-  early.modify fun c => { c with ioEnc := enc.getD c.ioEnc, ioErrors := errors.getD c.ioErrors, ioFixed := true }
+  early.modify fun c => { c with
+    ioEnc := enc.getD c.ioEnc, ioErrors := errors.getD c.ioErrors
+    given := c.given ++ (if enc.isSome then ["stdio_encoding"] else []) ++ (if errors.isSome then ["stdio_errors"] else []) }
   return 0
+/-- `PyPreConfig` was read, once for each start. -/
+initialize preDone : Cell Bool ← mkCell false
 private def preRead (p : USize) : BaseIO Unit := do
-  let at_ (f : String) : BaseIO Int := do
-    return Ffi.int32 (Ffi.toI (← peek32 (p + (preFields.idxOf f).toUSize * 4)).toUSize)
-  let utf8 ← at_ "utf8_mode"
+  if ← preDone.get then return
+  preDone.set true
+  let at_ (f : String) : BaseIO Int := return Ffi.int32 (Ffi.toI (← peek32 (p + (preFields.idxOf f).toUSize * 4)).toUSize)
   let kind ← at_ "_config_init"
-  let isolated := (← at_ "isolated") > 0
-  let noEnv := isolated || (← at_ "use_environment") == 0
-  let dev := (← at_ "dev_mode") > 0
-  early.modify fun c => { c with utf8 := if utf8 > 0 then some true else if utf8 == 0 && kind != 1 then some false else c.utf8, isolated, ignoreEnv := noEnv, devMode := dev }
-@[export Py_PreInitialize] def preInitialize (st p : USize) : BaseIO USize := do preRead p; ok st
-@[export Py_PreInitializeFromBytesArgs] def preInitializeBytes (st p _argc _argv : USize) : BaseIO USize := do preRead p; ok st
-@[export Py_PreInitializeFromArgs] def preInitializeArgs (st p _argc _argv : USize) : BaseIO USize := do preRead p; ok st
+  let compat := kind == 1
+  -- the functions without a configuration look at the variables of C
+  let isolated ← at_ "isolated"
+  let isolated ← if compat && isolated < 0 then flag "Py_IsolatedFlag" else pure isolated
+  let env ← at_ "use_environment"
+  let env ← if compat && env < 0 then pure (if (← flag "Py_IgnoreEnvironmentFlag") != 0 then 0 else 1) else pure env
+  let utf8 ← if compat && (← flag "Py_UTF8Mode") > 0 then pure 1 else at_ "utf8_mode"
+  let values := ((← at_ "parse_argv"), (← at_ "configure_locale"), (← at_ "coerce_c_locale"), (← at_ "coerce_c_locale_warn"), (← at_ "dev_mode"), (← at_ "allocator"))
+  let (parse, locale, coerce, warn, dev, allocator) := values
+  -- the functions without a configuration find there what was settled first
+  setFlag "Py_IsolatedFlag" (isolated > 0)
+  setFlag "Py_IgnoreEnvironmentFlag" (isolated > 0 || env == 0)
+  early.modify fun c => { c with
+    preApi := kind.toNat, preParse := parse > 0, setLocale := locale != 0, mayCoerce := coerce != 0, coerceWarn := warn > 0 && locale != 0, allocator := allocator.toNat
+    utf8 := if utf8 > 0 then some true else if utf8 == 0 then some false else none
+    isolated := isolated > 0, ignoreEnv := isolated > 0 || env == 0, devMode := dev > 0 }
+/-- The same from a `PyConfig`, when nothing was asked before. -/
+private def preFrom (config : USize) : BaseIO Unit := do
+  if ← preDone.get then return
+  let p ← calloc 40
+  match ← int config "_config_init" with
+  | 1 => preCompat p
+  | 3 => preIsolated p
+  | _ => prePython p
+  for f in ["parse_argv", "isolated", "use_environment", "dev_mode"] do
+    let n ← int config f
+    if n != -1 then poke32 (p + (preFields.idxOf f).toUSize * 4) (Ffi.usz n).toUInt32
+  preRead p
+  cfree p
+@[export Py_PreInitialize] def preInitialize (st p : USize) : BaseIO USize := do
+  if p == 0 then return ← errs st "_Py_PreInitializeFromPyArgv" "preinitialization config is NULL"
+  preRead p; ok st
+@[export Py_PreInitializeFromBytesArgs] def preInitializeBytes (st p _argc _argv : USize) : BaseIO USize := preInitialize st p
+@[export Py_PreInitializeFromArgs] def preInitializeArgs (st p _argc _argv : USize) : BaseIO USize := preInitialize st p
 
 -- ============================================================
 -- Start
@@ -208,9 +266,6 @@ private opaque knownPrim (u : UInt8) : BaseIO Unit
 instance : Inhabited Program := ⟨.stdin⟩
 initialize todo : Cell (Program × Config) ← mkCell (.stdin, {})
 
-private def xOption (s : String) : String × Option String :=
-  match s.splitOn "=" with | k :: vs@(_ :: _) => (k, some ("=".intercalate vs)) | _ => (s, none)
-
 /-- Audit hooks given before the start. -/
 private def startHooks_ : M Unit := do
   if (← earlyHooks.get).isEmpty then return
@@ -219,112 +274,95 @@ private def startHooks_ : M Unit := do
   earlyHooks.set #[]
 initialize atStart.set startHooks_
 
+/-- Between the two parts of a start with `_init_main = 0`: the settings. -/
+initialize core : Cell (Option Config) ← mkCell none
+
+private def fallible (body : M Unit) : BaseIO (Option String) := do
+  match ← body.toBaseIO with
+  | .ok _ => syncOut; return none
+  | .error e =>
+    match ← (report e).toBaseIO with | _ => pure ()
+    return some "the interpreter could not start"
 /-- Start the interpreter and the C API; the caller has the lock. -/
-private def startUp (cf : Config) (prog : Program) : BaseIO (Option String) := do
-  let act : IO (Except String Unit) := do
-    let cf := { cf with warnopts := cf.warnopts ++ (← earlyWarn.get), xopts := cf.xopts ++ (← earlyX.get).map xOption }
-    earlyWarn.set #[]
-    earlyX.set #[]
-    let cf ← match ← Cli.settle (← IO.appPath).toString cf with | .ok cf => pure cf | .error e => return .error ((e.splitOn "\nPython runtime").head!)
-    let paths ← prepare cf
-    todo.set (prog, cf)
-    let body : M Unit := do
-      Interpreter.start paths
-      discard <| newMain none
-      Capi.start
-      startHooks_
-    match ← body.toBaseIO with
-    | .ok _ => syncOut; return .ok ()
-    | .error e =>
-      match ← (report e).toBaseIO with | _ => pure ()
-      return .error "the interpreter could not start"
-  match ← act.toBaseIO with
-  | .ok (.ok _) => return none
-  | .ok (.error e) => return some e
-  | .error e => return some e.toString
+private def startUp (cf : Config) (prog : Program) : IO (Option String) := do
+  let cf ← match ← Cli.settle (← IO.appPath).toString cf with | .ok cf => pure cf | .error e => return some ((e.splitOn "\nPython runtime").head!)
+  let paths ← prepare cf
+  todo.set (prog, cf)
+  let write : M Unit := do (← flagsHook.get) (← configTable)
+  fallible do
+    if cf.twoParts then
+      Interpreter.startCore paths
+      let e ← mkInst printerT (2 : Int)
+      modDict sysD fun d => (d.setStr "stderr" e).setStr "__stderr__" e
+      core.set (some cf)
+    else Interpreter.start paths
+    discard <| newMain none
+    Capi.start
+    write
+    startHooks_
 
 @[export Py_IsInitialized] def isInitialized : BaseIO UInt32 := return if ← running.get then 1 else 0
-@[export PyLean_Py_IsCoreInitialized] def isCoreInitialized : BaseIO UInt32 := isInitialized
-@[export Py_InitializeEx] def initializeEx (signals : UInt32) : BaseIO Unit := do
-  knownPrim 0
-  if ← running.get then return
-  let flag (n : String) : BaseIO Nat := do
-    let some p ← Ffi.sym? n | return 0
-    return (← peek32 p).toNat
-  let on (n : String) : BaseIO Bool := return (← flag n) != 0
-  let e ← early.get
-  let cf := { e with
-    signals := signals != 0, debug := (← flag "Py_DebugFlag"), inspect := (← on "Py_InspectFlag"), interactive := (← on "Py_InteractiveFlag")
-    optimize := (← flag "Py_OptimizeFlag"), dontWrite := (← on "Py_DontWriteBytecodeFlag"), noUserSite := (← on "Py_NoUserSiteDirectory"), noSite := (← on "Py_NoSiteFlag")
-    ignoreEnv := e.ignoreEnv || (← on "Py_IgnoreEnvironmentFlag"), verbose := (← flag "Py_VerboseFlag"), bytesWarning := (← flag "Py_BytesWarningFlag")
-    quiet := (← on "Py_QuietFlag"), isolated := e.isolated || (← on "Py_IsolatedFlag"), unbuffered := (← on "Py_UnbufferedStdioFlag") }
-  if let some m ← startUp cf .stdin then fatal "Py_InitializeEx" m
-@[export Py_Initialize] def initialize_ : BaseIO Unit := initializeEx 1
+@[export PyLean_Py_IsCoreInitialized] def isCoreInitialized : BaseIO UInt32 := return if (← running.get) || (← core.get).isSome then 1 else 0
 
 /-- Settings and program of a `PyConfig`; or the status of the process, when its command line ends there. -/
 private def configRead (p : USize) : IO ((Config × Program) ⊕ UInt32) := do
+  preFrom p
   let e ← early.get
-  let compat := (← int p "_config_init") == 1
+  let api ← int p "_config_init"
+  -- the functions without a configuration look at the variables of C, which say the contrary of some fields
+  if api == 1 then
+    for (f, v) in [("isolated", "Py_IsolatedFlag"), ("bytes_warning", "Py_BytesWarningFlag"), ("inspect", "Py_InspectFlag"), ("interactive", "Py_InteractiveFlag"),
+        ("optimization_level", "Py_OptimizeFlag"), ("parser_debug", "Py_DebugFlag"), ("verbose", "Py_VerboseFlag"), ("quiet", "Py_QuietFlag")] do
+      if (← int p f) == -1 then setInt p f (← flag v)
+    for (f, v) in [("use_environment", "Py_IgnoreEnvironmentFlag"), ("pathconfig_warnings", "Py_FrozenFlag"), ("buffered_stdio", "Py_UnbufferedStdioFlag"),
+        ("site_import", "Py_NoSiteFlag"), ("write_bytecode", "Py_DontWriteBytecodeFlag"), ("user_site_directory", "Py_NoUserSiteDirectory")] do
+      if (← int p f) == -1 then setInt p f (if (← flag v) != 0 then 0 else 1)
   let pos (f : String) (d : Nat := 0) : BaseIO Nat := do let n ← int p f; return if n < 0 then d else n.toNat
   let on (f : String) (d : Bool := false) : BaseIO Bool := do let n ← int p f; return if n < 0 then d else n != 0
-  let isolated ← on "isolated"
+  let isolated ← on "isolated" e.isolated
+  let some_ (f : String) (d : Option String) : BaseIO (Option String) := return (← str p f).orElse fun _ => d
+  let sysWarn ← earlyWarn.get
+  let sysX ← earlyX.get
+  earlyWarn.set #[]
+  earlyX.set #[]
+  let given ← ["dev_mode", "use_hash_seed", "faulthandler", "tracemalloc", "int_max_str_digits"].filterM fun f => return (← int p f) >= 0
+  let texts ← ["stdio_encoding", "stdio_errors"].filterM fun f => return (← str p f).isSome
+  let seed ← if (← int p "use_hash_seed") > 0 then pure (some (← peek (p + off "hash_seed")).toNat) else pure none
+  let argv ← listAt (p + off "argv")
+  let origArgv ← listAt (p + off "orig_argv")
   let mut cf := { e with
-    isolated, ignoreEnv := isolated || !(← on "use_environment" true) || (compat && e.ignoreEnv)
-    devMode := e.devMode || (← on "dev_mode")
-    signals := (← on "install_signal_handlers" true)
-    xopts := (← listAt (p + off "xoptions")).map xOption
-    warnopts := (← listAt (p + off "warnoptions")), origArgv := (← listAt (p + off "orig_argv")), argv := (← listAt (p + off "argv"))
+    api := api.toNat, isolated, ignoreEnv := isolated || !(← on "use_environment" !e.ignoreEnv), devMode := (← on "dev_mode" e.devMode), given := e.given ++ given ++ texts
+    signals := (← on "install_signal_handlers" true), hashSeed := seed
+    faulthandler := (← on "faulthandler"), tracemalloc := (← pos "tracemalloc"), importTime := (← on "import_time"), noRanges := !(← on "code_debug_ranges" true)
+    refCount := (← on "show_ref_count"), mallocStats := (← on "malloc_stats"), pycachePrefix := (← str p "pycache_prefix"), parseArgv := (← pos "parse_argv")
+    xopts := (← listAt (p + off "xoptions")).map xOption, warnopts := #[], sysWarn, ownWarn := (← listAt (p + off "warnoptions"))
+    origArgv := if origArgv.isEmpty && argv != #[""] then argv else origArgv, argv
     noSite := !(← on "site_import" true), bytesWarning := (← pos "bytes_warning"), warnEncoding := (← on "warn_default_encoding"), inspect := (← on "inspect")
     interactive := (← on "interactive"), optimize := (← pos "optimization_level"), debug := (← pos "parser_debug"), dontWrite := !(← on "write_bytecode" true)
-    verbose := (← pos "verbose"), quiet := (← on "quiet"), noUserSite := isolated || !(← on "user_site_directory" true), unbuffered := !(← on "buffered_stdio" true)
-    safePath := isolated || (← on "safe_path"), tracemalloc := (← pos "tracemalloc"), intMax := (← pos "int_max_str_digits" 4300), skipFirst := (← on "skip_source_first_line")
-    pycachePrefix := (← str p "pycache_prefix"), home := (← str p "home").orElse (fun _ => e.home), programName := (← str p "program_name").orElse (fun _ => e.programName)
-    exe := (← str p "executable").orElse (fun _ => e.exe), pythonPath := (← str p "pythonpath_env") }
-  if ← on "faulthandler" then cf := { cf with xopts := cf.xopts.push ("faulthandler", none) }
-  if let some s ← str p "stdio_encoding" then cf := { cf with ioEnc := s }
-  if let some s ← str p "stdio_errors" then cf := { cf with ioErrors := s }
-  if ← on "module_search_paths_set" then cf := { cf with paths := some (← listAt (p + off "module_search_paths")) }
+    verbose := (← pos "verbose"), quiet := (← on "quiet"), noUserSite := isolated || !(← on "user_site_directory" true), cStdio := (← on "configure_c_stdio")
+    unbuffered := !(← on "buffered_stdio" true), ioEnc := (← some_ "stdio_encoding" none).getD e.ioEnc, ioErrors := (← some_ "stdio_errors" none).getD e.ioErrors
+    checkPycs := (← some_ "check_hash_pycs_mode" none).getD "default", noFrozen := !(← on "use_frozen_modules" true), safePath := isolated || (← on "safe_path")
+    intMax := (← pos "int_max_str_digits" 4300), pathWarnings := (← on "pathconfig_warnings" true), programName := (← some_ "program_name" e.programName)
+    pythonPath := (← str p "pythonpath_env"), home := (← some_ "home" e.home), platlib := (← some_ "platlibdir" none).getD "lib", exe := (← some_ "executable" e.exe)
+    skipFirst := (← on "skip_source_first_line"), twoParts := (← int p "_init_main") == 0 }
+  if ← on "module_search_paths_set" then cf := { cf with paths := some (← listAt (p + off "module_search_paths")), bare := false }
+  if cf.programName.isNone then if let some a := argv[0]? then if !a.isEmpty then cf := { cf with programName := some a }
   let mut prog := Program.stdin
-  if !cf.argv.isEmpty && (← int p "parse_argv") == 1 then
-    let all := cf.argv
-    match ← Cli.parseOpts all[0]! { cf := { cf with argv := #[] } } (all.toList.drop 1) with
+  if !argv.isEmpty && cf.parseArgv == 1 then
+    match ← Cli.parseOpts argv[0]! { cf := { cf with argv := #[] } } (argv.toList.drop 1) with
     | .inr code => return .inr code
     | .inl o =>
       if o.versions > 0 then return .inr (← Cli.mainArgs ["-" ++ String.ofList (List.replicate o.versions 'V')])
-      if cf.programName.isNone then cf := { cf with programName := some all[0]! }
-      cf := { o.cf with programName := cf.programName, origArgv := if cf.origArgv.isEmpty then all else cf.origArgv }
+      cf := o.cf
       prog := o.prog
+  if cf.parseArgv == 1 then cf := { cf with parseArgv := 2 }
+  cf := { cf with xopts := cf.xopts ++ sysX.map xOption }
   -- what the fields ask for goes first
   if let some c ← str p "run_command" then prog := .command c
   else if let some m ← str p "run_module" then prog := .module m
   else if let some f ← str p "run_filename" then prog := .file f
   if cf.argv.isEmpty then cf := { cf with argv := #[""] }
-  return .inl (cf, prog)
-
-/-- Write the settings back where they came from. -/
-private def configWrite (p : USize) (cf : Config) (prog : Program) : IO Unit := do
-  let b (x : Bool) : Int := if x then 1 else 0
-  setInts p [("isolated", b cf.isolated), ("use_environment", b !cf.ignoreEnv), ("dev_mode", b cf.devMode), ("site_import", b !cf.noSite), ("bytes_warning", cf.bytesWarning),
-    ("warn_default_encoding", b cf.warnEncoding), ("inspect", b cf.inspect), ("interactive", b cf.interactive), ("optimization_level", cf.optimize), ("parser_debug", cf.debug),
-    ("write_bytecode", b !cf.dontWrite), ("verbose", cf.verbose), ("quiet", b cf.quiet), ("user_site_directory", b !cf.noUserSite), ("buffered_stdio", b !cf.unbuffered),
-    ("safe_path", b cf.safePath), ("int_max_str_digits", cf.intMax), ("skip_source_first_line", b cf.skipFirst),
-    ("faulthandler", b (cf.xopts.any (·.1 == "faulthandler"))), ("tracemalloc", (cf.tracemalloc : Int)), ("perf_profiling", 0), ("use_hash_seed", 0)]
-  if (← int p "parse_argv") == 1 then setInt p "parse_argv" 2
-  if (← int p "pathconfig_warnings") < 0 then setInt p "pathconfig_warnings" 1
-  listSet (p + off "xoptions") (cf.xopts.map fun (k, v) => match v with | some v => s!"{k}={v}" | none => k)
-  listSet (p + off "warnoptions") cf.warnopts
-  listSet (p + off "orig_argv") cf.origArgv
-  listSet (p + off "argv") cf.argv
-  match prog with
-  | .command c => setStr p "run_command" (some c)
-  | .module m => setStr p "run_module" (some m)
-  | .file f => setStr p "run_filename" (some f)
-  | .stdin => pure ()
-  -- the paths are found when the interpreter starts
-  for (f, v) in [("filesystem_encoding", "utf-8"), ("filesystem_errors", "surrogateescape"), ("stdio_encoding", cf.ioEnc), ("stdio_errors", cf.ioErrors),
-      ("check_hash_pycs_mode", "default"), ("program_name", cf.programName.getD "python3"), ("platlibdir", "lib")] do setStr p f (some v)
-  setStr p "pycache_prefix" cf.pycachePrefix
-  setStr p "home" cf.home
+  return .inl ({ cf with run := (← Cli.progField prog) }, prog)
 
 /-- Run `act` on the settings that were read, or tell why not. -/
 private def withConfig (st p : USize) (f : String) (act : Config → Program → IO (Option String)) : BaseIO USize := do
@@ -339,20 +377,39 @@ private def withConfig (st p : USize) (f : String) (act : Config → Program →
   match r with
   | .ok r => return r
   | .error e => errs st f e.toString
-@[export PyConfig_Read] def configReadAll (st p : USize) : BaseIO USize := withConfig st p "PyConfig_Read" fun cf prog => do
+@[export PyConfig_Read] def configReadAll (st p : USize) : BaseIO USize := withConfig st p "PyConfig_Read" fun cf _ => do
   match ← Cli.settle (← IO.appPath).toString cf with
   | .error e => return some ((e.splitOn "\nPython runtime").head!)
-  | .ok cf => configWrite p cf prog; return none
+  | .ok cf =>
+    -- the paths are found when the interpreter starts
+    writeTable p (← tableOf cf {}) ("module_search_paths_set" :: "_is_python_build" :: placeFields)
+    return none
 @[export Py_InitializeFromConfig] def initializeFromConfig (st p : USize) : BaseIO USize := do
   if p == 0 then return ← errs st "Py_InitializeFromConfig" "initialization config is NULL"
   if ← running.get then return ← ok st
-  if (← int p "_init_main") == 0 then return ← errs st "Py_InitializeFromConfig" "an initialization in two parts (_init_main = 0) is not supported"
-  let seed ← int p "use_hash_seed"
-  if seed > 0 then return ← errs st "Py_InitializeFromConfig" "hash_seed is not supported: set PYTHONHASHSEED before the library is loaded"
   withConfig st p "Py_InitializeFromConfig" fun cf prog => startUp cf prog
+@[export Py_InitializeEx] def initializeEx (signals : UInt32) : BaseIO Unit := do
+  if ← running.get then return
+  let config ← calloc layout.2
+  let st ← calloc 32
+  initCompat config
+  setInt config "install_signal_handlers" (if signals != 0 then 1 else 0)
+  discard <| initializeFromConfig st config
+  configClear config
+  if (← peek32 st) != 0 then die (← peek st) (← peek (st + 8)) (← peek (st + 16)) (← peek (st + 24))
+  cfree config
+  cfree st
+@[export Py_Initialize] def initialize_ : BaseIO Unit := initializeEx 1
 
+/-- The second part, after `_init_main = 0`. -/
 @[export PyLean_Py_InitializeMain] def initializeMain (st : USize) : BaseIO USize := do
-  if ← running.get then ok st else errs st "_Py_InitializeMain" "runtime core not initialized"
+  if (← core.get).isNone then
+    return ← if ← running.get then ok st else errs st "_Py_InitializeMain" "runtime core not initialized"
+  core.set none
+  discard <| syncIn.toBaseIO
+  match ← fallible Interpreter.startMain with
+  | none => ok st
+  | some m => errs st "_Py_InitializeMain" m
 /-- The command line as it was given: `int *argc, wchar_t ***argv`. -/
 @[export Py_GetArgcArgv] def getArgcArgv (argc argv : USize) : BaseIO Unit := do
   let a := (← todo.get).2.origArgv
@@ -370,6 +427,12 @@ private def lifted (act : IO UInt32) : BaseIO UInt32 := do
   | .ok n => return n
   | .error e => discard <| (IO.eprintln e.toString).toBaseIO; return 1
 
+/-- What was asked before a start holds for that one only, and the next one finds nothing of what an interpreter has of its own. -/
+private def forget : BaseIO Unit := do
+  Interpreter.renew
+  interpCount.set 0
+  early.set { embedded := true }
+  preDone.set false
 /-- `Py_FinalizeEx`: 0, or -1 if the standard streams could not be written. -/
 @[export Py_FinalizeEx] def finalizeEx : BaseIO UInt32 := do
   if !(← running.get) then return 0
@@ -377,8 +440,9 @@ private def lifted (act : IO UInt32) : BaseIO UInt32 := do
   let good ← match ← finish.toBaseIO with | .ok b => pure b | .error _ => pure true
   match ← (audit "cpython._PySys_ClearAuditHooks" #[]).toBaseIO with | _ => pure ()
   cHooks.set #[]
+  audited.set false
   discard <| lifted (closed 0)
-  early.set { embedded := true }
+  forget
   return if good then 0 else 0xFFFFFFFF
 @[export Py_Finalize] def finalize : BaseIO Unit := discard finalizeEx
 
@@ -391,7 +455,7 @@ private def leave (code : UInt32) : BaseIO UInt32 := do
   discard <| syncIn.toBaseIO
   let code ← runToEnd (runBody prog cf)
   discard <| lifted (closed code)
-  early.set { embedded := true }
+  forget
   leave code
 
 private def mainWith (args : Array String) : BaseIO UInt32 := do
@@ -418,6 +482,6 @@ private def mainWith (args : Array String) : BaseIO UInt32 := do
   let bad ← finalizeEx
   return if bad != 0 then 120 else if n < 0 then 1 else 0
 
-underscored embedNames "_PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized _Py_InitializeMain"
+underscored embedNames "_PyInterpreterState_GetConfigCopy _PyInterpreterState_SetConfig _PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized _Py_InitializeMain"
 
 end LeanPython.Embed

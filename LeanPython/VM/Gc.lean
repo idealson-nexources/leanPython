@@ -403,73 +403,161 @@ private def dropAnchors (cells : USize) : BaseIO Unit := do
   if t != 0 then freePrim t
   table.set (0, 0)
 
-/-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. -/
+/-- Anchored cells written before the last search that keep their anchor: address of pairs [cell, its number in `table`], and how many. -/
+initialize grew : Cell (USize × USize) ← mkCell (0, 0)
+private def forgetGrew : BaseIO Unit := do
+  freePrim (← grew.get).1
+  grew.set (0, 0)
+/-- Place of an address in a table of pairs [address, word], whose number of places is a power of 2: where it is, or the free place where it belongs. -/
+@[inline] private partial def slotOf (tab mask c : USize) : BaseIO USize := do
+  let rec go (i : USize) : BaseIO USize := do
+    let q := tab + 16 * (i &&& mask)
+    let x ← rd q
+    if x == c || x == 0 then return q else go (i + 1)
+  go ((c * 0x9E3779B97F4A7C15) >>> 32)
+private partial def powerFrom (n p : USize) : USize := if p < n then powerFrom n (2 * p) else p
+/-- The word given to an address in such a table, or `none_`. -/
+@[inline] private def wordFor (tab mask none_ c : USize) : BaseIO USize := do
+  let q ← slotOf tab mask c
+  if (← rd q) == 0 then return none_ else rd (q + 8)
+
+/-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. The path of one that one
+of the first cells was given stays: the modules of an interpreter go from one of them to another (`worlds`). There may be a million of
+anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. -/
 private partial def loosen (own cells : USize) : BaseIO USize := do
+  forgetGrew
   let mut n ← rd (cells + 16)
   let a ← anchoredOf cells
-  let num := (← rd a).toNat
+  let num ← rd a
   if num == 0 then return n
   if ← classMoved.get then
     classMoved.set false
     let all ← unanchored cells
     dropAnchors cells
     return all
-  let rec anyWritten (i stop : USize) : BaseIO Bool := do
-    if i < stop then
-      if (← rd (← rd i)) &&& writtenBit != 0 then return true else anyWritten (i + 8) stop
-    else return false
-  if !(← anyWritten (a + 8) (a + 8 + 8 * num.toUSize)) then return n
-  let mut written : Std.HashMap USize (Std.HashSet USize) := {}
+  let ws ← mallocPrim (16 * num)
+  if ws == 0 then return n
+  let rec gather (i k : USize) : BaseIO USize := do
+    if i < num then
+      let c ← rd (a + 8 + 8 * i)
+      if (← rd c) &&& writtenBit != 0 then wr (ws + 16 * k) c; gather (i + 1) (k + 1)
+      else gather (i + 1) k
+    else return k
+  let numW ← gather 0 0
   let total := 2 * (← rd (cells + 8)) + 1024
-  let log ← mallocPrim (8 * total + 8)
-  if log == 0 then return n
-  for i in [0:num] do
-    let c ← rd (a + 8 + 8 * i.toUSize)
-    let h ← rd c
-    if h &&& writtenBit != 0 then
-      let to ← mkCell ({} : Std.HashSet USize)
-      around own c log total false fun _ q => do
-        -- one that has no anchor took the place of one that had
-        if (← rd q) &&& anchorBits != 0 then to.modify (·.insert q)
-      written := written.insert c (← to.get)
-      wr c ((h &&& ~~~writtenBit) ||| anchorBit)
-  freePrim log
-  if written.isEmpty then return n
   let (t, m) ← table.get
-  -- in order, so that a cell comes after the one it was reached from
-  let mut out : Std.HashSet USize := {}
-  let mut place : Array USize := Array.mkEmpty m.toNat
-  let mut k : USize := 0
+  let size := powerFrom (2 * numW + 2) 16
+  let log ← if numW == 0 then pure 0 else mallocPrim (8 * total + 8)
+  let tab ← if numW == 0 then pure 0 else callocPrim (16 * size)
+  let nums ← if numW == 0 then pure 0 else mallocPrim (8 * m + 8)
+  if log == 0 || tab == 0 || nums == 0 then
+    freePrim ws; freePrim log; freePrim tab; freePrim nums
+    return n
+  let mask := size - 1
+  -- what each of them leads to now
+  let mut tos : Array (Std.HashSet USize) := #[]
+  for j in [0:numW.toNat] do
+    let c ← rd (ws + 16 * j.toUSize)
+    let to ← mkCell ({} : Std.HashSet USize)
+    around own c log total false fun _ q => do
+      -- one that has no anchor took the place of one that had
+      if (← rd q) &&& anchorBits != 0 then to.modify (·.insert q)
+    tos := tos.push (← to.get)
+    let q ← slotOf tab mask c
+    wr q c
+    wr (q + 8) j.toUSize
+    wr (ws + 16 * j.toUSize + 8) 0
+  for j in [0:numW.toNat] do
+    let c ← rd (ws + 16 * j.toUSize)
+    wr c (((← rd c) &&& ~~~writtenBit) ||| anchorBit)
+  freePrim log
+  let mut given : Std.HashMap USize USize := {}
+  for i in [0:min m.toNat 256] do
+    let j ← wordFor tab mask numW (← rd (t + 16 * i.toUSize))
+    if j < numW then for c in tos[j.toNat]! do if !given.contains c then given := given.insert c i.toUSize
   let lost : USize := 0xFFFFFFFFFFFFFFFF
-  for i in [0:m.toNat] do
-    let e := t + 16 * i.toUSize
-    let c ← rd e
-    let p := (← rd (e + 8)).toNat
-    let kept ← if i == 0 then pure true else
-      let q : USize := place[p]!
-      if q == lost then pure false
-      else match written[(← rd (t + 16 * q))]? with
-        | some to => pure (to.contains c)
-        | none => pure true
-    if kept then
-      place := place.push k
-      if k != i.toUSize then wr (t + 16 * k) c
-      if i != 0 then wr (t + 16 * k + 8) place[p]!
-      k := k + 1
-    else
-      place := place.push lost
-      out := out.insert c
-  if out.isEmpty then return n
+  -- those that lose their anchor, and how many
+  let out ← mallocPrim (8 * m + 8)
+  if out == 0 then
+    freePrim ws; freePrim tab; freePrim nums
+    let all ← unanchored cells
+    dropAnchors cells
+    return all
+  wr out 0
+  -- in order, so that a cell comes after the one it was reached from; those reached from the same one follow each other: `q` is the last of these,
+  -- `j` its number among the written ones
+  let rec walk (i k q j : USize) : BaseIO USize := do
+    if i < m then
+      let e := t + 16 * i
+      let c ← rd e
+      let p ← rd (e + 8)
+      let r ← if i == 0 then pure 0 else rd (nums + 8 * p)
+      let j ← if r == q || r == lost then pure j else wordFor tab mask numW (← rd (t + 16 * r))
+      let q := if r == lost then q else r
+      let mut r := r
+      if i != 0 && r != lost && j < numW then if !tos[j.toNat]!.contains c then r := lost
+      if r == lost then if let some g := given[c]? then if g < i then r := ← rd (nums + 8 * g)
+      if r == lost then
+        wr (nums + 8 * i) lost
+        let l ← rd out
+        wr out (l + 1)
+        wr (out + 8 + 8 * l) c
+        walk (i + 1) k q j
+      else
+        wr (nums + 8 * i) k
+        if k != i || r != p then
+          wr (t + 16 * k) c
+          wr (t + 16 * k + 8) r
+        let w ← wordFor tab mask numW c
+        if w < numW then wr (ws + 16 * w + 8) (k + 1)
+        walk (i + 1) (k + 1) q j
+    else return k
+  let k ← walk 0 0 lost numW
   table.set (t, k)
-  for i in [0:num] do
-    let c ← rd (a + 8 + 8 * i.toUSize)
-    if out.contains c then
-      let h ← rd c
-      wr c (h &&& ~~~anchorBits)
-      if h &&& 0xFFFFFFFF != 0 then
-        wr (cells + 24 + 8 * n) c
-        n := n + 1
-  wr (cells + 16) n
+  freePrim nums
+  freePrim tab
+  let l ← rd out
+  let size := powerFrom (2 * l + 2) 16
+  let gone ← if l == 0 then pure 0 else callocPrim (16 * size)
+  if l != 0 && gone == 0 then
+    freePrim ws; freePrim out
+    let all ← unanchored cells
+    dropAnchors cells
+    return all
+  if l != 0 then
+    let rec note (i : USize) : BaseIO Unit := do
+      if i < l then
+        let c ← rd (out + 8 + 8 * i)
+        wr (← slotOf gone (size - 1) c) c
+        note (i + 1)
+    note 0
+    let rec join (i n : USize) : BaseIO USize := do
+      if i < num then
+        let c ← rd (a + 8 + 8 * i)
+        if (← rd (← slotOf gone (size - 1) c)) == 0 then join (i + 1) n
+        else
+          let h ← rd c
+          wr c (h &&& ~~~anchorBits)
+          if h &&& 0xFFFFFFFF != 0 then
+            wr (cells + 24 + 8 * n) c
+            join (i + 1) (n + 1)
+          else join (i + 1) n
+      else return n
+    n ← join 0 n
+    freePrim gone
+    wr (cells + 16) n
+  freePrim out
+  -- those of the written ones that stay
+  let rec stay (i k : USize) : BaseIO USize := do
+    if i < numW then
+      let x ← rd (ws + 16 * i + 8)
+      if x == 0 then stay (i + 1) k
+      else
+        wr (ws + 16 * k) (← rd (ws + 16 * i))
+        wr (ws + 16 * k + 8) (x - 1)
+        stay (i + 1) (k + 1)
+    else return k
+  grew.set (ws, ← stay 0 0)
   return n
 
 @[extern c inline "((size_t)#1)"] private opaque addrOfValue (v : @& Value) : BaseIO USize
@@ -487,8 +575,56 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   keepAlive v
   return h
 
-/-- Anchor all that `root` leads to, after a search that was about many cells. Not anchored: the slots of frames and what closures hold, which are not
-written by `Cell.set`; and so what only they lead to. An array is one of these unless a value that is a list refers to it. -/
+/-- Anchor the cell `c`, which `o` refers to, itself reached from the `i`th anchored cell. Not anchored: the slots of frames and what closures hold,
+which are not written by `Cell.set`; and so what only they lead to. An array is one of these unless a value that is a list refers to it. -/
+@[inline] private def take (t room listHead cellHead : USize) (count : Cell USize) (i o c : USize) : BaseIO Unit := do
+  let h ← rd c
+  if h &&& (anchorBits ||| 0x80000000) != 0 then return
+  let v ← rd (c + 8)
+  if v == 0 || v &&& 1 == 1 then return
+  let tag := (← rd v) >>> 56
+  let by_ := ((← rd o) &&& ~~~metBit) >>> 32
+  if (if tag == 246 then by_ == listHead else tag ≤ 245 && by_ != cellHead) then
+    let n ← count.get
+    if n < room then
+      wr c (h ||| anchorBit ||| oldBit)
+      wr (t + 16 * n) c
+      wr (t + 16 * n + 8) i
+      count.set (n + 1)
+
+@[extern c inline "({ extern void* realloc(void*, size_t); (size_t)realloc((void*)#1, #2); })"] private opaque reallocPrim (a n : USize) : BaseIO USize
+/-- At the end of a search about `n` cells: anchor what the anchored cells written before it (`grew`) lead to and has no anchor yet, so that the
+next one is not about it. Returns how many. `log` is room for `total` objects. -/
+@[noinline] private partial def extend (own n log total : USize) : BaseIO USize := do
+  let (ws, numW) ← grew.get
+  if numW == 0 || n == 0 then return 0
+  let (t, m) ← table.get
+  let room := m + n
+  let t ← reallocPrim t (16 * room)
+  if t == 0 then return 0
+  wr log 0
+  let some_ ← mkCell ()
+  let listHead ← headLike (.list some_.ref)
+  let cellHead ← headLike (.cell some_.ref)
+  let count ← mkCell m
+  let rec first (j : USize) : BaseIO Unit := do
+    if j < numW then
+      let i ← rd (ws + 16 * j + 8)
+      around own (← rd (ws + 16 * j)) log total true fun o c => take t room listHead cellHead count i o c
+      first (j + 1)
+  first 0
+  let rec go (i : USize) : BaseIO Unit := do
+    if i < (← count.get) then
+      around own (← rd (t + 16 * i)) log total true fun o c => take t room listHead cellHead count i o c
+      go (i + 1)
+  go m
+  cleanLog log 0
+  let k ← count.get
+  table.set (t, k)
+  forgetGrew
+  return k - m
+
+/-- Anchor all that `root` leads to, after a search that was about many cells. See `take`. -/
 @[noinline] partial def anchor (own : USize) (root : U) : BaseIO Unit := do
   if (← seen.get) < 2 * (← base.get) + 4000 then return
   let cells ← visit 0x400000
@@ -511,20 +647,7 @@ written by `Cell.set`; and so what only they lead to. An array is one of these u
   let count ← mkCell (1 : USize)
   let rec go (i : USize) : BaseIO Unit := do
     if i < (← count.get) then
-      around own (← rd (t + 16 * i)) log total true fun o c => do
-        let h ← rd c
-        if h &&& (anchorBits ||| 0x80000000) != 0 then return
-        let v ← rd (c + 8)
-        if v == 0 || v &&& 1 == 1 then return
-        let tag := (← rd v) >>> 56
-        let by_ := ((← rd o) &&& ~~~metBit) >>> 32
-        if (if tag == 246 then by_ == listHead else tag ≤ 245 && by_ != cellHead) then
-          let n ← count.get
-          if n < room then
-            wr c (h ||| anchorBit ||| oldBit)
-            wr (t + 16 * n) c
-            wr (t + 16 * n + 8) i
-            count.set (n + 1)
+      around own (← rd (t + 16 * i)) log total true fun o c => take t room listHead cellHead count i o c
       go (i + 1)
   go 0
   cleanLog log 0
@@ -690,6 +813,10 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
       wr o ((h &&& ~~~(metBit ||| aliveBit)) ||| (if h >>> 56 == 253 || h >>> 56 == 246 then oldBit else 0))
       clean (i + 1)
   clean 0
+  if !all then
+    let new ← extend own (numCells - n) objs total
+    seen.set (numCells - n - new).toNat
+    work.modify (· + new.toNat)
   freePrim objs
   return some { cells, contents, numCells := n, owners, boxes, weak := gone, natives, mirrors }
 

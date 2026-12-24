@@ -80,10 +80,45 @@ static int threads(void) {
     return 0;
 }
 
+/* nothing of a life is left in the next one: codecs, built-in names, hooks, numbers of the interpreters */
+static int made;
+static int hook(const char *event, PyObject *args, void *data) {
+    if (!strcmp(event, "cpython.PyInterpreterState_New")) made++;
+    return 0;
+}
+static int lives(void) {
+    for (int life = 0; life < 3; life++) {
+        PySys_AddAuditHook(hook, 0);
+        PyConfig config;
+        PyConfig_InitPythonConfig(&config);
+        PyConfig_SetBytesString(&config, &config.stdio_encoding, life == 1 ? "latin_1" : "utf-8");
+        PyConfig_SetBytesString(&config, &config.stdio_errors, "strict");
+        PyStatus status = Py_InitializeFromConfig(&config);
+        PyConfig_Clear(&config);
+        if (PyStatus_Exception(status)) Py_ExitStatusException(status);
+        PyRun_SimpleString("import builtins, codecs, sys, warnings, csv\n"
+            "print(sys.stdout.encoding, type(codecs.lookup('cp1252')).__name__, codecs.lookup('cp1252').name, 'encodings.cp1252' in sys.modules, hasattr(builtins, 'mine'),\n"
+            "    'mine' in csv.list_dialects(), sys.getrecursionlimit(), warnings.filters[:1] == [1])\n"
+            "builtins.mine = 1; csv.register_dialect('mine'); sys.setrecursionlimit(900); warnings.filters.insert(0, 1)\n"
+            "codecs.register_error('mine', lambda e: ('', e.end)); codecs.register(lambda n: None)\n");
+        PyThreadState *first = PyThreadState_Get();
+        for (int i = 0; i < 2; i++) {
+            PyThreadState *other = Py_NewInterpreter();
+            printf("interpreter %lld, made %d\n", (long long)PyInterpreterState_GetID(PyInterpreterState_Get()), made);
+            Py_EndInterpreter(other);
+            PyThreadState_Swap(first);
+        }
+        fflush(stdout);
+        if (Py_FinalizeEx() != 0) return 1;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *name = argc > 1 ? argv[1] : "";
     if (!strcmp(name, "simple")) return simple();
     if (!strcmp(name, "config")) return config(argc - 1, argv + 1);
     if (!strcmp(name, "threads")) return threads();
+    if (!strcmp(name, "lives")) return lives();
     return Py_BytesMain(argc, argv);
 }

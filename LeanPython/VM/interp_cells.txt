@@ -15,7 +15,7 @@ there is one lock and one main thread
 curThread mainThread Ffi.holder leaving lastSwitch switchInterval threaded extLoaded startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
-Gc.shown Gc.table Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting gcStep owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab awayKeys awayObjs place
+worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting gcStep owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab awayKeys awayObjs place
 
 tracemalloc is about the whole process in CPython too
 memOn Tracemalloc.table Tracemalloc.blocks Tracemalloc.traces Tracemalloc.numbers Tracemalloc.limit Tracemalloc.now Tracemalloc.peak Tracemalloc.fresh
@@ -29,11 +29,11 @@ Capi.inCollector Capi.asking Capi.pkgContext Capi.lookSoon Capi.lateRefs Capi.ke
 
 a constant that never changes once made, or a cache of such
 Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook
-DtMod.utcC DtMod.epochC DtMod.capsule interpParts itimerErrorT defaultInt oddNs natives nativeCond nativeExec pycHooks bufHooks
+DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddNs natives nativeCond nativeExec pycHooks bufHooks
 Bytecode.lastModules Bytecode.knownCodes Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag
 
 the files, the options and the libraries of the process
-Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib libRoot startDirs replacements optLevel config running ownLibrary executable
+Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib libRoot startDirs replacements optLevel config firstPlaces running ownLibrary executable
 realExecutable warnDefaultEnc Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread ioForks MmapMod.cryptAddr
 CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded HashMod.cryptoLoaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
 

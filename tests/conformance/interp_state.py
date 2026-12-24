@@ -16,7 +16,7 @@ def show(v, deep=0):
         return type(v).__name__ + str(sorted((show(k, 3), show(v[k], 3) if type(v) is dict else 0) for k in v))
     return type(v).__name__ + " " + re.sub(r"0x[0-9a-f]+", "@", object.__repr__(v))
 
-SKIP = {"sys.modules", "sys.argv", "sys.orig_argv", "sys.path", "sys.path_importer_cache", "sys.flags", "posix.environ", "_datetime.datetime_CAPI"}
+SKIP = {"sys.modules", "sys.argv", "sys.orig_argv", "sys.path", "sys.path_importer_cache", "sys.flags", "posix.environ", "_datetime.datetime_CAPI", "_socket.CAPI", "_curses._C_API"}
 state = {}
 refused = []
 for name in sorted(sys.builtin_module_names):

@@ -46,3 +46,20 @@ si.destroy(other)
 gc.collect()
 print(seen, flush=True)
 gc.callbacks.clear()
+
+# the classes that a module makes in C are those of one interpreter
+import binascii, struct
+binascii.Error.note = "main"
+struct.error.other = 1
+code = """
+import binascii, struct
+print(hasattr(binascii.Error, "note"), hasattr(struct.error, "other"), flush=True)
+binascii.Error.note = binascii.Error.more = "sub"
+"""
+si.run_string(i := si.create(), code)
+print(binascii.Error.note, hasattr(binascii.Error, "more"), flush=True)
+del binascii.Error.note
+si.run_string(i, "print(binascii.Error.note, binascii.Error.more, flush=True)")
+print(hasattr(binascii.Error, "note"), struct.error.other, flush=True)
+si.destroy(i)
+print(hasattr(binascii.Error, "note"), hasattr(binascii.Error, "more"), struct.error.other)

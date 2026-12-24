@@ -18,6 +18,17 @@ life 1: 4
 life 2: 4
 [False, False, False, False]
 = 0
+== lives
+utf-8 CodecInfo cp1252 True False False 1000 False
+interpreter 1, made 1
+interpreter 2, made 2
+iso8859-1 CodecInfo cp1252 True False False 1000 False
+interpreter 1, made 3
+interpreter 2, made 4
+utf-8 CodecInfo cp1252 True False False 1000 False
+interpreter 1, made 5
+interpreter 2, made 6
+= 0
 == config -O -c import sys; print(sys.argv, sys.executable, sys.flags.optimize, sys.warnoptions); sys.exit(4) a b
 verbose 0, optimize 1, argv 3 -c, program /nowhere/bin/host
 ['-c', 'a', 'b'] /nowhere/bin/host 1 ['error']

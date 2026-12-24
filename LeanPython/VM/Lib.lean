@@ -46,6 +46,7 @@ import LeanPython.VM.Lib.Small
 import LeanPython.VM.Lib.Etree
 import LeanPython.VM.Bytecode.CodeType
 import LeanPython.VM.Bytecode.TestApi
+import LeanPython.VM.Lib.InitConfig
 import LeanPython.VM.Capi.Module
 import LeanPython.VM.Capi.Small
 import LeanPython.VM.Capi.Import
@@ -58,6 +59,7 @@ import LeanPython.VM.Capi.Capsule
 import LeanPython.VM.Capi.Weak
 import LeanPython.VM.Capi.Buffer
 import LeanPython.VM.Capi.Datetime
+import LeanPython.VM.Capi.Tables
 import LeanPython.VM.Capi.Os
 import LeanPython.VM.Capi.Run
 import LeanPython.VM.Capi.Subinterp

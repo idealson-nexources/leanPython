@@ -271,8 +271,10 @@ def initDicts : BaseIO Unit := do
   regS dictT "values" "" fun d _ => return .dview 1 (← dref d)
   regS dictT "items" "" fun d _ => return .dview 2 (← dref d)
   let isD (v : Value) := v.prim matches .dict _
-  regS dictT "__or__" "value, /" fun v a => do if isD a[0]! then return (← (← binHook.get) .bitOr v.prim a[0]!.prim).getD .notImpl else return .notImpl
-  regS dictT "__ror__" "value, /" fun v a => do if isD a[0]! then return (← (← binHook.get) .bitOr a[0]!.prim v.prim).getD .notImpl else return .notImpl
+  -- subclasses that redefine `__iter__` are asked for their keys
+  let union (x y : Value) : M Value := do let r ← dictCopy x; dictUpdate (← dref r) y; return r
+  regS dictT "__or__" "value, /" fun v a => if isD a[0]! then union v a[0]! else return .notImpl
+  regS dictT "__ror__" "value, /" fun v a => if isD a[0]! then union a[0]! v else return .notImpl
   regS dictT "__ior__" "value, /" fun v a => do dictUpdate (← dref v) a[0]!; return v
   -- `__missing__` applies to subclasses
   regS dictT "__getitem__" "key, /" fun v a => do

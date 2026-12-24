@@ -1,4 +1,5 @@
 /- C API: memory, creation of objects, tracking by the collector (`pymem.h`, `objimpl.h`). -/
+import Std.Data.HashSet
 import LeanPython.VM.Capi.Errors
 set_option autoImplicit false
 
@@ -250,6 +251,20 @@ def doneBit : USize := (1 : USize) <<< 63
       gcSwitch was
       return
     p := n
+  -- the blocks that C holds, whose objects may be in nothing of Lean
+  let mut held := #[]
+  for (_, q) in ← tableAll do
+    if !(← asleep q) then if (← flagsOf (← tyOf q)) &&& ((1 : USize) <<< 14) != 0 then
+      incRef q
+      held := held.push q
+  let mut go := true
+  for q in held do
+    if go then go := (← callRaw f q arg).toUInt32 != 0
+  let done := Std.HashSet.ofArray held
+  for q in held do decRef q
+  if !go then
+    gcSwitch was
+    return
   -- those of Lean, which the collector knows without a chain
   let vs ← match ← (do toArr (← call (← getattr (← importModule "gc") "get_objects") #[]) : M (Array Value)).toBaseIO with
     | .ok vs => pure vs
@@ -257,7 +272,7 @@ def doneBit : USize := (1 : USize) <<< 63
   for v in vs do
     if !(v matches .obj _ _ (.owned ..)) then
       let q ← toC v
-      let r ← callRaw f q arg
+      let r ← if done.contains q then pure 1 else callRaw f q arg
       decRef q
       if r.toUInt32 == 0 then break
   gcSwitch was

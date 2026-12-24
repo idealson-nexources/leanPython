@@ -93,6 +93,7 @@ initialize
     ← fnS "_testinternalcapi" "EncodeLocaleEx" "text, current_locale=0, errors=, /" (localeEx false),
     ← fnS "_testinternalcapi" "DecodeLocaleEx" "data, current_locale=0, errors=, /" (localeEx true),
     ← fnS "_testinternalcapi" "normalize_path" "filename, /" fun a => do callMeth (← (← importHook.get) "posix") "_path_normpath" a,
+    ← fnS "_testinternalcapi" "gh_119213_getargs" "spam=None" fun a => do return a[0]!,
     ("SIZEOF_PYGC_HEAD", .int 16),
     ← fnS "_testinternalcapi" "get_recursion_depth" "" fun _ => do
         let mut n := 0
@@ -124,8 +125,6 @@ initialize
     ← fnS "_testinternalcapi" "iframe_getcode" "frame, /" fun a => do return (← frameOf a[0]!).code.self,
     ← fnS "_testinternalcapi" "iframe_getlasti" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lasti",
     ← fnS "_testinternalcapi" "iframe_getline" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lineno",
-    -- what is known of `PyConfig`
-    ← fnS "_testinternalcapi" "get_config" "" fun _ => return .dict (← mkU (Dict.ofStrs [("code_debug_ranges", .int (if ← noRanges then 0 else 1))])),
     ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do
         let mode := match a[3]! with | .int 1 => SrcMode.eval | .int 2 => .single | _ => .exec
         let some tree ← (← unAstHook.get) a[0]! mode | typeError "expected an AST"

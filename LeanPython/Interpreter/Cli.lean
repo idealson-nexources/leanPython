@@ -39,7 +39,7 @@ partial def parseOpts (exe : String) (o : Opts) : List String → IO (Opts ⊕ U
     | "--version" => return ← parseOpts exe { o with versions := o.versions + 1 } rest
     | "--check-hash-based-pycs" =>
       match rest with
-      | v :: rest => if ["always", "default", "never"].contains v then return ← parseOpts exe o rest else return .inr (← failOpt exe "--check-hash-based-pycs must be one of 'default', 'always', or 'never'")
+      | v :: rest => if ["always", "default", "never"].contains v then return ← parseOpts exe { o with cf := { o.cf with checkPycs := v } } rest else return .inr (← failOpt exe "--check-hash-based-pycs must be one of 'default', 'always', or 'never'")
       | [] => return .inr (← failOpt exe "Argument expected for the --check-hash-based-pycs option")
     | "-" => return .inl { o with prog := .stdin, cf := { o.cf with argv := a :: rest |>.toArray } }
     | _ =>
@@ -91,9 +91,9 @@ partial def parseOpts (exe : String) (o : Opts) : List String → IO (Opts ⊕ U
 
 def orNone {α : Type} (x : M α) : BaseIO (Option α) := do match ← x.toBaseIO with | .ok a => return some a | .error _ => return none
 
-/-- `setlocale(LC_CTYPE, name)`. -/
-def setCtype (name : String) : BaseIO (Option String) := orNone do
-  let p ← c "setlocale" #[.i 0, z name.toUTF8]
+/-- `setlocale(LC_CTYPE, name)`; without a name, the present one. -/
+def setCtype (name : Option String) : BaseIO (Option String) := orNone do
+  let p ← c "setlocale" #[.i 0, match name with | some n => z n.toUTF8 | none => .i 0]
   if p == 0 then typeError "no such locale"
   return fsDecode (← cstrAt p.toNat.toUSize)
 
@@ -119,18 +119,27 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   if ← on "PYTHONNOUSERSITE" then cf := { cf with noUserSite := true }
   if ← on "PYTHONSAFEPATH" then cf := { cf with safePath := true }
   if (← on "PYTHONWARNDEFAULTENCODING") || (x "warn_default_encoding").isSome then cf := { cf with warnEncoding := true }
-  if (← on "PYTHONDEVMODE") || (x "dev").isSome then cf := { cf with devMode := true }
+  if !cf.given.contains "dev_mode" && ((← on "PYTHONDEVMODE") || (x "dev").isSome) then cf := { cf with devMode := true }
   let fromEnv ← env "PYTHONPYCACHEPREFIX"
-  cf := { cf with pycachePrefix := match x "pycache_prefix" with
-    | some v => v.filter (!·.isEmpty)
-    | none => fromEnv }
-  if !cf.forceRandom then if let some s ← env "PYTHONHASHSEED" then
+  if cf.pycachePrefix.isNone then
+    cf := { cf with pycachePrefix := match x "pycache_prefix" with
+      | some v => v.filter (!·.isEmpty)
+      | none => fromEnv }
+  if cf.pythonPath.isNone then cf := { cf with pythonPath := ← env "PYTHONPATH" }
+  match x "frozen_modules" with
+  | none | some (some "on") | some (some "") | some none => pure ()
+  | some (some "off") => cf := { cf with noFrozen := true }
+  | some _ => return .error "PyConfig_Read: bad value for option -X frozen_modules (expected \"on\" or \"off\")\nPython runtime state: preinitialized"
+  if !cf.forceRandom && !cf.given.contains "use_hash_seed" then if let some s ← env "PYTHONHASHSEED" then
     if s != "random" then
       let some n := s.toNat?.filter (· < 0x100000000) |
         return .error "config_init_hash_seed: PYTHONHASHSEED must be \"random\" or an integer in range [0; 4294967295]\nPython runtime state: preinitialized"
-      cf := { cf with hashRandom := n != 0 }
+      cf := { cf with hashRandom := n != 0, hashSeed := some n }
+  -- the hashes of names were computed when the library was loaded
+  if let some n := cf.hashSeed then if !sameSeed n then
+    return .error "config_init_hash_seed: hash_seed is not supported: set PYTHONHASHSEED before the library is loaded\nPython runtime state: preinitialized"
   -- the locale, and the UTF-8 mode (PEP 538 and 540)
-  let name := (← setCtype "").getD "C"
+  let name := (← setCtype (if cf.setLocale then some "" else none)).getD "C"
   let classic := name == "C" || name == "POSIX"
   let mode ← match x "utf8" with
     | some none | some (some "1") => pure (some true)
@@ -144,12 +153,14 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   let mode := cf.utf8.orElse fun _ => mode
   utf8Mode.set (mode.getD classic)
   let mut name := name
-  if classic then
-    let coerce ← env "PYTHONCOERCECLOCALE"
+  let coerce ← if cf.mayCoerce then env "PYTHONCOERCECLOCALE" else pure none
+  if coerce == some "warn" then cf := { cf with coerceWarn := true }
+  if classic && cf.setLocale && cf.mayCoerce then
     let fixed := ((← IO.getEnv "LC_ALL").getD "") != ""
     if coerce != some "0" && !fixed then
-      if let some n ← setCtype "C.UTF-8" then
+      if let some n ← setCtype (some "C.UTF-8") then
         name := n
+        cf := { cf with coerced := 2 }
         discard <| c? "setenv" #[z "LC_CTYPE".toUTF8, z "C.UTF-8".toUTF8, .i 1]
         if coerce == some "warn" then
           IO.eprintln "Python detected LC_CTYPE=C: LC_CTYPE coerced to C.UTF-8 (set another locale or PYTHONCOERCECLOCALE=0 to disable this locale coercion behavior)."
@@ -161,63 +172,84 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
       -- arguments are bytes in that locale
       let argv ← cf.argv.mapM fun s => (asciiArg s : IO String)
       let origArgv ← cf.origArgv.mapM fun s => (asciiArg s : IO String)
-      cf := { cf with argv, origArgv, ioEnc := "ascii" }
-    if !["C", "POSIX", "C.UTF-8", "C.utf8", "UTF-8"].contains name then cf := { cf with ioErrors := "strict" }
+      cf := { cf with argv, origArgv, ioEnc := if cf.given.contains "stdio_encoding" then cf.ioEnc else "ascii" }
+    if !cf.given.contains "stdio_errors" && !["C", "POSIX", "C.UTF-8", "C.utf8", "UTF-8"].contains name then cf := { cf with ioErrors := "strict" }
   let digits := match x "int_max_str_digits" with
     | some v => some (v.getD "", "-X int_max_str_digits")
     | none => none
   let digits ← match digits with
     | some d => pure (some d)
     | none => do pure ((← env "PYTHONINTMAXSTRDIGITS").map (·, "PYTHONINTMAXSTRDIGITS"))
-  if let some (v, n) := digits then
+  if !cf.given.contains "int_max_str_digits" then if let some (v, n) := digits then
     match v.toNat? with
     | some k => if k == 0 || (k ≥ 640 && k ≤ 0x7FFFFFFF) then cf := { cf with intMax := k } else return .error s!"config_init_int_max_str_digits: {n}: invalid limit; must be >= 640 or 0 for unlimited.\nPython runtime state: preinitialized"
     | none => return .error s!"config_init_int_max_str_digits: {n}: invalid limit; must be >= 640 or 0 for unlimited.\nPython runtime state: preinitialized"
-  if !cf.ioFixed then if let some e ← env "PYTHONIOENCODING" then
+  if let some e ← env "PYTHONIOENCODING" then
     let (enc, err) := match e.splitOn ":" with | [a] => (a, "") | a :: b => (a, ":".intercalate b) | [] => ("", "")
-    cf := { cf with ioEnc := if enc.isEmpty then cf.ioEnc else enc, ioErrors := if err.isEmpty then (if enc.isEmpty then cf.ioErrors else "strict") else err }
-  let mut w := #[]
-  if cf.devMode then w := w.push "default"
-  if let some e ← env "PYTHONWARNINGS" then w := w ++ ((e.splitOn ",").filter (!·.isEmpty)).toArray
-  w := w ++ cf.warnopts
-  if cf.bytesWarning > 0 then w := w.push (if cf.bytesWarning > 1 then "error::BytesWarning" else "default::BytesWarning")
-  if ← on "PYTHONFAULTHANDLER" then cf := { cf with xopts := if (x "faulthandler").isSome then cf.xopts else cf.xopts.push ("faulthandler", none) }
+    cf := { cf with ioEnc := if enc.isEmpty || cf.given.contains "stdio_encoding" then cf.ioEnc else enc, ioErrors := if cf.given.contains "stdio_errors" then cf.ioErrors else if err.isEmpty then (if enc.isEmpty then cf.ioErrors else "strict") else err }
+  let w := warnList cf.devMode cf.bytesWarning (envWarn ((← env "PYTHONWARNINGS").getD "")) cf.warnopts cf.sysWarn cf.ownWarn
+  let known := [("default", 1), ("debug", 2), ("malloc", 3), ("malloc_debug", 4), ("pymalloc", 5), ("pymalloc_debug", 6)]
+  if cf.allocator == 0 then if let some a ← env "PYTHONMALLOC" then
+    let some n := known.lookup a | return .error "preconfig_init_allocator: PYTHONMALLOC: unknown allocator\nPython runtime state: preinitializing"
+    cf := { cf with allocator := n }
+  if cf.allocator == 0 && cf.devMode then cf := { cf with allocator := 2 }
+  if let some d ← env "PYTHONPLATLIBDIR" then if cf.platlib == "lib" then cf := { cf with platlib := d }
+  cf := { cf with
+    faulthandler := cf.faulthandler || (!cf.given.contains "faulthandler" && ((x "faulthandler").isSome || (← on "PYTHONFAULTHANDLER") || cf.devMode))
+    importTime := cf.importTime || (x "importtime").isSome || (← on "PYTHONPROFILEIMPORTTIME")
+    noRanges := cf.noRanges || (x "no_debug_ranges").isSome || (← on "PYTHONNODEBUGRANGES")
+    refCount := cf.refCount || (x "showrefcount").isSome
+    mallocStats := cf.mallocStats || (← on "PYTHONMALLOCSTATS") }
   let frames ← match x "tracemalloc" with
     | some v => pure (some (v.getD "1", "-X tracemalloc=NFRAME"))
     | none => do pure ((← env "PYTHONTRACEMALLOC").map (·, "PYTHONTRACEMALLOC"))
-  if let some (v, n) := frames then if !v.isEmpty then
+  if !cf.given.contains "tracemalloc" then if let some (v, n) := frames then if !v.isEmpty then
     let some k := v.toNat? | return .error s!"config_init_tracemalloc: {n}: invalid number of frames\nPython runtime state: preinitialized"
     if k > 65535 then return .error s!"config_init_tracemalloc: {n}: invalid number of frames\nPython runtime state: preinitialized"
     cf := { cf with tracemalloc := k }
   let _ := exe
   return .ok { cf with warnopts := w }
 
-/-- Arguments as the system gave them: bytes that are not UTF-8 are kept as lone surrogates. -/
-def rawArgs (args : List String) : IO (List String) := do
-  let b ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => return args
+/-- What `PyConfig` says of the program: a field and its value. -/
+def progField (p : Program) : IO (Option (String × String)) := do
+  match p with
+  | .command c => return some ("run_command", c)
+  | .module m => return some ("run_module", m)
+  | .file f =>
+    let rest := if f.startsWith "./" then (f.drop 2).toString else f
+    if f.startsWith "/" then return some ("run_filename", f)
+    return some ("run_filename", s!"{← IO.currentDir}/{rest}")
+  | .stdin => return none
+
+/-- The name of the program and its arguments, as the system gave them: bytes that are not UTF-8 are kept as lone surrogates. -/
+def rawArgs (args : List String) : IO (Option String × List String) := do
+  let b ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => return (none, args)
   let mut out := #[]
   let mut st := 0
   for i in [0:b.size] do
     if b[i]! == 0 then
       out := out.push (fsDecode (b.extract st i))
       st := i + 1
-  if out.size < args.length then return args
-  return (out.extract (out.size - args.length) out.size).toList
+  if out.size ≤ args.length then return (none, args)
+  return (out[out.size - args.length - 1]?, (out.extract (out.size - args.length) out.size).toList)
 
-/-- The program `python` with these arguments. -/
-def mainArgs (args : List String) : IO UInt32 := do
+/-- The program `python`, called by this name, with these arguments. -/
+def mainArgs (args : List String) (name : Option String := none) : IO UInt32 := do
   growStack 0x20000000
   let exe := (← IO.appPath).toString
-  match ← parseOpts exe {} args with
+  let name := (name.filter (!·.isEmpty)).getD exe
+  match ← parseOpts name {} args with
   | .inr code => return code
   | .inl o =>
     if o.versions > 0 then
       IO.println (if o.versions > 1 then s!"Python {pyVersion} (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]" else s!"Python {pyVersion}")
       return 0
-    match ← settle exe { (← withPth o.cf) with origArgv := (exe :: args).toArray } with
+    match ← settle exe { (← withPth o.cf) with origArgv := (name :: args).toArray, programName := some name, run := ← progField o.prog } with
     | .error m => IO.eprint s!"Fatal Python error: {m}\n\nCurrent thread 0x0000000000000000 (most recent call first):\n  <no Python frame>\n"; return 1
     | .ok cf => runProgram o.prog cf
 
-def main (args : List String) : IO UInt32 := do mainArgs (← rawArgs args)
+def main (args : List String) : IO UInt32 := do
+  let (name, args) ← rawArgs args
+  mainArgs args name
 
 end LeanPython.Cli

@@ -34,6 +34,8 @@ structure Interp where
   id : Nat
   dict : USize := 0
   saved : Array (BaseIO Unit) := #[]
+  /-- What its `sys.modules`, `sys` and `builtins` hold while it does not run, for the collector (`worlds`). -/
+  world : Option U := none
   /-- How many `InterpreterID` name it, and whether it ends with the last one; whether its `__main__` is running a text (`_xxsubinterpreters`). -/
   holders : Nat := 0
   needsHolder : Bool := false
@@ -52,14 +54,27 @@ no Python code runs, nothing can fail, and no object ends, for each value that g
 @[noinline] def enterInterp (p : USize) : BaseIO Unit := do
   let old ← inside.get
   inside.set p
+  swapPatched
   let parts ← (← interpParts.get).mapM (·.keep)
-  interps.modify (·.map fun i => if i.ptr == old then { i with saved := parts } else i)
-  let back := ((← interps.get).find? (·.ptr == p)).map (·.saved) |>.getD #[]
+  -- not one that has just ended
+  if let some i := (← interps.get).find? (·.ptr == old) then
+    let w ← match i.world with
+      | some w => pure w
+      | none => do
+        let w ← mkU ((Dict.empty, Dict.empty, Dict.empty) : Dict × Dict × Dict)
+        (← theWorlds).modify (·.push w)
+        pure w
+    (w.ref (Dict × Dict × Dict)).set (← rdDict sysModules, ← rdDict sysD, ← rdDict builtinsD)
+    interps.modify (·.map fun i => if i.ptr == old then { i with saved := parts, world := some w } else i)
+  let next := (← interps.get).find? (·.ptr == p)
+  let back := next.map (·.saved) |>.getD #[]
+  if let some w := next.bind (·.world) then (w.ref (Dict × Dict × Dict)).set (Dict.empty, Dict.empty, Dict.empty)
   interps.modify (·.map fun i => if i.ptr == p then { i with saved := #[] } else i)
   if back.isEmpty then
     for part in ← interpParts.get do part.renew
     curInterp.set (← born.get)
   for f in back do f
+  swapPatched
   changePlace
   -- the tools that watch are those of the interpreter
   tracing.set false
@@ -401,6 +416,7 @@ def createInterp (flags : Nat) (ownGil : Bool) : BaseIO (Except String USize) :=
   if old == 0 then
     gilAcquire
     syncOut
+  else if let .error e ← (audit "cpython.PyInterpreterState_New" #[]).toBaseIO then return .error (← said e)
   let id ← interpCount.modifyGet fun n => (n + 1, n + 1)
   let p ← calloc 65536
   interps.modify (·.push { ptr := p, id })
@@ -413,11 +429,12 @@ def createInterp (flags : Nat) (ownGil : Bool) : BaseIO (Except String USize) :=
   match r with
   | .ok _ => syncOut; return .ok t
   | .error e =>
-    let msg ← match ← (strV e).toBaseIO with | .ok s => pure s | .error _ => pure "the interpreter could not start"
+    let msg ← said e
     dropInterp t
     if old != 0 then acquire old
     return .error msg
 where
+  said (e : Value) : BaseIO String := do match ← (strV e).toBaseIO with | .ok s => return s | .error _ => return "the interpreter could not start"
   /-- Forget a state and its interpreter, and give the lock. -/
   dropInterp (t : USize) : BaseIO Unit := do
     let p ← peek (t + Off.ts.interp)
@@ -431,6 +448,7 @@ where
     setState 0
     setMyState 0
     freeState t
+    if let some w := (← interpAt p).world then (← theWorlds).modify (·.filter (·.addr != w.addr))
     interps.modify (·.filter (·.ptr != p))
     cfree p
     restore {}

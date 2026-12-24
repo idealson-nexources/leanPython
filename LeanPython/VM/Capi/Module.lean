@@ -27,6 +27,14 @@ def mMethod : Nat := 0x200
 def callDef (f : USize) (flags : Nat) (full : BaseIO String) (self cls : USize) (args : Array Value) (kw : Kw) : M Value := do
   let conv := flags &&& 0x28F
   let short : BaseIO String := return ((← full).splitOn ".").getLast!
+  -- the two conventions that need nothing but the arguments
+  if kw.isEmpty then
+    if conv == mNoargs && args.isEmpty then return ← result (← callC f self 0) (return s!"<built-in function {← short}>")
+    if h : conv == mO ∧ args.size = 1 then
+      let p ← toC args[0]
+      let r ← callC f self p
+      decRef p
+      return ← result r (return s!"<built-in function {← short}>")
   if conv &&& mKeywords == 0 && !kw.isEmpty then typeError s!"{← if conv == mVarargs then short else full}() takes no keyword arguments"
   if conv == mNoargs && !args.isEmpty then typeError s!"{← full}() takes no arguments ({args.size} given)"
   if conv == mO && args.size != 1 then typeError s!"{← full}() takes exactly one argument ({args.size} given)"
@@ -86,7 +94,11 @@ def cfunction (d : MethodDef) (self : Value) (module : Option String) : M Value 
   let full : BaseIO String := return match module with | some m => m ++ "." ++ d.name | none => d.name
   let fn : Fn := fun a kw => do
     let s ← if self matches .unbound then pure 0 else toC self
-    try callDef d.fn d.flags full s 0 a kw finally decRef? s
+    let r ← (callDef d.fn d.flags full s 0 a kw).toBaseIO
+    decRef? s
+    match r with
+    | .ok v => return v
+    | .error e => throw e
   return .bi d.name 0 (← mkU ({ fn, owner := match module with | some m => .str m | none => .none, doc, sig, self, cdef := d.addr } : NFn))
 
 /-- Every `PyMethodDef` of a table. -/

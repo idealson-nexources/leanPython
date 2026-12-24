@@ -30,6 +30,14 @@ def reset : BaseIO Unit := do
   modDict sysModules fun _ => Dict.ofStrs [("builtins", .module builtinsD)]
   modDict builtinsD (·.eraseStr "_")
 
+/-- Make the main interpreter new after its end: nothing of its own is left, the classes are again as they were, and the built-in names
+are those of the first start. -/
+def renew : BaseIO Unit := do
+  swapPatched
+  for part in ← interpParts.get do part.renew
+  let names ← builtinsNew.get
+  modDict builtinsD fun _ => names
+
 /-- Entries of `sys.path` for the library. -/
 def libPath : BaseIO (Array String) := do
   match ← IO.getEnv "LEANPYTHON_LIB" with
@@ -63,14 +71,17 @@ def initSite : M Unit := do
 initialize libraryPath : Cell (Array String) ← mkCell #[]
 /-- What stands before it because of the way the program was started; a sub-interpreter has it too. -/
 initialize programPath : Cell (Option String) ← mkCell none
-/-- Prepare `sys`, the standard streams and the built-in names that `site` adds. -/
-def start (path : Array String) : M Unit := do
+/-- `sys` and the built-in names: enough to run code that imports nothing (`_init_main = 0`). -/
+def startCore (path : Array String) : M Unit := do
   reset
   builtinsNew.set (← rdDict builtinsD)
   libraryPath.set path
+  givenTable.set none
   initSys path
-  if (← config.get).devMode then devCheck.set (some checkNames)
   warnDefaultEnc.set (← config.get).warnEncoding
+/-- The rest: the standard streams and the built-in names that `site` adds. -/
+def startMain : M Unit := do
+  if (← config.get).devMode then devCheck.set (some checkNames)
   initStreams
   running.set true
   modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
@@ -78,8 +89,12 @@ def start (path : Array String) : M Unit := do
   if cf.tracemalloc > 0 then Tracemalloc.start cf.tracemalloc
   if !cf.noSite then initSite
   if !cf.warnopts.isEmpty then discard <| importModule "warnings"
-  if cf.xopts.any (·.1 == "faulthandler") then
+  if cf.faulthandler then
     try discard <| callMeth (← importModule "faulthandler") "enable" #[] catch _ => pure ()
+/-- Prepare the interpreter for a program. -/
+def start (path : Array String) : M Unit := do
+  startCore path
+  startMain
 
 def newMain (file : Option String) : M U := do
   let d ← newModule "__main__" file false
@@ -456,7 +471,7 @@ def runBody (p : Program) (cf : Config) : M Unit := do
     let f := if f.startsWith "/" then f else s!"{cwd}/{f}"
     let b ← try readProgramFile f catch e =>
       let code := (← tryAttr e "errno").getD .none
-      toStderr s!"{(← io IO.appPath).toString}: can't open file '{f}': [Errno {← strV code}] {← strV ((← tryAttr e "strerror").getD .none)}\n"
+      toStderr s!"{cf.programName.getD (← io IO.appPath).toString}: can't open file '{f}': [Errno {← strV code}] {← strV ((← tryAttr e "strerror").getD .none)}\n"
       throw (← mkExc (excT "SystemExit") #[.int 2])
     if f.endsWith ".pyc" then return ← runCompiled b f
     runSource (← readProgram b f cf.skipFirst) f (some f)

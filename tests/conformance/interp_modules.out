@@ -13,3 +13,8 @@ finalize
 []
 ['start', 'stop']
 ['start', 'stop', 'start', 'stop']
+False False
+main False
+sub sub
+False 1
+False False 1

@@ -14,6 +14,7 @@ For those who write exported functions:
 import LeanPython.VM.Objects
 import LeanPython.VM.Ffi
 import LeanPython.VM.Lib.Thread
+import LeanPython.VM.Lib.InitConfig
 import LeanPython.VM.Capi.Data
 set_option autoImplicit false
 
@@ -342,10 +343,11 @@ def keepMem (p mem : USize) : BaseIO Unit := do (← extraOf p).modify fun e => 
 /-- Mark or unmark a cell. -/
 @[extern c inline "({ lean_object* r_ = (lean_object*)#1; r_->m_other = (r_->m_other | #2) & ~#3; lean_box(0); })"] private opaque markPrim (r : USize) (on off : UInt32) : BaseIO Unit
 @[noinline] def markCell (r : USize) (on off : UInt32) : BaseIO Unit := markPrim r on off
-/-- Rings of nodes, by the place of their links in the node: 0 put `n` at the end, 1 take it out, 2 take the first one out, 3 is the ring empty? -/
+/-- Rings of nodes, by the place of their links in the node: 0 put `n` at the end, 1 take it out, 2 take the first one out, 3 is the ring empty?,
+4 where the ring begins, for `calmIn` and `calmOut`: it is empty when the word `at_` there leads back there. -/
 @[extern c inline "({ static size_t head_[2][14]; size_t* n_ = (size_t*)#3; size_t a_ = #1; size_t* h_ = head_[a_ == 12]; if (!h_[a_]) h_[a_] = h_[a_ + 1] = (size_t)h_; size_t r_ = 0; \
   if (#2 == 0) { if (!n_[a_]) { size_t* l_ = (size_t*)h_[a_ + 1]; l_[a_] = (size_t)n_; n_[a_ + 1] = (size_t)l_; n_[a_] = (size_t)h_; h_[a_ + 1] = (size_t)n_; } } \
-  else if (#2 == 3) r_ = (size_t*)h_[a_] == h_; \
+  else if (#2 == 3) r_ = (size_t*)h_[a_] == h_; else if (#2 == 4) r_ = (size_t)h_; \
   else { if (#2 == 2) n_ = (size_t*)h_[a_] == h_ ? 0 : (size_t*)h_[a_]; if (n_ && n_[a_]) { ((size_t*)n_[a_ + 1])[a_] = n_[a_]; ((size_t*)n_[a_])[a_ + 1] = n_[a_ + 1]; n_[a_] = n_[a_ + 1] = 0; } r_ = (size_t)n_; } r_; })"]
 private opaque ringPrim (at_ : USize) (op : UInt32) (n : USize) : BaseIO USize
 @[noinline] def ringOp (at_ : USize) (op : UInt32) (n : USize) : BaseIO USize := ringPrim at_ op n
@@ -598,16 +600,18 @@ structure TypeInfo where
   dict : Int
   weak : Int
   vector : Nat
+  /-- Slots that the class has in CPython, with spaces between them. -/
+  slots : String
 def typeText : String := include_str "types.txt"
 /-- The type of a class is being made, from what the interpreter alone knows of the class. -/
 initialize asking : Cell Bool ← mkCell false
 def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run do
   let mut m := {}
-  for l in typeText.splitOn "\n" do
-    match l.splitOn "|" with
-    | sym :: name :: _ :: _ :: flags :: basic :: item :: dict :: weak :: vector :: _ =>
+  for l in Uni.split1 typeText '\n' do
+    match Uni.split1 l '|' with
+    | sym :: name :: _ :: _ :: flags :: basic :: item :: dict :: weak :: vector :: more =>
       let i (s : String) := (s.toInt?).getD 0
-      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat }
+      m := m.insert name { sym := if sym == "-" then "" else sym, flags := (i flags).toNat, basic := (i basic).toNat, item := (i item).toNat, dict := i dict, weak := i weak, vector := (i vector).toNat, slots := more.getD 1 "" }
     | _ => pure ()
   return m
 /-- Symbol of a class made for one, by the address of its cell. -/
@@ -1532,8 +1536,30 @@ initialize lentOut.set lookOut
 def frameNow : BaseIO (Option Frame) := do
   discard <| moved.toBaseIO
   curFrame.get
+/-- Has `syncIn` nothing to do? The state of the thread, where it has its stack, its context and its exceptions; `None`; the beginning of the ring of
+`ringSeen`; `stackNo`, `ctxP`, `handledP`, `lookSoon`. The same questions as those of `moved`, `handledIn`, `lookNow`, without a reference to anything. -/
+@[extern c inline "({ size_t* t_ = (size_t*)#1; uint8_t r_ = 0; \
+  if (t_ && t_[#2 / 8] == lean_unbox_usize(((lean_ref_object*)#7)->m_value) && t_[#3 / 8] == lean_unbox_usize(((lean_ref_object*)#8)->m_value) \
+      && ((size_t*)#6)[10] == #6 && lean_array_size(((lean_ref_object*)#10)->m_value) == 0) { \
+    size_t h_ = 0, *i_ = (size_t*)t_[#4 / 8]; for (int n_ = 0; i_ && n_ < 1000; n_++, i_ = (size_t*)i_[1]) if (i_[0] && i_[0] != #5) { h_ = i_[0]; break; } \
+    r_ = h_ == lean_unbox_usize(((lean_ref_object*)#9)->m_value); } \
+  r_; })"]
+private opaque calmInPrim (t stack ctx exc none ring : USize) (stackNo ctxP handledP lookSoon : @& U) : BaseIO Bool
+/-- Has `syncOutKeep` nothing to do? The beginning of the ring of `ringDirty`; `pinned`, `curCtx`, `ctxSeen`, `syncHead`, `cellsLent`, `curExc`, `handledP`,
+`lateRefs`. An exception that is being handled is left to `handledOut`. -/
+@[extern c inline "({ lean_object* c_ = ((lean_ref_object*)#3)->m_value; \
+  (uint8_t)(((size_t*)#1)[12] == #1 && ((lean_ref_object*)#2)->m_value == lean_box(0) && !lean_is_scalar(c_) && lean_ptr_tag(c_) == 21 \
+    && (size_t)lean_ctor_get(c_, 1) + 4 == lean_unbox_usize(((lean_ref_object*)#4)->m_value) && lean_unbox_usize(((lean_ref_object*)#5)->m_value) == 0 \
+    && lean_array_size(((lean_ref_object*)#6)->m_value) == 0 && lean_is_scalar(((lean_ref_object*)#7)->m_value) \
+    && lean_unbox_usize(((lean_ref_object*)#8)->m_value) == 0 && lean_array_size(((lean_ref_object*)#9)->m_value) == 0); })"]
+private opaque calmOutPrim (ring : USize) (pinned curCtx ctxSeen syncHead cellsLent curExc handledP lateRefs : @& U) : BaseIO Bool
+initialize seenRing : USize ← ringOp ringSeen 4 0
+initialize dirtyRing : USize ← ringOp ringDirty 4 0
+@[noinline] def calmIn : BaseIO Bool := do
+  calmInPrim (← tstate.get) Off.ts.datastack_top Off.ts.context Off.ts.exc_info noneC seenRing stackNo.ref ctxP.ref handledP.ref lookSoon.ref
+
 /-- Before Lean runs: C may have written into the lists, which are looked at when they are read. -/
-partial def syncIn : M Unit := do
+partial def syncInAll : M Unit := do
   moved
   again (← ringOp ringSeen 2 0)
   lookNow
@@ -1543,6 +1569,7 @@ where
     if n != 0 then
       markCell (← peek (n + 56)) 1 0
       again (← ringOp ringSeen 2 0)
+@[inline] def syncIn : M Unit := do if !(← calmIn) then syncInAll
 /-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
 initialize cellsLent : Cell (Array USize) ← mkCell #[]
 /-- Blocks of cells show what is in the cells: when there are more than `most` of them, it can wait. -/
@@ -1560,8 +1587,10 @@ initialize cellsLent : Cell (Array USize) ← mkCell #[]
       poke (p + 16) (← if v matches .unbound then pure 0 else toC v)
       if old != 0 then lateRefs.modify (·.push old)
 
+@[noinline] def calmOut : BaseIO Bool :=
+  calmOutPrim dirtyRing pinned.ref curCtx.ref ctxSeen.ref syncHead.ref cellsLent.ref curExc.ref handledP.ref lateRefs.ref
 /-- Before C runs: what Lean wrote into lists, the sizes of dicts and sets, the places of the bytes of bytearrays. -/
-partial def syncOutKeep : BaseIO USize := do
+partial def syncOutAll : BaseIO USize := do
   if ← pinned.get then (← pinSync.get)
   let ctx ← keyOf (← curCtx.get)
   if ctx != (← ctxSeen.get) then ctxOut ctx
@@ -1594,10 +1623,12 @@ where
   unshare (c : Cell ByteArray) : BaseIO Unit := do
     let b ← c.get
     c.set (roomy b)
+@[inline] def syncOutKeep : BaseIO USize := do if ← calmOut then return 0 else syncOutAll
 /-- The same, for good. -/
 def syncOut : BaseIO Unit := do
-  let was ← syncOutKeep
-  if was > 1 then decRef (was &&& ~~~1)
+  if !(← calmOut) then
+    let was ← syncOutAll
+    if was > 1 then decRef (was &&& ~~~1)
 
 -- ============================================================
 -- End of a mirror
@@ -1938,8 +1969,7 @@ def between (act : BaseIO Unit) : BaseIO Unit := do
   if let some e := old then setErr e
 initialize deallocHook.set fun p => between do discard <| callRaw (← peek ((← tyOf p) + Off.ty.tp_dealloc)) p
 initialize releaseRefs.set fun ps => if ps.isEmpty then pure () else between do for p in ps do decRef p
-/-- Value of the new reference that the C function `what` returned, or its exception. -/
-def result (r : USize) (what : BaseIO String := pure "a function") : M Value := do
+@[noinline] def resultAll (r : USize) (what : BaseIO String) : M Value := do
   let err ← getErr
   if r == 0 then
     match err with
@@ -1951,6 +1981,11 @@ def result (r : USize) (what : BaseIO String := pure "a function") : M Value := 
     if let .obj _ _ (.exc x) := n then modExc x ({ · with cause := e, context := e, suppress := true })
     throw n
   return v
+/-- Value of the new reference that the C function `what` returned, or its exception. -/
+@[inline] def result (r : USize) (what : BaseIO String := pure "a function") : M Value := do
+  if ← pure (r == 0) <||> errSet then resultAll r what
+  else if r == noneC then return .none
+  else takeC r
 /-- The exception of a C function that returned a negative `int`. -/
 def status (r : USize) : M Int := do
   let n := Ffi.int32 (Ffi.toI r)
@@ -1992,12 +2027,11 @@ where
     for (a, k) in d.subs do if k == 0 then m ← go (.cls (← revive a)) m
     return m
 
-/-- `sys.flags`, for the variables that repeat them. -/
-def flagVars : List (String × String) :=
-  [("Py_BytesWarningFlag", "bytes_warning"), ("Py_DebugFlag", "debug"), ("Py_DontWriteBytecodeFlag", "dont_write_bytecode"),
-   ("Py_HashRandomizationFlag", "hash_randomization"), ("Py_IgnoreEnvironmentFlag", "ignore_environment"), ("Py_InspectFlag", "inspect"),
-   ("Py_InteractiveFlag", "interactive"), ("Py_IsolatedFlag", "isolated"), ("Py_NoSiteFlag", "no_site"), ("Py_NoUserSiteDirectory", "no_user_site"),
-   ("Py_OptimizeFlag", "optimize"), ("Py_QuietFlag", "quiet"), ("Py_UTF8Mode", "utf8_mode"), ("Py_VerboseFlag", "verbose")]
+/-- The variables that repeat the settings (`Py_VerboseFlag`…). -/
+def writeFlags (t : CfgTable) : BaseIO Unit := do
+  for (k, v) in ← globalsOf t do
+    if let .int n := v then if let some p ← sym? k then poke32 p (Ffi.usz n).toUInt32
+initialize flagsHook.set writeFlags
 
 /-- Threads of the process, those of Lean's runtime included. -/
 def osThreads : BaseIO Nat := do
@@ -2015,8 +2049,8 @@ def start : M Unit := do
   let own := (← osThreads) - (← threadCount.get)
   otherThreads.set do return (← threadCount.get) > 0 || (← osThreads) > own
   let cf ← config.get
-  let asked ← if cf.ignoreEnv then pure none else IO.getEnv "PYTHONMALLOC"
-  if (match asked with | some "" | none => cf.devMode | some m => m.endsWith "debug") then (← debugAlloc.get)
+  -- `debug`, `malloc_debug`, `pymalloc_debug`
+  if [2, 4, 6].contains cf.allocator then (← debugAlloc.get)
   let fixed (p : USize) (v : Value) : BaseIO Unit := do
     poke p immortal
     poke (wordAt p) (← ownV v)
@@ -2070,13 +2104,7 @@ def start : M Unit := do
   var "PyStructSequence_UnnamedField" (← cdup "unnamed field")
   var "Py_FileSystemDefaultEncoding" (← cdup "utf-8")
   var "Py_FileSystemDefaultEncodeErrors" (← cdup "surrogateescape")
-  let sys ← getattr (.module sysD) "flags"
-  for (v, f) in flagVars do
-    match ← getattr sys f with
-    | .int n => poke32 (← symAddr v) n.toNat.toUInt32
-    | .bool b => poke32 (← symAddr v) (if b then 1 else 0)
-    | _ => pure ()
-  poke32 (← symAddr "Py_HasFileSystemDefaultEncoding") 1
+  writeFlags (← match ← givenTable.get with | some t => pure t | none => do tableOf cf (← places.get))
   poke32 (← symAddr "_Py_HashSecret_Initialized") 1
   poke (← symAddr "_Py_HashSecret") hashKey0.toUSize
   poke ((← symAddr "_Py_HashSecret") + 8) hashKey1.toUSize

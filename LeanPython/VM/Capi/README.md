@@ -64,3 +64,7 @@ Nothing is done before the first load of a .so (`start`).
   (`VM/Lib/Thread.lean`), which `load` exchanges first; its comment says where each field of `PyThreadState` is. The number of the interpreter stands in the high 16 bits of the words of owners and of the keys of weak references: what
   ends while another one runs waits for its own. Built-in types and the classes of modules written in Lean are common to all. `PyInterpreterState_New` alone raises: an
   interpreter is made and ended whole. A thread that calls `PyThreadState_Swap` may not have the lock: it looks at its own state (`current`), never at `tstate`.
+- The collector and several interpreters: `worlds` (`Obj.lean`) is the root of the cells that it remembers. It holds `sys.modules`, `sys` and `builtins` of the
+  interpreter that runs, and one cell with those three for each of the others, which `enterInterp` fills when it leaves one: what is known of their objects
+  so stays true while they do not run.
+- `calmIn` and `calmOut` (`Core.lean`): the quick passage between Lean and C when nothing waits (no lent object, no pending call, no other thread that asks for the lock).
