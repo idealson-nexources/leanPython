@@ -282,6 +282,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
 - Names of keyword arguments are plain text: a call with two names that only differ by the class of one of them raises `TypeError`, and a name that is an instance of a subclass of `str` arrives as a `str`.
+- `socket` has every family of addresses of Linux but Bluetooth, which CPython has only when it is built with BlueZ's headers.
 - An object that its finalizer brought back is not finalized a second time, also when its class has no room for a mark of it, where CPython calls `__del__` again. When a cycle is garbage, its parts are emptied in an order that is not CPython's: a finalizer called meanwhile can find `None` where CPython still has the function, or the reverse.
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.

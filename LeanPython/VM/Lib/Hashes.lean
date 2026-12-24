@@ -134,7 +134,9 @@ initialize do
     regV t "MAX_KEY_SIZE" (.int w)
     regV t "MAX_DIGEST_SIZE" (.int w)
     out := out.push (alg, t)
-  defMod "_blake2" (return out.toList)
+  defMod "_blake2" (return out.toList ++ [("BLAKE2B_SALT_SIZE", .int 16), ("BLAKE2B_PERSON_SIZE", .int 16), ("BLAKE2B_MAX_KEY_SIZE", .int 64),
+    ("BLAKE2B_MAX_DIGEST_SIZE", .int 64), ("BLAKE2S_SALT_SIZE", .int 8), ("BLAKE2S_PERSON_SIZE", .int 8), ("BLAKE2S_MAX_KEY_SIZE", .int 32),
+    ("BLAKE2S_MAX_DIGEST_SIZE", .int 32)])
 
 -- ============================================================
 -- _hashlib

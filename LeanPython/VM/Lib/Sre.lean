@@ -653,7 +653,8 @@ def initSre : BaseIO Unit := do
   defMod "_sre" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_sre" n sig g
     let ch (v : Value) : M Nat := do return (← index v).toNat
-    return [("MAGIC", .int 20221023), ("CODESIZE", .int 4), ("MAXREPEAT", .int 4294967295), ("MAXGROUPS", .int 1073741823),
+    return [("copyright", .str " SRE 2.2.2 Copyright (c) 1997-2002 by Secret Labs AB "), ("MAGIC", .int 20221023),
+      ("CODESIZE", .int 4), ("MAXREPEAT", .int 4294967295), ("MAXGROUPS", .int 1073741823),
       ← f "getcodesize" "" fun _ => return .int 4,
       ← f "ascii_iscased" "character, /" fun a => do let n ← ch a[0]!; return .bool (n < 128 && (chrN n).isAlpha),
       ← f "unicode_iscased" "character, /" fun a => do let n ← ch a[0]!; return .bool (Uni.sreLower n != n || ordC (Uni.mapCase Uni.tUpper.get (chrN n)).front != n),

@@ -1,4 +1,4 @@
-/- `_socket`: a port of the parts of CPython's `socketmodule.c` for Internet, Unix, netlink and vsock addresses. -/
+/- `_socket`: a port of the parts of CPython's `socketmodule.c` for the addresses that Linux has, but those of Bluetooth. -/
 import LeanPython.VM.Lib.Sys
 import LeanPython.VM.Lib.Time
 import LeanPython.VM.Lib.Posix
@@ -151,8 +151,20 @@ def hostArg (v : Value) (fn : String) : M ByteArray := do
     return b
   | _ => typeError s!"{fn}() argument 1 must be str, bytes or bytearray, not {← typeName v}"
 
-/-- Python form of a socket address. -/
-def fromAddr (b : ByteArray) (len : Nat) : M Value := do
+/-- The number of a network interface, asked through the socket. -/
+def ifIndex (s : Sock) (name : ByteArray) : M Nat := do
+  let r ← Ffi.fresh (zeroPad (name.extract 0 15) 40)
+  if (← ci "ioctl" #[.i s.fd, .i 0x8933, .b r]) < 0 then osErr
+  return u32 r 16
+
+def ifName (fd : Int) (n : Nat) : M Value := do
+  if n == 0 then return .str ""
+  let r ← Ffi.fresh (leBytes 0 16 ++ leBytes n 24)
+  if (← ci "ioctl" #[.i fd, .i 0x8910, .b r]) < 0 then return .str ""
+  return .str (fsDecode (upToNul (r.extract 0 16)))
+
+/-- Python form of a socket address; the descriptor names the interfaces, and CAN addresses have the form of the protocol. -/
+def fromAddr (b : ByteArray) (len : Nat) (fd : Int := -1) (proto : Int := 0) : M Value := do
   if len == 0 then return .none
   match getN b 0 2 with
   | 2 => return .tuple #[.str (← ntop 2 (b.extract 4 8)), .int (gb b 2 2)]
@@ -161,7 +173,24 @@ def fromAddr (b : ByteArray) (len : Nat) : M Value := do
     if len > 2 && b[2]! == 0 then return .bytes (b.extract 2 len)
     return .str (fsDecode (upToNul (b.extract 2 (max len 2))))
   | 16 => return .tuple #[.int (u32 b 4), .int (u32 b 8)]
+  | 17 => return .tuple #[← ifName fd (u32 b 4), .int (gb b 2 2), .int (getN b 10 1), .int (getN b 8 2), .bytes (b.extract 12 (12 + getN b 11 1))]
+  | 29 =>
+    let name ← ifName fd (u32 b 4)
+    if proto == 6 then return .tuple #[name, .int (u32 b 8), .int (u32 b 12)]
+    if proto == 7 then return .tuple #[name, .int (getN b 8 8), .int (u32 b 16), .int (getN b 20 1)]
+    return .tuple #[name]
+  | 30 =>
+    -- the scope is a signed character, shown as an unsigned number
+    let scope := let n := getN b 3 1; if n > 127 then n + (2 ^ 32 - 256) else n
+    let form (x y z : Nat) := Value.tuple #[.int (getN b 2 1), .int x, .int y, .int z, .int scope]
+    match getN b 2 1 with
+    | 1 => return form (u32 b 4) (u32 b 8) (u32 b 12)
+    | 2 => return form (u32 b 4) (u32 b 8) (u32 b 8)
+    | 3 => return form (u32 b 8) (u32 b 4) 0
+    | _ => valueError "Invalid address type"
+  | 38 => return .tuple #[.str (fsDecode (upToNul (b.extract 2 16))), .str (fsDecode (upToNul (b.extract 24 88))), .int (getN b 16 2), .int (getN b 20 2)]
   | 40 => return .tuple #[.int (u32 b 8), .int (u32 b 4)]
+  | 42 => return .tuple #[.int (u32 b 4), .int (u32 b 8)]
   | f => return .tuple #[.int f, .bytes (b.extract 2 (min len 16))]
 
 def pair (v : Value) (lo hi : Nat) (msg : String) : M (Array Value) := do
@@ -175,6 +204,16 @@ def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := do
     let n ← index v
     if n < 0 || n > 0xFFFF then raise "OverflowError" s!"{caller}(): port must be 0-65535."
     return n.toNat
+  let items (name : String) (lo hi : Nat) (count : Nat → String) : M (Array Value) := do
+    let .tuple t := v.prim | typeError s!"{name} address must be tuple, not {← typeName v}"
+    if t.size < lo || t.size > hi then typeError (count t.size)
+    return t
+  let given (t : Array Value) (i : Nat) (d : Int) : M Int := match t[i]? with | some x => index x | none => return d
+  let text (v : Value) (msg : String) : M ByteArray := do
+    let .str x := v.prim | typeError msg
+    let b ← fsEncode x
+    if b.data.contains 0 then valueError "embedded null character"
+    return b
   match s.family with
   | 1 =>
     let b ← match v.prim with | .str t => fsEncode t | _ => bytesArg v
@@ -183,7 +222,7 @@ def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := do
       return leBytes 1 2 ++ b
     if b.size ≥ 108 then oserr "AF_UNIX path too long"
     return (leBytes 1 2 ++ b).push 0
-  | 2 =>
+  | 2 | 21 =>
     let .tuple t := v.prim | typeError s!"{caller}(): AF_INET address must be tuple, not {← typeName v}"
     if t.size != 2 then typeError "AF_INET address must be a pair (host, port)"
     let h ← hostArg t[0]! caller
@@ -205,9 +244,59 @@ def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := do
     if t.size != 2 then typeError "AF_NETLINK address must be a pair (pid, groups)"
     return struct [(16, 2), (0, 2), (← index t[0]!, 4), (← index t[1]!, 4)]
   | 40 =>
-    let .tuple t := v.prim | typeError s!"getsockaddrarg: AF_VSOCK address must be tuple, not {← typeName v}"
-    if t.size != 2 then typeError "AF_VSOCK address must be a pair (cid, port)"
+    let t ← items "getsockaddrarg: AF_VSOCK" 2 2 fun n => s!"getsockaddrarg() takes exactly 2 arguments ({n} given)"
     return struct [(40, 2), (0, 2), (← index t[1]!, 4), (← index t[0]!, 4), (0, 4)]
+  | 42 =>
+    let t ← items "getsockaddrarg: AF_QIPCRTR" 2 2 fun n => s!"getsockaddrarg() takes exactly 2 arguments ({n} given)"
+    return struct [(42, 2), (0, 2), (← index t[0]!, 4), (← index t[1]!, 4)]
+  | 17 =>
+    let msg := "AF_PACKET address must be a tuple of two to five elements"
+    let t ← items s!"{caller}(): AF_PACKET" 2 5 fun _ => msg
+    let name ← text t[0]! msg
+    let num (i : Nat) : M Int := do
+      let some x := t[i]? | return 0
+      try cInt x catch e => if ← isExc e "OverflowError" then raise "OverflowError" s!"{caller}(): address argument out of range" else throw e
+    let (proto, kind, hat) := (← num 1, ← num 2, ← num 3)
+    let hw ← match t[4]? with | some x => bytesArg x | none => pure .empty
+    let i ← ifIndex s name
+    if hw.size > 8 then valueError "Hardware address must be 8 bytes or less"
+    if proto < 0 || proto > 0xFFFF then raise "OverflowError" s!"{caller}(): proto must be 0-65535."
+    return struct [(17, 2)] ++ be16 proto.toNat ++ struct [(i, 4), (hat, 2), (kind, 1), (hw.size, 1)] ++ zeroPad hw 8
+  | 29 =>
+    let n := match s.proto with | 1 | 2 => 1 | 6 => 3 | 7 => 4 | _ => 0
+    if n == 0 then oserr s!"{caller}(): unsupported CAN protocol"
+    if n != 1 && !(v.prim matches .tuple _) then raise "SystemError" "new style getargs format but argument is not a tuple"
+    let t ← items s!"{caller}(): AF_CAN" n n fun k =>
+      if n == 1 then "AF_CAN address must be a tuple (interface, )" else s!"function takes exactly {n} arguments ({k} given)"
+    let name ← match (← fspathV t[0]!).prim with
+      | .str x => noNul (← fsEncode x) "embedded null byte"
+      | x => noNul (← bytesArg x) "embedded null byte"
+    let mut rest := #[]
+    for h : i in [1:t.size] do
+      if n == 3 then if (← special t[i] "__index__").isNone then typeError s!"argument {i + 1} must be int, not {← typeName t[i]}"
+      rest := rest.push (← index t[i])
+    if name.size ≥ 16 then oserr "AF_CAN interface name too long"
+    let i ← if name.isEmpty then pure 0 else ifIndex s name
+    let tail := match rest with | #[rx, tx] => struct [(rx, 4), (tx, 4)] | #[j, pgn, a] => struct [(j, 8), (pgn, 4), (a, 1)] | _ => .empty
+    return zeroPad (struct [(29, 2), (0, 2), (i, 4)] ++ tail) 24
+  | 30 =>
+    let t ← items s!"{caller}(): AF_TIPC" 4 5 fun _ => "AF_TIPC address must be a tuple (addr_type, v1, v2, v3[, scope])"
+    let (kind, x, y, z) := (← index t[0]!, ← index t[1]!, ← index t[2]!, ← index t[3]!)
+    let scope ← given t 4 2
+    let rest ← match kind % 2 ^ 32 with
+      | 1 => pure [x, y, z]
+      | 2 => pure [x, y, 0]
+      | 3 => pure [y, x, 0]
+      | _ => typeError "Invalid address type"
+    return struct ([(30, 2), (kind, 1), (scope, 1)] ++ rest.map (·, 4))
+  | 38 =>
+    let msg := "AF_ALG address must be a tuple (type, name[, feat[, mask]])"
+    let t ← items s!"{caller}(): AF_ALG" 2 4 fun _ => msg
+    let (type, name) := (← text t[0]! msg, ← text t[1]! msg)
+    let (feat, mask) := (← given t 2 0, ← given t 3 0)
+    if type.size ≥ 14 then valueError "AF_ALG type too long."
+    if name.size ≥ 64 then valueError "AF_ALG name too long."
+    return struct [(38, 2)] ++ zeroPad type 14 ++ struct [(feat, 2), (0, 2), (mask, 2), (0, 2)] ++ zeroPad name 64
   | _ => oserr s!"{caller}(): bad family"
 
 /-- Wait until the descriptor is ready; false on time-out. -/
@@ -299,7 +388,7 @@ def recvmsg (s : Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array B
     out := out.push (.tuple #[.int (i32 cb (o + 8)), .int (i32 cb (o + 12)), .bytes (cb.extract (o + 16) e)])
     if o + l > clen then break
     o := o + (l + 7) / 8 * 8
-  return (n.toNat, bufs, ← mkList out, i32 msg 48, ← fromAddr addr (min 128 (u32 msg 8)))
+  return (n.toNat, bufs, ← mkList out, i32 msg 48, ← fromAddr addr (min 128 (u32 msg 8)) s.fd s.proto)
 
 initialize do
   let cell (v : Value) : M (Cell Sock) := payload Sock v
@@ -404,13 +493,14 @@ initialize do
     let b ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
     let fd ← sockCall s false (return int32 (← c "accept4" #[.i s.fd, .b b, .b l, .i 0x80000]))
-    return .tuple #[.int fd, ← fromAddr b (u32 l 0)]
+    return .tuple #[.int fd, ← fromAddr b (u32 l 0) s.fd s.proto]
   for n in ["getsockname", "getpeername"] do
     regS sockT n "" fun v _ => do
       let b ← room 128
       let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
-      if (← ci n #[.i (← get v).fd, .b b, .b l]) < 0 then osErr
-      fromAddr b (min 128 (u32 l 0))
+      let s ← get v
+      if (← ci n #[.i s.fd, .b b, .b l]) < 0 then osErr
+      fromAddr b (min 128 (u32 l 0)) s.fd s.proto
   let recv (s : Sock) (n : Nat) (flags : Int) : M ByteArray := do
     if n == 0 then return ByteArray.empty
     let b ← room n
@@ -421,7 +511,7 @@ initialize do
     let ad ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
     let r ← sockCall s false (c "recvfrom" #[.i s.fd, .b b, .i n, .i flags, .b ad, .b l])
-    return (b.extract 0 r.toNat, ← fromAddr ad (min 128 (u32 l 0)))
+    return (b.extract 0 r.toNat, ← fromAddr ad (min 128 (u32 l 0)) s.fd s.proto)
   regS sockT "recv" "bufsize, flags=0, /" fun v a => do
     let n ← ssize a[0]!
     if n < 0 then valueError "negative buffersize in recv"
@@ -475,28 +565,53 @@ initialize do
     let ad ← toAddr s a.back! "sendto"
     audit "socket.sendto" #[a[0]!, a.back!]
     return .int (← sockCall s true (c "sendto" #[.i s.fd, .b b, .i b.size, .i f, .b ad, .i ad.size]))
+  let sendMsg (s : Sock) (data : Value) (ad : ByteArray) (flags : Int) (control : M ByteArray) : M Value := do
+    let bufs ← (← try toArr data catch e => if ← isExc e "TypeError" then typeError "sendmsg() argument 1 must be an iterable" else throw e).mapM bytesArg
+    let mut iov := ByteArray.empty
+    for h : i in [0:bufs.size] do iov := iov ++ leBytes (toI (← dataPtr bufs[i])) 8 ++ leBytes bufs[i].size 8
+    let iov' := iov
+    let ctl ← control
+    let ap ← dataPtr ad
+    let cp ← dataPtr ctl
+    let msg := struct [(if ad.isEmpty then 0 else toI ap, 8), (ad.size, 8), (toI (← dataPtr iov'), 8), (bufs.size, 8),
+      (if ctl.isEmpty then 0 else toI cp, 8), (ctl.size, 8), (0, 8)]
+    return .int (← sockCall s true (c "sendmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b ad, .b ctl, .b iov'] ++ bufs.map .b)))
+  let cmsg (level type : Int) (d : ByteArray) (len : Nat) := zeroPad (struct [(len, 8), (level, 4), (type, 4)] ++ d) (cmsgSpace d.size)
+  regS sockT "sendmsg_afalg" "msg=, *, op=, iv=, assoclen=, flags=0" fun v a => do
+    let s ← get v
+    if s.family != 38 then oserr "algset is only supported for AF_ALG"
+    let int (i : Nat) (many : Int → M Int) : M Int := do
+      if a[i]! matches .unbound then return -1
+      if !(a[i]!.prim matches .int _ | .bool _) then typeError s!"sendmsg_afalg() argument {i + 1} must be int, not {← typeName a[i]!}"
+      let n ← index a[i]!
+      if n > 0x7FFFFFFF || n < -0x80000000 then many n else return n
+    let op ← int 1 fun _ => return -1
+    if op < 0 then typeError "Invalid or missing argument 'op'"
+    let iv ← if a[2]! matches .unbound then pure none else some <$> bytesArg a[2]!
+    let assoc ← int 3 fun _ => raise "OverflowError" "Python int too large to convert to C int"
+    if assoc < 0 && !(a[3]! matches .unbound) then typeError "assoclen must be positive"
+    let flags ← cInt? a[4]! 0
+    let mut ctl := cmsg 279 3 (leBytes op 4) 20
+    if let some iv := iv then ctl := ctl ++ cmsg 279 2 (leBytes iv.size 4 ++ iv) (cmsgSpace (4 + iv.size))
+    if assoc ≥ 0 then ctl := ctl ++ cmsg 279 4 (leBytes assoc 4) 20
+    let all := ctl
+    sendMsg s (if a[0]! matches .unbound then .tuple #[] else a[0]!) .empty flags (return all)
   regS sockT "sendmsg" "buffers, ancdata=(), flags=0, address=None, /" fun v a => do
     let s ← get v
     let ad ← if a[3]! matches .unbound | .none then pure ByteArray.empty else toAddr s a[3]! "sendmsg"
     audit "socket.sendmsg" #[v, if a[3]! matches .unbound then .none else a[3]!]
-    let bufs ← (← try toArr a[0]! catch e => if ← isExc e "TypeError" then typeError "sendmsg() argument 1 must be an iterable" else throw e).mapM bytesArg
-    let mut ctl := ByteArray.empty
-    if !(a[1]! matches .unbound) then
-      for x in ← (try toArr a[1]! catch e => if ← isExc e "TypeError" then typeError "sendmsg() argument 2 must be an iterable" else throw e) do
-        let t ← toArr x
-        if t.size != 3 then typeError "[sendmsg() ancillary data items] must be sequence of length 3"
-        let d ← bytesArg t[2]!
-        ctl := ctl ++ zeroPad (struct [(16 + d.size, 8), (← cInt t[0]!, 4), (← cInt t[1]!, 4)] ++ d) (cmsgSpace d.size)
-    let f ← cInt? a[2]! 0
-    let mut iov := ByteArray.empty
-    for h : i in [0:bufs.size] do iov := iov ++ leBytes (toI (← dataPtr bufs[i])) 8 ++ leBytes bufs[i].size 8
-    let iov' := iov
-    let ctl' := ctl
-    let ap ← dataPtr ad
-    let cp ← dataPtr ctl'
-    let msg := struct [(if ad.isEmpty then 0 else toI ap, 8), (ad.size, 8), (toI (← dataPtr iov'), 8), (bufs.size, 8),
-      (if ctl'.isEmpty then 0 else toI cp, 8), (ctl'.size, 8), (0, 8)]
-    return .int (← sockCall s true (c "sendmsg" (#[.i s.fd, .b msg, .i f, .null, .null, .null, .null, .null, .b ad, .b ctl', .b iov'] ++ bufs.map .b)))
+    sendMsg s a[0]! ad (← cInt? a[2]! 0) do
+      let mut ctl := ByteArray.empty
+      if !(a[1]! matches .unbound) then
+        for x in ← (try toArr a[1]! catch e => if ← isExc e "TypeError" then typeError "sendmsg() argument 2 must be an iterable" else throw e) do
+          let what := "[sendmsg() ancillary data items]() argument must be "
+          if (← special x "__getitem__").isNone || x.prim matches .bytes _ then typeError s!"{what}3-item sequence, not {← typeName x}"
+          let t ← toArr x
+          if t.size != 3 then typeError s!"{what}sequence of length 3, not {t.size}"
+          let (level, type) := (← cInt t[0]!, ← cInt t[1]!)
+          let d ← bytesArg t[2]!
+          ctl := ctl ++ cmsg level type d (16 + d.size)
+      return ctl
   regS sockT "recvmsg" "bufsize, ancbufsize=0, flags=0, /" fun v a => do
     let n ← ssize a[0]!
     if n < 0 then valueError "negative buffer size in recvmsg()"

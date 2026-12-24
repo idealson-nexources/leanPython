@@ -1,0 +1,122 @@
+17 0 bind ('lo',) {} TypeError bind(): AF_PACKET address must be tuple, not str
+17 0 bind ((),) {} TypeError AF_PACKET address must be a tuple of two to five elements
+17 0 bind (('lo',),) {} TypeError AF_PACKET address must be a tuple of two to five elements
+17 0 bind ((1, 2),) {} TypeError AF_PACKET address must be a tuple of two to five elements
+17 0 bind (('lo', 'x'),) {} TypeError 'str' object cannot be interpreted as an integer
+17 0 bind (('lo', 1099511627776),) {} OverflowError bind(): address argument out of range
+17 0 bind (('no-such', 3),) {} OSError errno
+17 0 bind (('lo', 70000),) {} OverflowError bind(): proto must be 0-65535.
+17 0 bind (('lo', 3, 0, 1, b'123456789'),) {} ValueError Hardware address must be 8 bytes or less
+17 0 bind (('lo', 3, 0, 1, 'x'),) {} TypeError a bytes-like object is required, not 'str'
+17 0 bind (('l\x00o', 3),) {} ValueError embedded null character
+29 1 connect ('lo',) {} TypeError connect(): AF_CAN address must be tuple, not str
+29 1 connect ((),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 1 connect ((1,),) {} TypeError expected str, bytes or os.PathLike object, not int
+29 1 connect (('no-such',),) {} OSError errno
+29 1 connect (('xxxxxxxxxxxxxxxx',),) {} OSError AF_CAN interface name too long
+29 1 connect (('a\x00',),) {} ValueError embedded null byte
+29 1 connect (('lo', 'x', 3),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 1 connect (('lo', 1, 2),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 1 connect (('no-such', 1, 2),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 1 connect (('lo', 1, 2, 'x'),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 1 connect (('no-such', 1, 2, 3),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 1 connect ((b'no-such', 1, 2, 3),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 2 connect ('lo',) {} TypeError connect(): AF_CAN address must be tuple, not str
+29 2 connect ((),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 2 connect ((1,),) {} TypeError expected str, bytes or os.PathLike object, not int
+29 2 connect (('no-such',),) {} OSError errno
+29 2 connect (('xxxxxxxxxxxxxxxx',),) {} OSError AF_CAN interface name too long
+29 2 connect (('a\x00',),) {} ValueError embedded null byte
+29 2 connect (('lo', 'x', 3),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 2 connect (('lo', 1, 2),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 2 connect (('no-such', 1, 2),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 2 connect (('lo', 1, 2, 'x'),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 2 connect (('no-such', 1, 2, 3),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 2 connect ((b'no-such', 1, 2, 3),) {} TypeError AF_CAN address must be a tuple (interface, )
+29 6 connect ('lo',) {} SystemError new style getargs format but argument is not a tuple
+29 6 connect ((),) {} TypeError function takes exactly 3 arguments (0 given)
+29 6 connect ((1,),) {} TypeError function takes exactly 3 arguments (1 given)
+29 6 connect (('no-such',),) {} TypeError function takes exactly 3 arguments (1 given)
+29 6 connect (('xxxxxxxxxxxxxxxx',),) {} TypeError function takes exactly 3 arguments (1 given)
+29 6 connect (('a\x00',),) {} TypeError function takes exactly 3 arguments (1 given)
+29 6 connect (('lo', 'x', 3),) {} TypeError argument 2 must be int, not str
+29 6 connect (('lo', 1, 2),) {} OSError errno
+29 6 connect (('no-such', 1, 2),) {} OSError errno
+29 6 connect (('lo', 1, 2, 'x'),) {} TypeError function takes exactly 3 arguments (4 given)
+29 6 connect (('no-such', 1, 2, 3),) {} TypeError function takes exactly 3 arguments (4 given)
+29 6 connect ((b'no-such', 1, 2, 3),) {} TypeError function takes exactly 3 arguments (4 given)
+29 7 connect ('lo',) {} SystemError new style getargs format but argument is not a tuple
+29 7 connect ((),) {} TypeError function takes exactly 4 arguments (0 given)
+29 7 connect ((1,),) {} TypeError function takes exactly 4 arguments (1 given)
+29 7 connect (('no-such',),) {} TypeError function takes exactly 4 arguments (1 given)
+29 7 connect (('xxxxxxxxxxxxxxxx',),) {} TypeError function takes exactly 4 arguments (1 given)
+29 7 connect (('a\x00',),) {} TypeError function takes exactly 4 arguments (1 given)
+29 7 connect (('lo', 'x', 3),) {} TypeError function takes exactly 4 arguments (3 given)
+29 7 connect (('lo', 1, 2),) {} TypeError function takes exactly 4 arguments (3 given)
+29 7 connect (('no-such', 1, 2),) {} TypeError function takes exactly 4 arguments (3 given)
+29 7 connect (('lo', 1, 2, 'x'),) {} TypeError 'str' object cannot be interpreted as an integer
+29 7 connect (('no-such', 1, 2, 3),) {} OSError errno
+29 7 connect ((b'no-such', 1, 2, 3),) {} OSError errno
+29 0 connect ('lo',) {} OSError connect(): unsupported CAN protocol
+29 0 connect ((),) {} OSError connect(): unsupported CAN protocol
+29 0 connect ((1,),) {} OSError connect(): unsupported CAN protocol
+29 0 connect (('no-such',),) {} OSError connect(): unsupported CAN protocol
+29 0 connect (('xxxxxxxxxxxxxxxx',),) {} OSError connect(): unsupported CAN protocol
+29 0 connect (('a\x00',),) {} OSError connect(): unsupported CAN protocol
+29 0 connect (('lo', 'x', 3),) {} OSError connect(): unsupported CAN protocol
+29 0 connect (('lo', 1, 2),) {} OSError connect(): unsupported CAN protocol
+29 0 connect (('no-such', 1, 2),) {} OSError connect(): unsupported CAN protocol
+29 0 connect (('lo', 1, 2, 'x'),) {} OSError connect(): unsupported CAN protocol
+29 0 connect (('no-such', 1, 2, 3),) {} OSError connect(): unsupported CAN protocol
+29 0 connect ((b'no-such', 1, 2, 3),) {} OSError connect(): unsupported CAN protocol
+30 0 sendto (b'data', 'x') {} TypeError sendto(): AF_TIPC address must be tuple, not str
+30 0 sendto (b'data', ()) {} TypeError AF_TIPC address must be a tuple (addr_type, v1, v2, v3[, scope])
+30 0 sendto (b'data', (1, 2, 3)) {} TypeError AF_TIPC address must be a tuple (addr_type, v1, v2, v3[, scope])
+30 0 sendto (b'data', (9, 1, 2, 3)) {} TypeError Invalid address type
+30 0 sendto (b'data', (1, 2, 3, 'x')) {} TypeError 'str' object cannot be interpreted as an integer
+30 0 sendto (b'data', (1, 2, 3, 4, 5, 6)) {} TypeError AF_TIPC address must be a tuple (addr_type, v1, v2, v3[, scope])
+30 0 sendto (b'data', (1, 2, 3, 4)) {} OSError errno
+30 0 sendto (b'data', (2, 2, 3, 4, 1)) {} OSError errno
+30 0 sendto (b'data', (3, 2, 3, 4, 1)) {} OSError errno
+38 0 bind ('x',) {} TypeError bind(): AF_ALG address must be tuple, not str
+38 0 bind ((),) {} TypeError AF_ALG address must be a tuple (type, name[, feat[, mask]])
+38 0 bind (('hash',),) {} TypeError AF_ALG address must be a tuple (type, name[, feat[, mask]])
+38 0 bind (('hash', 3),) {} TypeError AF_ALG address must be a tuple (type, name[, feat[, mask]])
+38 0 bind (('xxxxxxxxxxxxxx', 'sha1'),) {} ValueError AF_ALG type too long.
+38 0 bind (('hash', 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'),) {} ValueError AF_ALG name too long.
+38 0 bind (('hash', 'a\x00'),) {} ValueError embedded null character
+38 0 bind (('hash', 'sha1', 'x'),) {} TypeError 'str' object cannot be interpreted as an integer
+38 0 bind (('hash', 'sha1', 1, 2, 3),) {} TypeError AF_ALG address must be a tuple (type, name[, feat[, mask]])
+38 0 bind (('hash', 'sha1', 1, 2),) {} OSError errno
+42 0 bind ('x',) {} TypeError getsockaddrarg: AF_QIPCRTR address must be tuple, not str
+42 0 bind ((1,),) {} TypeError getsockaddrarg() takes exactly 2 arguments (1 given)
+42 0 bind ((1, 'x'),) {} TypeError 'str' object cannot be interpreted as an integer
+42 0 bind ((1, 2, 3),) {} TypeError getsockaddrarg() takes exactly 2 arguments (3 given)
+40 0 bind ('x',) {} TypeError getsockaddrarg: AF_VSOCK address must be tuple, not str
+40 0 bind ((1,),) {} TypeError getsockaddrarg() takes exactly 2 arguments (1 given)
+40 0 bind ((1, 'x'),) {} TypeError 'str' object cannot be interpreted as an integer
+40 0 bind ((1, 2, 3),) {} TypeError getsockaddrarg() takes exactly 2 arguments (3 given)
+21 0 bind ('x',) {} TypeError bind(): AF_INET address must be tuple, not str
+21 0 bind ((1,),) {} TypeError AF_INET address must be a pair (host, port)
+21 0 bind (('127.0.0.1', 70000),) {} OverflowError bind(): port must be 0-65535.
+1 0 sendmsg_afalg ([b'x'],) {'op': 1} OSError algset is only supported for AF_ALG
+38 0 sendmsg_afalg () {} TypeError Invalid or missing argument 'op'
+38 0 sendmsg_afalg () {'op': 'x'} TypeError sendmsg_afalg() argument 2 must be int, not str
+38 0 sendmsg_afalg () {'op': -1} TypeError Invalid or missing argument 'op'
+38 0 sendmsg_afalg () {'op': 1099511627776} TypeError Invalid or missing argument 'op'
+38 0 sendmsg_afalg () {'op': 1, 'iv': 'x'} TypeError a bytes-like object is required, not 'str'
+38 0 sendmsg_afalg () {'op': 1, 'assoclen': -1} TypeError assoclen must be positive
+38 0 sendmsg_afalg () {'op': 1, 'assoclen': 1099511627776} OverflowError Python int too large to convert to C int
+38 0 sendmsg_afalg () {'op': 1, 'assoclen': 'x'} TypeError sendmsg_afalg() argument 4 must be int, not str
+38 0 sendmsg_afalg (5,) {'op': 1} TypeError sendmsg() argument 1 must be an iterable
+38 0 sendmsg_afalg (['x'],) {'op': 1} TypeError a bytes-like object is required, not 'str'
+AF_ALG 0 sendmsg_afalg ([b'some ', b'data'],) {'op': 1, 'iv': b'0123456789abcdef', 'assoclen': 7} -> 9
+b'some data'
+AF_ALG 0 sendmsg ([b'more ', b'data'], [(279, 3, b'\x01\x00\x00\x00')]) {} -> 9
+b'more data'
+38 0 sendmsg (5, []) {} TypeError sendmsg() argument 1 must be an iterable
+38 0 sendmsg ([b'x'], 5) {} TypeError sendmsg() argument 2 must be an iterable
+38 0 sendmsg ([b'x'], [5]) {} TypeError [sendmsg() ancillary data items]() argument must be 3-item sequence, not int
+38 0 sendmsg ([b'x'], [(1, 2)]) {} TypeError [sendmsg() ancillary data items]() argument must be sequence of length 3, not 2
+38 0 sendmsg ([b'x'], [('x', 2, b'')]) {} TypeError 'str' object cannot be interpreted as an integer
+38 0 sendmsg ([b'x'], [(1, 2, 'x')]) {} TypeError a bytes-like object is required, not 'str'
