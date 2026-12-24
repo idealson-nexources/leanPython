@@ -532,7 +532,10 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
       | v => do
         if !(← iterable v) then typeError s!"{← funcStr f} argument after * must be an iterable, not {← typeName v}"
         toArr v
-    m.push (← callOn fr .unbound f args kw)
+    let r ← callOn fr .unbound f args kw
+    m.push r
+    -- as after `CALL`
+    if ← attending then attendOf r
   | 155 => do -- FORMAT_VALUE
     let spec ← if arg &&& 4 != 0 then some <$> m.pop else pure none
     let v ← m.pop

@@ -1,0 +1,11 @@
+left with ZeroDivisionError; plain
+left with ZeroDivisionError; star
+left with ZeroDivisionError; both
+left with ZeroDivisionError; method
+left with ZeroDivisionError; nested
+True
+left with ZeroDivisionError; plain
+left with ZeroDivisionError; star
+left with ZeroDivisionError; both
+left with ZeroDivisionError; method
+left with ZeroDivisionError; nested
