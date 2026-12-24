@@ -707,6 +707,9 @@ def forkExec (a : Array Value) : M Value := do
   catch _ => fail "SubprocessError:0:"
   return .none
 
+/-- `openlog` was called, by the main interpreter. -/
+initialize syslogOpen : Cell Bool ← mkCell false
+
 def initSystem : BaseIO Unit := do
   let k (m : String) := (Consts.parse m).map fun (k, n) => (k, Value.int n)
   defMod "fcntl" do
@@ -868,8 +871,11 @@ def initSystem : BaseIO Unit := do
     let f (n sig : String) (g : Array Value → M Value) := fnS "syslog" n sig g
     -- the name is kept for the C library, which does not copy it
     let ident ← mkCell ByteArray.empty
-    let isOpen ← mkCell false
+    let isOpen := syslogOpen
+    -- the connection is of the process: only the main interpreter may open and close it
+    let alone (what : String) : M Unit := do if (← curInterp.get).id != 0 then raise "RuntimeError" s!"subinterpreter can't use syslog.{what}()"
     let openlog (id : Value) (opt fac : Int) : M Unit := do
+      alone "openlog"
       let id ← if !(id matches .unbound) then pure id else do
         let some l := (← rdDict sysD).getStr? "argv" | pure Value.none
         let .list r := l | pure Value.none
@@ -899,9 +905,12 @@ def initSystem : BaseIO Unit := do
         let b ← encodeS text "utf-8" "strict"
         if b.data.contains 0 then valueError "embedded null character"
         audit "syslog.syslog" #[.int p, .str text]
-        if !(← isOpen.get) then openlog .unbound 0 8
+        if !(← isOpen.get) then
+          if (← curInterp.get).id != 0 then raise "RuntimeError" "subinterpreter can't use syslog.syslog() until the syslog is opened by the main interpreter"
+          openlog .unbound 0 8
         discard <| c "syslog" #[.i p, z "%s".toUTF8, z b]; return .none,
       ← f "closelog" "" fun _ => do
+        alone "closelog"
         audit "syslog.closelog" #[]
         if ← isOpen.get then discard <| c "closelog"
         isOpen.set false

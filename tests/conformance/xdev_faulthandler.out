@@ -1,0 +1,7 @@
+[] {} False {} False 
+['-X', 'dev'] {} True {'dev': True} True 
+['-X', 'faulthandler'] {} True {'faulthandler': True} False 
+[] {'PYTHONFAULTHANDLER': '1'} True {} False 
+[] {'PYTHONDEVMODE': '1'} True {} True 
+['-E'] {'PYTHONFAULTHANDLER': '1'} False {} False 
+['-I', '-X', 'dev'] {} True {'dev': True} True 

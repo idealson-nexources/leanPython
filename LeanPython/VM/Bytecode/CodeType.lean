@@ -390,6 +390,11 @@ initialize do
   regGet codeT "co_nlocals" fun v => return .int (← shown v 32).size
   regGet codeT "co_cellvars" fun v => return strs (← shown v 64)
   regGet codeT "co_freevars" fun v => return strs (← shown v 128)
+  -- the instructions follow the object of the code; the variables and the stack, that of the frame
+  regS codeT "__sizeof__" "" fun v _ => return .int (192 + (← rawOf v).code.size : Nat)
+  regS frameT "__sizeof__" "" fun v _ => do
+    let r ← rawOf (← frameOf v).code.self
+    return .int (120 + 8 * (r.locals.size + r.stack))
   regGet codeT "co_lnotab" fun v => do
     issue "DeprecationWarning" "co_lnotab is deprecated, use co_lines instead."
     return .bytes (lnotab (← runsOf v) (← codeOf v).info.line)
