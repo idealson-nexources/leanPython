@@ -842,13 +842,21 @@ where
 /-- Weak references by guard key. -/
 initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
 
+/-- The list of subclasses without those that ended. It is gone through when its size is a power of two, not for every class that is made. -/
+def tidySubs (l : Array (USize × USize)) : BaseIO (Array (USize × USize)) := do
+  if l.size &&& (l.size - 1) != 0 && l.size > 64 then return l
+  let tab ← weakTab.get
+  return l.filter fun (_, k) => k == 0 || tab.contains k
 /-- The direct subclasses that still exist. A class is known to `weakTab` from its creation to its death. -/
 def subsOf (r : U) : BaseIO (Array U) := do
   let dead ← deadKeys.get
   let tab ← weakTab.get
+  let l := (← rdCls r).subs
   let mut out := #[]
-  for (a, k) in (← rdCls r).subs do
+  for (a, k) in l do
     if k == 0 || (tab.contains k && !dead.contains k) then out := out.push (← revive a)
+  -- many ended since the last one was made
+  if l.size > 64 && out.size * 2 < l.size then modCls r fun c => { c with subs := c.subs.filter fun (_, k) => k == 0 || tab.contains k }
   return out
 
 /-- Told of every class that changes, while C code watches some. -/
@@ -1701,9 +1709,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let key ← guardKey c
   for b in bases do
     if let .cls br := b then
-      let dead ← deadKeys.get
-      let tab ← weakTab.get
-      modCls br fun bd => { bd with subs := (bd.subs.filter fun (_, k) => k == 0 || (tab.contains k && !dead.contains k)).push (r.raw, key) }
+      let subs ← tidySubs (← (br.ref ClassData).modifyGet fun bd => (bd.subs, { bd with subs := #[] }))
+      modCls br ({ · with subs := subs.push (r.raw, key) })
   -- an entry in the table marks the class as alive
   weakTab.modify fun t => if t.contains key then t else t.insert key #[]
   for (k, v) in d.items do
