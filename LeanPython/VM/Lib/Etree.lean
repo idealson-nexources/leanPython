@@ -51,6 +51,29 @@ def mkEl (tag attrib : Value) (cls : Value := elemT) : M Value := do
   let some_ : Bool ← match attrib.prim with | .dict r => pure ((← rdDict r).live > 0) | _ => pure false
   mkInst cls ({ tag, attrib := if some_ then attrib else .unbound, room := if some_ then 4 else 0 } : El)
 
+/-- Copy an element and what it holds; `m` is the dict of `memo`. Elements in it are copied without a call to `copy.deepcopy`, as in C: the depth of the
+tree has nothing to do with the limit of Python functions. -/
+partial def deepEl (v memo : Value) (m : U) : M Value := do
+  askRoom
+  let deep (x : Value) : M Value := do
+    if x matches .none | .str _ then return x
+    if isCls (typeOf x) elemT then return ← match ← dictGet? (← rdDict m) (.int (idOf x)) with | some y => pure y | none => deepEl x memo m
+    callMeth (← (← importHook.get) "copy") "deepcopy" #[x, memo]
+  let e ← (← el v).get
+  let tag ← deep e.tag
+  let n ← mkEl tag (← if e.attrib matches .unbound then pure .unbound else deep e.attrib)
+  let r ← el n
+  let text ← deep e.text
+  let tail ← deep e.tail
+  r.modify ({ · with text, tail })
+  let mut i := 0
+  repeat
+    let some k := (← (← el v).get).kids[i]? | break
+    addKid r (← deep k)
+    i := i + 1
+  dictSetR m (.int (idOf v)) n
+  return n
+
 /-- Attributes from the arguments after the tag: a dict, then keywords. -/
 def attribArgs (fn : String) (i : Nat) (a : Array Value) (kw : Kw) : M Value := do
   if h : i < a.size then
@@ -487,25 +510,8 @@ initialize do
     (← el n).modify fun x => { x with text := e.text, tail := e.tail, kids := e.kids, room := if e.kids.isEmpty then x.room else max 4 e.kids.size }
     return n
   regS t "__deepcopy__" "memo, /" fun v a => do
-    let memo := a[0]!
-    let .dict m := memo.prim | typeError s!"__deepcopy__() argument must be dict, not {← typeName memo}"
-    let deep (x : Value) : M Value := do
-      if x matches .none | .str _ then return x
-      callMeth (← (← importHook.get) "copy") "deepcopy" #[x, memo]
-    let e ← (← el v).get
-    let tag ← deep e.tag
-    let n ← mkEl tag (← if e.attrib matches .unbound then pure .unbound else deep e.attrib)
-    let r ← el n
-    let text ← deep e.text
-    let tail ← deep e.tail
-    r.modify ({ · with text, tail })
-    let mut i := 0
-    repeat
-      let some k := (← (← el v).get).kids[i]? | break
-      addKid r (← deep k)
-      i := i + 1
-    dictSetR m (.int (idOf v)) n
-    return n
+    let .dict m := a[0]!.prim | typeError s!"__deepcopy__() argument must be dict, not {← typeName a[0]!}"
+    deepEl v a[0]! m
   regS t "__sizeof__" "" fun v _ => do
     let e ← (← el v).get
     return .int (56 + (if e.room == 0 then 0 else 64) + (if e.room > 4 then 8 * e.room else 0))
