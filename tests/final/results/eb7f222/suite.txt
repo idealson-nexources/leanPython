@@ -1,0 +1,12 @@
+eb7f222ee39333c58113dd199430b63b40d7a434 2026-12-24 21:18:51 +0000 Called from a program in Lean, the interpreter collects no cycles, and runs on any thread
+8f3301720a5c065aa9b4b00733c26ca11d336ecba018bc329fa3b657e8e5ca68
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+== 21:52:43 embed (load 0.05)
+== 21:53:32 suite (load 0.66)
+== 22:09:39 end (load 2.28)
+
+Compared with 85c881c (tests/final/two.py):
+669 parts in both, 669 the same; seconds: 2272 and 2540
+The 12 % more seconds: eight of the 64 programs counted in instructions, sha256 and tokenize among them, give 0.99 of 85c881c (0.93 to 1.01), so
+not the program as far as these show; other light work ran on the machine during the pass. test_hashlib (46 s, then 64) was not run again alone.
