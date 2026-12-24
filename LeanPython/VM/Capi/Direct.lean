@@ -258,8 +258,8 @@ def asciiBytes (o : USize) : BaseIO USize := do
   if (← flagsOf (← tyOf o)) &&& fStr == 0 then return noWay
   if (← peek32 (o + ascii.state)) &&& 0x60 != 0x60 then return noWay
   let n ← peek (o + ascii.length)
-  -- the shortest ones have one block each
-  if n < 2 then return noWay
+  -- the shortest ones have one block each; for a big one, the long way asks first whether there is room
+  if n < 2 || n > 0x1000000 then return noWay
   let p ← freshBytes n
   memcpy (p + bytes.ob_sval) (o + asciiSize) n
   return p

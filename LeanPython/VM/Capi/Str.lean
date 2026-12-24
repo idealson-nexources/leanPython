@@ -185,10 +185,13 @@ def fromUnits (p n kind : USize) : BaseIO String := do
 -- ============================================================
 
 def decodeC (p n : USize) (enc : String) (errors : USize) : BaseIO USize := do
-  if p != 0 && toI n > 1 && !hugeSize n && likeAscii enc then
+  -- the long way asks first whether there is room for a big one
+  if p != 0 && toI n > 1 && n ≤ 0x1000000 && likeAscii enc then
     let r ← asciiBlock p n
     if r != 0 then return r
-  obj do return .str (← decodeB (← getBytes p n) enc (← errorsOf errors))
+  obj do
+    if toI n > 0 then roomFor n
+    return .str (← decodeB (← getBytes p n) enc (← errorsOf errors))
 @[export PyUnicode_FromStringAndSize] def fromStringSize (p n : USize) : BaseIO USize := do
   if p != 0 && toI n > 0 && !hugeSize n then
     let r ← asciiBlock p n
