@@ -1791,6 +1791,14 @@ def needIdx (v : Value) (what : String) : M Int := do
 /-- `cls[item]` for classes without `__class_getitem__`. -/
 initialize aliasHook : Cell (Value → Value → M Value) ← mkCell fun a _ => pure a
 
+/-- Has the class `c`, a subclass of `dict`, the method in C that `dict` has? -/
+def sameAsDict (c : Value) (n : Nm) : BaseIO Bool := do
+  let .cls c := c | return false
+  let .cls d := dictT | return false
+  match ← mroStr c n.h n.s with
+  | .bi _ _ f => match ← mroStr d n.h n.s with | .bi _ _ g => return f.addr == g.addr | _ => return false
+  | _ => return false
+
 partial def getitem (o i : Value) : M Value := do
   match o with
   | .list r =>
@@ -1826,10 +1834,19 @@ partial def getitem (o i : Value) : M Value := do
     match ← tryAttr o "__class_getitem__" with
     | some .none | none => typeError s!"type '{(← rdCls r).name}' is not subscriptable"
     | some f => call f #[i]
-  | _ => match ← special o "__getitem__" with
+  | .obj c _ (.dict r) =>
+    if ← sameAsDict c "__getitem__" then
+      if let some v ← dictGet? (← rdDict r) i then return v
+      match ← special o "__missing__" with
+      | some f => call f #[o, i]
+      | none => keyError i
+    else general
+  | _ => general
+where
+  general : M Value := do
+    match ← special o "__getitem__" with
     | some f => call f #[o, i]
     | none => typeError s!"'{← typeName o}' object is not subscriptable"
-where
   bytesItem (b : ByteArray) (wrap : ByteArray → M Value) : M Value := do
     match i with
     | .slice x y z =>
@@ -1909,9 +1926,12 @@ def setitem (o i v : Value) : M Unit := do
       if k ≥ (← (r.ref ByteArray).get).size then indexError "bytearray index out of range"
       (r.ref ByteArray).modify (·.set! k b)
   | .mview r => (← viewSet.get) r i v
-  | _ => match ← special o "__setitem__" with
-    | some f => discard <| call f #[o, i, v]
-    | none => typeError s!"'{← typeName o}' object does not support item assignment"
+  | .obj c _ (.dict r) => if ← sameAsDict c "__setitem__" then dictSetR r i v else general
+  | _ => general
+where general : M Unit := do
+  match ← special o "__setitem__" with
+  | some f => discard <| call f #[o, i, v]
+  | none => typeError s!"'{← typeName o}' object does not support item assignment"
 
 def delitem (o i : Value) : M Unit := do
   match o with

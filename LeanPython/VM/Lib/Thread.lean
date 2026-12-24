@@ -489,11 +489,16 @@ def initThread : BaseIO Unit := do
   let t := rlockT
   regStatic t "__new__" fun a _ => mkInst a[0]! ({} : RL)
   let acq (v : Value) (a : Array Value) : M Value := do
-    let ns ← acquireArgs a
     let c ← payload RL v
     let me ← ident
-    if (← c.get).count > 0 && (← c.get).owner == me then
-      c.modify fun s => { s with count := s.count + 1 }
+    let plain := a[0]! matches .unbound && a[1]! matches .unbound
+    let ns ← if plain then pure none else acquireArgs a
+    let s ← c.get
+    if s.count > 0 && s.owner == me then
+      c.set { s with count := s.count + 1 }
+      return .bool true
+    if s.count == 0 then
+      c.set { owner := me, count := 1 }
       return .bool true
     return .bool (← lockWait (c.modifyGet fun s => if s.count == 0 then (true, { owner := me, count := 1 }) else (false, s)) ns)
   let rel (v : Value) : M Unit := do

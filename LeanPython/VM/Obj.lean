@@ -551,8 +551,8 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     let some c := args[0]? | typeError s!"descriptor '{name}' of '{← tpName nf.owner}' object needs an argument"
     cmethodCls name nf.owner c
     nf.fn args kw
-  | .meth s (.func r) _ => (← funcHook.get) r (#[s] ++ args) kw
-  | .meth s (.bi _ _ r) _ => noteBound f; (← rdFn r).fn (#[s] ++ args) kw
+  | .meth s (.func r) _ => (← funcHook.get) r (consArr s args) kw
+  | .meth s (.bi _ _ r) _ => noteBound f; (← rdFn r).fn (consArr s args) kw
   | _ => (← callHook.get) f args kw
 @[inline] def call (f : Value) (args : Array Value) : M Value := callKw f args #[]
 
@@ -591,6 +591,17 @@ def noAttr {α : Type} (v : Value) (name : String) : M α := do
 /-- Are `property`, `staticmethod`… behaving as built in for this class? -/
 def exactly (c t : Value) : Bool := isCls c t
 
+/-- What the `__get__` of `staticmethod` and `classmethod` gives for the class `c`, in the usual cases; `unbound` for all others. -/
+def wrapped (attr c : Value) : BaseIO Value := do
+  match attr with
+  | .obj ac _ (.staticm r) => if exactly ac staticT then (r.ref Value).get else return .unbound
+  | .obj ac _ (.classm r) =>
+    if !exactly ac classmT then return .unbound
+    match ← (r.ref Value).get with
+    | .obj .. | .unbound => return .unbound
+    | f => return .meth c f
+  | _ => return .unbound
+
 /-- Bind a class attribute found through instance `v` of class `c`. -/
 def bind (attr v c : Value) : M Value := do
   match attr with
@@ -605,11 +616,11 @@ def bind (attr v c : Value) : M Value := do
         if v matches .none then return attr
         let pd ← (r.ref PropData).get
         if !(pd.get matches .none) then return ← call pd.get #[v]
-    else if exactly ac staticT then
-      if let .staticm r := p then return ← (r.ref Value).get
-    match ← lookupMro ac "__get__" with
-    | some g => call g #[attr, v, c]
-    | none => return attr
+    match ← wrapped attr c with
+    | .unbound => match ← lookupMro ac "__get__" with
+      | some g => call g #[attr, v, c]
+      | none => return attr
+    | x => return x
   | _ => return attr
 
 /-- Call the special method `f`, found in the class `c` of `self`. -/
@@ -650,12 +661,11 @@ def clsAttr (r : U) (name : Nm) : M (Option Value) := do
   if let some a ← lookupMro self name then
     match a with
     | .bi _ 3 _ => return some (.meth self a)
-    | .obj ac _ p =>
-      if exactly ac staticT then
-        if let .staticm r := p then return some (← (r.ref Value).get)
-      match ← lookupMro ac "__get__" with
-      | some g => return some (← call g #[a, .none, self])
-      | none => return some a
+    | .obj ac _ _ => match ← wrapped a self with
+      | .unbound => match ← lookupMro ac "__get__" with
+        | some g => return some (← call g #[a, .none, self])
+        | none => return some a
+      | x => return some x
     | _ => return some a
   if let some m := ma then return some (← bind m self mt)
   return none
@@ -678,6 +688,13 @@ def objAttr (v : Value) (name : Nm) : M (Option Value) := do
     | some a => return some (← bind a v c)
     | none => return none
 
+/-- An `AttributeError` raised by the program learns what was looked up. -/
+def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do
+  if ← isExc e "AttributeError" then
+    if (← excField e "name") matches .none then if (← excField e "obj") matches .none then
+      setExcField e "name" (.str name)
+      setExcField e "obj" v
+
 mutual
 partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
   -- inside a metaclass, `self` is a class used as an instance
@@ -685,23 +702,23 @@ partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
   let asCls ← if isC then isSubclassRaw self c else pure false
   let start ← if asCls then pure self else typeOfM self
   let .cls r := start | return none
-  let mut mro := (← rdCls r).mro
-  if !asCls && !mro.any (isCls · c) then
+  let .cls cr := c | return none
+  let mut r := r
+  if !asCls then if !(← inMro r cr) then
     -- the object may stand for another one
-    if let some k ← getattr? self "__class__" then if let .cls kr := k then mro := (← rdCls kr).mro
-  let rest := mro.toList.dropWhile (fun k => !isCls k c) |>.drop 1
-  for k in rest do
-    if let .cls kr := k then
-      if let some a := (← rdDict (← rdCls kr).ns).getStr? name then
-        if asCls then
-          return ← match a with
-            | .bi _ 3 _ => return some (.meth self a)
-            | .obj ac _ _ => match ← lookupMro ac "__get__" with
-              | some g => return some (← call g #[a, .none, self])
-              | none => return some a
-            | a => return some a
-        else return some (← bind a self start)
-  return none
+    if let some k ← getattr? self "__class__" then if let .cls kr := k then r := kr
+  match ← mroStrAfter r cr name.h name.s with
+  | .unbound => return none
+  | a =>
+    if !asCls then return some (← bind a self start)
+    match a with
+    | .bi _ 3 _ => return some (.meth self a)
+    | .obj ac _ _ => match ← wrapped a self with
+      | .unbound => match ← lookupMro ac "__get__" with
+        | some g => return some (← call g #[a, .none, self])
+        | none => return some a
+      | x => return some x
+    | a => return some a
 
 partial def getattr? (v : Value) (name : Nm) : M (Option Value) := do
   match v with
@@ -739,32 +756,27 @@ partial def getattr? (v : Value) (name : Nm) : M (Option Value) := do
     let .cls cr := c | return none
     let cd ← rdCls cr
     if cd.builtin && !cd.hasGetattribute then objAttr v name else
+    if !cd.hasGetattribute then if (← lookupMro c "__getattr__").isNone then
+      return ← (objAttr v name).cases (err := fun e => do tellAttr v name e; throw e) pure
     let getter : M (Option Value) := do
       if cd.hasGetattribute then
         if let some g ← lookupMro c "__getattribute__" then return some (← call (← bind g v c) #[.str name])
       objAttr v name
     let fallback (g : Value) : M (Option Value) := do
       try return some (← call (← bind g v c) #[.str name])
-      catch e => tell e; throw e
+      catch e => tellAttr v name e; throw e
     let r ← try getter
       catch e =>
         if (← isExc e "AttributeError") then
           match ← lookupMro c "__getattr__" with
           | some g => return ← fallback g
-          | none => tell e; throw e
+          | none => tellAttr v name e; throw e
         else throw e
     match r with
     | some x => return some x
     | none => match ← lookupMro c "__getattr__" with
       | some g => fallback g
       | none => return none
-where
-  /-- An `AttributeError` raised by the program learns what was looked up. -/
-  tell (e : Value) : M Unit := do
-    if ← isExc e "AttributeError" then
-      if (← excField e "name") matches .none then if (← excField e "obj") matches .none then
-        setExcField e "name" (.str name)
-        setExcField e "obj" v
 end
 
 def getattr (v : Value) (name : Nm) : M Value := do

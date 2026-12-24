@@ -46,12 +46,45 @@ def liveObjects : M (Array Value) := do
     | .obj (.cls r) .. => return (← kind r) != some false
     | _ => return true
 
+/-- `c._abc_impl`, when the metaclass takes no part in that; `unbound` for the others. -/
+def abcImpl (c : Value) : BaseIO Value := do
+  let n : Nm := "_abc_impl"
+  let .cls r := c | return .unbound
+  let .cls mr ← typeOfM c | return .unbound
+  if (← clsKind mr) &&& 1 == 1 then return .unbound
+  let .unbound ← mroStr mr n.h n.s | return .unbound
+  let d ← mroStr r n.h n.s
+  return if isCls (typeOf d) abcDataT then d else .unbound
 def abcData (c : Value) : M (Cell AbcData) := do
-  let some d ← tryAttr c "_abc_impl" | typeError "_abc_impl is set to a wrong type"
+  let d ← abcImpl c
+  if !(d matches .unbound) then return ← payload AbcData d
+  let d ← getattr c "_abc_impl"
   if !isCls (typeOf d) abcDataT then typeError "_abc_impl is set to a wrong type"
   payload AbcData d
 def wref (c : Value) : M Value := mkWeak weakT c .none 1
-def inSet (s : PSet) (c : Value) : M Bool := do if s.live.isEmpty then return false else setHas s (← wref c)
+/-- Is there a reference to `c` in a set of references: what `ref(c) in s` says. No reference is made for that in the usual case. -/
+def inSet (s : PSet) (c : Value) : M Bool := do
+  if s.used == 0 then return false
+  let general : M Bool := do setHas s (← wref c)
+  let .cls r := c | general
+  let some g := (← rdCls r).guard | general
+  let (found, _) ← s.locate (← hashV c) c fun k _ => do
+    let .weak w := k.prim | return false
+    let w ← (w.ref WeakData).get
+    return w.alive && w.key == g.key
+  if found then return true
+  -- a class may be equal to others
+  match ← lookupMro (← typeOfM c) "__eq__" with
+  | some (.bi ..) => return false
+  | _ => general
+/-- `x.__class__`. -/
+def classOf (x : Value) : M Value := do
+  let n : Nm := "__class__"
+  if !(x matches .super ..) then
+    let t ← typeOfM x
+    if let .cls r := t then if (← clsKind r) &&& 1 == 0 then
+      if let .desc _ a ← mroStr r n.h n.s then if let .cls o := objectT then if let .desc _ b ← mroStr o n.h n.s then if a.addr == b.addr then return t
+  getattr x n
 /-- Add a class, dropping dead references from time to time. -/
 def addTo (s : PSet) (c : Value) : M PSet := do setAdd s (← wref c)
 def liveRefs (s : PSet) : M (Array Value) := do
@@ -141,7 +174,7 @@ def initAbc : BaseIO Unit := do
         return sub,
       ← f "_abc_instancecheck" "self, instance, /" fun a => do
         let (self, x) := (a[0]!, a[1]!)
-        let sub ← getattr x "__class__"
+        let sub ← classOf x
         let d ← abcData self
         if ← inSet (← d.get).cache sub then return .bool true
         let t ← typeOfM x

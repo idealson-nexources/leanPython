@@ -1,0 +1,40 @@
+[('get', ('get', 'B', 'B')), ('getset', ('get', 'B', 'B')), ('getdel', ('get', 'B', 'B')), ('setonly', 'SetOnly'), ('plain', 'plain'), ('lazy', 'computed'), ('cls', <class '__main__.Plain'>), ('builtin', 'builtin_function_or_method'), ('static', 'function'), ('clsm', 'method'), ('chained', 'B'), ('odd', 'method'), ('bound', 'builtin_function_or_method'), ('prop', 'prop')]
+[('get', 'B', 'B'), ('get', 'B', 'B'), ('get', 'B', 'B'), 'SetOnly', 'plain', <class '__main__.Plain'>, 'builtin_function_or_method', 'function', 'method', 'B', 'builtin_function_or_method', 'prop', 'computed']
+[('get', 'own get'), ('getset', ('get', 'B', 'B')), ('getdel', ('get', 'B', 'B')), ('setonly', 'own setonly'), ('plain', 'own plain'), ('lazy', 'own lazy'), ('cls', 'own cls'), ('builtin', 'own builtin'), ('static', 'own static'), ('clsm', 'own clsm'), ('chained', 'own chained'), ('odd', 'own odd'), ('bound', 'own bound'), ('prop', 'prop')]
+['own get', ('get', 'B', 'B'), ('get', 'B', 'B'), 'own setonly', 'own plain', 'own cls', 'own builtin', 'own static', 'own clsm', 'own chained', 'own bound', 'prop', 'own lazy']
+('static', 1) ('class', 'B', 2) ('class', 'B', 3) ('class', 'A') ('static',) computed {'lazy': 'computed'} ABC 3 ('TypeError', "object of type 'type' has no len()", None, 'NoneType') Lazy
+1 ('only', 2) deleted 3 4 ('AttributeError', '__set__', None, 'NoneType') ('AttributeError', "property 'prop' of 'B' object has no setter", None, 'NoneType') ('AttributeError', "property 'prop' of 'B' object has no deleter", None, 'NoneType')
+1 ('get', 'Slots', 'Slots') plain 5 ('AttributeError', "'Slots' object has no attribute 't'", 't', 'Slots') ('AttributeError', "'Slots' object attribute 'plain' is read-only", None, 'NoneType')
+[('AttributeError', 'bad', 'bad', 'C'), ('AttributeError', 'named', 'mine', 'int'), ('KeyError', "'worse'", None, 'NoneType'), ('AttributeError', 'in prop', 'prop', 'C'), ('AttributeError', "'C' object has no attribute 'missing'", 'missing', 'C'), ('AttributeError', "'C' object has no attribute 'nothing'", 'nothing', 'C')]
+[('AttributeError', 'bad', 'bad', 'C'), ('AttributeError', 'named', 'mine', 'int'), ('KeyError', "'worse'", None, 'NoneType'), ('AttributeError', 'in prop', 'prop', 'C'), ('AttributeError', "'C' object has no attribute 'missing'", 'missing', 'C'), ('AttributeError', "'C' object has no attribute 'nothing'", 'nothing', 'C'), ('AttributeError', "'C' object has no attribute 'missing'", 'missing', 'C')]
+['default', 'default', 'default', 'default', 'default', 'default'] [False, False, False, False, True, True]
+['hook bad', 'hook named', ('KeyError', "'worse'", None, 'NoneType'), 'hook prop', 'hook deep', 'hook nothing']
+['hook bad', 'hook named', ('KeyError', "'worse'", None, 'NoneType'), 'hook prop', 'hook deep', 'hook nothing', ('AttributeError', 'no missing', 'missing', 'D')]
+['hook bad', 'hook named', 'hook prop', 'hook deep', 'hook nothing', 'default'] [True, True, True, False, True, True]
+('AttributeError', 'p', 'p', 'Late') late
+('Low.f', ('Mid.f', ('Side.f', ('Base.f', 'Low', (0, 1, 2), {'z': 1}))), ('Side.f', ('Base.f', 'Low', (2,), {})), ('Base.f', 'Low', (), {}), ('Mid.f', ('Side.f', ('Base.f', 'Low', (1, 2), {}))))
+('Mid.k', ('Base.k', 'Mid', (1,)), ('Base.s', (1,)), 'Base.x', True, ('get', None, 'Mid'), 'function', 'property')
+('Mid.k', ('Base.k', 'Low', ()), ('Base.s', (1,)), 'Base.x', True, ('get', None, 'Low'), 'function', 'property')
+('Base.x', ('Base.f', 'Mid', (1,), {'b': 2}), ('Base.k', 'Mid', ()), ('Base.s', (3,)), 'Base.p', ('get', 'Mid', 'Mid'), True, <class 'super'>, ('AttributeError', "'super' object has no attribute 'nothing'", 'nothing', 'super'), 'Base hook nothing', True, 'Mid', 'Mid')
+(7,) (('Low', 'i'), ('Low', 'i'))
+Base.x ('Base.f', 'Fake', (), {}) ('TypeError', 'super(type, obj): obj must be an instance or subtype of type', None, 'NoneType') ('AttributeError', "'super' object has no attribute 'x'", 'x', 'super') None
+('Meta2.m', ('Meta.m', 'E')) ('called', (1, 2))
+super method
+['000011001', '000011101', '001101001', '000011101', '000011101', '000000100', '000000100', '000000110', '000000100', '110000100', '001001001', '000000110', '110000100', '001101101', '110000100', '001101001', '000000100', '000000100', '000001100', '000011101', '001101001'] True
+[(8, '000000100', '100000100')] True
+[(8, '100000100', '100011101')] True
+False
+False True True False True
+('AttributeError', "type object 'Bare' has no attribute '_abc_impl'", '_abc_impl', 'ABCMeta')
+defaultdict(<class 'list'>, {'a': [1, 2], 'b': []}) [] 2 None False
+('KeyError', "'a'", None, 'NoneType') ('KeyError', "'q'", None, 'NoneType') ('TypeError', "unhashable type: 'list'", None, 'NoneType') ('missing', 'z') ('sub', 0)
+{'a': {'b': 1}, 's': {3}} ('ZeroDivisionError', 'division by zero', None, 'NoneType') False
+{'a': [1]} {'a': 2} OrderedDict({'b': 3, 'a': 2}) 2 ('KeyError', "'c'", None, 'NoneType')
+Counter({'a': 2, 'z': 2, 'b': 1, 'c': 1}) 0
+defaultdict(<class 'list'>, {1: [2]}) defaultdict(<class 'list'>, {}) [] {} set() False
+RecursionError
+True 2 1 0 ('RuntimeError', 'cannot release un-acquired lock', None, 'NoneType') True True True ('ValueError', "can't specify a timeout for a non-blocking call", None, 'NoneType') ('ValueError', 'timeout value must be positive', None, 'NoneType') 3
+[(False, False, False, ('RuntimeError', 'cannot release un-acquired lock', None, 'NoneType'))]
+2000 False
+out [None, None, None] ('TypeError', "'int' object does not support the context manager protocol", None, 'NoneType') ('TypeError', "'NoExit' object does not support the context manager protocol (missed __exit__ method)", None, 'NoneType') ('TypeError', "'builtin_function_or_method' object does not support the context manager protocol", None, 'NoneType') in out ['type', 'ValueError', 'traceback'] 
+(1, 2, (), 4, {}) (1, 3, (), 4, {}) (1, 2, (3, 4), 4, {}) (1, 2, (), 5, {'z': 6}) ('TypeError', "M.m() missing 1 required positional argument: 'a'", None, 'NoneType') True [(1, 3, (), 4, {}), (2, 4, (), 4, {})] ('TypeError', 'M.g() takes 1 positional argument but 2 were given', None, 'NoneType')

@@ -1184,6 +1184,13 @@ private opaque padPrim (a : Array Value) (n : @& Nat) : Array Value
 /-- `a` extended to `n` elements with `unbound`. -/
 @[noinline] def padArr (a : Array Value) (n : @& Nat) : Array Value := padPrim a n
 
+-- writes: a new array, and one that nothing else has
+@[extern c inline "({ lean_object* a_ = #2; size_t n_ = lean_array_size(a_); lean_object* r_ = lean_alloc_array(n_ + 1, n_ + 5); lean_object** p_ = lean_array_cptr(a_); lean_object** q_ = lean_array_cptr(r_); q_[0] = #1; \
+  for (size_t i_ = 0; i_ < n_; i_++) q_[i_ + 1] = p_[i_]; if (lean_is_exclusive(a_)) lean_to_array(a_)->m_size = 0; else for (size_t i_ = 0; i_ < n_; i_++) lean_inc(p_[i_]); lean_dec(a_); r_; })"]
+private opaque consPrim (v : Value) (a : Array Value) : Array Value
+/-- `#[v] ++ a`, with room for the variables of a function. -/
+@[noinline] def consArr (v : Value) (a : Array Value) : Array Value := consPrim v a
+
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #2; if (lean_is_exclusive(a_)) { size_t n_ = lean_array_size(a_); lean_object** p_ = lean_array_cptr(a_); lean_to_array(a_)->m_size = 0; \
   for (size_t i_ = 0; i_ < n_; i_++) lean_dec(p_[i_]); } lean_dec_ref(a_); lean_box(0); })"]

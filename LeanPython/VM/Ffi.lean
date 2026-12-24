@@ -279,7 +279,8 @@ private opaque stackLimitPrim (op : UInt8) (n : USize) : BaseIO USize
 
 /-- Thread that has the turn, 0 when it was given. -/
 initialize holder : Cell Nat ← mkCell 0
-def thisThread : BaseIO Nat := do return ((← c? "pthread_self" #[]).getD 0).toNat
+@[extern c inline "({ extern unsigned long pthread_self(void); (size_t)pthread_self(); })"] private opaque selfPrim (u : Unit) : BaseIO USize
+@[noinline] def thisThread : BaseIO Nat := do return (← selfPrim ()).toNat
 /-- Run `act` for the C code that called us. The turn is taken for it and given back, unless this thread has kept it: in a finalizer, or in a
 function of C that was called without giving the turn. To give it then would let this thread and another one run at the same time. -/
 def withTurn {α : Type} (act : BaseIO α) : BaseIO α := do

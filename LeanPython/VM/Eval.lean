@@ -650,6 +650,9 @@ structure GenTaken where
 instance : Nonempty GenTaken := ⟨{ frame := Classical.choice inferInstance, stack := [], target := none, sub := none, exc := .none, pos := 0, owner := none }⟩
 
 def appendH : UInt64 := hashStr "append"
+def classH : UInt64 := hashStr "__class__"
+def getNm : Nm := "__get__"
+def setNm : Nm := "__set__"
 /-- `ev fr e`, with constants and variables read in place. -/
 @[inline] def quick (ev : Frame → E → M Value) (fr : Frame) (e : E) : M Value := do
   match e with
@@ -663,8 +666,8 @@ def appendH : UInt64 := hashStr "append"
 @[noinline] def fetchLast (cr : U) (o : Value) (n : Nm) (e : Value) : M Value := do
   if !(← isExc e "AttributeError") then throw e
   match ← lookupMro (.cls cr) "__getattr__" with
-  | some g => call (← bind g o (.cls cr)) #[.str n.s]
-  | none => throw e
+  | some g => (do call (← bind g o (.cls cr)) #[.str n.s] : M Value).cases (err := fun e => do tellAttr o n.s e; throw e) pure
+  | none => tellAttr o n.s e; throw e
 /-- `getattr`, with the most common cases first. -/
 def fetch (o : Value) (n : Nm) : M Value := do
   match o with
@@ -680,21 +683,31 @@ def fetch (o : Value) (n : Nm) : M Value := do
       if (← rdDict d).fwd.isSome then return ← getattr o n
       dictStr d n.h n.s
     match a with
-    | .desc _ r => match ← ((← (r.ref DescData).get).get o : M Value).toBaseIO with
-      | .ok v => return v
-      | .error e => fetchLast cr o n e
+    | .desc _ r => ((← (r.ref DescData).get).get o : M Value).cases (err := fetchLast cr o n) pure
     | .func _ | .bi _ 1 _ | .bi _ 2 _ => match ← own with
       | .unbound => return .meth o a
       | v => return v
     | .obj ac _ (.prop r) =>
       if exactly ac propT then
         let g := (← (r.ref PropData).get).get
-        if g matches .func _ then
-          match ← (call g #[o]).toBaseIO with
-          | .ok v => return v
-          | .error e => return ← fetchLast cr o n e
+        if g matches .func _ then return ← (call g #[o]).cases (err := fetchLast cr o n) pure
       getattr o n
-    | .obj .. | .cls _ | .bi .. | .super .. | .meth .. => getattr o n
+    | .obj (.cls ar) _ _ => match ← mroStr ar getNm.h getNm.s with
+      -- an object like any other; one that has `__set__` alone does not hide what the instance has
+      | .unbound => match ← own with
+        | .unbound => return a
+        | v => return v
+      | g@(.func _) =>
+        if !(← isDataDescr a) then match ← own with
+          | .unbound => pure ()
+          | v => return v
+        (call g #[a, o, .cls cr]).cases (err := fetchLast cr o n) pure
+      | _ => match ← wrapped a (.cls cr) with
+        | .unbound => getattr o n
+        | x => match ← own with
+          | .unbound => return x
+          | v => return v
+    | .obj .. | .bi _ 3 _ | .super .. => getattr o n
     | _ => match ← own with
       | .unbound => if a matches .unbound then getattr o n else return a
       | v => return v
@@ -713,6 +726,9 @@ def store (o : Value) (n : Nm) (v : Value) : M Unit := do
     | .unbound | .func _ | .none | .int _ | .str _ | .bool _ | .tuple _ | .dict _ | .list _ | .bi .. =>
       if (← rdDict d).fwd.isSome then setattr o n v
       else modDict d (·.setStrH n.h n.s v)
+    | a@(.obj (.cls ar) _ _) => match ← mroStr ar setNm.h setNm.s with
+      | s@(.func _) => discard <| call s #[a, o, v]
+      | _ => setattr o n v
     | _ => setattr o n v
   | _ => setattr o n v
 
@@ -870,9 +886,8 @@ where
     | _ => isSubclassRaw (typeOf e) t
 
 def enterCtx (m : Value) : M (Value × Value) := do
-  let n ← typeName m
-  let some en ← special m "__enter__" | typeError s!"'{n}' object does not support the context manager protocol"
-  let some ex ← special m "__exit__" | typeError s!"'{n}' object does not support the context manager protocol (missed __exit__ method)"
+  let some en ← special m "__enter__" | typeError s!"'{← typeName m}' object does not support the context manager protocol"
+  let some ex ← special m "__exit__" | typeError s!"'{← typeName m}' object does not support the context manager protocol (missed __exit__ method)"
   return (← call en #[m], ex)
 
 def excTb (e : Value) : BaseIO Value := do
@@ -1645,6 +1660,11 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     | .obj .. => do match ← methStr o n.h n.s with
       | .unbound => callOther fr o n args p
       | f => callArgs fr f ((Array.mkEmpty (args.size + 5)).push o) args p
+    | .super (.cls c) s@(.obj (.cls r) _ _) =>
+      if n.h == classH then callOther fr o n args p else
+      match ← mroStrAfter r c n.h n.s with
+      | f@(.func _) => callArgs fr f ((Array.mkEmpty (args.size + 5)).push s) args p
+      | _ => callOther fr o n args p
     | .cls _ | .module _ | .func _ | .super .. | .cell _ => callOther fr o n args p
     | .list r =>
       if n.h != appendH then callNat fr o n args p else
@@ -1741,6 +1761,7 @@ partial def callV (fr : @& Frame) (f : Value) (a : Array Value) : M Value := do
   if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded" else
   match f with
   | .func r => callFuncB r a #[]
+  | .meth s (.func r) _ => callFuncB r (consArr s a) #[]
   | .bi _ 0 r => (← rdFn r).fn a #[]
   | .bi _ 1 r => do
     let nf ← rdFn r
@@ -1897,6 +1918,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let cls ← rawLoc fr c
     if cls matches .unbound then raise "RuntimeError" "super(): empty __class__ cell"
     if !(cls matches .cls _) then raise "RuntimeError" s!"super(): __class__ is not a type ({← typeName cls})"
+    -- what `super.__new__` does for a class and one of its instances
+    if !(← tracing.get) then if let .cls k := cls then if let .obj (.cls r) _ _ := self then if ← inMro r k then return .super cls self
     callSuper fr #[cls, self]
   | .fn code dflts kwd ann => do
     let i := code.info
@@ -3525,6 +3548,11 @@ end
 /-- Call a class: `__new__` then `__init__`. -/
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   if args.size == 1 && kw.isEmpty then if let some r := convQuick c args[0]! then return r
+  -- `list()`, `dict()`, `set()`, as factories above all
+  if args.isEmpty && kw.isEmpty then
+    if isCls c listT then return ← mkList #[]
+    if isCls c dictT then return ← newDict Dict.empty
+    if isCls c setT then return ← newSet PSet.empty
   if isCls c typeT && args.size != 3 then
     if args.size == 1 && kw.isEmpty then return ← typeOfM args[0]!
     typeError "type() takes 1 or 3 arguments"
@@ -3587,7 +3615,7 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     | m => match ← lookupMro m "__call__" with
       | some (.bi "__call__" 2 _) | none => make r
       | some c => callKw (← bind c f m) args kw
-  | .meth s g _ => noteBound f; callKw g (#[s] ++ args) kw
+  | .meth s g _ => noteBound f; callKw g (consArr s args) kw
   | .obj _ _ (.owned ..) =>
     match ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) with
     | some r => return r
