@@ -459,7 +459,6 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 
 - A function that already runs when `sys.settrace` is called by another function gets no `opcode` event (`test_sys_settrace`, `test_09`): `docs/language.md`, point 1.
 - Interpreters of one process share one lock: they never run Python code at the same time, also when they ask for their own (`Lib/Thread.lean`, `Lib/Interps.lean`).
-- Python code does not run on the first thread of the process (`os.unshare`, `os.setns`: README).
 - Conversions between integers and text never call `_pylong`.
 - A collection that begins while a traced generator is resumed sees its frame (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 3.
 - `nis`, `_testcapi`, `_testinternalcapi` in part and `_xxtestfuzz` are absent.
