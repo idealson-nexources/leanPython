@@ -87,12 +87,14 @@ def startRun (pv s : Value) (pos : Int := 0) (endpos : Int := 0x7FFFFFFFFFFFFFFF
   let n := subj.size
   let e := (min (max endpos 0) n).toNat
   let i := (min (max pos 0) n).toNat
-  return { p, subj, isBytes, pos := min i e, endpos := e, whole := if s matches .str _ | .bytes _ then s else .unbound }
+  return { p, subj, isBytes, pos := i, endpos := e, whole := if s matches .str _ | .bytes _ then s else .unbound }
 def Run.slice (r : Run) (i j : Nat) : Value :=
   if i == 0 && j == r.subj.size && !(r.whole matches .unbound) then r.whole else if r.isBytes then .bytes (r.subj.bytes i j) else .str (r.subj.str i j)
-def Run.ctx (r : Run) (all : Bool := false) (advance : Option Nat := none) : Sre.Ctx := { prog := r.p.prog, s := r.subj, stop := r.endpos.toUSize, all, advance := match advance with | some i => i.toUSize | none => Sre.NOWHERE }
-def Run.mat (r : Run) (pv s : Value) (x : Sre.Hit) : BaseIO Value :=
-  mkInst matchT ({ pat := pv, string := s, subj := r.subj, isBytes := r.isBytes, pos := r.pos, endpos := r.endpos, start := x.b, stop := x.e, marks := x.m } : Mat)
+def Run.group (r : Run) (a : Array Nat) (g : Nat) (d : Value) : Value :=
+  match Sre.Marks.span { a } g with | some (i, j) => r.slice i j | none => d
+def Run.ctx (r : Run) (all : Bool := false) (advance : USize := Sre.NOWHERE) : Sre.Ctx := { prog := r.p.prog, s := r.subj, stop := r.endpos.toUSize, all, advance }
+def Run.mat (r : Run) (pv s : Value) (b e : USize) (a : Array Nat) (last : Nat) : Mat :=
+  { pat := pv, string := s, subj := r.subj, isBytes := r.isBytes, pos := r.pos, endpos := r.endpos, start := b.toNat, stop := e.toNat, marks := { a, last } }
 
 def Mat.span (m : Mat) (g : Nat) : Int × Int :=
   if g == 0 then (m.start, m.stop) else
@@ -155,30 +157,40 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
   let callable ← isCallable repl
   let t ← if callable then pure (.inl repl) else getTemplate pv repl
   let r ← startRun pv s
+  if count < 0 then return (whole s r, 0)
+  let most := count.toNat.toUSize
+  -- a text or bytes in place of each match
+  match r.subj, t with
+  | .narrow b, .inl (.str x) => if !r.isBytes && isAsciiS x then
+      let (out, n) := Sre.replaceA r.ctx b x most
+      return (if n == 0 then whole s r else .str out, n)
+  | .narrow b, .inl (.bytes x) => if r.isBytes then
+      let (out, n) := Sre.replace r.ctx b x 0 most 0 (.emptyWithCapacity b.size)
+      return (if n == 0 then whole s r else .bytes out, n)
+  | _, _ => pure ()
   let mut out := #[]
   let mut n : Nat := 0
   let mut i := 0
-  let mut at_ := 0
-  let mut adv := none
+  let mut c := r.ctx
   while count == 0 || (n : Int) < count do
-    let some x := Sre.search (r.ctx (advance := adv)) at_.toUSize | break
-    let (b, e) := (x.b, x.e)
-    if i < b then out := out.push (r.slice i b)
-    let item ← if callable then call repl #[← r.mat pv s x] else match t with
+    let .yes b e a last := Sre.search c i | break
+    if i < b then out := out.push (r.slice i.toNat b.toNat)
+    let item ← if callable then do call repl #[← mkInst matchT (r.mat pv s b e a last)] else match t with
       | .inl v => pure v
-      | .inr t => do expandT t (← (← payload Mat (← r.mat pv s x)).get)
+      | .inr t => expandT t (r.mat pv s b e a last)
     if !(item matches .none) then out := out.push item
+    c := c.after b e
     i := e
     n := n + 1
-    adv := if e == b then some e else none
-    at_ := e
   if n == 0 then
     -- the subject itself, as a plain string
     match s with
     | .str _ | .bytes _ => return (s, 0)
     | _ => pure ()
-  if i < r.endpos then out := out.push (r.slice i r.endpos)
+  if i.toNat < r.endpos then out := out.push (r.slice i.toNat r.endpos)
   return (← joinPieces r.isBytes out, n)
+where
+  whole (s : Value) (r : Run) : Value := if s matches .str _ | .bytes _ then s else r.slice 0 r.endpos
 
 def initSre : BaseIO Unit := do
   regStatic templateT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Template' instances"
@@ -186,32 +198,22 @@ def initSre : BaseIO Unit := do
   regStatic t "__new__" fun _ _ => typeError "cannot create 're.Pattern' instances"
   regStatic scannerT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Scanner' instances"
   regStatic matchT "__new__" fun _ _ => typeError "cannot create 're.Match' instances"
-  let one (n : String) (f : Run → Option Sre.Hit) : BaseIO Unit := regS t n "string, pos=, endpos=" fun v a => do
+  let one (n : String) (f : Run → Sre.Hit) : BaseIO Unit := regS t n "string, pos=, endpos=" fun v a => do
     let r ← startRun v a[0]! (← match a[1]! with | .unbound => pure 0 | x => ssize x) (← match a[2]! with | .unbound => pure 0x7FFFFFFFFFFFFFFF | x => ssize x)
     match f r with
-    | some x => r.mat v a[0]! x
-    | none => return .none
+    | .yes b e m last => mkInst matchT (r.mat v a[0]! b e m last)
+    | .no => return .none
   one "match" fun r => Sre.matchAt r.ctx r.pos.toUSize
   one "fullmatch" fun r => Sre.matchAt (r.ctx (all := true)) r.pos.toUSize
   one "search" fun r => Sre.search r.ctx r.pos.toUSize
   let posArg (x : Value) (d : Int) : M Int := match x with | .unbound => pure d | x => ssize x
   regS t "findall" "string, pos=, endpos=" fun v a => do
     let r ← startRun v a[0]! (← posArg a[1]! 0) (← posArg a[2]! 0x7FFFFFFFFFFFFFFF)
-    let mut out := #[]
-    let mut i := r.pos
-    let mut adv := none
-    repeat
-      if i > r.endpos then break
-      let some ⟨b, e, m⟩ := Sre.search (r.ctx (advance := adv)) i.toUSize | break
-      let g (k : Nat) : Value :=
-        match m.span k with | some (x, y) => r.slice x y | none => r.slice 0 0
-      out := out.push (match r.p.groups with
-        | 0 => r.slice b e
-        | 1 => g 0
-        | n => .tuple ((Array.range n).map g))
-      adv := if e == b then some e else none
-      i := e
-    mkList out
+    if r.pos > r.endpos then return ← mkList #[]
+    mkList (match r.p.groups with
+      | 0 => Sre.eachHit r.ctx (fun out b e _ => out.push (r.slice b.toNat e.toNat)) r.pos.toUSize 0 #[]
+      | 1 => Sre.eachHit r.ctx (fun out _ _ a => out.push (r.group a 0 (r.slice 0 0))) r.pos.toUSize 0 #[]
+      | n => Sre.eachHit r.ctx (fun out _ _ a => out.push (.tuple ((Array.range n).map fun k => r.group a k (r.slice 0 0)))) r.pos.toUSize 0 #[])
   let scanner (v : Value) (a : Array Value) : M Value := do
     let r ← startRun v a[0]! (← posArg a[1]! 0) (← posArg a[2]! 0x7FFFFFFFFFFFFFFF)
     mkInst scannerT ({ pat := v, string := a[0]!, start := r.pos, endpos := r.endpos, pos := r.pos } : Scan)
@@ -220,12 +222,12 @@ def initSre : BaseIO Unit := do
     let s ← c.get
     if s.done then return .none
     let r ← startRun s.pat s.string s.start s.endpos
-    let ctx := r.ctx (advance := if s.advance then some s.pos else none)
+    let ctx := r.ctx (advance := if s.advance then s.pos.toUSize else Sre.NOWHERE)
     match if search then Sre.search ctx s.pos.toUSize else Sre.matchAt ctx s.pos.toUSize with
-    | none => c.modify ({ · with done := true }); return .none
-    | some x =>
-      c.modify ({ · with pos := x.e, advance := x.e == x.b })
-      r.mat s.pat s.string x
+    | .no => c.modify ({ · with done := true }); return .none
+    | .yes b e m last =>
+      c.modify ({ · with pos := e.toNat, advance := e == b })
+      mkInst matchT (r.mat s.pat s.string b e m last)
   regS t "scanner" "string, pos=, endpos=" scanner
   regS t "finditer" "string, pos=, endpos=" fun v a => do
     -- a mutable subject keeps its size for as long as the iterator lives
@@ -245,20 +247,10 @@ def initSre : BaseIO Unit := do
   regS t "split" "string, maxsplit=" fun v a => do
     let r ← startRun v a[0]!
     let mx ← posArg a[1]! 0
-    let mut out := #[]
-    let mut n := 0
-    let mut last := 0
-    let mut i := 0
-    let mut adv := none
-    while mx == 0 || n < mx do
-      let some ⟨b, e, m⟩ := Sre.search (r.ctx (advance := adv)) i.toUSize | break
-      out := out.push (r.slice last b)
-      for k in [0:r.p.groups] do
-        out := out.push (match m.span k with | some (x, y) => r.slice x y | none => .none)
-      n := n + 1
-      adv := if e == b then some e else none
-      last := e
-      i := e
+    if mx < 0 then return ← mkList #[r.slice 0 r.endpos]
+    let (out, last) := Sre.eachHit r.ctx (fun (out, last) b e a =>
+      let out := out.push (r.slice last b.toNat)
+      ((List.range r.p.groups).foldl (fun out k => out.push (r.group a k .none)) out, e.toNat)) 0 mx.toNat.toUSize ((#[], 0) : Array Value × Nat)
     mkList (out.push (r.slice last r.endpos))
   regGet t "pattern" (fun v => return (← rdPat v).pattern) none true
   regGet t "flags" (fun v => return .int (← rdPat v).flags) none true

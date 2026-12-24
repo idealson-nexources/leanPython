@@ -430,7 +430,7 @@ def again (s : @& Subj) (stop : USize) (kind i j : @& Nat) (ptr : USize) : USize
   let p := ptr.toNat
   let f : Nat → Nat := match kind with | 11 => id | 38 => Uni.sreLower | _ => lowerA
   let get (k : Nat) := f (charAt s k.toUSize).toNat
-  if p + n ≤ stop.toNat && (List.range n).all (fun k => get (i + k) == get (p + k)) then ptr + n.toUSize else NOWHERE
+  if n == 0 || p + n ≤ stop.toNat && (List.range n).all (fun k => get (i + k) == get (p + k)) then ptr + n.toUSize else NOWHERE
 
 @[inline] def nodeAt (p : Array Node) (i : USize) : Node := if h : i < p.usize then p.uget i (below h) else .fail
 @[inline] def Subj.isNarrow (s : Subj) : Bool := s matches .narrow _
@@ -501,7 +501,8 @@ partial def go (c : @& Ctx) (pc ptr : USize) (a : Array Nat) (last : Nat) (r : R
       else if may c.s c.stop tailF ptr then go c tail ptr a last prev (.body prev st pc ptr count l)
       else go c 0 0 a last prev (.body prev st pc ptr count l)
   | .many t first i tail lo hi cut =>
-    if c.stop - ptr < lo then go c 0 0 a last r st else
+    -- `ptr` is after the end when a program asks for a match there
+    if ptr > c.stop || c.stop - ptr < lo then go c 0 0 a last r st else
     let e := count c.prog.code c.s t i ptr (if hi ≥ c.stop - ptr then c.stop else ptr + hi)
     if e - ptr < lo then go c 0 0 a last r st else
     if cut && (first.usize == 0 || Subj.isNarrow c.s) then
@@ -511,7 +512,8 @@ partial def go (c : @& Ctx) (pc ptr : USize) (a : Array Nat) (last : Nat) (r : R
     else if e > ptr + lo && may c.s c.stop first e then go c tail e a last r (.many r st pc (ptr + lo) (e - 1))
     else go c 0 0 a last r (.many r st pc (ptr + lo) e)
   | .lazy t first i tail lo hi =>
-    if c.stop - ptr < lo then go c 0 0 a last r st else
+    -- `ptr` is after the end when a program asks for a match there
+    if ptr > c.stop || c.stop - ptr < lo then go c 0 0 a last r st else
     let e := if lo == 0 then ptr else count c.prog.code c.s t i ptr (ptr + lo)
     if e - ptr < lo then go c 0 0 a last r st else
     let st := Stack.lazy r st pc e (if hi ≥ c.stop - ptr then c.stop else ptr + hi)
@@ -540,7 +542,7 @@ partial def go (c : @& Ctx) (pc ptr : USize) (a : Array Nat) (last : Nat) (r : R
 
 /-- A part of the pattern on its own. -/
 partial def inner (c : @& Ctx) (pc ptr : USize) (a : Array Nat) (last : Nat) (r : Rep) : Res :=
-  go { c with all := false, advance := NOWHERE } pc ptr a last r .nil
+  if c.all || c.advance != NOWHERE then go { c with all := false, advance := NOWHERE } pc ptr a last r .nil else go c pc ptr a last r .nil
 
 /-- As many matches of the body as there are, without a way back. -/
 partial def all (c : @& Ctx) (body lo hi n ptr before : USize) (a : Array Nat) (last : Nat) (r : Rep) : Res :=
@@ -562,10 +564,10 @@ partial def redo (a : @& Array Nat) (last : Nat) (b : @& Array Nat) (st : Stack)
 
 end
 
-structure Hit where
-  b : Nat
-  e : Nat
-  m : Marks
+/-- A match: where it begins and ends, its groups (see `Marks`). -/
+inductive Hit where
+  | no
+  | yes (b e : USize) (a : Array Nat) (last : Nat)
 deriving Inhabited
 
 @[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); const uint8_t* s_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#2); \
@@ -576,22 +578,50 @@ private opaque findPrim (s t : @& ByteArray) (i stop : USize) : USize
 def find (s t : @& ByteArray) (i stop : USize) : USize := if stop ≤ s.usize then findPrim s t i stop else NOWHERE
 
 /-- First match at or after `i`. -/
-partial def search (c : @& Ctx) (i : USize) : Option Hit :=
+partial def search (c : @& Ctx) (i : USize) : Hit :=
   let p := c.prog
-  let i := match c.s with
+  let i := if p.once then i else match c.s with
     | .narrow b => if p.lead.usize != 0 then find b p.lead i c.stop else if p.first.usize != 0 then skipTo c.s c.stop p.first i else i
     | _ => if p.first.usize != 0 then skipTo c.s c.stop p.first i else i
-  if i > c.stop || c.stop - i < p.minWidth || (p.first.usize != 0 && i == c.stop) then none else
+  if i > c.stop || c.stop - i < p.minWidth || (p.first.usize != 0 && i == c.stop) then .no else
   match go c p.start i p.blank 0 .nil .nil with
-  | .yes a last e => some ⟨i.toNat, e.toNat, ⟨a, last⟩⟩
-  | .no => if p.once then none else search c (i + 1)
+  | .yes a last e => .yes i e a last
+  | .no => if p.once then .no else search c (i + 1)
 
 /-- Match at `i`. -/
-def matchAt (c : @& Ctx) (i : USize) : Option Hit :=
-  if c.stop - i < c.prog.minWidth then none else
+def matchAt (c : @& Ctx) (i : USize) : Hit :=
+  if c.stop - i < c.prog.minWidth then .no else
   match go c c.prog.start i c.prog.blank 0 .nil .nil with
-  | .yes a last e => some ⟨i.toNat, e.toNat, ⟨a, last⟩⟩
-  | .no => none
+  | .yes a last e => .yes i e a last
+  | .no => .no
+
+/-- To look for the next match after one from `b` to `e`: an empty one does not count twice. -/
+@[inline] def Ctx.after (c : Ctx) (b e : USize) : Ctx :=
+  if b == e then { c with advance := e } else if c.advance == NOWHERE then c else { c with advance := NOWHERE }
+
+/-- `f` over the matches from `i`, `left` at most (0: all). -/
+@[specialize] partial def eachHit {σ : Type} [Inhabited σ] (c : Ctx) (f : σ → USize → USize → Array Nat → σ) (i left : USize) (s : σ) : σ :=
+  match search c i with
+  | .no => s
+  | .yes b e a _ => let s := f s b e a; if left == 1 then s else eachHit (c.after b e) f e (left - 1) s
+
+@[extern c inline "lean_mk_string_unchecked((const char*)lean_sarray_cptr(#1), lean_sarray_size(#1), lean_sarray_size(#1))"]
+private opaque asciiAll (b : @& ByteArray) : String
+@[inline] private def putBytes (out b : ByteArray) (i e : USize) : ByteArray :=
+  if i < e then let k := out.size; b.copySlice i.toNat out k (e - i).toNat false else out
+/-- A subject of bytes with each match replaced with `new`; how many there were. -/
+partial def replace (c : Ctx) (b new : @& ByteArray) (i left : USize) (n : Nat) (out : ByteArray) : ByteArray × Nat :=
+  match search c i with
+  | .no => (putBytes out b i c.stop, n)
+  | .yes j e _ _ =>
+    let out := putBytes out b i j
+    let k := out.size
+    let out := new.copySlice 0 out k new.size false
+    if left == 1 then (putBytes out b e c.stop, n + 1) else replace (c.after j e) b new e (left - 1) (n + 1) out
+/-- The same for a text in ASCII, with a text in ASCII. -/
+def replaceA (c : Ctx) (b : ByteArray) (new : String) (left : USize) : String × Nat :=
+  let (out, n) := replace c b new.toUTF8 0 left 0 (.emptyWithCapacity b.size)
+  (asciiAll out, n)
 
 end Sre
 end LeanPython.VM
