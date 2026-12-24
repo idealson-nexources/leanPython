@@ -231,6 +231,27 @@ here:    True / True / 1 / False
 
 A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. An identity for all of them costs a cell for each number: do not try without measuring first.
 
+### 1.11 What is finalized when the program ends
+
+```python
+import threading, time
+class R:
+    def __init__(self, n): self.n = n
+    def __del__(self): print("del", self.n)
+r = R("global")
+c = [R("cycle")]; c[0].me = c[0]; del c
+def f(x):
+    while True: time.sleep(.01)
+threading.Thread(target=f, args=(R("argument"),), daemon=True).start(); time.sleep(.1); print("end")
+```
+
+```text
+CPython: end / del cycle
+here:    end / del global / del argument / del cycle
+```
+
+Two differences. What a daemon thread still holds, and the globals that its functions refer to, stay as they are in CPython: their finalizers never run. Without the thread, CPython collects the cycles first, while the modules are whole, and clears the modules afterwards (`Py_FinalizeEx`): `del cycle / del global`; here it is the other way round. Found on 24 December 2026 by `s3fs` and `openai` with `-W always`.
+
 ## 2. Extensions in C
 
 | Subject | What happens | Where |
