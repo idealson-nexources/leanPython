@@ -38,6 +38,9 @@ The steps of `final.sh`, and what each leaves in `tests/packages/results` (`RESU
 
 Settings: `WT`, the worktree that is measured; `FINAL_WORK` (default `.lake/final`), `JOBS` (default 3), `T` (seconds for one suite or one build, default 5400).
 
+Two more checks, by hand: `many.py OUT INTERPRETER CPYTHON --warnings default` (or `always`) runs the 133 programs without `-W ignore` and compares stderr too; `threads.sh OUT INTERPRETER CPYTHON` has 8 threads
+use six native packages on the same objects (`threads.py NAME 0`: what each job loses of memory).
+
 ## The results of CPython
 
 `suites/{cryptography,numpy,pandas}.txt`: the counts of each file, with CPython 3.12.13 and the versions that their first line gives, on 23 December 2026 (Ubuntu 24.04, 4 processors, 15 GB, as root). pandas has 106 failures and 116 errors of its own there. The head of `suite.py` says how to make them again. `suites/gevent.txt`: a line for each file, gevent 26.9.0, made by `suites/gevent.sh`; six files do not end with status 0 with CPython either. `NAME.out`: what each program `NAME.py` prints with CPython 3.12.

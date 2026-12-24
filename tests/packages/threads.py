@@ -1,7 +1,7 @@
 """threads.py NAME SECONDS [THREADS]: many threads use one package on the same input objects. threads.sh runs it with both interpreters.
 
 Each thread does the jobs of NAME in turn, from another place each, until the time is over; every result must be the one that the main thread got before. Printed, to be
-compared with CPython: the digest of each result, the results that differed, the exceptions, how sys.getrefcount of each shared object has changed.
+compared with CPython (SECONDS 0: no threads, but what each job loses of memory): the digest of each result, the results that differed, the exceptions, how sys.getrefcount of each shared object has changed.
 On stderr: how many times the jobs were done, and the memory."""
 import gc, hashlib, os, sys, threading, time
 
@@ -59,8 +59,8 @@ def pillow():
     from PIL import Image, ImageChops, ImageDraw, ImageFilter
     raw = bytes((i * j) % 256 for i in range(96) for j in range(96 * 3)); im = Image.frombytes("RGB", (96, 96), raw); grey = im.convert("L")
     b = io.BytesIO(); im.save(b, "PNG"); png = b.getvalue()
-    def save(form, **o):
-        f = io.BytesIO(); im.save(f, form, **o); return f.getvalue()
+    def save(form, **o):  # a copy: save() keeps its settings in the image, and two at once mix them, with CPython too (sys.setswitchinterval(1e-6) shows it)
+        f = io.BytesIO(); im.copy().save(f, form, **o); return f.getvalue()
     def draw():
         x = im.copy(); ImageDraw.Draw(x).ellipse((5, 5, 60, 70), fill=(1, 2, 3), outline="red"); return x.tobytes()
     def bad():
@@ -124,6 +124,17 @@ def main():
     shared, jobs = globals()[name](); jobs = list(jobs.items()); want = {n: f() for n, f in jobs}; errors, wrong, done = [], [], [0] * count
     for n, x in want.items(): print(name, n, digest(x))
     def refs(): gc.collect(); return {n: sys.getrefcount(x) for n, x in shared.items()}
+    if seconds == 0:  # no threads: what each job loses, in bytes each time
+        rss = lambda: int(next(l for l in open("/proc/self/status") if l.startswith("VmRSS")).split()[1])
+        for n, f in jobs:
+            t = time.monotonic(); k = 0
+            while k < 100 or time.monotonic() < t + 1: f(); k += 1
+            gc.collect(); m = [rss()]
+            for _ in range(3):
+                for _ in range(k): f()
+                gc.collect(); m.append(rss())
+            lost = [(y - x) * 1024 // k for x, y in zip(m, m[1:])]; print(name, n, k, "times", lost, "LOSES MEMORY" if min(lost) > 8 else "")
+        return
     before = refs(); start = threading.Barrier(count); end = time.monotonic() + seconds
     def work(k):
         start.wait(); i = k

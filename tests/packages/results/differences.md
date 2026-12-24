@@ -38,6 +38,20 @@ With `-W always` (`many-warnings-always.txt`): 130. The three others:
 
 The programs of `many.txt` are short, so this says little about the warnings of a long program: none of them has a line that gives pandas' false warning, below.
 
+## Several threads on the same objects
+
+`threads.sh` (`threads.txt`): cryptography, lxml, Pillow, numpy, orjson, psycopg2; 8 threads for 60 s on the same bytes, texts, arrays, trees and connection. The results
+are those of CPython, no exception, no crash, and `sys.getrefcount` of the shared objects has not changed. In a first run Pillow gave 38 exceptions in 148,674 jobs: `save()` keeps
+its settings (`encoderconfig`) in the image, and two at once mix them. CPython gives the same exceptions with `sys.setswitchinterval(1e-6)`. The program now saves a copy.
+
+The memory showed two leaks, which one thread is enough to see:
+
+1. **A list in a dict, both made by C code**: about 100 bytes are lost each time such a dict is given up. `capi-leak/run.sh`: of 35 pairs of container and value only this one, with or
+   without items in the list; CPython loses none. `orjson.loads('{"t": ["a"]}')` does it: 693 MB after a minute of the test, 19 MB with CPython.
+2. **`xpath` of lxml**: 40 bytes each call, straight over 2 million calls (`lxml-xpath-leak.py`); CPython loses none. The cause is not known; `findall` seems to lose some too.
+
+The other jobs of the six packages lose nothing that lasts, one by one (end of `threads.txt`; for psycopg2 and orjson looked at apart).
+
 ## pandas: a false warning in ordinary programs
 
 `refcount-setitem.py` and `pandas-false-warning.py`, here. In `__setitem__` called by `obj[k] = v`, `sys.getrefcount(self)` is one less than with CPython 3.12
