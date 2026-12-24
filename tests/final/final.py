@@ -178,7 +178,7 @@ def copy_suite(to):
     shutil.copytree(SUITE, to + ".n", symlinks=True, ignore=lambda d, names: ["__pycache__", "test"] if os.path.samefile(d, SUITE) else ["__pycache__"])
     shutil.copytree(os.path.realpath(SUITE + "/test"), to + ".n/test", symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
     # what tests look for beside the library, as in a checkout
-    for x in "Tools", "Modules", "Parser":
+    for x in "Tools", "Modules", "Parser", "Doc":
         if not os.path.lexists(y := os.path.join(os.path.dirname(to), x)): os.symlink(f"{CHECKOUT}/{x}", y)
     os.symlink(CHECKOUT + "/Lib/idlelib", to + ".n/idlelib")
     os.rename(to + ".n", to)
