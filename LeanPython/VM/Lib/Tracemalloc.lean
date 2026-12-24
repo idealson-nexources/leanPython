@@ -151,13 +151,13 @@ initialize peak : Cell Nat ← mkCell 0
 /-- Objects and bytes since the last `sweep`. -/
 initialize fresh : Cell (Nat × Nat) ← mkCell (0, 0)
 
-/-- The lines that run. -/
-private def trace : BaseIO Nat := do
+/-- The lines that run, from a frame and a place in it on. -/
+private def trace (from_ : Option Frame) (at_ : Nat) : BaseIO Nat := do
   let most ← limit.get
   let mut fs := #[]
   let mut n := 0
-  let mut cur ← curFrame.get
-  let mut pos ← curPos.get
+  let mut cur := from_
+  let mut pos := at_
   repeat
     let some f := cur | break
     if n < most then fs := fs.push (f.code.info.file, posLine pos)
@@ -287,6 +287,13 @@ private def grown (n : Nat) : BaseIO Unit := do
       sweep
       if (← now.get) > (← peak.get) then peak.set (← now.get)
 
+/-- The frame that made this cell for one of its variables, if it still runs: the others that have it got it from the function around them. -/
+private partial def makerOf (u : U) (cur : Option Frame) : BaseIO (Option Frame) := do
+  let some f := cur | return none
+  if let some k := (← f.locals.get).findIdx? fun v => if let .cell c := v then c.raw == u.raw else false then
+    if !f.code.info.caps.any (·.2 == k) then return some f
+  makerOf u f.back
+
 /-- Note a value that the program got, and what it holds, unless it is known. -/
 partial def seen (v : Value) : BaseIO Unit := do
   if v matches .int _ | .none | .bool _ | .float _ | .unbound then return
@@ -294,14 +301,18 @@ partial def seen (v : Value) : BaseIO Unit := do
   let todo ← mkCell #[v]
   repeat
     let some v := (← todo.get).back? | break
+    let v := cellV v
     todo.modify (·.pop)
-    if let .meth s _ := v then todo.modify (·.push s); continue
+    if let .meth s _ _ := v then todo.modify (·.push s); continue
     let (kind, a) := kindOf v
     if a == 0 || a &&& 1 != 0 then continue
     if ← mark a then continue
-    let i ← match ← t.get with
-      | some i => pure i
-      | none => do let i ← trace; t.set (some i); pure i
+    -- a function makes the cells of its variables before it runs: they belong to the line of the call
+    let maker ← match cell? v with | some u => makerOf u (← curFrame.get) | none => pure none
+    let i ← match maker, ← t.get with
+      | some { back := some b, callPos, .. }, _ => trace (some b) callPos
+      | _, some i => pure i
+      | _, none => do let i ← trace (← curFrame.get) (← curPos.get); t.set (some i); pure i
     let size ← bytesOf v kind a
     let more ← match v with | .obj _ d _ => if kind == .inst then attrsOf d else pure 0 | _ => pure 0
     let old ← find a
@@ -356,7 +367,7 @@ def stop : BaseIO Unit := do
 /-- Memory of C. -/
 def track (domain : UInt32) (p : USize) (n : Nat) : BaseIO Unit := do
   if let some (s, _) := (← blocks.get)[(p, domain)]? then now.modify (· - s)
-  let t ← trace
+  let t ← trace (← curFrame.get) (← curPos.get)
   blocks.modify (·.insert (p, domain) (n, t))
   grown n
 def untrack (domain : UInt32) (p : USize) : BaseIO Unit := do

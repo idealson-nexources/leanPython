@@ -676,6 +676,12 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
     let q := p.pos[i]!
     curPos.set q
     if ← attending then
+      -- `tracemalloc`: what the last instruction made belongs to its line
+      if ← memOn.get then
+        if let some v := (← m.stack.get).back? then
+          if p.pos[prev]! != 0 then curPos.set p.pos[prev]!
+          memSee v
+          curPos.set q
       -- objects released by the last instruction are finalized before anything is told
       runPending
       -- `f_lasti`
