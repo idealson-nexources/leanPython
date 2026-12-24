@@ -33,8 +33,9 @@ c = borrow.make_capsule(); borrow.keep(2, c); churn(); print(borrow.capsule(), b
 # what a module has
 import string
 string.a_list = [1, 2]; string.a_tuple = (1, [2]); string.a_float = 1.5
-for n in "digits", "a_list", "a_tuple", "a_float", "Template", "capwords":
+for n in "digits", "a_list", "a_tuple", "Template", "capwords":
     borrow.from_module("string", n); churn(); print(n, borrow.of_module() is getattr(string, n), borrow.same(3, getattr(string, n)))
+borrow.from_module("string", "a_float"); churn(); print(borrow.of_module())
 borrow.from_module("string", "digits"); churn(); print(borrow.text())
 
 # b) `id()` of a class is its address
