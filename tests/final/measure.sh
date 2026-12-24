@@ -6,7 +6,8 @@
 #   FINAL_WORK, FINAL_USER   as for setup.sh      BUILD    where the binary is, if not in WT
 #   OUT      default FINAL_WORK/measure           RESULTS  default tests/final/results of this clone
 #   PYTHON   CPython 3.12.16 (default: that of setup.sh)           PYTHON13  a CPython 3.12 that is installed, built with PGO: for `rest` and `speed`
-#   N        only these checks of `rest` ("capi leanspec")
+#   N        only these checks of `rest` ("capi leanspec"), tests of `big` ("test_set"), steps of `speed` ("instr start")
+#   ONLY     only the parts that this regular expression finds, for `suite` and `pyc`
 #   JOBS     parts at a time (3)                  EMBED    the installation that `embed` makes, or one made before
 H=$(dirname "$(readlink -f "$0")"); R=$(realpath "${WT:-$H/../..}"); export FINAL_WORK=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}") FINAL_USER=${FINAL_USER:-/tmp/nr}
 B=$(realpath "${BUILD:-$R}"); export WT=$R OUT=$(realpath -m "${OUT:-$FINAL_WORK/measure}") JOBS=${JOBS:-3}; BIN=$OUT/leanPython; P=${EMBED:-$OUT/embed}; unset EMBED
@@ -34,7 +35,7 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
     [ -f "$P/bin/Programs/_testembed" ] || stop "run the step embed first"
     EMBED=$P python3 "$H/final.py" run our "$BIN" > "$OUT/suite.log" 2>&1; tail -n 2 "$OUT/suite.log" ;;
   slow) python3 "$H/final.py" slow "$C" | tee "$D/slow.txt" ;;
-  pyc) mkdir -p "$OUT-pyc"; OUT=$OUT-pyc PYC=1 JOBS=2 ONLY='^test_ctypes|^test_tracemalloc$|^test_sys_settrace$' python3 "$H/final.py" run our "$BIN" | tail -n 1
+  pyc) mkdir -p "$OUT-pyc"; OUT=$OUT-pyc PYC=1 JOBS=2 ONLY=${ONLY:-'^test_ctypes|^test_tracemalloc$|^test_sys_settrace$'} python3 "$H/final.py" run our "$BIN" | tail -n 1
     python3 "$H/two.py" "$OUT" "$OUT-pyc" | tee "$D/pyc.txt" | tail -n 20 ;;
   user) m=$(mods) || exit 1; JOBS=2 "$H/user/user.sh" our "$BIN" "$m" > "$D/user.log" 2>&1; "$H/user/user.sh" diff | tee "$D/user.txt" ;;
   locales) (cd "$R" && python3 tests/locales.py "$BIN" "$C") | tee "$D/locales.txt" | tail -n 3 ;;
@@ -54,7 +55,7 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
     T=14400 LEAN_ENV=test LEANPYTHON_REPLACEMENTS=1 check leanspec-suite env -C references/leanSpec "$BIN" -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec']))"
     [ -x "$R/.lake/build/bin/leanPython" ] && check lake-test lake test || echo "lake-test: not run, the build is elsewhere" | tee -a "$D/rest.txt" ;;
   big) m=$(mods) || exit 1; : > "$D/big.txt"  # two tests that need a machine that does nothing else
-    for t in "test_hashlib HashLibTestCase.test_sha256_update_over_4gb" "test_set TestFrozenSet.test_hash_effectiveness"; do set -- $t; for x in ours cpython; do
+    for t in "test_hashlib HashLibTestCase.test_sha256_update_over_4gb" "test_set TestFrozenSet.test_hash_effectiveness"; do set -- $t; [[ -z $N || " $N " = *" $1 "* ]] || continue; for x in ours cpython; do
       w=$(mktemp -d); a=$SECONDS
       if [ $x = ours ]; then e=(env "LEANPYTHON_LIB=$R/PythonLib/src:$R/PythonLib/cpython:$m:$FINAL_WORK/ct" "LD_PRELOAD=$m/missing.so" "$BIN"); else e=("$C"); fi
       (cd "$w" && timeout 3000 "${e[@]}" -m unittest "test.$1.$2") > "$OUT/big-$x-$1.txt" 2>&1; r=$?; rm -rf "$w"
@@ -62,9 +63,9 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
   speed) python13; export SPEED_DIR=${SPEED_DIR:-$FINAL_WORK/speed}; git -C "$R" submodule update -q --init --depth 1 references/leanSpec
     for n in numpy greenlet; do [ -d "$SPEED_DIR/sites/$n/$n" ] || "$PYTHON13" -m pip install -q --target "$SPEED_DIR/sites/$n" $n; done
     # as tests/speed/README.md says
-    for x in "cpython $PYTHON13" "ours $BIN"; do set -- $x; [ -d "$SPEED_DIR/leanspec/$1/numba" ] || "$2" -m pip install -q --target "$SPEED_DIR/leanspec/$1" pydantic httpx aiohttp cryptography numpy numba aioquic \
+    [[ -z $N || " $N " = *" spec "* ]] && for x in "cpython $PYTHON13" "ours $BIN"; do set -- $x; [ -d "$SPEED_DIR/leanspec/$1/numba" ] || "$2" -m pip install -q --target "$SPEED_DIR/leanspec/$1" pydantic httpx aiohttp cryptography numpy numba aioquic \
       pyyaml prometheus-client pycryptodome pytest pytest-asyncio hypothesis || echo "leanSpec's packages for $1 are not installed: the step spec is left out"; done
-    CPYTHON=$PYTHON13 python3 "$R/tests/speed/speed.py" "$BIN" 2>&1 | tee "$OUT/speed.log" | tail -n 5; mkdir -p "$D/speed"; cp "$SPEED_DIR"/out/* "$D/speed/" ;;
+    CPYTHON=$PYTHON13 python3 "$R/tests/speed/speed.py" "$BIN" $N 2>&1 | tee "$OUT/speed.log" | tail -n 5; mkdir -p "$D/speed"; cp "$SPEED_DIR"/out/* "$D/speed/" ;;
   results) xz -9e -c "$OUT/our.jsonl" > "$D/our.jsonl.xz"; cp "$OUT/our.about.jsonl" "$D/"; [ ! -f "$OUT/slow.jsonl" ] || cp "$OUT/slow.jsonl" "$D/"; xz -9e -c "$OUT/suite.log" > "$D/suite.log.xz"
     # the logs of what is not as with CPython, for whoever has to explain it from elsewhere
     (cd "$OUT/our" && python3 - "$OUT" <<'P' | tar -cJf "$D/logs.tar.xz" -T -
