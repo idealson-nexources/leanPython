@@ -756,7 +756,7 @@ partial def next? (it : Value) : M (Option Value) := do
       if (← c.get) matches .done then return none
       if ← (← eqHook.get) v s then c.set .done; return none
       return some v
-    | .fn f _ => f
+    | .fn f _ | .via f _ => f
     | .coro g => match g with
       | .gen _ r => (← genHook.get) r (.ok .none)
       | _ => return none

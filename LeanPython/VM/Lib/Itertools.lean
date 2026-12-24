@@ -7,7 +7,7 @@ namespace LeanPython.VM
 /-- State of an iterator defined with `Iter.fn`. -/
 def itState (v : Value) : M (Cell (Array Value)) := do
   match v.prim with
-  | .iter _ r => match ← (r.ref Iter).get with | .fn _ s => return s | _ => typeError "bad iterator"
+  | .iter _ r => match ← (r.ref Iter).get with | .fn _ s | .via _ s => return s | _ => typeError "bad iterator"
   | _ => typeError "bad iterator"
 
 initialize teeDataT : Value ← mkCls "itertools" "_tee_dataobject" (final := true)
@@ -40,7 +40,7 @@ partial def chainNext (st : Cell (Array Value)) : M (Option Value) := do
 def initItertools : BaseIO Unit := do
   let mk (cls : Value) (kind : String) (state : Array Value) (step : Cell (Array Value) → M (Option Value)) : M Value := do
     let st ← mkCell state
-    wrapAs cls (iterT kind) (← mkIter kind (.fn (step st) st))
+    wrapAs cls (iterT kind) (← mkIter kind (if kind == "chain" then .via (step st) st else .fn (step st) st))
   -- subclasses with their own `__init__` may take keyword arguments
   let ownInit (c : Value) : M Bool := return (← lookupMro c "__init__").any (· matches .func _)
   let big {α : Type} (v : Value) (m : String) : M α := do let _ := v; valueError m

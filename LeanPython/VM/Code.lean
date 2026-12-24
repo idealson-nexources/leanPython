@@ -418,26 +418,60 @@ inductive Iter where
   | coro (g : Value)
   /-- Iterator defined by a library module: its step, and the state it works on. -/
   | fn (step : M (Option Value)) (state : Cell (Array Value))
+  /-- The same, but as long as the iterator in front of the state has items, they are the next ones. -/
+  | via (step : M (Option Value)) (state : Cell (Array Value))
 instance : Inhabited Iter := ⟨.done⟩
 
 example : (Iter.arr #[] 0).ctorIdx = 1 := rfl
 example : (Iter.list (Classical.choice inferInstance) 0).ctorIdx = 2 := rfl
 example : (Iter.str "" 0).ctorIdx = 4 := rfl
 example : (Iter.range 0 0 0).ctorIdx = 5 := rfl
+example : (Iter.dict 0 (Classical.choice inferInstance) 0 0 0).ctorIdx = 6 := rfl
+example : (Iter.set (Classical.choice inferInstance) 0 0).ctorIdx = 8 := rfl
+example : (Iter.zip #[] false).ctorIdx = 11 := rfl
+example : (Iter.enum .none 0).ctorIdx = 12 := rfl
+example : (Iter.via (pure none) (Classical.choice inferInstance)).ctorIdx = 18 := rfl
 example : (Value.int 0).ctorIdx = 4 := rfl
 example : (Value.str "").ctorIdx = 7 := rfl
+example : (Value.tuple #[]).ctorIdx = 11 := rfl
+example : (Value.iter "" (Classical.choice inferInstance)).ctorIdx = 26 := rfl
+
+/-- Has the iterator an item that `iterStep` can give? Only told for the simplest ones. -/
+@[extern c inline "({ lean_object* t_ = ((lean_ref_object*)#1)->m_value; uint8_t y_ = 0; if (t_ && !lean_is_scalar(t_) && lean_is_exclusive(t_)) { unsigned k_ = lean_ptr_tag(t_); \
+  if (k_ == 1 || k_ == 2) { lean_object* a_ = lean_ctor_get(t_, 0); if (k_ == 2) a_ = a_->m_other & 1 ? 0 : ((lean_ref_object*)a_)->m_value; lean_object* i_ = lean_ctor_get(t_, 1); y_ = a_ && !lean_is_scalar(a_) && lean_is_scalar(i_) && lean_unbox(i_) < lean_array_size(a_); } \
+  else if (k_ == 5) y_ = lean_is_scalar(lean_ctor_get(t_, 0)) && lean_is_scalar(lean_ctor_get(t_, 1)) && lean_is_scalar(lean_ctor_get(t_, 2)) && lean_unbox(lean_ctor_get(t_, 2)); } y_; })"]
+private opaque iterReadyPrim (r : @& U) : BaseIO Bool
+@[export lp_iter_ready] def iterReady (r : @& U) : BaseIO Bool := iterReadyPrim r
 
 -- writes: numbers: the iterator goes on referring to what it goes through
-@[extern c inline "({ lean_object* x_ = lean_box(0); lean_object* t_ = ((lean_ref_object*)#1)->m_value; if (t_ && !lean_is_scalar(t_) && lean_is_exclusive(t_)) { unsigned k_ = lean_ptr_tag(t_); \
+@[extern c inline "({ extern lean_object* lp_iter_step(lean_object*); extern uint8_t lp_iter_ready(lean_object*); lean_object* x_ = lean_box(0); lean_object* t_ = ((lean_ref_object*)#1)->m_value; if (t_ && !lean_is_scalar(t_) && lean_is_exclusive(t_)) { unsigned k_ = lean_ptr_tag(t_); \
   if (k_ == 1 || k_ == 2) { lean_object* a_ = lean_ctor_get(t_, 0); if (k_ == 2) a_ = a_->m_other & 1 ? 0 : ((lean_ref_object*)a_)->m_value; lean_object* i_ = lean_ctor_get(t_, 1); \
     if (a_ && !lean_is_scalar(a_) && lean_is_scalar(i_) && lean_unbox(i_) < lean_array_size(a_)) { x_ = lean_array_get_core(a_, lean_unbox(i_)); lean_inc(x_); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } \
   else if (k_ == 5) { lean_object* c_ = lean_ctor_get(t_, 0); lean_object* s_ = lean_ctor_get(t_, 1); lean_object* n_ = lean_ctor_get(t_, 2); \
     if (lean_is_scalar(c_) && lean_is_scalar(s_) && lean_is_scalar(n_) && lean_unbox(n_)) { x_ = lean_alloc_ctor(4, 1, 0); lean_ctor_set(x_, 0, c_); lean_ctor_set(t_, 0, lean_int64_to_int(lean_scalar_to_int64(c_) + lean_scalar_to_int64(s_))); lean_ctor_set(t_, 2, lean_box(lean_unbox(n_) - 1)); } } \
   else if (k_ == 4) { lean_object* s_ = lean_ctor_get(t_, 0); lean_object* i_ = lean_ctor_get(t_, 1); if (lean_is_scalar(i_) && lean_unbox(i_) + 1 < lean_string_size(s_)) { char c_ = lean_string_cstr(s_)[lean_unbox(i_)]; \
-    if ((uint8_t)c_ < 0x80) { x_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(x_, 0, lean_mk_string_unchecked(&c_, 1, 1)); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } } } x_; })"]
+    if ((uint8_t)c_ < 0x80) { x_ = lean_alloc_ctor(7, 1, 0); lean_ctor_set(x_, 0, lean_mk_string_unchecked(&c_, 1, 1)); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } } \
+  else if (k_ == 6) { lean_object* w_ = lean_ctor_get(t_, 0); lean_object* d_ = lean_ctor_get(t_, 1); lean_object* i_ = lean_ctor_get(t_, 2); lean_object* l_ = lean_ctor_get(t_, 4); lean_object* D_ = d_->m_other & 1 ? 0 : ((lean_ref_object*)d_)->m_value; \
+    if (D_ && lean_is_scalar(w_) && lean_unbox(w_) < 3 && lean_is_scalar(i_) && lean_is_scalar(l_) && lean_unbox(l_) && lean_ctor_get(D_, 2) == lean_ctor_get(t_, 3)) { \
+      lean_object* e_ = lean_ctor_get(D_, 0); size_t n_ = lean_array_size(e_), j_ = lean_unbox(i_); while (j_ < n_ && lean_ctor_get(lean_array_get_core(e_, j_), 0) == lean_box(0)) j_++; \
+      if (j_ < n_) { e_ = lean_array_get_core(e_, j_); lean_ctor_set(t_, 2, lean_box(j_ + 1)); lean_ctor_set(t_, 4, lean_box(lean_unbox(l_) - 1)); \
+        if (lean_unbox(w_) == 2) { lean_object* p_ = lean_alloc_array(2, 2); for (int m_ = 0; m_ < 2; m_++) { lean_object* f_ = lean_ctor_get(e_, m_); lean_inc(f_); lean_array_set_core(p_, m_, f_); } x_ = lean_alloc_ctor(11, 1, 0); lean_ctor_set(x_, 0, p_); } \
+        else { x_ = lean_ctor_get(e_, lean_unbox(w_)); lean_inc(x_); } } } } \
+  else if (k_ == 8) { lean_object* d_ = lean_ctor_get(t_, 0); lean_object* i_ = lean_ctor_get(t_, 1); lean_object* D_ = d_->m_other & 1 ? 0 : ((lean_ref_object*)d_)->m_value; if (D_ && lean_is_scalar(i_) && lean_ctor_get(D_, 2) == lean_ctor_get(t_, 2)) { \
+      lean_object* e_ = lean_ctor_get(D_, 0); size_t n_ = lean_array_size(e_), j_ = lean_unbox(i_); while (j_ < n_ && (size_t)lean_ctor_get(lean_array_get_core(e_, j_), 0) <= (size_t)lean_box(1)) j_++; \
+      if (j_ < n_) { x_ = lean_ctor_get(lean_array_get_core(e_, j_), 0); lean_inc(x_); lean_ctor_set(t_, 1, lean_box(j_ + 1)); } } } \
+  else if (k_ == 12) { lean_object* v_ = lean_ctor_get(t_, 0); lean_object* n_ = lean_ctor_get(t_, 1); if (lean_is_scalar(n_) && !lean_is_scalar(v_) && lean_ptr_tag(v_) == 26) { lean_object* y_ = lp_iter_step(lean_ctor_get(v_, 1)); \
+      if (y_ != lean_box(0)) { lean_object* m_ = lean_alloc_ctor(4, 1, 0); lean_ctor_set(m_, 0, n_); lean_object* p_ = lean_alloc_array(2, 2); lean_array_set_core(p_, 0, m_); lean_array_set_core(p_, 1, y_); x_ = lean_alloc_ctor(11, 1, 0); lean_ctor_set(x_, 0, p_); \
+        lean_ctor_set(t_, 1, lean_int64_to_int(lean_scalar_to_int64(n_) + 1)); } } } \
+  else if (k_ == 11 && !lean_ctor_get_uint8(t_, sizeof(void*))) { lean_object* a_ = lean_ctor_get(t_, 0); size_t n_ = lean_array_size(a_), j_ = 0; \
+      for (; j_ < n_; j_++) { lean_object* v_ = lean_array_get_core(a_, j_); if (lean_is_scalar(v_) || lean_ptr_tag(v_) != 26 || !lp_iter_ready(lean_ctor_get(v_, 1))) break; } \
+      if (n_ && j_ == n_) { lean_object* p_ = lean_alloc_array(n_, n_); for (j_ = 0; j_ < n_; j_++) lean_array_set_core(p_, j_, lean_box(0)); for (j_ = 0; j_ < n_; j_++) { lean_object* y_ = lp_iter_step(lean_ctor_get(lean_array_get_core(a_, j_), 1)); if (y_ == lean_box(0)) break; lean_array_set_core(p_, j_, y_); } \
+        if (j_ == n_) { x_ = lean_alloc_ctor(11, 1, 0); lean_ctor_set(x_, 0, p_); } else lean_dec(p_); } } \
+  else if (k_ == 18) { lean_object* a_ = ((lean_ref_object*)lean_ctor_get(t_, 1))->m_value; if (a_ && lean_array_size(a_)) { lean_object* v_ = lean_array_get_core(a_, 0); if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 26) x_ = lp_iter_step(lean_ctor_get(v_, 1)); } } } x_; })"]
 private opaque iterStepPrim (r : @& U) : BaseIO Value
-/-- Next item of the usual iterators, which are moved on in place; `unbound` for all others, and at the end. A list that C may have
-changed (its mark, `Value.lean`) is one of the others. -/
-@[noinline] def iterStep (r : @& U) : BaseIO Value := iterStepPrim r
+/-- Next item of the usual iterators, which are moved on in place; `unbound` for all others, and at the end. A list, a dict or a set that C
+may have changed (its mark, `Value.lean`) is one of the others. No Python code runs. An iterator that `zip` has twice may end between its two
+items, as in CPython: the first is lost, and the general code finds the end. -/
+@[export lp_iter_step] def iterStep (r : @& U) : BaseIO Value := iterStepPrim r
 
 end LeanPython.VM
