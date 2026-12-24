@@ -1166,9 +1166,9 @@ partial def usual (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Arr
     | .unbound => return ⟨pos, st, marks, fence, memo⟩
     | v => usual b (pos + 5) (st.push v) marks fence memo
   | 0x29 => usual b (pos + 1) (st.push (.tuple #[])) marks fence memo
-  | 0x85 => tup 1 st
-  | 0x86 => tup 2 st
-  | 0x87 => tup 3 st
+  | 0x85 => if st.size < fence + 1 then return ⟨pos, st, marks, fence, memo⟩ else usual b (pos + 1) (tup 1 st) marks fence memo
+  | 0x86 => if st.size < fence + 2 then return ⟨pos, st, marks, fence, memo⟩ else usual b (pos + 1) (tup 2 st) marks fence memo
+  | 0x87 => if st.size < fence + 3 then return ⟨pos, st, marks, fence, memo⟩ else usual b (pos + 1) (tup 3 st) marks fence memo
   | 0x5D => usual b (pos + 1) (st.push (← mkList #[])) marks fence memo
   | 0x7D => usual b (pos + 1) (st.push (.dict (← mkU Dict.empty))) marks fence memo
   | 0x28 => let n := st.size; usual b (pos + 1) st (marks.push n) n memo
@@ -1218,11 +1218,11 @@ where
   below : Nat := match marks.back? with
     | some i => if i ≤ st.size && i > (if marks.size < 2 then 0 else marks[marks.size - 2]!) then i else 0
     | none => 0
-  tup (n : Nat) (st : Array Value) : M Usual := do
-    if st.size < fence + n then return ⟨pos, st, marks, fence, memo⟩
+  -- the last `n` as a tuple. `usual` calls only itself, and at the end of its cases: a loop, whatever the number of instructions
+  tup (n : Nat) (st : Array Value) : Array Value :=
     let k := st.size - n
     let t := st.extract k st.size
-    usual b (pos + 1) ((st.shrink k).push (.tuple t)) marks fence memo
+    (st.shrink k).push (.tuple t)
   /-- Keys and values from `i` on, into an empty dict; false if a key is neither a text nor an integer. -/
   fill (r : U) (i : Nat) (st : @& Array Value) : M Bool := do
     if (st.size - i) % 2 != 0 || (← rdDict r).live != 0 then return false

@@ -26,7 +26,8 @@ def MW.long (w : MW) (n : Int) : MW := w.raw (Ffi.leBytes n 4)
 def nameLike (s : String) : Bool := s.length ≤ 1 && s.toList.all (·.toNat < 256) || s.toList.all fun c => c.isAlphanum || c == '_'
 
 /-- Identity of a constant as the compiler of CPython merges them. -/
-partial def constKey (v : Value) : M String := do
+partial def constKey (v : Value) (lvl : Nat := 0) : M String := do
+  if lvl ≥ 2000 || (← stackLow) then valueError "object too deeply nested to marshal" else
   match v with
   | .none => return "N"
   | .bool b => return if b then "T" else "F"
@@ -38,10 +39,10 @@ partial def constKey (v : Value) : M String := do
   | .bytes b => return s!"b{b.size}:" ++ rawKey b
   | .tuple xs =>
     let mut s := "("
-    for x in xs do s := s ++ (← constKey x) ++ ","
+    for x in xs do s := s ++ (← constKey x (lvl + 1)) ++ ","
     return s ++ ")"
   | .fset _ =>
-    let ks ← (← toArr v).mapM constKey
+    let ks ← (← toArr v).mapM (constKey · (lvl + 1))
     return "{" ++ String.intercalate "," (ks.qsort (· < ·)).toList ++ "}"
   | v => return s!"o{idOf v}"
 
@@ -136,7 +137,7 @@ def wname (w : MW) (s : String) : M MW := do
   return ((tag (if w.version ≥ 3 then 't' else 'u')).long b.size).raw b
 
 partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
-  if lvl ≥ 2000 then valueError "object too deeply nested to marshal"
+  if lvl ≥ 2000 || (← stackLow) then valueError "object too deeply nested to marshal"
   match v with
   | .none => return w.byte 'N'
   | .bool b => return w.byte (if b then 'T' else 'F')
@@ -294,7 +295,7 @@ partial def moved (c : Code) (old new : String) : M Code := do
 
 partial def mload (r : MR) (lvl : Nat := 0) : M Value := do
   let bad {α : Type} (m : String) : M α := valueError s!"bad marshal data ({m})"
-  if lvl ≥ 2000 then valueError "recursion limit exceeded"
+  if lvl ≥ 2000 || (← stackLow) then valueError "recursion limit exceeded"
   let hd ← r.take 1
   if hd.size == 0 then raise "EOFError" "EOF read where object expected"
   let need (n : Nat) : M ByteArray := do

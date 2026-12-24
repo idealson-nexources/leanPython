@@ -212,7 +212,7 @@ partial def targets (code : Array Nat) (pc : Nat) : Option (List Nat) :=
   | 0 | 1 => some []
   | 17 | 6 | 11 | 30 | 34 | 38 => some [p + 1]
   | 15 | 14 => some [skip]
-  | 7 => some (alts p)
+  | 7 => some (alts p #[]).toList
   | 23 => some [skip, p + 3]
   | 18 | 19 => some [p]
   | 24 | 26 | 29 => if (oneChar code (p + 3) 0).isSome then some [skip] else none
@@ -221,7 +221,9 @@ partial def targets (code : Array Nat) (pc : Nat) : Option (List Nat) :=
   | 28 => some [p + 3, skip + 1]
   | 12 => some [p + code[p + 1]!, p + 2]
   | _ => if (oneChar code pc 0).isSome then some [afterChar code pc] else none
-where alts (q : Nat) : List Nat := if code[q]! == 0 then [] else (q + 1) :: alts (q + code[q]!)
+where
+  -- a loop: there may be more alternatives than the stack has room for
+  alts (q : Nat) (acc : Array Nat) : Array Nat := if code[q]! == 0 then acc else alts (q + code[q]!) (acc.push (q + 1))
 
 /-- The nodes of a program; characters below `lim` are those that a narrow subject has. `none` if the program is not one of `re._compiler`. -/
 def build (code : Array Nat) (groups lim : Nat) : Option Prog := do
