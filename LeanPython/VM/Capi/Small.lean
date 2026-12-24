@@ -20,13 +20,16 @@ open Ffi (peek peek32 poke32 peek8 poke8 toI)
 @[export Py_Is] def pyIs (a b : USize) : BaseIO USize := return ofBool (a == b)
 @[export Py_IsNone] def pyIsNone (a : USize) : BaseIO USize := return ofBool (a == noneC)
 
-/-- Objects whose `repr` is being made. -/
-initialize inRepr : Cell (Array USize) ← mkCell #[]
+/-- Objects whose `repr` is being made, and by which thread. -/
+initialize inRepr : Cell (Array (Nat × USize)) ← mkCell #[]
 @[export Py_ReprEnter] def reprEnter (o : USize) : BaseIO USize := do
-  if (← inRepr.get).contains o then return 1
-  inRepr.modify (·.push o)
+  let me ← Ffi.holder.get
+  if (← inRepr.get).contains (me, o) then return 1
+  inRepr.modify (·.push (me, o))
   return 0
-@[export Py_ReprLeave] def reprLeave (o : USize) : BaseIO Unit := inRepr.modify (·.erase o)
+@[export Py_ReprLeave] def reprLeave (o : USize) : BaseIO Unit := do
+  let me ← Ffi.holder.get
+  inRepr.modify (·.erase (me, o))
 
 -- ============================================================
 -- Names given as `_Py_Identifier`, whose first field is the text

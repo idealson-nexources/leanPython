@@ -3730,7 +3730,7 @@ initialize notes : Cell Notes ← mkCell {}
 initialize lastTree : Cell (Option (String × Bool × List Syn.Stmt)) ← mkCell none
 
 /-- Has a warning been told since the last compilation of `sharedCode` began? -/
-initialize warned : Cell Bool ← mkCell false
+initialize warned : Cell (ByThread Unit) ← mkCell #[]
 
 /-- Parse source text; `incomplete` reports input that could be continued as such, with `noDedent` also when an indented block is not closed. -/
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
@@ -3760,27 +3760,28 @@ def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry com
       | _ => false
     let underscore := if version ≥ 6 then none else (toks.find? place).map (·.2)
     notes.set { types, ignores, version, underscore }
-  let r ← match mode with
+  let (r, types) ← match mode with
     | .funcType => match Syn.Parse.run Syn.Parse.funcType toks with
-      | .ok (e, n) => do keep n; pure (.inr e)
+      | .ok (e, n) => pure (.inr e, n)
       | .error _ => fail "func_type"
     | .exec => match Syn.Parse.run Syn.Parse.file toks with
-      | .ok (ss, n) => do keep n; pure (.inl ss)
+      | .ok (ss, n) => pure (.inl ss, n)
       | .error _ => fail "file"
     | .eval => match Syn.Parse.run Syn.Parse.evalInput toks with
-      | .ok (e, n) => do keep n; pure (.inr e)
+      | .ok (e, n) => pure (.inr e, n)
       | .error _ => fail "eval"
     | .single => match Syn.Parse.run Syn.Parse.interactive toks with
       | .ok (ss, n) =>
-        keep n
         if (ss.getLast?.any Syn.Parse.isCompound) && !src.endsWith "\n" then
           let block := toks.any fun (t, _) => t matches .dedent
           let p := (toks.back?.getD default).2
           if incomplete && (noDedent || !block) then syntaxError ⟨"incomplete input", p, 0⟩ src file
           if !block then syntaxError ⟨"invalid syntax", ⟨1, Syn.colZero, 1, Syn.colZero⟩, 0⟩ src file
-        pure (.inl ss)
+        pure (.inl ss, n)
       | .error e => if e.msg == Syn.Parse.multiple then syntaxError e src file else fail "interactive"
   warnAll
+  -- after the warnings, which may let another thread parse
+  keep types
   if version == 12 && !incomplete && !comments then if let .inl ss := r then if mode == .exec then lastTree.set (some (src, barry, ss))
   return r
 where
@@ -3812,7 +3813,7 @@ where
       out := out.push t
     return out
   warnSyn (m : String) (p : Syn.Sp) (src file : String) : M Unit := do
-    warned.set true
+    setMine warned (some ())
     try (← warnAtHook.get) "SyntaxWarning" m file p.l
     catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src file else throw e
 
@@ -3828,7 +3829,7 @@ def compileAst (body : List Syn.Stmt ⊕ Syn.Expr) (src : String) (o : Compile.O
     | none => syntaxError e src o.file (hasText := false)
   | .ok (c, warns) =>
     for (m, p) in warns do
-      warned.set true
+      setMine warned (some ())
       try (← warnAtHook.get) "SyntaxWarning" m o.file p.l
       catch e => if ← isExc e "SyntaxWarning" then syntaxError ⟨m, p, 0⟩ src o.file (hasText := false) else throw e
     return c
@@ -3850,9 +3851,9 @@ def libCode (src file : String) (optimize : Nat := 0) : M Code :=
 /-- Code of a module that is kept in a file, compiled only if no file with the same contents was. What warns is compiled each time. -/
 def sharedCode (src file : String) (optimize : Nat) : M Code := do
   if let some c ← Tree.shared src file optimize then return c
-  warned.set false
+  setMine warned none
   let c ← parseCode src file .exec { file := "", optimize }
-  if !(← warned.get) then if ← writesPyc then try Tree.share c src optimize catch _ => pure ()
+  if (← mine warned).isNone then if ← writesPyc then try Tree.share c src optimize catch _ => pure ()
   return c
 
 /-- Run module-level code in `globals`, with local variables in `ns`. -/
@@ -4062,7 +4063,7 @@ def readPyc (path place : String) (head : ByteArray) : M Pyc := do
 /-- Keep the compiled form of a source. A place that cannot be written is no error. -/
 def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
   -- what warns is not kept by its contents
-  let keep (data : ByteArray) : M Unit := do if ← warned.get then try Tree.keep c (Tree.pycKey data) catch _ => pure ()
+  let keep (data : ByteArray) : M Unit := do if (← mine warned).isSome then try Tree.keep c (Tree.pycKey data) catch _ => pure ()
   let some h ← pycHooks.get | return
   -- written already, for a tree that was missing
   if let .ok b ← (IO.FS.readBinFile place).toBaseIO then if b.extract 0 16 == head && Tree.pycOwn b then

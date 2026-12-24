@@ -185,7 +185,7 @@ def initObject : BaseIO Unit := do
     let some c := a[0]? | typeError "object.__new__(): not enough arguments"
     let .cls r := c | typeError s!"object.__new__(X): X is not a type object ({← typeName c})"
     let cd ← rdCls r
-    if cd.hasDel then if !(← newFromC.get) then if ((← (← nativeAttr.get) "no tp_new" c)).isSome then
+    if cd.hasDel then if (← mine newFromC).isNone then if ((← (← nativeAttr.get) "no tp_new" c)).isSome then
       typeError s!"object.__new__({← tpName c}) is not safe, use {← tpName c}.__new__()"
     let l := cd.layout
     if let .cls lr := l then
@@ -195,7 +195,7 @@ def initObject : BaseIO Unit := do
       if cd.builtin && !cd.openT && cd.bases.size == 1 && (← plain cd.bases[0]?) && ((← rdDict cd.ns).getStr? "__new__").isNone then
         if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       if (ld.builtin || ld.native) && !isCls l objectT then if let some n ← lookupMro l "__new__" then
-        if !(← isObjectFn n "__new__") then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew objectT c
+        if !(← isObjectFn n "__new__") then if !(← wasFromC) then checkNew objectT c
     if a.size > 1 || !kw.isEmpty then
       if let some n ← lookupMro c "__new__" then
         if !(← isObjectFn n "__new__") || (← pyNew c) then typeError "object.__new__() takes exactly one argument (the type to instantiate)"

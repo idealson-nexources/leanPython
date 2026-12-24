@@ -113,7 +113,7 @@ def regNew (c : Value) (sig : String) (f : Value → Array Value → M Value) : 
     if !isCls c l then if let .cls lr := l then
       if (← rdCls lr).builtin then
         match ← lookupMro l "__new__", ← lookupMro c "__new__" with
-        | some x, some y => if !(x.is y) then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew c s
+        | some x, some y => if !(x.is y) then if !(← wasFromC) then checkNew c s
         | _, _ => pure ()
     let args := restArr a
     let gs := g.get

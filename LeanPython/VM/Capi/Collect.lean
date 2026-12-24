@@ -175,10 +175,10 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
   return g
 
 private def collecting {α : Type} (act : BaseIO α) : BaseIO α := do
-  let old ← inCollector.get
-  inCollector.set true
+  let old ← mine inCollector
+  setMine inCollector (some ())
   let r ← act
-  inCollector.set old
+  setMine inCollector old
   return r
 /-- Clear one object, with an exception that it would leave shown. -/
 private def clearC (p : USize) : BaseIO Unit := do

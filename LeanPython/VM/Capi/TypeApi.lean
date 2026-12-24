@@ -461,7 +461,7 @@ a borrowed reference, good until the next call; empty for the collector and for 
   if (← dictCell.get) == 0 then dictCell.set (← calloc 8)
   let cell ← dictCell.get
   poke cell 0
-  if (← inCollector.get) || (← peek p) == 0 then return cell
+  if (← mine inCollector).isSome || (← peek p) == 0 then return cell
   let d? ← (do
     match ← fromC p with
     | .obj (.cls r) d _ =>

@@ -277,8 +277,6 @@ in place; 5: the one in place is ours and `n` the given one. -/
 private opaque stackLimitPrim (op : UInt8) (n : USize) : BaseIO USize
 @[noinline] def stackLimit (op : UInt8) (n : USize := 0) : BaseIO USize := stackLimitPrim op n
 
-/-- Thread that has the turn, 0 when it was given. -/
-initialize holder : Cell Nat ← mkCell 0
 @[extern c inline "({ extern unsigned long pthread_self(void); (size_t)pthread_self(); })"] private opaque selfPrim (u : Unit) : BaseIO USize
 @[noinline] def thisThread : BaseIO Nat := do return (← selfPrim ()).toNat
 /-- Run `act` for the C code that called us. The turn is taken for it and given back, unless this thread has kept it: in a finalizer, or in a

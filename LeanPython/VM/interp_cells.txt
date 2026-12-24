@@ -11,6 +11,9 @@ Capi.callDepth Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
 a table by thread, whose numbers no two interpreters share, by state, or by interpreter and thread
 states bornIn locSaved locObjs starting Capi.stash Capi.asyncExcs
 
+by thread too (`ByThread`, Obj.lean): put there and taken out again around something that may give the lock
+newFromC warned SqliteMod.pending Bytecode.atLine Capi.inCollector Capi.pkgContext Capi.inRepr
+
 there is one lock and one main thread
 curThread mainThread Ffi.holder leaving lastSwitch switchInterval threaded extLoaded startNo locIds Ffi.inMain Ffi.importLock
 
@@ -24,8 +27,8 @@ a flag that saves time: it is true as soon as one interpreter needs it
 audited Compile.observing
 
 handed over within one operation, during which the lock is not given
-pendErr nothingGot boundSelf newFromC AsyncioMod.wakeup capture notes warned CtypesMod.pending SqliteMod.pending Bytecode.atLine
-Capi.inCollector Capi.asking Capi.pkgContext Capi.lookSoon Capi.lateRefs Capi.kept Capi.inRepr Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
+pendErr nothingGot boundSelf AsyncioMod.wakeup capture notes CtypesMod.pending
+Capi.asking Capi.lookSoon Capi.lateRefs Capi.kept Capi.trash Capi.waiting Capi.frameTexts Capi.dictCell
 
 a constant that never changes once made, or a cache of such
 Dict.ofClass Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook lruClass lruHook
@@ -57,6 +60,15 @@ Capi.single Capi.cHooks Capi.atExits Capi.earlyWarn Capi.earlyX Capi.earlyHooks 
 
 which interpreters and which states of threads there are
 Capi.interps Capi.born Capi.inside Capi.states' Capi.stateCount Capi.mainInterp Capi.interpCount Capi.callsBusy Capi.tstate
+
+made with a module, one for each interpreter, common to its threads: lists that Python sees, the environment, the name given to `openlog`
+Sysmods.cbs Sysmods.garbage Posix.envD Time.ident
+
+made with a module, by the address of an object, which alone is taken out
+Sysmods.frozen Time.running
+
+functions of a module, gathered while it is made
+Curses.l Decimal.lc Pickle.l
 
 for the tests of CPython only
 Bytecode.waiting Bytecode.waitingBusy

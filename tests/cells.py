@@ -2,6 +2,9 @@
 
     python3 tests/cells.py
 
+Those made while a module or a class is registered, outside any function, are global too: `let running ← mkCell …` in an `initialize do` or a
+`def init… : BaseIO Unit`. They are listed as `File.name`.
+
 A cell that is forgotten would leak from one interpreter to another without a word. Those of each interpreter are in
 LeanPython/VM/Lib/Interps.lean, those of a thread in one interpreter (fields of `PyThreadState` in CPython) in `snapshot` and `restore`
 of LeanPython/VM/Lib/Thread.lean, the common ones, with the reason, in LeanPython/VM/interp_cells.txt.
@@ -15,7 +18,18 @@ root = pathlib.Path(__file__).resolve().parent.parent / "LeanPython" / "VM"
 cells, functions = {}, set()
 for path in sorted(root.rglob("*.lean")):
     spaces = []
+    # the lines that hold the present one, by their indentation: [(indentation, does it run at once?)]
+    around = []
     for number, line in enumerate(path.read_text().splitlines(), 1):
+        text = line.lstrip()
+        if text and not text.startswith("--"):
+            indent = len(line) - len(text)
+            while around and around[-1][0] >= indent:
+                around.pop()
+            if (m := re.match(r"let (?:mut )?([\w']+)(?: *:(?!=)[^←]*)? ← mk(Cell|Dict|List|Set|U)\b", text)) and around and all(runs for _, runs in around):
+                cells[f"{path.stem}.{m[1]}"] = f"{path.relative_to(root.parent.parent)}:{number}"
+            around.append((indent, bool(re.match(r"(private )?(initialize\b.*|def \w+ : BaseIO Unit := )do$", line)) if indent == 0
+                           else not re.search(r"\bfun\b|^let [^←]*:=", text)))
         if m := re.match(r"namespace (\S+)", line):
             spaces.append(m[1])
         elif (m := re.match(r"end (\S+)", line)) and spaces and spaces[-1].endswith(m[1]):

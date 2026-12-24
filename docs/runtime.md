@@ -21,7 +21,7 @@
 
 ## Rules
 1. A C snippet that writes into an object of Lean marks the cell or says why not (`-- writes: …`) and is named in the head of `Gc.lean`: `tests/writes.py`. A value read behind a condition uses `andAlso`: `tests/reads.py`.
-2. A new global cell is of the process, of the interpreter or of the thread: say which in `tests/cells.py`.
+2. A new global cell is of the process, of the interpreter or of the thread: say which in `VM/interp_cells.txt` (`tests/cells.py` checks). A mark put around something that may give the turn (Python code, a file, SQL) goes in the object itself or by thread (`ByThread`, `mine`, `setMine` in `VM/Obj.lean`), never on a stack common to all threads: the next one would take out the mark of another.
 3. An address kept without a count may belong to a dead object, or to a new one at the same place. Ask `hasEnded` before giving a count to it. Such a fault may show in one run of 16 only (counts of Lean 4.37 are "sticky" between 0x90000000 and 0x9fffffff): run 100 times, not once.
 4. After a fork no lock and no `IO.Ref` is safe: another thread may have held it. Make it anew in `afterForkChild`.
 5. Never call Python code with the turn given, nor block with it held.

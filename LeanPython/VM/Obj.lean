@@ -945,8 +945,28 @@ where
     modCls r f
     for u in ← subsOf r do go f u
 
+/-- Thread that has the turn, 0 when it was given. -/
+initialize Ffi.holder : Cell Nat ← mkCell 0
+/-- What a cell common to all holds for each thread, by the thread: what is put there and taken out again around something that may give the turn
+(code of Python, a file, SQL) would be found, or taken out, by another thread. For the thread that has the turn. -/
+abbrev ByThread (α : Type) := Array (Nat × α)
+def mine {α : Type} (c : Cell (ByThread α)) : BaseIO (Option α) := do
+  let a ← c.get
+  if a.isEmpty then return none
+  let me ← Ffi.holder.get
+  return (a.find? (·.1 == me)).map (·.2)
+def setMine {α : Type} (c : Cell (ByThread α)) (v : Option α) : BaseIO Unit := do
+  let me ← Ffi.holder.get
+  c.modify fun a =>
+    let a := if a.isEmpty then a else a.filter (·.1 != me)
+    match v with | some v => a.push (me, v) | none => a
+
 /-- C code calls the `tp_new` of a built-in type for one of its own: `__new__` does not ask then whether this is safe. -/
-initialize newFromC : Cell Bool ← mkCell false
+initialize newFromC : Cell (ByThread Unit) ← mkCell #[]
+def wasFromC : BaseIO Bool := do
+  if (← mine newFromC).isNone then return false
+  setMine newFromC none
+  return true
 /-- `tp_name`, which a type made by C code gives with its module. -/
 def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do

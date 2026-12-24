@@ -296,8 +296,6 @@ initialize do
   reg hmacT "__repr__" fun a _ => return .str s!"<{(← (← mc a[0]!).get).alg} HMAC object @ {addrText a[0]!}>"
   let names := algs.map (·.1) ++ ["blake2b", "blake2s"]
   let ctors ← (algs.map (·.1)).mapM fun alg => fnS "_hashlib" ("openssl_" ++ alg) "string=b'', *, usedforsecurity=True" fun a => mk alg a[0]!
-  let set ← mkCell (none : Option Value)
-  let _ := set
   defMod "_hashlib" do return ctors ++ [("HASH", hashT), ("HASHXOF", xofT), ("HMAC", hmacT), ("UnsupportedDigestmodError", unsupT), ("_GIL_MINSIZE", .int 2048),
     ("openssl_md_meth_names", ← (do
       match ← (call fsetT #[.tuple (names.toArray.map .str)]).toBaseIO with | .ok v => return v | .error _ => return .tuple #[])),

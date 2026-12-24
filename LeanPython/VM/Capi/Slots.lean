@@ -368,9 +368,9 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
       | none => getattr c "__new__"
     let (a, k) := (← tup args, ← kwOf kw)
     -- C code calls the slot of a base for its own type
-    newFromC.set true
+    setMine newFromC (some ())
     let r ← (callKw g (#[c] ++ a) k).toBaseIO
-    newFromC.set false
+    setMine newFromC none
     match r with | .ok r => return r | .error e => throw e
   | "tp_finalize" => some fun a _ _ _ _ => do
     -- called while an exception may be set: it is kept

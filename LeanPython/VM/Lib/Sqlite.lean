@@ -217,7 +217,7 @@ def addContext (f : Value) : BaseIO USize := do
   contexts.modify (·.insert n (pure (some f)))
   return n
 /-- Exception of a collation function, to raise when the statement returns. -/
-initialize pending : Cell (Option Value) ← mkCell none
+initialize pending : Cell (ByThread Value) ← mkCell #[]
 
 def guarded (d : UInt32) (act : M UInt32) : BaseIO UInt32 := do
   match ← act.toBaseIO with | .ok r => return r | .error _ => return d
@@ -367,7 +367,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     return 0
 
 @[export lp_sq_collate] def collateCb (ctx : USize) (n : UInt32) (a : USize) (m : UInt32) (b : USize) : BaseIO UInt32 := withTurn do
-  if (← pending.get).isSome then return 0
+  if (← mine pending).isSome then return 0
   let str (p : USize) (n : UInt32) : M Value := do return .str (← decodeB (← if n == 0 then pure .empty else memAt p n.toNat) "utf-8" "strict")
   let act : M UInt32 := do
     let r ← call (← callable ctx) #[← str a n, ← str b m]
@@ -375,7 +375,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     return if k > 0 then 1 else if k < 0 then 0xFFFFFFFF else 0
   match ← act.toBaseIO with
   | .ok r => return r
-  | .error e => pending.set (some e); return 0
+  | .error e => setMine pending (some e); return 0
 
 @[extern c inline "({ extern uint32_t lp_sq_func(size_t,uint32_t,size_t); (size_t)lp_sq_func; })"] private opaque funcAddr (u : Unit) : BaseIO USize
 @[extern c inline "({ extern uint32_t lp_sq_step(size_t,uint32_t,size_t); (size_t)lp_sq_step; })"] private opaque stepAddr (u : Unit) : BaseIO USize
@@ -621,10 +621,10 @@ def query (v : Value) (many : Bool) (sql : Value) (arg : Option Value) : M Value
           match ← next? it with | some p => pure p | none => break
         else if first then pure (arg.getD (.tuple #[])) else break
       bindParams k.db s.st ps
-      pending.set none
+      setMine pending none
       let rc ← blocking (ci "sqlite3_step" #[.p s.st])
-      let e ← pending.get
-      pending.set none
+      let e ← mine pending
+      setMine pending none
       if rc != 100 && rc != 101 then
         if let some e := e then report e .none
         -- the empty statement
@@ -707,7 +707,7 @@ def nextRow (v : Value) : M (Option Value) := do
         a := a.push (← column k q.st i (if k.detect != 0 then ((s.casts.getD #[])[i]?).getD .none else .none))
       pure (Value.tuple a)
     finally r.modify ({ · with locked := false })
-  pending.set none
+  setMine pending none
   let rc ← blocking (ci "sqlite3_step" #[.p q.st])
   if rc == 101 then
     if q.dml then
@@ -720,7 +720,7 @@ def nextRow (v : Value) : M (Option Value) := do
     reset sv
     r.modify ({ · with stmt := none })
     if let some e := e then throw e
-  if let some e := ← pending.get then pending.set none; throw e
+  if let some e := ← mine pending then setMine pending none; throw e
   let f := (← r.get).rowFactory
   if f matches .none then return some row
   return some (← call f #[v, row])

@@ -7,7 +7,7 @@ namespace LeanPython.VM.Capi
 open Ffi (peek peek32 poke32)
 
 /-- `tp_traverse` and `tp_clear` run for the collector, which looks at the attributes that Lean holds and empties them by itself. -/
-initialize inCollector : Cell Bool ← mkCell false
+initialize inCollector : Cell (ByThread Unit) ← mkCell #[]
 
 -- ============================================================
 -- `PyMem_*`: C alone, which may be called without the lock

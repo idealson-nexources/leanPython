@@ -148,7 +148,7 @@ partial def eachDef (p : USize) (f : MethodDef → M Unit) : M Unit := do
 def modDefAt : USize := 24
 def modStateAt : USize := 32
 /-- Name with its package of the module that is being loaded, for `PyModule_Create`. -/
-initialize pkgContext : Cell String ← mkCell ""
+initialize pkgContext : Cell (ByThread String) ← mkCell #[]
 /-- Number of definitions seen (`m_index`), modules known to `PyState_FindModule`. -/
 initialize defCount : Cell USize ← mkCell 0
 initialize stateMods : Cell (Std.HashMap USize USize) ← mkCell {}
@@ -208,9 +208,9 @@ def checkApi (name : String) (version : UInt32) : M Unit := do
   let mut name ← cstr (← peek (d + Off.mdef.m_name))
   checkApi name version
   if (← peek (d + Off.mdef.m_slots)) != 0 then raise "SystemError" s!"module {name}: PyModule_Create is incompatible with m_slots"
-  let ctx ← pkgContext.get
+  let ctx := (← mine pkgContext).getD ""
   if ctx.endsWith ("." ++ name) then
-    pkgContext.set ""
+    setMine pkgContext none
     name := ctx
   let m ← freshModule (.str name)
   let size := Ffi.toI (← peek (d + Off.mdef.m_size))
@@ -416,10 +416,10 @@ def loadDynamic (spec : Value) (name file : String) (known : Option USize) : M U
       audit "import" #[.str name, .str file, .none, .none, .none]
       entry name file hook
   if f == 0 then importError s!"dynamic module does not define module export function ({hook})" name file
-  let saved ← pkgContext.get
-  pkgContext.set name
+  let saved ← mine pkgContext
+  setMine pkgContext (some name)
   let p ← callC f
-  pkgContext.set saved
+  setMine pkgContext saved
   let err ← getErr
   if p == 0 then
     match err with

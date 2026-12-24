@@ -586,13 +586,13 @@ initialize stoppedHook.set fun fr u => do
   curPos.set q
 
 /-- The machine that tells of a new line, and the unit that begins it. -/
-initialize atLine : Cell (Option (Machine × Prog × Nat)) ← mkCell none
+initialize atLine : Cell (ByThread (Machine × Prog × Nat)) ← mkCell #[]
 
 /-- Tell of a new line; where the trace function wants to go on, if it does. -/
 @[noinline] def newLine (fr : Frame) (m : Machine) (p : Prog) (i q : Nat) (jump : Bool := false) : M (Option Nat) := do
-  atLine.set (some (m, p, i))
+  setMine atLine (some (m, p, i))
   noteUnit fr i q
-  try attend fr q true jump finally atLine.set none
+  try attend fr q true jump finally setMine atLine none
   if (← tracedFrame.get).isSome then return none
   let j ← jumpTo.get
   if let some to := j then
@@ -603,7 +603,7 @@ initialize atLine : Cell (Option (Machine × Prog × Nat)) ← mkCell none
 
 /-- `frame_setlineno`. -/
 def jump (fr : Frame) (l : Int) : M Unit := do
-  let some (m, p, i) ← atLine.get | raise "NotImplementedError" "jumping to another line is supported in the running frame only"
+  let some (m, p, i) ← mine atLine | raise "NotImplementedError" "jumping to another line is supported in the running frame only"
   let n := p.args.size
   let mut places := #[]
   let mut last := 0
