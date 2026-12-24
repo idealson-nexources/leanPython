@@ -33,6 +33,7 @@ initialize keyWrapT : Value ← mkCls "functools" "KeyWrapper" (final := true)
 initialize kwdMark : Value ← do mkObj objectT .unbound
 
 def mergeKw (d : U) (kw : Kw) : M Kw := do
+  if (← rdDict d).live == 0 then return kw
   if (← rdDict d).keys.any fun k => !(k.prim matches .str _) then typeError "keywords must be strings"
   let base := (← rdDict d).items.filterMap fun (k, v) => match k.prim with | .str s => if (kw.find s).isSome then none else some (s, v) | _ => none
   -- replaced values keep the position of the original

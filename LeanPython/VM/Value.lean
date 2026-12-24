@@ -385,6 +385,10 @@ attribute [irreducible] M
 @[always_inline, inline] def cases (x : M α) (ok : α → M β) (err : Value → M β) : M β := of do
   let r ← x.run
   if h : r.isErr then (err (← takeErr)).run else (ok (r.get h)).run
+/-- The same where no exception can go on. -/
+@[always_inline, inline] def casesIO (x : M α) (ok : α → BaseIO β) (err : Value → BaseIO β) : BaseIO β := do
+  let r ← x.run
+  if h : r.isErr then err (← takeErr) else ok (r.get h)
 @[always_inline, inline] protected def lift (x : BaseIO α) : M α := of do return .ok (← x)
 end M
 @[always_inline] instance : Monad M where
@@ -565,14 +569,13 @@ instance : BEq Nm := ⟨fun a b => a.s == b.s⟩
 instance : ToString Nm := ⟨Nm.s⟩
 
 /-- CPython's tuple hash (xxHash-derived). -/
-def hashTupleOf (hs : Array UInt64) : UInt64 := Id.run do
-  let mut acc : UInt64 := 2870177450012600261
-  for h in hs do
-    acc := acc + h * 14029467366897019727
-    acc := (acc <<< 31) ||| (acc >>> 33)
-    acc := acc * 11400714785074694791
-  acc := acc + ((UInt64.ofNat hs.size) ^^^ (2870177450012600261 ^^^ 3527539))
-  return if acc == 0xFFFFFFFFFFFFFFFF then 1546275796 else acc
+def tupleSeed : UInt64 := 2870177450012600261
+@[inline] def tupleStep (acc h : UInt64) : UInt64 :=
+  let acc := acc + h * 14029467366897019727
+  ((acc <<< 31) ||| (acc >>> 33)) * 11400714785074694791
+@[inline] def tupleEnd (acc : UInt64) (n : Nat) : UInt64 :=
+  let acc := acc + ((UInt64.ofNat n) ^^^ (2870177450012600261 ^^^ 3527539))
+  if acc == 0xFFFFFFFFFFFFFFFF then 1546275796 else acc
 
 /- Comparisons of addresses. To the logic they are unknown functions of which one thing is known: the same address means the same value. Nothing
 can be proved from `false`: equal values may have two addresses. Each type has its own, since the rule does not hold for a type that has

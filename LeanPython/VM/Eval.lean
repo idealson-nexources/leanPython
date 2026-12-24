@@ -1860,7 +1860,14 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | none =>
         let v ← eval fr v
         setPos p
-        for (k, v) in ← mapItems v do d ← dictSet d k v
+        match v with
+        | .dict s =>
+          let s ← rdDict s
+          if d.entries.isEmpty then d := s.copy
+          else for e in s.entries do if !(e.k matches .unbound) then d ← match ← d.find e.h e.k eqv with
+            | some i => pure (d.setAt i e.v)
+            | none => pure (d.push e.h e.k e.v)
+        | _ => for (k, v) in ← mapItems v do d ← dictSet d k v
     newDict d
   | .callX p f args kw => do
     let f ← eval fr f
@@ -1971,8 +1978,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           let acc ← mkCell PSet.empty
           loopComp fr q t src ifs gens 0 do
             let v ← eval fr elt
-            let s ← acc.modifyGet fun s => (s, PSet.empty)
-            acc.set (← setAdd s v)
+            setPut acc (← hashV v) v
           newSet (← acc.get)
         | _ => do
           let r ← mkU Dict.empty
@@ -3008,48 +3014,48 @@ partial def lightGo (r : @& U) (kind : Nat) (inp : Value) (f : Frame) (stack : L
     match ← (match flow with | .go s f => genRun fr s f | .stop s => pure s : M Step).toBaseIO with
     | .ok x => return x
     | .error e => caughtAt fr e; return .done (.error e)
-  let step ← match sub with
-    | some (.gen k g) =>
-      let l ← genLight g inp
-      if let .yielded v := l then if !(← attending) then return ← same v
-      let res ← (genAfter g inp l).toBaseIO
-      setPos at0
+  let stop (step : Step) : BaseIO Light := lightEnd r kind fr caller outer outer2 pos d step
+  match sub with
+  | some (.gen k g) =>
+    let l ← genLight g inp
+    if let .yielded v := l then if !(← attending) then return ← same v
+    let res ← (genAfter g inp l).toBaseIO
+    setPos at0
+    clear
+    stop (← on (← delegated fr stack target k g res))
+  | some sub => do
+    clear
+    match ← (delegate fr stack target sub (.ok inp)).toBaseIO with
+    | .ok n => stop (← on n)
+    | .error e => caughtAt fr e; stop (.done (.error e))
+  | none =>
+    match stack with
+    | .for_ q t it (.mk #[.yield_ yt e] lines x) els false :: ks =>
+      -- the usual `for x in it: yield e`
+      let one : M Bool := do
+        if let some t := target then assign fr t inp
+        setPos q
+        match ← nextV it with
+        | .unbound =>
+          if ← tracing.get then stopped fr it
+          return false
+        | v => assign fr t v; return true
+      one.casesIO (err := fun e => do caughtAt fr e; clear; stop (← on (.go ks (.error e)))) fun more => do
+        if !more then clear; return ← stop (← on (.go (.block els 0 :: ks) (.ok .next)))
+        if ← attending then
+          clear
+          return ← stop (← on (.go (.block (.mk #[.yield_ yt e] lines x) 0 :: stack) (.ok .next)))
+        setPos at0
+        (eval fr e).casesIO (err := fun e => do caughtAt fr e; clear; stop (← on (.go stack (.error e)))) fun v => do
+          if ← attending then clear; stop (.yield v stack target none) else same v
+    | _ =>
       clear
-      on (← delegated fr stack target k g res)
-    | some sub => do
-      clear
-      match ← (delegate fr stack target sub (.ok inp)).toBaseIO with
-      | .ok n => on n
-      | .error e => caughtAt fr e; pure (.done (.error e))
-    | none =>
-      match stack with
-      | .for_ q t it (.mk #[.yield_ yt e] lines x) els false :: ks =>
-        -- the usual `for x in it: yield e`
-        match ← (do
-          if let some t := target then assign fr t inp
-          setPos q
-          match ← nextV it with
-          | .unbound =>
-            if ← tracing.get then stopped fr it
-            return false
-          | v => assign fr t v; return true : M Bool).toBaseIO with
-        | .ok true =>
-          if ← attending then
-            clear
-            on (.go (.block (.mk #[.yield_ yt e] lines x) 0 :: stack) (.ok .next))
-          else
-            setPos at0
-            match ← (eval fr e).toBaseIO with
-            | .ok v =>
-              if ← attending then clear; pure (.yield v stack target none) else return ← same v
-            | .error e => caughtAt fr e; clear; on (.go stack (.error e))
-        | .ok false => clear; on (.go (.block els 0 :: ks) (.ok .next))
-        | .error e => caughtAt fr e; clear; on (.go ks (.error e))
-      | _ =>
-        clear
-        match ← (do if let some t := target then assign fr t inp : M Unit).toBaseIO with
-        | .ok _ => on (.go stack (.ok .next))
-        | .error e => caughtAt fr e; on (.go stack (.error e))
+      (do if let some t := target then assign fr t inp : M Unit).casesIO (err := fun e => do caughtAt fr e; stop (← on (.go stack (.error e)))) fun _ => do
+        stop (← on (.go stack (.ok .next)))
+
+/-- What is left of a resumption that has stopped otherwise than it began. The frame is given, not lent: the variables of one that ends are released in
+their order only if nothing else holds it (`dropFrame`). -/
+partial def lightEnd (r : @& U) (kind : Nat) (fr : Frame) (caller : Option Frame) (outer outer2 : Value) (pos d : Nat) (step : Step) : BaseIO Light := do
   let at1 ← curPos.get
   let exc ← curExc.get
   genOuter.set outer2

@@ -219,3 +219,11 @@ class M:
     def g(self): yield self
 m = M(); f = m.m; g = m.g
 print(f(1), f(1, 3), f(1, 2, 3, 4), f(1, d=5, z=6), err(f), next(g()) is m, list(map(f, [1, 2], [3, 4])), err(m.g, 1))
+
+# ---- dicts and sets made from others stay apart from them; hashes of tuples
+a = {"a": 1, "b": 2}; b = dict(a); c = dict(a, z=3); d = {**a}; e = {**a, "a": 5, **{"b": 7, "q": 8}, **collections.UserDict(u=1)}; f = {}; f.update(a)
+a["a"] = "changed"; del a["b"]; b["new"] = 1; f.pop("a"); print(a, b, c, d, e, f)
+big = {i: str(i) for i in range(50)}; del big[3]; x = dict(big); y = {**big}; big[3] = "last"; x[60] = 0; print(len(big), len(x), len(y), list(x)[:5], list(y)[-1], 3 in y, list(big)[-1])
+o = OrderedDict(a); o.move_to_end("a"); o["n"] = 1; p = {**o}; p["n"] = 2; o2 = OrderedDict(); o2.update({"k": 1}); print(o, p, o2, defaultdict(int, big)[3], dict(o2))
+print({x % 7 for x in range(100)}, sorted({v for v in ("a", "b", "a")}), err(lambda: {v for v in [[]]}), len({(i, str(i)) for i in range(300)}), {x: y for x, y in zip("ab", "cd")})
+print(hash((1, 2, 3)), hash(()), hash((1,)), hash((-1, None, (2, 3))), hash((2**70, 1.5, True)), err(hash, (1, [])), {("a", 1, None): 5}[("a", 1, None)], {(1, (2, "x")): 6}[(True, (2.0, "x"))])

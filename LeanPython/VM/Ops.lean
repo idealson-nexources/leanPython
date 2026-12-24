@@ -1163,6 +1163,13 @@ partial def eqv (a b : Value) : M Bool := do
     if (if a matches .complex .. then sameObj a b else a.handle?.isSome && a.is b) then return true
     truthy (← richcmp .eq a b)
 
+partial def hashItems (a : @& Array Value) (i : Nat) (acc : UInt64) : M UInt64 := do
+  if h : i < a.size then
+    match a[i] with
+    | .str s => hashItems a (i + 1) (tupleStep acc (hashStr s))
+    | .int n => hashItems a (i + 1) (tupleStep acc (hashInt n))
+    | v => hashItems a (i + 1) (tupleStep acc (← hashV v))
+  else return tupleEnd acc a.size
 partial def hashV (v : Value) : M UInt64 := do
   match v with
   | .str s => return hashStr s
@@ -1174,7 +1181,7 @@ partial def hashV (v : Value) : M UInt64 := do
   | .bytes b => return hashBytes b
   | .tuple a =>
     if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded"
-    return hashTupleOf (← a.mapM hashV)
+    hashItems a 0 tupleSeed
   | .fset r =>
     let mut h : UInt64 := 0
     for e in (← rdSet r).live do h := h ^^^ ((e.h ^^^ (89869747 : UInt64) ^^^ (e.h <<< (16 : UInt64))) * (3644798167 : UInt64))

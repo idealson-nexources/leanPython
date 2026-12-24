@@ -163,6 +163,10 @@ def dictUpdate (r : U) (v : Value) : M Unit := do
     if s.addr == r.addr then return
     let es := (← rdDict s).entries
     let n := (← rdDict s).live
+    let d ← rdDict r
+    if d.entries.isEmpty && n == es.size && d.fwd.isNone && d.slots.isEmpty then
+      let c := (← rdDict s).copy
+      return ← modDict r fun d => { c with guard := d.guard }
     for e in es do
       if !(e.k matches .unbound) then
         dictSetH r e.h e.k e.v
