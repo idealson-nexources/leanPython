@@ -149,8 +149,8 @@ def run(out, which, name, total):
     finally:
         try: os.killpg(p.pid, signal.SIGKILL if not name.startswith("psycopg2") else signal.SIGTERM)
         except ProcessLookupError: pass
-    e = open(o + ".err", errors="replace").read(); asked = len(re.findall(r"^\S*(?:ValueError: asked|DivisionByZero:)", e, re.M))
-    return {"status": status, "seconds": round(seconds), "states": states, "failed": bad, "asked": asked, "others": len(re.findall("^Traceback", e, re.M)) - asked}
+    e = open(o + ".err", errors="replace").read(); asked = len(re.findall(r"ValueError: asked \d|DivisionByZero: division", e))  # not from the start of a line: threads write into each other's
+    return {"status": status, "seconds": round(seconds), "states": states, "failed": bad, "asked": asked, "others": e.count("Traceback (most recent") - asked}
 
 
 def main():

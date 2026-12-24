@@ -1,0 +1,30 @@
+servers.py on 85c881c, 100,000 requests each. The lines http.server, socketserver and psycopg2-pool said DIFFERENT for the count of tracebacks (995, 992, 999 with CPython): an error of servers.py,
+which missed those that two threads had written into each other. Counted again in the same output: 1000 for both interpreters, in the three. Corrected since; the lines below are as they were printed.
+
+DIFFERENT http.server 1000 tracebacks of our exception, CPython 995
+    cpython: 24 s; KB [21448, 21576, 21656, 21740, 21740, 21792, 21804, 21792, 21792, 21888]; 2.5 bytes a request in the second half; threads 2 to 2, files 5 to 5, objects 14177 to 14177; other tracebacks 86
+    ours: 90 s; KB [96756, 90572, 98852, 94624, 97328, 95244, 95524, 101544, 96608, 98072]; 72.4 bytes a request in the second half; threads 3 to 3, files 11 to 11, objects 13296 to 13296; other tracebacks 100
+DIFFERENT socketserver 1000 tracebacks of our exception, CPython 992
+    cpython: 15 s; KB [17916, 18084, 18160, 18188, 18332, 18320, 18336, 18336, 18336, 18340]; 0.5 bytes a request in the second half; threads 2 to 2, files 4 to 4, objects 9807 to 9807; other tracebacks -3
+    ours: 40 s; KB [83284, 84520, 84396, 81148, 81240, 85432, 85472, 85976, 81668, 81756]; -94.1 bytes a request in the second half; threads 3 to 3, files 11 to 11, objects 8338 to 8338; other tracebacks 0
+ok        gevent-stream 
+    cpython: 16 s; KB [26904, 26968, 26976, 26976, 26980, 26980, 26988, 26988, 26992, 26992]; 0.3 bytes a request in the second half; threads 1 to 1, files 7 to 7, objects 18711 to 18711; other tracebacks 60
+    ours: 36 s; KB [101408, 103568, 105304, 107264, 107544, 109424, 115452, 116020, 119860, 119980]; 270.2 bytes a request in the second half GROWS; threads 2 to 2, files 14 to 14, objects 18972 to 18972; other tracebacks 0
+DIFFERENT gevent-pywsgi 29281 answers differ, first:
+    CPython 70606 text HTTP/1.1 200 OK [b'content-length: 30'] 30 4f66edd
+    ours    70606 text TimeoutError: timed out 0 0; 47 requests failed, stopped at about 70606; status still there 30 s after SIGTERM, CPython 0; 707 tracebacks of our exception, CPython 1000
+    cpython: 20 s; KB [28564, 28580, 28572, 28576, 28580, 28576, 28580, 28580, 28580, 28632]; 1.4 bytes a request in the second half; threads 2 to 1, files 7 to 7, objects 20147 to 20133; other tracebacks 0
+    ours: 422 s; KB [108388, 108404, 111760, 115256, 118992, 122888, 124440]; 313.5 bytes a request in the second half GROWS; threads 2 to 2, files 13 to 13, objects 20480 to 20480; other tracebacks 324944
+ok        aiohttp 
+    cpython: 22 s; KB [41304, 41896, 42368, 42752, 43024, 43268, 43732, 43824, 44100, 44148]; 22.5 bytes a request in the second half GROWS; threads 1 to 1, files 8 to 8, objects 35579 to 35579; other tracebacks 0
+    ours: 126 s; KB [133800, 133840, 137444, 137656, 136764, 136780, 136780, 136780, 137412, 137504]; 18.5 bytes a request in the second half; threads 2 to 2, files 15 to 15, objects 35853 to 35853; other tracebacks 0
+ok        uvicorn 
+    cpython: 24 s; KB [27872, 28580, 29044, 29236, 29744, 30180, 30396, 30580, 30788, 30796]; 15.8 bytes a request in the second half GROWS; threads 1 to 1, files 8 to 8, objects 23340 to 23340; other tracebacks 0
+    ours: 120 s; KB [104336, 103872, 104472, 104060, 104064, 104500, 103976, 103992, 103996, 104508]; 0.2 bytes a request in the second half; threads 2 to 2, files 15 to 15, objects 26129 to 26123; other tracebacks 0
+ok        uvicorn-uvloop 
+    cpython: 18 s; KB [29560, 29592, 29636, 29664, 29664, 29668, 29668, 29668, 29672, 29672]; 0.1 bytes a request in the second half; threads 1 to 1, files 15 to 15, objects 23252 to 23417; other tracebacks 0
+    ours: 66 s; KB [115096, 115068, 120112, 117476, 117732, 118456, 118076, 118452, 118492, 118224]; -5.9 bytes a request in the second half; threads 2 to 2, files 22 to 22, objects 25670 to 25670; other tracebacks 0
+DIFFERENT psycopg2-pool 1000 tracebacks of our exception, CPython 999
+    cpython: 52 s; KB [28056, 28100, 28188, 28084, 28204, 28260, 28360, 28112, 28280, 28268]; 0.2 bytes a request in the second half; threads 2 to 2, files 12 to 12, objects 13334 to 13334; other tracebacks -5
+    ours: 162 s; KB [110404, 119840, 107960, 118856, 118476, 119732, 125628, 129804, 118724, 121584]; 47.4 bytes a request in the second half; threads 3 to 3, files 19 to 19, objects 10434 to 10435; other tracebacks 0
+END 1
