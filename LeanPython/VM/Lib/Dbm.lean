@@ -245,6 +245,7 @@ initialize do
           throw (← call dbmErr #[.int e, .str (← strerror e), .str (fsDecode b)])
         mkInst dbmT ({ db := usz db, writable := n != 0 } : Db)]
   defMod "_uuid" do
+    discard <| dlopen "libuuid.so.1"
     return [("has_uuid_generate_time_safe", .int 1),
       ← fnS "_uuid" "generate_time_safe" "" fun _ => do
         let b ← room 16

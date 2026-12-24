@@ -395,6 +395,11 @@ initialize do
   regS frameT "__sizeof__" "" fun v _ => do
     let r ← rawOf (← frameOf v).code.self
     return .int (120 + 8 * (r.locals.size + r.stack))
+  for t in [genT, coroT, agenT] do
+    regS t "__sizeof__" "" fun v _ => do
+      let .gen _ g := v.prim | typeError "expected a generator"
+      let r ← rawOf (← (g.ref GenState).get).frame.code.self
+      return .int (144 + 8 * (r.locals.size + r.stack))
   regGet codeT "co_lnotab" fun v => do
     issue "DeprecationWarning" "co_lnotab is deprecated, use co_lines instead."
     return .bytes (lnotab (← runsOf v) (← codeOf v).info.line)
