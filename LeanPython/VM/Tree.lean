@@ -111,7 +111,7 @@ partial def putE (w : W) : E → Put
   | .cmp p a rest => do w.byte 13; putPos w p; putE w a; (putArray (putPair putCmpOp putE)) w rest
   | .call p f args => do w.byte 14; putPos w p; putE w f; (putArray putE) w args
   | .callX p f args kw => do w.byte 15; putPos w p; putE w f; (putArray putE) w args; (putArray (putPair (putOption putStr) putE)) w kw
-  | .meth p o n args => do w.byte 16; putPos w p; putE w o; putNm w n; (putArray putE) w args
+  | .meth p at_ o n args => do w.byte 16; putPos w p; putPos w at_; putE w o; putNm w n; (putArray putE) w args
   | .attr p o n => do w.byte 17; putPos w p; putE w o; putNm w n
   | .sub p o i => do w.byte 18; putPos w p; putE w o; putE w i
   | .slice a b c => do w.byte 19; putE w a; putE w b; putE w c
@@ -325,7 +325,7 @@ partial def getE (r : R) : BaseIO E := do
   | 13 => return .cmp (← getPos r) (← getE r) (← (getArray (getPair getCmpOp getE)) r)
   | 14 => return .call (← getPos r) (← getE r) (← (getArray getE) r)
   | 15 => return .callX (← getPos r) (← getE r) (← (getArray getE) r) (← (getArray (getPair (getOption getStr) getE)) r)
-  | 16 => return .meth (← getPos r) (← getE r) (← getNm r) (← (getArray getE) r)
+  | 16 => return .meth (← getPos r) (← getPos r) (← getE r) (← getNm r) (← (getArray getE) r)
   | 17 => return .attr (← getPos r) (← getE r) (← getNm r)
   | 18 => return .sub (← getPos r) (← getE r) (← getE r)
   | 19 => return .slice (← getE r) (← getE r) (← getE r)

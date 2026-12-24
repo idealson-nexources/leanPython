@@ -1654,9 +1654,9 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
   | .call p f args => do
     let f ← quick evalB fr f
     callArgs fr f (Array.mkEmpty (args.size + 4)) args p
-  | .meth p o n args => do
+  | .meth p at_ o n args => do
     let o ← quick evalB fr o
-    setPos p
+    setPos at_
     if ← attending then callOther fr o n args p else
     -- the method is looked up before the arguments are evaluated
     match o with

@@ -425,10 +425,10 @@ def checkComplex : Expr → CM Unit
     if !(b matches .constant (.imaginary _) _ | .constant (.complex ..) _) then err "imaginary number required in complex literal" b.p
   | _ => pure ()
 
-/-- Methods called on a later line are reported at the attribute. -/
+/-- `update_start_location_to_match_attr`: what is done with the attribute `n`, whose range is `f`, is reported on its line. -/
 def attrPos (f p : Sp) (n : String) : Sp :=
-  if f.l == f.el then p else
-  let w := n.utf8ByteSize
+  if p.l == f.el then p else
+  let w := n.length
   if w ≤ f.ec then { p with l := f.el, c := f.ec - w } else { p with l := f.el }
 
 /-- Names met where tracing begins; the library itself does without. -/
@@ -712,17 +712,27 @@ partial def callE (f : Expr) (args : List Expr) (kws : List CallKeyword) (p : Sp
           let c := match ← resolve "__class__" with | .slot i => some i | _ => none
           return .super0 (pk p) c u.first
   let star := args.any fun a => match a with | .starred .. => true | _ => false
+  -- `maybe_optimize_method_call`: the other calls are reported where they begin
+  let p ← match f with
+    | .attribute o n fp =>
+      if p.l == fp.el || star || kws.any (·.name.isNone) || args.length + kws.length + (if kws.isEmpty then 0 else 1) ≥ 30 then pure p else
+      let imported ← match o with
+        | .name m _ => pure (has ((← steOf 0).syms[m]?.getD 0) Symtab.dImport)
+        | _ => pure false
+      pure (if imported then p else attrPos fp p n)
+    | _ => pure p
   if kws.isEmpty && !star then
     match f with
     | .attribute o n fp =>
-      let q := attrPos fp p n
-      let o ← back q (← cst o (← expr o))
-      let m ← mangle n
-      useName m
-      return .meth (pk q) o (.of m) (← backLast q (← args.toArray.mapM arg))
-    | _ =>
-      let f ← expr f
-      return .call (pk p) f (← backLast p (← args.toArray.mapM arg))
+      let q := attrPos fp fp n
+      if p.l == q.l then
+        let o ← back q (← cst o (← expr o))
+        let m ← mangle n
+        useName m
+        return .meth (pk p) (pk q) o (.of m) (← backLast q (← args.toArray.mapM arg))
+    | _ => pure ()
+    let f ← expr f
+    return .call (pk p) f (← backLast p (← args.toArray.mapM arg))
   let f ← expr f
   let as_ ← items args
   let ks ← kws.toArray.mapM fun k => return (k.name, ← arg k.value)

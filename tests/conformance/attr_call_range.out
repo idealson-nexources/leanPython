@@ -1,0 +1,71 @@
+'x.absent()' AttributeError 1 (1, 1, 0, 8)
+'x.absent(1, 2)' AttributeError 1 (1, 1, 0, 8)
+'x.absent(k=1)' AttributeError 1 (1, 1, 0, 8)
+'x.absent(*[1])' AttributeError 1 (1, 1, 0, 8)
+'x.absent' AttributeError 1 (1, 1, 0, 8)
+'x.absent.other()' AttributeError 1 (1, 1, 0, 8)
+'x.absent().other' AttributeError 1 (1, 1, 0, 8)
+'x.absent()()' AttributeError 1 (1, 1, 0, 8)
+'y = x.absent()' AttributeError 1 (1, 1, 4, 12)
+'[x.absent() for _ in [1]]' AttributeError 1 (1, 1, 1, 9)
+'x.bad(x.absent(), 2)' AttributeError 1 (1, 1, 6, 14)
+'x.absent(x.other())' AttributeError 1 (1, 1, 0, 8)
+'x.broken()' AttributeError 1 (1, 1, 0, 8)
+'x.bad()' ZeroDivisionError 1 (1, 1, 0, 7)
+'x.bad(k=1)' ZeroDivisionError 1 (1, 1, 0, 10)
+'x.bad().absent' ZeroDivisionError 1 (1, 1, 0, 7)
+"'a'.absent()" AttributeError 1 (1, 1, 0, 10)
+'[].absent(1)' AttributeError 1 (1, 1, 0, 9)
+'(5).absent()' AttributeError 1 (1, 1, 0, 10)
+'None.absent()' AttributeError 1 (1, 1, 0, 11)
+'X.absent()' AttributeError 1 (1, 1, 0, 8)
+'sys.absent()' AttributeError 1 (1, 1, 0, 10)
+'x . absent ( )' AttributeError 1 (1, 1, 0, 10)
+'(x.absent)()' AttributeError 1 (1, 1, 1, 9)
+'(x).absent()' AttributeError 1 (1, 1, 0, 10)
+'x.été()' AttributeError 1 (1, 1, 0, 7)
+"f'{x.absent()}'" AttributeError 1 (1, 1, 3, 11)
+'with x.absent(): pass' AttributeError 1 (1, 1, 5, 13)
+'for _ in x.absent(): pass' AttributeError 1 (1, 1, 9, 17)
+'return_ = lambda: x.absent()' nothing
+'x.absent(lambda: 0)' AttributeError 1 (1, 1, 0, 8)
+'del x.absent' AttributeError 1 (1, 1, 4, 12)
+'x.absent += 1' AttributeError 1 (1, 1, 0, 8)
+'(x\n .absent\n ())' AttributeError 2 (2, 2, 2, 8)
+'(x\n .absent(1,\n 2))' AttributeError 2 (2, 2, 2, 8)
+'(x\n .bad\n ())' ZeroDivisionError 2 (2, 3, 2, 3)
+'(x\n .bad(k=1))' ZeroDivisionError 2 (2, 2, 2, 10)
+'(x\n .bad(*[]))' ZeroDivisionError 1 (1, 2, 1, 10)
+'(\nx.bad)()' ZeroDivisionError 2 (2, 2, 2, 8)
+'(\nx.absent)()' AttributeError 2 (2, 2, 0, 8)
+'(x\n.été())' AttributeError 2 (2, 2, 3, 6)
+'(x\n .line()\n .absent())' AttributeError 3 (3, 3, 2, 8)
+'(x\n .bad(1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1))' ZeroDivisionError 1 (1, 2, 1, 66)
+'import sys; (sys\n .absent())' AttributeError 2 (2, 2, 2, 8)
+'import sys; (sys\n .exc_info(1))' TypeError 1 (1, 2, 13, 13)
+'import sys; (sys\n .exc_info(k=1))' TypeError 1 (1, 2, 13, 15)
+  File "FILE", line 89, in one
+    x.absent()
+    ^^^^^^^^
+AttributeError: 'X' object has no attribute 'absent'
+
+  File "FILE", line 93, in two
+    return x.absent(1, k=2)
+           ^^^^^^^^
+AttributeError: 'X' object has no attribute 'absent'
+
+  File "FILE", line 98, in three
+    .absent(1,
+     ^^^^^^
+AttributeError: 'X' object has no attribute 'absent'
+
+  File "FILE", line 103, in four
+    return x.bad(1)
+           ^^^^^^^^
+  File "FILE", line 8, in bad
+    1 / 0
+    ~~^~~
+ZeroDivisionError: division by zero
+
+113 114 115 116
+[1, 2, 3, 4, 2] [1, 2, 1] [1, 2, 3, 2]

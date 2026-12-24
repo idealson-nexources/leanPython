@@ -140,7 +140,8 @@ inductive E where
   /-- `p` packs the source range (see `packPos`). -/
   | call (p : Nat) (f : E) (args : Array E)
   | callX (p : Nat) (f : E) (args : Array E) (kw : Array (Option String × E))
-  | meth (p : Nat) (o : E) (n : Nm) (args : Array E)
+  /-- `o.n(args)`; `at_` is the range of `o.n`, for the errors in reading it. -/
+  | meth (p at_ : Nat) (o : E) (n : Nm) (args : Array E)
   | attr (p : Nat) (o : E) (n : Nm)
   | sub (p : Nat) (o i : E)
   | slice (a b c : E)
