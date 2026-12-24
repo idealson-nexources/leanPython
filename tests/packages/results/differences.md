@@ -16,11 +16,23 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 | suite, numpy | `test_nditer.test_iter_object_arrays_conversions` fails | it counts the references of an integer, which has no count here (README) | limit |
 | suite, numpy | `test_direct` 5 and `test_extending` 1 more skipped | `cffi` was not in the list of `suites.txt`: CPython without it skips the same 6. With `cffi`, both files give CPython's counts (108 pass, 2 skipped). The list is corrected | conditions |
 | suite, numpy | `test_cpu_features`: 3 more skipped | the processor of this machine: CPython skips the same 8 here | conditions |
+| suite, pandas | `test_merge`: 36 of `test_merge_left_empty_right_empty` | a false `ChainedAssignmentError`: pandas reads `sys.getrefcount(self)` in `__setitem__`, one too low here. See below: **ordinary programs get this warning** | **fault** |
+| suite, pandas | `test_timestamp`: 3 of `test_pickle[...tzlocal()]` | a subclass of `tzinfo` with `__reduce__ = object.__reduce__` (dateutil's `tzlocal`) cannot be copied nor pickled: `tzinfo-pickle.py` | **fault** |
+| suite, pandas | `test_col.test_contains` | `x in obj`, when `obj.__iter__` raises `TypeError`: CPython replaces the message by its own, `argument of type 'C' is not iterable`; here the first one comes out: `in-not-iterable.py` | **fault**, small |
+| suite, pandas | `test_hashtable` 6, `test_algos.test_different_nans` 1 | two NaNs made apart are the same for `is` | limit, known |
+| suite, pandas | `test_to_datetime`: 4 more skipped | CPython on this machine has the same counts (1101 pass, 23 skipped): `psycopg2`, for one, is not installed | conditions |
 
 numpy, two notes. `test_multiarray` is as CPython (14,248 pass), `test_tracemalloc` among them: its failure of 23 December was `tracemalloc.start() is not supported`,
 from before `tracemalloc` was written. `test_item_selection`, which had one failure (references held by `zip`), passes: in the suite and 3 times alone. So one failure is left,
 and with `cffi` the count is 48,157, where CPython has 48,158 on this processor (48,161 in the reference, less the 3 of `test_cpu_features`). These two
 numbers are sums of the pass without `cffi` and of the two files run again with it, not one pass.
+
+## pandas: a false warning in ordinary programs
+
+`refcount-setitem.py` and `pandas-false-warning.py`, here. In `__setitem__` called by `obj[k] = v`, `sys.getrefcount(self)` is one less than with CPython 3.12
+(3 for an object held by one name, 4 there; 2 for a temporary one, 3 there). pandas 3 takes 3 or less for a temporary object. So these lines, inside a function,
+warn with `ChainedAssignmentError` here and not with CPython: `self.df["b"] = 1`, `a_list[0]["b"] = 1`, `a_dict["k"]["b"] = 1`, `a_global["b"] = 1`, `self.series[0] = 3`.
+The assignment itself is made. With a local variable there is no warning. The programs of `many.txt` and `pip.sh` could not show it: they run with `-W ignore`.
 
 ## A module whose system library is missing
 
