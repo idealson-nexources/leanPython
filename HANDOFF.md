@@ -55,7 +55,7 @@
 | **`numba`** crashes at the second call of a compiled function | a correction is written; it worked on a trial build, it has to be built and checked again on `ed43d48` | [docs/c-api.md](docs/c-api.md#numba-0681), branch `stay` |
 | **Watchers of dicts, functions and code objects** | a draft that was never compiled as a whole | [docs/language.md](docs/language.md), branch `watchers` |
 | **`pyvenv.cfg`** beside a program that embeds the interpreter | not begun | [docs/c-api.md](docs/c-api.md) |
-| **The rest of `pandas`' suite**: 174 of 417 files | part of the final check | [docs/packages.md](docs/packages.md) |
+| **Faults found by the final check of packages** | five, each with a small program | [differences.md](tests/packages/results/differences.md), [docs/packages.md](docs/packages.md) |
 
 **Three branches of work in progress are on GitHub**: `stay`, `watchers` and `wt/vitesse-gen`. What the last one held has landed since, in another form. They have "wip" commits, not checked enough to be merged: each page says what must be built and tested first. `watchers` starts from an older version (`ce19d40`); only its last commit, `1854977`, is the draft of the watchers.
 
