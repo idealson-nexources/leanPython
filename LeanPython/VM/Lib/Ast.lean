@@ -42,6 +42,8 @@ inductive Nd where
   | node (kind : String) (fs : Array Nd) (p : Pos)
   | list (xs : Array Nd)
   | val (v : Value)
+  /-- A constant with frozen sets in it, which only a value of its own can hold: a frozen set, or a tuple. -/
+  | coll (set : Bool) (items : Array Nd)
 instance : Inhabited Nd := ⟨.none⟩
 
 initialize astT : Value ← mkCls "ast" "AST" (dict := true) (weak := true)
@@ -65,6 +67,9 @@ partial def toObj (n : Nd) (depth : Nat := 0) : M Value := match n with
   | .none => return .none
   | .val v => return v
   | .list xs => do mkList (← xs.mapM (toObj · depth))
+  | .coll set xs => do
+    let vs ← xs.mapM (toObj · depth)
+    if set then return .fset (← mkU (← setOf vs)) else return .tuple vs
   | .node k fs p => do
     if depth > 10000 then raise "RecursionError" "maximum recursion depth exceeded during ast construction"
     if let some v := singles[k]? then return v
@@ -81,6 +86,12 @@ partial def toObj (n : Nd) (depth : Nat := 0) : M Value := match n with
 
 def pos (p : Sp) : Pos := ⟨p.l, p.c, p.el, p.ec⟩
 def s (x : String) : Nd := .val (.str x)
+partial def konst (c : Constant) : Nd :=
+  let rec sets : Constant → Bool | .frozenset _ => true | .tuple cs => cs.any sets | _ => false
+  match c with
+  | .frozenset cs => .coll true (cs.map konst).toArray
+  | .tuple cs => if sets c then .coll false (cs.map konst).toArray else .val (Compile.constV c)
+  | c => .val (Compile.constV c)
 def op (n : String) : Nd := .node n #[] {}
 def opt? {α : Type} (f : α → Nd) (o : Option α) : Nd := match o with | some x => f x | none => .none
 def many {α : Type} (f : α → Nd) (l : List α) : Nd := .list (l.map f).toArray
@@ -97,7 +108,7 @@ partial def ex (e : Expr) (ctx : String := "Load") : Nd :=
   let n (k : String) (fs : Array Nd) (p : Sp) : Nd := .node k fs (pos p)
   match e with
   | .name i p => n "Name" #[s i, op ctx] p
-  | .constant c p => n "Constant" #[.val (Compile.constV c), match c with | .string _ true => s "u" | _ => .none] p
+  | .constant c p => n "Constant" #[konst c, match c with | .string _ true => s "u" | _ => .none] p
   | .binOp a o b p => n "BinOp" #[ex a, op (binName o), ex b] p
   | .unaryOp o a p => n "UnaryOp" #[op (unName o), ex a] p
   | .boolOp o es p => n "BoolOp" #[op (if o == .and_ then "And" else "Or"), many ex es] p
@@ -636,11 +647,13 @@ partial def pack : Nd → Value
   | .none => .none
   | .val v => .tuple #[v]
   | .list xs => .tuple #[.tuple (xs.map pack), .none]
+  | .coll set xs => .tuple #[.tuple (xs.map pack), .bool set]
   | .node k fs p => .tuple #[.str k, .tuple (fs.map pack), .int p.l, .int p.c, .int p.el, .int p.ec]
 partial def unpack : Value → M Nd
   | .none => return .none
   | .tuple #[v] => return .val v
   | .tuple #[.tuple xs, .none] => return .list (← xs.mapM unpack)
+  | .tuple #[.tuple xs, .bool set] => do return .val (← toObj (.coll set (← xs.mapM unpack)))
   | .tuple #[.str k, .tuple fs, .int l, .int c, .int el, .int ec] => return .node k (← fs.mapM unpack) ⟨l, c, el, ec⟩
   | _ => valueError "bad marshal data (syntax tree)"
 

@@ -1,0 +1,11 @@
+[True, True, True, True, True, True, True, True]
+[True, True, True, True, True, True, True, True]
+['NoneType'] True
+['NoneType', 'int'] True
+['NoneType', 'bytes'] True
+['NoneType', 'frozenset'] True
+['NoneType', 'frozenset'] True
+['NoneType', 'frozenset'] True
+['NoneType', 'tuple'] True
+['NoneType', 'frozenset'] True
+[True, True, True, True, True, True, True, True]
