@@ -731,6 +731,7 @@ def initSmall : BaseIO Unit := do
       ← f "collect" "generation=" fun a => do
         let g ← optInt a[0]! 2
         if g < 0 || g > 2 then valueError "invalid generation"
+        if ← hosted.get then raise "NotImplementedError" "gc.collect is not supported in a program written in Lean"
         runPending
         let n ← collect g.toNat
         gcSoon

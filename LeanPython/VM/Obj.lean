@@ -1309,6 +1309,9 @@ def gcSwitch (on : Bool) : BaseIO Unit := do
   if on && !(← gcEnabled.get) then gcSoon
   gcEnabled.set on
 initialize collecting : Cell Bool ← mkCell false
+/-- The interpreter is called by a program in Lean (`Interpreter.interpret`) and not alone in the heap: a search goes through all of it, and changes the
+headers of what it meets for a while. Objects of another thread of that program, which are counted meanwhile, would be broken: no collection then. -/
+initialize hosted : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
 
@@ -1545,7 +1548,7 @@ partial def runPending : BaseIO Unit := do
 /-- Free the objects that only refer to each other. Returns how many there were, with those that `gc.garbage` got: the number that CPython would give if it
 is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. -/
 partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
-  if ← collecting.get then return 0
+  if (← collecting.get) || (← hosted.get) then return 0
   collecting.set true
   (← gcTell.get) true gen 0 0
   let exact ← if asked then pure true else if (← showGarbage.get).isSome then pure true else (← gcHeard.get)
