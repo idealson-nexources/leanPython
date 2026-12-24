@@ -209,6 +209,7 @@ b = B()
 def show(*more): print(b.x, getattr(b, "y", "-"), getattr("", "zork", "-"), getattr(1, "real"), *more, flush=True)
 show()
 """
+sys.stdout.flush()
 two = [interps.create() for _ in range(2)]
 for i, t in enumerate(two): interps.run_string(t, code % f"in {i}")
 for _ in range(2):

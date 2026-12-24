@@ -142,6 +142,7 @@ def children():
     out = subprocess.run([sys.executable, "-c", "import resource, threading; print(resource.getrlimit(resource.RLIMIT_AS)); "
                           "t = threading.Thread(target=print, args=('thread',)); t.start(); t.join()"], capture_output=True, text=True)
     print(out.returncode, repr(out.stdout), repr(out.stderr))
+    sys.stdout.flush()
     pid = os.fork()
     if not pid:
         refused("child", lambda: bytearray(4 << 30))
