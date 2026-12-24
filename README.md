@@ -25,7 +25,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
-| Speed | slower than CPython | about 3.2 times the processor time, 2.88 times the instructions, geometric means over 64 programs |
+| Speed | slower than CPython | about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs |
 | Final check of everything | to do | see the [plan](#order-of-the-work) |
 
 How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. **A new measure of everything, on a frozen version, is the last step of the plan.**
@@ -42,7 +42,7 @@ How to read the 98.2 %: it comes from the last run of the whole suite (463 files
 
 **C API**: the functions, macros and memory layout of `Python.h` for CPython 3.12, written in Lean. What Debian ships as `python3-dev` (headers, `python3.12-config`, `pkg-config` files, `libpython3.12` shared and static) can be produced and installed.
 
-**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement.
+**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement. The replacement of `numpy` was compared with NumPy 2.5.5 on 24 December: about 90 of some 200 expressions gave another result, many of them without an error (`a[::-1] = a` did nothing, `np.uint8(300)` gave 44, sums stayed in the small type). It was rewritten after the rules of NumPy 2, and raises `NotImplementedError` for what it does not cover; `tests/replacements.sh` compares 685 lines of results, 4000 random operations among them. The other replacements have not been compared in this way yet.
 
 ## Getting started
 
@@ -228,6 +228,7 @@ Each of these runs on a work branch and comes here once all checks pass.
 ### Known faults, to be corrected before the freeze
 
 - **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
+- **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions).
 
 ### Planned
 
@@ -283,7 +284,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 ## Performance
 
-LeanPython is slower than CPython 3.12. Over 64 programs it takes **about 3.2 times** the processor time (geometric mean; 3.1 to 3.4 in three series), and **2.88 times** the instructions. Time is what one feels; instructions hardly depend on the load of the machine, and serve to follow the progress: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, all on 23 December.
+LeanPython is slower than CPython 3.12. Over 64 programs it takes **about 3.2 times** the processor time (geometric mean; 3.1 to 3.4 in three series), and **2.85 times** the instructions. Time is what one feels; instructions hardly depend on the load of the machine, and serve to follow the progress: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, all on 23 December, and 2.85 on `f033321`. For the last figure each program starts just after a full garbage collection, which is not counted, in both interpreters: the collections counted are those that its own allocations cause. The figures before it depended a little on where a collection fell.
 
 The machine was busy with other work for everything here that is a time or a duration: read them as orders of magnitude, until the final measure on a machine that does nothing else. The CPython of these comparisons is 3.12.13, built with every optimization (PGO and LTO); the library files that the 64 programs use are those of 3.12.16, but for `csv` and `os`. Against CPython, the mean for each kind of program, then the least and the greatest:
 
@@ -315,7 +316,7 @@ The machine was busy with other work for everything here that is a time or a dur
 
 - **Start**: 1.3 times CPython's instructions for an empty program.
 - **Installation**, in processor time (medians of three runs, on a machine busy with other work, so within 10 to 20 %): `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, takes 20 s against 6; the same again, with the wheel that `pip` kept, 2.6 s against 0.7; `python -m venv` 4.1 s against 3.0.
-- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there. `xmss/test_interface.py` took 1.4 s with CPython and 90 s here on 22 December, on the former core. The new core (`f325447`, the same day) no longer took the short way to the elements of our replacement of numpy, without a word: 632 s of processor time. That is corrected, and a test counts the ways taken: 255 s of processor time now, on a loaded machine. Why it is not 90 s again is being looked into; five other files of these tests that use `numpy` or signatures are also 2 to 3.5 times above their time of 22 December.
+- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there. `xmss/test_interface.py` took 1.4 s with CPython and 90 s here on 22 December, on the former core. The new core (`f325447`, the same day) no longer took the short way to the elements of our replacement of numpy, without a word: 632 s of processor time. That is corrected, a test counts the ways taken, and sums, slices and operations on whole arrays now run in Lean too: 212 s of processor time, on a loaded machine. leanSpec also runs with the real packages of PyPI: with `pydantic`, `pydantic-core`, `numpy` and `pytest` as installed, the 722 tests of its types pass, and this file takes 377 s of processor time. The real `numba` is what makes it fast, and does not work yet ([known faults](#known-faults-to-be-corrected-before-the-freeze)): with its two causes worked around by hand, all tests of this file pass in 59 s, where CPython takes 21 with the same packages. Until that is corrected, our replacements are the faster way; after it, the real packages will be.
 
 An earlier version of this page claimed a 6x advantage over CPython. That compared very short scripts, where CPython's time was mostly the import of `pydantic`.
 
@@ -335,6 +336,7 @@ An earlier version of this page claimed a 6x advantage over CPython. That compar
 lake test                    # Lean unit tests (#eval/#guard assertions)
 ./test_conformance.sh        # programs whose output must equal the one recorded from CPython 3.12
 ./test_cpython.sh test_dict  # CPython's own tests, all of them without a name
+tests/replacements.sh        # our replacement of numpy, compared with what NumPy gave
 tests/capi/run.sh python3.12 # extension modules in C, compared with the CPython given
 tests/packages/pip.sh        # a new environment, ten packages from PyPI and a program for each
 tests/packages.sh            # pip, build tools, packages compiled from source; needs PyPI

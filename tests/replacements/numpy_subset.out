@@ -1,0 +1,693 @@
+A([300], u8) => OverflowError
+A([i64(300)], u8) => uint8(1,)[44]
+A([1.7, -1.7], i64) => int64(2,)[1, -1]
+A([u8(1)]) => uint8(1,)[1]
+A([u8(1), 2]) => int64(2,)[1, 2]
+A([u8(1), i8(2)]) => int16(2,)[1, 2]
+A([u8(1), i64(2)]) => int64(2,)[1, 2]
+A([2**63]) => uint64(1,)[9223372036854775808]
+A([2**63, -1]) => float64(2,)[9.223372036854776e+18, -1.0]
+A([2**64]) => object(1,)[18446744073709551616]
+A([True, 2]) => int64(2,)[1, 2]
+A([1, 2.5]) => float64(2,)[1.0, 2.5]
+A([]) => float64(0,)[]
+A([[], []]) => float64(2, 0)[[], []]
+A([[]], i64) => int64(1, 0)[[]]
+A([U(1), 2]) => int64(2,)[1, 2]
+A((1, 2)) => int64(2,)[1, 2]
+A(range(3)) => int64(3,)[0, 1, 2]
+A([[1, 2], [3, 4]], u8) => uint8(2, 2)[[1, 2], [3, 4]]
+A([[1, 2], [3]]) => ValueError
+A([[1, 2], 3]) => ValueError
+A([1, [2]]) => ValueError
+A([A([1, 2]), A([3, 4])]) => int64(2, 2)[[1, 2], [3, 4]]
+A([A([1, 2], u8), [3, 4]]) => int64(2, 2)[[1, 2], [3, 4]]
+A(A([300, 2]), u8) => uint8(2,)[44, 2]
+A(5) => int64()5
+A("abc") => str96()abc
+A([None]) => object(1,)[None]
+A([True, False]) => bool(2,)[True, False]
+u8(300) => OverflowError
+u8(-1) => OverflowError
+u8(i64(300)) => uint8:44
+u8(True) => uint8:1
+u8(U(3)) => uint8:3
+i64(2**63) => OverflowError
+i64(-2**63) => int64:-9223372036854775808
+u64(2**64) => OverflowError
+i64(5.7) => int64:5
+i64("5") => int64:5
+i64(True) => int64:1
+i64() => int64:0
+u64(2**63) + 1 => uint64:9223372036854775809
+u64(5) + i64(3) => float64:8.0
+u8(200) + 100 => uint8:44
+u8(200) + 300 => OverflowError
+u8(200) + u8(100) => uint8:44
+i64(5) + i32(3) => int64:8
+i32(5) + u32(3) => int64:8
+i64(5) + True => int64:6
+i64(5) + 0.5 => float64:5.5
+i64(1) + U(2) => int64:3
+i64(1) + V(2) => int64:3
+u8(1) + U(300) => int64:301
+i64(2**63 - 1) + 1 => int64:-9223372036854775808
+i64(-2**63) - 1 => int64:9223372036854775807
+i64(2**62) * 2 => int64:-9223372036854775808
+i64(2**62) * 4 => int64:0
+i64(3037000500) * i64(3037000500) => int64:-9223372036709301616
+u64(2**63) * 2 => uint64:0
+u64(3) - 5 => uint64:18446744073709551614
+u8(3) - 5 => uint8:254
+5 - u8(7) => uint8:254
+i64(7) / i64(2) => float64:3.5
+i64(7) / 2 => float64:3.5
+i64(7) / 0 => float64:inf
+i64(-7) / 0 => float64:-inf
+i64(0) / 0 => float64:nan
+i64(2**53 + 1) / 1 => float64:9007199254740992.0
+i64(7) ** 2 => int64:49
+i64(7) ** -1 => ValueError
+i64(2) ** 64 => int64:0
+i64(3) ** 41 => int64:-420491770248316829
+u8(3) ** 5 => uint8:243
+2 ** i64(5) => int64:32
+i64(3) ** 0.5 => float64:1.7320508075688772
+u64(3) ** i64(2) => float64:9.0
+-u8(1) => uint8:255
+-i64(-2**63) => int64:-9223372036854775808
+abs(i8(-128)) => int8:-128
+~u8(1) => uint8:254
+~i64(1) => int64:-2
++i8(-1) => int8:-1
+divmod(i64(-7), 2) => tuple(int64:-4, int64:1)
+divmod(7, i64(2)) => tuple(int64:3, int64:1)
+i64(5) // 0 => int64:0
+i64(5) % 0 => int64:0
+i64(-7) // 2 => int64:-4
+i64(-7) % 2 => int64:1
+i64(7) // -2 => int64:-4
+i64(7) % -2 => int64:-1
+i64(-2**63) // -1 => int64:-9223372036854775808
+i64(-2**63) % -1 => int64:0
+i8(-128) // i8(-1) => int8:-128
+u64(2**64 - 1) // 3 => uint64:6148914691236517205
+u64(2**64 - 1) % 10 => uint64:5
+i64(1) << 63 => int64:-9223372036854775808
+i64(1) << 64 => int64:0
+i64(1) << -1 => int64:0
+i64(-1) >> 64 => int64:-1
+i64(-1) >> -1 => int64:-1
+i64(-8) >> 1 => int64:-4
+u8(255) << 1 => uint8:254
+u8(255) >> 1 => uint8:127
+u8(255) >> 8 => uint8:0
+u8(3) << i64(9) => int64:1536
+i64(6) & 3 => int64:2
+i64(6) | u8(9) => int64:15
+i64(-6) ^ 3 => int64:-7
+i64(3) & 1.0 => TypeError
+i64(1) + None => TypeError
+i64(1) == 1.0 => bool:True
+i64(2**53 + 1) == 9007199254740992.0 => bool:True
+i64(3) < u64(5) => bool:True
+i64(-1) < u64(5) => bool:True
+i64(3) >= 3 => bool:True
+i64(3) != 3 => bool:False
+i64(3) == None => bool:False
+i64(3) > float("nan") => bool:False
+hash(i64(3)) == hash(3) => bool:True
+round(i64(35), -1) => int64:40
+int(u64(2**64 - 1)) => int:18446744073709551615
+[10, 20, 30][i64(1)] => int:20
+np.float64(7) // 2 => float64:3.0
+np.float64(1.5) + 1 => float64:2.5
+np.float64(1) / 0 => float64:inf
+np.float64(-7.5) % 2 => float64:0.5
+-np.float64(1.5) => float64:-1.5
+abs(np.float64(-1.5)) => float64:1.5
+2 - np.float64(1.5) => float64:0.5
+A([1, 2], u8) + 300 => OverflowError
+A([1, 2], u8) - 3 => uint8(2,)[254, 255]
+A([1, 2], u8) + -1 => OverflowError
+A([1, 2], u8) + i64(300) => int64(2,)[301, 302]
+A([1, 2], u8) + A([1, 2], i8) => int16(2,)[2, 4]
+A([1, 2], u32) + A([1, 2], i32) => int64(2,)[2, 4]
+A([1, 2], u64) + A([1, 2], i64) => float64(2,)[2.0, 4.0]
+A([1, 2], u8) + A([1, 2], u16) => uint16(2,)[2, 4]
+A([1, 2]) + V(3) => int64(2,)[4, 5]
+A([1, 2], u8) + U(3) => int64(2,)[4, 5]
+A([1, 2]) + [3, 4] => int64(2,)[4, 6]
+[3, 4] + A([1, 2]) => int64(2,)[4, 6]
+A([1, 2]) + [1, 2, 3] => ValueError
+A([1, 2]) + None => TypeError
+A([1, 2]) + "a" => TypeError
+A([1, 2]) + True => int64(2,)[2, 3]
+A([1, 2]) + 0.5 => float64(2,)[1.5, 2.5]
+A([1, 2]) * u64(3) => float64(2,)[3.0, 6.0]
+u8(3) * A([100, 2], u8) => uint8(2,)[44, 6]
+i64(300) * A([100, 2], u8) => int64(2,)[30000, 600]
+5 - A([1, 2], u8) => uint8(2,)[4, 3]
+A([True, False]) + 1 => int64(2,)[2, 1]
+A([True, False]) + A([True, True]) => bool(2,)[True, True]
+A([True, False]) * A([True, True]) => bool(2,)[True, False]
+A([True, False]) - A([True, True]) => TypeError
+A([True, False]) // A([True, True]) => int8(2,)[1, 0]
+A([True, False]) & True => bool(2,)[True, False]
+A([True, False]) ^ A([True, True]) => bool(2,)[False, True]
+A([True, False]) + A([1, 2], u8) => uint8(2,)[2, 2]
+~A([True, False]) => bool(2,)[False, True]
+-A([True]) => TypeError
+A([1, 2]) / 2 => float64(2,)[0.5, 1.0]
+A([1, -2, 0]) / 0 => float64(3,)[inf, -inf, nan]
+A([1, 2]) // 0 => int64(2,)[0, 0]
+A([1, 2]) % 0 => int64(2,)[0, 0]
+A([-2**63]) // -1 => int64(1,)[-9223372036854775808]
+A([-128], i8) // -1 => int8(1,)[-128]
+A([1, -1]) << 64 => int64(2,)[0, 0]
+A([1, -1]) >> 64 => int64(2,)[0, -1]
+A([1, -1]) << -1 => int64(2,)[0, 0]
+A([1, 2], u8) << 9 => uint8(2,)[0, 0]
+A([2, 3]) ** 70 => int64(2,)[0, 2293070008301402073]
+A([2, 3]) ** -1 => ValueError
+A([2, 3]) ** A([1, -1]) => ValueError
+A([2, 3]) ** 2.0 => float64(2,)[4.0, 9.0]
+A([3, 4]) & 1.5 => TypeError
+divmod(A([7, -8]), 3) => tuple(int64(2,)[2, -3], int64(2,)[1, 1])
+-A([1, -128], i8) => int8(2,)[-1, -128]
+-A([1], u8) => uint8(1,)[255]
+abs(A([1, -128], i8)) => int8(2,)[1, -128]
+~A([1, 2], u8) => uint8(2,)[254, 253]
+A([200, 100], u8).sum() => uint64:300
+A([[200, 100]], u8).sum(axis=0) => uint64(2,)[200, 100]
+A([2**31 - 1] * 3, i32).sum() => int64:6442450941
+A([2**63 - 1] * 3).sum() => int64:9223372036854775805
+A([2**64 - 1] * 3, u64).sum() => uint64:18446744073709551613
+A([-5, -6], i8).sum() => int64:-11
+A([True, True]).sum() => int64:2
+A([[True, True]]).sum(1) => int64(1,)[2]
+A([], u8).sum() => uint64:0
+A([]).sum() => float64:0.0
+A([1.5, 2.5]).sum() => float64:4.0
+A([0.1] * 200).sum() => float64:20.0
+A([1, 2]).sum(0) => int64:3
+A([[1, 2], [3, 4]]).sum(-1) => int64(2,)[3, 7]
+A([[1, 2], [3, 4]]).sum(2) => IndexError
+R(2, 3, 2).sum(1) => int64(2, 2)[[6, 9], [24, 27]]
+R(2, 3, 2).T.sum(0) => int64(3, 2)[[1, 13], [5, 17], [9, 21]]
+np.zeros((2, 0), i64).sum(0) => int64(0,)[]
+np.zeros((2, 0), i64).sum(1) => int64(2,)[0, 0]
+np.sum([1, 2, 3]) => int64:6
+np.sum([[1, 2], [3, 4]], axis=0) => int64(2,)[4, 6]
+A([3, 4]).max() => int64:4
+A([3, 4], u8).min(0) => uint8:3
+A([[1, 2], [3, 4]]).max(0) => int64(2,)[3, 4]
+A([]).max() => ValueError
+A([1.0, float("nan")]).max() => float64:nan
+A([1, 2]).mean() => float64:1.5
+A([[1, 2], [3, 4]]).all() => bool:True
+A([0, 0]).any() => bool:False
+A([1, 2]) == None => bool(2,)[False, False]
+A([1, 2]) == "a" => bool(2,)[False, False]
+A([1, 2]) == A([1, 2, 3]) => ValueError
+A([1, 2]) == [1, 3] => bool(2,)[True, False]
+A([1, 2]) < 3.5 => bool(2,)[True, True]
+A([2**53 + 1]) == 9007199254740992.0 => bool(1,)[True]
+A([1, 2], u8) == 300 => bool(2,)[False, False]
+A([1, 2], u8) < 300 => bool(2,)[True, True]
+A([1, 2], u64) == A([1, -1]) => bool(2,)[True, False]
+A([1, 2]) < A([[1], [2]]) => bool(2, 2)[[False, False], [True, False]]
+A([1, 2]) >= A([2, 1]) => bool(2,)[False, True]
+A([[1, 2], [3, 4]])[1, 1, 0] => IndexError
+A([[1, 2], [3, 4]])[[0, 1], [0, 1]] => int64(2,)[1, 4]
+A([[1, 2], [3, 4]])[[-1]] => int64(1, 2)[[3, 4]]
+A([[1, 2], [3, 4]])[0, [1, 0]] => int64(2,)[2, 1]
+R(2, 2, 2)[0, :, [1, 0]] => int64(2, 2)[[1, 3], [0, 2]]
+R(2, 2, 2)[[0, 1], :, 0] => int64(2, 2)[[0, 2], [4, 6]]
+R(2, 3, 4)[:, [0, 2], 1] => int64(2, 2)[[1, 9], [13, 21]]
+R(2, 3, 4)[:, [0, 2], 1:3] => int64(2, 2, 2)[[[1, 2], [9, 10]], [[13, 14], [21, 22]]]
+R(2, 3, 4)[[0, 1], [0, 2]] => int64(2, 4)[[0, 1, 2, 3], [20, 21, 22, 23]]
+R(2, 3, 4)[[[0], [1]], [0, 2]] => int64(2, 2, 4)[[[0, 1, 2, 3], [8, 9, 10, 11]], [[12, 13, 14, 15], [20, 21, 22, 23]]]
+R(2, 3, 4)[..., [0, 3]] => int64(2, 3, 2)[[[0, 3], [4, 7], [8, 11]], [[12, 15], [16, 19], [20, 23]]]
+R(2, 3, 4)[1, ..., None] => int64(3, 4, 1)[[[12], [13], [14], [15]], [[16], [17], [18], [19]], [[20], [21], [22], [23]]]
+R(2, 3, 4)[[0, 1], None, 1] => int64(2, 1, 4)[[[4, 5, 6, 7]], [[16, 17, 18, 19]]]
+R(2, 3, 4)[[0, 1], [0, 1, 2]] => IndexError
+A([1, 2, 3])[True] => int64(1, 3)[[1, 2, 3]]
+A([1, 2, 3])[[True, False]] => IndexError
+A([1, 2, 3])[[True, False, True]] => int64(2,)[1, 3]
+A([1, 2, 3])[None] => int64(1, 3)[[1, 2, 3]]
+A([1, 2, 3])[1.0] => IndexError
+A([1, 2, 3])[[1.0]] => IndexError
+A([1, 2, 3])[[5]] => IndexError
+A([1, 2, 3])[[]] => int64(0,)[]
+A([1, 2, 3])[3] => IndexError
+A([1, 2, 3])[-4] => IndexError
+A([1, 2, 3])["a"] => IndexError
+A([1, 2, 3])[..., 0] => int64()1
+A([1, 2, 3])[()] => int64(3,)[1, 2, 3]
+A(5)[()] => int64:5
+A(5)[...] => int64()5
+A(5)[0] => IndexError
+A([1, 2])[i64(1)] => int64:2
+A([1, 2])[A(1)] => int64:2
+A([1, 2, 3])[A([[0, 1], [1, 2]])] => int64(2, 2)[[1, 2], [2, 3]]
+A([1, 2, 3])[A([1, 2]) > 1] => IndexError
+R(2, 3)[1] => int64(3,)[3, 4, 5]
+R(2, 3)[:, ::-1] => int64(2, 3)[[2, 1, 0], [5, 4, 3]]
+R(2, 3)[1, [True, False, True]] => int64(2,)[3, 5]
+R(2, 3)[A([True, False])] => int64(1, 3)[[0, 1, 2]]
+R(2, 3)[A([[True, False, True], [False, False, True]])] => int64(3,)[0, 2, 5]
+R(2, 3)[[0, 1], 1:] => int64(2, 2)[[1, 2], [4, 5]]
+R(2, 3)[..., 1:] => int64(2, 2)[[1, 2], [4, 5]]
+R(2, 3)[..., ...] => IndexError
+R(2, 3)[5:, 1] => int64(0,)[]
+R(6)[4:0:-2] => int64(2,)[4, 2]
+R(6)[::0] => ValueError
+R(6)[10:] => int64(0,)[]
+R(6)[-100:100:4] => int64(2,)[0, 4]
+R(6)[i64(1):u8(4)] => int64(3,)[1, 2, 3]
+R(6)[2:1] => int64(0,)[]
+list(R(2, 2)) => list(int64(2,)[0, 1], int64(2,)[2, 3])
+list(R(2).flat) => list(int64:0, int64:1)
+list(A([5], u8)) => list(uint8:5)
+list(A(5)) => TypeError
+len(A(5)) => TypeError
+3 in R(2, 2) => bool:True
+9 in R(2, 2) => bool:False
+A([1, 2, 3]) @ A([1, 2]) => ValueError
+A([[1, 2]]) @ A([[1, 2]]) => ValueError
+A([[1, 2]]) @ A([[1], [2]]) => int64(1, 1)[[5]]
+A([2**31 - 1] * 3, i32) @ A([3, 3, 3], i32) => int32:2147483639
+A([1, 2], u8) @ A([1, 2]) => int64:5
+A([2**62, 2**62]) @ A([2, 3]) => int64:4611686018427387904
+A([[1, 2], [3, 4]]) @ [1, 1] => int64(2,)[3, 7]
+[1, 1] @ A([[1, 2], [3, 4]]) => int64(2,)[4, 6]
+A([[1, 2], [3, 4]]) @ 2 => ValueError
+R(2, 3) @ R(3, 2) => int64(2, 2)[[10, 13], [28, 40]]
+R(2, 3) @ R(2, 3).T => int64(2, 2)[[5, 14], [14, 50]]
+A([True, False]) @ A([True, True]) => bool:True
+A([1.5]) @ A([2]) => float64:3.0
+R(2, 2, 2) @ A([1, 1]) => int64(2, 2)[[1, 5], [9, 13]]
+np.dot(2, A([1, 2])) => int64(2,)[2, 4]
+np.dot([1, 2], [3, 4]) => int64:11
+np.matmul([[1, 2], [3, 4]], [[1, 1], [1, 1]]) => int64(2, 2)[[3, 3], [7, 7]]
+R(6).reshape(-2, -3) => ValueError
+R(6).reshape(4, -1) => ValueError
+R(6).reshape(-2) => int64(6,)[0, 1, 2, 3, 4, 5]
+R(6).reshape(-1, -1) => ValueError
+R(6).reshape(4) => ValueError
+R(6).reshape([2, 3]) => int64(2, 3)[[0, 1, 2], [3, 4, 5]]
+R(6).reshape((2, -1)) => int64(2, 3)[[0, 1, 2], [3, 4, 5]]
+R(6).reshape(i64(2), 3).shape => tuple(int:2, int:3)
+R(6).reshape(2.0, 3) => TypeError
+R(6).reshape(True, 6) => TypeError
+R(6).reshape() => TypeError
+R(6).reshape(()) => ValueError
+R(6).reshape(1, 6, 1) => int64(1, 6, 1)[[[0], [1], [2], [3], [4], [5]]]
+A([5]).reshape(()) => int64()5
+R(0).reshape(0, -1) => ValueError
+R(0).reshape(-1, 3) => int64(0, 3)[]
+R(0).reshape(3, 0) => int64(3, 0)[[], [], []]
+np.zeros((2, 0), i64) + np.zeros((2, 1), i64) => int64(2, 0)[[], []]
+np.zeros((2, 0), i64)[1] => int64(0,)[]
+np.zeros((0,), i64) + 1 => int64(0,)[]
+np.zeros((0,), i64) + np.zeros((0,), i64) => int64(0,)[]
+np.zeros((2, 0), i64).tolist() => list(list(), list())
+R(3, 4) + R(4) => int64(3, 4)[[0, 2, 4, 6], [4, 6, 8, 10], [8, 10, 12, 14]]
+R(3, 4) + R(3) => ValueError
+R(3, 4) + R(3, 1) => int64(3, 4)[[0, 1, 2, 3], [5, 6, 7, 8], [10, 11, 12, 13]]
+R(3, 1) - R(4) => int64(3, 4)[[0, -1, -2, -3], [1, 0, -1, -2], [2, 1, 0, -1]]
+R(3, 1) * R(1, 4) => int64(3, 4)[[0, 0, 0, 0], [0, 1, 2, 3], [0, 2, 4, 6]]
+R(4) - R(3, 4) => int64(3, 4)[[0, 0, 0, 0], [-4, -4, -4, -4], [-8, -8, -8, -8]]
+R(2, 3, 4) % A([[2], [3], [5]]) => int64(2, 3, 4)[[[0, 1, 0, 1], [1, 2, 0, 1], [3, 4, 0, 1]], [[0, 1, 0, 1], [1, 2, 0, 1], [0, 1, 2, 3]]]
+A(5) + 1 => int64:6
+A(5) + A([1, 2]) => int64(2,)[6, 7]
+A([[1]]) + A([1, 2]) => int64(1, 2)[[2, 3]]
+np.concatenate([A([1], u8), A([1])]) => int64(2,)[1, 1]
+np.concatenate([A([1], u8), A([1], i8)]) => int16(2,)[1, 1]
+np.concatenate([A([[1, 2]]), A([[1]])]) => ValueError
+np.concatenate([A([1]), A([2])], axis=1) => IndexError
+np.concatenate([A([[1], [2]]), A([[3], [4]])], axis=1) => int64(2, 2)[[1, 3], [2, 4]]
+np.concatenate([A([[1], [2]]), A([[3], [4]])], axis=-1) => int64(2, 2)[[1, 3], [2, 4]]
+np.concatenate([A([[1], [2]]), A([[3], [4]])], axis=None) => int64(4,)[1, 2, 3, 4]
+np.concatenate([[1, 2], [3]]) => int64(3,)[1, 2, 3]
+np.concatenate([]) => ValueError
+np.concatenate([A(1), A(2)]) => ValueError
+np.concatenate([R(2, 2), R(2)]) => ValueError
+np.concatenate([R(2, 2, 2), R(2, 1, 2)], axis=1) => int64(2, 3, 2)[[[0, 1], [2, 3], [0, 1]], [[4, 5], [6, 7], [2, 3]]]
+np.frombuffer(b"\1\0\2", u8) => uint8(3,)[1, 0, 2]
+np.frombuffer(b"\1\0\2", u16) => ValueError
+np.frombuffer(b"\1\0\2\377", u16) => uint16(2,)[1, 65282]
+np.frombuffer(b"\1\0\2\377", i16) => int16(2,)[1, -254]
+A([0.5, -1.7, 0]).astype(bool) => bool(3,)[True, True, False]
+A([0.5, -1.7]).astype(i8) => int8(2,)[0, -1]
+A([300, -1]).astype(u8) => uint8(2,)[44, 255]
+A([300, -1]).astype(float) => float64(2,)[300.0, -1.0]
+A([1, 2]).astype("int8") => int8(2,)[1, 2]
+A([1, 2]).astype("u4") => uint32(2,)[1, 2]
+A([True]).astype(i8) => int8(1,)[1]
+np.full(2, 300, u8) => OverflowError
+np.full(2, 1.5) => float64(2,)[1.5, 1.5]
+np.full(2, 7) => int64(2,)[7, 7]
+np.full((2, 2), u8(7)) => uint8(2, 2)[[7, 7], [7, 7]]
+np.full(2, True) => bool(2,)[True, True]
+np.zeros(2) => float64(2,)[0.0, 0.0]
+np.zeros(3, u8) => uint8(3,)[0, 0, 0]
+np.zeros((2, 2), int) => int64(2, 2)[[0, 0], [0, 0]]
+np.zeros(-1) => ValueError
+np.ones((1, 2), bool) => bool(1, 2)[[True, True]]
+np.eye(2, dtype=i64) => int64(2, 2)[[1, 0], [0, 1]]
+np.arange(3, dtype=u8) => uint8(3,)[0, 1, 2]
+np.arange(300, dtype=u8) => uint8(300,)[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]
+np.arange(1, 10, 3) => int64(3,)[1, 4, 7]
+np.arange(5, 0, -2) => int64(3,)[5, 3, 1]
+np.arange(3.5) => float64(4,)[0.0, 1.0, 2.0, 3.0]
+np.ones_like(A([1, 2], u8)) => uint8(2,)[1, 1]
+np.zeros_like([1, 2]) => int64(2,)[0, 0]
+np.empty_like(A([1, 2], u8)).shape => tuple(int:2)
+np.array_equal([1, 2], [1, 2]) => bool:True
+np.array_equal([1, 2], [1, 2, 3]) => bool:False
+np.array_equal([1, 2], [1, 3]) => bool:False
+A([1, 2], i16).tobytes() => bytes:b'\x01\x00\x02\x00'
+A([-1, 2], i16).tobytes() => bytes:b'\xff\xff\x02\x00'
+A([[1, 2], [3, 4]], u8).T.tobytes() => bytes:b'\x01\x03\x02\x04'
+A([1.5]).tobytes() => bytes:b'\x00\x00\x00\x00\x00\x00\xf8?'
+A([True, False]).tobytes() => bytes:b'\x01\x00'
+A([3]).item() => int:3
+A([3, 4]).item() => ValueError
+A([3, 4]).item(1) => int:4
+A([3, 4]).item(-1) => int:4
+A([[3, 4]]).item(0, 1) => int:4
+A([[3, 4]]).item(1) => int:4
+int(A(5)) => int:5
+int(A([5])) => TypeError
+float(A(5)) => float:5.0
+bool(A([])) => ValueError
+bool(A([1, 2])) => ValueError
+bool(A([0])) => bool:False
+A([1, 2]).nbytes => int:16
+A([1, 2], u8).size => int:2
+R(2, 3, 4).T => int64(4, 3, 2)[[[0, 12], [4, 16], [8, 20]], [[1, 13], [5, 17], [9, 21]], [[2, 14], [6, 18], [10, 22]], [[3, 15], [7, 19], [11, 23]]]
+R(2, 3).T.T => int64(2, 3)[[0, 1, 2], [3, 4, 5]]
+R(3).T => int64(3,)[0, 1, 2]
+repr(A([1, 20])) => str:array([ 1, 20])
+repr(A([1, 2], u8)) => str:array([1, 2], dtype=uint8)
+repr(A([[1, 2], [3, 4]], u8)) => str:array([[1, 2],
+       [3, 4]], dtype=uint8)
+repr(R(2, 2, 2)) => str:array([[[0, 1],
+        [2, 3]],
+
+       [[4, 5],
+        [6, 7]]])
+repr(R(40)) => str:array([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16,
+       17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+       34, 35, 36, 37, 38, 39])
+repr(R(3, 30)) => str:array([[ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15,
+        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
+       [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
+        46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59],
+       [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75,
+        76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89]])
+repr(np.arange(30, dtype=u8)) => str:array([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16,
+       17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], dtype=uint8)
+repr(np.arange(24, dtype=u8)) => str:array([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16,
+       17, 18, 19, 20, 21, 22, 23], dtype=uint8)
+repr(np.arange(25, dtype=np.uint16)) => str:array([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16,
+       17, 18, 19, 20, 21, 22, 23, 24], dtype=uint16)
+str(R(40)) => str:[ 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+ 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39]
+str(R(3, 30)) => str:[[ 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+  24 25 26 27 28 29]
+ [30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53
+  54 55 56 57 58 59]
+ [60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83
+  84 85 86 87 88 89]]
+str(A([1, 20])) => str:[ 1 20]
+str(A([[1, 2], [3, 40]])) => str:[[ 1  2]
+ [ 3 40]]
+repr(A([True, False])) => str:array([ True, False])
+repr(A([1.0, 2.0])) => str:array([1., 2.])
+repr(A([1.5, 20.25])) => str:array([ 1.5 , 20.25])
+str(A([1.0, 20.5])) => str:[ 1.  20.5]
+repr(A([])) => str:array([], dtype=float64)
+repr(np.zeros((2, 0), i64)) => str:array([], shape=(2, 0), dtype=int64)
+repr(A(5)) => str:array(5)
+repr(A([-1, 10])) => str:array([-1, 10])
+repr(u8(3)) => str:np.uint8(3)
+str(u8(3)) => str:3
+repr(np.float64(1.5)) => str:np.float64(1.5)
+a = R(6); b = a[1:3]; b[0] = 9 => done a = int64(6,)[0, 9, 2, 3, 4, 5] b = int64(2,)[9, 2]
+a = R(6); b = a[4:0:-2]; b[1] = 9 => done a = int64(6,)[0, 1, 9, 3, 4, 5] b = int64(2,)[4, 9]
+a = R(6); b = a[1:5][1:3]; b[:] = 7 => done a = int64(6,)[0, 1, 7, 7, 4, 5] b = int64(2,)[7, 7]
+a = R(6); b = a[[0, 1]]; b[0] = 9 => done a = int64(6,)[0, 1, 2, 3, 4, 5] b = int64(2,)[9, 1]
+a = R(6); b = a[a > 2]; b[0] = 9 => done a = int64(6,)[0, 1, 2, 3, 4, 5] b = int64(3,)[9, 4, 5]
+a = R(2, 3); b = a[1]; b[0] = 9 => done a = int64(2, 3)[[0, 1, 2], [9, 4, 5]] b = int64(3,)[9, 4, 5]
+a = R(2, 3); b = a[:, 1]; b[0] = 9 => done a = int64(2, 3)[[0, 9, 2], [3, 4, 5]] b = int64(2,)[9, 4]
+a = R(2, 3); b = a[0, [1, 2]]; b[0] = 9 => done a = int64(2, 3)[[0, 1, 2], [3, 4, 5]] b = int64(2,)[9, 2]
+a = R(2, 3); b = a.T; b[0, 1] = 9 => done a = int64(2, 3)[[0, 1, 2], [9, 4, 5]] b = int64(3, 2)[[0, 9], [1, 4], [2, 5]]
+a = R(8); b = a[::2].reshape(2, 2); b[0, 0] = 9 => done a = int64(8,)[9, 1, 2, 3, 4, 5, 6, 7] b = int64(2, 2)[[9, 2], [4, 6]]
+a = R(8); b = a[::2].ravel(); b[0] = 9 => done a = int64(8,)[0, 1, 2, 3, 4, 5, 6, 7] b = int64(4,)[9, 2, 4, 6]
+a = R(8); b = a[2:6].ravel(); b[0] = 9 => done a = int64(8,)[0, 1, 9, 3, 4, 5, 6, 7] b = int64(4,)[9, 3, 4, 5]
+a = R(8); b = a.ravel(); b[0] = 9 => done a = int64(8,)[9, 1, 2, 3, 4, 5, 6, 7] b = int64(8,)[9, 1, 2, 3, 4, 5, 6, 7]
+a = R(3, 4); b = a[:, :2].reshape(-1); b[0] = 9 => done a = int64(3, 4)[[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(6,)[9, 1, 4, 5, 8, 9]
+a = R(3, 4); b = a[:, :2].reshape(3, 2, 1); b[0, 0, 0] = 9 => done a = int64(3, 4)[[9, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(3, 2, 1)[[[9], [1]], [[4], [5]], [[8], [9]]]
+a = R(3, 4); b = a.T.reshape(-1); b[0] = 9 => done a = int64(3, 4)[[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(12,)[9, 4, 8, 1, 5, 9, 2, 6, 10, 3, 7, 11]
+a = R(3, 4); b = a.T.reshape(4, 3); b[0, 0] = 9 => done a = int64(3, 4)[[9, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(4, 3)[[9, 4, 8], [1, 5, 9], [2, 6, 10], [3, 7, 11]]
+a = R(3, 4); b = a[::2].reshape(2, 2, 2); b[0, 0, 0] = 9 => done a = int64(3, 4)[[9, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(2, 2, 2)[[[9, 1], [2, 3]], [[8, 9], [10, 11]]]
+a = R(3, 4); b = a[::2].reshape(4, 2); b[0, 0] = 9 => done a = int64(3, 4)[[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(4, 2)[[9, 1], [2, 3], [8, 9], [10, 11]]
+a = R(3, 4); b = a[::2].reshape(8); b[0] = 9 => done a = int64(3, 4)[[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(8,)[9, 1, 2, 3, 8, 9, 10, 11]
+a = R(3, 4); b = a[1:].reshape(-1); b[0] = 9 => done a = int64(3, 4)[[0, 1, 2, 3], [9, 5, 6, 7], [8, 9, 10, 11]] b = int64(8,)[9, 5, 6, 7, 8, 9, 10, 11]
+a = R(3, 4); b = a[:, 1:2].reshape(-1); b[0] = 9 => done a = int64(3, 4)[[0, 9, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(3,)[9, 5, 9]
+a = R(3, 4); b = a[:, ::2].reshape(3, 1, 2); b[0, 0, 0] = 9 => done a = int64(3, 4)[[9, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(3, 1, 2)[[[9, 2]], [[4, 6]], [[8, 10]]]
+a = R(3, 4); b = a[:, ::2].reshape(6, 1); b[0, 0] = 9 => done a = int64(3, 4)[[9, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]] b = int64(6, 1)[[9], [2], [4], [6], [8], [10]]
+a = R(4); b = np.asarray(a); b[0] = 9 => done a = int64(4,)[9, 1, 2, 3] b = int64(4,)[9, 1, 2, 3]
+a = R(4); b = np.asarray(a, i32); b[0] = 9 => done a = int64(4,)[0, 1, 2, 3] b = int32(4,)[9, 1, 2, 3]
+a = R(4); b = np.array(a); b[0] = 9 => done a = int64(4,)[0, 1, 2, 3] b = int64(4,)[9, 1, 2, 3]
+a = R(4); b = a.copy(); b[0] = 9 => done a = int64(4,)[0, 1, 2, 3] b = int64(4,)[9, 1, 2, 3]
+a = R(4); b = a.reshape(4); b[0] = 9 => done a = int64(4,)[9, 1, 2, 3] b = int64(4,)[9, 1, 2, 3]
+a = R(4); b = a.flatten(); b[0] = 9 => done a = int64(4,)[0, 1, 2, 3] b = int64(4,)[9, 1, 2, 3]
+a = R(4); b = a.astype(i64); b[0] = 9 => done a = int64(4,)[0, 1, 2, 3] b = int64(4,)[9, 1, 2, 3]
+a = R(4); b = +a; b[0] = 9 => done a = int64(4,)[0, 1, 2, 3] b = int64(4,)[9, 1, 2, 3]
+a = R(4); b = a[...]; b[0] = 9 => done a = int64(4,)[9, 1, 2, 3] b = int64(4,)[9, 1, 2, 3]
+a = R(4); b = a[None]; b[0, 0] = 9 => done a = int64(4,)[9, 1, 2, 3] b = int64(1, 4)[[9, 1, 2, 3]]
+a = A([1, 2], u8); a[0] = 300 => OverflowError a = uint8(2,)[1, 2]
+a = A([1, 2], u8); a[0] = -1 => OverflowError a = uint8(2,)[1, 2]
+a = A([1, 2], u8); a[0] = i64(300) => done a = uint8(2,)[44, 2]
+a = A([1, 2], u8); a[:] = 300 => OverflowError a = uint8(2,)[1, 2]
+a = A([1, 2], u8); a[:] = [300, 1] => OverflowError a = uint8(2,)[1, 2]
+a = A([1, 2], u8); a[:] = A([300, 1]) => done a = uint8(2,)[44, 1]
+a = A([1, 2]); a[0] = 1.7 => done a = int64(2,)[1, 2]
+a = A([1, 2]); a[:] = 1.7 => done a = int64(2,)[1, 1]
+a = A([1, 2]); a[:] = [1.7, 2.9] => done a = int64(2,)[1, 2]
+a = A([1, 2]); a[0] = True => done a = int64(2,)[1, 2]
+a = A([1, 2]); a[0] = "x" => ValueError a = int64(2,)[1, 2]
+a = A([1, 2]); a[0] = None => TypeError a = int64(2,)[1, 2]
+a = A([1, 2]); a[0] = [1, 2] => TypeError a = int64(2,)[1, 2]
+a = A([1, 2]); a[5] = 1 => IndexError a = int64(2,)[1, 2]
+a = A([1.5, 2]); a[0] = 7 => done a = float64(2,)[7.0, 2.0]
+a = A([True, False]); a[0] = 7 => done a = bool(2,)[True, False]
+a = A([1, 2], u8); a += A([1, 2]) => TypeError a = uint8(2,)[1, 2]
+a = A([1, 2], u8); a += 300 => OverflowError a = uint8(2,)[1, 2]
+a = A([1, 2], u8); a += 255 => done a = uint8(2,)[0, 1]
+a = A([1, 2], i32); a += A([2**40, 2]) => done a = int32(2,)[1, 4]
+a = A([1, 2], i32); a += A([2, 2], u64) => TypeError a = int32(2,)[1, 2]
+a = A([1, 2], i32); a += A([2, 2], u32) => done a = int32(2,)[3, 4]
+a = A([1, 2]); a += 0.5 => TypeError a = int64(2,)[1, 2]
+a = A([1, 2]); a /= 2 => TypeError a = int64(2,)[1, 2]
+a = A([1.0, 2]); a /= 2 => done a = float64(2,)[0.5, 1.0]
+a = A([1, 2]); a += A([[1, 2], [3, 4]]) => ValueError a = int64(2,)[1, 2]
+a = A([[1, 2], [3, 4]]); a += A([1, 2]) => done a = int64(2, 2)[[2, 4], [4, 6]]
+a = R(6); b = a[1:4]; b += 10 => done a = int64(6,)[0, 11, 12, 13, 4, 5] b = int64(3,)[11, 12, 13]
+a = R(6); b = a; a += 1 => done a = int64(6,)[1, 2, 3, 4, 5, 6] b = int64(6,)[1, 2, 3, 4, 5, 6]
+a = R(6); b = a; a = a + 1 => done a = int64(6,)[1, 2, 3, 4, 5, 6] b = int64(6,)[0, 1, 2, 3, 4, 5]
+a = R(6); a[1:] += a[:-1] => done a = int64(6,)[0, 1, 3, 5, 7, 9]
+a = R(6); a[1:] = a[:-1] => done a = int64(6,)[0, 0, 1, 2, 3, 4]
+a = R(6); a[:-1] = a[1:] => done a = int64(6,)[1, 2, 3, 4, 5, 5]
+a = R(6); a[::-1] = a => done a = int64(6,)[5, 4, 3, 2, 1, 0]
+a = R(6); a[:] = a[::-1] => done a = int64(6,)[5, 4, 3, 2, 1, 0]
+a = R(2, 2); a[:] = a.T => done a = int64(2, 2)[[0, 2], [1, 3]]
+a = R(2, 2); a += a.T => done a = int64(2, 2)[[0, 3], [3, 6]]
+a = R(6); a[[0, 0, 1]] += 1 => done a = int64(6,)[1, 2, 2, 3, 4, 5]
+a = R(6); a[a > 3] = 0 => done a = int64(6,)[0, 1, 2, 3, 0, 0]
+a = R(6); a[[4, 1]] = [8, 9] => done a = int64(6,)[0, 9, 2, 3, 8, 5]
+a = R(6); a[2:2] = 5 => done a = int64(6,)[0, 1, 2, 3, 4, 5]
+a = A([True, False]); a += 1 => TypeError a = bool(2,)[True, False]
+a = A([True, False]); a |= A([True, True]) => done a = bool(2,)[True, True]
+a = np.zeros(2); a += A([1, 2]) => done a = float64(2,)[1.0, 2.0]
+a = R(3); b = a; a **= 2 => done a = int64(3,)[0, 1, 4] b = int64(3,)[0, 1, 4]
+a = R(3); b = a; a //= 2; a %= 2; a <<= 3; a |= 1; a ^= 2; a &= 11; a >>= 1; a -= 4; a *= 3 => done a = int64(3,)[-9, -9, 3] b = int64(3,)[-9, -9, 3]
+a = R(3); a[:] = [1, 2] => ValueError a = int64(3,)[0, 1, 2]
+a = R(3); a[:] = [5] => done a = int64(3,)[5, 5, 5]
+a = A([-2**63, 1]); a -= 1 => done a = int64(2,)[9223372036854775807, 0]
+a = A([2**32 - 1, 1], u32); a += 1 => done a = uint32(2,)[0, 2]
+a = A([2**32 - 1, 1], u32); a *= A([2**32 - 1, 5], u32) => done a = uint32(2,)[1, 5]
+a = R(2, 2); a[0] = [7, 8] => done a = int64(2, 2)[[7, 8], [2, 3]]
+a = R(2, 2); a[:, 1] = 5 => done a = int64(2, 2)[[0, 5], [2, 5]]
+a = R(2, 2); a[1, ...] = [[3, 4]] => ValueError a = int64(2, 2)[[0, 1], [2, 3]]
+a = R(2, 2); a[1, ...] = A([[3, 4]]) => done a = int64(2, 2)[[0, 1], [3, 4]]
+a = R(2, 2); a[[0, 1], [1, 0]] = [8, 9] => done a = int64(2, 2)[[0, 8], [9, 3]]
+a = R(2, 2); b = a[0]; a[:] = 5 => done a = int64(2, 2)[[5, 5], [5, 5]] b = int64(2,)[5, 5]
+a = R(4); a.fill(3) => done a = int64(4,)[3, 3, 3, 3]
+a = np.arange(4, dtype=u8); a.fill(300) => OverflowError a = uint8(4,)[0, 1, 2, 3]
+a = R(3); a[1] = A(7) => done a = int64(3,)[0, 7, 2]
+a = R(3); a[1] = A([7]) => ValueError a = int64(3,)[0, 1, 2]
+random 0, from 0: 043208e27fb7cf2a
+random 0, from 25: e67a85dc0ce44d42
+random 0, from 50: 2d233acb134e4616
+random 0, from 75: 94951f5d17f05b79
+random 0, from 100: f6be343a3288ace0
+random 0, from 125: c40669eabc973180
+random 0, from 150: efe7dedd684d91b4
+random 0, from 175: eb35428e5d95dd11
+random 0, from 200: a7fa8677433af61d
+random 0, from 225: ced463ed2a0e5907
+random 0, from 250: b03b41b5a64cb766
+random 0, from 275: 5213afd120df2061
+random 0, from 300: da3ae56305a773c7
+random 0, from 325: 9890b5804ae29116
+random 0, from 350: f8c0ed9c4f0a2a89
+random 0, from 375: 896717054dacfe9f
+random 0, from 400: 4e53c8a58d1562a1
+random 0, from 425: 4e0122612b73c3c3
+random 0, from 450: 1243fec22f9493f7
+random 0, from 475: 3011627a405cee81
+random 1, from 0: 3a97cb11e34dd1ad
+random 1, from 25: 2bd717fab0c5fd69
+random 1, from 50: 1d7acf5543e37ab7
+random 1, from 75: f3ae35bda227957c
+random 1, from 100: 0521bfa0a80ff85e
+random 1, from 125: be5202900f17cf98
+random 1, from 150: d6137833cb7f8328
+random 1, from 175: 88e3233324bf3c3b
+random 1, from 200: 356694c06e38280d
+random 1, from 225: 02de2606fe5ea94a
+random 1, from 250: 7a0d17939b65a725
+random 1, from 275: f297ae499e196809
+random 1, from 300: 0822a0dc55561da2
+random 1, from 325: 856c99dade01d740
+random 1, from 350: 1a52eab2c8007bbd
+random 1, from 375: 4f691d0b949b62fc
+random 1, from 400: 2f97876e2e0777f6
+random 1, from 425: 450f6e9361a0994b
+random 1, from 450: f98ea31f58eb9f79
+random 1, from 475: 391619ed8c83c2d2
+random 2, from 0: fdb8c4108ce57c60
+random 2, from 25: 34e28639c3b865e7
+random 2, from 50: 0d5aa01301269a19
+random 2, from 75: cc1a6a0135000a73
+random 2, from 100: 918787605e771b66
+random 2, from 125: 82c8f85fb1a3c79a
+random 2, from 150: 4bbfaa2228319456
+random 2, from 175: 3ed1640eb723cbbf
+random 2, from 200: 5f04b597bbd5a045
+random 2, from 225: ba2b31142588fe9d
+random 2, from 250: 0f69407f27669f76
+random 2, from 275: 11ed2a971ad8b54f
+random 2, from 300: 83f0f0f24f74ae6f
+random 2, from 325: 5b03d49e1e1b1732
+random 2, from 350: a646a465cb98ffee
+random 2, from 375: 92467be6094f1a8b
+random 2, from 400: b087669e61921a34
+random 2, from 425: 4030562feac8e1a0
+random 2, from 450: 28729bc19f1ab0d2
+random 2, from 475: 0c715cccc2eb7805
+random 3, from 0: e483623835f2797b
+random 3, from 25: c9638eea8066b6a0
+random 3, from 50: 75e9858ae51e720d
+random 3, from 75: d8653e44be191726
+random 3, from 100: 8e975b27f5c92dc1
+random 3, from 125: 5cf60174aae7d4f7
+random 3, from 150: 96c2828bb1d49913
+random 3, from 175: 411961c6c9e0f050
+random 3, from 200: b3186b49a22e0cb2
+random 3, from 225: 23f8607083cf2d73
+random 3, from 250: 63b0ef7a4939f6ea
+random 3, from 275: e23bdd42901632cd
+random 3, from 300: 6df047faff2c1f6f
+random 3, from 325: 915c5fecc6f12f7c
+random 3, from 350: bb2fad0e7a87acce
+random 3, from 375: 7f3c1b8ab14cf1f7
+random 3, from 400: 2596eff09103a137
+random 3, from 425: e4e92aeab77c1420
+random 3, from 450: 4ec243685a7535e3
+random 3, from 475: 0e5fdf347d260202
+random 4, from 0: 4e916cdbaada039b
+random 4, from 25: 78e14ac6f51a89c3
+random 4, from 50: 3d3ca50d341badff
+random 4, from 75: 81910b166c17d27b
+random 4, from 100: 3b6ce91f46361480
+random 4, from 125: 3ad76ab53814d0d5
+random 4, from 150: fd03225a978b8066
+random 4, from 175: e327ae938af94ada
+random 4, from 200: d97122951ac23a23
+random 4, from 225: 7e0a14a02d3d3479
+random 4, from 250: 558b8d6290f9abeb
+random 4, from 275: 5fe5f7530ecc887e
+random 4, from 300: a4d2bf968a641ac5
+random 4, from 325: 2b3ba13acdf46d8b
+random 4, from 350: 1b3f1e2405366546
+random 4, from 375: 9b7417119903f7b2
+random 4, from 400: e1c405b66c17ee5a
+random 4, from 425: 710a2acd788b6192
+random 4, from 450: f8bf38ed2ea08b05
+random 4, from 475: c53ba7a09a0e55c5
+random 5, from 0: 9e472a3a7ae9558c
+random 5, from 25: 46fc6719f7554b5e
+random 5, from 50: a405741a19e07c59
+random 5, from 75: cffa2fd9e37117c3
+random 5, from 100: 1159a7cfa3619d67
+random 5, from 125: 845f21df65edb889
+random 5, from 150: 34ccd4d695ea2ea4
+random 5, from 175: a63976bcfeff1426
+random 5, from 200: ca21c379a2511be4
+random 5, from 225: f6c840379cd034f4
+random 5, from 250: 81602d62cbddd5e2
+random 5, from 275: ead203b4e44f0ee4
+random 5, from 300: a108cec23787d1b4
+random 5, from 325: 958ca07cbcea181e
+random 5, from 350: f4e8dc462bb96799
+random 5, from 375: 737708a2093ba3fc
+random 5, from 400: 94ceef1fee00b7c5
+random 5, from 425: 1be829ce462d779f
+random 5, from 450: c24538dde72b70aa
+random 5, from 475: 69a927fb5f9e17eb
+random 6, from 0: 556c4ee53195039d
+random 6, from 25: c0835930acb37882
+random 6, from 50: 5a0559ee5e387df1
+random 6, from 75: 988dcd28551068d5
+random 6, from 100: 48a2a666a17d673d
+random 6, from 125: 676d45eabbd55cb6
+random 6, from 150: 124defa8b1bc228e
+random 6, from 175: 43730e602a79f9e2
+random 6, from 200: a2b32da758020b21
+random 6, from 225: 2991c65160cbd709
+random 6, from 250: b0bf5f2c9ad9c26a
+random 6, from 275: cf4179cd56ea543f
+random 6, from 300: 1b133532b1c3ecc7
+random 6, from 325: f5beba0bdbff0ece
+random 6, from 350: 6780fdbd06499b2b
+random 6, from 375: 09ed310184ff7260
+random 6, from 400: c7dc27eafdc44927
+random 6, from 425: dc189f0bf2ae14e6
+random 6, from 450: 255026cc41ae350d
+random 6, from 475: 4b501e0684859416
+random 7, from 0: 09e40f8fb4e63072
+random 7, from 25: 8e9f46643e486dc6
+random 7, from 50: 24ca084e78eadec6
+random 7, from 75: 4f590c0947d39b04
+random 7, from 100: ee180149005f4cae
+random 7, from 125: add3c1068feb7408
+random 7, from 150: cceee1055c4a2a8b
+random 7, from 175: e9e86cfb96e7cbe2
+random 7, from 200: 564d06872e650c40
+random 7, from 225: b0ad75fc912f665f
+random 7, from 250: 65ac09a117e09b2e
+random 7, from 275: 4de501eeea4c486e
+random 7, from 300: 53b022314952d282
+random 7, from 325: c3130aaacf4c6662
+random 7, from 350: 3374e6ca8ff053ad
+random 7, from 375: d40096a81cfccdd0
+random 7, from 400: f2004c28dc90deda
+random 7, from 425: 36906105943674c1
+random 7, from 450: 160bae4c69197fd7
+random 7, from 475: ae530b74f672421a

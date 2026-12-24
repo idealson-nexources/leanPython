@@ -11,6 +11,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `./test_cpython.sh [name ...]` — run CPython 3.12.16's own tests, e.g. `./test_cpython.sh test_dict`
 - `tests/packages.sh [name ...]` — pip, setuptools, build backends and native packages, from PyPI
 - `tests/packages/pip.sh [package ...]` — only a new venv, `pip install` of the ten native packages from PyPI (wheels) and a program for each; `EXE=` chooses the interpreter
+- `tests/replacements.sh [-v] [name ...]` — compare the replacements of third-party packages with output recorded from the real ones (`-v` shows what they refuse)
 - `./test_leanspec.sh`, `./test_leanspec_imports.sh` — run and import real leanSpec files
 - `tools/libpython.py`, then `tests/embed.sh CONFIG [static]` — build and check `libpython3.12` (programs in C that embed the interpreter)
 - leanSpec's own tests: from `references/leanSpec`,
@@ -60,6 +61,7 @@ tools/               — generators of the tables (`docs.py`, `unicode_tables.py
 Main.lean            — CLI entry point; LibPython.lean — entry point of `libpython3.12.so`
 LeanPythonTest/      — `lake test`: lexer, parser, interpreter, modules, library
 tests/conformance/   — Python programs (.py) with CPython 3.12's output (.out)
+tests/replacements/   — programs for the replacements in `PythonLib/src`, with the output of CPython 3.12 and the real package
 tests/cpython/run.py — runs one file of CPython's test suite (used by `test_cpython.sh`)
 ```
 
