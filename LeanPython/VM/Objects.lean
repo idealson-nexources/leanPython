@@ -191,8 +191,8 @@ def initObject : BaseIO Unit := do
     if let .cls lr := l then
       let ld ← rdCls lr
       -- static types made only by the interpreter itself
-      let final : Value → BaseIO Bool | .cls r => (·.final) <$> rdCls r | _ => pure false
-      if cd.builtin && !cd.openT && cd.bases.size == 1 && (isCls cd.bases[0]! objectT || (← final cd.bases[0]!)) && ((← rdDict cd.ns).getStr? "__new__").isNone then
+      let plain : Option Value → BaseIO Bool | some b@(.cls r) => if isCls b objectT then pure true else (·.final) <$> rdCls r | _ => pure false
+      if cd.builtin && !cd.openT && cd.bases.size == 1 && (← plain cd.bases[0]?) && ((← rdDict cd.ns).getStr? "__new__").isNone then
         if ((← rdDict cd.ns).getStr? "__module__").isNone then typeError s!"cannot create '{cd.fullName}' instances"
       let own ← match ← lookupMro l "__new__" with | some n => pure !(← isObjectFn n "__new__") | none => pure false
       if (ld.builtin || ld.native) && own then if !(← newFromC.modifyGet fun b => (b, false)) then checkNew objectT c
