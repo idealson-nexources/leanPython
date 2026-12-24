@@ -9,3 +9,4 @@ Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the
 | `db-control.txt` | `apps_cpy` against a second database made by CPython: what changes without our interpreter |
 | `web-DATABASE-INTERPRETER.txt` | the 1,839 answers: time, and those that are errors (18, the same everywhere: rights, faults of Odoo) |
 | `webcmp-DATABASE.txt` | the answers of both interpreters on the same database |
+| `browser-INTERPRETER.txt`, `brcmp.txt` | the 40 steps in Chromium. The errors of eLearning are images of the demo data at `localhost:8069`, where nothing listens |
