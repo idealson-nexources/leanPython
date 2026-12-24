@@ -10,4 +10,6 @@ test_web: 221 tests, 0 differ; 51 s, 114 s (2.2 times)
 test_base: 1490 tests, 0 differ; 146 s, 423 s (2.9 times)
 web: 140 tests, 0 differ; 146 s, 269 s (1.8 times)
 mail: 507 tests, 0 differ; 806 s, 1404 s (1.7 times)
-3510 of 3511 tests alike
+test_mail: 635 tests, 0 differ; 296 s, 1210 s (4.1 times)
+product: 164 tests, 0 differ; 84 s, 234 s (2.8 times)
+4309 of 4310 tests alike
