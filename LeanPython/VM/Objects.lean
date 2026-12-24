@@ -666,6 +666,7 @@ def needStr (n : String) (x : Value) : M String := do
   match x.prim with | .str s => return s | _ => typeError s!"{n} must be set to a string object"
 
 def isAbstractFn (v : Value) : M Bool := do
+  askRoom
   match ← tryAttr v "__isabstractmethod__" with | some x => truthy x | none => return false
 
 /-- Copy the attributes that wrappers take from the wrapped function. -/

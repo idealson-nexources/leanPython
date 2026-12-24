@@ -452,7 +452,7 @@ private opaque iterReadyPrim (r : @& U) : BaseIO Bool
 -- writes: numbers: the iterator goes on referring to what it goes through; the cell `last` of `zip` and `enum` gets its mark at the end.
 -- It keeps the tuple given first: while the program has it, the others are new (`lend`, Ops.lean).
 -- `g_`: the items of a tuple, then those whose place they take, dropped last since that may run anything
-@[extern c inline "({ extern lean_object* lp_iter_step(lean_object*); extern uint8_t lp_iter_ready(lean_object*); lean_object* x_ = lean_box(0); lean_object* g_[8]; size_t c_ = 0; lean_ref_object* L_ = 0; lean_object* t_ = ((lean_ref_object*)#1)->m_value; if (t_ && !lean_is_scalar(t_) && __builtin_expect(lean_ptr_tag(t_) == 18, 0)) t_ = ((lean_ref_object*)lean_ctor_get(t_, 1))->m_value; \
+@[extern c inline "({ extern lean_object* lp_iter_step(lean_object*, size_t); extern uint8_t lp_iter_ready(lean_object*); lean_object* x_ = lean_box(0); lean_object* g_[8]; size_t c_ = 0; lean_ref_object* L_ = 0; lean_object* t_ = ((lean_ref_object*)#1)->m_value; if (t_ && !lean_is_scalar(t_) && __builtin_expect(lean_ptr_tag(t_) == 18, 0)) t_ = ((lean_ref_object*)lean_ctor_get(t_, 1))->m_value; \
   if (t_ && !lean_is_scalar(t_) && lean_is_exclusive(t_)) { unsigned k_ = lean_ptr_tag(t_); \
   if (k_ == 1 || k_ == 2) { lean_object* a_ = lean_ctor_get(t_, 0); if (k_ == 2) a_ = a_->m_other & 1 ? 0 : ((lean_ref_object*)a_)->m_value; lean_object* i_ = lean_ctor_get(t_, 1); \
     if (a_ && !lean_is_scalar(a_) && lean_is_scalar(i_) && lean_unbox(i_) < lean_array_size(a_)) { x_ = lean_array_get_core(a_, lean_unbox(i_)); lean_inc(x_); lean_ctor_set(t_, 1, lean_box(lean_unbox(i_) + 1)); } } \
@@ -469,22 +469,23 @@ private opaque iterReadyPrim (r : @& U) : BaseIO Bool
   else if (k_ == 8) { lean_object* d_ = lean_ctor_get(t_, 0); lean_object* i_ = lean_ctor_get(t_, 1); lean_object* D_ = d_->m_other & 1 ? 0 : ((lean_ref_object*)d_)->m_value; if (D_ && lean_is_scalar(i_) && lean_ctor_get(D_, 2) == lean_ctor_get(t_, 2)) { \
       lean_object* e_ = lean_ctor_get(D_, 0); size_t n_ = lean_array_size(e_), j_ = lean_unbox(i_); while (j_ < n_ && (size_t)lean_ctor_get(lean_array_get_core(e_, j_), 0) <= (size_t)lean_box(1)) j_++; \
       if (j_ < n_) { x_ = lean_ctor_get(lean_array_get_core(e_, j_), 0); lean_inc(x_); lean_ctor_set(t_, 1, lean_box(j_ + 1)); } } } \
-  else if (k_ == 12) { lean_object* v_ = lean_ctor_get(t_, 0); lean_object* n_ = lean_ctor_get(t_, 1); if (lean_is_scalar(n_) && !lean_is_scalar(v_) && lean_ptr_tag(v_) == 26) { lean_object* y_ = ({ lean_object* z_ = lean_ctor_get(v_, 1); lean_inc(z_); lp_iter_step(z_); }); \
+  else if (k_ == 12 && #2 < 32) { lean_object* v_ = lean_ctor_get(t_, 0); lean_object* n_ = lean_ctor_get(t_, 1); if (lean_is_scalar(n_) && !lean_is_scalar(v_) && lean_ptr_tag(v_) == 26) { lean_object* y_ = ({ lean_object* z_ = lean_ctor_get(v_, 1); lean_inc(z_); lp_iter_step(z_, #2 + 1); }); \
       if (y_ != lean_box(0)) { lean_object* m_ = lean_alloc_ctor(4, 1, 0); lean_ctor_set(m_, 0, n_); g_[0] = m_; g_[1] = y_; c_ = 2; L_ = (lean_ref_object*)lean_ctor_get(t_, 2); lean_ctor_set(t_, 1, lean_int64_to_int(lean_scalar_to_int64(n_) + 1)); } } } \
   else if (k_ == 11 && !lean_ctor_get_uint8(t_, 2 * sizeof(void*))) { lean_object* a_ = lean_ctor_get(t_, 0); size_t n_ = lean_array_size(a_), j_ = n_; \
       while (j_ > 0 && n_ <= 8) { lean_object* v_ = lean_array_get_core(a_, n_ - j_); if (lean_is_scalar(v_) || lean_ptr_tag(v_) != 26 || !({ lean_object* z_ = lean_ctor_get(v_, 1); lean_inc(z_); lp_iter_ready(z_); })) break; j_--; } \
-      if (n_ && j_ == 0) { for (; j_ < n_; j_++) { g_[j_] = ({ lean_object* z_ = lean_ctor_get(lean_array_get_core(a_, j_), 1); lean_inc(z_); lp_iter_step(z_); }); if (g_[j_] == lean_box(0)) break; } \
+      if (n_ && j_ == 0) { for (; j_ < n_; j_++) { g_[j_] = ({ lean_object* z_ = lean_ctor_get(lean_array_get_core(a_, j_), 1); lean_inc(z_); lp_iter_step(z_, #2 + 1); }); if (g_[j_] == lean_box(0)) break; } \
         if (j_ == n_) { c_ = n_; L_ = (lean_ref_object*)lean_ctor_get(t_, 1); } else while (j_ > 0) lean_dec(g_[--j_]); } } \
-  else if (k_ == 19) { lean_object* a_ = ((lean_ref_object*)lean_ctor_get(t_, 1))->m_value; if (a_ && lean_array_size(a_)) { lean_object* v_ = lean_array_get_core(a_, 0); if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 26) x_ = ({ lean_object* z_ = lean_ctor_get(v_, 1); lean_inc(z_); lp_iter_step(z_); }); } } } \
+  else if (k_ == 19 && #2 < 32) { lean_object* a_ = ((lean_ref_object*)lean_ctor_get(t_, 1))->m_value; if (a_ && lean_array_size(a_)) { lean_object* v_ = lean_array_get_core(a_, 0); if (!lean_is_scalar(v_) && lean_ptr_tag(v_) == 26) x_ = ({ lean_object* z_ = lean_ctor_get(v_, 1); lean_inc(z_); lp_iter_step(z_, #2 + 1); }); } } } \
   if (c_) { lean_object* p_ = L_->m_value; if (p_ && lean_is_exclusive(p_) && lean_array_size(p_) == c_) { for (size_t j_ = 0; j_ < c_; j_++) { lean_object* o_ = lean_array_get_core(p_, j_); lean_array_set_core(p_, j_, g_[j_]); g_[j_] = o_; } } \
       else { lean_object* o_ = lean_alloc_array(c_, c_); for (size_t j_ = 0; j_ < c_; j_++) lean_array_set_core(o_, j_, g_[j_]); if (p_ && lean_array_size(p_) == c_) { p_ = o_; L_ = 0; c_ = 0; } else { L_->m_value = o_; g_[0] = p_ ? p_ : lean_box(0); p_ = o_; c_ = 1; } } \
     if (L_) { if (L_->m_header.m_other & 8) L_->m_header.m_other ^= 24; lean_inc(p_); } x_ = lean_alloc_ctor(11, 1, 0); lean_ctor_set(x_, 0, p_); for (size_t j_ = 0; j_ < c_; j_++) lean_dec(g_[j_]); } x_; })"]
-private opaque iterStepPrim (r : @& U) : BaseIO Value
+private opaque iterStepPrim (r : @& U) (level : USize) : BaseIO Value
 /-- Next item of the usual iterators, which are moved on in place; `unbound` for all others, and at the end. A list, a dict or a set that C
 may have changed (its mark, `Value.lean`) is one of the others. No Python code runs. An iterator that `zip` has twice may end between its two
-items, as in CPython: the first is lost, and the general code finds the end. -/
-@[noinline] def iterStep (r : @& U) : BaseIO Value := iterStepPrim r
+items, as in CPython: the first is lost, and the general code finds the end. Of iterators of iterators, those below 32 levels are left to the general
+code, which asks what is left of the stack. -/
+@[noinline] def iterStep (r : @& U) : BaseIO Value := iterStepPrim r 0
 -- for the calls in C above: an exported function owns what it is given
-@[export lp_iter_step] private def iterStepC (r : U) : BaseIO Value := iterStepPrim r
+@[export lp_iter_step] private def iterStepC (r : U) (level : USize) : BaseIO Value := iterStepPrim r level
 
 end LeanPython.VM

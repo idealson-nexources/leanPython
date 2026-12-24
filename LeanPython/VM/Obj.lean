@@ -503,17 +503,27 @@ def argOr (a : Array Value) (kw : Kw) (i : Nat) (n : String) (d : Value) : Value
 
 initialize callHook : Cell CallFn ← mkCell fun _ _ _ => pure .none
 
-/-- Is little left of this thread's stack? 256 MB of it are used at most. The first thread's is that of the process, whose size is a limit (`stackLimit`). -/
-@[extern c inline "({ static __thread char *lim_; char* at_ = (char*)__builtin_frame_address(0); if (!lim_) { \
+/-- This thread's stack, of which 256 MB are used at most. The first thread's is that of the process, whose size is a limit (`stackLimit`). It is short
+when 4 MB are left, or half of a stack of up to 8 MB. 0: is it short? 1: is half of what is kept then used up too? 2: number of bytes up to there. -/
+@[extern c inline "({ static __thread char *lim_; static __thread size_t m_; char* at_ = (char*)__builtin_frame_address(0); if (!lim_) { \
   extern int pthread_getattr_np(unsigned long, void*); extern unsigned long pthread_self(void); extern int pthread_attr_getstack(const void*, void**, size_t*); extern int pthread_attr_destroy(void*); \
   extern int getrlimit(int, void*); extern int getpid(void); extern long syscall(long, ...); extern unsigned long getauxval(unsigned long); \
   size_t a_[8], l_[2] = {0, 0}, n_ = 0; void* p_ = 0; char* e_ = (char*)((getauxval(31) | 0xFFF) + 1); const size_t most_ = 0x10000000; getrlimit(3, l_); \
   if (at_ < e_ && (size_t)(e_ - at_) < l_[0] && (size_t)(e_ - at_) < most_ && getpid() == (int)syscall(186)) { n_ = l_[0] < most_ ? l_[0] : most_; p_ = e_ - n_; } \
   else if (pthread_getattr_np(pthread_self(), a_) == 0) { pthread_attr_getstack(a_, &p_, &n_); pthread_attr_destroy(a_); } \
-  lim_ = p_ ? (char*)p_ + (n_ > most_ ? n_ - most_ : 0) + (n_ > 0x800000 ? 0x400000 : n_ / 2) : (char*)1; } at_ < lim_; })"]
-private opaque stackLowPrim (u : Unit) : BaseIO UInt8
-@[noinline] def stackLowOp (u : Unit) : BaseIO UInt8 := stackLowPrim u
+  m_ = n_ > 0x800000 ? 0x400000 : n_ / 2; lim_ = p_ ? (char*)p_ + (n_ > most_ ? n_ - most_ : 0) + m_ : (char*)1; } \
+  size_t r_ = #1 == 0 ? at_ < lim_ : #1 == 1 ? at_ < lim_ - m_ / 2 : lim_ == (char*)1 ? 0x10000000 : at_ < lim_ - m_ / 2 ? 0 : (size_t)(at_ - lim_) + m_ / 2; r_; })"]
+private opaque stackPrim (what : USize) : BaseIO USize
+@[noinline] def stackLowOp (u : Unit) : BaseIO UInt8 := do let _ := u; return (← stackPrim 0).toUInt8
+/-- Is little left of this thread's stack? -/
 @[inline] def stackLow : BaseIO Bool := do return (← stackLowOp ()) != 0
+/-- Is there so little left that what cannot raise must stop too? -/
+@[noinline] def stackOut (u : Unit) : BaseIO Bool := do let _ := u; return (← stackPrim 1) != 0
+/-- How many calls of `each` bytes the stack still takes. For recursions that cannot ask on their way. -/
+@[noinline] def stackRoom (each : USize) : BaseIO Nat := return ((← stackPrim 2) / each).toNat
+
+/-- For a recursion written in Lean, which nothing else counts: the end is an exception, on a stack of any size. -/
+@[inline] def askRoom : M Unit := do if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded"
 
 /-- Closure cells seen from Python: an object around the cell (a bare `.cell` in a local slot is the slot's own). -/
 def cellV (v : Value) : Value := match v with | .cell u => .obj cellT u (.opq u) | v => v

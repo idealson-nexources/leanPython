@@ -734,6 +734,7 @@ partial def next? (it : Value) : M (Option Value) := do
       | none => c.set .done; return none
       | some (i, k) => c.set (.set s (i + 1) used); return some k
     | .map f its =>
+      askRoom
       let mut args := #[]
       for i in its do
         match ← next? i with
@@ -741,12 +742,14 @@ partial def next? (it : Value) : M (Option Value) := do
         | none => return none
       return some (← call f args)
     | .filter f i =>
+      askRoom
       repeat do
         let some v ← next? i | return none
         if ← (if f matches .none then truthy v else do truthy (← call f #[v])) then return some v
       return none
     | .zip its strict last =>
       if its.isEmpty then return none
+      askRoom
       let (args', mine) ← lend last its.size
       let mut args := args'
       for h : k in [0:its.size] do
@@ -762,6 +765,7 @@ partial def next? (it : Value) : M (Option Value) := do
       if mine then last.set args
       return some (.tuple args)
     | .enum i n last =>
+      askRoom
       let some v ← next? i | return none
       let (args, mine) ← lend last 2
       let args := (args.set! 0 (.int n)).set! 1 v
@@ -790,8 +794,9 @@ partial def next? (it : Value) : M (Option Value) := do
       if (← c.get) matches .done then return none
       if ← (← eqHook.get) v s then c.set .done; return none
       return some v
-    | .fn f _ | .via f _ => f
+    | .fn f _ | .via f _ => askRoom; f
     | .held _ u =>
+      askRoom
       let v ← next? (.iter "" u)
       if v.isNone then c.set .done
       return v
@@ -980,7 +985,7 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
   | .tuple x, .tuple y => some <$> recurse " in comparison" (seqCmp op x y)
   | .list x, .list y => if isEq && x.addr == y.addr then return some (op == .eq) else some <$> recurse " in comparison" (listCmp op x y)
   | .dict x, .dict y => if isEq then return some ((← recurse " in comparison" (dictEq x y)) == (op == .eq)) else return none
-  | .set x, .set y | .fset x, .fset y | .set x, .fset y | .fset x, .set y => do
+  | .set x, .set y | .fset x, .fset y | .set x, .fset y | .fset x, .set y => recurse " in comparison" do
     let sx ← rdSet x
     let sy ← rdSet y
     match op with
@@ -998,6 +1003,7 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
   | _, .complex x y => cplx x y a
   | .slice a b c, .slice d e f => primCmp op (.tuple #[a, b, c]) (.tuple #[d, e, f])
   | .dview _ _, _ | _, .dview _ _ =>
+    askRoom
     let k : Value → M (Option Value) := fun v => do match v with
       | .dview 1 _ | .dview 5 _ => return none
       | .dview _ _ | .set _ | .fset _ => return some (← newSet (← setOf (← toArr v)))
@@ -1046,6 +1052,7 @@ where
     if isEq then
       if a.is b then return some (op == .eq)
       if let .meth s f _ := a then if let .meth t g _ := b then
+        askRoom
         if s.is t then if ← (if f matches .bi .. then pure (f.is g) else eqv f g) then return some (op == .eq)
     return none
   flt (x y : Float) : Bool :=
@@ -1180,7 +1187,7 @@ partial def hashV (v : Value) : M UInt64 := do
   | .complex a b => let h := hashFloat a + 1000003 * hashFloat b; return if h == 0xFFFFFFFFFFFFFFFF then 0xFFFFFFFFFFFFFFFE else h
   | .bytes b => return hashBytes b
   | .tuple a =>
-    if ← stackLow then raise "RecursionError" "maximum recursion depth exceeded"
+    askRoom
     hashItems a 0 tupleSeed
   | .fset r =>
     let mut h : UInt64 := 0
@@ -1190,6 +1197,7 @@ partial def hashV (v : Value) : M UInt64 := do
     h := h * 69069 + 907133923
     return if h == 0xFFFFFFFFFFFFFFFF then 590923713 else h
   | .slice a b c => do
+    askRoom
     let mut acc : UInt64 := 2870177450012600261
     for x in [a, b, c] do
       acc := acc + (← hashV x) * 14029467366897019727
@@ -1205,7 +1213,7 @@ partial def hashV (v : Value) : M UInt64 := do
       hashBy (.bi "__hash__" k r)
     | some .none | none => typeError s!"unhashable type: '{← typeName v}'"
     | some f => hashBy f
-  | .meth s f _ => return (← match s.handle? with | some r => pure (r.addr.toUInt64 >>> 4) | none => hashV s) * 31 + (← hashV f)
+  | .meth s f _ => askRoom; return (← match s.handle? with | some r => pure (r.addr.toUInt64 >>> 4) | none => hashV s) * 31 + (← hashV f)
   | .mview r =>
     let m ← (r.ref MView).get
     if let some h := m.hash then return h
@@ -1220,7 +1228,7 @@ partial def hashV (v : Value) : M UInt64 := do
   | .list _ | .dict _ | .set _ | .bytearray _ | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
-  | .mproxy v => hashV v
+  | .mproxy v => askRoom; hashV v
   | _ => ident
 where
   /-- By the identity. -/
@@ -1556,10 +1564,10 @@ partial def reprV (v : Value) : M String := do
   | .dict r => withReprGuard v "{...}" <| recurse " while getting the repr of an object" do
     let es ← (← rdDict r).items.mapM fun (k, v) => return s!"{← reprV k}: {← reprV v}"
     return "{" ++ ", ".intercalate es.toList ++ "}"
-  | .set r => withReprGuard v "set(...)" do
+  | .set r => withReprGuard v "set(...)" <| recurse " while getting the repr of an object" do
     let es ← (← rdSet r).elems.mapM reprV
     return if es.isEmpty then "set()" else "{" ++ ", ".intercalate es.toList ++ "}"
-  | .fset r => withReprGuard v "frozenset(...)" do
+  | .fset r => withReprGuard v "frozenset(...)" <| recurse " while getting the repr of an object" do
     let es ← (← rdSet r).elems.mapM reprV
     return if es.isEmpty then "frozenset()" else "frozenset({" ++ ", ".intercalate es.toList ++ "})"
   | .dview k r => do
@@ -1569,7 +1577,7 @@ partial def reprV (v : Value) : M String := do
       let es ← (← toArr v).mapM reprV
       return s!"{n}([{", ".intercalate es.toList}])")
     return u
-  | .slice a b c => return s!"slice({← reprV a}, {← reprV b}, {← reprV c})"
+  | .slice a b c => askRoom; return s!"slice({← reprV a}, {← reprV b}, {← reprV c})"
   | .range a b s => return if s == 1 then s!"range({a}, {b})" else s!"range({a}, {b}, {s})"
   | .cls _ => match ← special v "__repr__" with
     | some f@(.func _) => strOf (← call f #[v])
@@ -1627,7 +1635,7 @@ partial def reprV (v : Value) : M String := do
   | .iter "count" _ | .iter "repeat" _ => match ← special v "__repr__" with
     | some f => strOf (← call f #[v])
     | none => return "<iterator>"
-  | .mproxy v => return s!"mappingproxy({← reprV v})"
+  | .mproxy v => recurse " while getting the repr of an object" do return s!"mappingproxy({← reprV v})"
   | .desc m r => do
     let d ← (r.ref DescData).get
     return s!"<{if m then "member" else "attribute"} '{d.name}' of '{← tpName d.owner}' objects>"

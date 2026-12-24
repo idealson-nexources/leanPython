@@ -93,6 +93,7 @@ def liveRefs (s : PSet) : M (Array Value) := do
   return out
 
 def isAbstract (v : Value) : M Bool := do
+  askRoom
   match v with
   | .func _ | .bi .. | .int _ | .str _ | .none => if let .func _ := v then pure () else return false
   | _ => pure ()
@@ -630,6 +631,8 @@ def runExitFns : M Unit := do
 
 /-- Would the collector of CPython follow this object? Once it has run, dicts and tuples are left out when nothing in them may be followed. -/
 partial def tracked (v : Value) : M Bool := do
+  -- tuples in tuples without end: that something in them may be followed is the safe answer
+  if ← stackLow then return true
   match v with
   | .cls r =>
     -- types that C code makes when its module is loaded are tracked, those that are static are not

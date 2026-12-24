@@ -153,6 +153,9 @@ def unionOf (a b : Value) : M Value := do
 
 def lazyValue (compute : Value) : M Value := call compute #[]
 
+/-- What a mapping proxy shows, and the proxies that it shows. -/
+partial def unproxied (v : Value) : Value := match v.prim with | .mproxy x => unproxied x | _ => v
+
 def initGeneric : BaseIO Unit := do
   openCls genericT
   aliasHook.set fun o a => mkAlias o a
@@ -392,7 +395,7 @@ def initGeneric : BaseIO Unit := do
       ("Generic", genericT), ("TypeAliasType", typeAliasT), ← fnS "_typing" "_idfunc" "x, /" fun a => return a[0]!]
 
   -- mapping proxies
-  let pv (v : Value) : Value := match v.prim with | .mproxy x => x | x => x
+  let pv := unproxied
   regNew mproxyT "mapping" fun _ a => do
     let ok ← match a[0]!.prim with
       | .dict _ | .mproxy _ => pure true
@@ -409,7 +412,7 @@ def initGeneric : BaseIO Unit := do
   regS mproxyT "__reversed__" "" fun v _ => callMeth (pv v) "__reversed__" #[]
   regS mproxyT "__hash__" "" fun v _ => return .int (← hashV (pv v)).toInt64.toInt
   regS mproxyT "__str__" "" fun v _ => return .str (← strV (pv v))
-  regS mproxyT "__repr__" "" fun v _ => return .str s!"mappingproxy({← reprV (pv v)})"
+  regS mproxyT "__repr__" "" fun v _ => return .str (← reprV v)
   regS mproxyT "__or__" "other, /" fun v a => binop .bitOr (pv v) (pv a[0]!)
   regS mproxyT "__ror__" "other, /" fun v a => binop .bitOr (pv a[0]!) (pv v)
   regS mproxyT "__ior__" "other, /" fun v a => do typeError s!"'|=' is not supported by {← typeName v}; use '|' instead" |> fun x => (let _ := a; x)
