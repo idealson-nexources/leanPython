@@ -22,12 +22,6 @@ def unread (p : USize) : BaseIO Unit := do
 -- bytes
 -- ============================================================
 
-/-- Block of `n` bytes that C will fill. -/
-def freshBytes (n : USize) : BaseIO USize := do
-  let p ← quickNew (← bytesTy) (bytesSize + n)
-  poke (p + Off.var.ob_size) n
-  poke (p + Off.bytes.ob_shash) (0 - 1)
-  return p
 @[export PyBytes_FromStringAndSize] def bytesFromSize (s n : USize) : BaseIO USize := do
   if toI n < 0 then return ← leaf 0 do raise "SystemError" "Negative size passed to PyBytes_FromStringAndSize"
   if n > 0x400000000000 then return ← leaf 0 do roomFor n; return 0

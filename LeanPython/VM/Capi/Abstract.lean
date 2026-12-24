@@ -1,5 +1,5 @@
 /- `abstract.h` and the functions of `object.h` that work on any object: the operators, protocols and calls of the interpreter. -/
-import LeanPython.VM.Capi.Args
+import LeanPython.VM.Capi.Direct
 import LeanPython.VM.Mod
 set_option autoImplicit false
 
@@ -45,7 +45,10 @@ def deeper {α : Type} (act : M α) (doing : String := "calling a Python object"
   match r with | .ok r => return r | .error e => throw e
 
 @[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (reprObj (← fromC o)) "getting the repr of an object"
-@[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) "getting the str of an object"
+@[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := do
+  let r ← directStr o
+  if r != noWay then return r
+  obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) "getting the str of an object"
 @[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else
   let r ← reprObj (← fromC o)
   let .str s := r.prim | return r
@@ -83,9 +86,16 @@ where
     poke (o + Off.ascii.hash) h.toUSize
     return h.toUSize
 @[export PyObject_HashNotImplemented] def objectHashNot (o : USize) : BaseIO USize := leaf (0 - 1) do typeError s!"unhashable type: '{← nameOf o}'"
+/-- Number of items that the block of a list, tuple or bytes tells; a class made of one may have its own `__len__`. -/
+@[inline] def quickSize (o : USize) : BaseIO (Option USize) := do
+  if o == 0 then return none
+  let fl ← flagsOf (← tyOf o)
+  if fl &&& (fTuple ||| fList ||| fBytes) != 0 && fl &&& fHeap == 0 then return some (← peek (o + 16)) else return none
 @[export PyObject_IsTrue] def objectIsTrue (o : USize) : BaseIO USize := do
   if o == trueC then return 1
   if o == falseC || o == noneC then return 0
+  if let some n ← quickSize o then return if n != 0 then 1 else 0
+  if o != 0 then if (← tyOf o) == (← intTy) then return if (← peek (o + Off.long.lv_tag)) ≥ 8 then 1 else 0
   bool0 do truthy (← fromC o)
 @[export PyObject_Not] def objectNot (o : USize) : BaseIO USize := do
   if o == trueC then return 0
@@ -113,14 +123,12 @@ def cmpOf (op : UInt32) : M CmpOp := match op with
     else if op == 3 && keyEqFast x y == some true then return false
     else truthy (← richcmp (← cmpOf op) x y)
 
-/-- Name of an attribute given as an object. -/
-def attrName (n : USize) : M Nm := do
-  match (← fromC n).prim with
-  | .str s => return .of s
-  | _ => typeError s!"attribute name must be string, not '{← nameOf n}'"
 def isAttrErr (e : Value) : BaseIO Bool := isExc e "AttributeError"
 @[export PyObject_GetAttr] def getAttrC (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (← attrName n)
-@[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := obj do getattr (← fromC o) (.of (← textAt n))
+@[export PyObject_GetAttrString] def getAttrS (o n : USize) : BaseIO USize := do
+  let r ← directAttr o n
+  if r != noWay then return r
+  obj do getattr (← fromC o) (← nameAt n)
 @[export PyObject_HasAttr] def hasAttrC (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (← attrName n)).isSome
 @[export PyObject_HasAttrString] def hasAttrS (o n : USize) : BaseIO USize := test do return (← tryAttr (← fromC o) (.of (← textAt n))).isSome
 def setAttrV (o v : USize) (n : Nm) : M Unit := do if v == 0 then delattr (← fromC o) n else setattr (← fromC o) n (← fromC v)
@@ -142,11 +150,6 @@ def setAttrV (o v : USize) (n : Nm) : M Unit := do if v == 0 then delattr (← f
 -- Sizes, items
 -- ============================================================
 
-/-- Number of items that the block of a list, tuple or bytes tells; a class made of one may have its own `__len__`. -/
-@[inline] def quickSize (o : USize) : BaseIO (Option USize) := do
-  if o == 0 then return none
-  let fl ← flagsOf (← tyOf o)
-  if fl &&& (fTuple ||| fList ||| fBytes) != 0 && fl &&& fHeap == 0 then return some (← peek (o + 16)) else return none
 def sizeC (o : USize) : BaseIO USize := do
   if let some n ← quickSize o then return n
   size0 do return (← pyLen (← fromC o) : Nat)
@@ -440,6 +443,9 @@ def kwTuple (names args : USize) : M Kw := do
 @[export PyObject_Vectorcall] def vectorcall (f args nargsf names : USize) : BaseIO USize := do
   let g ← vectorOf f
   if g != 0 then return ← callRaw g f args nargsf names
+  if names == 0 then
+    let r ← direct f args (nargsOf nargsf) 0 0
+    if r != noWay then return r
   obj do
     let n := nargsOf nargsf
     let (f, a, k) := (← fromC f, ← argsAt args n, ← kwTuple names (args + n * 8))
@@ -447,14 +453,22 @@ def kwTuple (names args : USize) : M Kw := do
 @[export PyObject_VectorcallDict] def vectorcallDict (f args nargsf kw : USize) : BaseIO USize := obj do
   callKw (← fromC f) (← argsAt args (nargsOf nargsf)) (← kwDict kw)
 @[export PyLean_PyObject_FastCall] def fastCall (f args n : USize) : BaseIO USize := vectorcall f args n 0
-@[export PyLean_PyObject_MakeTpCall] def makeTpCall (_ts f args n kw : USize) : BaseIO USize := obj do
-  let k ← if kw == 0 then pure #[] else if (← flagsOf (← tyOf kw)) &&& fTuple != 0 then kwTuple kw (args + n * 8) else kwDict kw
-  callKw (← fromC f) (← argsAt args n) k
-@[export PyObject_VectorcallMethod] def vectorcallMethod (name args nargsf names : USize) : BaseIO USize := obj do
+@[export PyLean_PyObject_MakeTpCall] def makeTpCall (_ts f args n kw : USize) : BaseIO USize := do
+  if kw == 0 then
+    let r ← direct f args n 0 0
+    if r != noWay then return r
+  obj do
+    let k ← if kw == 0 then pure #[] else if (← flagsOf (← tyOf kw)) &&& fTuple != 0 then kwTuple kw (args + n * 8) else kwDict kw
+    callKw (← fromC f) (← argsAt args n) k
+@[export PyObject_VectorcallMethod] def vectorcallMethod (name args nargsf names : USize) : BaseIO USize := do
   let n := nargsOf nargsf
-  let all ← argsAt args n
-  let some self := all[0]? | raise "SystemError" "bad argument to internal function"
-  callMeth self (← attrName name) (all.extract 1 all.size) (← kwTuple names (args + n * 8))
+  if names == 0 && n != 0 then
+    let r ← directNamed (← peek args) name (args + 8) (n - 1) 0
+    if r != noWay then return r
+  obj do
+    let all ← argsAt args n
+    let some self := all[0]? | raise "SystemError" "bad argument to internal function"
+    callMeth self (← attrName name) (all.extract 1 all.size) (← kwTuple names (args + n * 8))
 @[export PyObject_CallNoArgs] def callNoArgs (f : USize) : BaseIO USize := vectorcall f 0 0 0
 @[export PyObject_CallOneArg] def callOneArg (f x : USize) : BaseIO USize := do
   let g ← vectorOf f
@@ -465,14 +479,23 @@ def kwTuple (names args : USize) : M Kw := do
     let r ← callRaw g f (a + 8) (1 ||| 0x8000000000000000) 0
     cfree a
     return r
+  let r ← directOne f x
+  if r != noWay then return r
   obj do call (← fromC f) #[← fromC x]
-def callTuple (f args kw : USize) : BaseIO USize := obj do
-  if args == 0 then return ← callKw (← fromC f) #[] (← kwDict kw)
-  if (← flagsOf (← tyOf args)) &&& fTuple == 0 then typeError "argument list must be a tuple"
-  -- from the block: the caller may have put another item in a tuple that is already known here
-  let a ← items (args + Off.tuple.ob_item) (← peek (args + Off.var.ob_size))
-  let (f, k) := (← fromC f, ← kwDict kw)
-  deeper (callKw f a k)
+def callTuple (f args kw : USize) : BaseIO USize := do
+  if args == 0 then
+    let r ← direct f 0 0 0 kw
+    if r != noWay then return r
+  else if (← flagsOf (← tyOf args)) &&& fTuple != 0 then
+    let r ← direct f (args + Off.tuple.ob_item) (← peek (args + Off.var.ob_size)) args kw
+    if r != noWay then return r
+  obj do
+    if args == 0 then return ← callKw (← fromC f) #[] (← kwDict kw)
+    if (← flagsOf (← tyOf args)) &&& fTuple == 0 then typeError "argument list must be a tuple"
+    -- from the block: the caller may have put another item in a tuple that is already known here
+    let a ← items (args + Off.tuple.ob_item) (← peek (args + Off.var.ob_size))
+    let (f, k) := (← fromC f, ← kwDict kw)
+    deeper (callKw f a k)
 @[export PyObject_Call] def objectCall (f args kw : USize) : BaseIO USize := callTuple f args kw
 /-- Call of a `vectorcall` function by `run`. -/
 def vecCall (run : USize → USize → USize → USize → USize → M USize) (v f : USize) (a : Array Value) (kw : Kw) : M USize := do
@@ -501,46 +524,67 @@ the method of a class written in Python may have taken it away and come here by 
     vecCall (fun v a b c d => callRaw v a b c d) v f a kw
 @[export PyObject_CallObject] def callObject (f args : USize) : BaseIO USize := callTuple f args 0
 
-/-- Arguments made from a format, as `PyObject_CallFunction` reads them: one tuple stands for its items. -/
-def formatArgs (fmt va : USize) (sized : Bool) : M (Array Value) := do
-  if fmt == 0 then return #[]
-  if (← cstr fmt).trimAscii.isEmpty then return #[]
-  let r ← buildValue fmt va sized
-  if r == 0 then
-    match ← getErr with
-    | some e => throw e
-    | none => raise "SystemError" "NULL object passed to Py_BuildValue"
-  match ← takeC r with
-  | .tuple a => return a
-  | v => return #[v]
+/-- A call with arguments made from a format, as `PyObject_CallFunction` reads them: one tuple stands for its items. `quick` makes it from C to C if
+it can, given the arguments, their number, and their tuple. -/
+@[inline] def withFormat (fmt va : USize) (sized : Bool) (quick : USize → USize → USize → BaseIO USize) (slow : Array Value → M Value) : BaseIO USize := do
+  if ← noFormat fmt then
+    let r ← quick 0 0 0
+    if r != noWay then return r
+    return ← obj (slow #[])
+  let a ← buildValue fmt va sized
+  if a == 0 then
+    if ← errSet then return 0
+    return ← leaf 0 do raise "SystemError" "NULL object passed to Py_BuildValue"
+  let t ← if (← flagsOf (← tyOf a)) &&& fTuple != 0 then pure a else do
+    let t ← quickNew (← tupleTy) (Off.tuple.ob_item + 8)
+    poke (t + Off.var.ob_size) 1
+    poke (t + Off.tuple.ob_item) a
+    pure t
+  let r ← quick (t + Off.tuple.ob_item) (← peek (t + Off.var.ob_size)) t
+  if r != noWay then
+    decRefC t
+    return r
+  obj do
+    let .tuple xs := (← takeC t).prim | raise "SystemError" "bad argument to internal function"
+    slow xs
+where
+  noFormat (fmt : USize) : BaseIO Bool := do
+    if fmt == 0 then return true
+    let c ← peek8 fmt
+    if c == 0 then return true
+    if c > 32 then return false
+    return (← cstr fmt).trimAscii.isEmpty
+def callFormat (f fmt va : USize) (sized : Bool) : BaseIO USize :=
+  withFormat fmt va sized (fun a n t => direct f a n t 0) fun xs => do call (← fromC f) xs
+/-- The name is a text of C. -/
+def methFormat (o name fmt va : USize) (sized : Bool) : BaseIO USize :=
+  withFormat fmt va sized (fun a n t => directText o name a n t true) fun xs => do callMeth (← fromC o) (← nameAt name) xs
 /-- Objects up to NULL. -/
 partial def objectArgs (va : USize) (acc : Array Value := #[]) : M (Array Value) := do
   let p ← vaNext va
   if p == 0 then return acc
   objectArgs va (acc.push (← fromC p))
-@[export PyLean_VaCallFunction] def vaCallFunction (f fmt va : USize) : BaseIO USize := obj do call (← fromC f) (← formatArgs fmt va false)
-@[export PyLean_VaCallFunction_SizeT] def vaCallFunctionS (f fmt va : USize) : BaseIO USize := obj do call (← fromC f) (← formatArgs fmt va true)
-@[export PyLean_VaCallMethod] def vaCallMethod (o n fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr n)) (← formatArgs fmt va false)
-@[export PyLean_VaCallMethod_SizeT] def vaCallMethodS (o n fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr n)) (← formatArgs fmt va true)
-@[export PyLean_VaCallMethodId] def vaCallMethodId (o id fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← formatArgs fmt va false)
-@[export PyLean_VaCallMethodId_SizeT] def vaCallMethodIdS (o id fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← formatArgs fmt va true)
+@[export PyLean_VaCallFunction] def vaCallFunction (f fmt va : USize) : BaseIO USize := callFormat f fmt va false
+@[export PyLean_VaCallFunction_SizeT] def vaCallFunctionS (f fmt va : USize) : BaseIO USize := callFormat f fmt va true
+@[export PyLean_VaCallMethod] def vaCallMethod (o n fmt va : USize) : BaseIO USize := methFormat o n fmt va false
+@[export PyLean_VaCallMethod_SizeT] def vaCallMethodS (o n fmt va : USize) : BaseIO USize := methFormat o n fmt va true
+@[export PyLean_VaCallMethodId] def vaCallMethodId (o id fmt va : USize) : BaseIO USize := do methFormat o (← peek id) fmt va false
+@[export PyLean_VaCallMethodId_SizeT] def vaCallMethodIdS (o id fmt va : USize) : BaseIO USize := do methFormat o (← peek id) fmt va true
 /-- `_PyObject_CallMethod`: the name is an object. -/
-@[export PyLean_VaCallMethodObj] def vaCallMethodO (o n fmt va : USize) : BaseIO USize := obj do callMeth (← fromC o) (← attrName n) (← formatArgs fmt va false)
-@[export PyLean_VaCallMethodIdObjArgs] def vaCallMethodIdObj (o id va : USize) : BaseIO USize := obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← objectArgs va)
-@[export PyLean_VaCallFunctionObjArgs] def vaCallFunctionObj (f va : USize) : BaseIO USize := obj do call (← fromC f) (← objectArgs va)
-@[export PyLean_VaCallMethodObjArgs] def vaCallMethodObj (o n va : USize) : BaseIO USize := obj do callMeth (← fromC o) (← attrName n) (← objectArgs va)
-/-- What a function returned, with the exception that says so when it did not keep its word. -/
-@[export PyLean_Py_CheckFunctionResult] def checkResult (_ts f r where_ : USize) : BaseIO USize := do
-  let err ← errSet
-  if (r != 0) != err then return r
-  leaf 0 do
-    let who := do if f != 0 then reprV (← fromC f) else cstr where_
-    if r == 0 then raise "SystemError" s!"{← who} returned NULL without setting an exception"
-    let old ← getErr
-    decRef r
-    let n ← mkExc (excT "SystemError") #[.str s!"{← who} returned a result with an exception set"]
-    if let some e := old then if let .obj _ _ (.exc x) := n then modExc x ({ · with cause := e, context := e, suppress := true })
-    throw n
+@[export PyLean_VaCallMethodObj] def vaCallMethodO (o n fmt va : USize) : BaseIO USize :=
+  withFormat fmt va false (fun a k t => directNamed o n a k t true) fun xs => do callMeth (← fromC o) (← attrName n) xs
+@[export PyLean_VaCallMethodIdObjArgs] def vaCallMethodIdObj (o id va : USize) : BaseIO USize := do
+  let r ← withObjects va fun a n => do directText o (← peek id) a n 0
+  if r != noWay then return r
+  obj do callMeth (← fromC o) (.of (← cstr (← peek id))) (← objectArgs va)
+@[export PyLean_VaCallFunctionObjArgs] def vaCallFunctionObj (f va : USize) : BaseIO USize := do
+  let r ← withObjects va fun a n => direct f a n 0 0
+  if r != noWay then return r
+  obj do call (← fromC f) (← objectArgs va)
+@[export PyLean_VaCallMethodObjArgs] def vaCallMethodObj (o n va : USize) : BaseIO USize := do
+  let r ← withObjects va fun a k => directNamed o n a k 0
+  if r != noWay then return r
+  obj do callMeth (← fromC o) (← attrName n) (← objectArgs va)
 @[export PyLean_PyStack_AsDict] def stackAsDict (values names : USize) : BaseIO USize := obj do
   let mut d := Dict.empty
   for (k, v) in ← kwTuple names values do d := d.setStr k v

@@ -50,7 +50,7 @@ Capi.proxies Capi.proxiesMax Capi.pins Capi.viewBlocks Capi.told Capi.framePool 
 
 the C API's own memory: blocks, pools, tables of functions, texts
 Capi.fmtB Capi.backOn Capi.numAsleep Capi.sleepLimit Capi.poolLevel Capi.pool Capi.pools Capi.started Capi.crowd Capi.syncHead
-Capi.pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.interned Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.lastDictTag
+Capi.pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.interned Capi.names Capi.attrErr Capi.typeCallStub Capi.readBound Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.lastDictTag
 
 common in CPython too: _PyRuntime, static variables, the table of single-phase extensions
 Capi.single Capi.cHooks Capi.atExits Capi.earlyWarn Capi.earlyX Capi.earlyHooks Capi.perfMap Capi.shareable Capi.cShareable Capi.crossed Capi.nextCrossed Capi.channels Capi.nextChannel syslogOpen

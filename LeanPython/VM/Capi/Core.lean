@@ -508,6 +508,10 @@ def newBlock (ty size : USize) : BaseIO USize := do
 private opaque quickNewPrim (ty size : USize) : BaseIO USize
 /-- `newBlock`, faster. -/
 @[noinline] def quickNew (ty size : USize) : BaseIO USize := quickNewPrim ty size
+/-- Copy `n` references, which are counted. -/
+@[extern c inline "({ size_t* t_ = (size_t*)#1; size_t* s_ = (size_t*)#2; for (size_t i_ = 0; i_ < #3; i_++) { size_t* o_ = (size_t*)s_[i_]; t_[i_] = (size_t)o_; if (o_ && (int32_t)o_[0] >= 0) o_[0]++; } lean_box(0); })"]
+private opaque copyPrim (to from_ n : USize) : BaseIO Unit
+@[noinline] def copyRefs (to from_ n : USize) : BaseIO Unit := copyPrim to from_ n
 def noneC : USize := noneP ()
 def trueC : USize := trueP ()
 def falseC : USize := falseP ()
@@ -598,6 +602,16 @@ def hasMore (v pay : Value) : Bool := match v with
     | _ => false
 /-- Completes the block of a class: its slots. -/
 initialize fillType : Cell (Value → USize → BaseIO Unit) ← mkCell fun _ _ => pure ()
+
+/-- Value of the block of a method in C and its object, which `boundC` made. -/
+initialize readBound : Cell (USize → M Value) ← mkCell fun _ => return .unbound
+/-- Type of `AttributeError`, once C code has got one (`noAttrC`). -/
+initialize attrErr : Cell USize ← mkCell 0
+/-- Fields that own a reference in the blocks that have no value, and which are made here: `boundC`, `noAttrC`. -/
+def rawFields (ty : USize) : BaseIO (List USize) := do
+  if ty == cfuncTyP () then return [Off.cfunc.m_self]
+  if ty == (← attrErr.get) then return [Off.exc.args, Off.exc.traceback, Off.exc.context, Off.exc.cause, Off.excAttr.obj, Off.excAttr.name]
+  return []
 
 /-- Class, block and value read from it: the value of an instance with more fields (`structseq.c`). -/
 initialize readMore : Cell (Value → USize → Value → M Value) ← mkCell fun _ _ v => return v
@@ -1156,7 +1170,24 @@ where
     return .ok v
 
 partial def readOther (p ty fl : USize) : M Value := do
+  if ty == cfuncTyP () then
+    let v ← (← readBound.get) p
+    setWord p v
+    return v
   let c ← clsOf ty
+  if ty == (← attrErr.get) then
+    let one (o : USize) : M Value := do
+      let q ← peek (p + o)
+      if q == 0 then return .none else fromC q
+    let .tuple args ← one Off.exc.args | raise "SystemError" "an AttributeError without arguments"
+    let v ← mkExcF c args (Dict.ofStrs [("name", ← one Off.excAttr.name), ("obj", ← one Off.excAttr.obj)])
+    -- the value has them now; what else stands there is that of `fillExc`
+    for o in [Off.excAttr.name, Off.excAttr.obj] do
+      let q ← peek (p + o)
+      poke (p + o) 0
+      if q != 0 then lateRefs.modify (·.push q)
+    setWord p v
+    return v
   if fl &&& (fList ||| fDict) != 0 then
     let r ← if fl &&& fList != 0 then mkU (#[] : Array Value) else mkU Dict.empty
     let pay := if fl &&& fList != 0 then Value.list r else .dict r
@@ -1736,8 +1767,10 @@ def claimFrame (p : USize) : BaseIO Unit := do
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
   let fl ← flagsOf ty
-  if (← peek (wordAt p)) == 0 && (← peek (extraAt p)) == 0 && (fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) != 0 || ty == (← floatTy)) && fl &&& fMirror != 0 then
+  let plain := fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) != 0 || ty == (← floatTy)
+  if (← peek (wordAt p)) == 0 && (← peek (extraAt p)) == 0 && (plain || ty == cfuncTyP () || ty == (← attrErr.get)) && fl &&& fMirror != 0 then
     -- never looked at by Lean
+    if !plain then for o in ← rawFields ty do decRef? (← peek (p + o))
     if fl &&& fTuple != 0 then
       for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (p + Off.tuple.ob_item + i.toUSize * 8))
     else if fl &&& fStr != 0 then

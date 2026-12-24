@@ -43,7 +43,8 @@ private def moreOwned (v : Value) : BaseIO (List USize) := do
 /-- The fields of a block that `unlinkMirror` empties: like the C types that have no `tp_clear`, tuples are left out. -/
 private def clearable (p fl : USize) : BaseIO (List USize) := do
   let word ← peek (wordAt p)
-  if fl &&& (fTuple ||| fList) != 0 || word == 0 then return []
+  if fl &&& (fTuple ||| fList) != 0 then return []
+  if word == 0 then return ← rawFields (← tyOf p)
   let v ← getV word
   if v.prim matches .mview _ then return []
   return ownedFields fl v ++ (← moreOwned v)
@@ -59,6 +60,7 @@ private partial def mirrorRefs (p fl out : USize) : BaseIO Unit := do
   else if word != 0 then
     let v ← getV word
     for o in ownedFields fl v ++ (← moreOwned v) do each (p + o) 1
+  else for o in ← rawFields (← tyOf p) do each (p + o) 1
   lentRefs p out
 /-- Attributes that an object of C keeps for Lean, or 0. -/
 private def attrsOf (p : USize) : BaseIO USize := do

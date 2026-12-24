@@ -41,17 +41,18 @@ def clsC (t : USize) : M Value := do
 @[export PyType_ClearCache] def typeClearCache (_ : USize) : BaseIO USize := return 0
 
 /-- `_PyObject_GC_New`-like allocation of an instance of `t` with `n` items. -/
-@[export PyType_GenericAlloc] def genericAlloc (t n : USize) : BaseIO USize := leaf 0 do
+@[export PyType_GenericAlloc] def genericAlloc (t n : USize) : BaseIO USize := do
+  let fl ← flagsOf t
   let item ← peek (t + ty.tp_itemsize)
   -- one more than the size, for the sentinel
-  let size := (← peek (t + ty.tp_basicsize)) + (if item == 0 then 0 else (n + 1) * item)
-  let p ← callRaw (← symAddr (if ← tyHas t fGc then "PyLean_gc_alloc" else "PyLean_alloc")) ((size + 7) &&& (0 - 8))
-  if p == 0 then outOfMemory
+  let size := ((← peek (t + ty.tp_basicsize)) + (if item == 0 then 0 else (n + 1) * item) + 7) &&& (0 - 8)
+  let p ← if fl &&& fGc != 0 then zeroGcAlloc size else zeroAlloc size
+  if p == 0 then return ← noMemory
   poke p 1
   poke (p + 8) t
-  if ← tyHas t fHeap then incRef t
+  if fl &&& fHeap != 0 then incRef t
   if item != 0 then poke (p + var.ob_size) n
-  if ← tyHas t fGc then discard <| callRaw (← symAddr "PyObject_GC_Track") p
+  if fl &&& fGc != 0 then gcTrack p
   return p
 @[export PyType_GenericNew] def genericNew (t _ _ : USize) : BaseIO USize := do callRaw (← peek (t + ty.tp_alloc)) t 0
 
@@ -292,6 +293,10 @@ where
       (← rdDict r).items.mapM fun (k, v) => do match k.prim with | .str s => return (s, v) | _ => typeError "keywords must be strings"
     let .tuple a ← (if args == 0 then pure (Value.tuple #[]) else return (← fromC args).prim : M Value) | badCall
     callKw (← getattr objectT "__new__") (#[← fromC t] ++ a) kwargs
+  let quick ← do
+    if (← flagsOf t) &&& 0x100000 != 0 || kw != 0 then pure false
+    else if args == 0 then pure true else pure ((← peek (args + Off.var.ob_size)) == 0)
+  if quick then return ← callRaw (← peek (t + ty.tp_alloc)) t 0
   let r ← api 0 do
     let me ← symAddr "PyLean_object_new"
     let size (p o : USize) : BaseIO USize := if p == 0 then pure 0 else peek (p + o)
@@ -553,6 +558,14 @@ def newCFunc (d self module cls : USize) : M Value := do
 @[export PyCMethod_New] def cMethodNew (d self module cls : USize) : BaseIO USize := obj (newCFunc d self module cls)
 @[export PyCFunction_NewEx] def cFunctionNewEx (d self module : USize) : BaseIO USize := obj (newCFunc d self module 0)
 @[export PyCFunction_New] def cFunctionNew (d self : USize) : BaseIO USize := obj (newCFunc d self 0 0)
+
+initialize readBound.set fun p => do
+  let (d, o) := (← peek (p + cfunc.m_ml), ← peek (p + cfunc.m_self))
+  let self ← fromC o
+  let name ← cstr (← peek d)
+  if let some f@(.bi _ 1 u) ← lookupMro (← typeOfM self) name then if (← rdFn u).cdef == d then return .meth self f
+  -- the class has changed since
+  newCFunc d o 0 0
 
 /-- The C function that stands for a function of Lean: `METH_FASTCALL | METH_KEYWORDS`. -/
 def fastStub (f : U) (method : Bool) : M USize := do

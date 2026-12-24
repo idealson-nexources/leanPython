@@ -1,5 +1,6 @@
 /- Types: `PyType_Ready`, `PyType_FromSpec`, inheritance and update of slots (`Objects/typeobject.c`). -/
 import LeanPython.VM.Capi.Descr
+import LeanPython.VM.Capi.Direct
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -433,7 +434,12 @@ def fill (c : Value) (t : USize) : M Unit := do
       if n == "tp_getattro" && isCls c objectT then poke q (← symAddr "PyObject_GenericGetAttr"); continue
       if n == "tp_setattro" && isCls c objectT then poke q (← symAddr "PyObject_GenericSetAttr"); continue
       if n == "tp_alloc" && isCls c objectT then poke q (← symAddr "PyType_GenericAlloc"); continue
-      if let some f := slotFn n (findIn c) (some c) then poke q (← mkStub f)
+      if let some f := slotFn n (findIn c) (some c) then
+        let g ← mkStub f
+        if n == "tp_call" && isCls c typeT then
+          typeCallStub.set g
+          poke q (← symAddr "PyLean_type_call")
+        else poke q g
     if ns.getStr? "__hash__" matches some .none then if (← peek (t + ty.tp_hash)) == 0 then poke (t + ty.tp_hash) (← symAddr "PyObject_HashNotImplemented")
     if b != 0 then
       for m in d.mro.extract 1 d.mro.size do

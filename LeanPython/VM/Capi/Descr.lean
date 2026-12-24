@@ -86,7 +86,7 @@ def methodOf (c : Value) (t : USize) (m : MethDef) : M Value := do
     let u ← mkU ({ fn := fun a kw => do withC a[0]! fun s => callDef m.fn m.flags what s t (a.extract 1 a.size) kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     return .bi m.name 3 u
   else if m.flags &&& 0x20 != 0 then
-    let u ← mkU ({ fn := fun a kw => callDef m.fn m.flags (return m.name) 0 0 a kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
+    let u ← mkU ({ fn := fun a kw => callDef m.fn m.flags what 0 0 a kw, owner := c, doc := m.text, sig := m.sig, cdef := m.addr } : NFn)
     mkObj staticT (.staticm (← mkU (Value.bi m.name 0 u)))
   else
     let u ← mkU ({ fn := fun a kw => do

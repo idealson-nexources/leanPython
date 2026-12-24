@@ -11,6 +11,7 @@ Two kinds of blocks behind a `PyObject*`; `ob_refcnt` counts C's references only
    of the String/ByteArray/Array itself for str, bytes, tuple. Ints and floats: no key, a new block each time; None, True, False, Ellipsis,
    NotImplemented, ints -5..256: fixed and immortal.
    Word 0 = made by C and not read yet (PyTuple_New, PyList_New, PyBytes_FromStringAndSize(NULL), PyUnicode_New): the value is read at the first `fromC`.
+   So are a bound function of C and an `AttributeError` that the short ways of `Direct.lean` make (`readBound`, `rawFields`): most end without a value.
 2. **Native**: instance of a type with C code in its bases. The block is the object. Lean sees `.obj cls attrs (.owned g payload)` where `g` is a `CRef`:
    an external object that owns 1 in `ob_refcnt` and one reference to `attrs`. A proxy can die and be made again: while one lives, the table
    `address -> CRef` gives the same `attrs`, so `is` and `id` hold. Release: at once if ob_refcnt > 1, else put off to the next safe point

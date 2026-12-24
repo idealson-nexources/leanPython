@@ -660,7 +660,18 @@ initialize nativeCall.set fun f args kw => do
   if let .cls r := f then
     let t ← mirrorGet r.raw
     let v ← if t == 0 then pure 0 else peek (t + ty.tp_vectorcall)
-    if v == 0 then return none
+    if v == 0 then
+      -- a type of C from its call to its end: one crossing for `tp_new` and `tp_init`
+      if t == 0 then return none
+      if !(← callsC t) then return none
+      let k ← if kw.isEmpty then pure 0 else toC (← mkDict (kw.foldl (fun d (n, v) => d.setStr n v) .empty))
+      let a ← toC (.tuple args)
+      let o ← (inC (typeCall t a k)).toBaseIO
+      decRef a
+      decRef? k
+      match o with
+      | .ok o => return some (← result o name)
+      | .error e => throw e
     return some (← withC f fun p => do result (← vecCall (fun v a b c d => callC v a b c d) v p args kw) name)
   let p ← nativeOf f
   if p == 0 then return none
