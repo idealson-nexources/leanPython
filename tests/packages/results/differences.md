@@ -27,6 +27,17 @@ from before `tracemalloc` was written. `test_item_selection`, which had one fail
 and with `cffi` the count is 48,157, where CPython has 48,158 on this processor (48,161 in the reference, less the 3 of `test_cpu_features`). These two
 numbers are sums of the pass without `cffi` and of the two files run again with it, not one pass.
 
+## The 133 programs with their warnings
+
+`many.py --warnings FILTER` runs them without `-W ignore` and compares stderr too. With Python's default filters (`many-warnings-default.txt`): 133 of 133 are as CPython.
+With `-W always` (`many-warnings-always.txt`): 130. The three others:
+
+- `google-api-core`: CPython gives one more warning, about `grpcio-status`. Its environment is shared by all packages and holds `grpcio`; in a new one CPython prints what we print. Conditions.
+- `s3fs`, `openai`: `ResourceWarning` at the exit, for the sockets and the event loop of a daemon thread. **A difference of ours**, `daemon-exit.py` here: what a daemon
+  thread still holds is destroyed at the exit, and `__del__` runs; CPython leaves it (3 times of 3 each). With the default filters nothing is seen, unless `__del__` does something.
+
+The programs of `many.txt` are short, so this says little about the warnings of a long program: none of them has a line that gives pandas' false warning, below.
+
 ## pandas: a false warning in ordinary programs
 
 `refcount-setitem.py` and `pandas-false-warning.py`, here. In `__setitem__` called by `obj[k] = v`, `sys.getrefcount(self)` is one less than with CPython 3.12
