@@ -594,11 +594,16 @@ def isDataDescr (attr : Value) : BaseIO Bool := do
   | .obj c _ _ => return exactly c propT || (← lookupMro c "__set__").isSome || (← lookupMro c "__delete__").isSome
   | _ => return false
 
+/-- Where a function keeps its attributes: the dict of `FuncData.attrs`, unless that one only refers to an instance of a subclass of `dict`. -/
+def funcDict (r : U) : BaseIO U := do
+  let d := (← rdFunc r).attrs
+  let x ← rdDict d
+  return if x.slots[0]? matches some Value.dummy then x.fwd.getD d else d
 /-- The dict of attributes of an object, if it has one. -/
 def dictOf? (v : Value) : BaseIO (Option U) := do
   match v with
   | .obj (.cls r) d _ => if (← rdCls r).hasDict then return some ((← rdDict d).fwd.getD d) else return none
-  | .func r => return some (← rdFunc r).attrs
+  | .func r => return some (← funcDict r)
   | .module d => return some d
   | .obj _ d _ => return some d
   | _ => return none
@@ -1760,7 +1765,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
       return d.bases.push (.dict d.ns)
     | .func r => do
       let f ← rdFunc r
-      return f.defaults ++ f.caps ++ #[f.kwDefaults, .dict f.globals, .dict f.attrs, f.code.self]
+      return f.defaults ++ f.caps ++ #[f.kwDefaults, .dict f.globals, .dict (← funcDict r), f.code.self]
     | .gen _ r => do
       -- as in CPython, a running frame does not show what it holds
       let st ← (r.ref GenState).get
@@ -1769,7 +1774,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
   -- a cell seen from Python has no attributes
   if let some u := cell? v then return ← plain (.cell u)
   match v with
-  | .obj c d _ => return #[c] ++ (← plain v.prim) ++ (← dict d)
+  | .obj c d _ => return #[c] ++ (← plain v.prim) ++ (← dict ((← rdDict d).fwd.getD d))
   | v => plain v
 
 /-- What the `tp_traverse` of an object of C code shows, given its block. -/

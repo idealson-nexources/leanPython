@@ -175,7 +175,7 @@ def attrsOf (o : Value) : BaseIO Attrs := do
     if let some f := d.fwd then return .dict (← rdDict f)
     if d.entries.size > 30 then return .dict d
     return .values d
-  | .func f => return .lazy ((← rdDict (← rdFunc f).attrs).live == 0)
+  | .func f => return .lazy ((← rdDict (← funcDict f)).live == 0)
   | _ => return .lazy true
 
 @[inline] def at_ (d : Dict) (n : Nm) : Option Nat := d.findStr n.h n.s

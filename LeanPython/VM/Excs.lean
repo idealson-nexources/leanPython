@@ -76,9 +76,8 @@ def initExcs : BaseIO Unit := do
     let .bool b := x | typeError "attribute value type must be bool"
     modExc (← excRef v) ({ · with suppress := b })) true
   let hasState (v : Value) : M (Option Value) := do
-    match v with
-    | .obj _ d _ => return if (← rdDict d).live > 0 then some (.dict d) else none
-    | _ => return none
+    let some d ← dictOf? v | return none
+    if (← rdDict d).live > 0 then return some (← instDict v) else return none
   reg baseExcT "__reduce__" fun a _ => do
     let args := Value.tuple (← excArgs a[0]!)
     return .tuple (#[typeOf a[0]!, args] ++ (← hasState a[0]!).toArray)

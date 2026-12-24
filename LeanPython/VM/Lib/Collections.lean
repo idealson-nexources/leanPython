@@ -447,10 +447,7 @@ def initDicts : BaseIO Unit := do
     discard <| callMeth r "update" #[v]
     return r
   regS odictT "__ior__" "other, /" fun v a => do discard <| callMeth v "update" #[a[0]!]; return v
-  regGet odictT "__dict__" (fun v => do match v with | .obj _ d _ => return .dict d | _ => return .none) (some fun v x => do
-    let .dict r := x.prim | typeError "__dict__ must be set to a dictionary"
-    let n ← rdDict r
-    if let .obj _ d _ := v then modDict d fun o => { n with slots := o.slots, guard := o.guard })
+  regGet odictT "__dict__" instDict (some setOwnDict)
   -- fields of named tuples: index, docstring
   let tg (v : Value) : M (Cell (Array Value)) := payload (Array Value) v
   regNew tupleGetterT "index, doc, /" fun c a => do discard <| index a[0]!; mkInst c a

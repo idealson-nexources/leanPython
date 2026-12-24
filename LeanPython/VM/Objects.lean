@@ -374,6 +374,59 @@ def offsetIn (name : String) (has : ClassData → Bool) (front : Int) (c : Value
 def dictOffset : Value → M Int := offsetIn "__dictoffset__" (·.hasDict) (-1)
 def weakOffset : Value → M Int := offsetIn "__weakrefoffset__" (·.hasWeak) (-32)
 
+/-- Does anything but the object `v` hold the dict that it began with? What calls `__del__` holds it too, for the object. Ask before taking `v`
+apart, which counts as one more. -/
+@[noinline] def dictShared (v : @& Value) : BaseIO Bool := do
+  let .obj _ d p := v | return true
+  let c := (elemRefs #[d] 0).toUInt32.toInt32.toInt
+  return c ≤ 0 || c > (if p matches .owned .. then 3 else 2)
+/-- The instance of a subclass of `dict` that was given to an object as its `__dict__`; `x` is what the object began with. -/
+def wholeDict (x : Dict) : Option Value := do
+  let new ← x.fwd
+  let w@(.obj ..) ← x.slots.back? | none
+  let .dict r := w.prim | none
+  if r.addr == new.addr then some w else none
+/-- The attributes of an object are from now on in the dict `new`; `d` is where they are when none was given. If something else holds the former
+dict (`held`), it stays as it is; otherwise its items end here. `whole`: the instance of a subclass of `dict` that `new` belongs to; it is kept
+after the values of `__slots__`, of which there are `n`. -/
+def giveDict (d new : @& U) (held : Bool) (whole : Value) (n : Nat) : BaseIO Unit := do
+  modDict d fun old =>
+    let slots := if (wholeDict old).isSome then old.slots.pop else old.slots
+    let slots := if whole matches .unbound then slots else (slots ++ Array.replicate (n - slots.size) Value.unbound).push whole
+    if new.addr == d.addr then { old with slots, fwd := none }
+    else if held then { old with slots, fwd := some new }
+    else { Dict.empty with slots, guard := old.guard, fwd := some new }
+
+/-- `__dict__` of an object. -/
+def instDict (v : Value) : M Value := do
+  if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
+  let some d ← dictOf? v | noAttr v "__dict__"
+  let w ← match v with
+    | .obj _ own _ => pure (wholeDict (← rdDict own))
+    | .func r => let x ← rdDict (← rdFunc r).attrs; pure (if x.slots[0]? matches some Value.dummy then wholeDict x else none)
+    | _ => pure none
+  return w.getD (.dict d)
+def setInstDict (v x : Value) : M Unit := do
+  if v matches .cls _ then attrError s!"attribute '__dict__' of 'type' objects is not writable"
+  let new ← match x with
+    | .unbound => mkU Dict.empty
+    | x => match x.prim with
+      | .dict r => pure r
+      | _ => typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
+  if ← isSubclassRaw (typeOf v) moduleT then attrError "readonly attribute"
+  let held ← dictShared v
+  match v with
+  | .func r =>
+    -- see `funcDict`
+    let new ← if x matches .obj .. then mkU { Dict.empty with slots := #[.dummy, x], fwd := some new } else pure new
+    (r.ref FuncData).modify ({ · with attrs := new })
+  | .obj c d _ => giveDict d new held (if x matches .obj .. then x else .unbound) (← match c with | .cls r => pure (← rdCls r).nslots | _ => pure 0)
+  | _ => typeError "readonly attribute"
+/-- The same for the types of which CPython writes this attribute in C. -/
+def setOwnDict (v x : Value) : M Unit := do
+  if x matches .unbound then if !(← isSubclassRaw (typeOf v) moduleT) then typeError "cannot delete __dict__"
+  setInstDict v x
+
 def initType : BaseIO Unit := do
   for t in [noneT, ellipsisT, notImplT, funcT, biT, mdescT, wdescT, cdescT, mwrapT, getsetT, memberT, mproxyT, cellT, methT, genT, coroT, agenT, keysT, valuesT,
       itemsT, tracebackT, frameT, codeT, mviewT] do if let .cls r := t then modCls r ({ · with final := true })
@@ -570,28 +623,19 @@ def initType : BaseIO Unit := do
   regGet typeT "__dictoffset__" (fun v => return .int (← dictOffset v)) none true
   regGet typeT "__weakrefoffset__" (fun v => return .int (← weakOffset v)) none true
   -- descriptors given to classes whose instances have a dict or can be weakly referenced
-  let instDict (v : Value) : M Value := do
-    if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
-    match ← dictOf? v with
-    | some d => return .dict d
-    | none => noAttr v "__dict__"
-  let setInstDict (v x : Value) : M Unit := do
-    if v matches .cls _ then attrError s!"attribute '__dict__' of 'type' objects is not writable"
-    let new ← match x with
-      | .unbound => if v matches .func _ then typeError "cannot delete __dict__" else mkU Dict.empty
-      | x => match x.prim with
-        | .dict r => pure r
-        | _ => typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
-    if ← isSubclassRaw (typeOf v) moduleT then attrError "readonly attribute"
-    match v with
-    | .func r => (r.ref FuncData).modify ({ · with attrs := new })
-    | .obj _ d _ => modDict d fun old => { Dict.empty with slots := old.slots, guard := old.guard, fwd := if new.addr == d.addr then none else some new }
-    | _ => typeError "readonly attribute"
   for t in [typeT, moduleT] do if let .cls r := t then modCls r ({ · with hasDict := true, hasWeak := true })
+  let setDict (v x : Value) : M Unit := do
+    -- as the class written in C does that gives a dict to its instances (`subtype_setdict`)
+    if x matches .unbound then if let .obj (.cls r) .. := v then
+      if ← (← rdCls r).mro.anyM fun c => do
+        let .cls c := c | return false
+        let d ← rdCls c
+        return d.builtin && d.hasDict && (d.module == "builtins" || d.module == "collections") then return ← setOwnDict v x
+    setInstDict v x
   dictDescr.set fun c => (
-    return .desc false (← mkU ({ name := "__dict__", owner := c, get := instDict, set := some setInstDict, doc := .str "dictionary for instance variables" } : DescData)),
+    return .desc false (← mkU ({ name := "__dict__", owner := c, get := instDict, set := some setDict, doc := .str "dictionary for instance variables" } : DescData)),
     return .desc false (← mkU ({ name := "__weakref__", owner := c, get := weakList, doc := .str "list of weak references to the object" } : DescData)))
-  for t in [funcT, moduleT, baseExcT] do regGet t "__dict__" instDict (some setInstDict)
+  for t in [funcT, moduleT, baseExcT] do regGet t "__dict__" instDict (some setOwnDict)
 where
   weakList (v : Value) : M Value := do
     let .obj _ d _ := v | return .none
@@ -885,7 +929,7 @@ def initFuncs : BaseIO Unit := do
       | _ => return .meth c f
     for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
     regGet t "__isabstractmethod__" fun v => return .bool (← isAbstractFn (← (← inner v).get))
-    regGet t "__dict__" fun v => do match v with | .obj _ d _ => return .dict d | _ => return .none
+    regGet t "__dict__" instDict (some setOwnDict)
     reg t "__repr__" fun a _ => return .str s!"<{← clsName (typeOf a[0]!)}({← reprV (← (← inner a[0]!).get)})>"
     if isS then reg t "__call__" fun a kw => do callKw (← (← inner a[0]!).get) (a.extract 1 a.size) kw
     if let .cls r := t then modCls r ({ · with hasDict := true })

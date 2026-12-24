@@ -666,9 +666,7 @@ def initAst : BaseIO Unit := do
       regV c "end_lineno" .none
       regV c "end_col_offset" .none
   openCls astT
-  regGet astT "__dict__" (fun v => return match v with | .obj _ d _ => .dict d | _ => .none) (some fun v x => do
-    let .dict r := x.prim | typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
-    if let .obj _ d _ := v then modDict d fun _ => Dict.empty; for (k, y) in (← rdDict r).items do dictSetR d k y)
+  regGet astT "__dict__" instDict (some setOwnDict)
   regStatic astT "__new__" fun a _ => newObj a[0]! .none
   reg astT "__init__" fun a kws => do
     let self := a[0]!

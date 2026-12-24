@@ -424,7 +424,7 @@ def initGeneric : BaseIO Unit := do
     let d ← nd a[0]!
     for (k, v) in kw do dictSetR d (.str k) v
     return .none
-  regGet simpleNsT "__dict__" (fun v => return .dict (← nd v)) none
+  regGet simpleNsT "__dict__" (fun v => return .dict (← nd v)) none true
   regS simpleNsT "__repr__" "" fun v _ => do
     let c := typeOf v
     let n ← if isCls c simpleNsT then pure "namespace" else clsName c

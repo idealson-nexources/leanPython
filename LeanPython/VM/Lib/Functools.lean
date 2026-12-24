@@ -80,13 +80,8 @@ def initFunctools : BaseIO Unit := do
   regGet partialT "func" (fun v => return (← pd v).fn) none true
   regGet partialT "args" (fun v => return .tuple (← pd v).args) none true
   regGet partialT "keywords" (fun v => return .dict (← pd v).kw) none true
-  let instDict (v : Value) : M Value := do match v with | .obj _ d _ => return .dict d | _ => return .none
-  let setDict (v x : Value) : M Unit := do
-    let .dict r := x.prim | typeError s!"__dict__ must be set to a dictionary, not a '{← typeName x}'"
-    let new ← rdDict r
-    if let .obj _ d _ := v then modDict d fun o => { new with slots := o.slots, guard := o.guard }
-  regGet partialT "__dict__" instDict (some setDict)
-  regGet lruT "__dict__" instDict (some setDict)
+  regGet partialT "__dict__" instDict (some setOwnDict)
+  regGet lruT "__dict__" instDict (some setOwnDict)
   regS partialT "__repr__" "" fun v _ => do
     let s ← withReprGuard v "..." do
       let p ← pd v
@@ -99,7 +94,7 @@ def initFunctools : BaseIO Unit := do
     return .str s
   regS partialT "__reduce__" "" fun v _ => do
     let p ← pd v
-    let d ← match v with | .obj _ d _ => pure (if (← rdDict d).live > 0 then Value.dict d else .none) | _ => pure .none
+    let d ← match ← dictOf? v with | some d => if (← rdDict d).live > 0 then instDict v else pure .none | none => pure .none
     return .tuple #[typeOf v, .tuple #[p.fn], .tuple #[p.fn, .tuple p.args, .dict p.kw, d]]
   regS partialT "__setstate__" "state, /" fun v a => do
     let bad {α : Type} : M α := typeError "invalid partial state"
