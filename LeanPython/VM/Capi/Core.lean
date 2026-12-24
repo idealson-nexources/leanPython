@@ -75,7 +75,8 @@ def cstr (p : USize) : BaseIO String := do
 @[extern c inline "((size_t)#2)"] opaque ownPrim {α : Type} (a : α) : BaseIO USize
 @[noinline] def ownV (v : Value) : BaseIO USize := ownPrim v
 @[noinline] def ownU (u : U) : BaseIO USize := ownPrim u
-@[extern c inline "({ lean_object* o_ = (lean_object*)#3; lean_inc(o_); o_; })"] private opaque getPrim {α : Type} [Nonempty α] (w : USize) : BaseIO α
+-- a block that was given back has no tag and no fields: see `revive`
+@[extern c inline "({ lean_object* o_ = (lean_object*)#3; if (__builtin_expect(!lean_is_scalar(o_) && !(*(size_t*)o_ >> 48), 0)) lean_internal_panic(\"a value was asked for after its end\"); lean_inc(o_); o_; })"] private opaque getPrim {α : Type} [Nonempty α] (w : USize) : BaseIO α
 @[extern c inline "((lean_object*)#3)"] private opaque takePrim {α : Type} [Nonempty α] (w : USize) : BaseIO α
 /-- What a word stands for; the memory keeps its reference. -/
 @[noinline] def getV (w : USize) : BaseIO Value := getPrim w
@@ -341,7 +342,8 @@ def keepMem (p mem : USize) : BaseIO Unit := do (← extraOf p).modify fun e => 
 -- marked (1), and the list is compared when Lean reads it; before that if C gave back an item, whose end must not wait (`lookSoon`). Lean's changes of a marked cell (2) put its nodes among the dirty ones, which are
 -- written before C runs. The bytes of bytearrays may come to be shared by a mere read: they are all looked at each time.
 /-- Mark or unmark a cell. -/
-@[extern c inline "({ lean_object* r_ = (lean_object*)#1; r_->m_other = (r_->m_other | #2) & ~#3; lean_box(0); })"] private opaque markPrim (r : USize) (on off : UInt32) : BaseIO Unit
+@[extern c inline "({ lean_object* r_ = (lean_object*)#1; if (__builtin_expect(!lean_is_ref(r_), 0)) lean_internal_panic(\"a cell was marked after its end\"); \
+  r_->m_other = (r_->m_other | #2) & ~#3; lean_box(0); })"] private opaque markPrim (r : USize) (on off : UInt32) : BaseIO Unit
 @[noinline] def markCell (r : USize) (on off : UInt32) : BaseIO Unit := markPrim r on off
 /-- Rings of nodes, by the place of their links in the node: 0 put `n` at the end, 1 take it out, 2 take the first one out, 3 is the ring empty?,
 4 where the ring begins, for `calmIn` and `calmOut`: it is empty when the word `at_` there leads back there. -/

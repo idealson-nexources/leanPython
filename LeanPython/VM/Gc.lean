@@ -212,7 +212,7 @@ def homeAt (a : USize) : BaseIO USize := do
       if t == 253 || t == 246 then return x
   return 0
 /-- The value at an address known to be that of one. -/
-@[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"] opaque valueAt (a : USize) : BaseIO Value
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; if (__builtin_expect(!lean_is_scalar(o_) && !(*(size_t*)o_ >> 48), 0)) lean_internal_panic(\"a value was asked for after its end\"); lean_inc(o_); o_; })"] opaque valueAt (a : USize) : BaseIO Value
 initialize cWorld : Cell (Option CWorld) ← mkCell none
 
 def Found.release (f : Found) : BaseIO Unit := do freePrim f.cells; freePrim f.contents

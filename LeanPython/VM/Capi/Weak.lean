@@ -63,7 +63,7 @@ initialize weakTarget.set fun p => do
       -- the dictionary may outlive the object: another object would need another key
       modDict u ({ · with guard := none })
       if (← weakTab.get).contains k then
-        deadKeys.modify fun a => if a.contains k then a else a.push k
+        if !(← hasEnded k) then guardDead k
         runPending
   dropWord w
   if let some e := old then setErr e

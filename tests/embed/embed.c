@@ -114,11 +114,32 @@ static int lives(void) {
     return 0;
 }
 
+/* a hook in C gets the code that each interpreter runs, and nobody ends the interpreters: what one of them left is not met again by the next ones */
+static long codes;
+static int look(const char *event, PyObject *args, void *data) {
+    if (!strcmp(event, "exec") && PyTuple_GET_SIZE(args) == 1 && PyCode_Check(PyTuple_GET_ITEM(args, 0))) codes++;
+    return 0;
+}
+static int audited(void) {
+    PySys_AddAuditHook(look, 0);
+    Py_InitializeEx(1);
+    for (int i = 0; i < 3; i++) {
+        long before = codes;
+        Py_NewInterpreter();
+        PyRun_SimpleString("import textwrap, json; class_ = type('C', (), {}); print(json.dumps(textwrap.wrap('a b', 1)))");
+        printf("%d\n", codes > before);
+    }
+    fflush(stdout);
+    Py_Finalize();
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *name = argc > 1 ? argv[1] : "";
     if (!strcmp(name, "simple")) return simple();
     if (!strcmp(name, "config")) return config(argc - 1, argv + 1);
     if (!strcmp(name, "threads")) return threads();
     if (!strcmp(name, "lives")) return lives();
+    if (!strcmp(name, "audited")) return audited();
     return Py_BytesMain(argc, argv);
 }

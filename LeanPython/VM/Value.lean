@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import LeanPython.VM.Fast
 
 /-
@@ -119,13 +120,29 @@ initialize place : Cell USize ← mkCell 0
 initialize awayKeys : Cell (Array USize) ← mkCell #[]
 initialize awayObjs : Cell (Array (USize × U)) ← mkCell #[]
 
-@[export lp_guard_dead] private def guardDead (k : USize) : BaseIO Unit := do
+/-- The object with this key has ended. -/
+@[export lp_guard_dead] def guardDead (k : USize) : BaseIO Unit := do
   if k &&& placeBits == (← place.get) then deadKeys.modify (·.push k); attention.set true
   else awayKeys.modify (·.push k)
 @[export lp_guard_scan] private def guardScan (_ : USize) (_ : U) : BaseIO Unit := pure ()
 /-- Objects of C code (their addresses) that lost their last reference, and what gives them back; see `Capi/Core.lean`. -/
 initialize deadRefs : Cell (Array USize) ← mkCell #[]
 initialize releaseRefs : Cell (Array USize → BaseIO Unit) ← mkCell fun _ => pure ()
+
+-- What ended and was not dealt with yet is asked for by these three only (`tests/cells.py`): it may wait for another interpreter than the one that asks,
+-- and what is missed here brings a dead object back. A key is in one list only, which its own bits tell: what waits for the others can be long, and is not
+-- gone through for an object of the interpreter that runs, whose own list is empty after each statement.
+def madeHere (k : USize) : BaseIO Bool := return k &&& placeBits == (← place.get)
+/-- Has the object with this key ended? -/
+def hasEnded (k : USize) : BaseIO Bool := do
+  if ← madeHere k then return (← deadKeys.get).contains k
+  return (← awayKeys.get).contains k
+/-- The keys of all those objects. -/
+def endedKeys : BaseIO (Std.HashSet USize) := return Std.HashSet.insertMany (Std.HashSet.insertMany {} (← deadKeys.get)) (← awayKeys.get)
+/-- The objects that wait for their finalizers, among those that the interpreter of this key made. -/
+def waitingObjs (k : USize) : BaseIO (Array U) := do
+  if ← madeHere k then return (← deadObjs.get).map (·.ref)
+  return (← awayObjs.get).map (·.2)
 
 /-- Fresh object reporting `k` in `deadKeys` when it is released; the running interpreter is in `k`. -/
 @[extern c inline "({ extern lean_object* lp_guard_dead(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))lp_guard_dead, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
@@ -149,8 +166,8 @@ private opaque ownerPrim (o : U) (place : USize) : BaseIO Guard
 -- writes: no cell is anchored through a guard
 @[extern c inline "({ lean_object* d_ = (lean_object*)((size_t)lean_to_external(#1)->m_data & 0xFFFFFFFFFFFF); lean_to_external(#1)->m_data = 0; if (d_) lean_dec(d_); lean_box(0); })"]
 private opaque disarmPrim (g : @& Guard) : BaseIO Unit
-/-- The guard at an address known to be alive. -/
-@[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"]
+/-- The guard at an address known to be alive (see `revive`). -/
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; if (__builtin_expect(!lean_is_external(o_), 0)) lean_internal_panic(\"a guard was asked for after its end\"); lean_inc(o_); o_; })"]
 private opaque reviveGuardPrim (a : USize) : BaseIO Guard
 @[noinline] def reviveGuard (a : USize) : BaseIO Guard := reviveGuardPrim a
 @[extern c inline "((size_t)#1)"] private opaque guardAddrPrim (g : @& Guard) : USize
@@ -170,8 +187,9 @@ private opaque ownsPrim (g : @& Guard) : BaseIO Bool
 /-- Address of a cell, without keeping it alive. -/
 @[extern c inline "((size_t)#1)"] private opaque addrPrim (u : @& U) : USize
 @[noinline] def U.raw (u : @& U) : USize := addrPrim u
-/-- Cell at an address known to be alive. -/
-@[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"]
+/-- Cell (or bound method, for a weak reference to one) at an address known to be alive. A block that was given back has neither a tag nor fields: to count references in it would damage the list of free blocks, which
+shows much later and somewhere else, and only for some places of the heap. So that ends the process here. -/
+@[extern c inline "({ lean_object* o_ = (lean_object*)#1; if (__builtin_expect(!(*(size_t*)o_ >> 48), 0)) lean_internal_panic(\"a cell was asked for after its end\"); lean_inc(o_); o_; })"]
 private opaque revivePrim (a : USize) : BaseIO U
 @[noinline] def revive (a : USize) : BaseIO U := revivePrim a
 @[extern c inline "((size_t)lean_to_external(#1)->m_data)"] private opaque keyPrim (g : @& Guard) : USize

@@ -5,6 +5,7 @@
 A cell that is forgotten would leak from one interpreter to another without a word. Those of each interpreter are in
 LeanPython/VM/Lib/Interps.lean, those of a thread in one interpreter (fields of `PyThreadState` in CPython) in `snapshot` and `restore`
 of LeanPython/VM/Lib/Thread.lean, the common ones, with the reason, in LeanPython/VM/interp_cells.txt.
+And is what ended asked for by the functions that know of all interpreters?
 """
 import pathlib
 import re
@@ -57,9 +58,13 @@ for line in (root / "interp_cells.txt").read_text().splitlines():
     else:
         common += line.split()
 every = [*own, *kept, *common]
+late = [f"{path.relative_to(root.parent.parent)}:{number}: ask hasEnded, endedKeys or waitingObjs (Value.lean): what ended may wait for another interpreter"
+        for path in sorted(root.rglob("*.lean")) if path.name != "Value.lean" for number, line in enumerate(path.read_text().splitlines(), 1)
+        if re.search(r"\b(dead|away)(Keys|Objs)\.get\b(?!\)\.size)", line)]
 bad = [f"{cells[n]}: {n} is neither in Lib/Interps.lean, nor in snapshot (Lib/Thread.lean), nor in interp_cells.txt" for n in cells if n not in every]
 bad += [f"{n}: there is no such cell" for n in every if n not in cells and n not in functions]
 bad += [f"{n}: listed twice" for n in {n for n in every if every.count(n) > 1}]
 bad += [f"{n}: in only one of snapshot and restore (Lib/Thread.lean)" for n in {*kept} ^ {*back}]
+bad += late
 print("\n".join(bad), end="\n" if bad else "")
 sys.exit(bool(bad))

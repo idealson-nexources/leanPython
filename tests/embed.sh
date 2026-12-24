@@ -18,6 +18,7 @@ run() { echo "== $*"; (cd /; "$tmp/embed" "$@") 2>&1; echo "= $?"; }
   run simple
   run threads
   run lives
+  run audited
   run config -O -c 'import sys; print(sys.argv, sys.executable, sys.flags.optimize, sys.warnoptions); sys.exit(4)' a b
   run config -V
   run config -c 'print(6)'

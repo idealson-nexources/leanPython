@@ -191,7 +191,7 @@ What changed since the project was taken over, in short, then by subject.
 
 - `tracemalloc` says which line made the objects that are alive, and how much memory C code holds, which is counted exactly. A program that does not start it pays next to nothing (0.2 % at most on a loop of `x += 1`). While it runs, each object made costs about 4 µs more (1 to 2 µs in CPython). An object is counted once, for the size that `sys.getsizeof` gives when it is asked for and for the line that made it, where CPython counts blocks of memory: the items of a list go to the line that made the list, not to the one that made it grow last. Not counted: numbers, small ones or not, constants, temporary objects inside a native function, and what the interpreter keeps for itself (compiled code, names). The peak is known to about 3 %.
 - `gc` answers as CPython does where the collector allows it: `gc.callbacks`, `gc.get_stats()`, `gc.is_tracked`, `gc.freeze`, objects finalized by `tp_del`. The [differences left](#known-limitations) come from a collector without generations.
-- `PYTHONMALLOC=debug` adds CPython's checks to the memory that C code asks for, and `LEANPYTHON_GCCHECK=1` compares each collection with a complete search of the memory.
+- `PYTHONMALLOC=debug` adds CPython's checks to the memory that C code asks for, and `LEANPYTHON_GCCHECK=1` compares each collection with a complete search of the memory. An object of Lean asked for by its address after its end stops the process with a message; `python3 tests/freed.py OUT` makes an interpreter that stops at any reference counted in a block that was given back, which else shows by chance, later and elsewhere.
 
 ### The C API and native packages
 

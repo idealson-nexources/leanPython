@@ -859,16 +859,22 @@ def tidySubs (l : Array (USize × USize)) : BaseIO (Array (USize × USize)) := d
   if l.size &&& (l.size - 1) != 0 && l.size > 64 then return l
   let tab ← weakTab.get
   return l.filter fun (_, k) => k == 0 || tab.contains k
-/-- The direct subclasses that still exist. A class is known to `weakTab` from its creation to its death. -/
-def subsOf (r : U) : BaseIO (Array U) := do
-  let dead ← deadKeys.get
+/-- The direct subclasses that still exist, or those of the interpreter that runs. A class is known to `weakTab` from its creation to its death. -/
+def subsOf (r : U) (mine := false) : BaseIO (Array U) := do
   let tab ← weakTab.get
   let l := (← rdCls r).subs
   let mut out := #[]
+  let mut gone := 0
   for (a, k) in l do
-    if k == 0 || (tab.contains k && !dead.contains k) then out := out.push (← revive a)
+    -- 0: a class that stays for ever
+    if k == 0 then out := out.push (← revive a)
+    else if !tab.contains k then gone := gone + 1
+    -- the built-in classes have subclasses of all interpreters
+    else if ← if mine then not <$> madeHere k else pure false then continue
+    else if ← hasEnded k then gone := gone + 1
+    else out := out.push (← revive a)
   -- many ended since the last one was made
-  if l.size > 64 && out.size * 2 < l.size then modCls r fun c => { c with subs := c.subs.filter fun (_, k) => k == 0 || tab.contains k }
+  if l.size > 64 && gone * 2 > l.size then modCls r fun c => { c with subs := c.subs.filter fun (_, k) => k == 0 || tab.contains k }
   return out
 
 /-- Told of every class that changes, while C code watches some. -/
@@ -1053,13 +1059,14 @@ def weakOf (v : Value) (any := false) : M WeakData := do
 
 /-- The referenced object, or `none` if it is gone. -/
 def weakGet (w : WeakData) : BaseIO (Option Value) := do
-  if !w.alive || (← deadKeys.get).contains w.key then return none
+  if !w.alive then return none
+  if ← hasEnded w.key then return none
   if w.native != 0 then return ← (← weakTarget.get) w.native
   -- being finalized
-  let dead ← deadObjs.get
+  let dead ← waitingObjs w.key
   if dead.size > 0 then
     for d in dead do
-      if let .obj _ a _ ← (d.ref.ref Value).get then if a.raw == w.addr then return none
+      if let .obj _ a _ ← (d.ref Value).get then if a.raw == w.addr then return none
   let u ← revive w.addr
   match w.kind with
   | 0 =>
@@ -1442,13 +1449,13 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   -- the objects of other interpreters that have weak references are held meanwhile: their callbacks are for those to call
   let mut others := #[]
   let here ← place.get
-  let ended ← awayKeys.get
+  let ended ← endedKeys
   for (k, ws) in ← weakTab.get do
-    if let some w := ws[0]? then
+    if let some w := ws[0]? then if !ended.contains k then
       let d ← (w.ref WeakData).get
       if d.alive then
         if k &&& placeBits == here then refs := refs.push d.addr
-        else if !ended.contains k then others := others.push (← revive d.addr)
+        else others := others.push (← revive d.addr)
   if gcCheck then
     let whole ← Gc.search own true (← weak) refs
     let part ← Gc.search own false (← weak) refs
@@ -1482,7 +1489,9 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   let f ← if owned.isEmpty && natives.isEmpty then pure (some f) else do
     -- the weak references go first, those of objects that come back included
     let mut keys := #[]
-    for (k, ws) in ← weakTab.get do
+    -- something else may stand by now where an object that ended was
+    let ended ← endedKeys
+    for (k, ws) in ← weakTab.get do if !ended.contains k then
       if ← ws.anyM fun w => return f.isDead (← (w.ref WeakData).get).addr then keys := keys.push k
     -- the callbacks of references that are garbage too are not called
     for k in keys do for w in (← weakTab.get)[k]?.getD #[] do if f.isDead w.raw then (w.ref WeakData).modify ({ · with callback := .none })
@@ -1574,7 +1583,7 @@ def mangleName (cls n : String) : String :=
 
 /-- Live direct subclasses. -/
 def subclassesOf (r : U) : BaseIO (Array Value) := do
-  return (← subsOf r).map .cls
+  return (← subsOf r true).map .cls
 
 /-- `a && (← b)` runs `b` first, whatever `a` is. This runs it only if `a` holds, for what calls code in Python (`tests/reads.py`). -/
 @[inline] def onlyIf (a : Bool) (b : M Bool) : M Bool := if a then b else pure false
