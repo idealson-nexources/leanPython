@@ -3,8 +3,9 @@
 
 Each operation has a process of its own: 2 seconds first, then 4 parts of as many turns, the memory (VmRSS) read after each, after gc.collect(). One that grew in each part
 and by more than 200 KB is measured again, with parts of 12 seconds; if it grows again, CPython does the same. OUT/table: NAME, operation, turns, bytes lost by a turn here, with CPython, objects that gc sees more.
-Packages: one environment for each interpreter in OUT, made at the first run. `+pg`: with a PostgreSQL server (suites/psycopg2.sh). JOBS (default 3) at once."""
-import concurrent.futures as cf, json, os, re, subprocess, sys
+Packages: one environment for each interpreter in OUT, made at the first run. `+pg`: with a PostgreSQL server (suites/psycopg2.sh). JOBS (default 3) at once.
+KEEP=1: all that the calls of the last 1000 turns gave is held. Without it, an operation takes the same addresses again and again, which hides what is kept by address."""
+import ast, concurrent.futures as cf, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PIP = "cffi greenlet gevent lxml pillow cryptography numpy pandas psycopg2-binary sqlalchemy msgpack pyyaml aiohttp uvloop protobuf grpcio pyzmq regex ujson orjson lz4 zstandard brotli bcrypt markupsafe python-ldap".split()
@@ -50,6 +51,17 @@ def rss(): return int(next(l for l in open("/proc/self/status") if l.startswith(
 WORK = r'''
 def turns(n):
     for _ in range(n): work()
+if os.environ.get("KEEP"):  # what each call of the operation gave, for the last turns: at most 1000, 150 MB, or what is done in 2 seconds
+    import collections
+    def _k(x): Keep.now.append(x); return x
+    class Keep: held = collections.deque(maxlen=1000); now = []
+    def turns(n):
+        for _ in range(n): Keep.now = []; work(); Keep.held.append(Keep.now)
+    def begin():
+        turns(3); m, t, n = rss(), time.monotonic(), 0
+        while n < 1000 and time.monotonic() - t < 2 and rss() - m < 150000: turns(10); n += 10
+        Keep.held = collections.deque(Keep.held, maxlen=n)
+    begin()
 def main(part):
     t, n = time.monotonic(), 0
     while n < 20 or time.monotonic() - t < 2: turns(5); n += 5
@@ -68,8 +80,16 @@ def read():
             else: setup.append(l)
 
 
+class Kept(ast.NodeTransformer):
+    def generic_visit(self, n):
+        super().generic_visit(n)
+        return ast.Call(ast.Name("_k", ast.Load()), [n], []) if isinstance(n, (ast.Call, ast.Dict, ast.ListComp, ast.DictComp, ast.SetComp, ast.Await, ast.BinOp)) or isinstance(n, (ast.List, ast.Tuple)) and isinstance(n.ctx, ast.Load) else n
+def kept(code): return "; ".join(ast.unparse(ast.fix_missing_locations(Kept().visit(x))) for x in ast.parse(code).body) if not re.match(r"(with|for|if|try|while|async|def) ", code) else ast.unparse(ast.fix_missing_locations(Kept().visit(ast.parse(code)))).replace(":\n    ", ": ")
+
+
 def measure(which, job, part):
     name, pg, setup, op, code = job; src = OUT + "/src/" + re.sub(r"\W", "_", f"{name}.{op}") + ".py"
+    if os.environ.get("KEEP"): code = kept(code)
     open(src, "w").write(f"{HELP}\n{setup}\ndef work(): {code}\n{WORK}")
     c = [f"{OUT}/env-{which}/bin/python", "-P", "-W", "ignore", src, str(part)]
     if pg: c = [HERE + "/suites/psycopg2.sh"] + c

@@ -74,7 +74,9 @@ that ends. gevent's own suite cannot show it: a process for each file, too few g
 
 Marked `LEAK` in the table but not concluded, since the growth slows down or the turns are few: pandas (`groupby`, `merge`, `csv`, `to_csv`), SQLAlchemy (`core`, `select`), aiohttp, grpcio, `uvloop.sleep`.
 Not leaks: `sqlite3` (0.2 and 0.6 bytes); `uvloop.call_later`, a bad operation of ours (cancelled timers wait 100 s, with CPython too; replaced since). The lines without `LEAK` that show many bytes
-reached a level and stayed there. In the standard library and the language, nothing leaks.
+reached a level and stayed there. In the standard library and the language, nothing leaks **when the results are thrown away at once**: the same
+addresses are then taken again and again. With the last 1000 results held (`KEEP=1`), each view of a `bytearray` or an `array` keeps 54 to 59 bytes (`memoryview`, `struct.pack_into`, `from_buffer` of ctypes):
+the table `exportTab` of `VM/Buffer.lean`, says the session that corrects it. The other operations are being measured again this way.
 
 ## pandas: a false warning in ordinary programs
 
