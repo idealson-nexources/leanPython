@@ -1397,7 +1397,7 @@ def namesC (kw : Kw) : BaseIO USize := do
   for (n, _) in kw do
     poke q (← match known[(n : String)]? with
       | some p => do incRef p; pure p
-      | none => toC (.str n))
+      | none => toC (← argKey n))
     q := q + 8
   return t
 

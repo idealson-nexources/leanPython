@@ -593,6 +593,11 @@ private unsafe def sameArrImpl (a b : Array Value) : { r : Bool // r = true → 
 def sameArr (a b : Array Value) : Bool := (sameArrPrim a b).1
 theorem eq_of_sameArr {a b : Array Value} (h : sameArr a b = true) : a = b := (sameArrPrim a b).2 h
 
+private unsafe def sameStrImpl (a b : String) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
+@[implemented_by sameStrImpl] private opaque sameStrPrim (a b : String) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
+/-- Are these the same text in memory? See `sameObj` for what the logic knows of it. -/
+def sameStr (a b : String) : Bool := (sameStrPrim a b).1
+theorem eq_of_sameStr {a b : String} (h : sameStr a b = true) : a = b := (sameStrPrim a b).2 h
 private unsafe def sameBytesImpl (a b : ByteArray) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
 @[implemented_by sameBytesImpl] private opaque sameBytesPrim (a b : ByteArray) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
 def sameBytes (a b : ByteArray) : Bool := (sameBytesPrim a b).1

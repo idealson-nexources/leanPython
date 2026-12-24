@@ -32,17 +32,18 @@ initialize keyWrapT : Value ← mkCls "functools" "KeyWrapper" (final := true)
 /-- Separates positional from keyword arguments in cache keys. -/
 initialize kwdMark : Value ← do mkObj objectT .unbound
 
+/-- The keywords `d` of a `partial`, then `kw`: a value given again takes the place of the first. -/
 def mergeKw (d : U) (kw : Kw) : M Kw := do
-  if (← rdDict d).live == 0 then return kw
-  if (← rdDict d).keys.any fun k => !(k.prim matches .str _) then typeError "keywords must be strings"
-  let base := (← rdDict d).items.filterMap fun (k, v) => match k.prim with | .str s => if (kw.find s).isSome then none else some (s, v) | _ => none
-  -- replaced values keep the position of the original
-  if kw.isEmpty then return base
-  let all := (← rdDict d).items.filterMap fun (k, v) => match k.prim with | .str s => some (s, (kw.find s).getD v) | _ => none
-  let _ := base
+  let old ← rdDict d
+  if old.live == 0 then return kw
+  if old.keys.any (!· matches .str _) || (← anyOwn.get) then
+    let mut all := old.copy
+    for (n, v) in kw do all ← dictSet all (← argKey n) v
+    return ← all.items.mapM fun (k, v) => return (← argName k, v)
+  let all := old.items.filterMap fun (k, v) => match k with | .str s => some (s, (kw.find s).getD v) | _ => none
   return all ++ kw.filter fun (k, _) => !all.any (·.1 == k)
 
-def lruKey (c : LruCache) (args : Array Value) (kw : Kw) : Value := Id.run do
+def lruKey (c : LruCache) (args : Array Value) (kw : Kw) : BaseIO Value := do
   if kw.isEmpty && !c.typed && args.size == 1 then
     match args[0]! with
     | .int _ | .str _ => return args[0]!
@@ -50,7 +51,7 @@ def lruKey (c : LruCache) (args : Array Value) (kw : Kw) : Value := Id.run do
   let mut k := args
   if !kw.isEmpty then
     k := k.push kwdMark
-    for (n, v) in kw do k := (k.push (.str n)).push v
+    for (n, v) in kw do k := (k.push (← argKey n)).push v
   if c.typed then
     k := k ++ args.map typeOf
     for (_, v) in kw do k := k.push (typeOf v)
@@ -61,7 +62,7 @@ def lruCall (cell : Cell LruCache) (args : Array Value) (kw : Kw) : M Value := d
   if c.max == some 0 then
     cell.modify fun c => { c with misses := c.misses + 1 }
     return ← callKw c.fn args kw
-  let key := lruKey c args kw
+  let key ← lruKey c args kw
   let h ← hashV key
   match ← c.tab.find h key eqv with
   | some i =>
@@ -102,11 +103,11 @@ def initFunctools : BaseIO Unit := do
           args := p.args ++ args
           kw ← mergeKw p.kw kw
     if !(← isCallable fn) then typeError "the first argument must be callable"
-    mkInst a[0]! ({ fn, args, kw := ← mkU (Dict.ofStrs kw.toList) } : Partial)
+    mkInst a[0]! ({ fn, args, kw := ← mkU (← dictOfKw kw) } : Partial)
   let pd (v : Value) : M Partial := do (← payload Partial v).get
   reg partialT "__call__" fun a kw => do
     let p ← pd a[0]!
-    callKw p.fn (p.args ++ a.extract 1 a.size) (← mergeKw p.kw kw)
+    callNamed p.fn (p.args ++ a.extract 1 a.size) (← mergeKw p.kw kw)
   regGet partialT "func" (fun v => return (← pd v).fn) none true
   regGet partialT "args" (fun v => return .tuple (← pd v).args) none true
   regGet partialT "keywords" (fun v => return .dict (← pd v).kw) none true
@@ -256,7 +257,7 @@ def initOperator : BaseIO Unit := do
   regStatic methodcallerT "__new__" fun a kw => do
     if a.size < 2 then typeError "methodcaller needs at least one argument, the method name"
     if !(a[1]!.prim matches .str _) then typeError "method name must be a string"
-    mkInst a[0]! #[a[1]!, .tuple (a.extract 2 a.size), .dict (← mkU (Dict.ofStrs kw.toList))]
+    mkInst a[0]! #[a[1]!, .tuple (a.extract 2 a.size), .dict (← mkU (← dictOfKw kw))]
   let kws (v : Value) : M Kw := do match v with | .dict d => mergeKw d #[] | _ => return #[]
   let args (v : Value) : Array Value := match v with | .tuple a => a | _ => #[]
   regS methodcallerT "__call__" "obj, /" fun v a => do

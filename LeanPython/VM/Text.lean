@@ -15,6 +15,7 @@ def regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value)
     let bad := !kw.isEmpty || given < lo || given > hi
     let cn ← if bad then clsName c else pure ""
     if name.startsWith "__" && names.isEmpty && bad then slotArgs cn name given !kw.isEmpty
+    namedOnce kw s!"{name}()"
     for (k, v) in kw do
       match names.idxOf? k with
       | some i =>
@@ -721,7 +722,8 @@ def initStr : BaseIO Unit := do
       for c in (← strArg (opt a 2 (.str "")) "maketrans() argument").toList do d ← dictSet d (.int c.toNat) .none
     mkDict d
   reg strT "format" fun a kw => do
-    return .str (← strFormat (← selfS (a.map Value.prim)) (some (a.extract 1 a.size)) fun n => match kw.find n with
+    let own ← if ← anyOwn.get then some <$> dictOfKw kw else pure none
+    return .str (← strFormat (← selfS (a.map Value.prim)) (some (a.extract 1 a.size)) fun n => match match own with | some d => d.getStr? n | none => kw.find n with
       | some v => return v
       | none => keyError (.str n))
   regN strT "format_map" 1 1 fun a => do

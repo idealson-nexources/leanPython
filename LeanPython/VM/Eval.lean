@@ -819,7 +819,9 @@ partial def placeKw (fd : @& FuncData) (i : @& CodeInfo) (kw : @& Kw) (j : Nat) 
     if q ≥ i.nposonly && q < i.npos + i.nkw then
       if !(a[q]! matches .unbound) then typeError s!"{fd.qual}() got multiple values for argument '{k}'"
       placeKw fd i kw (j + 1) (a.set! q v) extra
-    else if i.hasKw then placeKw fd i kw (j + 1) a (extra.setStr k v)
+    else if i.hasKw then
+      if ← anyOwn.get then placeKw fd i kw (j + 1) a (← dictSet extra (← argKey k) v)
+      else placeKw fd i kw (j + 1) a (extra.setStr k v)
     else unexpectedKw fd kw k
   else return (a, extra)
 
@@ -1906,7 +1908,11 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
             typeError s!"{← funcStr f} argument after * must be an iterable, not {← typeName v}"
           toArr v
       | _ => if args.any (· matches .star ..) then evalStar fr args else evalArgs fr args (Array.mkEmpty (args.size + 4)) 0
-    let k ← if kw.any (·.1.isNone) then evalKw fr p (some f) kw else plainKw fr kw 0 (Array.mkEmpty kw.size)
+    if kw.any (·.1.isNone) then
+      let k ← evalKw fr p (some f) kw
+      setPos p
+      return ← withNames (callT fr f a k)
+    let k ← plainKw fr kw 0 (Array.mkEmpty kw.size)
     setPos p
     callT fr f a k
   | .slice a b c => return .slice (← eval fr a) (← eval fr b) (← eval fr c)
@@ -2118,31 +2124,45 @@ partial def plainKw (fr : @& Frame) (kw : @& Array (Option String × E)) (i : Na
 
 partial def evalKw (fr : @& Frame) (p : Nat) (f : Option Value) (kw : Array (Option String × E)) : M Kw := do
   let who : M String := match f with | some f => funcStr f | none => pure "__build_class__()"
+  let twice {α : Type} (n : String) : M α := do typeError s!"{← who} got multiple values for keyword argument '{n}'"
   let mut out : Kw := #[]
-  let mut others : Array Value := #[]
+  -- the keys so far, from the first that is not a plain text: only a dictionary can tell then what is given twice
+  let mut keys : Option Dict := none
+  let mut texts := true
   for (n, e) in kw do
     let v ← eval fr e
     match n with
     | some n =>
-      if out.any (·.1 == n) then setPos p; typeError s!"{← who} got multiple values for keyword argument '{n}'"
+      if out.any fun (m, _) => m == n then
+        setPos p
+        if let some d := keys then if (← dictGet? d (.str n)).isNone then
+          keys := some (← dictSet d (.str n) .none)
+          out := out.push (n, v)
+          continue
+        twice n
+      if let some d := keys then keys := some (← dictSet d (.str n) .none)
       out := out.push (n, v)
     | none =>
       setPos p
       let some items ← mapItems? v | typeError s!"{← who} argument after ** must be a mapping, not {← typeName v}"
+      if keys.isNone && items.any fun (k, _) => !(k matches .str _) then keys := some (out.foldl (fun d (n, _) => d.setStr n .none) .empty)
+      if keys.isSome then
+        for (k, x) in items do
+          let d := keys.getD .empty
+          let h ← hashV k
+          if (← d.find h k eqv).isSome then twice (← strV k)
+          keys := some (d.push h k .none)
+          if k.prim matches .str _ then out := out.push (← argName k, x) else texts := false
+        continue
       -- the names of a dict are not repeated: they are compared with those before it only
       let before := if v matches .dict _ then out.size else out.size + items.size
       let set : Std.HashSet String := if before * items.size > 1000 then out.foldl (fun h x => h.insert x.1) {} else {}
       let useSet := !set.isEmpty && v matches .dict _
       for (k, x) in items do
-        match k.prim with
-        | .str s =>
-          if if useSet then set.contains s else before != 0 && out.any (·.1 == s) (stop := min before out.size) then
-            typeError s!"{← who} got multiple values for keyword argument '{s}'"
+        if let .str s := k then
+          if if useSet then set.contains s else before != 0 && out.any (·.1 == s) (stop := min before out.size) then twice s
           out := out.push (s, x)
-        | _ =>
-          for o in others do if ← eqv o k then typeError s!"{← who} got multiple values for keyword argument '{← strV k}'"
-          others := others.push k
-  if !others.isEmpty then typeError "keywords must be strings"
+  if !texts then typeError "keywords must be strings"
   return out
 
 partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
@@ -2174,8 +2194,15 @@ where
 
 partial def evalClass (fr : @& Frame) (code : Code) (p : Nat) (bases : Array E) (kw : Array (Option String × E)) : M Value := do
   let orig ← evalStar fr bases
-  let kwv ← evalKw fr p none kw
-  setPos p
+  if kw.isEmpty then
+    setPos p
+    classWith fr code p orig #[]
+  else
+    let kwv ← evalKw fr p none kw
+    setPos p
+    withNames (classWith fr code p orig kwv)
+
+partial def classWith (fr : @& Frame) (code : Code) (p : Nat) (orig : Array Value) (kwv : Kw) : M Value := do
   let raw ← fr.locals.get
   let caps := code.info.caps.map fun (p, _) => raw[p]!
   match (← rdDict fr.builtins).getStr? "__build_class__" with

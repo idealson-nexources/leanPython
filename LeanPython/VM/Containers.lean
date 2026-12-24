@@ -216,7 +216,8 @@ def initDicts : BaseIO Unit := do
   let upd (r : U) (a : Array Value) (kw : Kw) (n : String) : M Value := do
     if a.size > 2 then typeError s!"{n} expected at most 1 argument, got {a.size - 1}"
     if let some v := a[1]? then dictUpdate r v
-    for (k, v) in kw do modDict r (·.setStr k v)
+    if ← anyOwn.get then for (k, v) in kw do dictSetR r (← argKey k) v
+    else for (k, v) in kw do modDict r (·.setStr k v)
     return .none
   reg dictT "__init__" fun a kw => do upd (← dref a[0]!) a kw "dict"
   reg dictT "update" fun a kw => do upd (← dref a[0]!) a kw "update"
@@ -435,6 +436,7 @@ def initIters : BaseIO Unit := do
   regNew filterT "function, iterable, /" fun cls a => do wrapAs cls filterT (← mkIter "filter" (.filter a[0]! (← getIter a[1]!)))
   regStatic zipT "__new__" fun a kw => do
     let mut strict := false
+    namedOnce kw "zip()"
     for (k, v) in kw do
       if k != "strict" then typeError s!"'{k}' is an invalid keyword argument for zip()"
       strict ← truthy v

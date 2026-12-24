@@ -1482,6 +1482,10 @@ def dictSet (d : Dict) (k v : Value) : M Dict := do
     match ← d.find h k eqv with
     | some i => return d.setAt i v
     | none => return d.push h k v
+/-- The dictionary of keyword arguments, under the keys that the caller gave. -/
+def dictOfKw (kw : Kw) : M Dict := do
+  if ← anyOwn.get then kw.foldlM (fun d (n, v) => do dictSet d (← argKey n) v) Dict.empty
+  else return kw.foldl (fun d (n, v) => d.setStr n v) Dict.empty
 /-- Set with a known hash, keeping the dict unshared. -/
 def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
   match ← (← rdDict r).find h k eqv with
@@ -1780,12 +1784,6 @@ def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 
 /-- Characters of the last long non-ASCII string that was indexed. -/
 initialize lastChars : Cell (String × Array Char) ← mkCell ("", #[])
-private unsafe def sameStrImpl (a b : String) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
-@[implemented_by sameStrImpl] private opaque sameStrPrim (a b : String) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
-/-- Are these the same text in memory? See `sameObj` for what the logic knows of it. -/
-def sameStr (a b : String) : Bool := (sameStrPrim a b).1
-theorem eq_of_sameStr {a b : String} (h : sameStr a b = true) : a = b := (sameStrPrim a b).2 h
-
 def charsOf (s : String) : BaseIO (Array Char) := do
   let (t, a) ← lastChars.get
   if sameStr s t then return a
@@ -2205,5 +2203,63 @@ initialize
   getitemHook.set getitem
   eqHook.set eqv
 initialize hashHook.set hashV
+
+/-- Is this function of a class written in Lean? -/
+private def isStock : Value → Bool
+  | .bi .. => true
+  | _ => false
+/-- An attribute whose name `k` is of a class derived from `str`: read it (`x` is `none`), set it, or delete it (`unbound`). Methods of the
+program get the object itself, and a dictionary keeps it as a key. When the class gives it another hash than its text has, it is not the name of
+what a plain text names. `plain`: the methods of `object`, whatever the class has. -/
+def attrByKey (o k : Value) (s : String) (x : Option Value) (plain : Bool := false) : M (Option Value) := do
+  let c ← typeOfM o
+  let own := (← hashV k) != hashStr s
+  let ofClasses (c : Value) : M (Option Value) := do
+    let .cls r := c | return none
+    for m in (← rdCls r).mro do if let .cls m := m then if let some v ← dictGet? (← rdDict (← rdCls m).ns) k then return some v
+    return none
+  let stored : M (Option Value) := do match ← dictOf? o with | some d => dictGet? (← rdDict d) k | none => return none
+  match x with
+  | none =>
+    let get : M (Option Value) := do
+      if !plain then if let some f ← lookupMro c "__getattribute__" then if !isStock f then return some (← call (← bind f o c) #[k])
+      if !own then return ← objAttr o s
+      let ca ← ofClasses c
+      if let some a := ca then if ← isDataDescr a then return some (← bind a o c)
+      if let .cls _ := o then
+        if let some a ← ofClasses o then
+          return some (← match a with
+            | .obj ac _ _ => do match ← wrapped a o with
+              | .unbound => match ← lookupMro ac "__get__" with | some g => call g #[a, .none, o] | none => pure a
+              | x => pure x
+            | _ => pure a)
+      else if let some v ← stored then return some v
+      match ca with | some a => return some (← bind a o c) | none => return none
+    -- what the program adds for names that are not found
+    let last ← if plain then pure none else match o with
+      | .module r => pure ((← rdDict r).getStr? "__getattr__")
+      | _ => match ← lookupMro c "__getattr__" with | some f => some <$> bind f o c | none => pure none
+    match last with
+    | none => if own || !(← lookupMro c "__getattribute__").all isStock then get else getattr? o s
+    | some f =>
+      let r ← try get catch e => if ← isExc e "AttributeError" then pure none else throw e
+      match r with | some v => return some v | none => return some (← call f #[k])
+  | some v =>
+    let del := v matches .unbound
+    let f ← lookupMro c (if del then "__delattr__" else "__setattr__")
+    if !plain then if let some f := f then if !isStock f then
+      discard <| call (← bind f o c) (if del then #[k] else #[k, v])
+      return none
+    -- a class makes a plain text of the name
+    if o matches .cls _ then setattr o s v; return none
+    let a ← if own then ofClasses c else lookupMro c s
+    let hidden ← match a with | some a => isDataDescr a | none => pure false
+    if own && hidden then raise "NotImplementedError" s!"a descriptor under a key of class '{← typeName k}' cannot be set"
+    match ← if hidden || (del && !own) then pure none else dictOf? o with
+    | some d =>
+      if !del then dictSetR d k v
+      else if (← dictDel d k).isNone then noAttr o s
+    | none => if own then noAttr o s else if plain then (if del then objDelattr o s else objSetattr o s v) else setattr o s v
+    return none
 
 end LeanPython.VM

@@ -508,6 +508,7 @@ def initItertools : BaseIO Unit := do
   -- iterators, fill value
   regStatic (iterT "zip_longest") "__new__" fun a kw => do
     for (k, _) in kw do if k != "fillvalue" then typeError "zip_longest() got an unexpected keyword argument"
+    namedOnce kw "zip_longest()"
     let its ← (a.extract 1 a.size).mapM getIter
     let last ← mkCell #[]
     mk a[0]! "zip_longest" #[.tuple its, (kw.find "fillvalue").getD .none] fun st => do

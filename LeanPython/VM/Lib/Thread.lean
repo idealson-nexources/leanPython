@@ -596,7 +596,7 @@ def initThread : BaseIO Unit := do
       let kw ← match a[2]! with
         | .unbound => pure #[]
         | v => match v.prim with
-          | .dict d => (← rdDict d).items.mapM fun (k, x) => do match k with | .str k => pure (k, x) | _ => typeError "keywords must be strings"
+          | .dict d => (← rdDict d).items.mapM fun (k, x) => return (← argName k, x)
           | _ => typeError "optional 3rd arg must be a dictionary"
       audit "_thread.start_new_thread" #[a[0]!, a[1]!, if a[2]! matches .unbound then .none else a[2]!]
       -- from now on, a module that another thread is importing must be waited for

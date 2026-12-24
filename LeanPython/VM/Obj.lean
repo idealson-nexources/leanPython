@@ -500,6 +500,53 @@ def arity (name : String) (a : Array Value) (lo hi : Nat) : M Unit := do
       typeError s!"{name}() takes at {if a.size < lo then "least" else "most"} {if a.size < lo then lo else hi} argument{if a.size < lo then "" else "s"} ({a.size} given)"
     typeError s!"{name} expected {if lo == hi then "" else if a.size < lo then "at least " else "at most "}{if a.size < lo then lo else hi} argument{if (if a.size < lo then lo else hi) == 1 then "" else "s"}, got {a.size}"
 def Kw.find (kw : Kw) (n : String) : Option Value := (kw.find? (·.1 == n)).map (·.2)
+/-- Names of arguments that were keys of a class derived from `str`. `Kw` holds texts: each of these keys has here a text made for it alone, by
+whose address it is found again where the arguments become a dictionary. An entry goes when nothing else has its text. -/
+initialize ownNames : Cell (Array (String × Value)) ← mkCell #[]
+/-- Is there one? -/
+initialize anyOwn : Cell Bool ← mkCell false
+@[extern c inline "lean_mk_string_unchecked(lean_string_cstr(#1), lean_string_size(#1) - 1, lean_string_len(#1))"] private opaque newTextPrim (s : @& String) : BaseIO String
+/-- Is the text of the `i`th pair held by the pair alone? -/
+@[extern c inline "({ int r_ = lean_ctor_get(lean_array_get_core(#1, #2), 0)->m_rc; (uint8_t)(r_ == 1 || r_ == -1); })"] private opaque lastTextPrim (a : @& Array (String × Value)) (i : USize) : BaseIO Bool
+def forgetNames : BaseIO Unit := do
+  if !(← anyOwn.get) then return
+  let t ← ownNames.get
+  let mut kept := #[]
+  for h : i in [0:t.size] do if !(← lastTextPrim t i.toUSize) then kept := kept.push t[i]
+  if kept.size == t.size then return
+  anyOwn.set !kept.isEmpty
+  ownNames.set kept
+/-- The text that stands for a key among the names of arguments. -/
+def argName (k : Value) : M String := do
+  match k with
+  | .str s => return s
+  | _ =>
+    let .str s := k.prim | typeError "keywords must be strings"
+    forgetNames
+    let s ← newTextPrim s
+    ownNames.modify (·.push (s, k))
+    anyOwn.set true
+    return s
+/-- The key that the name of an argument was made from. -/
+def argKey (n : String) : BaseIO Value := do
+  if ← anyOwn.get then if let some (_, k) := (← ownNames.get).find? fun (s, _) => sameStr s n then return k
+  return .str n
+/-- A call with names that `argName` made: they are forgotten when it is over. -/
+@[inline] def withNames {α : Type} (x : M α) : M α := do
+  if ← anyOwn.get then
+    let r ← x.toBaseIO
+    forgetNames
+    match r with | .ok v => return v | .error e => throw e
+  else x
+/-- For a built-in function that looks for the names it knows: when a key of another class has the text of another name, only one of the two
+arguments would be seen. -/
+def namedOnce (kw : Kw) (fn : String) : M Unit := do
+  if kw.size > 1 then if ← anyOwn.get then
+    for i in [1:kw.size] do if kw.any (·.1 == kw[i]!.1) (stop := i) then typeError s!"invalid keyword argument for {fn}"
+/-- For a built-in function that has only the names `names`. -/
+def onlyNamed (kw : Kw) (fn : String) (names : List String) : M Unit := do
+  for (k, _) in kw do if !names.contains k then typeError s!"'{k}' is an invalid keyword argument for {fn}"
+  namedOnce kw fn
 /-- Positional-or-keyword argument. -/
 def argOr (a : Array Value) (kw : Kw) (i : Nat) (n : String) (d : Value) : Value := (a[i]?.orElse fun _ => kw.find n).getD d
 
@@ -571,6 +618,8 @@ def callKw (f : Value) (args : Array Value) (kw : Kw) : M Value := do
   | .meth s (.bi _ _ r) _ => noteBound f; (← rdFn r).fn (consArr s args) kw
   | _ => (← callHook.get) f args kw
 @[inline] def call (f : Value) (args : Array Value) : M Value := callKw f args #[]
+/-- A call whose keywords come from `argName`. -/
+def callNamed (f : Value) (args : Array Value) (kw : Kw) : M Value := if kw.isEmpty then callKw f args kw else withNames (callKw f args kw)
 
 -- ============================================================
 -- Attribute access

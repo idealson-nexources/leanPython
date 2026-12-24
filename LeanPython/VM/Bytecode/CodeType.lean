@@ -434,6 +434,7 @@ initialize do
     | some (s, _) => return .str s
     | none => raise "IndexError" "tuple index out of range"
   reg codeT "replace" fun a kw => do
+    namedOnce kw "replace()"
     if a.size > 1 then typeError s!"replace() takes 0 positional arguments but {a.size - 1} were given"
     let c ← codeOf a[0]!
     let mut i := c.info

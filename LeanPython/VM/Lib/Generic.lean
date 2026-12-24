@@ -429,7 +429,7 @@ def initGeneric : BaseIO Unit := do
   reg simpleNsT "__init__" fun a kw => do
     if a.size > 1 then typeError "no positional arguments expected"
     let d ← nd a[0]!
-    for (k, v) in kw do dictSetR d (.str k) v
+    for (k, v) in kw do dictSetR d (← argKey k) v
     return .none
   regGet simpleNsT "__dict__" (fun v => return .dict (← nd v)) none true
   regS simpleNsT "__repr__" "" fun v _ => do
@@ -438,7 +438,7 @@ def initGeneric : BaseIO Unit := do
     let s ← withReprGuard v (n ++ "(...)") do
       let mut out := []
       for (k, x) in (← rdDict (← nd v)).items do
-        if let .str k := k then if !k.isEmpty then out := s!"{k}={← reprV x}" :: out
+        if let .str k := k.prim then if !k.isEmpty then out := s!"{k}={← reprV x}" :: out
       return s!"{n}({", ".intercalate out.reverse})"
     return .str s
   for (n, op) in cmpOps do

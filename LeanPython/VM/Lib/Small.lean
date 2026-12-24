@@ -72,7 +72,7 @@ def mkSpam (name : String) (base : Value) : BaseIO Value := do
 initialize spamlistT : Value ← do
   let t ← mkSpam "spamlist" listT
   let special (self : Value) (a : Array Value) (kw : Kw) : M Value := do
-    let kw ← if kw.isEmpty then pure Value.none else mkDict (Dict.ofStrs kw.toList)
+    let kw ← if kw.isEmpty then pure Value.none else mkDict (← dictOfKw kw)
     return .tuple #[self, .tuple a, kw]
   regClass t "classmeth" fun a kw => special a[0]! (a.extract 1 a.size) kw
   regStatic t "staticmeth" fun a kw => special .none a kw

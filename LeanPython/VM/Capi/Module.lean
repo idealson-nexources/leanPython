@@ -93,7 +93,7 @@ where
     if conv == mNoargs then typeError s!"{← full}() takes no arguments ({given} given)"
     if conv == mO then typeError s!"{← full}() takes exactly one argument ({given} given)"
     if conv == mVarargs ||| mKeywords then
-      let k ← toC (← mkDict (kw.foldl (fun d (n, v) => d.setStr n v) .empty))
+      let k ← toC (← mkDict (← dictOfKw kw))
       let r ← withTuple args skip fun t => callC f self t k
       decRef k
       result r short

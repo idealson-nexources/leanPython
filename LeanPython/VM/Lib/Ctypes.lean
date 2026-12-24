@@ -1896,6 +1896,7 @@ def initTypes : BaseIO Unit := do
       let v := a[0]!
       let args := a.extract 1 a.size
       if args.size > 0 then if (← initPos v (typeOf v) args kw 0) < args.size then typeError "too many initializers"
+      namedOnce kw s!"{← typeName v}()"
       for (k, x) in kw do setattr v k x
       return .none
   -- arrays

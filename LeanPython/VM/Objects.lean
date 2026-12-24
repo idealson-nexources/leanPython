@@ -239,13 +239,17 @@ def initObject : BaseIO Unit := do
     match v.prim with | .str s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
   m1 "__setattr__" 2 fun a => do
     if a[0]! matches .cls _ then typeError s!"can't apply this __setattr__ to {← typeName a[0]!} object"
-    objSetattr a[0]! (← attrName a[1]!) a[2]!; return .none
+    let n ← attrName a[1]!
+    if a[1]! matches .obj .. then discard <| attrByKey a[0]! a[1]! n a[2]! (plain := true) else objSetattr a[0]! n a[2]!
+    return .none
   m1 "__delattr__" 1 fun a => do
     if a[0]! matches .cls _ then typeError s!"can't apply this __delattr__ to {← typeName a[0]!} object"
-    objDelattr a[0]! (← attrName a[1]!); return .none
+    let n ← attrName a[1]!
+    if a[1]! matches .obj .. then discard <| attrByKey a[0]! a[1]! n (some .unbound) (plain := true) else objDelattr a[0]! n
+    return .none
   m1 "__getattribute__" 1 fun a => do
     let n ← attrName a[1]!
-    match ← objAttr a[0]! n with
+    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true) else objAttr a[0]! n with
     | some v => return v
     | none => noAttr a[0]! n
   m1 "__dir__" 0 fun a => do
@@ -687,6 +691,7 @@ def initFuncs : BaseIO Unit := do
         s (← fr v) x) member
   let upd (r : U) (f : FuncData → FuncData) : M Unit := (r.ref FuncData).modify f
   regStatic funcT "__new__" fun a kw => do
+    onlyNamed kw "function()" ["code", "globals", "name", "argdefs", "closure"]
     let .obj _ _ (.opq cu) := argOr a kw 1 "code" .none | typeError s!"function() argument 'code' must be code, not {← typeName (argOr a kw 1 "code" .none)}"
     let .dict g := (argOr a kw 2 "globals" .none).prim | typeError s!"function() argument 'globals' must be dict, not {← typeName (argOr a kw 2 "globals" .none)}"
     audit "function.__new__" #[argOr a kw 1 "code" .none]
@@ -874,6 +879,7 @@ def initFuncs : BaseIO Unit := do
   reg propT "__init__" fun a kw => do
     if a.size > 5 then typeError s!"property expected at most 4 arguments, got {a.size - 1}"
     for (k, _) in kw do if !["fget", "fset", "fdel", "doc"].contains k then typeError s!"property() got an unexpected keyword argument '{k}'"
+    namedOnce kw "property()"
     let g := argOr a kw 1 "fget" .none
     let mut d : PropData := { get := g, set := argOr a kw 2 "fset" .none, del := argOr a kw 3 "fdel" .none, doc := argOr a kw 4 "doc" .none }
     if d.doc matches .none then
@@ -998,6 +1004,7 @@ def initFuncs : BaseIO Unit := do
     if isCls a[0]! moduleT then return ← mkModule (← mkU Dict.empty)
     newObj a[0]! .unbound
   reg moduleT "__init__" fun a kw => do
+    onlyNamed kw "module()" ["name", "doc"]
     let n := argOr a kw 1 "name" .unbound
     if n matches .unbound then typeError "module() missing required argument 'name' (pos 1)"
     if !(n.prim matches .str _) then typeError s!"module() argument 'name' must be str, not {← typeName n}"
@@ -1458,6 +1465,7 @@ def initCode : BaseIO Unit := do
     return .str s!"<frame at {addrText a[0]!}, file {strRepr f.code.info.file}, line {posLine (← framePos f)}, code {f.code.info.name}>"
   -- tracebacks
   regStatic tracebackT "__new__" fun a kw => do
+    onlyNamed kw "TracebackType()" ["tb_next", "tb_frame", "tb_lasti", "tb_lineno"]
     let nx := argOr a kw 1 "tb_next" .none
     if !(nx matches .none) then
       if !isCls (typeOf nx) tracebackT then typeError s!"expected traceback object or None, got '{← typeName nx}'"

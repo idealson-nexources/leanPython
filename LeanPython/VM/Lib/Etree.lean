@@ -78,7 +78,7 @@ partial def deepEl (v memo : Value) (m : U) : M Value := do
 def attribArgs (fn : String) (i : Nat) (a : Array Value) (kw : Kw) : M Value := do
   if h : i < a.size then
     let d ← mkDict (← rdDict (← dictArg fn s!" {i + 1}" a[i]))
-    if let .dict r := d then for (k, v) in kw do dictSetR r (.str k) v
+    if let .dict r := d then for (k, v) in kw do dictSetR r (← argKey k) v
     return d
   if kw.isEmpty then return .unbound
   let d ← match kw.find? (·.1 == "attrib") with
@@ -86,7 +86,7 @@ def attribArgs (fn : String) (i : Nat) (a : Array Value) (kw : Kw) : M Value := 
       | .dict r => mkDict (← rdDict r)
       | _ => typeError s!"attrib must be dict, not {← typeName v}"
     | none => mkDict Dict.empty
-  if let .dict r := d then for (k, v) in kw do if k != "attrib" then dictSetR r (.str k) v
+  if let .dict r := d then for (k, v) in kw do if k != "attrib" then dictSetR r (← argKey k) v
   return d
 
 /-- The attributes, created when there are none. -/

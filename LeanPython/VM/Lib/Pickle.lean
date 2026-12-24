@@ -1100,9 +1100,8 @@ def newobj (u : Up) (ex : Bool) : M Unit := do
   if ex then
     let .dict r := kw.prim | uErr s!"{op} kwargs argument must be a dict, not {← typeName kw}"
     for (k, v) in (← rdDict r).items do
-      let .str k := k.prim | typeError "keywords must be strings"
-      named := named.push (k, v)
-  push u (← callKw (← getattr c "__new__") (#[c] ++ a) named)
+      named := named.push (← argName k, v)
+  push u (← callNamed (← getattr c "__new__") (#[c] ++ a) named)
 def persistent (u : Up) (self pid : Value) : M Unit := do
   let (f, me) ← u.pers.get
   push u (← if me then call f #[self, pid] else call f #[pid])

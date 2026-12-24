@@ -45,6 +45,7 @@ def initExcs : BaseIO Unit := do
     reg (ex n) "__init__" fun a kw => do
       if kw.size > ks.length then typeError s!"{n}() takes at most {ks.length} keyword argument{if ks.length == 1 then "" else "s"} ({kw.size} given)"
       for (k, _) in kw do if !ks.contains k then badKw k n
+      namedOnce kw s!"{n}()"
       let r ← setArgs a
       for k in ks do setF r k ((kw.find k).getD .none)
       if n == "ImportError" then setF r "msg" (if a.size == 2 then a[1]! else .none)

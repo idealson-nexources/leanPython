@@ -338,7 +338,7 @@ def initDicts : BaseIO Unit := do
             if xs.size != 2 then valueError s!"{if xs.size > 2 then "too many values to unpack (expected 2)" else s!"need more than {xs.size} value{pl xs.size} to unpack"}"
             setitem v xs[0]! xs[1]!
             return true
-    for (k, x) in kw do setitem v (.str k) x
+    for (k, x) in kw do setitem v (← argKey k) x
   reg odictT "__init__" fun a kw => do update a[0]! (a.extract 1 a.size) kw "expected at most 1 arguments, got 2" |> fun x => (if a.size > 2 then typeError s!"OrderedDict expected at most 1 argument, got {a.size - 1}" else x); return .none
   reg odictT "update" fun a kw => do
     if a.size > 2 then typeError s!"update() takes at most 1 positional argument ({a.size - 1} given)"
