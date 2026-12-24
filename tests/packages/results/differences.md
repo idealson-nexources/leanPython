@@ -52,6 +52,30 @@ The memory showed two leaks, which one thread is enough to see:
 
 The other jobs of the six packages lose nothing that lasts, one by one (end of `threads.txt`; for psycopg2 and orjson looked at apart).
 
+## gevent stops after 10,000 greenlets
+
+`gevent-spawn-limit.py`: `gevent.spawn(f).get()` again and again ends at the 9998th with `RecursionError` in the hub, then `LoopExit` (3 times of 3, and in three operations of
+`leaks.py`); CPython goes on. The message is that of `nested` (`Capi/Direct.lean`: `callDepth` 10,000); the count of C itself does not move (measured with an extension).
+By reading, not proved: `stackMoved` (`Capi/Core.lean`) keeps nothing of a stack without a Python frame, takes the hub for a new stack at each return, and gives it the depth of the greenlet
+that ends. gevent's own suite cannot show it: a process for each file, too few greenlets in each. **The gravest fault of this list.**
+
+## 200 operations made again and again
+
+`leaks.py` (`leaks.txt` here is its table). What grows in each part of a long run, here and not with CPython, by cause:
+
+| Cause | Bytes each time | Seen in | Small program |
+|---|---|---|---|
+| a list made by C code, whose last reference the interpreter gives up: in a dict, an attribute, an exception | 90 to 110 | `ujson`, `orjson`, `msgpack`, `yaml.CSafeLoader`, numpy's `__array_interface__`, `RealDictCursor` with an array; probably `ldap` errors | `capi-leak/run.sh` |
+| `PySequence_GetSlice` of a list made in C | 35 to 45 | the C program only | `capi-leak/run.sh`, `slice` |
+| a dict of `orjson.loads` that holds a float: `{"c": 1.5}`; not `[1.5]`, nor the same dict from `ujson` | 80 | `orjson` | `loop.py "import orjson" "orjson.loads('{\"c\": 1.5}')"` |
+| `regex.sub` with a function, from two matches on | 103 | `regex` | `loop.py "import regex" "regex.sub('a', lambda m: '', 'aaa')"` |
+| not known | 15 to 65, 120 for `lxml.html` | lxml: `xpath`, `XPath`, `findall`, `iterparse` | `lxml-xpath-leak.py` |
+| not known | 85 | `numpy.random.default_rng(1)`; not `normal` | `loop.py "import numpy as np" "np.random.default_rng(1)"` |
+
+Marked `LEAK` in the table but not concluded, since the growth slows down or the turns are few: pandas (`groupby`, `merge`, `csv`, `to_csv`), SQLAlchemy (`core`, `select`), aiohttp, grpcio, `uvloop.sleep`.
+Not leaks: `sqlite3` (0.2 and 0.6 bytes); `uvloop.call_later`, a bad operation of ours (cancelled timers wait 100 s, with CPython too; replaced since). The lines without `LEAK` that show many bytes
+reached a level and stayed there. In the standard library and the language, nothing leaks.
+
 ## pandas: a false warning in ordinary programs
 
 `refcount-setitem.py` and `pandas-false-warning.py`, here. In `__setitem__` called by `obj[k] = v`, `sys.getrefcount(self)` is one less than with CPython 3.12

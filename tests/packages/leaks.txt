@@ -23,7 +23,7 @@ spawn: gevent.spawn(lambda: 1).get()
 sleep: gevent.sleep(0)
 joinall: gevent.joinall([gevent.spawn(gevent.sleep, 0) for _ in range(5)])
 queue: (lambda q: (q.put([1]), q.get()))(gevent.queue.Queue())
-timeout: attempt(lambda: gevent.with_timeout(0.0001, gevent.sleep, 1))
+timeout: gevent.with_timeout(0.0001, gevent.sleep, 1, timeout_value=1)
 ### lxml
 from lxml import etree, html, objectify; d = etree.fromstring("<r x='1'><a>t</a><a/></r>"); s = "<r x='1'><a>t</a><a/>tail</r>"; H = etree.HTMLParser()
 parse: etree.fromstring(s)
@@ -134,7 +134,7 @@ import uvloop, asyncio; L = uvloop.new_event_loop(); L.run_until_complete(asynci
 sleep: L.run_until_complete(asyncio.sleep(0))
 gather: L.run_until_complete(agather(5))
 future: L.create_future().cancel()
-call_later: L.call_later(100, print).cancel()
+call_soon: (L.call_soon(int), L.run_until_complete(asyncio.sleep(0)))
 ### protobuf
 from google.protobuf import struct_pb2, timestamp_pb2, json_format; m = struct_pb2.Struct(); m.update({"a": [1, "x"], "b": {"c": True}}); p = m.SerializeToString()
 parse: struct_pb2.Struct.FromString(p)
