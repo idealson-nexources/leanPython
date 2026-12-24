@@ -2,13 +2,15 @@
 
   compare.py A B [program…]               the programs of programs.py (all 64: about a quarter of an hour for each interpreter), and their mean
   compare.py A B -c SETUP STATEMENT [N]   one statement: instructions of a turn, from the difference between 2 N and 7 N turns (N: 1000)
+
+Both are counted at once; one after the other with JOBS=1.
 """
-import concurrent.futures as cf, sys
+import concurrent.futures as cf, os, sys
 from count import binary, collected, geo, programs
 
 if len(sys.argv) < 3: sys.exit(__doc__)
 a, b = map(binary, sys.argv[1:3]); rest = sys.argv[3:]
-with cf.ThreadPoolExecutor(2) as ex:
+with cf.ThreadPoolExecutor(int(os.environ.get("JOBS", "2"))) as ex:
     if rest[:1] == ["-c"]:
         if not 3 <= len(rest) <= 4: sys.exit(__doc__)
         n = int(rest[3]) if len(rest) == 4 else 1000

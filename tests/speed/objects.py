@@ -4,7 +4,7 @@
 
 -f: the functions of the interpreter too, by their own instructions. SITE=DIR: a directory of packages that the statement imports (PYTHONPATH).
 
-The statement runs in a `for i in range(n)` inside a function. Two runs under valgrind, of 10 and of 2,010 turns: their difference leaves the start out.
+The statement runs in a `for i in range(…)` inside a function. Two runs under valgrind, of 10 and of 2,010 turns: their difference leaves the start out.
 A call and a value of a generator are the first things to look at: a call made 5 objects on 23 December 2026.
 """
 import collections, os, re, subprocess, sys, tempfile
@@ -19,7 +19,8 @@ ALLOC = {"lean_alloc_small_object_core", "mi_malloc", "lean_alloc_small_object",
 def profile(b, code):
     """allocations by the function that asks for them, and own instructions by function"""
     with tempfile.NamedTemporaryFile(dir=TMP) as f:
-        subprocess.run([binary("valgrind"), "--tool=callgrind", f"--callgrind-out-file={f.name}", b, "-S", "-c", code], stderr=subprocess.DEVNULL, env=ENV, check=True)
+        p = subprocess.run([binary("valgrind"), "--tool=callgrind", f"--callgrind-out-file={f.name}", b, "-S", "-c", code], stderr=subprocess.PIPE, text=True, env=ENV)
+        if p.returncode: sys.exit(p.stderr[-1500:])
         lines = open(f.name).read().splitlines()
     known, made, own, after_call = {}, collections.Counter(), collections.Counter(), False
 
@@ -46,7 +47,7 @@ def main():
     b = binary(args[0]); short = lambda x: x.replace("lp_LeanPython_", "").replace("LeanPython_VM_", "")[:110]
     for case in args[1:]:
         setup, stmt = case.split("||", 1)
-        code = lambda n: f"{setup}\ndef go(n):\n  for i in range(n): {stmt}\ngo({n})"
+        code = lambda n: f"{setup}\ndef go(_turns):\n  for i in range(_turns):\n    {stmt}\ngo({n})"
         profile(b, code(0))  # the first run of an interpreter may compile the library, and keep it
         (m0, o0), (m1, o1) = profile(b, code(10)), profile(b, code(10 + TURNS))
         made = {x: (m1[x] - m0[x]) / TURNS for x in m1}

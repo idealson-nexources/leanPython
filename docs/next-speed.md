@@ -72,7 +72,10 @@ Instructions of one turn (`compare.py CPYTHON BIN -c …`):
 | `o.a`, 10 times | 1,930 | 6,380 | 3.3 |
 | `A(1, 2, 3)`, three attributes set in `__init__` | 2,201 | 6,873 | 3.1 |
 | the same with `__slots__` | 2,019 | 7,039 | 3.5 |
-| a generator used up, 10 values | 6,566 | 34,550 | 5.3 |
+| `d[k, 2]` | 1,146 | 3,698 | 3.2 |
+| `with c: pass`, methods written in Python | 2,284 | 5,488 | 2.4 |
+| `raise` and `except` in a function | 2,485 | 6,196 | 2.5 |
+| `weakref.ref(o)` | 1,387 | 8,037 | 5.8 |
 
 - **Instances** (`instantiate`, `Eval.lean`): `C(a, b)` for a class with `__slots__` takes 1.3 µs against 0.2 to 0.35, with `__new__` and `__init__` 3.5 against 0.5. No fast way exists for a Python `__new__` that ends in `object.__new__(cls)`, nor for `super().__new__`. Look at the objects made with `objects.py`.
 - **Search along the MRO** (`attrOp`, table in `Value.lean`): 8.8 % of all samples are in this one function. The table holds the cell of the dict and the place of the name, not the value: 8 reads in a row, most of them outside the caches. Keep the value, and void everything as well when a value changes or leaves a class (today: only when names come or go, `clsGrew`). A value kept by mistake is a fault of memory: test with `tests/freed.py` and `LEANPYTHON_GCCHECK=1`. The table itself brought 680 → 99 ns on a class 40 deep, but only 4 to 6 % in Odoo: do not expect more from this step than the estimate.
@@ -108,17 +111,34 @@ Done: positions of 4 bytes in dicts (−12 MB). **Tried and rejected**: a table 
 
 ## 7. Regular expressions
 Matching is done (`Lib/SreMatch.lean`): 0.03 to 0.08 of the former instructions. `re.compile` lost 12 %, the only loss over 2 % in the 64 programs: `build` makes the nodes and their tables of 256 bytes at once. Make them at the first search (`prog : Thunk Prog` in `Pat`), but leave the walk of `targets` in `compile`: it raises "invalid SRE code".
-Then the whole of compiling: 870 µs against 159 for a usual pattern. It is Python code (`re/_parser.py`, `_compiler.py`) made of small methods, attributes and lists: it follows subjects 3 to 5.
+Then the whole of compiling: 3.4 million instructions against 0.58 for a usual pattern (5.9 times), 870 µs against 159. It is Python code (`re/_parser.py`, `_compiler.py`) made of small methods, attributes and lists: it follows subjects 3 to 5.
 Whoever changes the matcher runs `tests/speed/regex_fuzz.py` with several seeds, beside `test_re`: it found a fault that no test showed (a message on stderr, right results).
 
 ## 8 and 9. Iterators, struct, sets, generators
-- In one step of C today (`iterStep`, `Code.lean`): lists, tuples, texts, `range`, dicts, sets, `enumerate`, `zip`, `chain`. Not yet: `filter`, `map` of a built-in function, `combinations`, `groupby`, `pairwise` (`Lib/Itertools.lean`). These steps answer for exact built-in types only, and leave all else to the general code before anything is changed.
+Instructions of one turn, 20 items if nothing else is said:
+
+| | CPython | here | times |
+| --- | --- | --- | --- |
+| `list(combinations(a, 2))`, 6 items | 6,850 | 69,968 | 10.2 |
+| `list(filter(None, a))` | 4,822 | 29,663 | 6.2 |
+| `groupby`, 5 groups, each made a list | 15,264 | 81,269 | 5.3 |
+| a generator used up, 10 values | 6,566 | 34,550 | 5.3 |
+| `{x + 1 for x in a}` | 7,992 | 39,860 | 5.0 |
+| `list(pairwise(a))` | 7,595 | 32,456 | 4.3 |
+| `list(zip(a, a))` | 8,709 | 28,649 | 3.3 |
+| `[x + 1 for x in a]` | 5,406 | 16,597 | 3.1 |
+| `struct.pack('<ihs', …)` | 1,375 | 4,020 | 2.9 |
+| `struct.unpack('<ihs', …)` | 1,498 | 3,238 | 2.2 |
+
+- In one step of C today (`iterStep`, `Code.lean`): lists, tuples, texts, `range`, dicts, sets, `enumerate`, `zip`, `chain`. Not yet: `filter`, `map` of a built-in function, `combinations`, `groupby`, `pairwise` (`Lib/Itertools.lean`). `combinations` first: 4,700 instructions for each pair. These steps answer for exact built-in types only, and leave all else to the general code before anything is changed.
 - `@[export]` functions cannot have borrowed parameters: export a copy that owns them, and count a reference in the C text before the call.
-- A generator: `genGo`, `genRun`, `genLight` in `Eval.lean`; up to 12 objects a value on 23 December. Done: the end of generators that are used up (`lightEnd`).
+- A set comprehension costs 1,160 instructions an item more than a list, which CPython does with 130: look at `PSet` and its hashes.
+- A generator: 3,500 instructions a value against 660. `genGo`, `genRun`, `genLight` in `Eval.lean`; up to 12 objects a value on 23 December. Done: the end of generators that are used up (`lightEnd`).
 - `struct` (`Lib/Struct.lean`): numbers are read and written in place now (0.62 of the instructions). Look at what is left with `objects.py -f` before writing anything.
 
 ## 10. Numbers
 `test_math` test_sumprod_stress: 486 s against 58, later more than 400 s without an end on a loaded machine. It is made of `Fraction`, `Decimal`, and subclasses of `int` and `float`. Not profiled. `fractions` is Python code: calls and instances again; subclasses of `int` and `float` go through the general operators (`Ops.lean`), where exact types have their own way.
+In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 times); `Decimal * Decimal` 1,186 and 5,322 (4.5); `a + a` for a subclass of `float` 807 and 4,243 (5.3); `math.comb(50, 20)` 993 and 12,936 (13.0): CPython has tables and small products for results under 64 bits.
 
 ## 11. Programs that start, and others not studied enough
 - First collection of a program that has loaded `asyncio`, `unittest`, `json`: 111 ms against 25, the next ones 1.6 against 10. 7 % of Odoo's first pages, 11 % of the very first. `pace` in `Obj.lean` says when, `Gc.lean` how.
@@ -126,7 +146,9 @@ Whoever changes the matcher runs `tests/speed/regex_fuzz.py` with several seeds,
 - Installation: `venv` 4.1 s against 3.0, `pip install --no-binary` 20 against 6. No single cause: imports, collections during imports, calls.
 - A thread started and joined: 5 ms against 0.09, an old measure.
 - Slow tests of CPython's suite, beside ours: `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
-- To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`); `json.loads` on small texts (12,144 instructions against 4,834 in one trial, probably a first compilation).
+- `json.loads` of a small text: 52,300 instructions against 13,100 (4 times), and already 38,000 for the text `2.5`: functions in Python and two matches of white space, 111 objects. A rise once reported (12,144 against 4,834) is not there: 1.00 between `9284390` and `acc1534`, 0.94 since.
+- `strftime`: 66,600 against 17,100 (3.9 times).
+- To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).
 
 ## How to measure
 All from the root of a clone, after `lake build`. `BIN=.lake/build/bin/leanPython`; `CPYTHON` names a CPython 3.12 built with PGO (`python3.12` if it is not set). `tests/speed/README.md` says what each needs.
