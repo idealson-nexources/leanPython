@@ -62,6 +62,9 @@ tuple pickle ends
 5000 object too deeply nested to marshal
 30000 object too deeply nested to marshal
 30000 object too deeply nested to marshal
+code marshal ends
+100 1
+5000 object too deeply nested to marshal
 pickle loads ends
 slice ends
 slice eq ends

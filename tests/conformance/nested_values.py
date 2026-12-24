@@ -49,6 +49,15 @@ for n in 1999, 2000, 5000, N:
     for f in (lambda x: (x,)), (lambda x: [x]):
         try: print(n, len(marshal.dumps(nest(f, 1, n))))
         except ValueError as e: print(n, e)
+code = compile("1", "f", "eval")
+codes = lambda n=N: nest(lambda x: code.replace(co_consts=(x,)), 1, n)
+run("code marshal", codes, marshal.dumps)
+for n in 100, 5000:
+    try:
+        x = marshal.loads(marshal.dumps(codes(n)))
+        for _ in range(n): x = x.co_consts[0]
+        print(n, x)
+    except ValueError as e: print(n, e)
 run("pickle loads", lambda: b"\x80\x04)" + b"\x85" * 300000 + b".", pickle.loads)
 run("slice", lambda: nest(lambda x: slice(x), 1), repr)
 run("slice eq", lambda: nest(lambda x: slice(x), 1), lambda x: x == nest(lambda x: slice(x), 1))
