@@ -792,7 +792,7 @@ def bindArgs (fd : @& FuncData) (args : Array Value) (kw : Kw) : M (Array Value)
       pure a
     else pure a
   let a := if i.hasVar then a.push (.tuple var) else a
-  if i.hasKw then return a.push (.dict (← mkU extra)) else return a
+  if i.hasKw then return a.push (← newDict extra) else return a
 
 -- ============================================================
 -- Exceptions and context managers
@@ -1780,7 +1780,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .set p es => do
     let a ← evalStar fr es true
     setPos p
-    return .set (← mkU (← setOf a))
+    newSet (← setOf a)
   | .dict p ps => do
     let mut d := Dict.empty
     for (k, v) in ps do
@@ -1794,7 +1794,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
         let v ← eval fr v
         setPos p
         for (k, v) in ← mapItems v do d ← dictSet d k v
-    return .dict (← mkU d)
+    newDict d
   | .callX p f args kw => do
     let f ← eval fr f
     let a ← match args with
@@ -1873,6 +1873,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
         | _, o => some <$> standIn o
       else pure none
+    -- through a variable that it shares, a function may hold itself
+    if !caps.isEmpty then Gc.tick 0
     return .func (← mkU ({ code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
                            ann := an, ns, builtins := fr.builtins } : FuncData))
   | .comp _ kind fresh gens elt val => do
@@ -1902,7 +1904,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
             let v ← eval fr elt
             let s ← acc.modifyGet fun s => (s, PSet.empty)
             acc.set (← setAdd s v)
-          pure (.set (← mkU (← acc.get)))
+          newSet (← acc.get)
         | _ => do
           let r ← mkU Dict.empty
           loopComp fr q t src ifs gens 0 do
@@ -1916,7 +1918,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
   | .annDict items => do
     let mut d := Dict.empty
     for (n, e) in items do d := d.setStr n (← eval fr e)
-    return .dict (← mkU d)
+    newDict d
   | .intr p op args => do
     let a ← args.mapM (eval fr ·)
     setPos p
@@ -2835,6 +2837,7 @@ partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M
 
 /-- The generator or coroutine that a call returns. -/
 partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
+  Gc.tick 0
   let i := fd.code.info
   let kind := match k with | .gen => 0 | .coro => 1 | _ => 2
   let st : GenState := { frame := fr, stack := [.block fd.code.body 0], status := .created, name := fd.name, qual := fd.qual, pos := packPos i.line i.line 0 0 }

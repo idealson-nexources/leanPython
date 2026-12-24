@@ -465,7 +465,7 @@ def initType : BaseIO Unit := do
     return .none
   reg typeT "__call__" fun a kw => do
     instantiate a[0]! (a.extract 1 a.size) kw
-  regClass typeT "__prepare__" fun _ _ => return .dict (← mkU Dict.empty)
+  regClass typeT "__prepare__" fun _ _ => newDict Dict.empty
   reg typeT "__instancecheck__" fun a _ => return .bool (← typeInstCheck a[1]! a[0]!)
   reg typeT "__subclasscheck__" fun a _ => do
     match a[1]! with

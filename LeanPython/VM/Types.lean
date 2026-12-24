@@ -376,7 +376,7 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
             let (a, b) := if isView a then (a, b) else (b, a)
             let mut s := PSet.empty
             for x in ← toArr b do if ← contains a x then s ← setAdd s x
-            return some (.set (← mkU s))
+            return some (← newSet s)
           return ← run (← toSet a) b
     return none
 

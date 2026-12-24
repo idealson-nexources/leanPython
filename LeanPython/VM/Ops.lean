@@ -922,7 +922,7 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
   | .dview _ _, _ | _, .dview _ _ =>
     let k : Value → M (Option Value) := fun v => do match v with
       | .dview 1 _ => return none
-      | .dview _ _ | .set _ | .fset _ => return some (.set (← mkU (← setOf (← toArr v))))
+      | .dview _ _ | .set _ | .fset _ => return some (← newSet (← setOf (← toArr v)))
       | _ => return none
     match a, b with
     -- `d.items() == e.items()` compares through the dicts, values being possibly unhashable

@@ -1078,7 +1078,7 @@ def load (u : Up) (self : Value) : M Value := do
     | 0x74 => let i ← marker u; push u (.tuple (← popFrom u i))
     | 0x5D => push u (← mkList #[])
     | 0x6C => let i ← marker u; push u (← mkList (← popFrom u i))
-    | 0x7D => push u (.dict (← mkU Dict.empty))
+    | 0x7D => push u (← newDict Dict.empty)
     | 0x64 =>
       let i ← marker u
       let xs ← popFrom u i

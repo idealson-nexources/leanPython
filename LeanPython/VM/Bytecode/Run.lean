@@ -253,6 +253,7 @@ def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := 
     | .unbound => pure (some (fr.ns.getD fr.globals))
     | .obj _ _ (.dict d) => do noteGlobals fr.nsObj; pure (some d)
     | o => some <$> standIn o
+  if !caps.isEmpty then Gc.tick 0
   return .func (← mkU ({ code := run, defaults := ds, kwDefaults := if kwd matches .unbound then .none else kwd, caps := caps.map fun | v@(.obj ..) => (cell? v).elim v .cell | v => v
                          globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, ann := an, ns, builtins := fr.builtins } : FuncData))
 
@@ -440,19 +441,19 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     m.push (← itemOr (← m.pop) (.str n.s) (lookupGlobal fr n p.pos[i]!))
   | 176 => do -- LOAD_FROM_DICT_OR_DEREF
     m.push (← itemOr (← m.pop) (.str (fr.code.info.slotNames[arg]?.getD "")) (getLoc fr arg "" 0))
-  | 104 => do m.push (.set (← mkU (← setOf (← m.popN arg))))
+  | 104 => do m.push (← newSet (← setOf (← m.popN arg)))
   | 105 => do -- BUILD_MAP
     let a ← m.popN (2 * arg)
     let mut d := Dict.empty
     for k in [0:arg] do d ← dictSet d a[2 * k]! a[2 * k + 1]!
-    m.push (.dict (← mkU d))
+    m.push (← newDict d)
   | 156 => do -- BUILD_CONST_KEY_MAP
     let .tuple ks ← m.pop | raise "SystemError" "bad BUILD_CONST_KEY_MAP keys argument"
     let a ← m.popN arg
     if ks.size != arg then raise "SystemError" "bad BUILD_CONST_KEY_MAP keys argument"
     let mut d := Dict.empty
     for k in ks, v in a do d ← dictSet d k v
-    m.push (.dict (← mkU d))
+    m.push (← newDict d)
   | 108 => do -- IMPORT_NAME
     let a ← m.popN 2
     let from_ ← match a[1]! with | .list l => (.tuple ·) <$> rdList l | v => pure v

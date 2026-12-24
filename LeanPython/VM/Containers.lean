@@ -303,7 +303,7 @@ def initDicts : BaseIO Unit := do
     regS t "__reversed__" "" fun v _ => do match v with | .dview k r => rev k r | _ => return .none
 
 def initSets : BaseIO Unit := do
-  newAny setT (return .set (← mkU PSet.empty))
+  newAny setT (newSet PSet.empty)
   let setRef (v : Value) : M (Cell PSet) := return (← sref v).ref PSet
   let store (v : Value) (s : PSet) : M Unit := do
     let c ← setRef v

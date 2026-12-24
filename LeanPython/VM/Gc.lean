@@ -346,7 +346,7 @@ initialize table : Cell (USize × USize) ← mkCell (0, 0)
 /-- Cells that the last search was about, and that the first one after the last `anchor` was. -/
 initialize seen : Cell Nat ← mkCell 0
 initialize base : Cell Nat ← mkCell 0
-/-- What was gone through since this was last set to 0, in cells: an anchored one counts for a sixteenth, as do four words of a big block (a list may
+/-- What was gone through since this was last set to 0, in cells, and was not garbage: an anchored one counts for a sixteenth, as do four words of a big block (a list may
 have millions of them). It tells what a collection costs without a clock, and so does not differ from one run to the next. -/
 initialize work : Cell Nat ← mkCell 0
 
@@ -658,6 +658,9 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   freePrim cells
   freePrim log
 
+/-- Where the `i`th of the cells stands. Not a local function: a loop would get it as a closure, and allocate at each turn. -/
+@[inline] private def cellPlace (cells i : USize) : USize := cells + 24 + 8 * i
+
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
 of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for.
 With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to; that of another interpreter always does. `held` are the objects of C that the caller holds. -/
@@ -688,13 +691,12 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
   let contents ← mallocPrim (8 * numCells + 8)
   -- the number of objects is kept after them
   let count := objs + 8 * total
-  let cell (i : USize) : USize := cells + 24 + 8 * i
   if objs == 0 || contents == 0 then
     freePrim cells; freePrim objs; freePrim contents
     return none
   let rec cellsIn (i : USize) : BaseIO Unit := do
     if i < numCells then
-      let c ← rd (cell i)
+      let c ← rd (cellPlace cells i)
       wr c ((← rd c) ||| metBit)
       wr (objs + 8 * i) c
       cellsIn (i + 1)
@@ -794,11 +796,13 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
   for w in refs do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
   let rec pack (i n : USize) : BaseIO USize := do
     if i < numCells then
-      let c ← rd (cell i)
-      if (← rd c) &&& aliveBit == 0 then wr (cell n) c; pack (i + 1) (n + 1)
+      let c ← rd (cellPlace cells i)
+      if (← rd c) &&& aliveBit == 0 then wr (cellPlace cells n) c; pack (i + 1) (n + 1)
       else pack (i + 1) n
     else return n
   let n ← if allAlive then pure 0 else pack 0 0
+  -- garbage is looked at once: what was made pays for it, and it does not put off the next collection (`pace`)
+  work.modify (· - n.toNat)
   if let some was := ← grownUp.get then
     let mut now := was
     for i in [0:num.toNat] do
@@ -874,16 +878,26 @@ where
   disarm g
   return c
 
-/-- Set by `tick` when it is time to collect. -/
+/-- Set by `tick` when it is time to collect, or to see if it is (`overdue`). -/
 initialize due : Cell Bool ← mkCell false
 @[export lp_gc_due] private def setDue : BaseIO Unit := do due.set true; attention.set true
-/-- Count one more object that may belong to a cycle; also sets how many remain before a collection when `n` is not 0. The biggest `n`
-asks how many were counted since, also when that went on after the time to collect. -/
-@[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_) left_ = all_ = n_; else if (--left_ == 0) lp_gc_due(); n_; })"]
+/-- Count one more object that may belong to a cycle; also sets how many remain before a collection when `n` is not 0. `due` is set when none remains, and
+every 1024 objects. The biggest `n` asks how many were counted since, also when that went on after the time to collect; the one before, whether that time came. -/
+@[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_ == (size_t)-2) n_ = left_ == 0 || left_ > all_; else if (n_) left_ = all_ = n_; else if ((--left_ & 1023) == 0) lp_gc_due(); n_; })"]
 private opaque tickPrim (n : USize) : BaseIO USize
 @[noinline] private def tickAny (n : USize) : BaseIO USize := tickPrim n
 def tick (n : USize) : BaseIO Unit := discard <| tickAny n
 /-- Objects counted since the last collection. -/
 def made : BaseIO USize := tickAny (0 - 1)
+/-- Were as many objects made as `tick` was told? It stays so until `tick` is told again: the count is that of the process, and an interpreter that wants
+no collection leaves its turn to another one. -/
+def overdue : BaseIO Bool := return (← tickAny (0 - 2)) != 0
+/-- Memory of the process in KB: the most that it had, or what it has now, which takes ten times longer to know. 0 if the system does not tell. -/
+@[extern c inline "({ extern int getrusage(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); size_t k_ = 0; if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = u_[4]; } else { char b_[100]; int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 99); close(f_); if (n_ > 0) { b_[n_] = 0; char* p_ = b_; while (*p_ && *p_ != ' ') p_++; while (*p_ == ' ') p_++; while (*p_ >= '0' && *p_ <= '9') k_ = 10 * k_ + (*p_++ - '0'); k_ *= sysconf(30) / 1024; } } } k_; })"]
+private opaque memoryPrim (most : Bool) : BaseIO USize
+@[noinline] def memory (most : Bool) : BaseIO Nat := return (← memoryPrim most).toNat
+@[extern c inline "({ extern void mi_collect(_Bool); mi_collect(1); lean_box(0); })"] private opaque giveBackPrim : BaseIO Unit
+/-- Give the pages that have nothing any more to the system now, which the allocator would do some time later: about 0.1 ms for a MB. -/
+@[noinline] def giveBack : BaseIO Unit := giveBackPrim
 
 end LeanPython.VM.Gc

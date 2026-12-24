@@ -146,7 +146,7 @@ where
         if s[i]? != some ',' then bad "Expecting ',' delimiter" doc i
         i := ws s (i + 1)
     if hasPairs then return (← call h.pairs #[← mkList ps], i + 1)
-    let v := Value.dict (← mkU d)
+    let v ← newDict d
     return (← if h.obj matches .none then pure v else call h.obj #[v], i + 1)
 
 def quote (s : String) (ascii : Bool) (out : String := "") : String :=

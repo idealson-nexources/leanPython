@@ -102,6 +102,13 @@ def mkList (a : Array Value) : BaseIO Value := do
 def mkDict (d : Dict) : BaseIO Value := do
   Gc.tick 0
   return .dict (← mkU d.copy)
+/-- The same for contents that nothing else has. -/
+def newDict (d : Dict) : BaseIO Value := do
+  Gc.tick 0
+  return .dict (← mkU d)
+def newSet (s : PSet) : BaseIO Value := do
+  Gc.tick 0
+  return .set (← mkU s)
 def newAttrs : BaseIO U := do
   Gc.tick 0
   mkU Dict.empty
@@ -1161,14 +1168,34 @@ def gcNever : Nat := 1 <<< 62
 /-- How many objects are to be created before the next collection, when `made` were before this one, which freed `freed`. Counts alone decide, no
 clock, so that a program is collected at the same points each time that it runs. Every collection is a full one: there are four objects created for
 one gone through, up to twenty as long as few of them turn out to be garbage; or one, when the program asked for collections often. What was
-gone through is rounded up to a power of two, for it changes a little with what was found in caches. -/
+gone through is rounded up to a power of two, for it changes a little with what was found in caches.
+What was garbage itself does not count: a loop that makes cycles would put off the next collection further each time, without an end. After a time in which there was
+next to none, 1,600,000 objects may come before the next one. This says nothing of the room that garbage takes, which `bulky` bounds: whatever the program, the process
+has at most twice what it had after the last collection, and 256 MB. -/
 def pace (made freed : Nat) : BaseIO Nat := do
   let work ← Gc.work.modifyGet fun w => (w, 0)
   let w := if work ≤ 1 then 1 else 1 <<< (Nat.log2 (work - 1) + 1)
   if let some n := ← gcEvery.get then return max n (if n < 700 then w else 4 * w)
   let last ← gcStep.get
   let more := if 2 * made < last then last else if 8 * freed < made then 2 * last else 0
-  return max 200000 (min 100000000 (max (4 * w) (min more (20 * w))))
+  return max 200000 (min 100000000 (max (4 * w) (min more (max 1600000 (20 * w)))))
+/-- What the process had after the last collection, or when it started, in KB (0: not known), and how many times it was asked since. -/
+initialize leastRoom : Cell (Nat × Nat) ← do mkCell (← Gc.memory false, 1)
+/-- Has the memory of the process grown so much since the last collection that it is time for another, whatever the number of objects? A cycle may hold a big buffer:
+200,000 exceptions, each with the variables of a function that read a file. Asked every 1024 objects (`Gc.due`). What the program may take before that is twice what
+it had, and 256 MB. What ends without a collection is given back a little later: the least that was seen since counts. Every collection starts from what the
+process has then, freed or not: memory that C code keeps, or a mapped file, calls for one at most each time that it doubles.
+This alone makes the moment of a collection depend on the machine, and only for programs that take more than 256 MB. -/
+def bulky : BaseIO Bool := do
+  if (← gcEvery.get).any (· ≥ gcNever) then return false
+  let (least, n) ← leastRoom.get
+  if least == 0 then return false
+  let bound := 2 * least + 262144
+  leastRoom.set (least, n + 1)
+  if n &&& (n - 1) != 0 then if (← Gc.memory true) ≤ bound then return false
+  let now ← Gc.memory false
+  leastRoom.set (min least now, n + 1)
+  return now > bound
 /-- The next collection comes soon, later if there is much to look at: after `gc.enable`, for what was created while it was off, and after
 `gc.collect`, for a program that asks for collections may wait for what the next one does. -/
 def gcSoon : BaseIO Unit := do
@@ -1326,8 +1353,10 @@ partial def runPending : BaseIO Unit := do
   if ← Gc.due.get then
     Gc.due.set false
     if ← gcEnabled.get then
+      let now ← Gc.overdue
       -- one that is going on sets the count when it ends, except while `gc.callbacks` are told of it
-      if ← collecting.get then Gc.tick (← gcStep.get).toUSize else discard <| collect 2 false
+      if ← collecting.get then if now then Gc.tick (← gcStep.get).toUSize
+      else if ← pure now <||> bulky then discard <| collect 2 false
   -- the end of one may be that of others
   repeat
     let refs ← deadRefs.get
@@ -1401,6 +1430,11 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     let step ← pace made n
     gcStep.set step
     Gc.tick step.toUSize
+    let now ← Gc.memory false
+    -- what was freed is not to be taken for what the program needs: the bound would double each time. To give it back, to know, costs the system some
+    -- time: only when the process seems to have grown by more than a quarter.
+    let (was, _) ← leastRoom.get
+    leastRoom.set (← if n == 0 || now ≤ 262144 then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
     (← gcTell.get) false gen n left
     collecting.set false
     return n + left
@@ -1712,6 +1746,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   | some l => modCls r fun cd => { cd with mro := l }
   | none => modCls r fun cd => { cd with mro := #[c] ++ std.toArray }
   let key ← guardKey c
+  -- every class is a cycle, and takes the place of ten small objects
+  for _ in [0:10] do Gc.tick 0
   for b in bases do
     if let .cls br := b then
       let subs ← tidySubs (← (br.ref ClassData).modifyGet fun bd => (bd.subs, { bd with subs := #[] }))
