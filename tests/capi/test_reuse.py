@@ -30,7 +30,7 @@ print([reuse.end2(x) for _ in range(3) for x in (g(5), g(None), iter(f), g("a" +
 # machine code goes before the source, for a package too
 import os, shutil, subprocess, tempfile
 with tempfile.TemporaryDirectory() as d:
-    p = os.path.join(d, "reuse"); os.mkdir(p); shutil.copy(reuse.__file__, os.path.join(p, "__init__" + reuse.__file__[reuse.__file__.index(".c"):]))
+    p = os.path.join(d, "reuse"); os.mkdir(p); shutil.copy(reuse.__file__, os.path.join(p, "__init__" + os.path.basename(reuse.__file__).removeprefix("reuse")))
     with open(os.path.join(p, "__init__.py"), "w") as f: f.write("wrong = 1")
     print(subprocess.run([sys.executable, "-c", "import os, reuse; print(os.path.basename(reuse.__file__), hasattr(reuse, 'wrong'), len(reuse.__path__))"], env={**os.environ, "PYTHONPATH": d}, capture_output=True, text=True).stdout)
 # a NaN that goes through C is still the same one
