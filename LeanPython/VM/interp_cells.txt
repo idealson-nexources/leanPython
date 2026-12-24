@@ -53,7 +53,7 @@ Capi.fmtB Capi.backOn Capi.numAsleep Capi.sleepLimit Capi.poolLevel Capi.pool Ca
 Capi.pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.interned Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.lastDictTag
 
 common in CPython too: _PyRuntime, static variables, the table of single-phase extensions
-Capi.single Capi.cHooks Capi.atExits Capi.earlyWarn Capi.earlyX Capi.earlyHooks Capi.perfMap Capi.shareable Capi.cShareable Capi.crossed Capi.nextCrossed Capi.channels Capi.nextChannel
+Capi.single Capi.cHooks Capi.atExits Capi.earlyWarn Capi.earlyX Capi.earlyHooks Capi.perfMap Capi.shareable Capi.cShareable Capi.crossed Capi.nextCrossed Capi.channels Capi.nextChannel syslogOpen
 
 which interpreters and which states of threads there are
 Capi.interps Capi.born Capi.inside Capi.states' Capi.stateCount Capi.mainInterp Capi.interpCount Capi.callsBusy Capi.tstate
