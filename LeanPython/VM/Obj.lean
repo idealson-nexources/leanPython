@@ -1956,7 +1956,9 @@ def referents (v : Value) : BaseIO (Array Value) := do
   -- a cell seen from Python has no attributes
   if let some u := cell? v then return ← plain (.cell u)
   match v with
-  | .obj c d _ => return #[c] ++ (← plain v.prim) ++ (← dict ((← rdDict d).fwd.getD d))
+  | .obj c d _ =>
+    let x ← rdDict d
+    return #[c] ++ (← plain v.prim) ++ x.slots ++ (← dict (x.fwd.getD d))
   | v => plain v
 
 /-- What the `tp_traverse` of an object of C code shows, given its block. -/
