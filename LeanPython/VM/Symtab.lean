@@ -71,8 +71,9 @@ structure Table where
   stack : Cell (List Nat)
   priv : Cell (Option String)
   future : Bool
-  /-- Nesting of the expression being visited. -/
+  /-- Nesting of the expression being visited, and how far it may go. -/
   depth : Nat := 0
+  most : Nat := 10000
 
 abbrev SM := ReaderT Table (EIO Err)
 
@@ -180,7 +181,7 @@ partial def extendNamed (n : String) (p : Sp) : SM Unit := do
 
 mutual
 partial def expr (e : Expr) : SM Unit := withReader (fun t => { t with depth := t.depth + 1 }) do
-  if (← read).depth > 10000 then throw { msg := "RecursionError: maximum recursion depth exceeded during compilation", p := {} }
+  if (← read).depth > (← read).most then throw { msg := "RecursionError: maximum recursion depth exceeded during compilation", p := {} }
   match e with
   | .name n p =>
     define n dUse p
@@ -598,9 +599,10 @@ def future (ss : List Stmt) : Except Err Future := do
     f := { f with last := some p }
   return f
 
-/-- Build the symbol tables of a module; entry 0 is the module itself. -/
-def build (ss : List Stmt) (futureAnn : Bool) : EIO Err Table := do
-  let t : Table := { all := ← mkCell #[], stack := ← mkCell [], priv := ← mkCell none, future := futureAnn }
+/-- Build the symbol tables of a module; entry 0 is the module itself. `room`: how deep the stack allows an expression to be: this comes before all that
+the compiler does with it, which needs no more. -/
+def build (ss : List Stmt) (futureAnn : Bool) (room : Nat) : EIO Err Table := do
+  let t : Table := { all := ← mkCell #[], stack := ← mkCell [], priv := ← mkCell none, future := futureAnn, most := min 10000 room }
   let go : SM Unit := do
     discard <| enter "top" .module {}
     ss.forM stmt

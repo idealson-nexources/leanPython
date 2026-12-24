@@ -38,10 +38,12 @@ def note (a : Nat) : P Unit := do
 def attempt {α : Type} (x : P α) : P (Option α) := do
   let s ← get
   try return some (← x) catch _ => set s; return none
+/-- The nesting that is allowed on a stack of the usual size. -/
+def most : Nat := 2000
 /-- Bound the nesting of the input. -/
 @[inline] def deeper {α : Type} (x : P α) : P α := do
   let d := (← get).depth
-  if d > 2000 then throw ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩
+  if d ≥ most then throw ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩
   modify ({ · with depth := d + 1 })
   let r ← x
   modify ({ · with depth := d })
@@ -1112,9 +1114,9 @@ def interactive : P (List Stmt) := do
       match t1 with | .bad e => throw e | _ => throw ⟨"invalid syntax", p, 0⟩
     else throw ⟨multiple, t[i - 1]!.2, 0⟩
 
-/-- Result of a parser, and type comments met. -/
-def run {α : Type} (x : P α) (toks : Array Tok) : Except Err (α × Array ((Nat × Nat) × String)) :=
-  match (x.run toks).run {} with
+/-- Result of a parser, and type comments met. `room`: how deep the stack allows the source to be nested. -/
+def run {α : Type} (x : P α) (toks : Array Tok) (room : Nat := most) : Except Err (α × Array ((Nat × Nat) × String)) :=
+  match (x.run toks).run { depth := most - room } with
   | .ok a s => .ok (a, s.notes)
   | .error e _ => .error e
 

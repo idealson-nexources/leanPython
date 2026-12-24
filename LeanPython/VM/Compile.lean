@@ -1708,7 +1708,7 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
     | .inr _ => pure {}
   let fut := { fut with annotations := fut.annotations || o.annotations, barry := fut.barry || o.barry }
   let ss := match body with | .inl ss => ss | .inr e => [.expr e e.p]
-  let table ← Symtab.build ss fut.annotations
+  let table ← Symtab.build ss fut.annotations (← stackRoom 256)
   if let some r := o.table then r.set (some table)
   let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait, origin := o.origin, collect := o.codes.isSome }
   let go : CM Code := do

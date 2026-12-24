@@ -1889,7 +1889,7 @@ def run (b : List Stmt ⊕ Expr) (m : Mode) (last : GM Unit) : EIO String St := 
   let b ← match b with
     | .inl ss => do let ss ← (if m.interactive then ss.mapM Fold.stmt else Fold.body ss).run env; pure (.inl ss : List Stmt ⊕ Expr)
     | .inr e => do let e ← (Fold.expr e).run env; pure (.inr e)
-  let table ← match ← (Symtab.build (match b with | .inl ss => ss | .inr e => [.expr e e.p]) annotations).toBaseIO with
+  let table ← match ← (Symtab.build (match b with | .inl ss => ss | .inr e => [.expr e e.p]) annotations (← stackRoom 256)).toBaseIO with
     | .ok t => pure t
     | .error e => throw e.msg
   let stes ← table.all.get

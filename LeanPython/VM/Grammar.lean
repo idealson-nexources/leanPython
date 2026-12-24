@@ -177,6 +177,9 @@ inductive Stop where
   | inner (t : Tok)
 abbrev R := ReaderT Env (EStateM Stop St)
 
+/-- How deep the rules may call each other, as in CPython. -/
+def most : Nat := 6000
+
 def isUnclosed (e : Err) : Bool := e.msg.endsWith "was never closed"
 /-- Tokenizer failures that are only reported when parsing reaches them. -/
 def isQuiet (e : Err) : Bool := ["unexpected ", "IndentationError: ", "TabError: "].any (e.msg.startsWith ·)
@@ -406,7 +409,7 @@ partial def rule (i : Nat) : R (Option Node) := do
   let env ← read
   let nm := env.rules.names[i]!
   let d := (← get).depth
-  if d > 6000 then throw (.err ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩)
+  if d > most then throw (.err ⟨"MemoryError: Parser stack overflowed - Python source too complex to parse", {}, 0⟩)
   modify fun s => { s with depth := d + 1 }
   let inv := (← get).inv
   if nm == "expression_without_invalid" then modify ({ · with inv := false })
@@ -472,8 +475,9 @@ def levelsOf (toks : Array Tok) : Array Nat := Id.run do
     out := out.push d
   return out
 
-/-- The error CPython reports for tokens that do not form a `start` (`file`, `eval`, `interactive`, `func_type`). -/
-def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) : Err := Id.run do
+/-- The error CPython reports for tokens that do not form a `start` (`file`, `eval`, `interactive`, `func_type`). `room`: how deep the stack allows
+the rules to call each other. -/
+def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) (room : Nat := most) : Err := Id.run do
   let fin (e : Err) (s : St) : Err := if e.at_ != 0 then e else { e with at_ := ((toks[s.fill - 1]?).getD (.eof, {})).2.el }
   let env : Env := { rules := r, toks, levels := levelsOf toks, second := false }
   let go : R (Option Node) := item (.rule (r.index[start]?.getD 0))
@@ -486,7 +490,8 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
     | some b => if isQuiet b then e else if isUnclosed b then (if line > b.p.l && !atEnd s then b else e) else if atEnd s then e else b
   let mut lastT : Tok := (.eof, {})
   let mut s1 : St := {}
-  match (go.run env).run {} with
+  let depth := most - room
+  match (go.run env).run { depth } with
   | .error (.tokErr e) s =>
     return if incomplete && (e.at_ == Lex.eofErr || isUnclosed e || e.msg.startsWith "unexpected EOF") then fin ⟨"incomplete input", e.p, 0⟩ s else e
   | .error (.err e) s =>
@@ -495,7 +500,7 @@ def explain (r : Rules) (toks : Array Tok) (start : String) (incomplete : Bool) 
   | .error (.inner t) s => lastT := t; s1 := s
   | .ok _ s => lastT := (toks[s.fill - 1]?).getD (.eof, {}); s1 := s
   if incomplete && atEnd s1 then return fin ⟨"incomplete input", lastT.2, 0⟩ s1
-  match (go.run { env with second := true }).run { inv := true } with
+  match (go.run { env with second := true }).run { inv := true, depth } with
   | .error (.tokErr e) _ => return e
   | .error (.err e) s => return fin (late e ((toks[s.fill - 1]?).getD (.eof, {})).2.l s) s
   | _ => pure ()

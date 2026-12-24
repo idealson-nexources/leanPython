@@ -104,7 +104,13 @@ def cmpName : LeanPython.AST.CmpOp → String
   | .eq => "Eq" | .notEq => "NotEq" | .lt => "Lt" | .ltE => "LtE" | .gt => "Gt" | .gtE => "GtE" | .is_ => "Is" | .isNot => "IsNot" | .in_ => "In" | .notIn => "NotIn"
 
 mutual
-partial def ex (e : Expr) (ctx : String := "Load") : Nd :=
+/-- `d`: how deep the expression is. What is deeper than 10000 is left out: `toObj`, which starts from the same number, raises there. -/
+partial def exAt (e : Expr) (ctx : String := "Load") (d : Nat := 0) : Nd :=
+  if d > 10000 then .none else
+  let ex (e : Expr) (ctx : String := "Load") : Nd := exAt e ctx (d + 1)
+  let args := argsAt (d + 1)
+  let comp := compAt (d + 1)
+  let kw := kwAt (d + 1)
   let n (k : String) (fs : Array Nd) (p : Sp) : Nd := .node k fs (pos p)
   match e with
   | .name i p => n "Name" #[s i, op ctx] p
@@ -134,15 +140,28 @@ partial def ex (e : Expr) (ctx : String := "Load") : Nd :=
   | .list_ es p => n "List" #[many (ex · ctx) es, op ctx] p
   | .set_ es p => n "Set" #[many ex es] p
   | .dict ps p => n "Dict" #[many (fun x => opt? ex x.1) ps, many (fun x => ex x.2) ps] p
-partial def comp : Comprehension → Nd
-  | .mk t i fs a => .node "comprehension" #[ex t "Store", ex i, many ex fs, .val (.int (if a then 1 else 0))] {}
-partial def arg_ : Arg → Nd
-  | .mk n a p => .node "arg" #[s n, opt? ex a, .none] (pos p)
-partial def args : Arguments → Nd
-  | .mk po a v ko kd k d => .node "arguments" #[many arg_ po, many arg_ a, opt? arg_ v, many arg_ ko, many (opt? ex) kd, opt? arg_ k, many ex d] {}
-partial def kw : CallKeyword → Nd
-  | .mk n v p => .node "keyword" #[opt? s n, ex v] (pos p)
+partial def compAt (d : Nat) : Comprehension → Nd
+  | .mk t i fs a =>
+    let ex (e : Expr) (ctx : String := "Load") : Nd := exAt e ctx d
+    .node "comprehension" #[ex t "Store", ex i, many ex fs, .val (.int (if a then 1 else 0))] {}
+partial def arg_At (d : Nat) : Arg → Nd
+  | .mk n a p => .node "arg" #[s n, opt? (exAt · "Load" d) a, .none] (pos p)
+partial def argsAt (d : Nat) : Arguments → Nd
+  | .mk po a v ko kd k ds =>
+    let ex (e : Expr) : Nd := exAt e "Load" d
+    let arg_ := arg_At d
+    .node "arguments" #[many arg_ po, many arg_ a, opt? arg_ v, many arg_ ko, many (opt? ex) kd, opt? arg_ k, many ex ds] {}
+partial def kwAt (d : Nat) : CallKeyword → Nd
+  | .mk n v p => .node "keyword" #[opt? s n, exAt v "Load" d] (pos p)
 end
+
+/-- The number that the depth of expressions is counted from: more than 0 on a short stack. -/
+class Start where
+  d : Nat
+variable [Start]
+def ex (e : Expr) (ctx : String := "Load") : Nd := exAt e ctx Start.d
+def args (a : Arguments) : Nd := argsAt Start.d a
+def kw (k : CallKeyword) : Nd := kwAt Start.d k
 
 partial def pat (q : MatchPattern) : Nd :=
   let n (k : String) (fs : Array Nd) (p : Sp) : Nd := .node k fs (pos p)
@@ -278,7 +297,7 @@ partial def fields (k : Kind) (v : Value) : M (Array Nd) := do
   return out
 partial def deeper {α : Type} (name : String) (act : M α) : M α := do
   let d ← depth.get
-  if d > 4000 then raise "RecursionError" s!"maximum recursion depth exceeded while traversing '{name}' node"
+  if d > 4000 || (← stackLow) then raise "RecursionError" s!"maximum recursion depth exceeded while traversing '{name}' node"
   depth.set (d + 1)
   try let r ← act; depth.set d; return r
   catch e => depth.set d; throw e
@@ -580,7 +599,7 @@ def fromAst (v : Value) (m : SrcMode) : M (Option (List Stmt ⊕ Expr)) := do
   let .node _ f _ ← ofObj "mod" v | return none
   if m == .eval then return some (.inr (← toExpr f[0]!)) else return some (.inl (← stmts f[0]!))
 
-def modNd (t : List Stmt ⊕ Expr) (m : SrcMode) : Nd :=
+def modNd [Start] (t : List Stmt ⊕ Expr) (m : SrcMode) : Nd :=
   match t with
     | .inr (.tuple [.tuple as _, r] _) => if m == .funcType then .node "FunctionType" #[many ex as, ex r] {} else .node "Expression" #[ex (match t with | .inr e => e | _ => r)] {}
     | .inr e => .node "Expression" #[ex e] {}
@@ -630,6 +649,7 @@ partial def tooNew (v : Int) (up : Pos) (n : Nd) : Option (Pos × Int × String)
 
 def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do
   let notes ← notes.get
+  let _ : Start := ⟨10000 - min 10000 (← stackRoom 256)⟩
   let mut n := modNd t m
   if notes.version < 12 then
     let bad (l c el ec : Int) (msg : String) : M Unit := Syn.raiseAt msg (l.toNat, c + 1, el.toNat, ec + 1) .none "<unknown>"
@@ -640,7 +660,7 @@ def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do
   if let .node "Module" #[b, _] p := n then
     if !notes.ignores.isEmpty then
       n := .node "Module" #[b, .list (notes.ignores.map fun (l, t) => .node "TypeIgnore" #[.val (.int l), .val (.str t)] {})] p
-  toObj n
+  toObj n Start.d
 
 /-- A tree as tuples: `None`, `(value,)`, `(items, None)` or `(kind, fields, line, column, end line, end column)`. -/
 partial def pack : Nd → Value
@@ -660,7 +680,7 @@ partial def unpack : Value → M Nd
 def initAst : BaseIO Unit := do
   astHook.set toAst
   unAstHook.set fromAst
-  packTree.set fun t m => return pack (modNd t m)
+  packTree.set fun t m => return pack (let _ : Start := ⟨0⟩; modNd t m)
   unpackTree.set fun v m => do
     let .node _ f _ ← unpack v | return none
     if m == .eval then return some (.inr (← toExpr f[0]!)) else return some (.inl (← stmts f[0]!))
