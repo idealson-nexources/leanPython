@@ -15,7 +15,7 @@ by thread too (`ByThread`, Obj.lean): put there and taken out again around somet
 newFromC warned SqliteMod.pending Bytecode.atLine Capi.inCollector Capi.pkgContext Capi.inRepr
 
 there is one lock and one main thread
-curThread mainThread Ffi.holder leaving lastSwitch switchInterval threaded extLoaded startNo locIds Ffi.inMain Ffi.importLock
+curThread mainThread Ffi.holder leaving lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
 worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting gcStep leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab awayKeys awayObjs place

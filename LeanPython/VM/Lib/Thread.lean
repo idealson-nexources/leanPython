@@ -163,9 +163,13 @@ def suspend (me : Nat) : BaseIO Unit := do
   let s ← snapshot
   states.modify (·.insert me s)
 
+/-- May another thread want the turn? One of Python, or one that C started, which calls an extension module or a function that ctypes made. -/
+@[inline] def shared : BaseIO Bool := do
+  if ← threaded.get then return true
+  if ← extLoaded.get then return true
+  return (← lentCalls.get) != 0
 def gilRelease : BaseIO Unit := do
-  -- a thread of C may come at any time
-  if !(← threaded.get) then if !(← extLoaded.get) then return
+  if !(← shared) then return
   suspend (← curThread.get)
   giveTurn
 def gilAcquire : BaseIO Unit := do
@@ -177,7 +181,7 @@ def gilAcquire : BaseIO Unit := do
 initialize lastSwitch : Cell Nat ← mkCell 0
 /-- Let another thread run if one is waiting and this one had its share. -/
 def yieldTurn : BaseIO Unit := do
-  if !(← threaded.get) then return
+  if !(← shared) then return
   if (← gilOp 6) == 0 then return
   let now ← IO.monoNanosNow
   if now - (← lastSwitch.get) < ((← switchInterval.get) * 1e9).toUInt64.toNat then return
@@ -355,6 +359,32 @@ def settleThreads : BaseIO Unit := do
   let p ← IO.Promise.new (α := Nat)
   p.resolve 0
 
+/-- Drop what a thread leaves, which has its turn for the last time. -/
+def leftBy (me : Nat) : BaseIO Unit := do
+  curFrame.set none; curExc.set .none
+  locForget me
+  runPending
+  dropSentinel (← sentinel.modifyGet fun l => (l, .none))
+  restore {}
+  if ← extLoaded.get then (← threadEnd.get)
+
+/-- Makes ready what Lean's runtime keeps for each thread, in one that it did not start. -/
+@[extern c inline "({ extern void lean_initialize_thread(void); lean_initialize_thread(); lean_box(0); })"] opaque leanThread : BaseIO Unit
+/-- Take the turn for C code that calls Python; the result gives it back. A thread that C started is not known here: as in CPython each of its calls
+begins with nothing, neither frames nor an exception that is handled, and leaves nothing. (With the C API: `PyGILState_Ensure`, `Capi/State.lean`.) -/
+def comeIn : BaseIO (BaseIO Unit) := do
+  let me ← ident
+  takeTurn me
+  if (← states.get).contains me then
+    resume me
+    return gilRelease
+  leanThread
+  threaded.set true
+  restore { ctx := ← mkInst contextT ({} : Ctx) }
+  return do
+    leftBy me
+    giveTurn
+
 def threadBody (no : Nat) : BaseIO Unit := do
   let me ← ident
   takeTurn me
@@ -362,13 +392,8 @@ def threadBody (no : Nat) : BaseIO Unit := do
   finish me
 where
   @[noinline] finish (me : Nat) : BaseIO Unit := do
-    curFrame.set none; curExc.set .none
-    locForget me
-    runPending
-    dropSentinel (← sentinel.modifyGet fun l => (l, .none))
+    leftBy me
     threadCount.modify (· - 1)
-    restore {}
-    if ← extLoaded.get then (← threadEnd.get)
     let l ← leaving.get
     leaving.set ((← if l.size < 64 then pure l else l.filterM fun t => return !(← gone t)).push ((← c? "gettid" #[]).getD 0))
     giveTurn
@@ -440,6 +465,7 @@ def initThread : BaseIO Unit := do
   gilSetup
   switchHook.set gilShare
   releaseHook.set (gilRelease, gilAcquire)
+  enterHook.set comeIn
   attendHook.modify fun old => do old; yieldTurn
   beforeFork.set settleThreads
   afterForkChild.modify fun old => do

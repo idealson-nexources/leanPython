@@ -1,0 +1,15 @@
+join [(7, True)]
+sleep [(8, True)]
+loop [(8, True)]
+read b'from C'
+lock
+ValueError('handled here') ours ours 3 None
+('default', (None, None, None), None, False, 800)
+('theirs', 'theirs', 5)
+('default', (None, None, None), None, False, 800)
+('theirs', 'theirs', 5)
+unraisable KeyError(3) Exception ignored on calling ctypes callback function
+total 10800
+sorted [True, True, True, True]
+child [(9, True)]
+status 0

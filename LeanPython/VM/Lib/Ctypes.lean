@@ -890,6 +890,7 @@ def newThunk (f : Value) (argtypes : Array Value) (restype : Value) (flags : Nat
   if r != 0 then raise "RuntimeError" s!"ffi_prep_closure failed with {r}"
   let u ← mkU t
   thunks.modify (·.insert key u.raw)
+  lentCalls.modify (· + 1)
   newObj thunkT (.opq u)
 
 -- ============================================================
@@ -2002,6 +2003,7 @@ def initTypes : BaseIO Unit := do
     let t ← (← payload Thunk v).get
     if (← thunks.get).contains t.key then
       thunks.modify (·.erase t.key)
+      lentCalls.modify (· - 1)
       discard <| c "ffi_closure_free" #[.p t.closure]
     return .none
 

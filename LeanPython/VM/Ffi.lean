@@ -261,6 +261,10 @@ initialize signalHook : Cell (M Unit) ← mkCell (pure ())
 
 /-- Lets other threads run during a blocking call (set by the thread module). -/
 initialize releaseHook : Cell (BaseIO Unit × BaseIO Unit) ← mkCell (pure (), pure ())
+/-- Takes the turn for C code that calls us; the result gives it back (set by the thread module). -/
+initialize enterHook : Cell (BaseIO (BaseIO Unit)) ← mkCell (pure (pure ()))
+/-- How many functions of Python C code has from ctypes: a thread that C started may call them at any time. -/
+initialize lentCalls : Cell Nat ← mkCell 0
 /-- The stack of the first thread is the one that the system makes longer as it is used, up to a limit (`RLIMIT_STACK`): its addresses count only once
 they are used. That limit is raised here, as far as nothing else stands below; other programs, and `resource`, know the one that was given.
 0: raise it, to `n` at most; 1: put the given one back, for a program that takes our place; 2: raise it again; 3: the given one; 4: ours, 0 if it is not
@@ -284,10 +288,9 @@ function of C that was called without giving the turn. To give it then would let
 def withTurn {α : Type} (act : BaseIO α) : BaseIO α := do
   if (← holder.get) == (← thisThread) then act
   else
-    let (rel, acq) ← releaseHook.get
-    acq
+    let leave ← (← enterHook.get)
     let r ← act
-    rel
+    leave
     return r
 def blocking {α : Type} (act : M α) : M α := do
   let (rel, acq) ← releaseHook.get

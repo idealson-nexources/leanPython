@@ -116,7 +116,6 @@ def setState (t : USize) : BaseIO Unit := do
   -- the exception that is handled goes with the state
   handledP.set (← if t == 0 then pure 0 else handledAt)
 
-@[extern c inline "({ extern void lean_initialize_thread(void); lean_initialize_thread(); lean_box(0); })"] private opaque leanThread : BaseIO Unit
 @[extern c inline "({ extern int pause(void); for (;;) pause(); lean_box(0); })"] private opaque stopHere : BaseIO Unit
 @[extern c inline "({ extern unsigned long pthread_self(void); (size_t)pthread_self(); })"] opaque self_ (u : UInt8) : BaseIO USize
 @[extern c inline "({ extern long syscall(long, ...); (size_t)syscall(186); })"] private opaque tid_ (u : UInt8) : BaseIO USize
