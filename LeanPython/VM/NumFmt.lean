@@ -416,6 +416,46 @@ def padNum (sp : Spec) (pre ip tail : String) : String :=
     | none => ip
   padTo sp '>' pre (ip' ++ tail)
 
+/-- What `setlocale` chose for numbers: the decimal point, what stands between groups of digits, and their sizes (`lconv.grouping`). -/
+structure NumLocale where
+  point : String := "."
+  sep : String := ""
+  sizes : List Nat := []
+
+/-- Digits in the groups of a locale, with zeros up to `width` characters: `_PyUnicode_InsertThousandsGrouping`. -/
+def groupLocale (l : NumLocale) (digits : String) (width : Int) : String := Id.run do
+  let mut left := digits.toList.reverse
+  let mut width := width
+  let mut sizes := l.sizes
+  -- the last size goes on; 127 (`CHAR_MAX`) ends the groups
+  let mut last := 0
+  let mut out : List Char := []
+  let mut first := true
+  repeat
+    let size := match sizes with | s :: _ => if s ≥ 127 then 0 else s | [] => last
+    let all := (max (max (left.length : Int) width) 1).toNat
+    let n := if size == 0 then all else min size all
+    if !first then out := l.sep.toList ++ out
+    out := List.replicate (n - left.length) '0' ++ (left.take n).foldl (fun o c => c :: o) out
+    left := left.drop n
+    width := width - n
+    if size == 0 || left.isEmpty && width ≤ 0 then break
+    width := width - l.sep.length
+    first := false
+    last := size
+    sizes := sizes.tail
+  return String.ofList out
+
+/-- A number of type `n` in a locale: its sign, and its text with a point. -/
+def padLocale (l : NumLocale) (sp : Spec) (pre body : String) : String :=
+  let ip := (body.takeWhile Char.isDigit).toString
+  let tail := (body.drop ip.length).toString
+  let tail := if tail.startsWith "." then l.point ++ (tail.drop 1).toString else tail
+  -- infinities and nans have no digit to group
+  if ip.isEmpty then padTo sp '>' pre body else
+  let zeros := sp.fill == '0' && sp.align == some '='
+  padTo sp '>' pre (groupLocale l ip (if zeros then (sp.width : Int) - pre.length - tail.length else 0) ++ tail)
+
 /-- Text of a float without sign nor padding, and whether to show a minus. -/
 def floatText (sp : Spec) (f : Float) (addDot : Bool) (tn : String) : Except String (String × Bool) := do
   -- as `PyOS_double_to_string`
@@ -435,15 +475,16 @@ def floatText (sp : Spec) (f : Float) (addDot : Bool) (tn : String) : Except Str
   | some '%' => let (t, n) := r (f * 100) 'f' 6; return (t ++ "%", n)
   | some c => throw (unknownCode c tn)
 
-def fmtFloat (sp : Spec) (f : Float) (tn : String := "float") : Except String String := do
+def fmtFloat (sp : Spec) (f : Float) (tn : String := "float") (l : NumLocale := {}) : Except String String := do
   if sp.ty == some '%' && tn == "complex" then throw (unknownCode '%' tn)
   let (body, neg) ← floatText sp f true tn
+  if sp.ty == some 'n' then return padLocale l sp (signOf sp neg) body
   let ip := (body.takeWhile Char.isDigit).toString
   -- infinities and nans have no digit to group
   if ip.isEmpty then return padTo sp '>' (signOf sp neg) body
   return padNum sp (signOf sp neg) ip (body.drop ip.length).toString
 
-def fmtInt (sp : Spec) (n : Int) (tn : String := "int") : Except String String := do
+def fmtInt (sp : Spec) (n : Int) (tn : String := "int") (l : NumLocale := {}) : Except String String := do
   if let some c := sp.ty then
     if "eEfFgG%".contains c then
       let f := intToFloat n
@@ -453,8 +494,9 @@ def fmtInt (sp : Spec) (n : Int) (tn : String := "int") : Except String String :
   if sp.prec.isSome then throw "Precision not allowed in integer format specifier"
   if sp.noNeg then throw "Negative zero coercion (z) not allowed in integer format specifier"
   let a := n.natAbs
+  if sp.ty == some 'n' then return padLocale l sp (signOf sp (n < 0)) (natText a)
   let (pre, body) ← match sp.ty with
-    | none | some 'd' | some 'n' => pure ("", natText a)
+    | none | some 'd' => pure ("", natText a)
     | some 'x' => pure ("0x", natBase a 16)
     | some 'X' => pure ("0X", (natBase a 16).toUpper)
     | some 'o' => pure ("0o", natBase a 8)
@@ -481,13 +523,14 @@ def fmtStr (sp : Spec) (s : String) (tn : String := "str") : Except String Strin
   if sp.align == some '=' then throw "'=' alignment not allowed in string format specifier"
   return padTo sp '<' "" (match sp.prec with | some p => (s.take p).toString | none => s)
 
-def fmtComplex (sp : Spec) (a b : Float) : Except String String := do
+def fmtComplex (sp : Spec) (a b : Float) (l : NumLocale := {}) : Except String String := do
   if sp.fill == '0' then throw "Zero padding is not allowed in complex format specifier"
   if sp.align == some '=' then throw "'=' alignment flag is not allowed in complex format specifier"
   if sp.ty == some '%' then throw (unknownCode '%' "complex")
   let skipRe := sp.ty.isNone && a == 0 && !isNegF a
   let num (sp' : Spec) (f : Float) : Except String String := do
     let (t, n) ← floatText sp' f false "complex"
+    if sp.ty == some 'n' then return padLocale l { sp' with width := 0 } (signOf sp' n) t
     let ip := (t.takeWhile Char.isDigit).toString
     return signOf sp' n ++ (match sp.sep with | some c => groupBy c 3 ip | none => ip) ++ (t.drop ip.length).toString
   let im ← num (if skipRe then sp else { sp with sign := some '+' }) b

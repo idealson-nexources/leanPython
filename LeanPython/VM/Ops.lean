@@ -1424,6 +1424,9 @@ def liftE {α : Type} (x : Except String α) : M α :=
   | .ok a => return a
   | .error m => valueError m
 
+/-- The numbers of the locale: read by `_locale`, which `setlocale` stands in. -/
+initialize numLocale : Cell (M NumLocale) ← mkCell (pure {})
+
 def formatV (v : Value) (spec : String) : M String := do
   if v matches .obj .. | .cls _ then
     if let some f ← special v "__format__" then
@@ -1439,15 +1442,16 @@ def formatV (v : Value) (spec : String) : M String := do
   let num (r : Except String String) : M String := match r with
     | .error m => if m.startsWith "\x00" then raise "OverflowError" (m.drop 1).toString else valueError m
     | .ok t => return t
+  let loc (sp : Spec) : M NumLocale := do if sp.ty == some 'n' then ← numLocale.get else return {}
   match v with
   | .str s => liftE (fmtStr (← get '<') s tn)
   | .int n => do
     let sp ← get '>'
     if sp.ty matches none | some 'd' | some 'n' then discard <| intText n
-    num (fmtInt sp n tn)
-  | .bool b => do num (fmtInt (← get '>') (if b then 1 else 0) tn)
-  | .float f => do liftE (fmtFloat (← get '>') f tn)
-  | .complex a b => do liftE (fmtComplex (← get '>') a b)
+    num (fmtInt sp n tn (← loc sp))
+  | .bool b => do let sp ← get '>'; num (fmtInt sp (if b then 1 else 0) tn (← loc sp))
+  | .float f => do let sp ← get '>'; liftE (fmtFloat sp f tn (← loc sp))
+  | .complex a b => do let sp ← get '>'; liftE (fmtComplex sp a b (← loc sp))
   | _ => typeError s!"unsupported format string passed to {tn}.__format__"
 
 /-- `format(v, spec)`, likewise. -/

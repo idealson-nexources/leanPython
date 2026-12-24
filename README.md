@@ -346,6 +346,7 @@ lake test                    # Lean unit tests (#eval/#guard assertions)
 ./test_cpython.sh test_dict  # CPython's own tests, all of them without a name
 tests/replacements.sh        # our replacement of numpy, compared with what NumPy gave
 tests/capi/run.sh python3.12 # extension modules in C, compared with the CPython given
+python3 tests/locales.py .lake/build/bin/leanPython python3.12   # what `setlocale` changes, on 21 locales; needs localedef
 tests/packages/pip.sh        # a new environment, ten packages from PyPI and a program for each
 tests/packages.sh            # pip, build tools, packages compiled from source; needs PyPI
 ./test_leanspec.sh           # E2E integration tests (19 tiers against real leanSpec files)

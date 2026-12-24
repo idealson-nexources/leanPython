@@ -117,20 +117,21 @@ def initTime : BaseIO Unit := do
         | v => tmOf v "strftime"
       let b ← checkTm b fs
       let b := if i32 b 32 < -1 then b.copySlice 0 b 0 0 |> fun b => (b.extract 0 32 ++ leBytes (-1) 4 ++ b.extract 36 b.size) else if i32 b 32 > 1 then b.extract 0 32 ++ leBytes 1 4 ++ b.extract 36 b.size else b
-      let run (p : ByteArray) : M ByteArray := do
+      let run (p : List Char) : M String := do
+        let w := p.foldl (fun b ch => b ++ leBytes ch.toNat 4) .empty ++ leBytes 0 4
         let mut n := 1024
         repeat
-          let r ← room n
-          let k ← c "strftime" #[.b r, .i n, z p, .b b]
-          if k > 0 || n > 256 * p.size + 4096 then return r.extract 0 k.toNat
+          let r ← room (4 * n)
+          let k ← c "wcsftime" #[.b r, .i n, .b w, .b b]
+          if k > 0 || n > 256 * p.length + 4096 then return String.ofList ((List.range k.toNat).map fun i => chrN (u32 r (4 * i)))
           n := n * 4
-        return .empty
+        return ""
       -- only ASCII text goes through the C function; the rest is copied up to the next directive
       let mut out := ""
       let mut cs := fmt.toList
       while !cs.isEmpty do
         let (asc, rest) := cs.span fun ch => ch.toNat != 0 && ch.toNat < 128
-        if !asc.isEmpty then out := out ++ fsDecode (← run (String.ofList asc).toUTF8)
+        if !asc.isEmpty then out := out ++ (← run asc)
         let (raw, rest) := rest.span (· != '%')
         out := out ++ String.ofList raw
         cs := rest
