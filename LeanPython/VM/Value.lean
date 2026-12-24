@@ -1124,30 +1124,31 @@ example : (Value.bi "" 0 (Classical.choice inferInstance)).ctorIdx = 23 := rfl
 example : (Value.mview (Classical.choice inferInstance)).ctorIdx = 17 := rfl
 example : (Value.bool true).ctorIdx = 3 := rfl
 
--- The place in the MRO of a class where a name is found, or that it is nowhere, is remembered in a table of C, as CPython does (`_PyType_Lookup`). What is there
--- is read again each time, so nothing in the table owns or keeps anything; it is right as long as no name is added to a class before that place. `Dict.push` calls
--- `clsGrew` for the dicts of classes, and so does whoever sets an MRO or puts a whole dict in a class; nothing that was remembered counts after that.
+-- Where a name is found along the MRO of a class, or that it is nowhere, is remembered in a table of C, as CPython does (`_PyType_Lookup`): the cell of the dict
+-- that has it, the place in there and the key. The value is read again each time, as it may be set without a word to anybody. Nothing in the table is owned: the cell
+-- of the dict lives as long as the class it was found for lives and has the same MRO, and a line is right as long as no name is added to a class before that place.
+-- `Dict.push` calls `clsGrew` for the dicts of classes, and so does, before anything else runs, whoever makes a class, sets an MRO or gives a class another dict;
+-- nothing that was remembered counts after that. The array of the MRO is compared all the same: a line that outlives its class would read freed memory.
 -- Operations: 0 what an instance has in its own dictionary, 1 a function of its class, 2 what a class has, 3 what it has after the class at the address `d`, 4 `clsGrew`.
-@[extern c inline "({ typedef struct { lean_object* c_; size_t d_; uint64_t h_; uint32_t e_, n_; int32_t j_; uint32_t p_; } mro_line_; static mro_line_ tab_[4096]; static uint32_t epoch_ = 1; \
+@[extern c inline "({ typedef struct { lean_object *c_, *m_, *s_, *k_, *n_; size_t d_; uint64_t h_; uint32_t e_, p_; } mro_line_; static mro_line_ tab_[4096] __attribute__((aligned(64))); static uint32_t epoch_ = 1; \
   lean_object* o_ = (lean_object*)#2; size_t after_ = #3; uint64_t h_ = #4; lean_object* S_ = (lean_object*)#5; uint8_t op_ = #6; lean_object* v_ = lean_box(0); lean_object* cell_ = 0; \
   if (op_ >= 2) { if (op_ < 4) cell_ = o_; else if (!++epoch_) { for (int i_ = 0; i_ < 4096; i_++) tab_[i_].c_ = 0; epoch_ = 1; } } \
   else { lean_object* cl_ = !lean_is_scalar(o_) && lean_ptr_tag(o_) == 21 ? lean_ctor_get(o_, 0) : lean_box(0); if (!lean_is_scalar(cl_) && lean_ptr_tag(cl_) == 20) cell_ = lean_ctor_get(cl_, 0); } \
   if (cell_) { lean_object* cd_ = ((lean_ref_object*)cell_)->m_value; uint8_t* f_ = (uint8_t*)(lean_ctor_obj_cptr(cd_) + lean_ctor_num_objs(cd_)); if (op_ >= 2 || !f_[2]) { \
-  lean_object* mro_ = lean_ctor_get(cd_, 3); lean_object* a_ = 0; size_t c_ = lean_array_size(mro_); uint32_t len_ = (uint32_t)lean_string_size(S_); \
+  lean_object* mro_ = lean_ctor_get(cd_, 3); lean_object* a_ = 0; \
   mro_line_* t_ = &tab_[(((size_t)cell_ >> 4) * 37 ^ (after_ >> 3) ^ h_) & 4095]; int known_ = 0; \
-  if (t_->c_ == cell_ && t_->h_ == h_ && t_->e_ == epoch_ && t_->n_ == len_ && t_->d_ == after_) { \
-    if (t_->j_ < 0) known_ = 1; else if ((size_t)t_->j_ < c_) { \
-      lean_object* k_ = lean_array_get_core(mro_, t_->j_); lean_object* ns_ = lean_is_scalar(k_) || lean_ptr_tag(k_) != 20 ? lean_box(0) : ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(k_, 0))->m_value, 4))->m_value; \
-      lean_object* es_ = lean_is_scalar(ns_) ? 0 : lean_ctor_get(ns_, 0); \
-      if (es_ && t_->p_ < lean_array_size(es_)) { lean_object* e_ = lean_array_get_core(es_, t_->p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) == h_) { lean_object* k_ = lean_ctor_get(e_, 0); \
-        if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { a_ = lean_ctor_get(e_, 1); known_ = 1; } } } } } \
-  if (!known_) { int32_t at_ = -1; uint32_t pos_ = 0; int in_ = !after_; int plain_ = 1; \
+  if (t_->c_ == cell_ && t_->h_ == h_ && t_->e_ == epoch_ && t_->m_ == mro_ && t_->d_ == after_) { \
+    if (!t_->s_) known_ = t_->p_ == (uint32_t)lean_string_size(S_); else { \
+      lean_object* ns_ = ((lean_ref_object*)t_->s_)->m_value; lean_object* es_ = lean_is_scalar(ns_) ? 0 : lean_ctor_get(ns_, 0); \
+      if (es_ && t_->p_ < lean_array_size(es_)) { lean_object* e_ = lean_array_get_core(es_, t_->p_); if (lean_ctor_get(e_, 0) == t_->k_) { \
+        if (t_->n_ != S_ && lean_string_eq(lean_ctor_get(t_->k_, 0), S_)) t_->n_ = S_; if (t_->n_ == S_) { a_ = lean_ctor_get(e_, 1); known_ = 1; } } } } } \
+  if (!known_) { size_t c_ = lean_array_size(mro_); lean_object *at_ = 0, *key_ = 0; uint32_t pos_ = (uint32_t)lean_string_size(S_); int in_ = !after_; int plain_ = 1; \
   for (size_t j_ = 0; j_ < c_ && !a_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; if (!in_) { in_ = (size_t)lean_ctor_get(t_, 0) == after_; continue; } \
-  lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) { plain_ = 0; continue; } lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
+  lean_object* u_ = lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4); lean_object* d_ = ((lean_ref_object*)u_)->m_value; if (lean_is_scalar(d_)) { plain_ = 0; continue; } lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
   for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
     lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
-    int sub_ = lean_ptr_tag(k_) == 21; if (sub_) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { a_ = lean_ctor_get(e_, 1); at_ = (int32_t)j_; pos_ = (uint32_t)p_; plain_ = !sub_; break; } } } \
-  if (plain_) { t_->c_ = cell_; t_->d_ = after_; t_->h_ = h_; t_->e_ = epoch_; t_->n_ = len_; t_->j_ = at_; t_->p_ = pos_; } } \
+    int sub_ = lean_ptr_tag(k_) == 21; if (sub_) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { a_ = lean_ctor_get(e_, 1); at_ = u_; key_ = k_; pos_ = (uint32_t)p_; plain_ = !sub_; break; } } } \
+  if (plain_) { t_->c_ = cell_; t_->m_ = mro_; t_->s_ = at_; t_->k_ = key_; t_->n_ = S_; t_->d_ = after_; t_->h_ = h_; t_->e_ = epoch_; t_->p_ = pos_; } } \
   if (op_ >= 2) { if (a_) v_ = a_; } else { \
   int fn_ = a_ && !lean_is_scalar(a_) && (lean_ptr_tag(a_) == 22 || (lean_ptr_tag(a_) == 23 && (lean_ctor_get(a_, 1) == lean_box(1) || lean_ctor_get(a_, 1) == lean_box(2)))); \
   if (op_ ? fn_ : (!a_ || lean_is_scalar(a_) || fn_ || lean_ptr_tag(a_) <= 17)) { lean_object* w_ = 0; int ok_ = 1; \
@@ -1157,13 +1158,14 @@ example : (Value.bool true).ctorIdx = 3 := rfl
     if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { w_ = lean_ctor_get(e_, 1); break; } } } } \
   if (ok_) { if (op_) { if (!w_) v_ = a_; } else if (w_) v_ = w_; } } } } } lean_inc(v_); v_; })"]
 private opaque attrPrim {α : Type} (o : @& α) (d : USize) (h : UInt64) (s : @& String) (op : UInt8) : BaseIO Value
--- in one place only: the table is a static variable of this expression
+-- `n_` is the text asked for last, only compared: another one at its address would need the same hash to pass for it.
+-- In one place only: the table is a static variable of this expression.
 @[noinline] private def attrOp {α : Type} (o : @& α) (d : USize) (h : UInt64) (s : @& String) (op : UInt8) : BaseIO Value := attrPrim o d h s op
 /-- Attribute `s`, with hash `h`, along the MRO of a class; `unbound` if there is none. -/
 def mroStr (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value := attrOp c 0 h s 2
 /-- The same for what follows the class `d` in the MRO: `unbound` too when `d` is not there. -/
 def mroStrAfter (c d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := attrOp c d.raw h s 3
-/-- A name was added to a class, or its MRO was set. -/
+/-- A name was added to a class, its MRO or its dict was set, or a class was made, maybe at the address of one that ended. -/
 @[export lp_class_grew] def clsGrew : BaseIO Unit := discard <| attrOp () 0 0 "" 4
 /-- Attribute `s`, with hash `h`, that an instance has in its own dictionary while its class has none that comes first; `unbound` if it takes
 more than that to find it. -/

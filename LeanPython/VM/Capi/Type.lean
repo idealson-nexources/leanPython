@@ -237,6 +237,7 @@ partial def ready (t : USize) : M Unit := do
       | w => match ← getV w with
         | .cls r => (r.ref ClassData).set cd; pure r
         | _ => mkU cd
+    clsGrew
     let c := Value.cls r
     if (← get ty.tp_cache) == 0 then
       mirrorSet r.raw t

@@ -1833,6 +1833,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let classcell := d.getStr? "__classcell__"
   if classcell.isSome then modDict ns (·.eraseStr "__classcell__")
   let r ← mkU cd
+  clsGrew
   let c := Value.cls r
   match d.getStr? "__qualname__" with
   | some q => match q.prim with
