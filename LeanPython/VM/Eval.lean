@@ -540,36 +540,44 @@ def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
 -- Names
 -- ============================================================
 
-/-- Mappings that look names up in their own way, given as globals or builtins: with the `Dict` that
-stands for them in frames, and whether that is an empty substitute. -/
-initialize oddNs : Cell (Array (U × Value)) ← mkCell #[]
+/-- Was some mapping that looks names up in its own way given as globals or builtins? The `Dict` that stands for it in frames knows it, in the cell of its
+`fwd`, which means nothing else there: a dict with two slots, `true` and the mapping; or `false` and, for a dict of a subclass, the same object
+around `None`, for it holds this very dict. A table here would keep both for ever. -/
+initialize oddSeen : Cell Bool ← mkCell false
 /-- Does the class of a dict change how items are read? -/
 def isOdd (v : Value) (missing : Bool) : BaseIO Bool := do
   let .obj c _ (.dict _) := v | return false
   if let some (.func _) ← lookupMro c "__getitem__" then return true
   return missing && ((← lookupMro c "__missing__") matches some (.func _))
+/-- The mapping that `d` stands for, if there is one. -/
+def oddOf (d : U) : BaseIO Value := do
+  let some w := (← rdDict d).fwd | return .unbound
+  match (← rdDict w).slots with
+  | #[.bool true, v] => return v
+  | #[.bool false, .obj c a _] => return .obj c a (.dict d)
+  | _ => return .unbound
 /-- Look `n` up in the mapping that `d` stands for. -/
 def oddGet (d : U) (n : String) : M Value := do
-  let some (_, o) := (← oddNs.get).find? (·.1.addr == d.addr) | return .unbound
+  let o ← oddOf d
+  if o matches .unbound then return .unbound
   try getitem o (.str n) catch e => if ← isExc e "KeyError" then return .unbound else throw e
+private def oddMark (own : Bool) (v : Value) : BaseIO U := do
+  oddSeen.set true
+  mkU { Dict.empty with slots := #[.bool own, v] }
 /-- Remember the globals `v`, a dict of a subclass. -/
 def noteGlobals (v : Value) : BaseIO Unit := do
-  if let .obj _ _ (.dict d) := v then
+  if let .obj c a (.dict d) := v then
     if ← isOdd v true then
-      if !((← oddNs.get).any (·.1.addr == d.addr)) then oddNs.modify (·.push (d, v))
+      if (← oddOf d) matches .unbound then
+        let w ← oddMark false (.obj c a .none)
+        modDict d ({ · with fwd := some w })
 
 /-- An empty dict standing for the mapping `v`. -/
-def standIn (v : Value) : BaseIO U := do
-  match (← oddNs.get).find? fun (_, o) => o.is v with
-  | some (d, _) => return d
-  | none =>
-    let d ← mkU Dict.empty
-    oddNs.modify (·.push (d, v))
-    return d
+def standIn (v : Value) : BaseIO U := do mkU { Dict.empty with fwd := some (← oddMark true v) }
 
 /-- A name that neither dict holds as such. -/
 def lookupOdd (fr : Frame) (n : String) (p : Nat) : M Value := do
-  if (← oddNs.get).size > 0 then
+  if ← oddSeen.get then
     for d in [fr.globals, fr.builtins] do
       match ← oddGet d n with
       | .unbound => pure ()
@@ -1823,7 +1831,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       if let some v ← (try some <$> getitem fr.nsObj (.str n) catch e => if ← isExc e "KeyError" then pure none else throw e) then return v
     else if let some ns := fr.ns then
       match ← dictStr ns n.h n.s with | .unbound => pure () | v => return v
-      if (← oddNs.get).size > 0 then match ← oddGet ns n with | .unbound => pure () | v => return v
+      if ← oddSeen.get then match ← oddGet ns n with | .unbound => pure () | v => return v
     if let some i := slot then
       match ← rawLoc fr i with
       | .unbound =>

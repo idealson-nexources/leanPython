@@ -320,7 +320,7 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
   | .mod, .bytes s, _ => return some (.bytes (unLatin1 (← percent (latin1 s) b true)))
   | .mod, .bytearray r, _ => return some (.bytearray (← mkU (unLatin1 (← percent (latin1 (← (r.ref ByteArray).get)) b true))))
   | .bitOr, .dict x, .dict y => do
-    let r ← mkU (← rdDict x)
+    let r ← mkU (← rdDict x).copy
     dictUpdate r (.dict y)
     return some (.dict r)
   | _, _, _ =>

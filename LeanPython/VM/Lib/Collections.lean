@@ -386,7 +386,7 @@ def initDicts : BaseIO Unit := do
     if ← plain v then
       let d ← rdDict (← dOf v)
       for (k, _) in d.items do discard <| getitem (.dict (← dOf v)) k
-      modDict (← dOf r) fun o => { d with slots := o.slots, guard := o.guard }
+      modDict (← dOf r) fun o => { d with slots := o.slots, guard := o.guard, fwd := none }
     else
       for k in (← rdDict (← dOf v)).keys do setitem r k (← getitem v k)
     return r

@@ -135,7 +135,7 @@ def initFunctools : BaseIO Unit := do
     (← payload Partial v).set { fn := f, args, kw }
     if let .obj _ o _ := v then
       match d.prim with
-      | .dict r => let n ← rdDict r; modDict o fun x => { n with slots := x.slots, guard := x.guard }
+      | .dict r => let n ← rdDict r; modDict o fun x => { n with slots := x.slots, guard := x.guard, fwd := none }
       | _ => modDict o fun x => { Dict.empty with slots := x.slots, guard := x.guard }
     return .none
   for t in [partialT, lruT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
@@ -165,7 +165,7 @@ def initFunctools : BaseIO Unit := do
     let o ← mkInst c ({ fn := a[0]!, max, typed := ← truthy a[2]!, infoT := a[3]! } : LruCache)
     if let some (.dict d) ← tryAttr a[0]! "__dict__" then
       let d ← rdDict d
-      if let .obj _ od _ := o then modDict od fun x => { d with slots := x.slots, guard := x.guard }
+      if let .obj _ od _ := o then modDict od fun x => { d with slots := x.slots, guard := x.guard, fwd := none }
     return o
   reg lruT "__call__" fun a kw => do lruCall (← ld a[0]!) (a.extract 1 a.size) kw
   if let .cls r := lruT then lruClass.set r.addr

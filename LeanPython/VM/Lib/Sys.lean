@@ -8,6 +8,14 @@ set_option maxRecDepth 4000
 namespace LeanPython.VM
 open Ffi
 
+@[extern c inline "(*(size_t*)#2 += ((size_t*)#1)[3], (uint8_t)1)"] private opaque usedAreaPrim (area arg : USize) : BaseIO Bool
+/-- Called for each area of Lean's heap, whose blocks have one size: `arg` points to the number of those in use. -/
+@[export lp_used_area] private def usedArea (_ area _b _size arg : USize) : BaseIO Bool := usedAreaPrim area arg
+@[extern c inline "({ extern uint8_t lp_used_area(size_t, size_t, size_t, size_t, size_t); size_t n_ = 0; mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_used_area, (void*)&n_); n_; })"]
+private opaque usedPrim : BaseIO USize
+/-- Blocks in use, for `sys.getallocatedblocks`: a number that grows for ever tells that something is lost (`tests/capi/test_leak.py`). -/
+@[noinline] private def usedBlocks : BaseIO USize := usedPrim
+
 /-- Command line options and environment, as `PyConfig`. -/
 structure Config where
   debug : Nat := 0
@@ -630,7 +638,7 @@ def initSys (path : Array String) : M Unit := do
       if n < 0 then valueError "depth must be >= 0"
       originDepth.set n.toNat
       return .none,
-    ← f "getallocatedblocks" "" fun _ => return .int 0,
+    ← f "getallocatedblocks" "" fun _ => return .int (← usedBlocks).toNat,
     ← f "getunicodeinternedsize" "*, _only_immortal=" fun _ => return .int 0,
     ← f "_clear_type_cache" "" fun _ => return .none,
     ← f "_debugmallocstats" "" fun _ => do

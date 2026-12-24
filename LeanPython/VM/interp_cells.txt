@@ -18,7 +18,7 @@ there is one lock and one main thread
 curThread mainThread Ffi.holder leaving lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
-worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting hosted gcStep leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab awayKeys awayObjs place
+worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting hosted gcStep leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab exportMax awayKeys awayObjs place
 
 tracemalloc is about the whole process in CPython too
 memOn Tracemalloc.table Tracemalloc.blocks Tracemalloc.traces Tracemalloc.numbers Tracemalloc.limit Tracemalloc.now Tracemalloc.peak Tracemalloc.fresh
@@ -32,8 +32,8 @@ Capi.asking Capi.lookSoon Capi.lateRefs Capi.kept Capi.trash Capi.waiting Capi.f
 
 a constant that never changes once made, or a cache of such
 Dict.ofClass Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook lruClass lruHook
-DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddNs natives nativeCond nativeExec pycHooks bufHooks
-Bytecode.lastModules Bytecode.knownCodes Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag Mon.beginnings
+DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddSeen natives nativeCond nativeExec pycHooks bufHooks
+Bytecode.lastModules Bytecode.knownCodes Bytecode.knownMax Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag Mon.beginnings
 
 the files, the options and the libraries of the process
 Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib libRoot startDirs replacements optLevel config firstPlaces running ownLibrary executable
@@ -52,7 +52,7 @@ TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMo
 Capi.proxies Capi.proxiesMax Capi.pins Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing
 
 the C API's own memory: blocks, pools, tables of functions, texts
-Capi.fmtB Capi.backOn Capi.numAsleep Capi.sleepLimit Capi.poolLevel Capi.pool Capi.pools Capi.started Capi.crowd Capi.syncHead
+Capi.fmtB Capi.backOn Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.pools Capi.started Capi.crowd Capi.syncHead
 Capi.pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.interned Capi.names Capi.attrErr Capi.typeCallStub Capi.readBound Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.lastDictTag
 
 common in CPython too: _PyRuntime, static variables, the table of single-phase extensions

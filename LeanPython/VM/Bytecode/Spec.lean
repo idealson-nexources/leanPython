@@ -55,6 +55,8 @@ def keysTag (d : Dict) : BaseIO Nat := do
   if let some n := (← keyTags.get)[h]? then return n
   let n := (← lastKeys.get) + 1
   lastKeys.set n
+  -- a number that is forgotten is not given again
+  if (← keyTags.get).size ≥ 65536 then keyTags.set {}
   keyTags.modify (·.insert h n)
   return n
 /-- Changes with the keys of a dict. -/

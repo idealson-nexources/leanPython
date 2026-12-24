@@ -109,7 +109,7 @@ def cstr (p : USize) : BaseIO String := do
 
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
 2 keys of the mirrors by their address, once asked for (`isMirror`).
-Operations: 0 look up, 1 set, 2 remove, 4 number of places, 5 key and 6 word of a place. -/
+Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 4 number of places, 5 key and 6 word of a place. -/
 @[extern c inline "({ static size_t* tab_[3]; static size_t cap_[3], num_[3]; extern void* calloc(size_t, size_t); extern void free(void*); \
   uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
   if (op_ == 1 && (num_[w_] + 1) * 2 > cap_[w_]) { size_t oc_ = cap_[w_], nc_ = oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)calloc(nc_, 16); \
@@ -120,7 +120,7 @@ Operations: 0 look up, 1 set, 2 remove, 4 number of places, 5 key and 6 word of 
   else if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
-    else if (op_ == 1) { if (!t_[2 * i_]) num_[w_]++; t_[2 * i_] = k_; t_[2 * i_ + 1] = x_; } \
+    else if (op_ == 1) { if (t_[2 * i_]) r_ = t_[2 * i_ + 1]; else num_[w_]++; t_[2 * i_] = k_; t_[2 * i_ + 1] = x_; } \
     else if (t_[2 * i_]) { num_[w_]--; size_t hole_ = i_, j_ = i_; \
       for (;;) { j_ = (j_ + 1) & m_; if (!t_[2 * j_]) break; size_t h_ = (size_t)((t_[2 * j_] * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
         if (((j_ - h_) & m_) >= ((j_ - hole_) & m_)) { t_[2 * hole_] = t_[2 * j_]; t_[2 * hole_ + 1] = t_[2 * j_ + 1]; hole_ = j_; } } \
@@ -155,7 +155,6 @@ def isMirror (n : USize) : BaseIO Bool := do
   return (← tableOp 2 0 n 0) != 0
 /-- Mirror of the value with this key, which may sleep, or 0. -/
 def mirrorAt (key : USize) : BaseIO USize := table 0 0 key 0
-def mirrorSet (key p : USize) : BaseIO Unit := discard <| table 0 1 key p
 
 -- ============================================================
 -- Blocks
@@ -205,9 +204,9 @@ def mirrorGet (key : USize) : BaseIO USize := do
   let p ← mirrorAt key
   if p == 0 then return 0
   return if ← asleep p then 0 else p
-/-- Set during `sweepSleepers`. -/
-def stayBit : USize := (1 : USize) <<< 62
 initialize numAsleep : Cell Nat ← mkCell 0
+/-- How many were left by the last `sweepSleepers`. -/
+initialize sweptAt : Cell Nat ← mkCell 0
 /-- Sleeping blocks from which on those of ended objects are looked for. -/
 initialize sleepLimit : Cell Nat ← mkCell 20000
 @[extern c inline "({ extern size_t malloc_usable_size(void*); malloc_usable_size((void*)(#1 - 48)) - 48; })"] private opaque roomPrim (p : USize) : BaseIO USize
@@ -469,7 +468,7 @@ def dropNode (p : USize) : BaseIO Unit := do
             goneTags.modify fun a => (if a.size ≥ 64 then a.extract 32 a.size else a).push (r, t)
             markCell r 0 1
           else markCell r 0 3
-        else mirrorSet (r + 3) next
+        else discard <| table 0 1 (r + 3) next
       else
         while ← andAlso (q != 0) (return (← peek (q + 72)) != n) do q ← peek (q + 72)
         if q != 0 then poke (q + 72) next
@@ -681,52 +680,51 @@ def endSleeper (p : USize) : BaseIO Unit := do
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     cfree (p - prefixSize)
     if !neg32 (← peek ty) then lateRefs.modify (·.push ty)
+/-- Note the mirror of the value with this key; nothing else writes one into the table. The key is often the address of what Lean has just made, where
+something may have ended that has a sleeping block: without its place in the table nothing would find that one again. -/
+def mirrorSet (key p : USize) : BaseIO Unit := do
+  let old ← table 0 1 key p
+  if old != 0 && old != p then if ← asleep old then endSleeper old
 /-- Is there, at this address, the cell of an object that has a sleeping block? The mark 4 is in the header, which a new cell at the same place writes. -/
 @[extern c inline "({ size_t h_ = *(size_t*)#1; (uint8_t)(h_ >> 56 == 253 && (h_ >> 50 & 1)); })"] private opaque ownsPrim (r : USize) : BaseIO Bool
 @[noinline] def ownsSleeper (r : USize) : BaseIO Bool := ownsPrim r
 @[extern c inline "((uint8_t)(#1 % 8 == 0 && mi_is_in_heap_region((void*)#1)))"] private opaque inHeapPrim (a : USize) : BaseIO Bool
 @[noinline] def inHeap (a : USize) : BaseIO Bool := inHeapPrim a
-/-- Called for the areas of Lean's heap (see `Gc.lean`): the blocks of the cells that still live are told to stay. -/
-@[export lp_sleep_area] private partial def sleepArea (_ area _b size arg : USize) : BaseIO Bool := do
-  if size == 16 then
-    let start ← peek area
-    let stop := start + (← peek (area + 16))
-    let rec go (r n : USize) : BaseIO USize := do
-      if r < stop then
-        if ← ownsPrim r then
-          for key in [r, r + 2, r + 4] do
-            let p ← mirrorAt key
-            if p != 0 then
-              let w ← peek (workAt p)
-              if w &&& sleepBit != 0 then poke (workAt p) (w ||| stayBit)
-        go (r + 16) (n + 1)
-      else return n
-    poke arg ((← peek arg) + (← go start 0))
-  return true
-@[extern c inline "({ extern uint8_t lp_sleep_area(size_t, size_t, size_t, size_t, size_t); size_t n_ = 0; mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_sleep_area, (void*)&n_); n_; })"]
-private opaque visitSleepPrim : BaseIO USize
-@[noinline] private def visitSleep : BaseIO USize := visitSleepPrim
-/-- Free the sleeping blocks of the objects that ended: nothing tells their end. Done when there are many, by a walk of the heap whose price
-the blocks put to sleep since the last one share. -/
+/-- Is the object still there whose sleeping block has this key? -/
+def stillThere (key : USize) : BaseIO Bool := do
+  let r := key &&& ~~~7
+  if ← inHeap r then ownsSleeper r else return false
+/-- Free the sleeping blocks of the objects that ended: nothing tells their end. All sleeping blocks are looked at: done when there are twice as many as were
+left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). -/
 def sweepSleepers : BaseIO Unit := do
-  let cells ← visitSleep
   let mut gone := #[]
-  for (_, p) in ← tableAll do
-    let w ← peek (workAt p)
-    if w &&& sleepBit != 0 then
-      if w &&& stayBit != 0 then poke (workAt p) (w &&& ~~~stayBit) else gone := gone.push p
-  for p in gone do
-    discard <| table 0 2 (← peek (keyAt p)) 0
+  let mut found := 0
+  for i in [0:(← tableOp 0 4 0 0).toNat] do
+    let key ← tableOp 0 5 i.toUSize 0
+    if ofObject key then if ← asleep (← tableOp 0 6 i.toUSize 0) then
+      found := found + 1
+      if !(← stillThere key) then gone := gone.push key
+  if Gc.gcCheck then if found != (← numAsleep.get) then
+    discard <| (IO.eprintln s!"gc: {found} sleeping blocks are in the table, {← numAsleep.get} were counted").toBaseIO
+    discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
+  for key in gone do
+    let p ← mirrorAt key
+    discard <| table 0 2 key 0
     endSleeper p
-  sleepLimit.set (max 20000 (max (2 * (← numAsleep.get)) (cells.toNat / 8)))
+  let left ← numAsleep.get
+  sweptAt.set left
+  sleepLimit.set (max 20000 (2 * left))
+/-- The same for a collection, when a quarter of them are new. -/
+def sweepNow : BaseIO Unit := do
+  let n ← sweptAt.get
+  if (← numAsleep.get) > n + n / 4 then sweepSleepers
 /-- Block for a value of this key: the one that it had, if it sleeps. -/
 def blockFor (key ty size : USize) : BaseIO USize := do
   let p ← if key == 0 then pure 0 else mirrorAt key
   if p == 0 then return ← newBlock ty size
   if !(← asleep p) then return ← newBlock ty size
   if !(← ownsSleeper (key &&& ~~~7)) || (← roomOf p) < size then
-    -- it was the one of an object that ended, whose place this one has
-    endSleeper p
+    -- it was the one of an object that ended, whose place this one has: `mirrorSet` will free it
     return ← newBlock ty size
   numAsleep.modify (· - 1)
   poke (workAt p) 0
@@ -924,9 +922,9 @@ partial def addNode (p : USize) (r : U) (kind : USize) (room : USize := 0) : Bas
   else
     if kind == 1 && room == Off.dict.ma_used then poke (p + Off.dict.ma_version_tag) (← dictTag r.raw)
     poke (n + 72) (← nodesOf r.raw)
-    mirrorSet (r.raw + 3) n
+    discard <| table 0 1 (r.raw + 3) n
     markCell r.raw (if kind == 0 then 3 else 2) 0
-  mirrorSet (p + 1) n
+  discard <| table 0 1 (p + 1) n
   return n
 
 /-- Write the items of a list into its block. -/

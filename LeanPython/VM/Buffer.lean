@@ -138,12 +138,17 @@ def MView.setBytes (m : MView) (src : ByteArray) : BaseIO Unit := do
 
 /-- Tokens of the exporters that may be in use, by address. -/
 initialize exportTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
+/-- The number of tokens at which those that only the table holds are taken out: nothing says when a storage ends. -/
+initialize exportMax : Cell Nat ← mkCell 64
 /-- Record a new view on the storage `r`. -/
 def exportOf (r : U) : BaseIO U := do
   match (← exportTab.get)[r.addr]? with
   | some ts => if let some t := ts[0]? then return t
   | none => pure ()
   let t ← mkU (0 : Nat)
+  if (← exportTab.get).size ≥ (← exportMax.get) then
+    exportTab.modify (·.filter fun _ ts => elemRefs ts 0 > 1)
+    exportMax.set (max 64 (2 * (← exportTab.get).size))
   exportTab.modify (·.insert r.addr #[t])
   return t
 /-- Is some view looking at the storage? -/

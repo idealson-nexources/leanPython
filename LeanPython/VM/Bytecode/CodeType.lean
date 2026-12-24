@@ -75,6 +75,8 @@ where make : M Value := do
 
 /-- Code objects whose bytecode was asked for, by that bytecode: weak references. -/
 initialize knownCodes : Cell (HashMap UInt64 (List U)) ← mkCell {}
+/-- The number of them at which the dead ones are taken out. -/
+initialize knownMax : Cell Nat ← mkCell 256
 /-- Those that still live. -/
 def liveCodes (l : List U) : BaseIO (List (U × Value)) :=
   l.filterMapM fun w => do return (← weakGet (← (w.ref WeakData).get)).map (w, ·)
@@ -116,6 +118,13 @@ partial def fill (m : Module) (v : Value) : M Raw := do
   let l ← liveCodes ((← knownCodes.get).getD h [])
   if l.length < 16 then
     let w ← ownWeak v
+    if (← knownCodes.get).size ≥ (← knownMax.get) then
+      let mut live := {}
+      for (h, l) in ← knownCodes.get do
+        let l ← liveCodes l
+        if !l.isEmpty then live := live.insert h (l.map (·.1))
+      knownCodes.set live
+      knownMax.set (max 256 (2 * live.size))
     knownCodes.modify (·.insert h (w :: l.map (·.1)))
   -- a tree would have to be read again for each function
   if c.info.origin.any (·.tree.isSome) then for k in r.consts do if isCode k then discard <| fill m k
