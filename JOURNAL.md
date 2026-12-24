@@ -1,0 +1,58 @@
+# Journal
+
+What was done since the project was taken over, day by day, with the decisions and their reasons. Times are UTC. `git log` has the detail; the README says what works now.
+
+## Before: March to April 2026
+
+First engine, for leanSpec: a walk over the syntax tree, about twenty modules rewritten by hand, a stand-in for `pydantic`. Lean 4.29. Then nothing for nine months.
+
+## 21 December 2026: taking over
+
+- New runtime and a library in Python in place of the first engine (`604b0f4`…`f6ffd65`). The former engine is no longer imported, and is kept.
+
+## 22 December: a new core, CPython's own library, the C API
+
+- **Lean 4.37.1** (`040f2c5`).
+- **Decision: follow CPython, not leanSpec.** The core is written again on a new tokenizer, parser, compiler and object model (`f325447`). What CPython writes in C is written in Lean after its sources; what it writes in Python is CPython 3.12.16's library, unmodified and inside the binary (`0d145be`).
+- Modules in Lean, one after the other: codecs, `re`, `io`, `ast`, `json`, `zlib`, `bz2`, `lzma`, `socket`, `datetime`, `decimal`, `pickle`, `asyncio`, `curses`, `tkinter`. **Decision:** `ssl`, `sqlite3`, `ctypes` and `readline` use the libraries of the system.
+- Cyclic garbage collector (`1f23617`), signals, finalizers, weak references.
+- **CPython's own suite becomes the reference** (`9c6cd1f`): each difference is corrected or explained.
+- CPython's bytecode, made on demand (`0852c13`) and run for code without a source (`faf5628`); `sys.monitoring`, tracing, jumps.
+- Compiled code kept in a cache, `.pyc` files (`cc5aa77`).
+- **C API** (from `edbb836`): objects that C sees have CPython's layout in memory, so that packages built for CPython load as they are. `cffi` and `Pillow` run in the evening. `libpython3.12` and embedding (`1a2b451`).
+
+## 23 December: real packages, speed
+
+- Ten packages with native code, one fault after another: `numpy`, `lxml`, `Pillow`, `cryptography`, `psycopg2`, `cffi`, `greenlet`, `gevent`, `MarkupSafe`, `python-ldap`.
+- **A lesson**: `numpy` loaded without an error and computed wrong values. Since then programs of `tests/packages` print computed values, compared with CPython's (`77c88e4`).
+- **Decision: installers may take the wheels made for CPython** (`2905bdb`), once the values were right. Our replacements of packages are seen only with `LEANPYTHON_REPLACEMENTS=1` (`73e5006`).
+- Collections look only at what changed (`cc13995`) and come at the same points at each run: counts decide, no clock (`4ae762a`).
+- Speed: from 3.34 times CPython's instructions to 2.88 in the day, on 64 programs. Start, generators, calls, compiled code, allocator.
+- Asked for by the owner, and landed: `tracemalloc` (`725ff3b`), several interpreters in one process (`ce19d40`), specialized bytecode for display (`59ec45f`).
+- **Comparisons of addresses are `opaque`** (`2c332b5`): with an ordinary definition, Lean's logic could prove things that are not true of what runs. `LeanPythonTest/Logic.lean` checks each definition of this kind.
+- A child of `fork` no longer waits for a lock that nobody holds any more (`e160ffa`).
+- Rehearsal of the final check on `9c7bb0a`: 99.10 % of CPython's 42,871 tests, no crash.
+
+## 24 December: the last faults, the freeze
+
+- `numpy`'s replacement compared with the real one: it gave wrong values in silence. It now follows NumPy 2, and raises for what it does not cover (`47fc4e3`). The same for those of `pydantic`, `yaml`, `cryptography` and others (`b3c4ad3`).
+- **Loss of data in plain Python**: `x.__dict__ |= {…}` and `x.__dict__ = x.__dict__` emptied the object. CPython's suite does not test it. Corrected, with functions, exceptions, `partial`, `OrderedDict` (`fa186ba`).
+- Real locales, families of sockets, tuples given again by `zip` and `itertools` (`f1c451b`…`45d3566`): what a suite run as root and without locales does not show.
+- Classes are made in the same time however many there are (`28415ab`): 4,000 took 0.55 s, now 0.03 s.
+- 133 packages of PyPI installed, and used once each, on one commit: all as with CPython (on `64a386c`).
+- **Memory without a bound**: closures, classes, generators and sets were not counted for the collector, and its pace ran away with the garbage it had seen: 2.4 GB in a loop of cyclic objects. The place that garbage takes is now bounded, by the memory of the process too (`774ee10`).
+- **A crash with several interpreters**: an object that ended while another interpreter ran could be brought back. Found by CPython's `_testembed`, one run in seventeen; the fault happened at every run. A plain Python program with two interpreters could meet it too. Corrected, with a check that stops the program in place of damaging data, and `tests/freed.py`, which finds such faults at once (`6ab1563`).
+- **07:05, code freeze: `acc1534`.** `numba`, the new engine of regular expressions and faster `pickle`, `itertools` and `decimal` are left for afterwards: written, not checked enough.
+- 07:13, the final check begins.
+- Handover: `HANDOFF.md`, `PASSATION.md`, `docs/`, the tools of the final check and of the table of packages, the reasons of the expected failures.
+
+## Decisions that still hold
+
+| Decision | Reason |
+| --- | --- |
+| The library is inside the binary | one file to install; the price is four tests of `test_embed` |
+| Bytecode is not what runs in normal use | the tree is three to five times faster here |
+| Numbers and texts compare by value with `is` | they are Lean's values, without an address of their own |
+| All interpreters of a process share one lock | Lean's heap is common to them |
+| The former engine stays in the repository | asked for by the owner |
+| Speed and the last differences go on after the closing | asked for by the owner |

@@ -13,22 +13,22 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 
 ## Status
 
-*23 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten, and work goes on every day.
+*24 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The code is frozen since commit `acc1534`**: until the [final check](#order-of-the-work) is over, only corrections of regressions come in. [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
 
 | Area | State | Measure |
 | --- | --- | --- |
 | Language | complete, small differences left | the bytecode it generates equals CPython's on 1217 files of the library |
 | Standard library | complete, except what is listed below | 626 failures out of 34,440 tests of CPython's own suite: 98.2 % without failure, at the last full run |
-| `pip` and PyPI | works, binary wheels included | 132 of 133 widely used packages give CPython's output in one real use each |
+| `pip` and PyPI | works, binary wheels included | all 133 of our list of widely used packages give CPython's output in one real use each ([table](tests/packages/PACKAGES.md)) |
 | Packages with native code | ten packages checked in depth | same output as CPython for each, from a wheel and compiled from source |
 | C API and embedding | works | small extension modules (`tests/capi`) print what CPython prints; programs in C can embed the interpreter |
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
 | Speed | slower than CPython | <!-- speed.py mean -->about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs<!-- /mean --> |
-| Final check of everything | to do | see the [plan](#order-of-the-work) |
+| Final check of everything | running on `acc1534` | see the [plan](#order-of-the-work) |
 
-How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. **A new measure of everything, on a frozen version, is the last step of the plan.**
+How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **The measure of everything on the frozen version is running; its figures will replace these.**
 
 ## Features
 
@@ -130,7 +130,7 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 
 The two failures of numpy count references: one of an integer, which has no count here, the other of objects that are in the tuple which `zip` keeps for its next step.
 
-**Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: all 133 gave the same output on commit `64a386c`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, which reads CPython's own bytecode and the memory of its objects.
+**Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: all 133 gave the same output on commit `64a386c`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, for two [known faults](#known-faults) of ours. The table of the 133 packages is [tests/packages/PACKAGES.md](tests/packages/PACKAGES.md); `tests/packages/many.py` makes it again.
 
 `multidict`, on which `aiohttp` rests, is checked with its whole suite: 4819 tests pass, 197 are skipped, 13 fail and pass with CPython. 12 of them look at the names of keyword arguments, which are plain text here: 8 give two names that only differ by their class, 4 want the very object that the caller wrote. One counts the references of a text, which has no count here.
 
@@ -155,7 +155,22 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 - `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library. Link with `-Wl,--gc-sections`, which leaves the Lean compiler out (programs of 60 MB), and with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`: extension modules look for the C API in the program.
 - Several interpreters: `Py_NewInterpreter`, `Py_NewInterpreterFromConfig`, `Py_EndInterpreter`, `PyInterpreterState_GetDict`, data shared between interpreters. `PyInterpreterConfig_OWN_GIL` is accepted, but all interpreters share one lock.
 - `PyConfig` and `PyPreConfig`: all fields are read, and written with what was settled; the start may be made in two parts (`_init_main = 0`, `_Py_InitializeMain`), and again after `Py_Finalize`. Not supported: choosing the hash seed in `PyConfig`, or in the environment once the library is loaded (set `PYTHONHASHSEED` before: the library uses it when it is loaded), and the global structure `_PyRuntime`. The library is in the binary, so `home` and `PYTHONHOME` change `sys.prefix` but not where the library is read; the build tree of CPython (`pybuilddir.txt`) is not looked for, nor a `pyvenv.cfg` beside a program that embeds the interpreter.
-- Of the 71 tests of `test_embed`, 10 fail, all for these reasons and for the [specialized instructions](#known-limitations), which code run by such a program has only if it asks for them.
+- Of the 71 tests of `test_embed`, 10 fail. They were expected, and [each has its reason](#the-10-tests-of-test_embed-that-fail).
+
+### The 10 tests of `test_embed` that fail
+
+They concern programs in C that embed the interpreter, never the command `leanPython`. Four differences explain them all:
+
+| Difference | Tests | What happens | What to do in a program |
+| --- | --- | --- | --- |
+| **The hash seed is chosen when the library is loaded**, before `PyConfig` is read: the constant texts of the interpreter have their hashes by then | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` | the start stops with `config_init_hash_seed: hash_seed is not supported: set PYTHONHASHSEED before the library is loaded` | set `PYTHONHASHSEED` in the environment of the process, before it starts |
+| **Python's library is inside the binary** | `test_init_is_python_build_with_home`, `test_init_pybuilddir`, `test_init_pyvenv_cfg`, `test_init_setpythonhome` | `sys.prefix`, `sys.base_prefix`, `sys._stdlib_dir` and `sys.path` are not those of CPython: neither `pybuilddir.txt` nor a `pyvenv.cfg` beside the program is looked for, and `home` does not move the library | add folders to `module_search_paths`; for an environment made by `venv`, start its own `bin/python` |
+| **The structure `_PyRuntime` does not exist**; it is internal to CPython | `test_init_isolated_config`, `test_preinit_isolated_config` | the test program reads `_PyRuntime.preconfig` in memory and its `assert` stops it; the isolated configuration itself is applied | read the settings through `PyConfig_Read` or `sys.flags` |
+| **Code has specialized instructions only if it asks for them** | `test_specialized_static_code_gets_unspecialized_at_Py_FINALIZE` | the test wants specialized instructions in a function that has run often, and finds none | `-X adaptive`, only to look at them: it does not make programs faster |
+
+The first and the third could be changed (another order of the start; a copy of the few fields that programs read), and `pyvenv.cfg` is [planned](#planned). The library inside the binary and the specialization on demand are choices of design: one file to install, and an evaluator that does not run bytecode in normal use.
+
+To see them: `tools/libpython.py`, `-m _dev install PREFIX`, then CPython's `Programs/_testembed.c` compiled and linked with `PREFIX/bin/python3.12-config --embed`, placed in `PREFIX/bin/Programs/`, and `test_embed` run by `PREFIX/bin/python3.12`.
 
 ## What has been done
 
@@ -231,20 +246,12 @@ The mean over 64 programs went from 3.34 times CPython's instructions to 2.88 wi
 
 ## What remains to be done
 
-The work before the closing of the project is of three kinds: what is being finished, the faults that we know, and the final check. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
+The code is frozen (`acc1534`). What is left before the closing of the project is the final check, the corrections that it asks for, and its figures on this page. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
 
-### Being finished
+### Known faults
 
-Each of these runs on a work branch and comes here once all checks pass.
-
-| Work | Why | State | What remains |
-| --- | --- | --- | --- |
-| **More packages of PyPI** | programs of one page find some faults, whole test suites find others | the 133 packages are done | the rest of pandas' suite; the ten packages above compiled from source again on the last version |
-
-### Known faults, to be corrected before the freeze
-
+- **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions). A correction is written on a work branch: with it, `numba`'s examples and leanSpec's tests that use it pass. It was not ready for the freeze and is the first thing to come after it, with the new engine of regular expressions.
 - **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
-- **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions).
 
 ### Planned
 
@@ -253,9 +260,9 @@ Each of these runs on a work branch and comes here once all checks pass.
 
 ### Order of the work
 
-1. Packages of PyPI and the corrections of the C API that they ask for; the last round of speed. These two hardly depend on each other.
-2. **Code freeze**: only corrections of regressions after that.
-3. **Final check on the frozen version**: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone.
+1. ~~Packages of PyPI, corrections of the C API, last round of speed.~~ Done.
+2. ~~**Code freeze**: only corrections of regressions after that.~~ Done on 24 December 2026, commit `acc1534`.
+3. **Final check on the frozen version**, running: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone.
 4. Correction of the regressions that this check finds, and the check again for what they touch.
 5. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason, or to the continuous work.
 
@@ -343,7 +350,7 @@ The machine was busy with other work for everything here that is a time or a dur
 
 - **Start**: 1.3 times CPython's instructions for an empty program.
 - **Installation**, in processor time (medians of three runs, on a machine busy with other work, so within 10 to 20 %): `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, takes 20 s against 6; the same again, with the wheel that `pip` kept, 2.6 s against 0.7; `python -m venv` 4.1 s against 3.0.
-- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there. `xmss/test_interface.py` took 1.4 s with CPython and 90 s here on 22 December, on the former core. The new core (`f325447`, the same day) no longer took the short way to the elements of our replacement of numpy, without a word: 632 s of processor time. That is corrected, a test counts the ways taken, and sums, slices and operations on whole arrays now run in Lean too: 212 s of processor time, on a loaded machine. leanSpec also runs with the real packages of PyPI: with `pydantic`, `pydantic-core`, `numpy` and `pytest` as installed, the 722 tests of its types pass, and this file takes 377 s of processor time. The real `numba` is what makes it fast, and does not work yet ([known faults](#known-faults-to-be-corrected-before-the-freeze)): with its two causes worked around by hand, all tests of this file pass in 59 s, where CPython takes 21 with the same packages. Until that is corrected, our replacements are the faster way; after it, the real packages will be.
+- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there. `xmss/test_interface.py` took 1.4 s with CPython and 90 s here on 22 December, on the former core. The new core (`f325447`, the same day) no longer took the short way to the elements of our replacement of numpy, without a word: 632 s of processor time. That is corrected, a test counts the ways taken, and sums, slices and operations on whole arrays now run in Lean too: 212 s of processor time, on a loaded machine. leanSpec also runs with the real packages of PyPI: with `pydantic`, `pydantic-core`, `numpy` and `pytest` as installed, the 722 tests of its types pass, and this file takes 377 s of processor time. The real `numba` is what makes it fast, and does not work yet ([known faults](#known-faults)): with its two causes worked around by hand, all tests of this file pass in 59 s, where CPython takes 21 with the same packages. Until that is corrected, our replacements are the faster way; after it, the real packages will be.
 <!-- /figures -->
 
 - **Garbage collection**: garbage in cycles takes a bounded place: a collection comes when the process has twice what it had after the last one, and 256 MB, if not before. Until 24 December a loop of cyclic objects took 2.4 GB, and was no longer collected. A collection costs what changed since the last one, more or less: 4.4 million instructions in a small program, 12.5 million with 60,000 objects that stay as they are.
@@ -398,11 +405,15 @@ Main.lean          -- CLI entry point
 LibPython.lean     -- Entry point of libpython3.12
 LeanPythonTest/    -- Lean test suite (lexer, parser, interpreter, stdlib)
 tests/conformance/ -- Python programs with the output of CPython 3.12
-tests/cpython/     -- Runner for CPython's test suite
+tests/cpython/     -- Runner for CPython's test suite, and the reasons of the failures that we expect
+tests/final/       -- The whole of CPython's suite, compared with CPython
+tests/speed/       -- 64 programs measured against CPython
 tests/capi/        -- Extension modules in C, compared with CPython
 tests/packages/, tests/packages.sh -- pip, build tools and real packages
 tests/embed/, tests/embed.sh       -- Programs in C that embed the interpreter
 tools/             -- Generators of tables, headers and libpython3.12
+docs/              -- One page per part: how it holds together, its rules, what remains
+HANDOFF.md, PASSATION.md, JOURNAL.md -- State of the project, what is next, and its history
 ```
 
 See `CLAUDE.md` for the full file listing. `PLAN.md` is the first development plan, kept for its analysis of leanSpec and its history; the current plan is [above](#what-remains-to-be-done).

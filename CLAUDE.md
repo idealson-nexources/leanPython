@@ -72,6 +72,11 @@ tests/conformance/   — Python programs (.py) with CPython 3.12's output (.out)
 tests/capi/, tests/embed/, tests/packages/ — extension modules, programs that embed the interpreter, packages of PyPI with native code
 tests/replacements/   — programs for the replacements in `PythonLib/src`, with the output of CPython 3.12 and the real package
 tests/cpython/run.py — runs one file of CPython's test suite (used by `test_cpython.sh`)
+tests/cpython/known.txt — why tests of CPython's suite fail here: one reason per line; a failure without a line is a regression
+tests/final/         — the whole suite of CPython, compared with CPython's results (its README says how)
+tests/speed/         — 64 programs, in instructions and time, against CPython
+docs/                — one page per part of the interpreter: how it holds together, rules, what remains
+HANDOFF.md, PASSATION.md (in French), JOURNAL.md — state of the project, what is next, what was done and why
 ```
 
 ## Conventions
@@ -98,6 +103,6 @@ tests/cpython/run.py — runs one file of CPython's test suite (used by `test_cp
 - Lean 4.37: `String.drop` returns `String.Slice`; use `String.ofList (s.toList.drop n)` for `String` result
 - Lean 4.37: `Array.eraseIdx` requires bounds proof; use `(arr.toList.take i ++ arr.toList.drop (i+1)).toArray` instead
 
-## Development Plan
+## State and plan
 
-See `PLAN.md` for the full phased development plan.
+`HANDOFF.md` says where the project stands and what comes next; read the page of `docs/` for the part that you touch. `PLAN.md` is the plan of the first engine.

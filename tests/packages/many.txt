@@ -1,0 +1,437 @@
+# Widely used packages of PyPI, for many.py: after three # the name of a package, then a short program that uses it. The list is ours, not a measured ranking.
+### boto3
+import boto3; c=boto3.client("s3",region_name="us-east-1",aws_access_key_id="a",aws_secret_access_key="b"); print(c.generate_presigned_url("get_object",Params={"Bucket":"b","Key":"k"},ExpiresIn=60).split("?")[0])
+### botocore
+import botocore.session as s; print(len(s.get_session().get_available_services())>300, s.get_session().get_service_model("sqs").operation_names[:4])
+### urllib3
+import urllib3; print(urllib3.util.parse_url("http://u@h:80/p?q#f"), urllib3.Retry(3).increment(error=OSError()).total)
+### requests
+import requests; r=requests.Request("POST","http://a/b",params={"x":[1,2]},json={"a":1}).prepare(); print(r.url,r.body,dict(r.headers)); print(requests.get("https://pypi.org/simple/six/").status_code)
+### certifi
+import certifi,ssl; print(len(ssl.create_default_context(cafile=certifi.where()).get_ca_certs())>100)
+### typing-extensions
+import typing_extensions as t
+class P(t.Protocol):
+    x:int
+class D(t.TypedDict,total=False): a:t.Required[int]; b:t.ReadOnly[str]
+print(D.__required_keys__,t.get_type_hints(D),t.is_protocol(P))
+### charset-normalizer
+from charset_normalizer import from_bytes; import charset_normalizer.md as m; print(m.__file__.rsplit(".",1)[1]); b=from_bytes("Привет, мир! Это обычный текст на русском языке. ".encode("cp1251")*5).best(); print(b.encoding,str(b)[:20])
+### idna
+import idna; print(idna.encode("ドメイン.テスト"),idna.decode("xn--eckwd4c7c.xn--zckzah"))
+### setuptools
+import setuptools; from setuptools import find_packages,Extension; print(Extension("a",["a.c"]).name)
+### packaging
+from packaging.version import Version as V; from packaging.requirements import Requirement as R; from packaging import tags; print(V("1.2rc1")<V("1.2"),R("a[b]>=1; python_version>'3'"),next(tags.sys_tags()).interpreter)
+### six
+import six; from six.moves import urllib; print(six.PY3,six.text_type,urllib.parse.quote("a b"))
+### python-dateutil
+from dateutil import parser,rrule,tz; import datetime as d; print(parser.parse("Thu Sep 25 10:36:28 2003 -0300"),list(rrule.rrule(rrule.WEEKLY,count=3,dtstart=d.datetime(2024,1,1))),d.datetime(2024,7,1,tzinfo=tz.gettz("Europe/Paris")).utcoffset())
+### numpy
+import numpy as np; a=np.arange(12.).reshape(3,4); print(a@a.T,np.linalg.svd(a)[1],np.fft.fft([1,2,3]),np.random.default_rng(1).normal(size=3))
+### pyyaml
+import yaml; from yaml import CSafeLoader,CSafeDumper; print(yaml.load("a: [1, 2.5, ~]\nb: {c: 2001-01-01}",CSafeLoader),yaml.dump({"x":[1,{"y":"é"}]},Dumper=CSafeDumper))
+### s3transfer
+import s3transfer.manager as m; print(m.TransferConfig().max_request_concurrency)
+### click
+import click; from click.testing import CliRunner
+@click.command()
+@click.option("--n",default=1,type=int)
+def f(n): click.echo("x"*n)
+print(repr(CliRunner().invoke(f,["--n","3"]).output),CliRunner().invoke(f,["--n","z"]).exit_code)
+### cryptography
+from cryptography.fernet import Fernet; from cryptography.hazmat.primitives.asymmetric import ec; from cryptography.hazmat.primitives import hashes; k=Fernet(b"A"*43+b"="); print(k.decrypt(k.encrypt(b"x"))); p=ec.generate_private_key(ec.SECP256R1()); s=p.sign(b"m",ec.ECDSA(hashes.SHA256())); print(p.public_key().verify(s,b"m",ec.ECDSA(hashes.SHA256())))
+### cffi
+import cffi; f=cffi.FFI(); f.cdef("int abs(int); size_t strlen(const char*);"); l=f.dlopen(None); print(l.abs(-4),l.strlen(b"abc"),f.new("int[3]",[1,2,3])[2])
+### pycparser
+from pycparser import c_parser,c_generator; print(c_generator.CGenerator().visit(c_parser.CParser().parse("int f(int a){return a?1:2;}")))
+### pydantic
+from pydantic import BaseModel,Field,ValidationError
+import pydantic
+class M(BaseModel):
+    a:int; b:list[str]=Field(default_factory=list,max_length=2)
+print(M(a="3",b=["x"]).model_dump_json(),M.model_json_schema(),pydantic.VERSION>"2")
+try: M(a="z",b=list("abc"))
+except ValidationError as e: print(e)
+### pydantic-core
+from pydantic_core import SchemaValidator,core_schema as c; print(SchemaValidator(c.dict_schema(c.str_schema(),c.float_schema())).validate_json('{"a":1}'))
+### annotated-types
+import annotated_types as a; print(a.Interval(gt=1,le=3),list(a.Interval(gt=1,le=3)))
+### typing-inspection
+from typing_inspection.introspection import inspect_annotation,AnnotationSource; import typing; print(inspect_annotation(typing.Annotated[int,3],annotation_source=AnnotationSource.ANY))
+### attrs
+import attrs
+@attrs.define(order=True)
+class A:
+    x:int=attrs.field(validator=attrs.validators.instance_of(int)); y:list=attrs.field(factory=list)
+print(A(1),A(1)<A(2),attrs.asdict(A(3)),A.__slots__)
+### fsspec
+import fsspec; m=fsspec.filesystem("memory"); m.pipe("/a/b",b"xyz"); print(m.cat("/a/b"),m.ls("/a",detail=False))
+### s3fs
+import s3fs; print(s3fs.S3FileSystem(anon=True).split_path("s3://b/k/l"))
+### aiobotocore
+import aiobotocore.session as s,asyncio
+async def f():
+    async with s.get_session().create_client("s3",region_name="us-east-1",aws_access_key_id="a",aws_secret_access_key="b") as c: return c.meta.endpoint_url
+print(asyncio.run(f()))
+### aiohttp
+import asyncio,aiohttp; from aiohttp import web
+import aiohttp._http_parser as h; print(h.__file__.rsplit(".",1)[1])
+async def main():
+    async def ws(r):
+        w=web.WebSocketResponse(); await w.prepare(r)
+        async for m in w: await w.send_str(m.data[::-1])
+        return w
+    async def j(r): return web.json_response(await r.json())
+    a=web.Application(); a.add_routes([web.post("/",j),web.get("/w",ws)]); r=web.AppRunner(a); await r.setup(); s=web.TCPSite(r,"127.0.0.1",0); await s.start(); p=s._server.sockets[0].getsockname()[1]
+    async with aiohttp.ClientSession() as c:
+        async with c.post(f"http://127.0.0.1:{p}/",json={"a":[1]}) as q: print(q.status,await q.json())
+        async with c.ws_connect(f"http://127.0.0.1:{p}/w") as w: await w.send_str("abc"); print((await w.receive()).data)
+    await r.cleanup()
+asyncio.run(main())
+### frozenlist
+from frozenlist import FrozenList as F,PyFrozenList; f=F([1,2]); f.append(3); f.freeze(); print(f,hash(f)==hash((1,2,3)),F is PyFrozenList)
+try: f.append(1)
+except RuntimeError as e: print(e)
+### multidict
+from multidict import CIMultiDict as C,MultiDict; import multidict._multidict; d=C([("A",1),("a",2),("b",3)]); print(d.getall("a"),d,d["B"],list(d.items())); d.popall("A"); d.extend(z=1); print(d,MultiDict(a=1)==MultiDict(a=1))
+### yarl
+from yarl import URL; import yarl._quoting_c; u=URL("http://exämple.org:81/a b/c?x=1&x=2#f"); print(u,u.host,u.query.getall("x"),u/"d"%{"y":"é"},u.join(URL("../q")))
+### propcache
+from propcache.api import cached_property; import propcache._helpers_c
+class A:
+    def __init__(s): s._cache={}
+    n=0
+    @cached_property
+    def x(s): s.n+=1; return s.n
+a=A(); print(a.x,a.x)
+### aiosignal
+import aiosignal,asyncio; s=aiosignal.Signal(None)
+async def cb(x): print(x)
+s.append(cb); s.freeze(); asyncio.run(s.send(3))
+### aiohappyeyeballs
+import aiohappyeyeballs as a; print(a.addr_to_addr_infos(("127.0.0.1",80)))
+### wrapt
+import wrapt
+@wrapt.decorator
+def d(w,i,a,k): return w(*a,**k)+1
+@d
+def f(x): return x
+class A:
+    @d
+    def m(s,x): return x
+print(f(1),A().m(2),f.__name__,wrapt.ObjectProxy([1,2])+[3],isinstance(wrapt.ObjectProxy(3),int),type(wrapt.FunctionWrapper).__module__)
+### greenlet
+import greenlet; g=greenlet.greenlet(lambda x: greenlet.getcurrent().parent.switch(x+1)); print(g.switch(1))
+### sqlalchemy
+import sqlalchemy as sa; from sqlalchemy.orm import *; from sqlalchemy.util import has_compiled_ext; print(has_compiled_ext())
+class B(DeclarativeBase): pass
+class U(B):
+    __tablename__="u"; id:Mapped[int]=mapped_column(primary_key=True); n:Mapped[str]
+e=sa.create_engine("sqlite://"); B.metadata.create_all(e)
+with Session(e) as s: s.add_all([U(n="a"),U(n="b")]); s.commit(); print(s.scalars(sa.select(U.n).order_by(U.n.desc())).all(),s.get(U,1).n)
+### pandas
+import pandas as pd,numpy as np,io; d=pd.read_csv(io.StringIO("k,v,t\na,1,2020-01-01\nb,2,2020-01-03\na,3.5,2020-02-01"),parse_dates=["t"]); print(d.dtypes,d.groupby("k").v.agg(["sum","mean"]),d.set_index("t").v.resample("MS").sum(),d.merge(d,on="k"),d.pivot_table(index="k",values="v"),d.v.rolling(2).mean()); print(d.to_json(),pd.concat([d,d]).describe())
+### pytz
+import pytz,datetime as d; print(pytz.timezone("Europe/Paris").localize(d.datetime(2024,7,1)),len(pytz.all_timezones)>500)
+### tzdata
+import tzdata,importlib.resources as r; print((r.files("tzdata")/"zoneinfo"/"Europe"/"Paris").read_bytes()[:4])
+### grpcio
+import grpc; from concurrent import futures
+class H(grpc.GenericRpcHandler):
+    def service(s,d): return grpc.unary_unary_rpc_method_handler(lambda r,c:r[::-1])
+s=grpc.server(futures.ThreadPoolExecutor(2)); s.add_generic_rpc_handlers((H(),)); p=s.add_insecure_port("127.0.0.1:0"); s.start()
+with grpc.insecure_channel(f"127.0.0.1:{p}") as c: print(c.unary_unary("/a/b")(b"xyz",timeout=20))
+s.stop(0).wait()
+### protobuf
+# protobuf: messages of every kind of field, encoded, decoded, printed; output to compare with CPython
+import sys, gc, copy, pickle, random
+from google.protobuf import descriptor_pb2 as d, descriptor_pool, message_factory, json_format, text_format, struct_pb2, timestamp_pb2, any_pb2, message, unknown_fields
+from google.protobuf.internal import api_implementation; print(api_implementation.Type())
+F = d.FieldDescriptorProto; f = d.FileDescriptorProto(name="t.proto", package="t", syntax="proto3")
+e = f.enum_type.add(name="E"); [e.value.add(name=n, number=i) for i, n in enumerate(("Z", "A", "B"))]
+m = f.message_type.add(name="M"); types = "DOUBLE FLOAT INT64 UINT64 INT32 FIXED64 FIXED32 BOOL STRING BYTES UINT32 SFIXED32 SFIXED64 SINT32 SINT64".split()
+for i, t in enumerate(types):
+    m.field.add(name="s_" + t.lower(), number=i + 1, type=getattr(F, "TYPE_" + t), label=F.LABEL_OPTIONAL)
+    m.field.add(name="r_" + t.lower(), number=i + 101, type=getattr(F, "TYPE_" + t), label=F.LABEL_REPEATED)
+m.field.add(name="sub", number=50, type=F.TYPE_MESSAGE, type_name=".t.M", label=F.LABEL_OPTIONAL)
+m.field.add(name="subs", number=51, type=F.TYPE_MESSAGE, type_name=".t.M", label=F.LABEL_REPEATED)
+m.field.add(name="e", number=52, type=F.TYPE_ENUM, type_name=".t.E", label=F.LABEL_OPTIONAL)
+n = m.nested_type.add(name="DEntry"); n.options.map_entry = True
+n.field.add(name="key", number=1, type=F.TYPE_STRING, label=F.LABEL_OPTIONAL); n.field.add(name="value", number=2, type=F.TYPE_INT32, label=F.LABEL_OPTIONAL)
+m.field.add(name="d", number=53, type=F.TYPE_MESSAGE, type_name=".t.M.DEntry", label=F.LABEL_REPEATED)
+m.oneof_decl.add(name="o"); m.field.add(name="o1", number=54, type=F.TYPE_STRING, label=F.LABEL_OPTIONAL, oneof_index=0); m.field.add(name="o2", number=55, type=F.TYPE_INT32, label=F.LABEL_OPTIONAL, oneof_index=0)
+pool = descriptor_pool.DescriptorPool(); pool.Add(f) if hasattr(pool, "Add") else pool.AddSerializedFile(f.SerializeToString())
+M = message_factory.GetMessageClass(pool.FindMessageTypeByName("t.M")); E = pool.FindEnumTypeByName("t.E")
+R = random.Random(5)
+def val(t):
+    if t in ("DOUBLE", "FLOAT"): return R.choice([0.5, -2.25, 1e10, float("inf")])
+    if t == "BOOL": return R.random() < .5
+    if t == "STRING": return R.choice(["", "abc", "é日本\0", "x" * 300])
+    if t == "BYTES": return R.randbytes(R.randrange(5))
+    b = 64 if "64" in t else 32; u = t.startswith(("U", "FIXED")); return R.choice([0, 1, 127, 128, 2 ** (b if u else b - 1) - 1] + ([] if u else [-1, -2 ** (b - 1)]))
+def make(k=2):
+    x = M()
+    for t in types:
+        setattr(x, "s_" + t.lower(), val(t)); getattr(x, "r_" + t.lower()).extend(val(t) for _ in range(R.randrange(4)))
+    if k: x.sub.CopyFrom(make(k - 1)); x.subs.extend(make(k - 1) for _ in range(2)); x.subs.add(s_string="added")
+    x.e = 2; x.d.update({"a": 1, "b": -5}); setattr(x, R.choice(["o1", "o2"]), "q" if 0 else ("w" if (c := R.random()) < 0 else 7)) if 0 else setattr(x, "o2", 7); x.o1 = "one"
+    return x
+import hashlib
+for i in range(8):
+    x = make(); b = x.SerializeToString(deterministic=True); y = M.FromString(b)
+    print(len(b), hashlib.md5(b).hexdigest(), x.ByteSize(), y == x, y.SerializeToString(deterministic=True) == b, x.WhichOneof("o"), x.HasField("sub"), [k.name for k, _ in x.ListFields()][-6:])
+    j = json_format.MessageToJson(x, sort_keys=True); print(hashlib.md5(j.encode()).hexdigest(), json_format.Parse(j, M()) == x); s = text_format.MessageToString(x); print(hashlib.md5(s.encode()).hexdigest(), text_format.Parse(s, M(), descriptor_pool=pool) == x)
+    z = copy.deepcopy(x); z.MergeFrom(y); print(len(z.subs), z == x, sorted(z.d.items()), z.d["b"], "q" in z.d, repr(z.r_int32)); z.Clear(); print(z == M(), str(z) == "")
+print(text_format.MessageToString(make(0)))
+def T(g):
+    try: print(g())
+    except Exception as e: print(type(e).__name__, str(e)[:150])
+x = M(s_int32=3, r_string=["a", "b"], sub={"s_bool": True}); print(x)
+T(lambda: setattr(x, "s_int32", "a")); T(lambda: setattr(x, "s_int32", 2 ** 40)); T(lambda: setattr(x, "nope", 1)); T(lambda: x.nope); T(lambda: M(zz=1)); T(lambda: M.FromString(b"\xff\xff")); T(lambda: x.r_string.append(3)); T(lambda: x.r_string[9]); T(lambda: setattr(x, "s_string", b"\xff")); T(lambda: hash(x))
+x.r_int32[:] = [3, 1, 2]; x.r_int32.sort(); x.r_int32.insert(0, 9); del x.r_int32[1]; print(x.r_int32, x.r_int32.pop(), x.r_int32[-1], list(reversed(x.r_int32)), x.r_int32 == [9, 2])
+u = unknown_fields.UnknownFieldSet(timestamp_pb2.Timestamp.FromString(b"\x08\x05\x50\x07")); print([(q.field_number, q.wire_type, q.data) for q in u])
+a = any_pb2.Any(); a.Pack(timestamp_pb2.Timestamp(seconds=3)); t = timestamp_pb2.Timestamp(); print(a.Unpack(t), t.seconds, a.type_url, t.ToDatetime())
+s = struct_pb2.Struct(); s.update({"a": [1, "x", None, {"b": True}]}); print(json_format.MessageToDict(s), s["a"][0], pickle.loads(pickle.dumps(s)) == s, len(s.SerializeToString(deterministic=True)))
+sub = x.sub; del x; gc.collect(); print(sub.s_bool, M.DESCRIPTOR.full_name, [k.name for k in E.values], M.__mro__[1].__name__, isinstance(sub, message.Message), M.S_INT32_FIELD_NUMBER)
+### googleapis-common-protos
+from google.rpc import status_pb2; from google.type import date_pb2; print(status_pb2.Status(code=3,message="x"),date_pb2.Date(year=2020))
+### google-auth
+import google.auth.crypt,google.auth.credentials as c; print(c.AnonymousCredentials().valid)
+### google-api-core
+from google.api_core import exceptions as e,retry; print(repr(e.from_http_status(404,"x")),retry.Retry(predicate=retry.if_exception_type(KeyError))(lambda:3)())
+### rsa
+import rsa; a,b=rsa.newkeys(512); print(rsa.decrypt(rsa.encrypt(b"m",a),b))
+### pyasn1
+from pyasn1.type import univ,namedtype as n; from pyasn1.codec.der import encoder,decoder
+class S(univ.Sequence): componentType=n.NamedTypes(n.NamedType("a",univ.Integer()),n.OptionalNamedType("b",univ.OctetString()))
+s=S(); s["a"]=500; s["b"]=b"xy"; b=encoder.encode(s); print(b,decoder.decode(b,asn1Spec=S())[0]["a"],decoder.decode(b)[0].prettyPrint())
+### pyasn1-modules
+from pyasn1_modules import rfc2459; print(rfc2459.Certificate().prettyPrint())
+### cachetools
+import cachetools; c=cachetools.LRUCache(2); c["a"]=1;c["b"]=2;c["a"];c["c"]=3; print(dict(c)); print(cachetools.cached({})(lambda x:x*2)(4))
+### jmespath
+import jmespath; print(jmespath.search("a[?b>`1`].c | sort(@)",{"a":[{"b":2,"c":"z"},{"b":3,"c":"a"},{"b":0,"c":"q"}]}))
+### jinja2
+import jinja2; print(jinja2.Environment(autoescape=True).from_string("{% for i in x %}{{loop.index}}:{{i|upper}},{% endfor %}{% macro m(a) %}[{{a}}]{% endmacro %}{{m('<')}}").render(x="ab"))
+### markupsafe
+import markupsafe,markupsafe._speedups; print(markupsafe.escape("<a&'\">é"),markupsafe.Markup("<b>%s</b>")%"<")
+### werkzeug
+from werkzeug.test import Client; from werkzeug.wrappers import Response,Request
+@Request.application
+def app(r): return Response(r.args.get("a","-"))
+print(Client(app).get("/?a=z").data)
+### flask
+import flask; a=flask.Flask("x")
+@a.route("/<int:i>")
+def f(i): return flask.jsonify(i=i,q=flask.request.args.to_dict())
+print(a.test_client().get("/4?z=1").json,a.test_client().get("/x").status_code)
+### itsdangerous
+import itsdangerous as i; s=i.URLSafeSerializer("k"); t=s.dumps([1,"a"]); print(t,s.loads(t))
+### blinker
+import blinker; s=blinker.signal("a"); f=lambda x,**k:print(x,k); s.connect(f); s.send("m",z=1)
+### filelock
+import filelock,tempfile,os; p=os.path.join(tempfile.mkdtemp(),"l")
+with filelock.FileLock(p):
+    try: filelock.FileLock(p,timeout=0.1).acquire()
+    except filelock.Timeout as e: print(type(e).__name__)
+### platformdirs
+import platformdirs; print(platformdirs.user_cache_dir("a").endswith("/a"))
+### virtualenv
+import virtualenv,tempfile,os,subprocess; d=tempfile.mkdtemp(); virtualenv.cli_run([d,"--no-download"]); print(subprocess.check_output([d+"/bin/python","-c","import sys,pip; print(sys.prefix!=sys.base_prefix)"]))
+### distlib
+from distlib.version import NormalizedVersion as N; print(N("1.0")<N("1.1"))
+### pluggy
+import pluggy; s=pluggy.HookspecMarker("a"); i=pluggy.HookimplMarker("a")
+class S:
+    @s
+    def h(self,x): ...
+class I:
+    @i
+    def h(self,x): return x+1
+p=pluggy.PluginManager("a"); p.add_hookspecs(S); p.register(I()); print(p.hook.h(x=1))
+### iniconfig
+import iniconfig; print(iniconfig.IniConfig("x",data="[a]\nb=1\n")["a"]["b"])
+### pytest
+import pytest,tempfile,os,io,contextlib; f=os.path.join(tempfile.mkdtemp(),"test_a.py"); open(f,"w").write("import pytest\n@pytest.mark.parametrize('a',[1,2])\ndef test_x(a,tmp_path): assert a<2\n"); o=io.StringIO()
+with contextlib.redirect_stdout(o): c=pytest.main(["-q","-p","no:cacheprovider",f])
+print(c,o.getvalue().split(" in ")[0].replace(f,"F"))
+### tomli
+import tomli; print(tomli.loads("a=1\n[b]\nc=[1.5,2020-01-01]"))
+### tomlkit
+import tomlkit; d=tomlkit.parse("a = 1 # c\n[b]\n"); d["b"]["x"]=[1,2]; print(tomlkit.dumps(d))
+### colorama
+import colorama; print(repr(colorama.Fore.RED+colorama.Style.RESET_ALL))
+### pygments
+import pygments; from pygments import lexers,formatters; print(pygments.highlight("def f(): pass",lexers.PythonLexer(),formatters.HtmlFormatter()))
+### rich
+import rich.console,rich.table,io; t=rich.table.Table("a","b"); t.add_row("1","[b]2[/b]"); c=rich.console.Console(file=io.StringIO(),width=40); c.print(t); print(c.file.getvalue())
+### markdown-it-py
+import markdown_it; print(markdown_it.MarkdownIt().enable("table").render("# a\n*b* `c`\n\n|a|b|\n|-|-|\n|1|2|\n"))
+### mdurl
+import mdurl; print(mdurl.encode("a b é"),mdurl.parse("http://a/b?c"))
+### psutil
+import psutil,os; p=psutil.Process(); print(p.pid==os.getpid(),p.memory_info().rss>0,psutil.cpu_count()>0,psutil.virtual_memory().total>0,len(psutil.pids())>1,isinstance(p.status(),str),len(p.open_files())>=0,bool(psutil.net_if_addrs()))
+### rpds-py
+import rpds; m=rpds.HashTrieMap({"a":1}).insert("b",2); print(sorted(m.items()),rpds.List([1,2]).push_front(0),sorted(rpds.HashTrieSet([1])|rpds.HashTrieSet([2])))
+### referencing
+import referencing,referencing.jsonschema as j; r=referencing.Registry().with_resource("urn:a",j.DRAFT202012.create_resource({"x":1})); print(r.resolver().lookup("urn:a#/x").contents)
+### jsonschema
+import jsonschema; print([e.message for e in jsonschema.Draft202012Validator({"type":"object","properties":{"a":{"type":"integer","minimum":3}},"required":["b"]}).iter_errors({"a":1})])
+### jsonschema-specifications
+import jsonschema_specifications as s; print(len(s.REGISTRY)>5)
+### lxml
+from lxml import etree,html; r=etree.fromstring("<a><b x='1'>t</b><b/></a>"); print(r.xpath("//b/@x"),etree.tostring(r,pretty_print=True),html.fromstring("<p>x<br>y").text_content())
+### beautifulsoup4
+import bs4; s=bs4.BeautifulSoup("<p class=a>x<b>y</b></p>","html.parser"); print(s.select("p.a b")[0].text,s.prettify())
+### soupsieve
+import soupsieve; from soupsieve import css_parser; print(css_parser.CSSParser("a>b:nth-child(2n+1)").process_selectors())
+### pillow
+from PIL import Image,ImageDraw,ImageFilter; import io,hashlib; i=Image.new("RGB",(64,48),"red"); ImageDraw.Draw(i).ellipse((5,5,40,40),fill=(1,2,250)); b=io.BytesIO(); i.filter(ImageFilter.BLUR).resize((30,20)).save(b,"PNG"); b.seek(0); print(hashlib.md5(Image.open(b).tobytes()).hexdigest())
+### scipy
+import scipy.optimize as o,scipy.stats as s,scipy.sparse as p,scipy.linalg as l,scipy.signal as g,numpy as np; print(o.minimize(lambda x:(x[0]-1)**2+(x[1]+2)**2,[0,0]).x.round(4),s.norm.cdf(1.96),p.csr_matrix(np.eye(3))@np.arange(3),l.expm(np.zeros((2,2))),g.butter(2,.3),s.ttest_ind([1,2,3,4],[2,3,4,6]))
+### scikit-learn
+from sklearn.linear_model import LogisticRegression; from sklearn.ensemble import RandomForestClassifier as R; from sklearn.datasets import load_iris; from sklearn.cluster import KMeans; X,y=load_iris(return_X_y=True); print(LogisticRegression(max_iter=500).fit(X,y).score(X,y),R(5,random_state=0).fit(X,y).score(X,y),sorted(np.bincount(KMeans(3,n_init=1,random_state=0).fit(X).labels_)) if (np:=__import__("numpy")) else 0)
+### joblib
+import joblib; print(joblib.Parallel(2)(joblib.delayed(pow)(i,2) for i in range(5)),joblib.hash([1,"a"]))
+### threadpoolctl
+import threadpoolctl; print(threadpoolctl.threadpool_info())
+### msgpack
+import msgpack; from msgpack import _cmsgpack; b=msgpack.packb({"a":[1,-5,1.5,None,b"x","é",2**40],"t":msgpack.Timestamp(1,2)}); print(b,msgpack.unpackb(b),msgpack.unpackb(b"\x93\x01\x02\x03",use_list=False)); u=msgpack.Unpacker(); u.feed(b"\x01\x02"); print(list(u))
+### coverage
+import coverage,tempfile,os; f=os.path.join(tempfile.mkdtemp(),"m.py"); open(f,"w").write("def f(x):\n    if x:\n        return 1\n    return 2\nf(1)\n"); c=coverage.Coverage(data_file=None,branch=True); c.start(); exec(compile(open(f).read(),f,"exec"),{}); c.stop(); print(c.analysis2(f)[1:4],c.config.get_option("run:core"))
+### bcrypt
+import bcrypt; h=bcrypt.hashpw(b"p",b"$2b$04$abcdefghijklmnopqrstuu"); print(h,bcrypt.checkpw(b"p",h),bcrypt.kdf(b"p",b"s",16,2))
+### pynacl
+import nacl.secret,nacl.signing,nacl.hash; b=nacl.secret.SecretBox(b"k"*32); print(b.decrypt(b.encrypt(b"m",b"n"*24)),nacl.signing.SigningKey(b"s"*32).sign(b"x").signature.hex()[:20],nacl.hash.blake2b(b"q")[:16])
+### paramiko
+import paramiko,io; k=paramiko.RSAKey.generate(1024); s=io.StringIO(); k.write_private_key(s); s.seek(0); print(paramiko.RSAKey.from_private_key(s)==k)
+### pyjwt
+import jwt; t=jwt.encode({"a":1},"k"*32,algorithm="HS256"); print(t,jwt.decode(t,"k"*32,algorithms=["HS256"]))
+### oauthlib
+import oauthlib.oauth1 as o; print(o.Client("k",client_secret="s",timestamp="1",nonce="2").sign("http://a/b")[1])
+### requests-oauthlib
+import requests_oauthlib as r; print(r.OAuth2Session("id",redirect_uri="https://x",state="s").authorization_url("https://a/b"))
+### websockets
+import asyncio,websockets,websockets.speedups as sp; print(sp.apply_mask(b"abcdefghij",b"1234"))
+async def m():
+    async def h(w):
+        async for x in w: await w.send(x[::-1])
+    async with websockets.serve(h,"127.0.0.1",0) as s:
+        async with websockets.connect("ws://127.0.0.1:%d"%s.sockets[0].getsockname()[1]) as c: await c.send("abc"); print(await c.recv())
+asyncio.run(m())
+### orjson
+import orjson,datetime,dataclasses
+@dataclasses.dataclass
+class D: a:int
+print(orjson.dumps({"b":[1,2.5,None,"é"],"a":D(1),"d":datetime.datetime(2020,1,1)},option=orjson.OPT_SORT_KEYS|orjson.OPT_INDENT_2),orjson.loads(b'{"x":[1e3,-7,"\\u00e9"]}'))
+try: orjson.loads("{")
+except orjson.JSONDecodeError as e: print(e)
+### regex
+import regex; print(regex.findall(r"\p{Lu}\w+",r"Été Ab cd"),regex.search(r"(?:foo){e<=1}","xfox"),regex.sub(r"(?<a>\w)(?&a)","-","abcd"),regex.fullmatch(r"(\w)+","abc").captures(1))
+### tqdm
+import tqdm,io; s=io.StringIO(); print(sum(tqdm.tqdm(range(5),file=s)),"100%" in s.getvalue())
+### anyio
+import anyio
+async def m():
+    r=[]
+    async def f(i): await anyio.sleep(.01*i); r.append(i)
+    async with anyio.create_task_group() as t:
+        for i in (2,0,1): t.start_soon(f,i)
+    print(r,await anyio.to_thread.run_sync(lambda:5))
+anyio.run(m)
+### sniffio
+import sniffio,asyncio
+async def f(): return sniffio.current_async_library()
+print(asyncio.run(f()))
+### h11
+import h11; c=h11.Connection(h11.CLIENT); print(c.send(h11.Request(method="GET",target="/",headers=[("Host","a")])))
+### httpcore
+import httpcore; print(httpcore.request("GET","https://pypi.org/simple/six/").status)
+### httpx
+import httpx; print(httpx.get("https://pypi.org/simple/six/").status_code,httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"u":str(r.url)}))).get("http://a/?b=1").json(),httpx.__version__)
+### starlette
+from starlette.applications import Starlette; from starlette.routing import Route; from starlette.responses import JSONResponse; print(Starlette(routes=[Route("/{x:int}",lambda r:JSONResponse(1),name="a")]).url_path_for("a",x=3))
+### fastapi
+import fastapi,pydantic
+class I(pydantic.BaseModel): a:int
+a=fastapi.FastAPI()
+@a.post("/{q}")
+def f(q:int,i:I)->I: return i
+print(sorted(a.openapi()["components"]["schemas"]),a.openapi()["paths"]["/{q}"]["post"]["parameters"])
+### uvicorn
+import uvicorn; print(uvicorn.Config("a:b",port=1).port)
+### docutils
+import docutils.core as d; print(d.publish_parts("T\n=\n\n*a* ``b``\n\n- x\n",writer="html5")["body"])
+### pyparsing
+import pyparsing as p; e=p.infix_notation(p.common.integer,[(p.one_of("* /"),2,p.opAssoc.LEFT),(p.one_of("+ -"),2,p.opAssoc.LEFT)]); print(e.parse_string("1+2*3").as_list())
+### pyopenssl
+from OpenSSL import crypto,SSL; k=crypto.PKey(); k.generate_key(crypto.TYPE_RSA,1024); print(k.bits(),SSL.Context(SSL.TLS_CLIENT_METHOD) is not None)
+### isodate
+import isodate; print(isodate.parse_duration("P1DT2H"),isodate.parse_datetime("2020-01-01T00:00:00Z"))
+### azure-core
+from azure.core.pipeline.transport import HttpRequest; from azure.core.credentials import AzureKeyCredential; print(HttpRequest("GET","http://a"),AzureKeyCredential("k").key)
+### msal
+import msal; print(msal.SerializableTokenCache().serialize())
+### zipp
+import zipp,io,zipfile; b=io.BytesIO(); z=zipfile.ZipFile(b,"w"); z.writestr("a/b.txt","x"); print([str(p.name) for p in zipp.Path(z).joinpath("a").iterdir()])
+### importlib-metadata
+import importlib_metadata as m; print(m.metadata("importlib-metadata")["Name"],bool(m.entry_points()))
+### opentelemetry-api
+from opentelemetry import trace; print(trace.get_tracer("a").start_span("b").is_recording())
+### opentelemetry-sdk
+from opentelemetry.sdk.trace import TracerProvider as T; from opentelemetry.sdk.trace.export import SimpleSpanProcessor as S; from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter as I; i=I(); t=T(); t.add_span_processor(S(i))
+with t.get_tracer("a").start_as_current_span("b") as s: s.set_attribute("x",1)
+print([(s.name,dict(s.attributes)) for s in i.get_finished_spans()])
+### pyarrow
+import pyarrow as pa,pyarrow.parquet as q,pyarrow.compute as pc,io; t=pa.table({"a":[1,2,None],"b":["x","y","z"]}); b=io.BytesIO(); q.write_table(t,b); b.seek(0); print(q.read_table(b).to_pydict(),pc.sum(t["a"]),t.schema)
+### matplotlib
+import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as p,io; p.plot([1,3,2]); p.title("é"); b=io.BytesIO(); p.savefig(b); print(b.getvalue()[:4],len(b.getvalue())>5000)
+### psycopg2-binary
+import psycopg2.extensions as e; print(e.adapt("a'b").getquoted(),e.parse_dsn("host=a port=1"),psycopg2.__libpq_version__>0 if (psycopg2:=__import__("psycopg2")) else 0)
+### zstandard
+import zstandard as z; b=z.ZstdCompressor(3).compress(b"abc"*100); print(b,z.ZstdDecompressor().decompress(b)==b"abc"*100,z.backend)
+### google-crc32c
+import google_crc32c as g; print(g.value(b"abc"),g.implementation)
+### tiktoken
+import tiktoken; e=tiktoken.Encoding("t",pat_str=r"\w+|\W",mergeable_ranks={bytes([i]):i for i in range(256)}|{b"ab":256},special_tokens={}); print(e.encode("ab cab"),e.decode([256,32]))
+### tokenizers
+import tokenizers; from tokenizers import Tokenizer; import json
+j={"version":"1.0","truncation":None,"padding":None,"added_tokens":[],"normalizer":{"type":"Lowercase"},"pre_tokenizer":{"type":"Whitespace"},"post_processor":None,"decoder":None,"model":{"type":"WordLevel","vocab":{"?":0,"ab":1,"c":2},"unk_token":"?"}}
+t=Tokenizer.from_str(json.dumps(j)); c=t.compile(); e=c.encode("AB c zz"); print(e.ids,e.attention_mask,c.decode([1,2]))
+### openai
+import openai,threading,http.server,json
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s): b=json.dumps({"object":"list","data":[{"id":"m","object":"model","created":1,"owned_by":"o"}]}).encode(); s.send_response(200); s.send_header("content-type","application/json"); s.send_header("content-length",str(len(b))); s.end_headers(); s.wfile.write(b)
+    def log_message(*a): pass
+h=http.server.HTTPServer(("127.0.0.1",0),H); threading.Thread(target=h.serve_forever,daemon=True).start(); c=openai.OpenAI(api_key="x",base_url="http://127.0.0.1:%d/v1"%h.server_port); print(c.models.list().data)
+### jiter
+import jiter; print(jiter.from_json(b'{"a":[1,2.5,"x"],"b":nu',partial_mode=True) if 0 else jiter.from_json(b'{"a":[1,2.5,"x"',partial_mode=True))
+### networkx
+import networkx as n; g=n.path_graph(5); g.add_edge(0,4,weight=3); print(n.shortest_path(g,0,3),n.betweenness_centrality(g),n.minimum_spanning_tree(g).edges,sorted(n.connected_components(g))[0])
+### sympy
+import sympy as s; x=s.Symbol("x"); print(s.integrate(s.sin(x)*x,x),s.solve(x**2-2,x),s.factor(x**3-1))
+### mypy
+import mypy.api,mypy.checker,tempfile,os; f=os.path.join(tempfile.mkdtemp(),"a.py"); open(f,"w").write("def f(x: int) -> str: return x\n"); print(mypy.checker.__file__.rsplit(".",1)[1],mypy.api.run(["--cache-dir=/dev/null",f])[0].split("a.py")[-1])
+### ruff
+import subprocess,sys; print(subprocess.run([sys.executable,"-m","ruff","--version"],capture_output=True,text=True).stdout[:5])
+### black
+import black; print(repr(black.format_str("x = {  'a':1 }",mode=black.Mode())),black.__file__.rsplit(".",1)[1])
+### uvloop
+import uvloop,asyncio
+async def m():
+    s=await asyncio.start_server(lambda r,w:(w.write(b"hi"),w.close()),"127.0.0.1",0); r,w=await asyncio.open_connection(*s.sockets[0].getsockname()); print(await r.read(),type(asyncio.get_running_loop()).__module__); w.close(); s.close()
+uvloop.run(m())
+### ujson
+import ujson; print(ujson.dumps({"a":[1,2.5,"é"]}),ujson.loads("[1,{}]"))
+### gevent
+import gevent; print([j.value for j in gevent.joinall([gevent.spawn(lambda i=i:(gevent.sleep(.01),i)[1]) for i in range(3)])])
+### sortedcontainers
+import sortedcontainers as s; print(s.SortedDict(b=1,a=2),s.SortedList([3,1]).bisect(2))
+### tenacity
+import tenacity; n=[]
+@tenacity.retry(stop=tenacity.stop_after_attempt(3))
+def f(): n.append(1); assert len(n)>2; return 7
+print(f())
+### tabulate
+import tabulate; print(tabulate.tabulate([[1,"a"],[2.5,"b"]],headers=["x","y"],tablefmt="github"))

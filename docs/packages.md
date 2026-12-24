@@ -1,0 +1,33 @@
+# Packages: pip, setuptools, native code, PyPI
+
+The figures and the table of the ten packages are in README ("Installing packages"), the 133 others in `tests/packages/PACKAGES.md`. This page: how to check, the rules, what remains.
+
+## How it is checked
+
+- `tests/packages/pip.sh [package ...]`: what a user does. New environment, wheels of PyPI, the program `tests/packages/NAME.py`, its output against `NAME.out` (recorded with CPython 3.12).
+- `tests/packages.sh [name ...]`: pip, setuptools, wheel, build backends, editable installs, headers (functions `t_*`), then the packages of `tests/packages/matrix.txt` compiled from source. `MODE=wheel` takes wheels, `SUITE=1` adds the suites whose command is in the last column of the matrix (none is given for psycopg2, cryptography, numpy). What it needs from the system is in README.
+- `tests/packages/many.py OUT INTERPRETER CPYTHON`: the 133 packages, one use each (`many.txt`), against the same version in CPython.
+- `tests/packages/capi/run.sh` and `tests/capi`: the C API without any package.
+- The suites of pandas, multidict, cryptography and numpy have no command here: pytest, one process per file, the same list of files and the same versions with CPython.
+
+## Rules
+
+- An import proves nothing. A package counts when one real use gives CPython's output and exit status. numpy once loaded and gave wrong numbers without a message.
+- What fails is run with CPython first, same version, same order, same machine. pandas: 105 failures and 116 errors are CPython's too.
+- One process per file for a suite: a crash hides every test after it. Then the whole suite in one process too: lost references and memory show only there.
+- To compile again, turn off pip's cache (`PIP_NO_CACHE_DIR=1`): `--no-binary` does not stop pip from using a wheel that it built earlier, perhaps with another binary.
+- Unset `LEANPYTHON_REPLACEMENTS`, `LEANPYTHON_LIB` and `PYTHONPATH`: the first shows our replacements of numpy, pydantic, etc. in place of the real ones.
+- Start a suite where the installed package is found, not the unpacked sources, which have no compiled module (lxml: the matrix copies them in). `-P` when the program has the name of the package.
+- Time limits must end the children too, and memory needs a limit (`ulimit -v`): a wrong size read by C code can ask for all of it.
+- PyPI moves. If an output changes with a new version, record it again with CPython; do not edit it.
+- Differences that are limits, not faults: `is` between equal numbers or texts (and NaNs), their reference counts, the class of names of keyword arguments, `id()` as an address for classes, lists, tuples and functions.
+- A fault found in a package gets a small case in `tests/capi`, without the package.
+
+## What remains, in this order
+
+1. pandas: 174 of its 417 test files were never run: `series`, `scalar`, `window`, `tslibs`, `tools`, 15 files of `reshape`, the files at the root of `pandas/tests`. Options used: `-m "not slow and not network and not db and not single_cpu"`.
+2. The ten packages compiled from source on the last version, and `many.py` on it: PACKAGES.md names the commit that it was made with.
+3. `numba`: the two causes are in README ("Known faults").
+4. Suites never run: scipy, scikit-learn, pyarrow, SQLAlchemy, aiohttp, protobuf, pydantic-core. A guess: they will find faults, as those of pandas and multidict did after their short programs passed.
+5. With `LEANPYTHON_LIB` set and `importlib` loaded, `sysconfig.get_makefile_filename()` called before any variable is read does not give the right file.
+6. Calls between Python and C are the slowest part of native packages: figures in README ("Speed").

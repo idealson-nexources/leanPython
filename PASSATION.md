@@ -1,0 +1,56 @@
+# Passation
+
+*24 décembre 2026.* Pour reprendre leanPython : où en est le projet, ce qui reste, par où commencer. La version détaillée est en anglais, comme le reste du dépôt : [HANDOFF.md](HANDOFF.md).
+
+## Où en est le projet
+
+- **Le code est gelé sur `acc1534`**, branche `claude/epic-bohr-mbysyk`. Seules les corrections de régressions y entrent jusqu'à la fin de la mesure finale. Les commits suivants ne touchent que la documentation et les outils de test.
+- **La mesure finale est en cours** : suite complète de CPython 3.12.16, paquets, leanSpec, vitesse. Ses chiffres remplaceront ceux du README.
+- **Répétition de cette mesure**, sur une version plus ancienne : 99,10 % des 42 871 tests de CPython donnent le même résultat, sans plantage.
+- **Paquets** : les 133 paquets de notre liste s'installent avec `pip` et donnent la sortie de CPython. Dix paquets avec du code natif sont vérifiés en profondeur.
+- **Vitesse** : environ 3,2 fois le temps de CPython en moyenne.
+
+## Ce qui reste
+
+**Pour clore le projet**
+
+1. Finir la mesure finale, avec une raison pour chaque écart.
+2. Corriger les régressions qu'elle trouve, et remesurer ce qu'elles touchent.
+3. Mettre les chiffres définitifs dans le README.
+
+**Juste après**
+
+| Travail | État |
+| --- | --- |
+| `numba` plante au second appel d'une fonction compilée | corrigé sur une version d'essai ; à recompiler et à recontrôler |
+| Nouveau moteur d'expressions régulières | écrit et essayé ; plus rapide que CPython sur la recherche simple |
+| `itertools`, `pickle`, `struct`, `decimal` plus rapides | écrits, essayés en partie |
+| Observateurs de dictionnaires, de fonctions et de code (API C) | brouillon, jamais compilé en entier |
+| `pyvenv.cfg` à côté d'un programme qui embarque l'interpréteur | pas commencé |
+
+Ces travaux sont sur trois branches locales, **pas sur GitHub** : `stay` (`numba`), `wt/vitesse-gen` (vitesse) et `watchers`. Elles disparaîtront avec la machine de travail si on ne les envoie pas.
+
+**Sans fin prévue** : la vitesse et les derniers écarts avec CPython, version après version.
+
+## Les 10 échecs attendus de `test_embed`
+
+Ils ne concernent que les programmes en C qui embarquent l'interpréteur (`libpython3.12`), jamais la commande `leanPython`. La mesure finale donne exactement ces 10 échecs sur 71 tests.
+
+| Cause | Tests | Que faire dans un programme |
+| --- | --- | --- |
+| La graine de hachage est fixée au chargement de la bibliothèque, avant la lecture de `PyConfig` | `test_init_compat_env`, `test_init_from_config`, `test_init_python_env` | définir `PYTHONHASHSEED` avant de lancer le programme |
+| La bibliothèque Python est dans le binaire : `pybuilddir.txt` et `pyvenv.cfg` ne sont pas cherchés, `home` ne la déplace pas | `test_init_is_python_build_with_home`, `test_init_pybuilddir`, `test_init_pyvenv_cfg`, `test_init_setpythonhome` | ajouter ses dossiers à `module_search_paths` |
+| La structure interne `_PyRuntime` n'existe pas | `test_init_isolated_config`, `test_preinit_isolated_config` | lire les réglages par `PyConfig_Read` ou `sys.flags` |
+| Le bytecode n'est spécialisé que sur demande | `test_specialized_static_code_gets_unspecialized_at_Py_FINALIZE` | `-X adaptive`, seulement pour l'observer |
+
+Le détail est dans le [README](README.md#the-10-tests-of-test_embed-that-fail). Les autres échecs attendus de la suite de CPython ont chacun leur raison dans [`tests/cpython/known.txt`](tests/cpython/known.txt).
+
+## Par où commencer
+
+1. `lake build`, `lake test`, `./test_conformance.sh`.
+2. [CLAUDE.md](CLAUDE.md) : structure du code, commandes et règles.
+3. La page du sujet, dans [`docs/`](docs) : langage, exécution (mémoire, threads), API C, paquets, vitesse.
+4. [JOURNAL.md](JOURNAL.md) : ce qui a été fait, jour par jour, et pourquoi.
+5. [tests/final/README.md](tests/final/README.md) : refaire la mesure finale.
+
+**Trois règles à garder** : CPython 3.12.16 est la référence ; ce qui n'est pas pris en charge lève une erreur claire, jamais un résultat inventé ; l'ancien moteur reste dans le dépôt.
