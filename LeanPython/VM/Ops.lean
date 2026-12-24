@@ -886,13 +886,16 @@ partial def idOf (v : Value) : Nat :=
     | .range a b c => 0x100000000000 + (a.natAbs * 961 + b.natAbs * 31 + c.natAbs) % 0x100000000000
     | _ => 0
 
-/-- Where the block of a class is, or will be if C code gets it, and the class of such a place (`Capi/Core.lean`). -/
-initialize classPlace : Cell (U → BaseIO USize) ← mkCell fun r => return r.addr
+/-- Where the block of a class or of a constant is, or will be if C code gets it (0 for other values), and the class of such a place (`Capi/Core.lean`). -/
+initialize blockPlace : Cell (Value → BaseIO USize) ← mkCell fun _ => return 0
 initialize classAt : Cell (USize → BaseIO (Option U)) ← mkCell fun _ => return none
-/-- What `id()` tells: `idOf`, but for classes. -/
+/-- What `id()` tells: `idOf`, but for classes and constants, whose address is asked by programs that give it to C. -/
 def pyId (v : Value) : BaseIO Nat := do
-  if let .cls r := v then return (← (← classPlace.get) r).toNat
-  return idOf v
+  match v with
+  | .cls _ | .none | .bool _ | .ellipsis | .notImpl =>
+    let p ← (← blockPlace.get) v
+    return if p == 0 then idOf v else p.toNat
+  | _ => return idOf v
 
 /-- Equality of a memory view and another object, if that one has a buffer. -/
 initialize viewEqHook : Cell (Value → Value → M (Option Bool)) ← mkCell fun _ _ => pure none

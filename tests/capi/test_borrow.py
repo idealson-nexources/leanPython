@@ -3,6 +3,7 @@ import copy, gc, sys, weakref
 class Early: pass
 class EarlyError(ValueError): pass
 before = [id(c) for c in (ValueError, int, type, str, KeyError, Early, EarlyError)]
+constants = {id(c): c for c in (None, True, False, ..., NotImplemented)}
 import borrow
 
 def churn():
@@ -44,6 +45,7 @@ class Late(metaclass=Meta): x = 1
 class LateError(Exception): pass
 for c in Early, EarlyError, Late, LateError, Meta, Self, Holder, weakref.ref, OSError:
     print(c.__name__, borrow.at(id(c)) is c, id(c) == borrow.address(c), hex(id(c)) in object.__repr__(c), id(c) == id(copy.copy(c)))
+print(all(borrow.at(i) is c for i, c in constants.items()), all(borrow.address(c) == i == id(c) for i, c in constants.items()))
 for e in ValueError, LateError, EarlyError:
     borrow.address(e)
     try: borrow.raise_at(id(e))

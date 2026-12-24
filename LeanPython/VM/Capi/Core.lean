@@ -773,7 +773,7 @@ def sweepPlaces : BaseIO Unit := do
       unplace r
       cfree (p - prefixSize)
   placedMax.set (max 1024 (2 * (← placed.get).size))
-initialize classPlace.set fun r => do
+def classPlace (r : U) : BaseIO USize := do
   let p ← mirrorGet r.raw
   if p != 0 then return p
   -- it may be that of a class that ended, whose cell was at the same place
@@ -795,6 +795,13 @@ initialize classPlace.set fun r => do
   placed.modify (·.insert r.raw p)
   owners.modify (·.insert p (r.raw + (if d.builtin then 1 else 0)))
   return p
+initialize blockPlace.set fun v => match v with
+  | .cls r => classPlace r
+  | .none => return noneC
+  | .bool b => return if b then trueP () else falseP ()
+  | .ellipsis => return ellipsisP ()
+  | .notImpl => return notImplP ()
+  | _ => return 0
 /-- The class whose place is at this address, if it lives. -/
 def classAtPlace (p : USize) : BaseIO (Option U) := do
   let some r := (← owners.get)[p]? | return none
