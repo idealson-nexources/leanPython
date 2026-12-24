@@ -33,7 +33,7 @@ DtMod.utcC DtMod.epochC DtMod.capsule interpParts itimerErrorT defaultInt oddNs 
 Bytecode.lastModules Bytecode.knownCodes Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag
 
 the files, the options and the libraries of the process
-Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib libRoot replacements optLevel config running ownLibrary executable
+Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib libRoot startDirs replacements optLevel config running ownLibrary executable
 realExecutable warnDefaultEnc Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread ioForks MmapMod.cryptAddr
 CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded HashMod.cryptoLoaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
 

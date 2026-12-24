@@ -112,13 +112,15 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 | lxml | works | works | all 2036 pass, in one process |
 | cryptography | works | works | 4626 pass, as with CPython |
 | psycopg2 | works | works | 748 of 749 pass, as with CPython |
-| numpy | works | works | 48,114 pass (CPython: 48,125), 5 failures of our own |
+| numpy | works | works | 48,153 pass (CPython: 48,161), 2 failures of our own, 6 more skipped |
 
-The failures of numpy: `resize` accepts an array that a second Python name holds, where CPython raises `ValueError` (2 tests), counts of references (2), `tracemalloc` (1).
+The two failures of numpy count references: one of an integer, which has no count here, the other of objects that are in the tuple which `zip` keeps for its next step.
 
 **Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: 132 gave the same output on one of the versions of the last days, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, which reads CPython's own bytecode and the memory of its objects.
 
-`multidict`, on which `aiohttp` rests, is checked with its whole suite: 4713 tests pass, 119 fail, 197 are skipped, without a crash. 93 failures are one family: a finalizer that runs in the middle of an operation in C and changes the same dictionary; here it runs at another moment, and the contents at the end are those of CPython. 8 give two names of arguments that only differ by their class, 7 start Python with `-I`, which hides the folder where `multidict` was put for the trial, 4 compare equal texts with `is`, 4 differ by the message of a `TypeError`, one counts references, one finds objects that the other failures hold, and one still finds objects alive just after its threads end, for a reason not yet known.
+`multidict`, on which `aiohttp` rests, is checked with its whole suite: 4819 tests pass, 197 are skipped, 13 fail and pass with CPython. 12 of them look at the names of keyword arguments, which are plain text here: 8 give two names that only differ by their class, 4 want the very object that the caller wrote. One counts the references of a text, which has no count here.
+
+A part of `pandas`' suite, 118 of its 417 files, gives the same counts as with CPython: 18,579 tests pass, 6220 are skipped, 34 fail as its authors expect. The first run had crashed in 75 tests, for one reason: a class of Cython with two bases was made by the constructor of the wrong one.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing (the import then fails with `undefined symbol`) or wrong.
 
@@ -185,7 +187,11 @@ What changed since the project was taken over, in short, then by subject.
 - `pip` installs the binary wheels made for CPython 3.12. Trying the most downloaded packages found faults that the first ten did not show, and they are corrected: `multidict` (so `aiohttp`) and `protobuf` crashed, `packaging`, `filelock`, `platformdirs` and `virtualenv` found an empty `__spec__`, and our replacements of third-party packages were seen where the real ones were not installed.
 - Whole test suites found what short programs did not: `greenlet` crashed when a greenlet that waits was in a cycle, or when its thread was over; a weak reference to some objects of C (`Py_TPFLAGS_MANAGED_WEAKREF`) died before the object; the result of a future was lost in coroutines of Cython; a package that has both machine code and its source (mypyc) ran the source. All are corrected, with a small program in C for each in `tests/capi`.
 - Several interpreters live in one process, from C and from Python (`_xxsubinterpreters`, and the queues of `_xxinterpchannels`). Each has its own `sys`, `builtins`, modules, codecs, warnings, limits, hooks, finalizers, pending calls and collector settings, and starts in the state in which the first one did: this was compared for every module of the library. What belongs to a thread (trace functions, `sys.set_asyncgen_hooks`, `sys.set_coroutine_origin_tracking_depth`, the running event loop, context variables, the lock that `Thread.join` waits for…) belongs to it in one interpreter. Extension modules that were not made for that are refused where CPython refuses them. A program with one interpreter pays nothing measurable. `tests/cells.py` fails when a global variable of the interpreter is classed neither as common, nor as one per interpreter, nor as one per thread in each.
-- Reads of memory that a condition was meant to prevent were found and corrected, one of which gevent met all the time. `tests/reads.py` now refuses code of this kind.
+- In Lean, a step written inside a condition (`a && (← step)`) runs even when `a` is false. Reads of memory that a condition was meant to prevent were found and corrected, one of which gevent met all the time, and later a tuple that C code fills again and again kept one reference to each item it had held. `tests/reads.py` refuses such code in the C API, and in the whole interpreter where the step can run Python code: 13 more places were corrected (sets of different sizes were compared with `__eq__`).
+- Objects end at the moment when C code releases them, in the middle of its call, as in CPython; 93 tests of `multidict` check it, and pass now.
+- Classes of C can have several bases and rest on `weakref.ref`, and are called through their own `tp_vectorcall`. As in CPython, an object is made by the `tp_new` of the class that gives it its shape, and every built-in `__new__` checks the class that it is given: `object.__new__(dict)` says to use `dict.__new__`.
+- C code that goes through a list with an iterator takes the same time for each item, whatever the length: 80,000 items took 5 s.
+- `encodings` and the few other modules that CPython loads before a program starts are found even when the program has replaced `sys.path`.
 
 ### Speed
 
@@ -226,7 +232,7 @@ Each of these runs on a work branch and comes here once all checks pass.
 ### Planned
 
 - **Embedding**: the rest of `test_embed`.
-- **C API**: the calls of classes that have a `tp_vectorcall` of their own; replacing the evaluation of frames (PEP 523), if it can be done without inventing anything.
+- **C API**: replacing the evaluation of frames (PEP 523), if it can be done without inventing anything.
 
 ### Order of the work
 
@@ -269,9 +275,9 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
 - Python code does not run on the first thread of the process: `os.unshare` and `os.setns` act on the calling thread, so `/proc/self/ns` (which is about the first one) does not show their effect; `/proc/thread-self/ns` does.
 - The number that C code reads in `ob_refcnt` counts C's references only (`sys.getrefcount` counts all of them): a check in C that relies on it can miss that a second Python name holds an object.
-- When C code consumes an item, the finalizer of an object may run at the end of the call of C and not in the middle of it.
+- Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
-- Names of keyword arguments are plain text: a call with two names that only differ by the class of one of them raises `TypeError`.
+- Names of keyword arguments are plain text: a call with two names that only differ by the class of one of them raises `TypeError`, and a name that is an instance of a subclass of `str` arrives as a `str`.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
 

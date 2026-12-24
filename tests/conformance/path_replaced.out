@@ -1,0 +1,11 @@
+iso8859-1
+utf-16
+cp1252
+hex
+rot-13
+ascii
+encodings encodings a_b ModuleSpec
+encodings True
+b'\xe9' é
+No module named 'json'
+ZeroDivisionError('division by zero')

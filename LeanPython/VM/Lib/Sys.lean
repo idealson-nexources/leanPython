@@ -421,8 +421,10 @@ def initSys (path : Array String) : M Unit := do
     startTracing
     return .none
   -- the library may be read from the disk
+  let own ← libRoot.get
   let dirs := ((← IO.getEnv "LEANPYTHON_LIB").getD "").splitOn ":"
   let stdlib := (← dirs.filterM fun (d : String) => (System.FilePath.mk d / "os.py").pathExists).head?.getD (← libRoot.get)
+  startDirs.set (if dirs != [""] then ((dirs.filter (!·.isEmpty)).map .str).toArray else #[.str own])
   if dirs != [""] then devLib.set (some (!cf.dontWrite, dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")))
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
   let d := Dict.ofStrs [

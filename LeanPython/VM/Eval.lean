@@ -3747,6 +3747,12 @@ def isFile (p : System.FilePath) : BaseIO Bool := do
 /-- Directory name standing for the embedded library in `sys.path`. -/
 initialize libRoot : Cell String ← mkCell "/leanpython/lib/python3.12"
 
+/-- Directories of the library when the program started. -/
+initialize startDirs : Cell (Array Value) ← mkCell #[]
+/-- Modules that CPython has loaded before the program runs, and that are loaded here when they are asked for, and helpers of this interpreter:
+they are looked for in the library of the start, whatever the program made of `sys.path`. -/
+def startNames : List String := ["encodings", "codecs", "zipimport", "_embedded", "_excprint", "_repl", "_unsupported"]
+
 /-- Embedded replacements of third-party packages: a real one that is installed goes first. -/
 initialize replacements : Cell (Std.HashSet String) ← mkCell {}
 
@@ -3935,7 +3941,10 @@ def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
 partial def importModule (name : String) : M Value := do
   if name.isEmpty then valueError "Empty module name"
   let boot ← warmMod.get
-  if boot matches .module _ then return ← importWarm boot name
+  let atStart := startNames.contains name
+  if boot matches .module _ then
+    if !atStart then return ← importWarm boot name
+    if let some m := (← rdDict sysModules).getStr? name then if !(m matches .none) then return ← importWarm boot name
   if let some m := (← rdDict sysModules).getStr? name then
     if m matches .none then
       let msg := s!"import of {name} halted; None in sys.modules"
@@ -3958,7 +3967,8 @@ partial def importModule (name : String) : M Value := do
     if let some f := (← nativeExec.get)[name]? then f
     return m
   let mut dirs := #[]
-  if parent.isEmpty then
+  if atStart then dirs ← startDirs.get
+  else if parent.isEmpty then
     match (← rdDict sysD).getStr? "path" with
     | some l => dirs ← toArr l
     | none => raise "RuntimeError" "sys.path must be a list of directory names"
@@ -4019,7 +4029,10 @@ partial def importModule (name : String) : M Value := do
         | none => do
           audit "open" #[.str path, .str "r", .int 524288]
           (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
-      run d (if ours.isSome then (do libCode src path (← optLevel.get)) else compiled src path)
+      let m ← run d (if ours.isSome then (do libCode src path (← optLevel.get)) else compiled src path)
+      -- what `importlib` would have set, if it runs already
+      if boot matches .module _ then if let some e := (← rdDict sysModules).getStr? "_embedded" then discard <| callMeth e "_fix" #[.str name, m]
+      pure m
     | none =>
       if spaces.isEmpty then notFoundErr name
       -- a namespace package needs the real thing
