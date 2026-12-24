@@ -28,3 +28,17 @@ DIFFERENT psycopg2-pool 1000 tracebacks of our exception, CPython 999
     cpython: 52 s; KB [28056, 28100, 28188, 28084, 28204, 28260, 28360, 28112, 28280, 28268]; 0.2 bytes a request in the second half; threads 2 to 2, files 12 to 12, objects 13334 to 13334; other tracebacks -5
     ours: 162 s; KB [110404, 119840, 107960, 118856, 118476, 119732, 125628, 129804, 118724, 121584]; 47.4 bytes a request in the second half; threads 3 to 3, files 19 to 19, objects 10434 to 10435; other tracebacks 0
 END 1
+
+== gevent with the correction of stackMoved and nested that the pilot sent (two lines on 85c881c, a clone that is not pushed), 100,000 then 300,000 requests
+ok        gevent-stream 
+    cpython: 15 s; KB [26908, 26832, 26960, 26840, 26848, 26972, 26992, 26996, 26996, 26996]; 0.6 bytes a request in the second half; threads 1 to 1, files 7 to 7, objects 18711 to 18711; other tracebacks 36
+    ours: 43 s; KB [108592, 112236, 116348, 121192, 122572, 124544, 130620, 128780, 133492, 135212]; 273.1 bytes a request in the second half; threads 2 to 2, files 14 to 14, objects 18972 to 18972; other tracebacks 0
+ok        gevent-pywsgi 
+    cpython: 23 s; KB [28648, 28664, 28704, 28676, 28676, 28676, 28676, 28680, 28680, 28680]; 0.1 bytes a request in the second half; threads 2 to 1, files 7 to 7, objects 20147 to 20133; other tracebacks 0
+    ours: 97 s; KB [116596, 119484, 124656, 123756, 126856, 131836, 131424, 138376, 141688, 142544]; 274.1 bytes a request in the second half; threads 2 to 2, files 14 to 13, objects 20480 to 20480; other tracebacks 0
+ok        gevent-stream 
+    cpython: 24 s; KB [27020, 27116, 27164, 27188, 27176, 27196, 27196, 27196, 27184, 27168]; -0.2 bytes a request in the second half; threads 1 to 1, files 7 to 8, objects 18707 to 18711; other tracebacks 6
+    ours: 129 s; KB [113924, 120148, 125900, 134944, 138940, 147164, 154056, 138108, 145892, 153124]; 50.9 bytes a request in the second half; threads 2 to 2, files 14 to 14, objects 18972 to 18972; other tracebacks 0
+ok        gevent-pywsgi 
+    cpython: 57 s; KB [28684, 28716, 28700, 28700, 28716, 28716, 28716, 28736, 28736, 28740]; 0.2 bytes a request in the second half; threads 1 to 1, files 7 to 7, objects 20133 to 20133; other tracebacks 0
+    ours: 283 s; KB [122284, 127112, 137876, 145076, 153664, 160900, 169064, 153128, 164868, 170900]; 85.3 bytes a request in the second half; threads 2 to 2, files 14 to 14, objects 20480 to 20480; other tracebacks 0
