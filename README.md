@@ -213,6 +213,7 @@ The mean over 64 programs went from 3.34 times CPython's instructions to 2.88 wi
 - CPython's test suite runs from `./test_cpython.sh`, including the tests reserved for CPython itself, and says what it skips.
 - Programs in `tests/conformance`, `tests/capi` and `tests/packages` are compared with outputs of CPython 3.12. They pass before each change comes to this branch.
 - 3000 random generators and coroutines, driven at random (`next`, `send`, `throw`, `close`, dropped at any point), show the same values, variables, tracebacks and finalizers as in CPython, when a collection follows each drop: `tests/conformance/generators_random.py 0 3000`.
+- CPython's whole suite (669 parts) was run in rehearsal of the final check, twice, the second time with the compiled code of the first: no crash, and each difference has its reason. Part of it was then run without the rights of root and with real locales, which nobody had done here: the format code `n`, `localeconv`, `strftime` and the encoding of files did not follow `setlocale` entirely, and `tests/locales.py` now compares them with CPython on 21 locales.
 
 ## What remains to be done
 
