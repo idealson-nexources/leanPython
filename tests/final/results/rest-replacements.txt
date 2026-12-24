@@ -1,0 +1,4 @@
+PASS: numpy_subset, 685 results as in the package, 8 not implemented, 0 wrong
+PASS: other_subset, 2417 results as in the package, 75 not implemented, 0 wrong
+PASS: pydantic_subset, 2696 results as in the package, 77 not implemented, 0 wrong
+PASS: yaml_subset, 3042 results as in the package, 1818 not implemented, 0 wrong
