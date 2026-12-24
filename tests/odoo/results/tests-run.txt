@@ -14,3 +14,6 @@ cpy test_base: code 1, 146 s, 1492 tests, 1 fail, 0 error, 3 skipped, 2 other er
 lp test_base: code 1, 423 s, 1492 tests, 1 fail, 0 error, 3 skipped, 2 other errors
 cpy web: code 1, 146 s, 140 tests, 2 fail, 0 error, 1 skipped, 3 other errors
 lp web: code 1, 269 s, 140 tests, 2 fail, 0 error, 1 skipped, 3 other errors
+cpy mail: code 1, 806 s, 509 tests, 1 fail, 0 error, 1 skipped, 2 other errors
+lp mail: code 1, 1404 s, 509 tests, 1 fail, 0 error, 1 skipped, 2 other errors
+cpy test_mail: code 1, 296 s, 637 tests, 2 fail, 0 error, 1 skipped, 0 other errors
