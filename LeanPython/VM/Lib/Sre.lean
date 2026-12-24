@@ -1,319 +1,9 @@
 /- `_sre`: matcher for the code produced by CPython's `re._compiler`. -/
-import LeanPython.VM.Memview
+import LeanPython.VM.Lib.SreMatch
 set_option autoImplicit false
 
 namespace LeanPython.VM
 open LeanPython.AST (CmpOp)
-
-/-- Characters of a subject: one byte each, or code points. -/
-inductive Subj where
-  | narrow (b : ByteArray)
-  | wide (a : Array Nat)
-instance : Inhabited Subj := ⟨.narrow .empty⟩
-@[inline] def Subj.size : Subj → Nat | .narrow b => b.size | .wide a => a.size
-@[inline] def Subj.get (s : Subj) (i : Nat) : Nat := match s with | .narrow b => (b.get! i).toNat | .wide a => a[i]!
-def Subj.str (s : Subj) (i j : Nat) : String := match s with
-  | .narrow b => (String.fromUTF8? (b.extract i j)).getD ""
-  | .wide a => (a.extract i j).foldl (fun s n => s.push (chrN n)) ""
-def Subj.bytes (s : Subj) (i j : Nat) : ByteArray := match s with | .narrow b => b.extract i j | .wide _ => .empty
-
-namespace Sre
-
-/-- Repetition being matched: position of its arguments, number of items matched so far, where the last one began. -/
-inductive Rep where
-  | nil
-  | mk (p : Nat) (count : Int) (last : Option Nat) (prev : Rep)
-deriving Inhabited
-
-structure Marks where
-  a : Array Int
-  last : Int := -1
-deriving Inhabited
-
-/-- What to try when the current path fails. -/
-inductive Choice where
-  | goto (pc ptr : Nat) (m : Marks) (r : Rep)
-  /-- Greedy repetition of one character: tail, start, number to give back next, minimum. -/
-  | one (tail base n min : Nat) (m : Marks) (r : Rep)
-  /-- Lazy one: item, tail, position, remaining number. -/
-  | lazy (item tail ptr left : Nat) (m : Marks) (r : Rep)
-  | branch (p ptr : Nat) (m : Marks) (r : Rep)
-  /-- Body of a repetition failed at its last count: go on with the tail. -/
-  | tail (pc ptr : Nat) (m : Marks) (r : Rep)
-  /-- Lazy repetition: try the body once more. -/
-  | body (p ptr : Nat) (count : Int) (m : Marks) (prev : Rep) (last : Option Nat) (max : Nat)
-deriving Inhabited
-
-structure Ctx where
-  code : Array Nat
-  s : Subj
-  stop : Nat
-  all : Bool := false
-  /-- An empty match here does not count. -/
-  advance : Option Nat := none
-deriving Inhabited
-
-def maxRep : Nat := 4294967295
-
-def lowerA (n : Nat) : Nat := if 65 ≤ n && n ≤ 90 then n + 32 else n
-def upperA (n : Nat) : Nat := if 97 ≤ n && n ≤ 122 then n - 32 else n
-def upperU (n : Nat) : Nat :=
-  if n < 128 then upperA n else
-  let s := Uni.mapCase Uni.tUpper.get (chrN n)
-  if s.length == 1 then ordC s.front else n
-def isLineU (n : Nat) : Bool := (10 ≤ n && n ≤ 13) || (0x1C ≤ n && n ≤ 0x1E) || n == 0x85 || n == 0x2028 || n == 0x2029
-def alnumA (n : Nat) : Bool := (48 ≤ n && n ≤ 57) || (65 ≤ n && n ≤ 90) || (97 ≤ n && n ≤ 122)
-def wordA (n : Nat) : Bool := alnumA n || n == 95
-def wordU (n : Nat) : Bool := if n < 128 then wordA n else Uni.alnum n
-
-def category (c n : Nat) : Bool :=
-  let r := match c / 2 with
-    | 0 => 48 ≤ n && n ≤ 57
-    | 1 => n == 32 || (9 ≤ n && n ≤ 13)
-    | 2 => wordA n
-    | 3 => n == 10
-    | 4 => wordA n
-    | 5 => if n < 128 then 48 ≤ n && n ≤ 57 else Uni.decimalP n
-    | 6 => if n < 128 then n == 32 || (9 ≤ n && n ≤ 13) || (28 ≤ n && n ≤ 31) else isSpace (chrN n)
-    | 7 => wordU n
-    | _ => isLineU n
-  r != (c % 2 == 1)
-
-partial def charset (code : Array Nat) (i n : Nat) (ok : Bool := true) : Bool :=
-  match code[i]! with
-  | 0 => !ok
-  | 16 => if code[i + 1]! == n then ok else charset code (i + 2) n ok
-  | 8 => if category code[i + 1]! n then ok else charset code (i + 2) n ok
-  | 9 => if n < 256 && (code[i + 1 + n / 32]! >>> (n % 32)) &&& 1 == 1 then ok else charset code (i + 9) n ok
-  | 22 => if code[i + 1]! ≤ n && n ≤ code[i + 2]! then ok else charset code (i + 3) n ok
-  | 42 =>
-    let u := upperU n
-    if (code[i + 1]! ≤ n && n ≤ code[i + 2]!) || (code[i + 1]! ≤ u && u ≤ code[i + 2]!) then ok else charset code (i + 3) n ok
-  | 21 => charset code (i + 1) n (!ok)
-  | 10 =>
-    let cnt := code[i + 1]!
-    let blocks := i + 2 + 64
-    if n < 0x10000 && (let block := (code[i + 2 + n / 256 / 4]! >>> (8 * (n / 256 % 4))) % 256
-        (code[blocks + (block * 256 + n % 256) / 32]! >>> (n % 32)) &&& 1 == 1) then ok
-    else charset code (blocks + cnt * 8) n ok
-  | _ => false
-
-/-- Does the one-character instruction at `pc` accept `n`? `none` for other instructions. -/
-@[inline] def oneChar (code : Array Nat) (pc n : Nat) : Option Bool :=
-  match code[pc]! with
-  | 16 => some (n == code[pc + 1]!)
-  | 20 => some (n != code[pc + 1]!)
-  | 13 => some (charset code (pc + 2) n)
-  | 2 => some (n != 10)
-  | 3 => some true
-  | 8 => some (category code[pc + 1]! n)
-  | 32 => some (lowerA n == code[pc + 1]!)
-  | 33 => some (lowerA n != code[pc + 1]!)
-  | 40 => some (Uni.sreLower n == code[pc + 1]!)
-  | 41 => some (Uni.sreLower n != code[pc + 1]!)
-  | 36 => some (n == code[pc + 1]! || lowerA n == code[pc + 1]! || upperA n == code[pc + 1]!)
-  | 37 => some !(n == code[pc + 1]! || lowerA n == code[pc + 1]! || upperA n == code[pc + 1]!)
-  | 31 => some (charset code (pc + 2) (lowerA n))
-  | 39 => some (charset code (pc + 2) (Uni.sreLower n))
-  | 35 => some (charset code (pc + 2) (lowerA n) || charset code (pc + 2) (upperA n))
-  | _ => none
-/-- Position after a one-character instruction. -/
-@[inline] def afterChar (code : Array Nat) (pc : Nat) : Nat :=
-  match code[pc]! with | 2 | 3 => pc + 1 | 13 | 31 | 35 | 39 => pc + 1 + code[pc + 1]! | _ => pc + 2
-
-def at_ (c : Ctx) (k ptr : Nat) : Bool :=
-  let bound (w : Nat → Bool) : Bool :=
-    if c.stop == 0 then false else (ptr > 0 && w (c.s.get (ptr - 1))) != (ptr < c.stop && w (c.s.get ptr))
-  match k with
-  | 0 | 2 => ptr == 0
-  | 1 => ptr == 0 || c.s.get (ptr - 1) == 10
-  | 3 | 8 => bound wordA
-  | 4 | 9 => c.stop != 0 && !bound wordA
-  | 5 => ptr == c.stop || (ptr + 1 == c.stop && c.s.get ptr == 10)
-  | 6 => ptr == c.stop || c.s.get ptr == 10
-  | 7 => ptr == c.stop
-  | 10 => bound wordU
-  | 11 => c.stop != 0 && !bound wordU
-  | _ => false
-
-partial def countOne (c : Ctx) (pc ptr lim : Nat) : Nat :=
-  if ptr < lim && oneChar c.code pc (c.s.get ptr) == some true then countOne c pc (ptr + 1) lim else ptr
-
-def sameText (c : Ctx) (i j ptr : Nat) (f : Nat → Nat) : Bool :=
-  ptr + (j - i) ≤ c.stop && (List.range (j - i)).all fun k => f (c.s.get (i + k)) == f (c.s.get (ptr + k))
-
-mutual
-
-/-- Match from `pc`; with `failed` go to the last choice instead. Returns the end and the groups. -/
-partial def go (c : Ctx) (failed : Bool) (pc ptr : Nat) (m : Marks) (r : Rep) (st : List Choice) : Option (Nat × Marks) :=
-  let code := c.code
-  if failed then
-    match st with
-    | [] => none
-    | .goto pc ptr m r :: st | .tail pc ptr m r :: st => go c false pc ptr m r st
-    | .one tail base n lo m r :: st =>
-      -- skip lengths after which the tail cannot start
-      let n := if code[tail]! == 16 then skipBack c code[tail + 1]! base n lo else some n
-      match n with
-      | none => go c true 0 0 m r st
-      | some n => go c false tail (base + n) m r (if n > lo then .one tail base (n - 1) lo m r :: st else st)
-    | .lazy item tail ptr left m r :: st =>
-      if left == 0 || ptr ≥ c.stop then go c true 0 0 m r st else
-      match itemOnce c item ptr m r with
-      | some p => go c false tail p m r (.lazy item tail p (if left == maxRep then left else left - 1) m r :: st)
-      | none => go c true 0 0 m r st
-    | .branch p ptr m r :: st =>
-      if code[p]! == 0 then go c true 0 0 m r st
-      else go c false (p + 1) ptr m r (.branch (p + code[p]!) ptr m r :: st)
-    | .body p ptr count m prev last max :: st =>
-      if (count ≥ max && max != maxRep) || last == some ptr then go c true 0 0 m prev st
-      else go c false (p + 3) ptr m (.mk p count (some ptr) prev) st
-  else
-  let p := pc + 1
-  match code[pc]! with
-  | 16 => if ptr < c.stop && c.s.get ptr == code[p]! then go c false (p + 1) (ptr + 1) m r st else go c true 0 0 m r st
-  | 1 =>
-    if (c.all && ptr != c.stop) || c.advance == some ptr then go c true 0 0 m r st else some (ptr, m)
-  | 17 =>
-    let i := code[p]!
-    go c false (p + 1) ptr { a := m.a.setIfInBounds i ptr, last := if i % 2 == 1 then (i / 2 + 1 : Nat) else m.last } r st
-  | 6 => go c (!at_ c code[p]! ptr) (p + 1) ptr m r st
-  | 15 | 14 => go c false (p + code[p]!) ptr m r st
-  | 7 => go c true 0 0 m r (.branch p ptr m r :: st)
-  | 23 => go c false (p + code[p]!) ptr m (.mk p (-1) none r) st
-  | 18 =>
-    match r with
-    | .nil => none
-    | .mk q count last prev =>
-      let count := count + 1
-      let (lo, hi) := (code[q + 1]!, code[q + 2]!)
-      if count < lo then go c false (q + 3) ptr m (.mk q count last prev) st
-      else if (count < hi || hi == maxRep) && last != some ptr then
-        go c false (q + 3) ptr m (.mk q count (some ptr) prev) (.tail p ptr m prev :: st)
-      else go c false p ptr m prev st
-  | 19 =>
-    match r with
-    | .nil => none
-    | .mk q count last prev =>
-      let count := count + 1
-      let (lo, hi) := (code[q + 1]!, code[q + 2]!)
-      if count < lo then go c false (q + 3) ptr m (.mk q count last prev) st
-      else go c false p ptr m prev (.body q ptr count m prev last hi :: st)
-  | 24 | 29 =>
-    let (lo, hi) := (code[p + 1]!, code[p + 2]!)
-    if ptr + lo > c.stop then go c true 0 0 m r st else
-    let e := countItem c (p + 3) ptr (if hi == maxRep then c.stop else min c.stop (ptr + hi)) m r
-    let n := e - ptr
-    if n < lo then go c true 0 0 m r st else
-    let tail := p + code[p]!
-    if code[pc]! == 29 then go c false tail e m r st
-    else go c true 0 0 m r (.one tail ptr n lo m r :: st)
-  | 26 =>
-    let (lo, hi) := (code[p + 1]!, code[p + 2]!)
-    if ptr + lo > c.stop then go c true 0 0 m r st else
-    let e := if lo == 0 then ptr else countItem c (p + 3) ptr (ptr + lo) m r
-    if e - ptr < lo then go c true 0 0 m r st else
-    let tail := p + code[p]!
-    go c false tail e m r (.lazy (p + 3) tail e (if hi == maxRep then hi else hi - lo) m r :: st)
-  | 4 =>
-    if ptr < code[p + 1]! then go c true 0 0 m r st else
-    match go { c with all := false, advance := none } false (p + 2) (ptr - code[p + 1]!) m r [] with
-    | some (_, m) => go c false (p + code[p]!) ptr m r st
-    | none => go c true 0 0 m r st
-  | 5 =>
-    if ptr ≥ code[p + 1]! && (go { c with all := false, advance := none } false (p + 2) (ptr - code[p + 1]!) m r []).isSome then go c true 0 0 m r st
-    else go c false (p + code[p]!) ptr m r st
-  | 27 =>
-    match go { c with all := false, advance := none } false (p + 1) ptr m r [] with
-    | some (e, m) => go c false (p + code[p]!) e m r st
-    | none => go c true 0 0 m r st
-  | 28 =>
-    match possessive { c with all := false, advance := none } (p + 3) code[p + 1]! code[p + 2]! 0 ptr none m r with
-    | some (e, m) => go c false (p + code[p]! + 1) e m r st
-    | none => go c true 0 0 m r st
-  | 11 | 30 | 34 | 38 =>
-    let g := code[p]!
-    let (i, j) := (m.a[2 * g]!, m.a[2 * g + 1]!)
-    let f := match code[pc]! with | 11 => id | 38 => Uni.sreLower | _ => lowerA
-    if i < 0 || j < i || !sameText c i.toNat j.toNat ptr f then go c true 0 0 m r st
-    else go c false (p + 1) (ptr + (j - i).toNat) m r st
-  | 12 =>
-    let g := code[p]!
-    let (i, j) := (m.a[2 * g]!, m.a[2 * g + 1]!)
-    go c false (if i < 0 || j < i then p + code[p + 1]! else p + 2) ptr m r st
-  | 0 => go c true 0 0 m r st
-  | _ =>
-    if ptr < c.stop && oneChar code pc (c.s.get ptr) == some true then go c false (afterChar code pc) (ptr + 1) m r st
-    else go c true 0 0 m r st
-
-/-- Largest count, at most `n`, followed by the character `ch`. -/
-partial def skipBack (c : Ctx) (ch base n lo : Nat) : Option Nat :=
-  if base + n < c.stop && c.s.get (base + n) == ch then some n else if n ≤ lo then none else skipBack c ch base (n - 1) lo
-
-partial def itemOnce (c : Ctx) (pc ptr : Nat) (m : Marks) (r : Rep) : Option Nat :=
-  if ptr ≥ c.stop then none else
-  match oneChar c.code pc (c.s.get ptr) with
-  | some true => some (ptr + 1)
-  | some false => none
-  | none => (go { c with all := false, advance := none } false pc ptr m r []).map (·.1)
-
-partial def countItem (c : Ctx) (pc ptr lim : Nat) (m : Marks) (r : Rep) : Nat :=
-  if ptr ≥ lim then ptr else
-  if (oneChar c.code pc 0).isSome then countOne c pc ptr lim else
-  match itemOnce c pc ptr m r with
-  | some p => if p == ptr then ptr else countItem c pc p lim m r
-  | none => ptr
-
-partial def possessive (c : Ctx) (item lo hi count ptr : Nat) (last : Option Nat) (m : Marks) (r : Rep) : Option (Nat × Marks) :=
-  if count < lo then
-    match go c false item ptr m (.mk 0 (-1) none r) [] with
-    | some (e, m) => possessive c item lo hi (count + 1) e none m r
-    | none => none
-  else if (count < hi || hi == maxRep) && last != some ptr then
-    match go c false item ptr m (.mk 0 (-1) none r) [] with
-    | some (e, m') => possessive c item lo hi (count + 1) e (some ptr) m' r
-    | none => some (ptr, m)
-  else some (ptr, m)
-
-end
-
-partial def skipByte (b : ByteArray) (ch : UInt8) (i stop : Nat) : Nat :=
-  if i < stop && b.get! i != ch then skipByte b ch (i + 1) stop else i
-@[specialize] partial def skipUntil (ok : Nat → Bool) (s : Subj) (i stop : Nat) : Nat :=
-  if i < stop && !ok (s.get i) then skipUntil ok s (i + 1) stop else i
-
-/-- First match at or after `i`: start, end and groups. -/
-partial def search (c : Ctx) (i groups : Nat) : Option (Nat × Nat × Marks) :=
-  let code := c.code
-  let info := code[0]! == 14
-  let minW := if info then code[3]! else 0
-  let flags := if info then code[2]! else 0
-  let pc := if info then 1 + code[1]! else 0
-  -- where a match can start, from the beginning of the pattern
-  let next (i : Nat) : Nat :=
-    if flags &&& 1 != 0 && code[5]! > 0 then
-      let ch := code[7]!
-      match c.s with
-      | .narrow b => if ch < 256 then skipByte b ch.toUInt8 i c.stop else c.stop
-      | s => skipUntil (· == ch) s i c.stop
-    else if flags &&& 4 != 0 then skipUntil (fun n => charset code 5 n) c.s i c.stop
-    else i
-  let filtered := flags &&& 5 != 0
-  -- `\A…` and `^…` without `re.MULTILINE`
-  let once := code[pc]! == 6 && (code[pc + 1]! == 0 || code[pc + 1]! == 2)
-  let rec loop (c : Ctx) (i0 : Nat) : Option (Nat × Nat × Marks) :=
-    let i := next i0
-    let c := if i != i0 && c.advance.isSome then { c with advance := none } else c
-    if i + minW > c.stop || (filtered && i ≥ c.stop) then none else
-    match go c false pc i { a := Array.replicate (2 * groups) (-1) } .nil [] with
-    | some (e, m) => some (i, e, m)
-    | none => if once then none else loop (if c.advance.isSome then { c with advance := none } else c) (i + 1)
-  loop c i
-
-def matchAt (c : Ctx) (i groups : Nat) : Option (Nat × Nat × Marks) :=
-  (go c false 0 i { a := Array.replicate (2 * groups) (-1) } .nil []).map fun (e, m) => (i, e, m)
-
-end Sre
 
 -- ============================================================
 -- Python objects
@@ -322,13 +12,13 @@ end Sre
 structure Pat where
   pattern : Value
   flags : Int
-  code : Array Nat
+  prog : Sre.Prog
   groups : Nat
   groupindex : Value
   indexgroup : Value
   /-- Pattern on bytes; `none` when it matches both. -/
   bytes : Option Bool
-instance : Nonempty Pat := ⟨⟨.none, 0, #[], 0, .none, .none, none⟩⟩
+instance : Nonempty Pat := ⟨⟨.none, 0, default, 0, .none, .none, none⟩⟩
 
 structure Mat where
   pat : Value
@@ -400,14 +90,15 @@ def startRun (pv s : Value) (pos : Int := 0) (endpos : Int := 0x7FFFFFFFFFFFFFFF
   return { p, subj, isBytes, pos := min i e, endpos := e, whole := if s matches .str _ | .bytes _ then s else .unbound }
 def Run.slice (r : Run) (i j : Nat) : Value :=
   if i == 0 && j == r.subj.size && !(r.whole matches .unbound) then r.whole else if r.isBytes then .bytes (r.subj.bytes i j) else .str (r.subj.str i j)
-def Run.ctx (r : Run) (all : Bool := false) (advance : Option Nat := none) : Sre.Ctx := { code := r.p.code, s := r.subj, stop := r.endpos, all, advance }
-def Run.mat (r : Run) (pv s : Value) (x : Nat × Nat × Sre.Marks) : BaseIO Value :=
-  mkInst matchT ({ pat := pv, string := s, subj := r.subj, isBytes := r.isBytes, pos := r.pos, endpos := r.endpos, start := x.1, stop := x.2.1, marks := x.2.2 } : Mat)
+def Run.ctx (r : Run) (all : Bool := false) (advance : Option Nat := none) : Sre.Ctx := { prog := r.p.prog, s := r.subj, stop := r.endpos.toUSize, all, advance := match advance with | some i => i.toUSize | none => Sre.NOWHERE }
+def Run.mat (r : Run) (pv s : Value) (x : Sre.Hit) : BaseIO Value :=
+  mkInst matchT ({ pat := pv, string := s, subj := r.subj, isBytes := r.isBytes, pos := r.pos, endpos := r.endpos, start := x.b, stop := x.e, marks := x.m } : Mat)
 
 def Mat.span (m : Mat) (g : Nat) : Int × Int :=
   if g == 0 then (m.start, m.stop) else
-  let (i, j) := (m.marks.a[2 * (g - 1)]!, m.marks.a[2 * (g - 1) + 1]!)
-  if i < 0 || j < 0 || j < i then (-1, -1) else (i, j)
+  match m.marks.span (g - 1) with
+  | some (i, j) => (i, j)
+  | none => (-1, -1)
 def Mat.text (m : Mat) (g : Nat) (d : Value := .none) : Value :=
   let (i, j) := m.span g
   if i < 0 then d else if i == 0 && j == m.subj.size && m.string matches .str _ | .bytes _ then m.string else if m.isBytes then .bytes (m.subj.bytes i.toNat j.toNat) else .str (m.subj.str i.toNat j.toNat)
@@ -470,8 +161,8 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
   let mut at_ := 0
   let mut adv := none
   while count == 0 || (n : Int) < count do
-    let some x := Sre.search (r.ctx (advance := adv)) at_ r.p.groups | break
-    let (b, e, _) := x
+    let some x := Sre.search (r.ctx (advance := adv)) at_.toUSize | break
+    let (b, e) := (x.b, x.e)
     if i < b then out := out.push (r.slice i b)
     let item ← if callable then call repl #[← r.mat pv s x] else match t with
       | .inl v => pure v
@@ -495,14 +186,14 @@ def initSre : BaseIO Unit := do
   regStatic t "__new__" fun _ _ => typeError "cannot create 're.Pattern' instances"
   regStatic scannerT "__new__" fun _ _ => typeError "cannot create '_sre.SRE_Scanner' instances"
   regStatic matchT "__new__" fun _ _ => typeError "cannot create 're.Match' instances"
-  let one (n : String) (f : Run → Option (Nat × Nat × Sre.Marks)) : BaseIO Unit := regS t n "string, pos=, endpos=" fun v a => do
+  let one (n : String) (f : Run → Option Sre.Hit) : BaseIO Unit := regS t n "string, pos=, endpos=" fun v a => do
     let r ← startRun v a[0]! (← match a[1]! with | .unbound => pure 0 | x => ssize x) (← match a[2]! with | .unbound => pure 0x7FFFFFFFFFFFFFFF | x => ssize x)
     match f r with
     | some x => r.mat v a[0]! x
     | none => return .none
-  one "match" fun r => Sre.matchAt r.ctx r.pos r.p.groups
-  one "fullmatch" fun r => Sre.matchAt (r.ctx (all := true)) r.pos r.p.groups
-  one "search" fun r => Sre.search r.ctx r.pos r.p.groups
+  one "match" fun r => Sre.matchAt r.ctx r.pos.toUSize
+  one "fullmatch" fun r => Sre.matchAt (r.ctx (all := true)) r.pos.toUSize
+  one "search" fun r => Sre.search r.ctx r.pos.toUSize
   let posArg (x : Value) (d : Int) : M Int := match x with | .unbound => pure d | x => ssize x
   regS t "findall" "string, pos=, endpos=" fun v a => do
     let r ← startRun v a[0]! (← posArg a[1]! 0) (← posArg a[2]! 0x7FFFFFFFFFFFFFFF)
@@ -511,10 +202,9 @@ def initSre : BaseIO Unit := do
     let mut adv := none
     repeat
       if i > r.endpos then break
-      let some (b, e, m) := Sre.search (r.ctx (advance := adv)) i r.p.groups | break
+      let some ⟨b, e, m⟩ := Sre.search (r.ctx (advance := adv)) i.toUSize | break
       let g (k : Nat) : Value :=
-        let (x, y) := (m.a[2 * k]!, m.a[2 * k + 1]!)
-        if x < 0 || y < x then r.slice 0 0 else r.slice x.toNat y.toNat
+        match m.span k with | some (x, y) => r.slice x y | none => r.slice 0 0
       out := out.push (match r.p.groups with
         | 0 => r.slice b e
         | 1 => g 0
@@ -531,10 +221,10 @@ def initSre : BaseIO Unit := do
     if s.done then return .none
     let r ← startRun s.pat s.string s.start s.endpos
     let ctx := r.ctx (advance := if s.advance then some s.pos else none)
-    match if search then Sre.search ctx s.pos r.p.groups else Sre.matchAt ctx s.pos r.p.groups with
+    match if search then Sre.search ctx s.pos.toUSize else Sre.matchAt ctx s.pos.toUSize with
     | none => c.modify ({ · with done := true }); return .none
     | some x =>
-      c.modify ({ · with pos := x.2.1, advance := x.2.1 == x.1 })
+      c.modify ({ · with pos := x.e, advance := x.e == x.b })
       r.mat s.pat s.string x
   regS t "scanner" "string, pos=, endpos=" scanner
   regS t "finditer" "string, pos=, endpos=" fun v a => do
@@ -561,11 +251,10 @@ def initSre : BaseIO Unit := do
     let mut i := 0
     let mut adv := none
     while mx == 0 || n < mx do
-      let some (b, e, m) := Sre.search (r.ctx (advance := adv)) i r.p.groups | break
+      let some ⟨b, e, m⟩ := Sre.search (r.ctx (advance := adv)) i.toUSize | break
       out := out.push (r.slice last b)
       for k in [0:r.p.groups] do
-        let (x, y) := (m.a[2 * k]!, m.a[2 * k + 1]!)
-        out := out.push (if x < 0 || y < x then .none else r.slice x.toNat y.toNat)
+        out := out.push (match m.span k with | some (x, y) => r.slice x y | none => .none)
       n := n + 1
       adv := if e == b then some e else none
       last := e
@@ -583,12 +272,12 @@ def initSre : BaseIO Unit := do
     regClass c "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   let same (a b : Value) : M Bool := do
     let x ← rdPat a; let y ← rdPat b
-    return x.flags == y.flags && x.bytes == y.bytes && x.groups == y.groups && x.code == y.code && (← eqv x.pattern y.pattern)  -- read anyway: patterns are texts
+    return x.flags == y.flags && x.bytes == y.bytes && x.groups == y.groups && x.prog.code == y.prog.code && (← eqv x.pattern y.pattern)  -- read anyway: patterns are texts
   regS t "__eq__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool (v.is a[0]! || (← same v a[0]!))
   regS t "__ne__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool !(v.is a[0]! || (← same v a[0]!))
   regS t "__hash__" "" fun v _ => do
     let p ← rdPat v
-    return .int ((← hashV p.pattern) ^^^ hash p.code ^^^ hash p.flags).toInt64.toInt
+    return .int ((← hashV p.pattern) ^^^ hash p.prog.code ^^^ hash p.flags).toInt64.toInt
   regS t "__repr__" "" fun v _ => do
     let p ← rdPat v
     let names := [("re.IGNORECASE", 2), ("re.LOCALE", 4), ("re.MULTILINE", 8), ("re.DOTALL", 16), ("re.VERBOSE", 64), ("re.DEBUG", 128), ("re.ASCII", 256)]
@@ -637,12 +326,12 @@ def initSre : BaseIO Unit := do
   regGet mt "endpos" (fun v => return .int (← md v).endpos) none true
   regGet mt "string" (fun v => return (← md v).string) none true
   regGet mt "re" (fun v => return (← md v).pat) none true
-  regGet mt "lastindex" fun v => do let m ← md v; return if m.marks.last ≥ 0 then .int m.marks.last else .none
+  regGet mt "lastindex" fun v => do let m ← md v; return if m.marks.last > 0 then .int m.marks.last else .none
   regGet mt "lastgroup" fun v => do
     let m ← md v
-    if m.marks.last < 0 then return .none
+    if m.marks.last == 0 then return .none
     match (← rdPat m.pat).indexgroup.prim with
-    | .tuple t => return t[m.marks.last.toNat]?.getD .none
+    | .tuple t => return t[m.marks.last]?.getD .none
     | _ => return .none
   regGet mt "regs" fun v => do
     let m ← md v
@@ -673,7 +362,10 @@ def initSre : BaseIO Unit := do
           | .none => pure none
           | .str _ => pure (some false)
           | _ => pure (some true)
-        mkInst patternT ({ pattern := a[0]!, flags := ← index a[1]!, code, groups := (← index a[3]!).toNat, groupindex := a[4]!, indexgroup := a[5]!, bytes := b } : Pat),
+        let groups := (← index a[3]!).toNat
+        -- a narrow subject of a pattern on texts is in ASCII
+        let some prog := Sre.build code groups (if b == some false then 128 else 256) | raise "RuntimeError" "invalid SRE code"
+        mkInst patternT ({ pattern := a[0]!, flags := ← index a[1]!, prog, groups, groupindex := a[4]!, indexgroup := a[5]!, bytes := b } : Pat),
       ← f "template" "pattern, template, /" fun a => do
         let xs ← toArr a[1]!
         if xs.size % 2 != 1 then typeError "invalid template"
