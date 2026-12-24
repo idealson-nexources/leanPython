@@ -268,9 +268,156 @@ def isIterV (v : Value) : M Bool := do
   if v matches .iter .. | .gen .. then return true
   return (← special v "__next__").isSome
 
+/-- What a pickler writes to, out of its cells while usual objects are saved. -/
+structure Out where
+  out : ByteArray
+  memo : Std.HashMap Nat (Nat × Value)
+  /-- Start of the current frame. -/
+  frame : Nat
+  /-- Is there something that `plain` does not handle: no frames, no memo, persistent objects? -/
+  other : Bool
+
+@[extern c inline "({ lean_object* o_ = #1; size_t n_ = lean_string_size(#2) - 1, m_ = lean_sarray_size(o_); if (lean_is_exclusive(o_) && lean_sarray_capacity(o_) >= m_ + n_) { __builtin_memcpy(lean_sarray_cptr(o_) + m_, lean_string_cstr(#2), n_); lean_sarray_set_size(o_, m_ + n_); } else { lean_inc(#2); lean_object* t_ = lean_string_to_utf8(#2); o_ = lean_byte_array_copy_slice(t_, lean_box(0), o_, lean_box(m_), lean_box(n_), 0); lean_dec(t_); } o_; })"]
+private opaque appendText (b : ByteArray) (s : @& String) : ByteArray
+
+namespace Out
+def take (p : Pk) : BaseIO Out := do
+  let other := !(← p.framing.get) || (← p.fast.get) != 0 || !((← p.pers.get).1 matches .unbound)
+  if other then return { out := .empty, memo := {}, frame := 0, other }
+  startFrame p
+  return { out := ← p.out.modifyGet ((·, .empty)), memo := ← p.memo.modifyGet ((·, {})), frame := (← p.frame.get).getD 0, other }
+def back (w : Out) (p : Pk) : BaseIO Unit := do
+  if w.other then return
+  p.out.set w.out
+  p.memo.set w.memo
+@[inline] def push (w : Out) (b : UInt8) : Out := { w with out := w.out.push b }
+@[inline] def push4 (w : Out) (n : UInt32) : Out :=
+  { w with out := (((w.out.push n.toUInt8).push (n >>> 8).toUInt8).push (n >>> 16).toUInt8).push (n >>> 24).toUInt8 }
+/-- Most significant byte first. -/
+def push8 (w : Out) (n : UInt64) : Out :=
+  { w with out := (((((((w.out.push (n >>> 56).toUInt8).push (n >>> 48).toUInt8).push (n >>> 40).toUInt8).push (n >>> 32).toUInt8).push
+    (n >>> 24).toUInt8).push (n >>> 16).toUInt8).push (n >>> 8).toUInt8).push n.toUInt8 }
+@[inline] def text (w : Out) (s : String) : Out := { w with out := appendText w.out s }
+/-- Remember `v`, whose identity is `k`. -/
+def keep (w : Out) (k : Nat) (v : Value) : Out := { w with out := w.out.push 0x94, memo := let i := w.memo.size; w.memo.insert k (i, v) }
+end Out
+
 mutual
 
 partial def save (j : Job) (v : Value) (persSave : Bool := false) : M Unit := do
+  let w ← Out.take j.p
+  if w.other then
+    w.back j.p
+    saveAny j v persSave
+  else (← plain j v w).back j.p
+
+/-- `save` for the usual objects, with protocol 4 or 5; the others are left to `saveAny`. -/
+partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
+  if w.other || w.out.size ≥ w.frame + 65545 then other w else
+  match v with
+  | .none => return w.push 0x4E
+  | .bool b => return w.push (if b then 0x88 else 0x89)
+  | .int n =>
+    if n < 0 || n > 0x7FFFFFFF then other w
+    else
+      let n := n.toNat.toUInt32
+      if n < 256 then return (w.push 0x4B).push n.toUInt8
+      if n < 65536 then return ((w.push 0x4D).push n.toUInt8).push (n >>> 8).toUInt8
+      return (w.push 0x4A).push4 n
+  | .float f => return (w.push 0x47).push8 (rawBits f)
+  | .str s =>
+    let k := idOf v
+    match w.memo[k]? with
+    | some (i, _) => old i w
+    | none =>
+      let n := s.utf8ByteSize
+      if n ≥ 256 || hasSurr s then other w else
+      let w := (w.push 0x8C).push n.toUInt8
+      return (w.text s).keep k v
+  | .tuple a =>
+    if a.isEmpty then return w.push 0x29
+    let k := idOf v
+    match w.memo[k]? with
+    | some (i, _) => old i w
+    | none =>
+      if (← depth.get) ≥ (← recLimit.get) then other w else
+      recurse "" do
+        let small := a.size ≤ 3
+        let mut w := if small then w else w.push 0x28
+        for x in a do w ← plain j x w
+        match w.memo[k]? with
+        | some (i, _) =>
+          w := if small then a.foldl (fun w _ => w.push 0x30) w else w.push 0x31
+          old i w
+        | none =>
+          w := w.push (if small then (0x84 + a.size).toUInt8 else 0x74)
+          if !w.other then return w.keep k v
+          w.back j.p
+          memoPut j v
+          Out.take j.p
+  | .list r =>
+    let k := idOf v
+    match w.memo[k]? with
+    | some (i, _) => old i w
+    | none =>
+      if (← depth.get) ≥ (← recLimit.get) then other w else
+      recurse "" do
+        let w := (w.push 0x5D).keep k v
+        match (← rdList r).size with
+        | 0 => return w
+        | 1 => return (← plain j (← rdList r)[0]! w).push 0x61
+        | _ => plainList j r 0 0 (w.push 0x28)
+  | .dict r =>
+    let k := idOf v
+    match w.memo[k]? with
+    | some (i, _) => old i w
+    | none =>
+      if (← depth.get) ≥ (← recLimit.get) then other w else
+      recurse "" do
+        let w := (w.push 0x7D).keep k v
+        match (← rdDict r).live with
+        | 0 => return w
+        | 1 => match nextEntry (← rdDict r) 0 with
+          | some (_, e) => return (← plain j e.v (← plain j e.k w)).push 0x73
+          | none => return w
+        | n => plainDict j r n 0 0 (w.push 0x28)
+  | _ => other w
+where
+  other (w : Out) : M Out := do
+    w.back j.p
+    saveAny j v
+    Out.take j.p
+  old (i : Nat) (w : Out) : M Out := do
+    if i < 256 then return (w.push 0x68).push i.toUInt8
+    if i < 0x100000000 then return (w.push 0x6A).push4 i.toUInt32
+    w.back j.p
+    pErr "memo id too large for LONG_BINGET"
+
+/-- The items of a list from `i` on; `k`: how many are in this group. -/
+partial def plainList (j : Job) (r : U) (i k : Nat) (w : Out) : M Out := do
+  match (← rdList r)[i]? with
+  | none => return w.push 0x65
+  | some x =>
+    let w ← plain j x w
+    if k < 999 then plainList j r (i + 1) (k + 1) w
+    else if i + 1 ≥ (← rdList r).size then return w.push 0x65
+    else plainList j r (i + 1) 0 ((w.push 0x65).push 0x28)
+
+/-- The items of a dict of `n`, from the entry `i` on. -/
+partial def plainDict (j : Job) (r : U) (n i k : Nat) (w : Out) : M Out := do
+  match nextEntry (← rdDict r) i with
+  | none => same (w.push 0x75)
+  | some (q, e) =>
+    let w ← plain j e.v (← plain j e.k w)
+    if k < 999 then plainDict j r n (q + 1) (k + 1) w
+    else plainDict j r n (q + 1) 0 ((← same (w.push 0x75)).push 0x28)
+where
+  same (w : Out) : M Out := do
+    if (← rdDict r).live == n then return w
+    w.back j.p
+    raise "RuntimeError" "dictionary changed size during iteration"
+
+partial def saveAny (j : Job) (v : Value) (persSave : Bool := false) : M Unit := do
   let p := j.p
   boundary p
   if !persSave then
@@ -960,6 +1107,147 @@ def hasPers (u : Up) : M Unit := do
   if (← u.pers.get).1 matches .unbound then
     uErr "A load persistent id instruction was encountered, but no persistent_load function was specified."
 
+/-- `n` bytes from `i`, if they are ASCII. -/
+@[extern c inline "({ const uint8_t* s_ = lean_sarray_cptr(#1) + #2; size_t n_ = #3, i_ = 0; while (i_ < n_ && s_[i_] < 0x80) i_++; lean_object* o_ = lean_box(0); if (i_ == n_) { o_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(o_, 0, lean_mk_string_unchecked((const char*)s_, n_, n_)); } o_; })"]
+private opaque asciiPrim (b : @& ByteArray) (i n : USize) : Option String
+
+/-- Where the usual instructions were left, all others being for `load`. -/
+structure Usual where
+  pos : Nat
+  stack : Array Value
+  marks : Array Nat
+  fence : Nat
+  memo : Array Value
+
+/-- Carry out usual instructions on usual objects, as many as there are in a row. Stops before an instruction that is not one, that lacks
+something, or that could run Python code. -/
+partial def usual (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Array Nat) (fence : Nat) (memo : Array Value) : M Usual := do
+  -- enough for each fixed operand
+  if b.size < pos + 10 then return ⟨pos, st, marks, fence, memo⟩
+  let at_ (i : Nat) : Nat := (b.get! (pos + i)).toNat
+  match b.get! pos with
+  | 0x4B => usual b (pos + 2) (st.push (.int (at_ 1))) marks fence memo
+  | 0x4D => usual b (pos + 3) (st.push (.int (at_ 1 + 256 * at_ 2 : Nat))) marks fence memo
+  | 0x4A =>
+    let n := at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4
+    usual b (pos + 5) (st.push (.int (if n < 0x80000000 then n else (n : Int) - 0x100000000))) marks fence memo
+  | 0x47 => usual b (pos + 9) (st.push (.float (ofRawBits (readNat b (pos + 1) 8 true).toUInt64))) marks fence memo
+  | 0x8C =>
+    let n := at_ 1
+    if b.size < pos + 2 + n then return ⟨pos, st, marks, fence, memo⟩
+    match asciiPrim b (pos + 2).toUSize n.toUSize with
+    | some s => usual b (pos + 2 + n) (st.push (.str s)) marks fence memo
+    | none => return ⟨pos, st, marks, fence, memo⟩
+  | 0x58 =>
+    let n := at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4
+    if b.size < pos + 5 + n then return ⟨pos, st, marks, fence, memo⟩
+    match asciiPrim b (pos + 5).toUSize n.toUSize with
+    | some s => usual b (pos + 5 + n) (st.push (.str s)) marks fence memo
+    | none => return ⟨pos, st, marks, fence, memo⟩
+  | 0x71 =>
+    if st.size ≤ fence || at_ 1 != memo.size then return ⟨pos, st, marks, fence, memo⟩
+    let v := st.back!
+    usual b (pos + 2) st marks fence (memo.push v)
+  | 0x72 =>
+    if st.size ≤ fence || at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4 != memo.size then return ⟨pos, st, marks, fence, memo⟩
+    let v := st.back!
+    usual b (pos + 5) st marks fence (memo.push v)
+  | 0x4E => usual b (pos + 1) (st.push .none) marks fence memo
+  | 0x88 => usual b (pos + 1) (st.push (.bool true)) marks fence memo
+  | 0x89 => usual b (pos + 1) (st.push (.bool false)) marks fence memo
+  | 0x94 =>
+    if st.size ≤ fence then return ⟨pos, st, marks, fence, memo⟩
+    let v := st.back!
+    usual b (pos + 1) st marks fence (memo.push v)
+  | 0x68 => match memo.getD (at_ 1) .unbound with
+    | .unbound => return ⟨pos, st, marks, fence, memo⟩
+    | v => usual b (pos + 2) (st.push v) marks fence memo
+  | 0x6A => match memo.getD (at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4) .unbound with
+    | .unbound => return ⟨pos, st, marks, fence, memo⟩
+    | v => usual b (pos + 5) (st.push v) marks fence memo
+  | 0x29 => usual b (pos + 1) (st.push (.tuple #[])) marks fence memo
+  | 0x85 => tup 1 st
+  | 0x86 => tup 2 st
+  | 0x87 => tup 3 st
+  | 0x5D => usual b (pos + 1) (st.push (← mkList #[])) marks fence memo
+  | 0x7D => usual b (pos + 1) (st.push (.dict (← mkU Dict.empty))) marks fence memo
+  | 0x28 => let n := st.size; usual b (pos + 1) st (marks.push n) n memo
+  | 0x74 => match marks.back? with
+    | some i =>
+      if i > st.size then return ⟨pos, st, marks, fence, memo⟩
+      let marks := marks.pop
+      let t := st.extract i st.size
+      usual b (pos + 1) ((st.shrink i).push (.tuple t)) marks (marks.back?.getD 0) memo
+    | none => return ⟨pos, st, marks, fence, memo⟩
+  | 0x61 =>
+    if st.size ≤ fence + 1 then return ⟨pos, st, marks, fence, memo⟩
+    match st[st.size - 2]! with
+    | .list r =>
+      let v := st.back!
+      (r.ref (Array Value)).modify (·.push v)
+      usual b (pos + 1) st.pop marks fence memo
+    | _ => return ⟨pos, st, marks, fence, memo⟩
+  | 0x65 => match below, st[below - 1]! with
+    | 0, _ => return ⟨pos, st, marks, fence, memo⟩
+    | i, .list r =>
+      let marks := marks.pop
+      let xs := st.extract i st.size
+      (r.ref (Array Value)).modify fun a => if a.isEmpty then xs else a ++ xs
+      usual b (pos + 1) (st.shrink i) marks (marks.back?.getD 0) memo
+    | _, _ => return ⟨pos, st, marks, fence, memo⟩
+  | 0x73 =>
+    if st.size ≤ fence + 2 then return ⟨pos, st, marks, fence, memo⟩
+    match st[st.size - 3]! with
+    | .dict r => if ← fill r (st.size - 2) st then usual b (pos + 1) (st.shrink (st.size - 2)) marks fence memo else return ⟨pos, st, marks, fence, memo⟩
+    | _ => return ⟨pos, st, marks, fence, memo⟩
+  | 0x75 => match below, st[below - 1]! with
+    | 0, _ => return ⟨pos, st, marks, fence, memo⟩
+    | i, .dict r =>
+      if ← fill r i st then
+        let marks := marks.pop
+        usual b (pos + 1) (st.shrink i) marks (marks.back?.getD 0) memo
+      else return ⟨pos, st, marks, fence, memo⟩
+    | _, _ => return ⟨pos, st, marks, fence, memo⟩
+  | 0x95 =>
+    -- the data of a frame must be there
+    let n := readNat b (pos + 1) 8
+    if b.size < pos + 9 + n then return ⟨pos, st, marks, fence, memo⟩ else usual b (pos + 9) st marks fence memo
+  | _ => return ⟨pos, st, marks, fence, memo⟩
+where
+  /-- The last mark, if it has something under it since the mark before; 0 otherwise. -/
+  below : Nat := match marks.back? with
+    | some i => if i ≤ st.size && i > (if marks.size < 2 then 0 else marks[marks.size - 2]!) then i else 0
+    | none => 0
+  tup (n : Nat) (st : Array Value) : M Usual := do
+    if st.size < fence + n then return ⟨pos, st, marks, fence, memo⟩
+    let k := st.size - n
+    let t := st.extract k st.size
+    usual b (pos + 1) ((st.shrink k).push (.tuple t)) marks fence memo
+  /-- Keys and values from `i` on, into an empty dict; false if a key is neither a text nor an integer. -/
+  fill (r : U) (i : Nat) (st : @& Array Value) : M Bool := do
+    if (st.size - i) % 2 != 0 || (← rdDict r).live != 0 then return false
+    for k in [0:(st.size - i) / 2] do if !(st[i + 2 * k]! matches .str _ | .int _) then return false
+    for k in [0:(st.size - i) / 2] do dictSetR r st[i + 2 * k]! st[i + 2 * k + 1]!
+    return true
+
+/-- `usual` from where the unpickler is, unless its memo has holes. -/
+def quick (u : Up) : M Unit := do
+  let m ← u.memo.get
+  if !m.far.isEmpty || m.used != m.arr.size then return
+  let b ← u.buf.get
+  let pos ← u.pos.get
+  if b.size < pos + 10 then return
+  let memo ← u.memo.modifyGet fun m => (m.arr, {})
+  let st ← u.stack.modifyGet fun a => (a, #[])
+  let marks ← u.marks.modifyGet fun a => (a, #[])
+  let ⟨pos, st, marks, fence, memo⟩ ← usual b pos st marks (← u.fence.get) memo
+  u.pos.set pos
+  u.stack.set st
+  u.marks.set marks
+  u.fence.set fence
+  let used := memo.size
+  u.memo.set { arr := memo, used }
+
 def load (u : Up) (self : Value) : M Value := do
   u.stack.set #[]
   u.marks.set #[]
@@ -1013,6 +1301,7 @@ def load (u : Up) (self : Value) : M Value := do
     if let .dict r := e.extCache then dictSetR r (.int c) x
     push u x
   repeat
+    quick u
     let i ← try take u 1 catch e => if ← isInstance e (← envC.get).unpickling then raise "EOFError" "Ran out of input" else throw e
     let op := (← u.buf.get).get! i
     match op with
