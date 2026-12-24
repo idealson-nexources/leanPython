@@ -25,3 +25,7 @@ subprocess.CalledProcessError: Command '('ld', '-r', '-o', '/home/user/measured/
 == 20:32:53 end (load 1.15)
 == 20:44:35 rest (load 1.25)
 == 20:52:11 end (load 1.19)
+== 20:44:35 rest (load 1.25)
+== 20:52:11 end (load 1.19)
+== 21:25:28 speed (load 1.00)
+== 21:39:10 end (load 0.61)

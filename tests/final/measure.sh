@@ -63,9 +63,9 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
       echo "$1 $x status $r $((SECONDS - a)) s: $(tail -n 1 "$OUT/big-$x-$1.txt")" | tee -a "$D/big.txt"; done; done ;;
   speed) python13; export SPEED_DIR=${SPEED_DIR:-$FINAL_WORK/speed}; git -C "$R" submodule update -q --init --depth 1 references/leanSpec
     for n in numpy greenlet; do [ -d "$SPEED_DIR/sites/$n/$n" ] || "$PYTHON13" -m pip install -q --target "$SPEED_DIR/sites/$n" $n; done
-    # as tests/speed/README.md says
-    [[ -z $N || " $N " = *" spec "* ]] && for x in "cpython $PYTHON13" "ours $BIN"; do set -- $x; [ -d "$SPEED_DIR/leanspec/$1/numba" ] || "$2" -m pip install -q --target "$SPEED_DIR/leanspec/$1" pydantic httpx aiohttp cryptography numpy numba aioquic \
-      pyyaml prometheus-client pycryptodome pytest pytest-asyncio hypothesis || echo "leanSpec's packages for $1 are not installed: the step spec is left out"; done
+    # as tests/speed/README.md says; the program itself has no pip: that of a venv
+    [[ -z $N || " $N " = *" spec "* ]] && for x in "cpython $PYTHON13" "ours $BIN"; do set -- $x; p=$SPEED_DIR/pip-$1; [ -d "$SPEED_DIR/leanspec/$1/numba" ] || { { [ -x "$p/bin/python" ] || "$2" -m venv "$p"; } && "$p/bin/python" -m pip install -q --target "$SPEED_DIR/leanspec/$1" pydantic httpx aiohttp cryptography numpy numba aioquic \
+      pyyaml prometheus-client pycryptodome pytest pytest-asyncio hypothesis; } || echo "leanSpec's packages for $1 are not installed: the step spec is left out"; done
     CPYTHON=$PYTHON13 python3 "$R/tests/speed/speed.py" "$BIN" $N 2>&1 | tee "$OUT/speed.log" | tail -n 5; mkdir -p "$D/speed"; cp "$SPEED_DIR"/out/* "$D/speed/" ;;
   results) xz -9e -c "$OUT/our.jsonl" > "$D/our.jsonl.xz"; cp "$OUT/our.about.jsonl" "$D/"; [ ! -f "$OUT/slow.jsonl" ] || cp "$OUT/slow.jsonl" "$D/"; xz -9e -c "$OUT/suite.log" > "$D/suite.log.xz"
     # the logs of what is not as with CPython, for whoever has to explain it from elsewhere
