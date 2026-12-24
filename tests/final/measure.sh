@@ -1,31 +1,33 @@
 #!/bin/bash
-# measure.sh [STEP ...]: the final measure of the commit that this clone is at. setup.sh and build.sh come first; README.md says what each step is for.
+# measure.sh [STEP ...]: the final measure of the commit that the worktree WT is at. setup.sh and tests/build.sh come first; README.md says what each step is for.
 # Steps, by default all, in this order:   limits embed suite slow pyc user locales sort table rest big speed results
 # Each may be run again by itself, and `suite` goes on where it stopped. What counts is copied to RESULTS.
-#   FINAL_WORK, FINAL_USER   as for setup.sh      BUILD    where `lake build` and tools/libpython.py ran (default: this clone)
-#   OUT      default FINAL_WORK/measure           RESULTS  default OUT/results
+#   WT       the worktree that is measured, built by its tests/build.sh and touched by nobody (default: this clone)
+#   FINAL_WORK, FINAL_USER   as for setup.sh      BUILD    where the binary is, if not in WT
+#   OUT      default FINAL_WORK/measure           RESULTS  default tests/final/results of this clone
 #   PYTHON   CPython 3.12.16 (default: that of setup.sh)           PYTHON13  a CPython 3.12 that is installed, built with PGO: for `rest` and `speed`
 #   JOBS     parts at a time (3)                  EMBED    the installation that `embed` makes, or one made before
-H=$(dirname "$(readlink -f "$0")"); R=$(realpath "$H/../.."); export FINAL_WORK=$(realpath -m "${FINAL_WORK:-$R/.lake/final}") FINAL_USER=${FINAL_USER:-/tmp/nr}
+H=$(dirname "$(readlink -f "$0")"); R=$(realpath "${WT:-$H/../..}"); export FINAL_WORK=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}") FINAL_USER=${FINAL_USER:-/tmp/nr}
 B=$(realpath "${BUILD:-$R}"); export WT=$R OUT=$(realpath -m "${OUT:-$FINAL_WORK/measure}") JOBS=${JOBS:-3}; BIN=$OUT/leanPython; P=${EMBED:-$OUT/embed}; unset EMBED
-C=${PYTHON:-$FINAL_WORK/python/python}; D=${RESULTS:-$OUT/results}; mkdir -p "$OUT" "$D"
+C=${PYTHON:-$FINAL_WORK/python/python}; D=$(realpath -m "${RESULTS:-$H/results}"); mkdir -p "$OUT" "$D"
 export LEANPYTHON_CACHE=$OUT/cache; unset LEANPYTHON_LIB LEANPYTHON_REPLACEMENTS PYTHONPATH PYTHONDONTWRITEBYTECODE
 say() { echo "== $(date -u +%H:%M:%S) $* (load $(cut -d' ' -f1 /proc/loadavg))" | tee -a "$D/steps.txt"; }
 stop() { echo "STOPPED: $*" | tee -a "$D/steps.txt" >&2; exit 1; }
-[ -z "$(git -C "$R" status --porcelain)" ] || stop "$R is not clean: a result belongs to a commit"
+[ -z "$(git -C "$R" status --porcelain -- ':!tests/*/results')" ] || stop "$R is not clean: a result belongs to a commit"
 [ -x "$C" ] || stop "no CPython at $C: setup.sh"
 # the binary of the whole measure: a copy, so that nothing can replace it on the way
-if [ ! -f "$BIN" ]; then cp -p "$B/.lake/build/bin/leanPython" "$BIN" || stop "no binary in $B: build.sh"; fi
+if [ ! -f "$BIN" ]; then cp -p "$B/.lake/build/bin/leanPython" "$BIN" || stop "no binary in $B: tests/build.sh"; fi
 cmp "$BIN" "$B/.lake/build/bin/leanPython" || stop "$B holds another binary than the one measured in $OUT"
 for d in "${LEAN_HOME:-$HOME/lean}"/lean-*/bin; do [ -d "$d" ] && export PATH=$PATH:$d; done
 K=$(sha256sum "$BIN" | cut -c1-16); mods() { ls -d "$OUT/our/mods-$K" 2> /dev/null || stop "run the step suite first"; }
 { git -C "$R" log -1 --format='%H %cd %s' --date=iso; sha256sum "$BIN" | cut -d' ' -f1; "$C" -VV; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r), $(nproc) processors, $(free -h | awk '/^Mem/{print $2}'), $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)"; } > "$D/about.txt"
 # one check of `rest`: its log is kept, one line says how it ended
-check() { local n=$1 s=$SECONDS; shift; (cd "$R" && timeout -k 9 7200 "$@") > "$D/rest-$n.txt" 2>&1 < /dev/null; echo "$n status $? $((SECONDS - s)) s: $(grep -v '^ *$' "$D/rest-$n.txt" | tail -n 1 | cut -c1-200)" | tee -a "$D/rest.txt"; }
+check() { local n=$1 s=$SECONDS; shift; (cd "$R" && timeout -k 9 "${T:-7200}" "$@") > "$D/rest-$n.txt" 2>&1 < /dev/null; echo "$n status $? $((SECONDS - s)) s: $(grep -v '^ *$' "$D/rest-$n.txt" | tail -n 1 | cut -c1-200)" | tee -a "$D/rest.txt"; }
 python13() { [ -n "$PYTHON13" ] || { command -v uv > /dev/null || python3 -m pip install -q --break-system-packages uv; uv python install -q 3.12.13; PYTHON13=$(uv python find --no-project 3.12.13); }; [ -x "$PYTHON13" ] || stop "no CPython 3.12.13"; }
 for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed results}; do say "$s"; case $s in
   limits) python3 "$H/limits.py" "$R/README.md" | tee "$D/limits.txt" ;;
-  embed) [ -e "$P" ] || "$H/embed.sh" "$B" "$P" > "$OUT/embed.log" 2>&1 || { rm -rf "$P"; stop "embed: $(tail -n 2 "$OUT/embed.log")"; }
+  embed) [ -e "$P" ] || [ "$B/.lake/build/lib/embed/libpython3.12.so.1.0" -nt "$B/.lake/build/bin/leanPython" ] || (cd "$B" && python3 tools/libpython.py) > "$OUT/libpython.log" 2>&1 || stop "libpython: $(tail -n 2 "$OUT/libpython.log")"
+    [ -e "$P" ] || "$H/embed.sh" "$B" "$P" > "$OUT/embed.log" 2>&1 || { rm -rf "$P"; stop "embed: $(tail -n 2 "$OUT/embed.log")"; }
     cmp "$BIN" "$P/bin/python3.12" || stop "$P holds another binary" ;;
   suite) [ -f "$OUT/cpy.jsonl" ] || cp "$FINAL_WORK/cpy.jsonl" "$OUT/" || stop "setup.sh reference"
     [ -f "$P/bin/Programs/_testembed" ] || stop "run the step embed first"
@@ -45,6 +47,8 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
     EXE=$BIN check replacements tests/replacements.sh
     git -C "$R" submodule update -q --init --depth 1 references/leanSpec
     check leanspec ./test_leanspec.sh; check leanspec-imports ./test_leanspec_imports.sh
+    # leanSpec's own suite: 29 failures are expected, as with CPython without lean_multisig_py
+    T=14400 LEAN_ENV=test LEANPYTHON_REPLACEMENTS=1 check leanspec-suite env -C references/leanSpec "$BIN" -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec']))"
     [ "$B" = "$R" ] && check lake-test lake test || echo "lake-test: not run, the build is elsewhere" | tee -a "$D/rest.txt" ;;
   big) m=$(mods) || exit 1; : > "$D/big.txt"  # two tests that need a machine that does nothing else
     for t in "test_hashlib HashLibTestCase.test_sha256_update_over_4gb" "test_set TestFrozenSet.test_hash_effectiveness"; do set -- $t; for x in ours cpython; do
@@ -68,7 +72,7 @@ for l in open(sys.argv[1] + "/our.jsonl"):
         for f in sorted(os.listdir(".")):
             if f.startswith(r["name"] + ".") and f.endswith(".txt") and os.path.getsize(f) < 4e6: print(f)
 P
-    ); du -sh "$D" | cut -f1; ls "$D" ;;
+    ); du -sh "$D" | cut -f1; ls "$D"; find "$D" -size +1M -printf 'above 1 MB: %f\n' ;;
   *) stop "unknown step $s" ;;
 esac; done
 say end

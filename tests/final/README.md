@@ -4,10 +4,10 @@ Everything starts from a clone of this repository, in an Ubuntu 24.04 container,
 
 ## What to run, in this order
 
-1. The commit to measure, in a clone that nobody touches until the end:
+1. The commit to measure, in a worktree of its own that nobody touches until the end, and the interpreter in it. The last line of `build.sh` is the hash of the binary: a result belongs to that binary.
 
    ```bash
-   git checkout COMMIT && git status --short
+   git worktree add ../measured COMMIT && ../measured/tests/build.sh
    ```
 
 2. What the measure needs: Ubuntu's packages, CPython 3.12.16 and its suite, its recorded results, an ordinary user's folder with 28 locales.
@@ -16,27 +16,21 @@ Everything starts from a clone of this repository, in an Ubuntu 24.04 container,
    tests/final/setup.sh
    ```
 
-3. Lean's toolchain and the interpreter, if they are not built yet. Its last lines give the hash of the binary: a result belongs to that binary.
+3. The measure. Nothing else may run meanwhile. Each step can be run again by itself (`measure.sh STEP …`); `suite` goes on where it was stopped.
 
    ```bash
-   tests/final/build.sh COMMIT
+   WT=../measured tests/final/measure.sh
    ```
 
-4. The measure. Nothing else may run meanwhile. Each step can be run again by itself (`measure.sh STEP …`); `suite` goes on where it was stopped.
+4. Read `sort.md`, then write in `tests/cpython/known.txt` a reason for each failure that has none, or report it: it is a regression, or something new. After a change of `known.txt`: `WT=../measured tests/final/measure.sh sort table user`.
 
-   ```bash
-   tests/final/measure.sh
-   ```
-
-5. Read `sort.md`, then write in `tests/cpython/known.txt` a reason for each failure that has none, or report it: it is a regression, or something new. After a change of `known.txt`: `measure.sh sort table user` (it must be committed first: the scripts refuse a clone with changes).
-
-The steps of `measure.sh`, and what each leaves in `RESULTS` (default `.lake/final/measure/results`), which is the folder to hand over:
+The steps of `measure.sh`, and what each leaves in `tests/final/results` (`RESULTS`), to be committed after each step that is done:
 
 | step | what it does | file |
 |---|---|---|
 | | the commit, the hash of the binary, the machine; when each step began | `about.txt`, `steps.txt` |
 | `limits` | each reason of kind `limit` in `known.txt` has its line in the README | `limits.txt` |
-| `embed` | `embed.sh`: installs the build, links CPython's `_testembed` with its `libpython3.12`; without it 66 of the 71 tests of `test_embed` are skipped | |
+| `embed` | `tools/libpython.py`, then `embed.sh`: installs the build, links CPython's `_testembed` with its `libpython3.12`; without it 66 of the 71 tests of `test_embed` are skipped | |
 | `suite` | `final.py run our`: 669 parts, three at a time (`JOBS`), as root, without locales; what crashes is run again class by class | |
 | `slow` | the tests that exceeded their time, alone, with both interpreters | `slow.txt`, `slow.jsonl` |
 | `pyc` | the parts that a `.pyc` beside each file changes, with `.pyc` files | `pyc.txt` |
@@ -53,7 +47,7 @@ The packages of PyPI are measured by `tests/packages/final.sh`, not here.
 
 ## Settings
 
-`FINAL_WORK` (default `.lake/final`): where everything is prepared. `FINAL_USER` (default `/tmp/nr`): the ordinary user's folder, which cannot be below `/root`. `LEAN_HOME` (default `~/lean`): the toolchain. The head of each script gives the others.
+`WT`: the worktree that is measured; the scripts, `known.txt` and the results are those of the clone where `measure.sh` stands. `FINAL_WORK` (default `.lake/final`): where everything is prepared. `FINAL_USER` (default `/tmp/nr`): the ordinary user's folder, which cannot be below `/root`. `LEAN_HOME` (default `~/lean`): the toolchain. The head of each script gives the others.
 
 `FINAL_WORK` holds `cpython/` (sources, never built), `python/` (the same, built), `ct/` (only a link `test` to the suite: the rest of `Lib` would hide the library inside the binary), `cpy.jsonl` (CPython's results) and `rehearsal/` (the pass before this one, for `sort.py`).
 

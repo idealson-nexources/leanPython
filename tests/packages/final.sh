@@ -1,17 +1,17 @@
 #!/bin/bash
-# final.sh [STEP ...]: the final measure of packages, for the commit that this clone is at. setup.sh and tests/final/build.sh come first; README.md says the rest.
+# final.sh [STEP ...]: the final measure of packages, for the commit that the worktree WT is at. setup.sh and tests/build.sh come first; README.md says the rest.
 # Steps, by default all, in this order:   pip tools many suites sources results
 #   N="lxml pillow"          only these names, for `many`, `suites` and `sources`; `many`, numpy and pandas go on where they stopped
-#   FINAL_WORK, BUILD, OUT (default FINAL_WORK/packages), RESULTS (default OUT/results), JOBS (default 3)   as for tests/final/measure.sh
-H=$(dirname "$(readlink -f "$0")"); R=$(realpath "$H/../.."); W=$(realpath -m "${FINAL_WORK:-$R/.lake/final}"); B=$(realpath "${BUILD:-$R}")
-O=$(realpath -m "${OUT:-$W/packages}"); D=${RESULTS:-$O/results}; J=${JOBS:-3}; BIN=$O/leanPython; mkdir -p "$O" "$D"
+#   WT, BUILD, FINAL_WORK, JOBS (default 3)   as for tests/final/measure.sh;  OUT (default FINAL_WORK/packages), RESULTS (default tests/packages/results)
+H=$(dirname "$(readlink -f "$0")"); R=$(realpath "${WT:-$H/../..}"); W=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}"); B=$(realpath "${BUILD:-$R}")
+O=$(realpath -m "${OUT:-$W/packages}"); D=$(realpath -m "${RESULTS:-$H/results}"); J=${JOBS:-3}; BIN=$O/leanPython; mkdir -p "$O" "$D"
 unset OUT VIRTUAL_ENV PYTHONPATH PYTHONHOME LEANPYTHON_LIB LEANPYTHON_REPLACEMENTS; ulimit -c 0
 export LEANPYTHON_CACHE=$O/cache PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_INPUT=1 TMPDIR=${TMPDIR:-/tmp}  # not under /root: PostgreSQL runs as another user
 export PATH=$PATH:$HOME/.cargo/bin
 say() { echo "== $(date -u +%H:%M:%S) $* (load $(cut -d' ' -f1 /proc/loadavg), $(df --output=avail -BM "$O" | tail -1 | xargs) free)" | tee -a "$D/steps.txt"; }
 stop() { echo "STOPPED: $*" | tee -a "$D/steps.txt" >&2; exit 1; }
-[ -z "$(git -C "$R" status --porcelain)" ] || stop "$R is not clean: a result belongs to a commit"
-if [ ! -f "$BIN" ]; then cp -p "$B/.lake/build/bin/leanPython" "$BIN" || stop "no binary in $B: tests/final/build.sh"; fi
+[ -z "$(git -C "$R" status --porcelain -- ':!tests/*/results')" ] || stop "$R is not clean: a result belongs to a commit"
+if [ ! -f "$BIN" ]; then cp -p "$B/.lake/build/bin/leanPython" "$BIN" || stop "no binary in $B: tests/build.sh"; fi
 cmp "$BIN" "$B/.lake/build/bin/leanPython" || stop "$B holds another binary than the one measured in $O"
 { git -C "$R" log -1 --format='%H %cd %s' --date=iso; sha256sum "$BIN" | cut -d' ' -f1; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r), $(nproc) processors, $(free -h | awk '/^Mem/{print $2}')"; } > "$D/about.txt"
 # suite NAME: a new environment with what suites.txt says, then the package's own tests; one line in suites.txt of the results
@@ -39,7 +39,7 @@ for s in ${*:-pip tools many suites sources results}; do say "$s"; case $s in
   sources) # with SUITE=1 the packages that matrix.txt gives a command for run their own tests too; an environment goes once its line is written
     export CARGO_BUILD_JOBS=$J MAKEFLAGS=-j$J PIP_NO_CACHE_DIR=1
     for n in ${N:-$(sed -n 's/^\([a-z][^ |]*\) *|.*/\1/p' "$H/matrix.txt")}; do EXE=$BIN OUT=$O/sources T=${T:-5400} "$H/../packages.sh" "$n" | tee -a "$D/sources.txt"; rm -rf "$O/sources/$n"; done ;;
-  results) (cd "$O" && ls -d pip/*.pip pip/*.txt pip/*.err tools/*.log sources/*.log suite-*.pip suite-*/*.txt many/*/got many/*/want many/*/pip 2> /dev/null) | tar -cJf "$D/logs.tar.xz" -C "$O" -T -; ls "$D"; du -sh "$D" | cut -f1 ;;
+  results) (cd "$O" && ls -d pip/*.pip pip/*.txt pip/*.err tools/*.log sources/*.log suite-*.pip suite-*/*.txt many/*/got many/*/want many/*/pip 2> /dev/null) | tar -cJf "$D/logs.tar.xz" -C "$O" -T -; ls "$D"; du -sh "$D" | cut -f1; find "$D" -size +1M -printf 'above 1 MB: %f\n' ;;
   *) stop "unknown step $s" ;;
 esac; done
 say end

@@ -3,7 +3,7 @@
 #   packages   Ubuntu's: the libraries that the ten packages of matrix.txt are compiled with, the servers that programs and suites start, Rust if there is none
 #   python     FINAL_WORK/cpython-env: an environment of CPython 3.12.13 (uv), where many.py installs the same packages to compare
 #   sources    FINAL_WORK/src: the sources of the packages whose suite is run, from PyPI, their SHA-256 verified
-# The interpreter itself is made by tests/final/build.sh. A step that is done is not done again. Network: Ubuntu's archive, PyPI, crates.io, github.com (uv's CPython).
+# The interpreter itself is made by tests/build.sh. A step that is done is not done again. Network: Ubuntu's archive, PyPI, crates.io, github.com (uv's CPython).
 # FINAL_WORK: default .lake/final of the repository.
 set -eo pipefail
 H=$(dirname "$(readlink -f "$0")"); W=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}"); mkdir -p "$W/src"

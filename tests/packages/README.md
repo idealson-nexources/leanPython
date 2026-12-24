@@ -4,10 +4,10 @@
 
 ## What to run, in this order
 
-1. The commit to measure, in a clone that nobody touches until the end:
+1. The commit to measure, in a worktree of its own that nobody touches until the end, and the interpreter in it. The last line of `build.sh` is the hash of the binary: a result belongs to that binary.
 
    ```bash
-   git checkout COMMIT && git status --short
+   git worktree add ../measured COMMIT && ../measured/tests/build.sh
    ```
 
 2. Ubuntu's packages, CPython 3.12.13, the sources of the packages whose suite is run:
@@ -16,21 +16,15 @@
    tests/packages/setup.sh
    ```
 
-3. Lean's toolchain and the interpreter. Its last lines give the hash of the binary: a result belongs to that binary.
+3. The measure. Each step can be run again by itself (`final.sh STEP …`), for some names with `N="lxml pillow"`.
 
    ```bash
-   tests/final/build.sh COMMIT
+   WT=../measured tests/packages/final.sh
    ```
 
-4. The measure. Each step can be run again by itself (`final.sh STEP …`), for some names with `N="lxml pillow"`.
+4. Compare with the last column of `suites.txt`. A test that fails here and not with CPython is a regression, or something new: run it with CPython first, same version, same machine. Then write the results in `own-tests.txt`, run `final.sh many` again (it only makes the table) and put its `PACKAGES.md` in place of the one here.
 
-   ```bash
-   tests/packages/final.sh
-   ```
-
-5. Compare with the last column of `suites.txt`. A test that fails here and not with CPython is a regression, or something new: run it with CPython first, same version, same machine. Then write the results in `own-tests.txt`, run `final.sh many` again (it only makes the table) and put its `PACKAGES.md` in place of the one here.
-
-The steps of `final.sh`, and what each leaves in `RESULTS` (default `.lake/final/packages/results`), which is the folder to hand over:
+The steps of `final.sh`, and what each leaves in `tests/packages/results` (`RESULTS`), to be committed after each step that is done:
 
 | step | what it does | file |
 |---|---|---|
@@ -42,7 +36,7 @@ The steps of `final.sh`, and what each leaves in `RESULTS` (default `.lake/final
 | `sources` | the ten packages of `matrix.txt` compiled from source, one program each; with `SUITE=1`, their own tests too | `sources.txt` |
 | `results` | the logs | `logs.tar.xz` |
 
-Settings: `FINAL_WORK` (default `.lake/final`), `JOBS` (default 3), `T` (seconds for one suite or one build, default 5400).
+Settings: `WT`, the worktree that is measured; `FINAL_WORK` (default `.lake/final`), `JOBS` (default 3), `T` (seconds for one suite or one build, default 5400).
 
 ## The results of CPython
 

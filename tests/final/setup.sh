@@ -5,7 +5,7 @@
 #   python     FINAL_WORK/python: a copy of these sources, built without any option (about 10 minutes); PYTHON in README.md
 #   reference  what CPython gave, from reference/: nothing of it has to be run again
 #   user       FINAL_USER (default /tmp/nr): what user/user.sh wants, for an ordinary user: that CPython, 28 locales
-# The interpreter itself is not made here: see build.sh. A step that is done is not done again: remove what it made to do so.
+# The interpreter itself is made by tests/build.sh. A step that is done is not done again: remove what it made to do so.
 # Network: Ubuntu's archive and github.com. FINAL_WORK: default .lake/final of the repository.
 set -eo pipefail
 H=$(dirname "$(readlink -f "$0")"); W=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}"); N=${FINAL_USER:-/tmp/nr}; TAG=v3.12.16
