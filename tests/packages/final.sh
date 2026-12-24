@@ -6,7 +6,7 @@
 H=$(dirname "$(readlink -f "$0")"); R=$(realpath "${WT:-$H/../..}"); W=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}"); B=$(realpath "${BUILD:-$R}")
 O=$(realpath -m "${OUT:-$W/packages}"); D=$(realpath -m "${RESULTS:-$H/results}"); J=${JOBS:-3}; BIN=$O/leanPython; mkdir -p "$O" "$D"
 unset OUT VIRTUAL_ENV PYTHONPATH PYTHONHOME LEANPYTHON_LIB LEANPYTHON_REPLACEMENTS; ulimit -c 0
-export LEANPYTHON_CACHE=$O/cache PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_INPUT=1 TMPDIR=${TMPDIR:-/tmp}  # not under /root: PostgreSQL runs as another user
+export LEANPYTHON_CACHE=$O/cache LEAN_ABORT_ON_PANIC=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_INPUT=1 TMPDIR=${TMPDIR:-/tmp}  # not under /root: PostgreSQL runs as another user
 export PATH=$PATH:$HOME/.cargo/bin
 say() { echo "== $(date -u +%H:%M:%S) $* (load $(cut -d' ' -f1 /proc/loadavg), $(df --output=avail -BM "$O" | tail -1 | xargs) free)" | tee -a "$D/steps.txt"; }
 stop() { echo "STOPPED: $*" | tee -a "$D/steps.txt" >&2; exit 1; }
