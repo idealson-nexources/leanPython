@@ -1,0 +1,6 @@
+ok     tools 10 s
+ok     replaced 6 s
+ok     upgrade 11 s
+ok     setuptools 16 s
+ok     setup_py 6 s
+ok     editable 22 s
