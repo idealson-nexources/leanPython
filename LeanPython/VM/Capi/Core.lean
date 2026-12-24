@@ -1286,7 +1286,10 @@ partial def listIn (n : USize) : M Unit := do
   poke (n + 40) size
   noteItems n from_
 
-partial def items (q n : USize) : M (Array Value) := itemsFrom q n 0 (Array.mkEmpty n.toNat)
+partial def items (q n : USize) : M (Array Value) := .of do
+  -- C code may have put one in the other without end
+  if ← stackLow then return ← (raise "RecursionError" "maximum recursion depth exceeded" : M (Array Value)).run
+  (itemsFrom q n 0 (Array.mkEmpty n.toNat)).run
 partial def itemsFrom (q n i : USize) (a : Array Value) : M (Array Value) := .of do
   if i ≥ n then return .ok a
   let x ← peek (q + i * 8)
@@ -1441,6 +1444,7 @@ partial def takeC (p : USize) : M Value := .of do
 where
   each (q n i : USize) (a : Array Value) : M (Array Value) := .of do
     if i ≥ n then return .ok a
+    if i == 0 then if ← stackLow then return ← (raise "RecursionError" "maximum recursion depth exceeded" : M (Array Value)).run
     let r ← (takeC (← peek (q + i * 8))).run
     if h : r.isErr then return r.fail h else (each q n (i + 1) (a.push (r.get h))).run
 

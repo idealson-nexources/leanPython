@@ -46,10 +46,11 @@ private opaque vaCountPrim (va : USize) : BaseIO USize
     if let some e := old then if let .obj _ _ (.exc x) := n then modExc x ({ · with cause := e, context := e, suppress := true })
     throw n
 
-/-- One more call in progress: CPython allows `C_RECURSION_LIMIT` of them. -/
+/-- One more call in progress: CPython allows `C_RECURSION_LIMIT` of them, and the stack of a thread may be short before. -/
 @[inline] def nested (act : BaseIO USize) : BaseIO USize := do
   let n ← callDepth.get
-  if n ≥ 10000 then return ← leaf 0 do raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
+  let low ← stackLow
+  if low || n ≥ 10000 then return ← leaf 0 do raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
   callDepth.set (n + 1)
   let r ← act
   callDepth.set n
