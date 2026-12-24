@@ -1,7 +1,7 @@
 #!/bin/bash
 # final.sh [STEP ...]: the final measure of packages, for the commit that the worktree WT is at. setup.sh and tests/build.sh come first; README.md says the rest.
-# Steps, by default all, in this order:   pip tools many suites sources results
-#   N="lxml pillow"          only these names, for `many`, `suites` and `sources`; `many`, numpy and pandas go on where they stopped
+# Steps, by default all, in this order:   pip tools many suites sources threads servers leaks results
+#   N="lxml pillow"          only these names, for all steps but `pip`, `tools` and `results`; `many`, numpy and pandas go on where they stopped
 #   WT, BUILD, FINAL_WORK, JOBS (default 3)   as for tests/final/measure.sh;  OUT (default FINAL_WORK/packages), RESULTS (default tests/packages/results)
 H=$(dirname "$(readlink -f "$0")"); R=$(realpath "${WT:-$H/../..}"); W=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}"); B=$(realpath "${BUILD:-$R}")
 O=$(realpath -m "${OUT:-$W/packages}"); D=$(realpath -m "${RESULTS:-$H/results}"); J=${JOBS:-3}; BIN=$O/leanPython; mkdir -p "$O" "$D"
@@ -32,7 +32,7 @@ suite() { local n=$1 v=$O/v/$1 s=$SECONDS log=$D/suite-$1.txt line req want site
     numpy|pandas) python3 "$H/suite.py" "$H/suites/$n.txt" "$O/suite-$n" "$py" "$site" --jobs "$J" ;;
   esac > "$log" 2>&1 < /dev/null; r=$?
   echo "$n status $r $((SECONDS - s)) s: $(grep -v '^ *$' "$log" | tail -n 1 | cut -c1-200)   expected:$want" | tee -a "$D/suites.txt"; [ ! -f "$O/suite-$n/all" ] || cp "$O/suite-$n/all" "$D/suite-$n.all"; rm -rf "$v" "$O/lxml"; }
-for s in ${*:-pip tools many suites sources results}; do say "$s"; case $s in
+for s in ${*:-pip tools many suites sources threads servers leaks results}; do say "$s"; case $s in
   pip) EXE=$BIN D=$O/pip "$H/pip.sh" | tee "$D/pip.txt" ;;
   tools) EXE=$BIN OUT=$O/tools "$H/../packages.sh" $(sed -n 's/^t_\([a-z_]*\)().*/\1/p' "$H/../packages.sh") | tee "$D/tools.txt" ;;
   many) (ulimit -v 60000000; python3 "$H/many.py" "$O/many" "$BIN" "$W/cpython-env/bin/python" --jobs "$J" $N) | tee -a "$O/many.log" | grep -v ' ok '; cp "$O/many/results" "$D/many.txt"
@@ -41,6 +41,9 @@ for s in ${*:-pip tools many suites sources results}; do say "$s"; case $s in
   sources) # with SUITE=1 the packages that matrix.txt gives a command for run their own tests too; an environment goes once its line is written
     export CARGO_BUILD_JOBS=$J MAKEFLAGS=-j$J PIP_NO_CACHE_DIR=1
     for n in ${N:-$(sed -n 's/^\([a-z][^ |]*\) *|.*/\1/p' "$H/matrix.txt")}; do EXE=$BIN OUT=$O/sources T=${T:-5400} "$H/../packages.sh" "$n" | tee -a "$D/sources.txt"; rm -rf "$O/sources/$n"; done ;;
+  threads) rm -rf "$O/threads"; "$H/threads.sh" "$O/threads" "$BIN" "$W/cpython-env/bin/python" $N 2>&1 | tee "$D/threads.txt"; rm -rf "$O"/threads/env-* ;;
+  servers) rm -rf "$O/servers"; "$W/cpython-env/bin/python" "$H/servers.py" "$O/servers" "$BIN" "$W/cpython-env/bin/python" $N 2>&1 | tee "$D/servers.txt"; rm -rf "$O"/servers/env-* ;;
+  leaks) rm -rf "$O/leaks"; JOBS=$J "$W/cpython-env/bin/python" "$H/leaks.py" "$O/leaks" "$BIN" "$W/cpython-env/bin/python" $N 2>&1; cp "$O/leaks/table" "$D/leaks.txt"; rm -rf "$O"/leaks/env-* ;;
   results) (cd "$O" && ls -d pip/*.pip pip/*.txt pip/*.err tools/*.log sources/*.log suite-*.pip suite-*/*.txt many/*/got many/*/want many/*/pip 2> /dev/null) | tar -cJf "$D/logs.tar.xz" -C "$O" -T -; ls "$D"; du -sh "$D" | cut -f1; find "$D" -size +1M -printf 'above 1 MB: %f\n' ;;
   *) stop "unknown step $s" ;;
 esac; done

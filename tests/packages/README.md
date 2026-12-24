@@ -41,6 +41,9 @@ Settings: `WT`, the worktree that is measured; `FINAL_WORK` (default `.lake/fina
 Two more checks, by hand: `many.py OUT INTERPRETER CPYTHON --warnings default` (or `always`) runs the 133 programs without `-W ignore` and compares stderr too; `threads.sh OUT INTERPRETER CPYTHON` has 8 threads
 use six native packages on the same objects (`threads.py NAME 0`: what each job loses of memory).
 `leaks.py OUT INTERPRETER CPYTHON` makes 200 usual operations (`leaks.txt`: 28 packages and the standard library) again and again, each in its own process, and says which keep memory: 45 minutes.
+`servers.py OUT INTERPRETER CPYTHON` keeps eight servers busy (`http.server`, `socketserver`, gevent's `StreamServer` and `pywsgi`, aiohttp, uvicorn with and without uvloop, a psycopg2 pool): 100,000 requests each,
+every answer compared with CPython's, and the memory, threads and open files of the server after each tenth.
+`threads`, `servers` and `leaks` are also steps of `final.sh`, between `sources` and `results`.
 
 ## The results of CPython
 
