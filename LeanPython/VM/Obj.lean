@@ -332,7 +332,7 @@ def typeOf : Value → Value
   | .meth .. => methT | .module _ => moduleT
   | .prop .. => propT | .staticm _ => staticT | .classm _ => classmT | .super .. => superT
   | .gen k _ => if k == 0 then genT else if k == 1 then coroT else agenT
-  | .dview k _ => if k == 0 then keysT else if k == 1 then valuesT else itemsT
+  | .dview k _ => if k % 4 == 0 then keysT else if k % 4 == 1 then valuesT else itemsT
   | .iter k _ => iterT k
   | .cls _ => typeT
   | .desc m _ => if m then memberT else getsetT

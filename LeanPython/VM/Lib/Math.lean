@@ -362,14 +362,15 @@ def initMath : BaseIO Unit := do
       return .int (prodRange (n - k + 1).toNat (n + 1).toNat),
     ← varFold "hypot" fun a => return .float (norm (← a.mapM toFloat)),
     ← fnS "math" "dist" "p, q, /" fun a => do
-      let p ← toArr a[0]!
-      let q ← toArr a[1]!
+      let items (v : Value) : M (Array Value) := do if let .tuple xs := v.prim then return xs else toArr v
+      let p ← items a[0]!
+      let q ← items a[1]!
       if p.size != q.size then valueError "both points must have the same number of dimensions"
       let mut ds := #[]
       for h : i in [0:p.size] do ds := ds.push ((← toFloat p[i]) - (← toFloat q[i]!))
       return .float (norm ds),
     ← fnS "math" "fsum" "seq, /" fun a => do
-      return .float (← fsum (← (← toArr a[0]!).mapM toFloat)),
+      return .float (← fsum (← (← drain (← getIter a[0]!)).mapM toFloat)),
     ← fnS "math" "sumprod" "p, q, /" fun a => sumprod a[0]! a[1]!,
     ← fnS "math" "prod" "iterable, /, *, start=1" fun a => do
       let mut r : Value := if a[1]! matches .unbound then .int 1 else a[1]!

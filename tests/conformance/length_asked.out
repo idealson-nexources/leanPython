@@ -1,0 +1,349 @@
+tuple Q iter len -> (3, 1, 2)
+tuple H iter hint -> (1, 2, 3)
+tuple S len -> (1, 2, 3)
+tuple L iter len -> (3, 1, 2)
+tuple T len -> (3, 1, 2)
+list Q iter len -> [3, 1, 2]
+list H iter hint -> [1, 2, 3]
+list S len -> [1, 2, 3]
+list L iter len -> [3, 1, 2]
+list T len -> [3, 1, 2]
+set Q iter -> {1, 2, 3}
+set H iter -> {1, 2, 3}
+set S -> {1, 2, 3}
+set L iter -> {1, 2, 3}
+set T -> {1, 2, 3}
+frozenset Q iter -> frozenset({1, 2, 3})
+frozenset H iter -> frozenset({1, 2, 3})
+frozenset S -> frozenset({1, 2, 3})
+frozenset L iter -> frozenset({1, 2, 3})
+frozenset T -> frozenset({1, 2, 3})
+sorted Q iter len -> [1, 2, 3]
+sorted H iter hint -> [1, 2, 3]
+sorted S len -> [1, 2, 3]
+sorted L iter len -> [1, 2, 3]
+sorted T len -> [1, 2, 3]
+bytes Q iter len -> b'\x03\x01\x02'
+bytes H iter hint -> b'\x01\x02\x03'
+bytes S len -> b'\x01\x02\x03'
+bytes L iter len -> b'\x03\x01\x02'
+bytes T len -> b'\x03\x01\x02'
+bytearray Q iter -> bytearray(b'\x03\x01\x02')
+bytearray H iter -> bytearray(b'\x01\x02\x03')
+bytearray S -> bytearray(b'\x01\x02\x03')
+bytearray L iter -> bytearray(b'\x03\x01\x02')
+bytearray T -> bytearray(b'\x03\x01\x02')
+sum Q iter -> 6
+sum H iter -> 6
+sum S -> 6
+sum L iter -> 6
+sum T -> 6
+min Q iter -> 1
+min H iter -> 1
+min S -> 1
+min L iter -> 1
+min T -> 1
+max Q iter -> 3
+max H iter -> 3
+max S -> 3
+max L iter -> 3
+max T -> 3
+any Q iter -> True
+any H iter -> True
+any S -> True
+any L iter -> True
+any T -> True
+all Q iter -> True
+all H iter -> True
+all S -> True
+all L iter -> True
+all T -> True
+reversed Q -> TypeError: 'Q' object is not reversible
+reversed H -> TypeError: 'H' object is not reversible
+reversed S len len -> [3, 2, 1]
+reversed L -> [2, 1, 3]
+reversed T len len -> [2, 1, 3]
+iter Q iter -> [3, 1, 2]
+iter H iter iter-it hint-it -> [1, 2, 3]
+iter S len -> [1, 2, 3]
+iter L iter -> [3, 1, 2]
+iter T -> [3, 1, 2]
+extend Q iter len -> [0, 3, 1, 2]
+extend H iter hint -> [0, 1, 2, 3]
+extend S len -> [0, 1, 2, 3]
+extend L iter len -> [0, 3, 1, 2]
+extend T len -> [0, 3, 1, 2]
+iadd Q iter len -> [0, 3, 1, 2]
+iadd H iter hint -> [0, 1, 2, 3]
+iadd S len -> [0, 1, 2, 3]
+iadd L iter len -> [0, 3, 1, 2]
+iadd T len -> [0, 3, 1, 2]
+part Q iter -> [3, 1, 2, 1]
+part H iter iter-it hint-it -> [1, 2, 3, 1]
+part S len -> [1, 2, 3, 1]
+part L iter -> [3, 1, 2, 1]
+part T -> [3, 1, 2, 1]
+every Q iter -> [3, 1, 1, 3, 2, 5]
+every H iter iter-it hint-it -> [1, 1, 2, 3, 3, 5]
+every S len -> [1, 1, 2, 3, 3, 5]
+every L iter -> [3, 1, 1, 3, 2, 5]
+every T -> [3, 1, 1, 3, 2, 5]
+bextend Q iter len -> bytearray(b'\x03\x01\x02')
+bextend H iter hint -> bytearray(b'\x01\x02\x03')
+bextend S len -> bytearray(b'\x01\x02\x03')
+bextend L iter len -> bytearray(b'\x03\x01\x02')
+bextend T len -> bytearray(b'\x03\x01\x02')
+bpart Q iter -> bytearray(b'\x03\x01\x02b')
+bpart H iter -> bytearray(b'\x01\x02\x03b')
+bpart S -> bytearray(b'\x01\x02\x03b')
+bpart L iter -> bytearray(b'\x03\x01\x02b')
+bpart T -> bytearray(b'\x03\x01\x02b')
+aextend Q iter -> array('b', [3, 1, 2])
+aextend H iter -> array('b', [1, 2, 3])
+aextend S -> array('b', [1, 2, 3])
+aextend L iter -> array('b', [3, 1, 2])
+aextend T -> array('b', [3, 1, 2])
+unpack Q iter -> 3
+unpack H iter -> 1
+unpack S -> 1
+unpack L iter -> 3
+unpack T -> 3
+unpack0 Q iter -> [3, 1, 2]
+unpack0 H iter iter-it hint-it -> [1, 2, 3]
+unpack0 S len -> [1, 2, 3]
+unpack0 L iter -> [3, 1, 2]
+unpack0 T -> [3, 1, 2]
+unpack1 Q iter -> [1, 2]
+unpack1 H iter iter-it hint-it -> [2, 3]
+unpack1 S len -> [2, 3]
+unpack1 L iter -> [1, 2]
+unpack1 T -> [1, 2]
+unpack2 Q iter -> [1]
+unpack2 H iter iter-it hint-it -> [2]
+unpack2 S len -> [2]
+unpack2 L iter -> [1]
+unpack2 T -> [1]
+update Q iter -> {1, 2, 3}
+update H iter -> {1, 2, 3}
+update S -> {1, 2, 3}
+update L iter -> {1, 2, 3}
+update T -> {1, 2, 3}
+star Q iter len -> [3, 1, 2]
+star H iter hint -> [1, 2, 3]
+star S len -> [1, 2, 3]
+star L iter len -> [3, 1, 2]
+star T len -> [3, 1, 2]
+stars Q iter len iter len -> [0, 3, 1, 2, 3, 1, 2]
+stars H iter hint iter hint -> [0, 1, 2, 3, 1, 2, 3]
+stars S len len -> [0, 1, 2, 3, 1, 2, 3]
+stars L iter len iter len -> [0, 3, 1, 2, 3, 1, 2]
+stars T len len -> [0, 3, 1, 2, 3, 1, 2]
+startuple Q iter len -> (3, 1, 2)
+startuple H iter hint -> (1, 2, 3)
+startuple S len -> (1, 2, 3)
+startuple L iter len -> (3, 1, 2)
+startuple T len -> (3, 1, 2)
+starset Q iter -> {1, 2, 3}
+starset H iter -> {1, 2, 3}
+starset S -> {1, 2, 3}
+starset L iter -> {1, 2, 3}
+starset T -> {1, 2, 3}
+call Q iter len -> (3, 1, 2)
+call H iter hint -> (1, 2, 3)
+call S len -> (1, 2, 3)
+call L iter len -> (3, 1, 2)
+call T len -> (3, 1, 2)
+call2 Q iter len -> (0, 3, 1, 2)
+call2 H iter hint -> (0, 1, 2, 3)
+call2 S len -> (0, 1, 2, 3)
+call2 L iter len -> (0, 3, 1, 2)
+call2 T len -> (0, 3, 1, 2)
+deque Q iter -> deque([3, 1, 2])
+deque H iter -> deque([1, 2, 3])
+deque S -> deque([1, 2, 3])
+deque L iter -> deque([3, 1, 2])
+deque T -> deque([3, 1, 2])
+dequemax Q iter -> deque([1, 2], maxlen=2)
+dequemax H iter -> deque([2, 3], maxlen=2)
+dequemax S -> deque([2, 3], maxlen=2)
+dequemax L iter -> deque([1, 2], maxlen=2)
+dequemax T -> deque([1, 2], maxlen=2)
+contains Q iter -> True
+contains H iter -> True
+contains S -> True
+contains L -> True
+contains T -> True
+dict Q iter -> TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict H iter -> TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict S -> TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict L iter -> TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict T -> TypeError: cannot convert dictionary update sequence element #0 to a sequence
+pairs Q iter -> ValueError: dictionary update sequence element #0 has length 3; 2 is required
+pairs H iter iter-it hint-it -> ValueError: dictionary update sequence element #0 has length 3; 2 is required
+pairs S len -> ValueError: dictionary update sequence element #0 has length 3; 2 is required
+pairs L -> {3: 1}
+pairs T -> {3: 1}
+fromkeys Q iter -> {3: None, 1: None, 2: None}
+fromkeys H iter -> {1: None, 2: None, 3: None}
+fromkeys S -> {1: None, 2: None, 3: None}
+fromkeys L iter -> {3: None, 1: None, 2: None}
+fromkeys T -> {3: None, 1: None, 2: None}
+join Q iter -> TypeError: sequence item 0: expected str instance, int found
+join H iter iter-it hint-it -> TypeError: sequence item 0: expected str instance, int found
+join S len -> TypeError: sequence item 0: expected str instance, int found
+join L iter -> TypeError: sequence item 0: expected str instance, int found
+join T -> TypeError: sequence item 0: expected str instance, int found
+bjoin Q iter -> TypeError: sequence item 0: expected a bytes-like object, int found
+bjoin H iter iter-it hint-it -> TypeError: sequence item 0: expected a bytes-like object, int found
+bjoin S len -> TypeError: sequence item 0: expected a bytes-like object, int found
+bjoin L iter -> TypeError: sequence item 0: expected a bytes-like object, int found
+bjoin T -> TypeError: sequence item 0: expected a bytes-like object, int found
+array Q iter -> array('b', [3, 1, 2])
+array H iter iter-it -> array('b', [1, 2, 3])
+array S -> array('b', [1, 2, 3])
+array L -> array('b', [3, 1, 2])
+array T -> array('b', [3, 1, 2])
+counter Q iter -> {3: 1, 1: 1, 2: 1}
+counter H iter -> {1: 1, 2: 1, 3: 1}
+counter S -> {1: 1, 2: 1, 3: 1}
+counter L iter -> {3: 1, 1: 1, 2: 1}
+counter T -> {3: 1, 1: 1, 2: 1}
+comprehension Q iter -> [3, 1, 2]
+comprehension H iter -> [1, 2, 3]
+comprehension S -> [1, 2, 3]
+comprehension L iter -> [3, 1, 2]
+comprehension T -> [3, 1, 2]
+zip Q iter iter -> [(3, 3), (1, 1), (2, 2)]
+zip H iter iter -> [(1, 1), (2, 2), (3, 3)]
+zip S -> [(1, 1), (2, 2), (3, 3)]
+zip L iter iter -> [(3, 3), (1, 1), (2, 2)]
+zip T -> [(3, 3), (1, 1), (2, 2)]
+map Q iter -> ['3', '1', '2']
+map H iter -> ['1', '2', '3']
+map S -> ['1', '2', '3']
+map L iter -> ['3', '1', '2']
+map T -> ['3', '1', '2']
+enumerate Q iter -> [(0, 3), (1, 1), (2, 2)]
+enumerate H iter -> [(0, 1), (1, 2), (2, 3)]
+enumerate S -> [(0, 1), (1, 2), (2, 3)]
+enumerate L iter -> [(0, 3), (1, 1), (2, 2)]
+enumerate T -> [(0, 3), (1, 1), (2, 2)]
+writelines Q iter -> TypeError: string argument expected, got 'int'
+writelines H iter -> TypeError: string argument expected, got 'int'
+writelines S -> TypeError: string argument expected, got 'int'
+writelines L iter -> TypeError: string argument expected, got 'int'
+writelines T -> TypeError: string argument expected, got 'int'
+isdisjoint Q iter -> False
+isdisjoint H iter -> False
+isdisjoint S -> False
+isdisjoint L iter -> False
+isdisjoint T -> False
+intersection Q iter -> {1}
+intersection H iter -> {1}
+intersection S -> {1}
+intersection L iter -> {1}
+intersection T -> {1}
+issubset Q iter -> True
+issubset H iter -> True
+issubset S -> True
+issubset L iter -> True
+issubset T -> True
+issuperset Q iter -> False
+issuperset H iter -> False
+issuperset S -> False
+issuperset L iter -> False
+issuperset T -> False
+difference Q iter -> set()
+difference H iter -> set()
+difference S -> set()
+difference L iter -> set()
+difference T -> set()
+union Q iter -> {1, 2, 3}
+union H iter -> {1, 2, 3}
+union S -> {1, 2, 3}
+union L iter -> {1, 2, 3}
+union T -> {1, 2, 3}
+product Q iter len iter len -> 9
+product H iter hint iter hint -> 9
+product S len len -> 9
+product L iter len iter len -> 9
+product T len len -> 9
+combinations Q iter len -> 3
+combinations H iter hint -> 3
+combinations S len -> 3
+combinations L iter len -> 3
+combinations T len -> 3
+permutations Q iter len -> 6
+permutations H iter hint -> 6
+permutations S len -> 6
+permutations L iter len -> 6
+permutations T len -> 6
+starmap Q iter len -> [3]
+starmap H iter hint -> [3]
+starmap S len -> [3]
+starmap L iter len -> [3]
+starmap T len -> [3]
+islice Q iter -> [3, 1]
+islice H iter -> [1, 2]
+islice S -> [1, 2]
+islice L iter -> [3, 1]
+islice T -> [3, 1]
+chain Q iter iter -> [3, 1, 2, 3, 1, 2]
+chain H iter iter -> [1, 2, 3, 1, 2, 3]
+chain S -> [1, 2, 3, 1, 2, 3]
+chain L iter iter -> [3, 1, 2, 3, 1, 2]
+chain T -> [3, 1, 2, 3, 1, 2]
+fsum Q iter -> 6.0
+fsum H iter -> 6.0
+fsum S -> 6.0
+fsum L iter -> 6.0
+fsum T -> 6.0
+dist Q iter len -> 2.23606797749979
+dist H iter hint -> 2.23606797749979
+dist S len -> 2.23606797749979
+dist L iter len -> 2.23606797749979
+dist T -> 2.23606797749979
+Len ValueError('v') {'ValueError: v': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len TypeError('t') {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len -1 {'ValueError: __len__() should return >= 0': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len 0 {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len 1000 {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len 1180591620717411303424 {"OverflowError: cannot fit 'int' into an index-sized integer": ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len 9223372036854775807 {'MemoryError: ': ['list', 'tuple', 'sorted', 'bextend', 'star', 'startuple', 'call', 'product'], 'OverflowError: byte string is too large': ['bytes'], 'taken': ['iadd', 'extend', 'call2']}
+Len 4611686018427387904 {'MemoryError: ': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len 'a' {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len None {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len 1.5 {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len NotImplemented {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Len True {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint ValueError('v') {'ValueError: v': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint TypeError('t') {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint -1 {'ValueError: __length_hint__() should return >= 0': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint 0 {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint 1000 {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint 1180591620717411303424 {'OverflowError: Python int too large to convert to C ssize_t': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint 9223372036854775807 {'MemoryError: ': ['list', 'tuple', 'sorted', 'bextend', 'star', 'startuple', 'call', 'product'], 'OverflowError: byte string is too large': ['bytes'], 'taken': ['iadd', 'extend', 'call2']}
+Hint 4611686018427387904 {'MemoryError: ': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint 'a' {'TypeError: __length_hint__ must be an integer, not str': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint None {'TypeError: __length_hint__ must be an integer, not NoneType': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint 1.5 {'TypeError: __length_hint__ must be an integer, not float': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint NotImplemented {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Hint True {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both ValueError('v') {'ValueError: v': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both TypeError('t') {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both -1 {'ValueError: __length_hint__() should return >= 0': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both 0 {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both 1000 {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both 1180591620717411303424 {'OverflowError: Python int too large to convert to C ssize_t': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both 9223372036854775807 {'MemoryError: ': ['list', 'tuple', 'sorted', 'bextend', 'star', 'startuple', 'call', 'product'], 'OverflowError: byte string is too large': ['bytes'], 'taken': ['iadd', 'extend', 'call2']}
+Both 4611686018427387904 {'MemoryError: ': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both 'a' {'TypeError: __length_hint__ must be an integer, not str': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both None {'TypeError: __length_hint__ must be an integer, not NoneType': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both 1.5 {'TypeError: __length_hint__ must be an integer, not float': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both NotImplemented {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+Both True {'taken': ['list', 'tuple', 'sorted', 'bytes', 'bextend', 'iadd', 'extend', 'star', 'startuple', 'call', 'call2', 'product']}
+[1, 1, 2, 3, 4, 5, 6]
+KeyError('k') [1, 1, 2, 3, 4, 5, 6, 7]
+{1: -1, 2: -2, 3: -3} keys iter iter-it hint-it 1 2 3
+{1: -1, 2: -2, 3: -3} keys iter iter-it hint-it 1 2 3
+{'1': -1, '2': -2, '3': -3} keys iter iter-it hint-it 1 2 3

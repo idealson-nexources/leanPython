@@ -343,7 +343,7 @@ def initArray : BaseIO Unit := do
       | .str s => o.grow (s.foldl (fun b ch => b ++ writeNat (ordC ch) 4) .empty)
       | _ =>
         if ← isInstance ini arrayT then for x in ← (← arr ini).items do o.grow (← arrPack c x)
-        else arrExtend o ini
+        else arrExtend o (← if ini.prim matches .list _ | .tuple _ then pure ini.prim else getIter ini)
     return r
   reg arrayT "__init__" fun _ _ => return .none
   regGet arrayT "typecode" fun v => return .str (String.singleton (← arr v).tc)

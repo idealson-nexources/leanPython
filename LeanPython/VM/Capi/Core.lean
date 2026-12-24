@@ -1147,8 +1147,9 @@ partial def read (p ty fl : USize) : M Value := do
     else if ← isSubclassRaw c floatT then pure (Value.float (← peekF (p + Off.float.ob_fval)))
     else if ← viewOf ty then
       -- mypyc makes these itself
-      let .dict r := (← fromC (← peek (p + 16))).prim | badCall
-      pure (Value.dview (if isCls c keysT then 0 else if isCls c valuesT then 1 else 2) r)
+      let d ← fromC (← peek (p + 16))
+      let .dict r := d.prim | badCall
+      pure (Value.dview ((if isCls c keysT then 0 else if isCls c valuesT then 1 else 2) + if d matches .obj .. then 4 else 0) r)
     else raise "SystemError" s!"a '{← clsName c}' object without a value"
   let v ← (← readMore.get) c p pay
   let v ← if !sameObj v pay || isCls c (typeOf pay) then pure v else pure (Value.obj c (← newAttrs) pay)

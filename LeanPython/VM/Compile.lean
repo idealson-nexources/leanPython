@@ -548,16 +548,16 @@ def quiet {α : Type} (x : CM α) : CM α := do
   modUnit ({ · with consts := cs })
   return a
 /-- Literal displays that are only looked through (membership tests, loops) become constants. -/
-def container (seq set : Bool) (e : Expr) (x : CM E) : CM E := do
+def container (e : Expr) (x : CM E) : CM E := do
   let all (es : List Expr) := !es.isEmpty && es.all (firstP.isConst ·)
   let y ← match e with
-    | .set_ es _ => if set && all es then quiet x else return ← x
-    | .list_ es _ => if seq && all es then quiet x else return ← x
+    | .set_ es _ | .list_ es _ => if all es then quiet x else return ← x
     | _ => return ← x
   match y with
+  | .set _ #[.star _ (.const v)] | .set _ #[.star _ (.line _ _ (.const v))] => constE v
   | .set _ es =>
     if !es.all isConstE then return y
-    match ← (setOf (es.map constOf)).toBaseIO with
+    match ← (constSet (es.map constOf)).toBaseIO with
     | .ok s => constE (.fset (← mkU s))
     | .error _ => return y
   | .list es => if es.all isConstE then constE (.tuple (es.map constOf)) else return y
@@ -614,7 +614,7 @@ partial def expr1 (e : Expr) : CM E := do
     checkCompare a cs p
     let x ← expr a
     let r ← cs.toArray.mapM fun (o, x) => do
-      return (o, ← container (o matches .in_ | .notIn) (o matches .in_ | .notIn) x (expr x))
+      return (o, ← if o matches .in_ | .notIn then container x (expr x) else expr x)
     let x ← cst a x
     let mut r' := #[]
     for (o, y) in r, (_, e) in cs do r' := r'.push (o, ← cst e y)
@@ -663,7 +663,12 @@ partial def expr1 (e : Expr) : CM E := do
     if xs.all isConstE then return ← constE (.tuple (xs.map constOf))
     return .tuple (← backLast e.p xs)
   | .list_ es p => return .list (← backLast p (← display es))
-  | .set_ es p => return .set (pk p) (← backLast p (← display es))
+  | .set_ es p =>
+    let xs ← display es
+    if xs.size > 2 && xs.all isConstE then
+      if let .ok s ← (constSet (xs.map constOf)).toBaseIO then
+        return .set (pk p) (← backLast p #[.star (pk p) (.const (.fset (← mkU s)))])
+    return .set (pk p) (← backLast p xs)
   | .dict ps p => do
     let allConst := ps.all fun (k, _) => k.any (firstP.isConst ·)
     let mut out := #[]
@@ -748,7 +753,7 @@ partial def closeComp : CM Unit := modUnit fun u => { u with comps := u.comps.ta
 
 partial def comp (kind : Nat) (gs : List Comprehension) (x : Expr) (v : Option Expr) (p : Sp) : CM E := do
   let g :: rest := gs | err "empty comprehension" p
-  let first ← expr g.iter
+  let first ← container g.iter (expr g.iter)
   let first ← back p first
   let several := p.l != p.el
   let expr := fun (e : Expr) => do if several then anyLine
@@ -757,7 +762,7 @@ partial def comp (kind : Nat) (gs : List Comprehension) (x : Expr) (v : Option E
   let fresh ← openComp s false
   let mut out := #[G.mk (pk g.iter.p) (← target g.target) first (← g.ifs.toArray.mapM expr)]
   for h in rest do
-    let it ← expr h.iter
+    let it ← container h.iter (expr h.iter)
     out := out.push (G.mk (pk h.iter.p) (← target h.target) it (← h.ifs.toArray.mapM expr))
   let x ← expr x
   let v ← match v with
@@ -771,7 +776,7 @@ partial def comp (kind : Nat) (gs : List Comprehension) (x : Expr) (v : Option E
 
 partial def genexp (x : Expr) (gs : List Comprehension) (p : Sp) : CM E := do
   let g :: _ := gs | err "empty comprehension" p
-  let it ← expr g.iter
+  let it ← container g.iter (expr g.iter)
   let s ← kid .func 4 p
   let st ← steOf s
   let qual ← qualOf "<genexpr>"
@@ -785,7 +790,7 @@ partial def genexp (x : Expr) (gs : List Comprehension) (p : Sp) : CM E := do
           let it ← if outer then pure (E.loc 0 ".0" 0) else return ← asyncFor g.target (← expr (← hoist g.iter)) true body (pure ()) p
           asyncFor g.target it false body (pure ()) p
         else
-          let it ← if outer then pure (E.star 0 (.loc 0 ".0" 0)) else hexpr g.iter
+          let it ← if outer then pure (E.star 0 (.loc 0 ".0" 0)) else container g.iter (hexpr g.iter)
           let (t, post) ← targetS g.target
           let b ← block do post; body
           emit (.for_ (pk g.iter.p) t it b default) b.susp
@@ -1117,7 +1122,7 @@ partial def hoist (e : Expr) : CM Expr := do
 /-- A comprehension containing suspensions becomes explicit loops filling a temporary. -/
 partial def hoistComp (kind : Nat) (init : Expr) (gs : List Comprehension) (p : Sp) (add : Expr → CM Expr) : CM Expr := do
   let g :: _ := gs | err "empty comprehension" p
-  let first ← hexpr g.iter
+  let first ← container g.iter (hexpr g.iter)
   let s ← kid .func kind p
   let u ← unit
   if (← steOf s).coro && !u.isAsync && !((← read).topAwait && u.kind == .module) then
@@ -1131,7 +1136,7 @@ partial def hoistComp (kind : Nat) (init : Expr) (gs : List Comprehension) (p : 
   let rec go (outer : Bool) : List Comprehension → CM Unit
     | [] => do emit (.expr (← expr (← add (nm t))))
     | g :: r => do
-      let it ← if outer then expr (nm f) else hexpr g.iter
+      let it ← if outer then expr (nm f) else container g.iter (hexpr g.iter)
       if g.isAsync then asyncFor g.target it true (conds g.ifs (go false r)) (pure ()) p
       else
         let (tgt, post) ← targetS g.target
@@ -1388,7 +1393,7 @@ partial def stmt (s : Stmt) : CM Unit := do
       let e ← block (stmts e)
       emit (.loop c' b e) (b.susp || e.susp)
   | .for_ t it b e p => atE it it.p; do
-    let i ← container true false it (hexpr it)
+    let i ← container it (hexpr it)
     let (t, post) ← targetS t
     let b ← block (within .loop (do post; stmts b) p)
     let e ← block (stmts e)

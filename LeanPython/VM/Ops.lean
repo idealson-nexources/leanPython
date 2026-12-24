@@ -531,8 +531,10 @@ def lengthHint (v : Value) (d : Int) : M Int := do
     let r ← try call f #[v] catch e => if ← isExc e "TypeError" then return d else throw e
     match r with
     | .notImpl => return d
-    | r => match r.prim with
-      | .int n => if n < 0 then valueError "__length_hint__() should return >= 0" else return n
+    | r => match (match r.prim with | .int n => some n | .bool b => some (if b then 1 else 0) | _ => none : Option Int) with
+      | some n =>
+        if n < -0x8000000000000000 || n > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "Python int too large to convert to C ssize_t"
+        if n < 0 then valueError "__length_hint__() should return >= 0" else return n
       | _ => typeError s!"__length_hint__ must be an integer, not {← typeName r}"
 
 def mkIter (kind : String) (it : Iter) : BaseIO Value := return .iter kind (← mkU it)
@@ -575,7 +577,8 @@ partial def iterOpt (v : Value) : M (Option Value) := do
     return some (← mkIter "dict_keyiterator" (.dict 0 r 0 d.live d.live))
   | .dview k r => do
     let d ← rdDict r
-    if d.slots.size > 0 then return some (← mkIter "odict_iterator" (.dict (6 + k) r 0 d.live (odState d)))
+    if d.slots.size > 0 then return some (← mkIter "odict_iterator" (.dict (6 + k % 4) r 0 d.live (odState d)))
+    let k := k % 4
     return some (← mkIter (if k == 0 then "dict_keyiterator" else if k == 1 then "dict_valueiterator" else "dict_itemiterator") (.dict k r 0 d.live d.live))
   | .set r | .fset r => return some (← mkIter "set_iterator" (.set r 0 (← rdSet r).used))
   | .bytes b => return some (← mkIter "bytes_iterator" (.arr (b.data.map fun x => .int x.toNat) 0))
@@ -820,14 +823,39 @@ def sizeOk (n : Nat) : M Unit := do if n > 0x1000000000 then throw (← mkExc (e
 def countOk (v : Value) (n : Int) : M Unit := do
   if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName v}' into an index-sized integer"
 
-/-- All items of an iterable. -/
-def toArr (v : Value) : M (Array Value) := do
+/-- Whatever an iterator still gives. -/
+def drain (it : Value) : M (Array Value) := do
+  let mut out := #[]
+  repeat do
+    match ← nextV it with
+    | .unbound => break
+    | x => out := out.push x
+  return out
+/-- How many items `v` says that it has, once its iterator is there. Nothing here needs the number: what counts is that programs see the question,
+that an exception goes on, and that no list holds that much, with the `held` items that it has. Objects that would not run code of the program are
+not asked. No bytes object holds more than `most`. -/
+def askLength (v : Value) (held : Nat := 0) (most : Int := 0x7FFFFFFFFFFFFFFF) : M Int := do
+  let own ← match v with
+    | .obj .. => pure true
+    | .iter _ r => match ← (r.ref Iter).get with
+      | .getitem o _ | .revSeq o _ _ => pure (o matches .obj ..)
+      | _ => pure false
+    | _ => pure false
+  if !own then return 0
+  let n ← lengthHint v 8
+  if n > most then raise "OverflowError" "byte string is too large"
+  if n + held ≤ 0x7FFFFFFFFFFFFFFF then sizeOk (n.toNat + held)
+  return n
+/-- All items of an iterable, as `PySequence_List` and `PySequence_Tuple` take them: first its iterator, then its length, then the items. They go into a
+list that has `held` items. Functions of CPython that do not ask for the length use `drain (← getIter v)`. -/
+def toArr (v : Value) (held : Nat := 0) : M (Array Value) := do
   match v with
   | .tuple a => return a
   | .list r => rdList r
   | .dict r => return (← rdDict r).keys
   | .dview k r => do
     let d ← rdDict r
+    let k := k % 4
     if k != 0 && d.slots.size > 0 then
       for e in d.entries do if !(e.k matches .unbound) then if (← (← hashHook.get) e.k) != e.h then keyError e.k
     return if k == 0 then d.keys else if k == 1 then d.values else d.items.map fun (k, v) => .tuple #[k, v]
@@ -837,12 +865,27 @@ def toArr (v : Value) : M (Array Value) := do
     return (Array.range (rangeLen a b s)).map fun (i : Nat) => .int (a + s * (i : Int))
   | _ =>
     let it ← getIter v
-    let mut out := #[]
+    discard <| askLength v held
+    drain it
+/-- `PySequence_Fast`: other objects than lists and tuples are asked for an iterator, of which a list is made. -/
+def fastArr (v : Value) : M (Array Value) := do
+  match v with
+  | .tuple _ | .list _ => toArr v
+  | _ => toArr (← getIter v)
+/-- `list.extend`: item after item, since the program may see the list grow. -/
+def listExtend (r : U) (v : Value) : M Unit := do
+  let c := r.ref (Array Value)
+  match v with
+  | .tuple _ | .list _ | .dict _ | .dview .. | .set _ | .fset _ | .range .. =>
+    let xs ← toArr v
+    c.modify (· ++ xs)
+  | _ =>
+    let it ← getIter v
+    discard <| askLength v (← c.get).size
     repeat do
       match ← nextV it with
       | .unbound => break
-      | x => out := out.push x
-    return out
+      | x => c.modify (·.push x)
 
 -- ============================================================
 -- Equality, ordering, hashing
@@ -937,12 +980,13 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
   | .slice a b c, .slice d e f => primCmp op (.tuple #[a, b, c]) (.tuple #[d, e, f])
   | .dview _ _, _ | _, .dview _ _ =>
     let k : Value → M (Option Value) := fun v => do match v with
-      | .dview 1 _ => return none
+      | .dview 1 _ | .dview 5 _ => return none
       | .dview _ _ | .set _ | .fset _ => return some (← newSet (← setOf (← toArr v)))
       | _ => return none
     match a, b with
     -- `d.items() == e.items()` compares through the dicts, values being possibly unhashable
     | .dview k x, .dview k' y =>
+      let (k, k') := (k % 4, k' % 4)
       if k != 1 && k == k' then
         let sub (x y : U) : M Bool := do
           for e in (← rdDict x).entries do
@@ -1144,7 +1188,7 @@ partial def hashV (v : Value) : M UInt64 := do
     let h := hashBytes (← m.bytes)
     (r.ref MView).modify ({ · with hash := some h })
     return h
-  | .dview 1 _ => return v.raw.toUInt64 >>> 4
+  | .dview 1 _ | .dview 5 _ => return v.raw.toUInt64 >>> 4
   | .list _ | .dict _ | .set _ | .bytearray _ | .dview .. => typeError s!"unhashable type: '{← typeName v}'"
   | .ellipsis => return 7
   | .notImpl => return 11
@@ -1210,16 +1254,184 @@ def setFind (s : PSet) (x : Value) : M (Bool × Nat) := do
     return ← s.locate (← hashV x) x eqv
   s.locate h x eqv
 def setHas (s : PSet) (x : Value) : M Bool := do return (← setFind s x).1
-def setDel (s : PSet) (x : Value) : M (Option PSet) := do
-  let (found, i) ← setFind s x
-  return if found then some (s.eraseAt i) else none
-/-- Merge entries whose hashes are known. -/
-def setMerge (s : PSet) (es : Array SEntry) : M PSet := do
-  let mut s := s.reserve es.size
-  for e in es do
-    let (found, i) ← s.locate e.h e.k eqv
-    if !found then s := s.insertAt i e.h e.k
+/-
+What follows is `setobject.c`, for what decides the order of the elements: programs print sets, and those of numbers come in the same order each
+time. New sets, which nothing else can see, are values that grow; the operations that change a set work on its cell, element by element, since a
+comparison may run code that looks at the set. `same` says that both operands are one object.
+-/
+
+@[inline] private def setAddH (s : PSet) (h : UInt64) (k : Value) : M PSet := do
+  let (found, i) ← s.locate h k eqv
+  return if found then s else s.insertAt i h k
+/-- `set_discard_entry`: was it there? The comparison may have changed the set. -/
+def setDrop (r : Cell PSet) (h : UInt64) (k : Value) : M Bool := do
+  let (found, i) ← (← r.get).locate h k eqv
+  if found then r.modify fun s => if s.tab[i]?.any (·.isLive) then s.eraseAt i else s
+  return found
+
+/-- `set_update_internal` for a set that nothing else can see. -/
+def setJoin (s : PSet) (v : Value) : M PSet := do
+  match v.prim with
+  | .set r | .fset r =>
+    let o ← rdSet r
+    let (done, s) := s.absorb o
+    if done then return s
+    let mut s := s
+    for e in o.tab do if e.isLive then s ← setAddH s e.h e.k
+    return s
+  | _ => match v with
+    | .dict r =>
+      let d ← rdDict r
+      let mut s := s.reserve d.live
+      for e in d.entries do if !(e.k matches .unbound) then s ← setAddH s e.h e.k
+      return s
+    | .tuple _ | .list _ | .range .. | .dview .. =>
+      let mut s := s
+      for x in ← toArr v do s ← setAdd s x
+      return s
+    | _ =>
+      let it ← getIter v
+      let mut s := s
+      repeat do
+        match ← nextV it with
+        | .unbound => break
+        | x => s ← setAdd s x
+      return s
+/-- `make_new_set`: what `set(v)` holds. -/
+def toSet (v : Value) : M PSet := setJoin PSet.empty v
+/-- Neither the hash of `v` nor its comparison with another such value runs code of the program (`bytes` may warn: option `-b`), or can fail. -/
+def mute (v : Value) : Bool :=
+  let one : Value → Bool | .int _ | .str _ | .none | .bool _ | .float _ => true | _ => false
+  match v with
+  | .tuple xs => xs.all one
+  | v => one v
+/-- The same for the set itself. -/
+def setUpdate (c : Cell PSet) (v : Value) (same : Bool := false) : M Unit := do
+  if same then return
+  match v.prim with
+  | .set r | .fset r =>
+    let o ← rdSet r
+    if ← c.modifyGet (·.absorb o) then return
+    for e in o.tab do if e.isLive then setPut c e.h e.k
+  | _ => match v with
+    | .dict r =>
+      let d ← rdDict r
+      c.modify (·.reserve d.live)
+      for e in d.entries do if !(e.k matches .unbound) then setPut c e.h e.k
+    | _ =>
+      if v matches .tuple _ | .list _ | .range .. then
+        if (← c.get).fill == 0 then
+          let xs ← toArr v
+          if xs.all mute then
+            -- nothing can look at the set meanwhile
+            let mut s ← c.modifyGet fun s => (s, PSet.empty)
+            for x in xs do s ← setAdd s x
+            return ← c.set s
+      forEach v fun x => do setPut c (← hashV x) x; return true
+
+def setOr (a : PSet) (o : Value) (same : Bool := false) : M PSet := if same then pure a.copy else setJoin a.copy o
+
+/-- `set_intersection`: goes through the smaller of two sets, and no further than needed through something else. -/
+def setAnd (a : PSet) (o : Value) (same : Bool := false) : M PSet := do
+  if same then return a.copy
+  let mut s := PSet.empty
+  match o.prim with
+  | .set r | .fset r =>
+    let b ← rdSet r
+    let (a, b) := if b.used > a.used then (b, a) else (a, b)
+    for e in b.tab do
+      if e.isLive then if (← a.locate e.h e.k eqv).1 then s ← setAddH s e.h e.k
+  | _ =>
+    let it ← getIter o
+    repeat do
+      match ← nextV it with
+      | .unbound => break
+      | k =>
+        let h ← hashV k
+        if (← a.locate h k eqv).1 then
+          s ← setAddH s h k
+          if s.used ≥ a.used then break
   return s
+
+/-- `set_difference_update_internal`. -/
+def setMinus (c : Cell PSet) (o : Value) (same : Bool := false) : M Unit := do
+  if same then c.modify (·.clear); return
+  match o.prim with
+  | .set r | .fset r =>
+    let b ← rdSet r
+    let n := (← c.get).used
+    let b ← if b.used / 8 > n then setAnd (← c.get) o else pure b
+    for e in b.tab do if e.isLive then discard <| setDrop c e.h e.k
+  | _ => forEach o fun k => do discard <| setDrop c (← hashV k) k; return true
+  c.modify (·.purge)
+/-- `set_difference`. -/
+def setSub (a : PSet) (o : Value) : M PSet := do
+  let after : M PSet := do
+    let c ← mkCell a.copy
+    setMinus c o
+    c.get
+  let keep (has : UInt64 → Value → M Bool) : M PSet := do
+    let mut s := PSet.empty
+    for e in a.tab do
+      if e.isLive then if !(← has e.h e.k) then s ← setAddH s e.h e.k
+    return s
+  match o.prim, o with
+  | .set r, _ | .fset r, _ =>
+    let b ← rdSet r
+    if a.used / 4 > b.used then after else keep fun h k => return (← b.locate h k eqv).1
+  | _, .dict r =>
+    let d ← rdDict r
+    if a.used / 4 > d.live then after else keep fun h k => return (← d.find h k eqv).isSome
+  | _, _ => after
+
+private def setFlip (c : Cell PSet) (h : UInt64) (k : Value) : M Unit := do if !(← setDrop c h k) then setPut c h k
+/-- `set_symmetric_difference_update`. -/
+def setXorUpdate (c : Cell PSet) (o : Value) (same : Bool := false) : M Unit := do
+  if same then c.modify (·.clear); return
+  match o.prim, o with
+  | .set r, _ | .fset r, _ => for e in (← rdSet r).tab do if e.isLive then setFlip c e.h e.k
+  | _, .dict r => for e in (← rdDict r).entries do if !(e.k matches .unbound) then setFlip c e.h e.k
+  | _, _ => for e in (← toSet o).tab do if e.isLive then setFlip c e.h e.k
+/-- `set_symmetric_difference`: starts from the other operand. -/
+def setXor (a : PSet) (o : Value) : M PSet := do
+  let c ← mkCell (← toSet o)
+  for e in a.tab do if e.isLive then setFlip c e.h e.k
+  c.get
+
+/-- `|=`, `&=`, `-=` and `^=` on the set `r`; false: not with this operand. -/
+def setInPlace (op : BinOp) (r : U) (o : Value) : M Bool := do
+  let some same := (match o.prim with | .set q | .fset q => some (q.addr == r.addr) | _ => none) | return false
+  let c := r.ref PSet
+  match op with
+  | .bitOr => setUpdate c o same
+  | .sub => setMinus c o same
+  | .bitXor => setXorUpdate c o same
+  | .bitAnd =>
+    let s ← setAnd (← c.get) o same
+    c.modify fun old => { s with guard := old.guard, finger := old.finger }
+  | _ => return false
+  return true
+
+/-- A literal set of constants: CPython's compiler makes a frozen set of the items, then another of the elements of this one. The set keeps the
+order of the items in its source, for the cache of compiled code (`constItems`). -/
+def constSet (items : Array Value) : M PSet := do
+  let s ← setOf (← setOf items).elems
+  let mut order := 0
+  for x in items.reverse do order := order * s.tab.size + (← setFind s x).2
+  return { s with finger := order * 2 + 1 }
+/-- The items of `constSet`, in the order of the source: equal ones come as the first of them. -/
+def constItems (s : PSet) : Array Value := Id.run do
+  if s.finger % 2 == 0 then return s.elems
+  let mut n := s.finger / 2
+  let mut out := #[]
+  let mut seen := Array.replicate s.tab.size false
+  while out.size < s.used do
+    let i := n % s.tab.size
+    if !seen[i]! then
+      seen := seen.set! i true
+      out := out.push s.tab[i]!.k
+    n := n / s.tab.size
+  return out
 
 def dictGet? (d : Dict) (k : Value) : M (Option Value) := do
   match k with
@@ -1323,7 +1535,7 @@ partial def reprV (v : Value) : M String := do
     let es ← (← rdSet r).elems.mapM reprV
     return if es.isEmpty then "frozenset()" else "frozenset({" ++ ", ".intercalate es.toList ++ "})"
   | .dview k r => do
-    let n := if k == 0 then "dict_keys" else if k == 1 then "dict_values" else "dict_items"
+    let n := if k % 4 == 0 then "dict_keys" else if k % 4 == 1 then "dict_values" else "dict_items"
     -- shares the guard of its dict through the inner list
     let u ← (withReprGuard (.dict r) "..." <| recurse " while getting the repr of an object" do
       let es ← (← toArr v).mapM reprV
@@ -1631,7 +1843,7 @@ def setitem (o i v : Value) : M Unit := do
   match o with
   | .list r => match i with
     | .slice x y z =>
-      let xs ← toArr v
+      let xs ← fastArr v
       let (s, st, n) ← sliceSpan x y z (← rdList r).size
       let old := removed (← rdList r) (s, st, n)
       if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) xs
@@ -1651,7 +1863,7 @@ def setitem (o i v : Value) : M Unit := do
       if number then typeError "can assign only bytes, buffers, or iterables of ints in range(0, 256)"
       let xs ← match ← bytesAny? v with
         | some b => pure b
-        | none => pure ⟨← (← toArr v).mapM byteOf⟩
+        | none => pure ⟨← (← drain (← getIter v)).mapM byteOf⟩
       let sp ← sliceSpan x y z (← (r.ref ByteArray).get).size
       if sp.2.1 == 1 then
         if xs.size != sp.2.2 then noExports r
@@ -1720,8 +1932,8 @@ partial def contains (o x : Value) : M Bool := do
   | .list _ | .tuple _ => do
     for y in ← toArr o do if ← eqv y x then return true
     return false
-  | .dict r | .dview 0 r => return (← dictGet? (← rdDict r) x).isSome
-  | .dview 2 r => match x.prim with
+  | .dict r | .dview 0 r | .dview 4 r => return (← dictGet? (← rdDict r) x).isSome
+  | .dview 2 r | .dview 6 r => match x.prim with
     | .tuple #[k, v] => match ← dictGet? (← rdDict r) k with
       | some w => eqv w v
       | none => return false

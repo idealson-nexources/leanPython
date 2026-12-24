@@ -78,7 +78,7 @@ where
     | .bytes b => w.byte 7; putNat w b.size; w.out.modify (· ++ b)
     | .ellipsis => w.byte 8
     | .tuple xs => w.byte 9; putArray putVal w xs
-    | .fset u => w.byte 10; putArray putVal w ((← (u.ref PSet).get).tab.filterMap fun e => if e.k matches .unbound | .dummy then none else some e.k)
+    | .fset u => w.byte 10; putArray putVal w (constItems (← (u.ref PSet).get))
     | .cls u =>
       -- an exception that a construct handles by itself
       let n := (← (u.ref ClassData).get).name
@@ -414,9 +414,7 @@ def constant (r : R) : M Value := do
   | 11 => return excT (← getStr r)
   | 12 => return .unbound
   | _ =>
-    let mut s := PSet.empty
-    for v in ← getArray getVal r do s ← setAdd s v
-    return .fset (← mkU s)
+    return .fset (← mkU (← constSet (← getArray getVal r)))
 
 def codeAt (r : R) (file : String) (origin : Option Origin) : BaseIO Code := do
   let name ← getStr r

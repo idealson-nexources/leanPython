@@ -269,7 +269,7 @@ inductive Value where
   | owned (g : Guard) (p : Value)
   /-- Read-only view of a mapping. -/
   | mproxy (v : Value)
-  /-- Dict view: 0 keys, 1 values, 2 items. -/
+  /-- Dict view: 0 keys, 1 values, 2 items; 4 more if the dict is an instance of a subclass (its sets are not made in the same way). -/
   | dview (kind : Nat) (r : U)
   | super (cls self : Value)
   deriving Nonempty
@@ -729,13 +729,14 @@ structure SEntry where
   h : UInt64
   k : Value
 instance : Inhabited SEntry := ⟨⟨0, .unbound⟩⟩
+@[inline] def SEntry.isLive (e : SEntry) : Bool := match e.k with | .unbound | .dummy => false | _ => true
 
 structure PSet where
   tab : Array SEntry
   fill : Nat
   used : Nat
   guard : Option Guard := none
-  /-- Where `pop` resumes. -/
+  /-- Where `pop` resumes; in a constant, the order of its items in the source (`constSet`). -/
   finger : Nat := 0
 
 namespace PSet
@@ -757,46 +758,59 @@ where
       let p := perturb >>> 5
       go ((i * 5 + 1 + p) &&& mask) p
 
-private def resize (s : PSet) (minused : Nat) : PSet := Id.run do
-  let mut cap := 8
-  while cap ≤ minused do cap := cap * 2
+/-- The elements of a table, in its order, in a new one with `cap` places. -/
+private def spread (old : Array SEntry) (cap : Nat) : Array SEntry := Id.run do
   let mut tab := Array.replicate cap default
-  for e in s.tab do
+  for e in old do
     match e.k with
     | .unbound | .dummy => pure ()
     | _ => tab := tab.set! (probeClean tab e.h) e
-  return ⟨tab, s.used, s.used, s.guard, s.finger⟩
+  return tab
+private partial def above (n cap : Nat) : Nat := if cap ≤ n then above n (cap * 2) else cap
+/-- `set_table_resize`: the smallest table with more than `minused` places. One of 8 places stays if that is the size, without marks of deleted elements. -/
+private def resize (s : PSet) (minused : Nat) : PSet :=
+  let cap := above minused 8
+  if cap == 8 && s.tab.size == 8 && s.fill == s.used then s
+  else ⟨spread s.tab cap, s.used, s.used, s.guard, s.finger⟩
+/-- The same when a table is too full, or has too many of these marks. -/
+private def rebuild (s : PSet) : PSet := resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
 
-/-- Table position of `k`, or the free slot where it belongs. -/
-partial def locate (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Bool × Nat) :=
-  go (h &&& mask) h
+/-- `locate` as one number: twice the position, plus 1 when `k` is there. -/
+private partial def place (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M Nat :=
+  go (h &&& mask) h 0
 where
   mask : UInt64 := UInt64.ofNat (s.tab.size - 1)
-  run (i lim : Nat) : M (Option (Bool × Nat)) := do
+  next (j p : UInt64) : UInt64 := (j * 5 + 1 + p) &&& mask
+  /-- Look at place `i` of a run that ends at `lim`; `j` is where it started, `p` what remains of the hash, `free` the last mark of a deleted
+  element on the way, plus 1. -/
+  run (i lim : Nat) (j p : UInt64) (free : Nat) : M Nat := do
     let e := s.tab[i]!
     match e.k with
-    | .unbound => return some (false, i)
-    | .dummy => pure ()
+    | .unbound => return 2 * (if free == 0 then i else free - 1)
+    | .dummy => if i < lim then run (i + 1) lim j p (i + 1) else go (next j (p >>> 5)) (p >>> 5) (i + 1)
     | ek =>
       if e.h == h then
         let same ← match keyEqFast ek k with
           | some b => pure b
           | Option.none => eq ek k
-        if same then return some (true, i)
-    if i < lim then run (i + 1) lim else return Option.none
-  go (i perturb : UInt64) : M (Bool × Nat) := do
+        if same then return 2 * i + 1
+      if i < lim then run (i + 1) lim j p free else go (next j (p >>> 5)) (p >>> 5) free
+  go (i p : UInt64) (free : Nat) : M Nat :=
     let j := i.toNat
-    match ← run j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) with
-    | some r => return r
-    | Option.none =>
-      let p := perturb >>> 5
-      go ((i * 5 + 1 + p) &&& mask) p
+    run j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) i p free
+/-- Table position of `k`, or where `set_add_entry` puts it: the last mark of a deleted element that is met before a free place, or this place. -/
+@[inline] def locate (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Bool × Nat) := do
+  let n ← s.place h k eq
+  return (n % 2 == 1, n / 2)
 
+/-- Put a new element where `locate` says. In the place of a deleted one it takes no more room. -/
 def insertAt (s : PSet) (i : Nat) (h : UInt64) (k : Value) : PSet :=
   let ⟨tab, fill, used, g, fg⟩ := s
-  let s : PSet := ⟨tab.set! i ⟨h, k⟩, fill + 1, used + 1, g, fg⟩
-  if s.fill * 5 < (s.tab.size - 1) * 3 then s
-  else resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
+  let again := used < fill && tab[i]!.k matches .dummy
+  let tab := tab.set! i ⟨h, k⟩
+  if again then ⟨tab, fill, used + 1, g, fg⟩
+  else if (fill + 1) * 5 < (tab.size - 1) * 3 then ⟨tab, fill + 1, used + 1, g, fg⟩
+  else rebuild ⟨tab, fill + 1, used + 1, g, fg⟩
 
 def eraseAt (s : PSet) (i : Nat) : PSet :=
   let ⟨tab, fill, used, g, fg⟩ := s
@@ -804,12 +818,27 @@ def eraseAt (s : PSet) (i : Nat) : PSet :=
 
 def elems (s : PSet) : Array Value :=
   s.tab.filterMap fun e => match e.k with | .unbound | .dummy => Option.none | k => some k
-def live (s : PSet) : Array SEntry :=
-  s.tab.filter fun e => match e.k with | .unbound | .dummy => false | _ => true
+def live (s : PSet) : Array SEntry := s.tab.filter SEntry.isLive
 
-/-- Make room before merging `n` elements, as `set_merge` does. -/
+/-- Make room before `n` elements are added, as `set_update_internal` does. -/
 def reserve (s : PSet) (n : Nat) : PSet :=
   if (s.fill + n) * 5 ≥ (s.tab.size - 1) * 3 then resize s ((s.used + n) * 2) else s
+/-- `set_merge` as far as nothing is compared: room for the elements of `o`; if there was nothing before, also these elements, in a table like that
+of `o` or in the order of it. The rest is to be done when the answer is false. -/
+def absorb (s o : PSet) : Bool × PSet :=
+  if o.used == 0 then (true, s) else
+  let ⟨tab, fill, used, g, fg⟩ := s
+  let grow := (fill + o.used) * 5 ≥ (tab.size - 1) * 3
+  if fill == 0 || (grow && used == 0) then
+    let cap := if grow then above (o.used * 2) 8 else tab.size
+    (true, ⟨if cap == o.tab.size && o.fill == o.used then o.tab else spread o.tab cap, o.used, o.used, g, fg⟩)
+  else (false, reserve ⟨tab, fill, used, g, fg⟩ o.used)
+/-- `set_copy`. -/
+def copy (s : PSet) : PSet := (empty.absorb s).2
+/-- `set_clear_internal`. -/
+def clear (s : PSet) : PSet := { empty with guard := s.guard, finger := s.finger }
+/-- After elements were removed: too many marks of them go away. -/
+def purge (s : PSet) : PSet := if s.fill - s.used ≤ (s.tab.size - 1) / 4 then s else rebuild s
 end PSet
 
 -- ============================================================

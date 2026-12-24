@@ -214,7 +214,7 @@ def initStr : BaseIO Unit := do
   regS strT "join" "iterable, /" fun v a => do
     let s := self v
     if !(← iterable a[0]!) then typeError "can only join an iterable"
-    let xs ← toArr a[0]!
+    let xs ← fastArr a[0]!
     if h : xs.size = 1 then if let .str _ := xs[0] then return xs[0]
     let mut out := ""
     for h : i in [0:xs.size] do
@@ -442,7 +442,7 @@ def initBytes : BaseIO Unit := do
       if !(← iterable a[0]!) then typeError "can only join an iterable"
       -- the separator may not be resized by the iterator
       let hold ← bufOf? v
-      let xs ← toArr a[0]!
+      let xs ← fastArr a[0]!
       let _ := hold
       if let (false, #[x@(.bytes _)]) := (ba, xs) then return x
       let mut out := ByteArray.empty
@@ -539,7 +539,7 @@ def initBytes : BaseIO Unit := do
       | none => do
         if !(← iterable a[0]!) then typeError s!"can't extend bytearray with {← typeName a[0]!}"
         if a[0]!.prim matches .str _ then typeError s!"expected iterable of integers; got: '{← typeName a[0]!}'"
-        if (← lengthHint a[0]! 32) > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
+        if a[0]! matches .range .. then if (← lengthHint a[0]! 32) > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
         pure ⟨← (← toArr a[0]!).mapM byteOf⟩
     if xs.size > 0 then
       free v

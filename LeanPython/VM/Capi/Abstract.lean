@@ -343,7 +343,7 @@ def span (i j : USize) : Value := .slice (sz i) (sz j) .none
 @[export PySequence_Count] def sCount (o x : USize) : BaseIO USize := size0 do
   let x ← fromC x
   let mut n : Nat := 0
-  for y in ← toArr (← fromC o) do if ← eqv y x then n := n + 1
+  for y in ← drain (← getIter (← fromC o)) do if ← eqv y x then n := n + 1
   return n
 @[export PySequence_Index] def sIndex (o x : USize) : BaseIO USize := size0 do
   let x ← fromC x

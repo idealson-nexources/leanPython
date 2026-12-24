@@ -1211,7 +1211,7 @@ def mapItems? (v : Value) : M (Option (Array (Value × Value))) := do
       -- CPython reads directly those that iterate as `dict` does, whatever else they redefine
       if let some (.bi ..) ← lookupMro (typeOf v) "__iter__" then return some (← rdDict r).items
     match ← tryAttr v "keys" with
-    | some k => return some (← (← toArr (← call k #[])).mapM fun k => return (k, ← getitem v k))
+    | some k => return some (← (← fastArr (← call k #[])).mapM fun k => return (k, ← getitem v k))
     | none => return none
 def mapItems (v : Value) : M (Array (Value × Value)) := do
   match ← mapItems? v with
@@ -1225,8 +1225,8 @@ def iterable (v : Value) : M Bool := do
   | .int _ | .none | .float _ | .bool _ | .func _ | .bi .. | .meth .. | .complex .. | .ellipsis | .notImpl | .slice .. | .super .. | .gen 1 _ | .gen 2 _ => return false
   | _ => return true
 
-/-- Unpack `v` into `n` values, or at least `n` when `more`. -/
-def unpack (v : Value) (n : Nat) (more : Bool) : M (Array Value) := do
+/-- The `n` items of `v`, or at least `n` items: `first` before the name with a star, which stands for a list made of the iterator, then the others. -/
+def unpack (v : Value) (n : Nat) (more : Bool) (first : Nat := 0) : M (Array Value) := do
   let few {α : Type} (k : Nat) : M α := valueError s!"not enough values to unpack (expected {if more then "at least " else ""}{n}, got {k})"
   let known (a : Array Value) : M (Array Value) := do
     if a.size < n then few a.size
@@ -1237,9 +1237,12 @@ def unpack (v : Value) (n : Nat) (more : Bool) : M (Array Value) := do
   | .list r => known (← rdList r)
   | _ =>
     if !(← iterable v) then typeError s!"cannot unpack non-iterable {← typeName v} object"
-    let it ← getIter v
+    let mut it ← getIter v
     let mut out := #[]
     repeat do
+      if more && out.size == first then
+        it ← getIter it
+        discard <| askLength it
       if !more && out.size == n then
         if (← next? it).isSome then valueError s!"too many values to unpack (expected {n})"
         break
@@ -1255,8 +1258,7 @@ def augment (op : BinOp) (a b : Value) : M Value := do
   match op, a with
   | .add, .int m => if let .int n := b then return .int (m + n)
   | .add, .list r => do
-    let xs ← toArr b
-    (r.ref (Array Value)).modify (· ++ xs)
+    listExtend r b
     return a
   | .add, .bytearray r => if let some x ← bytesPlain? b then
       if x.size > 0 then noExports r
@@ -1278,18 +1280,14 @@ def augment (op : BinOp) (a b : Value) : M Value := do
     if !(b.prim matches .dict _) then
       -- pairs are accepted as well
       if (← tryAttr b "keys").isNone then
-        for x in ← toArr b do
+        for x in ← drain (← getIter b) do
           match ← unpack x 2 false with
           | #[k, v] => dictSetR r k v
           | _ => pure ()
         return a
     for (k, v) in ← mapItems b do dictSetR r k v
     return a
-  | _, .set r =>
-    if let some (.set s) ← (← binHook.get) op a b then
-      let n ← rdSet s
-      (r.ref PSet).modify fun old => { n with guard := old.guard }
-      return a
+  | _, .set r => if ← setInPlace op r b then return a
   | _, .obj .. =>
     if let some f ← special a (opNames op).2.2.1 then
       if op == .add || op == .mult then if ← seqMethod f then
@@ -1818,9 +1816,14 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     | _ => setPos p; unop op x
   | .list es => mkList (← evalStar fr es)
   | .set p es => do
-    let a ← evalStar fr es true
-    setPos p
-    newSet (← setOf a)
+    let one := es.size == 1
+    -- a constant set, taken whole
+    if one then if let .star _ (.const v@(.fset _)) := es[0]! then return ← newSet (← toSet v)
+    if es.size ≤ 30 && !es.any (· matches .star ..) then
+      let a ← evalArgs fr es (Array.mkEmpty es.size) 0
+      setPos p
+      return ← newSet (← setOf a)
+    evalSet fr p es
   | .dict p ps => do
     let mut d := Dict.empty
     for (k, v) in ps do
@@ -2018,15 +2021,37 @@ where
     | .iter .. => return true
     | _ => return (← special v "__await__").isSome
 
-partial def evalStar (fr : @& Frame) (es : @& Array E) (set : Bool := false) : M (Array Value) := do
+/-- A display of a set with a star or many items: what stands before the first star is put in once it is known, the rest one by one. -/
+partial def evalSet (fr : @& Frame) (p : Nat) (es : @& Array E) : M Value := do
+  let mut first := #[]
+  let mut s := PSet.empty
+  let mut built : Bool := es.size > 30
+  for e in es do
+    match e with
+    | .star q x =>
+      let v ← eval fr x
+      setPos q
+      if !built then
+        for x in first do s ← setAdd s x
+        built := true
+      s ← setJoin s v
+    | _ =>
+      let v ← eval fr e
+      if built then
+        setPos p
+        s ← setAdd s v
+      else first := first.push v
+  newSet s
+
+partial def evalStar (fr : @& Frame) (es : @& Array E) : M (Array Value) := do
   let mut a := Array.mkEmpty es.size
   for e in es do
     match e with
     | .star p x =>
       let v ← eval fr x
       setPos p
-      if !set && !(← iterable v) then typeError s!"Value after * must be an iterable, not {← typeName v}"
-      a := a ++ (← toArr v)
+      if !(← iterable v) then typeError s!"Value after * must be an iterable, not {← typeName v}"
+      a := a ++ (← toArr v a.size)
     | _ => a := a.push (← eval fr e)
   return a
 
@@ -2185,7 +2210,7 @@ partial def assign (fr : @& Frame) (t : @& T) (v : Value) : M Unit := do
     | none =>
       assignAll fr ts (← unpack v ts.size false) 0
     | some k =>
-      let xs ← unpack v (ts.size - 1) true
+      let xs ← unpack v (ts.size - 1) true k
       let after := ts.size - k - 1
       for i in [0:k] do assign fr ts[i]! xs[i]!
       assign fr ts[k]! (← mkList (xs.extract k (xs.size - after)))

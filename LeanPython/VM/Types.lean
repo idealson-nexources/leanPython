@@ -152,24 +152,6 @@ def dref (v : Value) : M U := do
 def sref (v : Value) : M U := do
   match v.prim with | .set r | .fset r => return r | _ => typeError s!"expected a set, got {← typeName v}"
 
-/-- Elements with their hashes, when `v` is a set or a dict of the exact kind. -/
-def hashed? (v : Value) : M (Option (Array SEntry)) := do
-  match v with
-  | .set r | .fset r | .obj _ _ (.set r) | .obj _ _ (.fset r) => return some (← rdSet r).live
-  | .dict r => return some ((← rdDict r).entries.filterMap fun e => match e.k with | .unbound => none | k => some ⟨e.h, k⟩)
-  | _ => return none
-
-/-- The set built by `set(v)`, with CPython's table growth. -/
-def toSet (v : Value) : M PSet := do
-  match v.prim with
-  | .set r | .fset r =>
-    let s ← rdSet r
-    if s.tab.size == 8 && s.fill == s.used then return { s with guard := none, finger := 0 }
-    setMerge PSet.empty s.live
-  | _ => match ← hashed? v with
-    | some es => setMerge PSet.empty es
-    | none => setOf (← toArr v)
-
 /-- Is this method the one of the built-in class? -/
 def isStock (v : Value) (name : String) : M Bool := do
   let .obj c _ _ := v | return true
@@ -187,10 +169,7 @@ def dictUpdate (r : U) (v : Value) : M Unit := do
         if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
   if let .dict s := v.prim then if ← isStock v "__iter__" then return ← merge s
   if let some ks ← tryAttr v "keys" then
-    let it ← getIter (← call ks #[])
-    repeat do
-      let some k ← next? it | break
-      dictSetR r k (← getitem v k)
+    for k in ← fastArr (← call ks #[]) do dictSetR r k (← getitem v k)
   else
     let it ← getIter v
     let mut i := 0
@@ -210,66 +189,40 @@ def dictCopy (v : Value) : M Value := do
   dictUpdate r v
   return .dict r
 
-def setAnd (a : PSet) (o : Value) : M PSet := do
+/-- `dictviews_to_set`: the keys of an exact dict are taken with its size. -/
+def viewAsSet (v : Value) : M PSet := toSet (match v with | .dview 0 r => .dict r | v => v)
+/-- `_PyDictView_Intersect`: `a` or `b` is a view of keys or of items. -/
+def viewAnd (a b : Value) : M PSet := do
+  let isView : Value → Bool | .dview k _ => k % 4 != 1 | _ => false
+  let size (v : Value) : M Nat := do match v with | .dview _ r => return (← rdDict r).live | _ => return 0
+  let (v, o) := if isView a then (a, b) else (b, a)
+  let n ← size v
+  if let .set r := o then
+    let s ← rdSet r
+    if n ≤ s.used then return ← setAnd s v
+  let (v, o) := if isView o && (← size o) > n then (o, v) else (v, o)
+  let it ← getIter o
   let mut s := PSet.empty
-  match o.prim with
-  | .set r | .fset r =>
-    let b ← rdSet r
-    let (a, b) := if b.used > a.used then (b, a) else (a, b)
-    for e in b.live do
-      if (← a.locate e.h e.k eqv).1 then
-        let (found, i) ← s.locate e.h e.k eqv
-        if !found then s := s.insertAt i e.h e.k
-  | _ =>
-    for k in ← toArr o do
-      let h ← hashV k
-      if (← a.locate h k eqv).1 then
-        let (found, i) ← s.locate h k eqv
-        if !found then s := s.insertAt i h k
+  repeat do
+    match ← nextV it with
+    | .unbound => break
+    | x => if ← contains v x then s ← setAdd s x
   return s
-/-- Remove the elements of `o`. -/
-def setMinus (a : PSet) (o : Value) : M PSet := do
-  let mut s := a
-  let es ← match ← hashed? o with
-    | some es => pure es
-    | none => (← toArr o).mapM fun k => return ⟨← hashV k, k⟩
-  for e in es do
-    let (found, i) ← s.locate e.h e.k eqv
-    if found then s := s.eraseAt i
-  -- drop the marks of deleted elements when they are too many
-  if (s.fill - s.used) > s.tab.size / 5 then return { (← setMerge ({ PSet.empty with tab := Array.replicate s.tab.size default }) s.live) with guard := s.guard, finger := 0 }
-  return s
-def setSub (a : PSet) (o : Value) : M PSet := do
-  let some es ← hashed? o | setMinus (← setMerge PSet.empty a.live) o
-  if a.used / 4 > es.size then return ← setMinus (← setMerge PSet.empty a.live) o
-  let mut b := PSet.empty
-  match o.prim with
-  | .set r | .fset r => b ← rdSet r
-  | _ => b ← setMerge b es
+/-- `dictitems_xor`: the items of the second dict that the first does not have, then the others of the first. -/
+def itemsXor (a b : U) : M PSet := do
+  let mut rest := (← rdDict a).copy
   let mut s := PSet.empty
-  for e in a.live do
-    if !(← b.locate e.h e.k eqv).1 then
-      let (found, i) ← s.locate e.h e.k eqv
-      if !found then s := s.insertAt i e.h e.k
-  return s
-/-- Add the elements of `o`. -/
-def setPlus (a : PSet) (o : Value) : M PSet := do
-  match ← hashed? o with
-  | some es => setMerge a es
-  | none =>
-    let mut s := a
-    for k in ← toArr o do s ← setAdd s k
-    return s
-def setOr (a : PSet) (o : Value) : M PSet := do setPlus (← setMerge PSet.empty a.live) o
-def setXor (a : PSet) (o : Value) : M PSet := do
-  let mut s ← toSet o
-  for e in a.live do
-    let (found, i) ← s.locate e.h e.k eqv
-    s := if found then s.eraseAt i else s.insertAt i e.h e.k
+  for e in (← rdDict b).entries do
+    if !(e.k matches .unbound) then
+      let i ← rest.find e.h e.k eqv
+      let same ← match i with | some i => eqv rest.entries[i]!.v e.v | none => pure false
+      if same then rest := rest.eraseAt i.get!
+      else s ← setAdd s (.tuple #[e.k, e.v])
+  for (k, v) in rest.items do s ← setAdd s (.tuple #[k, v])
   return s
 
-/-- Contents given to `bytes` and `bytearray`; `bad` is the message for items that are not bytes. -/
-def bytesFrom (v enc errs : Value) (bad : String) : M ByteArray := do
+/-- Contents given to `bytes` or to `bytearray`. -/
+def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
   let given (v : Value) := !(v matches .unbound)
   if !given v then
     if given enc then typeError "encoding without a string argument"
@@ -293,11 +246,12 @@ def bytesFrom (v enc errs : Value) (bad : String) : M ByteArray := do
   if let some b ← bytesAny? v then return b
   match ← iterOpt v with
   | some it =>
+    if !arr then discard <| askLength v (most := 0x7FFFFFFFFFFFFFFF - 33)
     let mut out := ByteArray.empty
     repeat do
       let some x ← next? it | break
       let n ← index x
-      if n < 0 || n > 255 then valueError bad
+      if n < 0 || n > 255 then valueError (if arr then "byte must be in range(0, 256)" else "bytes must be in range(0, 256)")
       out := out.push n.toNat.toUInt8
     return out
   | none => typeError s!"cannot convert '{← typeName v}' object to bytes"
@@ -367,21 +321,24 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
     return some (.dict r)
   | _, _, _ =>
     if op == .bitOr || op == .bitAnd || op == .sub || op == .bitXor then
-      let run (x : PSet) (y : Value) : M (Option Value) := do
-        let r ← mkU (← match op with | .bitOr => setOr x y | .bitAnd => setAnd x y | .sub => setSub x y | _ => setXor x y)
-        return some (if a matches .fset _ then .fset r else .set r)
-      let isView : Value → Bool | .dview 0 _ | .dview 2 _ => true | _ => false
+      let isView : Value → Bool | .dview k _ => k % 4 != 1 | _ => false
       match a, b with
-      | .set r, .set _ | .set r, .fset _ | .fset r, .set _ | .fset r, .fset _ => return ← run (← rdSet r) b
+      | .set r, .set q | .set r, .fset q | .fset r, .set q | .fset r, .fset q =>
+        let x ← rdSet r
+        let same := r.addr == q.addr
+        let s ← match op with | .bitOr => setOr x b same | .bitAnd => setAnd x b same | .sub => setSub x b | _ => setXor x b
+        if a matches .fset _ then return some (.fset (← mkU s))
+        return some (← newSet s)
       | _, _ =>
-        -- views of dicts accept any iterable on the other side
+        -- views of dicts accept any iterable on the other side, and make a set
         if isView a || isView b then
-          if op == .bitAnd then
-            let (a, b) := if isView a then (a, b) else (b, a)
-            let mut s := PSet.empty
-            for x in ← toArr b do if ← contains a x then s ← setAdd s x
-            return some (← newSet s)
-          return ← run (← toSet a) b
+          if op == .bitAnd then return some (← newSet (← viewAnd a b))
+          if op == .bitXor then
+            if let .dview k x := a then if let .dview k' y := b then
+              if k % 4 == 2 && k' % 4 == 2 then return some (← newSet (← itemsXor x y))
+          let c ← mkCell (← viewAsSet a)
+          match op with | .bitOr => setUpdate c b | .sub => setMinus c b | _ => setXorUpdate c b
+          return some (← newSet (← c.get))
     return none
 
 initialize binHook.set moreOps

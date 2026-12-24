@@ -29,7 +29,9 @@ What works and what does not is in `README.md` ("What has been done", "Known lim
 6. One tree in the cache can decide whether a test passes with `.pyc` files (`test_09` below): compare two binaries only with a new cache for each.
 7. A finalizer never runs in the middle of an operation: what is released waits for `runPending` (`Obj.lean`). Whoever adds a call to it decides which line and which function the finalizer sees.
 8. A dict or a list that the evaluator holds while it calls the program must be read again afterwards; a second reference to an array makes the next write copy it whole.
-9. `tests/reads.py`, `tests/writes.py` and `tests/cells.py` refuse three kinds of silent faults. They say how to mark an exception.
+9. **The order of a set is a result**: programs show it, and depend on it. `PSet` (`Value.lean`) is the table of `setobject.c`, and what matters is not only where an element goes but when the table grows, and from which table it is made again: `spread` (`set_table_resize`), `insertAt` (`set_add_entry`, which takes the last deleted place that it met), `absorb` (`set_merge`), `reserve` (from a dict). A set of constants in the source goes through a `frozenset` built twice (`constSet` in `Ops.lean`), since the compiler of CPython does so. Checked by `tests/conformance/set_order.py`.
+10. **The iterator first, then the length**: `toArr` is `PySequence_List`, `fastArr` is `PySequence_Fast` (it asks the length of the iterator, not of the object), `drain (← getIter v)` asks for no length. Choose the one that the C source uses: `tests/conformance/length_asked.py` shows the calls that a program sees.
+11. `tests/reads.py`, `tests/writes.py` and `tests/cells.py` refuse three kinds of silent faults. They say how to mark an exception.
 
 ## What remains, in order
 

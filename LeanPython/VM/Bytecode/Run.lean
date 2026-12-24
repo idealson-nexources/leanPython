@@ -430,7 +430,7 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
   | 94 => do -- UNPACK_EX
     let before := arg % 256
     let after := arg / 256
-    let xs ← unpack (← m.pop) (before + after) true
+    let xs ← unpack (← m.pop) (before + after) true before
     m.stack.modify (· ++ (xs.extract (xs.size - after) xs.size).reverse)
     m.push (← mkList (xs.extract before (xs.size - after)))
     m.stack.modify (· ++ (xs.extract 0 before).reverse)
@@ -503,12 +503,11 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     if let .dict r ← m.peek arg then dictSetR r a[0]! a[1]!
   | 163 => do -- SET_UPDATE
     let v ← m.pop
-    if let .set r ← m.peek arg then for x in ← toArr v do setPut (r.ref PSet) (← hashV x) x
+    if let .set r ← m.peek arg then setUpdate (r.ref PSet) v
   | 162 => do -- LIST_EXTEND
     let v ← m.pop
     if !(← iterable v) then typeError s!"Value after * must be an iterable, not {← typeName v}"
-    let xs ← toArr v
-    if let .list r ← m.peek arg then (r.ref (Array Value)).modify (· ++ xs)
+    if let .list r ← m.peek arg then listExtend r v
   | 165 => do -- DICT_UPDATE
     let v ← m.pop
     let items ← mapItems v

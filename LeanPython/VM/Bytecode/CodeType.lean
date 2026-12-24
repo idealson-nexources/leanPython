@@ -66,10 +66,7 @@ where make : M Value := do
   | .str s => return .str s
   | .bytes b => return .bytes b
   | .tuple ks => return .tuple (← ks.mapM (constant pool kids)).toArray
-  | .fset ks =>
-    let mut s := PSet.empty
-    for k in ks do s ← setAdd s (← constant pool kids k)
-    return .fset (← mkU s)
+  | .fset ks => return .fset (← mkU (← constSet (← ks.mapM (constant pool kids)).toArray))
   | .code i =>
     for v in kids do
       if let .obj _ _ (.opq u) := v then
