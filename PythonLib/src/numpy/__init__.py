@@ -219,7 +219,7 @@ class ndarray:
             key = key[:i] + (slice(None),) * (len(sh) - len(key) + 1) + key[i + 1:]
         key += (slice(None),) * (len(sh) - len(key))
         pos, out = [0], []
-        for k, n in zip(key, sh):
+        for axis, (k, n) in enumerate(zip(key, sh)):
             if isinstance(k, slice):
                 r = range(n)[k]
                 out.append(len(r))
@@ -231,7 +231,7 @@ class ndarray:
             else:
                 i = k + n if k < 0 else k
                 if not 0 <= i < n:
-                    raise IndexError(f"index {k} is out of bounds for axis {len(out)} with size {n}")
+                    raise IndexError(f"index {k} is out of bounds for axis {axis} with size {n}")
                 r = (i,)
             pos = [p * n + i for p in pos for i in r]
         return (pos, tuple(out)) if out else (pos[0], None)

@@ -75,17 +75,15 @@ def flat? (shape : Array Value) (key : Value) : Option Nat :=
       ks.size.fold (init := some 0) fun i h acc => do return (← acc) * dim i + (← at? ks[i] (dim i))
   | _ => if shape.size == 1 then at? key (dim 0) else none
 
-/-- Buffer and position of the element that `key` names, with the element type. -/
+/-- Buffer and position of the element that `key` names, with the element type. `ndarray` has `__slots__`: its values are in the order of
+their names, `_d`, `_ix`, `dtype`, `shape`. What does not look like that is left to the general code. -/
 @[inline] def element? (o key : Value) : M (Option (U × Nat × Value)) := do
   let .obj _ attrs _ := o | return none
-  let d ← rdDict attrs
-  let some (.list buf) := d.getStr? "_d" | return none
-  let some (.tuple shape) := d.getStr? "shape" | return none
-  let some t := d.getStr? "dtype" | return none
+  let #[.list buf, ix, t, .tuple shape] := (← rdDict attrs).slots | return none
   let some p := flat? shape key | return none
-  match d.getStr? "_ix" with
-  | some .none => return some (buf, p, t)
-  | some (.list r) => match (← rdList r)[p]? with
+  match ix with
+  | .none => return some (buf, p, t)
+  | .list r => match (← rdList r)[p]? with
     | some (.int i) => return some (buf, i.toNat, t)
     | _ => return none
   | _ => return none
@@ -96,7 +94,7 @@ def getitemM (a : Array Value) : M Value := do
   return .bi "__getitem__" 1 (← mkU ({ owner := objectT, fn := fun a _ => do
     if a.size == 2 then
       if let some (buf, i, t) ← element? a[0]! a[1]! then
-        if let some (.int n) := (← rdList buf)[i]? then
+        if let some n := (← rdList buf)[i]?.bind int? then
           if (← lookupMro t "_bits").isSome then return ← scalar t n
     call general a } : NFn))
 
@@ -162,12 +160,13 @@ def matmul (a : Array Value) : M Value := do
   let n := (intOf a[3]!).toNat
   let m := (intOf a[4]!).toNat
   let k := (intOf a[5]!).toNat
-  if !(x.all (·matches .int _) && y.all (· matches .int _)) then return .none
+  let some x := x.mapM int? | return .none
+  let some y := y.mapM int? | return .none
   let mut out := Array.mkEmpty (n * k)
   for i in [0:n] do
     for j in [0:k] do
       let mut s : Int := 0
-      for q in [0:m] do s := s + intOf x[i * m + q]! * intOf y[q * k + j]!
+      for q in [0:m] do s := s + x[i * m + q]! * y[q * k + j]!
       out := out.push (.int (wrap bits.natAbs (bits > 0) s))
   mkList out
 

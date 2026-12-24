@@ -25,7 +25,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
-| Speed | slower than CPython | 2.88 times as many instructions, geometric mean over 64 programs |
+| Speed | slower than CPython | about 3.2 times the processor time, 2.88 times the instructions, geometric means over 64 programs |
 | Final check of everything | to do | see the [plan](#order-of-the-work) |
 
 How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. **A new measure of everything, on a frozen version, is the last step of the plan.**
@@ -277,23 +277,39 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 ## Performance
 
-LeanPython is slower than CPython 3.12. Counted in instructions, which hardly depend on the load of the machine, it takes **2.88 times** as many as CPython: geometric mean over 64 programs, measured on 23 December with the changes listed [above](#speed) and with several interpreters in the program. It was 3.34 on `4af8d7a` and 2.94 on `0473b62`, the same day. The CPython of all these comparisons is 3.12.13, built with every optimization (`--enable-optimizations --with-lto`); the library files that the 64 programs use are those of 3.12.16, but for `csv` and `os`. By kind of program:
+LeanPython is slower than CPython 3.12. Over 64 programs it takes **about 3.2 times** the processor time (geometric mean; 3.1 to 3.4 in three series), and **2.88 times** the instructions. Time is what one feels; instructions hardly depend on the load of the machine, and serve to follow the progress: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, all on 23 December.
 
-| Kind of program | Instructions, against CPython |
-| --- | --- |
-| Sorting, very large integers | 0.2 to 0.9 (fewer than CPython) |
-| Compiling, splitting, joining and replacing text, slices, named tuples | 1 to 1.5 |
-| `%` formatting, f-strings, sets, counters, `tokenize`, garbage collection, random numbers, SHA-256, `json.dumps` | 1.6 to 3.5 |
-| `readlines`, `json.loads`, `csv`, `datetime`, `struct`, `heapq`, lines of a file, `pickle`, compiling a regular expression | 3.9 to 5.5 |
-| Generators and coroutines (version `832fd70`) | 4 to 6 |
-| `itertools.chain` and `product`, `deepcopy`, `re.sub`, `re.findall`, `pickle` in pure Python, `ast.walk` | 5.7 to 6.7 |
-| `decimal` | 15; 9.6 when no garbage collection falls within the measure |
+The machine was busy with other work for everything here that is a time or a duration: read them as orders of magnitude, until the final measure on a machine that does nothing else. The CPython of these comparisons is 3.12.13, built with every optimization (PGO and LTO); the library files that the 64 programs use are those of 3.12.16, but for `csv` and `os`. Against CPython, the mean for each kind of program, then the least and the greatest:
+
+| Kind of program | Time | Instructions |
+| --- | --- | --- |
+| Sorting, very large integers | 0.4 (0.1 to 0.7) | 0.42 (0.16 to 0.86) |
+| Compiling and `exec`, creating classes, splitting, joining and replacing text, slices, large bytes, named tuples | 1.6 (0.8 to 3.2) | 1.2 (1.0 to 1.5) |
+| Sets, counters, dicts, `groupby`, `lru_cache`, sorting with a key, garbage collection | 1.9 (0.4 to 5.6) | 2.6 (1.6 to 4.3) |
+| `%` formatting, f-strings, `str.format`, `json.dumps`, base64, SHA-256, encodings, random numbers | 3.0 (1.7 to 4.7) | 2.7 (1.7 to 3.9) |
+| Generators and coroutines, for each value (7 programs that are not among the 64) | not measured | 4.6 (1.6 to 8.1) |
+| Small loops in Python: matrices, queens, `shuffle`, `heapq` | 4.8 (4.1 to 5.5) | 4.4 (3.6 to 5.0) |
+| Reading text files, `csv`, `json.loads`, `datetime`, `struct`, `pickle` | 4.9 (3.0 to 6.3) | 4.3 (3.2 to 5.4) |
+| Modules in pure Python: `ast`, `tokenize`, `inspect`, `dataclasses`, `enum`, `difflib`, `copy`, `json` with `indent`, `pickle` | 5.6 (2.5 to 9.0) | 4.3 (2.0 to 6.5) |
+| Regular expressions, `textwrap` | 6.6 (5.1 to 8.4) | 5.6 (4.4 to 6.4) |
+| `itertools.chain` and `product` | 7.1 (6.4 to 8.0) | 6.2 (5.7 to 6.7) |
+| `decimal` | 12 | 15 |
+| The first garbage collection with `asyncio`, `unittest` and `json` loaded | 5 to 8 (110 to 160 ms against 19 to 25) | |
+| One more collection when nothing has changed | 0.2 to 0.4 (less than CPython) | |
+| A second interpreter that imports `asyncio`, made and ended | 2 to 4 (0.6 s against 0.2 to 0.3) | |
+| Calls between Python and C: `a + a` with two small numpy arrays | 20 to 30 (10 to 17 µs against 0.5) | |
+| An instance of a Python class based on a class in C (`greenlet`) | 40 to 70 (10 to 20 µs against 0.3) | |
+| `a + a` with a million elements, where the work is in C | 0.8 to 1.6 | |
+
+| Memory at most | LeanPython | CPython |
+| --- | --- | --- |
+| Small objects: trees, tuples, numbers, a dict | 56 MB | 14 MB |
+| Objects of many sizes, made and dropped in disorder | 159 MB | 67 MB |
+| Objects of several threads | 83 MB | 20 MB |
 
 - **Start**: 1.3 times CPython's instructions for an empty program.
 - **Installation**, in processor time (medians of three runs, on a machine busy with other work, so within 10 to 20 %): `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, takes 20 s against 6; the same again, with the wheel that `pip` kept, 2.6 s against 0.7; `python -m venv` 4.1 s against 3.0.
-- **Garbage collection**: about 8 ms with `asyncio`, `unittest` and `json` loaded, against 4 ms.
-- **Calls between Python and C** are slow: `a + a` with two small numpy arrays takes about 10 µs against 0.5. On an array of a million elements, where the work is in C, 2.5 ms against 1.6.
-- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there: when last measured, before most of the speed work, `xmss/test_interface.py` took 90 s against 1.4.
+- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there. `xmss/test_interface.py` took 1.4 s with CPython and 90 s here on 22 December, on the former core. The new core (`f325447`, the same day) no longer took the short way to the elements of our replacement of numpy, without a word: 632 s of processor time. That is corrected, and a test counts the ways taken: 255 s of processor time now, on a loaded machine. Why it is not 90 s again is being looked into; five other files of these tests that use `numpy` or signatures are also 2 to 3.5 times above their time of 22 December.
 
 An earlier version of this page claimed a 6x advantage over CPython. That compared very short scripts, where CPython's time was mostly the import of `pydantic`.
 

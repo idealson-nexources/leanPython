@@ -633,6 +633,45 @@ private def assertPyError (source errSubstr : String) : IO Unit := do
 #eval assertPy "import tempfile\nf = tempfile.NamedTemporaryFile()\nprint(type(f.name))" "<class 'str'>\n"
 
 -- ============================================================
+-- numpy module tests
+-- ============================================================
+
+-- Integers go through the loops in Lean (`NdArray.lean`), about ten times faster than the general code in Python, on which leanSpec's hashes would
+-- take minutes. The results would be the same without them: so what is counted here is how often the general code runs.
+#eval assertPy "
+import numpy as np
+general = 0
+def counted(f):
+    def g(*a):
+        global general
+        general += 1
+        return f(*a)
+    return g
+np.ndarray._sel = counted(np.ndarray._sel)
+np.int64._wrap = staticmethod(counted(np.int64._wrap))
+def way(name, f):
+    global general
+    general = 0
+    r = f()
+    print(name, r.tolist() if isinstance(r, np.ndarray) else r, 'general' if general else 'fast')
+a = np.arange(12).reshape(3, 4)
+t, r, five = a.T, np.zeros(5, dtype=np.int64), np.full((2, 2), np.int64(5), dtype=np.int64)
+def put():
+    a[1, 2] = 60; t[3, 0] = np.int64(33); r[-1] = a[0, 1] + a[-1, -1]
+way('set', put)
+way('get', lambda: [int(x) for x in (a[1, 2], t[2, 1], a[0, 3], r[4], a[np.int64(2), -1], five[1, 1])])
+way('type', lambda: type(a[1, 2]).__name__)
+way('array and number', lambda: a * 3)
+way('number and array', lambda: 100 - r)
+way('two arrays', lambda: (a + a) % 7)
+way('product', lambda: five @ five)
+way('row', lambda: a[1])
+for k in (3, 0), (0, 4), (-4, 0):
+    try: a[k]
+    except IndexError as e: print(e)
+" "set None fast\nget [60, 60, 33, 12, 11, 5] fast\ntype int64 fast\narray and number [[0, 3, 6, 99], [12, 15, 180, 21], [24, 27, 30, 33]] fast\nnumber and array [100, 100, 100, 100, 88] fast\ntwo arrays [[0, 2, 4, 3], [1, 3, 1, 0], [2, 4, 6, 1]] fast\nproduct [[50, 50], [50, 50]] fast\nrow [4, 5, 60, 7] general\nindex 3 is out of bounds for axis 0 with size 3\nindex 4 is out of bounds for axis 1 with size 4\nindex -4 is out of bounds for axis 0 with size 3\n"
+
+-- ============================================================
 -- pydantic module tests
 -- ============================================================
 
