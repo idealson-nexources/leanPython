@@ -516,7 +516,8 @@ def initItertools : BaseIO Unit := do
       let mut its' := its
       let mut left := (its.filter fun i => !(i matches .none)).size
       if left == 0 then return none
-      let mut out ← again last its.size
+      let (out', mine) ← lend last its.size
+      let mut out := out'
       for i in [0:its.size] do
         if its[i]! matches .none then out := out.set! i s[1]!
         else match ← (try next? its[i]! catch e => st.set #[.tuple #[], s[1]!]; throw e) with
@@ -527,7 +528,7 @@ def initItertools : BaseIO Unit := do
             st.set #[.tuple its', s[1]!]
             if left == 0 then return none
             out := out.set! i s[1]!
-      last.set out
+      if mine then last.set out
       return some (.tuple out)
   reduce "zip_longest" fun v s => return .tuple #[typeOf v, .tuple ((arr s[0]!).map fun i => if i matches .none then .tuple #[] else i), s[1]!]
   setstate "zip_longest" fun st x => st.modify (·.set! 1 x)

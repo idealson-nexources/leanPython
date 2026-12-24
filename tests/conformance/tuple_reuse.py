@@ -96,3 +96,15 @@ w = weakref.ref(n)
 del n
 gc.collect()
 print(w())
+
+# `zip`, `enumerate` and `zip_longest` hold the tuple they gave first: once the program lets it go, it is used again
+for name, make in makers.items():
+    if "zip" in name or "enum" in name:
+        z = make()
+        a = next(z)
+        first = id(a)
+        b = next(z)
+        second = id(b)
+        del a
+        c = next(z)
+        print(name, first == second, first == id(c), b, c)
