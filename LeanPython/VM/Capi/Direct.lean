@@ -48,14 +48,14 @@ private opaque vaCountPrim (va : USize) : BaseIO USize
 
 /-- One more call in progress: CPython allows `C_RECURSION_LIMIT` of them, and the stack of a thread may be short before. -/
 @[inline] def nested (act : BaseIO USize) : BaseIO USize := do
-  let n ← callDepth.get
+  let n ← cDepth.get
   let low ← stackLow
-  if low || n ≥ 10000 then return ← leaf 0 do raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
-  callDepth.set (n + 1)
+  if low || n ≥ cLimit then return ← leaf 0 do raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
+  cDepth.set (n + 1)
   let r ← act
   -- C code may have left this stack and come back, with nothing of Lean on the way to notice it: this one would find its depth as it was within `act`
   discard <| moved.toBaseIO
-  callDepth.set n
+  cDepth.set n
   return r
 
 /-- Tuple of the `n` objects at `args`. -/

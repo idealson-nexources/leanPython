@@ -1396,7 +1396,7 @@ partial def splitExc (e : Value) (f : Value → M Bool) : M (Value × Value) := 
 partial def excLeaves (e : Value) : M (Array Value) := do
   if !(← isGroup e) then return #[e]
   match ← excField e "exceptions" with
-  | .tuple xs => return (← xs.mapM excLeaves).flatten
+  | .tuple xs => return (← xs.mapM fun x => recurse " in collect_exception_group_leaf_ids" (excLeaves x)).flatten
   | _ => return #[]
 
 /-- What an `except*` statement finally raises: `raised` by the clauses, and the unhandled rest. -/

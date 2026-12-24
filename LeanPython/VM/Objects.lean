@@ -1049,7 +1049,7 @@ def initFuncs : BaseIO Unit := do
         | .unbound, .unbound => return .bool (ordBool op false true)
         | .unbound, _ => return .bool (ordBool op true false)
         | _, .unbound => return .bool (ordBool op false false)
-        | x, y => richcmp op x y
+        | x, y => recurse " in comparison" (richcmp op x y)
       | _, _ => return .notImpl
   regV cellT "__hash__" .none
   -- singletons
@@ -1504,7 +1504,7 @@ def initWeak : BaseIO Unit := do
   let cmp (op : CmpOp) (a : Array Value) : M Value := do
     if !(a[1]!.prim matches .weak _) then return .notImpl
     match ← target a[0]!, ← target a[1]! with
-    | some x, some y => richcmp op x y
+    | some x, some y => recurse " in comparison" (richcmp op x y)
     | _, _ => return .bool (a[0]!.is a[1]! == (op == .eq))
   reg weakT "__eq__" fun a _ => cmp .eq a
   reg weakT "__ne__" fun a _ => cmp .notEq a

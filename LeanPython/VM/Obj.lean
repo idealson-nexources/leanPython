@@ -23,7 +23,13 @@ opaque setPosPrim (c : @& U) (p : @& Nat) : BaseIO Unit
 initialize tbDone : Cell Bool ← mkCell false
 /-- Exception being handled (`sys.exc_info`, bare `raise`). -/
 initialize curExc : Cell Value ← mkCell .none
+/-- Calls of Python functions in progress, which `sys.setrecursionlimit` limits (`py_recursion_remaining` in CPython). -/
 initialize depth : Cell Nat ← mkCell 0
+/-- What CPython counts apart: the calls of C by C that can go on without end (`c_recursion_remaining`, `Py_EnterRecursiveCall`). It allows `cLimit` of
+them, whatever the program sets. Two for the evaluation loop. -/
+initialize cDepth : Cell Nat ← mkCell 2
+/-- `C_RECURSION_LIMIT` -/
+@[inline] def cLimit : Nat := 10000
 initialize recLimit : Cell Nat ← mkCell 1000
 /-- Frame of the running Python function, for `globals()`, `locals()` and tracebacks. -/
 initialize curFrame : Cell (Option Frame) ← mkCell none

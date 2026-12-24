@@ -33,22 +33,22 @@ def has (v : Value) (n : Nm) : M Bool := return (← special v n).isSome
   let t ← tyOf o
   incRef t
   return t
-/-- CPython allows `C_RECURSION_LIMIT` calls from C to the interpreter in progress. -/
-def deeper {α : Type} (act : M α) (doing : String := "calling a Python object") : M α := do
-  let n ← callDepth.get
-  if n ≥ 10000 then raise "RecursionError" s!"maximum recursion depth exceeded while {doing}"
-  callDepth.set (n + 1)
+/-- CPython allows `C_RECURSION_LIMIT` calls from C to the interpreter in progress. `units`: 0 for what counts itself. -/
+def deeper {α : Type} (act : M α) (units : Nat := 1) : M α := do
+  let n ← cDepth.get
+  if n + units > cLimit then raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
+  cDepth.set (n + units)
   let r ← act.toBaseIO
   -- what the call dropped is finalized before C goes on (greenlet: on the same stack)
   pending
-  callDepth.set n
+  cDepth.set n
   match r with | .ok r => return r | .error e => throw e
 
-@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (reprObj (← fromC o)) "getting the repr of an object"
+@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (reprObj (← fromC o)) 0
 @[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := do
   let r ← directStr o
   if r != noWay then return r
-  obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) "getting the str of an object"
+  obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) 0
 @[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else
   let r ← reprObj (← fromC o)
   let .str s := r.prim | return r

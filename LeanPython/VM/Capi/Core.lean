@@ -1532,9 +1532,7 @@ structure Stack where
   ctx : USize
 instance : Nonempty Stack := ⟨⟨{}, 0⟩⟩
 initialize stacks : Cell (Std.HashMap USize Stack) ← mkCell {}
-initialize pools : Cell (Std.HashMap USize (Array USize × Nat × Nat)) ← mkCell {}
-/-- Calls from C to the interpreter in progress on this stack. -/
-initialize callDepth : Cell Nat ← mkCell 0
+initialize pools : Cell (Std.HashMap USize (Array USize × Nat)) ← mkCell {}
 initialize stackCount : Cell USize ← mkCell 0
 initialize
   let old ← otherFrames.get
@@ -1559,7 +1557,7 @@ def dropStack (n : USize) : BaseIO Unit := do
   let p := (← pools.get)[n]?
   pools.modify (·.erase n)
   stacks.modify (·.erase n)
-  if let some (ps, _, _) := p then for q in ps do decRef q
+  if let some (ps, _) := p then for q in ps do decRef q
 
 /-- Number of the stack that this state runs on; a new one gets a number. -/
 def stackIn (t : USize) : BaseIO USize := do
@@ -1583,16 +1581,14 @@ def stackOf (t : USize) : BaseIO Unit := do
     stackNo.set n
     let p ← pool.get
     let l ← poolLevel.get
-    let d ← callDepth.get
-    let (p', l', d') := (← pools.get)[n]?.getD (#[], 0, 0)
-    callDepth.set d'
+    let (p', l') := (← pools.get)[n]?.getD (#[], 0)
     pool.set p'
     poolLevel.set l'
     pools.modify (·.erase n)
     if old != 0 && old == (← lastRun.get) then
       lastRun.set 0
       lateRefs.modify (· ++ p)
-    else if !p.isEmpty || l != 0 || d != 0 then pools.modify (·.insert old (p, l, d))
+    else if !p.isEmpty || l != 0 then pools.modify (·.insert old (p, l))
 /-- Another stack than before, or another context. -/
 @[noinline] def stackMoved (t : USize) : M Unit := do
   let n ← peek (t + Off.ts.datastack_top)
@@ -1611,14 +1607,12 @@ def stackOf (t : USize) : BaseIO Unit := do
     known := new.map (·.ctx)
     let c := match new with
       | some s => s.calls
-      | none => { depth := s.depth }
+      -- a new one begins where the other one stopped
+      | none => { depth := s.depth, cdepth := s.cdepth }
     -- the rest is of the thread: a trace function that leaves its stack stays the one that runs
-    restore { s with frame := c.frame, exc := c.exc, outer := c.outer, depth := c.depth, pos := c.pos, tbDone := c.tbDone, reprs := c.reprs
+    restore { s with frame := c.frame, exc := c.exc, outer := c.outer, depth := c.depth, cdepth := c.cdepth, pos := c.pos, tbDone := c.tbDone, reprs := c.reprs
                      ctx := c.ctx, importing := c.importing, jump := c.jump, left := c.left, traceErr := c.traceErr, seen := c.seen }
-    let deep ← callDepth.get
     stackOf t
-    -- a new one begins where the other one stopped
-    if new.isNone then callDepth.set (max deep (← callDepth.get))
     handledP.set (← handledAt)
   if known != some ctx then
     curCtx.set (← if ctx == 0 then mkInst contextT ({} : Ctx) else fromC ctx)
@@ -1838,8 +1832,8 @@ def claimFrame (p : USize) : BaseIO Unit := do
   match (← framePool.get)[p]? with
   | some n =>
     if n == now then if (← pool.get).contains p then return
-    if let some (a, l, d) := (← pools.get)[n]? then if n != now then if let some i := a.idxOf? p then
-      pools.modify (·.insert n (a.extract 0 i ++ a.extract (i + 1) a.size, l, d))
+    if let some (a, l) := (← pools.get)[n]? then if n != now then if let some i := a.idxOf? p then
+      pools.modify (·.insert n (a.extract 0 i ++ a.extract (i + 1) a.size, l))
   | none => pure ()
   framePool.modify (·.insert p now)
   poolAdd p

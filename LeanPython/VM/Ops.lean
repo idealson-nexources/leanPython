@@ -6,18 +6,18 @@ set_option autoImplicit false
 namespace LeanPython.VM
 open LeanPython.AST (BinOp CmpOp UnaryOp)
 
-/-- Run a recursive native operation, limited like Python calls. -/
-def recurse {α : Type} (what : String) (x : M α) : M α := do
-  let d ← depth.get
-  if d ≥ (← recLimit.get) then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
-  if ← stackLow then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
-  depth.set (d + 1)
+/-- Run a native operation that may contain itself, where CPython calls `Py_EnterRecursiveCall`: once, or `units` times for what one operation of ours
+does in several of its own. The stack of the thread may end before. -/
+def recurse {α : Type} (what : String) (x : M α) (units : Nat := 1) : M α := do
+  let d ← cDepth.get
+  if (← stackLow) || d + units > cLimit then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
+  cDepth.set (d + units)
   try
     let r ← x
-    depth.set d
+    cDepth.set d
     return r
   catch e =>
-    depth.set d
+    cDepth.set d
     throw e
 
 /-- Lone surrogates have no Lean `Char`; they are held at private code points. -/
@@ -1001,9 +1001,24 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
     if isEq then return some ((n == m && (n == 0 || (a == c && (n == 1 || s == t)))) == (op == .eq)) else return none
   | .complex x y, _ => cplx x y b
   | _, .complex x y => cplx x y a
-  | .slice a b c, .slice d e f => primCmp op (.tuple #[a, b, c]) (.tuple #[d, e, f])
-  | .dview _ _, _ | _, .dview _ _ =>
-    askRoom
+  | .slice a b c, .slice d e f => recurse " in comparison" (primCmp op (.tuple #[a, b, c]) (.tuple #[d, e, f]))
+  | .dview _ _, _ | _, .dview _ _ => recurse " in comparison" (views isEq)
+  | _, _ =>
+    if isNum a && isNum b then
+      match a, b with
+      | .float f, _ => return some (mixed (intOf b) f true)
+      | _, .float f => return some (mixed (intOf a) f false)
+      | _, _ => return some (ordBool op (intOf a < intOf b) (intOf a == intOf b))
+    if (a matches .mview _) || (b matches .mview _) then
+      if isEq then return (← (← viewEqHook.get) a b).map (· == (op == .eq)) else return none
+    -- bytes compare with bytes, a bytearray with any buffer
+    if !(a matches .bytearray _ || b matches .bytearray _ || (a matches .bytes _ && b matches .bytes _)) then return ← idCmp isEq
+    let get (v : Value) : M (Option ByteArray) := do try bytesOf? v catch _ => return none
+    match ← get a, ← get b with
+    | some x, some y => return some (ordBool op (bytesLt x y) (x == y))
+    | _, _ => idCmp isEq
+where
+  views (isEq : Bool) : M (Option Bool) := do
     let k : Value → M (Option Value) := fun v => do match v with
       | .dview 1 _ | .dview 5 _ => return none
       | .dview _ _ | .set _ | .fset _ => return some (← newSet (← setOf (← toArr v)))
@@ -1033,27 +1048,11 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
     match ← k a, ← k b with
     | some x, some y => primCmp op x y
     | _, _ => idCmp isEq
-  | _, _ =>
-    if isNum a && isNum b then
-      match a, b with
-      | .float f, _ => return some (mixed (intOf b) f true)
-      | _, .float f => return some (mixed (intOf a) f false)
-      | _, _ => return some (ordBool op (intOf a < intOf b) (intOf a == intOf b))
-    if (a matches .mview _) || (b matches .mview _) then
-      if isEq then return (← (← viewEqHook.get) a b).map (· == (op == .eq)) else return none
-    -- bytes compare with bytes, a bytearray with any buffer
-    if !(a matches .bytearray _ || b matches .bytearray _ || (a matches .bytes _ && b matches .bytes _)) then return ← idCmp isEq
-    let get (v : Value) : M (Option ByteArray) := do try bytesOf? v catch _ => return none
-    match ← get a, ← get b with
-    | some x, some y => return some (ordBool op (bytesLt x y) (x == y))
-    | _, _ => idCmp isEq
-where
   idCmp (isEq : Bool) : M (Option Bool) := do
     if isEq then
       if a.is b then return some (op == .eq)
       if let .meth s f _ := a then if let .meth t g _ := b then
-        askRoom
-        if s.is t then if ← (if f matches .bi .. then pure (f.is g) else eqv f g) then return some (op == .eq)
+        if s.is t then if ← (if f matches .bi .. then pure (f.is g) else recurse " in comparison" (eqv f g)) then return some (op == .eq)
     return none
   flt (x y : Float) : Bool :=
     match op with
@@ -1093,6 +1092,8 @@ partial def dictEq (x y : U) : M Bool := do
 partial def seqCmp (op : CmpOp) (a b : Array Value) : M Bool := do
   if op == .eq || op == .notEq then
     if a.size != b.size then return op == .notEq
+    -- each item is the same object: nothing to go down into
+    if sameArr a b then return op == .eq
     for h : i in [0:a.size] do
       if !(← eqv a[i] b[i]!) then return op == .notEq
     return op == .eq
@@ -1564,26 +1565,33 @@ partial def reprV (v : Value) : M String := do
   | .dict r => withReprGuard v "{...}" <| recurse " while getting the repr of an object" do
     let es ← (← rdDict r).items.mapM fun (k, v) => return s!"{← reprV k}: {← reprV v}"
     return "{" ++ ", ".intercalate es.toList ++ "}"
-  | .set r => withReprGuard v "set(...)" <| recurse " while getting the repr of an object" do
+  -- the text of a set is made from that of a list of its elements
+  | .set r => withReprGuard v "set(...)" <| recurse (units := 2) " while getting the repr of an object" do
     let es ← (← rdSet r).elems.mapM reprV
     return if es.isEmpty then "set()" else "{" ++ ", ".intercalate es.toList ++ "}"
-  | .fset r => withReprGuard v "frozenset(...)" <| recurse " while getting the repr of an object" do
+  | .fset r => withReprGuard v "frozenset(...)" <| recurse (units := 2) " while getting the repr of an object" do
     let es ← (← rdSet r).elems.mapM reprV
     return if es.isEmpty then "frozenset()" else "frozenset({" ++ ", ".intercalate es.toList ++ "})"
   | .dview k r => do
     let n := if k % 4 == 0 then "dict_keys" else if k % 4 == 1 then "dict_values" else "dict_items"
     -- shares the guard of its dict through the inner list
-    let u ← (withReprGuard (.dict r) "..." <| recurse " while getting the repr of an object" do
+    let u ← (withReprGuard (.dict r) "..." <| recurse (units := 2) " while getting the repr of an object" do
       let es ← (← toArr v).mapM reprV
       return s!"{n}([{", ".intercalate es.toList}])")
     return u
-  | .slice a b c => askRoom; return s!"slice({← reprV a}, {← reprV b}, {← reprV c})"
+  | .slice a b c => recurse " while getting the repr of an object" do return s!"slice({← reprV a}, {← reprV b}, {← reprV c})"
   | .range a b s => return if s == 1 then s!"range({a}, {b})" else s!"range({a}, {b}, {s})"
   | .cls _ => match ← special v "__repr__" with
     | some f@(.func _) => strOf (← call f #[v])
     | _ => return s!"<class '{← qualName v}'>"
   | .obj .. => match ← specialQ v "__repr__" with
-    | some f => strOf (← call f #[v])
+    | some f =>
+      -- a function in Python counts itself (`depth`), and so does the text of a list, tuple, dict or set, for the built-in types made of one
+      let own : Bool := match f with
+        | .func _ => true
+        | .bi .. => match v.prim with | .list _ | .tuple _ | .dict _ | .set _ | .fset _ => true | _ => false
+        | _ => false
+      strOf (← if own then call f #[v] else recurse " while getting the repr of an object" (call f #[v]))
     | none => return s!"<{← qualName (typeOf v)} object at {addrText v}>"
   | .func r => return s!"<function {(← rdFunc r).qual} at {addrText v}>"
   | .bi n k r => do
@@ -1599,7 +1607,7 @@ partial def reprV (v : Value) : M String := do
       return if k == 2 then s!"<method-wrapper '{n}' of {t} object at {addrText s}>" else s!"<built-in method {n} of {t} object at {addrText s}>"
     | _ =>
       let q ← match ← getattr? f "__qualname__" with | some (.str q) => pure q | _ => match ← getattr? f "__name__" with | some (.str q) => pure q | _ => pure "?"
-      return s!"<bound method {q} of {← reprV s}>"
+      return s!"<bound method {q} of {← recurse " while getting the repr of an object" (reprV s)}>"
   | .module d => do
     -- as `importlib._bootstrap._module_repr`
     let d ← rdDict d
@@ -1663,11 +1671,11 @@ partial def strV (v : Value) : M String := do
   | .str s => return s
   | .int n => intText n
   | .obj .. | .cls _ => match ← special v "__str__" with
-    | some f => match (← call f #[v]).prim with
+    | some f => match (← if f matches .func _ then call f #[v] else recurse " while getting the str of an object" (call f #[v])).prim with
       | .str s => return s
       | r => typeError s!"__str__ returned non-string (type {← typeName r})"
     | none => reprV v
-  | .mproxy v => strV v
+  | .mproxy v => recurse " while getting the str of an object" (strV v)
   | _ => reprV v
 
 /-- `repr(v)`, which may be an instance of a subclass of `str`. -/
@@ -1681,7 +1689,7 @@ def reprObj (v : Value) : M Value := do
 /-- `str(v)`, which may be an instance of a subclass of `str`. -/
 def strObj (v : Value) : M Value := do
   if v matches .obj .. then if let some f ← special v "__str__" then
-    let r ← call f #[v]
+    let r ← if f matches .func _ then call f #[v] else recurse " while getting the str of an object" (call f #[v])
     if r.prim matches .str _ then return r
     typeError s!"__str__ returned non-string (type {← typeName r})"
   return .str (← strV v)
@@ -2050,14 +2058,12 @@ def compareOp (op : CmpOp) (a b : Value) : M Value := do
 /-- `__bases__` of an object standing for a class. -/
 def basesOf? (v : Value) : M (Option (Array Value)) := do
   match ← tryAttr v "__bases__" with | some (.tuple bs) => return some bs | _ => return none
-def tooDeep (n : Nat) (what : String) : M Unit := do
-  if n > 10000 then raise "RecursionError" s!"maximum recursion depth exceeded{what}"
 /-- Search among objects that describe classes through `__bases__`. -/
-partial def abstractSub (a c : Value) (n : Nat := 0) : M Bool := do
+partial def abstractSub (a c : Value) : M Bool := do
   if a.is c then return true
-  tooDeep n " in __issubclass__"
   match ← basesOf? a with
-  | some bs => bs.anyM (abstractSub · c (n + 1))
+  | some #[b] => abstractSub b c
+  | some bs => if bs.isEmpty then return false else recurse " in __issubclass__" (bs.anyM (abstractSub · c))
   | none => return false
 /-- Without looking for `__subclasscheck__`. -/
 def plainSubclass (a c : Value) : M Bool := do
@@ -2068,9 +2074,9 @@ def plainSubclass (a c : Value) : M Bool := do
     if (← basesOf? c).isNone then typeError "issubclass() arg 2 must be a class, a tuple of classes, or a union"
     abstractSub a c
 
-partial def isSubclass (a c : Value) (n : Nat := 0) : M Bool := do
+partial def isSubclass (a c : Value) : M Bool := do
   match c with
-  | .tuple cs => tooDeep n " in __subclasscheck__"; cs.anyM (isSubclass a · (n + 1))
+  | .tuple cs => cs.anyM fun c => if c matches .tuple _ then recurse " in __subclasscheck__" (isSubclass a c) else isSubclass a c
   | _ =>
     match ← special c "__subclasscheck__" with
     | some f => truthy (← call f #[c, a])
@@ -2087,9 +2093,10 @@ def instByClass (v c : Value) : M Bool := do
   | some k@(.cls _) => isSubclassRaw k c
   | _ => return false
 
-partial def isInstance (v c : Value) (n : Nat := 0) : M Bool := do
+partial def isInstance (v c : Value) : M Bool := do
   match c with
-  | .tuple cs => tooDeep n " in __instancecheck__"; cs.anyM (isInstance v · (n + 1))
+  -- a tuple of classes, the usual case, costs no count
+  | .tuple cs => cs.anyM fun c => if c matches .tuple _ then recurse " in __instancecheck__" (isInstance v c) else isInstance v c
   | .cls r =>
     if isCls (typeOf v) c then return true
     if (← rdCls r).mcls matches .unbound then

@@ -6,7 +6,7 @@ follows the state of the thread that takes the lock: set anew each time (restore
 tracing Capi.handledP
 
 the stacks of C and what waits with each: a number stands in the state of the thread, stackOf changes the rest
-Capi.callDepth Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
+Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
 
 a table by thread, whose numbers no two interpreters share, by state, or by interpreter and thread
 states bornIn locSaved locObjs starting Capi.stash Capi.asyncExcs

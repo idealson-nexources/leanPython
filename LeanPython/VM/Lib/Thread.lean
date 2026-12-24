@@ -22,7 +22,7 @@ for a thread that waits, in `Capi.stash` for one that runs in another interprete
 `snapshot` and `restore`.
 
 Where the fields of CPython's `PyThreadState` are:
-- `py_recursion_remaining`: `depth` (the limit is the interpreter's: `recLimit`); `c_recursion_remaining`: `Capi.callDepth`, for each stack of C;
+- `py_recursion_remaining`: `depth` (the limit is the interpreter's: `recLimit`); `c_recursion_remaining`: `cDepth`, and in the block what C code counts itself;
 - `tracing`: `untraced`; `what_event`: `event`; `cframe`: `frame`, `pos`;
 - `c_tracefunc`, `c_traceobj`: `trace`, and `traced`, `jump`, `left`, `traceErr` while it runs; `c_profilefunc`, `c_profileobj`: `prof`;
 - `current_exception`: the error of a function of Lean is its result, that of a function of C is in the block of the state;
@@ -41,6 +41,7 @@ structure TState where
   exc : Value := .none
   outer : Value := .none
   depth : Nat := 0
+  cdepth : Nat := 2
   pos : Nat := 0
   tbDone : Bool := false
   reprs : Array USize := #[]
@@ -80,13 +81,13 @@ initialize threadStack : Cell Nat ← mkCell 0
 def ident : BaseIO Nat := thisThread
 
 def snapshot : BaseIO TState := do
-  return { interp := (← curInterp.get).id, frame := ← curFrame.get, exc := ← curExc.get, outer := ← genOuter.get, depth := ← depth.get, pos := ← curPos.get, tbDone := ← tbDone.get, reprs := ← reprStack.get
+  return { interp := (← curInterp.get).id, frame := ← curFrame.get, exc := ← curExc.get, outer := ← genOuter.get, depth := ← depth.get, cdepth := ← cDepth.get, pos := ← curPos.get, tbDone := ← tbDone.get, reprs := ← reprStack.get
            trace := ← traceFn.get, prof := ← profFn.get, ctx := ← curCtx.get, importing := ← importing.get
            traced := ← tracedFrame.get, event := ← traceEvent.get, jump := ← jumpTo.get, left := ← midJump.get, traceErr := ← traceErr.get
            untraced := ← untraced.get, seen := ← Mon.begun, sentinel := ← sentinel.get, origins := ← originDepth.get, agens := ← agenHooks.get
            loop := ← runningLoop.get, errno := ← ownErrno.get }
 def restore (s : TState) : BaseIO Unit := do
-  curFrame.set s.frame; curExc.set s.exc; genOuter.set s.outer; depth.set s.depth; curPos.set s.pos; tbDone.set s.tbDone; reprStack.set s.reprs
+  curFrame.set s.frame; curExc.set s.exc; genOuter.set s.outer; depth.set s.depth; cDepth.set s.cdepth; curPos.set s.pos; tbDone.set s.tbDone; reprStack.set s.reprs
   traceFn.set s.trace; profFn.set s.prof; curCtx.set s.ctx; importing.set s.importing
   tracedFrame.set s.traced; traceEvent.set s.event; jumpTo.set s.jump; midJump.set s.left; traceErr.set s.traceErr
   untraced.set s.untraced; sentinel.set s.sentinel; originDepth.set s.origins; agenHooks.set s.agens

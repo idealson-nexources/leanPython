@@ -281,7 +281,7 @@ def initProtocols : BaseIO Unit := do
         if isCls (typeOf a[0]!) t then return .str (← reprV a[0]!)
         -- subclasses show their name
         let n ← typeName a[0]!
-        return .str (← withReprGuard a[0]! s!"{n}(...)" do
+        return .str (← withReprGuard a[0]! s!"{n}(...)" <| recurse (units := 2) " while getting the repr of an object" do
           let es ← (← toArr a[0]!.prim).mapM reprV
           return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
     if [listT, dictT, setT, bytearrayT, keysT, itemsT].any (isCls t ·) then regV t "__hash__" .none

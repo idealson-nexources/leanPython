@@ -232,7 +232,7 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
         | .dict r => do pure (((← rdDict r).getStr? f).getD .none)
         | _ => pure .none)
     return .obj t (← mkU { Dict.empty with slots := hidden }) (.tuple (xs.extract 0 visible))
-  reg t "__repr__" fun a _ => do
+  reg t "__repr__" fun a _ => recurse " while getting the repr of an object" do
     let mut out := #[]
     for (f, i) in (fields.take visible).zipIdx do
       out := out.push s!"{if f.startsWith "$" then "?" else f}={← reprV (← get a[0]! i)}"
