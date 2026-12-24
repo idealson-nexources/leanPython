@@ -5,6 +5,7 @@
 In `a && (← peek p)` and `a || (← peek p)` the read comes first, whatever `a` is. Write `if`s, or `andAlso`
 (LeanPython/VM/Capi/Core.lean). Where the read is right in both cases, end the line with `-- read anyway: why`.
 In the rest of the interpreter, the same for calls that may run code of the program: `onlyIf` (LeanPython/VM/Obj.lean).
+In `a.size < 2 || (← f a[1]!)` the item is read too: a panic of Lean on stderr where the array is short, though the result is right.
 Fields of types and the words before a block (`wordAt`…) can always be read, but for a pointer that the line compares with 0.
 """
 import pathlib
@@ -50,7 +51,8 @@ for path in sorted(root.rglob("*.lean")):
             if text[m.start() - 1] == "&":
                 continue
             right = re.sub(WHOLE, lambda w: w[0] if re.search(rf"\b{w[1]} != 0", text[:m.start()]) else "", after(text, m.end()))
-            if re.search(rf"\(← (?:\(← )?(?:{names}) ", right + " "):
+            item = re.search(r"\.size\b", text[:m.start()]) and re.search(r"\(← [^|&]*\]!", right)
+            if item or re.search(rf"\(← (?:\(← )?(?:{names}) ", right + " "):
                 bad += 1
                 print(f"{path.relative_to(root.parent.parent)}:{i + 1}: {line.strip()}")
                 break

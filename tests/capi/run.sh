@@ -6,6 +6,8 @@ py=${1:?usage: run.sh python3.12 [name ...]}; shift
 lean=${LEANPYTHON:-$PWD/../../.lake/build/bin/leanPython}
 # what is written and what is reported come in one order; a buffered text would also be held by CPython's sys.stdout
 export PYTHONUNBUFFERED=1
+# a panic of Lean stops the program
+export LEAN_ABORT_ON_PANIC=1
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
 bad=0

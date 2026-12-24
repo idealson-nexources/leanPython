@@ -254,7 +254,9 @@ def initDeque : BaseIO Unit := do
       let .iter _ r := v | typeError "bad iterator"
       match ← (r.ref Iter).get with | .fn _ s => return s | _ => mkCell #[]
     regStatic t "__new__" fun a _ => do
-      if a.size < 2 || !(← isDq a[1]!) then typeError s!"{k}() argument 1 must be collections.deque, not {← typeName (opt a 1)}"
+      if a.size < 2 then typeError "function takes at least 1 argument (0 given)"
+      if a.size > 3 then typeError s!"function takes at most 2 arguments ({a.size - 1} given)"
+      if !(← isDq a[1]!) then typeError s!"argument 1 must be collections.deque, not {← typeName a[1]!}"
       dequeIter k a[1]! rev (← index (opt a 2 (.int 0))).toNat
     regS t "__length_hint__" "" fun v _ => do
       match ← (← st v).get with

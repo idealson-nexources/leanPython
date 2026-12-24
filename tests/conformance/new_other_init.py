@@ -81,3 +81,10 @@ class Plain(str):
 
 for a, k in [(("abc",), {}), ((b"abc", "ascii"), {}), (("abc",), {"extra": 1}), (("abc", 1), {}), ((), {"object": 5}), (("a", "b", "c", "d"), {})]:
     print(a, k, tell(Plain, *a, **k))
+
+# too few and too many arguments of the iterators of a deque
+import collections
+for t in type(iter(collections.deque())), type(reversed(collections.deque())):
+    for a in (), (1,), (collections.deque([1, 2]),), (collections.deque([1, 2]), 1), (1, 2, 3):
+        try: print(t.__name__, list(t(*a)))
+        except TypeError as e: print(t.__name__, e)

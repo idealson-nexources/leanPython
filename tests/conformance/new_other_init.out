@@ -89,3 +89,13 @@ abc 1 {'k': 2}
 ('abc', 1) {} TypeError: str() argument 'encoding' must be str, not int
 () {'object': 5} TypeError: Plain.__init__() got an unexpected keyword argument 'object'
 ('a', 'b', 'c', 'd') {} TypeError: str() takes at most 3 arguments (4 given)
+_deque_iterator function takes at least 1 argument (0 given)
+_deque_iterator argument 1 must be collections.deque, not int
+_deque_iterator [1, 2]
+_deque_iterator [2]
+_deque_iterator function takes at most 2 arguments (3 given)
+_deque_reverse_iterator function takes at least 1 argument (0 given)
+_deque_reverse_iterator argument 1 must be collections.deque, not int
+_deque_reverse_iterator [2, 1]
+_deque_reverse_iterator [1]
+_deque_reverse_iterator function takes at most 2 arguments (3 given)

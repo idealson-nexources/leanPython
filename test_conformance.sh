@@ -3,6 +3,8 @@
 # Usage: ./test_conformance.sh [name ...]
 cd "$(dirname "$0")" || exit 1
 BIN="${LEANPYTHON:-.lake/build/bin/leanPython}"
+# a panic of Lean only writes to stderr and goes on, often with the right result: here it stops the program
+export LEAN_ABORT_ON_PANIC=1
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 names=("$@")

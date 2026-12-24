@@ -7,6 +7,8 @@ import sys
 import time
 import unittest
 
+# a panic of Lean, which would only write to stderr and go on, stops the program: read when it happens, by the processes of the tests too
+os.environ["LEAN_ABORT_ON_PANIC"] = "1"
 # our replacements of these packages do not cover what the suite wants of them
 sys.modules["hypothesis"] = sys.modules["numpy"] = None
 from test import support
