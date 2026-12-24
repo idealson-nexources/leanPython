@@ -65,6 +65,17 @@ static PyObject *threads(PyObject *m, PyObject *n) {
   Py_END_ALLOW_THREADS
   return PyLong_FromLong(all);
 }
+/* a thread that calls the function at this address twice, while who started it goes on */
+static pthread_t last;
+static void *twice(void *f) { for (int i = 0; i < 2; i++) ((int (*)(int))f)(1); return 0; }
+static PyObject *later(PyObject *m, PyObject *f) { return PyLong_FromLong(pthread_create(&last, 0, twice, PyLong_AsVoidPtr(f))); }
+/* once it has ended: how many states of threads there are */
+static PyObject *states(PyObject *m, PyObject *no) {
+  int n = 0;
+  Py_BEGIN_ALLOW_THREADS pthread_join(last, 0); Py_END_ALLOW_THREADS
+  for (PyThreadState *t = PyInterpreterState_ThreadHead(PyInterpreterState_Get()); t; t = PyThreadState_Next(t)) n++;
+  return PyLong_FromLong(n);
+}
 /* a fork made in C, by a thread that has the lock */
 static PyObject *child(PyObject *m, PyObject *f) {
   int st = -1;
@@ -82,6 +93,6 @@ static PyObject *child(PyObject *m, PyObject *f) {
   return PyLong_FromLong(st);
 }
 static PyMethodDef defs[] = { {"set_call", set_call, METH_O}, {"region", region, METH_NOARGS}, {"clashes", clash, METH_NOARGS}, {"Ender", ender, METH_O},
-  {"threads", threads, METH_NOARGS}, {"child", child, METH_O}, {0} };
+  {"threads", threads, METH_NOARGS}, {"child", child, METH_O}, {"later", later, METH_O}, {"states", states, METH_NOARGS}, {0} };
 static PyModuleDef def = { PyModuleDef_HEAD_INIT, "turn", 0, -1, defs };
 PyMODINIT_FUNC PyInit_turn(void) { if (PyType_Ready(&Ender_Type) < 0) return 0; return PyModule_Create(&def); }
