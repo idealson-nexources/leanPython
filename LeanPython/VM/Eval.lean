@@ -2340,7 +2340,7 @@ partial def forLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (it :
     return .next
   | v =>
     if ← attending then memSee v; monTo fr Mon.branch p
-    assign fr t v
+    match t with | .loc i => setLoc fr i v | t => assign fr t v
     match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l
@@ -2357,7 +2357,7 @@ partial def listLoop (fr : @& Frame) (p : Nat) (t : @& T) (body : @& Block) (l :
     return .next
   | some v =>
     if ← attending then memSee v; monTo fr Mon.branch p
-    assign fr t v
+    match t with | .loc i => setLoc fr i v | t => assign fr t v
     match ← execFrom fr body 0 with
     | .next | .cont =>
       if ← attending then if let some l ← attendJ fr p true then return .jump l

@@ -654,6 +654,15 @@ CPython. They are taken out of the iterator meanwhile, since what gives the item
 def again (last : Cell (Array Value)) (n : Nat) : BaseIO (Array Value) := do
   let a ← last.modifyGet fun a => (a, #[])
   return if a.size == n then a else Array.replicate n .none
+@[extern c inline "lean_is_exclusive(#1)"] private opaque alonePrim (a : @& Array Value) : BaseIO Bool
+/-- `again` for `zip`, `enumerate` and `zip_longest`, which go on holding the tuple they gave first: while the program has it, each of the
+others is a new one, not to be kept in `last` (second result). -/
+def lend (last : Cell (Array Value)) (n : Nat) : BaseIO (Array Value × Bool) := do
+  let a ← last.modifyGet fun a => (a, #[])
+  if a.size != n then return (Array.replicate n .none, true)
+  if ← alonePrim a then return (a, true)
+  last.set a
+  return (Array.replicate n .none, false)
 
 /-- Next item, or `none` at the end. -/
 partial def next? (it : Value) : M (Option Value) := do
@@ -729,7 +738,8 @@ partial def next? (it : Value) : M (Option Value) := do
       return none
     | .zip its strict last =>
       if its.isEmpty then return none
-      let mut args ← again last its.size
+      let (args', mine) ← lend last its.size
+      let mut args := args'
       for h : k in [0:its.size] do
         match ← next? its[k] with
         | some v => args := args.set! k v
@@ -740,12 +750,13 @@ partial def next? (it : Value) : M (Option Value) := do
               if (← next? its[j]!).isSome then
                 valueError s!"zip() argument {j + 1} is longer than argument{if j == 1 then "" else "s"} {if j == 1 then "1" else s!"1-{j}"}"
           return none
-      last.set args
+      if mine then last.set args
       return some (.tuple args)
     | .enum i n last =>
       let some v ← next? i | return none
-      let args := ((← again last 2).set! 0 (.int n)).set! 1 v
-      last.set args
+      let (args, mine) ← lend last 2
+      let args := (args.set! 0 (.int n)).set! 1 v
+      if mine then last.set args
       c.set (.enum i (n + 1) last)
       return some (.tuple args)
     | .getitem o i =>
@@ -770,7 +781,7 @@ partial def next? (it : Value) : M (Option Value) := do
       if (← c.get) matches .done then return none
       if ← (← eqHook.get) v s then c.set .done; return none
       return some v
-    | .fn f _ => f
+    | .fn f _ | .via f _ => f
     | .held _ u =>
       let v ← next? (.iter "" u)
       if v.isNone then c.set .done

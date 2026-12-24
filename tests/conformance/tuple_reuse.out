@@ -19,3 +19,9 @@ None
 del 1
 [3, 3, 3] [4, 4, 4]
 None
+zip False True ('b', 1) ('c', 2)
+zip strict False True ('b', 1) ('c', 2)
+enumerate False True (1, 'b') (2, 'c')
+enumerate from False True (1000000000000000000000000000001, 'b') (1000000000000000000000000000002, 'c')
+zip_longest False True ('b', 'y') ('c', '-')
+zip of zips False True (('b', 'e'), (1, 'h')) (('c', 'f'), (2, 'i'))
