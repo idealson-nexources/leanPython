@@ -1,21 +1,9 @@
-6c6
-< test__all__ 0 Ran 552 tests OK (skipped=349)
----
-> test__all__ 0 Ran 528 tests OK (skipped=337)
-15c15
-< test__core 1 Ran 21 tests FAILED (errors=1, skipped=1)
----
-> test__core 0 Ran 21 tests OK (skipped=14)
 21c21
 < test__core_timer 1 Ran 4 tests FAILED (failures=1)
 ---
 > test__core_timer 0 Ran 4 tests OK
-38c38
-< test__execmodules 0 Ran 74 tests OK (skipped=1)
----
-> test__execmodules 0 Ran 74 tests OK (skipped=4)
 105c105
 < test__socket 0 Ran 26 tests OK (skipped=3)
 ---
 > test__socket 1 Ran 26 tests FAILED (failures=1, skipped=3)
-130 files of 135 as CPython
+133 files of 135 as CPython

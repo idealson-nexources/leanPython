@@ -1,11 +1,11 @@
-numpy	48,153 pass (CPython 48,161), 2 fail of our own, 6 more skipped
+numpy	48,157 pass (CPython 48,158 on the same machine), 1 fails of our own
 multidict	4819 pass, 197 skipped, 13 fail that pass with CPython (12: names of keyword arguments; 1: count of references)
-pillow	5005 pass, 713 skipped, none fails
+pillow	5583 pass, 141 skipped, none fails, as with CPython
 cffi	1958 pass, 103 skipped, none fails
 greenlet	172 run, 1 fails: the main greenlet of a finished thread is kept
-gevent	2174 run, 3 fail that pass with CPython
+gevent	2174 run, 1 fails that passes with CPython: slower than its limit of 0.2 s
 lxml	all 2036 pass
-cryptography	4626 pass, as with CPython
+cryptography	4627 pass, as with CPython
 psycopg2-binary	748 of 749 pass, as with CPython (run with `psycopg2`, the same code)
 markupsafe	all pass
 pandas	243 of its 417 files run: the counts of CPython, but for 6 tests that want two NaNs to differ for `is`

@@ -3,7 +3,7 @@ test___config 0 Ran 17 tests OK
 test___ident 0 Ran 3 tests OK
 test___monitor 0 Ran 18 tests OK
 test___monkey_patching 1 
-test__all__ 0 Ran 528 tests OK (skipped=337)
+test__all__ 0 Ran 552 tests OK (skipped=349)
 test__api 0 Ran 8 tests OK
 test__api_timeout 0 Ran 5 tests OK
 test__ares_host_result 0 Ran 5 tests OK
@@ -12,7 +12,7 @@ test__backdoor 0 Ran 12 tests OK
 test__close_backend_fd 0 Ran 8 tests OK (skipped=2)
 test__compat 0 Ran 12 tests OK
 test__contextvars 0 Ran 18 tests OK
-test__core 0 Ran 21 tests OK (skipped=14)
+test__core 1 Ran 21 tests FAILED (errors=1, skipped=1)
 test__core_async 0 Ran 1 test OK
 test__core_callback 0 Ran 1 test OK
 test__core_fork 0 Ran 1 test OK
@@ -35,7 +35,7 @@ test__example_wsgiserver 0 Ran 2 tests OK (skipped=2)
 test__example_wsgiserver_ssl 0 Ran 2 tests OK (skipped=2)
 test__examples 5 Ran 0 tests
 test__exc_info 0 Ran 2 tests OK
-test__execmodules 0 Ran 74 tests OK (skipped=4)
+test__execmodules 0 Ran 74 tests OK (skipped=1)
 test__fileobject 0 Ran 79 tests OK (skipped=10)
 test__getaddrinfo_import 1 
 test__greenio 0 Ran 2 tests OK

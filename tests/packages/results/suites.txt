@@ -6,3 +6,6 @@ pillow status 2 19 s: 5 skipped, 6 warnings, 1 error in 12.99s   expected: 5005 
 psycopg2 status 0 36 s: OK (skipped=20)   expected: 749 run, 20 skipped, none fails, as CPython
 gevent status 0 162 s: 130 files of 135 as CPython   expected: as CPython: suites/gevent.txt, but 3 tests of 2174: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test holds
 cryptography status 1 204 s: CPython {'passed': 4626, 'skipped': 197, 'error': 1}   expected: as CPython: suites/cryptography.txt
+numpy status 1 565 s: CPython {'passed': 48161, 'skipped': 418, 'xfailed': 30, 'error': 8, 'xpassed': 1, 'failed': 3}   expected: as CPython: suites/numpy.txt, but in 4 files: test_item_selection and test_nditer (1 fails in each), test_extending (1 more skipped), test_direct (5 more skipped); test_multiarray's test_tracemalloc failed in one pass, and PACKAGES.md does not count it: to be settled
+pillow status 0 90 s: 5583 passed, 141 skipped, 3 xfailed, 27 warnings in 83.18s (0:01:23)   expected: 5005 pass, 713 skipped, none fails
+gevent status 0 179 s: 133 files of 135 as CPython   expected: as CPython: suites/gevent.txt, but 3 tests of 2174: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test holds

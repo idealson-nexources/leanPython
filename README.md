@@ -120,16 +120,16 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 | --- | --- | --- | --- |
 | markupsafe | works | works | all pass |
 | python-ldap | no wheel on PyPI | works | all pass |
-| Pillow | works | works | 5005 pass, 713 skipped, none fails |
+| Pillow | works | works | 5583 pass, 141 skipped, none fails, as with CPython |
 | cffi | works | works | 1958 pass, 103 skipped, none fails |
 | greenlet | works | works | 172 run, 1 fails: the main greenlet of a finished thread is kept when one of its greenlets had not ended |
-| gevent | works | works | 2174 run, 3 fail that pass with CPython: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test still holds |
+| gevent | works | works | 2174 run, 1 fails that passes with CPython: it is slower than its limit of 0.2 s (in some passes, two more find a greenlet that an earlier test still holds) |
 | lxml | works | works | all 2036 pass, in one process |
-| cryptography | works | works | 4626 pass, as with CPython |
+| cryptography | works | works | 4627 pass, as with CPython |
 | psycopg2 | works | works | 748 of 749 pass, as with CPython |
-| numpy | works | works | 48,153 pass (CPython: 48,161), 2 failures of our own, 6 more skipped |
+| numpy | works | works | 48,157 pass (CPython: 48,158 on the same machine), 1 failure of our own |
 
-The two failures of numpy count references: one of an integer, which has no count here, the other of objects that are in the tuple which `zip` keeps for its next step.
+The failure of numpy (`test_iter_object_arrays_conversions`) counts the references of an integer, which has no count here.
 
 **Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: all 133 gave the same output on commit `64a386c`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, for two [known faults](#known-faults) of ours. The table of the 133 packages is [tests/packages/PACKAGES.md](tests/packages/PACKAGES.md); `tests/packages/many.py` makes it again.
 

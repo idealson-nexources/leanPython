@@ -5,14 +5,22 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 | Step | What differs | Cause | Kind |
 |---|---|---|---|
 | sources, Pillow | its program stopped: `encoder libtiff not available` | `libtiff-dev` was missing on the machine; CPython 3.12.13 with Pillow compiled there stops with the same message. With `libtiff-dev`: ok. `setup.sh` is corrected | conditions |
-| sources, numpy | last digit of `a @ a.T`: 1.2653061224489797, and 1.2653061224489794 in `numpy.out` | no BLAS on the machine: numpy's own loop adds one product after the other, the wheel uses OpenBLAS. The plain sum made with CPython's floats gives ...797. The same build with CPython is still to be made | conditions, to be proved |
+| sources, numpy | last digit of `a @ a.T`: 1.2653061224489797, and 1.2653061224489794 in `numpy.out` | no BLAS on the machine: numpy's own loop adds one product after the other, the wheel uses OpenBLAS. The plain sum made with CPython's floats gives ...797, and numpy compiled for CPython 3.12.13 on this machine prints the same line: the two outputs are equal | conditions |
 | suite, multidict | 11 failures (13 expected): 10 for the names of keyword arguments, 1 for the references of a text | names of keyword arguments are plain texts here (README). `test_from_kwargs_with_an_equal_str_subclass_key[ci-c-*]` passes in the whole suite and fails alone, see below. So the two of the 13 that pass now are `[ci-c-False]` and `[ci-c-True]` | limit of the README, and a fault |
 | suite, greenlet | 172 run, `test_issue251_issue252_need_to_collect_in_background` fails | the main greenlet of a finished thread is kept (README) | limit |
-| suite, Pillow | first run: no test played, `test_imagetk.py` could not be read | there is no Tcl on the machine, and `import tkinter` raised `NotImplementedError`, not `ImportError`: see below. `setup.sh` now installs `libtk8.6`; the suite is run again | **fault** |
-| suite, gevent | `test__socket`: `test_sendall_timeout` takes 0.32 s, its limit is 0.21 s | known: slower than the limit. To be run again alone | speed |
-| suite, gevent | `test__all__` (528 tests, 552 expected), `test__core` and `test__execmodules` (more tests skipped) | `cffi`, which gevent's libuv loop needs, was not in the list of `suites.txt`. CPython without `cffi` on this machine gives the same three lines, with `cffi` 552 tests and 1 skipped in the two others. The list is corrected, the suite is run again | conditions |
+| suite, Pillow | first run: no test played, `test_imagetk.py` could not be read | there is no Tcl on the machine, and `import tkinter` raised `NotImplementedError`, not `ImportError`: see below. With `libtk8.6`, which `setup.sh` now installs: 5583 pass, 141 skipped, 3 xfailed, the counts of CPython on this machine | **fault** |
+| suite, gevent | `test__socket`: `test_sendall_timeout` takes 0.32 s, its limit is 0.21 s | slower than the limit: alone, 0.32, 0.34 and 0.33 s, where CPython passes 3 times of 3 | speed, known |
+| suite, gevent | `test__all__` (528 tests, 552 expected), `test__core` and `test__execmodules` (more tests skipped) | `cffi`, which gevent's libuv loop needs, was not in the list of `suites.txt`. CPython without `cffi` on this machine gives the same three lines, with `cffi` 552 tests and 1 skipped in the two others. The list is corrected; run again, the three are as CPython | conditions |
 | suite, gevent | `test__core`, `test__core_timer`: one error, one failure in CPython's reference, none here | `test__core` passes with CPython on this machine too: the reference holds a failure that does not come each time | CPython's |
 | suite, cryptography | `test_ocsp`: 87 pass, CPython's reference has 86 and 1 error | with CPython on this machine 87 pass: the error of the reference did not come again. The other 95 files are the same | CPython's |
+| suite, numpy | `test_nditer.test_iter_object_arrays_conversions` fails | it counts the references of an integer, which has no count here (README) | limit |
+| suite, numpy | `test_direct` 5 and `test_extending` 1 more skipped | `cffi` was not in the list of `suites.txt`: CPython without it skips the same 6. With `cffi`, both files give CPython's counts (108 pass, 2 skipped). The list is corrected | conditions |
+| suite, numpy | `test_cpu_features`: 3 more skipped | the processor of this machine: CPython skips the same 8 here | conditions |
+
+numpy, two notes. `test_multiarray` is as CPython (14,248 pass), `test_tracemalloc` among them: its failure of 23 December was `tracemalloc.start() is not supported`,
+from before `tracemalloc` was written. `test_item_selection`, which had one failure (references held by `zip`), passes: in the suite and 3 times alone. So one failure is left,
+and with `cffi` the count is 48,157, where CPython has 48,158 on this processor (48,161 in the reference, less the 3 of `test_cpu_features`). These two
+numbers are sums of the pass without `cffi` and of the two files run again with it, not one pass.
 
 ## A module whose system library is missing
 

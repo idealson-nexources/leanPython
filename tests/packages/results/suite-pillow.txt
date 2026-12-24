@@ -1,12 +1,83 @@
-
-==================================== ERRORS ====================================
-____________________ ERROR collecting Tests/test_imagetk.py ____________________
-Tests/test_imagetk.py:10: in <module>
-    import tkinter as tk
-../../packages/leanPython/lib/python3.12/tkinter/__init__.py:38: in <module>
-    import _tkinter # If this fails your Python may not be configured for Tk
-    ^^^^^^^^^^^^^^^
-E   NotImplementedError: Tcl_FindExecutable() is not available on this platform
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  3%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+......................s................................................. [ 22%]
+........................................................................ [ 23%]
+......................ss......s.s......s..........s..................... [ 25%]
+........................................................................ [ 26%]
+..............................................................sssss..... [ 27%]
+.............ss.ssssssss.ssssssss.............s......................... [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+.......................................................................s [ 33%]
+..........................................s.......................s..... [ 35%]
+..............ss..........sssss......................................... [ 36%]
+................................................s....................... [ 37%]
+..................s...................................................ss [ 39%]
+........................................................................ [ 40%]
+...............................................................s........ [ 41%]
+........................................................................ [ 42%]
+.................................................ss..................... [ 44%]
+........................................................................ [ 45%]
+.............................................s..s....................... [ 46%]
+........................................................................ [ 47%]
+..s.....................................ss.............................. [ 49%]
+..........................s............................................. [ 50%]
+..............................s......................................... [ 51%]
+........................................................................ [ 52%]
+........................s............................................... [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 60%]
+..................sssss................................................. [ 61%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+................................s........s.............................. [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+...........................................xx........................... [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+.................x...................................................... [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+..........................ss............................................ [ 89%]
+.......sss.ss.sssssss................................................... [ 90%]
+........................................................................ [ 91%]
+........................................................................ [ 93%]
+..........sssssssss.............sssss.............s..................... [ 94%]
+.....................sssssssssssss...ssssss............................. [ 95%]
+........................s............................................... [ 96%]
+........................................................................ [ 98%]
+............................................................ssssss...... [ 99%]
+.....sssssssssssssssss...........s                                       [100%]
 =============================== warnings summary ===============================
 Tests/helper.py:167
 Tests/helper.py:167
@@ -17,6 +88,90 @@ Tests/helper.py:167
   /home/user/leanPython/.lake/final/src/pillow/Tests/helper.py:167: PytestUnknownMarkWarning: Unknown pytest.mark.timeout - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
     return pytest.mark.timeout(timeout)
 
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 65525
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 0
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 16
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 37632
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 32515
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 768
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 1290
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 64387
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 514
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 32
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 515
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 22016
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 43008
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 20992
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 540
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 31314
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 3
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 30720
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 16128
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:946: UserWarning: Tag data larger than file. Skipping tag 512
+    warnings.warn(f"Tag data larger than file. Skipping tag {tag}")
+
+Tests/test_file_tiff.py::TestFileTiff::test_timeout
+  /home/user/leanPython/.lake/final/packages/v/pillow/lib/python3.12/site-packages/PIL/TiffImagePlugin.py:982: UserWarning: Corrupt EXIF data.  Expecting to read 12 bytes but only got 9. 
+    warnings.warn(str(msg))
+
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 =========================== short test summary info ============================
 SKIPPED [1] Tests/test_arro3.py:27: Arro3 not installed
@@ -24,6 +179,92 @@ SKIPPED [1] Tests/test_file_fpx.py:11: olefile not installed
 SKIPPED [1] Tests/test_file_mic.py:15: olefile not installed
 SKIPPED [1] Tests/test_nanoarrow.py:21: Nanoarrow not installed
 SKIPPED [1] Tests/test_pyarrow.py:21: PyArrow not installed
-ERROR Tests/test_imagetk.py - NotImplementedError: Tcl_FindExecutable() is no...
-!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
-5 skipped, 6 warnings, 1 error in 12.99s
+SKIPPED [1] Tests/test_features.py:60: libimagequant not available
+SKIPPED [1] Tests/test_file_avif.py:513: aom decode not available
+SKIPPED [1] Tests/test_file_avif.py:520: rav1e encode not available
+SKIPPED [1] Tests/test_file_avif.py:558: aom decode not available
+SKIPPED [1] Tests/test_file_avif.py:566: rav1e encode not available
+SKIPPED [1] Tests/test_file_avif.py:599: svt encode not available
+SKIPPED [1] Tests/test_file_avif.py:797: psutil not installed
+SKIPPED [4] Tests/test_file_eps.py:87: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:101: Ghostscript not available
+SKIPPED [2] Tests/test_file_eps.py:210: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:233: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:249: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:260: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:273: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:281: Ghostscript not available
+SKIPPED [3] Tests/test_file_eps.py:295: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:322: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:338: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:360: Ghostscript not available
+SKIPPED [3] Tests/test_file_eps.py:382: Ghostscript not available
+SKIPPED [2] Tests/test_file_eps.py:393: Ghostscript not available
+SKIPPED [1] Tests/test_file_eps.py:439: Ghostscript not available
+SKIPPED [1] Tests/test_file_jpeg.py:766: djpeg not available
+SKIPPED [1] Tests/test_file_jpeg.py:1159: Windows only
+SKIPPED [1] Tests/test_file_jpeg2k.py:212: Extra image files not installed
+SKIPPED [1] Tests/test_file_jpeg2k.py:373: Extra image files not installed
+SKIPPED [1] Tests/test_file_jpeg2k.py:383: Extra image files not installed
+SKIPPED [4] Tests/test_file_jpeg2k.py:456: Extra image files not installed
+SKIPPED [1] Tests/test_file_jpeg2k.py:476: Extra image files not installed
+SKIPPED [1] Tests/test_file_libtiff.py:1171: WEBP compression support is not configured
+SKIPPED [1] Tests/test_file_libtiff.py:1581: Checks a Windows handle limit
+SKIPPED [1] Tests/test_file_msp.py:63: Extra image files not installed
+SKIPPED [1] Tests/test_file_msp.py:76: Even More Extra image files not installed
+SKIPPED [1] Tests/test_file_png.py:938: psutil not installed
+SKIPPED [1] Tests/test_file_sun.py:75: Extra image files not installed
+SKIPPED [1] Tests/test_file_sun.py:91: Extra image files not installed
+SKIPPED [1] Tests/test_file_tiff.py:1012: Extra image files not installed
+SKIPPED [1] Tests/test_file_tiff.py:1048: Windows only
+SKIPPED [1] Tests/test_file_wmf.py:62: requires Windows
+SKIPPED [1] Tests/test_font_leaks.py:29: psutil not installed
+SKIPPED [1] Tests/test_font_leaks.py:39: psutil not installed
+SKIPPED [1] Tests/test_image.py:91: IPython is not installed
+SKIPPED [1] Tests/test_image.py:1032: defusedxml is not installed
+SKIPPED [1] Tests/test_image_access.py:263: requires Windows
+SKIPPED [1] Tests/test_image_fromqimage.py:44: Qt bindings are not installed
+SKIPPED [1] Tests/test_image_fromqimage.py:49: Qt bindings are not installed
+SKIPPED [1] Tests/test_image_fromqimage.py:54: Qt bindings are not installed
+SKIPPED [1] Tests/test_image_fromqimage.py:59: Qt bindings are not installed
+SKIPPED [1] Tests/test_image_fromqimage.py:64: Qt bindings are not installed
+SKIPPED [1] Tests/test_image_quantize.py:28: libimagequant not available
+SKIPPED [1] Tests/test_image_quantize.py:121: libimagequant not available
+SKIPPED [2] Tests/test_imagefontctl.py:233: fails with this font
+SKIPPED [1] Tests/test_imagegrab.py:16: requires Windows or macOS
+SKIPPED [1] Tests/test_imagegrab.py:46: X connection failed: error 5
+SKIPPED [1] Tests/test_imagegrab.py:48: tests missing XCB
+SKIPPED [1] Tests/test_imagegrab.py:70: Only runs on macOS CI
+SKIPPED [1] Tests/test_imagegrab.py:96: macOS and Windows only
+SKIPPED [1] Tests/test_imagegrab.py:136: Windows only
+SKIPPED [1] Tests/test_imagegrab.py:148: Windows only
+SKIPPED [3] Tests/test_imagegrab.py:164: Linux with wl-clipboard only
+SKIPPED [2] Tests/test_imagegrab.py:180: Linux with wl-clipboard only
+SKIPPED [1] Tests/test_imageqt.py:19: Qt bindings are not installed
+SKIPPED [6] Tests/test_imageqt.py:44: Qt bindings are not installed
+SKIPPED [1] Tests/test_imageqt.py:53: Qt bindings are not installed
+SKIPPED [1] Tests/test_imageqt.py:58: Qt bindings are not installed
+SKIPPED [5] Tests/test_imageshow.py:52: Only run on CIs; hangs on Windows CIs
+SKIPPED [1] Tests/test_imageshow.py:118: IPython not installed
+SKIPPED [1] Tests/test_imagetk.py:37: TCL Error: no display name and no $DISPLAY environment variable
+SKIPPED [5] Tests/test_imagetk.py:61: TCL Error: no display name and no $DISPLAY environment variable
+SKIPPED [1] Tests/test_imagetk.py:81: TCL Error: no display name and no $DISPLAY environment variable
+SKIPPED [5] Tests/test_imagetk.py:88: TCL Error: no display name and no $DISPLAY environment variable
+SKIPPED [1] Tests/test_imagetk.py:101: TCL Error: no display name and no $DISPLAY environment variable
+SKIPPED [1] Tests/test_imagewin.py:39: Windows only
+SKIPPED [1] Tests/test_imagewin.py:49: Windows only
+SKIPPED [1] Tests/test_imagewin.py:63: Windows only
+SKIPPED [1] Tests/test_imagewin.py:75: Windows only
+SKIPPED [1] Tests/test_imagewin.py:89: Windows only
+SKIPPED [1] Tests/test_imagewin.py:122: Windows only
+SKIPPED [1] Tests/test_locale.py:33: Polish locale not available
+SKIPPED [1] Tests/test_qt_image_qapplication.py:55: Qt bindings are not installed
+SKIPPED [5] Tests/test_qt_image_toqimage.py:21: Qt bindings are not installed
+SKIPPED [1] Tests/test_shell_injection.py:38: djpeg not available
+SKIPPED [15] Tests/test_tiff_crashes.py:52: test image not found
+SKIPPED [1] Tests/test_tiff_crashes.py:68: test image not found
+SKIPPED [1] Tests/test_webp_leaks.py:17: psutil not installed
+XFAIL Tests/test_image_resample.py::TestCoreResampleAlphaCorrect::test_levels_rgba - Current implementation isn't precise enough
+XFAIL Tests/test_image_resample.py::TestCoreResampleAlphaCorrect::test_levels_la - Current implementation isn't precise enough
+XFAIL Tests/test_imagedraw.py::test_line_h_s1_w2 - failing test
+5583 passed, 141 skipped, 3 xfailed, 27 warnings in 83.18s (0:01:23)

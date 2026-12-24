@@ -1,2 +1,7 @@
 numpy/_core/tests/test_cpu_features.py {'passed': 9, 'skipped': 8} CPython: {'passed': 12, 'skipped': 5}
 numpy/_core/tests/test_nditer.py {'failed': 1, 'passed': 929, 'xfailed': 1} CPython: {'passed': 930, 'xfailed': 1}
+numpy/random/tests/test_direct.py {'passed': 102, 'skipped': 5} CPython: {'passed': 107}
+numpy/random/tests/test_extending.py {'skipped': 2} CPython: {'passed': 1, 'skipped': 1}
+143 files of 143, 4 differ: numpy/_core/tests/test_cpu_features.py numpy/_core/tests/test_nditer.py numpy/random/tests/test_direct.py numpy/random/tests/test_extending.py
+ours {'passed': 48151, 'skipped': 427, 'xfailed': 30, 'error': 8, 'failed': 4, 'xpassed': 1}
+CPython {'passed': 48161, 'skipped': 418, 'xfailed': 30, 'error': 8, 'xpassed': 1, 'failed': 3}
