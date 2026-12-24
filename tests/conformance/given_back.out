@@ -1,0 +1,34 @@
+generator, to its end same
+generator, close same
+generator, throw same
+generator, dropped same
+generator, in a cycle same
+generator, refuses to end same
+generator, close refused same
+generators, nested same
+generator, read by C same
+coroutine same
+coroutine, exception same
+coroutine, left same
+coroutine, throw same
+tasks same
+ctypes same
+ctypes, exception same
+ctypes, one in another same
+ctypes, new function same
+C API same
+C API, exception same
+sqlite3, function same
+sqlite3, exception same
+sqlite3, aggregate same
+sqlite3, collation same
+sqlite3, left same
+sqlite3, handlers same
+sqlite3, interrupted same
+comparison same
+isinstance same
+repr same
+json same
+re same
+weak reference same
+too deep same

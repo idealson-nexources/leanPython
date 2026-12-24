@@ -24,11 +24,15 @@ for n; do
   how="wheel"; grep -q "Building wheel for" "$n.pip" && how="compiled"
   v=$(grep -h '^Successfully installed' "$n.pip" | cut -d' ' -f3-)
   t=$SECONDS
-  timeout 300 python -W ignore -P "$HERE/$n.py" > "$n.txt" 2> "$n.err"; c=$?
-  if [ $c = 0 ] && cmp -s "$n.txt" "$HERE/$n.out"; then
+  timeout 300 python -W ignore -P "$HERE/$n.py" > "$n.txt" 2> "$n.err"; c=$?; cp "$HERE/$n.out" "$n.out"
+  # what must also last: many times the same
+  if [ $c = 0 ] && [ -e "$HERE/${n}_long.py" ]; then
+    timeout 900 python -W ignore -P "$HERE/${n}_long.py" >> "$n.txt" 2> "$n.err"; c=$?; cat "$HERE/${n}_long.out" >> "$n.out"
+  fi
+  if [ $c = 0 ] && cmp -s "$n.txt" "$n.out"; then
     echo "ok     $n ($how, pip $((t - s)) s, program $((SECONDS - t)) s) ${v:-already installed}"
   else
-    echo "FAILED $n ($how, exit code $c) $v: $(diff "$n.txt" "$HERE/$n.out" | sed -n 2p | cut -c1-150) $(tail -n 1 "$n.err" | cut -c1-150)"; bad=1
+    echo "FAILED $n ($how, exit code $c) $v: $(diff "$n.txt" "$n.out" | sed -n 2p | cut -c1-150) $(tail -n 1 "$n.err" | cut -c1-150)"; bad=1
   fi
 done
 pip check || bad=1

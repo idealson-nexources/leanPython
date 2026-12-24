@@ -53,6 +53,8 @@ private opaque vaCountPrim (va : USize) : BaseIO USize
   if low || n ≥ 10000 then return ← leaf 0 do raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
   callDepth.set (n + 1)
   let r ← act
+  -- C code may have left this stack and come back, with nothing of Lean on the way to notice it: this one would find its depth as it was within `act`
+  discard <| moved.toBaseIO
   callDepth.set n
   return r
 

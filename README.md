@@ -252,7 +252,6 @@ The code is frozen (`ed43d48`). What is left before the closing of the project i
 
 ### Known faults
 
-- **`gevent` stops after about 10,000 greenlets**: `while True: gevent.spawn(f).get()` ends with a `RecursionError` in the hub, then `LoopExit`, at round 9,998. A server that starts a greenlet for each request stops after as many requests. **To be corrected before the next measure.**
 - **Bytes that several threads give at the same time to calls that wait** (`hashlib.pbkdf2_hmac`, and by reading the code all calls that let other threads run) may be counted wrongly: a call gives its arguments back after it let the other threads run, and two threads may then change the same count. Memory leaks, or is freed too early, and the process may end with a segmentation fault: seen with 4 threads that call `pbkdf2_hmac` 20,000 times in all on the same bytes, in about one round of three. The commit `ed43d48` and those before have it. **To be corrected first.**
 - **A list that C code puts in a dict** which then goes to Python loses about 90 bytes each time, for good: `orjson.loads('{"t": ["a"]}')` in a loop took 693 MB after 55,000 jobs, against 19 MB with CPython. **To be corrected before the next measure.**
 - **`pandas` 3 warns where it should not**: `self.df["b"] = 1`, `frames[0]["b"] = 1` or the same with a global variable gives a `ChainedAssignmentError` warning, though the assignment is made. `sys.getrefcount(self)` is one less than CPython's in a `__setitem__` that an operation calls, and `pandas` decides by it.

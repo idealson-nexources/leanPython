@@ -1601,7 +1601,9 @@ def stackOf (t : USize) : BaseIO Unit := do
   if n != (← stackNo.get) then
     let s ← snapshot
     let old ← stackNo.get
-    if old != (← lastRun.get) && (s.frame.isSome || !(s.exc matches .none)) then
+    -- also one without a frame, such as that of a hub written in C, which its loop calls: taken for a new one when it comes back, it would
+    -- begin where the other one stopped, one call deeper each time. `dropStack` takes it away with its greenlet.
+    if old != (← lastRun.get) then
       let c ← ctxP.get
       stacks.modify (·.insert old ⟨s, c⟩)
     let new := (← stacks.get)[n]?
