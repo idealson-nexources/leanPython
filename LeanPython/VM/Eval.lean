@@ -1746,6 +1746,7 @@ partial def callV (fr : @& Frame) (f : Value) (a : Array Value) : M Value := do
     let nf ← rdFn r
     if h : 0 < a.size then if isCls (typeOf a[0]) nf.owner then nf.fn a #[] else callKw f a #[]
     else callKw f a #[]
+  | .obj (.cls c) _ (.opq u) => do if c.addr == (← lruClass.get) then (← lruHook.get) u a else callKw f a #[]
   | _ => callKw f a #[]
 
 /-- Truth of an expression. -/

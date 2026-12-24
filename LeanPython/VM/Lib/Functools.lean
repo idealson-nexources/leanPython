@@ -55,6 +55,35 @@ def lruKey (c : LruCache) (args : Array Value) (kw : Kw) : Value := Id.run do
     for (_, v) in kw do k := k.push (typeOf v)
   return .tuple k
 
+def lruCall (cell : Cell LruCache) (args : Array Value) (kw : Kw) : M Value := do
+  let c ← cell.get
+  if c.max == some 0 then
+    cell.modify fun c => { c with misses := c.misses + 1 }
+    return ← callKw c.fn args kw
+  let key := lruKey c args kw
+  let h ← hashV key
+  match ← c.tab.find h key eqv with
+  | some i =>
+    let v := c.tab.entries[i]!.v
+    cell.modify fun c =>
+      let c := { c with hits := c.hits + 1 }
+      -- the table may have changed while keys were compared
+      if c.max.isNone || c.tab.entries.size ≤ i || c.tab.entries[i]!.h != h then c
+      else if i + 1 == c.tab.entries.size then c
+      else { c with tab := (c.tab.eraseAt i).push h key v }
+    return v
+  | none =>
+    cell.modify fun c => { c with misses := c.misses + 1 }
+    let fn := c.fn
+    let v ← callKw fn args kw
+    let t := (← cell.get).tab
+    if (← t.find h key eqv).isNone then
+      cell.modify fun c =>
+        let full := c.max.any (c.tab.live ≥ ·)
+        let tab := if full then match nextEntry c.tab 0 with | some (i, _) => c.tab.eraseAt i | none => c.tab else c.tab
+        { c with tab := tab.push h key v }
+    return v
+
 def initFunctools : BaseIO Unit := do
   regStatic keyWrapT "__new__" fun _ _ => typeError "cannot create 'functools.KeyWrapper' instances"
   regStatic partialT "__new__" fun a kw => do
@@ -137,36 +166,9 @@ def initFunctools : BaseIO Unit := do
       let d ← rdDict d
       if let .obj _ od _ := o then modDict od fun x => { d with slots := x.slots, guard := x.guard }
     return o
-  reg lruT "__call__" fun a kw => do
-    let cell ← ld a[0]!
-    let c ← cell.get
-    let args := a.extract 1 a.size
-    if c.max == some 0 then
-      cell.modify fun c => { c with misses := c.misses + 1 }
-      return ← callKw c.fn args kw
-    let key := lruKey c args kw
-    let h ← hashV key
-    match ← c.tab.find h key eqv with
-    | some i =>
-      let v := c.tab.entries[i]!.v
-      cell.modify fun c =>
-        let c := { c with hits := c.hits + 1 }
-        -- the table may have changed while keys were compared
-        if c.max.isNone || c.tab.entries.size ≤ i || c.tab.entries[i]!.h != h then c
-        else if i + 1 == c.tab.entries.size then c
-        else { c with tab := (c.tab.eraseAt i).push h key v }
-      return v
-    | none =>
-      cell.modify fun c => { c with misses := c.misses + 1 }
-      let fn := c.fn
-      let v ← callKw fn args kw
-      let t := (← cell.get).tab
-      if (← t.find h key eqv).isNone then
-        cell.modify fun c =>
-          let full := c.max.any (c.tab.live ≥ ·)
-          let tab := if full then match nextEntry c.tab 0 with | some (i, _) => c.tab.eraseAt i | none => c.tab else c.tab
-          { c with tab := tab.push h key v }
-      return v
+  reg lruT "__call__" fun a kw => do lruCall (← ld a[0]!) (a.extract 1 a.size) kw
+  if let .cls r := lruT then lruClass.set r.addr
+  lruHook.set fun u a => lruCall (u.ref LruCache) a #[]
   regS lruT "cache_info" "" fun v _ => do
     let c ← (← ld v).get
     call c.infoT #[.int c.hits, .int c.misses, (c.max.map fun n => Value.int n).getD .none, .int c.tab.live]
