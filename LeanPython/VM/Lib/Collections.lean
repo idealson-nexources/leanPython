@@ -464,7 +464,7 @@ def initDicts : BaseIO Unit := do
     | _ => typeError s!"descriptor for index '{← strV (← (← tg v).get)[0]!}' for tuple subclasses doesn't apply to '{← typeName a[0]!}' object"
   regS tupleGetterT "__set__" "instance, value, /" fun _ _ => attrError "can't set attribute"
   regS tupleGetterT "__delete__" "instance, /" fun _ _ => attrError "can't delete attribute"
-  regGet tupleGetterT "__doc__" (fun v => return (← (← tg v).get)[1]!) (some fun v x => do (← tg v).modify (·.set! 1 (if x matches .unbound then .none else x)))
+  regGet tupleGetterT "__doc__" (fun v => return (← (← tg v).get)[1]!) (some fun v x => do (← tg v).modify (·.set! 1 (if x matches .unbound then .none else x))) true
   regS tupleGetterT "__reduce__" "" fun v _ => do return .tuple #[tupleGetterT, .tuple (← (← tg v).get)]
   regS tupleGetterT "__repr__" "" fun v _ => do
     let a ← (← tg v).get

@@ -565,10 +565,14 @@ def initType : BaseIO Unit := do
     return docOf (← docKey c)
   regGet typeT "__doc__" (fun v => do
     if isCls v typeT then return docOf "builtins.type"
-    -- in these classes the attribute describes the instances
-    if isCls v funcT || isCls v methT then return docOf (← docKey v)
     match ← own "__doc__" v with
     | some d => match d with
+      -- in the dictionary of `property`, `function`… it describes the instances
+      | .desc .. => match v with
+        | .cls r => do
+          let t ← if (← rdCls r).builtin then pure (docOf (← docKey v)) else pure .none
+          return if t matches .none then d else t
+        | _ => return d
       | .obj c .. => match ← lookupMro c "__get__" with
         | some g => call g #[d, .none, v]
         | none => return d
@@ -709,10 +713,10 @@ def initFuncs : BaseIO Unit := do
   getF "__qualname__" (fun d => return .str d.qual) (some fun r x => do let s ← needStr "__qualname__" x; upd r ({ · with qual := s }))
   getF "__module__" (fun d => do match d.module with
     | .unbound => return ((← rdDict d.globals).getStr? "__name__").getD .none
-    | m => return m) (some fun r x => upd r ({ · with module := if x matches .unbound then .none else x }))
+    | m => return m) (some fun r x => upd r ({ · with module := if x matches .unbound then .none else x })) true
   getF "__doc__" (fun d => return match d.doc with
     | .unbound => match d.code.info.doc with | some s => .str s | none => .none
-    | x => x) (some fun r x => upd r ({ · with doc := if x matches .unbound then .none else x }))
+    | x => x) (some fun r x => upd r ({ · with doc := if x matches .unbound then .none else x })) true
   let renew (r : U) (f : FuncData → FuncData) : M Unit := do let version ← nextFuncTag; upd r fun d => { f d with version }
   getF "__defaults__" (fun d => return d.defaultsV) (some fun r x => do
     match x.prim with

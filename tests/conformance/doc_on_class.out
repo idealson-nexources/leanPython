@@ -1,0 +1,60 @@
+property str Property attribute. member_descriptor
+function str Create a function object. member_descriptor
+method str Create a bound instance method object. getset_descriptor
+builtin_function_or_method getset_descriptor None getset_descriptor
+getset_descriptor getset_descriptor None getset_descriptor
+member_descriptor getset_descriptor None getset_descriptor
+method_descriptor getset_descriptor None getset_descriptor
+wrapper_descriptor getset_descriptor None getset_descriptor
+method-wrapper getset_descriptor None getset_descriptor
+classmethod_descriptor getset_descriptor None getset_descriptor
+classmethod str classmethod(function) -> method str
+staticmethod str staticmethod(function) -> method str
+partial str partial(func, *args, **keywords) - new function with partial application str
+cached_property NoneType None NoneType
+int str int([x]) -> integer str
+type str type(object) -> the object's type getset_descriptor
+object str The base class of the class hierarchy. str
+module str Create a module object. str
+GenericAlias str Represent a PEP 585 generic type str
+Property attribute.
+
+  fget
+    function to be used for getting an attribute value
+  fset
+    function to be used for setting an attribute value
+  fdel
+    function to be used for del'ing an attribute
+  doc
+    docstring
+
+Typical use is to define a managed attribute x:
+
+class C(object):
+    def getx(self): return self._x
+    def setx(self, value): self._x = value
+    def delx(self): del self._x
+    x = property(getx, setx, delx, "I'm the 'x' property.")
+
+Decorators make defining new properties or modifying existing ones easy:
+
+class C(object):
+    @property
+    def x(self):
+        "I am the 'x' property."
+        return self._x
+    @x.setter
+    def x(self, value):
+        self._x = value
+    @x.deleter
+    def x(self):
+        del self._x
+True
+<member '__doc__' of 'property' objects>
+a kind of property | the function | given | None
+None | the function | given | None
+the function | given | None
+changed | changed | False
+Alias for field number 0 | member_descriptor member_descriptor
+cannot set '__doc__' attribute of immutable type 'property'
+new
