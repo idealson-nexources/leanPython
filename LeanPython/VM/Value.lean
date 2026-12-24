@@ -1055,6 +1055,8 @@ structure WeakData where
   basic : Nat := 0
   /-- Address of the object when it is one of C, whose proxies come and go. -/
   native : USize := 0
+  /-- Another weak reference is made to this one, and has its address. -/
+  watched : Bool := false
 instance : Inhabited WeakData := ⟨{}⟩
 
 structure DescData where

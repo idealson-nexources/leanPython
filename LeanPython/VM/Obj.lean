@@ -1091,8 +1091,12 @@ def weakOf (v : Value) (any := false) : M WeakData := do
   match v with
   | .obj c d (.owned g (.opq p)) => return { mk 0 d with cls := c, own := g.addr, state := p.raw }
   -- a weak reference is not held either: it counts as gone when the table alone has it
-  | .obj c d (.owned g (.weak p)) => return { mk 8 d with cls := c, own := g.addr, state := p.raw }
-  | .obj c d (.weak p) => return { mk 8 d with cls := c, state := p.raw }
+  | .obj c d (.owned g (.weak p)) =>
+    (p.ref WeakData).modify ({ · with watched := true })
+    return { mk 8 d with cls := c, own := g.addr, state := p.raw }
+  | .obj c d (.weak p) =>
+    (p.ref WeakData).modify ({ · with watched := true })
+    return { mk 8 d with cls := c, state := p.raw }
   | .obj c d (.owned g p) => return { mk 0 d with cls := c, prim := p, own := g.addr }
   | .obj c d (.opq p) =>
     -- without `__dict__`, the attributes and the state go together
@@ -1621,6 +1625,26 @@ end
 @[inline] def pending : BaseIO Unit := do
   if ← attention.get then runPending
 
+/-- The weak references of a key in `weakTab`, without those that nothing else holds any more. A reference that another one refers to stays: `weakGet`
+reads its address. -/
+def weakHeld (key : USize) : BaseIO (Array U) := do
+  let ws := (← weakTab.get)[key]?.getD #[]
+  let known := (Array.range ws.size).map fun i => decide (elemRefs ws i.toUSize > 1)
+  let mut out := #[]
+  for r in ws, k in known do
+    if k then out := out.push r
+    else if (← (r.ref WeakData).get).watched then out := out.push r
+  return out
+/-- Put a weak reference in `weakTab`. What is gone leaves the table then: a loop that makes references to one object (`d[x]` of a `WeakKeyDictionary`)
+would go through all those of the turns before, until a collection takes them away. They are looked for when their number is a power of two, as an object
+may have many that are held. -/
+def addWeak (key : USize) (r : U) : BaseIO Unit := do
+  let n := ((← weakTab.get)[key]?.map (·.size)).getD 0
+  if n &&& (n - 1) == 0 then
+    let ws ← weakHeld key
+    weakTab.modify (·.insert key (ws.push r))
+  else weakTab.modify (·.alter key fun ws => some ((ws.getD #[]).push r))
+
 /-- `weakref.ref(v, callback)` as an instance of `cls`; `basic` as in `WeakData`. -/
 def mkWeak (cls v callback : Value) (basic : Nat := 0) : M Value := do
   let w ← weakOf v
@@ -1630,7 +1654,7 @@ def mkWeak (cls v callback : Value) (basic : Nat := 0) : M Value := do
       if d.basic == basic then return ← weakSelf d r
   let attrs ← newAttrs
   let r ← mkU { w with callback := if w.alive then callback else .none, self := attrs.raw, selfCls := cls, basic }
-  if w.alive then weakTab.modify fun t => t.insert w.key ((t[w.key]?.getD #[]).push r)
+  if w.alive then addWeak w.key r
   -- an instance of a class of C stands in a block
   if !isCls cls weakT then if let some v ← (← nativeNew.get) cls (.weak r) then return v
   return .obj cls attrs (.weak r)
@@ -1639,7 +1663,7 @@ def mkWeak (cls v callback : Value) (basic : Nat := 0) : M Value := do
 def ownWeak (v : Value) : M U := do
   let w ← weakOf v true
   let r ← mkU { w with basic := 3 }
-  if w.alive then weakTab.modify fun t => t.insert w.key ((t[w.key]?.getD #[]).push r)
+  if w.alive then addWeak w.key r
   return r
 
 -- ============================================================
