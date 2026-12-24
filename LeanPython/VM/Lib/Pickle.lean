@@ -277,7 +277,7 @@ structure Out where
   /-- Is there something that `plain` does not handle: no frames, no memo, persistent objects? -/
   other : Bool
 
-@[extern c inline "({ lean_object* o_ = #1; size_t n_ = lean_string_size(#2) - 1, m_ = lean_sarray_size(o_); if (lean_is_exclusive(o_) && lean_sarray_capacity(o_) >= m_ + n_) { __builtin_memcpy(lean_sarray_cptr(o_) + m_, lean_string_cstr(#2), n_); lean_sarray_set_size(o_, m_ + n_); } else { lean_object* t_ = lean_string_to_utf8(#2); o_ = lean_byte_array_copy_slice(t_, lean_box(0), o_, lean_box(m_), lean_box(n_), 0); lean_dec(t_); } o_; })"]
+@[extern c inline "({ lean_object* o_ = #1; size_t n_ = lean_string_size(#2) - 1, m_ = lean_sarray_size(o_); if (lean_is_exclusive(o_) && lean_sarray_capacity(o_) >= m_ + n_) { __builtin_memcpy(lean_sarray_cptr(o_) + m_, lean_string_cstr(#2), n_); lean_sarray_set_size(o_, m_ + n_); } else { lean_inc(#2); lean_object* t_ = lean_string_to_utf8(#2); o_ = lean_byte_array_copy_slice(t_, lean_box(0), o_, lean_box(m_), lean_box(n_), 0); lean_dec(t_); } o_; })"]
 private opaque appendText (b : ByteArray) (s : @& String) : ByteArray
 
 namespace Out
