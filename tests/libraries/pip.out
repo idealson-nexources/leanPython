@@ -1,0 +1,13 @@
+0
+['pip', '25.0.1']
+1
+Looking in indexes: https://127.0.0.1:1/
+Could not fetch URL https://127.0.0.1:1/nothing/: There was a problem confirming the ssl certificate: HTTPSConnectionPool(host='127.0.0.1', port=1): Max retries exceeded with url: /nothing/ (Caused by SSLError("Can't connect to HTTPS URL because the SSL module is not available.")) - skipping
+ WARNING: Disabling truststore since ssl support is missing
+WARNING: pip is configured with locations that require TLS/SSL, however the ssl module in Python is not available.
+ERROR: Could not find a version that satisfies the requirement nothing (from versions: none)
+ERROR: No matching distribution found for nothing
+
+0
+pip==25.0.1
+ 

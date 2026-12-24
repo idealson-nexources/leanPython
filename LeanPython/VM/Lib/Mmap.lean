@@ -400,6 +400,7 @@ def spAt (p : Int) : M Value := do
   structSeq spwdT 9 #[← s 0, ← s 8, i 16, i 24, i 32, i 40, i 48, i 56, i 64, ← s 0, ← s 8]
 
 def initOld : BaseIO Unit := do
+  nativeCond.modify (·.insert "_crypt" (return (← findCrypt).isSome))
   defMod "_crypt" do
     return [← fnS "_crypt" "crypt" "word, salt, /" fun a => do
       let w ← cName a[0]! "crypt" "1"

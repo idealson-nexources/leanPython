@@ -457,6 +457,7 @@ def initSys (path : Array String) : M Unit := do
   let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
     .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, b (← utf8Mode.get), b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
   let lst (xs : Array String) : BaseIO Value := mkList (xs.map .str)
+  let needLib ← nativeCond.get
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys" n sig g
   let none1 (x : M Unit) : M Value := do x; return .none
   -- `name`: extension modules built for CPython 3.12 load here, and installers choose them by this name; `_leanpython` tells us apart
@@ -507,7 +508,8 @@ def initSys (path : Array String) : M Unit := do
     ("dont_write_bytecode", .bool (cf.dontWrite || dirs != [""])), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
     ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (xOptions cf.xopts)),
     ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (.str n)) PSet.empty))),
-    ("builtin_module_names", .tuple (((← natives.get).toArray.map (·.1) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
+    -- `native?` adds those that need a library of the system
+    ("builtin_module_names", .tuple ((((← natives.get).toArray.map (·.1)).filter (!needLib.contains ·) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
     ("float_info", ← structSeq floatInfoT 11 #[.float 1.7976931348623157e308, .int 1024, .int 308, .float 2.2250738585072014e-308, .int (-1021), .int (-307), .int 15, .int 53, .float 2.220446049250313e-16, .int 2, .int 1]),
     ("int_info", ← structSeq intInfoT 4 #[.int 30, .int 4, .int 4300, .int 640]),
     ("hash_info", ← structSeq hashInfoT 9 #[.int 64, .int 2305843009213693951, .int 314159, .int 0, .int 1000003, .str "siphash13", .int 64, .int 128, .int 0]),

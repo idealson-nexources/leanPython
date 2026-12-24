@@ -35,7 +35,7 @@ How to read the 98.2 %: it comes from the last run of the whole suite (463 files
 
 **Language**: all of Python 3.12's syntax, including generators and coroutines, `match`, decorators, `async`/`await`, exception groups (`except*`), type parameters (`def f[T]`, `type X = ...`), metaclasses and descriptors, `exec`/`eval`, tracebacks, and an interactive session. Syntax errors carry CPython's messages and positions.
 
-**Standard library**: the pure Python modules of CPython 3.12.16, unmodified, over modules written in Lean for what CPython writes in C (`_io`, `_datetime`, `_decimal`, `_pickle`, `_sre`, `_socket`, `_asyncio`, `zlib`, …). `ssl`, `sqlite3`, `ctypes`, `curses`, `tkinter`, `readline`, `dbm` and `uuid` use the system's libraries, loaded at run time as CPython does; without the library the module is absent.
+**Standard library**: the pure Python modules of CPython 3.12.16, unmodified, over modules written in Lean for what CPython writes in C (`_io`, `_datetime`, `_decimal`, `_pickle`, `_sre`, `_socket`, `_asyncio`, `zlib`, …). `ssl`, `sqlite3`, `ctypes`, `curses`, `tkinter`, `readline`, `dbm`, `crypt` and `uuid` use the system's libraries, loaded at run time as CPython does; without the library the module is absent.
 
 **Introspection**: `dis`, `marshal` and `co_code` give CPython's bytecode; `sys.settrace`, `sys.setprofile` and `sys.monitoring` report the same events; debuggers can jump to another line.
 
@@ -43,7 +43,7 @@ How to read the 98.2 %: it comes from the last run of the whole suite (463 files
 
 **C API**: the functions, macros and memory layout of `Python.h` for CPython 3.12, written in Lean. What Debian ships as `python3-dev` (headers, `python3.12-config`, `pkg-config` files, `libpython3.12` shared and static) can be produced and installed.
 
-**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement. Where leanSpec allows it, install the real ones: `pydantic`, `numpy` and `pytest` from PyPI run its tests here (`numba` not yet, see [known faults](#known-faults)).
+**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`, and a small SQL engine for systems without the library of SQLite. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement. Where leanSpec allows it, install the real ones: `pydantic`, `numpy` and `pytest` from PyPI run its tests here (`numba` not yet, see [known faults](#known-faults)).
 
 The replacements were compared with the real packages under CPython on 24 December, and nearly all of them gave some wrong results without an error: `a[::-1] = a` did nothing, `np.uint8(300)` gave 44, `Union[float, int]` in `pydantic` made 1.0 of 1, `yaml.safe_load("a: 1:30")` gave a text in place of 90, `yaml.safe_dump` wrote the text `1:30` without quotes, so that it is read back as a number, label values of `prometheus_client` were not escaped, `httpx` left out options that it did not know. Each case that we found is corrected or raises `NotImplementedError`:
 
@@ -56,6 +56,7 @@ The replacements were compared with the real packages under CPython on 24 Decemb
 | `pytest` 9.2.0 | 1,041 results of `raises`, `approx`, identifiers, fixtures, marks | `async` tests pass without a plugin |
 | `numba` | not comparable: functions run as they are, in Python | integers do not wrap around at 64 bits |
 | `hypothesis` | not comparable: other random values | fewer kinds of values are tried |
+| SQLite (`_sqlite3`), used only where its library is missing | one program of some twenty statements (`tests/libraries.sh`) | not compared at length; it refuses joins, views, triggers, `ALTER TABLE` and more, and its `sqlite_version` is `0.0.0`, which no SQLite has |
 
 `tests/replacements.sh` repeats a part of it, about 10,800 results recorded with CPython and the real packages.
 
@@ -256,7 +257,6 @@ The code is frozen (`ed43d48`). What is left before the closing of the project i
 - **`pandas` 3 warns where it should not**: `self.df["b"] = 1`, `frames[0]["b"] = 1` or the same with a global variable gives a `ChainedAssignmentError` warning, though the assignment is made. `sys.getrefcount(self)` is one less than CPython's in a `__setitem__` that an operation calls, and `pandas` decides by it.
 - **An instance of a subclass of `datetime.tzinfo` with `__reduce__ = object.__reduce__`** (`dateutil.tz.tzlocal`) can be neither copied nor pickled: `TypeError`.
 - **`lake test` sometimes crashes or hangs** in `LeanPythonTest/Crypto` (about 1 run in 30), and so may any program in Lean that calls `LeanPython.Interpreter.interpret` while it has other threads. The program `leanPython` does not have this fault.
-- **A module whose system library is missing is said to be there** once `importlib.util` is loaded: without Tcl, `import tkinter` raises `NotImplementedError` and not `ImportError`, so `except ImportError` does not catch it. So it is with `ssl`, `ctypes`, `curses`, `readline`, `_gdbm`, `_dbm` and `_uuid`; without SQLite, `import sqlite3` raises `ValueError`. Until the correction: install the library. The first `import`, before `importlib.util`, is right (but for `sqlite3`).
 - **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions). A correction is written on a work branch: with it, `numba`'s examples and leanSpec's tests that use it pass. It was not ready for the freeze and is the first thing to come after it.
 - **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
 
@@ -389,6 +389,7 @@ lake test                    # Lean unit tests (#eval/#guard assertions)
 tests/replacements.sh        # our replacements of third-party packages, compared with the real ones
 tests/capi/run.sh python3.12 # extension modules in C, compared with the CPython given
 python3 tests/locales.py .lake/build/bin/leanPython python3.12   # what `setlocale` changes, on 21 locales; needs localedef
+tests/libraries.sh           # programs on a system without OpenSSL, SQLite, libffi, Tk…, which it hides
 tests/packages/pip.sh        # a new environment, ten packages from PyPI and a program for each
 tests/packages.sh            # pip, build tools, packages compiled from source; needs PyPI
 ./test_leanspec.sh           # E2E integration tests (19 tiers against real leanSpec files)

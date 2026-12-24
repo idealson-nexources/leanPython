@@ -136,6 +136,7 @@ def frozenOf (name : String) : BaseIO (Option (ByteArray × Bool)) := do
 
 /-- Add a module written in C to those built in: its entry point runs at its import. -/
 def addInit (name : String) (f : USize) : BaseIO Unit := do
+  nativeCond.modify (·.erase name)
   natives.modify fun m => m.insert name do
     start
     let spec ← callMeth (← importModule "_frozen_importlib") "ModuleSpec" #[.str name, .none]

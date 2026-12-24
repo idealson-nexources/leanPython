@@ -91,6 +91,9 @@ def _make(ext):
                     return spec
             package = _embed.is_package(self._prefix + last)
             if package is None:
+                # in CPython these modules are files of this directory
+                if not self._prefix and _embed.is_optional(last):
+                    return _boot.BuiltinImporter.find_spec(last)
                 return None
             base = self.path + "/" + last
             if package:
@@ -103,13 +106,18 @@ def _make(ext):
             pass
 
         def iter_modules(self, prefix=""):
-            seen = set()
+            seen, builtin = set(), sys.builtin_module_names
             for name in sorted(_embed.names()):
                 if name.startswith(self._prefix):
                     last = name[len(self._prefix):]
                     if last and "." not in last and last not in seen:
                         seen.add(last)
                         yield prefix + last, _embed.is_package(name)
+            if not self._prefix:
+                # once imported they are among the built-in names, like the others that CPython has as files
+                for name in _embed.optional():
+                    if name not in builtin and name not in seen:
+                        yield prefix + name, False
 
         def __repr__(self):
             return f"EmbeddedFinder({self.path!r})"

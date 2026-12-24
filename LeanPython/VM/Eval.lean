@@ -15,8 +15,20 @@ initialize embedded : Cell (Std.HashMap String String) ← mkCell {}
 initialize libPackages : Cell (Std.HashSet String) ← mkCell {}
 /-- Native modules, completed by their embedded Python part if there is one. -/
 initialize natives : Cell (Std.HashMap String (M Dict)) ← mkCell {}
-/-- Native modules that exist only if this holds (a system library is present). -/
+/-- Native modules that exist only if this holds: a system library is there, which this opens. -/
 initialize nativeCond : Cell (Std.HashMap String (BaseIO Bool)) ← mkCell {}
+/-- The native module of this name, unless it needs a library that the system does not have. All that imports or looks for a module asks here.
+The libraries are opened when a module is asked for, not before: until then `sys.builtin_module_names` does not list the modules that need one.
+`importlib` makes only modules that are listed. -/
+def native? (name : String) : BaseIO (Option (M Dict)) := do
+  let some init := (← natives.get)[name]? | return none
+  if let some there := (← nativeCond.get)[name]? then
+    if !(← there) then return none
+    if let some (.tuple a) := (← rdDict sysD).getStr? "builtin_module_names" then
+      if !a.any (fun | .str s => s == name | _ => false) then modDict sysD (·.setStr "builtin_module_names" (.tuple ((a.push (.str name)).qsort less)))
+  return some init
+where
+  less (a b : Value) : Bool := match a, b with | .str a, .str b => a < b | _, _ => false
 /-- What to run once a native module is in place. -/
 initialize nativeExec : Cell (Std.HashMap String (M Unit)) ← mkCell {}
 /-- Operations on type parameters. -/
@@ -4104,8 +4116,7 @@ partial def importModule (name : String) : M Value := do
   auditImport name
   let parts := name.splitOn "."
   let parent := ".".intercalate parts.dropLast
-  let there ← match (← nativeCond.get)[name]? with | some f => f | none => pure true
-  if let (true, some n) := (there, (← natives.get)[name]?) then
+  if let some n := ← native? name then
     let d ← newModule name none false
     for (k, v) in (← n).items do if let .str k := k then modDict d (·.setStr k v)
     let m ← mkModule d

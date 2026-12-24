@@ -1185,24 +1185,6 @@ initialize do
     -- SQLITE_TRACE_STMT
     discard <| setHook v a[0]! 0 (fun f x => ci "sqlite3_trace_v2" #[.p s.db, .i 1, .p f, .p x]) (traceAddr ())
     return .none
-  if (← load) && (← sym? "sqlite3_load_extension").isSome then
-    regS conT "enable_load_extension" "enable, /" fun v a => do
-      let on ← truthy a[0]!
-      VM.audit "sqlite3.enable_load_extension" #[v, .bool on]
-      let s ← con v
-      if (← ci "sqlite3_enable_load_extension" #[.p s.db, .i (if on then 1 else 0)]) != 0 then fail operationalT "Error enabling load extension"
-      return .none
-    regS conT "load_extension" "name, /, *, entrypoint=" fun v a => do
-      let name ← argS "load_extension" "argument 1" a[0]!
-      let entry ← if a[1]! matches .unbound | .none then pure Arg.null else z <$> argS "load_extension" "argument 'entrypoint'" a[1]!
-      VM.audit "sqlite3.load_extension" #[v, a[0]!]
-      let s ← con v
-      let out ← room 16
-      if (← ci "sqlite3_load_extension" #[.p s.db, z name, entry, .b out]) != 0 then
-        let m ← textAt (u64 out 0)
-        discard <| c "sqlite3_free" #[.i (u64 out 0)]
-        fail operationalT m
-      return .none
   for (n, many) in [("execute", false), ("executemany", true)] do
     regS conT n (if many then "sql, parameters, /" else "sql, parameters=, /") fun v a => do
       if !isStr a[0]! then typeError s!"{n}() argument 1 must be str, not {← typeName a[0]!}"
@@ -1315,10 +1297,31 @@ initialize do
 -- The module
 -- ============================================================
 
+/-- The methods that depend on how the library was made. -/
+def extensionMethods : BaseIO Unit := do
+  if (← sym? "sqlite3_load_extension").isNone then return
+  regS conT "enable_load_extension" "enable, /" fun v a => do
+    let on ← truthy a[0]!
+    VM.audit "sqlite3.enable_load_extension" #[v, .bool on]
+    let s ← con v
+    if (← ci "sqlite3_enable_load_extension" #[.p s.db, .i (if on then 1 else 0)]) != 0 then fail operationalT "Error enabling load extension"
+    return .none
+  regS conT "load_extension" "name, /, *, entrypoint=" fun v a => do
+    let name ← argS "load_extension" "argument 1" a[0]!
+    let entry ← if a[1]! matches .unbound | .none then pure Arg.null else z <$> argS "load_extension" "argument 'entrypoint'" a[1]!
+    VM.audit "sqlite3.load_extension" #[v, a[0]!]
+    let s ← con v
+    let out ← room 16
+    if (← ci "sqlite3_load_extension" #[.p s.db, z name, entry, .b out]) != 0 then
+      let m ← textAt (u64 out 0)
+      discard <| c "sqlite3_free" #[.i (u64 out 0)]
+      fail operationalT m
+    return .none
+
 initialize do
   nativeCond.modify (·.insert "_sqlite3" load)
   defMod "_sqlite3" do
-    discard <| load
+    if ← load then extensionMethods
     let m := "_sqlite3"
     let safe := match (← c? "sqlite3_threadsafe" #[]).map int32 with | some 1 => 3 | some 2 => 1 | _ => 0
     let version ← match ← c? "sqlite3_libversion" #[] with | some p => textAt p | none => pure ""

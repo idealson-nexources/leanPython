@@ -1,0 +1,16 @@
+True
+-1
+-1
+2
+[(1, 'x', 2.5), (2, 'y', None), (3, 'z', b'\x00\x01'), (4, 'x', 7)]
+[('x', 2, 9.5), ('z', 1, 0.0)]
+[(4,)]
+[]
+[(1, 2), (2, None), (3, b'\x00\x01'), (4, 8)]
+[]
+[(2, 'y')]
+UNIQUE constraint failed: t.a
+no such column: missing
+b'SQLite format 3\x00'
+[(500, 41541750, '0', 249001)]
+_sqlite3

@@ -584,6 +584,11 @@ def initMarshal : BaseIO Unit := do
         let some b ← Tree.encode c true 5 | return .none
         let some d ← Tree.decode b none c.info.file 5 | return .bool false
         return .tuple #[d.self, .bool ((← Tree.encode d true 5) == some b), .int b.size],
+      -- the modules written in Lean over a library that this system has: in CPython they are files of the library's directory
+      ← f "optional" "" fun _ => do
+        let names := (← nativeCond.get).toArray.qsort (·.1 < ·.1)
+        mkList ((← names.filterM (·.2)).map (.str ·.1)),
+      ← f "is_optional" "name, /" fun a => do return .bool ((← nativeCond.get).contains (str a[0]!)),
       ← f "names" "" fun _ => do
         let lib ← embedded.get
         mkList (lib.toArray.map fun x => .str x.1)]
@@ -608,7 +613,7 @@ def initMarshal : BaseIO Unit := do
       | "sys" => return .module sysD
       | "builtins" => return .module builtinsD
       | _ =>
-        let some init := (← natives.get)[n]? | return .none
+        let some init := ← native? n | return .none
         let d ← newModule n none false
         for (k, v) in (← init).items do if let .str k := k then modDict d (·.setStr k v)
         return .module d
@@ -622,8 +627,8 @@ def initMarshal : BaseIO Unit := do
         return .none,
       ← f "is_builtin" "name, /" fun a => do
         let n ← name a[0]!
-        let known := (← natives.get).contains n
-        return .int (if n == "sys" || n == "builtins" then -1 else if known then 1 else 0),
+        if n == "sys" || n == "builtins" then return .int (-1)
+        return .int (if (← native? n).isSome then 1 else 0),
       ← f "is_frozen" "name, /" fun a => do return .bool (← find (← name a[0]!)).isSome,
       ← f "is_frozen_package" "name, /" fun a => do
         let n ← name a[0]!
@@ -662,7 +667,7 @@ def initMarshal : BaseIO Unit := do
         return .int i.override,
       ← f "create_builtin" "spec, /" fun a => do
         let n ← name (← getattr a[0]! "name")
-        if (← natives.get).contains n then if let some m := (← rdDict sysModules).getStr? n then return m
+        if (← native? n).isSome then if let some m := (← rdDict sysModules).getStr? n then return m
         builtinMod n,
       ← f "exec_builtin" "mod, /" fun a => do
         if let some (.str n) := ← tryAttr a[0]! "__name__" then if let some f := (← nativeExec.get)[n]? then f

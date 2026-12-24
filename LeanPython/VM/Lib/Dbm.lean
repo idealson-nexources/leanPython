@@ -11,6 +11,7 @@ private opaque callPair (f db p n out : USize) : BaseIO UInt32
 /-- `dlopen` with RTLD_NOW | RTLD_GLOBAL. -/
 def dlopen (name : String) : BaseIO Bool := do return ((← c? "dlopen" #[z name.toUTF8, .i 0x102]).getD 0) != 0
 initialize loaded : Cell (Option Bool × Option Bool) ← mkCell (none, none)
+initialize uuidLoaded : Cell (Option Bool) ← mkCell none
 def loadGdbm : BaseIO Bool := do
   if let some b := (← loaded.get).1 then return b
   let ok ← dlopen "libgdbm.so.6"
@@ -20,6 +21,11 @@ def loadDbm : BaseIO Bool := do
   if let some b := (← loaded.get).2 then return b
   let ok := (← loadGdbm) && (← dlopen "libgdbm_compat.so.4")
   loaded.modify fun (a, _) => (a, some ok)
+  return ok
+def loadUuid : BaseIO Bool := do
+  if let some b := ← uuidLoaded.get then return b
+  let ok ← dlopen "libuuid.so.1"
+  uuidLoaded.set (some ok)
   return ok
 
 structure Db where
@@ -205,7 +211,7 @@ def nameArg (v : Value) : M ByteArray := do
 initialize do
   nativeCond.modify (·.insert "_gdbm" loadGdbm)
   nativeCond.modify (·.insert "_dbm" loadDbm)
-  nativeCond.modify (·.insert "_uuid" (dlopen "libuuid.so.1"))
+  nativeCond.modify (·.insert "_uuid" loadUuid)
   defMod "_gdbm" do
     discard <| loadGdbm
     let version ← match ← sym? "gdbm_version_number" with
@@ -245,7 +251,7 @@ initialize do
           throw (← call dbmErr #[.int e, .str (← strerror e), .str (fsDecode b)])
         mkInst dbmT ({ db := usz db, writable := n != 0 } : Db)]
   defMod "_uuid" do
-    discard <| dlopen "libuuid.so.1"
+    discard <| loadUuid
     return [("has_uuid_generate_time_safe", .int 1),
       ← fnS "_uuid" "generate_time_safe" "" fun _ => do
         let b ← room 16
