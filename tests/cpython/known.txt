@@ -36,7 +36,9 @@ test_exceptions\.\S*(test_memory_error_in_PyErr_PrintEx|test_recursion_normalizi
 test_pickle\.SizeofTests | limit | `sys.getsizeof` of picklers and unpicklers is that of this interpreter
 test_posix\.\S*test_unshare_setns | limit | Python code does not run on the first thread of the process
 test_subprocess\.\S*test_pass_fds_redirected | limit | the runtime opens descriptors of its own before the program
-# Passes only when the file comes from its `.pyc` and the cache of compiled code (LEANPYTHON_CACHE) has no tree of it; fails in all other cases, whatever the version.
+# On acc1534: passes only when the file comes from its `.pyc` and the cache of compiled code (LEANPYTHON_CACHE) has no tree of it; fails in all other cases, whatever the version.
+# On f28e1f6 (which commit changed it was not looked for): the whole file, run at once, passes it (19 runs of 19, with the cache and without) unless the path of the
+# suite contains `/lib/python3.12/` (it fails, 2 of 2, and 7 of 7 on 7919a77): `isTracer` (Compile.lean) takes files there for the library's, which begin no tracing.
 test_sys_settrace\.TraceOpcodesTestCase\.test_09 | limit | no `opcode` events in a function that ran already when tracing began
 test_cmd_line\.\S*test_xoption_frozen_modules|test_ctypes\.\S*test_frozentable | limit | modules of the library are never frozen
 test_int\.\S*test_pylong_misbehavior | limit | conversions of integers do not go through `_pylong`
