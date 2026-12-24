@@ -8,7 +8,7 @@ The figures and the table of the ten packages are in README ("Installing package
 - `tests/packages.sh [name ...]`: pip, setuptools, wheel, build backends, editable installs, headers (functions `t_*`), then the packages of `tests/packages/matrix.txt` compiled from source. `MODE=wheel` takes wheels, `SUITE=1` adds the suites whose command is in the last column of the matrix (none is given for psycopg2, cryptography, numpy). What it needs from the system is in README.
 - `tests/packages/many.py OUT INTERPRETER CPYTHON`: the 133 packages, one use each (`many.txt`), against the same version in CPython.
 - `tests/packages/capi/run.sh` and `tests/capi`: the C API without any package.
-- The suites of pandas, multidict, cryptography and numpy have no command here: pytest, one process per file, the same list of files and the same versions with CPython.
+- `tests/packages/final.sh`: all of this for one commit, and the suites of the packages of `suites.txt`, from a new container: [its README](../tests/packages/README.md). `suite.py` runs a suite file by file and compares the counts with CPython's, kept in `tests/packages/suites/` for pandas, numpy and cryptography.
 
 ## Rules
 

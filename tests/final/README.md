@@ -1,24 +1,66 @@
 # The final measure: all of CPython's suite, with a reason for each difference
 
-What these scripts did for commit `acc1534`, so that it can be done again for a later version. They were written for one machine: the
-folders are settings now, but the whole has not been run from a fresh clone yet.
+Everything starts from a clone of this repository, in an Ubuntu 24.04 container, as root, with 25 GB of disk, Ubuntu's archive, github.com and PyPI. Nothing else has to be there.
 
-**What must be prepared once**, in the folder `FINAL_WORK` (default `.lake/final`):
+## What to run, in this order
 
-- `cpython/`: the sources of CPython 3.12.16; `ct/`: its folder `Lib`, with `test`, in a copy without any `.pyc` file;
-- a CPython 3.12.16 built from these sources, called PYTHON below;
-- `rehearsal/` (optional): the folder of an earlier pass, for `sort.py`.
+1. The commit to measure, in a clone that nobody touches until the end:
 
-**Steps.** Note the hash of the binary: a result belongs to the binary that gave it.
+   ```bash
+   git checkout COMMIT && git status --short
+   ```
 
-1. *Freeze.* A clean checkout that nobody touches (`WT`, default: this repository), `lake build` and `tools/libpython.py` in it.
-2. `embed.sh BUILD PREFIX` installs that build under PREFIX and links CPython's program `_testembed` with its `libpython3.12`. Without it 66 of the 71 tests of `test_embed` are skipped.
-3. `limits.py ../../README.md`: each reason of kind `limit` in `tests/cpython/known.txt` must have its line in the README.
-4. `EMBED=PREFIX final.py run our BINARY`, and `final.py run cpy PYTHON` once: 669 parts, three at a time (`JOBS`), each in a folder of its own with a time limit. CPython's test modules in C are compiled for the binary, and a cache is filled by importing each part first. A part that crashes is run class by class. It may be stopped and started again.
-5. `sort.py`, at any time during the pass: the failures here that CPython does not have, by reason. Nothing may stay without a reason: that is a regression, or something new.
-6. `final.py slow PYTHON`: the tests that exceeded their time, alone, with both interpreters. Then, on a machine that does nothing else, `test_hashlib.HashLibTestCase.test_sha256_update_over_4gb` and `test_set.TestFrozenSet.test_hash_effectiveness`.
-7. `PYC=1 OUT=other ONLY='^test_ctypes|^test_tracemalloc$|^test_sys_settrace$' final.py run our BINARY`, then `two.py OUT other`: the same with a `.pyc` beside each file.
-8. `user/user.sh`: 61 files as an ordinary user, with 28 locales, because the pass runs as root and without locales. It needs root, and locales made with `localedef` in `/tmp/nr/loc`; its head says how `/tmp/nr` is laid out. Then `tests/locales.py BINARY PYTHON`: no difference is expected.
-9. `final.py table`: what passes, fails, is skipped or has no result, against CPython.
+2. What the measure needs: Ubuntu's packages, CPython 3.12.16 and its suite, its recorded results, an ordinary user's folder with 28 locales.
 
-**The rest of the check**: `lake test`, `./test_conformance.sh` (also with `LEANPYTHON_GCCHECK=1`), `tests/capi/run.sh`, `tests/embed.sh`, `tests/replacements.sh`, `tests/packages.sh`, `tests/packages/many.py`, leanSpec's scripts and its own suite (`CLAUDE.md`), a build from a fresh clone, and last the speed, on a machine that does nothing else.
+   ```bash
+   tests/final/setup.sh
+   ```
+
+3. Lean's toolchain and the interpreter, if they are not built yet. Its last lines give the hash of the binary: a result belongs to that binary.
+
+   ```bash
+   tests/final/build.sh COMMIT
+   ```
+
+4. The measure. Nothing else may run meanwhile. Each step can be run again by itself (`measure.sh STEP …`); `suite` goes on where it was stopped.
+
+   ```bash
+   tests/final/measure.sh
+   ```
+
+5. Read `sort.md`, then write in `tests/cpython/known.txt` a reason for each failure that has none, or report it: it is a regression, or something new. After a change of `known.txt`: `measure.sh sort table user` (it must be committed first: the scripts refuse a clone with changes).
+
+The steps of `measure.sh`, and what each leaves in `RESULTS` (default `.lake/final/measure/results`), which is the folder to hand over:
+
+| step | what it does | file |
+|---|---|---|
+| | the commit, the hash of the binary, the machine; when each step began | `about.txt`, `steps.txt` |
+| `limits` | each reason of kind `limit` in `known.txt` has its line in the README | `limits.txt` |
+| `embed` | `embed.sh`: installs the build, links CPython's `_testembed` with its `libpython3.12`; without it 66 of the 71 tests of `test_embed` are skipped | |
+| `suite` | `final.py run our`: 669 parts, three at a time (`JOBS`), as root, without locales; what crashes is run again class by class | |
+| `slow` | the tests that exceeded their time, alone, with both interpreters | `slow.txt`, `slow.jsonl` |
+| `pyc` | the parts that a `.pyc` beside each file changes, with `.pyc` files | `pyc.txt` |
+| `user` | 61 files as an ordinary user with 28 locales, compared with CPython's | `user.log`, `user.txt` |
+| `locales` | `tests/locales.py`: no difference is expected | `locales.txt` |
+| `sort` | the failures that CPython does not have, by reason, and what changed since commit `acc1534` | `sort.md` |
+| `table` | what passes, fails, is skipped or has no result, against CPython; the percentage | `table.md` |
+| `rest` | the project's own tests: conformance (also with `LEANPYTHON_GCCHECK=1`), extensions, embedding, replacements, leanSpec, `lake test` | `rest.txt`, `rest-*.txt` |
+| `big` | two tests that need gigabytes and minutes, with both interpreters | `big.txt` |
+| `speed` | `tests/speed/speed.py`, against CPython 3.12.13 built with PGO; it waits for a calm machine | `speed/` |
+| `results` | all results, compressed, and the logs of what is not as with CPython | `our.jsonl.xz`, `our.about.jsonl`, `suite.log.xz`, `logs.tar.xz` |
+
+The packages of PyPI are measured by `tests/packages/final.sh`, not here.
+
+## Settings
+
+`FINAL_WORK` (default `.lake/final`): where everything is prepared. `FINAL_USER` (default `/tmp/nr`): the ordinary user's folder, which cannot be below `/root`. `LEAN_HOME` (default `~/lean`): the toolchain. The head of each script gives the others.
+
+`FINAL_WORK` holds `cpython/` (sources, never built), `python/` (the same, built), `ct/` (only a link `test` to the suite: the rest of `Lib` would hide the library inside the binary), `cpy.jsonl` (CPython's results) and `rehearsal/` (the pass before this one, for `sort.py`).
+
+## The results of CPython
+
+`reference/` holds them, so that they need not be made again:
+
+- `cpython-3.12.16.jsonl.xz`: the 669 parts with CPython 3.12.16 (tag `v3.12.16`, `./configure` without options, gcc 13.3.0), on 23 December 2026, Ubuntu 24.04, 4 processors, 15 GB, as root, without IPv6, `_tkinter`, locales or a network beyond GitHub and PyPI. On a machine that has one of these, more tests run than CPython did: make the reference again with `OUT=… python3 tests/final/final.py run cpy .lake/final/python/python`.
+- `user-cpython-3.12.16.tar.xz`: what CPython said for the 61 files of `user/names`; again: `user/user.sh cpy`.
+- `acc1534.jsonl.xz`: LeanPython at commit `acc1534` (24 December 2026): 618 of 669 parts as CPython, 99.39 % of its 42,871 tests.

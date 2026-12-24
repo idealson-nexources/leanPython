@@ -1,8 +1,8 @@
 """The whole of CPython's test suite, in parts, ours and CPython's, resumable.
 
-  WT=WORKTREE final.py run our [BIN]  run what has no result yet for this binary (its hash is the key); BIN: by default that of WT
-  WT=WORKTREE final.py run cpy PYTHON the same with CPython
-  WT=WORKTREE final.py slow PYTHON    the tests that exceeded their time in the pass, alone, without a limit, with ours and with CPython
+  final.py run our [BIN]  run what has no result yet for this binary (its hash is the key); BIN: by default that of WT
+  final.py run cpy PYTHON the same with CPython
+  final.py slow PYTHON    the tests that exceeded their time in the pass, alone, without a limit, with ours and with CPython
   final.py table                        the table: ours against CPython, with the reason of each difference (known.txt)
   final.py names                        the parts and how each is run
 

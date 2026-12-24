@@ -1,8 +1,9 @@
 #!/bin/bash
-# WT=worktree user.sh our BIN MODS | user.sh cpy | user.sh diff : 62 files of the suite as an ordinary user (uid 65534) and with 28 locales.
+# WT=worktree user.sh our BIN MODS | user.sh cpy | user.sh diff : 61 files of the suite as an ordinary user (uid 65534) and with 28 locales.
 # The rest of the measure runs as root and without locales: files without rights and the real locales are only seen here.
-# Everything stands in /tmp/nr, that this user can read: c (CPython 3.12.16 and its suite), loc (locales), ours (binary, library, test modules).
-N=/tmp/nr; here=$(dirname "$(readlink -f "$0")"); tag=$1; J=${JOBS:-2}
+# Everything stands in FINAL_USER (default /tmp/nr), that this user can read and that `../setup.sh user` makes: c (CPython 3.12.16 and its suite), loc (the
+# locales of `locales`), ours (binary, library, test modules), out (what each file said: cpy-* comes from ../reference, `user.sh cpy` makes it again).
+N=${FINAL_USER:-/tmp/nr}; here=$(dirname "$(readlink -f "$0")"); tag=$1; J=${JOBS:-2}
 one() {
   tag=$1; n=$2
   w=$(mktemp -d -p $N/work); chown nobody:nogroup $w; cd $w
@@ -21,9 +22,11 @@ case $tag in
     : ${WT:?the worktree of the library}; cp "$2" $N/ours/lp.n && mv $N/ours/lp.n $N/ours/lp
     cp -r --remove-destination $WT/PythonLib $N/ours/ && cp -r --remove-destination $3/. $N/ours/mods/ && cp $WT/tests/cpython/run.py $N/run.py && chmod -R a+rX $N/ours || exit 1
     # for programs started with -I
-    mkdir -p $N/lib/python3.12/site-packages; echo $N/ours/mods > $N/lib/python3.12/site-packages/testmods.pth; chmod -R a+rX $N/lib
+    mkdir -p $N/lib/python3.12/site-packages; rm -f $N/lib/python3.12/site-packages/testmods.pth
+    # links, not a .pth file: test_site skips a test if it finds one
+    ln -sf $N/ours/mods/*.so $N/lib/python3.12/site-packages/; chmod -R a+rX $N/lib
     xargs -P$J -n1 bash -c 'one our $1' _ < ${NAMES:-$here/names} | tee $N/our.log ;;
-  cpy) xargs -P$J -n1 bash -c 'one cpy $1' _ < ${NAMES:-$here/names} | tee $N/cpy.log ;;
+  cpy) cp $here/../../cpython/run.py $N/run.py; xargs -P$J -n1 bash -c 'one cpy $1' _ < ${NAMES:-$here/names} | tee $N/cpy.log ;;
   diff) python3 - $N/out $here/names $here/../../cpython/known.txt <<'P'
 import re, sys
 out, names, known = sys.argv[1:]
