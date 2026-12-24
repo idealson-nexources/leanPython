@@ -6,17 +6,17 @@ With a full cache: 1245 files of compiled code made before the tests, by importi
 
 cpy: Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 23 2026, 18:34:04) [GCC 13.3.0]
 
-669 parts of 669, 620 of them as CPython. In these parts CPython runs 42871 tests, LeanPython 43187.
+669 parts of 669, 621 of them as CPython. In these parts CPython runs 42871 tests, LeanPython 43189.
 
 | tests | number |
 |---|---|
 | fail here only | 134 |
 | without a result (crash or too slow) | 0 |
-| skipped here only | 122 |
+| skipped here only | 120 |
 | too slow in the pass, right when run alone | 1 |
 | fail in both | 26 |
 
-As CPython: 99.40 % of its 42871 tests, the four first lines counted against us.
+As CPython: 99.41 % of its 42871 tests, the four first lines counted against us.
 
 **Failures, by reason** (limit: in the README; cpython: its own test or installation; missing: a function of the C API; ?: to be explained)
 
@@ -62,8 +62,8 @@ As CPython: 99.40 % of its 42871 tests, the four first lines counted against us.
 - 57 unittest.case.SkipTest: test_gdb only works on source builds at the moment. (test_gdb)
 - 24 Use of the 'gui' resource not enabled (test_idle)
 - 9 need pymalloc (test_capi.test_mem)
-- 9 tests that are not there, without a reason (test_capi.test_misc; test_enum)
 - 8 unittest.case.SkipTest: perf trampoline profiling not supported (test_perf_profiler)
+- 7 tests that are not there, without a reason (test_capi.test_misc)
 - 2 zlib is a builtin module (test_zipimport)
 - 1 this is test for Windows system (test_idle)
 - 1 unicodedata is not an external binary module (test_inspect.test_inspect)
@@ -102,7 +102,6 @@ As CPython: 99.40 % of its 42871 tests, the four first lines counted against us.
 | test_dict | 112 / 17 / 0 / 1 | 112 / 0 / 0 / 2 | 1 fail: dicts have one form of table: `sys.getsizeof` does not change with it; 1 fail: numbers and strings compare by value with `is` |
 | test_dict_version | 22 / 2 / 0 / 0 | 22 / 0 / 0 / 0 | 2 fail: `ma_version_tag` changes too when the value written is the same one |
 | test_embed | 71 / 10 / 4 / 5 | 71 / 0 / 4 / 12 | 1 fail: embedding: code has specialized instructions only if the program asks for them; 3 fail: embedding: the hash seed is chosen before the library is loaded, not in `PyConfig`; 4 fail: embedding: the library is in the binary, and neither `pybuilddir.txt` nor `pyvenv.cfg` is looked for; 2 fail: embedding: the global structure `_PyRuntime` is not there |
-| test_enum | 1072 / 0 / 5 / 3 | 1074 / 0 / 5 / 4 | 2 tests fewer than CPython |
 | test_exceptions | 101 / 2 / 2 / 8 | 101 / 0 / 2 / 6 | 2 fail: an allocator made to fail does not reach the memory of Lean's values |
 | test_finalization | 18 / 2 / 0 / 0 | 18 / 0 / 0 / 1 | 2 fail: an object that its finalizer brought back is not finalized again |
 | test_frame | 20 / 1 / 0 / 0 | 20 / 0 / 0 / 0 | 1 fail: a collection that begins while a traced generator is resumed sees its frame, CPython's comes before the frame object is made |

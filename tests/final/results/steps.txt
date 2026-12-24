@@ -15,3 +15,7 @@ subprocess.CalledProcessError: Command '('ld', '-r', '-o', '/home/user/measured/
 == 20:28:48 user (load 1.23)
 == 20:31:42 locales (load 1.81)
 == 20:32:04 end (load 1.53)
+== 20:44:32 sort (load 1.36)
+== 20:44:32 table (load 1.36)
+== 20:44:32 results (load 1.36)
+== 20:44:33 end (load 1.36)

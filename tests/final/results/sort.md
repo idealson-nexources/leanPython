@@ -24,9 +24,6 @@
 
 ## 4. Reasons that nothing used
 
-- limit: Python code does not run on the first thread of the process
-    test_posix\.\S*test_unshare_setns
-    failed in test_posix in the rehearsal, not now
 - cpython: the suite of the run is reached through a symbolic link (CPython fails too)
     test_unittest\.\S*testSelectedTestNamesFunctionalTest
     not in the rehearsal either
