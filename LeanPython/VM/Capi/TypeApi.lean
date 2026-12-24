@@ -406,7 +406,7 @@ def kwOf (p : USize) : M Kw := do
     let d ← fromC dict
     if v == 0 then
       let .dict r := d.prim | badCall
-      if (← dictGet? (← rdDict r) n).isNone then noAttr o s
+      if (← dictGet? (← rdDict r) n).isNone then notThere o s
       delitem d n
     else setitem d n (← fromC v)
 /-- The dictionary of such an object belongs to the interpreter, which looks into it by itself: there is no C reference to visit. -/

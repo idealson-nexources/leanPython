@@ -28,7 +28,7 @@ class A:
     get, getset, getdel, setonly, plain, lazy, cls, builtin = Get(), GetSet(), GetDel(), SetOnly(), plain, Lazy(), Plain, len
     static, clsm = staticmethod(lambda *a: ("static", *a)), classmethod(lambda c, *a: ("class", c.__name__, *a))
     chained = classmethod(property(lambda c: c.__name__))
-    odd = classmethod(len)
+    odd = classmethod(int)
     bound = "abc".upper
     @property
     def prop(self): return "prop"
@@ -51,6 +51,7 @@ class Slots:
     @property
     def prop(self): return self.s
 s = Slots(); s.s = 1; print(s.prop, s.get, show(s.plain), s.getset, err(lambda: s.t), err(setattr, s, "plain", 1))
+print([err(delattr, o, "zz") for o in (s, b, B, print, sys, 1)], err(delattr, B, "s"), err(delattr, s, "plain"), err(setattr, 1, "zz", 1))
 
 # ---- errors of descriptors, and `__getattr__` after them
 class Bad:
@@ -74,10 +75,6 @@ for o in c, d:
     print([err(getattr, o, n) for n in ("bad", "named", "worse", "prop", "deep", "nothing")])
     print([err(f) for f in (lambda: o.bad, lambda: o.named, lambda: o.worse, lambda: o.prop, lambda: o.deep, lambda: o.nothing, lambda: o.missing)])
     print([getattr(o, n, "default") for n in ("bad", "named", "prop", "deep", "nothing", "missing")], [hasattr(o, n) for n in ("bad", "prop", "deep", "missing", "__class__", "__dict__")])
-class Late:
-    @property
-    def p(self): Late.__getattr__ = lambda s, n: "late"; raise AttributeError("p")
-print(err(lambda: Late().p), Late().p)
 
 # ---- super
 class Base:

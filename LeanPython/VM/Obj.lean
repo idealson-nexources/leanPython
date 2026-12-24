@@ -865,7 +865,14 @@ where
     | none =>
       let cn ← tpName c
       let m := if ca.isSome then s!"'{cn}' object attribute '{name}' is read-only" else s!"'{cn}' object has no attribute '{name}'"
-      throw (← mkExcF (excT "AttributeError") #[.str m] (Dict.ofStrs [("name", .str name), ("obj", v)]))
+      attrError m
+
+/-- What deleting an attribute that is not there raises: unlike reading it, without `name` nor `obj`. -/
+@[noinline] def notThere {α : Type} (v : Value) (name : String) : M α := do
+  let who ← match v with
+    | .cls _ => pure s!"type object '{← tpName v}'"
+    | _ => pure s!"'{← typeName v}' object"
+  attrError s!"{who} has no attribute '{name}'"
 
 def objDelattr (v : Value) (name : Nm) : M Unit := do
   let c ← typeOfM v
@@ -882,9 +889,9 @@ def objDelattr (v : Value) (name : Nm) : M Unit := do
 where
   plain : M Unit := do
     let some d ← dictOf? v | do
-      if (← lookupMro (← typeOfM v) name).isNone then noAttr v name
-      throw (← mkExcF (excT "AttributeError") #[.str s!"'{← clsName (← typeOfM v)}' object attribute '{name}' is read-only"] (Dict.ofStrs [("name", .str name), ("obj", v)]))
-    if ((← rdDict d).getStr? name).isNone then noAttr v name
+      if (← lookupMro (← typeOfM v) name).isNone then notThere v name
+      attrError s!"'{← clsName (← typeOfM v)}' object attribute '{name}' is read-only"
+    if ((← rdDict d).getStr? name).isNone then notThere v name
     modDict d (·.eraseStr name)
 
 /-- Weak references by guard key. -/
@@ -1024,7 +1031,7 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
   if cd.builtin && !cd.native then
     if !(← patched.get).any fun (c, n, _) => c.addr == r.addr && n.s == name.s then patched.modify (·.push (r, name, was.getD .unbound))
   if x matches .unbound then
-    if was.isNone then noAttr v name
+    if was.isNone then notThere v name
     modDict cd.ns (·.eraseStr name)
   else modDict cd.ns (·.setStr name x)
   refreshCls r name !(x matches .unbound)
