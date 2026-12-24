@@ -2,3 +2,5 @@ multidict status 1 192 s: 11 failed, 4821 passed, 197 skipped in 181.28s (0:03:0
 greenlet status 1 181 s: FAILED (failures=1, skipped=7)   expected: 172 run, 1 fails: the main greenlet of a finished thread is kept
 cffi status 0 382 s: 1958 passed, 103 skipped, 4 xfailed, 21 warnings in 375.61s (0:06:15)   expected: 1958 pass, 103 skipped, none fails
 lxml status 0 26 s: OK   expected: 2036 run, none fails
+pillow status 2 19 s: 5 skipped, 6 warnings, 1 error in 12.99s   expected: 5005 pass, 713 skipped, none fails
+psycopg2 status 0 36 s: OK (skipped=20)   expected: 749 run, 20 skipped, none fails, as CPython

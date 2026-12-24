@@ -6,8 +6,16 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 |---|---|---|---|
 | sources, Pillow | its program stopped: `encoder libtiff not available` | `libtiff-dev` was missing on the machine; CPython 3.12.13 with Pillow compiled there stops with the same message. With `libtiff-dev`: ok. `setup.sh` is corrected | conditions |
 | sources, numpy | last digit of `a @ a.T`: 1.2653061224489797, and 1.2653061224489794 in `numpy.out` | no BLAS on the machine: numpy's own loop adds one product after the other, the wheel uses OpenBLAS. The plain sum made with CPython's floats gives ...797. The same build with CPython is still to be made | conditions, to be proved |
-| suite, multidict | 11 failures (13 expected): 10 for the names of keyword arguments, 1 for the references of a text | names of keyword arguments are plain texts here (README). `test_from_kwargs_with_an_equal_str_subclass_key[ci-c-*]` passes in the whole suite and fails alone, see below | limit of the README, and a fault |
+| suite, multidict | 11 failures (13 expected): 10 for the names of keyword arguments, 1 for the references of a text | names of keyword arguments are plain texts here (README). `test_from_kwargs_with_an_equal_str_subclass_key[ci-c-*]` passes in the whole suite and fails alone, see below. So the two of the 13 that pass now are `[ci-c-False]` and `[ci-c-True]` | limit of the README, and a fault |
 | suite, greenlet | 172 run, `test_issue251_issue252_need_to_collect_in_background` fails | the main greenlet of a finished thread is kept (README) | limit |
+| suite, Pillow | first run: no test played, `test_imagetk.py` could not be read | there is no Tcl on the machine, and `import tkinter` raised `NotImplementedError`, not `ImportError`: see below. `setup.sh` now installs `libtk8.6`; the suite is run again | **fault** |
+
+## A module whose system library is missing
+
+`import-without-library.py`, here. Without Tcl, `import tkinter` raises `ModuleNotFoundError`, as it should, until `importlib` is loaded; then `NotImplementedError:
+Tcl_FindExecutable() is not available on this platform`. The condition (`nativeCond`) is asked by the fast import (`VM/Eval.lean`), not by `_imp.is_builtin`
+(`VM/Lib/Marshal.lean`). By reading, not tried: the same for `_ssl`, `_sqlite3`, `_curses`, `_ctypes`, `_gdbm`, `_dbm`, `readline`, `_uuid`. A program
+that writes `try: import tkinter` / `except ImportError` stops, in a container without Tcl.
 
 ## Two names of the same text after `**`
 

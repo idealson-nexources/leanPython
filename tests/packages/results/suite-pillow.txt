@@ -1,0 +1,29 @@
+
+==================================== ERRORS ====================================
+____________________ ERROR collecting Tests/test_imagetk.py ____________________
+Tests/test_imagetk.py:10: in <module>
+    import tkinter as tk
+../../packages/leanPython/lib/python3.12/tkinter/__init__.py:38: in <module>
+    import _tkinter # If this fails your Python may not be configured for Tk
+    ^^^^^^^^^^^^^^^
+E   NotImplementedError: Tcl_FindExecutable() is not available on this platform
+=============================== warnings summary ===============================
+Tests/helper.py:167
+Tests/helper.py:167
+Tests/helper.py:167
+Tests/helper.py:167
+Tests/helper.py:167
+Tests/helper.py:167
+  /home/user/leanPython/.lake/final/src/pillow/Tests/helper.py:167: PytestUnknownMarkWarning: Unknown pytest.mark.timeout - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    return pytest.mark.timeout(timeout)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] Tests/test_arro3.py:27: Arro3 not installed
+SKIPPED [1] Tests/test_file_fpx.py:11: olefile not installed
+SKIPPED [1] Tests/test_file_mic.py:15: olefile not installed
+SKIPPED [1] Tests/test_nanoarrow.py:21: Nanoarrow not installed
+SKIPPED [1] Tests/test_pyarrow.py:21: PyArrow not installed
+ERROR Tests/test_imagetk.py - NotImplementedError: Tcl_FindExecutable() is no...
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+5 skipped, 6 warnings, 1 error in 12.99s
