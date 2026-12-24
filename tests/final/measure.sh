@@ -6,6 +6,7 @@
 #   FINAL_WORK, FINAL_USER   as for setup.sh      BUILD    where the binary is, if not in WT
 #   OUT      default FINAL_WORK/measure           RESULTS  default tests/final/results of this clone
 #   PYTHON   CPython 3.12.16 (default: that of setup.sh)           PYTHON13  a CPython 3.12 that is installed, built with PGO: for `rest` and `speed`
+#   N        only these checks of `rest` ("capi leanspec")
 #   JOBS     parts at a time (3)                  EMBED    the installation that `embed` makes, or one made before
 H=$(dirname "$(readlink -f "$0")"); R=$(realpath "${WT:-$H/../..}"); export FINAL_WORK=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}") FINAL_USER=${FINAL_USER:-/tmp/nr}
 B=$(realpath "${BUILD:-$R}"); export WT=$R OUT=$(realpath -m "${OUT:-$FINAL_WORK/measure}") JOBS=${JOBS:-3}; BIN=$OUT/leanPython; P=${EMBED:-$OUT/embed}; unset EMBED
@@ -22,7 +23,7 @@ for d in "${LEAN_HOME:-$HOME/lean}"/lean-*/bin; do [ -d "$d" ] && export PATH=$P
 K=$(sha256sum "$BIN" | cut -c1-16); mods() { ls -d "$OUT/our/mods-$K" 2> /dev/null || stop "run the step suite first"; }
 { git -C "$R" log -1 --format='%H %cd %s' --date=iso; sha256sum "$BIN" | cut -d' ' -f1; "$C" -VV; . /etc/os-release; echo "$PRETTY_NAME, $(uname -r), $(nproc) processors, $(free -h | awk '/^Mem/{print $2}'), $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)"; } > "$D/about.txt"
 # one check of `rest`: its log is kept, one line says how it ended
-check() { local n=$1 s=$SECONDS; shift; (cd "$R" && timeout -k 9 "${T:-7200}" "$@") > "$D/rest-$n.txt" 2>&1 < /dev/null; echo "$n status $? $((SECONDS - s)) s: $(grep -v '^ *$' "$D/rest-$n.txt" | tail -n 1 | cut -c1-200)" | tee -a "$D/rest.txt"; }
+check() { local n=$1 s=$SECONDS; shift; [[ -z $N || " $N " = *" $n "* ]] || return; (cd "$R" && timeout -k 9 "${T:-7200}" "$@") > "$D/rest-$n.txt" 2>&1 < /dev/null; echo "$n status $? $((SECONDS - s)) s: $(grep -v '^ *$' "$D/rest-$n.txt" | tail -n 1 | cut -c1-200)" | tee -a "$D/rest.txt"; }
 python13() { [ -n "$PYTHON13" ] || { command -v uv > /dev/null || python3 -m pip install -q --break-system-packages uv; uv python install -q 3.12.13; PYTHON13=$(uv python find --no-project 3.12.13); }; [ -x "$PYTHON13" ] || stop "no CPython 3.12.13"; }
 for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed results}; do say "$s"; case $s in
   limits) python3 "$H/limits.py" "$R/README.md" | tee "$D/limits.txt" ;;
@@ -39,7 +40,7 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
   locales) (cd "$R" && python3 tests/locales.py "$BIN" "$C") | tee "$D/locales.txt" | tail -n 3 ;;
   sort) python3 -B "$H/sort.py" > "$D/sort.md"; grep '^##' "$D/sort.md" ;;
   table) python3 "$H/final.py" table > "$D/table.md"; sed -n '/parts of/,/^As CPython/p' "$D/table.md" ;;
-  rest) python13; : > "$D/rest.txt"; export LEANPYTHON=$BIN PATH=$(dirname "$PYTHON13"):$PATH; c=$P/bin/python3.12-config
+  rest) python13; [ -n "$N" ] || : > "$D/rest.txt"; export LEANPYTHON=$BIN PATH=$(dirname "$PYTHON13"):$PATH; c=$P/bin/python3.12-config
     check conformance ./test_conformance.sh
     LEANPYTHON_GCCHECK=1 check conformance-gccheck ./test_conformance.sh
     check capi tests/capi/run.sh "$PYTHON13"
@@ -49,7 +50,7 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
     check leanspec ./test_leanspec.sh; check leanspec-imports ./test_leanspec_imports.sh
     # leanSpec's own suite: 29 failures are expected, as with CPython without lean_multisig_py
     T=14400 LEAN_ENV=test LEANPYTHON_REPLACEMENTS=1 check leanspec-suite env -C references/leanSpec "$BIN" -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec']))"
-    [ "$B" = "$R" ] && check lake-test lake test || echo "lake-test: not run, the build is elsewhere" | tee -a "$D/rest.txt" ;;
+    [ -x "$R/.lake/build/bin/leanPython" ] && check lake-test lake test || echo "lake-test: not run, the build is elsewhere" | tee -a "$D/rest.txt" ;;
   big) m=$(mods) || exit 1; : > "$D/big.txt"  # two tests that need a machine that does nothing else
     for t in "test_hashlib HashLibTestCase.test_sha256_update_over_4gb" "test_set TestFrozenSet.test_hash_effectiveness"; do set -- $t; for x in ours cpython; do
       w=$(mktemp -d); a=$SECONDS

@@ -246,7 +246,7 @@ def main_run(tag, exe):
     else:
         exe = os.path.abspath(exe)
         key, built = subprocess.run([exe, "-VV"], capture_output=True, text=True).stdout.strip(), ""
-    dirty = git("status", "--porcelain").splitlines()
+    dirty = git("status", "--porcelain", "--", ":!tests/final/results", ":!tests/packages/results", ":!tests/odoo/results").splitlines()
     about = {"exe": key, "built": built, "commit": git("log", "-1", "--format=%h %cd %s", "--date=iso"), "tree": "clean" if not dirty else f"{len(dirty)} files changed",
              "cache": open(CACHE + "/filled").read() if CACHE else "", "embed": EMBED, "pyc": tag != "cpy" and os.path.exists(OWN_SUITE + "/compiled"),
              "wt": WT, "jobs": JOBS, "at": time.strftime("%Y-%m-%d %H:%M"), "missing": open(MODS + "/missing.txt").read().split() if tag != "cpy" else []}
