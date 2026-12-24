@@ -16,3 +16,14 @@ try: next(it)
 except RuntimeError as e: print(e)
 for k, v in b.items(): print(k, v)
 print(repr(a.keys()), str(a.items()), a.values().__sizeof__() > 0, dir(a.keys()) == dir({}.keys()))
+import types
+v = {1: 2}.values(); print(hash(v) == hash(v), {}.keys().__hash__, {}.items().__hash__)
+print(types.MappingProxyType({1: 2}), str(types.MappingProxyType([1])) if 0 else "")
+import collections
+o = collections.OrderedDict(a=1); o["me"] = o.items(); print(o)
+o = collections.OrderedDict(a=1); o["me"] = o; print(o.values(), str(o.items()), f"{o.keys()}", "%s" % o.keys())
+print(str(types.MappingProxyType(o)), repr(types.MappingProxyType(collections.OrderedDict(b=2))), format(types.MappingProxyType(collections.OrderedDict(b=2))))
+class D(dict):
+    def __str__(self): return "mine"
+print(types.MappingProxyType(D()), repr(types.MappingProxyType(D())))
+print(len({v: 1, o.values(): 2}))
