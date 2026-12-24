@@ -32,9 +32,60 @@ def foundBy (o : USize) (h : UInt64) (k : Value) : M USize := do
   match ← d.find h k eqv with
   | some i => lendAt o i d.entries[i]!.v
   | none => return 0
+
+/- Tables of C code, as that of the adapters of psycopg2 by type and protocol, are asked for the same keys again and again, and seldom change. An answer
+holds while the dict has the same `ma_version_tag`, which no other dict ever had, and no class has ended. Only keys that Python code cannot compare are kept (`plainKey`):
+classes, ints of one digit, tuples of at most three of them; and only answers that last as long as the dict has them: objects of C, whose block the value in
+the dict owns, types that stay, and that there is none. -/
+/-- One table: what it holds for the dict #1 and the key #2, or 1; `set` puts #5 there. An int is told by its digit and sign, a class by its address. -/
+@[extern c inline "({ extern char PyLong_Type[], PyType_Type[], PyTuple_Type[]; extern size_t PyLean_types_gone; static struct { size_t d_, tag_, k_[4], r_; } tab_[1024]; \
+  size_t* o_ = (size_t*)#1; size_t* q_ = (size_t*)#2; size_t r_ = #5; uint8_t set_ = #4; size_t k_[4] = {0, 0, 0, 0}, n_ = 1, out_ = 1; size_t** its_ = &q_; int ok_ = 1; \
+  if (q_[1] == (size_t)PyTuple_Type) { n_ = q_[2]; its_ = (size_t**)(q_ + 3); ok_ = n_ >= 1 && n_ <= 3; k_[3] = n_; } \
+  for (size_t i_ = 0; ok_ && i_ < n_; i_++) { size_t* x_ = its_[i_]; if (!x_) ok_ = 0; else if (x_[1] == (size_t)PyType_Type) k_[i_] = (size_t)x_; \
+    else if (x_[1] == (size_t)PyLong_Type && x_[2] < 16) k_[i_] = (size_t)((uint32_t*)x_)[6] << 32 | (x_[2] & 3) << 1 | 1; else ok_ = 0; } \
+  if (ok_) { k_[3] |= PyLean_types_gone << 8; size_t tag_ = o_[#3 / 8], h_ = tag_ ^ k_[0] * 31 ^ k_[1] * 1009 ^ k_[2] * 65537 ^ k_[3]; h_ = (h_ * 0x9E3779B97F4A7C15ULL) >> 54; \
+    if (set_) { tab_[h_].d_ = (size_t)o_; tab_[h_].tag_ = tag_; __builtin_memcpy(tab_[h_].k_, k_, sizeof k_); tab_[h_].r_ = r_; } \
+    else if (tab_[h_].d_ == (size_t)o_ && tab_[h_].tag_ == tag_ && tag_ && !__builtin_memcmp(tab_[h_].k_, k_, sizeof k_)) out_ = tab_[h_].r_; } \
+  out_; })"]
+private opaque memoPrim (o k tag : USize) (set : UInt8) (r : USize) : BaseIO USize
+@[noinline] private def memo (o k : USize) (set : UInt8) (r : USize) : BaseIO USize := memoPrim o k Off.dict.ma_version_tag set r
+/-- What the dict is known to have under a key, 0 for nothing, `noWay` if it has to be asked. -/
+@[inline] def known (o k : USize) : BaseIO USize := do
+  if o == 0 || k == 0 then return noWay
+  if (← flagsOf (← tyOf o)) &&& (fDict ||| fMirror) != fDict ||| fMirror then return noWay
+  memo o k 0 0
+/-- Is it a key whose comparison with others runs no code? -/
+def plainKey : Value → Bool
+  | .tuple a => a.all one
+  | v => one v
+where
+  one : Value → Bool
+  | .cls _ | .int _ => true
+  | _ => false
+/-- Does the block stay as long as the value is in the dict? -/
+def lasts (q : USize) : BaseIO Bool := do
+  let fl ← flagsOf (← tyOf q)
+  if fl &&& fType != 0 then return (← flagsOf q) &&& fHeap == 0 || neg32 (← peek q)
+  return fl &&& fMirror == 0
 def found (o k : USize) : M USize := do
   let v ← fromC k
-  foundBy o (← keyHash k v) v
+  let h ← keyHash k v
+  if !plainKey v then return ← foundBy o h v
+  -- a table that Lean has changed gets its new number when C goes on
+  let tag ← peek (o + Off.dict.ma_version_tag)
+  let d ← rdDict (← dictOf o)
+  -- a key of the dict with the same hash that code of Python compares may give another answer each time
+  let at_ ← match ← (d.find h v fun a b => if plainKey a && plainKey b then eqv a b else throw .unbound).toBaseIO with
+    | .ok r => pure r
+    | .error _ => return ← foundBy o h v
+  match at_ with
+  | some i =>
+    let q ← lendAt o i d.entries[i]!.v
+    if ← lasts q then if (← peek (o + Off.dict.ma_version_tag)) == tag then discard <| memo o k 1 q
+    return q
+  | none =>
+    if (← flagsOf (← tyOf o)) &&& fMirror != 0 then discard <| memo o k 1 0
+    return 0
 /-- Did the dict lend anything? -/
 def lends (o : USize) : BaseIO Bool := do
   if !(← keeps o) then return false
@@ -93,8 +144,11 @@ def idText (id : USize) : M Value := do utf8At (← peek id)
 
 @[export PyDict_New] def dictNew : BaseIO USize := do toC (← mkDict Dict.empty)
 @[export PyLean_PyDict_NewPresized] def dictPresized (_ : USize) : BaseIO USize := do toC (← mkDict Dict.empty)
-@[export PyDict_GetItemWithError] def dictGetE (o k : USize) : BaseIO USize := api 0 do found o k
-@[export PyLean_PyDict_GetItemWithError] def dictGetE' (o k : USize) : BaseIO USize := api 0 do found o k
+@[export PyDict_GetItemWithError] def dictGetE (o k : USize) : BaseIO USize := do
+  let q ← known o k
+  if q != noWay then return q
+  api 0 do found o k
+@[export PyLean_PyDict_GetItemWithError] def dictGetE' (o k : USize) : BaseIO USize := dictGetE o k
 @[export PyLean_PyDict_GetItem_KnownHash] def dictGetH (o k _h : USize) : BaseIO USize := api 0 do found o k
 /-- Without its errors, and without touching the current exception. -/
 @[inline] def quiet (act : M USize) : BaseIO USize := do
@@ -103,6 +157,8 @@ def idText (id : USize) : M Value := do utf8At (← peek id)
   | .error _ => syncOut; return 0
 @[export PyDict_GetItem] def dictGet (o k : USize) : BaseIO USize := do
   if !(← hasFlag o fDict) then return 0
+  let q ← known o k
+  if q != noWay then return q
   quiet do found o k
 def foundText (o : USize) (k : Value) : M USize := do
   foundBy o (← hashV k) k

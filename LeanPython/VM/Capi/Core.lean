@@ -432,6 +432,9 @@ initialize lastDictTag : Cell USize ← mkCell 0
 def nextDictTag : BaseIO USize := lastDictTag.modifyGet fun n => (n + 256, n + 256)
 /-- The numbers of the last dicts whose blocks went: they take them again, if their cells are still marked as unchanged. -/
 initialize goneTags : Cell (Array (USize × USize)) ← mkCell #[]
+/-- Another class may come to the address of this one: `PyLean_types_gone` counts them (`Capi/Dict.lean`). -/
+@[extern c inline "({ extern size_t PyLean_types_gone; __asm__(\".comm PyLean_types_gone,8,8\"); PyLean_types_gone++; lean_box(0); })"] private opaque typeGonePrim (u : Unit) : BaseIO Unit
+@[noinline] def typeGone : BaseIO Unit := typeGonePrim ()
 /-- Is the cell marked with some of these bits? -/
 @[extern c inline "(uint8_t)((((lean_object*)#1)->m_other & #2) != 0)"] private opaque markedPrim (r : USize) (bits : UInt32) : BaseIO Bool
 /-- Number for a dict that gets a block, before its cell is marked. -/
@@ -1779,6 +1782,7 @@ def claimFrame (p : USize) : BaseIO Unit := do
     cfree (p - prefixSize)
     decRef ty
     return
+  if fl &&& fType != 0 then typeGone
   let key ← peek (keyAt p)
   let w ← peek (wordAt p)
   if key != 0 && fl &&& fMirror != 0 && (fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 || ty == frameTyP ()) then if (← poolLevel.get) != 0 then
