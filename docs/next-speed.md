@@ -151,6 +151,7 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 - Slow tests of CPython's suite, beside ours: `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
 - `json.loads` of a small text: 52,300 instructions against 13,100 (4 times), and already 38,000 for the text `2.5`: functions in Python and two matches of white space, 111 objects. A rise once reported (12,144 against 4,834) is not there: 1.00 between `9284390` and `acc1534`, 0.94 since.
 - `strftime`: 66,600 against 17,100 (3.9 times).
+- A greenlet of gevent killed while it sleeps (`g = gevent.spawn(gevent.sleep, 100); gevent.sleep(0); g.kill()`): 0.5 to 1.1 ms a turn against 0.09, and more as turns go by (in `tests/packages/gevent_long.py`, on a loaded machine: 6 s for 1,500 turns, 148 s for 12,000). Each turn leaves 4 objects that `gc.collect()` does not free, though most go later, many at once: the `Greenlet`, its `timer` and two frames; with CPython, none. About 12 kB a turn until then. So it was in `ed43d48` already. The cause is not known: begin with who holds the `timer`, and what makes them go.
 - To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).
 
 ## How to measure
