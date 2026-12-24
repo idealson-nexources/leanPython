@@ -86,8 +86,20 @@ static PyObject *views(PyObject *m, PyObject *d) {
 }
 static PyObject *lasting(PyObject *m, PyObject *none) {
     PyObject *o[] = {PyTuple_New(0), PyUnicode_FromString(""), PyUnicode_FromString("a"), PyBytes_FromString(""), PyBytes_FromStringAndSize("b", 1), PyUnicode_FromOrdinal(233)};
+    int same = o[0] == PyTuple_New(0) && o[1] == PyUnicode_FromStringAndSize("", 0) && o[3] == PyBytes_FromStringAndSize("", 0) && o[4] == PyBytes_FromString("b");
+    for (int i = 0; i < 6; i++) if (Py_REFCNT(o[i]) != _Py_IMMORTAL_REFCNT) return PyErr_Format(PyExc_AssertionError, "%d: %zd references to %R", i, Py_REFCNT(o[i]), o[i]);
     for (int i = 0; i < 6; i++) for (int k = 0; k < 5; k++) Py_DECREF(o[i]);
-    return Py_BuildValue("(NNNNNN)i", o[0], o[1], o[2], o[3], o[4], o[5], o[0] == PyTuple_New(0) && o[2] == PyUnicode_FromString("a"));
+    return Py_BuildValue("(NNNNNN)i", o[0], o[1], o[2], o[3], o[4], o[5], same && o[0] == PyTuple_New(0) && o[2] == PyUnicode_FromString("a"));
+}
+/* every way to make a text of one character gives the same one; the number of those that do not is printed with a bit for each */
+static PyObject *one(PyObject *m, PyObject *ab) {
+    PyObject *a = PyUnicode_FromOrdinal('a');
+    PyObject *o[] = {PyUnicode_FromString("a"), PyUnicode_FromStringAndSize("abc", 1), PyUnicode_DecodeUTF8("a", 1, NULL), PyUnicode_DecodeASCII("a", 1, NULL),
+        PyUnicode_DecodeLatin1("a", 1, NULL), PyUnicode_Decode("a", 1, "utf-8", NULL), PyUnicode_FromKindAndData(1, "a", 1), PyUnicode_FromWideChar(L"a", 1),
+        PyUnicode_Substring(ab, 0, 1), PyUnicode_InternFromString("a"), PySequence_GetItem(ab, 0)};
+    int bad = 0;
+    for (int i = 0; i < 11; i++) if (o[i] != a || Py_REFCNT(o[i]) != _Py_IMMORTAL_REFCNT) bad |= 1 << i;
+    return PyLong_FromLong(bad);
 }
 /* an attribute set on a type that is not ready */
 static PyTypeObject EarlyType = {PyVarObject_HEAD_INIT(&PyType_Type, 0) .tp_name = "reuse.Early", .tp_basicsize = sizeof(PyObject), .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HEAPTYPE};
@@ -138,7 +150,7 @@ static PyObject *meta_getattro(PyObject *c, PyObject *n) { asked++; return PyTyp
 static PyTypeObject MetaType = {PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "reuse.Meta", .tp_getattro = meta_getattro,
     .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE};
 static PyObject *name(PyObject *m, PyObject *c) { return PyUnicode_FromString(((PyTypeObject *)c)->tp_name); }
-static PyMethodDef methods[] = {{"pairs", pairs, METH_NOARGS}, {"text", text, METH_O}, {"name", name, METH_O}, {"again", again, METH_O}, {"early", early, METH_O}, {"views", views, METH_O}, {"lasting", lasting, METH_NOARGS}, {"keep", keep, METH_O}, {"drop", drop, METH_O}, {"named", (PyCFunction)(void *)named, METH_FASTCALL | METH_KEYWORDS}, {"digits", digits, METH_NOARGS}, {"end", end, METH_O}, {"end2", end2, METH_O}, {"same", (PyCFunction)(void *)same, METH_FASTCALL}, {"frame", frame, METH_O}, {NULL}};
+static PyMethodDef methods[] = {{"pairs", pairs, METH_NOARGS}, {"text", text, METH_O}, {"name", name, METH_O}, {"again", again, METH_O}, {"early", early, METH_O}, {"views", views, METH_O}, {"lasting", lasting, METH_NOARGS}, {"one", one, METH_O}, {"keep", keep, METH_O}, {"drop", drop, METH_O}, {"named", (PyCFunction)(void *)named, METH_FASTCALL | METH_KEYWORDS}, {"digits", digits, METH_NOARGS}, {"end", end, METH_O}, {"end2", end2, METH_O}, {"same", (PyCFunction)(void *)same, METH_FASTCALL}, {"frame", frame, METH_O}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "reuse", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_reuse(void) {
     option = PyUnicode_InternFromString("option");

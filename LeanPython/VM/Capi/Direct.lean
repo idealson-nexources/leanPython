@@ -239,13 +239,17 @@ def directText (o name args k tup : USize) (bound := false) : BaseIO USize := do
   | .ok n => directMethod o n args k tup bound
   | .error _ => return noWay
 
-/-- Block with a copy of these bytes if they are ASCII, or 0. -/
 @[extern c inline "({ const uint8_t* s_ = (const uint8_t*)#1; size_t n_ = #2, i_ = 0, r_ = 0; for (; i_ + 8 <= n_; i_ += 8) { uint64_t w_; __builtin_memcpy(&w_, s_ + i_, 8); if (w_ & 0x8080808080808080ULL) break; } \
   while (i_ < n_ && s_[i_] < 128) i_++; \
   if (i_ == n_) { extern void* calloc(size_t, size_t); extern char PyUnicode_Type[]; size_t* q_ = (size_t*)calloc(1, n_ + 89); if (!q_) lean_internal_panic_out_of_memory(); \
     size_t* p_ = q_ + 6; p_[0] = 1; p_[1] = (size_t)PyUnicode_Type; p_[2] = n_; p_[3] = (size_t)-1; ((uint32_t*)p_)[8] = 4 | 32 | 64; __builtin_memcpy(p_ + 5, s_, n_); r_ = (size_t)p_; } r_; })"]
 private opaque asciiPrim (p n : USize) : BaseIO USize
-@[noinline] def asciiBlock (p n : USize) : BaseIO USize := do if n == 0 then return 0 else asciiPrim p n
+/-- Text of these bytes if they are ASCII, or 0; that of one character is the one that never ends (`lasting`). -/
+@[noinline] def asciiBlock (p n : USize) : BaseIO USize := do
+  if n > 1 then return ← asciiPrim p n
+  if n == 0 then return 0
+  let c ← peek8 p
+  if c < 128 then toC (.str (String.singleton (Char.ofNat c.toNat))) else return 0
 /-- Block of `n` bytes that C will fill. -/
 def freshBytes (n : USize) : BaseIO USize := do
   let p ← quickNew (← bytesTy) (bytesSize + n)
