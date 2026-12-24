@@ -1,0 +1,135 @@
+test__GreenletExit 0 
+test___config 0 Ran 17 tests OK
+test___ident 0 Ran 3 tests OK
+test___monitor 0 Ran 18 tests OK
+test___monkey_patching 1 
+test__all__ 0 Ran 552 tests OK (skipped=349)
+test__api 0 Ran 8 tests OK
+test__api_timeout 0 Ran 5 tests OK
+test__ares_host_result 0 Ran 5 tests OK
+test__ares_timeout 0 Ran 1 test OK
+test__backdoor 0 Ran 12 tests OK
+test__close_backend_fd 0 Ran 8 tests OK (skipped=2)
+test__compat 0 Ran 12 tests OK
+test__contextvars 0 Ran 18 tests OK
+test__core 1 Ran 21 tests FAILED (errors=1, skipped=1)
+test__core_async 0 Ran 1 test OK
+test__core_callback 0 Ran 1 test OK
+test__core_fork 0 Ran 1 test OK
+test__core_loop_run 0 
+test__core_stat 0 Ran 3 tests OK
+test__core_timer 1 Ran 4 tests FAILED (failures=1)
+test__core_watcher 0 Ran 6 tests OK
+test__destroy 0 Ran 2 tests OK
+test__destroy_default_loop 0 Ran 2 tests OK
+test__doctests 0 Ran 8 tests OK
+test__environ 0 
+test__event 0 Ran 46 tests OK
+test__events 0 Ran 4 tests OK
+test__example_echoserver 0 Ran 1 test OK (skipped=1)
+test__example_portforwarder 0 Ran 1 test OK (skipped=1)
+test__example_udp_client 0 Ran 1 test OK (skipped=1)
+test__example_udp_server 0 Ran 1 test OK (skipped=1)
+test__example_webproxy 0 Ran 2 tests OK (skipped=2)
+test__example_wsgiserver 0 Ran 2 tests OK (skipped=2)
+test__example_wsgiserver_ssl 0 Ran 2 tests OK (skipped=2)
+test__examples 5 Ran 0 tests
+test__exc_info 0 Ran 2 tests OK
+test__execmodules 0 Ran 74 tests OK (skipped=1)
+test__fileobject 0 Ran 79 tests OK (skipped=10)
+test__getaddrinfo_import 1 
+test__greenio 0 Ran 2 tests OK
+test__greenlet 0 Ran 107 tests OK (skipped=2)
+test__greenletset 0 Ran 9 tests OK
+test__greenness 0 Ran 1 test OK
+test__hub 0 Ran 18 tests OK
+test__hub_join 0 Ran 3 tests OK
+test__hub_join_timeout 0 Ran 12 tests OK
+test__import_blocking_in_greenlet 0 
+test__import_wait 0 
+test__issue112 0 Ran 1 test OK (skipped=1)
+test__issue1686 0 Ran 1 test OK
+test__issue1864 0 Ran 1 test OK
+test__issue2013 0 Ran 3 tests OK
+test__issue230 0 Ran 1 test OK
+test__issue330 0 Ran 4 tests OK
+test__issue467 0 Ran 1 test OK
+test__issue6 0 
+test__issue600 0 Ran 2 tests OK
+test__issue607 0 Ran 3 tests OK
+test__issue639 0 Ran 1 test OK
+test__issue_728 0 
+test__issues461_471 0 Ran 1 test OK
+test__iwait 0 Ran 3 tests OK
+test__joinall 0 Ran 1 test OK
+test__local 0 Ran 21 tests OK (skipped=1)
+test__lock 0 Ran 7 tests OK
+test__loop_callback 0 Ran 1 test OK
+test__makefile_ref 0 Ran 14 tests OK
+test__memleak 0 Ran 1 test OK (skipped=1)
+test__monkey 0 Ran 9 tests OK
+test__monkey_builtins_future 0 
+test__monkey_fork_atomic 0 Ran 1 test OK
+test__monkey_futures_thread_fork 0 Ran 2 tests OK
+test__monkey_hub_in_thread 0 
+test__monkey_logging 0 
+test__monkey_module_run 0 Ran 7 tests OK
+test__monkey_multiple_imports 0 
+test__monkey_queue 0 Ran 14 tests OK
+test__monkey_select 0 Ran 4 tests OK
+test__monkey_selectors 0 Ran 9 tests OK (skipped=3)
+test__monkey_sigchld 0 Ran 1 tests
+test__monkey_sigchld_2 0 
+test__monkey_sigchld_3 0 
+test__monkey_sigchld_wakeup_fd 0 Ran 1 tests
+test__monkey_ssl_warning 0 Ran 1 test OK (skipped=1)
+test__monkey_ssl_warning2 0 Ran 1 test OK
+test__monkey_ssl_warning3 0 Ran 1 test OK
+test__nondefaultloop 0 
+test__order 0 Ran 5 tests OK
+test__os 0 Ran 9 tests OK
+test__pool 0 Ran 132 tests OK
+test__pywsgi 0 Ran 120 tests OK (skipped=7)
+test__queue 0 Ran 100 tests OK (skipped=4)
+test__real_greenlet 0 Ran 1 test OK
+test__refcount 0 Ran 2 tests OK
+test__refcount_core 0 Ran 1 test OK
+test__resolver_dnspython 0 Ran 2 tests OK (skipped=2)
+test__select 0 Ran 16 tests OK (skipped=1)
+test__selectors 0 Ran 5 tests OK
+test__semaphore 0 Ran 19 tests OK
+test__server 0 Ran 39 tests OK (skipped=1)
+test__server_pywsgi 0 Ran 37 tests OK (skipped=1)
+test__signal 0 Ran 3 tests OK
+test__sleep0 0 
+test__socket 0 Ran 26 tests OK (skipped=3)
+test__socket_close 0 Ran 2 tests OK
+test__socket_dns 0 Ran 157 tests OK (skipped=157)
+test__socket_dns6 0 Ran 37 tests OK (skipped=37)
+test__socket_errors 0 Ran 1 test OK
+test__socket_ex 0 Ran 2 tests OK
+test__socket_send_memoryview 0 Ran 2 tests OK
+test__socket_ssl 0 Ran 2 tests OK (skipped=2)
+test__socket_timeout 0 Ran 1 test OK
+test__socketpair 0 Ran 2 tests OK
+test__ssl 0 Ran 18 tests OK (skipped=3)
+test__subprocess 1 Ran 36 tests FAILED (failures=1, skipped=30)
+test__subprocess_interrupted 0 
+test__subprocess_poll 0 
+test__systemerror 0 Ran 10 tests OK
+test__thread 0 Ran 1 test OK
+test__threading 0 Ran 4 tests OK
+test__threading_2 0 Ran 89 tests OK (skipped=1)
+test__threading_before_monkey 0 Ran 1 test OK
+test__threading_fork_from_dummy 0 Ran 1 test OK
+test__threading_holding_lock_while_monkey 0 
+test__threading_monkey_in_thread 0 Ran 1 test OK
+test__threading_native_before_monkey 0 Ran 2 tests OK
+test__threading_no_monkey 0 Ran 1 test OK
+test__threading_patched_local 0 
+test__threading_shutdown_atexit 0 Ran 2 tests OK
+test__threading_vs_settrace 0 Ran 5 tests OK
+test__threadpool 0 Ran 94 tests OK
+test__threadpool_executor_patched 0 Ran 4 tests OK
+test__timeout 0 Ran 11 tests OK
+test__util 0 Ran 10 tests OK

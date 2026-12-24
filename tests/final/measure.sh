@@ -47,7 +47,9 @@ for s in ${*:-limits embed suite slow pyc user locales sort table rest big speed
     check embed tests/embed.sh "$c"; check embed-static tests/embed.sh "$c" static
     EXE=$BIN check replacements tests/replacements.sh
     git -C "$R" submodule update -q --init --depth 1 references/leanSpec
-    check leanspec ./test_leanspec.sh; check leanspec-imports ./test_leanspec_imports.sh
+    # the first script asks CPython too, with the real pydantic
+    e=$FINAL_WORK/leanspec-env; [ -x "$e/bin/python3" ] || { "$PYTHON13" -m venv "$e" && "$e/bin/python3" -m pip install -q pydantic; }
+    check leanspec env "PATH=$e/bin:$PATH" ./test_leanspec.sh; check leanspec-imports ./test_leanspec_imports.sh
     # leanSpec's own suite: 29 failures are expected, as with CPython without lean_multisig_py
     T=14400 LEAN_ENV=test LEANPYTHON_REPLACEMENTS=1 check leanspec-suite env -C references/leanSpec "$BIN" -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec']))"
     [ -x "$R/.lake/build/bin/leanPython" ] && check lake-test lake test || echo "lake-test: not run, the build is elsewhere" | tee -a "$D/rest.txt" ;;

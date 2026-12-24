@@ -26,6 +26,8 @@ suite() { local n=$1 v=$O/v/$1 s=$SECONDS log=$D/suite-$1.txt line req want site
     cffi) (cd "$src" && "${run[@]}" "$py" -m pytest -q -p no:cacheprovider src/c/test_c.py testing/cffi0 testing/cffi1) ;;
     lxml) rm -rf "$O/lxml"; cp -r "$src" "$O/lxml"; (cd "$site" && cp --parents $(find lxml -name '*.so') "$O/lxml/src"); (cd "$O/lxml" && "${run[@]}" "$py" test.py) ;;
     pillow) (cd "$src" && "${run[@]}" "$py" -m pytest -q -p no:cacheprovider Tests) ;;
+    psycopg2) (cd "$src" && "${run[@]}" "$H/suites/psycopg2.sh" "$py") ;;
+    gevent) "$H/suites/gevent.sh" "$py" "$O/suite-$n"; diff "$H/suites/$n.txt" "$O/suite-$n/all"; echo "$(comm -12 <(sort "$H/suites/$n.txt") <(sort "$O/suite-$n/all") | wc -l) files of $(grep -c . "$H/suites/$n.txt") as CPython" ;;
     cryptography) python3 "$H/suite.py" "$H/suites/$n.txt" "$O/suite-$n" "$py" "$src" --jobs "$J" ;;
     numpy|pandas) python3 "$H/suite.py" "$H/suites/$n.txt" "$O/suite-$n" "$py" "$site" --jobs "$J" ;;
   esac > "$log" 2>&1 < /dev/null; r=$?
