@@ -19,3 +19,11 @@ TypeError f() argument after ** must be a mapping, not int
 (0, 0, None, None)
 {'p': 1, 'q': 2}
 __build_class__() got multiple values for keyword argument 'p'
+__main__.named() got multiple values for keyword argument '1'
+keywords must be strings
+__main__.named() got multiple values for keyword argument 'a'
+keywords must be strings
+__main__.named() got multiple values for keyword argument '1'
+keywords must be strings
+__main__.named() got multiple values for keyword argument 'a'
+keywords must be strings

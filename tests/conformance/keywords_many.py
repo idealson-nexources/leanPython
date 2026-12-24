@@ -25,3 +25,12 @@ class E(C, **{"p": 1}, q=2): pass
 try:
     class G(C, **{"p": 1}, p=2): pass
 except TypeError as e: print(e)
+
+# keywords that cannot be given, also in code that is traced, which runs in another way
+import sys
+def named(**k): return k
+def refused():
+    for call in (lambda: named(**{1: 3}, **{1: 5}), lambda: named(**{1: 3}), lambda: named(**{"a": 1}, **{"a": 2}), lambda: named(a=1, **{2: 3})):
+        try: call()
+        except TypeError as e: print(e)
+refused(); sys.settrace(lambda *a: None); refused(); sys.settrace(None)

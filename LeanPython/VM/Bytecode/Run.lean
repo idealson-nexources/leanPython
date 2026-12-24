@@ -519,7 +519,6 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     if let .dict r ← m.peek arg then
       for (k, x) in items do
         if (← dictGet? (← rdDict r) k).isSome then
-          if !(k.prim matches .str _) then typeError "keywords must be strings"
           typeError s!"{← funcStr f} got multiple values for keyword argument '{← strV k}'"
         dictSetR r k x
   | 142 => do -- CALL_FUNCTION_EX
