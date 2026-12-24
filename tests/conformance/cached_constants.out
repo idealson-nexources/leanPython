@@ -1,0 +1,33 @@
+'kept by ctypes' True 1 b'Hello, World'
+'same bytes' True True True
+'bytes with zeros' b'a\x00b\xff' 0 True
+'loads' True True
+'load' True True
+'same tuple' True True True True True
+'types in tuples' (1, 0) (1.0, 0.0) (True, False) False ['int', 'float', 'bool', 'complex']
+'signs of zeros' (0.0, -0.0) (-0.0, 0.0) False (0j, (-0-0j), -0j)
+'in sets' True False True
+'frozensets' [[1, 2, 3], ['a', b'a'], [1, 2]] ['frozenset', 'frozenset', 'frozenset']
+'numbers' 1000000000000000000000000000000 123456789012345678901234567890 -5 inf 1.5e-320 0.1 3.0 4611686018427387904 -9223372036854775808 18446744073709551615
+'same number' True True True
+'texts' "'\\xe9 \\u20ac \\U0001f40d \\ud800 \\x00 \\x7f'" 1 True True
+'docstrings' "'Docstring of the module: \\xe9 \\u20ac \\U0001f40d.'" 'Docstring\n        with two lines.' None 'Docstring of the class.' 'Docstring of the method.'
+'f-string' '   1|x  |{}|2=2'
+'code' 'bytes_' True True True True True True ['str', 'bytes', 'str', 'str', 'str', 'bytes', 'int', 'bytes', 'NoneType'] True ('sys', 'getrefcount', 'ctypes', 'c_char_p', '_objects', 'value', 'id', 'other_bytes', 'string_at', 'len', 'bytes') ('text', 'before', 'pointer', 'again') () () 35 6 4
+'code' 'tuples' True True True True True True ['NoneType', 'tuple', 'str', 'int', 'bytes', 'int', 'tuple', 'tuple', 'str', 'tuple', 'tuple', 'tuple', 'tuple', 'str', 'tuple', 'tuple', 'float', 'float', 'complex', 'complex'] True ('other_tuple', 'tuple', 'type', '__name__', 'complex') ('a', 'b', 'x') () () 35 11 22
+'code' 'sets' True True True True True True ['NoneType', 'str', 'frozenset', 'frozenset', 'float', 'frozenset', 'str', 'tuple'] True ('sets', '__code__', 'co_consts', 'isinstance', 'frozenset', 'sorted', 'repr', 'type', '__name__') ('x', 'c', 'consts') () () 35 8 30
+'code' 'numbers' True True True True True True ['NoneType', 'tuple', 'str', 'float', 'int', 'complex'] True () () () () 35 5 35
+'code' 'texts' True True True True True True ['NoneType', 'str', 'str', 'str', 'str', 'str', 'str', 'str', 'int', 'str', 'str', 'str', 'str', 'str', 'int'] True ('ascii', 'len', 'str', '__doc__', 'bytes_', 'texts', 'Class', 'method') () () () 35 6 39
+'code' 'Class.method' True True True True True True ['str', 'code'] True () ('self', 'a', 'b', 'c', 'args', 'kw', 'inner') () ('a', 'b') 15 2 47
+'code' 'Class.method.<locals>.inner' True True True True True True ['NoneType'] True () () ('a', 'b') () 19 2 49
+'code' 'walk' True True True True True True ['NoneType', 'str', 'int'] True ('co_consts', 'hasattr', 'walk') ('code', 'depth', 'c') () () 35 6 52
+'code' 'codes' True True True True True True ['NoneType', 'str', 'str', 'str', 'str', 'int'] True ('compile', 'open', '__file__', 'read', 'bytes_', 'tuples', 'sets', 'numbers', 'texts', 'codes', 'fails', 'walk', 'Class', 'method', '__code__', 'co_qualname', 'co_firstlineno', 'get', 'hash', 'co_code', 'list', 'co_positions', 'co_linetable', 'co_exceptiontable', 'co_consts', 'type', '__name__', 'repr', 'hasattr', 'isinstance', 'frozenset', 'co_names', 'co_varnames', 'co_freevars', 'co_cellvars', 'co_flags', 'co_stacksize', '__defaults__', '__kwdefaults__', '__annotations__', '__qualname__') ('top', 'f', 'c', '_', 'here', 'depth', 'known', 'x', 'm') () () 35 20 56
+'code' 'fails' True True True True True True ['NoneType', 'code', 'str', 'int', 'str', 'str', 'str', 'str'] True ('ZeroDivisionError', 'traceback', 'extract_tb', '__traceback__', 'name', 'lineno', 'end_lineno', 'colno', 'end_colno', 'line', 'join', 'format_exception', 'splitlines') ('e', 'f', 'l') () () 35 9 69
+'code' 'fails.<locals>.<lambda>' True True True True True True ['NoneType', 'str', 'int', 'int'] True () ('x',) () () 19 3 70
+'function' ((1, 2),) {'c': b'd'} {'return': 'result'} {'limit': 'annotation'} 'Class.method' 'Class.method.<locals>.inner'
+'position' 'fails' 70 71 9 22 'try: (lambda x: x["é"] + (1 /'
+'position' '<lambda>' 70 71 31 9 'try: (lambda x: x["é"] + (1 /'
+'traceback' ['Traceback (most recent call last):', '    try: (lambda x: x["é"] + (1 /', '         ^^^^^^^^^^^^^^^^^^^^^^^^', '    try: (lambda x: x["é"] + (1 /', '                              ^^^', 'ZeroDivisionError: division by zero']
+something was kept: [True, True, True]
+run 2 says the same: True
+run 3 says the same: True

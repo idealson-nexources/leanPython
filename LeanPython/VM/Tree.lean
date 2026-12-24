@@ -281,6 +281,8 @@ def getText (r : R) : BaseIO String := do
   let p ← r.pos.get
   r.pos.set (p + n)
   return textAt r.b p n
+/-- Bytes for a value, with room for the zero that C reads at the end: `ctypes` would make a copy, which is another object. -/
+def cutBytes (b : ByteArray) (p n : Nat) : ByteArray := b.copySlice p (.emptyWithCapacity (n + 1)) 0 n
 def getStr (r : R) : BaseIO String := do return r.strs[← getNat r]!
 def getNm (r : R) : BaseIO Nm := do return r.nms[← getNat r]!
 def getBool (r : R) : BaseIO Bool := do return (← r.byte) == 1
@@ -406,7 +408,7 @@ def constant (r : R) : M Value := do
     let n ← getNat r
     let p ← r.pos.get
     r.pos.set (p + n)
-    return .bytes (r.b.extract p (p + n))
+    return .bytes (cutBytes r.b p n)
   | 8 => return .ellipsis
   | 9 => return .tuple (← getArray getVal r)
   | 11 => return excT (← getStr r)

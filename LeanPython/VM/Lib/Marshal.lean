@@ -441,7 +441,7 @@ def mloadBytes (b : ByteArray) : M Value := do
   mloadTop fun n => do
     let p ← pos.get
     pos.set (p + n)
-    return b.extract p (p + n)
+    return Tree.cutBytes b p n
 
 -- ============================================================
 -- Modules
@@ -533,7 +533,7 @@ def initMarshal : BaseIO Unit := do
           let buf ← call bytearrayT #[.int n]
           let got ← ssize (← callMeth a[0]! "readinto" #[← call mviewT #[buf]])
           if got > n then valueError s!"read() returned too much data: {n} bytes requested, {got} returned"
-          return ((← bytesOf? buf).getD .empty).extract 0 got.toNat]
+          return Tree.cutBytes ((← bytesOf? buf).getD .empty) 0 got.toNat]
   -- the library embedded in the executable
   defMod "_embed" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_embed" n sig g
