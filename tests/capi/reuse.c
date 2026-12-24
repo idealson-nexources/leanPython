@@ -126,12 +126,19 @@ static PyObject *same(PyObject *m, PyObject *const *a, Py_ssize_t n) {
     Py_XSETREF(kept_nan, Py_NewRef(a[0]));
     return Py_BuildValue("ii", PyObject_RichCompareBool(kept_nan, a[1], Py_EQ), PyObject_RichCompareBool(a[1], kept_nan, Py_NE));
 }
+/* the frame that runs, known by its address only once it ended: another one, or something else, may stand there next */
+static PyObject *frame(PyObject *m, PyObject *hold) {
+    PyFrameObject *f = PyEval_GetFrame();
+    PyCodeObject *c = PyFrame_GetCode(f);
+    PyObject *r = Py_BuildValue("nOiO", (Py_ssize_t)f, c->co_name, PyFrame_GetLineNumber(f), PyObject_IsTrue(hold) ? (PyObject *)f : Py_None);
+    Py_DECREF(c); return r;
+}
 static long asked;
 static PyObject *meta_getattro(PyObject *c, PyObject *n) { asked++; return PyType_Type.tp_getattro(c, n); }
 static PyTypeObject MetaType = {PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "reuse.Meta", .tp_getattro = meta_getattro,
     .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE};
 static PyObject *name(PyObject *m, PyObject *c) { return PyUnicode_FromString(((PyTypeObject *)c)->tp_name); }
-static PyMethodDef methods[] = {{"pairs", pairs, METH_NOARGS}, {"text", text, METH_O}, {"name", name, METH_O}, {"again", again, METH_O}, {"early", early, METH_O}, {"views", views, METH_O}, {"lasting", lasting, METH_NOARGS}, {"keep", keep, METH_O}, {"drop", drop, METH_O}, {"named", (PyCFunction)(void *)named, METH_FASTCALL | METH_KEYWORDS}, {"digits", digits, METH_NOARGS}, {"end", end, METH_O}, {"end2", end2, METH_O}, {"same", (PyCFunction)(void *)same, METH_FASTCALL}, {NULL}};
+static PyMethodDef methods[] = {{"pairs", pairs, METH_NOARGS}, {"text", text, METH_O}, {"name", name, METH_O}, {"again", again, METH_O}, {"early", early, METH_O}, {"views", views, METH_O}, {"lasting", lasting, METH_NOARGS}, {"keep", keep, METH_O}, {"drop", drop, METH_O}, {"named", (PyCFunction)(void *)named, METH_FASTCALL | METH_KEYWORDS}, {"digits", digits, METH_NOARGS}, {"end", end, METH_O}, {"end2", end2, METH_O}, {"same", (PyCFunction)(void *)same, METH_FASTCALL}, {"frame", frame, METH_O}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "reuse", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_reuse(void) {
     option = PyUnicode_InternFromString("option");

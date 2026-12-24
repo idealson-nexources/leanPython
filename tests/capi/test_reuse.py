@@ -35,3 +35,23 @@ with tempfile.TemporaryDirectory() as d:
     print(subprocess.run([sys.executable, "-c", "import os, reuse; print(os.path.basename(reuse.__file__), hasattr(reuse, 'wrong'), len(reuse.__path__))"], env={**os.environ, "PYTHONPATH": d}, capture_output=True, text=True).stdout)
 # a NaN that goes through C is still the same one
 x = float("nan"); t = reuse.named(option=(x, [x])); print(x in t, t == (x, [x]), reuse.same(x, t[0]), reuse.same(x, float("nan")))
+# frames whose blocks stand where that of another one was: in functions, generators and threads, with and without a reference that outlives the call
+import threading
+places, wrong, kept = [], [], []
+def look(name, hold):
+    place, *seen, f = reuse.frame(hold)
+    places.append(place)
+    if seen != ["look", look.__code__.co_firstlineno + 1] or f and f.f_locals["name"] != name: wrong.append((name, seen))
+    return f
+def walk(name):
+    for i in range(3): yield reuse.frame(i == 1)
+for i in range(400):
+    f = look(i, i % 3 == 0)
+    if f and i % 6 == 0: kept.append(f)
+    if i % 40 == 0: kept.clear()
+    for place, name, line, g in walk(i):
+        places.append(place)
+        if name != "walk" or g and g.f_locals["name"] != i: wrong.append((i, name))
+    if i % 50 == 0:
+        t = threading.Thread(target=lambda: [look(k, k % 2) for k in range(9)]); t.start(); t.join()
+print(len(places), len(set(places)) < len(places), wrong, sorted(f.f_locals["name"] for f in kept))

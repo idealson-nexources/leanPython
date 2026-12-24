@@ -619,12 +619,18 @@ def typeInfos : Thunk (Std.HashMap String TypeInfo) := Thunk.mk fun _ => Id.run 
 /-- Symbol of a class made for one, by the address of its cell. -/
 initialize symbolOf : Cell (Std.HashMap USize String) ← mkCell {}
 
+@[extern c inline "({ extern char PyFrame_Type[]; (size_t)PyFrame_Type; })"] private opaque frameTyP (u : Unit) : USize
+/-- Number of the stack in whose pool the block of a frame was put. -/
+initialize framePool : Cell (Std.HashMap USize USize) ← mkCell {}
+/-- The block of an object of this type ends: its address may be the one of something else later. -/
+def frameGone (p ty : USize) : BaseIO Unit := do if ty == frameTyP () then framePool.modify (·.erase p)
 /-- Free a sleeping block, unless C has a reference to it that it took by itself: what uses that one will raise. -/
 def endSleeper (p : USize) : BaseIO Unit := do
   numAsleep.modify (· - 1)
   poke (keyAt p) 0
   if (← peek32 p) == 1 then
     let ty ← tyOf p
+    frameGone p ty
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     cfree (p - prefixSize)
     if !neg32 (← peek ty) then lateRefs.modify (·.push ty)
@@ -1656,9 +1662,6 @@ def alone (w : USize) : BaseIO Bool := if w == 0 then pure true else alonePrim w
 @[export PyLean_noTraverse] def noTraverse (_p _visit _arg : USize) : BaseIO USize := return 0
 @[export PyLean_noClear] def noClear (_p : USize) : BaseIO USize := return 0
 
-@[extern c inline "({ extern char PyFrame_Type[]; (size_t)PyFrame_Type; })"] private opaque frameTyP (u : Unit) : USize
-/-- Number of the stack in whose pool the block of a frame was put. -/
-initialize framePool : Cell (Std.HashMap USize USize) ← mkCell {}
 /-- The block of a frame goes to the pool of this stack. greenlet keeps the address of the frame where a stack stopped without a reference,
 and releases it as its own when that stack will not run again (its thread is over): the reference was the one of the pool of that stack. -/
 def claimFrame (p : USize) : BaseIO Unit := do
@@ -1756,6 +1759,7 @@ def claimFrame (p : USize) : BaseIO Unit := do
     dropWord x
     if (← numAsleep.get) > (← sleepLimit.get) then sweepSleepers
     return
+  frameGone p ty
   blockFree p
   decRef ty
 
