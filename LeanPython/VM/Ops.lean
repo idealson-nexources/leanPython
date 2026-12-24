@@ -1080,7 +1080,8 @@ partial def eqv (a b : Value) : M Bool := do
   match keyEqFast a b with
   | some r => return r
   | none =>
-    if a.handle?.isSome && a.is b then return true
+    -- a complex number may hold a NaN, which is not equal to itself
+    if (if a matches .complex .. then sameObj a b else a.handle?.isSome && a.is b) then return true
     truthy (← richcmp .eq a b)
 
 partial def hashV (v : Value) : M UInt64 := do
