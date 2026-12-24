@@ -618,12 +618,12 @@ structure Entry where
 
 instance : Inhabited Entry := ⟨⟨0, .unbound, .unbound⟩⟩
 
-/-- `idx` is an open-addressing table of entry positions + 1 (0 = free); it is empty while
+/-- `idx` is an open-addressing table of entry positions + 1 (0 = free), numbers of 4 bytes; it is empty while
 the dict is small, where a linear scan over hashes is faster. Deleted entries keep their
 hash and position with key `unbound` until the next rebuild. -/
 structure Dict where
   entries : Array Entry
-  idx : Array Nat
+  idx : ByteArray
   live : Nat
   /-- Values of `__slots__`, for the attributes of an instance. -/
   slots : Array Value := #[]
@@ -634,37 +634,50 @@ structure Dict where
   guard : Option Guard := none
 
 namespace Dict
-def empty : Dict := ⟨#[], #[], 0, #[], none, none⟩
+def empty : Dict := ⟨#[], .empty, 0, #[], none, none⟩
 /-- The same items, for another object. -/
 def copy (d : Dict) : Dict := { d with slots := #[], guard := none, fwd := none }
 instance : Inhabited Dict := ⟨empty⟩
 
 private def smallMax : Nat := 8
 
-/-- First slot to probe for a hash, scattered: with the hash itself, successive integers would fill a long run of slots, and any key
-that falls into it would be compared with all that follow. Masked before the conversion to `Nat`, which would be a big number otherwise. -/
-@[inline] def home (h : UInt64) (mask : Nat) : Nat := ((((h ^^^ (h >>> 32)) * 0x9E3779B97F4A7C15) >>> 32) &&& mask.toUInt64).toNat
+-- The first slot for a hash is scattered: with the hash itself, successive integers would fill a long run of slots, and any key
+-- that falls into it would be compared with all that follow. The three functions below and those that read a dict in place agree on it.
+/-- A table for these entries, none of them erased. At most a third of its slots are taken, and `push` lets half of them be: with a new table that is
+nearly full already, a dict where one key goes each time another comes would get a new one at each turn. A position has 4 bytes: dicts end at 2^31
+entries, as they do when there is no memory left. -/
+@[extern c inline "({ lean_object* es_ = (lean_object*)#1; size_t l_ = lean_array_size(es_), n_ = 32; if (l_ > 0x55555555) lean_internal_panic_out_of_memory(); while (n_ < 3 * l_) n_ *= 2; \
+  lean_object* r_ = lean_alloc_sarray(1, 4 * n_, 4 * n_); uint32_t* t_ = (uint32_t*)lean_sarray_cptr(r_); size_t m_ = n_ - 1; for (size_t i_ = 0; i_ < n_; i_++) t_[i_] = 0; \
+  for (size_t p_ = 0; p_ < l_;) { uint64_t h_ = lean_ctor_get_uint64(lean_array_get_core(es_, p_), 2 * sizeof(void*)); size_t i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); while (t_[i_]) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)++p_; } r_; })"]
+private opaque tablePrim (es : @& Array Entry) : ByteArray
+/-- The table with one entry more, about to go to the end of `es`, whose hash is `h` and whose key is known to be absent: in an empty slot, or in that of an
+entry that was erased. -/
+-- writes: a number, in a table that nothing else has
+@[extern c inline "({ lean_object* ix_ = lean_sarray_ensure_exclusive((lean_object*)#1); lean_object* es_ = (lean_object*)#2; uint64_t h_ = #3; uint32_t* t_ = (uint32_t*)lean_sarray_cptr(ix_); \
+  size_t m_ = lean_sarray_size(ix_) / 4 - 1, i_ = (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_); \
+  while (t_[i_] && lean_ctor_get(lean_array_get_core(es_, t_[i_] - 1), 0) != lean_box(0)) i_ = (i_ + 1) & m_; t_[i_] = (uint32_t)lean_array_size(es_) + 1; ix_; })"]
+private opaque addSlotPrim (idx : ByteArray) (es : @& Array Entry) (h : UInt64) : ByteArray
 
-/-- A slot for a key known to be absent: an empty one, or that of an entry that was erased. -/
-private partial def freeSlot (es : @& Array Entry) (idx : @& Array Nat) (mask i : Nat) : Nat :=
-  match idx[i]! with
-  | 0 => i
-  | p + 1 => if es[p]!.k matches .unbound then i else freeSlot es idx mask ((i + 1) &&& mask)
+private def rebuild (es : Array Entry) (live : Nat) (slots : Array Value) (fwd : Option U) (guard : Option Guard) : Dict :=
+  let es := if live == es.size then es else es.filter fun e => match e.k with | .unbound => false | _ => true
+  ⟨es, if es.size ≤ smallMax then .empty else tablePrim es, es.size, slots, fwd, guard⟩
 
-private def rebuild (d : Dict) : Dict := Id.run do
-  let es := if d.live == d.entries.size then d.entries
-            else d.entries.filter fun e => match e.k with | .unbound => false | _ => true
-  if es.size ≤ smallMax then return ⟨es, #[], es.size, d.slots, d.fwd, d.guard⟩
-  let mut cap := 32
-  while cap < es.size * 3 do cap := cap * 2
-  let mut idx := Array.replicate cap 0
-  for i in [0:es.size] do
-    let s := freeSlot es idx (cap - 1) (home es[i]!.h (cap - 1))
-    idx := idx.set! s (i + 1)
-  return ⟨es, idx, es.size, d.slots, d.fwd, d.guard⟩
+/-- No slot. -/
+private abbrev nowhere : USize := 0xFFFFFFFFFFFFFFFF
+/-- The slot after `i` that holds an entry with the hash `h`, `nowhere` if there is none; the first one if `i` is `nowhere`. A dict without a table
+has its entries for slots. -/
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; size_t i_ = #3; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); \
+  size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, l_ = lean_array_size(es_); i_ = n_ && i_ == (size_t)-1 ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : i_ + 1; \
+  for (;; i_++) { size_t p_; if (n_) { i_ &= m_; p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) { i_ = (size_t)-1; break; } p_--; } else { if (i_ >= l_) { i_ = (size_t)-1; break; } p_ = i_; } \
+    lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) == h_ && lean_ctor_get(e_, 0) != lean_box(0)) break; } i_; })"]
+private opaque seekPrim (d : @& Dict) (h : UInt64) (i : USize) : USize
+@[noinline] private def seek (d : @& Dict) (h : UInt64) (i : USize) : USize := seekPrim d h i
+/-- The position of the entry that a slot found by `seek` holds. -/
+@[extern c inline "({ lean_object* ix_ = lean_ctor_get((lean_object*)#1, 1); size_t i_ = #2; lean_sarray_size(ix_) ? (size_t)((uint32_t*)lean_sarray_cptr(ix_))[i_] - 1 : i_; })"]
+private opaque entryPrim (d : @& Dict) (i : USize) : USize
 
 -- See `dictStr` below about reading structures in place.
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; break; } } v_; })"]
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; break; } } v_; })"]
 private opaque findStrPrim (d : @& Dict) (h : UInt64) (s : @& String) : USize
 /-- Position of string key `s`. Never runs user code: keys of other kinds are unequal to a
 plain string unless they are instances of a subclass of `str`. -/
@@ -674,23 +687,15 @@ plain string unless they are instances of a subclass of `str`. -/
   if i == 0xFFFFFFFFFFFFFFFF then Option.none else some i.toNat
 
 /-- Is there an entry with this hash? -/
-partial def hasHash (d : Dict) (h : UInt64) : Bool :=
-  if d.idx.isEmpty then d.entries.any (fun e => e.h == h && !(e.k matches .unbound)) else
-    let mask := d.idx.size - 1
-    probe mask (home h mask)
-where
-  probe (mask i : Nat) : Bool :=
-    match d.idx[i]! with
-    | 0 => false
-    | p + 1 => let e := d.entries[p]!; (e.h == h && !(e.k matches .unbound)) || probe mask ((i + 1) &&& mask)
+def hasHash (d : Dict) (h : UInt64) : Bool := d.seek h nowhere != nowhere
 
 /-- Slots read to learn that there is no other entry with this hash: what an operation on it costs (for the tests). -/
 partial def steps (d : Dict) (h : UInt64) : Nat :=
-  if d.idx.isEmpty then d.entries.size else
-    let mask := d.idx.size - 1
-    count mask (home h mask) 1
+  if d.idx.isEmpty then d.entries.size else count (((h ^^^ (h >>> 32)) * 0x9E3779B97F4A7C15) >>> 32).toNat 1
 where
-  count (mask i n : Nat) : Nat := if d.idx[i]! == 0 then n else count mask ((i + 1) &&& mask) (n + 1)
+  count (i n : Nat) : Nat :=
+    let i := i % (d.idx.size / 4)
+    if (List.range 4).all fun j => d.idx.get! (4 * i + j) == 0 then n else count (i + 1) (n + 1)
 
 partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) :=
   match k with
@@ -700,25 +705,15 @@ partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M
     | Option.none => if d.hasHash h then general else pure Option.none
   | _ => general
 where
-  general : M (Option Nat) :=
-    if d.idx.isEmpty then scan 0 else
-      let mask := d.idx.size - 1
-      probe mask (home h mask)
-  hit (e : Entry) : M Bool :=
-    if e.h != h then pure false else
-    match e.k with
-    | .unbound => pure false
-    | ek => match keyEqFast ek k with
+  general : M (Option Nat) := from_ (d.seek h nowhere)
+  from_ (i : USize) : M (Option Nat) := do
+    if i == nowhere then return Option.none
+    let p := (entryPrim d i).toNat
+    let ek := d.entries[p]!.k
+    let same ← match keyEqFast ek k with
       | some b => pure b
       | Option.none => eq ek k
-  scan (i : Nat) : M (Option Nat) := do
-    if i < d.entries.size then
-      if ← hit d.entries[i]! then return some i else scan (i + 1)
-    else return Option.none
-  probe (mask i : Nat) : M (Option Nat) := do
-    match d.idx[i]! with
-    | 0 => return Option.none
-    | p + 1 => if ← hit d.entries[p]! then return some p else probe mask ((i + 1) &&& mask)
+    if same then return some p else from_ (d.seek h i)
 
 /-- Stands in the dicts of classes: a name added to one of them, whoever adds it, voids what is remembered of the attributes of classes (`clsGrew`). -/
 initialize ofClass : U ← mkU ()
@@ -729,14 +724,12 @@ def push (d : Dict) (h : UInt64) (k v : Value) : Dict :=
   let fw := if fw.isSome then grown fw else fw
   let n := es.size
   if idx.isEmpty then
-    let d := ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩
-    if n < smallMax then d else rebuild d
-  else if (n + 1) * 2 > idx.size then
-    rebuild ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩
+    if n < smallMax then ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩ else rebuild (es.push ⟨h, k, v⟩) (live + 1) sl fw g
+  -- slots of 4 bytes, half of them at most taken
+  else if (n + 1) * 8 > idx.size then rebuild (es.push ⟨h, k, v⟩) (live + 1) sl fw g
   else
-    let mask := idx.size - 1
-    let s := freeSlot es idx mask (home h mask)
-    ⟨es.push ⟨h, k, v⟩, idx.set! s (n + 1), live + 1, sl, fw, g⟩
+    let idx := addSlotPrim idx es h
+    ⟨es.push ⟨h, k, v⟩, idx, live + 1, sl, fw, g⟩
 
 /-- Store the value in place if nothing else refers to the dict, its entries and this one; tells if it did. -/
 -- writes: a dict that nothing else has, which `Cell.modify` puts back
@@ -751,8 +744,8 @@ def setAt (d : Dict) (i : Nat) (v : Value) : Dict :=
 
 def eraseAt (d : Dict) (i : Nat) : Dict :=
   let ⟨es, idx, live, sl, fw, g⟩ := d
-  let d := ⟨es.modify i fun e => { e with k := .unbound, v := .unbound }, idx, live - 1, sl, fw, g⟩
-  if d.entries.size > 2 * d.live + 8 then rebuild d else d
+  let es := es.modify i fun e => { e with k := .unbound, v := .unbound }
+  if es.size > 2 * (live - 1) + 8 then rebuild es (live - 1) sl fw g else ⟨es, idx, live - 1, sl, fw, g⟩
 
 @[inline] def getStr? (d : Dict) (n : Nm) : Option Value :=
   match d.findStr n.h n.s with
@@ -1098,7 +1091,7 @@ example : (Value.cls (Classical.choice inferInstance)).ctorIdx = 20 := rfl
 example : (Value.cell (Classical.choice inferInstance)).ctorIdx = 25 := rfl
 example : Value.unbound.ctorIdx = 0 := rfl
 
-@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } lean_inc(v_); v_; })"]
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } lean_inc(v_); v_; })"]
 private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value
 /-- Value of string key `s`, with hash `h`, in a `Dict`; `unbound` if there is none. -/
 @[noinline] def dictStr (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := dictStrPrim d h s
@@ -1148,16 +1141,16 @@ example : (Value.bool true).ctorIdx = 3 := rfl
         if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { a_ = lean_ctor_get(e_, 1); known_ = 1; } } } } } \
   if (!known_) { int32_t at_ = -1; uint32_t pos_ = 0; int in_ = !after_; int plain_ = 1; \
   for (size_t j_ = 0; j_ < c_ && !a_; j_++) { lean_object* t_ = lean_array_get_core(mro_, j_); if (lean_is_scalar(t_) || lean_ptr_tag(t_) != 20) continue; if (!in_) { in_ = (size_t)lean_ctor_get(t_, 0) == after_; continue; } \
-  lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) { plain_ = 0; continue; } lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
-  for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
+  lean_object* d_ = ((lean_ref_object*)lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4))->m_value; if (lean_is_scalar(d_)) { plain_ = 0; continue; } lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
+  for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
     lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
     int sub_ = lean_ptr_tag(k_) == 21; if (sub_) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { a_ = lean_ctor_get(e_, 1); at_ = (int32_t)j_; pos_ = (uint32_t)p_; plain_ = !sub_; break; } } } \
   if (plain_) { t_->c_ = cell_; t_->d_ = after_; t_->h_ = h_; t_->e_ = epoch_; t_->n_ = len_; t_->j_ = at_; t_->p_ = pos_; } } \
   if (op_ >= 2) { if (a_) v_ = a_; } else { \
   int fn_ = a_ && !lean_is_scalar(a_) && (lean_ptr_tag(a_) == 22 || (lean_ptr_tag(a_) == 23 && (lean_ctor_get(a_, 1) == lean_box(1) || lean_ctor_get(a_, 1) == lean_box(2)))); \
   if (op_ ? fn_ : (!a_ || lean_is_scalar(a_) || fn_ || lean_ptr_tag(a_) <= 17)) { lean_object* w_ = 0; int ok_ = 1; \
-  if (f_[5]) { lean_object* d_ = ((lean_ref_object*)lean_ctor_get(o_, 1))->m_value; if (!lean_is_scalar(lean_ctor_get(d_, 4))) ok_ = 0; else { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_array_size(ix_), m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
-  for (;;) { size_t p_; if (n_) { p_ = lean_unbox(lean_array_get_core(ix_, i_)); if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
+  if (f_[5]) { lean_object* d_ = ((lean_ref_object*)lean_ctor_get(o_, 1))->m_value; if (!lean_is_scalar(lean_ctor_get(d_, 4))) ok_ = 0; else { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
+  for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
     lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
     if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { w_ = lean_ctor_get(e_, 1); break; } } } } \
   if (ok_) { if (op_) { if (!w_) v_ = a_; } else if (w_) v_ = w_; } } } } } lean_inc(v_); v_; })"]

@@ -52,6 +52,7 @@ They write into an array, a text or a dictionary that is theirs alone. In Lean t
 holds it, and a changed copy otherwise.
 - `erasePrim`, `insertPrim`, `splicePrim`, `spliceBPrim` (`Fast.lean`), `padPrim`, `consPrim`, `restPrim` (`Value.lean`), `widen` (`Obj.lean`): items of an
   array, or bytes.
+- `addSlotPrim` (`Value.lean`): a position in the table of a dictionary, which is bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
 - `releasePrim` (`Value.lean`): takes an array and gives nothing back. If nothing else holds it, releases its items from the first to the last, once its size
   is 0.

@@ -34,5 +34,43 @@ def ints (from_ : Nat) (step : Nat := 1) : Array UInt64 := (Array.range N).map f
   let hs := (ints 0).extract 0 1000
   let d := hs.foldl (fun (d : Dict) h => add (d.eraseAt ((d.entries.findIdx? fun e => e.h == h && !(e.k matches .unbound)).getD 0)) h) (fill hs)
   d.live == 1000 && cost d hs ≤ 6
+-- a dict one key short of a new table, where one goes each time another comes: a table lasts for many of them
+#guard
+  let (d, tables) := (Array.range 2000).foldl (init := (fill (ints 0 |>.extract 0 4095), 0)) fun (d, n) i =>
+    let d := d.eraseAt ((d.entries.findIdx? fun e => !(e.k matches .unbound)).getD 0)
+    let size := d.entries.size
+    let d := add d (hashInt (100000 + i : Nat))
+    (d, if d.entries.size > size then n else n + 1)
+  d.live == 4095 && tables ≤ 2
+
+/-- Keys that come and go in an order drawn at random, among `n` whose hashes are multiples of `step`; the dict must have the ones that a plain list has, in
+the same order. What a copy made on the way holds must not change. -/
+def agrees (n step turns : Nat) : Bool := Id.run do
+  let hash (k : Nat) : UInt64 := (k * step).toUInt64
+  let key (k : Nat) : Value := .int k
+  let has (d : Dict) (l : Array Nat) := d.live == l.size && d.keys.size == l.size && (Array.range n).all fun k => d.hasHash (hash k) == l.contains k
+  let same (d : Dict) (l : Array Nat) := has d l && (d.keys.zip l).all fun (v, k) => match v with | .int j => j == k | _ => false
+  let mut d := Dict.empty
+  let mut l : Array Nat := #[]
+  let mut copy := (d, l)
+  let mut seed := 12345
+  for t in [0:turns] do
+    seed := (seed * 1103515245 + 12345) % 2147483648
+    let k := seed / 65536 % n
+    if l.contains k then
+      d := d.eraseAt ((d.entries.findIdx? fun e => e.h == hash k && !(e.k matches .unbound)).getD 0)
+      l := l.filter (· != k)
+    else
+      d := d.push (hash k) (key k) .none
+      l := l.push k
+    if t % 97 == 0 then
+      if !same copy.1 copy.2 then return false
+      copy := (d.copy, l)
+  return same d l && same copy.1 copy.2
+
+#guard agrees 12 1 2000
+#guard agrees 40 1 3000
+#guard agrees 300 (1 <<< 32) 6000
+#guard agrees 300 0x100000001 6000
 
 end LeanPythonTest.Dicts
