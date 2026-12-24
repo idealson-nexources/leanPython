@@ -9,6 +9,10 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 | suite, multidict | 11 failures (13 expected): 10 for the names of keyword arguments, 1 for the references of a text | names of keyword arguments are plain texts here (README). `test_from_kwargs_with_an_equal_str_subclass_key[ci-c-*]` passes in the whole suite and fails alone, see below. So the two of the 13 that pass now are `[ci-c-False]` and `[ci-c-True]` | limit of the README, and a fault |
 | suite, greenlet | 172 run, `test_issue251_issue252_need_to_collect_in_background` fails | the main greenlet of a finished thread is kept (README) | limit |
 | suite, Pillow | first run: no test played, `test_imagetk.py` could not be read | there is no Tcl on the machine, and `import tkinter` raised `NotImplementedError`, not `ImportError`: see below. `setup.sh` now installs `libtk8.6`; the suite is run again | **fault** |
+| suite, gevent | `test__socket`: `test_sendall_timeout` takes 0.32 s, its limit is 0.21 s | known: slower than the limit. To be run again alone | speed |
+| suite, gevent | `test__all__` (528 tests, 552 expected), `test__core` and `test__execmodules` (more tests skipped) | `cffi`, which gevent's libuv loop needs, was not in the list of `suites.txt`. CPython without `cffi` on this machine gives the same three lines, with `cffi` 552 tests and 1 skipped in the two others. The list is corrected, the suite is run again | conditions |
+| suite, gevent | `test__core`, `test__core_timer`: one error, one failure in CPython's reference, none here | `test__core` passes with CPython on this machine too: the reference holds a failure that does not come each time | CPython's |
+| suite, cryptography | `test_ocsp`: 87 pass, CPython's reference has 86 and 1 error | with CPython on this machine 87 pass: the error of the reference did not come again. The other 95 files are the same | CPython's |
 
 ## A module whose system library is missing
 

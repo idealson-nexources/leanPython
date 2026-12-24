@@ -4,3 +4,5 @@ cffi status 0 382 s: 1958 passed, 103 skipped, 4 xfailed, 21 warnings in 375.61s
 lxml status 0 26 s: OK   expected: 2036 run, none fails
 pillow status 2 19 s: 5 skipped, 6 warnings, 1 error in 12.99s   expected: 5005 pass, 713 skipped, none fails
 psycopg2 status 0 36 s: OK (skipped=20)   expected: 749 run, 20 skipped, none fails, as CPython
+gevent status 0 162 s: 130 files of 135 as CPython   expected: as CPython: suites/gevent.txt, but 3 tests of 2174: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test holds
+cryptography status 1 204 s: CPython {'passed': 4626, 'skipped': 197, 'error': 1}   expected: as CPython: suites/cryptography.txt
