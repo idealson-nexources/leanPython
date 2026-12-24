@@ -42,7 +42,21 @@ How to read the 98.2 %: it comes from the last run of the whole suite (463 files
 
 **C API**: the functions, macros and memory layout of `Python.h` for CPython 3.12, written in Lean. What Debian ships as `python3-dev` (headers, `python3.12-config`, `pkg-config` files, `libpython3.12` shared and static) can be produced and installed.
 
-**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement. The replacement of `numpy` was compared with NumPy 2.5.5 on 24 December: about 90 of some 200 expressions gave another result, many of them without an error (`a[::-1] = a` did nothing, `np.uint8(300)` gave 44, sums stayed in the small type). It was rewritten after the rules of NumPy 2, and raises `NotImplementedError` for what it does not cover; `tests/replacements.sh` compares 685 lines of results, 4000 random operations among them. The other replacements have not been compared in this way yet.
+**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement. Where leanSpec allows it, install the real ones: `pydantic`, `numpy` and `pytest` from PyPI run its tests here (`numba` not yet, see [known faults](#known-faults)).
+
+The replacements were compared with the real packages under CPython on 24 December, and nearly all of them gave some wrong results without an error: `a[::-1] = a` did nothing, `np.uint8(300)` gave 44, `Union[float, int]` in `pydantic` made 1.0 of 1, `yaml.safe_load("a: 1:30")` gave a text in place of 90, `yaml.safe_dump` wrote the text `1:30` without quotes, so that it is read back as a number, label values of `prometheus_client` were not escaped, `httpx` left out options that it did not know. Each case that we found is corrected or raises `NotImplementedError`:
+
+| Replacement of | Compared | Wrong values left, as far as we know |
+| --- | --- | --- |
+| `numpy` 2.5.5 | 685 lines and 30,000 random operations | none |
+| `pydantic` 2.14.4 (with `pydantic_core`, `annotated_types`) | about 350,000 random or listed cases of types, models, output and JSON schemas; between 2 % (models) and 15 % (pairs of types in a union) are refused | none; the words of the errors about JSON syntax and dates may differ |
+| `yaml` 6.0.5 | about 13,000 random documents and values; two in five are refused (anchors, tags, scalars over several lines, …) | none |
+| `cryptography` 51.0.1, `Crypto` 4.8.0 (`keccak`), `prometheus_client` 0.27.0, `httpx` 0.29.0 with `aiohttp` 3.14.5 | about 2,900 cases | the default registry of `prometheus_client` lacks the metrics of the process |
+| `pytest` 9.2.0 | 1,041 results of `raises`, `approx`, identifiers, fixtures, marks | `async` tests pass without a plugin |
+| `numba` | not comparable: functions run as they are, in Python | integers do not wrap around at 64 bits |
+| `hypothesis` | not comparable: other random values | fewer kinds of values are tried |
+
+`tests/replacements.sh` repeats a part of it, about 10,800 results recorded with CPython and the real packages.
 
 ## Getting started
 
@@ -345,7 +359,7 @@ An earlier version of this page claimed a 6x advantage over CPython. That compar
 lake test                    # Lean unit tests (#eval/#guard assertions)
 ./test_conformance.sh        # programs whose output must equal the one recorded from CPython 3.12
 ./test_cpython.sh test_dict  # CPython's own tests, all of them without a name
-tests/replacements.sh        # our replacement of numpy, compared with what NumPy gave
+tests/replacements.sh        # our replacements of third-party packages, compared with the real ones
 tests/capi/run.sh python3.12 # extension modules in C, compared with the CPython given
 python3 tests/locales.py .lake/build/bin/leanPython python3.12   # what `setlocale` changes, on 21 locales; needs localedef
 tests/packages/pip.sh        # a new environment, ten packages from PyPI and a program for each

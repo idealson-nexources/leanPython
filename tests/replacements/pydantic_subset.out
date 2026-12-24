@@ -1,0 +1,2773 @@
+int, from 0: b53a38491c98ff67
+int, from 12: fd9095f8fd639c2c
+int, from 24: faa66f81f9cd3627
+int, from 36: d352d3ad23b37db8
+int, from 48: 5bc7f5f7f76659f9
+int, from 60: 0ad0cc5297ff72f4
+int, from 72: c0b0715448c62aa2
+int, from 84: 5e844d98daad3564
+int, from 96: 5e0690fffddf279f
+int, from 108: 77fab08c1c744cf9
+int, from 120: 2e33091992d7e633
+int, from 132: c860e4e6e7be30dd
+int, from 144: de2a756331ea95bd
+int, from 156: b8b335273f9710ab
+int, from 168: 475c04739be03ee6
+int, from 180: 0df10e1f83191b5a
+int, from 192: 05093aeaf8f2e2f0
+int, from 204: 6db065d1668a133c
+float, from 0: b1b4446bc90e6ce1
+float, from 12: 8f2ef8ac53ae1e86
+float, from 24: 24382ecf3e1faaaa
+float, from 36: 1fcfeeee0089364d
+float, from 48: bc15e9e0430367eb
+float, from 60: 21ab1a09115add3f
+float, from 72: 6f97d3c12ee69cf0
+float, from 84: d95294e308a6fb52
+float, from 96: a4c57f6e35aecf59
+float, from 108: 49b8b89bd1dee09b
+float, from 120: bb041daa64ea377e
+float, from 132: 92a3daa614c1ae68
+float, from 144: 76cc8367ebb5b337
+float, from 156: ade8b0bdd851908c
+float, from 168: dca580ea345b2db1
+float, from 180: 470f3f99f540584d
+float, from 192: e51fd8a3b3cec950
+float, from 204: d1ad34df25ec97a5
+bool, from 0: 5722ab90cba7d5bb
+bool, from 12: 0baff7d0bba19744
+bool, from 24: 219fe0b50bfbb404
+bool, from 36: ad42991fc35b6d4d
+bool, from 48: 316687bd93f6757d
+bool, from 60: 04228d86eb2add3e
+bool, from 72: 8b8ce33741779571
+bool, from 84: c36295519ea440da
+bool, from 96: 4615d64b8a908c3e
+bool, from 108: c8cade610f07c240
+bool, from 120: 900e81b76fc6c90d
+bool, from 132: 9a82f18d79304711
+bool, from 144: b502a401638e93a6
+bool, from 156: f0c84c182fd1188d
+bool, from 168: 7e413789e4fea514
+bool, from 180: 647ebfc34a4b0e30
+bool, from 192: de7ceeebb9950144
+bool, from 204: 0bd2965ca922a4eb
+str, from 0: e657b169db2b30cb
+str, from 12: ad9768542f608630
+str, from 24: 196524e7d8fde0c6
+str, from 36: 46343e5540099368
+str, from 48: 88b395f6d3989fba
+str, from 60: bc2ee05eca207e63
+str, from 72: be766620118067d3
+str, from 84: 23afdd0788598451
+str, from 96: 90cb12683c06dc32
+str, from 108: 2cf1a49a37c7cc47
+str, from 120: d5bab03a1d1b7a9c
+str, from 132: d51292bfb753d0ae
+str, from 144: 13d1217de31ecee9
+str, from 156: 8723477714c0ce3c
+str, from 168: 14d4a89691f96330
+str, from 180: 9e46fc682abd8abb
+str, from 192: 5ec08e14339de5b7
+str, from 204: c4395f9e67e0e057
+bytes, from 0: fc9b21b15fbabe21
+bytes, from 12: fa649ff601fa912e
+bytes, from 24: 64ed9512d294e3a1
+bytes, from 36: d08f15943579af8a
+bytes, from 48: fe8115c3648e4a6d
+bytes, from 60: dac3b04607298270
+bytes, from 72: b23d5b5742b90a49
+bytes, from 84: 2a950b144c9f3309
+bytes, from 96: 02fffb63141980ce
+bytes, from 108: ef5d1a474d0e2314
+bytes, from 120: 12d05351e9956293
+bytes, from 132: 7d6eaf00b6cea4a4
+bytes, from 144: 5eda7563b5769749
+bytes, from 156: 195da8ca0c8bd5ec
+bytes, from 168: 41cd0805f3f1db1a
+bytes, from 180: cfa8bc62908955c7
+bytes, from 192: 7a471e8bcf6e7ecd
+bytes, from 204: 695b628c0b7db4f2
+None, from 0: f18309c8a63a6998
+None, from 12: a00068f81380f677
+None, from 24: 505c454c6975172f
+None, from 36: 917186065adc8457
+None, from 48: e6b6928874f280e8
+None, from 60: 698eee5442f08201
+None, from 72: 321ecb262f564e07
+None, from 84: af85e299ea4f8b3f
+None, from 96: 39f3926295b8f0a7
+None, from 108: 487a7da8770c34aa
+None, from 120: 9104fed6cdeb6719
+None, from 132: 51820b13b95d7bbf
+None, from 144: 89a55c7597f2db5e
+None, from 156: 00f715748dcd3ab4
+None, from 168: 028553413c86337d
+None, from 180: dfd9e3df10da0e91
+None, from 192: cb1baecb3c65ecfd
+None, from 204: 1c2d8b2a2f35443a
+Any, from 0: e322dd5af6ac5301
+Any, from 12: 14ed04c5b81e78b5
+Any, from 24: 196524e7d8fde0c6
+Any, from 36: 46343e5540099368
+Any, from 48: 88b395f6d3989fba
+Any, from 60: 0b00c11bf27eca98
+Any, from 72: 8fc98a76fd59c6a3
+Any, from 84: 237c22dedb1230b5
+Any, from 96: 8a6b64df16be53d4
+Any, from 108: 60b794d685a10973
+Any, from 120: 3ba20bfc2908bbd5
+Any, from 132: 420797ac55511d12
+Any, from 144: ed18569c4dba42b8
+Any, from 156: ba7ec6e40410e0da
+Any, from 168: 14d4a89691f96330
+Any, from 180: f7c18a84d27a3c02
+Any, from 192: 0d1a77eb04e05826
+Any, from 204: 6340efeaa586ee9e
+Dec, from 0: 4f170da35c96710a
+Dec, from 12: 98eaf1ff859e0b1b
+Dec, from 24: cbab9db700e7795d
+Dec, from 36: cb8e5286af692536
+Dec, from 48: 0843ae89691ec373
+Dec, from 60: 5ff4e60d34d9ec06
+Dec, from 72: 9faf57d3889da793
+Dec, from 84: 4bd791d29c3af405
+Dec, from 96: e5d3431d20d040bc
+Dec, from 108: fe620f3910f40afd
+Dec, from 120: 50601d6353331103
+Dec, from 132: cc02f015ccfb9103
+Dec, from 144: 8f8b932379587130
+Dec, from 156: fa5636505090d248
+Dec, from 168: b62b4caf166bc444
+Dec, from 180: 81c7b5f2df45af5b
+Dec, from 192: 34917a8170af34fd
+Dec, from 204: 7747372c6bbcb36d
+Color, from 0: 36346af096618683
+Color, from 12: 36e22be7e84bf84d
+Color, from 24: 663f620cf1cddd9b
+Color, from 36: a575e8633f5823dd
+Color, from 48: 89da6890f59c3c01
+Color, from 60: f90d1b12042ff360
+Color, from 72: c7c31debc9e55dbe
+Color, from 84: cc7e0d65bdced6fb
+Color, from 96: 291fac27dee671b2
+Color, from 108: eb03e71be272dfd3
+Color, from 120: 0ccdeadf6ec7cffe
+Color, from 132: 08037d1dcf83d1a5
+Color, from 144: e46aff3294cbdbef
+Color, from 156: 69ded816069db28d
+Color, from 168: 65325cc692e2486c
+Color, from 180: 1275aec043669eb8
+Color, from 192: a28b042238624b70
+Color, from 204: 58c83bbc601b1a96
+Num, from 0: cadc24ae05e7c3e1
+Num, from 12: 3d213f58c089eacc
+Num, from 24: 956dba4050bb6f2a
+Num, from 36: a575e8633f5823dd
+Num, from 48: 89da6890f59c3c01
+Num, from 60: ede35c8e1ebca054
+Num, from 72: c7c31debc9e55dbe
+Num, from 84: cc7e0d65bdced6fb
+Num, from 96: 1e55fe12a0ba8d24
+Num, from 108: ed3a62cacf456ad9
+Num, from 120: 0ccdeadf6ec7cffe
+Num, from 132: 08037d1dcf83d1a5
+Num, from 144: aaca784d0e5d801e
+Num, from 156: 43b31d5ed95560b6
+Num, from 168: 9d4fcfe162eb3339
+Num, from 180: 1275aec043669eb8
+Num, from 192: a28b042238624b70
+Num, from 204: e8475ba412bb87cd
+D.date, from 0: b52e2088e9cb0f20
+D.date, from 12: 26d8c8fd27229b07
+D.date, from 24: be652f9908078c0f
+D.date, from 36: df3a316764a03237
+D.date, from 48: 487349eba099f22d
+D.date, from 60: e366ec775ffa81cd
+D.date, from 72: 8347156929bdc347
+D.date, from 84: 05b9c63222a38551
+D.date, from 96: abe72a619ff237eb
+D.date, from 108: 6b4da667783aa8b6
+D.date, from 120: 2c3401e4c82ceebf
+D.date, from 132: a34189a24cadc64a
+D.date, from 144: 268f06d313328f6a
+D.date, from 156: cbd6e63803785ac1
+D.date, from 168: 802cf3e55f6fe7d3
+D.date, from 180: 135eb428ef300e6d
+D.date, from 192: 8916ace6fe532399
+D.date, from 204: fa4071469871a1d0
+D.datetime, from 0: 3dbb00987663d043
+D.datetime, from 12: 6f2864e9b8f313ae
+D.datetime, from 24: 43d60f3a89ce2c9b
+D.datetime, from 36: 67790153c649b5e0
+D.datetime, from 48: 820032b6a9422bac
+D.datetime, from 60: 0efa91e6b7adc1f0
+D.datetime, from 72: 16ccb7b2e46db8bd
+D.datetime, from 84: c5b7180aed69be5a
+D.datetime, from 96: 960f2f2fad5164db
+D.datetime, from 108: 3690d31bde3c006e
+D.datetime, from 120: ba4fe5de743d36df
+D.datetime, from 132: 6ffd780c4548a5d3
+D.datetime, from 144: 57b22eb0b4905c47
+D.datetime, from 156: 4beeffdb828a0c76
+D.datetime, from 168: 8f559e65049e0236
+D.datetime, from 180: 6dc6f1e88b62c439
+D.datetime, from 192: 46b2f34db5d3d081
+D.datetime, from 204: f6f798843c18a113
+D.time, from 0: 9bdf4be427313d2c
+D.time, from 12: 02273db1f282d587
+D.time, from 24: d5355837d0375e86
+D.time, from 36: 53b6bd7a7378f425
+D.time, from 48: 550723057480184d
+D.time, from 60: a8c5d5876ac85e1f
+D.time, from 72: 0ca0c01062d5d506
+D.time, from 84: c8a8f0db715b3ea0
+D.time, from 96: d34d660e5fdc0cc1
+D.time, from 108: 7597a6eacb3ef8ca
+D.time, from 120: 92c68f7c4e9f1f53
+D.time, from 132: eecb0589caa68e6c
+D.time, from 144: f36f9da7509d9fd3
+D.time, from 156: 367ff13b2f9200e2
+D.time, from 168: 3e48d232fbdea50c
+D.time, from 180: 02f1ff292a8a1445
+D.time, from 192: 5378628e9b911d24
+D.time, from 204: 830e9f5a6c9df318
+D.timedelta, from 0: 53c1b0f13ed88de5
+D.timedelta, from 12: 9098bbb6d0df504b
+D.timedelta, from 24: f8207cd9d5fd269e
+D.timedelta, from 36: 0f28d1ccc9439830
+D.timedelta, from 48: 92e8b3f30039de57
+D.timedelta, from 60: d58c86483c4a9ed4
+D.timedelta, from 72: 390830726abff314
+D.timedelta, from 84: 182375c3b39e497c
+D.timedelta, from 96: 7cd6b000da2304e8
+D.timedelta, from 108: 8e2c253369bf4746
+D.timedelta, from 120: 6d758ccb06ff81d9
+D.timedelta, from 132: 0a19897f7df65bd8
+D.timedelta, from 144: 76730428481ae0ed
+D.timedelta, from 156: e4e013610babde68
+D.timedelta, from 168: 806b373956c74f2f
+D.timedelta, from 180: 9abde986a5391cd3
+D.timedelta, from 192: 0dfa31ccd156931d
+D.timedelta, from 204: ba074045f19cf865
+uuid.UUID, from 0: a35c2a8d980f9643
+uuid.UUID, from 12: 4ba3ceb1893d57f5
+uuid.UUID, from 24: e78b5fa8c60150e7
+uuid.UUID, from 36: 7d012dea4fc798c0
+uuid.UUID, from 48: 53270d33a4215a72
+uuid.UUID, from 60: 917982c6ea9959c7
+uuid.UUID, from 72: 5e8d39e22fa47193
+uuid.UUID, from 84: a67769cf5dd75e72
+uuid.UUID, from 96: f7c4be9eab4de403
+uuid.UUID, from 108: 97e22075b4078fd1
+uuid.UUID, from 120: 6463543af5014005
+uuid.UUID, from 132: 54250f41673d3e8c
+uuid.UUID, from 144: aab50955a49702b4
+uuid.UUID, from 156: 65df8ce5ec166cb7
+uuid.UUID, from 168: c4ec2bd31e6342ab
+uuid.UUID, from 180: 46fa51d181cd5903
+uuid.UUID, from 192: ffe228e57f7184a3
+uuid.UUID, from 204: e14e21552e445cc9
+list[int], from 0: 7c36175d3932d12a
+list[int], from 12: 2addec723562d336
+list[int], from 24: dae4673d1d3f52f3
+list[int], from 36: 203dd84eba24fc62
+list[int], from 48: f4f47a1552941d96
+list[int], from 60: 8299b0aa8247624e
+list[int], from 72: 0f149bdf63a43284
+list[int], from 84: b12f3a234f3ac3bf
+list[int], from 96: 299e8e547e9fe917
+list[int], from 108: ad648062103f9405
+list[int], from 120: d014452a9db9c5f1
+list[int], from 132: 03bf6f833519f394
+list[int], from 144: 7bb2bd866c4aa89d
+list[int], from 156: 00057f5dbfb9eab9
+list[int], from 168: 494214c99f425ad6
+list[int], from 180: dfb5a17926f276de
+list[int], from 192: 73a7ba4082fac4c7
+list[int], from 204: b5c196ac49edefa9
+tuple[int,str], from 0: df97647b1e268b58
+tuple[int,str], from 12: 62fdf30149add07a
+tuple[int,str], from 24: b5bbdf8d33def18a
+tuple[int,str], from 36: 883f84b779d6484d
+tuple[int,str], from 48: a6b7a7d2d4c40930
+tuple[int,str], from 60: df742c74bf9e3811
+tuple[int,str], from 72: 837fe3ddad5eb36e
+tuple[int,str], from 84: 2ed6a841e9e39278
+tuple[int,str], from 96: ac782e2ae1f4e77a
+tuple[int,str], from 108: 350ff309c725d6b8
+tuple[int,str], from 120: 8a6a69678449b3e2
+tuple[int,str], from 132: 3f9e1a6a2571f171
+tuple[int,str], from 144: 495beb3240e14f63
+tuple[int,str], from 156: 76585cbe80eca9c0
+tuple[int,str], from 168: 011da35e09a74555
+tuple[int,str], from 180: e0ce88f411a97aaf
+tuple[int,str], from 192: 69157dc2bf4e0e63
+tuple[int,str], from 204: 8b2d6c58e52e483b
+tuple[int,...], from 0: df97647b1e268b58
+tuple[int,...], from 12: 62fdf30149add07a
+tuple[int,...], from 24: b5bbdf8d33def18a
+tuple[int,...], from 36: 883f84b779d6484d
+tuple[int,...], from 48: a6b7a7d2d4c40930
+tuple[int,...], from 60: 4e36711cb4f640bf
+tuple[int,...], from 72: 292835a28680763e
+tuple[int,...], from 84: fc6a7e01a9b551a5
+tuple[int,...], from 96: ac782e2ae1f4e77a
+tuple[int,...], from 108: 350ff309c725d6b8
+tuple[int,...], from 120: 9b64c64b4f097b75
+tuple[int,...], from 132: 069d210270f301d6
+tuple[int,...], from 144: 3b086647d9c143bd
+tuple[int,...], from 156: 76585cbe80eca9c0
+tuple[int,...], from 168: 011da35e09a74555
+tuple[int,...], from 180: b72be212a859c632
+tuple[int,...], from 192: 69157dc2bf4e0e63
+tuple[int,...], from 204: 8b2d6c58e52e483b
+set[int], from 0: 0dd29291a0656bdd
+set[int], from 12: 1ea341c1d70a2056
+set[int], from 24: bb3dfcd8cd1f2e61
+set[int], from 36: 7967a5a3ce4551d7
+set[int], from 48: 1ef2ab8ba121e396
+set[int], from 60: 5c574c688914cc07
+set[int], from 72: 702cbd9811ac7112
+set[int], from 84: 59af4c1db2b54605
+set[int], from 96: e44a27373e3657d3
+set[int], from 108: 2bb3913f8403b1b1
+set[int], from 120: c8493fbe8ce6abf5
+set[int], from 132: be8c910df08eb149
+set[int], from 144: 3f249e54c9ea788d
+set[int], from 156: e3735666f2037f3a
+set[int], from 168: 30fad83014be9fd0
+set[int], from 180: 0593a0eb48e24dac
+set[int], from 192: dfb64b727d5dc6c4
+set[int], from 204: 117d6f1a86b38176
+frozenset[str], from 0: 835cc2b4b8915759
+frozenset[str], from 12: 53139a23a8336df5
+frozenset[str], from 24: 8ad6192450dcf7d7
+frozenset[str], from 36: bee5369b7ba08e45
+frozenset[str], from 48: 0839fce31742d11c
+frozenset[str], from 60: bb8c3eeab804fb85
+frozenset[str], from 72: c661ab873ce37073
+frozenset[str], from 84: 8d79a75fd616227d
+frozenset[str], from 96: 68023abbb570953f
+frozenset[str], from 108: 42a4c32de00ed5e2
+frozenset[str], from 120: 653bc546c7d4df1d
+frozenset[str], from 132: 68954874df3d7c7e
+frozenset[str], from 144: 7ebc95da63ea9749
+frozenset[str], from 156: 4fbd6f0eb2bfd1b7
+frozenset[str], from 168: 668965d13672a342
+frozenset[str], from 180: 61dc50b55abead47
+frozenset[str], from 192: 95d552188a612072
+frozenset[str], from 204: 0c37e085ec5a8c44
+dict[str,int], from 0: 9022a36ba9625cac
+dict[str,int], from 12: ce67f4ee15d4d711
+dict[str,int], from 24: c6fdd99f471ea190
+dict[str,int], from 36: a588b761a01e468e
+dict[str,int], from 48: e9a76f97b02ce726
+dict[str,int], from 60: 417370d17972a05b
+dict[str,int], from 72: b3fd88208d9c4b0e
+dict[str,int], from 84: 6b09f6a00bb412e5
+dict[str,int], from 96: 38ef18089ae63475
+dict[str,int], from 108: af167f3d87de80fd
+dict[str,int], from 120: 3efd429d537269a4
+dict[str,int], from 132: 64babe1a6b3ffd5a
+dict[str,int], from 144: bc173a8333e24fbc
+dict[str,int], from 156: 96309e0270df125b
+dict[str,int], from 168: 252e01a0ec96779e
+dict[str,int], from 180: 64a2f7f438dbc045
+dict[str,int], from 192: 33547de8d1821c62
+dict[str,int], from 204: c24c568ac6f2a0dd
+Optional[int], from 0: b53a38491c98ff67
+Optional[int], from 12: 3cb9775864bf4924
+Optional[int], from 24: faa66f81f9cd3627
+Optional[int], from 36: d352d3ad23b37db8
+Optional[int], from 48: 5bc7f5f7f76659f9
+Optional[int], from 60: 0ad0cc5297ff72f4
+Optional[int], from 72: c0b0715448c62aa2
+Optional[int], from 84: 5e844d98daad3564
+Optional[int], from 96: 5e0690fffddf279f
+Optional[int], from 108: 77fab08c1c744cf9
+Optional[int], from 120: 2e33091992d7e633
+Optional[int], from 132: c860e4e6e7be30dd
+Optional[int], from 144: de2a756331ea95bd
+Optional[int], from 156: 4efab077518ed638
+Optional[int], from 168: 475c04739be03ee6
+Optional[int], from 180: 0df10e1f83191b5a
+Optional[int], from 192: 05093aeaf8f2e2f0
+Optional[int], from 204: 6db065d1668a133c
+Union[int,str], from 0: a900bf18d80e0035
+Union[int,str], from 12: 2b09074b4e5942a5
+Union[int,str], from 24: 196524e7d8fde0c6
+Union[int,str], from 36: 46343e5540099368
+Union[int,str], from 48: 88b395f6d3989fba
+Union[int,str], from 60: 35ce523237184a29
+Union[int,str], from 72: f78af847a22ae2d9
+Union[int,str], from 84: 9852de83764d928f
+Union[int,str], from 96: 8a128a200d3c642d
+Union[int,str], from 108: 5ac8fb345e95ee8a
+Union[int,str], from 120: 7c9db6ebffa80622
+Union[int,str], from 132: 3e48d540f426f3d1
+Union[int,str], from 144: 39e4b0602c84150d
+Union[int,str], from 156: 9beae17329e27283
+Union[int,str], from 168: 14d4a89691f96330
+Union[int,str], from 180: ecfd07c2c09698b3
+Union[int,str], from 192: 429538997e453592
+Union[int,str], from 204: 17f4b6bc3f6424cd
+Union[str,int], from 0: 797f019eeec5b85e
+Union[str,int], from 12: 85f2fa09d1450735
+Union[str,int], from 24: 196524e7d8fde0c6
+Union[str,int], from 36: 46343e5540099368
+Union[str,int], from 48: 88b395f6d3989fba
+Union[str,int], from 60: 810621dbb56bdcc8
+Union[str,int], from 72: 9e8c2541f405e761
+Union[str,int], from 84: 5b02d9b9f623c60c
+Union[str,int], from 96: d7c704fd87b758f2
+Union[str,int], from 108: 83edfa9c15e3de72
+Union[str,int], from 120: 193eabebe1191d97
+Union[str,int], from 132: f0d7964c55caa819
+Union[str,int], from 144: d828a04c5a9db975
+Union[str,int], from 156: 496c811a0f83d71c
+Union[str,int], from 168: 14d4a89691f96330
+Union[str,int], from 180: 44f18df30fd23633
+Union[str,int], from 192: 7f16c6976a50d73b
+Union[str,int], from 204: 4bbebe726cedb77c
+Union[int,float,bool], from 0: e322dd5af6ac5301
+Union[int,float,bool], from 12: 19486eb986829326
+Union[int,float,bool], from 24: ac77c2ccb55c2fb1
+Union[int,float,bool], from 36: d46e94d7c8172d2a
+Union[int,float,bool], from 48: 733fec17da506382
+Union[int,float,bool], from 60: dd0a438440355401
+Union[int,float,bool], from 72: 72d6e243fe520b4a
+Union[int,float,bool], from 84: 6f62c48611ad2e74
+Union[int,float,bool], from 96: 0a8572066d7e1920
+Union[int,float,bool], from 108: 7897c8acc5e3be8f
+Union[int,float,bool], from 120: 6c7382866e0b7111
+Union[int,float,bool], from 132: 1dc44fa54b326db5
+Union[int,float,bool], from 144: c0b5cc0f361478c0
+Union[int,float,bool], from 156: b1359bd56b095b7a
+Union[int,float,bool], from 168: c8498d6b48749bc3
+Union[int,float,bool], from 180: 7bf8aed4be90afd1
+Union[int,float,bool], from 192: 7675b784fd886ab2
+Union[int,float,bool], from 204: 6340efeaa586ee9e
+int|list[int], from 0: a1e8c47403a13709
+int|list[int], from 12: e8e4253959cd38d7
+int|list[int], from 24: bd94a0db18ca2f12
+int|list[int], from 36: da53ae1bd6dd8182
+int|list[int], from 48: 84a5d7291a5b7839
+int|list[int], from 60: ffb1205d52bfd960
+int|list[int], from 72: 7bf9c6e51ad32d37
+int|list[int], from 84: 8c9c97bffaa8d32f
+int|list[int], from 96: 197d26ecebb95a79
+int|list[int], from 108: 46e23e6047f750df
+int|list[int], from 120: d6bd3f36642e775f
+int|list[int], from 132: 429e05f80210f923
+int|list[int], from 144: d49bed814174cbbd
+int|list[int], from 156: 677b44ece15ce4e2
+int|list[int], from 168: 4c5c0c7e87940fd2
+int|list[int], from 180: 0d38b86b243cd64a
+int|list[int], from 192: e9cc14d0ca88918b
+int|list[int], from 204: 29edb784c4726495
+Literal["a",1], from 0: b8b2b05f287a0d9f
+Literal["a",1], from 12: 3e6a5759a19d48e5
+Literal["a",1], from 24: 00ac81a71f8a6c29
+Literal["a",1], from 36: 59d8197c7174a0f3
+Literal["a",1], from 48: c215279da6870d2f
+Literal["a",1], from 60: 71b2ba241b420442
+Literal["a",1], from 72: 971d13eb862bb427
+Literal["a",1], from 84: c8b7789c40500f94
+Literal["a",1], from 96: 7614c6fee6ce5107
+Literal["a",1], from 108: 62abde1e2178c07f
+Literal["a",1], from 120: 243bd7b36c42dbbd
+Literal["a",1], from 132: 54cb339a90329d85
+Literal["a",1], from 144: 4361fa987dcfac44
+Literal["a",1], from 156: f650289f4f6db32b
+Literal["a",1], from 168: 8d466d93bc6e8fbd
+Literal["a",1], from 180: 54a3faa0cd0fb5c4
+Literal["a",1], from 192: f25e5a59b9bb306d
+Literal["a",1], from 204: c6bacc9dfd7861e1
+Literal[Num.ONE], from 0: bfa8f32cb3065d2d
+Literal[Num.ONE], from 12: 5b66aae3aec89227
+Literal[Num.ONE], from 24: 00ac81a71f8a6c29
+Literal[Num.ONE], from 36: 59d8197c7174a0f3
+Literal[Num.ONE], from 48: cb0b1eb6df004182
+Literal[Num.ONE], from 60: 71b2ba241b420442
+Literal[Num.ONE], from 72: 971d13eb862bb427
+Literal[Num.ONE], from 84: c8b7789c40500f94
+Literal[Num.ONE], from 96: 12e5b211ce0d6d6e
+Literal[Num.ONE], from 108: 9fc6b1a805f4c276
+Literal[Num.ONE], from 120: 243bd7b36c42dbbd
+Literal[Num.ONE], from 132: 54cb339a90329d85
+Literal[Num.ONE], from 144: cc1b709abf6fe155
+Literal[Num.ONE], from 156: 93f2cac2b3f51e78
+Literal[Num.ONE], from 168: 8d466d93bc6e8fbd
+Literal[Num.ONE], from 180: 54a3faa0cd0fb5c4
+Literal[Num.ONE], from 192: f25e5a59b9bb306d
+Literal[Num.ONE], from 204: 1805ad07a83a179a
+Point, from 0: 90f679f256b4ecf8
+Point, from 12: 5889781538cc49f6
+Point, from 24: ec0a40c49f04521b
+Point, from 36: e31e906cae00bacd
+Point, from 48: 76d92928658ede8d
+Point, from 60: 600570451f083b6d
+Point, from 72: 53e7c8630d7c6fe6
+Point, from 84: 64a673b0febc516e
+Point, from 96: 3ec8c612ee85771f
+Point, from 108: 3f524986c9bcdcaf
+Point, from 120: de0c3bb7b9322654
+Point, from 132: eb1e99fac196683d
+Point, from 144: 42a4368bc56cf87d
+Point, from 156: 46ff12e516751d5f
+Point, from 168: 1e43300c461f4a53
+Point, from 180: f6ac0bac87459793
+Point, from 192: 5877d498b51d82c8
+Point, from 204: 93dcae3cb5d2fcae
+TD, from 0: 9022a36ba9625cac
+TD, from 12: ce67f4ee15d4d711
+TD, from 24: c6fdd99f471ea190
+TD, from 36: a588b761a01e468e
+TD, from 48: e9a76f97b02ce726
+TD, from 60: 417370d17972a05b
+TD, from 72: b3fd88208d9c4b0e
+TD, from 84: a11eb81c8e889ea6
+TD, from 96: 4d9b1e305919ab3f
+TD, from 108: af167f3d87de80fd
+TD, from 120: 3efd429d537269a4
+TD, from 132: 64babe1a6b3ffd5a
+TD, from 144: bc173a8333e24fbc
+TD, from 156: 96309e0270df125b
+TD, from 168: 252e01a0ec96779e
+TD, from 180: 64a2f7f438dbc045
+TD, from 192: f96cfab6d2bd06ac
+TD, from 204: c24c568ac6f2a0dd
+NT, from 0: 27f9141633d1db84
+NT, from 12: c3bf766f8b3493c9
+NT, from 24: 2e10bdcdeadbe3dd
+NT, from 36: 87caa9a685fd6709
+NT, from 48: 7865b396978c6274
+NT, from 60: a516370f40af027a
+NT, from 72: 1a8d6386954d78b3
+NT, from 84: af5ac40637bbbb9a
+NT, from 96: cd61ff3f70ca4b7f
+NT, from 108: 87e741c87aeeb489
+NT, from 120: aa38de67555bffaa
+NT, from 132: 1a13519608c48e3e
+NT, from 144: bc6b10a941444bc5
+NT, from 156: f2f916732e6ba4df
+NT, from 168: 8e469f62e0200939
+NT, from 180: 21d1211dc5789efe
+NT, from 192: 00ddb88f50bd9e8c
+NT, from 204: aeffc519d1ca6e13
+DC, from 0: 73575fdee154d1ca
+DC, from 12: 6648c163bc0a7840
+DC, from 24: c04a03d5b9dfde02
+DC, from 36: 7141749b72759375
+DC, from 48: e6dafe1b134dd2a8
+DC, from 60: 06c0658756e3aade
+DC, from 72: 9eb369bf162b9d6f
+DC, from 84: 02a9b682b3844f70
+DC, from 96: e87ea9e5b9086f69
+DC, from 108: 6855e150b365c73b
+DC, from 120: 6fc3f33655fd4a1a
+DC, from 132: 2ce42a64c5176295
+DC, from 144: aed467aa683cd386
+DC, from 156: 2db87591143c18ac
+DC, from 168: 5c30a7e1eeecdfb9
+DC, from 180: 744af1178b93497a
+DC, from 192: 97a4f3c6728da95d
+DC, from 204: df2706e262bd56be
+list, from 0: 7c36175d3932d12a
+list, from 12: 2addec723562d336
+list, from 24: dae4673d1d3f52f3
+list, from 36: 203dd84eba24fc62
+list, from 48: f4f47a1552941d96
+list, from 60: 8299b0aa8247624e
+list, from 72: 43703809827e0e85
+list, from 84: 8f3c67aadccdddba
+list, from 96: 299e8e547e9fe917
+list, from 108: ad648062103f9405
+list, from 120: 5c552281b33c6c7c
+list, from 132: bbce335bbf7e97bf
+list, from 144: 8de69e4e54a7e47e
+list, from 156: 00057f5dbfb9eab9
+list, from 168: 494214c99f425ad6
+list, from 180: 523ba6decbbc47a8
+list, from 192: 73a7ba4082fac4c7
+list, from 204: b5c196ac49edefa9
+dict, from 0: 9022a36ba9625cac
+dict, from 12: ce67f4ee15d4d711
+dict, from 24: c6fdd99f471ea190
+dict, from 36: a588b761a01e468e
+dict, from 48: e9a76f97b02ce726
+dict, from 60: 417370d17972a05b
+dict, from 72: b3fd88208d9c4b0e
+dict, from 84: 26faebeb13d11a5f
+dict, from 96: 8dc2ec0c84ed054e
+dict, from 108: af167f3d87de80fd
+dict, from 120: 3efd429d537269a4
+dict, from 132: 64babe1a6b3ffd5a
+dict, from 144: bc173a8333e24fbc
+dict, from 156: 96309e0270df125b
+dict, from 168: 252e01a0ec96779e
+dict, from 180: 64a2f7f438dbc045
+dict, from 192: 0d1a77eb04e05826
+dict, from 204: c24c568ac6f2a0dd
+tuple, from 0: df97647b1e268b58
+tuple, from 12: 62fdf30149add07a
+tuple, from 24: b5bbdf8d33def18a
+tuple, from 36: 883f84b779d6484d
+tuple, from 48: a6b7a7d2d4c40930
+tuple, from 60: 4e36711cb4f640bf
+tuple, from 72: c67dc1822b72676b
+tuple, from 84: f60e5cca257dfe66
+tuple, from 96: ac782e2ae1f4e77a
+tuple, from 108: 350ff309c725d6b8
+tuple, from 120: 60f7116db9ccf6b6
+tuple, from 132: bd9156fe981ea015
+tuple, from 144: 5f5113d74daef4de
+tuple, from 156: 76585cbe80eca9c0
+tuple, from 168: 011da35e09a74555
+tuple, from 180: 9f13f29005bace57
+tuple, from 192: 69157dc2bf4e0e63
+tuple, from 204: 8b2d6c58e52e483b
+set, from 0: 0dd29291a0656bdd
+set, from 12: 1ea341c1d70a2056
+set, from 24: bb3dfcd8cd1f2e61
+set, from 36: 7967a5a3ce4551d7
+set, from 48: 1ef2ab8ba121e396
+set, from 60: 5c574c688914cc07
+set, from 72: 361a6e2a69611ec8
+set, from 84: 5fab0c7fbf610710
+set, from 96: e44a27373e3657d3
+set, from 108: 2bb3913f8403b1b1
+set, from 120: 76e8138c49253808
+set, from 132: 269041c881e1f440
+set, from 144: 13a0de3e2320c611
+set, from 156: e3735666f2037f3a
+set, from 168: 30fad83014be9fd0
+set, from 180: dfa5bd06606db55e
+set, from 192: dfb64b727d5dc6c4
+set, from 204: 117d6f1a86b38176
+collections.deque[int], from 0: cbc25e645693abba
+collections.deque[int], from 12: 1cf1afa65ebd8428
+collections.deque[int], from 24: 74c2c52c3ad44bfb
+collections.deque[int], from 36: 2480fa21380f7808
+collections.deque[int], from 48: 24edd74fc993d991
+collections.deque[int], from 60: e042c25e82083d02
+collections.deque[int], from 72: e9f9a2040693a107
+collections.deque[int], from 84: 2685f881d005989c
+collections.deque[int], from 96: f7868d34d3662e3b
+collections.deque[int], from 108: c0f5538c0634daa2
+collections.deque[int], from 120: 241225990280fa1d
+collections.deque[int], from 132: a3bf4796f03c2369
+collections.deque[int], from 144: 6bb8ba8233dc1bb0
+collections.deque[int], from 156: 4a8c5d6366a15f43
+collections.deque[int], from 168: ce51e31436b86d8d
+collections.deque[int], from 180: 4d00588d954fe982
+collections.deque[int], from 192: 539c5c702ca6173e
+collections.deque[int], from 204: dafe07dc13101a23
+Sequence[int], from 0: 6dfb091b5cbc1a43
+Sequence[int], from 12: 5467d06c2ea0b899
+Sequence[int], from 24: 40d010c5cac51a8f
+Sequence[int], from 36: 59bff294bfce88f4
+Sequence[int], from 48: c13be36da6e4f2da
+Sequence[int], from 60: 77e0d22c8b8de263
+Sequence[int], from 72: eaa2649630056160
+Sequence[int], from 84: 5a45cfb1030b8ba8
+Sequence[int], from 96: ed054437a81d3002
+Sequence[int], from 108: 2dad0f8a0a5f27d0
+Sequence[int], from 120: 12e004c53978e1f3
+Sequence[int], from 132: 8acf705a8affcd69
+Sequence[int], from 144: 287bf9d7d5bf288e
+Sequence[int], from 156: 00057f5dbfb9eab9
+Sequence[int], from 168: 494214c99f425ad6
+Sequence[int], from 180: dfb5a17926f276de
+Sequence[int], from 192: 73a7ba4082fac4c7
+Sequence[int], from 204: b5c196ac49edefa9
+Mapping[str,int], from 0: 9022a36ba9625cac
+Mapping[str,int], from 12: ce67f4ee15d4d711
+Mapping[str,int], from 24: c6fdd99f471ea190
+Mapping[str,int], from 36: a588b761a01e468e
+Mapping[str,int], from 48: e9a76f97b02ce726
+Mapping[str,int], from 60: 417370d17972a05b
+Mapping[str,int], from 72: b3fd88208d9c4b0e
+Mapping[str,int], from 84: 6b09f6a00bb412e5
+Mapping[str,int], from 96: 38ef18089ae63475
+Mapping[str,int], from 108: af167f3d87de80fd
+Mapping[str,int], from 120: 3efd429d537269a4
+Mapping[str,int], from 132: 64babe1a6b3ffd5a
+Mapping[str,int], from 144: bc173a8333e24fbc
+Mapping[str,int], from 156: 96309e0270df125b
+Mapping[str,int], from 168: 252e01a0ec96779e
+Mapping[str,int], from 180: 64a2f7f438dbc045
+Mapping[str,int], from 192: 33547de8d1821c62
+Mapping[str,int], from 204: c24c568ac6f2a0dd
+Iterable[int], from 0: d32568eb482224eb
+Iterable[int], from 12: d623aa80104b60b6
+Iterable[int], from 24: d6b6fd4aa633ce36
+Iterable[int], from 36: bfe4cb4b08e0d543
+Iterable[int], from 48: 9b95d70abb66863b
+Iterable[int], from 60: 0988b98d32d4bc96
+Iterable[int], from 72: d523ba5cc9de972c
+Iterable[int], from 84: 4d03d149c162a9e4
+Iterable[int], from 96: ec1d57d383b965e7
+Iterable[int], from 108: bc58cdd9ae6412bc
+Iterable[int], from 120: f2d48e1c08d4ebfc
+Iterable[int], from 132: f8da8372b20a39c2
+Iterable[int], from 144: a4bf493e4ccd4fb0
+Iterable[int], from 156: 69bbe3ff62f28e72
+Iterable[int], from 168: 8fcfc7fe23e4747d
+Iterable[int], from 180: 1c9d6cb113a63fe3
+Iterable[int], from 192: c240ad695a629ef5
+Iterable[int], from 204: ad3386b06fde8386
+type, from 0: ebe1797b999d6ca8
+type, from 12: df10dc2987176d5d
+type, from 24: b70b26fa63397281
+type, from 36: ffebfd7e4a53ba91
+type, from 48: 9942b6793dd59405
+type, from 60: 05006179f4e58496
+type, from 72: 24bc2c255215d0f5
+type, from 84: b934fccc304daf95
+type, from 96: 94406ff104453ce0
+type, from 108: f0f5fdfe08587a7b
+type, from 120: 95ac1bf7a211892b
+type, from 132: 7e3bc033ed0988e1
+type, from 144: 818bbc013e2fd53f
+type, from 156: 0c79ba26778ed353
+type, from 168: 423e284f95ef92e8
+type, from 180: 1d9cd837ba40be4f
+type, from 192: a655e3e21e09110d
+type, from 204: a243cf0b64523164
+type[int], from 0: a6aa3c351d02ac22
+type[int], from 12: 18bd39f574c0c68c
+type[int], from 24: ca0fe4eb0805428c
+type[int], from 36: 1e0433fe11401d7b
+type[int], from 48: d84aff177053aab4
+type[int], from 60: 7ad8b062343b0447
+type[int], from 72: 4dc5f062f9331c95
+type[int], from 84: 7c5d8364e9b5555b
+type[int], from 96: 52a5640d67de7522
+type[int], from 108: 47e834774cf9d3a8
+type[int], from 120: 9860c67c8a6ec89a
+type[int], from 132: ef18e4a4fe88fd61
+type[int], from 144: 00785856c8334ed2
+type[int], from 156: f668d776c47eb90e
+type[int], from 168: e848507334695465
+type[int], from 180: ecfc298f19a1935f
+type[int], from 192: 606c338a28dbb287
+type[int], from 204: 59dfe5309692641f
+Callable, from 0: cee86219f85b32f8
+Callable, from 12: 79accf0443dfc886
+Callable, from 24: 1964cf1f208e861f
+Callable, from 36: 1606466841739d90
+Callable, from 48: a3a076f222261ff0
+Callable, from 60: 1531830630641352
+Callable, from 72: 0209f6905179d855
+Callable, from 84: b5c516b23285878f
+Callable, from 96: 0f269d19d674ac63
+Callable, from 108: 30bea643623521cd
+Callable, from 120: 12b58011e371a744
+Callable, from 132: 7415cb8a4dfb6387
+Callable, from 144: c4dcbf5aa9997347
+Callable, from 156: 4a0299ae2de8074f
+Callable, from 168: 867c666b518a4861
+Callable, from 180: b2795e6060925f54
+Callable, from 192: e02f160aab39b6d6
+Callable, from 204: fc3d17a7f83e88fc
+collections.OrderedDict[str,int], from 0: 42e808fbd568edc9
+collections.OrderedDict[str,int], from 12: 239da1f2655aba6b
+collections.OrderedDict[str,int], from 24: b1716b0b37a9199f
+collections.OrderedDict[str,int], from 36: 8aae25242e5274f1
+collections.OrderedDict[str,int], from 48: 4b7d9d763a921dc4
+collections.OrderedDict[str,int], from 60: a59748014815cc8b
+collections.OrderedDict[str,int], from 72: ddb509d77739892a
+collections.OrderedDict[str,int], from 84: fc585b5169f9a52a
+collections.OrderedDict[str,int], from 96: f3725923fe153e97
+collections.OrderedDict[str,int], from 108: 177fece5f74a6c57
+collections.OrderedDict[str,int], from 120: ca7e16038827ccdc
+collections.OrderedDict[str,int], from 132: 7308a87b41697474
+collections.OrderedDict[str,int], from 144: b8167b2b783201c4
+collections.OrderedDict[str,int], from 156: b7abb3180f5c9252
+collections.OrderedDict[str,int], from 168: 07b3735f6150c71f
+collections.OrderedDict[str,int], from 180: a5585ef1d7ccc658
+collections.OrderedDict[str,int], from 192: c8a93f0748844714
+collections.OrderedDict[str,int], from 204: ae79e7d3ea41b647
+bytearray, from 0: d8eb145aba2d520d
+bytearray, from 12: d8eb145aba2d520d
+bytearray, from 24: d8eb145aba2d520d
+bytearray, from 36: d8eb145aba2d520d
+bytearray, from 48: d8eb145aba2d520d
+bytearray, from 60: d8eb145aba2d520d
+bytearray, from 72: d8eb145aba2d520d
+bytearray, from 84: d8eb145aba2d520d
+bytearray, from 96: d8eb145aba2d520d
+bytearray, from 108: d8eb145aba2d520d
+bytearray, from 120: d8eb145aba2d520d
+bytearray, from 132: d8eb145aba2d520d
+bytearray, from 144: d8eb145aba2d520d
+bytearray, from 156: d8eb145aba2d520d
+bytearray, from 168: d8eb145aba2d520d
+bytearray, from 180: d8eb145aba2d520d
+bytearray, from 192: d8eb145aba2d520d
+bytearray, from 204: e4e7f731b77de7a7
+object, from 0: e322dd5af6ac5301
+object, from 12: 14ed04c5b81e78b5
+object, from 24: 196524e7d8fde0c6
+object, from 36: 46343e5540099368
+object, from 48: 88b395f6d3989fba
+object, from 60: 0b00c11bf27eca98
+object, from 72: 8fc98a76fd59c6a3
+object, from 84: 237c22dedb1230b5
+object, from 96: 8a6b64df16be53d4
+object, from 108: 60b794d685a10973
+object, from 120: 3ba20bfc2908bbd5
+object, from 132: 420797ac55511d12
+object, from 144: ed18569c4dba42b8
+object, from 156: ba7ec6e40410e0da
+object, from 168: 14d4a89691f96330
+object, from 180: f7c18a84d27a3c02
+object, from 192: 0d1a77eb04e05826
+object, from 204: 6340efeaa586ee9e
+MyInt, from 0: d8eb145aba2d520d
+MyInt, from 12: d8eb145aba2d520d
+MyInt, from 24: d8eb145aba2d520d
+MyInt, from 36: d8eb145aba2d520d
+MyInt, from 48: d8eb145aba2d520d
+MyInt, from 60: d8eb145aba2d520d
+MyInt, from 72: d8eb145aba2d520d
+MyInt, from 84: d8eb145aba2d520d
+MyInt, from 96: d8eb145aba2d520d
+MyInt, from 108: d8eb145aba2d520d
+MyInt, from 120: d8eb145aba2d520d
+MyInt, from 132: d8eb145aba2d520d
+MyInt, from 144: d8eb145aba2d520d
+MyInt, from 156: d8eb145aba2d520d
+MyInt, from 168: d8eb145aba2d520d
+MyInt, from 180: d8eb145aba2d520d
+MyInt, from 192: d8eb145aba2d520d
+MyInt, from 204: e4e7f731b77de7a7
+Plain, from 0: d8eb145aba2d520d
+Plain, from 12: d8eb145aba2d520d
+Plain, from 24: d8eb145aba2d520d
+Plain, from 36: d8eb145aba2d520d
+Plain, from 48: d8eb145aba2d520d
+Plain, from 60: d8eb145aba2d520d
+Plain, from 72: d8eb145aba2d520d
+Plain, from 84: d8eb145aba2d520d
+Plain, from 96: d8eb145aba2d520d
+Plain, from 108: d8eb145aba2d520d
+Plain, from 120: d8eb145aba2d520d
+Plain, from 132: d8eb145aba2d520d
+Plain, from 144: d8eb145aba2d520d
+Plain, from 156: d8eb145aba2d520d
+Plain, from 168: d8eb145aba2d520d
+Plain, from 180: d8eb145aba2d520d
+Plain, from 192: d8eb145aba2d520d
+Plain, from 204: e4e7f731b77de7a7
+StrictInt, from 0: 340072ab9af06ed2
+StrictInt, from 12: 34217c11a1d31223
+StrictInt, from 24: ca1f8c312ff9264b
+StrictInt, from 36: 90c3153c1df83454
+StrictInt, from 48: 9ae2852fa30bcf98
+StrictInt, from 60: 46e322b94ac64ab4
+StrictInt, from 72: c0b0715448c62aa2
+StrictInt, from 84: 5e844d98daad3564
+StrictInt, from 96: 0499e7125625a51e
+StrictInt, from 108: d7b39873e563a776
+StrictInt, from 120: 2e33091992d7e633
+StrictInt, from 132: c860e4e6e7be30dd
+StrictInt, from 144: ccce0725d50c67e1
+StrictInt, from 156: 03a2b8e740f62b3f
+StrictInt, from 168: 44b7c9820dd9185b
+StrictInt, from 180: 72a8aa39029bfba7
+StrictInt, from 192: 05093aeaf8f2e2f0
+StrictInt, from 204: f8394a3dd8e9b1aa
+StrictStr, from 0: e657b169db2b30cb
+StrictStr, from 12: ad9768542f608630
+StrictStr, from 24: 196524e7d8fde0c6
+StrictStr, from 36: 46343e5540099368
+StrictStr, from 48: 88b395f6d3989fba
+StrictStr, from 60: 7433b7514f8f34ca
+StrictStr, from 72: be766620118067d3
+StrictStr, from 84: 23afdd0788598451
+StrictStr, from 96: 6068f474c34c78ae
+StrictStr, from 108: 2cf1a49a37c7cc47
+StrictStr, from 120: d5bab03a1d1b7a9c
+StrictStr, from 132: d51292bfb753d0ae
+StrictStr, from 144: 13d1217de31ecee9
+StrictStr, from 156: 8723477714c0ce3c
+StrictStr, from 168: 14d4a89691f96330
+StrictStr, from 180: 9e46fc682abd8abb
+StrictStr, from 192: 5ec08e14339de5b7
+StrictStr, from 204: c4395f9e67e0e057
+StrictBool, from 0: d98b05ce215b369c
+StrictBool, from 12: 0baff7d0bba19744
+StrictBool, from 24: 9b1ce7c6753eb02c
+StrictBool, from 36: 8b89458885cd7f71
+StrictBool, from 48: cfa7465533f0939f
+StrictBool, from 60: 8083793dc5f1cfaf
+StrictBool, from 72: 8b8ce33741779571
+StrictBool, from 84: c36295519ea440da
+StrictBool, from 96: f4641f6bbd11a487
+StrictBool, from 108: 3cd16ec65535e9c3
+StrictBool, from 120: 900e81b76fc6c90d
+StrictBool, from 132: 9a82f18d79304711
+StrictBool, from 144: e1f7a0d3ca1a46f5
+StrictBool, from 156: f6c949230e4505ea
+StrictBool, from 168: 8ff5f04b27d751f4
+StrictBool, from 180: 66696e51d7ca376e
+StrictBool, from 192: de7ceeebb9950144
+StrictBool, from 204: 0bd2965ca922a4eb
+StrictFloat, from 0: b1b4446bc90e6ce1
+StrictFloat, from 12: ad24b194c9af264b
+StrictFloat, from 24: 03e39d8b0910eade
+StrictFloat, from 36: 5400eff5d3e916ac
+StrictFloat, from 48: 2b0fc214adb2f9a6
+StrictFloat, from 60: f479702162282f0b
+StrictFloat, from 72: 6f97d3c12ee69cf0
+StrictFloat, from 84: d95294e308a6fb52
+StrictFloat, from 96: a4c57f6e35aecf59
+StrictFloat, from 108: 01d4e0eed761ad8b
+StrictFloat, from 120: bb041daa64ea377e
+StrictFloat, from 132: 92a3daa614c1ae68
+StrictFloat, from 144: 76cc8367ebb5b337
+StrictFloat, from 156: 90542e458663aeb4
+StrictFloat, from 168: dedf92cdf8ab1591
+StrictFloat, from 180: 5d989ba2dc4d3315
+StrictFloat, from 192: e51fd8a3b3cec950
+StrictFloat, from 204: d1ad34df25ec97a5
+PositiveInt, from 0: 447e419587775493
+PositiveInt, from 12: b970945be1bb512e
+PositiveInt, from 24: faa66f81f9cd3627
+PositiveInt, from 36: d352d3ad23b37db8
+PositiveInt, from 48: 5bc7f5f7f76659f9
+PositiveInt, from 60: 0ad0cc5297ff72f4
+PositiveInt, from 72: c0b0715448c62aa2
+PositiveInt, from 84: 5e844d98daad3564
+PositiveInt, from 96: bf97bf591ab3e560
+PositiveInt, from 108: 77fab08c1c744cf9
+PositiveInt, from 120: 2e33091992d7e633
+PositiveInt, from 132: c860e4e6e7be30dd
+PositiveInt, from 144: 50622a250bd257c8
+PositiveInt, from 156: b8b335273f9710ab
+PositiveInt, from 168: 475c04739be03ee6
+PositiveInt, from 180: 0df10e1f83191b5a
+PositiveInt, from 192: 05093aeaf8f2e2f0
+PositiveInt, from 204: 6db065d1668a133c
+NonNegativeInt, from 0: ab26530a9da2e531
+NonNegativeInt, from 12: fd9095f8fd639c2c
+NonNegativeInt, from 24: faa66f81f9cd3627
+NonNegativeInt, from 36: d352d3ad23b37db8
+NonNegativeInt, from 48: 5bc7f5f7f76659f9
+NonNegativeInt, from 60: 0ad0cc5297ff72f4
+NonNegativeInt, from 72: c0b0715448c62aa2
+NonNegativeInt, from 84: 5e844d98daad3564
+NonNegativeInt, from 96: bf97bf591ab3e560
+NonNegativeInt, from 108: 77fab08c1c744cf9
+NonNegativeInt, from 120: 2e33091992d7e633
+NonNegativeInt, from 132: c860e4e6e7be30dd
+NonNegativeInt, from 144: aafe4946fd59e108
+NonNegativeInt, from 156: b8b335273f9710ab
+NonNegativeInt, from 168: 475c04739be03ee6
+NonNegativeInt, from 180: 0df10e1f83191b5a
+NonNegativeInt, from 192: 05093aeaf8f2e2f0
+NonNegativeInt, from 204: 6db065d1668a133c
+constr(min_length=2), from 0: e657b169db2b30cb
+constr(min_length=2), from 12: ad9768542f608630
+constr(min_length=2), from 24: d4c295cb55570145
+constr(min_length=2), from 36: 46343e5540099368
+constr(min_length=2), from 48: f20f65ed0e079d25
+constr(min_length=2), from 60: 1affa269ea2a9d32
+constr(min_length=2), from 72: be766620118067d3
+constr(min_length=2), from 84: 23afdd0788598451
+constr(min_length=2), from 96: 65efdfe5beec2817
+constr(min_length=2), from 108: 342da764fdf0a28c
+constr(min_length=2), from 120: d5bab03a1d1b7a9c
+constr(min_length=2), from 132: d51292bfb753d0ae
+constr(min_length=2), from 144: 13d1217de31ecee9
+constr(min_length=2), from 156: 13aaa5e3f7734dd1
+constr(min_length=2), from 168: 14d4a89691f96330
+constr(min_length=2), from 180: 9e46fc682abd8abb
+constr(min_length=2), from 192: 5ec08e14339de5b7
+constr(min_length=2), from 204: c4395f9e67e0e057
+conint(gt=1,lt=5), from 0: d0d3d15ae48645d2
+conint(gt=1,lt=5), from 12: 3ab64df6924be3e5
+conint(gt=1,lt=5), from 24: 78d389d13e198297
+conint(gt=1,lt=5), from 36: d352d3ad23b37db8
+conint(gt=1,lt=5), from 48: b2f9bd337e4a69b3
+conint(gt=1,lt=5), from 60: 85571d2abc76bfe5
+conint(gt=1,lt=5), from 72: c0b0715448c62aa2
+conint(gt=1,lt=5), from 84: 5e844d98daad3564
+conint(gt=1,lt=5), from 96: eeba0ed46bbb8c82
+conint(gt=1,lt=5), from 108: 2c18082f875c6921
+conint(gt=1,lt=5), from 120: 2e33091992d7e633
+conint(gt=1,lt=5), from 132: c860e4e6e7be30dd
+conint(gt=1,lt=5), from 144: ebfabee24d32cb88
+conint(gt=1,lt=5), from 156: 84f2f34e3178ce17
+conint(gt=1,lt=5), from 168: 475c04739be03ee6
+conint(gt=1,lt=5), from 180: 0df10e1f83191b5a
+conint(gt=1,lt=5), from 192: 05093aeaf8f2e2f0
+conint(gt=1,lt=5), from 204: b139230be011da96
+ 1 in a union of int and each other => =<<<<<<<<<<<<<<<<<<<=<<=
+ 1 in a union of float and each other => >=<<<<<<<<<<<<<<<<<<<<<>
+ 1 in a union of bool and each other => >>=<<<<<<<<<<<<<<<<>><<>
+ 1 in a union of str and each other => >>>-->->>-->------->>-->
+ 1 in a union of bytes and each other => >>>-->->>-->------->>-->
+ 1 in a union of Dec and each other => >><<<=<<<<<<<<<<<<<>><<>
+ 1 in a union of D.date and each other => >>>-->->>-->------->>-->
+ 1 in a union of D.datetime and each other => >><<<<<=<<<<<<<<<<<>><<>
+ 1 in a union of D.timedelta and each other => >><<<<<<=<<<<<<<<<<>><<>
+ 1 in a union of uuid.UUID and each other => >>>-->->>-->------->>-->
+ 1 in a union of Color and each other => >>>-->->>-->------->>-->
+ 1 in a union of Num and each other => >><<<<<<<<<=<<<<<<<>><<>
+ 1 in a union of list[int] and each other => >>>-->->>-->------->>-->
+ 1 in a union of tuple[int,...] and each other => >>>-->->>-->------->>-->
+ 1 in a union of set[int] and each other => >>>-->->>-->------->>-->
+ 1 in a union of dict[str,int] and each other => >>>-->->>-->------->>-->
+ 1 in a union of Point and each other => >>>-->->>-->------->>-->
+ 1 in a union of DC and each other => >>>-->->>-->------->>-->
+ 1 in a union of TD and each other => >>>-->->>-->------->>-->
+ 1 in a union of RootModel[int] and each other => ><<<<<<<<<<<<<<<<<<=<<<>
+ 1 in a union of Any and each other => =<<<<<<<<<<<<<<<<<<<=<<=
+ 1 in a union of list[Any] and each other => >>>-->->>-->------->>-->
+ 1 in a union of dict and each other => >>>-->->>-->------->>-->
+ 1 in a union of Literal["a",1] and each other => =<<<<<<<<<<<<<<<<<<<=<<=
+ 1.0 in a union of int and each other => =><<<<<<<<<<<<<<<<<<><<=
+ 1.0 in a union of float and each other => <=<<<<<<<<<<<<<<<<<<=<<<
+ 1.0 in a union of bool and each other => <>=<<<<<<<<<<<<<<<<<><<>
+ 1.0 in a union of str and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of bytes and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of Dec and each other => <><<<=<<<<<<<<<<<<<<><<>
+ 1.0 in a union of D.date and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of D.datetime and each other => <><<<<<=<<<<<<<<<<<<><<>
+ 1.0 in a union of D.timedelta and each other => <><<<<<<=<<<<<<<<<<<><<>
+ 1.0 in a union of uuid.UUID and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of Color and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of Num and each other => <><<<<<<<<<=<<<<<<<<><<>
+ 1.0 in a union of list[int] and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of tuple[int,...] and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of set[int] and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of dict[str,int] and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of Point and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of DC and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of TD and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of RootModel[int] and each other => <><<<<<<<<<<<<<<<<<=><<>
+ 1.0 in a union of Any and each other => <=<<<<<<<<<<<<<<<<<<=<<>
+ 1.0 in a union of list[Any] and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of dict and each other => >>>-->->>-->------->>-->
+ 1.0 in a union of Literal["a",1] and each other => =<<<<<<<<<<<<<<<<<<<<<<=
+ True in a union of int and each other => =<><<<<<<<<<<<<<<<<<><<=
+ True in a union of float and each other => <=><<<<<<<<<<<<<<<<<><<>
+ True in a union of bool and each other => <<=<<<<<<<<<<<<<<<<<=<<<
+ True in a union of str and each other => >>>----->-->------->>-->
+ True in a union of bytes and each other => >>>----->-->------->>-->
+ True in a union of Dec and each other => >>>----->-->------->>-->
+ True in a union of D.date and each other => >>>----->-->------->>-->
+ True in a union of D.datetime and each other => >>>----->-->------->>-->
+ True in a union of D.timedelta and each other => <<><<<<<=<<<<<<<<<<<><<>
+ True in a union of uuid.UUID and each other => >>>----->-->------->>-->
+ True in a union of Color and each other => >>>----->-->------->>-->
+ True in a union of Num and each other => <<><<<<<<<<=<<<<<<<<><<>
+ True in a union of list[int] and each other => >>>----->-->------->>-->
+ True in a union of tuple[int,...] and each other => >>>----->-->------->>-->
+ True in a union of set[int] and each other => >>>----->-->------->>-->
+ True in a union of dict[str,int] and each other => >>>----->-->------->>-->
+ True in a union of Point and each other => >>>----->-->------->>-->
+ True in a union of DC and each other => >>>----->-->------->>-->
+ True in a union of TD and each other => >>>----->-->------->>-->
+ True in a union of RootModel[int] and each other => <<><<<<<<<<<<<<<<<<=><<>
+ True in a union of Any and each other => <<=<<<<<<<<<<<<<<<<<=<<>
+ True in a union of list[Any] and each other => >>>----->-->------->>-->
+ True in a union of dict and each other => >>>----->-->------->>-->
+ True in a union of Literal["a",1] and each other => =<<<<<<<<<<<<<<<<<<<<<<=
+ "1" in a union of int and each other => =<<><<<<<<<<<<<<<<<<><<<
+ "1" in a union of float and each other => <=<><<<<<<<<<<<<<<<<><<<
+ "1" in a union of bool and each other => <<=><<<<<<<<<<<<<<<<><<<
+ "1" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "1" in a union of bytes and each other => <<<>=<<<<<<<<<<<<<<<><<<
+ "1" in a union of Dec and each other => <<<><=<<<<<<<<<<<<<<><<<
+ "1" in a union of D.date and each other => >>>>>>->--->------->>---
+ "1" in a union of D.datetime and each other => <<<><<<=<<<<<<<<<<<<><<<
+ "1" in a union of D.timedelta and each other => >>>>>>->--->------->>---
+ "1" in a union of uuid.UUID and each other => >>>>>>->--->------->>---
+ "1" in a union of Color and each other => >>>>>>->--->------->>---
+ "1" in a union of Num and each other => <<<><<<<<<<=<<<<<<<<><<<
+ "1" in a union of list[int] and each other => >>>>>>->--->------->>---
+ "1" in a union of tuple[int,...] and each other => >>>>>>->--->------->>---
+ "1" in a union of set[int] and each other => >>>>>>->--->------->>---
+ "1" in a union of dict[str,int] and each other => >>>>>>->--->------->>---
+ "1" in a union of Point and each other => >>>>>>->--->------->>---
+ "1" in a union of DC and each other => >>>>>>->--->------->>---
+ "1" in a union of TD and each other => >>>>>>->--->------->>---
+ "1" in a union of RootModel[int] and each other => <<<><<<<<<<<<<<<<<<=><<<
+ "1" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "1" in a union of list[Any] and each other => >>>>>>->--->------->>---
+ "1" in a union of dict and each other => >>>>>>->--->------->>---
+ "1" in a union of Literal["a",1] and each other => >>>>>>->--->------->>---
+ "1.5" in a union of int and each other => ->->>>->------------>---
+ "1.5" in a union of float and each other => <=<><<<<<<<<<<<<<<<<><<<
+ "1.5" in a union of bool and each other => ->->>>->------------>---
+ "1.5" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "1.5" in a union of bytes and each other => <<<>=<<<<<<<<<<<<<<<><<<
+ "1.5" in a union of Dec and each other => <<<><=<<<<<<<<<<<<<<><<<
+ "1.5" in a union of D.date and each other => ->->>>->------------>---
+ "1.5" in a union of D.datetime and each other => <<<><<<=<<<<<<<<<<<<><<<
+ "1.5" in a union of D.timedelta and each other => ->->>>->------------>---
+ "1.5" in a union of uuid.UUID and each other => ->->>>->------------>---
+ "1.5" in a union of Color and each other => ->->>>->------------>---
+ "1.5" in a union of Num and each other => ->->>>->------------>---
+ "1.5" in a union of list[int] and each other => ->->>>->------------>---
+ "1.5" in a union of tuple[int,...] and each other => ->->>>->------------>---
+ "1.5" in a union of set[int] and each other => ->->>>->------------>---
+ "1.5" in a union of dict[str,int] and each other => ->->>>->------------>---
+ "1.5" in a union of Point and each other => ->->>>->------------>---
+ "1.5" in a union of DC and each other => ->->>>->------------>---
+ "1.5" in a union of TD and each other => ->->>>->------------>---
+ "1.5" in a union of RootModel[int] and each other => ->->>>->------------>---
+ "1.5" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "1.5" in a union of list[Any] and each other => ->->>>->------------>---
+ "1.5" in a union of dict and each other => ->->>>->------------>---
+ "1.5" in a union of Literal["a",1] and each other => ->->>>->------------>---
+ "a" in a union of int and each other => --->>--------------->-->
+ "a" in a union of float and each other => --->>--------------->-->
+ "a" in a union of bool and each other => --->>--------------->-->
+ "a" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<=
+ "a" in a union of bytes and each other => <<<>=<<<<<<<<<<<<<<<><<>
+ "a" in a union of Dec and each other => --->>--------------->-->
+ "a" in a union of D.date and each other => --->>--------------->-->
+ "a" in a union of D.datetime and each other => --->>--------------->-->
+ "a" in a union of D.timedelta and each other => --->>--------------->-->
+ "a" in a union of uuid.UUID and each other => --->>--------------->-->
+ "a" in a union of Color and each other => --->>--------------->-->
+ "a" in a union of Num and each other => --->>--------------->-->
+ "a" in a union of list[int] and each other => --->>--------------->-->
+ "a" in a union of tuple[int,...] and each other => --->>--------------->-->
+ "a" in a union of set[int] and each other => --->>--------------->-->
+ "a" in a union of dict[str,int] and each other => --->>--------------->-->
+ "a" in a union of Point and each other => --->>--------------->-->
+ "a" in a union of DC and each other => --->>--------------->-->
+ "a" in a union of TD and each other => --->>--------------->-->
+ "a" in a union of RootModel[int] and each other => --->>--------------->-->
+ "a" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<=
+ "a" in a union of list[Any] and each other => --->>--------------->-->
+ "a" in a union of dict and each other => --->>--------------->-->
+ "a" in a union of Literal["a",1] and each other => <<<=<<<<<<<<<<<<<<<<=<<=
+ "red" in a union of int and each other => --->>----->--------->---
+ "red" in a union of float and each other => --->>----->--------->---
+ "red" in a union of bool and each other => --->>----->--------->---
+ "red" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "red" in a union of bytes and each other => <<<>=<<<<<<<<<<<<<<<><<<
+ "red" in a union of Dec and each other => --->>----->--------->---
+ "red" in a union of D.date and each other => --->>----->--------->---
+ "red" in a union of D.datetime and each other => --->>----->--------->---
+ "red" in a union of D.timedelta and each other => --->>----->--------->---
+ "red" in a union of uuid.UUID and each other => --->>----->--------->---
+ "red" in a union of Color and each other => <<<><<<<<<=<<<<<<<<<><<<
+ "red" in a union of Num and each other => --->>----->--------->---
+ "red" in a union of list[int] and each other => --->>----->--------->---
+ "red" in a union of tuple[int,...] and each other => --->>----->--------->---
+ "red" in a union of set[int] and each other => --->>----->--------->---
+ "red" in a union of dict[str,int] and each other => --->>----->--------->---
+ "red" in a union of Point and each other => --->>----->--------->---
+ "red" in a union of DC and each other => --->>----->--------->---
+ "red" in a union of TD and each other => --->>----->--------->---
+ "red" in a union of RootModel[int] and each other => --->>----->--------->---
+ "red" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "red" in a union of list[Any] and each other => --->>----->--------->---
+ "red" in a union of dict and each other => --->>----->--------->---
+ "red" in a union of Literal["a",1] and each other => --->>----->--------->---
+ "2024-01-02" in a union of int and each other => --->>->>------------>---
+ "2024-01-02" in a union of float and each other => --->>->>------------>---
+ "2024-01-02" in a union of bool and each other => --->>->>------------>---
+ "2024-01-02" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "2024-01-02" in a union of bytes and each other => <<<>=<<<<<<<<<<<<<<<><<<
+ "2024-01-02" in a union of Dec and each other => --->>->>------------>---
+ "2024-01-02" in a union of D.date and each other => <<<><<=<<<<<<<<<<<<<><<<
+ "2024-01-02" in a union of D.datetime and each other => <<<><<<=<<<<<<<<<<<<><<<
+ "2024-01-02" in a union of D.timedelta and each other => --->>->>------------>---
+ "2024-01-02" in a union of uuid.UUID and each other => --->>->>------------>---
+ "2024-01-02" in a union of Color and each other => --->>->>------------>---
+ "2024-01-02" in a union of Num and each other => --->>->>------------>---
+ "2024-01-02" in a union of list[int] and each other => --->>->>------------>---
+ "2024-01-02" in a union of tuple[int,...] and each other => --->>->>------------>---
+ "2024-01-02" in a union of set[int] and each other => --->>->>------------>---
+ "2024-01-02" in a union of dict[str,int] and each other => --->>->>------------>---
+ "2024-01-02" in a union of Point and each other => --->>->>------------>---
+ "2024-01-02" in a union of DC and each other => --->>->>------------>---
+ "2024-01-02" in a union of TD and each other => --->>->>------------>---
+ "2024-01-02" in a union of RootModel[int] and each other => --->>->>------------>---
+ "2024-01-02" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "2024-01-02" in a union of list[Any] and each other => --->>->>------------>---
+ "2024-01-02" in a union of dict and each other => --->>->>------------>---
+ "2024-01-02" in a union of Literal["a",1] and each other => --->>->>------------>---
+ "PT5S" in a union of int and each other => --->>--->----------->---
+ "PT5S" in a union of float and each other => --->>--->----------->---
+ "PT5S" in a union of bool and each other => --->>--->----------->---
+ "PT5S" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "PT5S" in a union of bytes and each other => <<<>=<<<<<<<<<<<<<<<><<<
+ "PT5S" in a union of Dec and each other => --->>--->----------->---
+ "PT5S" in a union of D.date and each other => --->>--->----------->---
+ "PT5S" in a union of D.datetime and each other => --->>--->----------->---
+ "PT5S" in a union of D.timedelta and each other => <<<><<<<=<<<<<<<<<<<><<<
+ "PT5S" in a union of uuid.UUID and each other => --->>--->----------->---
+ "PT5S" in a union of Color and each other => --->>--->----------->---
+ "PT5S" in a union of Num and each other => --->>--->----------->---
+ "PT5S" in a union of list[int] and each other => --->>--->----------->---
+ "PT5S" in a union of tuple[int,...] and each other => --->>--->----------->---
+ "PT5S" in a union of set[int] and each other => --->>--->----------->---
+ "PT5S" in a union of dict[str,int] and each other => --->>--->----------->---
+ "PT5S" in a union of Point and each other => --->>--->----------->---
+ "PT5S" in a union of DC and each other => --->>--->----------->---
+ "PT5S" in a union of TD and each other => --->>--->----------->---
+ "PT5S" in a union of RootModel[int] and each other => --->>--->----------->---
+ "PT5S" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+ "PT5S" in a union of list[Any] and each other => --->>--->----------->---
+ "PT5S" in a union of dict and each other => --->>--->----------->---
+ "PT5S" in a union of Literal["a",1] and each other => --->>--->----------->---
+ b"1" in a union of int and each other => =<<<><<<<<<<<<<<<<<<><<<
+ b"1" in a union of float and each other => <=<<><<<<<<<<<<<<<<<><<<
+ b"1" in a union of bool and each other => <<=<><<<<<<<<<<<<<<<><<<
+ b"1" in a union of str and each other => <<<=><<<<<<<<<<<<<<<><<<
+ b"1" in a union of bytes and each other => <<<<=<<<<<<<<<<<<<<<=<<<
+ b"1" in a union of Dec and each other => >>>>>-->--->------->>---
+ b"1" in a union of D.date and each other => >>>>>-->--->------->>---
+ b"1" in a union of D.datetime and each other => <<<<><<=<<<<<<<<<<<<><<<
+ b"1" in a union of D.timedelta and each other => >>>>>-->--->------->>---
+ b"1" in a union of uuid.UUID and each other => >>>>>-->--->------->>---
+ b"1" in a union of Color and each other => >>>>>-->--->------->>---
+ b"1" in a union of Num and each other => <<<<><<<<<<=<<<<<<<<><<<
+ b"1" in a union of list[int] and each other => >>>>>-->--->------->>---
+ b"1" in a union of tuple[int,...] and each other => >>>>>-->--->------->>---
+ b"1" in a union of set[int] and each other => >>>>>-->--->------->>---
+ b"1" in a union of dict[str,int] and each other => >>>>>-->--->------->>---
+ b"1" in a union of Point and each other => >>>>>-->--->------->>---
+ b"1" in a union of DC and each other => >>>>>-->--->------->>---
+ b"1" in a union of TD and each other => >>>>>-->--->------->>---
+ b"1" in a union of RootModel[int] and each other => <<<<><<<<<<<<<<<<<<=><<<
+ b"1" in a union of Any and each other => <<<<=<<<<<<<<<<<<<<<=<<<
+ b"1" in a union of list[Any] and each other => >>>>>-->--->------->>---
+ b"1" in a union of dict and each other => >>>>>-->--->------->>---
+ b"1" in a union of Literal["a",1] and each other => >>>>>-->--->------->>---
+ [1] in a union of int and each other => ------------>>>----->>--
+ [1] in a union of float and each other => ------------>>>----->>--
+ [1] in a union of bool and each other => ------------>>>----->>--
+ [1] in a union of str and each other => ------------>>>----->>--
+ [1] in a union of bytes and each other => ------------>>>----->>--
+ [1] in a union of Dec and each other => ------------>>>----->>--
+ [1] in a union of D.date and each other => ------------>>>----->>--
+ [1] in a union of D.datetime and each other => ------------>>>----->>--
+ [1] in a union of D.timedelta and each other => ------------>>>----->>--
+ [1] in a union of uuid.UUID and each other => ------------>>>----->>--
+ [1] in a union of Color and each other => ------------>>>----->>--
+ [1] in a union of Num and each other => ------------>>>----->>--
+ [1] in a union of list[int] and each other => <<<<<<<<<<<<=<<<<<<<==<<
+ [1] in a union of tuple[int,...] and each other => <<<<<<<<<<<<>=<<<<<<>><<
+ [1] in a union of set[int] and each other => <<<<<<<<<<<<><=<<<<<>><<
+ [1] in a union of dict[str,int] and each other => ------------>>>----->>--
+ [1] in a union of Point and each other => ------------>>>----->>--
+ [1] in a union of DC and each other => ------------>>>----->>--
+ [1] in a union of TD and each other => ------------>>>----->>--
+ [1] in a union of RootModel[int] and each other => ------------>>>----->>--
+ [1] in a union of Any and each other => <<<<<<<<<<<<=<<<<<<<==<<
+ [1] in a union of list[Any] and each other => <<<<<<<<<<<<=<<<<<<<==<<
+ [1] in a union of dict and each other => ------------>>>----->>--
+ [1] in a union of Literal["a",1] and each other => ------------>>>----->>--
+ (1,) in a union of int and each other => ------------>>>----->>--
+ (1,) in a union of float and each other => ------------>>>----->>--
+ (1,) in a union of bool and each other => ------------>>>----->>--
+ (1,) in a union of str and each other => ------------>>>----->>--
+ (1,) in a union of bytes and each other => ------------>>>----->>--
+ (1,) in a union of Dec and each other => ------------>>>----->>--
+ (1,) in a union of D.date and each other => ------------>>>----->>--
+ (1,) in a union of D.datetime and each other => ------------>>>----->>--
+ (1,) in a union of D.timedelta and each other => ------------>>>----->>--
+ (1,) in a union of uuid.UUID and each other => ------------>>>----->>--
+ (1,) in a union of Color and each other => ------------>>>----->>--
+ (1,) in a union of Num and each other => ------------>>>----->>--
+ (1,) in a union of list[int] and each other => <<<<<<<<<<<<=><<<<<<>=<<
+ (1,) in a union of tuple[int,...] and each other => <<<<<<<<<<<<<=<<<<<<=<<<
+ (1,) in a union of set[int] and each other => <<<<<<<<<<<<<>=<<<<<><<<
+ (1,) in a union of dict[str,int] and each other => ------------>>>----->>--
+ (1,) in a union of Point and each other => ------------>>>----->>--
+ (1,) in a union of DC and each other => ------------>>>----->>--
+ (1,) in a union of TD and each other => ------------>>>----->>--
+ (1,) in a union of RootModel[int] and each other => ------------>>>----->>--
+ (1,) in a union of Any and each other => <<<<<<<<<<<<<=<<<<<<=<<<
+ (1,) in a union of list[Any] and each other => <<<<<<<<<<<<=><<<<<<>=<<
+ (1,) in a union of dict and each other => ------------>>>----->>--
+ (1,) in a union of Literal["a",1] and each other => ------------>>>----->>--
+ {1} in a union of int and each other => ------------>>>----->>--
+ {1} in a union of float and each other => ------------>>>----->>--
+ {1} in a union of bool and each other => ------------>>>----->>--
+ {1} in a union of str and each other => ------------>>>----->>--
+ {1} in a union of bytes and each other => ------------>>>----->>--
+ {1} in a union of Dec and each other => ------------>>>----->>--
+ {1} in a union of D.date and each other => ------------>>>----->>--
+ {1} in a union of D.datetime and each other => ------------>>>----->>--
+ {1} in a union of D.timedelta and each other => ------------>>>----->>--
+ {1} in a union of uuid.UUID and each other => ------------>>>----->>--
+ {1} in a union of Color and each other => ------------>>>----->>--
+ {1} in a union of Num and each other => ------------>>>----->>--
+ {1} in a union of list[int] and each other => <<<<<<<<<<<<=<><<<<<>=<<
+ {1} in a union of tuple[int,...] and each other => <<<<<<<<<<<<<=><<<<<><<<
+ {1} in a union of set[int] and each other => <<<<<<<<<<<<<<=<<<<<=<<<
+ {1} in a union of dict[str,int] and each other => ------------>>>----->>--
+ {1} in a union of Point and each other => ------------>>>----->>--
+ {1} in a union of DC and each other => ------------>>>----->>--
+ {1} in a union of TD and each other => ------------>>>----->>--
+ {1} in a union of RootModel[int] and each other => ------------>>>----->>--
+ {1} in a union of Any and each other => <<<<<<<<<<<<<<=<<<<<=<<<
+ {1} in a union of list[Any] and each other => <<<<<<<<<<<<=<><<<<<>=<<
+ {1} in a union of dict and each other => ------------>>>----->>--
+ {1} in a union of Literal["a",1] and each other => ------------>>>----->>--
+ {"a":1} in a union of int and each other => --------------->->>->->-
+ {"a":1} in a union of float and each other => --------------->->>->->-
+ {"a":1} in a union of bool and each other => --------------->->>->->-
+ {"a":1} in a union of str and each other => --------------->->>->->-
+ {"a":1} in a union of bytes and each other => --------------->->>->->-
+ {"a":1} in a union of Dec and each other => --------------->->>->->-
+ {"a":1} in a union of D.date and each other => --------------->->>->->-
+ {"a":1} in a union of D.datetime and each other => --------------->->>->->-
+ {"a":1} in a union of D.timedelta and each other => --------------->->>->->-
+ {"a":1} in a union of uuid.UUID and each other => --------------->->>->->-
+ {"a":1} in a union of Color and each other => --------------->->>->->-
+ {"a":1} in a union of Num and each other => --------------->->>->->-
+ {"a":1} in a union of list[int] and each other => --------------->->>->->-
+ {"a":1} in a union of tuple[int,...] and each other => --------------->->>->->-
+ {"a":1} in a union of set[int] and each other => --------------->->>->->-
+ {"a":1} in a union of dict[str,int] and each other => <<<<<<<<<<<<<<<=<<=<=<=<
+ {"a":1} in a union of Point and each other => --------------->->>->->-
+ {"a":1} in a union of DC and each other => <<<<<<<<<<<<<<<><=><<<<<
+ {"a":1} in a union of TD and each other => <<<<<<<<<<<<<<<=<<=<=<=<
+ {"a":1} in a union of RootModel[int] and each other => --------------->->>->->-
+ {"a":1} in a union of Any and each other => <<<<<<<<<<<<<<<=<<=<=<=<
+ {"a":1} in a union of list[Any] and each other => --------------->->>->->-
+ {"a":1} in a union of dict and each other => <<<<<<<<<<<<<<<=<<=<=<=<
+ {"a":1} in a union of Literal["a",1] and each other => --------------->->>->->-
+ {"x":1} in a union of int and each other => --------------->>--->->-
+ {"x":1} in a union of float and each other => --------------->>--->->-
+ {"x":1} in a union of bool and each other => --------------->>--->->-
+ {"x":1} in a union of str and each other => --------------->>--->->-
+ {"x":1} in a union of bytes and each other => --------------->>--->->-
+ {"x":1} in a union of Dec and each other => --------------->>--->->-
+ {"x":1} in a union of D.date and each other => --------------->>--->->-
+ {"x":1} in a union of D.datetime and each other => --------------->>--->->-
+ {"x":1} in a union of D.timedelta and each other => --------------->>--->->-
+ {"x":1} in a union of uuid.UUID and each other => --------------->>--->->-
+ {"x":1} in a union of Color and each other => --------------->>--->->-
+ {"x":1} in a union of Num and each other => --------------->>--->->-
+ {"x":1} in a union of list[int] and each other => --------------->>--->->-
+ {"x":1} in a union of tuple[int,...] and each other => --------------->>--->->-
+ {"x":1} in a union of set[int] and each other => --------------->>--->->-
+ {"x":1} in a union of dict[str,int] and each other => <<<<<<<<<<<<<<<=<<<<=<=<
+ {"x":1} in a union of Point and each other => <<<<<<<<<<<<<<<>=<<<<<<<
+ {"x":1} in a union of DC and each other => --------------->>--->->-
+ {"x":1} in a union of TD and each other => --------------->>--->->-
+ {"x":1} in a union of RootModel[int] and each other => --------------->>--->->-
+ {"x":1} in a union of Any and each other => <<<<<<<<<<<<<<<=<<<<=<=<
+ {"x":1} in a union of list[Any] and each other => --------------->>--->->-
+ {"x":1} in a union of dict and each other => <<<<<<<<<<<<<<<=<<<<=<=<
+ {"x":1} in a union of Literal["a",1] and each other => --------------->>--->->-
+ {"x":"1"} in a union of int and each other => --------------->>--->->-
+ {"x":"1"} in a union of float and each other => --------------->>--->->-
+ {"x":"1"} in a union of bool and each other => --------------->>--->->-
+ {"x":"1"} in a union of str and each other => --------------->>--->->-
+ {"x":"1"} in a union of bytes and each other => --------------->>--->->-
+ {"x":"1"} in a union of Dec and each other => --------------->>--->->-
+ {"x":"1"} in a union of D.date and each other => --------------->>--->->-
+ {"x":"1"} in a union of D.datetime and each other => --------------->>--->->-
+ {"x":"1"} in a union of D.timedelta and each other => --------------->>--->->-
+ {"x":"1"} in a union of uuid.UUID and each other => --------------->>--->->-
+ {"x":"1"} in a union of Color and each other => --------------->>--->->-
+ {"x":"1"} in a union of Num and each other => --------------->>--->->-
+ {"x":"1"} in a union of list[int] and each other => --------------->>--->->-
+ {"x":"1"} in a union of tuple[int,...] and each other => --------------->>--->->-
+ {"x":"1"} in a union of set[int] and each other => --------------->>--->->-
+ {"x":"1"} in a union of dict[str,int] and each other => <<<<<<<<<<<<<<<=<<<<><><
+ {"x":"1"} in a union of Point and each other => <<<<<<<<<<<<<<<<=<<<><><
+ {"x":"1"} in a union of DC and each other => --------------->>--->->-
+ {"x":"1"} in a union of TD and each other => --------------->>--->->-
+ {"x":"1"} in a union of RootModel[int] and each other => --------------->>--->->-
+ {"x":"1"} in a union of Any and each other => <<<<<<<<<<<<<<<<<<<<=<=<
+ {"x":"1"} in a union of list[Any] and each other => --------------->>--->->-
+ {"x":"1"} in a union of dict and each other => <<<<<<<<<<<<<<<<<<<<=<=<
+ {"x":"1"} in a union of Literal["a",1] and each other => --------------->>--->->-
+ Dec("1") in a union of int and each other => =><<<><<<<<<<<<<<<<<><<=
+ Dec("1") in a union of float and each other => <=<<<><<<<<<<<<<<<<<<<<>
+ Dec("1") in a union of bool and each other => <>=<<><<<<<<<<<<<<<<><<>
+ Dec("1") in a union of str and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of bytes and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of Dec and each other => <<<<<=<<<<<<<<<<<<<<=<<<
+ Dec("1") in a union of D.date and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of D.datetime and each other => <><<<><=<<<<<<<<<<<<><<>
+ Dec("1") in a union of D.timedelta and each other => <><<<><<=<<<<<<<<<<<><<>
+ Dec("1") in a union of uuid.UUID and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of Color and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of Num and each other => <><<<><<<<<=<<<<<<<<><<>
+ Dec("1") in a union of list[int] and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of tuple[int,...] and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of set[int] and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of dict[str,int] and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of Point and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of DC and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of TD and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of RootModel[int] and each other => <><<<><<<<<<<<<<<<<=><<>
+ Dec("1") in a union of Any and each other => <<<<<=<<<<<<<<<<<<<<=<<>
+ Dec("1") in a union of list[Any] and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of dict and each other => >>>-->->>-->------->>-->
+ Dec("1") in a union of Literal["a",1] and each other => =<<<<<<<<<<<<<<<<<<<<<<=
+ Num.ONE in a union of int and each other => =<<<<<<<<<<><<<<<<<<<<<=
+ Num.ONE in a union of float and each other => <=<<<<<<<<<><<<<<<<<<<<>
+ Num.ONE in a union of bool and each other => >>=<<<<<<<<><<<<<<<>><<>
+ Num.ONE in a union of str and each other => >><=<<<<<<<><<<<<<<>><<>
+ Num.ONE in a union of bytes and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of Dec and each other => >><<<=<<<<<><<<<<<<>><<>
+ Num.ONE in a union of D.date and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of D.datetime and each other => >><<<<<=<<<><<<<<<<>><<>
+ Num.ONE in a union of D.timedelta and each other => >><<<<<<=<<><<<<<<<>><<>
+ Num.ONE in a union of uuid.UUID and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of Color and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of Num and each other => <<<<<<<<<<<=<<<<<<<<=<<<
+ Num.ONE in a union of list[int] and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of tuple[int,...] and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of set[int] and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of dict[str,int] and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of Point and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of DC and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of TD and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of RootModel[int] and each other => <<<<<<<<<<<><<<<<<<=<<<>
+ Num.ONE in a union of Any and each other => <<<<<<<<<<<=<<<<<<<<=<<>
+ Num.ONE in a union of list[Any] and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of dict and each other => >>>>->->>-->------->>-->
+ Num.ONE in a union of Literal["a",1] and each other => =<<<<<<<<<<<<<<<<<<<<<<=
+ D.date(2024,1,2) in a union of int and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of float and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of bool and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of str and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of bytes and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of Dec and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of D.date and each other => <<<<<<=<<<<<<<<<<<<<=<<<
+ D.date(2024,1,2) in a union of D.datetime and each other => <<<<<<>=<<<<<<<<<<<<><<<
+ D.date(2024,1,2) in a union of D.timedelta and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of uuid.UUID and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of Color and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of Num and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of list[int] and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of tuple[int,...] and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of set[int] and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of dict[str,int] and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of Point and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of DC and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of TD and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of RootModel[int] and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of Any and each other => <<<<<<=<<<<<<<<<<<<<=<<<
+ D.date(2024,1,2) in a union of list[Any] and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of dict and each other => ------>>------------>---
+ D.date(2024,1,2) in a union of Literal["a",1] and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of int and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of float and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of bool and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of str and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of bytes and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of Dec and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of D.date and each other => <<<<<<=><<<<<<<<<<<<><<<
+ D.datetime(2024,1,2) in a union of D.datetime and each other => <<<<<<<=<<<<<<<<<<<<=<<<
+ D.datetime(2024,1,2) in a union of D.timedelta and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of uuid.UUID and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of Color and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of Num and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of list[int] and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of tuple[int,...] and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of set[int] and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of dict[str,int] and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of Point and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of DC and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of TD and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of RootModel[int] and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of Any and each other => <<<<<<<=<<<<<<<<<<<<=<<<
+ D.datetime(2024,1,2) in a union of list[Any] and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of dict and each other => ------>>------------>---
+ D.datetime(2024,1,2) in a union of Literal["a",1] and each other => ------>>------------>---
+ DC(1) in a union of int and each other => ----------------->-->---
+ DC(1) in a union of float and each other => ----------------->-->---
+ DC(1) in a union of bool and each other => ----------------->-->---
+ DC(1) in a union of str and each other => ----------------->-->---
+ DC(1) in a union of bytes and each other => ----------------->-->---
+ DC(1) in a union of Dec and each other => ----------------->-->---
+ DC(1) in a union of D.date and each other => ----------------->-->---
+ DC(1) in a union of D.datetime and each other => ----------------->-->---
+ DC(1) in a union of D.timedelta and each other => ----------------->-->---
+ DC(1) in a union of uuid.UUID and each other => ----------------->-->---
+ DC(1) in a union of Color and each other => ----------------->-->---
+ DC(1) in a union of Num and each other => ----------------->-->---
+ DC(1) in a union of list[int] and each other => ----------------->-->---
+ DC(1) in a union of tuple[int,...] and each other => ----------------->-->---
+ DC(1) in a union of set[int] and each other => ----------------->-->---
+ DC(1) in a union of dict[str,int] and each other => ----------------->-->---
+ DC(1) in a union of Point and each other => ----------------->-->---
+ DC(1) in a union of DC and each other => <<<<<<<<<<<<<<<<<=<<=<<<
+ DC(1) in a union of TD and each other => ----------------->-->---
+ DC(1) in a union of RootModel[int] and each other => ----------------->-->---
+ DC(1) in a union of Any and each other => <<<<<<<<<<<<<<<<<=<<=<<<
+ DC(1) in a union of list[Any] and each other => ----------------->-->---
+ DC(1) in a union of dict and each other => ----------------->-->---
+ DC(1) in a union of Literal["a",1] and each other => ----------------->-->---
+json 1 in a union of int and each other => =<<<<<<<<<<<<<<<<<<<=<<=
+json 1 in a union of float and each other => >=<<<<<<<<<<<<<<<<<<<<<>
+json 1 in a union of bool and each other => >>=<<><<<<<<<<<<<<<>><<>
+json 1 in a union of str and each other => >>>-->->>-->------->>-->
+json 1 in a union of bytes and each other => >>>-->->>-->------->>-->
+json 1 in a union of Dec and each other => ><<<<=<<<<<<<<<<<<<<<<<>
+json 1 in a union of D.date and each other => >>>-->->>-->------->>-->
+json 1 in a union of D.datetime and each other => >><<<><=<<<<<<<<<<<>><<>
+json 1 in a union of D.timedelta and each other => >><<<><<=<<<<<<<<<<>><<>
+json 1 in a union of uuid.UUID and each other => >>>-->->>-->------->>-->
+json 1 in a union of Color and each other => >>>-->->>-->------->>-->
+json 1 in a union of Num and each other => >><<<><<<<<=<<<<<<<>><<>
+json 1 in a union of list[int] and each other => >>>-->->>-->------->>-->
+json 1 in a union of tuple[int,...] and each other => >>>-->->>-->------->>-->
+json 1 in a union of set[int] and each other => >>>-->->>-->------->>-->
+json 1 in a union of dict[str,int] and each other => >>>-->->>-->------->>-->
+json 1 in a union of Point and each other => >>>-->->>-->------->>-->
+json 1 in a union of DC and each other => >>>-->->>-->------->>-->
+json 1 in a union of TD and each other => >>>-->->>-->------->>-->
+json 1 in a union of RootModel[int] and each other => ><<<<<<<<<<<<<<<<<<=<<<>
+json 1 in a union of Any and each other => =<<<<<<<<<<<<<<<<<<<=<<=
+json 1 in a union of list[Any] and each other => >>>-->->>-->------->>-->
+json 1 in a union of dict and each other => >>>-->->>-->------->>-->
+json 1 in a union of Literal["a",1] and each other => =<<<<<<<<<<<<<<<<<<<=<<=
+json 1.0 in a union of int and each other => =><<<><<<<<<<<<<<<<<><<=
+json 1.0 in a union of float and each other => <=<<<<<<<<<<<<<<<<<<=<<<
+json 1.0 in a union of bool and each other => <>=<<><<<<<<<<<<<<<<><<>
+json 1.0 in a union of str and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of bytes and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of Dec and each other => <><<<=<<<<<<<<<<<<<<<<<>
+json 1.0 in a union of D.date and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of D.datetime and each other => <><<<><=<<<<<<<<<<<<><<>
+json 1.0 in a union of D.timedelta and each other => <><<<><<=<<<<<<<<<<<><<>
+json 1.0 in a union of uuid.UUID and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of Color and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of Num and each other => <><<<><<<<<=<<<<<<<<><<>
+json 1.0 in a union of list[int] and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of tuple[int,...] and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of set[int] and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of dict[str,int] and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of Point and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of DC and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of TD and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of RootModel[int] and each other => <><<<><<<<<<<<<<<<<=><<>
+json 1.0 in a union of Any and each other => <=<<<<<<<<<<<<<<<<<<=<<>
+json 1.0 in a union of list[Any] and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of dict and each other => >>>-->->>-->------->>-->
+json 1.0 in a union of Literal["a",1] and each other => =<<<<<<<<<<<<<<<<<<<<<<=
+json 1.5 in a union of int and each other => ->--->->>----------->---
+json 1.5 in a union of float and each other => <=<<<<<<<<<<<<<<<<<<=<<<
+json 1.5 in a union of bool and each other => ->--->->>----------->---
+json 1.5 in a union of str and each other => ->--->->>----------->---
+json 1.5 in a union of bytes and each other => ->--->->>----------->---
+json 1.5 in a union of Dec and each other => <><<<=<<<<<<<<<<<<<<<<<<
+json 1.5 in a union of D.date and each other => ->--->->>----------->---
+json 1.5 in a union of D.datetime and each other => <><<<><=<<<<<<<<<<<<><<<
+json 1.5 in a union of D.timedelta and each other => <><<<><<=<<<<<<<<<<<><<<
+json 1.5 in a union of uuid.UUID and each other => ->--->->>----------->---
+json 1.5 in a union of Color and each other => ->--->->>----------->---
+json 1.5 in a union of Num and each other => ->--->->>----------->---
+json 1.5 in a union of list[int] and each other => ->--->->>----------->---
+json 1.5 in a union of tuple[int,...] and each other => ->--->->>----------->---
+json 1.5 in a union of set[int] and each other => ->--->->>----------->---
+json 1.5 in a union of dict[str,int] and each other => ->--->->>----------->---
+json 1.5 in a union of Point and each other => ->--->->>----------->---
+json 1.5 in a union of DC and each other => ->--->->>----------->---
+json 1.5 in a union of TD and each other => ->--->->>----------->---
+json 1.5 in a union of RootModel[int] and each other => ->--->->>----------->---
+json 1.5 in a union of Any and each other => <=<<<<<<<<<<<<<<<<<<=<<<
+json 1.5 in a union of list[Any] and each other => ->--->->>----------->---
+json 1.5 in a union of dict and each other => ->--->->>----------->---
+json 1.5 in a union of Literal["a",1] and each other => ->--->->>----------->---
+json "1" in a union of int and each other => =<<>>><><<<<<<<<<<<<><<<
+json "1" in a union of float and each other => <=<>>><><<<<<<<<<<<<><<<
+json "1" in a union of bool and each other => <<=>>><><<<<<<<<<<<<><<<
+json "1" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "1" in a union of bytes and each other => <<<<=<<<<<<<<<<<<<<<<<<<
+json "1" in a union of Dec and each other => <<<<<=<<<<<<<<<<<<<<<<<<
+json "1" in a union of D.date and each other => >>>>>>->--->------->>---
+json "1" in a union of D.datetime and each other => <<<<<<<=<<<<<<<<<<<<<<<<
+json "1" in a union of D.timedelta and each other => >>>>>>->--->------->>---
+json "1" in a union of uuid.UUID and each other => >>>>>>->--->------->>---
+json "1" in a union of Color and each other => >>>>>>->--->------->>---
+json "1" in a union of Num and each other => <<<>>><><<<=<<<<<<<<><<<
+json "1" in a union of list[int] and each other => >>>>>>->--->------->>---
+json "1" in a union of tuple[int,...] and each other => >>>>>>->--->------->>---
+json "1" in a union of set[int] and each other => >>>>>>->--->------->>---
+json "1" in a union of dict[str,int] and each other => >>>>>>->--->------->>---
+json "1" in a union of Point and each other => >>>>>>->--->------->>---
+json "1" in a union of DC and each other => >>>>>>->--->------->>---
+json "1" in a union of TD and each other => >>>>>>->--->------->>---
+json "1" in a union of RootModel[int] and each other => <<<>>><><<<<<<<<<<<=><<<
+json "1" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "1" in a union of list[Any] and each other => >>>>>>->--->------->>---
+json "1" in a union of dict and each other => >>>>>>->--->------->>---
+json "1" in a union of Literal["a",1] and each other => >>>>>>->--->------->>---
+json "a" in a union of int and each other => --->>--------------->-->
+json "a" in a union of float and each other => --->>--------------->-->
+json "a" in a union of bool and each other => --->>--------------->-->
+json "a" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<=
+json "a" in a union of bytes and each other => <<<<=<<<<<<<<<<<<<<<<<<>
+json "a" in a union of Dec and each other => --->>--------------->-->
+json "a" in a union of D.date and each other => --->>--------------->-->
+json "a" in a union of D.datetime and each other => --->>--------------->-->
+json "a" in a union of D.timedelta and each other => --->>--------------->-->
+json "a" in a union of uuid.UUID and each other => --->>--------------->-->
+json "a" in a union of Color and each other => --->>--------------->-->
+json "a" in a union of Num and each other => --->>--------------->-->
+json "a" in a union of list[int] and each other => --->>--------------->-->
+json "a" in a union of tuple[int,...] and each other => --->>--------------->-->
+json "a" in a union of set[int] and each other => --->>--------------->-->
+json "a" in a union of dict[str,int] and each other => --->>--------------->-->
+json "a" in a union of Point and each other => --->>--------------->-->
+json "a" in a union of DC and each other => --->>--------------->-->
+json "a" in a union of TD and each other => --->>--------------->-->
+json "a" in a union of RootModel[int] and each other => --->>--------------->-->
+json "a" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<=
+json "a" in a union of list[Any] and each other => --->>--------------->-->
+json "a" in a union of dict and each other => --->>--------------->-->
+json "a" in a union of Literal["a",1] and each other => <<<=<<<<<<<<<<<<<<<<=<<=
+json "red" in a union of int and each other => --->>----->--------->---
+json "red" in a union of float and each other => --->>----->--------->---
+json "red" in a union of bool and each other => --->>----->--------->---
+json "red" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "red" in a union of bytes and each other => <<<<=<<<<<<<<<<<<<<<<<<<
+json "red" in a union of Dec and each other => --->>----->--------->---
+json "red" in a union of D.date and each other => --->>----->--------->---
+json "red" in a union of D.datetime and each other => --->>----->--------->---
+json "red" in a union of D.timedelta and each other => --->>----->--------->---
+json "red" in a union of uuid.UUID and each other => --->>----->--------->---
+json "red" in a union of Color and each other => <<<>><<<<<=<<<<<<<<<><<<
+json "red" in a union of Num and each other => --->>----->--------->---
+json "red" in a union of list[int] and each other => --->>----->--------->---
+json "red" in a union of tuple[int,...] and each other => --->>----->--------->---
+json "red" in a union of set[int] and each other => --->>----->--------->---
+json "red" in a union of dict[str,int] and each other => --->>----->--------->---
+json "red" in a union of Point and each other => --->>----->--------->---
+json "red" in a union of DC and each other => --->>----->--------->---
+json "red" in a union of TD and each other => --->>----->--------->---
+json "red" in a union of RootModel[int] and each other => --->>----->--------->---
+json "red" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "red" in a union of list[Any] and each other => --->>----->--------->---
+json "red" in a union of dict and each other => --->>----->--------->---
+json "red" in a union of Literal["a",1] and each other => --->>----->--------->---
+json "2024-01-02" in a union of int and each other => --->>->>------------>---
+json "2024-01-02" in a union of float and each other => --->>->>------------>---
+json "2024-01-02" in a union of bool and each other => --->>->>------------>---
+json "2024-01-02" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "2024-01-02" in a union of bytes and each other => <<<<=<<<<<<<<<<<<<<<<<<<
+json "2024-01-02" in a union of Dec and each other => --->>->>------------>---
+json "2024-01-02" in a union of D.date and each other => <<<<<<=<<<<<<<<<<<<<<<<<
+json "2024-01-02" in a union of D.datetime and each other => <<<>><>=<<<<<<<<<<<<><<<
+json "2024-01-02" in a union of D.timedelta and each other => --->>->>------------>---
+json "2024-01-02" in a union of uuid.UUID and each other => --->>->>------------>---
+json "2024-01-02" in a union of Color and each other => --->>->>------------>---
+json "2024-01-02" in a union of Num and each other => --->>->>------------>---
+json "2024-01-02" in a union of list[int] and each other => --->>->>------------>---
+json "2024-01-02" in a union of tuple[int,...] and each other => --->>->>------------>---
+json "2024-01-02" in a union of set[int] and each other => --->>->>------------>---
+json "2024-01-02" in a union of dict[str,int] and each other => --->>->>------------>---
+json "2024-01-02" in a union of Point and each other => --->>->>------------>---
+json "2024-01-02" in a union of DC and each other => --->>->>------------>---
+json "2024-01-02" in a union of TD and each other => --->>->>------------>---
+json "2024-01-02" in a union of RootModel[int] and each other => --->>->>------------>---
+json "2024-01-02" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "2024-01-02" in a union of list[Any] and each other => --->>->>------------>---
+json "2024-01-02" in a union of dict and each other => --->>->>------------>---
+json "2024-01-02" in a union of Literal["a",1] and each other => --->>->>------------>---
+json "2024-01-02T03:04:05" in a union of int and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of float and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of bool and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "2024-01-02T03:04:05" in a union of bytes and each other => <<<<=<<<<<<<<<<<<<<<<<<<
+json "2024-01-02T03:04:05" in a union of Dec and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of D.date and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of D.datetime and each other => <<<<<<<=<<<<<<<<<<<<<<<<
+json "2024-01-02T03:04:05" in a union of D.timedelta and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of uuid.UUID and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of Color and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of Num and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of list[int] and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of tuple[int,...] and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of set[int] and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of dict[str,int] and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of Point and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of DC and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of TD and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of RootModel[int] and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "2024-01-02T03:04:05" in a union of list[Any] and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of dict and each other => --->>-->------------>---
+json "2024-01-02T03:04:05" in a union of Literal["a",1] and each other => --->>-->------------>---
+json "PT5S" in a union of int and each other => --->>--->----------->---
+json "PT5S" in a union of float and each other => --->>--->----------->---
+json "PT5S" in a union of bool and each other => --->>--->----------->---
+json "PT5S" in a union of str and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "PT5S" in a union of bytes and each other => <<<<=<<<<<<<<<<<<<<<<<<<
+json "PT5S" in a union of Dec and each other => --->>--->----------->---
+json "PT5S" in a union of D.date and each other => --->>--->----------->---
+json "PT5S" in a union of D.datetime and each other => --->>--->----------->---
+json "PT5S" in a union of D.timedelta and each other => <<<<<<<<=<<<<<<<<<<<<<<<
+json "PT5S" in a union of uuid.UUID and each other => --->>--->----------->---
+json "PT5S" in a union of Color and each other => --->>--->----------->---
+json "PT5S" in a union of Num and each other => --->>--->----------->---
+json "PT5S" in a union of list[int] and each other => --->>--->----------->---
+json "PT5S" in a union of tuple[int,...] and each other => --->>--->----------->---
+json "PT5S" in a union of set[int] and each other => --->>--->----------->---
+json "PT5S" in a union of dict[str,int] and each other => --->>--->----------->---
+json "PT5S" in a union of Point and each other => --->>--->----------->---
+json "PT5S" in a union of DC and each other => --->>--->----------->---
+json "PT5S" in a union of TD and each other => --->>--->----------->---
+json "PT5S" in a union of RootModel[int] and each other => --->>--->----------->---
+json "PT5S" in a union of Any and each other => <<<=<<<<<<<<<<<<<<<<=<<<
+json "PT5S" in a union of list[Any] and each other => --->>--->----------->---
+json "PT5S" in a union of dict and each other => --->>--->----------->---
+json "PT5S" in a union of Literal["a",1] and each other => --->>--->----------->---
+json "12345678-1234-5678-1234-567812345678" in a union of int and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of float and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of bool and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of str and each other => <<<=<<<<<><<<<<<<<<<=<<<
+json "12345678-1234-5678-1234-567812345678" in a union of bytes and each other => <<<<=<<<<><<<<<<<<<<<<<<
+json "12345678-1234-5678-1234-567812345678" in a union of Dec and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of D.date and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of D.datetime and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of D.timedelta and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of uuid.UUID and each other => <<<<<<<<<=<<<<<<<<<<<<<<
+json "12345678-1234-5678-1234-567812345678" in a union of Color and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of Num and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of list[int] and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of tuple[int,...] and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of set[int] and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of dict[str,int] and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of Point and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of DC and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of TD and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of RootModel[int] and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of Any and each other => <<<=<<<<<><<<<<<<<<<=<<<
+json "12345678-1234-5678-1234-567812345678" in a union of list[Any] and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of dict and each other => --->>---->---------->---
+json "12345678-1234-5678-1234-567812345678" in a union of Literal["a",1] and each other => --->>---->---------->---
+json [1] in a union of int and each other => ------------>>>----->>--
+json [1] in a union of float and each other => ------------>>>----->>--
+json [1] in a union of bool and each other => ------------>>>----->>--
+json [1] in a union of str and each other => ------------>>>----->>--
+json [1] in a union of bytes and each other => ------------>>>----->>--
+json [1] in a union of Dec and each other => ------------>>>----->>--
+json [1] in a union of D.date and each other => ------------>>>----->>--
+json [1] in a union of D.datetime and each other => ------------>>>----->>--
+json [1] in a union of D.timedelta and each other => ------------>>>----->>--
+json [1] in a union of uuid.UUID and each other => ------------>>>----->>--
+json [1] in a union of Color and each other => ------------>>>----->>--
+json [1] in a union of Num and each other => ------------>>>----->>--
+json [1] in a union of list[int] and each other => <<<<<<<<<<<<=<<<<<<<==<<
+json [1] in a union of tuple[int,...] and each other => <<<<<<<<<<<<>=<<<<<<<><<
+json [1] in a union of set[int] and each other => <<<<<<<<<<<<><=<<<<<<><<
+json [1] in a union of dict[str,int] and each other => ------------>>>----->>--
+json [1] in a union of Point and each other => ------------>>>----->>--
+json [1] in a union of DC and each other => ------------>>>----->>--
+json [1] in a union of TD and each other => ------------>>>----->>--
+json [1] in a union of RootModel[int] and each other => ------------>>>----->>--
+json [1] in a union of Any and each other => <<<<<<<<<<<<=<<<<<<<==<<
+json [1] in a union of list[Any] and each other => <<<<<<<<<<<<=<<<<<<<==<<
+json [1] in a union of dict and each other => ------------>>>----->>--
+json [1] in a union of Literal["a",1] and each other => ------------>>>----->>--
+json {"a":1} in a union of int and each other => --------------->->>->->-
+json {"a":1} in a union of float and each other => --------------->->>->->-
+json {"a":1} in a union of bool and each other => --------------->->>->->-
+json {"a":1} in a union of str and each other => --------------->->>->->-
+json {"a":1} in a union of bytes and each other => --------------->->>->->-
+json {"a":1} in a union of Dec and each other => --------------->->>->->-
+json {"a":1} in a union of D.date and each other => --------------->->>->->-
+json {"a":1} in a union of D.datetime and each other => --------------->->>->->-
+json {"a":1} in a union of D.timedelta and each other => --------------->->>->->-
+json {"a":1} in a union of uuid.UUID and each other => --------------->->>->->-
+json {"a":1} in a union of Color and each other => --------------->->>->->-
+json {"a":1} in a union of Num and each other => --------------->->>->->-
+json {"a":1} in a union of list[int] and each other => --------------->->>->->-
+json {"a":1} in a union of tuple[int,...] and each other => --------------->->>->->-
+json {"a":1} in a union of set[int] and each other => --------------->->>->->-
+json {"a":1} in a union of dict[str,int] and each other => <<<<<<<<<<<<<<<=<<=<=<=<
+json {"a":1} in a union of Point and each other => --------------->->>->->-
+json {"a":1} in a union of DC and each other => <<<<<<<<<<<<<<<<<=><<<<<
+json {"a":1} in a union of TD and each other => <<<<<<<<<<<<<<<=<<=<=<=<
+json {"a":1} in a union of RootModel[int] and each other => --------------->->>->->-
+json {"a":1} in a union of Any and each other => <<<<<<<<<<<<<<<=<<=<=<=<
+json {"a":1} in a union of list[Any] and each other => --------------->->>->->-
+json {"a":1} in a union of dict and each other => <<<<<<<<<<<<<<<=<<=<=<=<
+json {"a":1} in a union of Literal["a",1] and each other => --------------->->>->->-
+json {"x":1} in a union of int and each other => --------------->>--->->-
+json {"x":1} in a union of float and each other => --------------->>--->->-
+json {"x":1} in a union of bool and each other => --------------->>--->->-
+json {"x":1} in a union of str and each other => --------------->>--->->-
+json {"x":1} in a union of bytes and each other => --------------->>--->->-
+json {"x":1} in a union of Dec and each other => --------------->>--->->-
+json {"x":1} in a union of D.date and each other => --------------->>--->->-
+json {"x":1} in a union of D.datetime and each other => --------------->>--->->-
+json {"x":1} in a union of D.timedelta and each other => --------------->>--->->-
+json {"x":1} in a union of uuid.UUID and each other => --------------->>--->->-
+json {"x":1} in a union of Color and each other => --------------->>--->->-
+json {"x":1} in a union of Num and each other => --------------->>--->->-
+json {"x":1} in a union of list[int] and each other => --------------->>--->->-
+json {"x":1} in a union of tuple[int,...] and each other => --------------->>--->->-
+json {"x":1} in a union of set[int] and each other => --------------->>--->->-
+json {"x":1} in a union of dict[str,int] and each other => <<<<<<<<<<<<<<<=<<<<=<=<
+json {"x":1} in a union of Point and each other => <<<<<<<<<<<<<<<<=<<<<<<<
+json {"x":1} in a union of DC and each other => --------------->>--->->-
+json {"x":1} in a union of TD and each other => --------------->>--->->-
+json {"x":1} in a union of RootModel[int] and each other => --------------->>--->->-
+json {"x":1} in a union of Any and each other => <<<<<<<<<<<<<<<=<<<<=<=<
+json {"x":1} in a union of list[Any] and each other => --------------->>--->->-
+json {"x":1} in a union of dict and each other => <<<<<<<<<<<<<<<=<<<<=<=<
+json {"x":1} in a union of Literal["a",1] and each other => --------------->>--->->-
+# class A(BaseModel): |     a: int = 1 |     b: int = 2 |     @field_validator("a", "b") |     @classmethod |     def f(cls, v, info: ValidationInfo): return v + (10 if info.field_name == "a" else 20) | => None
+# class M(A): |     @field_validator("a", "b") |     @classmethod |     def f(cls, v): return v + 100 |     @field_validator("a", mode="before") |     @classmethod |     def h(cls, v): return int(v) * 3 => None
+A(a=1, b=1) => A(a=12, b=21)
+M(a=1, b=1) => M(a=106, b=101)
+M(a="1") => M(a=106, b=2)
+M() => M(a=1, b=2)
+M(b="x") => INVALID M: b: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# class A(BaseModel): |     a: int = 1 |     @model_validator(mode="after") |     def f(self): |         object.__setattr__(self, "a", self.a + 1) |         return self => None
+# class M(A): |     @model_validator(mode="after") |     def g(self): |         object.__setattr__(self, "a", self.a * 10) |         return self => None
+A(a=1) => A(a=2)
+M(a=1) => M(a=20)
+M() => M(a=20)
+TypeAdapter(list[M]).validate_python([{"a": 3}]) => list(M(a=40))
+TypeAdapter(M).validate_python(M(a=1)) => M(a=210)
+# class M(A): |     @model_validator(mode="after") |     def f(self): return self => None
+M(a=1) => M(a=1)
+# class M(BaseModel): |     a: int |     b: int = 0 |     log: list = [] |     @field_validator("b") |     @classmethod |     def f(cls, v, info): |         return v + info.data.get("a", 1000) => None
+M(a=1, b=2) => M(a=1, b=3, log=[])
+M(a="x", b=2) => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(a=5) => M(a=5, b=0, log=[])
+# class M(BaseModel): |     a: Any |     @field_validator("a", mode="wrap") |     @classmethod |     def f(cls, v, h, info): return [h(v), info.mode, info.context, info.field_name, info.config and info. => None
+M(a=1) => M(a=[1, 'python', None, 'a', 'M', []])
+M.model_validate({"a": 1}, context={"k": 1}) => M(a=[1, 'python', {'k': 1}, 'a', 'M', []])
+M.model_validate_json('{"a": 1}', context=5) => M(a=[1, 'json', 5, 'a', 'M', []])
+# class M(BaseModel): |     a: int = 0 |     b: int = 0 |     @field_validator("a") |     @classmethod |     def f(cls, v): |         raise PydanticCustomError("mine", "it is {what}, {n}", {"what": "bad => None
+M(a=1) => INVALID M: a: mine: it is bad, 1 dict(str:'what': str:'bad', str:'n': int:1)
+M(b=1) => INVALID M: b: greater_than: Input should be greater than 5 dict(str:'gt': int:5)
+M(a=1, b=2) => INVALID M: a: mine: it is bad, 1 dict(str:'what': str:'bad', str:'n': int:1); b: greater_than: Input should be greater than 5 dict(str:'gt': int:5)
+# class M(BaseModel): |     a: int = 0 |     @field_validator("a") |     def f(cls, v): return v + 1 |     @field_validator("a", check_fields=False) |     @staticmethod |     def g(v): return v * 2 => None
+M(a=1) => M(a=4)
+M(a=2) => M(a=6)
+# class M(BaseModel): |     a: int = 1 |     b: list[int] = [1] |     @field_validator("a", mode="plain") |     @classmethod |     def f(cls, v): return ("plain", v) => None
+M(a="q") => M(a=('plain', 'q'), b=[1])
+M(a="q").model_dump() => dict(str:'a': tuple(str:'plain', str:'q'), str:'b': list(int:1))
+M().b is M().b => False
+# class M(BaseModel): |     a: int = Field("5", validate_default=True) |     b: int = "5" |     c: Annotated[int, Field(ge=3)] = 1 => None
+M() => M(a=5, b='5', c=1)
+M(b="7") => M(a=5, b=7, c=1)
+# class M(BaseModel): |     a: int = Field("z", validate_default=True) => None
+M() => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# class A(BaseModel): |     model_config = ConfigDict(extra="forbid", strict=True, frozen=True) |     a: int = 1 => None
+# class M(BaseModel): |     n: A |     m: dict[str, A] = {} => None
+M(n={"a": "1"}) => INVALID M: n.a: int_type: Input should be a valid integer
+M(n={"a": 1, "z": 2}) => INVALID M: n.z: extra_forbidden: Extra inputs are not permitted
+M(n={"a": 1}, m={"k": {"a": True}}) => INVALID M: m.k.a: int_type: Input should be a valid integer
+M(n=A()) => M(n=A(a=1), m={})
+M.model_validate_json('{"n": {"a": 1}}') => M(n=A(a=1), m={})
+M(n={}).n.a => int:1
+hash(M(n={}).n) == hash(A()) => True
+# class M(A): |     b: str = "x" => None
+M(a="1") => INVALID M: a: int_type: Input should be a valid integer
+M(b=1) => INVALID M: b: string_type: Input should be a valid string
+M(z=1) => INVALID M: z: extra_forbidden: Extra inputs are not permitted
+M.model_config == {"extra": "forbid", "strict": True, "frozen": True} => True
+sorted(M.model_config) => list(str:'extra', str:'frozen', str:'strict')
+# class M(BaseModel): |     a: int = 1 |     b: list[Point] = [Point(x=1)] => None
+__import__("copy").copy(M()) == M() => True
+__import__("copy").copy(m := M()).b is m.b => True
+__import__("copy").deepcopy(m).b is m.b => False
+m.model_copy().b is m.b => True
+m.model_copy(deep=True).b is m.b => False
+m.model_copy(update={"a": "x"}).model_fields_set => set(str:'a')
+M().b[0] is M().b[0] => False
+__import__("pickle").loads(__import__("pickle").dumps(Point(x=1))) => Point(x=1, y=0)
+__import__("pickle").loads(__import__("pickle").dumps(Point(x=1))).model_fields_set => set(str:'x')
+Point(x=1).__getstate__() => dict(str:'__dict__': dict(str:'x': int:1, str:'y': int:0), str:'__pydantic_extra__': None, str:'__pydantic_fields_set__': set(str:'x'), str:'__pydantic_private__': None)
+Point.model_construct(x=1).__dict__ => dict(str:'x': int:1, str:'y': int:0)
+# class M(BaseModel): |     p: Point |     l: list[Point] = [] => None
+# class B(Point): |     z: int = 9 => None
+M(p=B(x=1)) => M(p=B(x=1, y=0, z=9), l=[])
+M(p=B(x=1)).model_dump() => dict(str:'p': dict(str:'x': int:1, str:'y': int:0), str:'l': list())
+M(p=B(x=1)).model_dump(serialize_as_any=True) => dict(str:'p': dict(str:'x': int:1, str:'y': int:0, str:'z': int:9), str:'l': list())
+M(p=B(x=1), l=[B(x=2)]).model_dump_json() => str:'{"p":{"x":1,"y":0},"l":[{"x":2,"y":0}]}'
+M(p=B(x=1)) == M(p=Point(x=1)) => False
+M(p=Point(x=1)).p is M(p=Point(x=1)).p => False
+M(p=(q := B(x=1))).p is q => True
+# class M(BaseModel): |     a: SerializeAsAny[Point] => None
+M(a=B(x=1)).model_dump() => dict(str:'a': dict(str:'x': int:1, str:'y': int:0, str:'z': int:9))
+M(a=B(x=1)).model_dump_json() => str:'{"a":{"x":1,"y":0,"z":9}}'
+# class M(BaseModel): |     a: int |     def __init__(self, a, **kw): super().__init__(a=a * 2, **kw) => None
+M(1) => M(a=2)
+M(a=2) => M(a=4)
+M.model_validate({"a": 3}) => M(a=6)
+TypeAdapter(M).validate_python({"a": 3}) => M(a=6)
+M(a="1") => M(a=11)
+M(None) => TypeError
+# class M(BaseModel): |     a: int = 1 |     @property |     def twice(self): return self.a * 2 |     @classmethod |     def make(cls): return cls(a=5) |     @staticmethod |     def st(): return 7 |     => None
+M().twice => int:2
+M.make() => M(a=5)
+M.st() => int:7
+len(M()) => int:3
+M(a=1) == M(a=2) => True
+hash(M()) => TypeError
+M.model_construct(a=4).twice => int:8
+setattr(M(), "twice", 1) => AttributeError
+# class M(BaseModel): |     a: dict[int, int] = {} |     b: dict[Color, int] = {} |     c: dict[tuple[int, int], str] = {} |     d: set[int] = set() |     e: dict[str, list[Point]] = {} => None
+M(a={"1": "2"}, b={"red": 1}, c={(1, 2): "x"}) => M(a={1: 2}, b={<Color.RED: 'red'>: 1}, c={(1, 2): 'x'}, d=set(), e={})
+M(a={"1": "2"}, b={"red": 1}, c={(1, 2): "x"}).model_dump_json() => str:'{"a":{"1":2},"b":{"red":1},"c":{"1,2":"x"},"d":[],"e":{}}'
+M(a={"x": 1, 2: "y"}) => INVALID M: a.x.[key]: int_parsing: Input should be a valid integer, unable to parse string as an integer; a.2: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(c={(1, "z"): "x"}) => INVALID M: c.(1, 'z').[key].1: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(d=[1, "1", 2]) => M(a={}, b={}, c={}, d={1, 2}, e={})
+M(d=["x"]) => INVALID M: d.0: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(e={"k": [{"x": 1}, {"y": 1}]}) => INVALID M: e.k.1.x: missing: Field required
+M(b={"red": 1}).model_dump(mode="json") => dict(str:'a': dict(), str:'b': dict(str:'red': int:1), str:'c': dict(), str:'d': list(), str:'e': dict())
+M(e={"k": [{"x": 1}]}).model_dump(exclude={"e": {"k": {0: {"y"}}}}) => dict(str:'a': dict(), str:'b': dict(), str:'c': dict(), str:'d': set(), str:'e': dict(str:'k': list(dict(str:'x': int:1))))
+M(e={"k": [{"x": 1}, {"x": 2}]}).model_dump(include={"e": {"k": {"__all__": {"x"}}}}) => dict(str:'e': dict(str:'k': list(dict(str:'x': int:1), dict(str:'x': int:2))))
+M(e={"k": [{"x": 1}, {"x": 2}]}).model_dump(exclude={"e": {"k": {-1}}}) => dict(str:'a': dict(), str:'b': dict(), str:'c': dict(), str:'d': set(), str:'e': dict(str:'k': list(dict(str:'x': int:1, str:'y': int:0))))
+M().model_dump(exclude={"a": True, "b": ..., "c": False}) => dict(str:'c': dict(), str:'d': set(), str:'e': dict())
+M(a={1: 2, 3: 4}).model_dump(include={"a": {1}}) => dict(str:'a': dict(int:1: int:2))
+# class M(BaseModel): |     a: int = Field(alias="A") |     b: list[int] = Field([], validation_alias=AliasChoices("B", "bb")) |     c: int = Field(0, validation_alias=AliasPath("p", "q", 1)) => None
+M(A=1, bb=[1]) => M(a=1, b=[1], c=0)
+M(A="x", bb=["y"]) => INVALID M: A: int_parsing: Input should be a valid integer, unable to parse string as an integer; bb.0: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(A=1, B=[1], bb=[2]) => M(a=1, b=[1], c=0)
+M(A=1, p={"q": [1, 2]}) => M(a=1, b=[], c=2)
+M(A=1, p={"q": [1]}) => M(a=1, b=[], c=0)
+M(A=1, p=5) => M(a=1, b=[], c=0)
+M.model_validate({"A": 1, "p": {"q": [0, "z"]}}) => INVALID M: p.q.1: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M.model_construct(A=1, bb=3) => M(a=1, b=3, c=0)
+M.model_construct(a=1) => M(a=1, b=[], c=0)
+# class M(BaseModel): |     model_config = ConfigDict(alias_generator=AliasGenerator(validation_alias=lambda n: n.upper(), serialization_alias=lambda n: n + "_"), populate_by_name=True) |     a: int = 1 => None
+M(A=5) => M(a=5, b=2, c=3, d=4)
+M(a=5) => M(a=5, b=2, c=3, d=4)
+M().model_dump(by_alias=True) => dict(str:'a_': int:1, str:'own': int:2, str:'c_': int:3, str:'d_': int:4)
+M(own=3) => M(a=1, b=3, c=3, d=4)
+M(B=3) => M(a=1, b=2, c=3, d=4)
+M(C=9) => M(a=1, b=2, c=9, d=4)
+M(low=9) => M(a=1, b=2, c=3, d=4)
+M.model_json_schema() => dict(str:'properties': dict(str:'A': dict(str:'default': int:1, str:'title': str:'A', str:'type': str:'integer'), str:'own': dict(str:'default': int:2, str:'title': str:'Own', str:'type': str:'integer'), str:'C': dict(str:'default': int:3, str:'title': str:'C', str:'type': str:'integer')), str:'title': str:'M', str:'type': str:'object')
+M.model_json_schema(mode="serialization") => dict(str:'properties': dict(str:'a_': dict(str:'default': int:1, str:'title': str:'A', str:'type': str:'integer'), str:'own': dict(str:'default': int:2, str:'title': str:'Own', str:'type': str:'integer'), str:'c_': dict(str:'default': int:3, str:'title': str:'C', str:'type': str:'integer'), str:'d_': dict(str:'readOnly': True, str:'title': str:'D', str:'type': str:'integer')), str:'required': list(str:'d_'), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     a: int = 1 |     @computed_field(alias="Z", repr=False) |     @property |     def z(self) -> str: return "z" |     @computed_field |     @functools.cached_property |     def  => None
+M() => M(a=1, y=[1])
+M().model_dump() => dict(str:'a': int:1, str:'z': str:'z', str:'y': list(int:1))
+M().model_dump(by_alias=True) => dict(str:'a': int:1, str:'Z': str:'z', str:'y': list(int:1))
+M().model_dump_json(by_alias=True) => str:'{"a":1,"Z":"z","y":[1]}'
+(m := M()).y is m.y => True
+m.model_dump(include={"y"}) => dict(str:'y': list(int:1))
+M().model_dump(exclude_none=True) => dict(str:'a': int:1, str:'z': str:'z', str:'y': list(int:1))
+M().model_dump(round_trip=True) => dict(str:'a': int:1)
+# class M(BaseModel): |     a: int = 1 |     b: int = 2 |     c: Point = Point(x=1) |     @field_serializer("a", "b") |     def s(self, v, info): return f"{info.field_name}{v}{info.mode}" |     @field_s => None
+M().model_dump() => dict(str:'a': str:'a1python', str:'b': str:'b2python', str:'c': dict(str:'x': int:1, str:'y': int:0))
+M().model_dump_json() => str:'{"a":"a1json","b":"b2json","c":{"x":1,"y":0}}'
+M().model_dump(exclude={"a"}) => dict(str:'b': str:'b2python', str:'c': dict(str:'x': int:1, str:'y': int:0))
+# class M(BaseModel): |     a: int = 1 |     b: Any = None |     @field_serializer("a", return_type=str) |     def s(self, v): return str(v) |     @field_serializer("b", when_used="json-unless-none") |  => None
+M().model_dump() => dict(str:'a': str:'1', str:'b': None)
+M().model_dump(mode="json") => dict(str:'a': str:'1', str:'b': None)
+M(b=1).model_dump(mode="json") => dict(str:'a': str:'1', str:'b': str:'J')
+M(b=1).model_dump() => dict(str:'a': str:'1', str:'b': int:1)
+# class M(BaseModel): |     a: int = 1 |     @field_serializer("*") |     def s(self, v): return -v => None
+M().model_dump() => dict(str:'a': int:-1)
+M(a=3).model_dump_json() => str:'{"a":-3}'
+# class M(BaseModel): |     a: int = 1 |     @field_serializer("a") |     def s(self, v): raise ValueError("no") => None
+M().model_dump() => PydanticSerializationError
+M().model_dump_json() => PydanticSerializationError
+# class M(BaseModel): |     a: list["Point"] = [] |     b: Optional["Later"] = None => None
+# class Later(BaseModel): |     q: int = 1 => None
+M(b={"q": "2"}) => M(a=[], b=Later(q=2))
+M.model_rebuild() => None
+M(b={"q": "2"}) => M(a=[], b=Later(q=2))
+M(b={"q": "x"}) => INVALID M: b.q: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# T = TypeVar("T") => None
+# K = TypeVar("K", bound=int) => None
+# V = TypeVar("V", int, str) => None
+# class G(BaseModel, Generic[K, V]): |     k: K |     v: V => None
+G(k="1", v="1") => G(k=1, v='1')
+G(k="x", v=1) => INVALID G: k: int_parsing: Input should be a valid integer, unable to parse string as an integer
+G[int, str](k=1, v=1) => INVALID G[int, str]: v: string_type: Input should be a valid string
+G[MyInt, int].__name__ => PydanticSchemaGenerationError schema-for-unknown-type
+G[int, int](k=1, v="x") => INVALID G[int, int]: v: int_parsing: Input should be a valid integer, unable to parse string as an integer
+G[int, str](k=1, v="a") == G(k=1, v="a") => True
+G[int] => TypeError
+# class H(G[int, T], Generic[T]): |     t: T => None
+H[str](k=1, v="a", t="b") => H[str](k=1, v='a', t='b')
+H[int](k=1, v="a", t="b") => INVALID H[int]: v: int_parsing: Input should be a valid integer, unable to parse string as an integer; t: int_parsing: Input should be a valid integer, unable to parse string as an integer
+H[int].__mro__[1].__name__ => str:'H'
+H(k=1, v=1, t=[1]) => H(k=1, v=1, t=[1])
+# class N(BaseModel, Generic[T]): |     x: T => None
+# class M(BaseModel): |     n: N[int] |     o: N[list[T]] | None = None => None
+M(n={"x": "1"}) => M(n=N[int](x=1), o=None)
+M(n=N(x="1")) => M(n=N[int](x=1), o=None)
+M(n=N[int](x=1)) => M(n=N[int](x=1), o=None)
+M(n=N[str](x="1")) => M(n=N[int](x=1), o=None)
+M(n=N[str](x="z")) => INVALID M: n.x: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(n={"x": "z"}) => INVALID M: n.x: int_parsing: Input should be a valid integer, unable to parse string as an integer
+repr(M(n={"x": 1})) => str:'M(n=N[int](x=1), o=None)'
+# Al = typing.TypeAliasType("Al", list[int]) => None
+TypeAdapter(Al).validate_python(["1"]) => list(int:1)
+TypeAdapter(Al).validate_python(["x"]) => INVALID list[int]: 0: int_parsing: Input should be a valid integer, unable to parse string as an integer
+TypeAdapter(typing.NewType("NI", int)).validate_python("1") => int:1
+TypeAdapter(Annotated[Union[int, str], Field(union_mode="left_to_right")]).validate_python("1") => int:1
+TypeAdapter(Optional[Annotated[int, Field(gt=3)]]).validate_python(2) => INVALID nullable[constrained-int]: : greater_than: Input should be greater than 3 dict(str:'gt': int:3)
+TypeAdapter(Annotated[Optional[int], Field(gt=3)]).validate_python(2) => INVALID nullable[constrained-int]: : greater_than: Input should be greater than 3 dict(str:'gt': int:3)
+TypeAdapter(Annotated[Optional[int], Field(gt=3)]).validate_python(None) => None
+TypeAdapter(list[Annotated[str, Field(max_length=1)]]).validate_python(["ab", "c", ""]) => INVALID list[constrained-str]: 0: string_too_long: String should have at most 1 character dict(str:'max_length': int:1)
+TypeAdapter(Annotated[list[int], AfterValidator(sorted)]).validate_python([3, "1"]) => list(int:1, int:3)
+TypeAdapter(Annotated[str, BeforeValidator(str.strip), Field(min_length=1)]).validate_python("  ") => INVALID function-after[min_length_validator(), function-before[strip(), str]]: : too_short: Value should have at least 1 item after validation, not 0 dict(str:'field_type': str:'Value', str:'min_length': int:1, str:'actual_length': int:0)
+TypeAdapter(Annotated[str, AfterValidator(str.strip), Field(min_length=1)]).validate_python("  ") => INVALID function-after[min_length_validator(), function-after[strip(), str]]: : too_short: Value should have at least 1 item after validation, not 0 dict(str:'field_type': str:'Value', str:'min_length': int:1, str:'actual_length': int:0)
+TypeAdapter(Annotated[int, WrapValidator(lambda v, h: h(v) if v != "z" else 0)]).validate_python("z") => int:0
+TypeAdapter(dict[str, Any]).validate_python({"a": 1, 2: 3}) => INVALID dict[str,any]: 2.[key]: string_type: Input should be a valid string
+TypeAdapter(tuple[int, *tuple[str, ...]]).validate_python((1, "a", "b")) => INVALID tuple[int, tuple[str, ...]]: : too_long: Tuple should have at most 2 items after validation, not 3 dict(str:'field_type': str:'Tuple', str:'max_length': int:2, str:'actual_length': int:3)
+TypeAdapter(Point).validate_python({"x": 1}).model_fields_set => set(str:'x')
+TypeAdapter(Point).dump_json(Point(x=1)) => bytes:b'{"x":1,"y":0}'
+TypeAdapter(list[Point]).dump_python([Point(x=1)], mode="json") => list(dict(str:'x': int:1, str:'y': int:0))
+TypeAdapter(TD).validate_python({"a": "1", "z": 2}) => dict(str:'a': int:1)
+TypeAdapter(TD).validate_python({"b": 1}) => INVALID TD: a: missing: Field required; b: string_type: Input should be a valid string
+TypeAdapter(NT).validate_python(["1"]) => NT(a=1, b='z')
+TypeAdapter(NT).validate_python({"a": "1", "b": "c"}) => NT(a=1, b='c')
+TypeAdapter(NT).validate_python([]) => INVALID NT: 0: missing: Field required
+TypeAdapter(NT).validate_python([1, "b", 3]) => INVALID NT: : too_long: NamedTuple should have at most 2 items after validation, not 3 dict(str:'field_type': str:'NamedTuple', str:'max_length': int:2, str:'actual_length': int:3)
+TypeAdapter(TD).dump_python({"a": 1, "b": "x"}) => dict(str:'a': int:1, str:'b': str:'x')
+TypeAdapter(NT).dump_json(NT(1)) => bytes:b'[1,"z"]'
+TypeAdapter(TD).json_schema() => dict(str:'properties': dict(str:'a': dict(str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'title': str:'B', str:'type': str:'string')), str:'required': list(str:'a'), str:'title': str:'TD', str:'type': str:'object')
+TypeAdapter(NT).json_schema() => dict(str:'maxItems': int:2, str:'minItems': int:1, str:'prefixItems': list(dict(str:'title': str:'A', str:'type': str:'integer'), dict(str:'default': str:'z', str:'title': str:'B', str:'type': str:'string')), str:'type': str:'array')
+# class TD2(TD, total=False): |     c: Point |     d: typing.Required[int] => None
+TypeAdapter(TD2).validate_python({"a": 1, "d": 2, "c": {"x": "4"}}) => dict(str:'a': int:1, str:'c': Point(x=4, y=0), str:'d': int:2)
+TypeAdapter(TD2).validate_python({"a": 1, "c": {}}) => INVALID TD2: c.x: missing: Field required; d: missing: Field required
+TypeAdapter(TD2).dump_json({"a": 1, "d": 2, "c": Point(x=1)}) => bytes:b'{"a":1,"d":2,"c":{"x":1,"y":0}}'
+sorted(TD2.__required_keys__) => list(str:'a', str:'d')
+# class M(BaseModel): |     a: int |     b: Point | None = None => None
+# def err(f, k=None): |     try: f() |     except ValidationError as e: return k(e) if k else e => None
+err(lambda: M(a="x")).errors() => list(dict(str:'type': str:'int_parsing', str:'loc': tuple(str:'a'), str:'msg': str:'Input should be a valid integer, unable to parse string as an integer', str:'input': str:'x', str:'url': str:'https://errors.pydantic.dev/2.14/v/int_parsing'))
+err(lambda: M(a="x", b={"x": "q"})).errors(include_url=False, include_input=False, include_context=False) => list(dict(str:'type': str:'int_parsing', str:'loc': tuple(str:'a'), str:'msg': str:'Input should be a valid integer, unable to parse string as an integer'), dict(str:'type': str:'int_parsing', str:'loc': tuple(str:'b', str:'x'), str:'msg': str:'Input should be a valid integer, unable to parse string as an integer'))
+err(lambda: M(a="x")).error_count() => int:1
+str(err(lambda: M(a="x"))) => str:"1 validation error for M\na\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='x', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_parsing"
+str(err(lambda: M(a="x", b=[1] * 40))) => str:"2 validation errors for M\na\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='x', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_parsing\nb\n  Input should be a valid dictionary or instance of Point [type=model_type, input_value=[1, 1, 1, 1, 1, 1, 1, 1, ... 1, 1, 1, 1, 1, 1, 1, 1], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type"
+err(lambda: M()).json() => str:'[{"type":"missing","loc":["a"],"msg":"Field required","input":{},"url":"https://errors.pydantic.dev/2.14/v/missing"}]'
+err(lambda: M(a=[1, {"k": "v" * 60}])).title => str:'M'
+str(err(lambda: M(b={}))) => str:"2 validation errors for M\na\n  Field required [type=missing, input_value={'b': {}}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/missing\nb.x\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/missing"
+repr(err(lambda: M(a=None))) => str:'1 validation error for M\na\n  Input should be a valid integer [type=int_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_type'
+str(err(lambda: M.model_validate_json('{"a": "x"}'))) => str:"1 validation error for M\na\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='x', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_parsing"
+str(err(lambda: M(a="é" * 70))) => str:"1 validation error for M\na\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='éééééééééééé...ééééééééééé', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_parsing"
+str(err(lambda: M(a=Plain()))) => str:'1 validation error for M\na\n  Input should be a valid integer [type=int_type, input_value=Plain(), input_type=Plain]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_type'
+str(err(lambda: M(a=b"\xff"))) => str:"1 validation error for M\na\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value=b'\\xff', input_type=bytes]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_parsing"
+isinstance(err(lambda: M()), ValueError) => True
+err(lambda: M()).args => tuple()
+str(err(lambda: M(a={i: i for i in range(50)}))) => str:'1 validation error for M\na\n  Input should be a valid integer [type=int_type, input_value={0: 0, 1: 1, 2: 2, 3: 3, ... 47: 47, 48: 48, 49: 49}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_type'
+# class M(BaseModel): |     a: int |     @field_validator("a") |     @classmethod |     def f(cls, v): raise ValueError("boom") => None
+str(err(lambda: M(a=1))) => str:'1 validation error for M\na\n  Value error, boom [type=value_error, input_value=1, input_type=int]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error'
+err(lambda: M(a=1)).errors()[0]["ctx"] => dict(str:'error': ValueError('boom'))
+err(lambda: M(a=1)).json(include_url=False) => str:'[{"type":"value_error","loc":["a"],"msg":"Value error, boom","input":1,"ctx":{"error":"boom"}}]'
+type(err(lambda: M(a=1)).errors()[0]["ctx"]["error"]) => <class 'ValueError'>
+# @validate_call | def fn(a: int, /, b: Annotated[int, Field(gt=1)] = 5, *args: int, c: str = "c", **kw: float): return a, b, args, c, kw => None
+fn("1", "2", "3", 4, c="q", z="1.5") => tuple(int:1, int:2, tuple(int:3, int:4), str:'q', dict(str:'z': float:1.5))
+fn(1, 1) => INVALID fn: 1: greater_than: Input should be greater than 1 dict(str:'gt': int:1)
+fn(1, 2, "x") => INVALID fn: 2: int_parsing: Input should be a valid integer, unable to parse string as an integer
+fn(1, z="x") => INVALID fn: z: float_parsing: Input should be a valid number, unable to parse string as a number
+fn(a=1) => INVALID fn: 0: missing_positional_only_argument: Missing required positional only argument
+fn() => INVALID fn: 0: missing_positional_only_argument: Missing required positional only argument
+fn(1, b=3) => tuple(int:1, int:3, tuple(), str:'c', dict())
+fn(1, 2, b=3) => INVALID fn: b: multiple_argument_values: Got multiple values for argument
+fn.__name__ => str:'fn'
+fn.__wrapped__("a") => tuple(str:'a', int:5, tuple(), str:'c', dict())
+# @validate_call(validate_return=True) | def fn(a) -> int: return a => None
+fn("1") => int:1
+fn("x") => INVALID fn: : int_parsing: Input should be a valid integer, unable to parse string as an integer
+fn(a=5) => int:5
+# @validate_call(config=ConfigDict(strict=True)) | def fn(a: int): return a => None
+fn("1") => INVALID fn: 0: int_type: Input should be a valid integer
+fn(1) => int:1
+# class M(BaseModel): |     @validate_call |     def m(self, a: int): return a |     x: int = 1 => None
+M().m("4") => int:4
+# class M(BaseModel): |     a: Literal["x", "y"] = "x" |     b: Literal[1, "1", None, True] = 1 |     c: Optional[Color] = None |     d: Union[Color, int] = 1 => None
+M(a="z") => INVALID M: a: literal_error: Input should be 'x' or 'y' dict(str:'expected': str:"'x' or 'y'")
+M(b="1") => M(a='x', b='1', c=None, d=1)
+M(b=None) => M(a='x', b=None, c=None, d=1)
+M(b=True) => M(a='x', b=True, c=None, d=1)
+M(b=1.0) => M(a='x', b=True, c=None, d=1)
+M(b="2") => INVALID M: b: literal_error: Input should be 1, '1', None or True dict(str:'expected': str:"1, '1', None or True")
+M(c="red") => M(a='x', b=1, c=<Color.RED: 'red'>, d=1)
+M(c="q") => INVALID M: c: enum: Input should be 'red' or 'blue' dict(str:'expected': str:"'red' or 'blue'")
+M(d="red") => M(a='x', b=1, c=None, d=<Color.RED: 'red'>)
+M(d="5") => M(a='x', b=1, c=None, d=5)
+M(d="q") => INVALID M: d.enum[Color]: enum: Input should be 'red' or 'blue' dict(str:'expected': str:"'red' or 'blue'"); d.int: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(c="red").model_dump_json() => str:'{"a":"x","b":1,"c":"red","d":1}'
+M.model_json_schema() => dict(str:'$defs': dict(str:'Color': dict(str:'enum': list(str:'red', str:'blue'), str:'title': str:'Color', str:'type': str:'string')), str:'properties': dict(str:'a': dict(str:'default': str:'x', str:'enum': list(str:'x', str:'y'), str:'title': str:'A', str:'type': str:'string'), str:'b': dict(str:'default': int:1, str:'enum': list(int:1, str:'1', None, True), str:'title': str:'B'), str:'c': dict(str:'anyOf': list(dict(str:'$ref': str:'#/$defs/Color'), dict(str:'type': str:'null')), str:'default': None), str:'d': dict(str:'anyOf': list(dict(str:'$ref': str:'#/$defs/Color'), dict(str:'type': str:'integer')), str:'default': int:1, str:'title': str:'D')), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     a: int = 1 |     b: Annotated[int, Field(deprecated="old")] = 2 |     c: Annotated[int, Field(description="see", json_schema_extra={"k": [1]}), Field(gt=0)] = 3 |     d: list => None
+M() => M(a=1, b=2, c=3, d=[])
+M.model_json_schema() => dict(str:'properties': dict(str:'a': dict(str:'default': int:1, str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'default': int:2, str:'deprecated': True, str:'title': str:'B', str:'type': str:'integer'), str:'c': dict(str:'default': int:3, str:'description': str:'see', str:'exclusiveMinimum': int:0, str:'k': list(int:1), str:'title': str:'C', str:'type': str:'integer'), str:'d': dict(str:'default': list(), str:'items': dict(str:'description': str:'item', str:'exclusiveMinimum': int:0, str:'type': str:'integer'), str:'title': str:'D', str:'type': str:'array')), str:'title': str:'M', str:'type': str:'object')
+M(d=[0]) => INVALID M: d.0: greater_than: Input should be greater than 0 dict(str:'gt': int:0)
+M.model_fields["c"].description => str:'see'
+M.model_fields["c"].metadata => list(Gt(gt=0))
+M.model_fields["d"].metadata => list()
+M().b => int:2
+# class M(BaseModel): |     """Doc of M.""" |     a: int = Field(..., description="the a") |     b: int = Field(description="the b", default=3) => None
+M() => INVALID M: a: missing: Field required
+M.model_json_schema() => dict(str:'description': str:'Doc of M.', str:'properties': dict(str:'a': dict(str:'description': str:'the a', str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'default': int:3, str:'description': str:'the b', str:'title': str:'B', str:'type': str:'integer')), str:'required': list(str:'a'), str:'title': str:'M', str:'type': str:'object')
+M.model_fields["a"].is_required() => True
+M.model_fields["b"].get_default() => int:3
+M.__doc__ => str:'Doc of M.'
+repr(M.model_fields["b"]) => str:"FieldInfo(annotation=int, required=False, default=3, description='the b')"
+# class M(BaseModel): |     model_config = ConfigDict(use_attribute_docstrings=True) |     a: int = 1 |     """doc of a""" => None
+M.model_fields["a"].description => None
+# class M(BaseModel): |     a: collections.deque[int] = collections.deque(maxlen=2) |     b: collections.OrderedDict[str, int] = {} |     d: frozenset[Color] = frozenset() |     e: Sequence[Point] = () => None
+M(a=[1, 2, 3]).a => deque(int:1, int:2, int:3)
+M(b={"a": "1"}).b => OrderedDict(str:'a': int:1)
+M(d=["red"]) => M(a=deque([], maxlen=2), b={}, d=frozenset({<Color.RED: 'red'>}), e=())
+M(d=["red"]).model_dump_json() => str:'{"a":[],"b":{},"d":["red"],"e":[]}'
+M(e=({"x": 1},)).e => tuple(Point(x=1, y=0))
+M(e=[{"x": 1}]).model_dump() => dict(str:'a': deque(), str:'b': dict(), str:'d': frozenset(), str:'e': list(dict(str:'x': int:1, str:'y': int:0)))
+# class M(BaseModel): |     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True) |     a: tuple[int, ...] = () |     b: Any = None |     _c: int = 0 => None
+M(a=[1]) == M(a=(1,)) => True
+hash(M(a=[1])) == hash(M(a=(1,))) => True
+setattr(M(), "_c", 5) => None
+hash(M(b=[])) => TypeError
+M(a=[1]) in {M(a=[1])} => True
+M().model_copy(update={"a": [1]}).a => list(int:1)
+# class M(BaseModel): |     _a: int |     _b: dict = {} |     __c: int = 1 |     def seta(self): self._a = 1; return self => None
+M()._a => AttributeError
+M().seta()._a => int:1
+M()._b is M()._b => False
+M() == M().seta() => False
+M().seta().model_copy()._a => int:1
+M().seta().__pydantic_private__ => dict(str:'_b': dict(), str:'_M__c': int:1, str:'_a': int:1)
+M()._M__c => int:1
+# class M(BaseModel): |     model_config = ConfigDict(extra="allow", validate_assignment=True) |     __pydantic_extra__: dict[str, int] |     a: int = 1 => None
+M(z="1") => M(a=1, z=1)
+M(z="x") => INVALID M: z: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(z=1).__pydantic_extra__ => dict(str:'z': int:1)
+# class M(BaseModel): |     model_config = ConfigDict(extra="allow", validate_assignment=True) |     a: int = 1 => None
+(lambda m: (setattr(m, "zz", 5), m, m.model_extra, m.model_dump(), m.model_fields_set)[1:])(M(q=1)) => tuple(M(a=1, q=1, zz=5), dict(str:'q': int:1, str:'zz': int:5), dict(str:'a': int:1, str:'q': int:1, str:'zz': int:5), set(str:'q', str:'zz'))
+(lambda m: (delattr(m, "q"), m)[1])(M(q=1)) => M(a=1)
+M(q=1).nope => AttributeError
+M(q=1).model_copy(update={"q": 2, "r": 3}) => M(a=1, q=2, r=3)
+M(q=Point(x=1)).model_dump() => dict(str:'a': int:1, str:'q': dict(str:'x': int:1, str:'y': int:0))
+M(q=1).model_dump(exclude={"q"}) => dict(str:'a': int:1)
+repr(M(q=1)) => str:'M(a=1, q=1)'
+# class M(BaseModel): |     model_config = ConfigDict(validate_assignment=True) |     a: int = 1 |     b: int = 2 |     @model_validator(mode="after") |     def f(self): |         if self.a > self.b: ra => None
+(lambda m: (setattr(m, "a", "2"), m)[1])(M()) => M(a=2, b=2)
+setattr(M(), "a", 5) => INVALID M: : value_error: Value error, order
+setattr(M(), "zz", 5) => INVALID M: zz: no_such_attribute: Object has no attribute 'zz' dict(str:'attribute': str:'zz')
+M(a=3) => INVALID M: : value_error: Value error, order
+# class R(RootModel[dict[str, int]]): |     def __getitem__(self, k): return self.root[k] => None
+R({"a": "1"})["a"] => int:1
+R({"a": "x"}) => INVALID R: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+R(root={"a": 1}) => R(root={'a': 1})
+R({}) => R(root={})
+R.model_validate({"root": 1}) => R(root={'root': 1})
+TypeAdapter(list[R]).validate_python([{"a": 1}]) => list(R(root={'a': 1}))
+R({"a": 1}).model_dump_json() => str:'{"a":1}'
+R({"a": 1}) == RootModel[dict[str, int]]({"a": 1}) => False
+R() => INVALID R: : dict_type: Input should be a valid dictionary
+R(1, 2) => TypeError
+# class R(RootModel): |     root: int = 5 => None
+R() => R(root=5)
+R().model_dump() => int:5
+R("7") => R(root=7)
+R.model_json_schema() => dict(str:'default': int:5, str:'title': str:'R', str:'type': str:'integer')
+# class M(BaseModel): |     r: R = R(1) |     s: RootModel[list[Point]] = RootModel[list[Point]]([]) => None
+M(r=3) => M(r=R(root=3), s=RootModel[list[Point]](root=[]))
+M(r=3).model_dump() => dict(str:'r': int:3, str:'s': list())
+M(s=[{"x": 1}]).model_dump_json() => str:'{"r":1,"s":[{"x":1,"y":0}]}'
+M(s=[{}]) => INVALID M: s.0.x: missing: Field required
+M(r=R(2)).model_dump(exclude_unset=True) => dict(str:'r': int:2)
+# class M(BaseModel): |     a: int = Field(1, init=False) |     b: int = Field(2, kw_only=True) => None
+M(a=2) => M(a=2, b=2)
+# class M(BaseModel): |     a: float = 1 |     b: complex | None = None => None
+# class M(BaseModel): |     a: float = 1 |     b: Optional[float] = Field(None, ge=0, allow_inf_nan=False) => None
+M(a=1).a => float:1.0
+M(a=float("nan")).model_dump_json() => str:'{"a":null,"b":null}'
+M(a="inf").a => float:inf
+M(b=float("inf")) => INVALID M: b: finite_number: Input should be a finite number
+M(b=-1) => INVALID M: b: greater_than_equal: Input should be greater than or equal to 0 dict(str:'ge': float:0.0)
+M(a=1).model_dump_json() => str:'{"a":1.0,"b":null}'
+M().model_dump_json() => str:'{"a":1.0,"b":null}'
+M(a=1e22).model_dump_json() => str:'{"a":1e+22,"b":null}'
+M(a=0.1).model_dump() => dict(str:'a': float:0.1, str:'b': None)
+# M = create_model("M", __base__=Point, z=(int, Field(gt=1)), w=(str | None, None)) => None
+M(x=1, z=2) => M(x=1, y=0, z=2, w=None)
+M(x=1, z=1) => INVALID M: z: greater_than: Input should be greater than 1 dict(str:'gt': int:1)
+M.__mro__[1].__name__ => str:'Point'
+M.__module__ => str:'__main__'
+# M = create_model("M", __config__=ConfigDict(extra="forbid"), __doc__="dd", __validators__={"v": field_validator("a")(lambda cls, v: v + 1)}, a=(int, 1)) => None
+M(a=1) => M(a=2)
+M(b=1) => INVALID M: b: extra_forbidden: Extra inputs are not permitted
+M.__doc__ => str:'dd'
+# M = create_model("M", a=int, b=Annotated[int, 5]) => None
+M(a="1") => INVALID M: b: missing: Field required
+M(a=1, b=2) => M(a=1, b=2)
+# class M(BaseModel): |     @field_validator("a", mode="wrong") |     @classmethod |     def f(cls, v): return v => PydanticUserError decorator-missing-field
+# class M(BaseModel): |     json: int = 1 |     b: int = Field(1, gt="a") => SchemaError
+# class M(BaseModel): |     a: int = Field(gt=1, lt=0) => None
+# class M(BaseModel): |     b: str = Field("x", max_length=-1) => SchemaError
+# class M(BaseModel): |     b: list[int] = Field("x", max_length=-1) => SchemaError
+# class M(BaseModel): |     a: float = Field(gt=1, le=1) => None
+# class M(BaseModel): |     a: float = Field(ge=1.5, le=1.5, multiple_of=0.5) |     b: float = Field(3, gt=1e20) |     c: float = Field(3, lt=1e-7) => None
+M(a=1) => INVALID M: a: greater_than_equal: Input should be greater than or equal to 1.5 dict(str:'ge': float:1.5)
+M(a=1.5, b=1) => INVALID M: b: greater_than: Input should be greater than 100000000000000000000 dict(str:'gt': float:1e+20)
+M(a=1.5, c=1) => INVALID M: c: less_than: Input should be less than 0.0000001 dict(str:'lt': float:1e-07)
+# class M(BaseModel): |     a: D.date = Field(D.date(2024, 1, 1), gt=D.date(2024, 1, 1), lt=D.date(2025, 1, 1)) |     b: D.timedelta = Field(D.timedelta(1), ge=D.timedelta(1)) => None
+M(a="2024-01-01") => INVALID M: a: greater_than: Input should be greater than 2024-01-01 dict(str:'gt': str:'2024-01-01')
+M(b="PT1S") => INVALID M: b: greater_than_equal: Input should be greater than or equal to 1 day dict(str:'ge': str:'1 day')
+M(a="2024-01-02").a => datetime.date(2024, 1, 2)
+# class M(int, BaseModel): pass => TypeError
+# class M(BaseModel): |     _p = Field(1) => PydanticUserError
+# class M(BaseModel): |     a: int = PrivateAttr(1) => PydanticUserError
+# class M(BaseModel): |     model_config = {"nope": 1} |     a: int = 1 => None
+M(a="2") => M(a=2)
+# N0 = 1 => None
+BaseModel() => PydanticUserError base-model-instantiated
+BaseModel.model_validate({}) => PydanticUserError base-model-instantiated
+isinstance(BaseModel, type) => True
+type(BaseModel).__name__ => str:'ModelMetaclass'
+BaseModel().model_dump() => PydanticUserError base-model-instantiated
+# class M(BaseModel): |     a: int |     b: str = "z" => None
+M(a="1") => M(a=1, b='z')
+M(a=1) == M(a=1) => True
+M(a=1) == M(a=2) => False
+M(a=1).model_dump() => dict(str:'a': int:1, str:'b': str:'z')
+M(a=1).model_dump_json() => str:'{"a":1,"b":"z"}'
+M(a=1).model_dump_json(indent=2) => str:'{\n  "a": 1,\n  "b": "z"\n}'
+repr(M(a=1)) => str:"M(a=1, b='z')"
+str(M(a=1)) => str:"a=1 b='z'"
+M() => INVALID M: a: missing: Field required
+M(a="x", b=1) => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer; b: string_type: Input should be a valid string
+M(a=1).model_fields_set => set(str:'a')
+M(a=1).model_dump(exclude_unset=True) => dict(str:'a': int:1)
+M(a=1, b="z").model_dump(exclude_defaults=True) => dict(str:'a': int:1)
+M(a=1).model_dump(include={"a"}) => dict(str:'a': int:1)
+M(a=1).model_dump(exclude={"a"}) => dict(str:'b': str:'z')
+M(a=1, c=3) => M(a=1, b='z')
+M.model_validate({"a": 1, "c": 3}).model_extra => None
+M.model_validate(M(a=1)) => M(a=1, b='z')
+M.model_validate([1]) => INVALID M: : model_type: Input should be a valid dictionary or instance of M dict(str:'class_name': str:'M')
+M.model_validate(Plain()) => INVALID M: : model_type: Input should be a valid dictionary or instance of M dict(str:'class_name': str:'M')
+M.model_validate_json('{"a": 1, "b": "é"}') => M(a=1, b='é')
+M.model_validate_json('{"a": 1') => INVALID M: : json_invalid: 
+M.model_validate_json(b'{"a": 1}') => M(a=1, b='z')
+M.model_construct(a="no") => M(a='no', b='z')
+M.model_construct().model_fields_set => set()
+M(a=1).model_copy(update={"a": "u"}) => M(a='u', b='z')
+M(a=1).model_copy(update={"q": 2}).model_dump() => dict(str:'a': int:1, str:'b': str:'z')
+list(M(a=1)) => list(tuple(str:'a', int:1), tuple(str:'b', str:'z'))
+dict(M(a=1)) => dict(str:'a': int:1, str:'b': str:'z')
+hash(M(a=1)) => TypeError
+M(1) => TypeError
+list(M.model_fields) => list(str:'a', str:'b')
+M.model_fields["a"].is_required() => True
+M.model_fields["b"].default => str:'z'
+M.model_fields["a"].annotation => <class 'int'>
+M.model_json_schema() => dict(str:'properties': dict(str:'a': dict(str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'default': str:'z', str:'title': str:'B', str:'type': str:'string')), str:'required': list(str:'a'), str:'title': str:'M', str:'type': str:'object')
+M.__name__ => str:'M'
+M(a=1).__dict__ => dict(str:'a': int:1, str:'b': str:'z')
+setattr(M(a=1), "a", "zz") => None
+setattr(M(a=1), "nope", 1) => ValueError
+delattr(M(a=1), "a") => None
+M(a=1).nope => AttributeError
+M.model_validate({"a": 1}, strict=True) => M(a=1, b='z')
+M.model_validate({"a": "1"}, strict=True) => INVALID M: a: int_type: Input should be a valid integer
+M.model_validate({1: 2, "a": 1}) => M(a=1, b='z')
+str(M(a=1, b="é")) => str:"a=1 b='é'"
+M(a=1) != 1 => True
+M.model_validate(M.model_construct(a="no")) => M(a='no', b='z')
+M(**{"a": 1, "b": MyStr("s")}) => M(a=1, b='s')
+M(a=MyInt(3)) => M(a=3, b='z')
+M(a=1).model_dump(mode="json") => dict(str:'a': int:1, str:'b': str:'z')
+M(a=1).model_dump(mode="other") => dict(str:'a': int:1, str:'b': str:'z')
+M.__signature__ => <Signature (*, a: int, b: str = 'z') -> None>
+# class M(BaseModel): |     model_config = ConfigDict(extra="allow") |     a: int => None
+M(a=1, z=2) => M(a=1, z=2)
+M(a=1, z=2).model_extra => dict(str:'z': int:2)
+M(a=1, z=2).z => int:2
+M(a=1, z=2).model_dump() => dict(str:'a': int:1, str:'z': int:2)
+M(a=1, z=2) == M(a=1) => False
+M(a=1, z=2).model_fields_set => set(str:'a', str:'z')
+M(a=1, z=2).model_dump_json() => str:'{"a":1,"z":2}'
+# class M(BaseModel): |     model_config = ConfigDict(extra="forbid") |     a: int => None
+M(a=1, z=2) => INVALID M: z: extra_forbidden: Extra inputs are not permitted
+M(z=1) => INVALID M: a: missing: Field required; z: extra_forbidden: Extra inputs are not permitted
+M.model_json_schema() => dict(str:'additionalProperties': False, str:'properties': dict(str:'a': dict(str:'title': str:'A', str:'type': str:'integer')), str:'required': list(str:'a'), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     model_config = ConfigDict(frozen=True) |     a: int = 1 |     b: list = [] => None
+M().b.append(1) => None
+M().b => list()
+setattr(M(), "a", 2) => INVALID M: a: frozen_instance: Instance is frozen
+delattr(M(), "a") => INVALID M: a: frozen_instance: Instance is frozen
+hash(M()) => TypeError
+M().model_copy(update={"a": 5}) => M(a=5, b=[])
+# class M(BaseModel): |     model_config = ConfigDict(frozen=True) |     a: int = 1 |     b: str = "q" => None
+hash(M()) == hash(M()) => True
+len({M(), M(), M(a=2)}) => int:2
+{M(): 1}[M()] => int:1
+# class M(BaseModel): |     model_config = ConfigDict(strict=True) |     a: int |     b: tuple[int, ...] = () |     c: float = 0 |     d: bytes = b"" |     e: Color = Color.RED => None
+M(a="1") => INVALID M: a: int_type: Input should be a valid integer
+M(a=1, b=[1]) => INVALID M: b: tuple_type: Input should be a valid tuple
+M(a=1, c=1) => M(a=1, b=(), c=1.0, d=b'', e=<Color.RED: 'red'>)
+M.model_validate_json('{"a": 1, "b": [1], "d": "x", "e": "blue"}') => M(a=1, b=(1,), c=0, d=b'x', e=<Color.BLUE: 'blue'>)
+M(a=True) => INVALID M: a: int_type: Input should be a valid integer
+M(a=1, d="x") => INVALID M: d: bytes_type: Input should be a valid bytes
+M.model_validate({"a": "1"}, strict=False) => M(a=1, b=(), c=0, d=b'', e=<Color.RED: 'red'>)
+M(a=1, e="blue") => INVALID M: e: is_instance_of: Input should be an instance of Color dict(str:'class': str:'Color')
+M(a=1).c => int:0
+# class M(BaseModel): |     model_config = ConfigDict(validate_assignment=True) |     a: int = 1 |     b: str = "x" => None
+setattr(M(), "a", "x") => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+(lambda m: (setattr(m, "a", "5"), m)[1])(M()) => M(a=5, b='x')
+(lambda m: (setattr(m, "a", "5"), m.model_fields_set)[1])(M()) => set(str:'a')
+# class M(BaseModel): |     model_config = ConfigDict(validate_default=True) |     a: int = "x" => None
+M() => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# class M(BaseModel): |     model_config = ConfigDict(str_strip_whitespace=True, str_to_lower=True, str_max_length=4, str_min_length=1) |     a: str => None
+M(a="  AB ") => M(a='ab')
+M(a="abcdef") => INVALID M: a: string_too_long: String should have at most 4 characters dict(str:'max_length': int:4)
+M(a="   ") => INVALID M: a: string_too_short: String should have at least 1 character dict(str:'min_length': int:1)
+# class M(BaseModel): |     model_config = ConfigDict(use_enum_values=True) |     a: Color = Color.RED |     b: Color => None
+M(b="blue") => M(a=<Color.RED: 'red'>, b='blue')
+M(b=Color.BLUE).b => str:'blue'
+M(b="blue").a => <Color.RED: 'red'>
+M(b="green") => INVALID M: b: enum: Input should be 'red' or 'blue' dict(str:'expected': str:"'red' or 'blue'")
+M(b="blue").model_dump() => dict(str:'a': <Color.RED: 'red'>, str:'b': str:'blue')
+# class M(BaseModel): |     model_config = ConfigDict(from_attributes=True) |     x: int => None
+M.model_validate(Plain()) => M(x=1)
+M.model_validate(Point(x=4)) => M(x=4)
+M.model_validate(5) => INVALID M: : model_attributes_type: Input should be a valid dictionary or object to extract fields from
+# class M(BaseModel): |     model_config = ConfigDict(coerce_numbers_to_str=True) |     a: str => None
+M(a=1) => M(a='1')
+M(a=1.5) => M(a='1.5')
+M(a=True) => INVALID M: a: string_type: Input should be a valid string
+M(a=Dec("1.50")) => M(a='1.50')
+# class M(BaseModel): |     model_config = ConfigDict(arbitrary_types_allowed=True) |     a: Plain => None
+M(a=Plain()) => M(a=Plain())
+M(a=1) => INVALID M: a: is_instance_of: Input should be an instance of Plain dict(str:'class': str:'Plain')
+# class M(BaseModel): |     a: Plain => PydanticSchemaGenerationError schema-for-unknown-type
+# class M(BaseModel): |     model_config = ConfigDict(populate_by_name=True) |     a: int = Field(alias="A") => None
+M(a=1) => M(a=1)
+M(A=1) => M(a=1)
+M(A=1).model_dump() => dict(str:'a': int:1)
+M(A=1).model_dump(by_alias=True) => dict(str:'A': int:1)
+M(b=1) => INVALID M: A: missing: Field required
+M(a="q") => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+repr(M(A=1)) => str:'M(a=1)'
+M.model_json_schema() => dict(str:'properties': dict(str:'A': dict(str:'title': str:'A', str:'type': str:'integer')), str:'required': list(str:'A'), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     a: int = Field(alias="A") |     b: int = Field(2, validation_alias="B", serialization_alias="bb") => None
+M(a=1) => INVALID M: A: missing: Field required
+M(A=1, B=3) => M(a=1, b=3)
+M(A=1, B=3).model_dump(by_alias=True) => dict(str:'A': int:1, str:'bb': int:3)
+M(A=1, b=3) => M(a=1, b=2)
+M(A="x", B="y") => INVALID M: A: int_parsing: Input should be a valid integer, unable to parse string as an integer; B: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(A=1).model_dump_json(by_alias=True) => str:'{"A":1,"bb":2}'
+M.model_json_schema() => dict(str:'properties': dict(str:'A': dict(str:'title': str:'A', str:'type': str:'integer'), str:'B': dict(str:'default': int:2, str:'title': str:'B', str:'type': str:'integer')), str:'required': list(str:'A'), str:'title': str:'M', str:'type': str:'object')
+M.model_json_schema(mode="serialization") => dict(str:'properties': dict(str:'A': dict(str:'title': str:'A', str:'type': str:'integer'), str:'bb': dict(str:'default': int:2, str:'title': str:'Bb', str:'type': str:'integer')), str:'required': list(str:'A'), str:'title': str:'M', str:'type': str:'object')
+M.model_json_schema(by_alias=False) => dict(str:'properties': dict(str:'a': dict(str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'default': int:2, str:'title': str:'B', str:'type': str:'integer')), str:'required': list(str:'a'), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     a: int = Field(validation_alias=AliasChoices("x", AliasPath("y", 0))) => None
+M(x=1) => M(a=1)
+M(y=[7]) => M(a=7)
+M(z=1) => INVALID M: x: missing: Field required
+# class M(BaseModel): |     model_config = ConfigDict(alias_generator=alias_generators.to_camel) |     some_name: int |     other: str = "q" => None
+M(someName=1) => M(some_name=1, other='q')
+M(some_name=1) => INVALID M: someName: missing: Field required
+M(someName=1).model_dump(by_alias=True) => dict(str:'someName': int:1, str:'other': str:'q')
+M(someName=1).model_dump_json() => str:'{"some_name":1,"other":"q"}'
+# class M(BaseModel): |     a: int = Field(gt=0, le=10) |     b: str = Field("ab", min_length=2, max_length=3, pattern="^a") |     c: list[int] = Field([], max_length=2) |     d: float = Field(1, multip => None
+M(a=0) => INVALID M: a: greater_than: Input should be greater than 0 dict(str:'gt': int:0)
+M(a=11) => INVALID M: a: less_than_equal: Input should be less than or equal to 10 dict(str:'le': int:10)
+M(a=5, b="a") => INVALID M: b: string_too_short: String should have at least 2 characters dict(str:'min_length': int:2)
+M(a=5, b="abcd") => INVALID M: b: string_too_long: String should have at most 3 characters dict(str:'max_length': int:3)
+M(a=5, b="xx") => INVALID M: b: string_pattern_mismatch: String should match pattern '^a' dict(str:'pattern': str:'^a')
+M(a=5, c=[1, 2, 3]) => INVALID M: c: too_long: List should have at most 2 items after validation, not 3 dict(str:'field_type': str:'List', str:'max_length': int:2, str:'actual_length': int:3)
+M(a=5, d=.7) => INVALID M: d: multiple_of: Input should be a multiple of 0.5 dict(str:'multiple_of': float:0.5)
+M(a=5, e="1.23") => INVALID M: e: decimal_max_places: Decimal input should have no more than 1 decimal place dict(str:'decimal_places': int:1)
+M(a=5, e="1234") => INVALID M: e: decimal_max_digits: Decimal input should have no more than 3 digits in total dict(str:'max_digits': int:3)
+M(a=5, e="12.3") => M(a=5, b='ab', c=[], d=1, e=Decimal('12.3'))
+M(a=-1, b="", c=["x", 1, 2]) => INVALID M: a: greater_than: Input should be greater than 0 dict(str:'gt': int:0); b: string_too_short: String should have at least 2 characters dict(str:'min_length': int:2); c: too_long: List should have at most 2 items after validation, not 3 dict(str:'field_type': str:'List', str:'max_length': int:2, str:'actual_length': int:3)
+M.model_json_schema() => dict(str:'properties': dict(str:'a': dict(str:'exclusiveMinimum': int:0, str:'maximum': int:10, str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'default': str:'ab', str:'maxLength': int:3, str:'minLength': int:2, str:'pattern': str:'^a', str:'title': str:'B', str:'type': str:'string'), str:'c': dict(str:'default': list(), str:'items': dict(str:'type': str:'integer'), str:'maxItems': int:2, str:'title': str:'C', str:'type': str:'array'), str:'d': dict(str:'default': int:1, str:'multipleOf': float:0.5, str:'title': str:'D', str:'type': str:'number'), str:'e': dict(str:'anyOf': list(dict(str:'type': str:'number'), dict(str:'type': str:'string')), str:'default': str:'1', str:'title': str:'E')), str:'required': list(str:'a'), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     a: list[int] = Field(default_factory=list) |     b: dict[str, Point] = {} |     c: Point | None = None |     d: tuple[int, str] = (1, "a") => None
+M().a is M().a => False
+M(b={"k": {"x": "1"}}) => M(a=[], b={'k': Point(x=1, y=0)}, c=None, d=(1, 'a'))
+M(b={"k": {"x": "q"}}) => INVALID M: b.k.x: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(c={"y": 1}) => INVALID M: c.x: missing: Field required
+M(c={"x": 1}).model_dump() => dict(str:'a': list(), str:'b': dict(), str:'c': dict(str:'x': int:1, str:'y': int:0), str:'d': tuple(int:1, str:'a'))
+M(b={"k": Point(x=1)}).model_dump_json() => str:'{"a":[],"b":{"k":{"x":1,"y":0}},"c":null,"d":[1,"a"]}'
+M(d=(1,)) => INVALID M: d.1: missing: Field required
+M(d=(1, "a", 2)) => INVALID M: d: too_long: Tuple should have at most 2 items after validation, not 3 dict(str:'field_type': str:'Tuple', str:'max_length': int:2, str:'actual_length': int:3)
+M.model_json_schema() => dict(str:'$defs': dict(str:'Point': dict(str:'properties': dict(str:'x': dict(str:'title': str:'X', str:'type': str:'integer'), str:'y': dict(str:'default': int:0, str:'title': str:'Y', str:'type': str:'integer')), str:'required': list(str:'x'), str:'title': str:'Point', str:'type': str:'object')), str:'properties': dict(str:'a': dict(str:'items': dict(str:'type': str:'integer'), str:'title': str:'A', str:'type': str:'array'), str:'b': dict(str:'additionalProperties': dict(str:'$ref': str:'#/$defs/Point'), str:'default': dict(), str:'title': str:'B', str:'type': str:'object'), str:'c': dict(str:'anyOf': list(dict(str:'$ref': str:'#/$defs/Point'), dict(str:'type': str:'null')), str:'default': None), str:'d': dict(str:'default': list(int:1, str:'a'), str:'maxItems': int:2, str:'minItems': int:2, str:'prefixItems': list(dict(str:'type': str:'integer'), dict(str:'type': str:'string')), str:'title': str:'D', str:'type': str:'array')), str:'title': str:'M', str:'type': str:'object')
+M(b={"k": {"x": 1}}).model_dump(include={"b": {"k": {"x"}}}) => dict(str:'b': dict(str:'k': dict(str:'x': int:1)))
+M(b={"k": {"x": 1}}).model_dump(exclude={"b": {"k": {"x"}}, "a": True}) => dict(str:'b': dict(str:'k': dict(str:'y': int:0)), str:'c': None, str:'d': tuple(int:1, str:'a'))
+M(a=[1, 2, 3]).model_dump(include={"a": {0, 2}}) => dict(str:'a': list(int:1, int:3))
+M(c={"x": 1}).model_dump(exclude_unset=True) => dict(str:'c': dict(str:'x': int:1))
+# class M(BaseModel): |     a: int = Field(exclude=True) |     b: int = Field(2, repr=False) |     c: int = Field(3, frozen=True) |     d: int = Field(4, description="dd", title="TT", examples=[1], json => None
+M(a=1).model_dump() => dict(str:'b': int:2, str:'c': int:3, str:'d': int:4)
+repr(M(a=1)) => str:'M(a=1, c=3, d=4)'
+setattr(M(a=1), "c", 5) => INVALID M: c: frozen_field: Field is frozen
+M.model_json_schema() => dict(str:'properties': dict(str:'a': dict(str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'default': int:2, str:'title': str:'B', str:'type': str:'integer'), str:'c': dict(str:'default': int:3, str:'title': str:'C', str:'type': str:'integer'), str:'d': dict(str:'default': int:4, str:'deprecated': True, str:'description': str:'dd', str:'examples': list(int:1), str:'q': int:1, str:'title': str:'TT', str:'type': str:'integer')), str:'required': list(str:'a'), str:'title': str:'M', str:'type': str:'object')
+M.model_fields["d"].description => str:'dd'
+M.model_fields["d"].title => str:'TT'
+# class M(BaseModel): |     a: Annotated[int, Field(gt=1), Field(lt=5)] |     b: Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True)] = "x" |     c: Annotated[list[Annotated[int, Fiel => None
+M(a=1) => INVALID M: a: greater_than: Input should be greater than 1 dict(str:'gt': int:1)
+M(a=5) => INVALID M: a: less_than: Input should be less than 5 dict(str:'lt': int:5)
+M(a=3, b=" q ") => M(a=3, b='Q', c=[1])
+M(a=3, c=[]) => INVALID M: c: too_short: List should have at least 1 item after validation, not 0 dict(str:'field_type': str:'List', str:'min_length': int:1, str:'actual_length': int:0)
+M(a=3, c=[-1]) => INVALID M: c.0: greater_than_equal: Input should be greater than or equal to 0 dict(str:'ge': int:0)
+M(a=3, c=[1, 2, 3]) => INVALID M: c: too_long: List should have at most 2 items after validation, not 3 dict(str:'field_type': str:'List', str:'max_length': int:2, str:'actual_length': int:3)
+# class M(BaseModel): |     a: Annotated[int, at.Predicate(lambda v: v % 2 == 0)] = 2 |     b: Annotated[int, at.Interval(gt=1, le=3)] = 2 |     c: Annotated[int, at.MultipleOf(3)] = 3 |     d: Annotate => None
+M(a=3) => INVALID M: a: predicate_failed: Predicate 'M.<lambda>' failed
+M(b=1) => INVALID M: b: greater_than: Input should be greater than 1 dict(str:'gt': int:1)
+M(b=4) => INVALID M: b: less_than_equal: Input should be less than or equal to 3 dict(str:'le': int:3)
+M(c=4) => INVALID M: c: multiple_of: Input should be a multiple of 3 dict(str:'multiple_of': int:3)
+M(d="") => INVALID M: d: string_too_short: String should have at least 1 character dict(str:'min_length': int:1)
+# class M(BaseModel): |     a: Annotated[int, BeforeValidator(lambda v: v + 1 if isinstance(v, int) else v), AfterValidator(lambda v: v * 2)] |     b: Annotated[int, PlainValidator(lambda v: [v])] = 0 | => None
+M(a=1) => M(a=4, b=0, c=0)
+M(a="1") => M(a=2, b=0, c=0)
+M(a=1, b="q") => M(a=4, b=['q'], c=0)
+M(a=1, c="5") => M(a=4, b=0, c=105)
+M(a=1, c="x") => INVALID M: c: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(a=1).c => int:0
+# class M(BaseModel): |     a: Annotated[int, PlainSerializer(lambda v: f"<{v}>")] = 1 |     b: Annotated[int, WrapSerializer(lambda v, h: [h(v)])] = 2 |     c: Annotated[int, PlainSerializer(lambda v:  => None
+M().model_dump() => dict(str:'a': str:'<1>', str:'b': list(int:2), str:'c': int:3, str:'d': None)
+M().model_dump(mode="json") => dict(str:'a': str:'<1>', str:'b': list(int:2), str:'c': int:4, str:'d': None)
+M().model_dump_json() => str:'{"a":"<1>","b":[2],"c":4,"d":null}'
+M(d=1).model_dump() => dict(str:'a': str:'<1>', str:'b': list(int:2), str:'c': int:3, str:'d': str:'1')
+# class M(BaseModel): |     a: SkipValidation[int] = 1 |     b: InstanceOf[Plain] = None => None
+M(a="x").a => str:'x'
+M(b=1) => INVALID M: b: is_instance_of: Input should be an instance of Plain dict(str:'class': str:'Plain')
+M(b=Plain()) => M(a=1, b=Plain())
+# class M(BaseModel): |     c: Json = "1" |     d: Json[list[int]] = "[1]" => None
+M(c="{") => INVALID M: c: json_invalid: 
+M(c="[1]").c => list(int:1)
+M(d='["x"]') => INVALID M: d.0: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M().c => str:'1'
+# class M(BaseModel): |     e: SecretStr = SecretStr("s") => None
+M(e="q").e => SecretStr('**********')
+M(e="q").e.get_secret_value() => str:'q'
+M(e="q").model_dump_json() => str:'{"e":"**********"}'
+M(e="q").model_dump() => dict(str:'e': SecretStr('**********'))
+str(M(e="q").e) => str:'**********'
+# class M(BaseModel): |     a: int |     b: int = 0 |     @field_validator("a") |     @classmethod |     def f(cls, v): return v + 1 |     @field_validator("b", mode="before") |     @classmethod |     d => None
+M(a=1) => M(a=2, b=0)
+M(a=1, b=5) => M(a=2, b=6)
+M(a="x", b=5) => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(a=1, b="x") => TypeError
+M.f(3) => int:4
+# class M(BaseModel): |     a: int = 5 |     @field_validator("*") |     @classmethod |     def f(cls, v): return 1 // (v - 5) => None
+M() => M(a=5)
+M(a=5) => ZeroDivisionError
+M(a=6) => M(a=1)
+# class M(BaseModel): |     a: int = 0 |     b: int = 0 |     c: int = 0 |     @field_validator("a", "b") |     @classmethod |     def f(cls, v): |         if v == 1: raise ValueError("no", v) |         => None
+M(a=1) => INVALID M: a: value_error: Value error, ('no', 1)
+M(a=2) => INVALID M: a: assertion_error: Assertion failed, small
+M(a=3) => INVALID M: a: my_type: value 3 is bad dict(str:'v': int:3)
+M(a=4) => INVALID M: a: greater_than: Input should be greater than 7 dict(str:'gt': int:7)
+M(a=5) => TypeError
+M(a=6) => INVALID M: a: assertion_error: Assertion failed, 
+M(a=1, b=3, c="x") => INVALID M: a: value_error: Value error, ('no', 1); b: my_type: value 3 is bad dict(str:'v': int:3); c: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# class M(BaseModel): |     a: int |     @field_validator("nope") |     @classmethod |     def f(cls, v): return v => PydanticUserError decorator-missing-field
+# class M(BaseModel): |     a: int |     @model_validator(mode="before") |     @classmethod |     def f(cls, d): return {"a": d["b"]} if "b" in d else d => None
+M(b=3) => M(a=3)
+M(a=4) => M(a=4)
+M(b="x") => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# class M(BaseModel): |     a: int |     @model_validator(mode="after") |     def f(self): |         if self.a > 3: raise ValueError("big") |         return self => None
+M(a=1) => M(a=1)
+M(a=4) => INVALID M: : value_error: Value error, big
+M(a="x") => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# class M(BaseModel): |     a: int |     @model_validator(mode="wrap") |     @classmethod |     def f(cls, v, h): return h({"a": 9} if v == 9 else v) => None
+M.model_validate(9) => M(a=9)
+M.model_validate({"a": 1}) => M(a=1)
+M(a="x") => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# class M(BaseModel): |     a: int = 1 |     b: D.date = D.date(2024, 1, 2) |     @field_serializer("a") |     def s(self, v): return v * 10 |     @field_serializer("b", when_used="json") |     def t(se => None
+M().model_dump() => dict(str:'a': int:10, str:'b': datetime.date(2024, 1, 2))
+M().model_dump(mode="json") => dict(str:'a': int:10, str:'b': str:'json')
+M().model_dump_json() => str:'{"a":10,"b":"json"}'
+# class M(BaseModel): |     a: int = 1 |     @field_serializer("a", mode="wrap") |     def s(self, v, h, i): return [h(v), i.field_name] => None
+M().model_dump() => dict(str:'a': list(int:1, str:'a'))
+M().model_dump_json() => str:'{"a":[1,"a"]}'
+# class M(BaseModel): |     a: int = 1 |     @model_serializer |     def s(self): return {"q": self.a} => None
+M().model_dump() => dict(str:'q': int:1)
+M().model_dump_json() => str:'{"q":1}'
+TypeAdapter(list[M]).dump_python([M()]) => list(dict(str:'q': int:1))
+# class M(BaseModel): |     a: int = 1 |     @model_serializer(mode="wrap") |     def s(self, h): return {**h(self), "z": 1} => None
+M().model_dump() => dict(str:'a': int:1, str:'z': int:1)
+M().model_dump(exclude={"a"}) => dict(str:'z': int:1)
+M().model_dump_json() => str:'{"a":1,"z":1}'
+# class M(BaseModel): |     a: int = 2 |     @computed_field |     @property |     def b(self) -> int: return self.a * 2 => None
+M().model_dump() => dict(str:'a': int:2, str:'b': int:4)
+M().b => int:4
+repr(M()) => str:'M(a=2, b=4)'
+M().model_dump_json() => str:'{"a":2,"b":4}'
+M().model_dump(exclude={"b"}) => dict(str:'a': int:2)
+list(M.model_computed_fields) => list(str:'b')
+M.model_json_schema(mode="serialization") => dict(str:'properties': dict(str:'a': dict(str:'default': int:2, str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'readOnly': True, str:'title': str:'B', str:'type': str:'integer')), str:'required': list(str:'b'), str:'title': str:'M', str:'type': str:'object')
+M.model_json_schema() => dict(str:'properties': dict(str:'a': dict(str:'default': int:2, str:'title': str:'A', str:'type': str:'integer')), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     a: int = 2 |     _p: int = PrivateAttr(5) |     _q: list = PrivateAttr(default_factory=list) |     _r = 3 => None
+M()._p => int:5
+M()._q => list()
+M()._r => int:3
+repr(M()) => str:'M(a=2)'
+M().model_dump() => dict(str:'a': int:2)
+M(_p=1)._p => int:5
+(lambda m: (setattr(m, "_p", "x"), m._p)[1])(M()) => str:'x'
+M() == (lambda m: (setattr(m, "_p", 7), m)[1])(M()) => False
+M()._zz => AttributeError
+list(M.__private_attributes__) => list(str:'_p', str:'_q', str:'_r')
+# class M(BaseModel): |     a: int = 1 |     def model_post_init(self, ctx): self.a += 10 => None
+M().a => int:11
+M(a=2).model_dump() => dict(str:'a': int:12)
+M.model_validate({}, context=5).a => int:11
+# class M(BaseModel): |     a: ClassVar[int] = 5 |     b: Final[int] = 6 |     c: "int" = 7 => None
+M() => M(c=7)
+M.a => int:5
+list(M.model_fields) => list(str:'c')
+M(c="8").c => int:8
+# class M(BaseModel): |     a: int |     s: "M | None" = None |     l: "list[M]" = [] => None
+M(a=1, s={"a": 2}) => M(a=1, s=M(a=2, s=None, l=[]), l=[])
+M(a=1, l=[{"a": 2, "l": [{"a": "x"}]}]) => INVALID M: l.0.l.0.a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(a=1, l=[{"a": 2}]).model_dump() => dict(str:'a': int:1, str:'s': None, str:'l': list(dict(str:'a': int:2, str:'s': None, str:'l': list())))
+M.model_json_schema() => dict(str:'$defs': dict(str:'M': dict(str:'properties': dict(str:'a': dict(str:'title': str:'A', str:'type': str:'integer'), str:'s': dict(str:'anyOf': list(dict(str:'$ref': str:'#/$defs/M'), dict(str:'type': str:'null')), str:'default': None), str:'l': dict(str:'default': list(), str:'items': dict(str:'$ref': str:'#/$defs/M'), str:'title': str:'L', str:'type': str:'array')), str:'required': list(str:'a'), str:'title': str:'M', str:'type': str:'object')), str:'$ref': str:'#/$defs/M')
+# class A(BaseModel): |     a: int = 1 => None
+# class M(A): |     b: int = 2 |     a: str = "x" => None
+M() => M(a='x', b=2)
+M(a=1) => INVALID M: a: string_type: Input should be a valid string
+list(M.model_fields) => list(str:'a', str:'b')
+isinstance(M(), A) => True
+TypeAdapter(A).validate_python(M()) => M(a='x', b=2)
+TypeAdapter(A).dump_python(M()) => dict(str:'a': str:'x')
+TypeAdapter(A).dump_python(M(), serialize_as_any=True) => dict(str:'a': str:'x', str:'b': int:2)
+M() == A() => False
+# class M(BaseModel): |     a = 1 => PydanticUserError model-field-missing-annotation
+# class M(BaseModel): |     a: undefined_name => NameError
+M(a=1) => NameError
+M.model_rebuild() => NameError
+# class M(BaseModel): |     model_x: int = 1 |     copy_: int = 2 => None
+M() => M(model_x=1, copy_=2)
+# class M(BaseModel): |     a: int = Field(default=1, default_factory=int) => TypeError
+# class M(BaseModel, extra="forbid"): |     a: int = 1 => None
+M(b=1) => INVALID M: b: extra_forbidden: Extra inputs are not permitted
+# class M(BaseModel, extra="wrong"): |     a: int = 1 => SchemaError
+# class M(BaseModel): |     a: int = 1 |     b: int = Field(default_factory=lambda d: d["a"] + 1) => None
+M() => M(a=1, b=2)
+M(a=5).b => int:6
+M(a="x") => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer; b: default_factory_not_called: The default factory uses validated data, but at least one validation error occurred
+# T = TypeVar("T") => None
+# class G(BaseModel, Generic[T]): |     a: list[T] = [] |     b: T | None = None => None
+G[int](a=["1"]) => G[int](a=[1], b=None)
+G[int](a=["x"]) => INVALID G[int]: a.0: int_parsing: Input should be a valid integer, unable to parse string as an integer
+G(a=["x"]) => G(a=['x'], b=None)
+G[int].__name__ => str:'G[int]'
+G[int] is G[int] => True
+repr(G[str](b="q")) => str:"G[str](a=[], b='q')"
+isinstance(G[int](), G) => True
+G[int].model_json_schema() => dict(str:'properties': dict(str:'a': dict(str:'default': list(), str:'items': dict(str:'type': str:'integer'), str:'title': str:'A', str:'type': str:'array'), str:'b': dict(str:'anyOf': list(dict(str:'type': str:'integer'), dict(str:'type': str:'null')), str:'default': None, str:'title': str:'B')), str:'title': str:'G[int]', str:'type': str:'object')
+G[Point](b={"x": 1}).model_dump() => dict(str:'a': list(), str:'b': dict(str:'x': int:1, str:'y': int:0))
+# class R(RootModel[list[int]]): |     pass => None
+R([1, "2"]) => R(root=[1, 2])
+R(["x"]) => INVALID R: 0: int_parsing: Input should be a valid integer, unable to parse string as an integer
+R([1]).root => list(int:1)
+R([1]).model_dump() => list(int:1)
+R([1]).model_dump_json() => str:'[1]'
+R.model_validate_json("[1]") => R(root=[1])
+R([1]) == R([1]) => True
+R.model_json_schema() => dict(str:'items': dict(str:'type': str:'integer'), str:'title': str:'R', str:'type': str:'array')
+repr(R(root=[3])) => str:'R(root=[3])'
+# class Cat(BaseModel): |     kind: Literal["cat"] |     n: int = 1 => None
+# class Dog(BaseModel): |     kind: Literal["dog", "hound"] |     w: float = 1 => None
+# class M(BaseModel): |     p: Union[Cat, Dog] = Field(discriminator="kind") => None
+M(p={"kind": "cat"}) => M(p=Cat(kind='cat', n=1))
+M(p={"kind": "hound"}) => M(p=Dog(kind='hound', w=1))
+M(p={"kind": "x"}) => INVALID M: p: union_tag_invalid: Input tag 'x' found using 'kind' does not match any of the expected tags: 'cat', 'dog', 'hound' dict(str:'discriminator': str:"'kind'", str:'tag': str:'x', str:'expected_tags': str:"'cat', 'dog', 'hound'")
+M(p={}) => INVALID M: p: union_tag_not_found: Unable to extract tag using discriminator 'kind' dict(str:'discriminator': str:"'kind'")
+M(p={"kind": "dog", "w": "x"}) => INVALID M: p.dog.w: float_parsing: Input should be a valid number, unable to parse string as a number
+M(p=Cat(kind="cat")) => M(p=Cat(kind='cat', n=1))
+M(p=5) => INVALID M: p: model_attributes_type: Input should be a valid dictionary or object to extract fields from
+M.model_json_schema() => dict(str:'$defs': dict(str:'Cat': dict(str:'properties': dict(str:'kind': dict(str:'const': str:'cat', str:'title': str:'Kind', str:'type': str:'string'), str:'n': dict(str:'default': int:1, str:'title': str:'N', str:'type': str:'integer')), str:'required': list(str:'kind'), str:'title': str:'Cat', str:'type': str:'object'), str:'Dog': dict(str:'properties': dict(str:'kind': dict(str:'enum': list(str:'dog', str:'hound'), str:'title': str:'Kind', str:'type': str:'string'), str:'w': dict(str:'default': int:1, str:'title': str:'W', str:'type': str:'number')), str:'required': list(str:'kind'), str:'title': str:'Dog', str:'type': str:'object')), str:'properties': dict(str:'p': dict(str:'discriminator': dict(str:'mapping': dict(str:'cat': str:'#/$defs/Cat', str:'dog': str:'#/$defs/Dog', str:'hound': str:'#/$defs/Dog'), str:'propertyName': str:'kind'), str:'oneOf': list(dict(str:'$ref': str:'#/$defs/Cat'), dict(str:'$ref': str:'#/$defs/Dog')), str:'title': str:'P')), str:'required': list(str:'p'), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     p: Union[Cat, Dog] => None
+M(p={"kind": "cat"}) => M(p=Cat(kind='cat', n=1))
+M(p={"kind": "x"}) => INVALID M: p.Cat.kind: literal_error: Input should be 'cat' dict(str:'expected': str:"'cat'"); p.Dog.kind: literal_error: Input should be 'dog' or 'hound' dict(str:'expected': str:"'dog' or 'hound'")
+M(p={"kind": "dog", "w": "3"}) => M(p=Dog(kind='dog', w=3.0))
+M.model_json_schema() => dict(str:'$defs': dict(str:'Cat': dict(str:'properties': dict(str:'kind': dict(str:'const': str:'cat', str:'title': str:'Kind', str:'type': str:'string'), str:'n': dict(str:'default': int:1, str:'title': str:'N', str:'type': str:'integer')), str:'required': list(str:'kind'), str:'title': str:'Cat', str:'type': str:'object'), str:'Dog': dict(str:'properties': dict(str:'kind': dict(str:'enum': list(str:'dog', str:'hound'), str:'title': str:'Kind', str:'type': str:'string'), str:'w': dict(str:'default': int:1, str:'title': str:'W', str:'type': str:'number')), str:'required': list(str:'kind'), str:'title': str:'Dog', str:'type': str:'object')), str:'properties': dict(str:'p': dict(str:'anyOf': list(dict(str:'$ref': str:'#/$defs/Cat'), dict(str:'$ref': str:'#/$defs/Dog')), str:'title': str:'P')), str:'required': list(str:'p'), str:'title': str:'M', str:'type': str:'object')
+# class M(BaseModel): |     p: Annotated[Union[Annotated[int, Tag("i")], Annotated[str, Tag("s")]], Discriminator(lambda v: "i" if isinstance(v, int) else "s")] => None
+M(p=1) => M(p=1)
+M(p="q") => M(p='q')
+M(p=[1]) => INVALID M: p.s: string_type: Input should be a valid string
+# class M(BaseModel): |     a: Union[int, str] = Field(union_mode="left_to_right") |     b: Union[float, int, str, None] = None |     c: Union[Point, dict[str, int]] = {} => None
+M(a="1") => M(a=1, b=None, c={})
+M(a="x") => M(a='x', b=None, c={})
+M(a=1, b=1) => M(a=1, b=1, c={})
+M(a=1, b="1") => M(a=1, b='1', c={})
+M(a=1, b=True) => M(a=1, b=1.0, c={})
+M(a=1, b=[1]) => INVALID M: b.float: float_type: Input should be a valid number; b.int: int_type: Input should be a valid integer; b.str: string_type: Input should be a valid string
+M(a=1, c={"x": 1}) => M(a=1, b=None, c={'x': 1})
+M(a=1, c={"z": 1}) => M(a=1, b=None, c={'z': 1})
+M(a=1, c={"x": "1", "q": 1}) => M(a=1, b=None, c=Point(x=1, y=0))
+# @dataclasses.dataclass | class W: |     a: int |     b: list[Point] = dataclasses.field(default_factory=list) => None
+TypeAdapter(W).validate_python({"a": "1", "b": [{"x": 1}]}) => W(a=1, b=[Point(x=1, y=0)])
+TypeAdapter(W).validate_python(W(a="q")) => W(a='q', b=[])
+TypeAdapter(W).dump_python(W(1, [Point(x=1)])) => dict(str:'a': int:1, str:'b': list(dict(str:'x': int:1, str:'y': int:0)))
+TypeAdapter(W).validate_python({"b": 1}) => INVALID W: a: missing: Field required; b: list_type: Input should be a valid list
+TypeAdapter(W).json_schema() => dict(str:'$defs': dict(str:'Point': dict(str:'properties': dict(str:'x': dict(str:'title': str:'X', str:'type': str:'integer'), str:'y': dict(str:'default': int:0, str:'title': str:'Y', str:'type': str:'integer')), str:'required': list(str:'x'), str:'title': str:'Point', str:'type': str:'object')), str:'properties': dict(str:'a': dict(str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'items': dict(str:'$ref': str:'#/$defs/Point'), str:'title': str:'B', str:'type': str:'array')), str:'required': list(str:'a'), str:'title': str:'W', str:'type': str:'object')
+# @pydantic.dataclasses.dataclass | class W: |     a: int |     b: str = "z" => None
+W("1") => W(a=1, b='z')
+W("x") => INVALID W: 0: int_parsing: Input should be a valid integer, unable to parse string as an integer
+W(1, 2) => INVALID W: 1: string_type: Input should be a valid string
+W() => INVALID W: a: missing: Field required
+W(a=1) == W(1) => True
+repr(W(1)) => str:"W(a=1, b='z')"
+W(1, c=5) => W(a=1, b='z')
+TypeAdapter(W).dump_json(W(1)) => bytes:b'{"a":1,"b":"z"}'
+# @validate_call | def fn(a: int, *, b: str = "q"): return a, b => None
+fn("1") => tuple(int:1, str:'q')
+fn("x") => INVALID fn: 0: int_parsing: Input should be a valid integer, unable to parse string as an integer
+fn(1, b=2) => INVALID fn: b: string_type: Input should be a valid string
+fn() => INVALID fn: a: missing_argument: Missing required argument
+fn(1, 2) => INVALID fn: 1: unexpected_positional_argument: Unexpected positional argument
+fn(1, c=3) => INVALID fn: c: unexpected_keyword_argument: Unexpected keyword argument
+# M = create_model("M", a=(int, ...), b=(str, "d")) => None
+M(a=1) => M(a=1, b='d')
+M() => INVALID M: a: missing: Field required
+M.__name__ => str:'M'
+list(M.model_fields) => list(str:'a', str:'b')
+# class M(BaseModel): |     a: Any = None => None
+M(a=Plain()).model_dump() => dict(str:'a': Plain())
+M(a=Plain()).model_dump_json() => PydanticSerializationError
+M(a={1}).model_dump_json() => str:'{"a":[1]}'
+M(a=b"q").model_dump_json() => str:'{"a":"q"}'
+M(a=b"\xff").model_dump_json() => PydanticSerializationError
+M(a=D.datetime(2024, 1, 2, 3, 4, 5, 60)).model_dump_json() => str:'{"a":"2024-01-02T03:04:05.000060"}'
+M(a=D.timedelta(1, 2, 3)).model_dump_json() => str:'{"a":"P1DT2.000003S"}'
+M(a=Dec("1.10")).model_dump_json() => str:'{"a":"1.10"}'
+M(a=Color.RED).model_dump(mode="json") => dict(str:'a': str:'red')
+M(a={1: 2, None: 3, 1.5: 4, False: 5}).model_dump_json() => str:'{"a":{"1":2,"None":3,"1.5":4,"false":5}}'
+M(a=float("nan")).model_dump_json() => str:'{"a":null}'
+M(a=float("inf")).model_dump(mode="json") => dict(str:'a': None)
+M(a=1e100).model_dump_json() => str:'{"a":1e+100}'
+M(a=1.0).model_dump_json() => str:'{"a":1.0}'
+M(a=2**70).model_dump_json() => str:'{"a":1180591620717411303424}'
+M(a="é\u2028\x01\"/\x7f").model_dump_json() => str:'{"a":"é\u2028\\u0001\\"/\x7f"}'
+M(a=(1, [2], {"k": Point(x=1)})).model_dump() => dict(str:'a': tuple(int:1, list(int:2), dict(str:'k': dict(str:'x': int:1, str:'y': int:0))))
+M(a=(1, [2])).model_dump(mode="json") => dict(str:'a': list(int:1, list(int:2)))
+M(a=uuid.UUID(int=1)).model_dump(mode="json") => dict(str:'a': str:'00000000-0000-0000-0000-000000000001')
+M(a=re.compile("a")).model_dump(mode="json") => dict(str:'a': str:'a')
+M(a=1e-7).model_dump_json() => str:'{"a":1e-7}'
+M(a=1e16).model_dump_json() => str:'{"a":1e+16}'
+M(a=123456789.123).model_dump_json() => str:'{"a":123456789.123}'
+M(a=D.timedelta(0)).model_dump_json() => str:'{"a":"PT0S"}'
+M(a=D.time(1, 2)).model_dump_json() => str:'{"a":"01:02:00"}'
+M(a=D.datetime(2024, 1, 2, tzinfo=D.timezone.utc)).model_dump_json() => str:'{"a":"2024-01-02T00:00:00Z"}'
+M(a=D.timedelta(-1, 5)).model_dump_json() => str:'{"a":"-PT23H59M55S"}'
+M(a=DC(1)).model_dump() => dict(str:'a': dict(str:'a': int:1, str:'b': str:'z'))
+M(a=[DC(1), NT(1)]).model_dump_json() => str:'{"a":[{"a":1,"b":"z"},[1,"z"]]}'
+M(a=MyInt(4)).model_dump() => dict(str:'a': MyInt:4)
+M(a=MyStr("q")).model_dump(mode="json") => dict(str:'a': str:'q')
+M(a=Num.ONE).model_dump_json() => str:'{"a":1}'
+M(a=range(3)).model_dump_json() => PydanticSerializationError
+M(a=ValueError("x")).model_dump_json() => PydanticSerializationError
+M(a={(1, 2): 3}).model_dump_json() => str:'{"a":{"1,2":3}}'
+# class M(BaseModel): |     a: bytes = b"a" |     b: D.datetime = D.datetime(2024, 1, 2) |     c: set[int] = {1} |     d: tuple[Color, ...] = (Color.RED,) |     e: dict[int, str] = {1: "a"} |     f: Dec => None
+M().model_dump() => dict(str:'a': bytes:b'a', str:'b': datetime.datetime(2024, 1, 2, 0, 0), str:'c': set(int:1), str:'d': tuple(<Color.RED: 'red'>), str:'e': dict(int:1: str:'a'), str:'f': Decimal('1.0'))
+M().model_dump(mode="json") => dict(str:'a': str:'a', str:'b': str:'2024-01-02T00:00:00', str:'c': list(int:1), str:'d': list(str:'red'), str:'e': dict(str:'1': str:'a'), str:'f': str:'1.0')
+M().model_dump_json() => str:'{"a":"a","b":"2024-01-02T00:00:00","c":[1],"d":["red"],"e":{"1":"a"},"f":"1.0"}'
+M.model_json_schema() => dict(str:'$defs': dict(str:'Color': dict(str:'enum': list(str:'red', str:'blue'), str:'title': str:'Color', str:'type': str:'string')), str:'properties': dict(str:'a': dict(str:'default': str:'a', str:'format': str:'binary', str:'title': str:'A', str:'type': str:'string'), str:'b': dict(str:'default': str:'2024-01-02T00:00:00', str:'format': str:'date-time', str:'title': str:'B', str:'type': str:'string'), str:'c': dict(str:'default': list(int:1), str:'items': dict(str:'type': str:'integer'), str:'title': str:'C', str:'type': str:'array', str:'uniqueItems': True), str:'d': dict(str:'default': list(str:'red'), str:'items': dict(str:'$ref': str:'#/$defs/Color'), str:'title': str:'D', str:'type': str:'array'), str:'e': dict(str:'additionalProperties': dict(str:'type': str:'string'), str:'default': dict(str:'1': str:'a'), str:'title': str:'E', str:'type': str:'object'), str:'f': dict(str:'anyOf': list(dict(str:'type': str:'number'), dict(str:'type': str:'string')), str:'default': str:'1.0', str:'title': str:'F')), str:'title': str:'M', str:'type': str:'object')
+M.model_validate_json(M().model_dump_json()) == M() => True
+# class M(BaseModel): |     model_config = ConfigDict(ser_json_bytes="base64", ser_json_timedelta="float", ser_json_inf_nan="constants") |     a: bytes = b"a\xff" |     b: D.timedelta = D.timedelta(1) | => None
+M().model_dump_json() => str:'{"a":"Yf8=","b":86400.0,"c":Infinity}'
+M().model_dump(mode="json") => dict(str:'a': str:'Yf8=', str:'b': float:86400.0, str:'c': float:inf)
+# class M(BaseModel): |     model_config = ConfigDict(val_json_bytes="hex") |     a: bytes = b"" => None
+M.model_validate_json('{"a": "6162"}').a => bytes:b'ab'
+# class M(BaseModel): |     model_config = ConfigDict(json_encoders={int: str}) |     a: int = 1 => None
+M().model_dump_json() => str:'{"a":"1"}'
+# class M(BaseModel): |     model_config = ConfigDict(revalidate_instances="always") |     a: int = 1 => None
+M.model_validate(M.model_construct(a="no")) => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+# class M(BaseModel): |     model_config = ConfigDict(title="Other", json_schema_extra={"q": 1}, allow_inf_nan=False) |     a: float = 1 => None
+M(a="x") => INVALID Other: a: float_parsing: Input should be a valid number, unable to parse string as a number
+M(a=float("inf")) => INVALID Other: a: finite_number: Input should be a finite number
+M.model_json_schema() => dict(str:'properties': dict(str:'a': dict(str:'default': int:1, str:'title': str:'A', str:'type': str:'number')), str:'q': int:1, str:'title': str:'Other', str:'type': str:'object')
+# class M(BaseModel): |     model_config = ConfigDict(loc_by_alias=False, serialize_by_alias=True, validate_by_name=True) |     a: int = Field(1, alias="A") => None
+M(a="x") => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M(A="x") => INVALID M: a: int_parsing: Input should be a valid integer, unable to parse string as an integer
+M().model_dump() => dict(str:'A': int:1)
+# class M(BaseModel): |     model_config = ConfigDict(hide_input_in_errors=True, regex_engine="python-re", protected_namespaces=()) |     a: str = Field("ab", pattern=r"^(?=a)ab$") => None
+M(a="q") => INVALID M: a: string_pattern_mismatch: String should match pattern '^(?=a)ab$' dict(str:'pattern': str:'^(?=a)ab$')
+M() => M(a='ab')
+# class M(BaseModel): |     a: int = 1 |     b: str = "x" => None
+M.model_construct(a="no").model_dump() => dict(str:'a': str:'no', str:'b': str:'x')
+M.model_construct(a="no").model_dump_json() => str:'{"a":"no","b":"x"}'
+M().model_dump(warnings="error") => dict(str:'a': int:1, str:'b': str:'x')
+M.model_construct(a="no").model_dump(warnings="error") => PydanticSerializationError
+M().model_dump(round_trip=True) => dict(str:'a': int:1, str:'b': str:'x')
+M(a=None) => INVALID M: a: int_type: Input should be a valid integer
+M().model_dump(exclude_none=True) => dict(str:'a': int:1, str:'b': str:'x')
+M().copy(update={"a": 3}) => M(a=3, b='x')
+M().dict() => dict(str:'a': int:1, str:'b': str:'x')
+M().json() => str:'{"a":1,"b":"x"}'
+M.parse_obj({"a": 1}) => M(a=1, b='x')
+M.schema() => dict(str:'properties': dict(str:'a': dict(str:'default': int:1, str:'title': str:'A', str:'type': str:'integer'), str:'b': dict(str:'default': str:'x', str:'title': str:'B', str:'type': str:'string')), str:'title': str:'M', str:'type': str:'object')
+M().model_dump(context=1) => dict(str:'a': int:1, str:'b': str:'x')
+M().model_dump(include=set()) => dict()
+M().model_dump(nope=1) => TypeError
+M().model_dump_json(ensure_ascii=True) => str:'{"a":1,"b":"x"}'
+# class M(BaseModel): |     a: int | None = None |     b: Optional[str] = "x" => None
+M().model_dump(exclude_none=True) => dict(str:'b': str:'x')
+M().model_dump_json(exclude_none=True) => str:'{"b":"x"}'
+M.model_json_schema() => dict(str:'properties': dict(str:'a': dict(str:'anyOf': list(dict(str:'type': str:'integer'), dict(str:'type': str:'null')), str:'default': None, str:'title': str:'A'), str:'b': dict(str:'anyOf': list(dict(str:'type': str:'string'), dict(str:'type': str:'null')), str:'default': str:'x', str:'title': str:'B')), str:'title': str:'M', str:'type': str:'object')
+Point.model_validate({}) => INVALID Point: x: missing: Field required
+TypeAdapter(list[Point]).validate_python([{"x": 1}, {"y": 2}]) => INVALID list[Point]: 1.x: missing: Field required
+TypeAdapter(int).json_schema() => dict(str:'type': str:'integer')
+TypeAdapter(list[int]).dump_json([1]) => bytes:b'[1]'
+TypeAdapter(D.date).dump_python(D.date(2024, 1, 2), mode="json") => str:'2024-01-02'
+TypeAdapter(Annotated[int, Field(gt=3)]).validate_python(1) => INVALID constrained-int: : greater_than: Input should be greater than 3 dict(str:'gt': int:3)
+TypeAdapter(int).validate_strings("5") => int:5
+TypeAdapter(bool).validate_strings("true") => True
+TypeAdapter(D.date).validate_strings("2024-01-02", strict=True) => datetime.date(2024, 1, 2)
+TypeAdapter(list[int]).validate_strings(["1"]) => INVALID list[int]: : string_type: Input should be a valid string
+Field(1).default => int:1
+Field().is_required() => True
+repr(Field(gt=1, description="d")) => str:"FieldInfo(annotation=NoneType, required=True, description='d', metadata=[Gt(gt=1)])"
+TypeAdapter(Annotated[int, Field(nope=2)]) => TypeAdapter(Annotated[int, FieldInfo(annotation=NoneType, required=True, json_schema_extra={'nope': 2})])
+TypeAdapter(Annotated[Plain, Field(gt=2)]) => PydanticSchemaGenerationError schema-for-unknown-type
+TypeAdapter(Annotated[int, Field(min_length=2)]) => TypeAdapter(Annotated[int, FieldInfo(annotation=NoneType, required=True, metadata=[MinLen(min_length=2)])])
+TypeAdapter(Annotated[int, Field(pattern="a")]).validate_python(3) => TypeError
+TypeAdapter(HttpUrl).validate_python("http://a.b/c") => HttpUrl('http://a.b/c')
+TypeAdapter(AnyUrl).validate_python("x") => INVALID function-wrap[wrap_val()]: : url_parsing: Input should be a valid URL, relative URL without a base
+TypeAdapter(IPvAnyAddress).validate_python("1.2.3.4") => IPv4Address('1.2.3.4')
+TypeAdapter(FilePath).validate_python("/nope") => INVALID function-after[validate_file(), lax-or-strict[lax=union[json-or-python[json=function-after[path_validator(), str],python=is-instance[Path]],function-after[path_validator(), str]],strict=json-or-python[json=function-after[path_validator(), str],python=is-instance[Path]]]]: : path_not_file: Path does not point to a file
+TypeAdapter(PastDate).validate_python("2999-01-01") => INVALID date: : date_past: Date should be in the past
+TypeAdapter(ByteSize).validate_python("1KB") => ByteSize:1000
+TypeAdapter(Base64Bytes).validate_python("YQ==") => bytes:b'a'
+TypeAdapter(AwareDatetime).validate_python("2024-01-01T00:00") => INVALID datetime: : timezone_aware: Input should have timezone info
+TypeAdapter(ImportString).validate_python("math.pi") => float:3.141592653589793
+TypeAdapter(conlist(int, min_length=1)).validate_python([]) => INVALID list[int]: : too_short: List should have at least 1 item after validation, not 0 dict(str:'field_type': str:'List', str:'min_length': int:1, str:'actual_length': int:0)
+TypeAdapter(condecimal(gt=1)).validate_python(1) => INVALID decimal: : greater_than: Input should be greater than 1 dict(str:'gt': Decimal('1'))
+TypeAdapter(UUID4).validate_python(uuid.UUID(int=1)) => INVALID uuid: : uuid_version: UUID version 4 expected dict(str:'expected_version': int:4)
+TypeAdapter(FiniteFloat).validate_python(float("inf")) => INVALID float: : finite_number: Input should be a finite number
+TypeAdapter(conset(int, max_length=1)).validate_python({1, 2}) => INVALID set[int]: : too_long: Set should have at most 1 item after validation, not more dict(str:'field_type': str:'Set', str:'max_length': int:1, str:'actual_length': None)
+TypeAdapter(typing.Pattern).validate_python("a(") => INVALID function-plain[pattern_either_validator()]: : pattern_regex: Input should be a valid regular expression
+TypeAdapter(typing.Pattern).validate_python("a").pattern => str:'a'
+TypeAdapter(range).validate_python(range(1)) => PydanticSchemaGenerationError schema-for-unknown-type
+TypeAdapter(complex).validate_python("1+2j") => (1+2j)
+TypeAdapter(collections.Counter[str]).validate_python({"a": 1}) => Counter(str:'a': int:1)
+alias_generators.to_camel("some_long_name") => str:'someLongName'
+alias_generators.to_pascal("some_long_name") => str:'SomeLongName'
+alias_generators.to_snake("SomeLongName") => str:'some_long_name'
+alias_generators.to_camel("a_1b") => str:'a1B'
+alias_generators.to_camel("_x_y") => str:'_xY'
+alias_generators.to_snake("HTTPServer2x") => str:'http_server_2x'
+at.Gt(1) => Gt(gt=1)
+at.Interval(gt=1) => Interval(gt=1, ge=None, lt=None, le=None)
+at.Len(1) => Len(min_length=1, max_length=None)
+at.Gt(1) == at.Gt(1) => True
+at.MinLen(2).min_length => int:2
+list(at.Len(1, 2)) => list(MinLen(min_length=1), MaxLen(max_length=2))
+at.Predicate(len) => Predicate(builtins.len)
+at.MultipleOf(2).multiple_of => int:2
+at.Unit("m") => Unit(unit='m')
+at.Ge(1) == at.Gt(1) => False
+# SchemaValidator = __import__("pydantic_core").SchemaValidator => None
+SchemaValidator(core_schema.int_schema(gt=1)).validate_python("5") => int:5
+SchemaValidator(core_schema.int_schema(gt=1)).validate_python("1") => INVALID constrained-int: : greater_than: Input should be greater than 1 dict(str:'gt': int:1)
+SchemaValidator(core_schema.chain_schema([core_schema.str_schema(), core_schema.int_schema()])).validate_python("5") => int:5
+SchemaValidator(core_schema.no_info_plain_validator_function(lambda v: v * 2)).validate_python(4) => int:8
+SchemaValidator(core_schema.is_instance_schema(int)).validate_python("a") => INVALID is-instance[int]: : is_instance_of: Input should be an instance of int dict(str:'class': str:'int')
+SchemaValidator({"type": "nope"}) => SchemaError
+SchemaValidator(core_schema.list_schema(core_schema.int_schema())).validate_json("[1, 2]") => list(int:1, int:2)
+SchemaValidator(core_schema.typed_dict_schema({"a": core_schema.typed_dict_field(core_schema.int_schema())})).validate_python({"a": "1"}) => dict(str:'a': int:1)
+SchemaValidator(core_schema.lax_or_strict_schema(core_schema.str_schema(), core_schema.int_schema())).validate_python("5") => str:'5'
+SchemaValidator(core_schema.json_or_python_schema(core_schema.str_schema(), core_schema.int_schema())).validate_python("5") => int:5
+SchemaValidator(core_schema.with_default_schema(core_schema.int_schema(), default=5)).get_default_value() => Some(5)

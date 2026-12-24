@@ -29,7 +29,7 @@ class Version(_enum.Enum):
 class ObjectIdentifier:
     def __init__(self, dotted_string):
         p = dotted_string.split(".")
-        if len(p) < 2 or not all(x.isdigit() for x in p) or int(p[0]) > 2:
+        if len(p) < 2 or not all(x.isdigit() for x in p) or int(p[0]) > 2 or int(p[0]) < 2 and int(p[1]) > 39:
             raise ValueError(f"Invalid object identifier: {dotted_string}")
         self.dotted_string = dotted_string
 
@@ -55,8 +55,12 @@ class NameAttribute:
             raise TypeError("oid argument must be an ObjectIdentifier instance.")
         if not isinstance(value, str):
             raise TypeError("value argument must be a str")
-        if not value:
-            raise ValueError("Value cannot be an empty string")
+        if oid.dotted_string not in _SHORT:
+            raise NotImplementedError(f"LeanPython does not know the type of the attribute {oid.dotted_string} of a name")
+        if low := {"2.5.4.6": 2, "2.5.4.3": 1}.get(oid.dotted_string):
+            n, high = len(value.encode()), 2 if low == 2 else 64
+            if not low <= n <= high:
+                raise ValueError(f"Attribute's length must be >= {low} and <= {high}, but it was {n}")
         self.oid, self.value = oid, value
 
     def _encode(self):
@@ -64,7 +68,12 @@ class NameAttribute:
         return _der.tlv(0x31, _der.tlv(0x30, _der.oid(self.oid.dotted_string) + _der.tlv(tag, self.value.encode())))
 
     def rfc4514_string(self):
-        return f"{_SHORT.get(self.oid.dotted_string, self.oid.dotted_string)}={self.value}"
+        v = "".join(["\\" + c if c in '\\"+,;<>' else "\\00" if c == "\0" else c for c in self.value])
+        if v[:1] == "#" or v[:1] == " " and len(v) > 1:
+            v = "\\" + v
+        if v[-1:] == " ":
+            v = v[:-1] + "\\ "
+        return f"{_SHORT[self.oid.dotted_string]}={v}"
 
     def __eq__(self, o): return (self.oid, self.value) == (o.oid, o.value) if isinstance(o, NameAttribute) else NotImplemented
     def __hash__(self): return hash((self.oid, self.value))
@@ -130,6 +139,8 @@ class BasicConstraints(ExtensionType):
             raise TypeError("ca must be a boolean value")
         if path_length is not None and not ca:
             raise ValueError("path_length must be None when ca is False")
+        if path_length is not None and (not isinstance(path_length, int) or path_length < 0):
+            raise TypeError("path_length must be a non-negative integer or None")
         self.ca, self.path_length = ca, path_length
 
     def public_bytes(self):
@@ -197,6 +208,8 @@ def _extension(oid, body):
 
 
 def _utc(t):
+    if not isinstance(t, _dt.datetime):
+        raise TypeError("Expecting datetime object.")
     if t.tzinfo is not None:
         t = t.astimezone(_dt.timezone.utc).replace(tzinfo=None)
     return t.replace(microsecond=0)
@@ -317,12 +330,16 @@ class CertificateBuilder:
 
     def not_valid_before(self, time):
         time = _utc(time)
+        if time < _dt.datetime(1950, 1, 1):
+            raise ValueError("The not valid before date must be on or after 1950 January 1).")
         if "after" in self._f and time > self._f["after"]:
             raise ValueError("The not valid before date must be before the not valid after date.")
         return self._with("not valid before", "before", time)
 
     def not_valid_after(self, time):
         time = _utc(time)
+        if time < _dt.datetime(1950, 1, 1):
+            raise ValueError("The not valid after date must be on or after 1950 January 1.")
         if "before" in self._f and time < self._f["before"]:
             raise ValueError("The not valid after date must be after the not valid before date.")
         return self._with("not valid after", "after", time)

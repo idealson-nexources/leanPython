@@ -1,4 +1,5 @@
-"""YAML 1.1 loader and dumper for the constructs used by configuration files."""
+"""YAML 1.1 loader and dumper for configuration files. What is known to be read or written as PyYAML does is described by `_check` and `_represent`;
+the rest (anchors, tags, scalars over several lines, …) raises NotImplementedError. `tests/replacements/yaml_subset.py` compares the two."""
 import re as _re
 import datetime as _dt
 
@@ -27,16 +28,22 @@ class MarkedYAMLError(YAMLError):
 class ScannerError(MarkedYAMLError): pass
 class ParserError(MarkedYAMLError): pass
 class ConstructorError(MarkedYAMLError): pass
+class RepresenterError(YAMLError): pass
 class SafeLoader: pass
 class SafeDumper: pass
 
 
 Loader = FullLoader = CSafeLoader = SafeLoader
-Dumper = CSafeDumper = SafeDumper
-_INT = _re.compile(r"[-+]?(0b[01_]+|0x[0-9a-fA-F_]+|0o?[0-7_]*|[1-9][0-9_]*)$")
-_FLOAT = _re.compile(r"[-+]?([0-9][0-9_]*\.[0-9_]*([eE][-+][0-9]+)?|\.[0-9][0-9_]*([eE][-+][0-9]+)?)$")
-_DATE = _re.compile(r"\d{4}-\d\d-\d\d$")
-_STAMP = _re.compile(r"\d{4}-\d\d?-\d\d?([Tt]|[ \t]+)\d\d?:\d\d:\d\d(\.\d*)?([ \t]*(Z|[-+]\d\d?(:\d\d)?))?$")
+CSafeDumper = SafeDumper
+
+
+class Dumper: pass
+
+
+_INT = _re.compile(r"[-+]?0b[01_]+$|[-+]?0[0-7_]+$|[-+]?(?:0|[1-9][0-9_]*)$|[-+]?0x[0-9a-fA-F_]+$|[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+$", _re.ASCII)
+_FLOAT = _re.compile(r"[-+]?[0-9][0-9_]*\.[0-9_]*(?:[eE][-+][0-9]+)?$|\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?$|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*$", _re.ASCII)
+_DATE = _re.compile(r"\d{4}-\d\d-\d\d$", _re.ASCII)
+_STAMP = _re.compile(r"\d{4}-\d\d?-\d\d?(?:[Tt]|[ \t]+)\d\d?:\d\d:\d\d(?:\.\d*)?(?:[ \t]*(?:Z|[-+]\d\d?(?::\d\d)?))?$", _re.ASCII)
 _ESC = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "a": "\a", "b": "\b", "e": "\x1b", "f": "\f", "v": "\v", " ": " ", '"': '"', "/": "/", "\\": "\\", "N": "\x85", "_": "\xa0"}
 
 
@@ -51,18 +58,94 @@ def _scalar(s):
         t = s.replace("_", "")
         sg = -1 if t[0] == "-" else 1
         t = t.lstrip("+-")
-        return sg * (int(t, 0) if t[:2] in ("0x", "0b", "0o") else int(t, 8) if t[0] == "0" and len(t) > 1 else int(t))
+        if ":" in t:
+            n = 0
+            for x in t.split(":"):
+                n = n * 60 + int(x)
+            return sg * n
+        return sg * (int(t, 0) if t[:2] in ("0x", "0b") else int(t, 8) if t[0] == "0" and len(t) > 1 else int(t))
     if _FLOAT.match(s):
+        if ":" in s:
+            _refuse("a floating-point number in base 60")
         return float(s.replace("_", ""))
-    if s.lower() in (".inf", "+.inf", "-.inf"):
+    if s in (".inf", ".Inf", ".INF", "+.inf", "+.Inf", "+.INF", "-.inf", "-.Inf", "-.INF"):
         return float("-inf" if s[0] == "-" else "inf")
-    if s.lower() == ".nan":
+    if s in (".nan", ".NaN", ".NAN"):
         return float("nan")
     if _DATE.match(s):
         return _dt.date.fromisoformat(s)
     if _STAMP.match(s):
-        return _dt.datetime.fromisoformat(s)
+        if not _re.match(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[-+]\d\d:\d\d)?$", s):
+            _refuse(f"the timestamp {s!r}")
+        t = _dt.datetime.fromisoformat(s)
+        return t.replace(tzinfo=_dt.timezone(t.utcoffset())) if t.tzinfo is not None else t
     return s
+
+
+def _refuse(what):
+    raise NotImplementedError(f"yaml (the replacement of LeanPython): {what}")
+
+
+_PLAIN = r"(?:[\w./+~$(^;\\]|-(?=[^\s\-]))(?:[^\s:#]|:(?=\S)|(?<=\S)#| +(?=[^\s#:]))*"
+_QUOTED = r"""'(?:[^'\n]|'')*'|"(?:[^"\\\n]|\\["\\/ntr0abefv]|\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4})*\""""
+_ITEM = rf"(?:(?:[\w./+]|-(?=\w))(?:[^\s:#,\[\]{{}}'\"]| +(?=[^\s:#,\[\]{{}}'\"]))*|{_QUOTED})"
+_FLOW = _re.compile(rf"\[ *(?:{_ITEM} *(?:, *{_ITEM} *)*)?\]|\{{ *(?:{_ITEM}: +{_ITEM} *(?:, *{_ITEM}: +{_ITEM} *)*)?\}}")
+_LINE = _re.compile(rf"(?P<at> *(?:- +)*)(?:(?P<dash>-)|(?P<key>(?:{_PLAIN}|{_QUOTED}) *):(?= |$))? *(?P<value>{_PLAIN}|{_QUOTED}|[|>][-+]?|[\[{{].*[\]}}])?(?: +#.*|(?<![^ ])#.*)?$")
+
+
+def _check(text):
+    """Refuse a document that has more than keys, lists by `-`, scalars on one line, blocks with `|` or `>` and lists and dictionaries in brackets on one line."""
+    no = lambda i: _refuse(f"line {i + 1} of the document, {lines[i][:80]!r}")
+    lines = text.split("\n")
+    if not text.replace("\n", "").isprintable():
+        _refuse("a tab or a control character in a document")
+    i, last, alone, count = 0, None, None, 0
+    while i < len(lines):
+        line = lines[i].rstrip()
+        n = i
+        i += 1
+        if not line or line.lstrip().startswith("#"):
+            continue
+        m = _LINE.match(line)
+        if not m or line.startswith("..."):
+            no(n)
+        value = m["value"]
+        count += 1
+        if m["key"] is None and m["dash"] is None and "-" not in m["at"]:
+            alone = n
+        if alone is not None and count > 1:
+            no(n)
+        here = len(line) - len(line.lstrip())
+        if last is not None and here > last:
+            no(n)
+        col = len(m["at"]) if m["key"] is not None else len(m["at"].rstrip()) - 1
+        last = col if value or m["key"] is None and m["dash"] is None else None
+        if not value:
+            continue
+        if value[0] in "[{" and not m["value"].startswith("'"):
+            while (q := _FLOW.sub("x", value)) != value:
+                value = q
+            if value != "x":
+                no(n)
+        elif value[0] in "|>":
+            if alone is not None:
+                no(n)
+            deep = None
+            while i < len(lines):
+                l = lines[i]
+                k = len(l) - len(l.lstrip(" "))
+                if l.strip(" "):
+                    if k <= col:
+                        break
+                    if deep is None:
+                        deep = k
+                    if k < deep:
+                        no(i)
+                elif deep is None:
+                    no(i)
+                i += 1
+            if deep is None or i == len(lines) and lines[-1]:
+                no(n)
 
 
 class _Parser:
@@ -445,15 +528,23 @@ def _read(stream):
 
 def safe_load_all(stream):
     text = _read(stream)
-    docs = _re.split(r"(?m)^---(?=\s|$)", _re.sub(r"(?m)^\.\.\.\s*$", "---", text))
-    if len(docs) > 1 and not _re.sub(r"(?m)^\s*(#.*|%.*)?$", "", docs[0]).strip():
+    docs = _re.split(r"(?m)^---(?= *$)", text)
+    if not _re.sub(r"(?m)^\s*(#.*)?$", "", docs[0]).strip():
         docs = docs[1:]
     for d in docs:
         p = _Parser(d)
-        v = p.node(-1)
-        p.ws()
-        if p.i < len(p.s):
-            p.err("expected '<document start>', but found '<block mapping start>'")
+        try:
+            v = p.node(-1)
+            p.ws()
+            if p.i < len(p.s):
+                p.err("expected '<document start>', but found '<block mapping start>'")
+        except (YAMLError, KeyError, TypeError) as e:
+            if _re.search(r"(?m)^\.\.\.|^---[ \t]*\S|^ *(?:- +)*\?(?: |$)|(?:^|[ \[,{])[!&]", text):
+                _refuse("a document with a tag, an anchor, a key after `?` `...` or something after `---`")
+            if isinstance(e, YAMLError):
+                raise
+            raise YAMLError(f"found an undefined alias or an unhashable key: {e}") from None
+        _check(d)
         yield v
 
 
@@ -464,105 +555,129 @@ def safe_load(stream):
     return docs[0] if docs else None
 
 
-def load(stream, Loader=None):
+def load(stream, Loader):
     return safe_load(stream)
 
 
 full_load = safe_load
-load_all = lambda stream, Loader=None: safe_load_all(stream)
+load_all = lambda stream, Loader: safe_load_all(stream)
+_WIDTH = 80
 
 
-def _dump_str(s, flow=False):
-    if s == "" or _scalar(s) is not s and not isinstance(_scalar(s), str) or s in ("=", "<<"):
-        return "'" + s + "'"
-    if not s.isprintable():
-        out = {"\n": "\\n", "\t": "\\t", "\r": "\\r", '"': '\\"', "\\": "\\\\", "\0": "\\0"}
-        if set(s) - {"\n"} and "".join(s.split("\n")).isprintable() and "\n" in s and not s.startswith((" ", "\n")):
-            return "'" + s.replace("'", "''").replace("\n", "\n\n") + "'"
-        return '"' + "".join(out.get(c) or (c if c.isprintable() else f"\\x{ord(c):02x}" if ord(c) < 256 else f"\\u{ord(c):04x}") for c in s) + '"'
-    if s[0] in "!&*|>'\"%@`#,[]{}" or s[0] in "-?:" and (len(s) == 1 or s[1] == " ") or s != s.strip() or ": " in s or " #" in s or s.endswith(":") \
-            or s.startswith(("---", "...")) or flow and any(c in s for c in ",[]{}?:"):
+def _dump_str(s, flow, wide):
+    if not (s.isascii() or wide) or not s.isprintable():
+        _refuse("a text with a line break or characters that are written as escapes")
+    try:
+        text = _scalar(s) is s
+    except ValueError:  # like a date, but the month is 13
+        text = False
+    if not s or not text or s in ("=", "<<", "~") or s[0] in "!&*|>'\"%@`#,[]{}" or s[0] in "-?:" and (len(s) == 1 or s[1] == " ") or s != s.strip() \
+            or ": " in s or " #" in s or s.endswith(":") or s.startswith(("---", "...")) or any(c in s for c in (",[]{}?" if flow else ())) or (
+            flow and (":" in s or s[0] == "-" and s[1:2] in ("", " ", ",", "[", "]", "{", "}"))):
         return "'" + s.replace("'", "''") + "'"
     return s
 
 
-def _dump_scalar(v, flow=False):
+def _represent(v, flow, wide, python, seen):
+    """The text of a scalar, None for a list or a dictionary with something in it."""
+    t = type(v)
     if v is None:
         return "null"
-    if v is True or v is False:
+    if t is bool:
         return "true" if v else "false"
-    if isinstance(v, str):
-        return _dump_str(str(v), flow)
-    if isinstance(v, float):
-        if v != v:
-            return ".nan"
-        if v in (float("inf"), float("-inf")):
-            return ".inf" if v > 0 else "-.inf"
+    if t is str:
+        return _dump_str(v, flow, wide)
+    if t is int:
+        return str(v)
+    if t is float:
         r = repr(v).lower()
-        return r.replace("e", ".0e", 1) if "." not in r and "e" in r else r
-    if isinstance(v, int):
-        return str(int(v))
-    if isinstance(v, (_dt.date, _dt.datetime)):
-        return v.isoformat(*(" ",) if isinstance(v, _dt.datetime) else ())
-    if isinstance(v, bytes):
-        import base64
-        return "!!binary |\n  " + base64.b64encode(v).decode()
-    raise YAMLError(("cannot represent an object", v))
+        return ".nan" if v != v else ".inf" if r == "inf" else "-.inf" if r == "-inf" else r.replace("e", ".0e", 1) if "." not in r and "e" in r else r
+    if t in (bytes, set) or python and t not in (list, dict, _dt.date, _dt.datetime):
+        _refuse(f"an object of type {t.__name__}")
+    if t not in (list, dict, tuple, _dt.date, _dt.datetime):
+        raise RepresenterError(f"cannot represent an object: {v!r}")
+    if t is not tuple or v:
+        if id(v) in seen:
+            _refuse("an object that is there more than once, for which PyYAML writes an alias")
+        seen[id(v)] = v
+    if t is _dt.datetime and flow:
+        _refuse("a time in brackets")
+    if t is _dt.date or t is _dt.datetime:
+        return v.isoformat() if t is _dt.date else v.isoformat(" ")
+    return None if v else "{}" if t is dict else "[]"
 
 
-def _emit(v, ind, out, step, sort, flow):
-    if isinstance(v, dict):
-        if not v or flow:
-            return out.append(_flow(v, sort) + "\n")
-        items = v.items()
-        if sort:
-            try:
-                items = sorted(items)
-            except TypeError:
-                pass
-        first = True
-        for k, x in items:
-            out.append(("" if first and out and not out[-1].endswith("\n") else " " * ind) + _dump_scalar(k) + ":")
-            first = False
-            if isinstance(x, dict) and x and not flow:
-                out.append("\n")
-                _emit(x, ind + step, out, step, sort, flow)
-            elif isinstance(x, (list, tuple)) and x and not flow:
-                out.append("\n")
-                _emit(x, ind, out, step, sort, flow)
-            else:
-                out.append(" ")
-                _emit(x, ind + step, out, step, sort, flow)
-    elif isinstance(v, (list, tuple)):
-        if not v or flow:
-            return out.append(_flow(v, sort) + "\n")
-        first = True
-        for x in v:
-            out.append(("" if first and out and not out[-1].endswith("\n") else " " * ind) + "- ")
-            first = False
-            _emit(x, ind + 2, out, step, sort, flow)
-    else:
-        out.append(_dump_scalar(v).replace("\n\n", "\n\n" + " " * ind) + "\n")
+def _emit(v, ind, out, opt):
+    sort, *how = opt
+    items = v.items() if type(v) is dict else v
+    if type(v) is dict and sort:
+        try:
+            items = sorted(items)
+        except TypeError:
+            pass
+    first = True
+    for x in items:
+        lead = "" if first and out and not out[-1].endswith("\n") else " " * ind
+        first = False
+        if type(v) is dict:
+            k, x = x
+            key = _represent(k, *how)
+            if key is None or len(key) > 120:
+                _refuse("a list, a dictionary or a long text as a key")
+            out.append(lead + key + ":")
+        else:
+            out.append(lead + "-")
+        t = _represent(x, *how)
+        if t is not None:
+            out.append(" " + t + "\n")
+        else:
+            out.append("\n" if type(v) is dict else " ")
+            _emit(x, ind + 2 if type(x) is dict or type(v) is not dict else ind, out, opt)
 
 
-def _flow(v, sort):
-    if isinstance(v, dict):
-        return "{" + ", ".join(f"{_dump_scalar(k, True)}: {_flow(x, sort)}" for k, x in (sorted(v.items()) if sort else v.items())) + "}"
-    if isinstance(v, (list, tuple)):
-        return "[" + ", ".join(_flow(x, sort) for x in v) + "]"
-    return _dump_scalar(v, True)
+def _flow(v, opt):
+    sort, *how = opt
+    t = _represent(v, *how)
+    if t is not None:
+        return t
+    if type(v) is not dict:
+        return "[" + ", ".join([_flow(x, opt) for x in v]) + "]"
+    items = v.items()
+    if sort:
+        try:
+            items = sorted(items)
+        except TypeError:
+            pass
+    return "{" + ", ".join([f"{_flow(k, opt)}: {_flow(x, opt)}" for k, x in items]) + "}"
 
 
-def safe_dump(data, stream=None, *, default_flow_style=False, indent=None, sort_keys=True, explicit_start=False, width=None, allow_unicode=None, **kw):
+def _dump(data, stream, python, default_flow_style=False, sort_keys=True, explicit_start=False, allow_unicode=None, width=None, **kw):
+    if kw or default_flow_style is None or width is not None and width < _WIDTH:
+        _refuse(f"dump with {[*kw] or 'default_flow_style=None or a small width'}")
+    opt = sort_keys, bool(default_flow_style) and type(data) in (list, dict, tuple), allow_unicode, python, {}
     out = ["---\n"] if explicit_start else []
-    _emit(data, 0, out, indent or 2, sort_keys, bool(default_flow_style))
+    t = _represent(data, *opt[1:])
+    if t is not None:
+        if explicit_start:
+            out = ["--- "]
+        out.append(t + "\n" + ("...\n" if type(data) not in (list, dict, tuple) and t[0] != "'" else ""))
+    elif default_flow_style:
+        opt[-1].clear()
+        out = ["--- "] if explicit_start else []
+        out.append(_flow(data, opt) + "\n")
+    else:
+        _emit(data, 0, out, opt)
     s = "".join(out)
-    if not isinstance(data, (dict, list, tuple)):
-        s += "...\n"
+    if any([len(l) > _WIDTH and (opt[1] or " " in l[_WIDTH:]) for l in s.split("\n")]):
+        _refuse(f"a line that PyYAML folds after {_WIDTH} characters")
     if stream is None:
         return s
     stream.write(s)
 
 
+def safe_dump(data, stream=None, **kw):
+    return _dump(data, stream, False, **kw)
+
+
 def dump(data, stream=None, Dumper=None, **kw):
-    return safe_dump(data, stream, **kw)
+    return _dump(data, stream, Dumper is not SafeDumper, **kw)

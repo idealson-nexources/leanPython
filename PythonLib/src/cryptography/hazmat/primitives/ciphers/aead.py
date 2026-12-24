@@ -22,7 +22,10 @@ class AESGCM:
         self._h = _aes.block(self._w, 0)
 
     @classmethod
-    def generate_key(cls, bit_length): return _secrets.token_bytes(bit_length // 8)
+    def generate_key(cls, bit_length):
+        if bit_length not in (128, 192, 256):
+            raise ValueError("bit_length must be 128, 192, or 256")
+        return _secrets.token_bytes(bit_length // 8)
 
     def _ghash(self, a, c):
         y = 0

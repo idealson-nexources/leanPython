@@ -1,7 +1,10 @@
 """A compact pytest: fixtures, parametrisation, marks and async tests. Run with `leanPython -m pytest`."""
 import asyncio as _aio
+import collections.abc as _abc
 import contextlib as _ctx
+import enum as _enum
 import inspect as _in
+import numbers as _numbers
 import os as _os
 import re as _re
 import sys as _sys
@@ -15,33 +18,38 @@ __version__ = "8.3.3"
 class OutcomeException(BaseException): pass
 
 
-class _Skipped(OutcomeException): pass
+class Skipped(OutcomeException): pass
 
 
-class _Failed(OutcomeException): pass
+class Failed(OutcomeException): pass
 
 
-class _XFailed(_Failed): pass
+class XFailed(Failed): pass
 
 
 class UsageError(Exception): pass
 class PytestWarning(UserWarning): pass
 
 
-def fail(reason="", pytrace=True): raise _Failed(reason)
-def skip(reason="", *, allow_module_level=False): raise _Skipped(reason)
-def xfail(reason=""): raise _XFailed(reason)
+class ExitCode(_enum.IntEnum):
+    OK, TESTS_FAILED, INTERRUPTED, INTERNAL_ERROR, USAGE_ERROR, NO_TESTS_COLLECTED = range(6)
+
+
+def fail(reason="", pytrace=True): raise Failed(reason)
+def skip(reason="", *, allow_module_level=False): raise Skipped(reason)
+def xfail(reason=""): raise XFailed(reason)
 def exit(reason="", returncode=None): raise SystemExit(returncode if returncode is not None else reason)
 
 
-fail.Exception, skip.Exception, xfail.Exception = _Failed, _Skipped, _XFailed
+fail.Exception, skip.Exception, xfail.Exception = Failed, Skipped, XFailed
 
 
 def importorskip(name, minversion=None, reason=None):
     try:
-        return __import__(name)
+        __import__(name)
+        return _sys.modules[name]
     except ImportError as e:
-        raise _Skipped(reason or f"could not import {name!r}: {e}") from None
+        raise Skipped(reason or f"could not import {name!r}: {e}") from None
 
 
 # ---------------------------------------------------------------- raises, approx
@@ -51,6 +59,8 @@ class ExceptionInfo:
     @property
     def type(self):
         return type(self.value)
+
+    typename = property(lambda self: self.type.__name__)
 
     @property
     def tb(self):
@@ -67,8 +77,8 @@ class ExceptionInfo:
 
 
 class _Raises:
-    def __init__(self, exc, match=None):
-        self.exc, self.pattern = exc, match
+    def __init__(self, exc, match=None, check=None):
+        self.exc, self.pattern, self.check = exc, match, check
         self.info = ExceptionInfo()
 
     def __enter__(self):
@@ -76,18 +86,29 @@ class _Raises:
 
     def __exit__(self, t, v, tb):
         if t is None:
-            fail(f"DID NOT RAISE {self.exc!r}")
+            fail(f"DID NOT RAISE {self.exc.__name__}" if isinstance(self.exc, type) else f"DID NOT RAISE any of ({', '.join([e.__name__ for e in self.exc])})")
         if not issubclass(t, self.exc):
             return False
         self.info.value = v
         if self.pattern is not None:
             self.info.match(self.pattern)
+        if self.check is not None and not self.check(v):
+            raise AssertionError(f"check {self.check!r} did not return True")
         return True
 
 
-def raises(expected_exception, *args, match=None, **kw):
-    r = _Raises(expected_exception, match)
+def raises(expected_exception, *args, match=None, check=None, **kw):
+    if expected_exception == ():
+        if match is None and check is None:
+            raise ValueError("You must specify at least one parameter to match on.")
+        expected_exception = BaseException
+    for e in expected_exception if isinstance(expected_exception, tuple) else (expected_exception,):
+        if not (isinstance(e, type) and issubclass(e, BaseException)):
+            raise TypeError(f"Expected a BaseException type, but got {type(e).__name__!r}")
+    r = _Raises(expected_exception, match, check)
     if not args:
+        if kw:
+            raise TypeError(f"Unexpected keyword arguments passed to pytest.raises: {', '.join(sorted(kw))}")
         return r
     with r as info:
         args[0](*args[1:], **kw)
@@ -100,39 +121,92 @@ def warns(expected=Warning, *, match=None):
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
         yield rec
-    if not any(issubclass(w.category, expected) and (match is None or _re.search(match, str(w.message))) for w in rec):
-        fail(f"DID NOT WARN. No warnings of type {expected} were emitted.")
+    if not any(issubclass(w.category, expected) for w in rec):
+        fail(f"DID NOT WARN. No warnings of type {expected if isinstance(expected, tuple) else (expected,)} were emitted.")
+    if match is not None and not any(issubclass(w.category, expected) and _re.search(match, str(w.message)) for w in rec):
+        fail(f"Regex pattern did not match any of the {len(rec)} warnings emitted.")
+
+
+def _is_bool(x):
+    return type(x) is bool or type(x).__name__ in ("bool", "bool_") and type(x).__module__ == "numpy"
 
 
 class approx:
+    """Numbers, and lists, tuples and dictionaries of them; the rest that pytest compares (arrays, Decimal, dates) raises NotImplementedError."""
     __hash__ = None
 
     def __init__(self, expected, rel=None, abs=None, nan_ok=False):
+        for name, x in ("relative", rel), ("absolute", abs):
+            if x is not None and not isinstance(x, (int, float)):
+                raise NotImplementedError(f"pytest.approx (the replacement of LeanPython) with a tolerance of type {type(x).__name__}")
         self.expected, self.rel, self.abs, self.nan_ok = expected, rel, abs, nan_ok
+        kind = type(expected)
+        items = expected.values() if kind is dict else expected if kind in (list, tuple) else (expected,)
+        self._many = kind in (dict, list, tuple)
+        for x in items:
+            if isinstance(x, _abc.Collection) and not isinstance(x, (str, bytes, bytearray)):
+                raise TypeError(f"pytest.approx() does not support nested data structures: {expected!r}" if self._many else
+                                f"pytest.approx() only supports ordered sequences, but got: {expected!r}")
+            if isinstance(x, (_abc.Sized, _numbers.Complex, type(None))):
+                continue
+            if type(x).__module__ in ("decimal", "datetime", "numpy", "fractions"):
+                raise NotImplementedError(f"pytest.approx (the replacement of LeanPython) of a {type(x).__name__}")
 
-    def _tol(self, x):
+    def _tolerance(self, x):
         a = 1e-12 if self.abs is None else self.abs
-        return a if self.rel is None and self.abs is not None else max(a, (1e-6 if self.rel is None else self.rel) * abs(x))
+        if a != a or a < 0:
+            raise ValueError("absolute tolerance can't be NaN." if a != a else f"absolute tolerance can't be negative: {a}")
+        if self.rel is None and self.abs is not None:
+            return a
+        r = (1e-6 if self.rel is None else self.rel) * abs(x)
+        if r != r or r < 0:
+            raise ValueError("relative tolerance can't be NaN." if r != r else f"relative tolerance can't be negative: {r}")
+        return max(r, a)
 
-    def _eq(self, a, e):
-        if isinstance(e, dict):
-            return isinstance(a, dict) and a.keys() == e.keys() and all(self._eq(a[k], e[k]) for k in e)
-        if isinstance(e, (list, tuple)):
-            return len(a) == len(e) and all(self._eq(x, y) for x, y in zip(a, e))
+    def _same(self, a, e):
+        if _is_bool(e) and not _is_bool(a):
+            return False
         if a == e:
             return True
-        if not isinstance(e, (int, float)):
+        if _is_bool(e) or not (isinstance(e, _numbers.Complex) and isinstance(a, _numbers.Complex)):
             return False
-        if a != a or e != e:
-            return self.nan_ok and a != a and e != e
-        return abs(e) != float("inf") and abs(a - e) <= self._tol(e)
+        if e != e:
+            return self.nan_ok and a != a
+        return abs(e) != float("inf") and abs(e - a) <= self._tolerance(e)
 
     def __eq__(self, actual):
-        return self._eq(actual, self.expected)
+        e = self.expected
+        if not self._many:
+            return all([self._same(a, e) for a in actual.flat]) if type(actual).__module__ == "numpy" and hasattr(actual, "flat") else self._same(actual, e)
+        if type(e) is dict:
+            return hasattr(actual, "keys") and set(actual.keys()) == set(e) and all([self._same(actual[k], e[k]) for k in e])
+        try:
+            if len(actual) != len(e):
+                return False
+        except TypeError:
+            return False
+        return all([self._same(a, x) for a, x in zip(actual, e)])
+
+    def __bool__(self):
+        raise AssertionError("approx() is not supported in a boolean context.\nDid you mean: `assert a == approx(b)`?")
+
+    def _show(self, e):
+        if _is_bool(e) or not isinstance(e, _numbers.Complex) or abs(e) == float("inf"):
+            return str(e)
+        try:
+            t = self._tolerance(e)
+            t = (f"{t:n}" if 1e-3 <= t < 1e3 else f"{t:.1e}") + (" ∠ ±180°" if e.imag and t != float("inf") else "")
+        except ValueError:
+            t = "???"
+        return f"{e} ± {t}"
 
     def __repr__(self):
         e = self.expected
-        return f"{e} ± {self._tol(e):.1e}" if isinstance(e, (int, float)) else f"approx({e!r})"
+        if not self._many:
+            return self._show(e)
+        if type(e) is dict:
+            return "approx({" + ", ".join([f"{k!r}: {self._show(v)}" for k, v in e.items()]) + "})"
+        return "approx(" + "[("[type(e) is tuple] + ", ".join([self._show(x) for x in e]) + ("]" if type(e) is list else ",)" if len(e) == 1 else ")") + ")"
 
 
 # ---------------------------------------------------------------- marks
@@ -171,7 +245,7 @@ class ParameterSet:
 
 
 def param(*values, marks=(), id=None):
-    return ParameterSet(values, list(marks) if isinstance(marks, (list, tuple)) else [marks], id)
+    return ParameterSet(values, tuple(marks) if isinstance(marks, (list, tuple, set, frozenset)) else (marks,), id)
 
 
 # ---------------------------------------------------------------- fixtures
@@ -399,7 +473,7 @@ _BUILTIN = {n: _Fixture(f, s, None, False, None, n) for n, f, s in (
 # ---------------------------------------------------------------- collection
 class Item:
     def __init__(self, module, cls, name, func, params, marks, id, path):
-        self.module, self.cls, self.name, self.func, self.params, self.marks, self.path = module, cls, name + (f"[{id}]" if id else ""), func, params, marks, path
+        self.module, self.cls, self.name, self.func, self.params, self.marks, self.path = module, cls, name + (f"[{id}]" if id is not None else ""), func, params, marks, path
         self.nodeid = "::".join([path] + ([cls.__qualname__.replace(".", "::")] if cls else []) + [self.name])
         self.originalname = name
 
@@ -448,19 +522,23 @@ def _marks_of(o):
 
 
 def _idval(v, name, i):
-    if isinstance(v, bool) or v is None or isinstance(v, (int, float, complex)):
+    if isinstance(v, (int, float, complex, type(None))) and not isinstance(v, _enum.Enum):
         return str(v)
     if isinstance(v, str):
         return v.encode("unicode_escape").decode()
     if isinstance(v, bytes):
         return "".join(chr(b) if 32 <= b < 127 else f"\\x{b:02x}" for b in v)
-    if isinstance(v, (type, _types.FunctionType)):
+    if isinstance(v, _enum.Enum):
+        return str(v)
+    if isinstance(v, _re.Pattern):
+        return v.pattern if isinstance(v.pattern, str) else _idval(v.pattern, name, i)
+    if isinstance(getattr(v, "__name__", None), str):
         return v.__name__
     return f"{name}{i}"
 
 
 def _expand(f, marks):
-    """[(params, extra marks, id)] for the parametrize marks, innermost decorator varying fastest last."""
+    """[(params, extra marks, id)] for the parametrize marks; the values of the decorator that is nearest to the function vary slowest."""
     combos = [({}, [], [])]
     for m in marks:
         if m.name != "parametrize":
@@ -491,8 +569,10 @@ def _expand(f, marks):
         if indirect:
             rows = [({(("indirect", k) if indirect is True or k in indirect else k): v for k, v in p.items()}, e, i) for p, e, i in rows]
         ns = [i for _, _, i in rows]
-        rows = [(p, e, i if ns.count(i) == 1 else f"{i}{ns[:k].count(i)}") for k, (p, e, i) in enumerate(rows)]
-        combos = [({**a, **p}, b + e, c + [i]) for p, e, i in rows for a, b, c in combos]
+        rows = [(p, e, i if ns.count(i) == 1 else f"{i}{'_' * i[-1:].isdigit()}{ns[:k].count(i)}") for k, (p, e, i) in enumerate(rows)]
+        if not rows:
+            rows = [({n: None for n in names}, [MarkDecorator("skip", (), {"reason": f"got empty parameter set for ({', '.join(names)})"})], "NOTSET")]
+        combos = [({**a, **p}, [*b, *e], c + [i]) for a, b, c in combos for p, e, i in rows]
     return combos
 
 
@@ -518,6 +598,7 @@ class _Runner:
         self.fin = []        # (scope, scope key, finalizer)
         self.loop = None
         self.conftests = {}
+        self.calling = True
 
     # fixtures: innermost definition wins (class, module, conftests outwards, builtin)
     def find(self, name, item, below=None):
@@ -646,8 +727,15 @@ class _Runner:
     def execute(self, item):
         self.instance = item.cls() if item.cls else None
         inst = self.instance
+        self.calling = False
         for n in self.autouse(item):
             self.fixture(n, item)
+        f = getattr(inst, item.originalname) if inst is not None else item.func
+        call = lambda g: g(*(f,) if _in.signature(g).parameters else ())
+        if hasattr(inst, "setup_method"):
+            call(inst.setup_method)
+        if hasattr(inst, "teardown_method"):
+            self.fin.append((("function", self.key("function", item)), lambda: call(inst.teardown_method), None))
         for m in item.iter_markers("usefixtures"):
             for n in m.args:
                 self.fixture(n, item)
@@ -657,16 +745,12 @@ class _Runner:
                 kw[a] = item.params[a]
             elif a not in getattr(item.func, "hypothesis", ()):
                 kw[a] = self.fixture(a, item)
-        f = getattr(inst, item.originalname) if inst is not None else item.func
-        if hasattr(inst, "setup_method"):
-            inst.setup_method(*(f,) if _in.signature(inst.setup_method).parameters else ())
+        self.calling = True
         try:
             r = f(**kw)
             if _in.iscoroutine(r):
                 self.run(r)
         finally:
-            if hasattr(inst, "teardown_method"):
-                inst.teardown_method(*(f,) if _in.signature(inst.teardown_method).parameters else ())
             if self.loop is not None:
                 for t in _aio.all_tasks(self.loop):
                     t.cancel()
@@ -706,9 +790,9 @@ def _collect(path, runner):
             v = v.__func__ if static else v
             if n.startswith("test") and isinstance(v, _types.FunctionType):
                 ms = list(reversed(_marks_of(v))) + marks
-                rows = _expand(v, ms)
+                rows = _expand(v, _marks_of(v) + marks)
                 names = _argnames(v, cls is not None and not static)
-                probe = Item(mod, cls, n, v, {}, ms, "", path)
+                probe = Item(mod, cls, n, v, {}, ms, None, path)
                 todo, seen = [a for a in names if a != "request"] + list(runner.autouse(probe)) + [a for m in ms if m.name == "usefixtures" for a in m.args], set()
                 while todo:
                     a = todo.pop(0)
@@ -722,10 +806,10 @@ def _collect(path, runner):
                     if fx.params is not None and not any(("indirect", a) in p for p, _, _ in rows):
                         ps = [(x.values[0], x.marks, x.id) if isinstance(x, ParameterSet) else (x, [], None) for x in fx.params]
                         ids = fx.ids
-                        rows = [({**p, ("fixture", a): x}, e + mk, i + [pid or (ids(x) if callable(ids) else ids[j] if ids else _idval(x, a, j))])
+                        rows = [({**p, ("fixture", a): x}, [*e, *mk], i + [pid or (ids(x) if callable(ids) else ids[j] if ids else _idval(x, a, j))])
                                 for p, e, i in rows for j, (x, mk, pid) in enumerate(ps)]
                 for p, ex, i in rows:
-                    it = Item(mod, cls, n, v, p, ex + ms, "-".join(i), path)
+                    it = Item(mod, cls, n, v, p, ex + ms, "-".join(i) if i else None, path)
                     it.static = static
                     items.append(it)
             elif isinstance(v, type) and n.startswith("Test") and "__init__" not in v.__dict__:
@@ -805,7 +889,7 @@ def main(args=None, plugins=None):
     for path, node in _find(opts.paths or ["."], opts.ignore):
         try:
             its = _collect(path, runner)
-        except _Skipped:
+        except Skipped:
             record("skipped", path)
             continue
         except (Exception, OutcomeException) as e:
@@ -834,20 +918,20 @@ def main(args=None, plugins=None):
         try:
             for m in item.iter_markers():
                 if m.name == "skip" or m.name == "skipif" and _condition(m, item):
-                    raise _Skipped(m.kwargs.get("reason", m.args[0] if m.args and m.name == "skip" else ""))
+                    raise Skipped(m.kwargs.get("reason", m.args[0] if m.args and m.name == "skip" else ""))
             runner.execute(item)
             if xf is not None:
                 kind = "xpassed"
                 if xf.kwargs.get("strict"):
-                    kind, err = "failed", _Failed("[XPASS(strict)]")
-        except _Skipped:
+                    kind, err = "failed", Failed("[XPASS(strict)]")
+        except Skipped:
             kind = "skipped"
-        except _XFailed:
+        except XFailed:
             kind = "xfailed"
         except KeyboardInterrupt:
             raise
         except (Exception, OutcomeException, SystemExit) as e:
-            kind, err = ("xfailed", None) if xf is not None and (xf.kwargs.get("raises") is None or isinstance(e, xf.kwargs["raises"])) else ("failed", e)
+            kind, err = ("xfailed", None) if xf is not None and (xf.kwargs.get("raises") is None or isinstance(e, xf.kwargs["raises"])) else ("failed" if runner.calling else "error", e)
         nx = items[n + 1] if n + 1 < len(items) else None
         try:
             runner.teardown(lambda sk: nx is not None and sk[0] != "function" and sk[1] == runner.key(sk[0], nx))
@@ -856,12 +940,12 @@ def main(args=None, plugins=None):
         record(kind, item.nodeid, err)
         durations.append((_time.time() - t, item.nodeid))
         if opts.verbose:
-            print(f"{item.nodeid} {kind.upper()}")
+            print(item.nodeid, {"xfailed": "XFAIL", "xpassed": "XPASS"}.get(kind, kind.upper()))
         else:
             if item.path != cur:
                 out.write(("\n" if cur else "") + item.path + " ")
                 cur = item.path
-            out.write({"passed": ".", "failed": "F", "skipped": "s", "xfailed": "x", "xpassed": "X"}[kind])
+            out.write({"passed": ".", "failed": "F", "skipped": "s", "xfailed": "x", "xpassed": "X", "error": "E"}[kind])
         out.flush()
         lim = 1 if opts.exitfirst else opts.maxfail
         if lim and results.get("failed", 0) + results.get("error", 0) >= lim:

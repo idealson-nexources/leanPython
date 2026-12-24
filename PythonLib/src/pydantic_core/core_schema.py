@@ -20,7 +20,7 @@ def _simple(type_):
     return schema
 
 
-for _t in "any none bool int float str bytes decimal date time datetime timedelta callable uuid url generator complex".split():
+for _t in "any none bool int float str bytes decimal date time datetime timedelta callable uuid".split():
     globals()[_t + "_schema"] = _simple(_t)
 
 
@@ -94,3 +94,9 @@ class SerializationInfo:
 
 FieldSerializationInfo = SerializationInfo
 SerializerFunctionWrapHandler = ValidatorFunctionWrapHandler = Any
+
+
+def __getattr__(name):
+    if name.endswith("_schema") and not name.startswith("_"):
+        raise NotImplementedError(f"core_schema.{name}")
+    raise AttributeError(f"module 'pydantic_core.core_schema' has no attribute {name!r}")

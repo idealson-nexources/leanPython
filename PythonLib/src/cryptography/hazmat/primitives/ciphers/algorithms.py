@@ -1,5 +1,5 @@
 class AES:
-    name, block_size = "AES", 128
+    name, block_size, key_sizes = "AES", 128, frozenset({128, 192, 256, 512})
 
     def __init__(self, key):
         self.key = bytes(key)

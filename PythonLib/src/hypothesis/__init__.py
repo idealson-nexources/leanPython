@@ -1,4 +1,5 @@
-"""Property-based testing by random generation (no shrinking); seeded per test, so runs are reproducible."""
+"""Property-based testing by random generation (no shrinking); seeded per test, so runs are reproducible. Values are other ones than those that
+hypothesis tries, and the strategies give fewer kinds of them (no infinities or NaN from `floats`, no surrogates or rare characters from `text`)."""
 import functools as _ft
 import inspect as _in
 import random as _random

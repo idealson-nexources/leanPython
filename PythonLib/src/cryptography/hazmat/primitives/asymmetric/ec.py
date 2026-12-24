@@ -5,13 +5,12 @@ import hmac as _hmac
 import secrets as _secrets
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives._der import pem, tlv
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PublicFormat, PrivateFormat
 from cryptography.hazmat.primitives.asymmetric.utils import Prehashed, encode_dss_signature, decode_dss_signature
 
 
 class EllipticCurve:
-    def __eq__(self, o): return type(self) is type(o)
-    def __hash__(self): return hash(self.name)
+    pass
 
 
 class SECP256K1(EllipticCurve):
@@ -88,7 +87,7 @@ def _on_curve(c, x, y):
 
 class ECDSA:
     def __init__(self, algorithm, deterministic_signing=False):
-        self.algorithm = algorithm
+        self.algorithm, self.deterministic_signing = algorithm, deterministic_signing
 
 
 class ECDH: pass
@@ -105,7 +104,18 @@ def _digest(data, alg):
 
 class EllipticCurvePublicNumbers:
     def __init__(self, x, y, curve):
+        if type(x) is not int or type(y) is not int:
+            raise TypeError("x and y must be integers.")
+        if not isinstance(curve, EllipticCurve):
+            raise TypeError("curve must provide the EllipticCurve interface.")
         self.x, self.y, self.curve = x, y, curve
+
+    def __eq__(self, o):
+        if not isinstance(o, EllipticCurvePublicNumbers):
+            return NotImplemented
+        return (self.x, self.y, self.curve.name) == (o.x, o.y, o.curve.name)
+
+    def __hash__(self): return hash((self.x, self.y, self.curve.name))
 
     def public_key(self, backend=None):
         if not _on_curve(self.curve, self.x, self.y):
@@ -117,8 +127,18 @@ class EllipticCurvePrivateNumbers:
     def __init__(self, private_value, public_numbers):
         self.private_value, self.public_numbers = private_value, public_numbers
 
+    def __eq__(self, o):
+        if not isinstance(o, EllipticCurvePrivateNumbers):
+            return NotImplemented
+        return (self.private_value, self.public_numbers) == (o.private_value, o.public_numbers)
+
+    def __hash__(self): return hash((self.private_value, self.public_numbers))
+
     def private_key(self, backend=None):
-        return derive_private_key(self.private_value, self.public_numbers.curve)
+        k = derive_private_key(self.private_value, self.public_numbers.curve)
+        if k.public_key().public_numbers() != self.public_numbers:
+            raise ValueError("Invalid EC key.")
+        return k
 
 
 class EllipticCurvePublicKey:
@@ -153,6 +173,16 @@ class EllipticCurvePublicKey:
         return EllipticCurvePublicNumbers(*self._pt, self.curve)
 
     def public_bytes(self, encoding, format):
+        if not isinstance(encoding, Encoding):
+            raise TypeError("encoding must be an item from the Encoding enum")
+        if not isinstance(format, PublicFormat):
+            raise TypeError("format must be an item from the PublicFormat enum")
+        if format is PublicFormat.OpenSSH or encoding is Encoding.OpenSSH:
+            raise NotImplementedError("keys in the format of OpenSSH are not available in LeanPython")
+        if (encoding is Encoding.X962) != (format in (PublicFormat.CompressedPoint, PublicFormat.UncompressedPoint)) or format in (PublicFormat.Raw, PublicFormat.PKCS1):
+            raise ValueError("format is invalid with this key")
+        if encoding not in (Encoding.DER, Encoding.PEM, Encoding.X962):
+            raise TypeError("encoding must be Encoding.DER or Encoding.PEM")
         x, y = (v.to_bytes(32, "big") for v in self._pt)
         if format is PublicFormat.CompressedPoint:
             return bytes([2 + (y[-1] & 1)]) + x
@@ -180,7 +210,7 @@ class EllipticCurvePublicKey:
             raise InvalidSignature
 
     def __eq__(self, o):
-        return isinstance(o, EllipticCurvePublicKey) and self.curve == o.curve and self._pt == o._pt
+        return isinstance(o, EllipticCurvePublicKey) and self.curve.name == o.curve.name and self._pt == o._pt
 
     def __hash__(self):
         return hash(self._pt)
@@ -202,6 +232,18 @@ class EllipticCurvePrivateKey:
         return EllipticCurvePrivateNumbers(self._d, self.public_key().public_numbers())
 
     def private_bytes(self, encoding, format, encryption_algorithm):
+        if not isinstance(encoding, Encoding):
+            raise TypeError("encoding must be an item from the Encoding enum")
+        if not isinstance(format, PrivateFormat):
+            raise TypeError("format must be an item from the PrivateFormat enum")
+        if not isinstance(encryption_algorithm, NoEncryption):
+            raise TypeError("Encryption algorithm must be a KeySerializationEncryption instance")
+        if format is PrivateFormat.OpenSSH:
+            raise NotImplementedError("keys in the format of OpenSSH are not available in LeanPython")
+        if format is PrivateFormat.Raw:
+            raise ValueError("format is invalid with this key")
+        if encoding not in (Encoding.DER, Encoding.PEM):
+            raise TypeError("encoding must be Encoding.DER or Encoding.PEM")
         d, pub = self._d.to_bytes(32, "big"), b"\x04" + b"".join(v.to_bytes(32, "big") for v in self.public_key()._pt)
         if format is PrivateFormat.TraditionalOpenSSL:
             der = tlv(0x30, b"\x02\x01\x01" + tlv(4, d) + tlv(0xA0, self.curve._oid) + tlv(0xA1, tlv(3, b"\0" + pub)))
@@ -213,6 +255,8 @@ class EllipticCurvePrivateKey:
         raise ValueError("Unsupported format")
 
     def exchange(self, algorithm, peer_public_key):
+        if self.curve.name != peer_public_key.curve.name:
+            raise ValueError("Error computing shared key.")
         return _affine(self.curve, _mul(self.curve, self._d, peer_public_key._pt))[0].to_bytes(32, "big")
 
     def sign(self, data, signature_algorithm):
@@ -220,22 +264,29 @@ class EllipticCurvePrivateKey:
         n = c._n
         h = _digest(data, signature_algorithm)[:32]
         e = int.from_bytes(h, "big")
-        # nonce of RFC 6979, with SHA-256
+        # nonce of RFC 6979, with SHA-256; with the hash of the message when `deterministic_signing` asks for the same signature everywhere
+        a, size = signature_algorithm.algorithm, 32
+        name = "sha256"
+        if signature_algorithm.deterministic_signing:
+            name, size = getattr(a, "_algorithm", a).name.replace("-", "_"), a.digest_size
         x = self._d.to_bytes(32, "big") + (e % n).to_bytes(32, "big")
-        V, K = b"\1" * 32, b"\0" * 32
+        V, K = b"\1" * size, b"\0" * size
         for t in (b"\0", b"\1"):
-            K = _hmac.digest(K, V + t + x, "sha256")
-            V = _hmac.digest(K, V, "sha256")
+            K = _hmac.digest(K, V + t + x, name)
+            V = _hmac.digest(K, V, name)
         while True:
-            V = _hmac.digest(K, V, "sha256")
-            k = int.from_bytes(V, "big")
+            T = b""
+            while len(T) < 32:
+                V = _hmac.digest(K, V, name)
+                T += V
+            k = int.from_bytes(T[:32], "big")
             if 0 < k < n:
                 r = _affine(c, _mul(c, k, c._g))[0] % n
                 s = pow(k, -1, n) * (e + r * self._d) % n
                 if r and s:
                     return encode_dss_signature(r, s)
-            K = _hmac.digest(K, V + b"\0", "sha256")
-            V = _hmac.digest(K, V, "sha256")
+            K = _hmac.digest(K, V + b"\0", name)
+            V = _hmac.digest(K, V, name)
 
 
 def derive_private_key(private_value, curve, backend=None):

@@ -43,6 +43,9 @@ def one_of(*s):
 
 def integers(min_value=None, max_value=None):
     lo, hi = min_value, max_value
+    if lo is not None and hi is not None and lo > hi:
+        from hypothesis.errors import InvalidArgument
+        raise InvalidArgument(f"Cannot have max_value={hi} < min_value={lo}")
 
     def draw(r, n):
         a = lo if lo is not None else (hi if hi is not None else 0) - (1 << r.choice((4, 8, 32, 64, 128)))
@@ -55,7 +58,13 @@ def integers(min_value=None, max_value=None):
     return SearchStrategy(draw)
 
 
+def _only(what, options):
+    if options:
+        raise NotImplementedError(f"hypothesis (the replacement of LeanPython): {what} with {', '.join(options)}")
+
+
 def floats(min_value=None, max_value=None, allow_nan=None, allow_infinity=None, width=64, **kw):
+    _only("floats", [*kw] + ["width"] * (width != 64))
     a, b = -1e6 if min_value is None else min_value, 1e6 if max_value is None else max_value
     return SearchStrategy(lambda r, n: float(a) if n == 0 else float(b) if n == 1 else r.uniform(a, b))
 
@@ -67,7 +76,9 @@ def _size(r, n, lo, hi):
 def binary(min_size=0, max_size=None): return SearchStrategy(lambda r, n: r.randbytes(_size(r, n, min_size, max_size)))
 
 
-def characters(min_codepoint=32, max_codepoint=0x2FF, **kw): return SearchStrategy(lambda r, n: chr(r.randint(min_codepoint, max_codepoint)))
+def characters(min_codepoint=32, max_codepoint=0x2FF, **kw):
+    _only("characters", [*kw])
+    return SearchStrategy(lambda r, n: chr(r.randint(min_codepoint, max_codepoint)))
 
 
 def text(alphabet=None, min_size=0, max_size=None):

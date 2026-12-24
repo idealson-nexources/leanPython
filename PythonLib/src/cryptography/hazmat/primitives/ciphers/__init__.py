@@ -17,6 +17,8 @@ class CipherContext:
         return r
 
     def finalize(self):
+        if self._done:
+            raise AlreadyFinalized("Context was already finalized.")
         self._done = True
         return b""
 
