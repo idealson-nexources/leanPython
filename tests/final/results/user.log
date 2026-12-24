@@ -19,3 +19,7 @@ our test_format RESULT test_format run 19 fail 0 err 0 skip 0 0.0
 our test_getpass RESULT test_getpass run 14 fail 0 err 0 skip 0 0.2
 our test_glob RESULT test_glob run 18 fail 0 err 0 skip 3 0.6
 our test_grp RESULT test_grp run 4 fail 0 err 0 skip 0 0.0
+our test_decimal RESULT test_decimal run 719 fail 0 err 0 skip 13 6.9
+our test_httpservers RESULT test_httpservers run 78 fail 0 err 0 skip 0 4.3
+our test_import RESULT test_import run 104 fail 0 err 2 skip 2 2.8
+our test_locale RESULT test_locale run 62 fail 0 err 0 skip 1 0.0
