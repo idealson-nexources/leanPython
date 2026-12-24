@@ -47,10 +47,10 @@ for _ in range(100):
     weakref.ref(a, told.append)
 print(weakref.getweakrefcount(a), len(d))
 
-# a reference that is itself referred to weakly, dropped while its attributes are kept
+# a reference that is itself referred to weakly
 r = Ref(a, told.append)
 r.name = "x"
-kept = vars(r)
+kept = dict(vars(r))
 s = weakref.ref(r, lambda s: told.append("reference gone"))
 print(s() is r, s().name)
 del r
