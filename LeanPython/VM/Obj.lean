@@ -1369,12 +1369,15 @@ def gcSoon : BaseIO Unit := do
   if n < gcNever then Gc.tick (max 2000 ((← gcStep.get) / 100)).toUSize
 /-- Did the program ask for this collection to come sooner (1), or the one before (2)? -/
 initialize gcHurry : Cell Nat ← mkCell 0
-/-- The next collection comes after `n` objects at most: `gc.enable`, for a program may wait for it then, and `gc.set_threshold`. The count goes on, and nothing is
-put off. This is done for one collection of two: each goes through as much as it takes, and a program that calls these again and again would do little else. -/
+/-- The next collection comes after `n` objects at most: `gc.enable` and `gc.set_threshold`, for a program may wait for it from there on. One whose time came
+before, while the program wanted none, waits for these `n` too: made at once, it would be over when the program begins to wait. The count goes on.
+This is done for one collection of two: each goes through as much as it takes, and a program that calls these again and again would do little else, or put off
+the collection each time; for the other one, a time that came is not put off. -/
 def gcHasten (n : Nat) : BaseIO Unit := do
   if (← gcHurry.get) == 0 then
     gcHurry.set 1
     Gc.within n.toUSize
+  else if ← Gc.overdue then Gc.remind
 /-- `PyGC_Enable`, `gc.enable` and `gc.disable`. Objects are counted all the time, as in CPython, and neither changes the count: greenlet turns the collector off and on at each
 change of stack, so that a count that began again there never came to its end, and no cycle was ever freed. If the time to collect came meanwhile, the collection
 is made at the next safe point, not here: this may be in the middle of such a change. -/

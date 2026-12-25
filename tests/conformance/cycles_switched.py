@@ -118,4 +118,5 @@ for _ in range(300_000):
     within()
 print("threshold 0", Node.alive)
 gc.set_threshold(700, 10, 10)
-print(gc.get_threshold(), gc.collect() >= 300_000, Node.alive)
+gc.collect()
+print(gc.get_threshold(), Node.alive)

@@ -905,7 +905,7 @@ initialize due : Cell Bool ← mkCell false
 /-- Count one more object that may belong to a cycle; also sets how many remain before a collection when `n` is not 0. `due` is set when none remains, and
 every 1024 objects. The biggest `n` asks how many were counted since, also when that went on after the time to collect; the one before, whether that time came.
 With the highest bit alone, the rest of `n` is how many may remain at most: what was counted stays counted. -/
-@[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_ == (size_t)-2) n_ = left_ == 0 || left_ > all_; else if (n_ >> 63) { n_ = n_ << 1 >> 1; if (left_ <= all_ && left_ > n_) { all_ -= left_ - n_; left_ = n_; } } else if (n_) left_ = all_ = n_; else if ((--left_ & 1023) == 0) lp_gc_due(); n_; })"]
+@[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_ == (size_t)-2) n_ = left_ == 0 || left_ > all_; else if (n_ >> 63) { n_ = n_ << 1 >> 1; if (left_ - 1 >= n_) { all_ -= left_ - n_; left_ = n_; } } else if (n_) left_ = all_ = n_; else if ((--left_ & 1023) == 0) lp_gc_due(); n_; })"]
 private opaque tickPrim (n : USize) : BaseIO USize
 @[noinline] private def tickAny (n : USize) : BaseIO USize := tickPrim n
 def tick (n : USize) : BaseIO Unit := discard <| tickAny n
@@ -914,7 +914,7 @@ def made : BaseIO USize := tickAny (0 - 1)
 /-- Were as many objects made as `tick` was told? It stays so until `tick` is told again: the count is that of the process, and an interpreter that wants
 no collection leaves its turn to another one. -/
 def overdue : BaseIO Bool := return (← tickAny (0 - 2)) != 0
-/-- The collection comes after `n` objects, or sooner if fewer remained: what was counted is kept, and nothing is put off. -/
+/-- The collection comes after `n` objects, or sooner if fewer remained; also when its time came already. What was counted is kept. -/
 def within (n : USize) : BaseIO Unit := discard <| tickAny (n ||| 0x8000000000000000)
 /-- See at the next safe point if it is time to collect. -/
 def remind : BaseIO Unit := setDue
