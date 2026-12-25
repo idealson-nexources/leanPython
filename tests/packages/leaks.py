@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""leaks.py OUT INTERPRETER CPYTHON [NAME ...]: does an operation that is made again and again keep memory? The operations are in leaks.txt.
+"""leaks.py OUT INTERPRETER CPYTHON [NAME | NAME.OPERATION ...]: does an operation that is made again and again keep memory? The operations are in leaks.txt.
 
 Each operation has a process of its own: 2 seconds first, then 4 parts of as many turns, the memory (VmRSS) read after each, after gc.collect(). One that grew
 by more than 200 KB is measured again, with 20 parts of 3 seconds: many only take a while to reach their level. LEAK: it still grows in the last three quarters, each of them, and by 5 bytes a turn
@@ -124,7 +124,7 @@ if __name__ == "__main__":
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=a", "-keyout", OUT + "/k.pem", "-out", OUT + "/c.pem"], check=True, stderr=subprocess.DEVNULL)
         open(OUT + "/cert.pem", "w").write(open(OUT + "/k.pem").read() + open(OUT + "/c.pem").read())
     with cf.ThreadPoolExecutor(int(os.environ.get("JOBS", 3))) as pool, open(OUT + "/table", "a") as table:
-        for job, r, c in pool.map(one, [j for j in read() if not names or j[0] in names]):
+        for job, r, c in pool.map(one, [j for j in read() if not names or j[0] in names or f"{j[0]}.{j[3]}" in names]):
             if isinstance(r, str): line = f"{r} | CPython: {c}"
             else: line = f"{r[0]} turns, {lost(r)} bytes" + (f", levels {r[1][0]} to {r[1][-1]} KB" if len(r[1]) > 5 and c is None else "") + (f" LEAK, CPython {lost(c) if not isinstance(c, str) else c}, objects {r[2]:+}, KB {r[1]}" if c is not None else "")
             print(f"{job[0]} | {job[3]} | {line}", file=table, flush=True)
