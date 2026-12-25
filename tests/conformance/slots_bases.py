@@ -32,3 +32,9 @@ show("Tk", Exception, M, __slots__=("__dict__",))
 show("Tl", Exception, M, __slots__=("__weakref__",))
 show("Tm", M, Exception)
 show("Tn", set, M, __slots__=("__weakref__",))
+
+import collections
+for b in object, Exception, StopIteration, OSError, collections.deque, list, dict, set, collections.OrderedDict, collections.defaultdict, float, str:
+    class E(b): __slots__ = ("a", "b", "c")
+    class F(E): __slots__ = "d", "__weakref__" if not E.__weakrefoffset__ else "e"
+    print(b.__name__, b.__basicsize__, E.__basicsize__, F.__basicsize__)
