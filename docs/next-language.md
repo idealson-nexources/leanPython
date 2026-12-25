@@ -462,7 +462,7 @@ CPython: ^
 here:    ^^^^^^^^^^^^^^^^^^^^
 ```
 
-When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python; and -1 for a frame made by `PyFrame_New`, where CPython gives the instruction `RESUME`.
+When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`; and a frame that `PyFrame_New` makes for the code of a module is at line 1, in CPython at line 0.
 
 ### 3.13 `sys.exit` in `sitecustomize`
 
