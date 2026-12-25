@@ -118,6 +118,7 @@ private def cFile (name : String) (a b c d : USize) : M USize := do
 @[export PyMarshal_ReadObjectFromFile] def marshalReadFile (f : USize) : BaseIO USize := obj do
   mloadTop fun n => do
     if n == 0 then return .empty
+    roomFor n.toUSize
     let b ← calloc n.toUSize
     let k ← cFile "fread" b 1 n.toUSize f
     let r ← getBytes b k

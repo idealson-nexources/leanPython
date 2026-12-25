@@ -1,0 +1,40 @@
+# Which class is the best base, and what `__slots__` may still add below it
+class A: __slots__ = ()
+class M: pass
+class W: __slots__ = ("__weakref__",)
+class D: __slots__ = ("__dict__",)
+class S: __slots__ = ("a",)
+def show(name, *bases, **ns):
+    try: c = type(name, bases, ns)
+    except TypeError as e: return print(name, "!", e)
+    print(name, sorted(k for k in c.__dict__ if k in ("__dict__", "__weakref__")), c.__dictoffset__, c.__weakrefoffset__, c.__basicsize__, c.__base__.__name__)
+show("T0", A, M, __slots__=())
+show("T1", A, M)
+show("T2", A, M, __slots__=("__dict__",))
+show("T3", A, M, __slots__=("__dict__", "__weakref__"))
+show("T4", M, A, __slots__=("__dict__",))
+show("T5", M, A, __slots__=("__weakref__",))
+show("T6", A, W, __slots__=("__weakref__",))
+show("T7", W, D, __slots__=("__weakref__",))
+show("T8", W, D, __slots__=("__dict__",))
+show("T9", W, D, __slots__=())
+show("Ta", W, D)
+show("Tb", W, D, S, __slots__=("__dict__",))
+show("Tc", W, D, S, __slots__=("__weakref__",))
+show("Td", A, S, M)
+show("Te", S, M, __slots__=("__dict__",))
+show("Tf", M, S, __slots__=("__dict__",))
+show("Tg", int, M, __slots__=("__dict__",))
+show("Th", M, int, __slots__=("__dict__",))
+show("Ti", M, int, __slots__=("__weakref__",))
+show("Tj", int, __slots__=("__weakref__",))
+show("Tk", Exception, M, __slots__=("__dict__",))
+show("Tl", Exception, M, __slots__=("__weakref__",))
+show("Tm", M, Exception)
+show("Tn", set, M, __slots__=("__weakref__",))
+
+import collections
+for b in object, Exception, StopIteration, OSError, collections.deque, list, dict, set, collections.OrderedDict, collections.defaultdict, float, str:
+    class E(b): __slots__ = ("a", "b", "c")
+    class F(E): __slots__ = "d", "__weakref__" if not E.__weakrefoffset__ else "e"
+    print(b.__name__, b.__basicsize__, E.__basicsize__, F.__basicsize__)

@@ -119,12 +119,10 @@ def nativeFlags (t b : USize) (hasDict : Bool) : M Unit := do
       if f &&& fPayload == 0 && !m.is (.cls r) then
         let m ← typeC m
         if m != ob then if ← tyHas m fMirror then f := f ||| fPayload
-  -- so are the values of its `__slots__`
-  let hasOwn ← if let .cls r ← clsOf t then pure (hasDict || (← rdCls r).nslots > 0) else pure hasDict
   -- weak references know an object by its attributes: here too when the list of them is not in the object (Py_TPFLAGS_MANAGED_WEAKREF);
   -- those of an object that holds its dictionary are there, where its C code looks (greenlet)
   let inBlock := (← peek (t + ty.tp_dictoffset)) != 0
-  if (hasOwn || (← tyHas t fManagedWeak)) && !inBlock || (← tyHas t fManagedDict) then f := f ||| fAttrs
+  if (hasDict || (← tyHas t fManagedWeak)) && !inBlock || (← tyHas t fManagedDict) then f := f ||| fAttrs
   addFlags t f
 
 /-- Signature at the head of a documentation (`_PyType_DocWithoutSignature`). -/
@@ -408,7 +406,7 @@ def fill (c : Value) (t : USize) : M Unit := do
   let .cls r := c | return
   let d ← rdCls r
   let b ← peek (t + ty.tp_base)
-  let native ← if b == 0 then pure false else isNative b
+  let native ← if d.inC then pure true else if b == 0 then pure false else isNative b
   if d.builtin then
     let full := d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)
     let ns ← rdDict d.ns
@@ -458,7 +456,7 @@ def fill (c : Value) (t : USize) : M Unit := do
     let nm ← toC (.str d.name)
     poke (t + ht.ht_name) nm
     poke (t + ht.ht_qualname) (← toC (.str (if d.qual.isEmpty then d.name else d.qual)))
-    if let some s := (← rdDict d.ns).getStr? "__slots__" then poke (t + ht.ht_slots) (← toC s)
+    if ((← rdDict d.ns).getStr? "__slots__").isSome then poke (t + ht.ht_slots) (← toC (.tuple (d.members.map Value.str)))
     if native then
       -- the instances are blocks of the C base, with their dictionary where the base has its own, or in the prefix
       poke (t + ty.tp_flags) ((← flagsOf t) &&& ~~~(fMirror ||| fPayload ||| fAttrs ||| fManagedDict))
@@ -472,13 +470,16 @@ def fill (c : Value) (t : USize) : M Unit := do
     if native then
       -- it may come from a base that is not the first one
       if (← peek (t + ty.tp_dictoffset)) == 0 - 1 then addFlags t fManagedDict
-      nativeFlags t b d.hasDict
+      nativeFlags t b (d.hasDict || d.hasWeak && (← peek (t + ty.tp_weaklistoffset)) == 0)
       -- as in CPython, for the code that looks at it: the dictionary is not in the block
       if d.hasDict && (← peek (t + ty.tp_dictoffset)) == 0 then
         poke (t + ty.tp_dictoffset) (0 - 1)
         addFlags t fManagedDict
+      if d.hasWeak && (← peek (t + ty.tp_weaklistoffset)) == 0 then
+        poke (t + ty.tp_weaklistoffset) managedWeak
+        addFlags t fManagedWeak
       poke (t + ty.tp_traverse) (← symAddr "PyLean_subtype_traverse")
-      poke (t + ty.tp_clear) (← peek (b + ty.tp_clear))
+      poke (t + ty.tp_clear) (← symAddr "PyLean_subtype_clear")
       addFlags t fGc
       poke (t + ty.tp_free) (← symAddr "PyObject_GC_Del")
       poke (t + ty.tp_alloc) (← symAddr "PyType_GenericAlloc")
@@ -486,9 +487,16 @@ def fill (c : Value) (t : USize) : M Unit := do
 
 /-- `update_slot`: an attribute of a class changed, whose type and those of its subclasses must follow. -/
 partial def changed (c : Value) (name : String) : M Unit := do
+  let .cls r := c | return
+  if name == "__abstractmethods__" then
+    -- `Py_TPFLAGS_IS_ABSTRACT`
+    let t ← mirrorGet r.raw
+    if t != 0 then
+      let fl ← flagsOf t
+      poke (t + ty.tp_flags) (if (← rdCls r).abstract then fl ||| 0x100000 else fl &&& ~~~0x100000)
+    return
   let gs := slotGroups.get.filter fun g => g.any (·.name == name)
   if gs.isEmpty then return
-  let .cls r := c | return
   let d ← rdCls r
   let t ← mirrorGet r.raw
   if t != 0 && !d.builtin then for g in gs do updateSlot c t g
@@ -573,6 +581,7 @@ def newNative (c prim : Value) : M (Option Value) := do
 where
   /-- Has the class, or one of its bases, a type made by C? -/
   inC (c : Value) (r : U) : BaseIO Bool := do
+    if (← rdCls r).inC then return true
     let t ← mirrorGet r.raw
     if t != 0 then return ← isNative t
     if (← rdCls r).builtin then return false
@@ -605,12 +614,23 @@ initialize classSet.set fun v c => do
   incRef new
   poke (p + 8) new
   typeBack old
-initialize nativeNew.set fun c prim => do
-  match ← (newNative c prim).toBaseIO with
-  | .ok r => return r
-  | .error e =>
-    (← unraisableHook.get) e "Exception ignored in the creation of an instance of: " c
-    return none
+initialize nativeNew.set newNative
+initialize nativeSlot.set fun c j v x => do
+  let (t, p) := (← typeC c, ← nativeOf v)
+  if p == 0 then return none
+  let at_ := p + (← peek (t + (← peek ((← tyOf t) + ty.tp_basicsize)) + 40 * j.toUSize + 16))
+  let old ← peek at_
+  let some x := x | return ← if old == 0 then pure (some .unbound) else some <$> fromC old
+  poke at_ (← toC x)
+  if old != 0 then between (decRef old)
+  return some .none
+initialize nativeSet.set fun v name x => do
+  let p ← nativeOf v
+  if p == 0 then return false
+  let f ← peek ((← tyOf p) + ty.tp_setattro)
+  if f == 0 || f == (← genericStubs.get).getD "tp_setattro" 0 || f == (← symAddr "PyObject_GenericSetAttr") then return false
+  discard <| statusRes (← callV f #[v, .str name, x])
+  return true
 initialize nativeItem.set fun v i => do
   let p ← nativeOf v
   if p == 0 then return none
@@ -644,7 +664,7 @@ initialize nativeAttr.set fun name c => do
     -- the instances of a metaclass are types, with more fields if it is written in C
     if d.native && name == "__basicsize__" then return ← num ty.tp_basicsize
     if d.native && name == "__itemsize__" then return ← num ty.tp_itemsize
-    return none
+    if !(d.native && name == "__text_signature__") then return none
   match name with
   | "__flags__" => return some (.int ((← flagsOf t) &&& 0xFFFFFFFF).toNat)
   | "__basicsize__" => num ty.tp_basicsize

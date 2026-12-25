@@ -108,17 +108,20 @@ partial def sizesOf (c : Value) : M (Nat × Nat) := do
     let ask (n : String) : M Nat := return match ← (← nativeAttr.get) n c with | some (.int n) => n.toNat | _ => 0
     return (max 16 (← ask "__basicsize__"), ← ask "__itemsize__")
   let mut b := (16, 0)
+  -- slots within the size of the base: `defaultdict` keeps its factory in one
+  let mut within := 0
   for k in cd.mro do
     if let .cls kr := k then
       let kd ← rdCls kr
       if kd.builtin then
         b ← sizesOf k
+        within := kd.nslots
         break
       -- a metaclass written in C
       if kd.native then if let some (.int n) ← (← nativeAttr.get) "__basicsize__" k then
         b := (n.toNat, match ← (← nativeAttr.get) "__itemsize__" k with | some (.int n) => n.toNat | _ => 0)
         break
-  return (b.1 + 8 * cd.nslots, b.2)
+  return (b.1 + 8 * (cd.nslots - within), b.2)
 
 /-- Where instances keep their `__dict__` or their weak references: in front of them if this is less than 0, unless a class written in C, whose
 place its subclasses keep, says otherwise. -/
@@ -277,6 +280,13 @@ def initObject : BaseIO Unit := do
   m1 "__format__" 1 fun a => do
     if !(← strArg a[1]! "__format__() argument").isEmpty then typeError s!"unsupported format string passed to {← typeName a[0]!}.__format__"
     return .str (← strV a[0]!)
+  -- a class as any object: what its metaclass and its own dictionary have, not its bases
+  let ofObject (v : Value) (r : U) (n : String) : M (Option Value) := do
+    let c ← typeOfM v
+    let ca ← lookupMro c n
+    if let some a := ca then if ← isDataDescr a then return some (← bind a v c)
+    if let some x := (← rdDict (← rdCls r).ns).getStr? n then return some x
+    ca.mapM (bind · v c)
   let attrName (v : Value) : M String := do
     match v.prim with | .str s => return s | _ => typeError s!"attribute name must be string, not '{← typeName v}'"
   m1 "__setattr__" 2 fun a => do
@@ -291,9 +301,10 @@ def initObject : BaseIO Unit := do
     return .none
   m1 "__getattribute__" 1 fun a => do
     let n ← attrName a[1]!
-    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true) else objAttr a[0]! n with
+    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true)
+        else if let .cls r := a[0]! then ofObject a[0]! r n else objAttr a[0]! n with
     | some v => return v
-    | none => noAttr a[0]! n
+    | none => noAttr a[0]! n (plain := a[0]! matches .cls _)
   m1 "__dir__" 0 fun a => do
     let mut d := Dict.empty
     if let some x ← tryAttr a[0]! "__dict__" then
@@ -631,7 +642,8 @@ def initType : BaseIO Unit := do
       if (← own "__abstractmethods__" v).isNone then attrError "__abstractmethods__"
     let t ← if x matches .unbound then pure false else truthy x
     put "__abstractmethods__" v x
-    modCls r ({ · with «abstract» := t }))
+    modCls r ({ · with «abstract» := t })
+    if let some f ← classChanged.get then f v "__abstractmethods__")
   regGet typeT "__annotations__" (fun v => do
     let r ← cr v
     if (← rdCls r).builtin then attrError s!"type object '{← tpName v}' has no attribute '__annotations__'"
@@ -678,6 +690,7 @@ def initType : BaseIO Unit := do
   regGet typeT "__weakrefoffset__" (fun v => return .int (← weakOffset v)) none true
   -- descriptors given to classes whose instances have a dict or can be weakly referenced
   for t in [typeT, moduleT] do if let .cls r := t then modCls r ({ · with hasDict := true, hasWeak := true })
+  for t in [setT, fsetT, excT "ExceptionGroup"] do if let .cls r := t then modCls r ({ · with hasWeak := true })
   let setDict (v x : Value) : M Unit := do
     -- as the class written in C does that gives a dict to its instances (`subtype_setdict`)
     if x matches .unbound then if let .obj (.cls r) .. := v then

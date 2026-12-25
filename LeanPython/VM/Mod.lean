@@ -156,7 +156,9 @@ def setFlags (t : Value) (dict weak final : Bool := false) : BaseIO Unit := do
 /-- Native state of an instance. -/
 def payload (α : Type) [Nonempty α] (v : Value) : M (Cell α) := do
   match v.prim with | .opq u => return u.ref α | _ => typeError s!"uninitialized '{← typeName v}' object"
-def mkInst {α : Type} (c : Value) (a : α) : BaseIO Value := do newObj c (.opq (← mkU a))
+def mkInst {α : Type} (c : Value) (a : α) : M Value := do newObj c (.opq (← mkU a))
+/-- The same for a built-in class itself, which has no finalizer and no C code, not for one that may derive from it. -/
+def mkInst0 {α : Type} (c : Value) (a : α) : BaseIO Value := do mkObj c (.opq (← mkU a))
 
 def dUnb (v d : Value) : Value := if v matches .unbound then d else v
 def optInt (v : Value) (d : Int) : M Int := do match v with | .unbound | .none => return d | v => index v
@@ -188,7 +190,7 @@ structure Cap where
   bytes : ByteArray := .empty
   deriving Inhabited
 initialize capsuleT : Value ← mkCls "builtins" "PyCapsule" (final := true)
-def capsule (name : String) (bytes : ByteArray := .empty) : BaseIO Value := mkInst capsuleT ({ name, bytes } : Cap)
+def capsule (name : String) (bytes : ByteArray := .empty) : BaseIO Value := mkInst0 capsuleT ({ name, bytes } : Cap)
 def capsuleRepr (v : Value) : M Value := do return .str s!"<capsule object \"{(← (← payload Cap v).get).name}\" at {addrText v}>"
 initialize regS capsuleT "__repr__" "" fun v _ => capsuleRepr v
 /-- Capsules that modules hold for C code, by module; `Capi.offer` puts those that C can use in their place when the C API starts. -/

@@ -17,13 +17,15 @@ structure RawMem where
 /-- Bytes of an exporter: a mutable cell holding a `ByteArray`, fixed bytes, or memory of the system. -/
 inductive Store where
   | cell (r : U)
-  | const (b : ByteArray)
+  /-- The bytes of this value: all views made from one refer to it once together, as the buffer that they share in CPython. -/
+  | const (v : Value)
   | mem (m : RawMem)
-instance : Inhabited Store := ⟨.const .empty⟩
+instance : Inhabited Store := ⟨.const (.bytes .empty)⟩
 
 /-- State of a memory view. -/
 structure MView where
-  obj : Value
+  /-- The object shown; `unbound`: `store` has it, the value itself or the bytearray of this cell (`MView.obj`). -/
+  owner : Value := .unbound
   store : Store
   /-- Kept as long as the view is: tells the exporter that it is in use. -/
   token : Option U := none
@@ -43,7 +45,12 @@ structure MView where
   subs : Array Int := #[]
   /-- How many buffers C code got from the view. -/
   exports : Nat := 0
-instance : Nonempty MView := ⟨{ obj := .none, store := .const .empty, shape := #[], strides := #[] }⟩
+instance : Nonempty MView := ⟨{ store := default, shape := #[], strides := #[] }⟩
+def MView.obj (m : MView) : Value := match m.owner, m.store with
+  | .unbound, .const v => v
+  | .unbound, .cell r => .bytearray r
+  | .unbound, _ => .none
+  | v, _ => v
 
 /-- A buffer obtained from a class written in Python, to be given back with `__release_buffer__`. -/
 structure Lease where
@@ -103,12 +110,15 @@ them, the cell is enough. -/
 /-- Put other bytes in a cell: in the place of the old ones when there are as many. -/
 def putAll (c : Cell ByteArray) (b : ByteArray) : BaseIO Unit := c.modify fun d => if d.size == b.size then b.copySlice 0 d 0 b.size else b
 
+@[inline] def bytesIn (v : @& Value) : ByteArray := match v with
+  | .bytes b => b
+  | v => match v.prim with | .bytes b => b | _ => .empty
 /-- To look at: `MView.bytes` gives bytes that can be kept. -/
-@[inline] def Store.get (s : Store) : BaseIO ByteArray := match s with | .cell r => (r.ref ByteArray).get | .const b => pure b | .mem m => m.read 0 m.size
+@[inline] def Store.get (s : Store) : BaseIO ByteArray := match s with | .cell r => (r.ref ByteArray).get | .const v => pure (bytesIn v) | .mem m => m.read 0 m.size
 /-- Bytes holding the `n` ones at `off`, with their position. -/
 @[inline] def Store.part (s : Store) (off n : Nat) : BaseIO (ByteArray × Nat) := match s with
   | .cell r => return (← (r.ref ByteArray).get, off)
-  | .const b => return (b, off)
+  | .const v => return (bytesIn v, off)
   | .mem m => return (← m.read off n, 0)
 
 /-- Byte offsets of the items, last dimension fastest. -/
@@ -153,7 +163,7 @@ def MView.bytes (m : MView) : BaseIO ByteArray := do
 /-- A view without pointers: itself, or a copy. -/
 def MView.compact (m : MView) : BaseIO MView := do
   if m.subs.isEmpty then return m
-  return { m with store := .const (← m.bytes), off := 0, strides := stridesOf m.shape m.item, subs := #[] }
+  return { m with owner := m.obj, store := .const (.bytes (← m.bytes)), off := 0, strides := stridesOf m.shape m.item, subs := #[] }
 
 /-- Replace all the bytes seen through a view, in C order. -/
 def MView.setBytes (m : MView) (src : ByteArray) : BaseIO Unit := do
@@ -213,8 +223,9 @@ def askPlace (r : U) : BaseIO Unit := do
 
 def viewOn (obj : Value) (r : U) (ro : Bool := false) (format : String := "B") (item : Nat := 1) : BaseIO MView := do
   let n := (← (r.ref ByteArray).get).size / item
-  return { obj, store := .cell r, token := some (← exportOf r), format, item, shape := #[n], strides := #[(item : Int)], ro }
-def viewConst (obj : Value) (b : ByteArray) : MView := { obj, store := .const b, shape := #[b.size], strides := #[1] }
+  return { owner := if obj matches .bytearray _ then .unbound else obj, store := .cell r, token := some (← exportOf r), format, item, shape := #[n], strides := #[(item : Int)], ro }
+/-- `b`: the bytes of `v`. -/
+def viewConst (v : Value) (b : ByteArray) : MView := { store := .const v, shape := #[b.size], strides := #[1] }
 
 /-- Buffers of classes implemented in Lean, by address of the class. -/
 initialize bufHooks : Cell (Array (Value × (Value → M MView))) ← mkCell #[]
@@ -239,7 +250,7 @@ partial def bufOf? (v : Value) (flags : Nat := 284) : M (Option MView) := do
     let give ← if user then userMethod v "__release_buffer__" else pure none
     if user then if let some f ← userMethod v "__buffer__" then return ← viaPy f give.isSome
     if give.isSome then
-      if let some m ← bufOf? v.prim then return some (← lease { obj := v, view := { m with obj := v }, wrapped := false })
+      if let some m ← bufOf? v.prim then return some (← lease { obj := v, view := { m with owner := v }, wrapped := false })
     if p matches .owned .. then if let some f ← nativeBuf.get then if let some m ← f v flags then return some m
     match v.prim with
     | .bytes b => return some (viewConst v b)
@@ -261,7 +272,7 @@ where
     let o ← mkObj leaseT (.opq (← mkU l))
     let g ← mkOwner (← mkU o)
     let w := Value.obj leaseT (← mkU Dict.empty) .unbound
-    return { l.view with obj := if l.wrapped then w else l.obj, token := some (← mkU g) }
+    return { l.view with owner := if l.wrapped then w else l.obj, token := some (← mkU g) }
   viaPy (f : Value) (give : Bool) : M (Option MView) := do
     match ← call f #[v, .int flags] with
     | .mview r =>
@@ -269,7 +280,7 @@ where
       if m.released then released
       -- a view of the object itself comes from the built-in base class
       if give then return some (← lease { obj := v, view := m, wrapped := true, given := if m.obj.is v then none else some r })
-      return some { m with obj := .obj leaseT (← mkU Dict.empty) .unbound }
+      return some { m with owner := .obj leaseT (← mkU Dict.empty) .unbound }
     | x => typeError s!"__buffer__ returned non-memoryview object" |> fun (r : M (Option MView)) => (let _ := x; r)
 
 /-- Contents of a bytes-like object. -/

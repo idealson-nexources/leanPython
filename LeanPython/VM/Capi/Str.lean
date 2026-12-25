@@ -35,7 +35,8 @@ def freshStr (n : USize) (maxchar : UInt32) : BaseIO USize := leaf 0 do
   if hugeSize n then outOfMemory
   let ascii := maxchar < 128
   let kind : USize := if maxchar < 256 then 1 else if maxchar < 0x10000 then 2 else 4
-  let p ← quickNew (← strTy) (strBlockSize kind n.toNat ascii)
+  let p ← newBlockC (← strTy) (strBlockSize kind n.toNat ascii)
+  if p == 0 then return 0
   poke (p + Off.ascii.length) n
   poke (p + Off.ascii.hash) (0 - 1)
   poke32 (p + Off.ascii.state) (strState kind ascii)
@@ -141,7 +142,9 @@ def kindName (o : USize) : BaseIO String := do
 @[export PyUnicode_AsUCS4Copy] def asUcs4Copy (o : USize) : BaseIO USize := do
   let n ← unicodeLength o
   if toI n < 0 then return 0
-  asUcs4 o (← calloc (4 * (n + 1))) (n + 1) 1
+  let p ← callocC (4 * (n + 1))
+  if p == 0 then return 0
+  asUcs4 o p (n + 1) 1
 /-- Text of `n` units at an address; `kind` bytes each. -/
 def fromUnits (p n kind : USize) : BaseIO String := do
   let mut s := ""
@@ -175,7 +178,8 @@ def fromUnits (p n kind : USize) : BaseIO String := do
   let (d, k, n) ← strData o
   if size == 0 then
     for i in [0:n.toNat] do if (← rdCh d k i.toUSize) == 0 then valueError "embedded null character"
-  let p ← calloc (4 * (n + 1))
+  let p ← callocC (4 * (n + 1))
+  if p == 0 then return 0
   for i in [0:n.toNat] do poke32 (p + 4 * i.toUSize) (← rdCh d k i.toUSize)
   if size != 0 then poke size n
   return p

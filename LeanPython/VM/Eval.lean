@@ -3881,7 +3881,13 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     | .unbound =>
       if args.size == 1 && kw.isEmpty && isCls f typeT then typeOfM args[0]! else make r
     | m => match ← lookupMro m "__call__" with
-      | some (.bi "__call__" 2 _) | none => make r
+      | some g@(.bi "__call__" 2 u) =>
+        if (← rdFn u).owner.is typeT then make r
+        -- a metaclass written in C that has a `tp_call`
+        else match ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) with
+          | some v => return v
+          | none => callKw g (consArr f args) kw
+      | none => make r
       | some c => callKw (← bind c f m) args kw
   | .meth s g _ => noteBound f; callKw g (consArr s args) kw
   | .obj _ _ (.owned ..) =>

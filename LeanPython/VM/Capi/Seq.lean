@@ -24,10 +24,10 @@ def unread (p : USize) : BaseIO Unit := do
 
 @[export PyBytes_FromStringAndSize] def bytesFromSize (s n : USize) : BaseIO USize := do
   if toI n < 0 then return ← leaf 0 do raise "SystemError" "Negative size passed to PyBytes_FromStringAndSize"
-  if n > 0x400000000000 then return ← leaf 0 do roomFor n; return 0
   if n == 0 then return ← toC (.bytes .empty)
   if n == 1 && s != 0 then return ← toC (.bytes (← getBytes s 1))
   let p ← freshBytes n
+  if p == 0 then return 0
   if s != 0 then memcpy (p + Off.bytes.ob_sval) s n
   return p
 @[export PyBytes_FromString] def bytesFromString (s : USize) : BaseIO USize := do bytesFromSize s (← strlen s)
@@ -84,11 +84,11 @@ def bytesAppend (at_ x : USize) : BaseIO Unit := do
     badCall
   let size ← peek (o + Off.var.ob_size)
   if size == n then return 0
-  try roomFor n catch e =>
+  let p ← freshBytes n
+  if p == 0 then
     poke at_ 0
     decRef o
-    throw e
-  let p ← freshBytes n
+    return 0 - 1
   memcpy (p + Off.bytes.ob_sval) (o + Off.bytes.ob_sval) (min n size)
   poke at_ p
   decRef o
@@ -160,6 +160,10 @@ partial def bytesFormat (f : ByteArray) (va : USize) : M ByteArray := do
   let over := (← peek32 (w + 28)) != 0
   let n := if over then n + n / 4 else n
   let p ← freshBytes n
+  if p == 0 then
+    poke w 0
+    decRef? old
+    return 0
   let used := if old == 0 then 0 else s - (old + Off.bytes.ob_sval)
   if old != 0 then
     memcpy (p + Off.bytes.ob_sval) (old + Off.bytes.ob_sval) (min have_ n)
@@ -231,8 +235,9 @@ def arrayOf (o : USize) : M U := do
 @[export PyTuple_New] def tupleNew (n : USize) : BaseIO USize := do
   if toI n < 0 then return ← leaf 0 badCall
   if n == 0 then return ← toC (.tuple #[])
-  if n > 0x80000000000 then return ← leaf 0 do roomFor (0 - 1); return 0
-  let p ← quickNew (← tupleTy) (Off.tuple.ob_item + n * 8)
+  if n > 0x80000000000 then return ← leaf 0 outOfMemory
+  let p ← newBlockC (← tupleTy) (Off.tuple.ob_item + n * 8)
+  if p == 0 then return 0
   poke (p + Off.var.ob_size) n
   return p
 @[export PyTuple_Size] def tupleSizeC (o : USize) : BaseIO USize := do
@@ -265,6 +270,7 @@ def arrayOf (o : USize) : M U := do
     incRef o
     return o
   let p ← tupleNew (if i < j then j - i else 0)
+  if p == 0 then return 0
   if i < j then for k in [0:(j - i).toNat] do
     let x ← peek (o + Off.tuple.ob_item + (i + k.toUSize) * 8)
     if x != 0 then incRef x
@@ -299,24 +305,28 @@ def arrayOf (o : USize) : M U := do
 
 @[export PyList_New] def listNew (n : USize) : BaseIO USize := do
   if toI n < 0 then return ← leaf 0 badCall
+  if n > 0x80000000000 then return ← leaf 0 outOfMemory
+  let its ← if n == 0 then pure 0 else callocC (n * 8)
+  if n != 0 && its == 0 then return 0
   let p ← quickNew (← listTy) listSize
   poke (p + Off.var.ob_size) n
-  if n != 0 then
-    poke (p + Off.list.ob_item) (← calloc (n * 8))
-    poke (p + Off.list.allocated) n
+  poke (p + Off.list.ob_item) its
+  poke (p + Off.list.allocated) n
   return p
-/-- Room for one more item at least; the size is not changed. -/
-def listRoom (o n : USize) : BaseIO Unit := do
+/-- Room for one more item at least; the size is not changed. If there is none: no, with `MemoryError`. -/
+def listRoom (o n : USize) : BaseIO Bool := do
   let cap ← peek (o + Off.list.allocated)
-  if n ≤ cap then return
+  if n ≤ cap then return true
   let cap := (n + (n >>> 3) + 6) &&& (0 - 4)
-  let its ← calloc (cap * 8)
+  let its ← callocC (cap * 8)
+  if its == 0 then return false
   let old ← peek (o + Off.list.ob_item)
   if old != 0 then
     memcpy its old ((← peek (o + Off.var.ob_size)) * 8)
     cfree old
   poke (o + Off.list.ob_item) its
   poke (o + Off.list.allocated) cap
+  return true
 @[export PyList_Size] def listSizeC (o : USize) : BaseIO USize := do
   if ← hasFlag o fList then return ← peek (o + Off.var.ob_size)
   leaf (0 - 1) badCall
@@ -343,7 +353,7 @@ def listRoom (o n : USize) : BaseIO Unit := do
 @[export PyList_Append] def listAppend (o v : USize) : BaseIO USize := do
   if !(← hasFlag o fList) || v == 0 then return ← leaf (0 - 1) badCall
   let n ← peek (o + Off.var.ob_size)
-  listRoom o (n + 1)
+  if !(← listRoom o (n + 1)) then return 0 - 1
   incRef v
   poke ((← peek (o + Off.list.ob_item)) + n * 8) v
   poke (o + Off.var.ob_size) (n + 1)
@@ -356,7 +366,7 @@ def listRoom (o n : USize) : BaseIO Unit := do
   if !(← hasFlag o fList) || v == 0 then return ← leaf (0 - 1) badCall
   let n ← peek (o + Off.var.ob_size)
   let i := if toI i < 0 then (if toI (i + n) < 0 then 0 else i + n) else min i n
-  listRoom o (n + 1)
+  if !(← listRoom o (n + 1)) then return 0 - 1
   let its ← peek (o + Off.list.ob_item)
   for k in [0:(n - i).toNat] do poke (its + (n - k.toUSize) * 8) (← peek (its + (n - k.toUSize - 1) * 8))
   incRef v
@@ -370,6 +380,7 @@ def listRoom (o n : USize) : BaseIO Unit := do
   let j := if toI j < 0 then 0 else min j size
   let n := if i < j then j - i else 0
   let p ← listNew n
+  if p == 0 then return 0
   let src ← peek (o + Off.list.ob_item)
   let dst ← peek (p + Off.list.ob_item)
   for k in [0:n.toNat] do
@@ -381,6 +392,7 @@ def listRoom (o n : USize) : BaseIO Unit := do
   if !(← hasFlag o fList) then return ← leaf 0 badCall
   let n ← peek (o + Off.var.ob_size)
   let p ← tupleNew n
+  if p == 0 then return 0
   let src ← peek (o + Off.list.ob_item)
   for k in [0:n.toNat] do
     let x ← peek (src + k.toUSize * 8)

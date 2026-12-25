@@ -69,12 +69,12 @@ def arrSplice {α : Type} (a : Array α) (i j : Nat) (xs : Array α) : Array α 
 
 -- writes: an array that nothing else has, which `Cell.modify` puts back
 @[extern c inline "({ lean_object* a_ = #1; size_t i_ = #2, j_ = #3; lean_object* x_ = (lean_object*)#4; size_t m_ = lean_sarray_size(x_), n_ = lean_sarray_size(a_), t_ = n_ - (j_ - i_) + m_; uint8_t* p_ = lean_sarray_cptr(a_); \
-  if (!lean_is_exclusive(a_) || lean_sarray_capacity(a_) < t_) { lean_object* r_ = lean_alloc_sarray(1, t_, t_ > n_ ? t_ + t_ / 4 + 16 : t_); uint8_t* q_ = lean_sarray_cptr(r_); \
+  if (!lean_is_exclusive(a_) || lean_sarray_capacity(a_) < t_ || t_ < lean_sarray_capacity(a_) / 2) { lean_object* r_ = lean_alloc_sarray(1, t_, t_ > n_ ? t_ + t_ / 4 + 16 : t_); uint8_t* q_ = lean_sarray_cptr(r_); \
     __builtin_memcpy(q_, p_, i_); __builtin_memcpy(q_ + i_, lean_sarray_cptr(x_), m_); __builtin_memcpy(q_ + i_ + m_, p_ + j_, n_ - j_); lean_dec(a_); a_ = r_; } \
   else { __builtin_memmove(p_ + i_ + m_, p_ + j_, n_ - j_); __builtin_memcpy(p_ + i_, lean_sarray_cptr(x_), m_); lean_to_sarray(a_)->m_size = t_; } a_; })"]
 private opaque spliceBPrim (a : ByteArray) (i j : USize) (xs : @& ByteArray) : ByteArray
 @[noinline] private def spliceBU (a : ByteArray) (i j : USize) (xs : @& ByteArray) : ByteArray := spliceBPrim a i j xs
-/-- `arrSplice` for bytes. -/
+/-- `arrSplice` for bytes. When less than half of the room is still used, the rest goes back, as with a bytearray of CPython. -/
 def bytesSplice (a : ByteArray) (i j : Nat) (xs : ByteArray) : ByteArray :=
   if i ≤ j && j ≤ a.size then spliceBU a i.toUSize j.toUSize xs else a
 

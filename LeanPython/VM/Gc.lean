@@ -56,6 +56,7 @@ holds it, and a changed copy otherwise.
   array, or bytes.
 - `addSlotPrim` (`Value.lean`): a position in the table of a dictionary, which is bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
+- `walkInPrim` (`Capi/Core.lean`): the size of the bytes of a bytearray, which C code changed in its mirror; their place stays.
 - `releasePrim` (`Value.lean`): takes an array and gives nothing back. If nothing else holds it, releases its items from the first to the last, once its size
   is 0.
 - `setAtPrim` (`Value.lean`): the value of an entry. It is given the dictionary on loan and answers whether it changed it: only `setAt`, which has the

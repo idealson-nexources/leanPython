@@ -176,7 +176,7 @@ def load (t : USize) : BaseIO Unit := do
   | some s =>
     stash.modify (·.erase t)
     restore s
-  | none => restore { ctx := ← mkInst contextT ({} : Ctx) }
+  | none => restore { ctx := ← mkInst0 contextT ({} : Ctx) }
   setLoaded t
 
 /-- This thread has just taken the lock: its state is the current one. -/
@@ -291,7 +291,7 @@ def current : BaseIO USize := do if ← holding then tstate.get else return 0
   alert
   let small := ((← stackRoom 0) / 0x4000).toNat
   let limit ← recLimit.get
-  restore { ctx := ← mkInst contextT ({} : Ctx), depth := if small < limit then limit - small else 0 }
+  restore { ctx := ← mkInst0 contextT ({} : Ctx), depth := if small < limit then limit - small else 0 }
   syncOut
 @[noinline] private def again (t : USize) : BaseIO Unit := do
   if !(← holding) then acquire t

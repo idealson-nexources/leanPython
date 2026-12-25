@@ -37,7 +37,7 @@ Most calls of the API by an extension begin and end in C. These are done without
 
 ## Not done, in this order
 1. **Two figures to measure again on `acc1534`**: the message of `774ee10` gives 5,652 million instructions for a list of 5,000,000 lists (6,923 before), measured on an earlier build of the lot. And short loops of `json.loads` seemed dearer in one test (12,144 a turn against 4,834); `json.loads` itself did not change in the 64 programs, so a guess: that test counted a first compilation.
-2. **A type written in C never ends**, `PyType_FromSpec` included, nor does a class whose metaclass is written in C: CPython frees a heap type that nothing refers to. Start at `newType` in `Type.lean` and at `ours` in `typeC`.
+2. **A type written in C never ends**, `PyType_FromSpec` included: CPython frees a heap type that nothing refers to. Start at `newType` in `Type.lean` and at `ours` in `typeC`. (Classes made by a metaclass written in C do: `tests/capi/test_meta.py`.)
 3. **Speed of calls to C**: an empty call takes 0.59 µs, 0.05 in CPython (measured before the last lots). Start at `callC`, `calmIn`, `calmOut`.
 4. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
 5. Embedding: a `pyvenv.cfg` beside the program that embeds.

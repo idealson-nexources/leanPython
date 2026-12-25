@@ -651,8 +651,8 @@ def isInitializing (d : U) : BaseIO Bool := do
     | some (.str n) => return (← importing.get).contains n
     | _ => return false
 
-def noAttr {α : Type} (v : Value) (name : String) : M α := do
-  let m ← match v with
+def noAttr {α : Type} (v : Value) (name : String) (plain : Bool := false) : M α := do
+  let m ← if plain then pure s!"'{← typeName v}' object has no attribute '{name}'" else match v with
     | .cls r => pure s!"type object '{← tpName v}' has no attribute '{name}'"
     | .module r => match (← rdDict r).getStr? "__name__" with
       | some (.str n) =>
@@ -1033,12 +1033,18 @@ initialize classTouched : Cell (Option (U → BaseIO Unit)) ← mkCell none
 /-- Told of the special methods that change in a class, once C code may have a type for it. -/
 initialize classChanged : Cell (Option (Value → String → BaseIO Unit)) ← mkCell none
 /-- Makes the instances of the classes with C code in their bases, given the class and its payload. -/
-initialize nativeNew : Cell (Value → Value → BaseIO (Option Value)) ← mkCell fun _ _ => pure none
+initialize nativeNew : Cell (Value → Value → M (Option Value)) ← mkCell fun _ _ => pure none
 /-- Text and signature of a definition in C, whose text may change: name, address of the pointer to the text. -/
 initialize cdefDoc : Cell (String → USize → BaseIO (Value × Value)) ← mkCell fun _ _ => pure (.none, .none)
 /-- What the type in C memory of a class says of `__flags__`, `__basicsize__`…, for classes with C code in their bases. -/
 initialize nativeAttr : Cell (String → Value → M (Option Value)) ← mkCell fun _ _ => pure none
 
+/-- A slot of an instance that is a block of C, where C code may read and write it: the class that adds the slot and its place among those that this class adds,
+the instance, and a value to store (`unbound`: none any more) or nothing, to read it. None: it is not such a block. -/
+initialize nativeSlot : Cell (Value → Nat → Value → Option Value → M (Option Value)) ← mkCell fun _ _ _ _ => pure none
+/-- `tp_setattro` of an instance that is a block of C, when it is a function of C: name, and value (`unbound`: delete). C code may have given it to the type
+once it was made, and then no `__setattr__` of the class shows it. -/
+initialize nativeSet : Cell (Value → Nm → Value → M Bool) ← mkCell fun _ _ _ => pure false
 /-- Call of an object of C, by its `vectorcall` or by the `tp_call` of its type; `none` when a method in Python answers. -/
 initialize nativeCall : Cell (Value → Array Value → Kw → M (Option Value)) ← mkCell fun _ _ _ => pure none
 /-- Item of a sequence of C by its position (`sq_item`), which iteration uses, whatever `__getitem__` does. -/
@@ -1156,6 +1162,7 @@ def setattr (v : @& Value) (name : Nm) (x : Value) : M Unit := do
   let c ← typeOfM v
   if let .cls cr := c then
     if (← rdCls cr).hasSetattr then
+      if v matches .obj _ _ (.owned ..) then if ← (← nativeSet.get) v name x then return
       let m := if x matches .unbound then "__delattr__" else "__setattr__"
       let s ← lookupMro c m
       let stock ← match s with
@@ -2014,21 +2021,25 @@ def checkNew (c s : Value) : M Unit := do
   if let (some x, some y) := (f, ← newOf c) then
     if !x.is y then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
 
-/-- Descriptor of the `i`-th slot value; there are `n` with those of the bases, and the first one that is set makes room for all. -/
-def mkMember (owner : Value) (name : String) (i n : Nat) : BaseIO Value := do
+/-- Descriptor of a slot, the `j`-th of those that `owner` adds and the `i`-th slot value of an instance; there are `n` with those of the bases, and the
+first one that is set makes room for all. In an instance that is a block of C, the value stands there. -/
+def mkMember (owner : Value) (name : String) (i n j : Nat) : BaseIO Value := do
   let slot (v : Value) : M U := do
     match v with
     | .obj c d _ => if ← isSubclassRaw c owner then return d
     | _ => pure ()
     typeError s!"descriptor '{name}' for '{← tpName owner}' objects doesn't apply to a '{← typeName v}' object"
+  let read (v : Value) (d : U) : M Value := do
+    if v matches .obj _ _ (.owned ..) then if let some x ← (← nativeSlot.get) owner j v none then return x
+    return (← rdDict d).slots[i]?.getD .unbound
   let get (v : Value) : M Value := do
-    match (← rdDict (← slot v)).slots[i]?.getD .unbound with
+    match ← read v (← slot v) with
     | .unbound => noAttr v name
     | x => return x
   let set (v x : Value) : M Unit := do
     let d ← slot v
-    if x matches .unbound then
-      if (← rdDict d).slots[i]?.getD .unbound matches .unbound then attrError name
+    if x matches .unbound then if (← read v d) matches .unbound then attrError name
+    if v matches .obj _ _ (.owned ..) then if (← (← nativeSlot.get) owner j v (some x)).isSome then return
     modDict d fun d => { d with slots := (if d.slots.size ≤ i then padArr d.slots n else d.slots).set! i x }
   return .desc true (← mkU ({ name, owner, get, set := some set } : DescData))
 
@@ -2062,6 +2073,13 @@ def clsHashes : ByteArray × UInt64 := nameHashes clsNames
   if seen &&& (1 <<< i.toUInt32) == 0 then return .unbound else askStr ns n
 @[inline] def hasNamed (seen : UInt32) (ns : U) (i : Nat) (n : String) (h : clsNames[i]? = some n := by rfl) : M Bool := do
   return !((← askNamed seen ns i n h) matches .unbound)
+/-- Have the instances of this class nothing but attributes: no value of a built-in class, no block of C? -/
+def plainCls (c : Value) : BaseIO Bool := do
+  let .cls r := c | return false
+  (← rdCls r).mro.allM fun k => do
+    let .cls k := k | return false
+    let d ← rdCls k
+    return !d.native && (!d.builtin || d.layout.is objectT || (Value.cls k).is objectT)
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
@@ -2069,6 +2087,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let mut mros := []
   let mut cd : ClassData := { name, bases, mro := #[], ns, mixed := bases.size > 1, mcls := if isCls mcls typeT then .unbound else mcls, hasDict := false, hasWeak := false }
   let mut layout := Value.unbound
+  -- the base that gives the shape (`best_base`), the first of those that give the same
+  let mut best := bases[0]!
   for h : i in [0:bases.size] do
     let b := bases[i]
     let .cls br := b | typeError "bases must be types"
@@ -2082,16 +2102,30 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if layout matches .unbound then
       layout := bd.layout
       cd := { cd with nslots := bd.nslots }
+    else if ← isSubclassRaw layout bd.layout then pure ()
     else if ← isSubclassRaw bd.layout layout then
       layout := bd.layout
+      best := b
       cd := { cd with nslots := bd.nslots }
-    else if !(← isSubclassRaw layout bd.layout) then typeError "multiple bases have instance lay-out conflict"
-  let baseDict := cd.hasDict
-  let baseWeak := cd.hasWeak
+    else typeError "multiple bases have instance lay-out conflict"
+  let .cls bestR := best | typeError "bases must be types"
+  let bd ← rdCls bestR
+  let (baseDict, baseWeak) := (bd.hasDict, bd.hasWeak || isVar layout)
+  -- `__dict__` and `__weakref__` among the slots; the other bases give them too
+  let mut (ownDict, ownWeak) := (false, false)
+  -- C code reads and writes in the instances of the classes that its metaclass makes
+  let ofMeta ← if ← plainCls best then
+      match mcls with
+      | .cls m => (← rdCls m).mro.anyM fun k => do if let .cls k := k then return (← rdCls k).native else return false
+      | _ => pure false
+    else pure false
+  cd := { cd with inC := bd.native || bd.inC || ofMeta, hasDel := cd.hasDel || ofMeta, hasSetattr := cd.hasSetattr || ofMeta }
   let mut members := #[]
   let seen ← whichNames ns clsHashes.1 clsHashes.2
   match ← askNamed seen ns 0 "__slots__" with
-  | .unbound => cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
+  | .unbound =>
+    (ownDict, ownWeak) := (!baseDict, !baseWeak)
+    cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
   | s =>
     let raw ← match s.prim with
       | .str x => pure #[Value.str x]
@@ -2100,13 +2134,15 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       | .dict r => pure (← rdDict r).keys
       | _ => match ← call tupleT #[s] with | .tuple a => pure a | _ => pure #[]
     for n in raw do
-      if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName bases[0]!}'"
+      if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName best}'"
       let .str n := n.prim | typeError s!"__slots__ items must be strings, not '{← typeName n}'"
       if n == "__dict__" then
-        if cd.hasDict then typeError "__dict__ slot disallowed: we already got one"
+        if baseDict || ownDict then typeError "__dict__ slot disallowed: we already got one"
+        ownDict := true
         cd := { cd with hasDict := true }
       else if n == "__weakref__" then
-        if cd.hasWeak then typeError "__weakref__ slot disallowed: we already got one"
+        if baseWeak || ownWeak then typeError "__weakref__ slot disallowed: we already got one"
+        ownWeak := true
         cd := { cd with hasWeak := true }
       else
         if !isIdent n then typeError "__slots__ must be identifiers"
@@ -2145,19 +2181,16 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   modCls r fun cd => { cd with
     layout := if members.isEmpty && !(layout matches .unbound) then layout else c
     nslots := cd.nslots + members.size
+    members
     hasGetattribute := cd.hasGetattribute || ga
     hasSetattr := cd.hasSetattr || sa
     hasDel := cd.hasDel || de }
-  for h : i in [0:members.size] do putStr ns members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size))
+  for h : i in [0:members.size] do putStr ns members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size) i)
   -- a slot may have one of the names that follow
   let seen := if members.isEmpty then seen else 0xFFFFFFFF
   let (dd, wd) := (← dictDescr.get) c
   if cd.hasDict && !baseDict then if !(← hasNamed seen ns 14 "__dict__") then putStr ns "__dict__" (← dd)
-  -- a base in C may allow them without the attribute, and another one give the shape
-  let fresh ← if !baseWeak then pure true else match layout with
-    | .cls l => if (← rdCls l).hasWeak then pure false else bases.allM fun b => return (← lookupMro b "__weakref__").isNone
-    | _ => pure false
-  if cd.hasWeak && fresh then putStr ns "__weakref__" (← wd)
+  if cd.hasWeak && !baseWeak then putStr ns "__weakref__" (← wd)
   if !(← hasNamed seen ns 15 "__doc__") then putStr ns "__doc__" .none
   if !(classcell matches .unbound) then match cell? classcell with
     | some u => (u.ref Value).set c
@@ -2246,6 +2279,8 @@ def referents (v : Value) : BaseIO (Array Value) := do
 initialize blockRefs : Cell (USize → BaseIO (Array Value)) ← mkCell fun _ => pure #[]
 /-- Do the objects of this class take part in the collection, by the flags of its type in C, if it has one? -/
 initialize gcClass : Cell (U → BaseIO (Option Bool)) ← mkCell fun _ => pure none
+/-- Is this object of C followed by the collector? None: it is not one that C code gives to the collector or takes back. -/
+initialize nativeTracked : Cell (Value → BaseIO (Option Bool)) ← mkCell fun _ => pure none
 /-- The objects that C code gave to the collector. -/
 initialize blocksOfC : Cell (BaseIO (Array Value)) ← mkCell (pure #[])
 /-- `referents`, for `gc.get_referents` and `gc.get_referrers`. -/
@@ -2317,7 +2352,7 @@ initialize tellHook : Cell (String → Array Value → M Unit) ← mkCell fun _ 
   if ← audited.get then (← tellHook.get) event args
 
 /-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
-def newObj (c prim : Value) : BaseIO Value := do
+def newObj (c prim : Value) : M Value := do
   let .cls r := c | mkObj c prim
   let attrs ← newAttrs
   if (← rdCls r).hasDel then
