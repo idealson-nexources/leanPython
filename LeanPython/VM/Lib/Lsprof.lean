@@ -30,7 +30,8 @@ structure St where
   subcalls : Bool := true
   builtins : Bool := true
   inTimer : Bool := false
-  timer : Value := .none
+  /-- `None` is a timer that cannot be called; no timer is `unbound`. -/
+  timer : Value := .unbound
   unit : Float := 0
   deriving Inhabited
 
@@ -58,7 +59,7 @@ def keyOf (f : Value) : USize :=
 /-- Time in nanoseconds, or in units of the timer given. -/
 def now (c : Cell St) : BaseIO Int := do
   let s ← c.get
-  if s.timer matches .none then return (← IO.monoNanosNow : Nat)
+  if s.timer matches .unbound then return (← IO.monoNanosNow : Nat)
   c.modify ({ · with inTimer := true })
   let r ← (do
     let v ← call s.timer #[]
@@ -138,7 +139,7 @@ initialize do
     let unit ← if a[1]! matches .unbound then pure 0.0 else toFloat a[1]!
     let subcalls ← optBool a[2]! true
     let builtins ← optBool a[3]! true
-    c.modify fun s => { s with timer := dUnb a[0]! .none, unit, subcalls, builtins }
+    c.modify fun s => { s with timer := a[0]!, unit, subcalls, builtins }
     return .none
   let mon : M Value := do getattr (← importModule "sys") "monitoring"
   let hook (c : Cell St) (ev : Nat) (f : Value) : BaseIO Unit := do
@@ -146,9 +147,11 @@ initialize do
     quiet (if ev == 0 then enter c f else leave c f)
   let start (v : Value) (subcalls builtins : Option Bool) : M Unit := do
     let c ← payload St v
+    -- the options stay, whatever comes of it
+    c.modify fun s => { s with subcalls := subcalls.getD s.subcalls, builtins := builtins.getD s.builtins }
     try discard <| callMeth (← mon) "use_tool_id" #[.int 2, .str "cProfile"]
     catch _ => valueError "Another profiling tool is already active"
-    c.modify fun s => { s with subcalls := subcalls.getD s.subcalls, builtins := builtins.getD s.builtins, enabled := true }
+    c.modify ({ · with enabled := true })
     profHook.set (some (hook c))
     startTracing
   let halt (v : Value) : M Unit := do
@@ -170,7 +173,7 @@ initialize do
     return .none
   regS t "getstats" "" fun v _ => do
     let s ← (← payload St v).get
-    let k := if s.timer matches .none then 1e-9 else if s.unit == 0 then 1e-9 else s.unit
+    let k := if s.timer matches .unbound then 1e-9 else if s.unit == 0 then 1e-9 else s.unit
     let sec (n : Int) : Value := .float (k * Float.ofInt n)
     let mut r := #[]
     for e in s.entries do
