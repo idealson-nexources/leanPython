@@ -1,6 +1,5 @@
 /- `_lsprof`, the profiler behind `cProfile`. -/
-import LeanPython.VM.Mod
-import LeanPython.VM.Eval
+import LeanPython.VM.Lib.Time
 set_option autoImplicit false
 
 namespace LeanPython.VM.Lsprof
@@ -63,10 +62,10 @@ def now (c : Cell St) : BaseIO Int := do
   c.modify ({ · with inTimer := true })
   let r ← (do
     let v ← call s.timer #[]
-    if s.unit > 0 then index v
-    else match v.prim with
-      | .int n => return n * 1000000000
-      | _ => return ((← toFloat v) * 1000000000).floor.toInt64.toInt : M Int).toBaseIO
+    if !(s.unit > 0) then return ← nsOf v
+    let .int n := (match v.prim with | .bool b => Value.int (if b then 1 else 0) | x => x) | typeError s!"expect int, got {← typeName v}"
+    if n ≥ 1 <<< 63 || n < -(1 <<< 63) then raise "OverflowError" "timestamp too large to convert to C _PyTime_t"
+    return n : M Int).toBaseIO
   c.modify ({ · with inTimer := false })
   match r with
   | .ok n => return n

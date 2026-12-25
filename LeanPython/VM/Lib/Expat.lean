@@ -379,11 +379,12 @@ def callH (c : C) (i : Nat) (args : Array Value) : M Value := do
     try (← addTrace.get) e (if i == 12 then "DefaultHandlerExpand" else (handlerNames[i]!.dropEnd 7).toString) "./Modules/pyexpat.c" handlerLines[i]! catch _ => pure ()
     throw e
 
+/-- `flush_character_buffer`: the text is still there while the handler runs, which `buffer_used` shows. -/
 def flush (c : C) : M Unit := do
   let p ← c.get
   if !p.textBuf || p.acc.isEmpty then return
-  c.modify ({ · with acc := .empty })
-  if !unset p.hs[hText]! then discard <| callH c hText #[.str (str p.acc 0 p.acc.size)]
+  try if !unset p.hs[hText]! then discard <| callH c hText #[.str (str p.acc 0 p.acc.size)]
+  finally c.modify ({ · with acc := .empty })
 
 def interned (c : C) (s : String) : M Value := do
   let v := Value.str s
@@ -427,8 +428,9 @@ partial def textH (c : C) (b : ByteArray) (s e : Nat) (whole : Bool := false) : 
   else
     let n := e - s
     if p.acc.size + n > p.bufSize then flush c
+    -- the handler may have changed everything
     if ← has c hText then
-      if n > p.bufSize then discard <| callH c hText #[.str (str b s e)]
+      if n > (← c.get).bufSize then discard <| callH c hText #[.str (str b s e)]
       else c.modify fun p => { p with acc := b.copySlice s p.acc p.acc.size n }
   return true
 def textOr (c : C) (d : ByteArray) (b : ByteArray) (s e : Nat) : M Unit := do
@@ -1447,13 +1449,17 @@ partial def run (c : C) (s : Nat) : X Nat := do
     run c n
   else return n
 
-/-- `XML_Parse`. -/
-def feed (c : C) (data : ByteArray) (final : Bool) : M Unit := do
-  let p ← c.get
-  if p.inCb then throwErr c 0
-  if p.finished then
+/-- Nothing more is read once the document is finished. -/
+def mayRead (c : C) : M Unit := do
+  if (← c.get).finished then
     c.modify ({ · with err := code "FINISHED" })
     throwErr c (code "FINISHED")
+
+/-- `XML_Parse`. -/
+def feed (c : C) (data : ByteArray) (final : Bool) : M Unit := do
+  if (← c.get).inCb then throwErr c 0
+  mayRead c
+  let p ← c.get
   if !p.started && p.root && p.ns then c.modify fun p => { p with binds := p.binds.insert "xml" [some xmlUri] }
   c.modify fun p => { p with started := true, final, raw := if p.raw.isEmpty then data else p.raw ++ data }
   convert c
@@ -1558,22 +1564,26 @@ initialize
   flag "namespace_prefixes" (·.triplets) fun b p => { p with triplets := b }
   regS parserT "Parse" "data, isfinal=False, /" fun v a => do
     let c ← me v
-    let mut b ← match a[0]!.prim with
-      | .str s =>
-        if !(← c.get).started then c.modify ({ · with encName := some "utf-8" })
-        match ← callMeth a[0]! "encode" #[.str "utf-8"] with | .bytes b => pure b | _ => pure s.toUTF8
-      | _ => do pure (← (← needBuf a[0]!).bytes)
     let final ← optBool a[1]! false
-    while b.size > 1048576 do
-      feed c (b.extract 0 1048576) false
-      b := b.extract 1048576 b.size
-    feed c b final
+    let all (b : ByteArray) : M Unit := do
+      let mut b := b
+      while b.size > 1048576 do
+        feed c (b.extract 0 1048576) false
+        b := b.extract 1048576 b.size
+      feed c b final
+    match a[0]!.prim with
+    | .str s =>
+      let b ← encodeS s "utf-8" "strict"
+      if !(← c.get).started then c.modify ({ · with encName := some "utf-8" })
+      all b
+    | _ => withBytes a[0]! all
     flush c
     return .int 1
   regS parserT "ParseFile" "file, /" fun v a => do
     let c ← me v
     let some rd ← tryAttr a[0]! "read" | typeError "argument must have 'read' attribute"
     repeat
+      mayRead c
       let r ← call rd #[.int 2048]
       let b ← match r.prim with
         | .bytes b => pure b

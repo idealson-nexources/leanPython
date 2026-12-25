@@ -1844,9 +1844,9 @@ def sliceNumsAsk (x y z : Value) : M (Value × Value × Value) := do
   return (x, ← num y, z)
 @[inline] def usualSlice (x y z : Value) : Bool := (z matches .none) && (x matches .none | .int _) && (y matches .none | .int _)
 @[inline] def sliceNums (x y z : Value) : M (Value × Value × Value) := do if usualSlice x y z then return (x, y, z) else sliceNumsAsk x y z
-/-- `f` for the parts of a slice as numbers, without a tuple for the usual ones. -/
+/-- `f` for the parts of a slice as numbers, without a tuple for the usual ones. `f` refuses a step of zero. -/
 @[inline] def withSlice {α : Type} (x y z : Value) (f : Value → Value → Value → M α) : M α := do
-  if usualSlice x y z then f x y z else
+  if (x matches .none | .int _) && (y matches .none | .int _) && (z matches .none | .int _) then f x y z else
   let (x, y, z) ← sliceNumsAsk x y z
   f x y z
 
