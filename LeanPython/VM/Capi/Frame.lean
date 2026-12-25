@@ -140,12 +140,6 @@ def extrasOf (a : U) : M (Array USize) := do
     let e ← newObj extraT (.opq (← mkU ((Array.replicate (i.toNat + 1) 0).set! i.toNat x)))
     (d.ref Dict).modify (·.setStr "$extra" e)
 
-def noWatchers (what : String) : BaseIO USize := leaf (0 - 1) do raise "NotImplementedError" s!"{what} watchers are not supported"
-@[export PyCode_AddWatcher] def codeAddWatcher (_ : USize) : BaseIO USize := noWatchers "code"
-@[export PyCode_ClearWatcher] def codeClearWatcher (_ : UInt32) : BaseIO USize := noWatchers "code"
-@[export PyFunction_AddWatcher] def functionAddWatcher (_ : USize) : BaseIO USize := noWatchers "function"
-@[export PyFunction_ClearWatcher] def functionClearWatcher (_ : UInt32) : BaseIO USize := noWatchers "function"
-
 /-- Fields of the block of a code object. -/
 def fillCode (v : Value) (p : USize) : M Unit := do
   let i := (← codeOf v).info
@@ -435,8 +429,9 @@ def functionAttr (p : USize) (tag : UInt64) (get : FuncData → M Value) : BaseI
 @[export PyFunction_GetDefaults] def functionGetDefaults (p : USize) : BaseIO USize :=
   functionAttr p 4 fun d => return d.defaultsV
 @[export PyFunction_GetKwDefaults] def functionGetKwDefaults (p : USize) : BaseIO USize := functionAttr p 5 fun d => return d.kwDefaults
-@[export PyFunction_GetClosure] def functionGetClosure (p : USize) : BaseIO USize :=
-  functionAttr p 6 fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)
+@[export PyFunction_GetClosure] def functionGetClosure (p : USize) : BaseIO USize := leaf 0 do
+  if !((← fromC p) matches .func _) then badCall
+  peek (p + func.func_closure)
 @[export PyFunction_GetAnnotations] def functionGetAnnotations (p : USize) : BaseIO USize := functionAttr p 7 fun d => return d.ann
 def functionSet (p v : USize) (name what : String) (ok : Value → Bool) : BaseIO USize := int0 do
   let f ← fromC p
@@ -456,6 +451,10 @@ def functionSet (p v : USize) (name what : String) (ok : Value → Bool) : BaseI
     | x => systemError s!"expected tuple for closure, got '{← typeName x}'"
   if caps.size != (← rdFunc r).caps.size then raise "NotImplementedError" "the size of a closure cannot change"
   (r.ref FuncData).modify ({ · with caps })
+  let old ← peek (p + func.func_closure)
+  if !caps.isEmpty then incRef v
+  poke (p + func.func_closure) (if caps.isEmpty then 0 else v)
+  if old != 0 then lateRefs.modify (·.push old)
 @[export PyFunction_SetVectorcall] def functionSetVectorcall (_p _f : USize) : BaseIO Unit := do
   discard <| int0 (raise "NotImplementedError" "PyFunction_SetVectorcall is not supported")
 @[export PyLean_PyFunction_Vectorcall] def functionVectorcall (f args n names : USize) : BaseIO USize := obj do
@@ -636,7 +635,7 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
       let x ← (u.ref Value).get
       if !(x matches .unbound) then poke (p + cellRef) (← toC x)
       cellNote p u x
-      cellsLent.modify (·.push p)
+      lendCell p
   | _ => pure ()
 def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
   match v with
@@ -646,7 +645,7 @@ def freeRuntime (v : Value) (p : USize) : BaseIO Unit := do
   | .obj c _ (.opq _) =>
     if isCls c codeT then freeCode p
     else if isCls c cellT then
-      cellsLent.modify (·.filter (· != p))
+      forgetCell p
       dropWord (← peek (cellSeen p))
       decRef? (← peek (p + cellRef))
   | _ => pure ()

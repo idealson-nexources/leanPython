@@ -69,7 +69,7 @@ template <class T> static long before(const vector<T> &v, u64 a) { return upper_
 static uint8_t *look(u64 a) { long i = before(ranges, a); return i >= 0 && a < ranges[i].at + ranges[i].size ? &memory[ranges[i].offset + (a - ranges[i].at)] : 0; }
 /// The number of the block that begins at this address, -1 for a value without a block.
 static long number(u64 a) { if (!a || a & 7) return -1; long i = before(blocks, a); return i >= 0 && blocks[i].at == a ? i : -1; }
-enum { CLOSURE = 245, ARRAY = 246, BYTES = 248, TEXT = 249, THUNK = 251, CELL = 253 };
+enum { CLOSURE = 245, ARRAY = 246, BYTES = 248, TEXT = 249, THUNK = 251, CELL = 253, OUTER = 254 };
 struct Object {
   uint8_t *p;
   int tag() const { return p[7]; }
@@ -85,6 +85,12 @@ static string text(u64 a) { uint8_t *p = small(a) ? 0 : look(a); return p && p[7
 template <class F> static void children(long i, F f) {
   Object o = object(i); if (!o.p) return;
   int g = o.tag(); u64 a = 1, e = 0;
+  // an owner (`mkOwner` in Value.lean) has a copy of the object for its finalizer; the word of a guard is only a key, and what a reference of C has is not in these blocks
+  if (g == OUTER) {
+    long k = number(o.word(2) & 0xFFFFFFFFFFFF); if (k < 0 || object(k).tag() != CELL) return;
+    long v = number(object(k).word(1)); if (v >= 0 && (object(v).tag() == 21 || object(v).tag() == 27)) f(0, k);
+    return;
+  }
   if (g < 244) e = 1 + o.fields(); else if (g == ARRAY) a = 3, e = 3 + o.word(1); else if (g == CELL) e = 2; else if (g == THUNK) e = 3; else if (g == CLOSURE) a = 3, e = 3 + o.fixed();
   if (e * 8 > blocks[i].size) return;
   for (u64 j = a; j < e; j++) { long k = small(o.word(j)) ? -1 : number(o.word(j)); if (k >= 0) f(g == ARRAY ? -1 : (int)(j - a), k); }

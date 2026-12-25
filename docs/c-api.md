@@ -6,7 +6,7 @@ State: commit `acc1534`. How things are designed is in `LeanPython/VM/Capi/READM
 - **C API** (`LeanPython/VM/Capi/`): start with `Core.lean`: `toC`, `fromC`, `api`, `callC`, then `mirrorFree` and `endSleeper` (how a block ends). `Type.lean`, `Slots.lean`: classes in both directions. `Collect.lean`: what C objects hold, for the collector. Then the file named after the family of functions.
 - **Embedding**: `Interpreter/Embed.lean` (`Py_Initialize`, `PyConfig`), `LibPython.lean`, `tools/libpython.py` (makes the two libraries), `python -m _dev install` (headers, `python3.12-config`).
 - **Several interpreters**: `VM/Capi/Subinterp.lean`, `State.lean`, `VM/Lib/Interps.lean`. One lock and one heap for all; `enterInterp` exchanges the contents of the global cells.
-- **Collector**: `VM/Gc.lean` (the search) and in `VM/Obj.lean` `pace`, `bulky`, `collect`, `runPending`. `Gc.tick` counts births and only sets a flag; a collection starts at the next safe point. Two rules decide: `pace` (number of births, from what the last collection looked at, garbage not included) and `bulky` (memory of the process: twice what it had after the last collection, and 256 MB). `bulky` is what bounds the memory. Under a limit of addresses it also sees that the search has its place (`Gc.room`, [how](runtime.md)). What grows with the heap and serves the collector is raw memory, taken by `lend`, never an object of Lean, which ends the process when it finds no place (`Gc.Keys` is a set of addresses for this). Births are counted while the collector is off too, and `gc.enable` leaves the count alone (`gcSwitch`): greenlet calls `PyGC_Disable` and `PyGC_Enable` at each change of stack. A count that began again there never came to its end, and `bulky`, which is asked every 1,024 births, was often not asked either: no cycle was freed in a program of gevent, 15 KB for each request of Odoo. Only a collection may begin the count again (`gcSoon`). `gc.enable` of Python and `gc.set_threshold` bring the next one nearer without losing the count (`gcHasten`), for a program may wait for it from there on; one whose time came while the collector was off waits for a few thousand objects more, or it would be over before the program begins to wait. This holds for one collection of two: a program that calls them again and again would otherwise do nothing else, or never collect. With threshold 0 the count goes on, and only the collection is refused (`runPending`). `tests/conformance/cycles_switched.py`.
+- **Collector**: `VM/Gc.lean` (the search) and in `VM/Obj.lean` `pace`, `bulky`, `collect`, `runPending`. `Gc.tick` counts births and only sets a flag; a collection starts at the next safe point. Two rules decide: `pace` (number of births, from what the last collection looked at, garbage not included; a block that C holds counts as four cells, a sleeping one as one: that is what they cost) and `bulky` (memory of the process: twice what it had after the last collection, and 256 MB). `bulky` is what bounds the memory. Under a limit of addresses it also sees that the search has its place (`Gc.room`, [how](runtime.md)). What grows with the heap and serves the collector is raw memory, taken by `lend`, never an object of Lean, which ends the process when it finds no place (`Gc.Keys` is a set of addresses for this). Births are counted while the collector is off too, and `gc.enable` leaves the count alone (`gcSwitch`): greenlet calls `PyGC_Disable` and `PyGC_Enable` at each change of stack. A count that began again there never came to its end, and `bulky`, which is asked every 1,024 births, was often not asked either: no cycle was freed in a program of gevent, 15 KB for each request of Odoo. Only a collection may begin the count again (`gcSoon`). `gc.enable` of Python and `gc.set_threshold` bring the next one nearer without losing the count (`gcHasten`), for a program may wait for it from there on; one whose time came while the collector was off waits for a few thousand objects more, or it would be over before the program begins to wait. This holds for one collection of two: a program that calls them again and again would otherwise do nothing else, or never collect. With threshold 0 the count goes on, and only the collection is refused (`runPending`). `tests/conformance/cycles_switched.py`.
 - **What ended** (`VM/Value.lean`): the end of an object puts its key in `deadKeys` / `deadObjs`, or in `awayKeys` / `awayObjs` if another interpreter than its own runs. The high 16 bits of the key tell whose it is.
 - **Native packages**: no code for a package by name in the C API. `tests/packages/*.py` are programs whose output is compared with CPython's.
 
@@ -36,22 +36,65 @@ Most calls of the API by an extension begin and end in C. These are done without
 15. A function that C may call without the GIL (`PyThreadState_New`, `PyInterpreterState_Main`, `Py_AddPendingCall`…) takes it for a moment (`anyhow`, `Capi/State.lean`), or touches memory of C only: even reading a global cell counts what it holds. `tests/capi/turn.c` calls them from four threads at once.
 
 ## Not done, in this order
-1. **numba**, next section.
-2. **Two figures to measure again on `acc1534`**: the message of `774ee10` gives 5,652 million instructions for a list of 5,000,000 lists (6,923 before), measured on an earlier build of the lot. And short loops of `json.loads` seemed dearer in one test (12,144 a turn against 4,834); `json.loads` itself did not change in the 64 programs, so a guess: that test counted a first compilation.
-3. **A class that C code has seen never ends** (3 KB): let its type end with it. Start in `Type.lean`, where a class gets its type.
-4. **Speed of calls to C**: an empty call takes 0.59 µs, 0.05 in CPython (measured before the last lots). Start at `callC`, `calmIn`, `calmOut`.
-5. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
-6. Embedding: a `pyvenv.cfg` beside the program that embeds.
-7. C API: `PyFunction_SetVectorcall` (raises `NotImplementedError` now); `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`; 7 tests of `_testinternalcapi`.
-8. Watchers of dicts, functions and code objects, and PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`). Watchers of types exist (`Watch.lean`); `Dict.lean` and `Frame.lean` hold the functions that refuse the others. A draft, never compiled as a whole, is in the last commit of the branch `watchers` (`1854977`).
+1. **Two figures to measure again on `acc1534`**: the message of `774ee10` gives 5,652 million instructions for a list of 5,000,000 lists (6,923 before), measured on an earlier build of the lot. And short loops of `json.loads` seemed dearer in one test (12,144 a turn against 4,834); `json.loads` itself did not change in the 64 programs, so a guess: that test counted a first compilation.
+2. **A type written in C never ends**, `PyType_FromSpec` included, nor does a class whose metaclass is written in C: CPython frees a heap type that nothing refers to. Start at `newType` in `Type.lean` and at `ours` in `typeC`.
+3. **Speed of calls to C**: an empty call takes 0.59 µs, 0.05 in CPython (measured before the last lots). Start at `callC`, `calmIn`, `calmOut`.
+4. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
+5. Embedding: a `pyvenv.cfg` beside the program that embeds.
+6. C API: `PyFunction_SetVectorcall` (raises `NotImplementedError` now); `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`; 7 tests of `_testinternalcapi`.
+7. PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`).
+8. **The node of a list** could go the way of those of dicts: its address in the block, found by that of the cell, would save two entries of three.
 
 ## numba (0.68.1)
-Why it crashes: see "Known faults" in `README.md`. A correction exists in the branch `stay`, five commits on `acc1534`, not merged. Neither its types nor a build were checked since it was put on `acc1534`; before, on the lot of the C API, numba's examples gave right values without a workaround.
-- `a4e1a3b`, the correction (`Core.lean`, `Collect.lean`, `Ops.lean`, `Objects.lean`, `Ctypes.lean`, `Builtins.lean`): the block of a function or descriptor that C let go "sleeps" with its fields (`staysFull`, `heldBits`, `emptySleeper`) until the object ends, so the address stays good; a module keeps what it lent while `sys.modules` has it (`keptMods`); `id()` of a class is the address of its type (`classPlace` reserves the place at the first question). With `tests/capi/borrow.c` and `test_borrow.py`.
-- `4e734a7`: `id()` of `None` and the other constants, and the notes for `Capi/README.md`.
-- `a2eaaa7`: the test. `53833cd`, `7cd4638`: two limits in `README.md`.
+numba relies on three things that CPython allows and does not promise. How each is held is told in `Capi/README.md` ("What C may keep without a reference", "`id()`").
+- It keeps the address of a function without a reference, as long as the function lives, and reads its fields: the block of a function or descriptor sleeps with
+  them (`staysFull`, `keepFull`, `emptySleeper`). `m_self` is owned by the sleeping block only if its own block would go (`staysAt`).
+- It keeps what it borrowed from a module: the block of a module stays with what it lent while `sys.modules` has it (`keptMods`, given back by `settleAll`).
+- It gives `id()` of exception classes to C as an address. `classPlace` reserves the place of the type at the first question (1 KB), and `typeC` fills it.
+  **The number must not change while the class lives**: the place has to be as large as what `typeC` will ask, so the metaclass and its bases are looked at.
+  `test_borrow.py` compares the addresses of all classes of the interpreter before and after C sees them, and those of metaclasses written in C.
 
-To finish: types and build (`emptySleeper` and `frameGone` now follow each other in `endSleeper` and `mirrorFree`); all of `tests/capi`; `tests/freed.py` once, since it changes who owns a sleeping block; 100,000 functions of C, then of classes, made and dropped without growth beyond item 3; `test_ctypes`; numpy's own suite (176 of 180 files as CPython, the 4 others explained); the cost of the start and of `id()`; leanSpec's `xmss/test_interface.py` with the real numba; then remove the fault from `README.md` and make one commit.
+Nothing tells the end of a class that C code has not seen: places are looked through when there are twice as many as the last time (`sweepPlaces`, from 1024). `test_leak.py` has a case for each of these.
+
+## Watchers of dicts, functions and code objects
+`Capi/Observe.lean`, and `Watched.lean` for the hooks that the common code calls. Nothing may cost more in a program that has none, so that no write looks at a table:
+- **Dicts.** The mark 128 of a cell (`m_other`, see the list in `Value.lean`) says that the dict is watched. It is tested with the marks that `cellTake` and `cellSet` tested already, by the same instruction. `watchTake` keeps the content that is about to be changed; `watchSet` compares it with what is written (`changes`), puts the old content back, calls the watchers, then makes the change again on what they left. A write to a watched dict costs in proportion to its size. What replaces everything at once is told before it happens (`tellDict`): `clear`, and the copy of a dict into an empty one.
+- **Functions and code objects** are told where they are made (`newFunc` in `Eval.lean`, `mkCodeT` in `Compile.lean`) and changed (`renew` in `Objects.lean`). A `class` statement goes through `__build_class__` while functions are watched, as if a program had replaced it: only then is there a function for its body.
+- **The end** comes through a weak reference: it is told before the next statement, when nothing is left of the object. The block that C knows is taken out of the table and given to another object, which has the name and the `id` of the first (`standIn`, `adopt`).
+- `tests/capi/test_watch.py` compares the order of events with CPython's.
+
+## Cycles that go through blocks
+A block of a list, of a function, of a cell owns the blocks of what it holds, so a cycle may go through blocks alone. `Collect.lean`, `graphOf`:
+- It begins with the objects that C tracks, and with every block that something holds (`noteAwake`) and that may hold others (`holds`).
+  A block is a node with its count; each reference that another node has to it is taken off; what is left is a reference of C (a static variable, a field of an object
+  without `tp_traverse`, an argument of a call that goes on), and the block stays, at its address, with what it holds.
+- Every reference that a block owns must be told (`mirrorRefs`, `lentRefs`), or it counts as one of C and its cycle stays for ever; one told twice would end an object in use.
+- An address told as a number (`PyLong_FromVoidPtr`, `id()` of a proxy) keeps the block as long as something else has the object, not longer (`dropTold`).
+- After a full collection that ended something, the blocks asleep are looked at again (`tidy`): those of what it ended would wait for the next one.
+- The type of a class written in Python (`fOurs`) is such a block, that begins with the reference of its class (`cref`). `noteAwake` counts the sleeping blocks of each type, whose
+  reference to it keeps nothing alive. The cells are emptied before C code frees what goes with them, and that code asks for the type: it finds the bases, the name and no attribute (`husk`).
+- Nothing is allocated for a node: a full collection takes 1 µs for each block that C holds, 3 µs for each class that it has seen, 660 instructions for each block that sleeps, and nothing more in a program that gave nothing to C.
+- `tests/capi/test_cycle.py`: 70 kinds of objects given to C in 8 ways, and kept by it in 3.
+
+## What an object takes
+Bytes for each of 300,000 objects that an extension makes and holds (resident memory of the process), on `06e0b1d`; `before` is `d47f877`, `looked at` is after Lean has asked for the value:
+
+| Made by C | CPython | before | now | before, looked at | now, looked at |
+| --- | --- | --- | --- | --- | --- |
+| dict | 72 | 467 | 118 | 467 | 260 |
+| dict with a key | 201 | 575 | 391 | 575 | 391 |
+| set | 235 | 547 | 355 | 547 | 355 |
+| list | 72 | 102 | 102 | 446 | 446 |
+| list with an item | 88 | 134 | 134 | 492 | 492 |
+| tuple with an item | 56 | 102 | 102 | 214 | 207 |
+| text of 10 letters | 72 | 118 | 118 | 244 | 237 |
+| bytes, 10 | 56 | 118 | 118 | 237 | 230 |
+| int | 40 | 102 | 102 | 102 | 102 |
+| float | 40 | 86 | 86 | 86 | 86 |
+
+- **A block**: 48 bytes of prefix, the fields of CPython, and what `malloc` rounds up: 112 for a dict. An object that Lean has not looked at has nothing else (`PyList_New`, `PyDict_New`): a new function that makes an object should leave it so, `read` makes the value when it is asked for.
+- **Once looked at**: a cell, a value, and one entry of the table of mirrors, 32 to 64 bytes since a table is between a quarter and half full after it grew. The node of a list (`addNode`) adds 128 bytes, two more entries, and two copies of the items; those of dicts and sets are gone, but for instances of subclasses.
+- **What comes back**: the tables shrink, and are not of `malloc`, whose threshold (`M_TRIM_THRESHOLD`) goes up to twice the longest block that was ever freed. A full collection frees the blocks of all objects that ended, then `tidy` gives back the pages that are free between two blocks. `tests/capi/test_room.py` checks sizes, rounds, and what the blocks of dicts and sets say.
 
 ## What checks it
 - Always: `python3 tests/cells.py`, `tests/reads.py`, `tests/writes.py`, `tests/turns.py` (silent when right), `./test_conformance.sh`.

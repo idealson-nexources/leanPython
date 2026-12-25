@@ -423,7 +423,11 @@ def initDicts : BaseIO Unit := do
     if ← contains v a[0]! then return ← getitem v a[0]!
     setitem v a[0]! x
     return x
-  regS odictT "clear" "" fun v _ => do modDict (← dOf v) fun d => { Dict.empty with slots := #[.int (odState d / 2 ^ 32 + 1)], guard := d.guard }; return .none
+  regS odictT "clear" "" fun v _ => do
+    let r ← dOf v
+    if (← rdDict r).entries.size > 0 then tellDict r .unbound
+    modDict r fun d => { Dict.empty with slots := #[.int (odState d / 2 ^ 32 + 1)], guard := d.guard }
+    return .none
   regS odictT "copy" "" fun v _ => do
     let r ← call (typeOf v) #[]
     if let (.obj _ src _, .obj _ dst _) := (v, r) then

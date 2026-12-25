@@ -12,8 +12,11 @@ def stopIter {α : Type} (r : Value) : M α := do
 -- object
 -- ============================================================
 
+/-- The class of an object was set: `Py_TYPE` of what C has of it follows (`Capi/Type.lean`). -/
+initialize classSet : Cell (Value → Value → M Unit) ← mkCell fun _ _ => pure ()
+
 def defaultRepr (v : Value) : M String := do
-  return s!"<{← qualName (← typeOfM v)} object at {addrText v}>"
+  return s!"<{← qualName (← typeOfM v)} object at {← idText v}>"
 
 /-- Docstrings and signatures of CPython's built-in objects (see `tools/docs.py`): name, signature, text. -/
 def docsText : String := include_str "docs.txt"
@@ -110,6 +113,10 @@ partial def sizesOf (c : Value) : M (Nat × Nat) := do
       let kd ← rdCls kr
       if kd.builtin then
         b ← sizesOf k
+        break
+      -- a metaclass written in C
+      if kd.native then if let some (.int n) ← (← nativeAttr.get) "__basicsize__" k then
+        b := (n.toNat, match ← (← nativeAttr.get) "__itemsize__" k with | some (.int n) => n.toNat | _ => 0)
         break
   return (b.1 + 8 * cd.nslots, b.2)
 
@@ -343,11 +350,13 @@ where
       if od.builtin || nd.builtin && !(isCls c moduleT) then bad
       if (isCls c moduleT || (← isSubclassRaw c moduleT)) && (← isSubclassRaw old moduleT) then
         setObjClass v c
+        (← classSet.get) v c
         return
       if nd.builtin then bad
       if !(← sameLayout od nd) || od.hasDict != nd.hasDict || od.hasWeak != nd.hasWeak then
         typeError s!"__class__ assignment: '{nd.name}' object layout differs from '{od.name}'"
       setObjClass v c
+      (← classSet.get) v c
     | .module _ => do
       if isCls c moduleT then return
       let nd ← rdCls nr
@@ -360,6 +369,7 @@ where
       if (← rdCls or).builtin && !isCls old typeT || (← rdCls nr).builtin && !isCls c typeT || (← rdCls r).builtin || !(← isSubclassRaw c typeT) then
         typeError "__class__ assignment only supported for mutable types or ModuleType subclasses"
       modCls r ({ · with mcls := if isCls c typeT then .unbound else c })
+      (← classSet.get) v c
     | _ => typeError "__class__ assignment only supported for mutable types or ModuleType subclasses"
 
 -- ============================================================
@@ -741,7 +751,7 @@ def initFuncs : BaseIO Unit := do
             | some u => pure (Value.cell u)
             | none => typeError s!"arg 5 (closure) expected cell, found {← typeName c}"
         | _ => typeError "arg 5 (closure) must be None or tuple"
-    return .func (← mkU ({ code := ← observedIn code g, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g (argOr a kw 2 "globals" .none) } : FuncData))
+    return ← newFunc { code := ← observedIn code g, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g (argOr a kw 2 "globals" .none) }
   getF "__name__" (fun d => return .str d.name) (some fun r x => do let s ← needStr "__name__" x; upd r ({ · with name := s }))
   getF "__qualname__" (fun d => return .str d.qual) (some fun r x => do let s ← needStr "__qualname__" x; upd r ({ · with qual := s }))
   getF "__module__" (fun d => do match d.module with
@@ -750,16 +760,20 @@ def initFuncs : BaseIO Unit := do
   getF "__doc__" (fun d => return match d.doc with
     | .unbound => match d.code.info.doc with | some s => .str s | none => .none
     | x => x) (some fun r x => upd r ({ · with doc := if x matches .unbound then .none else x })) true
-  let renew (r : U) (f : FuncData → FuncData) : M Unit := do let version ← nextFuncTag; upd r fun d => { f d with version }
+  -- `event`: see `funcWatch`
+  let renew (r : U) (event : Nat) (x : Value) (f : FuncData → FuncData) : M Unit := do
+    tellFunc event (.func r) (if x matches .none then .unbound else x)
+    let version ← nextFuncTag
+    upd r fun d => { f d with version }
   getF "__defaults__" (fun d => return d.defaultsV) (some fun r x => do
     match x.prim with
-    | .none | .unbound => renew r ({ · with defaults := #[], noDefaults := false })
-    | .tuple a => renew r ({ · with defaults := a, noDefaults := a.isEmpty })
+    | .none | .unbound => renew r 3 x ({ · with defaults := #[], noDefaults := false })
+    | .tuple a => renew r 3 x ({ · with defaults := a, noDefaults := a.isEmpty })
     | _ => typeError "__defaults__ must be set to a tuple object")
   getF "__kwdefaults__" (fun d => return d.kwDefaults) (some fun r x => do
     match x.prim with
-    | .none | .unbound => renew r ({ · with kwDefaults := .none })
-    | .dict k => renew r ({ · with kwDefaults := .dict k })
+    | .none | .unbound => renew r 4 x ({ · with kwDefaults := .none })
+    | .dict k => renew r 4 x ({ · with kwDefaults := .dict k })
     | _ => typeError "__kwdefaults__ must be set to a dict object")
   getF "__code__" (fun d => return d.code.self) (some fun r x => do
     let .obj _ _ (.opq cu) := x | typeError "__code__ must be set to a code object"
@@ -769,7 +783,7 @@ def initFuncs : BaseIO Unit := do
     if c.info.caps.size != d.caps.size then
       valueError s!"{d.name}() requires a code object with {d.caps.size} free vars, not {c.info.caps.size}"
     let code ← observedIn (.mk c.info c.body_ x) d.globals
-    renew r ({ · with code }))
+    renew r 2 x ({ · with code }))
   getF "__globals__" (fun d => globalsOf d.globals d.builtins) none true
   getF "__builtins__" (fun d => builtinsOf d.builtins) none true
   getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)) none true
@@ -1074,7 +1088,7 @@ def initFuncs : BaseIO Unit := do
     let some r := cell? a[0]! | return .none
     match ← (r.ref Value).get with
     | .unbound => return .str s!"<cell at {addrText a[0]!}: empty>"
-    | x => return .str s!"<cell at {addrText a[0]!}: {← typeName x} object at {addrText x}>"
+    | x => return .str s!"<cell at {addrText a[0]!}: {← typeName x} object at {← idText x}>"
   for (n, op) in cmpOps do
     reg cellT n fun a _ => do
       match cell? a[0]!, cell? a[1]! with
@@ -1559,7 +1573,7 @@ def initWeak : BaseIO Unit := do
       let n ← match ← lookupMro (← typeOfM x) "__name__" with
         | some d => match ← bind d x (← typeOfM x) with | .str s => pure s!" ({s})" | _ => pure ""
         | none => pure ""
-      return .str s!"<weakref at {addrText a[0]!}; to '{← typeName x}' at {addrText x}{n}>"
+      return .str s!"<weakref at {addrText a[0]!}; to '{← typeName x}' at {← idText x}{n}>"
   regClass weakT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
 
 end LeanPython.VM

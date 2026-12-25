@@ -120,7 +120,17 @@ def space(): exec(code, {}, Space())
 def builtin(): exec(code, {"__builtins__": Names(vars(builtins))})
 def weak(): weakref.ref(Thing(), id)
 def pointer(): ctypes.addressof(ctypes.c_int.from_buffer(bytearray(8)))
-others = [views, buffer, search, names, space, builtin, weak, pointer]
+# what has its address for as long as it lives
+class Slot: __slots__ = "a"
+def class_id(): id(type("K", (), {}))
+def error_id(): c = type("E", (ValueError,), {}); id(c); repr(c(1))
+def function(): f = [].append; leak.store([], f); leak.store([], f)
+def of_c(): f = leak.make(9, Thing); leak.store([], f); leak.store([f], f)
+def descriptor(): leak.store([], str.upper); leak.store([], property(id)); leak.store([], vars(Slot)["a"])
+def module():
+    m = sys.modules["m"] = types.ModuleType("m"); m.a = [1]
+    leak.store([], m); leak.store(m, [2]); del sys.modules["m"]
+others = [views, buffer, search, names, space, builtin, weak, pointer, class_id, error_id, function, of_c, descriptor, module]
 
 
 def main(n, kinds, ks):

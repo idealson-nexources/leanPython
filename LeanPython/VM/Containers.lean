@@ -242,8 +242,12 @@ def initDicts : BaseIO Unit := do
   let upd (r : U) (a : Array Value) (kw : Kw) (n : String) : M Value := do
     if a.size > 2 then typeError s!"{n} expected at most 1 argument, got {a.size - 1}"
     if let some v := a[1]? then dictUpdate r v
-    if ← anyOwn.get then for (k, v) in kw do dictSetR r (← argKey k) v
-    else for (k, v) in kw do putStr r k v
+    -- those who watch the dict are told of all of them at once if it is empty: CPython copies the dict of the keywords
+    let whole ← if kw.isEmpty then pure false else (·.isSome) <$> dictWatch.get
+    let t ← if whole then mkU Dict.empty else pure r
+    if ← anyOwn.get then for (k, v) in kw do dictSetR t (← argKey k) v
+    else for (k, v) in kw do putStr t k v
+    if whole then dictUpdate r (.dict t)
     return .none
   reg dictT "__init__" fun a kw => do upd (← dref a[0]!) a kw "dict"
   reg dictT "update" fun a kw => do upd (← dref a[0]!) a kw "update"
@@ -295,6 +299,7 @@ def initDicts : BaseIO Unit := do
     -- nothing changes for those who watch its version
     let old := (← rdDict r).entries
     if old.size > 0 then
+      tellDict r .unbound
       modDict r fun d => { Dict.empty with slots := d.slots, guard := d.guard, fwd := d.fwd }
       release old
     return .none

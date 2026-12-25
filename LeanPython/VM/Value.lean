@@ -57,17 +57,25 @@ private opaque cellGet {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 -- 1, C may have changed the block of this list since it was compared; 2, tell when the cell changes (`Capi/Core.lean`).
 -- 4, the object has a block that sleeps. For the collector (`Gc.lean`): 8, the cell is anchored; it becomes 16 when the cell is written.
 -- Code that writes the content of a cell without `cellSet` owes these marks itself. When it changes what the cell refers to:
--- `if (r->m_other & 8) r->m_other ^= 24` (`parkPrim` in `Eval.lean`), and `lp_lent_out` for 2 if C may have a block for the cell.
+-- `if (r->m_other & 8) r->m_other ^= 24` (`parkPrim` in `Eval.lean`), and `lp_lent_out` for 2 if C may have a block for the cell. What is written into
+-- the cell of a dict always goes through `cellSet`, which tells those who watch it (128).
 -- Without a mark: `slotSetPrim` and `slotIntPrim`, since slots of frames and closures are never anchored (`Gc.anchor`); `iterStepPrim`,
 -- `putStatusPrim` and `setPosPrim`, which change numbers only. A miss keeps garbage: `LEANPYTHON_GCCHECK=1` stops at it.
 -- For `tracemalloc`, on texts and arrays too: 32, known. The runtime uses 128 in texts and arrays, and the whole of it in bytes and constructors;
 -- on the attributes of a code object: 128, `sys.monitoring` has events for it (`Mon.watched`).
+-- On the cell of any other dict: 128, C code watches it (`PyDict_Watch`, `Capi/Observe.lean`), and has to know what is written before it is there. No
+-- program reaches the attributes of a code object as a dict, so that C cannot watch them; `watchTake` and `watchSet` are called for them, and find nothing.
+-- Lean sets the whole byte to 0 when it makes a cell; the two marks of a search of `Gc.lean` lie below it, in the size.
 @[extern c inline "({ extern lean_object* lp_lent_in(size_t); lean_object* r_ = #3; if (__builtin_expect(r_->m_other & 1, 0)) lp_lent_in((size_t)r_); lean_object* v_ = ((lean_ref_object*)r_)->m_value; lean_inc(v_); v_; })"]
 private opaque cellRead {α : Type} [Nonempty α] (c : @& U) : BaseIO α
-@[extern c inline "({ extern lean_object* lp_lent_out(size_t); if (__builtin_expect(((lean_object*)#2)->m_other & 10, 0)) { lean_object* m_ = (lean_object*)#2; if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = #3; lean_dec(o_); lean_box(0); })"]
+@[extern c inline "({ extern lean_object* lp_lent_out(size_t); extern size_t lp_watch_set(size_t, size_t); lean_object* a_ = #3; if (__builtin_expect(((lean_object*)#2)->m_other & 138, 0)) { lean_object* m_ = (lean_object*)#2; \
+  if (m_->m_other & 128) a_ = (lean_object*)lp_watch_set((size_t)m_, (size_t)a_); if (m_->m_other & 2) lp_lent_out((size_t)m_); if (m_->m_other & 8) m_->m_other ^= 24; } \
+  lean_object* o_ = ((lean_ref_object*)#2)->m_value; ((lean_ref_object*)#2)->m_value = a_; lean_dec(o_); lean_box(0); })"]
 private opaque cellSet {α : Type} (c : @& U) (a : α) : BaseIO Unit
 -- writes: `Cell.set` puts something back
-@[extern c inline "({ extern lean_object* lp_lent_in(size_t); if (__builtin_expect(((lean_object*)#3)->m_other & 1, 0)) lp_lent_in((size_t)#3); lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
+-- (the seventh byte of the header is `m_other`: one instruction tests it, as before 128 was added)
+@[extern c inline "({ extern lean_object* lp_lent_in(size_t); extern lean_object* lp_watch_take(size_t); if (__builtin_expect(((uint8_t*)#3)[6] & 129, 0)) { lean_object* m_ = (lean_object*)#3; \
+  if (m_->m_other & 1) lp_lent_in((size_t)m_); if (m_->m_other & 128) lp_watch_take((size_t)m_); } lean_object* o_ = ((lean_ref_object*)#3)->m_value; ((lean_ref_object*)#3)->m_value = lean_box(0); o_; })"]
 private opaque cellTake {α : Type} [Nonempty α] (c : @& U) : BaseIO α
 
 /-- A mutable reference for single-threaded use. -/
@@ -131,6 +139,13 @@ initialize lentIn : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
 initialize lentOut : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
 @[export lp_lent_in] private def lentInC (r : USize) : BaseIO Unit := do (← lentIn.get) r
 @[export lp_lent_out] private def lentOutC (r : USize) : BaseIO Unit := do (← lentOut.get) r
+/-- The cell of a dict that C code watches (set by `Capi/Observe.lean`): before its content is taken out, to be changed. -/
+initialize watchTake : Cell (USize → BaseIO Unit) ← mkCell fun _ => pure ()
+/-- Before another content is written, whose address is given: what is written, that one or another. The word is a reference; who gives back another one has
+seen to the first. -/
+initialize watchSet : Cell (USize → USize → BaseIO USize) ← mkCell fun _ new => pure new
+@[export lp_watch_take] private def watchTakeC (r : USize) : BaseIO Unit := do (← watchTake.get) r
+@[export lp_watch_set] private def watchSetC (r new : USize) : BaseIO USize := do (← watchSet.get) r new
 
 -- ============================================================
 -- Finalizers: Lean's reference counting tells when an object dies
@@ -1138,6 +1153,8 @@ structure ClassData where
   guard : Option Guard := none
   /-- Native state attached by a metaclass (`ctypes`). -/
   ext : Option U := none
+  /-- Reference to the type that C code knows for a class written in Python, which ends with the class (`typeC` in `Capi/Core.lean`). -/
+  cref : Option Guard := none
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
 /-- Addresses of the classes that an object left since the last collection: a value was changed in place, not through its cell, and this may have been the path by which
@@ -1324,8 +1341,8 @@ opaque slotGetPrim (c : @& U) (i : @& Nat) : BaseIO Value
 /-- Element of an `Array Value`; for a closure cell, what it holds. -/
 @[noinline] def slotGet (c : @& U) (i : @& Nat) : BaseIO Value := slotGetPrim c i
 
--- writes: the slots of frames and the variables of closures are never anchored
-@[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } if (!lean_is_scalar(v_)) { if (lean_is_exclusive(v_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) lean_free_object(v_); else lean_dec_ref(v_); } lean_box(0); })"]
+-- writes: the slots of frames and the variables of closures are never anchored; C code may know a variable of a closure (2)
+@[extern c inline "({ lean_ref_object* r_ = (lean_ref_object*)#1; size_t i_ = lean_unbox(#2); lean_object* v_ = #3; if (i_ < lean_array_size(r_->m_value)) { lean_object* o_ = lean_array_get_core(r_->m_value, i_); if (!lean_is_scalar(o_) && lean_ptr_tag(o_) == 25) { lean_ref_object* t_ = (lean_ref_object*)lean_ctor_get(o_, 0); if (__builtin_expect(((lean_object*)t_)->m_other & 2, 0)) { extern lean_object* lp_lent_out(size_t); lp_lent_out((size_t)t_); } o_ = t_->m_value; t_->m_value = v_; } else { if (!lean_is_exclusive(r_->m_value)) { r_->m_value = lean_ensure_exclusive_array(r_->m_value); } o_ = lean_array_get_core(r_->m_value, i_); lean_to_array(r_->m_value)->m_data[i_] = v_; } v_ = o_; } if (!lean_is_scalar(v_)) { if (lean_is_exclusive(v_) && lean_ptr_tag(v_) == 4 && lean_is_scalar(lean_ctor_get(v_, 0))) lean_free_object(v_); else lean_dec_ref(v_); } lean_box(0); })"]
 private opaque slotSetPrim (c : @& U) (i : @& Nat) (v : Value) : BaseIO Unit
 -- writes: a number
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t i_ = lean_unbox(#2); lean_object* n_ = #3; uint8_t r_ = 0; if (i_ < lean_array_size(a_) && lean_is_scalar(n_)) { lean_object* v_ = lean_array_get_core(a_, i_); \

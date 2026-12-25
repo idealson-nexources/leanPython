@@ -25,6 +25,7 @@ is for x86-64.
 | Data of the C API | Mach-O has no sizes of symbols; `.alt_entry` keeps the prefix with its object | `tools/capi_data.py` |
 | `memmem` | Apple's is quadratic on bad cases: ours is used | `search` in `VM/Value.lean` |
 | Memory in use | `phys_footprint` of `task_info`, there is no `/proc` | `Gc.lean` |
+| Memory given back | `MAP_ANON` is 0x1000 for the tables of the C API (`tablePrim`), of 16 KB at least, which is one page; `malloc_zone_pressure_relief` stands for `malloc_trim` (`tidy`). Written on Linux, not tried on a Mac | `Capi/Core.lean`, `Capi/Collect.lean` |
 | First stack | 256 MB, written in the program by Apple's linker | `lakefile.lean` |
 
 ## Libraries of the system

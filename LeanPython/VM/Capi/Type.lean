@@ -591,6 +591,20 @@ initialize fillType.set fun c t => ignoring "Exception ignored in the type of: "
     initSlots
     classChanged.set (some fun c n => ignoring "Exception ignored in the type of: " c (changed c n))
   fill c t
+initialize classSet.set fun v c => do
+  let p ← match v with
+    | .obj .. => match ← nativeOf v with | 0 => mirrorGet (← keyOf v) | p => pure p
+    | .cls r => mirrorGet r.raw
+    | _ => return
+  -- a sleeping block gets its type when it wakes
+  if p == 0 then return
+  let old ← tyOf p
+  if (← flagsOf old) &&& fMirror != 0 then if ← asleep p then return
+  let new ← typeC c
+  if new == old || (← flagsOf old) &&& fMirror != (← flagsOf new) &&& fMirror then return
+  incRef new
+  poke (p + 8) new
+  typeBack old
 initialize nativeNew.set fun c prim => do
   match ← (newNative c prim).toBaseIO with
   | .ok r => return r
@@ -624,8 +638,13 @@ initialize nativeAttr.set fun name c => do
     if d.builtin || !name.startsWith "__" || !(← newNative.inC c r) then return none
     t ← typeC c
   -- a type that is being made says nothing yet
-  if (← flagsOf t) == 0 || !(← isNative t) then return none
+  if (← flagsOf t) == 0 then return none
   let num (o : USize) : M (Option Value) := return some (.int (toI (← peek (t + o))))
+  if !(← isNative t) then
+    -- the instances of a metaclass are types, with more fields if it is written in C
+    if d.native && name == "__basicsize__" then return ← num ty.tp_basicsize
+    if d.native && name == "__itemsize__" then return ← num ty.tp_itemsize
+    return none
   match name with
   | "__flags__" => return some (.int ((← flagsOf t) &&& 0xFFFFFFFF).toNat)
   | "__basicsize__" => num ty.tp_basicsize

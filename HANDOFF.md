@@ -59,15 +59,13 @@
 
 | Work | State | Where |
 | --- | --- | --- |
-| **`numba`** crashes at the second call of a compiled function | corrected on a local branch, on top of `7234f46`: its examples and leanSpec's own tests that use it as with CPython; to be put on `b13c388`, built and checked again, then landed after the final check | [docs/c-api.md](docs/c-api.md#numba-0681); `stay` holds the first draft |
 | **Weak references** keep some cycles alive; keys of a dict whose class has its own `__eq__`; names of a `type` statement in a class with `__prepare__` | being written, for the first version after the final check | README, known limitations |
 | **Values read before a call of Python code and written after it**: `enumerate` shared by threads, a socket closed while another thread waits on it, buffers that are not held, sets changed by their own items | 25 cases with a short program each, being corrected | README, known faults |
-| **Memory of Odoo's server during `website`** | grows to 2.2 GB in 45 minutes, over Odoo's limit; CPython needs 0.54. One cause found by the Odoo session and reproduced: a list, function, cell or class that is part of a cycle and was given once to C is never freed. Garbage collected too late is the other one looked at; both are being corrected, to be measured apart and then together | [docs/odoo.md](docs/odoo.md) |
-| **Watchers of dicts, functions and code objects** | a draft that was never compiled as a whole | [docs/language.md](docs/language.md), branch `watchers` |
+| **Memory of Odoo's server during `website`** | grew to 2.2 GB in 45 minutes, over Odoo's limit; CPython needs 0.54. Three causes are corrected: the collector came too late in a big heap, its search found no place near a limit of addresses, and a list, function, cell or class that is part of a cycle and was given once to C was never freed. Odoo's tests are to be run again with all three | [docs/odoo.md](docs/odoo.md) |
 | **`pyvenv.cfg`** beside a program that embeds the interpreter | not begun | [docs/c-api.md](docs/c-api.md) |
 | **Calls between C and Python** | `gevent.sleep(0)` takes 33 µs, 2 with CPython; an instance of `greenlet` 20 times CPython's time | [docs/next-speed.md](docs/next-speed.md) |
 
-**Three branches of work in progress are on GitHub**: `stay`, `watchers` and `wt/vitesse-gen`. What the last one held has landed since, in another form. They have "wip" commits, not checked enough to be merged: each page says what must be built and tested first. `watchers` starts from an older version (`ce19d40`); only its last commit, `1854977`, is the draft of the watchers.
+**Three old branches are on GitHub**: `stay`, `watchers` and `wt/vitesse-gen`. What they held has landed since, in another form (`Capi/Observe.lean` for the watchers): do not merge them.
 
 ### Without an end
 
