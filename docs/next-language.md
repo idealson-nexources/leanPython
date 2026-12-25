@@ -115,30 +115,6 @@ here:    False <class 'PyCapsule'>
 
 `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
-### 1.8 Source nested more than 2,000 times
-
-```python
-def deepest(f):
-    lo, hi = 1, 6000
-    while lo < hi:
-        m = (lo + hi + 1) // 2
-        try: compile(f(m), "s", "exec"); lo = m
-        except (SyntaxError, MemoryError) as e: hi = m - 1; said = e
-    return lo, type(said).__name__, str(said)[:44]
-print(deepest(lambda n: "not " * n + "1"))
-print(deepest(lambda n: "lambda: " * n + "1"))
-print(deepest(lambda n: "if 0: pass\n" + "elif 0: pass\n" * n))
-print(deepest(lambda n: "1" + "**1" * n))
-print(deepest(lambda n: "(" * n + ")" * n))
-```
-
-```text
-CPython: (5968, 'MemoryError', 'Parser stack overflowed - Python source too ') / (2984, 'MemoryError', 'Parser stack overflowed - Python source too ') / (5965, 'MemoryError', 'Parser stack overflowed - Python source too ') / (2984, 'MemoryError', 'Parser stack overflowed - Python source too ') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
-here:    (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (1999, 'SyntaxError', 'invalid syntax (s, line 2001)') / (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
-```
-
-Programs written by programs have long chains of `elif`. `deeper` in `Parse.lean` stops at 2,000; `Grammar.lean`, which then looks for the message, goes to 6,000 as CPython does, finds nothing wrong, and so the message is `invalid syntax`. Raise the first bound once the stack is known to hold, in a thread too, and read a chain of `elif` in a loop.
-
 ### 1.9 A slice nested very deep, compared with itself
 
 ```python
