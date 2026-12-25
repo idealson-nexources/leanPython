@@ -91,10 +91,36 @@ namespace LeanPython.VM.Gc
 @[extern c inline "({ *(size_t*)#1 = #2; lean_box(0); })"] private opaque wr (a v : USize) : BaseIO Unit
 @[extern c inline "(*(uint32_t*)#1)"] private opaque rd32 (a : USize) : BaseIO UInt32
 @[extern c inline "({ *(uint32_t*)#1 = #2; lean_box(0); })"] private opaque wr32 (a : USize) (v : UInt32) : BaseIO Unit
-@[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)calloc(#1, 1); })"] private opaque callocPrim (n : USize) : BaseIO USize
+-- Raw memory comes from the C library. When the system has no more addresses to give, it comes from the allocator, which has those of the garbage that was
+-- freed: each piece in a heap of its own, for the search goes through the blocks of the common one, and any thread may destroy a heap at once.
+@[extern c inline "({ extern void *malloc(size_t), *calloc(size_t, size_t); extern uint8_t lp_keep_aside(uint8_t); size_t n_ = #1, r_ = (size_t)(#2 ? calloc(n_, 1) : malloc(n_)); \
+  if (!r_ && #3) { lp_keep_aside(4); mi_heap_t* h_ = mi_heap_new(); if (h_ && !(r_ = (size_t)(#2 ? mi_heap_zalloc(h_, n_) : mi_heap_malloc(h_, n_)))) mi_heap_destroy(h_); lp_keep_aside(5); } r_; })"]
+private opaque takePrim (n : USize) (zero : Bool) (anywhere : Bool) : BaseIO USize
+@[noinline] private def take' (n : USize) (zero anywhere : Bool) : BaseIO USize := takePrim n zero anywhere
+@[inline] private def callocPrim (n : USize) : BaseIO USize := take' n true true
 -- for what is written before it is read
-@[extern c inline "({ extern void* malloc(size_t); (size_t)malloc(#1); })"] private opaque mallocPrim (n : USize) : BaseIO USize
-@[extern c inline "({ extern void free(void*); free((void*)#1); lean_box(0); })"] private opaque freePrim (a : USize) : BaseIO Unit
+@[inline] private def mallocPrim (n : USize) : BaseIO USize := take' n false true
+@[extern c inline "({ extern void free(void*); void* a_ = (void*)#1; mi_heap_t* h_ = a_ ? mi_heap_of(a_) : 0; if (h_) mi_heap_destroy(h_); else free(a_); lean_box(0); })"]
+private opaque freePrim' (a : USize) : BaseIO Unit
+@[noinline] private def freePrim (a : USize) : BaseIO Unit := freePrim' a
+/-- `a` with room for `n` bytes, of which `used` are to be kept; 0 if there is no memory: `a` stays then. -/
+@[extern c inline "({ extern void* realloc(void*, size_t); void* a_ = (void*)#1; size_t n_ = #2; mi_heap_t* h_ = a_ ? mi_heap_of(a_) : 0; (size_t)(h_ ? mi_heap_realloc(h_, a_, n_) : realloc(a_, n_)); })"]
+private opaque reallocPrim' (a n : USize) : BaseIO USize
+@[extern c inline "({ __builtin_memcpy((void*)#1, (void*)#2, #3); lean_box(0); })"] private opaque copyPrim (to a n : USize) : BaseIO Unit
+@[noinline] private def reallocPrim (a n used : USize) : BaseIO USize := do
+  let p ← reallocPrim' a n
+  if p != 0 then return p
+  let p ← mallocPrim n
+  if p != 0 then
+    copyPrim p a used
+    freePrim a
+  return p
+/-- Is there room for a search that takes `n` bytes, in several pieces? With the 64 MB of addresses that the allocator may take next. -/
+@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern uint8_t lp_keep_aside(uint8_t); size_t n_ = #1, z_ = n_ + 0x5000000; \
+  void* p_ = mmap(0, z_, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); uint8_t r_ = p_ != (void*)-1; if (r_) munmap(p_, z_); \
+  else { void* a_[4]; int k_ = 0; lp_keep_aside(4); while (k_ < 4 && (a_[k_] = mi_malloc(n_ / 4))) k_++; r_ = k_ == 4; while (k_) mi_free(a_[--k_]); lp_keep_aside(5); } r_; })"]
+private opaque roomPrim (n : USize) : BaseIO Bool
+@[noinline] def room (n : USize) : BaseIO Bool := roomPrim n
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque decPrim (a : USize) : BaseIO Unit
 @[extern c inline "((size_t)#1)"] private opaque addrOf (g : @& Guard) : BaseIO USize
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"] private opaque cellAt (a : USize) : BaseIO U
@@ -359,8 +385,8 @@ initialize lacking : Cell Bool ← mkCell false
 /-- All cells: see `block`. 0 if there is no memory. `room`, `more`: for all the cells and for the anchored ones; most of it is never touched, nor taken from
 the system; when that much is refused, the cells are counted first (`exact`). -/
 private partial def visit (room more : USize) (exact := false) : BaseIO USize := do
-  let get := callocPrim (32 + 8 * (room + more))
-  let cells ← if exact then lend get else get
+  let n := 32 + 8 * (room + more)
+  let cells ← if exact then lend (callocPrim n) else take' n true false
   if cells == 0 then return ← if exact then pure 0 else visit 64 64 true
   wr cells (room ||| more <<< 32)
   bigWords.set 0
@@ -715,7 +741,6 @@ which are not written by `Cell.set`; and so what only they lead to. An array is 
       wr (t + 16 * n + 8) i
       count.set (n + 1)
 
-@[extern c inline "({ extern void* realloc(void*, size_t); (size_t)realloc((void*)#1, #2); })"] private opaque reallocPrim (a n : USize) : BaseIO USize
 /-- At the end of a search about `n` cells: anchor what the anchored cells written before it (`grew`) lead to and has no anchor yet, so that the
 next one is not about it. Returns how many. `log` is room for `total` objects. -/
 @[noinline] private partial def extend (own n log total : USize) : BaseIO USize := do
@@ -723,7 +748,7 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   if numW == 0 || n == 0 then return 0
   let (t, m) ← table.get
   let room := m + n
-  let t ← reallocPrim t (16 * room)
+  let t ← reallocPrim t (16 * room) (16 * m)
   if t == 0 then return 0
   wr log 0
   let some_ ← mkCell ()
@@ -744,7 +769,7 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   cleanLog log 0
   let k ← count.get
   -- what is left over goes back
-  let less ← reallocPrim t (16 * k + 16)
+  let less ← reallocPrim t (16 * k + 16) (16 * k)
   table.set (if less == 0 then t else less, k)
   forgetGrew
   return k - m
@@ -776,7 +801,7 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   go 0
   cleanLog log 0
   let n ← count.get
-  let less ← reallocPrim t (16 * n + 16)
+  let less ← reallocPrim t (16 * n + 16) (16 * n)
   table.set (if less == 0 then t else less, n)
   base.set (room.toNat - n.toNat)
   work.modify (· + room.toNat)
@@ -973,7 +998,7 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
     work.modify (· + new.toNat)
   -- the list serves for the contents of the garbage
   let contents ← if n == 0 then do freePrim objs; pure 0 else do
-    let less ← reallocPrim objs (8 * n)
+    let less ← reallocPrim objs (8 * n) (8 * n)
     pure (if less == 0 then objs else less)
   return some { cells, contents, numCells := n, owners, boxes, weak := gone, natives, mirrors }
 
@@ -1055,14 +1080,15 @@ def remind : BaseIO Unit := setDue
 private opaque memoryPrim (most : Bool) : BaseIO USize
 @[noinline] def memory (most : Bool) : BaseIO Nat := return (← memoryPrim most).toNat
 /-- Processor time of the process, in microseconds. -/
-@[extern c inline "({ extern int clock_gettime(int, void*); long t_[2] = {0}; clock_gettime(2, t_); (size_t)(t_[0] * 1000000 + t_[1] / 1000); })"]
+@[extern c inline "({ extern int clock_gettime(int, void*); long t_[2] = {0}; clock_gettime(\n%:ifdef __APPLE__\n12\n%:else\n2\n%:endif\n, t_); (size_t)(t_[0] * 1000000 + t_[1] / 1000); })"]
 private opaque cpuPrim : BaseIO USize
 @[noinline] def cpu : BaseIO Nat := return (← cpuPrim).toNat
 /-- Limits in KB, 0 if there is none: of addresses (`RLIMIT_AS`, `RLIMIT_DATA`), or of memory, for the control group of the process, as a container shows it. -/
 @[extern c inline "({ extern int getrlimit(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); size_t k_ = 0; \
-  if (#1) { size_t a_[2], b_[2]; if (getrlimit(9, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; k_ = a_[0] == (size_t)-1 ? 0 : a_[0] / 1024; } \
-  else { char b_[32]; int f_ = open(\"/sys/fs/cgroup/memory.max\", 02000000); if (f_ < 0) f_ = open(\"/sys/fs/cgroup/memory/memory.limit_in_bytes\", 02000000); \
-    if (f_ >= 0) { long n_ = read(f_, b_, 31); close(f_); for (long i_ = 0; i_ < n_ && b_[i_] >= '0' && b_[i_] <= '9'; i_++) k_ = 10 * k_ + (b_[i_] - '0'); k_ /= 1024; if (k_ >> 40) k_ = 0; } } k_; })"]
+  if (#1) { size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; \
+    k_ = a_[0] >= (size_t)-1 >> 1 ? 0 : a_[0] / 1024; } \
+  else {\n%:ifndef __APPLE__\n char b_[32]; int f_ = open(\"/sys/fs/cgroup/memory.max\", 02000000); if (f_ < 0) f_ = open(\"/sys/fs/cgroup/memory/memory.limit_in_bytes\", 02000000); \
+    if (f_ >= 0) { long n_ = read(f_, b_, 31); close(f_); for (long i_ = 0; i_ < n_ && b_[i_] >= '0' && b_[i_] <= '9'; i_++) k_ = 10 * k_ + (b_[i_] - '0'); k_ /= 1024; if (k_ >> 40) k_ = 0; }\n%:endif\n } k_; })"]
 private opaque limitPrim (addresses : Bool) : BaseIO USize
 @[noinline] def limit (addresses : Bool) : BaseIO Nat := return (← limitPrim addresses).toNat
 @[extern c inline "({ extern void mi_collect(_Bool); mi_collect(1); lean_box(0); })"] private opaque giveBackPrim : BaseIO Unit

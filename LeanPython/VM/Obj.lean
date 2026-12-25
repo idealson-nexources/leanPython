@@ -1347,16 +1347,6 @@ def pace (made freed : Nat) : BaseIO Nat := do
   return max 200000 (min 100000000 (max (4 * w) (min more (max 1600000 (20 * w)))))
 /-- What the process had after the last collection, or when it started, in KB (0: not known), and how many times it was asked since. -/
 initialize leastRoom : Cell (Nat × Nat) ← do mkCell (← Gc.memory false, 1)
-/-- Would the system give `n` bytes more? The allocator may have them still, from what the program freed. -/
-@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); size_t n_ = #1, z_ = n_ + n_ / 8 + 0x2000000; \
-  uint8_t r_ = 0; if (n_ < 0x100000000000) { void* p_ = mmap(0, z_, 3, 0x22, -1, 0); if (p_ != (void*)-1) { munmap(p_, z_); r_ = 1; } else { p_ = mi_malloc(n_); if (p_) { mi_free(p_); r_ = 1; } } } r_; })"]
-private opaque hasRoomPrim (n : USize) : BaseIO Bool
-@[noinline] def hasRoom (n : USize) : BaseIO Bool := do
-  -- the answer no is not the end of the memory
-  discard <| keepAside 4
-  let r ← hasRoomPrim n
-  discard <| keepAside 5
-  return r
 /-- What a collection spends to see that a GB of what it knows has not changed, in microseconds of processor time, and the time of the process when the last one
 ended. What is new costs about 20 times more for its size, but once, whenever it is looked at: only the first is lost when a collection comes early. -/
 initialize lookCost : Cell (Nat × Nat) ← mkCell (0, 0)
@@ -1402,7 +1392,7 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || time < 10 * lost then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← hasRoom (now / 3 * 1024).toUSize)
+  if addresses != 0 then return !(← Gc.room (now / 3 * 1024).toUSize)
   return false
 /-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
 one does. The count begins again: never call this but after a collection. -/
@@ -1436,6 +1426,16 @@ initialize lateClasses : Cell (Array Value) ← mkCell #[]
 /-- Does something marked by another thread, or by a signal, wait? (`Ffi.sigState`) -/
 @[extern c inline "((uint8_t)({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(13, 0); }))"]
 private opaque signalled : BaseIO Bool
+/-- Would the system give `n` bytes more? The allocator may have them still, from what the program freed. -/
+@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); size_t n_ = #1, z_ = n_ + n_ / 8 + 0x2000000; \
+  uint8_t r_ = 0; if (n_ < 0x100000000000) { void* p_ = mmap(0, z_, 3, 0x22, -1, 0); if (p_ != (void*)-1) { munmap(p_, z_); r_ = 1; } else { p_ = mi_malloc(n_); if (p_) { mi_free(p_); r_ = 1; } } } r_; })"]
+private opaque hasRoomPrim (n : USize) : BaseIO Bool
+@[noinline] def hasRoom (n : USize) : BaseIO Bool := do
+  -- the answer no is not the end of the memory
+  discard <| keepAside 4
+  let r ← hasRoomPrim n
+  discard <| keepAside 5
+  return r
 /-- Raise `MemoryError` if there is no room for `n` things of `each` bytes. -/
 @[inline] def sizeOk (n : Nat) (each : Nat := 1) : M Unit := do
   if n * each > 0x1000000 then if !(← tryRoom (n * each)) then outOfMemory

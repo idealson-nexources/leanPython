@@ -167,7 +167,7 @@ all of it is kept aside. -/
           mi_free(p_); if (!(p_ = mi_heap_new())) break; \
           char *from_ = 0, *last_ = 0; size_t k_ = size_ / 8192; \
           for (;; k_--) { char* q_ = k_ ? (char*)mi_heap_malloc((mi_heap_t*)p_, 8192) : 0; if (k_ && !q_) break; \
-            if (last_ && q_ != last_ + 8192) { uintptr_t a_ = ((uintptr_t)from_ + 4095) & ~(uintptr_t)4095, b_ = ((uintptr_t)last_ + 8192) & ~(uintptr_t)4095; if (a_ < b_) madvise((void*)a_, b_ - a_, 4); from_ = q_; } \
+            if (last_ && q_ != last_ + 8192) { uintptr_t a_ = ((uintptr_t)from_ + 0x3FFF) & ~(uintptr_t)0x3FFF, b_ = ((uintptr_t)last_ + 8192) & ~(uintptr_t)0x3FFF; if (a_ < b_) madvise((void*)a_, b_ - a_, 4); from_ = q_; } \
             else if (!last_) from_ = q_; \
             if (!k_) break; last_ = q_; } \
           if (k_) { rest_ = 4; mi_heap_destroy((mi_heap_t*)p_); break; } } \
