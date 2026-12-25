@@ -17,4 +17,6 @@ test_type_aliases 2 s, 0 s
    parts [26, 0, 0, 0] -> 0 [27, 0, 0, 0]
 669 parts in both, 668 the same; seconds: 2451 and 2334
 
+The crash of regression-thread-end/ was found after this pass, which does not show it.
+
 39 parts again after exec and eval were given mappings with __missing__ and __getitem__ (what crashed 7234f46): no failure that the plain pass has not.
