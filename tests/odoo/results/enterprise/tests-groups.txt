@@ -1,11 +1,11 @@
-group | version | tests compared | alike | CPython s | LeanPython s | peak resident MB
----|---|---|---|---|---|---
-enterprise_web | 968ae92 (trial) | 22 | 22 | 152 | 232 | 639
-account_accountant | 968ae92 (trial) | 326 | 326 | 383 | 1162 | 847
-account_reports | c9c3b39 | 468 | 468 | 633 | 2086 | 821
-documents | c9c3b39 | 287 | 287 | 291 | 821 | 871
-sign | c9c3b39 | 138 | 138 | 333 | 783 | 1214
-helpdesk | c9c3b39 | 106 | 106 | 160 | 383 | 762
+group | version | tests compared | alike | CPython s | LeanPython s | peak resident MB | peak addresses MB (limit 2,560)
+---|---|---|---|---|---|---|---
+enterprise_web | 968ae92 (trial) | 22 | 22 | 152 | 232 | 639 | 1047
+account_accountant | 968ae92 (trial) | 326 | 326 | 383 | 1162 | 847 | 1558
+account_reports | c9c3b39 | 468 | 468 | 633 | 2086 | 821 | 1556
+documents | c9c3b39 | 287 | 287 | 291 | 821 | 871 | 1704
+sign | c9c3b39 | 138 | 138 | 333 | 783 | 1214 | 2190
+helpdesk | c9c3b39 | 106 | 106 | 160 | 383 | 762 | 1209
 planning | not yet | | | 424 | |
 sale_subscription | not yet | | | 600 | |
 spreadsheet | not yet | | | 366 | |

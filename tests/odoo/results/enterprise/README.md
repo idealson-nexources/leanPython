@@ -50,3 +50,9 @@ Chromium: the login, the 41 applications of the home menu each opened with its f
 | LeanPython, LeanPython | 58 of 58 | 57 of 58 | 384 s |
 
 The step that differs opens the first subscription of a list sorted by the next invoice: three have the same date, and PostgreSQL gives them in another order from one database to the next; the control made by CPython has the order of ours. The only errors of the pages are resources from the Internet, which is cut. LeanPython was being built, and dependencies installed, beside these runs: the times are not a measure of speed.
+
+## Groups of tests
+
+`tests-groups.txt`: for each group, the version of LeanPython, the tests alike, durations and memory (read every 10 s), then the names of the tests that fail with CPython or differ.
+
+To watch: `sign` reaches 2,190 MB of addresses for Odoo's limit of 2,560 (CPython: 779), in two short peaks around tours in the browser; it ends without an error. The cause is not known yet; the group is to be run again with the next version, with the number of threads and of objects at the peaks.
