@@ -12,7 +12,7 @@ Odoo Community 20.0 (commit `67190f3f`, unmodified) on this interpreter and on C
 | A database with 34 applications and their demo data (`apps.sh`), `f3d8c52` | the same 1,064 tables and columns; 184,493 rows, of which 174,639 are equal without dates; the rest is in the contents that change each time (below) |
 | 1,839 answers of the server (`web.sh`): windows, views, records, groups, reports, pages of the site, a sale up to the posted invoice; `cfbc955`, a version of the lot before the freeze | all equivalent; nine texts differ: five say the hour, four the port. The limits of memory are Odoo's own, no restart |
 | Odoo's own tests (`tests.py`), 21 groups of 24; `ed43d48` and `7234f46` | 8,538 of 8,539 with CPython's result; the other one is the known difference below. About 2.9 times CPython's time. `mail` and `test_mail`, where 19 tests had failed on a loaded machine, pass on a calm one: it was their delay |
-| `website`, `7234f46` | the interpreter crashed after 322 tests of 458, all as with CPython until then: the collector near the limit of memory, corrected in `@@V@@`; to be run again, with `point_of_sale` and `website_sale` |
+| `website`, `7234f46` | the interpreter crashed after 322 tests of 458, all as with CPython until then: the collector near the limit of memory, corrected in `ba0a921`; to be run again, with `point_of_sale` and `website_sale` |
 | The evented server (`evented.sh`), `d8b80c6` | 40,000 connections one after the other, none failed; the memory rises to 549 MB and stays there |
 | The web client in Chromium (`browser.sh`), `f3d8c52` | 33 steps of 40; what failed led to the fault of `itertools.tee` between threads (corrected in `209e9ba`), not run again since |
 
