@@ -434,7 +434,7 @@ def initBytes : BaseIO Unit := do
           return .tuple #[← wrap x, q, ← wrap y]
         | _ => do
           -- here an object of a subclass is given back too
-          let all ← if ba then wrap s else pure v
+          let all ← if let .bytearray r := v.prim then wrap (← cellBytes r) else pure v
           let (x, y) := (← wrap .empty, ← wrap .empty)
           return .tuple (if right then #[x, y, all] else #[all, x, y])
     for (n, l, r) in [("strip", true, true), ("lstrip", true, false), ("rstrip", false, true)] do

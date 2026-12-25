@@ -634,7 +634,7 @@ def initArray : BaseIO Unit := do
     if (← index a[0]!) < 3 then
       return .tuple #[typeOf v, .tuple #[tc, ← mkList (← x.items)], d]
     let some m ← tryAttr (← importModule "array") "_array_reconstructor" | return .none
-    return .tuple #[m, .tuple #[typeOf v, tc, .int (machFmt x.tc), .bytes (← x.bytes)], d]
+    return .tuple #[m, .tuple #[typeOf v, tc, .int (machFmt x.tc), .bytes (← cellBytes x.data)], d]
   regClass arrayT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regS arrayT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + (← (← arr v).bytes).size : Nat)
   nativeExec.modify (·.insert "array" (discard <| do callMeth (← getattr (← importModule "collections.abc") "MutableSequence") "register" #[arrayT]))

@@ -150,7 +150,7 @@ def initDeque : BaseIO Unit := do
       let y := d.get! i
       match seenEq y x with
       | some true => return some i
-      | some false => pure ()
+      | some false => if d.ver != ver then changed
       | none =>
         if ← if y.is x then pure true else eqv y x then return some i
         d ← c.get
