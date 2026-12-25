@@ -313,8 +313,10 @@ def anyCodec (f name advice : String) (o enc e : USize) (text : Bool := false) :
   issue "DeprecationWarning" s!"{name}() is deprecated; use {advice}"
   let n ← encodingOf enc
   let r ← codecCall f #[.str (← textOnly o), .str n, .str (← errorsOf e)]
-  if text && !(r.prim matches .str _) then  -- for a decoder, CPython names the type of its argument
-    typeError s!"'{cut n 400}' {f}r returned '{if f == "decode" then "str" else cut (← typeName r) 400}' instead of 'str'; use codecs.{f}() to {f} to arbitrary types"
+  if text && !(r.prim matches .str _) then
+    -- for a decoder, CPython names the type of its argument
+    let got ← if f == "decode" then pure "str" else typeName r
+    typeError s!"'{cut n 400}' {f}r returned '{cut got 400}' instead of 'str'; use codecs.{f}() to {f} to arbitrary types"
   return r
 @[export PyUnicode_AsDecodedObject] def asDecodedObject (o enc e : USize) : BaseIO USize :=
   anyCodec "decode" "PyUnicode_AsDecodedObject" "PyCodec_Decode() to decode from str" o enc e
