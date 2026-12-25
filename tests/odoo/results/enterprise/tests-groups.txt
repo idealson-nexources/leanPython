@@ -13,7 +13,7 @@ field_service | c9c3b39 | 96 | 96 | 119 | 257 (indicative) | 652 | 1204
 hr_payroll | c9c3b39 | 385 | 385 | 371 | 1104 (indicative) | 956 | 1734
 quality | c9c3b39 | 61 | 61 | 140 | 268 (indicative) | 759 | 1200
 mrp_workorder | c9c3b39 | 113 | 113 | 340 | 743 (indicative) | 700 | 1407
-stock_barcode | not yet | | | 1406 | |
+stock_barcode | c9c3b39 | 263 | 263 | 1406 | 2005 (indicative) | 729 | 1550
 web_studio | c9c3b39 | 285 | 285 | 806 | 1086 (indicative) | 1062 | 1859
 knowledge | c9c3b39 | 160 | 159 | 266 | 463 (indicative) | 710 | 1218
 appointment | not yet | | | 134 | |
