@@ -740,7 +740,7 @@ def initFuncs : BaseIO Unit := do
             | some u => pure (Value.cell u)
             | none => typeError s!"arg 5 (closure) expected cell, found {← typeName c}"
         | _ => typeError "arg 5 (closure) must be None or tuple"
-    return .func (← mkU ({ code := ← observedIn code g, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g (argOr a kw 2 "globals" .none) } : FuncData))
+    return ← newFunc { code := ← observedIn code g, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g (argOr a kw 2 "globals" .none) }
   getF "__name__" (fun d => return .str d.name) (some fun r x => do let s ← needStr "__name__" x; upd r ({ · with name := s }))
   getF "__qualname__" (fun d => return .str d.qual) (some fun r x => do let s ← needStr "__qualname__" x; upd r ({ · with qual := s }))
   getF "__module__" (fun d => do match d.module with
@@ -749,16 +749,20 @@ def initFuncs : BaseIO Unit := do
   getF "__doc__" (fun d => return match d.doc with
     | .unbound => match d.code.info.doc with | some s => .str s | none => .none
     | x => x) (some fun r x => upd r ({ · with doc := if x matches .unbound then .none else x })) true
-  let renew (r : U) (f : FuncData → FuncData) : M Unit := do let version ← nextFuncTag; upd r fun d => { f d with version }
+  -- `event`: see `funcWatch`
+  let renew (r : U) (event : Nat) (x : Value) (f : FuncData → FuncData) : M Unit := do
+    tellFunc event (.func r) (if x matches .none then .unbound else x)
+    let version ← nextFuncTag
+    upd r fun d => { f d with version }
   getF "__defaults__" (fun d => return d.defaultsV) (some fun r x => do
     match x.prim with
-    | .none | .unbound => renew r ({ · with defaults := #[], noDefaults := false })
-    | .tuple a => renew r ({ · with defaults := a, noDefaults := a.isEmpty })
+    | .none | .unbound => renew r 3 x ({ · with defaults := #[], noDefaults := false })
+    | .tuple a => renew r 3 x ({ · with defaults := a, noDefaults := a.isEmpty })
     | _ => typeError "__defaults__ must be set to a tuple object")
   getF "__kwdefaults__" (fun d => return d.kwDefaults) (some fun r x => do
     match x.prim with
-    | .none | .unbound => renew r ({ · with kwDefaults := .none })
-    | .dict k => renew r ({ · with kwDefaults := .dict k })
+    | .none | .unbound => renew r 4 x ({ · with kwDefaults := .none })
+    | .dict k => renew r 4 x ({ · with kwDefaults := .dict k })
     | _ => typeError "__kwdefaults__ must be set to a dict object")
   getF "__code__" (fun d => return d.code.self) (some fun r x => do
     let .obj _ _ (.opq cu) := x | typeError "__code__ must be set to a code object"
@@ -768,7 +772,7 @@ def initFuncs : BaseIO Unit := do
     if c.info.caps.size != d.caps.size then
       valueError s!"{d.name}() requires a code object with {d.caps.size} free vars, not {c.info.caps.size}"
     let code ← observedIn (.mk c.info c.body_ x) d.globals
-    renew r ({ · with code }))
+    renew r 2 x ({ · with code }))
   getF "__globals__" (fun d => globalsOf d.globals d.builtins) none true
   getF "__builtins__" (fun d => builtinsOf d.builtins) none true
   getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)) none true

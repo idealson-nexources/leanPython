@@ -28,7 +28,6 @@ WANT = {
     "the private functions of the parser (`_PyArena_*`, `_PyUnicode_ScanIdentifier`…) are not there for extensions": "private functions of CPython's parser.*absent",
     "the runtime opens descriptors of its own before the program": "opens descriptors .*before the program",
     "version tags of types are not kept as CPython keeps them": "[Vv]ersion tags of types",
-    "watchers of dicts, functions and code objects raise `NotImplementedError`": "Watchers of dicts, functions and code objects raise",
     "gdb cannot show the frames and values of Python": "`gdb`",
     "`PyFunction_SetVectorcall` raises `NotImplementedError`": "`PyFunction_SetVectorcall` raises `NotImplementedError`",
     "`id()` of a text or a number is not an address for C": r"`id\(\)` of a text or a number is not an address",

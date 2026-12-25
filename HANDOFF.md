@@ -58,11 +58,10 @@
 | --- | --- | --- |
 | **Weak references** keep some cycles alive; keys of a dict whose class has its own `__eq__`; names of a `type` statement in a class with `__prepare__` | being written, for the first version after the final check | README, known limitations |
 | **Values read before a call of Python code and written after it**: `enumerate` shared by threads, a socket closed while another thread waits on it, buffers that are not held, sets changed by their own items | 25 cases with a short program each, being corrected | README, known faults |
-| **Watchers of dicts, functions and code objects** | a draft that was never compiled as a whole | [docs/language.md](docs/language.md), branch `watchers` |
 | **`pyvenv.cfg`** beside a program that embeds the interpreter | not begun | [docs/c-api.md](docs/c-api.md) |
 | **Calls between C and Python** | `gevent.sleep(0)` takes 33 µs, 2 with CPython; an instance of `greenlet` 20 times CPython's time | [docs/next-speed.md](docs/next-speed.md) |
 
-**Three branches of work in progress are on GitHub**: `stay`, `watchers` and `wt/vitesse-gen`. What the last one held has landed since, in another form. They have "wip" commits, not checked enough to be merged: each page says what must be built and tested first. `watchers` starts from an older version (`ce19d40`); only its last commit, `1854977`, is the draft of the watchers.
+**Three old branches are on GitHub**: `stay`, `watchers` and `wt/vitesse-gen`. What they held has landed since, in another form (`Capi/Observe.lean` for the watchers): do not merge them.
 
 ### Without an end
 

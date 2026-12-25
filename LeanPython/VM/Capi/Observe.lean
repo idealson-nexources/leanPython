@@ -224,6 +224,9 @@ def attachCode (v : Value) : M Unit := do
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque dropDict (a : USize) : BaseIO Unit
 @[extern c inline "((uint8_t)(#1 == #2))"] private opaque sameEntry (a b : @& Entry) : Bool
 
+/-- Is this the content at the address? It lives up to this question, so that no later one can have come to its place. -/
+@[extern c inline "((uint8_t)((size_t)#1 == #2))"] private opaque isAt (d : @& Dict) (a : USize) : Bool
+
 /-- What makes `new` of `old`: the numbers of `PyDict_WatchEvent` for a key that is added (0), gets another value (1), is deleted (2). Only the end of the entries
 is not in the order of the others after one change; `move_to_end` changes nothing. -/
 def changes (old new : Array Entry) : Array (Nat × Entry) := Id.run do
@@ -295,11 +298,8 @@ def setWatched (r new : USize) : BaseIO USize := do
   -- as `insertdict` does: another object than the one that is there. `is` says which these are: here two equal numbers or texts are one object.
   let what := if ends then #[] else if next.live == 0 && old.live > 1 then #[(4, default)] else changes old.entries next.entries
   if what.isEmpty && !ends then return new
-  let was ← if now &&& 1 == 0 then pure now else do
-    let a ← giveDict old
-    -- no reference that the collector has not seen: the cell had it before
-    poke (r + 8) a
-    pure a
+  -- no reference that the collector has not seen: the cell had it before
+  if now &&& 1 != 0 then poke (r + 8) (← giveDict old)
   if ends then
     markCell r 0 128
     detach fun x => x.cell == r && x.kind == .dict
@@ -307,7 +307,7 @@ def setWatched (r new : USize) : BaseIO USize := do
     return new
   for (event, e) in what do tellChange s event e.k (if event == 2 then .unbound else e.v)
   let left ← peek (r + 8)
-  if left == was then return new
+  if isAt old left then return new
   let mut d ← contentAt left
   for (event, e) in what do
     if event == 4 then d := next

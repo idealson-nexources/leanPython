@@ -19,7 +19,6 @@ test_class\.\S*testSetattrWrapperNameIntern | limit | numbers and strings compar
 test_dict\.DictTest\.test_splittable | limit | dicts have one form of table: `sys.getsizeof` does not change with it
 test_dict_version\.\S*test_setitem_same_value | limit | `ma_version_tag` changes too when the value written is the same one
 test_descr\.\S*test_type_lookup_mro_reference | limit | looking up an attribute never calls the `__eq__` of a key of `__dict__`
-test_capi\.test_watchers\.Test(Dict|Func|CodeObject)Watchers\. | limit | watchers of dicts, functions and code objects raise `NotImplementedError`
 test_capi\.test_watchers\.TestTypeWatchers\.test_event_aggregation | limit | version tags of types are not kept as CPython keeps them
 test_capi\.test_misc\.Test_Pep523API|test_type_annotations\S*frame_eval | limit | C code cannot replace the evaluation of frames (PEP 523)
 test_operator\.\S*test_is(_not)?$ | limit | numbers and strings compare by value with `is`

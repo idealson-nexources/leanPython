@@ -228,8 +228,11 @@ def deleter(event, d, key, value):
 
 
 def grower(event, d, key, value):
-    if event == 0 and len(d) < 50:
-        d[len(d) + 100] = 0
+    n = 50 if key == "b" else key - 1 if type(key) is int else 0
+    if event == 0 and n:
+        d[n] = 0
+    if key == "b":
+        d["c"] = d["d"] = d["e"] = 0
 
 
 if ours:
@@ -241,11 +244,11 @@ if ours:
     watch.clear(DICT, 0); watch.add(DICT, 0, deleter)
     d = new({"a": 1, "b": 2}); d["a"] = 3; print(d)
     watch.clear(DICT, 0); watch.add(DICT, 0, grower)
-    d = new({"a": 1}); d["b"] = 2; print(len(d), d["b"], d["a"])
+    d = new({"a": 1}); d["b"] = 2; print(len(d), d["b"], d["a"], list(d)[-5:])
 else:
     print({"c": 3}); print({"a": 3}); print({}); print({"r": 2})
     print({"b": 2, "a": 3})
-    print(51, 2, 1)
+    print(55, 2, 1, [50, "c", "d", "e", "b"])
 watch.clear(DICT, 0)
 
 # reads of the dict by the watcher, and the ends
@@ -287,7 +290,8 @@ def text(x):
 
 def on_func(event, f, value, id_):
     if event == 1:
-        return events.append(f"destroy({f}, {value}, {id_ == known.get(f)})")
+        # CPython's collector has taken the name from a function that was in a cycle
+        return events.append(f"destroy({f}, {value if f != 'i' else '-'}, {id_ == known.get(f)})")
     # what it has before the change
     events.append(f"{fnames[event]}({f.__qualname__}, {text(value)}; {f.__defaults__}, {f.__kwdefaults__}, {f.__code__.co_name})")
 
@@ -327,10 +331,26 @@ h = watch.newfunc(h.__code__, {}); print(events[0]); events.clear()
 
 
 def outer():
-    def inner(): return inner
+    def inner(): pass
+    inner.me = inner
     return inner
 
 
+class Ends:
+    def __init__(self, n): self.n = n
+    def __del__(self): events.append(f"end of {self.n}")
+
+
+def holder():
+    x = Ends(1)
+    def has(*a): return x
+    w = watch.add(DICT, 0, has)
+    x = Ends(2); step("another value in a closure that C has")
+    x = None; step("and None")
+    watch.clear(DICT, w)
+
+
+events.clear(); holder()
 i = outer(); known["i"] = id(i); watch.note(i, "i"); events.clear(); del i; gc.collect(); step("a function that holds itself")
 watch.add(FUNC, 1, bad)
 

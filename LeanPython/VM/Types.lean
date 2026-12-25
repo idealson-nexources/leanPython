@@ -156,40 +156,6 @@ def dref (v : Value) : M U := do
 def sref (v : Value) : M U := do
   match v.prim with | .set r | .fset r => return r | _ => typeError s!"expected a set, got {← typeName v}"
 
-/-- Is this method the one of the built-in class? -/
-def isStock (v : Value) (name : String) : M Bool := do
-  let .obj c _ _ := v | return true
-  let f ← lookupMro c name
-  return f matches some (.bi ..)
-
-def dictUpdate (r : U) (v : Value) : M Unit := do
-  let merge (s : U) : M Unit := do
-    if s.addr == r.addr then return
-    let es := (← rdDict s).entries
-    let n := (← rdDict s).live
-    let d ← rdDict r
-    if d.entries.isEmpty && n == es.size && d.fwd.isNone && d.slots.isEmpty then
-      let c := (← rdDict s).copy
-      return ← modDict r fun d => { c with guard := d.guard }
-    for e in es do
-      if !(e.k matches .unbound) then
-        dictSetH r e.h e.k e.v
-        if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
-  if let .dict s := v.prim then if ← isStock v "__iter__" then return ← merge s
-  if let some ks ← tryAttr v "keys" then
-    for k in ← keysOf v ks do dictSetR r k (← getitem v k)
-  else
-    let it ← getIter v
-    let mut i := 0
-    repeat do
-      let some p ← next? it | break
-      let kv ← match p with
-        | .tuple a => pure a
-        | _ => try fastArr p catch e =>
-          if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
-      if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
-      dictSetR r kv[0]! kv[1]!
-      i := i + 1
 /-- `PyDict_Copy`: a class that redefines `__iter__` is asked for its keys. -/
 def dictCopy (v : Value) : M Value := do
   let d ← rdDict (← dref v)

@@ -832,6 +832,15 @@ initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
 def codedFor (g : U) (c : Code) : BaseIO Code := do if ← readsOdd g then (← codedHook.get) c else return c
 /-- The same as `observed` for a function with the globals `g`. -/
 def observedIn (c : Code) (g : U) : BaseIO Code := do codedFor g (← observed c)
+/-- A new function. Those who watch functions are told while it has no defaults and no annotations yet, as in CPython. -/
+def newFunc (d : FuncData) : BaseIO Value := do
+  if (← funcWatch.get).isNone then return .func (← mkU d) else watched d
+where
+  @[noinline] watched (d : FuncData) : BaseIO Value := do
+    let r ← mkU { d with defaults := #[], noDefaults := false, kwDefaults := .none, ann := .none }
+    tellFunc 0 (.func r) .unbound
+    (r.ref FuncData).modify ({ · with defaults := d.defaults, noDefaults := d.noDefaults, kwDefaults := d.kwDefaults, ann := d.ann })
+    return .func r
 /-- The last number given to a code object or to a changed function (`_Py_next_func_version`). -/
 initialize lastFuncTag : Cell Nat ← mkCell 0
 def nextFuncTag : BaseIO Nat := lastFuncTag.modifyGet fun n => (n + 1, n + 1)
@@ -1420,6 +1429,44 @@ def unpack (v : Value) (n : Nat) (more : Bool) (first : Nat := 0) : M (Array Val
       | none => if out.size < n then few out.size else break
     return out
 
+/-- Is this method the one of the built-in class? -/
+def isStock (v : Value) (name : String) : M Bool := do
+  let .obj c _ _ := v | return true
+  let f ← lookupMro c name
+  return f matches some (.bi ..)
+
+/-- `dict.update` and `|=`: `dict_merge`, `PyDict_MergeFromSeq2`. -/
+def dictUpdate (r : U) (v : Value) : M Unit := do
+  let merge (s : U) : M Unit := do
+    if s.addr == r.addr then return
+    let es := (← rdDict s).entries
+    let n := (← rdDict s).live
+    let d ← rdDict r
+    if d.live == 0 && n == es.size && d.fwd.isNone && d.slots.isEmpty then
+      if n == 0 then return
+      tellDict r v
+      let c := (← rdDict s).copy
+      return ← modDict r fun d => { c with guard := d.guard }
+    for e in es do
+      if !(e.k matches .unbound) then
+        dictSetH r e.h e.k e.v
+        if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
+  if let .dict s := v.prim then if ← isStock v "__iter__" then return ← merge s
+  if let some ks ← tryAttr v "keys" then
+    for k in ← keysOf v ks do dictSetR r k (← getitem v k)
+  else
+    let it ← getIter v
+    let mut i := 0
+    repeat do
+      let some p ← next? it | break
+      let kv ← match p with
+        | .tuple a => pure a
+        | _ => try fastArr p catch e =>
+          if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
+      if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
+      dictSetR r kv[0]! kv[1]!
+      i := i + 1
+
 /-- In-place operator. -/
 def augment (op : BinOp) (a b : @& Value) : M Value := do
   -- the number protocol of the other operand comes before the sequence itself
@@ -1446,15 +1493,7 @@ def augment (op : BinOp) (a b : @& Value) : M Value := do
       (r.ref ByteArray).modify (repBytes · n)
       return a
   | .bitOr, .dict r => do
-    if !(b.prim matches .dict _) then
-      -- pairs are accepted as well
-      if (← tryAttr b "keys").isNone then
-        for x in ← drain (← getIter b) do
-          match ← unpack x 2 false with
-          | #[k, v] => dictSetR r k v
-          | _ => pure ()
-        return a
-    for (k, v) in ← mapItems b do dictSetR r k v
+    dictUpdate r b
     return a
   | _, .set r => if ← setInPlace op r b then return a
   | _, .obj .. =>
@@ -2126,8 +2165,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           | none => some <$> standIn o
     -- through a variable that it shares, a function may hold itself
     if !caps.isEmpty then Gc.tick 0
-    return .func (← mkU ({ code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
-                           ann := an, ns, builtins := fr.builtins } : FuncData))
+    return ← newFunc { code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
+                       ann := an, ns, builtins := fr.builtins }
   | .comp _ kind fresh gens elt val => do
     let some (G.mk q t it ifs) := gens[0]? | return .none
     let src ← eval fr it
@@ -2353,10 +2392,10 @@ partial def classWith (fr : @& Frame) (code : Code) (p : Nat) (orig : Array Valu
   let caps := code.info.caps.map fun (p, _) => raw[p]!
   match ← builtinOf fr.builtins "__build_class__" with
   | .unbound => raise "NameError" "__build_class__ not found"
-  | .bi "__build_class__" .. => buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
   | f =>
-    -- replaced by the program
-    let g := .func (← mkU ({ code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins } : FuncData))
+    if f matches .bi "__build_class__" .. then if (← funcWatch.get).isNone then return ← buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
+    -- replaced by the program, or the function that is made for the body of the class is watched
+    let g ← newFunc { code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins }
     callKw f (#[g, .str code.info.name] ++ orig) kwv
 
 partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U) (name : String) (orig : Array Value) (kwv : Kw) (p : Nat) : M Value := do

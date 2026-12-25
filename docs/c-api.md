@@ -42,7 +42,8 @@ Most calls of the API by an extension begin and end in C. These are done without
 4. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
 5. Embedding: a `pyvenv.cfg` beside the program that embeds.
 6. C API: `PyFunction_SetVectorcall` (raises `NotImplementedError` now); `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`; 7 tests of `_testinternalcapi`.
-7. Watchers of dicts, functions and code objects, and PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`). Watchers of types exist (`Watch.lean`); `Dict.lean` and `Frame.lean` hold the functions that refuse the others. A draft, never compiled as a whole, is in the last commit of the branch `watchers` (`1854977`).
+7. PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`).
+8. **A cycle whose every link is a block of C is never collected**: a list that contains itself, or a function that is in its own closure (`def f(): return f`, in a function), once C code has seen it. The block of a list owns the blocks of its items, that of a function its closure, and `graphOf` (`Collect.lean`) starts from the objects that C tracks: these blocks alone are not in its graph. If one link is an attribute of an instance or of a function, or an item of a dict, the cycle ends. A way, not tried: start also from the blocks of lists that are not asleep. It was so before 24 December.
 
 ## numba (0.68.1)
 numba relies on three things that CPython allows and does not promise. How each is held is told in `Capi/README.md` ("What C may keep without a reference", "`id()`").
@@ -54,6 +55,13 @@ numba relies on three things that CPython allows and does not promise. How each 
   `test_borrow.py` compares the addresses of all classes of the interpreter before and after C sees them, and those of metaclasses written in C.
 
 Nothing tells the end of a class: places are looked through when there are twice as many as the last time (`sweepPlaces`, from 1024). `test_leak.py` has a case for each of these.
+
+## Watchers of dicts, functions and code objects
+`Capi/Observe.lean`, and `Watched.lean` for the hooks that the common code calls. Nothing may cost more in a program that has none, so that no write looks at a table:
+- **Dicts.** The mark 128 of a cell (`m_other`, see the list in `Value.lean`) says that the dict is watched. It is tested with the marks that `cellTake` and `cellSet` tested already, by the same instruction. `watchTake` keeps the content that is about to be changed; `watchSet` compares it with what is written (`changes`), puts the old content back, calls the watchers, then makes the change again on what they left. A write to a watched dict costs in proportion to its size. What replaces everything at once is told before it happens (`tellDict`): `clear`, and the copy of a dict into an empty one.
+- **Functions and code objects** are told where they are made (`newFunc` in `Eval.lean`, `mkCodeT` in `Compile.lean`) and changed (`renew` in `Objects.lean`). A `class` statement goes through `__build_class__` while functions are watched, as if a program had replaced it: only then is there a function for its body.
+- **The end** comes through a weak reference: it is told before the next statement, when nothing is left of the object. The block that C knows is taken out of the table and given to another object, which has the name and the `id` of the first (`standIn`, `adopt`).
+- `tests/capi/test_watch.py` compares the order of events with CPython's.
 
 ## What checks it
 - Always: `python3 tests/cells.py`, `tests/reads.py`, `tests/writes.py`, `tests/turns.py` (silent when right), `./test_conformance.sh`.

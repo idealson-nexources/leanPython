@@ -1856,10 +1856,29 @@ def lookNow : BaseIO Unit := do
     for r in ← lookSoon.modifyGet fun a => (a, #[]) do
       if r != last then if (← nodesOf r) != 0 then lookIn r
       last := r
+/-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
+initialize cellsLent : Cell (Array USize) ← mkCell #[]
+/-- In the block of a cell, after its fields: the value that `ob_ref` stands for, which is kept, and at the next word the address of the cell. The
+value is another one as soon as its address is another one. -/
+def cellSeen (p : USize) : USize := p + 24
+/-- Before Lean writes into the cell of a closure that C knows: the object that its block keeps is released at the next safe point, and not when C runs next. -/
+@[noinline] def cellOut (r : USize) : BaseIO Unit := do
+  let cs ← cellsLent.get
+  -- as in `syncOutAll`
+  if cs.size > 16 then return
+  for p in cs do
+    if (← peek (cellSeen p + 8)) == r then
+      match ← getV (← peek (cellSeen p)) with
+      | .int _ | .float _ | .str _ | .bool _ | .none | .unbound => return
+      | _ =>
+        -- a reference that costs nothing to release: what matters is that C runs then (`between`)
+        deadRefs.modify (·.push noneC)
+        return ← attention.set true
 /-- Before Lean changes a container that C may read. -/
 def lookOut (r : USize) : BaseIO Unit := do
   markCell r 0 2
   let mut n ← nodesOf r
+  if n == 0 then return ← cellOut r
   let mut list := false
   while n != 0 do
     discard <| ringOp ringDirty 0 n
@@ -1914,11 +1933,6 @@ where
       markCell (← peek (n + 56)) 1 0
       again (← ringOp ringSeen 2 0)
 @[inline] def syncIn : M Unit := .of do if ← calmIn then return .ok () else syncInAll.run
-/-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
-initialize cellsLent : Cell (Array USize) ← mkCell #[]
-/-- In the block of a cell, after its fields: the value that `ob_ref` stands for, which is kept, and at the next word the address of the cell. The
-value is another one as soon as its address is another one. -/
-def cellSeen (p : USize) : USize := p + 24
 @[extern c inline "({ size_t* p_ = (size_t*)#1; (uint8_t)((size_t)((lean_ref_object*)p_[4])->m_value == p_[3]); })"] private opaque cellSamePrim (p : USize) : BaseIO Bool
 /-- Do all these blocks, or more than 16, show what is in their cells? -/
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t n_ = lean_array_size(a_); uint8_t r_ = 1; \
@@ -1929,6 +1943,7 @@ def cellNote (p : USize) (u : U) (v : Value) : BaseIO Unit := do
   let old ← peek (cellSeen p)
   poke (cellSeen p) (← ownV v)
   poke (cellSeen p + 8) u.raw
+  markCell u.raw 2 0
   dropWord old
 /-- Blocks of cells show what is in the cells: when there are more than `most` of them, it can wait. -/
 @[noinline] def settleCells (most : Nat) : BaseIO Unit := do

@@ -223,7 +223,6 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 
 | Subject | What happens | Where |
 |---|---|---|
-| Watchers of dicts, functions and code objects | `NotImplementedError` | `Capi/Dict.lean` (`noWatch`), `Capi/Frame.lean` (`noWatchers`); model: `Capi/Watch.lean`; draft, never compiled as a whole: branch `watchers` |
 | PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 6 |
 | `PyFunction_SetVectorcall` | `NotImplementedError` | `Capi/Frame.lean` |
 | Capsules `datetime.datetime_CAPI`, `_socket.CAPI`, `pyexpat.expat_CAPI`, `_curses._C_API` | absent until the first extension is loaded (3.1) | `Capi/Datetime.lean` and its neighbours |

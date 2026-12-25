@@ -257,8 +257,8 @@ def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := 
       | some d => do noteGlobals o; pure (some d)
       | none => some <$> standIn o
   if !caps.isEmpty then Gc.tick 0
-  return .func (← mkU ({ code := run, defaults := ds, kwDefaults := if kwd matches .unbound then .none else kwd, caps := caps.map fun | v@(.obj ..) => (cell? v).elim v .cell | v => v
-                         globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, ann := an, ns, builtins := fr.builtins } : FuncData))
+  newFunc { code := run, defaults := ds, kwDefaults := if kwd matches .unbound then .none else kwd, caps := caps.map fun | v@(.obj ..) => (cell? v).elim v .cell | v => v
+            globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, ann := an, ns, builtins := fr.builtins }
 
 /-- `super()` looks at the variables of the caller. -/
 def superArgs (fr : Frame) : M (Array Value) := do
