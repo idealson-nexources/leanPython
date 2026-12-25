@@ -293,6 +293,7 @@ def runMod (name : String) (setArgv : Bool) : M Unit := do
 waits for a turn that nobody has waits for ever. -/
 def hereIsMain : BaseIO Unit := do
   let me ← ident
+  discard <| Ffi.gilOp 12
   curThread.set me
   holder.set me
   mainThread.set me

@@ -25,6 +25,15 @@ private partial def work (stop : IO.Ref Bool) (n : Nat) : IO Nat := do
     let t ← IO.asTask (prio := .dedicated) (expect "import os\nprint(len(os.listdir('/')) > 0)" "True\n")
     IO.ofExcept (← IO.wait t)
 
+-- C code that calls Python back: it takes the turn, which its thread already has
+#eval show IO Unit from do
+  let t ← IO.asTask (prio := .dedicated) (expect "import ctypes as c
+a = (c.c_int * 5)(3, 1, 5, 2, 4)
+f = c.CFUNCTYPE(c.c_int, c.POINTER(c.c_int), c.POINTER(c.c_int))(lambda x, y: x[0] - y[0])
+c.CDLL(None).qsort(a, 5, 4, f)
+print(list(a))" "[1, 2, 3, 4, 5]\n")
+  IO.ofExcept (← IO.wait t)
+
 -- eight threads at once, one program in two ends with an exception: each has its own result
 #eval show IO Unit from do
   let ts ← (List.range 8).mapM fun i => IO.asTask (prio := .dedicated) do

@@ -55,6 +55,12 @@ for tour in range(4):
     print("ended", not any(t.is_alive() for t in ts))
 print("bad", bad[:3], "clashes", turn.clashes())
 
+# what C may ask without the lock, while Python counts the same objects
+count[0] = 0
+turn.begin()
+while turn.progress() != (0, 400): text = "".join([str(i) for i in range(50)])
+print("without the lock", len(text), count[0], "clashes", turn.clashes())
+
 # the child of a fork, with threads or without: it has the lock, and can give it to a thread of its own
 def inside():
     out = []

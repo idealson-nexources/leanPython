@@ -120,7 +120,7 @@ def ossClose (v : Value) : M Unit := do
   let d ← r.get
   if d.fd ≥ 0 then
     r.set { d with fd := -1 }
-    discard <| blocking (c "close" #[.i d.fd])
+    discard <| blocking "close" #[.i d.fd]
 /-- `ioctl` with a pointer to an `int`: what the driver leaves in it. -/
 def ctlInt (fd : Int) (cmd : Nat) (x : Int := 0) (file : Value := .none) : M Int := do
   let b ← fresh (leBytes x 4)
@@ -132,7 +132,7 @@ def ctlGet (fd : Int) (cmd n : Nat) : M ByteArray := do
   if (← ci "ioctl" #[.i fd, .i cmd, .b b]) == -1 then osErr
   return b
 def ctl0 (fd : Int) (cmd : Nat) : M Value := do
-  if (← blocking (ci "ioctl" #[.i fd, .i cmd, .i 0])) == -1 then osErr
+  if (← blockingInt "ioctl" #[.i fd, .i cmd, .i 0]) == -1 then osErr
   return .none
 /-- Bytes of a sample on all channels, and the state of the output buffer: fragments, their size, free bytes. -/
 def outState (fd : Int) : M (Int × Int × Int) := do

@@ -217,27 +217,27 @@ def guarded (act : M Unit) : BaseIO UInt32 := do
   | .ok _ => return 0
   | .error e => st.modify ({ · with failed := some e }); return 1
 
-@[export lp_tk_command] def commandCb (id interp : USize) (objc : UInt32) (objv : USize) : BaseIO UInt32 := withTurn do guarded do
+@[export lp_tk_command] def commandCb (id interp : USize) (objc : UInt32) (objv : USize) : BaseIO UInt32 := withTurn fun _ => do guarded do
   let some (_, f) := (← commands.get).get? id | return
   let mut args := #[]
   for i in [1:objc.toNat] do args := args.push (← text (← peek (objv + 8 * i.toUSize)))
   let r ← call f args
   discard <| c "Tcl_SetObjResult" #[.p interp, .p (← asObj r)]
-@[export lp_tk_deleted] def deletedCb (id : USize) : BaseIO UInt32 := withTurn do
+@[export lp_tk_deleted] def deletedCb (id : USize) : BaseIO UInt32 := withTurn fun _ => do
   let old := (← commands.get).get? id
   commands.modify (·.erase id)
   return if old.isSome then 1 else 0
-@[export lp_tk_timer] def timerCb (id : USize) : BaseIO UInt32 := withTurn do guarded do
+@[export lp_tk_timer] def timerCb (id : USize) : BaseIO UInt32 := withTurn fun _ => do guarded do
   let some t := (← timers.get).get? id | return
   timers.modify (·.erase id)
   let r ← payload Timer t
   let some f := (← r.get).func | return
   r.modify ({ · with func := none })
   discard <| call f #[]
-@[export lp_tk_file] def fileCb (id : USize) (mask : UInt32) : BaseIO UInt32 := withTurn do guarded do
+@[export lp_tk_file] def fileCb (id : USize) (mask : UInt32) : BaseIO UInt32 := withTurn fun _ => do guarded do
   let some (_, f, file) := (← files.get).get? id | return
   discard <| call f #[file, .int mask.toNat]
-@[export lp_tk_event] def eventCb (ev : USize) (_ : UInt32) : BaseIO UInt32 := withTurn do
+@[export lp_tk_event] def eventCb (ev : USize) (_ : UInt32) : BaseIO UInt32 := withTurn fun _ => do
   let id ← peek (ev + 16)
   let job := (← jobs.get).get? id
   jobs.modify (·.erase id)
@@ -255,7 +255,7 @@ def guarded (act : M Unit) : BaseIO UInt32 := do
 
 def currentThread : M Int := c "Tcl_GetCurrentThread"
 def foreign (a : App) : M Bool := do if a.threaded then return a.thread != (← currentThread) else return false
-def sleepMs (n : Int) : M Unit := do discard <| blocking (c "usleep" #[.i (n * 1000)])
+def sleepMs (n : Int) : M Unit := do discard <| blocking "usleep" #[.i (n * 1000)]
 
 /-- Run `job` in the thread of the interpreter when it is another one. -/
 def onThread (r : Cell App) (job : M Value) : M Value := do
@@ -276,7 +276,8 @@ def onThread (r : Cell App) (job : M Value) : M Value := do
   pokePtr (ev + 16) id
   discard <| c "Tcl_ThreadQueueEvent" #[.i a.thread, .p ev, .i 0]
   discard <| c "Tcl_ThreadAlert" #[.i a.thread]
-  while (← ci "sem_trywait" #[.p sem]) != 0 do discard <| blocking (c "sem_wait" #[.p sem] <* c "sem_post" #[.p sem])
+  -- the wait alone is made without the turn; a signal may cut it short
+  while (← ci "sem_trywait" #[.p sem]) != 0 do if (← blockingInt "sem_wait" #[.p sem]) == 0 then break
   discard <| c "sem_destroy" #[.p sem]
   discard <| c "free" #[.p sem]
   match ← out.get with
@@ -286,7 +287,7 @@ def onThread (r : Cell App) (job : M Value) : M Value := do
 def sameThread (a : App) : M Unit := do if ← foreign a then raise "RuntimeError" "Calling Tcl from different apartment"
 
 /-- Call of Tcl, during which other threads and callbacks may run. -/
-def tcl (name : String) (args : Array Arg) : M Int := blocking (c name args)
+def tcl (name : String) (args : Array Arg) : M Int := blocking name args
 
 def trace (a : App) (args : Array Value) : M Unit := do
   if !(a.trace matches .none) then discard <| call a.trace #[.tuple args]

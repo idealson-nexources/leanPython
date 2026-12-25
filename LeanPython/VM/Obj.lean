@@ -1370,8 +1370,8 @@ initialize hosted : Cell Bool ← mkCell false
 /-- Built-in classes finalized after the other objects freed at the same time. -/
 initialize lateClasses : Cell (Array Value) ← mkCell #[]
 
-/-- Has a signal come whose handler was not called yet? (`Ffi.sigState`) -/
-@[extern c inline "((uint8_t)({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(10, 0); }))"]
+/-- Does something marked by another thread, or by a signal, wait? (`Ffi.sigState`) -/
+@[extern c inline "((uint8_t)({ extern uint32_t leanpython_sig_state(uint32_t, size_t); leanpython_sig_state(13, 0); }))"]
 private opaque signalled : BaseIO Bool
 /-- Would the system give `n` bytes more? The allocator may have them still, from what the program freed. -/
 @[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); size_t n_ = #1, z_ = n_ + n_ / 8 + 0x2000000; \

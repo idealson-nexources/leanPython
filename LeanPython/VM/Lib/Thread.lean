@@ -96,36 +96,6 @@ def restore (s : TState) : BaseIO Unit := do
   tracing.set false
   startTracing
 
-/-- Counters and conditions of the turns, in memory of C: threads look at them before they have the turn, when no value of Lean
-may be touched. Operations: 0 make, 1 take the turn, 2 give it, 3 give it to a thread that waits, then take it back, 4 give it, wait for
-the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 how many wait for the turn, 7 set the share of a
-thread to `ns`: one that has waited so long while no other got the turn asks for it, by the attention flag. -/
-@[extern c inline "({ static struct { size_t m[8], c[3][8]; int held; size_t waiting, switches, locks; int64_t share; } g_; extern uint32_t leanpython_sig_state(uint32_t, size_t); \
-  extern int pthread_mutex_init(void*, void*); extern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); \
-  extern int pthread_condattr_init(void*); extern int pthread_condattr_setclock(void*, int); extern int pthread_cond_init(void*, void*); \
-  extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
-  extern int pthread_cond_broadcast(void*); extern int clock_gettime(int, void*); \
-  uint8_t op_ = #1; int64_t ns_ = (int64_t)#2; size_t r_ = 0; \
-  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); pthread_condattr_setclock(a_, 1); \
-    for (int i_ = 0; i_ < 3; i_++) pthread_cond_init(g_.c[i_], a_); g_.held = 1; g_.waiting = 0; g_.locks = 0; if (!g_.share) g_.share = 5000000; } \
-  else if (op_ == 7) __atomic_store_n(&g_.share, ns_, __ATOMIC_RELAXED); \
-  else if (op_ == 6) r_ = __atomic_load_n(&g_.waiting, __ATOMIC_RELAXED); \
-  else if (op_ == 5 && !__atomic_load_n(&g_.locks, __ATOMIC_RELAXED)) ; \
-  else { pthread_mutex_lock(g_.m); \
-    if (op_ == 5) pthread_cond_broadcast(g_.c[2]); \
-    if (op_ == 2 || op_ == 3 || op_ == 4) { g_.held = 0; pthread_cond_signal(g_.c[0]); } \
-    if (op_ == 3) { size_t n_ = g_.switches; while (g_.switches == n_ && g_.waiting > 0) pthread_cond_wait(g_.c[1], g_.m); } \
-    if (op_ == 4) { g_.locks++; if (ns_ < 0) pthread_cond_wait(g_.c[2], g_.m); \
-      else { int64_t t_[2]; clock_gettime(1, t_); t_[1] += ns_ % 1000000000; t_[0] += ns_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
-        pthread_cond_timedwait(g_.c[2], g_.m, t_); } g_.locks--; } \
-    if (op_ == 1 || op_ == 3 || op_ == 4) { g_.waiting++; while (g_.held) { size_t n_ = g_.switches; int64_t t_[2], s_ = __atomic_load_n(&g_.share, __ATOMIC_RELAXED); clock_gettime(1, t_); \
-        t_[1] += s_ % 1000000000; t_[0] += s_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
-        if (pthread_cond_timedwait(g_.c[0], g_.m, t_) && g_.held && g_.switches == n_) leanpython_sig_state(12, 0); } g_.waiting--; g_.held = 1; g_.switches++; \
-      pthread_cond_broadcast(g_.c[1]); } \
-    pthread_mutex_unlock(g_.m); } r_; })"]
-private opaque gilPrim (op : UInt8) (ns : USize) : BaseIO USize
-@[noinline] def gilOp (op : UInt8) (ns : USize := 0) : BaseIO USize := gilPrim op ns
-
 /-- An extension module is loaded: threads that this file does not start may run, and each has a `PyThreadState`. -/
 initialize extLoaded : Cell Bool ← mkCell false
 /-- Called by a thread that has just taken its turn, and by one that ends, when an extension module is loaded. -/
@@ -153,9 +123,10 @@ def tookTurn (me : Nat) : BaseIO Unit := do
 def takeTurn (me : Nat) : BaseIO Unit := do
   discard <| gilOp 1
   tookTurn me
-def giveTurn : BaseIO Unit := do
+/-- From here on this thread touches no object of Lean: this comes last. `leaves`: it may end without a word. -/
+def giveTurn (leaves := false) : BaseIO Unit := do
   holder.set 0
-  discard <| gilOp 2
+  discard <| gilOp (if leaves then 11 else 2)
 def resume (me : Nat) : BaseIO Unit := do
   if let some s := (← states.get)[me]? then
     states.modify (·.erase me)
@@ -169,10 +140,19 @@ def suspend (me : Nat) : BaseIO Unit := do
   if ← threaded.get then return true
   if ← extLoaded.get then return true
   return (← lentCalls.get) != 0
-def gilRelease : BaseIO Unit := do
-  if !(← shared) then return
+/-- Get ready to give the turn; false if nobody else can want it. -/
+def putAside : BaseIO Bool := do
+  if !(← shared) then return false
   suspend (← curThread.get)
-  giveTurn
+  holder.set 0
+  return true
+/-- The turn is back. -/
+def backAgain : BaseIO Unit := do
+  let me ← ident
+  tookTurn me
+  resume me
+/-- For C code that gives the turn itself. This comes last: see `giveTurn`. -/
+def gilRelease : BaseIO Unit := do if ← putAside then discard <| gilOp 2
 def gilAcquire : BaseIO Unit := do
   let me ← ident
   if (← holder.get) == me then return
@@ -342,24 +322,6 @@ initialize startNo : Cell Nat ← mkCell 0
   | .ok _ => pure ()
   | .error e => if !(← isExc e "SystemExit") then (← unraisableHook.get) e "Exception ignored in thread started by" f
 
-/-- System numbers of the threads that have ended for Python, and may still be on their way out. -/
-initialize leaving : Cell (Array Int) ← mkCell #[]
-def gone (tid : Int) : BaseIO Bool := do
-  return int32 ((← c? "tgkill" #[.i ((← c? "getpid" #[]).getD 0), .i tid, .i 0]).getD (-1)) == -1
-/-- Lean's allocator (mimalloc) and its list of tasks have locks that nobody makes anew in a new process. A thread takes them when it begins
-and when it ends, without its turn: none may be there when the process is copied. (Elsewhere the allocator takes one to get another
-region from the system only.) At most a tenth of a second, for a thread that ends in C code which waits for a turn. -/
-def settleThreads : BaseIO Unit := do
-  let ts ← leaving.get
-  if !(← threaded.get) && ts.isEmpty then return
-  let stop := (← IO.monoNanosNow) + 100000000
-  for t in ts do
-    while !(← gone t) && (← IO.monoNanosNow) < stop do discard <| c? "usleep" #[.i 20]
-  leaving.set #[]
-  -- one that begins has told its number, with the lock that this takes in its turn
-  let p ← IO.Promise.new (α := Nat)
-  p.resolve 0
-
 /-- Drop what a thread leaves, which has its turn for the last time. -/
 def leftBy (me : Nat) : BaseIO Unit := do
   curFrame.set none; curExc.set .none
@@ -369,49 +331,49 @@ def leftBy (me : Nat) : BaseIO Unit := do
   restore {}
   if ← extLoaded.get then (← threadEnd.get)
 
-/-- Makes ready what Lean's runtime keeps for each thread, in one that it did not start. -/
-@[extern c inline "({ extern void lean_initialize_thread(void); lean_initialize_thread(); lean_box(0); })"] opaque leanThread : BaseIO Unit
-/-- Take the turn for C code that calls Python; the result gives it back. A thread that C started is not known here: as in CPython each of its calls
-begins with nothing, neither frames nor an exception that is handled, and leaves nothing. (With the C API: `PyGILState_Ensure`, `Capi/State.lean`.) -/
-def comeIn : BaseIO (BaseIO Unit) := do
+/-- C code calls Python, and this thread has just taken the turn (`Ffi.enterTurn`). 1: it had given it before the call of C that this comes from; 2: a thread that C
+started, not known here: as in CPython each of its calls begins with nothing, neither frames nor an exception that is handled, and leaves nothing.
+(With the C API: `PyGILState_Ensure`, `Capi/State.lean`.) -/
+def comeIn : BaseIO UInt8 := do
   let me ← ident
-  takeTurn me
+  tookTurn me
   if (← states.get).contains me then
     resume me
-    return gilRelease
-  leanThread
+    return 1
   threaded.set true
   restore { ctx := ← mkInst contextT ({} : Ctx) }
-  return do
-    leftBy me
-    giveTurn
+  return 2
+/-- Before it gives the turn again. -/
+def goOut (how : UInt8) : BaseIO Unit := do
+  let me ← ident
+  if how == 1 then suspend me else leftBy me
+  holder.set 0
 
+/-- All that a thread of Python does: it has the turn when this begins, and gives it after the end. -/
 def threadBody (no : Nat) : BaseIO Unit := do
   let me ← ident
-  takeTurn me
+  tookTurn me
   threadWork no
   finish me
 where
   @[noinline] finish (me : Nat) : BaseIO Unit := do
     leftBy me
     threadCount.modify (· - 1)
-    let l ← leaving.get
-    leaving.set ((← if l.size < 64 then pure l else l.filterM fun t => return !(← gone t)).push ((← c? "gettid" #[]).getD 0))
-    giveTurn
+    holder.set 0
 
-@[extern c inline "({ extern void lean_initialize_thread(void); extern void lean_finalize_thread(void); lean_initialize_thread(); \
-  lean_dec(lean_apply_1((lean_object*)#1, lean_box(0))); lean_finalize_thread(); (size_t)0; })"]
-private opaque threadMainPrim (act : USize) : BaseIO USize
-@[export lp_thread_main] private def threadMain (act : USize) : BaseIO USize := do
-  let r ← threadMainPrim act
-  discard <| keepAside 4
-  return r
+-- `arg`: address of the action. The thread that makes this one goes on once it has said its number; the action belongs to this one from then on.
+-- It has the turn from its first object to its last: the allocator too has locks, which must be free when the process is copied (`fork`)
+@[extern c inline "({ extern size_t lp_turn(uint8_t, size_t); extern unsigned long pthread_self(void); \
+  lean_object* f_ = *(lean_object**)#1; lp_turn(9, pthread_self()); lp_turn(1, 0); \
+  lean_dec(lean_apply_1(f_, lean_box(0))); lp_turn(11, 0); (size_t)0; })"]
+private opaque threadMainPrim (arg : USize) : BaseIO USize
+@[export lp_thread_main] private def threadMain (arg : USize) : BaseIO USize := threadMainPrim arg
 @[extern c inline "({ extern int pthread_create(unsigned long*, void*, void*(*)(void*), void*); extern int pthread_detach(unsigned long); extern int pthread_attr_init(void*); extern int pthread_attr_setstacksize(void*, size_t); \
-  extern int pthread_attr_destroy(void*); extern size_t lp_thread_main(size_t); size_t at_[8]; unsigned long t_ = 0; lean_object* f_ = #2; lean_mark_mt(f_); pthread_attr_init(at_); pthread_attr_setstacksize(at_, #1); \
-  int r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_thread_main, (void*)f_); pthread_attr_destroy(at_); if (r_ == 0) pthread_detach(t_); else lean_dec(f_); (uint8_t)(r_ == 0); })"]
-private opaque spawnPrim (stack : USize) (act : BaseIO Unit) : BaseIO Bool
-/-- Run `act` in a new thread, with this many bytes of stack; false if the system refuses it. (Lean stops the program then.) -/
-@[noinline] def newThread (stack : USize) (act : BaseIO Unit) : BaseIO Bool := spawnPrim stack act
+  extern int pthread_attr_destroy(void*); extern size_t lp_thread_main(size_t); extern size_t lp_turn(uint8_t, size_t); size_t at_[8]; unsigned long t_ = 0; lean_object* arg_ = #2; pthread_attr_init(at_); pthread_attr_setstacksize(at_, #1); \
+  int r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_thread_main, &arg_); pthread_attr_destroy(at_); size_t n_ = 0; if (r_ == 0) { pthread_detach(t_); n_ = lp_turn(8, 0); } else lean_dec(arg_); n_; })"]
+private opaque spawnPrim (stack : USize) (act : BaseIO Unit) : BaseIO USize
+/-- Run `act` in a new thread, with this many bytes of stack, once it has the turn; its identifier, 0 if the system refuses it. (Lean stops the program then.) -/
+@[noinline] def newThread (stack : USize) (act : BaseIO Unit) : BaseIO USize := spawnPrim stack act
 
 def startThread (f : Value) (a : Array Value) (kw : Kw) : M Nat := do
   if ← finalizing.get then threadError "can't create new thread at interpreter shutdown"
@@ -423,16 +385,14 @@ def startThread (f : Value) (a : Array Value) (kw : Kw) : M Nat := do
   starting.modify (·.insert no (f, a, kw))
   threadCount.modify (· + 1)
   let sz ← threadStack.get
-  -- the new thread's identifier is known once it has had a turn or is waiting for one
-  let started ← IO.Promise.new (α := Nat)
   -- addresses are counted too (`docs/runtime.md`): 8 MB, as in C, hold 1,800 levels of the recursions that take most, 14,000 calls of a function
   let limit ← recLimit.get
   let sz := if sz != 0 then max 0x1000000 sz else if limit ≤ 1500 then 0x800000 else if limit ≤ 3000 then 0x1000000 else 0x4000000
-  if !(← newThread ((sz + 4095) / 4096 * 4096).toUSize (do started.resolve (← ident); threadBody no)) then
+  let id := (← newThread ((sz + 4095) / 4096 * 4096).toUSize (threadBody no)).toNat
+  if id == 0 then
     starting.modify (·.erase no)
     threadCount.modify (· - 1)
     raise "RuntimeError" "can't start new thread"
-  let id := (← IO.wait started.result?).getD 0
   -- it reads this at its first turn, which this thread still has
   if interp.id != 0 then bornIn.modify (·.insert id interp.id)
   return id
@@ -465,10 +425,10 @@ def initThread : BaseIO Unit := do
   discard <| Ffi.sigState 5 0
   gilSetup
   switchHook.set gilShare
-  releaseHook.set (gilRelease, gilAcquire)
+  releaseHook.set (putAside, backAgain)
   enterHook.set comeIn
+  leaveHook.set goOut
   attendHook.modify fun old => do old; yieldTurn
-  beforeFork.set settleThreads
   afterForkChild.modify fun old => do
     old
     let id ← ident
@@ -482,7 +442,6 @@ def initThread : BaseIO Unit := do
     threaded.set false
     states.set {}
     starting.set {}
-    leaving.set #[]
     -- the loop that ran is the parent's
     runningLoop.set .none
   allThreadsHook.set fun trace f => do

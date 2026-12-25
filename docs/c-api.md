@@ -33,6 +33,7 @@ Most calls of the API by an extension begin and end in C. These are done without
 12. `_dev install` says nothing if libpython was not made; a program may then load the one of the system.
 13. CPython's own C test modules (`_testcapi`, `_testinternalcapi`, `_testembed`) are built apart, from CPython's source, and never shipped.
 14. Under `LEANPYTHON_GCCHECK=1` two threaded tests of `test_weakref` pass the time limit; they pass without it.
+15. A function that C may call without the GIL (`PyThreadState_New`, `PyInterpreterState_Main`, `Py_AddPendingCall`…) takes it for a moment (`anyhow`, `Capi/State.lean`), or touches memory of C only: even reading a global cell counts what it holds. `tests/capi/turn.c` calls them from four threads at once.
 
 ## Not done, in this order
 1. **numba**, next section.
@@ -53,7 +54,7 @@ Why it crashes: see "Known faults" in `README.md`. A correction exists in the br
 To finish: types and build (`emptySleeper` and `frameGone` now follow each other in `endSleeper` and `mirrorFree`); all of `tests/capi`; `tests/freed.py` once, since it changes who owns a sleeping block; 100,000 functions of C, then of classes, made and dropped without growth beyond item 3; `test_ctypes`; numpy's own suite (176 of 180 files as CPython, the 4 others explained); the cost of the start and of `id()`; leanSpec's `xmss/test_interface.py` with the real numba; then remove the fault from `README.md` and make one commit.
 
 ## What checks it
-- Always: `python3 tests/cells.py`, `tests/reads.py`, `tests/writes.py` (silent when right), `./test_conformance.sh`.
+- Always: `python3 tests/cells.py`, `tests/reads.py`, `tests/writes.py`, `tests/turns.py` (silent when right), `./test_conformance.sh`.
 - C API: `LEANPYTHON=<binary> tests/capi/run.sh <CPython 3.12> [name ...]`; packages: `tests/packages.sh`, `tests/packages/pip.sh`.
 - Embedding: `tools/libpython.py`, `python -m _dev install DIR`, `tests/embed.sh DIR/bin/python3.12-config [static]`.
 - Interpreters: `./test_conformance.sh interp_ended interp_basic interp_state`, `./test_cpython.sh test__xxsubinterpreters test_interpreters`.

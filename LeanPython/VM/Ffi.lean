@@ -27,8 +27,9 @@ private opaque call8 (f a b c d e g h i : USize) : BaseIO USize
 /-- State shared with the signal handler: operation 7 makes the thread interrupted by a signal block all others but the two of the C library, given its
 context (the mask is at another place on x86-64), 6 counts those done; 8 takes the error of the last failed write to the
 wake-up descriptor; operation 5 makes the calling thread the one whose blocking calls signals interrupt; operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
-attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it; 10: is any signal marked? 12 only sets the attention flag. -/
-@[extern c inline "({ enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40 }; static volatile uint32_t marks[65], masked; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
+attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it; 10: is any signal marked? 12 only sets the attention flag; 13: is
+anything marked? The marks are those of signals, from 1 to 64, 0 for a report of `faulthandler`, 65 for a call that C code asks for. -/
+@[extern c inline "({ enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40 }; static volatile uint32_t marks[66], masked; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
   extern long write(int, const void*, unsigned long); extern int* __errno_location(void); \
   extern unsigned long pthread_self(void); extern int pthread_kill(unsigned long, int); static volatile unsigned long target; static volatile int known; \
   uint32_t r = 0; size_t v = #2; \
@@ -36,13 +37,13 @@ attention flag, 3 takes the pending mark of a signal, 4 sets it without waking a
   case 6: r = masked; break; case 8: r = werr; werr = 0; break; \
   case 7: { uint8_t* m = (uint8_t*)v + LP_MASK; for (int i = 0; i < 8; i++) m[i] = i == 3 ? 0x7f : i == 4 ? 0xfe : 0xff; masked++; break; } \
   case 5: target = pthread_self(); known = 1; break; \
-  case 0: { int e = *__errno_location(); if (known && pthread_self() != target) { pthread_kill(target, (int)v); *__errno_location() = e; break; } marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); \
+  case 0: { int e = *__errno_location(); if (known && pthread_self() != target) { pthread_kill(target, (int)v); *__errno_location() = e; break; } marks[v % 66] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); \
     if (wake >= 0) { uint8_t c = (uint8_t)v; if (write(wake, &c, 1) < 0) werr = (uint32_t)*__errno_location(); } *__errno_location() = e; break; } \
   case 1: r = (uint32_t)wake; wake = (int)v; break; \
   case 2: flag = (uint8_t*)v; break; \
-  case 3: r = __atomic_exchange_n(&marks[v & 63], 0, __ATOMIC_SEQ_CST); break; case 9: r = marks[v & 63]; break; \
-  case 10: for (int i = 0; i < 64; i++) r |= marks[i]; break; case 12: if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
-  case 4: marks[v & 63] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
+  case 3: r = __atomic_exchange_n(&marks[v % 66], 0, __ATOMIC_SEQ_CST); break; case 9: r = marks[v % 66]; break; \
+  case 10: for (int i = 1; i < 65; i++) r |= marks[i]; break; case 13: for (int i = 0; i < 66; i++) r |= marks[i]; break; case 12: if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
+  case 4: marks[v % 66] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); break; \
   } r; })"]
 private opaque sigOp (op : UInt32) (v : USize) : UInt32
 @[noinline, export leanpython_sig_state] def sigStatePure (op : UInt32) (v : USize) : UInt32 := sigOp op v
@@ -128,19 +129,96 @@ def roomM (n : Nat) : M ByteArray := do
 
 /-- `errno` of the last call made by this thread; operation 1 sets it. -/
 @[extern c inline "({ static __thread uint32_t e_; if (#1) e_ = #2; e_; })"] private opaque errnoPrim (op v : UInt32) : BaseIO UInt32
-@[noinline] def errnoOp (op v : UInt32) : BaseIO UInt32 := errnoPrim op v
+@[noinline, export lp_errno] def errnoOp (op v : UInt32) : BaseIO UInt32 := errnoPrim op v
 /-- Is this the main thread (of Python)? -/
 initialize inMain : Cell Bool ← mkCell true
 /-- Signals, and the calls that wait for the main thread, are for the main thread while it runs the main interpreter. -/
 def mayHandle : BaseIO Bool := return (← inMain.get) && (← curInterp.get).id == 0
 
+-- ============================================================
+-- Turns, and the calls made without one
+-- ============================================================
+
+/- One thread at a time has the turn (the GIL of CPython). **A thread that does not have it touches no object of Lean**: it counts none, makes none, frees
+none. Counts are changed without any lock, so that two threads that take or drop the same bytes at the same time leave a wrong count, and those bytes
+are freed too early or never; the collector too changes counts and headers for a while, and reads the heap of all threads. So the turn is given and taken
+back in C, right around the call (`outPrim`), and a function that C calls takes it before all else (`withTurn`). -/
+
+/-- Counters and conditions of the turns, in memory of C. Operations: 0 make, 1 take the turn: 1, or 0 if this thread has it already, 2 give it, 3 give it to a
+thread that waits, then take it back, 4 give it, wait for the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 how many
+wait for the turn, 7 set the share of a thread to `ns`: one that has waited so long while no other got the turn asks for it, by the attention flag,
+8 wait until a thread that was just made says its number by 9, and return it, 10 take the turn unless this takes `ns` nanoseconds: was it taken?,
+11 give the turn, for a thread that ends or may do so: first it hands its pages of the heap over, for the collector may read them while it has no turn,
+12 this thread is the one that has the turn: the modules may have been initialized by another.
+A thread that takes the turn for the first time, or again after 11, also makes ready what the runtime and the allocator keep for each thread. -/
+@[extern c inline "({ static struct { size_t m[8], c[4][8]; int held; size_t owner, waiting, switches, locks, begun; int64_t share; } g_; extern unsigned long pthread_self(void); extern uint32_t leanpython_sig_state(uint32_t, size_t); \
+  extern int pthread_mutex_init(void*, void*); extern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); \
+  extern int pthread_condattr_init(void*); extern int pthread_condattr_setclock(void*, int); extern int pthread_cond_init(void*, void*); \
+  extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
+  extern int pthread_cond_broadcast(void*); extern int clock_gettime(int, void*); \
+  extern void lean_initialize_thread(void); extern void lean_finalize_thread(void); extern uint8_t lp_keep_aside(uint8_t); static __thread int ready_; \
+  uint8_t op_ = #1; int64_t ns_ = (int64_t)#2; size_t r_ = 0; \
+  if (op_ == 11) { lp_keep_aside(4); lean_finalize_thread(); mi_thread_done(); lp_keep_aside(5); ready_ = 0; op_ = 2; } \
+  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); pthread_condattr_setclock(a_, 1); \
+    for (int i_ = 0; i_ < 4; i_++) pthread_cond_init(g_.c[i_], a_); ready_ = g_.held = 1; g_.owner = pthread_self(); g_.waiting = 0; g_.locks = 0; g_.begun = 0; if (!g_.share) g_.share = 5000000; } \
+  else if (op_ == 12) { ready_ = g_.held = 1; g_.owner = pthread_self(); } \
+  else if (op_ == 7) __atomic_store_n(&g_.share, ns_, __ATOMIC_RELAXED); \
+  else if (op_ == 6) r_ = __atomic_load_n(&g_.waiting, __ATOMIC_RELAXED); \
+  else if (op_ == 5 && !__atomic_load_n(&g_.locks, __ATOMIC_RELAXED)) ; \
+  else { pthread_mutex_lock(g_.m); \
+    if (op_ == 5) pthread_cond_broadcast(g_.c[2]); \
+    if (op_ == 8) { while (!g_.begun) pthread_cond_wait(g_.c[3], g_.m); r_ = g_.begun; g_.begun = 0; } \
+    if (op_ == 9) { g_.begun = (size_t)ns_; pthread_cond_signal(g_.c[3]); } \
+    if (op_ == 2 || op_ == 3 || op_ == 4) { g_.held = 0; g_.owner = 0; pthread_cond_signal(g_.c[0]); } \
+    if (op_ == 3) { size_t n_ = g_.switches; while (g_.switches == n_ && g_.waiting > 0) pthread_cond_wait(g_.c[1], g_.m); } \
+    if (op_ == 4) { g_.locks++; if (ns_ < 0) pthread_cond_wait(g_.c[2], g_.m); \
+      else { int64_t t_[2]; clock_gettime(1, t_); t_[1] += ns_ % 1000000000; t_[0] += ns_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
+        pthread_cond_timedwait(g_.c[2], g_.m, t_); } g_.locks--; } \
+    if (op_ == 3 || op_ == 4 || (op_ == 1 || op_ == 10) && !(g_.held && g_.owner == pthread_self())) { r_ = 1; int64_t t_[2], end_ = 0; if (op_ == 10) { clock_gettime(1, t_); end_ = t_[0] * 1000000000 + t_[1] + ns_; } \
+      g_.waiting++; while (g_.held) { size_t n_ = g_.switches; int64_t s_ = __atomic_load_n(&g_.share, __ATOMIC_RELAXED); clock_gettime(1, t_); \
+        if (end_ && t_[0] * 1000000000 + t_[1] >= end_) { r_ = 0; break; } \
+        t_[1] += s_ % 1000000000; t_[0] += s_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
+        if (pthread_cond_timedwait(g_.c[0], g_.m, t_) && g_.held && g_.switches == n_) leanpython_sig_state(12, 0); } g_.waiting--; if (r_) { g_.held = 1; g_.owner = pthread_self(); g_.switches++; } \
+      pthread_cond_broadcast(g_.c[1]); } \
+    pthread_mutex_unlock(g_.m); if ((op_ == 1 || op_ == 10) && r_ && !ready_) { ready_ = 1; lean_initialize_thread(); } } r_; })"]
+private opaque gilPrim (op : UInt8) (ns : USize) : BaseIO USize
+@[noinline, export lp_turn] def gilOp (op : UInt8) (ns : USize := 0) : BaseIO USize := gilPrim op ns
+
+/-- What the thread that has the turn does before it gives it for a call of C (false: nobody else can want it, it is kept), and once it has it again
+(set by the thread module). -/
+initialize releaseHook : Cell (BaseIO Bool × BaseIO Unit) ← mkCell (pure false, pure ())
+/-- What a thread does once it has taken the turn for C code that calls us (1: this thread is known, 2: C started it), and before it gives it, told what the
+first one returned (set by the thread module). -/
+initialize enterHook : Cell (BaseIO UInt8) ← mkCell (pure 1)
+initialize leaveHook : Cell (UInt8 → BaseIO Unit) ← mkCell fun _ => pure ()
+
+/-- Call `f` with `errno` set to `e`; without the turn if `give`. This is all that a thread does without it. The new `errno` is kept (`Ffi.errno`). -/
+@[extern c inline "({ extern size_t lp_turn(uint8_t, size_t); extern uint32_t lp_errno(uint32_t, uint32_t); extern int* __errno_location(void); int give_ = #1; \
+  if (give_) lp_turn(2, 0); int* p_ = __errno_location(); *p_ = (int)#2; \
+  size_t r_ = ((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#3)(#4,#5,#6,#7,#8,#9,#10,#11,#12,#13); \
+  uint32_t k_ = (uint32_t)*p_; if (give_) lp_turn(1, 0); lp_errno(1, k_); r_; })"]
+private opaque outPrim (give : Bool) (e : UInt32) (f a b c d g h i j k l : USize) : BaseIO USize
+/-- Call the function of C at `f`, while other threads may run. The memory that these words are the addresses of is kept by the caller until after this
+(`keepArgs`). `e`: what `errno` is before. -/
+@[noinline] def callOut (f a : USize) (b c d g h i j k l : USize := 0) (e : UInt32 := 0) : BaseIO USize := do
+  let (before, after) ← releaseHook.get
+  let give ← before
+  let r ← outPrim give e f a b c d g h i j k l
+  if give then after
+  return r
+
+/-- What C gets for one of these arguments: a number, or the address of memory that lives as long as the arguments do. -/
+def word (args : Array Arg) (i : Nat) : BaseIO USize := do match args[i]? with
+  | some (.i n) => return usz n
+  | some (.p a) => return a
+  | some (.b b) => dataPtr b
+  | _ => return 0
+/-- Keep the memory of these arguments until here. -/
+@[inline] def keepArgs (args : Array Arg) : BaseIO Unit := do for a in args do if let .b b := a then touch b
+
 /-- Call a C function; its `errno` is kept (see `errno`). -/
 def callAddr (f : USize) (args : Array Arg) : BaseIO Int := do
-  let v (i : Nat) : BaseIO USize := do match args[i]? with
-    | some (.i n) => return usz n
-    | some (.p a) => return a
-    | some (.b b) => dataPtr b
-    | _ => return 0
+  let v := word args
   let some e ← sym? "__errno_location" | return -1
   let ep ← call8 e 0 0 0 0 0 0 0 0
   let (a0, a1, a2, a3) := (← v 0, ← v 1, ← v 2, ← v 3)
@@ -148,7 +226,7 @@ def callAddr (f : USize) (args : Array Arg) : BaseIO Int := do
   poke32 ep 0
   let r ← call8 f a0 a1 a2 a3 a4 a5 a6 a7
   let en ← peek32 ep
-  for a in args do if let .b b := a then touch b
+  keepArgs args
   discard <| errnoOp 1 en
   return toI r
 
@@ -163,6 +241,15 @@ def c (name : String) (args : Array Arg := #[]) : M Int := do
   | none => raise "NotImplementedError" s!"{name}() is not available on this platform"
 /-- Call returning a C `int`. -/
 def ci (name : String) (args : Array Arg := #[]) : M Int := return int32 (← c name args)
+/-- `c` for a function that may take time: other threads run meanwhile (`callOut`). One call only: what must follow it comes once the turn is back, or is part
+of a function in C (`SqliteMod.drain`). -/
+def blocking (name : String) (args : Array Arg := #[]) : M Int := do
+  let some f ← sym? name | raise "NotImplementedError" s!"{name}() is not available on this platform"
+  let v := word args
+  let r ← callOut f (← v 0) (← v 1) (← v 2) (← v 3) (← v 4) (← v 5) (← v 6) (← v 7)
+  keepArgs args
+  return toI r
+def blockingInt (name : String) (args : Array Arg := #[]) : M Int := return int32 (← blocking name args)
 
 def math2 (name : String) (x : Float) (y : Float := 0) : BaseIO Float := do
   match ← sym? name with | some f => callDD f x y | none => return 0.0 / 0.0
@@ -259,10 +346,6 @@ def textEnc : BaseIO String := do if ← utf8Mode.get then return "utf-8" else l
 /-- Runs the Python handlers of the signals received. -/
 initialize signalHook : Cell (M Unit) ← mkCell (pure ())
 
-/-- Lets other threads run during a blocking call (set by the thread module). -/
-initialize releaseHook : Cell (BaseIO Unit × BaseIO Unit) ← mkCell (pure (), pure ())
-/-- Takes the turn for C code that calls us; the result gives it back (set by the thread module). -/
-initialize enterHook : Cell (BaseIO (BaseIO Unit)) ← mkCell (pure (pure ()))
 /-- How many functions of Python C code has from ctypes: a thread that C started may call them at any time. -/
 initialize lentCalls : Cell Nat ← mkCell 0
 /-- The stack of the first thread is the one that the system makes longer as it is used, up to a limit (`RLIMIT_STACK`): its addresses count only once
@@ -283,25 +366,22 @@ private opaque stackLimitPrim (op : UInt8) (n : USize) : BaseIO USize
 
 @[extern c inline "({ extern unsigned long pthread_self(void); (size_t)pthread_self(); })"] private opaque selfPrim (u : Unit) : BaseIO USize
 @[noinline] def thisThread : BaseIO Nat := do return (← selfPrim ()).toNat
-/-- Run `act` for the C code that called us. The turn is taken for it and given back, unless this thread has kept it: in a finalizer, or in a
-function of C that was called without giving the turn. To give it then would let this thread and another one run at the same time. -/
-def withTurn {α : Type} (act : BaseIO α) : BaseIO α := do
-  if (← holder.get) == (← thisThread) then act
-  else
-    let leave ← (← enterHook.get)
-    let r ← act
-    leave
-    return r
-def blocking {α : Type} (act : M α) : M α := do
-  let (rel, acq) ← releaseHook.get
-  rel
-  try
-    let r ← act
-    let e ← errnoOp 0 0
-    acq
-    discard <| errnoOp 1 e
-    return r
-  catch e => acq; throw e
+/-- Take the turn for the C code that called us, unless this thread has kept it (0): in a finalizer, or in a function of C that was called without giving
+the turn. To give it then would let this thread and another one run at the same time. -/
+@[noinline] def enterTurn : BaseIO UInt8 := do
+  if (← gilOp 1) == 0 then return 0
+  (← enterHook.get)
+@[noinline] def leaveTurn (how : UInt8) : BaseIO Unit := do
+  if how == 0 then return
+  (← leaveHook.get) how
+  discard <| gilOp (if how == 2 then 11 else 2)
+/-- Run `act` for the C code that called us. Inlined, and `act` is a function, so that the one that C calls makes and frees nothing before `enterTurn` and after
+`leaveTurn` (`tests/turns.py` looks at the C code). -/
+@[always_inline, inline] def withTurn {α : Type} (act : Unit → BaseIO α) : BaseIO α := do
+  let how ← enterTurn
+  let r ← act ()
+  leaveTurn how
+  return r
 
 /-- The import lock of `imp`: the thread that holds it (`pthread_self`) and how many times. -/
 initialize importLock : Cell (Nat × Nat) ← mkCell (0, 0)
@@ -310,12 +390,12 @@ def acquireImport : M Unit := do
   repeat
     let (o, n) ← importLock.get
     if n == 0 || o == me then importLock.set (me, n + 1); break
-    discard <| blocking (c "usleep" #[.i 500])
+    discard <| blocking "usleep" #[.i 500]
 def releaseImport : BaseIO Unit := importLock.modify fun (o, n) => (o, n - 1)
 
 /-- System call that returns -1 on error, repeated when interrupted by a signal. -/
 partial def sys (name : String) (args : Array Arg) (file file2 : Value := .none) : M Int := do
-  let r ← blocking (c name args)
+  let r ← blocking name args
   if int32 r == -1 then
     if (← errno) == 4 then (← signalHook.get); return ← sys name args file file2
     osErr file file2

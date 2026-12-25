@@ -191,8 +191,6 @@ initialize forkHooks : Cell (Array Value × Array Value × Array Value) ← mkCe
 their turn is whole. What they touch at other times must need no lock (`Ffi.sym?`), or be made anew here before it is used: a lock taken by a
 thread that is gone stays so. That is true of an `IO.Ref` too, where `get` and even `set` wait. -/
 initialize afterForkChild : Cell (BaseIO Unit) ← mkCell (pure ())
-/-- Before a process is copied: waits for what cannot be made anew. -/
-initialize beforeFork : Cell (BaseIO Unit) ← mkCell (pure ())
 
 /-- Does the process have other threads than this one? -/
 initialize otherThreads : Cell (BaseIO Bool) ← mkCell (pure false)
@@ -209,7 +207,6 @@ def forkWith (name : String) (act : M Int) : M Int := do
   io (do (← IO.getStdout).flush)
   -- a module half imported by another thread would stay so in the child
   acquireImport
-  (← beforeFork.get)
   let r ← act
   let e ← errno
   releaseImport
@@ -365,7 +362,7 @@ partial def system (cmd : ByteArray) : M Int := do
   discard <| stackLimit 2
   let st ← room 8
   let rec wait : M Int := do
-    if int32 (← blocking (c "waitpid" #[.i (i32 pid 0), .b st, .i 0])) == i32 pid 0 then return i32 st 0
+    if int32 (← blocking "waitpid" #[.i (i32 pid 0), .b st, .i 0]) == i32 pid 0 then return i32 st 0
     if (← errno) == 4 then wait else return -1
   let st ← if r != 0 || keep.isEmpty then pure 0x7F00 else wait
   discard <| c "sigaction" #[.i 2, .b oint, .null]

@@ -281,7 +281,7 @@ def runC (code : Value) (g l flags : USize) : M Value := do
 partial def readFile (fp : USize) (close : Bool) : M ByteArray := do
   let b ← calloc 65536
   let rec go (acc : ByteArray) : M ByteArray := do
-    let n ← Ffi.blocking (Ffi.c "fread" #[.i b.toNat, .i 1, .i 65536, .i fp.toNat])
+    let n ← Ffi.blocking "fread" #[.i b.toNat, .i 1, .i 65536, .i fp.toNat]
     if n ≤ 0 then return acc
     go (acc ++ (← getBytes b (Ffi.usz n)))
   let r ← go ByteArray.empty
@@ -353,7 +353,7 @@ private def session (fp file : USize) (close : UInt32) : BaseIO USize := api (0 
     discard <| Ffi.c "fflush" #[.i output.toNat]
     writeErr (← cstr prompt)
   let cells ← calloc 16
-  let n ← Ffi.blocking (Ffi.c "getline" #[.i cells.toNat, .i (cells + 8).toNat, .i input.toNat])
+  let n ← Ffi.blocking "getline" #[.i cells.toNat, .i (cells + 8).toNat, .i input.toNat]
   let line ← peek cells
   cfree cells
   if n ≤ 0 then
@@ -466,7 +466,6 @@ private def forkCalls (fs : Array Value) : M Unit := do
     try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
 @[export PyOS_BeforeFork] def beforeFork : BaseIO Unit := do
   discard <| api 0 do forkCalls (← forkHooks.get).1.reverse; return 0
-  (← VM.beforeFork.get)
 @[export PyOS_AfterFork_Parent] def afterForkParent : BaseIO Unit := discard <| api 0 do forkCalls (← forkHooks.get).2.1; return 0
 @[export PyOS_AfterFork_Child] def afterForkInChild : BaseIO Unit := do
   (← afterForkChild.get)

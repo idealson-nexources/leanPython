@@ -297,8 +297,8 @@ partial def semAcquire (v : Value) (block : Bool) (timeout : Value) : M Value :=
   let h := Arg.p s.handle
   let rec go (first : Bool) : M Bool := do
     let r ← if first then ci "sem_trywait" #[h] else match deadline with
-      | none => blocking (ci "sem_wait" #[h])
-      | some d => blocking (ci "sem_timedwait" #[h, .b d])
+      | none => blockingInt "sem_wait" #[h]
+      | some d => blockingInt "sem_timedwait" #[h, .b d]
     if r == 0 then return true
     match ← errno with
     | 4 => (← signalHook.get); go first

@@ -104,7 +104,7 @@ def addrinfo (host port : Option ByteArray) (family type proto flags : Int) : M 
   let hints := struct [(flags, 4), (family, 4), (type, 4), (proto, 4), (0, 32)]
   let res ← room 8
   let opt (x : Option ByteArray) : Arg := match x with | some b => z b | none => .null
-  let e := int32 (← blocking (c "getaddrinfo" #[opt host, opt port, .b hints, .b res]))
+  let e := int32 (← blocking "getaddrinfo" #[opt host, opt port, .b hints, .b res])
   if e != 0 then gaiErr e
   let first := u64 res 0
   let mut p := first
@@ -306,7 +306,7 @@ partial def wait (fd : Int) (write : Bool) (deadline : Option Nat) : M Bool := d
   let ms : Int := match deadline with
     | none => -1
     | some d => if now ≥ d then 0 else (((d - now + 999999) / 1000000 : Nat) : Int)
-  let r := int32 (← blocking (c "poll" #[.b pf, .i 1, .i (min ms 0x7FFFFFFF)]))
+  let r := int32 (← blocking "poll" #[.b pf, .i 1, .i (min ms 0x7FFFFFFF)])
   if r < 0 then
     if (← errno) == 4 then (← signalHook.get); return ← wait fd write deadline
     osErr
@@ -315,17 +315,17 @@ partial def wait (fd : Int) (write : Bool) (deadline : Option Nat) : M Bool := d
 def timedOut {α : Type} : M α := raise "TimeoutError" "timed out"
 
 /-- A call that may block: it obeys the time limit and is repeated when interrupted. -/
-partial def sockCall (s : Sock) (write : Bool) (act : M Int) (deadline : Option Nat := none) : M Int := do
+partial def sockCall (s : Sock) (write : Bool) (fn : String) (args : Array Arg) (deadline : Option Nat := none) : M Int := do
   let now ← IO.monoNanosNow
   let dl : Option Nat := if s.timeout > 0 then some (deadline.getD (now + s.timeout.toNat)) else none
   if s.timeout > 0 then
     let ok ← wait s.fd write dl
     if !ok then timedOut
-  let r ← blocking act
+  let r ← if fn == "accept4" then blockingInt fn args else blocking fn args
   if r ≥ 0 then return r
   let e ← errno
-  if e == 4 then (← signalHook.get); return ← sockCall s write act dl
-  if s.timeout > 0 && e == 11 then return ← sockCall s write act dl
+  if e == 4 then (← signalHook.get); return ← sockCall s write fn args dl
+  if s.timeout > 0 && e == 11 then return ← sockCall s write fn args dl
   osErrN e
 
 def setBlock (fd : Int) (block : Bool) : M Unit := do
@@ -353,7 +353,7 @@ def fresh (fd family type proto : Int) : M Sock := do
   return { fd, family, type := clean, proto, timeout := t }
 
 def connectNow (s : Sock) (a : ByteArray) : M (Option Int) := do
-  let r := int32 (← blocking (c "connect" #[.i s.fd, .b a, .i a.size]))
+  let r := int32 (← blocking "connect" #[.i s.fd, .b a, .i a.size])
   if r == 0 then return none
   let e ← errno
   let go ← if e == 4 then do (← signalHook.get); pure (s.timeout != 0) else pure (s.timeout > 0 && e == 115)
@@ -376,7 +376,7 @@ def recvmsg (s : Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array B
   let cb ← roomM ctl.toNat
   let cp ← dataPtr cb
   let msg := struct [(toI (← dataPtr addr), 8), (128, 8), (toI (← dataPtr iov), 8), (bufs.size, 8), (if ctl == 0 then 0 else toI cp, 8), (ctl, 8), (0, 8)]
-  let n ← sockCall s false (c "recvmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b addr, .b cb, .b iov] ++ bufs.map .b))
+  let n ← sockCall s false "recvmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b addr, .b cb, .b iov] ++ bufs.map .b)
   let clen := u64 msg 40
   let mut o := 0
   let mut out := #[]
@@ -433,7 +433,7 @@ initialize do
     let s ← r.get
     if s.fd != -1 then
       r.set { s with fd := -1 }
-      if int32 (← blocking (c "close" #[.i s.fd])) < 0 then
+      if int32 (← blocking "close" #[.i s.fd]) < 0 then
         let e ← errno
         if e != 104 then osErrN e
     return .none
@@ -468,7 +468,7 @@ initialize do
     let s ← get v
     let b ← toAddr s a[0]! "bind"
     audit "socket.bind" #[v, a[0]!]
-    chk (int32 (← blocking (c "bind" #[.i s.fd, .b b, .i b.size])))
+    chk (int32 (← blocking "bind" #[.i s.fd, .b b, .i b.size]))
   regS sockT "listen" "backlog=128, /" fun v a => do
     let n ← cInt? a[0]! 128
     chk (← ci "listen" #[.i (← get v).fd, .i (max n 0)])
@@ -492,7 +492,7 @@ initialize do
     let s ← get v
     let b ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
-    let fd ← sockCall s false (return int32 (← c "accept4" #[.i s.fd, .b b, .b l, .i 0x80000]))
+    let fd ← sockCall s false "accept4" #[.i s.fd, .b b, .b l, .i 0x80000]
     return .tuple #[.int fd, ← fromAddr b (u32 l 0) s.fd s.proto]
   for n in ["getsockname", "getpeername"] do
     regS sockT n "" fun v _ => do
@@ -504,13 +504,13 @@ initialize do
   let recv (s : Sock) (n : Nat) (flags : Int) : M ByteArray := do
     if n == 0 then return ByteArray.empty
     let b ← roomM n
-    let r ← sockCall s false (c "recv" #[.i s.fd, .b b, .i n, .i flags])
+    let r ← sockCall s false "recv" #[.i s.fd, .b b, .i n, .i flags]
     return if r.toNat == n then b else b.extract 0 r.toNat
   let recvfrom (s : Sock) (n : Nat) (flags : Int) : M (ByteArray × Value) := do
     let b ← roomM n
     let ad ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
-    let r ← sockCall s false (c "recvfrom" #[.i s.fd, .b b, .i n, .i flags, .b ad, .b l])
+    let r ← sockCall s false "recvfrom" #[.i s.fd, .b b, .i n, .i flags, .b ad, .b l]
     return (b.extract 0 r.toNat, ← fromAddr ad (min 128 (u32 l 0)) s.fd s.proto)
   regS sockT "recv" "bufsize, flags=0, /" fun v a => do
     let n ← ssize a[0]!
@@ -542,7 +542,7 @@ initialize do
     let b ← bytesArg a[0]!
     let s ← get v
     let f ← cInt? a[1]! 0
-    return .int (← sockCall s true (c "send" #[.i s.fd, .b b, .i b.size, .i f]))
+    return .int (← sockCall s true "send" #[.i s.fd, .b b, .i b.size, .i f])
   regS sockT "sendall" "data, flags=0, /" fun v a => do
     let mut b ← bytesArg a[0]!
     let s ← get v
@@ -550,7 +550,7 @@ initialize do
     let dl ← if s.timeout > 0 then do pure (some ((← IO.monoNanosNow) + s.timeout.toNat)) else pure none
     repeat do
       let x := b
-      let n ← sockCall s true (c "send" #[.i s.fd, .b x, .i x.size, .i f]) dl
+      let n ← sockCall s true "send" #[.i s.fd, .b x, .i x.size, .i f] dl
       if n.toNat ≥ b.size then break
       b := b.extract n.toNat b.size
       (← signalHook.get)
@@ -564,7 +564,7 @@ initialize do
     let f ← if a.size == 4 then cInt a[2]! else pure 0
     let ad ← toAddr s a.back! "sendto"
     audit "socket.sendto" #[a[0]!, a.back!]
-    return .int (← sockCall s true (c "sendto" #[.i s.fd, .b b, .i b.size, .i f, .b ad, .i ad.size]))
+    return .int (← sockCall s true "sendto" #[.i s.fd, .b b, .i b.size, .i f, .b ad, .i ad.size])
   let sendMsg (s : Sock) (data : Value) (ad : ByteArray) (flags : Int) (control : M ByteArray) : M Value := do
     let bufs ← (← try fastArr data catch e => if ← isExc e "TypeError" then typeError "sendmsg() argument 1 must be an iterable" else throw e).mapM bytesArg
     let mut iov := ByteArray.empty
@@ -575,7 +575,7 @@ initialize do
     let cp ← dataPtr ctl
     let msg := struct [(if ad.isEmpty then 0 else toI ap, 8), (ad.size, 8), (toI (← dataPtr iov'), 8), (bufs.size, 8),
       (if ctl.isEmpty then 0 else toI cp, 8), (ctl.size, 8), (0, 8)]
-    return .int (← sockCall s true (c "sendmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b ad, .b ctl, .b iov'] ++ bufs.map .b)))
+    return .int (← sockCall s true "sendmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b ad, .b ctl, .b iov'] ++ bufs.map .b))
   let cmsg (level type : Int) (d : ByteArray) (len : Nat) := zeroPad (struct [(len, 8), (level, 4), (type, 4)] ++ d) (cmsgSpace d.size)
   regS sockT "sendmsg_afalg" "msg=, *, op=, iv=, assoclen=, flags=0" fun v a => do
     let s ← get v
@@ -692,7 +692,7 @@ initialize do
     ("socket", sockT), ("SocketType", sockT), ("error", excT "OSError"), ("herror", herrT), ("gaierror", gaiT), ("timeout", excT "TimeoutError"), ("has_ipv6", .bool true),
     ← h16 "htons", ← h16 "ntohs", ← h32 "htonl", ← h32 "ntohl",
     ← fnS "_socket" "close" "fd, /" fun a => do
-      if int32 (← blocking (c "close" #[.i (← cInt a[0]!)])) < 0 then
+      if int32 (← blocking "close" #[.i (← cInt a[0]!)]) < 0 then
         let e ← errno
         if e != 104 then osErrN e
       return .none,
@@ -737,7 +737,7 @@ initialize do
       let s ← hostAddr h 0
       let af := getN s 0 2
       let b := if af == 2 then s.extract 4 8 else s.extract 8 24
-      let p ← blocking (c "gethostbyaddr" #[.b b, .i b.size, .i af])
+      let p ← blocking "gethostbyaddr" #[.b b, .i b.size, .i af]
       if p == 0 then hErr (i32 (← memAt (usz (← c "__h_errno_location")) 4) 0)
       let (n, al, ad) ← hostent (usz p)
       return .tuple #[.str n, ← mkList al, ← mkList ad],
@@ -819,7 +819,7 @@ initialize do
       let hb ← room 1025
       let pb ← room 32
       let ad' := ad
-      let e := int32 (← blocking (c "getnameinfo" #[.b ad', .i ad'.size, .b hb, .i 1025, .b pb, .i 32, .i fl]))
+      let e := int32 (← blocking "getnameinfo" #[.b ad', .i ad'.size, .b hb, .i 1025, .b pb, .i 32, .i fl])
       if e != 0 then gaiErr e
       return .tuple #[.str (fsDecode (upToNul hb)), .str (fsDecode (upToNul pb))],
     ← fnS "_socket" "if_nameindex" "" fun _ => do

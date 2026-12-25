@@ -162,7 +162,7 @@ nothing is left; 5: end of 4. -/
     while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
     __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } r_; })"]
 private opaque keepAsidePrim (op : UInt8) : BaseIO UInt8
-@[noinline] def keepAside (op : UInt8) : BaseIO UInt8 := keepAsidePrim op
+@[noinline, export lp_keep_aside] def keepAside (op : UInt8) : BaseIO UInt8 := keepAsidePrim op
 /-- Called by the allocator now and then, and when it finds nothing (`force`): nothing is allocated here. -/
 @[export lp_low_memory] private def lowMemory (force : Bool) (_ : UInt64) (_ : USize) : BaseIO Unit := do
   if force then

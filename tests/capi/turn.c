@@ -76,6 +76,29 @@ static PyObject *states(PyObject *m, PyObject *no) {
   for (PyThreadState *t = PyInterpreterState_ThreadHead(PyInterpreterState_Get()); t; t = PyThreadState_Next(t)) n++;
   return PyLong_FromLong(n);
 }
+/* what C may ask without the lock, in several threads at once, while Python runs */
+static volatile int left, asked;
+static int answer(void *x) { asked++; return 0; }
+static void *bare(void *x) {
+  for (int i = 0; i < 2000; i++) {
+    PyInterpreterState *in = PyInterpreterState_Main();
+    PyMem_RawFree(PyMem_RawRealloc(PyMem_RawMalloc(50), 100));
+    if (in != PyInterpreterState_Main() || PyGILState_Check()) __sync_fetch_and_add(&clashes, 1);
+    if (i % 20 == 0) {
+      PyThreadState *t = PyThreadState_New(in);
+      PyEval_RestoreThread(t);
+      alone(); PyObject *r = PyObject_CallNoArgs(call); if (r) Py_DECREF(r); else PyErr_Print();
+      PyThreadState_Clear(t); PyThreadState_DeleteCurrent();
+      while (Py_AddPendingCall(answer, 0) < 0) usleep(100);
+    }
+  }
+  __sync_fetch_and_sub(&left, 1);
+  return 0;
+}
+static PyObject *begin(PyObject *m, PyObject *no) {
+  pthread_t t; left = 4; for (int i = 0; i < 4; i++) { pthread_create(&t, 0, bare, 0); pthread_detach(t); } Py_RETURN_NONE; }
+/* the calls are made here: CPython, when many come at once, may forget that some wait */
+static PyObject *progress(PyObject *m, PyObject *no) { if (Py_MakePendingCalls() < 0) return 0; return Py_BuildValue("ii", left, asked); }
 /* a fork made in C, by a thread that has the lock */
 static PyObject *child(PyObject *m, PyObject *f) {
   int st = -1;
@@ -93,6 +116,6 @@ static PyObject *child(PyObject *m, PyObject *f) {
   return PyLong_FromLong(st);
 }
 static PyMethodDef defs[] = { {"set_call", set_call, METH_O}, {"region", region, METH_NOARGS}, {"clashes", clash, METH_NOARGS}, {"Ender", ender, METH_O},
-  {"threads", threads, METH_NOARGS}, {"child", child, METH_O}, {"later", later, METH_O}, {"states", states, METH_NOARGS}, {0} };
+  {"threads", threads, METH_NOARGS}, {"child", child, METH_O}, {"later", later, METH_O}, {"begin", begin, METH_NOARGS}, {"progress", progress, METH_NOARGS}, {"states", states, METH_NOARGS}, {0} };
 static PyModuleDef def = { PyModuleDef_HEAD_INIT, "turn", 0, -1, defs };
 PyMODINIT_FUNC PyInit_turn(void) { if (PyType_Ready(&Ender_Type) < 0) return 0; return PyModule_Create(&def); }

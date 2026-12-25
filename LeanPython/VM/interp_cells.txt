@@ -15,7 +15,7 @@ by thread too (`ByThread`, Obj.lean): put there and taken out again around somet
 newFromC warned SqliteMod.pending Bytecode.atLine Capi.inCollector Capi.pkgContext Capi.inRepr
 
 there is one lock and one main thread
-curThread mainThread Ffi.holder leaving lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
+curThread mainThread Ffi.holder lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
 worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting hosted gcStep leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab exportMax awayKeys awayObjs place
@@ -45,7 +45,7 @@ CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded DbmMod.uui
 
 one for the process in CPython too: signals, faulthandler, readline, curses, _ctypes
 sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter
-Fault.on Fault.before Fault.altStack Fault.former Fault.watchNo Fault.watchFile Fault.watchTid Fault.due
+Fault.on Fault.before Fault.altStack Fault.former Fault.watchFile Fault.due
 ReadlineMod.st CursesMod.st CursesMod.panels CtypesMod.arrayCache CtypesMod.pointerCache
 
 by the address or the number of an object of C or of Lean, which belongs to one interpreter

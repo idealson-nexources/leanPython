@@ -144,7 +144,7 @@ def initTime : BaseIO Unit := do
         if n < 0 then valueError "sleep length must be non-negative"
         let stop := (← monoNs) + n
         repeat
-          let r ← blocking (ci "clock_nanosleep" #[.i 1, .i 1, .b (timespecOf stop), .null])
+          let r ← blockingInt "clock_nanosleep" #[.i 1, .i 1, .b (timespecOf stop), .null]
           if r == 0 then break
           if r != 4 then osErrN r
           (← signalHook.get)
@@ -374,7 +374,7 @@ def initSignals : BaseIO Unit := do
         let old ← room 32
         if (← ci "getitimer" #[.i (← cInt a[0]!), .b old]) == -1 then itErr
         return .tuple #[tvF old 16, tvF old 0],
-      ← f "pause" "" fun _ => do discard <| blocking (c "pause"); (← signalHook.get); return .none,
+      ← f "pause" "" fun _ => do discard <| blocking "pause"; (← signalHook.get); return .none,
       ← f "pthread_kill" "thread_id, signalnum, /" fun a => do
         audit "signal.pthread_kill" #[a[0]!, a[1]!]
         let r ← ci "pthread_kill" #[.i (← index a[0]!), .i (← cInt a[1]!)]
@@ -400,7 +400,7 @@ def initSignals : BaseIO Unit := do
       ← f "sigwait" "sigset, /" fun a => do
         let b ← room 8
         let s ← sigsetOf a[0]!
-        let r ← blocking (ci "sigwait" #[.b s, .b b])
+        let r ← blockingInt "sigwait" #[.b s, .b b]
         if r != 0 then osErrN r
         return .int (i32 b 0),
       ← f "sigwaitinfo" "sigset, /" fun a => do let b ← room 128; discard <| sys "sigwaitinfo" #[.b (← sigsetOf a[0]!), .b b]; info b,
@@ -411,7 +411,7 @@ def initSignals : BaseIO Unit := do
         let s ← sigsetOf a[0]!
         let stop := (← monoNs) + n
         repeat
-          let r ← blocking (ci "sigtimedwait" #[.b s, .b b, .b (timespecOf (max 0 (stop - (← monoNs))))])
+          let r ← blockingInt "sigtimedwait" #[.b s, .b b, .b (timespecOf (max 0 (stop - (← monoNs))))]
           if r != -1 then return ← info b
           match ← errno with
           | 11 => return .none
@@ -453,7 +453,7 @@ def pollRaw (fds : Array (Int × Nat)) (left : Option Int) : M (Option (Array Na
   let b := fds.foldl (fun b (fd, ev) => b ++ leBytes fd 4 ++ leBytes ev 2 ++ leBytes 0 2) .empty
   let b := b.push 0
   let ts := match left with | some n => Arg.b (timespecOf n) | none => .null
-  let r ← blocking (ci "ppoll" #[.b b, .i fds.size, ts, .null])
+  let r ← blockingInt "ppoll" #[.b b, .i fds.size, ts, .null]
   if r == -1 then if (← errno) == 4 then return none else osErr
   return some ((Array.range fds.size).map fun i => getN b (8 * i + 6) 2)
 
@@ -548,7 +548,7 @@ def initSelect : BaseIO Unit := do
     let b ← room (12 * m)
     let k ← waitLoop t fun left => do
       let ms : Int := match left with | none => -1 | some n => min 0x7FFFFFFF ((n + 999999) / 1000000)
-      let r ← blocking (ci "epoll_wait" #[.i n, .b b, .i m, .i ms])
+      let r ← blockingInt "epoll_wait" #[.i n, .b b, .i m, .i ms]
       if r == -1 then if (← errno) == 4 then return none else osErr
       return some r.toNat
     mkList ((Array.range k).map fun i => .tuple #[.int (i32 b (12 * i + 4)), .int (u32 b (12 * i))])
@@ -649,7 +649,7 @@ def forkExec (a : Array Value) : M Value := do
   let (p2r, p2w, c2r, c2w, er, ew, errR, errW) := (fd[0]!, fd[1]!, fd[2]!, fd[3]!, fd[4]!, fd[5]!, fd[6]!, fd[7]!)
   io (do (← IO.getStdout).flush)
   let hooks := !(pre matches .none)
-  let pid ← if hooks then doFork else do (← beforeFork.get); ci "fork"
+  let pid ← if hooks then doFork else ci "fork"
   if pid == -1 then osErr
   if pid != 0 then
     if k1.size + k2.size + xs.size == 1000000000 then return .none
