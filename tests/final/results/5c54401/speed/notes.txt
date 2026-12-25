@@ -1,0 +1,4 @@
+Instructions against 34b8a42, 64 programs (tests/speed/compare.py): mean 1.0001; more than 1 %: pickle.dumps 1.025, enum 1.012.
+The line of the second interpreter was 187 ms in the first pass; done again twice, 121 ms, as with the versions before (34b8a42, 7234f46: 118 to 136 ms, same instructions).
+One program of one version varies here by 1.2 to 1.7 from one minute to the next: 2.9 times (7234f46: 3.1) is not a gain, its instructions are the same, 2.32.
+The time of `a + a` with small numpy arrays under CPython is 0.41 or 0.68 µs from one pass to another; hence 5.1 or 8.7 times.
