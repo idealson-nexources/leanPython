@@ -149,8 +149,8 @@ private opaque ownsLean (g : @& Guard) : Bool
 
 /-- What the threads that go on (daemons) hold: they stop where they are, and nothing of it ends, as in CPython. Some modules lose their names all the same
 (`shut`): `sys`, `builtins`, and those that a thread knows as objects; what only these names hold does end. A module of which a thread knows the
-dictionary alone, by a function, keeps it. By key (`heapKey`). -/
-def heldByThreads : M (USize → BaseIO Bool) := do
+dictionary alone, by a function, keeps it. By key (`heapKey`); and what gives the memory of this back. -/
+def heldByThreads : M ((USize → BaseIO Bool) × BaseIO Unit) := do
   let mut roots : Array Value := #[]
   for (_, s) in (← states.get).toList do
     let mut at_ := s.frame
@@ -159,13 +159,13 @@ def heldByThreads : M (USize → BaseIO Bool) := do
       roots := (roots ++ (← f.locals.get)).push (.dict f.globals)
       if let some u := f.ns then roots := roots.push (.dict u)
       at_ := f.back
-  if roots.isEmpty then return fun _ => pure false
+  if roots.isEmpty then return (fun _ => pure false, pure ())
   let shut : Cell (Std.HashSet USize) ← mkCell ([sysModules, sysD, builtinsD].foldl (fun s r => s.insert r.addr) {})
   let (seen, _) ← reach roots (fun v => do if let .module r := v.prim then shut.modify (·.insert r.addr)) (← shut.get) false
   seen.free
   let (held, all) ← reach roots (fun _ => pure ()) (← shut.get) false
   -- without the memory to know, nothing ends
-  return fun k => if all then held.has k else pure true
+  return (fun k => if all then held.has k else pure true, held.free)
 
 /-- Run the finalizers of the objects that the modules still reach, while everything they may use is still there, except of those that threads hold. -/
 def sweep (held : USize → BaseIO Bool := fun _ => pure false) : M Unit := do
@@ -226,7 +226,7 @@ def finish : M Bool := do
       discard <| collect 2 false
     -- then what the modules hold
     Gc.noDesk
-    let held ← heldByThreads
+    let (held, forget) ← heldByThreads
     sweep held
     pending
     (← gcEnd.get)
@@ -235,6 +235,7 @@ def finish : M Bool := do
       for (k, _) in (← rdDict d).items do
         if let .str k := k then
           if k != "__builtins__" && (k.startsWith "_" && !k.startsWith "__") == priv then modDict d (·.setStr k .none)
+    forget
     pending
   (← signalHook.get)
   let ok2 ← flushStd
