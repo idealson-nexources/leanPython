@@ -1473,6 +1473,23 @@ private opaque clsKindPrim (c : @& U) : BaseIO UInt8
 /-- 1 if a class has a `__getattribute__` of its own, plus 2 if its instances have a `__dict__`, plus 4 for a `__setattr__`. -/
 @[noinline] def clsKind (c : @& U) : BaseIO UInt8 := clsKindPrim c
 
+-- Blocks of memory that calls use again: a call needs four, which would otherwise go to the allocator and come back. `lp_pool_`: for each of three sizes the first free
+-- block, which begins with the address of the next one, and how many there are (64 at most). Sizes: 16 bytes (a cell, a `some`), a `Frame`, an array for 13 values.
+-- Whoever holds the turn has them for itself. To the collector they look like free blocks: a word that is an address, never the header of an object.
+@[extern c inline "({\n%:ifdef __APPLE__\n__asm__(\".comm _lp_pool_,64,4\");\n%:else\n__asm__(\".comm lp_pool_,64,16\");\n%:endif\n lean_box(0); })"]
+private opaque definePool (u : Unit) : BaseIO Unit
+@[noinline] private def initPool : BaseIO Unit := definePool ()
+initialize initPool
+
+/-- An empty array for the arguments of a call of `f`, with room for `n` values; if `f` is written in Python, for all its variables too. In `FuncData` the code is the
+field 0, in `Code` its `CodeInfo` is, where `slotNames` is the field 10. -/
+@[extern c inline "({ extern void* lp_pool_[8]; lean_object* f_ = #1; size_t c_ = lean_unbox(#2); lean_object* r_; if (!lean_is_scalar(f_) && lean_ptr_tag(f_) == 22) { \
+  size_t m_ = lean_array_size(lean_ctor_get(lean_ctor_get(lean_ctor_get(((lean_ref_object*)lean_ctor_get(f_, 0))->m_value, 0), 0), 10)) + 2; if (m_ > c_) c_ = m_; if (c_ < 13) c_ = 13; } \
+  if (c_ == 13 && lp_pool_[4]) { r_ = (lean_object*)lp_pool_[4]; lp_pool_[4] = *(void**)r_; lp_pool_[5] = (void*)((size_t)lp_pool_[5] - 1); r_->m_cs_sz = 128; lean_set_st_header(r_, LeanArray, 0); \
+    lean_to_array(r_)->m_size = 0; lean_to_array(r_)->m_capacity = 13; } else r_ = lean_alloc_array(0, c_); r_; })"]
+private opaque argArrPrim (f : @& Value) (n : @& Nat) : BaseIO (Array Value)
+@[noinline] def argArr (f : @& Value) (n : @& Nat) : BaseIO (Array Value) := argArrPrim f n
+
 -- writes: an array that nothing else has
 @[extern c inline "({ lean_object* a_ = #1; size_t n_ = lean_unbox(#2), s_ = lean_array_size(a_); if (s_ < n_) { if (!lean_is_exclusive(a_) || lean_array_capacity(a_) < n_) { lean_object* r_ = lean_mk_empty_array_with_capacity(#2); size_t k_ = 0; if (lean_is_exclusive(a_)) { for (; k_ < s_; k_++) lean_to_array(r_)->m_data[k_] = lean_to_array(a_)->m_data[k_]; lean_to_array(a_)->m_size = 0; } else for (; k_ < s_; k_++) { lean_object* e_ = lean_array_get_core(a_, k_); lean_inc(e_); lean_to_array(r_)->m_data[k_] = e_; } lean_dec(a_); a_ = r_; } for (size_t k_ = s_; k_ < n_; k_++) lean_to_array(a_)->m_data[k_] = lean_box(0); lean_to_array(a_)->m_size = n_; } a_; })"]
 private opaque padPrim (a : Array Value) (n : @& Nat) : Array Value

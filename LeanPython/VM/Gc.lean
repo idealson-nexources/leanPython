@@ -36,6 +36,7 @@ They mark the cell themselves:
 - `putAtPrim` (`Value.lean`): the value of a name in a dictionary. Counts the value given, and writes it in place of the one that was there if nothing else holds the
   dictionary, its entries or this one and C has no block for it; else writes nothing and says so.
 - `slotPutPrim` (`Value.lean`): the same for a place of `__slots__`, in the array that the dictionary of the instance has for them.
+- `enterPrim`, `leavePrim` (`Code.lean`): `curFrame`, which gets the frame of a call, then the one that it was called from. They use again the memory of a `some`.
 
 They change what every holder of a value sees, though no cell is written:
 - `setClsPrim` (`Value.lean`): takes the class of an instance, written into the value itself, which may be shared. Only the path to the class that it had may be cut:
@@ -61,6 +62,7 @@ holds it, and a changed copy otherwise.
 - `addSlotPrim` (`Value.lean`): a position in the table of a dictionary, which is bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
 - `walkInPrim` (`Capi/Core.lean`): the size of the bytes of a bytearray, which C code changed in its mirror; their place stays.
+- `openPrim` (`Code.lean`): the arguments of a call become the variables of its frame: the rest of the array is filled with 0.
 - `releasePrim` (`Value.lean`): takes an array and gives nothing back. If nothing else holds it, releases its items from the first to the last, once its size
   is 0.
 - `setAtPrim` (`Value.lean`): the value of an entry. It is given the dictionary on loan and answers whether it changed it: only `setAt`, which has the
