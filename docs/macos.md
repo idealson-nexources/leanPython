@@ -98,6 +98,38 @@ The last five were there since the port. The check of the failures against `know
 `tests/cpython/unexplained.py` does it now, and was seen to find them. **Run the suite in the foreground**: a shell lets what it starts with `&` ignore SIGINT, and
 `test_generators` and `test_pdb` then fail, with CPython too.
 
+## To check on Linux before `macos-check` is merged
+
+The branch starts from `07244e1`; the corrections above were built and run on macOS ARM64 only. Python 3.12.16 is `python3.12` here.
+
+```bash
+git fetch origin && git checkout macos-check
+tests/build.sh
+./test_conformance.sh
+LEANPYTHON_GCCHECK=1 ./test_conformance.sh
+tests/capi/run.sh python3.12
+for t in reads writes cells turns; do python3 tests/$t.py; done
+lake test
+OUT=$PWD/.lake/cpython-check LIMIT=120 T=900 ./test_cpython.sh
+python3 tests/cpython/unexplained.py .lake/cpython-check
+```
+
+Then embedding (`tools/libpython.py`, `tests/embed.sh`, shared and static), `tests/packages/pip.sh`, leanSpec's scripts, and `tests/speed` against `07244e1`.
+
+| What runs on Linux too | Where | What to look at |
+| --- | --- | --- |
+| slots, free variables and first line of a frame made by C code | `VM/Capi/Frame.lean` | `tests/capi/run.sh python3.12 newframe`. With a build of `07244e1` (`LEANPYTHON=` names it) it should fail: this was not tried on Linux. Packages made with Cython call it: `lxml`, `gevent`, `numpy` |
+| an archive is recognized with `open` and `pread`, for ordinary files only | `Interpreter/Core.lean` | `./test_conformance.sh program_descriptor` (a file and a pipe by `/dev/fd/N`, a named pipe, an archive); `test_cmd_line_script test_zipapp test_zipimport test_runpy` |
+| `site` is loaded before every program, unless `-S` | `Interpreter/Core.lean` | `./test_conformance.sh site_loaded`, `test_site test_venv test_embed`; the time of a start, with and without the cache |
+| the address in a `repr` is `hex(id(x))`, without zeros before it | `VM/Ops.lean`, `VM/Capi/Capsule.lean`, `VM/Capi/Observe.lean` | `./test_conformance.sh address_text` |
+| the greatest signal is `maxSig`, 64 as before | `VM/Lib/Thread.lean` | `./test_conformance.sh signal_range`, `test_threading test_signal` |
+
+`linuxErr`, `noZeros` and `kqueue` change nothing on Linux: their programs (`errno_classes`, `printf_zeros`, `fork_kqueue`) must pass all the same. The outputs of the new programs were
+recorded from CPython on macOS and should be the same on Linux: if CPython 3.12.16 prints something else there, record `NAME.out` from it, and keep the present one as `NAME.darwin.out`.
+
+`unexplained.py` is new. On Linux too, look at what it names before anything is added to `known.txt`: a failure that has no line there is a fault until CPython, on the same machine, says otherwise.
+`main` has since changed the collector (`VM/Gc.lean`, `VM/Value.lean`); the merge has no conflict, but the two were never run together: build and run the tests once more after it.
+
 ## Differences left
 
 - A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the
