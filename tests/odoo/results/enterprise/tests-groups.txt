@@ -12,12 +12,12 @@ spreadsheet | c9c3b39 | 262 | 262 | 366 | 853 (indicative) | 870 | 1718
 field_service | not yet | | | 119 | |
 hr_payroll | c9c3b39 | 385 | 385 | 371 | 1104 (indicative) | 956 | 1734
 quality | not yet | | | 140 | |
-mrp_workorder | not yet | | | 340 | |
+mrp_workorder | c9c3b39 | 113 | 113 | 340 | 743 (indicative) | 700 | 1407
 stock_barcode | not yet | | | 1406 | |
 web_studio | not yet | | | 806 | |
-knowledge | | | | | |
-appointment | | | | | |
-account_asset | | | | | |
+knowledge | not yet | | | 266 | |
+appointment | not yet | | | 134 | |
+account_asset | not yet | | | 289 | |
 timesheet_grid | | | | | |
 sale_renting | | | | | |
 hr_appraisal | | | | | |
@@ -57,3 +57,6 @@ web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_create_action_button_
 web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_create_action_button_in_list_view: CPython FAIL
 web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_deleted_action_in_form_view: CPython FAIL
 web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_web_studio_add_button_type_object: CPython FAIL
+knowledge: knowledge.tests.test_knowledge_editor_commands:TestKnowledgeEditorCommands.test_knowledge_calendar_command_tour: CPython FAIL
+knowledge: knowledge.tests.test_knowledge_form_ui:TestKnowledgeUI.test_knowledge_readonly_favorite: CPython FAIL
+knowledge: knowledge.tests.test_knowledge_form_ui:TestKnowledgeUI.test_knowledge_resequence_children_of_readonly_parent_tour: CPython FAIL
