@@ -1,0 +1,167 @@
+COUNTED MORE OFTEN THAN FOUND (blocks, excess)
+     4064      4782  Value
+     3033      3033  ? constructor 7, 1 fields, 16 bytes
+     2655      2655  ? constructor 11, 1 fields, 16 bytes
+     1666      1666  instance of ?
+     1347      1347  ? constructor 13, 1 fields, 16 bytes
+     1192      1268  Ref<DictInst>
+      363       363  ? cell of (tag 21, 3 fields, 32 bytes)
+      358       716  instance of ScssStylesheetAsset
+      194       194  ? constructor 8, 1 fields, 16 bytes
+      113       113  Ref<DictPlain>
+       85        85  ? cell of (tag 0, 3 fields, 32 bytes)
+       73        73  ? constructor 20, 1 fields, 16 bytes
+       44        44  ListArr
+       44        44  ? array
+       38        38  Ref<NFn>
+       34        34  ? constructor 12, 1 fields, 16 bytes
+       21        21  ? constructor 24, 3 fields, 32 bytes
+       18        18  ? constructor 14, 1 fields, 16 bytes
+       17        17  ? constructor 0, 9 fields, 80 bytes
+       17        17  ? constructor 18, 3 fields, 32 bytes
+       14        17  Block
+       14        17  Ref<FuncData>
+        6         6  instance of RangeCaster
+        5         5  ? constructor 1, 1 fields, 16 bytes
+        5         5  ? bytes
+        4         4  ? constructor 4, 1 fields, 16 bytes
+        3         3  ? constructor 37, 1 fields, 16 bytes
+        3         3  ? constructor 22, 1 fields, 16 bytes
+        2         2  ? thunk
+        2         3  ? closure
+
+== AssetsBundle: 358 objects
+-- one of them (1078 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (215 counted, 215 found)
+   Ref<DictInst> (1 counted, 1 found)
+-- one of them (2294 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (458 counted, 458 found)
+   Ref<DictInst> (1 counted, 1 found)
+-- one of them (293 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (58 counted, 58 found)
+   Ref<DictInst> (1 counted, 1 found)
+   72 end at Value instance of ScssStylesheetAsset (4 counted, 2 found)
+
+== ScssStylesheetAsset: 26764 objects
+-- one of them (2299 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (458 counted, 458 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value tag 12 (1 counted, 1 found)
+   Ref<ListArr> (1 counted, 1 found)
+   ListArr (1 counted, 1 found)
+   Value instance of ScssStylesheetAsset (1 counted, 1 found)
+   Ref<DictInst> (1 counted, 1 found)
+-- one of them (2518 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (502 counted, 502 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value tag 12 (1 counted, 1 found)
+   Ref<ListArr> (1 counted, 1 found)
+   ListArr (1 counted, 1 found)
+   Value instance of ScssStylesheetAsset (1 counted, 1 found)
+   Ref<DictInst> (1 counted, 1 found)
+-- one of them (1083 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (215 counted, 215 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value tag 12 (1 counted, 1 found)
+   Ref<ListArr> (1 counted, 1 found)
+   ListArr (1 counted, 1 found)
+   Value instance of ScssStylesheetAsset (1 counted, 1 found)
+   Ref<DictInst> (1 counted, 1 found)
+   60 end at Value instance of ScssStylesheetAsset (4 counted, 2 found)
+
+== TestCursor: 344 objects
+-- one of them (6 blocks looked at)
+   ? cell of (tag 21, 3 fields, 32 bytes) (1 counted, 0 found)
+   Value instance of TestCursor (1 counted, 1 found)
+   Ref<DictInst> (2 counted, 2 found)
+-- one of them (6 blocks looked at)
+   ? cell of (tag 21, 3 fields, 32 bytes) (1 counted, 0 found)
+   Value instance of TestCursor (1 counted, 1 found)
+   Ref<DictInst> (2 counted, 2 found)
+-- one of them (6 blocks looked at)
+   ? cell of (tag 21, 3 fields, 32 bytes) (1 counted, 0 found)
+   Value instance of TestCursor (1 counted, 1 found)
+   Ref<DictInst> (2 counted, 2 found)
+   69 end at ? cell of (tag 21, 3 fields, 32 bytes) (1 counted, 0 found)
+
+== Environment: 446 objects
+-- one of them (298 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (58 counted, 58 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of Environment (1 counted, 1 found)
+   Ref<DictInst> (1 counted, 1 found)
+-- one of them (183 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (35 counted, 35 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of Environment (1 counted, 1 found)
+   Ref<DictInst> (1 counted, 1 found)
+-- one of them (183 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (35 counted, 35 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of Environment (1 counted, 1 found)
+   Ref<DictInst> (1 counted, 1 found)
+   63 end at Value instance of ScssStylesheetAsset (4 counted, 2 found)
+    1 end at Ref<DictPlain> (0 counted, 6 found)
