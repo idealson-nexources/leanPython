@@ -1,4 +1,4 @@
-"""d8b80c6: Segmentation fault, 3 runs of 25 (`pool-in-threads.py x 60`); CPython 0. Found by short.py, uvloop and asyncio."""
+"""d8b80c6: Segmentation fault, 3 runs of 25 (`pool-in-threads.py x 60`); CPython 3.12.13: 0 of 25. Found by short.py, uvloop and asyncio."""
 import concurrent.futures as cf, sys, threading
 # threads that live a few milliseconds, 8 at a time, each with a pool of its own
 def f():
