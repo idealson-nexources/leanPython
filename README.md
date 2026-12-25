@@ -264,8 +264,6 @@ The code is frozen. The final check of `ed43d48` found the faults that `1a99570`
 
 - **Collections come too seldom when code in C holds many objects**, since the three lots of 25 December: a loop of `gevent` that makes cycles has twice as many waiting as before (187,000 against 94,000), so `tests/packages/pip.sh` gives nine packages of ten. They are collected all the same. Being corrected.
 
-- **`msgspec` cannot be imported** when a program declares a `Struct` with a field ("Failed to get offset for 'type'"; versions 0.18.6 to 0.23.0). It reads in memory the table of `__slots__` that CPython keeps behind each class, which is empty here. Next version.
-
 - **A collection can read the whole heap** each time, after a program has assigned to `__class__` while the heap was being built, or for what only a running function holds: 370 ms instead of 23 with 500,000 records. Nothing is wrong but the time. Next version.
 
 ### Planned
@@ -333,8 +331,8 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
 - The number that C code reads in `ob_refcnt` counts C's references only (`sys.getrefcount` counts all of them): a check in C that relies on it can miss that a second Python name holds an object.
 - `id()` of a class is the address of its type, as in CPython, but `hash()` of a class is made from another number: `hash(C) == id(C) >> 4` is false. The first `id(C)` takes 1 KB, given back after the class ends.
-- A type made by an extension (also with `PyType_FromSpec`) never ends, nor does a class whose metaclass is written in C, once C code has seen it; CPython frees a heap type that nothing refers to any more. Other classes written in Python end, whether C code has seen them or not; one that it has seen takes 3 KB more while it lives.
-- Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies. In `for a, b in zip(x, y)` or `enumerate(x)` no tuple is made: the count of `b` is one less than in CPython, where the tuple holds it (one test of numpy counts it, `test_item_selection.py`).
+- A type made by an extension (also with `PyType_FromSpec`) never ends; CPython frees a heap type that nothing refers to any more. Classes written in Python end, also those whose metaclass is written in C, whether C code has seen them or not; one that it has seen takes 3 KB more while it lives.
+- Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies. In `for a, b in zip(x, y)` or `enumerate(x)` no tuple is made: the count of `b` is one less than in CPython, where the tuple holds it (one test of numpy counts it, `test_item_selection.py`). Bytes that a `memoryview` made by C code shows have a higher count than in CPython. `bytearray.__sizeof__()` does not count the room that C code left behind the bytes when it made them fewer (`Py_SET_SIZE`).
 - A greenlet that is dropped while it waits, after the end of its thread, never gives back what its local variables hold: so it is with CPython. This interpreter keeps about 0.6 KB more for each.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
 - An argument whose name is an instance of a subclass of `str` with a hash or an `__eq__` of its own is accepted by built-in functions and constructors that know the text of that name; CPython refuses it, or does not see it, where C code looks the name up in a dictionary (`int("10", **{K("base"): 2})`). Functions written in Python, dicts and extension modules ask such a name, as CPython does.

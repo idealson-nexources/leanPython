@@ -31,7 +31,6 @@
 | --- | --- |
 | Références faibles qui retiennent certains cycles | écrit et juste, mais une collecte devient 19 à 34 % plus longue avec 100 000 références faibles : on réduit d'abord ce coût |
 | Une collecte relit tout le tas après une affectation de `__class__`, ou quand seule une fonction en cours tient les objets | premier cas : une ligne, sur une branche ; second : à mesurer |
-| `msgspec` ne s'importe pas : il lit les membres de `__slots__` derrière la classe, où CPython les range | cause connue |
 | Valeurs lues avant un appel à du code Python et écrites après (25 cas) | 22 corrigés ; restent des threads qui partagent `iter(x)` ou `reversed(x)` d'un objet à `__getitem__`, et un cas de `csv` |
 | Mémoire du serveur d'Odoo pendant les tests de `website` : 2,2 Go en 45 minutes, au-delà de la limite qu'Odoo fixe ; CPython en demande 0,54 | trois causes corrigées : le ramasse-miettes passait trop tard quand le programme est gros ; il ne trouvait pas de place près d'une limite d'adresses ; une liste, une fonction, une cellule ou une classe qui fait partie d'un cycle et qui a été donnée une fois à du code C n'était plus jamais libérée. Les tests d'Odoo sont à refaire avec les trois |
 | `pyvenv.cfg` à côté d'un programme qui embarque l'interpréteur | pas commencé |
