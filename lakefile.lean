@@ -1,9 +1,26 @@
 import Lake
 open System Lake DSL
 
+/-- How often each part of the program runs, for clang: `docs/next-speed.md`, "The profile". Made again by `tests/speed/profile/make.py`. -/
+def profile : FilePath := __dir__ / "tools" / "profile" / "linux-x86_64.profdata"
+
+/-- A hash of the profile, if the program is compiled with it: the file is there, the system is the one where it was made, and `LEANPYTHON_PROFILE`
+is not empty. Read each time Lake runs, and not once when this file is compiled. clang stops, or crashes, on a file that is cut short: hence the look at how it begins. -/
+unsafe def readProfile (_ : Unit) : Option UInt64 := unsafeBaseIO <| do
+  if !(Platform.target.startsWith "x86_64" && !Platform.isOSX && !Platform.isWindows) || (← IO.getEnv "LEANPYTHON_PROFILE") == some "" then return none
+  match ← (IO.FS.readBinFile profile).toBaseIO with
+  | .ok b => return if b.extract 0 8 == ⟨#[0xff, 0x6c, 0x70, 0x72, 0x6f, 0x66, 0x69, 0x81]⟩ then some (hash b) else none
+  | .error _ => return none
+@[implemented_by readProfile] opaque profileHash (_ : Unit) : Option UInt64
+
 package LeanPython where
   version := v!"0.1.0"
   testDriver := "LeanPythonTest"
+  -- The path is no part of what Lake compares, so that two clones can share their results; the hash is: another profile, another program.
+  weakLeancArgs := if (profileHash ()).isSome then #[s!"-fprofile-use={profile}", "-Wno-profile-instr-out-of-date", "-Wno-profile-instr-unprofiled"] else #[]
+  moreLeancArgs := match profileHash () with
+    | some h => #["-mllvm", "-static-func-full-module-prefix=false", "-mllvm", "-pgso=false", s!"-DLEANPYTHON_PROFILE={h}"]
+    | none => #[]
 
 @[default_target]
 lean_lib LeanPython where
