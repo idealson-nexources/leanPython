@@ -156,7 +156,7 @@ def heldByThreads : M (Std.HashSet USize) := do
     let mut at_ := s.frame
     repeat
       let some f := at_ | break
-      roots := (roots ++ (← f.locals.get)).push (.dict f.globals)
+      roots := (roots ++ (← f.locals.get)).push (← globalsOf f.globals f.builtins)
       if let some u := f.ns then roots := roots.push (.dict u)
       at_ := f.back
   if roots.isEmpty then return {}

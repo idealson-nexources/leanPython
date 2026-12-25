@@ -2290,7 +2290,7 @@ where
 
 /-- The variables that repeat the settings (`Py_VerboseFlag`…). -/
 def writeFlags (t : CfgTable) : BaseIO Unit := do
-  for (k, v) in ← globalsOf t do
+  for (k, v) in ← sysGlobalsOf t do
     if let .int n := v then if let some p ← sym? k then poke32 p (Ffi.usz n).toUInt32
 initialize flagsHook.set writeFlags
 

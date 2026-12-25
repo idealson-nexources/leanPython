@@ -182,8 +182,9 @@ def freeCode (p : USize) : BaseIO Unit := do
 def frameNew (code globals : Value) (locals : Value) : M Frame := do
   let c ← codeOf code
   let .dict g := globals.prim | badCall
+  noteGlobals globals
   let (ns, nsObj) := match locals with | .dict d => (some d, Value.unbound) | .none | .unbound => (none, .unbound) | x => (none, x)
-  return { locals := ← mkCell (← mkLocals c.info #[] #[]), globals := g, ns, nsObj, code := c, builtins := ← builtinsFor g }
+  return { locals := ← mkCell (← mkLocals c.info #[] #[]), globals := g, ns, nsObj, code := ← observedIn c g, builtins := ← builtinsFor g globals }
 @[export PyFrame_New] def pyFrameNew (_ts code globals locals : USize) : BaseIO USize := obj do
   frameObj (← frameNew (← fromC code) (← fromC globals) (← if locals == 0 then pure .unbound else fromC locals))
 /-- C code writes `f_lineno` in the block. -/
@@ -199,8 +200,8 @@ def frameC (p : USize) : M Frame := do frameOf (← fromC p)
 @[export PyFrame_GetBack] def frameGetBack (p : USize) : BaseIO USize := api 0 do
   match ← getattr (← fromC p) "f_back" with | .none => return 0 | v => toC v
 @[export PyFrame_GetLocals] def frameGetLocals (p : USize) : BaseIO USize := obj do localsOf (← frameC p)
-@[export PyFrame_GetGlobals] def frameGetGlobals (p : USize) : BaseIO USize := obj do return .dict (← frameC p).globals
-@[export PyFrame_GetBuiltins] def frameGetBuiltins (p : USize) : BaseIO USize := obj do return .dict (← frameC p).builtins
+@[export PyFrame_GetGlobals] def frameGetGlobals (p : USize) : BaseIO USize := obj do let f ← frameC p; globalsOf f.globals f.builtins
+@[export PyFrame_GetBuiltins] def frameGetBuiltins (p : USize) : BaseIO USize := obj do builtinsOf (← frameC p).builtins
 @[export PyFrame_GetGenerator] def frameGetGenerator (p : USize) : BaseIO USize := api 0 do
   match ← frameGen (← frameC p) with | .none => return 0 | g => toC g
 @[export PyFrame_GetLasti] def frameGetLasti (p : USize) : BaseIO USize := api (0 - 1) do return usz (← index (← getattr (← fromC p) "f_lasti"))
@@ -281,11 +282,11 @@ initialize addTrace.set fun e name file line => do
   | none => return 0
 @[export PyEval_GetGlobals] def evalGetGlobals : BaseIO USize := do
   match ← frameNow with
-  | some f => loan (.dict f.globals)
+  | some f => loan (← globalsOf f.globals f.builtins)
   | none => return 0
 @[export PyEval_GetBuiltins] def evalGetBuiltins : BaseIO USize := do
   match ← frameNow with
-  | some f => loan (.dict f.builtins)
+  | some f => loan (← builtinsOf f.builtins)
   | none => loan (.dict builtinsD)
 @[export PyEval_GetLocals] def evalGetLocals : BaseIO USize := api 0 do
   match ← frameNow with
@@ -304,19 +305,23 @@ def nsOf (p : USize) : M (Option U × Value) := do
   | v => return (none, v)
 @[export PyEval_EvalCode] def evalCode (co globals locals : USize) : BaseIO USize := obj do
   if globals == 0 then systemError "PyEval_EvalCodeEx: NULL globals"
-  let .dict g := (← fromC globals).prim | systemError "PyEval_EvalCode: globals must be a dict"
+  let go ← fromC globals
+  let .dict g := go.prim | systemError "PyEval_EvalCode: globals must be a dict"
+  noteGlobals go
   let (ns, nsObj) ← nsOf locals
-  runModule (← codeOf (← fromC co)) g ns nsObj
+  runModule (← codeOf (← fromC co)) g ns nsObj (obj := go)
 @[export PyEval_EvalCodeEx] def evalCodeEx (co globals locals args : USize) (argc : UInt32) (kws : USize) (kwc : UInt32) (defs : USize) (defc : UInt32)
     (kwdefs closure : USize) : BaseIO USize := obj do
   if globals == 0 then systemError "PyEval_EvalCodeEx: NULL globals"
-  let .dict g := (← fromC globals).prim | badCall
+  let go ← fromC globals
+  let .dict g := go.prim | badCall
+  noteGlobals go
   let code ← codeOf (← fromC co)
   let i := code.info
   let caps ← if closure == 0 then pure #[] else (← tupleOf closure).mapM fun c => match cell? c with | some u => pure (Value.cell u) | none => badCall
   if i.flags &&& 1 == 0 then
     let (ns, nsObj) ← nsOf locals
-    return ← runModule code g ns nsObj caps
+    return ← runModule code g ns nsObj caps go
   let mut kw := #[]
   for k in [0:kwc.toNat] do
     let q := kws + (k * 16).toUSize
@@ -326,7 +331,7 @@ def nsOf (p : USize) : M (Option U × Value) := do
   if !(kwDefaults.prim matches .none | .dict _) then
     -- CPython looks there for the arguments that are missing
     for n in i.params.extract i.npos (i.npos + i.nkw) do if !(kw.any (·.1 == n)) then badCall
-  let f ← mkU ({ code, defaults := ← argArr defs defc.toNat, kwDefaults, caps, globals := g, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, builtins := ← builtinsFor g } : FuncData)
+  let f ← mkU ({ code := ← observedIn code g, defaults := ← argArr defs defc.toNat, kwDefaults, caps, globals := g, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, builtins := ← builtinsFor g go } : FuncData)
   callKw (.func f) (← argArr args argc.toNat) kw
 @[export PyEval_EvalFrameEx] def evalFrameEx (p : USize) (exc : UInt32) : BaseIO USize := obj do
   if exc != 0 then raise "NotImplementedError" "a frame cannot be resumed with an exception"
@@ -422,7 +427,7 @@ def functionAttr (p : USize) (tag : UInt64) (get : FuncData → M Value) : BaseI
   | .none | .unbound => return 0
   | v => lend p tag v
 @[export PyFunction_GetCode] def functionGetCode (p : USize) : BaseIO USize := functionAttr p 1 fun d => return d.code.self
-@[export PyFunction_GetGlobals] def functionGetGlobals (p : USize) : BaseIO USize := functionAttr p 2 fun d => return .dict d.globals
+@[export PyFunction_GetGlobals] def functionGetGlobals (p : USize) : BaseIO USize := functionAttr p 2 fun d => globalsOf d.globals d.builtins
 @[export PyFunction_GetModule] def functionGetModule (p : USize) : BaseIO USize := leaf 0 do
   let v ← fromC p
   if !(v matches .func _) then badCall
@@ -617,8 +622,8 @@ def fillRuntime (v : Value) (p : USize) : M Unit := do
   match v with
   | .func r =>
     let d ← rdFunc r
-    ob func.func_globals (.dict d.globals)
-    ob func.func_builtins (.dict d.builtins)
+    ob func.func_globals (← globalsOf d.globals d.builtins)
+    ob func.func_builtins (← builtinsOf d.builtins)
     ob func.func_name (.str d.name)
     ob func.func_qualname (.str d.qual)
     ob func.func_code d.code.self

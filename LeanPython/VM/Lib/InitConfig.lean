@@ -86,7 +86,7 @@ def flagsOf (t : CfgTable) : BaseIO Value := do
     .bool (t.on "dev_mode"), b (← utf8Mode.get), n "warn_default_encoding", .bool (t.on "safe_path"), n "int_max_str_digits"]
 
 /-- The variables of C that repeat the settings (`Py_VerboseFlag`…), with their values (`_Py_GetGlobalVariablesAsDict`). -/
-def globalsOf (t : CfgTable) : BaseIO CfgTable := do
+def sysGlobalsOf (t : CfgTable) : BaseIO CfgTable := do
   let n (g k : String) : String × CfgVal := (g, .int (t.int k))
   let no (g k : String) : String × CfgVal := (g, .int (if t.int k == 0 then 1 else 0))
   return [("Py_FileSystemDefaultEncoding", .str (t.str "filesystem_encoding")), ("Py_HasFileSystemDefaultEncoding", .int 0),
@@ -188,7 +188,7 @@ initialize Bytecode.moreTests.modify fun old => do return (← old) ++ [
   ← fnS "_testinternalcapi" "get_config" "" fun _ => do ofTable (← configTable),
   ← fnS "_testinternalcapi" "get_configs" "" fun _ => do
     let t ← configTable
-    mkDict (Dict.ofStrs [("global_config", ← ofTable (← globalsOf t)), ("pre_config", ← ofTable (← preTable (← config.get) t)), ("config", ← ofTable t)]),
+    mkDict (Dict.ofStrs [("global_config", ← ofTable (← sysGlobalsOf t)), ("pre_config", ← ofTable (← preTable (← config.get) t)), ("config", ← ofTable t)]),
   ← fnS "_testinternalcapi" "set_config" "config, /" fun a => do setTable (← readTable a[0]!); return .none,
   ← fnS "_testinternalcapi" "reset_path_config" "" fun _ => do places.set (← firstPlaces.get); return .none]
 

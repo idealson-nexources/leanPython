@@ -708,6 +708,21 @@ def isDataDescr (attr : Value) : BaseIO Bool := do
   | .obj c _ _ => return exactly c propT || (← lookupMro c "__set__").isSome || (← lookupMro c "__delete__").isSome
   | _ => return false
 
+/-- What the `Dict` of built-in names in a frame or a function stands for, if it is no dict of names (`standFor` in Eval.lean): those names as the program gave
+them, and the globals, an object that it keeps alive, or `unbound` for a plain dict. -/
+def standsFor (d : U) : BaseIO (Option (Value × Value)) := do
+  let some w := (← rdDict d).fwd | return none
+  if w.addr == Dict.ofClass.addr then return none
+  match (← rdDict w).slots with
+  | #[.dummy, .bool true, b, g] => return some (b, g)
+  | _ => return none
+/-- The globals and the built-in names of a frame or a function as the program gave them. -/
+def globalsOf (globals builtins : U) : BaseIO Value := do
+  match ← standsFor builtins with
+  | none | some (_, .unbound) => return .dict globals
+  | some (_, g) => return g
+def builtinsOf (builtins : U) : BaseIO Value := return match ← standsFor builtins with | some (b, _) => b | none => .dict builtins
+
 /-- Where a function keeps its attributes: the dict of `FuncData.attrs`, unless that one only refers to an instance of a subclass of `dict`. -/
 def funcDict (r : U) : BaseIO U := do
   let d := (← rdFunc r).attrs
@@ -2071,7 +2086,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
       return d.bases.push (.dict d.ns)
     | .func r => do
       let f ← rdFunc r
-      return f.defaults ++ f.caps ++ #[f.kwDefaults, .dict f.globals, .dict (← funcDict r), f.code.self]
+      return f.defaults ++ f.caps ++ #[f.kwDefaults, ← globalsOf f.globals f.builtins, .dict (← funcDict r), f.code.self]
     | .gen _ r => do
       -- as in CPython, a running frame does not show what it holds
       let st ← (r.ref GenState).get

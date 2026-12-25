@@ -51,10 +51,9 @@ partial def classDir (c : Value) (d : Dict) : M Dict := do
 
 /-- A built-in function as the current frame sees it (`_PyEval_GetBuiltin`). -/
 def builtinHere (n : String) : M Value := do
-  let d := match ← curFrame.get with | some f => f.builtins | none => builtinsD
-  match ← dictGet? (← rdDict d) (.str n) with
-  | some f => return f
-  | none => attrError n
+  match ← builtinOf (match ← curFrame.get with | some f => f.builtins | none => builtinsD) n with
+  | .unbound => attrError n
+  | f => return f
 
 def codeOf (v : Value) : M Code := do
   match v with
@@ -733,7 +732,7 @@ def initFuncs : BaseIO Unit := do
             | some u => pure (Value.cell u)
             | none => typeError s!"arg 5 (closure) expected cell, found {← typeName c}"
         | _ => typeError "arg 5 (closure) must be None or tuple"
-    return .func (← mkU ({ code := ← observed code, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g } : FuncData))
+    return .func (← mkU ({ code := ← observedIn code g, defaults, caps, globals := g, attrs := ← mkU Dict.empty, name, qual := i.qual, builtins := ← builtinsFor g (argOr a kw 2 "globals" .none) } : FuncData))
   getF "__name__" (fun d => return .str d.name) (some fun r x => do let s ← needStr "__name__" x; upd r ({ · with name := s }))
   getF "__qualname__" (fun d => return .str d.qual) (some fun r x => do let s ← needStr "__qualname__" x; upd r ({ · with qual := s }))
   getF "__module__" (fun d => do match d.module with
@@ -760,10 +759,10 @@ def initFuncs : BaseIO Unit := do
     let d ← (r.ref FuncData).get
     if c.info.caps.size != d.caps.size then
       valueError s!"{d.name}() requires a code object with {d.caps.size} free vars, not {c.info.caps.size}"
-    let code ← observed (.mk c.info c.body_ x)
+    let code ← observedIn (.mk c.info c.body_ x) d.globals
     renew r ({ · with code }))
-  getF "__globals__" (fun d => return .dict d.globals) none true
-  getF "__builtins__" (fun d => return .dict d.builtins) none true
+  getF "__globals__" (fun d => globalsOf d.globals d.builtins) none true
+  getF "__builtins__" (fun d => builtinsOf d.builtins) none true
   getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)) none true
   regGet funcT "__annotations__" (fun v => do
     let r ← fr v
@@ -1431,8 +1430,8 @@ def initCode : BaseIO Unit := do
   let fget (n : String) (f : Frame → M Value) (s : Option (Frame → Value → M Unit) := none) (member := false) :=
     regGet frameT n (fun v => do f (← frameOf v)) (s.map fun s v x => do s (← frameOf v) x) member
   regGet frameT "f_code" (fun v => do audit "object.__getattr__" #[v, .str "f_code"]; return (← frameOf v).code.self) none true
-  fget "f_globals" (fun f => return .dict f.globals) none true
-  fget "f_builtins" (fun f => return .dict f.builtins) none true
+  fget "f_globals" (fun f => globalsOf f.globals f.builtins) none true
+  fget "f_builtins" (fun f => builtinsOf f.builtins) none true
   fget "f_locals" localsOf
   fget "f_back" fun f => do
     -- a frame that is running knows its caller better than a stored one

@@ -240,7 +240,7 @@ def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := 
   let caps := match closure with | .tuple a => a | _ => #[]
   let c ← if caps.size != c.info.caps.size then (← codedClosureHook.get) c else pure c
   let i := c.info
-  let run ← observed c
+  let run ← observedIn c fr.globals
   if caps.size != i.caps.size then raise "NotImplementedError" s!"closure of {i.name}"
   let ds ← match dflts with | .unbound => pure #[] | .tuple a => pure a | _ => typeError "defaults must be a tuple"
   let an ← match ann with
@@ -404,9 +404,9 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
       m.push v
     | _ => m.push (← getIter v)
   | 71 => do -- LOAD_BUILD_CLASS
-    match (← rdDict fr.builtins).getStr? "__build_class__" with
-    | some f => m.push f
-    | none => raise "NameError" "__build_class__ not found"
+    match ← builtinOf fr.builtins "__build_class__" with
+    | .unbound => raise "NameError" "__build_class__ not found"
+    | f => m.push f
   | 74 => m.push (excT "AssertionError")
   | 75 => m.push .none -- RETURN_GENERATOR: the call made the generator
   | 85 => discard <| exec fr .setupAnn
@@ -430,10 +430,12 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
   | 96 => do delattr (← m.pop) (← name).s
   | 101 => do -- LOAD_NAME
     let n ← name
+    -- a function made of the code of a module
+    if fr.ns.isNone && (fr.nsObj matches .unbound) then m.push (← lookupAsked fr n p.pos[i]!) else
     m.push (← eval fr (.name n.s none p.pos[i]!))
   | 175 => do -- LOAD_FROM_DICT_OR_GLOBALS
     let n ← name
-    m.push (← itemOr (← m.pop) (.str n.s) (lookupGlobal fr n p.pos[i]!))
+    m.push (← itemOr (← m.pop) (.str n.s) (lookupAsked fr n p.pos[i]!))
   | 176 => do -- LOAD_FROM_DICT_OR_DEREF
     m.push (← itemOr (← m.pop) (.str (fr.code.info.slotNames[arg]?.getD "")) (getLoc fr arg "" 0))
   | 104 => do m.push (← newSet (← setOf (← m.popN arg)))
@@ -640,6 +642,7 @@ initialize codeJump.set jump
     if (← sites.get)[i]!.a != t then sites.modify (·.modify i ({ · with a := t }))
   | 116 =>
     let some n := p.names[arg / 2]? | return
+    if (← standsFor fr.builtins).isSome then return
     Spec.pass sites i (Spec.loadGlobalHolds fr.globals fr.builtins) (Spec.loadGlobal fr.globals fr.builtins n)
   | 171 =>
     let kw := (← m.kw.get).size > 0
@@ -703,7 +706,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
     | 4 => do discard <| m.popN 2; go fr m p nx -- END_FOR
     | 116 => do -- LOAD_GLOBAL
       if arg &&& 1 != 0 then m.push .unbound
-      m.push (← lookupGlobal fr p.names[arg / 2]! q)
+      m.push (← lookupAsked fr p.names[arg / 2]! q)
       go fr m p (nx + 4)
     | 106 => do -- LOAD_ATTR
       let o ← m.pop
