@@ -13,7 +13,8 @@ that `sys` leads to are anchored, each with the one it was reached from (`anchor
 alive as long as this path exists, and every write of a cell passes by `Cell.set`, which marks it: only the
 marked ones are read again, and what they do not lead to any more loses its anchor, with all that was reached
 through it (`loosen`). The search is about the other cells, and what an anchored one refers to counts as held
-from elsewhere: a mistake here can only keep something too long.
+from elsewhere: a mistake here can only keep something too long. What the variables of running functions lead to is
+anchored too, from a cell that is given their values anew before each search (`inFrames`).
 
 So whoever makes a cell refer to something else must mark it. C code never writes into a cell: what it changed in its copy of a list or a dict is
 put back by `Cell.set`. `LEANPYTHON_GCCHECK=1` compares each collection with one that relies on none of this. What follows is every piece of C that
@@ -501,15 +502,12 @@ private partial def cleanLog (log i : USize) : BaseIO Unit := do
     wr o ((← rd o) &&& ~~~metBit)
     cleanLog log (i + 1)
 
-/-- Go through what the contents of the cell `c` refer to without passing by another cell, and call `f` on each cell met with the object that
-refers to it. `log` is room for `total` objects. With `once`, what is in `log` already, from other cells, is not gone through again, and the marks
-stay until `cleanLog`: many functions lead to the same code, and going through it for each of them takes a time in the square of their number. -/
-@[specialize] private partial def around (own c log total : USize) (once : Bool) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
-  let v ← rd (c + 8)
+/-- `around`, from the object `v` that `at_` refers to. -/
+@[specialize] private partial def aroundAt (own at_ v log total : USize) (once : Bool) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
   if v == 0 || v &&& 1 == 1 then return
   if !once then wr log 0
   let first ← rd log
-  step c v
+  step at_ v
   go first
   if !once then cleanLog log 0
 where
@@ -533,6 +531,12 @@ where
       let o ← rd (log + 8 + 8 * i)
       kids own o 0 (fun _ _ => pure 0) (fun _ => pure ()) fun c _ => step o c
       go (i + 1)
+
+/-- Go through what the contents of the cell `c` refer to without passing by another cell, and call `f` on each cell met with the object that
+refers to it. `log` is room for `total` objects. With `once`, what is in `log` already, from other cells, is not gone through again, and the marks
+stay until `cleanLog`: many functions lead to the same code, and going through it for each of them takes a time in the square of their number. -/
+@[inline] private def around (own c log total : USize) (once : Bool) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
+  aroundAt own c (← rd (c + 8)) log total once f
 
 /-- Take the marks of all anchored cells off, and forget them. -/
 private def dropAnchors (cells : USize) : BaseIO Unit := do
@@ -953,7 +957,7 @@ private def weakSize : USize := 56
   wr (e + 40) 0
 
 /-- Anchor the cell `c`, which `o` refers to, itself reached from the `i`th anchored cell. Not anchored: the slots of frames and what closures hold,
-which are not written by `Cell.set`; and so what only they lead to. An array is one of these unless a value that is a list refers to it. -/
+which are not written by `Cell.set`; and so what only they lead to, but for the frames that run (`inFrames`). An array is one of these unless a value that is a list refers to it. -/
 @[inline] private def take (t room listHead cellHead : USize) (count : Cell USize) (i o c : USize) : BaseIO Unit := do
   let h ← rd c
   if h &&& (anchorBits ||| 0x80000000) != 0 then return
@@ -969,6 +973,33 @@ which are not written by `Cell.set`; and so what only they lead to. An array is 
       wr (t + 16 * n + 8) i
       count.set (n + 1)
 
+/-- What the running frames hold, while a search or `anchor` runs (`withFrames`, `Obj.lean`), and nothing the rest of the time. One of the first cells (`worlds`), so that what the
+variables of a function lead to may be anchored: no write of a slot is marked, but this cell is given its content before each search, and so counts as written each time (`loosen`). A tuple,
+of the values of one frame after the other from the outermost, for `followFrames`. -/
+initialize inFrames : U ← mkU Value.none
+
+/-- Follow the table from its `i`th cell on: anchor what each leads to, then what that leads to, and so on. All but `inFrames`, at the address `fr`. -/
+private partial def follow (own log total t room listHead cellHead fr : USize) (count : Cell USize) (i : USize) : BaseIO Unit := do
+  if i < (← count.get) then
+    let c ← rd (t + 16 * i)
+    if c != fr then around own c log total true fun o c => take t room listHead cellHead count i o c
+    follow own log total t room listHead cellHead fr count (i + 1)
+
+/-- Anchor what `inFrames`, the `j`th cell of the table, leads to: after all else, and all that one frame leads to before what the next one, called by it, has. A cell is reached by the
+path that will last longest, for it loses its anchor with this path, as does all that was reached through it: the variable of a request that refers to a registry, or
+the argument of a function that is a part of what its caller has, does not take them along when it goes. -/
+private partial def followFrames (own log total t room listHead cellHead fr : USize) (count : Cell USize) (j : USize) : BaseIO Unit := do
+  let v ← rd (fr + 8)
+  if v == 0 || v &&& 1 == 1 then return
+  let a ← rd (v + 8)
+  let rec go (k : USize) : BaseIO Unit := do
+    if k < (← rd (a + 8)) then
+      let i ← count.get
+      aroundAt own a (← rd (a + 24 + 8 * k)) log total true fun o c => take t room listHead cellHead count j o c
+      follow own log total t room listHead cellHead fr count i
+      go (k + 1)
+  go 0
+
 /-- At the end of a search about `n` cells: anchor what the anchored cells written before it (`grew`) lead to and has no anchor yet, so that the
 next one is not about it. Returns how many. `log` is room for `total` objects. -/
 @[noinline] private partial def extend (own n log total : USize) : BaseIO USize := do
@@ -983,17 +1014,20 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   let listHead ← headLike (.list some_.ref)
   let cellHead ← headLike (.cell some_.ref)
   let count ← mkCell m
-  let rec first (j : USize) : BaseIO Unit := do
+  let fr := inFrames.raw
+  -- the place of `inFrames`, 0 if it is not there: this is the root
+  let rec first (j at_ : USize) : BaseIO USize := do
     if j < numW then
+      let c ← rd (ws + 16 * j)
       let i ← rd (ws + 16 * j + 8)
-      around own (← rd (ws + 16 * j)) log total true fun o c => take t room listHead cellHead count i o c
-      first (j + 1)
-  first 0
-  let rec go (i : USize) : BaseIO Unit := do
-    if i < (← count.get) then
-      around own (← rd (t + 16 * i)) log total true fun o c => take t room listHead cellHead count i o c
-      go (i + 1)
-  go m
+      if c == fr then first (j + 1) i
+      else
+        around own c log total true fun o c => take t room listHead cellHead count i o c
+        first (j + 1) at_
+    else return at_
+  let at_ ← first 0 0
+  follow own log total t room listHead cellHead fr count m
+  if at_ != 0 then followFrames own log total t room listHead cellHead fr count at_
   cleanLog log 0
   let k ← count.get
   -- what is left over goes back
@@ -1002,9 +1036,10 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   forgetGrew
   return k - m
 
-/-- Anchor all that `root` leads to, after a search that was about many cells. See `take`; `weakTab`: see `search`. -/
+/-- Was the last search about so many cells that `anchor` is worth its time? -/
+def manySeen : BaseIO Bool := return (← seen.get) ≥ 2 * (← base.get) + 4000
+/-- Anchor all that `root` leads to, after a search that was about many cells (`manySeen`). See `take`; `weakTab`: see `search`. -/
 @[noinline] partial def anchor (own : USize) (root : U) (weakTab : Cell (Std.HashMap USize (Array U))) : BaseIO Unit := do
-  if (← seen.get) < 2 * (← base.get) + 4000 then return
   let weak ← weakTable weakTab
   if weak == 1 then return
   anchorAll own root
@@ -1027,11 +1062,15 @@ where anchorAll (own : USize) (root : U) : BaseIO Unit := do
   wr r ((← rd r) ||| anchorBit)
   wr t r
   let count ← mkCell (1 : USize)
-  let rec go (i : USize) : BaseIO Unit := do
-    if i < (← count.get) then
-      around own (← rd (t + 16 * i)) log total true fun o c => take t room listHead cellHead count i o c
-      go (i + 1)
-  go 0
+  let fr := inFrames.raw
+  follow own log total t room listHead cellHead fr count 0
+  -- it stands among the first ones
+  let rec place (i : USize) : BaseIO USize := do
+    if i == (← count.get) then return 0
+    else if (← rd (t + 16 * i)) == fr then return i
+    else place (i + 1)
+  let at_ ← place 1
+  if at_ != 0 then followFrames own log total t room listHead cellHead fr count at_
   cleanLog log 0
   let n ← count.get
   let less ← reallocPrim t (16 * n + 16) (16 * n)

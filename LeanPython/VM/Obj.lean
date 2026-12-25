@@ -33,6 +33,8 @@ initialize cDepth : Cell Nat ← mkCell 2
 initialize recLimit : Cell Nat ← mkCell 1000
 /-- Frame of the running Python function, for `globals()`, `locals()` and tracebacks. -/
 initialize curFrame : Cell (Option Frame) ← mkCell none
+/-- Frames other threads stopped in, with their positions. -/
+initialize otherFrames : Cell (BaseIO (Array (Frame × Nat))) ← mkCell (pure #[])
 /-- `sys.modules` (`Dict`). -/
 initialize sysModules : U ← mkU Dict.empty
 initialize builtinsD : U ← mkU Dict.empty
@@ -62,13 +64,13 @@ def madePerInterp {α : Type} [Nonempty α] (c : Cell α) (fresh : BaseIO α) : 
   interpParts.modify (·.push { keep := do let v ← c.get; return c.set v, renew := do c.set (← fresh) })
 /-- Namespace of `sys`. -/
 initialize sysD : U ← mkU Dict.empty
-/-- Where the collector begins (`Gc.anchor`): the names of the interpreter that runs, then a cell for each that does not, with what these three had
-when it stopped (`enterInterp`). What it knows of the objects of an interpreter so remains true when another one runs. See `theWorlds`. -/
+/-- Where the collector begins (`Gc.anchor`): the names of the interpreter that runs, what the running frames hold (`Gc.inFrames`), then a cell for each interpreter that does
+not run, with what its names were when it stopped (`enterInterp`). What it knows of the objects of an interpreter so remains true when another one runs. See `theWorlds`. -/
 initialize worlds : U ← mkU (#[] : Array U)
 /-- `worlds`, filled when it is first asked for: an array made while the program starts is a constant, and the collector does not go through those. -/
 def theWorlds : BaseIO (Cell (Array U)) := do
   let c := worlds.ref (Array U)
-  if (← c.get).isEmpty then c.modify fun a => ((a.push sysModules).push sysD).push builtinsD
+  if (← c.get).isEmpty then c.modify fun a => (((a.push sysModules).push sysD).push builtinsD).push Gc.inFrames
   return c
 /-- `importlib._bootstrap` once it is in charge of imports. -/
 initialize warmMod : Cell Value ← mkCell .none
@@ -1719,6 +1721,40 @@ partial def runPending : BaseIO Unit := do
   tbDone.set savedDone
   runPending
 
+/-- What the running frames hold, for `Gc.inFrames`: for each, the slots; then what these reach by a closure, which no write marks either, and the namespaces. From the outermost
+frame to the innermost, the running thread last. The values that wait on the stack of an expression, and the variables of a generator that is suspended, are not there. -/
+private def framesHold : BaseIO Value := do
+  let mut out := #[]
+  let mut last : USize := 0
+  for top in ((← (← otherFrames.get)).map (some ·.1)).push (← curFrame.get) do
+    let mut frames := #[]
+    let mut at_ := top
+    repeat
+      let some f := at_ | break
+      frames := frames.push f
+      at_ := f.back
+    for f in frames.reverse do
+      let slots ← f.locals.get
+      out := out.push (.tuple slots)
+      let mut more := #[]
+      if !f.code.info.cells.isEmpty || !f.code.info.caps.isEmpty then
+        for v in slots do if let .cell c := v then more := more.push (← (c.ref Value).get)
+      if let some d := f.ns then more := more.push (.dict d)
+      if !(f.nsObj matches .unbound) then more := more.push f.nsObj
+      -- most often that of a module, and the same for many frames
+      if f.globals.raw != last then
+        last := f.globals.raw
+        more := more.push (.dict f.globals)
+      if !more.isEmpty then out := out.push (.tuple more)
+  return .tuple out
+/-- One search, or `Gc.anchor`, with the running frames. Only for that time: something that another thread or a finalizer lets go meanwhile must end at once. -/
+private def withFrames {α : Type} (act : BaseIO α) : BaseIO α := do
+  let c := Gc.inFrames.ref Value
+  c.set (← framesHold)
+  let r ← act
+  c.set .none
+  return r
+
 /-- Free the objects that only refer to each other. Returns how many there were, with those that `gc.garbage` got: the number that CPython would give if it
 is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. `Gc.lacking`: there was no memory for it, or not to the end. -/
 partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
@@ -1742,7 +1778,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     if gen == 0 then middleAged.modify (·.insertMany new) else middleAged.set {}
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
-    Gc.anchor own worlds weakTab
+    if ← Gc.manySeen then withFrames (Gc.anchor own worlds weakTab)
     -- without memory for the search, another one is tried soon
     let step ← if ← Gc.lacking.get then do
       discard <| keepAside 3
@@ -1767,7 +1803,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     return n + left
   if ← Gc.lacking.get then return ← done 0
   -- the objects of other interpreters that have weak references are held meanwhile: their callbacks are for those to call
-  let others ← if (← (← theWorlds).get).size ≤ 3 then pure #[] else do  -- no other one has run yet
+  let others ← if (← (← theWorlds).get).size ≤ 4 then pure #[] else do  -- no other one has run yet
     let here ← place.get
     let ended ← endedKeys
     (← weakTab.get).foldM (init := #[]) fun others k ws => do
@@ -1779,7 +1815,8 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   if Gc.gcCheck then
     -- one after the other: under a limit there is room for one search (`Gc.room`)
     let found (all : Bool) : BaseIO (Option (Nat × Nat × Nat)) := do
-      let some f ← Gc.search own all weakTab | return none
+      -- the whole one without the frames: they must not be what keeps something
+      let some f ← (if all then Gc.search own true weakTab else withFrames (Gc.search own false weakTab)) | return none
       let r := (f.garbage, f.owners.size, f.natives.size)
       f.release
       return some r
@@ -1789,7 +1826,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       discard <| (IO.eprintln s!"gc: {a.1} {a.2.1} {a.2.2} found by a whole search, {b.1} {b.2.1} {b.2.2} without the anchored cells").toBaseIO
       discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
     Gc.lacking.set false
-  let first ← Gc.search own false weakTab
+  let first ← withFrames (Gc.search own false weakTab)
   lookCost.set ((((← Gc.cpu) - start) <<< 20) / (20 * new + old + 1), 0)
   let some f := first | Gc.hold others; done 0
   -- references that only the table still knows are not worth mentioning
@@ -1800,7 +1837,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   let f ← if left == 0 then pure f else do
     -- `gc.garbage` holds them now
     f.release
-    let some f ← Gc.search own false weakTab | Gc.hold others; return ← done 0 left
+    let some f ← withFrames (Gc.search own false weakTab) | Gc.hold others; return ← done 0 left
     pure f
   let n := f.garbage - (← stale f).size + f.natives.size
   if n == 0 then f.release; Gc.hold others; return ← done 0 left
@@ -1827,7 +1864,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     runPending
     eachC natives (·.finalize)
     -- what only the finalizers made unreachable has not been finalized: it is left to the next collection
-    Gc.search own false weakTab (keep := true) (held := natives)
+    withFrames (Gc.search own false weakTab (keep := true) (held := natives))
   let mut n := n
   if let some f := f then
     let gone ← stale f

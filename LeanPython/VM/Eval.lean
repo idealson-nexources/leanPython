@@ -62,9 +62,6 @@ def frameDict (fr : Frame) : BaseIO U := do
 @[inline] def hasFrameObj (fr : @& Frame) : BaseIO Bool := return (← fr.locals.get)[fr.code.info.slotNames.size]?.getD .unbound matches .dict _
 def sameFrame (a b : Frame) : Bool := a.locals.ref.addr == b.locals.ref.addr
 
-/-- Frames other threads stopped in, with their positions. -/
-initialize otherFrames : Cell (BaseIO (Array (Frame × Nat))) ← mkCell (pure #[])
-
 /-- What stands for its generator in a frame that runs: the address of its state, which does not keep it alive. -/
 @[inline] def genMark (g : U) (r : @& U) : Value := .dview r.raw.toNat g
 /-- A frame that is kept after it has run knows its generator by a weak reference. -/
