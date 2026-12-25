@@ -3,11 +3,11 @@
 WANT gives, for a reason, words that must stand together in one line there. A reason without words here is a fault too."""
 import re, sys, os
 WANT = {
-    "C code that writes into a tuple that the program holds changes only what C sees": "C code that writes into a tuple.*changes only what C code sees",
+    "C code that writes into a tuple that the program holds changes only what C sees; the content of a tuple is immutable here, so that another representation would be needed": "C code that writes into a tuple.*changes only what C code sees",
     "Python code does not run on the first thread of the process": "Python code does not run on the first thread",
-    "`Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class": "`Py_REFCNT` in C counts",
+    "`Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class; the macro reads `ob_refcnt`, which would have to follow each copy of a reference in Lean": "`Py_REFCNT` in C counts",
     "after `gc.set_threshold(1)` a collection does not begin at the very next object: they are counted by 1024": r"after `gc\.set_threshold\(1\)` a collection does not begin",
-    "`PyUnstable_GC_VisitObjects` does not see a list that only C holds": "`PyUnstable_GC_VisitObjects` does not see a list",
+    "`PyUnstable_GC_VisitObjects` does not see a list that only C holds; each list that C makes would have to be put in a chain and taken out again, at the cost of all extension modules, for a function of debugging": "`PyUnstable_GC_VisitObjects` does not see a list",
     "`ma_version_tag` changes too when the value written is the same one": "`ma_version_tag`.*also when the value was the same",
     "`sys.getsizeof` of classes and of what CPython rounds up is that of this interpreter": "`sys.getsizeof`.*for classes, lists",
     "`sys.getsizeof` of picklers and unpicklers is that of this interpreter": "`sys.getsizeof`.*picklers, unpicklers",
