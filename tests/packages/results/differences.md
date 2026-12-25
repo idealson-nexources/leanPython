@@ -23,6 +23,23 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
   `frozenset.__reduce__` take the elements of a subclass without its `__iter__`** (`set-reduce-order.py`): an ordered set loses its order in `pickle`.
   Both faults are on 7234f46 too.
 
+- orjson's suite, one at a time: 10 of 10 as CPython (886 pass, 759 skipped), `test_dict_empty` too.
+
+The rest of the pass on 34b8a42, against 7234f46 and d8b80c6. No regression.
+
+| Step | 34b8a42 |
+|---|---|
+| gevent's servers, 100,000 requests | 4 of 4 as CPython; with cycles at most 533 and 482 MB, 310 and 301 at the end, as d8b80c6; without, at most 103 and 112 MB |
+| suites of greenlet, gevent | 2 of 172 fail (the known two); 133 files of 135, the same two |
+| wheels of the ten native packages | 10 of 10 |
+| pandas, the 3 files that differ | the same: 7 fail, 4 more skipped |
+| the 133 packages | 132 as CPython; pyarrow: **CPython** ended with `terminate called without an active exception`, status -6. Run 200 times each: CPython 6 times, here never |
+| from source | the ten compile and run; numpy `FAILED` for its last digit, as before |
+| `leaks.py`, 222 operations | ten marked. Four times longer, on both versions: Pillow `draw`, regex `compile`, PyYAML `load`, psycopg2 `decimal date` level out. grpcio, see 7234f46. pandas `merge`, zstandard, `gzip`: steps, not run longer. `subprocess.run`: see below |
+
+`subprocess.run(["/bin/true"], capture_output=True)`: not settled. Two long runs grew to their end (34b8a42: 79 to 112 MB in 71,000 calls; 7234f46: 69 to 95 in 81,000), two others with 34b8a42 were level
+(43 MB of own memory over 78,000 calls; 91 MB in all over the second half of 57,600).
+
 ## d8b80c6 (code of b13c388): only what its corrections touch
 
 Results in `d8b80c6/`. Everything else keeps its figures of 7234f46, below. No regression.
