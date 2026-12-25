@@ -1,0 +1,49 @@
+/home/user/v-6f32f0c/.lake/build/bin/leanPython  :
+section                 size       addr
+.interp                   28        736
+.note.ABI-tag             32        764
+.dynsym                54696        800
+.gnu.version            4558      55496
+.gnu.version_r           432      60056
+.gnu.hash              13472      60488
+.dynstr                45827      73960
+.rela.dyn            1244400     119792
+.rela.plt               9552    1364192
+.rodata             20945928    1376256
+.gcc_except_table      50528   22322184
+.eh_frame_hdr         418172   22372712
+.eh_frame            2437208   22790888
+.text               30134417   25232192
+.init                     28   55366612
+.fini                      9   55366640
+.plt                    6384   55366656
+.tdata                    40   55377136
+.tbss                  33008   55377184
+.init_array              120   55377176
+.fini_array               32   55377296
+.data.rel.ro          860080   55377344
+.dynamic                 496   56237424
+.got                     360   56237920
+.relro_padding          3896   56238280
+.data                  47304   56242432
+.got.plt                3208   56289736
+.bss                 1755184   56292992
+.comment                 298          0
+.debug_aranges           208          0
+.debug_info              388          0
+.debug_abbrev            118          0
+.debug_line              328          0
+.debug_str               346          0
+.debug_ranges            128          0
+Total               58071213
+
+
+.text 30134417 61b96942891bff11
+.rodata 20945928 76470273d3e82551
+.data 47304 1a3479e58ebcd044
+.data.rel.ro 860080 87c9a3f164019de7
+.eh_frame 2437208 9862c3b65454991e
+.gcc_except_table 50528 07b6d62c43959428
+.init_array 120 6edd9f6f9cc92cde
+.comment 0 e3b0c44298fc1c14
+.rela.dyn 1244400 af9e3e51dc9a6f0f
