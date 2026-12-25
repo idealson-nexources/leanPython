@@ -43,7 +43,7 @@ The rest of the pass on 34b8a42, against 7234f46 and d8b80c6. No regression.
 | pandas, the 3 files that differ | the same: 7 fail, 4 more skipped |
 | the 133 packages | 132 as CPython; pyarrow: **CPython** ended with `terminate called without an active exception`, status -6. Run 200 times each: CPython 6 times, here never |
 | from source | the ten compile and run; numpy `FAILED` for its last digit, as before |
-| `leaks.py`, 222 operations | ten marked. Four times longer, on both versions: Pillow `draw`, regex `compile`, PyYAML `load`, psycopg2 `decimal date` level out. grpcio, see 7234f46. pandas `merge`, zstandard, `gzip`: steps, not run longer. `subprocess.run`: see below |
+| `leaks.py`, 222 operations | ten marked. Four times longer, on both versions: Pillow `draw`, regex `compile`, PyYAML `load`, psycopg2 `decimal date` level out. grpcio, see 7234f46. pandas `merge`, zstandard, `gzip`: levels too, run six times longer on 5c54401 (260, 121 and 90 MB). `subprocess.run`: see below |
 
 `subprocess.run(["/bin/true"], capture_output=True)`: a level, not a loss, with the program of `leaks.py`: 424,000 calls on 34b8a42 grow from 79 to 95 MB in the first 60,000 or so, then stay there. Shorter runs ended inside the growth.
 `subprocess/spawn.py` takes the ways apart (60,000 turns, own memory): `posix_spawn` alone is level from 45,000 turns on (21.1 MB), an empty thread slows down (23.1 to 23.5 MB over the last 35,000);
