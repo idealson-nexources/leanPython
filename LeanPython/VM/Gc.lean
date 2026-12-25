@@ -501,6 +501,8 @@ initialize table : Cell (USize × USize) ← mkCell (0, 0)
 /-- Cells that the last search was about, and that the first one after the last `anchor` was. -/
 initialize seen : Cell Nat ← mkCell 0
 initialize base : Cell Nat ← mkCell 0
+/-- How many cells the searches left without an anchor, added up since the last `anchor`, and after how many times what `anchor` goes through it is tried again. -/
+initialize spent : Cell (Nat × Nat) ← mkCell (0, 2)
 /-- What was gone through since this was last set to 0, in cells, and was not garbage: an anchored one counts for a sixteenth, as do four words of a big block (a list may
 have millions of them). It tells what a collection costs without a clock, and so does not differ from one run to the next. -/
 initialize work : Cell Nat ← mkCell 0
@@ -682,6 +684,8 @@ private def addPair (set : Cell USize) (x y : USize) : BaseIO Unit := do
       freePrim s
       set.set t
 
+/-- One of 64 bits for a word. -/
+@[inline] private def bitOf (x : USize) : USize := (1 : USize) <<< ((x * 0x9E3779B97F4A7C15) >>> 58)
 /-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. The path of one that one
 of the first cells was given stays: the modules of an interpreter go from one of them to another (`worlds`). There may be a million of
 anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. Without memory for them the search is about all the cells.
@@ -722,9 +726,8 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   let (t, m) ← table.get
   let size := powerFrom (2 * numW + 2) 16
   let tab ← callocPrim (16 * size)
-  let nums ← mallocPrim (8 * m + 8)
-  if log == 0 || tab == 0 || nums == 0 then
-    freePrim ws; freePrim log; freePrim tab; freePrim nums
+  if log == 0 || tab == 0 then
+    freePrim ws; freePrim log; freePrim tab
     return ← whole
   let mask := size - 1
   -- what each of them leads to now
@@ -744,6 +747,39 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   freePrim log
   let tos ← pairs.get
   let lost : USize := 0xFFFFFFFFFFFFFFFF
+  -- those of the written ones that stay, with their numbers
+  let rec stay (i k : USize) : BaseIO USize := do
+    if i < numW then
+      let x ← rd (ws + 16 * i + 8)
+      if x == 0 then stay (i + 1) k
+      else
+        wr (ws + 16 * k) (← rd (ws + 16 * i))
+        wr (ws + 16 * k + 8) (x - 1)
+        stay (i + 1) (k + 1)
+    else return k
+  -- Nearly always, no path was cut: a list got one more item, a variable another number. The table is read then, and nothing is written but the numbers of the written
+  -- cells. `j`: the number among them of the cell that has the number `q`, from which the last one was reached. `hot`: a bit for each number of a written cell that was
+  -- met, as `bits` has one for each address: few cells are written, and one bit out of 64 tells that nearly all the others are not.
+  let rec bitsOf (j b : USize) : BaseIO USize := do
+    if j < numW then bitsOf (j + 1) (b ||| bitOf (← rd (ws + 16 * j))) else return b
+  let bits ← bitsOf 0 0
+  let rec uncut (i q j hot : USize) : BaseIO Bool := do
+    if i < m then
+      let c ← rd (t + 16 * i)
+      let p ← if i == 0 then pure 0 else rd (t + 16 * i + 8)  -- the first one was reached from none
+      let w ← if bits &&& bitOf c == 0 then pure numW else wordFor tab mask numW c
+      if w < numW then wr (ws + 16 * w + 8) (i + 1)
+      let hot := if w < numW then hot ||| bitOf i else hot
+      let j ← if p == q then pure j else if hot &&& bitOf p == 0 then pure numW else wordFor tab mask numW (← rd (t + 16 * p))
+      if j < numW then if i != 0 then if !(← hasPair tos c j) then return false
+      uncut (i + 1) p j hot
+    else return true
+  if tos != 0 then if ← uncut 0 lost numW 0 then
+    freePrim tab; freePrim tos
+    grew.set (ws, ← stay 0 0)
+    return n
+  for j in [0:numW.toNat] do wr (ws + 16 * j.toUSize + 8) 0
+  let nums ← mallocPrim (8 * m + 8)
   -- what the first cells were given: the first of them that leads there
   let mut firsts : Std.HashMap USize USize := {}
   for i in [0:min m.toNat 256] do
@@ -754,7 +790,7 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   let given ← callocPrim (16 * (givenMask + 1))
   -- those that lose their anchor, and how many
   let out ← mallocPrim (8 * m + 8)
-  if tos == 0 || given == 0 || out == 0 then
+  if tos == 0 || nums == 0 || given == 0 || out == 0 then
     freePrim ws; freePrim tab; freePrim nums; freePrim tos; freePrim given; freePrim out
     return ← whole
   if !firsts.isEmpty then eachPair tos fun c j => do
@@ -830,16 +866,6 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
     freePrim gone
     wr (cells + 16) n
   freePrim out
-  -- those of the written ones that stay
-  let rec stay (i k : USize) : BaseIO USize := do
-    if i < numW then
-      let x ← rd (ws + 16 * i + 8)
-      if x == 0 then stay (i + 1) k
-      else
-        wr (ws + 16 * k) (← rd (ws + 16 * i))
-        wr (ws + 16 * k + 8) (x - 1)
-        stay (i + 1) (k + 1)
-    else return k
   grew.set (ws, ← stay 0 0)
   return n
 
@@ -1051,8 +1077,18 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   forgetGrew
   return k - m
 
-/-- Was the last search about so many cells that `anchor` is worth its time? -/
-def manySeen : BaseIO Bool := return (← seen.get) ≥ 2 * (← base.get) + 4000
+/-- After a search: did it leave so many cells without an anchor that `anchor` is worth its time? At once if there are twice as many as `anchor` left itself. But that may have been
+a lot, because a function was building something big at that time; or the path by which half of the heap had been reached was cut, and there is another one, which no
+write shows. So it is tried again, too, once the searches have gone through twice as many cells for nothing as it goes through itself; and when that is of no use, after twice as long the
+next time, up to 32 times as many cells: whatever the program does, this costs a part of what the searches cost, and these do not cost for ever what `anchor` could spare. -/
+def manySeen : BaseIO Bool := do
+  let n ← seen.get
+  if n ≥ 2 * (← base.get) + 4000 then return true
+  if n < 4000 then return false
+  let (sum, times) ← spent.get
+  let again := sum + n ≥ times * (n + (← table.get).2.toNat)
+  spent.set (if again then 0 else sum + n, times)
+  return again
 /-- Anchor all that `root` leads to, after a search that was about many cells (`manySeen`). See `take`; `weakTab`: see `search`. -/
 @[noinline] partial def anchor (own : USize) (root : U) (weakTab : Cell (Std.HashMap USize (Array U))) : BaseIO Unit := do
   let weak ← weakTable weakTab
@@ -1091,7 +1127,10 @@ where anchorAll (own : USize) (root : U) : BaseIO Unit := do
   let less ← reallocPrim t (16 * n + 16) (16 * n)
   table.set (if less == 0 then t else less, n)
   base.set (room.toNat - n.toNat)
-  let new := (← seen.get) - (room - n).toNat
+  let was ← seen.get
+  let left := (room - n).toNat
+  spent.modify fun (_, times) => (0, if 2 * left ≤ was then 2 else min 32 (2 * times))
+  let new := was - left
   nextCost.modify fun c => c - new + new / 16
   work.modify (· + room.toNat)
   freePrim cells
