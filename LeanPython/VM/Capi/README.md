@@ -40,7 +40,7 @@ Nothing is done before the first load of a .so (`start`).
 - **A block that sleeps**: the block of an object with a cell stays at its address when C gives its last reference back and Lean still has the object
   (`asleep`): it has nothing but its type, and wakes up when C gets the object again. Nothing tells the end of the object. Its block is freed when another
   value takes its key (`mirrorSet`, the one function that writes a mirror into the table: what is overwritten there by another way is lost for good), or by
-  `sweepSleepers`, at a collection or when there are twice as many as the last time. `LEANPYTHON_GCCHECK=1` stops when those counted (`numAsleep`) are not
+  `sweepSleepers`: at a full collection, at another one when a quarter of them are new, or when there are twice as many as the last time. `LEANPYTHON_GCCHECK=1` stops when those counted (`numAsleep`) are not
   those of the table; `tests/capi/test_leak.py` looks at the memory in use for all containers and values, given up by C, by Python and by a collection.
 - **How a value finds its mirror**: one open-addressing table in static C memory (no Lean object in it), looked up by key at a `toC` only. Without extension nobody
   calls `toC`: no test, no field, no cost. Two functions hide it (`mirrorGet`, `mirrorSet`), so that a flag bit or a third word of `U` can come later.

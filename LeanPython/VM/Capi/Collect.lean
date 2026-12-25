@@ -185,6 +185,12 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
   cfree edges
   return g
 
+/-- `malloc` gives back to the system only what is free at its end, where something small may stay for ever after thousands of blocks that are gone. All
+that is free in the middle goes too here, for about 1 ms for 30 MB, and 10 µs when there is nothing. What it has at its end stays, up to 1 MB. -/
+@[extern c inline "({\n%:ifdef __APPLE__\nextern size_t malloc_zone_pressure_relief(void*, size_t); malloc_zone_pressure_relief(0, 0);\n%:else\nextern int malloc_trim(size_t); malloc_trim(1 << 20);\n%:endif\nlean_box(0); })"]
+private opaque trimPrim : BaseIO Unit
+@[noinline] private def trim : BaseIO Unit := trimPrim
+
 private def collecting {α : Type} (act : BaseIO α) : BaseIO α := do
   let old ← mine inCollector
   setMine inCollector (some ())
@@ -286,6 +292,7 @@ initialize startHooks.modify (·.push do
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
     unlink := fun p => between (collecting (unlinkMirror p))
-    release := fun p => do mend p; between (decRef p) })
+    release := fun p => do mend p; between (decRef p)
+    tidy := trim })
 
 end LeanPython.VM.Capi

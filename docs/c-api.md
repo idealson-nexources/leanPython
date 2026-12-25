@@ -43,7 +43,8 @@ Most calls of the API by an extension begin and end in C. These are done without
 5. Embedding: a `pyvenv.cfg` beside the program that embeds.
 6. C API: `PyFunction_SetVectorcall` (raises `NotImplementedError` now); `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`; 7 tests of `_testinternalcapi`.
 7. PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`).
-8. **A cycle whose every link is a block of C is never collected**: a list that contains itself, or a function that is in its own closure (`def f(): return f`, in a function), once C code has seen it. The block of a list owns the blocks of its items, that of a function its closure, and `graphOf` (`Collect.lean`) starts from the objects that C tracks: these blocks alone are not in its graph. If one link is an attribute of an instance or of a function, or an item of a dict, the cycle ends. A way, not tried: start also from the blocks of lists that are not asleep. It was so before 24 December.
+8. **The node of a list** could go the way of those of dicts: its address in the block, found by that of the cell, would save two entries of three.
+9. **A cycle whose every link is a block of C is never collected**: a list that contains itself, or a function that is in its own closure (`def f(): return f`, in a function), once C code has seen it. The block of a list owns the blocks of its items, that of a function its closure, and `graphOf` (`Collect.lean`) starts from the objects that C tracks: these blocks alone are not in its graph. If one link is an attribute of an instance or of a function, or an item of a dict, the cycle ends. A way, not tried: start also from the blocks of lists that are not asleep. It was so before 24 December.
 
 ## numba (0.68.1)
 numba relies on three things that CPython allows and does not promise. How each is held is told in `Capi/README.md` ("What C may keep without a reference", "`id()`").
@@ -62,6 +63,26 @@ Nothing tells the end of a class: places are looked through when there are twice
 - **Functions and code objects** are told where they are made (`newFunc` in `Eval.lean`, `mkCodeT` in `Compile.lean`) and changed (`renew` in `Objects.lean`). A `class` statement goes through `__build_class__` while functions are watched, as if a program had replaced it: only then is there a function for its body.
 - **The end** comes through a weak reference: it is told before the next statement, when nothing is left of the object. The block that C knows is taken out of the table and given to another object, which has the name and the `id` of the first (`standIn`, `adopt`).
 - `tests/capi/test_watch.py` compares the order of events with CPython's.
+
+## What an object takes
+Bytes for each of 300,000 objects that an extension makes and holds (resident memory of the process), on `06e0b1d`; `before` is `d47f877`, `looked at` is after Lean has asked for the value:
+
+| Made by C | CPython | before | now | before, looked at | now, looked at |
+| --- | --- | --- | --- | --- | --- |
+| dict | 72 | 467 | 118 | 467 | 260 |
+| dict with a key | 201 | 575 | 391 | 575 | 391 |
+| set | 235 | 547 | 355 | 547 | 355 |
+| list | 72 | 102 | 102 | 446 | 446 |
+| list with an item | 88 | 134 | 134 | 492 | 492 |
+| tuple with an item | 56 | 102 | 102 | 214 | 207 |
+| text of 10 letters | 72 | 118 | 118 | 244 | 237 |
+| bytes, 10 | 56 | 118 | 118 | 237 | 230 |
+| int | 40 | 102 | 102 | 102 | 102 |
+| float | 40 | 86 | 86 | 86 | 86 |
+
+- **A block**: 48 bytes of prefix, the fields of CPython, and what `malloc` rounds up: 112 for a dict. An object that Lean has not looked at has nothing else (`PyList_New`, `PyDict_New`): a new function that makes an object should leave it so, `read` makes the value when it is asked for.
+- **Once looked at**: a cell, a value, and one entry of the table of mirrors, 32 to 64 bytes since a table is between a quarter and half full after it grew. The node of a list (`addNode`) adds 128 bytes, two more entries, and two copies of the items; those of dicts and sets are gone, but for instances of subclasses.
+- **What comes back**: the tables shrink, and are not of `malloc`, whose threshold (`M_TRIM_THRESHOLD`) goes up to twice the longest block that was ever freed. A full collection frees the blocks of all objects that ended, then `tidy` gives back the pages that are free between two blocks. `tests/capi/test_room.py` checks sizes, rounds, and what the blocks of dicts and sets say.
 
 ## What checks it
 - Always: `python3 tests/cells.py`, `tests/reads.py`, `tests/writes.py`, `tests/turns.py` (silent when right), `./test_conformance.sh`.

@@ -211,6 +211,8 @@ structure CWorld where
   /-- Give back the references of a block of a Lean object. -/
   unlink : USize → BaseIO Unit
   release : USize → BaseIO Unit
+  /-- After a full collection: give the memory of blocks that nothing uses to the system. -/
+  tidy : BaseIO Unit
 /-- Heads (above the count of references) of the values that the next collections must show; none most of the time. -/
 initialize shown : Cell (Array USize) ← mkCell #[]
 /-- Head of an object. -/
