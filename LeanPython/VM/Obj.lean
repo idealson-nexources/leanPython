@@ -1365,7 +1365,7 @@ for one gone through. Asked every 1024 objects (`Gc.due`). It is time:
 - when the process has twice what it had, and 256 MB;
 - when it has more than 256 MB, a quarter more than it had, and 64 MB, if what is lost by coming early (`lookCost`) is under 2 % of the time since the last one:
   the cycles that a server makes for each request do not pile up;
-- when there is a limit and hardly the room that the search takes, up to a third of the heap: at the limit, it would be too late. The limit is read each time, for C code
+- when there is a limit and hardly the room that the search takes (`Gc.room`), of which the greater part is one piece: at the limit, it would be too late. The limit is read each time, for C code
   may set it. Whether there is room is tried, not reckoned: the allocator never gives addresses back, but uses them again. After a collection that gave next to nothing,
   the next one waits for a part of what remains, and may take 10 % of the time.
 What ends without a collection is given back a little later: the least that was seen since counts. Every collection starts from what the
@@ -1399,7 +1399,7 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || time < 10 * lost then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← Gc.room (now / 3 * 1024).toUSize)
+  if addresses != 0 then return !(← Gc.room now)
   return false
 /-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
 one does. The count begins again: never call this but after a collection. -/
@@ -1721,10 +1721,11 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     Gc.tick step.toUSize
     let now ← Gc.memory false
     -- what was freed is not to be taken for what the program needs: the bound would double each time. To give it back, to know, costs the system some
-    -- time: only when the process seems to have grown by more than a quarter.
+    -- time: only when the process seems to have grown by more than a quarter, and has more than 256 MB, or a limit.
     let (was, _) ← leastRoom.get
     let ended ← Gc.cpu
-    leastRoom.set (← if n == 0 || now ≤ 262144 then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
+    let limited := (← limits.get).1 != 0
+    leastRoom.set (← if n == 0 || now ≤ 262144 && !limited then pure now else if 4 * now ≤ 5 * was then pure (min was now) else do Gc.giveBack; Gc.memory false, 1)
     lookCost.modify fun (cost, _) => (cost, ended)
     (← gcTell.get) false gen n left
     collecting.set false
@@ -1752,6 +1753,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       b.release
     Gc.lacking.set false
   let first ← Gc.search own false (← weak) refs
+  Gc.taken.modify fun (_, list, rest) => (old + new, list, rest)
   lookCost.set ((((← Gc.cpu) - start) <<< 20) / (20 * new + old + 1), 0)
   let some f := first | Gc.hold others; done 0
   -- references that only the table still knows are not worth mentioning

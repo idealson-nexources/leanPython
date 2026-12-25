@@ -115,12 +115,19 @@ private opaque reallocPrim' (a n : USize) : BaseIO USize
     copyPrim p a used
     freePrim a
   return p
-/-- Is there room for a search that takes `n` bytes, in several pieces? With the 64 MB of addresses that the allocator may take next. -/
-@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern uint8_t lp_keep_aside(uint8_t); size_t n_ = #1, z_ = n_ + 0x5000000; \
+/-- Is there room for a piece of `n` bytes and for `more` in three others? With the 64 MB of addresses that the allocator may take next. -/
+@[extern c inline "({ extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern uint8_t lp_keep_aside(uint8_t); size_t n_ = #1, m_ = #2, z_ = n_ + m_ + 0x5000000; \
   void* p_ = mmap(0, z_, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); uint8_t r_ = p_ != (void*)-1; if (r_) munmap(p_, z_); \
-  else { void* a_[4]; int k_ = 0; lp_keep_aside(4); while (k_ < 4 && (a_[k_] = mi_malloc(n_ / 4))) k_++; r_ = k_ == 4; while (k_) mi_free(a_[--k_]); lp_keep_aside(5); } r_; })"]
-private opaque roomPrim (n : USize) : BaseIO Bool
-@[noinline] def room (n : USize) : BaseIO Bool := roomPrim n
+  else { void* a_[4]; int k_ = 0; lp_keep_aside(4); while (k_ < 4 && (a_[k_] = mi_malloc(k_ ? m_ / 3 : n_))) k_++; r_ = k_ == 4; while (k_) mi_free(a_[--k_]); lp_keep_aside(5); } r_; })"]
+private opaque roomPrim (n more : USize) : BaseIO Bool
+/-- What the last search took, in KB: the process then (written by `collect`), the list of the objects at least, which is one piece, and the rest. -/
+initialize taken : Cell (Nat × Nat × Nat) ← mkCell (0, 0, 0)
+/-- Is there room for a search, now that the process has `now` KB? As the last one, for its size, and a quarter more; at least a quarter of that size for the list,
+as if a block had 32 bytes, for garbage may be of smaller ones than what stays, and an eighth for the rest. -/
+@[noinline] def room (now : Nat) : BaseIO Bool := do
+  let (was, list, rest) ← taken.get
+  let part (n : Nat) (least : Nat) : USize := (1024 * max least (if was == 0 then 0 else 5 * n * now / (4 * was))).toUSize
+  roomPrim (part list (now / 4)) (part rest (now / 8))
 @[extern c inline "({ lean_dec((lean_object*)#1); lean_box(0); })"] private opaque decPrim (a : USize) : BaseIO Unit
 @[extern c inline "((size_t)#1)"] private opaque addrOf (g : @& Guard) : BaseIO USize
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_inc(o_); o_; })"] private opaque cellAt (a : USize) : BaseIO U
@@ -813,6 +820,10 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
 
 /-- Before a search: how many cells it is about, room for the objects (0 if there is none), and for how many. -/
 @[noinline] private def prepare (own cells : USize) (all : Bool) (extra : USize) : BaseIO (USize × USize × USize) := do
+  let k ← rd (← anchoredOf cells)
+  let list := 8 * (← rd (cells + 8))
+  let rest := 8 * (← rd (cells + 16)) + 32 * k
+  taken.modify fun (was, _, _) => (was, list.toNat / 1024, rest.toNat / 1024)
   let n ← if all then unanchored cells else loosen own cells
   let (objs, total) ← listRoom cells extra
   if objs != 0 || all || (← table.get).1 == 0 then return (n, objs, total)
