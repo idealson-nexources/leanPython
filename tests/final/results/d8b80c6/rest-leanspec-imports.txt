@@ -1,0 +1,124 @@
+=== LeanPython leanSpec import coverage ===
+
+  PASS  lean_spec.__main__
+  PASS  lean_spec.config
+  PASS  lean_spec.snappy.compress
+  PASS  lean_spec.snappy.constants
+  PASS  lean_spec.snappy.decompress
+  PASS  lean_spec.snappy.encoding
+  PASS  lean_spec.snappy.framing
+  PASS  lean_spec.subspecs.api.endpoints.checkpoints
+  PASS  lean_spec.subspecs.api.endpoints.fork_choice
+  PASS  lean_spec.subspecs.api.endpoints.health
+  PASS  lean_spec.subspecs.api.endpoints.metrics
+  PASS  lean_spec.subspecs.api.endpoints.states
+  PASS  lean_spec.subspecs.api.routes
+  PASS  lean_spec.subspecs.api.server
+  PASS  lean_spec.subspecs.chain.clock
+  PASS  lean_spec.subspecs.chain.config
+  PASS  lean_spec.subspecs.chain.service
+  PASS  lean_spec.subspecs.containers.attestation.aggregation_bits
+  PASS  lean_spec.subspecs.containers.attestation.attestation
+  PASS  lean_spec.subspecs.containers.block.block
+  PASS  lean_spec.subspecs.containers.block.types
+  PASS  lean_spec.subspecs.containers.checkpoint
+  PASS  lean_spec.subspecs.containers.config
+  PASS  lean_spec.subspecs.containers.slot
+  PASS  lean_spec.subspecs.containers.state.state
+  PASS  lean_spec.subspecs.containers.state.types
+  PASS  lean_spec.subspecs.containers.validator
+  PASS  lean_spec.subspecs.forkchoice.store
+  PASS  lean_spec.subspecs.genesis.config
+  PASS  lean_spec.subspecs.koalabear.field
+  PASS  lean_spec.subspecs.metrics.registry
+  PASS  lean_spec.subspecs.networking.client.event_source
+  PASS  lean_spec.subspecs.networking.client.reqresp_client
+  PASS  lean_spec.subspecs.networking.config
+  PASS  lean_spec.subspecs.networking.discovery.codec
+  PASS  lean_spec.subspecs.networking.discovery.config
+  PASS  lean_spec.subspecs.networking.discovery.crypto
+  PASS  lean_spec.subspecs.networking.discovery.handshake
+  PASS  lean_spec.subspecs.networking.discovery.keys
+  PASS  lean_spec.subspecs.networking.discovery.messages
+  PASS  lean_spec.subspecs.networking.discovery.packet
+  PASS  lean_spec.subspecs.networking.discovery.routing
+  PASS  lean_spec.subspecs.networking.discovery.service
+  PASS  lean_spec.subspecs.networking.discovery.session
+  PASS  lean_spec.subspecs.networking.discovery.transport
+  PASS  lean_spec.subspecs.networking.enr.enr
+  PASS  lean_spec.subspecs.networking.enr.eth2
+  PASS  lean_spec.subspecs.networking.enr.keys
+  PASS  lean_spec.subspecs.networking.gossipsub.behavior
+  PASS  lean_spec.subspecs.networking.gossipsub.mcache
+  PASS  lean_spec.subspecs.networking.gossipsub.mesh
+  PASS  lean_spec.subspecs.networking.gossipsub.message
+  PASS  lean_spec.subspecs.networking.gossipsub.parameters
+  PASS  lean_spec.subspecs.networking.gossipsub.rpc
+  PASS  lean_spec.subspecs.networking.gossipsub.topic
+  PASS  lean_spec.subspecs.networking.gossipsub.types
+  PASS  lean_spec.subspecs.networking.peer
+  PASS  lean_spec.subspecs.networking.reqresp.codec
+  PASS  lean_spec.subspecs.networking.reqresp.handler
+  PASS  lean_spec.subspecs.networking.reqresp.message
+  PASS  lean_spec.subspecs.networking.service.events
+  PASS  lean_spec.subspecs.networking.service.service
+  PASS  lean_spec.subspecs.networking.transport.identity.keypair
+  PASS  lean_spec.subspecs.networking.transport.identity.signature
+  PASS  lean_spec.subspecs.networking.transport.peer_id
+  PASS  lean_spec.subspecs.networking.transport.protocols
+  PASS  lean_spec.subspecs.networking.transport.quic.connection
+  PASS  lean_spec.subspecs.networking.transport.quic.stream_adapter
+  PASS  lean_spec.subspecs.networking.transport.quic.tls
+  PASS  lean_spec.subspecs.networking.types
+  PASS  lean_spec.subspecs.networking.varint
+  PASS  lean_spec.subspecs.node.node
+  PASS  lean_spec.subspecs.poseidon2.constants
+  PASS  lean_spec.subspecs.poseidon2.permutation
+  PASS  lean_spec.subspecs.ssz.constants
+  PASS  lean_spec.subspecs.ssz.hash
+  PASS  lean_spec.subspecs.ssz.merkleization
+  PASS  lean_spec.subspecs.ssz.pack
+  PASS  lean_spec.subspecs.ssz.utils
+  PASS  lean_spec.subspecs.storage.database
+  PASS  lean_spec.subspecs.storage.exceptions
+  PASS  lean_spec.subspecs.storage.namespaces
+  PASS  lean_spec.subspecs.storage.sqlite
+  PASS  lean_spec.subspecs.sync.backfill_sync
+  PASS  lean_spec.subspecs.sync.block_cache
+  PASS  lean_spec.subspecs.sync.checkpoint_sync
+  PASS  lean_spec.subspecs.sync.config
+  PASS  lean_spec.subspecs.sync.head_sync
+  PASS  lean_spec.subspecs.sync.peer_manager
+  PASS  lean_spec.subspecs.sync.service
+  PASS  lean_spec.subspecs.sync.states
+  PASS  lean_spec.subspecs.validator.registry
+  PASS  lean_spec.subspecs.validator.service
+  XFAIL lean_spec.subspecs.xmss._validation                          [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.aggregation                          [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.constants                            [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.containers                           [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.hypercube                            [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.interface                            [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.message_hash                         [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.poseidon                             [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.prf                                  [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.rand                                 [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.subtree                              [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.target_sum                           [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.tweak_hash                           [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.types                                [circular import in leanSpec (same in CPython)]
+  XFAIL lean_spec.subspecs.xmss.utils                                [circular import in leanSpec (same in CPython)]
+  PASS  lean_spec.types.base
+  PASS  lean_spec.types.bitfields
+  PASS  lean_spec.types.boolean
+  PASS  lean_spec.types.byte_arrays
+  PASS  lean_spec.types.collections
+  PASS  lean_spec.types.constants
+  PASS  lean_spec.types.container
+  PASS  lean_spec.types.exceptions
+  PASS  lean_spec.types.rlp
+  PASS  lean_spec.types.ssz_base
+  PASS  lean_spec.types.uint
+  PASS  lean_spec.types.union
+
+Results: 105 pass, 0 fail, 15 xfail (expected)
