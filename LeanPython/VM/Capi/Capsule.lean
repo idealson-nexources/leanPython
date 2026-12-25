@@ -107,7 +107,7 @@ initialize startHooks.modify (·.push do
     if p == 0 then return ← capsuleRepr v
     if (← peek (p + capPointer)) == 0 then return ← capsuleRepr v
     let n ← peek (p + capName)
-    let n ← if n == 0 then pure "NULL" else return .str s!"<capsule object \"{← cstr n}\" at 0x{hexPad p.toNat 12}>"
-    return .str s!"<capsule object {n} at 0x{hexPad p.toNat 12}>")
+    let n ← if n == 0 then pure "NULL" else return .str s!"<capsule object \"{← cstr n}\" at 0x{hexPad p.toNat 1}>"
+    return .str s!"<capsule object {n} at 0x{hexPad p.toNat 1}>")
 
 end LeanPython.VM.Capi

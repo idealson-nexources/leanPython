@@ -1665,9 +1665,9 @@ def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
       throw e
 
 /-- `id()`: an address, or a number derived from the value of immutable objects without one. -/
-def addrText (v : Value) : String := "0x" ++ hexPad (idOf v) 12
+def addrText (v : Value) : String := "0x" ++ hexPad (idOf v) 1
 /-- The same for what may be a class. -/
-def idText (v : Value) : BaseIO String := return "0x" ++ hexPad (← pyId v) 12
+def idText (v : Value) : BaseIO String := return "0x" ++ hexPad (← pyId v) 1
 
 /-- The texts of the items of a container, with commas, between `o` and `c`. -/
 def listed (o : String) (es : Array String) (c : String) : M String := do
@@ -1783,7 +1783,7 @@ partial def reprV (v : @& Value) : M String := do
               return s!"<module {name} (namespace) from {← reprV (← mkList (← toArr p))}>"
           return s!"<module {name} ({← reprV l})>"
       | o => if ← truthy (← at_ "has_location") then return s!"<module {name} from {← reprV o}>" else return s!"<module {name} ({← strOf (← call strT #[o])})>"
-  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {← do let a := (← (r.ref GenState).get).addr; if a == 0 then pure (addrText v) else pure ("0x" ++ hexPad a.toNat 12)}>"
+  | .gen k r => return s!"<{if k == 0 then "generator" else if k == 1 then "coroutine" else "async_generator"} object {(← (r.ref GenState).get).qual} at {← do let a := (← (r.ref GenState).get).addr; if a == 0 then pure (addrText v) else pure ("0x" ++ hexPad a.toNat 1)}>"
   | .super c s => do
     let cr ← reprV c
     if s matches .none then return s!"<super: {cr}, NULL>"
