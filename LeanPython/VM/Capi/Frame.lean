@@ -178,7 +178,14 @@ def frameNew (code globals : Value) (locals : Value) : M Frame := do
   let .dict g := globals.prim | badCall
   noteGlobals globals
   let (ns, nsObj) := match locals with | .dict d => (some d, Value.unbound) | .none | .unbound => (none, .unbound) | x => (none, x)
-  return { locals := ← mkCell (← mkLocals c.info #[] #[]), globals := g, ns, nsObj, code := ← observedIn c g, builtins := ← builtinsFor g globals }
+  -- its bytecode may have more slots than the function: those of what runs
+  let code ← observedIn c g
+  -- a frame has no function: the variables of enclosing functions are not set
+  let caps ← code.info.caps.mapM fun _ => return Value.cell (← mkU Value.unbound)
+  let fr : Frame := { locals := ← mkCell (← mkLocals code.info #[] caps), globals := g, ns, nsObj, code, builtins := ← builtinsFor g globals }
+  -- before it runs, its line is the first one
+  markPos fr (packPos c.info.line c.info.line 0 0)
+  return fr
 @[export PyFrame_New] def pyFrameNew (_ts code globals locals : USize) : BaseIO USize := obj do
   frameObj (← frameNew (← fromC code) (← fromC globals) (← if locals == 0 then pure .unbound else fromC locals))
 /-- C code writes `f_lineno` in the block. -/

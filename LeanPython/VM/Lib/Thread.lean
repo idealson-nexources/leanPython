@@ -580,7 +580,7 @@ def initThread : BaseIO Unit := do
       ← f "allocate_lock" "" alloc, ← f "allocate" "" alloc, ← f "exit" "" exit_, ← f "exit_thread" "" exit_,
       ← f "interrupt_main" "signum=, /" fun a => do
         let n ← optInt a[0]! 2
-        if n < 1 || n > 64 then valueError "signal number out of range"
+        if n < 1 || n > maxSig then valueError "signal number out of range"
         let h := (← sigHandlers.get)[n.toNat]!
         if !(h matches .int _ | .none) then discard <| (sigState 4 n.toNat.toUSize)
         if h matches .none then discard <| (sigState 4 n.toNat.toUSize)

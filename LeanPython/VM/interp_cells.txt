@@ -47,7 +47,7 @@ realExecutable warnDefaultEnc Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread
 CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded DbmMod.uuidLoaded HashMod.cryptoLoaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
 
 one for the process in CPython too: signals, faulthandler, readline, curses, _ctypes
-sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter
+sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter kqueues
 Fault.on Fault.altStack Fault.former Fault.watchFile Fault.due Fault.exits runtimeThreads
 ReadlineMod.st CursesMod.st CursesMod.panels CtypesMod.arrayCache CtypesMod.pointerCache
 

@@ -9,9 +9,9 @@ BIN="${LEANPYTHON:-.lake/build/bin/leanPython}"
 export LEAN_ABORT_ON_PANIC=1
 # some programs look at the compiled files
 unset PYTHONDONTWRITEBYTECODE
-# sock_addresses: address families of Linux; memory_limit, memory_collect, memory_calls, memory_heap: RLIMIT_AS, which macOS refuses below what a process has at its start;
-# fault_damaged: what a damaged allocator does is its own
-only_linux=" sock_addresses memory_limit memory_collect memory_calls memory_heap fault_damaged "
+# closed_descriptors: a number given to another file while a thread waits on it, where macOS closes the pair (CPython fails there too);
+# sock_addresses: address families of Linux; memory_limit, memory_collect, memory_calls, memory_heap: RLIMIT_AS, which macOS refuses below what a process has at its start
+only_linux=" sock_addresses memory_limit memory_collect memory_calls memory_heap closed_descriptors "
 want() { if [ "$(uname)" = Darwin ] && [ -f "tests/conformance/$1.darwin.out" ]; then echo "tests/conformance/$1.darwin.out"; else echo "tests/conformance/$1.out"; fi; }
 export -f want
 TMP=$(mktemp -d)

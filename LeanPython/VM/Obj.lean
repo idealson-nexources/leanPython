@@ -278,7 +278,9 @@ def excFields : List (String × List String) :=
 /-- An error by its number of Linux, for who compares it; programs see the number of their system. -/
 def linuxErr (n : Int) : Int :=
   if !System.Platform.isOSX then n else match n with
-  | 35 => 11 | 37 => 114 | 36 => 115 | 58 => 108 | 53 => 103 | 61 => 111 | 54 => 104 | 60 => 110 | 38 => 88 | 56 => 106 | 11 => 35 | n => n
+  | 35 => 11 | 37 => 114 | 36 => 115 | 58 => 108 | 53 => 103 | 61 => 111 | 54 => 104 | 60 => 110 | 38 => 88 | 56 => 106 | 11 => 35
+  -- ENOTCAPABLE, which Linux does not have; the numbers of others stand for something else there
+  | 107 => 13 | n => if n > 34 then 1000 + n else n
 def errnoClass (n : Int) : String :=
   match linuxErr n with
   | 11 | 114 | 115 => "BlockingIOError" | 10 => "ChildProcessError" | 32 | 108 => "BrokenPipeError" | 103 => "ConnectionAbortedError"

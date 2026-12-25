@@ -52,7 +52,8 @@ Nothing is done before the first load of a .so (`start`).
 - **What C may keep without a reference**, as in CPython, as long as the object lives. An object with a cell (`hasCell`): its block *sleeps* when C gives its last
   reference back (`sleepBit`): same address, empty, no reference; it wakes up when C gets the object again, or uses the address (`rouse`). What nothing tells to be
   over is looked for when 20000 of them sleep (`sweepSleepers`). Functions and descriptors sleep with their fields (`staysFull`), which dispatchers read without a
-  function of the API: `m_self` is not owned if its own block stays (`staysAt`). Objects of C (capsules, instances of C types) and types: the block is the object.
+  function of the API: `m_self` is not owned if its own block stays (`staysAt`). Objects of C (capsules, instances of C types) and types: the block is the object. The capsules that Lean made (`_ucnhash_CAPI`…) have a value and a key, but end in the `tp_dealloc` of C:
+  `blockFree` takes the key of any block out of the table, whoever frees it, and `beforeMove` forgets the value of one that C gives another size.
   What was borrowed from a module of Lean (`PyModule_GetDict`, `PyDict_GetItemString`): the block of the module stays with what it lent while `sys.modules` has it
   (`keptMods`). Not kept: texts, bytes, tuples and numbers that C got in another way, except those whose address it made a number (`told`).
 - **`id()`** of a class, of `None` and of the other constants is the address of its block, for programs that give it to C as a number (numba): that of the symbol, or a
