@@ -17,7 +17,6 @@ test_marshal\.(InstancingTestCase\.test(Int|Str|Float|Bytes)|InterningTestCase\.
 test_code\.\S*test_interned_string_with_null | limit | numbers and strings compare by value with `is`
 test_class\.\S*testSetattrWrapperNameIntern | limit | numbers and strings compare by value with `is`
 test_dict\.DictTest\.test_splittable | limit | dicts have one form of table: `sys.getsizeof` does not change with it
-test_dict_version\.\S*test_setitem_same_value | limit | `ma_version_tag` changes too when the value written is the same one
 test_capi\.test_watchers\.TestTypeWatchers\.test_event_aggregation | limit | version tags of types are not kept as CPython keeps them
 test_operator\.\S*test_is(_not)?$ | limit | numbers and strings compare by value with `is`
 test_slice\.\S*test_pickle$ | limit | numbers and strings compare by value with `is`
@@ -35,7 +34,6 @@ test_subprocess\.\S*test_pass_fds_redirected | limit | macOS: the runtime of Lea
 # suite contains `/lib/python3.12/` (it fails, 2 of 2, and 7 of 7 on 7919a77): `isTracer` (Compile.lean) takes files there for the library's, which begin no tracing.
 test_sys_settrace\.TraceOpcodesTestCase\.test_09 | limit | no `opcode` events in a function that ran already when tracing began
 test_cmd_line\.\S*test_xoption_frozen_modules|test_ctypes\.\S*test_frozentable | limit | modules of the library are never frozen
-test_int\.\S*test_pylong_misbehavior | limit | conversions of integers do not go through `_pylong`
 test_ast\.\S*test_stdlib_validates | cpython | our library is not in the directory of the tests
 test_pydoc\.\S*(test_mixed_case_module_names|test_synopsis_sourceless) | cpython | the library of the run is not an installed one, and compiled code is kept elsewhere
 test_import\.\S*test_(isolated_config|python_compat) | limit | the loader of the library in the binary is not one of CPython's

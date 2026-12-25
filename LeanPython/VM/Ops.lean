@@ -1701,7 +1701,7 @@ def dictOfKw (kw : Kw) : M Dict := do
 /-- Set with a known hash, keeping the dict unshared. -/
 def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
   match ← Dict.findIn r h k eqv with
-  | some i => modDict r (·.setAt i v)
+  | some i => if !(← hasAt r i v) then modDict r (·.setAt i v)
   | none => dictRoom r; modDict r (·.push h k v)
 def dictSetR (r : U) (k v : Value) : M Unit := do
   match k with
@@ -1722,6 +1722,13 @@ def dictDel (r : U) (k : @& Value) : M (Option Value) := do
 
 /-- Limit on the length of decimal integers in text, 0 for none. -/
 initialize maxDigits : Cell Nat ← mkCell 4300
+/-- What a program put in the place of a function of `_pylong`, which CPython calls for big numbers: ours are converted by GMP, and the module is not asked
+as long as it is the one of the library. -/
+@[noinline] def ownPylong (name : String) : M (Option Value) := do
+  let some (.module d) := (← rdDict sysModules).getStr? "_pylong" | return none
+  let some f := (← rdDict d).getStr? name | return none
+  if let .func r := f then if (← (r.ref FuncData).get).globals.raw == d.raw then return none
+  return some f
 /-- `repr` of modules. -/
 initialize modReprHook : Cell Value ← mkCell .none
 
@@ -1883,6 +1890,11 @@ where
 /-- Decimal text of an integer, refused beyond the configured number of digits. -/
 partial def intText (n : Int) : M String := do
   let lim ← maxDigits.get
+  if n.natAbs.log2 ≥ 30000 then if let some f ← ownPylong "int_to_decimal_string" then
+    if lim > 0 && n.natAbs.log2 * 30102 / 100000 > lim then
+      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+    let .str s := (← call f #[.int n]).prim | typeError "_pylong.int_to_decimal_string did not return a str"
+    return s
   if lim > 0 && n.natAbs.log2 > 2128 then
     if n.natAbs.log2 * 30102 / 100000 > lim then
       valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"

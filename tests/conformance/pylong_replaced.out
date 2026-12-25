@@ -1,0 +1,17 @@
+1000 ('str', 304) ('str', 305)
+29999 ('str', 9033) ('str', 9034)
+30000 <6> <4>
+30001 <2> <8>
+30030 <4> <6>
+40000 <6> <4>
+90000 <6> <4>
+100000 <6> <4>
+100 ('int', 100) ('int', 101) ('int', 120) ValueError: invalid literal for int() with base 10: '3333333333333333333333333333333333333333333333333
+6000 ('int', 6000) ('int', 6001) ('int', 7225) ValueError: invalid literal for int() with base 10: '3333333333333333333333333333333333333333333333333
+6001 -7 -7 ('int', 7226) ValueError: invalid literal for int() with base 10: '3333333333333333333333333333333333333333333333333
+9000 7 7 <5> ValueError: invalid literal for int() with base 10: '3333333333333333333333333333333333333333333333333
+30001 ValueError: Exceeds the limit (30000 digits) for integer string conversion: value has 30001 digits; us ValueError: Exceeds the limit (30000 digits) for integer string conversion: value has 30001 digits; us ValueError: Exceeds the limit (30000 digits) for integer string conversion; use sys.set_int_max_str_di ValueError: invalid literal for int() with base 10: '3333333333333333333333333333333333333333333333333
+[30001, 30001, 30002, 30002, 30031, 30031, 40001, 40001, 90001, 90001, 100001, 100001, (6001, '333'), (6001, '333'), (9000, '333'), (9000, '333'), 35998, 35998]
+TypeError: _pylong.int_to_decimal_string did not return a str TypeError: _pylong.int_from_string did not return an int
+ZeroDivisionError: division by zero ZeroDivisionError: division by zero
+('str', 15054) True
