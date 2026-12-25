@@ -16,11 +16,11 @@ mrp_workorder | c9c3b39 | 113 | 113 | 340 | 743 (indicative) | 700 | 1407
 stock_barcode | c9c3b39 | 263 | 263 | 1406 | 2005 (indicative) | 729 | 1550
 web_studio | c9c3b39 | 285 | 285 | 806 | 1086 (indicative) | 1062 | 1859
 knowledge | c9c3b39 | 160 | 159 | 266 | 463 (indicative) | 710 | 1218
-appointment | not yet | | | 134 | |
-account_asset | not yet | | | 289 | |
-timesheet_grid | not yet | | | 256 | |
-sale_renting | not yet | | | 130 | |
-hr_appraisal | not yet | | | 78 | |
+appointment | c9c3b39 | 156 | 156 | 134 | 333 (indicative) | 710 | 1336
+account_asset | c9c3b39 | 244 | 244 | 289 | 874 (indicative) | 875 | 1455
+timesheet_grid | c9c3b39 | 129 | 129 | 256 | 570 (indicative) | 897 | 1474
+sale_renting | c9c3b39 | 52 | 52 | 130 | 301 (indicative) | 849 | 1327
+hr_appraisal | c9c3b39 | 68 | 68 | 78 | 193 (indicative) | 701 | 1198
 
 Not a success with CPython, or different:
 enterprise_web: web.tests.test_js:MobileWebSuite.test_unit_mobile: CPython FAIL
