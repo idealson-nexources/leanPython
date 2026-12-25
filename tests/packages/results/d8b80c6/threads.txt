@@ -1,0 +1,18 @@
+ok        cryptography
+          cpython: 1035340 jobs, memory 33 MB now, 34 MB at most
+          ours: 362212 jobs, memory 110 MB now, 110 MB at most
+ok        lxml
+          cpython: 609883 jobs, memory 29 MB now, 30 MB at most
+          ours: 100610 jobs, memory 103 MB now, 107 MB at most
+ok        pillow
+          cpython: 537611 jobs, memory 40 MB now, 43 MB at most
+          ours: 193810 jobs, memory 149 MB now, 151 MB at most
+ok        numpy
+          cpython: 637721 jobs, memory 61 MB now, 62 MB at most
+          ours: 151246 jobs, memory 188 MB now, 191 MB at most
+ok        orjson
+          cpython: 1829778 jobs, memory 19 MB now, 20 MB at most
+          ours: 96567 jobs, memory 92 MB now, 98 MB at most
+ok        psycopg2
+          cpython: 489317 jobs, memory 28 MB now, 28 MB at most
+          ours: 171126 jobs, memory 113 MB now, 116 MB at most
