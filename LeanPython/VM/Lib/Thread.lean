@@ -111,8 +111,15 @@ def gilSetup : BaseIO Unit := do
   discard <| gilOp 0
   holder.set (← ident)
 
-/-- To do once the turn is taken. -/
+@[extern c inline "({ extern int pause(void); for (;;) pause(); lean_box(0); })"] private opaque stopPrim (u : Unit) : BaseIO Unit
+/-- This thread, which has the turn, gives it and does nothing any more. -/
+@[noinline] def stopHere : BaseIO Unit := do
+  holder.set 0
+  discard <| gilOp 2
+  stopPrim ()
+/-- To do once the turn is taken. The threads that are still there when the program ends stop at this point, as in CPython. -/
 def tookTurn (me : Nat) : BaseIO Unit := do
+  if ← finalizing.get then if me != (← mainThread.get) then stopHere
   holder.set me
   curThread.set me
   ioThread.set me

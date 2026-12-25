@@ -24,7 +24,7 @@ ALLOWED = {
     },
     "Lib/Thread.lean": {
         "gilShare": "only sets the time", "gilSetup": "makes it", "takeTurn": "", "giveTurn": "", "gilRelease": "", "gilAcquire": "",
-        "yieldTurn": "gives it and has it back in C", "waitLock": "the same", "wakeLocks": "only says that a lock is free",
+        "stopHere": "the end of a thread that outlives the program", "yieldTurn": "gives it and has it back in C", "waitLock": "the same", "wakeLocks": "only says that a lock is free",
         "threadMainPrim": "takes it first and gives it last", "spawnPrim": "waits, in its turn, until the new thread has said its number", "newThread": "", "startThread": "",
     },
     "Capi/State.lean": {

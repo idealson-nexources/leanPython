@@ -2056,8 +2056,8 @@ def heapKey : Value → Option USize
   | .tuple _ | .slice .. | .meth .. | .mproxy _ => none
   | _ => some 0
 
-/-- Everything that can be reached from `roots`, them included. -/
-def reachable (roots : Array Value) : BaseIO (Array Value) := do
+/-- Everything that can be reached from `roots`, them included. The dictionaries whose storage is in `shut` are not entered. -/
+def reachable (roots : Array Value) (shut : Std.HashSet USize := {}) (weak := true) : BaseIO (Array Value) := do
   let mut todo := roots
   let mut seen : Std.HashSet USize := {}
   let mut out := #[]
@@ -2066,7 +2066,8 @@ def reachable (roots : Array Value) : BaseIO (Array Value) := do
     let v := todo[i]!
     i := i + 1
     -- also what only a native frame holds, as the module locks of `importlib`
-    if let .weak w := v.prim then if let some x ← weakGet (← (w.ref WeakData).get) then todo := todo.push x
+    if weak then if let .weak w := v.prim then if let some x ← weakGet (← (w.ref WeakData).get) then todo := todo.push x
+    if let .dict r := v then if shut.contains r.addr then continue
     if let some k := heapKey v then
       if k == 0 || seen.contains k then continue
       seen := seen.insert k
