@@ -481,6 +481,7 @@ def initType : BaseIO Unit := do
       if let some n ← lookupMro mt "__new__" then
         let stock ← match n with | .bi "__new__" 0 r => (do return (← rdFn r).owner.is typeT) | _ => pure false
         if !stock then return ← callKw (← getattr mt "__new__") (#[mt] ++ a.extract 1 a.size) kw
+    let src ← if (← plainDict? a[3]!).isSome then pure src else dref (← dictCopy a[3]!)
     newClass mt name bs (← mkU { (← rdDict src) with guard := none, fwd := none }) kw
   reg typeT "__init__" fun a kw => do
     if a.size == 2 && !kw.isEmpty then typeError "type.__init__() takes no keyword arguments"

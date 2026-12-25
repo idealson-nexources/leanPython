@@ -156,44 +156,10 @@ def dref (v : Value) : M U := do
 def sref (v : Value) : M U := do
   match v.prim with | .set r | .fset r => return r | _ => typeError s!"expected a set, got {← typeName v}"
 
-/-- Is this method the one of the built-in class? -/
-def isStock (v : Value) (name : String) : M Bool := do
-  let .obj c _ _ := v | return true
-  let f ← lookupMro c name
-  return f matches some (.bi ..)
-
-def dictUpdate (r : U) (v : Value) : M Unit := do
-  let merge (s : U) : M Unit := do
-    if s.addr == r.addr then return
-    let es := (← rdDict s).entries
-    let n := (← rdDict s).live
-    let d ← rdDict r
-    if d.entries.isEmpty && n == es.size && d.fwd.isNone && d.slots.isEmpty then
-      let c := (← rdDict s).copy
-      return ← modDict r fun d => { c with guard := d.guard }
-    for e in es do
-      if !(e.k matches .unbound) then
-        dictSetH r e.h e.k e.v
-        if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
-  if let .dict s := v.prim then if ← isStock v "__iter__" then return ← merge s
-  if let some ks ← tryAttr v "keys" then
-    for k in ← keysOf v ks do dictSetR r k (← getitem v k)
-  else
-    let it ← getIter v
-    let mut i := 0
-    repeat do
-      let some p ← next? it | break
-      let kv ← match p with
-        | .tuple a => pure a
-        | _ => try fastArr p catch e =>
-          if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
-      if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
-      dictSetR r kv[0]! kv[1]!
-      i := i + 1
 /-- `PyDict_Copy`: a class that redefines `__iter__` is asked for its keys. -/
 def dictCopy (v : Value) : M Value := do
   let d ← rdDict (← dref v)
-  if d.live == 0 || (← isStock v "__iter__") then return ← mkDict d.copy
+  if d.live == 0 || (← plainDict? v).isSome then return ← mkDict d.copy
   let r ← mkU Dict.empty
   dictUpdate r v
   return .dict r
@@ -222,10 +188,10 @@ def itemsXor (a b : U) : M PSet := do
   let mut s := PSet.empty
   for e in (← rdDict b).entries do
     if !(e.k matches .unbound) then
-      let i ← rest.find e.h e.k eqv
-      let same ← match i with | some i => eqv rest.entries[i]!.v e.v | none => pure false
-      if same then rest := rest.eraseAt i.get!
-      else s ← setAdd s (.tuple #[e.k, e.v])
+      let same ← match ← rest.find e.h e.k eqv with | some i => eqv rest.entries[i]!.v e.v | none => pure false
+      -- looked for once more to be taken out
+      if same then if let some i ← rest.find e.h e.k eqv then rest := rest.eraseAt i
+      if !same then s ← setAdd s (.tuple #[e.k, e.v])
   for (k, v) in rest.items do s ← setAdd s (.tuple #[k, v])
   return s
 
@@ -321,11 +287,11 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
   | .mod, .str s, _ => return some (.str (← percent s b false))
   | .mod, .bytes s, _ => return some (.bytes (unLatin1 (← percent (latin1 s) b true)))
   | .mod, .bytearray r, _ => return some (.bytearray (← mkU (unLatin1 (← percent (latin1 (← (r.ref ByteArray).get)) b true))))
-  | .bitOr, .dict x, .dict y => do
-    let r ← mkU (← rdDict x).copy
-    dictUpdate r (.dict y)
-    return some (.dict r)
   | _, _, _ =>
+    if op == .bitOr then if let .dict x := a then if b.prim matches .dict _ then
+      let r ← mkU (← rdDict x).copy
+      dictUpdate r b
+      return some (.dict r)
     if op == .bitOr || op == .bitAnd || op == .sub || op == .bitXor then
       let isView : Value → Bool | .dview k _ => k % 4 != 1 | _ => false
       match a, b with

@@ -270,21 +270,18 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   let r ← dictOf o
   let v ← fromC other
   if how == 1 then
-    if ← (if v.prim matches .dict _ then pure true else return (← tryAttr v "keys").isSome) then discard <| callMeth (.dict r) "update" #[v]
+    if ← (if v.prim matches .dict _ then pure true else do pure (← tryAttr v "keys").isSome) then LeanPython.VM.dictUpdate r v
     else throw (← mkExc (excT "AttributeError") #[.str s!"'{← typeName v}' object has no attribute 'keys'"])
     return
-  -- a subclass that iterates as `dict` does is read directly
-  if v matches .obj .. then if let .dict d := v.prim then
-    match ← lookupMro (← typeOfM v) "__iter__", ← lookupMro dictT "__iter__" with
-    | some f, some g => if sameObj f g then
-      for (k, x) in (← rdDict d).items do
-        if (← dictGetR r k).isSome then
-          if how == 2 then throw (← mkExc (excT "KeyError") #[k])
-        else dictSetR r k x
-      return
-    | _, _ => pure ()
-  let ks ← match v with | .dict d => pure (← rdDict d).keys | _ => toArr (← callMeth v "keys" #[])
-  for k in ks do
+  if let some d ← plainDict? v then
+    let d ← rdDict d
+    for e in d.entries do
+      if !(e.k matches .unbound) then
+        if (← Dict.findIn r e.h e.k eqv).isSome then
+          if how == 2 then keyError e.k
+        else discard <| putAt r e.h e.k e.v
+    return
+  for k in ← toArr (← callMeth v "keys" #[]) do
     if (← dictGetR r k).isSome then
       if how == 2 then throw (← mkExc (excT "KeyError") #[k])
       continue

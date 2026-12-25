@@ -365,9 +365,10 @@ def initDicts : BaseIO Unit := do
       match pairs with
       | some kvs => for (k, x) in kvs do setitem v k x
       | none =>
-        if (← tryAttr o "keys").isSome then
-          forEach (← callMeth o "keys" #[]) fun k => do setitem v k (← getitem o k); return true
+        if let some keys ← tryAttr o "keys" then
+          forEach (← call keys #[]) fun k => do setitem v k (← getitem o k); return true
         else
+          let o ← match ← tryAttr o "items" with | some items => call items #[] | none => pure o
           let i ← mkCell 0
           forEach o fun p => do
             let n ← i.get
@@ -475,8 +476,7 @@ def initDicts : BaseIO Unit := do
       let d ← rdDict (← dOf v)
       if d.live == 0 then return n ++ "()"
       for k in d.slots.extract 1 d.slots.size do if (← d.find (← hashV k) k eqv).isNone then keyError k
-      let items ← if ← plain v then toArr (.dview 2 (← dOf v)) >>= (·.mapM fun p => return match p with | .tuple #[k, x] => (k, x) | p => (p, .none)) else (← toArr (← callMeth v "items" #[])).mapM fun p => do
-        match p with | .tuple #[k, x] => return (k, x) | p => return (p, .none)
+      let items := (← rdDict (← dref (← dictCopy v))).items
       let xs ← items.toList.mapM fun (k, x) => return s!"{← reprV k}: {← reprV x}"
       return n ++ "({" ++ ", ".intercalate xs ++ "})"
     return .str s
@@ -486,14 +486,14 @@ def initDicts : BaseIO Unit := do
   regS odictT "__or__" "other, /" fun v a => do
     if !(a[0]!.prim matches .dict _) then return .notImpl
     let r ← call (typeOf v) #[v]
-    discard <| callMeth r "update" #[a[0]!]
+    update r #[a[0]!] #[] "update"
     return r
   regS odictT "__ror__" "other, /" fun v a => do
     if !(a[0]!.prim matches .dict _) then return .notImpl
     let r ← call (typeOf v) #[a[0]!]
-    discard <| callMeth r "update" #[v]
+    update r #[v] #[] "update"
     return r
-  regS odictT "__ior__" "other, /" fun v a => do discard <| callMeth v "update" #[a[0]!]; return v
+  regS odictT "__ior__" "other, /" fun v a => do update v #[a[0]!] #[] "update"; return v
   regGet odictT "__dict__" instDict (some setOwnDict)
   -- fields of named tuples: index, docstring
   let tg (v : Value) : M (Cell (Array Value)) := payload (Array Value) v

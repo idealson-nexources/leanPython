@@ -1,0 +1,308 @@
+numbers without an order
+[3, nan, 1, 2] [nan, 1.0, 2.0, 3.0, nan] [3.0, 1.0, nan, 2.0, 0.5]
+2 [5, nan] [5, nan] [0, 1] [(5, 0), (nan, 1)]
+3 [3, nan, 0.3717933555623072] [3, nan, 0.3717933555623072] [0, 1, 2] [(3, 0), (nan, 1), (0.3717933555623072, 2)]
+5 [nan, 0.013114189588902203, nan, nan, nan] [nan, 0.013114189588902203, nan, nan, nan] [0, 1, 2, 3, 4] 218675013c25
+10 3a9248ce572d 8e7b377ed835 [0, 1, 6, 5, 9, 2, 3, 4, 7, 8] 18810d537840
+40 989641df8619 1cb6a44b7ac5 88c605a6e49e 7d1b030ab4ac
+63 98acda8eb4a6 d731fffef48a 60c312142c14 7c609dedf63a
+64 a3cc611aa26a 74c85ee01673 67727729124c 64767fb15c2c
+65 9d6f3d34667f 90c5167a8c92 85f62a4a4eaf 4c61ee49d49f
+100 b4ac0effaec8 cfebf6ce32f7 913a13902215 dee21aa4941e
+300 6ccaef555fa4 6877e0c7a187 0fb59f2b8c7d 26d7590cf0b4
+1000 548a65deb334 c0654381dc93 fdd28e97c868 d8ab96bc4a6b
+comparisons
+2 any NoOrder False [1, 1] 1 [(1, 1)]
+2 any NoOrder True [1, 1] 1 [(1, 1)]
+2 any Order False [1, 1] 1 [(1, 1)]
+2 any Order True [1, 1] 1 [(1, 1)]
+2 up NoOrder False [0, 1] 1 [(1, 0)]
+2 up NoOrder True [0, 1] 1 [(0, 1)]
+2 up Order False [0, 1] 1 [(1, 0)]
+2 up Order True [1, 0] 1 [(0, 1)]
+2 down NoOrder False [1, 0] 1 [(0, 1)]
+2 down NoOrder True [1, 0] 1 [(1, 0)]
+2 down Order False [0, 1] 1 [(0, 1)]
+2 down Order True [1, 0] 1 [(1, 0)]
+2 same NoOrder False [1, 1] 1 [(1, 1)]
+2 same NoOrder True [1, 1] 1 [(1, 1)]
+2 same Order False [1, 1] 1 [(1, 1)]
+2 same Order True [1, 1] 1 [(1, 1)]
+2 saw NoOrder False [0, 1] 1 [(1, 0)]
+2 saw NoOrder True [0, 1] 1 [(0, 1)]
+2 saw Order False [0, 1] 1 [(1, 0)]
+2 saw Order True [1, 0] 1 [(0, 1)]
+2 two NoOrder False [0, 1] 1 [(1, 0)]
+2 two NoOrder True [0, 1] 1 [(0, 1)]
+2 two Order False [0, 1] 1 [(1, 0)]
+2 two Order True [1, 0] 1 [(0, 1)]
+3 any NoOrder False [0, 2, 2] 4 [(0, 2), (2, 0), (2, 2), (2, 0)]
+3 any NoOrder True [2, 2, 0] 4 [(0, 2), (2, 0), (2, 2), (2, 0)]
+3 any Order False [0, 2, 2] 3 [(0, 2), (2, 0), (2, 2)]
+3 any Order True [2, 2, 0] 3 [(0, 2), (2, 0), (2, 2)]
+3 up NoOrder False [0, 1, 2] 2 [(1, 0), (2, 1)]
+3 up NoOrder True [0, 1, 2] 2 [(1, 2), (0, 1)]
+3 up Order False [0, 1, 2] 2 [(1, 0), (2, 1)]
+3 up Order True [2, 1, 0] 2 [(1, 2), (0, 1)]
+3 down NoOrder False [2, 1, 0] 2 [(1, 2), (0, 1)]
+3 down NoOrder True [2, 1, 0] 2 [(1, 0), (2, 1)]
+3 down Order False [0, 1, 2] 2 [(1, 2), (0, 1)]
+3 down Order True [2, 1, 0] 2 [(1, 0), (2, 1)]
+3 same NoOrder False [1, 1, 1] 2 [(1, 1), (1, 1)]
+3 same NoOrder True [1, 1, 1] 2 [(1, 1), (1, 1)]
+3 same Order False [1, 1, 1] 2 [(1, 1), (1, 1)]
+3 same Order True [1, 1, 1] 2 [(1, 1), (1, 1)]
+3 saw NoOrder False [0, 1, 2] 2 [(1, 0), (2, 1)]
+3 saw NoOrder True [0, 1, 2] 2 [(1, 2), (0, 1)]
+3 saw Order False [0, 1, 2] 2 [(1, 0), (2, 1)]
+3 saw Order True [2, 1, 0] 2 [(1, 2), (0, 1)]
+3 two NoOrder False [0, 2, 1] 2 [(2, 0), (1, 2)]
+3 two NoOrder True [2, 0, 1] 4 [(2, 1), (0, 2), (0, 2), (0, 1)]
+3 two Order False [0, 1, 2] 4 [(2, 0), (1, 2), (1, 2), (1, 0)]
+3 two Order True [2, 1, 0] 4 [(2, 1), (0, 2), (0, 2), (0, 1)]
+5 any NoOrder False [3, 0, 0, 0, 2] 4 [(0, 2), (0, 0), (0, 0), (3, 0)]
+5 any NoOrder True [2, 0, 0, 0, 3] 8 a72fa36b2f3b
+5 any Order False [0, 0, 0, 2, 3] 8 a7dc507ebd47
+5 any Order True [3, 2, 0, 0, 0] 8 f61ddd45cb05
+5 up NoOrder False [0, 1, 2, 3, 4] 4 [(1, 0), (2, 1), (3, 2), (4, 3)]
+5 up NoOrder True [0, 1, 2, 3, 4] 4 [(3, 4), (2, 3), (1, 2), (0, 1)]
+5 up Order False [0, 1, 2, 3, 4] 4 [(1, 0), (2, 1), (3, 2), (4, 3)]
+5 up Order True [4, 3, 2, 1, 0] 4 [(3, 4), (2, 3), (1, 2), (0, 1)]
+5 down NoOrder False [4, 3, 2, 1, 0] 4 [(3, 4), (2, 3), (1, 2), (0, 1)]
+5 down NoOrder True [4, 3, 2, 1, 0] 4 [(1, 0), (2, 1), (3, 2), (4, 3)]
+5 down Order False [0, 1, 2, 3, 4] 4 [(3, 4), (2, 3), (1, 2), (0, 1)]
+5 down Order True [4, 3, 2, 1, 0] 4 [(1, 0), (2, 1), (3, 2), (4, 3)]
+5 same NoOrder False [1, 1, 1, 1, 1] 4 [(1, 1), (1, 1), (1, 1), (1, 1)]
+5 same NoOrder True [1, 1, 1, 1, 1] 4 [(1, 1), (1, 1), (1, 1), (1, 1)]
+5 same Order False [1, 1, 1, 1, 1] 4 [(1, 1), (1, 1), (1, 1), (1, 1)]
+5 same Order True [1, 1, 1, 1, 1] 4 [(1, 1), (1, 1), (1, 1), (1, 1)]
+5 saw NoOrder False [0, 1, 2, 3, 4] 4 [(1, 0), (2, 1), (3, 2), (4, 3)]
+5 saw NoOrder True [0, 1, 2, 3, 4] 4 [(3, 4), (2, 3), (1, 2), (0, 1)]
+5 saw Order False [0, 1, 2, 3, 4] 4 [(1, 0), (2, 1), (3, 2), (4, 3)]
+5 saw Order True [4, 3, 2, 1, 0] 4 [(3, 4), (2, 3), (1, 2), (0, 1)]
+5 two NoOrder False [0, 2, 4, 1, 3] 4 [(2, 0), (4, 2), (1, 4), (3, 1)]
+5 two NoOrder True [3, 1, 4, 2, 0] 4 [(1, 3), (4, 1), (2, 4), (0, 2)]
+5 two Order False [0, 1, 2, 3, 4] 7 [(2, 0), (4, 2), (1, 4), (1, 2), (1, 0), (3, 2), (3, 4)]
+5 two Order True [4, 3, 2, 1, 0] 8 29b8cae0b5e7
+10 any NoOrder False [8, 3, 0, 5, 5, 7, 7, 4, 4, 1] 23 fc78bd770b42
+10 any NoOrder True [4, 7, 0, 5, 5, 8, 3, 1, 4, 7] 21 ef72c6ef3314
+10 any Order False [0, 1, 3, 4, 4, 5, 5, 7, 7, 8] 22 1e22bf92c0f7
+10 any Order True [8, 7, 7, 5, 5, 4, 4, 3, 1, 0] 23 bed8f0ec955f
+10 up NoOrder False [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 9 6975d20a857a
+10 up NoOrder True [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 9 2e9d0f4641b0
+10 up Order False [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 9 6975d20a857a
+10 up Order True [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] 9 2e9d0f4641b0
+10 down NoOrder False [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] 9 2e9d0f4641b0
+10 down NoOrder True [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] 9 6975d20a857a
+10 down Order False [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 9 2e9d0f4641b0
+10 down Order True [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] 9 6975d20a857a
+10 same NoOrder False [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] 9 0588853a52f5
+10 same NoOrder True [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] 9 0588853a52f5
+10 same Order False [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] 9 0588853a52f5
+10 same Order True [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] 9 0588853a52f5
+10 saw NoOrder False [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 9 6975d20a857a
+10 saw NoOrder True [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 9 2e9d0f4641b0
+10 saw Order False [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 9 6975d20a857a
+10 saw Order True [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] 9 2e9d0f4641b0
+10 two NoOrder False [0, 2, 9, 4, 1, 6, 3, 8, 5, 7] 20 e87f4182ea7d
+10 two NoOrder True [6, 9, 4, 7, 2, 5, 0, 3, 8, 1] 19 61ce4423b807
+10 two Order False [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] 20 e88bea9817c6
+10 two Order True [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] 22 ba7fc1151bc5
+40 any NoOrder False 5115cd608b3e 160 8ed4221e52c2
+40 any NoOrder True e0ed0692d4c6 161 993aea993fce
+40 any Order False bd8efb930e93 157 5fa42a3f78d4
+40 any Order True 20c06a2a20cd 164 1ed92c41304e
+40 up NoOrder False d8c4d0616acc 39 7c1d12a8df7f
+40 up NoOrder True d8c4d0616acc 39 f648ef2a383b
+40 up Order False d8c4d0616acc 39 7c1d12a8df7f
+40 up Order True 97e510f1687d 39 f648ef2a383b
+40 down NoOrder False 97e510f1687d 39 f648ef2a383b
+40 down NoOrder True 97e510f1687d 39 7c1d12a8df7f
+40 down Order False d8c4d0616acc 39 f648ef2a383b
+40 down Order True 97e510f1687d 39 7c1d12a8df7f
+40 same NoOrder False 3b85c15c14ce 39 8c9c7521f670
+40 same NoOrder True 3b85c15c14ce 39 8c9c7521f670
+40 same Order False 3b85c15c14ce 39 8c9c7521f670
+40 same Order True 3b85c15c14ce 39 8c9c7521f670
+40 saw NoOrder False d8c4d0616acc 39 7c1d12a8df7f
+40 saw NoOrder True d8c4d0616acc 39 f648ef2a383b
+40 saw Order False d8c4d0616acc 39 7c1d12a8df7f
+40 saw Order True 97e510f1687d 39 f648ef2a383b
+40 two NoOrder False d454c9701e56 114 ea4f39084619
+40 two NoOrder True b5227edc2d28 117 4a4feebea335
+40 two Order False d8c4d0616acc 117 8dcc0400b550
+40 two Order True 97e510f1687d 118 93203946e9de
+63 any NoOrder False b14033ff64af 300 62350259450c
+63 any NoOrder True 8d8dbbd1af2e 288 a45bcc1e99ee
+63 any Order False 9e6c7acf179d 295 e99da9379bce
+63 any Order True 2a23135c3857 291 1ed2453ae58a
+63 up NoOrder False 74e491b00299 62 cc05e6ec8663
+63 up NoOrder True 74e491b00299 62 92e1e22494ca
+63 up Order False 74e491b00299 62 cc05e6ec8663
+63 up Order True c74c3f35f488 62 92e1e22494ca
+63 down NoOrder False c74c3f35f488 62 92e1e22494ca
+63 down NoOrder True c74c3f35f488 62 cc05e6ec8663
+63 down Order False 74e491b00299 62 92e1e22494ca
+63 down Order True c74c3f35f488 62 cc05e6ec8663
+63 same NoOrder False 9c77c80a022a 62 514724e555d6
+63 same NoOrder True 9c77c80a022a 62 514724e555d6
+63 same Order False 9c77c80a022a 62 514724e555d6
+63 same Order True 9c77c80a022a 62 514724e555d6
+63 saw NoOrder False 6efc84abf598 62 3d05b7a20cd5
+63 saw NoOrder True 6efc84abf598 62 7e0e28977e16
+63 saw Order False cce58d34348b 176 cdd63805776b
+63 saw Order True 5203881d65fa 238 972151df5537
+63 two NoOrder False d79eb2ad7314 62 693e39319b5c
+63 two NoOrder True c3b8e3bffbda 207 2568f0c9995e
+63 two Order False 74e491b00299 207 cb9d428a17a7
+63 two Order True c74c3f35f488 212 08c78ee569e4
+64 any NoOrder False 661baf3c1b63 295 ee1202fe1609
+64 any NoOrder True 0f98e377bf39 297 43fbe071e262
+64 any Order False f53dfd4735eb 303 4d180312d483
+64 any Order True f1b9ac804437 303 33290570b430
+64 up NoOrder False a076966b8169 63 8a48ab3acffe
+64 up NoOrder True a076966b8169 63 fc0dd119088d
+64 up Order False a076966b8169 63 8a48ab3acffe
+64 up Order True 904966e01e03 63 fc0dd119088d
+64 down NoOrder False 904966e01e03 63 fc0dd119088d
+64 down NoOrder True 904966e01e03 63 8a48ab3acffe
+64 down Order False a076966b8169 63 fc0dd119088d
+64 down Order True 904966e01e03 63 8a48ab3acffe
+64 same NoOrder False d0146cb4c437 63 e1c982733695
+64 same NoOrder True d0146cb4c437 63 e1c982733695
+64 same Order False d0146cb4c437 63 e1c982733695
+64 same Order True d0146cb4c437 63 e1c982733695
+64 saw NoOrder False c517e1a0ef4c 63 edc96c9e6aa1
+64 saw NoOrder True c517e1a0ef4c 63 f6b2b5bdb5c7
+64 saw Order False 3ff44476fb3c 125 2101c9b445c0
+64 saw Order True 284fed60c2a3 151 dcd296c406e2
+64 two NoOrder False 9e8d9dfbfe66 63 c75faa0b27dd
+64 two NoOrder True f3be9d2c0684 128 859264b075fe
+64 two Order False a076966b8169 126 188586723d61
+64 two Order True 904966e01e03 126 26c1e68aec0a
+65 any NoOrder False 806fda145e58 300 0e161cf235f3
+65 any NoOrder True ed2625641b7d 302 ee71a2d499fe
+65 any Order False 26642dc8aefa 308 a2b1c5470d4c
+65 any Order True debd88cbc433 301 44edd5572602
+65 up NoOrder False dfc521756675 64 11ad2547b5c8
+65 up NoOrder True dfc521756675 64 186fa0b211b5
+65 up Order False dfc521756675 64 11ad2547b5c8
+65 up Order True cf1f2838ffe5 64 186fa0b211b5
+65 down NoOrder False cf1f2838ffe5 64 186fa0b211b5
+65 down NoOrder True cf1f2838ffe5 64 11ad2547b5c8
+65 down Order False dfc521756675 64 186fa0b211b5
+65 down Order True cf1f2838ffe5 64 11ad2547b5c8
+65 same NoOrder False ba47b50190c3 64 c84e41a3e4d5
+65 same NoOrder True ba47b50190c3 64 c84e41a3e4d5
+65 same Order False ba47b50190c3 64 c84e41a3e4d5
+65 same Order True ba47b50190c3 64 c84e41a3e4d5
+65 saw NoOrder False 6c8b22340103 64 a95a61a4bedb
+65 saw NoOrder True 6c8b22340103 64 8803986e8634
+65 saw Order False 82e6e5fa7941 126 01dc22fe664d
+65 saw Order True f6ec8647e664 153 c26a7748b1b1
+65 two NoOrder False ac8df758fb3c 64 01d07e744979
+65 two NoOrder True bc8906f61a6c 64 91f6a28c27a1
+65 two Order False dfc521756675 128 58484da8badb
+65 two Order True cf1f2838ffe5 132 a55cb335b75b
+100 any NoOrder False 71a79e1d2118 490 a6f300814e3d
+100 any NoOrder True ba59687d2061 508 aed07b353030
+100 any Order False d63272c729fa 525 541f766ea801
+100 any Order True 8eef6f57e057 530 7566fccccd57
+100 up NoOrder False 904b9c78d725 99 3f35f09ef0b7
+100 up NoOrder True 904b9c78d725 99 fa4f27202d36
+100 up Order False 904b9c78d725 99 3f35f09ef0b7
+100 up Order True 90033791f553 99 fa4f27202d36
+100 down NoOrder False 90033791f553 99 fa4f27202d36
+100 down NoOrder True 90033791f553 99 3f35f09ef0b7
+100 down Order False 904b9c78d725 99 fa4f27202d36
+100 down Order True 90033791f553 99 3f35f09ef0b7
+100 same NoOrder False 2da9c3af4114 99 031c3ddb3adc
+100 same NoOrder True 2da9c3af4114 99 031c3ddb3adc
+100 same Order False 2da9c3af4114 99 031c3ddb3adc
+100 same Order True 2da9c3af4114 99 031c3ddb3adc
+100 saw NoOrder False 965afd878218 99 27b652203efe
+100 saw NoOrder True 965afd878218 99 7c48a2af406a
+100 saw Order False 012f953d3501 335 b4de6350281c
+100 saw Order True d059fd0417e1 485 f9e610d039ec
+100 two NoOrder False aaab2f3f3952 198 83007a385fd1
+100 two NoOrder True 21c42f47949d 200 c9540fe3a818
+100 two Order False 904b9c78d725 198 3fbc63b9fc48
+100 two Order True 90033791f553 198 7590f717629a
+300 any NoOrder False 9ee8fa126a21 1730 f595e99638b1
+300 any NoOrder True 26ed4be77125 1672 6f1442fc8778
+300 any Order False 8624666ab6cf 2074 e47c5a1fbe42
+300 any Order True b3099eab42d0 2074 615440b29171
+300 up NoOrder False ada9d1c6c34c 299 f4f6bfbb682d
+300 up NoOrder True ada9d1c6c34c 299 e93f13f563b4
+300 up Order False ada9d1c6c34c 299 f4f6bfbb682d
+300 up Order True 2278024ad2c2 299 e93f13f563b4
+300 down NoOrder False 2278024ad2c2 299 e93f13f563b4
+300 down NoOrder True 2278024ad2c2 299 f4f6bfbb682d
+300 down Order False ada9d1c6c34c 299 e93f13f563b4
+300 down Order True 2278024ad2c2 299 f4f6bfbb682d
+300 same NoOrder False ea0ff8fa5370 299 f32b5566ba7d
+300 same NoOrder True ea0ff8fa5370 299 f32b5566ba7d
+300 same Order False ea0ff8fa5370 299 f32b5566ba7d
+300 same Order True ea0ff8fa5370 299 f32b5566ba7d
+300 saw NoOrder False d28b030d17ab 299 e684c9fdcce7
+300 saw NoOrder True d28b030d17ab 299 d3b5ac1c41da
+300 saw Order False 71116c2421ff 1189 813e32704cab
+300 saw Order True a19af9df6ca1 1524 a1f63bf71e6c
+300 two NoOrder False e14ac3e891c4 598 f58a5fa2b2c3
+300 two NoOrder True ef35f77ca2c8 600 068a3241aa0e
+300 two Order False ada9d1c6c34c 598 6c6f189a4475
+300 two Order True 2278024ad2c2 598 a0b0a5952b7f
+1000 any NoOrder False 9aa52f4201a6 6049 affd89ffb19d
+1000 any NoOrder True c28e6bd802e0 6233 df8375ad84d3
+1000 any Order False b0f5eef738fa 8589 ba175728ac37
+1000 any Order True 00aa0eac5307 8653 83672c716bf9
+1000 up NoOrder False 52a67e4dd3d1 999 3511fbf73018
+1000 up NoOrder True 52a67e4dd3d1 999 1584a4987a19
+1000 up Order False 52a67e4dd3d1 999 3511fbf73018
+1000 up Order True e9a2f86feabc 999 1584a4987a19
+1000 down NoOrder False e9a2f86feabc 999 1584a4987a19
+1000 down NoOrder True e9a2f86feabc 999 3511fbf73018
+1000 down Order False 52a67e4dd3d1 999 1584a4987a19
+1000 down Order True e9a2f86feabc 999 3511fbf73018
+1000 same NoOrder False 67f58b03918c 999 f85c4aab5128
+1000 same NoOrder True 67f58b03918c 999 f85c4aab5128
+1000 same Order False 67f58b03918c 999 f85c4aab5128
+1000 same Order True 67f58b03918c 999 f85c4aab5128
+1000 saw NoOrder False 36377cffff4a 999 64c33e26a908
+1000 saw NoOrder True 36377cffff4a 999 01a88e801a07
+1000 saw Order False 3d261c0ac5ca 7391 7debb26210ac
+1000 saw Order True 7124240182cf 7373 ef1e417cd204
+1000 two NoOrder False f553b39930f5 1998 08ec364bfbd7
+1000 two NoOrder True 2d6493f65981 2000 04985ea45ab5
+1000 two Order False 52a67e4dd3d1 1998 8c3c6696ce13
+1000 two Order True e9a2f86feabc 1998 44d3ad298d12
+calls of key
+[3, 2, 1] [3, 1, 2]
+[1, 2, 3] [3, 1, 2]
+[(0, 'b'), (0, 'd'), (1, 'a'), (1, 'c')] [(1, 'a'), (1, 'c'), (0, 'b'), (0, 'd')]
+exceptions
+0 False (97, 49) 9043fc3fbd89
+0 True (36, 56) 9043fc3fbd89
+1 False (97, 72) a03457e69c4b
+1 True (53, 85) a03457e69c4b
+3 False (69, 30) b8273e17f2a2
+3 True (69, 72) b8273e17f2a2
+10 False (1, 4) 03d2a2eed85e
+10 True (14, 12) 6e241a2d636f
+30 False (17, 50) 1c373312cab1
+30 True (2, 32) 7c599ef05fc0
+100 False (18, 15) 75c158792d6d
+100 True (79, 87) 8e37510142a9
+200 False (70, 62) cfe79dd83bb9
+200 True (15, 17) a1c5e369e8f4
+400 False (29, 28) 90d6efa725c4
+400 True (76, 79) 1a1c07b02603
+'<' not supported between instances of 'str' and 'int' [5, 3, 'a', 1, 4]
+integer division or modulo by zero [5, 3, 0, 1, 4]
+a list that changes
+list modified during sort [1, 2, 3]
+list modified during sort [1, 2, 3]
+NotImplemented
+[1, 2, 3] [('lt', 1, 2), ('lt', 1, 2), ('gt', 2, 1), ('lt', 3, 1), ('lt', 3, 1), ('gt', 1, 3), ('lt', 3, 2), ('lt', 3, 2), ('gt', 2, 3)]
+[1, 2, 3] [('lt', 1, 2), ('gt', 2, 1), ('gt', 1, 3), ('lt', 3, 2), ('gt', 2, 3)]
+[1, 2, 3] [(1, 3), (2, 1), (2, 3), (2, 1)]

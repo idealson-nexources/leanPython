@@ -1368,21 +1368,64 @@ def funcStr (f : Value) : M String := do
 def keysOf (v keys : Value) (name : String := "keys") : M (Array Value) := do
   let ks ← call keys #[]
   fastOr ks (return s!"{← typeName v}.{name}() returned a non-iterable (type {← typeName ks})")
+/-- Is this method the one of the built-in class? -/
+def isStock (v : Value) (name : String) : M Bool := do
+  let .obj c _ _ := v | return true
+  let f ← lookupMro c name
+  return f matches some (.bi ..)
+/-- The dict whose items CPython reads directly for `v`: it iterates as `dict` does, whatever else its class redefines. The iterator of an `OrderedDict`
+is another one: there, the methods that a class redefines are asked. -/
+def plainDict? (v : Value) : M (Option U) := do
+  match v with
+  | .dict r => return some r
+  | .obj _ _ (.dict r) =>
+    if !(← isStock v "__iter__") then return none
+    if (← rdDict r).slots.size > 0 then
+      if !(← isStock v "keys") then return none
+      if !(← isStock v "__getitem__") then return none
+    return some r
+  | _ => return none
 /-- Items of a mapping, `none` if it is not one. -/
 def mapItems? (v : Value) : M (Option (Array (Value × Value))) := do
-  match v with
-  | .dict r => return some (← rdDict r).items
-  | _ =>
-    if let .dict r := v.prim then
-      -- CPython reads directly those that iterate as `dict` does, whatever else they redefine
-      if let some (.bi ..) ← lookupMro (typeOf v) "__iter__" then return some (← rdDict r).items
-    match ← tryAttr v "keys" with
-    | some k => return some (← (← keysOf v k).mapM fun k => return (k, ← getitem v k))
-    | none => return none
+  if let some r ← plainDict? v then return some (← rdDict r).items
+  match ← tryAttr v "keys" with
+  | some k => return some (← (← keysOf v k).mapM fun k => return (k, ← getitem v k))
+  | none => return none
 def mapItems (v : Value) : M (Array (Value × Value)) := do
   match ← mapItems? v with
   | some a => return a
   | none => typeError s!"'{← typeName v}' object is not a mapping"
+
+/-- `dict_update_arg`: what `update` and `|=` put into a dict; for `DICT_UPDATE`, something that is not a mapping is refused (`onlyMap`). -/
+def dictUpdate (r : U) (v : Value) (onlyMap : Bool := false) : M Unit := do
+  let merge (s : U) : M Unit := do
+    if s.addr == r.addr then return
+    let es := (← rdDict s).entries
+    let n := (← rdDict s).live
+    let d ← rdDict r
+    if d.entries.isEmpty && n == es.size && d.fwd.isNone && d.slots.isEmpty then
+      let c := (← rdDict s).copy
+      return ← modDict r fun d => { c with guard := d.guard }
+    for e in es do
+      if !(e.k matches .unbound) then
+        dictSetH r e.h e.k e.v
+        if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
+  if let some s ← plainDict? v then return ← merge s
+  if let some ks ← tryAttr v "keys" then
+    for k in ← keysOf v ks do dictSetR r k (← getitem v k)
+  else
+    if onlyMap then typeError s!"'{← typeName v}' object is not a mapping"
+    let it ← getIter v
+    let mut i := 0
+    repeat do
+      let some p ← next? it | break
+      let kv ← match p with
+        | .tuple a => pure a
+        | _ => try fastArr p catch e =>
+          if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
+      if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
+      dictSetR r kv[0]! kv[1]!
+      i := i + 1
 
 /-- Is the object iterable at all? One whose class has `None` for `__iter__` gets its message from `getIter`. -/
 def iterable (v : Value) : M Bool := do
@@ -1447,15 +1490,7 @@ def augment (op : BinOp) (a b : @& Value) : M Value := do
       (r.ref ByteArray).modify (repBytes · n)
       return a
   | .bitOr, .dict r => do
-    if !(b.prim matches .dict _) then
-      -- pairs are accepted as well
-      if (← tryAttr b "keys").isNone then
-        for x in ← drain (← getIter b) do
-          match ← unpack x 2 false with
-          | #[k, v] => dictSetR r k v
-          | _ => pure ()
-        return a
-    for (k, v) in ← mapItems b do dictSetR r k v
+    dictUpdate r b
     return a
   | _, .set r => if ← setInPlace op r b then return a
   | _, .obj .. =>
@@ -1704,13 +1739,19 @@ where
 /-- Values of `keys` in the mapping `v`, for a `match` statement. -/
 def mapValues (v : Value) (keys : Array Value) : M (Option (Array Value)) := do
   let mut vals := #[]
+  let get ← if v matches .dict _ || keys.isEmpty then pure Value.none else getattr v "get"
   let miss ← mkObj objectT .unbound
+  -- no code of the program runs to compare texts and integers: they need no set
+  let plain := keys.all (· matches .str _ | .int _)
+  let seen ← mkCell PSet.empty
   for h : i in [0:keys.size] do
     let k := keys[i]
-    if ← (keys.extract 0 i).anyM (eqv k ·) then valueError s!"mapping pattern checks duplicate key ({← reprV k})"
+    if ← (if plain then (keys.extract 0 i).anyM (eqv k ·) else (·.1) <$> setFindIn seen k) then
+      valueError s!"mapping pattern checks duplicate key ({← reprV k})"
+    if !plain then seen.set (← setAdd (← seen.get) k)
     let x ← match v with
       | .dict r => pure ((← dictGetR r k).getD miss)
-      | _ => callMeth v "get" #[k, miss]
+      | _ => call get #[k, miss]
     if x.is miss then return none
     vals := vals.push x
   return some vals
@@ -2026,14 +2067,18 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | none =>
         let v ← eval fr v
         setPos p
-        match v with
-        | .dict s =>
+        match ← plainDict? v with
+        | some s =>
           let s ← rdDict s
           if d.entries.isEmpty then d := s.copy
           else for e in s.entries do if !(e.k matches .unbound) then d ← match ← d.find e.h e.k eqv with
             | some i => pure (d.setAt i e.v)
             | none => pure (d.push e.h e.k e.v)
-        | _ => for (k, v) in ← mapItems v do d ← dictSet d k v
+        | none =>
+          let some ks ← tryAttr v "keys" | typeError s!"'{← typeName v}' object is not a mapping"
+          for k in ← keysOf v ks do
+            let x ← getitem v k
+            d ← dictSet d k x
     newDict d
   | .callX p f args kw => do
     let f ← eval fr f
@@ -3028,10 +3073,9 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
     let some vals ← mapValues v keys | return false
     for h : i in [0:ps.size] do if !(← matchP fr binds ps[i] vals[i]!) then return false
     if let some t := rest then
-      let mut d := Dict.empty
-      for (k, x) in ← mapItems v do d ← dictSet d k x
-      let r ← mkU d
-      for k in keys do discard <| dictDel r k
+      let r ← mkU Dict.empty
+      dictUpdate r v (onlyMap := true)
+      for k in keys do if (← dictDel r k).isNone then keyError k
       binds.modify (·.push (t, .dict r))
     return true
   | .cls c pos names pats => do

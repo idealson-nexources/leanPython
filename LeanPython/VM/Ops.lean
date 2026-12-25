@@ -1,6 +1,7 @@
 /- Operators, protocols (iteration, containers, hashing, comparison) and text conversion. -/
 import LeanPython.VM.Obj
 import LeanPython.VM.Buffer
+import LeanPython.VM.Timsort
 set_option autoImplicit false
 
 namespace LeanPython.VM
@@ -459,7 +460,10 @@ def binTry (op : BinOp) (a b x y : @& Value) (name : Nm) (rev : Bool) : M (Optio
   -- integers and floats leave wider numbers to the other operand, whose class may redefine the operator
   else match a, b.prim with
     | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex .. => return none
-    | _, bp => if op == .mult && isSeqV b && !isSeqV a then return none else numDone? b (← builtinOp op a (if op == .mod then b else bp))
+    | _, bp =>
+      if op == .mult && isSeqV b && !isSeqV a then return none
+      -- a dict may ask the class of the other one for its items
+      numDone? b (← builtinOp op a (if op == .mod || (op == .bitOr && bp matches .dict _) then b else bp))
 
 def binop (op : BinOp) (a b : @& Value) (inplace : Bool := false) : M Value := do
   -- two objects of the same class: only the method of the first is asked
@@ -984,6 +988,8 @@ partial def idOf (v : Value) : Nat :=
 /-- `id()` of a `mappingproxy`: programs read the dict of a class from the memory at that address (`Capi/TypeApi.lean`). -/
 initialize proxyId : Cell (Value → BaseIO Nat) ← mkCell fun v => pure (idOf v)
 
+/-- `contains`, below. -/
+initialize hasHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => pure false
 /-- Equality of a memory view and another object, if that one has a buffer. -/
 initialize viewEqHook : Cell (Value → Value → M (Option Bool)) ← mkCell fun _ _ => pure none
 
@@ -1033,36 +1039,27 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
     | some x, some y => return some (ordBool op (bytesLt x y) (x == y))
     | _, _ => idCmp isEq
 where
+  -- `dictview_richcompare`: is each item of one in the other? Items are looked for one by one, as values may have no hash.
   views (isEq : Bool) : M (Option Bool) := do
-    let k : Value → M (Option Value) := fun v => do match v with
-      | .dview 1 _ | .dview 5 _ => return none
-      | .dview _ _ | .set _ | .fset _ => return some (← newSet (← setOf (← toArr v)))
+    let size : Value → M (Option Nat) := fun v => do match v with
+      | .dview k r => if k % 4 == 1 then return none else return some (← rdDict r).live
+      | .set _ | .fset _ | .obj _ _ (.set _) | .obj _ _ (.fset _) => return some (← pyLen v)
       | _ => return none
-    match a, b with
-    -- `d.items() == e.items()` compares through the dicts, values being possibly unhashable
-    | .dview k x, .dview k' y =>
-      let (k, k') := (k % 4, k' % 4)
-      if k != 1 && k == k' then
-        let sub (x y : U) : M Bool := do
-          for e in (← rdDict x).entries do
-            if !(e.k matches .unbound) then
-              match ← (← rdDict y).get? e.h e.k eqv with
-              | none => return false
-              | some v => if k == 2 then if !(← eqv v e.v) then return false
-          return true
-        let n := (← rdDict x).live
-        let m := (← rdDict y).live
-        match op with
-        | .eq | .notEq => return some ((← onlyIf (n == m) (sub x y)) == (op == .eq))
-        | .ltE => return some (← onlyIf (n ≤ m) (sub x y))
-        | .lt => return some (← onlyIf (n < m) (sub x y))
-        | .gtE => return some (← onlyIf (m ≤ n) (sub y x))
-        | .gt => return some (← onlyIf (m < n) (sub y x))
-        | _ => return none
-    | _, _ => pure ()
-    match ← k a, ← k b with
-    | some x, some y => primCmp op x y
-    | _, _ => idCmp isEq
+    let some n ← size a | idCmp isEq
+    let some m ← size b | idCmp isEq
+    let within (x y : Value) : M Bool := do
+      let it ← getIter x
+      repeat do
+        let some e ← next? it | break
+        if !(← (← hasHook.get) y e) then return false
+      return true
+    match op with
+    | .eq | .notEq => return some ((← onlyIf (n == m) (if a matches .dview .. then within a b else within b a)) == (op == .eq))
+    | .ltE => return some (← onlyIf (n ≤ m) (within a b))
+    | .lt => return some (← onlyIf (n < m) (within a b))
+    | .gtE => return some (← onlyIf (m ≤ n) (within b a))
+    | .gt => return some (← onlyIf (m < n) (within b a))
+    | _ => return none
   idCmp (isEq : Bool) : M (Option Bool) := do
     if isEq then
       if a.is b then return some (op == .eq)
@@ -1146,9 +1143,11 @@ where
     let m := (← rdList y).size
     if op == .eq then return n == m else if op == .notEq then return n != m else return ordBool op (n < m) (n == m)
 
-/-- What of `v` is compared with `w`: a `bytearray` needs the class to find a buffer (`array.array`). -/
+/-- What of `v` is compared with `w`: a `bytearray` needs the class to find a buffer (`array.array`), a view of a dict to ask a set that has methods of its own. -/
 partial def cmpPrim (v w : Value) : Value := match v.prim with
   | .opq p => if w matches .bytearray _ then v else .opq p
+  | .set r => if w.prim matches .dview .. then v else .set r
+  | .fset r => if w.prim matches .dview .. then v else .fset r
   | p => p
 /-- Rich comparison returning whatever the operands' methods return. -/
 partial def richcmp (op : CmpOp) (a b : @& Value) : M Value := do
@@ -2291,61 +2290,53 @@ structure StrItem where
   v : Value
 instance : SortItem StrItem := { default := ⟨"", .none⟩, lt := fun a b => a.k < b.k }
 
-structure FloatItem where
-  k : Float
-  v : Value
-instance : SortItem FloatItem := { default := ⟨0, .none⟩, lt := fun a b => a.k < b.k }
-
-partial def msort (a : Array (Value × Value)) : M (Array (Value × Value)) := do
-  let lt (x y : Value × Value) : M Bool := do truthy (← richcmp .lt x.1 y.1)
-  if a.size ≤ 8 then
-    let mut out := Array.mkEmpty a.size
-    for x in a do
-      let mut k := out.size
-      while k > 0 do
-        if ← lt x out[k - 1]! then k := k - 1 else break
-      out := out.insertIdx! k x
-    return out
-  let m := a.size / 2
-  let x ← msort (a.extract 0 m)
-  let y ← msort (a.extract m a.size)
-  -- parts already in order
-  if !(← lt y[0]! x.back!) then return x ++ y
-  let mut out := Array.mkEmpty a.size
-  let mut i := 0
-  let mut j := 0
-  while i < x.size && j < y.size do
-    if ← lt y[j]! x[i]! then out := out.push y[j]!; j := j + 1
-    else out := out.push x[i]!; i := i + 1
-  return out ++ x.extract i x.size ++ y.extract j y.size
-
 @[extern c inline "({ extern void* malloc(size_t); extern void free(void*); struct e_ { int64_t k; size_t i; }; size_t n_ = lean_array_size(#1); lean_object** p_ = lean_array_cptr(#1); lean_object** v_ = lean_array_cptr(#2); lean_object* r_ = lean_box(0); struct e_* a_ = (struct e_*)malloc((2 * n_ + 1) * sizeof(struct e_)); struct e_* b_ = a_ + n_; int t_ = n_ ? lean_obj_tag(p_[0]) : 0, s_ = t_ == 7, ok_ = a_ && (t_ == 4 || t_ == 5 || t_ == 7); for (size_t i_ = 0; ok_ && i_ < n_; i_++) { lean_object* o_ = p_[i_]; int64_t k_ = 0; if (lean_obj_tag(o_) != t_) { ok_ = 0; break; } if (t_ == 4) { lean_object* z_ = lean_ctor_get(o_, 0); if (lean_is_scalar(z_)) k_ = lean_scalar_to_int64(z_); else { int l_ = ((int*)((char*)z_ + 8))[1]; uint64_t h_ = **(uint64_t**)((char*)z_ + 16); if ((l_ != 1 && l_ != -1) || h_ >> 63) { ok_ = 0; break; } k_ = l_ > 0 ? (int64_t)h_ : -(int64_t)h_; } } else if (t_ == 5) { double f_ = lean_ctor_get_float(o_, 0); if (f_ != f_) { ok_ = 0; break; } if (f_ == 0) f_ = 0; __builtin_memcpy(&k_, &f_, 8); if (k_ < 0) k_ = -(k_ & 0x7fffffffffffffffLL); } else { lean_object* z_ = lean_ctor_get(o_, 0); size_t l_ = lean_string_size(z_) - 1; const uint8_t* q_ = (const uint8_t*)lean_string_cstr(z_); uint64_t h_ = 0; if (l_ >= 8) { __builtin_memcpy(&h_, q_, 8); h_ = __builtin_bswap64(h_); } else for (size_t j_ = 0; j_ < 8; j_++) h_ = h_ << 8 | (j_ < l_ ? q_[j_] : 0); k_ = (int64_t)(h_ ^ 0x8000000000000000ULL); } a_[i_].k = k_; a_[i_].i = i_; } if (ok_) { for (size_t l_ = 0; l_ < n_; l_ += 8) { size_t h_ = l_ + 8 < n_ ? l_ + 8 : n_; for (size_t i_ = l_ + 1; i_ < h_; i_++) { struct e_ x_ = a_[i_]; size_t j_ = i_; while (j_ > l_ && (x_.k < a_[j_ - 1].k || (s_ && x_.k == a_[j_ - 1].k && ({ lean_object* u_ = lean_ctor_get(p_[x_.i], 0); lean_object* w_ = lean_ctor_get(p_[a_[j_ - 1].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) { a_[j_] = a_[j_ - 1]; j_--; } a_[j_] = x_; } } for (size_t g_ = 8; g_ < n_; g_ *= 2) { for (size_t l_ = 0; l_ < n_; l_ += 2 * g_) { size_t i_ = l_, m_ = l_ + g_ < n_ ? l_ + g_ : n_, j_ = m_, h_ = l_ + 2 * g_ < n_ ? l_ + 2 * g_ : n_, k_ = l_; if (m_ == h_ || !(a_[m_].k < a_[m_ - 1].k || (s_ && a_[m_].k == a_[m_ - 1].k && ({ lean_object* u_ = lean_ctor_get(p_[a_[m_].i], 0); lean_object* w_ = lean_ctor_get(p_[a_[m_ - 1].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) { __builtin_memcpy(b_ + l_, a_ + l_, (h_ - l_) * sizeof(struct e_)); continue; } while (i_ < m_ && j_ < h_) if ((a_[j_].k < a_[i_].k || (s_ && a_[j_].k == a_[i_].k && ({ lean_object* u_ = lean_ctor_get(p_[a_[j_].i], 0); lean_object* w_ = lean_ctor_get(p_[a_[i_].i], 0); size_t c_ = lean_string_size(u_), d_ = lean_string_size(w_); int m_ = c_ <= 8 && d_ <= 8 ? 0 : __builtin_memcmp(lean_string_cstr(u_), lean_string_cstr(w_), c_ < d_ ? c_ : d_); m_ < 0 || (m_ == 0 && c_ < d_); })))) b_[k_++] = a_[j_++]; else b_[k_++] = a_[i_++]; while (i_ < m_) b_[k_++] = a_[i_++]; while (j_ < h_) b_[k_++] = a_[j_++]; } struct e_* y_ = a_; a_ = b_; b_ = y_; } lean_object* o_ = lean_alloc_array(n_, n_); for (size_t i_ = 0; i_ < n_; i_++) { lean_object* x_ = v_[a_[i_].i]; lean_inc(x_); lean_array_cptr(o_)[i_] = x_; } r_ = lean_alloc_ctor(1, 1, 0); lean_ctor_set(r_, 0, o_); } free(a_ < b_ ? a_ : b_); r_; })"]
 private opaque sortPrim (keys vals : @& Array Value) : Option (Array Value)
 /-- `vals` in the order of `keys`, if these are all integers of 64 bits, all floats (without NaN) or all strings. -/
 @[noinline] def sortQuick (keys vals : @& Array Value) : Option (Array Value) := if keys.size == 0 || keys.size != vals.size then none else sortPrim keys vals
 
-/-- Sort by keys; those that are all integers or all strings are compared directly. -/
-def sortPairs (a : Array (Value × Value)) : M (Array Value) := do
-  if a.all (·.1 matches .int _) then
-    return (PureSort.sort (a.map fun x => ({ k := match x.1 with | .int n => n | _ => 0, v := x.2 } : IntItem))).map (·.v)
-  if a.all (·.1 matches .str _) then
-    return (PureSort.sort (a.map fun x => ({ k := match x.1 with | .str s => s | _ => "", v := x.2 } : StrItem))).map (·.v)
-  if a.all (·.1 matches .float _) then
-    return (PureSort.sort (a.map fun x => ({ k := match x.1 with | .float f => f | _ => 0, v := x.2 } : FloatItem))).map (·.v)
-  return (← msort a).map (·.2)
+/-- `vs` in the order of `ks`, and the exception of a comparison that ended the sort before, if any: `vs` is then in the order of that moment. Keys whose
+order is one and that run no code of the program are compared directly, the others as `list.sort` of CPython compares them, in the same order. -/
+def sortPairs (ks vs : Array Value) : M (Array Value × Option Value) := do
+  if let some r := sortQuick ks vs then return (r, none)
+  if ks.all (· matches .int _) then
+    return ((PureSort.sort (ks.zipWith (fun k v => ({ k := match k with | .int n => n | _ => 0, v } : IntItem)) vs)).map (·.v), none)
+  if ks.all (· matches .str _) then
+    return ((PureSort.sort (ks.zipWith (fun k v => ({ k := match k with | .str s => s | _ => "", v } : StrItem)) vs)).map (·.v), none)
+  -- `unsafe_object_compare`: objects of one class are asked once more after a first `NotImplemented`
+  let oneClass := match ks[0]? with
+    | some (.obj c ..) => ks.all fun | .obj c' .. => isCls c c' | _ => false
+    | _ => false
+  let less (i j : Nat) : M UInt8 := do
+    let a := ks[i]!
+    let b := ks[j]!
+    if oneClass then if let some r ← cmpTry .lt a b a b "__lt__" then return if ← truthy r then 1 else 0
+    return if ← truthy (← richcmp .lt a b) then 1 else 0
+  let failed ← mkCell Value.none
+  let (order, ok) ← Timsort.sort ks.size fun i j => do
+    match ← (less i j).toBaseIO with
+    | .ok r => return r
+    | .error e => failed.set e; return 2
+  return (order.map (vs[·]!), if ok then none else some (← failed.get))
+
+/-- `list.sort`: what `sortPairs` gives; an exception of `key` itself is raised. -/
+def sortKeyed (a : Array Value) (key : Value) (reverse : Bool) : M (Array Value × Option Value) := do
+  let ks ← if key matches .none then pure a else a.mapM fun x => call key #[x]
+  if !reverse then return ← sortPairs ks a
+  -- reversing before and after keeps equal items in their original order
+  let (r, e) ← sortPairs ks.reverse a.reverse
+  return (r.reverse, e)
 
 def sortV (a : Array Value) (key : Value) (reverse : Bool) : M (Array Value) := do
-  -- reversing before and after keeps equal items in their original order
-  let a := if reverse then a.reverse else a
-  let ks ← if key matches .none then pure a else a.mapM fun x => call key #[x]
-  if let some r := sortQuick ks a then return ← fin r
-  fin (← sortPairs (ks.zip a))
-where fin (r : Array Value) : M (Array Value) := return if reverse then r.reverse else r
+  let (r, e) ← sortKeyed a key reverse
+  if let some e := e then throw e
+  return r
 
 initialize
   getitemHook.set getitem
   eqHook.set eqv
 initialize hashHook.set hashV
+initialize hasHook.set contains
 
 /-- Is this function of a class written in Lean? -/
 private def isStock : Value → Bool

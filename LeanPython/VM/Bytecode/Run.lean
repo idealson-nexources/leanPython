@@ -505,8 +505,7 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     if let .list r ← m.peek arg then listExtend r v
   | 165 => do -- DICT_UPDATE
     let v ← m.pop
-    let items ← mapItems v
-    if let .dict r ← m.peek arg then for (k, x) in items do dictSetR r k x
+    if let .dict r ← m.peek arg then dictUpdate r v (onlyMap := true)
   | 164 => do -- DICT_MERGE
     let v ← m.pop
     let f ← m.peek (arg + 2)

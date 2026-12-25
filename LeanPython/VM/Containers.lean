@@ -108,8 +108,10 @@ def initSeqs : BaseIO Unit := do
       let touched := !sameArr (← r.get) mark || mark.size > 0
       r.set ys
       return touched
-    let ys ← try sortV xs (dUnb a[0]! .none) rev catch e => discard <| put xs; throw e
-    if ← put ys then valueError "list modified during sort"
+    let (ys, failed) ← try sortKeyed xs (dUnb a[0]! .none) rev catch e => discard <| put xs; throw e
+    let touched ← put ys
+    if let some e := failed then throw e
+    if touched then valueError "list modified during sort"
     return .none
   regS listT "__reversed__" "" fun l _ => do
     let .list r := l.prim | return .none
@@ -320,7 +322,14 @@ def initDicts : BaseIO Unit := do
   regS dictT "__sizeof__" "" fun d _ => do return .int ((← sizesOf (typeOf d)).1 + (tableSize (← rdDict (← dref d))).1 : Nat)
   for t in [keysT, itemsT] do
     regS t "isdisjoint" "other, /" fun v a => do
-      let it ← getIter a[0]!
+      let o := a[0]!
+      -- of a set or another view, the longer one is asked about the items of the shorter
+      let swap ← match o.prim with
+        | .set _ | .fset _ => pure ((← pyLen o) > (← pyLen v))
+        | .dview k _ => if k % 4 == 1 then pure false else pure ((← pyLen o) > (← pyLen v))
+        | _ => pure false
+      let (v, o) := if swap then (o, v) else (v, o)
+      let it ← getIter o
       repeat do
         let some x ← next? it | break
         if ← contains v x then return .bool false
