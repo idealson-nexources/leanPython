@@ -127,7 +127,7 @@ initialize
     ← fnS "_testinternalcapi" "iframe_getline" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lineno",
     ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do
         let mode := match a[3]! with | .int 1 => SrcMode.eval | .int 2 => .single | _ => .exec
-        let some tree ← (← unAstHook.get) a[0]! mode | typeError "expected an AST"
+        let some (tree, _) ← (← unAstHook.get) a[0]! mode | typeError "expected an AST"
         match ← (Gen.topUnit tree { optimize := (← index a[2]!).toNat, interactive := mode == .single }).toBaseIO with
         | .error e => raise "SystemError" e
         | .ok u =>

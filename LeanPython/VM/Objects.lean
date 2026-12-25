@@ -788,7 +788,7 @@ def initFuncs : BaseIO Unit := do
     if c.info.caps.size != d.caps.size then
       valueError s!"{d.name}() requires a code object with {d.caps.size} free vars, not {c.info.caps.size}"
     let code ← observedIn (.mk c.info c.body_ x) d.globals
-    renew r 2 x ({ · with code }))
+    renew r 2 x (·.withCode code))
   getF "__globals__" (fun d => globalsOf d.globals d.builtins) none true
   getF "__builtins__" (fun d => builtinsOf d.builtins) none true
   getF "__closure__" (fun d => return if d.caps.isEmpty then .none else .tuple (d.caps.map cellV)) none true
