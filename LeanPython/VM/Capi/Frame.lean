@@ -365,8 +365,163 @@ def nsOf (p : USize) : M (Option U × Value) := do
   if exc != 0 then raise "NotImplementedError" "a frame cannot be resumed with an exception"
   runSeen { ← frameC p with back := ← curFrame.get, callPos := ← curPos.get }
 @[export PyEval_EvalFrame] def evalFrame (p : USize) : BaseIO USize := evalFrameEx p 0
-@[export PyLean_PyEval_EvalFrameDefault] def evalFrameDefault (_ts _frame : USize) (_exc : UInt32) : BaseIO USize := obj do
-  raise "NotImplementedError" "frames of the interpreter are not those of CPython"
+
+-- PEP 523: a C function evaluates the frames. It gets a block laid out as `_PyInterpreterFrame`, made for this evaluation, which
+-- `_PyEval_EvalFrameDefault` takes back; the interpreter has no other. As in CPython, what the block of a call owns belongs to the evaluator until then.
+abbrev Off.iframe.f_code : USize := 0
+abbrev Off.iframe.f_funcobj : USize := 16
+abbrev Off.iframe.f_globals : USize := 24
+abbrev Off.iframe.f_builtins : USize := 32
+abbrev Off.iframe.f_locals : USize := 40
+abbrev Off.iframe.frame_obj : USize := 48
+abbrev Off.iframe.prev_instr : USize := 56
+abbrev Off.iframe.stacktop : USize := 64
+abbrev Off.iframe.owner : USize := 70
+abbrev Off.iframe.localsplus : USize := 72
+abbrev Off.code.co_code_adaptive : USize := 192
+/-- The frames that were given to C and have not run: what runs one, with the exception to raise there. -/
+initialize lentFrames : Cell (Std.HashMap USize (Option Value → M Value)) ← mkCell {}
+@[export PyLean_PyEval_EvalFrameDefault] def evalFrameDefault (_ts frame : USize) (exc : UInt32) : BaseIO USize := obj do
+  let some run ← lentFrames.modifyGet fun m => (m[frame]?, m.erase frame)
+    | raise "NotImplementedError" "_PyEval_EvalFrameDefault runs only a frame that the interpreter gave to be evaluated, and only once"
+  if exc == 0 then return ← deeper (run none)
+  let some e ← getErr | systemError "_PyEval_EvalFrameDefault: no exception to raise"
+  deeper (run (some e))
+
+/-- The function of a frame, or one that has its code. -/
+def funcOf (e : Evaluation) : M Value := do
+  if !(e.func matches .unbound) then return e.func
+  let i := e.fr.code.info
+  let l ← e.fr.locals.get
+  let caps := i.caps.map fun (_, k) => l[k]!
+  return .func (← mkU ({ code := e.fr.code, defaults := #[], caps := caps, globals := e.fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, builtins := e.fr.builtins } : FuncData))
+/-- The places in `localsplus` of what a frame has now, and the slot of each: the arguments when it begins, all variables when a generator goes on. -/
+def framePlaces (e : Evaluation) : M (Nat × Array (Nat × Nat)) := do
+  let i := e.fr.code.info
+  let mut out := #[]
+  if e.sent.isNone then
+    for k in [0:i.params.size] do out := out.push (k, k)
+    if let some r ← if i.raw.isSome then pure i.raw else Bytecode.cached e.fr.code.self then return (r.locals.size, out)
+    let (vars, cells, both, frees, _) := fillCode.variables i
+    return (vars + cells - both + frees, out)
+  let raw ← Bytecode.rawOf e.fr.code.self
+  for h : k in [0:raw.locals.size] do
+    let (n, kind) := raw.locals[k]
+    if kind &&& 16 != 0 then continue
+    if let some j := i.slotNames.findIdx? (· == n) then out := out.push (k, j)
+  return (raw.locals.size, out)
+/-- What a slot shows to C: a cell only where CPython has made it already. -/
+def slotC (e : Evaluation) (v : Value) (isCell : Bool) : BaseIO Value := do
+  match v with
+  | .cell u => if e.sent.isSome && isCell then return v else (u.ref Value).get
+  | _ => return v
+open Off.iframe in
+initialize evalHook.set fun g e => do
+  let fr := e.fr
+  let (n, places) ← framePlaces e
+  let kinds ← if e.sent.isSome then pure (← Bytecode.rawOf fr.code.self).locals else pure #[]
+  let func ← funcOf e
+  -- `f_lasti` of a generator; a frame that begins is before its first instruction
+  let lasti ← if e.sent.isSome then lastiAt fr (← framePos fr) e.created !e.created else pure (-2)
+  let f ← callocC (localsplus + (n + 1).toUSize * 8)
+  if f == 0 then outOfMemory
+  let put (o : USize) (v : Value) : M Unit := do poke (f + o) (← toC v)
+  put f_code fr.code.self
+  put f_funcobj func
+  put f_globals (← globalsOf fr.globals fr.builtins)
+  put f_builtins (← builtinsOf fr.builtins)
+  if let some d := fr.ns then put f_locals (.dict d) else if !(fr.nsObj matches .unbound) then put f_locals fr.nsObj
+    else if fr.code.info.flags &&& 1 == 0 then put f_locals (.dict fr.globals)
+  poke (f + prev_instr) ((← peek (f + f_code)) + Off.code.co_code_adaptive + usz lasti)
+  let slots ← fr.locals.get
+  let mut given := #[]
+  for (k, j) in places do
+    let v ← slotC e slots[j]! ((kinds[k]?.map (·.2)).getD 0 &&& 192 != 0)
+    let p ← if v matches .unbound then pure 0 else toC v
+    poke (f + localsplus + k.toUSize * 8) p
+    given := given.push p
+  let top := localsplus + n.toUSize * 8
+  match e.sent with
+  | none => poke32 (f + stacktop) n.toUInt32
+  | some inp =>
+    poke8 (f + owner) 1
+    if ← hasFrameObj fr then put frame_obj (← frameObj fr)
+    -- the value sent is on the top of the stack; what the interpreter keeps under it has no place there
+    put top (match inp with | .ok v => v | .error _ => .none)
+    poke32 (f + stacktop) (n + 1).toUInt32
+  let code ← peek (f + f_code)
+  let ns ← peek (f + f_locals)
+  -- the references of the block
+  let drop : BaseIO Unit := do
+    for o in [f_code, f_funcobj, f_locals, frame_obj] do
+      decRef? (← peek (f + o))
+      poke (f + o) 0
+    for k in [0:n + 1] do
+      decRef? (← peek (f + localsplus + k.toUSize * 8))
+      poke (f + localsplus + k.toUSize * 8) 0
+  -- what C has changed goes into the frame
+  let takeBack : M Unit := do
+    let (code', ns') := (← peek (f + f_code), ← peek (f + f_locals))
+    if code' != code || ns' != ns then raise "NotImplementedError" "C code cannot give another code or namespace to a frame"
+    for k in [0:n] do
+      let now ← peek (f + localsplus + k.toUSize * 8)
+      match places.findIdx? (·.1 == k) with
+      | none => if now != 0 then raise "NotImplementedError" "C code cannot set a variable that a frame does not have yet"
+      | some a =>
+        if now == given[a]! then continue
+        let v ← if now == 0 then pure Value.unbound else fromC now
+        let j := places[a]!.2
+        match (← fr.locals.get)[j]!, v with
+        | .cell _, .cell _ => if e.sent.isSome then fr.locals.modify (·.set! j v) else raise "NotImplementedError" "C code cannot put a cell in the place of an argument"
+        | .cell u, _ => (u.ref Value).set v
+        | _, _ => fr.locals.modify (·.set! j v)
+  lentFrames.modify (·.insert f fun exc => do
+    let r ← takeBack.toBaseIO
+    let run ← if e.sent.isSome && exc.isNone then do
+        let now ← peek (f + top)
+        let was := match e.sent with | some (.ok v) => v | _ => .none
+        let v ← if now == 0 then pure was else fromC now
+        if v.is was then pure (e.run none) else raise "NotImplementedError" "C code cannot change the value sent to a generator"
+      else pure (e.run exc)
+    drop
+    if let .error x := r then throw x
+    run)
+  let exc ← match e.sent with
+    | some (.error x) => do setErr x; pure 1
+    | _ => pure 0
+  let r ← (callC g (← tstate.get) f exc).toBaseIO
+  -- the block of a generator stays the interpreter's; that of a call is the evaluator's, which has cleared it if it did not have it run
+  if e.sent.isSome then drop
+  lentFrames.modify (·.erase f)
+  decRef? (← peek (f + f_globals))
+  decRef? (← peek (f + f_builtins))
+  cfree f
+  match r with
+  | .ok r => result r (pure "the evaluator of frames")
+  | .error x => throw x
+
+@[extern c inline "({ extern size_t PyLean_PyEval_EvalFrameDefault(size_t, size_t, uint32_t); (size_t)PyLean_PyEval_EvalFrameDefault; })"] private opaque ownEval (u : Unit) : USize
+/-- Is this the interpreter that runs? -/
+def needRunning (interp : USize) : M Unit := do
+  if interp != (← peek ((← tstate.get) + Off.ts.interp)) then raise "NotImplementedError" "the evaluation of frames of another interpreter than the one that runs"
+@[export PyLean_PyInterpreterState_SetEvalFrameFunc] def setEvalFrameFunc (interp f : USize) : BaseIO Unit := do
+  discard <| int0 do
+    needRunning interp
+    let f := if f == ownEval () then 0 else f
+    frameEval.set f
+    Mon.watching.set (f != 0 || (← Mon.beginnings.get) != 0)
+@[export PyLean_PyInterpreterState_GetEvalFrameFunc] def getEvalFrameFunc (interp : USize) : BaseIO USize := leaf 0 do
+  needRunning interp
+  let f ← frameEval.get
+  return if f == 0 then ownEval () else f
+@[export PyUnstable_InterpreterFrame_GetCode] def iframeCode (f : USize) : BaseIO USize := do
+  let c ← peek (f + Off.iframe.f_code)
+  incRef c
+  return c
+/-- The offset in bytes of the last instruction, -2 before the first one. -/
+def iframeAt (f : USize) : BaseIO USize := return (← peek (f + Off.iframe.prev_instr)) - (← peek (f + Off.iframe.f_code)) - Off.code.co_code_adaptive
+@[export PyUnstable_InterpreterFrame_GetLasti] def iframeLasti (f : USize) : BaseIO USize := iframeAt f
+@[export PyUnstable_InterpreterFrame_GetLine] def iframeLine (f : USize) : BaseIO USize := do codeAddr2Line (← peek (f + Off.iframe.f_code)) (← iframeAt f).toUInt32
 
 @[export PyEval_MergeCompilerFlags] def mergeFlags (cf : USize) : BaseIO USize := do
   let own ← peek32 cf
@@ -732,6 +887,6 @@ initialize nativeCall.set fun f args kw => do
   if g == 0 || g == (← genericStubs.get).getD "tp_call" 0 then return none
   return some (← result (← callV g #[f, .tuple args, ← packKw kw]) name)
 
-underscored frameNames "_Py_CheckRecursiveCall _PyTraceback_Add _PyEval_GetBuiltin _PyEval_EvalFrameDefault _PyFunction_Vectorcall _PyGen_SetStopIterationValue _PyGen_FetchStopIterationValue"
+underscored frameNames "_Py_CheckRecursiveCall _PyTraceback_Add _PyEval_GetBuiltin _PyEval_EvalFrameDefault _PyInterpreterState_SetEvalFrameFunc _PyInterpreterState_GetEvalFrameFunc _PyFunction_Vectorcall _PyGen_SetStopIterationValue _PyGen_FetchStopIterationValue"
 
 end LeanPython.VM.Capi

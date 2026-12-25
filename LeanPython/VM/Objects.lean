@@ -1442,6 +1442,15 @@ else the one that runs something. -/
 initialize codeUnit : Cell (Value → Nat → Bool → M Nat) ← mkCell fun _ _ _ => pure 0
 def posIndex (code : Value) (p : Nat) (first : Bool := false) : M Nat := do (← codeUnit.get) code p first
 
+/-- The unit that suspends a generator at a position, or that made it (`none`). -/
+initialize yieldUnit : Cell (Value → Option Nat → M (Option Nat)) ← mkCell fun _ _ => pure none
+/-- `f_lasti` of a frame that stands at `p`. `created`: that of a generator that has not started, `suspended`: of one that waits in a `yield`. -/
+def lastiAt (f : Frame) (p : Nat) (created suspended : Bool) : M Int := do
+  if p == 0 then return -1
+  if let some (i, q) ← notedUnit f then if q == p then return 2 * i
+  if created || suspended then if let some i ← (← yieldUnit.get) f.code.self (if created then none else some p) then return 2 * i
+  return 2 * (← posIndex f.code.self p)
+
 def initCode : BaseIO Unit := do
   Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p true)
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
@@ -1477,10 +1486,8 @@ def initCode : BaseIO Unit := do
     | _, _ => return .none
   fget "f_lineno" (fun f => do let p ← framePos f; return if p == 0 && f.code.info.raw.isSome then .none else .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
   fget "f_lasti" (fun f => do
-    let p ← framePos f
-    if p == 0 then return .int (-1)
-    if let some (i, q) ← notedUnit f then if q == p then return .int (2 * i : Nat)
-    return .int (2 * (← posIndex f.code.self p)))
+    let status ← match ← frameGen f with | .gen _ r => do pure (← (r.ref GenState).get).status | _ => pure .running
+    return .int (← lastiAt f (← framePos f) (status matches .created) (status matches .suspended)))
   let slot (n : String) (d : Value) := fget n (fun f => return ((← rdDict (← frameDict f)).getStr? n).getD d) (some fun f x => do
     modDict (← frameDict f) (·.setStr n (if x matches .unbound then .none else x)))
   slot "f_trace" .none

@@ -181,6 +181,17 @@ def unitAt (v : Value) (p : Nat) (first : Bool) : M Nat := do
     at_ := at_ + r.units
   return (found <|> any <|> onLine <|> line).getD 0
 
+/-- The unit that suspends a generator at this position, or that made it (`none`). -/
+def yieldAt (v : Value) (p : Option Nat) : M (Option Nat) := do
+  let code := (← rawOf v).code
+  let some p := p | return (List.range (code.size / 2)).find? fun i => code[2 * i]!.toNat == Op.RETURN_GENERATOR
+  let (l, el, c, ec) := unpackPos p
+  let mut at_ := 0
+  for r in ← runsOf v do
+    if r.loc == { l, el, c, ec } then for i in [at_:at_ + r.units] do if code[2 * i]!.toNat == Op.YIELD_VALUE then return some i
+    at_ := at_ + r.units
+  return none
+
 def lnotab (rs : Array Run) (first : Int) : ByteArray := Id.run do
   let mut out := ByteArray.empty
   let mut at_ := 0
@@ -388,6 +399,7 @@ def namesOf (r : Raw) (k : Nat) : Array String := (r.locals.filter (·.2 &&& k !
 
 initialize do
   codeUnit.set unitAt
+  yieldUnit.set yieldAt
   let bytesArg (v : Value) (n : String) : M ByteArray := do match v.prim with | .bytes b => return b | _ => typeError s!"{n} must be bytes, not {← typeName v}"
   let tup (v : Value) (n : String) : M (Array Value) := do match v.prim with | .tuple b => return b | _ => typeError s!"{n} must be tuple, not {← typeName v}"
   let strs (a : Array String) : Value := .tuple (a.map .str)
