@@ -33,6 +33,7 @@ WANT = {
     "`PyFunction_SetVectorcall` raises `NotImplementedError`": "`PyFunction_SetVectorcall` raises `NotImplementedError`",
     "`id()` of a text or a number is not an address for C": r"`id\(\)` of a text or a number is not an address",
     "what the last statement of a function released is finalized once the function is left": "What the last statement of a function released is finalized once the function is left",
+    "slower: generators nested 20,000 deep take 2 to 6 minutes before the `RecursionError` (CPython: 3 to 11 s)": "Generators nested 20,000 deep",
     "embedding: the hash seed is chosen before the library is loaded, not in `PyConfig`": "Not supported: choosing the hash seed in `PyConfig`",
     "embedding: the global structure `_PyRuntime` is not there": "Not supported: .*`_PyRuntime`",
     "embedding: the library is in the binary, and neither `pybuilddir.txt` nor `pyvenv.cfg` is looked for": "`pybuilddir.txt`.*`pyvenv.cfg`",
