@@ -2,6 +2,19 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+## 18f0acb (the code of `main` 07244e1)
+
+Under way; results in `18f0acb/`. 69fc463, the freeze before it, crashed in uvloop's suite at every run (`uvloop-cell.py`, `69fc463/uvloop-stack.txt`: a class emptied by a collection was read by `settleCells`); corrected here.
+
+| Step | 34b8a42 | 18f0acb |
+|---|---|---|
+| uvloop's suite, 10 times | as CPython but `test_call_at` | the same, no crash; "Address already in use" twice, because three suites ran at once |
+| aiohttp's, SQLAlchemy's, 3 times | 3 errors more, 1 failure more than CPython | as CPython |
+| gevent's servers with cycles, 100,000 requests, at most | 533 and 482 MB | 269 and 268 MB, no growth |
+| the same without cycles | 103 and 112 MB | 102 and 110 MB |
+| `capi-leak/collect.py`, 300,000 dicts made in C, `gc.collect()` after each of 120 rounds | 212 to 1,995 MB | 79 to 80 MB, level |
+| `subprocess.run` alone | 7 bytes a call, 400,000 calls | level from 100,000 to 200,000 calls (20.7 MB) |
+
 ## 5c54401 (`main`, after the merge of macOS/ARM64) against 34b8a42
 
 Nothing differs in what was run: `tests/capi/run.sh` (19 ok), wheels of the ten native packages, the 11 steps of `tests/packages.sh` (`tools`), nine of the ten packages from source.
