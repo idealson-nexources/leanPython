@@ -390,8 +390,6 @@ initialize startHooks.modify (·.push do
       if (← gcStats.get).2.1 != (← before.get) then if (← numAsleep.get) != 0 then
         sweepSleepers
         syncOutAll.late
-      -- for `pace`: to look at one that stays costs as much as a cell
-      Gc.work.modify (· + (← numAsleep.get))
       dropWords types
       trim })
 
