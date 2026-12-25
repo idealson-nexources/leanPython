@@ -467,8 +467,8 @@ initialize startHooks.modify (·.push do
         while i < n do
           let r ← peek (cells + 8 * i)
           -- the last: an instance whose `__dict__` lives
-          let n ← nodesOf r
-          for p in [← mirrorGet r, ← mirrorGet (r + 2), ← mirrorGet (r + 4), ← if n == 0 then pure 0 else peek (n + 16)] do
+          let node ← nodesOf r
+          for p in [← mirrorGet r, ← mirrorGet (r + 2), ← mirrorGet (r + 4), ← if node == 0 then pure 0 else peek (node + 16)] do
             if p != 0 then
               let w ← peek (wordAt p)
               if w != 0 then leaveVoid (← getV w) (← peek (old + 8 * i))
