@@ -1080,15 +1080,16 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
 /-- After a search: did it leave so many cells without an anchor that `anchor` is worth its time? At once if there are twice as many as `anchor` left itself. But that may have been
 a lot, because a function was building something big at that time; or the path by which half of the heap had been reached was cut, and there is another one, which no
 write shows. So it is tried again, too, once the searches have gone through twice as many cells for nothing as it goes through itself; and when that is of no use, after twice as long the
-next time, up to 32 times as many cells: whatever the program does, this costs a part of what the searches cost, and these do not cost for ever what `anchor` could spare. -/
-def manySeen : BaseIO Bool := do
+next time, up to 32 times as many cells: whatever the program does, this costs a part of what the searches cost, and these do not cost for ever what `anchor` could spare.
+It takes memory of its own: this second try, which can wait, is not made near a limit (`roomy`). -/
+def manySeen (roomy : BaseIO Bool) : BaseIO Bool := do
   let n ← seen.get
   if n ≥ 2 * (← base.get) + 4000 then return true
   if n < 4000 then return false
   let (sum, times) ← spent.get
   let again := sum + n ≥ times * (n + (← table.get).2.toNat)
   spent.set (if again then 0 else sum + n, times)
-  return again
+  if again then roomy else return false
 /-- Anchor all that `root` leads to, after a search that was about many cells (`manySeen`). See `take`; `weakTab`: see `search`. -/
 @[noinline] partial def anchor (own : USize) (root : U) (weakTab : Cell (Std.HashMap USize (Array U))) : BaseIO Unit := do
   let weak ← weakTable weakTab

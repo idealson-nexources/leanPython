@@ -1777,7 +1777,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     if gen == 0 then middleAged.modify (·.insertMany new) else middleAged.set {}
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
-    if ← Gc.manySeen then withFrames (Gc.anchor own worlds weakTab)
+    let roomy : BaseIO Bool := do
+      let most ← Gc.limit true
+      if most == 0 then return true
+      let now ← Gc.memory true
+      return now + now / 4 + 65536 ≤ most
+    if ← Gc.manySeen roomy then withFrames (Gc.anchor own worlds weakTab)
     -- without memory for the search, another one is tried soon
     let step ← if ← Gc.lacking.get then do
       discard <| keepAside 3
