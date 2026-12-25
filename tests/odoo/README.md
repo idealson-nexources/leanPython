@@ -15,6 +15,8 @@ tests/odoo/campaign.sh                                    # everything below, on
 
 `ODOO` is the checkout, `WORK` the directory for everything that is made (`env.sh` gives the defaults). `campaign.sh STEP` does one step again (`apps db web browser tests evented`); `LP=NAME` compares another virtual environment than `lp` (another version of the interpreter), `ONLY="crm stock"` runs these groups of tests only; a group of tests that has its result is not run again.
 
+`ENTERPRISE=DIRECTORY` puts the modules of Odoo Enterprise first (a private archive, which stays out of this repository, like any error, view or data that quotes it), and cuts the servers off from everything but this machine; use another `WORK` with it, `APPS=apps-enterprise.txt` and `GROUPS_FILE`. `apps-enterprise.txt` leaves out the applications that need a device or an outside service (carriers, marketplaces, `social`, `voip`, `whatsapp`, `iot`, `obox`, `databases`). PostgreSQL needs `pgvector`, which the user must be allowed to install (`trusted = true` in `vector.control`).
+
 | Script | What it does |
 | --- | --- |
 | `apps.sh lp` | creates a database with the applications of `apps.txt` and their demo data |
