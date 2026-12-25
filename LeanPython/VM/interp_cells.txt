@@ -45,7 +45,7 @@ CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded DbmMod.uui
 
 one for the process in CPython too: signals, faulthandler, readline, curses, _ctypes
 sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter
-Fault.on Fault.before Fault.altStack Fault.former Fault.watchFile Fault.due
+Fault.on Fault.altStack Fault.former Fault.watchFile Fault.due Fault.exits
 ReadlineMod.st CursesMod.st CursesMod.panels CtypesMod.arrayCache CtypesMod.pointerCache
 
 by the address or the number of an object of C or of Lean, which belongs to one interpreter
