@@ -22,6 +22,7 @@ The figures and the table of the ten packages are in README ("Installing package
 - PyPI moves. If an output changes with a new version, record it again with CPython; do not edit it.
 - Differences that are limits, not faults: `is` between equal numbers or texts (and NaNs), their reference counts, the class of names of keyword arguments, `id()` as an address for classes, lists, tuples and functions.
 - A fault found in a package gets a small case in `tests/capi`, without the package.
+- `msgspec`: its own unit tests are the best check of slots, metaclasses and buffers. 0.23.0 on `c38151e`: 7,509 of 7,522 pass. The 13 others ask whether equal texts are one object or several (`test_decode_dict_string_cache`), or count the references of a text or a number (`test_decode_struct`, `test_vartuple_lengths`): limits, in README.
 
 ## What remains, in this order
 
