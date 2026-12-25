@@ -1,0 +1,16 @@
+Tests run alone, three times each, 25 December 2026 (code 0: passes).
+cpyt17-1 base: code 0, 14 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+lpt17-1 base: code 1, 45 s, 1 tests, 1 fail, 0 error, 0 skipped, 2 other errors
+lp4t17-1 base: code 0, 37 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+cpyt17-2 base: code 0, 14 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+lpt17-2 base: code 1, 36 s, 1 tests, 1 fail, 0 error, 0 skipped, 2 other errors
+lp4t17-2 base: code 0, 37 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+cpyt17-3 base: code 0, 14 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+lpt17-3 base: code 1, 38 s, 1 tests, 1 fail, 0 error, 0 skipped, 2 other errors
+lp4t17-3 base: code 0, 39 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+cpyseo1 website: code 0, 58 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+lp4seo1 website: code 1, 139 s, 1 tests, 1 fail, 0 error, 0 skipped, 1 other errors
+cpyseo2 website: code 0, 66 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+lp4seo2 website: code 0, 151 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+cpyseo3 website: code 0, 59 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
+lp4seo3 website: code 0, 157 s, 1 tests, 0 fail, 0 error, 0 skipped, 0 other errors
