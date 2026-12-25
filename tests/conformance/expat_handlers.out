@@ -1,0 +1,367 @@
+ext None ('TypeError', "'NoneType' object cannot be interpreted as an integer", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x')] 0 152 0
+  then 1
+  log [] 0 152 0
+ext 'x' ('TypeError', "'str' object cannot be interpreted as an integer", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x')] 0 152 0
+  then 1
+  log [] 0 152 0
+ext 0 ('ExpatError', 'error in processing external entity reference: line 2, column 38', 21)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x')] 21 122 0
+  then ('ExpatError', 'error in processing external entity reference: line 3, column 38', 21)
+  log [] 21 122 0
+ext 1 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+  then 1
+  log [] 0 152 0
+ext True 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+  then 1
+  log [] 0 152 0
+ext 1180591620717411303424 ('OverflowError', 'Python int too large to convert to C long', None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x')] 0 152 0
+  then 1
+  log [] 0 152 0
+ext 1.5 ('TypeError', "'float' object cannot be interpreted as an integer", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x')] 0 152 0
+  then 1
+  log [] 0 152 0
+bad index ('KeyError', "'index'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x')] 0 152 0
+standalone None ('TypeError', "'NoneType' object cannot be interpreted as an integer", None)
+  log [] 0 27 0
+standalone 0 ('ExpatError', 'document is not standalone: line 1, column 19', 22)
+  log [] 22 19 0
+standalone 1 1
+  log [('s', 'r', {}), ('e', 'r')] 0 27 0
+raise StartElementHandler False ('KeyError', "'StartElementHandler'", None)
+  log ['StartElementHandler'] 35 99 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 15', 36)
+  log [] 36 99 0
+raise StartElementHandler True ('KeyError', "'StartElementHandler'", None)
+  log ['StartElementHandler'] 35 99 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 15', 36)
+  log [] 36 99 0
+raise EndElementHandler False ('KeyError', "'EndElementHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), 'EndElementHandler'] 35 122 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 38', 36)
+  log [] 36 122 0
+raise EndElementHandler True ('KeyError', "'EndElementHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), 'EndElementHandler'] 35 122 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 38', 36)
+  log [] 36 122 0
+raise CharacterDataHandler False ('KeyError', "'CharacterDataHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), 'CharacterDataHandler'] 35 102 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 18', 36)
+  log [] 36 102 0
+raise CharacterDataHandler True ('KeyError', "'CharacterDataHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), 'CharacterDataHandler'] 35 112 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 28', 36)
+  log [] 36 112 0
+raise CommentHandler False ('KeyError', "'CommentHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), 'CommentHandler'] 35 112 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 28', 36)
+  log [] 36 112 0
+raise CommentHandler True ('KeyError', "'CommentHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), 'CommentHandler'] 35 112 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 28', 36)
+  log [] 36 112 0
+raise ProcessingInstructionHandler False ('KeyError', "'ProcessingInstructionHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), 'ProcessingInstructionHandler'] 35 148 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 64', 36)
+  log [] 36 148 0
+raise ProcessingInstructionHandler True ('KeyError', "'ProcessingInstructionHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'twoin '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), 'ProcessingInstructionHandler'] 35 148 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 64', 36)
+  log [] 36 148 0
+raise ExternalEntityRefHandler False ('KeyError', "'ExternalEntityRefHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), 'ExternalEntityRefHandler'] 21 122 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 38', 36)
+  log [] 36 122 0
+raise ExternalEntityRefHandler True ('KeyError', "'ExternalEntityRefHandler'", None)
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), 'ExternalEntityRefHandler'] 21 122 0
+  handlers []
+  then ('ExpatError', 'parsing finished: line 2, column 38', 36)
+  log [] 36 122 0
+buffer False
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('s', 'b', {}), ('e', 'b'), ('s', 'x', {}), ('e', 'x'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('T', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('T', 'two'), ('T', 'in '), ('s', 'b', {}), ('e', 'b'), ('T', 'text'), ('s', 'x', {}), ('e', 'x'), ('T', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('t', 'text'), ('s', 'x', {}), ('t', 'three'), ('p', 'pi', 'd')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('e', 'b'), ('t', 'text'), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', ['y', 'z']), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', []), ('e', 'b'), ('t', 'text'), ('s', 'x', []), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('d', '&e;'), ('t', 'two'), ('d', '&i;'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('D', '&e;'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'twoin '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('s', 'b', {}), ('e', 'b'), ('s', 'x', {}), ('e', 'x'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), 0, ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), 0, ('t', 'in '), 0, ('s', 'b', {}), ('e', 'b'), ('t', 'text'), 0, ('s', 'x', {}), ('e', 'x'), ('t', 'three'), 0, ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), (2, 0, 84, b'<r a='), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), (2, 28, 112, b'<x y='), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), (2, 44, 128, b'&i;<x'), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), (2, 47, 131, b'<x/>t'), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), 'b', ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), 'b', ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), 'b', ('e', 'b'), ('t', 'text'), ('s', 'x', {}), 'b', ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'u r', {'u a': '1'}), ('s', 'u x', {}), ('e', 'u x'), ('e', 'u r')] 0 37 0
+buffer True
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('s', 'b', {}), ('e', 'b'), ('s', 'x', {}), ('e', 'x'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('T', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('T', 'twoin '), ('s', 'b', {}), ('e', 'b'), ('T', 'text'), ('s', 'x', {}), ('e', 'x'), ('T', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('t', 'twoin '), ('s', 'b', {}), ('t', 'text'), ('s', 'x', {}), ('t', 'three'), ('p', 'pi', 'd')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('e', 'x'), ('t', 'twoin '), ('e', 'b'), ('t', 'text'), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', ['y', 'z']), ('e', 'x'), ('t', 'twoin '), ('s', 'b', []), ('e', 'b'), ('t', 'text'), ('s', 'x', []), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('d', '&e;'), ('t', 'two'), ('d', '&i;'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('D', '&e;'), ('t', 'twoin '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'two'), ('t', 'in '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), 3, ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'twoin '), 6, ('s', 'b', {}), ('e', 'b'), ('t', 'text'), 4, ('s', 'x', {}), ('e', 'x'), ('t', 'three'), 5, ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), (2, 0, 84, b'<r a='), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), (2, 28, 112, b'<x y='), ('e', 'x'), ('t', 'twoin '), ('s', 'b', {}), (2, 44, 128, b'&i;<x'), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), (2, 47, 131, b'<x/>t'), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), ('e', 'x'), ('t', 'twoin '), ('s', 'b', {}), ('e', 'b'), ('t', 'text'), ('s', 'x', {}), ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'r', {'a': '1', 'b': '2'}), 'b', ('t', 'one'), ('c', ' c '), ('s', 'x', {'y': 'z'}), 'b', ('e', 'x'), ('t', 'twoin '), ('s', 'b', {}), 'b', ('e', 'b'), ('t', 'text'), ('s', 'x', {}), 'b', ('e', 'x'), ('t', 'three'), ('p', 'pi', 'd'), ('e', 'r')] 0 152 0
+change 1
+  log [('s', 'u r', {'u a': '1'}), ('s', 'u x', {}), ('e', 'u x'), ('e', 'u r')] 0 37 0
+[('R', {5: '1'}), (5, {})] {'r': 'R', 'x': 5}
+after b'\n\n<a>\n</b>' ('ExpatError', 'mismatched tag: line 4, column 2', 7)
+   7 4 2 8 4
+after b'\n\n<a>\n</b>' ('ExpatError', 'mismatched tag: line 7, column 2', 7)
+   7 7 2 8 7
+after b'\n\n<a>\n</b>' ('ExpatError', 'mismatched tag: line 10, column 2', 7)
+   7 10 2 8 10
+after b'\n\n<a>\n</b>' ('ExpatError', 'mismatched tag: line 13, column 2', 7)
+   7 13 2 8 13
+after b'<a>\n<' ('ExpatError', 'unclosed token: line 2, column 0', 5)
+   5 2 0 4 2
+after b'<a>\n<' ('ExpatError', 'unclosed token: line 3, column 0', 5)
+   5 3 0 4 3
+after b'<a>\n<' ('ExpatError', 'unclosed token: line 4, column 0', 5)
+   5 4 0 4 4
+after b'<a>\n<' ('ExpatError', 'unclosed token: line 5, column 0', 5)
+   5 5 0 4 5
+after b'<a/>\n<b/>' ('ExpatError', 'junk after document element: line 2, column 0', 9)
+   9 2 0 5 2
+after b'<a/>\n<b/>' ('ExpatError', 'junk after document element: line 3, column 0', 9)
+   9 3 0 5 3
+after b'<a/>\n<b/>' ('ExpatError', 'junk after document element: line 4, column 0', 9)
+   9 4 0 5 4
+after b'<a/>\n<b/>' ('ExpatError', 'junk after document element: line 5, column 0', 9)
+   9 5 0 5 5
+after b'x' ('ExpatError', 'syntax error: line 1, column 0', 2)
+   2 1 0 0 1
+after b'x' ('ExpatError', 'syntax error: line 1, column 0', 2)
+   2 1 0 0 1
+after b'x' ('ExpatError', 'syntax error: line 1, column 0', 2)
+   2 1 0 0 1
+after b'x' ('ExpatError', 'syntax error: line 1, column 0', 2)
+   2 1 0 0 1
+after b'<a>\n &foo; </a>' ('ExpatError', 'undefined entity: line 2, column 1', 11)
+   11 2 1 5 2
+after b'<a>\n &foo; </a>' ('ExpatError', 'undefined entity: line 3, column 1', 11)
+   11 3 1 5 3
+after b'<a>\n &foo; </a>' ('ExpatError', 'undefined entity: line 4, column 1', 11)
+   11 4 1 5 4
+after b'<a>\n &foo; </a>' ('ExpatError', 'undefined entity: line 5, column 1', 11)
+   11 5 1 5 5
+AttlistDeclHandler False None ('KeyError', "'x'", None)
+   35 4 36 83
+AttlistDeclHandler False   ('KeyError', "'x'", None)
+   35 4 36 83
+AttlistDeclHandler True None ('KeyError', "'x'", None)
+   35 4 36 83
+AttlistDeclHandler True   ('KeyError', "'x'", None)
+   35 4 36 83
+CharacterDataHandler False None ('KeyError', "'x'", None)
+   35 5 35 200
+CharacterDataHandler False   ('KeyError', "'x'", None)
+   35 5 35 200
+CharacterDataHandler True None ('KeyError', "'x'", None)
+   35 6 1 204
+CharacterDataHandler True   ('KeyError', "'x'", None)
+   35 6 1 204
+CommentHandler False None ('KeyError', "'x'", None)
+   35 2 0 22
+CommentHandler False   ('KeyError', "'x'", None)
+   35 2 0 22
+CommentHandler True None ('KeyError', "'x'", None)
+   35 2 0 22
+CommentHandler True   ('KeyError', "'x'", None)
+   35 2 0 22
+DefaultHandler False None ('KeyError', "'x'", None)
+   35 1 21 21
+DefaultHandler False   ('KeyError', "'x'", None)
+   35 1 21 21
+DefaultHandler True None ('KeyError', "'x'", None)
+   35 1 21 21
+DefaultHandler True   ('KeyError', "'x'", None)
+   35 1 21 21
+ElementDeclHandler False None ('KeyError', "'x'", None)
+   35 4 12 59
+ElementDeclHandler False   ('KeyError', "'x'", None)
+   35 4 12 59
+ElementDeclHandler True None ('KeyError', "'x'", None)
+   35 4 12 59
+ElementDeclHandler True   ('KeyError', "'x'", None)
+   35 4 12 59
+EndCdataSectionHandler False None ('KeyError', "'x'", None)
+   35 6 1 204
+EndCdataSectionHandler False   ('KeyError', "'x'", None)
+   35 6 1 204
+EndCdataSectionHandler True None ('KeyError', "'x'", None)
+   35 6 1 204
+EndCdataSectionHandler True   ('KeyError', "'x'", None)
+   35 6 1 204
+EndDoctypeDeclHandler False None ('KeyError', "'x'", None)
+   35 4 116 163
+EndDoctypeDeclHandler False   ('KeyError', "'x'", None)
+   35 4 116 163
+EndDoctypeDeclHandler True None ('KeyError', "'x'", None)
+   35 4 116 163
+EndDoctypeDeclHandler True   ('KeyError', "'x'", None)
+   35 4 116 163
+EndElementHandler False None ('KeyError', "'x'", None)
+   35 6 18 221
+EndElementHandler False   ('KeyError', "'x'", None)
+   35 6 18 221
+EndElementHandler True None ('KeyError', "'x'", None)
+   35 6 18 221
+EndElementHandler True   ('KeyError', "'x'", None)
+   35 6 18 221
+EndNamespaceDeclHandler False None 1
+   0 10 0 260
+EndNamespaceDeclHandler False   ('KeyError', "'x'", None)
+   35 7 18 240
+EndNamespaceDeclHandler True None 1
+   0 10 0 260
+EndNamespaceDeclHandler True   ('KeyError', "'x'", None)
+   35 7 18 240
+EntityDeclHandler False None ('KeyError', "'x'", None)
+   35 4 75 122
+EntityDeclHandler False   ('KeyError', "'x'", None)
+   35 4 75 122
+EntityDeclHandler True None ('KeyError', "'x'", None)
+   35 4 75 122
+EntityDeclHandler True   ('KeyError', "'x'", None)
+   35 4 75 122
+ExternalEntityRefHandler False None 1
+   0 10 0 260
+ExternalEntityRefHandler False   1
+   0 10 0 260
+ExternalEntityRefHandler True None 1
+   0 10 0 260
+ExternalEntityRefHandler True   1
+   0 10 0 260
+NotStandaloneHandler False None 1
+   0 10 0 260
+NotStandaloneHandler False   1
+   0 10 0 260
+NotStandaloneHandler True None 1
+   0 10 0 260
+NotStandaloneHandler True   1
+   0 10 0 260
+NotationDeclHandler False None ('KeyError', "'x'", None)
+   35 4 60 107
+NotationDeclHandler False   ('KeyError', "'x'", None)
+   35 4 60 107
+NotationDeclHandler True None ('KeyError', "'x'", None)
+   35 4 60 107
+NotationDeclHandler True   ('KeyError', "'x'", None)
+   35 4 60 107
+ProcessingInstructionHandler False None ('KeyError', "'x'", None)
+   35 4 110 157
+ProcessingInstructionHandler False   ('KeyError', "'x'", None)
+   35 4 110 157
+ProcessingInstructionHandler True None ('KeyError', "'x'", None)
+   35 4 110 157
+ProcessingInstructionHandler True   ('KeyError', "'x'", None)
+   35 4 110 157
+SkippedEntityHandler False None 1
+   0 10 0 260
+SkippedEntityHandler False   1
+   0 10 0 260
+SkippedEntityHandler True None 1
+   0 10 0 260
+SkippedEntityHandler True   1
+   0 10 0 260
+StartCdataSectionHandler False None ('KeyError', "'x'", None)
+   35 5 35 200
+StartCdataSectionHandler False   ('KeyError', "'x'", None)
+   35 5 35 200
+StartCdataSectionHandler True None ('KeyError', "'x'", None)
+   35 5 35 200
+StartCdataSectionHandler True   ('KeyError', "'x'", None)
+   35 5 35 200
+StartDoctypeDeclHandler False None ('KeyError', "'x'", None)
+   35 3 12 45
+StartDoctypeDeclHandler False   ('KeyError', "'x'", None)
+   35 3 12 45
+StartDoctypeDeclHandler True None ('KeyError', "'x'", None)
+   35 3 12 45
+StartDoctypeDeclHandler True   ('KeyError', "'x'", None)
+   35 3 12 45
+StartElementHandler False None ('KeyError', "'x'", None)
+   35 5 25 190
+StartElementHandler False   ('KeyError', "'x'", None)
+   35 5 25 190
+StartElementHandler True None ('KeyError', "'x'", None)
+   35 5 25 190
+StartElementHandler True   ('KeyError', "'x'", None)
+   35 5 25 190
+StartNamespaceDeclHandler False None 1
+   0 10 0 260
+StartNamespaceDeclHandler False   ('KeyError', "'x'", None)
+   35 5 25 190
+StartNamespaceDeclHandler True None 1
+   0 10 0 260
+StartNamespaceDeclHandler True   ('KeyError', "'x'", None)
+   35 5 25 190
+UnparsedEntityDeclHandler False None ('KeyError', "'x'", None)
+   35 4 108 155
+UnparsedEntityDeclHandler False   ('KeyError', "'x'", None)
+   35 4 108 155
+UnparsedEntityDeclHandler True None ('KeyError', "'x'", None)
+   35 4 108 155
+UnparsedEntityDeclHandler True   ('KeyError', "'x'", None)
+   35 4 108 155
+XmlDeclHandler False None ('KeyError', "'x'", None)
+   35 1 0 0
+XmlDeclHandler False   ('KeyError', "'x'", None)
+   35 1 0 0
+XmlDeclHandler True None ('KeyError', "'x'", None)
+   35 1 0 0
+XmlDeclHandler True   ('KeyError', "'x'", None)
+   35 1 0 0
