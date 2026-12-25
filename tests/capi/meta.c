@@ -17,6 +17,8 @@ static PyTypeObject MetaType = { PyVarObject_HEAD_INIT(NULL, 0) .tp_name = "meta
   .tp_traverse = (traverseproc)meta_traverse, .tp_clear = (inquiry)meta_clear, .tp_dealloc = (destructor)meta_free };
 static PyObject *more(PyObject *m, PyObject *c) { return Py_NewRef(((Meta *)c)->more); }
 static PyObject *ended(PyObject *m, PyObject *u) { return PyLong_FromLong(gone); }
+/* a number does not hold the object whose address it is */
+static PyObject *address(PyObject *m, PyObject *o) { return PyLong_FromVoidPtr(o); }
 
 /* metaclasses that go wrong: an exception before `type_new`, one after it, one that `tp_init` leaves; a call of their own */
 static PyObject *before_new(PyTypeObject *t, PyObject *a, PyObject *k) { PyErr_SetString(PyExc_KeyError, "before"); return PyType_Type.tp_new(t, a, k); }
@@ -60,7 +62,7 @@ static PyObject *give(PyObject *m, PyObject *a) {
   Py_buffer b = {0}; b.obj = kept[i]; b.buf = place[i]; b.len = size[i]; kept[i] = NULL;
   PyObject *r = PyBytes_FromStringAndSize(b.buf, b.len); PyBuffer_Release(&b); return r;
 }
-static PyMethodDef fs[] = {{"more", more, METH_O}, {"ended", ended, METH_NOARGS}, {"alloc_fails", alloc_fails, METH_O}, 
+static PyMethodDef fs[] = {{"more", more, METH_O}, {"ended", ended, METH_NOARGS}, {"address", address, METH_O}, {"alloc_fails", alloc_fails, METH_O}, 
   {"part", part, METH_VARARGS}, {"late", late, METH_NOARGS}, {"cut", cut, METH_VARARGS}, {"take", take, METH_VARARGS}, {"give", give, METH_VARARGS}, {0}};
 static struct PyModuleDef d = {PyModuleDef_HEAD_INIT, "meta", 0, -1, fs};
 PyMODINIT_FUNC PyInit_meta(void) {

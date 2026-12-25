@@ -26,7 +26,13 @@ def derived():
     class A(metaclass=Meta): pass
     class B(A, metaclass=Sub): __slots__ = ("q",)
     print(B.hi()); more(A).append(B); return B
-for f in plain, holds, instance, derived:
+def numbered():
+    class A(metaclass=Meta): pass
+    assert address(A) == address(A) == id(A); return A
+def ordinary():
+    class A: pass
+    assert address(A) == id(A) and address(A()); return A
+for f in plain, holds, instance, derived, numbered, ordinary:
     r = weakref.ref(f()); gc.collect(); print(f.__name__, r(), ended())
 class A(metaclass=Meta): pass
 more(A).append(A); gc.collect(); print(more(A)[0] is A, type(A()).__name__); kept_by = more(A); del A; gc.collect(); print(kept_by, ended()); del kept_by; gc.collect(); print(ended())
