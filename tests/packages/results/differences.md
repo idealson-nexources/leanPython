@@ -10,6 +10,8 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
   8.9 GB. **A dict that C makes takes 499 bytes here, 72 with CPython** (`capi-leak/empty.c`, `empty.py`; the same on 7234f46); a dict of Python code takes 38. What they took is not given back once they are dropped
   (CPython: 20 bytes each left). With 300,000 at once, 48 times (`capi-leak/rounds.py`): 212 to 425 MB, slower and slower, CPython 15; with 1,000 at once, 12,000 times: level at 50 MB.
 - uvloop's suite, first try: each run waited without end in `test_send_signal`. Not a fault of the interpreter: `nohup` has SIGHUP ignored, children too, and CPython fails the same way.
+- uvloop's suite, without `nohup`: `test_call_at` fails in most runs (alone: 7 of 8; CPython 0 of 8). It wants 45 ms between two clock readings and finds 35 to 40. The timer is right (deadline met
+  within 1.3 ms); the first `call_at` of the test takes 12 ms, before the first reading. Speed; why this one call is slow was not looked for.
 
 ## d8b80c6 (code of b13c388): only what its corrections touch
 
