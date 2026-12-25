@@ -19,7 +19,8 @@ Two kinds of blocks behind a `PyObject*`; `ob_refcnt` counts C's references only
    State lives on the C side: `payload` (C subclass of dict, int, tuple...: the built-in value) in the prefix; `attrs` = the dict at `tp_dictoffset`
    (mirror sharing the same `U`), or the prefix for classes made by Lean (`__slots__`), or an empty one.
 3. **Types**: `.cls r` <-> PyTypeObject. The Lean word (owned `.cls`) stands in `tp_cache` (unused by 3.12) for every type: static symbol, block of ours,
-   or static type of a .so; so no prefix is needed. Class -> type: the same table, key = address of `r`. Built-in and C types stay for ever.
+   or static type of a .so; so no prefix is needed. Class -> type: the same table, key = address of `r`. Built-in and C types stay for ever; that of a class written in Python
+   (`fOurs`) is counted: its class holds it (`cref`), it holds its class, and the collector ends both (`endType`).
 Prefix, 48 bytes before EVERY block that we allocate (mirrors, tp_alloc, PyObject_Malloc/New, PyObject_GC_New; not PyMem_*), so that free is uniform:
    -48 next, -40 prev (collector's list), -32 Lean word (value of a mirror, payload of a native), -24 key, -16 work word of the collector, -8 extra
    (list: the Array last seen; native of a Lean class: its attrs `U`). Static objects of a .so have none: read it only if the type says so.
@@ -40,7 +41,7 @@ Nothing is done before the first load of a .so (`start`).
 - **A block that sleeps**: the block of an object with a cell stays at its address when C gives its last reference back and Lean still has the object
   (`asleep`): it has nothing but its type, and wakes up when C gets the object again. Nothing tells the end of the object. Its block is freed when another
   value takes its key (`mirrorSet`, the one function that writes a mirror into the table: what is overwritten there by another way is lost for good), or by
-  `sweepSleepers`, at a collection or when there are twice as many as the last time. `LEANPYTHON_GCCHECK=1` stops when those counted (`numAsleep`) are not
+  `sweepSleepers`: at a full collection, at another one when a quarter of them are new, or when there are twice as many as the last time. `LEANPYTHON_GCCHECK=1` stops when those counted (`numAsleep`) are not
   those of the table; `tests/capi/test_leak.py` looks at the memory in use for all containers and values, given up by C, by Python and by a collection.
 - **How a value finds its mirror**: one open-addressing table in static C memory (no Lean object in it), looked up by key at a `toC` only. Without extension nobody
   calls `toC`: no test, no field, no cost. Two functions hide it (`mirrorGet`, `mirrorSet`), so that a flag bit or a third word of `U` can come later.
@@ -48,6 +49,16 @@ Nothing is done before the first load of a .so (`start`).
   is made. PyDict_GetItem*, PyDict_Next, PyModule_GetDict, PyImport_AddModule, PySys_GetObject: `lend container item`: the mirror of the container owns the mirror
   lent, keyed by the key of the item (a second loan of the same key replaces the first; PyDict_SetItem/DelItem by C drop it); all go with the container's mirror.
   When the loans of one container pass a bound that doubles, those whose value is no longer in the container are dropped. PyErr_Occurred: the thread state.
+- **What C may keep without a reference**, as in CPython, as long as the object lives. An object with a cell (`hasCell`): its block *sleeps* when C gives its last
+  reference back (`sleepBit`): same address, empty, no reference; it wakes up when C gets the object again, or uses the address (`rouse`). What nothing tells to be
+  over is looked for when 20000 of them sleep (`sweepSleepers`). Functions and descriptors sleep with their fields (`staysFull`), which dispatchers read without a
+  function of the API: `m_self` is not owned if its own block stays (`staysAt`). Objects of C (capsules, instances of C types) and types: the block is the object.
+  What was borrowed from a module of Lean (`PyModule_GetDict`, `PyDict_GetItemString`): the block of the module stays with what it lent while `sys.modules` has it
+  (`keptMods`). Not kept: texts, bytes, tuples and numbers that C got in another way, except those whose address it made a number (`told`).
+- **`id()`** of a class, of `None` and of the other constants is the address of its block, for programs that give it to C as a number (numba): that of the symbol, or a
+  place reserved at the first question (`classPlace`), filled when the class crosses, or when C passes that address. The place has the size that
+  `typeC` will ask (a metaclass written in C has more fields, and so have those made from it): the number never changes while the class lives. It is another number than `hash() << 4`. For other
+  objects `id()` is the address of the cell, or that of the block of an object of C.
 - **When a list is synchronised**, for lists that have a live mirror only (chained together):
   C -> Lean (ob_item compared with the last copy, then written into the cell): on entering an exported function that can run arbitrary code or read any object
   (`api`), and when a C function called by Lean returns (`callC`). Exported functions that touch no container (`leaf`: PyLong_FromLong, PyErr_Occurred...) skip it.
@@ -60,6 +71,7 @@ Nothing is done before the first load of a .so (`start`).
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
+- A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Those whose metaclass is written in C stay for ever.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
 - A C call that does not return, such as the loop of gevent's hub: what C released and that waits in `pool` (`poolKeep`, lowest bit set) is looked at when 16

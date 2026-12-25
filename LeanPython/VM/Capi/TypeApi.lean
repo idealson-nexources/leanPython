@@ -357,10 +357,11 @@ where
     if d != 0 then
       let r ← callRaw visit d arg
       if int32 (toI r) != 0 then return r
-  if (← tyHas t fHeap) && !(← tyHas b fHeap) then
+  let f ← if b == 0 then pure 0 else peek (b + ty.tp_traverse)
+  -- the base does it if it is a heap type and traverses
+  if ← tyHas t fHeap then if ← (if f == 0 then pure true else return !(← tyHas b fHeap)) then
     let r ← callRaw visit t arg
     if int32 (toI r) != 0 then return r
-  let f ← if b == 0 then pure 0 else peek (b + ty.tp_traverse)
   if f == 0 then return 0 else callRaw f p visit arg
 
 -- ============================================================

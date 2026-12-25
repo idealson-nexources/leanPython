@@ -832,6 +832,15 @@ initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
 def codedFor (g : U) (c : Code) : BaseIO Code := do if ← readsOdd g then (← codedHook.get) c else return c
 /-- The same as `observed` for a function with the globals `g`. -/
 def observedIn (c : Code) (g : U) : BaseIO Code := do codedFor g (← observed c)
+/-- A new function. Those who watch functions are told while it has no defaults and no annotations yet, as in CPython. -/
+def newFunc (d : FuncData) : BaseIO Value := do
+  if (← funcWatch.get).isNone then return .func (← mkU d) else watched d
+where
+  @[noinline] watched (d : FuncData) : BaseIO Value := do
+    let r ← mkU { d with defaults := #[], noDefaults := false, kwDefaults := .none, ann := .none }
+    tellFunc 0 (.func r) .unbound
+    (r.ref FuncData).modify ({ · with defaults := d.defaults, noDefaults := d.noDefaults, kwDefaults := d.kwDefaults, ann := d.ann })
+    return .func r
 /-- The last number given to a code object or to a changed function (`_Py_next_func_version`). -/
 initialize lastFuncTag : Cell Nat ← mkCell 0
 def nextFuncTag : BaseIO Nat := lastFuncTag.modifyGet fun n => (n + 1, n + 1)
@@ -1411,9 +1420,13 @@ def dictUpdate (r : U) (v : Value) (onlyMap : Bool := false) : M Unit := do
     let es := (← rdDict s).entries
     let n := (← rdDict s).live
     let d ← rdDict r
-    if d.entries.isEmpty && n == es.size && d.fwd.isNone && d.slots.isEmpty then
-      let c := (← rdDict s).copy
-      return ← modDict r fun d => { c with guard := d.guard }
+    if d.live == 0 && n == es.size && d.fwd.isNone && d.slots.isEmpty then
+      if n == 0 then return
+      -- those who watch the dict are told of each item of an `OrderedDict`, which CPython does not copy
+      if ← if (← rdDict s).slots.isEmpty then pure true else (·.isNone) <$> dictWatch.get then
+        tellDict r v
+        let c := (← rdDict s).copy
+        return ← modDict r fun d => { c with guard := d.guard }
     discard <| allEntries s true fun e => do dictSetH r e.h e.k e.v; return true
   if let some s ← plainDict? v then return ← merge s
   if let some ks ← tryAttr v "keys" then
@@ -2174,8 +2187,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           | none => some <$> standIn o
     -- through a variable that it shares, a function may hold itself
     if !caps.isEmpty then Gc.tick 0
-    return .func (← mkU ({ code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
-                           ann := an, ns, builtins := fr.builtins } : FuncData))
+    return ← newFunc { code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
+                       ann := an, ns, builtins := fr.builtins }
   | .comp _ kind fresh gens elt val => do
     let some (G.mk q t it ifs) := gens[0]? | return .none
     let src ← eval fr it
@@ -2401,10 +2414,10 @@ partial def classWith (fr : @& Frame) (code : Code) (p : Nat) (orig : Array Valu
   let caps := code.info.caps.map fun (p, _) => raw[p]!
   match ← builtinOf fr.builtins "__build_class__" with
   | .unbound => raise "NameError" "__build_class__ not found"
-  | .bi "__build_class__" .. => buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
   | f =>
-    -- replaced by the program
-    let g := .func (← mkU ({ code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins } : FuncData))
+    if f matches .bi "__build_class__" .. then if (← funcWatch.get).isNone then return ← buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
+    -- replaced by the program, or the function that is made for the body of the class is watched
+    let g ← newFunc { code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins }
     callKw f (#[g, .str code.info.name] ++ orig) kwv
 
 partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U) (name : String) (orig : Array Value) (kwv : Kw) (p : Nat) : M Value := do

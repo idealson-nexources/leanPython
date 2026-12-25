@@ -222,8 +222,6 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 
 | Subject | What happens | Where |
 |---|---|---|
-| `numba` 0.68.1 | A compiled function crashes the process at its second call: C keeps an address without a reference | README, "Known faults"; correction on the branch `stay` of GitHub (five commits on `acc1534`), to be built and checked: `docs/c-api.md` |
-| Watchers of dicts, functions and code objects | `NotImplementedError` | `Capi/Dict.lean` (`noWatch`), `Capi/Frame.lean` (`noWatchers`); model: `Capi/Watch.lean`; draft, never compiled as a whole: branch `watchers` |
 | PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 6 |
 | `PyFunction_SetVectorcall` | `NotImplementedError` | `Capi/Frame.lean` |
 | `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |

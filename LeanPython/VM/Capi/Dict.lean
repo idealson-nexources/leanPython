@@ -120,12 +120,12 @@ def settleAt (o : USize) (r : U) (i : Nat) : BaseIO Unit := do
 def settle (o : USize) (r : U) (late := false) : BaseIO Unit := do
   let d ← rdDict r
   for t in (← (← extraOf o).get).lent.toArray.map (·.1) do settleTag o d t (moved := true) late
-/-- Dicts that lent much, which wait for the next collection. -/
-initialize owing : Cell (Std.HashSet USize) ← mkCell {}
+/-- Dicts that lent much, which wait for the next collection, with the address of their cell. -/
+initialize owing : Cell (Std.HashMap USize USize) ← mkCell {}
 initialize settleHook.set fun o r => do
   if (← hasFlag o fDict) && (← lends o) then
     if (← (← extraOf o).get).lent.size ≤ 32 then settle o r (late := true)
-    else owing.modify (·.insert o)
+    else owing.modify (·.insert o r.raw)
 /-- Store a value, unless the key is there and may keep the one that it has (`replace`): where it stands. The key is compared once, as in CPython. -/
 def putAt (r : U) (h : UInt64) (k v : Value) (replace := true) : M Nat := do
   match ← Dict.findIn r h k eqv with
@@ -147,8 +147,12 @@ def dropAt (o : USize) (r : U) (i : Nat) : M Unit := do
 /-- The name of a `_Py_Identifier`. -/
 def idText (id : USize) : M Value := do utf8At (← peek id)
 
-@[export PyDict_New] def dictNew : BaseIO USize := do toC (← mkDict Dict.empty)
-@[export PyLean_PyDict_NewPresized] def dictPresized (_ : USize) : BaseIO USize := do toC (← mkDict Dict.empty)
+/-- Lean learns of the dict when C does something with it (`read`): a parser makes them by the million, and many stay empty. -/
+@[export PyDict_New] def dictNew : BaseIO USize := do
+  let p ← quickNew (← dictTy) dictSize
+  poke (p + Off.dict.ma_version_tag) (← nextDictTag)
+  return p
+@[export PyLean_PyDict_NewPresized] def dictPresized (_ : USize) : BaseIO USize := dictNew
 @[export PyDict_GetItemWithError] def dictGetE (o k : USize) : BaseIO USize := do
   let q ← known o k
   if q != noWay then return q
@@ -312,11 +316,6 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   return (← rdDict (← dictOf o)).keys.all fun k => k.prim matches .str _
 @[export PyLean_PyDict_SizeOf] def dictSizeOf (o : USize) : BaseIO USize := size0 do intIn (← callMeth (← dictIt o) "__sizeof__" #[])
 @[export PyLean_PyDict_MaybeUntrack] def dictUntrack (_ : USize) : BaseIO Unit := pure ()
-def noWatch : BaseIO USize := leaf (0 - 1) do raise "NotImplementedError" "watchers of dictionaries"
-@[export PyDict_AddWatcher] def dictAddWatcher (_ : USize) : BaseIO USize := noWatch
-@[export PyDict_ClearWatcher] def dictClearWatcher (_ : UInt32) : BaseIO USize := noWatch
-@[export PyDict_Watch] def dictWatch (_ : UInt32) (_ : USize) : BaseIO USize := noWatch
-@[export PyDict_Unwatch] def dictUnwatch (_ : UInt32) (_ : USize) : BaseIO USize := noWatch
 
 -- Names that begin with an underscore
 underscored dictNames "_PyDict_NewPresized _PyDict_GetItemWithError _PyDict_GetItem_KnownHash _PyDict_GetItemStringWithError _PyDict_GetItemIdWithError _PyDict_SetItem_KnownHash _PyDict_SetItemId _PyDict_DelItem_KnownHash _PyDict_DelItemId _PyDict_DelItemIf _PyDict_Next _PyDict_Contains_KnownHash _PyDict_ContainsId _PyDict_MergeEx _PyDict_Pop _PyDict_HasOnlyStringKeys _PyDict_SizeOf _PyDict_MaybeUntrack"

@@ -128,14 +128,19 @@ def cstr (p : USize) : BaseIO String := do
 
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
 2 keys of the mirrors by their address, once asked for (`isMirror`).
-Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 4 number of places, 5 key and 6 word of a place. -/
-@[extern c inline "({ static size_t* tab_[3]; static size_t cap_[3], num_[3]; extern void* calloc(size_t, size_t); extern void free(void*); \
+Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
+places, 5 key and 6 word of a place.
+A table gets twice the room when half of it is used, and half of it when an eighth is. Its memory comes from the system and goes back there: `malloc` keeps at its
+end, for good, twice as much as the longest block that was ever freed, which is 64 MB after a table of some hundred thousand objects. The smallest table has 16 KB,
+a page of macOS. -/
+@[extern c inline "({ static size_t* tab_[3]; static size_t cap_[3], num_[3]; extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); \
   uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
-  if (op_ == 1 && (num_[w_] + 1) * 2 > cap_[w_]) { size_t oc_ = cap_[w_], nc_ = oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)calloc(nc_, 16); if (!nt_) lean_internal_panic_out_of_memory(); \
+  if (op_ == 1 ? (num_[w_] + 1) * 2 > cap_[w_] : op_ == 2 && num_[w_] * 8 < cap_[w_] && cap_[w_] > 4096) { \
+    size_t oc_ = cap_[w_], nc_ = op_ == 2 ? oc_ / 2 : oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)mmap(0, nc_ * 16, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (nt_ == (size_t*)-1) lean_internal_panic_out_of_memory(); \
     for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
       while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
-    free(ot_); tab_[w_] = nt_; cap_[w_] = nc_; } \
-  if (op_ == 4) r_ = cap_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
+    if (oc_) munmap(ot_, oc_ * 16); tab_[w_] = nt_; cap_[w_] = nc_; } \
+  if (op_ == 3) for (r_ = k_; r_ < cap_[w_] && (!tab_[w_][2 * r_] || tab_[w_][2 * r_] & 1); r_++); else if (op_ == 4) r_ = cap_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
   else if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
@@ -147,7 +152,7 @@ Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 4 n
   r_; })"]
 private opaque tablePrim (which op : UInt32) (k v : USize) : BaseIO USize
 -- in one place only: the tables are static variables of this expression
-@[noinline] private def tableOp (which op : UInt32) (k v : USize) : BaseIO USize := tablePrim which op k v
+@[noinline] def tableOp (which op : UInt32) (k v : USize) : BaseIO USize := tablePrim which op k v
 /-- Is table 2 kept? -/
 initialize backOn : Cell Bool ← mkCell false
 /-- Keys of objects are multiples of 8, or 2 or 4 more; those of nodes are odd. -/
@@ -162,9 +167,10 @@ initialize backOn : Cell Bool ← mkCell false
 def tableAll : BaseIO (Array (USize × USize)) := do
   let n ← tableOp 0 4 0 0
   let mut out := #[]
-  for i in [0:n.toNat] do
-    let k ← tableOp 0 5 i.toUSize 0
-    if ofObject k then out := out.push (k, ← tableOp 0 6 i.toUSize 0)
+  let mut i ← tableOp 0 3 0 0
+  while i < n do
+    out := out.push (← tableOp 0 5 i 0, ← tableOp 0 6 i 0)
+    i ← tableOp 0 3 (i + 1) 0
   return out
 /-- Is there a mirror at this address, which may be any number? -/
 def isMirror (n : USize) : BaseIO Bool := do
@@ -244,6 +250,8 @@ def incRef (p : USize) : BaseIO Unit := do
 def fMirror : USize := (1 : USize) <<< 40
 def fPayload : USize := (1 : USize) <<< 41
 def fAttrs : USize := (1 : USize) <<< 42
+/-- Of the type of a class written in Python: it is counted, and ends with the class. Those of other classes stay for ever. -/
+def fOurs : USize := (1 : USize) <<< 43
 def fHeap : USize := (1 : USize) <<< 9
 def fInt : USize := (1 : USize) <<< 24
 def fList : USize := (1 : USize) <<< 25
@@ -351,14 +359,15 @@ def keepMem (p mem : USize) : BaseIO Unit := do (← extraOf p).modify fun e => 
 --  2     the object
 --  3     list: Array last seen, held, so that Lean's changes make another one
 --  4, 5, 6  list: copy of `ob_item`, its size, room of the copy; dict or set: 6 is the offset of its size; bytearray: 6 is 1 while `pinSync` looks after its place
---  7, 8  cell of the value; kind: 0 list, 1 dict or set, 2 bytearray
+--  7, 8  cell of the value; kind: 0 list, 1 dict or set of an instance of a subclass, 2 bytearray
 --  9     next node of the same cell
 --  10, 11  next and previous list that was compared since C ran last (`ringSeen`)
 --  12, 13  next and previous container that Lean changed (`ringDirty`)
 --  14    list: `heldFreed` when it was last found to be the same
 -- A crossing costs nothing for a container that nobody uses. C writes into lists without telling: the cell of a list that C may have changed is
 -- marked (1), and the list is compared when Lean reads it; before that if C gave back an item, whose end must not wait (`lookSoon`). Lean's changes of a marked cell (2) put its nodes among the dirty ones, which are
--- written before C runs. The bytes of bytearrays may come to be shared by a mere read: they are all looked at each time.
+-- written before C runs. The block of a dict or a set itself needs no node: the address of its cell finds it, and there is only a number to write
+-- (`sizesNode`). The bytes of bytearrays may come to be shared by a mere read: they are all looked at each time.
 /-- Mark or unmark a cell. -/
 @[extern c inline "({ lean_object* r_ = (lean_object*)#1; if (__builtin_expect(!lean_is_ref(r_), 0)) lean_internal_panic(\"a cell was marked after its end\"); \
   r_->m_other = (r_->m_other | #2) & ~#3; lean_box(0); })"] private opaque markPrim (r : USize) (on off : UInt32) : BaseIO Unit
@@ -412,6 +421,14 @@ private opaque notePrim (n i : USize) : BaseIO Unit
   if (!lean_is_scalar(v_)) { if (n_[8] == 0) r_ = (size_t)v_ != n_[3]; else { lean_object* k_ = lean_ctor_get(v_, 2); *(size_t*)((char*)p_ + n_[6]) = lean_unbox(k_); } } r_; })"]
 private opaque writePrim (n : USize) : BaseIO Bool
 @[noinline] def writeNode (n : USize) : BaseIO Bool := writePrim n
+/-- The size of the dict or set in the cell `r`, written at this address. -/
+@[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#1)->m_value; if (!lean_is_scalar(v_)) *(size_t*)#2 = lean_unbox(lean_ctor_get(v_, 2)); lean_box(0); })"]
+private opaque writeSizePrim (r at_ : USize) : BaseIO Unit
+@[noinline] def writeSize (r at_ : USize) : BaseIO Unit := writeSizePrim r at_
+/-- In the ring of `ringDirty` as long as Lean changed dicts or sets that have no node since C ran. There is most often one, which C code changes itself: its
+cell is at 16 and its block at 24. The cells of the others are in `sizesDue`. -/
+initialize sizesNode : USize ← calloc 120
+initialize sizesDue : Cell (Array USize) ← mkCell #[]
 /-- First bytearray from `n` on whose bytes others share or have no room for a final zero, or 0. The place of the bytes is written on the way. -/
 @[extern c inline "({ size_t* n_ = (size_t*)#1; for (; n_; n_ = (size_t*)n_[0]) { size_t* p_ = (size_t*)n_[2]; lean_object* v_ = ((lean_ref_object*)n_[7])->m_value; \
   if (lean_is_scalar(v_)) continue; \
@@ -439,12 +456,17 @@ initialize wrapBuffer : Cell (Value → USize → USize → M Value) ← mkCell 
 initialize startHooks : Cell (Array (M Unit)) ← mkCell #[]
 /-- References to give back once the lists are written. -/
 initialize lateRefs : Cell (Array USize) ← mkCell #[]
+/-- Give back the reference of a block to its type; the last one at the next safe point. -/
+def typeBack (ty : USize) : BaseIO Unit := do
+  let n ← peek ty
+  if neg32 n then return
+  if n > 1 then poke ty (n - 1) else lateRefs.modify (·.push ty)
 /-- Long lists and tuples whose blocks stay between two calls, with their sizes (see `keepBig`), the oldest first. -/
 initialize kept : Cell (Array (USize × Nat)) ← mkCell #[]
 def keptItems : Nat := 1000000
 /-- `ma_version_tag` (PEP 509): numbers given to dicts that C sees, new ones once Lean wrote into them. -/
-initialize lastDictTag : Cell USize ← mkCell 0
-def nextDictTag : BaseIO USize := lastDictTag.modifyGet fun n => (n + 256, n + 256)
+@[extern c inline "({ static size_t last_; last_ += 256; (void)#1; last_; })"] private opaque nextTagPrim (u : Unit) : BaseIO USize
+@[noinline] def nextDictTag : BaseIO USize := nextTagPrim ()
 /-- The numbers of the last dicts whose blocks went: they take them again, if their cells are still marked as unchanged. -/
 initialize goneTags : Cell (Array (USize × USize)) ← mkCell #[]
 /-- Another class may come to the address of this one: `PyLean_types_gone` counts them (`Capi/Dict.lean`). -/
@@ -452,13 +474,23 @@ initialize goneTags : Cell (Array (USize × USize)) ← mkCell #[]
 @[noinline] def typeGone : BaseIO Unit := typeGonePrim ()
 /-- Is the cell marked with some of these bits? -/
 @[extern c inline "(uint8_t)((((lean_object*)#1)->m_other & #2) != 0)"] private opaque markedPrim (r : USize) (bits : UInt32) : BaseIO Bool
+/-- Has a node ever been made for a dict or a set? Only instances of their subclasses have one: the block of the dict itself is found by the address of its cell. -/
+initialize sizeNodes : Cell Bool ← mkCell false
 /-- Number for a dict that gets a block, before its cell is marked. -/
 def dictTag (r : USize) : BaseIO USize := do
   if ← markedPrim r 2 then
     let n ← nodesOf r
     if n != 0 then return ← peek ((← peek (n + 16)) + Off.dict.ma_version_tag)
+    let p ← mirrorGet r
+    if p != 0 then
+      let t ← peek (p + Off.dict.ma_version_tag)
+      if t != 0 then return t
     if let some (_, t) := (← goneTags.get).findRev? (·.1 == r) then return t
   nextDictTag
+/-- The block of a dict goes, whose cell stays marked: a change will tell that the number is void. -/
+def tagGone (r p : USize) : BaseIO Unit := do
+  let t ← peek (p + Off.dict.ma_version_tag)
+  goneTags.modify fun a => (if a.size ≥ 64 then a.extract 32 a.size else a).push (r, t)
 /-- Stop following an object. -/
 def dropNode (p : USize) : BaseIO Unit := do
   let n ← nodeOf p
@@ -479,11 +511,9 @@ def dropNode (p : USize) : BaseIO Unit := do
         if next == 0 then
           discard <| table 0 2 (r + 3) 0
           if ← andAlso ((← peek (n + 64)) == 1) (return (← peek (n + 48)) == Off.dict.ma_used) then
-            -- still marked: a change will tell that the number is void
-            let t ← peek (p + Off.dict.ma_version_tag)
-            goneTags.modify fun a => (if a.size ≥ 64 then a.extract 32 a.size else a).push (r, t)
+            tagGone r p
             markCell r 0 1
-          else markCell r 0 3
+          else if (← peek (n + 64)) == 0 || (← mirrorGet r) == 0 then markCell r 0 3
         else discard <| table 0 1 (r + 3) next
       else
         while ← andAlso (q != 0) (return (← peek (q + 72)) != n) do q ← peek (q + 72)
@@ -513,6 +543,8 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[extern c inline "({ extern char PyBytes_Type[]; (size_t)PyBytes_Type; })"] private opaque bytesTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyTuple_Type[]; (size_t)PyTuple_Type; })"] private opaque tupleTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyList_Type[]; (size_t)PyList_Type; })"] private opaque listTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyDict_Type[]; (size_t)PyDict_Type; })"] private opaque dictTyP (u : Unit) : USize
+@[extern c inline "({ extern char PySet_Type[]; (size_t)PySet_Type; })"] private opaque setTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyCFunction_Type[]; (size_t)PyCFunction_Type; })"] opaque cfuncTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyCell_Type[]; (size_t)PyCell_Type; })"] opaque cellTyP (u : Unit) : USize
 @[noinline] def intTy : BaseIO USize := return intTyP ()
@@ -521,6 +553,8 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[noinline] def bytesTy : BaseIO USize := return bytesTyP ()
 @[noinline] def tupleTy : BaseIO USize := return tupleTyP ()
 @[noinline] def listTy : BaseIO USize := return listTyP ()
+@[noinline] def dictTy : BaseIO USize := return dictTyP ()
+@[noinline] def setTy : BaseIO USize := return setTyP ()
 @[extern c inline "({ extern void* calloc(size_t, size_t); size_t* q_ = (size_t*)calloc(1, #2 + 48); if (!q_) lean_internal_panic_out_of_memory(); \
   size_t* t_ = (size_t*)#1; q_[6] = 1; q_[7] = (size_t)t_; if ((int32_t)t_[0] >= 0) t_[0]++; (size_t)(q_ + 6); })"]
 private opaque quickNewPrim (ty size : USize) : BaseIO USize
@@ -686,16 +720,33 @@ initialize symbolOf : Cell (Std.HashMap USize String) ← mkCell {}
 initialize framePool : Cell (Std.HashMap USize USize) ← mkCell {}
 /-- The block of an object of this type ends: its address may be the one of something else later. -/
 def frameGone (p ty : USize) : BaseIO Unit := do if ty == frameTyP () then framePool.modify (·.erase p)
+/-- In the word of a sleeping block: it still has what C reads in it without a function (`staysFull`), and owns the object at 24, that at 32. -/
+def fullBit : USize := (1 : USize) <<< 24
+def held24 : USize := (1 : USize) <<< 25
+def held32 : USize := (1 : USize) <<< 26
+/-- The references that a sleeping block owns, given back. `w` is its word. -/
+def emptySleeper (p w : USize) : BaseIO Unit := do
+  if w &&& fullBit != 0 then
+    if w &&& held24 != 0 then
+      let q ← peek (p + 24)
+      lateRefs.modify (·.push q)
+    if w &&& held32 != 0 then
+      let q ← peek (p + 32)
+      lateRefs.modify (·.push q)
+/-- Takes charge of the block of an object that ended if C code is still to be told of that (`Observe.lean`). -/
+initialize lastHolder : Cell (Option (USize → BaseIO Bool)) ← mkCell none
 /-- Free a sleeping block, unless C has a reference to it that it took by itself: what uses that one will raise. -/
 def endSleeper (p : USize) : BaseIO Unit := do
+  if let some holds ← lastHolder.get then if ← holds p then return
   numAsleep.modify (· - 1)
   poke (keyAt p) 0
   if (← peek32 p) == 1 then
     let ty ← tyOf p
     frameGone p ty
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
+    emptySleeper p (← peek (workAt p))
     cfree (p - prefixSize)
-    if !neg32 (← peek ty) then lateRefs.modify (·.push ty)
+    typeBack ty
 /-- Note the mirror of the value with this key; nothing else writes one into the table. The key is often the address of what Lean has just made, where
 something may have ended that has a sleeping block: without its place in the table nothing would find that one again. -/
 def mirrorSet (key p : USize) : BaseIO Unit := do
@@ -710,14 +761,31 @@ def mirrorSet (key p : USize) : BaseIO Unit := do
 def stillThere (key : USize) : BaseIO Bool := do
   let r := key &&& ~~~7
   if ← inHeap r then ownsSleeper r else return false
+/-- Growing arrays of words: [number, room, address, 1 once there was no memory]. When there is no more, what finds no room is left out; there is room for
+one node of a graph (`Collect.lean`) at least, in the array of nodes, as long as this did not happen. -/
+@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = (size_t)realloc((void*)v_[2], 8 * n_); \
+  if (p_) { v_[1] = n_; v_[2] = p_; } else v_[3] = 1; } if (v_[0] < v_[1]) ((size_t*)v_[2])[v_[0]++] = #2; lean_box(0); })"]
+private opaque pushPrim (v x : USize) : BaseIO Unit
+@[noinline] def pushWord (v x : USize) : BaseIO Unit := pushPrim v x
+/-- The words that are not 0 among `n` at an address. -/
+@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; size_t* q_ = (size_t*)#2; for (size_t i_ = 0; i_ < #3; i_++) if (q_[i_]) { \
+  if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = (size_t)realloc((void*)v_[2], 8 * n_); if (p_) { v_[1] = n_; v_[2] = p_; } else v_[3] = 1; } \
+  if (v_[0] < v_[1]) ((size_t*)v_[2])[v_[0]++] = q_[i_]; } lean_box(0); })"]
+private opaque pushAllPrim (v at_ n : USize) : BaseIO Unit
+@[noinline] def pushWords (v at_ n : USize) : BaseIO Unit := pushAllPrim v at_ n
 /-- Free the sleeping blocks of the objects that ended: nothing tells their end. All sleeping blocks are looked at: done when there are twice as many as were
 left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). -/
 def sweepSleepers : BaseIO Unit := do
   let mut gone := #[]
   let mut found := 0
-  for i in [0:(← tableOp 0 4 0 0).toNat] do
-    let key ← tableOp 0 5 i.toUSize 0
-    if ofObject key then if ← asleep (← tableOp 0 6 i.toUSize 0) then
+  let places ← tableOp 0 4 0 0
+  let mut i ← tableOp 0 3 0 0
+  while i < places do
+    let key ← tableOp 0 5 i 0
+    let p ← tableOp 0 6 i 0
+    i ← tableOp 0 3 (i + 1) 0
+    -- a type may be of an extension, without words before it: what stands there says nothing
+    if (← flagsOf (← tyOf p)) &&& fType == 0 then if ← asleep p then
       found := found + 1
       if !(← stillThere key) then gone := gone.push key
   if Gc.gcCheck then if found != (← numAsleep.get) then
@@ -730,10 +798,12 @@ def sweepSleepers : BaseIO Unit := do
   let left ← numAsleep.get
   sweptAt.set left
   sleepLimit.set (max 20000 (2 * left))
-/-- The same for a collection, when a quarter of them are new. -/
+/-- The same for a collection: a full one, or when a quarter of them are new. Those left by the last time may have ended since: a program that lets go of
+what it got from C makes no new ones. -/
 def sweepNow : BaseIO Unit := do
   let n ← sweptAt.get
-  if (← numAsleep.get) > n + n / 4 then sweepSleepers
+  let now ← numAsleep.get
+  if ← (if now > n + n / 4 then pure true else if now == 0 then pure false else (·.isNone) <$> Gc.grownUp.get) then sweepSleepers
 /-- Block for a value of this key: the one that it had, if it sleeps. -/
 def blockFor (key ty size : USize) : BaseIO USize := do
   let p ← if key == 0 then pure 0 else mirrorAt key
@@ -743,13 +813,17 @@ def blockFor (key ty size : USize) : BaseIO USize := do
     -- it was the one of an object that ended, whose place this one has: `mirrorSet` will free it
     return ← newBlock ty size
   numAsleep.modify (· - 1)
+  let w ← peek (workAt p)
+  if w &&& fullBit != 0 then
+    emptySleeper p w
+    wipe p (← roomOf p)
   poke (workAt p) 0
   poke (extraAt p) 0
   let old ← tyOf p
   if old != ty then
     incRef ty
     poke (p + 8) ty
-    if !neg32 (← peek old) then lateRefs.modify (·.push old)
+    typeBack old
   return p
 -- The class of an instance stands in its value, which `__class__` changes in place: what C gets again must be that very value. A sleeping block
 -- remembers where it was (`extraAt`) and how it began (bits 8 to 23 of `workAt`); it may have ended, and something else have its place.
@@ -762,12 +836,36 @@ private opaque instPrim (a shape cell : USize) : BaseIO (Option Value)
 /-- What `rouse` needs to make the value again from its cell and its type, 0 if they are not enough. -/
 def sleepKind : Value → USize
   | .list _ => 1 | .dict _ => 2 | .set _ => 3 | .fset _ => 4 | .bytearray _ => 5 | .mview _ => 6 | .func _ => 7 | .module _ => 8 | .obj _ _ .unbound => 9
-  | .prop _ => 10 | .staticm _ => 11 | .classm _ => 12 | _ => 0
-/-- Has this value a cell of its own that stands for it? Types stay for ever by themselves. -/
+  | .prop _ => 10 | .staticm _ => 11 | .classm _ => 12 | .desc g _ => if g then 13 else 14 | .bi _ k _ => 16 + k.toUSize | _ => 0
+/-- Has this value a cell of its own that stands for it? Types stay by themselves as long as their class. -/
 def hasCell : Value → Bool
   | .str _ | .bytes _ | .tuple _ | .cls _ | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl | .slice .. | .range ..
   | .meth .. | .owned .. | .mproxy _ | .dview .. | .super .. => false
   | _ => true
+
+/-- Functions and descriptors of functions: what calls one often keeps its address without a reference, as long as the object lives, and reads its
+fields itself (the dispatcher of numba does). Its block sleeps with them. -/
+def staysFull : Value → Bool | .bi .. | .desc .. => true | _ => false
+/-- Does the block of this object stay where it is as long as a value of Lean has the object? -/
+def staysAt (q : USize) : BaseIO Bool := do
+  if neg32 (← peek q) then return true
+  let fl ← flagsOf (← tyOf q)
+  if fl &&& fType != 0 || fl &&& fMirror == 0 then return true
+  let w ← peek (wordAt q)
+  if w == 0 then return false
+  return hasCell (← getV w)
+/-- A block of this kind goes to sleep: a reference of its own to what stands at 24 and 32 and may end, taken before the block gives its own back. -/
+@[noinline] def keepFull (p : USize) : BaseIO USize := do
+  let mut bits := fullBit
+  let q ← peek (p + 24)
+  if q != 0 then if !(← staysAt q) then
+    incRef q
+    bits := bits ||| held24
+  let q ← peek (p + 32)
+  if q != 0 then if !(← staysAt q) then
+    incRef q
+    bits := bits ||| held32
+  return bits
 
 /-- Place of a value that has one object for ever in CPython 3.12, whatever C code does with its count: the empty tuple, text and bytes, and
 those of one character below 256 (mypyc gives back the empty tuple more often than it takes it). -/
@@ -780,6 +878,71 @@ def lasting (v : Value) : Option Nat := match v with
   | _ => none
 /-- Their blocks, once made. -/
 initialize lastings : Cell (Array USize) ← mkCell #[]
+
+-- `id()` of a class is the address of its block, for programs that give it to C as a number. The question only reserves the place, that `typeC` fills:
+-- the types that C knows stay for ever, and most programs that ask have no C.
+/-- Reserved places by the address of the cell of the class, and the other way (with 1 more for a built-in class, which never ends). -/
+initialize reserved : Cell (Std.HashMap USize USize) ← mkCell {}
+initialize owners : Cell (Std.HashMap USize USize) ← mkCell {}
+def unplace (r : USize) : BaseIO Unit := do
+  if (← reserved.get).isEmpty then return
+  if let some p := (← reserved.get)[r]? then
+    reserved.modify (·.erase r)
+    owners.modify (·.erase p)
+/-- Symbol of a built-in class, or "". -/
+def symName (r : U) : BaseIO String := do
+  if let some s := (← symbolOf.get)[r.raw]? then return s
+  let d ← rdCls r
+  if !d.builtin then return ""
+  return ((typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]?.map (·.sym)).getD ""
+initialize reservedMax : Cell Nat ← mkCell 1024
+/-- Free the places of classes that ended: nothing tells their end. -/
+def sweepPlaces : BaseIO Unit := do
+  for (p, r) in (← owners.get).toArray do
+    if r &&& 1 == 0 then if !(← andAlso (← inHeap r) (ownsSleeper r)) then
+      unplace r
+      cfree (p - prefixSize)
+  reservedMax.set (max 1024 (2 * (← reserved.get).size))
+def classPlace (r : U) : BaseIO USize := do
+  let p ← mirrorGet r.raw
+  if p != 0 then return p
+  -- it may be that of a class that ended, whose cell was at the same place
+  if let some p := (← reserved.get)[r.raw]? then
+    if (← owners.get)[p]?.getD 0 &&& 1 == 0 then markCell r.raw 4 0
+    return p
+  let d ← rdCls r
+  let own ← match ← symName r with | "" => pure 0 | s => symAddr s
+  let p ← if own != 0 then pure own else do
+    -- a metaclass written in C has more fields, and so have those made from it, that C may not know yet: `typeC` must find the room, or `id()` would change
+    let mut size := htSize
+    if let .cls m := d.mcls then for k in (← rdCls m).mro do
+      if let .cls k := k then
+        let t ← mirrorGet k.raw
+        if t != 0 then size := max size (← peek (t + Off.ty.tp_basicsize))
+    let p ← blockAlloc size
+    poke p immortal
+    poke (p + 8) (← symAddr "PyType_Type")
+    pure p
+  if (← reserved.get).size ≥ (← reservedMax.get) then sweepPlaces
+  if !d.builtin then markCell r.raw 4 0
+  reserved.modify (·.insert r.raw p)
+  owners.modify (·.insert p (r.raw + (if d.builtin then 1 else 0)))
+  return p
+initialize blockPlace.set fun v => match v with
+  | .cls r => classPlace r
+  | .none => return noneC
+  | .bool b => return if b then trueP () else falseP ()
+  | .ellipsis => return ellipsisP ()
+  | .notImpl => return notImplP ()
+  | _ => return 0
+/-- The class whose place is at this address, if it lives. -/
+def classAtPlace (p : USize) : BaseIO (Option U) := do
+  let some r := (← owners.get)[p]? | return none
+  if r &&& 1 != 0 then return some (← revive (r - 1))
+  if !(← inHeap r) then return none
+  if !(← ownsSleeper r) then return none
+  return some (← revive r)
+initialize classAt.set classAtPlace
 
 mutual
 /-- New reference to a value. -/
@@ -852,7 +1015,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     | .int n => Off.long.ob_digit + (max 1 (digitsOf n.natAbs).size).toUSize * 4
     | .tuple a => Off.tuple.ob_item + a.usize * 8
     -- see `cellSeen`
-    | .opq _ => 40
+    | .opq _ => 48
     | _ => 16
   let p ← blockFor key ty (max basic size)
   poke (wordAt p) (← ownV v)
@@ -878,10 +1041,10 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     let a ← rdList r
     listOut (← addNode p r 0) a
     keepBig p a.size
-  | .dict r => discard <| addNode p r 1 Off.dict.ma_used; poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
+  | .dict r => followSize p v r Off.dict.ma_used; poke (p + Off.dict.ma_used) (← rdDict r).live.toUSize
   | .bytearray r => discard <| addNode p r 2
   | .set r | .fset r =>
-    if pay matches .set _ then discard <| addNode p r 1 Off.set.used
+    if pay matches .set _ then followSize p v r Off.set.used
     poke (p + Off.set.used) (← rdSet r).used.toUSize
   | .dview _ r => poke (p + 16) (← toC (.dict r))
   | .mproxy m => poke (p + 16) (← partC m)
@@ -930,6 +1093,7 @@ partial def addNode (p : USize) (r : U) (kind : USize) (room : USize := 0) : Bas
   poke (n + 48) room
   poke (n + 56) r.raw
   poke (n + 64) kind
+  if kind == 1 then sizeNodes.set true
   if kind == 2 then
     let h ← syncHead.get
     poke n h
@@ -942,6 +1106,14 @@ partial def addNode (p : USize) (r : U) (kind : USize) (room : USize := 0) : Bas
     markCell r.raw (if kind == 0 then 3 else 2) 0
   discard <| table 0 1 (p + 1) n
   return n
+
+/-- Follow the dict or set `r` in the block of `v`, which is the dict or set itself or an instance of a subclass. -/
+partial def followSize (p : USize) (v : Value) (r : U) (room : USize) : BaseIO Unit := do
+  match v with
+  | .dict _ | .set _ =>
+    if room == Off.dict.ma_used then poke (p + Off.dict.ma_version_tag) (← dictTag r.raw)
+    markCell r.raw 2 0
+  | _ => discard <| addNode p r 1 room
 
 /-- Write the items of a list into its block. -/
 partial def listOut (n : USize) (a : Array Value) : BaseIO Unit := do
@@ -991,10 +1163,17 @@ partial def typeC (c : Value) : BaseIO USize := do
   let info := if d.builtin then (typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]? else none
   let symName := ((← symbolOf.get)[r.raw]?).getD ((info.map (·.sym)).getD "")
   let own ← if symName.isEmpty then pure 0 else symAddr symName
+  let told := ((← reserved.get)[r.raw]?).getD 0
   -- a metaclass written in C has more fields
   let mt ← typeOfM c
   let room ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
-  let p ← if own != 0 then pure own else blockAlloc room
+  -- it ends with its class, but for those whose metaclass is written in C, which may hold more in it than is known here
+  let ours ← if own != 0 || d.builtin || d.native then pure false else if let .cls m := mt then
+      (← rdCls m).mro.allM fun k => do if let .cls k := k then return !(← rdCls k).native else return true
+    else pure false
+  let p ← if own != 0 then pure own else if told != 0 then if (← roomOf told) ≥ room then pure told else blockAlloc room else blockAlloc room
+  unplace r.raw
+  if told != 0 && told != p then cfree (told - prefixSize)
   -- asked before the block is known, which would answer; and asked of `type`: the function for attributes of a metaclass
   -- written in C would ask for the block
   let get (n : String) : BaseIO Int := do
@@ -1006,11 +1185,13 @@ partial def typeC (c : Value) : BaseIO USize := do
   let mut fl : Nat := (← get "__flags__").toNat
   let basicsize ← get "__basicsize__"
   asking.set old
-  poke p immortal
+  poke p (if ours then 1 else immortal)
   mirrorSet r.raw p
   poke (p + Off.ty.tp_cache) (← ownV c)
   poke (p + Off.ty.tp_name) (← cdup (← tpName c))
-  poke (p + 8) (← typeC (← typeOfM c))
+  let mtP ← typeC mt
+  incRef mtP
+  poke (p + 8) mtP
   let bases ← d.bases.mapM typeC
   let base := bases[0]?.getD 0
   -- the first base that adds to the layout
@@ -1029,7 +1210,8 @@ partial def typeC (c : Value) : BaseIO USize := do
   let isMeta := (fl.toUSize ||| (← if base == 0 then pure 0 else flagsOf base)) &&& fType != 0
   -- ready, with the version it already has
   poke32 (p + Off.ty.tp_version_tag) (← rdCls r).vtag.toUInt32
-  poke (p + Off.ty.tp_flags) (((fl ||| 0x1000).toUSize &&& ~~~0x80000) ||| (if (← rdCls r).vtag != 0 then 0x80000 else 0) ||| (if isMeta then 0 else fMirror))
+  poke (p + Off.ty.tp_flags) (((fl ||| 0x1000).toUSize &&& ~~~0x80000) ||| (if (← rdCls r).vtag != 0 then 0x80000 else 0) ||| (if isMeta then 0 else fMirror) ||| (if ours then fOurs else 0))
+  if base != 0 then incRef base
   poke (p + Off.ty.tp_base) base
   poke (p + Off.ty.tp_dealloc) (← symAddr "PyLean_dealloc")
   poke (p + Off.ty.tp_free) (← symAddr (if fl &&& 0x4000 != 0 then "PyObject_GC_Del" else "PyObject_Free"))
@@ -1041,6 +1223,9 @@ partial def typeC (c : Value) : BaseIO USize := do
   poke (p + Off.ty.tp_mro) (← toC (.tuple d.mro))
   poke (p + Off.ty.tp_dict) (← toC (.dict d.ns))
   (← fillType.get) c p
+  if ours then
+    let g ← mkRef p (← mkU ())
+    modCls r ({ · with cref := some g })
   return p
 end
 
@@ -1054,6 +1239,9 @@ partial def clsOf (ty : USize) : M Value := .of do
   if w != 0 then return .ok (← getV w) else (fresh ty).run
 where
   fresh (ty : USize) : M Value := do
+    if let some r := ← classAtPlace ty then
+      discard <| typeC (.cls r)
+      return .cls r
     -- C code handles objects of a type before `PyType_Ready`, which will fill this class
     let mt ← tyOf ty
     let mcls ← if mt == 0 then pure Value.unbound else clsOf mt
@@ -1067,6 +1255,27 @@ where
     poke (ty + Off.ty.tp_cache) (← ownV (.cls r))
     return .cls r
 
+-- The end of the type of a class written in Python (`fOurs`): the class holds its type (`cref`), and the type the class (`tp_cache`), so that only the
+-- collector ends them. It empties the class first; objects of C that go with it still have the type, whose functions run then.
+/-- Has the collector emptied this cell? -/
+@[extern c inline "((uint8_t)lean_is_scalar(((lean_ref_object*)#1)->m_value))"] private opaque emptiedPrim (r : USize) : BaseIO Bool
+@[noinline] def emptied (r : USize) : BaseIO Bool := emptiedPrim r
+/-- Does the class of this type live? -/
+def typeLives (p : USize) : BaseIO Bool := do
+  let .cls r ← getV (← peek (p + Off.ty.tp_cache)) | return true
+  if ← emptied r.raw then return false
+  return (← rdCls r).cref.isSome
+/-- What stands for a class that was emptied, for the C code that still asks: its name, its bases, no attribute. -/
+partial def husk (p : USize) : BaseIO Unit := do
+  let .cls r ← getV (← peek (p + Off.ty.tp_cache)) | return
+  if !(← emptied r.raw) then return
+  let base ← peek (p + Off.ty.tp_base)
+  if (← flagsOf base) &&& fOurs != 0 then husk base
+  let .ok b@(.cls br) ← (clsOf base).toBaseIO | return
+  let d ← rdCls br
+  (r.ref ClassData).set { d with
+    name := ((← cstr (← peek (p + Off.ty.tp_name))).splitOn ".").getLast!, qual := "", bases := #[b], mro := #[.cls r] ++ d.mro, ns := ← mkU Dict.empty
+    mcls := .unbound, builtin := false, subs := #[], vtag := 0, guard := none, ext := none, cref := none }
 /-- Position of the list of weak references in an object, 0 if C code does not see it. -/
 def weakListAt (p : USize) : BaseIO USize := do
   let o ← peek ((← tyOf p) + Off.ty.tp_weaklistoffset)
@@ -1190,7 +1399,11 @@ partial def rouse (p ty : USize) : M Value := do
     | 0 => raise "SystemError" "C code uses an object to which it has no reference"
     | 1 => pure (Value.list r) | 2 => pure (.dict r) | 3 => pure (.set r) | 4 => pure (.fset r) | 5 => pure (.bytearray r) | 6 => pure (.mview r)
     | 7 => pure (.func r) | 8 => pure (.module r) | 9 => pure (.obj (← clsOf ty) r .unbound) | 10 => pure (.prop r) | 11 => pure (.staticm r)
-    | _ => pure (.classm r)
+    | 12 => pure (.classm r) | 13 => pure (.desc true r) | 14 => pure (.desc false r)
+    | 16 => pure (.bi (← cstr (← peek (← peek (p + 16)))) 0 r)
+    | k => do
+      let .str n := (← fromC (← peek (p + 24))).prim | badCall
+      pure (.bi n (k - 16) r)
   -- the reference that kept the block goes when the call of C returns
   let q ← mirror v key
   lateRefs.modify (·.push q)
@@ -1204,6 +1417,13 @@ partial def read (p ty fl : USize) : M Value := .of do
     let r ← (items (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))).run
     if h : r.isErr then return r.fail h else return ← bind_ p (.tuple (r.get h))
   if ty == (← bytesTy) then return ← bind_ p (.bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size))))
+  if ty == (← dictTy) then
+    -- as `PyDict_New` left it: whatever puts an item in it asks for the value first
+    let v ← mkDict Dict.empty
+    setWord p v
+    if let .dict r := v then markCell r.raw 2 0
+    if (← peek (p + Off.dict.ma_version_tag)) == 0 then poke (p + Off.dict.ma_version_tag) (← nextDictTag)
+    return .ok v
   (readOther p ty fl).run
 where
   bind_ (p : USize) (v : Value) : BaseIO (Res Value) := do
@@ -1236,7 +1456,7 @@ partial def readOther (p ty fl : USize) : M Value := do
     let v ← if isCls c (typeOf pay) then pure pay else return Value.obj c (← newAttrs) pay
     -- known before its items are read, which may refer to it
     setWord p v
-    if fl &&& fDict != 0 then discard <| addNode p r 1 Off.dict.ma_used
+    if fl &&& fDict != 0 then followSize p v r Off.dict.ma_used
     else
       let n ← addNode p r 0
       -- `rdList` would look at the list, and give the node a word that this one replaces
@@ -1446,6 +1666,9 @@ partial def takeC (p : USize) : M Value := .of do
         if h : r.isErr then return r.fail h else
           cfree (p - prefixSize)
           return .ok (.tuple (r.get h))
+    else if ty == (← dictTy) then
+      cfree (p - prefixSize)
+      return .ok (← mkDict Dict.empty)
     else if ty == (← listTy) then
       let n ← peek (p + Off.var.ob_size)
       let its ← peek (p + Off.list.ob_item)
@@ -1533,7 +1756,7 @@ initialize poolSwept : Cell (Nat × Nat) ← mkCell (0, 0)
 @[extern c inline "(uint8_t)(!(#1 & 1) && *(int32_t*)#1 != (int32_t)#2)"] private opaque sharedPrim (o mine : USize) : BaseIO UInt8
 /-- Has something else than its block at `p` the value of this word, or its cell? A block with attributes owns those, which are the cell, and
 so does the owner that keeps them for `__del__` (`newObj`). -/
-private def heldElse (p w key fl : USize) : BaseIO Bool := do
+def heldElse (p w key fl : USize) : BaseIO Bool := do
   if (← sharedPrim w 1) != 0 then return true
   let cell := key &&& ~~~7
   let mut mine : USize := 1
@@ -1749,10 +1972,50 @@ def lookNow : BaseIO Unit := do
     for r in ← lookSoon.modifyGet fun a => (a, #[]) do
       if r != last then if (← nodesOf r) != 0 then lookIn r
       last := r
+/-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
+initialize cellsLent : Cell (Array USize) ← mkCell #[]
+/-- In the block of a cell, after its fields: the value that `ob_ref` stands for, which is kept, and at the next words the address of the cell and the place
+of the block in `cellsLent`. The value is another one as soon as its address is another one. -/
+def cellSeen (p : USize) : USize := p + 24
+def lendCell (p : USize) : BaseIO Unit := do
+  poke (p + 40) (← cellsLent.modifyGet fun a => (a.usize, a.push p))
+/-- The last one takes its place. -/
+def forgetCell (p : USize) : BaseIO Unit := do
+  let i ← peek (p + 40)
+  let last := (← cellsLent.get).back?.getD 0
+  if (← cellsLent.get)[i.toNat]? != some p then return
+  cellsLent.modify fun a => (a.set! i.toNat last).pop
+  poke (last + 40) i
+/-- Before Lean writes into the cell of a closure that C knows: the object that its block keeps is released at the next safe point, and not when C runs next. -/
+@[noinline] def cellOut (r : USize) : BaseIO Unit := do
+  let cs ← cellsLent.get
+  -- as in `syncOutAll`
+  if cs.size > 16 then return
+  for p in cs do
+    if (← peek (cellSeen p + 8)) == r then
+      match ← getV (← peek (cellSeen p)) with
+      | .int _ | .float _ | .str _ | .bool _ | .none | .unbound => return
+      | _ =>
+        -- a reference that costs nothing to release: what matters is that C runs then (`between`)
+        deadRefs.modify (·.push noneC)
+        return ← attention.set true
+/-- Is it the block of a dict or of a set, not of an instance of a subclass? -/
+def sized (p : USize) : BaseIO Bool := do
+  let ty ← tyOf p
+  if ty == (← dictTy) then return true else return ty == (← setTy)
 /-- Before Lean changes a container that C may read. -/
 def lookOut (r : USize) : BaseIO Unit := do
   markCell r 0 2
+  let p ← mirrorGet r
+  if p != 0 then if ← sized p then
+    if (← peek (sizesNode + 24)) == 0 then
+      poke (sizesNode + 16) r
+      poke (sizesNode + 24) p
+      discard <| ringOp ringDirty 0 sizesNode
+    else sizesDue.modify (·.push r)
+    if !(← sizeNodes.get) then return
   let mut n ← nodesOf r
+  if n == 0 then return ← cellOut r
   let mut list := false
   while n != 0 do
     discard <| ringOp ringDirty 0 n
@@ -1807,11 +2070,6 @@ where
       markCell (← peek (n + 56)) 1 0
       again (← ringOp ringSeen 2 0)
 @[inline] def syncIn : M Unit := .of do if ← calmIn then return .ok () else syncInAll.run
-/-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
-initialize cellsLent : Cell (Array USize) ← mkCell #[]
-/-- In the block of a cell, after its fields: the value that `ob_ref` stands for, which is kept, and at the next word the address of the cell. The
-value is another one as soon as its address is another one. -/
-def cellSeen (p : USize) : USize := p + 24
 @[extern c inline "({ size_t* p_ = (size_t*)#1; (uint8_t)((size_t)((lean_ref_object*)p_[4])->m_value == p_[3]); })"] private opaque cellSamePrim (p : USize) : BaseIO Bool
 /-- Do all these blocks, or more than 16, show what is in their cells? -/
 @[extern c inline "({ lean_object* a_ = ((lean_ref_object*)#1)->m_value; size_t n_ = lean_array_size(a_); uint8_t r_ = 1; \
@@ -1822,14 +2080,15 @@ def cellNote (p : USize) (u : U) (v : Value) : BaseIO Unit := do
   let old ← peek (cellSeen p)
   poke (cellSeen p) (← ownV v)
   poke (cellSeen p + 8) u.raw
+  markCell u.raw 2 0
   dropWord old
 /-- Blocks of cells show what is in the cells: when there are more than `most` of them, it can wait. -/
 @[noinline] def settleCells (most : Nat) : BaseIO Unit := do
-  let cs ← cellsLent.get
-  if cs.size > most then return
-  for p in cs do
-    -- it may be gone after what was done for another one
-    if !(← cellsLent.get).contains p then continue
+  let n := (← cellsLent.get).size
+  if n > most then return
+  -- from the end: when one goes after what was done for another one, the last one takes its place, which was looked at
+  for i in [0:n] do
+    let some p := (← cellsLent.get)[n - 1 - i]? | continue
     if ← cellSamePrim p then continue
     let .obj _ _ (.opq u) ← getV (← peek (wordAt p)) | continue
     let v ← (u.ref Value).get
@@ -1863,7 +2122,10 @@ where
       for q in l do decRef q
       if !(← stackLow) then late
   changes (n : USize) : BaseIO Unit := do
-    if n != 0 then
+    if n == sizesNode then
+      sizes
+      changes (← ringOp ringDirty 2 0)
+    else if n != 0 then
       let r ← peek (n + 56)
       markCell r 2 0
       if ← writeNode n then listOut n (← rdList (← revive r))
@@ -1871,6 +2133,23 @@ where
       if ← andAlso ((← peek (n + 64)) == 1) (return (← peek (n + 48)) == Off.dict.ma_used) then poke (p + Off.dict.ma_version_tag) (← nextDictTag)
       if (← peek (n + 64)) == 1 && (← peek (extraAt p)) != 0 then (← settleHook.get) p (← revive r)
       changes (← ringOp ringDirty 2 0)
+  sizes : BaseIO Unit := do
+    let p ← peek (sizesNode + 24)
+    if p != 0 then
+      poke (sizesNode + 24) 0
+      size (← peek (sizesNode + 16)) p
+    if (← sizesDue.get).size > 0 then
+      for r in ← sizesDue.modifyGet fun a => (a, #[]) do
+        let p ← mirrorGet r
+        if p != 0 then if ← sized p then size r p
+  /-- The block holds the value, so the cell is there as long as the block. -/
+  size (r p : USize) : BaseIO Unit := do
+    markCell r 2 0
+    if (← tyOf p) == (← dictTy) then
+      writeSize r (p + Off.dict.ma_used)
+      poke (p + Off.dict.ma_version_tag) (← nextDictTag)
+    else writeSize r (p + Off.set.used)
+    if (← peek (extraAt p)) != 0 then (← settleHook.get) p (← revive r)
   bytesOut (n : USize) : BaseIO Unit := do
     if n != 0 then
       let w ← peek (wordAt (← peek (n + 16)))
@@ -1923,17 +2202,48 @@ def claimFrame (p : USize) : BaseIO Unit := do
   | none => pure ()
   framePool.modify (·.insert p now)
   poolKeep p
+/-- Blocks of modules of `sys.modules` from which C borrowed something, kept with it, and the interpreter that they belong to (`place`). -/
+initialize keptMods : Cell (Array (USize × USize)) ← mkCell #[]
+def inModules (r : U) : BaseIO Bool := do
+  let some (.str n) := ((← rdDict r).getStr? "__name__").map Value.prim | return false
+  let some (.module q) := (← rdDict sysModules).getStr? n | return false
+  return q.addr == r.addr
+/-- No reference to the type of a class written in Python is left: that of the class went with it. -/
+def endType (p : USize) : BaseIO Unit := do
+  let w ← peek (p + Off.ty.tp_cache)
+  let .cls r ← getV w | return
+  -- C code gave back more than it took: this one stays
+  if ← typeLives p then return ← poke p immortal
+  typeGone
+  if (← mirrorGet r.raw) == p then discard <| table 0 2 r.raw 0
+  -- a class that was only emptied is in its own `mro`
+  if !(← emptied r.raw) then modCls r ({ · with mro := #[], bases := #[] })
+  let mt ← tyOf p
+  let mut out := #[]
+  for o in [Off.ty.tp_dict, Off.ty.tp_mro, Off.ty.tp_bases, Off.ty.tp_base, Off.ht.ht_name, Off.ht.ht_qualname, Off.ht.ht_slots] do
+    let q ← peek (p + o)
+    poke (p + o) 0
+    if q != 0 then out := out.push q
+  -- else `tp_dealloc` of the metaclass does it
+  if (← peek (mt + Off.ty.tp_dealloc)) == (← symAddr "PyLean_dealloc") then out := out.push mt
+  cfree (← peek (p + Off.ty.tp_name))
+  blockFree p
+  dropWord w
+  for q in out do decRef q
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
   let fl ← flagsOf ty
+  if fl &&& fType != 0 then if (← flagsOf p) &&& fOurs != 0 then return ← endType p
   -- what is nested without end ends in several times, as with the trashcan of CPython
   if fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr) == 0 then if ← stackLow then
     poke p 1
     lateRefs.modify (·.push p)
     return
   let plain := fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) != 0 || ty == (← floatTy)
-  if (← peek (wordAt p)) == 0 && (← peek (extraAt p)) == 0 && (plain || ty == cfuncTyP () || ty == (← attrErr.get)) && fl &&& fMirror != 0 then
+  -- one test after the other: a long `&&` allocates a function for its last part, at each end of an object
+  let quick ← if fl &&& fMirror == 0 then pure false else if plain then pure true else if ty == cfuncTyP () || ty == (← dictTy) then pure true else pure (ty == (← attrErr.get))
+  if quick then if (← peek (wordAt p)) == 0 then if (← peek (extraAt p)) == 0 then
     -- never looked at by Lean
     if !plain then for o in ← rawFields ty do decRef? (← peek (p + o))
     if fl &&& fTuple != 0 then
@@ -1955,10 +2265,17 @@ def claimFrame (p : USize) : BaseIO Unit := do
       if ty == frameTyP () then claimFrame p else poolKeep p
       return
   let mine ← if key == 0 then pure false else pure ((← mirrorGet key) == p)
+  -- code that keeps what it borrowed from a module relies on `sys.modules`, which has it
+  if mine && fl &&& fMirror != 0 && w != 0 then if (← peek (extraAt p)) != 0 then if let .module r := ← getV w then if ← inModules r then
+    poke p 1
+    let n ← place.get
+    keptMods.modify (·.push (p, n))
+    return
   let sleeps ← if mine && fl &&& fMirror != 0 && w != 0 then
       if !hasCell (← getV w) then pure false else heldStill p w key fl ty
     else pure false
   if mine then discard <| table 0 2 key 0
+  let bits ← if sleeps then if staysFull (← getV w) then keepFull p else pure 0 else pure 0
   if fl &&& fMirror != 0 && w != 0 then
     let r ← peek (heldAt p)
     if r != 0 then if !(← alone w) then lookSoon.modify (·.push r)
@@ -1974,7 +2291,11 @@ def claimFrame (p : USize) : BaseIO Unit := do
         -- which holds the object for a while: this must not end it a second time
         poke p 1
         lookIn (← peek (n + 56))
-    dropNode p
+    if (← peek (sizesNode + 24)) == p then poke (sizesNode + 24) 0
+    if fl &&& fMirror == 0 then dropNode p else match v with
+      | .dict r => tagGone r.raw p
+      | .set r => if (← nodesOf r.raw) == 0 then markCell r.raw 0 2
+      | _ => dropNode p
     if fl &&& fList != 0 then
       let its ← peek (p + Off.list.ob_item)
       if its != 0 then for i in [0:(← peek (p + Off.var.ob_size)).toNat] do decRef? (← peek (its + i.toUSize * 8))
@@ -2007,10 +2328,11 @@ def claimFrame (p : USize) : BaseIO Unit := do
     let x ← peek (extraAt p)
     poke (wordAt p) 0
     poke (extraAt p) 0
-    wipe p (← roomOf p)
+    -- all but the fields from 16 to 40 of what stays full
+    if bits == 0 then wipe p (← roomOf p) else wipe (p + 32) ((← roomOf p) - 32)
     poke p 1
     poke (extraAt p) w
-    poke (workAt p) (sleepBit ||| sleepKind v ||| (← shapeAt w))
+    poke (workAt p) (sleepBit ||| bits ||| sleepKind v ||| (← shapeAt w))
     mirrorSet key p
     markCell (key &&& ~~~7) 4 0
     numAsleep.modify (· + 1)
@@ -2019,6 +2341,9 @@ def claimFrame (p : USize) : BaseIO Unit := do
     if (← numAsleep.get) > (← sleepLimit.get) then sweepSleepers
     return
   frameGone p ty
+  if bits != 0 then
+    if bits &&& held24 != 0 then decRef? (← peek (p + 24))
+    if bits &&& held32 != 0 then decRef? (← peek (p + 32))
   blockFree p
   decRef ty
 

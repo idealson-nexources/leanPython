@@ -1,6 +1,7 @@
 /- Syntax tree → IR: name resolution from the symbol tables, and rewriting of `yield`/`await`
 into statements, so that a suspended frame is described by a stack of blocks (see `K`). -/
 import LeanPython.VM.Ops
+import LeanPython.VM.Watched
 import LeanPython.VM.Symtab
 import LeanPython.VM.Unparse
 import Std.Data.HashMap
@@ -454,7 +455,9 @@ def mkCodeT (info : CodeInfo) (body : Thunk Block) : BaseIO Code := do
   if info.names.back? == some asksAdaptive then if !ofLibrary info.file then observing.modify (max 2)
   let info := { info with simple := info.nkw == 0 && !info.hasVar && !info.hasKw && info.cells.isEmpty && info.caps.isEmpty && !info.coded, tracer := isTracer info }
   let r ← mkU (Code.mk info body .none)
-  return .mk info body (← mkObj codeT (.opq r))
+  let c ← mkObj codeT (.opq r)
+  tellCode c
+  return .mk info body c
 def mkCode (info : CodeInfo) (body : Block) : BaseIO Code := mkCodeT info (.pure body)
 
 /-- Run `x` in a new code object; returns it and its description. -/

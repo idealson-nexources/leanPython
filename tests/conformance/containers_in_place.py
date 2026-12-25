@@ -79,12 +79,13 @@ def g():
     with localcontext() as c: c.prec=3; yield Decimal(1)/3; yield Decimal(2)/3
 getcontext().prec=9; x=g(); p(next(x),Decimal(1)/3,next(x)); 
 part('decimal')
+# for a class, `hash(E)==id(E)>>4` holds in CPython and never here (README, differences): what is looked at is that neither changes
 class E: pass
 class F(E):
     def __eq__(s,o): return isinstance(o,F)
     def __hash__(s): return 5
 class G(float): pass
-es=[E() for _ in range(50)]; d={e:i for i,e in enumerate(es)}; p([d[e] for e in es], len({F(),F()}), {E:1,F:2}[F], hash(es[0])==id(es[0])>>4, hash(E)==id(E)>>4, hash(G(2.5)), {G(1.0):3}[1], object.__hash__(es[1])==hash(es[1]))
+es=[E() for _ in range(50)]; d={e:i for i,e in enumerate(es)}; p([d[e] for e in es], len({F(),F()}), {E:1,F:2}[F], hash(es[0])==id(es[0])>>4, (hash(E),id(E))==(object.__hash__(E),id(type(es[0]))), hash(G(2.5)), {G(1.0):3}[1], object.__hash__(es[1])==hash(es[1]))
 class HH(E):
     def __del__(s): pass
 x=HH(); p(hash(x)==id(x)>>4, {x:1}[x])

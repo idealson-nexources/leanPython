@@ -29,7 +29,7 @@ partial def touched (r : U) : BaseIO Unit := do
     for i in [0:8] do
       if (bits >>> i.toUInt8) &&& 1 == 1 then
         let f := (← typeWatchers.get)[i]!
-        if f != 0 then if let .error e ← (do discard <| status (← callC f t) : M Unit).toBaseIO then (← unraisableHook.get) e "" (.cls r)
+        if f != 0 then if let .error e ← (do discard <| status (← callC f t) : M Unit).toBaseIO then (← unraisableHook.get) e "Exception ignored in: " (.cls r)
   poke (t + ty.tp_flags) ((← peek (t + ty.tp_flags)) &&& ~~~fValidTag)
   poke32 (t + ty.tp_version_tag) 0
 
