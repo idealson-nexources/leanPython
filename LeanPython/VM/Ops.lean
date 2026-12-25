@@ -1256,7 +1256,7 @@ where
     if f matches .bi .. then
       if let .float x := v.prim then if x.isNaN then return ofInt (idOf v / 16)
       if ← isObjectFn f "__hash__" then return ofInt (idOf v / 16)
-    match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with
+    match (← call (← match f with | .func _ | .bi _ 1 _ | .bi _ 2 _ => pure f | _ => return ← viaBind f) #[v]).prim with  -- leaves: that is the hash
     | .int n => return ofInt n
     | .bool b => return if b then 1 else 0
     | _ => typeError "__hash__ method should return an integer"

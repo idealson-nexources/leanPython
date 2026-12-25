@@ -160,7 +160,7 @@ def defCall (d self args n tup kw : USize) : BaseIO USize := do
 @[inline] def withObjects (va : USize) (act : USize → USize → BaseIO USize) : BaseIO USize := do
   let n ← vaCountPrim va
   if n == 0 - 1 then return noWay
-  act (← if Ffi.isMac then pure va else return (← peek (va + 16)) + (← peek32 va).toUSize) n
+  act (← if Ffi.isMac then pure va else do pure ((← peek (va + 16)) + (← peek32 va).toUSize)) n
 
 -- ============================================================
 -- Names and attributes
