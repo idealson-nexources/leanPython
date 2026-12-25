@@ -47,7 +47,7 @@ The rest of the pass on 34b8a42, against 7234f46 and d8b80c6. No regression.
 
 `subprocess.run(["/bin/true"], capture_output=True)`: a level, not a loss, with the program of `leaks.py`: 424,000 calls on 34b8a42 grow from 79 to 95 MB in the first 60,000 or so, then stay there. Shorter runs ended inside the growth.
 `subprocess/spawn.py` takes the ways apart (60,000 turns, own memory): `posix_spawn` alone is level from 45,000 turns on (21.1 MB), an empty thread slows down (23.1 to 23.5 MB over the last 35,000);
-`subprocess.run` still grows by 38 bytes a turn at the end (21.8 MB). Objects are constant, glibc's use too but for a few KB.
+`subprocess.run` alone goes on, slowly: 21.1 to 23.6 MB between 50,000 and 400,000 calls, 7 bytes a call, not explained. Objects are constant, glibc's use too but for a few KB.
 
 ## d8b80c6 (code of b13c388): only what its corrections touch
 
