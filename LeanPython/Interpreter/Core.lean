@@ -461,9 +461,14 @@ def runBody (p : Program) (cf : Config) : M Unit := do
     | .file f => io (System.FilePath.mk f).isDir
     | _ => pure false
   let isZip ← match p with
-    | .file f => do if isDir then pure false else
-      match ← (do let h ← IO.FS.Handle.mk f .read; h.read 4).toBaseIO with
-      | .ok b => pure (b == ⟨#[0x50, 0x4B, 3, 4]⟩)
+    | .file f => do if !((← (System.FilePath.mk f).metadata.toBaseIO) matches .ok { type := .file, .. }) then pure false else
+      -- without moving: on macOS all that open `/dev/fd/N` share its position
+      match ← (do let fd ← Ffi.sys "open" #[Ffi.z (← Ffi.fsEncode f), .i (Ffi.plat 0x80000 0x1000000), .i 0]
+                  let b ← roomM 4
+                  let n ← ci "pread" #[.i fd, .b b, .i 4, .i 0]
+                  discard <| Ffi.c "close" #[.i fd]
+                  return n == 4 && b == ⟨#[0x50, 0x4B, 3, 4]⟩ : M Bool).toBaseIO with
+      | .ok zip => pure zip
       | .error _ => pure false
     | _ => pure false
   let p0 ← if isDir || isZip then

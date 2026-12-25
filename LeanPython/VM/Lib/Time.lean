@@ -461,6 +461,8 @@ structure KEvent where
   deriving Inhabited
 initialize keventT : Value ← mkCls "select" "kevent"
 initialize kqueueT : Value ← mkCls "select" "kqueue"
+/-- The queues that are open: the child of a fork does not have them. -/
+initialize kqueues : Cell (Array (Cell Int)) ← mkCell #[]
 initialize pollT : Value ← mkCls "select" "poll"
 initialize epollT : Value ← mkCls "select" "epoll"
 
@@ -540,12 +542,24 @@ def initKqueue : BaseIO Unit := do
   let close (v : Value) : M Unit := do
     let c ← kq v
     let n ← c.get
-    if n ≥ 0 then c.set (-1); discard <| Ffi.c "close" #[.i n]
+    if n ≥ 0 then
+      c.set (-1)
+      kqueues.set (← (← kqueues.get).filterM fun q => return (← q.get) ≥ 0)
+      discard <| Ffi.c "close" #[.i n]
+  let queue (c : Value) (fd : Int) : M Value := do
+    let v ← mkInst c fd
+    let q ← kq v
+    kqueues.modify (·.push q)
+    return v
+  afterForkChild.modify fun old => do
+    old
+    for q in ← kqueues.get do q.set (-1)
+    kqueues.set #[]
   regNew kqueueT "" fun c _ => do
     let fd ← sys "kqueue" #[]
     discard <| ci "fcntl" #[.i (int32 fd), .i 2, .i 1]
-    mkInst c (int32 fd : Int)
-  regSClass kqueueT "fromfd" "fd, /" fun c a => do mkInst c (← cInt a[0]!)
+    queue c (int32 fd)
+  regSClass kqueueT "fromfd" "fd, /" fun c a => do queue c (← cInt a[0]!)
   regS kqueueT "close" "" fun v _ => do close v; return .none
   regS kqueueT "__del__" "" fun v _ => do close v; return .none
   regS kqueueT "fileno" "" fun v _ => return .int (← kfd v)
