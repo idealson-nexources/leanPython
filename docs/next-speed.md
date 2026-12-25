@@ -109,7 +109,7 @@ Compiled code: 64 lists of codes, one for each decoded body, of which 45 never f
 3. **Source text not kept**: read again from the file when a traceback or `inspect` asks, and checked by its hash: −38 MB. A file that has changed since: CPython reads it all the same.
 4. **Instances with keys that belong to the class**, an array of values instead of a dict: −30 to −35 MB and faster to make and read. Large: attributes, `__dict__`, collector, C API.
 5. **Dicts with keys and values in one array**, no object for each entry: −20 MB, and −13 for the nodes of keys (nearly free after 2).
-6. **Views of sleeping objects given back sooner**: `sweepSleepers` waits for one eighth of the number of cells (`sleepLimit`, `Capi/Core.lean`), and the table never shrinks: at most −20 MB and −8 to −13. Each sweep goes through the whole heap: measure the time of a program that calls C a lot.
+6. **Views of sleeping objects given back sooner**: done in `a0f324c`. `sweepSleepers` goes through the table of these views, not through the heap, at each full collection, at another one when a quarter of them are new, and when there are twice as many as were left the last time (20,000 at least); the table gets smaller, and free memory goes back to the system. What it brought to Odoo's server was not measured again.
 
 Bytes for one object, CPython and us (`sizes.py`): instance with 5 attributes 112 and 419, dict of 5 193 and 325, of 20 474 and 1,363, slots 5 80 and 184, weak reference 80 and 407, empty class 2,346 and 1,154; tuples, lists, numbers, short texts: the same or less. Compiled code: 80 bytes a line, 365 before functions are called, 914 when all have been. The weak reference is the only small object that is much larger: worth a look for programs that make many.
 
