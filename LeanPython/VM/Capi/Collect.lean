@@ -7,6 +7,7 @@ import LeanPython.VM.Capi.Frame
 import LeanPython.VM.Capi.Weak
 import LeanPython.VM.Capi.Dict
 import LeanPython.VM.Capi.Num
+import LeanPython.VM.Lib.Sys
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -182,6 +183,50 @@ private def noteAwake (awake types : USize) : BaseIO Unit := do
       if fl &&& fOurs != 0 then poke (extraAt ty) ((← peek (extraAt ty)) + 1)
     else if fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) == 0 then pushWord awake p
     i ← tableOp 0 3 (i + 1) 0
+/-- How many references to the type `p` of a class written in Python say again what Lean's own references say: those of the instances, whose class Lean has too, and
+those of the blocks of Lean values, the bases and the order of the bases of classes among them. For `sys.getrefcount`: every block is looked at. -/
+def saidTwice (p : USize) : BaseIO Nat := do
+  let out ← newWords
+  if out == 0 then return 0
+  let mut n := 0
+  for which in [0, 1] do
+    let places ← tableOp which 4 0 0
+    let mut i ← tableOp which 3 0 0
+    while i < places do
+      let q ← if which == 0 then tableOp 0 6 i 0 else tableOp 1 5 i 0
+      let ty ← tyOf q
+      let fl ← flagsOf ty
+      let mirror := fl &&& (fMirror ||| fType) != 0
+      -- types are in both tables
+      if ty == p && (which == 0 || !mirror) then n := n + 1
+      if mirror && which == 0 then if !(← asleep q) then
+        poke out 0
+        mirrorRefs q fl out
+        let at_ ← peek (out + 16)
+        for k in [0:(← peek out).toNat] do if (← peek (at_ + 8 * k.toUSize)) == p then n := n + 1
+      i ← tableOp which 3 (i + 1) 0
+  dropWords out
+  cfree out
+  return n
+/-- For `sys.getrefcount`: how many references C has, besides those that Lean's own count shows. -/
+initialize cRefs.set fun v => do
+  let n ← nativeOf v
+  let key ← keyOf v
+  let p ← if n != 0 then pure n else if key != 0 then mirrorGet key else pure 0
+  if p == 0 then return 0
+  let c ← peek32 p
+  -- the block of a class stays as long as the class, and holds it
+  if c == 0 || c ≥ 0x7FFFFFFF then return if n == 0 && v matches .cls _ then -1 else 0
+  -- that of a class written in Python ends with it: one is Lean's, one is that of the block to the class
+  if v matches .cls _ then if (← flagsOf p) &&& fOurs != 0 then return (c.toNat : Int) - 2 - (← saidTwice p)
+  -- one is Lean's; an object of C has a second word that knows its attributes, and its block or its dict may have a third one
+  if n == 0 then return (c.toNat : Int) - 1
+  let t ← tyOf p
+  let off ← peek (t + Off.ty.tp_dictoffset)
+  let kept ← if (← flagsOf t) &&& fAttrs != 0 then peek (extraAt p)
+    else if off != 0 then peek (p + (← dictAt p t off))
+    else match ← weakAttrs p t with | 0 => pure 0 | q => peek q
+  return (c.toNat : Int) - (if kept != 0 then 3 else 2)
 /-- How many words the last graph had, for its nodes, its edges and what `noteAwake` found, and how many objects there were for it (`manyNodes`). -/
 initialize lastGraph : Cell (USize × USize × USize × USize) ← mkCell (0, 0, 0, 0)
 /-- How many mirrors do not sleep, and how many objects of C Lean has. -/
@@ -379,11 +424,11 @@ initialize startHooks.modify (·.push do
     hold := incRef
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
-    unlink := fun p => between do collecting do
-      -- the first one after the cells were emptied: no C code ran since
+    unlink := fun p => do
+      -- the first one after the cells were emptied: no C code ran since. Not within `between`, which looks first at the objects in the cells that C has, and at their classes
       for i in [0:(← peek types).toNat] do husk (← peek ((← peek (types + 16)) + 8 * i.toUSize))
       poke types 0
-      unlinkMirror p
+      between (collecting (unlinkMirror p))
     release := fun p => do mend p; between (decRef p)
     -- the sleeping blocks of what this collection ended: it had looked at them before
     tidy := do
