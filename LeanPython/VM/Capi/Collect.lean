@@ -424,11 +424,11 @@ initialize startHooks.modify (·.push do
     hold := incRef
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
-    unlink := fun p => between do collecting do
-      -- the first one after the cells were emptied: no C code ran since
+    unlink := fun p => do
+      -- the first one after the cells were emptied: no C code ran since. Not within `between`, which looks first at the objects in the cells that C has, and at their classes
       for i in [0:(← peek types).toNat] do husk (← peek ((← peek (types + 16)) + 8 * i.toUSize))
       poke types 0
-      unlinkMirror p
+      between (collecting (unlinkMirror p))
     release := fun p => do mend p; between (decRef p)
     -- the sleeping blocks of what this collection ended: it had looked at them before
     tidy := do
