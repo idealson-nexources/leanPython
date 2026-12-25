@@ -1,0 +1,55 @@
+group | version | tests compared | alike | CPython s | LeanPython s | peak resident MB
+---|---|---|---|---|---|---
+enterprise_web | 968ae92 (trial) | 22 | 22 | 152 | 232 | 639
+account_accountant | 968ae92 (trial) | 326 | 326 | 383 | 1162 | 847
+account_reports | not yet | | | 633 | |
+documents | not yet | | | 291 | |
+sign | not yet | | | 333 | |
+helpdesk | not yet | | | 160 | |
+planning | not yet | | | 424 | |
+sale_subscription | not yet | | | 600 | |
+spreadsheet | not yet | | | 366 | |
+field_service | not yet | | | 119 | |
+hr_payroll | not yet | | | 371 | |
+quality | not yet | | | 140 | |
+mrp_workorder | not yet | | | 340 | |
+stock_barcode | | | | | |
+web_studio | | | | | |
+knowledge | | | | | |
+appointment | | | | | |
+account_asset | | | | | |
+timesheet_grid | | | | | |
+sale_renting | | | | | |
+hr_appraisal | | | | | |
+
+Not a success with CPython, or different:
+enterprise_web: web.tests.test_js:MobileWebSuite.test_unit_mobile: CPython FAIL
+enterprise_web: web.tests.test_js:WebSuite.test_unit_desktop: CPython FAIL
+account_reports: account_reports.tests.test_all_reports_generation:TestAllReportsGeneration.test_generate_all_export_files: CPython ERROR
+account_reports: account_reports.tests.test_journal_report:TestJournalReport.test_document_data_basic: CPython ERROR
+account_reports: account_reports.tests.test_journal_report:TestJournalReport.test_document_data_for_bank_journal_with_show_payment_option: CPython ERROR
+account_reports: account_reports.tests.test_journal_report:TestJournalReport.test_document_data_for_bank_multicurrency: CPython ERROR
+account_reports: account_reports.tests.test_report_sections:TestReportSections.test_composite_report_with_journal_report_pdf_export: CPython ERROR
+sign: sign.tests.test_ui:TestUi.test_template_edition: CPython FAIL
+planning: planning.tests.test_ui:TestUi.test_01_ui: CPython FAIL
+planning: planning.tests.test_ui:TestUi.test_onboarding_tour: CPython FAIL
+planning: planning.tests.test_ui:TestUi.test_planning_no_email: CPython FAIL
+planning: planning.tests.test_ui:TestUi.test_shift_switch_ui: CPython FAIL
+planning: sale_planning.tests.test_sale_planning:TestSalePlanning.test_planning_plan_order_no_employee: CPython FAIL
+planning: sale_planning.tests.test_ui:TestSalePlanningUi.test_01_ui_inherit: CPython FAIL
+sale_subscription: sale_subscription.tests.test_sale_subscription:TestSubscription.test_end_date_tracking_notification: CPython ERROR
+sale_subscription: test_sale_subscription.tests.test_subscription_payment_integration:TestSubscriptionPaymentIntegration.test_subscription_invoice_automate: CPython FAIL
+sale_subscription: test_sale_subscription.tests.test_subscription_payment_integration:TestSubscriptionPaymentIntegration.test_subscription_invoice_payment: CPython FAIL
+sale_subscription: test_sale_subscription.tests.test_subscription_payment_integration:TestSubscriptionPaymentIntegration.test_subscription_invoice_tokenize: CPython FAIL
+sale_subscription: test_sale_subscription.tests.test_subscription_payment_integration:TestSubscriptionPaymentIntegration.test_subscription_invoice_tokenized_automate: CPython FAIL
+sale_subscription: test_sale_subscription.tests.test_subscription_payment_integration:TestSubscriptionPaymentIntegration.test_subscription_invoice_tokenized_payment: CPython FAIL
+field_service: planning_field_service.tests.test_planning_field_service_flow:TestPlanningFieldServiceFlow.test_break_time_batch_recompute_material_resources: CPython FAIL
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_04_test_planning_date: CPython ERROR
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_04b_test_planning_date: CPython ERROR
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_plan_unplan_date: CPython ERROR
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_1: CPython ERROR
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_3: CPython ERROR
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_4: CPython ERROR
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_6: CPython ERROR
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_overlaps_wo: CPython ERROR
+mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_overlaps_wo_02: CPython ERROR
