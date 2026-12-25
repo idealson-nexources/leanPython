@@ -531,10 +531,14 @@ def initType : BaseIO Unit := do
     heap r "__qualname__" x
     let .str s := x.prim | typeError s!"can only assign string to {(← rdCls r).name}.__qualname__, not '{← typeName x}'"
     modCls r ({ · with qual := s }))
-  regGet typeT "__module__" (fun v => do match ← own "__module__" v with
-    -- a descriptor for the instances: the class itself is known by its full name
-    | some (.obj ..) | some (.desc ..) => return .str (match (← tpName v).splitOn "." with | [_] => "builtins" | l => ".".intercalate l.dropLast)
-    | some m => return m | none => if (← rdCls (← cr v)).native then return .str (← rdCls (← cr v)).module else if (← rdCls (← cr v)).builtin then return .str "builtins" else attrError "__module__") (some fun v x => do
+  regGet typeT "__module__" (fun v => do
+    let cd ← rdCls (← cr v)
+    -- a static type is known by its full name (`type_module`): its dict may hold a descriptor for the instances
+    let static ← if cd.native then pure (match ← (← nativeAttr.get) "__flags__" v with | some (.int f) => f.toNat &&& 0x200 == 0 | _ => false)
+      else pure (cd.builtin && !cd.openT)
+    match ← own "__module__" v with
+    | some m => return if static && (cd.native || !(m matches .str _)) then .str cd.module else m
+    | none => if static then return .str cd.module else if cd.builtin && !cd.native then return .str "builtins" else attrError "__module__") (some fun v x => do
     heap (← cr v) "__module__" x
     put "__module__" v x)
   regGet typeT "__bases__" (fun v => return .tuple (← rdCls (← cr v)).bases) (some fun v x => do

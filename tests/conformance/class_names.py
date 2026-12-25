@@ -141,3 +141,26 @@ show("conflict", lambda: type("X", (), {"__slots__": ("a",), "a": 1}))
 show("conflict", lambda: type("X", (), {Key("a"): 1, "__slots__": ("a",)}))
 show("no conflict", lambda: type("X", (), {Key("a", False): 1, "__slots__": ("a",)}).__slots__)
 gc.collect()
+
+
+# `__module__` of a class is what its dict holds
+class Prop:
+    __module__ = property(lambda self: "of the object")
+class Number: __module__ = 5
+class Same(Prop): pass
+def inside():
+    class A: __module__ = 7
+    class B: __module__ = "builtins"
+    class C: __module__ = "elsewhere"
+    return A, B, C
+for X in (Prop, Number, Same, *inside()):
+    print(X, type(X.__module__).__name__, X().__module__, repr(X()).split(" at ")[0])
+Prop.__module__ = "given"
+print(Prop, Prop.__module__, Prop().__module__)
+ns = {}
+exec("class A: pass\nclass B:\n class C: pass", ns)
+for X in ns["A"], ns["B"].C: print(X, X.__module__, X().__module__)
+import typing, types, functools, io, collections
+for X in (types.FunctionType, types.BuiltinFunctionType, types.MethodType, typing.TypeAliasType, typing.TypeVar, functools.partial, type(functools.lru_cache(len)), io.StringIO,
+          collections.deque, collections.OrderedDict, object, type, int):
+    print(X, X.__module__)

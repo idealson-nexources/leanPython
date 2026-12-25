@@ -113,3 +113,25 @@ member_descriptor no a False
 conflict ValueError 'a' in __slots__ conflicts with class variable
 conflict ValueError 'a' in __slots__ conflicts with class variable
 no conflict ('a',)
+<class 'Prop'> property of the object <Prop object
+<class 'Number'> int 5 <Number object
+<class '__main__.Same'> str __main__ <__main__.Same object
+<class 'A'> int 7 <A object
+<class 'B'> str builtins <B object
+<class 'elsewhere.inside.<locals>.C'> str elsewhere <elsewhere.inside.<locals>.C object
+<class 'given.Prop'> given given
+<class 'A'> builtins builtins
+<class 'C'> builtins builtins
+<class 'function'> builtins
+<class 'builtin_function_or_method'> builtins
+<class 'method'> builtins
+<class 'typing.TypeAliasType'> typing
+<class 'typing.TypeVar'> typing
+<class 'functools.partial'> functools
+<class 'functools._lru_cache_wrapper'> functools
+<class '_io.StringIO'> _io
+<class 'collections.deque'> collections
+<class 'collections.OrderedDict'> collections
+<class 'object'> builtins
+<class 'type'> builtins
+<class 'int'> builtins

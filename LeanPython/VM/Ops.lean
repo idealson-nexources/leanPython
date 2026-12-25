@@ -1565,15 +1565,6 @@ def withReprGuard (v : Value) (rec_ : String) (x : M String) : M String := do
 /-- `id()`: an address, or a number derived from the value of immutable objects without one. -/
 def addrText (v : Value) : String := "0x" ++ hexPad (idOf v) 12
 
-def qualName (c : Value) : BaseIO String := do
-  let .cls r := c | return "?"
-  let cd ← rdCls r
-  let d ← rdDict cd.ns
-  let q := cd.qualname
-  return match d.getStr? "__module__" with
-  | some (.str m) => if m == "builtins" then q else m ++ "." ++ q
-  | _ => if cd.native && cd.module != "builtins" then cd.module ++ "." ++ q else q
-
 mutual
 partial def reprV (v : @& Value) : M String := do
   match v with

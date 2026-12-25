@@ -883,6 +883,15 @@ def tryAttr (v : @& Value) (name : Nm) : M (Option Value) := do
   catch e => if ← isExc e "AttributeError" then return none else if e.is (← nothingGot.get) then nothingGot.set .none; return none else throw e
 
 def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name else c.qual
+/-- The full name of a class, as `type.__repr__` shows it: `tp_name` where the module is no text or `builtins`. A static type of C (`native` and `builtin`) is
+known by that name alone, whatever its dict holds. -/
+def qualName (c : Value) : BaseIO String := do
+  let .cls r := c | return "?"
+  let cd ← rdCls r
+  let m := match (← rdDict cd.ns).getStr? "__module__" with
+    | some (.str m) => if cd.native && cd.builtin then cd.module else m
+    | _ => if cd.native || cd.builtin then cd.module else "builtins"
+  return if m == "builtins" then cd.name else m ++ "." ++ cd.qualname
 
 /-- Look up a special method on the type; result still needs `self` as first argument. -/
 def special (v : @& Value) (name : Nm) : M (Option Value) := do
@@ -1066,7 +1075,8 @@ def wasFromC : BaseIO Bool := do
 /-- `tp_name`, which a type made by C code gives with its module. -/
 def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
-  let q := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
+  let d ← rdDict cd.ns
+  let q := if cd.native then "" else match d.getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
   typeError s!"cannot set '{name}' attribute of immutable type '{q}{if q.isEmpty then cd.fullName else cd.name}'"
 
 /-- Attributes that programs changed in classes that modules written in C make for each interpreter, and which are here the same for all: the class,
@@ -1906,11 +1916,7 @@ def customMro (c mcls : Value) : M (Option (Array Value)) := do
 initialize dictDescr : Cell (Value → BaseIO Value × BaseIO Value) ← mkCell fun _ => (pure .none, pure .none)
 
 /-- `repr` of a class. -/
-def clsText (c : Value) : BaseIO String := do
-  let .cls r := c | return "?"
-  let cd ← rdCls r
-  let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
-  return s!"<class '{m}{cd.qualname}'>"
+def clsText (c : Value) : BaseIO String := return s!"<class '{← qualName c}'>"
 /-- The names that `type.__new__` looks for in the namespace of a class, most of which are seldom there. -/
 @[reducible] def clsNames : Array String := #["__slots__", "__new__", "__init_subclass__", "__class_getitem__", "__eq__", "__hash__", "__classcell__", "__classdictcell__",
   "__qualname__", "__module__", "__getattribute__", "__setattr__", "__delattr__", "__del__", "__dict__", "__doc__"]
