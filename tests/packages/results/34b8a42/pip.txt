@@ -1,0 +1,4 @@
+logs: /home/user/leanPython/.lake/fix/packages/pip
+ok     markupsafe (wheel, pip 1 s, program 0 s) markupsafe-3.0.4
+ok     cffi (wheel, pip 3 s, program 2 s) cffi-2.1.1 pycparser-3.12 setuptools-84.2.1
+ok     greenlet (wheel, pip 1 s, program 1 s) greenlet-3.5.6
