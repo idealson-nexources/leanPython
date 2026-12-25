@@ -1542,6 +1542,9 @@ private def heldStill (p w key fl ty : USize) : BaseIO Bool := do
   if ty == frameTyP () then return !(← frameOverPrim w)
   heldElse p w key fl
 
+/-- Is this a bound method? It has no cell, but it is known by its own address and nothing makes it again from its parts, so that its count says who has it.
+Not inlined: the reference taken to look is given back before one counts. -/
+@[noinline] private def isMeth (w : USize) : BaseIO Bool := return (← getV w) matches .meth ..
 /-- Nothing has this object any more but `pool`, where it was put when C released it: in CPython it has ended. If in doubt, no. -/
 private def poolDead (q : USize) : BaseIO Bool := do
   if q &&& 1 == 0 then return false
@@ -1552,8 +1555,10 @@ private def poolDead (q : USize) : BaseIO Bool := do
   let key ← peek (keyAt p)
   let w ← peek (wordAt p)
   if w == 0 || key == 0 || fl &&& fMirror == 0 then return false
-  -- for other values the key does not say who has them
-  if fl &&& (fStr ||| fBytes ||| fTuple) == 0 then if !hasCell (← getV w) then return false
+  if fl &&& (fStr ||| fBytes ||| fTuple) == 0 then
+    if ← isMeth w then return key == w && (← sharedPrim w 1) == 0
+    -- for other values the key does not say who has them
+    if !hasCell (← getV w) then return false
   return !(← heldStill p w key fl ty)
 /-- Give back what is dead in `pool` from `low` on, at the next safe point (`lateRefs`): C code may be in the middle of anything. A call that does not end,
 the loop of gevent's hub, would otherwise keep the last thousands of objects that it released, with all that they hold. -/
