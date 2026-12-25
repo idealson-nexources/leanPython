@@ -1,0 +1,8 @@
+# Suites that have threads or processes, for repeat.py; $S holds the unpacked sources of PyPI: x-orjson 3.13.0, x-requests 2.34.2, x-uvloop 0.24.0, x-aiohttp 3.14.5,
+# x-sqlalchemy 2.1.10, psycopg2 2.9.13. On a machine without IPv6, has_IPv6 of uvloop/_testbase.py is set to False, for both interpreters.
+suite-psycopg2 | 10 | 600 | cp -r $S/psycopg2/tests . && $H/suites/psycopg2.sh $PY -c "import tests; tests.unittest.main(defaultTest='tests.test_suite')" -v
+suite-orjson | 10 | 1500 | cp -r $S/x-orjson/test . && $PY -m pytest -q -p no:cacheprovider --tb=short -rfE test
+suite-requests | 10 | 1500 | cp -r $S/x-requests/tests $S/x-requests/pyproject.toml $S/x-requests/setup.cfg . && $PY -m pytest -q -p no:cacheprovider --tb=short -rfE tests
+suite-uvloop | 10 | 2700 | mkdir u && cp -r $S/x-uvloop/tests u/ && cd u && $PY -m unittest -v $(cd tests; ls test_*.py | sed 's/\.py//; s/^/tests./' | grep -v "cython\|sourcecode")
+suite-aiohttp | 10 | 2700 | cp -r $S/x-aiohttp/tests $S/x-aiohttp/pytest.ini . && $PY -m pytest -q -p no:cacheprovider -o addopts= -m "not dev_mode and not autobahn and not internal" --tb=short -rfE $(echo tests/test_{client_functional,client_session,connector,resolver,run_app,web_functional,web_server,web_sendfile_functional,web_websocket_functional,client_ws_functional,worker,loop,proxy_functional,leaks,circular_imports}.py)
+suite-sqlalchemy | 10 | 2700 | mkdir -p lib/sqlalchemy && cp -r $S/x-sqlalchemy/test $S/x-sqlalchemy/pyproject.toml $S/x-sqlalchemy/setup.cfg . && cp -r $S/x-sqlalchemy/lib/sqlalchemy/testing lib/sqlalchemy/ && $PY -s -m pytest -q -p no:cacheprovider --tb=short -rfE --maxfail=100000 --ignore=test/base/test_examples.py test/engine test/base test/sql/test_resultset.py test/orm/test_session.py test/ext/asyncio

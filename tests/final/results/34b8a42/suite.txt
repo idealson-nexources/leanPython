@@ -1,0 +1,17 @@
+34b8a421940302a2202418d88e4f88b912b9fb97 2026-12-25 06:13:57 +0000 State of the project: the corrections of ba0a921, and what the check of b13c388 found
+93ba9e5c993b0e199bb6e0bef8e191ce31a86703f9106b6194a3f4c15bdfa526
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with ed43d48 (its code is that of 85c881c, which was measured) (tests/final/two.py):
+test_capi.test_getargs 1 s, 1 s
+   1 [79, 2, 0, 4] -> 1 [79, 1, 0, 4]
+   only in the first  test.test_capi.test_getargs.KeywordOnly_TestCase.test_weird_str_subclass: AssertionError: TypeError not raised
+test_rlcompleter 0 s, 0 s
+   1 [8, 1, 0, 0] -> 0 [8, 0, 0, 0]
+   only in the first  test.test_rlcompleter.TestRlcompleter.test_global_matches: AssertionError: Lists differ: ['start', 'staticmethod(', 'str('] != ['staticmethod(', 'str(']
+669 parts in both, 667 the same; seconds: 2272 and 2252
+
+Compared with d8b80c6 (tests/final/two.py):
+669 parts in both, 669 the same; seconds: 2334 and 2252
+
