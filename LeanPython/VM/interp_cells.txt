@@ -85,3 +85,6 @@ builtinNs
 
 only makes `list.append` be looked for, which gives the same where nothing was replaced
 listOpen
+
+the allocators that C code sets are those of the whole process, in CPython too
+otherAlloc
