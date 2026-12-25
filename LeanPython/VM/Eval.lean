@@ -4180,6 +4180,9 @@ initialize startDirs : Cell (Array Value) ← mkCell #[]
 /-- Modules that CPython has loaded before the program runs, and that are loaded here when they are asked for, and helpers of this interpreter:
 they are looked for in the library of the start, whatever the program made of `sys.path`. -/
 def startNames : List String := ["encodings", "codecs", "zipimport", "_embedded", "_excprint", "_repl", "_unsupported"]
+/-- The other modules of the library that CPython keeps in itself: a file with such a name in `PYTHONPATH` does not hide them. Once `importlib` runs,
+which the program may have changed, they are looked for like all others. -/
+def keptNames : List String := ["abc", "io", "_collections_abc", "_sitebuiltins", "genericpath", "ntpath", "posixpath", "os", "site", "stat", "runpy"]
 
 /-- Embedded replacements of third-party packages: a real one that is installed goes first. -/
 initialize replacements : Cell (Std.HashSet String) ← mkCell {}
@@ -4369,7 +4372,7 @@ def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
 partial def importModule (name : String) : M Value := do
   if name.isEmpty then valueError "Empty module name"
   let boot ← warmMod.get
-  let atStart := startNames.contains name
+  let atStart := startNames.contains name || !(boot matches .module _) && keptNames.contains name
   if boot matches .module _ then
     if !atStart then return ← importWarm boot name
     if let some m := (← rdDict sysModules).getStr? name then if !(m matches .none) then return ← importWarm boot name

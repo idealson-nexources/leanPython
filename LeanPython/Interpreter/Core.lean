@@ -57,6 +57,13 @@ def startCore (path : Array String) : M Unit := do
   givenTable.set none
   initSys path
   warnDefaultEnc.set (← config.get).warnEncoding
+/-- `site` is being loaded: an exception that comes from there, `SystemExit` too, stops the start (`init_import_site`). -/
+initialize inSite : Cell Bool ← mkCell false
+def loadSite : M Unit := do
+  inSite.set true
+  discard <| importModule "site"
+  inSite.set false
+def siteFault : String := "Failed to import the site module"
 /-- The rest: the standard streams and the built-in names that `site` adds. -/
 def startMain : M Unit := do
   if (← config.get).devMode then devCheck.set (some checkNames)
@@ -65,7 +72,7 @@ def startMain : M Unit := do
   modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
   let cf ← config.get
   if cf.tracemalloc > 0 then Tracemalloc.start cf.tracemalloc
-  if !cf.noSite then discard <| importModule "site"
+  if !cf.noSite then loadSite
   if !cf.warnopts.isEmpty then discard <| importModule "warnings"
   if cf.faulthandler then
     try discard <| callMeth (← importModule "faulthandler") "enable" #[] catch _ => pure ()
@@ -81,22 +88,6 @@ def newMain (file : Option String) : M U := do
   if file.isSome then modDict d (·.setStr "__cached__" .none)
   modDict sysModules (·.setStr "__main__" (.module d))
   return d
-
-/-- Fill the sub-interpreter that was just made: `sys`, `builtins`, the streams, `site` and `__main__`. -/
-initialize Capi.interpStart.set do
-  warmMod.set .none
-  let fresh ← builtinsNew.get
-  modDict builtinsD fun _ => fresh
-  modDict sysModules fun _ => Dict.ofStrs [("builtins", .module builtinsD)]
-  initSys (← libraryPath.get)
-  initStreams
-  let cf ← config.get
-  modDict builtinsD (·.setStr "__debug__" (.bool (cf.optimize == 0)))
-  if !cf.noSite then discard <| importModule "site"
-  if !cf.warnopts.isEmpty then discard <| importModule "warnings"
-  if let some p := ← programPath.get then
-    if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str p] ++ a
-  discard <| newMain none
 
 def dirOfFile (p : String) : String :=
   let d := ((System.FilePath.mk p).parent.map (·.toString)).getD ""
@@ -240,6 +231,27 @@ def report (e : Value) : M Unit := do
       showExc e2 (← stdNow "stderr")
       toStderr "\nOriginal exception was:\n"
       showExc e (← stdNow "stderr")
+
+/-- Fill the sub-interpreter that was just made: `sys`, `builtins`, the streams, `site` and `__main__`. -/
+initialize Capi.interpStart.set do
+  let fill : M Unit := do
+    warmMod.set .none
+    let fresh ← builtinsNew.get
+    modDict builtinsD fun _ => fresh
+    modDict sysModules fun _ => Dict.ofStrs [("builtins", .module builtinsD)]
+    initSys (← libraryPath.get)
+    initStreams
+    let cf ← config.get
+    modDict builtinsD (·.setStr "__debug__" (.bool (cf.optimize == 0)))
+    if !cf.noSite then discard <| importModule "site"
+    if !cf.warnopts.isEmpty then discard <| importModule "warnings"
+    if let some p := ← programPath.get then
+      if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str p] ++ a
+    discard <| newMain none
+  -- who asked for it only learns that it failed; an exit of the program from there is not supported
+  try fill catch e =>
+    if !(← isExc e "SystemExit") then try report e catch _ => pure ()
+    throw e
 
 /-- `SystemExit` ended the program. -/
 initialize exited : Cell Bool ← mkCell false
@@ -531,6 +543,16 @@ def closed (r : UInt32) : IO UInt32 := do
 /-- Run what the command line asks for. -/
 def runProgram (p : Program) (cf : Config) : IO UInt32 := do
   let paths ← prepare cf
-  closed (← runToEnd do start paths; (← atStart.get); runBody p cf)
+  closed (← runToEnd do
+    try start paths catch e => do
+      if !(← inSite.get) then throw e
+      -- no program runs, and nothing of its end
+      toStderr s!"Fatal Python error: init_import_site: {siteFault}\nPython runtime state: initialized\n"
+      try showExc e (← stdNow "stderr") catch _ => pure ()
+      discard <| flushStd
+      discard <| io (closed 1)
+      discard <| Ffi.c "exit" #[.i 1]
+    (← atStart.get)
+    runBody p cf)
 
 end LeanPython.Interpreter

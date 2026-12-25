@@ -462,23 +462,12 @@ CPython: ^
 here:    ^^^^^^^^^^^^^^^^^^^^
 ```
 
-When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`; and a frame that `PyFrame_New` makes for the code of a module is at line 1, in CPython at line 0.
+When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
 
-### 3.13 `sys.exit` in `sitecustomize`
+### 3.13 `sys.exit` while a sub-interpreter starts
 
-```python
-import os, subprocess, sys
-open("sitecustomize.py", "w").write("import sys; sys.exit(4)")
-r = subprocess.run([sys.executable, "-c", "print('ran')"], env=dict(os.environ, PYTHONPATH="."), capture_output=True, text=True)
-print(r.returncode, r.stderr.splitlines()[-1:])
-```
-
-```text
-CPython: 1 ['SystemExit: 4']
-here:    4 []
-```
-
-CPython writes the traceback of `init_import_site` and ends with status 1; here the status is that of `sys.exit`, without a traceback. `Interpreter/Core.lean` imports `site`; `usercustomize` was not tried.
+`sys.exit(4)` in a `sitecustomize` that runs for a new interpreter (`_xxsubinterpreters.create()`) ends the whole program in CPython, with status 4. Here `create` raises
+`RuntimeError: interpreter creation failed`, as for the other errors of `site`, but without a word about the exit. `Capi.interpStart` in `Interpreter/Core.lean` is the place.
 
 ## 4. Limits of the design
 
