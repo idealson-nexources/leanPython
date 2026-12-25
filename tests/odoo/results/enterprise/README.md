@@ -22,3 +22,19 @@ Community at `67190f3f`, the 25 applications of `../../apps-enterprise.txt`, 25 
 What differs is what changes at each creation, with CPython too: colours drawn at random, keys and tokens, durations up to now, contacts of the same rank whose order changes, and three slots of the planning (425 in the first database, 428 in the control and in ours: the hour of the creation; ours has the same rows as the control but for the tokens).
 
 One table differs with ours only: the order of the two persons notified of two requests for leave. Odoo reads them by an SQL query without `ORDER BY`, so PostgreSQL is free to give either; that it is the cause here is likely, not proved.
+
+## Answers of the server
+
+2,275 questions put to the server, asked with a private script made from `../../web.py`: 727 views, 504 lists of records and 806 groups (every window of the menu), 12 Gantt charts and 5 cohorts, 22 accounting reports (screen, PDF, XLSX; their contents compared), 20 dashboards, 30 documents, 58 printed documents, 23 pages of the site, and a sale from the quotation to the posted invoice.
+
+| Database made by | CPython | LeanPython | answers alike |
+| --- | --- | --- | --- |
+| CPython | 117 s | 338 s (2.9 times) | 2,271 of 2,275 |
+| LeanPython | 116 s | 351 s (3.0 times) | 2,272 of 2,275 |
+
+Left aside in the comparison: the time of the answer, durations counted up to now, identifiers drawn at random. No difference is a fault of ours:
+
+- three pages of error, which both give, hold a traceback where ours underlines the iterator of a `for` and CPython 3.12.3 does not. CPython 3.12.16, which ours follows, does (`compiler_for` in its `compile.c`);
+- on the first database, a meeting room is free with ours and taken with CPython: a booking ended at noon, between the two runs.
+
+Both refuse the same requests with the same messages (the wrong password asked on purpose, some questions that the script puts badly, and five exports of accounting reports: three PDF that need the patched `wkhtmltopdf`, which this machine has not, and the PDF and XLSX of the journal report, which fail in SQL). No `MemoryError`, under Odoo's own limits.
