@@ -206,9 +206,12 @@ def blockAlloc (size : USize) : BaseIO USize := do
 @[noinline] def heldFreed (more : UInt8 := 0) : BaseIO USize := heldFreedPrim more
 /-- In the block of a mirror that a list was seen to hold: the cell of the last such list. The word serves another purpose in objects that are not mirrors. -/
 def heldAt (p : USize) : USize := p - 48
-/-- Free a block, with the Lean word and the attributes that it has. -/
+/-- Free a block, with the Lean word and the attributes that it has. What is freed is in no table: C code ends blocks by itself (`PyObject_Free` in the
+`tp_dealloc` of a type of C), and one of them may stand for a value of Lean, as those of the capsules that Lean made do. -/
 def blockFree (p : USize) : BaseIO Unit := do
   if p != 0 then
+    let key ← peek (keyAt p)
+    if key != 0 then if (← mirrorAt key) == p then discard <| table 0 2 key 0
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     let w ← peek (wordAt p)
     let x ← peek (extraAt p)
@@ -570,6 +573,7 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[extern c inline "({ extern char PySet_Type[]; (size_t)PySet_Type; })"] private opaque setTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyCFunction_Type[]; (size_t)PyCFunction_Type; })"] opaque cfuncTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyCell_Type[]; (size_t)PyCell_Type; })"] opaque cellTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyCapsule_Type[]; (size_t)PyCapsule_Type; })"] opaque capsuleTyP (u : Unit) : USize
 @[noinline] def intTy : BaseIO USize := return intTyP ()
 @[noinline] def floatTy : BaseIO USize := return floatTyP ()
 @[noinline] def strTy : BaseIO USize := return strTyP ()
@@ -811,7 +815,8 @@ def dropWords (v : USize) : BaseIO Unit := do
   Gc.drop (← peek (v + 16))
   for i in [0, 8, 16, 24] do poke (v + i) 0
 /-- Free the sleeping blocks of the objects that ended: nothing tells their end. All sleeping blocks are looked at: done when there are twice as many as were
-left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). -/
+left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). It is never inside another one: what the
+blocks give back waits in `lateRefs`, so that nothing ends here. -/
 def sweepSleepers : BaseIO Unit := do
   let mut gone := #[]
   let mut found := 0
@@ -1609,6 +1614,10 @@ partial def native (p ty fl : USize) : M Value := .of do
       return .ok (.obj (← getV w) (← getU (← peek (refData g + 8))) (.owned g .unbound))
   (nativeFirst p ty fl).run
 partial def nativeFirst (p ty fl : USize) : M Value := do
+  -- one that Lean made has a value, the others are objects of C
+  if ty == capsuleTyP () then
+    let w ← peek (wordAt p)
+    if w != 0 then return ← getV w
   let c ← clsOf ty
   let pay ← if fl &&& fPayload == 0 then pure Value.unbound else do
     let w ← peek (wordAt p)
@@ -2384,6 +2393,8 @@ def endType (p : USize) : BaseIO Unit := do
   if bits != 0 then
     if bits &&& held24 != 0 then decRef? (← peek (p + 24))
     if bits &&& held32 != 0 then decRef? (← peek (p + 32))
+  -- it left the table before all this, and another block may have its place there
+  poke (keyAt p) 0
   blockFree p
   decRef ty
 
