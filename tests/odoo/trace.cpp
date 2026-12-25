@@ -1,4 +1,4 @@
-// trace DIR TYPES CLASS...: blocks counted more often than they are referred to from the heap (held from outside, or a count never given back), and the way from objects of CLASS up to them
+// trace DIR TYPES CLASS...: blocks counted more often than they are referred to from the heap (held from outside, or a count never given back), the way from objects of CLASS up to them, and what the objects of the first CLASS that are held so keep alone
 // report_part.h: sed 's/^int main(/int report_main(/' ../speed/census/report.cpp > report_part.h ; then g++ -O2 -std=c++17 trace.cpp -o trace
 #include "report_part.h"
 #include <unordered_map>
@@ -33,4 +33,16 @@ int main(int argc, char **argv) {
     }
     vector<pair<int, string>> s; for (auto &x : ends) s.push_back({x.second, x.first}); sort(s.rbegin(), s.rend()); for (size_t z = 0; z < s.size() && z < 12; z++) printf("%5d end at %s\n", s[z].first, s[z].second.substr(0, 200).c_str());
   }
+  // the share of the objects of the first CLASS that are held from outside: all that leads to them (upwards), the roots there, and what these roots alone hold
+  auto excess = [&](size_t i) { return object(i).p && (rc(i) > (long)in[i] || rc(i) <= 0 || !in[i]); };
+  vector<uint8_t> up(n, 0); vector<uint32_t> q; for (size_t i = 0; i < n; i++) { Object o = object(i); if (kind[i] == value && o.tag() == 21 && o.fields() == 3 && excess(i) && cls(number(o.word(1))) == argv[3]) up[i] = 1, q.push_back(i); }
+  printf("\n== %zu objects %s held from outside\n", q.size(), argv[3]);
+  for (size_t j = 0; j < q.size(); j++) for (u64 r = start_[q[j]]; r < start_[q[j] + 1]; r++) if (!up[refs[r]]) up[refs[r]] = 1, q.push_back(refs[r]);
+  map<string, Row> t1, t2; for (auto x : q) { auto &y = t1[kind[x] >= 0 && object(x).tag() == 21 && object(x).fields() == 3 ? "instance of " + cls(number(object(x).word(1))) : type_name(x)]; y[0]++; if (excess(x)) y[1]++; if (excess(x) && !in[x]) y[2]++; }
+  printf("%zu blocks lead to them; those that are roots: \n", q.size()); int z = 0; for (auto &x : sorted(t1, 1)) if (z++ < 25 && x.second[1]) printf("%9lu of %9lu (%lu without a reference)  %s\n", x.second[1], x.second[0], x.second[2], x.first.c_str());
+  vector<uint8_t> seen(n, 0); vector<uint32_t> w; auto go = [&]() { u64 s = 0; for (size_t j = 0; j < w.size(); j++) { s += blocks[w[j]].size; children(w[j], [&](int, long k) { if (!seen[k]) seen[k] = 1, w.push_back(k); }); } return s; };
+  for (size_t i = 0; i < n; i++) if (excess(i) && !up[i]) seen[i] = 1, w.push_back(i); u64 others = go(); w.clear();
+  for (size_t i = 0; i < n; i++) if (excess(i) && up[i] && !seen[i]) seen[i] = 1, w.push_back(i); u64 alone = go(); for (auto x : w) { auto &y = t2[type_name(x)]; y[0]++; y[1] += blocks[x].size; }
+  printf("held by the other roots %.1f MB; only by these %.1f MB in %zu blocks; by nobody %.1f MB\n", mb(others), mb(alone), w.size(), [&] { u64 s = 0; for (size_t i = 0; i < n; i++) if (!seen[i]) s += blocks[i].size; return mb(s); }());
+  z = 0; for (auto &x : sorted(t2, 1)) if (z++ < 10) printf("%9.2f MB %9lu  %s\n", mb(x.second[1]), x.second[0], x.first.c_str());
 }

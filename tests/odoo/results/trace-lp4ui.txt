@@ -30,33 +30,6 @@ COUNTED MORE OFTEN THAN FOUND (blocks, excess)
         2         2  ? thunk
         2         3  ? closure
 
-== AssetsBundle: 358 objects
--- one of them (1078 blocks looked at)
-   Value instance of ScssStylesheetAsset (4 counted, 2 found)
-   Ref<DictInst> (1 counted, 1 found)
-   DictInst (1 counted, 1 found)
-   Arr<EntryI> (1 counted, 1 found)
-   EntryI (1 counted, 1 found)
-   Value instance of AssetsBundle (215 counted, 215 found)
-   Ref<DictInst> (1 counted, 1 found)
--- one of them (2294 blocks looked at)
-   Value instance of ScssStylesheetAsset (4 counted, 2 found)
-   Ref<DictInst> (1 counted, 1 found)
-   DictInst (1 counted, 1 found)
-   Arr<EntryI> (1 counted, 1 found)
-   EntryI (1 counted, 1 found)
-   Value instance of AssetsBundle (458 counted, 458 found)
-   Ref<DictInst> (1 counted, 1 found)
--- one of them (293 blocks looked at)
-   Value instance of ScssStylesheetAsset (4 counted, 2 found)
-   Ref<DictInst> (1 counted, 1 found)
-   DictInst (1 counted, 1 found)
-   Arr<EntryI> (1 counted, 1 found)
-   EntryI (1 counted, 1 found)
-   Value instance of AssetsBundle (58 counted, 58 found)
-   Ref<DictInst> (1 counted, 1 found)
-   72 end at Value instance of ScssStylesheetAsset (4 counted, 2 found)
-
 == ScssStylesheetAsset: 26764 objects
 -- one of them (2299 blocks looked at)
    Value instance of ScssStylesheetAsset (4 counted, 2 found)
@@ -107,6 +80,33 @@ COUNTED MORE OFTEN THAN FOUND (blocks, excess)
    Value instance of ScssStylesheetAsset (1 counted, 1 found)
    Ref<DictInst> (1 counted, 1 found)
    60 end at Value instance of ScssStylesheetAsset (4 counted, 2 found)
+
+== AssetsBundle: 358 objects
+-- one of them (1078 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (215 counted, 215 found)
+   Ref<DictInst> (1 counted, 1 found)
+-- one of them (2294 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (458 counted, 458 found)
+   Ref<DictInst> (1 counted, 1 found)
+-- one of them (293 blocks looked at)
+   Value instance of ScssStylesheetAsset (4 counted, 2 found)
+   Ref<DictInst> (1 counted, 1 found)
+   DictInst (1 counted, 1 found)
+   Arr<EntryI> (1 counted, 1 found)
+   EntryI (1 counted, 1 found)
+   Value instance of AssetsBundle (58 counted, 58 found)
+   Ref<DictInst> (1 counted, 1 found)
+   72 end at Value instance of ScssStylesheetAsset (4 counted, 2 found)
 
 == TestCursor: 344 objects
 -- one of them (6 blocks looked at)
@@ -165,3 +165,21 @@ COUNTED MORE OFTEN THAN FOUND (blocks, excess)
    Ref<DictInst> (1 counted, 1 found)
    63 end at Value instance of ScssStylesheetAsset (4 counted, 2 found)
     1 end at Ref<DictPlain> (0 counted, 6 found)
+
+== 358 objects ScssStylesheetAsset held from outside
+148233 blocks lead to them; those that are roots: 
+     1074 of      1074 (0 without a reference)  instance of ?
+      716 of       716 (716 without a reference)  ? constructor 11, 1 fields, 16 bytes
+      716 of      3280 (0 without a reference)  Value
+      358 of     26764 (0 without a reference)  instance of ScssStylesheetAsset
+held by the other roots 410.3 MB; only by these 182.9 MB in 2042133 blocks; by nobody 0.0 MB
+   121.41 MB    205011  Str
+    12.92 MB    403784  EntryP
+    11.54 MB    360704  EntryI
+     6.98 MB    405872  Value
+     6.49 MB     81523  Arr<EntryP>
+     4.58 MB     28110  Arr<EntryI>
+     4.55 MB     27959  IdxArr
+     4.55 MB     81167  DictPlain
+     4.49 MB    280836  KeyVal
+     1.58 MB     28253  DictInst
