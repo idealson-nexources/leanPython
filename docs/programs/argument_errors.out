@@ -1,0 +1,209 @@
+datetime.date("x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date("x", 1) -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date(1.5) -> TypeError: 'float' object cannot be interpreted as an integer
+datetime.date(1) -> TypeError: function missing required argument 'month' (pos 2)
+datetime.date() -> TypeError: function missing required argument 'year' (pos 1)
+datetime.date(year="x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date(month="x") -> TypeError: function missing required argument 'year' (pos 1)
+datetime.date(1, 1, 1, 1) -> TypeError: function takes at most 3 arguments (4 given)
+datetime.date(1, year=2) -> TypeError: function missing required argument 'month' (pos 2)
+datetime.date(1, foo=2) -> TypeError: function missing required argument 'month' (pos 2)
+datetime.date("x", foo=2) -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.datetime("x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.datetime("2020-01-01") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.datetime(1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.datetime(1, 2, foo=1) -> TypeError: function missing required argument 'day' (pos 3)
+datetime.datetime("a", 2, 3, foo=1) -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.time("x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.time(1, "x", foo=1) -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.timezone("x") -> TypeError: timezone() argument 1 must be datetime.timedelta, not str
+datetime.timezone() -> TypeError: timezone() missing required argument 'offset' (pos 1)
+datetime.timedelta("x") -> TypeError: unsupported type for timedelta days component: str
+datetime.timedelta(foo=1) -> TypeError: 'foo' is an invalid keyword argument for __new__()
+datetime.datetime.combine("x") -> TypeError: combine() argument 1 must be datetime.date, not str
+datetime.datetime.combine(1, 2) -> TypeError: combine() argument 1 must be datetime.date, not int
+datetime.datetime.fromtimestamp() -> TypeError: fromtimestamp() missing required argument 'timestamp' (pos 1)
+datetime.datetime.fromtimestamp("x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.datetime.fromtimestamp("x", foo=1) -> TypeError: 'foo' is an invalid keyword argument for fromtimestamp()
+datetime.datetime.strptime("x") -> TypeError: strptime() takes exactly 2 arguments (1 given)
+datetime.datetime.strptime(1, 2) -> TypeError: strptime() argument 1 must be str, not int
+datetime.date.fromordinal("x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date.fromisocalendar("x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date.fromisocalendar("x", 1, 1) -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date.fromtimestamp("x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date(1,1,1).strftime() -> TypeError: strftime() missing required argument 'format' (pos 1)
+datetime.date(1,1,1).strftime(1) -> TypeError: strftime() argument 1 must be str, not int
+datetime.date(1,1,1).replace("x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date(1,1,1).replace(foo=1) -> TypeError: 'foo' is an invalid keyword argument for replace()
+datetime.datetime(1,1,1).replace(1, 1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.datetime(1,1,1).isoformat(1) -> TypeError: isoformat() argument 1 must be a unicode character, not int
+datetime.datetime(1,1,1).isoformat("ab") -> TypeError: isoformat() argument 1 must be a unicode character, not str
+datetime.datetime(1,1,1).isoformat(" ", 1) -> TypeError: isoformat() argument 2 must be str, not int
+datetime.datetime(1,1,1).astimezone(1) -> TypeError: tzinfo argument must be None or of a tzinfo subclass, not type 'int'
+datetime.time(1).isoformat(1) -> TypeError: isoformat() argument 1 must be str, not int
+datetime.time(1).strftime(1) -> TypeError: strftime() argument 1 must be str, not int
+io.open() -> TypeError: open() missing required argument 'file' (pos 1)
+io.open("x", 1) -> TypeError: open() argument 'mode' must be str, not int
+io.open(foo=1) -> TypeError: open() missing required argument 'file' (pos 1)
+io.StringIO(1) -> TypeError: initial_value must be str or None, not int
+io.StringIO("a", 1) -> TypeError: newline must be str or None, not int
+io.BytesIO("a") -> TypeError: a bytes-like object is required, not 'str'
+io.BufferedReader() -> TypeError: BufferedReader() missing required argument 'raw' (pos 1)
+io.BufferedReader(1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+io.TextIOWrapper() -> TypeError: TextIOWrapper() missing required argument 'buffer' (pos 1)
+io.TextIOWrapper(io.BytesIO(), 1) -> TypeError: TextIOWrapper() argument 'encoding' must be str or None, not int
+decimal.Context("x") -> TypeError: an integer is required
+decimal.Decimal(1, 2) -> TypeError: optional argument must be a context
+decimal.localcontext(1) -> TypeError: optional argument must be a context
+struct.Struct() -> TypeError: Struct() missing required argument 'format' (pos 1)
+struct.Struct(1) -> TypeError: Struct() argument 1 must be a str or bytes object, not int
+zlib.compressobj("x") -> TypeError: 'str' object cannot be interpreted as an integer
+zlib.decompress("x") -> TypeError: a bytes-like object is required, not 'str'
+zlib.decompress(b"x", "x") -> TypeError: 'str' object cannot be interpreted as an integer
+zlib.compress(b"x", foo=1) -> TypeError: 'foo' is an invalid keyword argument for compress()
+zlib.compress() -> TypeError: compress() takes at least 1 positional argument (0 given)
+binascii.b2a_hex() -> TypeError: b2a_hex() missing required argument 'data' (pos 1)
+binascii.b2a_base64(b"x", 1) -> TypeError: b2a_base64() takes exactly 1 positional argument (2 given)
+hashlib.md5("x") -> TypeError: Strings must be encoded before hashing
+hashlib.pbkdf2_hmac("md5") -> TypeError: pbkdf2_hmac() missing required argument 'password' (pos 2)
+hashlib.pbkdf2_hmac(1, b"", b"", 1) -> TypeError: pbkdf2_hmac() argument 'hash_name' must be str, not int
+hashlib.scrypt(b"") -> TypeError: salt is required
+itertools.islice() -> TypeError: islice expected at least 2 arguments, got 0
+itertools.product(repeat="x") -> TypeError: 'str' object cannot be interpreted as an integer
+itertools.accumulate() -> TypeError: accumulate() missing required argument 'iterable' (pos 1)
+itertools.combinations("abc") -> TypeError: combinations() missing required argument 'r' (pos 2)
+itertools.combinations("abc", "x") -> TypeError: 'str' object cannot be interpreted as an integer
+itertools.permutations() -> TypeError: permutations() missing required argument 'iterable' (pos 1)
+itertools.groupby() -> TypeError: groupby() missing required argument 'iterable' (pos 1)
+itertools.count("x") -> TypeError: a number is required
+itertools.zip_longest(foo=1) -> TypeError: zip_longest() got an unexpected keyword argument
+collections.deque([], "x") -> TypeError: an integer is required
+collections.deque(1, 2, 3) -> TypeError: deque() takes at most 2 arguments (3 given)
+functools.partial() -> TypeError: type 'partial' takes at least one argument
+functools.partial(1) -> TypeError: the first argument must be callable
+functools.reduce() -> TypeError: reduce expected at least 2 arguments, got 0
+functools.reduce(1, 2) -> TypeError: reduce() arg 2 must support iteration
+functools.lru_cache("x") -> TypeError: Expected first argument to be an integer, a callable, or None
+functools.cmp_to_key() -> TypeError: cmp_to_key() missing required argument 'mycmp' (pos 1)
+functools.cmp_to_key(1) -> <functools.KeyWrapper object at 0x7f5f2407f9a0>
+codecs.encode() -> TypeError: encode() missing required argument 'obj' (pos 1)
+codecs.encode("a", 1) -> TypeError: encode() argument 'encoding' must be str, not int
+codecs.lookup(1) -> TypeError: lookup() argument must be str, not int
+codecs.decode(b"a", foo=1) -> TypeError: 'foo' is an invalid keyword argument for decode()
+array.array() -> TypeError: array() takes at least 1 argument (0 given)
+array.array("x") -> ValueError: bad typecode (must be b, B, u, h, H, i, I, l, L, q, Q, f or d)
+array.array(1) -> TypeError: array() argument 1 must be a unicode character, not int
+array.array("i", 1) -> TypeError: 'int' object is not iterable
+time.sleep("x") -> TypeError: 'str' object cannot be interpreted as an integer
+time.strftime(1) -> TypeError: strftime() argument 1 must be str, not int
+time.strftime("%Y", 1) -> TypeError: Tuple or struct_time argument required
+time.localtime("x") -> TypeError: 'str' object cannot be interpreted as an integer
+time.mktime(1) -> TypeError: Tuple or struct_time argument required
+os.stat() -> TypeError: stat() missing required argument 'path' (pos 1)
+os.stat(1.5) -> TypeError: stat: path should be string, bytes, os.PathLike or integer, not float
+os.stat("x", dir_fd="x") -> TypeError: argument should be integer or None, not str
+os.open("x") -> TypeError: open() missing required argument 'flags' (pos 2)
+os.open(1.5, "x") -> TypeError: open: path should be string, bytes or os.PathLike, not float
+os.mkdir(1.5) -> TypeError: mkdir: path should be string, bytes or os.PathLike, not float
+os.rename("x") -> TypeError: rename() missing required argument 'dst' (pos 2)
+os.kill("x", 1) -> TypeError: 'str' object cannot be interpreted as an integer
+os.read("x", 1) -> TypeError: 'str' object cannot be interpreted as an integer
+json.loads(1) -> TypeError: the JSON object must be str, bytes or bytearray, not int
+re.compile(1) -> TypeError: first argument must be string or compiled pattern
+re.compile("a", "x") -> TypeError: unsupported operand type(s) for &: 'str' and 'RegexFlag'
+operator.itemgetter() -> TypeError: itemgetter expected 1 argument, got 0
+operator.attrgetter(1) -> TypeError: attribute name must be a string
+math.isclose(1) -> TypeError: isclose() missing required argument 'b' (pos 2)
+math.isclose("x", 1) -> TypeError: must be real number, not str
+math.gcd("x") -> TypeError: 'str' object cannot be interpreted as an integer
+math.log() -> TypeError: log expected at least 1 argument, got 0
+random.Random().getrandbits("x") -> TypeError: 'str' object cannot be interpreted as an integer
+random.Random().randint(1) -> TypeError: Random.randint() missing 1 required positional argument: 'b'
+select.select() -> TypeError: select expected at least 3 arguments, got 0
+select.select(1, 2, 3) -> TypeError: arguments 1-3 must be sequences
+socket.socket("x") -> TypeError: 'str' object cannot be interpreted as an integer
+int("x", "y") -> TypeError: 'str' object cannot be interpreted as an integer
+int(1, 2) -> TypeError: int() can't convert non-string with explicit base
+str(1, 2) -> TypeError: str() argument 'encoding' must be str, not int
+str(b"a", 1) -> TypeError: str() argument 'encoding' must be str, not int
+bytes("a") -> TypeError: string argument without an encoding
+bytes("a", 1) -> TypeError: bytes() argument 'encoding' must be str, not int
+bytes(1, "a") -> TypeError: encoding without a string argument
+bytearray("a") -> TypeError: string argument without an encoding
+complex("x", 1) -> TypeError: complex() can't take second arg if first is a string
+complex(1, "x") -> TypeError: complex() second arg can't be a string
+float(1, 2) -> TypeError: float expected at most 1 argument, got 2
+range() -> TypeError: range expected at least 1 argument, got 0
+range("x") -> TypeError: 'str' object cannot be interpreted as an integer
+range(1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+slice() -> TypeError: slice expected at least 1 argument, got 0
+enumerate() -> TypeError: enumerate() missing required argument 'iterable'
+enumerate([], "x") -> TypeError: 'str' object cannot be interpreted as an integer
+sum() -> TypeError: sum() takes at least 1 positional argument (0 given)
+sum([], "") -> TypeError: sum() can't sum strings [use ''.join(seq) instead]
+print(sep=1) -> TypeError: sep must be None or a string, not int
+sorted() -> TypeError: sorted expected 1 argument, got 0
+sorted([], 1) -> TypeError: sorted expected 1 argument, got 2
+round() -> TypeError: round() missing required argument 'number' (pos 1)
+round(1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+pow(1) -> TypeError: pow() missing required argument 'exp' (pos 2)
+divmod(1) -> TypeError: divmod expected 2 arguments, got 1
+getattr(1) -> TypeError: getattr expected at least 2 arguments, got 1
+getattr(1, 2) -> TypeError: attribute name must be string, not 'int'
+isinstance(1) -> TypeError: isinstance expected 2 arguments, got 1
+open() -> TypeError: open() missing required argument 'file' (pos 1)
+compile("x") -> TypeError: compile() missing required argument 'filename' (pos 2)
+compile("x", 1, 2) -> TypeError: expected str, bytes or os.PathLike object, not int
+exec() -> TypeError: exec() takes at least 1 positional argument (0 given)
+eval() -> TypeError: eval expected at least 1 argument, got 0
+memoryview() -> TypeError: memoryview() missing required argument 'object' (pos 1)
+memoryview(1) -> TypeError: memoryview: a bytes-like object is required, not 'int'
+property(1, 2, 3, 4, 5) -> TypeError: property() takes at most 4 arguments (5 given)
+classmethod() -> TypeError: classmethod expected 1 argument, got 0
+staticmethod(1, 2) -> TypeError: staticmethod expected 1 argument, got 2
+super(1, 2) -> TypeError: super() argument 1 must be a type, not int
+type(1, 2) -> TypeError: type() takes 1 or 3 arguments
+type(1, 2, 3) -> TypeError: type.__new__() argument 1 must be str, not int
+type("a", 2, 3) -> TypeError: type.__new__() argument 2 must be tuple, not int
+zip(strict=1, foo=2) -> TypeError: zip() takes at most 1 keyword argument (2 given)
+map() -> TypeError: map() must have at least two arguments.
+map(1) -> TypeError: map() must have at least two arguments.
+filter(1) -> TypeError: filter expected 2 arguments, got 1
+reversed() -> TypeError: reversed expected 1 argument, got 0
+"a".split(1) -> TypeError: must be str or None, not int
+"a".split("a", "x") -> TypeError: 'str' object cannot be interpreted as an integer
+"a".encode(1) -> TypeError: encode() argument 'encoding' must be str, not int
+"a".join() -> TypeError: str.join() takes exactly one argument (0 given)
+"a".join(1) -> TypeError: can only join an iterable
+"a".replace("a") -> TypeError: replace expected at least 2 arguments, got 1
+"a".replace(1, 2) -> TypeError: replace() argument 1 must be str, not int
+"a".center("x") -> TypeError: 'str' object cannot be interpreted as an integer
+"a".ljust(1, 2) -> TypeError: The fill character must be a unicode character, not int
+"a".startswith(1) -> TypeError: startswith first arg must be str or a tuple of str, not int
+"a".count() -> TypeError: count() takes at least 1 argument (0 given)
+"a".find(1) -> TypeError: must be str, not int
+"a".expandtabs("x") -> TypeError: 'str' object cannot be interpreted as an integer
+"a".translate() -> TypeError: str.translate() takes exactly one argument (0 given)
+"a".zfill("x") -> TypeError: 'str' object cannot be interpreted as an integer
+"a".splitlines("x") -> ['a']
+b"a".hex(1) -> TypeError: object of type 'int' has no len()
+b"a".split("a") -> TypeError: a bytes-like object is required, not 'str'
+b"a".decode(1) -> TypeError: decode() argument 'encoding' must be str, not int
+[].pop("x") -> TypeError: 'str' object cannot be interpreted as an integer
+[].insert(1) -> TypeError: insert expected 2 arguments, got 1
+[].insert("x", 1) -> TypeError: 'str' object cannot be interpreted as an integer
+[].index() -> TypeError: index expected at least 1 argument, got 0
+[].sort(1) -> TypeError: sort() takes no positional arguments
+[].sort(foo=1) -> TypeError: 'foo' is an invalid keyword argument for sort()
+{}.get() -> TypeError: get expected at least 1 argument, got 0
+{}.pop() -> TypeError: pop expected at least 1 argument, got 0
+{}.update(1) -> TypeError: 'int' object is not iterable
+{}.update(1, 2) -> TypeError: update expected at most 1 argument, got 2
+{}.setdefault() -> TypeError: setdefault expected at least 1 argument, got 0
+{}.popitem(1) -> TypeError: dict.popitem() takes no arguments (1 given)
+(1).to_bytes("x") -> TypeError: 'str' object cannot be interpreted as an integer
+(1).to_bytes(1, 2) -> TypeError: to_bytes() argument 'byteorder' must be str, not int
+(1).to_bytes(1, "x") -> ValueError: byteorder must be either 'little' or 'big'
+int.from_bytes() -> TypeError: from_bytes() missing required argument 'bytes' (pos 1)
+int.from_bytes(1) -> TypeError: cannot convert 'int' object to bytes
+int.from_bytes(b"", 1) -> TypeError: from_bytes() argument 'byteorder' must be str, not int
