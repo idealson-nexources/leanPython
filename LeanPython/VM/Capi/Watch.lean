@@ -116,7 +116,7 @@ def watchBits (id : UInt32) (t : USize) (f : UInt8 → UInt8 → UInt8) : M USiz
 /-- Descriptor of `/tmp/perf-PID.map`, or -1. -/
 initialize perfMap : Cell Int ← mkCell (-1)
 def perfOpen : M USize := do
-  let fd ← Ffi.c "open" #[.b (s!"/tmp/perf-{← Ffi.c "getpid" #[]}.map\x00").toUTF8, .i 0xA0441, .i 0o600]
+  let fd ← Ffi.c "open" #[.b (s!"/tmp/perf-{← Ffi.c "getpid" #[]}.map\x00").toUTF8, .i (Ffi.plat 0xA0441 0x1000309), .i 0o600]
   if fd == -1 then return 0xFFFFFFFF
   perfMap.set fd
   return 0

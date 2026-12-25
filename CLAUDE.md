@@ -21,6 +21,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
   `leanPython -c "import sys, pytest; sys.path[1:1] = ['src', 'packages/testing/src']; sys.exit(pytest.main(['-q', 'tests/lean_spec/types']))"`
   (with `LEAN_ENV=test LEANPYTHON_REPLACEMENTS=1` in the environment)
 - `LEANPYTHON_REPLACEMENTS=1` — let programs import the replacements of third-party packages (`PythonLib/src`), which are hidden otherwise
+- On macOS: [docs/macos.md](docs/macos.md); the reference is Homebrew's `python3.12`, and `NAME.darwin.out` is the expected output of a program of `tests/conformance` that differs there
 - `export LEANPYTHON_LIB=$PWD/PythonLib/src:$PWD/PythonLib/cpython` — use the Python library from disk, to test edits there without rebuilding
 - Compiled code is kept in `~/.cache/leanpython` (`LEANPYTHON_CACHE=<dir>` moves it, `LEANPYTHON_CACHE=` turns it off; `-B` writes nothing)
 - `LAKE_ARTIFACT_CACHE=true LAKE_CACHE_DIR=<dir> lake build` — share build results between several worktrees
@@ -64,7 +65,7 @@ LeanPython/
 PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time (`Start.lean`: keeps the Lean compiler out of the executable)
 PythonLib/cpython/   — the pure Python part of CPython 3.12.16's `Lib`, unmodified: do not edit
 PythonLib/src/       — searched first: replacements of third-party packages, helpers (`_excprint`, `_repl`, `_embedded`)
-PythonLib/src/_dev/  — headers and build variables for extension modules, made by `tools/dev_files.py`: do not edit `files/`
+PythonLib/src/_dev/  — headers and build variables for extension modules, made by `tools/dev_files.py` (`--darwin` for macOS): do not edit `files/`
 tools/               — generators of the tables (`docs.py`, `unicode_tables.py`, `cjk_tables.py`) and of `_dev` (`dev_files.py`)
 Main.lean            — CLI entry point; LibPython.lean — entry point of `libpython3.12.so`
 LeanPythonTest/      — `lake test`: lexer, parser, interpreter, modules, library
@@ -82,6 +83,7 @@ HANDOFF.md, PASSATION.md (in French), JOURNAL.md — state of the project, what 
 ## Conventions
 
 - CPython 3.12 is the reference: when a test and CPython disagree, fix the test. Record a new `.out` by running the `.py` with CPython 3.12.
+- What depends on the system or the processor says so with `Ffi.isMac`, `Ffi.plat linux mac` or `%:ifdef __APPLE__`; the numbers of each system are its own, never imitated.
 - What CPython writes in C is written in Lean (`VM/Lib`), after the C source; what it writes in Python is taken unmodified (`PythonLib/cpython`).
 - A feature that is not supported must raise (`NotImplementedError`, `NotSupportedError`…), never return an invented result.
 - After changing `docs.txt` or another included table, delete the compiled module that includes it: Lake does not see the change.

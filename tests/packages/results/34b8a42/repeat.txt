@@ -1,0 +1,22 @@
+long-cryptography | 30 of 30 | as most | 10 to 11 s | status 0; cryptography sha 34aeb54373bc4e11 / cryptography ctr 280cd25f33532d78 / cryptography seal 87f45f6c79525737 / cryptography open 27783e87963a4efb / cryptography bad 1d433f7793bf1669 / cryptography fernet 27783e87963a4efb / cryptography sign 3cbc87c7681f34db / cryptography verify dc937b59892604f5 / cryptography size 2cfc8ccbd7c0b176 / exceptions 0 [] / wrong results 0 [] / references {'data': 0, 'key': 0, 'aad': 0, 'sealed': 0, 'token': 0, 'aead': 0, 'private': 0, 'sig': 0} / every thread worked True
+long-lxml | 30 of 30 | as most | 10 to 11 s | status 0; lxml parse 79f7e3840f9be0f5 / lxml parse_text 983bd614bb5afece / lxml same_tree 79f7e3840f9be0f5 / lxml xpath 02f26f7d7c252ef3 / lxml walk 349b1632bac3e7fb / lxml xslt 678b49c9027ab431 / lxml html 5bd53e54ba5d5325 / lxml bad d6ef3dc141c86d58 / lxml build 0f8c297098079424 / exceptions 0 [] / wrong results 0 [] / references {'data': 0, 'page': 0, 'tree': 0, 'names': 0, 'sheet': 0, 'find': 0} / every thread worked True
+long-pillow | 30 of 30 | as most | 10 to 11 s | status 0; pillow frombytes c438a989f897728d / pillow resize f313bb9e48f5cd70 / pillow blur 479684b5da28f422 / pillow rotate fa6759a4a54f3d40 / pillow open c438a989f897728d / pillow png 247f9f44a28ba110 / pillow jpeg 33a580485e76135c / pillow draw 10c3026bdc05d4f8 / pillow bad 571b367a0e2d42c1 / pillow chops d5459992e45a64a1 / pillow hist 70c7a27b421e0533 / pillow point e2d1950bf6145e69 / exceptions 0 [] / wrong results 0 [] / references {'raw': 0, 'im': 0, 'grey': 0, 'png': 0} / every thread worked True
+long-numpy | 30 of 30 | as most | 11 to 11 s | status 0; numpy sort 9aad3bee00602233 / numpy ints f329963574d6f64f / numpy total 37c8e356311e41a2 / numpy fft 95db26906d4e8938 / numpy unique b874ed7f13a09e5b / numpy obj 71c3c7b63a036244 / numpy take d1b83e8d664dda93 / numpy char 2b47d6cd24945cff / numpy where 9402d27636245876 / numpy concat 4fb59a9b0d6d444b / numpy objects f6bc538ac6406eb9 / numpy copy 4ae1764f739f61e4 / numpy vec fcd466e8934fa683 / numpy bad 3200aae08de1ec27 / exceptions 0 [] / wrong results 0 [] / references {'a': 0, 'v': 0, 'i': 0, 'o': 0, 's': 0, 'm': 0} / every thread worked True
+long-orjson | 30 of 30 | as most | 10 to 10 s | status 0; orjson dumps 5484f20ca0d1a164 / orjson sorted 4f7914377ef8195f / orjson loads 3cbc87c7681f34db / orjson bad 350ee7a665ec9c2f / orjson default a91f009d1415e6c9 / orjson keys 9bc7180c086cbee0 / exceptions 0 [] / wrong results 0 [] / references {'obj': 0, 'items': 0, 'nested': 0, 'data': 0, 'odd': 0} / every thread worked True
+long-psycopg2 | 30 of 30 | as most | 11 to 11 s | status 0; psycopg2 text 8148fc3a1fa201eb / psycopg2 blob e96760a87768717b / psycopg2 named 94833f6ec60994db / psycopg2 array 7b24abdbaa5a26f4 / psycopg2 series 983bd614bb5afece / psycopg2 mine 7a59b6249e8c9f35 / psycopg2 bad 411930fa4b88bc71 / psycopg2 quote a2af34d18e71dc5f / exceptions 0 [] / wrong results 0 [] / references {'con': 0, 'blob': 0, 'row': 0, 'many': 0} / every thread worked True
+short-orjson | 50 of 50 | as most | 2 to 2 s | status 0; orjson 1200 of 1200 {}
+short-lxml | 50 of 50 | as most | 1 to 2 s | status 0; lxml 800 of 800 {}
+short-numpy | 50 of 50 | as most | 2 to 2 s | status 0; numpy 800 of 800 {}
+short-cryptography | 50 of 50 | as most | 1 to 1 s | status 0; cryptography 800 of 800 {}
+short-greenlet | 50 of 50 | as most | 1 to 1 s | status 0; greenlet 1200 of 1200 {}
+short-gevent | 50 of 50 | as most | 2 to 2 s | status 0; gevent 320 of 320 {}
+short-uvloop | 50 of 50 | as most | 3 to 4 s | status 0; uvloop 320 of 320 {}
+short-asyncio | 50 of 50 | as most | 3 to 4 s | status 0; asyncio 320 of 320 {}
+short-sqlalchemy | 50 of 50 | as most | 6 to 9 s | status 0; sqlalchemy 480 of 480 {}
+short-requests | 50 of 50 | as most | 8 to 13 s | status 0; requests 320 of 320 {}
+short-aiohttp | 50 of 50 | as most | 3 to 5 s | status 0; aiohttp 160 of 160 {}
+short-grpcio | 50 of 50 | as most | 6 to 10 s | status 0; grpcio 240 of 240 {}
+short-processes | 50 of 50 | as most | 2 to 3 s | status 0; processes 160 of 160 {}
+short-manager | 50 of 50 | as most | 5 to 8 s | status 0; manager 240 of 240 {}
+short-psycopg2 | 50 of 50 | as most | 2 to 2 s | status 0; psycopg2 320 of 320 {}
+pool-in-threads | 50 of 50 | as most | 0 to 0 s | status 0; 

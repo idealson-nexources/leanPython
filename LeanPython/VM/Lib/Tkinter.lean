@@ -17,9 +17,7 @@ def load : BaseIO Bool := do
     if !ok then
       ok := true
       for n in ["tcl", "tk"] do
-        let mut found := false
-        for suffix in [".so", ".so.0"] do
-          if !found then found := ((← c? "dlopen" #[z s!"lib{n}{v}{suffix}".toUTF8, .i 0x102]).getD 0) != 0
+        let found ← openLib [s!"lib{n}{v}.so", s!"lib{n}{v}.so.0"] [s!"tcl-tk@8/lib/lib{n}{v}.dylib"]
         ok := ok && found
   loaded.set (some ok)
   return ok
@@ -264,21 +262,24 @@ def onThread (r : Cell App) (job : M Value) : M Value := do
   for _ in [0:10] do if !(← r.get).dispatching then sleepMs 100
   if !(← r.get).dispatching then raise "RuntimeError" "main thread is not in main loop"
   let sem := usz (← c "malloc" #[.i 32])
-  discard <| c "sem_init" #[.p sem, .i 0, .i 0]
+  if !isMac then discard <| c "sem_init" #[.p sem, .i 0, .i 0]
   let out : Cell (Option (Except Value Value)) ← mkCell none
   let id ← fresh
   jobs.modify (·.insert id do
     out.set (some (← job.toBaseIO))
-    discard <| c? "sem_post" #[.p sem])
+    if !isMac then discard <| c? "sem_post" #[.p sem])
   let ev := usz (← c "Tcl_Alloc" #[.i 24])
   pokePtr ev (← eventAddr ())
   pokePtr (ev + 8) 0
   pokePtr (ev + 16) id
   discard <| c "Tcl_ThreadQueueEvent" #[.i a.thread, .p ev, .i 0]
   discard <| c "Tcl_ThreadAlert" #[.i a.thread]
-  -- the wait alone is made without the turn; a signal may cut it short
-  while (← ci "sem_trywait" #[.p sem]) != 0 do if (← blockingInt "sem_wait" #[.p sem]) == 0 then break
-  discard <| c "sem_destroy" #[.p sem]
+  -- macOS has no semaphores without a name
+  if isMac then while (← out.get).isNone do discard <| blocking "usleep" #[.i 500]
+  else
+    -- the wait alone is made without the turn; a signal may cut it short
+    while (← ci "sem_trywait" #[.p sem]) != 0 do if (← blockingInt "sem_wait" #[.p sem]) == 0 then break
+    discard <| c "sem_destroy" #[.p sem]
   discard <| c "free" #[.p sem]
   match ← out.get with
   | some (.ok v) => return v

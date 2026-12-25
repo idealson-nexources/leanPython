@@ -56,7 +56,7 @@ def rfindBytes (s p : ByteArray) (i : Nat) : Option Nat :=
   else lastAt s p i
 
 /-- Offset of the first occurrence of `p` in the bytes `lo` to `hi` of `s`, without copying them. -/
-@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); const char* a_ = lean_string_cstr(#1); void* r_ = memmem(a_ + #3, #4 - #3, lean_string_cstr(#2), lean_string_size(#2) - 1); r_ ? (size_t)((char*)r_ - a_) : (size_t)-1; })"]
+@[extern c inline "({ \n%:ifdef __APPLE__\nextern size_t lp_memmem(size_t, size_t, size_t, size_t);\n%:define LP_MEMMEM(a, b, c, d) ((void*)lp_memmem((size_t)(a), b, (size_t)(c), d))\n%:else\nextern void* memmem(const void*, size_t, const void*, size_t);\n%:define LP_MEMMEM memmem\n%:endif\n const char* a_ = lean_string_cstr(#1); void* r_ = LP_MEMMEM(a_ + #3, #4 - #3, lean_string_cstr(#2), lean_string_size(#2) - 1); r_ ? (size_t)((char*)r_ - a_) : (size_t)-1; })"]
 private opaque strmem (s p : @& String) (lo hi : USize) : USize
 
 /-- Character index of `p` in `s[lo:hi]`. -/

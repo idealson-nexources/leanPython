@@ -1,0 +1,27 @@
+== 2560 MB
+## A signal, a panic or no result, where CPython has none
+- test_multiprocessing_fork.test_manager: ours 1; CPython 0
+    SIGSEGV x1
+1 parts
+
+## Fails with the limit only, and with CPython does not
+- test_multiprocessing_fork.test_manager: 7
+    test_notify_all: ConnectionResetError: [Errno 104] Connection reset by peer
+    test_notify_n: ConnectionRefusedError: [Errno 111] Connection refused
+    test_timeout: ConnectionRefusedError: [Errno 111] Connection refused
+    test_wait_result: ConnectionRefusedError: [Errno 111] Connection refused
+7 tests of 1 parts
+
+## For comparison: CPython with the limit
+5 tests of 2 parts fail or have no result only with the limit: test_mmap 1 test_queue 4
+== 1280 MB
+## A signal, a panic or no result, where CPython has none
+- test_itertools: ours -6 INTERNAL PANIC: out of memory; CPython 0
+    INTERNAL PANIC: out of memory x1
+1 parts
+
+## Fails with the limit only, and with CPython does not
+0 tests of 0 parts
+
+## For comparison: CPython with the limit
+26 tests of 6 parts fail or have no result only with the limit: test_asyncio.test_ssl 15 test_importlib.test_threaded_import 3 test_mmap 2 test_queue 5 test_threading 1 test_tracemalloc 0

@@ -38,7 +38,10 @@ one run of CPython to the next, so it is most likely a matter of time (a faster 
 | servers that last | gevent's two stop at 120,000 and 70,600 requests | 8 of 8 as CPython, 300,000 requests for gevent, memory flat |
 | `leaks.py` | 6 kinds of losses, 35 to 224 bytes a turn | 222 operations, no clear loss |
 
-`leaks.py` marks five there. grpcio's `call` and `error`: `error` over 80 parts (156,000 turns) goes from 118 to 133 MB, then takes 0.9 MB in the last 78,000 turns: a level, reached late; `call` was not run that long.
+`leaks.py` marks five there. grpcio's `call` and `error`: `error` over 80 parts (156,000 turns) goes from 118 to 133 MB, then takes 0.9 MB in the last 78,000 turns: a level, reached late.
+`call` still grew after 178,000 calls (118 to 137 MB). It is not a loss: `grpcio-calls.py` separates the memories (34b8a42). LeanPython's own is flat over 305,000 calls. In glibc's, which
+grpc's C code uses, what is in use stays at 2.6 MB and what is free at 19 MB; what grows, 30 to 38 bytes a call, is the part of these free pages that has been touched, so it ends at about 22 MB.
+CPython has 1.2 MB free there and stays level. The 20 bytes of `set in list` in C (`capi-leak/leak.py`, 3 runs of 6) are not a loss either: `capi-leak/long.py`, 4 million turns, about 1 MB, then level.
 pandas' `merge`, `to_dict`, `to_csv`: less than 1 MB in the second half, and slower and slower. The programs of this folder give what CPython gives. The rest of this page is about 85c881c.
 
 | Step | What differs | Cause | Kind |

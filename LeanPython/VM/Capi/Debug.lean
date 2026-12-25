@@ -11,7 +11,7 @@ namespace LeanPython.VM.Capi
 open Ffi (peek peek8 poke8)
 
 @[extern c inline "({ __builtin_memset((void*)#1, (int)#2, #3); lean_box(0); })"] private opaque fill (p byte n : USize) : BaseIO Unit
-@[extern c inline "({ extern size_t malloc_usable_size(void*); malloc_usable_size((void*)#1); })"] private opaque usable (p : USize) : BaseIO USize
+@[extern c inline "({ \n%:ifdef __APPLE__\n%:define malloc_usable_size malloc_size\n%:endif\nextern size_t malloc_usable_size(void*); malloc_usable_size((void*)#1); })"] private opaque usable (p : USize) : BaseIO USize
 @[extern c inline "__builtin_bswap64(#1)"] private opaque swap (n : USize) : USize
 private def tailMark : USize := 0x5DEB061A110C5000
 private def tooLong (n : USize) : Bool := n > 0x7fffffffffffff00

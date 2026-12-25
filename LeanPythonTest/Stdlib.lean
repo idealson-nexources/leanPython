@@ -626,8 +626,8 @@ private def assertPyError (source errSubstr : String) : IO Unit := do
 -- mkdtemp returns string
 #eval assertPy "import tempfile\nd = tempfile.mkdtemp()\nprint(type(d))" "<class 'str'>\n"
 
--- mkdtemp returns path starting with /tmp
-#eval assertPy "import tempfile\nd = tempfile.mkdtemp()\nprint(d.startswith('/tmp'))" "True\n"
+-- mkdtemp returns a path in the directory for temporary files
+#eval assertPy "import tempfile\nd = tempfile.mkdtemp()\nprint(d.startswith(tempfile.gettempdir()))" "True\n"
 
 -- NamedTemporaryFile has name attribute
 #eval assertPy "import tempfile\nf = tempfile.NamedTemporaryFile()\nprint(type(f.name))" "<class 'str'>\n"

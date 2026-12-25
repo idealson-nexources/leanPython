@@ -1,0 +1,55 @@
+import Lake
+open System Lake DSL
+
+package LeanPython where
+  version := v!"0.1.0"
+  testDriver := "LeanPythonTest"
+
+@[default_target]
+lean_lib LeanPython where
+  precompileModules := true
+
+/- Standard library modules written in Python, embedded at compile time. -/
+input_dir pythonSources where
+  path := "PythonLib"
+  text := true
+  filter := PathPat.path (StrPat.endsWith ".py")
+
+/- Data files of the same library. -/
+input_dir pythonData where
+  path := "PythonLib/cpython"
+  filter := .not (PathPat.path (StrPat.endsWith ".py"))
+
+lean_lib PythonLib where
+  needs := #[`@/pythonSources, `@/pythonData]
+  precompileModules := true
+
+lean_lib LeanPythonTest where
+  globs := #[`LeanPythonTest.+]
+
+/-- Apple's linker, of the command line tools: Lean's own does not know `-stack_size`. -/
+def appleLinker : FilePath := "/Library/Developer/CommandLineTools/usr/bin/ld"
+def hasAppleLinker : Bool := run_io appleLinker.pathExists
+
+/-- The oldest macOS that runs what we build, as in `_dev` (`MACOSX_DEPLOYMENT_TARGET`); Lean writes 99.0. -/
+def oldestMac : String := "11.0"
+
+/-- Only the C API is seen from outside: a library that the program loads must not be hidden by the one of the same kind that Lean has put in the program (OpenSSL). -/
+def onlyCApi : Array String := #[s!"-mmacosx-version-min={oldestMac}", "-Wl,-exported_symbol,_Py*", "-Wl,-exported_symbol,__Py*"]
+
+/- The C API is for the extension modules that the program loads. On macOS the first stack has the size that is written in the program (256 MB):
+no limit can make it longer later. -/
+@[default_target]
+lean_exe leanPython where
+  root := `Main
+  moreLinkArgs := if Platform.isOSX then onlyCApi ++ (if hasAppleLinker then #[s!"--ld-path={appleLinker}", "-Wl,-stack_size,0x10000000"] else #[])
+    else #["-Wl,--export-dynamic-symbol=Py*", "-Wl,--export-dynamic-symbol=_Py*"]
+
+/- `lake build libpython`: the interpreter as a shared library, for programs that embed it.
+Lean's static runtime can only go into programs: its shared one (`libleanshared`) is used here. -/
+lean_exe libpython where
+  root := `LibPython
+  exeName := if Platform.isOSX then "libpython3.12.dylib" else "libpython3.12.so.1.0"
+  moreLinkArgs := if Platform.isOSX then onlyCApi ++ #["-dynamiclib", "-lleanshared", "-Wl,-install_name,@rpath/libpython3.12.dylib", "-Wl,-rpath,@loader_path"]
+    else #["-shared", "-lleanshared", "-Wl,-soname,libpython3.12.so.1.0", "-Wl,-Bsymbolic-functions",
+      "-Wl,--version-script=tools/libpython.map", "-Wl,-rpath,$ORIGIN"]

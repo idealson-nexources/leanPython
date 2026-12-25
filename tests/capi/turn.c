@@ -116,7 +116,13 @@ static PyObject *child(PyObject *m, PyObject *f) {
   return PyLong_FromLong(st);
 }
 /* what a thread of C still has in its keys, once it has used Python for the last time: its end would read there what is given back, and maybe taken by another */
+#ifdef __APPLE__
+/* 768 keys, which are not checked; mimalloc puts its empty heap back into its own, and that one is part of the program */
+#include <dlfcn.h>
+static int keys(void) { int n = 0; Dl_info d; for (pthread_key_t k = 0; k < 768; k++) { void *v = pthread_getspecific(k); n += v != 0 && !dladdr(v, &d); } return n; }
+#else
 static int keys(void) { int n = 0; for (pthread_key_t k = 0; k < 1024; k++) n += pthread_getspecific(k) != 0; return n; }
+#endif
 static void *once(void *x) { long before = keys(); ask(1); ask(1); return (void *)(keys() - before); }
 static PyObject *kept(PyObject *m, PyObject *no) {
   pthread_t t; void *r;

@@ -9,22 +9,24 @@ open Ffi
 private opaque callPair (f db p n out : USize) : BaseIO UInt32
 
 /-- `dlopen` with RTLD_NOW | RTLD_GLOBAL. -/
-def dlopen (name : String) : BaseIO Bool := do return ((← c? "dlopen" #[z name.toUTF8, .i 0x102]).getD 0) != 0
+def dlopen (name : String) (mac : String) : BaseIO Bool := openLib [name] [mac]
 initialize loaded : Cell (Option Bool × Option Bool) ← mkCell (none, none)
 initialize uuidLoaded : Cell (Option Bool) ← mkCell none
 def loadGdbm : BaseIO Bool := do
   if let some b := (← loaded.get).1 then return b
-  let ok ← dlopen "libgdbm.so.6"
+  let ok ← dlopen "libgdbm.so.6" "gdbm/lib/libgdbm.6.dylib"
   loaded.modify fun (_, b) => (some ok, b)
   return ok
 def loadDbm : BaseIO Bool := do
   if let some b := (← loaded.get).2 then return b
-  let ok := (← loadGdbm) && (← dlopen "libgdbm_compat.so.4")
+  let ok ← if isMac then pure (← sym? "dbm_open").isSome else pure ((← loadGdbm) && (← dlopen "libgdbm_compat.so.4" ""))
   loaded.modify fun (a, _) => (a, some ok)
   return ok
 def loadUuid : BaseIO Bool := do
+  -- in the C library of macOS
+  if isMac then return true
   if let some b := ← uuidLoaded.get then return b
-  let ok ← dlopen "libuuid.so.1"
+  let ok ← dlopen "libuuid.so.1" ""
   uuidLoaded.set (some ok)
   return ok
 
@@ -242,7 +244,7 @@ initialize do
         let mode ← if a[2]! matches .unbound then pure 0o666 else cInt a[2]!
         -- O_RDWR | O_CREAT | O_TRUNC
         let n : Nat ← match fl with
-          | "r" => pure 0 | "w" => pure 2 | "rw" => pure 0x42 | "c" => pure 0x42 | "n" => pure 0x242
+          | "r" => pure 0 | "w" => pure 2 | "rw" => pure (plat 0x42 0x202) | "c" => pure (plat 0x42 0x202) | "n" => pure (plat 0x242 0x602)
           | _ => fail dbmErr "arg 2 to open should be 'r', 'w', 'c', or 'n'"
         let b ← nameArg a[0]!
         let db ← c "dbm_open" #[z b, .i n, .i mode]
@@ -252,9 +254,12 @@ initialize do
         mkInst dbmT ({ db := usz db, writable := n != 0 } : Db)]
   defMod "_uuid" do
     discard <| loadUuid
-    return [("has_uuid_generate_time_safe", .int 1),
+    return [("has_uuid_generate_time_safe", .int (plat 1 0)),
       ← fnS "_uuid" "generate_time_safe" "" fun _ => do
         let b ← room 16
+        if isMac then
+          discard <| c "uuid_generate_time" #[.b b]
+          return .tuple #[.bytes (b.extract 0 16), .none]
         let r ← ci "uuid_generate_time_safe" #[.b b]
         return .tuple #[.bytes (b.extract 0 16), .int r]]
 

@@ -469,7 +469,7 @@ def initSys (path : Array String) : M Unit := do
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys" n sig g
   let none1 (x : M Unit) : M Value := do x; return .none
   -- `name`: extension modules built for CPython 3.12 load here, and installers choose them by this name; `_leanpython` tells us apart
-  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "cpython"), ("_leanpython", .str Lean.versionString), ("cache_tag", .str "leanpython-312-3"), ("version", vi), ("hexversion", hexv), ("_multiarch", .str "x86_64-linux-gnu")])) .unbound
+  let impl := Value.obj simpleNsT (← mkU (Dict.ofStrs [("name", .str "cpython"), ("_leanpython", .str Lean.versionString), ("cache_tag", .str "leanpython-312-3"), ("version", vi), ("hexversion", hexv), ("_multiarch", .str (plat "x86_64-linux-gnu" "darwin"))])) .unbound
   let excepthook ← f "excepthook" "exctype, value, traceback, /" fun a => do
     if !(a[1]!.prim matches .exc _) then
       toStderr s!"TypeError: print_exception(): Exception expected for value, {← typeName a[1]!} found\n"
@@ -507,7 +507,7 @@ def initSys (path : Array String) : M Unit := do
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
     ("modules", .dict sysModules), ("path", ← lst path), ("argv", ← lst cf.argv), ("orig_argv", ← lst cf.origArgv),
     ("version", .str (pyVersion ++ s!" (main, Jan  1 2026, 00:00:00) [LeanPython, Lean {Lean.versionString}]")), ("version_info", vi), ("hexversion", hexv), ("api_version", .int 1013),
-    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str "linux"),
+    ("implementation", impl), ("flags", flags), ("maxsize", .int 0x7FFFFFFFFFFFFFFF), ("maxunicode", .int 0x10FFFF), ("byteorder", .str "little"), ("platform", .str (plat "linux" "darwin")),
     ("executable", .str exe), ("_base_executable", .str baseExe), ("prefix", .str prefix_), ("base_prefix", .str prefix_), ("exec_prefix", .str prefix_), ("base_exec_prefix", .str prefix_),
     ("platlibdir", .str cf.platlib), ("_stdlib_dir", if cf.bare then .none else .str stdlib), ("_home", match venv with | some (h, _) => .str h | none => .none), ("_framework", .str ""), ("abiflags", .str ""), ("float_repr_style", .str "short"),
     ("copyright", .str "LeanPython is an implementation of Python 3.12 in Lean 4.\n\nIts standard library comes from CPython:\nCopyright (c) 2001-2023 Python Software Foundation.\nAll Rights Reserved.\n\nCopyright (c) 2000 BeOpen.com.\nAll Rights Reserved.\n\nCopyright (c) 1995-2001 Corporation for National Research Initiatives.\nAll Rights Reserved.\n\nCopyright (c) 1991-1995 Stichting Mathematisch Centrum, Amsterdam.\nAll Rights Reserved."),

@@ -209,7 +209,9 @@ def finish : M Bool := do
   -- the other threads stop at their next turn; this one may not be the first one, when a program in C ends the interpreter
   mainThread.set (← ident)
   curExc.set .none
-  -- signals are still noted, but nothing in Python answers them any more
+  -- nothing in Python answers the signals any more: those that it did do what the system says (`_PySignal_Fini`)
+  let handlers ← sigHandlers.get
+  for i in [1:handlers.size] do if ← isCallable handlers[i]! then sigInstall i 0
   sigHandlers.modify (·.map fun _ => .none)
   if let some (.module d) := (← rdDict sysModules).getStr? "__main__" then
     -- as `Py_FinalizeEx`: first the cycles that nothing reaches any more
@@ -356,7 +358,7 @@ where
 /-- Contents of a program file. -/
 def readProgramFile (path : String) : M ByteArray := do
   if let some (some (.file s), _) ← Vfs.find path.toUTF8 then return s.bytes
-  let fd ← Ffi.sys "open" #[Ffi.z (← Ffi.fsEncode path), .i 0x80000, .i 0]
+  let fd ← Ffi.sys "open" #[Ffi.z (← Ffi.fsEncode path), .i (Ffi.plat 0x80000 0x1000000), .i 0]
   let mut out := ByteArray.empty
   repeat
     let some b ← fdReadAll fd 65536 | break
@@ -407,7 +409,8 @@ def launchPath (real : String) : IO String := do
   return real
 where
   rawArgs0 : IO (Option String) := do
-    let b ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => return none
+    let b ← cmdline
+    if b.size == 0 then return none
     return String.fromUTF8? (b.extract 0 ((b.data.findIdx? (· == 0)).getD b.size))
 
 /-- Settings of a `._pth` file next to the executable: they replace the search path, the environment and `site`. -/

@@ -1,4 +1,4 @@
-import copy, gc, sys, weakref
+import copy, gc, os, subprocess, sys, weakref
 # asked before anything of C is loaded
 class Early: pass
 class EarlyError(ValueError): pass
@@ -67,6 +67,7 @@ ids = {id(c): c for c in (Early, Late, int, Self)}; print(ids[id(Late)] is Late,
 # neither keeps anything
 def size():
     gc.collect()
+    if sys.platform == "darwin": return int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(os.getpid())])) * 1024
     with open("/proc/self/statm") as f: return int(f.read().split()[1]) * 4096
 def functions(n):
     for i in range(n): borrow.keep(0, borrow.make([i], "m"))

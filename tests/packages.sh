@@ -99,7 +99,7 @@ t_editable() {
     project "$n" "$n" "${b%:*}" "${b#*:}"
     pip install -e "./$n" || die "$b"
     same "$("$n-run" x)" "1 hello ['x']"
-    sed -i 's/^value = 1/value = 2/' "$n/src/$n/__init__.py"
+    perl -pi -e 's/^value = 1/value = 2/' "$n/src/$n/__init__.py"
     same "$("$n-run" x)" "2 hello ['x']"
     pip uninstall -q -y "$n" || die "uninstall $b"
   done
@@ -169,7 +169,9 @@ package() {
   # -P: the program has the name of the package
   # its output was recorded from CPython 3.12
   python -W ignore -P "$ROOT/tests/packages/$1.py" > use.txt || die "use (status $?)"
-  diff "$ROOT/tests/packages/$1.out" use.txt || die "values differ from those of CPython"
+  local expected=$ROOT/tests/packages/$1.out
+  [ "$(uname)" = Darwin ] && [ -f "${expected%.out}.darwin.out" ] && expected=${expected%.out}.darwin.out
+  diff "$expected" use.txt || die "values differ from those of CPython"
   if [ -n "$SUITE" ] && [ -n "${suite// }" ]; then
     pip install -q pytest && pip download -q --no-deps --no-binary=:all: -d sources "$1" || die sources
     tar xf sources/*.tar.gz -C sources && cd sources/*/ && bash -c "$suite" || die suite

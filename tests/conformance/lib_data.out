@@ -89,6 +89,9 @@ ValueError time data 'x' does not match format '%Y'
 '29/02'
 datetime.date(9999, 12, 31)
 True
+datetime.datetime(2024, 2, 29, 13, 5, 6, 789, fold=1, tzinfo=datetime.timezone.utc)
+datetime.time(1, 2, tzinfo=datetime.timezone.utc, fold=1)
+datetime.time(1, 2, fold=1)
 '{"a": [1, 2.5, null, true, "\\u00e9\\n\\u2028"], "1": {}, "z": []}'
 '{\n  "a": [\n    1,\n    {\n      "x": 2\n    }\n  ],\n  "b": 1\n}'
 '[1,2]'

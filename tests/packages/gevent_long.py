@@ -1,6 +1,8 @@
 # What a greenlet takes is given back when it ends, whatever its end: 10,000 calls of C may be in progress, and a server makes more greenlets than that.
 #   gevent_long.py [turns [requests]]      default: 1,500 of each; one call kept by each turn is an error, and so is memory that grows
 import gc
+import os
+import subprocess
 import sys
 import threading
 import time
@@ -72,6 +74,8 @@ def rooms():
 
 def memory():
     gc.collect()
+    if sys.platform == "darwin":
+        return int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(os.getpid())])) / 1024
     with open("/proc/self/statm") as f:
         return int(f.read().split()[1]) / 256
 
