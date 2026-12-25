@@ -243,11 +243,13 @@ partial def fdWriteOpt (fd : Int) (b : ByteArray) : M (Option Nat) := do
     | 4 => (← signalHook.get); fdWriteOpt fd b
     | _ => osErr
   else return some r.toNat
-partial def fdReadAll (fd : Int) (hint : Nat) : M (Option ByteArray) := do
+/-- What is left of a file. The descriptor is asked for before each read: another thread may close the file meanwhile, and the system give the same
+number to another one. -/
+partial def fdReadAll (r : Cell FileSt) (hint : Nat) : M (Option ByteArray) := do
   let mut out := ByteArray.empty
   let mut want := hint
   repeat
-    match ← fdReadOpt fd want with
+    match ← fdReadOpt (← r.get).fd want with
     | none => if out.size == 0 then return none else break
     | some b =>
       if b.size == 0 then break
@@ -255,13 +257,14 @@ partial def fdReadAll (fd : Int) (hint : Nat) : M (Option ByteArray) := do
       out := if out.size == 0 then b else out ++ b
       want := max 65536 (min out.size 16777216)
   return some out
-def fileReadAll (s : FileSt) : M (Option ByteArray) := do
+def fileReadAll (r : Cell FileSt) : M (Option ByteArray) := do
+  let s ← r.get
   let st ← statRaw s.fd .empty 0x1000
   let pos ← c "lseek" #[.i s.fd, .i 0, .i 1]
   let hint := match st with
     | some b => if pos ≥ 0 && (statSize b : Int) ≥ pos then (statSize b - pos.toNat) + 1 else 8192
     | none => 8192
-  fdReadAll s.fd (max hint 512)
+  fdReadAll r (max hint 512)
 
 /-- Warning about a file left open, issued when it is finalized. -/
 def deallocWarn (v src : Value) : M Unit := do
@@ -384,25 +387,25 @@ def initFileIO : BaseIO Unit := do
   let modeErr {α : Type} (w : String) : M α := unsup s!"File not open for {w}"
   let opt (b : Option ByteArray) : Value := match b with | some b => .bytes b | none => .none
   regS t "read" "size=, /" fun v a => do
+    let n ← sizeArg a[0]!
     let s ← fileOpen v
     if !s.readable then modeErr "reading"
-    let n ← sizeArg a[0]!
-    if n < 0 then return opt (← fileReadAll s)
+    if n < 0 then return opt (← fileReadAll (← fileSt v))
     return opt (← fdReadOpt s.fd (min n.toNat 0x7ffff000))
   regS t "readall" "" fun v _ => do
-    let s ← fileOpen v
-    return opt (← fileReadAll s)
+    discard <| fileOpen v
+    return opt (← fileReadAll (← fileSt v))
   regS t "readinto" "buffer, /" fun v a => do
+    let w ← needWritable a[0]! s!"readinto() argument 1 must be read-write bytes-like object, not {← typeName a[0]!}"
     let s ← fileOpen v
     if !s.readable then modeErr "reading"
-    let w ← needWritable a[0]! s!"readinto() argument 1 must be read-write bytes-like object, not {← typeName a[0]!}"
     match ← fdReadOpt s.fd w.nbytes with
     | none => return .none
     | some b => w.write b; return .int b.size
   regS t "write" "b, /" fun v a => do
+    let b ← (← needBuf a[0]!).bytes
     let s ← fileOpen v
     if !s.writable then modeErr "writing"
-    let b ← (← needBuf a[0]!).bytes
     match ← fdWriteOpt s.fd b with | none => return .none | some n => return .int n
   regS t "seek" "pos, whence=, /" fun v a => do
     let s ← fileOpen v
@@ -1044,7 +1047,7 @@ def bufReadAll (c : Cell BufSt) : M Value := do
   if isRawFile s.raw then
     let f ← fileOpen s.raw
     if !f.readable then unsup "File not open for reading"
-    match ← fileReadAll f with
+    match ← fileReadAll (← fileSt s.raw) with
     | none => return if head.size == 0 then .none else .bytes head
     | some b => return .bytes (if head.size == 0 then b else head ++ b)
   if let some f ← tryAttr s.raw "readall" then

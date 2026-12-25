@@ -1,0 +1,12 @@
+recv ['OSError: [Errno 9] Bad file descriptor'] b'for another'
+recv_into ['OSError: [Errno 9] Bad file descriptor'] b'for another'
+recvfrom ['OSError: [Errno 9] Bad file descriptor'] b'for another'
+recvfrom_into ['OSError: [Errno 9] Bad file descriptor'] b'for another'
+recvmsg ['OSError: [Errno 9] Bad file descriptor'] b'for another'
+recvmsg_into ['OSError: [Errno 9] Bad file descriptor'] b'for another'
+sendall ['OSError: [Errno 9] Bad file descriptor'] to another: nothing
+send ['OSError: [Errno 9] Bad file descriptor'] to another: nothing
+accept ['OSError: [Errno 9] Bad file descriptor'] for the other: True
+FileIO.readall ['OSError: [Errno 9] Bad file descriptor'] b'for another'
+FileIO.read ['OSError: [Errno 9] Bad file descriptor'] b'for another'
+BufferedReader.read ['OSError: [Errno 9] Bad file descriptor'] b'for another'

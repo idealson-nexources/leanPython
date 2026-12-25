@@ -525,7 +525,7 @@ def select (sock : Option Value) (write : Bool) (timeout : Int) : M State := do
   let s ← (← payload Sock v).get
   if timeout < 0 then return if s.timeout > 0 then .timedOut else .blocking
   if s.fd < 0 then return .closed
-  let ok ← wait s.fd write (some ((← IO.monoNanosNow) + timeout.toNat))
+  let ok ← wait (← payload Sock v) write (some ((← IO.monoNanosNow) + timeout.toNat))
   return if ok then .ok else .timedOut
 
 /-- The socket of a connection, set (non-)blocking for OpenSSL; `none` for memory BIOs. -/
