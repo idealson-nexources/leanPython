@@ -1,0 +1,6 @@
+lake build: status 0, 396 s, 4 processors, Build completed successfully (691 jobs).
+after strip -s: a93231b493c2b793cba00fcda8dedbcf52ef304a7ecdbb37e073d99e1755d908
+STEP build good  13:58:01
+VERSION DONE
+lake test: status 0, 21 s, ✔ [715/716] Built LeanPythonTest.Stdlib (16s)
+conformance: status 0, 148 passed, 0 failed

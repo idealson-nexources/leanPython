@@ -371,7 +371,7 @@ def mkMonitoring : BaseIO Value := do
     return n'
   let code (v : Value) : M Unit := do if !isCode v then typeError "code must be a code object"
   let d := Dict.ofStrs [("__name__", .str "sys.monitoring"), ("__doc__", .none), ("__package__", .none), ("__loader__", .none), ("__spec__", .none),
-    ("events", ← mkInst nsT () |> fun (x : BaseIO Value) => do let _ ← x; return .obj nsT events .unbound),
+    ("events", Value.obj nsT events .unbound),
     ("DISABLE", Mon.disableV), ("MISSING", Mon.missingV),
     ("DEBUGGER_ID", .int 0), ("COVERAGE_ID", .int 1), ("PROFILER_ID", .int 2), ("OPTIMIZER_ID", .int 5),
     ← f "use_tool_id" "tool_id, name, /" fun a => do

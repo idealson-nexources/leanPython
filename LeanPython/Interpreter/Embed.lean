@@ -277,6 +277,9 @@ initialize atStart.set startHooks_
 /-- Between the two parts of a start with `_init_main = 0`: the settings. -/
 initialize core : Cell (Option Config) ← mkCell none
 
+/-- The status of a start that failed: `site` has a name of its own. -/
+private def failed (st : USize) (f msg : String) : BaseIO USize := do
+  if ← inSite.modifyGet fun b => (b, false) then errs st "init_import_site" siteFault else errs st f msg
 private def fallible (body : M Unit) : BaseIO (Option String) := do
   match ← body.toBaseIO with
   | .ok _ => syncOut; return none
@@ -373,7 +376,7 @@ private def withConfig (st p : USize) (f : String) (act : Config → Program →
     | .inl (cf, prog) =>
       match ← act cf prog with
       | none => ok st
-      | some m => errs st f m : IO USize).toBaseIO
+      | some m => failed st f m : IO USize).toBaseIO
   match r with
   | .ok r => return r
   | .error e => errs st f e.toString
@@ -409,7 +412,7 @@ private def withConfig (st p : USize) (f : String) (act : Config → Program →
   discard <| syncIn.toBaseIO
   match ← fallible Interpreter.startMain with
   | none => ok st
-  | some m => errs st "_Py_InitializeMain" m
+  | some m => failed st "_Py_InitializeMain" m
 /-- The command line as it was given: `int *argc, wchar_t ***argv`. -/
 @[export Py_GetArgcArgv] def getArgcArgv (argc argv : USize) : BaseIO Unit := do
   let a := (← todo.get).2.origArgv

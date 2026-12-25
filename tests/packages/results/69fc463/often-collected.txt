@@ -1,0 +1,1 @@
+69fc463: each operation of leaks.txt, KEEP=1, gc.set_threshold(150), gc.collect() between the parts: 222 of 222 end well (5 of SQLAlchemy run again, with their PostgreSQL)

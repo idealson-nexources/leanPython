@@ -163,6 +163,7 @@ def asUtf8 (p : USize) : M (USize × USize) := do
   let q ← peek (p + Off.compact.utf8)
   if q != 0 then return (q, ← peek (p + Off.compact.utf8_length))
   let .bytes b ← callMeth (← fromC p) "encode" #[.str "utf-8"] | raise "SystemError" "encoding a str did not give bytes"
+  roomFor b.usize
   let q ← calloc (b.usize + 1)
   putBytes q b
   poke (p + Off.compact.utf8) q
@@ -576,6 +577,7 @@ partial def convSimple (s : Parse) (p : USize) : M (Option String) := do
       poke size b.usize
     else if b.data.contains 0 then return ← err "encoded string without null bytes"
     -- the caller frees it with `PyMem_Free`
+    roomFor b.usize
     let a ← calloc (b.usize + 1)
     putBytes a b
     poke q a

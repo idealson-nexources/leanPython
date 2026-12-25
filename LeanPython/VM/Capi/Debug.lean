@@ -11,7 +11,6 @@ namespace LeanPython.VM.Capi
 open Ffi (peek peek8 poke8)
 
 @[extern c inline "({ __builtin_memset((void*)#1, (int)#2, #3); lean_box(0); })"] private opaque fill (p byte n : USize) : BaseIO Unit
-@[extern c inline "({ \n%:ifdef __APPLE__\n%:define malloc_usable_size malloc_size\n%:endif\nextern size_t malloc_usable_size(void*); malloc_usable_size((void*)#1); })"] private opaque usable (p : USize) : BaseIO USize
 @[extern c inline "__builtin_bswap64(#1)"] private opaque swap (n : USize) : USize
 private def tailMark : USize := 0x5DEB061A110C5000
 private def tooLong (n : USize) : Bool := n > 0x7fffffffffffff00
@@ -66,7 +65,7 @@ private def checkGil (f : String) : BaseIO Unit := do
 
 private def rawAlloc (zero : Bool) (api n : USize) : BaseIO USize := do
   if tooLong n then return 0
-  let q ← if zero then calloc (n + 24) else crealloc 0 (n + 24)
+  let q ← if zero then tryCalloc (n + 24) else crealloc 0 (n + 24)
   if q == 0 then return 0
   poke q (swap n)
   poke (q + 8) ((forbidden <<< 8) ||| api)
@@ -101,12 +100,12 @@ private def times (n size : USize) : USize := if size != 0 && n > 0x7fffffffffff
 
 /-- Forbidden bytes from the end of the data to the size, noted last. -/
 private def endMark (p n : USize) : BaseIO Unit := do
-  let stop := p - prefixSize + (← usable (p - prefixSize)) - 8
+  let stop := p + (← roomOf p) - 8
   fill (p + n) 0xFD (stop - (p + n))
   poke stop (tailMark ^^^ n)
 /-- Size of an object made by the functions below: 2 ^ 64 - 1 for another one, whose size is not known. -/
 private partial def sealed (f : String) (p : USize) : BaseIO USize := do
-  let room ← usable (p - prefixSize)
+  let room := (← roomOf p) + prefixSize
   let stop := p - prefixSize + room - 8
   let n := (← peek stop) ^^^ tailMark
   if n > room then return 0 - 1
@@ -136,6 +135,7 @@ private partial def sealed (f : String) (p : USize) : BaseIO USize := do
   checkGil "_PyMem_DebugRealloc"
   if tooLong n then return 0
   let old ← sealed "_PyMem_DebugRawRealloc" p
+  beforeMove p
   let q ← crealloc (p - prefixSize) (n + 16 + prefixSize)
   if q == 0 then return 0
   let q := q + prefixSize

@@ -1,0 +1,19 @@
+test_cmd_line
+   fails test.test_cmd_line.CmdLineTest.test_xoption_frozen_modules [limit: modules of the library are never frozen]
+test_import
+   fails test.test_import.SubinterpImportTests.test_isolated_config [limit: the loader of the library in the binary is not one of CPython's]
+   fails test.test_import.SubinterpImportTests.test_python_compat [limit: the loader of the library in the binary is not one of CPython's]
+test_pydoc.test_pydoc
+   fails test.test_pydoc.test_pydoc.PydocDocTest.test_mixed_case_module_names_are_lower_cased [cpython: the library of the run is not an installed one, and compiled code is kept elsewhere]
+test_subprocess
+   fails test.test_subprocess.POSIXProcessTestCase.test_pass_fds_redirected [limit: the runtime opens descriptors of its own before the program]
+test_sys
+   fails test.test_sys.SizeofTest.test_objecttypes [limit: `sys.getsizeof` of classes and of what CPython rounds up is that of this interpreter]
+   fails test.test_sys.SysModuleTest.test_subinterp_intern_dynamically_allocated [limit: numbers and strings compare by value with `is`]
+test_unicode
+   fails test.test_unicode.UnicodeTest.test_codecs [limit: surrogates are kept as private characters]
+   fails test.test_unicode.UnicodeTest.test_getnewargs [limit: numbers and strings compare by value with `is`]
+test_unicodedata
+   fails test.test_unicodedata.UnicodeFunctionsTest.test_function_checksum [limit: surrogates are kept as private characters]
+   fails test.test_unicodedata.UnicodeMethodsTest.test_method_checksum [limit: surrogates are kept as private characters]
+54 files of 61 as CPython, which runs 11182 tests in them; 11 fail here only, 0 are skipped here only

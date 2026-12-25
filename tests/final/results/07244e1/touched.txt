@@ -1,0 +1,12 @@
+measure-07244e1/touched1.jsonl 123 parts; no result: []
+  better test_capi.test_misc ('FAIL', 'test.test_capi.test_misc.CAPITest.test_subclass_of_heap_gc_ctype_with_del_modifying_dunder_class_only_decrefs_once')
+  better test_capi.test_misc ('FAIL', 'test.test_capi.test_misc.CAPITest.test_subclass_of_heap_gc_ctype_with_tpdealloc_decrefs_once')
+  counts test_capi.test_misc [167, 5, 6, 2] [167, 3, 6, 2]
+measure-07244e1/touched2.jsonl 123 parts; no result: []
+  better test_capi.test_misc ('FAIL', 'test.test_capi.test_misc.CAPITest.test_subclass_of_heap_gc_ctype_with_del_modifying_dunder_class_only_decrefs_once')
+  better test_capi.test_misc ('FAIL', 'test.test_capi.test_misc.CAPITest.test_subclass_of_heap_gc_ctype_with_tpdealloc_decrefs_once')
+  counts test_capi.test_misc [167, 5, 6, 2] [167, 3, 6, 2]
+measure-07244e1/touched3.jsonl 123 parts; no result: []
+  better test_capi.test_misc ('FAIL', 'test.test_capi.test_misc.CAPITest.test_subclass_of_heap_gc_ctype_with_del_modifying_dunder_class_only_decrefs_once')
+  better test_capi.test_misc ('FAIL', 'test.test_capi.test_misc.CAPITest.test_subclass_of_heap_gc_ctype_with_tpdealloc_decrefs_once')
+  counts test_capi.test_misc [167, 5, 6, 2] [167, 3, 6, 2]

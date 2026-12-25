@@ -15,7 +15,9 @@ initialize inCollector : Cell (ByThread Unit) ← mkCell #[]
 
 @[extern c inline "({ extern void* malloc(size_t); (size_t)malloc(#1 ? #1 : 1); })"] private opaque mallocPrim (n : USize) : BaseIO USize
 @[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)((#1 && #2) ? calloc(#1, #2) : calloc(1, 1)); })"] private opaque callocPrim (n size : USize) : BaseIO USize
-@[extern c inline "({ extern void* realloc(void*, size_t); (size_t)realloc((void*)#1, #2 ? #2 : 1); })"] opaque crealloc (p n : USize) : BaseIO USize
+@[extern c inline "({ extern void* realloc(void*, size_t); size_t n_ = #2 ? #2 : 1; (size_t)(#3 && mi_is_in_heap_region((void*)#1) ? mi_realloc((void*)#1, n_) : realloc((void*)#1, n_)); })"]
+private opaque reallocPrim (p n : USize) (strays : Bool) : BaseIO USize
+def crealloc (p n : USize) : BaseIO USize := do reallocPrim p n (← strays.get)
 private def tooBig (n : USize) : Bool := n > 0x7fffffffffffffff
 
 /-- `PyMemAllocatorEx` of each domain (raw, memory, objects), empty as long as `PyMem_SetAllocator` was not called. -/
@@ -115,9 +117,12 @@ def untrack (p : USize) : BaseIO Unit := do
 private def ownMalloc (n : USize) : BaseIO USize := do if tooBig n then return 0 else blockAlloc (max n 1)
 private def ownCalloc (n size : USize) : BaseIO USize := do
   if size != 0 && n > 0x7fffffffffffffff / size then return 0 else blockAlloc (max (n * size) 1)
+/-- C code gives this block another size, and perhaps another place: the value that it stood for goes, and is read again from what C puts there. -/
+def beforeMove (p : USize) : BaseIO Unit := do if (← peek (wordAt p)) != 0 then unbindC p
 private def ownRealloc (p n : USize) : BaseIO USize := do
   if p == 0 then return ← ownMalloc n
   if tooBig n then return 0
+  beforeMove p
   let q ← crealloc (p - prefixSize) ((if n < 16 then 16 else n) + prefixSize)
   return if q == 0 then 0 else q + prefixSize
 private def ownFree (p : USize) : BaseIO Unit := do
@@ -143,7 +148,7 @@ def initObj (p ty : USize) : BaseIO Unit := do
   poke (p + 8) ty
   if (← flagsOf ty) &&& fHeap != 0 then incRef ty
   poke p 1
-def noMemory : BaseIO USize := leaf 0 do throw (← mkExc (excT "MemoryError") #[])
+def noMemory : BaseIO USize := leaf 0 outOfMemory
 @[export PyObject_Init] def objInit (p ty : USize) : BaseIO USize := do
   if p == 0 then return ← noMemory
   initObj p ty
@@ -213,6 +218,11 @@ def isNode (p : USize) : BaseIO Bool := do
   match ← (do truthy (← call (← getattr (← importModule "gc") "is_tracked") #[← fromC p]) : M Bool).toBaseIO with
   | .ok true => return 1
   | _ => return 0
+initialize nativeTracked.set fun v => do
+  let p ← nativeOf v
+  if p == 0 then return none
+  if ← isNode p then return some (← tracked p)
+  return if ← isGc p then none else some false
 /-- Bit of the work word of an object whose finalizer has run. -/
 def doneBit : USize := (1 : USize) <<< 63
 @[export PyObject_GC_IsFinalized] def gcIsFinalized (p : USize) : BaseIO UInt32 := do

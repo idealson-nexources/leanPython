@@ -608,7 +608,7 @@ def initText : BaseIO Unit := do
     let m := s.foldl (fun m c => max m c.toNat) 0
     return .int (if m < 128 then 41 + s.length else if m < 256 then 57 + s.length else if m < 65536 then 58 + 2 * s.length else 60 + 4 * s.length : Nat)
   regS bytesT "__sizeof__" "" fun v _ => do return .int (33 + (← selfB #[v.prim]).size : Nat)
-  regS bytearrayT "__sizeof__" "" fun v _ => do let n := (← selfB #[v.prim]).size; return .int ((← sizesOf (typeOf v)).1 + if n == 0 then 0 else n + 1 : Nat)
+  regS bytearrayT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + (← Strings.allocOf v) : Nat)
 
 /-- Built-in functions with keyword arguments checked as in CPython. -/
 def initFns : BaseIO Unit := do

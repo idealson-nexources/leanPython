@@ -1,0 +1,16 @@
+x AttributeError: 'M' object has no attribute 'x'
+y 2
+m 5
+p p
+g property
+s <staticmethod(<built-in function len>)>
+__name__ B
+__mro__ (<class '__main__.B'>, <class '__main__.A'>, <class 'object'>)
+nope AttributeError: 'M' object has no attribute 'nope'
+__doc__ None
+__init__ method-wrapper
+__class__ <class '__main__.M'>
+nope AttributeError: 'type' object has no attribute 'nope'
+nope AttributeError: 'builtin_function_or_method' object has no attribute 'nope'
+x 1
+TypeError can't apply this __setattr__ to M object

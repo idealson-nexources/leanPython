@@ -145,8 +145,6 @@ def fillCode (v : Value) (p : USize) : M Unit := do
   let i := (← codeOf v).info
   let ob (o : USize) (x : Value) : M Unit := do poke (p + o) (← toC x)
   let n32 (o : USize) (n : Nat) : BaseIO Unit := poke32 (p + o) n.toUInt32
-  let get (n : String) : M Value := getattr v n
-  let len (x : Value) : Nat := match x with | .tuple a => a.size | _ => 0
   n32 code.co_flags i.flags
   n32 code.co_argcount i.npos
   n32 code.co_posonlyargcount i.nposonly
@@ -155,17 +153,46 @@ def fillCode (v : Value) (p : USize) : M Unit := do
   ob code.co_filename (.str i.file)
   ob code.co_name (.str i.name)
   ob code.co_qualname (.str i.qual)
-  -- the rest comes from CPython's bytecode, made from the source of the whole module: not for each of the thousands of
-  -- objects of `gc.get_objects()`, where these fields stay empty
   if ← crowd.get then return
-  let vars ← get "co_varnames"
-  let cells ← get "co_cellvars"
-  let frees ← get "co_freevars"
-  n32 code.co_nlocals (len vars)
-  n32 code.co_ncellvars (len cells)
-  n32 code.co_nfreevars (len frees)
-  n32 code.co_nlocalsplus (len vars + len cells + len frees)
-  ob code.co_names (← get "co_names")
+  let strs (a : Array String) : Value := .tuple (a.map Value.str)
+  -- CPython's bytecode is made from the source of the whole module, which takes 5 to 30 ms: not because a function goes to C, where these fields are
+  -- hardly read. How many variables there are is known without it, and the names but for their order (`rawKnown`)
+  let raw ← if i.raw.isSome then some <$> Bytecode.rawOf v else Bytecode.cached v
+  let (vars, cells, both, frees, names) := match raw with
+    | some r =>
+      let count (f : Nat → Bool) := (r.locals.filter (f ·.2)).size
+      (count (· &&& 32 != 0), count (· &&& 64 != 0), count fun k => k &&& 96 == 96, count (· &&& 128 != 0), r.names)
+    | none => variables i
+  n32 code.co_nlocals vars
+  n32 code.co_ncellvars cells
+  n32 code.co_nfreevars frees
+  n32 code.co_nlocalsplus (vars + cells - both + frees)
+  ob code.co_names (strs names)
+where
+  /-- How many local variables, cells, variables that are both, captured variables; names that the code uses. -/
+  variables (i : CodeInfo) : Nat × Nat × Nat × Nat × Array String := Id.run do
+    let mut vars : Array String := #[]
+    let mut cells : Array String := #[]
+    let mut both := 0
+    for h : k in [0:i.slotNames.size] do
+      let some n := shownSlot i.slotNames[k] | continue
+      if i.caps.any (·.2 == k) then continue
+      -- a variable of a comprehension is one of the function
+      let mark := n != i.slotNames[k]
+      let cell := i.cells.contains k
+      if cell then if !cells.contains n then cells := cells.push n
+      if cell && k < i.params.size then both := both + 1
+      if (if cell then k < i.params.size else mark || i.flags &&& 2 != 0) then if !vars.contains n then vars := vars.push n
+    return (vars.size, cells.size, both, i.caps.size, i.names.filter (· != Compile.asksAdaptive))
+/-- The bytecode of a code object that C code may know was made: its names have the order that the instructions count on. -/
+initialize Bytecode.rawKnown.set fun v r => do
+  let p ← mirrorGet (← keyOf v)
+  if p == 0 then return
+  let old ← peek (p + code.co_names)
+  if old == 0 then return
+  poke (p + code.co_names) (← toC (.tuple (r.names.map Value.str)))
+  -- C code may be looking at them
+  lend.retire (← extraOf p) old
 def freeCode (p : USize) : BaseIO Unit := do
   for o in [code.co_filename, code.co_name, code.co_qualname, code.co_names] do decRef? (← peek (p + o))
 
@@ -178,7 +205,14 @@ def frameNew (code globals : Value) (locals : Value) : M Frame := do
   let .dict g := globals.prim | badCall
   noteGlobals globals
   let (ns, nsObj) := match locals with | .dict d => (some d, Value.unbound) | .none | .unbound => (none, .unbound) | x => (none, x)
-  return { locals := ← mkCell (← mkLocals c.info #[] #[]), globals := g, ns, nsObj, code := ← observedIn c g, builtins := ← builtinsFor g globals }
+  -- its bytecode may have more slots than the function: those of what runs
+  let code ← observedIn c g
+  -- a frame has no function: the variables of enclosing functions are not set
+  let caps ← code.info.caps.mapM fun _ => return Value.cell (← mkU Value.unbound)
+  let fr : Frame := { locals := ← mkCell (← mkLocals code.info #[] caps), globals := g, ns, nsObj, code, builtins := ← builtinsFor g globals }
+  -- before it runs, its line is the first one; the code of a whole module starts before line 1
+  markPos fr (if c.info.name == "<module>" && c.info.raw.isNone then packPos 0 1 0 0 else packPos c.info.line c.info.line 0 0)
+  return fr
 @[export PyFrame_New] def pyFrameNew (_ts code globals locals : USize) : BaseIO USize := obj do
   frameObj (← frameNew (← fromC code) (← fromC globals) (← if locals == 0 then pure .unbound else fromC locals))
 /-- C code writes `f_lineno` in the block. -/

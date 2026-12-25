@@ -7,6 +7,7 @@ REPO = HERE.parents[1]
 DIR = pathlib.Path(os.environ.get("SPEED_DIR", REPO / ".lake/speed")).absolute()
 TMP = DIR / "tmp"; TMP.mkdir(parents=True, exist_ok=True)
 PROGRAMS = str(HERE / "programs.py")
+APART = str(HERE / "apart.py")
 # nothing of the shell's settings may reach the programs
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("LEANPYTHON", "PYTHON", "MIMALLOC", "PIP_"))} | {"PYTHONHASHSEED": "0"}
 
@@ -30,10 +31,10 @@ def collected(cmd, env=None):
     return int(m[1])
 
 
-def programs(b, *want):
-    """instructions of the programs of programs.py: each runs in a child process, less a child that does nothing"""
+def programs(b, *want, file=PROGRAMS):
+    """instructions of the programs of programs.py, or of apart.py: each runs in a child process, less a child that does nothing"""
     with tempfile.TemporaryDirectory(dir=TMP) as d:
-        p = subprocess.run([binary("valgrind"), "--tool=callgrind", f"--log-file={d}/log.%p", "--callgrind-out-file=/dev/null", b, PROGRAMS, *want], env=ENV, capture_output=True, text=True)
+        p = subprocess.run([binary("valgrind"), "--tool=callgrind", f"--log-file={d}/log.%p", "--callgrind-out-file=/dev/null", b, file, *want], env=ENV, capture_output=True, text=True)
         if p.returncode: raise SystemExit(p.stderr[-1500:])
         rows = [l.split() for l in p.stdout.splitlines()]
         used = collections.Counter(x for r in rows for x in r[1:])
@@ -41,4 +42,4 @@ def programs(b, *want):
         res = {r[0]: n(r[2]) - n(r[1]) for r in rows if used[r[1]] == used[r[2]] == 1}
     # the number of a process may be used twice while the machine is busy: its two records are then mixed, so again
     lost = [r[0] for r in rows if r[0] not in res]
-    return res | (programs(b, *lost) if lost else {})
+    return res | (programs(b, *lost, file=file) if lost else {})

@@ -1,0 +1,16 @@
+the thread waits []
+still []
+it ran during this one ['of a function called meanwhile', 'x']
+finalizer
+thread: x goes
+thread: y goes
+plain ended
+thread: a call
+thread: 3000
+another plain one ended
+thread goes on
+finalizer ends
+nothing more []
+new kept 6000
+it ended ['kept', 'new']
+left: 0

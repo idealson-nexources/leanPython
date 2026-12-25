@@ -108,17 +108,20 @@ partial def sizesOf (c : Value) : M (Nat × Nat) := do
     let ask (n : String) : M Nat := return match ← (← nativeAttr.get) n c with | some (.int n) => n.toNat | _ => 0
     return (max 16 (← ask "__basicsize__"), ← ask "__itemsize__")
   let mut b := (16, 0)
+  -- slots within the size of the base: `defaultdict` keeps its factory in one
+  let mut within := 0
   for k in cd.mro do
     if let .cls kr := k then
       let kd ← rdCls kr
       if kd.builtin then
         b ← sizesOf k
+        within := kd.nslots
         break
       -- a metaclass written in C
       if kd.native then if let some (.int n) ← (← nativeAttr.get) "__basicsize__" k then
         b := (n.toNat, match ← (← nativeAttr.get) "__itemsize__" k with | some (.int n) => n.toNat | _ => 0)
         break
-  return (b.1 + 8 * cd.nslots, b.2)
+  return (b.1 + 8 * (cd.nslots - within), b.2)
 
 /-- Where instances keep their `__dict__` or their weak references: in front of them if this is less than 0, unless a class written in C, whose
 place its subclasses keep, says otherwise. -/
@@ -291,9 +294,9 @@ def initObject : BaseIO Unit := do
     return .none
   m1 "__getattribute__" 1 fun a => do
     let n ← attrName a[1]!
-    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true) else objAttr a[0]! n with
+    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true) else plainAttr a[0]! n with
     | some v => return v
-    | none => noAttr a[0]! n
+    | none => noAttr a[0]! n (plain := true)
   m1 "__dir__" 0 fun a => do
     let mut d := Dict.empty
     if let some x ← tryAttr a[0]! "__dict__" then
@@ -631,7 +634,8 @@ def initType : BaseIO Unit := do
       if (← own "__abstractmethods__" v).isNone then attrError "__abstractmethods__"
     let t ← if x matches .unbound then pure false else truthy x
     put "__abstractmethods__" v x
-    modCls r ({ · with «abstract» := t }))
+    modCls r ({ · with «abstract» := t })
+    if let some f ← classChanged.get then f v "__abstractmethods__")
   regGet typeT "__annotations__" (fun v => do
     let r ← cr v
     if (← rdCls r).builtin then attrError s!"type object '{← tpName v}' has no attribute '__annotations__'"
@@ -678,6 +682,7 @@ def initType : BaseIO Unit := do
   regGet typeT "__weakrefoffset__" (fun v => return .int (← weakOffset v)) none true
   -- descriptors given to classes whose instances have a dict or can be weakly referenced
   for t in [typeT, moduleT] do if let .cls r := t then modCls r ({ · with hasDict := true, hasWeak := true })
+  for t in [setT, fsetT, excT "ExceptionGroup"] do if let .cls r := t then modCls r ({ · with hasWeak := true })
   let setDict (v x : Value) : M Unit := do
     -- as the class written in C does that gives a dict to its instances (`subtype_setdict`)
     if x matches .unbound then if let .obj (.cls r) .. := v then
@@ -1432,12 +1437,13 @@ def setLine (f : Frame) (v : Value) : M Value := do
   jumpTo.set (some new)
   return .none
 
-/-- Code unit at a position of a code object (see `Bytecode/CodeType.lean`, which also has the attributes about bytecode). -/
-initialize codeUnit : Cell (Value → Nat → M Nat) ← mkCell fun _ _ => pure 0
-def posIndex (code : Value) (p : Nat) : M Nat := do (← codeUnit.get) code p
+/-- Code unit at a position of a code object (see `Bytecode/CodeType.lean`, which also has the attributes about bytecode): the first one there if `first`,
+else the one that runs something. -/
+initialize codeUnit : Cell (Value → Nat → Bool → M Nat) ← mkCell fun _ _ _ => pure 0
+def posIndex (code : Value) (p : Nat) (first : Bool := false) : M Nat := do (← codeUnit.get) code p first
 
 def initCode : BaseIO Unit := do
-  Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p)
+  Mon.offsetHook.set fun c p => return 2 * (← match Mon.exact? p with | some i => pure (i : Int) | none => posIndex c p true)
   let get (n : String) (f : CodeInfo → Value) := regGet codeT n (fun v => return f (← codeOf v).info) none true
   get "co_name" fun i => .str i.name
   get "co_qualname" fun i => .str i.qual

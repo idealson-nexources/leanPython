@@ -507,7 +507,7 @@ structure Ctx where
   prev : Option Value := none
   entered : Bool := false
 instance : Nonempty Ctx := ⟨{}⟩
-initialize curCtx : Cell Value ← do mkCell (← mkInst contextT ({} : Ctx))
+initialize curCtx : Cell Value ← do mkCell (← mkInst0 contextT ({} : Ctx))
 /-- What the C API last knew of `curCtx`, 0 when it may have changed. -/
 initialize ctxSeen : Cell USize ← mkCell 0
 structure CVar where
@@ -641,6 +641,7 @@ partial def tracked (v : Value) : M Bool := do
   | .tuple xs => xs.anyM inside
   | .dict r => (← rdDict r).items.anyM fun (k, x) => inside k <||> inside x
   | .obj (.cls r) _ p =>
+    if p matches .owned .. then if let some b ← (← nativeTracked.get) v then return b
     if let some b ← (← gcClass.get) r then return b
     if (← rdCls r).builtin then if let some (.int f) ← tryAttr (.cls r) "__flags__" then return f.toNat &&& 0x4000 != 0
     return !(p matches .unbound) || !(Value.cls r).is objectT
@@ -725,7 +726,7 @@ def initSmall : BaseIO Unit := do
     return [("DEBUG_STATS", .int 1), ("DEBUG_COLLECTABLE", .int 2), ("DEBUG_UNCOLLECTABLE", .int 4), ("DEBUG_SAVEALL", .int 32), ("DEBUG_LEAK", .int 38),
       ("garbage", garbageV), ("callbacks", cbs),
       ← f "enable" "" fun _ => do
-        if !(← gcEnabled.get) then gcHasten (max 2000 ((← gcStep.get) / 100))
+        if !(← gcEnabled.get) then gcHasten (← gcNear)
         gcSwitch true
         return .none, ← f "disable" "" fun _ => do gcSwitch false; return .none,
       ← f "isenabled" "" fun _ => return .bool (← gcEnabled.get),

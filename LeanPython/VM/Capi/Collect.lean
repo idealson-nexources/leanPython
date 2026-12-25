@@ -7,6 +7,7 @@ import LeanPython.VM.Capi.Frame
 import LeanPython.VM.Capi.Weak
 import LeanPython.VM.Capi.Dict
 import LeanPython.VM.Capi.Num
+import LeanPython.VM.Lib.Sys
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -18,6 +19,12 @@ open Ffi (peek peek32)
   return 0
 @[extern c inline "({ extern uint32_t PyLean_gc_visit(size_t, size_t); (size_t)PyLean_gc_visit; })"] private opaque visitPrim (u : Unit) : USize
 @[noinline] private def visitProc : USize := visitPrim ()
+@[extern c inline "({ extern size_t PyLean_noTraverse(size_t, size_t, size_t); (size_t)PyLean_noTraverse; })"] private opaque noTraversePrim (u : Unit) : USize
+@[noinline] private def noTraverseP : USize := noTraversePrim ()
+@[extern c inline "({ extern size_t PyLean_noClear(size_t); (size_t)PyLean_noClear; })"] private opaque noClearPrim (u : Unit) : USize
+@[noinline] private def noClearP : USize := noClearPrim ()
+/-- The function `f` of a metaclass, 0 if it is that of `type`, `none`. -/
+private def ownOf (f none : USize) : BaseIO USize := return if f == none then 0 else f
 @[extern c inline "((size_t)lean_get_external_class(#1))"] private opaque classOf (g : @& Guard) : BaseIO USize
 
 private def nodeSize : USize := 56
@@ -81,6 +88,43 @@ private def attrsOf (p : USize) : BaseIO USize := do
 private def mend (p : USize) : BaseIO Unit := do
   let w ← attrsOf p
   if w != 0 && w &&& 1 == 0 then if (← peek (w + 8)) == 1 then ((← getU w).ref Dict).set Dict.empty
+/-- Put `x` into the cell `r` if the collector emptied it. The block of a list, a dict or a set is told, as when Lean changes it. Those who watch a dict are
+not: their code cannot run now, and the end of the dict is told later. -/
+@[noinline] private def putBack {α : Type} (r : U) (x : BaseIO α) : BaseIO Unit := do
+  if ← emptied r.raw then
+    poke (r.raw + 8) (← ownPrim (← x))
+    if ← marked r.raw 2 then (← lentOut.get) r.raw
+/-- The collector has emptied the cells of this value, which C code still has: they get what `tp_clear` leaves in CPython. `old`: what was in the first.
+The state of an object that only its own module knows (`opq`) stays empty. -/
+private partial def leaveVoid (v : Value) (old : USize) : BaseIO Unit := do
+  let was := old != 0 && old &&& 1 == 0
+  match v with
+  | .dict r | .module r => putBack r (pure Dict.empty)
+  | .list r => putBack r (pure (#[] : Array Value))
+  | .set r | .fset r => putBack r (pure PSet.empty)
+  | .func r => if was then putBack r do
+    let d : FuncData ← getPrim old
+    -- code of C may still call it: it finds nothing
+    return { code := d.code, defaults := #[], caps := ← d.caps.mapM fun _ => return .cell (← mkU Value.unbound), globals := ← mkU Dict.empty, attrs := ← mkU Dict.empty
+             doc := .none, module := .none, builtins := ← mkU Dict.empty : FuncData }
+  | .obj _ attrs p =>
+    putBack attrs (pure Dict.empty)
+    leaveVoid p 0
+  | .owned _ p => leaveVoid p 0
+  | .exc r => putBack r (pure ({} : ExcData))
+  | .desc _ r => if was then putBack r do
+    let d : DescData ← getPrim old
+    return ({ name := d.name, owner := .none } : DescData)
+  | .prop r => putBack r (pure ({} : PropData))
+  | .staticm r | .classm r => putBack r (pure Value.none)
+  | .weak r => putBack r (pure ({} : WeakData))
+  | .iter _ r => putBack r (pure Iter.done)
+  | .gen _ r => if was then putBack r do
+    let d : GenState ← getPrim old
+    return { frame := d.frame, stack := [], status := .done, name := d.name, qual := d.qual, closed := true : GenState }
+  | .dview _ r => putBack r (pure Dict.empty)
+  | .mproxy v => leaveVoid v 0
+  | _ => pure ()
 private def ownWord (out w : USize) : BaseIO Unit := do if w != 0 && w &&& 1 == 0 then pushWord out w
 /-- Lean objects that a node owns. -/
 private def leanRefs (p fl out : USize) : BaseIO Unit := do
@@ -149,7 +193,10 @@ private partial def fillNodes (nodes edges i : USize) : BaseIO Unit := do
     let first ← peek edges
     if fl &&& (fMirror ||| fType) != 0 then
       mirrorRefs p fl edges
-      if fl &&& fOurs != 0 then pushWord edges ty
+      -- a class whose metaclass is written in C, or has slots, holds more: the type is among what that function visits
+      let f ← if fl &&& fType == 0 then pure 0 else ownOf (← peek (ty + Off.ty.tp_traverse)) noTraverseP
+      if f != 0 then discard <| callRaw f p visitProc edges
+      else if fl &&& fOurs != 0 then pushWord edges ty
     else
       let f ← peek (ty + Off.ty.tp_traverse)
       if f != 0 then discard <| callRaw f p visitProc edges
@@ -182,6 +229,54 @@ private def noteAwake (awake types : USize) : BaseIO Unit := do
       if fl &&& fOurs != 0 then poke (extraAt ty) ((← peek (extraAt ty)) + 1)
     else if fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) == 0 then pushWord awake p
     i ← tableOp 0 3 (i + 1) 0
+/-- How many references to the type `p` of a class written in Python say again what Lean's own references say: those of the instances, whose class Lean has too, and
+those of the blocks of Lean values, the bases and the order of the bases of classes among them. For `sys.getrefcount`: every block is looked at. -/
+def saidTwice (p : USize) : BaseIO Nat := do
+  let out ← newWords
+  if out == 0 then return 0
+  let mut n := 0
+  for which in [0, 1] do
+    let places ← tableOp which 4 0 0
+    let mut i ← tableOp which 3 0 0
+    while i < places do
+      let q ← if which == 0 then tableOp 0 6 i 0 else tableOp 1 5 i 0
+      let ty ← tyOf q
+      let fl ← flagsOf ty
+      let mirror := fl &&& (fMirror ||| fType) != 0
+      -- types are in both tables
+      if ty == p && (which == 0 || !mirror) then n := n + 1
+      if mirror && which == 0 then if !(← asleep q) then
+        poke out 0
+        mirrorRefs q fl out
+        let at_ ← peek (out + 16)
+        for k in [0:(← peek out).toNat] do if (← peek (at_ + 8 * k.toUSize)) == p then n := n + 1
+      i ← tableOp which 3 (i + 1) 0
+  dropWords out
+  cfree out
+  return n
+/-- For `sys.getrefcount`: how many references C has, besides those that Lean's own count shows. -/
+initialize cRefs.set fun v => do
+  let n ← nativeOf v
+  let key ← keyOf v
+  let p ← if n != 0 then pure n else if key != 0 then mirrorGet key else pure 0
+  if p == 0 then return 0
+  let c ← peek32 p
+  -- the block of a class stays as long as the class, and holds it
+  if c == 0 || c ≥ 0x7FFFFFFF then return if n == 0 && v matches .cls _ then -1 else 0
+  -- that of a class written in Python ends with it: one is Lean's, one is that of the block to the class
+  if v matches .cls _ then if (← flagsOf p) &&& fOurs != 0 then return (c.toNat : Int) - 2 - (← saidTwice p)
+  -- blocks of closure cells that hold it have a reference to the block and one to the value, for the only one that the cell itself has
+  let mut c : Int := c.toNat
+  let cells ← cellsLent.get
+  if cells.size ≤ 1000 then for q in cells do if (← peek (q + 16)) == p then c := c - 2
+  -- one is Lean's; an object of C has a second word that knows its attributes, and its block or its dict may have a third one
+  if n == 0 then return c - 1
+  let t ← tyOf p
+  let off ← peek (t + Off.ty.tp_dictoffset)
+  let kept ← if (← flagsOf t) &&& fAttrs != 0 then peek (extraAt p)
+    else if off != 0 then peek (p + (← dictAt p t off))
+    else match ← weakAttrs p t with | 0 => pure 0 | q => peek q
+  return c - (if kept != 0 then 3 else 2)
 /-- How many words the last graph had, for its nodes, its edges and what `noteAwake` found, and how many objects there were for it (`manyNodes`). -/
 initialize lastGraph : Cell (USize × USize × USize × USize) ← mkCell (0, 0, 0, 0)
 /-- How many mirrors do not sleep, and how many objects of C Lean has. -/
@@ -267,10 +362,12 @@ private def unlinkMirror (p : USize) : BaseIO Unit := do
   let fl ← flagsOf (← tyOf p)
   if fl &&& fType != 0 then
     -- as `type_clear`; the class lives if `gc.garbage` got it
-    if !(← typeLives p) then for o in [Off.ty.tp_dict, Off.ty.tp_mro] do
-      let q ← peek (p + o)
-      poke (p + o) 0
-      if q != 0 then decRef q
+    if !(← typeLives p) then
+      if (← ownOf (← peek ((← tyOf p) + Off.ty.tp_clear)) noClearP) != 0 then clearC p
+      for o in [Off.ty.tp_dict, Off.ty.tp_mro] do
+        let q ← peek (p + o)
+        poke (p + o) 0
+        if q != 0 then decRef q
     return
   for o in ← clearable p fl do
     let q ← peek (p + o)
@@ -379,19 +476,42 @@ initialize startHooks.modify (·.push do
     hold := incRef
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
-    unlink := fun p => between do collecting do
-      -- the first one after the cells were emptied: no C code ran since
+    void := fun natives cells old n => do
+      if (← table 0 7 0 0) != 0 then
+        discard <| table 0 9 0 n
+        let mut i ← table 0 8 cells n
+        while i < n do
+          let r ← peek (cells + 8 * i)
+          -- the last: an instance whose `__dict__` lives
+          let node ← nodesOf r
+          for p in [← mirrorGet r, ← mirrorGet (r + 2), ← mirrorGet (r + 4), ← if node == 0 then pure 0 else peek (node + 16)] do
+            if p != 0 then
+              let w ← peek (wordAt p)
+              if w != 0 then leaveVoid (← getV w) (← peek (old + 8 * i))
+          i := i + 1
+          i := i + (← table 0 8 (cells + 8 * i) (n - i))
+        discard <| table 0 10 0 0
+        -- nothing else shows it: what stands after the cells looks like some more of them
+        if Gc.gcCheck then if i != n then
+          discard <| (IO.eprintln s!"gc: a look at {i} cells that were emptied, of {n}").toBaseIO
+          discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
+      -- what an object of C has of a built-in base
+      for p in natives do
+        if (← flagsOf (← tyOf p)) &&& fPayload != 0 then
+          let w ← peek (wordAt p)
+          if w != 0 then leaveVoid (← getV w) 0
+        mend p
+    unlink := fun p => do
+      -- the first one after the cells were emptied: no C code ran since. Not within `between`, which looks first at the objects in the cells that C has, and at their classes
       for i in [0:(← peek types).toNat] do husk (← peek ((← peek (types + 16)) + 8 * i.toUSize))
       poke types 0
-      unlinkMirror p
+      between (collecting (unlinkMirror p))
     release := fun p => do mend p; between (decRef p)
     -- the sleeping blocks of what this collection ended: it had looked at them before
     tidy := do
       if (← gcStats.get).2.1 != (← before.get) then if (← numAsleep.get) != 0 then
         sweepSleepers
         syncOutAll.late
-      -- for `pace`: to look at one that stays costs as much as a cell
-      Gc.work.modify (· + (← numAsleep.get))
       dropWords types
       trim })
 

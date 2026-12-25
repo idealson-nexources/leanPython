@@ -170,14 +170,14 @@ are freed too early or never; the collector too changes counts and headers for a
 back in C, right around the call (`outPrim`), and a function that C calls takes it before all else (`withTurn`). -/
 
 /-- Counters and conditions of the turns, in memory of C. Operations: 0 make, 1 take the turn: 1, or 0 if this thread has it already, 2 give it, 3 give it to a
-thread that waits, then take it back, 4 give it, wait for the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 how many
-wait for the turn, 7 set the share of a thread to `ns`: one that has waited so long while no other got the turn asks for it, by the attention flag,
+thread that waits, then take it back, 4 give it, wait for the release of a lock or `ns` nanoseconds, take it back, 5 a lock was released, 6 was the
+turn asked for?, 7 set the share of a thread to `ns`: one that has waited so long while no other got the turn asks for it, by the attention flag,
 8 wait until a thread that was just made says its number by 9, and return it, 10 take the turn unless this takes `ns` nanoseconds: was it taken?,
 11 give the turn, for a thread that ends or may do so: first it hands its pages of the heap over, for the collector may read them while it has no turn, and
 takes out of its `pthread` keys the heap that is gone: mimalloc leaves it there, and would read it again when the thread ends, though another may have that memory,
 12 this thread is the one that has the turn: the modules may have been initialized by another.
 A thread that takes the turn for the first time, or again after 11, also makes ready what the runtime and the allocator keep for each thread. -/
-@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:define LP_KEY unsigned long\n%:define LP_KEYS 767\n%:define LP_CLOCK(a)\n%:define LP_WAIT(c, m, t, ns) ({ extern int pthread_cond_timedwait_relative_np(void*, void*, const void*); int64_t w_[2] = {(ns) / 1000000000, (ns) % 1000000000}; (void)(t); pthread_cond_timedwait_relative_np(c, m, w_); })\n%:else\n%:define LP_MONO 1\n%:define LP_KEY unsigned\n%:define LP_KEYS 1023\n%:define LP_CLOCK(a) ({ extern int pthread_condattr_setclock(void*, int); pthread_condattr_setclock(a, 1); })\n%:define LP_WAIT(c, m, t, ns) pthread_cond_timedwait(c, m, t)\n%:endif\n static struct { size_t m[8], c[4][8]; int held; size_t owner, waiting, switches, locks, begun; int64_t share; } g_; extern unsigned long pthread_self(void); extern uint32_t leanpython_sig_state(uint32_t, size_t); \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:define LP_KEY unsigned long\n%:define LP_KEYS 767\n%:define LP_CLOCK(a)\n%:define LP_WAIT(c, m, t, ns) ({ extern int pthread_cond_timedwait_relative_np(void*, void*, const void*); int64_t w_[2] = {(ns) / 1000000000, (ns) % 1000000000}; (void)(t); pthread_cond_timedwait_relative_np(c, m, w_); })\n%:else\n%:define LP_MONO 1\n%:define LP_KEY unsigned\n%:define LP_KEYS 1023\n%:define LP_CLOCK(a) ({ extern int pthread_condattr_setclock(void*, int); pthread_condattr_setclock(a, 1); })\n%:define LP_WAIT(c, m, t, ns) pthread_cond_timedwait(c, m, t)\n%:endif\n static struct { size_t m[8], c[4][8]; int held; size_t owner, waiting, switches, locks, begun; int64_t share; int asked; } g_; extern unsigned long pthread_self(void); extern uint32_t leanpython_sig_state(uint32_t, size_t); \
   extern int pthread_mutex_init(void*, void*); extern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); \
   extern int pthread_condattr_init(void*); extern int pthread_cond_init(void*, void*); \
   extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
@@ -189,10 +189,10 @@ A thread that takes the turn for the first time, or again after 11, also makes r
     if (pthread_getspecific(key_) != heap_) for (key_ = LP_KEYS; key_ && pthread_getspecific(key_) != heap_; key_--) ; \
     if (pthread_getspecific(key_) == heap_) pthread_setspecific(key_, 0); ready_ = 0; op_ = 2; } \
   if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); LP_CLOCK(a_); \
-    for (int i_ = 0; i_ < 4; i_++) pthread_cond_init(g_.c[i_], a_); ready_ = g_.held = 1; g_.owner = pthread_self(); g_.waiting = 0; g_.locks = 0; g_.begun = 0; if (!g_.share) g_.share = 5000000; } \
+    for (int i_ = 0; i_ < 4; i_++) pthread_cond_init(g_.c[i_], a_); ready_ = g_.held = 1; g_.owner = pthread_self(); g_.waiting = 0; g_.locks = 0; g_.begun = 0; g_.asked = 0; if (!g_.share) g_.share = 5000000; } \
   else if (op_ == 12) { ready_ = g_.held = 1; g_.owner = pthread_self(); } \
   else if (op_ == 7) __atomic_store_n(&g_.share, ns_, __ATOMIC_RELAXED); \
-  else if (op_ == 6) r_ = __atomic_load_n(&g_.waiting, __ATOMIC_RELAXED); \
+  else if (op_ == 6) r_ = __atomic_load_n(&g_.asked, __ATOMIC_RELAXED); \
   else if (op_ == 5 && !__atomic_load_n(&g_.locks, __ATOMIC_RELAXED)) ; \
   else { pthread_mutex_lock(g_.m); \
     if (op_ == 5) pthread_cond_broadcast(g_.c[2]); \
@@ -207,7 +207,7 @@ A thread that takes the turn for the first time, or again after 11, also makes r
       g_.waiting++; while (g_.held) { size_t n_ = g_.switches; int64_t s_ = __atomic_load_n(&g_.share, __ATOMIC_RELAXED); clock_gettime(LP_MONO, t_); \
         if (end_ && t_[0] * 1000000000 + t_[1] >= end_) { r_ = 0; break; } \
         t_[1] += s_ % 1000000000; t_[0] += s_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
-        if (LP_WAIT(g_.c[0], g_.m, t_, s_) && g_.held && g_.switches == n_) leanpython_sig_state(12, 0); } g_.waiting--; if (r_) { g_.held = 1; g_.owner = pthread_self(); g_.switches++; } \
+        if (LP_WAIT(g_.c[0], g_.m, t_, s_) && g_.held && g_.switches == n_) { __atomic_store_n(&g_.asked, 1, __ATOMIC_RELAXED); leanpython_sig_state(12, 0); } } g_.waiting--; if (r_) { g_.held = 1; g_.owner = pthread_self(); g_.switches++; __atomic_store_n(&g_.asked, 0, __ATOMIC_RELAXED); } \
       pthread_cond_broadcast(g_.c[1]); } \
     pthread_mutex_unlock(g_.m); if ((op_ == 1 || op_ == 10) && r_ && !ready_) { ready_ = 1; lean_initialize_thread(); } } r_; })"]
 private opaque gilPrim (op : UInt8) (ns : USize) : BaseIO USize

@@ -1,0 +1,84 @@
+file 0 ['True False 0', "(True, True, 'site')", ''] 
+-s 0 ['True False 0', "(False, True, 'site')", ''] 
+-I 0 ['True False 0', "(False, True, 'site')", ''] 
+-S 0 ['False False 1', 'None', ''] 
+-c 0 ['True False 0', "(True, True, 'site')", ''] 
+own 0 ['customized', 'True True 0', "(True, True, 'site')", ''] 
+sitecustomize sys.exit(4) 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/sitecustomize.py", line 3, in <module>
+    SystemExit: 4
+sitecustomize sys.exit() 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/sitecustomize.py", line 3, in <module>
+    SystemExit
+sitecustomize sys.exit('text') 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/sitecustomize.py", line 3, in <module>
+    SystemExit: text
+sitecustomize raise KeyboardInterrupt 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/sitecustomize.py", line 3, in <module>
+    KeyboardInterrupt
+sitecustomize raise BaseException('x') 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/sitecustomize.py", line 3, in <module>
+    BaseException: x
+sitecustomize 1/0 0 ['begins', 'ran', 'at exit', '']
+    Error in sitecustomize; set PYTHONVERBOSE for traceback:
+    ZeroDivisionError: division by zero
+sitecustomize import nothing_here 0 ['begins', 'ran', 'at exit', '']
+    Error in sitecustomize; set PYTHONVERBOSE for traceback:
+    ModuleNotFoundError: No module named 'nothing_here'
+usercustomize sys.exit(4) 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/usercustomize.py", line 3, in <module>
+    SystemExit: 4
+usercustomize sys.exit() 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/usercustomize.py", line 3, in <module>
+    SystemExit
+usercustomize sys.exit('text') 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/usercustomize.py", line 3, in <module>
+    SystemExit: text
+usercustomize raise KeyboardInterrupt 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/usercustomize.py", line 3, in <module>
+    KeyboardInterrupt
+usercustomize raise BaseException('x') 1 ['begins', '']
+    Fatal Python error: init_import_site: Failed to import the site module
+    Python runtime state: initialized
+    Traceback (most recent call last):
+      File "HOME/usercustomize.py", line 3, in <module>
+    BaseException: x
+usercustomize 1/0 0 ['begins', 'ran', 'at exit', '']
+    Error in usercustomize; set PYTHONVERBOSE for traceback:
+    ZeroDivisionError: division by zero
+usercustomize import nothing_here 0 ['begins', 'ran', 'at exit', '']
+    Error in usercustomize; set PYTHONVERBOSE for traceback:
+    ModuleNotFoundError: No module named 'nothing_here'
+another 0 ['interpreter creation failed', '']
+    Traceback (most recent call last):
+      File "HOME/sitecustomize.py", line 2, in <module>
+    KeyboardInterrupt: there
+kept names 0 ['ran', '']
+kept names, a module 0 ['True False 0', "(True, True, 'site')", '']

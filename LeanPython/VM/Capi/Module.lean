@@ -34,7 +34,7 @@ partial def dropRefs (q n : USize) : BaseIO Unit := do
     decRef (← peek q)
     dropRefs (q + 8) (n - 1)
 /-- Room for a few words that live as long as a call. -/
-@[extern c inline "({ extern void* malloc(size_t); size_t* p_ = (size_t*)malloc(#1); if (!p_) lean_internal_panic_out_of_memory(); (size_t)p_; })"] private opaque wordsPrim (n : USize) : BaseIO USize
+@[extern c inline "({ extern void* malloc(size_t); extern size_t lp_calloc(size_t); size_t p_ = (size_t)malloc(#1); p_ ? p_ : lp_calloc(#1); })"] private opaque wordsPrim (n : USize) : BaseIO USize
 /-- Call C code with a tuple of the values after the first `skip`. The caller of a function has its arguments too: C code that may change an object that
 nobody else has (`PySet_Add` of a frozenset, `PyTuple_SetItem`) counts those references, which stand after the items, where the tuple ends for C. The value
 of the tuple is read if someone asks for it. -/

@@ -27,6 +27,8 @@ def fromU64 (n : USize) : BaseIO USize := newInt n.toNat
 /-- Mirrors of values without a cell of their own (`hasCell`) whose address was given as a number; those of the others stay where they are. -/
 initialize told : Cell (Std.HashSet USize) ← mkCell {}
 def ownPlace (n : USize) : BaseIO Bool := do
+  -- the block of a type ends with its class
+  if (← flagsOf (← tyOf n)) &&& fType != 0 then return true
   let w ← peek (wordAt n)
   if w == 0 then return ← asleep n
   return hasCell (← getV w)

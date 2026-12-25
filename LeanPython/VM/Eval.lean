@@ -62,9 +62,6 @@ def frameDict (fr : Frame) : BaseIO U := do
 @[inline] def hasFrameObj (fr : @& Frame) : BaseIO Bool := return (← fr.locals.get)[fr.code.info.slotNames.size]?.getD .unbound matches .dict _
 def sameFrame (a b : Frame) : Bool := a.locals.ref.addr == b.locals.ref.addr
 
-/-- Frames other threads stopped in, with their positions. -/
-initialize otherFrames : Cell (BaseIO (Array (Frame × Nat))) ← mkCell (pure #[])
-
 /-- What stands for its generator in a frame that runs: the address of its state, which does not keep it alive. -/
 @[inline] def genMark (g : U) (r : @& U) : Value := .dview r.raw.toNat g
 /-- A frame that is kept after it has run knows its generator by a weak reference. -/
@@ -1083,6 +1080,7 @@ def awaitIter (v : Value) : M Value := do
   match ← special v "__await__" with
   | some f =>
     let r ← call f #[v]
+    held v
     match r with
     | .gen 1 _ => typeError "__await__() returned a coroutine"
     | .gen 0 g => if ← isIterCoro g then typeError "__await__() returned a coroutine" else return r
@@ -1971,10 +1969,15 @@ partial def callNat (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p 
 partial def callOther (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p : Nat) : M Value := do
   if ← tracing.get then
     let f ← getattr o n
+    let meth := !(o matches .super ..)
+    letGo o
     let a ← evalArgs fr args #[] 0
     setPos p
-    return ← callT fr f a #[] (meth := !(o matches .super ..))
+    return ← callT fr f a #[] (meth := meth)
   let f ← fetch o n
+  -- an object that nothing else holds ends before the arguments are evaluated
+  letGo o
+  if ← attending then (← attendHook.get)
   callArgs fr f (Array.mkEmpty (args.size + 4)) args p
 
 /-- Call without keyword arguments. -/
@@ -2112,7 +2115,9 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     if kw.any (·.1.isNone) then
       let k ← evalKw fr p (some f) kw
       setPos p
-      return ← withNames (callT fr f a k)
+      let r ← withNames (callT fr f a k)
+      held f'
+      return r
     let k ← plainKw fr kw 0 (Array.mkEmpty kw.size)
     setPos p
     let r ← callT fr f a k
@@ -2248,12 +2253,14 @@ partial def intrinsic (op : Intr) (a : Array Value) : M Value := do
   | .aiter =>
     let some f ← special x "__aiter__" | typeError s!"'async for' requires an object with __aiter__ method, got {← typeName x}"
     let r ← call f #[x]
+    held x
     if (← lookupMro (← typeOfM r) "__anext__").isNone then
       typeError s!"'async for' received an object from __aiter__ that does not implement __anext__: {← typeName r}"
     return r
   | .anext =>
     let some f ← special x "__anext__" | typeError s!"'async for' requires an iterator with __anext__ method, got {← typeName x}"
     let r ← call f #[x]
+    held x
     try awaitIter r
     catch cause =>
       let e ← mkExc (excT "TypeError") #[.str s!"'async for' received an invalid object from __anext__: {← typeName r}"]
@@ -2755,7 +2762,7 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
   | .ite c a b => do
     if ← attending then iteTraced fr c a b else
     if ← evalCond fr c then execFrom fr a 0 else execFrom fr b 0
-  | .aug (.loc i) op e => do
+  | .aug (.loc i) op e _ => do
     let p ← curPos.get
     let x ← getLoc fr i "" p
     let y ← quick evalB fr e
@@ -2794,7 +2801,7 @@ partial def execB (fr : @& Frame) (s : @& S) : M Flow := do
 
 partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
   match s with
-  | .aug t op e => do
+  | .aug t op e back => do
     let p ← curPos.get
     let step (x y : Value) : M Value := do setPos p; augment op x y
     match t with
@@ -2807,17 +2814,22 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
     | .attr q o n => do
       let o ← quick evalB fr o
       setPos q
+      -- here and below: CPython's stack has the object twice while the old value is read
+      let o' ← oneMore o
       let x ← fetch o n
+      held o'
       let r ← step x (← quick evalB fr e)
-      setPos q
+      setPos back
       store o n r
     | .sub q o i => do
       let o ← quick evalB fr o
       let i ← quick evalB fr i
       setPos q
+      let o' ← oneMore o
       let x ← getitem o i
+      held o'
       let r ← step x (← quick evalB fr e)
-      setPos q
+      setPos back
       setitem o i r
     | .loc _ | .seq .. | .drop | .at_ .. => typeError "illegal target for augmented assignment"
     return .next
@@ -3884,7 +3896,13 @@ def callAny (f : Value) (args : Array Value) (kw : Kw) : M Value := do
     | .unbound =>
       if args.size == 1 && kw.isEmpty && isCls f typeT then typeOfM args[0]! else make r
     | m => match ← lookupMro m "__call__" with
-      | some (.bi "__call__" 2 _) | none => make r
+      | some g@(.bi "__call__" 2 u) =>
+        if (← rdFn u).owner.is typeT then make r
+        -- a metaclass written in C that has a `tp_call`
+        else match ← recurse " while calling a Python object" ((← nativeCall.get) f args kw) with
+          | some v => return v
+          | none => callKw g (consArr f args) kw
+      | none => make r
       | some c => callKw (← bind c f m) args kw
   | .meth s g _ => noteBound f; callKw g (consArr s args) kw
   | .obj _ _ (.owned ..) =>
@@ -4165,6 +4183,9 @@ initialize startDirs : Cell (Array Value) ← mkCell #[]
 /-- Modules that CPython has loaded before the program runs, and that are loaded here when they are asked for, and helpers of this interpreter:
 they are looked for in the library of the start, whatever the program made of `sys.path`. -/
 def startNames : List String := ["encodings", "codecs", "zipimport", "_embedded", "_excprint", "_repl", "_unsupported"]
+/-- The other modules of the library that CPython keeps in itself: a file with such a name in `PYTHONPATH` does not hide them. Once `importlib` runs,
+which the program may have changed, they are looked for like all others. -/
+def keptNames : List String := ["abc", "io", "_collections_abc", "_sitebuiltins", "genericpath", "ntpath", "posixpath", "os", "site", "stat", "runpy"]
 
 /-- Embedded replacements of third-party packages: a real one that is installed goes first. -/
 initialize replacements : Cell (Std.HashSet String) ← mkCell {}
@@ -4354,7 +4375,7 @@ def writePyc (c : Code) (path place : String) (head : ByteArray) : M Unit := do
 partial def importModule (name : String) : M Value := do
   if name.isEmpty then valueError "Empty module name"
   let boot ← warmMod.get
-  let atStart := startNames.contains name
+  let atStart := startNames.contains name || !(boot matches .module _) && keptNames.contains name
   if boot matches .module _ then
     if !atStart then return ← importWarm boot name
     if let some m := (← rdDict sysModules).getStr? name then if !(m matches .none) then return ← importWarm boot name

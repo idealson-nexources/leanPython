@@ -1,0 +1,222 @@
+markupsafe | escape | 2792288 turns, 0.0 bytes
+markupsafe | format | 908552 turns, 0.0 bytes
+markupsafe | striptags | 866192 turns, 0.0 bytes
+cffi | strlen | 19628300 turns, 0.0 bytes, levels 90452 to 92912 KB
+cffi | struct | 5403860 turns, 0.0 bytes, levels 95548 to 98560 KB
+cffi | array | 5894940 turns, -0.0 bytes, levels 95044 to 97796 KB
+cffi | buffer | 8299800 turns, 0.0 bytes, levels 94328 to 95196 KB
+cffi | callback | 5878900 turns, -0.0 bytes, levels 93916 to 98208 KB
+cffi | handle | 14160880 turns, 0.0 bytes, levels 91916 to 94884 KB
+cffi | gc | 8422120 turns, 0.4 bytes, levels 94784 to 97188 KB
+greenlet | switch | 2337620 turns, 0.0 bytes, levels 97564 to 99388 KB
+greenlet | run | 4624780 turns, -0.0 bytes, levels 92320 to 92728 KB
+greenlet | throw | 529652 turns, 0.2 bytes
+gevent | spawn | 124436 turns, 0.3 bytes
+gevent | sleep | 3607480 turns, -0.0 bytes, levels 96040 to 98800 KB
+gevent | joinall | 115560 turns, -0.2 bytes, levels 107332 to 109312 KB
+gevent | queue | 2218460 turns, 0.0 bytes, levels 97592 to 99944 KB
+gevent | timeout | 7784 turns, 11.6 bytes
+lxml | parse | 6624360 turns, 0.8 bytes, levels 98632 to 103900 KB
+lxml | tostring | 12911380 turns, 0.0 bytes, levels 96940 to 99440 KB
+lxml | xpath | 1736020 turns, 0.0 bytes, levels 97488 to 100404 KB
+lxml | xpath text | 1510520 turns, 2.3 bytes, levels 97828 to 103204 KB
+lxml | xpath empty | 1526940 turns, 3.9 bytes, levels 97272 to 103056 KB
+lxml | xpath number | 1765380 turns, 0.0 bytes, levels 97172 to 99748 KB
+lxml | XPath compiled | 1618440 turns, 0.6 bytes, levels 105356 to 110232 KB
+lxml | findall | 2981480 turns, 0.0 bytes, levels 97788 to 100568 KB
+lxml | iter | 5843000 turns, 0.0 bytes, levels 98424 to 101372 KB
+lxml | attrib | 11368900 turns, 0.2 bytes, levels 96952 to 100468 KB
+lxml | build | 3279220 turns, 0.5 bytes, levels 99296 to 102820 KB
+lxml | error | 1143880 turns, 1.3 bytes, levels 98712 to 101964 KB
+lxml | html | 255120 turns, 0.1 bytes, levels 97704 to 100244 KB
+lxml | objectify | 2862660 turns, 1.9 bytes, levels 98572 to 103840 KB
+lxml | iterparse | 664520 turns, 2.4 bytes, levels 104736 to 109700 KB
+pillow | open | 582140 turns, 0.0 bytes, levels 102468 to 104532 KB
+pillow | save | 291900 turns, 2.2 bytes, levels 97448 to 102156 KB
+pillow | resize | 1973900 turns, 0.1 bytes, levels 97456 to 99416 KB
+pillow | filter | 1596320 turns, 0.7 bytes, levels 101216 to 103724 KB
+pillow | split | 1007220 turns, 0.0 bytes, levels 108596 to 110632 KB
+pillow | getcolors | 7553860 turns, 0.3 bytes, levels 96080 to 99060 KB
+pillow | info | 1203880 turns, 0.0 bytes, levels 99384 to 103376 KB
+pillow | draw | 56920 turns, 20.3 bytes, levels 155012 to 158020 KB
+cryptography | hash | 4501400 turns, 0.0 bytes, levels 107448 to 109876 KB
+cryptography | fernet | 4575340 turns, 0.0 bytes, levels 106964 to 109264 KB
+cryptography | sign | 474680 turns, 2.2 bytes, levels 107272 to 112180 KB
+cryptography | keygen | 2229000 turns, 0.0 bytes, levels 110104 to 112148 KB
+cryptography | pem | 6351800 turns, 0.0 bytes, levels 108420 to 110276 KB
+cryptography | extensions | 1805560 turns, 1.0 bytes, levels 113480 to 115776 KB
+cryptography | subject | 205440 turns, 0.0 bytes
+cryptography | error | 14328060 turns, 0.0 bytes, levels 107596 to 109340 KB
+python-ldap | explode | 4874760 turns, 0.0 bytes, levels 100596 to 103292 KB
+python-ldap | dn | 7224700 turns, 0.3 bytes, levels 100484 to 104304 KB
+python-ldap | initialize | 1534940 turns, 0.0 bytes, levels 109584 to 112276 KB
+python-ldap | bind error | 660960 turns, 0.1 bytes, levels 112608 to 121088 KB
+numpy | add | 986092 turns, 0.0 bytes
+numpy | slice | 21424680 turns, 0.0 bytes, levels 125860 to 127908 KB
+numpy | fancy | 11277260 turns, -0.0 bytes, levels 127124 to 128772 KB
+numpy | tolist | 22273160 turns, 0.0 bytes, levels 124940 to 126924 KB
+numpy | array | 7987360 turns, -0.0 bytes, levels 126900 to 128960 KB
+numpy | objects | 21450960 turns, 0.0 bytes, levels 126016 to 128064 KB
+numpy | record | 10405220 turns, 0.0 bytes, levels 125632 to 127680 KB
+numpy | dtype | 4394380 turns, 0.0 bytes, levels 127856 to 130288 KB
+numpy | interface | 5750860 turns, 0.0 bytes, levels 127036 to 130080 KB
+numpy | unique | 1781640 turns, 0.0 bytes, levels 127020 to 129088 KB
+numpy | linalg | 1265720 turns, -0.0 bytes, levels 132636 to 135384 KB
+numpy | error | 2581780 turns, -0.0 bytes, levels 126780 to 128164 KB
+numpy | random | 486700 turns, -0.0 bytes, levels 133652 to 135488 KB
+numpy | str | 149640 turns, 0.0 bytes, levels 125924 to 128524 KB
+pandas | frame | 16288 turns, -17.1 bytes
+pandas | groupby | 3504 turns, 37.4 bytes
+pandas | merge | 1140 turns, 122.2 bytes
+pandas | to_dict | 9760 turns, -48.7 bytes
+pandas | csv | 21960 turns, 0.4 bytes, levels 255464 to 253844 KB
+pandas | to_csv | 5188 turns, 61.6 bytes
+pandas | to_json | 5712 turns, 0.0 bytes
+pandas | loc | 5032 turns, 6.5 bytes
+pandas | timestamp | 221512 turns, -0.5 bytes
+pandas | date_range | 27156 turns, 0.3 bytes
+psycopg2 | select | 1720440 turns, 0.0 bytes, levels 91472 to 94232 KB
+psycopg2 | array | 1777820 turns, 0.0 bytes, levels 91912 to 94748 KB
+psycopg2 | adapt | 1382720 turns, 0.0 bytes, levels 92952 to 96132 KB
+psycopg2 | decimal date | 1070040 turns, 0.0 bytes, levels 96092 to 98848 KB
+psycopg2 | json | 1315500 turns, 0.0 bytes, levels 95252 to 102052 KB
+psycopg2 | dict cursor | 603260 turns, -8.4 bytes, levels 100528 to 98824 KB
+psycopg2 | error | 1095080 turns, 1.0 bytes, levels 91920 to 94396 KB
+psycopg2 | cursor | 9287160 turns, 0.0 bytes, levels 92496 to 94316 KB
+sqlalchemy | core | 17204 turns, 0.5 bytes
+sqlalchemy | select | 10184 turns, 0.8 bytes
+sqlalchemy | orm | 57740 turns, 0.1 bytes, levels 208636 to 209144 KB
+sqlalchemy | connect | 753620 turns, 0.0 bytes, levels 187204 to 188004 KB
+sqlalchemy | compile | 28860 turns, 0.0 bytes, levels 212304 to 215940 KB
+msgpack | packb | 6435260 turns, 0.7 bytes, levels 85300 to 87900 KB
+msgpack | unpackb | 6702860 turns, 0.0 bytes, levels 86960 to 87752 KB
+msgpack | hook | 621888 turns, -0.1 bytes
+msgpack | error | 548916 turns, 0.7 bytes
+pyyaml | load | 426120 turns, 2.5 bytes, levels 88356 to 90856 KB
+pyyaml | dump | 230060 turns, -0.4 bytes, levels 87588 to 88040 KB
+pyyaml | error | 508220 turns, 0.0 bytes, levels 87272 to 87744 KB
+aiohttp | get | 39760 turns, 71.9 bytes LEAK, CPython 0.0, objects +116, KB [128000, 129360, 129388, 129384, 129476, 129504, 129476, 129504, 129556, 129572, 129532, 129528, 129528, 129576, 129572, 129552, 130920, 130896, 130912, 130884, 130928]
+aiohttp | multidict | 6408400 turns, -0.0 bytes, levels 127440 to 128956 KB
+aiohttp | url | 4884960 turns, 0.0 bytes, levels 124720 to 126656 KB
+uvloop | sleep | 397140 turns, 11.9 bytes LEAK, CPython 0.0, objects +0, KB [92060, 92652, 92860, 92696, 92824, 92680, 92880, 92664, 92912, 92716, 92876, 96044, 95168, 95024, 95224, 95020, 95216, 95024, 95212, 95032, 95180]
+uvloop | gather | 74560 turns, 0.1 bytes, levels 92476 to 93360 KB
+uvloop | future | 832184 turns, 0.3 bytes
+uvloop | call_soon | 182600 turns, -0.4 bytes, levels 92828 to 97692 KB
+protobuf | parse | 8268620 turns, 0.4 bytes, levels 94104 to 97944 KB
+protobuf | serialize | 21307120 turns, 0.3 bytes, levels 92248 to 98304 KB
+protobuf | json | 528660 turns, 5.6 bytes, levels 93464 to 98536 KB
+protobuf | update | 1072600 turns, 0.0 bytes, levels 94796 to 98508 KB
+protobuf | repeated | 1898580 turns, 2.0 bytes, levels 93188 to 98860 KB
+grpcio | call | 27880 turns, -0.9 bytes, levels 118644 to 121480 KB
+grpcio | error | 50320 turns, -0.5 bytes, levels 117436 to 119556 KB
+pyzmq | send | 5431580 turns, 0.6 bytes, levels 90596 to 93040 KB
+pyzmq | multipart | 873880 turns, 0.0 bytes, levels 90496 to 91668 KB
+pyzmq | json | 1231720 turns, 1.8 bytes, levels 91076 to 93648 KB
+pyzmq | poll | 5549160 turns, 0.6 bytes, levels 90644 to 92876 KB
+regex | compile | 141300 turns, 0.0 bytes, levels 130004 to 154160 KB
+regex | search | 1465320 turns, 0.0 bytes, levels 98304 to 101024 KB
+regex | findall | 1216820 turns, 5.0 bytes, levels 97092 to 102572 KB
+regex | captures | 1495240 turns, 3.8 bytes, levels 97800 to 103036 KB
+regex | sub | 876360 turns, 0.0 bytes, levels 97872 to 99488 KB
+regex | fuzzy | 2740720 turns, 2.2 bytes, levels 97592 to 102972 KB
+ujson | dumps | 1380300 turns, 0.0 bytes
+ujson | loads | 6191580 turns, 0.0 bytes, levels 86144 to 87668 KB
+ujson | error | 973796 turns, 0.0 bytes
+orjson | dumps | 3668696 turns, 0.0 bytes
+orjson | loads list in dict | 14760760 turns, -0.0 bytes, levels 86952 to 87768 KB
+orjson | loads | 11924760 turns, -0.0 bytes, levels 86876 to 87644 KB
+orjson | error | 944504 turns, 0.0 bytes
+lz4 | frame | 3730260 turns, 1.1 bytes, levels 83912 to 86532 KB
+lz4 | block | 5039380 turns, 0.8 bytes, levels 85472 to 88096 KB
+lz4 | info | 813204 turns, -0.1 bytes
+zstandard | compress | 8079520 turns, 0.0 bytes, levels 85924 to 86292 KB
+zstandard | decompress | 7896920 turns, 0.0 bytes, levels 85948 to 86312 KB
+zstandard | objects | 1693880 turns, 1.6 bytes, levels 116168 to 117708 KB
+zstandard | stream | 160252 turns, 0.0 bytes
+brotli | compress | 548048 turns, 0.0 bytes
+brotli | decompress | 1336812 turns, 0.0 bytes
+bcrypt | hashpw | 10128 turns, 3.2 bytes
+bcrypt | gensalt | 4007320 turns, 0.0 bytes
+json | dumps | 6667860 turns, 0.6 bytes, levels 82796 to 85176 KB
+json | loads | 1644956 turns, 0.0 bytes
+json | error | 1297564 turns, 0.0 bytes
+re | compile | 89056 turns, 0.0 bytes
+re | groupdict | 3018056 turns, 0.0 bytes
+re | sub | 1851012 turns, 0.0 bytes
+sqlite3 | select | 655592 turns, 0.0 bytes
+sqlite3 | row | 2629260 turns, 0.0 bytes, levels 86824 to 89216 KB
+sqlite3 | function | 1091552 turns, 0.0 bytes
+sqlite3 | write | 629156 turns, 0.0 bytes
+sqlite3 | connect | 252784 turns, 0.0 bytes
+sqlite3 | error | 4974860 turns, 0.0 bytes, levels 84276 to 84624 KB
+ssl | context | 43300 turns, 3.2 bytes
+ssl | bio | 12617420 turns, 0.0 bytes, levels 85680 to 87992 KB
+ssl | handshake | 7184 turns, 0.0 bytes
+ssl | ciphers | 61224 turns, 0.0 bytes
+asyncio | sleep | 170860 turns, 0.0 bytes
+asyncio | gather | 156780 turns, 0.0 bytes, levels 84796 to 85220 KB
+asyncio | queue | 117884 turns, 0.0 bytes
+asyncio | wait_for | 6968 turns, -1.2 bytes
+asyncio | cancel | 351500 turns, 12.3 bytes, levels 84448 to 87300 KB
+threading | thread | 279100 turns, 1.8 bytes, levels 86796 to 91592 KB
+threading | submit | 650520 turns, 0.0 bytes, levels 85580 to 88000 KB
+threading | event | 1273404 turns, -0.1 bytes
+threading | local | 9376980 turns, 0.5 bytes, levels 85344 to 87744 KB
+threading | queue | 408436 turns, 0.0 bytes
+subprocess | run | 23580 turns, 0.0 bytes, levels 84576 to 85424 KB
+logging | info | 1344800 turns, 0.0 bytes, levels 82456 to 82812 KB
+logging | exception | 140100 turns, 29.9 bytes, levels 82756 to 85200 KB
+xml | parse | 1868000 turns, 0.0 bytes, levels 102328 to 200568 KB
+xml | tostring | 1417800 turns, 3.0 bytes, levels 94140 to 98740 KB
+xml | findall | 7447260 turns, 0.0 bytes, levels 94312 to 96840 KB
+xml | minidom | 1178500 turns, 0.7 bytes, levels 112592 to 111364 KB
+xml | error | 295020 turns, 0.0 bytes
+decimal | divide | 2701132 turns, 0.0 bytes
+decimal | format | 23089140 turns, 0.0 bytes, levels 82616 to 82968 KB
+decimal | context | 8300260 turns, 0.0 bytes, levels 82960 to 83380 KB
+decimal | sqrt | 1805268 turns, 0.0 bytes
+datetime | strftime | 1355840 turns, 0.0 bytes
+datetime | strptime | 481088 turns, 0.0 bytes
+datetime | isoformat | 1806896 turns, 0.0 bytes
+datetime | zone | 2998908 turns, 0.0 bytes
+datetime | zoneinfo | 45400 turns, 0.0 bytes
+pickle | dumps | 2230752 turns, 0.0 bytes
+pickle | loads | 1651328 turns, 0.0 bytes
+pickle | deepcopy | 204992 turns, 0.0 bytes
+compression | zlib | 116016 turns, 0.0 bytes
+compression | gzip | 68712 turns, 0.0 bytes
+compression | bz2 | 146940 turns, 0.0 bytes, levels 88720 to 90204 KB
+compression | lzma | 435020 turns, 0.0 bytes, levels 88824 to 89280 KB
+compression | error | 2077172 turns, 0.0 bytes
+compression | zipfile | 41308 turns, 0.0 bytes
+buffers | bytearray | 4471252 turns, 0.0 bytes
+buffers | view of bytearray | 2992416 turns, 0.0 bytes
+buffers | view of bytes | 3517004 turns, 0.0 bytes
+buffers | view released | 2802816 turns, 0.0 bytes
+buffers | view cast | 2292288 turns, 0.0 bytes
+buffers | array | 2041828 turns, 0.0 bytes
+buffers | array extend | 2241100 turns, 0.0 bytes
+buffers | mmap | 5249740 turns, 0.0 bytes, levels 84580 to 85116 KB
+buffers | bytesio view | 11255540 turns, 0.0 bytes, levels 84940 to 85232 KB
+buffers | readinto | 1622388 turns, 0.0 bytes
+buffers | pack_into | 2667808 turns, 0.0 bytes
+buffers | ctypes buffer | 1737516 turns, 0.0 bytes
+buffers | ctypes from_buffer | 1350292 turns, 0.0 bytes
+buffers | ctypes pointer | 1658664 turns, 0.0 bytes
+buffers | weakref | 2820792 turns, 0.0 bytes
+buffers | finalize | 1036256 turns, 0.0 bytes
+buffers | weak dict | 986864 turns, 0.0 bytes
+buffers | instance | 3550112 turns, 0.0 bytes
+buffers | lock | 4255052 turns, 0.0 bytes
+buffers | partial | 3788788 turns, 0.0 bytes
+buffers | ordered | 3306176 turns, 0.0 bytes
+buffers | bytearray sub | 10718680 turns, 0.0 bytes, levels 85096 to 85384 KB
+language | class | 5386980 turns, 0.0 bytes, levels 106724 to 107856 KB
+language | exception | 2746640 turns, 0.0 bytes
+language | generator | 12315700 turns, 0.0 bytes, levels 82952 to 83232 KB
+language | closure | 27891340 turns, 0.0 bytes, levels 82828 to 85160 KB
+language | cycle | 3077412 turns, 0.0 bytes
+language | weakref | 2451852 turns, 0.0 bytes
+language | partial | 20551460 turns, 0.0 bytes, levels 82984 to 83332 KB
+language | exec | 572440 turns, 5.0 bytes
+language | contextvar | 20886520 turns, 0.0 bytes, levels 83172 to 83516 KB

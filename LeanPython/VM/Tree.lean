@@ -150,7 +150,7 @@ partial def putP (w : W) : P → Put
 partial def putS (w : W) : S → Put
   | .expr e => do w.byte 0; putE w e
   | .assign ts e => do w.byte 1; (putArray putT) w ts; putE w e
-  | .aug t op e => do w.byte 2; putT w t; putBinOp w op; putE w e
+  | .aug t op e _ => do w.byte 2; putT w t; putBinOp w op; putE w e
   | .ret e => do w.byte 3; putE w e
   | .ite c a b => do w.byte 4; putE w c; putBlock w a; putBlock w b
   | .loop c body orelse => do w.byte 5; putE w c; putBlock w body; putBlock w orelse
@@ -369,7 +369,7 @@ partial def getS (r : R) : BaseIO S := do
   match ← r.byte with
   | 0 => return .expr (← getE r)
   | 1 => return .assign (← (getArray getT) r) (← getE r)
-  | 2 => return .aug (← getT r) (← getBinOp r) (← getE r)
+  | 2 => do let t ← getT r; return .aug t (← getBinOp r) (← getE r) (S.backOf t)
   | 3 => return .ret (← getE r)
   | 4 => return .ite (← getE r) (← getBlock r) (← getBlock r)
   | 5 => return .loop (← getE r) (← getBlock r) (← getBlock r)

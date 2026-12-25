@@ -1,0 +1,6 @@
+== Python 3.12.13 (main, Jul 18 2026, 17:02:19) [Clang 22.1.3 ]
+0 combinations of 35 lose memory
+done
+== Python 3.12.16 (main, Jan  1 2026, 00:00:00) [LeanPython, Lean 4.37.1]
+0 combinations of 35 lose memory
+done

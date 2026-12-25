@@ -33,6 +33,8 @@ initialize cDepth : Cell Nat ← mkCell 2
 initialize recLimit : Cell Nat ← mkCell 1000
 /-- Frame of the running Python function, for `globals()`, `locals()` and tracebacks. -/
 initialize curFrame : Cell (Option Frame) ← mkCell none
+/-- Frames other threads stopped in, with their positions. -/
+initialize otherFrames : Cell (BaseIO (Array (Frame × Nat))) ← mkCell (pure #[])
 /-- `sys.modules` (`Dict`). -/
 initialize sysModules : U ← mkU Dict.empty
 initialize builtinsD : U ← mkU Dict.empty
@@ -62,13 +64,13 @@ def madePerInterp {α : Type} [Nonempty α] (c : Cell α) (fresh : BaseIO α) : 
   interpParts.modify (·.push { keep := do let v ← c.get; return c.set v, renew := do c.set (← fresh) })
 /-- Namespace of `sys`. -/
 initialize sysD : U ← mkU Dict.empty
-/-- Where the collector begins (`Gc.anchor`): the names of the interpreter that runs, then a cell for each that does not, with what these three had
-when it stopped (`enterInterp`). What it knows of the objects of an interpreter so remains true when another one runs. See `theWorlds`. -/
+/-- Where the collector begins (`Gc.anchor`): the names of the interpreter that runs, what the running frames hold (`Gc.inFrames`), then a cell for each interpreter that does
+not run, with what its names were when it stopped (`enterInterp`). What it knows of the objects of an interpreter so remains true when another one runs. See `theWorlds`. -/
 initialize worlds : U ← mkU (#[] : Array U)
 /-- `worlds`, filled when it is first asked for: an array made while the program starts is a constant, and the collector does not go through those. -/
 def theWorlds : BaseIO (Cell (Array U)) := do
   let c := worlds.ref (Array U)
-  if (← c.get).isEmpty then c.modify fun a => ((a.push sysModules).push sysD).push builtinsD
+  if (← c.get).isEmpty then c.modify fun a => (((a.push sysModules).push sysD).push builtinsD).push Gc.inFrames
   return c
 /-- `importlib._bootstrap` once it is in charge of imports. -/
 initialize warmMod : Cell Value ← mkCell .none
@@ -276,7 +278,9 @@ def excFields : List (String × List String) :=
 /-- An error by its number of Linux, for who compares it; programs see the number of their system. -/
 def linuxErr (n : Int) : Int :=
   if !System.Platform.isOSX then n else match n with
-  | 35 => 11 | 37 => 114 | 36 => 115 | 58 => 108 | 53 => 103 | 61 => 111 | 54 => 104 | 60 => 110 | 38 => 88 | 56 => 106 | 11 => 35 | n => n
+  | 35 => 11 | 37 => 114 | 36 => 115 | 58 => 108 | 53 => 103 | 61 => 111 | 54 => 104 | 60 => 110 | 38 => 88 | 56 => 106 | 11 => 35
+  -- ENOTCAPABLE, which Linux does not have; the numbers of others stand for something else there
+  | 107 => 13 | n => if n > 34 then 1000 + n else n
 def errnoClass (n : Int) : String :=
   match linuxErr n with
   | 11 | 114 | 115 => "BlockingIOError" | 10 => "ChildProcessError" | 32 | 108 => "BrokenPipeError" | 103 => "ConnectionAbortedError"
@@ -647,8 +651,9 @@ def isInitializing (d : U) : BaseIO Bool := do
     | some (.str n) => return (← importing.get).contains n
     | _ => return false
 
-def noAttr {α : Type} (v : Value) (name : String) : M α := do
-  let m ← match v with
+/-- The error for an attribute that is not found; `plain`: that of the lookup of `object`, which knows no classes and no modules. -/
+def noAttr {α : Type} (v : Value) (name : String) (plain : Bool := false) : M α := do
+  let m ← match if plain then .none else v with
     | .cls r => pure s!"type object '{← tpName v}' has no attribute '{name}'"
     | .module r => match (← rdDict r).getStr? "__name__" with
       | some (.str n) =>
@@ -783,6 +788,22 @@ def objAttr (v : @& Value) (name : Nm) : M (Option Value) := do
     match ca with
     | some a => return some (← bind a v c)
     | none => return none
+
+/-- Has this class its dict elsewhere in CPython, where the lookup of `object` does not see it? So it is for the built-in classes that are static. -/
+def dictAside (r : U) : M Bool := do match ← clsAttr r "__flags__" with | some (.int f) => return f.toNat &&& 2 != 0 | _ => return false
+
+/-- The lookup of `object`: a class is then an object like others, with a dict that gives what it holds as it is. -/
+def plainAttr (v : @& Value) (name : Nm) : M (Option Value) := do
+  let .cls r := v | objAttr v name
+  let mt ← typeOfM v
+  let ma ← lookupMro mt name
+  let bound (m : Value) : M (Option Value) := return some (← bind m v mt)
+  if let some m := ma then if ← isDataDescr m then return ← bound m
+  if !(← dictAside r) then
+    match ← askStr (← rdCls r).ns name with
+    | .unbound => pure ()
+    | x => return some x
+  match ma with | some m => bound m | none => return none
 
 /-- An `AttributeError` raised by the program learns what was looked up. -/
 def tellAttr (v : Value) (name : String) (e : Value) : M Unit := do
@@ -1029,12 +1050,18 @@ initialize classTouched : Cell (Option (U → BaseIO Unit)) ← mkCell none
 /-- Told of the special methods that change in a class, once C code may have a type for it. -/
 initialize classChanged : Cell (Option (Value → String → BaseIO Unit)) ← mkCell none
 /-- Makes the instances of the classes with C code in their bases, given the class and its payload. -/
-initialize nativeNew : Cell (Value → Value → BaseIO (Option Value)) ← mkCell fun _ _ => pure none
+initialize nativeNew : Cell (Value → Value → M (Option Value)) ← mkCell fun _ _ => pure none
 /-- Text and signature of a definition in C, whose text may change: name, address of the pointer to the text. -/
 initialize cdefDoc : Cell (String → USize → BaseIO (Value × Value)) ← mkCell fun _ _ => pure (.none, .none)
 /-- What the type in C memory of a class says of `__flags__`, `__basicsize__`…, for classes with C code in their bases. -/
 initialize nativeAttr : Cell (String → Value → M (Option Value)) ← mkCell fun _ _ => pure none
 
+/-- A slot of an instance that is a block of C, where C code may read and write it: the class that adds the slot and its place among those that this class adds,
+the instance, and a value to store (`unbound`: none any more) or nothing, to read it. None: it is not such a block. -/
+initialize nativeSlot : Cell (Value → Nat → Value → Option Value → M (Option Value)) ← mkCell fun _ _ _ _ => pure none
+/-- `tp_setattro` of an instance that is a block of C, when it is a function of C: name, and value (`unbound`: delete). C code may have given it to the type
+once it was made, and then no `__setattr__` of the class shows it. -/
+initialize nativeSet : Cell (Value → Nm → Value → M Bool) ← mkCell fun _ _ _ => pure false
 /-- Call of an object of C, by its `vectorcall` or by the `tp_call` of its type; `none` when a method in Python answers. -/
 initialize nativeCall : Cell (Value → Array Value → Kw → M (Option Value)) ← mkCell fun _ _ _ => pure none
 /-- Item of a sequence of C by its position (`sq_item`), which iteration uses, whatever `__getitem__` does. -/
@@ -1152,6 +1179,7 @@ def setattr (v : @& Value) (name : Nm) (x : Value) : M Unit := do
   let c ← typeOfM v
   if let .cls cr := c then
     if (← rdCls cr).hasSetattr then
+      if v matches .obj _ _ (.owned ..) then if ← (← nativeSet.get) v name x then return
       let m := if x matches .unbound then "__delattr__" else "__setattr__"
       let s ← lookupMro c m
       let stock ← match s with
@@ -1428,13 +1456,16 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || time < 10 * lost then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← Gc.room (← match ← Gc.cWorld.get with | some w => w.size | none => pure 0))
+  if addresses != 0 then return !(← Gc.room ((← match ← Gc.cWorld.get with | some w => w.size | none => pure 0) + Gc.weakSize * (← weakTab.get).size.toUSize))
   return false
-/-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
-one does. The count begins again: never call this but after a collection. -/
+/-- After how many objects a program that calls the collector may see it come by itself: soon, for it may wait for what the next collection does (10,000 lists at most
+in CPython's tests). But not before there was an object made for each cell that this one goes through, less 50,000, which take some milliseconds: with a big heap, each call of
+`gc.collect` or `gc.enable` would bring a second collection. -/
+def gcNear : BaseIO Nat := return max 2000 (max ((← gcStep.get) / 100) ((← Gc.nextCost.get) - 50000))
+/-- The next collection comes soon: after `gc.collect`. The count begins again: never call this but after a collection. -/
 def gcSoon : BaseIO Unit := do
   let n := (← gcEvery.get).getD 0
-  if n < gcNever then Gc.tick (max 2000 ((← gcStep.get) / 100)).toUSize
+  if n < gcNever then Gc.tick (← gcNear).toUSize
 /-- Did the program ask for this collection to come sooner (1), or the one before (2)? -/
 initialize gcHurry : Cell Nat ← mkCell 0
 /-- The next collection comes after `n` objects at most: `gc.enable` and `gc.set_threshold`, for a program may wait for it from there on. One whose time came
@@ -1655,6 +1686,40 @@ initialize showGarbage : Cell (Option (Array Value → BaseIO Bool)) ← mkCell 
     | _ => pure ()
   return (n, ← match ← showGarbage.get with | some show_ => show_ vs | none => pure false)
 
+/-- What the running frames hold, for `Gc.inFrames`: for each, the slots; then what these reach by a closure, which no write marks either, and the namespaces. From the outermost
+frame to the innermost, the running thread last. The values that wait on the stack of an expression, and the variables of a generator that is suspended, are not there. -/
+private def framesHold : BaseIO Value := do
+  let mut out := #[]
+  let mut last : USize := 0
+  for top in ((← (← otherFrames.get)).map (some ·.1)).push (← curFrame.get) do
+    let mut frames := #[]
+    let mut at_ := top
+    repeat
+      let some f := at_ | break
+      frames := frames.push f
+      at_ := f.back
+    for f in frames.reverse do
+      let slots ← f.locals.get
+      out := out.push (.tuple slots)
+      let mut more := #[]
+      if !f.code.info.cells.isEmpty || !f.code.info.caps.isEmpty then
+        for v in slots do if let .cell c := v then more := more.push (← (c.ref Value).get)
+      if let some d := f.ns then more := more.push (.dict d)
+      if !(f.nsObj matches .unbound) then more := more.push f.nsObj
+      -- most often that of a module, and the same for many frames
+      if f.globals.raw != last then
+        last := f.globals.raw
+        more := more.push (.dict f.globals)
+      if !more.isEmpty then out := out.push (.tuple more)
+  return .tuple out
+/-- One search, or `Gc.anchor`, with the running frames. Only for that time: something that another thread or a finalizer lets go meanwhile must end at once. -/
+private def withFrames {α : Type} (act : BaseIO α) : BaseIO α := do
+  let c := Gc.inFrames.ref Value
+  c.set (← framesHold)
+  let r ← act
+  c.set .none
+  return r
+
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
@@ -1731,7 +1796,6 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   let old := (← leastRoom.get).1
   let new := (← Gc.memory false) - old
   let own ← Gc.ownerClass
-  let weak : BaseIO (Array USize) := return (← weakTab.get).fold (fun a _ ws => ws.foldl (fun a w => a.push w.raw) a) #[]
   let done (n : Nat) (left : Nat := 0) : BaseIO Nat := do
     Gc.shown.set #[]
     let new := (← Gc.grownUp.get).getD #[]
@@ -1739,8 +1803,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     if gen == 0 then middleAged.modify (·.insertMany new) else middleAged.set {}
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
-    Gc.anchor own worlds
-    if gen ≥ 2 then if let some w ← Gc.cWorld.get then w.tidy
+    let roomy : BaseIO Bool := do
+      let most ← Gc.limit true
+      if most == 0 then return true
+      let now ← Gc.memory true
+      return now + now / 4 + 65536 ≤ most
+    if ← Gc.manySeen roomy then withFrames (Gc.anchor own worlds weakTab)
     -- without memory for the search, another one is tried soon
     let step ← if ← Gc.lacking.get then do
       discard <| keepAside 3
@@ -1751,6 +1819,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       pure step
     gcHurry.modify fun h => if !asked && h == 1 then 2 else 0
     Gc.tick step.toUSize
+    if gen ≥ 2 then if let some w ← Gc.cWorld.get then w.tidy
     let now ← Gc.memory false
     -- what was freed is not to be taken for what the program needs: the bound would double each time. To give it back, to know, costs the system some
     -- time: only when the process seems to have grown by more than a quarter, and has more than 256 MB, or a limit.
@@ -1763,21 +1832,22 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     collecting.set false
     return n + left
   if ← Gc.lacking.get then return ← done 0
-  let mut refs := #[]
   -- the objects of other interpreters that have weak references are held meanwhile: their callbacks are for those to call
-  let mut others := #[]
-  let here ← place.get
-  let ended ← endedKeys
-  for (k, ws) in ← weakTab.get do
-    if let some w := ws[0]? then if !ended.contains k then
+  let others ← if (← (← theWorlds).get).size ≤ 4 then pure #[] else do  -- no other one has run yet
+    let here ← place.get
+    let ended ← endedKeys
+    (← weakTab.get).foldM (init := #[]) fun others k ws => do
+      if k &&& placeBits == here then return others
+      let some w := ws[0]? | return others
       let d ← (w.ref WeakData).get
-      if d.alive then
-        if k &&& placeBits == here then refs := refs.push d.addr
-        else others := others.push (← revive d.addr)
+      if !d.alive || ended.contains k then return others
+      return others.push (← revive d.addr)
   if Gc.gcCheck then
-    -- one after the other: under a limit there is room for one search (`Gc.room`)
+    -- one after the other: under a limit there is room for one search (`Gc.room`). They do not count for the pace: the program is collected as without them
+    let work ← Gc.work.get
     let found (all : Bool) : BaseIO (Option (Nat × Nat × Nat)) := do
-      let some f ← Gc.search own all (← weak) refs | return none
+      -- the whole one without the frames: they must not be what keeps something
+      let some f ← (if all then Gc.search own true weakTab else withFrames (Gc.search own false weakTab)) | return none
       let r := (f.garbage, f.owners.size, f.natives.size)
       f.release
       return some r
@@ -1787,20 +1857,20 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       discard <| (IO.eprintln s!"gc: {a.1} {a.2.1} {a.2.2} found by a whole search, {b.1} {b.2.1} {b.2.2} without the anchored cells").toBaseIO
       discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
     Gc.lacking.set false
-  let first ← Gc.search own false (← weak) refs
+    Gc.work.set work
+  let start ← if Gc.gcCheck then Gc.cpu else pure start
+  let first ← withFrames (Gc.search own false weakTab)
   lookCost.set ((((← Gc.cpu) - start) <<< 20) / (20 * new + old + 1), 0)
   let some f := first | Gc.hold others; done 0
   -- references that only the table still knows are not worth mentioning
   let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
-    let mut gone := #[]
-    if f.weak.isEmpty then return gone
-    for (k, ws) in ← weakTab.get do for w in ws do if f.isDead w.raw then gone := gone.push (k, w)
-    return gone
+    if f.weak.isEmpty then return #[]
+    return (← weakTab.get).fold (init := #[]) fun gone k ws => ws.foldl (init := gone) fun gone w => if f.isDead w.raw then gone.push (k, w) else gone
   let left ← legacyLeft f
   let f ← if left == 0 then pure f else do
     -- `gc.garbage` holds them now
     f.release
-    let some f ← Gc.search own false (← weak) refs | Gc.hold others; return ← done 0 left
+    let some f ← withFrames (Gc.search own false weakTab) | Gc.hold others; return ← done 0 left
     pure f
   let n := f.garbage - (← stale f).size + f.natives.size
   if n == 0 then f.release; Gc.hold others; return ← done 0 left
@@ -1812,11 +1882,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   -- finalizers run while the objects are intact, and may bring some back
   let f ← if owned.isEmpty && natives.isEmpty then pure (some f) else do
     -- the weak references go first, those of objects that come back included
-    let mut keys := #[]
-    -- something else may stand by now where an object that ended was
-    let ended ← endedKeys
-    for (k, ws) in ← weakTab.get do if !ended.contains k then
-      if ← ws.anyM fun w => return f.isDead (← (w.ref WeakData).get).addr then keys := keys.push k
+    let keys ← if f.weak.isEmpty then pure #[] else do
+      -- something else may stand by now where an object that ended was
+      let ended ← endedKeys
+      (← weakTab.get).foldM (init := #[]) fun keys k ws => do
+        if ended.contains k then return keys
+        return if ← ws.anyM fun w => return f.isDead (← (w.ref WeakData).get).addr then keys.push k else keys
     -- the callbacks of references that are garbage too are not called
     for k in keys do for w in (← weakTab.get)[k]?.getD #[] do if f.isDead w.raw then (w.ref WeakData).modify ({ · with callback := .none })
     f.release
@@ -1826,7 +1897,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     runPending
     eachC natives (·.finalize)
     -- what only the finalizers made unreachable has not been finalized: it is left to the next collection
-    Gc.search own false (← weak) (keep := true) (held := natives)
+    withFrames (Gc.search own false weakTab (keep := true) (held := natives))
   let mut n := n
   if let some f := f then
     let gone ← stale f
@@ -1967,21 +2038,25 @@ def checkNew (c s : Value) : M Unit := do
   if let (some x, some y) := (f, ← newOf c) then
     if !x.is y then typeError s!"{← tpName c}.__new__({← tpName s}) is not safe, use {← tpName b}.__new__()"
 
-/-- Descriptor of the `i`-th slot value; there are `n` with those of the bases, and the first one that is set makes room for all. -/
-def mkMember (owner : Value) (name : String) (i n : Nat) : BaseIO Value := do
+/-- Descriptor of a slot, the `j`-th of those that `owner` adds and the `i`-th slot value of an instance; there are `n` with those of the bases, and the
+first one that is set makes room for all. In an instance that is a block of C, the value stands there. -/
+def mkMember (owner : Value) (name : String) (i n j : Nat) : BaseIO Value := do
   let slot (v : Value) : M U := do
     match v with
     | .obj c d _ => if ← isSubclassRaw c owner then return d
     | _ => pure ()
     typeError s!"descriptor '{name}' for '{← tpName owner}' objects doesn't apply to a '{← typeName v}' object"
+  let read (v : Value) (d : U) : M Value := do
+    if v matches .obj _ _ (.owned ..) then if let some x ← (← nativeSlot.get) owner j v none then return x
+    return (← rdDict d).slots[i]?.getD .unbound
   let get (v : Value) : M Value := do
-    match (← rdDict (← slot v)).slots[i]?.getD .unbound with
+    match ← read v (← slot v) with
     | .unbound => noAttr v name
     | x => return x
   let set (v x : Value) : M Unit := do
     let d ← slot v
-    if x matches .unbound then
-      if (← rdDict d).slots[i]?.getD .unbound matches .unbound then attrError name
+    if x matches .unbound then if (← read v d) matches .unbound then attrError name
+    if v matches .obj _ _ (.owned ..) then if (← (← nativeSlot.get) owner j v (some x)).isSome then return
     modDict d fun d => { d with slots := (if d.slots.size ≤ i then padArr d.slots n else d.slots).set! i x }
   return .desc true (← mkU ({ name, owner, get, set := some set } : DescData))
 
@@ -2015,6 +2090,13 @@ def clsHashes : ByteArray × UInt64 := nameHashes clsNames
   if seen &&& (1 <<< i.toUInt32) == 0 then return .unbound else askStr ns n
 @[inline] def hasNamed (seen : UInt32) (ns : U) (i : Nat) (n : String) (h : clsNames[i]? = some n := by rfl) : M Bool := do
   return !((← askNamed seen ns i n h) matches .unbound)
+/-- Have the instances of this class nothing but attributes: no value of a built-in class, no block of C? -/
+def plainCls (c : Value) : BaseIO Bool := do
+  let .cls r := c | return false
+  (← rdCls r).mro.allM fun k => do
+    let .cls k := k | return false
+    let d ← rdCls k
+    return !d.native && (!d.builtin || d.layout.is objectT || (Value.cls k).is objectT)
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
@@ -2022,6 +2104,8 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   let mut mros := []
   let mut cd : ClassData := { name, bases, mro := #[], ns, mixed := bases.size > 1, mcls := if isCls mcls typeT then .unbound else mcls, hasDict := false, hasWeak := false }
   let mut layout := Value.unbound
+  -- the base that gives the shape (`best_base`), the first of those that give the same
+  let mut best := bases[0]!
   for h : i in [0:bases.size] do
     let b := bases[i]
     let .cls br := b | typeError "bases must be types"
@@ -2035,16 +2119,30 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if layout matches .unbound then
       layout := bd.layout
       cd := { cd with nslots := bd.nslots }
+    else if ← isSubclassRaw layout bd.layout then pure ()
     else if ← isSubclassRaw bd.layout layout then
       layout := bd.layout
+      best := b
       cd := { cd with nslots := bd.nslots }
-    else if !(← isSubclassRaw layout bd.layout) then typeError "multiple bases have instance lay-out conflict"
-  let baseDict := cd.hasDict
-  let baseWeak := cd.hasWeak
+    else typeError "multiple bases have instance lay-out conflict"
+  let .cls bestR := best | typeError "bases must be types"
+  let bd ← rdCls bestR
+  let (baseDict, baseWeak) := (bd.hasDict, bd.hasWeak || isVar layout)
+  -- `__dict__` and `__weakref__` among the slots; the other bases give them too
+  let mut (ownDict, ownWeak) := (false, false)
+  -- C code reads and writes in the instances of the classes that its metaclass makes
+  let ofMeta ← if ← plainCls best then
+      match mcls with
+      | .cls m => (← rdCls m).mro.anyM fun k => do if let .cls k := k then return (← rdCls k).native else return false
+      | _ => pure false
+    else pure false
+  cd := { cd with inC := bd.native || bd.inC || ofMeta, hasDel := cd.hasDel || ofMeta, hasSetattr := cd.hasSetattr || ofMeta }
   let mut members := #[]
   let seen ← whichNames ns clsHashes.1 clsHashes.2
   match ← askNamed seen ns 0 "__slots__" with
-  | .unbound => cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
+  | .unbound =>
+    (ownDict, ownWeak) := (!baseDict, !baseWeak)
+    cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
   | s =>
     let raw ← match s.prim with
       | .str x => pure #[Value.str x]
@@ -2053,13 +2151,15 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       | .dict r => pure (← rdDict r).keys
       | _ => match ← call tupleT #[s] with | .tuple a => pure a | _ => pure #[]
     for n in raw do
-      if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName bases[0]!}'"
+      if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName best}'"
       let .str n := n.prim | typeError s!"__slots__ items must be strings, not '{← typeName n}'"
       if n == "__dict__" then
-        if cd.hasDict then typeError "__dict__ slot disallowed: we already got one"
+        if baseDict || ownDict then typeError "__dict__ slot disallowed: we already got one"
+        ownDict := true
         cd := { cd with hasDict := true }
       else if n == "__weakref__" then
-        if cd.hasWeak then typeError "__weakref__ slot disallowed: we already got one"
+        if baseWeak || ownWeak then typeError "__weakref__ slot disallowed: we already got one"
+        ownWeak := true
         cd := { cd with hasWeak := true }
       else
         if !isIdent n then typeError "__slots__ must be identifiers"
@@ -2098,19 +2198,16 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
   modCls r fun cd => { cd with
     layout := if members.isEmpty && !(layout matches .unbound) then layout else c
     nslots := cd.nslots + members.size
+    members
     hasGetattribute := cd.hasGetattribute || ga
     hasSetattr := cd.hasSetattr || sa
     hasDel := cd.hasDel || de }
-  for h : i in [0:members.size] do putStr ns members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size))
+  for h : i in [0:members.size] do putStr ns members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size) i)
   -- a slot may have one of the names that follow
   let seen := if members.isEmpty then seen else 0xFFFFFFFF
   let (dd, wd) := (← dictDescr.get) c
   if cd.hasDict && !baseDict then if !(← hasNamed seen ns 14 "__dict__") then putStr ns "__dict__" (← dd)
-  -- a base in C may allow them without the attribute, and another one give the shape
-  let fresh ← if !baseWeak then pure true else match layout with
-    | .cls l => if (← rdCls l).hasWeak then pure false else bases.allM fun b => return (← lookupMro b "__weakref__").isNone
-    | _ => pure false
-  if cd.hasWeak && fresh then putStr ns "__weakref__" (← wd)
+  if cd.hasWeak && !baseWeak then putStr ns "__weakref__" (← wd)
   if !(← hasNamed seen ns 15 "__doc__") then putStr ns "__doc__" .none
   if !(classcell matches .unbound) then match cell? classcell with
     | some u => (u.ref Value).set c
@@ -2199,6 +2296,8 @@ def referents (v : Value) : BaseIO (Array Value) := do
 initialize blockRefs : Cell (USize → BaseIO (Array Value)) ← mkCell fun _ => pure #[]
 /-- Do the objects of this class take part in the collection, by the flags of its type in C, if it has one? -/
 initialize gcClass : Cell (U → BaseIO (Option Bool)) ← mkCell fun _ => pure none
+/-- Is this object of C followed by the collector? None: it is not one that C code gives to the collector or takes back. -/
+initialize nativeTracked : Cell (Value → BaseIO (Option Bool)) ← mkCell fun _ => pure none
 /-- The objects that C code gave to the collector. -/
 initialize blocksOfC : Cell (BaseIO (Array Value)) ← mkCell (pure #[])
 /-- `referents`, for `gc.get_referents` and `gc.get_referrers`. -/
@@ -2270,7 +2369,7 @@ initialize tellHook : Cell (String → Array Value → M Unit) ← mkCell fun _ 
   if ← audited.get then (← tellHook.get) event args
 
 /-- New instance of `c` with an empty dict, tracked if the class has a finalizer. -/
-def newObj (c prim : Value) : BaseIO Value := do
+def newObj (c prim : Value) : M Value := do
   let .cls r := c | mkObj c prim
   let attrs ← newAttrs
   if (← rdCls r).hasDel then

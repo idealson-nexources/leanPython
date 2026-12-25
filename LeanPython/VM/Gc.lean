@@ -13,7 +13,8 @@ that `sys` leads to are anchored, each with the one it was reached from (`anchor
 alive as long as this path exists, and every write of a cell passes by `Cell.set`, which marks it: only the
 marked ones are read again, and what they do not lead to any more loses its anchor, with all that was reached
 through it (`loosen`). The search is about the other cells, and what an anchored one refers to counts as held
-from elsewhere: a mistake here can only keep something too long.
+from elsewhere: a mistake here can only keep something too long. What the variables of running functions lead to is
+anchored too, from a cell that is given their values anew before each search (`inFrames`).
 
 So whoever makes a cell refer to something else must mark it. C code never writes into a cell: what it changed in its copy of a list or a dict is
 put back by `Cell.set`. `LEANPYTHON_GCCHECK=1` compares each collection with one that relies on none of this. What follows is every piece of C that
@@ -32,10 +33,11 @@ They mark the cell themselves:
 - `parkPrim` (`Eval.lean`): state of a generator that stops. Reads whether anything else holds the state; if not, takes four of its fields and
   writes them in place, else writes nothing and says so.
 
-They change what every holder of a value sees, though no cell is written; they set `classMoved`, after which all anchors are forgotten:
-- `setClsPrim` (`Value.lean`): takes the class of an instance, written into the value itself, which may be shared.
+They change what every holder of a value sees, though no cell is written:
+- `setClsPrim` (`Value.lean`): takes the class of an instance, written into the value itself, which may be shared. Only the path to the class that it had may be cut:
+  `classLeft` has it, and the cell that this class was reached from is read again (`loosen`).
 - `becomePrim` (`Value.lean`): turns the value of a module that has room for it (made by `roomyPrim`) into one of an instance: tag, number of
-  fields, and three fields, one of which is the dictionary that it held.
+  fields, and three fields, one of which is the dictionary that it held. It leads to all that it led to.
 
 They write where nothing is anchored:
 - `slotSetPrim` (`Value.lean`): a slot of a frame, or the content of the closure cell that the slot holds. Takes the value; copies the array of the
@@ -45,8 +47,8 @@ They write where nothing is anchored:
   the frame back.
 - `guardMethodPrim` (`Obj.lean`): takes a guard, written into the empty third field of a bound method, which may be shared. A guard leads to no cell.
 - `disarmPrim` (`Value.lean`): writes 0 into a guard, and releases what the guard owned without a word to `deadObjs`.
-- `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, and gives
-  back what it changed before anything else runs.
+- `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, takes two
+  fields out of each weak reference (`weakTable`), and gives back what it changed before anything else runs.
 
 They write into an array, a text or a dictionary that is theirs alone. In Lean they are functions: the result is the changed argument when nothing else
 holds it, and a changed copy otherwise.
@@ -54,6 +56,7 @@ holds it, and a changed copy otherwise.
   array, or bytes.
 - `addSlotPrim` (`Value.lean`): a position in the table of a dictionary, which is bytes.
 - `copyBackPrim` (`Zlib.lean`): bytes added at the end.
+- `walkInPrim` (`Capi/Core.lean`): the size of the bytes of a bytearray, which C code changed in its mirror; their place stays.
 - `releasePrim` (`Value.lean`): takes an array and gives nothing back. If nothing else holds it, releases its items from the first to the last, once its size
   is 0.
 - `setAtPrim` (`Value.lean`): the value of an entry. It is given the dictionary on loan and answers whether it changed it: only `setAt`, which has the
@@ -90,6 +93,7 @@ namespace LeanPython.VM.Gc
 @[extern c inline "(*(size_t*)#1)"] private opaque rd (a : USize) : BaseIO USize
 @[extern c inline "({ *(size_t*)#1 = #2; lean_box(0); })"] private opaque wr (a v : USize) : BaseIO Unit
 @[extern c inline "(*(uint32_t*)#1)"] private opaque rd32 (a : USize) : BaseIO UInt32
+@[extern c inline "(*(uint8_t*)#1)"] private opaque rd8 (a : USize) : BaseIO UInt8
 @[extern c inline "({ *(uint32_t*)#1 = #2; lean_box(0); })"] private opaque wr32 (a : USize) (v : UInt32) : BaseIO Unit
 -- Raw memory comes from the C library. When the system has no more addresses to give, it comes from the allocator, which has those of the garbage that was
 -- freed: each piece in a heap of its own, for the search goes through the blocks of the common one, and any thread may destroy a heap at once.
@@ -152,6 +156,9 @@ initialize grownUp : Cell (Option (Array USize)) ← mkCell none
 initialize bigWords : Cell USize ← mkCell 0
 /-- `LEANPYTHON_GCCHECK`: each collection is compared with one that relies on nothing, and all blocks are looked at (`fits`). -/
 initialize gcCheck : Bool ← return (← IO.getEnv "LEANPYTHON_GCCHECK").isSome
+/-- `LEANPYTHON_GCSTATS`: each search says on the error output how many cells it went through, how many anchored ones it left aside, and how many of these it read again
+because they were written. In counts, not in time: they are the same at each run. -/
+initialize telling : Bool ← return (← IO.getEnv "LEANPYTHON_GCSTATS").isSome
 @[extern c inline "mi_good_size(#1)"] private opaque goodSize (n : USize) : USize
 /-- Does a block that begins with `h` hold nothing, or an object of its size? The header of an object says how many bytes were asked for, or 0 for
 closures, arrays, bytes, texts and tasks (252, one for each thread). Something else that lies in this heap must begin with a word 0, as the digits of integers do (`digitsPrim`), or the
@@ -224,7 +231,8 @@ private opaque countPrim : BaseIO USize
 /-- Of 256 blocks of 16 bytes, how many were cells in the last search. -/
 initialize share : Cell USize ← mkCell 256
 /-- Under a limit of addresses: is there room for a search, on the desk, and for what the program makes until this is asked again? `visit` and `listRoom` need 8 bytes
-for each block and 8 for each cell at the least; they have an eighth more, for what comes meanwhile. `extra`: what the graph of the objects of C takes (`CWorld.size`). -/
+for each block and 8 for each cell at the least; they have an eighth more, for what comes meanwhile. `extra`: what the graph of the objects of C takes (`CWorld.size`), and
+the table of the weak references (`weakSize`). -/
 @[noinline] def room (extra : USize) : BaseIO Bool := do
   let c ← countPrim
   let cells ← share.get
@@ -264,7 +272,7 @@ structure Found where
   owners : Array USize
   /-- The garbage values that `gc.garbage` is to show: see `shown`. -/
   boxes : Array USize := #[]
-  /-- The garbage among the cells given as `weak`. -/
+  /-- The garbage among the weak references, and among the attributes of the objects that they are for. -/
   weak : Std.HashSet USize
   /-- The garbage among the objects of C. -/
   natives : Array USize := #[]
@@ -287,10 +295,13 @@ structure CWorld where
   hold : USize → BaseIO Unit
   finalize : USize → BaseIO Unit
   clear : USize → BaseIO Unit
+  /-- The cells whose addresses stand there were emptied, what was in them stands at the second place: those of objects that C has blocks for get what
+  `tp_clear` leaves, with those of the objects of C that go too. No code of C or Python has run since. -/
+  void : Array USize → USize → USize → USize → BaseIO Unit
   /-- Give back the references of a block of a Lean object. -/
   unlink : USize → BaseIO Unit
   release : USize → BaseIO Unit
-  /-- After a full collection: give the memory of blocks that nothing uses to the system, and count in `work` those that sleep. -/
+  /-- After a full collection: give the memory of blocks that nothing uses to the system. -/
   tidy : BaseIO Unit
 /-- Heads (above the count of references) of the values that the next collections must show; none most of the time. -/
 initialize shown : Cell (Array USize) ← mkCell #[]
@@ -419,6 +430,11 @@ the search needs no more memory once it has begun, for there would be no way bac
     if h &&& aliveBit == 0 then if ← push top c then wr c (h ||| aliveBit)
     wr32 c rc
 
+/-- Give back the reference that `meet` took off the count. -/
+@[inline] private def giveOne (c : USize) : BaseIO Unit := do
+  let h ← rd c
+  if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32
+
 /-- There was no memory for a search, which found nothing, or for the graph of the objects of C: there may be garbage. -/
 initialize lacking : Cell Bool ← mkCell false
 
@@ -489,9 +505,13 @@ initialize table : Cell (USize × USize) ← mkCell (0, 0)
 /-- Cells that the last search was about, and that the first one after the last `anchor` was. -/
 initialize seen : Cell Nat ← mkCell 0
 initialize base : Cell Nat ← mkCell 0
+/-- How many cells the searches left without an anchor, added up since the last `anchor`, and after how many times what `anchor` goes through it is tried again. -/
+initialize spent : Cell (Nat × Nat) ← mkCell (0, 2)
 /-- What was gone through since this was last set to 0, in cells, and was not garbage: an anchored one counts for a sixteenth, as do four words of a big block (a list may
 have millions of them). It tells what a collection costs without a clock, and so does not differ from one run to the next. -/
 initialize work : Cell Nat ← mkCell 0
+/-- What the next search goes through at the least, counted in the same way: the cells that the last one left without an anchor. -/
+initialize nextCost : Cell Nat ← mkCell 0
 
 /-- What leads nowhere (strings, big numbers, arrays of plain numbers) or is not to be marked. -/
 @[inline] private def isLeaf (h : USize) : Bool := h >>> 56 - 248 ≤ 2 || h >>> 32 == strHead
@@ -503,15 +523,12 @@ private partial def cleanLog (log i : USize) : BaseIO Unit := do
     wr o ((← rd o) &&& ~~~metBit)
     cleanLog log (i + 1)
 
-/-- Go through what the contents of the cell `c` refer to without passing by another cell, and call `f` on each cell met with the object that
-refers to it. `log` is room for `total` objects. With `once`, what is in `log` already, from other cells, is not gone through again, and the marks
-stay until `cleanLog`: many functions lead to the same code, and going through it for each of them takes a time in the square of their number. -/
-@[specialize] private partial def around (own c log total : USize) (once : Bool) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
-  let v ← rd (c + 8)
+/-- `around`, from the object `v` that `at_` refers to. -/
+@[specialize] private partial def aroundAt (own at_ v log total : USize) (once : Bool) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
   if v == 0 || v &&& 1 == 1 then return
   if !once then wr log 0
   let first ← rd log
-  step c v
+  step at_ v
   go first
   if !once then cleanLog log 0
 where
@@ -536,6 +553,12 @@ where
       kids own o 0 (fun _ _ => pure 0) (fun _ => pure ()) fun c _ => step o c
       go (i + 1)
 
+/-- Go through what the contents of the cell `c` refer to without passing by another cell, and call `f` on each cell met with the object that
+refers to it. `log` is room for `total` objects. With `once`, what is in `log` already, from other cells, is not gone through again, and the marks
+stay until `cleanLog`: many functions lead to the same code, and going through it for each of them takes a time in the square of their number. -/
+@[inline] private def around (own c log total : USize) (once : Bool) (f : USize → USize → BaseIO Unit) : BaseIO Unit := do
+  aroundAt own c (← rd (c + 8)) log total once f
+
 /-- Take the marks of all anchored cells off, and forget them. -/
 private def dropAnchors (cells : USize) : BaseIO Unit := do
   let a ← anchoredOf cells
@@ -545,6 +568,8 @@ private def dropAnchors (cells : USize) : BaseIO Unit := do
   let (t, _) ← table.get
   if t != 0 then freePrim t
   table.set (0, 0)
+  -- what this was about no longer says anything: `anchor` would wait for twice as many cells, which may never come
+  base.set 0
 
 /-- Anchored cells written before the last search that keep their anchor: address of pairs [cell, its number in `table`], and how many. -/
 initialize grew : Cell (USize × USize) ← mkCell (0, 0)
@@ -663,22 +688,32 @@ private def addPair (set : Cell USize) (x y : USize) : BaseIO Unit := do
       freePrim s
       set.set t
 
+/-- One of 64 bits for a word. -/
+@[inline] private def bitOf (x : USize) : USize := (1 : USize) <<< ((x * 0x9E3779B97F4A7C15) >>> 58)
 /-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. The path of one that one
 of the first cells was given stays: the modules of an interpreter go from one of them to another (`worlds`). There may be a million of
-anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. Without memory for them the search is about all the cells. -/
+anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. Without memory for them the search is about all the cells.
+The path to a class goes through an object that may be of another one now (`classLeft`): the cell from which this class was reached counts as written. -/
 private partial def loosen (own cells : USize) : BaseIO USize := do
   forgetGrew
   let mut n ← rd (cells + 16)
   let a ← anchoredOf cells
   let num ← rd a
+  let left ← classLeft.modifyGet fun s => (s, {})
   if num == 0 then return n
+  if !left.isEmpty then
+    let (t, m) ← table.get
+    let mut before : Std.HashSet USize := {}
+    for i in [1:m.toNat] do
+      let e := t + 16 * i.toUSize
+      if left.contains (← rd e) then before := before.insert (← rd (t + 16 * (← rd (e + 8))))
+    if !before.isEmpty then for i in [0:num.toNat] do
+      let c ← rd (a + 8 + 8 * i.toUSize)
+      if before.contains c then wr c ((← rd c) ||| writtenBit)
   let whole : BaseIO USize := do
     let all ← unanchored cells
     dropAnchors cells
     return all
-  if ← classMoved.get then
-    classMoved.set false
-    return ← whole
   let ws ← mallocPrim (16 * num)
   if ws == 0 then return ← whole
   let rec gather (i k : USize) : BaseIO USize := do
@@ -695,9 +730,8 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   let (t, m) ← table.get
   let size := powerFrom (2 * numW + 2) 16
   let tab ← callocPrim (16 * size)
-  let nums ← mallocPrim (8 * m + 8)
-  if log == 0 || tab == 0 || nums == 0 then
-    freePrim ws; freePrim log; freePrim tab; freePrim nums
+  if log == 0 || tab == 0 then
+    freePrim ws; freePrim log; freePrim tab
     return ← whole
   let mask := size - 1
   -- what each of them leads to now
@@ -717,6 +751,39 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   freePrim log
   let tos ← pairs.get
   let lost : USize := 0xFFFFFFFFFFFFFFFF
+  -- those of the written ones that stay, with their numbers
+  let rec stay (i k : USize) : BaseIO USize := do
+    if i < numW then
+      let x ← rd (ws + 16 * i + 8)
+      if x == 0 then stay (i + 1) k
+      else
+        wr (ws + 16 * k) (← rd (ws + 16 * i))
+        wr (ws + 16 * k + 8) (x - 1)
+        stay (i + 1) (k + 1)
+    else return k
+  -- Nearly always, no path was cut: a list got one more item, a variable another number. The table is read then, and nothing is written but the numbers of the written
+  -- cells. `j`: the number among them of the cell that has the number `q`, from which the last one was reached. `hot`: a bit for each number of a written cell that was
+  -- met, as `bits` has one for each address: few cells are written, and one bit out of 64 tells that nearly all the others are not.
+  let rec bitsOf (j b : USize) : BaseIO USize := do
+    if j < numW then bitsOf (j + 1) (b ||| bitOf (← rd (ws + 16 * j))) else return b
+  let bits ← bitsOf 0 0
+  let rec uncut (i q j hot : USize) : BaseIO Bool := do
+    if i < m then
+      let c ← rd (t + 16 * i)
+      let p ← if i == 0 then pure 0 else rd (t + 16 * i + 8)  -- the first one was reached from none
+      let w ← if bits &&& bitOf c == 0 then pure numW else wordFor tab mask numW c
+      if w < numW then wr (ws + 16 * w + 8) (i + 1)
+      let hot := if w < numW then hot ||| bitOf i else hot
+      let j ← if p == q then pure j else if hot &&& bitOf p == 0 then pure numW else wordFor tab mask numW (← rd (t + 16 * p))
+      if j < numW then if i != 0 then if !(← hasPair tos c j) then return false
+      uncut (i + 1) p j hot
+    else return true
+  if tos != 0 then if ← uncut 0 lost numW 0 then
+    freePrim tab; freePrim tos
+    grew.set (ws, ← stay 0 0)
+    return n
+  for j in [0:numW.toNat] do wr (ws + 16 * j.toUSize + 8) 0
+  let nums ← mallocPrim (8 * m + 8)
   -- what the first cells were given: the first of them that leads there
   let mut firsts : Std.HashMap USize USize := {}
   for i in [0:min m.toNat 256] do
@@ -727,7 +794,7 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   let given ← callocPrim (16 * (givenMask + 1))
   -- those that lose their anchor, and how many
   let out ← mallocPrim (8 * m + 8)
-  if tos == 0 || given == 0 || out == 0 then
+  if tos == 0 || nums == 0 || given == 0 || out == 0 then
     freePrim ws; freePrim tab; freePrim nums; freePrim tos; freePrim given; freePrim out
     return ← whole
   if !firsts.isEmpty then eachPair tos fun c j => do
@@ -803,16 +870,6 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
     freePrim gone
     wr (cells + 16) n
   freePrim out
-  -- those of the written ones that stay
-  let rec stay (i k : USize) : BaseIO USize := do
-    if i < numW then
-      let x ← rd (ws + 16 * i + 8)
-      if x == 0 then stay (i + 1) k
-      else
-        wr (ws + 16 * k) (← rd (ws + 16 * i))
-        wr (ws + 16 * k + 8) (x - 1)
-        stay (i + 1) (k + 1)
-    else return k
   grew.set (ws, ← stay 0 0)
   return n
 
@@ -831,8 +888,121 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   keepAlive v
   return h
 
+@[noinline] private def weakSample (cls prim : Value) (addr : USize) (alive : Bool) : WeakData := { cls, prim, addr, alive }
+/-- Look for the fields in a `WeakData` made for it, as the compiler chooses their order. -/
+private def weakFields : IO (USize × USize × USize × USize) := do
+  let cls := Value.str "cls"
+  let prim := Value.str "prim"
+  let addr := 0x5EED5EED5EED
+  let u ← mkU (weakSample cls prim addr true)
+  let o ← rd (u.raw + 8)
+  let other ← mkU (weakSample cls prim addr false)
+  let q ← rd (other.raw + 8)
+  let words := (((← rd o) >>> 32) &&& 0xFFFF) / 8
+  let place (x : USize) : BaseIO USize := do
+    for i in [1:words.toNat] do if (← rd (o + 8 * i.toUSize)) == x then return 8 * i.toUSize
+    return 0
+  -- the one byte that differs
+  let mut bytes : Array USize := #[]
+  for i in [8:8 * words.toNat] do if (← rd8 (o + i.toUSize)) != (← rd8 (q + i.toUSize)) then bytes := bytes.push i.toUSize
+  let r := (← place (← addrOfValue cls), ← place (← addrOfValue prim), ← place addr, bytes.getD 0 0)
+  keepAlive (.cell u)
+  keepAlive (.cell other)
+  if r.1 == 0 || r.2.1 == 0 || r.2.2.1 == 0 || bytes.size != 1 then throw <| IO.userError "Gc: the fields of a weak reference are not where they were looked for"
+  return r
+/-- Where a `WeakData` has `cls`, `prim`, `addr` and `alive`, in bytes from its start. -/
+initialize weakAt : USize × USize × USize × USize ← weakFields
+
+/-!
+### What a weak reference holds
+
+A weak reference has the address of the attributes of an object (`addr`), and two true references, without which the object could not be made again: to its class
+(`cls`) and to the content that an instance of a subclass of `dict`, `list`… has besides its attributes (`prim`). The object may be reached from both, and they would
+keep it alive: `class K: pass; K.me = K(); r = weakref.ref(K.me)`. So these two are alive when the attributes are, and are garbage with them.
+
+`weakTable` takes both fields out of the weak references for the time of a search, which thus goes past them without a test in its loops, and nothing is anchored
+through them. They are met by themselves, and reached once the attributes are (`searchIn`). `show_` puts them back. No other thread can see this: it would read
+the reference, and so change counts, which the search has taken references off at the same time. Only the thread that has the turn may touch an object of Lean,
+whatever the other ones do (`tests/turns.py`), and between the two there is no safe point and no code of C or Python, no error either (`BaseIO`): `search` and
+`anchor` have one way out after it.
+-/
+
+/-- A table of the weak references: how many there are, then for each of them
+- 0: its cell;
+- 8, 16, 24: its `WeakData`, and the `cls` and `prim` that were taken out of it; 0 if nothing was;
+- 32: the address of the attributes of its object, 0 if this one is at its end;
+- 40: the same, 0 when nothing remains to be done about what was taken out;
+- 48: the number of the next one with this address, from 1. -/
+def weakSize : USize := 56
+@[inline] private def weakIn (t i : USize) : USize := t + 8 + weakSize * i
+/-- `foldM`, without a call for each empty bucket: there are up to three for each key. -/
+@[inline] private def eachKey {σ : Type} (tab : Std.HashMap USize (Array U)) (init : σ) (f : σ → USize → Array U → BaseIO σ) : BaseIO σ :=
+  tab.inner.inner.buckets.foldlM (init := init) fun s b => match b with
+    | .nil => pure s
+    | .cons k ws rest => do rest.foldlM f (← f s k ws)
+/-- Make it of `weakTab`, and take the fields out of the references whose objects are not at their end. `showWeak` ends it. 0 if there are no references,
+1 without memory. -/
+@[noinline] private def weakTable (weakTab : Cell (Std.HashMap USize (Array U))) : BaseIO USize := do
+  let tab ← weakTab.get
+  let ended ← endedKeys
+  let n ← eachKey tab (0 : USize) fun n _ ws => pure (n + ws.usize)
+  if n == 0 then return 0
+  let t ← lend (weakSize * n + 8) false
+  if t == 0 then return 1
+  wr t n
+  let (clsAt, primAt, addrAt, aliveAt) := weakAt
+  let quiet := ended.isEmpty
+  discard <| eachKey tab (t + 8) fun e k ws => do
+    let intact := if quiet then true else !ended.contains k
+    ws.foldlM (init := e) fun e w => do
+      let w := w.raw
+      let d ← rd (w + 8)
+      wr e w
+      wr (e + 8) 0
+      wr (e + 32) 0
+      wr (e + 40) 0
+      if intact && d != 0 && d &&& 1 == 0 then if (← rd8 (d + aliveAt)) != 0 then
+        let a ← rd (d + addrAt)
+        wr (e + 32) a
+        let c ← rd (d + clsAt)
+        let p ← rd (d + primAt)
+        let rc := (← rd d) &&& 0xFFFFFFFF
+        if (c &&& 1 == 0 || p &&& 1 == 0) && rc != 0 then
+          wr (e + 8) d
+          wr (e + 16) c
+          wr (e + 24) p
+          -- when something else holds the `WeakData`, it may use the fields: they count as held from elsewhere
+          if rc == 1 then wr (e + 40) a
+          wr (e + 48) 0
+          wr (d + clsAt) 1
+          wr (d + primAt) 1
+      return e + weakSize
+  return t
+/-- Put back what `weakTable` took. -/
+@[noinline] private partial def showWeak (t : USize) : BaseIO Unit := do
+  if t ≤ 1 then return
+  let (clsAt, primAt, _) := weakAt
+  let n ← rd t
+  let rec go (i : USize) : BaseIO Unit := do
+    if i < n then
+      let e := weakIn t i
+      let d ← rd (e + 8)
+      if d != 0 then
+        wr (d + clsAt) (← rd (e + 16))
+        wr (d + primAt) (← rd (e + 24))
+      go (i + 1)
+  go 0
+  freePrim t
+/-- The attributes are alive: so is what the reference holds. -/
+@[inline] private def wake (top e : USize) : BaseIO Unit := do
+  let c ← rd (e + 16)
+  if c &&& 1 == 0 then reach top c (← rd c)
+  let p ← rd (e + 24)
+  if p &&& 1 == 0 then reach top p (← rd p)
+  wr (e + 40) 0
+
 /-- Anchor the cell `c`, which `o` refers to, itself reached from the `i`th anchored cell. Not anchored: the slots of frames and what closures hold,
-which are not written by `Cell.set`; and so what only they lead to. An array is one of these unless a value that is a list refers to it. -/
+which are not written by `Cell.set`; and so what only they lead to, but for the frames that run (`inFrames`). An array is one of these unless a value that is a list refers to it. -/
 @[inline] private def take (t room listHead cellHead : USize) (count : Cell USize) (i o c : USize) : BaseIO Unit := do
   let h ← rd c
   if h &&& (anchorBits ||| 0x80000000) != 0 then return
@@ -848,6 +1018,33 @@ which are not written by `Cell.set`; and so what only they lead to. An array is 
       wr (t + 16 * n + 8) i
       count.set (n + 1)
 
+/-- What the running frames hold, while a search or `anchor` runs (`withFrames`, `Obj.lean`), and nothing the rest of the time. One of the first cells (`worlds`), so that what the
+variables of a function lead to may be anchored: no write of a slot is marked, but this cell is given its content before each search, and so counts as written each time (`loosen`). A tuple,
+of the values of one frame after the other from the outermost, for `followFrames`. -/
+initialize inFrames : U ← mkU Value.none
+
+/-- Follow the table from its `i`th cell on: anchor what each leads to, then what that leads to, and so on. All but `inFrames`, at the address `fr`. -/
+private partial def follow (own log total t room listHead cellHead fr : USize) (count : Cell USize) (i : USize) : BaseIO Unit := do
+  if i < (← count.get) then
+    let c ← rd (t + 16 * i)
+    if c != fr then around own c log total true fun o c => take t room listHead cellHead count i o c
+    follow own log total t room listHead cellHead fr count (i + 1)
+
+/-- Anchor what `inFrames`, the `j`th cell of the table, leads to: after all else, and all that one frame leads to before what the next one, called by it, has. A cell is reached by the
+path that will last longest, for it loses its anchor with this path, as does all that was reached through it: the variable of a request that refers to a registry, or
+the argument of a function that is a part of what its caller has, does not take them along when it goes. -/
+private partial def followFrames (own log total t room listHead cellHead fr : USize) (count : Cell USize) (j : USize) : BaseIO Unit := do
+  let v ← rd (fr + 8)
+  if v == 0 || v &&& 1 == 1 then return
+  let a ← rd (v + 8)
+  let rec go (k : USize) : BaseIO Unit := do
+    if k < (← rd (a + 8)) then
+      let i ← count.get
+      aroundAt own a (← rd (a + 24 + 8 * k)) log total true fun o c => take t room listHead cellHead count j o c
+      follow own log total t room listHead cellHead fr count i
+      go (k + 1)
+  go 0
+
 /-- At the end of a search about `n` cells: anchor what the anchored cells written before it (`grew`) lead to and has no anchor yet, so that the
 next one is not about it. Returns how many. `log` is room for `total` objects. -/
 @[noinline] private partial def extend (own n log total : USize) : BaseIO USize := do
@@ -862,17 +1059,20 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   let listHead ← headLike (.list some_.ref)
   let cellHead ← headLike (.cell some_.ref)
   let count ← mkCell m
-  let rec first (j : USize) : BaseIO Unit := do
+  let fr := inFrames.raw
+  -- the place of `inFrames`, 0 if it is not there: this is the root
+  let rec first (j at_ : USize) : BaseIO USize := do
     if j < numW then
+      let c ← rd (ws + 16 * j)
       let i ← rd (ws + 16 * j + 8)
-      around own (← rd (ws + 16 * j)) log total true fun o c => take t room listHead cellHead count i o c
-      first (j + 1)
-  first 0
-  let rec go (i : USize) : BaseIO Unit := do
-    if i < (← count.get) then
-      around own (← rd (t + 16 * i)) log total true fun o c => take t room listHead cellHead count i o c
-      go (i + 1)
-  go m
+      if c == fr then first (j + 1) i
+      else
+        around own c log total true fun o c => take t room listHead cellHead count i o c
+        first (j + 1) at_
+    else return at_
+  let at_ ← first 0 0
+  follow own log total t room listHead cellHead fr count m
+  if at_ != 0 then followFrames own log total t room listHead cellHead fr count at_
   cleanLog log 0
   let k ← count.get
   -- what is left over goes back
@@ -881,14 +1081,31 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   forgetGrew
   return k - m
 
-/-- Anchor all that `root` leads to, after a search that was about many cells. See `take`. -/
-@[noinline] partial def anchor (own : USize) (root : U) : BaseIO Unit := do
-  if (← seen.get) < 2 * (← base.get) + 4000 then return
+/-- After a search: did it leave so many cells without an anchor that `anchor` is worth its time? At once if there are twice as many as `anchor` left itself. But that may have been
+a lot, because a function was building something big at that time; or the path by which half of the heap had been reached was cut, and there is another one, which no
+write shows. So it is tried again, too, once the searches have gone through twice as many cells for nothing as it goes through itself; and when that is of no use, after twice as long the
+next time, up to 32 times as many cells: whatever the program does, this costs a part of what the searches cost, and these do not cost for ever what `anchor` could spare.
+It takes memory of its own: this second try, which can wait, is not made near a limit (`roomy`). -/
+def manySeen (roomy : BaseIO Bool) : BaseIO Bool := do
+  let n ← seen.get
+  if n ≥ 2 * (← base.get) + 4000 then return true
+  if n < 4000 then return false
+  let (sum, times) ← spent.get
+  let again := sum + n ≥ times * (n + (← table.get).2.toNat)
+  spent.set (if again then 0 else sum + n, times)
+  if again then roomy else return false
+/-- Anchor all that `root` leads to, after a search that was about many cells (`manySeen`). See `take`; `weakTab`: see `search`. -/
+@[noinline] partial def anchor (own : USize) (root : U) (weakTab : Cell (Std.HashMap USize (Array U))) : BaseIO Unit := do
+  let weak ← weakTable weakTab
+  if weak == 1 then return
+  anchorAll own root
+  showWeak weak
+where anchorAll (own : USize) (root : U) : BaseIO Unit := do
   let cells ← visit usual usual
   if cells == 0 then return
   let room := (← rd (cells + 16)) + (← rd (← anchoredOf cells)) + 1
   dropAnchors cells
-  classMoved.set false
+  classLeft.set {}
   let (log, total) ← listRoom cells 8
   let t ← mallocPrim (16 * room)
   if log == 0 || t == 0 then
@@ -901,16 +1118,25 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   wr r ((← rd r) ||| anchorBit)
   wr t r
   let count ← mkCell (1 : USize)
-  let rec go (i : USize) : BaseIO Unit := do
-    if i < (← count.get) then
-      around own (← rd (t + 16 * i)) log total true fun o c => take t room listHead cellHead count i o c
-      go (i + 1)
-  go 0
+  let fr := inFrames.raw
+  follow own log total t room listHead cellHead fr count 0
+  -- it stands among the first ones
+  let rec place (i : USize) : BaseIO USize := do
+    if i == (← count.get) then return 0
+    else if (← rd (t + 16 * i)) == fr then return i
+    else place (i + 1)
+  let at_ ← place 1
+  if at_ != 0 then followFrames own log total t room listHead cellHead fr count at_
   cleanLog log 0
   let n ← count.get
   let less ← reallocPrim t (16 * n + 16) (16 * n)
   table.set (if less == 0 then t else less, n)
   base.set (room.toNat - n.toNat)
+  let was ← seen.get
+  let left := (room - n).toNat
+  spent.modify fun (_, times) => (0, if 2 * left ≤ was then 2 else min 32 (2 * times))
+  let new := was - left
+  nextCost.modify fun c => c - new + new / 16
   work.modify (· + room.toNat)
   freePrim cells
   freePrim log
@@ -935,33 +1161,38 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
 def noGraph : USize := 1
 /-- Room that the search has besides that for the objects. -/
 private def spare : USize := 256
-/-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
-of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for. None without garbage, or without memory (`lacking`).
+/-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`). `weakTab` has the weak references, by the keys of
+their objects: it does not keep them alive, nor does a reference its object. None without garbage, or without memory (`lacking`).
 With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to; that of another interpreter always does. `held` are the objects of C that the caller holds. -/
-@[noinline] partial def search (own : USize) (all : Bool) (weak : Array USize) (refs : Array USize := #[]) (keep := false) (held : Array USize := #[]) : BaseIO (Option Found) := do
+@[noinline] partial def search (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (Array U))) (keep := false) (held : Array USize := #[]) : BaseIO (Option Found) := do
   let world ← cWorld.get
   -- C code runs here, before the counts are touched
   let g ← match world with | some w => w.graph held | none => pure 0
   if g != noGraph then
     let was ← lacking.get
     lacking.set false
-    let r ← searchWith own all weak refs keep world g
+    let r ← searchWith own all weakTab keep world g
     if g == 0 || !(← lacking.get) then
       lacking.modify (· || was)
       return r
   -- without memory for the graph, or for the search with it, what C has is held from elsewhere: only the garbage that does not go through C is found
   lacking.set true
-  searchWith own all weak refs keep world 0
-where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (world : Option CWorld) (g : USize) : BaseIO (Option Found) := do
+  searchWith own all weakTab keep world 0
+where searchWith (own : USize) (all : Bool) (weakTab : Cell (Std.HashMap USize (Array U))) (keep : Bool) (world : Option CWorld) (g : USize) : BaseIO (Option Found) := do
   let refCls := match world with | some w => w.refs | none => 0
   let numNodes : USize ← if g == 0 then pure 0 else rd g
   let nodes : USize ← if g == 0 then pure 0 else rd (g + 8)
+  let weak ← weakTable weakTab
   -- two copies of the loops, so that programs without extension modules do not pay for them
-  let r ← if g == 0 then searchIn own all weak refs keep 0 0 0 (fun _ _ => pure 0)
-    else searchIn own all weak refs keep g numNodes nodes (fun cls o => if cls == refCls then rd (o + 16) else pure 0)
+  let r ← if weak == 1 then do
+      lacking.set true
+      pure none
+    else if g == 0 then searchIn own all weak keep 0 0 0 (fun _ _ => pure 0)
+    else searchIn own all weak keep g numNodes nodes (fun cls o => if cls == refCls then rd (o + 16) else pure 0)
+  showWeak weak
   if g != 0 then if let some w := world then w.free g
   return r
-      @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
+      @[specialize] searchIn (own : USize) (all : Bool) (weak : USize) (keep : Bool) (g numNodes nodes : USize)
     (ext : USize → USize → BaseIO USize) : BaseIO (Option Found) := do
   let cells ← visit usual usual
   if cells == 0 then
@@ -973,6 +1204,7 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
     lacking.set true
     return none
   seen.set numCells.toNat
+  let again := (← grew.get).2
   let light := (← rd (← anchoredOf cells)) + (← bigWords.get) / 4
   work.modify (· + numCells.toNat + light.toNat / 16)
   -- after them: see `push`, then the number of objects
@@ -991,6 +1223,20 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
       cKids g (nodes + 56 * i) (fun _ => pure ()) fun c h => meet objs total count c h
       cEdges (i + 1)
   cEdges 0
+  -- the table refers to each weak reference, and these to what was taken out of them: this is explained, and what they lead to is gone through as the rest
+  let numWeak : USize ← if weak == 0 then pure 0 else rd weak
+  let rec weakEdges (i : USize) : BaseIO Unit := do
+    if i < numWeak then
+      let e := weakIn weak i
+      let w ← rd e
+      meet objs total count w (← rd w)
+      if (← rd (e + 40)) != 0 then
+        let c ← rd (e + 16)
+        if c &&& 1 == 0 then meet objs total count c (← rd c)
+        let p ← rd (e + 24)
+        if p &&& 1 == 0 then meet objs total count p (← rd p)
+      weakEdges (i + 1)
+  weakEdges 0
   let rec @[specialize] edges (i : USize) : BaseIO Unit := do
     if i < (← rd count) then
       ahead (← rd (objs + 8 * i + 64))
@@ -998,9 +1244,6 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
       edges (i + 1)
   edges 0
   let num ← rd count
-  for w in weak do
-    let h ← rd w
-    if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) - 1).toUInt32
   -- What is held from elsewhere, and all it leads to: the counts are restored on the way. What is to be gone through is noted in the room that is left after the
   -- objects. There may not be enough: what found no place has a count again, though it is not alive, so that it is taken for something held from elsewhere, now or
   -- in another pass. `LEANPYTHON_GCCHECK` has nearly no room for one of the two searches, to check this too.
@@ -1048,11 +1291,73 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
     wr (top + 16) 0
     let alive ← roots 0 (← cRoots 0 alive)
     if (← rd (top + 16)) != 0 then passes alive else return alive
+  let alive ← passes 0
+  -- Then what the weak references to the objects that are alive hold: how many of the others there are.
+  let rec weakAlive (i left : USize) : BaseIO USize := do
+    if i < numWeak then
+      let e := weakIn weak i
+      let a ← rd (e + 40)
+      if a == 0 then weakAlive (i + 1) left
+      -- an anchored one has no mark
+      else if (← rd a) &&& (metBit ||| aliveBit) != metBit then
+        wake top e
+        weakAlive (i + 1) left
+      else weakAlive (i + 1) (left + 1)
+    else return left
+  let rec index (tab last i : USize) : BaseIO Unit := do
+    if i < numWeak then
+      let e := weakIn weak i
+      let a ← rd (e + 40)
+      if a != 0 then
+        let q ← slotOf tab last a
+        wr q a
+        wr (e + 48) (← rd (q + 8))
+        wr (q + 8) (i + 1)
+      index tab last (i + 1)
+  let rec wakeAll (i : USize) : BaseIO Unit := do
+    if i != 0 then
+      let e := weakIn weak (i - 1)
+      if (← rd (e + 40)) != 0 then wake top e
+      wakeAll (← rd (e + 48))
+  let rec @[specialize] spreadOn (tab last alive : USize) : BaseIO USize := do
+    let p ← rd top
+    if p == stack then return alive
+    wr top (p - 8)
+    let o ← rd (p - 8)
+    if g != 0 && o &&& 1 == 1 then
+      cKids g (o - 1) (fun n => cAlive top n) fun c h => reach top c h
+      spreadOn tab last alive
+    else
+      kids own o g ext (fun n => cAlive top n) fun c h => reach top c h
+      if tab != 0 then if (← rd o) >>> 56 == 253 then
+        let q ← slotOf tab last o
+        if (← rd q) != 0 then wakeAll (← rd (q + 8))
+      spreadOn tab last (alive + 1)
+  -- Nearly always, all that these hold was known to be alive. If not, it may lead to the object of another one, and so on: these are found by their address when
+  -- they are gone through, so that a chain of them takes a time in its length. Without memory for that, or without room on the way, they are found by the next turn.
+  let rec weakOn (alive : USize) : BaseIO (USize × USize) := do
+    let left ← weakAlive 0 0
+    if (← rd top) == stack && (← rd (top + 16)) == 0 then return (alive, left)  -- read anyway: both are always there
+    let size := powerFrom (2 * left + 2) 16
+    let tab ← if left == 0 then pure 0 else callocPrim (16 * size)
+    if tab != 0 then index tab (size - 1) 0
+    let alive ← spreadOn tab (size - 1) alive
+    freePrim tab
+    weakOn (← if (← rd (top + 16)) != 0 then passes alive else pure alive)
+  let (alive, left) ← if numWeak == 0 then pure (alive, 0) else weakOn alive
   -- most of the time there is no garbage
-  let allAlive := (← passes 0) == num
-  for w in weak do
-    let h ← rd w
-    if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) + 1).toUInt32
+  let allAlive := alive == num
+  let rec weakBack (i : USize) : BaseIO Unit := do
+    if i < numWeak then
+      let e := weakIn weak i
+      giveOne (← rd e)
+      if left != 0 then if (← rd (e + 40)) != 0 then
+        let c ← rd (e + 16)
+        if c &&& 1 == 0 then giveOne c
+        let p ← rd (e + 24)
+        if p &&& 1 == 0 then giveOne p
+      weakBack (i + 1)
+  weakBack 0
   let rec @[specialize] dead (i : USize) (out : Array USize) : BaseIO (Array USize) := do
     if i < num then
       let o ← rd (objs + 8 * i)
@@ -1071,21 +1376,27 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
       let o ← rd (objs + 8 * i.toUSize)
       let h ← rd o
       if h &&& aliveBit == 0 && shapes.contains ((h &&& ~~~(metBit ||| aliveBit)) >>> 32) then boxes := boxes.push o
-  let rec cDead (i alive : USize) (out mirrors : Array USize) : BaseIO (USize × Array USize × Array USize) := do
+  let rec cDead (i : USize) (out mirrors : Array USize) : BaseIO (Array USize × Array USize) := do
     if i < numNodes then
       let n := nodes + 56 * i
       if (← rd (n + 32)) == 0 then
         cKids g n (fun _ => pure ()) fun c h => if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32 else pure ()
         let kind ← rd (n + 40)
-        if kind == 1 then cDead (i + 1) alive (out.push (← rd n)) mirrors
-        else if kind == 2 then cDead (i + 1) alive out (mirrors.push (← rd n))
-        else cDead (i + 1) alive out mirrors
-      else cDead (i + 1) (alive + 1) out mirrors
-    else return (alive, out, mirrors)
-  let (held, natives, mirrors) ← cDead 0 0 #[] #[]
-  let mut gone : Std.HashSet USize := {}
-  for w in weak do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
-  for w in refs do if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone := gone.insert w
+        if kind == 1 then cDead (i + 1) (out.push (← rd n)) mirrors
+        else if kind == 2 then cDead (i + 1) out (mirrors.push (← rd n))
+        else cDead (i + 1) out mirrors
+      else cDead (i + 1) out mirrors
+    else return (out, mirrors)
+  let (natives, mirrors) ← cDead 0 #[] #[]
+  let rec weakDead (i : USize) (gone : Std.HashSet USize) : BaseIO (Std.HashSet USize) := do
+    if i < numWeak then
+      let e := weakIn weak i
+      let w ← rd e
+      let gone := if (← rd w) &&& (metBit ||| aliveBit) == metBit then gone.insert w else gone
+      let a ← rd (e + 32)
+      weakDead (i + 1) (← if a == 0 then pure gone else if (← rd a) &&& (metBit ||| aliveBit) == metBit then pure (gone.insert a) else pure gone)
+    else return gone
+  let gone ← if allAlive then pure {} else weakDead 0 {}
   let rec pack (i n : USize) : BaseIO USize := do
     if i < numCells then
       let c ← rd (cellPlace cells i)
@@ -1093,8 +1404,8 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
       else pack (i + 1) n
     else return n
   let n ← if allAlive then pure 0 else pack 0 0
-  -- garbage is looked at once: what was made pays for it, and it does not put off the next collection (`pace`). A block that C holds costs as much as four cells
-  work.modify (· - n.toNat + 4 * held.toNat)
+  -- garbage is looked at once: what was made pays for it, and it does not put off the next collection (`pace`)
+  work.modify (· - n.toNat)
   if let some was := ← grownUp.get then
     let mut now := was
     for i in [0:num.toNat] do
@@ -1112,7 +1423,10 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
   if !all then
     let new ← extend own (numCells - n) objs total
     seen.set (numCells - n - new).toNat
+    nextCost.set (numCells - n - new + (light + new) / 16).toNat
     work.modify (· + new.toNat)
+  if telling then
+    discard <| (IO.eprintln s!"gc: {numCells} cells gone through, {(← table.get).2} anchored, {again} of them read again, {num} objects met, {n} cells of garbage").toBaseIO
   -- the list serves for the contents of the garbage
   let contents ← if n == 0 then do freePrim objs; pure 0 else do
     let less ← reallocPrim objs (8 * n) (8 * n)
@@ -1122,7 +1436,7 @@ where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bo
 /-- Did the cell or array at this address live through a collection? -/
 @[noinline] def isOld (a : USize) : BaseIO Bool := return (← rd a) &&& oldBit != 0
 
-/-- Is a cell given as `weak` or `refs` garbage? -/
+/-- Is this weak reference garbage, or are these the attributes of an object that is? -/
 def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a
 
 /-- Contents of the garbage owners; the owners are disarmed. -/
@@ -1137,12 +1451,14 @@ def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a
     out := out.push ⟨c, ⟨()⟩⟩
   return out
 
-/-- Empty the garbage cells, which frees them; `before` runs while they are held and still full. -/
+/-- Empty the garbage cells, which frees them; `before` runs while they are held and still full. What reads a cell later must find something of its kind
+there (`CWorld.void`): an emptied one has 1. -/
 @[noinline] partial def Found.clear (f : Found) (before : BaseIO Unit := pure ()) : BaseIO Unit := do
   -- the cells outlive their contents, whose release may refer to them
   hold 0
   before
   keep 0
+  if let some w ← cWorld.get then w.void f.natives (f.cells + 24) f.contents f.numCells
   drop f.contents f.numCells
   drop (f.cells + 24) f.numCells
 where
@@ -1154,8 +1470,12 @@ where
   keep (i : USize) : BaseIO Unit := do
     if i < f.numCells then
       let c ← rd (f.cells + 24 + 8 * i)
-      wr (f.contents + 8 * i) (← rd (c + 8))
-      wr (c + 8) 1
+      let x ← rd (c + 8)
+      -- bytes refer to nothing (`LeanScalarArray`): they stay, as in CPython, whose bytearrays the collector does not know
+      let bytes ← if x == 0 || x &&& 1 != 0 then pure false else pure ((← rd x) >>> 56 == 248)
+      if bytes then wr (f.contents + 8 * i) 1 else
+        wr (f.contents + 8 * i) x
+        wr (c + 8) 1
       keep (i + 1)
   drop (a n : USize) : BaseIO Unit := do
     if n != 0 then

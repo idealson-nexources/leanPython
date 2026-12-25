@@ -187,9 +187,13 @@ all of it is kept aside. -/
   else if (op_ == 8 ? parts_ <= 4 : op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
   else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
     if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
-    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; left_ = 0; \
+    if (op_ == 0) { left_ = 0; \
       while (parts_ > 0) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
+      size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; size_t room_ = -1; \n%:ifndef __APPLE__\n if (a_[0] < (size_t)-1 >> 1) { extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); char m_[32]; \
+        int f_ = open(\"/proc/self/statm\", 02000000); long n_ = f_ < 0 ? 0 : read(f_, m_, 31); if (f_ >= 0) close(f_); size_t k_ = 0; for (long i_ = 0; i_ < n_ && m_[i_] >= '0' && m_[i_] <= '9'; i_++) k_ = 10 * k_ + (m_[i_] - '0'); \
+        if (k_) { k_ *= sysconf(30); room_ = a_[0] > k_ ? a_[0] - k_ : 0; } }\n%:endif\n if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; \
       size_ = a_[0] >= (size_t)-1 >> 1 /* no limit on macOS */ ? 0 : a_[0] / 128 & ~(size_t)0xffff; size_ = size_ > 0x2000000 ? 0x2000000 : size_ && size_ < 0x200000 ? 0x200000 : size_; \
+      if (room_ / 32 < size_) size_ = room_ / 32 > 0x200000 ? room_ / 32 & ~(size_t)0xffff : 0x200000; \
       if (size_ && !known_) { known_ = 1; mi_register_deferred_free((mi_deferred_free_fun*)lp_low_memory, 0); } } \
     if (op_ == 8) { left_ = 4; r_ = 1; } \
     else if (op_ == 3 && rest_ > 0) rest_--; \
@@ -1132,6 +1136,8 @@ structure ClassData where
   hasWeak : Bool := true
   /-- Number of slot values in an instance. -/
   nslots : Nat := 0
+  /-- Names of those that this class adds, in their order. -/
+  members : Array String := #[]
   /-- Built-in class giving instances their payload, and the last class adding slots. -/
   layout : Value := .unbound
   /-- Can be subclassed; can be modified. -/
@@ -1145,6 +1151,8 @@ structure ClassData where
   mixed : Bool := false
   /-- Some class in the MRO that is not built in defines `__eq__`: `keyText` reads this, the thirteenth `Bool`. -/
   ownEq : Bool := false
+  /-- A class written in Python whose instances are blocks of C: its base is a type of C, or its metaclass. -/
+  inC : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
@@ -1158,29 +1166,32 @@ structure ClassData where
   cref : Option Guard := none
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
-/-- A value was changed in place, not through its cell: the collector must not rely on what it knew (see `Gc.loosen`). -/
-initialize classMoved : Cell Bool ← mkCell false
+/-- Addresses of the classes that an object left since the last collection: a value was changed in place, not through its cell, and this may have been the path by which
+the collector knows this class (see `Gc.loosen`). -/
+initialize classLeft : Cell (Std.HashSet USize) ← mkCell {}
 
 -- Assignment to `__class__` changes the object seen through every reference, so the class is
 -- replaced inside the shared constructor object.
--- writes: `setObjClass` sets `classMoved`
+-- writes: `setObjClass` notes the class that is left (`classLeft`)
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_object* c_ = #2; if (!lean_is_st(o_)) lean_mark_mt(c_); lean_object* old_ = lean_ctor_get(o_, 0); lean_ctor_set(o_, 0, c_); lean_dec(old_); lean_box(0); })"]
 private opaque setClsPrim (v : @& Value) (c : Value) : BaseIO Unit
 -- A copy of a one-field constructor with room for three.
 @[extern c inline "({ lean_object* m_ = #1; lean_object* o_ = lean_alloc_ctor_memory(sizeof(lean_ctor_object) + 3 * sizeof(void*)); lean_set_st_header(o_, lean_ptr_tag(m_), 1); lean_object* r_ = lean_ctor_get(m_, 0); lean_inc(r_); lean_ctor_set(o_, 0, r_); lean_dec(m_); o_; })"]
 private opaque roomyPrim (v : Value) : BaseIO Value
--- writes: `classMoved` is set
+-- writes: the dictionary stays and a class is added: no path is cut
 @[extern c inline "({ lean_object* o_ = (lean_object*)#1; lean_object* c_ = #3; uint8_t ok_ = lean_small_object_size(o_) >= sizeof(lean_ctor_object) + 3 * sizeof(void*); if (ok_) { if (!lean_is_st(o_)) lean_mark_mt(c_); lean_object* r_ = lean_ctor_get(o_, 0); o_->m_other = 3; o_->m_tag = lean_ptr_tag((lean_object*)#2); lean_ctor_set(o_, 1, r_); lean_ctor_set(o_, 0, c_); lean_ctor_set(o_, 2, #4); } else lean_dec(c_); ok_; })"]
 private opaque becomePrim (v like : @& Value) (c p : Value) : BaseIO Bool
 
 /-- Change the class of `.obj c d p`. -/
-@[noinline] def setObjClass (v c : Value) : BaseIO Unit := do classMoved.set true; setClsPrim v c
+@[noinline] def setObjClass (v c : Value) : BaseIO Unit := do
+  if let .obj (.cls r) _ _ := v then classLeft.modify (·.insert r.raw)
+  setClsPrim v c
 /-- The module with dictionary `r`, whose `__class__` can be assigned. -/
 @[noinline] def mkModule (r : U) : BaseIO Value := roomyPrim (.module r)
 /-- Turn a module into an instance of a module subclass; false if `mkModule` did not make it. -/
 @[noinline] def moduleToObj (v c : Value) : BaseIO Bool := do
   match v with
-  | .module r => classMoved.set true; becomePrim v (.obj c r .none) c .unbound
+  | .module r => becomePrim v (.obj c r .none) c .unbound
   | _ => return false
 
 @[inline] def Value.prim : Value → Value

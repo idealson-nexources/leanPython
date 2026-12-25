@@ -165,20 +165,17 @@ def gilAcquire : BaseIO Unit := do
   takeTurn me
   resume me
 
-initialize lastSwitch : Cell Nat ← mkCell 0
-/-- Let another thread run if one is waiting and this one had its share. -/
+/-- Let another thread run if one asked for it: it does so once it has waited for the share of a thread, as in CPython (`gil_drop_request`). This one may be
+here for any other reason, and have the turn since a moment. -/
 def yieldTurn : BaseIO Unit := do
   if !(← shared) then return
   if (← gilOp 6) == 0 then return
-  let now ← IO.monoNanosNow
-  if now - (← lastSwitch.get) < ((← switchInterval.get) * 1e9).toUInt64.toNat then return
   let me ← curThread.get
   suspend me
   holder.set 0
   discard <| gilOp 3
   tookTurn me
   resume me
-  lastSwitch.set (← IO.monoNanosNow)
 
 /-- Wait until some lock is released, or `ns` nanoseconds. -/
 def waitLock (ns : Option Nat) : BaseIO Unit := do
@@ -323,7 +320,7 @@ initialize startNo : Cell Nat ← mkCell 0
 @[noinline] def threadWork (no : Nat) : BaseIO Unit := do
   let some (f, a, kw) := (← starting.get)[no]? | return
   starting.modify (·.erase no)
-  restore { ctx := ← mkInst contextT ({} : Ctx) }
+  restore { ctx := ← mkInst0 contextT ({} : Ctx) }
   let r ← (do discard <| callKw f a kw : M Unit).toBaseIO
   match r with
   | .ok _ => pure ()
@@ -348,7 +345,7 @@ def comeIn : BaseIO UInt8 := do
     resume me
     return 1
   threaded.set true
-  restore { ctx := ← mkInst contextT ({} : Ctx) }
+  restore { ctx := ← mkInst0 contextT ({} : Ctx) }
   return 2
 /-- Before it gives the turn again. -/
 def goOut (how : UInt8) : BaseIO Unit := do
@@ -580,7 +577,7 @@ def initThread : BaseIO Unit := do
       ← f "allocate_lock" "" alloc, ← f "allocate" "" alloc, ← f "exit" "" exit_, ← f "exit_thread" "" exit_,
       ← f "interrupt_main" "signum=, /" fun a => do
         let n ← optInt a[0]! 2
-        if n < 1 || n > 64 then valueError "signal number out of range"
+        if n < 1 || n > maxSig then valueError "signal number out of range"
         let h := (← sigHandlers.get)[n.toNat]!
         if !(h matches .int _ | .none) then discard <| (sigState 4 n.toNat.toUSize)
         if h matches .none then discard <| (sigState 4 n.toNat.toUSize)

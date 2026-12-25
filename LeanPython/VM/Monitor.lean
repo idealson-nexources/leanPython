@@ -66,8 +66,8 @@ def exact (i : Nat) : Nat := 0x8000000000000 + i
 def exact? (p : Nat) : Option Nat := if p >>> 51 == 1 then some (p &&& 0x7FFFFFFFFFFFF) else none
 /-- Offset standing for a position, as in `f_lasti`. -/
 initialize offsetHook : Cell (Value → Nat → M Int) ← mkCell fun _ _ => pure 0
-initialize disableV : Value ← newObj objectT .unbound
-initialize missingV : Value ← newObj objectT .unbound
+initialize disableV : Value ← mkObj objectT .unbound
+initialize missingV : Value ← mkObj objectT .unbound
 
 -- the mark of a code object that has events of its own, on the cell of its attributes (see `cellSet`)
 @[extern c inline "((uint8_t)(((lean_object*)#1)->m_other >> 7))"] private opaque markedPrim (d : @& U) : BaseIO Bool
