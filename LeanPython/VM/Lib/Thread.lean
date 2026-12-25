@@ -587,7 +587,7 @@ def initThread : BaseIO Unit := do
         if h matches .none then discard <| (sigState 4 n.toNat.toUSize)
         return .none,
       ← f "get_ident" "" fun _ => return .int (← ident),
-      ← f "get_native_id" "" fun _ => return .int (← c "gettid"),
+      ← f "get_native_id" "" fun _ => return .int (← gettid),
       ← f "_count" "" fun _ => return .int (← threadCount.get),
       ← f "stack_size" "size=, /" fun a => do
         let old ← threadStack.get

@@ -10,10 +10,13 @@ export PYTHONUNBUFFERED=1
 export LEAN_ABORT_ON_PANIC=1
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 inc=$("$py" -c 'import sysconfig; print(sysconfig.get_path("include"))')
+suffix=$("$py" -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')
+# macOS: the names of the interpreter are found when the module is loaded
+undefined=; [ "$(uname)" = Darwin ] && undefined="-undefined dynamic_lookup"
 bad=0
 for c in ${@:-$(ls *.c | sed 's/\.c$//')}; do
   c=${c%.c}
-  ${CC:-gcc} -shared -fPIC -w -Werror=implicit-function-declaration -I"$inc" "$c.c" -o "$out/$c.cpython-312-x86_64-linux-gnu.so" || { bad=1; continue; }
+  ${CC:-gcc} -shared -fPIC $undefined -w -Werror=implicit-function-declaration -I"$inc" "$c.c" -o "$out/$c$suffix" || { bad=1; continue; }
   PYTHONPATH=$out "$py" "test_$c.py" > "$out/$c.want" 2>&1; echo "exit status $?" >> "$out/$c.want"
   PYTHONPATH=$out timeout 60 "$lean" "test_$c.py" > "$out/$c.got" 2>&1; echo "exit status $?" >> "$out/$c.got"
   if diff "$out/$c.want" "$out/$c.got"; then echo "ok $c"; else echo "FAILED $c"; bad=1; fi

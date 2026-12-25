@@ -1,0 +1,1456 @@
+sha256 strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sha256 reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sha256 2d '1d64add2'
+sha256 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sha256 int '1d64add2'
+sha256 intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sha256 ro '1d64add2'
+sha256 rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sha256 0d '054edec1'
+sha256 one 'e77b9a9a'
+sha256 empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sha256 char '054edec1'
+md5upd strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+md5upd reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+md5upd 2d None
+md5upd 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+md5upd int None
+md5upd intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+md5upd ro None
+md5upd rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+md5upd 0d None
+md5upd one None
+md5upd empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+md5upd char None
+blake2key strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+blake2key reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+blake2key 2d '27f121c3'
+blake2key 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+blake2key int '27f121c3'
+blake2key intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+blake2key ro '27f121c3'
+blake2key rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+blake2key 0d '7fdd0144'
+blake2key one '87181cae'
+blake2key empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+blake2key char '7fdd0144'
+hmac strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmac reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmac 2d '425949f0'
+hmac 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmac int '425949f0'
+hmac intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmac ro '425949f0'
+hmac rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmac 0d 'e22367c0'
+hmac one 'e6105681'
+hmac empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmac char 'e22367c0'
+hmackey strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmackey reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmackey 2d b'^\x13\xe5]'
+hmackey 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmackey int b'^\x13\xe5]'
+hmackey intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmackey ro b'^\x13\xe5]'
+hmackey rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmackey 0d b'$\x1b\x9e['
+hmackey one b'\xc0\xf87\x1c'
+hmackey empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hmackey char b'$\x1b\x9e['
+cmp strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cmp reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cmp 2d False
+cmp 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cmp int False
+cmp intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cmp ro False
+cmp rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cmp 0d False
+cmp one False
+cmp empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cmp char False
+pbkdf2 strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pbkdf2 reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pbkdf2 2d b'\xbfkq\x07'
+pbkdf2 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pbkdf2 int b'\xbfkq\x07'
+pbkdf2 intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pbkdf2 ro b'\xbfkq\x07'
+pbkdf2 rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pbkdf2 0d b'\xbe\xce\xe0\x14'
+pbkdf2 one b'\x9c\x1do{'
+pbkdf2 empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pbkdf2 char b'\xbe\xce\xe0\x14'
+scrypt strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+scrypt reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+scrypt 2d b'\xebk\xeb\xa0'
+scrypt 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+scrypt int b'\xebk\xeb\xa0'
+scrypt intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+scrypt ro b'\xebk\xeb\xa0'
+scrypt rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+scrypt 0d b'\xe21\xea\xdd'
+scrypt one b'\xef+\x1a\xa0'
+scrypt empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+scrypt char b'\xe21\xea\xdd'
+crc32 strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crc32 reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crc32 2d 2190845590
+crc32 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crc32 int 2190845590
+crc32 intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crc32 ro 2190845590
+crc32 rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crc32 0d 2344191507
+crc32 one 2724731650
+crc32 empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crc32 char 2344191507
+adler strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+adler reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+adler 2d 152305941
+adler 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+adler int 152305941
+adler intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+adler ro 152305941
+adler rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+adler 0d 917511
+adler one 393222
+adler empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+adler char 917511
+compress strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+compress reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+compress 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+compress 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+compress int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+compress intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+compress ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+compress rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+compress 0d b'\x00\x01\x02\x03'
+compress one b'\x05'
+compress empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+compress char b'\x00\x01\x02\x03'
+decompress strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decompress reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decompress 2d 'error: Error -3 while decompressing data: incorrect header check'
+decompress 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decompress int 'error: Error -3 while decompressing data: incorrect header check'
+decompress intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decompress ro 'error: Error -3 while decompressing data: incorrect header check'
+decompress rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decompress 0d 'error: Error -3 while decompressing data: incorrect header check'
+decompress one 'error: Error -5 while decompressing data: incomplete or truncated stream'
+decompress empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decompress char 'error: Error -3 while decompressing data: incorrect header check'
+cobj strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cobj reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cobj 2d 2
+cobj 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cobj int 2
+cobj intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cobj ro 2
+cobj rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cobj 0d 2
+cobj one 2
+cobj empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+cobj char 2
+bz2 strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bz2 reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bz2 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bz2 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bz2 int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bz2 intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bz2 ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bz2 rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bz2 0d b'\x00\x01\x02\x03'
+bz2 one b'\x05'
+bz2 empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bz2 char b'\x00\x01\x02\x03'
+lzma strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+lzma reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+lzma 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+lzma 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+lzma int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+lzma intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+lzma ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+lzma rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+lzma 0d b'\x00\x01\x02\x03'
+lzma one b'\x05'
+lzma empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+lzma char b'\x00\x01\x02\x03'
+zdict strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+zdict reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+zdict 2d 12
+zdict 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+zdict int 12
+zdict intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+zdict ro 12
+zdict rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+zdict 0d 12
+zdict one 12
+zdict empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+zdict char 12
+bcrc strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bcrc reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bcrc 2d 2190845590
+bcrc 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bcrc int 2190845590
+bcrc intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bcrc ro 2190845590
+bcrc rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bcrc 0d 2344191507
+bcrc one 2724731650
+bcrc empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bcrc char 2344191507
+hexlify strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hexlify reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hexlify 2d b'000102030405060708090a0b0c0d0e0f1011121314151617'
+hexlify 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hexlify int b'000102030405060708090a0b0c0d0e0f1011121314151617'
+hexlify intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hexlify ro b'000102030405060708090a0b0c0d0e0f1011121314151617'
+hexlify rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hexlify 0d b'00010203'
+hexlify one b'05'
+hexlify empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+hexlify char b'00010203'
+b2a strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b2a reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b2a 2d b'AAECAwQFBgcICQoLDA0ODxAREhMUFRYX\n'
+b2a 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b2a int b'AAECAwQFBgcICQoLDA0ODxAREhMUFRYX\n'
+b2a intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b2a ro b'AAECAwQFBgcICQoLDA0ODxAREhMUFRYX\n'
+b2a rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b2a 0d b'AAECAw==\n'
+b2a one b'BQ==\n'
+b2a empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b2a char b'AAECAw==\n'
+a2b strided "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+a2b reversed "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+a2b 2d b''
+a2b 2dstep "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+a2b int b''
+a2b intstep "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+a2b ro b''
+a2b rostep "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+a2b 0d b''
+a2b one b''
+a2b empty "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+a2b char b''
+unhex strided "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+unhex reversed "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+unhex 2d 'Error: Non-hexadecimal digit found'
+unhex 2dstep "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+unhex int 'Error: Non-hexadecimal digit found'
+unhex intstep "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+unhex ro 'Error: Non-hexadecimal digit found'
+unhex rostep "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+unhex 0d 'Error: Non-hexadecimal digit found'
+unhex one 'Error: Odd-length string'
+unhex empty "TypeError: argument should be bytes, buffer or ASCII string, not 'memoryview'"
+unhex char 'Error: Non-hexadecimal digit found'
+crchqx strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crchqx reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crchqx 2d 17428
+crchqx 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crchqx int 17428
+crchqx intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crchqx ro 17428
+crchqx rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crchqx 0d 24881
+crchqx one 20645
+crchqx empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+crchqx char 24881
+b64 strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b64 reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b64 2d b'AAECAwQFBgcICQoLDA0ODxAREhMUFRYX'
+b64 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b64 int b'AAECAwQFBgcICQoLDA0ODxAREhMUFRYX'
+b64 intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b64 ro b'AAECAwQFBgcICQoLDA0ODxAREhMUFRYX'
+b64 rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b64 0d b'AAECAw=='
+b64 one b'BQ=='
+b64 empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+b64 char b'AAECAw=='
+b85 strided b'00IOC2nq}i5E2v?'
+b85 reversed b'7Zw#16A}>+4-O3s3knGc2L=TM0|Eg6'
+b85 2d b'009C61O)~M2nh-c3=Iws5D^j+6crX1'
+b85 2dstep b'009C61O*HY4i69!'
+b85 int b'009C61O)~M2nh-c3=Iws5D^j+6crX1'
+b85 intstep b'009C62nh-c5D^j+'
+b85 ro b'009C61O)~M2nh-c3=Iws5D^j+6crX1'
+b85 rostep b'00RaI3=a|&'
+b85 0d b'009C6'
+b85 one b'1p'
+b85 empty b''
+b85 char b'009C6'
+b32 strided b'AABAIBQIBIGA4EASCQLA===='
+b32 reversed b'C4LBKFATCIIRADYOBUGAWCQJBADQMBIEAMBACAA='
+b32 2d b'AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFY='
+b32 2dstep b'AAAQEAYEAUGA2DQPCAIQ===='
+b32 int b'AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFY='
+b32 intstep b'AAAQEAYIBEFAWEARCIJQ===='
+b32 ro b'AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFY='
+b32 rostep b'AABQMCIMB4JBK==='
+b32 0d b'AAAQEAY='
+b32 one b'AU======'
+b32 empty b''
+b32 char b'AAAQEAY='
+qp strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+qp reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+qp 2d b'=00=01=02=03=04=05=06=07=08=09\n=0B=0C\r=0E=0F=10=11=12=13=14=15=16=17'
+qp 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+qp int b'=00=01=02=03=04=05=06=07=08=09\n=0B=0C\r=0E=0F=10=11=12=13=14=15=16=17'
+qp intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+qp ro b'=00=01=02=03=04=05=06=07=08=09\n=0B=0C\r=0E=0F=10=11=12=13=14=15=16=17'
+qp rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+qp 0d b'=00=01=02=03'
+qp one b'=05'
+qp empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+qp char b'=00=01=02=03'
+uu strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+uu reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+uu 2d b'8  $" P0%!@<("0H+# T.#Q 1$A,4%187\n'
+uu 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+uu int b'8  $" P0%!@<("0H+# T.#Q 1$A,4%187\n'
+uu intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+uu ro b'8  $" P0%!@<("0H+# T.#Q 1$A,4%187\n'
+uu rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+uu 0d b'$  $" P  \n'
+uu one b'!!0  \n'
+uu empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+uu char b'$  $" P  \n'
+send strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+send reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+send 2d (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+send 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+send int (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+send intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+send ro (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+send rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+send 0d (4, b'\x00\x01\x02\x03')
+send one (1, b'\x05')
+send empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+send char (4, b'\x00\x01\x02\x03')
+sendall strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendall reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendall 2d (None, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+sendall 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendall int (None, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+sendall intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendall ro (None, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+sendall rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendall 0d (None, b'\x00\x01\x02\x03')
+sendall one (None, b'\x05')
+sendall empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendall char (None, b'\x00\x01\x02\x03')
+sendmsg strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendmsg reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendmsg 2d (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+sendmsg 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendmsg int (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+sendmsg intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendmsg ro (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+sendmsg rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendmsg 0d (4, b'\x00\x01\x02\x03')
+sendmsg one (1, b'\x05')
+sendmsg empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sendmsg char (4, b'\x00\x01\x02\x03')
+raww strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+raww reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+raww 2d 24
+raww 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+raww int 24
+raww intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+raww ro 24
+raww rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+raww 0d 4
+raww one 1
+raww empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+raww char 4
+openw strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+openw reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+openw 2d 24
+openw 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+openw int 24
+openw intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+openw ro 24
+openw rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+openw 0d 4
+openw one 1
+openw empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+openw char 4
+oswrite strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+oswrite reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+oswrite 2d (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+oswrite 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+oswrite int (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+oswrite intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+oswrite ro (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+oswrite rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+oswrite 0d (4, b'\x00\x01\x02\x03')
+oswrite one (1, b'\x05')
+oswrite empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+oswrite char (4, b'\x00\x01\x02\x03')
+writev strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+writev reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+writev 2d (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+writev 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+writev int (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+writev intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+writev ro (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+writev rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+writev 0d (4, b'\x00\x01\x02\x03')
+writev one (1, b'\x05')
+writev empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+writev char (4, b'\x00\x01\x02\x03')
+bytesio strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesio reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesio 2d (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bytesio 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesio int (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bytesio intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesio ro (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bytesio rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesio 0d (4, b'\x00\x01\x02\x03')
+bytesio one (1, b'\x05')
+bytesio empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesio char (4, b'\x00\x01\x02\x03')
+bytesioinit strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesioinit reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesioinit 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bytesioinit 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesioinit int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bytesioinit intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesioinit ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bytesioinit rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesioinit 0d b'\x00\x01\x02\x03'
+bytesioinit one b'\x05'
+bytesioinit empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bytesioinit char b'\x00\x01\x02\x03'
+bufw strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bufw reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bufw 2d (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bufw 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bufw int (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bufw intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bufw ro (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bufw rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bufw 0d (4, b'\x00\x01\x02\x03')
+bufw one (1, b'\x05')
+bufw empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bufw char (4, b'\x00\x01\x02\x03')
+pwrite strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pwrite reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pwrite 2d 24
+pwrite 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pwrite int 24
+pwrite intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pwrite ro 24
+pwrite rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pwrite 0d 4
+pwrite one 1
+pwrite empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pwrite char 4
+frombytes strided 2436852364913935796802582
+frombytes reversed 566073426779046459040877649791461066728553822781039575296
+frombytes 2d 96533667595335344311200144916688449305687896108635671
+frombytes 2dstep 1218426182463590839029777
+frombytes int 96533667595335344311200144916688449305687896108635671
+frombytes intstep 1218426471817659318080019
+frombytes ro 96533667595335344311200144916688449305687896108635671
+frombytes rostep 851060856918549
+frombytes 0d 66051
+frombytes one 5
+frombytes empty 0
+frombytes char 66051
+join strided 'TypeError: sequence item 0: expected a bytes-like object, memoryview found'
+join reversed 'TypeError: sequence item 0: expected a bytes-like object, memoryview found'
+join 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17-x'
+join 2dstep 'TypeError: sequence item 0: expected a bytes-like object, memoryview found'
+join int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17-x'
+join intstep 'TypeError: sequence item 0: expected a bytes-like object, memoryview found'
+join ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17-x'
+join rostep 'TypeError: sequence item 0: expected a bytes-like object, memoryview found'
+join 0d b'\x00\x01\x02\x03-x'
+join one b'\x05-x'
+join empty 'TypeError: sequence item 0: expected a bytes-like object, memoryview found'
+join char b'\x00\x01\x02\x03-x'
+joinba strided 'TypeError: sequence item 1: expected a bytes-like object, memoryview found'
+joinba reversed 'TypeError: sequence item 1: expected a bytes-like object, memoryview found'
+joinba 2d bytearray(b'x-\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+joinba 2dstep 'TypeError: sequence item 1: expected a bytes-like object, memoryview found'
+joinba int bytearray(b'x-\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+joinba intstep 'TypeError: sequence item 1: expected a bytes-like object, memoryview found'
+joinba ro bytearray(b'x-\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+joinba rostep 'TypeError: sequence item 1: expected a bytes-like object, memoryview found'
+joinba 0d bytearray(b'x-\x00\x01\x02\x03')
+joinba one bytearray(b'x-\x05')
+joinba empty 'TypeError: sequence item 1: expected a bytes-like object, memoryview found'
+joinba char bytearray(b'x-\x00\x01\x02\x03')
+bytes strided b'\x00\x02\x04\x06\x08\n\x0c\x0e\x10\x12\x14\x16'
+bytes reversed b'\x17\x16\x15\x14\x13\x12\x11\x10\x0f\x0e\r\x0c\x0b\n\t\x08\x07\x06\x05\x04\x03\x02\x01\x00'
+bytes 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bytes 2dstep b'\x00\x01\x02\x03\x04\x05\x0c\r\x0e\x0f\x10\x11'
+bytes int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bytes intstep b'\x00\x01\x02\x03\x08\t\n\x0b\x10\x11\x12\x13'
+bytes ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bytes rostep b'\x00\x03\x06\t\x0c\x0f\x12\x15'
+bytes 0d b'\x00\x01\x02\x03'
+bytes one b'\x05'
+bytes empty b''
+bytes char b'\x00\x01\x02\x03'
+bytearray strided bytearray(b'\x00\x02\x04\x06\x08\n\x0c\x0e\x10\x12\x14\x16')
+bytearray reversed bytearray(b'\x17\x16\x15\x14\x13\x12\x11\x10\x0f\x0e\r\x0c\x0b\n\t\x08\x07\x06\x05\x04\x03\x02\x01\x00')
+bytearray 2d bytearray(b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bytearray 2dstep bytearray(b'\x00\x01\x02\x03\x04\x05\x0c\r\x0e\x0f\x10\x11')
+bytearray int bytearray(b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bytearray intstep bytearray(b'\x00\x01\x02\x03\x08\t\n\x0b\x10\x11\x12\x13')
+bytearray ro bytearray(b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bytearray rostep bytearray(b'\x00\x03\x06\t\x0c\x0f\x12\x15')
+bytearray 0d bytearray(b'\x00\x01\x02\x03')
+bytearray one bytearray(b'\x05')
+bytearray empty bytearray(b'')
+bytearray char bytearray(b'\x00\x01\x02\x03')
+add strided "TypeError: can't concat memoryview to bytes"
+add reversed "TypeError: can't concat memoryview to bytes"
+add 2d b'ab\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+add 2dstep "TypeError: can't concat memoryview to bytes"
+add int b'ab\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+add intstep "TypeError: can't concat memoryview to bytes"
+add ro b'ab\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+add rostep "TypeError: can't concat memoryview to bytes"
+add 0d b'ab\x00\x01\x02\x03'
+add one b'ab\x05'
+add empty "TypeError: can't concat memoryview to bytes"
+add char b'ab\x00\x01\x02\x03'
+baadd strided "TypeError: can't concat memoryview to bytearray"
+baadd reversed "TypeError: can't concat memoryview to bytearray"
+baadd 2d bytearray(b'ab\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+baadd 2dstep "TypeError: can't concat memoryview to bytearray"
+baadd int bytearray(b'ab\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+baadd intstep "TypeError: can't concat memoryview to bytearray"
+baadd ro bytearray(b'ab\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+baadd rostep "TypeError: can't concat memoryview to bytearray"
+baadd 0d bytearray(b'ab\x00\x01\x02\x03')
+baadd one bytearray(b'ab\x05')
+baadd empty "TypeError: can't concat memoryview to bytearray"
+baadd char bytearray(b'ab\x00\x01\x02\x03')
+radd strided "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd reversed "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd 2d "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd 2dstep "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd int "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd intstep "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd ro "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd rostep "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd 0d "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd one "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd empty "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+radd char "TypeError: unsupported operand type(s) for +: 'memoryview' and 'bytes'"
+eq strided False
+eq reversed False
+eq 2d False
+eq 2dstep False
+eq int False
+eq intstep False
+eq ro False
+eq rostep False
+eq 0d False
+eq one False
+eq empty False
+eq char False
+lt strided "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt reversed "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt 2d "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt 2dstep "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt int "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt intstep "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt ro "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt rostep "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt 0d "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt one "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt empty "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+lt char "TypeError: '<' not supported between instances of 'bytes' and 'memoryview'"
+baeq strided False
+baeq reversed False
+baeq 2d False
+baeq 2dstep False
+baeq int False
+baeq intstep False
+baeq ro False
+baeq rostep False
+baeq 0d False
+baeq one False
+baeq empty False
+baeq char False
+find strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+find reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+find 2d -1
+find 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+find int -1
+find intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+find ro -1
+find rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+find 0d -1
+find one -1
+find empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+find char -1
+in strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+in reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+in 2d False
+in 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+in int False
+in intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+in ro False
+in rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+in 0d False
+in one False
+in empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+in char False
+startswith strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+startswith reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+startswith 2d False
+startswith 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+startswith int False
+startswith intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+startswith ro False
+startswith rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+startswith 0d False
+startswith one False
+startswith empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+startswith char False
+split strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+split reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+split 2d [b'abc']
+split 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+split int [b'abc']
+split intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+split ro [b'abc']
+split rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+split 0d [b'abc']
+split one [b'abc']
+split empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+split char [b'abc']
+strip strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+strip reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+strip 2d b'abc'
+strip 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+strip int b'abc'
+strip intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+strip ro b'abc'
+strip rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+strip 0d b'abc'
+strip one b'abc'
+strip empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+strip char b'abc'
+replace strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+replace reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+replace 2d b'abc'
+replace 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+replace int b'abc'
+replace intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+replace ro b'abc'
+replace rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+replace 0d b'abc'
+replace one b'abc'
+replace empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+replace char b'abc'
+count strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+count reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+count 2d 0
+count 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+count int 0
+count intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+count ro 0
+count rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+count 0d 0
+count one 0
+count empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+count char 0
+partition strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+partition reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+partition 2d (b'abc', b'', b'')
+partition 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+partition int (b'abc', b'', b'')
+partition intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+partition ro (b'abc', b'', b'')
+partition rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+partition 0d (b'abc', b'', b'')
+partition one (b'abc', b'', b'')
+partition empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+partition char (b'abc', b'', b'')
+translate strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+translate reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+translate 2d b'abc'
+translate 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+translate int b'abc'
+translate intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+translate ro b'abc'
+translate rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+translate 0d b'abc'
+translate one b'abc'
+translate empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+translate char b'abc'
+removeprefix strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+removeprefix reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+removeprefix 2d b'abc'
+removeprefix 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+removeprefix int b'abc'
+removeprefix intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+removeprefix ro b'abc'
+removeprefix rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+removeprefix 0d b'abc'
+removeprefix one b'abc'
+removeprefix empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+removeprefix char b'abc'
+maketrans strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+maketrans reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+maketrans 2d 256
+maketrans 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+maketrans int 256
+maketrans intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+maketrans ro 256
+maketrans rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+maketrans 0d 256
+maketrans one 256
+maketrans empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+maketrans char 256
+center strided 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center reversed 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center 2d 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center 2dstep 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center int 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center intstep 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center ro 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center rostep 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center 0d 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center one 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center empty 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+center char 'TypeError: center() argument 2 must be a byte string of length 1, not memoryview'
+extend strided "TypeError: can't set bytearray slice from memoryview"
+extend reversed "TypeError: can't set bytearray slice from memoryview"
+extend 2d (None, bytearray(b'0123456789\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'))
+extend 2dstep "TypeError: can't set bytearray slice from memoryview"
+extend int (None, bytearray(b'0123456789\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'))
+extend intstep "TypeError: can't set bytearray slice from memoryview"
+extend ro (None, bytearray(b'0123456789\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'))
+extend rostep "TypeError: can't set bytearray slice from memoryview"
+extend 0d (None, bytearray(b'0123456789\x00\x01\x02\x03'))
+extend one (None, bytearray(b'0123456789\x05'))
+extend empty "TypeError: can't set bytearray slice from memoryview"
+extend char (None, bytearray(b'0123456789\x00\x01\x02\x03'))
+iadd strided "TypeError: can't concat memoryview to bytearray"
+iadd reversed "TypeError: can't concat memoryview to bytearray"
+iadd 2d (bytearray(b'0123456789\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'), bytearray(b'0123456789\x00\x01\x0
+iadd 2dstep "TypeError: can't concat memoryview to bytearray"
+iadd int (bytearray(b'0123456789\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'), bytearray(b'0123456789\x00\x01\x0
+iadd intstep "TypeError: can't concat memoryview to bytearray"
+iadd ro (bytearray(b'0123456789\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'), bytearray(b'0123456789\x00\x01\x0
+iadd rostep "TypeError: can't concat memoryview to bytearray"
+iadd 0d (bytearray(b'0123456789\x00\x01\x02\x03'), bytearray(b'0123456789\x00\x01\x02\x03'))
+iadd one (bytearray(b'0123456789\x05'), bytearray(b'0123456789\x05'))
+iadd empty "TypeError: can't concat memoryview to bytearray"
+iadd char (bytearray(b'0123456789\x00\x01\x02\x03'), bytearray(b'0123456789\x00\x01\x02\x03'))
+setsl strided (None, bytearray(b'0\x00\x02\x04\x06\x08\n\x0c\x0e\x10\x12\x14\x163456789'))
+setsl reversed (None, bytearray(b'0\x17\x16\x15\x14\x13\x12\x11\x10\x0f\x0e\r\x0c\x0b\n\t\x08\x07\x06\x05\x04\x03\x02\x01\x003456789'))
+setsl 2d (None, bytearray(b'0\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x173456789'))
+setsl 2dstep (None, bytearray(b'0\x00\x01\x02\x03\x04\x05\x0c\r\x0e\x0f\x10\x113456789'))
+setsl int (None, bytearray(b'0\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x173456789'))
+setsl intstep (None, bytearray(b'0\x00\x01\x02\x03\x08\t\n\x0b\x10\x11\x12\x133456789'))
+setsl ro (None, bytearray(b'0\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x173456789'))
+setsl rostep (None, bytearray(b'0\x00\x03\x06\t\x0c\x0f\x12\x153456789'))
+setsl 0d (None, bytearray(b'0\x00\x01\x02\x033456789'))
+setsl one (None, bytearray(b'0\x053456789'))
+setsl empty (None, bytearray(b'03456789'))
+setsl char (None, bytearray(b'0\x00\x01\x02\x033456789'))
+setext strided 'ValueError: attempt to assign bytes of size 12 to extended slice of size 5'
+setext reversed 'ValueError: attempt to assign bytes of size 24 to extended slice of size 5'
+setext 2d 'ValueError: attempt to assign bytes of size 24 to extended slice of size 5'
+setext 2dstep 'ValueError: attempt to assign bytes of size 12 to extended slice of size 5'
+setext int 'ValueError: attempt to assign bytes of size 24 to extended slice of size 5'
+setext intstep 'ValueError: attempt to assign bytes of size 12 to extended slice of size 5'
+setext ro 'ValueError: attempt to assign bytes of size 24 to extended slice of size 5'
+setext rostep 'ValueError: attempt to assign bytes of size 8 to extended slice of size 5'
+setext 0d 'ValueError: attempt to assign bytes of size 4 to extended slice of size 5'
+setext one 'ValueError: attempt to assign bytes of size 1 to extended slice of size 5'
+setext empty (None, bytearray(b'13579'))
+setext char 'ValueError: attempt to assign bytes of size 4 to extended slice of size 5'
+mset strided b'\x00\x02\x04\x06\x08\n\x0c\x0e\x10\x12\x14\x16\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+mset reversed b'\x17\x16\x15\x14\x13\x12\x11\x10\x0f\x0e\r\x0c\x0b\n\t\x08\x07\x06\x05\x04\x03\x02\x01\x00'
+mset 2d 'ValueError: memoryview assignment: lvalue and rvalue have different structures'
+mset 2dstep 'ValueError: memoryview assignment: lvalue and rvalue have different structures'
+mset int 'ValueError: memoryview assignment: lvalue and rvalue have different structures'
+mset intstep 'ValueError: memoryview assignment: lvalue and rvalue have different structures'
+mset ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+mset rostep b'\x00\x03\x06\t\x0c\x0f\x12\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+mset 0d 'ValueError: memoryview assignment: lvalue and rvalue have different structures'
+mset one b'\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+mset empty b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+mset char 'ValueError: memoryview assignment: lvalue and rvalue have different structures'
+array strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+array reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+array 2d array('b', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+array 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+array int 'TypeError: a bytes-like object is required'
+array intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+array ro array('b', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+array rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+array 0d 'TypeError: a bytes-like object is required'
+array one array('b', [5])
+array empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+array char array('b', [0, 1, 2, 3])
+arrinit strided array('b', [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22])
+arrinit reversed array('b', [23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
+arrinit 2d 'NotImplementedError: multi-dimensional sub-views are not implemented'
+arrinit 2dstep 'NotImplementedError: multi-dimensional sub-views are not implemented'
+arrinit int 'OverflowError: signed short integer is greater than maximum'
+arrinit intstep 'OverflowError: signed short integer is greater than maximum'
+arrinit ro array('b', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+arrinit rostep array('b', [0, 3, 6, 9, 12, 15, 18, 21])
+arrinit 0d 'TypeError: invalid indexing of 0-dim memory'
+arrinit one array('b', [5])
+arrinit empty array('b')
+arrinit char "TypeError: 'bytes' object cannot be interpreted as an integer"
+arrinitB strided array('B', [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22])
+arrinitB reversed array('B', [23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
+arrinitB 2d array('B', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+arrinitB 2dstep array('B', [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17])
+arrinitB int array('B', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+arrinitB intstep array('B', [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19])
+arrinitB ro array('B', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+arrinitB rostep array('B', [0, 3, 6, 9, 12, 15, 18, 21])
+arrinitB 0d array('B', [0, 1, 2, 3])
+arrinitB one array('B', [5])
+arrinitB empty array('B')
+arrinitB char array('B', [0, 1, 2, 3])
+unpack strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpack reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpack 2d 'error: unpack requires a buffer of 4 bytes'
+unpack 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpack int 'error: unpack requires a buffer of 4 bytes'
+unpack intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpack ro 'error: unpack requires a buffer of 4 bytes'
+unpack rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpack 0d (0, 1, 2, 3)
+unpack one 'error: unpack requires a buffer of 4 bytes'
+unpack empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpack char (0, 1, 2, 3)
+unpackfrom strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpackfrom reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpackfrom 2d (0, 1)
+unpackfrom 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpackfrom int (0, 1)
+unpackfrom intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpackfrom ro (0, 1)
+unpackfrom rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpackfrom 0d (0, 1)
+unpackfrom one 'error: unpack_from requires a buffer of at least 2 bytes for unpacking 2 bytes at offset 0 (actual buffer size is 1)'
+unpackfrom empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+unpackfrom char (0, 1)
+iterunpack strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+iterunpack reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+iterunpack 2d [(0,), (1,), (2,)]
+iterunpack 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+iterunpack int [(0,), (1,), (2,)]
+iterunpack intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+iterunpack ro [(0,), (1,), (2,)]
+iterunpack rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+iterunpack 0d [(0,), (1,), (2,)]
+iterunpack one [(5,)]
+iterunpack empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+iterunpack char [(0,), (1,), (2,)]
+packs strided "error: argument for 's' must be a bytes object"
+packs reversed "error: argument for 's' must be a bytes object"
+packs 2d "error: argument for 's' must be a bytes object"
+packs 2dstep "error: argument for 's' must be a bytes object"
+packs int "error: argument for 's' must be a bytes object"
+packs intstep "error: argument for 's' must be a bytes object"
+packs ro "error: argument for 's' must be a bytes object"
+packs rostep "error: argument for 's' must be a bytes object"
+packs 0d "error: argument for 's' must be a bytes object"
+packs one "error: argument for 's' must be a bytes object"
+packs empty "error: argument for 's' must be a bytes object"
+packs char "error: argument for 's' must be a bytes object"
+packinto strided 'TypeError: argument must be read-write bytes-like object, not memoryview'
+packinto reversed 'TypeError: argument must be read-write bytes-like object, not memoryview'
+packinto 2d None
+packinto 2dstep 'TypeError: argument must be read-write bytes-like object, not memoryview'
+packinto int None
+packinto intstep 'TypeError: argument must be read-write bytes-like object, not memoryview'
+packinto ro 'TypeError: argument must be read-write bytes-like object, not memoryview'
+packinto rostep 'TypeError: argument must be read-write bytes-like object, not memoryview'
+packinto 0d None
+packinto one 'error: pack_into requires a buffer of at least 2 bytes for packing 2 bytes at offset 0 (actual buffer size is 1)'
+packinto empty 'TypeError: argument must be read-write bytes-like object, not memoryview'
+packinto char None
+str strided 'TypeError: decoding to str: need a bytes-like object, memoryview found'
+str reversed 'TypeError: decoding to str: need a bytes-like object, memoryview found'
+str 2d '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+str 2dstep 'TypeError: decoding to str: need a bytes-like object, memoryview found'
+str int '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+str intstep 'TypeError: decoding to str: need a bytes-like object, memoryview found'
+str ro '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+str rostep 'TypeError: decoding to str: need a bytes-like object, memoryview found'
+str 0d '\x00\x01\x02\x03'
+str one '\x05'
+str empty 'TypeError: decoding to str: need a bytes-like object, memoryview found'
+str char '\x00\x01\x02\x03'
+decode strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decode reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decode 2d '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+decode 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decode int '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+decode intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decode ro '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+decode rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decode 0d '\x00\x01\x02\x03'
+decode one '\x05'
+decode empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+decode char '\x00\x01\x02\x03'
+utf8 strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+utf8 reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+utf8 2d ('\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17', 24)
+utf8 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+utf8 int ('\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17', 24)
+utf8 intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+utf8 ro ('\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17', 24)
+utf8 rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+utf8 0d ('\x00\x01\x02\x03', 4)
+utf8 one ('\x05', 1)
+utf8 empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+utf8 char ('\x00\x01\x02\x03', 4)
+inc strided "TypeError: can't concat memoryview to bytes"
+inc reversed "TypeError: can't concat memoryview to bytes"
+inc 2d '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+inc 2dstep "TypeError: can't concat memoryview to bytes"
+inc int '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+inc intstep "TypeError: can't concat memoryview to bytes"
+inc ro '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+inc rostep "TypeError: can't concat memoryview to bytes"
+inc 0d '\x00\x01\x02\x03'
+inc one '\x05'
+inc empty "TypeError: can't concat memoryview to bytes"
+inc char '\x00\x01\x02\x03'
+marshal strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+marshal reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+marshal 2d 'ValueError: bad marshal data (unknown type code)'
+marshal 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+marshal int 'ValueError: bad marshal data (unknown type code)'
+marshal intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+marshal ro 'ValueError: bad marshal data (unknown type code)'
+marshal rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+marshal 0d 'ValueError: bad marshal data (unknown type code)'
+marshal one 'ValueError: bad marshal data (unknown type code)'
+marshal empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+marshal char 'ValueError: bad marshal data (unknown type code)'
+marshald strided 'ValueError: unmarshallable object'
+marshald reversed 'ValueError: unmarshallable object'
+marshald 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+marshald 2dstep 'ValueError: unmarshallable object'
+marshald int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+marshald intstep 'ValueError: unmarshallable object'
+marshald ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+marshald rostep 'ValueError: unmarshallable object'
+marshald 0d b'\x00\x01\x02\x03'
+marshald one b'\x05'
+marshald empty 'ValueError: unmarshallable object'
+marshald char b'\x00\x01\x02\x03'
+pickle strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pickle reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pickle 2d "UnpicklingError: invalid load key, '\\x00'."
+pickle 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pickle int "UnpicklingError: invalid load key, '\\x00'."
+pickle intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pickle ro "UnpicklingError: invalid load key, '\\x00'."
+pickle rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pickle 0d "UnpicklingError: invalid load key, '\\x00'."
+pickle one "UnpicklingError: invalid load key, '\\x05'."
+pickle empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+pickle char "UnpicklingError: invalid load key, '\\x00'."
+pbuf strided b'\x00\x02\x04\x06\x08\n\x0c\x0e\x10\x12\x14\x16'
+pbuf reversed b'\x17\x16\x15\x14\x13\x12\x11\x10\x0f\x0e\r\x0c\x0b\n\t\x08\x07\x06\x05\x04\x03\x02\x01\x00'
+pbuf 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+pbuf 2dstep b'\x00\x01\x02\x03\x04\x05\x0c\r\x0e\x0f\x10\x11'
+pbuf int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+pbuf intstep b'\x00\x01\x02\x03\x08\t\n\x0b\x10\x11\x12\x13'
+pbuf ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+pbuf rostep b'\x00\x03\x06\t\x0c\x0f\x12\x15'
+pbuf 0d b'\x00\x01\x02\x03'
+pbuf one b'\x05'
+pbuf empty b''
+pbuf char b'\x00\x01\x02\x03'
+pbufraw strided 'BufferError: cannot extract raw buffer from non-contiguous buffer'
+pbufraw reversed 'BufferError: cannot extract raw buffer from non-contiguous buffer'
+pbufraw 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+pbufraw 2dstep 'BufferError: cannot extract raw buffer from non-contiguous buffer'
+pbufraw int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+pbufraw intstep 'BufferError: cannot extract raw buffer from non-contiguous buffer'
+pbufraw ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+pbufraw rostep 'BufferError: cannot extract raw buffer from non-contiguous buffer'
+pbufraw 0d b'\x00\x01\x02\x03'
+pbufraw one b'\x05'
+pbufraw empty b''
+pbufraw char b'\x00\x01\x02\x03'
+p5 strided 'PicklingError: PickleBuffer can not be pickled when pointing to a non-contiguous buffer'
+p5 reversed 'PicklingError: PickleBuffer can not be pickled when pointing to a non-contiguous buffer'
+p5 2d 46
+p5 2dstep 'PicklingError: PickleBuffer can not be pickled when pointing to a non-contiguous buffer'
+p5 int 46
+p5 intstep 'PicklingError: PickleBuffer can not be pickled when pointing to a non-contiguous buffer'
+p5 ro 39
+p5 rostep 'PicklingError: PickleBuffer can not be pickled when pointing to a non-contiguous buffer'
+p5 0d 26
+p5 one 23
+p5 empty 22
+p5 char 26
+re strided "TypeError: expected string or bytes-like object, got 'memoryview'"
+re reversed "TypeError: expected string or bytes-like object, got 'memoryview'"
+re 2d <re.Match object; span=(0, 1), match=b'\x00'>
+re 2dstep "TypeError: expected string or bytes-like object, got 'memoryview'"
+re int <re.Match object; span=(0, 1), match=b'\x00'>
+re intstep "TypeError: expected string or bytes-like object, got 'memoryview'"
+re ro <re.Match object; span=(0, 1), match=b'\x00'>
+re rostep "TypeError: expected string or bytes-like object, got 'memoryview'"
+re 0d <re.Match object; span=(0, 1), match=b'\x00'>
+re one <re.Match object; span=(0, 1), match=b'\x05'>
+re empty "TypeError: expected string or bytes-like object, got 'memoryview'"
+re char <re.Match object; span=(0, 1), match=b'\x00'>
+resub strided "TypeError: expected string or bytes-like object, got 'memoryview'"
+resub reversed "TypeError: expected string or bytes-like object, got 'memoryview'"
+resub 2d b'\x00-\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+resub 2dstep "TypeError: expected string or bytes-like object, got 'memoryview'"
+resub int b'\x00-\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+resub intstep "TypeError: expected string or bytes-like object, got 'memoryview'"
+resub ro b'\x00-\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+resub rostep "TypeError: expected string or bytes-like object, got 'memoryview'"
+resub 0d b'\x00-\x02\x03'
+resub one b'\x05'
+resub empty "TypeError: expected string or bytes-like object, got 'memoryview'"
+resub char b'\x00-\x02\x03'
+int strided "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'memoryview'"
+int reversed "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'memoryview'"
+int 2d "ValueError: invalid literal for int() with base 10: b'\\x00\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\t\\n\\x0b\\x0c\\r\\x0e\\x0f\\x10\\x11\\x12\\x13\
+int 2dstep "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'memoryview'"
+int int "ValueError: invalid literal for int() with base 10: b'\\x00\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\t\\n\\x0b\\x0c\\r\\x0e\\x0f\\x10\\x11\\x12\\x13\
+int intstep "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'memoryview'"
+int ro "ValueError: invalid literal for int() with base 10: b'\\x00\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\t\\n\\x0b\\x0c\\r\\x0e\\x0f\\x10\\x11\\x12\\x13\
+int rostep "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'memoryview'"
+int 0d "ValueError: invalid literal for int() with base 10: b'\\x00\\x01\\x02\\x03'"
+int one "ValueError: invalid literal for int() with base 10: b'\\x05'"
+int empty "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'memoryview'"
+int char "ValueError: invalid literal for int() with base 10: b'\\x00\\x01\\x02\\x03'"
+float strided "TypeError: float() argument must be a string or a real number, not 'memoryview'"
+float reversed "TypeError: float() argument must be a string or a real number, not 'memoryview'"
+float 2d object
+float 2dstep "TypeError: float() argument must be a string or a real number, not 'memoryview'"
+float int object
+float intstep "TypeError: float() argument must be a string or a real number, not 'memoryview'"
+float ro object
+float rostep "TypeError: float() argument must be a string or a real number, not 'memoryview'"
+float 0d object
+float one object
+float empty "TypeError: float() argument must be a string or a real number, not 'memoryview'"
+float char object
+complex strided "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex reversed "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex 2d "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex 2dstep "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex int "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex intstep "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex ro "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex rostep "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex 0d "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex one "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex empty "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+complex char "TypeError: complex() first argument must be a string or a number, not 'memoryview'"
+eval strided 'TypeError: eval() arg 1 must be a string, bytes or code object'
+eval reversed 'TypeError: eval() arg 1 must be a string, bytes or code object'
+eval 2d 'SyntaxError: source code string cannot contain null bytes'
+eval 2dstep 'TypeError: eval() arg 1 must be a string, bytes or code object'
+eval int 'SyntaxError: source code string cannot contain null bytes'
+eval intstep 'TypeError: eval() arg 1 must be a string, bytes or code object'
+eval ro 'SyntaxError: source code string cannot contain null bytes'
+eval rostep 'TypeError: eval() arg 1 must be a string, bytes or code object'
+eval 0d 'SyntaxError: source code string cannot contain null bytes'
+eval one 'SyntaxError: invalid non-printable character U+0005 (<string>, line 1)'
+eval empty 'TypeError: eval() arg 1 must be a string, bytes or code object'
+eval char 'SyntaxError: source code string cannot contain null bytes'
+exec strided 'TypeError: exec() arg 1 must be a string, bytes or code object'
+exec reversed 'TypeError: exec() arg 1 must be a string, bytes or code object'
+exec 2d 'SyntaxError: source code string cannot contain null bytes'
+exec 2dstep 'TypeError: exec() arg 1 must be a string, bytes or code object'
+exec int 'SyntaxError: source code string cannot contain null bytes'
+exec intstep 'TypeError: exec() arg 1 must be a string, bytes or code object'
+exec ro 'SyntaxError: source code string cannot contain null bytes'
+exec rostep 'TypeError: exec() arg 1 must be a string, bytes or code object'
+exec 0d 'SyntaxError: source code string cannot contain null bytes'
+exec one 'SyntaxError: invalid non-printable character U+0005 (<string>, line 1)'
+exec empty 'TypeError: exec() arg 1 must be a string, bytes or code object'
+exec char 'SyntaxError: source code string cannot contain null bytes'
+compile strided 'TypeError: compile() arg 1 must be a string, bytes or AST object'
+compile reversed 'TypeError: compile() arg 1 must be a string, bytes or AST object'
+compile 2d 'SyntaxError: source code string cannot contain null bytes'
+compile 2dstep 'TypeError: compile() arg 1 must be a string, bytes or AST object'
+compile int 'SyntaxError: source code string cannot contain null bytes'
+compile intstep 'TypeError: compile() arg 1 must be a string, bytes or AST object'
+compile ro 'SyntaxError: source code string cannot contain null bytes'
+compile rostep 'TypeError: compile() arg 1 must be a string, bytes or AST object'
+compile 0d 'SyntaxError: source code string cannot contain null bytes'
+compile one 'SyntaxError: invalid non-printable character U+0005 (f, line 1)'
+compile empty 'TypeError: compile() arg 1 must be a string, bytes or AST object'
+compile char 'SyntaxError: source code string cannot contain null bytes'
+json strided 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json reversed 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json 2d 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json 2dstep 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json int 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json intstep 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json ro 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json rostep 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json 0d 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json one 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json empty 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+json char 'TypeError: the JSON object must be str, bytes or bytearray, not memoryview'
+mmw strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmw reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmw 2d (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+mmw 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmw int (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+mmw intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmw ro (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+mmw rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmw 0d (4, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+mmw one (1, b'\x05\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+mmw empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmw char (4, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+mms strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mms reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mms 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+mms 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mms int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+mms intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mms ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+mms rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mms 0d 'IndexError: mmap slice assignment is wrong size'
+mms one 'IndexError: mmap slice assignment is wrong size'
+mms empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mms char 'IndexError: mmap slice assignment is wrong size'
+mmfind strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmfind reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmfind 2d -1
+mmfind 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmfind int -1
+mmfind intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmfind ro -1
+mmfind rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmfind 0d -1
+mmfind one 5
+mmfind empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+mmfind char -1
+ctypes strided 'TypeError: underlying buffer is not C contiguous'
+ctypes reversed 'TypeError: underlying buffer is not C contiguous'
+ctypes 2d b'\x00\x01\x02\x03'
+ctypes 2dstep 'TypeError: underlying buffer is not C contiguous'
+ctypes int b'\x00\x01\x02\x03'
+ctypes intstep 'TypeError: underlying buffer is not C contiguous'
+ctypes ro 'TypeError: underlying buffer is not writable'
+ctypes rostep 'TypeError: underlying buffer is not writable'
+ctypes 0d b'\x00\x01\x02\x03'
+ctypes one 'ValueError: Buffer size too small (1 instead of at least 4 bytes)'
+ctypes empty 'ValueError: Buffer size too small (0 instead of at least 4 bytes)'
+ctypes char b'\x00\x01\x02\x03'
+ctypescopy strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ctypescopy reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ctypescopy 2d b'\x00\x01\x02\x03'
+ctypescopy 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ctypescopy int b'\x00\x01\x02\x03'
+ctypescopy intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ctypescopy ro b'\x00\x01\x02\x03'
+ctypescopy rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ctypescopy 0d b'\x00\x01\x02\x03'
+ctypescopy one 'ValueError: Buffer size too small (1 instead of at least 4 bytes)'
+ctypescopy empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ctypescopy char b'\x00\x01\x02\x03'
+cchar strided 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar reversed 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar 2d 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar 2dstep 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar int 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar intstep 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar ro 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar rostep 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar 0d 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar one 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar empty 'TypeError: bytes or integer address expected instead of memoryview instance'
+cchar char 'TypeError: bytes or integer address expected instead of memoryview instance'
+aton strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+aton reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+aton 2d 'OSError: packed IP wrong length for inet_ntoa'
+aton 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+aton int 'OSError: packed IP wrong length for inet_ntoa'
+aton intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+aton ro 'OSError: packed IP wrong length for inet_ntoa'
+aton rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+aton 0d '0.1.2.3'
+aton one 'OSError: packed IP wrong length for inet_ntoa'
+aton empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+aton char '0.1.2.3'
+ntop strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ntop reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ntop 2d 'ValueError: invalid length of packed IP address string'
+ntop 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ntop int 'ValueError: invalid length of packed IP address string'
+ntop intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ntop ro 'ValueError: invalid length of packed IP address string'
+ntop rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ntop 0d '0.1.2.3'
+ntop one 'ValueError: invalid length of packed IP address string'
+ntop empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+ntop char '0.1.2.3'
+connect strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+connect reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+connect 2d 24
+connect 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+connect int 24
+connect intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+connect ro 24
+connect rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+connect 0d 4
+connect one 1
+connect empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+connect char 4
+bio strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bio reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bio 2d (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bio 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bio int (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bio intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bio ro (24, b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17')
+bio rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bio 0d (4, b'\x00\x01\x02\x03')
+bio one (1, b'\x05')
+bio empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+bio char (4, b'\x00\x01\x02\x03')
+rand strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+rand reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+rand 2d None
+rand 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+rand int None
+rand intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+rand ro None
+rand rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+rand 0d None
+rand one None
+rand empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+rand char None
+mvhash strided 'ValueError: cannot hash writable memoryview object'
+mvhash reversed 'ValueError: cannot hash writable memoryview object'
+mvhash 2d 'ValueError: cannot hash writable memoryview object'
+mvhash 2dstep 'ValueError: cannot hash writable memoryview object'
+mvhash int 'ValueError: cannot hash writable memoryview object'
+mvhash intstep 'ValueError: cannot hash writable memoryview object'
+mvhash ro "TypeError: unhashable type: 'bytearray'"
+mvhash rostep "TypeError: unhashable type: 'bytearray'"
+mvhash 0d 'ValueError: cannot hash writable memoryview object'
+mvhash one 'ValueError: cannot hash writable memoryview object'
+mvhash empty 'ValueError: cannot hash writable memoryview object'
+mvhash char 'ValueError: cannot hash writable memoryview object'
+mvhex strided '00020406080a0c0e10121416'
+mvhex reversed '17161514131211100f0e0d0c0b0a09080706050403020100'
+mvhex 2d '000102030405060708090a0b0c0d0e0f1011121314151617'
+mvhex 2dstep '0001020304050c0d0e0f1011'
+mvhex int '000102030405060708090a0b0c0d0e0f1011121314151617'
+mvhex intstep '0001020308090a0b10111213'
+mvhex ro '000102030405060708090a0b0c0d0e0f1011121314151617'
+mvhex rostep '000306090c0f1215'
+mvhex 0d '00010203'
+mvhex one '05'
+mvhex empty ''
+mvhex char '00010203'
+mveq strided False
+mveq reversed False
+mveq 2d False
+mveq 2dstep False
+mveq int False
+mveq intstep False
+mveq ro False
+mveq rostep False
+mveq 0d False
+mveq one False
+mveq empty False
+mveq char False
+fromhex strided 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex reversed 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex 2d 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex 2dstep 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex int 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex intstep 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex ro 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex rostep 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex 0d 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex one 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex empty 'TypeError: fromhex() argument must be str, not memoryview'
+fromhex char 'TypeError: fromhex() argument must be str, not memoryview'
+audio strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+audio reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+audio 2d 23
+audio 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+audio int 23
+audio intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+audio ro 23
+audio rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+audio 0d 3
+audio one 5
+audio empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+audio char 3
+fspath strided 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath reversed 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath 2d 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath 2dstep 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath int 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath intstep 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath ro 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath rostep 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath 0d 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath one 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath empty 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+fspath char 'TypeError: stat: path should be string, bytes, os.PathLike or integer, not memoryview'
+bmod strided b'\x00\x02\x04\x06\x08\n\x0c\x0e\x10\x12\x14\x16'
+bmod reversed b'\x17\x16\x15\x14\x13\x12\x11\x10\x0f\x0e\r\x0c\x0b\n\t\x08\x07\x06\x05\x04\x03\x02\x01\x00'
+bmod 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bmod 2dstep b'\x00\x01\x02\x03\x04\x05\x0c\r\x0e\x0f\x10\x11'
+bmod int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bmod intstep b'\x00\x01\x02\x03\x08\t\n\x0b\x10\x11\x12\x13'
+bmod ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17'
+bmod rostep b'\x00\x03\x06\t\x0c\x0f\x12\x15'
+bmod 0d b'\x00\x01\x02\x03'
+bmod one b'\x05'
+bmod empty b''
+bmod char b'\x00\x01\x02\x03'
+bmodb strided b'\x00\x02\x04\x06\x08\n\x0c\x0e\x10\x12\x14\x16|'
+bmodb reversed b'\x17\x16\x15\x14\x13\x12\x11\x10\x0f\x0e\r\x0c\x0b\n\t\x08\x07\x06\x05\x04\x03\x02\x01\x00|'
+bmodb 2d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17|'
+bmodb 2dstep b'\x00\x01\x02\x03\x04\x05\x0c\r\x0e\x0f\x10\x11|'
+bmodb int b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17|'
+bmodb intstep b'\x00\x01\x02\x03\x08\t\n\x0b\x10\x11\x12\x13|'
+bmodb ro b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17|'
+bmodb rostep b'\x00\x03\x06\t\x0c\x0f\x12\x15|'
+bmodb 0d b'\x00\x01\x02\x03|'
+bmodb one b'\x05|'
+bmodb empty b'|'
+bmodb char b'\x00\x01\x02\x03|'
+sset strided 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sset reversed 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sset 2d 'OSError: [Errno 33] Numerical argument out of domain'
+sset 2dstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sset int 'OSError: [Errno 33] Numerical argument out of domain'
+sset intstep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sset ro 'OSError: [Errno 33] Numerical argument out of domain'
+sset rostep 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sset 0d 'OSError: [Errno 22] Invalid argument'
+sset one 'OSError: [Errno 22] Invalid argument'
+sset empty 'BufferError: memoryview: underlying buffer is not C-contiguous'
+sset char 'OSError: [Errno 22] Invalid argument'
+print strided 'TypeError: write() argument must be str, not memoryview'
+print reversed 'TypeError: write() argument must be str, not memoryview'
+print 2d 'TypeError: write() argument must be str, not memoryview'
+print 2dstep 'TypeError: write() argument must be str, not memoryview'
+print int 'TypeError: write() argument must be str, not memoryview'
+print intstep 'TypeError: write() argument must be str, not memoryview'
+print ro 'TypeError: write() argument must be str, not memoryview'
+print rostep 'TypeError: write() argument must be str, not memoryview'
+print 0d 'TypeError: write() argument must be str, not memoryview'
+print one 'TypeError: write() argument must be str, not memoryview'
+print empty 'TypeError: write() argument must be str, not memoryview'
+print char 'TypeError: write() argument must be str, not memoryview'
+strmod strided 49
+strmod reversed 93
+strmod 2d 93
+strmod 2dstep 49
+strmod int 93
+strmod intstep 47
+strmod ro 93
+strmod rostep 33
+strmod 0d 19
+strmod one 7
+strmod empty 3
+strmod char 19
+readinto strided 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+readinto reversed 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+readinto 2d (24, b'abcdefghijklmnopqrstuvwx')
+readinto 2dstep 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+readinto int (24, b'abcdefghijklmnopqrstuvwx')
+readinto intstep 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+readinto ro 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+readinto rostep 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+readinto 0d (4, b'abcd')
+readinto one (1, b'a')
+readinto empty 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+readinto char (4, b'abcd')
+fileinto strided 'TypeError: readinto() argument 1 must be read-write bytes-like object, not memoryview'
+fileinto reversed 'TypeError: readinto() argument 1 must be read-write bytes-like object, not memoryview'
+fileinto 2d (24, b'qqqqqqqqqqqqqqqqqqqqqqqq')
+fileinto 2dstep 'TypeError: readinto() argument 1 must be read-write bytes-like object, not memoryview'
+fileinto int (24, b'qqqqqqqqqqqqqqqqqqqqqqqq')
+fileinto intstep 'TypeError: readinto() argument 1 must be read-write bytes-like object, not memoryview'
+fileinto ro 'TypeError: readinto() argument 1 must be read-write bytes-like object, not memoryview'
+fileinto rostep 'TypeError: readinto() argument 1 must be read-write bytes-like object, not memoryview'
+fileinto 0d (4, b'qqqq')
+fileinto one (1, b'q')
+fileinto empty 'TypeError: readinto() argument 1 must be read-write bytes-like object, not memoryview'
+fileinto char (4, b'qqqq')
+bufinto strided 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+bufinto reversed 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+bufinto 2d (24, b'abcdefghijklmnopqrstuvwx')
+bufinto 2dstep 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+bufinto int (24, b'abcdefghijklmnopqrstuvwx')
+bufinto intstep 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+bufinto ro 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+bufinto rostep 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+bufinto 0d (4, b'abcd')
+bufinto one (1, b'a')
+bufinto empty 'TypeError: readinto() argument must be read-write bytes-like object, not memoryview'
+bufinto char (4, b'abcd')
+recv strided 'TypeError: recv_into() argument 1 must be read-write bytes-like object, not memoryview'
+recv reversed 'TypeError: recv_into() argument 1 must be read-write bytes-like object, not memoryview'
+recv 2d (24, b'zzzzzzzzzzzzzzzzzzzzzzzz')
+recv 2dstep 'TypeError: recv_into() argument 1 must be read-write bytes-like object, not memoryview'
+recv int (24, b'zzzzzzzzzzzzzzzzzzzzzzzz')
+recv intstep 'TypeError: recv_into() argument 1 must be read-write bytes-like object, not memoryview'
+recv ro 'TypeError: recv_into() argument 1 must be read-write bytes-like object, not memoryview'
+recv rostep 'TypeError: recv_into() argument 1 must be read-write bytes-like object, not memoryview'
+recv 0d (4, b'zzzz')
+recv one (1, b'z')
+recv empty 'TypeError: recv_into() argument 1 must be read-write bytes-like object, not memoryview'
+recv char (4, b'zzzz')
+iadd radd
+imul rmul
+iadd [1, 7]
+imul [1, 1]
+iadd TypeError 'I' object is not iterable
+imul [1, 1]
+iadd [1, 5]
+imul TypeError can't multiply sequence by non-int of type 'LS'
+iadd [1, 3]
+imul TypeError can't multiply sequence by non-int of type 'tuple'
+iadd TypeError 'int' object is not iterable
+imul [1, 1]
+iadd [1, 113]
+imul TypeError can't multiply sequence by non-int of type 'bytes'
+iadd radd
+imul rmul
+iadd TypeError can't concat N to bytearray
+imul bytearray(b'aa')
+iadd TypeError can't concat I to bytearray
+imul bytearray(b'aa')
+iadd TypeError can't concat LS to bytearray
+imul TypeError can't multiply sequence by non-int of type 'LS'
+iadd TypeError can't concat tuple to bytearray
+imul TypeError can't multiply sequence by non-int of type 'tuple'
+iadd TypeError can't concat int to bytearray
+imul bytearray(b'aa')
+iadd bytearray(b'aq')
+imul TypeError can't multiply sequence by non-int of type 'bytes'

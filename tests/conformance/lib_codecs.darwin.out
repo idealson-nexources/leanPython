@@ -1,0 +1,96 @@
+error missing ), unterminated subpattern at position 0
+error unterminated character set at position 0
+error unterminated character set at position 0
+error multiple repeat at position 2
+error nothing to repeat at position 0
+error missing >, unterminated name at position 4
+error bad character in group name '1' at position 4
+error unknown group name 'x' at position 4
+error unknown extension ?z at position 1
+error bad escape (end of pattern) at position 0
+error bad escape \q at position 0
+error bad escape \q at position 1
+error bad character range b-a at position 1
+error min repeat greater than max repeat at position 2
+error look-behind requires fixed-width pattern
+error redefinition of group name 'a' as group 2; was group 1 at position 12
+error unbalanced parenthesis at position 0
+error invalid group reference 1 at position 1
+error unknown extension ?P> at position 1
+error invalid group reference 1 at position 3
+error missing ), unterminated subpattern at position 2 (line 2, column 1)
+error missing ), unterminated subpattern at position 0
+error global flags not at the start of the expression at position 1
+error bad character range a-\d at position 1
+error incomplete escape \x1 at position 0
+error missing ), unterminated comment at position 0
+1
+1
+('-a-b--d-', ['', '', 'x', '', ''], ['', 'a', 'b', '', 'd', ''], [(0, 0), (1, 1), (2, 3), (3, 3), (4, 4)])
+('-a-b-x-d-', ['', '', '', '', ''], ['', 'a', 'b', 'x', 'd', ''], [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)])
+('--b-x-d-', ['a', '', '', '', ''], ['', '', 'b', 'x', 'd', ''], [(0, 1), (1, 1), (2, 2), (3, 3), (4, 4)])
+('-a---x-d-', ['', '', 'b', '', '', ''], ['', 'a', '', '', 'x', 'd', ''], [(0, 0), (1, 1), (1, 2), (2, 2), (3, 3), (4, 4)])
+('-abxd-', ['', ''], ['', 'abxd', ''], [(0, 0), (4, 4)])
+('--xd', ['a', ''], ['', 'a', '', None, 'xd'], [(0, 1), (1, 2)])
+('-abxd', [''], ['', 'abxd'], [(0, 0)])
+300000
+100000
+2000
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+error Error -5 while decompressing data: incomplete or truncated stream
+error Error -3 while decompressing data: incorrect header check
+True
+(b'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz', b'tail', True)
+['l1\n', 'l2']
+BadGzipFile Not a gzipped file (b'xx')
+'ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923'
+'508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982'
+'38785df0b9d357f4da38395b3ad4bcaed486c108'
+'a330ea54bfa3607c874bd1cda0fa4b4ade6921639c71f083742f4b8e6880cf0e'
+ValueError digest_size must be between 1 and 64 bytes
+'786a02f74'
+'6d1a16d34e5543ffa9f6322de7fc17a0e1a41b56e9b1d2a74803b067d24e5f6696b60530009edb8dd0d12ca5c60a383d863ff024437a89fbf23f1b4c7069bacd'
+ValueError n must be a power of 2.
+IPv4Interface('1.2.3.4/24')
+IPv4Network('1.2.3.4/32')
+IPv6Address('::1')
+IPv4Network('10.0.0.0/8')
+[IPv4Network('10.0.0.1/32'), IPv4Network('10.0.0.2/31'), IPv4Network('10.0.0.4/30'), IPv4Network('10.0.0.8/31')]
+[IPv4Network('10.0.0.0/24')]
+[IPv4Network('10.0.0.2/31'), IPv4Network('10.0.0.4/30')]
+'1.0.0.0/255.255.255.0'
+[0.2939887783708758, 2.1049912361418537, 1.9182820934607503, 0.3237159083566066, 0.445814499896404, 1.2022359703359888, 1.3242391320720421, 0.43567528155040763]
+'Darwin'
+b'<~z@:B~>'
+b'\x00\x00\x00\x00ab'
+b'qwertyu'
+1

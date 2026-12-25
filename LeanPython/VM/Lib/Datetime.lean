@@ -900,7 +900,7 @@ def withFold (v : Value) (mk : Bool → M Value) : M Value := do
   if n != 0 && n != 1 then valueError "fold must be either 0 or 1"
   return r
 def reprTail (x : DT) : M (Array String) := do
-  return (if x.fold then #["fold=1"] else #[]) ++ (← if x.tz matches .none then pure #[] else return #[s!"tzinfo={← reprV x.tz}"])
+  return (if x.fold then #["fold=1"] else #[]) ++ (← if x.tz matches .none then pure #[] else do pure #[s!"tzinfo={← reprV x.tz}"])
 
 def initTime : BaseIO Unit := do
   let t := timeT

@@ -573,8 +573,8 @@ inductive Hit where
   | yes (b e : USize) (a : Array Nat) (last : Nat)
 deriving Inhabited
 
-@[extern c inline "({ extern void* memmem(const void*, size_t, const void*, size_t); const uint8_t* s_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#2); \
-  const uint8_t* r_ = #3 >= #4 ? 0 : n_ == 1 ? __builtin_memchr(s_ + #3, *lean_sarray_cptr(#2), #4 - #3) : memmem(s_ + #3, #4 - #3, lean_sarray_cptr(#2), n_); \
+@[extern c inline "({ \n%:ifdef __APPLE__\nextern size_t lp_memmem(size_t, size_t, size_t, size_t);\n%:define LP_MEMMEM(a, b, c, d) ((void*)lp_memmem((size_t)(a), b, (size_t)(c), d))\n%:else\nextern void* memmem(const void*, size_t, const void*, size_t);\n%:define LP_MEMMEM memmem\n%:endif\n const uint8_t* s_ = lean_sarray_cptr(#1); size_t n_ = lean_sarray_size(#2); \
+  const uint8_t* r_ = #3 >= #4 ? 0 : n_ == 1 ? __builtin_memchr(s_ + #3, *lean_sarray_cptr(#2), #4 - #3) : LP_MEMMEM(s_ + #3, #4 - #3, lean_sarray_cptr(#2), n_); \
   r_ ? (size_t)(r_ - s_) : (size_t)-1; })"]
 private opaque findPrim (s t : @& ByteArray) (i stop : USize) : USize
 /-- Where the bytes `t` are next in `s`, before `stop`. -/

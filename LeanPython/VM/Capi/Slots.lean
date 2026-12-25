@@ -21,7 +21,7 @@ initialize stubs : Cell (Array Clo) ← mkCell #[]
   | none => return 0
 
 -- Entry points, 16 bytes each: they put their number before the arguments.
-@[extern c inline "({ __asm__(\".ifndef PyLean_stubs\\n.pushsection .text\\n.p2align 4\\n.globl PyLean_stubs\\nPyLean_stubs:\\n.set i_, 0\\n.rept 32768\\n.p2align 4\\nmovl $i_, %eax\\njmp 1f\\n.set i_, i_+1\\n.endr\\n1: movq %r8, %r9\\nmovq %rcx, %r8\\nmovq %rdx, %rcx\\nmovq %rsi, %rdx\\nmovq %rdi, %rsi\\nmovl %eax, %edi\\njmp PyLean_stub\\n.popsection\\n.endif\\n\"); extern char PyLean_stubs[]; (size_t)PyLean_stubs + 16 * #1; })"]
+@[extern c inline "({\n%:ifdef __APPLE__\n__asm__(\".ifndef _PyLean_stubs\\n.pushsection __TEXT,__text,regular,pure_instructions\\n.p2align 4\\n.globl _PyLean_stubs\\n_PyLean_stubs:\\n.rept 32768\\n.p2align 4\\n adr x16, .\\n b 1f\\n.endr\\n1: adrp x17, _PyLean_stubs@PAGE\\n add x17, x17, _PyLean_stubs@PAGEOFF\\n sub x16, x16, x17\\n lsr x16, x16, 4\\n mov x5, x4\\n mov x4, x3\\n mov x3, x2\\n mov x2, x1\\n mov x1, x0\\n mov w0, w16\\n b _PyLean_stub\\n.popsection\\n.endif\\n\");\n%:else\n__asm__(\".ifndef PyLean_stubs\\n.pushsection .text\\n.p2align 4\\n.globl PyLean_stubs\\nPyLean_stubs:\\n.set i_, 0\\n.rept 32768\\n.p2align 4\\nmovl $i_, %eax\\njmp 1f\\n.set i_, i_+1\\n.endr\\n1: movq %r8, %r9\\nmovq %rcx, %r8\\nmovq %rdx, %rcx\\nmovq %rsi, %rdx\\nmovq %rdi, %rsi\\nmovl %eax, %edi\\njmp PyLean_stub\\n.popsection\\n.endif\\n\");\n%:endif\nextern char PyLean_stubs[]; (size_t)PyLean_stubs + 16 * #1; })"]
 private opaque stubPrim (i : USize) : BaseIO USize
 @[noinline] private def stubAddr (i : USize) : BaseIO USize := stubPrim i
 

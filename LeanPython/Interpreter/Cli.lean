@@ -89,7 +89,7 @@ def orNone {α : Type} (x : M α) : BaseIO (Option α) := do match ← x.toBaseI
 
 /-- `setlocale(LC_CTYPE, name)`; without a name, the present one. -/
 def setCtype (name : Option String) : BaseIO (Option String) := orNone do
-  let p ← c "setlocale" #[.i 0, match name with | some n => z n.toUTF8 | none => .i 0]
+  let p ← c "setlocale" #[.i (if System.Platform.isOSX then 2 else 0), match name with | some n => z n.toUTF8 | none => .i 0]
   if p == 0 then typeError "no such locale"
   return fsDecode (← cstrAt p.toNat.toUSize)
 
@@ -154,21 +154,25 @@ def settle (exe : String) (cf : Config) : IO (Except String Config) := do
   if classic && cf.setLocale && cf.mayCoerce then
     let fixed := ((← IO.getEnv "LC_ALL").getD "") != ""
     if coerce != some "0" && !fixed then
-      if let some n ← setCtype (some "C.UTF-8") then
+      for target in ["C.UTF-8", "C.utf8", "UTF-8"] do
+        let some n ← setCtype (some target) | continue
         name := n
         cf := { cf with coerced := 2 }
-        discard <| c? "setenv" #[z "LC_CTYPE".toUTF8, z "C.UTF-8".toUTF8, .i 1]
+        discard <| c? "setenv" #[z "LC_CTYPE".toUTF8, z target.toUTF8, .i 1]
         if coerce == some "warn" then
-          IO.eprintln "Python detected LC_CTYPE=C: LC_CTYPE coerced to C.UTF-8 (set another locale or PYTHONCOERCECLOCALE=0 to disable this locale coercion behavior)."
+          IO.eprintln s!"Python detected LC_CTYPE=C: LC_CTYPE coerced to {target} (set another locale or PYTHONCOERCECLOCALE=0 to disable this locale coercion behavior)."
+        break
     else if coerce == some "warn" then
       IO.eprintln "Python runtime initialized with LC_CTYPE=C (a locale with default ASCII encoding), which may cause Unicode compatibility problems. Using C.UTF-8, C.utf8, or UTF-8 (if available) as alternative Unicode-compatible locales is recommended."
-  if let some p ← c? "nl_langinfo" #[.i 14] then localeEnc.set (fsDecode (← cstrAt p.toNat.toUSize))
+  if let some p ← c? "nl_langinfo" #[.i (if System.Platform.isOSX then 0 else 14)] then localeEnc.set (fsDecode (← cstrAt p.toNat.toUSize))
   if !(← utf8Mode.get) then
     if (← localeEnc.get) == "ANSI_X3.4-1968" then
       -- arguments are bytes in that locale
       let argv ← cf.argv.mapM fun s => (asciiArg s : IO String)
       let origArgv ← cf.origArgv.mapM fun s => (asciiArg s : IO String)
       cf := { cf with argv, origArgv, ioEnc := if cf.given.contains "stdio_encoding" then cf.ioEnc else "ascii" }
+    -- macOS: arguments and names of files are UTF-8 in every locale
+    if (← localeEnc.get) == "US-ASCII" && !cf.given.contains "stdio_encoding" then cf := { cf with ioEnc := "ascii" }
     if !cf.given.contains "stdio_errors" && !["C", "POSIX", "C.UTF-8", "C.utf8", "UTF-8"].contains name then cf := { cf with ioErrors := "strict" }
   let digits := match x "int_max_str_digits" with
     | some v => some (v.getD "", "-X int_max_str_digits")
@@ -219,7 +223,8 @@ def progField (p : Program) : IO (Option (String × String)) := do
 
 /-- The name of the program and its arguments, as the system gave them: bytes that are not UTF-8 are kept as lone surrogates. -/
 def rawArgs (args : List String) : IO (Option String × List String) := do
-  let b ← try IO.FS.readBinFile "/proc/self/cmdline" catch _ => return (none, args)
+  let b ← cmdline
+  if b.size == 0 then return (none, args)
   let mut out := #[]
   let mut st := 0
   for i in [0:b.size] do

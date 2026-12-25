@@ -22,14 +22,15 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | `pip` and PyPI | works, binary wheels included | all 133 of our list of widely used packages give CPython's output in one real use each ([table](tests/packages/PACKAGES.md)) |
 | Packages with native code | ten packages checked in depth | same output as CPython for each, from a wheel and compiled from source |
 | C API and embedding | works | small extension modules (`tests/capi`) print what CPython prints; programs in C can embed the interpreter |
+| Systems | Linux x86-64; macOS on Apple processors since 25 December 2026 | on macOS, of 41,922 tests of CPython's suite 126 fail, each with its reason; nine of the ten native packages checked, the tenth wants a database server ([docs/macos.md](docs/macos.md)). Linux on ARM64 and Windows: no |
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
 | Speed | slower than CPython | <!-- speed.py mean -->about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs<!-- /mean --> |
-| Final check of everything | done on `ed43d48` and, for CPython's suite, on `1a99570` and `b13c388`; running again on the last correction, `ba0a921` | 99.41 % of CPython's 42,871 tests give CPython's result ([table](tests/final/results)); see the [plan](#order-of-the-work) |
-| Odoo 20 | a database with 34 applications, the answers of its server and 40 steps in a browser are as with CPython | of Odoo's own tests, 8538 of 8539 give CPython's result in the 21 groups of 24 that are finished; `website` is run again since a crash is corrected ([docs/odoo.md](docs/odoo.md)) |
+| Final check of everything | CPython's suite: done on `ed43d48` and on each correction since, the last one, `ba0a921`, included; the tests with threads and processes many times, the packages and Odoo: running on `ba0a921` | 99.41 % of CPython's 42,871 tests give CPython's result ([table](tests/final/results)); see the [plan](#order-of-the-work) |
+| Odoo 20 | a database with 34 applications, the answers of its server and 40 steps in a browser are as with CPython | of Odoo's own tests, 8943 of 8944 give CPython's result in the 22 groups of 24 that are finished; `website` does not finish: after 38 minutes the server needs more than the 2,560 MB that Odoo allows ([docs/odoo.md](docs/odoo.md)) |
 
-How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **On the frozen version `ed43d48`: 99.41 % of the 42,871 tests as with CPython, no crash, and a reason for each difference.** Its corrections `1a99570` and `b13c388` give the same 99.41 %; the figures of `ba0a921` will replace these.
+How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **On the frozen version `ed43d48`: 99.41 % of the 42,871 tests as with CPython, no crash, and a reason for each difference.** Its corrections `1a99570` and `b13c388` give the same 99.41 %, and so does `ba0a921`: each of the 669 parts of the suite has the result that it had on `b13c388`.
 
 ## Features
 
@@ -82,6 +83,8 @@ If you already cloned without `--recurse-submodules`, run:
 git submodule update --init --recursive
 ```
 
+**On a Mac with an Apple processor** the same commands work, with the command line tools of Xcode; `brew install openssl@3` gives `ssl`, and `brew install python@3.12` the CPython that the tests compare with. [docs/macos.md](docs/macos.md) says what differs there.
+
 The first build downloads the Lean toolchain and compiles everything: count on about half an hour with four processors. The result is one program of about 60 MB that contains the Python library.
 
 Write a Python file and run it:
@@ -109,7 +112,7 @@ lake exe leanPython -m _dev install /opt/leanpython   # bin/python3.12, python3.
 lake exe leanPython -m _dev config --includes         # what python3.12-config prints, without installing
 ```
 
-`sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
+`sysconfig` describes CPython's build on x86-64 Linux, or Homebrew's on macOS, so its `MODULE_*` variables are about modules that are written in Lean here.
 
 **Binary wheels**: `sys.implementation.name` is `cpython`, so that `pip` takes the wheels that PyPI holds for CPython 3.12 (`cp312`, `abi3`), which load without being compiled again. In a new environment, `pip` takes a few seconds for each of the packages below, more for `python-ldap`, which has no wheel and is compiled. To tell LeanPython from CPython, look at `sys.implementation._leanpython` or `sys.version`; its `.pyc` files have a name of their own (`leanpython-312-3`).
 
@@ -154,6 +157,7 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 ```
 
 - `libpython3.12.so` (46 MB) loads Lean's own shared library, `libleanshared.so` (246 MB), installed next to it: Lean's static runtime is compiled for programs only.
+- On macOS there is `libpython3.12.dylib` only, with `libleanshared.dylib`; the option `--allow-shlib-undefined` is not needed.
 - `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library. Link with `-Wl,--gc-sections`, which leaves the Lean compiler out (programs of 60 MB), and with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`: extension modules look for the C API in the program.
 - Several interpreters: `Py_NewInterpreter`, `Py_NewInterpreterFromConfig`, `Py_EndInterpreter`, `PyInterpreterState_GetDict`, data shared between interpreters. `PyInterpreterConfig_OWN_GIL` is accepted, but all interpreters share one lock.
 - `PyConfig` and `PyPreConfig`: all fields are read, and written with what was settled; the start may be made in two parts (`_init_main = 0`, `_Py_InitializeMain`), and again after `Py_Finalize`. Not supported: choosing the hash seed in `PyConfig`, or in the environment once the library is loaded (set `PYTHONHASHSEED` before: the library uses it when it is loaded), and the global structure `_PyRuntime`. The library is in the binary, so `home` and `PYTHONHOME` change `sys.prefix` but not where the library is read; the build tree of CPython (`pybuilddir.txt`) is not looked for, nor a `pyvenv.cfg` beside a program that embeds the interpreter.
@@ -257,6 +261,8 @@ The code is frozen. The final check of `ed43d48` found the faults that `1a99570`
 
 - **What another thread, or the object itself, changes in the middle of a call.** Two threads that share one `enumerate` of a generator lose numbers and get others twice; so do `iter(x)` and `reversed(x)` when `x` has a `__getitem__` in Python. A `recv` that waits on a socket goes on, once another thread has closed it and the system has given its number again, with the new one, where CPython raises `EBADF`. `os.write`, `re.sub` and a few others let a program resize the `bytearray` that they read. A set whose items change it from their own `__eq__` may lose another item. Found by reading the code again after the fault of `threading.local`; all versions have them, and they are being corrected.
 
+- **The memory of a long-lived server.** During the tests of Odoo's `website`, which drive a browser for three quarters of an hour, the server grows from 0.9 to 2.2 GB, and calls raise `MemoryError` at the limit that Odoo sets. The cause is not known yet, nor what CPython needs for the same tests; both are being measured.
+
 ### Planned
 
 - **Embedding**: `pyvenv.cfg` beside a program that embeds the interpreter.
@@ -283,6 +289,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 - Programs run on an evaluator over a tree. `co_code`, `dis` and `marshal` give CPython's bytecode, and code that is traced or monitored runs it.
 - Specialized instructions (`dis.dis(f, adaptive=True)`) come from bytecode that really ran, three to five times slower than the tree, so only observed code has them: what is typed at the prompt, and the functions made after the compilation of a program that names `_co_code_adaptive` or passes `adaptive=`. The library, and code that ran before, show the bytecode as it is before its first run. `-X adaptive`, or the environment variable `LEANPYTHON_ADAPTIVE=1`, observes everything from the start. The caches decide what is shown, never what is computed; versions and indexes in them are those of this interpreter.
+- On macOS, a thread that C code made has 512 KB of stack: Python raises `RecursionError` there at about 400 calls, CPython after 800. `nis` is absent.
 - Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
 - When the system refuses memory (`ulimit -v`, `resource.RLIMIT_AS`), a big request raises `MemoryError` within the statement, as in CPython. For small objects it is raised before the next statement: the statement that found no memory ends with its right value, on memory kept aside for this ([how](docs/runtime.md)). A single allocation above a sixteenth of the limit, in a function that does not try the size first, still ends the process. So does one call of a built-in function that takes all the memory by itself, item after item: `set`, `dict.fromkeys`, `list.extend`, `Counter` or `deque` of an iterator without end, `str.split` of a very long text, `itertools.tee` when one side is far ahead (`list`, `tuple`, `sorted` and `join` raise). `gc.collect()` may raise `MemoryError` where CPython's succeeds: its search takes about 16 bytes for each block of the heap, and is not made without them.
 - Several interpreters of one process share one lock, also when they ask for their own: they never run Python code at the same time. They share the built-in types, as in CPython, and interned strings: `sys.intern` of equal texts gives the same object in all of them. `PyInterpreterState_New` alone fails, for an interpreter is made and ended as a whole.

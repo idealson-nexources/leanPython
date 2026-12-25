@@ -68,7 +68,7 @@ def callbacks():
 
     c = PYFUNCTYPE(py_object, py_object, py_object)(called)
     print(c("x", [1]), seen)
-    print(fn("PyObject_CallFunctionObjArgs", py_object, py_object, py_object, c_void_p)(len, [1, 2, 3], None))
+    print(fn("PyObject_CallFunctionObjArgs", py_object, py_object)(len, py_object([1, 2, 3]), c_void_p(None)))
 
 
 def layouts():

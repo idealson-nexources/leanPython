@@ -139,6 +139,7 @@ Instructions of one turn, 20 items if nothing else is said:
 - `@[export]` functions cannot have borrowed parameters: export a copy that owns them, and count a reference in the C text before the call.
 - A set comprehension costs 1,160 instructions an item more than a list, which CPython does with 130: look at `PSet` and its hashes.
 - A generator: 3,500 instructions a value against 660. `genGo`, `genRun`, `genLight` in `Eval.lean`; up to 12 objects a value on 23 December. Done: the end of generators that are used up (`lightEnd`).
+- Generators one inside the other: a value of the innermost goes through every level, in CPython too, but a level costs 1,174 instructions here against 141 with `yield from`, and 1,630 against 183 with a `for` that yields again. `test_json`'s `test_highly_nested_objects_encoding`, 20,000 levels, takes minutes instead of 3 to 11 s for it, on Linux and on macOS. To begin with: let `yield from` ask the innermost generator directly while nothing else watches (no tracing, no exception thrown in), and keep the chain for tracebacks.
 - `struct` (`Lib/Struct.lean`): numbers are read and written in place now (0.62 of the instructions). Look at what is left with `objects.py -f` before writing anything.
 
 ## 10. Numbers
