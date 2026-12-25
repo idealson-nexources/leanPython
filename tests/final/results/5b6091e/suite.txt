@@ -1,0 +1,7 @@
+5b6091ef72e2a2f220536c649cdfb0e103671658 2026-12-25 22:11:16 +0300 Programme for speed and memory: B1 to B3 are done, and the decision that follows
+ef7a63e406d362f131c5a646048064edc94caddf4c79804898df41f7502008db
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with measure-e30da26 (tests/final/two.py):
+669 parts in both, 669 the same; seconds: 2095 and 2151
