@@ -512,7 +512,7 @@ def initType : BaseIO Unit := do
     match a[1]! with
     | .cls _ => return .bool (← isSubclassRaw a[1]! a[0]!)
     | v => return .bool (← plainSubclass v a[0]!)
-  reg typeT "mro" fun a _ => do
+  regO typeT "mro" 0 fun a => do
     let r ← cr a[0]!
     let mut ls := []
     for b in (← rdCls r).bases do if let .cls br := b then ls := ls ++ [(← rdCls br).mro.toList]
@@ -837,8 +837,13 @@ def initFuncs : BaseIO Unit := do
   for t in [biT, mdescT, wdescT, cdescT, mwrapT] do
     regGet t "__name__" fun v => return .str (← nf v).1
     regGet t "__qualname__" fun v => do
-      let (n, _, f, s) ← nf v
-      let o := match f.owner with | .cls _ => f.owner | _ => match s with | .none | .module _ => .none | s => typeOf s
+      let (n, k, f, s) ← nf v
+      -- a bound method is named after the class of its object, one made from a slot after the class that has it
+      let o := match f.owner, v with
+        | .cls _, .meth (.cls c) _ _ => if k == 2 then f.owner else .cls c
+        | .cls _, .meth .. => if k == 2 then f.owner else typeOf s
+        | .cls _, _ => f.owner
+        | _, _ => match s with | .none | .module _ => .none | s => typeOf s
       match o with | .none => return .str n | o => return .str ((← match o with | .cls r => (·.qualname) <$> rdCls r | o => clsName o) ++ "." ++ n)
     let key (v : Value) : M String := do
       let (n, _, f, s) ← nf v
@@ -963,7 +968,7 @@ def initFuncs : BaseIO Unit := do
     if a.size != 3 then typeError s!"__set_name__() takes 2 positional arguments but {a.size - 1} were given"
     (← pr a[0]!).modify ({ · with name := a[2]! }); return .none
   for (n, i) in [("getter", 0), ("setter", 1), ("deleter", 2)] do
-    reg propT n fun a _ => do
+    regO propT n 1 fun a => do
       let d ← (← pr a[0]!).get
       let f := a[1]!
       let old := if i == 0 then d.get else if i == 1 then d.set else d.del
@@ -1489,7 +1494,7 @@ def initCode : BaseIO Unit := do
     let .bool b := x | typeError "attribute value type must be bool"
     if b then opcodesSet.set true
     modDict (← frameDict f) (·.setStr "f_trace_opcodes" x))
-  reg frameT "clear" fun a _ => do
+  regO frameT "clear" 0 fun a => do
     let f ← frameOf a[0]!
     for top in #[← curFrame.get] ++ (← (← otherFrames.get)).map (some ·.1) do
       let mut cur := top

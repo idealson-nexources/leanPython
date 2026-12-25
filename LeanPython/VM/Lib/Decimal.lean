@@ -341,9 +341,9 @@ def va (t : Value) (name sg : String) (f : Value → Array Value → M Value) : 
 /-- Method of a context with `n` positional arguments. -/
 def pos (name : String) (n : Nat) (f : Value → Array Value → M Value) : BaseIO Unit :=
   reg ctxT name fun a kw => do
-    if !kw.isEmpty then typeError s!"decimal.Context.{name}() takes no keyword arguments"
+    if !kw.isEmpty then typeError s!"Context.{name}() takes no keyword arguments"
     if a.size != n + 1 then
-      if n == 1 then typeError s!"decimal.Context.{name}() takes exactly one argument ({a.size - 1} given)"
+      if n == 1 then typeError s!"Context.{name}() takes exactly one argument ({a.size - 1} given)"
       typeError s!"function takes exactly {n} argument{pl n} ({a.size - 1} given)"
     f a[0]! (a.extract 1 a.size)
 

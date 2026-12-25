@@ -45,7 +45,8 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
       if n == 0 then typeError s!"{qual}() takes no arguments ({a.size} given)"
       if n == 1 && minPos == 1 then typeError s!"{qual}() takes exactly one argument ({a.size} given)"
       let k := if a.size < minPos then minPos else n
-      if n == 3 && ["find", "rfind", "index", "rindex", "count", "startswith", "endswith"].contains fn then
+      -- those of texts and bytes, and `deque.index`, use `PyArg_ParseTuple`
+      if n == 3 && ["find", "rfind", "index", "rindex", "count", "startswith", "endswith"].contains fn && !qual.startsWith "list." && !qual.startsWith "tuple." then
         typeError s!"{fn}() takes at {if a.size < minPos then "least" else "most"} {k} argument{pl k} ({a.size} given)"
       typeError s!"{fn} expected {if minPos == n then "" else if a.size < minPos then "at least " else "at most "}{k} argument{pl k}, got {a.size}"
     return a ++ Array.replicate (n - a.size) .unbound
@@ -90,7 +91,7 @@ def regS (c : Value) (name sig : String) (f : Value → Array Value → M Value)
   let q := s!"{← clsName c}.{name}"
   -- a constructor is named after its class
   let shown := if name == "__init__" then ((q.splitOn ".").reverse[1]?).getD name else name
-  reg c name fun a kw => do
+  regRaw c name fun a kw => do
     let self := a[0]!
     let b ← bindSig shown q g.get (restArr a) kw
     holding self (f self b)

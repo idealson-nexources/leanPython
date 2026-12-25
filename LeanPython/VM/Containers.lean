@@ -186,7 +186,9 @@ def initSeqs : BaseIO Unit := do
     | _ => return .none
   for t in [rangeT, sliceT] do
     for (n, i) in [("start", 0), ("stop", 1), ("step", 2)] do regGet t n (part i) (member := true)
-    regS t "__reduce__" "" fun v _ => return .tuple #[t, .tuple #[← part 0 v, ← part 1 v, ← part 2 v]]
+    let reduce : Array Value → M Value := fun a => return .tuple #[t, .tuple #[← part 0 a[0]!, ← part 1 a[0]!, ← part 2 a[0]!]]
+    -- `METH_VARARGS` for a range: it looks at no argument
+    if isCls t rangeT then regRaw t "__reduce__" fun a _ => reduce a else regO t "__reduce__" 0 reduce
   let find (v x : Value) : M (Option Int) := do
     let .range a b s := v | return none
     match x with

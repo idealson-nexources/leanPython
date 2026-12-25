@@ -8,7 +8,7 @@ namespace LeanPython.VM
 /-- Register a method taking between `lo` and `hi` arguments besides `self`; keywords in
 `names` are moved to their position. `self` is passed as its builtin value. -/
 def regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value) (names : List String := []) : BaseIO Unit :=
-  reg c name fun a kw => do
+  regRaw c name fun a kw => do
     if a.isEmpty then typeError s!"unbound method {name}() needs an argument"
     let mut a := a.modify 0 Value.prim
     let given := a.size - 1
