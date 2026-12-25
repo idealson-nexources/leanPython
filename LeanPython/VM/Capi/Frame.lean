@@ -455,7 +455,7 @@ def functionSet (p v : USize) (name what : String) (ok : Value → Bool) : BaseI
   discard <| int0 (raise "NotImplementedError" "PyFunction_SetVectorcall is not supported")
 @[export PyLean_PyFunction_Vectorcall] def functionVectorcall (f args n names : USize) : BaseIO USize := obj do
   let k := (n &&& 0x7FFFFFFFFFFFFFFF).toNat
-  callKw (← fromC f) (← argArr args k) (← fastStub.kwAfter args k names)
+  callNamed (← fromC f) (← argArr args k) (← fastStub.kwAfter args k names)
 
 @[export PyMethod_Function] def methodFunction (p : USize) : BaseIO USize := leaf 0 do
   match ← fromC p with | .meth _ f _ => lend p 1 f | _ => badCall
@@ -664,7 +664,7 @@ initialize nativeCall.set fun f args kw => do
       -- a type of C from its call to its end: one crossing for `tp_new` and `tp_init`
       if t == 0 then return none
       if !(← callsC t) then return none
-      let k ← if kw.isEmpty then pure 0 else toC (← mkDict (kw.foldl (fun d (n, v) => d.setStr n v) .empty))
+      let k ← if kw.isEmpty then pure 0 else toC (← mkDict (← dictOfKw kw))
       let o ← (withTuple args 0 fun a => inC (typeCall t a k)).toBaseIO
       decRef? k
       match o with

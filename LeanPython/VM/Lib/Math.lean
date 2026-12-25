@@ -308,7 +308,11 @@ def initMath : BaseIO Unit := do
     match a[0]! with
     | .float x => return .int (← floatToInt (f x))
     | v => match ← special v sp with
-      | some g => call g #[v]
+      | some g =>
+        let v' ← oneMore v
+        let r ← call g #[v]
+        held v'
+        return r
       | none =>
         if n == "trunc" then typeError s!"type {← typeName v} doesn't define __trunc__ method"
         return .int (← floatToInt (f (← toFloat v)))

@@ -55,7 +55,7 @@ where
 def subclassNote (what : String) (r : Value) (base : String) : M Unit := do
   issue "DeprecationWarning" s!"{what} returned non-{base} (type {← typeName r}).  The ability to return an instance of a strict subclass of {base} is deprecated, and may not be supported in a future version of Python."
 
-def toInt (v : Value) : M Int := do
+def toInt (v : @& Value) : M Int := do
   let viaInt : M (Option Int) := do
     let some f ← special v "__int__" | return none
     let r ← call f #[v]
@@ -103,7 +103,7 @@ def roundInt (n nd : Int) : Int :=
     if n < 0 then -q else q
 
 /-- `float.__round__` and `int.__round__`. -/
-def pyRound (v nd : Value) : M Value := do
+def pyRound (v nd : @& Value) : M Value := do
   let v' := if v matches .obj .. then Value.none else v
   match v', nd with
   | .float f, .none => return .int (← floatToInt (roundFloat f 0))
@@ -115,7 +115,11 @@ def pyRound (v nd : Value) : M Value := do
   | .int n, d => return .int (roundInt n (← index d))
   | .bool b, _ => return .int (if b then 1 else 0)
   | _, _ => match ← special v "__round__" with
-    | some f => call f (if nd matches .none then #[v] else #[v, nd])
+    | some f =>
+      let v' ← oneMore v
+      let r ← call f (if nd matches .none then #[v] else #[v, nd])
+      held v'
+      return r
     | none => typeError s!"type {← typeName v} doesn't define __round__ method"
 
 def floatHex (f : Float) : String :=
@@ -173,15 +177,16 @@ def dictUpdate (r : U) (v : Value) : M Unit := do
         if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
   if let .dict s := v.prim then if ← isStock v "__iter__" then return ← merge s
   if let some ks ← tryAttr v "keys" then
-    for k in ← fastArr (← call ks #[]) do dictSetR r k (← getitem v k)
+    for k in ← keysOf v ks do dictSetR r k (← getitem v k)
   else
     let it ← getIter v
     let mut i := 0
     repeat do
       let some p ← next? it | break
-      let kv ← match ← iterOpt p with
-        | some it => toArr it
-        | none => typeError s!"cannot convert dictionary update sequence element #{i} to a sequence"
+      let kv ← match p with
+        | .tuple a => pure a
+        | _ => try fastArr p catch e =>
+          if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
       if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
       dictSetR r kv[0]! kv[1]!
       i := i + 1
@@ -248,17 +253,15 @@ def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
   | _ => pure ()
   if let some n ← (try index? v catch e => if ← isExc e "TypeError" then pure none else throw e) then return ← count n
   if let some b ← bytesAny? v then return b
-  match ← iterOpt v with
-  | some it =>
-    if !arr then discard <| askLength v (most := 0x7FFFFFFFFFFFFFFF - 33)
-    let mut out := ByteArray.empty
-    repeat do
-      let some x ← next? it | break
-      let n ← index x
-      if n < 0 || n > 255 then valueError (if arr then "byte must be in range(0, 256)" else "bytes must be in range(0, 256)")
-      out := out.push n.toNat.toUInt8
-    return out
-  | none => typeError s!"cannot convert '{← typeName v}' object to bytes"
+  let it ← iterOr v (return s!"cannot convert '{← typeName v}' object to {if arr then "bytearray" else "bytes"}")
+  if !arr then discard <| askLength v (most := 0x7FFFFFFFFFFFFFFF - 33)
+  let mut out := ByteArray.empty
+  repeat do
+    let some x ← next? it | break
+    let n ← index x
+    if n < 0 || n > 255 then valueError (if arr then "byte must be in range(0, 256)" else "bytes must be in range(0, 256)")
+    out := out.push n.toNat.toUInt8
+  return out
 
 -- ============================================================
 -- Protocol methods shared by all builtin types
@@ -281,7 +284,7 @@ def initProtocols : BaseIO Unit := do
         if isCls (typeOf a[0]!) t then return .str (← reprV a[0]!)
         -- subclasses show their name
         let n ← typeName a[0]!
-        return .str (← withReprGuard a[0]! s!"{n}(...)" do
+        return .str (← withReprGuard a[0]! s!"{n}(...)" <| recurse (units := 2) " while getting the repr of an object" do
           let es ← (← toArr a[0]!.prim).mapM reprV
           return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
     if [listT, dictT, setT, bytearrayT, keysT, itemsT].any (isCls t ·) then regV t "__hash__" .none
@@ -320,7 +323,7 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
   | .mod, .bytes s, _ => return some (.bytes (unLatin1 (← percent (latin1 s) b true)))
   | .mod, .bytearray r, _ => return some (.bytearray (← mkU (unLatin1 (← percent (latin1 (← (r.ref ByteArray).get)) b true))))
   | .bitOr, .dict x, .dict y => do
-    let r ← mkU (← rdDict x)
+    let r ← mkU (← rdDict x).copy
     dictUpdate r (.dict y)
     return some (.dict r)
   | _, _, _ =>

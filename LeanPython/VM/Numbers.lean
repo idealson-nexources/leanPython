@@ -99,6 +99,31 @@ def floatOfText (v : Value) : M (Option Float) := do
       | none => bad (← reprV (if p matches .opq _ then v else p))
     | none => return none
 
+/-- `float.__new__`. -/
+def floatNew (cls : Value) (v : @& Value) : M Value := do
+  if isCls cls floatT then if v matches .float _ then return v
+  let f ← match ← (if v matches .obj .. then (do
+      if (v.prim matches .str _ | .bytes _ | .bytearray _) || (← special v "__float__").isSome || (← special v "__index__").isSome || (← bufOf? v).isNone then return none
+      floatOfText v) else floatOfText v) with
+    | some f => pure f
+    | none =>
+      if (← special v "__float__").isSome || (← special v "__index__").isSome || isNum v then
+        match v with
+        | .obj .. => match ← special v "__float__" with
+          | some f => do
+            let r ← call f #[v]
+            match r.prim with
+            | .float x => do
+              if r matches .obj .. then subclassNote s!"{← typeName v}.__float__" r "float"
+              pure x
+            | _ => typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
+          | none => toFloat (.int (← index v))
+        | _ => toFloat v
+      else match ← floatOfText v with
+        | some f => pure f
+        | none => typeError s!"float() argument must be a string or a real number, not '{← typeName v}'"
+  wrapAs cls floatT (.float f)
+
 def isInt (v : Value) : Bool := v.prim matches .int _ | .bool _
 
 initialize do
@@ -161,7 +186,10 @@ initialize do
     | .unbound, _ => typeError "int() missing string argument"
     | x, .unbound =>
       if isCls cls intT && x matches .int _ then return x
-      wrapAs cls intT (.int (← toInt x))
+      let x' ← oneMore x
+      let n ← toInt x
+      held x'
+      wrapAs cls intT (.int n)
     | x, b => wrapAs cls intT (.int (← intParse x (← index b)))
   let fl (t : Value) (n : String) (f : Value → M Int) := regS t n "" fun v _ => return .int (← f v.prim)
   for n in ["__floor__", "__ceil__", "__index__"] do fl intT n index
@@ -208,33 +236,10 @@ initialize do
     if isCls cls intT then return n else call cls #[n]
   -- bool
   setFlags boolT (final := true)
-  regNew boolT "x=False, /" fun _ a => return .bool (← truthy (dUnb a[0]! (.bool false)))
+  regNew boolT "x=False, /" fun _ a => do if a[0]! matches .unbound then return .bool false else return .bool (← truthy a[0]!)
   regS boolT "__repr__" "" fun v _ => return .str (← reprV v.prim)
   -- float
-  regNew floatT "x=0, /" fun cls a => do
-    let v := dUnb a[0]! (.float 0)
-    if isCls cls floatT then if v matches .float _ then return v
-    let f ← match ← (if v matches .obj .. then (do
-        if (v.prim matches .str _ | .bytes _ | .bytearray _) || (← special v "__float__").isSome || (← special v "__index__").isSome || (← bufOf? v).isNone then return none
-        floatOfText v) else floatOfText v) with
-      | some f => pure f
-      | none =>
-        if (← special v "__float__").isSome || (← special v "__index__").isSome || isNum v then
-          match v with
-          | .obj .. => match ← special v "__float__" with
-            | some f => do
-              let r ← call f #[v]
-              match r.prim with
-              | .float x => do
-                if r matches .obj .. then subclassNote s!"{← typeName v}.__float__" r "float"
-                pure x
-              | _ => typeError s!"{← typeName v}.__float__ returned non-float (type {← typeName r})"
-            | none => toFloat (.int (← index v))
-          | _ => toFloat v
-        else match ← floatOfText v with
-          | some f => pure f
-          | none => typeError s!"float() argument must be a string or a real number, not '{← typeName v}'"
-    wrapAs cls floatT (.float f)
+  regNew floatT "x=0, /" fun cls a => if a[0]! matches .unbound then wrapAs cls floatT (.float 0) else floatNew cls a[0]!
   regS floatT "is_integer" "" fun v _ => do let f ← toFloat v.prim; return .bool (f == f.floor && f.isFinite)
   regS floatT "hex" "" fun v _ => return .str (floatHex (← toFloat v.prim))
   regS floatT "as_integer_ratio" "" fun v _ => do
@@ -270,7 +275,12 @@ initialize do
       let viaC ← if r matches .complex .. then pure none else special r "__complex__"
       match viaC with
       | some f =>
+        -- the bound method, and the tuple of arguments
+        let r' ← oneMore r
+        let r'' ← oneMore r
         let z ← call f #[r]
+        held r'
+        held r''
         match z.prim with
         | .complex x y =>
           if z matches .obj .. then subclassNote "__complex__" z "complex"

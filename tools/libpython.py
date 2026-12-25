@@ -76,7 +76,8 @@ def main():
     if not os.path.lexists(f"{OUT}/libpython3.12.so"):
         os.symlink(NAME, f"{OUT}/libpython3.12.so")
     arguments = re.findall(r'"([^"\n]*)"', open(f"{ROOT}/.lake/build/bin/{NAME}.rsp").read())
-    static([a for a in arguments if a.endswith(".o")], lean)
+    # Lake names them `.c.o` with its artifact cache, `.c.o.export` without
+    static([a for a in arguments if a.endswith((".o", ".o.export"))], lean)
     listing()
 
 

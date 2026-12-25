@@ -178,7 +178,7 @@ nothing is left; 5: end of 4. -/
     while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
     __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } r_; })"]
 private opaque keepAsidePrim (op : UInt8) : BaseIO UInt8
-@[noinline] def keepAside (op : UInt8) : BaseIO UInt8 := keepAsidePrim op
+@[noinline, export lp_keep_aside] def keepAside (op : UInt8) : BaseIO UInt8 := keepAsidePrim op
 /-- Called by the allocator now and then, and when it finds nothing (`force`): nothing is allocated here. -/
 @[export lp_low_memory] private def lowMemory (force : Bool) (_ : UInt64) (_ : USize) : BaseIO Unit := do
   if force then
@@ -618,6 +618,11 @@ private unsafe def sameArrImpl (a b : Array Value) : { r : Bool // r = true → 
 def sameArr (a b : Array Value) : Bool := (sameArrPrim a b).1
 theorem eq_of_sameArr {a b : Array Value} (h : sameArr a b = true) : a = b := (sameArrPrim a b).2 h
 
+private unsafe def sameStrImpl (a b : String) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
+@[implemented_by sameStrImpl] private opaque sameStrPrim (a b : String) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
+/-- Are these the same text in memory? See `sameObj` for what the logic knows of it. -/
+def sameStr (a b : String) : Bool := (sameStrPrim a b).1
+theorem eq_of_sameStr {a b : String} (h : sameStr a b = true) : a = b := (sameStrPrim a b).2 h
 private unsafe def sameBytesImpl (a b : ByteArray) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
 @[implemented_by sameBytesImpl] private opaque sameBytesPrim (a b : ByteArray) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
 def sameBytes (a b : ByteArray) : Bool := (sameBytesPrim a b).1

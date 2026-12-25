@@ -209,7 +209,8 @@ def initDeque : BaseIO Unit := do
   regGet dequeT "maxlen" fun v => return ((← (← dq v).get).max.map fun n => Value.int n).getD .none
   regV dequeT "__hash__" .none
   regS dequeT "__repr__" "" fun v _ => do
-    let s ← withReprGuard v "[...]" do
+    -- through a list, in CPython
+    let s ← withReprGuard v "[...]" <| recurse " while getting the repr of an object" do
       let d ← (← dq v).get
       let xs ← d.toArray.toList.mapM reprV
       return s!"{← shortName v}([{", ".intercalate xs}]{match d.max with | some n => s!", maxlen={n}" | none => ""})"
@@ -225,7 +226,7 @@ def initDeque : BaseIO Unit := do
       let x := (← (← dq v).get).toArray
       let y := (← (← dq a[0]!).get).toArray
       if (op == .eq || op == .notEq) && v.is a[0]! then return .bool (op == .eq)
-      return .bool (← seqCmp op x y)
+      return .bool (← recurse " in comparison" (seqCmp op x y))
   let limit (d : Deque) (xs : Array Value) : Deque :=
     { d with front := #[], back := match d.max with | some m => xs.extract (xs.size - m) xs.size | none => xs, ver := d.ver + 1 }
   regS dequeT "__add__" "other, /" fun v a => do
@@ -337,7 +338,7 @@ def initDicts : BaseIO Unit := do
             if xs.size != 2 then valueError s!"{if xs.size > 2 then "too many values to unpack (expected 2)" else s!"need more than {xs.size} value{pl xs.size} to unpack"}"
             setitem v xs[0]! xs[1]!
             return true
-    for (k, x) in kw do setitem v (.str k) x
+    for (k, x) in kw do setitem v (← argKey k) x
   reg odictT "__init__" fun a kw => do update a[0]! (a.extract 1 a.size) kw "expected at most 1 arguments, got 2" |> fun x => (if a.size > 2 then typeError s!"OrderedDict expected at most 1 argument, got {a.size - 1}" else x); return .none
   reg odictT "update" fun a kw => do
     if a.size > 2 then typeError s!"update() takes at most 1 positional argument ({a.size - 1} given)"
@@ -385,7 +386,7 @@ def initDicts : BaseIO Unit := do
     if ← plain v then
       let d ← rdDict (← dOf v)
       for (k, _) in d.items do discard <| getitem (.dict (← dOf v)) k
-      modDict (← dOf r) fun o => { d with slots := o.slots, guard := o.guard }
+      modDict (← dOf r) fun o => { d with slots := o.slots, guard := o.guard, fwd := none }
     else
       for k in (← rdDict (← dOf v)).keys do setitem r k (← getitem v k)
     return r
@@ -408,7 +409,7 @@ def initDicts : BaseIO Unit := do
   regS odictT "__eq__" "other, /" fun v a => do
     match a[0]!.prim with
     | .dict y =>
-      if !(← dictEq (← dOf v) y) then return .bool false
+      if !(← recurse " in comparison" do dictEq (← dOf v) y) then return .bool false
       if ← isOd a[0]! then
         let x := (← rdDict (← dOf v)).keys
         let y := (← rdDict y).keys
@@ -429,7 +430,8 @@ def initDicts : BaseIO Unit := do
     match ← callMeth v "__eq__" #[a[0]!] with | .bool b => return .bool !b | r => return r
   regV odictT "__hash__" .none
   regS odictT "__repr__" "" fun v _ => do
-    let s ← withReprGuard v "..." do
+    -- through a copy, in CPython
+    let s ← withReprGuard v "..." <| recurse (units := 2) " while getting the repr of an object" do
       let n ← shortName v
       let d ← rdDict (← dOf v)
       if d.live == 0 then return n ++ "()"

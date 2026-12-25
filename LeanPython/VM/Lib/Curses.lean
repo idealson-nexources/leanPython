@@ -226,10 +226,10 @@ def readText (name fn : String) (wait : Bool) (v : Value) (a : Array Value) : M 
   let w ← winOf v
   let buf ← room 1024
   let n := min (n?.getD 1023) 1023
-  let act := match at' with
-    | some (y, x) => ci ("mvw" ++ fn) #[.p w, .i y, .i x, .b buf, .i n]
-    | none => ci ("w" ++ fn) #[.p w, .b buf, .i n]
-  let r ← if wait then blocking act else act
+  let (fn, args) := match at' with
+    | some (y, x) => ("mvw" ++ fn, #[.p w, .i y, .i x, .b buf, .i n])
+    | none => ("w" ++ fn, #[.p w, .b buf, .i n])
+  let r ← if wait then blockingInt fn args else ci fn args
   return .bytes (if r == -1 then .empty else upToNul buf)
 
 def refresh (name pad plain : String) (v : Value) (a : Array Value) : M Value := do
@@ -240,9 +240,9 @@ def refresh (name pad plain : String) (v : Value) (a : Array Value) : M Value :=
     | _ => typeError s!"_curses.window.{name} requires 0 to 6 arguments"
   if ← isPad w then
     if ns.isEmpty then fail (if name == "refresh" then "refresh() for a pad requires 6 arguments" else s!"{name}() called for a pad requires 6 arguments")
-    return ← check (← blocking (ci pad (#[.p w] ++ ns.map .i))) pad
+    return ← check (← blockingInt pad (#[.p w] ++ ns.map .i)) pad
   if !ns.isEmpty then typeError s!"{name}() takes no arguments (6 given)"
-  check (← blocking (ci plain #[.p w])) (if name == "refresh" then pad else plain)
+  check (← blockingInt plain #[.p w]) (if name == "refresh" then pad else plain)
 
 def copyWin (name : String) (v : Value) (a : Array Value) : M Value := do
   if a.size != 1 && a.size != 7 then typeError s!"_curses.window.{name} requires 1 to 7 arguments"
@@ -257,8 +257,8 @@ def copyWin (name : String) (v : Value) (a : Array Value) : M Value := do
 def getKeyCode (name : String) (v : Value) (a : Array Value) : M Int := do
   let w ← winOf v
   match ← yx name a with
-  | none => blocking (ci "wgetch" #[.p w])
-  | some (y, x) => blocking (ci "mvwgetch" #[.p w, .i y, .i x])
+  | none => blockingInt "wgetch" #[.p w]
+  | some (y, x) => blockingInt "mvwgetch" #[.p w, .i y, .i x]
 
 def subWindow (name : String) (a : Array Value) : M (Array Int) := do
   match a.size with
@@ -384,8 +384,8 @@ initialize do
     let w ← winOf v
     let out ← room 8
     let n ← match ← yx "get_wch" a with
-      | none => blocking (ci "wget_wch" #[.p w, .b out])
-      | some (y, x) => blocking (ci "mvwget_wch" #[.p w, .i y, .i x, .b out])
+      | none => blockingInt "wget_wch" #[.p w, .b out]
+      | some (y, x) => blockingInt "mvwget_wch" #[.p w, .i y, .i x, .b out]
     if n == -1 then
       (← signalHook.get)
       fail "no input"

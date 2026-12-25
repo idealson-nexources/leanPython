@@ -15,8 +15,20 @@ initialize embedded : Cell (Std.HashMap String String) ← mkCell {}
 initialize libPackages : Cell (Std.HashSet String) ← mkCell {}
 /-- Native modules, completed by their embedded Python part if there is one. -/
 initialize natives : Cell (Std.HashMap String (M Dict)) ← mkCell {}
-/-- Native modules that exist only if this holds (a system library is present). -/
+/-- Native modules that exist only if this holds: a system library is there, which this opens. -/
 initialize nativeCond : Cell (Std.HashMap String (BaseIO Bool)) ← mkCell {}
+/-- The native module of this name, unless it needs a library that the system does not have. All that imports or looks for a module asks here.
+The libraries are opened when a module is asked for, not before: until then `sys.builtin_module_names` does not list the modules that need one.
+`importlib` makes only modules that are listed. -/
+def native? (name : String) : BaseIO (Option (M Dict)) := do
+  let some init := (← natives.get)[name]? | return none
+  if let some there := (← nativeCond.get)[name]? then
+    if !(← there) then return none
+    if let some (.tuple a) := (← rdDict sysD).getStr? "builtin_module_names" then
+      if !a.any (fun | .str s => s == name | _ => false) then modDict sysD (·.setStr "builtin_module_names" (.tuple ((a.push (.str name)).qsort less)))
+  return some init
+where
+  less (a b : Value) : Bool := match a, b with | .str a, .str b => a < b | _, _ => false
 /-- What to run once a native module is in place. -/
 initialize nativeExec : Cell (Std.HashMap String (M Unit)) ← mkCell {}
 /-- Operations on type parameters. -/
@@ -528,36 +540,46 @@ def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
 -- Names
 -- ============================================================
 
-/-- Mappings that look names up in their own way, given as globals or builtins: with the `Dict` that
-stands for them in frames, and whether that is an empty substitute. -/
-initialize oddNs : Cell (Array (U × Value)) ← mkCell #[]
+/-- Was some mapping that looks names up in its own way given as globals or builtins? The `Dict` that stands for it in frames knows it, in the cell of its
+`fwd`: a dict with three slots, `dummy`, which no other dict that a `fwd` leads to has there, `true` and the mapping; or `false` and, for a dict of a
+subclass, the same object around `None`, for it holds this very dict. A table here would keep both for ever. -/
+initialize oddSeen : Cell Bool ← mkCell false
 /-- Does the class of a dict change how items are read? -/
 def isOdd (v : Value) (missing : Bool) : BaseIO Bool := do
   let .obj c _ (.dict _) := v | return false
   if let some (.func _) ← lookupMro c "__getitem__" then return true
   return missing && ((← lookupMro c "__missing__") matches some (.func _))
+/-- The mapping that `d` stands for, if there is one. -/
+def oddOf (d : U) : BaseIO Value := do
+  let some w := (← rdDict d).fwd | return .unbound
+  -- the dict of a class: what it leads to is no dict
+  if w.addr == Dict.ofClass.addr then return .unbound
+  match (← rdDict w).slots with
+  | #[.dummy, .bool true, v] => return v
+  | #[.dummy, .bool false, .obj c a _] => return .obj c a (.dict d)
+  | _ => return .unbound
 /-- Look `n` up in the mapping that `d` stands for. -/
 def oddGet (d : U) (n : String) : M Value := do
-  let some (_, o) := (← oddNs.get).find? (·.1.addr == d.addr) | return .unbound
+  let o ← oddOf d
+  if o matches .unbound then return .unbound
   try getitem o (.str n) catch e => if ← isExc e "KeyError" then return .unbound else throw e
+private def oddMark (own : Bool) (v : Value) : BaseIO U := do
+  oddSeen.set true
+  mkU { Dict.empty with slots := #[.dummy, .bool own, v] }
 /-- Remember the globals `v`, a dict of a subclass. -/
 def noteGlobals (v : Value) : BaseIO Unit := do
-  if let .obj _ _ (.dict d) := v then
+  if let .obj c a (.dict d) := v then
     if ← isOdd v true then
-      if !((← oddNs.get).any (·.1.addr == d.addr)) then oddNs.modify (·.push (d, v))
+      if (← oddOf d) matches .unbound then
+        let w ← oddMark false (.obj c a .none)
+        modDict d ({ · with fwd := some w })
 
 /-- An empty dict standing for the mapping `v`. -/
-def standIn (v : Value) : BaseIO U := do
-  match (← oddNs.get).find? fun (_, o) => o.is v with
-  | some (d, _) => return d
-  | none =>
-    let d ← mkU Dict.empty
-    oddNs.modify (·.push (d, v))
-    return d
+def standIn (v : Value) : BaseIO U := do mkU { Dict.empty with fwd := some (← oddMark true v) }
 
 /-- A name that neither dict holds as such. -/
 def lookupOdd (fr : Frame) (n : String) (p : Nat) : M Value := do
-  if (← oddNs.get).size > 0 then
+  if ← oddSeen.get then
     for d in [fr.globals, fr.builtins] do
       match ← oddGet d n with
       | .unbound => pure ()
@@ -663,13 +685,13 @@ def setNm : Nm := "__set__"
   | _ => ev fr e
 
 /-- After `AttributeError` from a descriptor: `__getattr__`, if there is one. -/
-@[noinline] def fetchLast (cr : U) (o : Value) (n : Nm) (e : Value) : M Value := do
+@[noinline] def fetchLast (cr : U) (o : @& Value) (n : Nm) (e : Value) : M Value := do
   if !(← isExc e "AttributeError") then throw e
   match ← lookupMro (.cls cr) "__getattr__" with
   | some g => (do call (← bind g o (.cls cr)) #[.str n.s] : M Value).cases (err := fun e => do tellAttr o n.s e; throw e) pure
   | none => tellAttr o n.s e; throw e
 /-- `getattr`, with the most common cases first. -/
-def fetch (o : Value) (n : Nm) : M Value := do
+def fetch (o : @& Value) (n : Nm) : M Value := do
   match o with
   | .super (.cls c) s@(.obj (.cls r) _ _) =>
     if n.s != "__class__" then if let f@(.func _) ← mroStrAfter r c n.h n.s then return .meth s f
@@ -701,7 +723,7 @@ def fetch (o : Value) (n : Nm) : M Value := do
         if !(← isDataDescr a) then match ← own with
           | .unbound => pure ()
           | v => return v
-        (call g #[a, o, .cls cr]).cases (err := fetchLast cr o n) pure
+        (do let r ← call g #[a, o, .cls cr]; held a; return r : M Value).cases (err := fetchLast cr o n) pure
       | _ => match ← wrapped a (.cls cr) with
         | .unbound => getattr o n
         | x => match ← own with
@@ -717,7 +739,7 @@ def fetch (o : Value) (n : Nm) : M Value := do
   | _ => getattr o n
 
 /-- `setattr`, with the most common cases first. -/
-def store (o : Value) (n : Nm) (v : Value) : M Unit := do
+def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
   match o with
   | .obj (.cls cr) d _ =>
     let k ← clsKind cr
@@ -730,7 +752,7 @@ def store (o : Value) (n : Nm) (v : Value) : M Unit := do
       if (← rdDict d).fwd.isSome then setattr o n v
       else modDict d (·.setStrH n.h n.s v)
     | a@(.obj (.cls ar) _ _) => match ← mroStr ar setNm.h setNm.s with
-      | s@(.func _) => discard <| call s #[a, o, v]
+      | s@(.func _) => discard <| call s #[a, o, v]; held a; held v
       | _ => setattr o n v
     | _ => setattr o n v
   | _ => setattr o n v
@@ -799,7 +821,9 @@ partial def placeKw (fd : @& FuncData) (i : @& CodeInfo) (kw : @& Kw) (j : Nat) 
     if q ≥ i.nposonly && q < i.npos + i.nkw then
       if !(a[q]! matches .unbound) then typeError s!"{fd.qual}() got multiple values for argument '{k}'"
       placeKw fd i kw (j + 1) (a.set! q v) extra
-    else if i.hasKw then placeKw fd i kw (j + 1) a (extra.setStr k v)
+    else if i.hasKw then
+      if ← anyOwn.get then placeKw fd i kw (j + 1) a (← dictSet extra (← argKey k) v)
+      else placeKw fd i kw (j + 1) a (extra.setStr k v)
     else unexpectedKw fd kw k
   else return (a, extra)
 
@@ -888,16 +912,35 @@ where
     | .tuple ts => ts.anyM go
     | _ => isSubclassRaw (typeOf e) t
 
-def enterCtx (m : Value) : M (Value × Value) := do
+def enterCtx (m : @& Value) : M (Value × Value) := do
   let some en ← special m "__enter__" | typeError s!"'{← typeName m}' object does not support the context manager protocol"
   let some ex ← special m "__exit__" | typeError s!"'{← typeName m}' object does not support the context manager protocol (missed __exit__ method)"
-  return (← call en #[m], ex)
+  -- the bound methods `__enter__` and `__exit__` hold it as well
+  let m' ← oneMore m
+  let r ← call en #[m]
+  held m'
+  return (r, ex)
+
+/-- `__exit__` when nothing was raised. -/
+def leaveCtx (m : @& Value) (ex : Value) : M Unit := do
+  discard <| call ex #[m, .none, .none, .none]
+
+/-- `truthy` of the left side of `and` and `or`, whose copy stays on the stack. -/
+@[inline] def truthTwice (x : @& Value) : M Bool := do
+  match x with
+  | .bool b => return b
+  | .obj .. =>
+    let x' ← oneMore x
+    let r ← truthy x
+    held x'
+    return r
+  | _ => truthy x
 
 def excTb (e : Value) : BaseIO Value := do
   match e.prim with | .exc r => return (← rdExc r).tb | _ => return .none
 
 /-- Run `__exit__` for exception `e`; true if it is swallowed. -/
-def exitCtx (fr : Frame) (p : Nat) (m ex e : Value) : M Bool := do
+def exitCtx (fr : Frame) (p : Nat) (m : @& Value) (ex e : Value) : M Bool := do
   caughtAt fr e
   traceIn fr p
   let saved ← curExc.get
@@ -1222,6 +1265,10 @@ def funcStr (f : Value) : M String := do
     | _ => return q ++ "()"
   | _ => strV f
 
+/-- What the method `keys` of `v` gives, called `name` (`PyMapping_Keys`). -/
+def keysOf (v keys : Value) (name : String := "keys") : M (Array Value) := do
+  let ks ← call keys #[]
+  fastOr ks (return s!"{← typeName v}.{name}() returned a non-iterable (type {← typeName ks})")
 /-- Items of a mapping, `none` if it is not one. -/
 def mapItems? (v : Value) : M (Option (Array (Value × Value))) := do
   match v with
@@ -1231,17 +1278,20 @@ def mapItems? (v : Value) : M (Option (Array (Value × Value))) := do
       -- CPython reads directly those that iterate as `dict` does, whatever else they redefine
       if let some (.bi ..) ← lookupMro (typeOf v) "__iter__" then return some (← rdDict r).items
     match ← tryAttr v "keys" with
-    | some k => return some (← (← fastArr (← call k #[])).mapM fun k => return (k, ← getitem v k))
+    | some k => return some (← (← keysOf v k).mapM fun k => return (k, ← getitem v k))
     | none => return none
 def mapItems (v : Value) : M (Array (Value × Value)) := do
   match ← mapItems? v with
   | some a => return a
   | none => typeError s!"'{← typeName v}' object is not a mapping"
 
-/-- Is the object iterable at all? -/
+/-- Is the object iterable at all? One whose class has `None` for `__iter__` gets its message from `getIter`. -/
 def iterable (v : Value) : M Bool := do
   match v with
-  | .obj .. | .cls _ | .module _ => return (← special v "__iter__").isSome || (← special v "__getitem__").isSome
+  | .obj .. | .cls _ | .module _ =>
+    if (← special v "__iter__").isSome then return true
+    if (← special v "__getitem__").isSome then return true
+    isNoneSlot v "__iter__"
   | .int _ | .none | .float _ | .bool _ | .func _ | .bi .. | .meth .. | .complex .. | .ellipsis | .notImpl | .slice .. | .super .. | .gen 1 _ | .gen 2 _ => return false
   | _ => return true
 
@@ -1272,7 +1322,7 @@ def unpack (v : Value) (n : Nat) (more : Bool) (first : Nat := 0) : M (Array Val
     return out
 
 /-- In-place operator. -/
-def augment (op : BinOp) (a b : Value) : M Value := do
+def augment (op : BinOp) (a b : @& Value) : M Value := do
   -- the number protocol of the other operand comes before the sequence itself
   if let some r ← reflected then return r
   match op, a with
@@ -1384,7 +1434,7 @@ partial def splitExc (e : Value) (f : Value → M Bool) : M (Value × Value) := 
 partial def excLeaves (e : Value) : M (Array Value) := do
   if !(← isGroup e) then return #[e]
   match ← excField e "exceptions" with
-  | .tuple xs => return (← xs.mapM excLeaves).flatten
+  | .tuple xs => return (← xs.mapM fun x => recurse " in collect_exception_group_leaf_ids" (excLeaves x)).flatten
   | _ => return #[]
 
 /-- What an `except*` statement finally raises: `raised` by the clauses, and the unhandled rest. -/
@@ -1534,12 +1584,22 @@ def starNames (md : Value) (bindTo : String → Value → M Unit) : M Unit := do
     let n ← match ← tryAttr md "__name__" with | some (.str s) => pure s | _ => typeError "module __name__ must be a string"
     typeError s!"{if what == "a" then s!"Item in {n}.__all__" else s!"Key in {n}.__dict__"} must be str, not {← typeName v}"
   let names ← match ← tryAttr md "__all__" with
-    | some a => (← toArr a).mapM fun | .str s => pure s | v => bad "a" v
+    | some a => (← match a with | .tuple _ | .list _ => toArr a | _ => byIndex a).mapM fun | .str s => pure s | v => bad "a" v
     | none => do
       let some d ← tryAttr md "__dict__" | raise "ImportError" "from-import-* object has no __dict__ and no __all__"
       let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun | .str s => pure s | v => bad "k" v
       pure (ks.filter fun s => !s.startsWith "_")
   for n in names do bindTo n (← getattr md n)
+where
+  /-- By `PySequence_GetItem`, until `IndexError`. -/
+  byIndex (a : Value) : M (Array Value) := do
+    if a.prim matches .dict _ | .mproxy _ then typeError s!"{← typeName a} is not a sequence"
+    if (← special a "__getitem__").isNone then typeError s!"'{← typeName a}' object does not support indexing"
+    let mut out := #[]
+    repeat do
+      let x ← try getitem a (.int out.size) catch e => if ← isExc e "IndexError" then break else throw e
+      out := out.push x
+    return out
 
 /-- Values of `keys` in the mapping `v`, for a `match` statement. -/
 def mapValues (v : Value) (keys : Array Value) : M (Option (Array Value)) := do
@@ -1707,10 +1767,10 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     else evalRare fr e
   | .and_ a b => do
     let x ← eval fr a
-    if ← truthy x then eval fr b else return x
+    if ← truthTwice x then eval fr b else return x
   | .or_ a b => do
     let x ← eval fr a
-    if ← truthy x then return x else eval fr b
+    if ← truthTwice x then return x else eval fr b
   | .un _ .not_ _ => return .ofBool (← evalCond fr e)
   | .ite c a b => do if ← evalCond fr c then eval fr a else eval fr b
   | .tuple es => return .tuple (← evalStar fr es)
@@ -1811,7 +1871,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       if let some v ← (try some <$> getitem fr.nsObj (.str n) catch e => if ← isExc e "KeyError" then pure none else throw e) then return v
     else if let some ns := fr.ns then
       match ← dictStr ns n.h n.s with | .unbound => pure () | v => return v
-      if (← oddNs.get).size > 0 then match ← oddGet ns n with | .unbound => pure () | v => return v
+      if ← oddSeen.get then match ← oddGet ns n with | .unbound => pure () | v => return v
     if let some i := slot then
       match ← rawLoc fr i with
       | .unbound =>
@@ -1874,6 +1934,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     newDict d
   | .callX p f args kw => do
     let f ← eval fr f
+    -- a tuple or a dictionary of arguments: the bound method stays on the stack
+    let f' ← if args.any (· matches .star ..) || kw.any (·.1.isNone) then (match f with | .meth .. => oneMore f | _ => pure .none) else pure .none
     let a ← match args with
       | #[.star q x] => do
         let v ← eval fr x
@@ -1886,9 +1948,15 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
             typeError s!"{← funcStr f} argument after * must be an iterable, not {← typeName v}"
           toArr v
       | _ => if args.any (· matches .star ..) then evalStar fr args else evalArgs fr args (Array.mkEmpty (args.size + 4)) 0
-    let k ← if kw.any (·.1.isNone) then evalKw fr p (some f) kw else plainKw fr kw 0 (Array.mkEmpty kw.size)
+    if kw.any (·.1.isNone) then
+      let k ← evalKw fr p (some f) kw
+      setPos p
+      return ← withNames (callT fr f a k)
+    let k ← plainKw fr kw 0 (Array.mkEmpty kw.size)
     setPos p
-    callT fr f a k
+    let r ← callT fr f a k
+    held f'
+    return r
   | .slice a b c => return .slice (← eval fr a) (← eval fr b) (← eval fr c)
   | .star _ e => eval fr e
   | .fstr ps => do
@@ -2098,31 +2166,45 @@ partial def plainKw (fr : @& Frame) (kw : @& Array (Option String × E)) (i : Na
 
 partial def evalKw (fr : @& Frame) (p : Nat) (f : Option Value) (kw : Array (Option String × E)) : M Kw := do
   let who : M String := match f with | some f => funcStr f | none => pure "__build_class__()"
+  let twice {α : Type} (n : String) : M α := do typeError s!"{← who} got multiple values for keyword argument '{n}'"
   let mut out : Kw := #[]
-  let mut others : Array Value := #[]
+  -- the keys so far, from the first that is not a plain text: only a dictionary can tell then what is given twice
+  let mut keys : Option Dict := none
+  let mut texts := true
   for (n, e) in kw do
     let v ← eval fr e
     match n with
     | some n =>
-      if out.any (·.1 == n) then setPos p; typeError s!"{← who} got multiple values for keyword argument '{n}'"
+      if out.any fun (m, _) => m == n then
+        setPos p
+        if let some d := keys then if (← dictGet? d (.str n)).isNone then
+          keys := some (← dictSet d (.str n) .none)
+          out := out.push (n, v)
+          continue
+        twice n
+      if let some d := keys then keys := some (← dictSet d (.str n) .none)
       out := out.push (n, v)
     | none =>
       setPos p
       let some items ← mapItems? v | typeError s!"{← who} argument after ** must be a mapping, not {← typeName v}"
+      if keys.isNone && items.any fun (k, _) => !(k matches .str _) then keys := some (out.foldl (fun d (n, _) => d.setStr n .none) .empty)
+      if keys.isSome then
+        for (k, x) in items do
+          let d := keys.getD .empty
+          let h ← hashV k
+          if (← d.find h k eqv).isSome then twice (← strV k)
+          keys := some (d.push h k .none)
+          if k.prim matches .str _ then out := out.push (← argName k, x) else texts := false
+        continue
       -- the names of a dict are not repeated: they are compared with those before it only
       let before := if v matches .dict _ then out.size else out.size + items.size
       let set : Std.HashSet String := if before * items.size > 1000 then out.foldl (fun h x => h.insert x.1) {} else {}
       let useSet := !set.isEmpty && v matches .dict _
       for (k, x) in items do
-        match k.prim with
-        | .str s =>
-          if if useSet then set.contains s else before != 0 && out.any (·.1 == s) (stop := min before out.size) then
-            typeError s!"{← who} got multiple values for keyword argument '{s}'"
+        if let .str s := k then
+          if if useSet then set.contains s else before != 0 && out.any (·.1 == s) (stop := min before out.size) then twice s
           out := out.push (s, x)
-        | _ =>
-          for o in others do if ← eqv o k then typeError s!"{← who} got multiple values for keyword argument '{← strV k}'"
-          others := others.push k
-  if !others.isEmpty then typeError "keywords must be strings"
+  if !texts then typeError "keywords must be strings"
   return out
 
 partial def loopComp (fr : @& Frame) (p : Nat) (t : @& T) (it : Value) (ifs : Array E) (gens : Array G) (i : Nat) (leaf : M Unit) : M Unit := do
@@ -2154,8 +2236,15 @@ where
 
 partial def evalClass (fr : @& Frame) (code : Code) (p : Nat) (bases : Array E) (kw : Array (Option String × E)) : M Value := do
   let orig ← evalStar fr bases
-  let kwv ← evalKw fr p none kw
-  setPos p
+  if kw.isEmpty then
+    setPos p
+    classWith fr code p orig #[]
+  else
+    let kwv ← evalKw fr p none kw
+    setPos p
+    withNames (classWith fr code p orig kwv)
+
+partial def classWith (fr : @& Frame) (code : Code) (p : Nat) (orig : Array Value) (kwv : Kw) : M Value := do
   let raw ← fr.locals.get
   let caps := code.info.caps.map fun (p, _) => raw[p]!
   match (← rdDict fr.builtins).getStr? "__build_class__" with
@@ -2587,11 +2676,11 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
         pure (Except.ok f)
       catch e => pure (.error e)
     match r with
-    | .ok (.jump l) => if l != posLine p then return .jump l else setPos p; discard <| call ex #[m, .none, .none, .none]; return .next
+    | .ok (.jump l) => if l != posLine p then return .jump l else setPos p; leaveCtx m ex; return .next
     | .ok f =>
       if ← attending then if let some l ← attendJ fr p then return .jump l
       setPos p
-      discard <| call ex #[m, .none, .none, .none]
+      leaveCtx m ex
       return f
     | .error e =>
       if let some l ← jumpOf fr e then return .jump l
@@ -3458,12 +3547,12 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
       | .ok (.jump l) => guarded fr ks do
           if l != posLine q then return .go ks flow
           setPos q
-          discard <| call ex #[m, .none, .none, .none]
+          leaveCtx m ex
           return .go ks (.ok .next)
       | f => guarded fr ks do
           if ← attending then if let some l ← attendJ fr q then return .go ks (.ok (.jump l))
           setPos q
-          discard <| call ex #[m, .none, .none, .none]
+          leaveCtx m ex
           return .go ks f
     | .try_ hs e f star =>
       let ks' := if f.size == 0 then ks else .fin f :: ks
@@ -3598,6 +3687,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     | .bi _ 0 _ => pure made
     | .obj .. | .desc .. => bindC nw
     | f => pure f
+  -- a type of C whose `__new__` has done everything; not those that may give an object of a subclass, whose `__init__` then runs
+  if !plain && !isCls c strT && !isCls c bytesT then if let some i := ini then if let .cls r := c then if (← rdCls r).builtin then
+    if ← isObjectFn i "__init__" then return ← callKw nw (consArr c args) kw
   let o ← callKw nw (consArr c args) kw
   let t ← typeOfM o
   if !(← isSubclassRaw t c) then return o
@@ -3639,7 +3731,13 @@ where
     instantiate f args kw
   byMethod : M Value := do
     match ← special f "__call__" with
-    | some g@(.func _) => callKw g (#[f] ++ args) kw
+    | some g@(.func _) =>
+      -- keywords come through a dictionary there, for which the arguments are copied
+      let f' ← if kw.isEmpty then pure Value.none else oneMore f
+      let r ← callKw g (consArr f args) kw
+      held f
+      held f'
+      return r
     | some g => recurse " while calling a Python object" (callKw g (#[f] ++ args) kw)
     | none =>
       -- a module that holds what has its name
@@ -4104,8 +4202,7 @@ partial def importModule (name : String) : M Value := do
   auditImport name
   let parts := name.splitOn "."
   let parent := ".".intercalate parts.dropLast
-  let there ← match (← nativeCond.get)[name]? with | some f => f | none => pure true
-  if let (true, some n) := (there, (← natives.get)[name]?) then
+  if let some n := ← native? name then
     let d ← newModule name none false
     for (k, v) in (← n).items do if let .str k := k then modDict d (·.setStr k v)
     let m ← mkModule d

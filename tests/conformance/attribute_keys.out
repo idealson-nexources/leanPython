@@ -1,0 +1,57 @@
+== E a
+None [('str', 'a', 1)]
+None [('str', 'a', 2)]
+2 2 True 2
+None []
+AttributeError: 'O' object has no attribute 'a' []
+7 7 <class '__main__.O'> True
+None 3 3 None
+('get', 'E', 'a')
+[('set', 'E', 1), ('del', 'E')]
+('ga', 'E')
+7 None [('E', 'z', 1)] None []
+None [('str', 1)] 1 1 1
+5 AttributeError: 'int' object has no attribute 'zz'
+== K a
+None [('str', 'a', 1)]
+None [('str', 'a', 1), ('K', 'a', 2)]
+1 2 True 2
+None [('str', 'a', 1)]
+AttributeError: 'O' object has no attribute 'a' [('str', 'a', 1)]
+AttributeError: 'O' object has no attribute 'b' AttributeError: type object 'O' has no attribute 'b' AttributeError: 'O' object has no attribute '__class__' False
+AttributeError: 'S' object has no attribute 'a' 1 AttributeError: 'S' object has no attribute 'a' AttributeError: 'S' object has no attribute 'a'
+('get', 'K', 'a')
+[('set', 'K', 1), ('del', 'K')]
+('ga', 'K')
+AttributeError: 'O' object has no attribute 'b' None [('str', 'a', 1), ('K', 'z', 1)] None [('str', 'a', 1)]
+None [('str', 1)] 1 AttributeError: type object 'C' has no attribute 'q' 1
+AttributeError: 'int' object has no attribute 'real' AttributeError: 'int' object has no attribute 'zz'
+== CI a
+None [('str', 'a', 1)]
+None [('str', 'a', 2)]
+2 2 True 2
+None []
+AttributeError: 'O' object has no attribute 'a' []
+7 7 <class '__main__.O'> True
+None 3 3 None
+('get', 'CI', 'a')
+[('set', 'CI', 1), ('del', 'CI')]
+('ga', 'CI')
+7 None [('CI', 'z', 1)] None []
+None [('str', 1)] 1 1 1
+5 AttributeError: 'int' object has no attribute 'zz'
+== CI A
+None [('str', 'A', 1)]
+None [('str', 'A', 1), ('CI', 'A', 2)]
+1 2 True 2
+None [('str', 'A', 1)]
+AttributeError: 'O' object has no attribute 'A' [('str', 'A', 1)]
+7 7 <class '__main__.O'> True
+None 3 3 None
+('get', 'CI', 'A')
+[('set', 'CI', 1), ('del', 'CI')]
+('ga', 'CI')
+7 None [('str', 'A', 1), ('CI', 'z', 1)] None [('str', 'A', 1)]
+None [('str', 1)] 1 1 1
+5 AttributeError: 'int' object has no attribute 'zz'
+1 2 2

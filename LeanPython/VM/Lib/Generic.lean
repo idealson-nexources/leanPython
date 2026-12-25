@@ -156,6 +156,9 @@ def lazyValue (compute : Value) : M Value := call compute #[]
 /-- What a mapping proxy shows, and the proxies that it shows. -/
 partial def unproxied (v : Value) : Value := match v.prim with | .mproxy x => unproxied x | _ => v
 
+/-- How many proxies `unproxied` takes away. -/
+partial def proxies (v : Value) (n : Nat := 0) : Nat := match v.prim with | .mproxy x => proxies x (n + 1) | _ => n
+
 def initGeneric : BaseIO Unit := do
   openCls genericT
   aliasHook.set fun o a => mkAlias o a
@@ -193,8 +196,7 @@ def initGeneric : BaseIO Unit := do
     let x ← ga v
     let y ← ga b[0]!
     if x.starred != y.starred then return .bool false
-    if !(← eqv x.origin y.origin) then return .bool false
-    return .bool (← eqv (.tuple x.args) (.tuple y.args))
+    return .bool (← recurse " in comparison" do if ← eqv x.origin y.origin then eqv (.tuple x.args) (.tuple y.args) else pure false)
   reg aliasT "__call__" fun a kw => do
     let r ← callKw (← ga a[0]!).origin (a.extract 1 a.size) kw
     try setattr r "__orig_class__" a[0]!
@@ -245,7 +247,7 @@ def initGeneric : BaseIO Unit := do
   regS unionT "__hash__" "" fun v _ => do return .int (← hashV (← call fsetT #[.tuple (← ga v).args])).toInt64.toInt
   regS unionT "__eq__" "other, /" fun v b => do
     if !isUnion b[0]! then return .notImpl
-    return .bool (← eqv (← call setT #[.tuple (← ga v).args]) (← call setT #[.tuple (← ga b[0]!).args]))
+    return .bool (← recurse " in comparison" do eqv (← call setT #[.tuple (← ga v).args]) (← call setT #[.tuple (← ga b[0]!).args]))
   regS unionT "__getitem__" "item, /" fun v a => do
     let xs ← subsParams v (← ga v).args (← aliasParams v) a[0]!
     if xs.isEmpty then mkUnion xs else xs[1:].foldlM (fun x y => binop .bitOr x y) xs[0]!
@@ -416,7 +418,9 @@ def initGeneric : BaseIO Unit := do
   regS mproxyT "__or__" "other, /" fun v a => binop .bitOr (pv v) (pv a[0]!)
   regS mproxyT "__ror__" "other, /" fun v a => binop .bitOr (pv a[0]!) (pv v)
   regS mproxyT "__ior__" "other, /" fun v a => do typeError s!"'|=' is not supported by {← typeName v}; use '|' instead" |> fun x => (let _ := a; x)
-  for (n, op) in cmpOps do regS mproxyT n "other, /" fun v a => compareOp op (pv v) (pv a[0]!)
+  -- CPython looks through one proxy at a time
+  for (n, op) in cmpOps do
+    regS mproxyT n "other, /" fun v a => recurse (units := proxies v + proxies a[0]!) " in comparison" (compareOp op (pv v) (pv a[0]!))
   regClass mproxyT "__class_getitem__" fun a _ => mkAlias a[0]! a[1]!
 
   -- simple namespaces
@@ -425,7 +429,7 @@ def initGeneric : BaseIO Unit := do
   reg simpleNsT "__init__" fun a kw => do
     if a.size > 1 then typeError "no positional arguments expected"
     let d ← nd a[0]!
-    for (k, v) in kw do dictSetR d (.str k) v
+    for (k, v) in kw do dictSetR d (← argKey k) v
     return .none
   regGet simpleNsT "__dict__" (fun v => return .dict (← nd v)) none true
   regS simpleNsT "__repr__" "" fun v _ => do
@@ -434,13 +438,13 @@ def initGeneric : BaseIO Unit := do
     let s ← withReprGuard v (n ++ "(...)") do
       let mut out := []
       for (k, x) in (← rdDict (← nd v)).items do
-        if let .str k := k then if !k.isEmpty then out := s!"{k}={← reprV x}" :: out
+        if let .str k := k.prim then if !k.isEmpty then out := s!"{k}={← reprV x}" :: out
       return s!"{n}({", ".intercalate out.reverse})"
     return .str s
   for (n, op) in cmpOps do
     regS simpleNsT n "other, /" fun v a => do
       if !(← isSubclassRaw (typeOf a[0]!) simpleNsT) then return .notImpl
-      compareOp op (.dict (← mkU { (← rdDict (← nd v)) with slots := #[] })) (.dict (← mkU { (← rdDict (← nd a[0]!)) with slots := #[] }))
+      recurse " in comparison" do compareOp op (.dict (← mkU { (← rdDict (← nd v)) with slots := #[] })) (.dict (← mkU { (← rdDict (← nd a[0]!)) with slots := #[] }))
   regV simpleNsT "__hash__" .none
   regS simpleNsT "__reduce__" "" fun v _ => do return .tuple #[typeOf v, .tuple #[], .dict (← nd v)]
 

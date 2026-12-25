@@ -1,4 +1,6 @@
-"""A small SQL engine reading and writing real SQLite database files.
+"""A small SQL engine reading and writing real SQLite database files, for systems without the library of SQLite.
+
+It is a replacement: programs find it only with `LEANPYTHON_REPLACEMENTS=1` in the environment. Its version is 0.0.0, which no SQLite has.
 
 Statements work on one table at a time: CREATE/DROP TABLE and INDEX, INSERT, SELECT with aggregates, GROUP BY and ORDER BY, UPDATE and DELETE.
 What is missing (joins, views, triggers, ALTER TABLE, ...) raises NotSupportedError. Files are not locked, so one process should use a database at a time.
@@ -8,7 +10,7 @@ from _sqlite3._errors import (Warning, Error, InterfaceError, DatabaseError, Ope
 from _sqlite3 import _sql
 
 PARSE_DECLTYPES, PARSE_COLNAMES = 1, 2
-threadsafety, sqlite_version, _deprecated_version = 1, "3.45.0", "2.6.0"
+threadsafety, sqlite_version, _deprecated_version = 1, "0.0.0", "2.6.0"
 LEGACY_TRANSACTION_CONTROL = -1
 adapters, converters = {}, {}
 

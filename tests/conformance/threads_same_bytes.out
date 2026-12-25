@@ -1,0 +1,9 @@
+hashlib ok 
+os.write ok 
+socket.sendall ok 
+sqlite3 ok 
+ssl ok 
+ctypes ok 
+callbacks ok 
+threads of C ok 
+800 2000

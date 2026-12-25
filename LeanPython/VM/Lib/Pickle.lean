@@ -340,7 +340,7 @@ partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
     match w.memo[k]? with
     | some (i, _) => old i w
     | none =>
-      if (← depth.get) ≥ (← recLimit.get) then other w else
+      if (← cDepth.get) ≥ cLimit then other w else
       recurse "" do
         let small := a.size ≤ 3
         let mut w := if small then w else w.push 0x28
@@ -360,8 +360,9 @@ partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
     match w.memo[k]? with
     | some (i, _) => old i w
     | none =>
-      if (← depth.get) ≥ (← recLimit.get) then other w else
-      recurse "" do
+      -- one for the object, one for what it holds (`save`, `save_list`, `save_dict`)
+      if (← cDepth.get) + 2 > cLimit then other w else
+      recurse (units := 2) "" do
         let w := (w.push 0x5D).keep k v
         match (← rdList r).size with
         | 0 => return w
@@ -372,8 +373,9 @@ partial def plain (j : Job) (v : Value) (w : Out) : M Out := do
     match w.memo[k]? with
     | some (i, _) => old i w
     | none =>
-      if (← depth.get) ≥ (← recLimit.get) then other w else
-      recurse "" do
+      -- one for the object, one for what it holds (`save`, `save_list`, `save_dict`)
+      if (← cDepth.get) + 2 > cLimit then other w else
+      recurse (units := 2) "" do
         let w := (w.push 0x7D).keep k v
         match (← rdDict r).live with
         | 0 => return w
@@ -460,6 +462,7 @@ partial def saveAny (j : Job) (v : Value) (persSave : Bool := false) : M Unit :=
         else raise "OverflowError" "serializing a string larger than 4 GiB requires pickle protocol 4 or higher"
       emitData p h b none
     return ← memoPut j v
+  | .list _ | .dict _ => recurse (units := 2) " while pickling an object" (saveObj j v)
   | _ => recurse " while pickling an object" (saveObj j v)
 
 partial def saveObj (j : Job) (v : Value) : M Unit := do
@@ -1097,9 +1100,8 @@ def newobj (u : Up) (ex : Bool) : M Unit := do
   if ex then
     let .dict r := kw.prim | uErr s!"{op} kwargs argument must be a dict, not {← typeName kw}"
     for (k, v) in (← rdDict r).items do
-      let .str k := k.prim | typeError "keywords must be strings"
-      named := named.push (k, v)
-  push u (← callKw (← getattr c "__new__") (#[c] ++ a) named)
+      named := named.push (← argName k, v)
+  push u (← callNamed (← getattr c "__new__") (#[c] ++ a) named)
 def persistent (u : Up) (self pid : Value) : M Unit := do
   let (f, me) ← u.pers.get
   push u (← if me then call f #[self, pid] else call f #[pid])

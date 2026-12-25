@@ -27,14 +27,13 @@ test_slice\.\S*test_pickle$ | limit | numbers and strings compare by value with 
 test_sys\.\S*test_subinterp_intern_dynamically_allocated | limit | numbers and strings compare by value with `is`
 test_unicode\.\S*test_getnewargs | limit | numbers and strings compare by value with `is`
 test_capi\.test_unicode\.\S*test_fromobject | limit | numbers and strings compare by value with `is`
-test_capi\.test_getargs\.\S*test_weird_str_subclass | limit | names of keyword arguments are plain text
+test_capi\.test_getargs\.\S*test_weird_str_subclass2 | limit | a keyword whose name says that it equals nothing is taken for the parameter
 test_unicode\.\S*test_codecs$ | limit | surrogates are kept as private characters
 test_capi\.test_tuple\.\S*test_tuple_set_item | limit | C code that writes into a tuple that the program holds changes only what C sees
 test_capi\.test_misc\.\S*(with_tpdealloc|modifying_dunder_class_only)_decrefs_once | limit | an instance made by C of a subclass of a heap type counts its class twice
 test_capi\.test_misc\.\S*test_gc_visit_objects_basic | limit | `PyUnstable_GC_VisitObjects` does not see a list that only C holds
 test_exceptions\.\S*(test_memory_error_in_PyErr_PrintEx|test_recursion_normalizing_with_no_memory)|test_repl\.\S*test_no_memory | limit | an allocator made to fail does not reach the memory of Lean's values
 test_pickle\.SizeofTests | limit | `sys.getsizeof` of picklers and unpicklers is that of this interpreter
-test_posix\.\S*test_unshare_setns | limit | Python code does not run on the first thread of the process
 test_subprocess\.\S*test_pass_fds_redirected | limit | the runtime opens descriptors of its own before the program
 # On acc1534: passes only when the file comes from its `.pyc` and the cache of compiled code (LEANPYTHON_CACHE) has no tree of it; fails in all other cases, whatever the version.
 # On f28e1f6 (which commit changed it was not looked for): the whole file, run at once, passes it (19 runs of 19, with the cache and without) unless the path of the

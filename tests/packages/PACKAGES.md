@@ -1,12 +1,21 @@
 # Widely used packages of PyPI
 
-133 of 133 packages install and work with LeanPython (commit `64a386c`, Linux x86-64). Each one: a new virtual environment, `pip install NAME`, then one short program that uses it. It works when the output and the exit status are those of CPython 3.12.13 with the same version of the package; addresses and paths are left out of the comparison.
+133 of 133 packages install and work with LeanPython (commit `85c881c`, Linux x86-64). Each one: a new virtual environment, `pip install NAME`, then one short program that uses it. It works when the output and the exit status are those of CPython 3.12.13 with the same version of the package; addresses and paths are left out of the comparison, and warnings are turned off (`-W ignore`).
 
-`many.py` and the programs of `many.txt`, in this folder, repeat the check. The list is ours, not a measured ranking. One use is not a test suite: the last column says how the package's own suite ended, where it was run, which was on earlier commits. An empty cell means that it was not run.
+`many.py` and the programs of `many.txt`, in this folder, repeat the check. The list is ours, not a measured ranking. One use is not a test suite: the last column says how the package's own suite ended, where it was run, on the same commit; `results/differences.md` has the cause of each difference. An empty cell means that it was not run.
 
 "Native code" means that the package, or one that it needs, has compiled modules. They come from PyPI's wheels, made for CPython.
 
 **Known not to work**: `numba` (0.68.1). A function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are in the interpreter: see "Known faults" in the README.
+
+**More memory than CPython when objects hold themselves** (commit `7234f46`). Such cycles are only freed by the collector, which runs here after 200,000 objects or more, or when the process has more than twice what it had
+after the last collection, and 256 MB; this is looked at every 1024 objects. CPython runs it after 700 objects. Nothing is lost for good, but the most that a program takes differs: 20,000 cycles of 10 KB, 269 MB (CPython 20);
+of 100 KB, 370 to 438 MB (86); of 1 MB, 367 to 435 MB (782); 2,000 of 10 MB, 431 to 1,290 MB (CPython, stopped by the test at 6 GB). A threaded server of which each request leaves a cycle of 10 KB: 124 to 464 MB (22 to 28).
+`gc.collect()` from time to time brings it down. Programs: `results/cycles-by-thread.py`, `results/big-cycles.py`.
+
+**A test of greenlet that passed by chance**: `test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main`. A greenlet that waits, dropped after its thread has ended, keeps about 0.6 KB here, at `85c881c` as at `7234f46`; CPython
+nothing. The test makes 20,000 of them at most 100 times and stops as soon as one reading of the memory is not above the highest seen before: a reading that goes down a little is enough, whatever was lost until then. At `85c881c` there is one
+at about the 46th time, with 720 MB (3 runs of 3, one of them with a correction of gevent); at `7234f46` there is none, and it fails with 1.4 GB. CPython stays between 19 and 141 MB. Program: `results/greenlet-dead-thread.py`.
 
 | Package | Installs | Works | Its own tests |
 |---|---|---|---|
@@ -22,11 +31,11 @@
 | packaging | yes, 26.4, Python only | yes |  |
 | six | yes, 1.17.0, Python only | yes |  |
 | python-dateutil | yes, 4.0.0, Python only | yes |  |
-| numpy | yes, 2.5.5, native code | yes | 48,153 pass (CPython 48,161), 2 fail of our own, 6 more skipped |
+| numpy | yes, 2.5.5, native code | yes | 48,157 pass (CPython 48,158 on the same machine), 1 fails of our own |
 | pyyaml | yes, 6.0.5, native code | yes |  |
 | s3transfer | yes, 0.19.5, Python only | yes |  |
 | click | yes, 8.5.1, Python only | yes |  |
-| cryptography | yes, 51.0.1, native code | yes | 4626 pass, as with CPython |
+| cryptography | yes, 51.0.1, native code | yes | 4627 pass, as with CPython |
 | cffi | yes, 2.1.1, native code | yes | 1958 pass, 103 skipped, none fails |
 | pycparser | yes, 3.12, Python only | yes |  |
 | pydantic | yes, 2.14.4, native code | yes |  |
@@ -47,7 +56,7 @@
 | wrapt | yes, 2.5.2, native code | yes |  |
 | greenlet | yes, 3.5.6, native code | yes | 172 run, 1 fails: the main greenlet of a finished thread is kept |
 | sqlalchemy | yes, 2.1.10, native code | yes |  |
-| pandas | yes, 3.1.2, native code | yes | 243 of its 417 files run: the counts of CPython, but for 6 tests that want two NaNs to differ for `is` |
+| pandas | yes, 3.1.2, native code | yes | 411 of 417 files give CPython's counts, 75,191 tests pass; 47 fail that pass with CPython: 36 for a false `ChainedAssignmentError` (a warning that ordinary programs get too: `self.df["b"] = 1`), 7 want two NaNs to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 a message |
 | pytz | yes, 2026.6, Python only | yes |  |
 | tzdata | yes, 2026.6, Python only | yes |  |
 | grpcio | yes, 1.86.1, native code | yes |  |
@@ -88,7 +97,7 @@
 | lxml | yes, 6.2.1, native code | yes | all 2036 pass |
 | beautifulsoup4 | yes, 4.15.0, Python only | yes |  |
 | soupsieve | yes, 4.1.6, Python only | yes; installed together with `beautifulsoup4`: it cannot be imported without it, with CPython neither |  |
-| pillow | yes, 13.0.0, native code | yes | 5005 pass, 713 skipped, none fails |
+| pillow | yes, 13.0.0, native code | yes | 5583 pass, 141 skipped, none fails, as with CPython |
 | scipy | yes, 1.18.1, native code | yes |  |
 | scikit-learn | yes, 1.10.0, native code | yes |  |
 | joblib | yes, 1.6.0, Python only | yes |  |
@@ -129,7 +138,7 @@
 | zstandard | yes, 0.26.0, native code | yes |  |
 | google-crc32c | yes, 1.9.1, native code | yes |  |
 | tiktoken | yes, 0.14.0, native code | yes |  |
-| tokenizers | yes, 1.0.0, native code | yes |  |
+| tokenizers | yes, 1.0.1, native code | yes |  |
 | openai | yes, 3.76.1, native code | yes |  |
 | jiter | yes, 0.21.0, native code | yes |  |
 | networkx | yes, 3.7, Python only | yes |  |
@@ -139,7 +148,7 @@
 | black | yes, 26.12.0, native code | yes |  |
 | uvloop | yes, 0.24.0, native code | yes |  |
 | ujson | yes, 6.1.0, native code | yes |  |
-| gevent | yes, 26.9.0, native code | yes | 2174 run, 3 fail that pass with CPython |
+| gevent | yes, 26.9.0, native code | yes | 2174 run, 1 fails that passes with CPython: slower than its limit of 0.2 s |
 | sortedcontainers | yes, 2.4.0, Python only | yes |  |
 | tenacity | yes, 9.2.1, Python only | yes |  |
 | tabulate | yes, 0.10.0, Python only | yes |  |

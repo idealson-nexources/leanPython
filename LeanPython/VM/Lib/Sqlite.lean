@@ -15,8 +15,6 @@ def load : BaseIO Bool := do
   loaded.set (some ok)
   return ok
 
-@[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9,#10,#11)"]
-private opaque call10 (f a b c d e g h i j k : USize) : BaseIO USize
 @[extern c inline "((uint32_t(*)(size_t,uint32_t,double))#1)(#2,#3,#4)"] private opaque callPID (f p : USize) (i : UInt32) (d : Float) : BaseIO UInt32
 @[extern c inline "({ ((void(*)(size_t,double))#1)(#2,#3); 0; })"] private opaque callPD (f p : USize) (d : Float) : BaseIO UInt32
 @[extern c inline "((double(*)(size_t,uint32_t))#1)(#2,#3)"] private opaque getD (f p : USize) (i : UInt32) : BaseIO Float
@@ -267,7 +265,7 @@ def params (n : UInt32) (argv : USize) : M (Array Value) := do
     r := r.push x
   return r
 
-@[export lp_sq_func] def funcCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_func] def funcCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 0 do
     try setResult ctx (← call (← userData ctx) (← params n argv))
     catch e => sqlError ctx e "user-defined function raised exception"
@@ -276,7 +274,7 @@ def params (n : UInt32) (argv : USize) : M (Array Value) := do
 /-- Place for the number of the instance of an aggregate. -/
 def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_aggregate_context" #[.p ctx, .i (if make then 8 else 0)])
 
-@[export lp_sq_step] def stepCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_step] def stepCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 0 do
     let p ← slot ctx true
     if p == 0 then
@@ -297,7 +295,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     catch e => sqlError ctx e "user-defined aggregate's 'step' method raised error"
     return 0
 
-@[export lp_sq_final] def finalCb (ctx : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_final] def finalCb (ctx : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 0 do
     let p ← slot ctx false
     -- no row, or `__init__` failed
@@ -309,7 +307,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     catch e => sqlError ctx e (if ← isExc e "AttributeError" then "user-defined aggregate's 'finalize' method not defined" else "user-defined aggregate's 'finalize' method raised error")
     return 0
 
-@[export lp_sq_value] def valueCb (ctx : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_value] def valueCb (ctx : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 0 do
     let some o := (← aggregates.get).get? (← peek (← slot ctx true)) | return 0
     let v ← try callMeth o "value" #[] catch e =>
@@ -318,7 +316,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     try setResult ctx v catch e => sqlError ctx e "unable to set result from user-defined aggregate's 'value' method"
     return 0
 
-@[export lp_sq_inverse] def inverseCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_inverse] def inverseCb (ctx : USize) (n : UInt32) (argv : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 0 do
     let some o := (← aggregates.get).get? (← peek (← slot ctx true)) | return 0
     let f ← try getattr o "inverse" catch e =>
@@ -330,11 +328,11 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     try discard <| call f a catch e => sqlError ctx e "user-defined aggregate's 'inverse' method raised error"
     return 0
 
-@[export lp_sq_destroy] def destroyCb (ctx : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_destroy] def destroyCb (ctx : USize) : BaseIO UInt32 := withTurn fun _ => do
   contexts.modify (·.erase ctx)
   return 0
 
-@[export lp_sq_auth] def authCb (ctx : USize) (action : UInt32) (a b d s : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_auth] def authCb (ctx : USize) (action : UInt32) (a b d s : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 1 do
     let f ← callable ctx
     let str (p : USize) : M Value := do if p == 0 then return .none else return .str (← decodeB (← cstrAt p) "utf-8" "strict")
@@ -345,13 +343,13 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     -- SQLITE_DENY
     return 1
 
-@[export lp_sq_progress] def progressCb (ctx : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_progress] def progressCb (ctx : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 1 do
     let f ← callable ctx
     try return if ← truthy (← call f #[]) then 1 else 0
     catch e => report e f; return 1
 
-@[export lp_sq_trace] def traceCb (kind : UInt32) (ctx stmt sql : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_trace] def traceCb (kind : UInt32) (ctx stmt sql : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 0 do
     if kind != 1 then return 0
     let f ← callable ctx
@@ -366,7 +364,7 @@ def slot (ctx : USize) (make : Bool) : M USize := return usz (← c "sqlite3_agg
     try discard <| call f #[.str (← decodeB text "utf-8" "strict")] catch e => report e f
     return 0
 
-@[export lp_sq_collate] def collateCb (ctx : USize) (n : UInt32) (a : USize) (m : UInt32) (b : USize) : BaseIO UInt32 := withTurn do
+@[export lp_sq_collate] def collateCb (ctx : USize) (n : UInt32) (a : USize) (m : UInt32) (b : USize) : BaseIO UInt32 := withTurn fun _ => do
   if (← mine pending).isSome then return 0
   let str (p : USize) (n : UInt32) : M Value := do return .str (← decodeB (← if n == 0 then pure .empty else memAt p n.toNat) "utf-8" "strict")
   let act : M UInt32 := do
@@ -397,19 +395,25 @@ def prepare (db : USize) (sql : ByteArray) : M (Int × USize × Nat) := do
   let text := sql.push 0
   let out ← room 16
   let tail ← room 16
-  let rc ← ci "sqlite3_prepare_v2" #[.p db, .b text, .i text.size, .b out, .b tail]
+  let rc ← blockingInt "sqlite3_prepare_v2" #[.p db, .b text, .i text.size, .b out, .b tail]
   let at' ← dataPtr text
   let t := u64 tail 0
   return (rc, (u64 out 0).toUSize, if t == 0 then sql.size else t - at'.toNat)
 
 /-- Run a statement that returns no row. -/
 def exec (db : USize) (sql : String) : M Unit := do
-  let rc ← blocking do
-    let (rc, st, _) ← prepare db sql.toUTF8
-    if rc != 0 then return rc
-    discard <| ci "sqlite3_step" #[.p st]
-    ci "sqlite3_finalize" #[.p st]
+  let (rc, st, _) ← prepare db sql.toUTF8
   if rc != 0 then dbError db
+  discard <| blocking "sqlite3_step" #[.p st]
+  if (← blockingInt "sqlite3_finalize" #[.p st]) != 0 then dbError db
+/-- Run the statement `st` to its end, the rows apart: the last result of `step`, the address of `sqlite3_step`. This runs without the turn, which would be
+asked for again at each row otherwise. -/
+@[extern c inline "({ uint32_t r_; do r_ = ((uint32_t(*)(size_t))#1)(#2); while (r_ == 100); (size_t)r_; })"] private opaque drainPrim (step st : USize) : BaseIO USize
+@[export lp_sq_drain] def drain (step st : USize) : BaseIO USize := drainPrim step st
+@[extern c inline "({ extern size_t lp_sq_drain(size_t,size_t); (size_t)lp_sq_drain; })"] private opaque drainAddr (u : Unit) : BaseIO USize
+def runOut (st : USize) : M Unit := do
+  let some step ← sym? "sqlite3_step" | raise "NotImplementedError" "sqlite3_step() is not available on this platform"
+  discard <| callOut (← drainAddr ()) step st
 def autocommit (db : USize) : M Bool := return (← ci "sqlite3_get_autocommit" #[.p db]) != 0
 
 /-- Position of the first character of a statement, after blanks and comments. -/
@@ -437,7 +441,7 @@ def newStmt (s : Con) (sql : Value) : M Value := do
   -- SQLITE_LIMIT_SQL_LENGTH
   if b.size > (← ci "sqlite3_limit" #[.p s.db, .i 1, .i (-1)]) then fail dataT "query string is too large"
   if b.data.contains 0 then fail programmingT "the query contains a null character"
-  let (rc, st, tail) ← blocking (prepare s.db b)
+  let (rc, st, tail) ← prepare s.db b
   if rc != 0 then dbError s.db
   if (lstrip b tail).isSome then
     discard <| c "sqlite3_finalize" #[.p st]
@@ -452,7 +456,7 @@ def newStmt (s : Con) (sql : Value) : M Value := do
 def stmtOf (v : Value) : M Stmt := do (← payload Stmt v).get
 def reset (v : Value) : M Unit := do
   let s ← stmtOf v
-  if s.st != 0 then discard <| blocking (ci "sqlite3_reset" #[.p s.st])
+  if s.st != 0 then discard <| blockingInt "sqlite3_reset" #[.p s.st]
   keep v
 def busy (v : Value) : M Bool := do
   let r ← ci "sqlite3_stmt_busy" #[.p (← stmtOf v).st]
@@ -622,7 +626,7 @@ def query (v : Value) (many : Bool) (sql : Value) (arg : Option Value) : M Value
         else if first then pure (arg.getD (.tuple #[])) else break
       bindParams k.db s.st ps
       setMine pending none
-      let rc ← blocking (ci "sqlite3_step" #[.p s.st])
+      let rc ← blockingInt "sqlite3_step" #[.p s.st]
       let e ← mine pending
       setMine pending none
       if rc != 100 && rc != 101 then
@@ -708,7 +712,7 @@ def nextRow (v : Value) : M (Option Value) := do
       pure (Value.tuple a)
     finally r.modify ({ · with locked := false })
   setMine pending none
-  let rc ← blocking (ci "sqlite3_step" #[.p q.st])
+  let rc ← blockingInt "sqlite3_step" #[.p q.st]
   if rc == 101 then
     if q.dml then
       let n ← ci "sqlite3_changes" #[.p k.db]
@@ -764,16 +768,14 @@ initialize do
     let k ← checkCur (← (← cur v).get)
     if sql.size > (← ci "sqlite3_limit" #[.p k.db, .i 1, .i (-1)]) then fail dataT "query string is too large"
     if k.auto == -1 && !(← autocommit k.db) then
-      if (← blocking (ci "sqlite3_exec" #[.p k.db, z "COMMIT".toUTF8, .null, .null, .null])) != 0 then dbError k.db
+      if (← blockingInt "sqlite3_exec" #[.p k.db, z "COMMIT".toUTF8, .null, .null, .null]) != 0 then dbError k.db
     let mut at' := 0
     repeat
       let text := sql.extract at' sql.size
-      let (rc, tail) ← blocking do
-        let (rc, st, tail) ← prepare k.db text
-        if rc != 0 then return (rc, tail)
-        while (← ci "sqlite3_step" #[.p st]) == 100 do pure ()
-        return (← ci "sqlite3_finalize" #[.p st], tail)
+      let (rc, st, tail) ← prepare k.db text
       if rc != 0 then dbError k.db
+      runOut st
+      if (← blockingInt "sqlite3_finalize" #[.p st]) != 0 then dbError k.db
       at' := at' + tail
       if at' ≥ sql.size then break
     return v
@@ -813,7 +815,7 @@ def closeBlob (r : Cell Blob) : M Unit := do
   if b.blob != 0 then
     r.set { b with blob := 0 }
     (← payload Con b.con).modify fun s => { s with blobs := s.blobs.erase b.blob }
-    discard <| blocking (ci "sqlite3_blob_close" #[.p b.blob])
+    discard <| blockingInt "sqlite3_blob_close" #[.p b.blob]
 def blobOf (v : Value) : M (Cell Blob × Blob × Con) := do
   let r ← payload Blob v
   let b ← r.get
@@ -828,12 +830,12 @@ def blobError (k : Con) (rc : Int) : M Unit := do
 def blobRead (b : Blob) (k : Con) (n at' : Nat) : M ByteArray := do
   if n == 0 then return .empty
   let out ← roomM n
-  blobError k (← blocking (ci "sqlite3_blob_read" #[.p b.blob, .b out, .i n, .i at']))
+  blobError k (← blockingInt "sqlite3_blob_read" #[.p b.blob, .b out, .i n, .i at'])
   return out.extract 0 n
 def blobLen (b : Blob) : M Nat := return (← ci "sqlite3_blob_bytes" #[.p b.blob]).toNat
 def blobWrite (b : Blob) (k : Con) (d : ByteArray) (at' : Nat) : M Unit := do
   if d.size > (← blobLen b) - at' then valueError "data longer than blob length"
-  blobError k (← blocking (ci "sqlite3_blob_write" #[.p b.blob, z d, .i d.size, .i at']))
+  blobError k (← blockingInt "sqlite3_blob_write" #[.p b.blob, z d, .i d.size, .i at'])
 def blobIndex (b : Blob) (x : Value) : M Nat := do
   let i ← index x
   if i > 0x7FFFFFFFFFFFFFFF || i < -0x8000000000000000 then indexError s!"cannot fit '{← typeName x}' into an index-sized integer"
@@ -849,7 +851,7 @@ initialize do
     let r ← payload Stmt v
     let s ← r.get
     r.set { s with st := 0 }
-    if s.st != 0 then discard <| blocking (ci "sqlite3_finalize" #[.p s.st])
+    if s.st != 0 then discard <| blockingInt "sqlite3_finalize" #[.p s.st]
     return .none
   regS blobT "__del__" "" fun v _ => do closeBlob (← payload Blob v); return .none
   regS blobT "close" "" fun v _ => do
@@ -994,7 +996,7 @@ def closeDb (r : Cell Con) : M Unit := do
       pure none
     catch e => pure (some e)
   r.set { s with db := 0 }
-  discard <| blocking (ci "sqlite3_close_v2" #[.p s.db])
+  discard <| blockingInt "sqlite3_close_v2" #[.p s.db]
   r.modify ({ · with hooks := #[.none, .none, .none] })
   for i in [0:3] do contexts.modify (·.erase (s.db * 8 + i.toUSize))
   if let some e := e then throw e
@@ -1049,8 +1051,8 @@ def createFn (db : USize) (name : ByteArray) (n flags : Int) (ctx : USize) (f st
   let some g ← sym? (if window then "sqlite3_create_window_function" else "sqlite3_create_function_v2")
     | fail notSupportedT "create_window_function() requires SQLite 3.25.0 or higher"
   let p ← dataPtr nm
-  let r ← blocking (if window then call10 g db p (usz n) (usz flags) ctx step final value inverse destroy
-    else call10 g db p (usz n) (usz flags) ctx f step final destroy 0)
+  let r ← if window then callOut g db p (usz n) (usz flags) ctx step final value inverse destroy
+    else callOut g db p (usz n) (usz flags) ctx f step final destroy
   return if nm.size == 0 then 1 else int32 (toI r)
 
 initialize do
@@ -1075,11 +1077,9 @@ initialize do
       r.modify ({ · with inited := false, cache := .none, rowFactory := .none, textFactory := .none })
       closeDb r
     let out ← room 16
-    let rc ← blocking do
-      -- SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_URI
-      let rc ← ci "sqlite3_open_v2" #[z path, .b out, .i (if uri then 0x46 else 6), .null]
-      if rc == 0 then discard <| c "sqlite3_busy_timeout" #[.i (u64 out 0), .i (timeout * 1000).toInt32.toInt]
-      return rc
+    -- SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_URI
+    let rc ← blockingInt "sqlite3_open_v2" #[z path, .b out, .i (if uri then 0x46 else 6), .null]
+    if rc == 0 then discard <| c "sqlite3_busy_timeout" #[.i (u64 out 0), .i (timeout * 1000).toInt32.toInt]
     let db := (u64 out 0).toUSize
     if db == 0 then outOfMemory
     try
@@ -1113,7 +1113,7 @@ initialize do
     let name ← argS "blobopen" "argument 'name'" (dUnb a[4]! (.str "main"))
     let s ← con v
     let out ← room 16
-    let rc ← blocking (ci "sqlite3_blob_open" #[.p s.db, z name, z t, z col, .i row, .i (if ro then 0 else 1), .b out])
+    let rc ← blockingInt "sqlite3_blob_open" #[.p s.db, z name, z t, z col, .i row, .i (if ro then 0 else 1), .b out]
     if rc == 21 then fail interfaceT (← textAt (← c "sqlite3_errstr" #[.i rc]))
     if rc != 0 then dbError s.db
     let b ← mkInst blobT ({ con := v, blob := (u64 out 0).toUSize } : Blob)
@@ -1160,11 +1160,11 @@ initialize do
   regS conT "create_collation" "name, callback, /" fun v a => do
     let name ← argS "create_collation" "argument 1" a[0]!
     let s ← con v
-    let rc ← if a[1]! matches .none then blocking (ci "sqlite3_create_collation_v2" #[.p s.db, z name, .i 1, .null, .null, .null]) else do
+    let rc ← if a[1]! matches .none then blockingInt "sqlite3_create_collation_v2" #[.p s.db, z name, .i 1, .null, .null, .null] else do
       if !(← isCallable a[1]!) then typeError "parameter must be callable"
       let id ← addContext a[1]!
       let (cb, d) := (← collateAddr (), ← destroyAddr ())
-      let rc ← blocking (ci "sqlite3_create_collation_v2" #[.p s.db, z name, .i 1, .p id, .p cb, .p d])
+      let rc ← blockingInt "sqlite3_create_collation_v2" #[.p s.db, z name, .i 1, .p id, .p cb, .p d]
       -- the destructor is not called on failure
       if rc != 0 then contexts.modify (·.erase id)
       pure rc
@@ -1185,24 +1185,6 @@ initialize do
     -- SQLITE_TRACE_STMT
     discard <| setHook v a[0]! 0 (fun f x => ci "sqlite3_trace_v2" #[.p s.db, .i 1, .p f, .p x]) (traceAddr ())
     return .none
-  if (← load) && (← sym? "sqlite3_load_extension").isSome then
-    regS conT "enable_load_extension" "enable, /" fun v a => do
-      let on ← truthy a[0]!
-      VM.audit "sqlite3.enable_load_extension" #[v, .bool on]
-      let s ← con v
-      if (← ci "sqlite3_enable_load_extension" #[.p s.db, .i (if on then 1 else 0)]) != 0 then fail operationalT "Error enabling load extension"
-      return .none
-    regS conT "load_extension" "name, /, *, entrypoint=" fun v a => do
-      let name ← argS "load_extension" "argument 1" a[0]!
-      let entry ← if a[1]! matches .unbound | .none then pure Arg.null else z <$> argS "load_extension" "argument 'entrypoint'" a[1]!
-      VM.audit "sqlite3.load_extension" #[v, a[0]!]
-      let s ← con v
-      let out ← room 16
-      if (← ci "sqlite3_load_extension" #[.p s.db, z name, entry, .b out]) != 0 then
-        let m ← textAt (u64 out 0)
-        discard <| c "sqlite3_free" #[.i (u64 out 0)]
-        fail operationalT m
-      return .none
   for (n, many) in [("execute", false), ("executemany", true)] do
     regS conT n (if many then "sql, parameters, /" else "sql, parameters=, /") fun v a => do
       if !isStr a[0]! then typeError s!"{n}() argument 1 must be str, not {← typeName a[0]!}"
@@ -1231,24 +1213,24 @@ initialize do
     if t.db == s.db then valueError "target cannot be the same connection instance"
     if !(progress matches .none) && !(← isCallable progress) then typeError "progress argument must be a callable"
     let pages := if pages == 0 then -1 else pages
-    let h ← blocking (c "sqlite3_backup_init" #[.p t.db, z "main".toUTF8, .p s.db, z name])
+    let h ← blocking "sqlite3_backup_init" #[.p t.db, z "main".toUTF8, .p s.db, z name]
     if h == 0 then dbError t.db
     repeat
-      let rc ← blocking (ci "sqlite3_backup_step" #[.i h, .i pages])
+      let rc ← blockingInt "sqlite3_backup_step" #[.i h, .i pages]
       if !(progress matches .none) then
         try discard <| call progress #[.int rc, .int (← ci "sqlite3_backup_remaining" #[.i h]), .int (← ci "sqlite3_backup_pagecount" #[.i h])]
-        catch e => discard <| blocking (ci "sqlite3_backup_finish" #[.i h]); throw e
-      if rc == 5 || rc == 6 then discard <| blocking (ci "sqlite3_sleep" #[.i (sleep * 1000).toInt32.toInt])
+        catch e => discard <| blockingInt "sqlite3_backup_finish" #[.i h]; throw e
+      if rc == 5 || rc == 6 then discard <| blockingInt "sqlite3_sleep" #[.i (sleep * 1000).toInt32.toInt]
       else if rc != 0 then break
-    if (← blocking (ci "sqlite3_backup_finish" #[.i h])) != 0 then dbError t.db
+    if (← blockingInt "sqlite3_backup_finish" #[.i h]) != 0 then dbError t.db
     return .none
   regS conT "serialize" "*, name=" fun v a => do
     let name ← argS "serialize" "argument 'name'" (dUnb a[0]! (.str "main"))
     let s ← con v
     let size ← room 16
-    let mut p ← blocking (c "sqlite3_serialize" #[.p s.db, z name, .b size, .i 1])
+    let mut p ← blocking "sqlite3_serialize" #[.p s.db, z name, .b size, .i 1]
     let copied := p == 0
-    if copied then p ← blocking (c "sqlite3_serialize" #[.p s.db, z name, .b size, .i 0])
+    if copied then p ← blocking "sqlite3_serialize" #[.p s.db, z name, .b size, .i 0]
     if p == 0 then fail operationalT s!"unable to serialize '{fsDecode name}'"
     let b ← memAt (usz p) (u64 size 0)
     if copied then discard <| c "sqlite3_free" #[.i p]
@@ -1261,7 +1243,7 @@ initialize do
     if p == 0 then outOfMemory
     memWrite (usz p) d
     -- SQLITE_DESERIALIZE_FREEONCLOSE | SQLITE_DESERIALIZE_RESIZEABLE
-    if (← blocking (ci "sqlite3_deserialize" #[.p s.db, z name, .i p, .i d.size, .i d.size, .i 3])) != 0 then dbError s.db
+    if (← blockingInt "sqlite3_deserialize" #[.p s.db, z name, .i p, .i d.size, .i d.size, .i 3]) != 0 then dbError s.db
     return .none
   regS conT "__enter__" "" fun v _ => do checkCon (← conOf v); return v
   regS conT "__exit__" "type, value, traceback, /" fun v a => do
@@ -1315,10 +1297,31 @@ initialize do
 -- The module
 -- ============================================================
 
+/-- The methods that depend on how the library was made. -/
+def extensionMethods : BaseIO Unit := do
+  if (← sym? "sqlite3_load_extension").isNone then return
+  regS conT "enable_load_extension" "enable, /" fun v a => do
+    let on ← truthy a[0]!
+    VM.audit "sqlite3.enable_load_extension" #[v, .bool on]
+    let s ← con v
+    if (← ci "sqlite3_enable_load_extension" #[.p s.db, .i (if on then 1 else 0)]) != 0 then fail operationalT "Error enabling load extension"
+    return .none
+  regS conT "load_extension" "name, /, *, entrypoint=" fun v a => do
+    let name ← argS "load_extension" "argument 1" a[0]!
+    let entry ← if a[1]! matches .unbound | .none then pure Arg.null else z <$> argS "load_extension" "argument 'entrypoint'" a[1]!
+    VM.audit "sqlite3.load_extension" #[v, a[0]!]
+    let s ← con v
+    let out ← room 16
+    if (← ci "sqlite3_load_extension" #[.p s.db, z name, entry, .b out]) != 0 then
+      let m ← textAt (u64 out 0)
+      discard <| c "sqlite3_free" #[.i (u64 out 0)]
+      fail operationalT m
+    return .none
+
 initialize do
   nativeCond.modify (·.insert "_sqlite3" load)
   defMod "_sqlite3" do
-    discard <| load
+    if ← load then extensionMethods
     let m := "_sqlite3"
     let safe := match (← c? "sqlite3_threadsafe" #[]).map int32 with | some 1 => 3 | some 2 => 1 | _ => 0
     let version ← match ← c? "sqlite3_libversion" #[] with | some p => textAt p | none => pure ""

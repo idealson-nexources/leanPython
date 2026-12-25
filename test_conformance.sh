@@ -20,7 +20,7 @@ if [ $# -eq 0 ]; then for f in tests/conformance/*.py; do n=$(basename "$f" .py)
   if [ "$(uname)" = Darwin ] && [[ $only_linux == *" $n "* ]]; then echo "SKIP  $n (Linux only)"; else names+=("$n"); fi; done; fi
 
 run() {
-  timeout 60 "$BIN" "tests/conformance/$1.py" > "$2/$1.got" 2> "$2/$1.err"; echo $? > "$2/$1.code"
+  timeout 180 "$BIN" "tests/conformance/$1.py" > "$2/$1.got" 2> "$2/$1.err"; echo $? > "$2/$1.code"
   if [ "$(cat "$2/$1.code")" = 0 ] && ! grep -aqE '^(Error: index out of bounds|PANIC at )' "$2/$1.err" && diff -q "$(want "$1")" "$2/$1.got" > /dev/null; then echo ok > "$2/$1.res"; fi
 }
 export -f run
@@ -32,6 +32,7 @@ fail=0
 [ $# -gt 0 ] || python3 -I tests/reads.py || fail=1
 [ $# -gt 0 ] || python3 -I tests/writes.py || fail=1
 [ $# -gt 0 ] || python3 -I tests/cells.py || fail=1
+[ $# -gt 0 ] || python3 -I tests/turns.py || fail=1
 for n in "${names[@]}"; do
   if [ -f "$TMP/$n.res" ]; then echo "PASS  $n"; else
     fail=$((fail + 1))

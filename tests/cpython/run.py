@@ -80,7 +80,7 @@ def deeper(n, f):
 # processes started by the tests (multiprocessing) import this file again: they must not run them
 if __name__ == "__main__":
     name = sys.argv[1]
-    start = time.time()
+    began = time.time()
     sys.stdout.reconfigure(errors="backslashreplace")
     support.verbose = 0
     support.use_resources = ["cpu", "subprocess", "urlfetch"]
@@ -106,6 +106,6 @@ if __name__ == "__main__":
         print("SKIP", test.id() if hasattr(test, "id") else test, "|", " ".join(str(reason).split()))
     sys.stdout.flush()
     print("RESULT", name, "run", r.testsRun, "fail", len(r.failures), "err", len(r.errors), "skip", len(r.skipped),
-          f"{time.time() - start:.1f}", flush=True)
+          f"{time.time() - began:.1f}", flush=True)
     # threads left by a failed test must not keep the process
     os._exit(bool(r.failures or r.errors))

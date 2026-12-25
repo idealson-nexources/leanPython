@@ -397,6 +397,8 @@ initialize defMod "_tracemalloc" do
     ← f "start" "nframe=1, /" fun a => do
       let n ← if a[0]! matches .unbound then pure 1 else cInt a[0]!
       if n < 1 || n > 65535 then valueError "the number of frames must be in range [1; 65535]"
+      -- `Gc.markOld` writes into all the heap
+      if ← hosted.get then raise "NotImplementedError" "tracemalloc is not supported in a program written in Lean"
       start n.toNat
       return .none,
     ← f "get_traceback_limit" "" fun _ => return .int (← limit.get),

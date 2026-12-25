@@ -587,7 +587,7 @@ class Env:
         if name == "last_insert_rowid" and n == 0:
             return self.db.lastrowid or 0
         if name == "sqlite_version" and n == 0:
-            return "3.45.0"
+            return "0.0.0"
         if name in ("max", "min") and n > 1:
             return None if None in vs else (max if name == "max" else min)(vs, key=key)
         if name == "hex" and n == 1:
@@ -645,7 +645,11 @@ class Env:
             return (max if name == "max" else min)(vs, key=key)
         if name == "group_concat":
             return sep.join(map(text, vs))
-        return sum(map(arith, vs)) if name == "sum" else float(sum(map(arith, vs))) / len(vs)
+        if name == "avg":
+            return float(sum(map(arith, vs))) / len(vs)
+        # what is no number counts for 0.0
+        total = sum(map(arith, vs))
+        return total if all(type(v) is int or type(v) is str and type(number(v)) is int for v in vs) else float(total)
 
 
 def has_aggregate(e):

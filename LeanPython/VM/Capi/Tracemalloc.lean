@@ -9,20 +9,20 @@ namespace LeanPython.VM.Capi
 open Ffi (peek)
 
 /-- With the lock. -/
-private def locked {α : Type} (act : BaseIO α) : BaseIO α := do
-  if (← gilStateCheck) != 0 then act else
-  let s ← gilStateEnsure
-  let r ← act
-  gilStateRelease s
+@[inline] private def locked {α : Type} (act : Unit → BaseIO α) : BaseIO α := do
+  let had ← gilStateCheck
+  let s ← if had != 0 then pure 0 else gilStateEnsure
+  let r ← act ()
+  if had == 0 then gilStateRelease s
   return r
 
 @[export PyTraceMalloc_Track] def traceTrack (domain : UInt32) (p n : USize) : BaseIO UInt32 := do
   if !(← memOn.get) then return 0 - 2
-  locked do Tracemalloc.track domain p n.toNat
+  locked fun _ => Tracemalloc.track domain p n.toNat
   return 0
 @[export PyTraceMalloc_Untrack] def traceUntrack (domain : UInt32) (p : USize) : BaseIO UInt32 := do
   if !(← memOn.get) then return 0 - 2
-  locked do Tracemalloc.untrack domain p
+  locked fun _ => Tracemalloc.untrack domain p
   return 0
 @[export PyLean_PyTraceMalloc_GetTraceback] def traceGet (domain : UInt32) (p : USize) : BaseIO USize := obj do Tracemalloc.blockTrace domain p
 

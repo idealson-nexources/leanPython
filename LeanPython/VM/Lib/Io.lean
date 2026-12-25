@@ -225,7 +225,7 @@ def FileSt.mode (s : FileSt) : String :=
 def fdReadOpt (fd : Int) (n : Nat) : M (Option ByteArray) := do
   sizeOk n
   let b ← room n
-  let r ← blocking (c "read" #[.i fd, .b b, .i n])
+  let r ← blocking "read" #[.i fd, .b b, .i n]
   if int32 r == -1 then
     match linuxErr (← errno) with
     | 11 => return none
@@ -236,7 +236,7 @@ partial def fdWriteOpt (fd : Int) (b : ByteArray) : M (Option Nat) := do
   if fd == 1 && (← capture.get).isSome then
     capture.modify (·.map (·.push (fsDecode b)))
     return some b.size
-  let r ← blocking (c "write" #[.i fd, .b b, .i b.size])
+  let r ← blocking "write" #[.i fd, .b b, .i b.size]
   if int32 r == -1 then
     match linuxErr (← errno) with
     | 11 => return none
@@ -851,7 +851,7 @@ def initStringIO : BaseIO Unit := do
   regS t "__getstate__" "" fun v _ => do
     let (_, s) ← sioSt v
     let d ← match ← dictOf? v with
-      | some d => pure (Value.dict (← mkU (← rdDict d).copy))
+      | some d => if (← rdDict d).live == 0 then pure Value.none else pure (.dict (← mkU (← rdDict d).copy))
       | none => pure .none
     return .tuple #[.str s.buf, (match s.nl.readnl with | some x => .str x | none => .none), .int s.pos, d]
   regS t "__setstate__" "state, /" fun v a => do
@@ -905,7 +905,7 @@ def bufLock {α : Type} (v : Value) (x : M α) : M α := do
   if (← c.get).owner != 0 then
     if (← c.get).owner == me then raise "RuntimeError" s!"reentrant call inside {← reprV v}"
     -- the other thread may not exist in this process, or never run again
-    while (← c.get).owner != 0 && (← c.get).owner >>> 48 == me >>> 48 && !(← finalizing.get) do discard <| blocking (Ffi.c "usleep" #[.i 200])
+    while (← c.get).owner != 0 && (← c.get).owner >>> 48 == me >>> 48 && !(← finalizing.get) do discard <| blocking "usleep" #[.i 200]
   c.modify ({ · with owner := me })
   let r ← x.toBaseIO
   c.modify ({ · with owner := 0 })

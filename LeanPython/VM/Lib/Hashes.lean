@@ -241,26 +241,28 @@ def pbkdf2 (name : String) (pw salt : ByteArray) (it : Int) (dklen : Value) : M 
     if xof then valueError "[Provider routines] xof digests not allowed"
     if useSsl then
       let key ← Ffi.roomM len.toNat
-      let ok ← Ffi.blocking (Ffi.ci "PKCS5_PBKDF2_HMAC" #[.b pw, .i pw.size, .b salt, .i salt.size, .i it, .p (Ffi.usz md), .i len, .b key])
+      let ok ← Ffi.blockingInt "PKCS5_PBKDF2_HMAC" #[.b pw, .i pw.size, .b salt, .i salt.size, .i it, .p (Ffi.usz md), .i len, .b key]
       if ok == 0 then sslFail "unknown reasons"
       return .bytes key
     return .bytes (Hash.pbkdf2 own pw salt it.toNat len.toNat)
   finally
     if md != 0 then discard <| Ffi.c "EVP_MD_free" #[.p (Ffi.usz md)]
 
-/-- `EVP_PBE_scrypt`; without room for a key it only checks the numbers. -/
-@[extern c inline "(uint32_t)((int(*)(const void*,size_t,const void*,size_t,uint64_t,uint64_t,uint64_t,uint64_t,void*,size_t))#1)(lean_sarray_cptr(#2),lean_sarray_size(#2),lean_sarray_cptr(#3),lean_sarray_size(#3),#4,#5,#6,#7,lean_sarray_size(#8)?lean_sarray_cptr(#8):0,lean_sarray_size(#8))"]
-private opaque scryptPrim (f : USize) (pw salt : @& ByteArray) (n r p maxmem : UInt64) (key : @& ByteArray) : BaseIO UInt32
-
 /-- `scrypt` once its arguments are read. -/
 def scrypt (pw salt : ByteArray) (n r p maxmem dklen : Nat) : M Value := do
   let bad := "Invalid parameter combination for n, r, p, maxmem."
   if ← crypto then
     if let some f ← Ffi.sym? "EVP_PBE_scrypt" then
-      let run (pw salt key : ByteArray) : BaseIO Bool := return (← scryptPrim f pw salt n.toUInt64 r.toUInt64 p.toUInt64 maxmem.toUInt64 key) != 0
+      -- `EVP_PBE_scrypt`; without room for a key it only checks the numbers
+      let run (pw salt key : ByteArray) : BaseIO Bool := do
+        let args := #[Ffi.Arg.b pw, .b salt, .b key]
+        let out ← Ffi.dataPtr key
+        let r ← Ffi.callOut f (← Ffi.dataPtr pw) pw.usize (← Ffi.dataPtr salt) salt.usize n.toUSize r.toUSize p.toUSize maxmem.toUSize (if key.isEmpty then 0 else out) key.usize
+        Ffi.keepArgs args
+        return Ffi.int32 (Ffi.toI r) != 0
       if !(← run .empty .empty .empty) then sslFail bad
       let key ← Ffi.roomM dklen
-      if !(← Ffi.blocking (run pw salt key)) then sslFail "unknown reasons"
+      if !(← run pw salt key) then sslFail "unknown reasons"
       return .bytes key
   if r == 0 || p == 0 then valueError bad
   let limit := if maxmem == 0 then 0x2000000 else maxmem

@@ -1,0 +1,16 @@
+cpy 
+cpy real	5m6.713s
+cpy user	3m22.236s
+cpy sys	0m9.217s
+cpy errors: 0;  Registry loaded in 303.215s
+lp 
+lp real	16m26.412s
+lp user	14m11.388s
+lp sys	0m17.252s
+lp errors: 0;  Registry loaded in 978.610s
+control: a second database made by CPython (apps_cpy2)
+
+real	5m5.029s
+user	3m19.631s
+sys	0m9.180s
+errors: 0;  Registry loaded in 302.307s

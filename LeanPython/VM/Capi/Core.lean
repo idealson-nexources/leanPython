@@ -128,7 +128,7 @@ def cstr (p : USize) : BaseIO String := do
 
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
 2 keys of the mirrors by their address, once asked for (`isMirror`).
-Operations: 0 look up, 1 set, 2 remove, 4 number of places, 5 key and 6 word of a place. -/
+Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 4 number of places, 5 key and 6 word of a place. -/
 @[extern c inline "({ static size_t* tab_[3]; static size_t cap_[3], num_[3]; extern void* calloc(size_t, size_t); extern void free(void*); \
   uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
   if (op_ == 1 && (num_[w_] + 1) * 2 > cap_[w_]) { size_t oc_ = cap_[w_], nc_ = oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)calloc(nc_, 16); \
@@ -139,7 +139,7 @@ Operations: 0 look up, 1 set, 2 remove, 4 number of places, 5 key and 6 word of 
   else if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
-    else if (op_ == 1) { if (!t_[2 * i_]) num_[w_]++; t_[2 * i_] = k_; t_[2 * i_ + 1] = x_; } \
+    else if (op_ == 1) { if (t_[2 * i_]) r_ = t_[2 * i_ + 1]; else num_[w_]++; t_[2 * i_] = k_; t_[2 * i_ + 1] = x_; } \
     else if (t_[2 * i_]) { num_[w_]--; size_t hole_ = i_, j_ = i_; \
       for (;;) { j_ = (j_ + 1) & m_; if (!t_[2 * j_]) break; size_t h_ = (size_t)((t_[2 * j_] * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
         if (((j_ - h_) & m_) >= ((j_ - hole_) & m_)) { t_[2 * hole_] = t_[2 * j_]; t_[2 * hole_ + 1] = t_[2 * j_ + 1]; hole_ = j_; } } \
@@ -174,7 +174,6 @@ def isMirror (n : USize) : BaseIO Bool := do
   return (← tableOp 2 0 n 0) != 0
 /-- Mirror of the value with this key, which may sleep, or 0. -/
 def mirrorAt (key : USize) : BaseIO USize := table 0 0 key 0
-def mirrorSet (key p : USize) : BaseIO Unit := discard <| table 0 1 key p
 
 -- ============================================================
 -- Blocks
@@ -224,9 +223,9 @@ def mirrorGet (key : USize) : BaseIO USize := do
   let p ← mirrorAt key
   if p == 0 then return 0
   return if ← asleep p then 0 else p
-/-- Set during `sweepSleepers`. -/
-def stayBit : USize := (1 : USize) <<< 62
 initialize numAsleep : Cell Nat ← mkCell 0
+/-- How many were left by the last `sweepSleepers`. -/
+initialize sweptAt : Cell Nat ← mkCell 0
 /-- Sleeping blocks from which on those of ended objects are looked for. -/
 initialize sleepLimit : Cell Nat ← mkCell 20000
 @[extern c inline "({ \n%:ifdef __APPLE__\n%:define malloc_usable_size malloc_size\n%:endif\nextern size_t malloc_usable_size(void*); malloc_usable_size((void*)(#1 - 48)) - 48; })"] private opaque roomPrim (p : USize) : BaseIO USize
@@ -488,7 +487,7 @@ def dropNode (p : USize) : BaseIO Unit := do
             goneTags.modify fun a => (if a.size ≥ 64 then a.extract 32 a.size else a).push (r, t)
             markCell r 0 1
           else markCell r 0 3
-        else mirrorSet (r + 3) next
+        else discard <| table 0 1 (r + 3) next
       else
         while ← andAlso (q != 0) (return (← peek (q + 72)) != n) do q ← peek (q + 72)
         if q != 0 then poke (q + 72) next
@@ -700,52 +699,51 @@ def endSleeper (p : USize) : BaseIO Unit := do
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     cfree (p - prefixSize)
     if !neg32 (← peek ty) then lateRefs.modify (·.push ty)
+/-- Note the mirror of the value with this key; nothing else writes one into the table. The key is often the address of what Lean has just made, where
+something may have ended that has a sleeping block: without its place in the table nothing would find that one again. -/
+def mirrorSet (key p : USize) : BaseIO Unit := do
+  let old ← table 0 1 key p
+  if old != 0 && old != p then if ← asleep old then endSleeper old
 /-- Is there, at this address, the cell of an object that has a sleeping block? The mark 4 is in the header, which a new cell at the same place writes. -/
 @[extern c inline "({ size_t h_ = *(size_t*)#1; (uint8_t)(h_ >> 56 == 253 && (h_ >> 50 & 1)); })"] private opaque ownsPrim (r : USize) : BaseIO Bool
 @[noinline] def ownsSleeper (r : USize) : BaseIO Bool := ownsPrim r
 @[extern c inline "((uint8_t)(#1 % 8 == 0 && mi_is_in_heap_region((void*)#1)))"] private opaque inHeapPrim (a : USize) : BaseIO Bool
 @[noinline] def inHeap (a : USize) : BaseIO Bool := inHeapPrim a
-/-- Called for the areas of Lean's heap (see `Gc.lean`): the blocks of the cells that still live are told to stay. -/
-@[export lp_sleep_area] private partial def sleepArea (_ area _b size arg : USize) : BaseIO Bool := do
-  if size == 16 then
-    let start ← peek area
-    let stop := start + (← peek (area + 16))
-    let rec go (r n : USize) : BaseIO USize := do
-      if r < stop then
-        if ← ownsPrim r then
-          for key in [r, r + 2, r + 4] do
-            let p ← mirrorAt key
-            if p != 0 then
-              let w ← peek (workAt p)
-              if w &&& sleepBit != 0 then poke (workAt p) (w ||| stayBit)
-        go (r + 16) (n + 1)
-      else return n
-    poke arg ((← peek arg) + (← go start 0))
-  return true
-@[extern c inline "({ extern uint8_t lp_sleep_area(size_t, size_t, size_t, size_t, size_t); size_t n_ = 0; mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_sleep_area, (void*)&n_); n_; })"]
-private opaque visitSleepPrim : BaseIO USize
-@[noinline] private def visitSleep : BaseIO USize := visitSleepPrim
-/-- Free the sleeping blocks of the objects that ended: nothing tells their end. Done when there are many, by a walk of the heap whose price
-the blocks put to sleep since the last one share. -/
+/-- Is the object still there whose sleeping block has this key? -/
+def stillThere (key : USize) : BaseIO Bool := do
+  let r := key &&& ~~~7
+  if ← inHeap r then ownsSleeper r else return false
+/-- Free the sleeping blocks of the objects that ended: nothing tells their end. All sleeping blocks are looked at: done when there are twice as many as were
+left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). -/
 def sweepSleepers : BaseIO Unit := do
-  let cells ← visitSleep
   let mut gone := #[]
-  for (_, p) in ← tableAll do
-    let w ← peek (workAt p)
-    if w &&& sleepBit != 0 then
-      if w &&& stayBit != 0 then poke (workAt p) (w &&& ~~~stayBit) else gone := gone.push p
-  for p in gone do
-    discard <| table 0 2 (← peek (keyAt p)) 0
+  let mut found := 0
+  for i in [0:(← tableOp 0 4 0 0).toNat] do
+    let key ← tableOp 0 5 i.toUSize 0
+    if ofObject key then if ← asleep (← tableOp 0 6 i.toUSize 0) then
+      found := found + 1
+      if !(← stillThere key) then gone := gone.push key
+  if Gc.gcCheck then if found != (← numAsleep.get) then
+    discard <| (IO.eprintln s!"gc: {found} sleeping blocks are in the table, {← numAsleep.get} were counted").toBaseIO
+    discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
+  for key in gone do
+    let p ← mirrorAt key
+    discard <| table 0 2 key 0
     endSleeper p
-  sleepLimit.set (max 20000 (max (2 * (← numAsleep.get)) (cells.toNat / 8)))
+  let left ← numAsleep.get
+  sweptAt.set left
+  sleepLimit.set (max 20000 (2 * left))
+/-- The same for a collection, when a quarter of them are new. -/
+def sweepNow : BaseIO Unit := do
+  let n ← sweptAt.get
+  if (← numAsleep.get) > n + n / 4 then sweepSleepers
 /-- Block for a value of this key: the one that it had, if it sleeps. -/
 def blockFor (key ty size : USize) : BaseIO USize := do
   let p ← if key == 0 then pure 0 else mirrorAt key
   if p == 0 then return ← newBlock ty size
   if !(← asleep p) then return ← newBlock ty size
   if !(← ownsSleeper (key &&& ~~~7)) || (← roomOf p) < size then
-    -- it was the one of an object that ended, whose place this one has
-    endSleeper p
+    -- it was the one of an object that ended, whose place this one has: `mirrorSet` will free it
     return ← newBlock ty size
   numAsleep.modify (· - 1)
   poke (workAt p) 0
@@ -943,9 +941,9 @@ partial def addNode (p : USize) (r : U) (kind : USize) (room : USize := 0) : Bas
   else
     if kind == 1 && room == Off.dict.ma_used then poke (p + Off.dict.ma_version_tag) (← dictTag r.raw)
     poke (n + 72) (← nodesOf r.raw)
-    mirrorSet (r.raw + 3) n
+    discard <| table 0 1 (r.raw + 3) n
     markCell r.raw (if kind == 0 then 3 else 2) 0
-  mirrorSet (p + 1) n
+  discard <| table 0 1 (p + 1) n
   return n
 
 /-- Write the items of a list into its block. -/
@@ -1418,7 +1416,7 @@ def namesC (kw : Kw) : BaseIO USize := do
   for (n, _) in kw do
     poke q (← match known[(n : String)]? with
       | some p => do incRef p; pure p
-      | none => toC (.str n))
+      | none => toC (← argKey n))
     q := q + 8
   return t
 
@@ -1514,8 +1512,13 @@ does not outlive its `except` clause, then. -/
   else if was != 0 then decRef was
 
 /-- References kept for C code until its call returns: borrowed ones that nothing else keeps, and mirrors that C released while it may still
-use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`); greenlet looks this way at the frame of the thread. -/
+use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`); greenlet looks this way at the frame of the thread.
+Those that C released have their lowest bit set (`poolKeep`). -/
 initialize pool : Cell (Array USize) ← mkCell #[]
+/-- Where the last `poolSweep` began in `pool`, and the size of `pool` at which the next one is due there. -/
+initialize poolSwept : Cell (Nat × Nat) ← mkCell (0, 0)
+/-- The block of an entry of `pool`. -/
+@[inline] def poolBlock (q : USize) : USize := q &&& ~~~1
 @[noinline] def poolAdd (p : USize) : BaseIO Unit := do
   pool.modify (·.push p)
   let low := (← poolLevel.get) - 1
@@ -1527,7 +1530,7 @@ initialize pool : Cell (Array USize) ← mkCell #[]
     -- released for good: nothing comes back to the pool, which is still full
     let level ← poolLevel.get
     poolLevel.set 0
-    for q in all.extract low (low + 2048) do decRef q
+    for q in all.extract low (low + 2048) do decRef (poolBlock q)
     poolLevel.set level
 /-- Has this Lean object other owners than the `mine` references of the one asking? -/
 @[extern c inline "(uint8_t)(!(#1 & 1) && *(int32_t*)#1 != (int32_t)#2)"] private opaque sharedPrim (o mine : USize) : BaseIO UInt8
@@ -1540,6 +1543,66 @@ private def heldElse (p w key fl : USize) : BaseIO Bool := do
   if fl &&& fAttrs != 0 then if (← peek (extraAt p)) == cell then mine := mine + 1
   if let .obj _ _ (.owned g _) := ← getV w then if ← g.owns then mine := mine + 1
   return (← sharedPrim cell mine) != 0
+/-- Is this the value of a frame that is over and that only this value has? `heldElse` cannot tell: the frame has the `Dict` that is its key among its own
+variables. While it runs, or waits in a generator, in a stack that is not the current one or in a traceback, something else has the `Frame` or its variables. -/
+@[extern c inline "({ lean_object* v_ = (lean_object*)#1; uint8_t r_ = 0; \
+  if (v_ && !lean_is_scalar(v_) && (v_->m_rc == 1 || v_->m_rc == -1) && lean_ptr_tag(v_) == 21 && lean_ctor_num_objs(v_) == 3) { \
+    lean_object *d_ = lean_ctor_get(v_, 1), *y_ = lean_ctor_get(v_, 2); \
+    if ((d_->m_rc == 2 || d_->m_rc == -2) && !lean_is_scalar(y_) && (y_->m_rc == 1 || y_->m_rc == -1) && lean_ctor_num_objs(y_) == 1) { \
+      lean_object* u_ = lean_ctor_get(y_, 0); \
+      if (!lean_is_scalar(u_) && lean_ptr_tag(u_) == LeanRef && (u_->m_rc == 1 || u_->m_rc == -1)) { \
+        lean_object* f_ = ((lean_ref_object*)u_)->m_value; \
+        if (f_ && !lean_is_scalar(f_) && lean_ptr_tag(f_) == 0 && (f_->m_rc == 1 || f_->m_rc == -1)) { \
+          lean_object* l_ = lean_ctor_get(f_, 0); r_ = !lean_is_scalar(l_) && lean_ptr_tag(l_) == LeanRef && (l_->m_rc == 1 || l_->m_rc == -1); } } } } \
+  r_; })"]
+private opaque frameOverPrim (w : USize) : BaseIO Bool
+/-- `heldElse`, for a block of any type. -/
+private def heldStill (p w key fl ty : USize) : BaseIO Bool := do
+  if ty == frameTyP () then return !(← frameOverPrim w)
+  heldElse p w key fl
+
+/-- Is this a bound method? It has no cell, but it is known by its own address and nothing makes it again from its parts, so that its count says who has it.
+Not inlined: the reference taken to look is given back before one counts. -/
+@[noinline] private def isMeth (w : USize) : BaseIO Bool := return (← getV w) matches .meth ..
+/-- Nothing has this object any more but `pool`, where it was put when C released it: in CPython it has ended. If in doubt, no. -/
+private def poolDead (q : USize) : BaseIO Bool := do
+  if q &&& 1 == 0 then return false
+  let p := poolBlock q
+  if (← peek p) != 1 then return false
+  let ty ← tyOf p
+  let fl ← flagsOf ty
+  let key ← peek (keyAt p)
+  let w ← peek (wordAt p)
+  if w == 0 || key == 0 || fl &&& fMirror == 0 then return false
+  if fl &&& (fStr ||| fBytes ||| fTuple) == 0 then
+    if ← isMeth w then return key == w && (← sharedPrim w 1) == 0
+    -- for other values the key does not say who has them
+    if !hasCell (← getV w) then return false
+  return !(← heldStill p w key fl ty)
+/-- Give back what is dead in `pool` from `low` on, at the next safe point (`lateRefs`): C code may be in the middle of anything. A call that does not end,
+the loop of gevent's hub, would otherwise keep the last thousands of objects that it released, with all that they hold. -/
+@[noinline] def poolSweep (low : Nat) : BaseIO Unit := do
+  let mut a ← pool.modifyGet fun a => (a, #[])
+  let mut gone := #[]
+  let mut stay := low
+  for i in [low:a.size] do
+    let q := a[i]!
+    if ← poolDead q then gone := gone.push (poolBlock q) else
+      a := a.set! stay q
+      stay := stay + 1
+  pool.set (a.shrink stay)
+  if !gone.isEmpty then lateRefs.modify (· ++ gone)
+  -- what is looked at in vain is looked at again once as many have come, so that these share the price; `poolAdd` cuts at 4096
+  let left := stay - low
+  poolSwept.set (low, low + max (left + 16) (min (2 * left) 4000))
+/-- `poolAdd` for the last reference of C to an object that something else has too. -/
+@[noinline] def poolKeep (p : USize) : BaseIO Unit := do
+  poolAdd (p ||| 1)
+  let low := (← poolLevel.get) - 1
+  let n := (← pool.get).size
+  if n ≥ low + 16 then
+    let (from_, next) ← poolSwept.get
+    if from_ != low || n ≥ next then poolSweep low
 
 -- C code may leave a call for another one that waits elsewhere: greenlet copies the C stack away and puts another in its place, along
 -- with fields of the thread's state. `datastack_top`, one of them, holds here the number of the stack; when it has changed, what Lean
@@ -1551,9 +1614,12 @@ structure Stack where
   ctx : USize
 instance : Nonempty Stack := ⟨⟨{}, 0⟩⟩
 initialize stacks : Cell (Std.HashMap USize Stack) ← mkCell {}
-initialize pools : Cell (Std.HashMap USize (Array USize × Nat × Nat)) ← mkCell {}
-/-- Calls from C to the interpreter in progress on this stack. -/
-initialize callDepth : Cell Nat ← mkCell 0
+/-- `pool`, `poolLevel` and `poolSwept` of a stack that waits. -/
+structure Pool where
+  refs : Array USize := #[]
+  level : Nat := 0
+  swept : Nat × Nat := (0, 0)
+initialize pools : Cell (Std.HashMap USize Pool) ← mkCell {}
 initialize stackCount : Cell USize ← mkCell 0
 initialize
   let old ← otherFrames.get
@@ -1578,7 +1644,7 @@ def dropStack (n : USize) : BaseIO Unit := do
   let p := (← pools.get)[n]?
   pools.modify (·.erase n)
   stacks.modify (·.erase n)
-  if let some (ps, _, _) := p then for q in ps do decRef q
+  if let some p := p then for q in p.refs do decRef (poolBlock q)
 
 /-- Number of the stack that this state runs on; a new one gets a number. -/
 def stackIn (t : USize) : BaseIO USize := do
@@ -1602,16 +1668,16 @@ def stackOf (t : USize) : BaseIO Unit := do
     stackNo.set n
     let p ← pool.get
     let l ← poolLevel.get
-    let d ← callDepth.get
-    let (p', l', d') := (← pools.get)[n]?.getD (#[], 0, 0)
-    callDepth.set d'
-    pool.set p'
-    poolLevel.set l'
+    let s ← poolSwept.get
+    let new := (← pools.get)[n]?.getD {}
+    pool.set new.refs
+    poolLevel.set new.level
+    poolSwept.set new.swept
     pools.modify (·.erase n)
     if old != 0 && old == (← lastRun.get) then
       lastRun.set 0
-      lateRefs.modify (· ++ p)
-    else if !p.isEmpty || l != 0 || d != 0 then pools.modify (·.insert old (p, l, d))
+      lateRefs.modify (· ++ p.map poolBlock)
+    else if !p.isEmpty || l != 0 then pools.modify (·.insert old { refs := p, level := l, swept := s })
 /-- Another stack than before, or another context. -/
 @[noinline] def stackMoved (t : USize) : M Unit := do
   let n ← peek (t + Off.ts.datastack_top)
@@ -1620,7 +1686,9 @@ def stackOf (t : USize) : BaseIO Unit := do
   if n != (← stackNo.get) then
     let s ← snapshot
     let old ← stackNo.get
-    if old != (← lastRun.get) && (s.frame.isSome || !(s.exc matches .none)) then
+    -- also one without a frame, such as that of a hub written in C, which its loop calls: taken for a new one when it comes back, it would
+    -- begin where the other one stopped, one call deeper each time. `dropStack` takes it away with its greenlet.
+    if old != (← lastRun.get) then
       let c ← ctxP.get
       stacks.modify (·.insert old ⟨s, c⟩)
     let new := (← stacks.get)[n]?
@@ -1628,14 +1696,12 @@ def stackOf (t : USize) : BaseIO Unit := do
     known := new.map (·.ctx)
     let c := match new with
       | some s => s.calls
-      | none => { depth := s.depth }
+      -- a new one begins where the other one stopped
+      | none => { depth := s.depth, cdepth := s.cdepth }
     -- the rest is of the thread: a trace function that leaves its stack stays the one that runs
-    restore { s with frame := c.frame, exc := c.exc, outer := c.outer, depth := c.depth, pos := c.pos, tbDone := c.tbDone, reprs := c.reprs
+    restore { s with frame := c.frame, exc := c.exc, outer := c.outer, depth := c.depth, cdepth := c.cdepth, pos := c.pos, tbDone := c.tbDone, reprs := c.reprs
                      ctx := c.ctx, importing := c.importing, jump := c.jump, left := c.left, traceErr := c.traceErr, seen := c.seen }
-    let deep ← callDepth.get
     stackOf t
-    -- a new one begins where the other one stopped
-    if new.isNone then callDepth.set (max deep (← callDepth.get))
     handledP.set (← handledAt)
   if known != some ctx then
     curCtx.set (← if ctx == 0 then mkInst contextT ({} : Ctx) else fromC ctx)
@@ -1854,12 +1920,12 @@ def claimFrame (p : USize) : BaseIO Unit := do
   let now ← stackNo.get
   match (← framePool.get)[p]? with
   | some n =>
-    if n == now then if (← pool.get).contains p then return
-    if let some (a, l, d) := (← pools.get)[n]? then if n != now then if let some i := a.idxOf? p then
-      pools.modify (·.insert n (a.extract 0 i ++ a.extract (i + 1) a.size, l, d))
+    if n == now then if (← pool.get).any (poolBlock · == p) then return
+    if let some s := (← pools.get)[n]? then if n != now then if let some i := s.refs.findIdx? (poolBlock · == p) then
+      pools.modify (·.insert n { s with refs := s.refs.extract 0 i ++ s.refs.extract (i + 1) s.refs.size })
   | none => pure ()
   framePool.modify (·.insert p now)
-  poolAdd p
+  poolKeep p
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
@@ -1887,13 +1953,13 @@ def claimFrame (p : USize) : BaseIO Unit := do
   let key ← if prefixed then peek (keyAt p) else pure 0
   let w ← if prefixed then peek (wordAt p) else pure 0
   if key != 0 && fl &&& fMirror != 0 && (fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 || ty == frameTyP ()) then if (← poolLevel.get) != 0 then
-    if ← heldElse p w key fl then if (← mirrorGet key) == p then
+    if ← heldStill p w key fl ty then if (← mirrorGet key) == p then
       poke p 1
-      if ty == frameTyP () then claimFrame p else poolAdd p
+      if ty == frameTyP () then claimFrame p else poolKeep p
       return
   let mine ← if key == 0 then pure false else pure ((← mirrorGet key) == p)
   let sleeps ← if mine && fl &&& fMirror != 0 && w != 0 then
-      if !hasCell (← getV w) then pure false else heldElse p w key fl
+      if !hasCell (← getV w) then pure false else heldStill p w key fl ty
     else pure false
   if mine then discard <| table 0 2 key 0
   if fl &&& fMirror != 0 && w != 0 then
@@ -2106,7 +2172,9 @@ what it saw of it (see `lookIn`). -/
 @[noinline] def poolDrop (n : Nat) : BaseIO Unit := do
   let all ← pool.get
   pool.set (all.extract 0 n)
-  for p in all.extract n all.size do decRef p
+  let (from_, next) ← poolSwept.get
+  if next != 0 && from_ ≥ n then poolSwept.set (0, 0)
+  for q in all.extract n all.size do decRef (poolBlock q)
   lookNow
 
 /-- Release the long lists that only their blocks still hold, or `all` of them. -/
@@ -2145,7 +2213,7 @@ own reference: a container of ours holds the value and not the block, which stay
     if (← deadObjs.get).size > 0 then if (← poolLevel.get) != 0 then if !(← collecting.get) then finalizeNow
     return
   poke p 1
-  if (← tyOf p) == frameTyP () then claimFrame p else poolAdd p
+  if (← tyOf p) == frameTyP () then claimFrame p else poolKeep p
 
 /-- `Py_DECREF`, done by C code. -/
 def decRefC (p : USize) : BaseIO Unit := do

@@ -213,8 +213,7 @@ def initStr : BaseIO Unit := do
     return ofUtf (replaceB s.toUTF8 old.toUTF8 new.toUTF8 k)
   regS strT "join" "iterable, /" fun v a => do
     let s := self v
-    if !(← iterable a[0]!) then typeError "can only join an iterable"
-    let xs ← fastArr a[0]!
+    let xs ← fastOr a[0]! (return "can only join an iterable")
     if h : xs.size = 1 then if let .str _ := xs[0] then return xs[0]
     let mut out := ""
     for h : i in [0:xs.size] do
@@ -440,10 +439,9 @@ def initBytes : BaseIO Unit := do
       wrap (replaceB s old new k)
     regS c "join" "iterable_of_bytes, /" fun v a => do
       let s ← get v
-      if !(← iterable a[0]!) then typeError "can only join an iterable"
       -- the separator may not be resized by the iterator
       let hold ← bufOf? v
-      let xs ← fastArr a[0]!
+      let xs ← fastOr a[0]! (return "can only join an iterable")
       let _ := hold
       if let (false, #[x@(.bytes _)]) := (ba, xs) then return x
       let mut out := ByteArray.empty
@@ -538,10 +536,11 @@ def initBytes : BaseIO Unit := do
         if !b.cContig then typeError s!"can't set bytearray slice from {← typeName a[0]!}"
         b.bytes
       | none => do
-        if !(← iterable a[0]!) then typeError s!"can't extend bytearray with {← typeName a[0]!}"
+        let it ← iterOr a[0]! (return s!"can't extend bytearray with {← typeName a[0]!}")
         if a[0]!.prim matches .str _ then typeError s!"expected iterable of integers; got: '{← typeName a[0]!}'"
         if a[0]! matches .range .. then if (← lengthHint a[0]! 32) > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "cannot fit 'int' into an index-sized integer"
-        pure ⟨← (← toArr a[0]!).mapM byteOf⟩
+        discard <| askLength a[0]!
+        pure ⟨← (← drain it).mapM byteOf⟩
     if xs.size > 0 then
       free v
       r.modify (· ++ xs)
@@ -589,6 +588,7 @@ def initBytes : BaseIO Unit := do
         | _ => bytesOf v
       let k ← if a[1]! matches .unbound then pure 1 else cInt a[1]!
       if a[0]! matches .unbound then return .str (hexStr b)
+      if (← pyLen a[0]!) != 1 then valueError "sep must be length 1."
       let sep ← match a[0]!.prim with
         | .str s => do
           if s.length != 1 then valueError "sep must be length 1."

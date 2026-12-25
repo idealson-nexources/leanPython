@@ -31,7 +31,8 @@ What works and what does not is in `README.md` ("What has been done", "Known lim
 8. A dict or a list that the evaluator holds while it calls the program must be read again afterwards; a second reference to an array makes the next write copy it whole.
 9. **The order of a set is a result**: programs show it, and depend on it. `PSet` (`Value.lean`) is the table of `setobject.c`, and what matters is not only where an element goes but when the table grows, and from which table it is made again: `spread` (`set_table_resize`), `insertAt` (`set_add_entry`, which takes the last deleted place that it met), `absorb` (`set_merge`), `reserve` (from a dict). A set of constants in the source goes through a `frozenset` built twice (`constSet` in `Ops.lean`), since the compiler of CPython does so. Checked by `tests/conformance/set_order.py`.
 10. **The iterator first, then the length**: `toArr` is `PySequence_List`, `fastArr` is `PySequence_Fast` (it asks the length of the iterator, not of the object), `drain (← getIter v)` asks for no length. Choose the one that the C source uses: `tests/conformance/length_asked.py` shows the calls that a program sees.
-11. `tests/reads.py`, `tests/writes.py` and `tests/cells.py` refuse three kinds of silent faults. They say how to mark an exception.
+11. **Names of arguments are texts** (`Kw`), and the keys of `**` may be instances of a subclass of `str`, two of them with the same text. Where a key becomes a name, use `argName`; where names become keys again (a dictionary, the names given to C), `argKey` or `dictOfKw`: the first makes for such a key a text of its own, by whose address the second finds it (`ownNames`, `Obj.lean`). Make the call with `withNames` or `callNamed`, which forget these texts when it is over. A built-in function that reads `kw` by hand calls `onlyNamed` or `namedOnce`, otherwise it would not see one of two such arguments. `getattr` and its kind have `attrByKey` (`Ops.lean`). Programs: `tests/conformance/keyword_keys*.py`, `attribute_keys.py`.
+12. `tests/reads.py`, `tests/writes.py`, `tests/cells.py` and `tests/turns.py` refuse four kinds of silent faults. They say how to mark an exception.
 
 ## What remains, in order
 
@@ -50,7 +51,7 @@ Every known difference, with a program and both outputs: [next-language.md](next
 
 | What changed | Commands |
 |---|---|
-| Anything | `lake build`, `lake test`, `./test_conformance.sh`, again with `LEANPYTHON_GCCHECK=1`; `python3 -I tests/reads.py` (and `writes.py`, `cells.py`): silent when all is well |
+| Anything | `lake build`, `lake test`, `./test_conformance.sh`, again with `LEANPYTHON_GCCHECK=1`; `python3 -I tests/reads.py` (and `writes.py`, `cells.py`, `turns.py`): silent when all is well |
 | Parser, scopes, IR | `./test_cpython.sh test_grammar test_syntax test_symtable test_scope test_generators test_coroutines test_ast test_compile` |
 | Bytecode, `.pyc` | `./test_cpython.sh test_dis test_code test_peepholer test_marshal test_opcache test_compileall test_importlib` |
 | Tracing | `./test_cpython.sh test_sys_settrace test_sys_setprofile test_monitoring test_bdb test_pdb test_frame` |

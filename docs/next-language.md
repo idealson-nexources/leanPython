@@ -187,33 +187,21 @@ here:    (2000, 'SyntaxError', 'invalid syntax (s, line 1)') / (2000, 'SyntaxErr
 
 Programs written by programs have long chains of `elif`. `deeper` in `Parse.lean` stops at 2,000; `Grammar.lean`, which then looks for the message, goes to 6,000 as CPython does, finds nothing wrong, and so the message is `invalid syntax`. Raise the first bound once the stack is known to hold, in a thread too, and read a chain of `elif` in a loop.
 
-### 1.9 Data nested very deep
+### 1.9 A slice nested very deep, compared with itself
 
 ```python
-import types
-def nest(f, n):
-    x = f(None)
-    for _ in range(n - 1): x = f(x)
-    return x
-def last(g):
-    r = 0
-    for n in 400, 900, 2000, 4000, 9000:
-        try: g(n); r = n
-        except RecursionError: break
-    return r
-for f in lambda x: [x], lambda x: (x,), lambda x: {1: x}, lambda x: frozenset([x]), lambda x: types.MappingProxyType({1: x}):
-    print(last(lambda n: repr(nest(f, n))), end=" ")
-print(last(lambda n: nest(lambda x: [x], n) == nest(lambda x: [x], n)), last(lambda n: nest(lambda x: frozenset([x]), n) == nest(lambda x: frozenset([x]), n)))
+s = None
+for _ in range(100000): s = slice(s)
+try: print([s] == [s])
+except RecursionError as e: print(e)
 ```
 
 ```text
-CPython: 9000 9000 9000 4000 4000 9000 9000
-here:    900 900 900 900 400 900 900
+CPython: True
+here:    maximum recursion depth exceeded in comparison
 ```
 
-CPython 3.12 counts the calls made in C apart (`C_RECURSION_LIMIT`, 10,000); `sys.setrecursionlimit` is about functions written in Python only. Here one count serves for both. For `frozenset` and `mappingproxy` this began with `3a2a238`, in the freeze `ed43d48`: before it, no count stopped sets. **To be corrected first.** With it: `isinstance(x, t)` and `issubclass`, where `t` is a tuple nested without end, in a thread that C code started with a small stack, end the process sooner than in CPython: from about 1,550 levels with 256 KB (CPython: 4,010), about 7,000 with 1 MB (CPython raises `RecursionError`); never with 8 MB.
-
-`a == a`, for data nested 100,000 times, is `True` in CPython, which asks first whether two items are the same object; `Ops.lean` goes down and raises `RecursionError`. In a thread, `hash` of such data raises `RecursionError` here too, where CPython uses the stack of C until it crashes: nothing to correct.
+CPython asks first whether two items are the same object. A slice has no address of its own here (1.10), so that `Ops.lean` goes down. In a thread, `hash` of data nested as deep raises `RecursionError` here, where CPython uses the stack of C until it crashes: nothing to correct.
 
 ### 1.10 Numbers, texts, ranges and slices have no identity
 
@@ -230,27 +218,6 @@ here:    True / True / 1 / False
 ```
 
 A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. An identity for all of them costs a cell for each number: do not try without measuring first.
-
-### 1.11 What is finalized when the program ends
-
-```python
-import threading, time
-class R:
-    def __init__(self, n): self.n = n
-    def __del__(self): print("del", self.n)
-r = R("global")
-c = [R("cycle")]; c[0].me = c[0]; del c
-def f(x):
-    while True: time.sleep(.01)
-threading.Thread(target=f, args=(R("argument"),), daemon=True).start(); time.sleep(.1); print("end")
-```
-
-```text
-CPython: end / del cycle
-here:    end / del global / del argument / del cycle
-```
-
-Two differences. What a daemon thread still holds, and the globals that its functions refer to, stay as they are in CPython: their finalizers never run. Without the thread, CPython collects the cycles first, while the modules are whole, and clears the modules afterwards (`Py_FinalizeEx`): `del cycle / del global`; here it is the other way round. Found on 24 December 2026 by `s3fs` and `openai` with `-W always`.
 
 ## 2. Extensions in C
 

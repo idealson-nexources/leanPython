@@ -157,7 +157,7 @@ def readLine (prompt : ByteArray) : M ByteArray := do
   discard <| c "rl_callback_handler_install" #[z prompt, .p (← lineAddr ())]
   while (← st.get).line.isNone do
     -- struct pollfd: descriptor 0, POLLIN
-    let r ← blocking (ci "poll" #[.b (← fresh (struct [(0, 4), (1, 2), (0, 2)])), .i 1, .i (-1)])
+    let r ← blockingInt "poll" #[.b (← fresh (struct [(0, 4), (1, 2), (0, 2)])), .i 1, .i (-1)]
     if r > 0 then discard <| c "rl_callback_read_char"
     else if (← errno) == 4 then
       try (← signalHook.get) catch e =>

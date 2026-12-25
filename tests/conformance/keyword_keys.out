@@ -1,0 +1,113 @@
+types_kept [('E', 'a', 1), ('K', 'b', 2), ('str', 'c', 3)]
+ident True
+two_stars [('str', 'a', 1), ('K', 'a', 2)]
+lit_star [('str', 'a', 1), ('K', 'a', 2)]
+star_lit [('K', 'a', 2), ('str', 'a', 1)]
+pos_kw TypeError: g() got multiple values for argument 'a'
+par TypeError: g() got multiple values for argument 'a'
+par2 TypeError: g() got multiple values for argument 'a'
+par3 2
+par4 TypeError: h() got multiple values for argument 'a'
+lam [('str', 'a', 1), ('K', 'a', 2)]
+meth [('str', 'a', 1), ('K', 'a', 2)]
+cal [('str', 'a', 1), ('K', 'a', 2)]
+dec [('str', 'a', 1), ('K', 'a', 2)]
+gn [('str', 'a', 1), ('K', 'a', 2)]
+mcs [('str', 'a', 1), ('K', 'a', 2)]
+ini [('str', 'a', 1), ('K', 'a', 2)]
+ty3 [('str', 'a', 1), ('K', 'a', 2)]
+tns {'p': [('str', 'a', 1), ('K', 'a', 2)], 'k': [('str', 'a', 1), ('K', 'a', 2)], 'i': [('str', 'a', 1), ('K', 'a', 2)]}
+mapp TypeError: __main__.f() got multiple values for keyword argument 'a'
+mapd [('str', 'a', 'str'), ('K', 'a', 'K')]
+part [('str', 'a', 1), ('K', 'a', 2)]
+part2 ([('str', 'a', 1), ('K', 'a', 2)], [('str', 'a', 1), ('K', 'a', 2)])
+part3 [('str', 'a', 7), ('K', 'a', 2)]
+nt TypeError: P.__new__() got multiple values for argument 'a'
+exc TypeError: ValueError() takes no keyword arguments
+rep namespace(a=1, a=2)
+odd1 [2, 1]
+odd2 TypeError: invalid keyword argument for sort()
+odd5 TypeError: invalid keyword argument for print()
+odd6 1
+odd7 KeyError: 'a'
+odd8 KeyError: 'a'
+odd9 2
+ordd (2, 2, 2, 2)
+upd2 [('str', 'a', 1), ('K', 'a', 2)]
+lru (2, 1, 2)
+ev [[('str', 'a', 1), ('K', 'a', 2)]]
+cv [('str', 'a', 1), ('K', 'a', 2)]
+cls_ns ([('str', 1), ('K', 2)], 1)
+upd ([('str', 'a', 1), ('K', 'a', 2)], 1)
+updkw ([('str', 'a', 1), ('K', 'a', 2)], 1)
+setitem ([('K', 'a', 2), ('str', 'a', 3)], 'none')
+assign ([('str', 'a', 5), ('K', 'a', 2)], 1)
+ga ([('K', 'a', 2)], None, 2)
+dela AttributeError: 'Obj' object has no attribute 'a'
+slots AttributeError: 'S' object has no attribute 'a'
+glob (1, 4)
+glob2 name 'a' is not defined
+cp [('str', 'a', 1), ('K', 'a', 2)]
+vr [('str', 'a', 0), ('K', 'a', 0)]
+[('str', 'a', 1), ('K', 'a', 2)]
+[('str', 'a', 1), ('K', 'a', 2)]
+[('str', 'a', 1), ('K', 'a', 2)]
+[('str', 'a', 1), ('K', 'a', 2)]
+[('str', 'a', 1), ('K', 'a', 2)]
+traced
+types_kept [('E', 'a', 1), ('K', 'b', 2), ('str', 'c', 3)]
+ident True
+two_stars [('str', 'a', 1), ('K', 'a', 2)]
+lit_star [('str', 'a', 1), ('K', 'a', 2)]
+star_lit [('K', 'a', 2), ('str', 'a', 1)]
+pos_kw TypeError: g() got multiple values for argument 'a'
+par TypeError: g() got multiple values for argument 'a'
+par2 TypeError: g() got multiple values for argument 'a'
+par3 2
+par4 TypeError: h() got multiple values for argument 'a'
+lam [('str', 'a', 1), ('K', 'a', 2)]
+meth [('str', 'a', 1), ('K', 'a', 2)]
+cal [('str', 'a', 1), ('K', 'a', 2)]
+dec [('str', 'a', 1), ('K', 'a', 2)]
+gn [('str', 'a', 1), ('K', 'a', 2)]
+mcs [('str', 'a', 1), ('K', 'a', 2)]
+ini [('str', 'a', 1), ('K', 'a', 2)]
+ty3 [('str', 'a', 1), ('K', 'a', 2)]
+tns {'p': [('str', 'a', 1), ('K', 'a', 2)], 'k': [('str', 'a', 1), ('K', 'a', 2)], 'i': [('str', 'a', 1), ('K', 'a', 2)]}
+mapp TypeError: __main__.f() got multiple values for keyword argument 'a'
+mapd [('str', 'a', 'str'), ('K', 'a', 'K')]
+part [('str', 'a', 1), ('K', 'a', 2)]
+part2 ([('str', 'a', 1), ('K', 'a', 2)], [('str', 'a', 1), ('K', 'a', 2)])
+part3 [('str', 'a', 7), ('K', 'a', 2)]
+nt TypeError: P.__new__() got multiple values for argument 'a'
+exc TypeError: ValueError() takes no keyword arguments
+rep namespace(a=1, a=2)
+odd1 [2, 1]
+odd2 TypeError: invalid keyword argument for sort()
+odd5 TypeError: invalid keyword argument for print()
+odd6 1
+odd7 KeyError: 'a'
+odd8 KeyError: 'a'
+odd9 2
+ordd (2, 2, 2, 2)
+upd2 [('str', 'a', 1), ('K', 'a', 2)]
+lru (2, 1, 2)
+ev [[('str', 'a', 1), ('K', 'a', 2)]]
+cv [('str', 'a', 1), ('K', 'a', 2)]
+cls_ns ([('str', 1), ('K', 2)], 1)
+upd ([('str', 'a', 1), ('K', 'a', 2)], 1)
+updkw ([('str', 'a', 1), ('K', 'a', 2)], 1)
+setitem ([('K', 'a', 2), ('str', 'a', 3)], 'none')
+assign ([('str', 'a', 5), ('K', 'a', 2)], 1)
+ga ([('K', 'a', 2)], None, 2)
+dela AttributeError: 'Obj' object has no attribute 'a'
+slots AttributeError: 'S' object has no attribute 'a'
+glob (1, 4)
+glob2 name 'a' is not defined
+cp [('str', 'a', 1), ('K', 'a', 2)]
+vr [('str', 'a', 0), ('K', 'a', 0)]
+[('str', 'a', 1), ('K', 'a', 2)]
+[('str', 'a', 1), ('K', 'a', 2)]
+[('str', 'a', 1), ('K', 'a', 2)]
+[('str', 'a', 1), ('K', 'a', 2)]
+[('str', 'a', 1), ('K', 'a', 2)]

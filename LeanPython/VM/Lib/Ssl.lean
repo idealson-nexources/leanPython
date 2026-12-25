@@ -408,7 +408,7 @@ def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
     | none, none => pure (some v)
   return some (r, who)
 
-@[export lp_ssl_sni] def sniCb (ssl al _arg : USize) : BaseIO UInt32 := withTurn do
+@[export lp_ssl_sni] def sniCb (ssl al _arg : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 2 do
     let some (r, who) ← conn? ssl | return 0
     let ctx := (← r.get).ctx
@@ -432,7 +432,7 @@ def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
       (← unraisableHook.get) e "Exception ignored in: " res
       return ← fatal 80
 
-@[export lp_ssl_msg] def msgCb (wr version kind : UInt32) (buf len ssl _arg : USize) : BaseIO UInt32 := withTurn do
+@[export lp_ssl_msg] def msgCb (wr version kind : UInt32) (buf len ssl _arg : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 0 do
     let some (r, who) ← conn? ssl | return 0
     let cb := (← (← payload Ctx (← r.get).ctx).get).msgCb
@@ -449,7 +449,7 @@ def conn? (ssl : USize) : M (Option (Cell Ssl × Option Value)) := do
     catch e => r.modify ({ · with exc := some e })
     return 0
 
-@[export lp_ssl_keylog] def keylogCb (ssl line : USize) : BaseIO UInt32 := withTurn do
+@[export lp_ssl_keylog] def keylogCb (ssl line : USize) : BaseIO UInt32 := withTurn fun _ => do
   guarded 0 do
     let some (r, _) ← conn? ssl | return 0
     let ctx ← (← payload Ctx (← r.get).ctx).get
@@ -472,7 +472,7 @@ def pwBytes (v : Value) (bad : String) : M ByteArray := do
   | .str s => encodeS s "utf-8" "strict"
   | .bytes _ | .bytearray _ => bytesArg v
   | _ => typeError bad
-@[export lp_ssl_password] def pwCb (buf : USize) (size _rw : UInt32) (arg : USize) : BaseIO UInt32 := withTurn do
+@[export lp_ssl_password] def pwCb (buf : USize) (size _rw : UInt32) (arg : USize) : BaseIO UInt32 := withTurn fun _ => do
   let some r := (← pws.get).1.get? arg | return 0xFFFFFFFF
   if (← r.get).error.isSome then return 0xFFFFFFFF
   let act : M UInt32 := do
@@ -538,14 +538,13 @@ def sockOf (s : Ssl) (line : Nat) (closed : Bool := false) : M (Option Value) :=
   return some v
 def timeoutOf (sock : Option Value) : M Int := do match sock with | some v => return (← (← payload Sock v).get).timeout | none => return 0
 
-/-- One operation of OpenSSL, without the interpreter lock; its outcome is recorded. -/
-def step (v : Value) (r : Cell Ssl) (failed : Int → Bool) (act : M Int) : M (Int × Int) := do
+/-- One operation of OpenSSL, the function `fn` with these arguments, while other threads run; its outcome is recorded. Its errors are in a list of
+this thread, which nothing else has touched when it has its turn again. -/
+def step (v : Value) (r : Cell Ssl) (failed : Int → Bool) (fn : String) (args : Array Arg) : M (Int × Int) := do
   let ssl := (← r.get).ssl
-  let (n, e, en) ← blocking do
-    let n ← act
-    let en ← errno
-    if failed n then return (n, ← ci "SSL_get_error" #[.p ssl, .i n], en)
-    return (n, (0 : Int), (0 : Nat))
+  let n ← blockingInt fn args
+  let en ← errno
+  let (e, en) ← if failed n then pure (← ci "SSL_get_error" #[.p ssl, .i n], en) else pure (0, 0)
   r.modify ({ · with err := (e, en) })
   keep v
   return (n, e)
@@ -555,12 +554,12 @@ def raiseT {α : Type} (r : Cell Ssl) (cls : Value) (msg : String) : M α := do
   throw .none
 
 /-- Repeat an operation until it is complete, waiting for the socket in between; the result of the last try. -/
-partial def drive (v : Value) (r : Cell Ssl) (sock : Option Value) (failed : Int → Bool) (what : String) (l1 l2 : String) (act : M Int)
+partial def drive (v : Value) (r : Cell Ssl) (sock : Option Value) (failed : Int → Bool) (what : String) (l1 l2 : String) (fn : String) (args : Array Arg)
     (stop : Int → M Bool := fun _ => return false) : M (Option Int) := do
   let timeout ← timeoutOf sock
   let deadline : Int := (← IO.monoNanosNow) + timeout
   let rec go : M (Option Int) := do
-    let (n, e) ← step v r failed act
+    let (n, e) ← step v r failed fn args
     try (← signalHook.get) catch x => chain r (some x)
     let left ← if timeout > 0 then pure (deadline - (← IO.monoNanosNow)) else pure timeout
     if ← stop e then return none
@@ -920,9 +919,9 @@ initialize do
         if let some x := (← pw.get).error then clearErr; throw x
         if sys && e != 0 then clearErr; osErrN e
         lastError line
-      tried (← blocking (c "SSL_CTX_use_certificate_chain_file" #[.p ctx, z cert])) 3916
-      tried (← blocking (c "SSL_CTX_use_PrivateKey_file" #[.p ctx, z (key.getD cert), .i 1])) 3937
-      tried (← blocking (c "SSL_CTX_check_private_key" #[.p ctx])) 3945 false
+      tried (← blocking "SSL_CTX_use_certificate_chain_file" #[.p ctx, z cert]) 3916
+      tried (← blocking "SSL_CTX_use_PrivateKey_file" #[.p ctx, z (key.getD cert), .i 1]) 3937
+      tried (← blocking "SSL_CTX_check_private_key" #[.p ctx]) 3945 false
     finally
       discard <| c "SSL_CTX_set_default_passwd_cb" #[.p ctx, .i oldCb]
       discard <| c "SSL_CTX_set_default_passwd_cb_userdata" #[.p ctx, .i oldArg]
@@ -946,7 +945,7 @@ initialize do
       | none => bad
     if file.isSome || dir.isSome then
       let arg (x : Option ByteArray) : Arg := match x with | some b => z b | none => .null
-      let r := int32 (← blocking (c "SSL_CTX_load_verify_locations" #[.p ctx, arg file, arg dir]))
+      let r := int32 (← blocking "SSL_CTX_load_verify_locations" #[.p ctx, arg file, arg dir])
       if r != 1 then
         let e ← errno
         if e != 0 then clearErr; osErrN e
@@ -958,7 +957,7 @@ initialize do
     audit "open" #[a[0]!, .str "rb", .int 0]
     let f ← c "fopen" #[z p.b, z "rb".toUTF8]
     if f == 0 then osErr a[0]!
-    let dh ← blocking (c "PEM_read_DHparams" #[.i f, .null, .null, .null])
+    let dh ← blocking "PEM_read_DHparams" #[.i f, .null, .null, .null]
     let e ← errno
     discard <| c "fclose" #[.i f]
     if dh == 0 then
@@ -984,7 +983,7 @@ initialize do
       ("accept_renegotiate", 26), ("hits", 27), ("misses", 29), ("timeouts", 30), ("cache_full", 31)]
     mkDict (Dict.ofStrs (← ks.mapM fun (k, n) => return (k, Value.int (← c "SSL_CTX_ctrl" #[.p ctx, .i n, .i 0, .null]))))
   regS ctxT "set_default_verify_paths" "" fun v _ => do
-    if int32 (← blocking (c "SSL_CTX_set_default_verify_paths" #[.p (← get v).ctx])) == 0 then lastError 4363
+    if int32 (← blocking "SSL_CTX_set_default_verify_paths" #[.p (← get v).ctx]) == 0 then lastError 4363
     return .none
   regS ctxT "set_ecdh_curve" "name, /" fun v a => do
     let p ← pathOf a[0]! "set_ecdh_curve"
@@ -1035,7 +1034,7 @@ initialize do
     let r ← cell v
     let s ← r.get
     let sock ← sockOf s 952
-    let some n ← drive v r sock (· < 1) "handshake" "_ssl.c:993: " "_ssl.c:997: " (ci "SSL_do_handshake" #[.p s.ssl]) | return .none
+    let some n ← drive v r sock (· < 1) "handshake" "_ssl.c:993: " "_ssl.c:997: " "SSL_do_handshake" #[.p s.ssl] | return .none
     if n < 1 then setError r n 1011
     chain r none
     return .none
@@ -1049,14 +1048,14 @@ initialize do
     | .closed => raiseT r errT "Underlying socket has been closed."
     | _ => pure ()
     let cnt ← room 8
-    let some n ← drive v r sock (· == 0) "write" "" "" (ci "SSL_write_ex" #[.p s.ssl, .b b, .i b.size, .b cnt]) | return .none
+    let some n ← drive v r sock (· == 0) "write" "" "" "SSL_write_ex" #[.p s.ssl, .b b, .i b.size, .b cnt] | return .none
     if n == 0 then setError r n 2428
     chain r none
     return .int (u64 cnt 0)
   regS sslT "pending" "" fun v _ => do
     let r ← cell v
     let s ← r.get
-    let (n, _) ← step v r (· < 0) (ci "SSL_pending" #[.p s.ssl])
+    let (n, _) ← step v r (· < 0) "SSL_pending" #[.p s.ssl]
     if n < 0 then setError r n 2458
     return .int n
   reg sslT "read" fun a kw => do
@@ -1080,7 +1079,7 @@ initialize do
     else if len == 0 then return .bytes .empty
     let b ← roomM len.toNat
     let cnt ← room 8
-    let n ← drive v r sock (· == 0) "read" "" "" (ci "SSL_read_ex" #[.p s.ssl, .b b, .i len, .b cnt]) fun e =>
+    let n ← drive v r sock (· == 0) "read" "" "" "SSL_read_ex" #[.p s.ssl, .b b, .i len, .b cnt] fun e =>
       if e == 6 then return (← ci "SSL_get_shutdown" #[.p s.ssl]) == 2 else return false
     let got ← match n with
       | none => pure 0
@@ -1102,7 +1101,7 @@ initialize do
     let mut ret : Int := 0
     repeat do
       if (← r.get).seenZero then discard <| c "SSL_set_read_ahead" #[.p s.ssl, .i 0]
-      let (n, e) ← step v r (· < 0) (ci "SSL_shutdown" #[.p s.ssl])
+      let (n, e) ← step v r (· < 0) "SSL_shutdown" #[.p s.ssl]
       ret := n
       if n > 0 then break
       if n == 0 then

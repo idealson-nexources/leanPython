@@ -476,7 +476,7 @@ def viewAt : USize := 56
     try giveBuffer p w 0x11C catch e => cfree w; throw e
     -- it does not hold its own object
     decRef (← peek (w + buf.obj))
-    mirrorSet (p + 5) w
+    discard <| table 0 1 (p + 5) w
   mirrorAt (p + 5)
 @[export PyPickleBuffer_Release] def picklebufferRelease (p : USize) : BaseIO USize := int0 do discard <| callMeth (← fromC p) "release" #[]
 

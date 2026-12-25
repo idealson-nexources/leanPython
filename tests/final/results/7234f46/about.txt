@@ -1,0 +1,4 @@
+7234f46f9d0f169f77951dd6b39b0e1dbe111340 2026-12-25 00:56:27 +0000 Odoo's own tests so far: 5536 of 5537 in 12 groups
+a5e26fad05189d20b5b60dc6831b838968f5662afefb2d0e3c40ea75f0d4bdb6
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz

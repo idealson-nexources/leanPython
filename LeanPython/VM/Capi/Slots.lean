@@ -108,7 +108,7 @@ def getIndex (self i : Value) (t : USize) : M USize := do
 /-- Python functions with their arguments in a tuple and a dictionary, NULL if there is no keyword. -/
 def packKw (kw : Kw) : M Value := do
   if kw.isEmpty then return .unbound
-  return .dict (← mkU (kw.foldl (fun d (k, v) => d.setStr k v) Dict.empty))
+  mkDict (← dictOfKw kw)
 
 /-- The functions of the slots of classes written in Python (`slot_tp_repr`...), by slot. -/
 initialize genericStubs : Cell (Std.HashMap String USize) ← mkCell {}
@@ -284,7 +284,7 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
   let kwOf (p : USize) : M Kw := do
     if p == 0 then return #[]
     let .dict r := (← fromC p).prim | systemError "bad internal call"
-    (← rdDict r).items.mapM fun (k, v) => do match k.prim with | .str s => return (s, v) | _ => typeError "keywords must be strings"
+    (← rdDict r).items.mapM fun (k, v) => return (← argName k, v)
   let tup (p : USize) : M (Array Value) := do
     let .tuple a := (← fromC p).prim | systemError "bad internal call"
     return a

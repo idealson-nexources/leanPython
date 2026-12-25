@@ -260,7 +260,7 @@ class Writer:
     def finish(self, user_version, counter, cookie):
         header = (MAGIC + PAGE.to_bytes(2, "big") + bytes([1, 1, 0, 64, 32, 32])
                   + struct.pack(">12I", counter, len(self.pages), 0, 0, cookie, 4, 0, 0, 1, user_version & 0xFFFFFFFF, 0, 0)
-                  + bytes(20) + struct.pack(">2I", counter, 3045000))
+                  + bytes(20) + struct.pack(">2I", counter, 0))
         kind, cells, right = self.first
         self.pages[0] = self._page(kind, cells, right, header)
         return b"".join(self.pages)

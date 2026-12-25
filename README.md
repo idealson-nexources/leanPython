@@ -13,7 +13,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 
 ## Status
 
-*24 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The code is frozen since commit `ed43d48`**: until the [final check](#order-of-the-work) is over, only corrections of regressions come in. [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
+*25 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The code is frozen**: only corrections of what the [final check](#order-of-the-work) finds come in. The version `ed43d48` was measured on 24 December; its faults were corrected in `1a99570`, measured in the night of the 25th, and what that measure found is corrected in `b13c388`, which is measured again. [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
 
 | Area | State | Measure |
 | --- | --- | --- |
@@ -26,16 +26,16 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
 | Speed | slower than CPython | <!-- speed.py mean -->about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs<!-- /mean --> |
-| Final check of everything | running on `ed43d48`; a first one, on `acc1534`: 99.39 % of CPython's 42,871 tests give CPython's result | see the [plan](#order-of-the-work) |
-| Odoo 20 | a database with 34 applications and its server run; Odoo's own tests are part of the final check | [docs/odoo.md](docs/odoo.md) |
+| Final check of everything | done on `ed43d48` and, for CPython's suite, on `1a99570`; running again on the last correction, `b13c388` | 99.41 % of CPython's 42,871 tests give CPython's result ([table](tests/final/results)); see the [plan](#order-of-the-work) |
+| Odoo 20 | a database with 34 applications, the answers of its server and 40 steps in a browser are as with CPython | of Odoo's own tests, 6577 of 6578 give CPython's result so far, 14 groups of 24 ([docs/odoo.md](docs/odoo.md)) |
 
-How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **The measure of everything on the frozen version is running; its figures will replace these.**
+How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **On the frozen version `ed43d48`: 99.41 % of the 42,871 tests as with CPython, no crash, and a reason for each difference.** The measure of its correction `1a99570` is running; its figures will replace these.
 
 ## Features
 
 **Language**: all of Python 3.12's syntax, including generators and coroutines, `match`, decorators, `async`/`await`, exception groups (`except*`), type parameters (`def f[T]`, `type X = ...`), metaclasses and descriptors, `exec`/`eval`, tracebacks, and an interactive session. Syntax errors carry CPython's messages and positions.
 
-**Standard library**: the pure Python modules of CPython 3.12.16, unmodified, over modules written in Lean for what CPython writes in C (`_io`, `_datetime`, `_decimal`, `_pickle`, `_sre`, `_socket`, `_asyncio`, `zlib`, …). `ssl`, `sqlite3`, `ctypes`, `curses`, `tkinter`, `readline`, `dbm` and `uuid` use the system's libraries, loaded at run time as CPython does; without the library the module is absent.
+**Standard library**: the pure Python modules of CPython 3.12.16, unmodified, over modules written in Lean for what CPython writes in C (`_io`, `_datetime`, `_decimal`, `_pickle`, `_sre`, `_socket`, `_asyncio`, `zlib`, …). `ssl`, `sqlite3`, `ctypes`, `curses`, `tkinter`, `readline`, `dbm`, `crypt` and `uuid` use the system's libraries, loaded at run time as CPython does; without the library the module is absent.
 
 **Introspection**: `dis`, `marshal` and `co_code` give CPython's bytecode; `sys.settrace`, `sys.setprofile` and `sys.monitoring` report the same events; debuggers can jump to another line.
 
@@ -43,7 +43,7 @@ How to read the 98.2 %: it comes from the last run of the whole suite (463 files
 
 **C API**: the functions, macros and memory layout of `Python.h` for CPython 3.12, written in Lean. What Debian ships as `python3-dev` (headers, `python3.12-config`, `pkg-config` files, `libpython3.12` shared and static) can be produced and installed.
 
-**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement. Where leanSpec allows it, install the real ones: `pydantic`, `numpy` and `pytest` from PyPI run its tests here (`numba` not yet, see [known faults](#known-faults)).
+**Third-party packages** come from PyPI. To run leanSpec without installing anything, the binary also holds replacements, in Python and limited to what leanSpec needs, of `pydantic`, `pydantic_core`, `annotated_types`, `typing_extensions`, `numpy`, `numba`, `pytest`, `hypothesis`, `yaml`, `httpx`, `aiohttp`, `aioquic`, `cryptography`, `Crypto`, `prometheus_client` and `lean_multisig_py`, and a small SQL engine for systems without the library of SQLite. Programs see them only with `LEANPYTHON_REPLACEMENTS=1` in the environment, and a package that is installed always goes before its replacement. Where leanSpec allows it, install the real ones: `pydantic`, `numpy` and `pytest` from PyPI run its tests here (`numba` not yet, see [known faults](#known-faults)).
 
 The replacements were compared with the real packages under CPython on 24 December, and nearly all of them gave some wrong results without an error: `a[::-1] = a` did nothing, `np.uint8(300)` gave 44, `Union[float, int]` in `pydantic` made 1.0 of 1, `yaml.safe_load("a: 1:30")` gave a text in place of 90, `yaml.safe_dump` wrote the text `1:30` without quotes, so that it is read back as a number, label values of `prometheus_client` were not escaped, `httpx` left out options that it did not know. Each case that we found is corrected or raises `NotImplementedError`:
 
@@ -56,6 +56,7 @@ The replacements were compared with the real packages under CPython on 24 Decemb
 | `pytest` 9.2.0 | 1,041 results of `raises`, `approx`, identifiers, fixtures, marks | `async` tests pass without a plugin |
 | `numba` | not comparable: functions run as they are, in Python | integers do not wrap around at 64 bits |
 | `hypothesis` | not comparable: other random values | fewer kinds of values are tried |
+| SQLite (`_sqlite3`), used only where its library is missing | one program of some twenty statements (`tests/libraries.sh`) | not compared at length; it refuses joins, views, triggers, `ALTER TABLE` and more, and its `sqlite_version` is `0.0.0`, which no SQLite has |
 
 `tests/replacements.sh` repeats a part of it, about 10,800 results recorded with CPython and the real packages.
 
@@ -122,26 +123,26 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 | --- | --- | --- | --- |
 | markupsafe | works | works | all pass |
 | python-ldap | no wheel on PyPI | works | all pass |
-| Pillow | works | works | 5005 pass, 713 skipped, none fails |
+| Pillow | works | works | 5583 pass, 141 skipped, none fails, as with CPython |
 | cffi | works | works | 1958 pass, 103 skipped, none fails |
 | greenlet | works | works | 172 run, 1 fails: the main greenlet of a finished thread is kept when one of its greenlets had not ended |
-| gevent | works | works | 2174 run, 3 fail that pass with CPython: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test still holds |
+| gevent | works | works | 2174 run, 1 fails that passes with CPython: it is slower than its limit of 0.2 s (in some passes, two more find a greenlet that an earlier test still holds) |
 | lxml | works | works | all 2036 pass, in one process |
-| cryptography | works | works | 4626 pass, as with CPython |
+| cryptography | works | works | 4627 pass, as with CPython |
 | psycopg2 | works | works | 748 of 749 pass, as with CPython |
-| numpy | works | works | 48,153 pass (CPython: 48,161), 2 failures of our own, 6 more skipped |
+| numpy | works | works | 48,157 pass (CPython: 48,158 on the same machine), 1 failure of our own |
 
-The two failures of numpy count references: one of an integer, which has no count here, the other of objects that are in the tuple which `zip` keeps for its next step.
+The failure of numpy (`test_iter_object_arrays_conversions`) counts the references of an integer, which has no count here.
 
-**Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: all 133 gave the same output on commit `64a386c`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, for two [known faults](#known-faults) of ours. The table of the 133 packages is [tests/packages/PACKAGES.md](tests/packages/PACKAGES.md); `tests/packages/many.py` makes it again.
+**Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: all 133 gave the same output on commit `85c881c`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, for two [known faults](#known-faults) of ours. The table of the 133 packages is [tests/packages/PACKAGES.md](tests/packages/PACKAGES.md); `tests/packages/many.py` makes it again.
 
-`multidict`, on which `aiohttp` rests, is checked with its whole suite: 4819 tests pass, 197 are skipped, 13 fail and pass with CPython. 12 of them look at the names of keyword arguments, which are plain text here: 8 give two names that only differ by their class, 4 want the very object that the caller wrote. One counts the references of a text, which has no count here.
+`multidict`, on which `aiohttp` rests, is checked with its whole suite: 5 tests fail that pass with CPython (measured on `7234f46`). 4 of them want the very object that the caller wrote as the name of a keyword argument, where C code gets another one with the same text. One counts the references of a text, which has no count here.
 
-A part of `pandas`' suite, 243 of its 417 files, was run: 50,756 tests pass and 7377 are skipped. 6 tests fail that pass with CPython: they want two NaNs made apart to differ for `is`. The others that fail (105, and 116 errors) do so with CPython too, for want of the files that they read. The first run had crashed in 75 tests, for one reason: a class of Cython with two bases was made by the constructor of the wrong one.
+The whole suite of `pandas` (417 files, without the tests marked slow, network, db or single_cpu) was run on commit `85c881c`: 411 files give CPython's counts, 75,191 tests pass and 8878 are skipped, none crashes. 47 tests fail that pass with CPython. 36 of them, and ordinary programs too, get a false `ChainedAssignmentError`: an assignment to a column or an item of a DataFrame or Series that is not a local variable (`self.df["b"] = 1`, `frames[0]["b"] = 1`, a global inside a function) warns, though it is made, because `sys.getrefcount(self)` is one less in `__setitem__` than with CPython. 7 want two NaNs made apart to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 looks at the text of a message. The others that fail (106, and 116 errors) are as many as with CPython.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing (the import then fails with `undefined symbol`) or wrong.
 
-`tests/packages/pip.sh [package ...]` does what a user does: a new virtual environment, `pip install` from PyPI, then the program of each package. `tests/packages.sh` checks all this, and compiles the packages (or, with `MODE=wheel`, installs the wheels) listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
+`tests/packages/pip.sh [package ...]` does what a user does: a new virtual environment, `pip install` from PyPI, then the program of each package. `tests/packages.sh` checks all this, and compiles the packages (or, with `MODE=wheel`, installs the wheels) listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev libtiff-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
 
 ## Embedding the interpreter in a C program
 
@@ -250,16 +251,10 @@ The mean over 64 programs went from 3.34 times CPython's instructions to 2.88 wi
 
 ## What remains to be done
 
-The code is frozen (`ed43d48`). What is left before the closing of the project is the final check, the corrections that it asks for, and its figures on this page. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
+The code is frozen. The final check of `ed43d48` found the faults that `1a99570` corrects; the check of that one found two more, corrected in `b13c388`. What is left before the closing of the project is the same check on `b13c388`, and its figures on this page. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
 
 ### Known faults
 
-- **Bytes that several threads give at the same time to calls that wait** (`hashlib.pbkdf2_hmac`, and by reading the code all calls that let other threads run) may be counted wrongly: a call gives its arguments back after it let the other threads run, and two threads may then change the same count. Memory leaks, or is freed too early, and the process may end with a segmentation fault: seen with 4 threads that call `pbkdf2_hmac` 20,000 times in all on the same bytes, in about one round of three. The commit `ed43d48` and those before have it. **To be corrected first.**
-- **A list that C code puts in a dict** which then goes to Python loses about 90 bytes each time, for good: `orjson.loads('{"t": ["a"]}')` in a loop took 693 MB after 55,000 jobs, against 19 MB with CPython. **To be corrected before the next measure.**
-- **`pandas` 3 warns where it should not**: `self.df["b"] = 1`, `frames[0]["b"] = 1` or the same with a global variable gives a `ChainedAssignmentError` warning, though the assignment is made. `sys.getrefcount(self)` is one less than CPython's in a `__setitem__` that an operation calls, and `pandas` decides by it.
-- **An instance of a subclass of `datetime.tzinfo` with `__reduce__ = object.__reduce__`** (`dateutil.tz.tzlocal`) can be neither copied nor pickled: `TypeError`.
-- **`lake test` sometimes crashes or hangs** in `LeanPythonTest/Crypto` (about 1 run in 30), and so may any program in Lean that calls `LeanPython.Interpreter.interpret` while it has other threads. The program `leanPython` does not have this fault.
-- **A module whose system library is missing is said to be there** once `importlib.util` is loaded: without Tcl, `import tkinter` raises `NotImplementedError` and not `ImportError`, so `except ImportError` does not catch it. So it is with `ssl`, `ctypes`, `curses`, `readline`, `_gdbm`, `_dbm` and `_uuid`; without SQLite, `import sqlite3` raises `ValueError`. Until the correction: install the library. The first `import`, before `importlib.util`, is right (but for `sqlite3`).
 - **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions). A correction is written on a work branch: with it, `numba`'s examples and leanSpec's tests that use it pass. It was not ready for the freeze and is the first thing to come after it.
 - **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
 
@@ -273,7 +268,7 @@ The code is frozen (`ed43d48`). What is left before the closing of the project i
 1. ~~Packages of PyPI, corrections of the C API, last round of speed.~~ Done.
 2. ~~**Code freeze**: only corrections of regressions after that.~~ Done on 24 December 2026: `acc1534`, opened again for the faults that Odoo showed, then `ed43d48`.
 3. **Final check on the frozen version**, running: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone; Odoo, with its own tests, against CPython 3.12. Three sessions do it, each on a machine of its own (`tests/final`, `tests/packages`, `tests/odoo`).
-4. Correction of the regressions that this check finds, and the check again for what they touch.
+4. Correction of what this check finds, and the check again: done once, on 25 December 2026 (`1a99570`): memory lost by objects that C code makes, by views of buffers and by tasks of `gevent` that are stopped; references counted by two threads at the same time; `gevent` that stopped after 10,000 greenlets; three faults that `pandas` showed. The check of this version found a crash that it had brought (a `type` statement in a class, once `exec` had been given a mapping with `__missing__`), and a collector that never ran by itself under `greenlet` and `gevent`: corrected in `b13c388`, whose check is running.
 5. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason, or to the continuous work.
 
 ### Continuous work
@@ -313,19 +308,24 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - What only a part of an expression held is finalized before the next call or statement, not before the next operation: where `__del__` adds 1 to `n`, `A().x, n` gives the old `n` here and the new one in CPython (and with `-X adaptive`).
 - What the last statement of a function released is finalized once the function is left, and not before: a finalizer that looks at its caller, or a `ResourceWarning`, names the line of the call. With `def f(): a = A(); a = None`, `sys._getframe(1)` in `__del__` is the frame of `f` in CPython, that of its caller here.
 - The cyclic garbage collector has no generations: every collection finds all the garbage, whatever the generation asked, though it looks again only at what changed; `gc.callbacks` and `gc.get_stats()` give generation 2 to those that nobody asked for. An object that a collection found alive is an old one for `gc.get_objects(generation=n)`. Collections come after 200,000 new objects or more, in proportion to what there is to look at, or when the memory of the process has doubled and grown by 256 MB (counts decide otherwise, so that a program below that is collected at the same points each time that it runs), sooner after `gc.collect()` and `gc.enable()`, or as `gc.set_threshold` says, though less often when there is much to look at; the first of its three numbers alone counts. The number that `gc.collect()` returns, and `gc.callbacks` hears, counts lists, dicts, sets, tuples, functions, classes and instances as CPython does, but not everything that CPython allocates beside them (the frames of a traceback, the iterators inside others); `gc.get_stats()` counts what the interpreter allocated for the collections that nobody listened to.
+- Called from a program in Lean (`LeanPython.Interpreter.interpret`), the interpreter collects no cycles, since that program may have threads that count references to objects of the same heap: `gc.collect()` and `tracemalloc.start()` raise `NotImplementedError` there. One program runs at a time; a second call waits.
 - The Lean runtime starts threads of its own and opens descriptors (3 to about 10) before the program: files opened by a program get higher numbers than under CPython, and a program that lists its descriptors sees them.
-- `repr` and the comparison of built-in containers count against `sys.getrecursionlimit()`: with the default limit, data nested about 1,000 times raises `RecursionError`. CPython 3.12 counts calls made in C apart, up to 10,000, and goes to 4,000 to 9,000 levels and more ([docs/next-language.md](docs/next-language.md), 1.9). To be corrected first.
 - The number that C code reads in `ob_refcnt` counts C's references only (`sys.getrefcount` counts all of them): a check in C that relies on it can miss that a second Python name holds an object.
 - Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies.
 - A greenlet that is dropped while it waits, after the end of its thread, never gives back what its local variables hold: so it is with CPython. This interpreter keeps about 0.6 KB more for each.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
-- Names of keyword arguments are plain text: a name that is an instance of a subclass of `str` arrives as a `str`. When two names of one call are only told apart by the class of one of them, the first value is lost without a word (`TypeError` in code that is traced), where CPython passes both. To be corrected first.
+- A keyword whose name says that it equals nothing, an instance of a subclass of `str` with an `__eq__` that returns `False`, is taken for the parameter that has its text; CPython refuses it. A dict takes such a key for the text too: `{B("k"): 1, "k": 2}` has one item here and two in CPython. Being corrected.
+- An argument whose name is an instance of a subclass of `str` with a hash of its own is accepted by built-in functions and constructors that know that name; CPython refuses it, or does not see it, where C code looks the name up in a dictionary (`int("10", **{K("base"): 2})`).
 - `socket` has every family of addresses of Linux but Bluetooth, which CPython has only when it is built with BlueZ's headers.
 - An object that its finalizer brought back is not finalized a second time, also when its class has no room for a mark of it, where CPython calls `__del__` again. When a cycle is garbage, its parts are emptied in an order that is not CPython's: a finalizer called meanwhile can find `None` where CPython still has the function, or the reverse.
 - `id()` of a class is no address of its type, so programs that write the slots of a built-in type through `ctypes` do not work (`forbiddenfruit`'s `curse(int, "__add__", …)`
   ends the process). Methods and attributes written in its dict do, through `id(cls.__dict__)` or `gc.get_referents(cls.__dict__)` (Odoo, `forbiddenfruit`); the change is
   seen at once, where CPython may wait for `PyType_Modified`.
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
+- The cyclic collector waits longer than CPython's before it looks: a process may take twice the memory that it had after the last collection, and 256 MB. A program that only makes cycles of 10 KB goes up to 360 MB, CPython to 16; the memory comes back. A smaller bound will be looked for after the final check.
+- A mapping given to `exec` as its globals whose class derives from `dict` and has both `__missing__` and `__del__` is taken for a plain dict: `__missing__` is not called. Being corrected.
+- A weak reference that a program holds keeps alive a cycle that goes through the class of the object (`class K: pass; K.me = K(); r = weakref.ref(K.me)`, then no other name for `K`), or through its items when its class derives from `dict`, `list` or `set` (`d["me"] = d`); a cycle through its attributes alone is freed. Being corrected, for the version after the final check.
+- In a class whose metaclass has a `__prepare__` that returns an instance of a subclass of `dict`, what a `type` statement or a type parameter computes after the class is made still asks that instance for its names (`__missing__`, `__getitem__`); CPython looks in the dict of the finished class, and may raise `NameError`. Being corrected.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
 
@@ -392,6 +392,7 @@ lake test                    # Lean unit tests (#eval/#guard assertions)
 tests/replacements.sh        # our replacements of third-party packages, compared with the real ones
 tests/capi/run.sh python3.12 # extension modules in C, compared with the CPython given
 python3 tests/locales.py .lake/build/bin/leanPython python3.12   # what `setlocale` changes, on 21 locales; needs localedef
+tests/libraries.sh           # programs on a system without OpenSSL, SQLite, libffi, Tk…, which it hides
 tests/packages/pip.sh        # a new environment, ten packages from PyPI and a program for each
 tests/packages.sh            # pip, build tools, packages compiled from source; needs PyPI
 ./test_leanspec.sh           # E2E integration tests (19 tiers against real leanSpec files)

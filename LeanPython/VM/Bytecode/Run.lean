@@ -316,15 +316,7 @@ def intrinsic2 (k : Nat) (x y : Value) : M Value := do
 
 /-- Fill what `CALL_FUNCTION_EX` and `DICT_MERGE` give as keywords. -/
 def kwOf (v : Value) : M Kw := do
-  let mut out : Kw := #[]
-  let mut odd := false
-  for (k, x) in ← mapItems v do
-    let .str s := k.prim | typeError "keywords must be strings"
-    odd := odd || !(k matches .str _)
-    -- names are texts here: two that are only told apart by the class of one cannot both be given
-    if odd then if out.any (·.1 == s) then typeError s!"got multiple values for keyword argument '{s}'"
-    out := out.push (s, x)
-  return out
+  (← mapItems v).mapM fun (k, x) => return (← argName k, x)
 
 -- ============================================================
 -- Instructions
@@ -531,7 +523,7 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
       | v => do
         if !(← iterable v) then typeError s!"{← funcStr f} argument after * must be an iterable, not {← typeName v}"
         toArr v
-    let r ← callOn fr .unbound f args kw
+    let r ← if arg &&& 1 != 0 then withNames (callOn fr .unbound f args kw) else callOn fr .unbound f args kw
     m.push r
     -- as after `CALL`
     if ← attending then attendOf r
@@ -732,8 +724,7 @@ partial def go (fr : @& Frame) (m : @& Machine) (p : @& Prog) (i : Nat) : M Out 
       if ns.size > 0 then
         m.kw.set #[]
         for h : k in [0:ns.size] do
-          let .str s := ns[k].prim | typeError "keywords must be strings"
-          kw := kw.push (s, args[args.size - ns.size + k]!)
+          kw := kw.push (← argName ns[k], args[args.size - ns.size + k]!)
         args := args.extract 0 (args.size - ns.size)
       let r ← callOn fr two[0]! two[1]! args kw
       m.push r

@@ -1,0 +1,176 @@
+repr list 1100 str of 2201
+repr list 4500 str of 9001
+repr list 5500 str of 11001
+repr list 9500 str of 19001
+repr list 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr tuple 1100 str of 3301
+repr tuple 4500 str of 13501
+repr tuple 5500 str of 16501
+repr tuple 9500 str of 28501
+repr tuple 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr dict 1100 str of 5501
+repr dict 4500 str of 22501
+repr dict 5500 str of 27501
+repr dict 9500 str of 47501
+repr dict 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr set 1100 str of 14301
+repr set 4500 str of 58501
+repr set 5500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr set 9500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr set 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr proxy 1100 str of 15402
+repr proxy 4500 str of 63002
+repr proxy 5500 str of 77002
+repr proxy 9500 str of 133002
+repr proxy 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr proxy_dict 1100 str of 20901
+repr proxy_dict 3000 str of 57001
+repr proxy_dict 4500 str of 85501
+repr slice 1100 str of 20901
+repr slice 4500 str of 85501
+repr slice 5500 str of 104501
+repr slice 9500 str of 180501
+repr slice 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr values 1100 str of 16501
+repr values 4500 str of 67501
+repr values 5500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr values 9500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr values 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr items 1100 str of 20901
+repr items 3000 str of 57001
+repr items 4500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr deque 1100 str of 9901
+repr deque 4500 str of 40501
+repr deque 5500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr deque 9500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr deque 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr ordered 1100 str of 19801
+repr ordered 4500 str of 81001
+repr ordered 5500 RecursionError
+repr ordered 9500 RecursionError
+repr ordered 10500 RecursionError
+repr namespace 1100 str of 14301
+repr namespace 4500 str of 58501
+repr namespace 5500 str of 71501
+repr namespace 9500 str of 123501
+repr namespace 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr error 1100 str of 13201
+repr error 4500 str of 54001
+repr error 5500 str of 66001
+repr error 9500 str of 114001
+repr error 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr partial 1100 str of 37401
+repr partial 4500 str of 153001
+repr partial 5500 str of 187001
+repr partial 9500 str of 323001
+repr partial 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+repr default 1100 str of 26401
+repr default 4500 str of 108001
+repr default 5500 str of 132001
+repr default 9500 str of 228001
+repr default 10500 RecursionError: maximum recursion depth exceeded while getting the repr of an object
+str error str of 2 str of 2 RecursionError: maximum recursion depth exceeded while getting the str of an object
+str proxy str of 2 str of 2 RecursionError: maximum recursion depth exceeded while getting the str of an object
+eq list 1100 True True
+eq list 4500 True True
+eq list 5500 True True
+eq list 9500 True True
+eq list 10500 RecursionError: maximum recursion depth exceeded in comparison RecursionError: maximum recursion depth exceeded in comparison
+eq tuple 1100 True
+eq tuple 4500 True
+eq tuple 5500 True
+eq tuple 9500 True
+eq tuple 10500 RecursionError: maximum recursion depth exceeded in comparison
+eq dict 1100 True
+eq dict 4500 True
+eq dict 5500 True
+eq dict 9500 True
+eq dict 10500 RecursionError: maximum recursion depth exceeded in comparison
+eq set 1100 True True
+eq set 4500 True True
+eq set 5500 True True
+eq set 9500 True True
+eq set 10500 RecursionError: maximum recursion depth exceeded in comparison True
+eq slice 1100 True True
+eq slice 4500 True True
+eq slice 5500 RecursionError: maximum recursion depth exceeded in comparison RecursionError: maximum recursion depth exceeded in comparison
+eq slice 9500 RecursionError: maximum recursion depth exceeded in comparison RecursionError: maximum recursion depth exceeded in comparison
+eq slice 10500 RecursionError: maximum recursion depth exceeded in comparison RecursionError: maximum recursion depth exceeded in comparison
+eq deque 1100 True
+eq deque 4500 True
+eq deque 5500 True
+eq deque 9500 True
+eq deque 10500 RecursionError: maximum recursion depth exceeded in comparison
+eq ordered 1100 True
+eq ordered 4500 True
+eq ordered 5500 True
+eq ordered 9500 True
+eq ordered 10500 RecursionError: maximum recursion depth exceeded in comparison
+eq namespace 1100 True
+eq namespace 4500 True
+eq namespace 5500 RecursionError: maximum recursion depth exceeded in comparison
+eq namespace 9500 RecursionError: maximum recursion depth exceeded in comparison
+eq namespace 10500 RecursionError: maximum recursion depth exceeded in comparison
+eq values 1100 False True
+eq values 4500 False True
+eq values 5500 False True
+eq values 9500 False True
+eq values 10500 False True
+eq proxy 1100 True
+eq proxy 4500 True
+eq proxy 5500 RecursionError: maximum recursion depth exceeded in comparison
+eq proxy 9500 RecursionError: maximum recursion depth exceeded in comparison
+eq proxy 10500 RecursionError: maximum recursion depth exceeded in comparison
+eq proxy_dict 1100 True
+eq proxy_dict 3000 True
+eq proxy_dict 4500 RecursionError: maximum recursion depth exceeded in comparison
+eq alias 1100 True
+eq alias 4500 True
+eq alias 5500 RecursionError: maximum recursion depth exceeded in comparison
+eq alias 9500 RecursionError: maximum recursion depth exceeded in comparison
+eq alias 10500 RecursionError: maximum recursion depth exceeded in comparison
+eq cell 1100 True
+eq cell 4500 True
+eq cell 5500 True
+eq cell 9500 True
+eq cell 10500 RecursionError: maximum recursion depth exceeded in comparison
+lt list True True RecursionError: maximum recursion depth exceeded in comparison
+lt tuple True True RecursionError: maximum recursion depth exceeded in comparison
+isinstance 1100 True False True False
+json | 1100 | str of 2201 | str of 7701 | list
+isinstance 9500 True False True False
+json | 9500 | str of 19001 | str of 66501 | list
+isinstance 10500 RecursionError: maximum recursion depth exceeded in __instancecheck__ RecursionError: maximum recursion depth exceeded in __instancecheck__ RecursionError: maximum recursion depth exceeded in __subclasscheck__ RecursionError: maximum recursion depth exceeded in __subclasscheck__
+json | 10500 | RecursionError: maximum recursion depth exceeded while encoding a JSON object | RecursionError: maximum recursion depth exceeded while encoding a JSON object | RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string
+pickle | 1100 | bytes of 3314 | bytes of 2214 | bytes of 5514 | bytes of 3314
+ast 1100 str of 4
+pickle | 4500 | bytes of 13514 | bytes of 9014 | bytes of 22514 | bytes of 13514
+ast 4500 str of 4
+pickle | 5500 | RecursionError: maximum recursion depth exceeded while pickling an object | bytes of 11014 | RecursionError: maximum recursion depth exceeded while pickling an object | bytes of 16514
+ast 5500 str of 4
+pickle | 9500 | RecursionError: maximum recursion depth exceeded while pickling an object | bytes of 19014 | RecursionError: maximum recursion depth exceeded while pickling an object | bytes of 28514
+ast 9500 str of 4
+pickle | 10500 | RecursionError: maximum recursion depth exceeded while pickling an object | RecursionError: maximum recursion depth exceeded while pickling an object | RecursionError: maximum recursion depth exceeded while pickling an object | RecursionError: maximum recursion depth exceeded while pickling an object
+ast 10500 RecursionError: maximum recursion depth exceeded while traversing 'expr' node
+split 900 str of 5
+split 9500 str of 5
+split 10500 RecursionError: maximum recursion depth exceeded in exceptiongroup_split_recursive
+low limit str of 6001 True
+functions | str of 1 | RecursionError: maximum recursion depth exceeded
+functions | True | RecursionError: maximum recursion depth exceeded
+call RecursionError: maximum recursion depth exceeded while calling a Python object
+endless RecursionError: maximum recursion depth exceeded in comparison
+thread 262144 200 False
+thread 262144 200 False
+thread 262144 3000 ends
+thread 262144 3000 ends
+thread 1048576 1000 False
+thread 1048576 1000 False
+thread 1048576 20000 ends
+thread 1048576 20000 ends
+thread 1048576 100000 ends
+thread 1048576 100000 ends
+itself list True True False
+itself tuple True True False
+itself dict True True False
+itself frozenset True True False

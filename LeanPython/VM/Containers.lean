@@ -113,7 +113,7 @@ def initSeqs : BaseIO Unit := do
     match a[0]! with
     | .unbound => wrapAs cls tupleT (.tuple #[])
     | v@(.tuple _) => wrapAs cls tupleT v
-    | v => wrapAs cls tupleT (.tuple (← toArr v))
+    | _ => wrapAs cls tupleT (.tuple (← toArr a[0]!))
   for t in [listT, tupleT] do
     regS t "index" "value, start=0, stop=9223372036854775807, /" fun l a => do
       let get : M (Array Value) := do match l.prim with | .list r => rdList r | .tuple a => return a | _ => return #[]
@@ -216,7 +216,8 @@ def initDicts : BaseIO Unit := do
   let upd (r : U) (a : Array Value) (kw : Kw) (n : String) : M Value := do
     if a.size > 2 then typeError s!"{n} expected at most 1 argument, got {a.size - 1}"
     if let some v := a[1]? then dictUpdate r v
-    for (k, v) in kw do modDict r (·.setStr k v)
+    if ← anyOwn.get then for (k, v) in kw do dictSetR r (← argKey k) v
+    else for (k, v) in kw do modDict r (·.setStr k v)
     return .none
   reg dictT "__init__" fun a kw => do upd (← dref a[0]!) a kw "dict"
   reg dictT "update" fun a kw => do upd (← dref a[0]!) a kw "update"
@@ -328,7 +329,7 @@ def initSets : BaseIO Unit := do
     match a[0]! with
     | .unbound => wrapAs cls fsetT (.fset (← mkU PSet.empty))
     | v@(.fset _) => if isCls cls fsetT then return v else wrapAs cls fsetT (.fset (← mkU (← toSet v)))
-    | v => wrapAs cls fsetT (.fset (← mkU (← toSet v)))
+    | _ => wrapAs cls fsetT (.fset (← mkU (← toSet a[0]!)))
   for t in [setT, fsetT] do
     let mk (s : PSet) : M Value := do let r ← mkU { s with guard := none }; return if isCls t fsetT then .fset r else .set r
     let many (n : String) (f : PSet → Array Value → (Value → Bool) → M PSet) : BaseIO Unit := do
@@ -435,6 +436,7 @@ def initIters : BaseIO Unit := do
   regNew filterT "function, iterable, /" fun cls a => do wrapAs cls filterT (← mkIter "filter" (.filter a[0]! (← getIter a[1]!)))
   regStatic zipT "__new__" fun a kw => do
     let mut strict := false
+    namedOnce kw "zip()"
     for (k, v) in kw do
       if k != "strict" then typeError s!"'{k}' is an invalid keyword argument for zip()"
       strict ← truthy v
@@ -460,7 +462,11 @@ def initIters : BaseIO Unit := do
   for t in [enumT, reversedT] do regClass t "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regNew reversedT "sequence, /" fun cls a => do
     let v := a[0]!
-    if let some f ← special v "__reversed__" then return ← call f #[v]
+    if let some f ← special v "__reversed__" then
+      let v' ← oneMore v
+      let r ← call f #[v]
+      held v'
+      return r
     let no {α : Type} : M α := do typeError s!"'{← typeName v}' object is not reversible"
     if ← isNoneSlot v "__reversed__" then no
     if (v.prim matches .dict _) || (← special v "__getitem__").isNone || (v matches .cls _) then no
@@ -474,7 +480,9 @@ def initText : BaseIO Unit := do
     if isCls cls bytesT && a[1]! matches .unbound && a[2]! matches .unbound then if v matches .bytes _ then return v
     if a[1]! matches .unbound && a[2]! matches .unbound && v matches .obj .. then
       if let some f ← special v "__bytes__" then
+        let v' ← oneMore v
         let r ← call f #[v]
+        held v'
         let .bytes _ := r.prim | typeError s!"__bytes__ returned non-bytes (type {← typeName r})"
         if isCls cls bytesT then return r
         return ← wrapAs cls bytesT r.prim

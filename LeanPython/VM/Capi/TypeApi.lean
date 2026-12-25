@@ -291,7 +291,7 @@ where
   if !(← isNative t) then return ← obj do
     let kwargs ← if kw == 0 then pure #[] else do
       let .dict r := (← fromC kw).prim | badCall
-      (← rdDict r).items.mapM fun (k, v) => do match k.prim with | .str s => return (s, v) | _ => typeError "keywords must be strings"
+      (← rdDict r).items.mapM fun (k, v) => return (← argName k, v)
     let .tuple a ← (if args == 0 then pure (Value.tuple #[]) else return (← fromC args).prim : M Value) | badCall
     callKw (← getattr objectT "__new__") (#[← fromC t] ++ a) kwargs
   let quick ← do
@@ -378,7 +378,7 @@ def objectMethod (name : String) (args : Array Value) : M Value := do
 def kwOf (p : USize) : M Kw := do
   if p == 0 then return #[]
   let .dict r := (← fromC p).prim | badCall
-  (← rdDict r).items.mapM fun (k, v) => do match k.prim with | .str s => return (s, v) | _ => typeError "keywords must be strings"
+  (← rdDict r).items.mapM fun (k, v) => return (← argName k, v)
 /-- `_PyObject_GenericGetAttrWithDict`: with a dictionary of its own; without error for a name that is not found if `quiet`. -/
 @[export PyLean_PyObject_GenericGetAttrWithDict] def genericGetAttrWithDict (p name dict quiet : USize) : BaseIO USize := api 0 do
   let (o, n) := (← fromC p, ← fromC name)
@@ -586,8 +586,7 @@ where
     let .tuple ks := (← fromC names).prim | badCall
     let mut kw := #[]
     for h : i in [0:ks.size] do
-      let .str s := ks[i].prim | typeError "keywords must be strings"
-      kw := kw.push (s, ← fromC (← peek (args + (n + i).toUSize * 8)))
+      kw := kw.push (← argName ks[i], ← fromC (← peek (args + (n + i).toUSize * 8)))
     return kw
 /-- Definitions made for functions of Lean, by the address of their cell, which the stub keeps. -/
 initialize madeDefs : Cell (Std.HashMap USize USize) ← mkCell {}
@@ -696,7 +695,7 @@ def argArr (a : USize) (n : Nat) : M (Array Value) := do
   for i in [0:n] do out := out.push (← fromC (← peek (a + i.toUSize * 8)))
   return out
 
-@[export PyCFunction_Call] def cFunctionCall (f args kw : USize) : BaseIO USize := obj do callKw (← fromC f) (← tupleOf args) (← kwOf kw)
+@[export PyCFunction_Call] def cFunctionCall (f args kw : USize) : BaseIO USize := obj do callNamed (← fromC f) (← tupleOf args) (← kwOf kw)
 @[export PyEval_CallObjectWithKeywords] def callObjectWithKeywords (f args kw : USize) : BaseIO USize := cFunctionCall f args kw
 
 underscored typeNames "_PyType_CalculateMetaclass _PyType_Lookup _PyType_Name _PyObject_GetDictPtr _PyObject_GenericGetAttrWithDict _PyObject_GenericSetAttrWithDict _PyObject_VisitManagedDict _PyObject_ClearManagedDict _PyObject_NextNotImplemented _PyNamespace_New"

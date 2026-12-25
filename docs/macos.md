@@ -19,6 +19,9 @@ is for x86-64.
 | Large structures | returned through `x8`, not through a first argument: the functions of the C API that return one (`PyStatus`) go through a stub | `returnsStatus` in `Capi/Core.lean` |
 | Functions with `...` | every argument after the named ones is on the stack: how many are named has to be known | `fixedArgs` in `Ffi.lean` |
 | Small structures with arrays of floats | up to 32 bytes travel in registers (16 on x86-64) | `Lib/Ctypes.lean` |
+| Calls that wait | `blocking` puts two words after the named arguments of a variadic function on the stack; no `clock_nanosleep`, `ppoll`, `sem_timedwait`, `accept4`: `nanosleep`, `poll`, `sem_trywait` again and again, `accept` | `blocking` in `Ffi.lean`, `Lib/Time.lean`, `Lib/Mmap.lean`, `Lib/Socket.lean` |
+| Turns (GIL) | conditions have no monotonic clock: waits are relative (`LP_WAIT`); `CLOCK_MONOTONIC` is 6, not 1 (`LP_MONO`) | `gilPrim` in `Ffi.lean` |
+| Threads of the runtime | they are found by `task_threads`, and block all signals from the start, as on Linux: a signal of the process is for Python | `quietRuntime` in `Lib/Time.lean` |
 | Data of the C API | Mach-O has no sizes of symbols; `.alt_entry` keeps the prefix with its object | `tools/capi_data.py` |
 | `memmem` | Apple's is quadratic on bad cases: ours is used | `search` in `VM/Value.lean` |
 | Memory in use | `phys_footprint` of `task_info`, there is no `/proc` | `Gc.lean` |
@@ -45,6 +48,7 @@ reference to a symbol that `libleanshared.dylib` does not export takes the objec
 - `./test_cpython.sh` takes the tests and their modules in C from Homebrew's CPython (`PYTHON=` for another one): nothing is downloaded.
 - `tests/capi/missing.sh` builds the stand-ins for the symbols that those modules want and that we do not have.
 - `tests/final`, `tests/speed` and `tests/build.sh` are for Linux only.
+- `malloc_zone_statistics` still counts big blocks that were just freed: `tests/capi/leak.c` adds up the small blocks in use instead.
 - macOS marks freed memory, glibc does not: a read outside a block, or after its end, shows here first.
 
 ## Results
@@ -53,12 +57,12 @@ On 25 December 2026, on an M1 Pro with macOS 27.3, against Homebrew's CPython 3.
 
 | Check | Result |
 | --- | --- |
-| `./test_conformance.sh` | 101 programs pass, none fails, 2 are for Linux |
-| `tests/capi/run.sh` | 17 of 17 |
+| `./test_conformance.sh` | 114 programs pass, none fails, 2 are for Linux |
+| `tests/capi/run.sh` | 19 of 19 |
 | `tests/embed.sh` with `libpython3.12.dylib` | same output as CPython |
-| `LIMIT=60 T=900 JOBS=7 ./test_cpython.sh` | 41,922 tests, 131 fail (0.3 %), 1,721 skipped, no crash; `tests/cpython/known.txt` has a reason for each |
+| `LIMIT=120 T=900 JOBS=6 ./test_cpython.sh` | 41,922 tests, 126 fail (0.3 %), 1,721 skipped, no crash; `tests/cpython/known.txt` has a reason for each |
 | `lake test`, `./test_leanspec.sh`, `./test_leanspec_imports.sh` | pass (19 of 19; 105 pass, 15 expected failures) |
-| leanSpec's own tests | 2,781 pass, 40 fail, as on Linux: 29 want the native prover, 11 come from our replacement of `prometheus_client` |
+| leanSpec's own tests | 2,792 pass, 29 fail: they want the native prover |
 | `tests/packages/pip.sh` | 9 of the 10 native packages work, same output as CPython; `psycopg2` loads, its program wants a PostgreSQL server |
 
 35 of the 438 files give no result: they are for another system, or want a resource or a module that was not there. `long double` has 8 bytes on ARM64, hence

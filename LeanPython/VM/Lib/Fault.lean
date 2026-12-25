@@ -210,42 +210,38 @@ def unregister (n : Nat) : M Bool := do
 -- After a delay
 -- ============================================================
 
-/-- Number of the current watch; a watching thread ends when it is no longer its own. -/
-initialize watchNo : Cell Nat ← mkCell 0
 initialize watchFile : Cell Value ← mkCell .none
-/-- System number of the watching thread. -/
-initialize watchTid : Cell Int ← mkCell 0
 /-- What to write when the time has come: descriptor, first line, whether to exit afterwards. -/
 initialize due : Cell (Int × String × Bool) ← mkCell (2, "", false)
 
-def report : BaseIO Unit := do
+@[export lp_fault_report] def report : BaseIO Unit := do
   let (fd, head, exit) ← due.get
   write fd (head ++ (← allText none))
   if exit then discard <| c? "_exit" #[.i 1]
 
-/-- Mark 0 of the signal state stands for a report to make between two statements. -/
-partial def watch (no ns : Nat) (again : Bool) : BaseIO Unit := do
-  let stop := (← IO.monoNanosNow) + ns
-  repeat
-    if (← watchNo.get) != no then return
-    let now ← IO.monoNanosNow
-    if now ≥ stop then break
-    IO.sleep (min 20 ((stop - now) / 1000000 + 1)).toUInt32
-  discard <| sigState 4 0
-  let mut n := 0
-  while n < 100 do
-    IO.sleep 1
-    if (← sigState 9 0) == 0 then break
-    n := n + 1
-  -- no statement was run in the meantime: the interpreter waits, or is in a long native operation
-  if n == 100 then if (← sigState 3 0) != 0 then report
-  if again then watch no ns again
+/-- 0: a new number for the current watch; the one that was there ends within 20 ms. 1: a thread for the watch `no`; 0 if the system refuses it. 2: what that
+thread does. It is in C, for it must not wait for a turn: the interpreter may be in a long operation from the start. When `ns` nanoseconds have passed, it
+sets the mark 0 of the state of signals: the interpreter reports before its next statement. If no statement comes for 0.1 s, the interpreter waits, or is in
+that operation, and this thread reports. The report counts objects, hence the turn; if this does not come soon, whoever has it is in the operation, and what
+is read may change meanwhile, as in CPython: the one place where that can happen. -/
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:else\n%:define LP_MONO 1\n%:endif\n static size_t now_; extern size_t lp_turn(uint8_t, size_t); extern uint32_t leanpython_sig_state(uint32_t, size_t); extern int usleep(unsigned); extern int clock_gettime(int, void*); \
+  extern void* malloc(size_t); extern void free(void*); extern int pthread_create(unsigned long*, void*, void*(*)(void*), void*); extern int pthread_detach(unsigned long); extern int pthread_attr_init(void*); \
+  extern int pthread_attr_setstacksize(void*, size_t); extern int pthread_attr_destroy(void*); extern void lean_initialize_thread(void); \
+  extern lean_object* lp_fault_report(void); extern size_t lp_fault_watch(size_t); size_t r_ = 0; \
+  if (#1 == 0) r_ = __atomic_add_fetch(&now_, 1, __ATOMIC_SEQ_CST); \
+  else if (#1 == 1) { size_t at_[8]; unsigned long t_; size_t* a_ = (size_t*)malloc(24); a_[0] = #2; a_[1] = #3; a_[2] = #4; pthread_attr_init(at_); pthread_attr_setstacksize(at_, 0x800000); \
+    r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_fault_watch, a_) == 0; pthread_attr_destroy(at_); if (r_) pthread_detach(t_); else free(a_); } \
+  else { size_t no_ = ((size_t*)#2)[0], ns_ = ((size_t*)#2)[1], again_ = ((size_t*)#2)[2]; free((void*)#2); int64_t t_[2], stop_, left_; \
+    do { clock_gettime(LP_MONO, t_); stop_ = t_[0] * 1000000000 + t_[1] + (int64_t)ns_; \
+      while (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) == no_ && (clock_gettime(LP_MONO, t_), left_ = stop_ - t_[0] * 1000000000 - t_[1]) > 0) usleep(left_ < 20000000 ? left_ / 1000 + 1 : 20000); \
+      if (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) != no_) break; \
+      leanpython_sig_state(4, 0); int n_ = 0; while (n_ < 100 && (usleep(1000), leanpython_sig_state(9, 0))) n_++; \
+      if (n_ == 100 && leanpython_sig_state(3, 0)) { size_t mine_ = lp_turn(10, 20000000); if (!mine_) lean_initialize_thread(); lp_fault_report(); if (mine_) lp_turn(11, 0); } \
+    } while (again_); } r_; })"]
+private opaque watchPrim (op : UInt8) (no ns : USize) (again : Bool) : BaseIO USize
+@[noinline] def watch (op : UInt8) (no ns : USize := 0) (again := false) : BaseIO USize := watchPrim op no ns again
+@[export lp_fault_watch] private def watchMain (arg : USize) : BaseIO USize := watch 2 arg
 
-/-- The watching thread is no longer needed: it sees that within 20 ms. -/
-def dismiss : BaseIO Unit := do
-  let tid ← watchTid.get
-  if tid != 0 then leaving.modify (·.push tid)
-  watchTid.set 0
 def later (secs : Value) (again : Bool) (file : Value) (exit : Bool) : M Unit := do
   let ns ← nsOf secs true
   let us := ((ns + 999) / 1000).toNat
@@ -257,14 +253,11 @@ def later (secs : Value) (again : Bool) (file : Value) (exit : Bool) : M Unit :=
   let frac := if us % 1000000 == 0 then "" else "." ++ String.ofList ((toString (1000000 + us % 1000000)).toList.drop 1)
   due.set (fd, s!"Timeout ({s / 3600}:{two (s / 60 % 60)}:{two (s % 60)}{frac})!\n", exit)
   watchFile.set keep
-  dismiss
-  let no ← watchNo.modifyGet fun n => (n + 1, n + 1)
-  let started ← IO.Promise.new (α := Int)
-  if !(← newThread 0x800000 (do started.resolve (← gettid); watch no (us * 1000) again)) then raise "RuntimeError" "unable to start watchdog thread"
-  watchTid.set ((← IO.wait started.result?).getD 0)
+  -- calls that wait give the turn from now on
+  threaded.set true
+  if (← watch 1 (← watch 0) (us * 1000).toUSize again) == 0 then raise "RuntimeError" "unable to start watchdog thread"
 def cancel : BaseIO Unit := do
-  dismiss
-  watchNo.modify (· + 1)
+  discard <| watch 0
   discard <| sigState 3 0
   watchFile.set .none
 
@@ -306,7 +299,7 @@ def init : BaseIO Unit := do
       ← f "_read_null" "" fun _ => do discard <| c "strlen" #[.null]; return .none,
       ← f "_sigsegv" "release_gil=False, /" fun a => do
         for _ in [0:2] do
-          if ← optBool a[0]! false then discard <| blocking (c "raise" #[.i 11]) else discard <| c "raise" #[.i 11]
+          if ← optBool a[0]! false then discard <| blocking "raise" #[.i 11] else discard <| c "raise" #[.i 11]
         return .none,
       ← f "_fatal_error_c_thread" "" fun _ => do
         let t ← (IO.asTask (prio := .dedicated) (fatalError false "faulthandler_fatal_error_thread: in new thread" : BaseIO Unit) : BaseIO _)

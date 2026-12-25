@@ -285,7 +285,7 @@ def cName (v : Value) (fn arg : String) : M ByteArray := do
 
 /-- `sem_timedwait`, which macOS lacks: it is tried again and again, less and less often. -/
 partial def semTimedWait (h : USize) (stop : Int) (us : Int := 0) : M Int := do
-  if !isMac then return ← blocking (ci "sem_timedwait" #[.p h, .b (struct [(stop / 1000000000, 8), (stop % 1000000000, 8)])])
+  if !isMac then return ← blockingInt "sem_timedwait" #[.p h, .b (struct [(stop / 1000000000, 8), (stop % 1000000000, 8)])]
   let r ← ci "sem_trywait" #[.p h]
   if r == 0 || (← errno) != 35 then return r
   let left := (stop - (← clockNs 0)) / 1000
@@ -293,7 +293,7 @@ partial def semTimedWait (h : USize) (stop : Int) (us : Int := 0) : M Int := do
     discard <| errnoOp 1 60
     return -1
   let us := min left (min (us + 1000) 20000)
-  if (← blocking (ci "usleep" #[.i us])) != 0 then return -1
+  if (← blockingInt "usleep" #[.i us]) != 0 then return -1
   semTimedWait h stop us
 
 partial def semAcquire (v : Value) (block : Bool) (timeout : Value) : M Value := do
@@ -311,7 +311,7 @@ partial def semAcquire (v : Value) (block : Bool) (timeout : Value) : M Value :=
   let h := Arg.p s.handle
   let rec go (first : Bool) : M Bool := do
     let r ← if first then ci "sem_trywait" #[h] else match deadline with
-      | none => blocking (ci "sem_wait" #[h])
+      | none => blockingInt "sem_wait" #[h]
       | some d => semTimedWait s.handle d
     if r == 0 then return true
     match linuxErr (← errno) with
@@ -429,6 +429,7 @@ def spAt (p : Int) : M Value := do
   structSeq spwdT 9 #[← s 0, ← s 8, i 16, i 24, i 32, i 40, i 48, i 56, i 64, ← s 0, ← s 8]
 
 def initOld : BaseIO Unit := do
+  nativeCond.modify (·.insert "_crypt" (return (← findCrypt).isSome))
   defMod "_crypt" do
     return [← fnS "_crypt" "crypt" "word, salt, /" fun a => do
       let w ← cName a[0]! "crypt" "1"

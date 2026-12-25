@@ -1,0 +1,31 @@
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[('str', 'a', 1), ('W', 'a', 2)]
+True
+True
+[('n1', 1), ('n2', 2), ('n3', 3), ('n4', 4), ('n5', 5)]
+[('K', 'x', 1)] [('K', 'x', 1), ('str', 'x', 2)] [('K', 'x', 3)] True
+[[('str', 'a', 1), ('K', 'a', 2)]]
+0
+[('str', 'a', 1), ('K', 'a', 5)]
+ValueError: no hash TypeError: unhashable type: 'NH'
+TypeError: __main__.f() got multiple values for keyword argument 'a' [('str', 'a', 'str'), ('K', 'a', 'K')] ValueError: no hash TypeError: keywords must be strings TypeError: __main__.f() got multiple values for keyword argument '1' TypeError: __main__.f() got multiple values for keyword argument 'a' TypeError: __main__.f() got multiple values for keyword argument 'b'
+TypeError: __main__.f() got multiple values for keyword argument 'a' [('K', 'b', 1), ('str', 'a', 2), ('str', 'c', 3), ('K', 'a', 4)] TypeError: keywords must be strings
+TypeError: __main__.f() got multiple values for keyword argument '1' TypeError: keywords must be strings

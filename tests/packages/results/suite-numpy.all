@@ -1,0 +1,143 @@
+numpy/_core/tests/test_abc.py {'passed': 5} 3s
+numpy/_core/tests/test__exceptions.py {'passed': 11} 3s
+numpy/_core/tests/test_api.py {'passed': 59} 4s
+numpy/_core/tests/test_argparse.py {'passed': 7} 3s
+numpy/_core/tests/test_array_api_info.py {'passed': 15} 4s
+numpy/_core/tests/test_array_interface.py {} 4s
+numpy/_core/tests/test_array_coercion.py {'passed': 225} 6s
+numpy/_core/tests/test_arraymethod.py {'passed': 40} 3s
+numpy/_core/tests/test_arrayobject.py {'passed': 50} 4s
+numpy/_core/tests/test_casting_floatingpoint_errors.py {'passed': 211} 4s
+numpy/_core/tests/test_conversion_utils.py {'passed': 28} 3s
+numpy/_core/tests/test_cpu_dispatcher.py {'passed': 1} 3s
+numpy/_core/tests/test_casting_unittests.py {'passed': 960} 9s
+numpy/_core/tests/test_arrayprint.py {'passed': 132, 'skipped': 1, 'xfailed': 1} 15s
+numpy/_core/tests/test_cpu_features.py {'passed': 9, 'skipped': 8} 6s
+numpy/_core/tests/test_custom_dtypes.py {'passed': 54} 4s
+numpy/_core/tests/test_cython.py {'skipped': 27} 4s
+numpy/_core/tests/test_defchararray.py {'passed': 100} 4s
+numpy/_core/tests/test_deprecations.py {'passed': 75} 3s
+numpy/_core/tests/test_dlpack.py {'passed': 95} 3s
+numpy/_core/tests/test_datetime.py {'passed': 489, 'skipped': 1, 'xfailed': 4} 11s
+numpy/_core/tests/test_errstate.py {'passed': 8} 3s
+numpy/_core/tests/test_einsum.py {'passed': 78} 7s
+numpy/_core/tests/test_finfo.py {'passed': 30} 3s
+numpy/_core/tests/test_function_base.py {'passed': 40} 4s
+numpy/_core/tests/test_dtype.py {'passed': 1189, 'xfailed': 1} 18s
+numpy/_core/tests/test_getlimits.py {'passed': 31} 3s
+numpy/_core/tests/test_extint128.py {'passed': 12} 11s
+numpy/_core/tests/test_half.py {'passed': 39} 5s
+numpy/_core/tests/test_indexerrors.py {'passed': 8} 3s
+numpy/_core/tests/test_hashtable.py {'passed': 36} 4s
+numpy/_core/tests/test_limited_api.py {'skipped': 57} 3s
+numpy/_core/tests/test_item_selection.py {'passed': 294} 5s
+numpy/_core/tests/test_indexing.py {'passed': 106} 6s
+numpy/_core/tests/test_longdouble.py {'passed': 25, 'skipped': 9} 3s
+numpy/_core/tests/test_mem_policy.py {'error': 8, 'skipped': 1} 5s
+numpy/_core/tests/test_memmap.py {'passed': 24} 5s
+numpy/_core/tests/test_multiprocessing.py {} 3s
+numpy/_core/tests/test_mem_overlap.py {'passed': 18} 12s
+numpy/_core/tests/test_nditer.py {'failed': 1, 'passed': 929, 'xfailed': 1} 23s
+numpy/_core/tests/test_multithreading.py {'passed': 34} 25s
+numpy/_core/tests/test_nep50_promotions.py {'passed': 442, 'skipped': 1} 10s
+numpy/_core/tests/test_numerictypes.py {'passed': 138} 5s
+numpy/_core/tests/test_overrides.py {'passed': 155} 5s
+numpy/_core/tests/test_print.py {'passed': 19, 'skipped': 3} 4s
+numpy/_core/tests/test_protocols.py {'passed': 2} 3s
+numpy/_core/tests/test_records.py {'passed': 45} 5s
+numpy/_core/tests/test_regression.py {'passed': 422} 13s
+numpy/_core/tests/test_numeric.py {'passed': 481, 'skipped': 1, 'xfailed': 1} 45s
+numpy/_core/tests/test_scalar_ctors.py {'passed': 197, 'xfailed': 4} 4s
+numpy/_core/tests/test_scalar_methods.py {'passed': 243} 4s
+numpy/_core/tests/test_scalarbuffer.py {'passed': 79} 4s
+numpy/_core/tests/test_scalarinherit.py {'passed': 6} 4s
+numpy/_core/tests/test_scalarprint.py {'passed': 34, 'skipped': 1} 3s
+numpy/_core/tests/test_shape_base.py {'passed': 213} 7s
+numpy/_core/tests/test_scalarmath.py {'passed': 357, 'skipped': 7} 15s
+numpy/_core/tests/test_simd_module.py {'passed': 36} 3s
+numpy/_core/tests/test_stringdtype.py {'passed': 3188, 'skipped': 4, 'xfailed': 2} 28s
+numpy/_core/tests/test_strings.py {'passed': 2049, 'skipped': 52} 23s
+numpy/_core/tests/test_ufunc.py {'passed': 867, 'xfailed': 7} 31s
+numpy/_core/tests/test_umath.py {'passed': 4727, 'skipped': 60} 63s
+numpy/_core/tests/test_umath_accuracy.py {'passed': 41} 5s
+numpy/_core/tests/test_umath_complex.py {'passed': 333, 'skipped': 2} 6s
+numpy/_core/tests/test_unicode.py {'passed': 76} 3s
+numpy/fft/tests/test_helper.py {'passed': 8} 4s
+numpy/fft/tests/test_pocketfft.py {'passed': 151} 6s
+numpy/lib/tests/test__datasource.py {'passed': 26} 4s
+numpy/lib/tests/test__iotools.py {'passed': 24} 4s
+numpy/lib/tests/test__version.py {'passed': 8} 3s
+numpy/lib/tests/test_array_utils.py {'passed': 4} 4s
+numpy/_core/tests/test_multiarray.py {'passed': 14248, 'skipped': 19} 288s
+numpy/lib/tests/test_arraypad.py {'passed': 616, 'xpassed': 1} 9s
+numpy/lib/tests/test_arraysetops.py {'passed': 125} 8s
+numpy/lib/tests/test_arrayterator.py {'passed': 1} 3s
+numpy/lib/tests/test_format.py {'passed': 41} 7s
+numpy/_core/tests/test_simd.py {'passed': 2112} 211s
+numpy/lib/tests/test_histograms.py {'passed': 68, 'skipped': 1} 5s
+numpy/lib/tests/test_index_tricks.py {'passed': 66} 4s
+numpy/lib/tests/test_loadtxt.py {'passed': 312, 'skipped': 1, 'xfailed': 3} 10s
+numpy/lib/tests/test_io.py {'passed': 210} 15s
+numpy/lib/tests/test_mixins.py {'passed': 11} 4s
+numpy/lib/tests/test_packbits.py {'passed': 280} 6s
+numpy/lib/tests/test_polynomial.py {'passed': 42} 6s
+numpy/lib/tests/test_nanfunctions.py {'passed': 1191, 'skipped': 86} 13s
+numpy/lib/tests/test_function_base.py {'passed': 1422, 'skipped': 72, 'xfailed': 1} 42s
+numpy/lib/tests/test_regression.py {'passed': 25} 4s
+numpy/lib/tests/test_recfunctions.py {'passed': 51} 5s
+numpy/lib/tests/test_shape_base.py {'passed': 77} 5s
+numpy/lib/tests/test_stride_tricks.py {'passed': 78} 4s
+numpy/lib/tests/test_twodim_base.py {'passed': 37} 3s
+numpy/lib/tests/test_ufunclike.py {'passed': 8} 3s
+numpy/lib/tests/test_type_check.py {'passed': 51} 4s
+numpy/lib/tests/test_utils.py {'passed': 6} 4s
+numpy/linalg/tests/test_deprecations.py {'passed': 1} 4s
+numpy/linalg/tests/test_regression.py {'passed': 15} 4s
+numpy/ma/tests/test_arrayobject.py {'passed': 5} 4s
+numpy/ma/tests/test_deprecations.py {'passed': 5} 3s
+numpy/linalg/tests/test_linalg.py {'passed': 476, 'skipped': 2} 13s
+numpy/ma/tests/test_mrecords.py {'passed': 24} 3s
+numpy/ma/tests/test_extras.py {'passed': 103} 8s
+numpy/ma/tests/test_old_ma.py {'passed': 41} 5s
+numpy/ma/tests/test_regression.py {'passed': 13} 3s
+numpy/ma/tests/test_subclassing.py {'passed': 16} 3s
+numpy/matrixlib/tests/test_defmatrix.py {'passed': 44} 5s
+numpy/matrixlib/tests/test_interaction.py {'passed': 23} 3s
+numpy/matrixlib/tests/test_masked_matrix.py {'passed': 14} 4s
+numpy/matrixlib/tests/test_matrix_linalg.py {'passed': 102} 5s
+numpy/matrixlib/tests/test_multiarray.py {'passed': 2} 3s
+numpy/matrixlib/tests/test_numeric.py {'passed': 2} 3s
+numpy/matrixlib/tests/test_regression.py {'passed': 4} 3s
+numpy/polynomial/tests/test_chebyshev.py {'passed': 42} 4s
+numpy/polynomial/tests/test_classes.py {'passed': 243} 6s
+numpy/polynomial/tests/test_hermite.py {'passed': 35} 6s
+numpy/polynomial/tests/test_hermite_e.py {'passed': 35} 5s
+numpy/polynomial/tests/test_laguerre.py {'passed': 35} 6s
+numpy/polynomial/tests/test_legendre.py {'passed': 39} 5s
+numpy/polynomial/tests/test_polyutils.py {'passed': 10} 5s
+numpy/polynomial/tests/test_polynomial.py {'passed': 41} 7s
+numpy/polynomial/tests/test_printing.py {'passed': 78} 4s
+numpy/polynomial/tests/test_symbol.py {'passed': 52} 4s
+numpy/random/tests/test_extending.py {'passed': 1, 'skipped': 1} 4s
+numpy/random/tests/test_direct.py {'passed': 107} 4s
+numpy/random/tests/test_generator_mt19937_regressions.py {'passed': 19} 3s
+numpy/random/tests/test_random.py {'passed': 142} 10s
+numpy/random/tests/test_generator_mt19937.py {'passed': 317} 18s
+numpy/ma/tests/test_core.py {'passed': 4180, 'xfailed': 2} 83s
+numpy/random/tests/test_randomstate_regression.py {'passed': 19} 4s
+numpy/random/tests/test_regression.py {'passed': 21} 4s
+numpy/random/tests/test_randomstate.py {'passed': 181} 13s
+numpy/random/tests/test_seed_sequence.py {'passed': 3} 5s
+numpy/tests/test__all__.py {'passed': 1} 3s
+numpy/tests/test_configtool.py {'failed': 3, 'passed': 2} 4s
+numpy/random/tests/test_smoke.py {'passed': 545, 'skipped': 3} 9s
+numpy/testing/tests/test_utils.py {'passed': 147} 9s
+numpy/tests/test_ctypeslib.py {'passed': 22, 'skipped': 1} 3s
+numpy/tests/test_lazyloading.py {'passed': 1} 4s
+numpy/tests/test_matlib.py {'passed': 8} 3s
+numpy/tests/test_numpy_config.py {'passed': 4} 4s
+numpy/tests/test_numpy_version.py {'passed': 3} 4s
+numpy/tests/test_public_api.py {'passed': 14} 5s
+numpy/tests/test_reloading.py {'passed': 3} 4s
+numpy/tests/test_warnings.py {} 3s
+numpy/tests/test_scripts.py {'passed': 1, 'xfailed': 3} 5s

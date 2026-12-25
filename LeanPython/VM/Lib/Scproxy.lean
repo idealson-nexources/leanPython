@@ -35,7 +35,7 @@ def text (v : Int) : M Value := do
 
 def withProxies (f : Int → M Value) : M Value := do
   discard <| load
-  let d ← blocking (c "SCDynamicStoreCopyProxies" #[.null])
+  let d ← blocking "SCDynamicStoreCopyProxies" #[.null]
   if d == 0 then return .none
   try f d finally release d
 

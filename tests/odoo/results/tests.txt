@@ -1,0 +1,18 @@
+base: 767 tests, 1 differ; 92 s, 243 s (2.6 times)
+    base.tests.test_ir_attachment:TestIrAttachment.test_17_text_file_index_memory_optimization
+        cpy: ok
+        lp: FAIL
+inherit: 20 tests, 0 differ; 37 s, 79 s (2.1 times)
+test_assetsbundle: 95 tests, 0 differ; 47 s, 86 s (1.8 times)
+test_http: 222 tests, 0 differ; 71 s, 179 s (2.5 times)
+test_translation: 49 tests, 0 differ; 38 s, 85 s (2.2 times)
+test_web: 221 tests, 0 differ; 51 s, 114 s (2.2 times)
+test_base: 1490 tests, 0 differ; 146 s, 423 s (2.9 times)
+web: 140 tests, 0 differ; 146 s, 269 s (1.8 times)
+mail: 507 tests, 0 differ; 806 s, 1404 s (1.7 times)
+test_mail: 635 tests, 0 differ; 296 s, 1210 s (4.1 times)
+product: 164 tests, 0 differ; 84 s, 234 s (2.8 times)
+account: 1227 tests, 0 differ; 858 s, 3053 s (3.6 times)
+stock: 723 tests, 0 differ; 272 s, 823 s (3.0 times)
+sale: 318 tests, 0 differ; 294 s, 932 s (3.2 times)
+6577 of 6578 tests alike

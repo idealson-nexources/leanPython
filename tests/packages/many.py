@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Install widely used packages of PyPI, use each one once, and compare with CPython.
 
-    many.py OUT INTERPRETER CPYTHON [--jobs N] [--limit SECONDS] [NAME ...]
+    many.py OUT INTERPRETER CPYTHON [--jobs N] [--limit SECONDS] [--warnings FILTER] [NAME ...]
 
 Run it with CPython 3.12 or later. CPYTHON: a CPython 3.12 that has pip, best in a virtual environment of its own: the same versions are
 installed there. For each NAME (default: all of many.txt that OUT/results has not yet): a new virtual environment of INTERPRETER,
 `pip install NAME`, the program of many.txt, then the same program with CPYTHON. A package is ok if the output and the exit status are the
 same, addresses and paths left out. Results: OUT/results (name, state, version, last line of the error); logs: OUT/NAME/.
+--warnings default: the programs run without `-W ignore`, and what they write to stderr is compared too; any other FILTER is given to `-W`.
 It stops before the next package when less than 2.5 GB of disk are free."""
 import argparse, concurrent.futures, os, re, shutil, signal, subprocess, sys, time
 
@@ -15,6 +16,7 @@ for n in ("out", "interpreter", "cpython"): a.add_argument(n)
 a.add_argument("names", nargs="*")
 a.add_argument("--jobs", type=int, default=2)
 a.add_argument("--limit", type=float, default=900)
+a.add_argument("--warnings", default="ignore")
 a = a.parse_args()
 OUT, EXE = os.path.abspath(a.out), os.path.abspath(a.interpreter)
 REF = os.path.join(os.path.abspath(os.path.dirname(a.cpython)), os.path.basename(a.cpython))  # not resolved: it may be the one of an environment
@@ -23,6 +25,8 @@ for x in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "many.txt
     n, text = x.split("\n", 1); USES[n.strip()] = text
 WITH = {"soupsieve": ["beautifulsoup4"]}  # what cannot be imported alone, with CPython neither
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "LEANPYTHON"))} | {"PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_INPUT": "1"}
+
+FILTER = [] if a.warnings == "default" else ["-W", a.warnings]
 
 
 def run(cmd, limit, cwd):
@@ -38,6 +42,7 @@ def run(cmd, limit, cwd):
 
 
 def norm(s): return re.sub(r"0x[0-9a-f]+|/[^\s'\"]*", "@", s)
+def warned(s): return "\n".join(re.sub(r"0x[0-9a-f]+|/[^\s'\"]*/(?=[^/\s'\"]+\.py)|/tmp/[^\s'\"]*", "@", l) for l in s.split("\n"))
 def same(s): return re.sub(r"[-_.]+", "-", s).lower()
 def last(s): return (s.strip().splitlines() or [""])[-1][:200]
 
@@ -57,13 +62,13 @@ def one(n):
         version = next((w.rsplit("-", 1)[1] for w in (found[1] if found else "").split() if same(w.rsplit("-", 1)[0]) == same(n)), "")
         open(d + "/use.py", "w").write(USES[n])
         t1 = time.time()
-        code, out, err = run([v + "/bin/python", "-W", "ignore", "use.py"], a.limit, d)
+        code, out, err = run([v + "/bin/python", *FILTER, "use.py"], a.limit, d)
         t2 = time.time()
         run([REF, "-m", "pip", "install", f"{n}=={version}" if version else n], a.limit, d)
-        ref = run([REF, "-W", "ignore", "use.py"], a.limit, d)
+        ref = run([REF, *FILTER, "use.py"], a.limit, d)
         for f, r in ("got", (code, out, err)), ("want", ref): open(f"{d}/{f}", "w").write(f"{r[1]}\n--\n{r[2]}\n{r[0]}")
     finally: shutil.rmtree(v, ignore_errors=True)
-    state = "ok" if code == ref[0] == 0 and norm(out) == norm(ref[1]) else "both fail" if code and ref[0] else "DIFFERENT" if code == 0 else f"FAILED {code}"
+    state = "ok" if code == ref[0] == 0 and norm(out) == norm(ref[1]) and (a.warnings == "ignore" or warned(err) == warned(ref[2])) else "both fail" if code and ref[0] else "DIFFERENT" if code == 0 else f"FAILED {code}"
     return n, state, f"{version} {kind} pip {t1 - t:.0f} s, use {t2 - t1:.1f} s", "" if state == "ok" else last(err) or last(out)
 
 

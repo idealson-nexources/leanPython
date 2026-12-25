@@ -247,7 +247,7 @@ partial def ofObj (ty : String) (v : Value) : M Nd := do
   | _ =>
     let some (k, _) := kinds[ty]? | raise "SystemError" s!"unknown node type {ty}"
     if v matches .none then if (← hasCons ty) then return .none
-    let p ← if k.located then position ty v else pure {}
+    let p ← if k.located then deeper ty (position ty v) else pure {}
     if !(← hasCons ty) then return .node ty (← fields k v) p
     for c in parseOrder ty do
       if ← isInstance v (kindT c.name) then return .node c.name (← fields c v) p
@@ -296,11 +296,7 @@ partial def fields (k : Kind) (v : Value) : M (Array Nd) := do
       out := out.push y
   return out
 partial def deeper {α : Type} (name : String) (act : M α) : M α := do
-  let d ← depth.get
-  if d > 4000 || (← stackLow) then raise "RecursionError" s!"maximum recursion depth exceeded while traversing '{name}' node"
-  depth.set (d + 1)
-  try let r ← act; depth.set d; return r
-  catch e => depth.set d; throw e
+  recurse s!" while traversing '{name}' node" act
 partial def sumTab : Std.HashMap String (Array Kind) := parseKinds.foldl (fun m k => if k.sum == "AST" then m else m.insert k.sum ((m[k.sum]?.getD #[]).push k)) {}
 end
 
@@ -649,7 +645,7 @@ partial def tooNew (v : Int) (up : Pos) (n : Nd) : Option (Pos × Int × String)
 
 def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do
   let notes ← notes.get
-  let _ : Start := ⟨10000 - min 10000 (← stackRoom 256)⟩
+  let _ : Start := ⟨max (← cDepth.get) (cLimit - min cLimit (← stackRoom 256))⟩
   let mut n := modNd t m
   if notes.version < 12 then
     let bad (l c el ec : Int) (msg : String) : M Unit := Syn.raiseAt msg (l.toNat, c + 1, el.toNat, ec + 1) .none "<unknown>"

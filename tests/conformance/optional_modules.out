@@ -1,0 +1,13 @@
+True True
+_crypt True True True True
+_ctypes True True True True
+_curses True True True True
+_curses_panel True True True True
+_dbm True True True True
+_gdbm True True True True
+_sqlite3 True True True True
+_ssl True True True True
+_tkinter True True True True
+_uuid True True True True
+readline True True True True
+True True

@@ -1,0 +1,933 @@
+tests/lean_spec/test_cli.py ................/home/user/measured/references/leanSpec/src/lean_spec/__main__.py:275: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+  if state.config.genesis_time != genesis.genesis_time:
+RuntimeWarning: Enable tracemalloc to get the object allocation traceback
+Genesis time mismatch: checkpoint=1000, local=2000
+.Checkpoint state verification failed
+.Checkpoint sync failed: Network error: connection refused
+./home/user/measured/references/leanSpec/src/lean_spec/__main__.py:309: RuntimeWarning: coroutine 'AsyncMockMixin._execute_mock_call' was never awaited
+  config = NodeConfig(
+RuntimeWarning: Enable tracemalloc to get the object allocation traceback
+.Checkpoint sync failed: HTTP error 404: Not Found
+.
+tests/lean_spec/snappy/test_framing.py .................................
+tests/lean_spec/snappy/test_snappy.py .............................................................................................................
+tests/lean_spec/subspecs/api/test_server.py ........
+tests/lean_spec/subspecs/chain/test_clock.py .......................
+tests/lean_spec/subspecs/chain/test_service.py ..................
+tests/lean_spec/subspecs/containers/test_attestation_aggregation.py .........
+tests/lean_spec/subspecs/containers/test_state_aggregation.py FF..FFFFFFFF.
+tests/lean_spec/subspecs/containers/test_state_justified_slots.py ....
+tests/lean_spec/subspecs/containers/test_state_process_attestations.py ..
+tests/lean_spec/subspecs/containers/block/test_block_lookup.py ....................
+tests/lean_spec/subspecs/forkchoice/test_attestation_target.py .....FFFF.F....F.
+tests/lean_spec/subspecs/forkchoice/test_compute_block_weights.py ...
+tests/lean_spec/subspecs/forkchoice/test_record_metrics.py .FFFFFFFFFFF
+tests/lean_spec/subspecs/forkchoice/test_store_attestations.py F.....FFFFFF.FF...F
+tests/lean_spec/subspecs/forkchoice/test_store_pruning.py .......
+tests/lean_spec/subspecs/forkchoice/test_time_management.py .................
+tests/lean_spec/subspecs/forkchoice/test_validate_attestation.py .....
+tests/lean_spec/subspecs/forkchoice/test_validator.py ..F..F.......
+tests/lean_spec/subspecs/genesis/test_config.py ...............
+tests/lean_spec/subspecs/genesis/test_state.py .
+tests/lean_spec/subspecs/koalabear/test_field.py .............
+tests/lean_spec/subspecs/networking/test_network_service.py ..........
+tests/lean_spec/subspecs/networking/test_peer.py ............
+tests/lean_spec/subspecs/networking/test_reqresp.py .........................................
+tests/lean_spec/subspecs/networking/test_varint.py ...........................................................
+tests/lean_spec/subspecs/networking/client/test_event_source.py .................................Failed to publish to gossipsub: network error
+.........
+tests/lean_spec/subspecs/networking/client/test_gossip_reception.py .......................................
+tests/lean_spec/subspecs/networking/client/test_reqresp_client.py .................Timeout exchanging status with 16Uiu2HAmTestPeer123
+.Timeout requesting blocks from 16Uiu2HAmTestPeer123
+....Error exchanging status with 16Uiu2HAmTestPeer123: Failed to open stream
+.......Timeout exchanging status with 16Uiu2HAmTestPeer123
+..
+tests/lean_spec/subspecs/networking/discovery/test_codec.py ...............................
+tests/lean_spec/subspecs/networking/discovery/test_config.py ...
+tests/lean_spec/subspecs/networking/discovery/test_crypto.py ............................
+tests/lean_spec/subspecs/networking/discovery/test_handshake.py ................................
+tests/lean_spec/subspecs/networking/discovery/test_integration.py .......
+tests/lean_spec/subspecs/networking/discovery/test_keys.py ............
+tests/lean_spec/subspecs/networking/discovery/test_messages.py ...............................................
+tests/lean_spec/subspecs/networking/discovery/test_packet.py ...............................
+tests/lean_spec/subspecs/networking/discovery/test_routing.py ...................................................
+tests/lean_spec/subspecs/networking/discovery/test_service.py .............................................Task exception was never retrieved
+future: <Task finished name='Task-132' coro=<DiscoveryService._ping_node() done, defined at /home/user/measured/references/leanSpec/src/lean_spec/subspecs/networking/discovery/service.py:364> exception=RuntimeError('Transport not started')>
+Traceback (most recent call last):
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/networking/discovery/service.py", line 366, in _ping_node
+    pong = await self._transport.send_ping(node_id, addr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/networking/discovery/transport.py", line 311, in send_ping
+    response = await self._send_request(dest_node_id, dest_addr, ping)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/networking/discovery/transport.py", line 483, in _send_request
+    raise RuntimeError("Transport not started")
+RuntimeError: Transport not started
+....
+tests/lean_spec/subspecs/networking/discovery/test_session.py ....................
+tests/lean_spec/subspecs/networking/discovery/test_transport.py ..UDP error: test error
+..UDP connection lost: connection error
+..................................................
+tests/lean_spec/subspecs/networking/discovery/test_vectors.py ..............................
+tests/lean_spec/subspecs/networking/enr/test_enr.py .................................................................................................
+tests/lean_spec/subspecs/networking/enr/test_eth2.py ...............................
+tests/lean_spec/subspecs/networking/enr/test_keys.py ...
+tests/lean_spec/subspecs/networking/gossipsub/test_cache_edge_cases.py ...........................
+tests/lean_spec/subspecs/networking/gossipsub/test_gossipsub.py ................................................
+tests/lean_spec/subspecs/networking/gossipsub/test_handlers.py ................................
+tests/lean_spec/subspecs/networking/gossipsub/test_heartbeat.py ...............
+tests/lean_spec/subspecs/networking/gossipsub/test_publish.py ...[GS 4a] Empty mesh for testTopic: total_peers=0 subscribed=0 outbound=0
+.[GS 4b] Empty mesh for emptyTopic: total_peers=0 subscribed=0 outbound=0
+.....
+tests/lean_spec/subspecs/networking/gossipsub/test_rpc_edge_cases.py ......................
+tests/lean_spec/subspecs/networking/gossipsub/integration/test_connectivity.py ..[GS 54] Empty mesh for test/connectivity: total_peers=1 subscribed=0 outbound=1
+..[GS 58] Empty mesh for test/connectivity: total_peers=1 subscribed=0 outbound=1
+.
+tests/lean_spec/subspecs/networking/gossipsub/integration/test_heartbeat_integ.py ....
+tests/lean_spec/subspecs/networking/gossipsub/integration/test_idontwant.py ...
+tests/lean_spec/subspecs/networking/gossipsub/integration/test_mesh_formation.py ..
+tests/lean_spec/subspecs/networking/gossipsub/integration/test_propagation.py ....
+tests/lean_spec/subspecs/networking/gossipsub/integration/test_stress.py ...
+tests/lean_spec/subspecs/networking/gossipsub/integration/test_subscription.py ....
+tests/lean_spec/subspecs/networking/reqresp/test_handler.py ......Status request received but no status configured
+....BlocksByRoot request received but no block_lookup configured
+..Error looking up block 11111111: Database error
+......Unknown protocol: /unknown/protocol/1/ssz_snappy
+..Status request received but no status configured
+...................Status request received but no status configured
+....Status request received but no status configured
+Unexpected error handling request: Write failed
+....
+tests/lean_spec/subspecs/networking/transport/test_peer_id.py ...............................
+tests/lean_spec/subspecs/networking/transport/identity/test_keypair.py ..............
+tests/lean_spec/subspecs/networking/transport/identity/test_signature.py ......
+tests/lean_spec/subspecs/networking/transport/quic/test_connection.py ......................................................
+tests/lean_spec/subspecs/networking/transport/quic/test_negotiation.py ...................
+tests/lean_spec/subspecs/networking/transport/quic/test_tls.py ................................
+tests/lean_spec/subspecs/node/test_node.py ...........................
+tests/lean_spec/subspecs/poseidon2/test_permutation.py ..
+tests/lean_spec/subspecs/ssz/test_block.py .
+tests/lean_spec/subspecs/ssz/test_boundary_values.py ...............................
+tests/lean_spec/subspecs/ssz/test_edge_cases.py ................................
+tests/lean_spec/subspecs/ssz/test_hash.py ...................................................
+tests/lean_spec/subspecs/ssz/test_malformed_data.py .........................
+tests/lean_spec/subspecs/ssz/test_merkleization.py ......................
+tests/lean_spec/subspecs/ssz/test_nested_structures.py ..........
+tests/lean_spec/subspecs/ssz/test_pack.py ....................
+tests/lean_spec/subspecs/ssz/test_signed_attestation.py .
+tests/lean_spec/subspecs/ssz/test_state.py .
+tests/lean_spec/subspecs/ssz/test_utils_ssz.py .............
+tests/lean_spec/subspecs/storage/test_sqlite.py ..........................................
+tests/lean_spec/subspecs/sync/test_backfill_sync.py ............
+tests/lean_spec/subspecs/sync/test_block_cache.py ....................................
+tests/lean_spec/subspecs/sync/test_checkpoint_sync.py .Invalid state: no validators
+.Invalid state: validator count 4097 exceeds registry limit 4096
+..
+tests/lean_spec/subspecs/sync/test_head_sync.py ............
+tests/lean_spec/subspecs/sync/test_peer_manager.py ......................................
+tests/lean_spec/subspecs/sync/test_service.py ...............Attestation from peer local slot=99 validator=0: validation or signature failed: 'Unknown block'
+.....
+tests/lean_spec/subspecs/sync/test_states.py .....................
+tests/lean_spec/subspecs/validator/test_registry.py ..........Validator index 99 assigned to node node_0 but not found in manifest
+.......
+tests/lean_spec/subspecs/validator/test_service.py ...............F....
+tests/lean_spec/subspecs/xmss/test_cross_client_compat.py ..........
+tests/lean_spec/subspecs/xmss/test_hypercube.py .....................
+tests/lean_spec/subspecs/xmss/test_interface.py ...........
+tests/lean_spec/subspecs/xmss/test_merkle_tree.py ...........
+tests/lean_spec/subspecs/xmss/test_message_hash.py ...
+tests/lean_spec/subspecs/xmss/test_prf.py ..
+tests/lean_spec/subspecs/xmss/test_ssz_serialization.py ......
+tests/lean_spec/subspecs/xmss/test_strict_types.py .......................................
+tests/lean_spec/subspecs/xmss/test_utils.py ...............
+tests/lean_spec/types/test_bitfields.py .................................................
+tests/lean_spec/types/test_boolean.py .......................................................................
+tests/lean_spec/types/test_byte_arrays.py ...................................
+tests/lean_spec/types/test_collections.py ..............................
+tests/lean_spec/types/test_rlp.py .............................................................................................................................................................................................................................................................................................................................................................
+tests/lean_spec/types/test_uint.py ...........................................................................................................................................................
+tests/lean_spec/types/test_union.py .................
+tests/lean_spec/types/test_validator_utils.py ................
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_aggregated_signatures_prefers_full_gossip_payload __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 39, in test_aggregated_signatures_prefers_full_gossip_payload
+    results = state.aggregate(attestation_signatures=attestation_signatures)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_collects_valid_available_attestations __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 78, in test_build_block_collects_valid_available_attestations
+    proof = make_aggregated_proof(container_key_manager, [ValidatorIndex(0)], att_data)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_aggregated_signatures_with_multiple_data_groups __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 176, in test_aggregated_signatures_with_multiple_data_groups
+    results = state.aggregate(attestation_signatures=attestation_signatures)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_state_root_valid_when_signatures_split __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 239, in test_build_block_state_root_valid_when_signatures_split
+    proof_0 = make_aggregated_proof(container_key_manager, [ValidatorIndex(0)], att_data)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_greedy_selects_minimum_proofs __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 293, in test_build_block_greedy_selects_minimum_proofs
+    proof_012 = make_aggregated_proof(
+                ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_greedy_selects_all_single_validator_proofs __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 344, in test_build_block_greedy_selects_all_single_validator_proofs
+    make_aggregated_proof(container_key_manager, [ValidatorIndex(0)], att_data),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_greedy_tie_chain_skips_redundant_proof __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 389, in test_build_block_greedy_tie_chain_skips_redundant_proof
+    proof_12 = make_aggregated_proof(
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_greedy_skips_subset_when_superset_selected __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 443, in test_build_block_greedy_skips_subset_when_superset_selected
+    proof_0 = make_aggregated_proof(container_key_manager, [ValidatorIndex(0)], att_data)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_skips_non_matching_source __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 496, in test_build_block_skips_non_matching_source
+    proof_good = make_aggregated_proof(container_key_manager, [ValidatorIndex(0)], att_data_good)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_skips_unknown_head_root __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/containers/test_state_aggregation.py", line 536, in test_build_block_skips_unknown_head_root
+    proof_known = make_aggregated_proof(container_key_manager, [ValidatorIndex(0)], att_data_known)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestSafeTargetAdvancement::test_safe_target_requires_supermajority __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_attestation_target.py", line 166, in test_safe_target_requires_supermajority
+    store, _ = store.aggregate()
+               ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestSafeTargetAdvancement::test_safe_target_advances_with_supermajority __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_attestation_target.py", line 210, in test_safe_target_advances_with_supermajority
+    store, _ = store.aggregate()
+               ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestSafeTargetAdvancement::test_update_safe_target_uses_new_attestations __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_attestation_target.py", line 248, in test_update_safe_target_uses_new_attestations
+    store, _ = store.aggregate()
+               ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestJustificationLogic::test_justification_with_supermajority_attestations __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_attestation_target.py", line 301, in test_justification_with_supermajority_attestations
+    store, _ = store.aggregate()
+               ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestJustificationLogic::test_justification_tracking_with_multiple_targets __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_attestation_target.py", line 381, in test_justification_tracking_with_multiple_targets
+    store, _ = store.aggregate()
+               ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestIntegrationScenarios::test_full_attestation_cycle __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_attestation_target.py", line 525, in test_full_attestation_cycle
+    store, _ = store.aggregate()
+               ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_sets_head_slot_gauge __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 68, in test_sets_head_slot_gauge
+    assert _get_gauge_value(metrics.lean_head_slot) == expected_slot
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 38, in _get_gauge_value
+    return gauge._value.get()
+           ^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_sets_safe_target_slot_gauge __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 78, in test_sets_safe_target_slot_gauge
+    assert _get_gauge_value(metrics.lean_safe_target_slot) == expected_slot
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 38, in _get_gauge_value
+    return gauge._value.get()
+           ^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_sets_latest_justified_slot_gauge __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 88, in test_sets_latest_justified_slot_gauge
+    assert _get_gauge_value(metrics.lean_latest_justified_slot) == expected_slot
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 38, in _get_gauge_value
+    return gauge._value.get()
+           ^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_sets_latest_finalized_slot_gauge __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 98, in test_sets_latest_finalized_slot_gauge
+    assert _get_gauge_value(metrics.lean_latest_finalized_slot) == expected_slot
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 38, in _get_gauge_value
+    return gauge._value.get()
+           ^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_does_not_increment_reorg_counter_when_head_unchanged __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 109, in test_does_not_increment_reorg_counter_when_head_unchanged
+    assert _get_counter_value(metrics.lean_fork_choice_reorgs_total) == 0
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 44, in _get_counter_value
+    return counter._value.get()
+           ^^^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_all_gauges_set_correctly_for_genesis_store __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 120, in test_all_gauges_set_correctly_for_genesis_store
+    assert _get_gauge_value(metrics.lean_head_slot) == 0
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 38, in _get_gauge_value
+    return gauge._value.get()
+           ^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithReorg::test_increments_reorg_counter_on_head_change __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 142, in test_increments_reorg_counter_on_head_change
+    assert _get_counter_value(metrics.lean_fork_choice_reorgs_total) == 1
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 44, in _get_counter_value
+    return counter._value.get()
+           ^^^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithReorg::test_observes_reorg_depth __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 159, in test_observes_reorg_depth
+    assert histogram._sum.get() == 0  # type: ignore[union-attr]
+           ^^^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithReorg::test_reorg_counter_increments_multiple_times __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 172, in test_reorg_counter_increments_multiple_times
+    assert _get_counter_value(metrics.lean_fork_choice_reorgs_total) == 3
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 44, in _get_counter_value
+    return counter._value.get()
+           ^^^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithReorg::test_gauges_still_set_during_reorg __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 181, in test_gauges_still_set_during_reorg
+    assert _get_gauge_value(metrics.lean_head_slot) == int(store.blocks[store.head].slot)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 38, in _get_gauge_value
+    return gauge._value.get()
+           ^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithNonGenesisSlots::test_gauges_reflect_updated_checkpoint_slots __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 212, in test_gauges_reflect_updated_checkpoint_slots
+    assert _get_gauge_value(metrics.lean_latest_justified_slot) == 10
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_record_metrics.py", line 38, in _get_gauge_value
+    return gauge._value.get()
+           ^^^^^^^^^^^^^^^^
+AttributeError: 'float' object has no attribute 'get'
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::test_on_block_processes_multi_validator_aggregations __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 41, in test_on_block_processes_multi_validator_aggregations
+    proof = make_aggregated_proof(key_manager, participants, attestation_data)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestOnGossipAggregatedAttestation::test_valid_proof_stored_correctly __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 289, in test_valid_proof_stored_correctly
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestOnGossipAggregatedAttestation::test_attestation_data_used_as_key __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 336, in test_attestation_data_used_as_key
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestOnGossipAggregatedAttestation::test_invalid_proof_rejected __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 383, in test_invalid_proof_rejected
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestOnGossipAggregatedAttestation::test_multiple_proofs_accumulate __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 425, in test_multiple_proofs_accumulate
+    proof_1 = AggregatedSignatureProof.aggregate(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestAggregateCommitteeSignatures::test_aggregates_attestation_signatures_into_proof __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 497, in test_aggregates_attestation_signatures_into_proof
+    updated_store, _ = store.aggregate()
+                       ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestAggregateCommitteeSignatures::test_aggregated_proof_is_valid __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 522, in test_aggregated_proof_is_valid
+    updated_store, _ = store.aggregate()
+                       ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestAggregateCommitteeSignatures::test_multiple_attestation_data_grouped_separately __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 594, in test_multiple_attestation_data_grouped_separately
+    updated_store, _ = store.aggregate()
+                       ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestTickIntervalAggregation::test_interval_2_triggers_aggregation_for_aggregator __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 633, in test_interval_2_triggers_aggregation_for_aggregator
+    updated_store, _ = store.tick_interval(has_proposal=False, is_aggregator=True)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 1054, in tick_interval
+    store, new_aggregates = store.aggregate()
+                            ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestEndToEndAggregationFlow::test_gossip_to_aggregation_to_storage __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_store_attestations.py", line 776, in test_gossip_to_aggregation_to_storage
+    store, _ = store.tick_interval(has_proposal=False, is_aggregator=True)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 1054, in tick_interval
+    store, new_aggregates = store.aggregate()
+                            ^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/forkchoice/store.py", line 972, in aggregate
+    aggregated_results = head_state.aggregate(
+                         ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/containers/state/state.py", line 859, in aggregate
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_validator.py::TestBlockProduction::test_produce_block_with_attestations __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_validator.py", line 86, in test_produce_block_with_attestations
+    proof_5 = make_aggregated_proof(key_manager, [ValidatorIndex(5)], signed_5.data)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/forkchoice/test_validator.py::TestBlockProduction::test_produce_block_state_consistency __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 750, in execute
+    r = f(**kw)
+        ^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/forkchoice/test_validator.py", line 221, in test_produce_block_state_consistency
+    proof_7 = make_aggregated_proof(key_manager, [ValidatorIndex(7)], signed_7.data)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/helpers/builders.py", line 434, in make_aggregated_proof
+    return AggregatedSignatureProof.aggregate(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+__________  tests/lean_spec/subspecs/validator/test_service.py::TestValidatorServiceIntegration::test_block_includes_pending_attestations __________
+Traceback (most recent call last):
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 922, in main
+    runner.execute(item)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 752, in execute
+    self.run(r)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/pytest.py", line 699, in run
+    return self.loop.run_until_complete(coro)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/tests/lean_spec/subspecs/validator/test_service.py", line 689, in test_block_includes_pending_attestations
+    proof = AggregatedSignatureProof.aggregate(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/measured/references/leanSpec/src/lean_spec/subspecs/xmss/aggregation.py", line 111, in aggregate
+    setup_prover(mode=mode)
+  File "/home/user/leanPython/.lake/final/measure/leanPython/lib/python3.12/lean_multisig_py.py", line 7, in setup_prover
+    raise NotImplementedError(_MSG)
+NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_aggregated_signatures_prefers_full_gossip_payload - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_collects_valid_available_attestations - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_aggregated_signatures_with_multiple_data_groups - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_state_root_valid_when_signatures_split - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_greedy_selects_minimum_proofs - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_greedy_selects_all_single_validator_proofs - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_greedy_tie_chain_skips_redundant_proof - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_greedy_skips_subset_when_superset_selected - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_skips_non_matching_source - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/containers/test_state_aggregation.py::test_build_block_skips_unknown_head_root - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestSafeTargetAdvancement::test_safe_target_requires_supermajority - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestSafeTargetAdvancement::test_safe_target_advances_with_supermajority - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestSafeTargetAdvancement::test_update_safe_target_uses_new_attestations - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestJustificationLogic::test_justification_with_supermajority_attestations - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestJustificationLogic::test_justification_tracking_with_multiple_targets - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_attestation_target.py::TestIntegrationScenarios::test_full_attestation_cycle - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_sets_head_slot_gauge - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_sets_safe_target_slot_gauge - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_sets_latest_justified_slot_gauge - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_sets_latest_finalized_slot_gauge - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_does_not_increment_reorg_counter_when_head_unchanged - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsNoReorg::test_all_gauges_set_correctly_for_genesis_store - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithReorg::test_increments_reorg_counter_on_head_change - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithReorg::test_observes_reorg_depth - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithReorg::test_reorg_counter_increments_multiple_times - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithReorg::test_gauges_still_set_during_reorg - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_record_metrics.py::TestRecordMetricsWithNonGenesisSlots::test_gauges_reflect_updated_checkpoint_slots - AttributeError: 'float' object has no attribute 'get'
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::test_on_block_processes_multi_validator_aggregations - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestOnGossipAggregatedAttestation::test_valid_proof_stored_correctly - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestOnGossipAggregatedAttestation::test_attestation_data_used_as_key - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestOnGossipAggregatedAttestation::test_invalid_proof_rejected - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestOnGossipAggregatedAttestation::test_multiple_proofs_accumulate - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestAggregateCommitteeSignatures::test_aggregates_attestation_signatures_into_proof - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestAggregateCommitteeSignatures::test_aggregated_proof_is_valid - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestAggregateCommitteeSignatures::test_multiple_attestation_data_grouped_separately - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestTickIntervalAggregation::test_interval_2_triggers_aggregation_for_aggregator - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_store_attestations.py::TestEndToEndAggregationFlow::test_gossip_to_aggregation_to_storage - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_validator.py::TestBlockProduction::test_produce_block_with_attestations - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/forkchoice/test_validator.py::TestBlockProduction::test_produce_block_state_consistency - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+FAILED tests/lean_spec/subspecs/validator/test_service.py::TestValidatorServiceIntegration::test_block_includes_pending_attestations - NotImplementedError: lean_multisig_py wraps a Rust zkVM prover that LeanPython does not provide
+==== 40 failed, 2781 passed in 314.62s ====

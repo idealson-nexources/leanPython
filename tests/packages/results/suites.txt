@@ -1,0 +1,10 @@
+multidict status 1 168 s: 5 failed, 4828 passed, 196 skipped in 157.77s (0:02:37)   expected: 4819 pass, 197 skipped; 13 fail that pass with CPython (12: names of keyword arguments; 1: count of references)
+greenlet status 1 442 s: FAILED (failures=2, skipped=7)   expected: 172 run, 1 fails: the main greenlet of a finished thread is kept
+cffi status 0 308 s: 1958 passed, 103 skipped, 4 xfailed, 21 warnings in 302.64s (0:05:02)   expected: 1958 pass, 103 skipped, none fails
+lxml status 0 25 s: OK   expected: 2036 run, none fails
+pillow status 0 94 s: 5583 passed, 141 skipped, 3 xfailed, 27 warnings in 87.54s (0:01:27)   expected: 5583 pass, 141 skipped, none fails, as CPython on the same machine; without Tk no test runs (see results/differences.md)
+psycopg2 status 0 28 s: OK (skipped=20)   expected: 749 run, 20 skipped, none fails, as CPython
+gevent status 0 161 s: 133 files of 135 as CPython   expected: as CPython: suites/gevent.txt, but test__socket.test_sendall_timeout, slower than its limit of 0.2 s; in some passes two more tests find a greenlet that an earlier test holds; test__core_timer failed with CPython only
+cryptography status 1 186 s: CPython {'passed': 4626, 'skipped': 197, 'error': 1}   expected: as CPython: suites/cryptography.txt, where test_ocsp has an error that did not come again: 87 pass
+numpy status 1 531 s: CPython {'passed': 48161, 'skipped': 418, 'xfailed': 30, 'error': 8, 'xpassed': 1, 'failed': 3}   expected: as CPython: suites/numpy.txt, but test_nditer (1 fails: it counts the references of an integer); without cffi, 6 more are skipped in test_direct and test_extending; test_cpu_features depends on the processor
+pandas status 1 1179 s: CPython {'passed': 75242, 'xfailed': 187, 'skipped': 8874, 'failed': 106, 'error': 116}   expected: as CPython: suites/pandas.txt, but 47 tests in 5 files: test_merge 36, test_hashtable 6, test_timestamp 3, test_algos 1, test_col 1 (results/differences.md); test_to_datetime skips 4 more without psycopg2

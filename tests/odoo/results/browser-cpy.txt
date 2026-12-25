@@ -1,0 +1,46 @@
+17 login "/odoo/discuss" 16.7 s
+18 app Discuss {"url":"/odoo/discuss","title":"","view":"","cards":0,"lines":0,"form":null,"error":null} 1.3 s
+21 app Calendar {"url":"/odoo/calendar","title":"New\nMeetings","view":"o_calendar_view o_attendee_calendar_view o_view_controller o_action","cards":0,"lines":0,"form":null,"error":null} 3.3 s
+26 app To-do {"url":"/odoo/to-do","title":"New\nTo-dos","view":"o_kanban_view o_project_task_kanban_view o_kanban_small_column o_view_controller o_action o_kanban_selection_available","cards":10,"lines":0,"form":t 4.8 s
+32 app Contacts {"url":"/odoo/contacts","title":"New\nContacts","view":"o_list_view o_view_controller o_action","cards":0,"lines":80,"form":true,"error":null} 5.6 s
+36 app CRM {"url":"/odoo/crm","title":"New\nGenerate\nAll Teams","view":"o_kanban_view o_crm_kanban_view o_kanban_small_column o_opportunity_kanban o_view_controller o_action o_kanban_selection_available","cards 4.7 s
+42 app Sales {"url":"/odoo/sales","title":"New\nQuotations","view":"o_list_view o_sale_dashboard_list_view o_sale_order o_view_controller o_action","cards":0,"lines":17,"form":true,"error":null} 5.1 s
+46 app Dashboards {"url":"/odoo/dashboards","title":"Dashboards","view":"o_action o_spreadsheet_dashboard_action o_field_highlight","cards":0,"lines":0,"form":null,"error":null} 4.0 s
+49 app Point of Sale {"url":"/odoo/point-of-sale","title":"Point of Sale","view":"o_kanban_view o_pos_config_kanban_view_view o_pos_kanban o_view_controller o_action o_kanban_selection_available","cards":6,"lines":0,"form 3.5 s
+54 app Invoicing {"url":"/odoo/customer-invoices","title":"New\nUpload\nInvoices","view":"o_list_view o_account_tree_view o_view_controller o_action","cards":0,"lines":15,"form":true,"error":null} 4.8 s
+58 app Project {"url":"/odoo/project","title":"New\nProjects","view":"o_kanban_view o_project_project_kanban_view o_project_kanban o_view_controller o_action o_kanban_selection_available","cards":4,"lines":0,"form": 4.6 s
+64 app Website {"url":"/","title":"","view":"","cards":0,"lines":0,"form":null,"error":null} 5.4 s
+68 app eLearning {"url":"/odoo/e-learning","title":"New\nAll Courses","view":"o_kanban_view o_slide_kanban o_slide_channel_kanban o_view_controller o_action o_kanban_selection_available","cards":7,"lines":0,"form":tru 4.5 s
+76 app Email Marketing {"url":"/odoo/email-marketing","title":"New\nMailings","view":"o_list_view o_mass_mailing_mailing_tree o_view_controller o_action","cards":0,"lines":2,"form":true,"error":null} 7.7 s
+81 app SMS Marketing {"url":"/odoo/sms-marketing","title":"New\nSMS Marketing","view":"o_list_view o_view_controller o_action","cards":0,"lines":2,"form":true,"error":null} 4.4 s
+85 app Events {"url":"/odoo/events","title":"New\nEvents","view":"o_kanban_view o_event_kanban_view o_view_controller o_action o_kanban_selection_available","cards":7,"lines":0,"form":true,"error":null} 4.5 s
+89 app Surveys {"url":"/odoo/surveys","title":"New\nSurveys","view":"o_kanban_view o_survey_view_kanban_view o_kanban_list o_view_controller o_action o_kanban_selection_available","cards":6,"lines":0,"form":true,"er 4.4 s
+94 app Purchase {"url":"/odoo/purchase","title":"New\nUpload\nRequests for Quotation","view":"o_list_view o_purchase_dashboard_list_view o_purchase_order o_view_controller o_action","cards":0,"lines":17,"form":false, 4.5 s
+97 app Inventory {"url":"/odoo/inventory","title":"Inventory Overview","view":"o_kanban_view o_stock_dashboard_kanban_view o_stock_kanban o_view_controller o_action o_kanban_selection_available","cards":5,"lines":0,"f 3.4 s
+102 app Manufacturing {"url":"/odoo/manufacturing","title":"New\nManufacturing Orders","view":"o_list_view o_view_controller o_action","cards":0,"lines":6,"form":false,"error":null} 4.4 s
+106 app Maintenance {"url":"/odoo/maintenance","title":"Maintenance Teams","view":"o_kanban_view o_maintenance_team_kanban o_view_controller o_action o_kanban_selection_available","cards":3,"lines":0,"form":false,"error" 4.2 s
+110 app Repairs {"url":"/odoo/repairs","title":"New\nRepair Orders","view":"o_list_view o_view_controller o_action","cards":0,"lines":3,"form":false,"error":null} 4.4 s
+115 app Employees {"url":"/odoo/employees","title":"New\nEmployees","view":"o_kanban_view o_hr_employee_kanban_view o_hr_employee_kanban o_view_controller o_action o_kanban_selection_available","cards":22,"lines":0,"fo 5.0 s
+118 app Attendances {"url":"/odoo/action-966","title":"My Attendances","view":"o_calendar_view o_attendance_calendar_view_view o_view_controller o_action","cards":0,"lines":0,"form":null,"error":null} 3.1 s
+123 app Recruitment {"url":"/odoo/recruitment","title":"New\nJob Positions","view":"o_kanban_view o_recruitment_kanban_view_view o_hr_recruitment_kanban o_kanban_list o_view_controller o_action o_kanban_selection_availab 4.5 s
+126 app Time Off {"url":"/odoo/time-off","title":"New\nMy Time Off","view":"o_calendar_view o_time_off_calendar_dashboard_view o_view_controller o_action","cards":0,"lines":0,"form":null,"error":null} 3.6 s
+131 app Fleet {"url":"/odoo/fleet","title":"New\nVehicles","view":"o_kanban_view o_view_controller o_action o_kanban_selection_available","cards":5,"lines":0,"form":true,"error":null} 4.5 s
+135 app Expenses {"url":"/odoo/expenses","title":"Upload\nNew\nMy Expenses","view":"o_list_view o_hr_expense_dashboard_tree_view o_view_controller o_action","cards":0,"lines":8,"form":false,"error":null} 4.4 s
+140 app Lunch {"url":"/odoo/lunch","title":"Order Your Lunch","view":"o_kanban_view o_lunch_kanban_view o_kanban_mobile o_view_controller o_action o_kanban_selection_available","cards":16,"lines":0,"form":true,"err 4.5 s
+144 app Live Chat {"url":"/odoo/livechat","title":"New\nLive Chat Channels","view":"o_kanban_view o_view_controller o_action o_kanban_selection_available","cards":2,"lines":0,"form":false,"error":null} 4.3 s
+167 app Data Cleaning {"url":"/odoo/field-recycle","title":"Field Recycle Records","view":"o_list_view o_data_recycle_list_view o_view_controller o_action","cards":0,"lines":10,"form":false,"error":null} 23.2 s
+172 app Marketing Card {"url":"/odoo/action-799","title":"New\nCard Campaign","view":"o_list_view o_view_controller o_action","cards":0,"lines":1,"form":true,"error":null} 4.4 s
+175 app Apps {"url":"/odoo/apps","title":"Apps","view":"o_kanban_view o_modules_kanban o_view_controller o_action o_kanban_selection_available","cards":53,"lines":0,"form":false,"error":null} 3.6 s
+180 app Settings {"url":"/odoo/settings","title":"Save\nDiscard\nSettings","view":"o_field_highlight o_xxl_form_view o_form_view o_base_settings_view o_view_controller o_action","cards":0,"lines":0,"form":null,"error" 4.1 s
+183 new customer ["Ada Browser",null] 3.3 s
+194 new quotation {"state":"Sales Order","total":"Untaxed Amount $ 140.00 Tax 15% $ 21.00 Total $ 161.00 Margin (14%) $ 19.50","error":null} 10.8 s
+196 site "Home | My Website" 2.0 s
+198 shop 42 2.0 s
+204 cart ["Cabinet with Doors Remove | Save for Later $ 140.00","161.00"] 6.6 s
+errors 6
+   app eLearning | console | Failed to load resource: net::ERR_CONNECTION_REFUSED
+   app eLearning | console | Failed to load resource: net::ERR_CONNECTION_REFUSED
+   app eLearning | console | Failed to load resource: net::ERR_CONNECTION_REFUSED
+   app eLearning | console | Failed to load resource: net::ERR_CONNECTION_REFUSED
+   app eLearning | console | Failed to load resource: net::ERR_CONNECTION_REFUSED
+   app eLearning | console | Failed to load resource: net::ERR_CONNECTION_REFUSED

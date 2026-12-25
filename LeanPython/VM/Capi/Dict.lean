@@ -185,7 +185,18 @@ def dictSetC (o k v : USize) : BaseIO USize := int0 do
   dictPut o r h key (← fromC v)
   keepItem o h key v
 @[export PyDict_SetItem] def dictSetItem (o k v : USize) : BaseIO USize := dictSetC o k v
-@[export PyLean_PyDict_SetItem_KnownHash] def dictSetHashC (o k v _h : USize) : BaseIO USize := dictSetC o k v
+/-- The reference that a dict of CPython takes: ours has the value and not the block, which has one until the call of C code returns. orjson takes back its
+own by itself, in the count, without looking if it was the last one. -/
+private def oneMore (p : USize) : BaseIO Unit := do
+  if (← peek p) == 1 then
+    incRef p
+    poolAdd p
+@[export PyLean_PyDict_SetItem_KnownHash] def dictSetHashC (o k v _h : USize) : BaseIO USize := do
+  let r ← dictSetC o k v
+  if r == 0 then
+    oneMore k
+    oneMore v
+  return r
 private def putText (o : USize) (k v : Value) : M Unit := do dictPut o (← dictOf o) (← hashV k) k v
 @[export PyDict_SetItemString] def dictSetS (o k v : USize) : BaseIO USize := int0 do putText o (← utf8At k) (← fromC v)
 @[export PyLean_PyDict_SetItemId] def dictSetId (o id v : USize) : BaseIO USize := int0 do putText o (← idText id) (← fromC v)

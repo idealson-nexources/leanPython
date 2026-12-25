@@ -6,7 +6,7 @@ follows the state of the thread that takes the lock: set anew each time (restore
 tracing Capi.handledP
 
 the stacks of C and what waits with each: a number stands in the state of the thread, stackOf changes the rest
-Capi.callDepth Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
+Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
 
 a table by thread, whose numbers no two interpreters share, by state, or by interpreter and thread
 states bornIn locSaved locObjs starting Capi.stash Capi.asyncExcs
@@ -15,10 +15,13 @@ by thread too (`ByThread`, Obj.lean): put there and taken out again around somet
 newFromC warned SqliteMod.pending Bytecode.atLine Capi.inCollector Capi.pkgContext Capi.inRepr
 
 there is one lock and one main thread
-curThread mainThread Ffi.holder leaving lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
+curThread mainThread Ffi.holder lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
-worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting gcStep leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab awayKeys awayObjs place
+worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classMoved Capi.cellsLent Gc.cWorld Gc.due Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs attention nextKey exportTab exportMax awayKeys awayObjs place
+
+found by the address of a text, which is one object for all of them
+ownNames anyOwn
 
 tracemalloc is about the whole process in CPython too
 memOn Tracemalloc.table Tracemalloc.blocks Tracemalloc.traces Tracemalloc.numbers Tracemalloc.limit Tracemalloc.now Tracemalloc.peak Tracemalloc.fresh
@@ -32,17 +35,17 @@ Capi.asking Capi.lookSoon Capi.lateRefs Capi.kept Capi.trash Capi.waiting Capi.f
 
 a constant that never changes once made, or a cache of such
 Dict.ofClass Dec.ln10 Syn.uniFns Syn.Gram.cache lastChars lastTable lastSubj fmtCache lastTree JsonMod.lastText stdHandlerFns builtinsNew excFns callHook lruClass lruHook
-DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddNs natives nativeCond nativeExec pycHooks bufHooks
-Bytecode.lastModules Bytecode.knownCodes Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag Mon.beginnings
+DtMod.utcC DtMod.epochC capsules interpParts itimerErrorT defaultInt oddSeen natives nativeCond nativeExec pycHooks bufHooks
+Bytecode.lastModules Bytecode.knownCodes Bytecode.knownMax Bytecode.sources Bytecode.Spec.lastKeys Bytecode.Spec.keyTags lastFuncTag Mon.beginnings
 
 the files, the options and the libraries of the process
 Vfs.root Vfs.tree Tree.cacheDir Tree.writable embedded libPackages devLib libRoot startDirs replacements optLevel config firstPlaces running ownLibrary executable
 realExecutable warnDefaultEnc Ffi.finalizing Ffi.utf8Mode Ffi.localeEnc ioThread ioForks MmapMod.cryptAddr
-CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded HashMod.cryptoLoaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
+CtypesMod.loaded CursesMod.loaded CursesMod.panelLoaded DbmMod.loaded DbmMod.uuidLoaded HashMod.cryptoLoaded ReadlineMod.loaded SqliteMod.loaded SslMod.loaded TkinterMod.loaded
 
 one for the process in CPython too: signals, faulthandler, readline, curses, _ctypes
 sigHandlers sigWatch sigReady wakeWarn ctxSeen abcCounter
-Fault.on Fault.before Fault.altStack Fault.former Fault.watchNo Fault.watchFile Fault.watchTid Fault.due
+Fault.on Fault.before Fault.altStack Fault.former Fault.watchFile Fault.due
 ReadlineMod.st CursesMod.st CursesMod.panels CtypesMod.arrayCache CtypesMod.pointerCache
 
 by the address or the number of an object of C or of Lean, which belongs to one interpreter
@@ -52,7 +55,7 @@ TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMo
 Capi.proxies Capi.proxiesMax Capi.pins Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing
 
 the C API's own memory: blocks, pools, tables of functions, texts
-Capi.fmtB Capi.backOn Capi.numAsleep Capi.sleepLimit Capi.poolLevel Capi.pool Capi.pools Capi.started Capi.crowd Capi.syncHead
+Capi.fmtB Capi.backOn Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.poolSwept Capi.pools Capi.started Capi.crowd Capi.syncHead
 Capi.pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.interned Capi.names Capi.attrErr Capi.typeCallStub Capi.readBound Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.lastDictTag
 
 common in CPython too: _PyRuntime, static variables, the table of single-phase extensions

@@ -1,5 +1,6 @@
 /- Entry points: start the interpreter and run a program from source text or from a file. -/
 import LeanPython.VM.Lib
+import Std.Sync.Mutex
 
 set_option autoImplicit false
 
@@ -146,14 +147,31 @@ def flushStd : M Bool := do
 @[extern c inline "({ extern lean_object* lp_owner_free(size_t); (uint8_t)(lean_to_external(#1)->m_class->m_finalize == (void(*)(void*))lp_owner_free); })"]
 private opaque ownsLean (g : @& Guard) : Bool
 
-/-- Run the finalizers of the objects that the modules still reach, while everything they may use is still there. -/
-def sweep : M Unit := do
+/-- What the threads that go on (daemons) hold: they stop where they are, and nothing of it ends, as in CPython. Some modules lose their names all the same
+(`shut`): `sys`, `builtins`, and those that a thread knows as objects; what only these names hold does end. A module of which a thread knows the
+dictionary alone, by a function, keeps it. By key (`heapKey`). -/
+def heldByThreads : M (Std.HashSet USize) := do
+  let mut roots : Array Value := #[]
+  for (_, s) in (← states.get).toList do
+    let mut at_ := s.frame
+    repeat
+      let some f := at_ | break
+      roots := (roots ++ (← f.locals.get)).push (.dict f.globals)
+      if let some u := f.ns then roots := roots.push (.dict u)
+      at_ := f.back
+  if roots.isEmpty then return {}
+  let last : Std.HashSet USize := [sysModules, sysD, builtinsD].foldl (fun s r => s.insert r.addr) {}
+  let shut := (← reachable roots last false).foldl (fun s v => if let .module r := v.prim then s.insert r.addr else s) last
+  return (← reachable roots shut false).foldl (fun s v => match heapKey v with | some k => s.insert k | none => s) {}
+
+/-- Run the finalizers of the objects that the modules still reach, while everything they may use is still there, except of those that threads hold. -/
+def sweep (held : Std.HashSet USize := {}) : M Unit := do
   if !(← anyDel.get) then return
   let mods := (← rdDict sysModules).items.filter fun (k, _) => !(k matches .str "sys" | .str "builtins")
   let main := mods.filter fun (k, _) => k matches .str "__main__"
   let mut dying := #[]
   for v in ← reachable ((main ++ mods).map (·.2)) do
-    if let .obj (.cls c) _ (.owned g _) := v then if ownsLean g then if !(← rdCls c).builtin then dying := dying.push (v, g)
+    if let .obj (.cls c) d (.owned g _) := v then if ownsLean g then if !(← rdCls c).builtin && !held.contains d.addr then dying := dying.push (v, g)
   let own := (← rdDict sysD).items.filterMap fun (_, v) => match v with | .obj _ _ (.owned g _) => some g.addr | _ => none
   for (v, g) in dying do
     disarm g
@@ -188,23 +206,27 @@ def finish : M Bool := do
   runExitFns
   let ok ← flushStd
   finalizing.set true
+  -- the other threads stop at their next turn; this one may not be the first one, when a program in C ends the interpreter
+  mainThread.set (← ident)
   curExc.set .none
   -- nothing in Python answers the signals any more: those that it did do what the system says (`_PySignal_Fini`)
   let handlers ← sigHandlers.get
   for i in [1:handlers.size] do if ← isCallable handlers[i]! then sigInstall i 0
   sigHandlers.modify (·.map fun _ => .none)
-  -- names of the main module go away, private ones first
   if let some (.module d) := (← rdDict sysModules).getStr? "__main__" then
-    sweep
-    pending
-    -- finalizers of the cycles that nothing reaches any more
+    -- as `Py_FinalizeEx`: first the cycles that nothing reaches any more
     let heard ← if ← gcEnabled.get then (← gcHeard.get) else do gcTell.set fun _ _ _ _ => pure (); pure false
     if heard || (← anyDel.get) || !(← legacyClasses.get).isEmpty then
       -- nothing is to be anchored for collections that will not come (`Gc.anchor`)
       Gc.base.set (1 <<< 60)
       discard <| collect 2 false
+    -- then what the modules hold
+    let held ← heldByThreads
+    sweep held
+    pending
     (← gcEnd.get)
-    for priv in [true, false] do
+    -- the names of the main module go away, private ones first
+    if !held.contains d.addr then for priv in [true, false] do
       for (k, _) in (← rdDict d).items do
         if let .str k := k then
           if k != "__builtins__" && (k.startsWith "_" && !k.startsWith "__") == priv then modDict d (·.setStr k .none)
@@ -290,9 +312,25 @@ def runMod (name : String) (setArgv : Bool) : M Unit := do
   discard <| newMain none
   discard <| callMeth (← importModule "runpy") "_run_module_as_main" #[.str name, .bool setArgv]
 
+/-- The thread that calls this is the main one, and has the turn: modules are not always initialized by the thread that runs the program, and one that
+waits for a turn that nobody has waits for ever. -/
+def hereIsMain : BaseIO Unit := do
+  let me ← ident
+  discard <| Ffi.gilOp 12
+  curThread.set me
+  holder.set me
+  mainThread.set me
+  discard <| Ffi.sigState 5 0
+
+/-- One `interpret` at a time: there is one main interpreter. The turn is not given at the end: threads that a program left would go on. -/
+private initialize calls : Std.Mutex Unit ← Std.Mutex.new ()
+
 /-- Interpret a Python source string, returning the lines it printed (each with its newline) or the error that
-stopped it (`"TypeError: …"`). With `filePath`, its directory is searched for imports. -/
-def interpret (source : String) (filePath : Option String := none) : IO (Except String (List String)) := do
+stopped it (`"TypeError: …"`). With `filePath`, its directory is searched for imports.
+For programs in Lean, from any thread; a second call waits for the end of the first. Cycles are not collected (`hosted`). -/
+def interpret (source : String) (filePath : Option String := none) : IO (Except String (List String)) := calls.atomically do
+  hosted.set true
+  hereIsMain
   config.set { argv := #[filePath.getD ""] }
   capture.set (some #[])
   let act : M Unit := do
@@ -401,12 +439,7 @@ def withPth (cf : Config) : IO Config := do
 
 /-- Settings, before anything runs; the entries of `sys.path`. -/
 def prepare (cf : Config) : IO (Array String) := do
-  -- modules are not always initialized by the thread that runs the program
-  let me ← ident
-  curThread.set me
-  holder.set me
-  mainThread.set me
-  discard <| Ffi.sigState 5 0
+  hereIsMain
   config.set cf
   if cf.signals then sigSetup
   let exe := (← IO.appPath).toString

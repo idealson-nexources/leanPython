@@ -740,7 +740,11 @@ def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USiz
         let r ← mkCell (0 : UInt32)
         l.around do r.set (← ffiCall fn cp target res use e vp)
         r.get
-    else blocking (ffiCall fn cp target res use e vp : M UInt32)
+    else do
+      let was ← getErrno ()
+      discard <| callOut fn cp target res vp (e := if use == 1 then e else 0)
+      putErrno was
+      pure (← errno).toUInt32
   if use == 1 then discard <| swapErrno e'
   keepB (args.map (·.val) ++ args.map (·.copy) |>.push types |>.push values |>.push cif)
   keepV (args.map (·.obj))
@@ -850,7 +854,7 @@ def runCallback (t : Thunk) (res args : USize) (en : UInt32) : BaseIO UInt32 := 
 
 @[export lp_ct_closure] def closureCb (_cif res args key : USize) : BaseIO UInt32 := do
   let en ← getErrno ()
-  let en ← withTurn do match (← thunks.get).get? key with
+  let en ← withTurn fun _ => do match (← thunks.get).get? key with
     | none => pure en
     | some a => do
       let link ← link?
@@ -1400,7 +1404,7 @@ def castTo (p : USize) (src t : Value) : M Value := do
   return r
 
 /-- Run `x` for C code that waits for a new reference, or a null pointer after an error. -/
-def forC (x : M Value) : BaseIO USize := withTurn do
+def forC (x : M Value) : BaseIO USize := withTurn fun _ => do
   match ← x.toBaseIO with
   | .ok v => give v
   | .error e => do pending.set (some e); return 0
@@ -1894,6 +1898,7 @@ def initTypes : BaseIO Unit := do
       let v := a[0]!
       let args := a.extract 1 a.size
       if args.size > 0 then if (← initPos v (typeOf v) args kw 0) < args.size then typeError "too many initializers"
+      namedOnce kw s!"{← typeName v}()"
       for (k, x) in kw do setattr v k x
       return .none
   -- arrays

@@ -1,0 +1,12 @@
+logs: /home/user/leanPython/.lake/final/packages/pip
+ok     markupsafe (wheel, pip 1 s, program 0 s) markupsafe-3.0.4
+ok     cffi (wheel, pip 3 s, program 1 s) cffi-2.1.1 pycparser-3.12 setuptools-84.2.1
+ok     greenlet (wheel, pip 2 s, program 1 s) greenlet-3.5.6
+ok     psycopg2 (wheel, pip 1 s, program 1 s) psycopg2-binary-2.9.13
+ok     lxml (wheel, pip 2 s, program 0 s) lxml-6.2.1
+ok     pillow (wheel, pip 2 s, program 0 s) pillow-13.0.0
+ok     python-ldap (compiled, pip 7 s, program 0 s) pyasn1-0.6.5 pyasn1_modules-0.4.2 python-ldap-3.4.8
+ok     cryptography (wheel, pip 2 s, program 1 s) cryptography-51.0.1
+ok     gevent (wheel, pip 2 s, program 17 s) gevent-26.9.0 zope.event-6.2 zope.interface-8.7
+ok     numpy (wheel, pip 2 s, program 1 s) numpy-2.5.5
+No broken requirements found.

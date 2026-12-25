@@ -33,22 +33,22 @@ def has (v : Value) (n : Nm) : M Bool := return (← special v n).isSome
   let t ← tyOf o
   incRef t
   return t
-/-- CPython allows `C_RECURSION_LIMIT` calls from C to the interpreter in progress. -/
-def deeper {α : Type} (act : M α) (doing : String := "calling a Python object") : M α := do
-  let n ← callDepth.get
-  if n ≥ 10000 then raise "RecursionError" s!"maximum recursion depth exceeded while {doing}"
-  callDepth.set (n + 1)
+/-- CPython allows `C_RECURSION_LIMIT` calls from C to the interpreter in progress. `units`: 0 for what counts itself. -/
+def deeper {α : Type} (act : M α) (units : Nat := 1) : M α := do
+  let n ← cDepth.get
+  if n + units > cLimit then raise "RecursionError" "maximum recursion depth exceeded while calling a Python object"
+  cDepth.set (n + units)
   let r ← act.toBaseIO
   -- what the call dropped is finalized before C goes on (greenlet: on the same stack)
   pending
-  callDepth.set n
+  cDepth.set n
   match r with | .ok r => return r | .error e => throw e
 
-@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (reprObj (← fromC o)) "getting the repr of an object"
+@[export PyObject_Repr] def objectRepr (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else deeper (reprObj (← fromC o)) 0
 @[export PyObject_Str] def objectStr (o : USize) : BaseIO USize := do
   let r ← directStr o
   if r != noWay then return r
-  obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) "getting the str of an object"
+  obj do if o == 0 then return .str "<NULL>" else deeper (strObj (← fromC o)) 0
 @[export PyObject_ASCII] def objectAscii (o : USize) : BaseIO USize := obj do if o == 0 then return .str "<NULL>" else
   let r ← reprObj (← fromC o)
   let .str s := r.prim | return r
@@ -428,17 +428,16 @@ def argsAt (p n : USize) : M (Array Value) := do
   let mut a := Array.mkEmpty n.toNat
   for i in [0:n.toNat] do a := a.push (← fromC (← peek (p + i.toUSize * 8)))
   return a
-def kwName (k : Value) : M String := match k.prim with | .str s => pure s | _ => typeError "keywords must be strings"
 def kwDict (kw : USize) : M Kw := do
   if kw == 0 then return #[]
   let .dict r := (← fromC kw).prim | raise "SystemError" "bad argument to internal function"
-  (← rdDict r).items.mapM fun (k, v) => return (← kwName k, v)
+  (← rdDict r).items.mapM fun (k, v) => return (← argName k, v)
 /-- Keywords of a vector call: the names, their values after the arguments. -/
 def kwTuple (names args : USize) : M Kw := do
   if names == 0 then return #[]
   let .tuple ns := (← fromC names).prim | raise "SystemError" "bad argument to internal function"
   let vs ← argsAt args ns.usize
-  ns.zip vs |>.mapM fun (k, v) => return (← kwName k, v)
+  ns.zip vs |>.mapM fun (k, v) => return (← argName k, v)
 
 @[export PyObject_Vectorcall] def vectorcall (f args nargsf names : USize) : BaseIO USize := do
   let g ← vectorOf f
@@ -449,9 +448,9 @@ def kwTuple (names args : USize) : M Kw := do
   obj do
     let n := nargsOf nargsf
     let (f, a, k) := (← fromC f, ← argsAt args n, ← kwTuple names (args + n * 8))
-    deeper (callKw f a k)
+    deeper (callNamed f a k)
 @[export PyObject_VectorcallDict] def vectorcallDict (f args nargsf kw : USize) : BaseIO USize := obj do
-  callKw (← fromC f) (← argsAt args (nargsOf nargsf)) (← kwDict kw)
+  callNamed (← fromC f) (← argsAt args (nargsOf nargsf)) (← kwDict kw)
 @[export PyLean_PyObject_FastCall] def fastCall (f args n : USize) : BaseIO USize := vectorcall f args n 0
 @[export PyLean_PyObject_MakeTpCall] def makeTpCall (_ts f args n kw : USize) : BaseIO USize := do
   if kw == 0 then
@@ -459,7 +458,7 @@ def kwTuple (names args : USize) : M Kw := do
     if r != noWay then return r
   obj do
     let k ← if kw == 0 then pure #[] else if (← flagsOf (← tyOf kw)) &&& fTuple != 0 then kwTuple kw (args + n * 8) else kwDict kw
-    callKw (← fromC f) (← argsAt args n) k
+    callNamed (← fromC f) (← argsAt args n) k
 @[export PyObject_VectorcallMethod] def vectorcallMethod (name args nargsf names : USize) : BaseIO USize := do
   let n := nargsOf nargsf
   if names == 0 && n != 0 then
@@ -490,12 +489,12 @@ def callTuple (f args kw : USize) : BaseIO USize := do
     let r ← direct f (args + Off.tuple.ob_item) (← peek (args + Off.var.ob_size)) args kw
     if r != noWay then return r
   obj do
-    if args == 0 then return ← callKw (← fromC f) #[] (← kwDict kw)
+    if args == 0 then return ← callNamed (← fromC f) #[] (← kwDict kw)
     if (← flagsOf (← tyOf args)) &&& fTuple == 0 then typeError "argument list must be a tuple"
     -- from the block: the caller may have put another item in a tuple that is already known here
     let a ← items (args + Off.tuple.ob_item) (← peek (args + Off.var.ob_size))
     let (f, k) := (← fromC f, ← kwDict kw)
-    deeper (callKw f a k)
+    deeper (callNamed f a k)
 @[export PyObject_Call] def objectCall (f args kw : USize) : BaseIO USize := callTuple f args kw
 /-- Call of a `vectorcall` function by `run`. -/
 def vecCall (run : USize → USize → USize → USize → USize → M USize) (v f : USize) (a : Array Value) (kw : Kw) : M USize := do

@@ -28,7 +28,7 @@ def pyPrint (a : Array Value) (kw : Kw) : M Value := do
     | v => match v.prim with
       | .str s => return s
       | _ => typeError s!"{n} must be None or a string, not {← typeName v}"
-  for (k, _) in kw do if !["sep", "end", "file", "flush"].contains k then typeError s!"'{k}' is an invalid keyword argument for print()"
+  onlyNamed kw "print()" ["sep", "end", "file", "flush"]
   if let some v := kw.find "sep" then sep ← txt "sep" v " "
   for (k, v) in kw do
     match k with
@@ -115,7 +115,7 @@ partial def minMaxLoop (it : Value) (op : CmpOp) (key best bk : Value) : M Value
 def minMax (name : String) (op : CmpOp) (a : Array Value) (kw : Kw) : M Value := do
   if a.isEmpty then typeError s!"{name} expected at least 1 argument, got 0"
   if kw.size > 2 then typeError s!"{name}() takes at most 2 keyword arguments ({kw.size} given)"
-  for (k, _) in kw do if k != "key" && k != "default" then typeError s!"'{k}' is an invalid keyword argument for {name}()"
+  onlyNamed kw s!"{name}()" ["key", "default"]
   if a.size > 1 && (kw.find "default").isSome then typeError s!"Cannot specify a default for {name}() with multiple positional arguments"
   let it ← getIter (if a.size == 1 then a[0]! else .tuple a)
   let key := (kw.find "key").getD .none
@@ -250,6 +250,7 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
   let gv := opt a 1
   let lv := opt a 2
   for (k, _) in kw do if !(fn == "exec" && k == "closure") then typeError s!"{fn}() takes no keyword arguments"
+  namedOnce kw s!"{fn}()"
   noteGlobals gv
   let g ← match gv.prim with
     | .none => do let some fr := fr? | raise "SystemError" "globals and locals cannot be NULL"
@@ -308,7 +309,7 @@ def pyEval (fn : String) (a : Array Value) (kw : Kw) : M Value := do
 
 def pyCompile (a : Array Value) (kw : Kw) : M Value := do
   let names := ["source", "filename", "mode", "flags", "dont_inherit", "optimize", "_feature_version"]
-  for (k, _) in kw do if !names.contains k then typeError s!"'{k}' is an invalid keyword argument for compile()"
+  onlyNamed kw "compile()" names
   let g (i : Nat) (d : Value) := argOr a kw i names[i]! d
   for i in [0:3] do if g i .unbound matches .unbound then typeError s!"compile() missing required argument '{names[i]!}' (pos {i + 1})"
   let file ← match (g 1 .none).prim with
@@ -359,15 +360,19 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
 def intPrefix (n : Int) (b : Nat) (p : String) : String := (if n < 0 then "-" else "") ++ p ++ natBase n.natAbs b
 
 /-- `dir()` of an object. -/
-def pyDir (v : Value) : M Value := do
+def pyDir (v : @& Value) : M Value := do
   -- a module may hide its dictionary
   if v matches .obj _ _ (.module _) then
     if let some d ← tryAttr v "__dict__" then if !(d.prim matches .dict _) then typeError s!"{← typeName v}.__dict__ is not a dictionary"
   let some f ← special v "__dir__" | typeError "object does not provide __dir__"
-  mkList (← sortV (← toArr (← call f #[v])) .none false)
+  let v' ← oneMore v
+  let names ← call f #[v]
+  held v'
+  mkList (← sortV (← toArr names) .none false)
 
 /-- `__import__`. -/
 def pyImport (a : Array Value) (kw : Kw) : M Value := do
+  onlyNamed kw "__import__()" ["name", "globals", "locals", "fromlist", "level"]
   let nv := argOr a kw 0 "name" .unbound
   if nv matches .unbound then typeError "__import__() missing required argument 'name' (pos 1)"
   let .str n := nv.prim | typeError s!"module name must be a string"
@@ -490,7 +495,9 @@ def initBuiltins : BaseIO Unit := do
     | v => match ← special v "__abs__" with
       | some f => call f #[v]
       | none => typeError s!"bad operand type for abs(): '{← typeName v}'"
-  builtin "round" fun a kw => pyRound (argOr a kw 0 "number" .none) (argOr a kw 1 "ndigits" .none)
+  builtin "round" fun a kw => do
+    onlyNamed kw "round()" ["number", "ndigits"]
+    pyRound (argOr a kw 0 "number" .none) (argOr a kw 1 "ndigits" .none)
   b "divmod" 2 2 fun a => do
     let x := a[0]!
     let y := a[1]!
@@ -506,6 +513,7 @@ def initBuiltins : BaseIO Unit := do
     if !same && !first then if let some r ← try_ y "__rdivmod__" x then return r
     typeError s!"unsupported operand type(s) for divmod(): '{← typeName x}' and '{← typeName y}'"
   builtin "pow" fun a kw => do
+    onlyNamed kw "pow()" ["base", "exp", "mod"]
     let x := argOr a kw 0 "base" .unbound
     let y := argOr a kw 1 "exp" .unbound
     if x matches .unbound then typeError "pow() missing required argument 'base' (pos 1)"
@@ -527,12 +535,14 @@ def initBuiltins : BaseIO Unit := do
       bad
   builtin "sum" fun a kw => do
     if a.isEmpty then typeError "sum() takes at least 1 positional argument (0 given)"
+    onlyNamed kw "sum()" ["start"]
     pySum a[0]! (argOr a kw 1 "start" (.int 0))
   builtin "min" (minMax "min" .lt)
   builtin "max" (minMax "max" .gt)
   builtin "sorted" fun a kw => do
     if a.size != 1 then typeError s!"sorted expected 1 argument, got {a.size}"
     for (k, _) in kw do if k != "key" && k != "reverse" then typeError s!"sort() got an unexpected keyword argument '{k}'"
+    namedOnce kw "sort()"
     mkList (← sortV (← toArr a[0]!) ((kw.find "key").getD .none) (← truthy ((kw.find "reverse").getD (.bool false))))
   b "any" 1 1 fun a => do
     let r ← mkCell false
@@ -586,10 +596,23 @@ def initBuiltins : BaseIO Unit := do
   b "issubclass" 2 2 fun a => return .bool (← isSubclass a[0]! a[1]!)
   b "getattr" 2 3 fun a => do
     let n ← attrN a[1]!
+    if a[1]! matches .obj .. then
+      let r ← try attrByKey a[0]! a[1]! n none catch e => if a.size == 3 then if ← isExc e "AttributeError" then pure none else throw e else throw e
+      match r with | some v => return v | none => if a.size == 3 then return a[2]! else noAttr a[0]! n
     if a.size == 3 then return (← tryAttr a[0]! n).getD a[2]! else getattr a[0]! n
-  b "hasattr" 2 2 fun a => return .bool (← tryAttr a[0]! (← attrN a[1]!)).isSome
-  b "setattr" 3 3 fun a => do setattr a[0]! (← attrN a[1]!) a[2]!; return .none
-  b "delattr" 2 2 fun a => do delattr a[0]! (← attrN a[1]!); return .none
+  b "hasattr" 2 2 fun a => do
+    let n ← attrN a[1]!
+    if a[1]! matches .obj .. then
+      return .bool (← try attrByKey a[0]! a[1]! n none catch e => if ← isExc e "AttributeError" then pure none else throw e).isSome
+    return .bool (← tryAttr a[0]! n).isSome
+  b "setattr" 3 3 fun a => do
+    let n ← attrN a[1]!
+    if a[1]! matches .obj .. then discard <| attrByKey a[0]! a[1]! n a[2]! else setattr a[0]! n a[2]!
+    return .none
+  b "delattr" 2 2 fun a => do
+    let n ← attrN a[1]!
+    if a[1]! matches .obj .. then discard <| attrByKey a[0]! a[1]! n (some .unbound) else delattr a[0]! n
+    return .none
   b "vars" 0 1 fun a => do
     match a[0]? with
     | none => match ← curFrame.get with | some f => localsOf f | none => return .none

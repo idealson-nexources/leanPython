@@ -8,6 +8,14 @@ set_option maxRecDepth 4000
 namespace LeanPython.VM
 open Ffi
 
+@[extern c inline "(*(size_t*)#2 += ((size_t*)#1)[3], (uint8_t)1)"] private opaque usedAreaPrim (area arg : USize) : BaseIO Bool
+/-- Called for each area of Lean's heap, whose blocks have one size: `arg` points to the number of those in use. -/
+@[export lp_used_area] private def usedArea (_ area _b _size arg : USize) : BaseIO Bool := usedAreaPrim area arg
+@[extern c inline "({ extern uint8_t lp_used_area(size_t, size_t, size_t, size_t, size_t); size_t n_ = 0; mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_used_area, (void*)&n_); n_; })"]
+private opaque usedPrim : BaseIO USize
+/-- Blocks in use, for `sys.getallocatedblocks`: a number that grows for ever tells that something is lost (`tests/capi/test_leak.py`). -/
+@[noinline] private def usedBlocks : BaseIO USize := usedPrim
+
 /-- Command line options and environment, as `PyConfig`. -/
 structure Config where
   debug : Nat := 0
@@ -457,6 +465,7 @@ def initSys (path : Array String) : M Unit := do
   let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
     .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, b (← utf8Mode.get), b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
   let lst (xs : Array String) : BaseIO Value := mkList (xs.map .str)
+  let needLib ← nativeCond.get
   let f (n sig : String) (g : Array Value → M Value) := fnS "sys" n sig g
   let none1 (x : M Unit) : M Value := do x; return .none
   -- `name`: extension modules built for CPython 3.12 load here, and installers choose them by this name; `_leanpython` tells us apart
@@ -493,7 +502,6 @@ def initSys (path : Array String) : M Unit := do
   places.set here
   if dirs != [""] then devLib.set (some (!cf.dontWrite, dirs.filterMap fun d => if d.isEmpty then none else some (d ++ "/")))
   if cf.xopts.any (·.1 == "adaptive") || (!cf.ignoreEnv && !((← IO.getEnv "LEANPYTHON_ADAPTIVE").getD "").isEmpty) then Compile.observing.set 3
-  let lacks ← lacking
   let d := Dict.ofStrs [
     ("__name__", .str "sys"), ("__doc__", .str "This module provides access to some objects used or maintained by the\ninterpreter and to functions that interact strongly with the interpreter."),
     ("__package__", .str ""), ("__loader__", .none), ("__spec__", .none),
@@ -508,7 +516,8 @@ def initSys (path : Array String) : M Unit := do
     ("dont_write_bytecode", .bool (cf.dontWrite || dirs != [""])), ("pycache_prefix", match cf.pycachePrefix with | some p => .str p | none => .none),
     ("warnoptions", ← lst cf.warnopts), ("_xoptions", ← mkDict (xOptions cf.xopts)),
     ("stdlib_module_names", .fset (← mkU (← stdlibNames.foldlM (fun s n => setAdd s (.str n)) PSet.empty))),
-    ("builtin_module_names", .tuple ((((← natives.get).toArray.map (·.1)).filter (!lacks.contains ·) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
+    -- `native?` adds those that need a library of the system
+    ("builtin_module_names", .tuple ((((← natives.get).toArray.map (·.1)).filter (!needLib.contains ·) ++ #["builtins", "sys"]).qsort (· < ·) |>.map .str)),
     ("float_info", ← structSeq floatInfoT 11 #[.float 1.7976931348623157e308, .int 1024, .int 308, .float 2.2250738585072014e-308, .int (-1021), .int (-307), .int 15, .int 53, .float 2.220446049250313e-16, .int 2, .int 1]),
     ("int_info", ← structSeq intInfoT 4 #[.int 30, .int 4, .int 4300, .int 640]),
     ("hash_info", ← structSeq hashInfoT 9 #[.int 64, .int 2305843009213693951, .int 314159, .int 0, .int 1000003, .str "siphash13", .int 64, .int 128, .int 0]),
@@ -533,14 +542,16 @@ def initSys (path : Array String) : M Unit := do
     ← f "getrefcount" "object, /" fun a => do
       let u : Option U := match a[0]! with
         | .obj _ d _ => some d
-        | .list r | .dict r | .set r | .fset r | .module r | .func r | .cls r | .bytearray r | .gen _ r => some r
+        | .list r | .dict r | .set r | .fset r | .module r | .func r | .cls r | .bytearray r | .gen _ r | .iter _ r => some r
         | _ => none
       match u with
       | some u =>
         let n := (elemRefs #[u] 0).toUInt32.toInt32.toInt
         -- not counted: it lives as long as the program
         if n ≤ 0 then return .int 0xFFFFFFFF
-        return .int ((valueRefs a 0).toNat + (n - 2) + (← (← cRefs.get) a[0]!))
+        -- what will call `__del__` refers to the object too
+        let own ← match a[0]! with | .obj _ _ (.owned g _) => pure (if ← g.owns then 1 else 0) | _ => pure 0
+        return .int ((valueRefs a 0).toNat + (n - 2 - own) + (← (← cRefs.get) a[0]!))
       | none =>
         if a[0]! matches .bytes _ | .tuple _ then
           let n := contentRefs a 0
@@ -629,7 +640,7 @@ def initSys (path : Array String) : M Unit := do
       if n < 0 then valueError "depth must be >= 0"
       originDepth.set n.toNat
       return .none,
-    ← f "getallocatedblocks" "" fun _ => return .int 0,
+    ← f "getallocatedblocks" "" fun _ => return .int (← usedBlocks).toNat,
     ← f "getunicodeinternedsize" "*, _only_immortal=" fun _ => return .int 0,
     ← f "_clear_type_cache" "" fun _ => return .none,
     ← f "_debugmallocstats" "" fun _ => do

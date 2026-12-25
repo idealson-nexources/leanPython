@@ -65,7 +65,9 @@ def bindSigS (fn qual : String) (g : Sig) (a : Array Value) (kw : Kw) : M (Array
     match (g.names.extract g.posonly n).idxOf? k with
     | some i =>
       let i := i + g.posonly
-      if i < a.size then twice := twice <|> some (k, i) else r := r.set! i v
+      if i < a.size then twice := twice <|> some (k, i)
+      -- see `namedOnce`
+      else if r[i]! matches .unbound then r := r.set! i v else typeError s!"invalid keyword argument for {if fn == "function" then "this function" else d}"
     | none => unknown := unknown <|> some k
   for i in [0:n] do
     if g.req[i]! && (r[i]! matches .unbound) then typeError s!"{d} missing required argument '{g.names[i]!}' (pos {i + 1})"
@@ -217,9 +219,10 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
   regStatic t "__new__" fun a kw => do
     if noNew then typeError s!"cannot create '{if module == "builtins" then "" else module ++ "."}{name}' instances"
     let q := if module == "builtins" then name else s!"{module}.{name}"
+    onlyNamed kw s!"{name}()" ["sequence", "dict"]
     let s := argOr a kw 1 "sequence" .unbound
     if s matches .unbound then typeError s!"{name}() missing required argument 'sequence' (pos 1)"
-    let xs ← try fastArr s catch e => if ← isExc e "TypeError" then typeError "constructor requires a sequence" else throw e
+    let xs ← fastOr s (return "constructor requires a sequence")
     let extra := argOr a kw 2 "dict" .unbound
     if !(extra matches .unbound) && !(extra.prim matches .dict _) then typeError s!"{q}() takes a dict as second arg, if any"
     if n == visible then
@@ -232,7 +235,7 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
         | .dict r => do pure (((← rdDict r).getStr? f).getD .none)
         | _ => pure .none)
     return .obj t (← mkU { Dict.empty with slots := hidden }) (.tuple (xs.extract 0 visible))
-  reg t "__repr__" fun a _ => do
+  reg t "__repr__" fun a _ => recurse " while getting the repr of an object" do
     let mut out := #[]
     for (f, i) in (fields.take visible).zipIdx do
       out := out.push s!"{if f.startsWith "$" then "?" else f}={← reprV (← get a[0]! i)}"

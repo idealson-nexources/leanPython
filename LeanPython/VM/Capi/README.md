@@ -37,6 +37,11 @@ Nothing is done before the first load of a .so (`start`).
   has elsewhere waits in `pool` for the return of the running C call, since C may still use what is inside: tp_dealloc removes
   the line of the table, gives back the C references of its items (tuple, list, lent ones), its Lean word, and frees the block. If the Lean value dies
   with it, `__del__` waits for the next safe point as usual. A new mirror starts at 1, owned by the caller of `toC`.
+- **A block that sleeps**: the block of an object with a cell stays at its address when C gives its last reference back and Lean still has the object
+  (`asleep`): it has nothing but its type, and wakes up when C gets the object again. Nothing tells the end of the object. Its block is freed when another
+  value takes its key (`mirrorSet`, the one function that writes a mirror into the table: what is overwritten there by another way is lost for good), or by
+  `sweepSleepers`, at a collection or when there are twice as many as the last time. `LEANPYTHON_GCCHECK=1` stops when those counted (`numAsleep`) are not
+  those of the table; `tests/capi/test_leak.py` looks at the memory in use for all containers and values, given up by C, by Python and by a collection.
 - **How a value finds its mirror**: one open-addressing table in static C memory (no Lean object in it), looked up by key at a `toC` only. Without extension nobody
   calls `toC`: no test, no field, no cost. Two functions hide it (`mirrorGet`, `mirrorSet`), so that a flag bit or a third word of `U` can come later.
 - **Who keeps a borrowed reference alive**: PyTuple_GET_ITEM / PyList_GET_ITEM: `ob_item`, whose pointers are owned by the mirror of the container, made when the mirror
@@ -57,9 +62,15 @@ Nothing is done before the first load of a .so (`start`).
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
-- `pool` keeps the last 2048 to 4096 references of a C call that does not return.
+- A C call that does not return, such as the loop of gevent's hub: what C released and that waits in `pool` (`poolKeep`, lowest bit set) is looked at when 16
+  have come, then when they are twice as many as were left; what nothing else has any more goes at the next safe point (`poolSweep`), since in CPython it would
+  have ended by then. In doubt it stays (`poolDead`); borrowed references (`lend`, `borrow`) always do, as a number does not tell who has it. Of all these the last
+  2048 to 4096 are kept. `tests/capi/loop.c`, `tests/packages/gevent_long.py`.
 - C stacks (greenlet): `datastack_top` of the thread's state, which greenlet saves and exchanges with the stack, holds the number of the stack; `stackMoved` changes
-  what Lean keeps in global cells about the calls in progress. `f_frame` of a frame and `cframe->current_frame` are NULL: there is no `_PyInterpreterFrame`.
+  what Lean keeps in global cells about the calls in progress. A stack that is left is kept in `stacks` until it runs again or its memory is given back
+  (`arenaFree` → `dropStack`), also one without a frame of Python, such as that of gevent's hub: a stack that is not found there is a new one, and begins with
+  the depth of the one that ran before. What is given back after a call of C code (`nested`) is given back after `moved`: that code may have left the stack and come back.
+  `tests/packages/gevent_long.py` reads what is left of the limits, and the memory, before and after thousands of greenlets. `f_frame` of a frame and `cframe->current_frame` are NULL: there is no `_PyInterpreterFrame`.
 - `wr_object` of a weak reference to a value of Lean is `None`: `PyWeakref_GET_OBJECT` sees only objects of C, `PyWeakref_GetObject` sees all.
 - Buffers: `suboffsets` are not supported. What replaces the allocator of objects (`PyMem_SetAllocator`) must end in a call of the one it replaces.
 - Several interpreters (`State.lean`, `Subinterp.lean`): all share one lock, also with `PyInterpreterConfig_OWN_GIL`. What each has of its own stands in global cells, listed in

@@ -725,12 +725,14 @@ def initSmall : BaseIO Unit := do
     return [("DEBUG_STATS", .int 1), ("DEBUG_COLLECTABLE", .int 2), ("DEBUG_UNCOLLECTABLE", .int 4), ("DEBUG_SAVEALL", .int 32), ("DEBUG_LEAK", .int 38),
       ("garbage", garbageV), ("callbacks", cbs),
       ← f "enable" "" fun _ => do
+        if !(← gcEnabled.get) then gcHasten (max 2000 ((← gcStep.get) / 100))
         gcSwitch true
         return .none, ← f "disable" "" fun _ => do gcSwitch false; return .none,
       ← f "isenabled" "" fun _ => return .bool (← gcEnabled.get),
       ← f "collect" "generation=" fun a => do
         let g ← optInt a[0]! 2
         if g < 0 || g > 2 then valueError "invalid generation"
+        if ← hosted.get then raise "NotImplementedError" "gc.collect is not supported in a program written in Lean"
         runPending
         let n ← collect g.toNat
         gcSoon
@@ -755,7 +757,7 @@ def initSmall : BaseIO Unit := do
         let n := if n ≤ 0 then gcNever else min n.toNat gcNever
         -- 700 stands for what happens when nothing was asked for
         gcEvery.set (if n == 700 then none else some n)
-        Gc.tick (if n == 700 then 200000 else n.toUSize)
+        if n < gcNever then gcHasten (if n == 700 then 200000 else n)
         return .none),
       ← f "get_threshold" "" fun _ => thr.get, ← f "get_count" "" fun _ => do
         let (b, c) ← gcSince.get

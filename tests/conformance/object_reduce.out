@@ -1,0 +1,128 @@
+tzinfo 0 | ({'attr': 3},) | (<class '__main__.X'>,) | X | X 3 None
+tzinfo 1 | (None,) | (<class '__main__.X'>,) | X | X None None
+tzinfo 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>,) | X | X None 4
+date 0 | refused | refused | str | refused None None
+date 1 | refused | refused | str | refused None None
+date 2 | refused | refused | str | refused None None
+datetime 0 | () | (b'\x07\xe4\x01\x02\x00\x00\x00\x00\x00\x00',) | X | X None None
+datetime 1 | () | (b'\x07\xe4\x01\x02\x00\x00\x00\x00\x00\x00',) | X | X None None
+datetime 2 | () | (b'\x07\xe4\x01\x02\x00\x00\x00\x00\x00\x00',) | X | X None None
+time 0 | () | (b'\x01\x02\x00\x00\x00\x00',) | X | X None None
+time 1 | () | (b'\x01\x02\x00\x00\x00\x00',) | X | X None None
+time 2 | () | (b'\x01\x02\x00\x00\x00\x00',) | X | X None None
+timedelta 0 | refused | refused | str | refused None None
+timedelta 1 | refused | refused | str | refused None None
+timedelta 2 | refused | refused | str | refused None None
+SimpleNamespace 0 | ({'attr': 3},) | (<class '__main__.X'>,) | X | X 3 None
+SimpleNamespace 1 | (None,) | (<class '__main__.X'>,) | X | X None None
+SimpleNamespace 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>,) | X | X None 4
+module 0 | refused | refused | str | refused None None
+module 1 | refused | refused | str | refused None None
+module 2 | refused | refused | str | refused None None
+list 0 | ({'attr': 3},) | (<class '__main__.X'>,) | X | X 3 None
+list 1 | (None,) | (<class '__main__.X'>,) | X | X None None
+list 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>,) | X | X None 4
+dict 0 | ({'attr': 3},) | (<class '__main__.X'>,) | X | X 3 None
+dict 1 | (None,) | (<class '__main__.X'>,) | X | X None None
+dict 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>,) | X | X None 4
+set 0 | refused | refused | str | refused None None
+set 1 | refused | refused | str | refused None None
+set 2 | refused | refused | str | refused None None
+frozenset 0 | refused | refused | str | refused None None
+frozenset 1 | refused | refused | str | refused None None
+frozenset 2 | refused | refused | str | refused None None
+tuple 0 | ({'attr': 3},) | (<class '__main__.X'>, (1, 2)) | X | X 3 None
+tuple 1 | (None,) | (<class '__main__.X'>, (1, 2)) | X | X None None
+tuple 2 no class: nonempty __slots__ not supported for subtype of 'tuple'
+int 0 | ({'attr': 3},) | (<class '__main__.X'>, 5) | X | X 3 None
+int 1 | (None,) | (<class '__main__.X'>, 5) | X | X None None
+int 2 no class: nonempty __slots__ not supported for subtype of 'int'
+float 0 | ({'attr': 3},) | (<class '__main__.X'>, 1.5) | X | X 3 None
+float 1 | (None,) | (<class '__main__.X'>, 1.5) | X | X None None
+float 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>, 1.5) | X | X None 4
+complex 0 | ({'attr': 3},) | (<class '__main__.X'>, 1.0, 2.0) | X | X 3 None
+complex 1 | (None,) | (<class '__main__.X'>, 1.0, 2.0) | X | X None None
+complex 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>, 1.0, 2.0) | X | X None 4
+str 0 | ({'attr': 3},) | (<class '__main__.X'>, 'a') | X | X 3 None
+str 1 | (None,) | (<class '__main__.X'>, 'a') | X | X None None
+str 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>, 'a') | X | X None 4
+bytes 0 | ({'attr': 3},) | (<class '__main__.X'>, b'a') | X | X 3 None
+bytes 1 | (None,) | (<class '__main__.X'>, b'a') | X | X None None
+bytes 2 no class: nonempty __slots__ not supported for subtype of 'bytes'
+bytearray 0 | ({'attr': 3},) | ('a', 'latin-1') | X | X 3 None
+bytearray 1 | (None,) | ('a', 'latin-1') | X | X None None
+bytearray 2 | ((None, {'sl': 4}),) | ('a', 'latin-1') | X | X None 4
+enumerate 0 | refused | refused | str | refused None None
+enumerate 1 | refused | refused | str | refused None None
+enumerate 2 | refused | refused | str | refused None None
+zip 0 | refused | refused | str | refused None None
+zip 1 | refused | refused | str | refused None None
+zip 2 | refused | refused | str | refused None None
+map 0 | refused | refused | str | refused None None
+map 1 | refused | refused | str | refused None None
+map 2 | refused | refused | str | refused None None
+filter 0 | refused | refused | str | refused None None
+filter 1 | refused | refused | str | refused None None
+filter 2 | refused | refused | str | refused None None
+reversed 0 | refused | refused | str | refused None None
+reversed 1 | refused | refused | str | refused None None
+reversed 2 | refused | refused | str | refused None None
+property 0 | refused | refused | str | refused None None
+property 1 | refused | refused | str | refused None None
+property 2 | refused | refused | str | refused None None
+Exception 0 | refused | refused | str | refused None None
+Exception 1 | refused | refused | str | refused None None
+Exception 2 | refused | refused | str | refused None None
+OSError 0 | refused | refused | str | refused None None
+OSError 1 | refused | refused | str | refused None None
+OSError 2 | refused | refused | str | refused None None
+deque 0 | refused | refused | X | refused None None
+deque 1 | refused | refused | X | refused None None
+deque 2 | refused | refused | X | refused None None
+OrderedDict 0 | ({'attr': 3},) | (<class '__main__.X'>,) | X | X 3 None
+OrderedDict 1 | (None,) | (<class '__main__.X'>,) | X | X None None
+OrderedDict 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>,) | X | X None 4
+defaultdict 0 | ({'attr': 3},) | (<class '__main__.X'>,) | X | X 3 None
+defaultdict 1 | (None,) | (<class '__main__.X'>,) | X | X None None
+defaultdict 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>,) | X | X None 4
+array 0 | ({'attr': 3},) | ('i', [1]) | array | X 3 None
+array 1 | (None,) | ('i', [1]) | array | X None None
+array 2 | (None,) | ('i', [1]) | array | X None None
+Decimal 0 | refused | refused | X | refused None None
+Decimal 1 | refused | refused | X | refused None None
+Decimal 2 | refused | refused | X | refused None None
+partial 0 | refused | refused | str | refused None None
+partial 1 | refused | refused | str | refused None None
+partial 2 | refused | refused | str | refused None None
+BytesIO 0 | ((b'a', 0, {'attr': 3}),) | (<class '__main__.X'>,) | X | X 3 None
+BytesIO 1 | ((b'a', 0, None),) | (<class '__main__.X'>,) | X | X None None
+BytesIO 2 | ((b'a', 0, None),) | (<class '__main__.X'>,) | X | X None None
+StringIO 0 | (('a', '\n', 0, {'attr': 3}),) | (<class '__main__.X'>,) | X | X 3 None
+StringIO 1 | (('a', '\n', 0, None),) | (<class '__main__.X'>,) | X | X None None
+StringIO 2 | (('a', '\n', 0, None),) | (<class '__main__.X'>,) | X | X None None
+count 0 | refused | refused | str | refused None None
+count 1 | refused | refused | str | refused None None
+count 2 | refused | refused | str | refused None None
+chain 0 | refused | refused | str | refused None None
+chain 1 | refused | refused | str | refused None None
+chain 2 | refused | refused | str | refused None None
+Random 0 | ((3, (2147483648, 163610392, 3414454684, 213706556, 4107842212, 2345084137, 1370141154, 308032203, 1333762497, | (<class '__main__.X'>,) | X | X None None
+Random 1 | ((3, (2147483648, 163610392, 3414454684, 213706556, 4107842212, 2345084137, 1370141154, 308032203, 1333762497, | (<class '__main__.X'>,) | X | X None None
+Random 2 | ((3, (2147483648, 163610392, 3414454684, 213706556, 4107842212, 2345084137, 1370141154, 308032203, 1333762497, | (<class '__main__.X'>,) | X | X None None
+_local 0 | refused | refused | str | refused None None
+_local 1 | refused | refused | str | refused None None
+_local 2 | refused | refused | str | refused None None
+ReferenceType 0 | refused | refused | str | refused None None
+ReferenceType 1 | refused | refused | str | refused None None
+ReferenceType 2 | refused | refused | str | refused None None
+GenericAlias 0 | TypeError: unbound method object.__getstate__() needs an argument | TypeError: unbound method object.__getstate__() needs an argument | str | TypeError: unbound method object.__getstate__() needs an argument None None
+GenericAlias 1 | TypeError: unbound method object.__getstate__() needs an argument | TypeError: unbound method object.__getstate__() needs an argument | str | TypeError: unbound method object.__getstate__() needs an argument None None
+GenericAlias 2 | TypeError: unbound method object.__getstate__() needs an argument | TypeError: unbound method object.__getstate__() needs an argument | str | TypeError: unbound method object.__getstate__() needs an argument None None
+object 0 | ({'attr': 3},) | (<class '__main__.X'>,) | X | X 3 None
+object 1 | (None,) | (<class '__main__.X'>,) | X | X None None
+object 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>,) | X | X None 4
+Slots 0 | ({'attr': 3},) | (<class '__main__.X'>,) | X | X 3 None
+Slots 1 | (None,) | (<class '__main__.X'>,) | X | X None None
+Slots 2 | ((None, {'sl': 4}),) | (<class '__main__.X'>,) | X | X None 4
+2020-01-02 00:00:00+02:00 here True False
+2020-01-02 00:00:00+02:00 here True False

@@ -1,0 +1,6 @@
+pandas/tests/libs/test_hashtable.py {'failed': 6, 'passed': 984, 'skipped': 6} CPython: {'passed': 990, 'skipped': 6}
+pandas/tests/test_algos.py {'failed': 1, 'passed': 630, 'skipped': 2} CPython: {'passed': 631, 'skipped': 2}
+pandas/tests/tools/test_to_datetime.py {'passed': 1101, 'skipped': 23, 'xfailed': 3} CPython: {'passed': 1105, 'skipped': 19, 'xfailed': 3}
+417 files of 417, 3 differ: pandas/tests/libs/test_hashtable.py pandas/tests/test_algos.py pandas/tests/tools/test_to_datetime.py
+ours {'passed': 75231, 'xfailed': 187, 'skipped': 8878, 'failed': 113, 'error': 116}
+CPython {'passed': 75242, 'xfailed': 187, 'skipped': 8874, 'failed': 106, 'error': 116}

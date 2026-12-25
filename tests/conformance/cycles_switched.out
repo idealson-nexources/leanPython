@@ -1,0 +1,16 @@
+after bounded
+within bounded
+around bounded
+on bounded
+threshold bounded
+never bounded
+Node bounded
+disabled no collection
+enabled a collection comes
+threshold 0 no collection
+threshold 3000 a collection comes
+off 300000 [] True
+on True
+later True ['start', 'stop'] True
+threshold 0 300000
+(700, 10, 10) 0

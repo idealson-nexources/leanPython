@@ -262,7 +262,7 @@ initialize startHooks.modify (·.push do
   let g ← mkRef noneC (← mkU ())
   Gc.cWorld.set <| some {
     refs := ← classOf g
-    graph := fun held => do dropKept true; settleAll; collecting (graphOf held)
+    graph := fun held => do dropKept true; settleAll; sweepNow; syncOutAll.late; collecting (graphOf held)
     free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
     hold := incRef
     finalize := fun p => between (callFinalizer p)

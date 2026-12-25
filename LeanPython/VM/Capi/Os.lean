@@ -88,7 +88,7 @@ def optText (p : USize) : M Value := do if p == 0 then return .none else utf8At 
   let p ← callMeth (← importModule "os") "fsencode" #[← fromC path]
   let .bytes b := p.prim | badCall
   audit "open" #[← fromC path, ← utf8At mode, .int 0]
-  let f ← Ffi.blocking (Ffi.c "fopen" #[.b (b.push 0), .i (Ffi.toI mode)])
+  let f ← Ffi.blocking "fopen" #[.b (b.push 0), .i (Ffi.toI mode)]
   if f == 0 then Ffi.osErr (← fromC path)
   return Ffi.usz f
 

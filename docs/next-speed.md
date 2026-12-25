@@ -23,6 +23,7 @@ For whoever takes up this work: what each subject costs today, the idea, the fil
 | 11 | Collections in a program that starts | at most their share of first pages, 7 to 11 % | not studied | |
 | 12 | Instances with keys shared by the class | −30 to −35 MB, faster attributes | large | high |
 | 13 | The test of the stack: its first part in a function of its own | about 30 instructions for each call | small | low |
+| 14 | The profile: clang told what the program does | measured: 0.854 of the time of the 64 programs | small, ready | low |
 
 ## 1. The server of Odoo
 Processor seconds of the Python process (`tests/odoo/drive.sh`, 34 applications; PostgreSQL not counted). The first two columns were taken side by side before the last lot, the third is the last lot, an hour later, on a busier machine: compare shares, not seconds.
@@ -60,6 +61,7 @@ Today, in µs for one node (`lxml_calls.py`), CPython and us: `iter` 0.03 and 0.
 - **First idea, seen but not tried**: for `n.getparent()` we ask `tp_descr_get` of Cython's function, which makes a method with `PyMethod_New`: a view for C, a wrapper, and their end, at each call. Its type has `Py_TPFLAGS_METHOD_DESCRIPTOR` (bit 17), which nothing in `VM/Capi` reads: CPython then calls the function itself, with `self` as first argument. This would serve all Cython extensions. Keep the order of `_PyObject_GetMethod`: the dict of the instance goes before this descriptor.
 - Then: `PyObject_GetAttr` with a name that is an object already; `PyObject_HasAttr`, `_PyObject_LookupAttr` through `classHas`/`cMethod`; `PyLong_FromUnicodeObject` through `decimalPrim`; for `iter`, the closures of `methodOf` (`Capi/Descr.lean`).
 - An empty call to C: 0.59 µs against 0.05, measured before several lots, to be taken again (`callC`, `calmIn`, `calmOut` in `Capi/Core.lean`).
+- gevent and greenlet, in µs of processor time, CPython first (own time of one greenlet, the collector off; 25 December, on a loaded machine): `gevent.sleep(0)` 2 and 33; a greenlet of greenlet started, left and ended by `throw` 20 and 45; `gevent.spawn(int).get()` 8 and 165; a greenlet killed while it sleeps 50 and 510; `gevent.Timeout` that expires 85 and 295. `sleep(0)` is two changes of stack and a few calls between Cython and Lean, and nothing else: begin there. (That killed greenlets stayed for a while, and made the collector slower, was another fault: `poolSweep` in `Capi/Core.lean`.)
 - Instances of a class based on a class in C: 24 µs against 1.5 (a subclass of `greenlet`: 12.7 against 0.33). Not profiled.
 - **Do not undo**: `callDef` holds a second reference on each argument (else `PyTuple_SetItem` and `PySet_Add` change the original); each way from C to C asks `stackLow` (else nested tuples made by C overflow the stack of a thread); the kept answer of `PyDict_GetItem` is not valid when comparing a key runs Python code. Three shortcuts were wrong there. Read `Capi/README.md` first.
 
@@ -152,6 +154,77 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 - `json.loads` of a small text: 52,300 instructions against 13,100 (4 times), and already 38,000 for the text `2.5`: functions in Python and two matches of white space, 111 objects. A rise once reported (12,144 against 4,834) is not there: 1.00 between `9284390` and `acc1534`, 0.94 since.
 - `strftime`: 66,600 against 17,100 (3.9 times).
 - To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).
+
+## 14. The profile
+
+Studied on 24 December 2026 on `eb7f222`; nothing of it is in the build. The machine: 4 processors at 2.1 GHz, clang 23.1.3 of Lean 4.37.1.
+
+clang can read a profile, how often each part of the program ran, and use it to place, inline and unroll. No source changes, and what is compiled is the C that Lake already makes.
+
+| Program | time | instructions | misses of the instruction cache | conformance |
+| --- | --- | --- | --- | --- |
+| as today | 1 | 1 | 1 | 103/103 |
+| **with the profile proposed here** | **0.854** | 0.954 | 0.53 | 103/103 |
+| profile of CPython's own tests alone, no other option | 0.87 to 0.89 | 0.963 | 0.54 | 103/103 |
+| the same and LTO (ThinLTO) | 0.86 to 0.87 | 0.936 | 0.62 | 103/103, see below |
+| LTO alone | not known: 0.97, then two passes spoilt by the machine | not counted | not counted | 103/103, see below |
+| order of the functions alone | 0.99, within the error | 1 | 1.08 | 103/103 |
+
+Geometric means over the 64 programs. Time: processor time. The line in bold: `pairs.py`, 4 rounds, twice (0.856, 0.854; the program against itself: 0.997, 0.995). The others: whole passes in turn, less exact. Cache: simulated by callgrind (32 KB, 8 ways), since this machine has no hardware counters (`perf stat` gives none here); its count of wrong branches rises (1.12), but its model of a processor's prediction is crude and the time does not follow it. LTO and "order" were counted before LTO was repaired.
+
+- **Each program**: from 0.72 to 1.03; only `sort` is above 1.02, and that is real: 1.05, 1.03, then 1.05 alone in 8 rounds beside a control at 1.00; its instructions are the same (1.00), the cause was not found. For other programs one pass does not tell 2 %: the control itself has two to eight above 1.02.
+- Start: no clear difference. Size: 66.7 MB for 64.4. Compiling the C: 156 s for 142.
+- CPython's whole suite with the profile (`tests/final/results/eb7f222/suite-profile.txt`): 668 of 669 parts as without it, and the last is better: `test_math` test_sumprod_stress, too slow for its limit before, now passes. No new failure, no crash. 2,214 s added up, for 2,540 and 2,272 in two passes without the profile: the machine moves that much. `tests/embed.sh` passes with a `libpython3.12.so` made of the same objects; its speed was not measured.
+
+### What was needed
+
+1. **Data that is not only small.** CPython's tests for this use (`test.libregrtest.pgo`) give `mapText` only short texts: clang peeled 7 turns off its loop and unrolled it no more, and `upper` lost half its speed (`replace` 1.55). `tests/speed/profile/large.py` adds large texts, bytes, sorts and collections. None of the 64 programs is in it.
+2. **`-mllvm -pgso=false`**: with a profile, what ran little is compiled for size; `bytes` lost 24 %, `sort` 14 %.
+3. **Two functions left out of the profile**, thus compiled as today: `sortQuick` and `Gc.loosen_walk`. The walk still takes 1.16 times its instructions (not explained), without a loss of time in `gc.collect`.
+4. **`-mllvm -static-func-full-module-prefix=false`** and a profile without paths: 8,818 of 29,373 functions were named with the folder of the clone. Without paths, `Eval.c` compiled from another folder gives the same machine code.
+
+### In `lake build`
+
+One line at the top of `lakefile.toml`, tried with a real `lake build`, which gave to the byte the program measured here:
+
+```toml
+moreLeancArgs = ["-fprofile-use=tools/profile/2026-12-24.profdata", "-mllvm", "-static-func-full-module-prefix=false", "-mllvm", "-pgso=false", "-Wno-profile-instr-out-of-date", "-Wno-profile-instr-unprofiled"]
+```
+
+- No new tool for an ordinary build: Lean's clang reads the profile. Only who makes one needs more, and `make.py` fetches it (conda-forge, clang's exact version).
+- The file: 13.5 MB, 1.7 MB as git would keep it (gzip).
+- The date in the name matters: Lake sees the options, not what is in the file. The same name with other contents would rebuild nothing.
+- **It is not optional by itself.** With the file absent or empty clang stops with an error; with one cut short it crashes. `lakefile.toml` has no condition. Either the file is always there (it is versioned like the sources, and `lean-toolchain` fixes the clang that reads it), or a `lakefile.lean` tests that it exists and says so: not tried. A change of Lean's version is the moment to make it again.
+- The path is relative to the folder where `lake` runs: from the root of the clone, not tried from elsewhere or as a dependency.
+
+### When the code has changed
+
+A function whose shape changed, or whose name did, is compiled without counts; the others keep theirs. Nothing breaks.
+
+| Profile and code | time |
+| --- | --- |
+| made from the same code | 0.854 |
+| made on `85c881c`, code of `eb7f222` (5 files changed) | 0.868 (`datetime` 1.43 in it was the machine: 0.83 alone in 8 rounds) |
+| a day and a half apart: 113 files, 9,124 lines added, 2,859 removed (`04b827e`) | 0.929 of that code's own time |
+
+So the gain halves after some ten thousand lines: make it again before each version. The last line was measured the other way round, today's profile on the older code; 23,545 of its 29,371 names are there.
+
+### To make it again
+
+```sh
+lake build                                                      # a clone that is built
+CPYTHON=<checkout of CPython 3.12.16> python3 tests/speed/profile/make.py tools/profile/<date>.profdata      # 8 minutes here
+python3 tests/speed/profile/make.py --with tools/profile/<date>.profdata /tmp/new                           # the program, without Lake
+python3 tests/speed/profile/pairs.py 4 .lake/build/bin/leanPython /tmp/new                                  # the 64 programs, with a control
+```
+
+It needs `cc`, `curl`, `unzip`, `zstd`, and conda.anaconda.org. Two profiles of the same code are not the same file: tests end by the clock. A failure of a few tests while it runs is expected (they are stopped after 20 s).
+
+### LTO: not worth it
+
+About 1 % more, for a link of 110 s in place of 2. As such it does not link (`lp_early` in `Main.lean` is named only in assembly), and with `Main` alone left out, 517 functions of the C API vanish without a word: 12 conformance programs fail. The 25 files that hold assembly must be left out. Lean's own libraries come as machine code, so LTO cannot reach them, nor can the profile.
+
+Not tried: BOLT; the speed of `libpython3.12.so`; Odoo's server or leanSpec with the profile.
 
 ## How to measure
 All from the root of a clone, after `lake build`. `BIN=.lake/build/bin/leanPython`; `CPYTHON` names a CPython 3.12 built with PGO (`python3.12` if it is not set). `tests/speed/README.md` says what each needs.

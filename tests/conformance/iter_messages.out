@@ -1,0 +1,394 @@
+in           I      TypeError: argument of type 'I' is not iterable
+in           V      ValueError: own value
+in           N      TypeError: argument of type 'N' is not iterable
+in           S      TypeError: argument of type 'S' is not iterable
+in           P      TypeError: argument of type 'P' is not iterable
+in           G      TypeError: getitem
+in           K.I    False
+in           K.int  False
+in           K.V    False
+in           K.N    False
+in           int      TypeError: argument of type 'int' is not iterable
+not in       I      TypeError: argument of type 'I' is not iterable
+not in       V      ValueError: own value
+not in       N      TypeError: argument of type 'N' is not iterable
+not in       S      TypeError: argument of type 'S' is not iterable
+not in       P      TypeError: argument of type 'P' is not iterable
+not in       G      TypeError: getitem
+not in       K.I    True
+not in       K.int  True
+not in       K.V    True
+not in       K.N    True
+not in       int      TypeError: argument of type 'int' is not iterable
+str.join     I      TypeError: can only join an iterable
+str.join     V      ValueError: own value
+str.join     N      TypeError: can only join an iterable
+str.join     S      TypeError: can only join an iterable
+str.join     P      TypeError: can only join an iterable
+str.join     G      TypeError: getitem
+str.join     K.I    
+str.join     K.int  
+str.join     K.V    
+str.join     K.N    
+str.join     int      TypeError: can only join an iterable
+bytes.join   I      TypeError: can only join an iterable
+bytes.join   V      ValueError: own value
+bytes.join   N      TypeError: can only join an iterable
+bytes.join   S      TypeError: can only join an iterable
+bytes.join   P      TypeError: can only join an iterable
+bytes.join   G      TypeError: getitem
+bytes.join   K.I    b''
+bytes.join   K.int  b''
+bytes.join   K.V    b''
+bytes.join   K.N    b''
+bytes.join   int      TypeError: can only join an iterable
+slice        I      TypeError: must assign iterable to extended slice
+slice        V      ValueError: own value
+slice        N      TypeError: must assign iterable to extended slice
+slice        S      TypeError: must assign iterable to extended slice
+slice        P      TypeError: must assign iterable to extended slice
+slice        G      TypeError: getitem
+slice        K.I    None
+slice        K.int  None
+slice        K.V    None
+slice        K.N    None
+slice        int      TypeError: must assign iterable to extended slice
+slice 2      I      TypeError: must assign iterable to extended slice
+slice 2      V      ValueError: own value
+slice 2      N      TypeError: must assign iterable to extended slice
+slice 2      S      TypeError: must assign iterable to extended slice
+slice 2      P      TypeError: must assign iterable to extended slice
+slice 2      G      TypeError: getitem
+slice 2      K.I    ValueError: attempt to assign sequence of size 0 to extended slice of size 2
+slice 2      K.int  ValueError: attempt to assign sequence of size 0 to extended slice of size 2
+slice 2      K.V    ValueError: attempt to assign sequence of size 0 to extended slice of size 2
+slice 2      K.N    ValueError: attempt to assign sequence of size 0 to extended slice of size 2
+slice 2      int      TypeError: must assign iterable to extended slice
+extend       I      TypeError: own message
+extend       V      ValueError: own value
+extend       N      TypeError: iter() returned non-iterator of type 'int'
+extend       S      Sub: subclass
+extend       P      TypeError: 'P' object is not iterable
+extend       G      TypeError: getitem
+extend       K.I    None
+extend       K.int  None
+extend       K.V    None
+extend       K.N    None
+extend       int      TypeError: 'int' object is not iterable
++=           I      TypeError: own message
++=           V      ValueError: own value
++=           N      TypeError: iter() returned non-iterator of type 'int'
++=           S      Sub: subclass
++=           P      TypeError: 'P' object is not iterable
++=           G      TypeError: getitem
++=           K.I    None
++=           K.int  None
++=           K.V    None
++=           K.N    None
++=           int      TypeError: 'int' object is not iterable
+bytes        I      TypeError: cannot convert 'I' object to bytes
+bytes        V      ValueError: own value
+bytes        N      TypeError: cannot convert 'N' object to bytes
+bytes        S      TypeError: cannot convert 'S' object to bytes
+bytes        P      TypeError: cannot convert 'P' object to bytes
+bytes        G      TypeError: getitem
+bytes        K.I    b''
+bytes        K.int  b''
+bytes        K.V    b''
+bytes        K.N    b''
+bytes        int      b'\x00\x00\x00\x00\x00'
+bytearray    I      TypeError: cannot convert 'I' object to bytearray
+bytearray    V      ValueError: own value
+bytearray    N      TypeError: cannot convert 'N' object to bytearray
+bytearray    S      TypeError: cannot convert 'S' object to bytearray
+bytearray    P      TypeError: cannot convert 'P' object to bytearray
+bytearray    G      TypeError: getitem
+bytearray    K.I    bytearray(b'')
+bytearray    K.int  bytearray(b'')
+bytearray    K.V    bytearray(b'')
+bytearray    K.N    bytearray(b'')
+bytearray    int      bytearray(b'\x00\x00\x00\x00\x00')
+b slice      I      TypeError: cannot convert 'I' object to bytearray
+b slice      V      ValueError: own value
+b slice      N      TypeError: cannot convert 'N' object to bytearray
+b slice      S      TypeError: cannot convert 'S' object to bytearray
+b slice      P      TypeError: cannot convert 'P' object to bytearray
+b slice      G      TypeError: getitem
+b slice      K.I    None
+b slice      K.int  None
+b slice      K.V    None
+b slice      K.N    None
+b slice      int      TypeError: can assign only bytes, buffers, or iterables of ints in range(0, 256)
+b extend     I      TypeError: can't extend bytearray with I
+b extend     V      ValueError: own value
+b extend     N      TypeError: can't extend bytearray with N
+b extend     S      TypeError: can't extend bytearray with S
+b extend     P      TypeError: can't extend bytearray with P
+b extend     G      TypeError: getitem
+b extend     K.I    None
+b extend     K.int  None
+b extend     K.V    None
+b extend     K.N    None
+b extend     int      TypeError: can't extend bytearray with int
+unpack       I      TypeError: own message
+unpack       V      ValueError: own value
+unpack       N      TypeError: iter() returned non-iterator of type 'int'
+unpack       S      Sub: subclass
+unpack       P      TypeError: 'P' object is not iterable
+unpack       G      TypeError: getitem
+unpack       K.I    ValueError: not enough values to unpack (expected 2, got 0)
+unpack       K.int  ValueError: not enough values to unpack (expected 2, got 0)
+unpack       K.V    ValueError: not enough values to unpack (expected 2, got 0)
+unpack       K.N    ValueError: not enough values to unpack (expected 2, got 0)
+unpack       int      TypeError: cannot unpack non-iterable int object
+*args        I      NameError: name 'ex' is not defined
+*args        V      NameError: name 'ex' is not defined
+*args        N      NameError: name 'ex' is not defined
+*args        S      NameError: name 'ex' is not defined
+*args        P      NameError: name 'ex' is not defined
+*args        G      NameError: name 'ex' is not defined
+*args        K.I    NameError: name 'ex' is not defined
+*args        K.int  NameError: name 'ex' is not defined
+*args        K.V    NameError: name 'ex' is not defined
+*args        K.N    NameError: name 'ex' is not defined
+*args        int      NameError: name 'ex' is not defined
+[*x]         I      TypeError: own message
+[*x]         V      ValueError: own value
+[*x]         N      TypeError: iter() returned non-iterator of type 'int'
+[*x]         S      Sub: subclass
+[*x]         P      TypeError: 'P' object is not iterable
+[*x]         G      TypeError: getitem
+[*x]         K.I    []
+[*x]         K.int  []
+[*x]         K.V    []
+[*x]         K.N    []
+[*x]         int      TypeError: Value after * must be an iterable, not int
+**x          I      NameError: name 'ex' is not defined
+**x          V      NameError: name 'ex' is not defined
+**x          N      NameError: name 'ex' is not defined
+**x          S      NameError: name 'ex' is not defined
+**x          P      NameError: name 'ex' is not defined
+**x          G      NameError: name 'ex' is not defined
+**x          K.I    NameError: name 'ex' is not defined
+**x          K.int  NameError: name 'ex' is not defined
+**x          K.V    NameError: name 'ex' is not defined
+**x          K.N    NameError: name 'ex' is not defined
+**x          int      NameError: name 'ex' is not defined
+{**x}        I      TypeError: 'I' object is not a mapping
+{**x}        V      TypeError: 'V' object is not a mapping
+{**x}        N      TypeError: 'N' object is not a mapping
+{**x}        S      TypeError: 'S' object is not a mapping
+{**x}        P      TypeError: 'P' object is not a mapping
+{**x}        G      TypeError: 'G' object is not a mapping
+{**x}        K.I    TypeError: K.keys() returned a non-iterable (type I)
+{**x}        K.int  TypeError: K.keys() returned a non-iterable (type int)
+{**x}        K.V    ValueError: own value
+{**x}        K.N    TypeError: K.keys() returned a non-iterable (type N)
+{**x}        int      TypeError: 'int' object is not a mapping
+dict         I      TypeError: own message
+dict         V      ValueError: own value
+dict         N      TypeError: iter() returned non-iterator of type 'int'
+dict         S      Sub: subclass
+dict         P      TypeError: 'P' object is not iterable
+dict         G      TypeError: getitem
+dict         K.I    TypeError: K.keys() returned a non-iterable (type I)
+dict         K.int  TypeError: K.keys() returned a non-iterable (type int)
+dict         K.V    ValueError: own value
+dict         K.N    TypeError: K.keys() returned a non-iterable (type N)
+dict         int      TypeError: 'int' object is not iterable
+update       I      TypeError: own message
+update       V      ValueError: own value
+update       N      TypeError: iter() returned non-iterator of type 'int'
+update       S      Sub: subclass
+update       P      TypeError: 'P' object is not iterable
+update       G      TypeError: getitem
+update       K.I    TypeError: K.keys() returned a non-iterable (type I)
+update       K.int  TypeError: K.keys() returned a non-iterable (type int)
+update       K.V    ValueError: own value
+update       K.N    TypeError: K.keys() returned a non-iterable (type N)
+update       int      TypeError: 'int' object is not iterable
+|=           I      TypeError: own message
+|=           V      ValueError: own value
+|=           N      TypeError: iter() returned non-iterator of type 'int'
+|=           S      Sub: subclass
+|=           P      TypeError: 'P' object is not iterable
+|=           G      TypeError: getitem
+|=           K.I    TypeError: K.keys() returned a non-iterable (type I)
+|=           K.int  TypeError: K.keys() returned a non-iterable (type int)
+|=           K.V    ValueError: own value
+|=           K.N    TypeError: K.keys() returned a non-iterable (type N)
+|=           int      TypeError: 'int' object is not iterable
+dict([x])    I      TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict([x])    V      ValueError: own value
+dict([x])    N      TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict([x])    S      TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict([x])    P      TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict([x])    G      TypeError: cannot convert dictionary update sequence element #0 to a sequence
+dict([x])    K.I    ValueError: dictionary update sequence element #0 has length 0; 2 is required
+dict([x])    K.int  ValueError: dictionary update sequence element #0 has length 0; 2 is required
+dict([x])    K.V    ValueError: dictionary update sequence element #0 has length 0; 2 is required
+dict([x])    K.N    ValueError: dictionary update sequence element #0 has length 0; 2 is required
+dict([x])    int      TypeError: cannot convert dictionary update sequence element #0 to a sequence
+namespace    I      TypeError: types.SimpleNamespace() argument after ** must be a mapping, not I
+namespace    V      TypeError: types.SimpleNamespace() argument after ** must be a mapping, not V
+namespace    N      TypeError: types.SimpleNamespace() argument after ** must be a mapping, not N
+namespace    S      TypeError: types.SimpleNamespace() argument after ** must be a mapping, not S
+namespace    P      TypeError: types.SimpleNamespace() argument after ** must be a mapping, not P
+namespace    G      TypeError: types.SimpleNamespace() argument after ** must be a mapping, not G
+namespace    K.I    TypeError: K.keys() returned a non-iterable (type I)
+namespace    K.int  TypeError: K.keys() returned a non-iterable (type int)
+namespace    K.V    ValueError: own value
+namespace    K.N    TypeError: K.keys() returned a non-iterable (type N)
+namespace    int      TypeError: types.SimpleNamespace() argument after ** must be a mapping, not int
+import *     I      TypeError: 'I' object does not support indexing
+import *     V      TypeError: 'V' object does not support indexing
+import *     N      TypeError: 'N' object does not support indexing
+import *     S      TypeError: 'S' object does not support indexing
+import *     P      TypeError: 'P' object does not support indexing
+import *     G      TypeError: getitem
+import *     K.I    None
+import *     K.int  None
+import *     K.V    None
+import *     K.N    None
+import *     int      TypeError: 'int' object does not support indexing
+struct_time  I      TypeError: constructor requires a sequence
+struct_time  V      ValueError: own value
+struct_time  N      TypeError: constructor requires a sequence
+struct_time  S      TypeError: constructor requires a sequence
+struct_time  P      TypeError: constructor requires a sequence
+struct_time  G      TypeError: getitem
+struct_time  K.I    TypeError: time.struct_time() takes an at least 9-sequence (0-sequence given)
+struct_time  K.int  TypeError: time.struct_time() takes an at least 9-sequence (0-sequence given)
+struct_time  K.V    TypeError: time.struct_time() takes an at least 9-sequence (0-sequence given)
+struct_time  K.N    TypeError: time.struct_time() takes an at least 9-sequence (0-sequence given)
+struct_time  int      TypeError: constructor requires a sequence
+list         I      TypeError: own message
+list         V      ValueError: own value
+list         N      TypeError: iter() returned non-iterator of type 'int'
+list         S      Sub: subclass
+list         P      TypeError: 'P' object is not iterable
+list         G      TypeError: getitem
+list         K.I    []
+list         K.int  []
+list         K.V    []
+list         K.N    []
+list         int      TypeError: 'int' object is not iterable
+tuple        I      TypeError: own message
+tuple        V      ValueError: own value
+tuple        N      TypeError: iter() returned non-iterator of type 'int'
+tuple        S      Sub: subclass
+tuple        P      TypeError: 'P' object is not iterable
+tuple        G      TypeError: getitem
+tuple        K.I    ()
+tuple        K.int  ()
+tuple        K.V    ()
+tuple        K.N    ()
+tuple        int      TypeError: 'int' object is not iterable
+set          I      TypeError: own message
+set          V      ValueError: own value
+set          N      TypeError: iter() returned non-iterator of type 'int'
+set          S      Sub: subclass
+set          P      TypeError: 'P' object is not iterable
+set          G      TypeError: getitem
+set          K.I    set()
+set          K.int  set()
+set          K.V    set()
+set          K.N    set()
+set          int      TypeError: 'int' object is not iterable
+deque        I      TypeError: own message
+deque        V      ValueError: own value
+deque        N      TypeError: iter() returned non-iterator of type 'int'
+deque        S      Sub: subclass
+deque        P      TypeError: 'P' object is not iterable
+deque        G      TypeError: getitem
+deque        K.I    deque([])
+deque        K.int  deque([])
+deque        K.V    deque([])
+deque        K.N    deque([])
+deque        int      TypeError: 'int' object is not iterable
+for          I      TypeError: own message
+for          V      ValueError: own value
+for          N      TypeError: iter() returned non-iterator of type 'int'
+for          S      Sub: subclass
+for          P      TypeError: 'P' object is not iterable
+for          G      TypeError: getitem
+for          K.I    None
+for          K.int  None
+for          K.V    None
+for          K.N    None
+for          int      TypeError: 'int' object is not iterable
+sendmsg      I      TypeError: sendmsg() argument 1 must be an iterable
+sendmsg      V      ValueError: own value
+sendmsg      N      TypeError: sendmsg() argument 1 must be an iterable
+sendmsg      S      TypeError: sendmsg() argument 1 must be an iterable
+sendmsg      P      TypeError: sendmsg() argument 1 must be an iterable
+sendmsg      G      TypeError: getitem
+sendmsg      K.I    BrokenPipeError: [Errno 32] Broken pipe
+sendmsg      K.int  BrokenPipeError: [Errno 32] Broken pipe
+sendmsg      K.V    BrokenPipeError: [Errno 32] Broken pipe
+sendmsg      K.N    BrokenPipeError: [Errno 32] Broken pipe
+sendmsg      int      TypeError: sendmsg() argument 1 must be an iterable
+writev       I      TypeError: writev() arg 2 must be a sequence
+writev       V      TypeError: writev() arg 2 must be a sequence
+writev       N      TypeError: writev() arg 2 must be a sequence
+writev       S      TypeError: writev() arg 2 must be a sequence
+writev       P      TypeError: writev() arg 2 must be a sequence
+writev       G      TypeError: object of type 'G' has no len()
+writev       K.I    TypeError: object of type 'K' has no len()
+writev       K.int  TypeError: object of type 'K' has no len()
+writev       K.V    TypeError: object of type 'K' has no len()
+writev       K.N    TypeError: object of type 'K' has no len()
+writev       int      TypeError: writev() arg 2 must be a sequence
+slots        I      TypeError: own message
+slots        V      ValueError: own value
+slots        N      TypeError: iter() returned non-iterator of type 'int'
+slots        S      Sub: subclass
+slots        P      TypeError: 'P' object is not iterable
+slots        G      TypeError: getitem
+slots        K.I    A
+slots        K.int  A
+slots        K.V    A
+slots        K.N    A
+slots        int      TypeError: 'int' object is not iterable
+hex          I      TypeError: object of type 'I' has no len()
+hex          V      TypeError: object of type 'V' has no len()
+hex          N      TypeError: object of type 'N' has no len()
+hex          S      TypeError: object of type 'S' has no len()
+hex          P      TypeError: object of type 'P' has no len()
+hex          G      TypeError: object of type 'G' has no len()
+hex          K.I    TypeError: object of type 'K' has no len()
+hex          K.int  TypeError: object of type 'K' has no len()
+hex          K.V    TypeError: object of type 'K' has no len()
+hex          K.N    TypeError: object of type 'K' has no len()
+hex          int      TypeError: object of type 'int' has no len()
+index
+iter
+order        int      [1, 1, 2]
+index
+iter
+order        int      [1, 1, 3, 2, 8]
+order        int      ValueError: slice step cannot be zero
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      ValueError: slice step cannot be zero
+order        int      ValueError: slice step cannot be zero
+order        int      ValueError: slice step cannot be zero
+order        int      ValueError: slice step cannot be zero
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      TypeError: slice indices must be integers or None or have an __index__ method
+order        int      ValueError: slice step cannot be zero
+order        int      ValueError: slice step cannot be zero
+order        int      ValueError: slice step cannot be zero
+order        int      ValueError: slice step cannot be zero

@@ -1,0 +1,99 @@
+--- before importlib is loaded, then after
+_crypt -> ModuleNotFoundError: No module named '_crypt' _crypt
+_ctypes -> ModuleNotFoundError: No module named '_ctypes' _ctypes
+_curses -> ModuleNotFoundError: No module named '_curses' _curses
+_curses_panel -> ModuleNotFoundError: No module named '_curses_panel' _curses_panel
+_dbm -> ModuleNotFoundError: No module named '_dbm' _dbm
+_gdbm -> ModuleNotFoundError: No module named '_gdbm' _gdbm
+_sqlite3 -> ModuleNotFoundError: No module named '_sqlite3' _sqlite3
+_ssl -> ModuleNotFoundError: No module named '_ssl' _ssl
+_tkinter -> ModuleNotFoundError: No module named '_tkinter' _tkinter
+_uuid -> ModuleNotFoundError: No module named '_uuid' _uuid
+readline -> ModuleNotFoundError: No module named 'readline' readline
+crypt -> ImportError: The required _crypt module was not built as part of CPython None
+ctypes -> ModuleNotFoundError: No module named '_ctypes' _ctypes
+ctypes.util -> ModuleNotFoundError: No module named '_ctypes' _ctypes
+curses -> ModuleNotFoundError: No module named '_curses' _curses
+curses.panel -> ModuleNotFoundError: No module named '_curses' _curses
+dbm.gnu -> ModuleNotFoundError: No module named '_gdbm' _gdbm
+dbm.ndbm -> ModuleNotFoundError: No module named '_dbm' _dbm
+sqlite3 -> ModuleNotFoundError: No module named '_sqlite3' _sqlite3
+ssl -> ModuleNotFoundError: No module named '_ssl' _ssl
+tkinter -> ModuleNotFoundError: No module named '_tkinter' _tkinter
+tkinter.ttk -> ModuleNotFoundError: No module named '_tkinter' _tkinter
+turtle -> ModuleNotFoundError: No module named '_tkinter' _tkinter
+_crypt -> ModuleNotFoundError: No module named '_crypt' _crypt
+_ctypes -> ModuleNotFoundError: No module named '_ctypes' _ctypes
+_curses -> ModuleNotFoundError: No module named '_curses' _curses
+_curses_panel -> ModuleNotFoundError: No module named '_curses_panel' _curses_panel
+_dbm -> ModuleNotFoundError: No module named '_dbm' _dbm
+_gdbm -> ModuleNotFoundError: No module named '_gdbm' _gdbm
+_sqlite3 -> ModuleNotFoundError: No module named '_sqlite3' _sqlite3
+_ssl -> ModuleNotFoundError: No module named '_ssl' _ssl
+_tkinter -> ModuleNotFoundError: No module named '_tkinter' _tkinter
+_uuid -> ModuleNotFoundError: No module named '_uuid' _uuid
+readline -> ModuleNotFoundError: No module named 'readline' readline
+crypt -> ImportError: The required _crypt module was not built as part of CPython None
+ctypes -> ModuleNotFoundError: No module named '_ctypes' _ctypes
+ctypes.util -> ModuleNotFoundError: No module named '_ctypes' _ctypes
+curses -> ModuleNotFoundError: No module named '_curses' _curses
+curses.panel -> ModuleNotFoundError: No module named '_curses' _curses
+dbm.gnu -> ModuleNotFoundError: No module named '_gdbm' _gdbm
+dbm.ndbm -> ModuleNotFoundError: No module named '_dbm' _dbm
+sqlite3 -> ModuleNotFoundError: No module named '_sqlite3' _sqlite3
+ssl -> ModuleNotFoundError: No module named '_ssl' _ssl
+tkinter -> ModuleNotFoundError: No module named '_tkinter' _tkinter
+tkinter.ttk -> ModuleNotFoundError: No module named '_tkinter' _tkinter
+turtle -> ModuleNotFoundError: No module named '_tkinter' _tkinter
+--- nothing lists them
+_crypt None False False False
+_ctypes None False False False
+_curses None False False False
+_curses_panel None False False False
+_dbm None False False False
+_gdbm None False False False
+_sqlite3 None False False False
+_ssl None False False False
+_tkinter None False False False
+_uuid None False False False
+readline None False False False
+True
+--- what does without
+1 4 886313e1-3b8a-5372-9b90-0c9aee199e5d None None
+['blake2b', 'blake2s', 'md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha3_224', 'sha3_256', 'sha3_384', 'sha3_512', 'sha512', 'shake_128', 'shake_256'] ba7816bf8f01cfea 3a985da74fe225b2
+dbm.dumb {b'a': b'b'}
+dbm.dumb ['x.bak', 'x.dat', 'x.dir']
+{'k': [1, 2]}
+value_one value_two None
+> /absent.py(67)debug()
+-> x += 1
+(Pdb) 41
+(Pdb) > /absent.py(68)debug()
+-> return x
+(Pdb) 42
+(Pdb) 
+hello
+>>> >>> 42
+>>> 
+bye
+(Cmd) said one
+(Cmd) 
+--- the network without TLS
+[False, False, False, False, False, False]
+b'plain /page'
+<lambda> -> URLError: <urlopen error unknown url type: https> None
+<lambda> -> AttributeError: module 'http.client' has no attribute 'HTTPSConnection' HTTPSConnection
+<lambda> -> AttributeError: module 'smtplib' has no attribute 'SMTP_SSL' SMTP_SSL
+b'HELLO\n'
+(b'42\n', None)
+ConnectionRefusedError [Errno 111] Connect call failed ('127.0.0.1', 1)
+--- processes
+[1, 2, 3]
+from the child
+<lambda> -> ModuleNotFoundError: No module named '_ctypes' _ctypes
+1024
+--- help
+['sqlite3 - The sqlite3 extension module provides a DB-API 2.0 (PEP 249) compliant']
+1 problem in ssl - ModuleNotFoundError: No module named '_ssl' 
+1 No Python documentation found for '_ssl'. 
+0 Help on package json: 

@@ -903,8 +903,9 @@ where
 initialize due : Cell Bool ← mkCell false
 @[export lp_gc_due] private def setDue : BaseIO Unit := do due.set true; attention.set true
 /-- Count one more object that may belong to a cycle; also sets how many remain before a collection when `n` is not 0. `due` is set when none remains, and
-every 1024 objects. The biggest `n` asks how many were counted since, also when that went on after the time to collect; the one before, whether that time came. -/
-@[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_ == (size_t)-2) n_ = left_ == 0 || left_ > all_; else if (n_) left_ = all_ = n_; else if ((--left_ & 1023) == 0) lp_gc_due(); n_; })"]
+every 1024 objects. The biggest `n` asks how many were counted since, also when that went on after the time to collect; the one before, whether that time came.
+With the highest bit alone, the rest of `n` is how many may remain at most: what was counted stays counted. -/
+@[extern c inline "({ extern lean_object* lp_gc_due(); static size_t left_ = 200000, all_ = 200000; size_t n_ = #1; if (n_ == (size_t)-1) n_ = all_ - left_; else if (n_ == (size_t)-2) n_ = left_ == 0 || left_ > all_; else if (n_ >> 63) { n_ = n_ << 1 >> 1; if (left_ - 1 >= n_) { all_ -= left_ - n_; left_ = n_; } } else if (n_) left_ = all_ = n_; else if ((--left_ & 1023) == 0) lp_gc_due(); n_; })"]
 private opaque tickPrim (n : USize) : BaseIO USize
 @[noinline] private def tickAny (n : USize) : BaseIO USize := tickPrim n
 def tick (n : USize) : BaseIO Unit := discard <| tickAny n
@@ -913,6 +914,10 @@ def made : BaseIO USize := tickAny (0 - 1)
 /-- Were as many objects made as `tick` was told? It stays so until `tick` is told again: the count is that of the process, and an interpreter that wants
 no collection leaves its turn to another one. -/
 def overdue : BaseIO Bool := return (← tickAny (0 - 2)) != 0
+/-- The collection comes after `n` objects, or sooner if fewer remained; also when its time came already. What was counted is kept. -/
+def within (n : USize) : BaseIO Unit := discard <| tickAny (n ||| 0x8000000000000000)
+/-- See at the next safe point if it is time to collect. -/
+def remind : BaseIO Unit := setDue
 /-- Memory of the process in KB: the most that it had, or what it has now, which takes ten times longer to know. 0 if the system does not tell. -/
 @[extern c inline "({\n%:ifdef __APPLE__\nextern int getrusage(int, void*); extern unsigned mach_task_self_; extern int task_info(unsigned, unsigned, void*, unsigned*); size_t k_ = 0; \
   if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = (size_t)u_[4] / 1024; } else { /* TASK_VM_INFO, phys_footprint */ uint32_t t_[100]; unsigned c_ = 38; if (task_info(mach_task_self_, 22, t_, &c_) == 0) k_ = *(uint64_t*)(t_ + 36) / 1024; } k_;\n%:else\n extern int getrusage(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); size_t k_ = 0; if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = u_[4]; } else { char b_[100]; int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 99); close(f_); if (n_ > 0) { b_[n_] = 0; char* p_ = b_; while (*p_ && *p_ != ' ') p_++; while (*p_ == ' ') p_++; while (*p_ >= '0' && *p_ <= '9') k_ = 10 * k_ + (*p_++ - '0'); k_ *= sysconf(30) / 1024; } } } k_; \n%:endif\n})"]

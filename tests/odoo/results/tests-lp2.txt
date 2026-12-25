@@ -1,0 +1,8 @@
+crm: 138 tests, 0 differ; 113 s, 292 s (2.6 times)
+project: 304 tests, 0 differ; 163 s, 387 s (2.4 times)
+purchase: 135 tests, 0 differ; 130 s, 421 s (3.2 times)
+hr: 225 tests, 0 differ; 111 s, 286 s (2.6 times)
+hr_holidays: 475 tests, 0 differ; 217 s, 671 s (3.1 times)
+calendar: 219 tests, 0 differ; 77 s, 243 s (3.2 times)
+mrp: 465 tests, 0 differ; 446 s, 1605 s (3.6 times)
+1961 of 1961 tests alike

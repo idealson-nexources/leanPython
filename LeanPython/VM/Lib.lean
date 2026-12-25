@@ -81,7 +81,8 @@ initialize
       | [] => s
       | l => s.insert (".".intercalate l)) {}
     libPackages.set pkgs
-    replacements.set <| PythonLib.sources.foldl (fun s (n, _) => if n.startsWith "_" then s else s.insert ((n.splitOn ".").headD "")) {}
+    let ours (top : String) : Bool := top.startsWith "_" && top != "_sqlite3"
+    replacements.set <| PythonLib.sources.foldl (fun s (n, _) => let top := (n.splitOn ".").headD ""; if ours top then s else s.insert top) {}
     -- the first source found for a module wins
     embedded.modify fun m => mods.foldl (fun m (n, s) => m.insertIfNew n s) m
     Vfs.lister.set do

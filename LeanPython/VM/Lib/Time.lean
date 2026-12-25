@@ -152,9 +152,9 @@ def initTime : BaseIO Unit := do
           let r : Int ← if isMac then do
               let left := stop - (← monoNs)
               if left ≤ 0 then pure 0 else
-                let r ← blocking (ci "nanosleep" #[.b (timespecOf left), .null])
+                let r ← blockingInt "nanosleep" #[.b (timespecOf left), .null]
                 if r == 0 then pure (0 : Int) else errno
-            else blocking (ci "clock_nanosleep" #[.i 1, .i 1, .b (timespecOf stop), .null])
+            else blockingInt "clock_nanosleep" #[.i 1, .i 1, .b (timespecOf stop), .null]
           if r == 0 then break
           if r != 4 then osErrN r
           (← signalHook.get)
@@ -287,10 +287,26 @@ def sigsetRes (b : ByteArray) : M Value := do
 
 initialize sigReady : Cell Bool ← mkCell false
 initialize defaultInt : Cell Value ← mkCell .none
+/-- macOS: send this signal to all threads but the calling one; how many got it. -/
+@[extern c inline "({ size_t r_ = 0;\n%:ifdef __APPLE__\nextern unsigned mach_task_self_; extern int task_threads(unsigned, unsigned**, unsigned*); extern int mach_port_deallocate(unsigned, unsigned); extern int vm_deallocate(unsigned, size_t, size_t); \
+  extern unsigned long pthread_from_mach_thread_np(unsigned); extern unsigned long pthread_self(void); extern int pthread_kill(unsigned long, int); \
+  unsigned* l_; unsigned n_ = 0; if (task_threads(mach_task_self_, &l_, &n_) == 0) { \
+    for (unsigned i_ = 0; i_ < n_; i_++) { unsigned long t_ = pthread_from_mach_thread_np(l_[i_]); if (t_ && t_ != pthread_self() && pthread_kill(t_, (int)#1) == 0) r_++; mach_port_deallocate(mach_task_self_, l_[i_]); } \
+    vm_deallocate(mach_task_self_, (size_t)l_, n_ * 4); }\n%:endif\n(void)#1; r_; })"]
+private opaque killOthersPrim (sig : USize) : BaseIO USize
+
 /-- Make the threads of the runtime block all signals: those sent to the process are for Python code, which may wait for them. -/
 def quietRuntime : M Unit := do
-  -- macOS does not let us send a signal to a thread of the runtime; whichever gets one of the process hands it on (`sigOp`, 0)
-  if isMac then return
+  if isMac then
+    -- SIGINFO, which does nothing by default
+    let old ← room 16
+    if (← ci "sigaction" #[.i 29, .b (sigactionOf (leBytes (toI (← onMaskAddr ())) 8) 0x10000004), .b old]) != 0 then return
+    let n := (← killOthersPrim 29).toNat
+    for _ in [0:2000] do
+      if (← sigState 6 0).toNat ≥ n then break
+      discard <| ci "usleep" #[.i 20]
+    if (← sigState 6 0).toNat ≥ n then discard <| ci "sigaction" #[.i 29, .b old, .null]
+    return
   let me ← gettid
   let pid ← ci "getpid" #[]
   let ts ← match ← (System.FilePath.readDir "/proc/self/task").toBaseIO with
@@ -388,7 +404,7 @@ def initSignals : BaseIO Unit := do
         let old ← room 32
         if (← ci "getitimer" #[.i (← cInt a[0]!), .b old]) == -1 then itErr
         return .tuple #[tvF old 16, tvF old 0],
-      ← f "pause" "" fun _ => do discard <| blocking (c "pause"); (← signalHook.get); return .none,
+      ← f "pause" "" fun _ => do discard <| blocking "pause"; (← signalHook.get); return .none,
       ← f "pthread_kill" "thread_id, signalnum, /" fun a => do
         audit "signal.pthread_kill" #[a[0]!, a[1]!]
         let r ← ci "pthread_kill" #[.i (← index a[0]!), .i (← cInt a[1]!)]
@@ -414,7 +430,7 @@ def initSignals : BaseIO Unit := do
       ← f "sigwait" "sigset, /" fun a => do
         let b ← room 8
         let s ← sigsetOf a[0]!
-        let r ← blocking (ci "sigwait" #[.b s, .b b])
+        let r ← blockingInt "sigwait" #[.b s, .b b]
         if r != 0 then osErrN r
         return .int (i32 b 0),
       ← f "sigwaitinfo" "sigset, /" fun a => do let b ← room 128; discard <| sys "sigwaitinfo" #[.b (← sigsetOf a[0]!), .b b]; info b,
@@ -425,7 +441,7 @@ def initSignals : BaseIO Unit := do
         let s ← sigsetOf a[0]!
         let stop := (← monoNs) + n
         repeat
-          let r ← blocking (ci "sigtimedwait" #[.b s, .b b, .b (timespecOf (max 0 (stop - (← monoNs))))])
+          let r ← blockingInt "sigtimedwait" #[.b s, .b b, .b (timespecOf (max 0 (stop - (← monoNs))))]
           if r != -1 then return ← info b
           match ← errno with
           | 11 => return .none
@@ -473,8 +489,8 @@ def pollRaw (fds : Array (Int × Nat)) (left : Option Int) : M (Option (Array Na
   let b := fds.foldl (fun b (fd, ev) => b ++ leBytes fd 4 ++ leBytes ev 2 ++ leBytes 0 2) .empty
   let b := b.push 0
   let ts := match left with | some n => Arg.b (timespecOf n) | none => .null
-  let r ← if isMac then blocking (ci "poll" #[.b b, .i fds.size, .i (match left with | some n => min ((n + 999999).fdiv 1000000) 0x7FFFFFFF | none => -1)])
-    else blocking (ci "ppoll" #[.b b, .i fds.size, ts, .null])
+  let r ← if isMac then blockingInt "poll" #[.b b, .i fds.size, .i (match left with | some n => min ((n + 999999).fdiv 1000000) 0x7FFFFFFF | none => -1)]
+    else blockingInt "ppoll" #[.b b, .i fds.size, ts, .null]
   if r == -1 then if (← errno) == 4 then return none else osErr
   return some ((Array.range fds.size).map fun i => getN b (8 * i + 6) 2)
 
@@ -483,7 +499,7 @@ def selectRaw (fds : Array (Int × Nat)) (left : Option Int) : M (Option (Array 
   let set (ev : Nat) : M ByteArray := do fresh (leBytes (fds.foldl (fun (m : Nat) (fd, e) => if e == ev then m ||| (1 <<< fd.toNat) else m) 0 : Nat) 128)
   let (x, y, w) := (← set 1, ← set 4, ← set 2)
   let tv := match left with | some n => let us := (n + 999).fdiv 1000; Arg.b (struct [(us / 1000000, 8), (us % 1000000, 8)]) | none => .null
-  let r ← blocking (ci "select" #[.i (fds.foldl (fun m (fd, _) => max m (fd + 1)) 0), .b x, .b y, .b w, tv])
+  let r ← blockingInt "select" #[.i (fds.foldl (fun m (fd, _) => max m (fd + 1)) 0), .b x, .b y, .b w, tv]
   if r == -1 then if (← errno) == 4 then return none else osErr
   return some (fds.map fun (fd, e) => let b := if e == 1 then x else if e == 4 then y else w; if (b[fd.toNat / 8]!.toNat >>> (fd.toNat % 8)) &&& 1 == 1 then e else 0)
 
@@ -555,7 +571,7 @@ def initKqueue : BaseIO Unit := do
       let ts := match left with | some n => Arg.b (timespecOf n) | none => .null
       let n := if ← first.get then n else 0
       first.set false
-      let r ← blocking (ci "kevent" #[.i fd, .b changes, .i n, .b out, .i m, ts])
+      let r ← blockingInt "kevent" #[.i fd, .b changes, .i n, .b out, .i m, ts]
       if r == -1 then if (← errno) == 4 then return none else osErr
       return some r.toNat
     mkList (← (Array.range k).mapM fun i => do
@@ -655,7 +671,7 @@ def initSelect : BaseIO Unit := do
     let b ← room (12 * m)
     let k ← waitLoop t fun left => do
       let ms : Int := match left with | none => -1 | some n => min 0x7FFFFFFF ((n + 999999) / 1000000)
-      let r ← blocking (ci "epoll_wait" #[.i n, .b b, .i m, .i ms])
+      let r ← blockingInt "epoll_wait" #[.i n, .b b, .i m, .i ms]
       if r == -1 then if (← errno) == 4 then return none else osErr
       return some r.toNat
     mkList ((Array.range k).map fun i => .tuple #[.int (i32 b (12 * i + 4)), .int (u32 b (12 * i))])
@@ -758,7 +774,7 @@ def forkExec (a : Array Value) : M Value := do
   let (p2r, p2w, c2r, c2w, er, ew, errR, errW) := (fd[0]!, fd[1]!, fd[2]!, fd[3]!, fd[4]!, fd[5]!, fd[6]!, fd[7]!)
   io (do (← IO.getStdout).flush)
   let hooks := !(pre matches .none)
-  let pid ← if hooks then doFork else do (← beforeFork.get); ci "fork"
+  let pid ← if hooks then doFork else ci "fork"
   if pid == -1 then osErr
   if pid != 0 then
     if k1.size + k2.size + xs.size == 1000000000 then return .none
