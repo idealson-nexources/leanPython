@@ -8,7 +8,11 @@ For whoever takes up this work: what each subject costs today, the idea, the fil
 
 ## What the final measure showed, to look at first
 
-- Three programs take more instructions on `e30da26` than on `5c54401`: `bytes` 6.4 %, `exec` 5.6 %, `groupby` 4.8 %. No cause was looked for; compare the versions between them (`c9c3b39`, `be05579`) with `tests/speed/compare.py`.
+- Three programs took more instructions on `e30da26` than on `5c54401`: explained and corrected on 25 December (branch `claude/vitesse`); all three came with `c9c3b39`.
+  - `bytes`, 6.4 %: `2aa2053` asks for room at each byte, which made the body of a loop a closure. The loop is a function now: 0.81 of the instructions of `5c54401`.
+  - `groupby`, 4.8 %: `0b21ce6` reads the state again after each comparison, since a program may come back to the same `groupby`. The usual item skips it: 0.92 of `5c54401`.
+  - `exec`, 5.6 %: not the program but its measure. `os.fork` counts the threads of the process, as CPython does (`1bfdecf`), and the parent's work between two forks is counted with each program: 30,750 instructions on `5c54401`, 35,350 now, for a program that does nothing. That is a fifth of `exec` (0.19 million) and 7 % of `bytes`.
+  - Instructions of the smallest programs also depend on which programs ran before in the same process: `bytes` gives 0.500 or 0.511 million on one binary. Compare the same list of programs, or one at a time.
 - Odoo Enterprise, `test_knowledge_article_commands_tour`: fails each time here and never with CPython, because the answers come in another order. Its cause is probably the time of one request: say which, by the log of both servers.
 - `sign` of Enterprise maps 2,190 MB for a limit of 2,560: the group nearest to it. Take the number of threads and of objects at its peaks.
 
