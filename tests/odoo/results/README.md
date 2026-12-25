@@ -14,3 +14,4 @@ Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the
 | `evented-INTERPRETER.txt` | the evented server. `lp`, the frozen version, stopped after 14,404 connections (`RecursionError`); its processes were then killed by hand, which gives the last three lines |
 | `evented-probe-lp2.txt` | what the evented process holds after 15,000 messages, then after 5,000 connections |
 | `tests/lp2/website.json.xz` | not complete: the interpreter crashed (segmentation fault) after 322 tests; `../gclimit.py` shows the cause |
+| `evented-lp3-N.txt`, `evented-memory-lp3-N.txt` | `lp3` is `d8b80c6` (code `b13c388`; after `strip -s`: `71ee16b0a22e6bb036b78138a45fd904f8a233c9e05854882671f27cb3ca36c2`): 15,000 then 40,000 connections; the second file has a line every 20 s: time, connections, resident memory in MB |
