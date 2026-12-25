@@ -253,7 +253,7 @@ def getBuffer (p v : USize) (flags : UInt32) : M Unit := do
     let f ← bufSlot p 8
     -- a function of C may have copied a view of an object of ours, whose block stays until that one is released
     let l ← loanOf v
-    if l != 0 && (← peek l) == p then dropLoan v
+    if ← (if l != 0 then (· == p) <$> peek l else pure false) then dropLoan v
     else if f != 0 then discard <| callRaw f p v
     else if (← peek (v + buf.internal)) != noBlock then if (← flagsOf (← tyOf p)) &&& fMirror != 0 then lostLoan p
     poke (v + buf.obj) 0
@@ -277,7 +277,8 @@ private def byteFormat : BaseIO USize := do
   poke (v + buf.shape) (if flags &&& 8 != 0 then v + buf.len else 0)
   poke (v + buf.strides) (if flags &&& 0x18 == 0x18 then v + buf.itemsize else 0)
   poke (v + buf.suboffsets) 0
-  poke (v + buf.internal) (← if obj == 0 then pure 0 else do return if (← flagsOf (← tyOf obj)) &&& fMirror != 0 then noBlock else 0)
+  let ours ← if obj == 0 then pure false else pure ((← flagsOf (← tyOf obj)) &&& fMirror != 0)
+  poke (v + buf.internal) (if ours then noBlock else 0)
   return 0
 
 /-- Shape of a buffer: dimensions, steps, second pointers, all known or worked out. -/

@@ -495,6 +495,7 @@ private opaque roomyPrim (b : @& ByteArray) : ByteArray
 /-- The same for `n` alone. -/
 @[noinline] def walkOne (n : USize) : BaseIO USize := walkOutPrim n true
 /-- C code may give another size to a bytearray by itself, within the room that `ob_alloc` shows (`Py_SET_SIZE`): from `n` on, those that got one take it. -/
+-- writes: the size of bytes that nobody shares, which hold no reference
 @[extern c inline "({ for (size_t* n_ = (size_t*)#1; n_; n_ = (size_t*)n_[0]) { size_t* p_ = (size_t*)n_[2]; if (p_[2] == n_[5]) continue; \
   lean_object* v_ = ((lean_ref_object*)n_[7])->m_value; if (lean_is_scalar(v_) || !lean_is_exclusive(v_) || p_[2] > lean_to_sarray(v_)->m_capacity) continue; \
   lean_to_sarray(v_)->m_size = n_[5] = p_[2]; } lean_box(0); })"]
