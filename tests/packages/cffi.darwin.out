@@ -1,0 +1,47 @@
+signed char 1 1 int -128 80
+signed char 1 1 int 127 7f
+unsigned char 1 1 int 0 00
+unsigned char 1 1 int 255 ff
+short 2 2 int -32768 0080
+unsigned short 2 2 int 65535 ffff
+int 4 4 int -2147483648 00000080
+int 4 4 int 2147483647 ffffff7f
+unsigned int 4 4 int 4294967295 ffffffff
+long long 8 8 int -9223372036854775808 0000000000000080
+long long 8 8 int 9223372036854775807 ffffffffffffff7f
+unsigned long long 8 8 int 18446744073709551615 ffffffffffffffff
+float 4 4 float 1.100000023841858 cdcc8c3f
+float 4 4 float -0.0 00000080
+double 8 8 float 1.1 9a9999999999f13f
+double 8 8 float 1e+300 9c7500883ce4377e
+long double 8 8 float 1.5 000000000000f83f
+_Bool 1 1 bool False 00
+_Bool 1 1 bool True 01
+wchar_t 4 4 str é e9000000
+wchar_t 4 4 str 😀 00f60100
+char 1 1 bytes b'x' 78
+float _Complex 8 4 complex (1+2j) 0000803f00000040
+double _Complex 16 8 complex (1.5-2j) 000000000000f83f0000
+void * 8 8 _CDataBase True 0000000000000000
+int8_t 1 1 int -5 fb
+size_t 8 8 int 7 0700000000000000
+signed char 128 OverflowError integer 128 does not fit 'signed char'
+unsigned -1 OverflowError can't convert negative number to unsigned
+int 2147483648 OverflowError integer 2147483648 does not fit 'int'
+unsigned long long 18446744073709551616 OverflowError int too big to convert
+int 1.5 TypeError an integer is required
+char x TypeError initializer for ctype 'char' must be a bytes of length 1, not str
+int a TypeError an integer is required
+double a TypeError must be real number, not str
+cast int 3.9 <cdata 'int' 3> 3 True
+cast int 8589934597 <cdata 'int' 5> 5 True
+cast unsigned char -1 <cdata 'unsigned char' 255> 255 True
+cast double 3 <cdata 'double' 3.0> 3 True
+cast float 1.1 <cdata 'float' 1.100000023841858> 1 True
+cast char 65 <cdata 'char' b'A'> True True
+cast _Bool 7 <cdata '_Bool' True> 1 True
+0x3f800000 [b'\x00', b'\x00', b'\x80', b'?'] <cdata 'color' 5: GREEN> <cdata 'color' 6: BLUE> 0
+-3 17 1099511627776 [1, 2, 3] 32 [('a', 'int', 0, 0, 3), ('b', 'unsigned int', 0, 3, 5), ('c', 'long long', 8, -1, -1), ('d', 'int[3]', 16, -1, -1)]
+[1, 2, 3, 0, 0] 3 3 [2, 3] 5 True True <ctype 'int[5]'> int(* f)(int)
+b'ab' b'ab\x00c' é日 b'\x01\x00\x00\x00\x02\x00\x00\x00'
+ok cffi

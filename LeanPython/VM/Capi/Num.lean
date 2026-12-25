@@ -268,7 +268,7 @@ where
   | .ok (a, b) => pokeF out a; pokeF (out + 8) b
   | .error e => setErr e; pokeF out (-1); pokeF (out + 8) 0
 /-- The `errno` that C code reads. -/
-@[extern c inline "({ extern int* __errno_location(void); *__errno_location() = #1; lean_box(0); })"] opaque setErrno (n : UInt32) : BaseIO Unit
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern int* __errno_location(void); *__errno_location() = #1; lean_box(0); })"] opaque setErrno (n : UInt32) : BaseIO Unit
 /-- The arithmetic of `Py_complex`; `op`: 0 sum, 1 difference, 2 product, 3 quotient, 4 power, 5 opposite. -/
 @[export PyLean_ComplexOp] def complexOp (a b c d : Float) (op out : USize) : BaseIO Unit := do
   let (x, y) ← match op.toNat with
@@ -290,7 +290,16 @@ where
   return r
 
 -- Functions that return a `Py_complex`, in xmm0 and xmm1, which Lean cannot do.
-@[extern c inline "({ __asm__(\".ifndef _Py_c_sum\\n.pushsection .text\\n\
+@[extern c inline "({\n%:ifdef __APPLE__\n__asm__(\".ifndef __Py_c_sum\\n.pushsection __TEXT,__text,regular,pure_instructions\\n.macro cstub name, target, set:vararg\\n.globl _\\\\name\\n.p2align 2\\n_\\\\name:\\n stp x29, x30, [sp, -32]!\\n mov x29, sp\\n \\\\set\\n\
+ add x1, sp, 16\\n bl _\\\\target\\n ldp d0, d1, [sp, 16]\\n ldp x29, x30, [sp], 32\\n ret\\n.endm\\n\
+cstub _Py_c_sum, PyLean_ComplexOp, mov w0, 0\\n\
+cstub _Py_c_diff, PyLean_ComplexOp, mov w0, 1\\n\
+cstub _Py_c_prod, PyLean_ComplexOp, mov w0, 2\\n\
+cstub _Py_c_quot, PyLean_ComplexOp, mov w0, 3\\n\
+cstub _Py_c_pow, PyLean_ComplexOp, mov w0, 4\\n\
+cstub _Py_c_neg, PyLean_ComplexOp, mov w0, 5\\n\
+cstub PyComplex_AsCComplex, PyLean_ComplexAs, nop\\n\
+.purgem cstub\\n.popsection\\n.endif\\n\");\n%:else\n__asm__(\".ifndef _Py_c_sum\\n.pushsection .text\\n\
 .macro cstub name, target, set:vararg\\n.globl \\\\name\\n.type \\\\name, @function\\n\\\\name:\\n sub $24, %rsp\\n \\\\set\\n mov %rsp, %rsi\\n call \\\\target@PLT\\n\
  movsd (%rsp), %xmm0\\n movsd 8(%rsp), %xmm1\\n add $24, %rsp\\n ret\\n.endm\\n\
 cstub _Py_c_sum, PyLean_ComplexOp, mov $0, %edi\\n\
@@ -300,7 +309,7 @@ cstub _Py_c_quot, PyLean_ComplexOp, mov $3, %edi\\n\
 cstub _Py_c_pow, PyLean_ComplexOp, mov $4, %edi\\n\
 cstub _Py_c_neg, PyLean_ComplexOp, mov $5, %edi\\n\
 cstub PyComplex_AsCComplex, PyLean_ComplexAs, nop\\n\
-.purgem cstub\\n.popsection\\n.endif\\n\"); lean_box(0); })"]
+.purgem cstub\\n.popsection\\n.endif\\n\");\n%:endif\nlean_box(0); })"]
 private opaque complexStubs (u : Unit) : BaseIO Unit
 @[noinline] private def defineComplex : BaseIO Unit := complexStubs ()
 initialize defineComplex

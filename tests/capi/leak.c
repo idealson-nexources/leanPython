@@ -1,6 +1,11 @@
 /* A container that holds something, made, filled and given up in all the ways there are, by C and by Python: test_leak.py counts what stays in memory. */
 #include <Python.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <malloc/malloc.h>
+#else
 #include <malloc.h>
+#endif
 
 static PyObject *noop(PyObject *self, PyObject *a) { Py_RETURN_NONE; }
 static PyMethodDef noop_def = {"noop", noop, METH_O};
@@ -112,10 +117,23 @@ static PyObject *drop(PyObject *self, PyObject *l) {
   Py_DECREF(o);
   Py_RETURN_NONE;
 }
+#ifdef __APPLE__
+static kern_return_t at(task_t t, vm_address_t a, vm_size_t n, void **p) { *p = (void *)a; return KERN_SUCCESS; }
+static void add(task_t t, void *sum, unsigned kind, vm_range_t *r, unsigned n) { for (unsigned i = 0; i < n; i++) if (r[i].size < 32768) *(size_t *)sum += r[i].size; }
+#endif
 /* Bytes that malloc() has given and that nobody has given back. */
 static PyObject *used(PyObject *self, PyObject *a) {
+#ifdef __APPLE__
+  /* Its statistics still count big blocks that were just freed, such as the tables of a collection: the small blocks in use are added up. */
+  vm_address_t *zones; unsigned n; size_t sum = 0;
+  if (malloc_get_all_zones(mach_task_self(), at, &zones, &n) != KERN_SUCCESS) { PyErr_SetString(PyExc_OSError, "no zones"); return NULL; }
+  for (unsigned i = 0; i < n; i++) { malloc_zone_t *z = (malloc_zone_t *)zones[i];
+    if (z->introspect && z->introspect->enumerator) z->introspect->enumerator(mach_task_self(), &sum, MALLOC_PTR_IN_USE_RANGE_TYPE, zones[i], at, add); }
+  return PyLong_FromSize_t(sum);
+#else
   struct mallinfo2 m = mallinfo2();
   return PyLong_FromSize_t(m.uordblks + m.hblkhd);
+#endif
 }
 /* A block that is lost, to see that the test sees it. */
 static PyObject *lose(PyObject *self, PyObject *a) { if (!malloc(24)) return PyErr_NoMemory(); Py_RETURN_NONE; }

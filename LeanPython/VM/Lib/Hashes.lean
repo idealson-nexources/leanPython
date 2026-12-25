@@ -183,7 +183,7 @@ initialize cryptoLoaded : Cell (Option Bool) ← mkCell none
 def crypto : BaseIO Bool := do
   if let some b := ← cryptoLoaded.get then return b
   -- RTLD_NOW | RTLD_LOCAL would do, but `_ssl` wants the same library for all
-  let ok := ((← Ffi.c? "dlopen" #[Ffi.z "libcrypto.so.3".toUTF8, .i 0x102]).getD 0) != 0
+  let ok := (← Ffi.openLib ["libcrypto.so.3"] ["openssl@3/lib/libcrypto.3.dylib"])
   let ok := ok && (← ["EVP_MD_fetch", "PKCS5_PBKDF2_HMAC", "EVP_PBE_scrypt"].allM fun n => return (← Ffi.sym? n).isSome)
   cryptoLoaded.set (some ok)
   return ok

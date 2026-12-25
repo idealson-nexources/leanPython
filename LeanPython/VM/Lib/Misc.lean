@@ -77,24 +77,30 @@ def lconv : M (Array USize) := do
 /-- Decode texts of another category, whose encoding may not be that of `LC_CTYPE`: this one changes meanwhile, unless they are ASCII. -/
 def decodeOf (category : Int) (xs : Array ByteArray) : M (Array String) := do
   if xs.all (·.data.all (· < 128)) then return xs.map fsDecode
-  let old ← cstrAt (usz (← c "setlocale" #[.i 0, .null]))
+  let old ← cstrAt (usz (← c "setlocale" #[.i (plat 0 2), .null]))
   let new ← cstrAt (usz (← c "setlocale" #[.i category, .null]))
   if new == old then return ← xs.mapM decodeLocale
-  discard <| c "setlocale" #[.i 0, z new]
+  discard <| c "setlocale" #[.i (plat 0 2), z new]
   try xs.mapM decodeLocale
-  finally discard <| c "setlocale" #[.i 0, z old]
+  finally discard <| c "setlocale" #[.i (plat 0 2), z old]
 
 /-- Decimal point, separator and sizes of groups of the `LC_NUMERIC` locale: `_Py_GetLocaleconvNumeric`. -/
 def numbers : M NumLocale := do
   let l ← lconv
-  let texts ← decodeOf 1 #[← cstrAt l[0]!, ← cstrAt l[1]!]
+  let texts ← decodeOf (plat 1 4) #[← cstrAt l[0]!, ← cstrAt l[1]!]
   return { point := texts[0]!, sep := texts[1]!, sizes := (← cstrAt l[2]!).data.toList.map (·.toNat) }
 
-def langinfo : List (String × Int) := [("RADIXCHAR", 65536), ("THOUSEP", 65537), ("CRNCYSTR", 262159), ("D_T_FMT", 131112), ("D_FMT", 131113), ("T_FMT", 131114),
+def langinfoMac : List (String × Int) := [("RADIXCHAR", 50), ("THOUSEP", 51), ("CRNCYSTR", 56), ("D_T_FMT", 1), ("D_FMT", 2), ("T_FMT", 3), ("AM_STR", 5), ("PM_STR", 6),
+    ("CODESET", 0), ("T_FMT_AMPM", 4), ("ERA", 45), ("ERA_D_FMT", 46), ("ERA_D_T_FMT", 47), ("ERA_T_FMT", 48), ("ALT_DIGITS", 49), ("YESEXPR", 52), ("NOEXPR", 53)]
+  ++ (List.range 7).flatMap (fun (i : Nat) => [(s!"DAY_{i + 1}", (7 + i : Int)), (s!"ABDAY_{i + 1}", (14 + i : Int))])
+  ++ (List.range 12).flatMap (fun (i : Nat) => [(s!"MON_{i + 1}", (21 + i : Int)), (s!"ABMON_{i + 1}", (33 + i : Int))])
+def langinfoLinux : List (String × Int) := [("RADIXCHAR", 65536), ("THOUSEP", 65537), ("CRNCYSTR", 262159), ("D_T_FMT", 131112), ("D_FMT", 131113), ("T_FMT", 131114),
     ("AM_STR", 131110), ("PM_STR", 131111), ("CODESET", 14), ("T_FMT_AMPM", 131115), ("ERA", 131116), ("ERA_D_FMT", 131118), ("ERA_D_T_FMT", 131120),
     ("ERA_T_FMT", 131121), ("ALT_DIGITS", 131119), ("YESEXPR", 327680), ("NOEXPR", 327681), ("_DATE_FMT", 131180)]
   ++ (List.range 7).flatMap (fun (i : Nat) => [(s!"DAY_{i + 1}", (131079 + i : Int)), (s!"ABDAY_{i + 1}", (131072 + i : Int))])
   ++ (List.range 12).flatMap (fun (i : Nat) => [(s!"MON_{i + 1}", (131098 + i : Int)), (s!"ABMON_{i + 1}", (131086 + i : Int))])
+
+def langinfo : List (String × Int) := if isMac then langinfoMac else langinfoLinux
 
 initialize do
   let errorT ← mkExcClass "Error" "locale" (excT "Exception")
@@ -108,8 +114,8 @@ initialize do
     let b ← cstrAt (usz p)
     let xs := b.data.map fun x => Value.int x.toNat
     mkList (if b.isEmpty || b.data.back? == some 127 then xs else xs.push (.int 0))
-  defMod "_locale" do return [("Error", errorT), ("LC_CTYPE", .int 0), ("LC_NUMERIC", .int 1), ("LC_TIME", .int 2), ("LC_COLLATE", .int 3), ("LC_MONETARY", .int 4),
-      ("LC_MESSAGES", .int 5), ("LC_ALL", .int 6), ("CHAR_MAX", .int 127)] ++ langinfo.map (fun (n, v) => (n, Value.int v)) ++ [
+  defMod "_locale" do return without "bind_textdomain_codeset bindtextdomain dcgettext dgettext gettext textdomain" <| [("Error", errorT), ("LC_CTYPE", .int (plat 0 2)),
+      ("LC_NUMERIC", .int (plat 1 4)), ("LC_TIME", .int (plat 2 5)), ("LC_COLLATE", .int (plat 3 1)), ("LC_MONETARY", .int (plat 4 3)), ("LC_MESSAGES", .int (plat 5 6)), ("LC_ALL", .int (plat 6 0)), ("CHAR_MAX", .int 127)] ++ langinfo.map (fun (n, v) => (n, Value.int v)) ++ [
     ← fnS "_locale" "setlocale" "category, locale=None, /" fun a => do
       let k ← cInt a[0]!
       if a[1]! matches .unbound | .none then
@@ -121,7 +127,7 @@ initialize do
       if p == 0 then throw (← call errorT #[.str "unsupported locale setting"])
       let r ← cstrAt (usz p)
       -- files opened from now on have the encoding of this locale
-      let enc ← cstrAt (usz (← c "nl_langinfo" #[.i 14]))
+      let enc ← cstrAt (usz (← c "nl_langinfo" #[.i (plat 14 0)]))
       localeEnc.set (if enc.isEmpty then "UTF-8" else fsDecode enc)
       return .str (← decodeLocale r),
     ← fnS "_locale" "localeconv" "" fun _ => do
@@ -130,7 +136,7 @@ initialize do
       let g (i : Nat) : M Value := do grouping (toI (← peek (p + (8 * i).toUSize)))
       let n (i : Nat) : M Value := do return .int (← peek8 (p + 80 + i.toUSize)).toNat
       let l ← numbers
-      let money ← decodeOf 4 (← (← lconv).extract 3 7 |>.mapM (cstrAt ·))
+      let money ← decodeOf (plat 4 3) (← (← lconv).extract 3 7 |>.mapM (cstrAt ·))
       return .dict (← mkU (Dict.ofStrs [("int_curr_symbol", .str money[0]!), ("currency_symbol", .str money[1]!), ("mon_decimal_point", .str money[2]!),
         ("mon_thousands_sep", .str money[3]!),
         ("mon_grouping", ← g 7), ("positive_sign", ← s 8), ("negative_sign", ← s 9), ("int_frac_digits", ← n 0), ("frac_digits", ← n 1), ("p_cs_precedes", ← n 2),
@@ -141,11 +147,11 @@ initialize do
       if !(langinfo.any (·.2 == k)) then valueError "unsupported langinfo constant"
       let p ← c "nl_langinfo" #[.i k]
       if p == 0 then return .str ""
-      if k != 131116 && k != 131119 then return .str (← text p)
+      if k != plat 131116 45 && k != plat 131119 49 then return .str (← text p)
       -- eras and other digits are several texts, one after the other in the C library
       let mut out := ByteArray.empty
       let mut q := usz p
-      for _ in [0:if k == 131119 then 100 else 100000] do
+      for _ in [0:if k == plat 131119 49 then 100 else 100000] do
         let x ← cstrAt q
         if x.isEmpty then break
         out := (if out.isEmpty then out else out.push 59) ++ x

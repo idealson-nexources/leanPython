@@ -5,7 +5,9 @@ namespace LeanPython.Embed
 
 /-- What the loader calls: the runtime and every module, once. -/
 @[extern c inline "({ extern lean_object* initialize_LeanPython_LibPython(uint8_t); extern void lean_io_mark_end_initialization(void); extern void lean_init_task_manager(void);
-  __asm__(\".pushsection .init_array,\\\"aw\\\"\\n.balign 8\\n.quad PyLean_load\\n.popsection\\n\");
+\n%:ifdef __APPLE__\n__asm__(\".pushsection __DATA,__mod_init_func,mod_init_funcs\\n.p2align 3\\n.quad _PyLean_load\\n.popsection\\n\");
+  /* not exported by libleanshared, and even a weak reference to it would take a second allocator from Lean's archive */
+  __asm__(\".ifndef __Z22_mi_theap_options_initP10mi_theap_s\\n.pushsection __TEXT,__text\\n.globl __Z22_mi_theap_options_initP10mi_theap_s\\n.p2align 2\\n__Z22_mi_theap_options_initP10mi_theap_s: ret\\n.popsection\\n.endif\\n\");\n%:else\n__asm__(\".pushsection .init_array,\\\"aw\\\"\\n.balign 8\\n.quad PyLean_load\\n.popsection\\n\");\n%:endif\n
   static int once_; if (once_++) return lean_box(0);
   extern void _ZN4lean7lthread21set_thread_stack_sizeEm(size_t); mi_option_set(mi_option_arena_reserve, 65536); _ZN4lean7lthread21set_thread_stack_sizeEm(0x100000); /* as in Main.lean */
   lean_object* r_ = initialize_LeanPython_LibPython(1); lean_io_mark_end_initialization();

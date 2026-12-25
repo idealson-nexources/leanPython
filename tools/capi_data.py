@@ -51,7 +51,7 @@ STRUCTS = {  # prefix of the Lean names: C type, fields
     "mdef": ("struct PyModuleDef", "m_base.m_init m_base.m_index m_base.m_copy m_name m_doc m_size m_methods m_slots m_traverse m_clear m_free"),
     "ml": ("PyMethodDef", "ml_name ml_meth ml_flags ml_doc"),
     "ts": ("PyThreadState", "prev next interp py_recursion_remaining py_recursion_limit c_recursion_remaining recursion_headroom tracing cframe "
-           "c_profilefunc c_tracefunc current_exception exc_info dict gilstate_counter async_exc thread_id native_thread_id context id exc_state root_cframe"),
+           "c_profilefunc c_tracefunc current_exception exc_info dict gilstate_counter async_exc thread_id native_thread_id context datastack_chunk datastack_top id exc_state root_cframe"),
     "errStack": ("_PyErr_StackItem", "exc_value previous_item"),
     "parser": ("_PyArg_Parser", "initialized format keywords fname custom_msg pos min max kwtuple next"),
     "buf": ("Py_buffer", "buf obj len itemsize readonly ndim format shape strides suboffsets internal"),
@@ -115,7 +115,14 @@ asm = r".pushsection .bss\n.ifndef PyAsyncGen_Type\n"
 for names, n, before, align in groups:
     asm += rf".irp s,{','.join(names)}\n.balign {align}\n.skip {before}\n.globl \\s\n.type \\s, @object\n.size \\s, {n}\n\\s: .skip {n}\n.endr\n"
 asm += r".endif\n.popsection\n"
+# Mach-O: no sizes; `.alt_entry` keeps the symbols of one block together when the linker drops what nobody uses
+mac = r".ifndef _PyAsyncGen_Type\n.pushsection __DATA,__data\n.p2align 4\n.globl _PyLean_data\n_PyLean_data:\n"
+for names, n, before, align in groups:
+    space = rf".space {before}\n" if before else ""
+    mac += rf".irp s,{','.join(names)}\n.p2align {align.bit_length() - 1}\n{space}.globl _\\s\n.alt_entry _\\s\n_\\s:\n.space {n}\n.endr\n"
+mac += r".popsection\n.endif\n"
 print("\n-- Room for a prefix stands before every object.")
-lean = asm.replace("\\", "\\\\")
-print(f'@[extern c inline "({{ __asm__(\\"{lean}\\"); lean_box(0); }})"]\nprivate opaque defineData (u : Unit) : BaseIO Unit')
+lean, mac = asm.replace("\\", "\\\\"), mac.replace("\\", "\\\\")
+print(f'@[extern c inline "({{\\n%:ifdef __APPLE__\\n__asm__(\\"{mac}\\");\\n%:else\\n__asm__(\\"{lean}\\");\\n%:endif\\nlean_box(0); }})"]\n'
+      "private opaque defineData (u : Unit) : BaseIO Unit")
 print("@[noinline] private def initData : BaseIO Unit := defineData ()\ninitialize initData\n\nend LeanPython.VM.Capi")

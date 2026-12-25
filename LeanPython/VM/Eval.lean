@@ -4008,7 +4008,7 @@ def embeddedIn (dir name : String) : BaseIO (Option String) := do
   return none
 
 /-- Ends of the names of modules made of machine code. -/
-def extSuffixes : List String := [".cpython-312-x86_64-linux-gnu.so", ".abi3.so", ".so"]
+def extSuffixes : List String := [if System.Platform.isOSX then ".cpython-312-darwin.so" else ".cpython-312-x86_64-linux-gnu.so", ".abi3.so", ".so"]
 
 /-- Source file, or directory of a namespace package (empty name), of a module below `dir`. -/
 def fileIn (dir name : String) (namespaces : Bool) : BaseIO (Option (String × Bool)) := do
@@ -4253,7 +4253,7 @@ partial def importModule (name : String) : M Value := do
         if let some (place, head) ← cachePlace path then
           modDict d (·.setStr "__cached__" (.str place))
           if let some (_, ours) := ← devLib.get then if ours.any (fun d => path.startsWith d) then
-            audit "open" #[.str path, .str "r", .int 524288]
+            audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
             return ← finish (← load (do libCode (completed name src) path (← optLevel.get)))
           match ← readPyc path place head with
@@ -4262,7 +4262,7 @@ partial def importModule (name : String) : M Value := do
             (← warmHook.get)
             return ← importModule name
           | .none =>
-            audit "open" #[.str path, .str "r", .int 524288]
+            audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
             let src ← (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
             return ← finish (← load do
               let c ← compiled src path
@@ -4271,7 +4271,7 @@ partial def importModule (name : String) : M Value := do
       let src ← match ours with
         | some n => pure ((← embedded.get)[n]?.getD "")
         | none => do
-          audit "open" #[.str path, .str "r", .int 524288]
+          audit "open" #[.str path, .str "r", .int (if System.Platform.isOSX then 0x1000000 else 524288)]
           (← decodeHook.get) (← io (IO.FS.readBinFile path)) path false
       load (if ours.isSome then (do libCode (completed name src) path (← optLevel.get)) else compiled src path)
     | none =>

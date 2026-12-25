@@ -14,6 +14,22 @@ namespace LeanPython.VM.Ffi
 @[extern c inline "((size_t)lean_sarray_cptr(#1))"] opaque dataPtr (b : @& ByteArray) : BaseIO USize
 @[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9)"]
 private opaque call8 (f a b c d e g h i : USize) : BaseIO USize
+/-- For a variadic function on macOS (ARM64): the arguments after the fixed ones are read on the stack, never in registers. -/
+@[extern c inline "((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#1)(#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15)"]
+private opaque call14 (f a b c d e g h i s0 s1 s2 s3 s4 s5 : USize) : BaseIO USize
+/-- macOS: other names, numbers and structures than Linux. -/
+@[inline] def isMac : Bool := System.Platform.isOSX
+/-- A number of the C library: on Linux, on macOS. -/
+@[inline] def plat {α : Type} (linux mac : α) : α := if isMac then mac else linux
+/-- `struct sigaction`: handler, signals blocked meanwhile, flags by their numbers of Linux (`SA_ONSTACK`, `SA_RESTART`, `SA_NODEFER`, `SA_SIGINFO`). -/
+def sigactionOf (handler : ByteArray) (flags : Nat) : ByteArray :=
+  let le (v n : Nat) := (List.range n).foldl (fun (b : ByteArray) i => b.push (v >>> (8 * i)).toUInt8) .empty
+  let on (l m : Nat) := if flags &&& l != 0 then m else 0
+  if isMac then handler ++ le 0 4 ++ le (on 0x08000000 1 ||| on 0x10000000 2 ||| on 0x40000000 0x10 ||| on 4 0x40) 4
+  else handler ++ le 0 128 ++ le flags 8 ++ le 0 8
+/-- How many fixed arguments the variadic functions called by name have. -/
+def fixedArgs : List (String × Nat) := [("open", 2), ("openat", 3), ("fcntl", 2), ("ioctl", 2), ("semctl", 3), ("shm_open", 2), ("sem_open", 2), ("syscall", 1),
+  ("syslog", 2), ("snprintf", 3), ("printf", 1), ("fprintf", 2), ("sqlite3_config", 1), ("sqlite3_db_config", 2), ("curl_easy_setopt", 2), ("BIO_printf", 2), ("ulimit", 1)]
 @[extern c inline "((double(*)(double,double))#1)(#2,#3)"] private opaque callDD (f : USize) (a b : Float) : BaseIO Float
 @[extern c inline "((double(*)(double,double,double))#1)(#2,#3,#4)"] private opaque callDDD (f : USize) (a b c : Float) : BaseIO Float
 @[extern c inline "((int32_t*)#1)[0]"] opaque peek32 (p : USize) : BaseIO UInt32
@@ -29,13 +45,13 @@ context (the mask is at another place on x86-64), 6 counts those done; 8 takes t
 wake-up descriptor; operation 5 makes the calling thread the one whose blocking calls signals interrupt; operation 0 handles a signal, 1 sets the wake-up descriptor, 2 the address of the
 attention flag, 3 takes the pending mark of a signal, 4 sets it without waking anybody, 9 reads it; 10: is any signal marked? 12 only sets the attention flag; 13: is
 anything marked? The marks are those of signals, from 1 to 64, 0 for a report of `faulthandler`, 65 for a call that C code asks for. -/
-@[extern c inline "({ enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40 }; static volatile uint32_t marks[66], masked; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n enum { LP_MASK = sizeof(__builtin_va_list) == 24 ? 296 : 40,\n%:ifdef __APPLE__\nLP_MAC = 1\n%:else\nLP_MAC = 0\n%:endif\n}; static volatile uint32_t marks[66], masked; static volatile int wake = -1; static volatile uint32_t werr; static uint8_t * volatile flag; \
   extern long write(int, const void*, unsigned long); extern int* __errno_location(void); \
   extern unsigned long pthread_self(void); extern int pthread_kill(unsigned long, int); static volatile unsigned long target; static volatile int known; \
   uint32_t r = 0; size_t v = #2; \
   switch (#1) { \
   case 6: r = masked; break; case 8: r = werr; werr = 0; break; \
-  case 7: { uint8_t* m = (uint8_t*)v + LP_MASK; for (int i = 0; i < 8; i++) m[i] = i == 3 ? 0x7f : i == 4 ? 0xfe : 0xff; masked++; break; } \
+  case 7: { if (LP_MAC) { *(uint32_t*)(v + 4) = 0xffffffffu; masked++; break; } uint8_t* m = (uint8_t*)v + LP_MASK; for (int i = 0; i < 8; i++) m[i] = i == 3 ? 0x7f : i == 4 ? 0xfe : 0xff; masked++; break; } \
   case 5: target = pthread_self(); known = 1; break; \
   case 0: { int e = *__errno_location(); if (known && pthread_self() != target) { pthread_kill(target, (int)v); *__errno_location() = e; break; } marks[v % 66] = 1; if (flag) *(lean_object* volatile*)flag = lean_box(1); \
     if (wake >= 0) { uint8_t c = (uint8_t)v; if (write(wake, &c, 1) < 0) werr = (uint32_t)*__errno_location(); } *__errno_location() = e; break; } \
@@ -60,7 +76,7 @@ opaque sigState (op : UInt32) (v : USize) : BaseIO UInt32
 /-- Which of the descriptors 0, 1 and 2 were closed (bits 0 to 2) when the process began: the runtime then opens
 `/dev/null` in their place, so the loader calls this before anything else. -/
 @[extern c inline "({ extern uint32_t leanpython_closed_std(uint32_t); extern int fcntl(int, int, ...); static uint32_t st; \
-  static uint32_t (*const at_load)(uint32_t) __attribute__((used, section(\".init_array\"))) = leanpython_closed_std; (void)at_load; \
+  static uint32_t (*const at_load)(uint32_t) __attribute__((used,\n%:ifdef __APPLE__\nsection(\"__DATA,__mod_init_func,mod_init_funcs\")\n%:else\nsection(\".init_array\")\n%:endif\n)) = leanpython_closed_std; (void)at_load; \
   if (!(st & 8)) { st = 8; for (int i = 0; i < 3; i++) if (fcntl(i, 1) < 0) st |= 1u << i; } st + (#1 & 0); })"]
 private opaque closedOp (x : UInt32) : UInt32
 @[noinline, export leanpython_closed_std] def closedStdPure (x : UInt32) : UInt32 := closedOp x
@@ -81,10 +97,19 @@ wait for ever for a thread that it does not have. A name is put in a free place,
 private opaque symsPrim (n : @& String) (v : USize) : BaseIO USize
 @[noinline] private def symsOp (n : String) (v : USize) : BaseIO USize := symsPrim n v
 
+/-- The libraries that `openLib` loaded on macOS: `h` is added; `h` = 0: the address of `n` in the first that has it, or 0. They come before what is loaded for all:
+the shared library of Lean, which programs that embed the interpreter use, shows an OpenSSL of its own. -/
+@[extern c inline "({ static size_t t_[32]; static uint32_t n_; extern size_t dlsym(size_t, size_t); size_t h_ = #1, r_ = 0; \
+  if (h_) { uint32_t i_ = __atomic_fetch_add(&n_, 1, __ATOMIC_ACQ_REL); if (i_ < 32) __atomic_store_n(&t_[i_], h_, __ATOMIC_RELEASE); } \
+  else for (uint32_t i_ = 0; i_ < 32 && !r_; i_++) { size_t l_ = __atomic_load_n(&t_[i_], __ATOMIC_ACQUIRE); if (!l_) break; r_ = dlsym(l_, (size_t)lean_string_cstr(#2)); } r_; })"]
+private opaque inLibsPrim (h : USize) (n : @& String) : BaseIO USize
+@[noinline] private def inLibs (h : USize) (n : String) : BaseIO USize := inLibsPrim h n
+
 def sym? (n : String) : BaseIO (Option USize) := do
   let known ← symsOp n 0
   if known != 0 then return if known == 1 then none else some (known - 1)
-  let p ← dlsym 0 (← strPtr n)
+  let p ← if isMac then inLibs 0 n else pure 0
+  let p ← if p != 0 then pure p else dlsym (if isMac then 0 - 2 else 0) (← strPtr n)  -- `RTLD_DEFAULT`
   touchS n
   discard <| symsOp n (p + 1)
   return if p == 0 then none else some p
@@ -152,18 +177,18 @@ wait for the turn, 7 set the share of a thread to `ns`: one that has waited so l
 takes out of its `pthread` keys the heap that is gone: mimalloc leaves it there, and would read it again when the thread ends, though another may have that memory,
 12 this thread is the one that has the turn: the modules may have been initialized by another.
 A thread that takes the turn for the first time, or again after 11, also makes ready what the runtime and the allocator keep for each thread. -/
-@[extern c inline "({ static struct { size_t m[8], c[4][8]; int held; size_t owner, waiting, switches, locks, begun; int64_t share; } g_; extern unsigned long pthread_self(void); extern uint32_t leanpython_sig_state(uint32_t, size_t); \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:define LP_KEY unsigned long\n%:define LP_KEYS 767\n%:define LP_CLOCK(a)\n%:define LP_WAIT(c, m, t, ns) ({ extern int pthread_cond_timedwait_relative_np(void*, void*, const void*); int64_t w_[2] = {(ns) / 1000000000, (ns) % 1000000000}; (void)(t); pthread_cond_timedwait_relative_np(c, m, w_); })\n%:else\n%:define LP_MONO 1\n%:define LP_KEY unsigned\n%:define LP_KEYS 1023\n%:define LP_CLOCK(a) ({ extern int pthread_condattr_setclock(void*, int); pthread_condattr_setclock(a, 1); })\n%:define LP_WAIT(c, m, t, ns) pthread_cond_timedwait(c, m, t)\n%:endif\n static struct { size_t m[8], c[4][8]; int held; size_t owner, waiting, switches, locks, begun; int64_t share; } g_; extern unsigned long pthread_self(void); extern uint32_t leanpython_sig_state(uint32_t, size_t); \
   extern int pthread_mutex_init(void*, void*); extern int pthread_mutex_lock(void*); extern int pthread_mutex_unlock(void*); \
-  extern int pthread_condattr_init(void*); extern int pthread_condattr_setclock(void*, int); extern int pthread_cond_init(void*, void*); \
+  extern int pthread_condattr_init(void*); extern int pthread_cond_init(void*, void*); \
   extern int pthread_cond_wait(void*, void*); extern int pthread_cond_timedwait(void*, void*, void*); extern int pthread_cond_signal(void*); \
   extern int pthread_cond_broadcast(void*); extern int clock_gettime(int, void*); \
   extern void lean_initialize_thread(void); extern void lean_finalize_thread(void); extern uint8_t lp_keep_aside(uint8_t); static __thread int ready_; \
-  extern void* pthread_getspecific(unsigned); extern int pthread_setspecific(unsigned, const void*); \
+  extern void* pthread_getspecific(LP_KEY); extern int pthread_setspecific(LP_KEY, const void*); \
   uint8_t op_ = #1; int64_t ns_ = (int64_t)#2; size_t r_ = 0; \
-  if (op_ == 11) { static unsigned key_; void* heap_ = mi_theap_get_default(); lp_keep_aside(4); lean_finalize_thread(); mi_thread_done(); lp_keep_aside(5); \
-    if (pthread_getspecific(key_) != heap_) for (key_ = 1023; key_ && pthread_getspecific(key_) != heap_; key_--) ; \
+  if (op_ == 11) { static LP_KEY key_; void* heap_ = mi_theap_get_default(); lp_keep_aside(4); lean_finalize_thread(); mi_thread_done(); lp_keep_aside(5); \
+    if (pthread_getspecific(key_) != heap_) for (key_ = LP_KEYS; key_ && pthread_getspecific(key_) != heap_; key_--) ; \
     if (pthread_getspecific(key_) == heap_) pthread_setspecific(key_, 0); ready_ = 0; op_ = 2; } \
-  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); pthread_condattr_setclock(a_, 1); \
+  if (op_ == 0) { size_t a_[8]; pthread_mutex_init(g_.m, 0); pthread_condattr_init(a_); LP_CLOCK(a_); \
     for (int i_ = 0; i_ < 4; i_++) pthread_cond_init(g_.c[i_], a_); ready_ = g_.held = 1; g_.owner = pthread_self(); g_.waiting = 0; g_.locks = 0; g_.begun = 0; if (!g_.share) g_.share = 5000000; } \
   else if (op_ == 12) { ready_ = g_.held = 1; g_.owner = pthread_self(); } \
   else if (op_ == 7) __atomic_store_n(&g_.share, ns_, __ATOMIC_RELAXED); \
@@ -176,13 +201,13 @@ A thread that takes the turn for the first time, or again after 11, also makes r
     if (op_ == 2 || op_ == 3 || op_ == 4) { g_.held = 0; g_.owner = 0; pthread_cond_signal(g_.c[0]); } \
     if (op_ == 3) { size_t n_ = g_.switches; while (g_.switches == n_ && g_.waiting > 0) pthread_cond_wait(g_.c[1], g_.m); } \
     if (op_ == 4) { g_.locks++; if (ns_ < 0) pthread_cond_wait(g_.c[2], g_.m); \
-      else { int64_t t_[2]; clock_gettime(1, t_); t_[1] += ns_ % 1000000000; t_[0] += ns_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
-        pthread_cond_timedwait(g_.c[2], g_.m, t_); } g_.locks--; } \
-    if (op_ == 3 || op_ == 4 || (op_ == 1 || op_ == 10) && !(g_.held && g_.owner == pthread_self())) { r_ = 1; int64_t t_[2], end_ = 0; if (op_ == 10) { clock_gettime(1, t_); end_ = t_[0] * 1000000000 + t_[1] + ns_; } \
-      g_.waiting++; while (g_.held) { size_t n_ = g_.switches; int64_t s_ = __atomic_load_n(&g_.share, __ATOMIC_RELAXED); clock_gettime(1, t_); \
+      else { int64_t t_[2]; clock_gettime(LP_MONO, t_); t_[1] += ns_ % 1000000000; t_[0] += ns_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
+        LP_WAIT(g_.c[2], g_.m, t_, ns_); } g_.locks--; } \
+    if (op_ == 3 || op_ == 4 || (op_ == 1 || op_ == 10) && !(g_.held && g_.owner == pthread_self())) { r_ = 1; int64_t t_[2], end_ = 0; if (op_ == 10) { clock_gettime(LP_MONO, t_); end_ = t_[0] * 1000000000 + t_[1] + ns_; } \
+      g_.waiting++; while (g_.held) { size_t n_ = g_.switches; int64_t s_ = __atomic_load_n(&g_.share, __ATOMIC_RELAXED); clock_gettime(LP_MONO, t_); \
         if (end_ && t_[0] * 1000000000 + t_[1] >= end_) { r_ = 0; break; } \
         t_[1] += s_ % 1000000000; t_[0] += s_ / 1000000000 + t_[1] / 1000000000; t_[1] %= 1000000000; \
-        if (pthread_cond_timedwait(g_.c[0], g_.m, t_) && g_.held && g_.switches == n_) leanpython_sig_state(12, 0); } g_.waiting--; if (r_) { g_.held = 1; g_.owner = pthread_self(); g_.switches++; } \
+        if (LP_WAIT(g_.c[0], g_.m, t_, s_) && g_.held && g_.switches == n_) leanpython_sig_state(12, 0); } g_.waiting--; if (r_) { g_.held = 1; g_.owner = pthread_self(); g_.switches++; } \
       pthread_cond_broadcast(g_.c[1]); } \
     pthread_mutex_unlock(g_.m); if ((op_ == 1 || op_ == 10) && r_ && !ready_) { ready_ = 1; lean_initialize_thread(); } } r_; })"]
 private opaque gilPrim (op : UInt8) (ns : USize) : BaseIO USize
@@ -197,7 +222,7 @@ initialize enterHook : Cell (BaseIO UInt8) ← mkCell (pure 1)
 initialize leaveHook : Cell (UInt8 → BaseIO Unit) ← mkCell fun _ => pure ()
 
 /-- Call `f` with `errno` set to `e`; without the turn if `give`. This is all that a thread does without it. The new `errno` is kept (`Ffi.errno`). -/
-@[extern c inline "({ extern size_t lp_turn(uint8_t, size_t); extern uint32_t lp_errno(uint32_t, uint32_t); extern int* __errno_location(void); int give_ = #1; \
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define __errno_location __error\n%:endif\n extern size_t lp_turn(uint8_t, size_t); extern uint32_t lp_errno(uint32_t, uint32_t); extern int* __errno_location(void); int give_ = #1; \
   if (give_) lp_turn(2, 0); int* p_ = __errno_location(); *p_ = (int)#2; \
   size_t r_ = ((size_t(*)(size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t,size_t))#3)(#4,#5,#6,#7,#8,#9,#10,#11,#12,#13); \
   uint32_t k_ = (uint32_t)*p_; if (give_) lp_turn(1, 0); lp_errno(1, k_); r_; })"]
@@ -220,15 +245,17 @@ def word (args : Array Arg) (i : Nat) : BaseIO USize := do match args[i]? with
 /-- Keep the memory of these arguments until here. -/
 @[inline] def keepArgs (args : Array Arg) : BaseIO Unit := do for a in args do if let .b b := a then touch b
 
-/-- Call a C function; its `errno` is kept (see `errno`). -/
-def callAddr (f : USize) (args : Array Arg) : BaseIO Int := do
+/-- Call a C function; its `errno` is kept (see `errno`). `fixed`: the function is variadic, with this many fixed arguments. -/
+def callAddr (f : USize) (args : Array Arg) (fixed : Option Nat := none) : BaseIO Int := do
   let v := word args
-  let some e ← sym? "__errno_location" | return -1
+  let some e ← sym? (if isMac then "__error" else "__errno_location") | return -1
   let ep ← call8 e 0 0 0 0 0 0 0 0
   let (a0, a1, a2, a3) := (← v 0, ← v 1, ← v 2, ← v 3)
   let (a4, a5, a6, a7) := (← v 4, ← v 5, ← v 6, ← v 7)
   poke32 ep 0
-  let r ← call8 f a0 a1 a2 a3 a4 a5 a6 a7
+  let r ← match if isMac then fixed else none with
+    | some k => call14 f a0 a1 a2 a3 a4 a5 a6 a7 (← v k) (← v (k + 1)) (← v (k + 2)) (← v (k + 3)) (← v (k + 4)) (← v (k + 5))
+    | none => call8 f a0 a1 a2 a3 a4 a5 a6 a7
   let en ← peek32 ep
   keepArgs args
   discard <| errnoOp 1 en
@@ -236,7 +263,7 @@ def callAddr (f : USize) (args : Array Arg) : BaseIO Int := do
 
 def c? (name : String) (args : Array Arg) : BaseIO (Option Int) := do
   match ← sym? name with
-  | some f => return some (← callAddr f args)
+  | some f => return some (← callAddr f args (if isMac then fixedArgs.lookup name else none))
   | none => return none
 /-- Call returning a wide integer or pointer. -/
 def c (name : String) (args : Array Arg := #[]) : M Int := do
@@ -250,7 +277,9 @@ of a function in C (`SqliteMod.drain`). -/
 def blocking (name : String) (args : Array Arg := #[]) : M Int := do
   let some f ← sym? name | raise "NotImplementedError" s!"{name}() is not available on this platform"
   let v := word args
-  let r ← callOut f (← v 0) (← v 1) (← v 2) (← v 3) (← v 4) (← v 5) (← v 6) (← v 7)
+  -- on macOS what a variadic function takes after its fixed arguments is on the stack: two such words at most
+  let k := if isMac then (fixedArgs.lookup name).getD 8 else 8
+  let r ← callOut f (← v 0) (← v 1) (← v 2) (← v 3) (← v 4) (← v 5) (← v 6) (← v 7) (← v k) (← v (k + 1))
   keepArgs args
   return toI r
 def blockingInt (name : String) (args : Array Arg := #[]) : M Int := return int32 (← blocking name args)
@@ -261,7 +290,13 @@ def math3 (name : String) (x y z : Float) : BaseIO Float := do
   match ← sym? name with | some f => callDDD f x y z | none => return 0.0 / 0.0
 
 /-- The calling thread is the first one of the process. -/
-def isMainThread : BaseIO Bool := do return (← c? "gettid" #[]) == (← c? "getpid" #[])
+def isMainThread : BaseIO Bool := do
+  if isMac then return ((← c? "pthread_main_np" #[]).map int32) == some 1
+  return (← c? "gettid" #[]) == (← c? "getpid" #[])
+/-- Number that the system gives to the calling thread. -/
+@[extern c inline "({ uint64_t t_ = 0;\n%:ifdef __APPLE__\nextern int pthread_threadid_np(void*, uint64_t*); pthread_threadid_np(0, &t_);\n%:else\nextern long syscall(long, ...); t_ = (uint64_t)syscall(sizeof(__builtin_va_list) == 24 ? 186 : 178);\n%:endif\n(size_t)t_; })"]
+private opaque gettidPrim (u : Unit) : BaseIO USize
+@[noinline] def gettid : BaseIO Int := do return (← gettidPrim ()).toNat
 
 -- little-endian access
 def getN (b : ByteArray) (o n : Nat) : Nat := if o + n ≤ b.size then natAt b o (o + n) false else (List.range n).foldr (fun i a => a * 256 + (b[o + i]?.getD 0).toNat) 0
@@ -356,7 +391,7 @@ initialize lentCalls : Cell Nat ← mkCell 0
 they are used. That limit is raised here, as far as nothing else stands below; other programs, and `resource`, know the one that was given.
 0: raise it, to `n` at most; 1: put the given one back, for a program that takes our place; 2: raise it again; 3: the given one; 4: ours, 0 if it is not
 in place; 5: the one in place is ours and `n` the given one. -/
-@[extern c inline "({ extern int getrlimit(int, void*); extern int setrlimit(int, const void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern unsigned long getauxval(unsigned long); \
+@[extern c inline "({\n%:ifdef __APPLE__\n/* the size of the first stack is fixed when the program is linked: nothing to raise */ extern int getrlimit(int, void*); uint8_t op_ = #1; size_t l_[2]; (void)#2; if (getrlimit(3, l_) != 0) l_[0] = 0; op_ == 3 ? l_[0] : (size_t)0;\n%:else\n extern int getrlimit(int, void*); extern int setrlimit(int, const void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern unsigned long getauxval(unsigned long); \
   static size_t given_, ours_; uint8_t op_ = #1; size_t n_ = #2, r_ = 0, l_[2]; if (getrlimit(3, l_) != 0) l_[0] = l_[1] = 0; \
   if (op_ == 0) { if (l_[0] < n_ && !ours_) { char* top_ = (char*)((getauxval(31) | 0xFFF) + 1); size_t w_ = n_ < l_[1] ? n_ : l_[1]; \
     for (; w_ > l_[0]; w_ -= w_ > 0x800000 ? 0x800000 : w_) { size_t z_ = (w_ - l_[0]) & ~(size_t)0xFFF; if (!z_) break; char* a_ = top_ - (l_[0] & ~(size_t)0xFFF) - z_; \
@@ -364,7 +399,7 @@ in place; 5: the one in place is ours and `n` the given one. -/
   else if (op_ == 4) r_ = ours_ && l_[0] == ours_ ? ours_ : 0; \
   else if (op_ == 5) { given_ = n_; ours_ = l_[0]; } \
   else if (op_ == 2) { if (ours_ && l_[0] == given_) { l_[0] = ours_; setrlimit(3, l_); } } \
-  else if (ours_ && l_[0] == ours_) { r_ = given_; if (op_ == 1) { l_[0] = given_; setrlimit(3, l_); } } else r_ = l_[0]; r_; })"]
+  else if (ours_ && l_[0] == ours_) { r_ = given_; if (op_ == 1) { l_[0] = given_; setrlimit(3, l_); } } else r_ = l_[0]; r_; \n%:endif\n})"]
 private opaque stackLimitPrim (op : UInt8) (n : USize) : BaseIO USize
 @[noinline] def stackLimit (op : UInt8) (n : USize := 0) : BaseIO USize := stackLimitPrim op n
 
@@ -405,5 +440,33 @@ partial def sys (name : String) (args : Array Arg) (file file2 : Value := .none)
     osErr file file2
   return r
 def sys0 (name : String) (args : Array Arg) (file file2 : Value := .none) : M Value := do let _ ← sys name args file file2; return .none
+
+def brew (n : String) : List String := if n.startsWith "/" then [n] else ["/opt/homebrew/opt/" ++ n, "/usr/local/opt/" ++ n]
+/-- Load a library for all (RTLD_NOW | RTLD_GLOBAL; the second flag has another number on macOS): the first of these files that is there. Homebrew's
+directories are not searched by the system, so they are written in full. -/
+def openLib (linux mac : List String) : BaseIO Bool := do
+  for n in (if isMac then mac.flatMap brew else linux) do
+    let h := (← c? "dlopen" #[z n.toUTF8, .i (plat 0x102 0xA)]).getD 0
+    if h != 0 then
+      if isMac then discard <| inLibs (usz h) ""
+      return true
+  return false
+
+/-- Close the descriptors from `lo` to `hi`. macOS has no `close_range`: it is asked which ones are open (`PROC_PIDLISTFDS`). -/
+def closeRange (lo hi : Int) : M Unit := do
+  if !isMac then
+    discard <| c "close_range" #[.i lo, .i hi, .i 0]
+    return
+  let pid ← ci "getpid" #[]
+  let n ← ci "proc_pidinfo" #[.i pid, .i 1, .i 0, .null, .i 0]
+  let b ← room (max n 0 + 1024).toNat
+  let n ← ci "proc_pidinfo" #[.i pid, .i 1, .i 0, .b b, .i b.size]
+  for i in [0:n.toNat / 8] do
+    let fd := i32 b (8 * i)
+    if lo ≤ fd && fd ≤ hi then discard <| c "close" #[.i fd]
+
+/-- The functions of a module without those that this system does not have. -/
+def without {α : Type} (names : String) (l : List (String × α)) : List (String × α) :=
+  if isMac then let ns := names.splitOn " "; l.filter fun (n, _) => !ns.contains n else l
 
 end LeanPython.VM.Ffi

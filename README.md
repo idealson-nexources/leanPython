@@ -82,6 +82,8 @@ If you already cloned without `--recurse-submodules`, run:
 git submodule update --init --recursive
 ```
 
+**On a Mac with an Apple processor** the same commands work, with the command line tools of Xcode; `brew install openssl@3` gives `ssl`, and `brew install python@3.12` the CPython that the tests compare with. [docs/macos.md](docs/macos.md) says what differs there.
+
 The first build downloads the Lean toolchain and compiles everything: count on about half an hour with four processors. The result is one program of about 60 MB that contains the Python library.
 
 Write a Python file and run it:
@@ -109,7 +111,7 @@ lake exe leanPython -m _dev install /opt/leanpython   # bin/python3.12, python3.
 lake exe leanPython -m _dev config --includes         # what python3.12-config prints, without installing
 ```
 
-`sysconfig` describes CPython's build on x86-64 Linux, so its `MODULE_*` variables are about modules that are written in Lean here.
+`sysconfig` describes CPython's build on x86-64 Linux, or Homebrew's on macOS, so its `MODULE_*` variables are about modules that are written in Lean here.
 
 **Binary wheels**: `sys.implementation.name` is `cpython`, so that `pip` takes the wheels that PyPI holds for CPython 3.12 (`cp312`, `abi3`), which load without being compiled again. In a new environment, `pip` takes a few seconds for each of the packages below, more for `python-ldap`, which has no wheel and is compiled. To tell LeanPython from CPython, look at `sys.implementation._leanpython` or `sys.version`; its `.pyc` files have a name of their own (`leanpython-312-3`).
 
@@ -154,6 +156,7 @@ tests/embed.sh /opt/leanpython/bin/python3.12-config  # check
 ```
 
 - `libpython3.12.so` (46 MB) loads Lean's own shared library, `libleanshared.so` (246 MB), installed next to it: Lean's static runtime is compiled for programs only.
+- On macOS there is `libpython3.12.dylib` only, with `libleanshared.dylib`; the option `--allow-shlib-undefined` is not needed.
 - `libpython3.12.a` (in `python3.12-config --configdir`) needs nothing but the C library. Link with `-Wl,--gc-sections`, which leaves the Lean compiler out (programs of 60 MB), and with `'-Wl,--export-dynamic-symbol=Py*' '-Wl,--export-dynamic-symbol=_Py*'`: extension modules look for the C API in the program.
 - Several interpreters: `Py_NewInterpreter`, `Py_NewInterpreterFromConfig`, `Py_EndInterpreter`, `PyInterpreterState_GetDict`, data shared between interpreters. `PyInterpreterConfig_OWN_GIL` is accepted, but all interpreters share one lock.
 - `PyConfig` and `PyPreConfig`: all fields are read, and written with what was settled; the start may be made in two parts (`_init_main = 0`, `_Py_InitializeMain`), and again after `Py_Finalize`. Not supported: choosing the hash seed in `PyConfig`, or in the environment once the library is loaded (set `PYTHONHASHSEED` before: the library uses it when it is loaded), and the global structure `_PyRuntime`. The library is in the binary, so `home` and `PYTHONHOME` change `sys.prefix` but not where the library is read; the build tree of CPython (`pybuilddir.txt`) is not looked for, nor a `pyvenv.cfg` beside a program that embeds the interpreter.
@@ -283,6 +286,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 - Programs run on an evaluator over a tree. `co_code`, `dis` and `marshal` give CPython's bytecode, and code that is traced or monitored runs it.
 - Specialized instructions (`dis.dis(f, adaptive=True)`) come from bytecode that really ran, three to five times slower than the tree, so only observed code has them: what is typed at the prompt, and the functions made after the compilation of a program that names `_co_code_adaptive` or passes `adaptive=`. The library, and code that ran before, show the bytecode as it is before its first run. `-X adaptive`, or the environment variable `LEANPYTHON_ADAPTIVE=1`, observes everything from the start. The caches decide what is shown, never what is computed; versions and indexes in them are those of this interpreter.
+- On macOS, a thread that C code made has 512 KB of stack: Python raises `RecursionError` there at about 400 calls, CPython after 800. `nis` is absent.
 - Threads are system threads, but one at a time runs Python code, as under CPython's GIL.
 - When the system refuses memory (`ulimit -v`, `resource.RLIMIT_AS`), a big request raises `MemoryError` within the statement, as in CPython. For small objects it is raised before the next statement: the statement that found no memory ends with its right value, on memory kept aside for this ([how](docs/runtime.md)). A single allocation above a sixteenth of the limit, in a function that does not try the size first, still ends the process. So does one call of a built-in function that takes all the memory by itself, item after item: `set`, `dict.fromkeys`, `list.extend`, `Counter` or `deque` of an iterator without end, `str.split` of a very long text, `itertools.tee` when one side is far ahead (`list`, `tuple`, `sorted` and `join` raise). `gc.collect()` may raise `MemoryError` where CPython's succeeds: its search takes about 16 bytes for each block of the heap, and is not made without them.
 - Several interpreters of one process share one lock, also when they ask for their own: they never run Python code at the same time. They share the built-in types, as in CPython, and interned strings: `sys.intern` of equal texts gives the same object in all of them. `PyInterpreterState_New` alone fails, for an interpreter is made and ended as a whole.

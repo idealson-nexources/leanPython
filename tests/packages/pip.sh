@@ -16,6 +16,8 @@ for n; do
   r=$n
   [ "$n" = psycopg2 ] && r=psycopg2-binary   # psycopg2 itself has no wheel for Linux
   [ "$n" = cffi ] && r="cffi setuptools"     # its program compiles a module
+  expected=$HERE/$n.out
+  [ "$(uname)" = Darwin ] && [ -f "$HERE/$n.darwin.out" ] && expected=$HERE/$n.darwin.out   # CPython prints something else there
   s=$SECONDS
   # shellcheck disable=SC2086
   if ! timeout 1500 pip install $r > "$n.pip" 2>&1; then
@@ -24,7 +26,7 @@ for n; do
   how="wheel"; grep -q "Building wheel for" "$n.pip" && how="compiled"
   v=$(grep -h '^Successfully installed' "$n.pip" | cut -d' ' -f3-)
   t=$SECONDS
-  timeout 300 python -W ignore -P "$HERE/$n.py" > "$n.txt" 2> "$n.err"; c=$?; cp "$HERE/$n.out" "$n.out"
+  timeout 300 python -W ignore -P "$HERE/$n.py" > "$n.txt" 2> "$n.err"; c=$?; cp "$expected" "$n.out"
   # what must also last: many times the same
   if [ $c = 0 ] && [ -e "$HERE/${n}_long.py" ]; then
     timeout 900 python -W ignore -P "$HERE/${n}_long.py" >> "$n.txt" 2> "$n.err"; c=$?; cat "$HERE/${n}_long.out" >> "$n.out"

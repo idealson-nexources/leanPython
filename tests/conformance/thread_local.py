@@ -97,6 +97,7 @@ ts = [threading.Thread(target=stay, args=(b,)) for _ in range(5)]
 for t in ts: t.start()
 b.wait()
 import warnings; warnings.simplefilter("ignore")
+print(end="", flush=True)
 if (pid := os.fork()) == 0:
     seen = []
     new = [threading.Thread(target=lambda: (seen.append(l.__dict__.copy()), time.sleep(0.01))) for _ in range(5)]

@@ -85,7 +85,8 @@ def clsC (t : USize) : M Value := do
       let m ← peek (s + ht.ht_module)
       if m != 0 then if (← callRaw getDef m) == d then return m
   typeError s!"PyType_GetModuleByDef: No superclass of '{← tyName t}' has the given module"
-def alignUp (n : USize) : USize := (n + 15) &&& (0 - 16)
+/-- To `ALIGNOF_MAX_ALIGN_T`, 16 on Linux and 8 on macOS. -/
+def alignUp (n : USize) : USize := if Ffi.isMac then (n + 7) &&& (0 - 8) else (n + 15) &&& (0 - 16)
 @[export PyObject_GetTypeData] def getTypeData (p c : USize) : BaseIO USize := do
   return p + alignUp (← peek ((← peek (c + ty.tp_base)) + ty.tp_basicsize))
 @[export PyType_GetTypeDataSize] def getTypeDataSize (c : USize) : BaseIO USize := do
@@ -656,7 +657,9 @@ def fillFunction (v : Value) (p : USize) : M Unit := do
   | _ => pure ()
 def freeFunction (v : Value) (p : USize) : BaseIO Unit := do
   match v with
-  | .bi _ 0 _ | .meth _ (.bi ..) _ => decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
+  | .bi _ 0 _ => decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
+  -- a `method-wrapper` (2) has 32 bytes, and nothing was put in it
+  | .meth _ (.bi _ k _) _ => if k != 2 then decRef? (← peek (p + 24)); decRef? (← peek (p + 32))
   | .bi n 2 f =>
     decRef? (← peek (p + 24))
     -- C code has put another definition, for its text

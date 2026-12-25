@@ -67,8 +67,8 @@ for k in range(300):
     if ends != {7}:
         break
 print("fork", ends)
-print("subprocess", {subprocess.run(["/bin/true"]).returncode for _ in range(50)})
-print("preexec_fn", {subprocess.run(["/bin/true"], preexec_fn=int).returncode for _ in range(50)})
+print("subprocess", {subprocess.run(["true"]).returncode for _ in range(50)})
+print("preexec_fn", {subprocess.run(["true"], preexec_fn=int).returncode for _ in range(50)})
 stop = True
 for t in threads:
     t.join()
