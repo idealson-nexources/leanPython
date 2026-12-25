@@ -39,3 +39,4 @@ lp2 hr_holidays: code 0, 671 s, 477 tests, 0 fail, 0 error, 0 skipped, 0 other e
 cpy calendar: code 1, 77 s, 221 tests, 2 fail, 0 error, 0 skipped, 0 other errors
 lp2 calendar: code 1, 243 s, 221 tests, 2 fail, 0 error, 0 skipped, 0 other errors
 cpy mrp: code 1, 446 s, 467 tests, 0 fail, 1 error, 1 skipped, 0 other errors
+lp2 mrp: code 1, 1605 s, 467 tests, 0 fail, 1 error, 1 skipped, 0 other errors
