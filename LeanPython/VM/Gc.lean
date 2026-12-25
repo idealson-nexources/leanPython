@@ -291,6 +291,9 @@ structure CWorld where
   hold : USize → BaseIO Unit
   finalize : USize → BaseIO Unit
   clear : USize → BaseIO Unit
+  /-- The cells whose addresses stand there were emptied, what was in them stands at the second place: those of objects that C has blocks for get what
+  `tp_clear` leaves, with those of the objects of C that go too. No code of C or Python has run since. -/
+  void : Array USize → USize → USize → USize → BaseIO Unit
   /-- Give back the references of a block of a Lean object. -/
   unlink : USize → BaseIO Unit
   release : USize → BaseIO Unit
@@ -1154,12 +1157,14 @@ def Found.isDead (f : Found) (a : USize) : Bool := f.weak.contains a
     out := out.push ⟨c, ⟨()⟩⟩
   return out
 
-/-- Empty the garbage cells, which frees them; `before` runs while they are held and still full. -/
+/-- Empty the garbage cells, which frees them; `before` runs while they are held and still full. What reads a cell later must find something of its kind
+there (`CWorld.void`): an emptied one has 1. -/
 @[noinline] partial def Found.clear (f : Found) (before : BaseIO Unit := pure ()) : BaseIO Unit := do
   -- the cells outlive their contents, whose release may refer to them
   hold 0
   before
   keep 0
+  if let some w ← cWorld.get then w.void f.natives (f.cells + 24) f.contents f.numCells
   drop f.contents f.numCells
   drop (f.cells + 24) f.numCells
 where
@@ -1171,8 +1176,12 @@ where
   keep (i : USize) : BaseIO Unit := do
     if i < f.numCells then
       let c ← rd (f.cells + 24 + 8 * i)
-      wr (f.contents + 8 * i) (← rd (c + 8))
-      wr (c + 8) 1
+      let x ← rd (c + 8)
+      -- bytes refer to nothing (`LeanScalarArray`): they stay, as in CPython, whose bytearrays the collector does not know
+      let bytes ← if x == 0 || x &&& 1 != 0 then pure false else pure ((← rd x) >>> 56 == 248)
+      if bytes then wr (f.contents + 8 * i) 1 else
+        wr (f.contents + 8 * i) x
+        wr (c + 8) 1
       keep (i + 1)
   drop (a n : USize) : BaseIO Unit := do
     if n != 0 then

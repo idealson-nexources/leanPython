@@ -115,9 +115,12 @@ def untrack (p : USize) : BaseIO Unit := do
 private def ownMalloc (n : USize) : BaseIO USize := do if tooBig n then return 0 else blockAlloc (max n 1)
 private def ownCalloc (n size : USize) : BaseIO USize := do
   if size != 0 && n > 0x7fffffffffffffff / size then return 0 else blockAlloc (max (n * size) 1)
+/-- C code gives this block another size, and perhaps another place: the value that it stood for goes, and is read again from what C puts there. -/
+def beforeMove (p : USize) : BaseIO Unit := do if (← peek (wordAt p)) != 0 then unbindC p
 private def ownRealloc (p n : USize) : BaseIO USize := do
   if p == 0 then return ← ownMalloc n
   if tooBig n then return 0
+  beforeMove p
   let q ← crealloc (p - prefixSize) ((if n < 16 then 16 else n) + prefixSize)
   return if q == 0 then 0 else q + prefixSize
 private def ownFree (p : USize) : BaseIO Unit := do
