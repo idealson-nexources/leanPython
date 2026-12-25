@@ -2595,8 +2595,10 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
   let .mk ss lines _ := b
   if h : i < ss.size then
     let p := lines[i]!
-    setPos p
     if ← attending then
+      -- what the statement before this one released ends at its line
+      runPending
+      setPos p
       match ← attendBlock fr b p with
       | .jump 0 =>
         let f ← try execB fr ss[i] catch e => match ← jumpOf fr e with
@@ -2604,7 +2606,7 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
           | none => throw e
         step b f i
       | f => return f
-    else match ← execB fr ss[i] with
+    else setPos p; match ← execB fr ss[i] with
       | .next => if i + 1 < ss.size then execFrom fr b (i + 1) else return .next
       | .jump l => jumpIn fr b l
       | f => return f
@@ -3163,6 +3165,11 @@ partial def runSeen (fr : @& Frame) : M Value := do
 partial def bodyValue (fr : @& Frame) : M Value := do
   if ← tracing.get then bodyTraced fr else
   let v ← bodyFrom fr fr.code.body 0
+  if ← attending then bodyLast fr v else return v
+
+/-- What the last statement of a body released ends while the function is still there, as in CPython; its variables do so once it is left. -/
+@[noinline] partial def bodyLast (fr : @& Frame) (v : Value) : M Value := do
+  runPending
   if ← tracing.get then traceLeave fr v
   return v
 
