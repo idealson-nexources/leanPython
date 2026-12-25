@@ -291,9 +291,9 @@ def initObject : BaseIO Unit := do
     return .none
   m1 "__getattribute__" 1 fun a => do
     let n ← attrName a[1]!
-    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true) else objAttr a[0]! n with
+    match ← if a[1]! matches .obj .. then attrByKey a[0]! a[1]! n none (plain := true) else plainAttr a[0]! n with
     | some v => return v
-    | none => noAttr a[0]! n
+    | none => noAttr a[0]! n (plain := true)
   m1 "__dir__" 0 fun a => do
     let mut d := Dict.empty
     if let some x ← tryAttr a[0]! "__dict__" then

@@ -2470,11 +2470,13 @@ def attrByKey (o k : Value) (s : String) (x : Option Value) (plain : Bool := fal
   | none =>
     let get : M (Option Value) := do
       if !plain then if let some f ← lookupMro c "__getattribute__" then if !isStock f then return some (← call (← bind f o c) #[k])
-      if !own then return ← objAttr o s
+      if !own then return ← if plain then plainAttr o s else objAttr o s
       let ca ← ofClasses c
       if let some a := ca then if ← isDataDescr a then return some (← bind a o c)
-      if let .cls _ := o then
-        if let some a ← ofClasses o then
+      if let .cls r := o then
+        if plain then
+          if !(← dictAside r) then if let some v ← dictGetR (← rdCls r).ns k then return some v
+        else if let some a ← ofClasses o then
           return some (← match a with
             | .obj ac _ _ => do match ← wrapped a o with
               | .unbound => match ← lookupMro ac "__get__" with | some g => call g #[a, .none, o] | none => pure a
