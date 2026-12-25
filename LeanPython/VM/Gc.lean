@@ -32,10 +32,11 @@ They mark the cell themselves:
 - `parkPrim` (`Eval.lean`): state of a generator that stops. Reads whether anything else holds the state; if not, takes four of its fields and
   writes them in place, else writes nothing and says so.
 
-They change what every holder of a value sees, though no cell is written; they set `classMoved`, after which all anchors are forgotten:
-- `setClsPrim` (`Value.lean`): takes the class of an instance, written into the value itself, which may be shared.
+They change what every holder of a value sees, though no cell is written:
+- `setClsPrim` (`Value.lean`): takes the class of an instance, written into the value itself, which may be shared. Only the path to the class that it had may be cut:
+  `classLeft` has it, and the cell that this class was reached from is read again (`loosen`).
 - `becomePrim` (`Value.lean`): turns the value of a module that has room for it (made by `roomyPrim`) into one of an instance: tag, number of
-  fields, and three fields, one of which is the dictionary that it held.
+  fields, and three fields, one of which is the dictionary that it held. It leads to all that it led to.
 
 They write where nothing is anchored:
 - `slotSetPrim` (`Value.lean`): a slot of a frame, or the content of the closure cell that the slot holds. Takes the value; copies the array of the
@@ -152,6 +153,9 @@ initialize grownUp : Cell (Option (Array USize)) ← mkCell none
 initialize bigWords : Cell USize ← mkCell 0
 /-- `LEANPYTHON_GCCHECK`: each collection is compared with one that relies on nothing, and all blocks are looked at (`fits`). -/
 initialize gcCheck : Bool ← return (← IO.getEnv "LEANPYTHON_GCCHECK").isSome
+/-- `LEANPYTHON_GCSTATS`: each search says on the error output how many cells it went through, how many anchored ones it left aside, and how many of these it read again
+because they were written. In counts, not in time: they are the same at each run. -/
+initialize telling : Bool ← return (← IO.getEnv "LEANPYTHON_GCSTATS").isSome
 @[extern c inline "mi_good_size(#1)"] private opaque goodSize (n : USize) : USize
 /-- Does a block that begins with `h` hold nothing, or an object of its size? The header of an object says how many bytes were asked for, or 0 for
 closures, arrays, bytes, texts and tasks (252, one for each thread). Something else that lies in this heap must begin with a word 0, as the digits of integers do (`digitsPrim`), or the
@@ -651,20 +655,28 @@ private def addPair (set : Cell USize) (x y : USize) : BaseIO Unit := do
 
 /-- Before a search: the anchored cells whose path was cut lose their anchor and join the others, whose number is returned. The path of one that one
 of the first cells was given stays: the modules of an interpreter go from one of them to another (`worlds`). There may be a million of
-anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. Without memory for them the search is about all the cells. -/
+anchored cells, hence the tables in raw memory, and no look at a cell of `table`, which may be freed. Without memory for them the search is about all the cells.
+The path to a class goes through an object that may be of another one now (`classLeft`): the cell from which this class was reached counts as written. -/
 private partial def loosen (own cells : USize) : BaseIO USize := do
   forgetGrew
   let mut n ← rd (cells + 16)
   let a ← anchoredOf cells
   let num ← rd a
+  let left ← classLeft.modifyGet fun s => (s, {})
   if num == 0 then return n
+  if !left.isEmpty then
+    let (t, m) ← table.get
+    let mut before : Std.HashSet USize := {}
+    for i in [1:m.toNat] do
+      let e := t + 16 * i.toUSize
+      if left.contains (← rd e) then before := before.insert (← rd (t + 16 * (← rd (e + 8))))
+    if !before.isEmpty then for i in [0:num.toNat] do
+      let c ← rd (a + 8 + 8 * i.toUSize)
+      if before.contains c then wr c ((← rd c) ||| writtenBit)
   let whole : BaseIO USize := do
     let all ← unanchored cells
     dropAnchors cells
     return all
-  if ← classMoved.get then
-    classMoved.set false
-    return ← whole
   let ws ← mallocPrim (16 * num)
   if ws == 0 then return ← whole
   let rec gather (i k : USize) : BaseIO USize := do
@@ -874,7 +886,7 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   if cells == 0 then return
   let room := (← rd (cells + 16)) + (← rd (← anchoredOf cells)) + 1
   dropAnchors cells
-  classMoved.set false
+  classLeft.set {}
   let (log, total) ← listRoom cells 8
   let t ← mallocPrim (16 * room)
   if log == 0 || t == 0 then
@@ -951,6 +963,7 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
     lacking.set true
     return none
   seen.set numCells.toNat
+  let again := (← grew.get).2
   let light := (← rd (← anchoredOf cells)) + (← bigWords.get) / 4
   work.modify (· + numCells.toNat + light.toNat / 16)
   -- after them: see `push`, then the number of objects
@@ -1091,6 +1104,8 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
     let new ← extend own (numCells - n) objs total
     seen.set (numCells - n - new).toNat
     work.modify (· + new.toNat)
+  if telling then
+    discard <| (IO.eprintln s!"gc: {numCells} cells gone through, {(← table.get).2} anchored, {again} of them read again, {num} objects met, {n} cells of garbage").toBaseIO
   -- the list serves for the contents of the garbage
   let contents ← if n == 0 then do freePrim objs; pure 0 else do
     let less ← reallocPrim objs (8 * n) (8 * n)
