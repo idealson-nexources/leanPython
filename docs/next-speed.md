@@ -56,6 +56,8 @@ The profile is flat: no single cause is left, nearly every part of Odoo is 5 to 
 
 **A request to profile first**: `ir.ui.view/render_public_asset` for the panel of blocks of the website editor, the first time in a process: 5.5 s of Python against 0.83 with CPython, 6.6 times (one run of each; its 259 SQL requests take 0.37 s against 0.20). A step of Odoo's own test `test_snippet_translation` waits 10 s for it at most and takes 6.9 to 7.9 s here (CPython: 1.2 to 1.4), so that the test passes alone, three times of three, and can fail on a busy machine. Not profiled yet; the figures are in `tests/odoo/results/snippet-translation.txt` of the branch `claude/mesure-odoo`.
 
+**A second one**: `website/get_new_page_templates`, the panel of templates for a new page: 6.3 to 7.9 s at the first calls within the whole group `website`, against 0.6 to 0.9 with CPython; two of them at once made `test_website_seo_notification` miss its 10 s. The first request takes 9 to 10 s instead of 5.5 in a server that has served for half an hour: whether the collector is the cause, on a heap of more than 1 GB, is being measured.
+
 Single operations in Odoo's shapes (`operations.py`, nanoseconds, CPython and us): `not record` 106 and 1,827 (`__bool__` that calls `bool(self._ids)`), `property(attrgetter)` 116 and 1,656, `weak_key_dict[k]` 287 and 6,385, `Mapping.get` 122 and 1,182, `Markup('abc')` 499 and 4,003, `sys._getframe` followed 40 levels 4,141 and 53,327. Each is short enough to be looked at alone with `objects.py`.
 
 ## 2. Small calls of C extensions
