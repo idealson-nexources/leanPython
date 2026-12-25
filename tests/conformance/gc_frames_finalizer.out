@@ -1,0 +1,20 @@
+reads reader collect ['what'] 6000
+read ['reader']
+again []
+f_locals may keep it []
+['many', 'x']
+not any more ['x']
+ended []
+written ['kept by f_locals']
+again []
+['act', 'kept', 'many', 'x'] kept by f_locals
+still there []
+with its function ['x of writes']
+a name for it ['kept by a name', 'x of exec']
+kept by a name None
+nothing more []
+and the name []
+asked in a finalizer: 0 6000
+asked ['collector']
+after it []
+the end ['x of collects']

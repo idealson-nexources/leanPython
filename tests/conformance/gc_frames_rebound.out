@@ -1,0 +1,28 @@
+first []
+again []
+one step on ['a']
+and another ['b']
+in another variable []
+one more []
+kept []
+the new one, which leads back []
+deleted ['c', 'd']
+walked 4999 1000 5000 5999
+walked 3999 1000 4000 4999
+walked 2999 1000 3000 3999
+walked 1999 1000 2000 2999
+the end 2000 2000
+closure []
+closure again []
+turned ['in a closure']
+turned again ['next']
+exec []
+exec again []
+one step on ['named']
+deleted ['next']
+two []
+swapped []
+parts swapped []
+without b ['a2', 'b']
+b2 6000
+all ['a', 'b2']

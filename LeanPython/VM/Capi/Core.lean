@@ -130,7 +130,8 @@ def cstr (p : USize) : BaseIO String := do
 2 keys of the mirrors by their address, once asked for (`isMirror`).
 Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
 places, 5 key and 6 word of a place, 7 how many there are, 8 the first of `v` cells, whose addresses stand at `k`, that belongs to an object of the table
-or that has a node (see `keyOf`, `nodesOf`), or `v`.
+or that has a node (see `keyOf`, `nodesOf`), or `v`; 9 before, for `v` cells in all: bits by the
+addresses in the table, which spare most of the looks at it when it is small beside them; 10 forgets the bits.
 A table gets twice the room when half of it is used, and half of it when an eighth is; without memory for the new one it stays, as long as a place is free. Its memory comes from the system and goes back there: `malloc` keeps at its
 end, for good, twice as much as the longest block that was ever freed, which is 64 MB after a table of some hundred thousand objects. The smallest table has 16 KB,
 a page of macOS. -/
@@ -141,7 +142,12 @@ a page of macOS. -/
     for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
       while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
     if (oc_) munmap(ot_, oc_ * 16); tab_[w_] = nt_; cap_[w_] = nc_; } } \
-  if (op_ == 8) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, *c_ = (size_t*)k_; if (!num_[w_]) r_ = x_; else for (; r_ < x_; r_++) { size_t d_ = 0; \
+  static uint64_t* bit_; static int low_; extern void *calloc(size_t, size_t), free(void*); \
+  if (op_ == 9) { if (num_[w_] && cap_[w_] < 4 * x_) { low_ = 52; while (low_ > 40 && (size_t)1 << (64 - low_) < 16 * num_[w_]) low_--; bit_ = (uint64_t*)calloc(((size_t)1 << (64 - low_)) / 64, 8); \
+    if (bit_) for (size_t i_ = 0; i_ < cap_[w_]; i_++) { size_t y_ = tab_[w_][2 * i_]; if (y_) { y_ = ((y_ >> 3) * 0x9E3779B97F4A7C15ULL) >> low_; bit_[y_ / 64] |= (uint64_t)1 << (y_ % 64); } } } } \
+  else if (op_ == 10) { free(bit_); bit_ = 0; } \
+  else if (op_ == 8) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, *c_ = (size_t*)k_; if (!num_[w_]) r_ = x_; else for (; r_ < x_; r_++) { size_t d_ = 0; \
+    if (bit_) { size_t y_ = ((c_[r_] >> 3) * 0x9E3779B97F4A7C15ULL) >> low_; if (!(bit_[y_ / 64] >> (y_ % 64) & 1)) continue; } \
     for (; d_ < 5; d_ += 1 + !d_) { size_t y_ = c_[r_] + d_, i_ = (size_t)((y_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; while (t_[2 * i_] && t_[2 * i_] != y_) i_ = (i_ + 1) & m_; if (t_[2 * i_]) break; } \
     if (d_ < 5) break; } } \
   else if (op_ == 3) for (r_ = k_; r_ < cap_[w_] && (!tab_[w_][2 * r_] || tab_[w_][2 * r_] & 1); r_++); else if (op_ == 4) r_ = cap_[w_]; else if (op_ == 7) r_ = num_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \

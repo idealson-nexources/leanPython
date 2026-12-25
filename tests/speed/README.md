@@ -87,4 +87,4 @@ What `docs/next-speed.md` was written from. All write under `.lake/speed` (`SPEE
 
 ## Files
 
-`speed.py`: the steps and the report. `compare.py`: two binaries. `count.py`: the counter of instructions, and the folders. `programs.py`: the 64 programs. `shim/alloc`: the programs that measure memory. `shim/nonumba`, `shim/extra`: what takes the place of `numba`, and of the native package that has no equivalent here, in the step `spec`.
+`speed.py`: the steps and the report. `compare.py`: two binaries. `count.py`: the counter of instructions, and the folders. `programs.py`: the 64 programs. `apart.py`: what a long-running server does to the collector, not counted in the mean. `shim/alloc`: the programs that measure memory. `shim/nonumba`, `shim/extra`: what takes the place of `numba`, and of the native package that has no equivalent here, in the step `spec`.

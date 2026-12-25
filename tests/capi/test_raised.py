@@ -58,8 +58,7 @@ def shape(hold, holder, seen, before, ref, late):
     # `Late` goes with them, and looks at the container then
     y = hold(E, [h, x, E] + [raised.Late(h)] * late); put(y)
     if seen: raised.lend(h)
-    # not to the exceptions: a weak reference to an object keeps what it has of a built-in base, for now, and a cycle through that never ends
-    return [weakref.ref(E, lambda r: calls.append(1))] if ref else []
+    return [weakref.ref(o, lambda r: calls.append(1)) for o in (E, x, y)] if ref else []
 def left(): return sum(c.__name__ == "E" for b in (Exception, ExceptionGroup, StopIteration, OSError, UnicodeDecodeError) for c in b.__subclasses__())
 for late in 0, 1:
     for hold in in_args, in_cause, in_context, in_traceback, in_notes, in_attribute, in_slot, in_group, in_value, in_file, in_object:
@@ -124,8 +123,7 @@ for holder, size in ((a_list, len), (a_dict, len), (big_dict, len), (a_set, len)
         (an_instance, lambda p: sorted(vars(p))), (attributes, sorted), (a_function, lambda f: (type(f()).__name__, f.__name__, len(f.__defaults__))), (a_module, lambda m: (m.a, m.__name__)),
         (a_class, lambda c: (c.a, c.__name__)), (of_list, len), (of_dict, len), (of_set, len), (list_of_c, len), (dict_of_c, len)):
     h, put = holder(); x = Told(h, size); put(x); raised.lend(h); print(holder.__name__)
-    # (see above)
-    w = None if holder in (of_list, of_dict, of_set) or type(h).__weakrefoffset__ == 0 else weakref.ref(h)
+    w = weakref.ref(h) if type(h).__weakrefoffset__ else None
     r = weakref.ref(x, lambda r: print("  told", r() is None, w is None or w() is None))
     del h, put, x; gc.collect(); gc.collect(); print("  after", r() is None, w is None or w() is None, raised.said(), *raised.numbers(), flush=True)
 # with each collection compared with a full search
