@@ -1,0 +1,81 @@
+constants: 77
+< socket AF_QIPCRTR <AddressFamily.AF_QIPCRTR: 42>
+< socket CAPI PyCapsule
+< socket IPPROTO_MPTCP 262
+< socket IPV6_DONTFRAG 62
+< socket IPV6_PATHMTU 61
+< socket IPV6_RECVPATHMTU 60
+< socket IP_BIND_ADDRESS_NO_PORT 24
+< socket SOL_RDS 276
+< socket TCP_CC_INFO 26
+< socket TCP_FASTOPEN_CONNECT 30
+< socket TCP_FASTOPEN_KEY 33
+< socket TCP_FASTOPEN_NO_COOKIE 34
+< socket TCP_INQ 36
+< socket TCP_MD5SIG_EXT 32
+< socket TCP_NOTSENT_LOWAT 25
+< socket TCP_REPAIR_WINDOW 29
+< socket TCP_SAVED_SYN 28
+< socket TCP_SAVE_SYN 27
+< socket TCP_TX_DELAY 37
+< socket TCP_ULP 31
+< socket TCP_ZEROCOPY_RECEIVE 35
+< _socket AF_QIPCRTR 42
+< _socket CAPI PyCapsule
+< _socket IPPROTO_MPTCP 262
+< _socket IPV6_DONTFRAG 62
+< _socket IPV6_PATHMTU 61
+< _socket IPV6_RECVPATHMTU 60
+< _socket IP_BIND_ADDRESS_NO_PORT 24
+< _socket SOL_RDS 276
+< _socket TCP_CC_INFO 26
+< _socket TCP_FASTOPEN_CONNECT 30
+< _socket TCP_FASTOPEN_KEY 33
+< _socket TCP_FASTOPEN_NO_COOKIE 34
+< _socket TCP_INQ 36
+< _socket TCP_MD5SIG_EXT 32
+< _socket TCP_NOTSENT_LOWAT 25
+< _socket TCP_REPAIR_WINDOW 29
+< _socket TCP_SAVED_SYN 28
+< _socket TCP_SAVE_SYN 27
+< _socket TCP_TX_DELAY 37
+< _socket TCP_ULP 31
+< _socket TCP_ZEROCOPY_RECEIVE 35
+> fcntl I_ATMARK 21279
+> fcntl I_CANPUT 21282
+> fcntl I_CKBAND 21277
+> fcntl I_FDINSERT 21264
+> fcntl I_FIND 21259
+> fcntl I_FLUSH 21253
+> fcntl I_FLUSHBAND 21276
+> fcntl I_GETBAND 21278
+> fcntl I_GETCLTIME 21281
+> fcntl I_GETSIG 21258
+> fcntl I_GRDOPT 21255
+> fcntl I_GWROPT 21268
+> fcntl I_LINK 21260
+> fcntl I_LIST 21269
+> fcntl I_LOOK 21252
+> fcntl I_NREAD 21249
+> fcntl I_PEEK 21263
+> fcntl I_PLINK 21270
+> fcntl I_POP 21251
+> fcntl I_PUNLINK 21271
+> fcntl I_PUSH 21250
+> fcntl I_RECVFD 21262
+> fcntl I_SENDFD 21265
+> fcntl I_SETCLTIME 21280
+> fcntl I_SETSIG 21257
+> fcntl I_SRDOPT 21254
+> fcntl I_STR 21256
+> fcntl I_SWROPT 21267
+> fcntl I_UNLINK 21261
+< sys thread_info sys.thread_info(name='pthread', lock='semaphore', version='NPTL 2.39')
+< [(1, 'EPERM'), (2, 'ENOENT'), (3, 'ESRCH'), (4, 'EINTR'), (5, 'EIO'), (6, 'ENXIO'), (7, 'E2BIG'), (8, 'ENOEXEC'), (9, 'EBADF'), (10, 'ECHILD'), (11, 'EAGAIN'), (12, 'ENOMEM'), (13, 'EACCES'), (14, '
+> sys thread_info sys.thread_info(name='pthread', lock='semaphore', version='NPTL')
+> [(1, 'EPERM'), (2, 'ENOENT'), (3, 'ESRCH'), (4, 'EINTR'), (5, 'EIO'), (6, 'ENXIO'), (7, 'E2BIG'), (8, 'ENOEXEC'), (9, 'EBADF'), (10, 'ECHILD'), (11, 'EWOULDBLOCK'), (12, 'ENOMEM'), (13, 'EACCES'), (
+< [('SC_2_CHAR_TERM', 95), ('SC_2_C_BIND', 47), ('SC_2_C_DEV', 48), ('SC_2_C_VERSION', 96), ('SC_2_FORT_DEV', 49), ('SC_2_FORT_RUN', 50), ('SC_2_LOCALEDEF', 52), ('SC_2_SW_DEV', 51), ('SC_2_UPE', 97),
+> [('SC_2_CHAR_TERM', 95), ('SC_2_C_BIND', 47), ('SC_2_C_DEV', 48), ('SC_2_C_VERSION', 96), ('SC_2_FORT_DEV', 49), ('SC_2_FORT_RUN', 50), ('SC_2_LOCALEDEF', 52), ('SC_2_SW_DEV', 51), ('SC_2_UPE', 97),
+maths: 0
+fold: 0
+variadic: 0
