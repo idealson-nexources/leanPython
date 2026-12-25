@@ -62,7 +62,10 @@ Nothing is done before the first load of a .so (`start`).
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
-- `pool` keeps the last 2048 to 4096 references of a C call that does not return.
+- A C call that does not return, such as the loop of gevent's hub: what C released and that waits in `pool` (`poolKeep`, lowest bit set) is looked at when 16
+  have come, then when they are twice as many as were left; what nothing else has any more goes at the next safe point (`poolSweep`), since in CPython it would
+  have ended by then. In doubt it stays (`poolDead`); borrowed references (`lend`, `borrow`) always do, as a number does not tell who has it. Of all these the last
+  2048 to 4096 are kept. `tests/capi/loop.c`, `tests/packages/gevent_long.py`.
 - C stacks (greenlet): `datastack_top` of the thread's state, which greenlet saves and exchanges with the stack, holds the number of the stack; `stackMoved` changes
   what Lean keeps in global cells about the calls in progress. A stack that is left is kept in `stacks` until it runs again or its memory is given back
   (`arenaFree` → `dropStack`), also one without a frame of Python, such as that of gevent's hub: a stack that is not found there is a new one, and begins with

@@ -23,6 +23,9 @@ semaphore same
 pool same
 thread pool same
 callback same
+kill, 60 kB each same
+timeout, 60 kB each same
+([['dying'], ['dying']], (b'a', 2), (b'b', 2), None, None, (['again', 'body', 'stop', 'x'], b'a'), (['again', 'body', 'stop', 'x'], b'b'))
 hub in threads same
 requests, one by one same
 requests, ten at a time same

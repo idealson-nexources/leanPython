@@ -55,7 +55,7 @@ TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMo
 Capi.proxies Capi.proxiesMax Capi.pins Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing
 
 the C API's own memory: blocks, pools, tables of functions, texts
-Capi.fmtB Capi.backOn Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.pools Capi.started Capi.crowd Capi.syncHead
+Capi.fmtB Capi.backOn Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.poolSwept Capi.pools Capi.started Capi.crowd Capi.syncHead
 Capi.pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.interned Capi.names Capi.attrErr Capi.typeCallStub Capi.readBound Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.lastDictTag
 
 common in CPython too: _PyRuntime, static variables, the table of single-phase extensions

@@ -1493,8 +1493,13 @@ does not outlive its `except` clause, then. -/
   else if was != 0 then decRef was
 
 /-- References kept for C code until its call returns: borrowed ones that nothing else keeps, and mirrors that C released while it may still
-use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`); greenlet looks this way at the frame of the thread. -/
+use what is inside, as it may in CPython when the object lives elsewhere (`s = PyBytes_AsString(o); Py_DECREF(o);`); greenlet looks this way at the frame of the thread.
+Those that C released have their lowest bit set (`poolKeep`). -/
 initialize pool : Cell (Array USize) ← mkCell #[]
+/-- Where the last `poolSweep` began in `pool`, and the size of `pool` at which the next one is due there. -/
+initialize poolSwept : Cell (Nat × Nat) ← mkCell (0, 0)
+/-- The block of an entry of `pool`. -/
+@[inline] def poolBlock (q : USize) : USize := q &&& ~~~1
 @[noinline] def poolAdd (p : USize) : BaseIO Unit := do
   pool.modify (·.push p)
   let low := (← poolLevel.get) - 1
@@ -1506,7 +1511,7 @@ initialize pool : Cell (Array USize) ← mkCell #[]
     -- released for good: nothing comes back to the pool, which is still full
     let level ← poolLevel.get
     poolLevel.set 0
-    for q in all.extract low (low + 2048) do decRef q
+    for q in all.extract low (low + 2048) do decRef (poolBlock q)
     poolLevel.set level
 /-- Has this Lean object other owners than the `mine` references of the one asking? -/
 @[extern c inline "(uint8_t)(!(#1 & 1) && *(int32_t*)#1 != (int32_t)#2)"] private opaque sharedPrim (o mine : USize) : BaseIO UInt8
@@ -1519,6 +1524,61 @@ private def heldElse (p w key fl : USize) : BaseIO Bool := do
   if fl &&& fAttrs != 0 then if (← peek (extraAt p)) == cell then mine := mine + 1
   if let .obj _ _ (.owned g _) := ← getV w then if ← g.owns then mine := mine + 1
   return (← sharedPrim cell mine) != 0
+/-- Is this the value of a frame that is over and that only this value has? `heldElse` cannot tell: the frame has the `Dict` that is its key among its own
+variables. While it runs, or waits in a generator, in a stack that is not the current one or in a traceback, something else has the `Frame` or its variables. -/
+@[extern c inline "({ lean_object* v_ = (lean_object*)#1; uint8_t r_ = 0; \
+  if (v_ && !lean_is_scalar(v_) && (v_->m_rc == 1 || v_->m_rc == -1) && lean_ptr_tag(v_) == 21 && lean_ctor_num_objs(v_) == 3) { \
+    lean_object *d_ = lean_ctor_get(v_, 1), *y_ = lean_ctor_get(v_, 2); \
+    if ((d_->m_rc == 2 || d_->m_rc == -2) && !lean_is_scalar(y_) && (y_->m_rc == 1 || y_->m_rc == -1) && lean_ctor_num_objs(y_) == 1) { \
+      lean_object* u_ = lean_ctor_get(y_, 0); \
+      if (!lean_is_scalar(u_) && lean_ptr_tag(u_) == LeanRef && (u_->m_rc == 1 || u_->m_rc == -1)) { \
+        lean_object* f_ = ((lean_ref_object*)u_)->m_value; \
+        if (f_ && !lean_is_scalar(f_) && lean_ptr_tag(f_) == 0 && (f_->m_rc == 1 || f_->m_rc == -1)) { \
+          lean_object* l_ = lean_ctor_get(f_, 0); r_ = !lean_is_scalar(l_) && lean_ptr_tag(l_) == LeanRef && (l_->m_rc == 1 || l_->m_rc == -1); } } } } \
+  r_; })"]
+private opaque frameOverPrim (w : USize) : BaseIO Bool
+/-- `heldElse`, for a block of any type. -/
+private def heldStill (p w key fl ty : USize) : BaseIO Bool := do
+  if ty == frameTyP () then return !(← frameOverPrim w)
+  heldElse p w key fl
+
+/-- Nothing has this object any more but `pool`, where it was put when C released it: in CPython it has ended. If in doubt, no. -/
+private def poolDead (q : USize) : BaseIO Bool := do
+  if q &&& 1 == 0 then return false
+  let p := poolBlock q
+  if (← peek p) != 1 then return false
+  let ty ← tyOf p
+  let fl ← flagsOf ty
+  let key ← peek (keyAt p)
+  let w ← peek (wordAt p)
+  if w == 0 || key == 0 || fl &&& fMirror == 0 then return false
+  -- for other values the key does not say who has them
+  if fl &&& (fStr ||| fBytes ||| fTuple) == 0 then if !hasCell (← getV w) then return false
+  return !(← heldStill p w key fl ty)
+/-- Give back what is dead in `pool` from `low` on, at the next safe point (`lateRefs`): C code may be in the middle of anything. A call that does not end,
+the loop of gevent's hub, would otherwise keep the last thousands of objects that it released, with all that they hold. -/
+@[noinline] def poolSweep (low : Nat) : BaseIO Unit := do
+  let mut a ← pool.modifyGet fun a => (a, #[])
+  let mut gone := #[]
+  let mut stay := low
+  for i in [low:a.size] do
+    let q := a[i]!
+    if ← poolDead q then gone := gone.push (poolBlock q) else
+      a := a.set! stay q
+      stay := stay + 1
+  pool.set (a.shrink stay)
+  if !gone.isEmpty then lateRefs.modify (· ++ gone)
+  -- what is looked at in vain is looked at again once as many have come, so that these share the price; `poolAdd` cuts at 4096
+  let left := stay - low
+  poolSwept.set (low, low + max (left + 16) (min (2 * left) 4000))
+/-- `poolAdd` for the last reference of C to an object that something else has too. -/
+@[noinline] def poolKeep (p : USize) : BaseIO Unit := do
+  poolAdd (p ||| 1)
+  let low := (← poolLevel.get) - 1
+  let n := (← pool.get).size
+  if n ≥ low + 16 then
+    let (from_, next) ← poolSwept.get
+    if from_ != low || n ≥ next then poolSweep low
 
 -- C code may leave a call for another one that waits elsewhere: greenlet copies the C stack away and puts another in its place, along
 -- with fields of the thread's state. `datastack_top`, one of them, holds here the number of the stack; when it has changed, what Lean
@@ -1530,7 +1590,12 @@ structure Stack where
   ctx : USize
 instance : Nonempty Stack := ⟨⟨{}, 0⟩⟩
 initialize stacks : Cell (Std.HashMap USize Stack) ← mkCell {}
-initialize pools : Cell (Std.HashMap USize (Array USize × Nat)) ← mkCell {}
+/-- `pool`, `poolLevel` and `poolSwept` of a stack that waits. -/
+structure Pool where
+  refs : Array USize := #[]
+  level : Nat := 0
+  swept : Nat × Nat := (0, 0)
+initialize pools : Cell (Std.HashMap USize Pool) ← mkCell {}
 initialize stackCount : Cell USize ← mkCell 0
 initialize
   let old ← otherFrames.get
@@ -1555,7 +1620,7 @@ def dropStack (n : USize) : BaseIO Unit := do
   let p := (← pools.get)[n]?
   pools.modify (·.erase n)
   stacks.modify (·.erase n)
-  if let some (ps, _) := p then for q in ps do decRef q
+  if let some p := p then for q in p.refs do decRef (poolBlock q)
 
 /-- Number of the stack that this state runs on; a new one gets a number. -/
 def stackIn (t : USize) : BaseIO USize := do
@@ -1579,14 +1644,16 @@ def stackOf (t : USize) : BaseIO Unit := do
     stackNo.set n
     let p ← pool.get
     let l ← poolLevel.get
-    let (p', l') := (← pools.get)[n]?.getD (#[], 0)
-    pool.set p'
-    poolLevel.set l'
+    let s ← poolSwept.get
+    let new := (← pools.get)[n]?.getD {}
+    pool.set new.refs
+    poolLevel.set new.level
+    poolSwept.set new.swept
     pools.modify (·.erase n)
     if old != 0 && old == (← lastRun.get) then
       lastRun.set 0
-      lateRefs.modify (· ++ p)
-    else if !p.isEmpty || l != 0 then pools.modify (·.insert old (p, l))
+      lateRefs.modify (· ++ p.map poolBlock)
+    else if !p.isEmpty || l != 0 then pools.modify (·.insert old { refs := p, level := l, swept := s })
 /-- Another stack than before, or another context. -/
 @[noinline] def stackMoved (t : USize) : M Unit := do
   let n ← peek (t + Off.ts.datastack_top)
@@ -1829,12 +1896,12 @@ def claimFrame (p : USize) : BaseIO Unit := do
   let now ← stackNo.get
   match (← framePool.get)[p]? with
   | some n =>
-    if n == now then if (← pool.get).contains p then return
-    if let some (a, l) := (← pools.get)[n]? then if n != now then if let some i := a.idxOf? p then
-      pools.modify (·.insert n (a.extract 0 i ++ a.extract (i + 1) a.size, l))
+    if n == now then if (← pool.get).any (poolBlock · == p) then return
+    if let some s := (← pools.get)[n]? then if n != now then if let some i := s.refs.findIdx? (poolBlock · == p) then
+      pools.modify (·.insert n { s with refs := s.refs.extract 0 i ++ s.refs.extract (i + 1) s.refs.size })
   | none => pure ()
   framePool.modify (·.insert p now)
-  poolAdd p
+  poolKeep p
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
@@ -1860,13 +1927,13 @@ def claimFrame (p : USize) : BaseIO Unit := do
   let key ← peek (keyAt p)
   let w ← peek (wordAt p)
   if key != 0 && fl &&& fMirror != 0 && (fl &&& (fStr ||| fBytes ||| fTuple ||| fList) != 0 || ty == frameTyP ()) then if (← poolLevel.get) != 0 then
-    if ← heldElse p w key fl then if (← mirrorGet key) == p then
+    if ← heldStill p w key fl ty then if (← mirrorGet key) == p then
       poke p 1
-      if ty == frameTyP () then claimFrame p else poolAdd p
+      if ty == frameTyP () then claimFrame p else poolKeep p
       return
   let mine ← if key == 0 then pure false else pure ((← mirrorGet key) == p)
   let sleeps ← if mine && fl &&& fMirror != 0 && w != 0 then
-      if !hasCell (← getV w) then pure false else heldElse p w key fl
+      if !hasCell (← getV w) then pure false else heldStill p w key fl ty
     else pure false
   if mine then discard <| table 0 2 key 0
   if fl &&& fMirror != 0 && w != 0 then
@@ -2079,7 +2146,9 @@ what it saw of it (see `lookIn`). -/
 @[noinline] def poolDrop (n : Nat) : BaseIO Unit := do
   let all ← pool.get
   pool.set (all.extract 0 n)
-  for p in all.extract n all.size do decRef p
+  let (from_, next) ← poolSwept.get
+  if next != 0 && from_ ≥ n then poolSwept.set (0, 0)
+  for q in all.extract n all.size do decRef (poolBlock q)
   lookNow
 
 /-- Release the long lists that only their blocks still hold, or `all` of them. -/
@@ -2118,7 +2187,7 @@ own reference: a container of ours holds the value and not the block, which stay
     if (← deadObjs.get).size > 0 then if (← poolLevel.get) != 0 then if !(← collecting.get) then finalizeNow
     return
   poke p 1
-  if (← tyOf p) == frameTyP () then claimFrame p else poolAdd p
+  if (← tyOf p) == frameTyP () then claimFrame p else poolKeep p
 
 /-- `Py_DECREF`, done by C code. -/
 def decRefC (p : USize) : BaseIO Unit := do

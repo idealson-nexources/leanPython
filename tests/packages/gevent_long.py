@@ -252,6 +252,76 @@ check("thread pool", lambda: hub.threadpool.apply(int), N // 5)
 check("callback", lambda: (hub.loop.run_callback(int), gevent.sleep(0)))
 
 
+def held(body, f, *a):
+    f(*a)
+
+
+def kill_held():
+    g = gevent.spawn(held, bytearray(60000), gevent.sleep, 100)
+    gevent.sleep(0)
+    g.kill()
+
+
+def timeout_held():
+    try:
+        with gevent.Timeout(0.0001):
+            held(bytearray(60000), gevent.sleep, 1)
+    except gevent.Timeout:
+        pass
+
+
+# what a greenlet had goes with it, though the loop of the hub never returns
+check("kill, 60 kB each", kill_held)
+check("timeout, 60 kB each", timeout_held)
+
+
+def frames(f):
+    out = []
+    while f:
+        out.append((f.f_code.co_name, f.f_lineno, sorted(f.f_locals), f.f_locals.get("body")))
+        f = f.f_back
+    return out
+
+
+def dying(body, stop):
+    x = len(body)
+    try:
+        stop()
+    except (GreenletExit, KeyError):
+        again = x + 1
+        stop()
+        return body, again
+
+
+def asleep():
+    "greenlets stopped in the middle of their end stay as they are while many others end"
+    go = Event()
+    a = gevent.spawn(dying, b"a", go.wait)
+    gevent.sleep(0)
+    a.kill(block=False)
+    gevent.sleep(0)
+    b = greenlet(dying)
+    b.switch(b"b", main.switch)
+    b.throw(KeyError)
+    was = frames(a.gr_frame), frames(b.gr_frame)
+    for _ in range(200):
+        kill()
+        killed()
+        thrown()
+        timeout()
+    assert (frames(a.gr_frame), frames(b.gr_frame)) == was
+    seen = a.gr_frame, b.gr_frame
+    for _ in range(200):
+        kill()
+        killed()
+    assert (frames(a.gr_frame), frames(b.gr_frame)) == was and seen == (a.gr_frame, b.gr_frame)
+    go.set()
+    return [[x[0] for x in w] for w in was], a.get(), b.switch(), a.gr_frame, b.gr_frame, frames(seen[0])[0][2:], frames(seen[1])[0][2:]
+
+
+print(asleep())
+
+
 def hub_in_thread():
     def work():
         gevent.spawn(int).get()
