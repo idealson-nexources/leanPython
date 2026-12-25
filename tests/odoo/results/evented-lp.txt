@@ -1,0 +1,6 @@
+ready in 12.9 s
+login admin
+messages: 15000 to 20 sockets in 10.1 s; 20 sockets have all of them once and in order; received 15000 to 15000; closed []
+connections: 15000 in 975.1 s; 594 failed ["500 b'<!doctype html>\\n<html lang=en>\\n<title>500 Internal Server Error</title>\\n<h1>Inte'", 'TimeoutError: timed out', 'TimeoutError: timed out']
+evented process: the same False, resident 492 MB at the start, 0 MB at the end; sockets still open 0
+errors in the log: 74
