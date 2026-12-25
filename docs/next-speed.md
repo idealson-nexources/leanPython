@@ -39,6 +39,10 @@ In instructions against `824e4f9`, both without the profile of clang: 0.98 for t
 
 One test that fails now and then, without this work and with it: `cycle` of `tests/capi`, at `40000 20` (MemoryError near a limit of addresses), 2 of 60 runs here on `e30da26` too. Not studied. (`thread_share` of `tests/conformance`, which could wait for ever, was a fault of the program: corrected in `07562f6`.)
 
+With the profile, `d3d79fe` against `824e4f9`: 0.980 for the mean of the 64 programs, `json.loads` 0.376, `re.compile` 0.852; the worst is `lines`, 1.0105, the price of the test that knows objects of C in a loop.
+
+Odoo, `render_public_asset` (`PHASES=blocks`), in seconds of processor time: 2.24 and 2.48 on `d3d79fe`, 2.49 on `824e4f9`, 0.60 with CPython. Shorter calls of lxml changed it little or not at all: to be profiled before anything else is written for it.
+
 An empty program: 52 MB resident, of which 36 are pages of the executable, shared by all processes that run it, and 14.5 its own (CPython 12 and 4). Living blocks: 9.8 MB, of which 4.6 compiled code (`census.py`).
 
 Since pull request 5, as its author measured: `y = x + 1; z = y` at the level of a module takes 1.042 times the instructions, the end of an object with `__del__` 1.033. Not looked at.
