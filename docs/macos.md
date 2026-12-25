@@ -68,6 +68,16 @@ On 25 December 2026, on an M1 Pro with macOS 27.3, against Homebrew's CPython 3.
 35 of the 438 files give no result: they are for another system, or want a resource or a module that was not there. `long double` has 8 bytes on ARM64, hence
 `tests/packages/cffi.darwin.out` and `numpy.darwin.out`, recorded from CPython. Not run on macOS: `tests/packages.sh` (packages compiled from source).
 
+## Checked on Linux after the port
+
+The port was written and tested on a Mac. Before it was merged it was built and checked on Linux x86-64: conformance with and without `LEANPYTHON_GCCHECK=1`, the tests in Lean,
+`tests/capi`, embedding with the shared and the static library, leanSpec's scripts, the ten native packages from PyPI, and the files of CPython's suite that it touches, beside
+the version before it. The 64 programs of the speed measure take 1.0014 times the instructions.
+
+- **One fault, for Linux only**, in the branch that a Mac never takes: `act (← if isMac then pure va else return …)`. Such a `return` leaves the whole function, so
+  `PyObject_CallFunctionObjArgs` gave back an address of the stack to every extension module. `tests/reads.py` refuses this now. What is written for two systems must be run on both.
+- `math.gamma` and `math.lgamma` follow CPython's own sum since the port: on Linux too, the last bits are now CPython's (they were not, on some of 81,000 values).
+
 ## Differences left
 
 - A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the

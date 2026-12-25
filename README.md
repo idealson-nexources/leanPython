@@ -22,6 +22,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | `pip` and PyPI | works, binary wheels included | all 133 of our list of widely used packages give CPython's output in one real use each ([table](tests/packages/PACKAGES.md)) |
 | Packages with native code | ten packages checked in depth | same output as CPython for each, from a wheel and compiled from source |
 | C API and embedding | works | small extension modules (`tests/capi`) print what CPython prints; programs in C can embed the interpreter |
+| Systems | Linux x86-64; macOS on Apple processors since 25 December 2026 | on macOS, of 41,922 tests of CPython's suite 126 fail, each with its reason; nine of the ten native packages checked, the tenth wants a database server ([docs/macos.md](docs/macos.md)). Linux on ARM64 and Windows: no |
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
