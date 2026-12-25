@@ -68,7 +68,7 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **`pandas`**: `sys.getrefcount` in special methods, copies of subclasses of `tzinfo`, the message of `in`. **`lake test`** crashed one run in thirty: the collector ran while a program in Lean had other threads.
 - **Values nested 100,000 levels deep** in threads with a small stack: 898 operations of 901 answer, none crashes; the calls of C code are counted apart from Python's functions.
 - **The end of a program** follows CPython's order: what daemon threads hold is not finalized.
-- **The corrected lot: `39f1b16`.** The three sessions measure it again.
+- **The corrected lot: `1a99570`.** The three sessions measure it again.
 
 ## Decisions that still hold
 

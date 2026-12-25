@@ -13,7 +13,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 
 ## Status
 
-*25 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The code is frozen**: only corrections of what the [final check](#order-of-the-work) finds come in. The version `ed43d48` was measured on 24 December; its faults are corrected in `39f1b16`, which is measured again. [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
+*25 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The code is frozen**: only corrections of what the [final check](#order-of-the-work) finds come in. The version `ed43d48` was measured on 24 December; its faults are corrected in `1a99570`, which is measured again. [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
 
 | Area | State | Measure |
 | --- | --- | --- |
@@ -26,10 +26,10 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
 | Speed | slower than CPython | <!-- speed.py mean -->about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs<!-- /mean --> |
-| Final check of everything | done on `ed43d48`, running again on its correction `39f1b16` | 99.41 % of CPython's 42,871 tests give CPython's result ([table](tests/final/results)); see the [plan](#order-of-the-work) |
+| Final check of everything | done on `ed43d48`, running again on its correction `1a99570` | 99.41 % of CPython's 42,871 tests give CPython's result ([table](tests/final/results)); see the [plan](#order-of-the-work) |
 | Odoo 20 | a database with 34 applications, the answers of its server and 40 steps in a browser are as with CPython | of Odoo's own tests, 4309 of 4310 give CPython's result so far, 11 groups of 24 ([docs/odoo.md](docs/odoo.md)) |
 
-How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **On the frozen version `ed43d48`: 99.41 % of the 42,871 tests as with CPython, no crash, and a reason for each difference.** The measure of its correction `39f1b16` is running; its figures will replace these.
+How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **On the frozen version `ed43d48`: 99.41 % of the 42,871 tests as with CPython, no crash, and a reason for each difference.** The measure of its correction `1a99570` is running; its figures will replace these.
 
 ## Features
 
@@ -248,7 +248,7 @@ The mean over 64 programs went from 3.34 times CPython's instructions to 2.88 wi
 
 ## What remains to be done
 
-The code is frozen. The final check of `ed43d48` found the faults that `39f1b16` corrects. What is left before the closing of the project is the same check on `39f1b16`, and its figures on this page. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
+The code is frozen. The final check of `ed43d48` found the faults that `1a99570` corrects. What is left before the closing of the project is the same check on `1a99570`, and its figures on this page. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
 
 ### Known faults
 
@@ -265,7 +265,7 @@ The code is frozen. The final check of `ed43d48` found the faults that `39f1b16`
 1. ~~Packages of PyPI, corrections of the C API, last round of speed.~~ Done.
 2. ~~**Code freeze**: only corrections of regressions after that.~~ Done on 24 December 2026: `acc1534`, opened again for the faults that Odoo showed, then `ed43d48`.
 3. **Final check on the frozen version**, running: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone; Odoo, with its own tests, against CPython 3.12. Three sessions do it, each on a machine of its own (`tests/final`, `tests/packages`, `tests/odoo`).
-4. Correction of what this check finds, and the check again: done once, on 25 December 2026 (`39f1b16`): memory lost by objects that C code makes, by views of buffers and by tasks of `gevent` that are stopped; references counted by two threads at the same time; `gevent` that stopped after 10,000 greenlets; three faults that `pandas` showed. The check of this version is running.
+4. Correction of what this check finds, and the check again: done once, on 25 December 2026 (`1a99570`): memory lost by objects that C code makes, by views of buffers and by tasks of `gevent` that are stopped; references counted by two threads at the same time; `gevent` that stopped after 10,000 greenlets; three faults that `pandas` showed. The check of this version is running.
 5. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason, or to the continuous work.
 
 ### Continuous work
