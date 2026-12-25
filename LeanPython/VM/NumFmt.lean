@@ -129,8 +129,16 @@ def floatRepr (f : Float) : String :=
 @[extern c inline "({ extern int snprintf(char*, size_t, const char*, ...); extern void* newlocale(int, const char*, void*); extern void* uselocale(void*); \
   static void* loc_; if (!loc_) loc_ = newlocale(0x1fbf, \"C\", (void*)0); char b_[512]; char m_[8] = \"%.*f\"; m_[3] = (char)#2; void* o_ = uselocale(loc_); snprintf(b_, 512, m_, (int)#3, #1); uselocale(o_); lean_mk_string(b_); })"]
 private opaque printfPrim (f : Float) (ty : UInt8) (prec : UInt32) : String
+/-- `%g` without the zeros after the point that the C library of macOS leaves when a half is rounded to them: `1.50e+03` for `%.3g` of 1505. -/
+def noZeros (t : String) : String :=
+  match t.splitOn "e" with
+  | [m, e] => if m.contains '.' then ((m.dropEndWhile (· == '0')).dropEndWhile (· == '.')).toString ++ "e" ++ e else t
+  | _ => t
+
 /-- `%.{prec}{ty}` of the C library, exact, for a finite float and at most 100 decimals. -/
-@[noinline] def printf (f : Float) (ty : UInt8) (prec : UInt32) : String := printfPrim f ty prec
+@[noinline] def printf (f : Float) (ty : UInt8) (prec : UInt32) : String :=
+  let t := printfPrim f ty prec
+  if System.Platform.isOSX && ty == 'g'.val.toUInt8 then noZeros t else t
 
 /-- Digits of `f` in the manner of C Python's `format_float_short`: negative?, then the text without sign.
 `ty` is one of `e`, `f`, `g`, `r`. -/

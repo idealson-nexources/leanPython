@@ -20,6 +20,18 @@ Under way; results in `18f0acb/`. 69fc463, the freeze before it, crashed in uvlo
 | orjson's suite, 10 times | 10 as CPython | 8; two runs have one failure each, in `test_memory.py` (`loads_keys`: 0.1 MiB above its limit of 4 MiB, `dumps_exc`: 1.4) |
 | `subprocess.run` alone | 7 bytes a call, 400,000 calls | level from 100,000 to 200,000 calls (20.7 MB) |
 
+**A crash is left**: gevent's `test__hub.py`, 40 of 40 (34b8a42 and 5c54401 pass; 69fc463 and c9c3b39 crash too, 3 of 3). `gevent-hub.sh` does it with two tests in 1.5 s; stack in `18f0acb/gevent-hub-stack.txt`: `sweepSleepers`,
+called while the blocks of a list are given back, reads the type of a block that is already free.
+
+**A leak**: a class made by Python that C puts into a dict made by C never ends, even after the dict was given back (`c-dict-tuple/`, 100 of 100; instances and functions end). c9c3b39 and 5c6d27e; with 34b8a42 and
+5c54401 a tuple alone was enough. msgspec 0.23.0 does this with each class that it is shown (`msgspec-release.py`: 3,000 of 3,000 stay).
+
+msgspec's own tests, 5c6d27e (CPython: no failure; two errors on both sides, the sdist has no `_core.c` where a test looks): 0.20.0, 0.21.1 and 0.22.0 14 failures (of 6,144 to 6,454 that pass with CPython), 0.23.0 17 of 7,469.
+No decoded value is wrong. 8: `sys.getrefcount` of a text is 4294967295 (as in multidict's suite); 5: equal texts of 33 characters are one object (`id`), CPython makes three; 1: one `getrefcount` of bytes under a memoryview is 5, not 3;
+in 0.23.0 also the leak above, and 2: `bytearray.__sizeof__` says the length, not the room that was reserved. 0.18.6 and 0.19.0: import and a small use only, their sdists hold no tests.
+
+numpy from its sources: the last digit of one matrix product, as with 34b8a42 (built without OpenBLAS).
+
 orjson's two failures are no loss: `orjson-turns.py` makes the same turn 41 times, the memory is level after the first; each test alone passes 12 times of 12. They need the whole suite, in a process of 290 MB.
 
 ## 5c54401 (`main`, after the merge of macOS/ARM64) against 34b8a42

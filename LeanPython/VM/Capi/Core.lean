@@ -95,7 +95,7 @@ def cstr (p : USize) : BaseIO String := do
 @[noinline] def ownV (v : Value) : BaseIO USize := ownPrim v
 @[noinline] def ownU (u : U) : BaseIO USize := ownPrim u
 -- a block that was given back has no tag and no fields: see `revive`
-@[extern c inline "({ lean_object* o_ = (lean_object*)#3; if (__builtin_expect(!lean_is_scalar(o_) && !(*(size_t*)o_ >> 48), 0)) lean_internal_panic(\"a value was asked for after its end\"); lean_inc(o_); o_; })"] private opaque getPrim {α : Type} [Nonempty α] (w : USize) : BaseIO α
+@[extern c inline "({ lean_object* o_ = (lean_object*)#3; if (__builtin_expect(!lean_is_scalar(o_) && !(*(size_t*)o_ >> 48), 0)) lean_internal_panic(\"a value was asked for after its end\"); lean_inc(o_); o_; })"] opaque getPrim {α : Type} [Nonempty α] (w : USize) : BaseIO α
 @[extern c inline "((lean_object*)#3)"] private opaque takePrim {α : Type} [Nonempty α] (w : USize) : BaseIO α
 /-- What a word stands for; the memory keeps its reference. -/
 @[noinline] def getV (w : USize) : BaseIO Value := getPrim w
@@ -129,7 +129,8 @@ def cstr (p : USize) : BaseIO String := do
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
 2 keys of the mirrors by their address, once asked for (`isMirror`).
 Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
-places, 5 key and 6 word of a place, 7 how many there are.
+places, 5 key and 6 word of a place, 7 how many there are, 8 the first of `v` cells, whose addresses stand at `k`, that belongs to an object of the table
+or that has a node (see `keyOf`, `nodesOf`), or `v`.
 A table gets twice the room when half of it is used, and half of it when an eighth is; without memory for the new one it stays, as long as a place is free. Its memory comes from the system and goes back there: `malloc` keeps at its
 end, for good, twice as much as the longest block that was ever freed, which is 64 MB after a table of some hundred thousand objects. The smallest table has 16 KB,
 a page of macOS. -/
@@ -140,7 +141,10 @@ a page of macOS. -/
     for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
       while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
     if (oc_) munmap(ot_, oc_ * 16); tab_[w_] = nt_; cap_[w_] = nc_; } } \
-  if (op_ == 3) for (r_ = k_; r_ < cap_[w_] && (!tab_[w_][2 * r_] || tab_[w_][2 * r_] & 1); r_++); else if (op_ == 4) r_ = cap_[w_]; else if (op_ == 7) r_ = num_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
+  if (op_ == 8) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, *c_ = (size_t*)k_; if (!num_[w_]) r_ = x_; else for (; r_ < x_; r_++) { size_t d_ = 0; \
+    for (; d_ < 5; d_ += 1 + !d_) { size_t y_ = c_[r_] + d_, i_ = (size_t)((y_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; while (t_[2 * i_] && t_[2 * i_] != y_) i_ = (i_ + 1) & m_; if (t_[2 * i_]) break; } \
+    if (d_ < 5) break; } } \
+  else if (op_ == 3) for (r_ = k_; r_ < cap_[w_] && (!tab_[w_][2 * r_] || tab_[w_][2 * r_] & 1); r_++); else if (op_ == 4) r_ = cap_[w_]; else if (op_ == 7) r_ = num_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
   else if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
@@ -206,9 +210,12 @@ def blockAlloc (size : USize) : BaseIO USize := do
 @[noinline] def heldFreed (more : UInt8 := 0) : BaseIO USize := heldFreedPrim more
 /-- In the block of a mirror that a list was seen to hold: the cell of the last such list. The word serves another purpose in objects that are not mirrors. -/
 def heldAt (p : USize) : USize := p - 48
-/-- Free a block, with the Lean word and the attributes that it has. -/
+/-- Free a block, with the Lean word and the attributes that it has. What is freed is in no table: C code ends blocks by itself (`PyObject_Free` in the
+`tp_dealloc` of a type of C), and one of them may stand for a value of Lean, as those of the capsules that Lean made do. -/
 def blockFree (p : USize) : BaseIO Unit := do
   if p != 0 then
+    let key ← peek (keyAt p)
+    if key != 0 then if (← mirrorAt key) == p then discard <| table 0 2 key 0
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     let w ← peek (wordAt p)
     let x ← peek (extraAt p)
@@ -497,6 +504,8 @@ initialize goneTags : Cell (Array (USize × USize)) ← mkCell #[]
 @[noinline] def typeGone : BaseIO Unit := typeGonePrim ()
 /-- Is the cell marked with some of these bits? -/
 @[extern c inline "(uint8_t)((((lean_object*)#1)->m_other & #2) != 0)"] private opaque markedPrim (r : USize) (bits : UInt32) : BaseIO Bool
+/-- Has the cell one of these marks? -/
+@[noinline] def marked (r : USize) (bits : UInt32) : BaseIO Bool := markedPrim r bits
 /-- Has a node ever been made for a dict or a set? Only instances of their subclasses have one: the block of the dict itself is found by the address of its cell. -/
 initialize sizeNodes : Cell Bool ← mkCell false
 /-- Number for a dict that gets a block, before its cell is marked. -/
@@ -570,6 +579,7 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[extern c inline "({ extern char PySet_Type[]; (size_t)PySet_Type; })"] private opaque setTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyCFunction_Type[]; (size_t)PyCFunction_Type; })"] opaque cfuncTyP (u : Unit) : USize
 @[extern c inline "({ extern char PyCell_Type[]; (size_t)PyCell_Type; })"] opaque cellTyP (u : Unit) : USize
+@[extern c inline "({ extern char PyCapsule_Type[]; (size_t)PyCapsule_Type; })"] opaque capsuleTyP (u : Unit) : USize
 @[noinline] def intTy : BaseIO USize := return intTyP ()
 @[noinline] def floatTy : BaseIO USize := return floatTyP ()
 @[noinline] def strTy : BaseIO USize := return strTyP ()
@@ -811,7 +821,8 @@ def dropWords (v : USize) : BaseIO Unit := do
   Gc.drop (← peek (v + 16))
   for i in [0, 8, 16, 24] do poke (v + i) 0
 /-- Free the sleeping blocks of the objects that ended: nothing tells their end. All sleeping blocks are looked at: done when there are twice as many as were
-left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). -/
+left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). It is never inside another one: what the
+blocks give back waits in `lateRefs`, so that nothing ends here. -/
 def sweepSleepers : BaseIO Unit := do
   let mut gone := #[]
   let mut found := 0
@@ -1609,6 +1620,10 @@ partial def native (p ty fl : USize) : M Value := .of do
       return .ok (.obj (← getV w) (← getU (← peek (refData g + 8))) (.owned g .unbound))
   (nativeFirst p ty fl).run
 partial def nativeFirst (p ty fl : USize) : M Value := do
+  -- one that Lean made has a value, the others are objects of C
+  if ty == capsuleTyP () then
+    let w ← peek (wordAt p)
+    if w != 0 then return ← getV w
   let c ← clsOf ty
   let pay ← if fl &&& fPayload == 0 then pure Value.unbound else do
     let w ← peek (wordAt p)
@@ -2384,6 +2399,8 @@ def endType (p : USize) : BaseIO Unit := do
   if bits != 0 then
     if bits &&& held24 != 0 then decRef? (← peek (p + 24))
     if bits &&& held32 != 0 then decRef? (← peek (p + 32))
+  -- it left the table before all this, and another block may have its place there
+  poke (keyAt p) 0
   blockFree p
   decRef ty
 

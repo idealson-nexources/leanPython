@@ -27,7 +27,7 @@ The modules of Enterprise are added to Community's. This repository is public an
 | A database with 25 applications and their demo data: 352 modules | no error on either side; the same 1,326 tables and columns, as many rows (213,000); 24 min 20 s against 6 min 53 s (3.5 times). The differences are those that two databases made by CPython have between them, and the order of the two persons told of two leave requests, for which the query of Odoo asks no order |
 | 2,275 requests to the server: views, lists, groups, Gantt charts, cohorts, 22 accounting reports (screen, PDF, XLSX), dashboards, documents, printed reports, pages of the site, a sale up to its invoice | 2,271 the same on the database of CPython, 2,272 on ours; 2.9 and 3.0 times CPython's time; no `MemoryError` within Odoo's limits. Three pages show a traceback on both sides, in which a mark is placed as in 3.12.16, where the other side was 3.12.3; the last one is a meeting that ended between the two runs |
 | The web client in Chromium: the 41 applications of the home menu, then accounting reports, a planning, a spreadsheet with its formula, a ticket, a subscription, Studio | 58 steps of 58 succeed on both databases, as with CPython; one opens another subscription on our database, of three with the same date, as on a second database made by CPython |
-| 21 groups of Enterprise's tests, `69fc463` | under way |
+| 21 groups of Enterprise's tests, `968ae92` then `c9c3b39` | under way |
 
 ## Known differences
 

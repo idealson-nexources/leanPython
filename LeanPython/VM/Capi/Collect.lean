@@ -82,6 +82,43 @@ private def attrsOf (p : USize) : BaseIO USize := do
 private def mend (p : USize) : BaseIO Unit := do
   let w ← attrsOf p
   if w != 0 && w &&& 1 == 0 then if (← peek (w + 8)) == 1 then ((← getU w).ref Dict).set Dict.empty
+/-- Put `x` into the cell `r` if the collector emptied it. The block of a list, a dict or a set is told, as when Lean changes it. Those who watch a dict are
+not: their code cannot run now, and the end of the dict is told later. -/
+@[noinline] private def putBack {α : Type} (r : U) (x : BaseIO α) : BaseIO Unit := do
+  if ← emptied r.raw then
+    poke (r.raw + 8) (← ownPrim (← x))
+    if ← marked r.raw 2 then (← lentOut.get) r.raw
+/-- The collector has emptied the cells of this value, which C code still has: they get what `tp_clear` leaves in CPython. `old`: what was in the first.
+The state of an object that only its own module knows (`opq`) stays empty. -/
+private partial def leaveVoid (v : Value) (old : USize) : BaseIO Unit := do
+  let was := old != 0 && old &&& 1 == 0
+  match v with
+  | .dict r | .module r => putBack r (pure Dict.empty)
+  | .list r => putBack r (pure (#[] : Array Value))
+  | .set r | .fset r => putBack r (pure PSet.empty)
+  | .func r => if was then putBack r do
+    let d : FuncData ← getPrim old
+    -- code of C may still call it: it finds nothing
+    return { code := d.code, defaults := #[], caps := ← d.caps.mapM fun _ => return .cell (← mkU Value.unbound), globals := ← mkU Dict.empty, attrs := ← mkU Dict.empty
+             doc := .none, module := .none, builtins := ← mkU Dict.empty : FuncData }
+  | .obj _ attrs p =>
+    putBack attrs (pure Dict.empty)
+    leaveVoid p 0
+  | .owned _ p => leaveVoid p 0
+  | .exc r => putBack r (pure ({} : ExcData))
+  | .desc _ r => if was then putBack r do
+    let d : DescData ← getPrim old
+    return ({ name := d.name, owner := .none } : DescData)
+  | .prop r => putBack r (pure ({} : PropData))
+  | .staticm r | .classm r => putBack r (pure Value.none)
+  | .weak r => putBack r (pure ({} : WeakData))
+  | .iter _ r => putBack r (pure Iter.done)
+  | .gen _ r => if was then putBack r do
+    let d : GenState ← getPrim old
+    return { frame := d.frame, stack := [], status := .done, name := d.name, qual := d.qual, closed := true : GenState }
+  | .dview _ r => putBack r (pure Dict.empty)
+  | .mproxy v => leaveVoid v 0
+  | _ => pure ()
 private def ownWord (out w : USize) : BaseIO Unit := do if w != 0 && w &&& 1 == 0 then pushWord out w
 /-- Lean objects that a node owns. -/
 private def leanRefs (p fl out : USize) : BaseIO Unit := do
@@ -424,6 +461,25 @@ initialize startHooks.modify (·.push do
     hold := incRef
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
+    void := fun natives cells old n => do
+      if (← table 0 7 0 0) != 0 then
+        let mut i ← table 0 8 cells n
+        while i < n do
+          let r ← peek (cells + 8 * i)
+          -- the last: an instance whose `__dict__` lives
+          let node ← nodesOf r
+          for p in [← mirrorGet r, ← mirrorGet (r + 2), ← mirrorGet (r + 4), ← if node == 0 then pure 0 else peek (node + 16)] do
+            if p != 0 then
+              let w ← peek (wordAt p)
+              if w != 0 then leaveVoid (← getV w) (← peek (old + 8 * i))
+          i := i + 1
+          i := i + (← table 0 8 (cells + 8 * i) (n - i))
+      -- what an object of C has of a built-in base
+      for p in natives do
+        if (← flagsOf (← tyOf p)) &&& fPayload != 0 then
+          let w ← peek (wordAt p)
+          if w != 0 then leaveVoid (← getV w) 0
+        mend p
     unlink := fun p => do
       -- the first one after the cells were emptied: no C code ran since. Not within `between`, which looks first at the objects in the cells that C has, and at their classes
       for i in [0:(← peek types).toNat] do husk (← peek ((← peek (types + 16)) + 8 * i.toUSize))

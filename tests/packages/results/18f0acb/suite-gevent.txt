@@ -1,0 +1,14 @@
+/home/user/out/tests/packages/suites/gevent.sh: line 6: 27958 Segmentation fault      timeout -k 5 "${T:-300}" "$p" -m "gevent.tests.$n" > "$o/$n.txt" 2>&1 < /dev/null
+21c21
+< test__core_timer 1 Ran 4 tests FAILED (failures=1)
+---
+> test__core_timer 0 Ran 4 tests OK
+45c45
+< test__hub 0 Ran 18 tests OK
+---
+> test__hub 139 
+105c105
+< test__socket 0 Ran 26 tests OK (skipped=3)
+---
+> test__socket 1 Ran 26 tests FAILED (failures=1, skipped=3)
+132 files of 135 as CPython
