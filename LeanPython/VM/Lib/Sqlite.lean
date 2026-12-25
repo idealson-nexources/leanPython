@@ -832,12 +832,14 @@ def blobRead (b : Blob) (k : Con) (n at' : Nat) : M ByteArray := do
   let out ← roomM n
   blobError k (← blockingInt "sqlite3_blob_read" #[.p b.blob, .b out, .i n, .i at'])
   return out.extract 0 n
-def blobLen (b : Blob) : M Nat := return (← ci "sqlite3_blob_bytes" #[.p b.blob]).toNat
+def blobLen (b : Blob) : M Nat := do if b.blob == 0 then return 0 else return (← ci "sqlite3_blob_bytes" #[.p b.blob]).toNat
 def blobWrite (b : Blob) (k : Con) (d : ByteArray) (at' : Nat) : M Unit := do
   if d.size > (← blobLen b) - at' then valueError "data longer than blob length"
   blobError k (← blockingInt "sqlite3_blob_write" #[.p b.blob, z d, .i d.size, .i at'])
-def blobIndex (b : Blob) (x : Value) : M Nat := do
+/-- `v` is the blob, which `__index__` of `x` may close: it has no bytes then. -/
+def blobIndex (v x : Value) : M Nat := do
   let i ← index x
+  let b ← (← payload Blob v).get
   if i > 0x7FFFFFFFFFFFFFFF || i < -0x8000000000000000 then indexError s!"cannot fit '{← typeName x}' into an index-sized integer"
   let n ← blobLen b
   let j := if i < 0 then i + n else i
@@ -875,11 +877,11 @@ initialize do
     r.modify fun b => { b with offset := b.offset + n }
     return .bytes d
   regS blobT "write" "data, /" fun v a => do
-    let d ← bytesArg a[0]!
-    let (r, b, k) ← blobOf v
-    blobWrite b k d b.offset.toNat
-    r.modify fun b => { b with offset := b.offset + d.size }
-    return .none
+    withBytes a[0]! fun d => do
+      let (r, b, k) ← blobOf v
+      blobWrite b k d b.offset.toNat
+      r.modify fun b => { b with offset := b.offset + d.size }
+      return .none
   regS blobT "seek" "offset, origin=, /" fun v a => do
     let o ← cInt a[0]!
     let w ← if a[1]! matches .unbound then pure 0 else cInt a[1]!
@@ -897,9 +899,11 @@ initialize do
   regS blobT "tell" "" fun v _ => do let (_, b, _) ← blobOf v; return .int b.offset
   regS blobT "__len__" "" fun v _ => do let (_, b, _) ← blobOf v; return .int (← blobLen b)
   regS blobT "__getitem__" "key, /" fun v a => do
-    let (_, b, k) ← blobOf v
+    let (r, b, k) ← blobOf v
     match a[0]! with
     | .slice x y s =>
+      let (x, y, s) ← sliceNums x y s
+      let b ← r.get
       let (lo, st, n) ← sliceSpan x y s (← blobLen b)
       if n == 0 then return .bytes .empty
       if st == 1 then return .bytes (← blobRead b k n lo.toNat)
@@ -907,16 +911,19 @@ initialize do
       return .bytes ⟨pick d.data (lo, st, n)⟩
     | x =>
       if (← special x "__index__").isNone then typeError "Blob indices must be integers"
-      return .int ((← blobRead b k 1 (← blobIndex b x))[0]!).toNat
+      let i ← blobIndex v x
+      return .int ((← blobRead b k 1 i)[0]!).toNat
   let store (v x d : Value) : M Value := do
-    let (_, b, k) ← blobOf v
+    let (r, b, k) ← blobOf v
     match x with
     | .slice p q s =>
       if d matches .unbound then typeError "Blob doesn't support slice deletion"
-      let len ← blobLen b
+      let (p, q, s) ← sliceNums p q s
+      let len ← blobLen (← r.get)
       let (lo, st, n) ← sliceSpan p q s len
       if n == 0 then return .none
       let d ← bytesArg d
+      let (_, b, k) ← blobOf v
       if d.size != n then indexError "Blob slice assignment is wrong size"
       if st == 1 then blobWrite b k d lo.toNat
       else
@@ -927,7 +934,7 @@ initialize do
       if (← special x "__index__").isNone then typeError "Blob indices must be integers"
       if d matches .unbound then typeError "Blob doesn't support item deletion"
       if !isInt d then typeError s!"'{← typeName d}' object cannot be interpreted as an integer"
-      let i ← blobIndex b x
+      let i ← blobIndex v x
       let n ← index d
       if n < 0 || n > 255 then valueError "byte must be in range(0, 256)"
       blobWrite b k ⟨#[n.toNat.toUInt8]⟩ i

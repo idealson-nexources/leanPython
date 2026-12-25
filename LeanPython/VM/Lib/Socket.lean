@@ -7,52 +7,6 @@ set_option autoImplicit false
 namespace LeanPython.VM.SocketMod
 open Ffi
 
-def constText : String := "AF_UNSPEC=0 AF_INET=2 AF_UNIX=1 AF_AX25=3 AF_IPX=4 AF_APPLETALK=5 AF_NETROM=6 AF_BRIDGE=7 AF_ATMPVC=8 AF_ALG=38 AF_X25=9 AF_INET6=10 AF_ROSE=11 \
-  AF_DECnet=12 AF_NETBEUI=13 AF_SECURITY=14 AF_KEY=15 AF_NETLINK=16 NETLINK_ROUTE=0 NETLINK_USERSOCK=2 NETLINK_FIREWALL=3 NETLINK_NFLOG=5 \
-  NETLINK_XFRM=6 NETLINK_IP6_FW=13 NETLINK_DNRTMSG=14 NETLINK_CRYPTO=21 AF_VSOCK=40 SO_VM_SOCKETS_BUFFER_SIZE=0 SO_VM_SOCKETS_BUFFER_MIN_SIZE=1 \
-  SO_VM_SOCKETS_BUFFER_MAX_SIZE=2 VMADDR_CID_ANY=4294967295 VMADDR_PORT_ANY=4294967295 VMADDR_CID_HOST=2 VM_SOCKETS_INVALID_VERSION=4294967295 \
-  IOCTL_VM_SOCKETS_GET_LOCAL_CID=1977 AF_ROUTE=16 AF_ASH=18 AF_ECONET=19 AF_ATMSVC=20 AF_SNA=22 AF_IRDA=23 AF_PPPOX=24 AF_WANPIPE=25 AF_LLC=26 \
-  AF_CAN=29 PF_CAN=29 AF_RDS=21 PF_RDS=21 AF_PACKET=17 PF_PACKET=17 PACKET_HOST=0 PACKET_BROADCAST=1 PACKET_MULTICAST=2 PACKET_OTHERHOST=3 \
-  PACKET_OUTGOING=4 PACKET_LOOPBACK=5 PACKET_FASTROUTE=6 AF_TIPC=30 TIPC_ADDR_NAMESEQ=1 TIPC_ADDR_NAME=2 TIPC_ADDR_ID=3 TIPC_ZONE_SCOPE=1 \
-  TIPC_CLUSTER_SCOPE=2 TIPC_NODE_SCOPE=3 SOL_TIPC=271 TIPC_IMPORTANCE=127 TIPC_SRC_DROPPABLE=128 TIPC_DEST_DROPPABLE=129 TIPC_CONN_TIMEOUT=130 \
-  TIPC_LOW_IMPORTANCE=0 TIPC_MEDIUM_IMPORTANCE=1 TIPC_HIGH_IMPORTANCE=2 TIPC_CRITICAL_IMPORTANCE=3 TIPC_SUB_PORTS=1 TIPC_SUB_SERVICE=2 \
-  TIPC_SUB_CANCEL=4 TIPC_WAIT_FOREVER=-1 TIPC_PUBLISHED=1 TIPC_WITHDRAWN=2 TIPC_SUBSCR_TIMEOUT=3 TIPC_CFG_SRV=0 TIPC_TOP_SRV=1 ALG_SET_KEY=1 \
-  ALG_SET_IV=2 ALG_SET_OP=3 ALG_SET_AEAD_ASSOCLEN=4 ALG_SET_AEAD_AUTHSIZE=5 ALG_SET_PUBKEY=6 ALG_OP_DECRYPT=0 ALG_OP_ENCRYPT=1 ALG_OP_SIGN=2 \
-  ALG_OP_VERIFY=3 ETHERTYPE_ARP=2054 ETHERTYPE_IP=2048 ETHERTYPE_IPV6=34525 ETHERTYPE_VLAN=33024 ETH_P_ALL=3 SOCK_STREAM=1 SOCK_DGRAM=2 SOCK_RAW=3 \
-  SOCK_SEQPACKET=5 SOCK_RDM=4 SOCK_CLOEXEC=524288 SOCK_NONBLOCK=2048 SO_DEBUG=1 SO_ACCEPTCONN=30 SO_REUSEADDR=2 SO_INCOMING_CPU=49 SO_KEEPALIVE=9 \
-  SO_DONTROUTE=5 SO_BROADCAST=6 SO_LINGER=13 SO_OOBINLINE=10 SO_REUSEPORT=15 SO_SNDBUF=7 SO_RCVBUF=8 SO_SNDLOWAT=19 SO_RCVLOWAT=18 SO_SNDTIMEO=21 \
-  SO_RCVTIMEO=20 SO_ERROR=4 SO_TYPE=3 SO_PASSCRED=16 SO_PEERCRED=17 SO_PASSSEC=34 SO_PEERSEC=31 SO_BINDTODEVICE=25 SO_PRIORITY=12 SO_MARK=36 \
-  SO_DOMAIN=39 SO_PROTOCOL=38 SOMAXCONN=4096 SCM_RIGHTS=1 SCM_CREDENTIALS=2 MSG_OOB=1 MSG_PEEK=2 MSG_DONTROUTE=4 MSG_DONTWAIT=64 MSG_EOR=128 \
-  MSG_TRUNC=32 MSG_CTRUNC=8 MSG_WAITALL=256 MSG_NOSIGNAL=16384 MSG_CMSG_CLOEXEC=1073741824 MSG_ERRQUEUE=8192 MSG_CONFIRM=2048 MSG_MORE=32768 \
-  MSG_FASTOPEN=536870912 SOL_SOCKET=1 SOL_IP=0 SOL_TCP=6 SOL_UDP=17 SOL_CAN_BASE=100 SOL_CAN_RAW=101 CAN_RAW=1 CAN_EFF_FLAG=2147483648 \
-  CAN_RTR_FLAG=1073741824 CAN_ERR_FLAG=536870912 CAN_SFF_MASK=2047 CAN_EFF_MASK=536870911 CAN_ERR_MASK=536870911 CAN_ISOTP=6 CAN_J1939=7 \
-  CAN_RAW_FILTER=1 CAN_RAW_LOOPBACK=3 CAN_RAW_RECV_OWN_MSGS=4 CAN_RAW_FD_FRAMES=5 CAN_RAW_JOIN_FILTERS=6 CAN_BCM=2 CAN_BCM_TX_SETUP=1 \
-  CAN_BCM_TX_DELETE=2 CAN_BCM_TX_READ=3 CAN_BCM_TX_SEND=4 CAN_BCM_RX_SETUP=5 CAN_BCM_RX_DELETE=6 CAN_BCM_RX_READ=7 CAN_BCM_TX_STATUS=8 \
-  CAN_BCM_TX_EXPIRED=9 CAN_BCM_RX_STATUS=10 CAN_BCM_RX_TIMEOUT=11 CAN_BCM_RX_CHANGED=12 CAN_BCM_SETTIMER=1 CAN_BCM_STARTTIMER=2 CAN_BCM_TX_COUNTEVT=4 \
-  CAN_BCM_TX_ANNOUNCE=8 CAN_BCM_TX_CP_CAN_ID=16 CAN_BCM_RX_FILTER_ID=32 CAN_BCM_RX_CHECK_DLC=64 CAN_BCM_RX_NO_AUTOTIMER=128 \
-  CAN_BCM_RX_ANNOUNCE_RESUME=256 CAN_BCM_TX_RESET_MULTI_IDX=512 CAN_BCM_RX_RTR_FRAME=1024 CAN_BCM_CAN_FD_FRAME=2048 J1939_MAX_UNICAST_ADDR=253 \
-  J1939_IDLE_ADDR=254 J1939_NO_ADDR=255 J1939_NO_NAME=0 J1939_PGN_REQUEST=59904 J1939_PGN_ADDRESS_CLAIMED=60928 J1939_PGN_ADDRESS_COMMANDED=65240 \
-  J1939_PGN_PDU1_MAX=261888 J1939_PGN_MAX=262143 J1939_NO_PGN=262144 SO_J1939_FILTER=1 SO_J1939_PROMISC=2 SO_J1939_SEND_PRIO=3 SO_J1939_ERRQUEUE=4 \
-  SCM_J1939_DEST_ADDR=1 SCM_J1939_DEST_NAME=2 SCM_J1939_PRIO=3 SCM_J1939_ERRQUEUE=4 J1939_NLA_PAD=0 J1939_NLA_BYTES_ACKED=1 J1939_EE_INFO_NONE=0 \
-  J1939_EE_INFO_TX_ABORT=1 J1939_FILTER_MAX=512 SOL_ALG=279 IPPROTO_IP=0 IPPROTO_HOPOPTS=0 IPPROTO_ICMP=1 IPPROTO_IGMP=2 IPPROTO_IPV6=41 IPPROTO_IPIP=4 \
-  IPPROTO_TCP=6 IPPROTO_EGP=8 IPPROTO_PUP=12 IPPROTO_UDP=17 IPPROTO_UDPLITE=136 UDPLITE_SEND_CSCOV=10 UDPLITE_RECV_CSCOV=11 IPPROTO_IDP=22 \
-  IPPROTO_TP=29 IPPROTO_ROUTING=43 IPPROTO_FRAGMENT=44 IPPROTO_RSVP=46 IPPROTO_GRE=47 IPPROTO_ESP=50 IPPROTO_AH=51 IPPROTO_ICMPV6=58 IPPROTO_NONE=59 \
-  IPPROTO_DSTOPTS=60 IPPROTO_PIM=103 IPPROTO_SCTP=132 IPPROTO_RAW=255 IPPORT_RESERVED=1024 IPPORT_USERRESERVED=5000 INADDR_ANY=0 \
-  INADDR_BROADCAST=4294967295 INADDR_LOOPBACK=2130706433 INADDR_UNSPEC_GROUP=3758096384 INADDR_ALLHOSTS_GROUP=3758096385 \
-  INADDR_MAX_LOCAL_GROUP=3758096639 INADDR_NONE=4294967295 IP_OPTIONS=4 IP_HDRINCL=3 IP_TOS=1 IP_TTL=2 IP_RECVOPTS=6 IP_RECVRETOPTS=7 IP_RECVTOS=13 \
-  IP_RETOPTS=7 IP_MULTICAST_IF=32 IP_MULTICAST_TTL=33 IP_MULTICAST_LOOP=34 IP_ADD_MEMBERSHIP=35 IP_DROP_MEMBERSHIP=36 IP_DEFAULT_MULTICAST_TTL=1 \
-  IP_DEFAULT_MULTICAST_LOOP=1 IP_MAX_MEMBERSHIPS=20 IP_TRANSPARENT=19 IP_PKTINFO=8 IP_UNBLOCK_SOURCE=37 IP_BLOCK_SOURCE=38 IP_ADD_SOURCE_MEMBERSHIP=39 \
-  IP_DROP_SOURCE_MEMBERSHIP=40 IPV6_JOIN_GROUP=20 IPV6_LEAVE_GROUP=21 IPV6_MULTICAST_HOPS=18 IPV6_MULTICAST_IF=17 IPV6_MULTICAST_LOOP=19 \
-  IPV6_UNICAST_HOPS=16 IPV6_V6ONLY=26 IPV6_CHECKSUM=7 IPV6_DSTOPTS=59 IPV6_HOPLIMIT=52 IPV6_HOPOPTS=54 IPV6_NEXTHOP=9 IPV6_PKTINFO=50 \
-  IPV6_RECVDSTOPTS=58 IPV6_RECVHOPLIMIT=51 IPV6_RECVHOPOPTS=53 IPV6_RECVPKTINFO=49 IPV6_RECVRTHDR=56 IPV6_RECVTCLASS=66 IPV6_RTHDR=57 \
-  IPV6_RTHDRDSTOPTS=55 IPV6_RTHDR_TYPE_0=0 IPV6_TCLASS=67 TCP_NODELAY=1 TCP_MAXSEG=2 TCP_CORK=3 TCP_KEEPIDLE=4 TCP_KEEPINTVL=5 TCP_KEEPCNT=6 \
-  TCP_SYNCNT=7 TCP_LINGER2=8 TCP_DEFER_ACCEPT=9 TCP_WINDOW_CLAMP=10 TCP_INFO=11 TCP_QUICKACK=12 TCP_CONGESTION=13 TCP_MD5SIG=14 \
-  TCP_THIN_LINEAR_TIMEOUTS=16 TCP_THIN_DUPACK=17 TCP_USER_TIMEOUT=18 TCP_REPAIR=19 TCP_REPAIR_QUEUE=20 TCP_QUEUE_SEQ=21 TCP_REPAIR_OPTIONS=22 \
-  TCP_FASTOPEN=23 TCP_TIMESTAMP=24 EAI_ADDRFAMILY=-9 EAI_AGAIN=-3 EAI_BADFLAGS=-1 EAI_FAIL=-4 EAI_FAMILY=-6 EAI_MEMORY=-10 EAI_NODATA=-5 EAI_NONAME=-2 \
-  EAI_OVERFLOW=-12 EAI_SERVICE=-8 EAI_SOCKTYPE=-7 EAI_SYSTEM=-11 AI_PASSIVE=1 AI_CANONNAME=2 AI_NUMERICHOST=4 AI_NUMERICSERV=1024 AI_ALL=16 \
-  AI_ADDRCONFIG=32 AI_V4MAPPED=8 NI_MAXHOST=1025 NI_MAXSERV=32 NI_NOFQDN=4 NI_NUMERICHOST=1 NI_NAMEREQD=8 NI_NUMERICSERV=2 NI_DGRAM=16 SHUT_RD=0 \
-  SHUT_WR=1 SHUT_RDWR=2"
-
 /-- Addresses are handled in the form of Linux; those of macOS begin with their length and a family of one byte, and their `AF_INET6` is 30. -/
 def afInet6 : Int := plat 10 30
 def famIn (n : Int) : Int := if !isMac then n else if n == 30 then 10 else if n == 1 || n == 2 then n else n + 1000
@@ -320,33 +274,39 @@ def toAddr0 (s : Sock) (v : Value) (caller : String) : M ByteArray := do
 
 def toAddr (s : Sock) (v : Value) (caller : String) : M ByteArray := return addrOut (← toAddr0 s v caller)
 
-/-- Wait until the descriptor is ready; false on time-out. -/
-partial def wait (fd : Int) (write : Bool) (deadline : Option Nat) : M Bool := do
+/-- Wait until a socket is ready; false on time-out. A closed one is: what is called next says so. -/
+partial def wait (r : Cell Sock) (write : Bool) (deadline : Option Nat) : M Bool := do
+  let fd := (← r.get).fd
+  if fd < 0 then return true
   let pf := struct [(fd, 4), (if write then 4 else 1, 2), (0, 2)]
   let now ← IO.monoNanosNow
   let ms : Int := match deadline with
     | none => -1
     | some d => if now ≥ d then 0 else (((d - now + 999999) / 1000000 : Nat) : Int)
-  let r := int32 (← blocking "poll" #[.b pf, .i 1, .i (min ms 0x7FFFFFFF)])
-  if r < 0 then
-    if (← errno) == 4 then (← signalHook.get); return ← wait fd write deadline
+  let n := int32 (← blocking "poll" #[.b pf, .i 1, .i (min ms 0x7FFFFFFF)])
+  if n < 0 then
+    if (← errno) == 4 then (← signalHook.get); return ← wait r write deadline
     osErr
-  return r > 0
+  return n > 0
 
 def timedOut {α : Type} : M α := raise "TimeoutError" "timed out"
 
-/-- A call that may block: it obeys the time limit and is repeated when interrupted. -/
-partial def sockCall (s : Sock) (write : Bool) (fn : String) (args : Array Arg) (deadline : Option Nat := none) : M Int := do
-  let now ← IO.monoNanosNow
-  let dl : Option Nat := if s.timeout > 0 then some (deadline.getD (now + s.timeout.toNat)) else none
-  if s.timeout > 0 then
-    let ok ← wait s.fd write dl
+/-- A call that may block, on the descriptor of a socket and `args`: it obeys the time limit and is repeated when interrupted. The descriptor is
+read again after each wait, as in CPython: another thread may close the socket meanwhile, and the system give its number to another file. -/
+partial def sockCall (r : Cell Sock) (write : Bool) (fn : String) (args : Array Arg) (deadline : Option Nat := none) (timeout : Option Int := none) : M Int := do
+  let timeout ← match timeout with
+    | some t => pure t
+    | none => do pure (← r.get).timeout
+  let dl ← if timeout > 0 then do pure (some (deadline.getD ((← IO.monoNanosNow) + timeout.toNat))) else pure none
+  if timeout > 0 then
+    let ok ← wait r write dl
     if !ok then timedOut
-  let r ← if fn.startsWith "accept" then blockingInt fn args else blocking fn args
-  if r ≥ 0 then return r
+  let all := #[.i (← r.get).fd] ++ args
+  let n ← if fn.startsWith "accept" then blockingInt fn all else blocking fn all
+  if n ≥ 0 then return n
   let e ← errno
-  if e == 4 then (← signalHook.get); return ← sockCall s write fn args dl
-  if s.timeout > 0 && linuxErr e == 11 then return ← sockCall s write fn args dl
+  if e == 4 then (← signalHook.get); return ← sockCall r write fn args dl timeout
+  if linuxErr e == 11 then if (← r.get).timeout > 0 then return ← sockCall r write fn args dl timeout
   osErrN e
 
 def setBlock (fd : Int) (block : Bool) : M Unit := do
@@ -373,16 +333,17 @@ def fresh (fd family type proto : Int) : M Sock := do
   if t ≥ 0 && !nb then setBlock fd false
   return { fd, family, type := clean, proto, timeout := t }
 
-def connectNow (s : Sock) (a : ByteArray) : M (Option Int) := do
-  let r := int32 (← blocking "connect" #[.i s.fd, .b a, .i a.size])
-  if r == 0 then return none
+def connectNow (r : Cell Sock) (a : ByteArray) : M (Option Int) := do
+  let n := int32 (← blocking "connect" #[.i (← r.get).fd, .b a, .i a.size])
+  if n == 0 then return none
   let e ← errno
+  let s ← r.get
   let go ← if e == 4 then do (← signalHook.get); pure (s.timeout != 0) else pure (s.timeout > 0 && linuxErr e == 115)
   if !go then return some e
   let dl ← if s.timeout > 0 then do pure (some ((← IO.monoNanosNow) + s.timeout.toNat)) else pure none
-  if !(← wait s.fd true dl) then return some (-1)
+  if !(← wait r true dl) then return some (-1)
   let o ← room 4
-  if (← ci "getsockopt" #[.i s.fd, .i solSocket, .i (plat 4 0x1007), .b o, .b (← Ffi.fresh (leBytes 4 4))]) < 0 then return some (← errno)
+  if (← ci "getsockopt" #[.i (← r.get).fd, .i solSocket, .i (plat 4 0x1007), .b o, .b (← Ffi.fresh (leBytes 4 4))]) < 0 then return some (← errno)
   return if i32 o 0 == 0 || linuxErr (i32 o 0) == 106 then none else some (i32 o 0)
 
 /-- Header of a control message, and what sizes are rounded up to. -/
@@ -395,7 +356,7 @@ def msghdr (name nameLen iov iovs ctl ctlLen : Int) : ByteArray :=
   else struct [(name, 8), (nameLen, 8), (iov, 8), (iovs, 8), (ctl, 8), (ctlLen, 8), (0, 8)]
 
 /-- `recvmsg` into buffers of the given sizes: count, the buffers, control messages, flags, address. -/
-def recvmsg (s : Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array ByteArray × Value × Int × Value) := do
+def recvmsg (r : Cell Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array ByteArray × Value × Int × Value) := do
   if ctl < 0 || ctl > 0x7FFFFFFF then valueError "invalid ancillary data buffer length"
   let bufs ← sizes.mapM (room ·)
   let mut iov := ByteArray.empty
@@ -404,7 +365,7 @@ def recvmsg (s : Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array B
   let cb ← roomM ctl.toNat
   let cp ← dataPtr cb
   let msg := msghdr (toI (← dataPtr addr)) 128 (toI (← dataPtr iov)) bufs.size (if ctl == 0 then 0 else toI cp) ctl
-  let n ← sockCall s false "recvmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b addr, .b cb, .b iov] ++ bufs.map .b)
+  let n ← sockCall r false "recvmsg" (#[.b msg, .i flags, .null, .null, .null, .null, .null, .b addr, .b cb, .b iov] ++ bufs.map .b)
   let clen := if isMac then u32 msg 40 else u64 msg 40
   let mut o := 0
   let mut out := #[]
@@ -416,6 +377,7 @@ def recvmsg (s : Sock) (sizes : Array Nat) (ctl flags : Int) : M (Nat × Array B
     out := out.push (.tuple #[.int (i32 cb (o + cmsgHead - 8)), .int (i32 cb (o + cmsgHead - 4)), .bytes (cb.extract (o + cmsgHead) e)])
     if o + l > clen then break
     o := o + (l + cmsgAlign - 1) / cmsgAlign * cmsgAlign
+  let s ← r.get
   return (n.toNat, bufs, ← mkList out, i32 msg (plat 48 44), ← fromAddr (addrIn addr) (min 128 (u32 msg 8)) s.fd s.proto)
 
 initialize do
@@ -496,16 +458,18 @@ initialize do
     let s ← get v
     let b ← toAddr s a[0]! "bind"
     audit "socket.bind" #[v, a[0]!]
-    chk (int32 (← blocking "bind" #[.i s.fd, .b b, .i b.size]))
+    chk (int32 (← blocking "bind" #[.i (← get v).fd, .b b, .i b.size]))
   regS sockT "listen" "backlog=128, /" fun v a => do
     let n ← cInt? a[0]! 128
     chk (← ci "listen" #[.i (← get v).fd, .i (max n 0)])
-  regS sockT "shutdown" "how, /" fun v a => do chk (← ci "shutdown" #[.i (← get v).fd, .i (← cInt a[0]!)])
+  regS sockT "shutdown" "how, /" fun v a => do
+    let how ← cInt a[0]!
+    chk (← ci "shutdown" #[.i (← get v).fd, .i how])
   regS sockT "connect" "address, /" fun v a => do
     let s ← get v
     let b ← toAddr s a[0]! "connect"
     audit "socket.connect" #[v, a[0]!]
-    match ← connectNow s b with
+    match ← connectNow (← cell v) b with
     | none => return .none
     | some (-1) => timedOut
     | some e => osErrN e
@@ -513,15 +477,16 @@ initialize do
     let s ← get v
     let b ← toAddr s a[0]! "connect_ex"
     audit "socket.connect" #[v, a[0]!]
-    match ← connectNow s b with
+    match ← connectNow (← cell v) b with
     | none => return .int 0
     | some e => return .int (if e == -1 then plat 11 35 else e)
   regS sockT "_accept" "" fun v _ => do
-    let s ← get v
+    let r ← cell v
     let b ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
-    let fd ← sockCall s false (if isMac then "accept" else "accept4") #[.i s.fd, .b b, .b l, .i 0x80000]
+    let fd ← sockCall r false (if isMac then "accept" else "accept4") #[.b b, .b l, .i 0x80000]
     let fd ← if isMac then cloexec fd else pure fd
+    let s ← r.get
     return .tuple #[.int fd, ← fromAddr (addrIn b) (u32 l 0) s.fd s.proto]
   for n in ["getsockname", "getpeername"] do
     regS sockT n "" fun v _ => do
@@ -530,25 +495,26 @@ initialize do
       let s ← get v
       if (← ci n #[.i s.fd, .b b, .b l]) < 0 then osErr
       fromAddr (addrIn b) (min 128 (u32 l 0)) s.fd s.proto
-  let recv (s : Sock) (n : Nat) (flags : Int) : M ByteArray := do
+  let recv (s : Cell Sock) (n : Nat) (flags : Int) : M ByteArray := do
     if n == 0 then return ByteArray.empty
     let b ← roomM n
-    let r ← sockCall s false "recv" #[.i s.fd, .b b, .i n, .i flags]
+    let r ← sockCall s false "recv" #[.b b, .i n, .i flags]
     return if r.toNat == n then b else b.extract 0 r.toNat
-  let recvfrom (s : Sock) (n : Nat) (flags : Int) : M (ByteArray × Value) := do
+  let recvfrom (r : Cell Sock) (n : Nat) (flags : Int) : M (ByteArray × Value) := do
     let b ← roomM n
     let ad ← room 128
     let l ← Ffi.fresh (leBytes 128 4 ++ leBytes 0 1)
-    let r ← sockCall s false "recvfrom" #[.i s.fd, .b b, .i n, .i flags, .b ad, .b l]
-    return (b.extract 0 r.toNat, ← fromAddr (addrIn ad) (min 128 (u32 l 0)) s.fd s.proto)
+    let k ← sockCall r false "recvfrom" #[.b b, .i n, .i flags, .b ad, .b l]
+    let s ← r.get
+    return (b.extract 0 k.toNat, ← fromAddr (addrIn ad) (min 128 (u32 l 0)) s.fd s.proto)
   regS sockT "recv" "bufsize, flags=0, /" fun v a => do
     let n ← ssize a[0]!
     if n < 0 then valueError "negative buffersize in recv"
-    return .bytes (← recv (← get v) n.toNat (← cInt? a[1]! 0))
+    return .bytes (← recv (← cell v) n.toNat (← cInt? a[1]! 0))
   regS sockT "recvfrom" "bufsize, flags=0, /" fun v a => do
     let n ← ssize a[0]!
     if n < 0 then valueError "negative buffersize in recvfrom"
-    let (b, ad) ← recvfrom (← get v) n.toNat (← cInt? a[1]! 0)
+    let (b, ad) ← recvfrom (← cell v) n.toNat (← cInt? a[1]! 0)
     return .tuple #[.bytes b, ad]
   let into (a : Array Value) (fn small : String) : M (MView × Nat × Int) := do
     let m ← needWritable a[0]! s!"{fn}() argument 1 must be read-write bytes-like object, not {← typeName a[0]!}"
@@ -559,43 +525,46 @@ initialize do
     return (m, n, ← cInt? a[2]! 0)
   regS sockT "recv_into" "buffer, nbytes=0, flags=0" fun v a => do
     let (m, n, f) ← into a "recv_into" "buffer too small for requested bytes"
-    let b ← recv (← get v) n f
+    let b ← recv (← cell v) n f
     m.write b
     return .int b.size
   regS sockT "recvfrom_into" "buffer, nbytes=0, flags=0" fun v a => do
     let (m, n, f) ← into a "recvfrom_into" "nbytes is greater than the length of the buffer"
-    let (b, ad) ← recvfrom (← get v) n f
+    let (b, ad) ← recvfrom (← cell v) n f
     m.write b
     return .tuple #[.int b.size, ad]
   regS sockT "send" "data, flags=0, /" fun v a => do
-    let b ← bytesArg a[0]!
-    let s ← get v
-    let f ← cInt? a[1]! 0
-    return .int (← sockCall s true "send" #[.i s.fd, .b b, .i b.size, .i f])
+    withBytes a[0]! fun b => do
+      let f ← cInt? a[1]! 0
+      return .int (← sockCall (← cell v) true "send" #[.b b, .i b.size, .i f])
   regS sockT "sendall" "data, flags=0, /" fun v a => do
-    let mut b ← bytesArg a[0]!
-    let s ← get v
+    let view ← needBuf a[0]!
+    let mut b ← view.bytes
+    let r ← cell v
     let f ← cInt? a[1]! 0
-    let dl ← if s.timeout > 0 then do pure (some ((← IO.monoNanosNow) + s.timeout.toNat)) else pure none
+    let timeout := (← r.get).timeout
+    let dl ← if timeout > 0 then do pure (some ((← IO.monoNanosNow) + timeout.toNat)) else pure none
     repeat do
       let x := b
-      let n ← sockCall s true "send" #[.i s.fd, .b x, .i x.size, .i f] dl
+      let n ← sockCall r true "send" #[.b x, .i x.size, .i f] dl timeout
       if n.toNat ≥ b.size then break
       b := b.extract n.toNat b.size
       (← signalHook.get)
       if let some d := dl then if (← IO.monoNanosNow) ≥ d then timedOut
+    Gc.hold view
     return .none
   reg sockT "sendto" fun a kw => do
     if !kw.isEmpty then typeError "socket.sendto() takes no keyword arguments"
     if a.size != 3 && a.size != 4 then typeError s!"sendto() takes 2 or 3 arguments ({a.size - 1} given)"
     let s ← get a[0]!
-    let b ← bytesArg a[1]!
-    let f ← if a.size == 4 then cInt a[2]! else pure 0
-    let ad ← toAddr s a.back! "sendto"
-    audit "socket.sendto" #[a[0]!, a.back!]
-    return .int (← sockCall s true "sendto" #[.i s.fd, .b b, .i b.size, .i f, .b ad, .i ad.size])
-  let sendMsg (s : Sock) (data : Value) (ad : ByteArray) (flags : Int) (control : M ByteArray) : M Value := do
-    let bufs ← (← fastOr data (return "sendmsg() argument 1 must be an iterable")).mapM bytesArg
+    withBytes a[1]! fun b => do
+      let f ← if a.size == 4 then cInt a[2]! else pure 0
+      let ad ← toAddr s a.back! "sendto"
+      audit "socket.sendto" #[a[0]!, a.back!]
+      return .int (← sockCall (← cell a[0]!) true "sendto" #[.b b, .i b.size, .i f, .b ad, .i ad.size])
+  let sendMsg (r : Cell Sock) (data : Value) (ad : ByteArray) (flags : Int) (control : M ByteArray) : M Value := do
+    let views ← (← fastOr data (return "sendmsg() argument 1 must be an iterable")).mapM (needBuf ·)
+    let bufs ← views.mapM (·.bytes)
     let mut iov := ByteArray.empty
     for h : i in [0:bufs.size] do iov := iov ++ leBytes (toI (← dataPtr bufs[i])) 8 ++ leBytes bufs[i].size 8
     let iov' := iov
@@ -603,7 +572,9 @@ initialize do
     let ap ← dataPtr ad
     let cp ← dataPtr ctl
     let msg := msghdr (if ad.isEmpty then 0 else toI ap) ad.size (toI (← dataPtr iov')) bufs.size (if ctl.isEmpty then 0 else toI cp) ctl.size
-    return .int (← sockCall s true "sendmsg" (#[.i s.fd, .b msg, .i flags, .null, .null, .null, .null, .null, .b ad, .b ctl, .b iov'] ++ bufs.map .b))
+    let n ← sockCall r true "sendmsg" (#[.b msg, .i flags, .null, .null, .null, .null, .null, .b ad, .b ctl, .b iov'] ++ bufs.map .b)
+    Gc.hold views
+    return .int n
   let cmsg (level type : Int) (d : ByteArray) (len : Nat) := zeroPad (struct [(len, plat 8 4), (level, 4), (type, 4)] ++ d) (cmsgSpace d.size)
   regS sockT "sendmsg_afalg" "msg=, *, op=, iv=, assoclen=, flags=0" fun v a => do
     let s ← get v
@@ -623,12 +594,12 @@ initialize do
     if let some iv := iv then ctl := ctl ++ cmsg 279 2 (leBytes iv.size 4 ++ iv) (cmsgSpace (4 + iv.size))
     if assoc ≥ 0 then ctl := ctl ++ cmsg 279 4 (leBytes assoc 4) 20
     let all := ctl
-    sendMsg s (if a[0]! matches .unbound then .tuple #[] else a[0]!) .empty flags (return all)
+    sendMsg (← cell v) (if a[0]! matches .unbound then .tuple #[] else a[0]!) .empty flags (return all)
   regS sockT "sendmsg" "buffers, ancdata=(), flags=0, address=None, /" fun v a => do
     let s ← get v
     let ad ← if a[3]! matches .unbound | .none then pure ByteArray.empty else toAddr s a[3]! "sendmsg"
     audit "socket.sendmsg" #[v, if a[3]! matches .unbound then .none else a[3]!]
-    sendMsg s a[0]! ad (← cInt? a[2]! 0) do
+    sendMsg (← cell v) a[0]! ad (← cInt? a[2]! 0) do
       let mut ctl := ByteArray.empty
       if !(a[1]! matches .unbound) then
         for x in ← fastOr a[1]! (return "sendmsg() argument 2 must be an iterable") do
@@ -643,12 +614,12 @@ initialize do
   regS sockT "recvmsg" "bufsize, ancbufsize=0, flags=0, /" fun v a => do
     let n ← ssize a[0]!
     if n < 0 then valueError "negative buffer size in recvmsg()"
-    let (k, bs, cm, fl, ad) ← recvmsg (← get v) #[n.toNat] (← if a[1]! matches .unbound then pure 0 else ssize a[1]!) (← cInt? a[2]! 0)
+    let (k, bs, cm, fl, ad) ← recvmsg (← cell v) #[n.toNat] (← if a[1]! matches .unbound then pure 0 else ssize a[1]!) (← cInt? a[2]! 0)
     return .tuple #[.bytes (bs[0]!.extract 0 k), cm, .int fl, ad]
   regS sockT "recvmsg_into" "buffers, ancbufsize=0, flags=0, /" fun v a => do
     let ms ← (← fastOr a[0]! (return "recvmsg_into() argument 1 must be an iterable")).mapM fun b => do
       try needWritable b catch _ => typeError "recvmsg_into() argument 1 must be an iterable of single-segment read-write buffers"
-    let (k, bs, cm, fl, ad) ← recvmsg (← get v) (ms.map (·.nbytes)) (← if a[1]! matches .unbound then pure 0 else ssize a[1]!) (← cInt? a[2]! 0)
+    let (k, bs, cm, fl, ad) ← recvmsg (← cell v) (ms.map (·.nbytes)) (← if a[1]! matches .unbound then pure 0 else ssize a[1]!) (← cInt? a[2]! 0)
     let mut left := k
     for m in ms, b in bs do
       let n := min left b.size
@@ -656,10 +627,10 @@ initialize do
       left := left - n
     return .tuple #[.int k, cm, .int fl, ad]
   regS sockT "getsockopt" "level, option, buflen=0, /" fun v a => do
-    let s ← get v
     let n ← cInt? a[2]! 0
     let l ← cInt a[0]!
     let o ← cInt a[1]!
+    let s ← get v
     if n == 0 then
       let w := if s.family == 40 then 8 else 4
       let b ← roomM w
@@ -673,19 +644,20 @@ initialize do
   reg sockT "setsockopt" fun a kw => do
     if !kw.isEmpty then typeError "socket.setsockopt() takes no keyword arguments"
     if a.size < 4 || a.size > 5 then typeError s!"setsockopt() takes 3 or 4 arguments ({a.size - 1} given)"
-    let s ← get a[0]!
     let l ← cInt a[1]!
     let o ← cInt a[2]!
+    let set (value : Arg) (size : Int) : M Int := do ci "setsockopt" #[.i (← get a[0]!).fd, .i l, .i o, value, .i size]
     let r ← if a.size == 5 then do
         if !(a[3]! matches .none) then typeError s!"setsockopt() argument 3 must be NoneType, not {← typeName a[3]!}"
-        ci "setsockopt" #[.i s.fd, .i l, .i o, .null, .i (← index a[4]!)]
+        set .null (← index a[4]!)
       else if (← try index? a[3]! catch e => if ← isExc e "TypeError" then pure none else throw e).isSome then do
-        let n ← if s.family == 40 then index a[3]! else cInt a[3]!
-        let w := if s.family == 40 then 8 else 4
-        ci "setsockopt" #[.i s.fd, .i l, .i o, .b (leBytes n w), .i w]
+        let wide := (← get a[0]!).family == 40
+        let n ← if wide then index a[3]! else cInt a[3]!
+        let w := if wide then 8 else 4
+        set (.b (leBytes n w)) w
       else do
         let b ← bytesArg a[3]!
-        ci "setsockopt" #[.i s.fd, .i l, .i o, .b b, .i b.size]
+        set (.b b) b.size
     chk r
   let hostent (p : USize) : M (String × Array Value × Array Value) := do
     let h ← memAt p 32
@@ -717,7 +689,7 @@ initialize do
     if x < 0 then raise "OverflowError" "can't convert negative value to unsigned int"
     if x > 0xFFFFFFFF then raise "OverflowError" "int larger than 32 bits"
     return .int (gb (leBytes x 4) 0 4)
-  defMod "_socket" do return ((if isMac then Consts.tableMac.lookup "_socket" |>.getD "" else constText).splitOn " ").filterMap (fun s => match s.splitOn "=" with | [n, v] => some (n, Value.int (v.toInt?.getD 0)) | _ => none) ++ [
+  defMod "_socket" do return (Consts.parse "_socket").map (fun (n, x) => (n, Value.int x)) ++ [
     ("socket", sockT), ("SocketType", sockT), ("error", excT "OSError"), ("herror", herrT), ("gaierror", gaiT), ("timeout", excT "TimeoutError"), ("has_ipv6", .bool true),
     ← h16 "htons", ← h16 "ntohs", ← h32 "htonl", ← h32 "ntohl",
     ← fnS "_socket" "close" "fd, /" fun a => do

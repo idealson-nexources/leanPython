@@ -45,7 +45,9 @@ structure Scan where
   pos : Nat
   advance : Bool := false
   done : Bool := false
-instance : Nonempty Scan := ⟨⟨.none, .none, 0, 0, 0, false, false⟩⟩
+  /-- A mutable subject keeps its size for as long as the scanner lives. -/
+  token : Option U := none
+instance : Nonempty Scan := ⟨⟨.none, .none, 0, 0, 0, false, false, none⟩⟩
 
 initialize patternT : Value ← mkCls "re" "Pattern" (weak := true) (final := true)
 initialize matchT : Value ← mkCls "re" "Match" (final := true)
@@ -53,18 +55,18 @@ initialize templateT : Value ← mkCls "_sre" "SRE_Template" (final := true)
 initialize scannerT : Value ← mkCls "_sre" "SRE_Scanner" (final := true)
 initialize lastSubj : Cell (Option (Value × Subj)) ← mkCell none
 
-/-- Characters of a string or buffer; whether it is bytes. -/
-def subject (v : Value) : M (Subj × Bool) := do
+/-- Characters of a string or buffer; whether it is bytes; what keeps the buffer in use. -/
+def subject (v : Value) : M (Subj × Bool × Option U) := do
   match v.prim with
   | .str s =>
-    if s.utf8ByteSize < 16 then if s.utf8ByteSize == s.length then return (.narrow s.toUTF8, false)
-    if let some (.str t, x) ← lastSubj.get then if t == s then return (x, false)
+    if s.utf8ByteSize < 16 then if s.utf8ByteSize == s.length then return (.narrow s.toUTF8, false, none)
+    if let some (.str t, x) ← lastSubj.get then if t == s then return (x, false, none)
     let x := if s.utf8ByteSize == s.length then Subj.narrow s.toUTF8 else .wide (s.foldl (fun a c => a.push (ordC c)) (Array.mkEmpty s.length))
     lastSubj.set (some (.str s, x))
-    return (x, false)
-  | .bytes b => return (.narrow b, true)
-  | _ => match ← bytesPlain? v with
-    | some b => return (.narrow b, true)
+    return (x, false, none)
+  | .bytes b => return (.narrow b, true, none)
+  | _ => match ← bufPlain? v with
+    | some m => return (.narrow (← m.bytes), true, m.token)
     | none => typeError s!"expected string or bytes-like object, got '{← typeName v}'"
 
 def rdPat (v : Value) : M Pat := do
@@ -79,15 +81,17 @@ structure Run where
   endpos : Nat
   /-- The subject, when it is exactly a `str` or `bytes`: its whole slice is itself. -/
   whole : Value := .unbound
+  /-- As long as this is held, a mutable subject keeps its size. -/
+  token : Option U := none
 def startRun (pv s : Value) (pos : Int := 0) (endpos : Int := 0x7FFFFFFFFFFFFFFF) : M Run := do
   let p ← rdPat pv
-  let (subj, isBytes) ← subject s
+  let (subj, isBytes, token) ← subject s
   if p.bytes == some false && isBytes then typeError "cannot use a string pattern on a bytes-like object"
   if p.bytes == some true && !isBytes then typeError "cannot use a bytes pattern on a string-like object"
   let n := subj.size
   let e := (min (max endpos 0) n).toNat
   let i := (min (max pos 0) n).toNat
-  return { p, subj, isBytes, pos := i, endpos := e, whole := if s matches .str _ | .bytes _ then s else .unbound }
+  return { p, subj, isBytes, pos := i, endpos := e, whole := if s matches .str _ | .bytes _ then s else .unbound, token }
 def Run.slice (r : Run) (i j : Nat) : Value :=
   if i == 0 && j == r.subj.size && !(r.whole matches .unbound) then r.whole else if r.isBytes then .bytes (r.subj.bytes i j) else .str (r.subj.str i j)
 def Run.group (r : Run) (a : Array Nat) (g : Nat) (d : Value) : Value :=
@@ -188,7 +192,10 @@ def subx (pv repl s : Value) (count : Int) : M (Value × Nat) := do
     | .str _ | .bytes _ => return (s, 0)
     | _ => pure ()
   if i.toNat < r.endpos then out := out.push (r.slice i.toNat r.endpos)
-  return (← joinPieces r.isBytes out, n)
+  let all ← joinPieces r.isBytes out
+  -- the functions called for the matches found the subject in use
+  Gc.hold r.token
+  return (all, n)
 where
   whole (s : Value) (r : Run) : Value := if s matches .str _ | .bytes _ then s else r.slice 0 r.endpos
 
@@ -216,7 +223,7 @@ def initSre : BaseIO Unit := do
       | n => Sre.eachHit r.ctx (fun out _ _ a => out.push (.tuple ((Array.range n).map fun k => r.group a k (r.slice 0 0)))) r.pos.toUSize 0 #[])
   let scanner (v : Value) (a : Array Value) : M Value := do
     let r ← startRun v a[0]! (← posArg a[1]! 0) (← posArg a[2]! 0x7FFFFFFFFFFFFFFF)
-    mkInst scannerT ({ pat := v, string := a[0]!, start := r.pos, endpos := r.endpos, pos := r.pos } : Scan)
+    mkInst scannerT ({ pat := v, string := a[0]!, start := r.pos, endpos := r.endpos, pos := r.pos, token := r.token } : Scan)
   let step (sv : Value) (search : Bool) : M Value := do
     let c ← payload Scan sv
     let s ← c.get
@@ -230,15 +237,8 @@ def initSre : BaseIO Unit := do
       mkInst matchT (r.mat s.pat s.string b e m last)
   regS t "scanner" "string, pos=, endpos=" scanner
   regS t "finditer" "string, pos=, endpos=" fun v a => do
-    -- a mutable subject keeps its size for as long as the iterator lives
-    let lease ← match a[0]! with
-      | .bytearray r => some <$> exportOf r
-      | _ => pure none
     let s ← scanner v a
-    mkIter "callable_iterator" (.call (← fnV "search" fun _ _ => do
-      let r ← step s true
-      Gc.hold lease
-      return r) .none)
+    mkIter "callable_iterator" (.call (← fnV "search" fun _ _ => step s true) .none)
   regS scannerT "match" "" fun v _ => step v false
   regS scannerT "search" "" fun v _ => step v true
   regGet scannerT "pattern" fun v => return (← (← payload Scan v).get).pat

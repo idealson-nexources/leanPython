@@ -770,7 +770,7 @@ def dictKw (kwargs : USize) : M KwArgs := do
   if kwargs == 0 then return {}
   let .dict r := (← fromC kwargs).prim | raise "SystemError" "bad argument to internal function"
   let d ← rdDict r
-  return { count := d.live, get := fun s => do match d.getStr? s with | some v => lend kwargs (hashStr s) v | none => return 0, names := return d.keys }
+  return { count := d.live, get := fun s => do match ← d.ask s with | some v => lend kwargs (hashStr s) v | none => return 0, names := return d.keys }
 def unexpectedKw (kw : KwArgs) (keys : Array String) (fn : String) : M Unit := do
   for k in ← kw.names do
     let .str n := k.prim | typeError "keywords must be strings"

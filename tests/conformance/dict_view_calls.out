@@ -1,0 +1,465 @@
+[1, 2, 3] [1, 2, 3] keys-keys eq True h1a 1b=1a h2a 2b=2a h3a 3b=3a
+[1, 2, 3] [1, 2, 3] keys-keys ne False h1a 1b=1a h2a 2b=2a h3a 3b=3a
+[1, 2, 3] [1, 2, 3] keys-keys lt False 
+[1, 2, 3] [1, 2, 3] keys-keys le True h1a 1b=1a h2a 2b=2a h3a 3b=3a
+[1, 2, 3] [1, 2, 3] keys-keys gt False 
+[1, 2, 3] [1, 2, 3] keys-keys ge True h1b 1a=1b h2b 2a=2b h3b 3a=3b
+[1, 2, 3] [1, 2, 3] keys-keys or_ [K1a, K2a, K3a] h1b 1a=1b h2b 2a=2b h3b 3a=3b
+[1, 2, 3] [1, 2, 3] keys-keys and_ [K1b, K2b, K3b] h1b 1a=1b h1b h2b 2a=2b h2b h3b 3a=3b h3b
+[1, 2, 3] [1, 2, 3] keys-keys sub [] h1b 1a=1b h2b 2a=2b h3b 3a=3b
+[1, 2, 3] [1, 2, 3] keys-keys xor [] h1b h2b h3b 1a=1b 2a=2b 3a=3b
+[1, 2, 3] [1, 2, 3] keys-keys isdisjoint False h1b 1a=1b
+[1, 2, 3] [1, 2, 3] keys-set eq True h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] keys-set ne False h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] keys-set lt False 
+[1, 2, 3] [1, 2, 3] keys-set le True h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] keys-set gt False 
+[1, 2, 3] [1, 2, 3] keys-set ge True h1c 1a=1c h2c 2a=2c h3c 3a=3c
+[1, 2, 3] [1, 2, 3] keys-set or_ [K1a, K2a, K3a] 1a=1c 2a=2c 3a=3c
+[1, 2, 3] [1, 2, 3] keys-set and_ [K1a, K2a, K3a] h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] keys-set sub [] 1a=1c 2a=2c 3a=3c
+[1, 2, 3] [1, 2, 3] keys-set xor [] 1a=1c 2a=2c 3a=3c
+[1, 2, 3] [1, 2, 3] keys-set isdisjoint False h1c 1a=1c
+[1, 2, 3] [1, 2, 3] set-keys eq True h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] set-keys ne False h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] set-keys lt False 
+[1, 2, 3] [1, 2, 3] set-keys le True h1c 1a=1c h2c 2a=2c h3c 3a=3c
+[1, 2, 3] [1, 2, 3] set-keys gt False 
+[1, 2, 3] [1, 2, 3] set-keys ge True h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] set-keys or_ [K1c, K2c, K3c] h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] set-keys and_ [K1a, K2a, K3a] h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] set-keys sub [] h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] set-keys xor [] h1a h2a h3a 1c=1a 2c=2a 3c=3a
+[1, 2, 3] [1, 2, 3] keys-frozenset eq True h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] keys-frozenset ne False h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] keys-frozenset lt False 
+[1, 2, 3] [1, 2, 3] keys-frozenset le True h1a 1c=1a h2a 2c=2a h3a 3c=3a
+[1, 2, 3] [1, 2, 3] keys-frozenset gt False 
+[1, 2, 3] [1, 2, 3] keys-frozenset ge True h1c 1a=1c h2c 2a=2c h3c 3a=3c
+[1, 2, 3] [1, 2, 3] keys-frozenset or_ [K1a, K2a, K3a] 1a=1c 2a=2c 3a=3c
+[1, 2, 3] [1, 2, 3] keys-frozenset and_ [K1c, K2c, K3c] h1c 1a=1c h1c h2c 2a=2c h2c h3c 3a=3c h3c
+[1, 2, 3] [1, 2, 3] keys-frozenset sub [] 1a=1c 2a=2c 3a=3c
+[1, 2, 3] [1, 2, 3] keys-frozenset xor [] 1a=1c 2a=2c 3a=3c
+[1, 2, 3] [1, 2, 3] keys-frozenset isdisjoint False h1c 1a=1c
+[1, 2, 3] [1, 2, 3] items-items eq True h1a 1b=1a h2a 2b=2a h3a 3b=3a
+[1, 2, 3] [1, 2, 3] items-items ne False h1a 1b=1a h2a 2b=2a h3a 3b=3a
+[1, 2, 3] [1, 2, 3] items-items lt False 
+[1, 2, 3] [1, 2, 3] items-items le True h1a 1b=1a h2a 2b=2a h3a 3b=3a
+[1, 2, 3] [1, 2, 3] items-items gt False 
+[1, 2, 3] [1, 2, 3] items-items ge True h1b 1a=1b h2b 2a=2b h3b 3a=3b
+[1, 2, 3] [1, 2, 3] items-items or_ [(K1a, 1), (K2a, 2), (K3a, 3)] h1a h2a h3a h1b 1a=1b h2b 2a=2b h3b 3a=3b
+[1, 2, 3] [1, 2, 3] items-items and_ [(K1b, 1), (K2b, 2), (K3b, 3)] h1b 1a=1b h1b h2b 2a=2b h2b h3b 3a=3b h3b
+[1, 2, 3] [1, 2, 3] items-items sub [] h1a h2a h3a h1b 1a=1b h2b 2a=2b h3b 3a=3b
+[1, 2, 3] [1, 2, 3] items-items xor [] 1a=1b 1a=1b 2a=2b 2a=2b 3a=3b 3a=3b
+[1, 2, 3] [1, 2, 3] items-items isdisjoint False h1b 1a=1b
+[1, 2, 3] [1, 2, 3] keys-items eq False 
+[1, 2, 3] [1, 2, 3] keys-items ne True 
+[1, 2, 3] [1, 2, 3] keys-items lt False 
+[1, 2, 3] [1, 2, 3] keys-items le False 
+[1, 2, 3] [1, 2, 3] keys-items gt False 
+[1, 2, 3] [1, 2, 3] keys-items ge False h1b
+[1, 2, 3] [1, 2, 3] keys-items or_ [(K1b, 1), (K2b, 2), (K3b, 3), K1a, K2a, K3a] h1b h2b h3b
+[1, 2, 3] [1, 2, 3] keys-items and_ [] h1b h2b h3b
+[1, 2, 3] [1, 2, 3] keys-items sub [K1a, K2a, K3a] h1b h2b h3b
+[1, 2, 3] [1, 2, 3] keys-items xor [(K1b, 1), (K2b, 2), (K3b, 3), K1a, K2a, K3a] h1b h2b h3b
+[1, 2, 3] [1, 2, 3] keys-items isdisjoint True h1b h2b h3b
+[1, 2, 3] [1, 2, 3] keys-list isdisjoint False h1b 1a=1b
+[1, 2, 3] [1, 2, 3] keys-list or_ [K1a, K2a, K3a] h1b 1a=1b h2b 2a=2b h3b 3a=3b
+[1, 2, 3] [1, 2, 3] list-keys or_ [K1b, K2b, K3b] h1b h2b h3b h1a 1b=1a h2a 2b=2a h3a 3b=3a
+[1, 2, 3] [1, 2, 3] keys-list and_ [K1b, K2b, K3b] h1b 1a=1b h1b h2b 2a=2b h2b h3b 3a=3b h3b
+[1, 2, 3] [1, 2, 3] list-keys and_ [K1b, K2b, K3b] h1b 1a=1b h1b h2b 2a=2b h2b h3b 3a=3b h3b
+[1, 2, 3] [1, 2, 3] keys-list sub [] h1b 1a=1b h2b 2a=2b h3b 3a=3b
+[1, 2, 3] [1, 2, 3] list-keys sub [] h1b h2b h3b h1a 1b=1a h2a 2b=2a h3a 3b=3a
+[1, 2, 3] [1, 2, 3] keys-list xor [] h1b h2b h3b 1a=1b 2a=2b 3a=3b
+[1, 2, 3] [1, 2, 3] list-keys xor [] h1b h2b h3b h1a h2a h3a 1b=1a 2b=2a 3b=3a
+[1, 2] [3, 2, 1] keys-keys eq False 
+[1, 2] [3, 2, 1] keys-keys ne True 
+[1, 2] [3, 2, 1] keys-keys lt True h1a 1b=1a h2a 2b=2a
+[1, 2] [3, 2, 1] keys-keys le True h1a 1b=1a h2a 2b=2a
+[1, 2] [3, 2, 1] keys-keys gt False 
+[1, 2] [3, 2, 1] keys-keys ge False 
+[1, 2] [3, 2, 1] keys-keys or_ [K1a, K2a, K3b] h3b h2b 2a=2b h1b 1a=1b
+[1, 2] [3, 2, 1] keys-keys and_ [K1a, K2a] h1a 1b=1a h1a h2a 2b=2a h2a
+[1, 2] [3, 2, 1] keys-keys sub [] h3b h2b 2a=2b h1b 1a=1b
+[1, 2] [3, 2, 1] keys-keys xor [K3b] h3b h2b h1b 1a=1b 2a=2b
+[1, 2] [3, 2, 1] keys-keys isdisjoint False h1a 1b=1a
+[1, 2] [3, 2, 1] keys-set eq False 
+[1, 2] [3, 2, 1] keys-set ne True 
+[1, 2] [3, 2, 1] keys-set lt True h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] keys-set le True h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] keys-set gt False 
+[1, 2] [3, 2, 1] keys-set ge False 
+[1, 2] [3, 2, 1] keys-set or_ [K1a, K2a, K3c] 1a=1c 2a=2c
+[1, 2] [3, 2, 1] keys-set and_ [K1a, K2a] h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] keys-set sub [] 1a=1c 2a=2c
+[1, 2] [3, 2, 1] keys-set xor [K3c] 1a=1c 2a=2c
+[1, 2] [3, 2, 1] keys-set isdisjoint False h1a 1c=1a
+[1, 2] [3, 2, 1] set-keys eq False 
+[1, 2] [3, 2, 1] set-keys ne True 
+[1, 2] [3, 2, 1] set-keys lt False 
+[1, 2] [3, 2, 1] set-keys le False 
+[1, 2] [3, 2, 1] set-keys gt True h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] set-keys ge True h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] set-keys or_ [K1c, K2c, K3c] h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] set-keys and_ [K1a, K2a] h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] set-keys sub [K3c] h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] set-keys xor [K3c] h1a h2a 1c=1a 2c=2a
+[1, 2] [3, 2, 1] keys-frozenset eq False 
+[1, 2] [3, 2, 1] keys-frozenset ne True 
+[1, 2] [3, 2, 1] keys-frozenset lt True h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] keys-frozenset le True h1a 1c=1a h2a 2c=2a
+[1, 2] [3, 2, 1] keys-frozenset gt False 
+[1, 2] [3, 2, 1] keys-frozenset ge False 
+[1, 2] [3, 2, 1] keys-frozenset or_ [K1a, K2a, K3c] 1a=1c 2a=2c
+[1, 2] [3, 2, 1] keys-frozenset and_ [K1c, K2c] h1c 1a=1c h1c h2c 2a=2c h2c h3c
+[1, 2] [3, 2, 1] keys-frozenset sub [] 1a=1c 2a=2c
+[1, 2] [3, 2, 1] keys-frozenset xor [K3c] 1a=1c 2a=2c
+[1, 2] [3, 2, 1] keys-frozenset isdisjoint False h1a 1c=1a
+[1, 2] [3, 2, 1] items-items eq False 
+[1, 2] [3, 2, 1] items-items ne True 
+[1, 2] [3, 2, 1] items-items lt True h1a 1b=1a h2a 2b=2a
+[1, 2] [3, 2, 1] items-items le True h1a 1b=1a h2a 2b=2a
+[1, 2] [3, 2, 1] items-items gt False 
+[1, 2] [3, 2, 1] items-items ge False 
+[1, 2] [3, 2, 1] items-items or_ [(K1a, 1), (K2a, 2), (K3b, 3)] h1a h2a h3b h2b 2a=2b h1b 1a=1b
+[1, 2] [3, 2, 1] items-items and_ [(K1a, 1), (K2a, 2)] h1a 1b=1a h1a h2a 2b=2a h2a
+[1, 2] [3, 2, 1] items-items sub [] h1a h2a h3b h2b 2a=2b h1b 1a=1b
+[1, 2] [3, 2, 1] items-items xor [(K3b, 3)] h3b 2a=2b 2a=2b 1a=1b 1a=1b
+[1, 2] [3, 2, 1] items-items isdisjoint False h1a 1b=1a
+[1, 2] [3, 2, 1] keys-items eq False 
+[1, 2] [3, 2, 1] keys-items ne True 
+[1, 2] [3, 2, 1] keys-items lt False 
+[1, 2] [3, 2, 1] keys-items le False 
+[1, 2] [3, 2, 1] keys-items gt False 
+[1, 2] [3, 2, 1] keys-items ge False 
+[1, 2] [3, 2, 1] keys-items or_ [(K1b, 1), (K2b, 2), (K3b, 3), K1a, K2a] h3b h2b h1b
+[1, 2] [3, 2, 1] keys-items and_ [] 
+[1, 2] [3, 2, 1] keys-items sub [K1a, K2a] h3b h2b h1b
+[1, 2] [3, 2, 1] keys-items xor [(K1b, 1), (K2b, 2), (K3b, 3), K1a, K2a] h3b h2b h1b
+[1, 2] [3, 2, 1] keys-items isdisjoint True 
+[1, 2] [3, 2, 1] keys-list isdisjoint False h3b h2b 2a=2b
+[1, 2] [3, 2, 1] keys-list or_ [K1a, K2a, K3b] h3b h2b 2a=2b h1b 1a=1b
+[1, 2] [3, 2, 1] list-keys or_ [K1b, K2b, K3b] h3b h2b h1b h1a 1b=1a h2a 2b=2a
+[1, 2] [3, 2, 1] keys-list and_ [K1b, K2b] h3b h2b 2a=2b h2b h1b 1a=1b h1b
+[1, 2] [3, 2, 1] list-keys and_ [K1b, K2b] h3b h2b 2a=2b h2b h1b 1a=1b h1b
+[1, 2] [3, 2, 1] keys-list sub [] h3b h2b 2a=2b h1b 1a=1b
+[1, 2] [3, 2, 1] list-keys sub [K3b] h3b h2b h1b h1a 1b=1a h2a 2b=2a
+[1, 2] [3, 2, 1] keys-list xor [K3b] h3b h2b h1b 1a=1b 2a=2b
+[1, 2] [3, 2, 1] list-keys xor [K3b] h3b h2b h1b h1a h2a 1b=1a 2b=2a
+[1, 2, 3] [2] keys-keys eq False 
+[1, 2, 3] [2] keys-keys ne True 
+[1, 2, 3] [2] keys-keys lt False 
+[1, 2, 3] [2] keys-keys le False 
+[1, 2, 3] [2] keys-keys gt True h2b 2a=2b
+[1, 2, 3] [2] keys-keys ge True h2b 2a=2b
+[1, 2, 3] [2] keys-keys or_ [K1a, K2a, K3a] h2b 2a=2b
+[1, 2, 3] [2] keys-keys and_ [K2b] h2b 2a=2b h2b
+[1, 2, 3] [2] keys-keys sub [K1a, K3a] h2b 2a=2b
+[1, 2, 3] [2] keys-keys xor [K1a, K3a] h2b 2a=2b
+[1, 2, 3] [2] keys-keys isdisjoint False h2b 2a=2b
+[1, 2, 3] [2] keys-set eq False 
+[1, 2, 3] [2] keys-set ne True 
+[1, 2, 3] [2] keys-set lt False 
+[1, 2, 3] [2] keys-set le False 
+[1, 2, 3] [2] keys-set gt True h2c 2a=2c
+[1, 2, 3] [2] keys-set ge True h2c 2a=2c
+[1, 2, 3] [2] keys-set or_ [K1a, K2a, K3a] 2a=2c
+[1, 2, 3] [2] keys-set and_ [K2c] h2c 2a=2c h2c
+[1, 2, 3] [2] keys-set sub [K1a, K3a] 2a=2c
+[1, 2, 3] [2] keys-set xor [K1a, K3a] 2a=2c
+[1, 2, 3] [2] keys-set isdisjoint False h2c 2a=2c
+[1, 2, 3] [2] set-keys eq False 
+[1, 2, 3] [2] set-keys ne True 
+[1, 2, 3] [2] set-keys lt True h2c 2a=2c
+[1, 2, 3] [2] set-keys le True h2c 2a=2c
+[1, 2, 3] [2] set-keys gt False 
+[1, 2, 3] [2] set-keys ge False 
+[1, 2, 3] [2] set-keys or_ [K1a, K2c, K3a] h1a h2a 2c=2a h3a
+[1, 2, 3] [2] set-keys and_ [K2c] h2c 2a=2c h2c
+[1, 2, 3] [2] set-keys sub [] h1a h2a 2c=2a h3a
+[1, 2, 3] [2] set-keys xor [K1a, K3a] h1a h2a h3a 2c=2a
+[1, 2, 3] [2] keys-frozenset eq False 
+[1, 2, 3] [2] keys-frozenset ne True 
+[1, 2, 3] [2] keys-frozenset lt False 
+[1, 2, 3] [2] keys-frozenset le False 
+[1, 2, 3] [2] keys-frozenset gt True h2c 2a=2c
+[1, 2, 3] [2] keys-frozenset ge True h2c 2a=2c
+[1, 2, 3] [2] keys-frozenset or_ [K1a, K2a, K3a] 2a=2c
+[1, 2, 3] [2] keys-frozenset and_ [K2c] h2c 2a=2c h2c
+[1, 2, 3] [2] keys-frozenset sub [K1a, K3a] 2a=2c
+[1, 2, 3] [2] keys-frozenset xor [K1a, K3a] 2a=2c
+[1, 2, 3] [2] keys-frozenset isdisjoint False h2c 2a=2c
+[1, 2, 3] [2] items-items eq False 
+[1, 2, 3] [2] items-items ne True 
+[1, 2, 3] [2] items-items lt False 
+[1, 2, 3] [2] items-items le False 
+[1, 2, 3] [2] items-items gt True h2b 2a=2b
+[1, 2, 3] [2] items-items ge True h2b 2a=2b
+[1, 2, 3] [2] items-items or_ [(K1a, 1), (K2a, 2), (K3a, 3)] h1a h2a h3a h2b 2a=2b
+[1, 2, 3] [2] items-items and_ [(K2b, 2)] h2b 2a=2b h2b
+[1, 2, 3] [2] items-items sub [(K1a, 1), (K3a, 3)] h1a h2a h3a h2b 2a=2b
+[1, 2, 3] [2] items-items xor [(K1a, 1), (K3a, 3)] 2a=2b 2a=2b h1a h3a
+[1, 2, 3] [2] items-items isdisjoint False h2b 2a=2b
+[1, 2, 3] [2] keys-items eq False 
+[1, 2, 3] [2] keys-items ne True 
+[1, 2, 3] [2] keys-items lt False 
+[1, 2, 3] [2] keys-items le False 
+[1, 2, 3] [2] keys-items gt False h2b
+[1, 2, 3] [2] keys-items ge False h2b
+[1, 2, 3] [2] keys-items or_ [(K2b, 2), K1a, K2a, K3a] h2b
+[1, 2, 3] [2] keys-items and_ [] h2b
+[1, 2, 3] [2] keys-items sub [K1a, K2a, K3a] h2b
+[1, 2, 3] [2] keys-items xor [(K2b, 2), K1a, K2a, K3a] h2b
+[1, 2, 3] [2] keys-items isdisjoint True h2b
+[1, 2, 3] [2] keys-list isdisjoint False h2b 2a=2b
+[1, 2, 3] [2] keys-list or_ [K1a, K2a, K3a] h2b 2a=2b
+[1, 2, 3] [2] list-keys or_ [K1a, K2b, K3a] h2b h1a h2a 2b=2a h3a
+[1, 2, 3] [2] keys-list and_ [K2b] h2b 2a=2b h2b
+[1, 2, 3] [2] list-keys and_ [K2b] h2b 2a=2b h2b
+[1, 2, 3] [2] keys-list sub [K1a, K3a] h2b 2a=2b
+[1, 2, 3] [2] list-keys sub [] h2b h1a h2a 2b=2a h3a
+[1, 2, 3] [2] keys-list xor [K1a, K3a] h2b 2a=2b
+[1, 2, 3] [2] list-keys xor [K1a, K3a] h2b h1a h2a h3a 2b=2a
+[1, 2, 3] [1, 2, 4] keys-keys eq False h1a 1b=1a h2a 2b=2a h3a
+[1, 2, 3] [1, 2, 4] keys-keys ne True h1a 1b=1a h2a 2b=2a h3a
+[1, 2, 3] [1, 2, 4] keys-keys lt False 
+[1, 2, 3] [1, 2, 4] keys-keys le False h1a 1b=1a h2a 2b=2a h3a
+[1, 2, 3] [1, 2, 4] keys-keys gt False 
+[1, 2, 3] [1, 2, 4] keys-keys ge False h1b 1a=1b h2b 2a=2b h4b
+[1, 2, 3] [1, 2, 4] keys-keys or_ [K1a, K2a, K3a, K4b] h1b 1a=1b h2b 2a=2b h4b
+[1, 2, 3] [1, 2, 4] keys-keys and_ [K1b, K2b] h1b 1a=1b h1b h2b 2a=2b h2b h4b
+[1, 2, 3] [1, 2, 4] keys-keys sub [K3a] h1b 1a=1b h2b 2a=2b h4b
+[1, 2, 3] [1, 2, 4] keys-keys xor [K3a, K4b] h1b h2b h4b 1a=1b 2a=2b
+[1, 2, 3] [1, 2, 4] keys-keys isdisjoint False h1b 1a=1b
+[1, 2, 3] [1, 2, 4] keys-set eq False h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] keys-set ne True h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] keys-set lt False 
+[1, 2, 3] [1, 2, 4] keys-set le False h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] keys-set gt False 
+[1, 2, 3] [1, 2, 4] keys-set ge False h1c 1a=1c h2c 2a=2c h4c
+[1, 2, 3] [1, 2, 4] keys-set or_ [K1a, K2a, K3a, K4c] 1a=1c 2a=2c
+[1, 2, 3] [1, 2, 4] keys-set and_ [K1a, K2a] h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] keys-set sub [K3a] 1a=1c 2a=2c
+[1, 2, 3] [1, 2, 4] keys-set xor [K3a, K4c] 1a=1c 2a=2c
+[1, 2, 3] [1, 2, 4] keys-set isdisjoint False h1c 1a=1c
+[1, 2, 3] [1, 2, 4] set-keys eq False h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] set-keys ne True h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] set-keys lt False 
+[1, 2, 3] [1, 2, 4] set-keys le False h1c 1a=1c h2c 2a=2c h4c
+[1, 2, 3] [1, 2, 4] set-keys gt False 
+[1, 2, 3] [1, 2, 4] set-keys ge False h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] set-keys or_ [K1c, K2c, K3a, K4c] h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] set-keys and_ [K1a, K2a] h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] set-keys sub [K4c] h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] set-keys xor [K3a, K4c] h1a h2a h3a 1c=1a 2c=2a
+[1, 2, 3] [1, 2, 4] keys-frozenset eq False h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] keys-frozenset ne True h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] keys-frozenset lt False 
+[1, 2, 3] [1, 2, 4] keys-frozenset le False h1a 1c=1a h2a 2c=2a h3a
+[1, 2, 3] [1, 2, 4] keys-frozenset gt False 
+[1, 2, 3] [1, 2, 4] keys-frozenset ge False h1c 1a=1c h2c 2a=2c h4c
+[1, 2, 3] [1, 2, 4] keys-frozenset or_ [K1a, K2a, K3a, K4c] 1a=1c 2a=2c
+[1, 2, 3] [1, 2, 4] keys-frozenset and_ [K1c, K2c] h1c 1a=1c h1c h2c 2a=2c h2c h4c
+[1, 2, 3] [1, 2, 4] keys-frozenset sub [K3a] 1a=1c 2a=2c
+[1, 2, 3] [1, 2, 4] keys-frozenset xor [K3a, K4c] 1a=1c 2a=2c
+[1, 2, 3] [1, 2, 4] keys-frozenset isdisjoint False h1c 1a=1c
+[1, 2, 3] [1, 2, 4] items-items eq False h1a 1b=1a h2a 2b=2a h3a
+[1, 2, 3] [1, 2, 4] items-items ne True h1a 1b=1a h2a 2b=2a h3a
+[1, 2, 3] [1, 2, 4] items-items lt False 
+[1, 2, 3] [1, 2, 4] items-items le False h1a 1b=1a h2a 2b=2a h3a
+[1, 2, 3] [1, 2, 4] items-items gt False 
+[1, 2, 3] [1, 2, 4] items-items ge False h1b 1a=1b h2b 2a=2b h4b
+[1, 2, 3] [1, 2, 4] items-items or_ [(K1a, 1), (K2a, 2), (K3a, 3), (K4b, 4)] h1a h2a h3a h1b 1a=1b h2b 2a=2b h4b
+[1, 2, 3] [1, 2, 4] items-items and_ [(K1b, 1), (K2b, 2)] h1b 1a=1b h1b h2b 2a=2b h2b h4b
+[1, 2, 3] [1, 2, 4] items-items sub [(K3a, 3)] h1a h2a h3a h1b 1a=1b h2b 2a=2b h4b
+[1, 2, 3] [1, 2, 4] items-items xor [(K3a, 3), (K4b, 4)] 1a=1b 1a=1b 2a=2b 2a=2b h4b h3a
+[1, 2, 3] [1, 2, 4] items-items isdisjoint False h1b 1a=1b
+[1, 2, 3] [1, 2, 4] keys-items eq False 
+[1, 2, 3] [1, 2, 4] keys-items ne True 
+[1, 2, 3] [1, 2, 4] keys-items lt False 
+[1, 2, 3] [1, 2, 4] keys-items le False 
+[1, 2, 3] [1, 2, 4] keys-items gt False 
+[1, 2, 3] [1, 2, 4] keys-items ge False h1b
+[1, 2, 3] [1, 2, 4] keys-items or_ [(K1b, 1), (K2b, 2), (K4b, 4), K1a, K2a, K3a] h1b h2b h4b
+[1, 2, 3] [1, 2, 4] keys-items and_ [] h1b h2b h4b
+[1, 2, 3] [1, 2, 4] keys-items sub [K1a, K2a, K3a] h1b h2b h4b
+[1, 2, 3] [1, 2, 4] keys-items xor [(K1b, 1), (K2b, 2), (K4b, 4), K1a, K2a, K3a] h1b h2b h4b
+[1, 2, 3] [1, 2, 4] keys-items isdisjoint True h1b h2b h4b
+[1, 2, 3] [1, 2, 4] keys-list isdisjoint False h1b 1a=1b
+[1, 2, 3] [1, 2, 4] keys-list or_ [K1a, K2a, K3a, K4b] h1b 1a=1b h2b 2a=2b h4b
+[1, 2, 3] [1, 2, 4] list-keys or_ [K1b, K2b, K3a, K4b] h1b h2b h4b h1a 1b=1a h2a 2b=2a h3a
+[1, 2, 3] [1, 2, 4] keys-list and_ [K1b, K2b] h1b 1a=1b h1b h2b 2a=2b h2b h4b
+[1, 2, 3] [1, 2, 4] list-keys and_ [K1b, K2b] h1b 1a=1b h1b h2b 2a=2b h2b h4b
+[1, 2, 3] [1, 2, 4] keys-list sub [K3a] h1b 1a=1b h2b 2a=2b h4b
+[1, 2, 3] [1, 2, 4] list-keys sub [K4b] h1b h2b h4b h1a 1b=1a h2a 2b=2a h3a
+[1, 2, 3] [1, 2, 4] keys-list xor [K3a, K4b] h1b h2b h4b 1a=1b 2a=2b
+[1, 2, 3] [1, 2, 4] list-keys xor [K3a, K4b] h1b h2b h4b h1a h2a h3a 1b=1a 2b=2a
+[] [1] keys-keys eq False 
+[] [1] keys-keys ne True 
+[] [1] keys-keys lt True 
+[] [1] keys-keys le True 
+[] [1] keys-keys gt False 
+[] [1] keys-keys ge False 
+[] [1] keys-keys or_ [K1b] h1b
+[] [1] keys-keys and_ [] 
+[] [1] keys-keys sub [] h1b
+[] [1] keys-keys xor [K1b] h1b
+[] [1] keys-keys isdisjoint True 
+[] [1] keys-set eq False 
+[] [1] keys-set ne True 
+[] [1] keys-set lt True 
+[] [1] keys-set le True 
+[] [1] keys-set gt False 
+[] [1] keys-set ge False 
+[] [1] keys-set or_ [K1c] 
+[] [1] keys-set and_ [] 
+[] [1] keys-set sub [] 
+[] [1] keys-set xor [K1c] 
+[] [1] keys-set isdisjoint True 
+[] [1] set-keys eq False 
+[] [1] set-keys ne True 
+[] [1] set-keys lt False 
+[] [1] set-keys le False 
+[] [1] set-keys gt True 
+[] [1] set-keys ge True 
+[] [1] set-keys or_ [K1c] 
+[] [1] set-keys and_ [] 
+[] [1] set-keys sub [K1c] 
+[] [1] set-keys xor [K1c] 
+[] [1] keys-frozenset eq False 
+[] [1] keys-frozenset ne True 
+[] [1] keys-frozenset lt True 
+[] [1] keys-frozenset le True 
+[] [1] keys-frozenset gt False 
+[] [1] keys-frozenset ge False 
+[] [1] keys-frozenset or_ [K1c] 
+[] [1] keys-frozenset and_ [] h1c
+[] [1] keys-frozenset sub [] 
+[] [1] keys-frozenset xor [K1c] 
+[] [1] keys-frozenset isdisjoint True 
+[] [1] items-items eq False 
+[] [1] items-items ne True 
+[] [1] items-items lt True 
+[] [1] items-items le True 
+[] [1] items-items gt False 
+[] [1] items-items ge False 
+[] [1] items-items or_ [(K1b, 1)] h1b
+[] [1] items-items and_ [] 
+[] [1] items-items sub [] h1b
+[] [1] items-items xor [(K1b, 1)] h1b
+[] [1] items-items isdisjoint True 
+[] [1] keys-items eq False 
+[] [1] keys-items ne True 
+[] [1] keys-items lt True 
+[] [1] keys-items le True 
+[] [1] keys-items gt False 
+[] [1] keys-items ge False 
+[] [1] keys-items or_ [(K1b, 1)] h1b
+[] [1] keys-items and_ [] 
+[] [1] keys-items sub [] h1b
+[] [1] keys-items xor [(K1b, 1)] h1b
+[] [1] keys-items isdisjoint True 
+[] [1] keys-list isdisjoint True h1b
+[] [1] keys-list or_ [K1b] h1b
+[] [1] list-keys or_ [K1b] h1b
+[] [1] keys-list and_ [] h1b
+[] [1] list-keys and_ [] h1b
+[] [1] keys-list sub [] h1b
+[] [1] list-keys sub [K1b] h1b
+[] [1] keys-list xor [K1b] h1b
+[] [1] list-keys xor [K1b] h1b
+[3, 1] [4, 5, 6] keys-keys eq False 
+[3, 1] [4, 5, 6] keys-keys ne True 
+[3, 1] [4, 5, 6] keys-keys lt False h3a
+[3, 1] [4, 5, 6] keys-keys le False h3a
+[3, 1] [4, 5, 6] keys-keys gt False 
+[3, 1] [4, 5, 6] keys-keys ge False 
+[3, 1] [4, 5, 6] keys-keys or_ [K1a, K3a, K4b, K5b, K6b] h4b h5b h6b
+[3, 1] [4, 5, 6] keys-keys and_ [] h3a h1a
+[3, 1] [4, 5, 6] keys-keys sub [K1a, K3a] h4b h5b h6b
+[3, 1] [4, 5, 6] keys-keys xor [K1a, K3a, K4b, K5b, K6b] h4b h5b h6b
+[3, 1] [4, 5, 6] keys-keys isdisjoint True h3a h1a
+[3, 1] [4, 5, 6] keys-set eq False 
+[3, 1] [4, 5, 6] keys-set ne True 
+[3, 1] [4, 5, 6] keys-set lt False h3a
+[3, 1] [4, 5, 6] keys-set le False h3a
+[3, 1] [4, 5, 6] keys-set gt False 
+[3, 1] [4, 5, 6] keys-set ge False 
+[3, 1] [4, 5, 6] keys-set or_ [K1a, K3a, K4c, K5c, K6c] 
+[3, 1] [4, 5, 6] keys-set and_ [] h3a h1a
+[3, 1] [4, 5, 6] keys-set sub [K1a, K3a] 
+[3, 1] [4, 5, 6] keys-set xor [K1a, K3a, K4c, K5c, K6c] 
+[3, 1] [4, 5, 6] keys-set isdisjoint True h3a h1a
+[3, 1] [4, 5, 6] set-keys eq False 
+[3, 1] [4, 5, 6] set-keys ne True 
+[3, 1] [4, 5, 6] set-keys lt False 
+[3, 1] [4, 5, 6] set-keys le False 
+[3, 1] [4, 5, 6] set-keys gt False h3a
+[3, 1] [4, 5, 6] set-keys ge False h3a
+[3, 1] [4, 5, 6] set-keys or_ [K1a, K3a, K4c, K5c, K6c] h3a h1a
+[3, 1] [4, 5, 6] set-keys and_ [] h3a h1a
+[3, 1] [4, 5, 6] set-keys sub [K4c, K5c, K6c] h3a h1a
+[3, 1] [4, 5, 6] set-keys xor [K1a, K3a, K4c, K5c, K6c] h3a h1a
+[3, 1] [4, 5, 6] keys-frozenset eq False 
+[3, 1] [4, 5, 6] keys-frozenset ne True 
+[3, 1] [4, 5, 6] keys-frozenset lt False h3a
+[3, 1] [4, 5, 6] keys-frozenset le False h3a
+[3, 1] [4, 5, 6] keys-frozenset gt False 
+[3, 1] [4, 5, 6] keys-frozenset ge False 
+[3, 1] [4, 5, 6] keys-frozenset or_ [K1a, K3a, K4c, K5c, K6c] 
+[3, 1] [4, 5, 6] keys-frozenset and_ [] h4c h5c h6c
+[3, 1] [4, 5, 6] keys-frozenset sub [K1a, K3a] 
+[3, 1] [4, 5, 6] keys-frozenset xor [K1a, K3a, K4c, K5c, K6c] 
+[3, 1] [4, 5, 6] keys-frozenset isdisjoint True h3a h1a
+[3, 1] [4, 5, 6] items-items eq False 
+[3, 1] [4, 5, 6] items-items ne True 
+[3, 1] [4, 5, 6] items-items lt False h3a
+[3, 1] [4, 5, 6] items-items le False h3a
+[3, 1] [4, 5, 6] items-items gt False 
+[3, 1] [4, 5, 6] items-items ge False 
+[3, 1] [4, 5, 6] items-items or_ [(K1a, 1), (K3a, 3), (K4b, 4), (K5b, 5), (K6b, 6)] h3a h1a h4b h5b h6b
+[3, 1] [4, 5, 6] items-items and_ [] h3a h1a
+[3, 1] [4, 5, 6] items-items sub [(K1a, 1), (K3a, 3)] h3a h1a h4b h5b h6b
+[3, 1] [4, 5, 6] items-items xor [(K1a, 1), (K3a, 3), (K4b, 4), (K5b, 5), (K6b, 6)] h4b h5b h6b h3a h1a
+[3, 1] [4, 5, 6] items-items isdisjoint True h3a h1a
+[3, 1] [4, 5, 6] keys-items eq False 
+[3, 1] [4, 5, 6] keys-items ne True 
+[3, 1] [4, 5, 6] keys-items lt False 
+[3, 1] [4, 5, 6] keys-items le False 
+[3, 1] [4, 5, 6] keys-items gt False 
+[3, 1] [4, 5, 6] keys-items ge False 
+[3, 1] [4, 5, 6] keys-items or_ [(K4b, 4), (K5b, 5), (K6b, 6), K1a, K3a] h4b h5b h6b
+[3, 1] [4, 5, 6] keys-items and_ [] 
+[3, 1] [4, 5, 6] keys-items sub [K1a, K3a] h4b h5b h6b
+[3, 1] [4, 5, 6] keys-items xor [(K4b, 4), (K5b, 5), (K6b, 6), K1a, K3a] h4b h5b h6b
+[3, 1] [4, 5, 6] keys-items isdisjoint True 
+[3, 1] [4, 5, 6] keys-list isdisjoint True h4b h5b h6b
+[3, 1] [4, 5, 6] keys-list or_ [K1a, K3a, K4b, K5b, K6b] h4b h5b h6b
+[3, 1] [4, 5, 6] list-keys or_ [K1a, K3a, K4b, K5b, K6b] h4b h5b h6b h3a h1a
+[3, 1] [4, 5, 6] keys-list and_ [] h4b h5b h6b
+[3, 1] [4, 5, 6] list-keys and_ [] h4b h5b h6b
+[3, 1] [4, 5, 6] keys-list sub [K1a, K3a] h4b h5b h6b
+[3, 1] [4, 5, 6] list-keys sub [K4b, K5b, K6b] h4b h5b h6b h3a h1a
+[3, 1] [4, 5, 6] keys-list xor [K1a, K3a, K4b, K5b, K6b] h4b h5b h6b
+[3, 1] [4, 5, 6] list-keys xor [K1a, K3a, K4b, K5b, K6b] h4b h5b h6b h3a h1a
+values without a hash
+True True False False True
+False True True False
+== set TypeError: unhashable type: 'list' 
+| TypeError: unhashable type: 'list' 
+& TypeError: unhashable type: 'list' 
+values of a view are no set
+False False False
+< TypeError: '<' not supported between instances of 'dict_keys' and 'list' 
+< values TypeError: '<' not supported between instances of 'dict_keys' and 'dict_values' 
+a dict that changes
+== RuntimeError: dictionary changed size during iteration h1
+subclasses
+eq True len in1 in2 in3
+ne False len in1 in2 in3
+lt False len
+le True len in1 in2 in3
+gt False len
+ge True len
+isdisjoint False len
+isdisjoint True len in5

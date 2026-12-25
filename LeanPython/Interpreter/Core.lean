@@ -156,7 +156,7 @@ def heldByThreads : M ((USize → BaseIO Bool) × BaseIO Unit) := do
     let mut at_ := s.frame
     repeat
       let some f := at_ | break
-      roots := (roots ++ (← f.locals.get)).push (.dict f.globals)
+      roots := (roots ++ (← f.locals.get)).push (← globalsOf f.globals f.builtins)
       if let some u := f.ns then roots := roots.push (.dict u)
       at_ := f.back
   if roots.isEmpty then return (fun _ => pure false, pure ())
@@ -367,7 +367,7 @@ def readProgramFile (path : String) : M ByteArray := do
   let fd ← Ffi.sys "open" #[Ffi.z (← Ffi.fsEncode path), .i (Ffi.plat 0x80000 0x1000000), .i 0]
   let mut out := ByteArray.empty
   repeat
-    let some b ← fdReadAll fd 65536 | break
+    let some b ← fdReadAll (pure fd) 65536 | break
     out := out ++ b
     break
   discard <| Ffi.c "close" #[.i fd]
@@ -526,7 +526,7 @@ def runBody (p : Program) (cf : Config) : M Unit := do
       audit "cpython.run_stdin" #[]
       let mut src := ByteArray.empty
       repeat
-        let some b ← fdReadAll 0 65536 | break
+        let some b ← fdReadAll (pure 0) 65536 | break
         src := src ++ b
         break
       runSource (← (← decodeHook.get) src "<stdin>" false) "<stdin>" none

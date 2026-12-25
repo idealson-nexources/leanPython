@@ -221,15 +221,49 @@ their turn is whole. What they touch at other times must need no lock (`Ffi.sym?
 thread that is gone stays so. That is true of an `IO.Ref` too, where `get` and even `set` wait. -/
 initialize afterForkChild : Cell (BaseIO Unit) ← mkCell (pure ())
 
-/-- Does the process have other threads than this one? -/
-initialize otherThreads : Cell (BaseIO Bool) ← mkCell (pure false)
-def warnFork (name : String) : M Unit := do
-  if ← (← otherThreads.get) then
-    issue "DeprecationWarning" s!"This process (pid={← ci "getpid" #[]}) is multi-threaded, use of {name}() may lead to deadlocks in the child."
+/-- Threads of the process, 0 if nobody says it: 20th field of `/proc/self/stat`, or `task_threads` of macOS. Called before the runtime starts too
+(`LibPython.lean`): no object of Lean. -/
+@[extern c inline "({ size_t r_ = 0;\n%:ifdef __APPLE__\nextern unsigned mach_task_self_; extern int task_threads(unsigned, unsigned**, unsigned*); extern int mach_port_deallocate(unsigned, unsigned); extern int vm_deallocate(unsigned, size_t, size_t); \
+  unsigned* l_; unsigned n_ = 0; if (task_threads(mach_task_self_, &l_, &n_) == 0) { r_ = n_; for (unsigned i_ = 0; i_ < n_; i_++) mach_port_deallocate(mach_task_self_, l_[i_]); vm_deallocate(mach_task_self_, (size_t)l_, n_ * 4); }\n%:else\n \
+  extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); char b_[512]; int f_ = open(\"/proc/self/stat\", 0x80000); \
+  long n_ = f_ < 0 ? 0 : read(f_, b_, 511); if (f_ >= 0) close(f_); b_[n_ > 0 ? n_ : 0] = 0; \
+  char* p_ = 0; for (char* q_ = b_; *q_; q_++) if (*q_ == ')') p_ = q_; \
+  int w_ = 2; for (; p_ && *p_ && w_ < 20; p_++) if (*p_ == ' ') w_++; \
+  if (p_ && w_ == 20) for (; *p_ >= '0' && *p_ <= '9'; p_++) r_ = r_ * 10 + (*p_ - '0');\n%:endif\n(void)#1; r_; })"]
+private opaque osThreadsPrim (u : Unit) : BaseIO USize
+@[export lp_os_threads, noinline] def osThreads (u : Unit) : BaseIO USize := osThreadsPrim u
+/-- A process, and how many of its threads belong to Lean's runtime: none in a process copied from it. Set where a program starts; 0 if nobody did. -/
+initialize runtimeThreads : Cell (Int × Nat) ← mkCell (0, 0)
+def myPid : BaseIO Int := do return int32 ((← c? "getpid" #[]).getD 0)
+def countRuntime (n : Nat) : BaseIO Unit := do runtimeThreads.set (← myPid, n)
+/-- Threads that this interpreter told to end and that are still there, where CPython waits for their end. -/
+initialize leavingThreads : Cell (BaseIO Nat) ← mkCell (pure 0)
 
-/-- Fork by `act`, with the hooks of `os.register_at_fork` around it. -/
-def forkWith (name : String) (act : M Int) : M Int := do
+/-- Does the process have other threads than this one, those of the runtime apart? -/
+def otherThreads : M Bool := do
+  let n := (← osThreads ()).toNat
+  let (pid, own) ← runtimeThreads.get
+  if n > 0 && pid != 0 then
+    let own := if pid == (← myPid) then own else 0
+    return n > 1 + own + (← (← leavingThreads.get))
+  let some m := (← rdDict sysModules).getStr? "threading" | return false
+  let known ← pyLen (← getattr m "_active")
+  return known + (← pyLen (← getattr m "_limbo")) > 1
+/-- `warn_about_fork_with_threads`: an exception made of the warning is lost, for the child is there already. -/
+def warnFork (name : String) : M Unit := do
+  try
+    if ← otherThreads then
+      issue "DeprecationWarning" s!"This process (pid={← myPid}) is multi-threaded, use of {name}() may lead to deadlocks in the child."
+  catch _ => pure ()
+
+/-- May this interpreter copy the process? `alone`: only the main one may. -/
+def canFork (alone := false) : M Unit := do
   if ← finalizing.get then raise "RuntimeError" "can't fork at interpreter shutdown"
+  let i ← curInterp.get
+  if alone then if i.id != 0 then raise "RuntimeError" "fork not supported for subinterpreters"
+  if i.flags &&& 0x8000 == 0 then raise "RuntimeError" "fork not supported for isolated subinterpreters"
+/-- Fork by `act`, with the hooks of `os.register_at_fork` around it; `name` is what a warning about other threads says. -/
+def forkWith (name : Option String) (act : M Int) : M Int := do
   let (b, p, ch) ← forkHooks.get
   let run (fs : Array Value) : M Unit := do for f in fs do try discard <| call f #[] catch e => (← unraisableHook.get) e "Exception ignored in: " f
   run b.reverse
@@ -238,13 +272,13 @@ def forkWith (name : String) (act : M Int) : M Int := do
   acquireImport
   let r ← act
   let e ← errno
+  -- in the parent, with the import lock and before the hooks, even if there is no child
+  if r != 0 then if let some n := name then warnFork n
   releaseImport
   if r == 0 then (← afterForkChild.get)
   run (if r == 0 then ch else p)
   if r == -1 then osErrN e
-  if r > 0 then warnFork name
   return r
-def doFork : M Int := forkWith "fork" (ci "fork")
 
 def waitRusage (b : ByteArray) : BaseIO Value := do
   let tv (o : Nat) : Value := .float (Float.ofInt (i64 b o) + ((if isMac then i32 b (o + 8) else i64 b (o + 8)) |> Float.ofInt) * 1e-6)
@@ -470,7 +504,8 @@ def initPosix : BaseIO Unit := do
   defMod "errno" do
     let cs := Consts.parse "errno"
     let mut d := Dict.empty
-    for (k, n) in cs do if d.getStr? k |>.isNone then d := (← dictSetPure d n k)
+    -- a number with two names (EWOULDBLOCK, EAGAIN) keeps the last: the table is in the order of `errnomodule.c`
+    for (k, n) in cs do d := (← dictSetPure d n k)
     return cs.map (fun (k, n) => (k, Value.int n)) ++ [("errorcode", .dict (← mkU d))]
   defMod "posix" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "posix" n sig g
@@ -513,17 +548,21 @@ def initPosix : BaseIO Unit := do
       let p ← pathOf a[0]! n
       audit "os.remove" #[a[0]!, dirA a[1]!]
       sys0 "unlinkat" #[.i (← dirFd a[1]!), z p.b, .i 0] a[0]!
-    let iov (v : Value) (fn : String) : M (Array ByteArray) := do
-      (← seqItems v s!"{fn}() arg 2 must be a sequence").mapM bufArg
-    let scatter (v : Value) (data : ByteArray) : M Unit := do
+    -- the buffers of a sequence are in use from here to the end of the call
+    let gather (v : Value) (fn : String) (write : ByteArray → M Value) : M Value := do
+      let ms ← (← seqItems v s!"{fn}() arg 2 must be a sequence").mapM (needBuf ·)
+      let r ← write (← ms.foldlM (fun b m => return b ++ (← m.bytes)) ByteArray.empty)
+      Gc.hold ms
+      return r
+    let scatter (v : Value) (fn : String) (read : Nat → M ByteArray) : M Value := do
+      let ms ← (← seqItems v s!"{fn}() arg 2 must be a sequence").mapM (needWritable ·)
+      let data ← read (ms.foldl (fun n m => n + m.nbytes) 0)
       let mut o := 0
-      for x in ← seqItems v "" do
-        let n ← bufLen x
-        let part := data.extract o (min data.size (o + n))
-        if part.size > 0 then bufStore x part
-        o := o + n
-    let total (v : Value) (fn : String) : M Nat := do
-      (← seqItems v s!"{fn}() arg 2 must be a sequence").foldlM (fun n x => return n + (← bufLen x)) 0
+      for m in ms do
+        let part := data.extract o (min data.size (o + m.nbytes))
+        if part.size > 0 then m.write part
+        o := o + m.nbytes
+      return .int data.size
     let two (r : Int) (b : ByteArray) : Value := .tuple #[.int r, .int (i32 b 0)]
     let pwByName (n : String) (b : ByteArray) (off : Nat) : M (Option Int) := do
       let p ← c n #[z b]
@@ -660,10 +699,11 @@ def initPosix : BaseIO Unit := do
         if k1.isEmpty && k2.size > 100000 then return .none
         osErr a[0]!,
       ← f "fork" "" fun _ => do
-        if (← curInterp.get).flags &&& 0x8000 == 0 then raise "RuntimeError" "fork not supported for isolated subinterpreters"
+        canFork
         audit "os.fork" #[]
-        return .int (← doFork),
+        return .int (← forkWith "fork" (ci "fork")),
       ← f "forkpty" "" fun _ => do
+        canFork (alone := true)
         audit "os.forkpty" #[]
         let b ← room 8
         let r ← forkWith "forkpty" (ci "forkpty" #[.b b, .null, .null, .null])
@@ -780,10 +820,10 @@ def initPosix : BaseIO Unit := do
       ← f "setxattr" "path, attribute, value, flags=, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "setxattr" (fd := true)
         let n ← pathOf a[1]! "setxattr" "attribute"
-        let v ← bufArg a[2]!
-        audit "os.setxattr" #[a[0]!, a[1]!, .bytes v, .int (← optInt a[3]! 0)]
-        discard <| xattr "setxattr" p (← optBool a[4]! true) #[z n.b, .b v, .i v.size, .i (← optInt a[3]! 0)]
-        return .none,
+        withBytes a[2]! fun v => do
+          audit "os.setxattr" #[a[0]!, a[1]!, .bytes v, .int (← optInt a[3]! 0)]
+          discard <| xattr "setxattr" p (← optBool a[4]! true) #[z n.b, .b v, .i v.size, .i (← optInt a[3]! 0)]
+          return .none,
       ← f "removexattr" "path, attribute, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "removexattr" (fd := true)
         let n ← pathOf a[1]! "removexattr" "attribute"
@@ -900,7 +940,9 @@ def initPosix : BaseIO Unit := do
         let n ← ssize a[1]!
         if n < 0 then osErrN 22
         return .bytes (← fdRead (← cInt a[0]!) (min n.toNat 0x7ffff000)),
-      ← f "write" "fd, data, /" fun a => do return .int (← fdWrite (← cInt a[0]!) (← bufArg a[1]!)),
+      ← f "write" "fd, data, /" fun a => do
+        let fd ← cInt a[0]!
+        withBytes a[1]! fun b => return .int (← fdWrite fd b),
       ← f "pread" "fd, length, offset, /" fun a => do
         let n ← ssize a[1]!
         if n < 0 then osErrN 22
@@ -908,33 +950,30 @@ def initPosix : BaseIO Unit := do
         let r ← sys "pread" #[.i (← cInt a[0]!), .b b, .i n, .i (← ssize a[2]!)]
         return .bytes (b.extract 0 r.toNat),
       ← f "pwrite" "fd, buffer, offset, /" fun a => do
-        let b ← bufArg a[1]!
-        return .int (← sys "pwrite" #[.i (← cInt a[0]!), .b b, .i b.size, .i (← ssize a[2]!)]),
+        let fd ← cInt a[0]!
+        withBytes a[1]! fun b => do return .int (← sys "pwrite" #[.i fd, .b b, .i b.size, .i (← ssize a[2]!)]),
       ← f "readv" "fd, buffers, /" fun a => do
-        let d ← fdRead (← cInt a[0]!) (← total a[1]! "readv")
-        scatter a[1]! d
-        return .int d.size,
+        let fd ← cInt a[0]!
+        scatter a[1]! "readv" (fdRead fd ·),
       ← f "writev" "fd, buffers, /" fun a => do
-        let bs ← iov a[1]! "writev"
-        return .int (← fdWrite (← cInt a[0]!) (bs.foldl (· ++ ·) .empty)),
+        let fd ← cInt a[0]!
+        gather a[1]! "writev" fun b => return .int (← fdWrite fd b),
       ← f "preadv" "fd, buffers, offset, flags=, /" fun a => do
-        let n ← total a[1]! "preadv2"
-        let b ← roomM n
-        let io ← fresh (leBytes (toI (← dataPtr b)) 8 ++ leBytes n 8)
-        let off ← ssize a[2]!
-        let fl ← optInt a[3]! 0
+        let (fd, off, fl) := (← cInt a[0]!, ← ssize a[2]!, ← optInt a[3]! 0)
         if isMac && fl != 0 then raise "NotImplementedError" "preadv2: flags unavailable on this platform"
-        let r ← sys (plat "preadv2" "preadv") (#[.i (← cInt a[0]!), .b io, .i 1, .i off] ++ if isMac then #[] else #[.i fl])
-        scatter a[1]! (b.extract 0 r.toNat)
-        return .int r,
+        scatter a[1]! "preadv2" fun n => do
+          let b ← roomM n
+          let io ← fresh (leBytes (toI (← dataPtr b)) 8 ++ leBytes n 8)
+          let r ← sys (plat "preadv2" "preadv") (#[.i fd, .b io, .i 1, .i off] ++ if isMac then #[] else #[.i fl])
+          return b.extract 0 r.toNat,
       ← f "pwritev" "fd, buffers, offset, flags=, /" fun a => do
-        let b := (← iov a[1]! "pwritev2").foldl (· ++ ·) .empty
-        let io ← pure (leBytes (toI (← dataPtr b)) 8 ++ leBytes b.size 8)
-        let fl ← optInt a[3]! 0
+        let (fd, off, fl) := (← cInt a[0]!, ← ssize a[2]!, ← optInt a[3]! 0)
         if isMac && fl != 0 then raise "NotImplementedError" "pwritev2: flags unavailable on this platform"
-        let r ← sys (plat "pwritev2" "pwritev") (#[.i (← cInt a[0]!), .b io, .i 1, .i (← ssize a[2]!)] ++ if isMac then #[] else #[.i fl])
-        if b.size > 1000000000000 then return .none
-        return .int r,
+        gather a[1]! "pwritev2" fun b => do
+          let io ← pure (leBytes (toI (← dataPtr b)) 8 ++ leBytes b.size 8)
+          let r ← sys (plat "pwritev2" "pwritev") (#[.i fd, .b io, .i 1, .i off] ++ if isMac then #[] else #[.i fl])
+          Gc.hold b
+          return .int r,
       ← f "putenv" "name, value, /" fun a => do
         let k := (← pathOf a[0]! "putenv" "name").b
         let v := (← pathOf a[1]! "putenv" "value").b

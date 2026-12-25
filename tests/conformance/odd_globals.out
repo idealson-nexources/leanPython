@@ -20,3 +20,148 @@ no attribute AttributeError 'O' object has no attribute 'w'
 function (1, (1, '<m>'), 'Missing')
 module 1
 gone 50 (7, '<j>')
+missing (1, '<b>', '<c>', ['<d>', '<d>'])
+getitem ('A', 'B')
+never NameError name 'never' is not defined
+locals (1, 2)
+locals, no name ('<b>', 1)
+builtins ('<a>', '<b>')
+ended 6
+5 <there> 6
+ended 7
+function ('<there>', 5)
+alias <nowhere>
+bound <bound>
+function made by hand <other>
+ended 8
+body of a class ('<there>', 'in the class')
+after it NameError name 'there' is not defined
+ended 9
+built-in name <len>
+name of the dict ('A', 'B', 'LEN')
+module code ('A', 'LEN')
+hidden NameError name 'nothing' is not defined
+hidden, built in built in
+other error RuntimeError len
+held 1
+defaultdict (0, 0)
+Counter ((0, 0), 0)
+OrderedDict (1, 2)
+built-in names ('LEN', 2)
+both ('[len]', 'NO')
+no dict ((1, 2), 1)
+no dict, no name NameError name 'b' is not defined
+no mapping TypeError 'Slots' object is not subscriptable
+Plain
+  f ('x held', <built-in function len>, ('x held', <built-in function len>), ['x held', 'y held'], ('x held', <built-in function len>), 'x held', 'x held', [<built-in function len>], [<built-in function len>], 1)
+  g ['x held', <built-in function len>]
+  h StopIteration ('x held', <built-in function len>)
+  k NameError name 'k_' is not defined
+  k {'a': 'x held', 'return': 'x held'}
+  T ('x held', <built-in function len>)
+  U ('x held', (V, 'x held', <built-in function len>))
+  changed x held+
+  deleted NameError name 'x' is not defined
+  by hand NameError name 'x' is not defined
+  code of a module NameError name 'x' is not defined
+  other code NameError name 'x' is not defined
+  same True True True
+Missing
+  f ('x held', '<len>', ('x held', '<len>'), ['x held', 'y held'], ('x held', '<len>'), 'x held', 'x held', ['<len>'], ['<len>'], 1)
+  g ['x held', '<len>']
+  h StopIteration ('x held', '<len>')
+  k (1, 2, '<k_>')
+  k {'a': 'x held', 'return': 'x held'}
+  T ('x held', '<len>')
+  U ('x held', (V, 'x held', '<len>'))
+  changed x held+
+  deleted <x>
+  by hand ['<x>', '<len>']
+  code of a module ('<x>', '<len>')
+  other code ('<x>', '<len>')
+  same True True True
+Getitem
+  f ('X', 'LEN', ('X', 'LEN'), ['x held', 'y held'], ('X', 'LEN'), 'X', 'X', ['LEN'], ['LEN'], 'SET_HERE')
+  g ['X', 'LEN']
+  h StopIteration ('X', 'LEN')
+  k (1, 2, 'K_')
+  k {'a': 'X', 'return': 'X'}
+  T ('X', 'LEN')
+  U ('X', (V, 'X', 'LEN'))
+  changed X
+  deleted X
+  by hand ['X', 'LEN']
+  code of a module ('X', 'LEN')
+  other code ('X', 'LEN')
+  same True True True
+Hides
+  f ('[x]', '[len]', ('[x]', '[len]'), ['x held', 'y held'], ('[x]', '[len]'), '[x]', '[x]', ['[len]'], ['[len]'], '[set_here]')
+  g ['[x]', '[len]']
+  h StopIteration ('[x]', '[len]')
+  k (1, 2, '[k_]')
+  k {'a': '[x]', 'return': '[x]'}
+  T ('[x]', '[len]')
+  U ('[x]', (V, '[x]', '[len]'))
+  changed [x]
+  deleted [x]
+  by hand ['[x]', '[len]']
+  code of a module ('[x]', '[len]')
+  other code ('[x]', '[len]')
+  same True True True
+EndsMissing
+  f ('x held', '<len>', ('x held', '<len>'), ['x held', 'y held'], ('x held', '<len>'), 'x held', 'x held', ['<len>'], ['<len>'], 1)
+  g ['x held', '<len>']
+  h StopIteration ('x held', '<len>')
+  k (1, 2, '<k_>')
+  k {'a': 'x held', 'return': 'x held'}
+  T ('x held', '<len>')
+  U ('x held', (V, 'x held', '<len>'))
+  changed x held+
+  deleted <x>
+  by hand ['<x>', '<len>']
+  code of a module ('<x>', '<len>')
+  other code ('<x>', '<len>')
+  same True True True
+EndsGetitem
+  f ('X', 'LEN', ('X', 'LEN'), ['x held', 'y held'], ('X', 'LEN'), 'X', 'X', ['LEN'], ['LEN'], 'SET_HERE')
+  g ['X', 'LEN']
+  h StopIteration ('X', 'LEN')
+  k (1, 2, 'K_')
+  k {'a': 'X', 'return': 'X'}
+  T ('X', 'LEN')
+  U ('X', (V, 'X', 'LEN'))
+  changed X
+  deleted X
+  by hand ['X', 'LEN']
+  code of a module ('X', 'LEN')
+  other code ('X', 'LEN')
+  same True True True
+ended 11
+class NameError name 'there' is not defined
+<built-in function len>
+class None
+<there>
+class, global None
+other locals NameError name 'there' is not defined
+('<there>', <built-in function len>)
+other locals, global None
+no __build_class__ NameError __build_class__ not found
+no __import__ ImportError __import__ not found
+no function TypeError 'str' object is not callable
+dict True True True True <class 'dict'> True True
+Plain True True True True <class 'dict'> True True
+Missing True True True True <class 'dict'> True True
+OrderedDict True True True True <class 'dict'> True True
+EndsMissing True True True True <class 'dict'> True True
+built-in names (True, True, True)
+eval inside NameError name 'there' is not defined
+eval inside ('<there>', '<len>')
+eval inside True
+kept 0 <there> 0
+no cycle 0
+ended 1
+kept <there>
+kept 1
+ended 2
+kept by a generator THERE 2 LEN
+ended 3

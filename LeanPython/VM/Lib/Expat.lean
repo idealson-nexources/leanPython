@@ -103,7 +103,9 @@ structure P where
   acc : ByteArray := .empty
   ordered : Bool := false
   specified : Bool := false
+  /-- What `namespace_prefixes` says, and what the parser does: that cannot change once it has begun. -/
   triplets : Bool := false
+  useTriplets : Bool := false
   inCb : Bool := false
   ns : Bool := false
   sep : Option Char := none
@@ -123,6 +125,15 @@ structure P where
   col : Nat := 0
   idx : Nat := 0
   ev : Option Nat := none
+  /-- Where `ev` goes when a handler raises: after what is being read, in the content and after it; 0 elsewhere. -/
+  evEnd : Nat := 0
+  /-- Exception found while no handler ran: the parser goes on without calls to the end of the data, and it is raised then. -/
+  pending : Option Value := none
+  /-- `XML_Parse` runs. -/
+  busy : Bool := false
+  /-- The buffer of expat: its size, and how much of it was read before what is left. -/
+  room : Nat := 0
+  past : Nat := 0
   evIdx : Int := -1
   proc : Proc := .prologInit
   started : Bool := false
@@ -334,11 +345,10 @@ def pyEnc (name : String) : X Enc := do
 def detect (content : Bool) (enc : Option String) (b : ByteArray) (d : Enc) : Option (Enc × Bool) :=
   let is (n : String) := enc == some n
   if b.size < 2 then
-    if !content then none
-    else if is "UTF-16" || is "UTF-16LE" || is "UTF-16BE" then none
+    if is "UTF-16" || is "UTF-16LE" || is "UTF-16BE" then none
     else
       let c := b[0]!
-      if (c ≥ 0xFE || c == 0xEF) && is "ISO-8859-1" then some (d, false)
+      if (c ≥ 0xFE || c == 0xEF) && is "ISO-8859-1" && content then some (d, false)
       else if c ≥ 0xFE || c == 0xEF || c == 0 || c == 0x3C then none else some (d, false)
   else
     let (x, y) := (b[0]!, b[1]!)
@@ -375,15 +385,16 @@ def callH (c : C) (i : Nat) (args : Array Value) : M Value := do
     c.modify ({ · with inCb := false })
     return r
   catch e =>
-    c.modify fun p => { p with inCb := false, hs := Array.replicate 22 .none, dflt := none, finished := true, err := code "ABORTED", proc := .error }
+    c.modify fun p => { p with inCb := false, hs := Array.replicate 22 .none, dflt := none, finished := true, err := code "ABORTED", proc := .error, ev := p.ev.map (max · p.evEnd) }
     try (← addTrace.get) e (if i == 12 then "DefaultHandlerExpand" else (handlerNames[i]!.dropEnd 7).toString) "./Modules/pyexpat.c" handlerLines[i]! catch _ => pure ()
     throw e
 
+/-- `flush_character_buffer`: the text is still there while the handler runs, which `buffer_used` shows. -/
 def flush (c : C) : M Unit := do
   let p ← c.get
   if !p.textBuf || p.acc.isEmpty then return
-  c.modify ({ · with acc := .empty })
-  if !unset p.hs[hText]! then discard <| callH c hText #[.str (str p.acc 0 p.acc.size)]
+  try if !unset p.hs[hText]! then discard <| callH c hText #[.str (str p.acc 0 p.acc.size)]
+  finally c.modify ({ · with acc := .empty })
 
 def interned (c : C) (s : String) : M Value := do
   let v := Value.str s
@@ -397,10 +408,24 @@ def optS (s : Option String) : Value := match s with | some s => .str s | none =
 
 def has (c : C) (i : Nat) : BaseIO Bool := return !unset (← c.get).hs[i]!
 def fire (c : C) (i : Nat) (args : M (Array Value)) : M Value := do
+  if (← c.get).pending.isSome then return .int 0
   flush c
-  if ← has c i then callH c i (← args) else return .int 1
+  if ← has c i then
+    let a ← try args catch e => c.modify ({ · with pending := some e, hs := Array.replicate 22 .none, dflt := none }); return .int 0
+    callH c i a
+  else return .int 1
 /-- Handlers whose answer counts. -/
-def ask (c : C) (i : Nat) (args : M (Array Value)) : M Bool := do return (← index (← fire c i args)) != 0
+def ask (c : C) (i : Nat) (args : M (Array Value)) : M Bool := do
+  let p ← c.get
+  let r ← try fire c i args catch e =>
+    c.modify ({ · with ev := p.ev, err := code (if i == hExternal then "EXTERNAL_ENTITY_HANDLING" else "NOT_STANDALONE") })
+    throw e
+  -- an answer that is no number is not a refusal
+  try
+    let n ← index r
+    if n ≥ 2 ^ 63 || n < -(2 ^ 63) then raise "OverflowError" "Python int too large to convert to C long"
+    return n != 0
+  catch e => c.modify ({ · with pending := some e }); return true
 
 /-- Documents that are not in UTF-8 are converted 1024 bytes at a time, which shows in the number of calls. -/
 partial def pieces (c : C) (b : ByteArray) (s e : Nat) (f : Nat → Nat → M Unit) : M Unit := do
@@ -422,13 +447,15 @@ partial def textH (c : C) (b : ByteArray) (s e : Nat) (whole : Bool := false) : 
   let p ← c.get
   if p.noText then return true
   if unset p.hs[hText]! then return false
+  if p.pending.isSome then return true
   if !whole && e - s > 1024 then pieces c b s e fun s e => discard <| textH c b s e true; return true
   if !p.textBuf then discard <| callH c hText #[.str (str b s e)]
   else
     let n := e - s
     if p.acc.size + n > p.bufSize then flush c
+    -- the handler may have changed everything
     if ← has c hText then
-      if n > p.bufSize then discard <| callH c hText #[.str (str b s e)]
+      if n > (← c.get).bufSize then discard <| callH c hText #[.str (str b s e)]
       else c.modify fun p => { p with acc := b.copySlice s p.acc p.acc.size n }
   return true
 def textOr (c : C) (d : ByteArray) (b : ByteArray) (s e : Nat) : M Unit := do
@@ -466,7 +493,9 @@ def account (c : C) (t : Tok) (n : Nat) (kind : Nat) : X Unit := do
 def predefined : String → Option Char
   | "lt" => some '<' | "gt" => some '>' | "amp" => some '&' | "quot" => some '"' | "apos" => some '\'' | _ => none
 
-def setEv (c : C) (main : Bool) (p : Nat) : BaseIO Unit := do if main then c.modify ({ · with ev := some p })
+def setEv (c : C) (main : Bool) (p : Nat) : BaseIO Unit := do if main then c.modify ({ · with ev := some p, evEnd := 0 })
+/-- The same in the content, with the end of what is read there. -/
+def setEvs (c : C) (main : Bool) (p n : Nat) : BaseIO Unit := do if main then c.modify ({ · with ev := some p, evEnd := n })
 
 def closeEnt (e : Option (Cell Ent)) : BaseIO Unit := do if let some e := e then e.modify ({ · with open_ := false })
 
@@ -605,7 +634,7 @@ def splitName (s : String) : Option (String × String) :=
 /-- `uri SEP local`, with `SEP prefix` when prefixes are wanted. -/
 def expand (p : P) (uri loc pre : String) : String :=
   let s := match p.sep with | some c => String.singleton c | none => ""
-  if p.triplets && !pre.isEmpty && p.sep.isSome then uri ++ s ++ loc ++ s ++ pre else uri ++ s ++ loc
+  if p.useTriplets && !pre.isEmpty && p.sep.isSome then uri ++ s ++ loc ++ s ++ pre else uri ++ s ++ loc
 
 /-- Attributes of a start tag, with the defaults of the DTD; the expanded name of the element; the prefixes bound. On an error
 the prefixes bound so far are in the first cell. -/
@@ -688,7 +717,7 @@ def startElement (c : C) (name : String) (atts : Array (String × String)) : M U
 /-- Goes on with the entity that was just opened. -/
 def openEntity (c : C) (e : Cell Ent) (between : Bool) : BaseIO Unit := do
   e.modify ({ · with open_ := true })
-  c.modify fun p => { p with opened := { ent := e, level := p.tags.size, between } :: p.opened, proc := .internal, reenter := true }
+  c.modify fun p => { p with evEnd := 0, opened := { ent := e, level := p.tags.size, between } :: p.opened, proc := .internal, reenter := true }
 
 def context (c : C) : BaseIO String := do
   let p ← c.get
@@ -699,8 +728,8 @@ def context (c : C) : BaseIO String := do
 
 /-- Position after a CDATA section, or `none` when it is not finished, with where to go on. -/
 partial def doCdata (c : C) (x : Cx) (main : Bool) (s : Nat) (more : Bool) (kind : Nat) : X (Bool × Nat) := do
-  setEv c main s
   let r := cdataTok x s
+  setEvs c main s (if r.t matches .dataNewline | .dataChars then r.n else 0)
   account c r.t (r.n - s) kind
   match r.t with
   | .cdataClose =>
@@ -716,9 +745,9 @@ partial def doCdata (c : C) (x : Cx) (main : Bool) (s : Nat) (more : Bool) (kind
 
 /-- White space, comments and processing instructions after the document. -/
 partial def doEpilog (c : C) (s : Nat) : X Nat := do
-  c.modify ({ · with proc := .epilog, ev := some s })
   let p ← c.get
   let r := prologTok { b := p.buf, e := p.buf.size, ns := p.ns } s
+  c.modify ({ · with proc := .epilog, ev := some s, evEnd := if r.open_ then 0 else r.n })
   account c r.t (r.n - s) 1
   match r.t with
   | .prologS => dfltText c p.buf s r.n; if r.open_ then return r.n else doEpilog c r.n
@@ -731,9 +760,9 @@ partial def doEpilog (c : C) (s : Nat) : X Nat := do
   | _ => fail (code "JUNK_AFTER_DOC_ELEMENT")
 
 partial def doContent (c : C) (level : Nat) (x : Cx) (main : Bool) (s : Nat) (more : Bool) (kind : Nat) : X Nat := do
-  setEv c main s
   let r := contentTok x s
   let n := r.n
+  setEvs c main s n
   account c r.t (if r.t matches .trailingRsqb | .trailingCr then if more then 0 else x.e - s else n - s) kind
   let next (_ : Unit) : X Nat := do if (← c.get).reenter then return n else doContent c level x main n more kind
   let done (e : Nat) : X Nat := do
@@ -832,6 +861,7 @@ partial def doContent (c : C) (level : Nat) (x : Cx) (main : Bool) (s : Nat) (mo
   | .xmlDecl => fail (code "MISPLACED_XML_PI")
   | .dataNewline => textOr c newline x.b s n; next ()
   | .cdataOpen =>
+    if main then c.modify ({ · with evEnd := let q := cdataTok x n; if q.t matches .dataNewline | .dataChars then q.n else n })
     if ← has c hStartCdata then discard <| fire c hStartCdata (return #[]) else dfltText c x.b s n
     let (closed, n) ← doCdata c x main n more kind
     if closed then doContent c level x main n more kind
@@ -1447,31 +1477,61 @@ partial def run (c : C) (s : Nat) : X Nat := do
     run c n
   else return n
 
-/-- `XML_Parse`. -/
-def feed (c : C) (data : ByteArray) (final : Bool) : M Unit := do
-  let p ← c.get
-  if p.inCb then throwErr c 0
-  if p.finished then
+/-- Nothing more is read once the document is finished. -/
+def mayRead (c : C) : M Unit := do
+  if (← c.get).finished then
     c.modify ({ · with err := code "FINISHED" })
     throwErr c (code "FINISHED")
+
+/-- `XML_GetBuffer`: is there room for `n` bytes, or is what is left moved, in this buffer or in a new one? Then the place of the last event is lost. -/
+def getBuffer (c : C) (n : Nat) : BaseIO Bool := do
+  let p ← c.get
+  let held := p.buf.size + p.raw.size
+  if p.room != 0 && p.past + held + n ≤ p.room then return false
+  let past := min p.past 1024
+  let need := past + held + n
+  let mut room := p.room
+  if need > room then
+    room := if room ≤ p.past then 1024 else room - p.past
+    room := 2 * room
+    while room < need do room := 2 * room
+  c.modify ({ · with room, past, ev := none, evIdx := -1 })
+  return true
+
+/-- `XML_Parse`; `room`: how many bytes the caller asked room for. -/
+def feed (c : C) (data : ByteArray) (final : Bool) (room : Nat := data.size) : M Unit := do
+  if (← c.get).busy then throwErr c 0
+  mayRead c
+  let moved ← getBuffer c room
+  -- after an error the place of the error is counted again, from the start of the data that is left
+  if !moved && (← c.get).proc == .error then
+    let i := (← sync c).idx
+    c.modify ({ · with ptr := 0 })
+    discard <| sync c
+    c.modify ({ · with idx := i })
+  let p ← c.get
   if !p.started && p.root && p.ns then c.modify fun p => { p with binds := p.binds.insert "xml" [some xmlUri] }
   c.modify fun p => { p with started := true, final, raw := if p.raw.isEmpty then data else p.raw ++ data }
   convert c
   let p ← c.get
   let have_ := p.buf.size + p.raw.size
   if p.deferral && !final && have_ < 2 * p.before then return
-  match ← (run c 0).run with
+  let pending : M Unit := do if let some e ← c.modifyGet fun p => (p.pending, { p with pending := none }) then throw e
+  c.modify ({ · with busy := true })
+  match ← try (run c 0).run finally c.modify ({ · with busy := false }) with
   | .error n =>
     let n := if n == ePartialChar && (← c.get).half then eUnclosed else n
     c.modify ({ · with err := n, proc := .error })
+    pending
     throwErr c n
   | .ok n =>
     c.modify ({ · with err := 0, before := if n == 0 then have_ else 0 })
     if n > 0 then
       let i ← byteIndex c
       moveTo c n
-      c.modify fun p => { p with evIdx := i, ev := none, buf := p.buf.extract n p.buf.size, ptr := 0, bom := false }
+      c.modify fun p => { p with evIdx := i, ev := none, buf := p.buf.extract n p.buf.size, ptr := 0, bom := false, past := p.past + n }
     if final then c.modify ({ · with finished := true })
+    pending
 
 -- ============================================================
 -- Python interface
@@ -1491,7 +1551,7 @@ def subParser (c : C) (ctx : Option String) (enc : Option String) : M C := do
         return o
       mkCell { d with general := ← copy d.general, params := ← copy d.params, inElem := false, model := #[], pool := .empty }
   let q : P := { hs := p.hs, dflt := p.dflt, expand := p.expand, intern := p.intern, textBuf := p.textBuf, bufSize := p.bufSize, ordered := p.ordered
-                 specified := p.specified, triplets := p.triplets, ns := p.ns, sep := p.sep, acct := p.acct, root := false, encName := enc, dtd, groups := ← mkCell #[]
+                 specified := p.specified, triplets := p.triplets, useTriplets := p.useTriplets, ns := p.ns, sep := p.sep, acct := p.acct, root := false, encName := enc, dtd, groups := ← mkCell #[]
                  deferral := p.deferral, peParsing := p.peParsing, isPE := ctx.isNone, declEl := p.declEl
                  proc := if ctx.isSome then .entInit else .parInit
                  st := { h := if ctx.isSome then .prolog0 else .externalSubset0, documentEntity := ctx.isSome, inEntityValue := p.st.inEntityValue } }
@@ -1555,32 +1615,36 @@ initialize
       (← me v).modify (set b))
   flag "ordered_attributes" (·.ordered) fun b p => { p with ordered := b }
   flag "specified_attributes" (·.specified) fun b p => { p with specified := b }
-  flag "namespace_prefixes" (·.triplets) fun b p => { p with triplets := b }
+  flag "namespace_prefixes" (·.triplets) fun b p => { p with triplets := b, useTriplets := if p.started && !p.finished then p.useTriplets else b }
   regS parserT "Parse" "data, isfinal=False, /" fun v a => do
     let c ← me v
-    let mut b ← match a[0]!.prim with
-      | .str s =>
-        if !(← c.get).started then c.modify ({ · with encName := some "utf-8" })
-        match ← callMeth a[0]! "encode" #[.str "utf-8"] with | .bytes b => pure b | _ => pure s.toUTF8
-      | _ => do pure (← (← needBuf a[0]!).bytes)
     let final ← optBool a[1]! false
-    while b.size > 1048576 do
-      feed c (b.extract 0 1048576) false
-      b := b.extract 1048576 b.size
-    feed c b final
+    let all (b : ByteArray) : M Unit := do
+      let mut b := b
+      while b.size > 1048576 do
+        feed c (b.extract 0 1048576) false
+        b := b.extract 1048576 b.size
+      feed c b final
+    match a[0]!.prim with
+    | .str s =>
+      let b ← encodeS s "utf-8" "strict"
+      if !(← c.get).started then c.modify ({ · with encName := some "utf-8" })
+      all b
+    | _ => withBytes a[0]! all
     flush c
     return .int 1
   regS parserT "ParseFile" "file, /" fun v a => do
     let c ← me v
     let some rd ← tryAttr a[0]! "read" | typeError "argument must have 'read' attribute"
     repeat
+      mayRead c
       let r ← call rd #[.int 2048]
       let b ← match r.prim with
         | .bytes b => pure b
         | .bytearray _ => pure ((← bytesOf? r).getD .empty)
         | _ => typeError s!"read() did not return a bytes object (type={← typeName r})"
       if b.size > 2048 then valueError s!"read() returned too much data: 2048 bytes requested, {b.size} returned"
-      feed c b b.isEmpty
+      feed c b b.isEmpty 2048
       if b.isEmpty then break
     flush c
     return .int 1

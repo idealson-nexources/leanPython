@@ -732,7 +732,7 @@ def initStr : BaseIO Unit := do
     mkDict d
   reg strT "format" fun a kw => do
     let own ← if ← anyOwn.get then some <$> dictOfKw kw else pure none
-    return .str (← strFormat (← selfS (a.map Value.prim)) (some (a.extract 1 a.size)) fun n => match match own with | some d => d.getStr? n | none => kw.find n with
+    return .str (← strFormat (← selfS (a.map Value.prim)) (some (a.extract 1 a.size)) fun n => do match ← (match own with | some d => d.ask n | none => return kw.find n : M (Option Value)) with
       | some v => return v
       | none => keyError (.str n))
   regN strT "format_map" 1 1 fun a => do
@@ -828,24 +828,6 @@ def initBytes : BaseIO Unit := do
       let y := (← bytesOf? a[1]!).getD .empty
       let t : Array UInt8 := (Array.range 256).map (·.toUInt8)
       return .bytes ⟨(x.data.zip y.data).foldl (fun t (p, q) => t.set! p.toNat q) t⟩
-  for c in [bytesT, bytearrayT, mviewT] do
-    regN c "hex" 0 2 (names := ["sep", "bytes_per_sep"]) fun a => do
-      let b ← match a[0]!.prim with
-        | .mview _ => do match ← bufOf? a[0]! with | some m => m.bytes | none => selfB a
-        | _ => selfB a
-      match opt a 1 with
-      | .none => return .str (hexStr b)
-      | sep => do
-        let sep ← match ← bytesOf? sep with | some b => pure (latin1 b) | none => strArg sep "sep"
-        let k := (← index (opt a 2 (.int 1)))
-        let n := k.natAbs
-        let hs := b.data.map fun x => hexPad x.toNat 2
-        let first := if k > 0 && b.size % n != 0 then b.size % n else n
-        let mut out := ""
-        for h : i in [0:hs.size] do
-          if i > 0 && (i + n - first) % n == 0 then out := out ++ sep
-          out := out ++ hs[i]
-        return .str out
   -- mutation
   let ref (v : Value) : Cell ByteArray := match v with | .bytearray r => r.ref ByteArray | _ => builtinsD.ref ByteArray
   let regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value) : BaseIO Unit := regN c name lo hi fun a => do

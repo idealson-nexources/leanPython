@@ -231,7 +231,12 @@ private def leave (n : UInt32) : M Unit := do
 def printExc (e : Value) (setLast : Bool) : M Unit := do
   -- what C printed comes first
   discard <| Ffi.c? "fflush" #[.i 0]
-  if ← isExc e "SystemExit" then leave (← sysExitCode e)
+  -- with `-i`, the program goes on after its end
+  let inspect ← match (← rdDict sysD).getStr? "flags" with
+    | some f => do truthy ((← tryAttr f "inspect").getD .none)
+    | none => pure false
+  let exits (e : Value) : M Unit := do if ← isExc e "SystemExit" then if !inspect then leave (← sysExitCode e)
+  exits e
   let tb := (← tryAttr e "__traceback__").getD .none
   if setLast then
     modDict sysD fun d => (((d.setStr "last_exc" e).setStr "last_type" (typeOf e)).setStr "last_value" e).setStr "last_traceback" tb
@@ -247,11 +252,17 @@ def printExc (e : Value) (setLast : Bool) : M Unit := do
   | some h =>
     try discard <| call h #[typeOf e, e, tb]
     catch e2 =>
-      if ← isExc e2 "SystemExit" then leave (← sysExitCode e2)
+      exits e2
       toStderr "Error in sys.excepthook:\n"
       showExc e2 (← stdNow "stderr")
       toStderr "\nOriginal exception was:\n"
       showExc e (← stdNow "stderr")
+
+@[export PyErr_PrintEx] def errPrintEx (setLast : UInt32) : BaseIO Unit := do
+  discard <| api 0 do
+    if let some e ← getErr then printExc e (setLast != 0)
+    return 0
+@[export PyErr_Print] def errPrint : BaseIO Unit := errPrintEx 1
 
 -- ============================================================
 -- Source text

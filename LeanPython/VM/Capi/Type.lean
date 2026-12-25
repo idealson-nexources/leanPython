@@ -230,7 +230,7 @@ partial def ready (t : USize) : M Unit := do
       let bd ← rdCls br
       if bd.mro.isEmpty then typeError s!"Cannot extend an incomplete type '{bd.name}'"
       mros := mros ++ [bd.mro.toList]
-      cd := { cd with mixed := cd.mixed || bd.mixed, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
+      cd := { cd with mixed := cd.mixed || bd.mixed, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
                       hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak, nslots := max cd.nslots bd.nslots
                       seqMap := if cd.seqMap == 0 then bd.seqMap else cd.seqMap }
     let r ← match ← get ty.tp_cache with
@@ -310,6 +310,7 @@ partial def ready (t : USize) : M Unit := do
     modCls r fun cd => { cd with
       layout
       hasDict := cd.hasDict || dictOff != 0, hasWeak := cd.hasWeak || weakOff != 0
+      ownEq := cd.ownEq || (d.getStr? "__eq__").isSome
       hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
       hasSetattr := cd.hasSetattr || (d.getStr? "__setattr__").isSome || (d.getStr? "__delattr__").isSome
       seqMap := if coll == 32 then 1 else if coll == 64 then 2 else cd.seqMap }

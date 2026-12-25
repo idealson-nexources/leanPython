@@ -524,7 +524,7 @@ def select (sock : Option Value) (write : Bool) (timeout : Int) : M State := do
   let s ← (← payload Sock v).get
   if timeout < 0 then return if s.timeout > 0 then .timedOut else .blocking
   if s.fd < 0 then return .closed
-  let ok ← wait s.fd write (some ((← IO.monoNanosNow) + timeout.toNat))
+  let ok ← wait (← payload Sock v) write (some ((← IO.monoNanosNow) + timeout.toNat))
   return if ok then .ok else .timedOut
 
 /-- The socket of a connection, set (non-)blocking for OpenSSL; `none` for memory BIOs. -/
@@ -983,7 +983,9 @@ initialize do
       ("accept_renegotiate", 26), ("hits", 27), ("misses", 29), ("timeouts", 30), ("cache_full", 31)]
     mkDict (Dict.ofStrs (← ks.mapM fun (k, n) => return (k, Value.int (← c "SSL_CTX_ctrl" #[.p ctx, .i n, .i 0, .null]))))
   regS ctxT "set_default_verify_paths" "" fun v _ => do
-    if int32 (← blocking "SSL_CTX_set_default_verify_paths" #[.p (← get v).ctx]) == 0 then lastError 4363
+    let r ← blocking "SSL_CTX_set_default_verify_paths" #[.p (← get v).ctx]
+    keep v
+    if int32 r == 0 then lastError 4363
     return .none
   regS ctxT "set_ecdh_curve" "name, /" fun v a => do
     let p ← pathOf a[0]! "set_ecdh_curve"
@@ -1039,19 +1041,19 @@ initialize do
     chain r none
     return .none
   regS sslT "write" "b, /" fun v a => do
-    let b ← bytesArg a[0]!
-    let r ← cell v
-    let s ← r.get
-    let sock ← sockOf s 2356
-    match ← select sock true (← timeoutOf sock) with
-    | .timedOut => raiseT r (excT "TimeoutError") "The write operation timed out"
-    | .closed => raiseT r errT "Underlying socket has been closed."
-    | _ => pure ()
-    let cnt ← room 8
-    let some n ← drive v r sock (· == 0) "write" "" "" "SSL_write_ex" #[.p s.ssl, .b b, .i b.size, .b cnt] | return .none
-    if n == 0 then setError r n 2428
-    chain r none
-    return .int (u64 cnt 0)
+    withBytes a[0]! fun b => do
+      let r ← cell v
+      let s ← r.get
+      let sock ← sockOf s 2356
+      match ← select sock true (← timeoutOf sock) with
+      | .timedOut => raiseT r (excT "TimeoutError") "The write operation timed out"
+      | .closed => raiseT r errT "Underlying socket has been closed."
+      | _ => pure ()
+      let cnt ← room 8
+      let some n ← drive v r sock (· == 0) "write" "" "" "SSL_write_ex" #[.p s.ssl, .b b, .i b.size, .b cnt] | return .none
+      if n == 0 then setError r n 2428
+      chain r none
+      return .int (u64 cnt 0)
   regS sslT "pending" "" fun v _ => do
     let r ← cell v
     let s ← r.get

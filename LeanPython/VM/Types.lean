@@ -156,45 +156,11 @@ def dref (v : Value) : M U := do
 def sref (v : Value) : M U := do
   match v.prim with | .set r | .fset r => return r | _ => typeError s!"expected a set, got {← typeName v}"
 
-/-- Is this method the one of the built-in class? -/
-def isStock (v : Value) (name : String) : M Bool := do
-  let .obj c _ _ := v | return true
-  let f ← lookupMro c name
-  return f matches some (.bi ..)
-
-def dictUpdate (r : U) (v : Value) : M Unit := do
-  let merge (s : U) : M Unit := do
-    if s.addr == r.addr then return
-    let es := (← rdDict s).entries
-    let n := (← rdDict s).live
-    let d ← rdDict r
-    if d.entries.isEmpty && n == es.size && d.fwd.isNone && d.slots.isEmpty then
-      let c := (← rdDict s).copy
-      return ← modDict r fun d => { c with guard := d.guard }
-    for e in es do
-      if !(e.k matches .unbound) then
-        dictSetH r e.h e.k e.v
-        if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
-  if let .dict s := v.prim then if ← isStock v "__iter__" then return ← merge s
-  if let some ks ← tryAttr v "keys" then
-    for k in ← keysOf v ks do dictSetR r k (← getitem v k)
-  else
-    let it ← getIter v
-    let mut i := 0
-    repeat do
-      let some p ← next? it | break
-      let kv ← match p with
-        | .tuple a => pure a
-        | _ => try fastArr p catch e =>
-          if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
-      if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
-      dictSetR r kv[0]! kv[1]!
-      i := i + 1
 /-- `PyDict_Copy`: a class that redefines `__iter__` is asked for its keys. -/
 def dictCopy (v : Value) : M Value := do
   let d ← rdDict (← dref v)
   sizeOk d.entries.size 40
-  if d.live == 0 || (← isStock v "__iter__") then return ← mkDict d.copy
+  if d.live == 0 || (← plainDict? v).isSome then return ← mkDict d.copy
   let r ← mkU Dict.empty
   dictUpdate r v
   return .dict r
@@ -208,8 +174,7 @@ def viewAnd (a b : Value) : M PSet := do
   let (v, o) := if isView a then (a, b) else (b, a)
   let n ← size v
   if let .set r := o then
-    let s ← rdSet r
-    if n ≤ s.used then return ← setAnd s v
+    if n ≤ (← rdSet r).used then return ← setAnd (r.ref PSet) v
   let (v, o) := if isView o && (← size o) > n then (o, v) else (v, o)
   let it ← getIter o
   let mut s := PSet.empty
@@ -220,16 +185,17 @@ def viewAnd (a b : Value) : M PSet := do
   return s
 /-- `dictitems_xor`: the items of the second dict that the first does not have, then the others of the first. -/
 def itemsXor (a b : U) : M PSet := do
-  let mut rest := (← rdDict a).copy
-  let mut s := PSet.empty
-  for e in (← rdDict b).entries do
-    if !(e.k matches .unbound) then
-      let i ← rest.find e.h e.k eqv
-      let same ← match i with | some i => eqv rest.entries[i]!.v e.v | none => pure false
-      if same then rest := rest.eraseAt i.get!
-      else s ← setAdd s (.tuple #[e.k, e.v])
-  for (k, v) in rest.items do s ← setAdd s (.tuple #[k, v])
-  return s
+  let rest ← mkU (← rdDict a).copy
+  let out ← mkCell PSet.empty
+  let add (k v : Value) : M Unit := do let x := Value.tuple #[k, v]; setPut out (← hashV x) x
+  discard <| allEntries b false fun e => do
+    let same ← match ← Dict.findIn rest e.h e.k eqv with | some i => eqv (← rdDict rest).entries[i]!.v e.v | none => pure false
+    -- looked for once more to be taken out
+    if same then if let some i ← Dict.findIn rest e.h e.k eqv then modDict rest (·.eraseAt i)
+    if !same then add e.k e.v
+    return true
+  for (k, v) in (← rdDict rest).items do add k v
+  out.get
 
 /-- Contents given to `bytes` or to `bytearray`. -/
 def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
@@ -289,8 +255,15 @@ def initProtocols : BaseIO Unit := do
         -- subclasses show their name
         let n ← typeName a[0]!
         return .str (← withReprGuard a[0]! s!"{n}(...)" <| recurse (units := 2) " while getting the repr of an object" do
-          let es ← (← toArr a[0]!.prim).mapM reprV
-          return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
+          if (← pyLen a[0]!.prim) == 0 then return s!"{n}()"
+          -- a list of what the object itself says that it holds
+          let es ← (← toArr a[0]!).mapM fun x => do memoryLeft; reprV x
+          listed s!"{n}(\{" es "})")
+    if isCls t bytearrayT then
+      reg t "__repr__" fun a _ => do
+        let s ← reprV a[0]!.prim
+        if isCls (typeOf a[0]!) t then return .str s
+        return .str ((← typeName a[0]!) ++ (s.drop "bytearray".length).toString)
     if [listT, dictT, setT, bytearrayT, keysT, itemsT].any (isCls t ·) then regV t "__hash__" .none
     else regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
     let own ← clsName t
@@ -326,18 +299,18 @@ def moreOps (op : BinOp) (a b : Value) : M (Option Value) := do
   | .mod, .str s, _ => return some (.str (← percent s b false))
   | .mod, .bytes s, _ => return some (.bytes (unLatin1 (← percent (latin1 s) b true)))
   | .mod, .bytearray r, _ => return some (.bytearray (← mkU (unLatin1 (← percent (latin1 (← (r.ref ByteArray).get)) b true))))
-  | .bitOr, .dict x, .dict y => do
-    let r ← mkU (← rdDict x).copy
-    dictUpdate r (.dict y)
-    return some (.dict r)
   | _, _, _ =>
+    if op == .bitOr then if let .dict x := a then if b.prim matches .dict _ then
+      let r ← mkU (← rdDict x).copy
+      dictUpdate r b
+      return some (.dict r)
     if op == .bitOr || op == .bitAnd || op == .sub || op == .bitXor then
       let isView : Value → Bool | .dview k _ => k % 4 != 1 | _ => false
       match a, b with
       | .set r, .set q | .set r, .fset q | .fset r, .set q | .fset r, .fset q =>
-        let x ← rdSet r
+        let x := r.ref PSet
         let same := r.addr == q.addr
-        let s ← match op with | .bitOr => setOr x b same | .bitAnd => setAnd x b same | .sub => setSub x b | _ => setXor x b
+        let s ← match op with | .bitOr => setOr (← x.get) b same | .bitAnd => setAnd x b same | .sub => setSub x b | _ => setXor x b
         if a matches .fset _ then return some (.fset (← mkU s))
         return some (← newSet s)
       | _, _ =>

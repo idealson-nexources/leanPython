@@ -186,9 +186,11 @@ def warnC (cat : USize) (msg : Value) (level : Int) (source : Value := .none) : 
       (← unraisableHook.get) e "Exception ignored in: " (← if o == 0 then pure .none else fromC o)
     return 0
 @[export PyErr_CheckSignals] def errCheckSignals : BaseIO USize := int0 runSignals
+/-- What a signal does: 0 the default, 1 nothing, or a function. The cell of the handlers is not for a thread without the lock, nor for a C signal handler. -/
+@[extern c inline "({ extern int sigaction(int, const void*, void*); size_t a_[19]; sigaction(#1, 0, a_) == 0 ? a_[0] : (size_t)-1; })"] opaque getsig (n : UInt32) : BaseIO USize
 @[export PyErr_SetInterruptEx] def errInterruptEx (n : UInt32) : BaseIO USize := do
   if n == 0 || n > 64 then return 0 - 1
-  discard <| Ffi.sigState 4 n.toUSize
+  if (← getsig n) > 1 then discard <| Ffi.sigState 4 n.toUSize
   return 0
 @[export PyErr_SetInterrupt] def errInterrupt : BaseIO Unit := do discard <| errInterruptEx 2
 @[export PyErr_DisplayException] def errDisplayException (e : USize) : BaseIO Unit := do
@@ -203,40 +205,6 @@ def warnC (cat : USize) (msg : Value) (level : Int) (source : Value := .none) : 
       modExc x ({ · with tb := t })
     showExc v (← stdNow "stderr")
     return 0
-@[export PyErr_PrintEx] def errPrintEx (setVars : UInt32) : BaseIO Unit := do
-  discard <| api 0 do
-    let some e ← getErr | return 0
-    if ← isExc e "SystemExit" then
-      -- CPython leaves the process here
-      flushStd
-      let code := ((← tryAttr e "code").getD .none)
-      match code.prim with
-      | .none => discard <| Ffi.c "exit" #[.i 0]
-      | .int n => discard <| Ffi.c "exit" #[.i n]
-      | _ => toStderr ((← strV code) ++ "\n"); flushStd; discard <| Ffi.c "exit" #[.i 1]
-    let tb ← match e.prim with | .exc x => pure (← rdExc x).tb | _ => pure .none
-    if setVars != 0 then
-      for (n, v) in [("last_exc", e), ("last_type", typeOf e), ("last_value", e), ("last_traceback", tb)] do modDict sysD (·.setStr n v)
-    match (← rdDict sysD).getStr? "excepthook" with
-    | some h =>
-      try discard <| call h #[← typeOfM e, e, tb]
-      catch e2 =>
-        toStderr "Error in sys.excepthook:\n"
-        showExc e2 (← stdNow "stderr")
-        toStderr "\nOriginal exception was:\n"
-        showExc e (← stdNow "stderr")
-    | none =>
-      toStderr "sys.excepthook is missing\n"
-      showExc e (← stdNow "stderr")
-    return 0
-where
-  flushStd : M Unit := do
-    for n in ["stdout", "stderr"] do
-      match ← stdNow n with
-      | .none => pure ()
-      | f => try discard <| callMeth f "flush" #[] catch _ => pure ()
-@[export PyErr_Print] def errPrint : BaseIO Unit := errPrintEx 1
-
 -- The exception being handled: the interpreter's `curExc` follows `exc_info` (see `handledIn`).
 @[export PyErr_GetHandledException] def errHandled : BaseIO USize := do
   let p ← handledAt

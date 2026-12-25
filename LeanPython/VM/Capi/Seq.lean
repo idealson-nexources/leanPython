@@ -84,10 +84,10 @@ def bytesAppend (at_ x : USize) : BaseIO Unit := do
     badCall
   let size ← peek (o + Off.var.ob_size)
   if size == n then return 0
-  if n > 0x400000000000 then
+  try roomFor n catch e =>
     poke at_ 0
     decRef o
-  roomFor n
+    throw e
   let p ← freshBytes n
   memcpy (p + Off.bytes.ob_sval) (o + Off.bytes.ob_sval) (min n size)
   poke at_ p
@@ -413,6 +413,9 @@ def listIt (o : USize) : M Value := do
   let gone ← (Array.range (j - i).toNat).mapM fun k => peek (its + (i + k.toUSize) * 8)
   for k in [0:(n - j).toNat] do poke (its + (i + k.toUSize) * 8) (← peek (its + (j + k.toUSize) * 8))
   poke (o + Off.var.ob_size) (n - (j - i))
+  if !gone.isEmpty then
+    let node ← nodeOf o
+    if node != 0 then lookSoon.modify (·.push (← peek (node + 56)))
   for x in gone do decRef? x
   return 0
  int0 do
@@ -445,11 +448,11 @@ def setIn (o : USize) (frozen : Bool := true) : M U := do
   poke (o + Off.set.used) (← rdSet r).used.toUSize
 @[export PySet_Contains] def setHasC (o k : USize) : BaseIO USize := bool0 do
   let k ← fromC k
-  return (← (← rdSet (← setIn o)).locate (← hashV k) k eqv).1
+  return (← PSet.locateIn ((← setIn o).ref PSet) (← hashV k) k eqv).1
 @[export PySet_Discard] def setDiscardC (o k : USize) : BaseIO USize := bool0 do
   let r ← setIn o false
   let k ← fromC k
-  let (found, i) ← (← rdSet r).locate (← hashV k) k eqv
+  let (found, i) ← PSet.locateIn (r.ref PSet) (← hashV k) k eqv
   if found then (r.ref PSet).modify (·.eraseAt i)
   return found
 def setSelf (o : USize) : M Value := return .set (← setIn o false)

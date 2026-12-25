@@ -82,7 +82,9 @@ def initItertools : BaseIO Unit := do
         st.set ((s.set! 0 s[3]!).set! 3 .none)
         return some s[3]!
       let some x ← next? s[1]! | return none
-      let t ← if s[0]! matches .unbound then pure x else if s[2]! matches .none then binop .add s[0]! x else call s[2]! #[s[0]!, x]
+      -- the total as it is now: the iterator may have come back here. So in all that follows
+      let total := (← st.get)[0]!
+      let t ← if total matches .unbound then pure x else if s[2]! matches .none then binop .add total x else call s[2]! #[total, x]
       st.modify (·.set! 0 t)
       return some t
   reduce "accumulate" fun v s => do
@@ -327,7 +329,7 @@ def initItertools : BaseIO Unit := do
         st.modify (·.set! 0 .none)
       let xs ← rdList l
       if xs.isEmpty then return none
-      let i := nat s[2]!
+      let i := nat (← st.get)[2]!
       let some x := xs[i]? | return none
       st.modify (·.set! 2 (.int (if i + 1 ≥ xs.size then 0 else i + 1 : Nat)))
       return some x
@@ -402,9 +404,9 @@ def initItertools : BaseIO Unit := do
       if s[4]! matches .unbound then if !(← step st) then return none
       let s ← st.get
       if !(key.is s[3]!) then if !(← eqv key s[3]!) then return none
-      let v := s[4]!
-      st.modify (·.set! 4 .unbound)
-      return some v) gs)
+      let v := (← st.get)[4]!
+      st.modify fun s => (s.set! 4 .unbound).set! 3 .unbound
+      return if v matches .unbound then none else some v) gs)
   new "groupby" "iterable, key=" fun c a => do
     mk c "groupby" #[← getIter a[0]!, dUnb a[1]! .none, .unbound, .unbound, .unbound, .int 0] fun st => do
       st.modify fun s => s.set! 5 (.int (nat s[5]! + 1 : Nat))
@@ -418,7 +420,7 @@ def initItertools : BaseIO Unit := do
       st.modify (·.set! 2 key)
       return some (.tuple #[key, ← grouper st key])
   reduce "groupby" fun v s => do
-    if s[2]! matches .unbound then return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!]]
+    if s.any (· matches .unbound) then return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!]]
     return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!], .tuple #[s[4]!, s[2]!, s[3]!]]
   setstate "groupby" fun st x => do
     let .tuple #[v, t, k] := x.prim | typeError "state is not a tuple"
@@ -433,7 +435,7 @@ def initItertools : BaseIO Unit := do
       return .tuple #[← getattr (.module builtinsD) "iter", .tuple #[.tuple #[]]]
     return .tuple #[iterT "_grouper", .tuple #[parent, key]]
 
-  -- iterator, next index, stop, step, items consumed
+  -- iterator (`None` once exhausted), next index, stop, step, items consumed
   regStatic (iterT "islice") "__new__" fun a kw => do
     if !kw.isEmpty && !(← ownInit a[0]!) then typeError "islice() takes no keyword arguments"
     if a.size < 3 || a.size > 5 then typeError s!"islice expected at {if a.size < 3 then "least 2" else "most 4"} arguments, got {a.size - 1}"
@@ -452,27 +454,28 @@ def initItertools : BaseIO Unit := do
     if step == 0 then valueError "Step for islice() must be a positive integer or None."
     let sv : Value := match stop with | some n => .int n | none => .none
     mk a[0]! "islice" #[← getIter a[1]!, .int start, sv, .int step, .int 0] fun st => do
-      let s ← st.get
-      if s.isEmpty then return none
-      let next : Nat := nat s[1]!
-      let mut cnt : Nat := nat s[4]!
-      while Nat.blt cnt next do
-        match ← next? s[0]! with
-        | some _ => cnt := cnt + 1
-        | none => st.set #[]; return none
-        st.modify fun s => if s.isEmpty then s else s.set! 4 (.int cnt)
-      if let .int stop := s[2]! then if (cnt : Int) ≥ stop then st.set #[]; return none
-      match ← next? s[0]! with
-      | none => st.set #[]; return none
+      let #[it, _, stop, _, _] ← st.get | return none
+      if it matches .none then return none
+      let over : M (Option Value) := do st.modify (·.set! 0 .none); return none
+      repeat
+        let #[_, next, _, _, cnt] ← st.get | return none
+        if nat cnt ≥ nat next then break
+        if (← next? it).isNone then return ← over
+        st.modify fun s => let n := nat s[4]!; s.set! 4 (.int (n + 1 : Nat))
+      if let .int stop := stop then if (nat (← st.get)[4]! : Int) ≥ stop then return ← over
+      match ← next? it with
+      | none => over
       | some x =>
-        let n := next + nat s[3]!
-        let n := match s[2]! with | .int stop => min n stop.toNat | _ => n
-        st.set #[s[0]!, .int n, s[2]!, s[3]!, .int (cnt + 1)]
+        st.modify fun s =>
+          let n := nat s[1]! + nat s[3]!
+          let n := match s[2]! with | .int stop => min n stop.toNat | _ => n
+          let cnt := nat s[4]!
+          (s.set! 1 (.int n)).set! 4 (.int (cnt + 1 : Nat))
         return some x
   reduce "islice" fun v s => do
-    if s.isEmpty then return .tuple #[typeOf v, .tuple #[← getIter (← mkList #[]), .int 0], .int 0]
+    if s[0]! matches .none then return .tuple #[typeOf v, .tuple #[← getIter (← mkList #[]), .int 0], .int 0]
     return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!, s[2]!, s[3]!], s[4]!]
-  setstate "islice" fun st x => do let n ← stateInt x; st.modify fun s => if s.isEmpty then s else s.set! 4 (.int n)
+  setstate "islice" fun st x => do let n ← stateInt x; st.modify (·.set! 4 (.int n))
 
   new "pairwise" "iterable, /" fun c a => do
     mk c "pairwise" #[← getIter a[0]!, .unbound] fun st => do
@@ -505,30 +508,29 @@ def initItertools : BaseIO Unit := do
     if s[1]! matches .none then typeError "len() of unsized object" else return s[1]!
   reduce "repeat" fun v s => return .tuple #[typeOf v, .tuple (if s[1]! matches .none then #[s[0]!] else s)]
 
-  -- iterators, fill value
+  -- iterators (`None` for one that is exhausted), fill value, how many are left
   regStatic (iterT "zip_longest") "__new__" fun a kw => do
     for (k, _) in kw do if k != "fillvalue" then typeError "zip_longest() got an unexpected keyword argument"
     namedOnce kw "zip_longest()"
     let its ← (a.extract 1 a.size).mapM getIter
     let last ← mkCell #[]
-    mk a[0]! "zip_longest" #[.tuple its, (kw.find "fillvalue").getD .none] fun st => do
-      let s ← st.get
-      let its := arr s[0]!
-      let mut its' := its
-      let mut left := (its.filter fun i => !(i matches .none)).size
-      if left == 0 then return none
-      let (out', mine) ← lend last its.size
+    mk a[0]! "zip_longest" #[.tuple its, (kw.find "fillvalue").getD .none, .int its.size] fun st => do
+      let n := its.size
+      if nat (← st.get)[2]! == 0 then return none
+      let (out', mine) ← lend last n
       let mut out := out'
-      for i in [0:its.size] do
-        if its[i]! matches .none then out := out.set! i s[1]!
-        else match ← (try next? its[i]! catch e => st.set #[.tuple #[], s[1]!]; throw e) with
+      for i in [0:n] do
+        let #[.tuple its, fill, _] ← st.get | return none
+        match its[i]! with
+        | .none => out := out.set! i fill
+        | it => match ← (try next? it catch e => st.modify (·.set! 2 (.int 0)); throw e) with
           | some x => out := out.set! i x
           | none =>
-            left := left - 1
-            its' := its'.set! i .none
-            st.set #[.tuple its', s[1]!]
+            let #[.tuple its, fill, left] ← st.get | return none
+            let left := nat left - 1
+            st.set #[.tuple (if left == 0 then its else its.set! i .none), fill, .int left]
             if left == 0 then return none
-            out := out.set! i s[1]!
+            out := out.set! i fill
       if mine then last.set out
       return some (.tuple out)
   reduce "zip_longest" fun v s => return .tuple #[typeOf v, .tuple ((arr s[0]!).map fun i => if i matches .none then .tuple #[] else i), s[1]!]

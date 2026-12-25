@@ -284,31 +284,34 @@ initialize exits : Cell Bool ← mkCell false
   put d.1 d.2
   putAll d.1 0
 
-/-- 0: a new number for the current watch; the one that was there ends within 20 ms. 1: a thread for the watch `no`; 0 if the system refuses it. 2: what that
-thread does. It is in C, for it must not wait for a turn: the interpreter may be in a long operation from the start. When `ns` nanoseconds have passed, it
-sets the mark 0 of the state of signals: the interpreter reports before its next statement. If no statement comes for 0.1 s, the interpreter waits, or is in
-that operation, and this thread reports. The report changes counts of objects, hence the turn; if this does not come soon, whoever has it is in the
-operation, and a child reports, from its copy of the memory: made by the system call `clone` (56 on x86-64) and not by `fork`, which would wait for locks and
-tell the program by `SIGCHLD`, it is no child that `os.wait` finds. Only if there can be none, and on macOS, this thread reports without the turn, as in CPython: the one place
-where that can happen. `flags`: 1, again and again; 2, the process ends then. -/
-@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:define __errno_location __error\n%:else\n%:define LP_MONO 1\n%:endif\n static size_t now_; extern size_t lp_turn(uint8_t, size_t); extern uint32_t leanpython_sig_state(uint32_t, size_t); extern int usleep(unsigned); extern int clock_gettime(int, void*); \
+/-- 0: a new number for the current watch; the one that was there ends within 20 ms. 1: a thread for the watch `no`; 0 if the system refuses it. 3: how many
+threads of former watches have yet to end. 4: 0 in a process copied from another, where there is none. The word `now_` has the number of the watch, how many
+former threads there are (31 bits), and whether the current one has its thread (1 bit). 2: what that thread does. It is in C, for it must not wait for a turn:
+the interpreter may be in a long operation from the start. When `ns` nanoseconds have passed, it sets the mark 0 of the state of signals: the interpreter
+reports before its next statement. If no statement comes for 0.1 s, the interpreter waits, or is in that operation, and this thread reports. The report changes
+counts of objects, hence the turn; if this does not come soon, whoever has it is in the operation, and a child reports, from its copy of the memory: made by
+the system call `clone` (56 on x86-64) and not by `fork`, which would wait for locks and tell the program by `SIGCHLD`, it is no child that `os.wait` finds.
+Only if there can be none, and on macOS, this thread reports without the turn, as in CPython: the one place where that can happen. `flags`: 1, again and
+again; 2, the process ends then. -/
+@[extern c inline "({\n%:ifdef __APPLE__\n%:define LP_MONO 6\n%:define __errno_location __error\n%:else\n%:define LP_MONO 1\n%:endif\n static uint64_t now_; uint64_t o_ = 0, w_ = 0; extern size_t lp_turn(uint8_t, size_t); extern uint32_t leanpython_sig_state(uint32_t, size_t); extern int usleep(unsigned); extern int clock_gettime(int, void*); \
   extern void* malloc(size_t); extern void free(void*); extern int pthread_create(unsigned long*, void*, void*(*)(void*), void*); extern int pthread_detach(unsigned long); extern int pthread_attr_init(void*); \
   extern int pthread_attr_setstacksize(void*, size_t); extern int pthread_attr_destroy(void*); extern int* __errno_location(void); \
   extern lean_object* lp_fault_report(void); extern size_t lp_fault_watch(size_t); size_t r_ = 0; \
   extern long syscall(long, ...); extern int waitpid(int, int*, int); extern void _exit(int); \
-  if (#1 == 0) r_ = __atomic_add_fetch(&now_, 1, __ATOMIC_SEQ_CST); \
-  else if (#1 == 1) { size_t at_[8]; unsigned long t_; size_t* a_ = (size_t*)malloc(24); if (a_) { a_[0] = #2; a_[1] = #3; a_[2] = #4; pthread_attr_init(at_); pthread_attr_setstacksize(at_, 0x800000); \
-    r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_fault_watch, a_) == 0; pthread_attr_destroy(at_); if (r_) pthread_detach(t_); else free(a_); } } \
+  if (#1 == 0 || #1 == 4) { o_ = __atomic_load_n(&now_, __ATOMIC_SEQ_CST); do w_ = ((o_ >> 32) + 1) << 32 | (#1 == 4 ? 0 : ((o_ >> 1 & 0x7FFFFFFF) + (o_ & 1)) << 1); while (!__atomic_compare_exchange_n(&now_, &o_, w_, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)); r_ = w_ >> 32; } \
+  else if (#1 == 3) r_ = __atomic_load_n(&now_, __ATOMIC_SEQ_CST) >> 1 & 0x7FFFFFFF; \
+  else if (#1 == 1) { size_t at_[8]; unsigned long t_; size_t* a_ = (size_t*)malloc(24); if (a_) { a_[0] = #2; a_[1] = #3; a_[2] = #4; pthread_attr_init(at_); pthread_attr_setstacksize(at_, 0x800000); __atomic_fetch_add(&now_, 1, __ATOMIC_SEQ_CST); \
+    r_ = pthread_create(&t_, at_, (void*(*)(void*))lp_fault_watch, a_) == 0; pthread_attr_destroy(at_); if (r_) pthread_detach(t_); else { __atomic_fetch_sub(&now_, 1, __ATOMIC_SEQ_CST); free(a_); } } } \
   else { size_t no_ = ((size_t*)#2)[0], ns_ = ((size_t*)#2)[1], flags_ = ((size_t*)#2)[2]; free((void*)#2); int64_t t_[2], stop_, left_; \
     do { clock_gettime(LP_MONO, t_); stop_ = t_[0] * 1000000000 + t_[1] + (int64_t)ns_; \
-      while (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) == no_ && (clock_gettime(LP_MONO, t_), left_ = stop_ - t_[0] * 1000000000 - t_[1]) > 0) usleep(left_ < 20000000 ? left_ / 1000 + 1 : 20000); \
-      if (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) != no_) break; \
+      while (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) >> 32 == no_ && (clock_gettime(LP_MONO, t_), left_ = stop_ - t_[0] * 1000000000 - t_[1]) > 0) usleep(left_ < 20000000 ? left_ / 1000 + 1 : 20000); \
+      if (__atomic_load_n(&now_, __ATOMIC_SEQ_CST) >> 32 != no_) break; \
       leanpython_sig_state(4, 0); int n_ = 0; while (n_ < 100 && (usleep(1000), leanpython_sig_state(9, 0))) n_++; \
       if (n_ == 100 && leanpython_sig_state(3, 0)) { \
         if (lp_turn(10, 20000000)) { lp_fault_report(); lp_turn(11, 0); } else { \n%:ifdef __APPLE__\nlp_fault_report();\n%:else\nint e_; long p_ = syscall(56, 0, 0, 0, 0, 0); \
           if (p_ <= 0) lp_fault_report(); if (p_ == 0) _exit(0); if (p_ > 0) while (waitpid((int)p_, &e_, 0x40000000) < 0 && *__errno_location() == 4);\n%:endif\n } \
         if (flags_ & 2) _exit(1); } \
-    } while (flags_ & 1); } r_; })"]
+    } while (flags_ & 1); o_ = __atomic_load_n(&now_, __ATOMIC_SEQ_CST); do w_ = o_ >> 32 == no_ ? o_ - 1 : o_ - 2; while (!__atomic_compare_exchange_n(&now_, &o_, w_, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)); } r_; })"]
 private opaque watchPrim (op : UInt8) (no ns : USize) (flags : UInt8) : BaseIO USize
 @[noinline] def watch (op : UInt8) (no ns : USize := 0) (flags : UInt8 := 0) : BaseIO USize := watchPrim op no ns flags
 @[export lp_fault_watch] private def watchMain (arg : USize) : BaseIO USize := watch 2 arg
@@ -346,7 +349,10 @@ def init : BaseIO Unit := do
     if (← sigState 3 0) != 0 then
       report
       if ← exits.get then discard <| c? "_exit" #[.i 1]
-  afterForkChild.modify fun old => do old; cancel
+  -- those told to end look at it every 20 ms
+  leavingThreads.set do return (← watch 3).toNat
+  -- no thread of the parent is there
+  afterForkChild.modify fun old => do old; discard <| watch 4; cancel
   defMod "faulthandler" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "faulthandler" n sig g
     return [

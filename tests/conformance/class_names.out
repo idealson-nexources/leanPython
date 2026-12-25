@@ -1,0 +1,137 @@
+equal True
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+equal False
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+  new X (1,)
+  eq None ('X', 'k') somewhere Else.where text 1 2
+  init_subclass Sub {'z': 1}
+[]
+__slots__ ValueError __slots__
+__qualname__ ValueError __qualname__
+__module__ ValueError __module__
+__new__ ValueError __new__
+__init_subclass__ ValueError __init_subclass__
+__class_getitem__ ValueError __class_getitem__
+__eq__ ValueError __eq__
+__doc__ ValueError __doc__
+__classcell__ ValueError __classcell__
+two ValueError __slots__
+eq 5
+eq 5
+eq 5
+eq False True
+eq False True
+eq False True
+got anything
+got anything
+got anything
+  set a
+  set a
+  set a
+  delete a
+  delete a
+  delete a
+  del
+  del
+  del
+5
+5
+5
+('A', 1)
+('B', 1)
+('C', 1)
+  init_subclass Sub {}
+  init_subclass Sub {}
+  init_subclass Sub {}
+later later Later
+later later Later
+later later Later
+2 None 2 2
+2
+2 None 2 2
+2
+2 None 2 2
+2
+2 None 2 2
+2
+member_descriptor no a False
+conflict ValueError 'a' in __slots__ conflicts with class variable
+conflict ValueError 'a' in __slots__ conflicts with class variable
+no conflict ('a',)
+<class 'Prop'> property of the object <Prop object
+<class 'Number'> int 5 <Number object
+<class '__main__.Same'> str __main__ <__main__.Same object
+<class 'A'> int 7 <A object
+<class 'B'> str builtins <B object
+<class 'elsewhere.inside.<locals>.C'> str elsewhere <elsewhere.inside.<locals>.C object
+<class 'given.Prop'> given given
+<class 'A'> builtins builtins
+<class 'C'> builtins builtins
+<class 'function'> builtins
+<class 'builtin_function_or_method'> builtins
+<class 'method'> builtins
+<class 'typing.TypeAliasType'> typing
+<class 'typing.TypeVar'> typing
+<class 'functools.partial'> functools
+<class 'functools._lru_cache_wrapper'> functools
+<class '_io.StringIO'> _io
+<class 'collections.deque'> collections
+<class 'collections.OrderedDict'> collections
+<class 'object'> builtins
+<class 'type'> builtins
+<class 'int'> builtins

@@ -26,7 +26,7 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
-| Speed | slower than CPython | <!-- speed.py mean -->about 3.2 times the processor time, 2.85 times the instructions, geometric means over 64 programs<!-- /mean --> |
+| Speed | slower than CPython | <!-- speed.py mean -->about 3 times the processor time, 2.32 times the instructions, geometric means over 64 programs<!-- /mean --> |
 | Final check of everything | CPython's suite: done on `ed43d48` and on each correction since, up to `5c54401`, which has the port to macOS (all 669 parts as before it); the tests with threads and processes many times and the packages: done on `ba0a921`, running on `5c54401`; Odoo: running on `ba0a921` | 99.41 % of CPython's 42,871 tests give CPython's result ([table](tests/final/results)); see the [plan](#order-of-the-work) |
 | Odoo 20 | a database with 34 applications, the answers of its server and 40 steps in a browser are as with CPython | of Odoo's own tests, 8943 of 8944 give CPython's result in the 22 groups of 24 that are finished; `website` does not finish: after 38 minutes the server needs more than the 2,560 MB that Odoo allows ([docs/odoo.md](docs/odoo.md)) |
 
@@ -259,8 +259,6 @@ The code is frozen. The final check of `ed43d48` found the faults that `1a99570`
 - **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions). A correction is written on a work branch: with it, `numba`'s examples and leanSpec's tests that use it pass. It was not ready for the freeze and is the first thing to come after it.
 - **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
 
-- **What another thread, or the object itself, changes in the middle of a call.** Two threads that share one `enumerate` of a generator lose numbers and get others twice; so do `iter(x)` and `reversed(x)` when `x` has a `__getitem__` in Python. A `recv` that waits on a socket goes on, once another thread has closed it and the system has given its number again, with the new one, where CPython raises `EBADF`. `os.write`, `re.sub` and a few others let a program resize the `bytearray` that they read. A set whose items change it from their own `__eq__` may lose another item. Found by reading the code again after the fault of `threading.local`; all versions have them, and they are being corrected.
-
 - **The memory of a long-lived server.** During the tests of Odoo's `website`, which drive a browser for three quarters of an hour, the server grew from 0.9 to 2.2 GB, and calls raised `MemoryError` at the limit that Odoo sets. Two causes are corrected: the collector came too late in a big heap, and near a limit of addresses its search found no place in memory. On a model of such a server (600 MB alive, a thread and a cycle of 200 KB for each request, 5,000 requests), the process now has 828 MB at the most, where it had 1,569 and CPython has 692. Under a limit of 1,300 MB, where the program always ended with a panic, all requests are served. The tests of Odoo have not been run again with this yet: what CPython needs for them (448 MB at the 43rd test, where the interpreter had 1,128) says that something else remains to be found.
 - **An object of a cycle that was given once to a function written in C is never freed**, nor what it holds: a function that names itself, a list that contains itself, the cell of a closure, and any class. Dicts, instances, generators and `partial` are not concerned. Odoo loses so what it makes for each style sheet that it compiles. Older than the freeze; the correction goes into the next version.
 
@@ -295,7 +293,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - When the system refuses memory (`ulimit -v`, `resource.RLIMIT_AS`), a big request raises `MemoryError` within the statement, as in CPython. For small objects it is raised before the next statement: the statement that found no memory ends with its right value, on memory kept aside for this ([how](docs/runtime.md)). A single allocation above a sixteenth of the limit, in a function that does not try the size first, still ends the process. One call of a built-in function that takes all the memory item after item (`set`, `dict.fromkeys`, `str.split`, `itertools.tee`…) raises `MemoryError` too (`tests/conformance/memory_calls.py`). `gc.collect()` may raise `MemoryError` where CPython's succeeds: its search takes 8 to 16 bytes for each block of the heap, and is not made without them; under a limit, a collection comes by itself while there is room for it.
 - Several interpreters of one process share one lock, also when they ask for their own: they never run Python code at the same time. They share the built-in types, as in CPython, and interned strings: `sys.intern` of equal texts gives the same object in all of them. `PyInterpreterState_New` alone fails, for an interpreter is made and ended as a whole.
 - CPython's own test modules (`_testcapi`, `_testinternalcapi` in part, `_xxtestfuzz`) are absent, and `nis`, which needs `libnsl`.
-- C API: the capsules `_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` exist from the moment the first extension module is loaded, not before. `PyUnstable_GC_VisitObjects` does not see a list that only C code holds, and an instance that C code makes of a subclass of a heap type counts its class twice. `PyFunction_SetVectorcall` raises `NotImplementedError`. `id()` of a text or a number is not an address that C code can use (`_ctypes.PyObj_FromPtr(id("a"))` raises). `PyMem_SetAllocator` changes the memory that C code asks for, not that of Lean's values: an allocator made to fail does not raise `MemoryError` in Python code. The private functions of CPython's parser and compiler (`_PyArena_*`, `_PyCompile_*`…) are absent.
+- C API: `pyexpat.expat_CAPI` is absent, for the parser here is not the expat library. `PyUnstable_GC_VisitObjects` does not see a list that only C code holds, and an instance that C code makes of a subclass of a heap type counts its class twice. `PyFunction_SetVectorcall` raises `NotImplementedError`. `id()` of a text or a number is not an address that C code can use (`_ctypes.PyObj_FromPtr(id("a"))` raises). `PyMem_SetAllocator` changes the memory that C code asks for, not that of Lean's values: an allocator made to fail does not raise `MemoryError` in Python code. The private functions of CPython's parser and compiler (`_PyArena_*`, `_PyCompile_*`…) are absent.
 - `sys.getsizeof` gives the sizes of this interpreter, not CPython's, for classes, lists and instance dictionaries whose table CPython rounds up, texts whose UTF-8 form CPython has kept, picklers, unpicklers and instances of subclasses of `OrderedDict` with `__slots__`. Dicts have one form of table, where CPython shares the keys between instances: the size of a `__dict__` does not change when it stops being shared.
 - `gdb` shows the functions of Lean and C, not the frames and values of Python: CPython's `python-gdb.py` reads structures that this interpreter does not have.
 - `perf` cannot show Python functions: `sys.activate_stack_trampoline` raises `ValueError`, as on platforms without that support (`-X perf` changes nothing).
@@ -305,7 +303,6 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - For C code, `ma_version_tag` of a dict changes whenever the dict is written to, also when the value was the same one. Watchers of dicts, functions and code objects raise `NotImplementedError` (a change of a dict is seen when C runs next, not at once, and a function or a code object that ends has no block of its own left to give to C); those of types work. Version tags of types are given when something asks for them, not at the same moments as by CPython's cache of attributes. The instances of a class that a `class` statement made do not leave the garbage collector when C clears the flag of the class: C sees a copy of such classes. Memory comes from `malloc`: `PYTHONMALLOC=pymalloc` changes nothing, the `debug` values add CPython's checks.
 - Numbers, strings, ranges and slices compare by value with `is`, as do `b""` and the bytes of one item: two NaNs made apart are one for `is` and `id`, though not for `==` nor in a list, a set or a dict (6 tests of `pandas` ask for the difference). Longer bytes have an identity: what changes nothing (`b[:]`, `b * 1`, `b.strip()`…) gives back the same object, where CPython does.
 - Lean's characters exclude surrogates: `chr(0xD800)` to `chr(0xDFFF)` are kept as the private characters `chr(0xF1800)` to `chr(0xF1FFF)`, which programs therefore cannot use for themselves.
-- Looking up an attribute never calls the `__eq__` of a key of `__dict__` that is not a string: names are looked up without running Python code.
 - `fork` waits for the threads that are ending (a tenth of a second at most), because Lean's allocator and its list of tasks do not repair their locks in the child. One case is left, never seen so far: a thread that takes a new region of memory from the system, outside of Python code, at the moment of the copy. The child may then wait for ever.
 - When a container goes, all that it holds is released before the first finalizer runs: with `l = [weakref.ref(o, print), o]; del o`, `del l` calls `print` in CPython and not here, where the reference is gone too.
 - The dict that an object had before `x.__dict__ = d`, when a program still holds it, keeps what is in `d` alive too, until it goes. A weak reference to an object whose `__dict__` is held elsewhere stays alive with that dict.
@@ -321,8 +318,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - Integers and texts have no count of references: `sys.getrefcount` gives the number that CPython gives for what never dies.
 - A greenlet that is dropped while it waits, after the end of its thread, never gives back what its local variables hold: so it is with CPython. This interpreter keeps about 0.6 KB more for each.
 - C code that writes into a tuple, a text or bytes that the program holds already, which the C API forbids, changes only what C code sees.
-- A keyword whose name says that it equals nothing, an instance of a subclass of `str` with an `__eq__` that returns `False`, is taken for the parameter that has its text; CPython refuses it. A dict takes such a key for the text too: `{B("k"): 1, "k": 2}` has one item here and two in CPython. Being corrected.
-- An argument whose name is an instance of a subclass of `str` with a hash of its own is accepted by built-in functions and constructors that know that name; CPython refuses it, or does not see it, where C code looks the name up in a dictionary (`int("10", **{K("base"): 2})`).
+- An argument whose name is an instance of a subclass of `str` with a hash or an `__eq__` of its own is accepted by built-in functions and constructors that know the text of that name; CPython refuses it, or does not see it, where C code looks the name up in a dictionary (`int("10", **{K("base"): 2})`). Functions written in Python, dicts and extension modules ask such a name, as CPython does.
 - `socket` has every family of addresses of Linux but Bluetooth, which CPython has only when it is built with BlueZ's headers.
 - An object that its finalizer brought back is not finalized a second time, also when its class has no room for a mark of it, where CPython calls `__del__` again. When a cycle is garbage, its parts are emptied in an order that is not CPython's: a finalizer called meanwhile can find `None` where CPython still has the function, or the reverse.
 - `id()` of a class is no address of its type, so programs that write the slots of a built-in type through `ctypes` do not work (`forbiddenfruit`'s `curse(int, "__add__", …)`
@@ -330,9 +326,6 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
   seen at once, where CPython may wait for `PyType_Modified`.
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
 - The cyclic collector waits longer than CPython's before it looks: a process may take twice the memory that it had after the last collection, and 256 MB. A program that only makes cycles of 10 KB goes up to 360 MB, CPython to 16; the memory comes back. A smaller bound will be looked for after the final check.
-- A mapping given to `exec` as its globals whose class derives from `dict` and has both `__missing__` and `__del__` is taken for a plain dict: `__missing__` is not called. Being corrected.
-- A function made by code whose globals are such a mapping (`eval("(lambda: len)()", Missing())`) finds built-in names before it asks `__missing__`, where CPython asks the mapping first; other names are right.
-- In a class whose metaclass has a `__prepare__` that returns an instance of a subclass of `dict`, what a `type` statement or a type parameter computes after the class is made still asks that instance for its names (`__missing__`, `__getitem__`); CPython looks in the dict of the finished class, and may raise `NameError`. Being corrected.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
 
@@ -340,42 +333,42 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 <!-- speed.py figures -->
 
-LeanPython is slower than CPython 3.12. Over 64 programs it takes **about 3.2 times** the processor time (geometric mean; 3.1 to 3.4 in three series), and **2.85 times** the instructions. Time is what one feels; instructions hardly depend on the load of the machine, and serve to follow the progress: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, all on 23 December, and 2.85 on `f033321`. For the last figure each program starts just after a full garbage collection, which is not counted, in both interpreters: the collections counted are those that its own allocations cause. The figures before it depended a little on where a collection fell.
-
-The machine was busy with other work for everything here that is a time or a duration: read them as orders of magnitude, until the final measure on a machine that does nothing else. The CPython of these comparisons is 3.12.13, built with every optimization (PGO, LTO and BOLT); the library files that the 64 programs use are those of 3.12.16, but for `csv` and `os`. Against CPython, the mean for each kind of program, then the least and the greatest:
+LeanPython is slower than CPython 3.12. It takes **about 3 times** the processor time (2.9 in this measure, 3.1 in the one before for the same instructions: the machine varies), and **2.32 times** the instructions, which hardly depend on the machine's load: geometric means over 64 programs, version `5c54401`, measured on 25 December 2026. The CPython of all these comparisons is 3.12.13, built with `--enable-optimizations --with-lto --enable-bolt`. Nothing else ran on the machine. Instructions serve to follow the progress: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, all on 23 December, 2.85 on `f033321`. Each program starts just after a full garbage collection, which is not counted, in both interpreters: the collections counted are those that its own allocations cause. By kind of program, against CPython (mean, then the least and the greatest):
 
 | Kind of program | Time | Instructions |
 | --- | --- | --- |
-| Sorting, very large integers | 0.4 (0.1 to 0.7) | 0.42 (0.16 to 0.86) |
-| Compiling and `exec`, creating classes, splitting, joining and replacing text, slices, large bytes, named tuples | 1.6 (0.8 to 3.2) | 1.2 (1.0 to 1.5) |
-| Sets, counters, dicts, `groupby`, `lru_cache`, sorting with a key, garbage collection | 1.9 (0.4 to 5.6) | 2.6 (1.6 to 4.3) |
-| `%` formatting, f-strings, `str.format`, `json.dumps`, base64, SHA-256, encodings, random numbers | 3.0 (1.7 to 4.7) | 2.7 (1.7 to 3.9) |
-| Generators and coroutines, for each value (7 programs that are not among the 64) | not measured | 4.6 (1.6 to 8.1) |
-| Small loops in Python: matrices, queens, `shuffle`, `heapq` | 4.8 (4.1 to 5.5) | 4.4 (3.6 to 5.0) |
-| Reading text files, `csv`, `json.loads`, `datetime`, `struct`, `pickle` | 4.9 (3.0 to 6.3) | 4.3 (3.2 to 5.4) |
-| Modules in pure Python: `ast`, `tokenize`, `inspect`, `dataclasses`, `enum`, `difflib`, `copy`, `json` with `indent`, `pickle` | 5.6 (2.5 to 9.0) | 4.3 (2.0 to 6.5) |
-| Regular expressions, `textwrap` | 6.6 (5.1 to 8.4) | 5.6 (4.4 to 6.4) |
-| `itertools.chain` and `product` | 7.1 (6.4 to 8.0) | 6.2 (5.7 to 6.7) |
-| `decimal` | 12 | 15 |
-| The first garbage collection with `asyncio`, `unittest` and `json` loaded | 5 to 8 (110 to 160 ms against 19 to 25) | |
-| One more collection when nothing has changed | 0.2 to 0.4 (less than CPython) | |
-| A second interpreter that imports `asyncio`, made and ended | 2 to 4 (0.6 s against 0.2 to 0.3) | |
-| Calls between Python and C: `a + a` with two small numpy arrays | 20 to 30 (10 to 17 µs against 0.5) | |
-| An instance of a Python class based on a class in C (`greenlet`) | 40 to 70 (10 to 20 µs against 0.3) | |
-| `a + a` with a million elements, where the work is in C | 0.8 to 1.6 | |
+| Sorting, very large integers | 0.41 (0.20 to 0.60) | 0.41 (0.15 to 0.81) |
+| Regular expressions, `textwrap` | 1.2 (0.20 to 5.9) | 1.1 (0.19 to 5.9) |
+| Compiling and `exec`, creating classes, splitting, joining and replacing text, slices, large bytes and integers, named tuples | 1.4 (0.73 to 2.6) | 1.2 (0.75 to 1.7) |
+| Sets, counters, dicts, `groupby`, `lru_cache`, sorting with a key, garbage collection | 1.8 (0.26 to 6.0) | 2.0 (0.83 to 3.9) |
+| `%` formatting, f-strings, `str.format`, `json.dumps`, base64, SHA-256, encodings, random numbers | 4.0 (2.1 to 8.2) | 2.7 (1.7 to 4.0) |
+| Reading text files, `csv`, `json.loads`, `datetime`, `struct`, `pickle` | 4.6 (2.4 to 7.4) | 3.4 (2.0 to 4.9) |
+| Small loops in Python: matrices, queens, `shuffle`, `heapq` | 5.5 (5.1 to 6.2) | 4.0 (3.6 to 4.5) |
+| Modules in pure Python: `ast`, `tokenize`, `inspect`, `dataclasses`, `enum`, `difflib`, `copy`, `json` with `indent`, `pickle` | 6.0 (3.1 to 11.3) | 4.2 (1.9 to 6.9) |
+| `itertools.chain` and `product` | 6.2 (5.1 to 7.6) | 4.5 (3.9 to 5.3) |
+| `decimal` | 9.5 | 6.0 |
+| Generators and coroutines, for each value (7 programs that are not among the 64) | | 4.8 (1.7 to 8.6) |
+| The first garbage collection with `asyncio`, `unittest` and `json` loaded | 6.6: 30 ms against 4.5 | |
+| One more collection when nothing has changed | 0.64: 1.2 ms against 1.8 | |
+| A second interpreter that imports `asyncio`, made and ended | 2.4: 121 ms against 51 | |
+| Calls between Python and C: `a + a` with two small numpy arrays | 5 to 9: 3.6 µs against 0.41 to 0.68 | |
+| An instance of a Python class based on a class in C (`greenlet`) | 18.8: 3.4 µs against 0.18 | |
+| `a + a` with a million elements, where the work is in C | 1.0: 0.77 ms against 0.76 | |
 
-| Memory at most | LeanPython | CPython |
-| --- | --- | --- |
-| Small objects: trees, tuples, numbers, a dict | 56 MB | 14 MB |
-| Objects of many sizes, made and dropped in disorder | 159 MB | 67 MB |
-| Objects of several threads | 83 MB | 20 MB |
+| Memory at most | Against CPython |
+| --- | --- |
+| An empty program | 4.4: 47 MB against 10.7 |
+| Small objects: trees, tuples, numbers, a dict | 3.8: 53 MB against 14.0 |
+| Objects of many sizes, made and dropped in disorder | 2.3: 155 MB against 66 |
+| Objects of several threads | 3.8: 95 MB against 25 |
 
-- **Start**: 1.3 times CPython's instructions for an empty program.
-- **Installation**, in processor time (medians of three runs, on a machine busy with other work, so within 10 to 20 %): `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, takes 20 s against 6; the same again, with the wheel that `pip` kept, 2.6 s against 0.7; `python -m venv` 4.1 s against 3.0.
-- leanSpec's heaviest tests use JIT-compiled packages under CPython, and the difference is much larger there. `xmss/test_interface.py` took 1.4 s with CPython and 90 s here on 22 December, on the former core. The new core (`f325447`, the same day) no longer took the short way to the elements of our replacement of numpy, without a word: 632 s of processor time. That is corrected, a test counts the ways taken, and sums, slices and operations on whole arrays now run in Lean too: 212 s of processor time, on a loaded machine. leanSpec also runs with the real packages of PyPI: with `pydantic`, `pydantic-core`, `numpy` and `pytest` as installed, the 722 tests of its types pass, and this file takes 377 s of processor time. The real `numba` is what makes it fast, and does not work yet ([known faults](#known-faults)): with its two causes worked around by hand, all tests of this file pass in 59 s, where CPython takes 21 with the same packages. Until that is corrected, our replacements are the faster way; after it, the real packages will be.
+- **Start**: 17 ms against 12 for an empty program (1.7 times the instructions), 151 against 73 with `asyncio`, `unittest` and `json` imported.
+- **Installation**, in seconds: `python -m venv` 2.0 against 2.2; `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, 9.1 against 4.0; the same again, with the wheel that `pip` kept, 1.3 against 0.52.
+- **Passwords**, in milliseconds: PBKDF2 with SHA-256, 87,000 rounds, 25 against 14.7; `scrypt` with n = 16,384, 43 against 36. With OpenSSL in both.
+- **leanSpec**, in processor time, `xmss/test_interface.py` (11 tests), whose functions `numba` compiles under CPython. With our replacements, where they run as they are: 57 s. With the packages of PyPI: without `numba`, 117 s against 10.6; with it, LeanPython fails, and CPython takes 7.1 s the first time, when it compiles, and 3.1 afterwards. The 722 tests of its types: 0.96 s with our replacements, 7.8 s against 2.4 with the packages of PyPI.
 <!-- /figures -->
 
-- **Garbage collection**: garbage in cycles takes a bounded place: a collection comes when the process has twice what it had after the last one, and 256 MB, if not before. Until 24 December a loop of cyclic objects took 2.4 GB, and was no longer collected. A collection costs what changed since the last one, more or less: 4.4 million instructions in a small program, 12.5 million with 60,000 objects that stay as they are.
+- **Garbage collection**: garbage in cycles takes a bounded place: a collection comes when the process has twice what it had after the last one, and 256 MB, or a quarter more when it is already bigger than that and coming early costs little, if not before. Until 24 December a loop of cyclic objects took 2.4 GB, and was no longer collected. A collection costs what changed since the last one, more or less: 4.4 million instructions in a small program, 12.5 million with 60,000 objects that stay as they are.
 - **Several interpreters**: 12 threads that make 36 interpreters one after the other, each importing ten modules, while the main thread collects without a pause, take 4 to 9 times CPython's processor time, according to the load of the machine.
 
 An earlier version of this page claimed a 6x advantage over CPython. That compared very short scripts, where CPython's time was mostly the import of `pydantic`.

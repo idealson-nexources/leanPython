@@ -3,9 +3,9 @@
 Figures by kind of program are in README, "Performance"; they are replaced by the final measure, not run yet when this was written. The branch `wt/vitesse-gen` has landed since that freeze, with later commits: see the last table.
 
 ## How speed is measured
-- **Two units.** Time is what the user feels, but moved by 10 to 20 % and more on a shared machine. Instructions (`valgrind --tool=callgrind --callgrind-out-file=/dev/null`, line `Collected`) hardly depend on the load: they serve to compare two builds. They do not see memory: time was about 3.2 times CPython's where instructions were 2.85.
+- **Two units.** Time is what the user feels, but moved by 10 to 20 % and more on a shared machine. Instructions (`valgrind --tool=callgrind --callgrind-out-file=/dev/null`, line `Collected`) hardly depend on the load: they serve to compare two builds. They do not see memory: time was about 3.2 times CPython's where instructions were 2.85, and is about 3 where they are 2.32.
 - **Reference**: CPython 3.12.13 built with PGO, LTO and BOLT. A plain build of CPython flatters us.
-- **64 programs** of the standard library and small loops, geometric mean of the ratios. Each runs in a child made by `fork`, after one run of the same program and a `gc.collect()`; the instructions of a child that does nothing are taken away. History: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, 2.85 on `f033321`.
+- **64 programs** of the standard library and small loops, geometric mean of the ratios. Each runs in a child made by `fork`, after one run of the same program and a `gc.collect()`; the instructions of a child that does nothing are taken away. History: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, 2.85 on `f033321`, 2.32 on `5c54401`.
 - **For one operation**: run it 2 and 7 times in two processes and divide the difference by the items: start and imports cancel out.
 - The tools are in `tests/speed` (its README says how to run them): `speed.py` (all steps of the final measure, resumable; waits for a load under 0.7; writes README's section between the marks `<!-- speed.py … -->`), `programs.py` (the 64 programs), `count.py` (their instructions), `compare.py` (two builds), and tools that find what is slow or large.
 

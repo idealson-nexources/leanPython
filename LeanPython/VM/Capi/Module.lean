@@ -330,7 +330,7 @@ def addObject (what : String) (p name v : USize) : M Unit := do
     raise "SystemError" s!"{what}() must be called with an exception raised if value is NULL"
   let x ← fromC v
   let .str n ← utf8At name | badCall
-  modDict d (·.setStr n x)
+  putStr d n x
 @[export PyModule_AddObjectRef] def moduleAddObjectRef (p name v : USize) : BaseIO USize := int0 (addObject "PyModule_AddObjectRef" p name v)
 @[export PyModule_AddObject] def moduleAddObject (p name v : USize) : BaseIO USize := do
   let r ← moduleAddObjectRef p name v

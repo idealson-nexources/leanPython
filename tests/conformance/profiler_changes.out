@@ -1,0 +1,9 @@
+None: [('f', (1, 0, None))] [('TypeError', "'NoneType' object is not callable")]
+timer: [('f', (1, 0, None))] [('clear', 'RuntimeError', 'cannot clear profiler in external timer'), ('disable', 'RuntimeError', 'cannot disable profiler in external timer')]
+init: [('f', (2, 0, None))] [('TypeError', "'NoneType' object is not callable")] 3
+getstats: [0, 0, 1, 1]
+threads: [('g', (150, 0, None)), ('work', (3, 0, [('g', 150)]))]
+enabled elsewhere: [('g', (1, 0, None))]
+Another profiling tool is already active
+options: [('g', (1, 0, None)), ('h', (1, 0, None))]
+[('g', (1, 0, None))]

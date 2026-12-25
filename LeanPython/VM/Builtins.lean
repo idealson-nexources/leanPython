@@ -243,8 +243,8 @@ def inherited : BaseIO Compile.Options := do
   let fl := match ← curFrame.get with | some f => f.code.info.flags | none => 0
   return { file := "", annotations := fl &&& 0x1000000 != 0, barry := fl &&& 0x400000 != 0 }
 
-/-- Namespaces for `eval` and `exec`: globals, local dict, local mapping. -/
-def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value) := do
+/-- Namespaces for `eval` and `exec`: globals, local dict, local mapping, globals as an object. -/
+def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value × Value) := do
   let fr? ← curFrame.get
   if a.size > 3 then typeError s!"{fn} expected at most 3 arguments, got {a.size}"
   let gv := opt a 1
@@ -264,19 +264,19 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
       | some fr => if gv matches .none then localsOf fr else pure (.dict g)
       | none => pure (.dict g)
     | l => pure l
-  if ((← rdDict g).getStr? "__builtins__").isNone then
-    let b ← match fr? with | some fr => pure fr.builtins | none => builtinsFor g
-    modDict g (·.setStr "__builtins__" (.dict b))
-  if let some b := (← rdDict g).getStr? "__builtins__" then
+  if (← askStr g "__builtins__") matches .unbound then
+    putStr g "__builtins__" (← match fr? with | some fr => builtinsOf fr.builtins | none => pure (.dict builtinsD))
+  if let some b ← (← rdDict g).ask "__builtins__" then
     if b matches .int _ | .none | .str _ | .float _ | .tuple _ | .list _ then typeError s!"'{← typeName b}' object is not subscriptable"
   -- a subclass of dict sees the names stored and read by module code
-  if gv.prim matches .dict _ then if !(gv matches .dict _) then if let .dict d := l then if d.addr == g.addr then return (g, none, gv)
+  if gv.prim matches .dict _ then if !(gv matches .dict _) then if let .dict d := l then if d.addr == g.addr then return (g, none, gv, gv)
+  let obj ← match gv, fr? with | .none, some fr => globalsOf fr.globals fr.builtins | _, _ => pure gv
   match l with
-  | .dict d => return (g, if d.addr == g.addr then none else some d, .unbound)
+  | .dict d => return (g, if d.addr == g.addr then none else some d, .unbound, obj)
   | l =>
     if (← special l "__getitem__").isNone then
       if fn == "eval" then typeError "locals must be a mapping" else typeError s!"locals must be a mapping or None, not {← typeName l}"
-    return (g, some (← mkU Dict.empty), l)
+    return (g, some (← mkU Dict.empty), l, obj)
 
 def isCode (v : Value) : Bool := isCls (typeOf v) codeT
 
@@ -301,10 +301,10 @@ def dynCode (fn : String) (v : Value) (caps : Value) : M (Code × Array Value) :
 
 def pyEval (fn : String) (a : Array Value) (kw : Kw) : M Value := do
   if a.isEmpty then typeError s!"{fn} expected at least 1 argument, got 0"
-  let (g, l, lo) ← dynEnv fn a kw
+  let (g, l, lo, go) ← dynEnv fn a kw
   let (c, caps) ← dynCode fn a[0]! ((kw.find "closure").getD .none)
   audit "exec" #[c.self]
-  let r ← runModule c g l lo caps
+  let r ← runModule c g l lo caps go
   return if fn == "exec" then .none else r
 
 def pyCompile (a : Array Value) (kw : Kw) : M Value := do
@@ -625,7 +625,7 @@ def initBuiltins : BaseIO Unit := do
       | some f => mkList (← sortV (← toArr (← match ← localsOf f with | .dict d => pure (Value.dict d) | l => callMeth l "keys" #[])) .none false)
       | none => return .none
     | some v => pyDir v
-  b "globals" 0 0 fun _ => do match ← curFrame.get with | some f => return .dict f.globals | none => return .none
+  b "globals" 0 0 fun _ => do match ← curFrame.get with | some f => globalsOf f.globals f.builtins | none => return .none
   b "locals" 0 0 fun _ => do match ← curFrame.get with | some f => localsOf f | none => return .none
   b "ord" 1 1 fun a => do
     let n ← match a[0]!.prim with

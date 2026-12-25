@@ -275,6 +275,7 @@ def arrSize (c : Char) : Nat := if c == 'u' then 4 else ((nativeSize c).map (·.
 def arr (v : Value) : M Arr := do
   if !(← isInstance v arrayT) then typeError s!"expected an array, not '{← typeName v}'"
   (← payload Arr v).get
+/-- To look at: a value gets those of `cellBytes`. -/
 def Arr.bytes (a : Arr) : BaseIO ByteArray := (a.data.ref ByteArray).get
 def Arr.len (a : Arr) : BaseIO Nat := return (← a.bytes).size / arrSize a.tc
 def arrItem (c : Char) (b : ByteArray) (i : Nat) : Value :=
@@ -316,8 +317,11 @@ def arrPack (c : Char) (v : Value) : M ByteArray := do
       if x ≥ lim then over (match c with | 'B' => "unsigned byte integer is greater than maximum" | 'H' => "unsigned short is greater than maximum" | 'I' => "unsigned int is greater than maximum" | _ => "Python int too large to convert to C unsigned long")
     return writeNat (twos x n) n
 def mkArr (cls : Value) (tc : Char) (b : ByteArray) : BaseIO Value := do mkInst cls ({ tc, data := ← mkU b } : Arr)
+/-- An array whose buffer is in use keeps its size. -/
+def Arr.fixed (a : Arr) : M Unit := noExports a.data "cannot resize an array that is exporting buffers"
 def Arr.grow (a : Arr) (b : ByteArray) : M Unit := do
-  noExports a.data
+  if b.size == 0 then return
+  a.fixed
   (a.data.ref ByteArray).modify (· ++ b)
 
 def arrFrombytes (a : Arr) (v : Value) : M Unit := do
@@ -326,16 +330,22 @@ def arrFrombytes (a : Arr) (v : Value) : M Unit := do
   let b ← m.bytes
   if b.size % arrSize a.tc != 0 then valueError "bytes length not a multiple of item size"
   a.grow b
-def arrExtend (a : Arr) (v : Value) (cls : String := "") : M Unit := do
+/-- The bytes of an item that is about to be put into an array of its own accord (`ins1`): converted twice, the first time only to see that this works. -/
+def Arr.pack (a : Arr) (v : Value) : M ByteArray := do
+  if v matches .obj .. then discard <| arrPack a.tc v
+  arrPack a.tc v
+/-- `made`: the array is a new one, whose items of a list are converted once. -/
+def arrExtend (a : Arr) (v : Value) (made := false) : M Unit := do
   if ← isInstance v arrayT then
     let o ← arr v
     if o.tc != a.tc then typeError "can only extend with array of same kind"
     a.grow (← o.bytes)
   else
-    let _ := cls
-    if v matches .list _ | .tuple _ | .range .. then
+    let xs ← if v matches .list _ | .tuple _ | .range .. then toArr v else pure #[.unbound]
+    -- nothing here runs code of the program
+    if if made then !xs.any (· matches .unbound) else xs.all (· matches .int _ | .float _) then
       let mut out := ByteArray.empty
-      for x in ← toArr v do
+      for x in xs do
         match ← (arrPack a.tc x).toBaseIO with
         | .ok b => bytesRoom out b.size; out := out ++ b
         | .error e => a.grow out; throw e
@@ -344,7 +354,7 @@ def arrExtend (a : Arr) (v : Value) (cls : String := "") : M Unit := do
     let it ← getIter v
     repeat
       let some x ← next? it | break
-      a.grow (← arrPack a.tc x)
+      a.grow (← a.pack x)
 
 /-- Code of the machine format used by pickles. -/
 def machFmt (c : Char) : Int := match c with
@@ -377,7 +387,8 @@ def initArray : BaseIO Unit := do
       | .str s => o.grow (s.foldl (fun b ch => b ++ writeNat (ordC ch) 4) .empty)
       | _ =>
         if ← isInstance ini arrayT then for x in ← (← arr ini).items do o.grow (← arrPack c x)
-        else arrExtend o (← if ini.prim matches .list _ | .tuple _ then pure ini.prim else getIter ini)
+        else if ini.prim matches .list _ | .tuple _ then arrExtend o ini.prim (made := true)
+        else arrExtend o (← getIter ini)
     return r
   reg arrayT "__init__" fun _ _ => return .none
   regGet arrayT "typecode" fun v => return .str (String.singleton (← arr v).tc)
@@ -388,14 +399,17 @@ def initArray : BaseIO Unit := do
     (a.data.ref ByteArray).modify fun b => bytesSplice b (i * n) (j * n) .empty
   regS arrayT "__getitem__" "key, /" fun v a => do
     let x ← arr v
-    let b ← x.bytes
     let n := arrSize x.tc
+    -- the size is asked after `__index__`, which may change it; so in all that follows
     match a[0]! with
     | .slice p q r =>
+      let (p, q, r) ← sliceNums p q r
+      let b ← x.bytes
       let (st, step, k) ← sliceSpan p q r (b.size / n)
       mkArr arrayT x.tc ((Array.range k).foldl (fun (o : ByteArray) (i : Nat) => b.copySlice ((st + step * (i : Int)).toNat * n) o o.size n) .empty)
     | k =>
       let some i ← index? k | typeError "array indices must be integers"
+      let b ← x.bytes
       let j := if i < 0 then i + (b.size / n : Nat) else i
       if j < 0 || j ≥ (b.size / n : Nat) then indexError "array index out of range"
       return arrItem x.tc b j.toNat
@@ -409,67 +423,74 @@ def initArray : BaseIO Unit := do
   regS arrayT "__setitem__" "key, value, /" fun v a => do
     let x ← arr v
     let n := arrSize x.tc
-    let len ← x.len
     match a[0]! with
     | .slice p q r =>
+      let (p, q, r) ← sliceNums p q r
       if !(← isInstance a[1]! arrayT) then typeError s!"can only assign array (not \"{← typeName a[1]!}\") to array slice"
       let o ← arr a[1]!
       if o.tc != x.tc then raise "TypeError" "bad argument type for built-in operation"
       let chunks (b : ByteArray) : Array ByteArray := (Array.range (b.size / n)).map fun (i : Nat) => b.extract (i * n) ((i + 1) * n)
+      let len ← x.len
       let sp ← sliceSpan p q r len
       let src := chunks (← o.bytes)
       let (_, step, k) := sp
-      if src.isEmpty || src.size != k then noExports x.data
+      if src.isEmpty || src.size != k then x.fixed
       if src.isEmpty then
         del x sp len
         return .none
       if step != 1 && src.size != k then valueError s!"attempt to assign array of size {src.size} to extended slice of size {k}"
       let new ← spliceArr (chunks (← x.bytes)) sp src
-      (x.data.ref ByteArray).set (new.foldl (· ++ ·) .empty)
+      putAll (x.data.ref ByteArray) (new.foldl (· ++ ·) .empty)
       return .none
     | k =>
       let some i ← index? k | typeError "array indices must be integers"
+      let len ← x.len
       let j := if i < 0 then i + len else i
       if j < 0 || j ≥ len then indexError "array assignment index out of range"
       let b ← arrPack x.tc a[1]!
+      if !(a[1]! matches .int _ | .float _) then if j ≥ (← x.len) then indexError "array assignment index out of range"
       (x.data.ref ByteArray).modify fun d => b.copySlice 0 d (j.toNat * n) n
       return .none
   regS arrayT "__delitem__" "key, /" fun v a => do
     let x ← arr v
-    let len ← x.len
-    noExports x.data
     match a[0]! with
     | .slice p q r =>
-      del x (← sliceSpan p q r len) len
+      let (p, q, r) ← sliceNums p q r
+      let len ← x.len
+      let sp ← sliceSpan p q r len
+      x.fixed
+      del x sp len
     | k =>
       let some i ← index? k | typeError "array indices must be integers"
+      let len ← x.len
       let j := if i < 0 then i + len else i
       if j < 0 || j ≥ len then indexError "array assignment index out of range"
+      x.fixed
       cut x j.toNat (j.toNat + 1)
     return .none
-  regS arrayT "append" "v, /" fun v a => do let x ← arr v; x.grow (← arrPack x.tc a[0]!); return .none
+  regS arrayT "append" "v, /" fun v a => do let x ← arr v; x.grow (← x.pack a[0]!); return .none
   regS arrayT "extend" "bb, /" fun v a => do arrExtend (← arr v) a[0]!; return .none
   regS arrayT "insert" "i, v, /" fun v a => do
     let x ← arr v
     let n := arrSize x.tc
-    let len ← x.len
     let i ← ssize a[0]!
+    let b ← x.pack a[1]!
+    x.fixed
+    let len ← x.len
     let j := (min (max (if i < 0 then i + len else i) 0) len).toNat
-    let b ← arrPack x.tc a[1]!
-    noExports x.data
     (x.data.ref ByteArray).modify fun d => bytesSplice d (j * n) (j * n) b
     return .none
   regS arrayT "pop" "i=, /" fun v a => do
     let x ← arr v
-    let len ← x.len
     let i ← match a[0]! with | .unbound => pure (-1) | v => ssize v
+    let len ← x.len
     if len == 0 then indexError "pop from empty array"
     let j := if i < 0 then i + len else i
     if j < 0 || j ≥ len then indexError "pop index out of range"
     let n := arrSize x.tc
     let one := (← x.bytes).extract (j.toNat * n) ((j.toNat + 1) * n)
     let r := arrItem x.tc one 0
-    noExports x.data
+    x.fixed
     cut x j.toNat (j.toNat + 1)
     return r
   regS arrayT "remove" "v, /" fun v a => do
@@ -477,44 +498,57 @@ def initArray : BaseIO Unit := do
     let mut i := 0
     while Nat.blt i (← x.len) do
       if ← eqv (arrItem x.tc (← x.bytes) i) a[0]! then
-        noExports x.data
+        x.fixed
         cut x i (i + 1)
         return .none
       i := i + 1
     valueError "array.remove(x): x not in array"
   regS arrayT "index" "v, start=, stop=, /" fun v a => do
     let x ← arr v
+    let start ← optInt a[1]! 0
+    let stop ← optInt a[2]! 0x7FFFFFFFFFFFFFFF
     let len ← x.len
     let cl (n : Int) : Int := if n < 0 then max 0 (n + len) else n
-    let stop := cl (← optInt a[2]! 0x7FFFFFFFFFFFFFFF)
-    let mut i := (cl (← optInt a[1]! 0)).toNat
+    let stop := cl stop
+    let mut i := (cl start).toNat
     while i < stop && Nat.blt i (← x.len) do
       if ← eqv (arrItem x.tc (← x.bytes) i) a[0]! then return .int i
       i := i + 1
     valueError "array.index(x): x not in array"
   regS arrayT "count" "v, /" fun v a => do
+    let x ← arr v
     let mut n := 0
-    for y in ← (← arr v).items do if ← eqv y a[0]! then n := n + 1
+    let mut i := 0
+    while Nat.blt i (← x.len) do
+      if ← eqv (arrItem x.tc (← x.bytes) i) a[0]! then n := n + 1
+      i := i + 1
     return .int (n : Nat)
   regS arrayT "__contains__" "key, /" fun v a => do
-    for y in ← (← arr v).items do if ← eqv y a[0]! then return .bool true
+    let x ← arr v
+    let mut i := 0
+    while Nat.blt i (← x.len) do
+      if ← eqv (arrItem x.tc (← x.bytes) i) a[0]! then return .bool true
+      i := i + 1
     return .bool false
   let flip (b : ByteArray) (n : Nat) : ByteArray := (Array.range b.size).foldl (fun (o : ByteArray) (i : Nat) => o.push (b.get! (i / n * n + (n - 1 - i % n)))) .empty
   regS arrayT "reverse" "" fun v _ => do
     let x ← arr v
     let n := arrSize x.tc
     let b ← x.bytes
-    (x.data.ref ByteArray).set (flip ⟨b.data.reverse⟩ n)
+    putAll (x.data.ref ByteArray) (flip ⟨b.data.reverse⟩ n)
     return .none
-  regS arrayT "byteswap" "" fun v _ => do let x ← arr v; (x.data.ref ByteArray).set (flip (← x.bytes) (arrSize x.tc)); return .none
-  regS arrayT "buffer_info" "" fun v _ => do let x ← arr v; return .tuple #[.int (← Ffi.dataPtr (← (x.data.ref ByteArray).get)).toNat, .int (← x.len)]
+  regS arrayT "byteswap" "" fun v _ => do let x ← arr v; putAll (x.data.ref ByteArray) (flip (← x.bytes) (arrSize x.tc)); return .none
+  regS arrayT "buffer_info" "" fun v _ => do
+    let x ← arr v
+    askPlace x.data
+    return .tuple #[.int (← Ffi.dataPtr (← x.bytes)).toNat, .int (← x.len)]
   regS arrayT "tolist" "" fun v _ => do mkList (← (← arr v).items)
   regS arrayT "fromlist" "list, /" fun v a => do
     let .list l := a[0]!.prim | typeError "arg must be list"
     let x ← arr v
     let old ← x.bytes
-    noExports x.data
     let n := (← rdList l).size
+    if n > 0 then x.fixed
     try
       for i in [0:n] do
         x.grow (← arrPack x.tc (← rdList l)[i]!)
@@ -553,7 +587,7 @@ def initArray : BaseIO Unit := do
     if x.tc != 'u' then valueError "fromunicode() may only be called on unicode type arrays"
     x.grow (s.foldl (fun b ch => b ++ writeNat (ordC ch) 4) .empty)
     return .none
-  let copy (v : Value) : M Value := do let x ← arr v; mkArr arrayT x.tc (← x.bytes)
+  let copy (v : Value) : M Value := do let x ← arr v; mkArr arrayT x.tc (← cellBytes x.data)
   regS arrayT "__copy__" "" fun v _ => copy v
   regS arrayT "__deepcopy__" "memo, /" fun v _ => copy v
   regS arrayT "__add__" "other, /" fun v a => do
@@ -576,8 +610,9 @@ def initArray : BaseIO Unit := do
     let k ← index a[0]!
     let x ← arr v
     let b ← rep (← x.bytes) k
-    if b.size != (← x.bytes).size then noExports x.data
-    (x.data.ref ByteArray).set b
+    if b.size != (← x.bytes).size then
+      x.fixed
+      (x.data.ref ByteArray).set b
     return v
   regStatic (iterT "_element_iterator") "__new__" fun _ _ => typeError "cannot create '_elementtree._element_iterator' instances"
   regStatic (iterT "arrayiterator") "__new__" fun _ _ => typeError "cannot create 'array.arrayiterator' instances"
@@ -600,7 +635,7 @@ def initArray : BaseIO Unit := do
     if (← index a[0]!) < 3 then
       return .tuple #[typeOf v, .tuple #[tc, ← mkList (← x.items)], d]
     let some m ← tryAttr (← importModule "array") "_array_reconstructor" | return .none
-    return .tuple #[m, .tuple #[typeOf v, tc, .int (machFmt x.tc), .bytes (← x.bytes)], d]
+    return .tuple #[m, .tuple #[typeOf v, tc, .int (machFmt x.tc), .bytes (← cellBytes x.data)], d]
   regClass arrayT "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   regS arrayT "__sizeof__" "" fun v _ => do return .int ((← sizesOf (typeOf v)).1 + (← (← arr v).bytes).size : Nat)
   nativeExec.modify (·.insert "array" (discard <| do callMeth (← getattr (← importModule "collections.abc") "MutableSequence") "register" #[arrayT]))
