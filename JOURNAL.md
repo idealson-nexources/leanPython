@@ -98,6 +98,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **That lot takes blocks of memory again itself**, which could hide a use after the end from `tests/freed.py`. It was run with these blocks and without them: the 175 programs of `tests/conformance` and 8 files of CPython's suite, nothing found. CPython's whole suite: 669 of 669 parts as on `e30da26`. One line of `ctypes_changes` calls `abs` with a `double` and prints what a register held: to be taken out of that program.
 - **An old fault that this check met**: under a limit of memory, the room for a larger array was tried without its head of 24 bytes, so that a list could stop the process where `MemoryError` was due (4 of 124 limits; none now).
 - `thread_share` of `tests/conformance` supposes that a thread runs again within 6 ms: on a loaded machine it fails now and then (3 of 420 runs on the version before, 1 of 420 on this one).
+- **Pull request 5, nine differences from CPython, checked on Linux**: conformance 177 of 177 with and without `LEANPYTHON_GCCHECK=1`, 112 files of CPython's suite with no test lost, `tests/capi`, the native packages, the embedded library; 0.998 of the instructions for the mean of the 64 programs, 1.009 at worst (`open.iter`). Single statements: `y = x + 1; z = y` takes 4 % more, the end of an object with `__del__` 3 %. The crash of `test_faults.py` seen on macOS did not show in 136 runs on Linux, up to 8 at once, all made before this pull request.
+- **`thread_share` failed now and then on a loaded machine**, with the version before too: it released a lock that the other thread had not taken yet.
 
 ## Decisions that still hold
 
