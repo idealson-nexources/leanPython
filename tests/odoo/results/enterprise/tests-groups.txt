@@ -8,7 +8,7 @@ sign | c9c3b39 | 138 | 138 | 333 | 783 | 1214 | 2190
 helpdesk | c9c3b39 | 106 | 106 | 160 | 383 | 762 | 1209
 planning | c9c3b39 | 271 | 271 | 424 | 1234 | 872 | 1590
 sale_subscription | c9c3b39 | 255 | 255 | 600 | 2049 (indicative) | 918 | 1716
-spreadsheet | not yet | | | 366 | |
+spreadsheet | c9c3b39 | 262 | 262 | 366 | 853 (indicative) | 870 | 1718
 field_service | not yet | | | 119 | |
 hr_payroll | not yet | | | 371 | |
 quality | not yet | | | 140 | |
