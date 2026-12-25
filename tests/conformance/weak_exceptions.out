@@ -1,0 +1,72 @@
+E attribute 50 then 0 told 50
+E arguments 50 then 0 told 50
+E in_a_tuple 50 then 0 told 50
+E raised 50 then 0 told 50
+E deeper 50 then 0 told 50
+E cause 50 then 0 told 50
+E context 50 then 0 told 50
+E note 50 then 0 told 50
+E own_traceback 50 then 0 told 50
+E generator 50 then 0 told 50
+Slots attribute 50 then 0 told 50
+Slots arguments 50 then 0 told 50
+Slots in_a_tuple 50 then 0 told 50
+Slots raised 50 then 0 told 50
+Slots deeper 50 then 0 told 50
+Slots cause 50 then 0 told 50
+Slots context 50 then 0 told 50
+Slots note 50 then 0 told 50
+Slots own_traceback 50 then 0 told 50
+Slots generator 50 then 0 told 50
+Os attribute 50 then 0 told 50
+Os arguments 50 then 0 told 50
+Os in_a_tuple 50 then 0 told 50
+Os raised 50 then 0 told 50
+Os deeper 50 then 0 told 50
+Os cause 50 then 0 told 50
+Os context 50 then 0 told 50
+Os note 50 then 0 told 50
+Os own_traceback 50 then 0 told 50
+Os generator 50 then 0 told 50
+Group attribute 50 then 0 told 50
+Group arguments 50 then 0 told 50
+Group in_a_tuple 50 then 0 told 50
+Group raised 50 then 0 told 50
+Group deeper 50 then 0 told 50
+Group cause 50 then 0 told 50
+Group context 50 then 0 told 50
+Group note 50 then 0 told 50
+Group own_traceback 50 then 0 told 50
+Group generator 50 then 0 told 50
+Stop attribute 50 then 0 told 50
+Stop arguments 50 then 0 told 50
+Stop in_a_tuple 50 then 0 told 50
+Stop raised 50 then 0 told 50
+Stop deeper 50 then 0 told 50
+Stop cause 50 then 0 told 50
+Stop context 50 then 0 told 50
+Stop note 50 then 0 told 50
+Stop own_traceback 50 then 0 told 50
+Stop generator 50 then 0 told 50
+Key attribute 50 then 0 told 50
+Key arguments 50 then 0 told 50
+Key in_a_tuple 50 then 0 told 50
+Key raised 50 then 0 told 50
+Key deeper 50 then 0 told 50
+Key cause 50 then 0 told 50
+Key context 50 then 0 told 50
+Key note 50 then 0 told 50
+Key own_traceback 50 then 0 told 50
+Key generator 50 then 0 told 50
+None
+raised True ('text',) 1 None
+deeper True ('text',) 7 None
+cause True ('text',) 1 None
+context True ('text',) 1 None
+generator True ('text',) 1 None
+of a frame
+True
+None
+6 6 6 [0, 10, 20, 30, 40, 49]
+2 2 2 [0, 49]
+errors left: 0
