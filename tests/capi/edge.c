@@ -1,6 +1,7 @@
 // What stands at the very end of the memory that can be read: nothing may be read after it.
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <frameobject.h>
 #include <stdarg.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -35,7 +36,12 @@ static PyObject *new_of(PyObject *m, PyObject *t) {
     Py_DECREF(no);
     return r;
 }
-static PyMethodDef defs[] = {{"texts", texts, METH_NOARGS}, {"capsules", capsules, METH_O}, {"item", item, METH_O}, {"is_capsule", is_capsule, METH_O}, {"new_of", new_of, METH_O}, {0}};
+static PyObject *frame(PyObject *m, PyObject *args) {
+    PyObject *code, *globals;
+    if (!PyArg_ParseTuple(args, "O!O!", &PyCode_Type, &code, &PyDict_Type, &globals)) return NULL;
+    return (PyObject *)PyFrame_New(PyThreadState_Get(), (PyCodeObject *)code, globals, NULL);
+}
+static PyMethodDef defs[] = {{"texts", texts, METH_NOARGS}, {"capsules", capsules, METH_O}, {"item", item, METH_O}, {"is_capsule", is_capsule, METH_O}, {"new_of", new_of, METH_O}, {"frame", frame, METH_VARARGS}, {0}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "edge", NULL, -1, defs};
 PyMODINIT_FUNC PyInit_edge(void) {
     PyObject *m = PyModule_Create(&def);

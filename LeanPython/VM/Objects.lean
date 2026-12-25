@@ -1469,7 +1469,7 @@ def initCode : BaseIO Unit := do
     match f.gen, f.back with
     | .none, some b => frameObj b
     | _, _ => return .none
-  fget "f_lineno" (fun f => do let p ← framePos f; return if p == 0 && f.code.info.raw.isSome then .none else .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
+  fget "f_lineno" (fun f => do let p ← framePos f; return if p == 0 && (← codeOf f.code.self).info.raw.isSome then .none else .int (if p == 0 then f.code.info.line else posLine p)) (some fun f x => discard <| setLine f x)
   fget "f_lasti" (fun f => do
     let p ← framePos f
     if p == 0 then return .int (-1)

@@ -178,7 +178,9 @@ def frameNew (code globals : Value) (locals : Value) : M Frame := do
   let .dict g := globals.prim | badCall
   noteGlobals globals
   let (ns, nsObj) := match locals with | .dict d => (some d, Value.unbound) | .none | .unbound => (none, .unbound) | x => (none, x)
-  return { locals := ← mkCell (← mkLocals c.info #[] #[]), globals := g, ns, nsObj, code := ← observedIn c g, builtins := ← builtinsFor g globals }
+  -- the variables are those of the code that is kept: that of the bytecode has more
+  let c ← observedIn c g
+  return { locals := ← mkCell (← mkLocals c.info #[] #[]), globals := g, ns, nsObj, code := c, builtins := ← builtinsFor g globals }
 @[export PyFrame_New] def pyFrameNew (_ts code globals locals : USize) : BaseIO USize := obj do
   frameObj (← frameNew (← fromC code) (← fromC globals) (← if locals == 0 then pure .unbound else fromC locals))
 /-- C code writes `f_lineno` in the block. -/
