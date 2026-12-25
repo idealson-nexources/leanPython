@@ -1706,7 +1706,13 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   let old := (← leastRoom.get).1
   let new := (← Gc.memory false) - old
   let own ← Gc.ownerClass
-  let weak : BaseIO (Array USize) := return (← weakTab.get).fold (fun a _ ws => ws.foldl (fun a w => a.push w.raw) a) #[]
+  -- the weak references, and those whose object is not at its end: nearly always the same ones
+  let weak : BaseIO (Array USize × Array USize) := do
+    let t ← weakTab.get
+    let all := t.fold (fun a _ ws => ws.foldl (fun a w => a.push w.raw) a) #[]
+    let ended ← endedKeys
+    if ended.isEmpty then return (all, all)
+    return (all, t.fold (fun a k ws => if ended.contains k then a else ws.foldl (fun a w => a.push w.raw) a) #[])
   let done (n : Nat) (left : Nat := 0) : BaseIO Nat := do
     Gc.shown.set #[]
     let new := (← Gc.grownUp.get).getD #[]
@@ -1714,7 +1720,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     if gen == 0 then middleAged.modify (·.insertMany new) else middleAged.set {}
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
-    Gc.anchor own worlds
+    Gc.anchor own worlds (return (← weak).2)
     -- without memory for the search, another one is tried soon
     let step ← if ← Gc.lacking.get then do
       discard <| keepAside 3

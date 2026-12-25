@@ -581,6 +581,10 @@ private def assertPyError (source errSubstr : String) : IO Unit := do
 -- __annotations__ access
 #eval assertPy "class Pt:\n    x: int\n    y: str\nann = Pt.__annotations__\nprint('x' in ann)\nprint('y' in ann)\n" "True\nTrue\n"
 
+-- A difference with CPython, where both lines say `gone` (known limitations in the README): the instance and its `__dict__` are one cell, and a weak reference
+-- stays until this cell goes.
+#eval assertPy "import weakref\nclass D(dict): pass\no = D(a=1)\no.b = 2\nr = weakref.ref(o)\nd = vars(o)\ndel o\nprint('gone' if r() is None else (r()['a'], r().b))\ndel d\nprint('gone' if r() is None else 'alive')\n" "(1, 2)\ngone\n"
+
 -- __dict__ on instances
 #eval assertPy "class C:\n    def __init__(self, x):\n        self.x = x\nc = C(42)\nd = c.__dict__\nprint('x' in d)\nprint(d['x'])\n" "True\n42\n"
 

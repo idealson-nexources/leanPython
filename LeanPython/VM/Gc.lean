@@ -45,8 +45,8 @@ They write where nothing is anchored:
   the frame back.
 - `guardMethodPrim` (`Obj.lean`): takes a guard, written into the empty third field of a bound method, which may be shared. A guard leads to no cell.
 - `disarmPrim` (`Value.lean`): writes 0 into a guard, and releases what the guard owned without a word to `deadObjs`.
-- `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, and gives
-  back what it changed before anything else runs.
+- `wr` and `wr32` here: `Found.clear` empties the cells of the garbage; the search puts two bits into headers and takes references off counts, takes two
+  fields out of each weak reference (`hide`), and gives back what it changed before anything else runs.
 
 They write into an array, a text or a dictionary that is theirs alone. In Lean they are functions: the result is the changed argument when nothing else
 holds it, and a changed copy otherwise.
@@ -414,6 +414,11 @@ the search needs no more memory once it has begun, for there would be no way bac
     let rc := ((h &&& 0xFFFFFFFF) + 1).toUInt32
     if h &&& aliveBit == 0 then if ← push top c then wr c (h ||| aliveBit)
     wr32 c rc
+
+/-- Give back the reference that `meet` took off the count. -/
+@[inline] private def giveOne (c : USize) : BaseIO Unit := do
+  let h ← rd c
+  if h &&& metBit != 0 then wr32 c ((h &&& 0xFFFFFFFF) + 1).toUInt32
 
 /-- There was no memory for a search, or for the graph of the objects of C: it found nothing, and there may be garbage. -/
 initialize lacking : Cell Bool ← mkCell false
@@ -815,6 +820,92 @@ private partial def loosen (own cells : USize) : BaseIO USize := do
   keepAlive v
   return h
 
+@[noinline] private def weakSample (cls prim : Value) (addr : USize) : WeakData := { cls, prim, addr }
+/-- Look for the fields in a `WeakData` made for it, as the compiler chooses their order. -/
+private def weakFields : IO (USize × USize × USize) := do
+  let cls := Value.str "cls"
+  let prim := Value.str "prim"
+  let addr := 0x5EED5EED5EED
+  let u ← mkU (weakSample cls prim addr)
+  let o ← rd (u.raw + 8)
+  let words := (((← rd o) >>> 32) &&& 0xFFFF) / 8
+  let place (x : USize) : BaseIO USize := do
+    for i in [1:words.toNat] do if (← rd (o + 8 * i.toUSize)) == x then return 8 * i.toUSize
+    return 0
+  let r := (← place (← addrOfValue cls), ← place (← addrOfValue prim), ← place addr)
+  keepAlive (.cell u)
+  if r.1 == 0 || r.2.1 == 0 || r.2.2 == 0 then throw <| IO.userError "Gc: the fields of a weak reference are not where they were looked for"
+  return r
+/-- Where a `WeakData` has `cls`, `prim` and `addr`, in bytes from its start. -/
+initialize weakAt : USize × USize × USize ← weakFields
+
+/-!
+### What a weak reference holds
+
+A weak reference has the address of the attributes of an object (`addr`), and two true references, without which the object could not be made again: to its class
+(`cls`) and to the content that an instance of a subclass of `dict`, `list`… has besides its attributes (`prim`). The object may be reached from both, and they would
+keep it alive: `class K: pass; K.me = K(); r = weakref.ref(K.me)`. So these two are alive when the attributes are, and are garbage with them.
+
+`hide` takes both fields out of the weak references for the time of a search, which thus goes past them without a test in its loops, and nothing is anchored
+through them. They are met by themselves, and reached once the attributes are (`searchIn`). `show_` puts them back. No other thread can see this: it would read
+the reference, and so change counts, which the search has taken references off at the same time. Only the thread that has the turn may touch an object of Lean,
+whatever the other ones do (`tests/turns.py`), and between the two there is no safe point and no code of C or Python, no error either (`BaseIO`): `search` and
+`anchor` have one way out after `hide`.
+-/
+
+/-- One hidden reference: its `WeakData`, `cls`, `prim`, `addr` (0 when nothing remains to be done), and the number of the next one with this `addr`, from 1. -/
+private def hiddenSize : USize := 40
+@[inline] private def hiddenAt (t i : USize) : USize := t + 8 + hiddenSize * i
+/-- Take the fields out of the weak references at these addresses, whose objects are not at their end: address of their number, and of what was there. 0 if there is
+none, or no memory: they hold their objects then, as others do. -/
+@[noinline] private partial def hide (ws : Array USize) : BaseIO USize := do
+  if ws.isEmpty then return 0
+  let t ← mallocPrim (hiddenSize * ws.usize + 8)
+  if t == 0 then return 0
+  let (clsAt, primAt, addrAt) := weakAt
+  let rec go (i : Nat) (n : USize) : BaseIO USize := do
+    if h : i < ws.size then
+      let d ← rd (ws[i] + 8)
+      if d == 0 || d &&& 1 == 1 then return ← go (i + 1) n
+      let c ← rd (d + clsAt)
+      let p ← rd (d + primAt)
+      let rc := (← rd d) &&& 0xFFFFFFFF
+      if c &&& 1 == 1 && p &&& 1 == 1 || rc == 0 then return ← go (i + 1) n
+      let e := hiddenAt t n
+      wr e d
+      wr (e + 8) c
+      wr (e + 16) p
+      -- when something else holds the `WeakData`, it may use the fields: they count as held from elsewhere
+      let a ← rd (d + addrAt)
+      wr (e + 24) (if rc == 1 then a else 0)
+      wr (e + 32) 0
+      wr (d + clsAt) 1
+      wr (d + primAt) 1
+      go (i + 1) (n + 1)
+    else return n
+  wr t (← go 0 0)
+  return t
+/-- Put back what `hide` took, the last one first: one that was there twice gets what it had. -/
+@[noinline] private partial def show_ (t : USize) : BaseIO Unit := do
+  if t == 0 then return
+  let (clsAt, primAt, _) := weakAt
+  let rec go (n : USize) : BaseIO Unit := do
+    if n != 0 then
+      let e := hiddenAt t (n - 1)
+      let d ← rd e
+      wr (d + clsAt) (← rd (e + 8))
+      wr (d + primAt) (← rd (e + 16))
+      go (n - 1)
+  go (← rd t)
+  freePrim t
+/-- The attributes are alive: so is what the reference holds. -/
+@[inline] private def wake (top e : USize) : BaseIO Unit := do
+  let c ← rd (e + 8)
+  if c &&& 1 == 0 then reach top c (← rd c)
+  let p ← rd (e + 16)
+  if p &&& 1 == 0 then reach top p (← rd p)
+  wr (e + 24) 0
+
 /-- Anchor the cell `c`, which `o` refers to, itself reached from the `i`th anchored cell. Not anchored: the slots of frames and what closures hold,
 which are not written by `Cell.set`; and so what only they lead to. An array is one of these unless a value that is a list refers to it. -/
 @[inline] private def take (t room listHead cellHead : USize) (count : Cell USize) (i o c : USize) : BaseIO Unit := do
@@ -865,9 +956,13 @@ next one is not about it. Returns how many. `log` is room for `total` objects. -
   forgetGrew
   return k - m
 
-/-- Anchor all that `root` leads to, after a search that was about many cells. See `take`. -/
-@[noinline] partial def anchor (own : USize) (root : U) : BaseIO Unit := do
+/-- Anchor all that `root` leads to, after a search that was about many cells. See `take`; `refs`: the weak references whose object is not at its end. -/
+@[noinline] partial def anchor (own : USize) (root : U) (refs : BaseIO (Array USize)) : BaseIO Unit := do
   if (← seen.get) < 2 * (← base.get) + 4000 then return
+  let hidden ← hide (← refs)
+  anchorAll own root
+  show_ hidden
+where anchorAll (own : USize) (root : U) : BaseIO Unit := do
   let cells ← visit usual usual
   if cells == 0 then return
   let room := (← rd (cells + 16)) + (← rd (← anchoredOf cells)) + 1
@@ -921,8 +1016,9 @@ def noGraph : USize := 1
 private def spare : USize := 256
 /-- Look for unreachable objects. `own` is the class of the owners (`mkOwner`), `weak` the addresses
 of cells that one more reference is known not to keep alive, `refs` those of other cells to look out for. None without garbage, or without memory (`lacking`).
-With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to; that of another interpreter always does. `held` are the objects of C that the caller holds. -/
-@[noinline] partial def search (own : USize) (all : Bool) (weak : Array USize) (refs : Array USize := #[]) (keep := false) (held : Array USize := #[]) : BaseIO (Option Found) := do
+With `keep`, an owner that is not disarmed counts as alive, and so does all it leads to; that of another interpreter always does. `held` are the objects of C that the caller holds.
+The weak references come twice, the second time without those whose object is at its end (`hide`). -/
+@[noinline] partial def search (own : USize) (all : Bool) (weak : Array USize × Array USize) (refs : Array USize := #[]) (keep := false) (held : Array USize := #[]) : BaseIO (Option Found) := do
   let world ← cWorld.get
   -- C code runs here, before the counts are touched
   let g ← match world with | some w => w.graph held | none => pure 0
@@ -932,12 +1028,15 @@ With `keep`, an owner that is not disarmed counts as alive, and so does all it l
   let refCls := match world with | some w => w.refs | none => 0
   let numNodes : USize ← if g == 0 then pure 0 else rd g
   let nodes : USize ← if g == 0 then pure 0 else rd (g + 8)
+  let hidden ← hide weak.2
+  let weak := weak.1
   -- two copies of the loops, so that programs without extension modules do not pay for them
-  let r ← if g == 0 then searchIn own all weak refs keep 0 0 0 (fun _ _ => pure 0)
-    else searchIn own all weak refs keep g numNodes nodes (fun cls o => if cls == refCls then rd (o + 16) else pure 0)
+  let r ← if g == 0 then searchIn own all weak refs hidden keep 0 0 0 (fun _ _ => pure 0)
+    else searchIn own all weak refs hidden keep g numNodes nodes (fun cls o => if cls == refCls then rd (o + 16) else pure 0)
+  show_ hidden
   if g != 0 then if let some w := world then w.free g
   return r
-where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
+where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize) (hidden : USize) (keep : Bool) (g numNodes nodes : USize)
     (ext : USize → USize → BaseIO USize) : BaseIO (Option Found) := do
   let cells ← visit usual usual
   if cells == 0 then
@@ -967,6 +1066,18 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
       cKids g (nodes + 56 * i) (fun _ => pure ()) fun c h => meet objs total count c h
       cEdges (i + 1)
   cEdges 0
+  -- what the weak references hold: these references are explained, and what they lead to is gone through as the rest
+  let numHidden : USize ← if hidden == 0 then pure 0 else rd hidden
+  let rec hiddenEdges (i : USize) : BaseIO Unit := do
+    if i < numHidden then
+      let e := hiddenAt hidden i
+      if (← rd (e + 24)) != 0 then
+        let c ← rd (e + 8)
+        if c &&& 1 == 0 then meet objs total count c (← rd c)
+        let p ← rd (e + 16)
+        if p &&& 1 == 0 then meet objs total count p (← rd p)
+      hiddenEdges (i + 1)
+  hiddenEdges 0
   let rec @[specialize] edges (i : USize) : BaseIO Unit := do
     if i < (← rd count) then
       ahead (← rd (objs + 8 * i + 64))
@@ -1024,11 +1135,73 @@ where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize
     wr (top + 16) 0
     let alive ← roots 0 (← cRoots 0 alive)
     if (← rd (top + 16)) != 0 then passes alive else return alive
+  let alive ← passes 0
+  -- Then what the weak references to the objects that are alive hold: how many of the others there are.
+  let rec hiddenAlive (i left : USize) : BaseIO USize := do
+    if i < numHidden then
+      let e := hiddenAt hidden i
+      let a ← rd (e + 24)
+      if a == 0 then hiddenAlive (i + 1) left
+      -- an anchored one has no mark
+      else if (← rd a) &&& (metBit ||| aliveBit) != metBit then
+        wake top e
+        hiddenAlive (i + 1) left
+      else hiddenAlive (i + 1) (left + 1)
+    else return left
+  let rec index (tab last i : USize) : BaseIO Unit := do
+    if i < numHidden then
+      let e := hiddenAt hidden i
+      let a ← rd (e + 24)
+      if a != 0 then
+        let q ← slotOf tab last a
+        wr q a
+        wr (e + 32) (← rd (q + 8))
+        wr (q + 8) (i + 1)
+      index tab last (i + 1)
+  let rec wakeAll (i : USize) : BaseIO Unit := do
+    if i != 0 then
+      let e := hiddenAt hidden (i - 1)
+      if (← rd (e + 24)) != 0 then wake top e
+      wakeAll (← rd (e + 32))
+  let rec @[specialize] spreadOn (tab last alive : USize) : BaseIO USize := do
+    let p ← rd top
+    if p == stack then return alive
+    wr top (p - 8)
+    let o ← rd (p - 8)
+    if g != 0 && o &&& 1 == 1 then
+      cKids g (o - 1) (fun n => cAlive top n) fun c h => reach top c h
+      spreadOn tab last alive
+    else
+      kids own o g ext (fun n => cAlive top n) fun c h => reach top c h
+      if tab != 0 then if (← rd o) >>> 56 == 253 then
+        let q ← slotOf tab last o
+        if (← rd q) != 0 then wakeAll (← rd (q + 8))
+      spreadOn tab last (alive + 1)
+  -- Nearly always, all that these hold was known to be alive. If not, it may lead to the object of another one, and so on: these are found by their address when
+  -- they are gone through, so that a chain of them takes a time in its length. Without memory for that, or without room on the way, they are found by the next turn.
+  let rec hiddenOn (alive : USize) : BaseIO (USize × USize) := do
+    let left ← hiddenAlive 0 0
+    if (← rd top) == stack && (← rd (top + 16)) == 0 then return (alive, left)  -- read anyway: both are always there
+    let size := powerFrom (2 * left + 2) 16
+    let tab ← if left == 0 then pure 0 else callocPrim (16 * size)
+    if tab != 0 then index tab (size - 1) 0
+    let alive ← spreadOn tab (size - 1) alive
+    freePrim tab
+    hiddenOn (← if (← rd (top + 16)) != 0 then passes alive else pure alive)
+  let (alive, left) ← if numHidden == 0 then pure (alive, 0) else hiddenOn alive
   -- most of the time there is no garbage
-  let allAlive := (← passes 0) == num
-  for w in weak do
-    let h ← rd w
-    if h &&& metBit != 0 then wr32 w ((h &&& 0xFFFFFFFF) + 1).toUInt32
+  let allAlive := alive == num
+  for w in weak do giveOne w
+  let rec hiddenBack (i : USize) : BaseIO Unit := do
+    if i < numHidden then
+      let e := hiddenAt hidden i
+      if (← rd (e + 24)) != 0 then
+        let c ← rd (e + 8)
+        if c &&& 1 == 0 then giveOne c
+        let p ← rd (e + 16)
+        if p &&& 1 == 0 then giveOne p
+      hiddenBack (i + 1)
+  if left != 0 then hiddenBack 0
   let rec @[specialize] dead (i : USize) (out : Array USize) : BaseIO (Array USize) := do
     if i < num then
       let o ← rd (objs + 8 * i)

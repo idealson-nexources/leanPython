@@ -1,0 +1,34 @@
+attribute Plain gone
+attribute Dict gone
+attribute List gone
+attribute Set gone
+attribute Ordered gone
+attribute Default gone
+attribute Deque gone
+attribute Slots gone
+item Dict gone
+item Ordered gone
+item Default gone
+element List gone
+element Deque gone
+subclass of ref gone gone
+member gone gone
+class gone gone
+reference in the class gone gone
+two gone gone
+1000
+0
+100 100
+0 0 0
+callback True
+with a callback gone
+finalizer ['a', 'me'] True
+finalizer gone
+comes back gone
+['a', 'me'] True 2 True
+[True, True, True, True, True] [1] [1, 2] [3] [4]
+True 5 1 K
+True 17997000
+1000 499500
+0
+0
