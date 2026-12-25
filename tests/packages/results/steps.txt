@@ -5,3 +5,5 @@
 == 02:14:54 suites (load 3.10, 48570M free)
 == 03:06:58 sources (load 3.03, 48482M free)
 == 03:17:55 leaks (load 3.78, 48385M free)
+== 04:53:17 results (load 2.10, 47351M free)
+== 04:53:17 end (load 2.10, 47351M free)

@@ -1,6 +1,6 @@
 # Widely used packages of PyPI
 
-133 of 133 packages install and work with LeanPython (commit `85c881c`, Linux x86-64). Each one: a new virtual environment, `pip install NAME`, then one short program that uses it. It works when the output and the exit status are those of CPython 3.12.13 with the same version of the package; addresses and paths are left out of the comparison, and warnings are turned off (`-W ignore`).
+133 of 133 packages install and work with LeanPython (commit `7234f46`, Linux x86-64). Each one: a new virtual environment, `pip install NAME`, then one short program that uses it. It works when the output and the exit status are those of CPython 3.12.13 with the same version of the package; addresses and paths are left out of the comparison, and warnings are turned off (`-W ignore`).
 
 `many.py` and the programs of `many.txt`, in this folder, repeat the check. The list is ours, not a measured ranking. One use is not a test suite: the last column says how the package's own suite ended, where it was run, on the same commit; `results/differences.md` has the cause of each difference. An empty cell means that it was not run.
 
@@ -48,15 +48,15 @@ at about the 46th time, with 720 MB (3 runs of 3, one of them with a correction 
 | aiobotocore | yes, 3.10.0, native code | yes |  |
 | aiohttp | yes, 3.14.5, native code | yes |  |
 | frozenlist | yes, 1.8.0, native code | yes |  |
-| multidict | yes, 7.3.0, native code | yes | 4819 pass, 197 skipped, 13 fail that pass with CPython (12: names of keyword arguments; 1: count of references) |
+| multidict | yes, 7.3.0, native code | yes | 4828 pass, 196 skipped, 5 fail that pass with CPython (4: names of keyword arguments; 1: count of references) |
 | yarl | yes, 1.25.1, native code | yes |  |
 | propcache | yes, 0.5.4, native code | yes |  |
 | aiosignal | yes, 1.4.0, native code | yes |  |
 | aiohappyeyeballs | yes, 2.7.1, Python only | yes |  |
 | wrapt | yes, 2.5.2, native code | yes |  |
-| greenlet | yes, 3.5.6, native code | yes | 172 run, 1 fails: the main greenlet of a finished thread is kept |
+| greenlet | yes, 3.5.6, native code | yes | 172 run, 2 fail: the main greenlet of a finished thread is kept; greenlets dropped after their thread keep memory (see above) |
 | sqlalchemy | yes, 2.1.10, native code | yes |  |
-| pandas | yes, 3.1.2, native code | yes | 411 of 417 files give CPython's counts, 75,191 tests pass; 47 fail that pass with CPython: 36 for a false `ChainedAssignmentError` (a warning that ordinary programs get too: `self.df["b"] = 1`), 7 want two NaNs to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 a message |
+| pandas | yes, 3.1.2, native code | yes | 414 of 417 files give CPython's counts, 75,231 tests pass; 7 fail that pass with CPython: they want two NaNs made apart to differ for `is` |
 | pytz | yes, 2026.6, Python only | yes |  |
 | tzdata | yes, 2026.6, Python only | yes |  |
 | grpcio | yes, 1.86.1, native code | yes |  |
@@ -90,7 +90,7 @@ at about the 46th time, with 720 MB (3 runs of 3, one of them with a correction 
 | markdown-it-py | yes, 4.4.0, Python only | yes |  |
 | mdurl | yes, 0.1.2, Python only | yes |  |
 | psutil | yes, 7.2.2, native code | yes |  |
-| rpds-py | yes, 2026.9.1, native code | yes |  |
+| rpds-py | yes, 2026.12.2, native code | yes |  |
 | referencing | yes, 0.37.0, native code | yes |  |
 | jsonschema | yes, 4.26.0, native code | yes |  |
 | jsonschema-specifications | yes, 2025.9.1, native code | yes |  |

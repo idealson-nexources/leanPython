@@ -146,3 +146,77 @@ re | sub | 8506240 turns, 0.5 bytes, levels 83388 to 88236 KB
 sqlite3 | select | 4377380 turns, 1.7 bytes, levels 87172 to 92276 KB
 sqlite3 | row | 2683760 turns, 0.0 bytes, levels 87828 to 89672 KB
 sqlite3 | function | 5235720 turns, 0.7 bytes, levels 87192 to 90300 KB
+sqlite3 | write | 5521160 turns, 0.7 bytes, levels 85804 to 88876 KB
+sqlite3 | connect | 2434280 turns, 0.0 bytes, levels 87320 to 88200 KB
+sqlite3 | error | 7964600 turns, 0.6 bytes, levels 84800 to 89684 KB
+ssl | context | 244560 turns, 0.0 bytes, levels 98828 to 100736 KB
+ssl | bio | 17984560 turns, 0.0 bytes, levels 85952 to 88516 KB
+ssl | handshake | 55880 turns, 68.0 bytes, levels 85008 to 89788 KB
+ssl | ciphers | 372380 turns, 9.5 bytes, levels 117416 to 120788 KB
+asyncio | sleep | 1239860 turns, 0.0 bytes, levels 85560 to 87788 KB
+asyncio | gather | 201500 turns, 0.0 bytes, levels 85396 to 86424 KB
+asyncio | queue | 1143980 turns, -0.1 bytes, levels 85896 to 90376 KB
+asyncio | wait_for | 7448 turns, 18.7 bytes
+asyncio | cancel | 449600 turns, 17.2 bytes, levels 85704 to 91292 KB
+threading | thread | 330480 turns, -0.6 bytes, levels 87804 to 94744 KB
+threading | submit | 596280 turns, 6.5 bytes, levels 86220 to 92556 KB
+threading | event | 9604340 turns, 0.0 bytes, levels 85972 to 86792 KB
+threading | local | 11274840 turns, 0.0 bytes, levels 85872 to 87956 KB
+threading | queue | 4141460 turns, 0.9 bytes, levels 88548 to 91660 KB
+subprocess | run | 26980 turns, 33.1 bytes, levels 83152 to 88304 KB
+logging | info | 1594500 turns, 0.0 bytes, levels 83212 to 86076 KB
+logging | exception | 205560 turns, 0.0 bytes, levels 83588 to 89164 KB
+xml | parse | 492592 turns, -60.7 bytes
+xml | tostring | 1573840 turns, 4.0 bytes, levels 95356 to 101972 KB
+xml | findall | 8579340 turns, 0.0 bytes, levels 95980 to 100080 KB
+xml | minidom | 1113060 turns, 0.0 bytes, levels 130424 to 140700 KB
+xml | error | 1776180 turns, -0.2 bytes, levels 105168 to 179944 KB
+decimal | divide | 26498020 turns, -0.0 bytes, levels 83716 to 86552 KB
+decimal | format | 31411280 turns, 0.0 bytes, levels 83468 to 89164 KB
+decimal | context | 13838760 turns, 0.3 bytes, levels 83768 to 91720 KB
+decimal | sqrt | 13003260 turns, 0.0 bytes, levels 85628 to 86240 KB
+datetime | strftime | 7267540 turns, 0.0 bytes, levels 84972 to 89340 KB
+datetime | strptime | 2979820 turns, 0.0 bytes, levels 83716 to 86360 KB
+datetime | isoformat | 15867340 turns, 0.0 bytes, levels 85868 to 87812 KB
+datetime | zone | 29393640 turns, 0.1 bytes, levels 84388 to 86980 KB
+datetime | zoneinfo | 334560 turns, 0.0 bytes, levels 102172 to 109080 KB
+pickle | dumps | 21803460 turns, 0.0 bytes, levels 85292 to 87072 KB
+pickle | loads | 16171400 turns, 0.1 bytes, levels 86024 to 90184 KB
+pickle | deepcopy | 2044740 turns, 1.2 bytes, levels 85620 to 88820 KB
+compression | zlib | 1191200 turns, 5.4 bytes, levels 87820 to 93352 KB
+compression | gzip | 761920 turns, 8.4 bytes, levels 87280 to 93304 KB
+compression | bz2 | 163540 turns, 23.8 bytes, levels 87772 to 93432 KB
+compression | lzma | 705380 turns, 0.0 bytes, levels 87300 to 90564 KB
+compression | error | 3192736 turns, 0.0 bytes
+compression | zipfile | 80784 turns, 12.0 bytes
+buffers | bytearray | 43237940 turns, 0.1 bytes, levels 83456 to 89072 KB
+buffers | view of bytearray | 27691400 turns, 0.2 bytes, levels 85576 to 88660 KB
+buffers | view of bytes | 33450320 turns, 0.0 bytes, levels 85700 to 87448 KB
+buffers | view released | 24855200 turns, 0.0 bytes, levels 85600 to 88596 KB
+buffers | view cast | 14493860 turns, 0.0 bytes, levels 85724 to 87508 KB
+buffers | array | 12220880 turns, 0.1 bytes, levels 85992 to 89244 KB
+buffers | array extend | 21515280 turns, -0.0 bytes, levels 85920 to 90108 KB
+buffers | mmap | 7945280 turns, 0.6 bytes, levels 85752 to 88996 KB
+buffers | bytesio view | 18888620 turns, 0.3 bytes, levels 85948 to 91480 KB
+buffers | readinto | 13630060 turns, 0.4 bytes, levels 85712 to 89688 KB
+buffers | pack_into | 16566000 turns, 0.1 bytes, levels 83292 to 87064 KB
+buffers | ctypes buffer | 16507120 turns, 0.0 bytes, levels 85776 to 88120 KB
+buffers | ctypes from_buffer | 9864240 turns, 0.7 bytes, levels 85740 to 90672 KB
+buffers | ctypes pointer | 10025800 turns, 0.0 bytes, levels 85992 to 86480 KB
+buffers | weakref | 24919520 turns, 0.1 bytes, levels 85876 to 89096 KB
+buffers | finalize | 6235360 turns, 0.0 bytes, levels 85972 to 87588 KB
+buffers | weak dict | 6473600 turns, 0.0 bytes, levels 86080 to 91220 KB
+buffers | instance | 34976360 turns, -0.0 bytes, levels 86076 to 88828 KB
+buffers | lock | 26749000 turns, 0.0 bytes, levels 83592 to 85328 KB
+buffers | partial | 28077080 turns, 0.1 bytes, levels 85756 to 89032 KB
+buffers | ordered | 28046260 turns, 0.1 bytes, levels 85812 to 88492 KB
+buffers | bytearray sub | 2968944 turns, 0.6 bytes
+language | class | 1685968 turns, -7.6 bytes
+language | exception | 23214820 turns, 0.2 bytes, levels 83416 to 89080 KB
+language | generator | 10922180 turns, 0.0 bytes, levels 83756 to 86636 KB
+language | closure | 37903380 turns, 0.1 bytes, levels 83868 to 90044 KB
+language | cycle | 31067720 turns, 0.0 bytes, levels 99580 to 103024 KB
+language | weakref | 24732340 turns, 0.2 bytes, levels 85936 to 89936 KB
+language | partial | 26286800 turns, 0.0 bytes, levels 83392 to 87372 KB
+language | exec | 825004 turns, 57.2 bytes
+language | contextvar | 29595040 turns, 0.1 bytes, levels 84012 to 90584 KB

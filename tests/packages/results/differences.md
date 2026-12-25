@@ -2,6 +2,25 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+## The measure of 7234f46, against that of 85c881c
+
+| Step | 85c881c | 7234f46 |
+|---|---|---|
+| wheels, tools, packages | 10 of 10, 11 of 11, 133 of 133 | the same |
+| sources | 10 compile and run; numpy: a last digit | the same |
+| threads | 6 of 6 as CPython; orjson ends at 693 MB | 6 of 6; orjson 88 MB |
+| multidict | 11 fail | 5 fail |
+| greenlet | 1 fails | 2 fail: the second passed by chance (`PACKAGES.md`) |
+| cffi, lxml, Pillow, psycopg2, cryptography | as CPython | the same |
+| gevent | 133 of 135 files | the same |
+| numpy | 48,157 pass, `test_nditer` 1 fails | the same |
+| pandas | 411 of 417 files, 47 fail | 414 of 417, 7 fail (two NaNs); no false `ChainedAssignmentError` |
+| servers that last | gevent's two stop at 120,000 and 70,600 requests | 8 of 8 as CPython, 300,000 requests for gevent, memory flat |
+| `leaks.py` | 6 kinds of losses, 35 to 224 bytes a turn | 222 operations, no clear loss |
+
+`leaks.py` marks five there. grpcio's `call` and `error`: `error` over 80 parts (156,000 turns) goes from 118 to 133 MB, then takes 0.9 MB in the last 78,000 turns: a level, reached late; `call` was not run that long.
+pandas' `merge`, `to_dict`, `to_csv`: less than 1 MB in the second half, and slower and slower. The programs of this folder give what CPython gives. The rest of this page is about 85c881c.
+
 | Step | What differs | Cause | Kind |
 |---|---|---|---|
 | sources, Pillow | its program stopped: `encoder libtiff not available` | `libtiff-dev` was missing on the machine; CPython 3.12.13 with Pillow compiled there stops with the same message. With `libtiff-dev`: ok. `setup.sh` is corrected | conditions |
