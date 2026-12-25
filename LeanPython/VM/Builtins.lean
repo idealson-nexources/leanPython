@@ -568,7 +568,7 @@ def initBuiltins : BaseIO Unit := do
       | some x => return x
       | none => if a.size == 2 then return a[1]! else stopIter .none
     | v =>
-      if let .obj _ _ (.owned ..) := v then
+      if let .obj _ _ (.owned g _) := v then if g.block != 0 then
         if let some x ← (← nativeNext.get) v (a.size == 1) then
           if !(x matches .unbound) then return x
           if a.size == 2 then return a[1]! else stopIter .none

@@ -622,7 +622,7 @@ partial def iterOpt (v : @& Value) : M (Option Value) := do
   | .iter .. | .gen 0 _ => return some v
   | .mproxy v => iterOpt v
   | _ =>
-    let own ← match v with | .obj _ _ (.owned ..) => (← nativeIter.get) v | _ => pure none
+    let own ← match v with | .obj _ _ (.owned g _) => if g.block == 0 then pure none else (← nativeIter.get) v | _ => pure none
     match ← (if own.isSome then pure own else specialQ v "__iter__") with
     | some f =>
       let i ← if own.isSome then pure f else call f #[v]
@@ -868,7 +868,7 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
 
 /-- `next?` of an iterator that Lean does not know: its `__next__`. -/
 partial def nextOther (it : @& Value) : M (Option Value) := do
-    if let .obj _ _ (.owned ..) := it then
+    if let .obj _ _ (.owned g _) := it then if g.block != 0 then
       if let some v ← (← nativeNext.get) it false then return if v matches .unbound then none else some v
     match ← special it "__next__" with
     | some f =>
