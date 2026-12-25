@@ -1432,9 +1432,10 @@ def bulky : BaseIO Bool := do
   if group != 0 && now + now / 3 + 65536 > group then return true
   if addresses != 0 then return !(← Gc.room ((← match ← Gc.cWorld.get with | some w => w.size | none => pure 0) + Gc.weakSize * (← weakTab.get).size.toUSize))
   return false
-/-- After how many objects a program that calls the collector may see it come by itself: soon, for it may wait for what the next collection does, but not before there was
-an object made for each cell that this one goes through: with a big heap, each call of `gc.collect` or `gc.enable` would bring a second collection. -/
-def gcNear : BaseIO Nat := return max 2000 (max ((← gcStep.get) / 100) (← Gc.nextCost.get))
+/-- After how many objects a program that calls the collector may see it come by itself: soon, for it may wait for what the next collection does (10,000 lists at most
+in CPython's tests). But not before there was an object made for each cell that this one goes through, less 50,000, which take some milliseconds: with a big heap, each call of
+`gc.collect` or `gc.enable` would bring a second collection. -/
+def gcNear : BaseIO Nat := return max 2000 (max ((← gcStep.get) / 100) ((← Gc.nextCost.get) - 50000))
 /-- The next collection comes soon: after `gc.collect`. The count begins again: never call this but after a collection. -/
 def gcSoon : BaseIO Unit := do
   let n := (← gcEvery.get).getD 0
