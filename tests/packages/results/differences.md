@@ -34,6 +34,9 @@ numpy from its sources: the last digit of one matrix product, as with 34b8a42 (b
 
 **e1ccb72**: gevent 133 files of 135 (the known two), uvloop twice without a crash (the known three of 532), collect.py level at 80 to 81 MB, tests/capi 33 of 33, many.txt 133 of 133 without `-W ignore`, stderr compared too.
 
+`leaks.py` on 18f0acb: 222 operations, two alerts, no leak: alone, 40 parts of 30 s on e1ccb72 (`e1ccb72/long/`), both grow in the first quarter only: aiohttp get 127.5 to 130.3 MB, then level (536,000 turns); uvloop sleep
+89.8 to 93.7 MB, then level (4,960,000 turns). CPython grows by 0.2 and 0.1 MB.
+
 orjson's two failures are no loss: `orjson-turns.py` makes the same turn 41 times, the memory is level after the first; each test alone passes 12 times of 12. They need the whole suite, in a process of 290 MB.
 
 ## 5c54401 (`main`, after the merge of macOS/ARM64) against 34b8a42
