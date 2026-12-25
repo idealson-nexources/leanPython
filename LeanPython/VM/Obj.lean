@@ -1341,7 +1341,7 @@ has at most twice what it had after the last collection, and 256 MB. -/
 def pace (made freed : Nat) : BaseIO Nat := do
   let work ← Gc.work.modifyGet fun w => (w, 0)
   let w := if work ≤ 1 then 1 else 1 <<< (Nat.log2 (work - 1) + 1)
-  if let some n := ← gcEvery.get then return max n (if n < 700 then w else 4 * w)
+  if let some n := ← gcEvery.get then if n < gcNever then return max n (if n < 700 then w else 4 * w)
   let last ← gcStep.get
   let more := if 2 * made < last then last else if 8 * freed < made then 2 * last else 0
   return max 200000 (min 100000000 (max (4 * w) (min more (max 1600000 (20 * w)))))
@@ -1367,7 +1367,15 @@ one does. The count begins again: never call this but after a collection. -/
 def gcSoon : BaseIO Unit := do
   let n := (← gcEvery.get).getD 0
   if n < gcNever then Gc.tick (max 2000 ((← gcStep.get) / 100)).toUSize
-/-- `gc.enable` and `gc.disable`. Objects are counted all the time, as in CPython, and neither changes the count: greenlet turns the collector off and on at each
+/-- Did the program ask for this collection to come sooner (1), or the one before (2)? -/
+initialize gcHurry : Cell Nat ← mkCell 0
+/-- The next collection comes after `n` objects at most: `gc.enable`, for a program may wait for it then, and `gc.set_threshold`. The count goes on, and nothing is
+put off. This is done for one collection of two: each goes through as much as it takes, and a program that calls these again and again would do little else. -/
+def gcHasten (n : Nat) : BaseIO Unit := do
+  if (← gcHurry.get) == 0 then
+    gcHurry.set 1
+    Gc.within n.toUSize
+/-- `PyGC_Enable`, `gc.enable` and `gc.disable`. Objects are counted all the time, as in CPython, and neither changes the count: greenlet turns the collector off and on at each
 change of stack, so that a count that began again there never came to its end, and no cycle was ever freed. If the time to collect came meanwhile, the collection
 is made at the next safe point, not here: this may be in the middle of such a change. -/
 def gcSwitch (on : Bool) : BaseIO Unit := do
@@ -1559,6 +1567,8 @@ partial def runPending : BaseIO Unit := do
       let now ← Gc.overdue
       -- one that is going on sets the count when it ends, except while `gc.callbacks` are told of it
       if ← collecting.get then if now then Gc.tick (← gcStep.get).toUSize
+      -- a program that wants none is counted too
+      else if (← gcEvery.get).any (· ≥ gcNever) then pure ()
       else if ← pure now <||> bulky then discard <| collect 2 false
   -- the end of one may be that of others
   repeat
@@ -1632,6 +1642,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     Gc.anchor own worlds
     let step ← pace made n
     gcStep.set step
+    gcHurry.modify fun h => if !asked && h == 1 then 2 else 0
     Gc.tick step.toUSize
     let now ← Gc.memory false
     -- what was freed is not to be taken for what the program needs: the bound would double each time. To give it back, to know, costs the system some
