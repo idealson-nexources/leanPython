@@ -1,0 +1,13 @@
+
+ok        gevent-stream-cycles 
+    cpython: 14 s; KB [35984, 34988, 34964, 35152, 35032, 35268, 35084, 35048, 35048, 35592]; 8.3 bytes a request in the second half; at most 35928 KB; threads 1 to 1, files 7 to 7, objects 19549 to 19431; other tracebacks 47
+    ours: 31 s; KB [162948, 233032, 341592, 449840, 129932, 237836, 343884, 452044, 202960, 309264]; 1828.6 bytes a request in the second half; at most 542220 KB; threads 2 to 2, files 14 to 14, objects 18989 to 18989; other tracebacks 0
+ok        gevent-pywsgi-cycles 
+    cpython: 29 s; KB [36344, 36308, 36184, 36280, 36184, 31172, 31172, 35476, 35624, 35624]; 114.0 bytes a request in the second half; at most 36612 KB; threads 2 to 1, files 7 to 7, objects 20585 to 20479; other tracebacks 2000
+    ours: 86 s; KB [129564, 232024, 206416, 311164, 145488, 250176, 356160, 462336, 195728, 302032]; 1327.5 bytes a request in the second half; at most 490404 KB; threads 2 to 2, files 13 to 14, objects 20530 to 20498; other tracebacks 2000
+ok        gevent-stream 
+    cpython: 36 s; KB [27612, 27504, 27604, 27508, 27508, 27508, 27508, 27508, 27508, 27508]; 0.0 bytes a request in the second half; at most 28280 KB; threads 1 to 1, files 7 to 7, objects 18720 to 18720; other tracebacks 129
+    ours: 89 s; KB [105360, 102792, 104948, 105032, 105728, 105020, 105084, 105052, 105084, 105064]; 0.4 bytes a request in the second half; at most 105952 KB; threads 2 to 2, files 14 to 14, objects 18984 to 18989; other tracebacks 0
+ok        gevent-pywsgi 
+    cpython: 76 s; KB [29396, 29396, 29396, 29396, 29400, 29400, 29400, 29400, 29400, 29400]; 0.0 bytes a request in the second half; at most 29848 KB; threads 1 to 1, files 7 to 8, objects 20142 to 20142; other tracebacks 6000
+    ours: 247 s; KB [112944, 113720, 115056, 115796, 115996, 115296, 115860, 115556, 116104, 115412]; 1.0 bytes a request in the second half; at most 116304 KB; threads 2 to 2, files 13 to 14, objects 20517 to 20498; other tracebacks 6000
