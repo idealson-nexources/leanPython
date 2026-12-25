@@ -76,6 +76,8 @@ structure Env where
   origin : Option Origin := none
   /-- Keep the code objects in `St.codes`. -/
   collect : Bool := false
+  /-- See `Options.given`. -/
+  given : Array (Constant × Value) := #[]
 
 abbrev CM := ReaderT Env (EIO Err)
 
@@ -153,8 +155,8 @@ partial def shared (v : Value) : CM Value := do
   if let some w := l.find? (sameShape v) then return w
   modSt fun s => { s with tuples := s.tuples.insert h (v :: l) }
   return v
-def constE (v : Value) : CM E := do
-  let v ← shared v
+def constE (v : Value) (own := false) : CM E := do
+  let v ← if own then pure v else shared v
   modUnit fun u => if u.consts.size < 64 && u.consts.any (fun w => keyEqFast v w == some true) then u else { u with consts := u.consts.push v }
   return .const v
 
@@ -587,6 +589,7 @@ partial def display (es : List Expr) (whole : Sp) : CM (Array E) := do
 /-- A constant with frozen sets, built once per evaluation: such constants only come from hand-made trees. -/
 partial def deepConst (c : Constant) : CM E := do
   let rec sets : Constant → Bool | .frozenset _ => true | .tuple cs => cs.any sets | _ => false
+  if let some (_, v) := (← read).given.find? (·.1.same c) then return ← constE v true
   match c with
   | .frozenset cs => return .call 0 (← constE fsetT) #[.tuple (← cs.toArray.mapM deepConst)]
   | .tuple cs => if sets c then return .tuple (← cs.toArray.mapM deepConst) else constE (constV c)
@@ -1703,6 +1706,8 @@ structure Options where
   /-- Leave the symbol tables here as well. -/
   table : Option (Cell (Option Table)) := none
   origin : Option Origin := none
+  /-- The tuples and frozen sets that are constants of a tree made by a program: the code gives these very objects. -/
+  given : Array (Constant × Value) := #[]
   /-- Receives every code object, in order of creation. -/
   codes : Option (Cell (Array Code)) := none
 
@@ -1715,7 +1720,7 @@ def program (body : List Stmt ⊕ Expr) (o : Options) : EIO Err (Code × Array (
   let ss := match body with | .inl ss => ss | .inr e => [.expr e e.p]
   let table ← Symtab.build ss fut.annotations (← stackRoom 256)
   if let some r := o.table then r.set (some table)
-  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait, origin := o.origin, collect := o.codes.isSome }
+  let env : Env := { table, file := o.file, future := fut, st := ← mkCell {}, optimize := o.optimize, interactive := o.interactive, topAwait := o.topAwait, origin := o.origin, given := o.given, collect := o.codes.isSome }
   let go : CM Code := do
     let (b, u) ← withUnit 0 "<module>" "<module>" #[] false false do
       match body with

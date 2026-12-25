@@ -1828,6 +1828,11 @@ initialize stoppedHook : Cell (Frame → U → BaseIO Unit) ← mkCell fun _ _ =
 
 /-- Counts the calls of a code object that runs bytecode; gives the same code as a tree once that pays. -/
 initialize treeHook : Cell (Code → BaseIO (Option Code)) ← mkCell fun _ => pure none
+/-- Calls the C function that a function was given in the place of its code (`FuncData.vector`). -/
+initialize vectorHook : Cell (USize → Value → Array Value → Kw → M Value) ← mkCell fun _ _ _ _ => raise "NotImplementedError" "vectorcall"
+/-- Another code for this function. If a C function runs in its place, the short way of a call must not be taken. -/
+def FuncData.withCode (d : FuncData) (code : Code) : FuncData :=
+  { d with code := if d.vector == 0 then code else .mk { code.info with simple := false } code.body_ code.self }
 
 /-- Errors while a generator advances a construct unwind from `under`. -/
 @[inline] def guarded (fr : Frame) (under : List K) (x : M Next) : M Next := do
@@ -2590,8 +2595,10 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
   let .mk ss lines _ := b
   if h : i < ss.size then
     let p := lines[i]!
-    setPos p
     if ← attending then
+      -- what the statement before this one released ends at its line
+      runPending
+      setPos p
       match ← attendBlock fr b p with
       | .jump 0 =>
         let f ← try execB fr ss[i] catch e => match ← jumpOf fr e with
@@ -2599,7 +2606,7 @@ partial def execFrom (fr : @& Frame) (b : @& Block) (i : Nat) : M Flow := do
           | none => throw e
         step b f i
       | f => return f
-    else match ← execB fr ss[i] with
+    else setPos p; match ← execB fr ss[i] with
       | .next => if i + 1 < ss.size then execFrom fr b (i + 1) else return .next
       | .jump l => jumpIn fr b l
       | f => return f
@@ -3158,6 +3165,11 @@ partial def runSeen (fr : @& Frame) : M Value := do
 partial def bodyValue (fr : @& Frame) : M Value := do
   if ← tracing.get then bodyTraced fr else
   let v ← bodyFrom fr fr.code.body 0
+  if ← attending then bodyLast fr v else return v
+
+/-- What the last statement of a body released ends while the function is still there, as in CPython; its variables do so once it is left. -/
+@[noinline] partial def bodyLast (fr : @& Frame) (v : Value) : M Value := do
+  runPending
   if ← tracing.get then traceLeave fr v
   return v
 
@@ -3223,14 +3235,15 @@ partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
   else callFuncS r (← (r.ref FuncData).get) args kw
 
 partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M Value := do
+  if fd.vector != 0 then return ← (← vectorHook.get) fd.vector (.func r) args kw
   let seen ← isSeen fd.code
   let told ← if seen then isTold fd.code else pure false
   let fd ← if fd.code.info.tracer || told then pure { fd with code := ← traced fd.code } else pure fd
   let i := fd.code.info
   if i.coded && !i.tracer && !told then if !(← readsOdd fd.globals) then
     if let some code ← (← treeHook.get) fd.code then
-      (r.ref FuncData).modify ({ · with code })
-      return ← callFunc r args kw
+      (r.ref FuncData).modify (·.withCode code)
+      return ← callFuncS r { fd with code } args kw
   let locals ← if i.simple && args.size == i.npos && kw.isEmpty then pure (padArr args (i.slotNames.size + 2))
     else do mkLocals i (← bindArgs fd args kw) fd.caps
   let locals ← mkCell locals
@@ -4045,7 +4058,20 @@ initialize warned : Cell (ByThread Unit) ← mkCell #[]
 def parseSrc (src file : String) (mode : SrcMode) (incomplete noDedent barry comments : Bool := false) (version : Int := 12) : M (List Syn.Stmt ⊕ Syn.Expr) := do
   let src := if hasChar src '\r' then (src.replace "\r\n" "\n").replace "\r" "\n" else src
   let names := !((← rdDict sysModules).getStr? "unicodedata").any (· matches .none)
-  let (toks, warns, ignores) := Syn.tokenize src { (← Syn.uniFns.get) with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
+  -- a program may have put a function of its own there
+  let own ← match (← rdDict sysModules).getStr? "unicodedata" with
+    | some (.module d) => pure (((← rdDict d).getStr? "normalize").getD .none)
+    | _ => pure .none
+  let asIs := own matches .none | .bi ..
+  let fns ← Syn.uniFns.get
+  let fns := if asIs then fns else { fns with nfkc := id }
+  let renamed := Syn.renameM (m := M) fun s => do
+    if isAsciiS s then return s
+    match (← call own #[.str "NFKC", .str s]).prim with
+    | .str s => return s
+    | r => typeError s!"unicodedata.normalize() must return a string, not {← typeName r}"
+  let (toks, warns, ignores) := Syn.tokenize src { fns with digits := ← maxDigits.get, names } (nl := mode == .exec) (comments := comments)
+  let toks ← if asIs || isAsciiS src then pure toks else renamed toks
   let toks := if version < 7 then Syn.oldAsync toks else toks
   let toks ← flufl toks src file barry
   if (mode matches .eval | .single) && !incomplete then

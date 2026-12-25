@@ -37,7 +37,7 @@
 8. A test that passes alone and fails among others is often the load or the state left by its neighbours: run both on CPython before correcting.
 
 ## What remains, in order
-1. What the last statement of a function released is finalized once the function is left. A correction was tried: it moved the line seen by a suspended generator (`tests/conformance/finalizer_line.py`) and made calls 0.3 % slower.
+1. What the last statement of a generator released is finalized once the generator is left; functions do as in CPython (`bodyLast`). For generators a correction was tried: it moved the line seen by a suspended one (`tests/conformance/finalizer_line.py`).
 2. The limits of the README about finalizers, `_PyRuntime`, frozen modules: decide which are worth it.
 3. `fcntl`: some `I_*` constants; Bluetooth addresses.
 4. Attributes that built-in classes define themselves or inherit: small differences in their `__dict__`.

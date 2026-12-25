@@ -489,11 +489,25 @@ def functionSet (p v : USize) (name what : String) (ok : Value → Bool) : BaseI
   if !caps.isEmpty then incRef v
   poke (p + func.func_closure) (if caps.isEmpty then 0 else v)
   if old != 0 then lateRefs.modify (·.push old)
-@[export PyFunction_SetVectorcall] def functionSetVectorcall (_p _f : USize) : BaseIO Unit := do
-  discard <| int0 (raise "NotImplementedError" "PyFunction_SetVectorcall is not supported")
+/-- `functionVectorcall` stands for the code of the function, as in CPython. -/
+@[extern c inline "({ extern size_t PyLean_PyFunction_Vectorcall(size_t, size_t, size_t, size_t); (size_t)PyLean_PyFunction_Vectorcall; })"] private opaque ownVector (u : Unit) : USize
+@[export PyFunction_SetVectorcall] def functionSetVectorcall (p f : USize) : BaseIO Unit := do
+  discard <| int0 do
+    let .func r ← fromC p | badCall
+    (r.ref FuncData).modify fun d => { d with vector := if f == ownVector () then 0 else f }.withCode d.code
 @[export PyLean_PyFunction_Vectorcall] def functionVectorcall (f args n names : USize) : BaseIO USize := obj do
   let k := (n &&& 0x7FFFFFFFFFFFFFFF).toNat
-  callNamed (← fromC f) (← argArr args k) (← fastStub.kwAfter args k names)
+  let v ← fromC f
+  let a ← argArr args k
+  let kw ← fastStub.kwAfter args k names
+  -- the function that took the place of the code may come here for what the code does
+  if let .func r := v then
+    let d ← (r.ref FuncData).get
+    if d.vector != 0 then return ← deeper (callFuncS r { d with vector := 0 } a kw)
+  callNamed v a kw
+initialize vectorHook.set fun g f args kw => do
+  let name : BaseIO String := return match ← (reprV f).toBaseIO with | .ok r => r | .error _ => "a function"
+  withC f fun p => do result (← vecCall (fun v a b c d => callC v a b c d) g p args kw) name
 
 @[export PyMethod_Function] def methodFunction (p : USize) : BaseIO USize := leaf 0 do
   match ← fromC p with | .meth _ f _ => lend p 1 f | _ => badCall

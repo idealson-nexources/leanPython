@@ -264,7 +264,11 @@ initialize cRefs.set fun v => do
   -- the block of a class stays as long as the class, and holds it
   if c == 0 || c ≥ 0x7FFFFFFF then return if n == 0 && v matches .cls _ then -1 else 0
   -- that of a class written in Python ends with it: one is Lean's, one is that of the block to the class
-  if v matches .cls _ then if (← flagsOf p) &&& fOurs != 0 then return (c.toNat : Int) - 2 - (← saidTwice p)
+  if v matches .cls _ then
+    let fl ← flagsOf p
+    if fl &&& fOurs != 0 then return (c.toNat : Int) - 2 - (← saidTwice p)
+    -- one made by C while it runs: its instances hold it, and so does what Lean has of them
+    if fl &&& ((1 : USize) <<< 9) != 0 then return (c.toNat : Int) - 1 - (← saidTwice p)
   -- blocks of closure cells that hold it have a reference to the block and one to the value, for the only one that the cell itself has
   let mut c : Int := c.toNat
   let cells ← cellsLent.get

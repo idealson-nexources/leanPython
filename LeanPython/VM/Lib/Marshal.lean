@@ -288,11 +288,11 @@ structure MR where
 def recompile (o : Origin) (file : String) (no : Nat) : M Value := do
   let box ← mkCell #[]
   let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
-  let tree ← match o.tree with
+  let (tree, given) ← match o.tree with
     | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
-    | none => parseSrc o.src file mode (barry := o.barry)
+    | none => pure (← parseSrc o.src file mode (barry := o.barry), #[])
   discard <| compileAst tree o.src
-    { file, optimize := o.optimize, interactive := mode == .single, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, origin := some o, codes := some box }
+    { file, given, optimize := o.optimize, interactive := mode == .single, topAwait := o.topAwait, annotations := o.annotations, barry := o.barry, origin := some o, codes := some box }
   match (← box.get).find? (·.info.no == no) with
   | some c => return c.self
   | none => valueError "unknown code object"

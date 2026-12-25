@@ -1,0 +1,25 @@
+None True True
+True True True
+Ellipsis True True
+5 True True
+2.5 True True
+1j True True
+'ab' True True
+b'abc' True True
+() True True
+(1, 2) True True
+(1, (2, 'x')) True True
+frozenset() True True
+(1.0, -0.0) True True
+(0.0,) True True
+(-0.0,) True True
+(True, 1) True True
+(1, True) True True
+frozenset({7}) True <class 'frozenset'>
+(1, frozenset({'a'})) True <class 'tuple'>
+['fi']
+['abc', 'fi', 'g'] [('NFKC', 'ﬁ')]
+('TypeError', 'unicodedata.normalize() must return a string, not NoneType') ['a']
+['other']
+('KeyError', "'no'")
+['fi']
