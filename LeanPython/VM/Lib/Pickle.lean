@@ -77,6 +77,10 @@ structure Pk where
   fastMemo : Cell (Std.HashSet Nat)
   /-- Was `__init__` called? -/
   ready : Cell Bool
+  /-- For `__sizeof__`: the most that the memo held, whose table in CPython never gets smaller, and whether there is a buffer, which goes with the
+  end of a `dump`. -/
+  most : Cell Nat
+  buffer : Cell Bool
 instance : Nonempty Pk := by constructor; constructor <;> exact Classical.choice inferInstance
 
 def newPk : BaseIO Pk := do
@@ -96,7 +100,20 @@ def newPk : BaseIO Pk := do
     fix := ← mkCell false
     nesting := ← mkCell 0
     fastMemo := ← mkCell {}
-    ready := ← mkCell false }
+    ready := ← mkCell false
+    most := ← mkCell 0
+    buffer := ← mkCell false }
+
+/-- `PyMemoTable_Clear` -/
+def forget (p : Pk) : BaseIO Unit := do
+  let n := (← p.memo.get).size
+  p.most.modify (max n)
+  p.memo.set {}
+/-- Places in the table of a memo that held `n` objects (`PyMemoTable_Set`): four times as many as objects when two thirds are taken, twice beyond 50,000. -/
+partial def memoRoom (n : Nat) (room : Nat := 8) : Nat :=
+  let u := (2 * room + 2) / 3
+  if n < u then room else memoRoom n (up ((if u > 50000 then 2 else 4) * u) 8)
+where up (least k : Nat) : Nat := if k < least then up least (2 * k) else k
 
 /-- A pickler at work: the object and its settings. -/
 structure Job where
@@ -804,6 +821,7 @@ def setCallback (p : Pk) (cb : Value) : M Unit := do
 def dump (p : Pk) (self v : Value) : M Unit := do
   if !(self matches .unbound) then p.override.set ((← tryAttr self "reducer_override").getD .unbound)
   let proto ← p.proto.get
+  p.buffer.set true
   try
     if proto ≥ 2 then
       emit p ⟨#[0x80, proto.toUInt8]⟩
@@ -811,6 +829,7 @@ def dump (p : Pk) (self v : Value) : M Unit := do
     save { p, self, proto, bin := (← p.bin.get) != 0 } v
     emit1 p 0x2E
     commit p
+    p.buffer.set false
   finally
     p.framing.set false
     p.frame.set none
@@ -858,6 +877,10 @@ structure Up where
   proto : Cell Nat
   fix : Cell Bool
   ready : Cell Bool
+  /-- For `__sizeof__`: places that CPython has for the memo and for the marks, which never get fewer, and bytes of the last line read. -/
+  room : Cell Nat
+  deep : Cell Nat
+  lined : Cell Nat
 instance : Nonempty Up := by constructor; constructor <;> exact Classical.choice inferInstance
 
 def newUp : BaseIO Up := do
@@ -879,7 +902,17 @@ def newUp : BaseIO Up := do
     errors := ← mkCell "strict"
     proto := ← mkCell 0
     fix := ← mkCell true
-    ready := ← mkCell false }
+    ready := ← mkCell false
+    room := ← mkCell 32
+    deep := ← mkCell 0
+    lined := ← mkCell 0 }
+
+/-- `_Unpickler_MemoPut`: is there a place `i` in the memo? -/
+def roomFor (u : Up) (i : Nat) : BaseIO Unit := do
+  if i ≥ (← u.room.get) then u.room.set (max 1 (2 * i))
+/-- `load_mark`: a mark comes after `n` others. -/
+@[inline] def markAt (deep : Cell Nat) (n : Nat) : BaseIO Unit := do
+  if n ≥ (← deep.get) then deep.set (2 * n + 20)
 
 def cut {α : Type} : M α := uErr "pickle data was truncated"
 def input (u : Up) (v : Value) : M Nat := do
@@ -941,6 +974,7 @@ def line (u : Up) (least : Nat := 2) : M ByteArray := do
       if k == 0 || (← u.buf.get).get! (k - 1) != 10 then cut
       u.pos.set k
       pure ((← u.buf.get).extract 0 (k - 1))
+  u.lined.set (l.size + 2)
   if l.size + 1 < least then cut
   return l
 /-- Large data, without a detour by the buffer when the file has `readinto`. -/
@@ -1123,63 +1157,63 @@ structure Usual where
 
 /-- Carry out usual instructions on usual objects, as many as there are in a row. Stops before an instruction that is not one, that lacks
 something, or that could run Python code. -/
-partial def usual (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Array Nat) (fence : Nat) (memo : Array Value) : M Usual := do
+partial def usual (deep : @& Cell Nat) (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Array Nat) (fence : Nat) (memo : Array Value) : M Usual := do
   -- enough for each fixed operand
   if b.size < pos + 10 then return ⟨pos, st, marks, fence, memo⟩
   let at_ (i : Nat) : Nat := (b.get! (pos + i)).toNat
   match b.get! pos with
-  | 0x4B => usual b (pos + 2) (st.push (.int (at_ 1))) marks fence memo
-  | 0x4D => usual b (pos + 3) (st.push (.int (at_ 1 + 256 * at_ 2 : Nat))) marks fence memo
+  | 0x4B => usual deep b (pos + 2) (st.push (.int (at_ 1))) marks fence memo
+  | 0x4D => usual deep b (pos + 3) (st.push (.int (at_ 1 + 256 * at_ 2 : Nat))) marks fence memo
   | 0x4A =>
     let n := at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4
-    usual b (pos + 5) (st.push (.int (if n < 0x80000000 then n else (n : Int) - 0x100000000))) marks fence memo
-  | 0x47 => usual b (pos + 9) (st.push (.float (ofRawBits (readNat b (pos + 1) 8 true).toUInt64))) marks fence memo
+    usual deep b (pos + 5) (st.push (.int (if n < 0x80000000 then n else (n : Int) - 0x100000000))) marks fence memo
+  | 0x47 => usual deep b (pos + 9) (st.push (.float (ofRawBits (readNat b (pos + 1) 8 true).toUInt64))) marks fence memo
   | 0x8C =>
     let n := at_ 1
     if b.size < pos + 2 + n then return ⟨pos, st, marks, fence, memo⟩
     match asciiPrim b (pos + 2).toUSize n.toUSize with
-    | some s => usual b (pos + 2 + n) (st.push (.str s)) marks fence memo
+    | some s => usual deep b (pos + 2 + n) (st.push (.str s)) marks fence memo
     | none => return ⟨pos, st, marks, fence, memo⟩
   | 0x58 =>
     let n := at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4
     if b.size < pos + 5 + n then return ⟨pos, st, marks, fence, memo⟩
     match asciiPrim b (pos + 5).toUSize n.toUSize with
-    | some s => usual b (pos + 5 + n) (st.push (.str s)) marks fence memo
+    | some s => usual deep b (pos + 5 + n) (st.push (.str s)) marks fence memo
     | none => return ⟨pos, st, marks, fence, memo⟩
   | 0x71 =>
     if st.size ≤ fence || at_ 1 != memo.size then return ⟨pos, st, marks, fence, memo⟩
     let v := st.back!
-    usual b (pos + 2) st marks fence (memo.push v)
+    usual deep b (pos + 2) st marks fence (memo.push v)
   | 0x72 =>
     if st.size ≤ fence || at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4 != memo.size then return ⟨pos, st, marks, fence, memo⟩
     let v := st.back!
-    usual b (pos + 5) st marks fence (memo.push v)
-  | 0x4E => usual b (pos + 1) (st.push .none) marks fence memo
-  | 0x88 => usual b (pos + 1) (st.push (.bool true)) marks fence memo
-  | 0x89 => usual b (pos + 1) (st.push (.bool false)) marks fence memo
+    usual deep b (pos + 5) st marks fence (memo.push v)
+  | 0x4E => usual deep b (pos + 1) (st.push .none) marks fence memo
+  | 0x88 => usual deep b (pos + 1) (st.push (.bool true)) marks fence memo
+  | 0x89 => usual deep b (pos + 1) (st.push (.bool false)) marks fence memo
   | 0x94 =>
     if st.size ≤ fence then return ⟨pos, st, marks, fence, memo⟩
     let v := st.back!
-    usual b (pos + 1) st marks fence (memo.push v)
+    usual deep b (pos + 1) st marks fence (memo.push v)
   | 0x68 => match memo.getD (at_ 1) .unbound with
     | .unbound => return ⟨pos, st, marks, fence, memo⟩
-    | v => usual b (pos + 2) (st.push v) marks fence memo
+    | v => usual deep b (pos + 2) (st.push v) marks fence memo
   | 0x6A => match memo.getD (at_ 1 + 256 * at_ 2 + 65536 * at_ 3 + 16777216 * at_ 4) .unbound with
     | .unbound => return ⟨pos, st, marks, fence, memo⟩
-    | v => usual b (pos + 5) (st.push v) marks fence memo
-  | 0x29 => usual b (pos + 1) (st.push (.tuple #[])) marks fence memo
-  | 0x85 => if st.size < fence + 1 then return ⟨pos, st, marks, fence, memo⟩ else usual b (pos + 1) (tup 1 st) marks fence memo
-  | 0x86 => if st.size < fence + 2 then return ⟨pos, st, marks, fence, memo⟩ else usual b (pos + 1) (tup 2 st) marks fence memo
-  | 0x87 => if st.size < fence + 3 then return ⟨pos, st, marks, fence, memo⟩ else usual b (pos + 1) (tup 3 st) marks fence memo
-  | 0x5D => usual b (pos + 1) (st.push (← mkList #[])) marks fence memo
-  | 0x7D => usual b (pos + 1) (st.push (.dict (← mkU Dict.empty))) marks fence memo
-  | 0x28 => let n := st.size; usual b (pos + 1) st (marks.push n) n memo
+    | v => usual deep b (pos + 5) (st.push v) marks fence memo
+  | 0x29 => usual deep b (pos + 1) (st.push (.tuple #[])) marks fence memo
+  | 0x85 => if st.size < fence + 1 then return ⟨pos, st, marks, fence, memo⟩ else usual deep b (pos + 1) (tup 1 st) marks fence memo
+  | 0x86 => if st.size < fence + 2 then return ⟨pos, st, marks, fence, memo⟩ else usual deep b (pos + 1) (tup 2 st) marks fence memo
+  | 0x87 => if st.size < fence + 3 then return ⟨pos, st, marks, fence, memo⟩ else usual deep b (pos + 1) (tup 3 st) marks fence memo
+  | 0x5D => usual deep b (pos + 1) (st.push (← mkList #[])) marks fence memo
+  | 0x7D => usual deep b (pos + 1) (st.push (.dict (← mkU Dict.empty))) marks fence memo
+  | 0x28 => let n := st.size; markAt deep marks.size; usual deep b (pos + 1) st (marks.push n) n memo
   | 0x74 => match marks.back? with
     | some i =>
       if i > st.size then return ⟨pos, st, marks, fence, memo⟩
       let marks := marks.pop
       let t := st.extract i st.size
-      usual b (pos + 1) ((st.shrink i).push (.tuple t)) marks (marks.back?.getD 0) memo
+      usual deep b (pos + 1) ((st.shrink i).push (.tuple t)) marks (marks.back?.getD 0) memo
     | none => return ⟨pos, st, marks, fence, memo⟩
   | 0x61 =>
     if st.size ≤ fence + 1 then return ⟨pos, st, marks, fence, memo⟩
@@ -1187,7 +1221,7 @@ partial def usual (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Arr
     | .list r =>
       let v := st.back!
       (r.ref (Array Value)).modify (·.push v)
-      usual b (pos + 1) st.pop marks fence memo
+      usual deep b (pos + 1) st.pop marks fence memo
     | _ => return ⟨pos, st, marks, fence, memo⟩
   | 0x65 => match below, st[below - 1]?.getD .unbound with
     | 0, _ => return ⟨pos, st, marks, fence, memo⟩
@@ -1195,25 +1229,25 @@ partial def usual (b : @& ByteArray) (pos : Nat) (st : Array Value) (marks : Arr
       let marks := marks.pop
       let xs := st.extract i st.size
       (r.ref (Array Value)).modify fun a => if a.isEmpty then xs else a ++ xs
-      usual b (pos + 1) (st.shrink i) marks (marks.back?.getD 0) memo
+      usual deep b (pos + 1) (st.shrink i) marks (marks.back?.getD 0) memo
     | _, _ => return ⟨pos, st, marks, fence, memo⟩
   | 0x73 =>
     if st.size ≤ fence + 2 then return ⟨pos, st, marks, fence, memo⟩
     match st[st.size - 3]! with
-    | .dict r => if ← fill r (st.size - 2) st then usual b (pos + 1) (st.shrink (st.size - 2)) marks fence memo else return ⟨pos, st, marks, fence, memo⟩
+    | .dict r => if ← fill r (st.size - 2) st then usual deep b (pos + 1) (st.shrink (st.size - 2)) marks fence memo else return ⟨pos, st, marks, fence, memo⟩
     | _ => return ⟨pos, st, marks, fence, memo⟩
   | 0x75 => match below, st[below - 1]?.getD .unbound with
     | 0, _ => return ⟨pos, st, marks, fence, memo⟩
     | i, .dict r =>
       if ← fill r i st then
         let marks := marks.pop
-        usual b (pos + 1) (st.shrink i) marks (marks.back?.getD 0) memo
+        usual deep b (pos + 1) (st.shrink i) marks (marks.back?.getD 0) memo
       else return ⟨pos, st, marks, fence, memo⟩
     | _, _ => return ⟨pos, st, marks, fence, memo⟩
   | 0x95 =>
     -- the data of a frame must be there
     let n := readNat b (pos + 1) 8
-    if b.size < pos + 9 + n then return ⟨pos, st, marks, fence, memo⟩ else usual b (pos + 9) st marks fence memo
+    if b.size < pos + 9 + n then return ⟨pos, st, marks, fence, memo⟩ else usual deep b (pos + 9) st marks fence memo
   | _ => return ⟨pos, st, marks, fence, memo⟩
 where
   /-- The last mark, if it has something under it since the mark before; 0 otherwise. -/
@@ -1242,12 +1276,13 @@ def quick (u : Up) : M Unit := do
   let memo ← u.memo.modifyGet fun m => (m.arr, {})
   let st ← u.stack.modifyGet fun a => (a, #[])
   let marks ← u.marks.modifyGet fun a => (a, #[])
-  let ⟨pos, st, marks, fence, memo⟩ ← usual b pos st marks (← u.fence.get) memo
+  let ⟨pos, st, marks, fence, memo⟩ ← usual u.deep b pos st marks (← u.fence.get) memo
   u.pos.set pos
   u.stack.set st
   u.marks.set marks
   u.fence.set fence
   let used := memo.size
+  repeat if used > (← u.room.get) then roomFor u (← u.room.get) else break
   u.memo.set { arr := memo, used }
 
 def load (u : Up) (self : Value) : M Value := do
@@ -1289,6 +1324,7 @@ def load (u : Up) (self : Value) : M Value := do
     if i < 0 then valueError "negative PUT argument"
     if i > 9223372036854775807 then raise "OverflowError" "Python int too large to convert to C ssize_t"
     if i > 0x1000000000000 then outOfMemory
+    roomFor u i.toNat
     u.memo.modify (·.put i.toNat v)
   let ext (k : Nat) : M Unit := do
     let e ← envC.get
@@ -1314,7 +1350,10 @@ def load (u : Up) (self : Value) : M Value := do
     | 0x49 => push u (← loadInt (← line u))
     | 0x4C =>
       let l ← line u
-      let l := if l.size > 0 && l.get! (l.size - 1) == 0x4C then l.extract 0 (l.size - 1) else l
+      let long := l.size > 0 && l.get! (l.size - 1) == 0x4C
+      -- the letter becomes the end of the text
+      if long then u.lined.set l.size
+      let l := if long then l.extract 0 (l.size - 1) else l
       let s := latin1' l
       match parseInt? s 0 with
       | some n => push u (.int n)
@@ -1437,7 +1476,7 @@ def load (u : Up) (self : Value) : M Value := do
       put (← natIndex l) v
     | 0x71 => let i ← nat u 1; put i (← top u)
     | 0x72 => let i ← nat u 4; put i (← top u)
-    | 0x94 => let v ← top u; u.memo.modify fun m => m.put m.used v
+    | 0x94 => let v ← top u; roomFor u (← u.memo.get).used; u.memo.modify fun m => m.put m.used v
     | 0x61 =>
       let n := (← u.stack.get).size
       if n ≤ (← u.fence.get) + 1 then underflow u
@@ -1451,6 +1490,7 @@ def load (u : Up) (self : Value) : M Value := do
     | 0x62 => build u
     | 0x28 =>
       let n := (← u.stack.get).size
+      markAt u.deep (← u.marks.get).size
       u.marks.modify (·.push n)
       u.fence.set n
     | 0x52 =>
@@ -1533,6 +1573,7 @@ initialize do
   regS t "__init__" "file, protocol=, fix_imports=, buffer_callback=" fun v a => do
     let p ← pk v
     if ← p.ready.get then
+      p.most.set 0
       p.memo.set {}
       p.write.set .unbound
       p.pers.set (.unbound, false)
@@ -1543,6 +1584,7 @@ initialize do
     setFile p a[0]!
     setCallback p a[3]!
     p.out.set .empty
+    p.buffer.set true
     p.fast.set 0
     p.nesting.set 0
     p.fastMemo.set {}
@@ -1557,7 +1599,7 @@ initialize do
     dump p v a[0]!
     flush p
     return .none
-  regS t "clear_memo" "" fun v _ => do (← pk v).memo.set {}; return .none
+  regS t "clear_memo" "" fun v _ => do forget (← pk v); return .none
   let int (n : String) (c : Pk → Cell Int) : BaseIO Unit :=
     regGet t n (fun v => do return .int (← (c (← pk v)).get)) (some fun v x => do
       if x matches .unbound then typeError "can't delete numeric/char attribute"
@@ -1586,14 +1628,22 @@ initialize do
     noDel x
     let p ← pk v
     if isCls (typeOf x) pMemoT then
-      p.memo.set (← (← pk (← (← (← payload (Cell Value) x).get).get)).memo.get)
+      let q ← pk (← (← (← payload (Cell Value) x).get).get)
+      p.most.set (← q.most.get)
+      p.memo.set (← q.memo.get)
     else
       let .dict r := x.prim | typeError s!"'memo' attribute must be a PicklerMemoProxy object or dict, not {← typeName x}"
       let mut m : Std.HashMap Nat (Nat × Value) := {}
       for (_, y) in (← rdDict r).items do
         let .tuple #[i, o] := y.prim | typeError "'memo' values must be 2-item tuples"
         m := m.insert (idOf o) ((← ssize i).toNat, o)
+      p.most.set 0
       p.memo.set m)
+  regS t "__sizeof__" "" fun v _ => do
+    let p ← pk v
+    let memo := memoRoom (max (← p.most.get) (← p.memo.get).size)
+    let buffer ← if ← p.buffer.get then pure (33 + max 4096 (← p.out.get).size) else pure 0
+    return .int ((← sizesOf (typeOf v)).1 + 32 + 16 * memo + buffer : Nat)
   -- views of the memos
   let owner (v : Value) : M Value := do (← (← payload (Cell Value) v).get).get
   let copyP (v : Value) : M Value := do
@@ -1606,7 +1656,7 @@ initialize do
     for h : i in [0:m.arr.size] do if !(m.arr[i] matches .unbound) then dictSetR r (.int i) m.arr[i]
     for (k, x) in m.far.toArray.qsort (fun a b => a.1 < b.1) do dictSetR r (.int k) x
     return .dict r
-  regS pMemoT "clear" "" fun v _ => do (← pk (← owner v)).memo.set {}; return .none
+  regS pMemoT "clear" "" fun v _ => do forget (← pk (← owner v)); return .none
   regS uMemoT "clear" "" fun v _ => do (← up (← owner v)).memo.set {}; return .none
   for (t, f) in [(pMemoT, copyP), (uMemoT, copyU)] do
     regS t "copy" "" fun v _ => f v
@@ -1620,6 +1670,7 @@ initialize do
     u.buf.set .empty
     u.pos.set 0
     u.taken.set 0
+    u.room.set 32
     u.memo.set {}
     u.pers.set (.unbound, false)
     u.read.set .unbound
@@ -1633,13 +1684,18 @@ initialize do
     let u ← up v
     if (← u.read.get) matches .unbound then uErr s!"Unpickler.__init__() was not called by {← typeName v}.__init__()"
     load u v
+  regS t "__sizeof__" "" fun v _ => do
+    let u ← up v
+    return .int ((← sizesOf (typeOf v)).1 + 8 * (← u.room.get) + 8 * (← u.deep.get) + (← u.lined.get) + (← u.encoding.get).utf8ByteSize + (← u.errors.get).utf8ByteSize + 2 : Nat)
   regS t "find_class" "module_name, global_name, /" fun v a => do findClass (← up v) a[0]! a[1]!
   ref t "persistent_load" "one" fun v => do return (← up v).pers
   regGet t "memo" (fun v => do mkInst uMemoT (← mkCell v)) (some fun v x => do
     noDel x
     let u ← up v
     if isCls (typeOf x) uMemoT then
-      u.memo.set (← (← up (← (← (← payload (Cell Value) x).get).get)).memo.get)
+      let q ← up (← (← (← payload (Cell Value) x).get).get)
+      u.room.set (← q.room.get)
+      u.memo.set (← q.memo.get)
     else
       let .dict r := x.prim | typeError s!"'memo' attribute must be an UnpicklerMemoProxy object or dict, not {← typeName x}"
       let mut m : Memo := {}
@@ -1648,6 +1704,7 @@ initialize do
         let i ← ssize k
         if i < 0 then valueError "memo key must be positive integers."
         m := m.put i.toNat y
+      u.room.set (← rdDict r).live
       u.memo.set m)
   defMod "_pickle" do
     let compatM ← importModule "_compat_pickle"
