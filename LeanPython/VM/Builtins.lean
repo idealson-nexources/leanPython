@@ -575,6 +575,10 @@ def initBuiltins : BaseIO Unit := do
       | some x => return x
       | none => if a.size == 2 then return a[1]! else stopIter .none
     | v =>
+      if let .obj _ _ (.owned g _) := v then if g.block != 0 then
+        if let some x ← (← nativeNext.get) v (a.size == 1) then
+          if !(x matches .unbound) then return x
+          if a.size == 2 then return a[1]! else stopIter .none
       let some f ← special v "__next__" | typeError s!"'{← typeName v}' object is not an iterator"
       if a.size == 1 then call f #[v] else
         try call f #[v] catch e => if ← isExc e "StopIteration" then return a[1]! else throw e

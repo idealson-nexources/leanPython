@@ -225,9 +225,8 @@ where
   -- a loop: there may be more alternatives than the stack has room for
   alts (q : Nat) (acc : Array Nat) : Array Nat := if code[q]! == 0 then acc else alts (q + code[q]!) (acc.push (q + 1))
 
-/-- The nodes of a program; characters below `lim` are those that a narrow subject has. `none` if the program is not one of `re._compiler`. -/
-def build (code : Array Nat) (groups lim : Nat) : Option Prog := do
-  -- where the instructions are
+/-- Where the instructions of a program are; `none` if it is not one of `re._compiler`. -/
+partial def walk (code : Array Nat) : Option (Array Bool) := do
   let mut todo := [0]
   let mut met : Array Bool := Array.replicate code.size false
   repeat
@@ -237,6 +236,17 @@ def build (code : Array Nat) (groups lim : Nat) : Option Prog := do
     if met[pc]! then continue
     met := met.set! pc true
     todo := (← targets code pc) ++ todo
+    -- a repetition ends with its own instruction
+    if code[pc]! == 23 && !(ends (pc + 1 + code[pc + 1]!)) then failure
+  return met
+where
+  ends (pc : Nat) : Bool := match code.getD pc 0 with
+    | 18 | 19 => true
+    | 15 | 14 => ends (pc + 1 + code.getD (pc + 1) 0)
+    | _ => false
+
+/-- The nodes of a program that `walk` went through; characters below `lim` are those that a narrow subject has. -/
+def build (code : Array Nat) (met : Array Bool) (groups lim : Nat) : Option Prog := do
   -- from the last one to the first: what a node goes to is always there before it
   let mut nodes : Array Node := #[.fail]
   let mut firsts : Array First := #[.table zeros]

@@ -64,7 +64,7 @@ def tableOf (cf : Config) (p : Places) : BaseIO CfgTable := do
     ("buffered_stdio", b !cf.unbuffered), ("stdio_encoding", s cf.ioEnc), ("stdio_errors", s cf.ioErrors), ("skip_source_first_line", b cf.skipFirst),
     ("run_command", run "run_command"), ("run_module", run "run_module"), ("run_filename", run "run_filename"), ("_install_importlib", n 1), ("check_hash_pycs_mode", s cf.checkPycs),
     ("pathconfig_warnings", b cf.pathWarnings), ("_init_main", b !cf.twoParts), ("orig_argv", .list cf.origArgv), ("use_frozen_modules", b !cf.noFrozen), ("safe_path", b cf.safePath),
-    ("_is_python_build", n 0), ("int_max_str_digits", n cf.intMax)]
+    ("_is_python_build", .int cf.isBuild), ("int_max_str_digits", n cf.intMax)]
 
 /-- What `_PyInterpreterState_SetConfig` gave. -/
 initialize givenTable : Cell (Option CfgTable) ← mkCell none
@@ -184,12 +184,17 @@ def readTable (v : Value) : M CfgTable := do
 where
   isExactList (v : Value) : Bool := v matches .list _
 
+/-- `_Py_GetConfigsAsDict`. -/
+def configsDict : M Value := do
+  let t ← configTable
+  mkDict (Dict.ofStrs [("global_config", ← ofTable (← sysGlobalsOf t)), ("pre_config", ← ofTable (← preTable (← config.get) t)), ("config", ← ofTable t)])
+/-- `_PyPathConfig_ClearGlobal`. -/
+def clearPlaces : BaseIO Unit := do places.set (← firstPlaces.get)
+
 initialize Bytecode.moreTests.modify fun old => do return (← old) ++ [
   ← fnS "_testinternalcapi" "get_config" "" fun _ => do ofTable (← configTable),
-  ← fnS "_testinternalcapi" "get_configs" "" fun _ => do
-    let t ← configTable
-    mkDict (Dict.ofStrs [("global_config", ← ofTable (← sysGlobalsOf t)), ("pre_config", ← ofTable (← preTable (← config.get) t)), ("config", ← ofTable t)]),
+  ← fnS "_testinternalcapi" "get_configs" "" fun _ => configsDict,
   ← fnS "_testinternalcapi" "set_config" "config, /" fun a => do setTable (← readTable a[0]!); return .none,
-  ← fnS "_testinternalcapi" "reset_path_config" "" fun _ => do places.set (← firstPlaces.get); return .none]
+  ← fnS "_testinternalcapi" "reset_path_config" "" fun _ => do clearPlaces; return .none]
 
 end LeanPython.VM

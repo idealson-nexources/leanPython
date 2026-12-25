@@ -392,6 +392,9 @@ def nativeOf (v : @& Value) : BaseIO USize := do
 
 /-- `PyThreadState*` of the running thread. -/
 initialize tstate : Cell USize ← mkCell 0
+/-- Room for the state of an interpreter, all zeros: more than a `PyInterpreterState` (`interpSize` on Linux). We read nothing in it, but CPython's
+`Python-ast.c`, compiled into a module, keeps its classes in the field `ast`. -/
+def interpRoom : USize := 0x80000
 initialize started : Cell Bool ← mkCell false
 /-- Set while the items of a long list are given to C. -/
 initialize crowd : Cell Bool ← mkCell false
@@ -699,13 +702,13 @@ def readInt (p : USize) : BaseIO Int := do
   return if tag &&& 3 == 2 then -(r : Int) else r
 
 /-- Bytes per character and length of a text, whether it is ASCII. -/
-def strShape (s : String) : USize × Nat × Bool := Id.run do
-  let b := s.utf8ByteSize
-  let n := s.length
-  if b == n then return (1, n, true)
-  let mut most := 0
-  for c in s.toList do most := max most (ordC c)
-  return (if most < 0x100 then 1 else if most < 0x10000 then 2 else 4, n, false)
+@[inline] def strShape (s : String) : USize × Nat × Bool :=
+  if s.utf8ByteSize == s.length then (1, s.length, true) else (wide s, s.length, false)
+where
+  @[noinline] wide (s : String) : USize := Id.run do
+    let mut most := 0
+    for c in s.toList do most := max most (ordC c)
+    return if most < 0x100 then 1 else if most < 0x10000 then 2 else 4
 def strState (kind : USize) (ascii : Bool) : UInt32 := (kind.toUInt32 <<< 2) ||| 32 ||| ((if ascii then 64 else 0) : UInt32)
 def strBlockSize (kind : USize) (n : Nat) (ascii : Bool) : USize := (if ascii then asciiSize else compactSize) + (n + 1).toUSize * kind
 def fillStr (p : USize) (s : String) (kind : USize) (n : Nat) (ascii : Bool) : BaseIO Unit := do
@@ -963,7 +966,8 @@ def lasting (v : Value) : Option Nat := match v with
   | .tuple a => if a.isEmpty then some 0 else none
   | .bytes b => if b.size == 0 then some 1 else if b.size == 1 then some (2 + b[0]!.toNat) else none
   | .str s =>
-    if s.utf8ByteSize == 0 then some 258
+    if h : s.utf8ByteSize = 0 then some 258
+    else if s.utf8ByteSize == 1 then some (259 + (s.getUTF8Byte 0 (by simp [String.Pos.Raw.lt_iff]; omega)).toNat)
     else if s.utf8ByteSize ≤ 2 && s.length == 1 && s.front.toNat < 256 then some (259 + s.front.toNat) else none
   | _ => none
 /-- Their blocks, once made. -/
@@ -1459,6 +1463,18 @@ def unbindC (p : USize) : BaseIO Unit := do
   poke (wordAt p) 0
   dropWord w
 
+/-- CPython's `_PyRuntime`: code compiled with its internal headers finds constant objects there (`_Py_ID`, `_Py_STR`, `_PyLong_GetZero`…). No prefix can
+stand before them: they have the address of their value nowhere. 0 on macOS, where the offsets were not measured and the symbol is not there. -/
+@[extern c inline "({\n%:ifdef __APPLE__\n(size_t)0;\n%:else\n extern char _PyRuntime[]; (size_t)_PyRuntime;\n%:endif\n})"] opaque runtimeP (u : Unit) : USize
+@[extern c inline "({\n%:ifdef __APPLE__\n(uint8_t)0;\n%:else\n extern char _PyRuntime[]; (uint8_t)__builtin_expect((size_t)#1 - (size_t)_PyRuntime < #2, 0);\n%:endif\n})"] private opaque inRuntimePrim (p size : USize) : Bool
+@[inline] def inRuntime (p : USize) : Bool := inRuntimePrim p rtSize
+/-- Value of one of these objects, read each time. -/
+@[noinline] private def runtimeValue (p ty : USize) : BaseIO Value := do
+  if ty == (← strTy) then return .str (← readStr p)
+  if ty == (← intTy) then return .int (← readInt p)
+  if ty == (← bytesTy) then return .bytes (← getBytes (p + Off.bytes.ob_sval) (← peek (p + Off.var.ob_size)))
+  return .tuple #[]
+
 mutual
 /-- Value of a borrowed reference. -/
 partial def fromC (p : USize) : M Value := .of do
@@ -1466,6 +1482,7 @@ partial def fromC (p : USize) : M Value := .of do
   let ty ← tyOf p
   let fl ← flagsOf ty
   if fl &&& fMirror != 0 then
+    if inRuntime p then return .ok (← runtimeValue p ty)
     let w ← peek (wordAt p)
     if w != 0 then
       -- C code that sees no other reference to a tuple, text or bytes of its own fills it again, as the iterators of dicts do
@@ -2797,6 +2814,68 @@ def writeFlags (t : CfgTable) : BaseIO Unit := do
     if let .int n := v then if let some p ← sym? k then poke32 p (Ffi.usz n).toUInt32
 initialize flagsHook.set writeFlags
 
+/-- `_PyRuntime.preconfig`: ten integers, in the order of `preTable`. -/
+def writePre (t : CfgTable) : BaseIO Unit := do
+  if Ffi.isMac then return
+  for ((k, _), i) in t.zipIdx do poke32 (runtimeP () + Off.rt.preconfig + 4 * i.toUSize) (Ffi.usz (t.int k)).toUInt32
+
+/-- Fill `_PyRuntime` as CPython does at its start: its constant objects, its settings, and the empty name that the parser gives for an expression that it does not need. -/
+private def fillRuntime : BaseIO Unit := do
+  let rt := runtimeP ()
+  let text (p : USize) (n : USize) (state : UInt32) : BaseIO Unit := do
+    poke p immortal
+    poke (p + 8) (← strTy)
+    poke (p + Off.ascii.length) n
+    poke (p + Off.ascii.hash) (0 - 1)
+    poke32 (p + Off.ascii.state) state
+  -- texts of ASCII, one after the other: compact, and allocated for ever
+  let texts (at_ : USize) (l : Array String) : BaseIO Unit := do
+    let mut p := at_
+    for s in l do
+      text p s.utf8ByteSize.toUSize 0xE4
+      putBytes (p + asciiSize) s.toUTF8
+      p := (p + asciiSize + s.utf8ByteSize.toUSize + 8) &&& (0 - 8)
+  texts (rt + Off.rt.literals) runtimeLiterals
+  texts (rt + Off.rt.identifiers) runtimeIds
+  for i in [0:128] do
+    let c := i.toUSize
+    text (rt + Off.rt.ascii + 48 * c) 1 0xE4
+    poke8 (rt + Off.rt.ascii + 48 * c + asciiSize) i.toUInt8
+    text (rt + Off.rt.latin1 + 64 * c) 1 0xA4
+    poke8 (rt + Off.rt.latin1 + 64 * c + compactSize) (i + 128).toUInt8
+  for i in [0:262] do
+    let p := rt + Off.rt.small_ints + 32 * i.toUSize
+    poke p immortal
+    poke (p + 8) (← intTy)
+    fillInt p ((i : Int) - 5)
+  let bytes (p n : USize) : BaseIO Unit := do
+    poke p immortal
+    poke (p + 8) (← bytesTy)
+    poke (p + Off.var.ob_size) n
+    poke (p + Off.bytes.ob_shash) (0 - 1)
+  bytes (rt + Off.rt.bytes_empty) 0
+  for i in [0:256] do
+    let p := rt + Off.rt.bytes_characters + 48 * i.toUSize
+    bytes p 1
+    poke8 (p + Off.bytes.ob_sval) i.toUInt8
+  poke (rt + Off.rt.tuple_empty) immortal
+  poke (rt + Off.rt.tuple_empty + 8) (← tupleTy)
+  let name := rt + Off.rt.dummy_name
+  poke32 name Off.rt.nameKind.toUInt32
+  -- the literal `""`, after the 13 others; `Load`
+  let mut empty := rt + Off.rt.literals
+  for s in runtimeLiterals.takeWhile (· != "") do empty := (empty + asciiSize + s.utf8ByteSize.toUSize + 8) &&& (0 - 8)
+  poke (name + Off.expr.id) empty
+  poke32 (name + Off.expr.ctx) 1
+  poke32 (name + Off.expr.lineno) 1
+  poke32 (name + Off.expr.end_lineno) 1
+  for o in [Off.rt.preinitialized, Off.rt.core_initialized, Off.rt.initialized] do poke32 (rt + o) 1
+  let t ← tstate.get
+  poke (rt + Off.rt.main) (← peek (t + Off.ts.interp))
+  poke (rt + Off.rt.main_thread) (← peek (t + Off.ts.thread_id))
+  let cf ← config.get
+  writePre (← preTable cf (← match ← givenTable.get with | some t => pure t | none => do tableOf cf (← places.get)))
+
 /-- Fill the data symbols, once, before the first extension module is loaded. -/
 def start : M Unit := do
   if ← started.get then return
@@ -2818,7 +2897,7 @@ def start : M Unit := do
     fillInt (smallInt n) n
   -- the state of the thread
   let t ← calloc tsSize
-  poke (t + Off.ts.interp) (← calloc 65536)
+  poke (t + Off.ts.interp) (← calloc interpRoom)
   poke32 (t + Off.ts.py_recursion_limit) (← recLimit.get).toUInt32
   poke32 (t + Off.ts.py_recursion_remaining) (← recLimit.get).toUInt32
   poke32 (t + Off.ts.c_recursion_remaining) 10000
@@ -2875,6 +2954,7 @@ def start : M Unit := do
     poke8 (low + i.toUSize) (if a then c.toLower.toNat.toUInt8 else i.toUInt8)
     poke8 (up + i.toUSize) (if a then c.toUpper.toNat.toUInt8 else i.toUInt8)
     if a then poke8 (space + i.toUSize) (if (9 ≤ i && i ≤ 13) || (28 ≤ i && i ≤ 32) then 1 else 0)
+  if !Ffi.isMac then fillRuntime
   for h in ← startHooks.get do h
 
 underscored coreNames "_Py_Dealloc"

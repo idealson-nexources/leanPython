@@ -792,6 +792,20 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
     | v => if n.s == "__dict__" || n.s == "__class__" then getattr o n else return v
   | _ => getattr o n
 
+/-- What `_PyObject_GetMethod` gives to be called with the object as its first argument, when it is an object of C whose type says so
+(`Py_TPFLAGS_METHOD_DESCRIPTOR`), such as the functions of Cython; else `unbound`: `fetch` says. -/
+@[noinline] def plainMethod (o : @& Value) (n : Nm) : M Value := do
+  let .obj (.cls cr) d _ := o | return .unbound
+  let k ← clsKind cr
+  if k &&& 1 == 1 then return .unbound
+  let a ← mroStr cr n.h n.s
+  let .obj (.cls ar) _ _ := a | return .unbound
+  if !(← rdCls ar).methDescr then return .unbound
+  if k &&& 2 != 0 then
+    if (← rdDict d).fwd.isSome then return .unbound
+    if !((← dictStr d n.h n.s) matches .unbound) then return .unbound
+  return a
+
 /-- `setattr`, with the most common cases first. -/
 def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
   match o with
@@ -823,7 +837,7 @@ initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
 /-- What a new function runs: its bytecode if somebody looks at the instructions it is specialized to. -/
 @[noinline] def observed (c : Code) : BaseIO Code := do
   if (← Compile.observing.get) == 0 then return c
-  if c.info.coded || !(← Compile.observes c.info.file) then return c
+  if c.info.coded || !(← Compile.observes c.info) then return c
   (← codedHook.get) c
 /-- What runs of `c`, itself or what `traced` or `observed` made of it, with the globals `g`. -/
 def codedFor (g : U) (c : Code) : BaseIO Code := do if ← readsOdd g then (← codedHook.get) c else return c
@@ -1830,6 +1844,22 @@ initialize stoppedHook : Cell (Frame → U → BaseIO Unit) ← mkCell fun _ _ =
 initialize treeHook : Cell (Code → BaseIO (Option Code)) ← mkCell fun _ => pure none
 /-- Calls the C function that a function was given in the place of its code (`FuncData.vector`). -/
 initialize vectorHook : Cell (USize → Value → Array Value → Kw → M Value) ← mkCell fun _ _ _ _ => raise "NotImplementedError" "vectorcall"
+/-- The C function that evaluates the frames of this interpreter in the place of ours (PEP 523, `_PyInterpreterState_SetEvalFrameFunc`), or 0. While there is one,
+`Mon.watching` is set too: the short ways of a call and of a generator are then not taken, and nothing else has to ask. -/
+initialize frameEval : Cell USize ← mkCell 0
+/-- What that function gets to evaluate: a call, a body or one step of a generator. -/
+structure Evaluation where
+  fr : Frame
+  /-- `unbound`: only its code is known. -/
+  func : Value := .unbound
+  /-- A generator goes on: with this value, or this exception. -/
+  sent : Option (Except Value Value) := none
+  /-- It has not run yet. -/
+  created : Bool := false
+  /-- What the interpreter does by itself; an exception given is raised in the frame; one that has not begun gets no line in the traceback. -/
+  run : Option Value → M Value
+initialize evalHook : Cell (USize → Evaluation → M Value) ← mkCell fun _ _ => raise "NotImplementedError" "evaluation of frames in C"
+@[noinline] def evaluated (e : Evaluation) : M Value := do (← evalHook.get) (← frameEval.get) e
 /-- Another code for this function. If a C function runs in its place, the short way of a call must not be taken. -/
 def FuncData.withCode (d : FuncData) (code : Code) : FuncData :=
   { d with code := if d.vector == 0 then code else .mk { code.info with simple := false } code.body_ code.self }
@@ -1986,12 +2016,19 @@ partial def callNat (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p 
 /-- Call the attribute `n` of `o`. -/
 partial def callOther (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p : Nat) : M Value := do
   if ← tracing.get then
+    let f ← plainMethod o n
+    if !(f matches .unbound) then
+      let a ← evalArgs fr args #[o] 0
+      setPos p
+      return ← callT fr f a #[]
     let f ← getattr o n
     let meth := !(o matches .super ..)
     letGo o
     let a ← evalArgs fr args #[] 0
     setPos p
     return ← callT fr f a #[] (meth := meth)
+  let f ← if o matches .obj .. then plainMethod o n else pure .unbound
+  if !(f matches .unbound) then return ← callArgs fr f ((← argArr f (args.size + 5)).push o) args p
   let f ← fetch o n
   -- an object that nothing else holds ends before the arguments are evaluated
   letGo o
@@ -2115,9 +2152,25 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           d ← rdDict r
     newDict d
   | .callX p f args kw => do
-    let f ← eval fr f
+    let packed := args.any (· matches .star ..) || kw.any (·.1.isNone)
+    -- keywords without `*` or `**`: a method that need not be bound is not, as in `callOther`
+    let (f, self) ← match f with
+      | .attr q o n => if packed || (← tracing.get) then pure (← eval fr f, .unbound) else
+        let o ← eval fr o
+        setPos q
+        match ← plainMethod o n with
+        | .unbound => match ← ownStr o n.h n.s with
+          | .unbound => pure (← fetch o n, .unbound)
+          | v => pure (v, .unbound)
+        | m => pure (m, o)
+      | _ => pure (← eval fr f, Value.unbound)
+    if !(self matches .unbound) then
+      let a ← evalArgs fr args ((Array.mkEmpty (args.size + 5)).push self) 0
+      let k ← plainKw fr kw 0 (Array.mkEmpty kw.size)
+      setPos p
+      return ← callT fr f a k
     -- a tuple or a dictionary of arguments: the bound method stays on the stack
-    let f' ← if args.any (· matches .star ..) || kw.any (·.1.isNone) then (match f with | .meth .. => oneMore f | _ => pure .none) else pure .none
+    let f' ← if packed then (match f with | .meth .. => oneMore f | _ => pure .none) else pure .none
     let a ← match args with
       | #[.star q x] => do
         let v ← eval fr x
@@ -3156,6 +3209,15 @@ partial def runBody (fr : @& Frame) : M Value := do
 /-- `runBody` for code that may have events of its own, or be called by such code. -/
 partial def runSeen (fr : @& Frame) : M Value := do
   if !(← Mon.watching.get) then return ← runBody fr
+  runOther fr .unbound
+
+/-- `runSeen` of a frame of the function `func`, while `Mon.watching` is set. -/
+@[noinline] partial def runOther (fr : @& Frame) (func : Value) : M Value := do
+  if (← frameEval.get) != 0 then
+    return ← evaluated { fr, func, run := fun | none => runWatched fr | some e => throw e }
+  runWatched fr
+
+partial def runWatched (fr : @& Frame) : M Value := do
   if !(← isSeen fr.code) then return ← runBody fr
   traceIfSeen (some fr)
   let v ← runBody fr
@@ -3252,8 +3314,16 @@ partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M
     let back ← curFrame.get
     let callPos ← curPos.get
     let fr : Frame := { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, back, callPos, builtins := fd.builtins }
-    finished fr (← if seen then runSeen fr else runBody fr)
-  | k => makeGen fd k { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, callPos := ← curPos.get, builtins := fd.builtins }
+    finished fr (← if ← Mon.watching.get then runOther fr (.func r) else runBody fr)
+  | k =>
+    let fr : Frame := { locals, globals := fd.globals, ns := if i.useNs then fd.ns else none, code := fd.code, callPos := ← curPos.get, builtins := fd.builtins }
+    if ← Mon.watching.get then genOther r fd k fr else makeGen fd k fr
+
+/-- `makeGen` for a call of the function `r`, while `Mon.watching` is set. -/
+@[noinline] partial def genOther (r : U) (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
+  if (← frameEval.get) == 0 then return ← makeGen fd k fr
+  modDict (← frameDict fr) (·.setStr "$func" (.func r))
+  evaluated { fr, func := .func r, run := fun | none => makeGen fd k fr | some e => throw e }
 
 /-- The generator or coroutine that a call returns. -/
 partial def makeGen (fd : FuncData) (k : CodeKind) (fr : Frame) : M Value := do
@@ -3285,7 +3355,9 @@ partial def genLight (r : @& U) (inp : Value) : BaseIO Light := do
   if (← depth.get) ≥ (← recLimit.get) then return .no
   if ← stackLow then return .no
   if ← attending then return .no
-  if ← Mon.watching.get then if ← Mon.watched s.frame.code then return .no
+  if ← Mon.watching.get then
+    if (← frameEval.get) != 0 then return .no
+    if ← Mon.watched s.frame.code then return .no
   let kind := match s.frame.code.info.kind with | .agen => 2 | .coro => 1 | _ => 0
   if kind == 2 then return .no
   -- nothing refers to `s` any more when `lightGo` changes the state
@@ -3441,6 +3513,44 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
       | .ok _ => typeError s!"can't send non-None value to a just-started {what}"
       | .error _ => pure ()
     | .suspended => pure ()
+    if (← frameEval.get) != 0 then return ← genEvaluated r inp status
+  genRest r inp first status kind what
+
+/-- A step of a generator that a C function evaluates (`frameEval`): it goes on where that one asks for it. -/
+partial def genEvaluated (r : U) (inp : Except Value Value) (status : GenStatus) : M (Option Value) := do
+  let s ← (r.ref GenState).get
+  let kind := s.frame.code.info.kind
+  let what := match kind with | .coro => "coroutine" | .agen => "async generator" | _ => "generator"
+  markPos s.frame s.pos
+  let func := ((← rdDict (← frameDict s.frame)).getStr? "$func").getD .unbound
+  setStatus r ({ · with status := .running })
+  let ran ← mkCell false
+  let out ← mkCell (none : Option Value)
+  let done : BaseIO Unit := do
+    if !(← ran.get) then
+      if let some o := (← (r.ref GenState).get).owner then disarm o
+      let dead ← deadFrame s.frame
+      setStatus r fun s => { s with status := .done, stack := [], target := none, sub := none, owner := none, frame := dead, exc := .none }
+  let run (e : Option Value) : M Value := do
+    ran.set true
+    setStatus r ({ · with status })
+    let v ← genRest r (match e, inp with | some e, _ => .error e | none, .ok v => .ok v | none, .error _ => .ok .none) none status kind what
+    out.set v
+    match v with
+    | some v => return v
+    | none => return (← (r.ref GenState).get).ret
+  match ← (evaluated { fr := s.frame, func, sent := some inp, created := status == .created, run }).toBaseIO with
+  | .error e => done; throw e
+  | .ok v =>
+    if !(← ran.get) then
+      done
+      raise "NotImplementedError" "C code that evaluates the frame of a generator has to call _PyEval_EvalFrameDefault"
+    if (← out.get).isSome then return some v
+    setStatus r ({ · with ret := v })
+    return none
+
+/-- What `genFull` does once it is known that the generator can go on. -/
+partial def genRest (r : U) (inp : Except Value Value) (first : Option (Step × Nat × Value)) (status : GenStatus) (kind : CodeKind) (what : String) : M (Option Value) := do
   let d ← depth.get
   let pos ← curPos.get
   let caller ← curFrame.get
@@ -4199,6 +4309,11 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
   if (← mine warned).isNone then if ← writesPyc then try Tree.share c src optimize catch _ => pure ()
   return c
 
+/-- The coroutine that a body with `await` outside of a function is. -/
+@[noinline] def coroOf (fr : Frame) : M Value := do
+  let code := fr.code
+  return .gen 1 (← mkU ({ frame := { fr with back := none }, stack := [.block code.body 0], status := .created, name := code.info.name, qual := code.info.qual } : GenState))
+
 /-- Run module-level code in `globals`, with local variables in `ns`. The globals were given as `obj`. -/
 def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) (obj : Value := .unbound) : M Value := do
   let main := code.info.tracer && ((← rdDict globals).getStr? "__name__" matches some (.str "__main__"))
@@ -4207,7 +4322,9 @@ def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value
   let locals ← mkLocals code.info #[] caps
   let fr : Frame := { locals := ← mkCell locals, globals, ns, nsObj, code, back := ← curFrame.get, callPos := ← curPos.get, builtins := ← builtinsFor globals obj }
   if code.info.kind == .coro then
-    return .gen 1 (← mkU ({ frame := { fr with back := none }, stack := [.block code.body 0], status := .created, name := code.info.name, qual := code.info.qual } : GenState))
+    if ← Mon.watching.get then if (← frameEval.get) != 0 then
+      return ← evaluated { fr, run := fun | none => coroOf fr | some e => throw e }
+    return ← coroOf fr
   runSeen fr
 
 -- ============================================================

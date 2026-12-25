@@ -252,7 +252,10 @@ private opaque asciiPrim (p n : USize) : BaseIO USize
   if n > 1 then return ← if n > 0x100000 then pure 0 else asciiPrim p n
   if n == 0 then return 0
   let c ← peek8 p
-  if c < 128 then toC (.str (String.singleton (Char.ofNat c.toNat))) else return 0
+  if c ≥ 128 then return 0
+  let made := (← lastings.get)[259 + c.toNat]?.getD 0
+  if made != 0 then return made
+  toC (.str (String.singleton (Char.ofNat c.toNat)))
 /-- Block of `n` bytes that C will fill, or 0, as `newBlockC`. -/
 def freshBytes (n : USize) : BaseIO USize := do
   let p ← newBlockC (← bytesTy) (bytesSize + n)

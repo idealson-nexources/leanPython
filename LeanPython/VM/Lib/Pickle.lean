@@ -1352,7 +1352,7 @@ def load (u : Up) (self : Value) : M Value := do
       let q := if l.size > 0 then l.get! 0 else 0
       if l.size < 2 || q != l.get! (l.size - 1) || (q != 39 && q != 34) then uErr "the STRING opcode argument must be quoted"
       let (b, warn) ← bytesUnescape (l.extract 1 (l.size - 1)) "strict"
-      if let some w := warn then issue "DeprecationWarning" w 1
+      if let some w := warn then issue "DeprecationWarning" w.message 1
       push u (← decode b)
     | 0x55 => binstr 1
     | 0x54 => binstr 4

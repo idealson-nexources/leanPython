@@ -20,20 +20,45 @@ For whoever takes up this work: what each subject costs today, the idea, the fil
 
 [programme-vitesse-memoire.md](programme-vitesse-memoire.md) (in French) has its inventory, what it did and what it proposes next. Measured again on Linux AMD64, in instructions,
 against `e30da26`: 0.978 for the mean of the 64 programs (0.86 of the time on macOS), from `gc.small` 0.73, `sort.key` 0.84, `str+=` 0.88 to `set` 1.018, `json.loads` 1.017,
-`ast.parse` 1.013 and `strftime` 1.011, whose cause was not looked for. `len`, `isinstance`, a call, a method, a slot and an attribute together: 10,189 → 6,987 instructions (0.69).
+`ast.parse` 1.013 and `strftime` 1.011, whose cause was not looked for (`json.loads` is at 0.38 of that since the lot below). `len`, `isinstance`, a call, a method, a slot and an attribute together: 10,189 → 6,987 instructions (0.69).
+
+## The second lot of the speed session (25 December)
+
+In instructions against `824e4f9`, both without the profile of clang: 0.98 for the mean of the 64 programs, from `json.loads` 0.38 and `re.compile` 0.85 to `datetime` and `struct` 1.007.
+
+| instructions | CPython | before | now |
+| --- | --- | --- | --- |
+| `n.get('name')`, lxml | | 22,550 | 9,113 |
+| `n.getparent()` | | 20,680 | 9,329 |
+| `for c in n: pass`, an element without children | 2,372 | 44,821 | 18,822 |
+| the same, two children | 3,443 | 61,803 | 31,300 |
+
+- Methods of C types with `Py_TPFLAGS_METHOD_DESCRIPTOR` are called with the object as first argument, no bound method made (`methDescr`, `plainMethod`); iterators of C by their slots (`nativeIter`, `nativeNext`); a `vectorcall` makes no object for each argument.
+- `json`: the text is read as UTF-8 bytes; `json.loads` of a small text is still 4.4 times CPython: 53,564 instructions against 12,294, of which 24,757 in the reader (4,990 with CPython); `2.5` alone takes 47,630 (9,216).
+- What is left for the children of an element: 97 objects for two of them. The views of C objects (`nativeFirst`: a new guard, new attributes and an entry in the table each time an object comes from C), and what is looked at before and after each call (`calmIn`, `calmOut`, `settleCells`).
+
+One test that fails now and then, without this work and with it: `cycle` of `tests/capi`, at `40000 20` (MemoryError near a limit of addresses), 2 of 60 runs here on `e30da26` too. Not studied. (`thread_share` of `tests/conformance`, which could wait for ever, was a fault of the program: corrected in `07562f6`.)
+
+With the profile, `d3d79fe` against `824e4f9`: 0.980 for the mean of the 64 programs, `json.loads` 0.376, `re.compile` 0.852; the worst is `lines`, 1.0105, the price of the test that knows objects of C in a loop.
+
+Odoo, `render_public_asset` (`PHASES=blocks`), in seconds of processor time: 2.24 and 2.48 on `d3d79fe`, 2.49 on `824e4f9`, 0.60 with CPython. Shorter calls of lxml changed it little or not at all: to be profiled before anything else is written for it.
+
+An empty program: 52 MB resident, of which 36 are pages of the executable, shared by all processes that run it, and 14.5 its own (CPython 12 and 4). Living blocks: 9.8 MB, of which 4.6 compiled code (`census.py`).
+
+Since pull request 5, as its author measured: `y = x + 1; z = y` at the level of a module takes 1.042 times the instructions, the end of an object with `__del__` 1.033. Not looked at.
 
 ## In order
 
 | | Subject | Expected gain | Work | Risk |
 | --- | --- | --- | --- | --- |
 | 1 | ~~Memory: a body keeps only its own codes~~ | done (pull request 3): Odoo's shell on macOS 241 → 193 MB; Odoo's server on Linux to be measured | | |
-| 2 | Cython methods called without a bound method | not estimated; serves lxml and all Cython extensions | small | low |
+| 2 | ~~Cython methods called without a bound method~~ | done: `n.get` and `n.getparent` 0.4 to 0.45 times the instructions; views of C objects are what is left | medium | medium |
 | 3 | Records: `C(…)` with `__slots__`, `__new__`, `__init__` | 3 to 5 % of Odoo | medium | low |
 | 4 | Table of the MRO keeps the value | 4 to 5 % of Odoo | medium | medium |
 | 5 | ~~Frames used again~~ | done (pull request 3): simple calls, attributes and `len` 0.69 times the instructions, −0.02 on the mean of the 64 programs on Linux | | |
 | 6 | Source text not kept (names are shared since pull request 3) | −38 MB | medium | low |
-| 7 | `re.compile`: nodes at the first search | the 12 % lost, then more | small | low |
-| 8 | Small iterators, `struct`, sets in one step of C | 1.5 to 3 times on each | small, one by one | low |
+| 7 | ~~`re.compile`: nodes at the first search~~ | done: 0.85; the rest is Python code (section 7) | | |
+| 8 | Small iterators (`filter`, `map`, `combinations` begun), `struct`, sets in one step of C | 1.5 to 3 times on each | small, one by one | low |
 | 9 | Generators | at most their share of Odoo, 4 to 5 % | medium | medium |
 | 10 | Numbers: `fractions`, subclasses of `int` and `float` | `math` test_sumprod_stress is 8 to 12 times CPython | medium | low |
 | 11 | Collections in a program that starts | at most their share of first pages, 7 to 11 % | not studied | |
@@ -80,7 +105,7 @@ Single operations in Odoo's shapes (`operations.py`, nanoseconds, CPython and us
 
 ## 2. Small calls of C extensions
 Today, in µs for one node (`lxml_calls.py`), CPython and us: `iter` 0.03 and 0.9, `children` 0.26 and 9.2, `get` 0.16 and 3.0, `getparent` 0.04 and 2.8, `tag` 0.03 and 0.25, `text` 0.09 and 0.6, `set` 0.7 and 5.5, `xpath` 29 and 157, make and move 2.7 and 26.5. psycopg2: `description` 0.22 and 1.6, `execute` 21 and 43. In instructions: `iter` 4,526 a node (1 passage from Python to C, 15 objects made), `getparent` 15,065 (3 passages, 50 objects), `get` 19,196 (3 passages, 58 objects). No function dominates: the number of objects has to go down.
-- **First idea, seen but not tried**: for `n.getparent()` we ask `tp_descr_get` of Cython's function, which makes a method with `PyMethod_New`: a view for C, a wrapper, and their end, at each call. Its type has `Py_TPFLAGS_METHOD_DESCRIPTOR` (bit 17), which nothing in `VM/Capi` reads: CPython then calls the function itself, with `self` as first argument. This would serve all Cython extensions. Keep the order of `_PyObject_GetMethod`: the dict of the instance goes before this descriptor.
+- **Done** (25 December): `Py_TPFLAGS_METHOD_DESCRIPTOR` is read, and Cython's functions get `self` as first argument, for all Cython extensions. The figures above are older: see the second lot.
 - Then: `PyObject_GetAttr` with a name that is an object already; `PyObject_HasAttr`, `_PyObject_LookupAttr` through `classHas`/`cMethod`; `PyLong_FromUnicodeObject` through `decimalPrim`; for `iter`, the closures of `methodOf` (`Capi/Descr.lean`).
 - An empty call to C: 0.59 µs against 0.05, measured before several lots, to be taken again (`callC`, `calmIn`, `calmOut` in `Capi/Core.lean`).
 - gevent and greenlet, in µs of processor time, CPython first (own time of one greenlet, the collector off; 25 December, on a loaded machine): `gevent.sleep(0)` 2 and 33; a greenlet of greenlet started, left and ended by `throw` 20 and 45; `gevent.spawn(int).get()` 8 and 165; a greenlet killed while it sleeps 50 and 510; `gevent.Timeout` that expires 85 and 295. `sleep(0)` is two changes of stack and a few calls between Cython and Lean, and nothing else: begin there. (That killed greenlets stayed for a while, and made the collector slower, was another fault: `poolSweep` in `Capi/Core.lean`.)
@@ -139,7 +164,7 @@ Bytes for one object, CPython and us (`sizes.py`): instance with 5 attributes 11
 Done: positions of 4 bytes in dicts (−12 MB). **Tried and rejected**: a table of twice the entries instead of three times gains nothing, as tables grow by doubling, and a dict one key short of the limit would get a new table for each key that comes and goes.
 
 ## 7. Regular expressions
-Matching is done (`Lib/SreMatch.lean`): 0.03 to 0.08 of the former instructions. `re.compile` lost 12 %, the only loss over 2 % in the 64 programs: `build` makes the nodes and their tables of 256 bytes at once. Make them at the first search (`prog : Thunk Prog` in `Pat`), but leave the walk of `targets` in `compile`: it raises "invalid SRE code".
+Matching is done (`Lib/SreMatch.lean`): 0.03 to 0.08 of the former instructions. The nodes and their tables of 256 bytes are made at the first search (`Pat.later`), after a walk in `compile` that raises "invalid SRE code".
 Then the whole of compiling: 3.4 million instructions against 0.58 for a usual pattern (5.9 times), 870 µs against 159. It is Python code (`re/_parser.py`, `_compiler.py`) made of small methods, attributes and lists: it follows subjects 3 to 5.
 Whoever changes the matcher runs `tests/speed/regex_fuzz.py` with several seeds, beside `test_re`: it found a fault that no test showed (a message on stderr, right results).
 
@@ -148,8 +173,9 @@ Instructions of one turn, 20 items if nothing else is said:
 
 | | CPython | here | times |
 | --- | --- | --- | --- |
-| `list(combinations(a, 2))`, 6 items | 6,850 | 69,968 | 10.2 |
-| `list(filter(None, a))` | 4,822 | 29,663 | 6.2 |
+| `list(combinations(a, 2))`, 6 items | 6,289 | 35,285 | 5.6 |
+| `list(filter(None, a))` | 4,055 | 17,425 | 4.3 |
+| `list(map(f, a))`, `f` in Python | 11,529 | 36,485 | 3.2 |
 | `groupby`, 5 groups, each made a list | 15,264 | 81,269 | 5.3 |
 | a generator used up, 10 values | 6,566 | 34,550 | 5.3 |
 | `{x + 1 for x in a}` | 7,992 | 39,860 | 5.0 |
@@ -159,7 +185,7 @@ Instructions of one turn, 20 items if nothing else is said:
 | `struct.pack('<ihs', …)` | 1,375 | 4,020 | 2.9 |
 | `struct.unpack('<ihs', …)` | 1,498 | 3,238 | 2.2 |
 
-- In one step of C today (`iterStep`, `Code.lean`): lists, tuples, texts, `range`, dicts, sets, `enumerate`, `zip`, `chain`. Not yet: `filter`, `map` of a built-in function, `combinations`, `groupby`, `pairwise` (`Lib/Itertools.lean`). `combinations` first: 4,700 instructions for each pair. These steps answer for exact built-in types only, and leave all else to the general code before anything is changed.
+- In one step of C today (`iterStep`, `Code.lean`): lists, tuples, texts, `range`, dicts, sets, `enumerate`, `zip`, `chain`. `filter`, `map`, `combinations` and `permutations` are shorter since 25 December but still in Lean; `groupby` and `pairwise` (`Lib/Itertools.lean`) were not touched. These steps answer for exact built-in types only, and leave all else to the general code before anything is changed.
 - `@[export]` functions cannot have borrowed parameters: export a copy that owns them, and count a reference in the C text before the call.
 - A set comprehension costs 1,160 instructions an item more than a list, which CPython does with 130: look at `PSet` and its hashes.
 - A generator: 3,500 instructions a value against 660. `genGo`, `genRun`, `genLight` in `Eval.lean`; up to 12 objects a value on 23 December. Done: the end of generators that are used up (`lightEnd`).
@@ -181,7 +207,7 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 - Installation: `venv` 4.1 s against 3.0, `pip install --no-binary` 20 against 6. No single cause: imports, collections during imports, calls.
 - A thread started and joined: 5 ms against 0.09, an old measure.
 - Slow tests of CPython's suite, beside ours: `test_math` test_sumprod_stress 8 times (271 s against 32), `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
-- `json.loads` of a small text: 52,300 instructions against 13,100 (4 times), and already 38,000 for the text `2.5`: functions in Python and two matches of white space, 111 objects. A rise once reported (12,144 against 4,834) is not there: 1.00 between `9284390` and `acc1534`, 0.94 since.
+- `json.loads` of a small text: functions in Python and two matches of white space are most of it (second lot, above).
 - `strftime`: 66,600 against 17,100 (3.9 times).
 - To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).
 

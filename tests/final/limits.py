@@ -3,7 +3,6 @@
 WANT gives, for a reason, words that must stand together in one line there. A reason without words here is a fault too."""
 import re, sys, os
 WANT = {
-    "C code cannot replace the evaluation of frames (PEP 523)": "PEP 523",
     "C code that writes into a tuple that the program holds changes only what C sees": "C code that writes into a tuple.*changes only what C code sees",
     "Python code does not run on the first thread of the process": "Python code does not run on the first thread",
     "`Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class": "`Py_REFCNT` in C counts",
@@ -27,7 +26,6 @@ WANT = {
     "surrogates are kept as private characters": "exclude surrogates.*private characters",
     "the loader of the library in the binary is not one of CPython's": "a loader of their own, which is not `SourceFileLoader`",
     "the memory of an object that ended is not given at once to the next one: `id()` does not repeat": r"`id\(\)` of a new object is seldom",
-    "the private functions of the parser (`_PyArena_*`, `_PyUnicode_ScanIdentifier`…) are not there for extensions": "private functions of CPython's parser.*absent",
     "the runtime opens descriptors of its own before the program": "opens descriptors .*before the program",
     "version tags of types are not kept as CPython keeps them": "[Vv]ersion tags of types",
     "gdb cannot show the frames and values of Python": "`gdb`",
@@ -35,9 +33,7 @@ WANT = {
     "`id()` of a text or a number is not an address for C": r"`id\(\)` of a text or a number is not an address",
     "what the last statement of a function released is finalized once the function is left": "What the last statement of a function released is finalized once the function is left",
     "embedding: the hash seed is chosen before the library is loaded, not in `PyConfig`": "Not supported: choosing the hash seed in `PyConfig`",
-    "embedding: the global structure `_PyRuntime` is not there": "Not supported: .*`_PyRuntime`",
-    "embedding: the library is in the binary, and neither `pybuilddir.txt` nor `pyvenv.cfg` is looked for": "`pybuilddir.txt`.*`pyvenv.cfg`",
-    "embedding: code has specialized instructions only if the program asks for them": "specialized instructions.*only if it asks for them",
+    "macOS: the structure `_PyRuntime` is not there for C code": "`_PyRuntime`.*absent on macOS",
 }
 readme = open(sys.argv[1]).read()
 part = readme[readme.index("## Known limitations"):]

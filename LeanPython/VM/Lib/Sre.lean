@@ -12,13 +12,15 @@ open LeanPython.AST (CmpOp)
 structure Pat where
   pattern : Value
   flags : Int
-  prog : Sre.Prog
+  code : Array Nat
+  /-- Made at the first search: many patterns are compiled when a module is imported, and few are used. -/
+  later : Thunk Sre.Prog
   groups : Nat
   groupindex : Value
   indexgroup : Value
   /-- Pattern on bytes; `none` when it matches both. -/
   bytes : Option Bool
-instance : Nonempty Pat := ⟨⟨.none, 0, default, 0, .none, .none, none⟩⟩
+instance : Nonempty Pat := ⟨⟨.none, 0, #[], default, 0, .none, .none, none⟩⟩
 
 structure Mat where
   pat : Value
@@ -96,7 +98,7 @@ def Run.slice (r : Run) (i j : Nat) : Value :=
   if i == 0 && j == r.subj.size && !(r.whole matches .unbound) then r.whole else if r.isBytes then .bytes (r.subj.bytes i j) else .str (r.subj.str i j)
 def Run.group (r : Run) (a : Array Nat) (g : Nat) (d : Value) : Value :=
   match Sre.Marks.span { a } g with | some (i, j) => r.slice i j | none => d
-def Run.ctx (r : Run) (all : Bool := false) (advance : USize := Sre.NOWHERE) : Sre.Ctx := { prog := r.p.prog, s := r.subj, stop := r.endpos.toUSize, all, advance }
+def Run.ctx (r : Run) (all : Bool := false) (advance : USize := Sre.NOWHERE) : Sre.Ctx := { prog := r.p.later.get, s := r.subj, stop := r.endpos.toUSize, all, advance }
 def Run.mat (r : Run) (pv s : Value) (b e : USize) (a : Array Nat) (last : Nat) : Mat :=
   { pat := pv, string := s, subj := r.subj, isBytes := r.isBytes, pos := r.pos, endpos := r.endpos, start := b.toNat, stop := e.toNat, marks := { a, last } }
 
@@ -264,12 +266,12 @@ def initSre : BaseIO Unit := do
     regClass c "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   let same (a b : Value) : M Bool := do
     let x ← rdPat a; let y ← rdPat b
-    return x.flags == y.flags && x.bytes == y.bytes && x.groups == y.groups && x.prog.code == y.prog.code && (← eqv x.pattern y.pattern)  -- read anyway: patterns are texts
+    return x.flags == y.flags && x.bytes == y.bytes && x.groups == y.groups && x.code == y.code && (← eqv x.pattern y.pattern)  -- read anyway: patterns are texts
   regS t "__eq__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool (v.is a[0]! || (← same v a[0]!))
   regS t "__ne__" "other, /" fun v a => do if !isCls (typeOf a[0]!) patternT then return .notImpl else return .bool !(v.is a[0]! || (← same v a[0]!))
   regS t "__hash__" "" fun v _ => do
     let p ← rdPat v
-    return .int ((← hashV p.pattern) ^^^ hash p.prog.code ^^^ hash p.flags).toInt64.toInt
+    return .int ((← hashV p.pattern) ^^^ hash p.code ^^^ hash p.flags).toInt64.toInt
   regS t "__repr__" "" fun v _ => do
     let p ← rdPat v
     let names := [("re.IGNORECASE", 2), ("re.LOCALE", 4), ("re.MULTILINE", 8), ("re.DOTALL", 16), ("re.VERBOSE", 64), ("re.DEBUG", 128), ("re.ASCII", 256)]
@@ -356,8 +358,9 @@ def initSre : BaseIO Unit := do
           | _ => pure (some true)
         let groups := (← index a[3]!).toNat
         -- a narrow subject of a pattern on texts is in ASCII
-        let some prog := Sre.build code groups (if b == some false then 128 else 256) | raise "RuntimeError" "invalid SRE code"
-        mkInst patternT ({ pattern := a[0]!, flags := ← index a[1]!, prog, groups, groupindex := a[4]!, indexgroup := a[5]!, bytes := b } : Pat),
+        let some met := Sre.walk code | raise "RuntimeError" "invalid SRE code"
+        let later := Thunk.mk fun _ => (Sre.build code met groups (if b == some false then 128 else 256)).getD default
+        mkInst patternT ({ pattern := a[0]!, flags := ← index a[1]!, code, later, groups, groupindex := a[4]!, indexgroup := a[5]!, bytes := b } : Pat),
       ← f "template" "pattern, template, /" fun a => do
         let xs ← toArr a[1]!
         if xs.size % 2 != 1 then typeError "invalid template"

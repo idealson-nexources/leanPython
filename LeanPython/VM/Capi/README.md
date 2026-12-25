@@ -86,6 +86,15 @@ Nothing is done before the first load of a .so (`start`).
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
 - A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Types made by C code stay for ever.
+- `_PyRuntime` (Linux only: `tools/capi_data.py` measures its offsets with the internal headers) is a block of zeros where `fillRuntime` writes what CPython has
+  there at its start: small ints, bytes of one character, the texts of `_Py_ID` and `_Py_STR`, the empty tuple, `parser.dummy_name`, `preconfig` (`writePre`), the first
+  interpreter and thread. These objects touch each other: no prefix can stand before them, so `fromC` knows them by their address (`inRuntime`) and reads them each time.
+  They never cross the other way: a text equal to `_Py_ID(x)`, interned or not, has another address. A new field that C code wants: give it here, or it reads zero.
+- The state of an interpreter is a block of zeros too (`interpRoom`), larger than a `PyInterpreterState`: we read nothing there. `Python-ast.c` compiled into a module makes its
+  classes in the field `ast`; they stay for ever. `Pegen.lean` has the functions that CPython's parser asks for; `tests/capi/pegen.c`.
+- `Internal.lean` has the private functions that `_testinternalcapi` asks for (`_Py_hashtable_*`, `_Py_normpath`, `_Py_EncodeLocaleEx`, `_PyEval_AddPendingCall`,
+  `_PyCompile_*`…); `tests/capi/internal.c`. Of what CPython's test modules use, five functions stay absent: `PyUnstable_InterpreterFrame_*` (there is no `_PyInterpreterFrame`),
+  `_PyInterpreterState_SetEvalFrameFunc` and `_Py_Get_Getpath_CodeObject` (`getpath` is no frozen code here).
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
 - A C call that does not return, such as the loop of gevent's hub: what C released and that waits in `pool` (`poolKeep`, lowest bit set) is looked at when 16
@@ -96,7 +105,9 @@ Nothing is done before the first load of a .so (`start`).
   what Lean keeps in global cells about the calls in progress. A stack that is left is kept in `stacks` until it runs again or its memory is given back
   (`arenaFree` → `dropStack`), also one without a frame of Python, such as that of gevent's hub: a stack that is not found there is a new one, and begins with
   the depth of the one that ran before. What is given back after a call of C code (`nested`) is given back after `moved`: that code may have left the stack and come back.
-  `tests/packages/gevent_long.py` reads what is left of the limits, and the memory, before and after thousands of greenlets. `f_frame` of a frame and `cframe->current_frame` are NULL: there is no `_PyInterpreterFrame`.
+  `tests/packages/gevent_long.py` reads what is left of the limits, and the memory, before and after thousands of greenlets. `f_frame` of a frame and `cframe->current_frame` are NULL.
+- A `_PyInterpreterFrame` exists only for a function that evaluates frames (PEP 523, `Capi/Frame.lean`): the block is made for each call from the frame of Lean, and what
+  C changed in it is taken back by `_PyEval_EvalFrameDefault`. It is given back once the function has returned. What cannot be taken back raises `NotImplementedError`.
 - `wr_object` of a weak reference to a value of Lean is `None`: `PyWeakref_GET_OBJECT` sees only objects of C, `PyWeakref_GetObject` sees all.
 - Buffers: `suboffsets` are not supported. What replaces the allocator of objects (`PyMem_SetAllocator`) must end in a call of the one it replaces.
 - Several interpreters (`State.lean`, `Subinterp.lean`): all share one lock, also with `PyInterpreterConfig_OWN_GIL`. What each has of its own stands in global cells, listed in

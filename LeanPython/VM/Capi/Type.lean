@@ -305,8 +305,9 @@ partial def ready (t : USize) : M Unit := do
     let dictOff ← get ty.tp_dictoffset
     let weakOff ← get ty.tp_weaklistoffset
     let coll := (← flagsOf t) &&& fCollection
+    let methDescr ← tyHas t fMethDescr
     modCls r fun cd => { cd with
-      layout
+      layout, methDescr
       hasDict := cd.hasDict || dictOff != 0, hasWeak := cd.hasWeak || weakOff != 0
       ownEq := cd.ownEq || (d.getStr? "__eq__").isSome
       hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
@@ -511,6 +512,8 @@ def initSlots : M Unit := do
     if let some f := slotFn n findDyn none then
       let p ← mkStub f
       genericStubs.modify (·.insert n p)
+  let stub (n : String) : BaseIO USize := return (← genericStubs.get).getD n 0
+  iterStubs.set (← stub "tp_iter", ← stub "tp_iternext", ← symAddr "_PyObject_NextNotImplemented")
 
 /-- The fields of a built-in base, which C code reads and writes, in an instance of a class with C code. -/
 def fillNative (p item : USize) (v : Value) : M Unit := do
@@ -639,6 +642,43 @@ initialize nativeItem.set fun v i => do
   let f ← peek (s + (slotOff "sq_item").2)
   if f == 0 then return none
   return some (← withC v fun p => do result (← callC f p i.toUSize) (return "sq_item"))
+initialize nativeIter.set fun v => do
+  let p ← nativeOf v
+  if p == 0 then return none
+  let f ← peek ((← tyOf p) + ty.tp_iter)
+  let (stub, _, never) ← iterStubs.get
+  if f == 0 || f == stub then return none
+  withC v fun p => do
+    let r ← callC f p
+    -- `PyIter_Check`
+    if r != 0 then
+      let n ← peek ((← tyOf r) + ty.tp_iternext)
+      if n == 0 || n == never then
+        let r ← result r
+        typeError s!"iter() returned non-iterator of type '{← typeName r}'"
+    let r ← result r (return "__iter__")
+    return some r
+initialize nativeNext.set fun v keep => do
+  let p ← nativeOf v
+  if p == 0 then return none
+  let f ← peek ((← tyOf p) + ty.tp_iternext)
+  let (_, stub, never) ← iterStubs.get
+  if f == 0 || f == stub then return none
+  if f == never then typeError s!"'{← typeName v}' object is not an iterator"
+  withC v fun p => do
+    let r ← callC f p
+    if r != 0 then return some (← result r (return "__next__"))
+    -- the end: nothing is set, or a `StopIteration`, whose value nobody asks for unless `keep`
+    let at_ := (← tstate.get) + Off.ts.current_exception
+    let e ← peek at_
+    if e == 0 then return some .unbound
+    if keep then check
+    if (← tyOf e) == (← typeC (excT "StopIteration")) then
+      poke at_ 0
+      decRef e
+      return some .unbound
+    let some e ← getErr | return some .unbound
+    if ← isExc e "StopIteration" then return some .unbound else throw e
 initialize nativeAttr.set fun name c => do
   let .cls r := c | return none
   -- the table of CPython's classes, or the type to make for a class with C code in its bases
