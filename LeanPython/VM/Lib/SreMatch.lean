@@ -196,6 +196,8 @@ structure Prog where
   minWidth : USize
   /-- A match can only be where the search begins. -/
   once : Bool
+  /-- A match can only be at the beginning of a line: `^` with `re.MULTILINE` comes first, in groups or not. -/
+  line : Bool
   /-- The groups when none is set. -/
   blank : Array Nat
 deriving Inhabited
@@ -243,6 +245,14 @@ where
   ends (pc : Nat) : Bool := match code.getD pc 0 with
     | 18 | 19 => true
     | 15 | 14 => ends (pc + 1 + code.getD (pc + 1) 0)
+    | _ => false
+
+/-- Is `^` with `re.MULTILINE` asked before any character? -/
+def atLine (nodes : Array Node) (pc : USize) : Nat → Bool
+  | 0 => false
+  | n + 1 => match nodes[pc.toNat]! with
+    | .at_ k next => k == 1 || atLine nodes next n
+    | .mark _ next => atLine nodes next n
     | _ => false
 
 /-- The nodes of a program that `walk` went through; characters below `lim` are those that a narrow subject has. -/
@@ -340,6 +350,7 @@ def build (code : Array Nat) (met : Array Bool) (groups lim : Nat) : Option Prog
     first := firsts[place[0]!]!.tab
     lead := if lead.all (· < 256) then ⟨lead.map (·.toUInt8)⟩ else .empty
     minWidth := if info then code[3]!.toUSize else 0
+    line := atLine nodes place[0]!.toUSize nodes.size
     -- `\A…` and `^…` without `re.MULTILINE`
     once := code[pc]! == 6 && (code[pc + 1]! == 0 || code[pc + 1]! == 2) }
 
@@ -587,13 +598,22 @@ deriving Inhabited
   const uint8_t* r_ = #3 >= #4 ? 0 : n_ == 1 ? __builtin_memchr(s_ + #3, *lean_sarray_cptr(#2), #4 - #3) : LP_MEMMEM(s_ + #3, #4 - #3, lean_sarray_cptr(#2), n_); \
   r_ ? (size_t)(r_ - s_) : (size_t)-1; })"]
 private opaque findPrim (s t : @& ByteArray) (i stop : USize) : USize
+def newline : ByteArray := ⟨#[10]⟩
 /-- Where the bytes `t` are next in `s`, before `stop`. -/
 def find (s t : @& ByteArray) (i stop : USize) : USize := if stop ≤ s.usize then findPrim s t i stop else NOWHERE
+
+/-- First beginning of a line from `i` on, `NOWHERE` if there is none up to `stop`. -/
+partial def lineFrom (s : @& Subj) (stop i : USize) : USize :=
+  if i > stop then NOWHERE else if i == 0 then 0 else match s with
+  | .narrow b =>
+    let j := find b newline (i - 1) stop
+    if j == NOWHERE then NOWHERE else j + 1
+  | _ => if charAt s (i - 1) == 10 then i else lineFrom s stop (i + 1)
 
 /-- First match at or after `i`. -/
 partial def search (c : @& Ctx) (i : USize) : Hit :=
   let p := c.prog
-  let i := if p.once then i else match c.s with
+  let i := if p.once then i else if p.line then lineFrom c.s c.stop i else match c.s with
     | .narrow b => if p.lead.usize != 0 then find b p.lead i c.stop else if p.first.usize != 0 then skipTo c.s c.stop p.first i else i
     | _ => if p.first.usize != 0 then skipTo c.s c.stop p.first i else i
   if i > c.stop || c.stop - i < p.minWidth || (p.first.usize != 0 && i == c.stop) then .no else
