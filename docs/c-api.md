@@ -73,6 +73,9 @@ A block of a list, of a function, of a cell owns the blocks of what it holds, so
 - After a full collection that ended something, the blocks asleep are looked at again (`tidy`): those of what it ended would wait for the next one.
 - The type of a class written in Python (`fOurs`) is such a block, that begins with the reference of its class (`cref`). `noteAwake` counts the sleeping blocks of each type, whose
   reference to it keeps nothing alive. The cells are emptied before C code frees what goes with them, and that code asks for the type: it finds the bases, the name and no attribute (`husk`).
+- What C code has a block for gets back a content of its kind as soon as its cell was emptied (`CWorld.void`, `leaveVoid`), before anything else runs: an empty dict, list or set, a function without
+  defaults and globals, a finished generator, as after `tp_clear` in CPython; an iterator is finished too, which keeps what it has there. Two things read such cells: the settling of the dicts that Lean changed since C ran (`syncOutAll`), and the `tp_dealloc`
+  of an object that has no `tp_clear`. An object whose state only its own module knows (`opq`: a deque, a `partial`) stays empty: C code that uses one from such a `tp_dealloc` would crash.
 - Nothing is allocated for a node: a full collection takes 1 µs for each block that C holds, 3 µs for each class that it has seen, 660 instructions for each block that sleeps, and nothing more in a program that gave nothing to C.
 - `tests/capi/test_cycle.py`: 70 kinds of objects given to C in 8 ways, and kept by it in 3.
 
