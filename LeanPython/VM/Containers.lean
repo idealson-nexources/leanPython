@@ -327,9 +327,9 @@ def initDicts : BaseIO Unit := do
     regS t "isdisjoint" "other, /" fun v a => do
       let o := a[0]!
       -- of a set or another view, the longer one is asked about the items of the shorter
-      let swap ← match o.prim with
-        | .set _ | .fset _ => pure ((← pyLen o) > (← pyLen v))
-        | .dview k _ => if k % 4 == 1 then pure false else pure ((← pyLen o) > (← pyLen v))
+      let swap : Bool ← match o.prim with
+        | .set _ | .fset _ => pure (decide ((← pyLen o) > (← pyLen v)))
+        | .dview k _ => if k % 4 == 1 then pure false else pure (decide ((← pyLen o) > (← pyLen v)))
         | _ => pure false
       let (v, o) := if swap then (o, v) else (v, o)
       let it ← getIter o
