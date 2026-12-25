@@ -20,7 +20,7 @@ Under way; results in `18f0acb/`. 69fc463, the freeze before it, crashed in uvlo
 | orjson's suite, 10 times | 10 as CPython | 8; two runs have one failure each, in `test_memory.py` (`loads_keys`: 0.1 MiB above its limit of 4 MiB, `dumps_exc`: 1.4) |
 | `subprocess.run` alone | 7 bytes a call, 400,000 calls | level from 100,000 to 200,000 calls (20.7 MB) |
 
-**A crash is left**: gevent's `test__hub.py`, 40 of 40 (34b8a42 and 5c54401 pass, 69fc463 crashes too). `gevent-hub.sh` does it with two tests in 1.5 s; stack in `18f0acb/gevent-hub-stack.txt`: `sweepSleepers`,
+**A crash is left**: gevent's `test__hub.py`, 40 of 40 (34b8a42 and 5c54401 pass; 69fc463 and c9c3b39 crash too, 3 of 3). `gevent-hub.sh` does it with two tests in 1.5 s; stack in `18f0acb/gevent-hub-stack.txt`: `sweepSleepers`,
 called while the blocks of a list are given back, reads the type of a block that is already free.
 
 orjson's two failures are no loss: `orjson-turns.py` makes the same turn 41 times, the memory is level after the first; each test alone passes 12 times of 12. They need the whole suite, in a process of 290 MB.
