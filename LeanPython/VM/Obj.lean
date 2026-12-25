@@ -1812,7 +1812,8 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       if !d.alive || ended.contains k then return others
       return others.push (← revive d.addr)
   if Gc.gcCheck then
-    -- one after the other: under a limit there is room for one search (`Gc.room`)
+    -- one after the other: under a limit there is room for one search (`Gc.room`). They do not count for the pace: the program is collected as without them
+    let work ← Gc.work.get
     let found (all : Bool) : BaseIO (Option (Nat × Nat × Nat)) := do
       -- the whole one without the frames: they must not be what keeps something
       let some f ← (if all then Gc.search own true weakTab else withFrames (Gc.search own false weakTab)) | return none
@@ -1825,6 +1826,8 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       discard <| (IO.eprintln s!"gc: {a.1} {a.2.1} {a.2.2} found by a whole search, {b.1} {b.2.1} {b.2.2} without the anchored cells").toBaseIO
       discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
     Gc.lacking.set false
+    Gc.work.set work
+  let start ← if Gc.gcCheck then Gc.cpu else pure start
   let first ← withFrames (Gc.search own false weakTab)
   lookCost.set ((((← Gc.cpu) - start) <<< 20) / (20 * new + old + 1), 0)
   let some f := first | Gc.hold others; done 0
