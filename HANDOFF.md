@@ -4,10 +4,11 @@
 
 ## Where it stands
 
-- **Branch** `claude/epic-bohr-mbysyk`. **The code is frozen**: only corrections of what the final check finds come in, until it is over. The version to measure is `1a99570`; the commits after it change the documentation and the tools of the tests.
+- **Branch** `claude/epic-bohr-mbysyk`. **The code is frozen**: only corrections of what the final check finds come in, until it is over. The version to measure is `b13c388`; the commits after it change the documentation and the results.
 - **A first freeze**, `acc1534`, was measured in the morning: 669 parts of 669, 99.39 % of CPython's 42,871 tests gave CPython's result. Odoo, run after it, showed faults that no other test had shown, so the code was opened again: corrections, less memory, a second lot of speed (`docs/odoo.md`, `docs/speed.md`, [JOURNAL.md](JOURNAL.md)).
 - **The second freeze**, `ed43d48`, was measured on 24 December by three sessions, each on a machine of its own: CPython's suite (`tests/final`), packages (`tests/packages`), Odoo (`tests/odoo`). Each starts from a clone with `tests/build.sh` and pushes its results to its own branch: `claude/mesure-suite`, `claude/mesure-paquets`, `claude/mesure-odoo`. 99.41 % of CPython's tests, all 133 packages and 411 of `pandas`' 417 files as with CPython; faults of memory, of threads and of `gevent` that only long programs show.
-- **The corrected lot**, `1a99570`, takes these faults away. The same sessions measure it again, with three steps more: programs with threads, servers that answer 100,000 to 300,000 requests, and 200 operations made again and again to see the memory that they keep. The figures will replace those of the README.
+- **The corrected lot**, `1a99570`, takes these faults away. The same sessions measure it again, with three steps more: programs with threads, servers that answer 100,000 to 300,000 requests, and 200 operations made again and again to see the memory that they keep. CPython's suite is as before but for one file, `test_type_aliases`: a crash that the lot had brought (`tests/final/results/7234f46/report.md`).
+- **The last correction**, `b13c388`: that crash, and the collector, which never ran by itself under `greenlet` and `gevent` because each change of stack made its count begin again. Found by CPython's suite and by Odoo's evented server. The same sessions measure it: CPython's suite whole again, for the rest what these two touch. The figures will replace those of the README.
 
 ## Start here
 
@@ -54,7 +55,8 @@
 
 | Work | State | Where |
 | --- | --- | --- |
-| **`numba`** crashes at the second call of a compiled function | a correction is written; it worked on a trial build, it has to be put on the present code, built and checked | [docs/c-api.md](docs/c-api.md#numba-0681), branch `stay` |
+| **`numba`** crashes at the second call of a compiled function | corrected on a local branch, on top of `7234f46`: its examples and leanSpec's own tests that use it as with CPython; to be put on `b13c388`, built and checked again, then landed after the final check | [docs/c-api.md](docs/c-api.md#numba-0681); `stay` holds the first draft |
+| **Weak references** keep some cycles alive; keys of a dict whose class has its own `__eq__`; names of a `type` statement in a class with `__prepare__` | being written, for the first version after the final check | README, known limitations |
 | **Watchers of dicts, functions and code objects** | a draft that was never compiled as a whole | [docs/language.md](docs/language.md), branch `watchers` |
 | **`pyvenv.cfg`** beside a program that embeds the interpreter | not begun | [docs/c-api.md](docs/c-api.md) |
 | **Calls between C and Python** | `gevent.sleep(0)` takes 33 µs, 2 with CPython; an instance of `greenlet` 20 times CPython's time | [docs/next-speed.md](docs/next-speed.md) |

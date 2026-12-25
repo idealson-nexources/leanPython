@@ -69,6 +69,10 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - **Values nested 100,000 levels deep** in threads with a small stack: 898 operations of 901 answer, none crashes; the calls of C code are counted apart from Python's functions.
 - **The end of a program** follows CPython's order: what daemon threads hold is not finalized.
 - **The corrected lot: `1a99570`.** The three sessions measure it again.
+- **What the check of the lot found**: 666 of 669 parts of CPython's suite the same, two better, and a crash that the lot had brought (`test_type_aliases`): the mark on mappings given to `exec` was looked for in the dict of a class too, where the same field has another meaning. The checks before the landing had no program with both; `test_type_aliases`, `test_type_params`, `test_gc` and `test_weakref` are among them now.
+- **Found by Odoo's evented server**, by 15,000 connections one after the other: under `greenlet` the collector never ran by itself. Each change of stack turns it off and on, and its count began again there. The memory went up to 1.2 GB before the bound on the memory of the process made it run.
+- **Its correction broke a test of `test_gc`**, which waits for a collection after `gc.enable()`: two versions of it were built and refused by the checks before the third one landed.
+- **The last correction: `b13c388`, 03:43 UTC.** CPython's suite is run whole again, the packages and Odoo for what it touches.
 
 ## Decisions that still hold
 
