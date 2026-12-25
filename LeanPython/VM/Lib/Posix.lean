@@ -504,7 +504,8 @@ def initPosix : BaseIO Unit := do
   defMod "errno" do
     let cs := Consts.parse "errno"
     let mut d := Dict.empty
-    for (k, n) in cs do if d.getStr? k |>.isNone then d := (← dictSetPure d n k)
+    -- a number with two names (EWOULDBLOCK, EAGAIN) keeps the last: the table is in the order of `errnomodule.c`
+    for (k, n) in cs do d := (← dictSetPure d n k)
     return cs.map (fun (k, n) => (k, Value.int n)) ++ [("errorcode", .dict (← mkU d))]
   defMod "posix" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "posix" n sig g

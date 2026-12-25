@@ -342,7 +342,7 @@ def initUnicodedata : BaseIO Unit := do
   defMod "unicodedata" do
     let l ← (fns false).mapM fun (n, sig, f) => fnS "unicodedata" n sig f
     return l ++ [("UCD", ucdT), ("unidata_version", .str "15.0.0"), ("ucd_3_2_0", ← mkInst ucdT ()),
-      ("_ucnhash_CAPI", ← mkObj objectT .unbound)]
+      ("_ucnhash_CAPI", ← capsule "unicodedata._ucnhash_CAPI")]
 
 initialize initCodecs
 initialize initUnicodedata

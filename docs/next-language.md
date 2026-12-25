@@ -132,20 +132,19 @@ here:    NotImplemented / 1 / itertools.chain[None] / collections.deque[1] / Not
 
 Worse, Lean writes `Error: index out of bounds` and a backtrace of C on the standard error. These methods are registered with `reg` and read `a[1]!` without a check. Best corrected at one place: let `reg` know how many arguments a special name takes. `int`, `list`, `dict` and `str` count well. Seen also in `classmethod(1).__get__()` and `property().__get__()`; try every method of every type with too few and too many arguments.
 
-### 1.6 Constants missing in `socket`
+### 1.6 Capsules that hold no pointer
 
 ```python
-import socket
-names = "IPV6_DONTFRAG IPV6_PATHMTU IPV6_RECVPATHMTU IP_BIND_ADDRESS_NO_PORT TCP_FASTOPEN_CONNECT TCP_NOTSENT_LOWAT TCP_ULP TCP_REPAIR_WINDOW TCP_CC_INFO TCP_INQ TCP_TX_DELAY TCP_ZEROCOPY_RECEIVE TCP_MD5SIG_EXT TCP_SAVED_SYN IPPROTO_MPTCP SOL_RDS AF_QIPCRTR"
-print(*[n for n in names.split() if not hasattr(socket, n)])
+import pyexpat, unicodedata
+print(hasattr(pyexpat, "expat_CAPI"), type(unicodedata._ucnhash_CAPI))
 ```
 
 ```text
-CPython: 
-here:    IPV6_DONTFRAG IPV6_PATHMTU IPV6_RECVPATHMTU IP_BIND_ADDRESS_NO_PORT TCP_FASTOPEN_CONNECT TCP_NOTSENT_LOWAT TCP_ULP TCP_REPAIR_WINDOW TCP_CC_INFO TCP_INQ TCP_TX_DELAY TCP_ZEROCOPY_RECEIVE TCP_MD5SIG_EXT TCP_SAVED_SYN IPPROTO_MPTCP SOL_RDS AF_QIPCRTR
+CPython: True <class 'PyCapsule'>
+here:    False <class 'PyCapsule'>
 ```
 
-CPython has those that the headers of the system define when it is built (here Ubuntu 24.04). The table is in `Lib/Socket.lean`; compare all of `vars(socket)`.
+`_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent; only `_elementtree` of CPython uses it. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
 ### 1.7 Functions without a signature
 
@@ -161,7 +160,7 @@ CPython: (size, flags=0) / (opcode, oparg=None, /, *, jump=None) / (self, /, pat
 here:    no signature / no signature / no signature / no signature / no signature
 ```
 
-Their `__doc__` is `None` too. `docs.txt` was made by a CPython without `getrandom` and `copy_file_range`, and the list `MODS` of `tools/docs.py` lacks `_elementtree`, `_multibytecodec`, `_multiprocessing`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. Add them, run it with a CPython built here (`tests/final/setup.sh python`), read the differences, and delete the compiled module that includes the table. `_asyncio.Task` misses 7 of its methods because it inherits them from `Future` (3.2).
+Their `__doc__` is `None` too, and that of the modules `_gdbm`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. `docs.txt` was made by a CPython without `getrandom` and `copy_file_range`, and the list `MODS` of `tools/docs.py` lacks `_elementtree`, `_multibytecodec`, `_multiprocessing`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. Add them, run it with a CPython built here (`tests/final/setup.sh python`), read the differences, and delete the compiled module that includes the table. `_asyncio.Task` misses 7 of its methods because it inherits them from `Future` (3.2).
 
 ### 1.8 Source nested more than 2,000 times
 
@@ -414,21 +413,21 @@ Two threads that share `enumerate(o)`, `iter(o)` or `reversed(o)`, whose items c
 
 `OrderedDict`, `Counter` and `lru_cache` ask a key for its hash less often than CPython does: only a program that counts the calls of `__hash__` sees it.
 
-### 3.10 An error handler replaced while it works
+### 3.10 A bytearray changed by an argument of the method that searches it
 
 ```python
-import codecs
-def one(e): codecs.register_error("h", two); return "1", e.end
-def two(e): return "2", e.end
-codecs.register_error("h", one); print("a\xe9b\xe9c".encode("ascii", "h"))
+b = bytearray(b"a,b,c")
+class I:
+    def __index__(self): b.clear(); return 0
+print(b.find(b"c", I()))
 ```
 
 ```text
-CPython: b'a1b1c'
-here:    b'a1b2c'
+CPython: -1, or anything: it reads memory that it gave back
+here:    -1
 ```
 
-CPython looks for the handler at the first error and keeps it until the end of the call (`cached_errorHandler`, `unicodeobject.c`); `handleErr` in `Codec.lean` looks for it at each error. Correct it with a cell made by each encoder and decoder and given to `handleErr`.
+`find`, `rfind`, `index`, `rindex`, `count`, `startswith` and `endswith` of CPython's `bytearray` note where the bytes are and how many before they convert their arguments (`bytearrayobject.c:1125-1199`, `bytes_methods.c`), and hold no export: when `__index__` or `__buffer__` changes the size, they search the old memory. `b[i] = x` and `b[i:j] = x` can write there, and CPython 3.12.16 may end with a segmentation fault. The other methods (`split`, `replace`, `strip`, `translate`, `join`…) convert first, then read what is there. Here all of them do. Nothing to correct: a program of `tests/conformance` must not depend on it.
 
 ## 4. Limits of the design
 
@@ -445,7 +444,7 @@ CPython: False True
 here:    True False
 ```
 
-Lean's characters exclude surrogates: they stand at U+F1800 to U+F1FFF (`surrBase`, `Ops.lean`). The order at least can be corrected: `<` and `sort` compare the private characters, while `hashWide` in `Value.lean` already puts the true ones back.
+Lean's characters exclude surrogates: they stand at U+F1800 to U+F1FFF (`surrBase`, `Ops.lean`). The order at least can be corrected: `<` and `sort` compare the private characters, while `hashWide` in `Value.lean` already puts the true ones back. `"é\ud800\U0001f600".encode("punycode")` ends with an `IndexError` for that reason: `encodings/punycode.py` compares characters.
 
 ### 4.2 Collector, sizes, descriptors
 

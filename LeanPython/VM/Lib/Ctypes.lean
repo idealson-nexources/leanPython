@@ -221,7 +221,6 @@ initialize thunkT : Value ← do
   let t ← mkCls "_ctypes" "CThunkObject" (final := true)
   if let .cls r := t then modCls r ({ · with hasDel := true })
   return t
-initialize capsuleT : Value ← mkCls "builtins" "PyCapsule" (final := true)
 initialize argErr : Value ← mkExcClass "ArgumentError" "ctypes" (excT "Exception")
 
 def ofMeta (t m : Value) : BaseIO Bool := do
@@ -391,7 +390,6 @@ def objAt (p : USize) (own : Bool := false) : M Value := do
 -- Reading and writing values
 -- ============================================================
 
-def capsule (b : ByteArray) : BaseIO Value := do mkInst capsuleT b
 
 def readN (p : USize) (n : Nat) (sw : Bool) : BaseIO Nat := do
   if sw then return readNat (← memRead p n) 0 n true
@@ -504,7 +502,7 @@ def setV (a : Acc) (p : USize) (v : Value) (size : Nat := 0) : M Value := do
     | .str s => do
       let b ← fresh (wide s ++ leBytes 0 4)
       poke64 p (← dataPtr b)
-      capsule b
+      capsule "_ctypes/cfield.c pymem" b
     | _ => typeError s!"unicode string or integer address expected instead of {← typeName v} instance"
   | 'O' => poke64 p (← objPtr v); return v
   | 's' =>
