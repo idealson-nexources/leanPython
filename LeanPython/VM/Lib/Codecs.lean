@@ -101,7 +101,7 @@ def charmapEnc (s errors : String) (map : Value) : M Value := do
   for c in cs do if !memo.contains c then memo := memo.insert c (← one c)
   let tab := memo
   let known (c : Char) : Option ByteArray := (tab[c]?).join
-  return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one)), .int cs.size]
+  return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one) (own := ["strict", "replace", "ignore", "xmlcharrefreplace"])), .int cs.size]
 
 /-- The last decoding table given as a string, taken apart. -/
 initialize lastTable : Cell (String × Array (Option String)) ← mkCell ("", #[])

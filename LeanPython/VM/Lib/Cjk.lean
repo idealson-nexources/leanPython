@@ -710,16 +710,16 @@ def codecs : List (String × List Cdc) := [
 def illegal : String := "illegal multibyte sequence"
 def incomplete : String := "incomplete multibyte sequence"
 
-/-- Ask an error handler: its answer and where to go on. -/
-def askHandler (enc : Bool) (errors name : String) (cs : Array Char) (src : Value) (size s e : Nat) (why : String) : M (Value × Nat) := do
+/-- Ask an error handler, looked for at each error: its answer and where to go on. -/
+def askHandler (st : Cell ErrState) (enc : Bool) (errors name : String) (cs : Array Char) (src : Value) (size s e : Nat) (why : String) : M (Value × Nat) := do
   let k := if enc then EKind.enc else EKind.dec
   if errors == "strict" then codecErr k name src s e why
   let f ← lookupHandler errors
-  if (← stdHandlerOf f).isSome then
-    let (v, p, _) ← handleErr errors k name cs src (match src with | .bytes b => b | _ => .empty) s e why
-    return (v, p)
-  let x ← call (excT k.exc) #[.str name, src, .int s, .int e, .str why]
-  let r ← call f #[x]
+  if let some h ← stdHandlerOf f then
+    match ← stdHandler h k name cs (match src with | .bytes b => b | _ => .empty) s e with
+    | some r => return r
+    | none => codecErr k name src s e why
+  let (_, r) ← askErr st f k name src s e why
   let bad {α : Type} : M α := typeError s!"{if enc then "encoding" else "decoding"} error handler must return (str, int) tuple"
   let .tuple #[rep, pos] := r.prim | bad
   if !(rep.prim matches .str _) && !(enc && rep.prim matches .bytes _) then bad
@@ -732,49 +732,49 @@ def push (out : ByteArray) (l : List Nat) : ByteArray := l.foldl (fun o u => o.p
 
 mutual
 /-- Decode up to an incomplete sequence: the text, where it stops, the state. -/
-partial def decodeAll (c : Cdc) (b : ByteArray) (s : St) (errors : String) (final : Bool) (i : Nat := 0) (out : String := "") : M (String × Nat × St) := do
+partial def decodeAll (c : Cdc) (b : ByteArray) (s : St) (st : Cell ErrState) (errors : String) (final : Bool) (i : Nat := 0) (out : String := "") : M (String × Nat × St) := do
   if i ≥ b.size then return (out, i, s) else
   match c.dec b i s with
-  | .out n l s => decodeAll c b s errors final (i + n) (l.foldl (fun o u => o.push (chrN u)) out)
-  | .few => if !final then return (out, i, s) else badDec c b s errors final i out (b.size - i) incomplete
-  | .bad n => badDec c b s errors final i out n illegal
+  | .out n l s => decodeAll c b s st errors final (i + n) (l.foldl (fun o u => o.push (chrN u)) out)
+  | .few => if !final then return (out, i, s) else badDec c b s st errors final i out (b.size - i) incomplete
+  | .bad n => badDec c b s st errors final i out n illegal
   | .wrong => raise "RuntimeError" "internal codec error"
-partial def badDec (c : Cdc) (b : ByteArray) (s : St) (errors : String) (final : Bool) (i : Nat) (out : String) (n : Nat) (why : String) : M (String × Nat × St) := do
-  if errors == "ignore" then decodeAll c b s errors final (i + n) out
-  else if errors == "replace" then decodeAll c b s errors final (i + n) (out.push (Char.ofNat 0xFFFD))
+partial def badDec (c : Cdc) (b : ByteArray) (s : St) (st : Cell ErrState) (errors : String) (final : Bool) (i : Nat) (out : String) (n : Nat) (why : String) : M (String × Nat × St) := do
+  if errors == "ignore" then decodeAll c b s st errors final (i + n) out
+  else if errors == "replace" then decodeAll c b s st errors final (i + n) (out.push (Char.ofNat 0xFFFD))
   else
-    let (r, p) ← askHandler false errors c.name #[] (.bytes b) b.size i (i + n) why
-    decodeAll c b s errors final p (match r with | .str r => out ++ r | _ => out)
+    let (r, p) ← askHandler st false errors c.name #[] (.bytes b) b.size i (i + n) why
+    decodeAll c b s st errors final p (match r with | .str r => out ++ r | _ => out)
 end
 
 mutual
 /-- Encode; unless `flush`, stop before a character that waits for the next one. -/
-partial def encodeAll (c : Cdc) (text : String) (s : St) (errors : String) (flush reset : Bool) : M (ByteArray × Nat × St) := do
+partial def encodeAll (c : Cdc) (text : String) (s : St) (st : Cell ErrState) (errors : String) (flush reset : Bool) : M (ByteArray × Nat × St) := do
   let cs := (String.chars! text)
-  let (out, i, s) ← encodeFrom c text cs (cs.map ordC) s errors flush 0 .empty
+  let (out, i, s) ← encodeFrom c text cs (cs.map ordC) s st errors flush 0 .empty
   if !reset then return (out, i, s)
   let (l, s) := c.encReset s
   return (push out l, i, s)
-partial def encodeFrom (c : Cdc) (text : String) (cs : Array Char) (a : Array Nat) (s : St) (errors : String) (flush : Bool) (i : Nat) (out : ByteArray) : M (ByteArray × Nat × St) := do
+partial def encodeFrom (c : Cdc) (text : String) (cs : Array Char) (a : Array Nat) (s : St) (st : Cell ErrState) (errors : String) (flush : Bool) (i : Nat) (out : ByteArray) : M (ByteArray × Nat × St) := do
   if i ≥ a.size then return (out, i, s) else
   match c.enc a i flush s with
-  | .out n l s => encodeFrom c text cs a s errors flush (i + n) (push out l)
+  | .out n l s => encodeFrom c text cs a s st errors flush (i + n) (push out l)
   | .few => return (out, i, s)
   | .wrong => raise "RuntimeError" "internal codec error"
   | .bad n =>
-    if errors == "ignore" then encodeFrom c text cs a s errors flush (i + n) out
+    if errors == "ignore" then encodeFrom c text cs a s st errors flush (i + n) out
     else if errors == "replace" then
       match c.enc #[0x3f] 0 false s with
-      | .out _ l s => encodeFrom c text cs a s errors flush (i + n) (push out l)
-      | _ => encodeFrom c text cs a s errors flush (i + n) (out.push 0x3f)
+      | .out _ l s => encodeFrom c text cs a s st errors flush (i + n) (push out l)
+      | _ => encodeFrom c text cs a s st errors flush (i + n) (out.push 0x3f)
     else
-      let (r, p) ← askHandler true errors c.name cs (.str text) a.size i (i + n) illegal
+      let (r, p) ← askHandler st true errors c.name cs (.str text) a.size i (i + n) illegal
       match r with
       | .str r =>
-        let (o, _, s) ← encodeAll c r s "strict" true false
-        encodeFrom c text cs a s errors flush p (out ++ o)
-      | .bytes o => encodeFrom c text cs a s errors flush p (out ++ o)
-      | _ => encodeFrom c text cs a s errors flush p out
+        let (o, _, s) ← encodeAll c r s st "strict" true false
+        encodeFrom c text cs a s st errors flush p (out ++ o)
+      | .bytes o => encodeFrom c text cs a s st errors flush p (out ++ o)
+      | _ => encodeFrom c text cs a s st errors flush p out
 end
 
 -- ============================================================
@@ -815,7 +815,7 @@ def encInc (c : Cell Inc) (v : Value) (final : Bool) : M ByteArray := do
   let t ← textOf v "str"
   let x ← c.get
   let t := x.text.getD "" ++ t
-  let (o, i, s) ← encodeAll x.codec t x.s x.errors final final
+  let (o, i, s) ← encodeAll x.codec t x.s (← mkCell {}) x.errors final final
   let rest := String.ofList (t.toList.drop i)
   if rest.length > 2 then raise "UnicodeError" "pending buffer overflow"
   c.set { x with s, text := if rest.isEmpty then none else some rest }
@@ -824,7 +824,7 @@ def encInc (c : Cell Inc) (v : Value) (final : Bool) : M ByteArray := do
 def decInc (c : Cell Inc) (b : ByteArray) (final : Bool) : M String := do
   let x ← c.get
   let b := if x.bytes.isEmpty then b else x.bytes ++ b
-  let (o, i, s) ← decodeAll x.codec b x.s x.errors final
+  let (o, i, s) ← decodeAll x.codec b x.s (← mkCell {}) x.errors final
   if b.size - i > 8 then raise "UnicodeError" "pending buffer overflow"
   c.set { x with s, bytes := b.extract i b.size }
   return o
@@ -874,13 +874,13 @@ def init : BaseIO Unit := do
     let c ← (← payload Cdc v).get
     let e ← errName a[1]! "encode() argument 'errors'" true
     let t ← textOf a[0]! "unicode"
-    let (o, _, _) ← encodeAll c t c.initE e true true
+    let (o, _, _) ← encodeAll c t c.initE (← mkCell {}) e true true
     return .tuple #[.bytes o, .int t.length]
   regS codecT "decode" "input, errors=None" fun v a => do
     let c ← (← payload Cdc v).get
     withBytes a[0]! fun b => do
       let e ← errName a[1]! "decode() argument 'errors'" true
-      let (o, _, _) ← decodeAll c b c.init e true
+      let (o, _, _) ← decodeAll c b c.init (← mkCell {}) e true
       return .tuple #[.str o, .int b.size]
   regS encT "encode" "input, final=False" fun v a => do return .bytes (← encInc (← payload Inc v) a[0]! (← optBool a[1]! false))
   regS encT "getstate" "" fun v _ => do
@@ -944,7 +944,7 @@ def init : BaseIO Unit := do
     let x ← c.get
     let some t := x.text | return .none
     c.set { x with text := none }
-    let (o, _, s) ← encodeAll x.codec t x.s x.errors true true
+    let (o, _, s) ← encodeAll x.codec t x.s (← mkCell {}) x.errors true true
     c.modify ({ · with s })
     if !o.isEmpty then discard <| callMeth x.stream "write" #[.bytes o]
     return .none

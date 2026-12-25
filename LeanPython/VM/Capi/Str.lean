@@ -428,13 +428,14 @@ def sepOf (o : USize) : M Value := do if o == 0 then return .none else return .s
   let gone (c : Char) : M Bool := do
     try return (← getitem map (.int (ordC c))) matches .none
     catch x => if ← isExc x "LookupError" then return false else throw x
+  let st ← mkCell ({} : ErrState)
   let mut out := ""
   let mut i := 0
   while i < cs.size do
     if ← gone cs[i]! then
       let mut j := i + 1
       while (← if h : j < cs.size then gone cs[j] else pure false) do j := j + 1
-      let (rep, p, _) ← handleErr e .trans "" cs (.str s) .empty i j "character maps to <undefined>"
+      let (rep, p, _) ← handleErr st e .trans "" cs (.str s) .empty i j "character maps to <undefined>"
       if let .str t := rep then out := out ++ t
       i := p
     else
