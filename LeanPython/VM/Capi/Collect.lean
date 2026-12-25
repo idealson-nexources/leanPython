@@ -359,9 +359,6 @@ initialize startHooks.modify (·.push do
       let g ← if (← peek (awake + 24)) + (← peek (types + 24)) != 0 then pure Gc.noGraph else collecting (graphOf held awake)
       for i in [0:(← peek types).toNat] do poke (extraAt (← peek ((← peek (types + 16)) + 8 * i.toUSize))) 0
       cfree (← peek (awake + 16)); cfree awake
-      -- for `pace`, in cells: a node takes about four times what a cell takes, a sleeping block as much as one
-      let nodes ← if g == 0 || g == Gc.noGraph then pure 0 else peek g
-      Gc.work.modify (· + 4 * nodes.toNat + (← numAsleep.get))
       return g
     free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
     hold := incRef
@@ -378,6 +375,8 @@ initialize startHooks.modify (·.push do
       if (← gcStats.get).2.1 != (← before.get) then if (← numAsleep.get) != 0 then
         sweepSleepers
         syncOutAll.late
+      -- for `pace`: to look at one that stays costs as much as a cell
+      Gc.work.modify (· + (← numAsleep.get))
       trim })
 
 end LeanPython.VM.Capi
