@@ -1066,6 +1066,10 @@ initialize nativeSet : Cell (Value → Nm → Value → M Bool) ← mkCell fun _
 initialize nativeCall : Cell (Value → Array Value → Kw → M (Option Value)) ← mkCell fun _ _ _ => pure none
 /-- Item of a sequence of C by its position (`sq_item`), which iteration uses, whatever `__getitem__` does. -/
 initialize nativeItem : Cell (Value → Nat → M (Option Value)) ← mkCell fun _ _ => pure none
+/-- What the slots `tp_iter` and `tp_iternext` of an object of C give; `none` if its class has the functions of Python there. The next item is
+`unbound` at the end; with `true`, a `StopIteration` that C set is raised, for its value. -/
+initialize nativeIter : Cell (Value → M (Option Value)) ← mkCell fun _ => pure none
+initialize nativeNext : Cell (Value → Bool → M (Option Value)) ← mkCell fun _ _ => pure none
 
 /-- Bring the cached flags of a class and its subclasses up to date after a change to `name`. -/
 partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := do
