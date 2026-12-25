@@ -1890,17 +1890,18 @@ where
 /-- Decimal text of an integer, refused beyond the configured number of digits. -/
 partial def intText (n : Int) : M String := do
   let lim ← maxDigits.get
-  if n.natAbs.log2 ≥ 30000 then if let some f ← ownPylong "int_to_decimal_string" then
-    if lim > 0 && n.natAbs.log2 * 30102 / 100000 > lim then
-      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
-    let .str s := (← call f #[.int n]).prim | typeError "_pylong.int_to_decimal_string did not return a str"
-    return s
-  if lim > 0 && n.natAbs.log2 > 2128 then
-    if n.natAbs.log2 * 30102 / 100000 > lim then
-      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+  let bits := n.natAbs.log2
+  if bits > 2128 then
+    let exceeds : M Unit := valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+    -- `long_to_decimal_string_internal`: the first look is at the digits of 30 bits, and the only one where `_pylong` is asked
+    let size := bits / 30 + 1
+    if lim > 0 && lim / 90 ≤ (size - 11) / 10 then exceeds
+    if size > 1000 then
+      let some f ← ownPylong "int_to_decimal_string" | return intStr n
+      let .str s := (← call f #[.int n]).prim | typeError "_pylong.int_to_decimal_string did not return a str"
+      return s
     let t := intStr n
-    if (if n < 0 then t.length - 1 else t.length) > lim then
-      valueError s!"Exceeds the limit ({lim} digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+    if lim > 0 && (if n < 0 then t.length - 1 else t.length) > lim then exceeds
     return t
   return intStr n
 end
