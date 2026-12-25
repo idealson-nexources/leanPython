@@ -11,7 +11,8 @@
 **More memory than CPython when objects hold themselves** (commit `7234f46`). Such cycles are only freed by the collector, which runs here after 200,000 objects or more, or when the process has more than twice what it had
 after the last collection, and 256 MB; this is looked at every 1024 objects. CPython runs it after 700 objects. Nothing is lost for good, but the most that a program takes differs: 20,000 cycles of 10 KB, 269 MB (CPython 20);
 of 100 KB, 370 to 438 MB (86); of 1 MB, 367 to 435 MB (782); 2,000 of 10 MB, 431 to 1,290 MB (CPython, stopped by the test at 6 GB). A threaded server of which each request leaves a cycle of 10 KB: 124 to 464 MB (22 to 28).
-`gc.collect()` from time to time brings it down. Programs: `results/cycles-by-thread.py`, `results/big-cycles.py`.
+`gc.collect()` from time to time brings it down. Programs: `results/cycles-by-thread.py`, `results/big-cycles.py`. Under gevent and greenlet the
+collector could wait without end up to `7234f46` (1,185 MB after 100,000 such requests); with `d8b80c6` it runs there too: at most 542 MB (CPython 36).
 
 **A test of greenlet that passed by chance**: `test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main`. A greenlet that waits, dropped after its thread has ended, keeps about 0.6 KB here, at `85c881c` as at `7234f46`; CPython
 nothing. The test makes 20,000 of them at most 100 times and stops as soon as one reading of the memory is not above the highest seen before: a reading that goes down a little is enough, whatever was lost until then. At `85c881c` there is one
