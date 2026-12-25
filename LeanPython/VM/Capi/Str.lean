@@ -190,7 +190,7 @@ def fromUnits (p n kind : USize) : BaseIO String := do
 
 def decodeC (p n : USize) (enc : String) (errors : USize) : BaseIO USize := do
   -- the long way asks first whether there is room for a big one
-  if p != 0 && toI n > 1 && n ≤ 0x1000000 && likeAscii enc then
+  if p != 0 && toI n > 0 && n ≤ 0x1000000 && likeAscii enc then
     let r ← asciiBlock p n
     if r != 0 then return r
   obj do

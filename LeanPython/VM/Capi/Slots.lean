@@ -112,6 +112,18 @@ def packKw (kw : Kw) : M Value := do
 
 /-- The functions of the slots of classes written in Python (`slot_tp_repr`...), by slot. -/
 initialize genericStubs : Cell (Std.HashMap String USize) ← mkCell {}
+/-- Those of `tp_iter` and `tp_iternext`, and `_PyObject_NextNotImplemented`, once there are any. -/
+initialize iterStubs : Cell (USize × USize × USize) ← mkCell (0, 0, 0)
+@[extern c inline "({ extern char PySlice_Type[]; (size_t)PySlice_Type; })"] private opaque sliceTyP (u : Unit) : USize
+/-- `del a[:]` of a list that is empty: lxml begins each of its iterators so. -/
+def cutsNothing (a k : USize) : BaseIO Bool := do
+  if a == 0 || k == 0 then return false
+  if (← tyOf a) != (← listTy) then return false
+  if (← peek (a + Off.var.ob_size)) != 0 then return false
+  if (← tyOf k) != sliceTyP () then return false
+  for o in [Off.slice.start, Off.slice.stop, Off.slice.step] do
+    if (← peek (k + o)) != noneC then return false
+  return true
 
 /-- `__setattr__` of a base class must not skip the slot of a class between it and the object. -/
 def hackCheck (self : Value) (f : USize) (what : String) : M Unit := do
@@ -335,9 +347,11 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
   | "sq_ass_item" => some fun a i v _ _ => int0 do
     if v == 0 then discard <| must (← fromC a) "__delitem__" #[.int (toI i)]
     else discard <| must (← fromC a) "__setitem__" #[.int (toI i), ← fromC v]
-  | "mp_ass_subscript" => some fun a k v _ _ => int0 do
-    if v == 0 then discard <| must (← fromC a) "__delitem__" #[← fromC k]
-    else discard <| must (← fromC a) "__setitem__" #[← fromC k, ← fromC v]
+  | "mp_ass_subscript" => some fun a k v _ _ => do
+    if v == 0 then if ← cutsNothing a k then return 0
+    int0 do
+      if v == 0 then discard <| must (← fromC a) "__delitem__" #[← fromC k]
+      else discard <| must (← fromC a) "__setitem__" #[← fromC k, ← fromC v]
   | "sq_contains" => some fun a v _ _ _ => size do
     let (self, x) := (← fromC a, ← fromC v)
     match ← find self "__contains__" with

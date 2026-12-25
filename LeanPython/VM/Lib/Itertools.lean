@@ -47,6 +47,84 @@ partial def prodNext (pools : @& Array Value) (last : Array Value) (n i : Nat) :
     if d != 0 then some last else prodNext pools last (n / pool.size) (i - 1)
   | _ => none
 
+-- `combinations` and `permutations` change their indices and their last tuple in place, from the first index that moves on.
+private def natOf (v : Value) : Nat := match v with | .int n => n.toNat | _ => 0
+private def tupOf (v : Value) : Array Value := match v with | .tuple a => a | _ => #[]
+/-- What an iterator holds, taken out of it: nothing else has it then. -/
+@[noinline] private def takeAll (c : Cell (Array Value)) : BaseIO (Array Value) := c.modifyGet fun a => (a, #[])
+/-- The array of a tuple at a place, which is `none` after `clear`. -/
+@[noinline] private def innerAt (s : @& Array Value) (i : Nat) : BaseIO (Array Value) := return tupOf s[i]!
+@[noinline] private def clear (s : Array Value) (i : Nat) : BaseIO (Array Value) := return s.set! i .none
+
+/-- One more than the last place below `i` whose index can still grow, 0 if there is none. `step` is 0 with replacement, else 1. -/
+private partial def comboTurn (ix : @& Array Value) (n step i : Nat) : Nat :=
+  if i == 0 then 0 else
+  if natOf ix[i - 1]! == n - 1 - step * (ix.size - i) then comboTurn ix n step (i - 1) else i
+/-- Indices `v`, `v + step`… from the place `i` on. -/
+private partial def comboFill (step i v : Nat) (ix : Array Value) : Array Value :=
+  if i ≥ ix.size then ix else comboFill step (i + 1) (v + step) (ix.set! i (.int v))
+/-- The items of the indices from the place `i` on, of all if `out` is a new array: its items are then `unbound`. -/
+private partial def itemsAt (pool ix : @& Array Value) (i : Nat) (out : Array Value) : Array Value :=
+  if i != 0 && (out[0]! matches .unbound) then itemsAt pool ix 0 out else
+  if i ≥ out.size then out else itemsAt pool ix (i + 1) (out.set! i pool[natOf ix[i]!]!)
+/-- Give the tuple that comes next, made in the last one, `last`, if the program did not keep it. -/
+@[inline] private def giveNext (last : Cell (Array Value)) (pool ix : Array Value) (i r : Nat) : BaseIO (Option Value) := do
+  let old ← takeAll last
+  let out := itemsAt pool ix i (if old.size == r then old else Array.replicate r .unbound)
+  last.set out
+  return some (.tuple out)
+
+/-- The state of `combinations` is its pool, its length, its indices, whether it begins (`none` after `setstate`: the last tuple is of no use); the two first ones at the end, a third with them if it never had an item. -/
+private def comboNext (step : Nat) (st last : Cell (Array Value)) : BaseIO (Option Value) := do
+  let s ← takeAll st
+  if s.size < 4 then st.set s; return none
+  let pool ← innerAt s 0
+  let r := natOf s[1]!
+  let ix ← innerAt s 2
+  if s[3]! matches .bool true then
+    st.set (s.set! 3 (.bool false))
+    return ← giveNext last pool ix 0 r
+  let i := comboTurn ix pool.size step r
+  if i == 0 then st.set #[s[0]!, s[1]!]; return none
+  let s ← clear s 2
+  let v := natOf ix[i - 1]! + 1
+  let ix := comboFill step (i - 1) v ix
+  let from_ := if s[3]! matches .none then 0 else i - 1
+  st.set ((s.set! 2 (.tuple ix)).set! 3 (.bool false))
+  giveNext last pool ix from_ r
+
+/-- The items from `i` to the end of `a`, moved by one, the first one last. -/
+private partial def turnLeft (a : Array Value) (i : Nat) (x : Value) : Array Value :=
+  if i + 1 < a.size then let y := a[i + 1]!; turnLeft (a.set! i y) (i + 1) x else a.set! i x
+/-- The step of `permutations` before the place `i`: the place that changes, the indices, the cycles. -/
+private partial def permTurn (n i : Nat) (ix cy : Array Value) : Option (Nat × Array Value × Array Value) :=
+  if i == 0 then none else
+  let i := i - 1
+  let k := natOf cy[i]! - 1
+  if k == 0 then
+    let x := ix[i]!
+    permTurn n i (turnLeft ix i x) (cy.set! i (.int ((n - i : Nat) : Int))) else
+  let (x, y) := (ix[i]!, ix[n - k]!)
+  some (i, (ix.set! i y).set! (n - k) x, cy.set! i (.int k))
+/-- The state of `permutations` is its pool, its length, its indices, its cycles, whether it begins, as above; the two first ones at the end, a third with them if it never had an item. -/
+private def permNext (st last : Cell (Array Value)) : BaseIO (Option Value) := do
+  let s ← takeAll st
+  if s.size < 5 then st.set s; return none
+  let pool ← innerAt s 0
+  let r := natOf s[1]!
+  let ix ← innerAt s 2
+  if s[4]! matches .bool true then
+    st.set (s.set! 4 (.bool false))
+    return ← giveNext last pool ix 0 r
+  let cy ← innerAt s 3
+  let s ← clear (← clear s 2) 3
+  match permTurn pool.size r ix cy with
+  | none => st.set (s.extract 0 2); return none
+  | some (i, ix, cy) =>
+    let from_ := if s[4]! matches .none then 0 else i
+    st.set (((s.set! 2 (.tuple ix)).set! 3 (.tuple cy)).set! 4 (.bool false))
+    giveNext last pool ix from_ r
+
 def initItertools : BaseIO Unit := do
   let mk (cls : Value) (kind : String) (state : Array Value) (step : Cell (Array Value) → M (Option Value)) : M Value := do
     let st ← mkCell state
@@ -57,12 +135,6 @@ def initItertools : BaseIO Unit := do
   let arr (v : Value) : Array Value := match v with | .tuple a => a | _ => #[]
   let ints (a : Array Nat) : Value := .tuple (a.map fun (n : Nat) => .int n)
   let nat (v : Value) : Nat := match v with | .int n => n.toNat | _ => 0
-  -- the next tuple, which is the last one if the program did not keep it
-  let give (last : Cell (Array Value)) (n : Nat) (item : Nat → Value) : M (Option Value) := do
-    let mut out ← again last n
-    for k in [0:n] do out := out.set! k (item k)
-    last.set out
-    return some (.tuple out)
   -- copying through pickle is deprecated
   let reduce (kind : String) (f : Value → Array Value → M Value) := regS (iterT kind) "__reduce__" "" fun v _ => do
     issue "DeprecationWarning" "Pickle, copy, and deepcopy support will be removed from itertools in Python 3.14."
@@ -127,7 +199,6 @@ def initItertools : BaseIO Unit := do
     for x in xs do if (← special x "__next__").isNone then typeError "Arguments must be iterators."
     st.set #[xs[1]?.getD .unbound, xs[0]!]
 
-  -- pool, indices (`none` before the first result), last result emptied at the end
   let combos (kind : String) (repl : Bool) := do
     new kind "iterable, r" fun c a => do
       let pool ← toArr a[0]!
@@ -137,29 +208,11 @@ def initItertools : BaseIO Unit := do
       let n := pool.size
       let dead := if repl then n == 0 && r > 0 else r > n
       let last ← mkCell #[]
-      mk c kind (if dead then #[.tuple pool, .int r] else #[.tuple pool, .int r, ints (if repl then Array.replicate r 0 else Array.range r), .bool true]) fun st => do
-        let s ← st.get
-        if s.size < 4 then return none
-        let pool := arr s[0]!
-        let n := pool.size
-        let r := nat s[1]!
-        if s[3]! matches .bool true then
-          st.modify (·.set! 3 (.bool false))
-          return ← give last r fun k => pool[nat (arr s[2]!)[k]!]!
-        let mut ix := (arr s[2]!).map nat
-        let mut i := r
-        let mut found := false
-        while i > 0 do
-          i := i - 1
-          if ix[i]! != (if repl then n - 1 else i + n - r) then found := true; break
-        if !found then st.set #[s[0]!, s[1]!]; return none
-        let v := ix[i]! + 1
-        for j in [i:r] do ix := ix.set! j (if repl then v else v + (j - i))
-        st.modify (·.set! 2 (ints ix))
-        give last r fun k => pool[ix[k]!]!
+      mk c kind (if dead then #[.tuple pool, .int r, .none] else #[.tuple pool, .int r, ints (if repl then Array.replicate r 0 else Array.range r), .bool true])
+        fun st => .of (.ok <$> comboNext (if repl then 0 else 1) st last)
     reduce kind fun v s => do
-      if s.size < 4 then return .tuple #[typeOf v, .tuple #[.tuple #[], s[1]!]]
-      if s[3]! matches .bool true then return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!]]
+      if s.size == 2 then return .tuple #[typeOf v, .tuple #[.tuple #[], s[1]!]]
+      if s.size == 3 || s[3]! matches .bool true then return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!]]
       return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!], s[2]!]
     setstate kind fun st x => do
       let s ← st.get
@@ -171,7 +224,8 @@ def initItertools : BaseIO Unit := do
       for x in xs, i in [0:r] do
         let v ← index x
         ix := ix.push (min (max v 0) (if repl then (n : Int) - 1 else Int.ofNat (i + n) - Int.ofNat r)).toNat
-      st.set #[s[0]!, s[1]!, ints ix, .bool false]
+      -- one at its end stays there
+      st.set (if s.size < 4 then s.extract 0 2 else #[s[0]!, s[1]!, ints ix, .none])
   combos "combinations" false
   combos "combinations_with_replacement" true
 
@@ -184,36 +238,11 @@ def initItertools : BaseIO Unit := do
         | .int k => if k < 0 then valueError "r must be non-negative" else pure k.toNat
         | _ => typeError "Expected int as r"
     let last ← mkCell #[]
-    mk c "permutations" (if r > n then #[.tuple pool, .int r] else
-        #[.tuple pool, .int r, ints (Array.range n), ints ((Array.range r).map (n - ·)), .bool true]) fun st => do
-      let s ← st.get
-      if s.size < 5 then return none
-      let pool := arr s[0]!
-      let r := nat s[1]!
-      if s[4]! matches .bool true then
-        st.modify (·.set! 4 (.bool false))
-        return ← give last r (pool[·]!)
-      let mut ix := (arr s[2]!).map nat
-      let mut cy := (arr s[3]!).map nat
-      let n := pool.size
-      let mut i := r
-      while i > 0 do
-        i := i - 1
-        let k := cy[i]! - 1
-        if k == 0 then
-          ix := ix.extract 0 i ++ ix.extract (i + 1) n ++ #[ix[i]!]
-          cy := cy.set! i (n - i)
-        else
-          cy := cy.set! i k
-          let (x, y) := (ix[i]!, ix[n - k]!)
-          ix := (ix.set! i y).set! (n - k) x
-          st.set #[s[0]!, s[1]!, ints ix, ints cy, .bool false]
-          return ← give last r fun k => pool[ix[k]!]!
-      st.set #[s[0]!, s[1]!]
-      return none
+    mk c "permutations" (if r > n then #[.tuple pool, .int r, .none] else
+        #[.tuple pool, .int r, ints (Array.range n), ints ((Array.range r).map (n - ·)), .bool true]) fun st => .of (.ok <$> permNext st last)
   reduce "permutations" fun v s => do
-    if s.size < 5 then return .tuple #[typeOf v, .tuple #[.tuple #[], s[1]!]]
-    if s[4]! matches .bool true then return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!]]
+    if s.size == 2 then return .tuple #[typeOf v, .tuple #[.tuple #[], s[1]!]]
+    if s.size == 3 || s[4]! matches .bool true then return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!]]
     return .tuple #[typeOf v, .tuple #[s[0]!, s[1]!], .tuple #[s[2]!, s[3]!]]
   setstate "permutations" fun st x => do
     let s ← st.get
@@ -224,7 +253,7 @@ def initItertools : BaseIO Unit := do
     let ix ← (arr a).mapM fun x => return (min (max (← stateInt x) 0) ((n : Int) - 1)).toNat
     let mut cy := #[]
     for x in arr b, i in [0:r] do cy := cy.push (min (max (← stateInt x) 1) ((n : Int) - i)).toNat
-    st.set #[s[0]!, s[1]!, ints ix, ints cy, .bool false]
+    st.set (if s.size < 5 then s.extract 0 2 else #[s[0]!, s[1]!, ints ix, ints cy, .none])
 
   -- the indices stand in memory of their own
   for (k, base) in [("combinations", 56), ("combinations_with_replacement", 56), ("permutations", 64), ("product", 48)] do

@@ -505,19 +505,29 @@ def callTuple (f args kw : USize) : BaseIO USize := do
     let (f, k) := (← fromC f, ← kwDict kw)
     deeper (callNamed f a k)
 @[export PyObject_Call] def objectCall (f args kw : USize) : BaseIO USize := callTuple f args kw
+/-- New references to values, one after the other from an address. -/
+private partial def putRefs (a : @& Array Value) (i q : USize) : BaseIO Unit := do
+  if h : i.toNat < a.size then
+    poke q (← toC (a.uget i h))
+    putRefs a (i + 1) (q + 8)
+/-- Release the references between two addresses. -/
+private partial def dropRefs (q stop : USize) : BaseIO Unit := do
+  if q < stop then
+    decRef (← peek q)
+    dropRefs (q + 8) stop
 /-- Call of a `vectorcall` function by `run`. -/
-def vecCall (run : USize → USize → USize → USize → USize → M USize) (v f : USize) (a : Array Value) (kw : Kw) : M USize := do
-  let all := a ++ kw.map (·.2)
-  let room ← calloc ((all.usize + 1) * 8)
-  let mut q := room + 8
-  for x in all do poke q (← toC x); q := q + 8
+@[inline] def vecCall (run : USize → USize → USize → USize → USize → M USize) (v f : USize) (a : Array Value) (kw : Kw) : M USize := .of do
+  let n := a.usize + kw.usize
+  let room ← calloc ((n + 1) * 8)
+  let first := room + 8
+  putRefs a 0 first
+  if !kw.isEmpty then putRefs (kw.map (·.2)) 0 (first + a.usize * 8)
   let names ← namesC kw
-  let r ← (run v f (room + 8) (a.usize ||| 0x8000000000000000) names).toBaseIO
-  q := room + 8
-  for _ in all do decRef (← peek q); q := q + 8
+  let r ← (run v f first (a.usize ||| 0x8000000000000000) names).run
+  dropRefs first (first + n * 8)
   decRef? names
   cfree room
-  match r with | .ok r => return r | .error e => throw e
+  return r
 /-- By the `vectorcall` function of the object itself: this is the `tp_call` of the types that have one. The flag of the type is not asked:
 the method of a class written in Python may have taken it away and come here by `super()`. -/
 @[export PyVectorcall_Call] def vcCall (f args kw : USize) : BaseIO USize := do
