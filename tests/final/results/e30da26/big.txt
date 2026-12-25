@@ -1,0 +1,4 @@
+test_hashlib ours status 0 23 s: OK
+test_hashlib cpython status 0 3 s: OK
+test_set ours status 0 2 s: OK
+test_set cpython status 0 1 s: OK
