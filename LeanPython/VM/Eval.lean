@@ -1406,10 +1406,7 @@ def dictUpdate (r : U) (v : Value) (onlyMap : Bool := false) : M Unit := do
     if d.entries.isEmpty && n == es.size && d.fwd.isNone && d.slots.isEmpty then
       let c := (← rdDict s).copy
       return ← modDict r fun d => { c with guard := d.guard }
-    for e in es do
-      if !(e.k matches .unbound) then
-        dictSetH r e.h e.k e.v
-        if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
+    discard <| allEntries s true fun e => do dictSetH r e.h e.k e.v; return true
   if let some s ← plainDict? v then return ← merge s
   if let some ks ← tryAttr v "keys" then
     for k in ← keysOf v ks do dictSetR r k (← getitem v k)
@@ -2067,18 +2064,13 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | none =>
         let v ← eval fr v
         setPos p
-        match ← plainDict? v with
-        | some s =>
-          let s ← rdDict s
-          if d.entries.isEmpty then d := s.copy
-          else for e in s.entries do if !(e.k matches .unbound) then d ← match ← d.find e.h e.k eqv with
-            | some i => pure (d.setAt i e.v)
-            | none => pure (d.push e.h e.k e.v)
-        | none =>
-          let some ks ← tryAttr v "keys" | typeError s!"'{← typeName v}' object is not a mapping"
-          for k in ← keysOf v ks do
-            let x ← getitem v k
-            d ← dictSet d k x
+        let s ← if d.entries.isEmpty then plainDict? v else pure none
+        if let some s := s then d := (← rdDict s).copy
+        else
+          let r ← mkU d
+          d := .empty
+          dictUpdate r v (onlyMap := true)
+          d ← rdDict r
     newDict d
   | .callX p f args kw => do
     let f ← eval fr f

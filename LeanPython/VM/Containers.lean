@@ -253,10 +253,14 @@ def initDicts : BaseIO Unit := do
     if let .dict r := o then
       match a[0]! with
       | .set q | .fset q =>
-        for e in (← rdSet q).tab do if e.isLive then dictSetH r e.h e.k v
+        let mut i := 0
+        repeat do
+          let some (j, e) := (← rdSet q).next? i | break
+          dictSetH r e.h e.k v
+          i := j
         return o
       | .dict q =>
-        for e in (← rdDict q).entries do if !(e.k matches .unbound) then dictSetH r e.h e.k v
+        discard <| allEntries q false fun e => do dictSetH r e.h e.k v; return true
         return o
       | _ => pure ()
     let it ← getIter a[0]!

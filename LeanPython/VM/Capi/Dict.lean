@@ -273,13 +273,13 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
     if ← (if v.prim matches .dict _ then pure true else do pure (← tryAttr v "keys").isSome) then LeanPython.VM.dictUpdate r v
     else throw (← mkExc (excT "AttributeError") #[.str s!"'{← typeName v}' object has no attribute 'keys'"])
     return
-  if let some d ← plainDict? v then
-    let d ← rdDict d
-    for e in d.entries do
-      if !(e.k matches .unbound) then
-        if (← Dict.findIn r e.h e.k eqv).isSome then
-          if how == 2 then keyError e.k
-        else discard <| putAt r e.h e.k e.v
+  if let some s ← plainDict? v then
+    if s.addr == r.addr then return
+    discard <| allEntries s true fun e => do
+      if (← Dict.findIn r e.h e.k eqv).isSome then
+        if how == 2 then keyError e.k
+      else discard <| putAt r e.h e.k e.v
+      return true
     return
   for k in ← toArr (← callMeth v "keys" #[]) do
     if (← dictGetR r k).isSome then

@@ -651,6 +651,10 @@ structure Entry where
   v : Value
 
 instance : Inhabited Entry := ⟨⟨0, .unbound, .unbound⟩⟩
+private unsafe def sameEntriesImpl (a b : Array Entry) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
+@[implemented_by sameEntriesImpl] private opaque sameEntriesPrim (a b : Array Entry) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
+/-- Are these the same array in memory? Whoever holds one makes sure that a change of the dict makes another. -/
+def sameEntries (a b : Array Entry) : Bool := (sameEntriesPrim a b).1
 
 /-- `idx` is an open-addressing table of entry positions + 1 (0 = free), numbers of 4 bytes; it is empty while
 the dict is small, where a linear scan over hashes is faster. Deleted entries keep their

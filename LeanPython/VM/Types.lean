@@ -184,16 +184,17 @@ def viewAnd (a b : Value) : M PSet := do
   return s
 /-- `dictitems_xor`: the items of the second dict that the first does not have, then the others of the first. -/
 def itemsXor (a b : U) : M PSet := do
-  let mut rest := (← rdDict a).copy
-  let mut s := PSet.empty
-  for e in (← rdDict b).entries do
-    if !(e.k matches .unbound) then
-      let same ← match ← rest.find e.h e.k eqv with | some i => eqv rest.entries[i]!.v e.v | none => pure false
-      -- looked for once more to be taken out
-      if same then if let some i ← rest.find e.h e.k eqv then rest := rest.eraseAt i
-      if !same then s ← setAdd s (.tuple #[e.k, e.v])
-  for (k, v) in rest.items do s ← setAdd s (.tuple #[k, v])
-  return s
+  let rest ← mkU (← rdDict a).copy
+  let out ← mkCell PSet.empty
+  let add (k v : Value) : M Unit := do let x := Value.tuple #[k, v]; setPut out (← hashV x) x
+  discard <| allEntries b false fun e => do
+    let same ← match ← Dict.findIn rest e.h e.k eqv with | some i => eqv (← rdDict rest).entries[i]!.v e.v | none => pure false
+    -- looked for once more to be taken out
+    if same then if let some i ← Dict.findIn rest e.h e.k eqv then modDict rest (·.eraseAt i)
+    if !same then add e.k e.v
+    return true
+  for (k, v) in (← rdDict rest).items do add k v
+  out.get
 
 /-- Contents given to `bytes` or to `bytearray`. -/
 def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
