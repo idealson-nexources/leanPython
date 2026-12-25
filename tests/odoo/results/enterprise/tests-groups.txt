@@ -18,7 +18,7 @@ web_studio | not yet | | | 806 | |
 knowledge | not yet | | | 266 | |
 appointment | not yet | | | 134 | |
 account_asset | not yet | | | 289 | |
-timesheet_grid | | | | | |
+timesheet_grid | not yet | | | 256 | |
 sale_renting | | | | | |
 hr_appraisal | | | | | |
 
