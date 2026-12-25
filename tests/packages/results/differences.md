@@ -2,10 +2,30 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+## The measure of 7234f46, against that of 85c881c
+
+| Step | 85c881c | 7234f46 |
+|---|---|---|
+| wheels, tools, packages | 10 of 10, 11 of 11, 133 of 133 | the same |
+| sources | 10 compile and run; numpy: a last digit | the same |
+| threads | 6 of 6 as CPython; orjson ends at 693 MB | 6 of 6; orjson 88 MB |
+| multidict | 11 fail | 5 fail |
+| greenlet | 1 fails | 2 fail: the second passed by chance (`PACKAGES.md`) |
+| cffi, lxml, Pillow, psycopg2, cryptography | as CPython | the same |
+| gevent | 133 of 135 files | the same |
+| numpy | 48,157 pass, `test_nditer` 1 fails | the same |
+| pandas | 411 of 417 files, 47 fail | 414 of 417, 7 fail (two NaNs); no false `ChainedAssignmentError` |
+| servers that last | gevent's two stop at 120,000 and 70,600 requests | 8 of 8 as CPython, 300,000 requests for gevent, memory flat |
+| `leaks.py` | 6 kinds of losses, 35 to 224 bytes a turn | 222 operations, no clear loss |
+
+`leaks.py` marks five there. grpcio's `call` and `error`: `error` over 80 parts (156,000 turns) goes from 118 to 133 MB, then takes 0.9 MB in the last 78,000 turns: a level, reached late; `call` was not run that long.
+pandas' `merge`, `to_dict`, `to_csv`: less than 1 MB in the second half, and slower and slower. The programs of this folder give what CPython gives. The rest of this page is about 85c881c.
+
 | Step | What differs | Cause | Kind |
 |---|---|---|---|
 | sources, Pillow | its program stopped: `encoder libtiff not available` | `libtiff-dev` was missing on the machine; CPython 3.12.13 with Pillow compiled there stops with the same message. With `libtiff-dev`: ok. `setup.sh` is corrected | conditions |
 | sources, numpy | last digit of `a @ a.T`: 1.2653061224489797, and 1.2653061224489794 in `numpy.out` | no BLAS on the machine: numpy's own loop adds one product after the other, the wheel uses OpenBLAS. The plain sum made with CPython's floats gives ...797, and numpy compiled for CPython 3.12.13 on this machine prints the same line: the two outputs are equal | conditions |
+| sources, 7234f46 | the ten compile and run; nine lines `ok`, numpy `FAILED` for that same digit and nothing else (the title of commit a2127dc, "ten of ten", leaves this out) | as above | conditions |
 | suite, multidict | 11 failures (13 expected): 10 for the names of keyword arguments, 1 for the references of a text | names of keyword arguments are plain texts here (README). `test_from_kwargs_with_an_equal_str_subclass_key[ci-c-*]` passes in the whole suite and fails alone, see below. So the two of the 13 that pass now are `[ci-c-False]` and `[ci-c-True]` | limit of the README, and a fault |
 | suite, greenlet | 172 run, `test_issue251_issue252_need_to_collect_in_background` fails | the main greenlet of a finished thread is kept (README) | limit |
 | suite, Pillow | first run: no test played, `test_imagetk.py` could not be read | there is no Tcl on the machine, and `import tkinter` raised `NotImplementedError`, not `ImportError`: see below. With `libtk8.6`, which `setup.sh` now installs: 5583 pass, 141 skipped, 3 xfailed, the counts of CPython on this machine | **fault** |
