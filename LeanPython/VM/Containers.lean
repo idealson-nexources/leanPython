@@ -217,7 +217,7 @@ def initDicts : BaseIO Unit := do
     if a.size > 2 then typeError s!"{n} expected at most 1 argument, got {a.size - 1}"
     if let some v := a[1]? then dictUpdate r v
     if ← anyOwn.get then for (k, v) in kw do dictSetR r (← argKey k) v
-    else for (k, v) in kw do modDict r (·.setStr k v)
+    else for (k, v) in kw do putStr r k v
     return .none
   reg dictT "__init__" fun a kw => do upd (← dref a[0]!) a kw "dict"
   reg dictT "update" fun a kw => do upd (← dref a[0]!) a kw "update"
@@ -238,11 +238,11 @@ def initDicts : BaseIO Unit := do
       let some k ← next? it | break
       if let .dict r := o then dictSetR r k v else setitem o k v
     return o
-  regS dictT "get" "key, default=None, /" fun d a => return (← dictGet? (← rdDict (← dref d)) a[0]!).getD (dUnb a[1]! .none)
+  regS dictT "get" "key, default=None, /" fun d a => return (← dictGetR (← dref d) a[0]!).getD (dUnb a[1]! .none)
   regS dictT "setdefault" "key, default=None, /" fun d a => do
     let r ← dref d
     let h ← hashV a[0]!
-    if let some i ← (← rdDict r).find h a[0]! eqv then return (← rdDict r).entries[i]!.v
+    if let some i ← Dict.findIn r h a[0]! eqv then return (← rdDict r).entries[i]!.v
     let v := dUnb a[1]! .none
     modDict r (·.push h a[0]! v)
     return v
@@ -286,7 +286,7 @@ def initDicts : BaseIO Unit := do
   regS dictT "__ior__" "value, /" fun v a => do dictUpdate (← dref v) a[0]!; return v
   -- `__missing__` applies to subclasses
   regS dictT "__getitem__" "key, /" fun v a => do
-    match ← dictGet? (← rdDict (← dref v)) a[0]! with
+    match ← dictGetR (← dref v) a[0]! with
     | some v => return v
     | none =>
       if v matches .obj .. then if let some f ← special v "__missing__" then return ← call f #[v, a[0]!]

@@ -708,6 +708,21 @@ def isDataDescr (attr : Value) : BaseIO Bool := do
   | .obj c _ _ => return exactly c propT || (← lookupMro c "__set__").isSome || (← lookupMro c "__delete__").isSome
   | _ => return false
 
+/-- What the `Dict` of built-in names in a frame or a function stands for, if it is no dict of names (`standFor` in Eval.lean): those names as the program gave
+them, and the globals, an object that it keeps alive, or `unbound` for a plain dict. -/
+def standsFor (d : U) : BaseIO (Option (Value × Value)) := do
+  let some w := (← rdDict d).fwd | return none
+  if w.addr == Dict.ofClass.addr then return none
+  match (← rdDict w).slots with
+  | #[.dummy, .bool true, b, g] => return some (b, g)
+  | _ => return none
+/-- The globals and the built-in names of a frame or a function as the program gave them. -/
+def globalsOf (globals builtins : U) : BaseIO Value := do
+  match ← standsFor builtins with
+  | none | some (_, .unbound) => return .dict globals
+  | some (_, g) => return g
+def builtinsOf (builtins : U) : BaseIO Value := return match ← standsFor builtins with | some (b, _) => b | none => .dict builtins
+
 /-- Where a function keeps its attributes: the dict of `FuncData.attrs`, unless that one only refers to an instance of a subclass of `dict`. -/
 def funcDict (r : U) : BaseIO U := do
   let d := (← rdFunc r).attrs
@@ -755,7 +770,9 @@ def objAttr (v : @& Value) (name : Nm) : M (Option Value) := do
         let hidden ← match a with | .obj ac _ _ => pure (exactly ac propT || (← lookupMro ac "__get__").isSome) | _ => pure true
         if hidden then return some (← bind a v c)
     if let some d ← dictOf? v then
-      if let some x := (← rdDict d).getStr? name then return some x
+      match ← askStr d name with
+      | .unbound => pure ()
+      | x => return some x
     match ca with
     | some a => return some (← bind a v c)
     | none => return none
@@ -779,7 +796,7 @@ partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
   if !asCls then if !(← inMro r cr) then
     -- the object may stand for another one
     if let some k ← getattr? self "__class__" then if let .cls kr := k then r := kr
-  match ← mroStrAfter r cr name.h name.s with
+  match ← (do match ← mroStrAfter r cr name.h name.s with | .dummy => mroAsk r cr.raw name | a => return a : M Value) with
   | .unbound => return none
   | a =>
     if !asCls then return some (← bind a self start)
@@ -801,22 +818,22 @@ partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
     objAttr v name
   | .module r =>
     let mut d ← rdDict r
-    if let some x := d.getStr? name then
+    if let some x ← d.ask name then
       if x matches .none then
         -- filled in when `importlib` takes over
         if (name == "__spec__" || name == "__loader__") && (← warmMod.get) matches .none then
           if !((d.getStr? "__name__") matches some (.str "__main__")) then
             (← warmHook.get)
             d ← rdDict r
-            return d.getStr? name
+            return ← d.ask name
         return some .none
       if name != "__dict__" && name != "__class__" then return some x
     else if r.addr == sysD.addr && (name == "meta_path" || name == "path_hooks" || name == "path_importer_cache") && (← warmMod.get) matches .none then
       (← warmHook.get)
       d ← rdDict r
-      if let some x := d.getStr? name then return some x
+      if let some x ← d.ask name then return some x
     if let some x ← objAttr v name then return some x
-    if let some g := d.getStr? "__getattr__" then return some (← call g #[.str name])
+    if let some g ← d.ask "__getattr__" then return some (← call g #[.str name])
     return none
   | .meth _ f _ =>
     if let some x ← objAttr v name then return some x
@@ -866,6 +883,15 @@ def tryAttr (v : @& Value) (name : Nm) : M (Option Value) := do
   catch e => if ← isExc e "AttributeError" then return none else if e.is (← nothingGot.get) then nothingGot.set .none; return none else throw e
 
 def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name else c.qual
+/-- The full name of a class, as `type.__repr__` shows it: `tp_name` where the module is no text or `builtins`. A static type of C (`native` and `builtin`) is
+known by that name alone, whatever its dict holds. -/
+def qualName (c : Value) : BaseIO String := do
+  let .cls r := c | return "?"
+  let cd ← rdCls r
+  let m := match (← rdDict cd.ns).getStr? "__module__" with
+    | some (.str m) => if cd.native && cd.builtin then cd.module else m
+    | _ => if cd.native || cd.builtin then cd.module else "builtins"
+  return if m == "builtins" then cd.name else m ++ "." ++ cd.qualname
 
 /-- Look up a special method on the type; result still needs `self` as first argument. -/
 def special (v : @& Value) (name : Nm) : M (Option Value) := do
@@ -900,7 +926,7 @@ def callMeth (v : Value) (name : Nm) (args : Array Value) (kw : Kw := #[]) : M V
         match a with
         | .func _ | .bi _ 1 _ | .bi _ 2 _ =>
           let x ← rdDict d
-          if !cd.hasDict || x.fwd.isNone && (x.live == 0 || (x.getStr? name).isNone) then
+          if !cd.hasDict || x.fwd.isNone && (x.live == 0 || x.findStrU name.h name.s == Dict.nowhere) then
             return ← callKw a (#[v] ++ args) kw
         | _ => pure ()
     callKw (← getattr v name) args kw
@@ -933,7 +959,7 @@ where
     | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← tpName dd.owner}' objects is not writable"
   plain (c : Value) (ca : Option Value) : M Unit := do
     match ← dictOf? v with
-    | some d => modDict d (·.setStr name x)
+    | some d => putStr d name x
     | none =>
       let cn ← tpName c
       let m := if ca.isSome then s!"'{cn}' object attribute '{name}' is read-only" else s!"'{cn}' object has no attribute '{name}'"
@@ -963,8 +989,7 @@ where
     let some d ← dictOf? v | do
       if (← lookupMro (← typeOfM v) name).isNone then notThere v name
       attrError s!"'{← clsName (← typeOfM v)}' object attribute '{name}' is read-only"
-    if ((← rdDict d).getStr? name).isNone then notThere v name
-    modDict d (·.eraseStr name)
+    if !(← dropStr d name) then notThere v name
 
 /-- Weak references by guard key. -/
 initialize weakTab : Cell (Std.HashMap USize (Array U)) ← mkCell {}
@@ -1017,6 +1042,7 @@ partial def refreshCls (r : U) (name : String) (isSet : Bool) : BaseIO Unit := d
       | "__setattr__" | "__delattr__" => some ({ · with hasSetattr := true })
       | "__getattribute__" => some ({ · with hasGetattribute := true })
       | "__del__" => some ({ · with hasDel := true })
+      | "__eq__" => some ({ · with ownEq := true })
       | _ => none
     if let some f := f then go f r
 where
@@ -1049,7 +1075,8 @@ def wasFromC : BaseIO Bool := do
 /-- `tp_name`, which a type made by C code gives with its module. -/
 def ClassData.fullName (d : ClassData) : String := if d.native && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
 def immutable {α : Type} (cd : ClassData) (name : String) : M α := do
-  let q := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
+  let d ← rdDict cd.ns
+  let q := if cd.native then "" else match d.getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
   typeError s!"cannot set '{name}' attribute of immutable type '{q}{if q.isEmpty then cd.fullName else cd.name}'"
 
 /-- Attributes that programs changed in classes that modules written in C make for each interpreter, and which are here the same for all: the class,
@@ -1099,13 +1126,13 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
     | some s => discard <| callFound s a ac (if x matches .unbound then #[v] else #[v, x]); held a; held x; return
     | none => pure ()
   | _ => pure ()
-  let was := (← rdDict cd.ns).getStr? name
+  let was := match ← askStr cd.ns name with | .unbound => none | v => some v
   if cd.builtin && !cd.native then
     if !(← patched.get).any fun (c, n, _) => c.addr == r.addr && n.s == name.s then patched.modify (·.push (r, name, was.getD .unbound))
   if x matches .unbound then
     if was.isNone then notThere v name
-    modDict cd.ns (·.eraseStr name)
-  else modDict cd.ns (·.setStr name x)
+    discard <| dropStr cd.ns name
+  else putStr cd.ns name x
   refreshCls r name !(x matches .unbound)
 
 /-- Default attribute assignment, or deletion when `x` is `unbound`. -/
@@ -1898,6 +1925,17 @@ def customMro (c mcls : Value) : M (Option (Array Value)) := do
 /-- `__dict__` descriptor of classes whose instances have attributes. -/
 initialize dictDescr : Cell (Value → BaseIO Value × BaseIO Value) ← mkCell fun _ => (pure .none, pure .none)
 
+/-- `repr` of a class. -/
+def clsText (c : Value) : BaseIO String := return s!"<class '{← qualName c}'>"
+/-- The names that `type.__new__` looks for in the namespace of a class, most of which are seldom there. -/
+@[reducible] def clsNames : Array String := #["__slots__", "__new__", "__init_subclass__", "__class_getitem__", "__eq__", "__hash__", "__classcell__", "__classdictcell__",
+  "__qualname__", "__module__", "__getattribute__", "__setattr__", "__delattr__", "__del__", "__dict__", "__doc__"]
+def clsHashes : ByteArray × UInt64 := nameHashes clsNames
+/-- `askStr` for the name `i` of `clsNames`, `seen` being what `whichNames` said of them. -/
+@[inline] def askNamed (seen : UInt32) (ns : U) (i : Nat) (n : String) (_ : clsNames[i]? = some n := by rfl) : M Value :=
+  if seen &&& (1 <<< i.toUInt32) == 0 then return .unbound else askStr ns n
+@[inline] def hasNamed (seen : UInt32) (ns : U) (i : Nat) (n : String) (h : clsNames[i]? = some n := by rfl) : M Bool := do
+  return !((← askNamed seen ns i n h) matches .unbound)
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
@@ -1913,7 +1951,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     if bd.final then typeError s!"type '{← if bd.native then pure bd.fullName else qname bd}' is not an acceptable base type"
     if (bases.extract 0 i).any (isCls b ·) then typeError s!"duplicate base class {bd.name}"
     mros := mros ++ [bd.mro.toList]
-    cd := { cd with mixed := cd.mixed || bd.mixed, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
+    cd := { cd with mixed := cd.mixed || bd.mixed, ownEq := cd.ownEq || bd.ownEq, hasGetattribute := cd.hasGetattribute || bd.hasGetattribute, hasSetattr := cd.hasSetattr || bd.hasSetattr
                     seqMap := (if cd.seqMap == 0 then bd.seqMap else cd.seqMap), hasDel := cd.hasDel || bd.hasDel, hasDict := cd.hasDict || bd.hasDict, hasWeak := cd.hasWeak || bd.hasWeak }
     if layout matches .unbound then
       layout := bd.layout
@@ -1922,13 +1960,13 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       layout := bd.layout
       cd := { cd with nslots := bd.nslots }
     else if !(← isSubclassRaw layout bd.layout) then typeError "multiple bases have instance lay-out conflict"
-  let d ← rdDict ns
   let baseDict := cd.hasDict
   let baseWeak := cd.hasWeak
   let mut members := #[]
-  match d.getStr? "__slots__" with
-  | none => cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
-  | some s =>
+  let seen ← whichNames ns clsHashes.1 clsHashes.2
+  match ← askNamed seen ns 0 "__slots__" with
+  | .unbound => cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
+  | s =>
     let raw ← match s.prim with
       | .str x => pure #[Value.str x]
       | .tuple a => pure a
@@ -1947,49 +1985,61 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       else
         if !isIdent n then typeError "__slots__ must be identifiers"
         let n := mangleName name n
-        if (d.getStr? n).isSome && n != "__qualname__" && n != "__classcell__" then valueError s!"'{n}' in __slots__ conflicts with class variable"
+        if n != "__qualname__" && n != "__classcell__" then if ← hasStr ns n then valueError s!"'{n}' in __slots__ conflicts with class variable"
         if !members.contains n then members := members.push n
   members := members.qsort (· < ·)
   -- these are implicitly static / class methods
-  if let some f@(.func _) := d.getStr? "__new__" then modDict ns (·.setStr "__new__" (← mkObj staticT (.staticm (← mkU f))))
-  for n in ["__init_subclass__", "__class_getitem__"] do
-    if let some f@(.func _) := d.getStr? n then modDict ns (·.setStr n (← mkObj classmT (.classm (← mkU f))))
-  if (d.getStr? "__eq__").isSome && (d.getStr? "__hash__").isNone then modDict ns (·.setStr "__hash__" .none)
-  let classcell := d.getStr? "__classcell__"
-  if classcell.isSome then modDict ns (·.eraseStr "__classcell__")
+  if let f@(.func _) ← askNamed seen ns 1 "__new__" then putStr ns "__new__" (← mkObj staticT (.staticm (← mkU f)))
+  if let f@(.func _) ← askNamed seen ns 2 "__init_subclass__" then putStr ns "__init_subclass__" (← mkObj classmT (.classm (← mkU f)))
+  if let f@(.func _) ← askNamed seen ns 3 "__class_getitem__" then putStr ns "__class_getitem__" (← mkObj classmT (.classm (← mkU f)))
+  let (equal, hashed) := (← hasNamed seen ns 4 "__eq__", ← hasNamed seen ns 5 "__hash__")
+  if equal then
+    cd := { cd with ownEq := true }
+    if !hashed then putStr ns "__hash__" .none
+  let classcell ← askNamed seen ns 6 "__classcell__"
+  if !(classcell matches .unbound) then discard <| dropStr ns "__classcell__"
+  let dictcell ← askNamed seen ns 7 "__classdictcell__"
+  if !(dictcell matches .unbound) then discard <| dropStr ns "__classdictcell__"
   let r ← mkU cd
   clsGrew
   let c := Value.cls r
-  match d.getStr? "__qualname__" with
-  | some q => match q.prim with
+  match ← askNamed seen ns 8 "__qualname__" with
+  | .unbound => pure ()
+  | q => match q.prim with
     | .str q => do
-      modDict ns (·.eraseStr "__qualname__")
+      discard <| dropStr ns "__qualname__"
       modCls r ({ · with qual := q })
     | _ => typeError s!"type __qualname__ must be a str, not {← typeName q}"
-  | none => pure ()
-  if (d.getStr? "__module__").isNone then
+  if !(← hasNamed seen ns 9 "__module__") then
     if let some f ← curFrame.get then
-      if let some m := (← rdDict f.globals).getStr? "__name__" then modDict ns (·.setStr "__module__" m)
+      match ← askStr f.globals "__name__" with
+      | .unbound => pure ()
+      | m => putStr ns "__module__" m
+  let (ga, sa, de) := (← hasNamed seen ns 10 "__getattribute__", (← hasNamed seen ns 11 "__setattr__") || (← hasNamed seen ns 12 "__delattr__"), ← hasNamed seen ns 13 "__del__")
   modCls r fun cd => { cd with
     layout := if members.isEmpty && !(layout matches .unbound) then layout else c
     nslots := cd.nslots + members.size
-    hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
-    hasSetattr := cd.hasSetattr || (d.getStr? "__setattr__").isSome || (d.getStr? "__delattr__").isSome
-    hasDel := cd.hasDel || (d.getStr? "__del__").isSome }
-  for h : i in [0:members.size] do modDict ns (·.setStr members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size)))
+    hasGetattribute := cd.hasGetattribute || ga
+    hasSetattr := cd.hasSetattr || sa
+    hasDel := cd.hasDel || de }
+  for h : i in [0:members.size] do putStr ns members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size))
+  -- a slot may have one of the names that follow
+  let seen := if members.isEmpty then seen else 0xFFFFFFFF
   let (dd, wd) := (← dictDescr.get) c
-  if cd.hasDict && !baseDict && ((← rdDict ns).getStr? "__dict__").isNone then modDict ns (·.setStr "__dict__" (← dd))
+  if cd.hasDict && !baseDict then if !(← hasNamed seen ns 14 "__dict__") then putStr ns "__dict__" (← dd)
   -- a base in C may allow them without the attribute, and another one give the shape
   let fresh ← if !baseWeak then pure true else match layout with
     | .cls l => if (← rdCls l).hasWeak then pure false else bases.allM fun b => return (← lookupMro b "__weakref__").isNone
     | _ => pure false
-  if cd.hasWeak && fresh then modDict ns (·.setStr "__weakref__" (← wd))
-  if ((← rdDict ns).getStr? "__doc__").isNone then modDict ns (·.setStr "__doc__" .none)
-  match classcell with
-  | some v => match cell? v with
+  if cd.hasWeak && fresh then putStr ns "__weakref__" (← wd)
+  if !(← hasNamed seen ns 15 "__doc__") then putStr ns "__doc__" .none
+  if !(classcell matches .unbound) then match cell? classcell with
     | some u => (u.ref Value).set c
-    | none => typeError s!"type.__new__ expected __classcell__ to be a cell, not {← typeName v}"
-  | none => pure ()
+    | none => typeError s!"__classcell__ must be a nonlocal cell, not {← clsText (← typeOfM classcell)}"
+  if !(dictcell matches .unbound) then match cell? dictcell with
+    -- from now on what the class has: no more the mapping of `__prepare__`
+    | some u => (u.ref Value).set (.dict ns)
+    | none => typeError s!"__classdictcell__ must be a nonlocal cell, not {← clsText (← typeOfM dictcell)}"
   let std ← c3 (mros ++ [bases.toList])
   match ← customMro c mcls with
   | some l => modCls r fun cd => { cd with mro := l }
@@ -2004,7 +2054,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       modCls br ({ · with subs := subs.push (r.raw, key) })
   -- an entry in the table marks the class as alive
   weakTab.modify fun t => if t.contains key then t else t.insert key #[]
-  for (k, v) in d.items do
+  for (k, v) in (← rdDict ns).items do
     if let .obj vc _ _ := v then
       if let some f ← lookupMro vc "__set_name__" then
         try discard <| call (← bind f v vc) #[c, k]
@@ -2052,7 +2102,7 @@ def referents (v : Value) : BaseIO (Array Value) := do
       return d.bases.push (.dict d.ns)
     | .func r => do
       let f ← rdFunc r
-      return f.defaults ++ f.caps ++ #[f.kwDefaults, .dict f.globals, .dict (← funcDict r), f.code.self]
+      return f.defaults ++ f.caps ++ #[f.kwDefaults, ← globalsOf f.globals f.builtins, .dict (← funcDict r), f.code.self]
     | .gen _ r => do
       -- as in CPython, a running frame does not show what it holds
       let st ← (r.ref GenState).get

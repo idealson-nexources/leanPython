@@ -473,10 +473,11 @@ def withUnit (ste : Nat) (name qual : String) (params : Array String) (isAsync i
         slots := slots.insert n slotNames.size
         slotNames := slotNames.push n
     for n in cellNames.qsort (· < ·) do cells := cells.push slots[n]!
-  else if s.needsClass then
-    slotNames := #["__class__"]
-    slots := slots.insert "__class__" 0
-    cells := #[0]
+  else for (n, on) in [("__class__", s.needsClass), ("__classdict__", s.needsClassdict)] do
+    if on then
+      cells := cells.push slotNames.size
+      slots := slots.insert n slotNames.size
+      slotNames := slotNames.push n
   let free := s.order.filter fun n => n != "__classdict__" && let f := s.syms[n]!; scopeBits f == sFree || ((s.kind == .cls || s.seesClass) && has f dFreeClass)
   let mut first := none
   for n in free.qsort (· < ·) do

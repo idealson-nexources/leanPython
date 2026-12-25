@@ -136,13 +136,18 @@ partial def setContext (e ctx : Value) : BaseIO Unit := do
 def localsOf (fr : Frame) : M Value := do
   if !fr.code.info.useNs && (fr.ns.isSome || !(fr.nsObj matches .unbound) || fr.code.info.flags &&& 2 == 0) then
     let ns := if !(fr.nsObj matches .unbound) then fr.nsObj else .dict (fr.ns.getD fr.globals)
-    -- the variables of a comprehension that is running are only seen in a copy
     let i := fr.code.info
     let raw ← fr.locals.get
+    -- the scopes of annotations have the namespace for a variable, which goes there itself, as in CPython
+    let at_ := i.slotNames.findIdx? (· == "__classdict__")
+    if let some k := at_ then if let .cell c := raw[k]! then
+      let v ← (c.ref Value).get
+      if !(v matches .unbound) then setitem ns (.str "__classdict__") v
+    -- the variables of a comprehension that is running are only seen in a copy
     let mut out := Dict.empty
     for h : k in [0:i.slotNames.size] do
       let some n := shownSlot i.slotNames[k] | continue
-      if i.cells.contains k && i.hasClass && k == 0 || i.caps.any (·.2 == k) then continue
+      if i.cells.contains k && i.hasClass && k == 0 || at_ == some k || i.caps.any (·.2 == k) then continue
       let v ← match raw[k]! with | .cell c => (c.ref Value).get | v => pure v
       if !(v matches .unbound) then out := out.setStr n v
     if out.live == 0 then return ns
@@ -164,9 +169,9 @@ def localsOf (fr : Frame) : M Value := do
       | .cell c => (c.ref Value).get
       | v => pure v
     if v matches .unbound then
-      if !found.contains n then modDict d (·.eraseStr n)
+      if !found.contains n then discard <| dropStr d n
     else
-      modDict d (·.setStr n v)
+      putStr d n v
       found := found.push n
   return .dict d
 
@@ -204,7 +209,7 @@ def storeLocals (fr : Frame) : M Unit := do
     if names[i].startsWith slotMark then continue
     let raw := (← fr.locals.get)[i]!
     let old ← match raw with | .cell c => (c.ref Value).get | v => pure v
-    let v := (d.getStr? names[i]).getD .unbound
+    let v := (← d.ask names[i]).getD .unbound
     if v.is old || (v matches .unbound) && (old matches .unbound) then continue
     let v ← if v matches .unbound then do
         issue "RuntimeWarning" s!"assigning None to unbound local '{names[i]}'"
@@ -540,69 +545,121 @@ def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
 -- Names
 -- ============================================================
 
-/-- Was some mapping that looks names up in its own way given as globals or builtins? The `Dict` that stands for it in frames knows it, in the cell of its
-`fwd`: a dict with three slots, `dummy`, which no other dict that a `fwd` leads to has there, `true` and the mapping; or `false` and, for a dict of a
-subclass, the same object around `None`, for it holds this very dict. A table here would keep both for ever. -/
+/-- Was something else than a plain dict given as globals or builtins? The `Dict` that stands for it in frames knows it, in the cell of its `fwd`: a dict with
+three or four slots, `dummy`, which no other dict that a `fwd` leads to has there, and
+- `false` and, for a dict of a subclass that looks names up in its own way, the same object around `None`, for it holds this very dict. The guard of an object
+  that has a finalizer is left out: held here, it would put the end of the object off to a collection. A table here would keep both for ever;
+- `true` and the mapping, in an empty dict;
+- `true`, the mapping or dict of the built-in names and the globals, in an empty dict given as built-in names: that keeps the globals alive as an object. -/
 initialize oddSeen : Cell Bool ← mkCell false
+/-- The dict in an instance of a subclass of `dict`, which may have a finalizer. -/
+def subDict? : Value → Option U
+  | .obj _ _ (.dict d) | .obj _ _ (.owned _ (.dict d)) => some d
+  | _ => none
 /-- Does the class of a dict change how items are read? -/
 def isOdd (v : Value) (missing : Bool) : BaseIO Bool := do
-  let .obj c _ (.dict _) := v | return false
-  if let some (.func _) ← lookupMro c "__getitem__" then return true
-  return missing && ((← lookupMro c "__missing__") matches some (.func _))
+  if (subDict? v).isNone then return false
+  let .obj c _ _ := v | return false
+  if !((← lookupMro c "__getitem__") matches none | some (.bi ..)) then return true
+  return missing && (← lookupMro c "__missing__").isSome
 /-- The mapping that `d` stands for, if there is one. -/
 def oddOf (d : U) : BaseIO Value := do
   let some w := (← rdDict d).fwd | return .unbound
   -- the dict of a class: what it leads to is no dict
   if w.addr == Dict.ofClass.addr then return .unbound
   match (← rdDict w).slots with
-  | #[.dummy, .bool true, v] => return v
+  | #[.dummy, .bool true, .cell u] => (u.ref Value).get
+  | #[.dummy, .bool true, v] | #[.dummy, .bool true, v, _] => return v
   | #[.dummy, .bool false, .obj c a _] => return .obj c a (.dict d)
   | _ => return .unbound
 /-- Look `n` up in the mapping that `d` stands for. -/
 def oddGet (d : U) (n : String) : M Value := do
   let o ← oddOf d
   if o matches .unbound then return .unbound
+  if let .dict r := o then return ← askStr r n
   try getitem o (.str n) catch e => if ← isExc e "KeyError" then return .unbound else throw e
-private def oddMark (own : Bool) (v : Value) : BaseIO U := do
+private def oddMark (own : Bool) (v : Value) (more : Array Value := #[]) : BaseIO U := do
   oddSeen.set true
-  mkU { Dict.empty with slots := #[.dummy, .bool own, v] }
+  mkU { Dict.empty with slots := (#[.dummy, .bool own, v] : Array Value) ++ more }
 /-- Remember the globals `v`, a dict of a subclass. -/
 def noteGlobals (v : Value) : BaseIO Unit := do
-  if let .obj c a (.dict d) := v then
+  if let some d := subDict? v then if let .obj c a _ := v then
     if ← isOdd v true then
       if (← oddOf d) matches .unbound then
         let w ← oddMark false (.obj c a .none)
         modDict d ({ · with fwd := some w })
 
-/-- An empty dict standing for the mapping `v`. -/
+/-- An empty dict standing for the mapping `v`; for the one that a cell of closures holds when it is asked, if `v` is that cell. -/
 def standIn (v : Value) : BaseIO U := do mkU { Dict.empty with fwd := some (← oddMark true v) }
+/-- The same for the built-in names `b` of code whose globals are the object `g` (see `oddSeen`). -/
+def standFor (b g : Value) : BaseIO U := do mkU { Dict.empty with fwd := some (← oddMark true b #[g]) }
+/-- Do the globals `d` read all items in their own way, those that the dict holds too? Only bytecode asks them then (`lookupAsked`). -/
+def readsOdd (d : U) : BaseIO Bool := do
+  if !(← oddSeen.get) then return false
+  match ← oddOf d with
+  | .unbound => return false
+  | o => isOdd o false
+/-- One of the built-in names `d`. -/
+def builtinOf (d : U) (n : String) : M Value := do
+  match ← askStr d n with
+  | .unbound => if ← oddSeen.get then oddGet d n else return .unbound
+  | v => return v
 
-/-- A name that neither dict holds as such. -/
-def lookupOdd (fr : Frame) (n : String) (p : Nat) : M Value := do
+/-- A name that neither dict holds as such. `LOAD_NAME` (`loc`) does not ask the globals, unless they are the namespace of the code too. -/
+def lookupRest (loc : Bool) (fr : @& Frame) (n : @& String) (p : @& Nat) : M Value := do
+  setPos p
   if ← oddSeen.get then
-    for d in [fr.globals, fr.builtins] do
-      match ← oddGet d n with
+    if !loc || fr.code.info.useNs || fr.ns.isNone && (fr.nsObj matches .unbound) then match ← oddGet fr.globals n with
       | .unbound => pure ()
       | v => return v
-  -- keys that only claim to be equal to the name
-  for d in [← rdDict fr.globals, ← rdDict fr.builtins] do
-    if d.entries.any fun e => e.k matches .obj .. then
-      if let some v ← dictGet? d (.str n) then return v
-  setPos p
+    match ← oddGet fr.builtins n with
+    | .unbound => pure ()
+    | v => return v
   nameError n
 
-def lookupGlobal (fr : Frame) (n : Nm) (p : Nat) : M Value := do
+/-- `lookupGlobal` where a key must be asked if it is the name. -/
+@[noinline] def lookupAsk (loc : Bool) (fr : @& Frame) (n : @& Nm) (p : @& Nat) : M Value := do
+  setPos p
+  match ← askStr fr.globals n with
+  | .unbound => match ← askStr fr.builtins n with
+    | .unbound => lookupRest loc fr n.s p
+    | v => return v
+  | v => return v
+
+def lookupGlobal (fr : @& Frame) (n : @& Nm) (p : @& Nat) : M Value := do
   match ← dictStr fr.globals n.h n.s with
   | .unbound => match ← dictStr fr.builtins n.h n.s with
-    | .unbound => lookupOdd fr n.s p
+    | .unbound => lookupRest false fr n.s p
+    | .dummy => lookupAsk false fr n p
     | v => return v
+  | .dummy => lookupAsk false fr n p
   | .none =>
     -- filled in when `importlib` takes over, see `getattr?`
     if (n.s == "__spec__" || n.s == "__loader__") && (← warmMod.get) matches .none then
       if !((← rdDict fr.globals).getStr? "__name__" matches some (.str "__main__")) then
         (← warmHook.get)
-        return ← dictStr fr.globals n.h n.s
+        return ← askStr fr.globals n
     return .none
+  | v => return v
+/-- A name that the code of a class, of a module or of a scope of annotations did not find in its own namespace. -/
+def lookupName (fr : @& Frame) (n : @& Nm) (p : @& Nat) : M Value := do
+  match ← dictStr fr.globals n.h n.s with
+  | .unbound => match ← dictStr fr.builtins n.h n.s with
+    | .unbound => lookupRest true fr n.s p
+    | .dummy => lookupAsk true fr n p
+    | v => return v
+  | .dummy => lookupAsk true fr n p
+  | .none => lookupGlobal fr n p
+  | v => return v
+/-- `LOAD_GLOBAL`, for any globals. -/
+def lookupAsked (fr : Frame) (n : Nm) (p : Nat) : M Value := do
+  if !(← oddSeen.get) then return ← lookupGlobal fr n p
+  if (← oddOf fr.globals) matches .unbound then return ← lookupGlobal fr n p
+  setPos p
+  match ← oddGet fr.globals n.s with
+  | .unbound => match ← builtinOf fr.builtins n.s with
+    | .unbound => nameError n.s
+    | v => return v
   | v => return v
 
 @[inline] def setLoc (fr : Frame) (i : Nat) (v : Value) : M Unit := do
@@ -703,7 +760,9 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
     let own : M Value := do
       if k &&& 2 == 0 then return .unbound
       if (← rdDict d).fwd.isSome then return ← getattr o n
-      dictStr d n.h n.s
+      match ← dictStr d n.h n.s with
+      | .dummy => askStr d n
+      | v => return v
     match a with
     | .desc _ r => ((← (r.ref DescData).get).get o : M Value).cases (err := fetchLast cr o n) pure
     | .func _ | .bi _ 1 _ | .bi _ 2 _ => match ← own with
@@ -734,7 +793,7 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
       | .unbound => if a matches .unbound then getattr o n else return a
       | v => return v
   | .module r => match ← dictStr r n.h n.s with
-    | .unbound | .none => getattr o n
+    | .unbound | .none | .dummy => getattr o n
     | v => if n.s == "__dict__" || n.s == "__class__" then getattr o n else return v
   | _ => getattr o n
 
@@ -750,7 +809,7 @@ def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
     match a with
     | .unbound | .func _ | .none | .int _ | .str _ | .bool _ | .tuple _ | .dict _ | .list _ | .bi .. =>
       if (← rdDict d).fwd.isSome then setattr o n v
-      else modDict d (·.setStrH n.h n.s v)
+      else putStr d n v
     | a@(.obj (.cls ar) _ _) => match ← mroStr ar setNm.h setNm.s with
       | s@(.func _) => discard <| call s #[a, o, v]; held a; held v
       | _ => setattr o n v
@@ -769,6 +828,10 @@ initialize codedHook : Cell (Code → BaseIO Code) ← mkCell fun c => pure c
   if (← Compile.observing.get) == 0 then return c
   if c.info.coded || !(← Compile.observes c.info.file) then return c
   (← codedHook.get) c
+/-- What runs of `c`, itself or what `traced` or `observed` made of it, with the globals `g`. -/
+def codedFor (g : U) (c : Code) : BaseIO Code := do if ← readsOdd g then (← codedHook.get) c else return c
+/-- The same as `observed` for a function with the globals `g`. -/
+def observedIn (c : Code) (g : U) : BaseIO Code := do codedFor g (← observed c)
 /-- The last number given to a code object or to a changed function (`_Py_next_func_version`). -/
 initialize lastFuncTag : Cell Nat ← mkCell 0
 def nextFuncTag : BaseIO Nat := lastFuncTag.modifyGet fun n => (n + 1, n + 1)
@@ -781,15 +844,26 @@ def mkLocals (i : CodeInfo) (args : Array Value) (caps : Array Value) : BaseIO (
   for h : k in [0:i.caps.size] do a := a.set! i.caps[k].2 caps[k]!
   return a
 
+/-- The variable `__classdict__` of the body of a class: what the scopes of annotations in it look names up in. It is the namespace of the body, until `type.__new__`
+puts there the dict of the new class. The bytecode of a body has it too, but makes it by itself. -/
+def classdictOf (fr : Frame) : BaseIO (Option U) := do
+  let i := fr.code.info
+  if i.cells.size ≤ (if i.hasClass then 1 else 0) || i.coded || i.useNs then return none
+  let some k := i.slotNames.findIdx? (· == "__classdict__") | return none
+  let some (.cell u) := (← fr.locals.get)[k]? | return none
+  if (← (u.ref Value).get) matches .unbound then
+    (u.ref Value).set (if fr.nsObj matches .unbound then .dict (fr.ns.getD fr.globals) else fr.nsObj)
+  return some u
+
 /-- Built-in names for code running in `globals`. -/
-def builtinsFor (globals : U) : BaseIO U := do
-  match (← rdDict globals).getStr? "__builtins__" with
-  | some (.module d) => return d
-  | some v =>
-    if ← isOdd v true then
-      return ← standIn v
-    match v.prim with | .dict d | .mproxy (.dict d) => return d | _ => return builtinsD
-  | none => match ← curFrame.get with | some f => return f.builtins | none => return builtinsD
+def builtinsFor (globals : U) (obj : Value := .unbound) : BaseIO U := do
+  let b ← match (← rdDict globals).getStr? "__builtins__" with
+    | some (.module d) | some (.dict d) | some (.mproxy (.dict d)) => pure (.dict d)
+    | some v => pure (if v matches .obj .. then v else .dict builtinsD)
+    | none => match ← curFrame.get with | some f => builtinsOf f.builtins | none => pure (.dict builtinsD)
+  if (subDict? obj).isSome then return ← standFor b obj
+  if let .dict d := b then return d
+  standFor b .unbound
 
 -- ============================================================
 -- Arguments
@@ -805,25 +879,37 @@ def joinNames (l : List String) : String :=
 
 def unexpectedKw {α : Type} (fd : FuncData) (kw : Kw) (k : String) : M α := do
   let i := fd.code.info
-  let po := (kw.map (·.1)).toList.filter fun k => (i.params.extract 0 i.nposonly).contains k
+  let mut po := []
+  for p in i.params.extract 0 i.nposonly do
+    for (k, _) in kw do
+      if ← (match ← argKey k with | .str s => return s == p | key => eqv (.str p) key : M Bool) then po := po ++ [k]
   if !po.isEmpty then
     typeError s!"{fd.qual}() got some positional-only arguments passed as keyword arguments: '{", ".intercalate po}'"
-  typeError s!"{fd.qual}() got an unexpected keyword argument '{k}'"
+  typeError s!"{fd.qual}() got an unexpected keyword argument '{← strV (← argKey k)}'"
 
 partial def paramIdx (ps : @& Array String) (k : @& String) (j : Nat) : Nat :=
   if h : j < ps.size then if ps[j] == k then j else paramIdx ps k (j + 1) else j
 
-/-- Put keyword arguments, from the `j`th, in the slots `a` of their parameters, the others in `extra`. -/
-partial def placeKw (fd : @& FuncData) (i : @& CodeInfo) (kw : @& Kw) (j : Nat) (a : Array Value) (extra : Dict) : M (Array Value × Dict) := do
+/-- `paramIdx` for the text `k` that may stand for a key of a class derived from `str`: this one is compared with the parameters from `j` to `n`. -/
+@[noinline] def paramAsk (ps : Array String) (k : String) (j n : Nat) : M Nat := do
+  match ← argKey k with
+  | .str _ => return paramIdx ps k 0
+  | key =>
+    for h : q in [j:n] do if ← eqv key (.str (ps[q]?.getD "")) then return q
+    return n
+
+/-- Put keyword arguments, from the `j`th, in the slots `a` of their parameters, the others in `extra`. With `own` some may have been keys that
+are no plain texts (`ownNames`). -/
+partial def placeKw (fd : @& FuncData) (i : @& CodeInfo) (kw : @& Kw) (own : Bool) (j : Nat) (a : Array Value) (extra : Dict) : M (Array Value × Dict) := do
   if h : j < kw.size then
     let (k, v) := kw[j]
-    let q := paramIdx i.params k 0
+    let q ← if own then paramAsk i.params k i.nposonly (i.npos + i.nkw) else pure (paramIdx i.params k 0)
     if q ≥ i.nposonly && q < i.npos + i.nkw then
-      if !(a[q]! matches .unbound) then typeError s!"{fd.qual}() got multiple values for argument '{k}'"
-      placeKw fd i kw (j + 1) (a.set! q v) extra
+      if !(a[q]! matches .unbound) then typeError s!"{fd.qual}() got multiple values for argument '{← strV (← argKey k)}'"
+      placeKw fd i kw own (j + 1) (a.set! q v) extra
     else if i.hasKw then
-      if ← anyOwn.get then placeKw fd i kw (j + 1) a (← dictSet extra (← argKey k) v)
-      else placeKw fd i kw (j + 1) a (extra.setStr k v)
+      if own then placeKw fd i kw own (j + 1) a (← dictSet extra (← argKey k) v)
+      else placeKw fd i kw own (j + 1) a (extra.setStr k v)
     else unexpectedKw fd kw k
   else return (a, extra)
 
@@ -832,11 +918,22 @@ partial def fillDefaults (d : @& Array Value) (first n j : Nat) (a : Array Value
   if j < n then
     fillDefaults d first n (j + 1) (if j ≥ first && (a[j]! matches .unbound) then a.set! j (d[j - first]?.getD .unbound) else a)
   else a
+/-- A parameter remains `unbound` without a default value, and is `dummy` when a key of `__kwdefaults__` must be asked. -/
 partial def fillKwDefaults (d : @& Dict) (ps : @& Array String) (n j : Nat) (a : Array Value) : Array Value :=
   if j < n then
-    fillKwDefaults d ps n (j + 1) (if a[j]! matches .unbound then a.set! j ((d.getStr? ps[j]!).getD .unbound) else a)
+    fillKwDefaults d ps n (j + 1) <| if a[j]! matches .unbound then
+      let s := ps[j]!
+      let i := d.findStrU (hashStr s) s
+      if i < Dict.unsure then a.set! j d.entries[i.toNat]!.v else if i == Dict.nowhere then a else a.set! j .dummy
+    else a
   else a
+def askKwDefaults (d : Dict) (ps : Array String) (n j : Nat) (a : Array Value) : M (Array Value) := do
+  let mut a := a
+  for k in [j:n] do if a[k]! matches .dummy then a := a.set! k ((← d.ask ps[k]!).getD .unbound)
+  return a
 partial def anyUnbound (a : @& Array Value) (n j : Nat) : Bool := j < n && ((a[j]! matches .unbound) || anyUnbound a n (j + 1))
+/-- The same for those that `fillKwDefaults` leaves. -/
+partial def anyLeft (a : @& Array Value) (n j : Nat) : Bool := j < n && ((a[j]! matches .unbound | .dummy) || anyLeft a n (j + 1))
 
 def tooMany (fd : FuncData) (size : Nat) (a : Array Value) : M Unit := do
   let i := fd.code.info
@@ -860,7 +957,7 @@ def bindArgs (fd : @& FuncData) (args : Array Value) (kw : Kw) : M (Array Value)
   let n := i.npos + i.nkw
   let a := padArr (if size > i.npos then args.extract 0 i.npos else args) n
   let (a, extra) ← if kw.isEmpty then pure (a, Dict.empty) else do
-    let r ← placeKw fd i kw 0 a Dict.empty
+    let r ← placeKw fd i kw (← anyOwn.get) 0 a Dict.empty
     -- only the variables hold the arguments now; without this the array would live as long as the call
     letGo kw
     pure r
@@ -870,8 +967,10 @@ def bindArgs (fd : @& FuncData) (args : Array Value) (kw : Kw) : M (Array Value)
   let a ← if i.nkw > 0 && anyUnbound a n i.npos then do
       let kd ← match fd.kwDefaults with | .dict r => rdDict r | _ => pure Dict.empty
       let a := fillKwDefaults kd i.params n i.npos a
-      if anyUnbound a n i.npos then missingArgs fd a i.npos n "keyword-only"
-      pure a
+      if !anyLeft a n i.npos then pure a else do
+        let a ← askKwDefaults kd i.params n i.npos a
+        if anyUnbound a n i.npos then missingArgs fd a i.npos n "keyword-only"
+        pure a
     else pure a
   let a := if i.hasVar then a.push (.tuple var) else a
   if i.hasKw then return a.push (← newDict extra) else return a
@@ -1545,7 +1644,7 @@ def absName (globals : U) (m : String) (level : Nat) : M String := do
 
 /-- Import the submodules of `m` named in the list of a `from … import`; `inAll` when it is `m.__all__`. -/
 partial def submodules (m : Value) (full : String) (names : Array Value) (inAll : Bool := false) : M Unit := do
-  let find (n : String) : M (Option Value) := do match m with | .module d => return (← rdDict d).getStr? n | _ => tryAttr m n
+  let find (n : String) : M (Option Value) := do match m with | .module d => (← rdDict d).ask n | _ => tryAttr m n
   if !inAll && (← find "__path__").isNone then return
   for x in names do
     let .str x := x.prim
@@ -1609,7 +1708,7 @@ def mapValues (v : Value) (keys : Array Value) : M (Option (Array Value)) := do
     let k := keys[i]
     if ← (keys.extract 0 i).anyM (eqv k ·) then valueError s!"mapping pattern checks duplicate key ({← reprV k})"
     let x ← match v with
-      | .dict r => pure ((← dictGet? (← rdDict r) k).getD miss)
+      | .dict r => pure ((← dictGetR r k).getD miss)
       | _ => callMeth v "get" #[k, miss]
     if x.is miss then return none
     vals := vals.push x
@@ -1870,7 +1969,10 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       setPos p
       if let some v ← (try some <$> getitem fr.nsObj (.str n) catch e => if ← isExc e "KeyError" then pure none else throw e) then return v
     else if let some ns := fr.ns then
-      match ← dictStr ns n.h n.s with | .unbound => pure () | v => return v
+      match ← dictStr ns n.h n.s with
+      | .unbound => pure ()
+      | .dummy => setPos p; match ← askStr ns n with | .unbound => pure () | v => return v
+      | v => return v
       if ← oddSeen.get then match ← oddGet ns n with | .unbound => pure () | v => return v
     if let some i := slot then
       match ← rawLoc fr i with
@@ -1878,7 +1980,7 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
         setPos p
         nameError n s!"cannot access free variable '{n}' where it is not associated with a value in enclosing scope"
       | v => return v
-    lookupGlobal fr n p
+    lookupName fr n p
   | .cmp p a rest =>
     if h : rest.size = 1 then
       let (op, b) := rest[0]
@@ -2013,13 +2115,15 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | none => pure Value.none
     let raw ← fr.locals.get
     let caps := i.caps.map fun (p, _) => raw[p]!
-    let ns ← if i.useNs then match fr.ns, fr.nsObj with
+    let ns ← if !i.useNs then pure none else match ← classdictOf fr with
+      | some u => some <$> standIn (.cell u)
+      | none => match fr.ns, fr.nsObj with
         | some n, .unbound => pure (some n)
-        | _, .obj _ _ (.dict d) => do noteGlobals fr.nsObj; pure (some d)
         | _, .unbound =>
           pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
-        | _, o => some <$> standIn o
-      else pure none
+        | _, o => match subDict? o with
+          | some d => do noteGlobals o; pure (some d)
+          | none => some <$> standIn o
     -- through a variable that it shares, a function may hold itself
     if !caps.isEmpty then Gc.tick 0
     return .func (← mkU ({ code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual
@@ -2247,10 +2351,10 @@ partial def evalClass (fr : @& Frame) (code : Code) (p : Nat) (bases : Array E) 
 partial def classWith (fr : @& Frame) (code : Code) (p : Nat) (orig : Array Value) (kwv : Kw) : M Value := do
   let raw ← fr.locals.get
   let caps := code.info.caps.map fun (p, _) => raw[p]!
-  match (← rdDict fr.builtins).getStr? "__build_class__" with
-  | none => raise "NameError" "__build_class__ not found"
-  | some (.bi "__build_class__" ..) => buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
-  | some f =>
+  match ← builtinOf fr.builtins "__build_class__" with
+  | .unbound => raise "NameError" "__build_class__ not found"
+  | .bi "__build_class__" .. => buildClass code caps fr.globals fr.builtins code.info.name orig kwv p
+  | f =>
     -- replaced by the program
     let g := .func (← mkU ({ code := ← observed code, defaults := #[], caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := code.info.name, qual := code.info.qual, builtins := fr.builtins } : FuncData))
     callKw f (#[g, .str code.info.name] ++ orig) kwv
@@ -2293,15 +2397,16 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
   let i := code.info
   let locals ← mkLocals i #[] caps
   let fr' : Frame := { locals := ← mkCell locals, globals, ns := some ns, code, back := ← curFrame.get, callPos := p, nsObj, builtins }
+  let dcell ← classdictOf fr'
   let r ← runSeen fr'
   -- bytecode returns the cell, after storing it in the namespace
   let hasClass := i.hasClass || r matches .cell _
   let first := (← fr'.locals.get)[0]?.getD .none
   let cell := if r matches .cell _ then r else first
-  if i.hasClass then
-    if nsObj matches .unbound then modDict ns (·.setStr "__classcell__" (cellV cell)) else setitem nsObj (.str "__classcell__") (cellV cell)
-  if changed then
-    if nsObj matches .unbound then modDict ns (·.setStr "__orig_bases__" (.tuple orig)) else setitem nsObj (.str "__orig_bases__") (.tuple orig)
+  let put (n : String) (v : Value) : M Unit := if nsObj matches .unbound then putStr ns n v else setitem nsObj (.str n) v
+  if let some u := dcell then put "__classdictcell__" (cellV (.cell u))
+  if i.hasClass then put "__classcell__" (cellV cell)
+  if changed then put "__orig_bases__" (.tuple orig)
   let c ← if isCls mt typeT then newClass mt name bs ns kwv
     else callKw mt #[.str name, .tuple bs, nsv] kwv
   if hasClass then
@@ -2315,9 +2420,9 @@ partial def buildClass (code : Code) (caps : Array Value) (globals builtins : U)
 partial def assign (fr : @& Frame) (t : @& T) (v : Value) : M Unit := do
   match t with
   | .loc i => setLoc fr i v
-  | .glob n => modDict fr.globals (·.setStrH n.h n.s v)
+  | .glob n => putStr fr.globals n v
   | .name n => match fr.nsObj with
-    | .unbound => modDict (fr.ns.getD fr.globals) (·.setStr n v)
+    | .unbound => putStr (fr.ns.getD fr.globals) n v
     | o => setitem o (.str n) v
   | .attr p o n => do
     let o ← quick evalB fr o
@@ -2363,8 +2468,9 @@ partial def delTarget (fr : @& Frame) (t : @& T) : M Unit := do
     setLoc fr i .unbound
   | .glob n => delName fr.globals n
   | .name n => match fr.nsObj with
-    | .unbound => delName (fr.ns.getD fr.globals) n
-    | o => try delitem o (.str n) catch e => if ← isExc e "KeyError" then nameError n else throw e
+    -- whatever happened, as in CPython
+    | .unbound => try delName (fr.ns.getD fr.globals) n catch _ => nameError n
+    | o => try delitem o (.str n) catch _ => nameError n
   | .attr p o n => do
     let o ← eval fr o
     setPos p
@@ -2383,8 +2489,7 @@ partial def delTarget (fr : @& Frame) (t : @& T) : M Unit := do
   | .drop => pure ()
 where
   delName (d : U) (n : String) : M Unit := do
-    if ((← rdDict d).getStr? n).isNone then nameError n
-    modDict d (·.eraseStr n)
+    if !(← dropStr d n) then nameError n
 
 /-- Unbind the name of an `except … as` clause. -/
 partial def unbind (fr : @& Frame) (t : Option T) : M Unit := do
@@ -2392,9 +2497,9 @@ partial def unbind (fr : @& Frame) (t : Option T) : M Unit := do
   | none => pure ()
   | some (.loc i) => setLoc fr i .unbound
   | some (.name n) => match fr.nsObj with
-    | .unbound => modDict (fr.ns.getD fr.globals) (·.eraseStr n)
+    | .unbound => discard <| dropStr (fr.ns.getD fr.globals) n
     | o => try delitem o (.str n) catch _ => pure ()
-  | some (.glob n) => modDict fr.globals (·.eraseStr n)
+  | some (.glob n) => discard <| dropStr fr.globals n
   | _ => pure ()
 
 partial def execBlock (fr : @& Frame) (b : @& Block) : M Flow := execFrom fr b 0
@@ -2763,8 +2868,8 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
 
 /-- `__import__`, unless the program replaced it. -/
 partial def doImport (fr : @& Frame) (n : String) (fromlist : Value) (level : Nat) : M Value := do
-  let some f := (← rdDict fr.builtins).getStr? "__import__" | raise "ImportError" "__import__ not found"
-  match f with
+  match ← builtinOf fr.builtins "__import__" with
+  | .unbound => raise "ImportError" "__import__ not found"
   | .bi "__import__" 0 _ => do
     let full ← absName fr.globals n level
     let hook ← importHook.get
@@ -2780,7 +2885,7 @@ partial def doImport (fr : @& Frame) (n : String) (fromlist : Value) (level : Na
     | _ => return .none
   | f =>
     let l ← match fr.nsObj with | .unbound => pure (match fr.ns with | some n => .dict n | none => if fr.code.info.flags &&& 2 == 0 then .dict fr.globals else .none) | o => pure o
-    call f #[.str n, .dict fr.globals, l, fromlist, .int level]
+    call f #[.str n, ← globalsOf fr.globals fr.builtins, l, fromlist, .int level]
 
 partial def execTry (fr : @& Frame) (body : @& Block) (hs : Array H) (orelse : Block) (star : Bool) : M Flow := do
   (execBlock fr body).cases (fun | .next => execBlock fr orelse | f => return f) fun e => do
@@ -3026,7 +3131,7 @@ partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M
   let told ← if seen then isTold fd.code else pure false
   let fd ← if fd.code.info.tracer || told then pure { fd with code := ← traced fd.code } else pure fd
   let i := fd.code.info
-  if i.coded && !i.tracer && !told then
+  if i.coded && !i.tracer && !told then if !(← readsOdd fd.globals) then
     if let some code ← (← treeHook.get) fd.code then
       (r.ref FuncData).modify ({ · with code })
       return ← callFunc r args kw
@@ -3956,12 +4061,13 @@ def sharedCode (src file : String) (optimize : Nat) : M Code := do
   if (← mine warned).isNone then if ← writesPyc then try Tree.share c src optimize catch _ => pure ()
   return c
 
-/-- Run module-level code in `globals`, with local variables in `ns`. -/
-def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) : M Value := do
+/-- Run module-level code in `globals`, with local variables in `ns`. The globals were given as `obj`. -/
+def runModule (code : Code) (globals : U) (ns : Option U := none) (nsObj : Value := .unbound) (caps : Array Value := #[]) (obj : Value := .unbound) : M Value := do
   let main := code.info.tracer && ((← rdDict globals).getStr? "__name__" matches some (.str "__main__"))
   let code ← if ← pure main <||> isSeen code then traced code else observed code
+  let code ← codedFor globals code
   let locals ← mkLocals code.info #[] caps
-  let fr : Frame := { locals := ← mkCell locals, globals, ns, nsObj, code, back := ← curFrame.get, callPos := ← curPos.get, builtins := ← builtinsFor globals }
+  let fr : Frame := { locals := ← mkCell locals, globals, ns, nsObj, code, back := ← curFrame.get, callPos := ← curPos.get, builtins := ← builtinsFor globals obj }
   if code.info.kind == .coro then
     return .gen 1 (← mkU ({ frame := { fr with back := none }, stack := [.block code.body 0], status := .created, name := code.info.name, qual := code.info.qual } : GenState))
   runSeen fr
