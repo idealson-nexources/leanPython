@@ -65,8 +65,9 @@ class A:
     def __del__(self): print(sys._getframe(1).f_code.co_name)
 def f():
     a = A()
+    yield 1
     a = None
-f()
+list(f())
 ```
 
 ```text
@@ -74,7 +75,7 @@ CPython: f
 here:    <module>
 ```
 
-What the last statement of a function released is finalized once the function is left, so a `ResourceWarning` names the line of the caller. A correction was written and withdrawn: `docs/language.md`, "What remains", point 4, says why.
+What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 3.
 
 ### 1.4 Finalizers: in what order
 
@@ -222,8 +223,7 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 
 | Subject | What happens | Where |
 |---|---|---|
-| PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 6 |
-| `PyFunction_SetVectorcall` | `NotImplementedError` | `Capi/Frame.lean` |
+| PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 4 |
 | `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |
 | `_PyObject_GenericGetAttrWithDict` with a dict of the caller and `suppress` | an `AttributeError` raised by the `__get__` of a descriptor comes out; CPython forgets it and returns NULL without an exception | `genericGetAttrWithDict`, `Capi/TypeApi.lean` |
 | An instance of a type of C whose `tp_alloc` fails | the exception is written to the standard error, and the instance is made without its block of C; CPython raises | `Capi/Type.lean`, where the block of a new instance is made |
@@ -251,17 +251,15 @@ n = N()
 print("divmod of a proxy:", t(lambda: divmod(weakref.proxy(n), 1)))
 print("GeneratorType[int]:", t(lambda: types.GeneratorType[int]), "reversed[int]:", t(lambda: reversed[int]))
 print("enable_load_extension:", hasattr(sqlite3.Connection, "enable_load_extension"))
-print("the dict of int:", t(lambda: type(object.__getattribute__(int, "real")).__name__))
 ```
 
 ```text
-CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False / the dict of int: AttributeError
-here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True / the dict of int: getset_descriptor
+CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False
+here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True
 ```
 
 - `__divmod__` is missing in `ProxyType` and `CallableProxyType`.
 - `__class_getitem__` is too much in generators, coroutines, `reversed` and the wrapper of `lru_cache`.
-- `object.__getattribute__` on a built-in class: CPython keeps the dict of its static types elsewhere (in the interpreter), so the class seems to have nothing of its own. The classes of a program, and those made from a spec, are as here (`tests/conformance/class_own_attributes.py`).
 - CPython has `enable_load_extension` only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
 
 ### 3.2 Members that a class inherits instead of having them
@@ -353,24 +351,21 @@ here:    OverflowError too many digits in integer / OverflowError too many digit
 ### 3.7 The rest of the tests that name an exact object
 
 ```python
-import ast, subprocess, sys
-t = (1, "x"); m = ast.fix_missing_locations(ast.Expression(ast.Constant(t)))
-print("constant of a tree:", eval(compile(m, "f", "eval")) is t)
-import unicodedata
-unicodedata.normalize = lambda *a: "%"
-print("normalize:", ast.parse("\u03d5 = 1").body[0].targets[0].id)
+import subprocess, sys
 p = "a = b'abc'; b = (b'abc', 1); print(a is b[0])"
 print("bytes:", subprocess.run([sys.executable, "-X", "adaptive", "-c", p], capture_output=True, text=True).stdout.strip())
 ```
 
 ```text
-CPython: constant of a tree: True / normalize: % / bytes: True
-here:    constant of a tree: False / normalize: φ / bytes: False
+CPython: bytes: True
+here:    bytes: False
 ```
 
-The tree and `normalize`: `docs/language.md`, point 2. `bytes` with `-X adaptive`: point 7.
+`docs/language.md`, point 5.
 
 ### 3.8 Texts of errors
+
+`docs/programs/argument_errors.py` asks many constructors and methods with wrong arguments; `.out` is what CPython 3.12.16 prints. 29 lines differ on `e30da26`, most by the order of the checks (the type of an argument before the number of arguments, or the reverse).
 
 ```python
 for f in (lambda: enumerate()), :
@@ -534,9 +529,9 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 - A function that already runs when `sys.settrace` is called by another function gets no `opcode` event (`test_sys_settrace`, `test_09`): `docs/language.md`, point 1.
 - Interpreters of one process share one lock: they never run Python code at the same time, also when they ask for their own (`Lib/Thread.lean`, `Lib/Interps.lean`).
 - Conversions between integers and text never call `_pylong`.
-- A collection that begins while a traced generator is resumed sees its frame (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 3.
+- After `gc.set_threshold(1, 0, 0)` a collection does not begin at the very next object (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 2.
 - `nis`, `_testcapi`, `_testinternalcapi` in part and `_xxtestfuzz` are absent.
-- An object that its finalizer brought back, whose class has no room for a mark, is not finalized a second time; the parts of a cycle are emptied in another order.
+- The parts of a cycle are emptied in another order.
 
 ## 5. No longer different
 

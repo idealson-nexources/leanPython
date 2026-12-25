@@ -53,6 +53,14 @@ The step that differs opens the first subscription of a list sorted by the next 
 
 ## Groups of tests
 
-`tests-groups.txt`: for each group, the version of LeanPython, the tests alike, durations and memory (read every 10 s), then the names of the tests that fail with CPython or differ.
+**4,146 of 4,147 tests with CPython's result**, in 21 groups. `tests-groups.txt`: for each group, the version of LeanPython, the tests alike, durations and memory (read every 10 s), then the names of the tests that fail with CPython or differ.
 
-To watch: `sign` reaches 2,190 MB of addresses for Odoo's limit of 2,560 (CPython: 779), in two short peaks around tours in the browser; it ends without an error. The cause is not known yet; the group is to be run again with the next version, with the number of threads and of objects at the peaks.
+- What is counted: every test of every group, those skipped (15) included, and the two suites in JavaScript, which run in each group (42 of the 4,147). Without them: 4,104 of 4,105. `../../tests.py compare` leaves them aside.
+- With CPython 22 tests fail and 15 end in error, the same ones with LeanPython.
+- Two groups ran with `968ae92`, a version on trial, the 19 others with `c9c3b39`.
+- Time: the seven first groups ran alone on the machine with LeanPython: 6,701 s against 2,376, 2.8 times, from 1.5 to 3.3 (some of CPython's had other work beside, so the ratio is, if anything, low). The others ran two at a time, CPython beside: "indicative".
+- No crash and no `MemoryError` within Odoo's limits.
+
+The test that differs, `test_knowledge_article_commands_tour` of `knowledge`: with LeanPython it fails in the group and three times out of three alone; with CPython it passes in the group and three times out of three alone. The step that waits 10 seconds for a field is the 108th of 158, once the 110th. The answers of the server are the same, in another order. Likely cause, not proved: an answer that comes later makes the page draw itself again and close the field.
+
+To watch: `sign` reaches 2,190 MB of addresses for Odoo's limit of 2,560 (CPython: 779), in two short peaks around tours in the browser; it ends as with CPython. The cause was not looked for.

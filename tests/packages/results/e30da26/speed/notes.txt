@@ -1,0 +1,4 @@
+Script: speed2.sh, tests/speed of e30da26; the step spec (leanSpec) was not run. CPython 3.12.13 (PGO, LTO, BOLT), as for 5c54401.
+Instructions against 5c54401 (its speed-table.md, another machine), 64 programs: mean 0.992, CPython 1.002. Less: gc.collect 0.67, gc.small 0.87, nqueens 0.92, set 0.95, pickle._dumps 0.96, fstring 0.97.
+More: bytes 1.064, exec 1.056, groupby 1.048; all others within 1.5 %. No cause was looked for.
+Times: this machine is faster (CPython takes 0.74 of the time it took there): only the ratios can be compared, 2.79 against 2.90, and a part of that may come from the machine.

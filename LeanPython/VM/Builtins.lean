@@ -128,9 +128,9 @@ def minMax (name : String) (op : CmpOp) (a : Array Value) (kw : Kw) : M Value :=
 /-- Syntax tree conversions, installed by `Ast.lean`: tree to `ast` object, `ast` object to tree. -/
 initialize astHook : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → M Value) ← mkCell fun _ _ => raise "NotImplementedError" "ast objects"
 /-- The same tree as plain tuples and lists, for `marshal`; and back. -/
-initialize packTree : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → BaseIO Value) ← mkCell fun _ _ => pure .none
-initialize unpackTree : Cell (Value → SrcMode → M (Option (List Syn.Stmt ⊕ Syn.Expr))) ← mkCell fun _ _ => pure none
-initialize unAstHook : Cell (Value → SrcMode → M (Option (List Syn.Stmt ⊕ Syn.Expr))) ← mkCell fun _ _ => pure none
+initialize packTree : Cell ((List Syn.Stmt ⊕ Syn.Expr) → SrcMode → Array (Syn.Constant × Value) → BaseIO Value) ← mkCell fun _ _ _ => pure .none
+initialize unpackTree : Cell (Value → SrcMode → M (Option ((List Syn.Stmt ⊕ Syn.Expr) × Array (Syn.Constant × Value)))) ← mkCell fun _ _ => pure none
+initialize unAstHook : Cell (Value → SrcMode → M (Option ((List Syn.Stmt ⊕ Syn.Expr) × Array (Syn.Constant × Value)))) ← mkCell fun _ _ => pure none
 
 /-- Text of source code given as `str` or bytes. -/
 def srcText (v : Value) (fn : String) (file : String := "<string>") : M String := do
@@ -343,19 +343,19 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
     audit "compile" #[match src.prim with | .str s => .bytes s.toUTF8 | .bytes _ => src | _ => .none, .str file]
   if onlyAst then
     if let .obj .. := g 0 .none then if ← isInstance (g 0 .none) (← getattr (← importModule "_ast") "AST") then return g 0 .none
-  let (tree, src, isTree) ← match ← (← unAstHook.get) (g 0 .none) m with
-    | some t => if onlyAst then return g 0 .none else pure (t, "", true)
+  let (tree, src, isTree, given) ← match ← (← unAstHook.get) (g 0 .none) m with
+    | some (t, given) => if onlyAst then return g 0 .none else pure (t, "", true, given)
     | none => do
       if isCode (g 0 .none) then typeError "compile() arg 1 must be a string, bytes or AST object"
       let s ← srcText (g 0 .none) "compile" file
       -- as `importlib` and `py_compile` call it
       if m == .exec && fl == 0 && !o.annotations && !o.barry && file.startsWith "/" && file.endsWith ".py" then if (g 0 .none).prim matches .bytes _ then
         return (← sharedCode s file level).self
-      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry (onlyAst && fl &&& 0x1000 != 0) version, s, false)
+      pure (← parseSrc s file m (fl &&& 0x4000 != 0) (fl &&& 0x200 != 0) o.barry (onlyAst && fl &&& 0x1000 != 0) version, s, false, #[])
   if onlyAst then return ← (← astHook.get) tree m
   let org := originOf src m o
   let pack ← packTree.get
-  return (← compileAst tree src { o with origin := some (if isTree then { org with tree := some (pack tree m) } else org) }).self
+  return (← compileAst tree src { o with given, origin := some (if isTree then { org with tree := some (pack tree m given) } else org) }).self
 
 def intPrefix (n : Int) (b : Nat) (p : String) : String := (if n < 0 then "-" else "") ++ p ++ natBase n.natAbs b
 
@@ -593,6 +593,20 @@ def initBuiltins : BaseIO Unit := do
     return i
   b "callable" 1 1 fun a => return .bool (← isCallable a[0]!)
   b "isinstance" 2 2 fun a => return .bool (← isInstance a[0]! a[1]!)
+  -- what these do not know goes the usual way: code of Python that they would call sees the references that the array holds
+  let quick (n : String) (f : NFn → NFn) : BaseIO Unit := do
+    if let some (.bi _ _ r) := (← rdDict builtinsD).getStr? n then (r.ref NFn).modify f
+  quick "len" fun d => { d with one := some fun x => do
+    match x with
+    | .list r => return .int (← rdList r).size
+    | .dict r => return .int (← rdDict r).live
+    | .tuple a => return .int a.size
+    | .str s => return .int s.length
+    | .set r | .fset r => return .int (← rdSet r).used
+    | _ => d.fn #[x] #[] }
+  quick "isinstance" fun d => { d with two := some fun x c => do
+    if let .cls r := c then if (← rdCls r).mcls matches .unbound then return .bool (← isInstance x c)
+    d.fn #[x, c] #[] }
   b "issubclass" 2 2 fun a => return .bool (← isSubclass a[0]! a[1]!)
   b "getattr" 2 3 fun a => do
     let n ← attrN a[1]!

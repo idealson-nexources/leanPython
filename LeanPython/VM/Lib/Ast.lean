@@ -1,6 +1,7 @@
 /- `_ast`: node classes, and conversions between the syntax tree and Python objects. -/
 import LeanPython.VM.Builtins
 import LeanPython.VM.Mod
+import LeanPython.VM.Bytecode.Fold
 set_option autoImplicit false
 
 namespace LeanPython.VM.AstMod
@@ -587,13 +588,23 @@ partial def toStmt (n : Nd) : M Stmt := do
   | _ => raise "SystemError" "unexpected statement"
 end
 
+/-- The tuples and frozen sets among the constants. -/
+partial def given (out : Array (Constant × Value)) : Nd → M (Array (Constant × Value))
+  | .node "Constant" fs _ => match fs.getD 0 .none with
+    | .val v => do if v matches .tuple _ | .fset _ then return out.push (← constant v, v) else return out
+    | _ => return out
+  | .node _ xs _ | .list xs => xs.foldlM given out
+  | _ => return out
+
 /-- A `mod` object as the tree to compile, or `none` for another kind of value. -/
-def fromAst (v : Value) (m : SrcMode) : M (Option (List Stmt ⊕ Expr)) := do
+def fromAst (v : Value) (m : SrcMode) : M (Option ((List Stmt ⊕ Expr) × Array (Constant × Value))) := do
   if !(← isInstance v astT) then return none
   let want := match m with | .exec => "Module" | .eval => "Expression" | .single => "Interactive" | .funcType => "FunctionType"
   if !(← isInstance v (kindT want)) then typeError s!"expected {want} node, got {← typeName v}"
-  let .node _ f _ ← ofObj "mod" v | return none
-  if m == .eval then return some (.inr (← toExpr f[0]!)) else return some (.inl (← stmts f[0]!))
+  let n ← ofObj "mod" v
+  let .node _ f _ := n | return none
+  let t ← if m == .eval then pure (.inr (← toExpr f[0]!)) else pure (.inl (← stmts f[0]!))
+  return some (t, ← given #[] n)
 
 def modNd [Start] (t : List Stmt ⊕ Expr) (m : SrcMode) : Nd :=
   match t with
@@ -658,6 +669,24 @@ def toAst (t : List Stmt ⊕ Expr) (m : SrcMode) : M Value := do
       n := .node "Module" #[b, .list (notes.ignores.map fun (l, t) => .node "TypeIgnore" #[.val (.int l), .val (.str t)] {})] p
   toObj n Start.d
 
+/-- Put the very objects of a program back among the constants. -/
+partial def keep (own : Array (Constant × Value)) (n : Nd) : Nd :=
+  if own.isEmpty then n else match n with
+  | .node "Constant" fs p =>
+    let c := match fs.getD 0 .none with | .val v => known v | .coll .. => coll? (fs.getD 0 .none) | _ => none
+    match c.bind fun c => own.find? (·.1.same c) with
+    | some (_, v) => .node "Constant" (fs.set! 0 (.val v)) p
+    | none => n
+  | .node k fs p => .node k (fs.map (keep own)) p
+  | .list xs => .list (xs.map (keep own))
+  | n => n
+where
+  known (v : Value) : Option Constant := if v matches .tuple _ then Bytecode.Fold.ofValue v else none
+  coll? : Nd → Option Constant
+    | .val v => Bytecode.Fold.ofValue v
+    | .coll set xs => (xs.toList.mapM coll?).map fun cs => if set then .frozenset cs else .tuple cs
+    | _ => none
+
 /-- A tree as tuples: `None`, `(value,)`, `(items, None)` or `(kind, fields, line, column, end line, end column)`. -/
 partial def pack : Nd → Value
   | .none => .none
@@ -676,10 +705,12 @@ partial def unpack : Value → M Nd
 def initAst : BaseIO Unit := do
   astHook.set toAst
   unAstHook.set fromAst
-  packTree.set fun t m => return pack (let _ : Start := ⟨0⟩; modNd t m)
+  packTree.set fun t m own => return pack (keep own (let _ : Start := ⟨0⟩; modNd t m))
   unpackTree.set fun v m => do
-    let .node _ f _ ← unpack v | return none
-    if m == .eval then return some (.inr (← toExpr f[0]!)) else return some (.inl (← stmts f[0]!))
+    let n ← unpack v
+    let .node _ f _ := n | return none
+    let t ← if m == .eval then pure (.inr (← toExpr f[0]!)) else pure (.inl (← stmts f[0]!))
+    return some (t, ← given #[] n)
   let strs (l : Array String) : Value := .tuple (l.map .str)
   regV astT "_fields" (.tuple #[])
   regV astT "_attributes" (.tuple #[])

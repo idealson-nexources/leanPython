@@ -27,10 +27,7 @@ def of_mixed():
     class B(A): __slots__ = ()
     return B, A
 def error():
-    # not through `args`: such a cycle never ends here, which is another matter
-    class E(Exception):
-        def __new__(cls, *a): e = super().__new__(cls); e.a = a; return e
-        def __init__(self, *a): pass
+    class E(Exception): pass
     return E, E
 def python():
     class A:

@@ -1,0 +1,71 @@
+== 17:30:47 build e30da26
+stripped 174ebbf93691433f92fbfa082b47eff4b081c272d21208316c8bd680144cbf5b
+== 17:35:16 capi, c-dict-tuple, pip
+status 0
+38
+instance 0 0 0 0 0 0 0 0
+class 0 0 0 0 0 0 0 0
+function 0 0 0 0 0 0 0 0
+logs: /home/user/leanPython/.lake/f-e30da26/pip
+ok     markupsafe (wheel, pip 1 s, program 0 s) markupsafe-3.0.4
+ok     cffi (wheel, pip 2 s, program 1 s) cffi-2.1.1 pycparser-3.12 setuptools-84.2.1
+ok     greenlet (wheel, pip 1 s, program 1 s) greenlet-3.5.6
+ok     psycopg2 (wheel, pip 1 s, program 1 s) psycopg2-binary-2.9.13
+ok     lxml (wheel, pip 2 s, program 0 s) lxml-6.2.1
+ok     pillow (wheel, pip 2 s, program 1 s) pillow-13.0.0
+ok     python-ldap (compiled, pip 6 s, program 0 s) pyasn1-0.6.5 pyasn1_modules-0.4.2 python-ldap-3.4.8
+ok     cryptography (wheel, pip 2 s, program 1 s) cryptography-51.0.1
+ok     gevent (wheel, pip 2 s, program 14 s) gevent-26.9.0 zope.event-6.2 zope.interface-8.7
+ok     numpy (wheel, pip 2 s, program 1 s) numpy-2.5.5
+No broken requirements found.
+== 17:37:58 many
+    133 ok
+== 17:41:31 environments
+
+
+
+== 17:42:16 greenlet and gevent, limit
+== 17:42:16 suites (load 2.15, 28695M free)
+greenlet status 1 529 s: FAILED (failures=1, skipped=7)   expected: 172 run, 1 fails: the main greenlet of a finished thread is kept; a second, test_untracked_memory_doesnt_increase_unfinished_thread_dealloc_in_main, fails or passes by chance (PACKAGES.md)
+gevent status 0 160 s: 133 files of 135 as CPython   expected: as CPython: suites/gevent.txt, but test__socket.test_sendall_timeout, slower than its limit of 0.2 s; in some passes two more tests find a greenlet that an earlier test holds; test__core_timer failed with CPython only
+== 17:53:45 end (load 0.55, 28523M free)
+< test__core_timer 1 Ran 4 tests FAILED (failures=1)
+> test__core_timer 0 Ran 4 tests OK
+< test__socket 0 Ran 26 tests OK (skipped=3)
+> test__socket 1 Ran 26 tests FAILED (failures=1, skipped=3)
+FAIL: test_issue251_issue252_need_to_collect_in_background (greenlet.tests.test_leaks.TestLeaks.test_issue251_issue252_need_to_collect_in_background)
+      1 
+      1 46 o
+     14 BAD 
+      2 [not
+      5 mem 
+     41 ok  
+BAD numpy 100000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD numpy 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 100000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pillow 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pillow 100000 20 | status -6 |  | libc++abi: terminating due to uncaught exception of type std::bad_alloc: std::bad_alloc
+BAD pillow 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pillow 300000 100 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 100 | status -6 |  | INTERNAL PANIC: out of memory
+== 17:53:45 uvloop, collect, msgspec
+suite-uvloop | 1 of 1 | as most | 107 to 107 s | status 1; Ran 532 tests skipped=38; (errors=2, skipped=38); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_AIO_UDP.test_create_datagram_endpoint_ipv6_family); test_create_datagram_endpoint_ipv6_family (tests.test_udp.Test_UV_UDP.test_create_datagram_endpoint_ipv6_family)
+120 rounds, gc.collect() never MB: [84, 132, 139, 118, 118, 118, 118, 118, 118, 118, 118, 118]
+120 rounds, gc.collect() every 1 MB: [80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80]
+13 failed, 7456 passed, 172 skipped, 2 errors in 50.58s
+3d2
+< FAILED tests/unit/test_common.py::TestTypedDict::test_failed_recursive_type_releases_field_types
+6d4
+< FAILED tests/unit/test_json.py::TestEncoderMisc::test_encode_into_offset
+11,12d8
+< FAILED tests/unit/test_msgpack.py::TestEncoderMisc::test_encode_into_offset
+< FAILED tests/unit/test_msgpack.py::TestTypedDecoder::test_decode_memoryview_zerocopy[memoryview]
+== 17:55:32 threads
+threads: the same as 18f0acb
+== 18:21:16 FINAL DONE

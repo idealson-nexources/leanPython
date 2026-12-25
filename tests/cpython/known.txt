@@ -27,7 +27,7 @@ test_unicode\.\S*test_getnewargs | limit | numbers and strings compare by value 
 test_capi\.test_unicode\.\S*test_fromobject | limit | numbers and strings compare by value with `is`
 test_unicode\.\S*test_codecs$ | limit | surrogates are kept as private characters
 test_capi\.test_tuple\.\S*test_tuple_set_item | limit | C code that writes into a tuple that the program holds changes only what C sees
-test_capi\.test_misc\.\S*test_c_subclass\S*(with_tpdealloc|modifying_dunder_class_only)_decrefs_once | limit | an instance made by C of a subclass of a heap type counts its class twice
+test_capi\.test_misc\.\S*test_c_subclass\S*modifying_dunder_class_only_decrefs_once | limit | `Py_REFCNT` in C counts the references of C only: it is not what `sys.getrefcount` says of the class
 test_capi\.test_misc\.\S*test_gc_visit_objects_basic | limit | `PyUnstable_GC_VisitObjects` does not see a list that only C holds
 test_exceptions\.\S*(test_memory_error_in_PyErr_PrintEx|test_recursion_normalizing_with_no_memory)|test_repl\.\S*test_no_memory | limit | an allocator made to fail does not reach the memory of Lean's values
 test_pickle\.SizeofTests | limit | `sys.getsizeof` of picklers and unpicklers is that of this interpreter
@@ -43,17 +43,12 @@ test_pydoc\.\S*(test_mixed_case_module_names|test_synopsis_sourceless) | cpython
 test_import\.\S*test_(isolated_config|python_compat) | limit | the loader of the library in the binary is not one of CPython's
 test_unicodedata\.\S*test_(function|method)_checksum | limit | surrogates are kept as private characters
 test_genexps\. | limit | the memory of an object that ended is not given at once to the next one: `id()` does not repeat
-test_finalization\.\S*(test_legacy_resurrect|test_non_gc_resurrect) | limit | an object that its finalizer brought back is not finalized again
 test_gc\.\S*test_function_tp_clear | limit | garbage is emptied in another order than by `tp_clear`
 test_unittest\.\S*testSelectedTestNamesFunctionalTest | cpython | the suite of the run is reached through a symbolic link (CPython fails too)
 test_peg_generator\.test_c_parser | limit | the private functions of the parser (`_PyArena_*`, `_PyUnicode_ScanIdentifier`…) are not there for extensions
-test_ast\.\S*test_issue31592 | todo | names are normalized without calling `unicodedata.normalize`, also when a program replaced it
-test_ast\.\S*test_singletons | todo | `compile` copies the constants of a tree made by hand: a tuple or an empty `frozenset` put there is not the very object that the code gives
-test_frame\.\S*test_sneaky_frame_object | todo | a collection that begins while a traced generator is resumed sees its frame, CPython's comes before the frame object is made
-test_warnings\.\S*test_tracemalloc | limit | what the last statement of a function released is finalized once the function is left
+test_frame\.\S*test_sneaky_frame_object | limit | after `gc.set_threshold(1)` a collection does not begin at the very next object: they are counted by 1024
 test_sys\.\S*test_objecttypes | limit | `sys.getsizeof` of classes and of what CPython rounds up is that of this interpreter
 test_httpservers\.\S*test_large_content_length_truncated | limit | slower: the server of the test waits 1 ms for the client (three times of four; run without root only)
-test_call\.\S*test_setvectorcall | limit | `PyFunction_SetVectorcall` raises `NotImplementedError`
 test_ctypes\.\S*test_PyObj_FromPtr | limit | `id()` of a text or a number is not an address for C
 # Seen on macOS ARM64, with Homebrew's CPython 3.12.16 (docs/macos.md).
 test_cmd_line\.\S*test_(pythonmalloc|xdev)$ | cpython | macOS: Homebrew's `_testinternalcapi` was compiled with pymalloc, which our build data says is not there
@@ -61,6 +56,7 @@ test_compileall\.HardlinkDedupTests\w*\.test_import | cpython | `sys.dont_write_
 test_json\.\S*test_highly_nested_objects_encoding | limit | slower: generators nested 20,000 deep take 2 to 6 minutes before the `RecursionError` (CPython: 3 to 11 s)
 test_asdl_parser\. | cpython | macOS: it wants a checkout of CPython, and the suite comes from an installed one (CPython skips it)
 test_regrtest\.\S*test_unicode_guard_env | cpython | the variable that it reads is set by `regrtest` (CPython fails too when the file runs alone)
+test_capi\.\S*test_trashcan_python_class2 | limit | slower: a million objects of C, one in the other, take 16 to 20 s: the delay of a test, on a loaded machine
 test_math\.\S*test_sumprod_stress | limit | slower: 254 s on an M1 Pro, beyond a limit of 120 s for a test
 test_lib2to3\.\S*test_all_project_files | limit | slower: 106 s alone on an M1 Pro, beyond a limit of 120 s when others run
 # Only when CPython's program `Programs/_testembed`, linked with our `libpython3.12`, is there: otherwise these tests are skipped or cannot start. See "Embedding the interpreter in a C program" in README.md.
