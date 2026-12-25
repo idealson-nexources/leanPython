@@ -3476,15 +3476,8 @@ partial def genFull (r : U) (inp : Except Value Value) (first : Option (Step × 
       | .ok _ => typeError s!"can't send non-None value to a just-started {what}"
       | .error _ => pure ()
     | .suspended => pure ()
-    if (← frameEval.get) != 0 then if !(← closesAtOnce r inp) then return ← genEvaluated r inp status
+    if (← frameEval.get) != 0 then return ← genEvaluated r inp status
   genRest r inp first status kind what
-
-/-- Is this generator closed where it handles nothing? CPython does not evaluate its frame then. -/
-partial def closesAtOnce (r : U) (inp : Except Value Value) : M Bool := do
-  let .error e := inp | return false
-  if !(← isExc e "GeneratorExit") then return false
-  let s ← (r.ref GenState).get
-  return s.status matches .suspended && s.stack.all fun | .block .. | .loop .. | .for_ .. => true | .code _ handling needs => !handling && !needs | _ => false
 
 /-- A step of a generator that a C function evaluates (`frameEval`): it goes on where that one asks for it. -/
 partial def genEvaluated (r : U) (inp : Except Value Value) (status : GenStatus) : M (Option Value) := do
