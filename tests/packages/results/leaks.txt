@@ -1,0 +1,200 @@
+markupsafe | escape | 3739024 turns, -0.4 bytes
+markupsafe | format | 1147840 turns, -1.3 bytes
+markupsafe | striptags | 920284 turns, 0.4 bytes
+cffi | strlen | 3541260 turns, 0.7 bytes
+cffi | struct | 1283900 turns, -0.1 bytes
+cffi | array | 1316784 turns, 0.3 bytes
+cffi | buffer | 1208388 turns, 0.3 bytes
+cffi | callback | 668384 turns, 0.5 bytes
+cffi | handle | 4012296 turns, 0.1 bytes
+cffi | gc | 754436 turns, 2.2 bytes
+greenlet | switch | 309712 turns, 20.6 bytes
+greenlet | run | 518608 turns, -4.4 bytes
+greenlet | throw | 498640 turns, -3.0 bytes
+gevent | spawn | FAILED 1: [] | CPython: works
+gevent | sleep | 501872 turns, -6.6 bytes
+gevent | joinall | FAILED 1: [] | CPython: works
+gevent | queue | 357960 turns, 6.1 bytes
+gevent | timeout | FAILED 1: gevent.timeout.Timeout: 0.0001 seconds | CPython: FAILED 1: gevent.timeout.Timeout: 0.0001 seconds
+lxml | parse | 861540 turns, 3.7 bytes
+lxml | tostring | 1878188 turns, 1.6 bytes
+lxml | xpath | 620096 turns, 50.1 bytes LEAK, CPython 0.0, objects +0, KB [94960, 103472, 110532, 116688, 125292]
+lxml | xpath text | 765200 turns, 41.3 bytes LEAK, CPython 0.1, objects +0, KB [95772, 104472, 112644, 120252, 126656]
+lxml | xpath empty | 823760 turns, 51.3 bytes LEAK, CPython 0.1, objects +0, KB [95764, 107192, 117312, 126380, 137036]
+lxml | xpath number | 663072 turns, 38.2 bytes LEAK, CPython 0.1, objects +0, KB [95040, 102704, 106676, 112080, 119744]
+lxml | XPath compiled | 1890688 turns, 19.4 bytes LEAK, CPython 0.1, objects +0, KB [95112, 104156, 110880, 119628, 130960]
+lxml | findall | 1443144 turns, 26.5 bytes LEAK, CPython 0.0, objects +0, KB [95812, 105900, 113504, 123500, 133148]
+lxml | iter | 689312 turns, 4.6 bytes
+lxml | attrib | 1378780 turns, 2.1 bytes
+lxml | build | 427516 turns, 7.3 bytes
+lxml | error | 155756 turns, 24.3 bytes
+lxml | html | 198264 turns, 123.9 bytes LEAK, CPython 0.3, objects +0, KB [95284, 101952, 105560, 110824, 119264]
+lxml | objectify | 296196 turns, 10.3 bytes
+lxml | iterparse | 572248 turns, 65.2 bytes LEAK, CPython 0.1, objects +0, KB [95704, 106116, 114664, 123080, 132160]
+pillow | open | 40324 turns, 63.6 bytes
+pillow | save | 39800 turns, 45.9 bytes
+pillow | resize | 243184 turns, 3.8 bytes
+pillow | filter | 187288 turns, 4.9 bytes
+pillow | split | 728656 turns, 3.1 bytes
+pillow | getcolors | 903624 turns, 1.0 bytes
+pillow | info | 149096 turns, 5.9 bytes
+pillow | draw | 9120 turns, 233.1 bytes
+cryptography | hash | 1212728 turns, 1.8 bytes
+cryptography | fernet | 820404 turns, 1.8 bytes
+cryptography | sign | 72692 turns, 20.8 bytes
+cryptography | keygen | 398648 turns, 3.1 bytes
+cryptography | pem | 1480872 turns, 0.9 bytes
+cryptography | extensions | 344696 turns, 4.0 bytes
+cryptography | subject | 156492 turns, 7.1 bytes
+cryptography | error | 2959132 turns, 0.4 bytes
+python-ldap | explode | 899196 turns, 0.3 bytes
+python-ldap | dn | 2276748 turns, 0.9 bytes
+python-ldap | initialize | 383536 turns, 5.3 bytes
+python-ldap | bind error | 628976 turns, 109.0 bytes LEAK, CPython 0.1, objects +0, KB [100144, 117600, 134396, 150092, 167088]
+numpy | add | 1451304 turns, -0.0 bytes
+numpy | slice | 4416976 turns, 0.4 bytes
+numpy | fancy | 1365680 turns, 1.4 bytes
+numpy | tolist | 3351860 turns, 0.7 bytes
+numpy | array | 1272912 turns, 1.5 bytes
+numpy | objects | 4216240 turns, 0.5 bytes
+numpy | record | 1964360 turns, 1.0 bytes
+numpy | dtype | 1352672 turns, 1.5 bytes
+numpy | interface | 4107460 turns, 103.9 bytes LEAK, CPython 0.0, objects +0, KB [142336, 247164, 351224, 455236, 559244]
+numpy | unique | 276464 turns, 7.1 bytes
+numpy | linalg | 188008 turns, 10.9 bytes
+numpy | error | 286620 turns, 6.4 bytes
+numpy | random | 220520 turns, 51.9 bytes LEAK, CPython 0.1, objects +0, KB [129752, 132200, 135636, 138112, 140932]
+numpy | str | 76112 turns, 30.1 bytes
+pandas | frame | 14716 turns, 222.7 bytes
+pandas | groupby | 17420 turns, 323.5 bytes LEAK, CPython 0.0, objects +0, KB [258936, 263888, 264264, 264396, 264440]
+pandas | merge | 3192 turns, 1838.8 bytes LEAK, CPython 34.9, objects +0, KB [255444, 260200, 260572, 260992, 261176]
+pandas | to_dict | 7640 turns, 1109.2 bytes
+pandas | csv | 15036 turns, 572.1 bytes LEAK, CPython 13.7, objects +0, KB [254188, 258320, 259932, 260736, 262588]
+pandas | to_csv | 32492 turns, 552.3 bytes LEAK, CPython 6.3, objects +0, KB [256720, 264380, 268528, 271988, 274244]
+pandas | to_json | 5056 turns, 1083.9 bytes
+pandas | loc | 5104 turns, 1251.9 bytes
+pandas | timestamp | 135140 turns, 17.2 bytes
+pandas | date_range | 24344 turns, 90.5 bytes
+psycopg2 | select | 107712 turns, 15.9 bytes
+psycopg2 | array | 168220 turns, 10.2 bytes
+psycopg2 | adapt | 193468 turns, 8.1 bytes
+psycopg2 | decimal date | 118932 turns, 13.2 bytes
+psycopg2 | json | 167408 turns, 9.7 bytes
+psycopg2 | dict cursor | 471796 turns, 120.7 bytes LEAK, CPython 0.3, objects +0, KB [91900, 105204, 118180, 133788, 147500]
+psycopg2 | error | 133644 turns, 12.8 bytes
+psycopg2 | cursor | 2497436 turns, 0.6 bytes
+sqlalchemy | core | 93192 turns, 51.5 bytes LEAK, CPython 1.1, objects +0, KB [192732, 192936, 195112, 196680, 197420]
+sqlalchemy | select | 48180 turns, 101.6 bytes LEAK, CPython 4.6, objects +0, KB [192572, 192820, 194992, 196564, 197352]
+sqlalchemy | orm | 47312 turns, 55.2 bytes
+sqlalchemy | connect | 194584 turns, 12.2 bytes
+sqlalchemy | compile | 6456 turns, 1320.3 bytes
+msgpack | packb | 1170044 turns, -1.3 bytes
+msgpack | unpackb | 6306200 turns, 107.4 bytes LEAK, CPython 0.0, objects +0, KB [109004, 272364, 437236, 602172, 770344]
+msgpack | hook | 4276152 turns, 64.0 bytes LEAK, CPython 0.0, objects +0, KB [93584, 158648, 226496, 293800, 360636]
+msgpack | error | 767668 turns, -1.9 bytes
+pyyaml | load | 312832 turns, 211.7 bytes LEAK, CPython 0.3, objects +0, KB [86184, 102404, 117700, 137776, 150852]
+pyyaml | dump | 45528 turns, 2.6 bytes
+pyyaml | error | 74196 turns, 0.2 bytes
+aiohttp | get | 23392 turns, 161.4 bytes LEAK, CPython 0.0, objects -48, KB [126772, 129376, 129408, 129436, 130460]
+aiohttp | multidict | 1724808 turns, 1.4 bytes
+aiohttp | url | 1006408 turns, 1.4 bytes
+uvloop | sleep | 157164 turns, 20.3 bytes LEAK, CPython 0.3, objects +0, KB [88220, 90460, 90732, 91164, 91328]
+uvloop | gather | 12244 turns, 180.3 bytes
+uvloop | future | 1847044 turns, 0.6 bytes
+uvloop | call_later | 5006132 turns, 920.0 bytes LEAK, CPython 498.4, objects +10012264, KB [287276, 1418596, 2540084, 3598060, 4785076]
+protobuf | parse | 1486900 turns, 2.3 bytes
+protobuf | serialize | 3150476 turns, 0.8 bytes
+protobuf | json | 101560 turns, 22.1 bytes
+protobuf | update | 205420 turns, 10.7 bytes
+protobuf | repeated | 223996 turns, 10.0 bytes
+grpcio | call | 20892 turns, 230.8 bytes LEAK, CPython 7.2, objects +0, KB [116976, 120460, 120852, 121104, 121684]
+grpcio | error | 37276 turns, 128.7 bytes LEAK, CPython 7.8, objects -17, KB [116184, 119584, 119996, 120268, 120868]
+pyzmq | send | 1269984 turns, 0.6 bytes
+pyzmq | multipart | 259188 turns, 1.0 bytes
+pyzmq | json | 273884 turns, 1.0 bytes
+pyzmq | poll | 1170128 turns, 0.2 bytes
+regex | compile | 130376 turns, 663.4 bytes
+regex | search | 370328 turns, 13.2 bytes
+regex | findall | 322396 turns, 16.8 bytes
+regex | captures | 341148 turns, 14.4 bytes
+regex | sub | 1366748 turns, 108.1 bytes LEAK, CPython 0.0, objects +0, KB [97392, 135396, 169720, 204608, 241692]
+regex | fuzzy | 398896 turns, 13.6 bytes
+ujson | dumps | 2535836 turns, -0.5 bytes
+ujson | loads | 7333160 turns, 106.9 bytes LEAK, CPython 0.0, objects +0, KB [114952, 304256, 495036, 686160, 880536]
+ujson | error | 1705464 turns, -0.9 bytes
+orjson | dumps | 2891468 turns, -0.4 bytes
+orjson | loads list in dict | 10072728 turns, 107.6 bytes LEAK, CPython 0.0, objects +0, KB [125760, 389684, 654664, 919408, 1183804]
+orjson | loads | 10493088 turns, 79.9 bytes LEAK, CPython 0.0, objects +0, KB [115944, 319820, 524764, 729708, 934652]
+orjson | error | 1428492 turns, -0.9 bytes
+lz4 | frame | 959456 turns, -1.4 bytes
+lz4 | block | 1343344 turns, -1.0 bytes
+lz4 | info | 1160036 turns, -1.4 bytes
+zstandard | compress | 2107468 turns, -0.6 bytes
+zstandard | decompress | 1635200 turns, -0.8 bytes
+zstandard | objects | 268644 turns, -4.6 bytes
+zstandard | stream | 214488 turns, -3.0 bytes
+brotli | compress | 612124 turns, -2.9 bytes
+brotli | decompress | 2772944 turns, -0.6 bytes
+bcrypt | hashpw | 10108 turns, -154.8 bytes
+bcrypt | gensalt | 7904856 turns, -0.2 bytes
+json | dumps | 1135516 turns, -0.2 bytes
+json | loads | 1866668 turns, -0.1 bytes
+json | error | 973760 turns, -0.3 bytes
+re | compile | 79716 turns, -0.2 bytes
+re | groupdict | 3068116 turns, -0.1 bytes
+re | sub | 1675340 turns, -0.2 bytes
+sqlite3 | select | 5988584 turns, 0.6 bytes LEAK, CPython 0.0, objects +0, KB [80864, 81112, 83744, 83792, 84184]
+sqlite3 | row | 600344 turns, 0.3 bytes
+sqlite3 | function | 6373168 turns, 0.2 bytes LEAK, CPython 0.0, objects +0, KB [80892, 81144, 81536, 81584, 81976]
+sqlite3 | write | 829596 turns, 0.3 bytes
+sqlite3 | connect | 289968 turns, -0.7 bytes
+sqlite3 | error | 1341536 turns, 0.2 bytes
+ssl | context | 72772 turns, -18.2 bytes
+ssl | bio | 2800688 turns, -0.1 bytes
+ssl | handshake | 6752 turns, -192.9 bytes
+ssl | ciphers | 54108 turns, -4.8 bytes
+asyncio | sleep | 161456 turns, 4.9 bytes
+asyncio | gather | 42632 turns, 15.3 bytes
+asyncio | queue | 157664 turns, 1.4 bytes
+asyncio | wait_for | 7092 turns, 393.3 bytes
+asyncio | cancel | 53316 turns, 16.1 bytes
+threading | thread | 200276 turns, 16.9 bytes
+threading | submit | 176108 turns, 0.4 bytes
+threading | event | 1628488 turns, -0.2 bytes
+threading | local | 2815368 turns, -0.1 bytes
+threading | queue | 560668 turns, -0.5 bytes
+subprocess | run | 3980 turns, -281.0 bytes
+logging | info | 215040 turns, 3.7 bytes
+logging | exception | 22660 turns, 37.8 bytes
+xml | parse | 373584 turns, 312.4 bytes
+xml | tostring | 226588 turns, 4.1 bytes
+xml | findall | 1196052 turns, 0.7 bytes
+xml | minidom | 167852 turns, -9.2 bytes
+xml | error | 316208 turns, 258.4 bytes
+decimal | divide | 4836016 turns, -0.0 bytes
+decimal | format | 5693768 turns, -0.2 bytes
+decimal | context | 1768516 turns, -0.1 bytes
+decimal | sqrt | 2392260 turns, -0.1 bytes
+datetime | strftime | 1434588 turns, -0.5 bytes
+datetime | strptime | 475364 turns, -2.5 bytes
+datetime | isoformat | 2606576 turns, -0.7 bytes
+datetime | zone | 4630352 turns, -0.4 bytes
+datetime | zoneinfo | 54568 turns, -33.6 bytes
+pickle | dumps | 3290576 turns, -0.2 bytes
+pickle | loads | 2581612 turns, -0.7 bytes
+pickle | deepcopy | 205496 turns, -8.9 bytes
+compression | zlib | 153188 turns, -5.4 bytes
+compression | gzip | 88004 turns, -9.5 bytes
+compression | bz2 | 16124 turns, 29.2 bytes
+compression | lzma | 97792 turns, -1.8 bytes
+compression | error | 3535312 turns, -0.5 bytes
+compression | zipfile | 42052 turns, -15.4 bytes
+language | class | 8108444 turns, 0.9 bytes
+language | exception | 4590432 turns, -0.1 bytes
+language | generator | 2761684 turns, -0.1 bytes
+language | closure | 10084404 turns, -0.0 bytes
+language | cycle | 9630908 turns, 0.6 bytes
+language | weakref | 4635864 turns, -0.1 bytes
+language | partial | 5950752 turns, -0.0 bytes
+language | exec | 659084 turns, -69.9 bytes
+language | contextvar | 8440380 turns, -0.0 bytes

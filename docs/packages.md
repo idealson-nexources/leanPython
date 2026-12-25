@@ -25,7 +25,7 @@ The figures and the table of the ten packages are in README ("Installing package
 
 ## What remains, in this order
 
-1. pandas: 174 of its 417 test files were never run: `series`, `scalar`, `window`, `tslibs`, `tools`, 15 files of `reshape`, the files at the root of `pandas/tests`. Options used: `-m "not slow and not network and not db and not single_cpu"`.
+1. pandas: the whole suite was run on `85c881c` (22 minutes, three files at a time). Three faults to correct, each with a program in `tests/packages/results/`: `sys.getrefcount(self)` one too low in `__setitem__` (`refcount-setitem.py`), subclasses of `tzinfo` that cannot be pickled (`tzinfo-pickle.py`), the message of `in` (`in-not-iterable.py`).
 2. The ten packages compiled from source on the last version, and `many.py` on it: PACKAGES.md names the commit that it was made with.
 3. `numba`: the two causes are in README ("Known faults").
 4. Suites never run: scipy, scikit-learn, pyarrow, SQLAlchemy, aiohttp, protobuf, pydantic-core. A guess: they will find faults, as those of pandas and multidict did after their short programs passed.

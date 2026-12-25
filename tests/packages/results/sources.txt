@@ -1,0 +1,11 @@
+ok     markupsafe 21 s
+ok     python-ldap 43 s
+ok     cffi 14 s
+ok     greenlet 12 s
+ok     psycopg2 15 s
+ok     lxml 182 s
+FAILED pillow 21 s: FAILED: use (status 1)
+ok     cryptography 56 s
+ok     gevent 163 s
+FAILED numpy 237 s: FAILED: values differ from those of CPython
+ok     pillow 18 s

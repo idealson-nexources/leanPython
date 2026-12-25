@@ -121,26 +121,26 @@ Each is checked with the program of its name in `tests/packages/`, whose output 
 | --- | --- | --- | --- |
 | markupsafe | works | works | all pass |
 | python-ldap | no wheel on PyPI | works | all pass |
-| Pillow | works | works | 5005 pass, 713 skipped, none fails |
+| Pillow | works | works | 5583 pass, 141 skipped, none fails, as with CPython |
 | cffi | works | works | 1958 pass, 103 skipped, none fails |
 | greenlet | works | works | 172 run, 1 fails: the main greenlet of a finished thread is kept when one of its greenlets had not ended |
-| gevent | works | works | 2174 run, 3 fail that pass with CPython: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test still holds |
+| gevent | works | works | 2174 run, 1 fails that passes with CPython: it is slower than its limit of 0.2 s (in some passes, two more find a greenlet that an earlier test still holds) |
 | lxml | works | works | all 2036 pass, in one process |
-| cryptography | works | works | 4626 pass, as with CPython |
+| cryptography | works | works | 4627 pass, as with CPython |
 | psycopg2 | works | works | 748 of 749 pass, as with CPython |
-| numpy | works | works | 48,153 pass (CPython: 48,161), 2 failures of our own, 6 more skipped |
+| numpy | works | works | 48,157 pass (CPython: 48,158 on the same machine), 1 failure of our own |
 
-The two failures of numpy count references: one of an integer, which has no count here, the other of objects that are in the tuple which `zip` keeps for its next step.
+The failure of numpy (`test_iter_object_arrays_conversions`) counts the references of an integer, which has no count here.
 
-**Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: all 133 gave the same output on commit `64a386c`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, for two [known faults](#known-faults) of ours. The table of the 133 packages is [tests/packages/PACKAGES.md](tests/packages/PACKAGES.md); `tests/packages/many.py` makes it again.
+**Beyond these ten**, 133 widely used packages (a list of our own, not a measured ranking) were installed from PyPI, each followed by one real use whose output is compared with CPython's: all 133 gave the same output on commit `85c881c`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pydantic`, `PyYAML`, `orjson`, `aiohttp`, `SQLAlchemy`, `bcrypt`, `protobuf`, `black` and `mypy` among them. `soupsieve` is checked with `beautifulsoup4`, without which it cannot be imported. One use is a short program, not a test suite. Known not to work: `numba`, for two [known faults](#known-faults) of ours. The table of the 133 packages is [tests/packages/PACKAGES.md](tests/packages/PACKAGES.md); `tests/packages/many.py` makes it again.
 
 `multidict`, on which `aiohttp` rests, is checked with its whole suite: 4819 tests pass, 197 are skipped, 13 fail and pass with CPython. 12 of them look at the names of keyword arguments, which are plain text here: 8 give two names that only differ by their class, 4 want the very object that the caller wrote. One counts the references of a text, which has no count here.
 
-A part of `pandas`' suite, 243 of its 417 files, was run: 50,756 tests pass and 7377 are skipped. 6 tests fail that pass with CPython: they want two NaNs made apart to differ for `is`. The others that fail (105, and 116 errors) do so with CPython too, for want of the files that they read. The first run had crashed in 75 tests, for one reason: a class of Cython with two bases was made by the constructor of the wrong one.
+The whole suite of `pandas` (417 files, without the tests marked slow, network, db or single_cpu) was run on commit `85c881c`: 411 files give CPython's counts, 75,191 tests pass and 8878 are skipped, none crashes. 47 tests fail that pass with CPython. 36 of them, and ordinary programs too, get a false `ChainedAssignmentError`: an assignment to a column or an item of a DataFrame or Series that is not a local variable (`self.df["b"] = 1`, `frames[0]["b"] = 1`, a global inside a function) warns, though it is made, because `sys.getrefcount(self)` is one less in `__setitem__` than with CPython. 7 want two NaNs made apart to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 looks at the text of a message. The others that fail (106, and 116 errors) are as many as with CPython.
 
 The C API is recent: programs that do more than these checks may still find a function that is missing (the import then fails with `undefined symbol`) or wrong.
 
-`tests/packages/pip.sh [package ...]` does what a user does: a new virtual environment, `pip install` from PyPI, then the program of each package. `tests/packages.sh` checks all this, and compiles the packages (or, with `MODE=wheel`, installs the wheels) listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
+`tests/packages/pip.sh [package ...]` does what a user does: a new virtual environment, `pip install` from PyPI, then the program of each package. `tests/packages.sh` checks all this, and compiles the packages (or, with `MODE=wheel`, installs the wheels) listed in `tests/packages/matrix.txt` (it needs PyPI; on Debian, `libpq-dev libxml2-dev libxslt1-dev libjpeg-dev libtiff-dev zlib1g-dev libldap2-dev libsasl2-dev libev-dev`, and Rust for `cryptography`).
 
 ## Embedding the interpreter in a C program
 

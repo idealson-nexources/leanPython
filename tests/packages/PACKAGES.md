@@ -1,8 +1,8 @@
 # Widely used packages of PyPI
 
-133 of 133 packages install and work with LeanPython (commit `64a386c`, Linux x86-64). Each one: a new virtual environment, `pip install NAME`, then one short program that uses it. It works when the output and the exit status are those of CPython 3.12.13 with the same version of the package; addresses and paths are left out of the comparison.
+133 of 133 packages install and work with LeanPython (commit `85c881c`, Linux x86-64). Each one: a new virtual environment, `pip install NAME`, then one short program that uses it. It works when the output and the exit status are those of CPython 3.12.13 with the same version of the package; addresses and paths are left out of the comparison, and warnings are turned off (`-W ignore`).
 
-`many.py` and the programs of `many.txt`, in this folder, repeat the check. The list is ours, not a measured ranking. One use is not a test suite: the last column says how the package's own suite ended, where it was run, which was on earlier commits. An empty cell means that it was not run.
+`many.py` and the programs of `many.txt`, in this folder, repeat the check. The list is ours, not a measured ranking. One use is not a test suite: the last column says how the package's own suite ended, where it was run, on the same commit; `results/differences.md` has the cause of each difference. An empty cell means that it was not run.
 
 "Native code" means that the package, or one that it needs, has compiled modules. They come from PyPI's wheels, made for CPython.
 
@@ -22,11 +22,11 @@
 | packaging | yes, 26.4, Python only | yes |  |
 | six | yes, 1.17.0, Python only | yes |  |
 | python-dateutil | yes, 4.0.0, Python only | yes |  |
-| numpy | yes, 2.5.5, native code | yes | 48,153 pass (CPython 48,161), 2 fail of our own, 6 more skipped |
+| numpy | yes, 2.5.5, native code | yes | 48,157 pass (CPython 48,158 on the same machine), 1 fails of our own |
 | pyyaml | yes, 6.0.5, native code | yes |  |
 | s3transfer | yes, 0.19.5, Python only | yes |  |
 | click | yes, 8.5.1, Python only | yes |  |
-| cryptography | yes, 51.0.1, native code | yes | 4626 pass, as with CPython |
+| cryptography | yes, 51.0.1, native code | yes | 4627 pass, as with CPython |
 | cffi | yes, 2.1.1, native code | yes | 1958 pass, 103 skipped, none fails |
 | pycparser | yes, 3.12, Python only | yes |  |
 | pydantic | yes, 2.14.4, native code | yes |  |
@@ -47,7 +47,7 @@
 | wrapt | yes, 2.5.2, native code | yes |  |
 | greenlet | yes, 3.5.6, native code | yes | 172 run, 1 fails: the main greenlet of a finished thread is kept |
 | sqlalchemy | yes, 2.1.10, native code | yes |  |
-| pandas | yes, 3.1.2, native code | yes | 243 of its 417 files run: the counts of CPython, but for 6 tests that want two NaNs to differ for `is` |
+| pandas | yes, 3.1.2, native code | yes | 411 of 417 files give CPython's counts, 75,191 tests pass; 47 fail that pass with CPython: 36 for a false `ChainedAssignmentError` (a warning that ordinary programs get too: `self.df["b"] = 1`), 7 want two NaNs to differ for `is`, 3 pickle dateutil's `tzlocal`, 1 a message |
 | pytz | yes, 2026.6, Python only | yes |  |
 | tzdata | yes, 2026.6, Python only | yes |  |
 | grpcio | yes, 1.86.1, native code | yes |  |
@@ -88,7 +88,7 @@
 | lxml | yes, 6.2.1, native code | yes | all 2036 pass |
 | beautifulsoup4 | yes, 4.15.0, Python only | yes |  |
 | soupsieve | yes, 4.1.6, Python only | yes; installed together with `beautifulsoup4`: it cannot be imported without it, with CPython neither |  |
-| pillow | yes, 13.0.0, native code | yes | 5005 pass, 713 skipped, none fails |
+| pillow | yes, 13.0.0, native code | yes | 5583 pass, 141 skipped, none fails, as with CPython |
 | scipy | yes, 1.18.1, native code | yes |  |
 | scikit-learn | yes, 1.10.0, native code | yes |  |
 | joblib | yes, 1.6.0, Python only | yes |  |
@@ -129,7 +129,7 @@
 | zstandard | yes, 0.26.0, native code | yes |  |
 | google-crc32c | yes, 1.9.1, native code | yes |  |
 | tiktoken | yes, 0.14.0, native code | yes |  |
-| tokenizers | yes, 1.0.0, native code | yes |  |
+| tokenizers | yes, 1.0.1, native code | yes |  |
 | openai | yes, 3.76.1, native code | yes |  |
 | jiter | yes, 0.21.0, native code | yes |  |
 | networkx | yes, 3.7, Python only | yes |  |
@@ -139,7 +139,7 @@
 | black | yes, 26.12.0, native code | yes |  |
 | uvloop | yes, 0.24.0, native code | yes |  |
 | ujson | yes, 6.1.0, native code | yes |  |
-| gevent | yes, 26.9.0, native code | yes | 2174 run, 3 fail that pass with CPython |
+| gevent | yes, 26.9.0, native code | yes | 2174 run, 1 fails that passes with CPython: slower than its limit of 0.2 s |
 | sortedcontainers | yes, 2.4.0, Python only | yes |  |
 | tenacity | yes, 9.2.1, Python only | yes |  |
 | tabulate | yes, 0.10.0, Python only | yes |  |

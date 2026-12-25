@@ -1,0 +1,96 @@
+tests/bench/test_fernet.py {'passed': 1} 1s
+tests/bench/test_ec_load.py {'passed': 2} 1s
+tests/bench/test_aead.py {'passed': 10} 1s
+tests/bench/test_hashes.py {'passed': 1} 1s
+tests/bench/test_hkdf.py {'passed': 1} 1s
+tests/bench/test_hmac.py {'passed': 1} 1s
+tests/bench/test_x509.py {'passed': 14, 'skipped': 1} 1s
+tests/hazmat/asn1/test_api.py {'passed': 60} 2s
+tests/hazmat/backends/test_openssl.py {'passed': 18} 2s
+tests/hazmat/asn1/test_serialization.py {'passed': 146} 2s
+tests/hazmat/bindings/test_openssl.py {'passed': 7} 1s
+tests/hazmat/primitives/decrepit/test_3des.py {'passed': 10} 1s
+tests/hazmat/primitives/decrepit/test_algorithms.py {'passed': 106} 2s
+tests/hazmat/primitives/decrepit/test_arc4.py {'passed': 1} 1s
+tests/hazmat/primitives/decrepit/test_rc2.py {'passed': 1} 1s
+tests/hazmat/primitives/test_aes.py {'passed': 30, 'skipped': 1} 2s
+tests/hazmat/primitives/test_argon2.py {'passed': 83, 'skipped': 1} 2s
+tests/hazmat/primitives/test_aes_gcm.py {'passed': 16} 5s
+tests/hazmat/primitives/test_asym_utils.py {'passed': 7} 1s
+tests/hazmat/primitives/test_block.py {'passed': 24} 1s
+tests/hazmat/primitives/test_camellia.py {'passed': 4} 1s
+tests/hazmat/primitives/test_aead.py {'passed': 155, 'skipped': 2} 7s
+tests/hazmat/primitives/test_chacha20.py {'passed': 16} 1s
+tests/hazmat/primitives/test_cmac.py {'passed': 46} 1s
+tests/hazmat/primitives/test_constant_time.py {'passed': 2} 1s
+tests/hazmat/primitives/test_concatkdf.py {'passed': 30} 2s
+tests/hazmat/primitives/test_ciphers.py {'passed': 64} 4s
+tests/hazmat/primitives/test_dh.py {'passed': 100, 'skipped': 1} 5s
+tests/hazmat/primitives/test_dsa.py {'passed': 159} 6s
+tests/hazmat/primitives/test_ed25519.py {'passed': 25} 2s
+tests/hazmat/primitives/test_ec.py {'passed': 165, 'skipped': 2} 6s
+tests/hazmat/primitives/test_ed448.py {'passed': 38, 'skipped': 2} 2s
+tests/hazmat/primitives/test_hashes.py {'passed': 49} 2s
+tests/hazmat/primitives/test_hkdf.py {'passed': 30} 2s
+tests/hazmat/primitives/test_hash_vectors.py {'passed': 19} 2s
+tests/hazmat/primitives/test_hkdf_vectors.py {'passed': 2} 1s
+tests/hazmat/primitives/test_hmac_vectors.py {'passed': 8} 1s
+tests/hazmat/primitives/test_hmac.py {'passed': 10} 1s
+tests/hazmat/primitives/test_kbkdf.py {'passed': 49} 2s
+tests/hazmat/primitives/test_kbkdf_vectors.py {'passed': 1} 2s
+tests/hazmat/primitives/test_keywrap.py {'passed': 16} 2s
+tests/hazmat/primitives/test_hpke.py {'passed': 291} 3s
+tests/hazmat/primitives/test_padding.py {'passed': 44} 1s
+tests/hazmat/primitives/test_mldsa.py {'passed': 119, 'skipped': 2} 3s
+tests/hazmat/primitives/test_mlkem.py {'passed': 49, 'skipped': 1} 2s
+tests/hazmat/primitives/test_pbkdf2hmac.py {'passed': 11} 1s
+tests/hazmat/primitives/test_pbkdf2hmac_vectors.py {'passed': 1} 1s
+tests/hazmat/primitives/test_poly1305.py {'passed': 20, 'skipped': 1} 1s
+tests/hazmat/primitives/test_pkcs12.py {'passed': 194} 6s
+tests/hazmat/primitives/test_pkcs7.py {'passed': 104, 'skipped': 2} 5s
+tests/hazmat/primitives/test_scrypt.py {'passed': 22, 'skipped': 1} 1s
+tests/hazmat/primitives/test_sm4.py {'passed': 8} 1s
+tests/hazmat/primitives/test_serialization.py {'passed': 179} 6s
+tests/hazmat/primitives/test_x25519.py {'passed': 25, 'skipped': 1} 2s
+tests/hazmat/primitives/test_x448.py {'passed': 23, 'skipped': 1} 2s
+tests/hazmat/primitives/test_x963_vectors.py {'passed': 2} 1s
+tests/hazmat/primitives/test_ssh.py {'passed': 143, 'skipped': 16} 8s
+tests/hazmat/primitives/test_x963kdf.py {'passed': 14} 1s
+tests/hazmat/primitives/test_xofhash.py {'passed': 8, 'skipped': 1} 2s
+tests/hazmat/primitives/test_rsa.py {'passed': 293, 'skipped': 3} 16s
+tests/hazmat/primitives/twofactor/test_hotp.py {'passed': 39} 1s
+tests/hazmat/test_oid.py {'passed': 4} 1s
+tests/hazmat/primitives/twofactor/test_totp.py {'passed': 41} 1s
+tests/test_cobblestone.py {'passed': 108} 2s
+tests/test_cryptography_utils.py {'passed': 1} 1s
+tests/test_doubles.py {'passed': 14} 1s
+tests/test_fernet.py {'passed': 43} 2s
+tests/test_utils.py {'passed': 40} 2s
+tests/test_warnings.py {'passed': 2} 1s
+tests/wycheproof/test_aes.py {'skipped': 4} 1s
+tests/wycheproof/test_chacha20poly1305.py {'skipped': 1} 1s
+tests/wycheproof/test_cmac.py {'skipped': 1} 1s
+tests/wycheproof/test_cobblestone.py {'skipped': 2} 1s
+tests/wycheproof/test_dsa.py {'skipped': 4} 1s
+tests/test_meta.py {'passed': 78} 7s
+tests/wycheproof/test_ecdh.py {'skipped': 14} 1s
+tests/wycheproof/test_ecdsa.py {'skipped': 30} 1s
+tests/wycheproof/test_hkdf.py {'skipped': 4} 1s
+tests/wycheproof/test_eddsa.py {'skipped': 2} 1s
+tests/wycheproof/test_hmac.py {'skipped': 9} 1s
+tests/wycheproof/test_keywrap.py {'skipped': 2} 1s
+tests/wycheproof/test_mldsa.py {'skipped': 9} 1s
+tests/wycheproof/test_mlkem.py {'skipped': 6} 1s
+tests/wycheproof/test_pbkdf2.py {'skipped': 5} 1s
+tests/wycheproof/test_rsa.py {'skipped': 59} 2s
+tests/wycheproof/test_utils.py {'passed': 1} 1s
+tests/wycheproof/test_x25519.py {'skipped': 1} 1s
+tests/wycheproof/test_x448.py {'skipped': 1} 1s
+tests/x509/test_name.py {'passed': 5} 1s
+tests/x509/test_x509_crlbuilder.py {'passed': 46} 5s
+tests/x509/test_ocsp.py {'passed': 87} 9s
+tests/x509/test_x509_revokedcertbuilder.py {'passed': 20} 1s
+tests/x509/verification/test_limbo.py {'skipped': 4} 1s
+tests/x509/verification/test_verification.py {'passed': 53} 4s
+tests/x509/test_x509.py {'passed': 449} 83s
+tests/x509/test_x509_ext.py {'passed': 519} 126s

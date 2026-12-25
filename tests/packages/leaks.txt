@@ -1,0 +1,305 @@
+### markupsafe
+import markupsafe as m
+escape: m.escape("<a & 'b'>")
+format: m.Markup("<b>%s</b>") % "<x>"
+striptags: m.Markup("<b>a</b> &amp;").striptags()
+### cffi
+import cffi; f = cffi.FFI(); f.cdef("size_t strlen(const char*); struct p {int a; double b[4];}; int abs(int);"); C = f.dlopen(None); h = object()
+strlen: C.strlen(b"abc")
+struct: f.new("struct p*", {"a": 1, "b": [1.0, 2.0]}).b[1]
+array: f.unpack(f.new("int[]", [1, 2, 3]), 3)
+buffer: bytes(f.buffer(f.new("char[]", b"hello")))
+callback: f.callback("int(int)", lambda x: x + 1)(3)
+handle: f.from_handle(f.new_handle(h))
+gc: f.gc(f.new("int*"), lambda p: None)
+### greenlet
+import greenlet
+switch: greenlet.greenlet(lambda x: greenlet.getcurrent().parent.switch(x) or 1).switch(2)
+run: greenlet.greenlet(lambda: [1]).switch()
+throw: attempt(lambda: greenlet.greenlet(lambda: 1 / 0).switch())
+### gevent
+import gevent, gevent.queue, gevent.event, gevent.pool
+spawn: gevent.spawn(lambda: 1).get()
+sleep: gevent.sleep(0)
+joinall: gevent.joinall([gevent.spawn(gevent.sleep, 0) for _ in range(5)])
+queue: (lambda q: (q.put([1]), q.get()))(gevent.queue.Queue())
+timeout: gevent.with_timeout(0.0001, gevent.sleep, 1, timeout_value=1)
+### lxml
+from lxml import etree, html, objectify; d = etree.fromstring("<r x='1'><a>t</a><a/></r>"); s = "<r x='1'><a>t</a><a/>tail</r>"; H = etree.HTMLParser()
+parse: etree.fromstring(s)
+tostring: etree.tostring(d)
+xpath: d.xpath("//a")
+xpath text: d.xpath("string(//a)")
+xpath empty: d.xpath("//zz")
+xpath number: d.xpath("count(//a)")
+XPath compiled: etree.XPath("//a")
+findall: d.findall("a")
+iter: list(d.iter())
+attrib: dict(d.attrib)
+build: etree.SubElement(etree.Element("a", {"k": "v"}), "b", x="1").getparent()
+error: attempt(lambda: etree.fromstring("<a>"))
+html: html.fromstring("<p>a<p>b")
+objectify: objectify.fromstring("<r><a>5</a></r>").a + 1
+iterparse: [e.tag for _, e in etree.iterparse(__import__("io").BytesIO(b"<r><a/></r>"))]
+### pillow
+import io; from PIL import Image, ImageDraw, ImageFilter; i = Image.new("RGB", (32, 32), "red"); b = io.BytesIO(); i.save(b, "PNG"); p = b.getvalue()
+open: Image.open(io.BytesIO(p)).load()
+save: i.save(io.BytesIO(), "JPEG")
+resize: i.resize((9, 9))
+filter: i.filter(ImageFilter.SHARPEN)
+split: Image.merge("RGB", i.split())
+getcolors: i.getcolors()
+info: Image.open(io.BytesIO(p)).info
+draw: ImageDraw.Draw(i.copy()).text((1, 1), "a")
+### cryptography
+from cryptography import x509; from cryptography.fernet import Fernet; from cryptography.hazmat.primitives import hashes, serialization; from cryptography.hazmat.primitives.asymmetric import ec, ed25519; k = ed25519.Ed25519PrivateKey.generate(); F = Fernet(Fernet.generate_key()); t = F.encrypt(b"abc"); import datetime; N = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "a")]); T = datetime.datetime(2026, 1, 1); cert = x509.CertificateBuilder().subject_name(N).issuer_name(N).public_key(k.public_key()).serial_number(5).not_valid_before(T).not_valid_after(T + datetime.timedelta(9)).add_extension(x509.SubjectAlternativeName([x509.DNSName("a.b")]), False).sign(k, None); pem = cert.public_bytes(serialization.Encoding.PEM)
+hash: (lambda h: (h.update(b"a"), h.finalize()))(hashes.Hash(hashes.SHA256()))
+fernet: F.decrypt(F.encrypt(b"abc"))
+sign: k.public_key().verify(k.sign(b"a"), b"a")
+keygen: ec.generate_private_key(ec.SECP256R1())
+pem: x509.load_pem_x509_certificate(pem)
+extensions: [e.value for e in x509.load_pem_x509_certificate(pem).extensions]
+subject: x509.load_pem_x509_certificate(pem).subject.rfc4514_string()
+error: attempt(lambda: x509.load_pem_x509_certificate(b"x"))
+### python-ldap
+import ldap, ldap.dn, ldap.filter
+explode: ldap.dn.str2dn("cn=a+sn=b,dc=c")
+dn: ldap.dn.dn2str([[("cn", "a,b", 1)]])
+initialize: ldap.initialize("ldap://127.0.0.1:1")
+bind error: attempt(lambda: ldap.initialize("ldap://127.0.0.1:1").simple_bind_s("a", "b"))
+### numpy
+import numpy as np; a = np.arange(20.0); q = np.array([(1, 2.0)], dtype=[("x", "i4"), ("y", "f8")]); o = np.array(["a", 1, None], dtype=object)
+add: a + 1
+slice: a[2:9:2]
+fancy: a[[1, 2, 3]]
+tolist: a.tolist()
+array: np.array([[1, 2], [3, 4]])
+objects: o.copy()
+record: q[0]["y"]
+dtype: np.dtype([("x", "i4"), ("y", "f8")])
+interface: a.__array_interface__
+unique: np.unique(a, return_index=True)
+linalg: np.linalg.svd(a.reshape(4, 5))
+error: attempt(lambda: a + np.ones(3))
+random: np.random.default_rng(1).normal(size=3)
+str: str(a)
+### pandas
+import pandas as pd, io; g = pd.DataFrame({"a": [1, 2, 1], "b": [1.5, 2, 3], "c": ["x", "y", "z"]})
+frame: pd.DataFrame({"a": [1, 2]})
+groupby: g.groupby("a")["b"].sum()
+merge: g.merge(g, on="a")
+to_dict: g.to_dict("records")
+csv: pd.read_csv(io.StringIO("a,b\n1,x\n2,y"))
+to_csv: g.to_csv()
+to_json: g.to_json()
+loc: g.loc[g["a"] == 1, "b"]
+timestamp: pd.Timestamp("2026-12-24 10:00", tz="UTC").strftime("%Y")
+date_range: pd.date_range("2026-01-01", periods=5)
+### psycopg2 +pg
+import psycopg2, psycopg2.extras; c = psycopg2.connect(DSN); c.autocommit = True; u = c.cursor(); r = c.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+select: (u.execute("select 1, 'a', 2.5::float8, null"), u.fetchall())
+array: (u.execute("select array[1, 2, 3], array['a']"), u.fetchall())
+adapt: (u.execute("select %s, %s, %s", ([1, 2], "x", None)), u.fetchone())
+decimal date: (u.execute("select 1.5::numeric, now(), date '2026-01-01'"), u.fetchone())
+json: (u.execute("""select '{"t": ["a"]}'::jsonb"""), u.fetchone())
+dict cursor: (r.execute("select 1 as a, array[1] as b"), r.fetchall())
+error: attempt(lambda: u.execute("select x from y"))
+cursor: c.cursor().close()
+### sqlalchemy +pg
+import sqlalchemy as sa; e = sa.create_engine("postgresql+psycopg2://test@/psycopg2_test?host=" + HOST); from sqlalchemy.orm import declarative_base, Session, Mapped, mapped_column; B = declarative_base(); T = type("T", (B,), {"__tablename__": "t_leak", "id": sa.Column(sa.Integer, primary_key=True), "n": sa.Column(sa.String)}); B.metadata.drop_all(e); B.metadata.create_all(e); S = Session(e); S.add_all([T(n="a"), T(n="b")]); S.commit(); x = e.connect()
+core: x.execute(sa.text("select 1, 'a'")).fetchall()
+select: x.execute(sa.select(T.id, T.n)).mappings().all()
+orm: (S.scalars(sa.select(T)).all(), S.expunge_all())
+connect: e.connect().close()
+compile: str(sa.select(T).where(T.id == 5).compile())
+### msgpack
+import msgpack; o = {"a": [1, 2.5, "x"], "b": {"c": None}}; p = msgpack.packb(o)
+packb: msgpack.packb(o)
+unpackb: msgpack.unpackb(p)
+hook: msgpack.unpackb(p, object_hook=dict)
+error: attempt(lambda: msgpack.unpackb(p[:-1]))
+### pyyaml
+import yaml; t = "a: [1, 2, x]\nb: {c: 1.5}\n"; o = {"a": [1, "x"], "b": {"c": None}}
+load: yaml.load(t, Loader=yaml.CSafeLoader)
+dump: yaml.dump(o, Dumper=yaml.CSafeDumper)
+error: attempt(lambda: yaml.load("a: [", Loader=yaml.CSafeLoader))
+### aiohttp
+import asyncio, aiohttp, aiohttp.web as w, multidict, yarl; from aiohttp import http_parser
+L = asyncio.new_event_loop(); app = w.Application(); app.router.add_get("/", lambda q: ret(w.json_response({"t": ["a"]}))); run = w.AppRunner(app); L.run_until_complete(run.setup()); site = w.TCPSite(run, "127.0.0.1", 0); L.run_until_complete(site.start()); P = site._server.sockets[0].getsockname()[1]; cs = L.run_until_complete(ret2(aiohttp.ClientSession))
+get: L.run_until_complete(fetch(cs, "http://127.0.0.1:%d/" % P))
+multidict: multidict.CIMultiDict([("a", "1"), ("A", "2")]).getall("a")
+url: yarl.URL("http://a/b?c=d#e") / "f"
+### uvloop
+import uvloop, asyncio; L = uvloop.new_event_loop(); L.run_until_complete(asyncio.sleep(0))
+sleep: L.run_until_complete(asyncio.sleep(0))
+gather: L.run_until_complete(agather(5))
+future: L.create_future().cancel()
+call_soon: (L.call_soon(int), L.run_until_complete(asyncio.sleep(0)))
+### protobuf
+from google.protobuf import struct_pb2, timestamp_pb2, json_format; m = struct_pb2.Struct(); m.update({"a": [1, "x"], "b": {"c": True}}); p = m.SerializeToString()
+parse: struct_pb2.Struct.FromString(p)
+serialize: m.SerializeToString()
+json: json_format.MessageToDict(m)
+update: struct_pb2.Struct().update({"a": [1]})
+repeated: list(m["a"])
+### grpcio
+import grpc; from concurrent import futures; sv = grpc.server(futures.ThreadPoolExecutor(2)); sv.add_generic_rpc_handlers((grpc.method_handlers_generic_handler("s", {"e": grpc.unary_unary_rpc_method_handler(lambda r, c: r)}),)); P = sv.add_insecure_port("127.0.0.1:0"); sv.start(); ch = grpc.insecure_channel("127.0.0.1:%d" % P); call = ch.unary_unary("/s/e"); none = ch.unary_unary("/s/n")
+call: call(b"abc", metadata=(("a", "b"),))
+error: attempt(lambda: none(b"abc"))
+### pyzmq
+import zmq; z = zmq.Context(); a = z.socket(zmq.PAIR); a.bind("inproc://x"); b = z.socket(zmq.PAIR); b.connect("inproc://x")
+send: (a.send(b"abc"), b.recv())
+multipart: (a.send_multipart([b"a", b"b"]), b.recv_multipart())
+json: (a.send_json({"t": ["a"]}), b.recv_json())
+poll: b.poll(0)
+### regex
+import regex
+compile: regex.compile(r"(\w)+(?<n>\d)", cache_pattern=False)
+search: regex.search(r"(?<n>\w+) (\d+)", "abc 123").groupdict()
+findall: regex.findall(r"\w", "abc")
+captures: regex.match(r"(?:(\w) ?)+", "a b c").capturesdict()
+sub: regex.sub(r"\w", lambda m: m[0] * 2, "abc")
+fuzzy: regex.search(r"(?:hello){e<=1}", "hallo")
+### ujson
+import ujson; o = {"a": [1, 2.5, "x"], "b": {"c": None}}
+dumps: ujson.dumps(o)
+loads: ujson.loads('{"a": [1, "x"], "b": {"c": 1.5}}')
+error: attempt(lambda: ujson.loads("[1"))
+### orjson
+import orjson; o = {"a": [1, 2.5, "x"], "b": {"c": None}}
+dumps: orjson.dumps(o)
+loads list in dict: orjson.loads('{"t": ["a"]}')
+loads: orjson.loads('{"b": {"c": 1.5}}')
+error: attempt(lambda: orjson.loads("[1"))
+### lz4
+import lz4.frame, lz4.block; b = b"abc" * 99; p = lz4.frame.compress(b)
+frame: lz4.frame.decompress(lz4.frame.compress(b))
+block: lz4.block.decompress(lz4.block.compress(b))
+info: lz4.frame.get_frame_info(p)
+### zstandard
+import zstandard as z; b = b"abc" * 99; c = z.ZstdCompressor(); d = z.ZstdDecompressor(); p = c.compress(b)
+compress: c.compress(b)
+decompress: d.decompress(p)
+objects: z.ZstdCompressor(level=1).compress(b)
+stream: d.stream_reader(p).read()
+### brotli
+import brotli; b = b"abc" * 99; p = brotli.compress(b, quality=1)
+compress: brotli.compress(b, quality=1)
+decompress: brotli.decompress(p)
+### bcrypt
+import bcrypt; s = bcrypt.gensalt(4)
+hashpw: bcrypt.hashpw(b"a", s)
+gensalt: bcrypt.gensalt(4)
+### json
+import json; o = {"a": [1, 2.5, "x"], "b": {"c": None}}
+dumps: json.dumps(o)
+loads: json.loads('{"a": [1, "x"], "b": {"c": 1.5}}')
+error: attempt(lambda: json.loads("[1"))
+### re
+import re
+compile: (re.purge(), re.compile(r"(\w)+(?P<n>\d)"))
+groupdict: re.match(r"(?P<a>\w)(?P<b>\w)", "ab").groupdict()
+sub: re.sub(r"\w", lambda m: m[0] * 2, "abc")
+### sqlite3
+import sqlite3; c = sqlite3.connect(":memory:"); c.execute("create table t(a, b)"); c.execute("insert into t values (1, 'x'), (2.5, null)"); c.create_function("f", 1, lambda x: x)
+select: c.execute("select * from t where a > ?", (0,)).fetchall()
+row: [dict(r) for r in rows(c)]
+function: c.execute("select f(a) from t").fetchall()
+write: (c.execute("insert into t values (5, 6)"), c.rollback())
+connect: sqlite3.connect(":memory:").close()
+error: attempt(lambda: c.execute("select z"))
+### ssl
+import ssl; X = ssl.create_default_context(); sc, cc = tls()
+context: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+bio: ssl.MemoryBIO().write(b"abc")
+handshake: handshake(ssl, sc, cc)
+ciphers: X.get_ciphers()
+### asyncio
+import asyncio; L = asyncio.new_event_loop()
+sleep: L.run_until_complete(asyncio.sleep(0))
+gather: L.run_until_complete(agather(5))
+queue: L.run_until_complete(aqueue())
+wait_for: attempt(lambda: L.run_until_complete(asyncio.wait_for(asyncio.sleep(1), 0.0001)))
+cancel: L.run_until_complete(acancel())
+### threading
+import threading, queue, concurrent.futures as cf; E = cf.ThreadPoolExecutor(2)
+thread: (lambda t: (t.start(), t.join()))(threading.Thread(target=int))
+submit: E.submit(int).result()
+event: threading.Event().set()
+local: setattr(threading.local(), "a", [1])
+queue: (lambda q: (q.put(1), q.get()))(queue.Queue())
+### subprocess
+import subprocess
+run: subprocess.run(["/bin/true"], capture_output=True)
+### logging
+import logging, io; g = logging.getLogger("a"); g.propagate = False; g.addHandler(logging.StreamHandler(open("/dev/null", "w"))); g.setLevel(10)
+info: g.info("a %s", 1)
+exception: attempt(lambda: 1 / 0, g.exception)
+### xml
+import xml.etree.ElementTree as E, xml.dom.minidom as M, xml.sax.saxutils as U; d = E.fromstring("<r><a x='1'>t</a></r>")
+parse: E.fromstring("<r><a x='1'>t</a></r>")
+tostring: E.tostring(d)
+findall: d.findall(".//a[@x='1']")
+minidom: M.parseString("<r><a/></r>").toxml()
+error: attempt(lambda: E.fromstring("<a>"))
+### decimal
+import decimal; a = decimal.Decimal("1.1")
+divide: a / 3
+format: format(a, ".3f")
+context: with_context(decimal)
+sqrt: a.sqrt()
+### datetime
+import datetime, zoneinfo; z = zoneinfo.ZoneInfo("Europe/Paris"); d = datetime.datetime(2026, 12, 24, tzinfo=z)
+strftime: d.strftime("%Y-%m-%d")
+strptime: datetime.datetime.strptime("2026-12-24", "%Y-%m-%d")
+isoformat: datetime.datetime.fromisoformat(d.isoformat())
+zone: d.astimezone(datetime.timezone.utc)
+zoneinfo: zoneinfo.ZoneInfo.no_cache("Europe/Paris")
+### pickle
+import pickle, copy; o = {"a": [1, 2.5, "x"], "b": {1, 2}, "c": (1, None)}; p = pickle.dumps(o)
+dumps: pickle.dumps(o)
+loads: pickle.loads(p)
+deepcopy: copy.deepcopy(o)
+### compression
+import zlib, bz2, lzma, gzip, zipfile, io; b = b"abc" * 99; p = zlib.compress(b)
+zlib: zlib.decompress(zlib.compress(b))
+gzip: gzip.decompress(gzip.compress(b))
+bz2: bz2.decompress(bz2.compress(b))
+lzma: lzma.decompress(lzma.compress(b, preset=0))
+error: attempt(lambda: zlib.decompress(b"x"))
+zipfile: azip(zipfile, io)
+### buffers
+import array, mmap, ctypes, struct, io, collections, weakref, functools, threading
+bytearray: bytearray(10)
+view of bytearray: memoryview(bytearray(10))
+view of bytes: memoryview(b"abcdef")[1:3].tobytes()
+view released: memoryview(bytearray(10)).release()
+view cast: memoryview(bytearray(16)).cast("I")
+array: memoryview(array.array("i", [1, 2, 3]))
+array extend: array.array("i", [1, 2]).extend([3])
+mmap: memoryview(mmap.mmap(-1, 4096)).release()
+bytesio view: io.BytesIO(b"abc").getbuffer().release()
+readinto: io.BytesIO(b"abcdef").readinto(bytearray(4))
+pack_into: struct.pack_into("i", bytearray(8), 0, 5)
+ctypes buffer: ctypes.create_string_buffer(b"abc").value
+ctypes from_buffer: (ctypes.c_char * 4).from_buffer(bytearray(4))
+ctypes pointer: ctypes.pointer(ctypes.c_int(3)).contents
+weakref: weakref.ref(Obj())
+finalize: weakref.finalize(Obj(), int).detach()
+weak dict: weakref.WeakKeyDictionary().setdefault(Obj(), 1)
+instance: setattr(Obj(), "x", [1])
+lock: threading.Lock().acquire()
+partial: functools.partial(int, "3")()
+ordered: collections.OrderedDict(a=1).move_to_end("a")
+bytearray sub: bytearray(b"abc").join([bytearray(b"x"), memoryview(b"y")])
+### language
+import weakref, functools, contextvars, types; V = contextvars.ContextVar("v")
+class: type("A", (), {"x": 1})
+exception: attempt(lambda: 1 / 0)
+generator: list(x for x in range(5))
+closure: (lambda n: lambda: n)(5)()
+cycle: (lambda l: l.append(l))([])
+weakref: weakref.ref(Obj())
+partial: functools.partial(int, "5")()
+exec: exec("def f(): pass", {})
+contextvar: contextvars.copy_context().run(V.set, 1)

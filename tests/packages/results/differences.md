@@ -1,0 +1,100 @@
+# Differences from CPython, and their causes
+
+Commit `85c881c` (code of `ed43d48`). To be completed after each step.
+
+| Step | What differs | Cause | Kind |
+|---|---|---|---|
+| sources, Pillow | its program stopped: `encoder libtiff not available` | `libtiff-dev` was missing on the machine; CPython 3.12.13 with Pillow compiled there stops with the same message. With `libtiff-dev`: ok. `setup.sh` is corrected | conditions |
+| sources, numpy | last digit of `a @ a.T`: 1.2653061224489797, and 1.2653061224489794 in `numpy.out` | no BLAS on the machine: numpy's own loop adds one product after the other, the wheel uses OpenBLAS. The plain sum made with CPython's floats gives ...797, and numpy compiled for CPython 3.12.13 on this machine prints the same line: the two outputs are equal | conditions |
+| suite, multidict | 11 failures (13 expected): 10 for the names of keyword arguments, 1 for the references of a text | names of keyword arguments are plain texts here (README). `test_from_kwargs_with_an_equal_str_subclass_key[ci-c-*]` passes in the whole suite and fails alone, see below. So the two of the 13 that pass now are `[ci-c-False]` and `[ci-c-True]` | limit of the README, and a fault |
+| suite, greenlet | 172 run, `test_issue251_issue252_need_to_collect_in_background` fails | the main greenlet of a finished thread is kept (README) | limit |
+| suite, Pillow | first run: no test played, `test_imagetk.py` could not be read | there is no Tcl on the machine, and `import tkinter` raised `NotImplementedError`, not `ImportError`: see below. With `libtk8.6`, which `setup.sh` now installs: 5583 pass, 141 skipped, 3 xfailed, the counts of CPython on this machine | **fault** |
+| suite, gevent | `test__socket`: `test_sendall_timeout` takes 0.32 s, its limit is 0.21 s | slower than the limit: alone, 0.32, 0.34 and 0.33 s, where CPython passes 3 times of 3 | speed, known |
+| suite, gevent | `test__all__` (528 tests, 552 expected), `test__core` and `test__execmodules` (more tests skipped) | `cffi`, which gevent's libuv loop needs, was not in the list of `suites.txt`. CPython without `cffi` on this machine gives the same three lines, with `cffi` 552 tests and 1 skipped in the two others. The list is corrected; run again, the three are as CPython | conditions |
+| suite, gevent | `test__core`, `test__core_timer`: one error, one failure in CPython's reference, none here | `test__core` passes with CPython on this machine too: the reference holds a failure that does not come each time | CPython's |
+| suite, cryptography | `test_ocsp`: 87 pass, CPython's reference has 86 and 1 error | with CPython on this machine 87 pass: the error of the reference did not come again. The other 95 files are the same | CPython's |
+| suite, numpy | `test_nditer.test_iter_object_arrays_conversions` fails | it counts the references of an integer, which has no count here (README) | limit |
+| suite, numpy | `test_direct` 5 and `test_extending` 1 more skipped | `cffi` was not in the list of `suites.txt`: CPython without it skips the same 6. With `cffi`, both files give CPython's counts (108 pass, 2 skipped). The list is corrected | conditions |
+| suite, numpy | `test_cpu_features`: 3 more skipped | the processor of this machine: CPython skips the same 8 here | conditions |
+| suite, pandas | `test_merge`: 36 of `test_merge_left_empty_right_empty` | a false `ChainedAssignmentError`: pandas reads `sys.getrefcount(self)` in `__setitem__`, one too low here. See below: **ordinary programs get this warning** | **fault** |
+| suite, pandas | `test_timestamp`: 3 of `test_pickle[...tzlocal()]` | a subclass of `tzinfo` with `__reduce__ = object.__reduce__` (dateutil's `tzlocal`) cannot be copied nor pickled: `tzinfo-pickle.py` | **fault** |
+| suite, pandas | `test_col.test_contains` | `x in obj`, when `obj.__iter__` raises `TypeError`: CPython replaces the message by its own, `argument of type 'C' is not iterable`; here the first one comes out: `in-not-iterable.py` | **fault**, small |
+| suite, pandas | `test_hashtable` 6, `test_algos.test_different_nans` 1 | two NaNs made apart are the same for `is` | limit, known |
+| suite, pandas | `test_to_datetime`: 4 more skipped | CPython on this machine has the same counts (1101 pass, 23 skipped): `psycopg2`, for one, is not installed | conditions |
+
+numpy, two notes. `test_multiarray` is as CPython (14,248 pass), `test_tracemalloc` among them: its failure of 23 December was `tracemalloc.start() is not supported`,
+from before `tracemalloc` was written. `test_item_selection`, which had one failure (references held by `zip`), passes: in the suite and 3 times alone. So one failure is left,
+and with `cffi` the count is 48,157, where CPython has 48,158 on this processor (48,161 in the reference, less the 3 of `test_cpu_features`). These two
+numbers are sums of the pass without `cffi` and of the two files run again with it, not one pass.
+
+## The 133 programs with their warnings
+
+`many.py --warnings FILTER` runs them without `-W ignore` and compares stderr too. With Python's default filters (`many-warnings-default.txt`): 133 of 133 are as CPython.
+With `-W always` (`many-warnings-always.txt`): 130. The three others:
+
+- `google-api-core`: CPython gives one more warning, about `grpcio-status`. Its environment is shared by all packages and holds `grpcio`; in a new one CPython prints what we print. Conditions.
+- `s3fs`, `openai`: `ResourceWarning` at the exit, for the sockets and the event loop of a daemon thread. **A difference of ours**, `daemon-exit.py` here: what a daemon
+  thread still holds is destroyed at the exit, and `__del__` runs; CPython leaves it (3 times of 3 each). With the default filters nothing is seen, unless `__del__` does something.
+
+The programs of `many.txt` are short, so this says little about the warnings of a long program: none of them has a line that gives pandas' false warning, below.
+
+## Several threads on the same objects
+
+`threads.sh` (`threads.txt`): cryptography, lxml, Pillow, numpy, orjson, psycopg2; 8 threads for 60 s on the same bytes, texts, arrays, trees and connection. The results
+are those of CPython, no exception, no crash, and `sys.getrefcount` of the shared objects has not changed. In a first run Pillow gave 38 exceptions in 148,674 jobs: `save()` keeps
+its settings (`encoderconfig`) in the image, and two at once mix them. CPython gives the same exceptions with `sys.setswitchinterval(1e-6)`. The program now saves a copy.
+
+The memory showed two leaks, which one thread is enough to see:
+
+1. **A list in a dict, both made by C code**: about 100 bytes are lost each time such a dict is given up. `capi-leak/run.sh`: of 35 pairs of container and value only this one, with or
+   without items in the list; CPython loses none. `orjson.loads('{"t": ["a"]}')` does it: 693 MB after a minute of the test, 19 MB with CPython.
+2. **`xpath` of lxml**: 40 bytes each call, straight over 2 million calls (`lxml-xpath-leak.py`); CPython loses none. The cause is not known; `findall` seems to lose some too.
+
+The other jobs of the six packages lose nothing that lasts, one by one (end of `threads.txt`; for psycopg2 and orjson looked at apart).
+
+## gevent stops after 10,000 greenlets
+
+`gevent-spawn-limit.py`: `gevent.spawn(f).get()` again and again ends at the 9998th with `RecursionError` in the hub, then `LoopExit` (3 times of 3, and in three operations of
+`leaks.py`); CPython goes on. The message is that of `nested` (`Capi/Direct.lean`: `callDepth` 10,000); the count of C itself does not move (measured with an extension).
+By reading, not proved: `stackMoved` (`Capi/Core.lean`) keeps nothing of a stack without a Python frame, takes the hub for a new stack at each return, and gives it the depth of the greenlet
+that ends. gevent's own suite cannot show it: a process for each file, too few greenlets in each. **The gravest fault of this list.**
+
+## 200 operations made again and again
+
+`leaks.py` (`leaks.txt` here is its table). What grows in each part of a long run, here and not with CPython, by cause:
+
+| Cause | Bytes each time | Seen in | Small program |
+|---|---|---|---|
+| a list made by C code, whose last reference the interpreter gives up: in a dict, an attribute, an exception | 90 to 110 | `ujson`, `orjson`, `msgpack`, `yaml.CSafeLoader`, numpy's `__array_interface__`, `RealDictCursor` with an array; probably `ldap` errors | `capi-leak/run.sh` |
+| `PySequence_GetSlice` of a list made in C | 35 to 45 | the C program only | `capi-leak/run.sh`, `slice` |
+| a dict of `orjson.loads` that holds a float: `{"c": 1.5}`; not `[1.5]`, nor the same dict from `ujson` | 80 | `orjson` | `loop.py "import orjson" "orjson.loads('{\"c\": 1.5}')"` |
+| `regex.sub` with a function, from two matches on | 103 | `regex` | `loop.py "import regex" "regex.sub('a', lambda m: '', 'aaa')"` |
+| not known | 15 to 65, 120 for `lxml.html` | lxml: `xpath`, `XPath`, `findall`, `iterparse` | `lxml-xpath-leak.py` |
+| not known | 85 | `numpy.random.default_rng(1)`; not `normal` | `loop.py "import numpy as np" "np.random.default_rng(1)"` |
+
+Marked `LEAK` in the table but not concluded, since the growth slows down or the turns are few: pandas (`groupby`, `merge`, `csv`, `to_csv`), SQLAlchemy (`core`, `select`), aiohttp, grpcio, `uvloop.sleep`.
+Not leaks: `sqlite3` (0.2 and 0.6 bytes); `uvloop.call_later`, a bad operation of ours (cancelled timers wait 100 s, with CPython too; replaced since). The lines without `LEAK` that show many bytes
+reached a level and stayed there. In the standard library and the language, nothing leaks **when the results are thrown away at once**: the same
+addresses are then taken again and again. With the last 1000 results held (`KEEP=1`), each view of a `bytearray` or an `array` keeps 54 to 59 bytes (`memoryview`, `struct.pack_into`, `from_buffer` of ctypes):
+the table `exportTab` of `VM/Buffer.lean`, says the session that corrects it. The other operations are being measured again this way.
+
+## pandas: a false warning in ordinary programs
+
+`refcount-setitem.py` and `pandas-false-warning.py`, here. In `__setitem__` called by `obj[k] = v`, `sys.getrefcount(self)` is one less than with CPython 3.12
+(3 for an object held by one name, 4 there; 2 for a temporary one, 3 there). pandas 3 takes 3 or less for a temporary object. So these lines, inside a function,
+warn with `ChainedAssignmentError` here and not with CPython: `self.df["b"] = 1`, `a_list[0]["b"] = 1`, `a_dict["k"]["b"] = 1`, `a_global["b"] = 1`, `self.series[0] = 3`.
+The assignment itself is made. With a local variable there is no warning. The programs of `many.txt` and `pip.sh` could not show it: they run with `-W ignore`.
+
+## A module whose system library is missing
+
+`import-without-library.py`, here. Without Tcl, `import tkinter` raises `ModuleNotFoundError`, as it should, until `importlib` is loaded; then `NotImplementedError:
+Tcl_FindExecutable() is not available on this platform`. The condition (`nativeCond`) is asked by the fast import (`VM/Eval.lean`), not by `_imp.is_builtin`
+(`VM/Lib/Marshal.lean`). By reading, not tried: the same for `_ssl`, `_sqlite3`, `_curses`, `_ctypes`, `_gdbm`, `_dbm`, `readline`, `_uuid`. A program
+that writes `try: import tkinter` / `except ImportError` stops, in a container without Tcl.
+
+## Two names of the same text after `**`
+
+`kwargs-same-text.py`, here: a dict with the keys `"a"` and `K("a")` (a class of `str` with another hash), given after `**`. CPython gives both to the
+function, traced or not. Here the usual way keeps one of the two values and says nothing; when a trace function is set, the bytecode
+(`kwOf` in `VM/Bytecode/Run.lean`) raises `TypeError: got multiple values for keyword argument 'a'`. Why pytest takes the second way when the
+file runs alone is not known.

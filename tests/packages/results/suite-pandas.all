@@ -1,0 +1,417 @@
+pandas/tests/arrays/categorical/test_algos.py {'passed': 17} 5s
+pandas/tests/arrays/categorical/test_api.py {'passed': 77} 7s
+pandas/tests/arrays/categorical/test_analytics.py {'passed': 58, 'xfailed': 2} 8s
+pandas/tests/arrays/categorical/test_astype.py {'passed': 26} 6s
+pandas/tests/arrays/categorical/test_constructors.py {'passed': 126} 7s
+pandas/tests/arrays/categorical/test_dtypes.py {'passed': 47} 6s
+pandas/tests/arrays/categorical/test_indexing.py {'passed': 143} 7s
+pandas/tests/arrays/categorical/test_map.py {'passed': 36} 4s
+pandas/tests/arrays/categorical/test_missing.py {'passed': 14} 4s
+pandas/tests/arrays/categorical/test_operators.py {'passed': 38} 6s
+pandas/tests/arrays/categorical/test_replace.py {'passed': 19} 6s
+pandas/tests/arrays/categorical/test_repr.py {'passed': 26, 'skipped': 2} 6s
+pandas/tests/arrays/categorical/test_sorting.py {'passed': 4} 5s
+pandas/tests/arrays/categorical/test_take.py {'passed': 16} 5s
+pandas/tests/arrays/categorical/test_subclass.py {'passed': 3} 5s
+pandas/tests/arrays/categorical/test_warnings.py {'skipped': 1} 4s
+pandas/tests/arrays/integer/test_comparison.py {'passed': 473} 8s
+pandas/tests/arrays/integer/test_arithmetic.py {'passed': 455} 8s
+pandas/tests/arrays/integer/test_concat.py {'passed': 18} 5s
+pandas/tests/arrays/integer/test_construction.py {'passed': 70} 6s
+pandas/tests/arrays/integer/test_dtypes.py {'passed': 122} 5s
+pandas/tests/arrays/integer/test_function.py {'passed': 133} 6s
+pandas/tests/arrays/integer/test_indexing.py {'passed': 2} 4s
+pandas/tests/arrays/integer/test_reduction.py {'passed': 51} 6s
+pandas/tests/arrays/integer/test_repr.py {'passed': 26} 6s
+pandas/tests/arrays/sparse/test_accessor.py {'passed': 14, 'skipped': 75} 5s
+pandas/tests/arrays/sparse/test_astype.py {'passed': 74} 6s
+pandas/tests/arrays/sparse/test_array.py {'passed': 315} 11s
+pandas/tests/arrays/sparse/test_combine_concat.py {'passed': 15} 4s
+pandas/tests/arrays/sparse/test_constructors.py {'passed': 65, 'skipped': 10} 5s
+pandas/tests/arrays/sparse/test_arithmetics.py {'passed': 1056, 'skipped': 3} 19s
+pandas/tests/arrays/sparse/test_dtype.py {'passed': 116} 7s
+pandas/tests/arrays/sparse/test_indexing.py {'passed': 131} 6s
+pandas/tests/arrays/sparse/test_libsparse.py {'passed': 85} 7s
+pandas/tests/arrays/sparse/test_unary.py {'passed': 9} 6s
+pandas/tests/arrays/string_/test_concat.py {'passed': 7, 'skipped': 7} 6s
+pandas/tests/arrays/sparse/test_reductions.py {'passed': 463, 'skipped': 3} 12s
+pandas/tests/computation/test_compat.py {'passed': 10, 'skipped': 4} 4s
+pandas/tests/arrays/string_/test_string_arrow.py {'passed': 3, 'skipped': 64} 6s
+pandas/tests/arrays/string_/test_string.py {'passed': 212, 'skipped': 240} 9s
+pandas/tests/dtypes/cast/test_box_unbox.py {'passed': 55} 6s
+pandas/tests/dtypes/cast/test_can_hold_element.py {'passed': 25, 'skipped': 3} 6s
+pandas/tests/dtypes/cast/test_construct_from_scalar.py {'passed': 4} 5s
+pandas/tests/dtypes/cast/test_construct_ndarray.py {'passed': 7} 5s
+pandas/tests/dtypes/cast/test_construct_object_arr.py {'passed': 39} 5s
+pandas/tests/dtypes/cast/test_dict_compat.py {'passed': 1} 5s
+pandas/tests/dtypes/cast/test_downcast.py {'passed': 35} 5s
+pandas/tests/dtypes/cast/test_find_common_type.py {'passed': 94} 6s
+pandas/tests/dtypes/cast/test_infer_datetimelike.py {'passed': 3} 5s
+pandas/tests/dtypes/cast/test_infer_dtype.py {'passed': 68} 5s
+pandas/tests/dtypes/test_common.py {'passed': 442, 'skipped': 17} 9s
+pandas/tests/dtypes/test_concat.py {'passed': 4} 6s
+pandas/tests/dtypes/cast/test_promote.py {'passed': 2844} 22s
+pandas/tests/dtypes/test_generic.py {'passed': 452} 8s
+pandas/tests/dtypes/test_dtypes.py {'passed': 287} 21s
+pandas/tests/dtypes/test_missing.py {'passed': 323, 'xfailed': 4} 11s
+pandas/tests/frame/methods/test_add_prefix_suffix.py {'passed': 3} 5s
+pandas/tests/dtypes/test_inference.py {'passed': 832, 'skipped': 19} 30s
+pandas/tests/frame/methods/test_align.py {'passed': 21} 7s
+pandas/tests/frame/methods/test_asof.py {'passed': 10} 6s
+pandas/tests/frame/methods/test_asfreq.py {'passed': 44} 7s
+pandas/tests/frame/methods/test_assign.py {'passed': 5} 6s
+pandas/tests/frame/methods/test_astype.py {'passed': 413, 'skipped': 19} 11s
+pandas/tests/frame/methods/test_at_time.py {'passed': 23} 7s
+pandas/tests/frame/methods/test_between_time.py {'passed': 31} 6s
+pandas/tests/frame/methods/test_clip.py {'passed': 35} 8s
+pandas/tests/frame/methods/test_combine.py {'passed': 12} 6s
+pandas/tests/frame/methods/test_combine_first.py {'passed': 78, 'skipped': 1} 10s
+pandas/tests/frame/methods/test_compare.py {'passed': 26} 8s
+pandas/tests/frame/methods/test_convert_dtypes.py {'passed': 15, 'skipped': 12} 5s
+pandas/tests/frame/methods/test_copy.py {'passed': 4} 5s
+pandas/tests/frame/methods/test_count.py {'passed': 2} 6s
+pandas/tests/frame/methods/test_cov_corr.py {'passed': 38, 'skipped': 47} 8s
+pandas/tests/frame/methods/test_describe.py {'passed': 59, 'skipped': 1} 8s
+pandas/tests/frame/methods/test_diff.py {'passed': 46} 6s
+pandas/tests/frame/methods/test_dot.py {'passed': 16, 'skipped': 6} 5s
+pandas/tests/frame/methods/test_drop.py {'passed': 76, 'skipped': 1} 9s
+pandas/tests/frame/methods/test_drop_duplicates.py {'passed': 40} 6s
+pandas/tests/frame/methods/test_droplevel.py {'passed': 2} 4s
+pandas/tests/frame/methods/test_dropna.py {'passed': 20} 6s
+pandas/tests/frame/methods/test_dtypes.py {'passed': 8} 4s
+pandas/tests/frame/methods/test_equals.py {'passed': 5} 5s
+pandas/tests/frame/methods/test_duplicated.py {'passed': 22, 'xfailed': 3} 6s
+pandas/tests/computation/test_eval.py {'passed': 5690, 'skipped': 5613, 'xfailed': 16} 170s
+pandas/tests/frame/methods/test_explode.py {'passed': 21} 5s
+pandas/tests/frame/methods/test_fillna.py {'passed': 71} 8s
+pandas/tests/frame/methods/test_first_valid_index.py {'passed': 27} 5s
+pandas/tests/frame/methods/test_filter.py {'passed': 68, 'skipped': 2} 7s
+pandas/tests/frame/methods/test_get_numeric_data.py {'passed': 4} 5s
+pandas/tests/frame/methods/test_infer_objects.py {'passed': 1} 4s
+pandas/tests/frame/methods/test_head_tail.py {'passed': 70} 8s
+pandas/tests/frame/methods/test_interpolate.py {'passed': 67, 'skipped': 13} 7s
+pandas/tests/frame/methods/test_is_homogeneous_dtype.py {'passed': 7} 5s
+pandas/tests/frame/methods/test_info.py {'passed': 40, 'xfailed': 1} 10s
+pandas/tests/frame/methods/test_isetitem.py {'passed': 6} 5s
+pandas/tests/frame/methods/test_iterrows.py {'passed': 1} 5s
+pandas/tests/frame/methods/test_isin.py {'passed': 17} 6s
+pandas/tests/frame/methods/test_join.py {'passed': 30, 'skipped': 1} 6s
+pandas/tests/frame/methods/test_map.py {'passed': 27} 5s
+pandas/tests/frame/methods/test_matmul.py {'passed': 2} 4s
+pandas/tests/frame/methods/test_pct_change.py {'passed': 12} 5s
+pandas/tests/frame/methods/test_pipe.py {'passed': 6} 5s
+pandas/tests/frame/methods/test_nlargest.py {'passed': 281} 6s
+pandas/tests/frame/methods/test_pop.py {'passed': 3} 5s
+pandas/tests/frame/methods/test_rank.py {'passed': 110, 'skipped': 14} 7s
+pandas/tests/frame/methods/test_reindex_like.py {'passed': 5} 5s
+pandas/tests/frame/methods/test_reindex.py {'passed': 145} 10s
+pandas/tests/frame/methods/test_quantile.py {'passed': 127, 'xfailed': 8} 15s
+pandas/tests/frame/methods/test_rename.py {'passed': 33} 5s
+pandas/tests/frame/methods/test_rename_axis.py {'passed': 11} 4s
+pandas/tests/frame/methods/test_reorder_levels.py {'passed': 3} 5s
+pandas/tests/frame/methods/test_round.py {'passed': 9} 4s
+pandas/tests/frame/methods/test_reset_index.py {'passed': 132} 10s
+pandas/tests/frame/methods/test_replace.py {'passed': 221, 'skipped': 20} 13s
+pandas/tests/frame/methods/test_sample.py {'passed': 64} 7s
+pandas/tests/frame/methods/test_set_axis.py {'passed': 15} 4s
+pandas/tests/frame/methods/test_select.py {'passed': 73} 7s
+pandas/tests/frame/methods/test_select_dtypes.py {'passed': 181, 'skipped': 22} 10s
+pandas/tests/frame/methods/test_size.py {'passed': 5} 5s
+pandas/tests/frame/methods/test_shift.py {'passed': 112, 'xfailed': 9} 16s
+pandas/tests/frame/methods/test_sort_index.py {'passed': 72} 8s
+pandas/tests/frame/methods/test_swaplevel.py {'passed': 1} 5s
+pandas/tests/frame/methods/test_set_index.py {'passed': 595} 25s
+pandas/tests/frame/methods/test_sort_values.py {'passed': 119} 9s
+pandas/tests/frame/methods/test_to_dict_of_blocks.py {'passed': 2} 5s
+pandas/tests/frame/methods/test_to_dict.py {'passed': 108} 6s
+pandas/tests/frame/methods/test_to_csv.py {'passed': 80, 'skipped': 4} 12s
+pandas/tests/frame/methods/test_to_numpy.py {'passed': 8} 5s
+pandas/tests/frame/methods/test_to_period.py {'passed': 74} 5s
+pandas/tests/frame/methods/test_to_records.py {'passed': 36} 6s
+pandas/tests/frame/methods/test_to_timestamp.py {'passed': 74} 5s
+pandas/tests/frame/methods/test_transpose.py {'passed': 19} 6s
+pandas/tests/frame/methods/test_truncate.py {'passed': 92} 5s
+pandas/tests/frame/methods/test_tz_convert.py {'passed': 11} 5s
+pandas/tests/frame/methods/test_tz_localize.py {'passed': 7} 5s
+pandas/tests/frame/methods/test_update.py {'passed': 30} 5s
+pandas/tests/frame/methods/test_value_counts.py {'passed': 33} 5s
+pandas/tests/frame/methods/test_values.py {'passed': 15} 5s
+pandas/tests/groupby/aggregate/test_numba.py {} 4s
+pandas/tests/groupby/aggregate/test_cython.py {'passed': 167} 8s
+pandas/tests/groupby/aggregate/test_other.py {'passed': 40} 7s
+pandas/tests/groupby/methods/test_describe.py {'passed': 25} 6s
+pandas/tests/groupby/methods/test_groupby_shift_diff.py {'passed': 48} 5s
+pandas/tests/groupby/methods/test_is_monotonic.py {'passed': 6} 4s
+pandas/tests/groupby/aggregate/test_aggregate.py {'passed': 454, 'skipped': 9, 'xfailed': 2} 22s
+pandas/tests/groupby/methods/test_kurt.py {'passed': 4, 'skipped': 1} 5s
+pandas/tests/groupby/methods/test_nlargest_nsmallest.py {'passed': 43} 6s
+pandas/tests/groupby/methods/test_nth.py {'passed': 204} 9s
+pandas/tests/groupby/methods/test_sample.py {'passed': 14} 6s
+pandas/tests/groupby/methods/test_quantile.py {'passed': 323, 'skipped': 1} 13s
+pandas/tests/groupby/methods/test_skew.py {'passed': 3} 4s
+pandas/tests/groupby/methods/test_size.py {'passed': 20, 'skipped': 2} 6s
+pandas/tests/groupby/test_all_methods.py {'passed': 196, 'skipped': 6, 'xfailed': 2} 10s
+pandas/tests/groupby/methods/test_rank.py {'passed': 1548} 28s
+pandas/tests/groupby/methods/test_value_counts.py {'passed': 211, 'skipped': 12} 15s
+pandas/tests/groupby/test_api.py {'passed': 66, 'skipped': 4} 6s
+pandas/tests/groupby/test_bin_groupby.py {'passed': 6} 5s
+pandas/tests/groupby/test_apply.py {'passed': 140} 12s
+pandas/tests/groupby/test_counting.py {'passed': 35, 'skipped': 5} 7s
+pandas/tests/groupby/test_cumulative.py {'passed': 90} 7s
+pandas/tests/groupby/test_filters.py {'passed': 34} 7s
+pandas/tests/groupby/test_groupby_dropna.py {'passed': 1614, 'skipped': 32} 53s
+pandas/tests/groupby/test_categorical.py {'passed': 1889, 'skipped': 428, 'xfailed': 25} 71s
+pandas/tests/groupby/test_groupby_subclass.py {'passed': 71, 'skipped': 1} 8s
+pandas/tests/groupby/test_index_as_string.py {'passed': 18} 5s
+pandas/tests/groupby/test_grouping.py {'passed': 101} 12s
+pandas/tests/groupby/test_groupby.py {'passed': 2502, 'skipped': 3} 72s
+pandas/tests/groupby/test_libgroupby.py {'passed': 38} 5s
+pandas/tests/groupby/test_indexing.py {'passed': 171} 8s
+pandas/tests/groupby/test_missing.py {'passed': 21} 6s
+pandas/tests/groupby/test_numba.py {} 5s
+pandas/tests/groupby/test_numeric_only.py {'passed': 334} 8s
+pandas/tests/groupby/test_pipe.py {'passed': 2} 5s
+pandas/tests/groupby/test_sparse.py {'passed': 179} 6s
+pandas/tests/groupby/test_timegrouper.py {'passed': 31, 'skipped': 1} 7s
+pandas/tests/groupby/transform/test_numba.py {} 4s
+pandas/tests/groupby/test_reductions.py {'passed': 992, 'skipped': 359} 27s
+pandas/tests/io/json/test_compression.py {'failed': 1, 'passed': 46, 'skipped': 8} 7s
+pandas/tests/io/json/test_deprecated_kwargs.py {'passed': 6} 4s
+pandas/tests/groupby/transform/test_transform.py {'passed': 438, 'xfailed': 6} 23s
+pandas/tests/io/json/test_json_table_schema_ext_dtype.py {'passed': 20} 6s
+pandas/tests/io/json/test_normalize.py {'passed': 58} 6s
+pandas/tests/io/json/test_json_table_schema.py {'passed': 182, 'xfailed': 21} 19s
+pandas/tests/io/json/test_readlines.py {'failed': 2, 'passed': 44, 'skipped': 45} 7s
+pandas/tests/io/json/test_pandas.py {'failed': 2, 'passed': 526, 'skipped': 55, 'xfailed': 27} 34s
+pandas/tests/io/parser/common/test_chunksize.py {'passed': 93} 8s
+pandas/tests/io/json/test_ujson.py {'passed': 257} 34s
+pandas/tests/io/parser/common/test_data_list.py {'passed': 14} 6s
+pandas/tests/io/parser/common/test_common_basic.py {'error': 6, 'failed': 3, 'passed': 346, 'skipped': 1, 'xfailed': 2} 10s
+pandas/tests/io/parser/common/test_decimal.py {'passed': 21, 'skipped': 6} 6s
+pandas/tests/io/parser/common/test_file_buffer_url.py {'error': 3, 'failed': 9, 'passed': 93, 'skipped': 6} 7s
+pandas/tests/io/parser/common/test_float.py {'passed': 300} 8s
+pandas/tests/io/parser/common/test_index.py {'failed': 3, 'passed': 45} 6s
+pandas/tests/io/parser/common/test_inf.py {'passed': 12} 5s
+pandas/tests/io/parser/common/test_ints.py {'passed': 78} 5s
+pandas/tests/io/parser/common/test_iterator.py {'passed': 24} 5s
+pandas/tests/io/parser/common/test_read_errors.py {'failed': 3, 'passed': 93} 5s
+pandas/tests/io/parser/dtypes/test_categorical.py {'failed': 6, 'passed': 216, 'skipped': 12} 12s
+pandas/tests/io/parser/dtypes/test_empty.py {'passed': 48} 7s
+pandas/tests/io/parser/dtypes/test_dtypes_basic.py {'passed': 992, 'skipped': 33, 'xfailed': 27} 19s
+pandas/tests/io/parser/test_comment.py {'passed': 49, 'xfailed': 2} 6s
+pandas/tests/groupby/test_raises.py {'passed': 10572} 161s
+pandas/tests/io/parser/test_concatenate_chunks.py {'skipped': 2} 4s
+pandas/tests/io/parser/test_c_parser_only.py {'error': 2, 'failed': 4, 'passed': 446, 'skipped': 39} 20s
+pandas/tests/io/parser/test_converters.py {'passed': 92, 'xfailed': 4} 7s
+pandas/tests/io/parser/test_compression.py {'error': 99, 'failed': 57, 'passed': 15, 'skipped': 12} 17s
+pandas/tests/io/parser/test_dialect.py {'passed': 87} 6s
+pandas/tests/io/parser/test_encoding.py {'failed': 15, 'passed': 260, 'skipped': 2} 10s
+pandas/tests/io/parser/test_header.py {'passed': 165} 9s
+pandas/tests/io/parser/test_index_col.py {'passed': 105, 'xfailed': 3} 7s
+pandas/tests/io/parser/test_multi_thread.py {} 4s
+pandas/tests/io/parser/test_mangle_dupes.py {'passed': 42} 6s
+pandas/tests/io/parser/test_network.py {} 5s
+pandas/tests/io/parser/test_na_values.py {'passed': 216} 9s
+pandas/tests/io/parser/test_python_parser_only.py {'error': 2, 'passed': 100} 7s
+pandas/tests/io/parser/test_parse_dates.py {'passed': 306, 'skipped': 26} 11s
+pandas/tests/io/parser/test_quoting.py {'passed': 81} 5s
+pandas/tests/io/parser/test_read_fwf.py {'passed': 75, 'skipped': 5} 7s
+pandas/tests/io/parser/test_skiprows.py {'passed': 107, 'xfailed': 1} 6s
+pandas/tests/io/parser/test_textreader.py {'error': 4, 'passed': 35} 7s
+pandas/tests/io/parser/test_unsupported.py {'passed': 24, 'xfailed': 1} 6s
+pandas/tests/io/parser/usecols/test_parse_dates.py {'passed': 6} 5s
+pandas/tests/io/parser/test_upcast.py {'passed': 27, 'skipped': 4} 6s
+pandas/tests/io/parser/usecols/test_strings.py {'passed': 15} 6s
+pandas/tests/io/parser/usecols/test_usecols_basic.py {'passed': 135} 7s
+pandas/tests/libs/test_join.py {'passed': 17} 5s
+pandas/tests/libs/test_lib.py {'passed': 122} 5s
+pandas/tests/libs/test_hashtable.py {'failed': 6, 'passed': 984, 'skipped': 6} 13s
+pandas/tests/libs/test_libalgos.py {'passed': 8} 4s
+pandas/tests/reshape/concat/test_append.py {'passed': 83} 8s
+pandas/tests/reshape/concat/test_append_common.py {'passed': 82, 'skipped': 9} 6s
+pandas/tests/io/parser/test_parallel_read.py {'passed': 159, 'skipped': 8} 62s
+pandas/tests/reshape/concat/test_categorical.py {'passed': 35} 5s
+pandas/tests/reshape/concat/test_dataframe.py {'passed': 13, 'xfailed': 1} 6s
+pandas/tests/reshape/concat/test_concat.py {'passed': 111} 9s
+pandas/tests/reshape/concat/test_datetimes.py {'passed': 116, 'xfailed': 1} 7s
+pandas/tests/reshape/concat/test_empty.py {'passed': 52, 'skipped': 5} 7s
+pandas/tests/reshape/concat/test_index.py {'passed': 61} 7s
+pandas/tests/reshape/concat/test_invalid.py {'passed': 7} 5s
+pandas/tests/reshape/concat/test_series.py {'passed': 21} 6s
+pandas/tests/reshape/concat/test_sort.py {'passed': 11} 4s
+pandas/tests/reshape/merge/test_merge_antijoin.py {'passed': 12, 'skipped': 3} 6s
+pandas/tests/reshape/merge/test_join.py {'passed': 93, 'skipped': 2} 11s
+pandas/tests/reshape/merge/test_merge_cross.py {'passed': 17} 5s
+pandas/tests/reshape/merge/test_merge_index_as_string.py {'passed': 80} 8s
+pandas/tests/reshape/merge/test_merge_asof.py {'passed': 146, 'skipped': 10} 14s
+pandas/tests/reshape/merge/test_merge_ordered.py {'passed': 21} 6s
+pandas/tests/reshape/merge/test_multi.py {'passed': 66, 'skipped': 2} 10s
+pandas/tests/reshape/test_crosstab.py {'passed': 37} 12s
+pandas/tests/reshape/test_cut.py {'passed': 178} 10s
+pandas/tests/reshape/test_from_dummies.py {'passed': 43} 7s
+pandas/tests/reshape/test_get_dummies.py {'passed': 154, 'skipped': 9} 12s
+pandas/tests/reshape/test_melt.py {'passed': 70, 'skipped': 3} 10s
+pandas/tests/reshape/test_pivot_multilevel.py {'passed': 12} 6s
+pandas/tests/reshape/test_qcut.py {'failed': 1, 'passed': 121} 7s
+pandas/tests/reshape/merge/test_merge.py {'failed': 36, 'passed': 933, 'skipped': 16} 73s
+pandas/tests/reshape/test_union_categoricals.py {'passed': 41, 'xfailed': 1} 6s
+pandas/tests/scalar/interval/test_arithmetic.py {'passed': 44} 6s
+pandas/tests/scalar/interval/test_constructors.py {'passed': 9} 6s
+pandas/tests/scalar/interval/test_contains.py {'passed': 16} 5s
+pandas/tests/reshape/test_pivot.py {'passed': 216, 'skipped': 3, 'xfailed': 3} 33s
+pandas/tests/scalar/interval/test_formats.py {'passed': 1} 6s
+pandas/tests/scalar/interval/test_interval.py {'passed': 44} 6s
+pandas/tests/scalar/interval/test_overlaps.py {'passed': 281} 7s
+pandas/tests/scalar/period/test_arithmetic.py {'passed': 81} 7s
+pandas/tests/scalar/period/test_asfreq.py {'passed': 23} 8s
+pandas/tests/scalar/test_na_scalar.py {'passed': 285, 'skipped': 6} 7s
+pandas/tests/scalar/test_nat.py {'passed': 352, 'skipped': 2} 8s
+pandas/tests/scalar/timedelta/methods/test_as_unit.py {'passed': 4} 5s
+pandas/tests/scalar/timedelta/methods/test_round.py {'passed': 105} 6s
+pandas/tests/scalar/period/test_period.py {'passed': 428, 'skipped': 3} 20s
+pandas/tests/scalar/timedelta/test_formats.py {'passed': 14} 6s
+pandas/tests/scalar/timedelta/test_constructors.py {'passed': 341} 8s
+pandas/tests/scalar/timestamp/methods/test_as_unit.py {'passed': 4} 5s
+pandas/tests/scalar/timedelta/test_arithmetic.py {'passed': 293} 20s
+pandas/tests/scalar/timedelta/test_timedelta.py {'passed': 104, 'xfailed': 2} 11s
+pandas/tests/scalar/timestamp/methods/test_normalize.py {'passed': 162} 6s
+pandas/tests/scalar/timestamp/methods/test_replace.py {'passed': 127} 7s
+pandas/tests/scalar/timestamp/methods/test_timestamp_method.py {'passed': 1} 5s
+pandas/tests/scalar/timestamp/methods/test_round.py {'passed': 249} 7s
+pandas/tests/scalar/timestamp/methods/test_to_julian_date.py {'passed': 9} 5s
+pandas/tests/scalar/timestamp/methods/test_to_pydatetime.py {'passed': 7} 6s
+pandas/tests/scalar/timestamp/methods/test_tz_convert.py {'passed': 79} 6s
+pandas/tests/scalar/timestamp/methods/test_tz_localize.py {'passed': 257, 'skipped': 52} 8s
+pandas/tests/scalar/timestamp/test_comparisons.py {'passed': 29} 6s
+pandas/tests/scalar/timestamp/test_arithmetic.py {'passed': 116} 7s
+pandas/tests/scalar/timestamp/test_formats.py {'passed': 126} 7s
+pandas/tests/scalar/timestamp/test_constructors.py {'passed': 295, 'skipped': 2} 11s
+pandas/tests/scalar/timestamp/test_timezones.py {'passed': 20} 5s
+pandas/tests/series/methods/test_add_prefix_suffix.py {'passed': 3} 6s
+pandas/tests/scalar/timestamp/test_timestamp.py {'failed': 3, 'passed': 471, 'xfailed': 1} 16s
+pandas/tests/series/methods/test_align.py {'passed': 45, 'skipped': 2} 6s
+pandas/tests/series/methods/test_argsort.py {'passed': 10} 5s
+pandas/tests/series/methods/test_asof.py {'passed': 8} 5s
+pandas/tests/series/methods/test_autocorr.py {'passed': 1} 5s
+pandas/tests/series/methods/test_between.py {'passed': 7} 5s
+pandas/tests/series/methods/test_astype.py {'passed': 226, 'skipped': 12, 'xfailed': 1} 10s
+pandas/tests/series/methods/test_case_when.py {'passed': 17} 5s
+pandas/tests/series/methods/test_clip.py {'passed': 24} 6s
+pandas/tests/series/methods/test_combine.py {'passed': 13} 5s
+pandas/tests/series/methods/test_combine_first.py {'passed': 36} 6s
+pandas/tests/series/methods/test_compare.py {'passed': 13} 6s
+pandas/tests/series/methods/test_copy.py {'passed': 10} 6s
+pandas/tests/series/methods/test_count.py {'passed': 2} 5s
+pandas/tests/series/methods/test_cov_corr.py {'passed': 13, 'skipped': 6} 6s
+pandas/tests/series/methods/test_describe.py {'passed': 58} 8s
+pandas/tests/series/methods/test_diff.py {'passed': 8} 6s
+pandas/tests/series/methods/test_drop.py {'passed': 42} 6s
+pandas/tests/series/methods/test_convert_dtypes.py {'passed': 1558, 'skipped': 7} 27s
+pandas/tests/series/methods/test_dropna.py {'passed': 12} 6s
+pandas/tests/series/methods/test_dtypes.py {'passed': 1} 6s
+pandas/tests/series/methods/test_drop_duplicates.py {'passed': 350, 'skipped': 8} 11s
+pandas/tests/series/methods/test_duplicated.py {'passed': 18} 6s
+pandas/tests/series/methods/test_equals.py {'passed': 53} 6s
+pandas/tests/series/methods/test_explode.py {'passed': 16, 'skipped': 6} 6s
+pandas/tests/series/methods/test_get_numeric_data.py {'passed': 1} 6s
+pandas/tests/series/methods/test_filter.py {'passed': 22} 7s
+pandas/tests/series/methods/test_fillna.py {'passed': 150} 10s
+pandas/tests/series/methods/test_head_tail.py {'passed': 1} 6s
+pandas/tests/series/methods/test_infer_objects.py {'passed': 7} 6s
+pandas/tests/series/methods/test_info.py {'passed': 15, 'xfailed': 1} 6s
+pandas/tests/series/methods/test_is_monotonic.py {'passed': 2} 6s
+pandas/tests/series/methods/test_is_unique.py {'passed': 8} 6s
+pandas/tests/series/methods/test_interpolate.py {'passed': 129, 'skipped': 93, 'xfailed': 1} 9s
+pandas/tests/series/methods/test_isin.py {'passed': 73, 'skipped': 2} 6s
+pandas/tests/series/methods/test_isna.py {'passed': 2} 6s
+pandas/tests/series/methods/test_item.py {'passed': 1} 6s
+pandas/tests/series/methods/test_matmul.py {'passed': 1} 6s
+pandas/tests/series/methods/test_map.py {'passed': 130, 'skipped': 13, 'xfailed': 3} 8s
+pandas/tests/series/methods/test_nlargest.py {'passed': 100} 7s
+pandas/tests/series/methods/test_nunique.py {'passed': 2} 5s
+pandas/tests/series/methods/test_pct_change.py {'passed': 9} 6s
+pandas/tests/series/methods/test_pop.py {'passed': 2} 5s
+pandas/tests/series/methods/test_quantile.py {'passed': 49} 7s
+pandas/tests/series/methods/test_reindex.py {'passed': 38} 7s
+pandas/tests/series/methods/test_reindex_like.py {'passed': 2} 6s
+pandas/tests/series/methods/test_rank.py {'passed': 508, 'skipped': 490} 13s
+pandas/tests/series/methods/test_rename.py {'passed': 18} 6s
+pandas/tests/series/methods/test_rename_axis.py {'passed': 6} 5s
+pandas/tests/series/methods/test_repeat.py {'passed': 3} 6s
+pandas/tests/series/methods/test_reset_index.py {'passed': 15, 'skipped': 1} 7s
+pandas/tests/series/methods/test_replace.py {'passed': 95, 'skipped': 2} 8s
+pandas/tests/series/methods/test_round.py {'passed': 100} 7s
+pandas/tests/series/methods/test_searchsorted.py {'passed': 8} 5s
+pandas/tests/series/methods/test_set_name.py {'passed': 2} 6s
+pandas/tests/series/methods/test_size.py {'passed': 5} 5s
+pandas/tests/series/methods/test_sort_index.py {'passed': 48} 6s
+pandas/tests/series/methods/test_sort_values.py {'passed': 17} 6s
+pandas/tests/series/methods/test_to_csv.py {'passed': 31, 'skipped': 4} 7s
+pandas/tests/series/methods/test_to_dict.py {'passed': 6} 5s
+pandas/tests/series/methods/test_to_frame.py {'passed': 3} 5s
+pandas/tests/series/methods/test_to_numpy.py {'passed': 5, 'skipped': 1} 5s
+pandas/tests/series/methods/test_tolist.py {'passed': 10, 'skipped': 3} 4s
+pandas/tests/series/methods/test_truncate.py {'passed': 7} 6s
+pandas/tests/series/methods/test_unique.py {'passed': 7} 6s
+pandas/tests/series/methods/test_unstack.py {'passed': 7} 5s
+pandas/tests/series/methods/test_tz_localize.py {'passed': 108, 'skipped': 40} 9s
+pandas/tests/series/methods/test_update.py {'passed': 25, 'skipped': 1} 5s
+pandas/tests/series/methods/test_value_counts.py {'passed': 19} 6s
+pandas/tests/series/methods/test_values.py {'passed': 4} 6s
+pandas/tests/test_aggregation.py {'passed': 8} 4s
+pandas/tests/test_col.py {'failed': 1, 'passed': 71} 7s
+pandas/tests/test_common.py {'passed': 147, 'xfailed': 1} 5s
+pandas/tests/test_cpu.py {'passed': 22} 6s
+pandas/tests/test_downstream.py {'passed': 7, 'skipped': 17} 6s
+pandas/tests/test_errors.py {'passed': 42} 6s
+pandas/tests/test_expressions.py {'skipped': 255} 5s
+pandas/tests/test_algos.py {'failed': 1, 'passed': 630, 'skipped': 2} 20s
+pandas/tests/test_flags.py {'passed': 5} 6s
+pandas/tests/test_multilevel.py {'passed': 21, 'skipped': 1} 6s
+pandas/tests/test_optional_dependency.py {'passed': 4, 'skipped': 1} 6s
+pandas/tests/test_register_accessor.py {'passed': 11} 6s
+pandas/tests/test_take.py {'passed': 106} 7s
+pandas/tests/test_sorting.py {'passed': 141} 8s
+pandas/tests/test_nanops.py {'passed': 1150, 'skipped': 30} 18s
+pandas/tests/tools/test_to_time.py {'passed': 16} 6s
+pandas/tests/tools/test_to_numeric.py {'passed': 390, 'skipped': 23, 'xfailed': 1} 10s
+pandas/tests/tools/test_to_timedelta.py {'passed': 139, 'skipped': 12} 8s
+pandas/tests/tslibs/test_api.py {'passed': 1} 6s
+pandas/tests/tslibs/test_array_to_datetime.py {'passed': 41} 6s
+pandas/tests/tslibs/test_ccalendar.py {'passed': 26} 6s
+pandas/tests/tslibs/test_fields.py {'passed': 4} 6s
+pandas/tests/tslibs/test_libfrequencies.py {'passed': 12} 5s
+pandas/tests/tslibs/test_conversion.py {'passed': 85} 13s
+pandas/tests/tslibs/test_liboffsets.py {'passed': 74} 5s
+pandas/tests/tslibs/test_np_datetime.py {'passed': 21} 6s
+pandas/tests/tslibs/test_npy_units.py {'passed': 2} 6s
+pandas/tests/tslibs/test_parse_iso8601.py {'passed': 51} 6s
+pandas/tests/tslibs/test_period.py {'passed': 39} 6s
+pandas/tests/tslibs/test_parsing.py {'passed': 156} 8s
+pandas/tests/tslibs/test_resolution.py {'passed': 14} 6s
+pandas/tests/tslibs/test_strptime.py {'passed': 7} 6s
+pandas/tests/tslibs/test_timedeltas.py {'passed': 43} 6s
+pandas/tests/tools/test_to_datetime.py {'passed': 1101, 'skipped': 23, 'xfailed': 3} 66s
+pandas/tests/tslibs/test_to_offset.py {'passed': 107} 5s
+pandas/tests/tslibs/test_timezones.py {'passed': 110} 11s
+pandas/tests/tslibs/test_tzconversion.py {'passed': 1} 5s
+pandas/tests/window/moments/test_moments_consistency_expanding.py {'passed': 344} 12s
+pandas/tests/window/moments/test_moments_consistency_rolling.py {'passed': 688} 16s
+pandas/tests/window/moments/test_moments_consistency_ewm.py {'passed': 1088} 24s
+pandas/tests/window/test_api.py {'passed': 930} 13s
+pandas/tests/window/test_apply.py {'passed': 72} 11s
+pandas/tests/window/test_cython_aggregations.py {'passed': 78} 5s
+pandas/tests/window/test_base_indexer.py {'passed': 228} 10s
+pandas/tests/window/test_ewm.py {'passed': 340, 'skipped': 28} 10s
+pandas/tests/window/test_expanding.py {'passed': 348, 'xfailed': 1} 15s
+pandas/tests/window/test_groupby.py {'passed': 124} 13s
+pandas/tests/window/test_numba.py {} 6s
+pandas/tests/window/test_dtypes.py {'passed': 2590, 'skipped': 8} 28s
+pandas/tests/window/test_online.py {} 5s
+pandas/tests/window/test_rolling_functions.py {'passed': 422, 'skipped': 2} 14s
+pandas/tests/window/test_pairwise.py {'passed': 334} 25s
+pandas/tests/window/test_rolling.py {'passed': 842} 23s
+pandas/tests/window/test_rolling_quantile.py {'passed': 185} 7s
+pandas/tests/window/test_rolling_skew_kurt.py {'passed': 74, 'skipped': 14} 8s
+pandas/tests/window/test_win_type.py {'passed': 1, 'skipped': 285} 7s
+pandas/tests/window/test_timeseries_window.py {'passed': 85, 'skipped': 1} 8s

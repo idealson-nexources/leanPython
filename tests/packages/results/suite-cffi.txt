@@ -1,0 +1,271 @@
+........................................................................ [  3%]
+.......................................................................s [  6%]
+.......................s................................................ [ 10%]
+................................s...............s.s.s.......s........... [ 13%]
+..............sssssss..s..s............................................. [ 17%]
+ssssssssss..................s.....................ss.................... [ 20%]
+....................................................................s... [ 24%]
+s.................................................................s.s... [ 27%]
+s..........................s.......s.....s..ss..sss..ss...............ss [ 31%]
+...sssss.........................s...................................... [ 34%]
+........s......s.....s.................................................. [ 38%]
+...............................................................s...s.... [ 41%]
+.........ss.....................s......s.....s.......................... [ 45%]
+........................................................................ [ 48%]
+...............s...s.............ss..........................s......s... [ 52%]
+..s..................................................................... [ 55%]
+............................................s...s.............ss........ [ 59%]
+.............s......s.....s............................................. [ 62%]
+....................................................................s... [ 66%]
+s.............ss........................................sssssss......... [ 69%]
+........................................................................ [ 73%]
+....s.............s..................................................... [ 76%]
+............................s...s....................................... [ 80%]
+........................................................................ [ 83%]
+.............................................s.......................... [ 87%]
+..........................................s.....s....................... [ 90%]
+.........................................s.............................. [ 94%]
+............................................s.....xxx....x.............. [ 97%]
+........s...s....s...s.ss.......................                         [100%]
+=============================== warnings summary ===============================
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8abfd20>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: int too big to convert
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8aba3b0>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: int too big to convert
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8abc700>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: integer 4294967296 does not fit 'unsigned int'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8abb180>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: integer 65536 does not fit 'unsigned short'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8ab3a20>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: integer 256 does not fit 'unsigned char'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8ab8cb0>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: int too big to convert
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8abfea0>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: int too big to convert
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae8ab3c20>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: integer 2147483648 does not fit 'int'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae6cfa110>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: integer 32768 does not fit 'short'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_return_type
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_return_type.<locals>.cb at 0x045ae70e5130>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1467, in test_callback_return_type
+      assert f(max) == 42
+             ^^^^^^
+  OverflowError: integer 128 does not fit 'signed char'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+src/c/test_c.py::test_callback_returning_wchar_t
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_callback_returning_wchar_t.<locals>.cb at 0x045ae4bf2570>: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/src/c/test_c.py", line 1774, in cb
+      raise ValueError
+  ValueError
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi0/test_ffi_backend.py::TestFFI::test_callback_crash
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function BackendTests.test_callback_crash.<locals>.cb at 0x045ae8976e50>: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi0/backend_tests.py", line 858, in cb
+      raise Exception
+  Exception
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi0/test_ffi_backend.py::TestFFI::test_callback_decorator
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function BackendTests.test_callback_decorator.<locals>.cb at 0x045aebc75680>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi0/backend_tests.py", line 1400, in test_callback_decorator
+      assert cb((1 << (sz*8-1)) - 1, -10) == 42
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  OverflowError: int too big to convert
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi0/test_parsing.py::test_missing_newline_bug
+  /home/user/leanPython/.lake/final/src/cffi/src/c/../cffi/cparser.py:436: UserWarning: #pragma in cdef() are entirely ignored. They should be removed for now, otherwise your code might behave differently in a future version of CFFI if #pragma support gets added. Note that '#pragma pack' needs to be replaced with the 'packed' keyword argument to cdef().
+    warnings.warn(
+
+testing/cffi1/test_ffi_obj.py::test_ffi_callback
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback.<locals>.<lambda> at 0x045aeeaa7af0>: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_ffi_obj.py", line 132, in <lambda>
+      assert ffi.callback("int(int)", lambda x: x + "", error=-66)(10) == -66
+                                                ~~^~~~
+  TypeError: unsupported operand type(s) for +: 'int' and 'str'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi1/test_ffi_obj.py::test_ffi_callback
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback.<locals>.<lambda> at 0x045aef45c680>: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_ffi_obj.py", line 131, in <lambda>
+      assert ffi.callback("int(int)", lambda x: x + "", -66)(10) == -66
+                                                ~~^~~~
+  TypeError: unsupported operand type(s) for +: 'int' and 'str'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi1/test_ffi_obj.py::test_ffi_callback_decorator
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_ffi_callback_decorator.<locals>.<lambda> at 0x045aeeaa2430>: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_ffi_obj.py", line 138, in <lambda>
+      assert deco(lambda x: x + "")(10) == -66
+                            ~~^~~~
+  TypeError: unsupported operand type(s) for +: 'int' and 'str'
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi1/test_new_ffi_1.py::TestNewFFI1::test_callback_crash
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function TestNewFFI1.test_callback_crash.<locals>.cb at 0x045aef79a970>: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_new_ffi_1.py", line 863, in cb
+      raise Exception
+  Exception
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi1/test_new_ffi_1.py::TestNewFFI1::test_callback_decorator
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function TestNewFFI1.test_callback_decorator.<locals>.cb at 0x045aef9847b0>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_new_ffi_1.py", line 1341, in test_callback_decorator
+      assert cb((1 << (sz*8-1)) - 1, -10) == 42
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  OverflowError: int too big to convert
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi1/test_recompiler.py::test_macro_var_callback
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_macro_var_callback.<locals>.get_my_value at 0x045aef952310>, trying to convert the result back to C: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/raises.py", line 277, in raises
+      func(*args, **kwargs)
+  TypeError: initializer for ctype 'int *' must be a cdata pointer, not str
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+testing/cffi1/test_recompiler.py::test_macro_var_callback
+  /home/user/leanPython/.lake/final/packages/v/cffi/lib/python3.12/site-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored from cffi callback <function test_macro_var_callback.<locals>.get_my_value at 0x045aef954f70>: None
+  
+  Traceback (most recent call last):
+    File "/home/user/leanPython/.lake/final/src/cffi/testing/cffi1/test_recompiler.py", line 1269, in get_my_value
+      raise LookupError
+  LookupError
+  
+  
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1958 passed, 103 skipped, 4 xfailed, 21 warnings in 375.61s (0:06:15)
