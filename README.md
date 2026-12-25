@@ -340,7 +340,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
 - The cyclic collector waits longer than CPython's before it looks: a process may take twice the memory that it had after the last collection, and 256 MB. A program that only makes cycles of 10 KB goes up to 360 MB, CPython to 16; the memory comes back. A smaller bound will be looked for after the final check.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
-- `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
+- `lean_multisig_py` (native XMSS aggregation, in Rust) is not in the binary, which holds only a placeholder that raises: 29 of leanSpec's tests fail until the real one is installed, as they do under CPython. It runs here unmodified (see [Testing](#testing)).
 
 ## Performance
 
@@ -413,6 +413,14 @@ tests/packages.sh            # pip, build tools, packages compiled from source; 
 ```
 
 leanSpec's own test suite (106 files) gave the same results as CPython at its last full run: 2792 tests pass, and the 29 that need the native `lean_multisig_py` prover fail in both. `CLAUDE.md` has the command.
+
+With the real module, all 2821 pass (macOS on ARM64, 25 December 2026; not tried on Linux). Its repository holds binaries for CPython 3.12 on macOS (ARM64) and Linux (x86-64), so there is nothing to compile; take the commit that leanSpec's `uv.lock` names:
+
+```bash
+git clone https://github.com/anshalshukla/leanMultisig-py
+git -C leanMultisig-py checkout 13703c11e6e8d98be29e1b0cbe6f2d5a8df51d55
+export PYTHONPATH=$PWD/leanMultisig-py     # before the command of CLAUDE.md
+```
 
 When a test and CPython disagree, the test is wrong: CPython 3.12 is the reference for everything.
 
