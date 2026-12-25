@@ -2,10 +2,10 @@ group | version | tests compared | alike | CPython s | LeanPython s | peak resid
 ---|---|---|---|---|---|---
 enterprise_web | 968ae92 (trial) | 22 | 22 | 152 | 232 | 639
 account_accountant | 968ae92 (trial) | 326 | 326 | 383 | 1162 | 847
-account_reports | not yet | | | 633 | |
-documents | not yet | | | 291 | |
-sign | not yet | | | 333 | |
-helpdesk | not yet | | | 160 | |
+account_reports | c9c3b39 | 468 | 468 | 633 | 2086 | 821
+documents | c9c3b39 | 287 | 287 | 291 | 821 | 871
+sign | c9c3b39 | 138 | 138 | 333 | 783 | 1214
+helpdesk | c9c3b39 | 106 | 106 | 160 | 383 | 762
 planning | not yet | | | 424 | |
 sale_subscription | not yet | | | 600 | |
 spreadsheet | not yet | | | 366 | |
