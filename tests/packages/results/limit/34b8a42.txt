@@ -1,0 +1,64 @@
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3.1
+[notice] To update, run: /home/user/leanPython/.lake/limit/fix/env/bin/python -m pip install --upgrade pip
+BAD numpy 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD numpy 20000 50 | status -11 |  | 
+BAD numpy 20000 100 | status -11 |  | 
+BAD numpy 20000 300 | status -6 |  | INTERNAL PANIC: out of memory
+BAD numpy 100000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD numpy 100000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD numpy 100000 100 | status -6 |  | INTERNAL PANIC: out of memory
+BAD numpy 100000 300 | status -11 |  | 
+BAD numpy 300000 20 | status -11 |  | 
+BAD numpy 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD numpy 300000 100 | status -6 |  | INTERNAL PANIC: out of memory
+BAD numpy 300000 300 | status -11 |  | 
+BAD lxml 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 20000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 20000 100 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 20000 300 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 100000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 100000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 100000 100 | status -11 |  | 
+BAD lxml 100000 300 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 300000 100 | status -6 |  | INTERNAL PANIC: out of memory
+BAD lxml 300000 300 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pillow 20000 20 | status -11 |  | 
+BAD pillow 20000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pillow 20000 100 | status -11 |  | 
+BAD pillow 20000 300 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pillow 100000 20 | status -11 |  | 
+BAD pillow 100000 50 | status -11 |  | 
+BAD pillow 100000 100 | status -11 |  | 
+BAD pillow 100000 300 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pillow 300000 20 | status -11 |  | 
+BAD pillow 300000 50 | status -11 |  | 
+BAD pillow 300000 100 | status 1 |  |  / During handling of the above exception, another exception occurred: /  / Traceback (most recent call last): /   File "<string>", line 54, in <module> / MemoryError
+BAD pillow 300000 300 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 20000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 20000 100 | status 1 |  |  / During handling of the above exception, another exception occurred: /  / Traceback (most recent call last): /   File "<string>", line 54, in <module> / MemoryError
+ok  pandas 20000 300 | 4400 turns, 0 MemoryError, 205 MB
+BAD pandas 100000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 100000 50 | status -11 |  | 
+BAD pandas 100000 100 | status -11 |  | 
+BAD pandas 100000 300 | status 1 |  |  / During handling of the above exception, another exception occurred: /  / Traceback (most recent call last): /   File "<string>", line 54, in <module> / MemoryError
+BAD pandas 300000 20 | status -11 |  | 
+BAD pandas 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD pandas 300000 100 | status -6 |  | During handling of the above exception, another exception occurred: /  / Traceback (most recent call last): /   File "<string>", line 54, in <module> / MemoryError / INTERNAL PANIC: out of memory
+BAD pandas 300000 300 | status 1 |  |  / During handling of the above exception, another exception occurred: /  / Traceback (most recent call last): /   File "<string>", line 54, in <module> / MemoryError
+BAD psycopg2 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 20000 50 | status 1 |  | Traceback (most recent call last): /   File "<string>", line 48, in <module> /   File "<string>", line 39, in turn /   File "/home/user/leanPython/.lake/limit/fix/env/lib/python3.12/site-packages/psycopg2/extras.py", line 146, in execute /     return super().execute(query, vars) / psycopg2.DatabaseError: out of memory for query result
+BAD psycopg2 20000 100 | status 1 |  |   File "<string>", line 48, in <module> /   File "<string>", line 39, in turn /   File "/home/user/leanPython/.lake/limit/fix/env/lib/python3.12/site-packages/psycopg2/extras.py", line 146, in execute /     return super().execute(query, vars) /            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ / psycopg2.DatabaseError: out of memory for query result
+BAD psycopg2 20000 300 | status -11 |  | 
+BAD psycopg2 100000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 100000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 100000 100 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 100000 300 | status 1 |  |  / During handling of the above exception, another exception occurred: /  / Traceback (most recent call last): /   File "<string>", line 54, in <module> / MemoryError
+BAD psycopg2 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 100 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 300 | status 1 |  | Traceback (most recent call last): /   File "<string>", line 48, in <module> /   File "<string>", line 39, in turn /   File "/home/user/leanPython/.lake/limit/fix/env/lib/python3.12/site-packages/psycopg2/extras.py", line 146, in execute /     return super().execute(query, vars) / psycopg2.DatabaseError: out of memory
+1 of 60
