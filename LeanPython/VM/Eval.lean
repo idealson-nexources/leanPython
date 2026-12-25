@@ -792,6 +792,20 @@ def fetch (o : @& Value) (n : Nm) : M Value := do
     | v => if n.s == "__dict__" || n.s == "__class__" then getattr o n else return v
   | _ => getattr o n
 
+/-- What `_PyObject_GetMethod` gives to be called with the object as its first argument, when it is an object of C whose type says so
+(`Py_TPFLAGS_METHOD_DESCRIPTOR`), such as the functions of Cython; else `unbound`: `fetch` says. -/
+@[noinline] def plainMethod (o : @& Value) (n : Nm) : M Value := do
+  let .obj (.cls cr) d _ := o | return .unbound
+  let k ← clsKind cr
+  if k &&& 1 == 1 then return .unbound
+  let a ← mroStr cr n.h n.s
+  let .obj (.cls ar) _ _ := a | return .unbound
+  if !(← rdCls ar).methDescr then return .unbound
+  if k &&& 2 != 0 then
+    if (← rdDict d).fwd.isSome then return .unbound
+    if !((← dictStr d n.h n.s) matches .unbound) then return .unbound
+  return a
+
 /-- `setattr`, with the most common cases first. -/
 def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
   match o with
@@ -1986,12 +2000,19 @@ partial def callNat (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p 
 /-- Call the attribute `n` of `o`. -/
 partial def callOther (fr : @& Frame) (o : Value) (n : Nm) (args : @& Array E) (p : Nat) : M Value := do
   if ← tracing.get then
+    let f ← plainMethod o n
+    if !(f matches .unbound) then
+      let a ← evalArgs fr args #[o] 0
+      setPos p
+      return ← callT fr f a #[]
     let f ← getattr o n
     let meth := !(o matches .super ..)
     letGo o
     let a ← evalArgs fr args #[] 0
     setPos p
     return ← callT fr f a #[] (meth := meth)
+  let f ← if o matches .obj .. then plainMethod o n else pure .unbound
+  if !(f matches .unbound) then return ← callArgs fr f ((← argArr f (args.size + 5)).push o) args p
   let f ← fetch o n
   -- an object that nothing else holds ends before the arguments are evaluated
   letGo o
@@ -2115,9 +2136,25 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
           d ← rdDict r
     newDict d
   | .callX p f args kw => do
-    let f ← eval fr f
+    let packed := args.any (· matches .star ..) || kw.any (·.1.isNone)
+    -- keywords without `*` or `**`: a method that need not be bound is not, as in `callOther`
+    let (f, self) ← match f with
+      | .attr q o n => if packed || (← tracing.get) then pure (← eval fr f, .unbound) else
+        let o ← eval fr o
+        setPos q
+        match ← plainMethod o n with
+        | .unbound => match ← ownStr o n.h n.s with
+          | .unbound => pure (← fetch o n, .unbound)
+          | v => pure (v, .unbound)
+        | m => pure (m, o)
+      | _ => pure (← eval fr f, Value.unbound)
+    if !(self matches .unbound) then
+      let a ← evalArgs fr args ((Array.mkEmpty (args.size + 5)).push self) 0
+      let k ← plainKw fr kw 0 (Array.mkEmpty kw.size)
+      setPos p
+      return ← callT fr f a k
     -- a tuple or a dictionary of arguments: the bound method stays on the stack
-    let f' ← if args.any (· matches .star ..) || kw.any (·.1.isNone) then (match f with | .meth .. => oneMore f | _ => pure .none) else pure .none
+    let f' ← if packed then (match f with | .meth .. => oneMore f | _ => pure .none) else pure .none
     let a ← match args with
       | #[.star q x] => do
         let v ← eval fr x

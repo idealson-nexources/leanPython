@@ -1166,6 +1166,8 @@ structure ClassData where
   ownEq : Bool := false
   /-- A class written in Python whose instances are blocks of C: its base is a type of C, or its metaclass. -/
   inC : Bool := false
+  /-- `Py_TPFLAGS_METHOD_DESCRIPTOR` of a type made by C code: `o.f(x)` is `f(o, x)`, no method is bound (`plainMethod`). -/
+  methDescr : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/

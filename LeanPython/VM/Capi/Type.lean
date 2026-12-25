@@ -305,8 +305,9 @@ partial def ready (t : USize) : M Unit := do
     let dictOff ← get ty.tp_dictoffset
     let weakOff ← get ty.tp_weaklistoffset
     let coll := (← flagsOf t) &&& fCollection
+    let methDescr ← tyHas t fMethDescr
     modCls r fun cd => { cd with
-      layout
+      layout, methDescr
       hasDict := cd.hasDict || dictOff != 0, hasWeak := cd.hasWeak || weakOff != 0
       ownEq := cd.ownEq || (d.getStr? "__eq__").isSome
       hasGetattribute := cd.hasGetattribute || (d.getStr? "__getattribute__").isSome
