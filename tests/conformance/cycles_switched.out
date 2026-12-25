@@ -1,0 +1,10 @@
+after bounded
+within bounded
+around bounded
+on bounded
+Node bounded
+off 300000 [] True
+on True
+later True ['start', 'stop'] True
+threshold 0 300000
+(700, 10, 10) True 0

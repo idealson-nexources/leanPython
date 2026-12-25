@@ -1362,15 +1362,17 @@ def bulky : BaseIO Bool := do
   let now ← Gc.memory false
   leastRoom.set (min least now, n + 1)
   return now > bound
-/-- The next collection comes soon, later if there is much to look at: after `gc.enable`, for what was created while it was off, and after
-`gc.collect`, for a program that asks for collections may wait for what the next one does. -/
+/-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
+one does. The count begins again: never call this but after a collection. -/
 def gcSoon : BaseIO Unit := do
   let n := (← gcEvery.get).getD 0
   if n < gcNever then Gc.tick (max 2000 ((← gcStep.get) / 100)).toUSize
-/-- `gc.enable` and `gc.disable`. -/
+/-- `gc.enable` and `gc.disable`. Objects are counted all the time, as in CPython, and neither changes the count: greenlet turns the collector off and on at each
+change of stack, so that a count that began again there never came to its end, and no cycle was ever freed. If the time to collect came meanwhile, the collection
+is made at the next safe point, not here: this may be in the middle of such a change. -/
 def gcSwitch (on : Bool) : BaseIO Unit := do
-  if on && !(← gcEnabled.get) then gcSoon
   gcEnabled.set on
+  if on then if ← Gc.overdue then Gc.remind
 initialize collecting : Cell Bool ← mkCell false
 /-- The interpreter is called by a program in Lean (`Interpreter.interpret`) and not alone in the heap: a search goes through all of it, and changes the
 headers of what it meets for a while. Objects of another thread of that program, which are counted meanwhile, would be broken: no collection then. -/
