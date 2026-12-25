@@ -30,6 +30,17 @@ inductive Constant where
   | bytes (b : ByteArray)
   deriving Inhabited
 
+/-- The same constant, to the bit. -/
+partial def Constant.same : Constant → Constant → Bool
+  | .none_, .none_ | .true_, .true_ | .false_, .false_ | .ellipsis, .ellipsis => true
+  | .int a, .int b => a == b
+  | .float_ a, .float_ b | .imaginary a, .imaginary b => a.toBits == b.toBits
+  | .complex a b, .complex c d => a.toBits == c.toBits && b.toBits == d.toBits
+  | .tuple a, .tuple b | .frozenset a, .frozenset b => a.length == b.length && (a.zip b).all fun (x, y) => x.same y
+  | .string a _, .string b _ => a == b
+  | .bytes a, .bytes b => a == b
+  | _, _ => false
+
 mutual
 inductive Expr where
   | name (n : String) (p : Sp)

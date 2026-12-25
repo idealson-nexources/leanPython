@@ -27,19 +27,19 @@ def moduleCodes (o : Origin) (file : String) : M Module := do
   if o.tree.isNone then
     if let some (_, _, cs) := (← lastModules.get).find? fun (q, f, _) => f == file && same q then return cs
   let mode := match o.mode with | 1 => SrcMode.eval | 2 => .single | _ => .exec
-  let tree ← match o.tree with
+  let (tree, given) ← match o.tree with
     | some t => match ← (← unpackTree.get) (← t) mode with | some t => pure t | none => valueError "bad syntax tree"
     | none =>
       let known := match ← lastTree.get with
         | some (src, barry, ss) => if mode == .exec && barry == o.barry && src == o.src then some ss else none
         | none => none
       match known with
-      | some ss => lastTree.set none; pure (.inl ss)
-      | none => parseSrc o.src file mode (barry := o.barry)
+      | some ss => lastTree.set none; pure (.inl ss, #[])
+      | none => pure (← parseSrc o.src file mode (barry := o.barry), #[])
   match ← (Gen.program tree { optimize := o.optimize, interactive := o.mode == 2, topAwait := o.topAwait, annotations := o.annotations }).toBaseIO with
   | .error e => raise "SystemError" e
   | .ok cs =>
-    let m : Module := { codes := cs, pool := ← mkCell {} }
+    let m : Module := { codes := cs, pool := ← mkCell (given.foldr (fun (c, v) m => m.insert (Gen.konst c) v) {}) }
     if o.tree.isNone then lastModules.modify fun l => (o, file, m) :: l.take 7
     return m
 
