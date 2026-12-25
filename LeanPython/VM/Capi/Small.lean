@@ -72,7 +72,8 @@ def sliceBound (v at_ : USize) : BaseIO USize := api 0 do
 /-- `_PyLong_New`: an `int` whose digits (30 bits each) the caller fills. -/
 @[export PyLean_PyLong_New] def longNew (n : USize) : BaseIO USize := leaf 0 do
   if n > 0x0FFFFFFFFFFFFFFF then raise "OverflowError" "too many digits in integer"
-  let p ← newBlock (← intTy) (Off.long.ob_digit + (max n 1) * 4)
+  let p ← newBlockC (← intTy) (Off.long.ob_digit + (max n 1) * 4)
+  if p == 0 then return 0
   poke (p + Off.long.lv_tag) (if n == 0 then 1 else n * 8)
   return p
 @[export PyLean_PyUnicode_ToFoldedFull] def uFoldedFull (c : UInt32) (res : USize) : BaseIO USize := do

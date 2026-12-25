@@ -60,8 +60,29 @@ def ofStruct (at_ onStack : USize) (i : USize) : BaseIO USize := do if Ffi.isMac
 @[extern c inline "(((uint16_t*)#1)[0]=#2, lean_box(0))"] opaque poke16 (p : USize) (v : UInt16) : BaseIO Unit
 @[extern c inline "((double*)#1)[0]"] opaque peekF (p : USize) : BaseIO Float
 @[extern c inline "(((double*)#1)[0]=#2, lean_box(0))"] opaque pokeF (p : USize) (v : Float) : BaseIO Unit
-@[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)calloc(1, #1); })"] opaque calloc (n : USize) : BaseIO USize
-@[extern c inline "({ extern void free(void*); free((void*)#1); lean_box(0); })"] opaque cfree (p : USize) : BaseIO Unit
+/-- Memory filled with zeros for what C code asks, 0 if there is none: whoever calls this says so. -/
+@[extern c inline "({ extern void* calloc(size_t, size_t); (size_t)calloc(1, #1); })"] opaque tryCalloc (n : USize) : BaseIO USize
+@[extern c inline "((size_t)mi_zalloc(#1))"] private opaque leanCalloc (n : USize) : BaseIO USize
+@[extern c inline "(lean_internal_panic_out_of_memory(), lean_box(0))"] private opaque endedPrim (u : Unit) : BaseIO Unit
+/-- Is there memory of Lean's allocator among what `cfree` gets? -/
+initialize strays : Cell Bool ← mkCell false
+/-- For `calloc`, when `malloc` has no more: Lean's allocator may have free pages, and it alone gets what is kept aside for the time when the system refuses memory,
+after which `MemoryError` is raised (`keepAside`). -/
+@[export lp_calloc, noinline] def strayCalloc (n : USize) : BaseIO USize := do
+  let p ← leanCalloc n
+  if p == 0 then endedPrim ()
+  strays.set true
+  return p
+/-- Memory filled with zeros for what stands around the objects, where nothing can be raised: never 0. A function that takes a size from C code asks before
+(`roomFor`, `newBlockC`, `callocC`). -/
+def calloc (n : USize) : BaseIO USize := do
+  let p ← tryCalloc n
+  if p != 0 then return p else strayCalloc n
+@[extern c inline "({ extern void free(void*); free((void*)#1); lean_box(0); })"] private opaque freePrim (p : USize) : BaseIO Unit
+@[extern c inline "({ extern void free(void*); if (#1) { if (mi_is_in_heap_region((void*)#1)) mi_free((void*)#1); else free((void*)#1); } lean_box(0); })"]
+private opaque strayFreePrim (p : USize) : BaseIO Unit
+@[noinline] private def strayFree (p : USize) : BaseIO Unit := strayFreePrim p
+def cfree (p : USize) : BaseIO Unit := do if ← strays.get then strayFree p else freePrim p
 @[extern c inline "({ __builtin_memcpy((void*)#1, (void*)#2, #3); lean_box(0); })"] opaque memcpy (dst src n : USize) : BaseIO Unit
 @[extern c inline "((uint8_t)(__builtin_memcmp((void*)#1, (void*)#2, #3) == 0))"] opaque memEq (a b n : USize) : BaseIO Bool
 @[extern c inline "({ __builtin_memcpy((void*)#1, lean_sarray_cptr(#2), lean_sarray_size(#2)); lean_box(0); })"]
@@ -130,13 +151,16 @@ def cstr (p : USize) : BaseIO String := do
 2 keys of the mirrors by their address, once asked for (`isMirror`).
 Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
 places, 5 key and 6 word of a place, 7 how many there are.
-A table gets twice the room when half of it is used, and half of it when an eighth is; without memory for the new one it stays, as long as a place is free. Its memory comes from the system and goes back there: `malloc` keeps at its
+A table gets twice the room when half of it is used, and half of it when an eighth is; without memory for the new one it stays, as long as a place is free, and
+what is kept aside is given back (`lowMemory`) once a quarter is. Its memory comes from the system and goes back there: `malloc` keeps at its
 end, for good, twice as much as the longest block that was ever freed, which is 64 MB after a table of some hundred thousand objects. The smallest table has 16 KB,
 a page of macOS. -/
 @[extern c inline "({ static size_t* tab_[3]; static size_t cap_[3], num_[3]; extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); \
   uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
   if (op_ == 1 ? (num_[w_] + 1) * 2 > cap_[w_] : op_ == 2 && num_[w_] * 8 < cap_[w_] && cap_[w_] > 4096) { \
-    size_t oc_ = cap_[w_], nc_ = op_ == 2 ? oc_ / 2 : oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)mmap(0, nc_ * 16, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (nt_ == (size_t*)-1) { if (num_[w_] + 1 >= oc_) lean_internal_panic_out_of_memory(); } else { \
+    size_t oc_ = cap_[w_], nc_ = op_ == 2 ? oc_ / 2 : oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)mmap(0, nc_ * 16, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); \
+    if (nt_ == (size_t*)-1 && num_[w_] * 4 > oc_ * 3) { extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); lp_low_memory(1, 0, 0); nt_ = (size_t*)mmap(0, nc_ * 16, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); } \
+    if (nt_ == (size_t*)-1) { if (num_[w_] + 1 >= oc_) lean_internal_panic_out_of_memory(); } else { \
     for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
       while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
     if (oc_) munmap(ot_, oc_ * 16); tab_[w_] = nt_; cap_[w_] = nc_; } } \
@@ -199,8 +223,10 @@ def extraAt (p : USize) : USize := p - 8
 def hugeSize (n : USize) : Bool := n > 0x7FFFFFFFFFFF
 /-- Fresh block filled with zeros, after its prefix; 0 if there is no memory. It has room for `ob_type`, see `blockFree`. -/
 def blockAlloc (size : USize) : BaseIO USize := do
-  let p ← calloc ((if size < 16 then 16 else size) + prefixSize)
+  let p ← tryCalloc ((if size < 16 then 16 else size) + prefixSize)
   return if p == 0 then 0 else p + prefixSize
+/-- The same for the interpreter itself, never 0. -/
+def blockOwn (size : USize) : BaseIO USize := return (← calloc ((if size < 16 then 16 else size) + prefixSize)) + prefixSize
 /-- Number of freed blocks that a list was seen to hold, one more if `more`: what takes their place in memory looks the same in the list. -/
 @[extern c inline "({ static size_t k_; k_ += #1; k_; })"] private opaque heldFreedPrim (more : UInt8) : BaseIO USize
 @[noinline] def heldFreed (more : UInt8 := 0) : BaseIO USize := heldFreedPrim more
@@ -234,9 +260,9 @@ initialize numAsleep : Cell Nat ← mkCell 0
 initialize sweptAt : Cell Nat ← mkCell 0
 /-- Sleeping blocks from which on those of ended objects are looked for. -/
 initialize sleepLimit : Cell Nat ← mkCell 20000
-@[extern c inline "({ \n%:ifdef __APPLE__\n%:define malloc_usable_size malloc_size\n%:endif\nextern size_t malloc_usable_size(void*); malloc_usable_size((void*)(#1 - 48)) - 48; })"] private opaque roomPrim (p : USize) : BaseIO USize
+@[extern c inline "({ \n%:ifdef __APPLE__\n%:define malloc_usable_size malloc_size\n%:endif\nextern size_t malloc_usable_size(void*); void* p_ = (void*)(#1 - 48); (#2 && mi_is_in_heap_region(p_) ? mi_usable_size(p_) : malloc_usable_size(p_)) - 48; })"] private opaque roomPrim (p : USize) (strays : Bool) : BaseIO USize
 /-- Bytes that a block has. -/
-@[noinline] def roomOf (p : USize) : BaseIO USize := roomPrim p
+@[noinline] def roomOf (p : USize) : BaseIO USize := do roomPrim p (← strays.get)
 @[extern c inline "(__builtin_memset((void*)(#1 + 16), 0, #2 - 16), lean_box(0))"] private opaque wipePrim (p size : USize) : BaseIO Unit
 @[noinline] def wipe (p size : USize) : BaseIO Unit := wipePrim p size
 /-- `ob_type` -/
@@ -548,7 +574,7 @@ def dropNode (p : USize) : BaseIO Unit := do
 
 /-- Types with a mirror of their class: `ob_type` of new blocks. -/
 def newBlock (ty size : USize) : BaseIO USize := do
-  let p ← blockAlloc size
+  let p ← blockOwn size
   poke p 1
   poke (p + 8) ty
   incRef ty
@@ -578,7 +604,7 @@ def newBlock (ty size : USize) : BaseIO USize := do
 @[noinline] def listTy : BaseIO USize := return listTyP ()
 @[noinline] def dictTy : BaseIO USize := return dictTyP ()
 @[noinline] def setTy : BaseIO USize := return setTyP ()
-@[extern c inline "({ extern void* calloc(size_t, size_t); size_t* q_ = (size_t*)calloc(1, #2 + 48); if (!q_) lean_internal_panic_out_of_memory(); \
+@[extern c inline "({ extern void* calloc(size_t, size_t); size_t* q_ = (size_t*)calloc(1, #2 + 48); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(#2 + 48); \
   size_t* t_ = (size_t*)#1; q_[6] = 1; q_[7] = (size_t)t_; if ((int32_t)t_[0] >= 0) t_[0]++; (size_t)(q_ + 6); })"]
 private opaque quickNewPrim (ty size : USize) : BaseIO USize
 /-- `newBlock`, faster. -/
@@ -610,7 +636,7 @@ def fillInt (p : USize) (n : Int) : BaseIO Unit := do
   for d in ds do poke32 q d; q := q + 4
 /-- Block of an int of 60 bits at most, which is not one of the small ints, or 0. -/
 @[extern c inline "({ int64_t n_ = (int64_t)#1; uint64_t a_ = n_ < 0 ? -(uint64_t)n_ : (uint64_t)n_; size_t r_ = 0; \
-  if (a_ >> 60 == 0) { extern void* calloc(size_t, size_t); extern char PyLong_Type[]; size_t* q_ = (size_t*)calloc(1, 48 + 32); if (!q_) lean_internal_panic_out_of_memory(); \
+  if (a_ >> 60 == 0) { extern void* calloc(size_t, size_t); extern char PyLong_Type[]; size_t* q_ = (size_t*)calloc(1, 48 + 32); extern size_t lp_calloc(size_t); if (!q_) q_ = (size_t*)lp_calloc(48 + 32); \
     q_[6] = 1; q_[7] = (size_t)PyLong_Type; q_[8] = (a_ >> 30 ? 16 : 8) | (n_ < 0 ? 2 : 0); ((uint32_t*)q_)[18] = a_ & 0x3fffffff; ((uint32_t*)q_)[19] = a_ >> 30; r_ = (size_t)(q_ + 6); } r_; })"]
 private opaque intPrim (n : USize) : BaseIO USize
 /-- Value of an int that is not a big number for Lean, or 1 << 63. -/
@@ -956,7 +982,7 @@ def classPlace (r : U) : BaseIO USize := do
       if let .cls k := k then
         let t ← mirrorGet k.raw
         if t != 0 then size := max size (← peek (t + Off.ty.tp_basicsize))
-    let p ← blockAlloc size
+    let p ← blockOwn size
     poke p immortal
     poke (p + 8) (← symAddr "PyType_Type")
     pure p
@@ -1208,7 +1234,7 @@ partial def typeC (c : Value) : BaseIO USize := do
   let ours ← if own != 0 || d.builtin || d.native then pure false else if let .cls m := mt then
       (← rdCls m).mro.allM fun k => do if let .cls k := k then return !(← rdCls k).native else return true
     else pure false
-  let p ← if own != 0 then pure own else if told != 0 then if (← roomOf told) ≥ room then pure told else blockAlloc room else blockAlloc room
+  let p ← if own != 0 then pure own else if told != 0 then if (← roomOf told) ≥ room then pure told else blockOwn room else blockOwn room
   unplace r.raw
   if told != 0 && told != p then cfree (told - prefixSize)
   -- asked before the block is known, which would answer; and asked of `type`: the function for attributes of a metaclass
@@ -2454,9 +2480,11 @@ def getErr : BaseIO (Option Value) := do
   let p ← peek at_
   if p == 0 then return none
   poke at_ 0
-  match ← (takeC p).toBaseIO with
-  | .ok e => return some e
-  | .error e => return some e
+  let r ← (takeC p).toBaseIO
+  let e := match r with | .ok e => e | .error e => e
+  -- C code found no memory and says so: once is enough
+  if isCls (typeOf e) (excT "MemoryError") then discard <| keepAside 2
+  return some e
 def errSet : BaseIO Bool := return (← peek ((← tstate.get) + Off.ts.current_exception)) != 0
 
 /-- The exception that `PyErr_SetObject(c, v)` sets. -/
@@ -2496,6 +2524,22 @@ def newExc (c v : Value) : M Value := do
 @[inline] def leaf (bad : USize) (act : M USize) : BaseIO USize := do
   let r ← act.run
   if h : r.isErr then givenUp bad else return r.get h
+/-- Can a small part of what is kept aside for the time without memory hold this? That is where `calloc` gets it then; there may be no place for more. -/
+@[inline] def smallRoom (size : USize) : Bool := size ≤ 0x200000
+/-- `quickNew` for a size that C code gives: 0, with `MemoryError`, if it is too much. -/
+def newBlockC (ty size : USize) : BaseIO USize := do
+  if smallRoom size then return ← quickNew ty size
+  let p ← blockAlloc size
+  if p == 0 then return ← leaf 0 outOfMemory
+  poke p 1
+  poke (p + 8) ty
+  incRef ty
+  return p
+/-- `calloc` in the same way. -/
+def callocC (size : USize) : BaseIO USize := do
+  if smallRoom size then return ← calloc size
+  let p ← tryCalloc size
+  if p == 0 then leaf 0 outOfMemory else return p
 /-- Body of an exported function that returns a new reference. -/
 @[inline] def obj (act : M Value) : BaseIO USize := do
   let i ← syncIn.run
