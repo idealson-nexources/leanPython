@@ -484,9 +484,16 @@ def initBytes : BaseIO Unit := do
       wrap (s.data.foldl (fun (s, c) ch =>
         if ch == 9 then let k := if n == 0 then 0 else n - c % n; (s ++ repByte k 32, c + k)
         else (s.push ch, if ch == 10 || ch == 13 then 0 else c + 1)) (ByteArray.empty, 0)).1
-    m "decode" "encoding=, errors=" fun s a => do
+    regS c "decode" "encoding=, errors=" fun v a => do
       let arg (v : Value) (d what : String) : M String := do if v matches .unbound then return d else needStr v s!"decode() argument '{what}' must be str"
-      return .str (← decodeB s (← arg a[0]! "utf-8" "encoding") (← arg a[1]! "strict" "errors"))
+      let (enc, errs) := (← arg a[0]! "utf-8" "encoding", ← arg a[1]! "strict" "errors")
+      if let .bytearray r := v.prim then
+        -- in use while an error handler runs
+        let token ← exportOf r
+        let s ← decodeB (← (r.ref ByteArray).get) enc errs
+        Gc.hold token
+        return .str s
+      return .str (← decodeB (← get v) enc errs)
     m "translate" "table, /, delete=" fun s a => do
       let t ← if a[0]! matches .none then pure none else do
         let t ← bytesOf a[0]!

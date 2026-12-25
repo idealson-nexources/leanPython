@@ -521,8 +521,11 @@ def initText : BaseIO Unit := do
     let enc ← strArg (dUnb a[1]! (.str "utf-8")) "str() argument 'encoding'"
     let errs ← strArg (dUnb a[2]! (.str "strict")) "str() argument 'errors'"
     if v.prim matches .str _ then typeError "decoding str is not supported"
-    match ← bytesPlain? v with
-    | some b => wrapAs cls strT (.str (← decodeB b enc errs))
+    match ← bufPlain? v with
+    | some m =>
+      let s ← decodeB (← m.bytes) enc errs
+      Gc.hold m
+      wrapAs cls strT (.str s)
     | none => typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
   regS strT "__mod__" "value, /" fun v a => return .str (← percent (← selfS #[v.prim]) a[0]! false)
   regS strT "__rmod__" "value, /" fun v a => do match a[0]!.prim with | .str s => return .str (← percent s v false) | _ => return .notImpl

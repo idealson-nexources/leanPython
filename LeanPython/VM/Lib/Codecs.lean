@@ -154,12 +154,14 @@ def initCodecs : BaseIO Unit := do
       let s ← str a[0]! n
       return .tuple #[.bytes (← g s (← errs a[1]!) (← optInt a[2]! 0)), .int s.length]
     let dec (n : String) (g : ByteArray → String → Bool → M (String × Nat)) := f n "data, errors=, final=, /" fun a => do
-      let (s, k) ← g (← bytesOnly a[0]!) (← errs a[1]!) (← optBool a[2]! false)
-      return .tuple #[.str s, .int k]
+      withBytes a[0]! fun b => do
+        let (s, k) ← g b (← errs a[1]!) (← optBool a[2]! false)
+        return .tuple #[.str s, .int k]
     let decOrd (n : String) (g : ByteArray → String → Bool → M (String × Nat × Int)) := dec n fun b e fin => do let (s, k, _) ← g b e fin; return (s, k)
     let ex (n : String) (g : ByteArray → String → Int → Bool → M (String × Nat × Int)) := f n "data, errors=, byteorder=, final=, /" fun a => do
-      let (s, k, o) ← g (← bytesOnly a[0]!) (← errs a[1]!) (← optInt a[2]! 0) (← optBool a[3]! false)
-      return .tuple #[.str s, .int k, .int o]
+      withBytes a[0]! fun b => do
+        let (s, k, o) ← g b (← errs a[1]!) (← optInt a[2]! 0) (← optBool a[3]! false)
+        return .tuple #[.str s, .int k, .int o]
     let warnEsc (inv : Option String) (what : String) : M Unit := do
       if let some s := inv then
         issue "DeprecationWarning" (if s.length > 1 then s!"invalid octal escape sequence '\\{s}'" else s!"invalid escape sequence '\\{s}'") |> fun x => (let _ := what; x)

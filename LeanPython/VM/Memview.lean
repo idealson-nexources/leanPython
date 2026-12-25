@@ -197,6 +197,15 @@ def needBuf (v : Value) (what : String := "a bytes-like object is required") : M
   | some m => return m
   | none => typeError s!"{what}, not '{← typeName v}'"
 
+/-- Contents of a bytes-like object, for `x`. The object is in use meanwhile, as between `PyObject_GetBuffer` and `PyBuffer_Release`: its size does
+not change, whatever other threads or the code that `x` runs want to do. -/
+def withBytes {α : Type} (v : Value) (x : ByteArray → M α) : M α := do
+  if let .bytes b := v then return ← x b
+  let m ← needBuf v
+  let r ← x (← m.bytes)
+  Gc.hold m
+  return r
+
 /-- Writable, contiguous buffer. -/
 def needWritable (v : Value) (msg : String := "read-write bytes-like object expected") : M MView := do
   match ← bufOf? v with

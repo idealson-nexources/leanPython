@@ -244,6 +244,9 @@ def bytesAny? (v : Value) : M (Option ByteArray) := do
 /-- The same where a buffer that is refused is no buffer. -/
 def bytesPlain? (v : Value) : M (Option ByteArray) := do
   try bytesOf? v catch e => if ← isExc e "Exception" then return none else throw e
+/-- `bufOf?` where a buffer that is refused is no buffer. -/
+def bufPlain? (v : Value) : M (Option MView) := do
+  try bufOf? v 0 catch e => if ← isExc e "Exception" then return none else throw e
 
 /-- The result `r` of an operation on `v`. Only an object that is exactly of class `bytes` or `tuple` is given back when nothing changes:
 for one of a subclass, or a buffer, what it holds is copied into a new object. -/

@@ -878,10 +878,10 @@ def init : BaseIO Unit := do
     return .tuple #[.bytes o, .int t.length]
   regS codecT "decode" "input, errors=None" fun v a => do
     let c ← (← payload Cdc v).get
-    let b ← (← needBuf a[0]!).bytes
-    let e ← errName a[1]! "decode() argument 'errors'" true
-    let (o, _, _) ← decodeAll c b c.init e true
-    return .tuple #[.str o, .int b.size]
+    withBytes a[0]! fun b => do
+      let e ← errName a[1]! "decode() argument 'errors'" true
+      let (o, _, _) ← decodeAll c b c.init e true
+      return .tuple #[.str o, .int b.size]
   regS encT "encode" "input, final=False" fun v a => do return .bytes (← encInc (← payload Inc v) a[0]! (← optBool a[1]! false))
   regS encT "getstate" "" fun v _ => do
     let x ← (← payload Inc v).get
@@ -898,7 +898,7 @@ def init : BaseIO Unit := do
     (← payload Inc v).modify fun x => { x with text := none, s := (x.codec.encReset x.s).2 }
     return .none
   regS decT "decode" "input, final=False" fun v a => do
-    return .str (← decInc (← payload Inc v) (← (← needBuf a[0]!).bytes) (← optBool a[1]! false))
+    withBytes a[0]! fun b => do return .str (← decInc (← payload Inc v) b (← optBool a[1]! false))
   regS decT "getstate" "" fun v _ => do
     let x ← (← payload Inc v).get
     return .tuple #[.bytes x.bytes, .int x.s]

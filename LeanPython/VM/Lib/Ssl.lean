@@ -1040,19 +1040,19 @@ initialize do
     chain r none
     return .none
   regS sslT "write" "b, /" fun v a => do
-    let b ← bytesArg a[0]!
-    let r ← cell v
-    let s ← r.get
-    let sock ← sockOf s 2356
-    match ← select sock true (← timeoutOf sock) with
-    | .timedOut => raiseT r (excT "TimeoutError") "The write operation timed out"
-    | .closed => raiseT r errT "Underlying socket has been closed."
-    | _ => pure ()
-    let cnt ← room 8
-    let some n ← drive v r sock (· == 0) "write" "" "" "SSL_write_ex" #[.p s.ssl, .b b, .i b.size, .b cnt] | return .none
-    if n == 0 then setError r n 2428
-    chain r none
-    return .int (u64 cnt 0)
+    withBytes a[0]! fun b => do
+      let r ← cell v
+      let s ← r.get
+      let sock ← sockOf s 2356
+      match ← select sock true (← timeoutOf sock) with
+      | .timedOut => raiseT r (excT "TimeoutError") "The write operation timed out"
+      | .closed => raiseT r errT "Underlying socket has been closed."
+      | _ => pure ()
+      let cnt ← room 8
+      let some n ← drive v r sock (· == 0) "write" "" "" "SSL_write_ex" #[.p s.ssl, .b b, .i b.size, .b cnt] | return .none
+      if n == 0 then setError r n 2428
+      chain r none
+      return .int (u64 cnt 0)
   regS sslT "pending" "" fun v _ => do
     let r ← cell v
     let s ← r.get

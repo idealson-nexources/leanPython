@@ -551,11 +551,12 @@ initialize do
     m.write b
     return .tuple #[.int b.size, ad]
   regS sockT "send" "data, flags=0, /" fun v a => do
-    let b ← bytesArg a[0]!
-    let f ← cInt? a[1]! 0
-    return .int (← sockCall (← cell v) true "send" #[.b b, .i b.size, .i f])
+    withBytes a[0]! fun b => do
+      let f ← cInt? a[1]! 0
+      return .int (← sockCall (← cell v) true "send" #[.b b, .i b.size, .i f])
   regS sockT "sendall" "data, flags=0, /" fun v a => do
-    let mut b ← bytesArg a[0]!
+    let view ← needBuf a[0]!
+    let mut b ← view.bytes
     let r ← cell v
     let f ← cInt? a[1]! 0
     let timeout := (← r.get).timeout
@@ -567,18 +568,20 @@ initialize do
       b := b.extract n.toNat b.size
       (← signalHook.get)
       if let some d := dl then if (← IO.monoNanosNow) ≥ d then timedOut
+    Gc.hold view
     return .none
   reg sockT "sendto" fun a kw => do
     if !kw.isEmpty then typeError "socket.sendto() takes no keyword arguments"
     if a.size != 3 && a.size != 4 then typeError s!"sendto() takes 2 or 3 arguments ({a.size - 1} given)"
     let s ← get a[0]!
-    let b ← bytesArg a[1]!
-    let f ← if a.size == 4 then cInt a[2]! else pure 0
-    let ad ← toAddr s a.back! "sendto"
-    audit "socket.sendto" #[a[0]!, a.back!]
-    return .int (← sockCall (← cell a[0]!) true "sendto" #[.b b, .i b.size, .i f, .b ad, .i ad.size])
+    withBytes a[1]! fun b => do
+      let f ← if a.size == 4 then cInt a[2]! else pure 0
+      let ad ← toAddr s a.back! "sendto"
+      audit "socket.sendto" #[a[0]!, a.back!]
+      return .int (← sockCall (← cell a[0]!) true "sendto" #[.b b, .i b.size, .i f, .b ad, .i ad.size])
   let sendMsg (r : Cell Sock) (data : Value) (ad : ByteArray) (flags : Int) (control : M ByteArray) : M Value := do
-    let bufs ← (← fastOr data (return "sendmsg() argument 1 must be an iterable")).mapM bytesArg
+    let views ← (← fastOr data (return "sendmsg() argument 1 must be an iterable")).mapM (needBuf ·)
+    let bufs ← views.mapM (·.bytes)
     let mut iov := ByteArray.empty
     for h : i in [0:bufs.size] do iov := iov ++ leBytes (toI (← dataPtr bufs[i])) 8 ++ leBytes bufs[i].size 8
     let iov' := iov
@@ -587,7 +590,9 @@ initialize do
     let cp ← dataPtr ctl
     let msg := struct [(if ad.isEmpty then 0 else toI ap, 8), (ad.size, 8), (toI (← dataPtr iov'), 8), (bufs.size, 8),
       (if ctl.isEmpty then 0 else toI cp, 8), (ctl.size, 8), (0, 8)]
-    return .int (← sockCall r true "sendmsg" (#[.b msg, .i flags, .null, .null, .null, .null, .null, .b ad, .b ctl, .b iov'] ++ bufs.map .b))
+    let n ← sockCall r true "sendmsg" (#[.b msg, .i flags, .null, .null, .null, .null, .null, .b ad, .b ctl, .b iov'] ++ bufs.map .b)
+    Gc.hold views
+    return .int n
   let cmsg (level type : Int) (d : ByteArray) (len : Nat) := zeroPad (struct [(len, 8), (level, 4), (type, 4)] ++ d) (cmsgSpace d.size)
   regS sockT "sendmsg_afalg" "msg=, *, op=, iv=, assoclen=, flags=0" fun v a => do
     let s ← get v

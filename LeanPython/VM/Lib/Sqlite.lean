@@ -875,11 +875,11 @@ initialize do
     r.modify fun b => { b with offset := b.offset + n }
     return .bytes d
   regS blobT "write" "data, /" fun v a => do
-    let d ← bytesArg a[0]!
-    let (r, b, k) ← blobOf v
-    blobWrite b k d b.offset.toNat
-    r.modify fun b => { b with offset := b.offset + d.size }
-    return .none
+    withBytes a[0]! fun d => do
+      let (r, b, k) ← blobOf v
+      blobWrite b k d b.offset.toNat
+      r.modify fun b => { b with offset := b.offset + d.size }
+      return .none
   regS blobT "seek" "offset, origin=, /" fun v a => do
     let o ← cInt a[0]!
     let w ← if a[1]! matches .unbound then pure 0 else cInt a[1]!

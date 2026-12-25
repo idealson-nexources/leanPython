@@ -403,10 +403,10 @@ def initFileIO : BaseIO Unit := do
     | none => return .none
     | some b => w.write b; return .int b.size
   regS t "write" "b, /" fun v a => do
-    let b ← (← needBuf a[0]!).bytes
-    let s ← fileOpen v
-    if !s.writable then modeErr "writing"
-    match ← fdWriteOpt s.fd b with | none => return .none | some n => return .int n
+    withBytes a[0]! fun b => do
+      let s ← fileOpen v
+      if !s.writable then modeErr "writing"
+      match ← fdWriteOpt s.fd b with | none => return .none | some n => return .int n
   regS t "seek" "pos, whence=, /" fun v a => do
     let s ← fileOpen v
     if a[0]!.prim matches .float _ then typeError "'float' object cannot be interpreted as an integer"
@@ -1252,11 +1252,11 @@ def initBuffered : BaseIO Unit := do
           | v => return v
     if w then
       regS t "write" "buffer, /" fun v a => do
-        let b ← (← needBuf a[0]!).bytes
-        bufLock v do
-          let (c, _) ← bufOpen' v
-          bufWrite c b
-        return .int b.size
+        withBytes a[0]! fun b => do
+          bufLock v do
+            let (c, _) ← bufOpen' v
+            bufWrite c b
+          return .int b.size
   -- a pair of streams
   let t := bufPairT
   let part (v : Value) (i : Nat) : M Value := do

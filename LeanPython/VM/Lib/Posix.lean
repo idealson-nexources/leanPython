@@ -483,17 +483,21 @@ def initPosix : BaseIO Unit := do
       let p ← pathOf a[0]! n
       audit "os.remove" #[a[0]!, dirA a[1]!]
       sys0 "unlinkat" #[.i (← dirFd a[1]!), z p.b, .i 0] a[0]!
-    let iov (v : Value) (fn : String) : M (Array ByteArray) := do
-      (← seqItems v s!"{fn}() arg 2 must be a sequence").mapM bufArg
-    let scatter (v : Value) (data : ByteArray) : M Unit := do
+    -- the buffers of a sequence are in use from here to the end of the call
+    let gather (v : Value) (fn : String) (write : ByteArray → M Value) : M Value := do
+      let ms ← (← seqItems v s!"{fn}() arg 2 must be a sequence").mapM (needBuf ·)
+      let r ← write (← ms.foldlM (fun b m => return b ++ (← m.bytes)) ByteArray.empty)
+      Gc.hold ms
+      return r
+    let scatter (v : Value) (fn : String) (read : Nat → M ByteArray) : M Value := do
+      let ms ← (← seqItems v s!"{fn}() arg 2 must be a sequence").mapM (needWritable ·)
+      let data ← read (ms.foldl (fun n m => n + m.nbytes) 0)
       let mut o := 0
-      for x in ← seqItems v "" do
-        let n ← bufLen x
-        let part := data.extract o (min data.size (o + n))
-        if part.size > 0 then bufStore x part
-        o := o + n
-    let total (v : Value) (fn : String) : M Nat := do
-      (← seqItems v s!"{fn}() arg 2 must be a sequence").foldlM (fun n x => return n + (← bufLen x)) 0
+      for m in ms do
+        let part := data.extract o (min data.size (o + m.nbytes))
+        if part.size > 0 then m.write part
+        o := o + m.nbytes
+      return .int data.size
     let two (r : Int) (b : ByteArray) : Value := .tuple #[.int r, .int (i32 b 0)]
     let pwByName (n : String) (b : ByteArray) (off : Nat) : M (Option Int) := do
       let p ← c n #[z b]
@@ -743,10 +747,10 @@ def initPosix : BaseIO Unit := do
       ← f "setxattr" "path, attribute, value, flags=, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "setxattr" (fd := true)
         let n ← pathOf a[1]! "setxattr" "attribute"
-        let v ← bufArg a[2]!
-        audit "os.setxattr" #[a[0]!, a[1]!, .bytes v, .int (← optInt a[3]! 0)]
-        discard <| xattr "setxattr" p (← optBool a[4]! true) #[z n.b, .b v, .i v.size, .i (← optInt a[3]! 0)]
-        return .none,
+        withBytes a[2]! fun v => do
+          audit "os.setxattr" #[a[0]!, a[1]!, .bytes v, .int (← optInt a[3]! 0)]
+          discard <| xattr "setxattr" p (← optBool a[4]! true) #[z n.b, .b v, .i v.size, .i (← optInt a[3]! 0)]
+          return .none,
       ← f "removexattr" "path, attribute, *, follow_symlinks=" fun a => do
         let p ← pathOf a[0]! "removexattr" (fd := true)
         let n ← pathOf a[1]! "removexattr" "attribute"
@@ -863,7 +867,9 @@ def initPosix : BaseIO Unit := do
         let n ← ssize a[1]!
         if n < 0 then osErrN 22
         return .bytes (← fdRead (← cInt a[0]!) (min n.toNat 0x7ffff000)),
-      ← f "write" "fd, data, /" fun a => do return .int (← fdWrite (← cInt a[0]!) (← bufArg a[1]!)),
+      ← f "write" "fd, data, /" fun a => do
+        let fd ← cInt a[0]!
+        withBytes a[1]! fun b => return .int (← fdWrite fd b),
       ← f "pread" "fd, length, offset, /" fun a => do
         let n ← ssize a[1]!
         if n < 0 then osErrN 22
@@ -871,29 +877,28 @@ def initPosix : BaseIO Unit := do
         let r ← sys "pread" #[.i (← cInt a[0]!), .b b, .i n, .i (← ssize a[2]!)]
         return .bytes (b.extract 0 r.toNat),
       ← f "pwrite" "fd, buffer, offset, /" fun a => do
-        let b ← bufArg a[1]!
-        return .int (← sys "pwrite" #[.i (← cInt a[0]!), .b b, .i b.size, .i (← ssize a[2]!)]),
+        let fd ← cInt a[0]!
+        withBytes a[1]! fun b => do return .int (← sys "pwrite" #[.i fd, .b b, .i b.size, .i (← ssize a[2]!)]),
       ← f "readv" "fd, buffers, /" fun a => do
-        let d ← fdRead (← cInt a[0]!) (← total a[1]! "readv")
-        scatter a[1]! d
-        return .int d.size,
+        let fd ← cInt a[0]!
+        scatter a[1]! "readv" (fdRead fd ·),
       ← f "writev" "fd, buffers, /" fun a => do
-        let bs ← iov a[1]! "writev"
-        return .int (← fdWrite (← cInt a[0]!) (bs.foldl (· ++ ·) .empty)),
+        let fd ← cInt a[0]!
+        gather a[1]! "writev" fun b => return .int (← fdWrite fd b),
       ← f "preadv" "fd, buffers, offset, flags=, /" fun a => do
-        let n ← total a[1]! "preadv2"
-        let b ← roomM n
-        let io ← fresh (leBytes (toI (← dataPtr b)) 8 ++ leBytes n 8)
-        let off ← ssize a[2]!
-        let r ← sys "preadv2" #[.i (← cInt a[0]!), .b io, .i 1, .i off, .i (← optInt a[3]! 0)]
-        scatter a[1]! (b.extract 0 r.toNat)
-        return .int r,
+        let (fd, off, fl) := (← cInt a[0]!, ← ssize a[2]!, ← optInt a[3]! 0)
+        scatter a[1]! "preadv2" fun n => do
+          let b ← roomM n
+          let io ← fresh (leBytes (toI (← dataPtr b)) 8 ++ leBytes n 8)
+          let r ← sys "preadv2" #[.i fd, .b io, .i 1, .i off, .i fl]
+          return b.extract 0 r.toNat,
       ← f "pwritev" "fd, buffers, offset, flags=, /" fun a => do
-        let b := (← iov a[1]! "pwritev2").foldl (· ++ ·) .empty
-        let io ← pure (leBytes (toI (← dataPtr b)) 8 ++ leBytes b.size 8)
-        let r ← sys "pwritev2" #[.i (← cInt a[0]!), .b io, .i 1, .i (← ssize a[2]!), .i (← optInt a[3]! 0)]
-        if b.size > 1000000000000 then return .none
-        return .int r,
+        let (fd, off, fl) := (← cInt a[0]!, ← ssize a[2]!, ← optInt a[3]! 0)
+        gather a[1]! "pwritev2" fun b => do
+          let io ← pure (leBytes (toI (← dataPtr b)) 8 ++ leBytes b.size 8)
+          let r ← sys "pwritev2" #[.i fd, .b io, .i 1, .i off, .i fl]
+          Gc.hold b
+          return .int r,
       ← f "putenv" "name, value, /" fun a => do
         let k := (← pathOf a[0]! "putenv" "name").b
         let v := (← pathOf a[1]! "putenv" "value").b
