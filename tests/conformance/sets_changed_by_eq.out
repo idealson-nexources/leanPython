@@ -766,6 +766,30 @@ issubset; list; True; set 1 2 3; set 9; 1=1; 1=2; 3=2; 2=2; 1=2; 1=3; 3=3; 1=3; 
 isdisjoint; set; False; set 1 2 3; set 9; 1=1
 isdisjoint; frozenset; False; set 1 2 3; set 9; 1=1
 isdisjoint; list; False; set 1 2 3; set 9; 1=1
+union; dict; set 1 2 3 4 5; set 1 4; {1: 0, 2: 0, 3: 0, 5: 0}; 1=1; 1=5; 2=5; 3=5; 1=2; 4=2; 1=3; 4=3; 2=3; 1=5; 4=5; 2=5; 3=5
+union; dict; set 1 4; set 1 4; {}; 1=1
+union; dict; set 1 2 4 6; set 1 4; {1: 0, 2: 0, 6: 0}; 1=1; 1=3; 2=3; 3=3; 1=6; 2=6; 1=2; 4=2; 1=6; 4=6; 2=6
+intersection; dict; dictionary changed size during iteration; set 1 4; {1: 0, 2: 0, 3: 0, 5: 0}; 1=1; 1=5; 2=5; 3=5
+intersection; dict; dictionary changed size during iteration; set 1 4; {}; 1=1
+intersection; dict; set 1; set 1 4; {1: 0, 2: 0, 6: 0}; 1=1; 1=3; 2=3; 3=3; 1=6; 2=6; 1=2; 4=2; 1=6; 4=6
+difference; dict; set 4; set 1 4; {1: 0, 2: 0, 3: 0, 5: 0}; 1=1; 1=5; 2=5; 3=5; 1=4; 2=4; 3=4; 5=4
+difference; dict; set 1 4; set 1 4; {}; 1=1; 1=4
+difference; dict; set 4; set 1 4; {1: 0, 2: 0, 6: 0}; 1=1; 1=3; 2=3; 3=3; 1=6; 2=6; 1=4; 2=4; 6=4
+symmetric_difference; dict; set 2 3 4 5; set 1 4; {1: 0, 2: 0, 3: 0, 5: 0}; 1=2; 1=5; 2=5; 3=5; 1=3; 2=3; 1=5; 2=5; 3=5; 1=1; 2=4; 3=4; 5=4; 2=4; 3=4; 5=4
+symmetric_difference; dict; set 2 4; set 1 4; {}; 1=2; 1=1; 2=4; 2=4
+symmetric_difference; dict; set 2 4 6; set 1 4; {1: 0, 2: 0, 6: 0}; 1=2; 1=3; 2=3; 3=3; 1=6; 2=6; 1=6; 2=6; 1=1; 2=4; 6=4; 2=4; 6=4
+update; dict; None; set 1 2 3 4 5; {1: 0, 2: 0, 3: 0, 5: 0}; 1=1; 1=5; 2=5; 3=5; 1=2; 4=2; 1=3; 4=3; 2=3; 1=5; 4=5; 2=5; 3=5
+update; dict; None; set 1 4; {}; 1=1
+update; dict; None; set 1 2 4 6; {1: 0, 2: 0, 6: 0}; 1=1; 1=3; 2=3; 3=3; 1=6; 2=6; 1=2; 4=2; 1=6; 4=6; 2=6
+difference_update; dict; dictionary changed size during iteration; set 4; {1: 0, 2: 0, 3: 0, 5: 0}; 1=1; 1=5; 2=5; 3=5
+difference_update; dict; dictionary changed size during iteration; set 4; {}; 1=1
+difference_update; dict; None; set 4; {1: 0, 2: 0, 6: 0}; 1=1; 1=3; 2=3; 3=3; 1=6; 2=6; 4=2; 4=6
+symmetric_difference_update; dict; None; set 2 3 4 5; {1: 0, 2: 0, 3: 0, 5: 0}; 1=1; 1=5; 2=5; 3=5; 4=2; 4=2; 2=3; 4=3; 2=3; 4=3; 2=5; 4=5; 3=5; 2=5; 4=5; 3=5
+symmetric_difference_update; dict; None; set 4; {}; 1=1
+symmetric_difference_update; dict; None; set 2 4 6; {1: 0, 2: 0, 6: 0}; 1=1; 1=3; 2=3; 3=3; 1=6; 2=6; 4=2; 4=2; 2=6; 4=6; 2=6; 4=6
+isdisjoint; dict; False; set 1 4; {1: 0, 2: 0, 3: 0, 5: 0}; 1=1; 1=5; 2=5; 3=5
+isdisjoint; dict; False; set 1 4; {}; 1=1
+isdisjoint; dict; False; set 1 4; {1: 0, 2: 0, 6: 0}; 1=1; 1=3; 2=3; 3=3; 1=6; 2=6
 True
 None
 None

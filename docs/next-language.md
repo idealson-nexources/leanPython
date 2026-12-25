@@ -390,6 +390,28 @@ here:    enumerate() missing required argument 'iterable' (pos 1)
 
 The one left of those that the tests of 24 December 2026 compared.
 
+### 3.9 A buffer that is written only at the end
+
+```python
+import csv, io, struct
+f = io.StringIO(); w = csv.writer(f)
+class S:
+    def __str__(self): w.writerow(["in"]); return "S"
+w.writerow([1, S()]); print(repr(f.getvalue()))
+b = bytearray(b"....")
+try: struct.pack_into("4B", b, 0, 1, 2, "x", 4)
+except struct.error: print(b)
+```
+
+```text
+CPython: 'in\r\nin\r\n,S\r\n' / bytearray(b'\x01\x02\x00\x00')
+here:    'in\r\n1,S\r\n' / bytearray(b'....')
+```
+
+`Lib/Csv.lean` and `Lib/Struct.lean` make the row, and the packed bytes, before they store them; CPython writes field after field into one buffer. For `csv` the line of CPython is a fault of its own, better left so. The other cases where an object changes while a call looks at it were compared in `tests/conformance/` (`containers_and_indices`, `sets_changed_by_eq`, `streams_and_arguments`, `buffers_in_use`, `shared_iterators`, `closed_descriptors`).
+
+Two threads that share `enumerate(o)`, `iter(o)` or `reversed(o)`, whose items come from Python code, may get an item twice, in CPython as here: the place is read before the item is made and written after it.
+
 ## 4. Limits of the design
 
 Correct one only if a program needs it.

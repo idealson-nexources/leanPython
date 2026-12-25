@@ -1317,6 +1317,11 @@ def setFindIn (c : Cell PSet) (x : @& Value) : M (Bool × Nat) := lookFor (fun h
 @[specialize] partial def eachOf (c : Cell PSet) (f : SEntry → M Bool) (i : Nat := 0) : M Unit := do
   let some (j, e) := (← c.get).next? i | return
   if ← f e then eachOf c f j
+/-- `f` for each entry of a dict from place `i` on, as the dict is at that time (`_PyDict_Next`). -/
+@[specialize] partial def eachEntry (r : U) (f : Entry → M Unit) (i : Nat := 0) : M Unit := do
+  let some (j, e) := nextEntry (← rdDict r) i | return
+  f e
+  eachEntry r f (j + 1)
 /-
 What follows is `setobject.c`, for what decides the order of the elements: programs print sets, and those of numbers come in the same order each
 time. New sets, which nothing else can see, are values that grow; the operations that change a set work on its cell, element by element, since a
@@ -1344,9 +1349,12 @@ def setJoin (s : PSet) (v : @& Value) : M PSet := do
     return s
   | _ => match v with
     | .dict r =>
-      let d ← rdDict r
-      let mut s := s.reserve d.live
-      for e in d.entries do if !(e.k matches .unbound) then s ← setAddH s e.h e.k
+      let mut s := s.reserve (← rdDict r).live
+      let mut i := 0
+      repeat do
+        let some (j, e) := nextEntry (← rdDict r) i | break
+        s ← setAddH s e.h e.k
+        i := j + 1
       return s
     | .tuple _ | .list _ | .range .. | .dview .. =>
       let mut s := s
@@ -1378,9 +1386,9 @@ def setUpdate (c : Cell PSet) (v : Value) (same : Bool := false) : M Unit := do
     eachOf (r.ref PSet) fun e => do setPut c e.h e.k; return true
   | _ => match v with
     | .dict r =>
-      let d ← rdDict r
-      c.modify (·.reserve d.live)
-      for e in d.entries do if !(e.k matches .unbound) then setPut c e.h e.k
+      let n := (← rdDict r).live
+      c.modify (·.reserve n)
+      eachEntry r fun e => setPut c e.h e.k
     | _ =>
       if v matches .tuple _ | .list _ | .range .. then
         if (← c.get).fill == 0 then
@@ -1456,7 +1464,7 @@ def setXorUpdate (c : Cell PSet) (o : Value) (same : Bool := false) : M Unit := 
   if same then c.modify (·.clear); return
   match o.prim, o with
   | .set r, _ | .fset r, _ => eachOf (r.ref PSet) fun e => do setFlip c e.h e.k; return true
-  | _, .dict r => for e in (← rdDict r).entries do if !(e.k matches .unbound) then setFlip c e.h e.k
+  | _, .dict r => eachEntry r fun e => setFlip c e.h e.k
   | _, _ => for e in (← toSet o).tab do if e.isLive then setFlip c e.h e.k
 /-- `set_symmetric_difference`: starts from the other operand. -/
 def setXor (a : Cell PSet) (o : Value) : M PSet := do
@@ -2092,13 +2100,17 @@ partial def scanEq (a : @& Array Value) (x : @& Value) (i : Nat) : Option (Nat �
     | some false => scanEq a x (i + 1)
     | none => some (i, true)
   else none
+/-- The array has the reference to the item: nothing here takes one more, as programs that count them would see. -/
+@[noinline] private def itemEq (a : @& Array Value) (x : @& Value) (i : Nat) : M Bool := do if h : i < a.size then eqv a[i] x else return false
 /-- Place of the first item of a list from `i` on that is equal to `x`. The list is read again after each `__eq__`, which may change it. -/
 partial def listFind (r : @& U) (x : @& Value) (i : Nat) : M (Option Nat) := do
   let a ← rdList r
   match scanEq a x i with
   | none => return none
-  | some (i, false) => return some i
-  | some (i, true) => if ← eqv a[i]! x then return some i else listFind r x (i + 1)
+  | some (i, ask) =>
+    if !ask then return some i
+    if ← itemEq a x i then return some i
+    listFind r x (i + 1)
 
 partial def contains (o x : @& Value) : M Bool := do
   match o with

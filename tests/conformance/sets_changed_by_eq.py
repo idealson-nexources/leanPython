@@ -100,6 +100,21 @@ for name in "union", "intersection", "difference", "symmetric_difference", "upda
         r = getattr(s, name)(arg)
         print(name, other.__name__, shown(r), shown(s), shown(o), *log, sep="; ")
 
+# and so are the keys of a dict
+for name in "union", "intersection", "difference", "symmetric_difference", "update", "difference_update", "symmetric_difference_update", "isdisjoint":
+    for change in lambda d: d.update({E(5): 0}), lambda d: d.clear(), lambda d: (d.pop(E(3)), d.update({E(6): 0})):
+        log = []
+        s = {E(1), E(4)}
+        d = {E(1): 0, E(2): 0, E(3): 0}
+        log.clear()
+        x = next(iter(d))
+        x.f = lambda: change(d)
+        try:
+            r = shown(getattr(s, name)(d))
+        except RuntimeError as e:
+            r = e
+        print(name, "dict", r, shown(s), shown(d), *log, sep="; ")
+
 # a set stands for the frozenset with the same elements only where one element is asked for
 for f in (lambda s: set() in s, lambda s: s.remove(set()), lambda s: s.discard(set()), lambda s: s.issuperset([set()]), lambda s: s.isdisjoint([set()]),
           lambda s: s.intersection([set()]), lambda s: s.add(set())):
