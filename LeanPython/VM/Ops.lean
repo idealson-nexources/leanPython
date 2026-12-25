@@ -717,16 +717,36 @@ def odictNext (c : Cell Iter) (k : Nat) (r : U) (i live state : Nat) : M (Option
   c.set (if (from_ (i + 1)).isNone then .done else .dict k r (i + 1) live state)
   return some (if k % 3 == 0 then e.k else if k % 3 == 1 then e.v else .tuple #[e.k, e.v])
 
+/-- `StopIteration` with its value. -/
+def stopWith (r : Value) : BaseIO Value := mkExcF (excT "StopIteration") (if r matches .none then #[] else #[r]) (Dict.ofStrs [("value", r)])
+
+/-- The end, if `e` is a `StopIteration`. -/
+@[noinline] def ended {α : Type} (x : α) (e : Value) : M α := do
+  if ← isExc e "StopIteration" then return x else throw e
+
 mutual
-/-- Next item, or `none` at the end. The loops of built-in functions ask here whether what they kept took the last of the memory. -/
+/-- Next item, or `none` at the end, also where that is said by a `StopIteration`. The loops of built-in functions ask here whether what they kept
+took the last of the memory. -/
 partial def next? (it : @& Value) : M (Option Value) := do
+  match it with
+  | .iter _ r =>
+    memoryLeft
+    let v ← iterStep r
+    if !(v matches .unbound) then return some v
+    try iterMore it r catch e => ended none e
+  | .gen _ r => memoryLeft; (← genHook.get) r (.ok .none)
+  | _ => try iterNext? it catch e => ended none e
+
+/-- What `tp_iternext` gives: the next item, or `none` at the end; a `StopIteration` that has a value, or that comes from code of the program, is
+raised. It is what iterators ask of another one, and `next()`, `yield from`; the others ask `next?`. -/
+partial def iterNext? (it : @& Value) : M (Option Value) := do
   memoryLeft
   match it with
   | .iter _ r =>
     let v ← iterStep r
     if !(v matches .unbound) then return some v
     iterMore it r
-  | .gen _ r => (← genHook.get) r (.ok .none)
+  | .gen _ r => genNext? r
   | .obj .. => match it.prim with
     | .opq u => match ← (← lineHook.get) it u with
       | .unbound => nextOther it
@@ -734,7 +754,14 @@ partial def next? (it : @& Value) : M (Option Value) := do
     | _ => nextOther it
   | _ => nextOther it
 
-/-- `next?` where `iterStep` gives nothing: `r` is the cell of the iterator `it`. -/
+partial def genNext? (r : @& U) : M (Option Value) := do
+  let v ← (← genHook.get) r (.ok .none)
+  if v.isNone then
+    let ret := (← (r.ref GenState).get).ret
+    if !(ret matches .none) then throw (← stopWith ret)
+  return v
+
+/-- `iterNext?` where `iterStep` gives nothing: `r` is the cell of the iterator `it`. -/
 partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     let c := r.ref Iter
     match ← c.get with
@@ -809,7 +836,7 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
       let (args', mine) ← lend last its.size
       let mut args := args'
       for h : k in [0:its.size] do
-        match ← next? its[k] with
+        match ← if strict then next? its[k] else iterNext? its[k] with
         | some v => args := args.set! k v
         | none =>
           if strict then
@@ -822,7 +849,7 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
       return some (.tuple args)
     | .enum i .. =>
       askRoom
-      let some v ← next? i | return none
+      let some v ← iterNext? i | return none
       let .enum i n last ← c.get | return none
       c.set (.enum i (n + 1) last)
       let (args, mine) ← lend last 2
@@ -856,24 +883,22 @@ partial def iterMore (it : @& Value) (r : @& U) : M (Option Value) := do
     | .fn f _ | .via f _ => askRoom; f
     | .held _ u =>
       askRoom
-      let v ← next? (.iter "" u)
+      let v ← iterNext? (.iter "" u)
       if v.isNone then c.set .done
       return v
     | .coro g => match g with
-      | .gen _ r => (← genHook.get) r (.ok .none)
+      | .gen _ r => genNext? r
       | _ => return none
     | .agen .. => match ← (← agenHook.get) it (.ok .none) with
       | .inl y => return some y
-      | .inr r => throw (← mkExc (excT "StopIteration") #[r])
+      | .inr r => throw (← stopWith r)
 
-/-- `next?` of an iterator that Lean does not know: its `__next__`. -/
+/-- `iterNext?` of an iterator that Lean does not know: its `__next__`. -/
 partial def nextOther (it : @& Value) : M (Option Value) := do
     if let .obj _ _ (.owned g _) := it then if g.block != 0 then
-      if let some v ← (← nativeNext.get) it false then return if v matches .unbound then none else some v
+      if let some v ← (← nativeNext.get) it true then return if v matches .unbound then none else some v
     match ← special it "__next__" with
-    | some f =>
-      try return some (← call f #[it])
-      catch e => if ← isExc e "StopIteration" then return none else throw e
+    | some f => return some (← call f #[it])
     | none => typeError s!"'{← typeName it}' object is not an iterator"
 
 /-- Next item that `f`, or its own truth, lets through. -/
@@ -885,11 +910,11 @@ partial def sift (f i : @& Value) : M (Option Value) := do
     | _ => if isCls f boolT then truthy v else truthy (← call f #[v])
   if good then return some v else sift f i
 
-/-- `nextV` where `iterStep` gives nothing. -/
+/-- `stepV` where `iterStep` gives nothing. -/
 partial def nextMore (it : @& Value) : M Value := do
-  match ← (match it with | .iter _ r => do memoryLeft; iterMore it r | _ => next? it) with | some v => return v | none => return .unbound
+  match ← (match it with | .iter _ r => do memoryLeft; iterMore it r | _ => iterNext? it) with | some v => return v | none => return .unbound
 
-/-- Next item, or `unbound` at the end; a generator is not asked in the short way (`nextV`). -/
+/-- `iterNext?` with `unbound` at the end; a generator is not asked in the short way (`nextV`). -/
 partial def stepV (it : @& Value) : M Value := do
   match it with
   | .iter _ r => match ← iterStep r with
@@ -898,14 +923,17 @@ partial def stepV (it : @& Value) : M Value := do
   | _ => nextMore it
 end
 
+@[noinline] private def nextLast (it : @& Value) : M Value := do
+  try nextMore it catch e => ended .unbound e
+
 /-- Next item, or `unbound` at the end. -/
 @[inline] def nextV (it : Value) : M Value := do
   match it with
   | .iter _ r => match ← iterStep r with
-    | .unbound => nextMore it
+    | .unbound => nextLast it
     | v => return v
   | .gen _ r => (← genNextHook.get) r
-  | _ => nextMore it
+  | _ => nextLast it
 
 /-- Call `f` on every item until it returns false. -/
 @[specialize] partial def forEach (v : Value) (f : Value → M Bool) : M Unit := do

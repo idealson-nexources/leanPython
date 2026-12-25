@@ -6,7 +6,7 @@ namespace LeanPython.VM
 open LeanPython.AST (BinOp CmpOp UnaryOp)
 
 def stopIter {α : Type} (r : Value) : M α := do
-  throw (← mkExcF (excT "StopIteration") (if r matches .none then #[] else #[r]) (Dict.ofStrs [("value", r)]))
+  throw (← stopWith r)
 
 -- ============================================================
 -- object
@@ -1229,7 +1229,7 @@ def initGens : BaseIO Unit := do
     regN t "__next__" 0 0 fun a => do
       match a[0]! with
       | .iter "async_generator_asend" _ | .iter "async_generator_athrow" _ | .iter "anext_awaitable" _ | .iter "coroutine_wrapper" _ => send a[0]! .none
-      | v => match ← next? v with
+      | v => match ← iterNext? v with
         | some x => return x
         | none => stopIter .none
     if ["async_generator_asend", "async_generator_athrow", "anext_awaitable", "coroutine_wrapper"].contains k then

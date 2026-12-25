@@ -1177,9 +1177,11 @@ partial def stepSub (it : Value) (inp : Except Value Value) (direct : Bool := fa
     | .agen .. => agenStep r inp
     | .coro g => stepSub g inp
     | _ => match inp with
-      | .ok .none => match ← next? it with
-        | some y => return .inl y
-        | none => return .inr .none
+      | .ok .none =>
+        try match ← iterNext? it with
+          | some y => return .inl y
+          | none => return .inr .none
+        catch e => if ← isExc e "StopIteration" then return .inr (← excField e "value") else throw e
       | .ok _ => attrError s!"'{← typeName it}' object has no attribute 'send'"
       | .error e => throw e
   | _ =>
