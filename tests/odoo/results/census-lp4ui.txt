@@ -1,0 +1,166 @@
+9191743 blocks of mimalloc, 593.3 MB, of which 561.1 identified; 342.3 MB of room between them
+
+WHAT BLOCKS BELONG TO
+    32.17 MB    573511 blocks  not identified
+   239.79 MB   3701933 blocks  compiled code
+    13.08 MB    270015 blocks  functions
+     8.47 MB    169539 blocks  classes
+    47.18 MB   1334953 blocks  instances
+    54.47 MB   1366085 blocks  dicts, those of modules too
+     5.74 MB     96556 blocks  lists
+     4.64 MB    121014 blocks  tuples
+     1.18 MB     25359 blocks  sets
+   177.03 MB   1182971 blocks  texts
+     1.39 MB      7186 blocks  bytes
+     2.78 MB    170662 blocks  numbers
+     5.34 MB    171959 blocks  other Python objects
+
+COMPILED CODE (ModBytes: files of the cache not decoded to the end; SrcStr: source texts)
+    47.97 MB   1666822  tree
+    35.13 MB      2845  SrcStr
+    33.89 MB     25319  CodesOfModule
+    25.82 MB      1551  ModBytes
+    11.80 MB    131923  Str of Value
+     9.04 MB    376711  Nm
+     8.60 MB     44805  CodeInfo
+     8.42 MB    130373  Str of TextsOfModule
+     7.94 MB    131156  Arr<Str>
+     6.02 MB    332227  Value
+     6.00 MB    131240  Str of Arr<Str>
+     5.73 MB     61509  Arr<Value>
+     4.99 MB    103802  Str of E
+     3.86 MB     72758  Arr<Pos>
+     2.96 MB     52828  Closure
+     2.77 MB      1551  TextsOfModule
+     2.77 MB      1551  NamesOfModule
+     2.53 MB    105577  Pos
+     2.39 MB      1551  ValuesOfModule
+     2.11 MB      7684  Str of Opt<Str>
+     2.11 MB     46375  Str of Nm
+     1.44 MB     44599  Opq
+     1.42 MB     44238  Code
+     1.06 MB     44238  Body
+
+TEXTS, by what refers to them; on the right, those that another block holds already
+   166.73 MB   538230, again   100.87 MB   344095  Value
+    11.80 MB   131923, again     9.09 MB   112956  Value (code)
+     8.42 MB   130373, again     3.16 MB    70257  TextsOfModule (code)
+     6.00 MB   131240, again     5.30 MB   116906  Arr<Str> (code)
+     4.99 MB   103802, again     4.93 MB   103116  E (code)
+     2.11 MB     7684, again     0.10 MB     1908  Opt<Str> (code)
+     2.11 MB    46375, again     2.11 MB    46362  Nm (code)
+     2.04 MB    21513, again     0.96 MB     8498  FuncData
+     0.13 MB     2587, again     0.09 MB     1869  KeyVal
+     0.08 MB     1524, again     0.05 MB      892  CodeInfo (code)
+     0.06 MB     1028, again     0.03 MB      606  ClassData
+     0.02 MB      514, again     0.02 MB      466  DescData
+
+DICTS       number  entries      arrays, not filled         tables
+DictInst     61713   539422     7.66 MB     2.10 MB        6.99 MB
+DictCls       6865    84968     1.43 MB     0.59 MB        1.02 MB
+DictMod       3403   112363     1.57 MB     0.59 MB        1.50 MB
+DictFn        3557     4472     0.16 MB     0.03 MB        0.09 MB
+DictPlain   123565   680536    11.31 MB     2.94 MB        5.57 MB
+
+ARRAYS: room that is not filled
+    24.02 of    33.89 MB,    25319  CodesOfModule
+     3.55 of    13.00 MB,   128907  Arr<EntryP>
+     2.90 of     8.79 MB,    26919  ?
+     2.10 of     7.66 MB,    51590  Arr<EntryI>
+     1.70 of    12.22 MB,   206557  Arr<Value>
+     1.64 of     4.70 MB,    31598  ListArr
+     1.05 of     2.39 MB,     1551  ValuesOfModule
+     0.62 of     3.86 MB,    72758  Arr<Pos>
+     0.62 of     3.86 MB,    72758  Arr<S>
+     0.59 of     1.43 MB,     6865  Arr<EntryC>
+
+INSTANCES, by class: the cell, the dict and its entries, not the values
+    27.81 MB    26764    1039 bytes each, 12.8 attributes  ScssStylesheetAsset
+    10.00 MB    70213     142 bytes each,  0.2 attributes  ?
+     2.36 MB    18405     128 bytes each,  0.0 attributes  _HashDict
+     1.83 MB     2151     850 bytes each,  9.0 attributes  ModuleSpec
+     1.58 MB     1229    1287 bytes each, 15.7 attributes  Char
+     1.17 MB      882    1326 bytes each, 16.0 attributes  Many2one
+     0.80 MB     1785     448 bytes each,  5.0 attributes  RulePart
+     0.68 MB      539    1260 bytes each, 15.6 attributes  Boolean
+     0.64 MB      365    1752 bytes each, 21.0 attributes  FasterRule
+     0.56 MB      358    1560 bytes each, 17.0 attributes  AssetsBundle
+     0.53 MB      344    1544 bytes each, 17.0 attributes  TestCursor
+     0.48 MB      486     996 bytes each, 12.6 attributes  Datetime
+     0.47 MB     1797     264 bytes each,  2.0 attributes  SourceFileLoader
+     0.42 MB      446     952 bytes each, 12.4 attributes  Environment
+     0.38 MB      251    1506 bytes each, 18.7 attributes  Selection
+     0.37 MB      435     856 bytes each,  9.0 attributes  Logger
+     0.33 MB      313    1038 bytes each, 12.8 attributes  StylesheetAsset
+     0.32 MB      674     477 bytes each,  5.3 attributes  Manifest
+     0.30 MB      354     854 bytes each,  9.0 attributes  property
+     0.29 MB      730     400 bytes each,  4.0 attributes  LazyCompiledBuilder
+     0.28 MB     1754     160 bytes each,  0.0 attributes  OrderedSet
+     0.28 MB      219    1262 bytes each, 15.4 attributes  Integer
+     0.24 MB      140    1739 bytes each, 21.9 attributes  Many2many
+     0.23 MB     1392     168 bytes each,  0.0 attributes  Callbacks
+
+NOT IDENTIFIED, and what refers to it
+     2.93 MB    36639  text  <- ? constructor 1, 3 fields, 32 bytes, field 0
+     2.88 MB    67179  text  <- ? array
+     2.74 MB     6067  array  <- ? constructor 0, 2 fields, 24 bytes, field 1
+     2.53 MB     1750  array  <- ? constructor 0, 5 fields, 72 bytes, field 0
+     2.38 MB    36249  text  <- ? constructor 1, 2 fields, 24 bytes, field 0
+     1.57 MB    49130  constructor 1, 3 fields, 32 bytes  <- ? array
+     1.02 MB    42305  constructor 1, 2 fields, 24 bytes  <- ? constructor 1, 2 fields, 24 bytes, field 1
+     0.97 MB     3042  bytes  <- ? constructor 3, 2 fields, 32 bytes, field 0
+     0.97 MB    40534  constructor 2, 0 fields, 24 bytes  <- ? array
+     0.78 MB     1750  array  <- ? constructor 0, 5 fields, 72 bytes, field 1
+     0.71 MB      349  bytes  <- ? constructor 8, 1 fields, 16 bytes, field 0
+     0.71 MB      206  bytes  <- ? array
+     0.60 MB       15  array  <- ? constructor 0, 2 fields, 24 bytes, field 0
+     0.51 MB     1585  bytes  <- ? constructor 0, 5 fields, 72 bytes, field 2
+     0.51 MB     7354  text  <- ? constructor 7, 1 fields, 16 bytes, field 0
+     0.49 MB     1541  bytes  <- ? constructor 12, 3 fields, 64 bytes, field 0
+     0.38 MB    11868  constructor 1, 3 fields, 32 bytes  <- ? constructor 1, 3 fields, 32 bytes, field 2
+     0.29 MB      901  bytes  <- ? constructor 12, 3 fields, 64 bytes, field 1
+     0.24 MB      360  bytes  <- Opq, field 0
+     0.23 MB       16  array  <- ? constructor 0, 3 fields, 32 bytes, field 2
+the largest:
+     0.59 MB  array  <- ? constructor 0, 2 fields, 24 bytes <- ? thunk
+     0.59 MB  array  <- ? constructor 0, 2 fields, 24 bytes
+     0.59 MB  array  <- ? constructor 0, 2 fields, 24 bytes <- ? thunk
+     0.59 MB  array  <- ? constructor 0, 2 fields, 24 bytes <- ? thunk
+     0.33 MB  array  <- ? constructor 0, 2 fields, 24 bytes <- ? cell of (tag 0, 2 fields, 24 bytes) <- ? closure
+     0.33 MB  text 20 fW. eQ1K. dK1K. ;J. sVJ. x[J. qM. o*. <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes
+     0.16 MB  array  <- ? thunk
+     0.13 MB  text LETTER SIGN SMALL WITH SYLLABLE CAPITAL  <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes
+     0.10 MB  text a0:<noBreak>,0020 8:<compat>,0020,0308 2 <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes <- ? constructor 1, 2 fields, 24 bytes
+     0.08 MB  array  <- ? constructor 0, 2 fields, 24 bytes <- ? thunk
+
+MISMATCHES between the heap and types.txt: a few come from guesses, thousands from a structure that has changed
+        2  Arr<Str>: tag 0
+
+Heaps of malloc: 90.5 MB in blocks, of which 66.4 free, and 5.8 at the end
+     2.68 MB, 16504 views that C has of our objects, of which 558 asleep: kept for the next time (Capi/Core.lean, sweepSleepers)
+    21.44 MB, others
+    view     647328 bytes     4820 blocks, asleep        1  str
+    view     462608 bytes      471 blocks, asleep        0  type
+    view     307072 bytes     2876 blocks, asleep        1  tuple
+    view     161104 bytes     1424 blocks, asleep       36  dict
+    view     157232 bytes      752 blocks, asleep       12  function
+    view     154128 bytes      741 blocks, asleep        0  charset_normalizer.md.CharInfo
+    view     120064 bytes      469 blocks, asleep       13  code
+    view     105472 bytes     1085 blocks, asleep        8  cell
+    view      91392 bytes      357 blocks, asleep        0  _cython_3_0_10.cython_function_or_method
+    view      77056 bytes      392 blocks, asleep        0  bytes
+    view      61616 bytes      548 blocks, asleep       60  builtin_function_or_method
+    view      29360 bytes      166 blocks, asleep        0  _cffi_backend.CType
+    size  65520 and more:       10 blocks   13542144 bytes
+    size    128:    11768 blocks    1506304 bytes
+    size     32:    44716 blocks    1430912 bytes
+    size   2064:      268 blocks     553152 bytes
+    size   1024:      247 blocks     252928 bytes
+    size    112:     2144 blocks     240128 bytes
+
+PAGES of the process, resident, of which its own
+  1101.75 MB  1101.73  anonymous: mimalloc, malloc, stacks
+    90.57 MB    90.57  heap of malloc (brk)
+    46.71 MB     0.91  files: the interpreter and others
+    32.33 MB     2.36  libraries
+     0.13 MB     0.13  [stack]
