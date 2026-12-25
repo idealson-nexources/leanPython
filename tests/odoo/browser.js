@@ -46,7 +46,7 @@ const T = 240000, t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed
     const d = await dialog(), n = a.name.replace(/\W+/g, '-'); await shot('app-' + n); const v = await p.evaluate(() => { const k = document.querySelector('.o_action_manager .o_action, .o_action_manager > div'); return { url: location.pathname, title: (document.querySelector('.o_breadcrumb, .o_control_panel_breadcrumbs') || {}).innerText || '',
       view: k ? [...k.classList].filter(x => /^o_\w+$/.test(x)).join(' ') : '', cards: document.querySelectorAll('.o_kanban_record:not(.o_kanban_ghost)').length, lines: document.querySelectorAll('.o_data_row').length } })
     const r = p.locator('.o_data_row td.o_data_cell:not(.o_handle_cell), .o_kanban_record:not(.o_kanban_ghost)').first(); let form = null
-    if (await r.count()) { await r.click({ position: { x: 12, y: 8 } }).catch(() => 0); await idle(); form = (await p.locator('.o_form_view').count()) > 0; await shot('app-' + n + '-2') }
+    if (await r.count()) { await r.click({ position: { x: 12, y: 8 }, timeout: 20000 }).catch(() => 0); await idle(); form = (await p.locator('.o_form_view').count()) > 0; await shot('app-' + n + '-2') }
     return { ...v, form, error: d || await dialog() } })
   await step('new customer', async () => {
     await p.goto(url + '/odoo/action-contacts.action_contacts/new'); await p.waitForSelector('.o_form_view'); await idle()
@@ -63,8 +63,10 @@ const T = 240000, t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed
   const v = await (await b.newContext({ viewport: { width: 1400, height: 900 }, locale: 'en-US' })).newPage(); v.setDefaultTimeout(T); v.setDefaultNavigationTimeout(T); watch(v, who); follow(v)
   await step('site', async () => { await v.goto(url + '/'); await idle(v); await shot('site', v); return await v.title() }, v)
   await step('shop', async () => { await v.goto(url + '/shop'); await idle(v); await shot('shop', v); return await v.locator('.oe_product, .o_wsale_product_grid_wrapper').count() }, v)
-  await step('cart', async () => { await v.goto(url + '/shop?search=cabinet with doors'); await idle(v); const l = v.locator('.oe_product a[href*="/shop/"], .oe_product_cart a[href*="/shop/"]').first(); await v.goto(url + await l.getAttribute('href')); await idle(v)
-    await v.locator('.js_product button[name=add_to_cart]').click(); await idle(v); await v.goto(url + '/shop/cart'); await idle(v); await shot('cart', v)
+  await step('cart', async () => { await v.goto(url + '/shop?search=cabinet with doors'); await idle(v); const l = v.locator('a[href*="/shop/"][href*="cabinet-with-doors"]').first(); await v.goto(url + await l.getAttribute('href')); await idle(v)
+    await v.locator('.js_product button[name=add_to_cart]').click(); await idle(v)
+    const more = v.locator('button.website_sale_product_configurator_continue_button'); if (await more.count()) { await more.click(); await idle(v) } // a product with options asks for them first
+    await v.goto(url + '/shop/cart'); await idle(v); await shot('cart', v)
     return [(await v.locator('#cart_products').innerText()).replace(/\s+/g, ' ').slice(0, 160), (await v.locator('tr[name=o_order_total] .oe_currency_value').first().innerText())] }, v)
   fs.writeFileSync(out + '/result.json', JSON.stringify({ steps: res, errors, seconds: at() }, null, 1)); console.log('errors', errors.length); for (const e of errors.slice(0, 40)) console.log('  ', e.join(' | '))
   await b.close()
