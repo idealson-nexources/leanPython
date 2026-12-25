@@ -529,6 +529,8 @@ private def dropAnchors (cells : USize) : BaseIO Unit := do
   let (t, _) ← table.get
   if t != 0 then freePrim t
   table.set (0, 0)
+  -- what this was about no longer says anything: `anchor` would wait for twice as many cells, which may never come
+  base.set 0
 
 /-- Anchored cells written before the last search that keep their anchor: address of pairs [cell, its number in `table`], and how many. -/
 initialize grew : Cell (USize × USize) ← mkCell (0, 0)
