@@ -1,82 +1,51 @@
-Thread 1 "python" received signal SIGSEGV, Segmentation fault.
-#0  0x0000555557ef4bd2 in lp_LeanPython_LeanPython_VM_Capi_blockFor ()
-#1  0x0000555557efc47f in lp_LeanPython_LeanPython_VM_Capi_mirror ()
-#2  0x0000555557f16fd5 in lp_LeanPython_LeanPython_VM_Capi_setErr ()
-#3  0x0000555557f184c1 in lp_LeanPython_LeanPython_VM_Capi_givenUp ()
-#4  0x00007ffff6f9cc45 in PyArray_NewFromDescr_int () from /home/user/leanPython/.lake/gel3/limit/env/lib/python3.12/site-packages/numpy/_core/_multia
-#5  0x00007ffff6f9f18f in PyArray_Empty_int () from /home/user/leanPython/.lake/gel3/limit/env/lib/python3.12/site-packages/numpy/_core/_multiarray_um
-#6  0x00007ffff6ff95a9 in array_empty () from /home/user/leanPython/.lake/gel3/limit/env/lib/python3.12/site-packages/numpy/_core/_multiarray_umath.cp
-#7  0x0000555557f19bb3 in lp_LeanPython_LeanPython_VM_Capi_callC ()
-#8  0x0000555557f6fc5f in lp_LeanPython_LeanPython_VM_Capi_callDef_other ()
-#9  0x0000555557f702f0 in lp_LeanPython_LeanPython_VM_Capi_callDef ()
-#10 0x0000555557f7103f in lp_LeanPython_LeanPython_VM_Capi_cfunction___lam__1 ()
-#11 0x0000555557f714fe in lp_LeanPython_LeanPython_VM_Capi_cfunction___lam__1___boxed ()
-#12 0x00005555583cca1e in lean_apply_3 ()
-#13 0x0000555557135f23 in lp_LeanPython_LeanPython_VM_evalRare ()
-#14 0x0000555557148a52 in lp_LeanPython_LeanPython_VM_execB ()
-#15 0x000055555713ec9e in lp_LeanPython_LeanPython_VM_execFrom ()
-#16 0x0000555557160dea in lp_LeanPython_LeanPython_VM_bodyValue ()
-#17 0x00005555571397df in lp_LeanPython_LeanPython_VM_runBody ()
-#18 0x0000555557161e7b in lp_LeanPython_LeanPython_VM_callFuncS ()
-#19 0x00005555571294c6 in lp_LeanPython_LeanPython_VM_callV ()
-#20 0x0000555557148a52 in lp_LeanPython_LeanPython_VM_execB ()
-#21 0x000055555713ec9e in lp_LeanPython_LeanPython_VM_execFrom ()
-#22 0x000055555714f63e in lp_LeanPython_LeanPython_VM_rangeLoop ()
-#23 0x00005555571481d0 in lp_LeanPython_LeanPython_VM_execB ()
-=> 0x555557ef4bd2 <lp_LeanPython_LeanPython_VM_Capi_blockFor+274>:	movq   $0x1,(%rax)
-
-INTERNAL PANIC: out of memory
-Thread 1 "python" received signal SIGABRT, Aborted.
-== #0  __pthread_kill_implementation (no_tid=0, signo=6, threadid=<optimized out>) at ./nptl/pthread_kill.c:44
-#1  __pthread_kill_internal (signo=6, threadid=<optimized out>) at ./nptl/pthread_kill.c:78
-#2  __GI___pthread_kill (threadid=<optimized out>, signo=signo@entry=6) at ./nptl/pthread_kill.c:89
-#3  0x00007ffff7c4527e in __GI_raise (sig=sig@entry=6) at ../sysdeps/posix/raise.c:26
-#4  0x00007ffff7c288ff in __GI_abort () at ./stdlib/abort.c:79
-#5  0x00005555583ba8d9 in lean::abort_on_panic() ()
-#6  0x00005555583c526e in lean_internal_panic ()
-#7  0x00005555583c528d in lean_internal_panic_out_of_memory ()
-#8  0x000055555865f91d in lean_alloc_small_object_core ()
-#9  0x00005555577bea1f in lp_LeanPython_LeanPython_VM_snapshot ()
-#10 0x00005555577bffbc in lp_LeanPython_LeanPython_VM_putAside ()
-#11 0x00005555577c0146 in lp_LeanPython_LeanPython_VM_gilRelease ()
-#12 0x00005555580a1f61 in lp_LeanPython_LeanPython_VM_Capi_release ()
-#13 0x00007ffff7303a0d in ?? () from /home/user/leanPython/.lake/gel3/limit/env/lib/python3.12/site-packages/lxml/etree.cpython-312-x86_64-linux-gnu.s
-#14 0x00007ffff730c610 in ?? () from /home/user/leanPython/.lake/gel3/limit/env/lib/python3.12/site-packages/lxml/etree.cpython-312-x86_64-linux-gnu.s
-#15 0x00007ffff7317300 in ?? () from /home/user/leanPython/.lake/gel3/limit/env/lib/python3.12/site-packages/lxml/etree.cpython-312-x86_64-linux-gnu.s
-#16 0x00007ffff7317954 in ?? () from /home/user/leanPython/.lake/gel3/limit/env/lib/python3.12/site-packages/lxml/etree.cpython-312-x86_64-linux-gnu.s
-#17 0x00007ffff72dc921 in ?? () from /home/user/leanPython/.lake/gel3/limit/env/lib/python3.12/site-packages/lxml/etree.cpython-312-x86_64-linux-gnu.s
-#18 0x0000555557f19bb3 in lp_LeanPython_LeanPython_VM_Capi_callC ()
-#19 0x0000555558168ac0 in lp_LeanPython___private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__3_00___x40_LeanPython_VM_Capi_Frame_171
-#20 0x000055555803df64 in lp_LeanPython_LeanPython_VM_Capi_vecCall ()
-#21 0x0000555558168c1b in lp_LeanPython___private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_171
-#22 0x0000555558168e09 in lp_LeanPython___private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_171
-#23 0x00005555583caadf in lean_apply_2 ()
-=> 0x7ffff7c9e8fc <__GI___pthread_kill+284>:	mov    %eax,%r14d
-
-Thread 1 "python" received signal SIGSEGV, Segmentation fault.
-#0  0x0000555557ef4bd2 in lp_LeanPython_LeanPython_VM_Capi_blockFor ()
-#1  0x0000555557efc47f in lp_LeanPython_LeanPython_VM_Capi_mirror ()
-#2  0x0000555557f16fd5 in lp_LeanPython_LeanPython_VM_Capi_setErr ()
-#3  0x0000555557f184c1 in lp_LeanPython_LeanPython_VM_Capi_givenUp ()
-#4  0x00007ffff786a812 in ImagingNewInternal (mode=<optimized out>, xsize=<optimized out>, ysize=<optimized out>, dirty=1) at src/libImaging/Storage.c
-#5  0x00007ffff77f5601 in _fill (self=<optimized out>, args=<optimized out>) at src/_imaging.c:730
-#6  0x0000555557f19bb3 in lp_LeanPython_LeanPython_VM_Capi_callC ()
-#7  0x0000555557f70407 in lp_LeanPython_LeanPython_VM_Capi_callDef ()
-#8  0x0000555557f7103f in lp_LeanPython_LeanPython_VM_Capi_cfunction___lam__1 ()
-#9  0x0000555557f714fe in lp_LeanPython_LeanPython_VM_Capi_cfunction___lam__1___boxed ()
-#10 0x00005555583cca1e in lean_apply_3 ()
-#11 0x0000555557127144 in lp_LeanPython_LeanPython_VM_evalB ()
-#12 0x000055555712910b in lp_LeanPython_LeanPython_VM_evalArgs ()
-#13 0x000055555712a23e in lp_LeanPython_LeanPython_VM_callArgs ()
-#14 0x000055555714828a in lp_LeanPython_LeanPython_VM_execB ()
-#15 0x000055555713ec9e in lp_LeanPython_LeanPython_VM_execFrom ()
-#16 0x0000555557160dea in lp_LeanPython_LeanPython_VM_bodyValue ()
-#17 0x00005555571397df in lp_LeanPython_LeanPython_VM_runBody ()
-#18 0x0000555557161e7b in lp_LeanPython_LeanPython_VM_callFuncS ()
-#19 0x00005555571294c6 in lp_LeanPython_LeanPython_VM_callV ()
-#20 0x0000555557127144 in lp_LeanPython_LeanPython_VM_evalB ()
-#21 0x0000555557148a52 in lp_LeanPython_LeanPython_VM_execB ()
-#22 0x000055555713ec9e in lp_LeanPython_LeanPython_VM_execFrom ()
-#23 0x0000555557160dea in lp_LeanPython_LeanPython_VM_bodyValue ()
-=> 0x555557ef4bd2 <lp_LeanPython_LeanPython_VM_Capi_blockFor+274>:	movq   $0x1,(%rax)
-
+== 11 cases: SIGSEGV in Capi_blockFor
+   numpy 20000 20 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < PyArray_NewFromDescr_int [_multiarray_umath] < PyArray_Empty_int [_multiarray_umath] < array_empty [_multiarray_umath] < Capi_callC < Capi_callDef_other
+   pillow 20000 20 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 100000 20 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 100000 50 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 300000 20 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 300000 50 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 300000 100 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pandas 20000 20 (try 1): Capi_blockFor < Capi_mirror < PyWeakref_NewRef < ?? [internals] < Capi_callC < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__3_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2____boxed < Capi_vecCall < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2_ < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2____boxed
+   pandas 100000 20 (try 1): Capi_blockFor < Capi_mirror < PyMethod_New < Capi_callC < Capi_callV < Capi_wrapFn___lam__1 < Capi_wrapFn < __private_Init_Data_Array_Basic_0__Array_forIn_x27Unsafe_loop___at___00LeanPython_VM_Capi_addOperators_spec__0___lam__0___boxed < lean_apply_3
+   pandas 300000 20 (try 1): Capi_blockFor < Capi_mirror < PyObject_VectorcallMethod < ?? [internals] < ?? [internals] < Capi_callC < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__3_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2____boxed < Capi_vecCall < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2_
+   pandas 300000 50 (try 1): Capi_blockFor < Capi_mirror < PyCode_NewEmpty < ?? [internals] < ?? [internals] < ?? [internals] < Capi_callC < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__3_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2____boxed < Capi_vecCall
+== 3 cases: SIGABRT in lean_alloc_small_object_core
+   numpy 300000 20 (try 1): lean_alloc_small_object_core < iterStep < forLoop < execB < execFrom < rangeLoop < execB < execFrom < execTry
+   lxml 20000 20 (try 1): lean_alloc_small_object_core < Dict_push < putStr < store < assign < execB < execFrom < bodyValue < runBody
+   psycopg2 300000 20 (try 1): lean_alloc_small_object_core < newObj < instantiate < callAny < evalRare___lam__3___boxed < loopComp < evalRare < execB < execFrom
+== 2 cases: SIGABRT in lean_alloc_object
+   psycopg2 300000 50 (try 1): lean_alloc_object < l_Array_extract___redArg < setitem < List_forIn_x27_loop___at___00LeanPython_VM_initProtocols_spec__4___redArg___lam__0 < List_forIn_x27_loop___at___00LeanPython_VM_initProtocols_spec__4___redArg___lam__0___boxed < regN___lam__0___boxed < lean_apply_3 < evalB < execB
+   psycopg2 300000 100 (try 2): lean_alloc_object < repByte < bytesFrom < Containers_initText___lam__15 < Containers_initText___lam__15___boxed < regNew___lam__0___boxed < lean_apply_3 < instantiate < callAny
+== 1 cases: SIGABRT in Capi_quickNew
+   numpy 100000 20 (try 1): Capi_quickNew < PyTuple_New < PyArray_IntTupleFromIntp [_multiarray_umath] < PyArray_NewFromDescr_int [_multiarray_umath] < PyArray_Empty_int [_multiarray_umath] < array_empty [_multiarray_umath] < Capi_callC < Capi_callDef_other < Capi_callDef
+== 1 cases: no crash in b enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+[New Thread 0x7ffff79bf6c0 (LWP 21285)]
+22280 0 49 ok
+[Thread 0x7ffff7eb2840 (LWP 21272) exited]
+[Thread 0x7ffff79bf6c0 (LWP 21285) exited]
+[New process 21272]
+[Inferior 1 (process 21272) exited normally]
+No stack.
+   lxml 100000 50 (try 4): b enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+[New Thread 0x7ffff79bf6c0 (LWP 21285)]
+22280 0 49 ok
+[Thread 0x7ffff7eb2840 (LWP 21272) exited]
+[Thread 0x7ffff79bf6c0 (LWP 21285) exited]
+[New process 21272]
+[Inferior 1 (process 21272) exited normally]
+No stack.
+== 1 cases: no crash in /lxml/parser.pxi", line 648, in lxml.etree._ParserContext._handleParseResultDoc
+  File "src/lxml/parser.pxi", line 766, in lxml.etree._handleParseResult
+  File "src/lxml/parser.pxi", line 690, in lxml.etree._raiseParseError
+  File "<string>", line 0
+lxml.etree.XMLSyntaxError: unknown error
+No stack.
+   lxml 300000 20 (try 4): /lxml/parser.pxi", line 648, in lxml.etree._ParserContext._handleParseResultDoc
+  File "src/lxml/parser.pxi", line 766, in lxml.etree._handleParseResult
+  File "src/lxml/parser.pxi", line 690, in lxml.etree._raiseParseError
+  File "<string>", line 0
+lxml.etree.XMLSyntaxError: unknown error
+No stack.
