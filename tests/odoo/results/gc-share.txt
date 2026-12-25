@@ -1,0 +1,25 @@
+First rendering of the editor's blocks (ir.ui.view.render_public_asset of website.snippets) in one process, caches emptied each time; apps_cpy, 25 December 2026.
+The big heap: records of numbers and texts that stay alive. 'collections' by generation; lp4 (34b8a42) counts all in the last.
+
+3.12.3
+warming up gc on  processor   0.63 s wall   0.68 s, 51 queries, collections [1, 0, 0], 807294 letters, resident 221 MB
+small heap gc on  processor   0.60 s wall   0.64 s, 51 queries, collections [1, 0, 0], 807357 letters, resident 223 MB
+small heap gc off processor   0.63 s wall   0.67 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 223 MB
+small heap gc on  processor   0.63 s wall   0.67 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 223 MB
+small heap gc off processor   0.64 s wall   0.68 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 224 MB
+1060000 records kept, 2434554 objects, resident 706 MB, in 1 s
+big heap   gc on  processor   0.64 s wall   0.68 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 719 MB
+big heap   gc off processor   0.61 s wall   0.64 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 719 MB
+big heap   gc on  processor   0.62 s wall   0.66 s, 51 queries, collections [1, 0, 0], 807357 letters, resident 719 MB
+big heap   gc off processor   0.59 s wall   0.63 s, 51 queries, collections [0, 0, 0], 807278 letters, resident 719 MB
+3.12.16
+warming up gc on  processor   3.67 s wall   3.74 s, 51 queries, collections [0, 0, 1], 807372 letters, resident 504 MB
+small heap gc on  processor   3.18 s wall   3.24 s, 51 queries, collections [0, 0, 1], 807372 letters, resident 506 MB
+small heap gc off processor   3.35 s wall   3.40 s, 51 queries, collections [0, 0, 0], 807342 letters, resident 504 MB
+small heap gc on  processor   3.30 s wall   3.35 s, 51 queries, collections [0, 0, 1], 807372 letters, resident 505 MB
+small heap gc off processor   3.36 s wall   3.41 s, 51 queries, collections [0, 0, 0], 807356 letters, resident 504 MB
+1520000 records kept, 5020154 objects, resident 1885 MB, in 10 s
+big heap   gc on  processor   5.04 s wall   5.09 s, 51 queries, collections [0, 0, 1], 807372 letters, resident 1324 MB
+big heap   gc off processor   2.98 s wall   3.03 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 1323 MB
+big heap   gc on  processor   4.53 s wall   4.57 s, 51 queries, collections [0, 0, 1], 807372 letters, resident 1323 MB
+big heap   gc off processor   3.00 s wall   3.05 s, 51 queries, collections [0, 0, 0], 807357 letters, resident 1323 MB
