@@ -2,9 +2,15 @@
 
 For whoever takes up this work: what each subject costs today, the idea, the files, the risk, what was tried. How the parts hold together and what must not be broken: `speed.md`. How to measure: the end of this page.
 
-**Where things stand.** Geometric mean over the 64 programs, on a machine that does nothing else: 2.32 times CPython's instructions and about 3 times its processor time on `5c54401` (25 December 2026). Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
+**Where things stand.** Geometric mean over the 64 programs, on a machine that does nothing else: 2.30 times CPython's instructions and 2.8 times its processor time on `e30da26` (25 December 2026; 2.32 and 2.9 on `5c54401`). Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
 
 "CPython" is 3.12.13 with PGO and LTO. Figures were taken on a loaded machine (4 processors, load 5 to 20): ratios of time move by 20 % and more, shares and instructions do not. Gains are guesses made from profiles unless the text says "measured".
+
+## What the final measure showed, to look at first
+
+- Three programs take more instructions on `e30da26` than on `5c54401`: `bytes` 6.4 %, `exec` 5.6 %, `groupby` 4.8 %. No cause was looked for; compare the versions between them (`c9c3b39`, `be05579`) with `tests/speed/compare.py`.
+- Odoo Enterprise, `test_knowledge_article_commands_tour`: fails each time here and never with CPython, because the answers come in another order. Its cause is probably the time of one request: say which, by the log of both servers.
+- `sign` of Enterprise maps 2,190 MB for a limit of 2,560: the group nearest to it. Take the number of threads and of objects at its peaks.
 
 ## In order
 
