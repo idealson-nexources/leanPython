@@ -318,6 +318,7 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
   ends the process). Methods and attributes written in its dict do, through `id(cls.__dict__)` or `gc.get_referents(cls.__dict__)` (Odoo, `forbiddenfruit`); the change is
   seen at once, where CPython may wait for `PyType_Modified`.
 - `id()` of a new object is seldom that of the one that has just ended, because the allocator does not give memory back at once.
+- A weak reference that a program holds keeps alive a cycle that goes through the items of an instance of a subclass of `dict`, `list` or `set` (`d["me"] = d`); a cycle through its attributes is freed. To be corrected after the final check.
 - An object that CPython keeps in a cycle with a traceback until its next collection may be finalized earlier here, when it is dropped.
 - `lean_multisig_py` (native XMSS aggregation) is absent: the leanSpec tests that need it fail, as they do under CPython without that package.
 
