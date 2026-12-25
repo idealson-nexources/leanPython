@@ -128,7 +128,8 @@ def cstr (p : USize) : BaseIO String := do
 
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
 2 keys of the mirrors by their address, once asked for (`isMirror`).
-Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 4 number of places, 5 key and 6 word of a place.
+Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
+places, 5 key and 6 word of a place.
 A table gets twice the room when half of it is used, and half of it when an eighth is. Its memory comes from the system and goes back there: `malloc` keeps at its
 end, for good, twice as much as the longest block that was ever freed, which is 64 MB after a table of some hundred thousand objects. The smallest table has 16 KB,
 a page of macOS. -/
@@ -139,7 +140,7 @@ a page of macOS. -/
     for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
       while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
     if (oc_) munmap(ot_, oc_ * 16); tab_[w_] = nt_; cap_[w_] = nc_; } \
-  if (op_ == 4) r_ = cap_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
+  if (op_ == 3) for (r_ = k_; r_ < cap_[w_] && (!tab_[w_][2 * r_] || tab_[w_][2 * r_] & 1); r_++); else if (op_ == 4) r_ = cap_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
   else if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
@@ -166,9 +167,10 @@ initialize backOn : Cell Bool ← mkCell false
 def tableAll : BaseIO (Array (USize × USize)) := do
   let n ← tableOp 0 4 0 0
   let mut out := #[]
-  for i in [0:n.toNat] do
-    let k ← tableOp 0 5 i.toUSize 0
-    if ofObject k then out := out.push (k, ← tableOp 0 6 i.toUSize 0)
+  let mut i ← tableOp 0 3 0 0
+  while i < n do
+    out := out.push (← tableOp 0 5 i 0, ← tableOp 0 6 i 0)
+    i ← tableOp 0 3 (i + 1) 0
   return out
 /-- Is there a mirror at this address, which may be any number? -/
 def isMirror (n : USize) : BaseIO Bool := do
@@ -755,19 +757,37 @@ def mirrorSet (key p : USize) : BaseIO Unit := do
 def stillThere (key : USize) : BaseIO Bool := do
   let r := key &&& ~~~7
   if ← inHeap r then ownsSleeper r else return false
+/-- Growing arrays of words: [number, room, address, 1 once there was no memory]. When there is no more, what finds no room is left out; there is room for
+one node of a graph (`Collect.lean`) at least, in the array of nodes, as long as this did not happen. -/
+@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = (size_t)realloc((void*)v_[2], 8 * n_); \
+  if (p_) { v_[1] = n_; v_[2] = p_; } else v_[3] = 1; } if (v_[0] < v_[1]) ((size_t*)v_[2])[v_[0]++] = #2; lean_box(0); })"]
+private opaque pushPrim (v x : USize) : BaseIO Unit
+@[noinline] def pushWord (v x : USize) : BaseIO Unit := pushPrim v x
+/-- The words that are not 0 among `n` at an address. -/
+@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; size_t* q_ = (size_t*)#2; for (size_t i_ = 0; i_ < #3; i_++) if (q_[i_]) { \
+  if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = (size_t)realloc((void*)v_[2], 8 * n_); if (p_) { v_[1] = n_; v_[2] = p_; } else v_[3] = 1; } \
+  if (v_[0] < v_[1]) ((size_t*)v_[2])[v_[0]++] = q_[i_]; } lean_box(0); })"]
+private opaque pushAllPrim (v at_ n : USize) : BaseIO Unit
+@[noinline] def pushWords (v at_ n : USize) : BaseIO Unit := pushAllPrim v at_ n
 /-- Free the sleeping blocks of the objects that ended: nothing tells their end. All sleeping blocks are looked at: done when there are twice as many as were
-left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). -/
-def sweepSleepers : BaseIO Unit := do
+left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). `awake` is 0, or a growing array that gets the
+keys of the blocks that C or other blocks hold and that may hold others: where the collector begins (`graphOf`). -/
+def sweepSleepers (awake : USize := 0) : BaseIO Unit := do
   let mut gone := #[]
   let mut found := 0
-  for i in [0:(← tableOp 0 4 0 0).toNat] do
-    let key ← tableOp 0 5 i.toUSize 0
-    if ofObject key then
-      let p ← tableOp 0 6 i.toUSize 0
-      -- a type may be of an extension, without words before it: what stands there says nothing
-      if ← asleep p then if (← flagsOf (← tyOf p)) &&& fType == 0 then
+  let places ← tableOp 0 4 0 0
+  let mut i ← tableOp 0 3 0 0
+  while i < places do
+    let key ← tableOp 0 5 i 0
+    let p ← tableOp 0 6 i 0
+    i ← tableOp 0 3 (i + 1) 0
+    let fl ← flagsOf (← tyOf p)
+    -- a type may be of an extension, without words before it: what stands there says nothing
+    if fl &&& fType == 0 then
+      if ← asleep p then
         found := found + 1
         if !(← stillThere key) then gone := gone.push key
+      else if awake != 0 && fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) == 0 then pushWord awake key
   if Gc.gcCheck then if found != (← numAsleep.get) then
     discard <| (IO.eprintln s!"gc: {found} sleeping blocks are in the table, {← numAsleep.get} were counted").toBaseIO
     discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
@@ -779,11 +799,11 @@ def sweepSleepers : BaseIO Unit := do
   sweptAt.set left
   sleepLimit.set (max 20000 (2 * left))
 /-- The same for a collection: a full one, or when a quarter of them are new. Those left by the last time may have ended since: a program that lets go of
-what it got from C makes no new ones. -/
-def sweepNow : BaseIO Unit := do
-  let n ← sweptAt.get
-  let now ← numAsleep.get
-  if ← (if now > n + n / 4 then pure true else if now == 0 then pure false else (·.isNone) <$> Gc.grownUp.get) then sweepSleepers
+what it got from C makes no new ones. `awake`: see `sweepSleepers`; a collection of the young objects leaves it empty. -/
+def sweepNow (awake : USize) : BaseIO Unit := do
+  if (← Gc.grownUp.get).isNone then sweepSleepers awake else
+    let n ← sweptAt.get
+    if (← numAsleep.get) > n + n / 4 then sweepSleepers
 /-- Block for a value of this key: the one that it had, if it sleeps. -/
 def blockFor (key ty size : USize) : BaseIO USize := do
   let p ← if key == 0 then pure 0 else mirrorAt key
@@ -995,7 +1015,7 @@ partial def mirror (v : Value) (key : USize) : BaseIO USize := do
     | .int n => Off.long.ob_digit + (max 1 (digitsOf n.natAbs).size).toUSize * 4
     | .tuple a => Off.tuple.ob_item + a.usize * 8
     -- see `cellSeen`
-    | .opq _ => 40
+    | .opq _ => 48
     | _ => 16
   let p ← blockFor key ty (max basic size)
   poke (wordAt p) (← ownV v)
@@ -1705,7 +1725,7 @@ initialize poolSwept : Cell (Nat × Nat) ← mkCell (0, 0)
 @[extern c inline "(uint8_t)(!(#1 & 1) && *(int32_t*)#1 != (int32_t)#2)"] private opaque sharedPrim (o mine : USize) : BaseIO UInt8
 /-- Has something else than its block at `p` the value of this word, or its cell? A block with attributes owns those, which are the cell, and
 so does the owner that keeps them for `__del__` (`newObj`). -/
-private def heldElse (p w key fl : USize) : BaseIO Bool := do
+def heldElse (p w key fl : USize) : BaseIO Bool := do
   if (← sharedPrim w 1) != 0 then return true
   let cell := key &&& ~~~7
   let mut mine : USize := 1
@@ -1923,9 +1943,18 @@ def lookNow : BaseIO Unit := do
       last := r
 /-- Blocks of the cells of closures: addresses only, a reference held here would be one that the collector cannot explain. -/
 initialize cellsLent : Cell (Array USize) ← mkCell #[]
-/-- In the block of a cell, after its fields: the value that `ob_ref` stands for, which is kept, and at the next word the address of the cell. The
-value is another one as soon as its address is another one. -/
+/-- In the block of a cell, after its fields: the value that `ob_ref` stands for, which is kept, and at the next words the address of the cell and the place
+of the block in `cellsLent`. The value is another one as soon as its address is another one. -/
 def cellSeen (p : USize) : USize := p + 24
+def lendCell (p : USize) : BaseIO Unit := do
+  poke (p + 40) (← cellsLent.modifyGet fun a => (a.usize, a.push p))
+/-- The last one takes its place. -/
+def forgetCell (p : USize) : BaseIO Unit := do
+  let i ← peek (p + 40)
+  let last := (← cellsLent.get).back?.getD 0
+  if (← cellsLent.get)[i.toNat]? != some p then return
+  cellsLent.modify fun a => (a.set! i.toNat last).pop
+  poke (last + 40) i
 /-- Before Lean writes into the cell of a closure that C knows: the object that its block keeps is released at the next safe point, and not when C runs next. -/
 @[noinline] def cellOut (r : USize) : BaseIO Unit := do
   let cs ← cellsLent.get
@@ -2024,11 +2053,11 @@ def cellNote (p : USize) (u : U) (v : Value) : BaseIO Unit := do
   dropWord old
 /-- Blocks of cells show what is in the cells: when there are more than `most` of them, it can wait. -/
 @[noinline] def settleCells (most : Nat) : BaseIO Unit := do
-  let cs ← cellsLent.get
-  if cs.size > most then return
-  for p in cs do
-    -- it may be gone after what was done for another one
-    if !(← cellsLent.get).contains p then continue
+  let n := (← cellsLent.get).size
+  if n > most then return
+  -- from the end: when one goes after what was done for another one, the last one takes its place, which was looked at
+  for i in [0:n] do
+    let some p := (← cellsLent.get)[n - 1 - i]? | continue
     if ← cellSamePrim p then continue
     let .obj _ _ (.opq u) ← getV (← peek (wordAt p)) | continue
     let v ← (u.ref Value).get

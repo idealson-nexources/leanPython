@@ -30,7 +30,7 @@ def ownPlace (n : USize) : BaseIO Bool := do
   let w ← peek (wordAt n)
   if w == 0 then return ← asleep n
   return hasCell (← getV w)
-/-- The number may be made an object again later (`PyLong_AsVoidPtr`), as long as the object lives. -/
+/-- The number may be made an object again later (`PyLong_AsVoidPtr`), as long as the object lives: the collector lets go of those that ended (`dropTold`). -/
 @[export PyLong_FromVoidPtr] def longFromPtr (n : USize) : BaseIO USize := do
   if n != 0 then if ← isMirror n then if !(← told.get).contains n then if !(← ownPlace n) then
     incRef n

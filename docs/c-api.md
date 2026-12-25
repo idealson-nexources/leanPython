@@ -44,7 +44,6 @@ Most calls of the API by an extension begin and end in C. These are done without
 6. C API: `PyFunction_SetVectorcall` (raises `NotImplementedError` now); `mm_class` in the blocks of `PyCMethod`; `_ctypes.PyObj_FromPtr(id(text))`; 7 tests of `_testinternalcapi`.
 7. PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`).
 8. **The node of a list** could go the way of those of dicts: its address in the block, found by that of the cell, would save two entries of three.
-9. **A cycle whose every link is a block of C is never collected**: a list that contains itself, or a function that is in its own closure (`def f(): return f`, in a function), once C code has seen it. The block of a list owns the blocks of its items, that of a function its closure, and `graphOf` (`Collect.lean`) starts from the objects that C tracks: these blocks alone are not in its graph. If one link is an attribute of an instance or of a function, or an item of a dict, the cycle ends. A way, not tried: start also from the blocks of lists that are not asleep. It was so before 24 December.
 
 ## numba (0.68.1)
 numba relies on three things that CPython allows and does not promise. How each is held is told in `Capi/README.md` ("What C may keep without a reference", "`id()`").
@@ -63,6 +62,17 @@ Nothing tells the end of a class: places are looked through when there are twice
 - **Functions and code objects** are told where they are made (`newFunc` in `Eval.lean`, `mkCodeT` in `Compile.lean`) and changed (`renew` in `Objects.lean`). A `class` statement goes through `__build_class__` while functions are watched, as if a program had replaced it: only then is there a function for its body.
 - **The end** comes through a weak reference: it is told before the next statement, when nothing is left of the object. The block that C knows is taken out of the table and given to another object, which has the name and the `id` of the first (`standIn`, `adopt`).
 - `tests/capi/test_watch.py` compares the order of events with CPython's.
+
+## Cycles that go through blocks
+A block of a list, of a function, of a cell owns the blocks of what it holds, so a cycle may go through blocks alone. `Collect.lean`, `graphOf`:
+- It begins with the objects that C tracks, and with every block that something holds (`awake`, noted by `sweepSleepers` in the same walk through the table) and that may hold others (`holds`).
+  A block is a node with its count; each reference that another node has to it is taken off; what is left is a reference of C (a static variable, a field of an object
+  without `tp_traverse`, an argument of a call that goes on), and the block stays, at its address, with what it holds.
+- Every reference that a block owns must be told (`mirrorRefs`, `lentRefs`), or it counts as one of C and its cycle stays for ever; one told twice would end an object in use.
+- An address told as a number (`PyLong_FromVoidPtr`, `id()` of a proxy) keeps the block as long as something else has the object, not longer (`dropTold`).
+- After a full collection that ended something, the blocks asleep are looked at again (`tidy`): those of what it ended would wait for the next one.
+- Nothing is allocated for a node: a collection takes 1 µs for each block that C holds, and nothing more in a program that gave nothing to C.
+- `tests/capi/test_cycle.py`: 52 kinds of objects given to C in 8 ways, and kept by it in 3.
 
 ## What an object takes
 Bytes for each of 300,000 objects that an extension makes and holds (resident memory of the process), on `06e0b1d`; `before` is `d47f877`, `looked at` is after Lean has asked for the value:
