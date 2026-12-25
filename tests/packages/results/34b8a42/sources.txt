@@ -1,0 +1,10 @@
+ok     markupsafe 8 s
+ok     cffi 14 s
+ok     greenlet 12 s
+ok     psycopg2 16 s
+ok     lxml 187 s
+ok     pillow 23 s
+ok     python-ldap 10 s
+ok     cryptography 57 s
+ok     gevent 169 s
+FAILED numpy 308 s: FAILED: values differ from those of CPython

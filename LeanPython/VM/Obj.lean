@@ -1430,7 +1430,7 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || time < 10 * lost then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← Gc.room (← weakTab.get).size)
+  if addresses != 0 then return !(← Gc.room ((← match ← Gc.cWorld.get with | some w => w.size | none => pure 0) + Gc.weakSize * (← weakTab.get).size.toUSize))
   return false
 /-- After how many objects a program that calls the collector may see it come by itself: soon, for it may wait for what the next collection does, but not before there was
 an object made for each cell that this one goes through: with a big heap, each call of `gc.collect` or `gc.enable` would bring a second collection. -/
@@ -1659,6 +1659,40 @@ initialize showGarbage : Cell (Option (Array Value → BaseIO Bool)) ← mkCell 
     | _ => pure ()
   return (n, ← match ← showGarbage.get with | some show_ => show_ vs | none => pure false)
 
+/-- What the running frames hold, for `Gc.inFrames`: for each, the slots; then what these reach by a closure, which no write marks either, and the namespaces. From the outermost
+frame to the innermost, the running thread last. The values that wait on the stack of an expression, and the variables of a generator that is suspended, are not there. -/
+private def framesHold : BaseIO Value := do
+  let mut out := #[]
+  let mut last : USize := 0
+  for top in ((← (← otherFrames.get)).map (some ·.1)).push (← curFrame.get) do
+    let mut frames := #[]
+    let mut at_ := top
+    repeat
+      let some f := at_ | break
+      frames := frames.push f
+      at_ := f.back
+    for f in frames.reverse do
+      let slots ← f.locals.get
+      out := out.push (.tuple slots)
+      let mut more := #[]
+      if !f.code.info.cells.isEmpty || !f.code.info.caps.isEmpty then
+        for v in slots do if let .cell c := v then more := more.push (← (c.ref Value).get)
+      if let some d := f.ns then more := more.push (.dict d)
+      if !(f.nsObj matches .unbound) then more := more.push f.nsObj
+      -- most often that of a module, and the same for many frames
+      if f.globals.raw != last then
+        last := f.globals.raw
+        more := more.push (.dict f.globals)
+      if !more.isEmpty then out := out.push (.tuple more)
+  return .tuple out
+/-- One search, or `Gc.anchor`, with the running frames. Only for that time: something that another thread or a finalizer lets go meanwhile must end at once. -/
+private def withFrames {α : Type} (act : BaseIO α) : BaseIO α := do
+  let c := Gc.inFrames.ref Value
+  c.set (← framesHold)
+  let r ← act
+  c.set .none
+  return r
+
 mutual
 /-- Deliver the consequences of objects released since the last call. -/
 partial def runPending : BaseIO Unit := do
@@ -1673,10 +1707,8 @@ partial def runPending : BaseIO Unit := do
       else if ← pure now <||> bulky then discard <| collect 2 false
   -- the end of one may be that of others
   repeat
-    let refs ← deadRefs.get
-    if refs.isEmpty then break
-    deadRefs.set #[]
-    (← releaseRefs.get) refs
+    if (← deadRefs.get) == 0 then break
+    (← releaseRefs.get)
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
   attention.set ((← tracing.get) || (← memOn.get) || (← owed.get))
@@ -1721,40 +1753,6 @@ partial def runPending : BaseIO Unit := do
   tbDone.set savedDone
   runPending
 
-/-- What the running frames hold, for `Gc.inFrames`: for each, the slots; then what these reach by a closure, which no write marks either, and the namespaces. From the outermost
-frame to the innermost, the running thread last. The values that wait on the stack of an expression, and the variables of a generator that is suspended, are not there. -/
-private def framesHold : BaseIO Value := do
-  let mut out := #[]
-  let mut last : USize := 0
-  for top in ((← (← otherFrames.get)).map (some ·.1)).push (← curFrame.get) do
-    let mut frames := #[]
-    let mut at_ := top
-    repeat
-      let some f := at_ | break
-      frames := frames.push f
-      at_ := f.back
-    for f in frames.reverse do
-      let slots ← f.locals.get
-      out := out.push (.tuple slots)
-      let mut more := #[]
-      if !f.code.info.cells.isEmpty || !f.code.info.caps.isEmpty then
-        for v in slots do if let .cell c := v then more := more.push (← (c.ref Value).get)
-      if let some d := f.ns then more := more.push (.dict d)
-      if !(f.nsObj matches .unbound) then more := more.push f.nsObj
-      -- most often that of a module, and the same for many frames
-      if f.globals.raw != last then
-        last := f.globals.raw
-        more := more.push (.dict f.globals)
-      if !more.isEmpty then out := out.push (.tuple more)
-  return .tuple out
-/-- One search, or `Gc.anchor`, with the running frames. Only for that time: something that another thread or a finalizer lets go meanwhile must end at once. -/
-private def withFrames {α : Type} (act : BaseIO α) : BaseIO α := do
-  let c := Gc.inFrames.ref Value
-  c.set (← framesHold)
-  let r ← act
-  c.set .none
-  return r
-
 /-- Free the objects that only refer to each other. Returns how many there were, with those that `gc.garbage` got: the number that CPython would give if it
 is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. `Gc.lacking`: there was no memory for it, or not to the end. -/
 partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
@@ -1779,6 +1777,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
     if ← Gc.manySeen then withFrames (Gc.anchor own worlds weakTab)
+    if gen ≥ 2 then if let some w ← Gc.cWorld.get then w.tidy
     -- without memory for the search, another one is tried soon
     let step ← if ← Gc.lacking.get then do
       discard <| keepAside 3
@@ -1789,7 +1788,6 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       pure step
     gcHurry.modify fun h => if !asked && h == 1 then 2 else 0
     Gc.tick step.toUSize
-    if gen ≥ 2 then if let some w ← Gc.cWorld.get then w.tidy
     let now ← Gc.memory false
     -- what was freed is not to be taken for what the program needs: the bound would double each time. To give it back, to know, costs the system some
     -- time: only when the process seems to have grown by more than a quarter, and has more than 256 MB, or a limit.
@@ -1822,7 +1820,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       return some r
     let whole ← found true
     let part ← found false
-    if let (some a, some b) := (whole, part) then if a != b then
+    if !(← Gc.lacking.get) then if let (some a, some b) := (whole, part) then if a != b then
       discard <| (IO.eprintln s!"gc: {a.1} {a.2.1} {a.2.2} found by a whole search, {b.1} {b.2.1} {b.2.2} without the anchored cells").toBaseIO
       discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
     Gc.lacking.set false

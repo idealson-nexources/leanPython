@@ -229,9 +229,10 @@ initialize awayObjs : Cell (Array (USize × U)) ← mkCell #[]
   if k &&& placeBits == (← place.get) then deadKeys.modify (·.push k); attention.set true
   else awayKeys.modify (·.push k)
 @[export lp_guard_scan] private def guardScan (_ : USize) (_ : U) : BaseIO Unit := pure ()
-/-- Objects of C code (their addresses) that lost their last reference, and what gives them back; see `Capi/Core.lean`. -/
-initialize deadRefs : Cell (Array USize) ← mkCell #[]
-initialize releaseRefs : Cell (Array USize → BaseIO Unit) ← mkCell fun _ => pure ()
+/-- Objects of C code that lost their last reference, and what gives them back: a chain of blocks, `noteDead` in `Capi/Core.lean`; the first one, or 0, and the last one. -/
+initialize deadRefs : Cell USize ← mkCell 0
+initialize lastDead : Cell USize ← mkCell 0
+initialize releaseRefs : Cell (BaseIO Unit) ← mkCell (pure ())
 
 -- What ended and was not dealt with yet is asked for by these three only (`tests/cells.py`): it may wait for another interpreter than the one that asks,
 -- and what is missed here brings a dead object back. A key is in one list only, which its own bits tell: what waits for the others can be long, and is not
