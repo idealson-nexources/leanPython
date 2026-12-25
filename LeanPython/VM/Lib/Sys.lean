@@ -223,7 +223,7 @@ def showExc (e : Value) (file : Value) : M Unit := do
     let n ← match (← rdDict sysD).getStr? "getrefcount" with
       | some f => strV (← call f #[e])
       | none => pure "1"
-    writeErr s!"object address  : 0x{natBase (idOf e) 16}\nobject refcount : {n}\nobject type     : 0x{natBase (idOf (typeOf e)) 16}\nobject type name: {← typeName e}\nobject repr     : {r}\nlost sys.stderr\n"
+    writeErr s!"object address  : 0x{natBase (idOf e) 16}\nobject refcount : {n}\nobject type     : 0x{natBase (← pyId (typeOf e)) 16}\nobject type name: {← typeName e}\nobject repr     : {r}\nlost sys.stderr\n"
     return
   let act : M Unit := do
     let pr ← getattr (← importModule "_excprint") "print_exception"

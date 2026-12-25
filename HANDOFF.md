@@ -55,7 +55,6 @@
 
 | Work | State | Where |
 | --- | --- | --- |
-| **`numba`** crashes at the second call of a compiled function | corrected on a local branch, on top of `7234f46`: its examples and leanSpec's own tests that use it as with CPython; to be put on `b13c388`, built and checked again, then landed after the final check | [docs/c-api.md](docs/c-api.md#numba-0681); `stay` holds the first draft |
 | **Weak references** keep some cycles alive; keys of a dict whose class has its own `__eq__`; names of a `type` statement in a class with `__prepare__` | being written, for the first version after the final check | README, known limitations |
 | **Watchers of dicts, functions and code objects** | a draft that was never compiled as a whole | [docs/language.md](docs/language.md), branch `watchers` |
 | **`pyvenv.cfg`** beside a program that embeds the interpreter | not begun | [docs/c-api.md](docs/c-api.md) |

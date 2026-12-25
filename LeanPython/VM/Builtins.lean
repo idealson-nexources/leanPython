@@ -583,7 +583,7 @@ def initBuiltins : BaseIO Unit := do
     mkIter "anext_awaitable" (.agen r 0 a[1]!)
   b "hash" 1 1 fun a => return .int (← hashV a[0]!).toInt64.toInt
   b "id" 1 1 fun a => do
-    let mut n ← match a[0]! with | v@(.mproxy _) => (← proxyId.get) v | v => pure (idOf v)
+    let mut n ← match a[0]! with | v@(.mproxy _) => (← proxyId.get) v | v => pyId v
     -- these are others in each interpreter, although their place is the same
     let p ← place.get
     if p != 0 then if let some u := a[0]!.handle? then
