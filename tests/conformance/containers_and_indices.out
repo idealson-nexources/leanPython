@@ -1,0 +1,443 @@
+list; x[5]; cut; IndexError: list index out of range; [0, 1]
+list; x[-1]; cut; 1; [0, 1]
+list; x[1:]; cut; [1]; [0, 1]
+list; x[:-1]; cut; [0]; [0, 1]
+list; x[::-2]; cut; [1]; [0, 1]
+list; x[5] = v; cut; IndexError: list assignment index out of range; [0, 1]
+list; x[-1] = v; cut; None; [0, 7]
+list; x[1:-1] = v; cut; None; [0, 7, 8, 1]
+list; x[::2] = v; cut; ValueError: attempt to assign sequence of size 2 to extended slice of size 1; [0, 1]
+list; del x[5]; cut; IndexError: list assignment index out of range; [0, 1]
+list; del x[-1]; cut; None; [0]
+list; del x[1:-1]; cut; None; [0, 1]
+list; del x[::-2]; cut; None; [0]
+list; insert; cut; None; [0, 1, 7]
+list; insert -1; cut; None; [0, 7, 1]
+list; pop; cut; IndexError: pop index out of range; [0, 1]
+list; pop -1; cut; 1; [0]
+list; index; cut; 1; [0, 1]
+list; index 0; cut; ValueError: 1 is not in list; [0, 1]
+list; x *= 2; cut; [0, 1, 0, 1]; [0, 1, 0, 1]
+list; x[5]; grow; 5; [0, 1, 2, 3, 4, 5, 1, 1, 1]
+list; x[-1]; grow; 1; [0, 1, 2, 3, 4, 5, 1, 1, 1]
+list; x[1:]; grow; [1, 2, 3, 4, 5, 1, 1, 1]; [0, 1, 2, 3, 4, 5, 1, 1, 1]
+list; x[:-1]; grow; [0, 1, 2, 3, 4, 5, 1, 1]; [0, 1, 2, 3, 4, 5, 1, 1, 1]
+list; x[::-2]; grow; [1, 1, 4, 2, 0]; [0, 1, 2, 3, 4, 5, 1, 1, 1]
+list; x[5] = v; grow; None; [0, 1, 2, 3, 4, 7, 1, 1, 1]
+list; x[-1] = v; grow; None; [0, 1, 2, 3, 4, 5, 1, 1, 7]
+list; x[1:-1] = v; grow; None; [0, 7, 8, 1]
+list; x[::2] = v; grow; ValueError: attempt to assign sequence of size 2 to extended slice of size 5; [0, 1, 2, 3, 4, 5, 1, 1, 1]
+list; del x[5]; grow; None; [0, 1, 2, 3, 4, 1, 1, 1]
+list; del x[-1]; grow; None; [0, 1, 2, 3, 4, 5, 1, 1]
+list; del x[1:-1]; grow; None; [0, 1]
+list; del x[::-2]; grow; None; [1, 3, 5, 1]
+list; insert; grow; None; [0, 1, 2, 3, 7, 4, 5, 1, 1, 1]
+list; insert -1; grow; None; [0, 1, 2, 3, 4, 5, 1, 1, 7, 1]
+list; pop; grow; 3; [0, 1, 2, 4, 5, 1, 1, 1]
+list; pop -1; grow; 1; [0, 1, 2, 3, 4, 5, 1, 1]
+list; index; grow; 6; [0, 1, 2, 3, 4, 5, 1, 1, 1]
+list; index 0; grow; 1; [0, 1, 2, 3, 4, 5, 1, 1, 1]
+list; x *= 2; grow; [0, 1, 2, 3, 4, 5, 1, 1, 1, 0, 1, 2, 3, 4, 5, 1, 1, 1]; [0, 1, 2, 3, 4, 5, 1, 1, 1, 0, 1, 2, 3, 4, 5, 1, 1, 1]
+bytearray; x[5]; cut; IndexError: bytearray index out of range; bytearray(b'\x00\x01')
+bytearray; x[-1]; cut; 1; bytearray(b'\x00\x01')
+bytearray; x[1:]; cut; bytearray(b'\x01'); bytearray(b'\x00\x01')
+bytearray; x[:-1]; cut; bytearray(b'\x00'); bytearray(b'\x00\x01')
+bytearray; x[::-2]; cut; bytearray(b'\x01'); bytearray(b'\x00\x01')
+bytearray; insert; cut; None; bytearray(b'\x00\x01\x07')
+bytearray; insert -1; cut; None; bytearray(b'\x00\x07\x01')
+bytearray; pop; cut; IndexError: pop index out of range; bytearray(b'\x00\x01')
+bytearray; pop -1; cut; 1; bytearray(b'\x00')
+bytearray; x *= 2; cut; bytearray(b'\x00\x01\x00\x01'); bytearray(b'\x00\x01\x00\x01')
+bytearray; x[5]; grow; 5; bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01\x01')
+bytearray; x[-1]; grow; 1; bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01\x01')
+bytearray; x[1:]; grow; bytearray(b'\x01\x02\x03\x04\x05\x01\x01\x01'); bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01\x01')
+bytearray; x[:-1]; grow; bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01'); bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01\x01')
+bytearray; x[::-2]; grow; bytearray(b'\x01\x01\x04\x02\x00'); bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01\x01')
+bytearray; insert; grow; None; bytearray(b'\x00\x01\x02\x03\x07\x04\x05\x01\x01\x01')
+bytearray; insert -1; grow; None; bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01\x07\x01')
+bytearray; pop; grow; 3; bytearray(b'\x00\x01\x02\x04\x05\x01\x01\x01')
+bytearray; pop -1; grow; 1; bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01')
+bytearray; x *= 2; grow; bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01\x01\x00\x01\x02\x03\x04\x05\x01\x01\x01'); bytearray(b'\x00\x01\x02\x03\x04\x05\x01\x01\x01\x00\x01\x02\x03\x04\x05\x01\x01\x01')
+array; x[5]; cut; IndexError: array index out of range; array('i', [0, 1])
+array; x[-1]; cut; 1; array('i', [0, 1])
+array; x[1:]; cut; array('i', [1]); array('i', [0, 1])
+array; x[:-1]; cut; array('i', [0]); array('i', [0, 1])
+array; x[::-2]; cut; array('i', [1]); array('i', [0, 1])
+array; x[5] = v; cut; IndexError: array assignment index out of range; array('i', [0, 1])
+array; x[-1] = v; cut; None; array('i', [0, 7])
+array; x[1:-1] = v; cut; None; array('i', [0, 7, 8, 1])
+array; x[::2] = v; cut; ValueError: attempt to assign array of size 2 to extended slice of size 1; array('i', [0, 1])
+array; del x[5]; cut; IndexError: array assignment index out of range; array('i', [0, 1])
+array; del x[-1]; cut; None; array('i', [0])
+array; del x[1:-1]; cut; None; array('i', [0, 1])
+array; del x[::-2]; cut; None; array('i', [0])
+array; insert; cut; None; array('i', [0, 1, 7])
+array; insert -1; cut; None; array('i', [0, 7, 1])
+array; pop; cut; IndexError: pop index out of range; array('i', [0, 1])
+array; pop -1; cut; 1; array('i', [0])
+array; index; cut; 1; array('i', [0, 1])
+array; index 0; cut; ValueError: array.index(x): x not in array; array('i', [0, 1])
+array; x[5]; grow; 5; array('i', [0, 1, 2, 3, 4, 5, 1, 1, 1])
+array; x[-1]; grow; 1; array('i', [0, 1, 2, 3, 4, 5, 1, 1, 1])
+array; x[1:]; grow; array('i', [1, 2, 3, 4, 5, 1, 1, 1]); array('i', [0, 1, 2, 3, 4, 5, 1, 1, 1])
+array; x[:-1]; grow; array('i', [0, 1, 2, 3, 4, 5, 1, 1]); array('i', [0, 1, 2, 3, 4, 5, 1, 1, 1])
+array; x[::-2]; grow; array('i', [1, 1, 4, 2, 0]); array('i', [0, 1, 2, 3, 4, 5, 1, 1, 1])
+array; x[5] = v; grow; None; array('i', [0, 1, 2, 3, 4, 7, 1, 1, 1])
+array; x[-1] = v; grow; None; array('i', [0, 1, 2, 3, 4, 5, 1, 1, 7])
+array; x[1:-1] = v; grow; None; array('i', [0, 7, 8, 1])
+array; x[::2] = v; grow; ValueError: attempt to assign array of size 2 to extended slice of size 5; array('i', [0, 1, 2, 3, 4, 5, 1, 1, 1])
+array; del x[5]; grow; None; array('i', [0, 1, 2, 3, 4, 1, 1, 1])
+array; del x[-1]; grow; None; array('i', [0, 1, 2, 3, 4, 5, 1, 1])
+array; del x[1:-1]; grow; None; array('i', [0, 1])
+array; del x[::-2]; grow; None; array('i', [1, 3, 5, 1])
+array; insert; grow; None; array('i', [0, 1, 2, 3, 7, 4, 5, 1, 1, 1])
+array; insert -1; grow; None; array('i', [0, 1, 2, 3, 4, 5, 1, 1, 7, 1])
+array; pop; grow; 3; array('i', [0, 1, 2, 4, 5, 1, 1, 1])
+array; pop -1; grow; 1; array('i', [0, 1, 2, 3, 4, 5, 1, 1])
+array; index; grow; 6; array('i', [0, 1, 2, 3, 4, 5, 1, 1, 1])
+array; index 0; grow; 1; array('i', [0, 1, 2, 3, 4, 5, 1, 1, 1])
+deque; x[5]; cut; IndexError: deque index out of range; deque([0, 1])
+deque; x[-1]; cut; 1; deque([0, 1])
+deque; x[5] = v; cut; IndexError: deque index out of range; deque([0, 1])
+deque; x[-1] = v; cut; None; deque([0, 7])
+deque; del x[5]; cut; IndexError: deque index out of range; deque([0, 1])
+deque; del x[-1]; cut; None; deque([0])
+deque; insert; cut; None; deque([1, 7, 0])
+deque; insert -1; cut; None; deque([0, 7, 1])
+deque; pop; cut; TypeError: deque.pop() takes no arguments (1 given); deque([0, 1, 2, 3, 4, 5])
+deque; pop -1; cut; TypeError: deque.pop() takes no arguments (1 given); deque([0, 1, 2, 3, 4, 5])
+deque; index; cut; RuntimeError: deque mutated during iteration; deque([0, 1])
+deque; index 0; cut; RuntimeError: deque mutated during iteration; deque([0, 1])
+deque; rotate; cut; None; deque([1, 0])
+deque; x *= 2; cut; deque([0, 1, 0, 1]); deque([0, 1, 0, 1])
+deque; x[5]; grow; 5; deque([0, 1, 2, 3, 4, 5, 1, 1, 1])
+deque; x[-1]; grow; 1; deque([0, 1, 2, 3, 4, 5, 1, 1, 1])
+deque; x[5] = v; grow; None; deque([0, 1, 2, 3, 4, 7, 1, 1, 1])
+deque; x[-1] = v; grow; None; deque([0, 1, 2, 3, 4, 5, 1, 1, 7])
+deque; del x[5]; grow; None; deque([0, 1, 2, 3, 4, 1, 1, 1])
+deque; del x[-1]; grow; None; deque([0, 1, 2, 3, 4, 5, 1, 1])
+deque; insert; grow; None; deque([0, 1, 2, 3, 7, 4, 5, 1, 1, 1])
+deque; insert -1; grow; None; deque([0, 1, 2, 3, 4, 5, 1, 1, 7, 1])
+deque; pop; grow; TypeError: deque.pop() takes no arguments (1 given); deque([0, 1, 2, 3, 4, 5])
+deque; pop -1; grow; TypeError: deque.pop() takes no arguments (1 given); deque([0, 1, 2, 3, 4, 5])
+deque; index; grow; RuntimeError: deque mutated during iteration; deque([0, 1, 2, 3, 4, 5, 1, 1, 1])
+deque; index 0; grow; RuntimeError: deque mutated during iteration; deque([0, 1, 2, 3, 4, 5, 1, 1, 1])
+deque; rotate; grow; None; deque([1, 0, 1, 2, 3, 4, 5, 1, 1])
+deque; x *= 2; grow; deque([0, 1, 2, 3, 4, 5, 1, 1, 1, 0, 1, 2, 3, 4, 5, 1, 1, 1]); deque([0, 1, 2, 3, 4, 5, 1, 1, 1, 0, 1, 2, 3, 4, 5, 1, 1, 1])
+Element; x[5]; cut; IndexError: child index out of range; r:ab
+Element; x[-1]; cut; b:; r:ab
+Element; x[1:]; cut; ['b:']; r:ab
+Element; x[:-1]; cut; ['a:']; r:ab
+Element; x[::-2]; cut; ['b:']; r:ab
+Element; x[5] = v; cut; IndexError: child assignment index out of range; r:ab
+Element; x[-1] = v; cut; None; r:ay
+Element; x[1:-1] = v; cut; None; r:ayzb
+Element; x[::2] = v; cut; ValueError: attempt to assign sequence of size 2 to extended slice of size 1; r:ab
+Element; del x[5]; cut; IndexError: child assignment index out of range; r:ab
+Element; del x[-1]; cut; None; r:a
+Element; del x[1:-1]; cut; None; r:ab
+Element; del x[::-2]; cut; None; r:a
+Element; insert; cut; None; r:aby
+Element; insert -1; cut; None; r:ayb
+Element; x[5]; grow; f:; r:abcdefnnn
+Element; x[-1]; grow; n:; r:abcdefnnn
+Element; x[1:]; grow; ['b:', 'c:', 'd:', 'e:', 'f:', 'n:', 'n:', 'n:']; r:abcdefnnn
+Element; x[:-1]; grow; ['a:', 'b:', 'c:', 'd:', 'e:', 'f:', 'n:', 'n:']; r:abcdefnnn
+Element; x[::-2]; grow; ['n:', 'n:', 'e:', 'c:', 'a:']; r:abcdefnnn
+Element; x[5] = v; grow; None; r:abcdeynnn
+Element; x[-1] = v; grow; None; r:abcdefnny
+Element; x[1:-1] = v; grow; None; r:ayzn
+Element; x[::2] = v; grow; ValueError: attempt to assign sequence of size 2 to extended slice of size 5; r:abcdefnnn
+Element; del x[5]; grow; None; r:abcdennn
+Element; del x[-1]; grow; None; r:abcdefnn
+Element; del x[1:-1]; grow; None; r:an
+Element; del x[::-2]; grow; None; r:bdfn
+Element; insert; grow; None; r:abcdyefnnn
+Element; insert -1; grow; None; r:abcdefnnyn
+split; [bytearray(b'')]; bytearray(b'')
+split; [bytearray(b'a'), bytearray(b' b,c\t,z')]; bytearray(b'a, b,c\t,z')
+rsplit; [bytearray(b'')]; bytearray(b'')
+rsplit; [bytearray(b'a, b,c\t'), bytearray(b'z')]; bytearray(b'a, b,c\t,z')
+split None; []; bytearray(b'')
+split None; [bytearray(b'a,'), bytearray(b'b,c\t,z')]; bytearray(b'a, b,c\t,z')
+replace; bytearray(b''); bytearray(b'')
+replace; bytearray(b'a- b,c\t,z'); bytearray(b'a, b,c\t,z')
+ljust; bytearray(b'.........'); bytearray(b'')
+ljust; bytearray(b'a, b,c\t,z'); bytearray(b'a, b,c\t,z')
+rjust; bytearray(b'.........'); bytearray(b'')
+rjust; bytearray(b'a, b,c\t,z'); bytearray(b'a, b,c\t,z')
+center; bytearray(b'.........'); bytearray(b'')
+center; bytearray(b'a, b,c\t,z'); bytearray(b'a, b,c\t,z')
+zfill; bytearray(b'000000000'); bytearray(b'')
+zfill; bytearray(b'a, b,c\t,z'); bytearray(b'a, b,c\t,z')
+expandtabs; bytearray(b''); bytearray(b'')
+expandtabs; bytearray(b'a, b,c   ,z'); bytearray(b'a, b,c\t,z')
+hex; ; bytearray(b'')
+hex; 61:2c20:622c:6309:2c7a; bytearray(b'a, b,c\t,z')
+splitlines; [bytearray(b'a, b,c')]; bytearray(b'a, b,c')
+splitlines; [bytearray(b'a, b,c')]; bytearray(b'a, b,c')
+ValueError: operation forbidden on released memoryview object
+list; in; append; True; [0, E1, 2, 3, 9]
+list; not in; append; False; [0, E1, 2, 3, 9]
+list; count; append; 1; [0, E1, 2, 3, 9]
+list; count E; append; 1; [0, E1, 2, 3, 9]
+list; index; append; 4; [0, E1, 2, 3, 9]
+list; remove; append; None; [0, E1, 2, 3]
+list; ==; append; False; [0, E1, 2, 3, 9]
+list; <; append; True; [0, E1, 2, 3, 9]
+list; == longer; append; False; [0, E1, 2, 3]
+list; in; clear; False; []
+list; not in; clear; True; []
+list; count; clear; 0; []
+list; count E; clear; 1; []
+list; index; clear; ValueError: 9 is not in list; []
+list; remove; clear; ValueError: list.remove(x): x not in list; []
+list; ==; clear; False; []
+list; <; clear; True; []
+list; == longer; clear; False; [0, E1, 2, 3]
+list; in; pop; False; [0, E1, 2]
+list; not in; pop; True; [0, E1, 2]
+list; count; pop; 0; [0, E1, 2]
+list; count E; pop; 1; [0, E1, 2]
+list; index; pop; ValueError: 9 is not in list; [0, E1, 2]
+list; remove; pop; ValueError: list.remove(x): x not in list; [0, E1, 2]
+list; ==; pop; False; [0, E1, 2]
+list; <; pop; True; [0, E1, 2]
+list; == longer; pop; False; [0, E1, 2, 3]
+list; in; replace; True; [0, E1, 2, 9]
+list; not in; replace; False; [0, E1, 2, 9]
+list; count; replace; 1; [0, E1, 2, 9]
+list; count E; replace; 1; [0, E1, 2, 9]
+list; index; replace; 3; [0, E1, 2, 9]
+list; remove; replace; None; [0, E1, 2]
+list; ==; replace; True; [0, E1, 2, 9]
+list; <; replace; False; [0, E1, 2, 9]
+list; == longer; replace; False; [0, E1, 2, 3]
+deque; in; append; RuntimeError: deque mutated during iteration; deque([0, E1, 2, 3, 9])
+deque; not in; append; RuntimeError: deque mutated during iteration; deque([0, E1, 2, 3, 9])
+deque; count; append; RuntimeError: deque mutated during iteration; deque([0, E1, 2, 3, 9])
+deque; count E; append; RuntimeError: deque mutated during iteration; deque([0, E1, 2, 3, 9])
+deque; index; append; RuntimeError: deque mutated during iteration; deque([0, E1, 2, 3, 9])
+deque; remove; append; IndexError: deque mutated during iteration; deque([0, E1, 2, 3, 9])
+deque; ==; append; RuntimeError: deque mutated during iteration; deque([0, E1, 2, 3, 9])
+deque; <; append; RuntimeError: deque mutated during iteration; deque([0, E1, 2, 3, 9])
+deque; == longer; append; False; deque([0, E1, 2, 3])
+deque; in; clear; RuntimeError: deque mutated during iteration; deque([])
+deque; not in; clear; RuntimeError: deque mutated during iteration; deque([])
+deque; count; clear; RuntimeError: deque mutated during iteration; deque([])
+deque; count E; clear; RuntimeError: deque mutated during iteration; deque([])
+deque; index; clear; RuntimeError: deque mutated during iteration; deque([])
+deque; remove; clear; IndexError: deque mutated during iteration; deque([])
+deque; ==; clear; RuntimeError: deque mutated during iteration; deque([])
+deque; <; clear; RuntimeError: deque mutated during iteration; deque([])
+deque; == longer; clear; False; deque([0, E1, 2, 3])
+deque; in; pop; RuntimeError: deque mutated during iteration; deque([0, E1, 2])
+deque; not in; pop; RuntimeError: deque mutated during iteration; deque([0, E1, 2])
+deque; count; pop; RuntimeError: deque mutated during iteration; deque([0, E1, 2])
+deque; count E; pop; RuntimeError: deque mutated during iteration; deque([0, E1, 2])
+deque; index; pop; RuntimeError: deque mutated during iteration; deque([0, E1, 2])
+deque; remove; pop; IndexError: deque mutated during iteration; deque([0, E1, 2])
+deque; ==; pop; RuntimeError: deque mutated during iteration; deque([0, E1, 2])
+deque; <; pop; RuntimeError: deque mutated during iteration; deque([0, E1, 2])
+deque; == longer; pop; False; deque([0, E1, 2, 3])
+deque; in; replace; True; deque([0, E1, 2, 9])
+deque; not in; replace; False; deque([0, E1, 2, 9])
+deque; count; replace; 1; deque([0, E1, 2, 9])
+deque; count E; replace; 1; deque([0, E1, 2, 9])
+deque; index; replace; 3; deque([0, E1, 2, 9])
+deque; remove; replace; None; deque([0, E1, 2])
+deque; ==; replace; True; deque([0, E1, 2, 9])
+deque; <; replace; False; deque([0, E1, 2, 9])
+deque; == longer; replace; False; deque([0, E1, 2, 3])
+1 True 4 False
+2 0 True True
+None 2 array('i', [1])
+None 2 array('i', [1, 1])
+None 4 array('i', [1, 1, 1, 1])
+None 2 array('i', [1, 1, 1, 1, 1])
+None 1 array('i', [1, 1, 1, 1, 1, 1])
+None 1 array('i', [1, 1, 1, 1, 1, 1])
+array('i', [1]) 1 array('i', [1, 1, 1, 1, 1, 1])
+array('i', [1]) 2 array('i', [1, 1, 1, 1, 1, 1])
+None array('i', [1, 2])
+BufferError: cannot resize an array that is exporting buffers array('i', [1, 2])
+IndexError: array assignment index out of range array('i', [1, 2])
+BufferError: cannot resize an array that is exporting buffers array('i', [1, 2])
+BufferError: cannot resize an array that is exporting buffers array('i', [1, 2])
+None array('i', [5, 2])
+BufferError: cannot resize an array that is exporting buffers array('i', [5, 2])
+[]
+[0, 1, 2]
+TypeError: 'int' object is not iterable []
+[4]
+clear None [1, 2, 3] []
+sort None [1, 2, 3] []
+append ValueError: list modified during sort [1, 2, 3] []
+len None [1, 2, 3] [0, 0, 0]
+reverse None [1, 2, 3] []
+del None [1, 2, 3] []
+deque([1, 2, 3, 1, 2, 3])
+deque([3, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 3])
+24 True
+deque([3], maxlen=1) 1 OverflowError: Python int too large to convert to C ssize_t ValueError: maxlen must be non-negative TypeError: an integer is required
+IndexError: deque already at its maximum size IndexError: cannot fit 'int' into an index-sized integer
+accumulate (1,) [6, 14, 15, 16, 19] [4]
+accumulate max (1,) [4, 8, 8, 8, 8] [4]
+accumulate initial (1,) [5, 11, 19, 20, 21, 24] [9]
+islice (1,) [2, 8, 1, 1] [4]
+islice 1, 6, 2 (1,) [1, 3] [2]
+islice 4, None (1,) [] [1]
+cycle (1,) [2, 8, 1, 1, 3, 4, 2, 8, 1, 1, 3, 4, 2, 8] [4]
+pairwise (1,) [(8, 1), (1, 1), (1, 3)] [(4, 2)]
+takewhile (1,) [2] [4]
+dropwhile (1,) [2, 8, 1, 1, 3] [4]
+compress (1,) [8, 1, 3] [4]
+chain (1,) [0, 2, 8, 1, 1, 3, 9] [4]
+zip_longest (1,) [(1, 2, 'b'), ('-', 8, 'c'), ('-', 1, 'd'), ('-', 1, '-'), ('-', 3, '-')] [(2, 4, 'a')]
+accumulate (2,) [4, 14, 15, 16, 19] [6]
+accumulate max (2,) [4, 8, 8, 8, 8] [4]
+accumulate initial (2,) [5, 9, 19, 20, 21, 24] [11]
+islice (2,) [4, 8, 1, 1] [2]
+islice 1, 6, 2 (2,) [8, 3] [2]
+islice 4, None (2,) [] [1]
+cycle (2,) [4, 8, 1, 1, 3, 4, 2, 8, 1, 1, 3, 4, 2, 8] [2]
+pairwise (2,) [(4, 8), (8, 1), (1, 1), (1, 3)] [(4, 2)]
+takewhile (2,) [4] [2]
+dropwhile (2,) [4, 8, 1, 1, 3] [2]
+compress (2,) [4, 1, 3] [8]
+chain (2,) [0, 4, 8, 1, 1, 3, 9] [2]
+zip_longest (2,) [(1, 4, 'a'), (2, 8, 'c'), ('-', 1, 'd'), ('-', 1, '-'), ('-', 3, '-')] [('-', 2, 'b')]
+accumulate (3,) [4, 6, 15, 16, 19] [14]
+accumulate max (3,) [4, 4, 8, 8, 8] [8]
+accumulate initial (3,) [5, 9, 11, 20, 21, 24] [19]
+islice (3,) [4, 2, 1, 1] [8]
+islice 1, 6, 2 (3,) [2, 3] [1]
+islice 4, None (3,) [] [1]
+cycle (3,) [4, 2, 1, 1, 3, 4, 2, 8, 1, 1, 3, 4, 2, 8] [8]
+pairwise (3,) [(4, 2), (2, 1), (1, 1), (1, 3)] [(2, 8)]
+takewhile (3,) [4, 2, 1] ['end']
+dropwhile (3,) [4, 2, 1, 1, 3] [8]
+compress (3,) [4, 1, 3] [8]
+chain (3,) [0, 4, 2, 1, 1, 3, 9] [8]
+zip_longest (3,) [(1, 4, 'a'), (2, 2, 'b'), ('-', 1, 'd'), ('-', 1, '-'), ('-', 3, '-')] [('-', 8, 'c')]
+accumulate (2, 4) [4, 14, 16, 19] [6, 15]
+accumulate max (2, 4) [4, 8, 8, 8] [4, 8]
+accumulate initial (2, 4) [5, 9, 19, 21, 24] [11, 20]
+islice (2, 4) [4, 8, 1] [2, 1]
+islice 1, 6, 2 (2, 4) [8] [2, 3]
+islice 4, None (2, 4) [] [1, 'end']
+cycle (2, 4) [4, 8, 1, 3, 4, 2, 8, 1, 1, 3, 4, 2, 8] [2, 1]
+pairwise (2, 4) [(4, 8), (8, 1), (1, 3)] [(4, 2), (8, 1)]
+takewhile (2, 4) [4] [2]
+dropwhile (2, 4) [4, 8, 1, 3] [2, 1]
+compress (2, 4) [4, 3] [8, 1]
+chain (2, 4) [0, 4, 8, 1, 3, 9] [2, 1]
+zip_longest (2, 4) [(1, 4, 'a'), (2, 8, 'c'), ('-', 1, '-'), ('-', 3, '-')] [('-', 2, 'b'), ('-', 1, 'd')]
+accumulate (7,) [4, 6, 14, 15, 16, 19] ['end']
+accumulate max (7,) [4, 4, 8, 8, 8, 8] ['end']
+accumulate initial (7,) [5, 9, 11, 19, 20, 21, 24] ['end']
+islice (7,) [4, 2, 8, 1, 1] []
+islice 1, 6, 2 (7,) [2, 1, 3] []
+islice 4, None (7,) [1, 3] ['end']
+cycle (7,) [4, 2, 8, 1, 1, 3, 2, 8, 1, 1, 3, 4, 2, 8] [4]
+pairwise (7,) [(4, 2), (2, 8), (8, 1), (1, 1), (1, 3)] ['end']
+takewhile (7,) [4, 2] []
+dropwhile (7,) [4, 2, 8, 1, 1, 3] ['end']
+compress (7,) [4, 8, 1, 3] ['end']
+chain (7,) [0, 4, 2, 8, 1, 1, 3] [9]
+zip_longest (7,) [(1, 4, 'a'), (2, 2, 'b'), ('-', 8, 'c'), ('-', 1, 'd'), ('-', 1, 'e'), ('-', 3, 'f')] [('-', '-', 'g')]
+accumulate (6, 7) [4, 6, 14, 15, 16] [19, 'end']
+accumulate max (6, 7) [4, 4, 8, 8, 8] [8, 'end']
+accumulate initial (6, 7) [5, 9, 11, 19, 20, 21] [24, 'end']
+islice (6, 7) [4, 2, 8, 1, 1] []
+islice 1, 6, 2 (6, 7) [2, 1] [3, 'end']
+islice 4, None (6, 7) [1] [3, 'end']
+cycle (6, 7) [4, 2, 8, 1, 1, 2, 8, 1, 1, 3, 4, 2, 8] [3, 4]
+pairwise (6, 7) [(4, 2), (2, 8), (8, 1), (1, 1)] [(1, 3), 'end']
+takewhile (6, 7) [4, 2] []
+dropwhile (6, 7) [4, 2, 8, 1, 1] [3, 'end']
+compress (6, 7) [4, 8, 1] [3, 'end']
+chain (6, 7) [0, 4, 2, 8, 1, 1] [3, 9]
+zip_longest (6, 7) [(1, 4, 'a'), (2, 2, 'b'), ('-', 8, 'c'), ('-', 1, 'd'), ('-', 1, 'e')] [('-', 3, 'f'), ('-', '-', 'g')]
+[2, 3, 1] [(1, 1), (1, 2), (1, 2), (2, 2), (2, 2), (2, 3), (2, 3)]
+[1, 2, 3] [(1, 1), (1, 2), (2, 2), (2, 2), (2, 3)]
+[1, 2, 3] [(1, 1), (1, 2), (2, 2), (2, 2), (2, 3)]
+heappush 0 None [100, 5, 6, 9, 8, -5]
+heappush 1 None [3, 5, 6, 9, 8, 7]
+heappush 2 None [-5, 5, 100, 9, 8, 7]
+heappush 4 None [3, 5, 6, 9, 8, 7]
+heappush 0 RuntimeError: list changed size during iteration [3, 5, 6, 9, 8, 7, 4]
+heappush 1 None [3, 5, 6, 9, 8, 7]
+heappush 2 RuntimeError: list changed size during iteration [3, 5, 7, 9, 8, 6, 4]
+heappush 4 None [3, 5, 6, 9, 8, 7]
+heappush 0 RuntimeError: list changed size during iteration []
+heappush 1 None [3, 5, 6, 9, 8, 7]
+heappush 2 RuntimeError: list changed size during iteration []
+heappush 4 None [3, 5, 6, 9, 8, 7]
+heappop 0 3 [5, 8, 7, 9]
+heappop 1 3 [5, -5, 7, 100]
+heappop 2 3 [5, -5, 7, 100]
+heappop 4 3 [-5, 100, 7, 9]
+heappop 0 3 [5, 8, 7, 9]
+heappop 1 RuntimeError: list changed size during iteration [8, 5, 7, 9, 4]
+heappop 2 RuntimeError: list changed size during iteration [8, 5, 7, 9, 4]
+heappop 4 RuntimeError: list changed size during iteration [5, 9, 7, 8, 4]
+heappop 0 3 [5, 8, 7, 9]
+heappop 1 RuntimeError: list changed size during iteration []
+heappop 2 RuntimeError: list changed size during iteration []
+heappop 4 RuntimeError: list changed size during iteration []
+heapreplace 0 3 [5, 6, 7, 9, 8]
+heapreplace 1 3 [5, -5, 7, 9, 100]
+heapreplace 2 3 [5, -5, 7, 9, 100]
+heapreplace 4 3 [100, -5, 7, 9, 6]
+heapreplace 0 3 [5, 6, 7, 9, 8]
+heapreplace 1 RuntimeError: list changed size during iteration [6, 5, 7, 9, 8, 4]
+heapreplace 2 RuntimeError: list changed size during iteration [6, 5, 7, 9, 8, 4]
+heapreplace 4 RuntimeError: list changed size during iteration [5, 6, 7, 9, 8, 4]
+heapreplace 0 3 [5, 6, 7, 9, 8]
+heapreplace 1 RuntimeError: list changed size during iteration []
+heapreplace 2 RuntimeError: list changed size during iteration []
+heapreplace 4 RuntimeError: list changed size during iteration []
+heappushpop 0 100 [5, -5, 7, 9, 6]
+heappushpop 1 3 [5, -5, 7, 9, 100]
+heappushpop 2 3 [5, -5, 7, 9, 100]
+heappushpop 4 3 [100, -5, 7, 9, 6]
+heappushpop 0 3 [5, 6, 7, 9, 8, 4]
+heappushpop 1 RuntimeError: list changed size during iteration [6, 5, 7, 9, 8, 4]
+heappushpop 2 RuntimeError: list changed size during iteration [6, 5, 7, 9, 8, 4]
+heappushpop 4 RuntimeError: list changed size during iteration [5, 6, 7, 9, 8, 4]
+heappushpop 0 IndexError: index out of range []
+heappushpop 1 RuntimeError: list changed size during iteration []
+heappushpop 2 RuntimeError: list changed size during iteration []
+heappushpop 4 RuntimeError: list changed size during iteration []
+heapify 0 None [-5, 100, 7, 9, 8]
+heapify 1 None [-5, 8, 7, 9, 100]
+heapify 2 None [5, -5, 7, 9, 100]
+heapify 4 None [-5, 5, 7, 9, 100]
+heapify 0 RuntimeError: list changed size during iteration [5, 8, 7, 9, 3, 4]
+heapify 1 RuntimeError: list changed size during iteration [3, 8, 7, 9, 5, 4]
+heapify 2 RuntimeError: list changed size during iteration [3, 5, 7, 9, 8, 4]
+heapify 4 RuntimeError: list changed size during iteration [3, 5, 7, 9, 8, 4]
+heapify 0 RuntimeError: list changed size during iteration []
+heapify 1 RuntimeError: list changed size during iteration []
+heapify 2 RuntimeError: list changed size during iteration []
+heapify 4 RuntimeError: list changed size during iteration []
+('c', 3) OrderedDict({'a': 1, 'b': 2})
+{'a': R, 'b': 5} 2
+{"a": "R", "b": 5} 2
+{"a": "R", "b": 1} 2
+{'a': R, 'b': 1, 'c': 3} 3
+{"a": "R", "b": 1, "c": 3} 3
+{"a": "R", "b": 1} 3
+{'a': R} 1
+{"a": "R"} 1
+{"a": "R", "b": 1} 1
+{'a': R} 0
+{"a": "R"} 0
+{"a": "R", "b": 1} 0
+{'a': R, 'b': 1} 2
+{"a": "R", "b": 1} 2
+{"a": "R", "b": 1} 2
+1.5 []
+True False ValueError: byte must be in range(0, 256) ValueError: byte must be in range(0, 256) TypeError: a bytes-like object is required, not 'str' TypeError: a bytes-like object is required, not 'float' TypeError: a bytes-like object is required, not 'Index' True True False False ValueError: byte must be in range(0, 256)
+True False ValueError: byte must be in range(0, 256) ValueError: byte must be in range(0, 256) TypeError: a bytes-like object is required, not 'str' TypeError: a bytes-like object is required, not 'float' TypeError: a bytes-like object is required, not 'Index' True True False False ValueError: byte must be in range(0, 256)

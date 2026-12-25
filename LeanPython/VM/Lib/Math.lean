@@ -374,7 +374,12 @@ def initMath : BaseIO Unit := do
       for h : i in [0:p.size] do ds := ds.push ((← toFloat p[i]) - (← toFloat q[i]!))
       return .float (norm ds),
     ← fnS "math" "fsum" "seq, /" fun a => do
-      return .float (← fsum (← (← drain (← getIter a[0]!)).mapM toFloat)),
+      let it ← getIter a[0]!
+      let mut xs := #[]
+      repeat
+        let some x ← next? it | break
+        xs := xs.push (← toFloat x)
+      return .float (← fsum xs),
     ← fnS "math" "sumprod" "p, q, /" fun a => sumprod a[0]! a[1]!,
     ← fnS "math" "prod" "iterable, /, *, start=1" fun a => do
       let mut r : Value := if a[1]! matches .unbound then .int 1 else a[1]!

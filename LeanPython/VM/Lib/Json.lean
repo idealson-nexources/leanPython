@@ -191,14 +191,21 @@ partial def encode (e : Encoder) (out : Cell String) (v : Value) : M Unit := do
       let items ← if e.sort || v matches .obj .. then do
           let items ← toArr (← callMeth v "items" #[])
           let items ← if e.sort then sortV items .none false else pure items
-          items.mapM fun x => do match x.prim with
+          some <$> items.mapM fun x => do match x.prim with
             | .tuple #[a, b] => return (a, b)
             | _ => valueError "items must return 2-tuples"
-        else pure (← rdDict d).items
-      if items.isEmpty then w "{}" else
+        else pure none
+      if items.any (·.isEmpty) then w "{}" else
       let mut first := true
+      let mut i := 0
       w "{"
-      for (k, x) in items do
+      repeat
+        -- `default` may change the dict
+        let next ← match items with
+          | some items => pure (items[i]?.map fun (k, x) => (i, k, x))
+          | none => pure ((nextEntry (← rdDict d) i).map fun (j, e) => (j, e.k, e.v))
+        let some (j, k, x) := next | break
+        i := j + 1
         let ks ← match k.prim with
           | .str s => pure (some (k, s))
           | .float f => do let s ← flt f; pure (some (.str s, s))
