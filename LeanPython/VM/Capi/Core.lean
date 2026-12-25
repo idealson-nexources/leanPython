@@ -152,7 +152,7 @@ a page of macOS. -/
   r_; })"]
 private opaque tablePrim (which op : UInt32) (k v : USize) : BaseIO USize
 -- in one place only: the tables are static variables of this expression
-@[noinline] private def tableOp (which op : UInt32) (k v : USize) : BaseIO USize := tablePrim which op k v
+@[noinline] def tableOp (which op : UInt32) (k v : USize) : BaseIO USize := tablePrim which op k v
 /-- Is table 2 kept? -/
 initialize backOn : Cell Bool ← mkCell false
 /-- Keys of objects are multiples of 8, or 2 or 4 more; those of nodes are odd. -/
@@ -250,6 +250,8 @@ def incRef (p : USize) : BaseIO Unit := do
 def fMirror : USize := (1 : USize) <<< 40
 def fPayload : USize := (1 : USize) <<< 41
 def fAttrs : USize := (1 : USize) <<< 42
+/-- Of the type of a class written in Python: it is counted, and ends with the class. Those of other classes stay for ever. -/
+def fOurs : USize := (1 : USize) <<< 43
 def fHeap : USize := (1 : USize) <<< 9
 def fInt : USize := (1 : USize) <<< 24
 def fList : USize := (1 : USize) <<< 25
@@ -457,6 +459,11 @@ initialize wrapBuffer : Cell (Value → USize → USize → M Value) ← mkCell 
 initialize startHooks : Cell (Array (M Unit)) ← mkCell #[]
 /-- References to give back once the lists are written. -/
 initialize lateRefs : Cell (Array USize) ← mkCell #[]
+/-- Give back the reference of a block to its type; the last one at the next safe point. -/
+def typeBack (ty : USize) : BaseIO Unit := do
+  let n ← peek ty
+  if neg32 n then return
+  if n > 1 then poke ty (n - 1) else lateRefs.modify (·.push ty)
 /-- Long lists and tuples whose blocks stay between two calls, with their sizes (see `keepBig`), the oldest first. -/
 initialize kept : Cell (Array (USize × Nat)) ← mkCell #[]
 def keptItems : Nat := 1000000
@@ -742,7 +749,7 @@ def endSleeper (p : USize) : BaseIO Unit := do
     if (← peek (heldAt p)) != 0 then discard <| heldFreed 1
     emptySleeper p (← peek (workAt p))
     cfree (p - prefixSize)
-    if !neg32 (← peek ty) then lateRefs.modify (·.push ty)
+    typeBack ty
 /-- Note the mirror of the value with this key; nothing else writes one into the table. The key is often the address of what Lean has just made, where
 something may have ended that has a sleeping block: without its place in the table nothing would find that one again. -/
 def mirrorSet (key p : USize) : BaseIO Unit := do
@@ -770,9 +777,8 @@ private opaque pushPrim (v x : USize) : BaseIO Unit
 private opaque pushAllPrim (v at_ n : USize) : BaseIO Unit
 @[noinline] def pushWords (v at_ n : USize) : BaseIO Unit := pushAllPrim v at_ n
 /-- Free the sleeping blocks of the objects that ended: nothing tells their end. All sleeping blocks are looked at: done when there are twice as many as were
-left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). `awake` is 0, or a growing array that gets the
-keys of the blocks that C or other blocks hold and that may hold others: where the collector begins (`graphOf`). -/
-def sweepSleepers (awake : USize := 0) : BaseIO Unit := do
+left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). -/
+def sweepSleepers : BaseIO Unit := do
   let mut gone := #[]
   let mut found := 0
   let places ← tableOp 0 4 0 0
@@ -781,13 +787,10 @@ def sweepSleepers (awake : USize := 0) : BaseIO Unit := do
     let key ← tableOp 0 5 i 0
     let p ← tableOp 0 6 i 0
     i ← tableOp 0 3 (i + 1) 0
-    let fl ← flagsOf (← tyOf p)
     -- a type may be of an extension, without words before it: what stands there says nothing
-    if fl &&& fType == 0 then
-      if ← asleep p then
-        found := found + 1
-        if !(← stillThere key) then gone := gone.push key
-      else if awake != 0 && fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) == 0 then pushWord awake key
+    if (← flagsOf (← tyOf p)) &&& fType == 0 then if ← asleep p then
+      found := found + 1
+      if !(← stillThere key) then gone := gone.push key
   if Gc.gcCheck then if found != (← numAsleep.get) then
     discard <| (IO.eprintln s!"gc: {found} sleeping blocks are in the table, {← numAsleep.get} were counted").toBaseIO
     discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
@@ -799,11 +802,11 @@ def sweepSleepers (awake : USize := 0) : BaseIO Unit := do
   sweptAt.set left
   sleepLimit.set (max 20000 (2 * left))
 /-- The same for a collection: a full one, or when a quarter of them are new. Those left by the last time may have ended since: a program that lets go of
-what it got from C makes no new ones. `awake`: see `sweepSleepers`; a collection of the young objects leaves it empty. -/
-def sweepNow (awake : USize) : BaseIO Unit := do
-  if (← Gc.grownUp.get).isNone then sweepSleepers awake else
-    let n ← sweptAt.get
-    if (← numAsleep.get) > n + n / 4 then sweepSleepers
+what it got from C makes no new ones. -/
+def sweepNow : BaseIO Unit := do
+  let n ← sweptAt.get
+  let now ← numAsleep.get
+  if ← (if now > n + n / 4 then pure true else if now == 0 then pure false else (·.isNone) <$> Gc.grownUp.get) then sweepSleepers
 /-- Block for a value of this key: the one that it had, if it sleeps. -/
 def blockFor (key ty size : USize) : BaseIO USize := do
   let p ← if key == 0 then pure 0 else mirrorAt key
@@ -823,7 +826,7 @@ def blockFor (key ty size : USize) : BaseIO USize := do
   if old != ty then
     incRef ty
     poke (p + 8) ty
-    if !neg32 (← peek old) then lateRefs.modify (·.push old)
+    typeBack old
   return p
 -- The class of an instance stands in its value, which `__class__` changes in place: what C gets again must be that very value. A sleeping block
 -- remembers where it was (`extraAt`) and how it began (bits 8 to 23 of `workAt`); it may have ended, and something else have its place.
@@ -837,7 +840,7 @@ private opaque instPrim (a shape cell : USize) : BaseIO (Option Value)
 def sleepKind : Value → USize
   | .list _ => 1 | .dict _ => 2 | .set _ => 3 | .fset _ => 4 | .bytearray _ => 5 | .mview _ => 6 | .func _ => 7 | .module _ => 8 | .obj _ _ .unbound => 9
   | .prop _ => 10 | .staticm _ => 11 | .classm _ => 12 | .desc g _ => if g then 13 else 14 | .bi _ k _ => 16 + k.toUSize | _ => 0
-/-- Has this value a cell of its own that stands for it? Types stay for ever by themselves. -/
+/-- Has this value a cell of its own that stands for it? Types stay by themselves as long as their class. -/
 def hasCell : Value → Bool
   | .str _ | .bytes _ | .tuple _ | .cls _ | .unbound | .dummy | .none | .bool _ | .int _ | .float _ | .complex .. | .ellipsis | .notImpl | .slice .. | .range ..
   | .meth .. | .owned .. | .mproxy _ | .dview .. | .super .. => false
@@ -1167,6 +1170,10 @@ partial def typeC (c : Value) : BaseIO USize := do
   -- a metaclass written in C has more fields
   let mt ← typeOfM c
   let room ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
+  -- it ends with its class, but for those whose metaclass is written in C, which may hold more in it than is known here
+  let ours ← if own != 0 || d.builtin || d.native then pure false else if let .cls m := mt then
+      (← rdCls m).mro.allM fun k => do if let .cls k := k then return !(← rdCls k).native else return true
+    else pure false
   let p ← if own != 0 then pure own else if told != 0 then if (← roomOf told) ≥ room then pure told else blockAlloc room else blockAlloc room
   unplace r.raw
   if told != 0 && told != p then cfree (told - prefixSize)
@@ -1181,11 +1188,13 @@ partial def typeC (c : Value) : BaseIO USize := do
   let mut fl : Nat := (← get "__flags__").toNat
   let basicsize ← get "__basicsize__"
   asking.set old
-  poke p immortal
+  poke p (if ours then 1 else immortal)
   mirrorSet r.raw p
   poke (p + Off.ty.tp_cache) (← ownV c)
   poke (p + Off.ty.tp_name) (← cdup (← tpName c))
-  poke (p + 8) (← typeC (← typeOfM c))
+  let mtP ← typeC mt
+  incRef mtP
+  poke (p + 8) mtP
   let bases ← d.bases.mapM typeC
   let base := bases[0]?.getD 0
   -- the first base that adds to the layout
@@ -1204,7 +1213,8 @@ partial def typeC (c : Value) : BaseIO USize := do
   let isMeta := (fl.toUSize ||| (← if base == 0 then pure 0 else flagsOf base)) &&& fType != 0
   -- ready, with the version it already has
   poke32 (p + Off.ty.tp_version_tag) (← rdCls r).vtag.toUInt32
-  poke (p + Off.ty.tp_flags) (((fl ||| 0x1000).toUSize &&& ~~~0x80000) ||| (if (← rdCls r).vtag != 0 then 0x80000 else 0) ||| (if isMeta then 0 else fMirror))
+  poke (p + Off.ty.tp_flags) (((fl ||| 0x1000).toUSize &&& ~~~0x80000) ||| (if (← rdCls r).vtag != 0 then 0x80000 else 0) ||| (if isMeta then 0 else fMirror) ||| (if ours then fOurs else 0))
+  if base != 0 then incRef base
   poke (p + Off.ty.tp_base) base
   poke (p + Off.ty.tp_dealloc) (← symAddr "PyLean_dealloc")
   poke (p + Off.ty.tp_free) (← symAddr (if fl &&& 0x4000 != 0 then "PyObject_GC_Del" else "PyObject_Free"))
@@ -1216,6 +1226,9 @@ partial def typeC (c : Value) : BaseIO USize := do
   poke (p + Off.ty.tp_mro) (← toC (.tuple d.mro))
   poke (p + Off.ty.tp_dict) (← toC (.dict d.ns))
   (← fillType.get) c p
+  if ours then
+    let g ← mkRef p (← mkU ())
+    modCls r ({ · with cref := some g })
   return p
 end
 
@@ -1245,6 +1258,27 @@ where
     poke (ty + Off.ty.tp_cache) (← ownV (.cls r))
     return .cls r
 
+-- The end of the type of a class written in Python (`fOurs`): the class holds its type (`cref`), and the type the class (`tp_cache`), so that only the
+-- collector ends them. It empties the class first; objects of C that go with it still have the type, whose functions run then.
+/-- Has the collector emptied this cell? -/
+@[extern c inline "((uint8_t)lean_is_scalar(((lean_ref_object*)#1)->m_value))"] private opaque emptiedPrim (r : USize) : BaseIO Bool
+@[noinline] def emptied (r : USize) : BaseIO Bool := emptiedPrim r
+/-- Does the class of this type live? -/
+def typeLives (p : USize) : BaseIO Bool := do
+  let .cls r ← getV (← peek (p + Off.ty.tp_cache)) | return true
+  if ← emptied r.raw then return false
+  return (← rdCls r).cref.isSome
+/-- What stands for a class that was emptied, for the C code that still asks: its name, its bases, no attribute. -/
+partial def husk (p : USize) : BaseIO Unit := do
+  let .cls r ← getV (← peek (p + Off.ty.tp_cache)) | return
+  if !(← emptied r.raw) then return
+  let base ← peek (p + Off.ty.tp_base)
+  if (← flagsOf base) &&& fOurs != 0 then husk base
+  let .ok b@(.cls br) ← (clsOf base).toBaseIO | return
+  let d ← rdCls br
+  (r.ref ClassData).set { d with
+    name := ((← cstr (← peek (p + Off.ty.tp_name))).splitOn ".").getLast!, qual := "", bases := #[b], mro := #[.cls r] ++ d.mro, ns := ← mkU Dict.empty
+    mcls := .unbound, builtin := false, subs := #[], vtag := 0, guard := none, ext := none, cref := none }
 /-- Position of the list of weak references in an object, 0 if C code does not see it. -/
 def weakListAt (p : USize) : BaseIO USize := do
   let o ← peek ((← tyOf p) + Off.ty.tp_weaklistoffset)
@@ -2177,10 +2211,33 @@ def inModules (r : U) : BaseIO Bool := do
   let some (.str n) := ((← rdDict r).getStr? "__name__").map Value.prim | return false
   let some (.module q) := (← rdDict sysModules).getStr? n | return false
   return q.addr == r.addr
+/-- No reference to the type of a class written in Python is left: that of the class went with it. -/
+def endType (p : USize) : BaseIO Unit := do
+  let w ← peek (p + Off.ty.tp_cache)
+  let .cls r ← getV w | return
+  -- C code gave back more than it took: this one stays
+  if ← typeLives p then return ← poke p immortal
+  typeGone
+  if (← mirrorGet r.raw) == p then discard <| table 0 2 r.raw 0
+  -- a class that was only emptied is in its own `mro`
+  if !(← emptied r.raw) then modCls r ({ · with mro := #[], bases := #[] })
+  let mt ← tyOf p
+  let mut out := #[]
+  for o in [Off.ty.tp_dict, Off.ty.tp_mro, Off.ty.tp_bases, Off.ty.tp_base, Off.ht.ht_name, Off.ht.ht_qualname, Off.ht.ht_slots] do
+    let q ← peek (p + o)
+    poke (p + o) 0
+    if q != 0 then out := out.push q
+  -- else `tp_dealloc` of the metaclass does it
+  if (← peek (mt + Off.ty.tp_dealloc)) == (← symAddr "PyLean_dealloc") then out := out.push mt
+  cfree (← peek (p + Off.ty.tp_name))
+  blockFree p
+  dropWord w
+  for q in out do decRef q
 /-- `tp_dealloc` of every type of Lean. -/
 @[export PyLean_dealloc] def mirrorFree (p : USize) : BaseIO Unit := do
   let ty ← tyOf p
   let fl ← flagsOf ty
+  if fl &&& fType != 0 then if (← flagsOf p) &&& fOurs != 0 then return ← endType p
   -- what is nested without end ends in several times, as with the trashcan of CPython
   if fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr) == 0 then if ← stackLow then
     poke p 1

@@ -25,6 +25,22 @@ static PyTypeObject Open = {PyVarObject_HEAD_INIT(0, 0) .tp_name = "cycle.Open",
 static PyTypeObject Shut = {PyVarObject_HEAD_INIT(0, 0) .tp_name = "cycle.Shut", .tp_basicsize = sizeof(Box), .tp_flags = Py_TPFLAGS_DEFAULT,
     .tp_new = box_new, .tp_dealloc = (destructor)box_free};
 
+/* its functions run when the class that the program made from it is gone; they use the type */
+static char ends[1000];
+static void last_free(Box *b) {
+    PyTypeObject *t = Py_TYPE(b); PyObject_GC_UnTrack(b);
+    size_t n = strlen(ends); snprintf(ends + n, sizeof(ends) - n, "%s (%s) %d%d ", t->tp_name, t->tp_base->tp_name, PyObject_TypeCheck((PyObject *)b, t->tp_base), PyObject_IsInstance((PyObject *)b, (PyObject *)t->tp_base));
+    Py_CLEAR(b->it); t->tp_free(b);
+}
+static PyTypeObject Last = {PyVarObject_HEAD_INIT(0, 0) .tp_name = "cycle.Last", .tp_basicsize = sizeof(Box), .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_BASETYPE,
+    .tp_new = box_new, .tp_dealloc = (destructor)last_free, .tp_traverse = (traverseproc)box_traverse};
+static PyObject *ended(PyObject *m, PyObject *a) { PyObject *r = PyUnicode_FromString(ends); ends[0] = 0; return r; }
+/* the same as a heap type, which has a reference from each object */
+static int spec_traverse(Box *b, visitproc visit, void *arg) { Py_VISIT(Py_TYPE(b)); Py_VISIT(b->it); return 0; }
+static void spec_free(Box *b) { PyTypeObject *t = Py_TYPE(b); PyObject_GC_UnTrack(b); Py_CLEAR(b->it); t->tp_free(b); Py_DECREF(t); }
+static PyType_Slot spec_slots[] = {{Py_tp_new, box_new}, {Py_tp_dealloc, spec_free}, {Py_tp_traverse, spec_traverse}, {Py_tp_clear, box_clear}, {0}};
+static PyType_Spec spec = {"cycle.Spec", sizeof(Box), 0, Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_BASETYPE, spec_slots};
+
 /* what is given is looked at in one of these ways, and nothing is kept */
 static PyObject *look(PyObject *m, PyObject *o) { Py_RETURN_NONE; }
 static PyObject *back(PyObject *m, PyObject *o) { return Py_NewRef(o); }
@@ -59,6 +75,16 @@ static PyObject *attribute(PyObject *m, PyObject *o) {
     PyObject **p = _PyObject_GetDictPtr(o); if (p && *p) { i = PyObject_GetIter(*p); Py_XDECREF(i); }
     Py_RETURN_NONE;
 }
+/* its type, or itself if it is one: fields, versions, bases */
+static PyObject *of_type(PyObject *m, PyObject *o) {
+    PyTypeObject *t = PyType_Check(o) ? (PyTypeObject *)o : Py_TYPE(o); int n = 0;
+    for (PyTypeObject *b = t; b; b = b->tp_base) n++;
+    for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(t->tp_mro); i++) n += PyType_IsSubtype(t, (PyTypeObject *)PyTuple_GET_ITEM(t->tp_mro, i));
+    for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(t->tp_bases); i++) n += PyType_Check(PyTuple_GET_ITEM(t->tp_bases, i));
+    PyUnstable_Type_AssignVersionTag(t); if (t->tp_flags & Py_TPFLAGS_HEAPTYPE) PyType_Modified(t); PyUnstable_Type_AssignVersionTag(t);
+    PyObject *l = PyObject_CallMethod((PyObject *)t, "__subclasses__", t == &PyType_Type ? "O" : NULL, t), *q = PyType_GetQualName(t), *f = PyType_FromSpecWithBases(&spec, NULL);
+    PyErr_Clear(); Py_XDECREF(l); Py_XDECREF(q); Py_XDECREF(f); return PyLong_FromLong(n);
+}
 /* the weak reference is made here, with a callback that is the object itself when that can be called */
 static PyObject *weakly(PyObject *m, PyObject *o) {
     PyObject *w = PyWeakref_NewRef(o, PyCallable_Check(o) ? o : NULL); if (!w) { PyErr_Clear(); Py_RETURN_NONE; }
@@ -66,10 +92,11 @@ static PyObject *weakly(PyObject *m, PyObject *o) {
 }
 
 /* kept: by a static variable */
-static PyObject *held[64]; static int num;
-static PyObject *keep(PyObject *m, PyObject *o) { if (num == 64) Py_RETURN_NONE; held[num++] = Py_NewRef(o); return PyLong_FromSize_t((size_t)o); }
+static PyObject *held[100]; static int num;
+static PyObject *keep(PyObject *m, PyObject *o) { if (num == 100) Py_RETURN_NONE; held[num++] = Py_NewRef(o); return PyLong_FromSize_t((size_t)o); }
 static PyObject *kept(PyObject *m, PyObject *i) { long k = PyLong_AsLong(i); return PyLong_FromSize_t((size_t)held[k]); }
 static PyObject *again(PyObject *m, PyObject *i) { return Py_NewRef(held[PyLong_AsLong(i)]); }
+static PyObject *kept_type(PyObject *m, PyObject *i) { return PyUnicode_FromString(Py_TYPE(held[PyLong_AsLong(i)])->tp_name); }
 static PyObject *let_go(PyObject *m, PyObject *a) { while (num > 0) Py_CLEAR(held[--num]); Py_RETURN_NONE; }
 /* the argument, and what it lends, are used after a collection that code called from here made */
 #define LENT(o) (PyList_Check(o) ? PyList_GET_ITEM(o, 0) : PyFunction_Check(o) ? (PyFunction_GET_CLOSURE(o) ? PyFunction_GET_CLOSURE(o) : PyFunction_GET_KW_DEFAULTS(o)) : PyCell_Check(o) ? PyCell_GET(o) : (PyObject *)Py_TYPE(o))
@@ -86,10 +113,11 @@ static PyObject *address(PyObject *m, PyObject *o) { PyObject *n = PyLong_FromVo
 static PyObject *memory(PyObject *m, PyObject *a) { return PyLong_FromSsize_t(now()); }
 
 static PyMethodDef d[] = {{"look", look, METH_O}, {"back", back, METH_O}, {"take", take, METH_O}, {"as_self", as_self, METH_O}, {"boxed", boxed, METH_O}, {"within", within, METH_O},
-    {"attribute", attribute, METH_O}, {"weakly", weakly, METH_O}, {"keep", keep, METH_O}, {"kept", kept, METH_O}, {"again", again, METH_O}, {"let_go", let_go, METH_NOARGS},
+    {"attribute", attribute, METH_O}, {"weakly", weakly, METH_O}, {"of_type", of_type, METH_O}, {"ended", ended, METH_NOARGS}, {"keep", keep, METH_O}, {"kept", kept, METH_O}, {"again", again, METH_O}, {"kept_type", kept_type, METH_O}, {"let_go", let_go, METH_NOARGS},
     {"during", during, METH_VARARGS}, {"address", address, METH_O}, {"memory", memory, METH_NOARGS}, {0}};
 static struct PyModuleDef M = {PyModuleDef_HEAD_INIT, "cycle", 0, -1, d};
 PyMODINIT_FUNC PyInit_cycle(void) {
-    PyObject *m = PyModule_Create(&M); if (!m || PyType_Ready(&Open) || PyType_Ready(&Shut)) return NULL;
-    PyModule_AddObjectRef(m, "Open", (PyObject *)&Open); PyModule_AddObjectRef(m, "Shut", (PyObject *)&Shut); return m;
+    PyObject *m = PyModule_Create(&M); if (!m || PyType_Ready(&Open) || PyType_Ready(&Shut) || PyType_Ready(&Last)) return NULL;
+    PyModule_AddObjectRef(m, "Open", (PyObject *)&Open); PyModule_AddObjectRef(m, "Shut", (PyObject *)&Shut);
+    PyModule_AddObjectRef(m, "Last", (PyObject *)&Last); PyModule_AddObject(m, "Spec", PyType_FromSpec(&spec)); return m;
 }

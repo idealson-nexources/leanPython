@@ -167,8 +167,14 @@ def sizeC (o : USize) : BaseIO USize := do
   let s ← if spec == 0 then pure (Value.str "") else fromC spec
   if !(s.prim matches .str _) then raise "SystemError" s!"Format specifier must be a string, not {← typeName s}"
   formatObj (← fromC o) s
+@[extern c inline "({ extern char PyType_Type[]; (size_t)PyType_Type; })"] private opaque typeTyP (u : Unit) : USize
 @[export PyObject_IsInstance] def isInstanceC (o c : USize) : BaseIO USize := do
-  if (← tyOf o) == c then return 1
+  let t ← tyOf o
+  if t == c then return 1
+  -- as in C, without a reference to the object: `tp_dealloc` may ask
+  if (← tyOf c) == typeTyP () then
+    let (a, b) := (← peek (t + Off.ty.tp_cache), ← peek (c + Off.ty.tp_cache))
+    if a != 0 && b != 0 then if let (.cls a, .cls b) := (← getV a, ← getV b) then if ← inMro a b then return 1
   bool0 do isInstance (← fromC o) (← fromC c)
 @[export PyObject_IsSubclass] def isSubclassC (o c : USize) : BaseIO USize := do
   if o == c then return 1

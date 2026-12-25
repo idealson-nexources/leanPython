@@ -1085,6 +1085,8 @@ structure ClassData where
   guard : Option Guard := none
   /-- Native state attached by a metaclass (`ctypes`). -/
   ext : Option U := none
+  /-- Reference to the type that C code knows for a class written in Python, which ends with the class (`typeC` in `Capi/Core.lean`). -/
+  cref : Option Guard := none
 instance : Nonempty ClassData := ⟨{ name := "", bases := #[], mro := #[], ns := Classical.choice inferInstance, mcls := .none }⟩
 
 /-- A value was changed in place, not through its cell: the collector must not rely on what it knew (see `Gc.loosen`). -/

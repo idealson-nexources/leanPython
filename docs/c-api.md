@@ -37,7 +37,7 @@ Most calls of the API by an extension begin and end in C. These are done without
 
 ## Not done, in this order
 1. **Two figures to measure again on `acc1534`**: the message of `774ee10` gives 5,652 million instructions for a list of 5,000,000 lists (6,923 before), measured on an earlier build of the lot. And short loops of `json.loads` seemed dearer in one test (12,144 a turn against 4,834); `json.loads` itself did not change in the 64 programs, so a guess: that test counted a first compilation.
-2. **A class that C code has seen never ends** (3 KB): let its type end with it. Start in `Type.lean`, where a class gets its type.
+2. **A type written in C never ends**, `PyType_FromSpec` included, nor does a class whose metaclass is written in C: CPython frees a heap type that nothing refers to. Start at `newType` in `Type.lean` and at `ours` in `typeC`.
 3. **Speed of calls to C**: an empty call takes 0.59 µs, 0.05 in CPython (measured before the last lots). Start at `callC`, `calmIn`, `calmOut`.
 4. **Cost of a collection** for each object that it looks at: about 1,100 instructions before the last lot, not measured since.
 5. Embedding: a `pyvenv.cfg` beside the program that embeds.
@@ -54,7 +54,7 @@ numba relies on three things that CPython allows and does not promise. How each 
   **The number must not change while the class lives**: the place has to be as large as what `typeC` will ask, so the metaclass and its bases are looked at.
   `test_borrow.py` compares the addresses of all classes of the interpreter before and after C sees them, and those of metaclasses written in C.
 
-Nothing tells the end of a class: places are looked through when there are twice as many as the last time (`sweepPlaces`, from 1024). `test_leak.py` has a case for each of these.
+Nothing tells the end of a class that C code has not seen: places are looked through when there are twice as many as the last time (`sweepPlaces`, from 1024). `test_leak.py` has a case for each of these.
 
 ## Watchers of dicts, functions and code objects
 `Capi/Observe.lean`, and `Watched.lean` for the hooks that the common code calls. Nothing may cost more in a program that has none, so that no write looks at a table:
@@ -65,14 +65,16 @@ Nothing tells the end of a class: places are looked through when there are twice
 
 ## Cycles that go through blocks
 A block of a list, of a function, of a cell owns the blocks of what it holds, so a cycle may go through blocks alone. `Collect.lean`, `graphOf`:
-- It begins with the objects that C tracks, and with every block that something holds (`awake`, noted by `sweepSleepers` in the same walk through the table) and that may hold others (`holds`).
+- It begins with the objects that C tracks, and with every block that something holds (`noteAwake`) and that may hold others (`holds`).
   A block is a node with its count; each reference that another node has to it is taken off; what is left is a reference of C (a static variable, a field of an object
   without `tp_traverse`, an argument of a call that goes on), and the block stays, at its address, with what it holds.
 - Every reference that a block owns must be told (`mirrorRefs`, `lentRefs`), or it counts as one of C and its cycle stays for ever; one told twice would end an object in use.
 - An address told as a number (`PyLong_FromVoidPtr`, `id()` of a proxy) keeps the block as long as something else has the object, not longer (`dropTold`).
 - After a full collection that ended something, the blocks asleep are looked at again (`tidy`): those of what it ended would wait for the next one.
-- Nothing is allocated for a node: a collection takes 1 µs for each block that C holds, and nothing more in a program that gave nothing to C.
-- `tests/capi/test_cycle.py`: 52 kinds of objects given to C in 8 ways, and kept by it in 3.
+- The type of a class written in Python (`fOurs`) is such a block, that begins with the reference of its class (`cref`). `noteAwake` counts the sleeping blocks of each type, whose
+  reference to it keeps nothing alive. The cells are emptied before C code frees what goes with them, and that code asks for the type: it finds the bases, the name and no attribute (`husk`).
+- Nothing is allocated for a node: a full collection takes 1 µs for each block that C holds, 3 µs for each class that it has seen, 660 instructions for each block that sleeps, and nothing more in a program that gave nothing to C.
+- `tests/capi/test_cycle.py`: 70 kinds of objects given to C in 8 ways, and kept by it in 3.
 
 ## What an object takes
 Bytes for each of 300,000 objects that an extension makes and holds (resident memory of the process), on `06e0b1d`; `before` is `d47f877`, `looked at` is after Lean has asked for the value:

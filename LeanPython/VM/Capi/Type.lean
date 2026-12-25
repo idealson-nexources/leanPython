@@ -591,6 +591,20 @@ initialize fillType.set fun c t => ignoring "Exception ignored in the type of: "
     initSlots
     classChanged.set (some fun c n => ignoring "Exception ignored in the type of: " c (changed c n))
   fill c t
+initialize classSet.set fun v c => do
+  let p ← match v with
+    | .obj .. => match ← nativeOf v with | 0 => mirrorGet (← keyOf v) | p => pure p
+    | .cls r => mirrorGet r.raw
+    | _ => return
+  -- a sleeping block gets its type when it wakes
+  if p == 0 then return
+  let old ← tyOf p
+  if (← flagsOf old) &&& fMirror != 0 then if ← asleep p then return
+  let new ← typeC c
+  if new == old || (← flagsOf old) &&& fMirror != (← flagsOf new) &&& fMirror then return
+  incRef new
+  poke (p + 8) new
+  typeBack old
 initialize nativeNew.set fun c prim => do
   match ← (newNative c prim).toBaseIO with
   | .ok r => return r

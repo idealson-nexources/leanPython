@@ -12,6 +12,9 @@ def stopIter {α : Type} (r : Value) : M α := do
 -- object
 -- ============================================================
 
+/-- The class of an object was set: `Py_TYPE` of what C has of it follows (`Capi/Type.lean`). -/
+initialize classSet : Cell (Value → Value → M Unit) ← mkCell fun _ _ => pure ()
+
 def defaultRepr (v : Value) : M String := do
   return s!"<{← qualName (← typeOfM v)} object at {← idText v}>"
 
@@ -343,11 +346,13 @@ where
       if od.builtin || nd.builtin && !(isCls c moduleT) then bad
       if (isCls c moduleT || (← isSubclassRaw c moduleT)) && (← isSubclassRaw old moduleT) then
         setObjClass v c
+        (← classSet.get) v c
         return
       if nd.builtin then bad
       if !(← sameLayout od nd) || od.hasDict != nd.hasDict || od.hasWeak != nd.hasWeak then
         typeError s!"__class__ assignment: '{nd.name}' object layout differs from '{od.name}'"
       setObjClass v c
+      (← classSet.get) v c
     | .module _ => do
       if isCls c moduleT then return
       let nd ← rdCls nr
@@ -360,6 +365,7 @@ where
       if (← rdCls or).builtin && !isCls old typeT || (← rdCls nr).builtin && !isCls c typeT || (← rdCls r).builtin || !(← isSubclassRaw c typeT) then
         typeError "__class__ assignment only supported for mutable types or ModuleType subclasses"
       modCls r ({ · with mcls := if isCls c typeT then .unbound else c })
+      (← classSet.get) v c
     | _ => typeError "__class__ assignment only supported for mutable types or ModuleType subclasses"
 
 -- ============================================================

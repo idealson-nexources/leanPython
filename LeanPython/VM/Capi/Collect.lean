@@ -41,6 +41,8 @@ private def moreOwned (v : Value) : BaseIO (List USize) := do
     | .mview _ => [viewAt + Off.buf.obj]
     | .weak _ => [wrCallback]
     | _ => []
+/-- What the type of a class written in Python owns, but for its texts, which hold nothing. -/
+private def typeFields : List USize := [Off.ty.tp_base, Off.ty.tp_bases, Off.ty.tp_mro, Off.ty.tp_dict, Off.ht.ht_slots]
 /-- The fields of a block that `unlinkMirror` empties: like the C types that have no `tp_clear`, tuples are left out. -/
 private def clearable (p fl : USize) : BaseIO (List USize) := do
   let word ← peek (wordAt p)
@@ -51,11 +53,14 @@ private def clearable (p fl : USize) : BaseIO (List USize) := do
   return ownedFields fl v ++ (← moreOwned v)
 /-- Has this mirror anything for `unlinkMirror`? -/
 private def holds (p fl : USize) : BaseIO Bool := do
-  if fl &&& fList != 0 then return true
+  if fl &&& (fList ||| fType) != 0 then return true
   if (← peek (extraAt p)) != 0 then return true
   return !(← clearable p fl).isEmpty
 /-- References that a mirror owns, but for that to its type. -/
 private def mirrorRefs (p fl out : USize) : BaseIO Unit := do
+  if fl &&& fType != 0 then
+    for o in typeFields do pushWords out (p + o) 1
+    return
   let word ← peek (wordAt p)
   if fl &&& fTuple != 0 then pushWords out (p + Off.tuple.ob_item) (← peek (p + Off.var.ob_size))
   else if fl &&& fList != 0 then pushWords out (← peek (p + Off.list.ob_item)) (← peek (p + Off.var.ob_size))
@@ -79,6 +84,7 @@ private def mend (p : USize) : BaseIO Unit := do
 private def ownWord (out w : USize) : BaseIO Unit := do if w != 0 && w &&& 1 == 0 then pushWord out w
 /-- Lean objects that a node owns. -/
 private def leanRefs (p fl out : USize) : BaseIO Unit := do
+  if fl &&& fType != 0 then return ← ownWord out (← peek (p + Off.ty.tp_cache))
   if fl &&& fList != 0 then if fl &&& (fMirror ||| fPayload) != 0 then
     let n ← nodeOf p
     if n != 0 then ownWord out (← peek (n + 24))
@@ -95,10 +101,12 @@ private def graphNode (nodes p refs native waits : USize) : BaseIO USize := do
   poke (workAt p) (((← peek (workAt p)) &&& doneBit) ||| i)
   return i
 /-- References to an object that are to be explained. -/
-private def refsOf (p : USize) : BaseIO USize := do
+private def refsOf (p fl : USize) : BaseIO USize := do
   let n ← peek p
   -- one that is being freed is left alone
-  return if n == 0 || neg32 n then (1 : USize) <<< 40 else n
+  if n == 0 || neg32 n then return (1 : USize) <<< 40
+  -- see `noteAwake`
+  if fl &&& fType != 0 then return n - (← peek (extraAt p)) else return n
 private def nodeAt (nodes i : USize) : BaseIO USize := return (← peek (nodes + 16)) + nodeSize * i
 private def noNode : USize := 0 - 1
 /-- Number of the node of an object, or `noNode`. -/
@@ -117,15 +125,17 @@ private partial def nameEdges (nodes edges k stop : USize) : BaseIO Unit := do
     let q ← peek ((← peek (edges + 16)) + 8 * k)
     let e ← if neg32 (← peek q) then pure 0 else do
       let fl ← flagsOf (← tyOf q)
-      if fl &&& fType != 0 then pure 0
+      -- most types stay for ever
+      let type ← if fl &&& fType == 0 then pure false else pure ((← flagsOf q) &&& fOurs != 0)
+      if fl &&& fType != 0 && !type then pure 0
       else if fl &&& (fMirror ||| 0x4000) == 0 then pure 0
       else
         let j ← numberOf nodes q
         if j != noNode then
           less nodes j
           pure (2 * j + 1)
-        else if fl &&& fMirror == 0 then pure 0 else
-          let j ← graphNode nodes q ((← refsOf q) - 1) (if ← holds q fl then 2 else 0) 0
+        else if fl &&& fMirror == 0 && !type then pure 0 else
+          let j ← graphNode nodes q ((← refsOf q fl) - 1) (if ← holds q fl then 2 else 0) 0
           pure (2 * j + 1)
     poke ((← peek (edges + 16)) + 8 * k) e
     nameEdges nodes edges (k + 1) stop
@@ -137,7 +147,9 @@ private partial def fillNodes (nodes edges i : USize) : BaseIO Unit := do
     let ty ← tyOf p
     let fl ← flagsOf ty
     let first ← peek edges
-    if fl &&& fMirror != 0 then mirrorRefs p fl edges
+    if fl &&& (fMirror ||| fType) != 0 then
+      mirrorRefs p fl edges
+      if fl &&& fOurs != 0 then pushWord edges ty
     else
       let f ← peek (ty + Off.ty.tp_traverse)
       if f != 0 then discard <| callRaw f p visitProc edges
@@ -152,7 +164,25 @@ private partial def fillNodes (nodes edges i : USize) : BaseIO Unit := do
     poke (n + 16) first
     poke (n + 24) (← peek edges)
     fillNodes nodes edges (i + 1)
-/-- See `Gc.CWorld.graph`. `awake`: keys of the mirrors where to begin, too. A cycle may go through the blocks of lists, functions or cells alone: each holds the
+/-- The blocks where the search begins, besides the objects that C tracks: those that C or other blocks hold and that may hold others, with the types of the
+classes written in Python, which are also noted in `types`. A sleeping block has a reference to its type for as long as it is there, which keeps nothing
+alive: how many there are is written in the word -8 of the type. -/
+private def noteAwake (awake types : USize) : BaseIO Unit := do
+  let places ← tableOp 0 4 0 0
+  let mut i ← tableOp 0 3 0 0
+  while i < places do
+    let p ← tableOp 0 6 i 0
+    let ty ← tyOf p
+    let fl ← flagsOf ty
+    if fl &&& fType != 0 then
+      if (← flagsOf p) &&& fOurs != 0 then
+        pushWord awake p
+        pushWord types p
+    else if ← asleep p then
+      if fl &&& fOurs != 0 then poke (extraAt ty) ((← peek (extraAt ty)) + 1)
+    else if fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) == 0 then pushWord awake p
+    i ← tableOp 0 3 (i + 1) 0
+/-- See `Gc.CWorld.graph`. `awake`: see `noteAwake`. A cycle may go through the blocks of lists, functions or cells alone: each holds the
 next one, none gets its last reference back, and nothing else leads to them. -/
 def graphOf (held : Array USize) (awake : USize) : BaseIO USize := do
   if (← peek (nextAt gcHead)) == 0 && (← peek awake) == 0 then return 0
@@ -168,15 +198,15 @@ def graphOf (held : Array USize) (awake : USize) : BaseIO USize := do
     -- an object may say that it is not to be collected for now, as a greenlet that waits: it is reached from outside
     let is ← peek (ty + Off.ty.tp_is_gc)
     let now ← if is == 0 then pure true else pure ((← callRaw is p).toUInt32 != 0)
-    let refs ← if now then refsOf p else pure ((1 : USize) <<< 40)
+    let refs ← if now then refsOf p 0 else pure ((1 : USize) <<< 40)
     discard <| graphNode nodes p refs 1 (if waits then 1 else 0)
     if ← lacks nodes edges then break
     p ← peek (nextAt p)
   let room ← peek (awake + 16)
   for i in [0:(← peek awake).toNat] do
-    -- some ended since they were noted
-    let q ← mirrorGet (← peek (room + 8 * i.toUSize))
-    if q != 0 then if ← holds q (← flagsOf (← tyOf q)) then discard <| graphNode nodes q (← refsOf q) 2 0
+    let q ← peek (room + 8 * i.toUSize)
+    let fl ← flagsOf (← tyOf q)
+    if ← holds q fl then discard <| graphNode nodes q (← refsOf q fl) 2 0
     if ← lacks nodes edges then break
   if (← peek nodes) == 0 then
     let none ← lacks nodes edges
@@ -221,6 +251,13 @@ private def clearC (p : USize) : BaseIO Unit := do
 private def unlinkMirror (p : USize) : BaseIO Unit := do
   let mut out := #[]
   let fl ← flagsOf (← tyOf p)
+  if fl &&& fType != 0 then
+    -- as `type_clear`; the class lives if `gc.garbage` got it
+    if !(← typeLives p) then for o in [Off.ty.tp_dict, Off.ty.tp_mro] do
+      let q ← peek (p + o)
+      poke (p + o) 0
+      if q != 0 then decRef q
+    return
   for o in ← clearable p fl do
     let q ← peek (p + o)
     poke (p + o) 0
@@ -308,21 +345,30 @@ initialize startHooks.modify (·.push do
   blocksOfC.set trackedNow
   let g ← mkRef noneC (← mkU ())
   let before ← mkCell 0
+  let types ← calloc 32
   Gc.cWorld.set <| some {
     refs := ← classOf g
     graph := fun held => do
       before.set (← gcStats.get).2.1
       let awake ← calloc 32
       if awake == 0 then return Gc.noGraph
-      dropKept true; dropTold; settleAll; sweepNow awake; syncOutAll.late
-      let g ← if (← peek (awake + 24)) != 0 then pure Gc.noGraph else collecting (graphOf held awake)
+      dropKept true; dropTold; settleAll; sweepNow; syncOutAll.late
+      poke types 0; poke (types + 24) 0
+      -- a collection of the young objects does not look at the others
+      if (← Gc.grownUp.get).isNone then noteAwake awake types
+      let g ← if (← peek (awake + 24)) + (← peek (types + 24)) != 0 then pure Gc.noGraph else collecting (graphOf held awake)
+      for i in [0:(← peek types).toNat] do poke (extraAt (← peek ((← peek (types + 16)) + 8 * i.toUSize))) 0
       cfree (← peek (awake + 16)); cfree awake
       return g
     free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
     hold := incRef
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
-    unlink := fun p => between (collecting (unlinkMirror p))
+    unlink := fun p => between do collecting do
+      -- the first one after the cells were emptied: no C code ran since
+      for i in [0:(← peek types).toNat] do husk (← peek ((← peek (types + 16)) + 8 * i.toUSize))
+      poke types 0
+      unlinkMirror p
     release := fun p => do mend p; between (decRef p)
     -- the sleeping blocks of what this collection ended: it had looked at them before
     tidy := do

@@ -23,7 +23,8 @@ def rounds(kind, n, count):
         room.make(kind, n); x = room.give(); assert len(x) == n; del x
     gc.collect(); return room.memory()
 for k in 0, 2, 4, 6:
-    a = rounds(k, N, 4); b = rounds(k, N, 12)
+    # free pages go back to the system or not yet: 50 to 100 MB from one round to the next, so the most at first against the least at the end
+    a = max(rounds(k, N, 2) for _ in range(3)); rounds(k, N, 4); b = min(rounds(k, N, 2) for _ in range(3))
     print(names[k], "in rounds:", "no more" if b - a < 6 << 20 else (a, b))
 # with a collection after each round: 10 to 17 MB stayed each time once, free but in pieces, since blocks of dicts that were gone lay among the arrays
 # of the collector

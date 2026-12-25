@@ -19,7 +19,8 @@ Two kinds of blocks behind a `PyObject*`; `ob_refcnt` counts C's references only
    State lives on the C side: `payload` (C subclass of dict, int, tuple...: the built-in value) in the prefix; `attrs` = the dict at `tp_dictoffset`
    (mirror sharing the same `U`), or the prefix for classes made by Lean (`__slots__`), or an empty one.
 3. **Types**: `.cls r` <-> PyTypeObject. The Lean word (owned `.cls`) stands in `tp_cache` (unused by 3.12) for every type: static symbol, block of ours,
-   or static type of a .so; so no prefix is needed. Class -> type: the same table, key = address of `r`. Built-in and C types stay for ever.
+   or static type of a .so; so no prefix is needed. Class -> type: the same table, key = address of `r`. Built-in and C types stay for ever; that of a class written in Python
+   (`fOurs`) is counted: its class holds it (`cref`), it holds its class, and the collector ends both (`endType`).
 Prefix, 48 bytes before EVERY block that we allocate (mirrors, tp_alloc, PyObject_Malloc/New, PyObject_GC_New; not PyMem_*), so that free is uniform:
    -48 next, -40 prev (collector's list), -32 Lean word (value of a mirror, payload of a native), -24 key, -16 work word of the collector, -8 extra
    (list: the Array last seen; native of a Lean class: its attrs `U`). Static objects of a .so have none: read it only if the type says so.
@@ -70,7 +71,7 @@ Nothing is done before the first load of a .so (`start`).
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
-- A class that crossed stays for ever, with its block (3 KB); asking its `id()` does not make it cross.
+- A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Those whose metaclass is written in C stay for ever.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
 - A C call that does not return, such as the loop of gevent's hub: what C released and that waits in `pool` (`poolKeep`, lowest bit set) is looked at when 16
