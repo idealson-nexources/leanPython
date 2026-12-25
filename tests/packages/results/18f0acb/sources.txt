@@ -7,3 +7,4 @@ ok     pillow 20 s
 ok     python-ldap 10 s
 ok     cryptography 51 s
 ok     gevent 146 s
+FAILED numpy 385 s: FAILED: values differ from those of CPython
