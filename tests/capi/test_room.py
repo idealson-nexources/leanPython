@@ -2,6 +2,11 @@
 import collections, gc, weakref
 import room
 
+# many dicts at once, given to Python and dropped: first of all, before anything left free memory. CPython keeps 14 bytes for each; 486 stayed here once
+room.make(0, 100); x = room.give(); del x; gc.collect(); a = room.memory()
+room.make(0, 200000); x = room.give(); del x; gc.collect()
+left = (room.memory() - a) / 200000; print("left by 200,000 dicts:", "little" if left < 200 else left)
+
 N = 100000
 names = ["dict", "dict, presized", "dict, one key", "list", "list, one item", "tuple", "text", "bytes", "int", "float"]
 # bytes for each: CPython takes 40 to 201, we take 86 to 134, 391 for a dict with a key

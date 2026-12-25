@@ -111,7 +111,8 @@ def cstr (p : USize) : BaseIO String := do
 2 keys of the mirrors by their address, once asked for (`isMirror`).
 Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 4 number of places, 5 key and 6 word of a place.
 A table gets twice the room when half of it is used, and half of it when an eighth is. Its memory comes from the system and goes back there: `malloc` keeps at its
-end, for good, twice as much as the longest block that was ever freed, which is 64 MB after a table of some hundred thousand objects. -/
+end, for good, twice as much as the longest block that was ever freed, which is 64 MB after a table of some hundred thousand objects. The smallest table has 16 KB,
+a page of macOS. -/
 @[extern c inline "({ static size_t* tab_[3]; static size_t cap_[3], num_[3]; extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); \
   uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
   if (op_ == 1 ? (num_[w_] + 1) * 2 > cap_[w_] : op_ == 2 && num_[w_] * 8 < cap_[w_] && cap_[w_] > 4096) { \
