@@ -1,0 +1,89 @@
+item b'b'
+slice b'a\x00'
+slice 1 b'ab\x00\x00'
+raw 5000000
+value b'ab'
+bytes 5000000
+view ('NotImplementedError', 'memoryview: unsupported format <c')
+field 5
+field c 2.5
+field d 3
+field d[:] [1, 2, 3]
+field e b'text'
+field f 7
+field g wide
+union 7
+union s 7
+pointer 9
+pointer [] 9
+pointer c b'r'
+cast b'qr'
+string_at b'qr'
+byref b'r'
+copy b'r'
+from_buffer b'r'
+from_buffer ba b'\x00'
+from_buffer ar b'\x00'
+setitem None
+strlen 2
+reduce 4000000
+resized (5000010, b'q')
+item b'b'
+slice b'a\x00'
+slice 1 b'ab\x00\x00'
+raw 5000000
+value b'ab'
+bytes 5000000
+view ('NotImplementedError', 'memoryview: unsupported format <c')
+field 5
+field c 2.5
+field d 3
+field d[:] [1, 2, 3]
+field e b'text'
+field f 7
+field g wide
+union 7
+union s 7
+pointer 9
+pointer [] 9
+pointer c b'r'
+cast b'qr'
+string_at b'qr'
+byref b'r'
+copy b'r'
+from_buffer b'r'
+from_buffer ba b'\x00'
+from_buffer ar b'\x00'
+setitem None
+strlen 2
+reduce 4000000
+resized (5000010, b'q')
+callback 20
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+errcheck 5
+errcheck ('checked', 6, 1)
+errcheck ('checked', 6, 1)
+restype 5
+restype 6
+restype 6
+restype 5
+restype 600
+restype 600
+argtypes 5
+argtypes 6
+argtypes 6
+errcheck in the callback 8
+copy order ('TypeError', "a bytes-like object is required, not 'int'")
+copy clear ('BufferError', 'Existing exports of data: object cannot be re-sized')
+bytearray(b'abcdefgh')
+buffer order ('TypeError', "'str' object cannot be interpreted as an integer")
+buffer clear ('ValueError', 'Buffer size too small (0 instead of at least 3 bytes)')
+set in set None
+[1, 9, 3, 4]
+pointer moved None
+6 c_int(6)
+3 5
+[5, 1, 1, 8]
+[77, 77, 3, 4]
+half ('KeyError', '2')
+[50, 51, 3, 4]

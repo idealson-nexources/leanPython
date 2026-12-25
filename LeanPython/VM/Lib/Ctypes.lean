@@ -1267,13 +1267,16 @@ def fromBuffer (t : Value) (a : Array Value) : M Value := do
   return v
 def fromBufferCopy (t : Value) (a : Array Value) : M Value := do
   let s ← (← stg t).get
+  -- the buffer is in use while the offset is converted, and read after
+  let m ← needBuf a[0]!
   let off ← if a[1]! matches .unbound then pure 0 else ssize a[1]!
-  let some b ← bytesOf? a[0]! | typeError s!"a bytes-like object is required, not '{← typeName a[0]!}'"
+  let b ← m.bytes
   if off < 0 then valueError "offset cannot be negative"
   if (s.size : Int) > (b.size : Int) - off then valueError s!"Buffer size too small ({b.size} instead of at least {s.size + off} bytes)"
   audit "ctypes.cdata/buffer" #[.int (toI (← dataPtr b)), .int b.size, .int off]
   let v ← newData t
   memWrite (← adr v) (b.extract off.toNat (off.toNat + s.size))
+  Gc.hold m
   return v
 
 def handle (dll : Value) : M USize := do
