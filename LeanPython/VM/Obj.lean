@@ -1778,7 +1778,6 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
     if ← Gc.manySeen then withFrames (Gc.anchor own worlds weakTab)
-    if gen ≥ 2 then if let some w ← Gc.cWorld.get then w.tidy
     -- without memory for the search, another one is tried soon
     let step ← if ← Gc.lacking.get then do
       discard <| keepAside 3
@@ -1789,6 +1788,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       pure step
     gcHurry.modify fun h => if !asked && h == 1 then 2 else 0
     Gc.tick step.toUSize
+    if gen ≥ 2 then if let some w ← Gc.cWorld.get then w.tidy
     let now ← Gc.memory false
     -- what was freed is not to be taken for what the program needs: the bound would double each time. To give it back, to know, costs the system some
     -- time: only when the process seems to have grown by more than a quarter, and has more than 256 MB, or a limit.
