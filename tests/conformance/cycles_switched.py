@@ -54,9 +54,45 @@ def on():
     Node()
 
 
+def threshold():
+    gc.set_threshold(5000)
+    Node()
+
+
+def never():
+    gc.set_threshold(0)
+    Node()
+    gc.set_threshold(5000)
+    Other()
+
+
 gc.set_threshold(5000)
-for turn in after, within, around, on, Node:
+for turn in after, within, around, on, threshold, never, Node:
     check(turn.__name__, turn)
+
+
+# a program that turns it on may wait for it
+def wait(name):
+    seen = []
+    gc.callbacks.append(lambda phase, info: seen.append(phase))
+    kept = []
+    while not seen and len(kept) < 10_000:
+        kept.append([])
+    print(name, "a collection comes" if seen else "no collection")
+    gc.callbacks.clear()
+
+
+gc.collect()
+gc.disable()
+wait("disabled")
+gc.enable()
+wait("enabled")
+gc.collect()
+gc.set_threshold(0)
+wait("threshold 0")
+gc.set_threshold(3000)
+wait("threshold 3000")
+gc.set_threshold(5000)
 
 # none while it is off, and what was made then counts when it is on again
 gc.collect()

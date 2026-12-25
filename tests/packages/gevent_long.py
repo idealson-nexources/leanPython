@@ -351,8 +351,8 @@ def cycles(name, turn, n):
     print(name, "bounded" if Node.most < 6 * n else f"{Node.most} alive of {10 * n}")
 
 
-cycles("cycles in greenlets", lambda: greenlet(nodes).switch(), 30000)
-cycles("cycles in greenlets of gevent", lambda: gevent.spawn(nodes).get(), 30000)
+cycles("cycles in greenlets", lambda: greenlet(nodes).switch(), 60000)
+cycles("cycles in greenlets of gevent", lambda: gevent.spawn(nodes).get(), 60000)
 
 
 def hub_in_thread():
