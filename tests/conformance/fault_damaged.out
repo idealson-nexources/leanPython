@@ -1,0 +1,5 @@
+all threads -11 ['Fatal Python error: Segmentation fault'] ['Current thread'] True
+one thread -11 ['Fatal Python error: Segmentation fault'] ['Stack (most recent call first):'] True
+two threads -11 ['Fatal Python error: Segmentation fault'] ['Thread', 'Current thread'] True
+in a loop 1 ['Timeout (0:00:01)!'] ['Thread'] True
+in a call 1 ['Timeout (0:00:01)!'] ['Thread'] True
