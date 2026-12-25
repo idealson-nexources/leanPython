@@ -20,3 +20,4 @@ Measured on 24 December 2026 at `85c881c` (the code of `ed43d48`), sha256 of the
 | `website-memory-lp4ui.txt`, `website-memory-cpyui.txt` | the same columns every 3 s, for `TestSnippets` and `TestUi` alone (98 tests) |
 | `census-lp4ui.txt` | what fills the memory of `lp4` at the end of these tests, after three `gc.collect()` (`tests/speed/census`) |
 | `trace-lp4ui.txt` | from the same image of the memory, by `../trace.cpp`: blocks counted more often than they are referred to, and what holds `AssetsBundle`, `ScssStylesheetAsset`, `TestCursor`, `Environment`. `../cycle_c.py` is the small program for the first cause |
+| `snippet-translation.txt` | the test of `website` that failed with `lp4`, alone, three times with each interpreter: it passes, close to its delay |
