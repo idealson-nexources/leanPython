@@ -250,8 +250,15 @@ def initProtocols : BaseIO Unit := do
         -- subclasses show their name
         let n ← typeName a[0]!
         return .str (← withReprGuard a[0]! s!"{n}(...)" <| recurse (units := 2) " while getting the repr of an object" do
-          let es ← (← toArr a[0]!.prim).mapM reprV
-          return if es.isEmpty then s!"{n}()" else s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
+          if (← pyLen a[0]!.prim) == 0 then return s!"{n}()"
+          -- a list of what the object itself says that it holds
+          let es ← (← toArr a[0]!).mapM reprV
+          return s!"{n}(\{" ++ ", ".intercalate es.toList ++ "})")
+    if isCls t bytearrayT then
+      reg t "__repr__" fun a _ => do
+        let s ← reprV a[0]!.prim
+        if isCls (typeOf a[0]!) t then return .str s
+        return .str ((← typeName a[0]!) ++ (s.drop "bytearray".length).toString)
     if [listT, dictT, setT, bytearrayT, keysT, itemsT].any (isCls t ·) then regV t "__hash__" .none
     else regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
     let own ← clsName t

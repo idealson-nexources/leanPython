@@ -241,7 +241,7 @@ def initDeque : BaseIO Unit := do
     return .str s
   regS dequeT "__reduce__" "" fun v _ => do
     let d ← (← dq v).get
-    let st ← match ← tryAttr v "__getstate__" with | some f => call f #[] | none => pure .none
+    let st ← askState v
     let args := match d.max with | some n => #[.tuple #[], .int n] | none => #[]
     return .tuple #[typeOf v, .tuple args, st, ← getIter v]
   for (n, op) in cmpOps do
@@ -279,9 +279,14 @@ def initDeque : BaseIO Unit := do
     let r ← if inplace then pure v else copy v
     let c ← dq r
     let d ← c.get
-    if d.max.isNone && d.size * k.toNat > 0x7FFFFFFFFFFFFFF then outOfMemory
-    let k := match d.max with | some m => if d.size == 0 then 0 else min k (m / d.size + 2) | none => k
-    c.modify fun d => limit d (repArr d.toArray k)
+    let n := d.size
+    if n == 0 || k == 1 then return r
+    if k ≤ 0 then c.modify (limit · #[]); return r
+    if d.max.isNone && n * k.toNat > 0x7FFFFFFFFFFFFFF then outOfMemory
+    -- what is repeated is what the object says that it holds, unless there is only one item
+    let xs ← if n == 1 || isCls (typeOf r) dequeT then pure d.toArray else toArr r
+    let k := match d.max with | some m => min k ((m + n - 1) / n) | none => k
+    c.modify fun d => limit d (d.toArray ++ repArr xs (k - 1))
     return r
   regS dequeT "__mul__" "n, /" fun v a => times v a[0]! false
   regS dequeT "__rmul__" "n, /" fun v a => times v a[0]! false
@@ -481,7 +486,7 @@ def initDicts : BaseIO Unit := do
       return n ++ "({" ++ ", ".intercalate xs ++ "})"
     return .str s
   regS odictT "__reduce__" "" fun v _ => do
-    let st ← match ← tryAttr v "__getstate__" with | some f => call f #[] | none => pure .none
+    let st ← askState v
     return .tuple #[typeOf v, .tuple #[], st, .none, ← getIter (← callMeth v "items" #[])]
   regS odictT "__or__" "other, /" fun v a => do
     if !(a[0]!.prim matches .dict _) then return .notImpl

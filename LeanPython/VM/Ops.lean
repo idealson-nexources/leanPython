@@ -417,6 +417,13 @@ def seqMethod (f : Value) : M Bool := do
   let d ← rdCls c
   return d.builtin && !d.native && ["list", "tuple", "str", "bytes", "bytearray", "deque", "array"].contains d.name
 
+/-- Do `x`, which asks another object for its buffer: the size of the bytearray `v` cannot change meanwhile. -/
+def inUse {α : Type} (v : Value) (x : M α) : M α := do
+  let t ← match v with | .bytearray r => some <$> exportOf r | _ => pure none
+  let r ← x
+  Gc.hold t
+  return r
+
 /-- Failure of a binary operator. -/
 def badOp {α : Type} (op : BinOp) (a b : Value) (inplace : Bool) : M α := do
   let (_, _, _, sym) := opNames op
@@ -509,7 +516,7 @@ def binop (op : BinOp) (a b : @& Value) (inplace : Bool := false) : M Value := d
     if isSeqV b && !(a matches .int _) && !(inplace && a matches .obj ..) then if let some n ← index? a then return ← done (← builtinOp op (.int n) b.prim) a b
   if op == .add then
     if a.prim matches .bytes _ | .bytearray _ then
-      if !(b matches .str _ | .int _) then if let some x ← bytesPlain? b then return ← done (← addBuffer a b x) a b
+      if !(b matches .str _ | .int _) then if let some x ← inUse a.prim (bytesPlain? b) then return ← done (← addBuffer a b x) a b
   badOp op a b inplace
 where
   done (r : Option Value) (a b : Value) : M Value := do
@@ -1035,7 +1042,11 @@ partial def primCmp (op : CmpOp) (a b : Value) : M (Option Bool) := do
     -- bytes compare with bytes, a bytearray with any buffer
     if !(a matches .bytearray _ || b matches .bytearray _ || (a matches .bytes _ && b matches .bytes _)) then return ← idCmp isEq
     let get (v : Value) : M (Option ByteArray) := do try bytesOf? v catch _ => return none
-    match ← get a, ← get b with
+    let (x, y) ← match a, b with
+      | a, .obj .. => do let y ← inUse a (get b); pure (← get a, y)
+      | .obj .., b => do let x ← inUse b (get a); pure (x, ← get b)
+      | a, b => pure (← get a, ← get b)
+    match x, y with
     | some x, some y => return some (ordBool op (bytesLt x y) (x == y))
     | _, _ => idCmp isEq
 where

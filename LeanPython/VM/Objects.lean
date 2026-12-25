@@ -166,6 +166,12 @@ def getState (v : Value) (required : Bool) : M Value := do
   if slots.live > 0 then return .tuple #[state, .dict (← mkU slots)]
   return state
 
+/-- `_PyObject_GetState`: what `v.__getstate__()` answers. -/
+def askState (v : Value) (required := false) : M Value := do
+  let getter ← getattr v "__getstate__"
+  let own ← match getter with | .meth s f _ => (if s.is v then isObjectFn f "__getstate__" else pure false) | _ => pure false
+  if own then getState v required else call getter #[]
+
 def reduceNew (v : Value) : M Value := do
   let c ← typeOfM v
   if (← lookupMro c "__new__").isNone then typeError s!"cannot pickle {strRepr (← typeName v)} object"
@@ -187,9 +193,7 @@ def reduceNew (v : Value) : M Value := do
       | r => typeError s!"__getnewargs__ should return a tuple, not '{← typeName r}'"
   let isL := v.prim matches .list _
   let isD := v.prim matches .dict _
-  let getter ← getattr v "__getstate__"
-  let own ← match getter with | .meth s f _ => (if s.is v then isObjectFn f "__getstate__" else pure false) | _ => pure false
-  let state ← if own then getState v (args.isNone && !isL && !isD) else call getter #[]
+  let state ← askState v (args.isNone && !isL && !isD)
   let li ← if isL then getIter v else pure .none
   let di ← if isD then do getIter (← callMeth v "items" #[]) else pure .none
   let hasKw := match kwargs with | .none => false | _ => true

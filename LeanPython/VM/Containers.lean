@@ -422,8 +422,9 @@ def initSets : BaseIO Unit := do
         return .bool true
     regS t "copy" "" fun v _ => do if v matches .fset _ then return v else mk (← rdSet (← sref v)).copy
     regS t "__reduce__" "" fun v _ => do
-      let st ← if v matches .obj .. then getState v false else pure .none
-      return .tuple #[← typeOfM v, .tuple #[← mkList (← rdSet (← sref v)).elems], st]
+      -- a list of what the object itself says that it holds: a subclass may have an order
+      let xs ← mkList (← toArr v)
+      return .tuple #[← typeOfM v, .tuple #[xs], ← if v matches .obj .. then askState v else pure .none]
     regS t "__sizeof__" "" fun v _ => do let n := (← rdSet (← sref v)).tab.size; return .int ((← sizesOf (typeOf v)).1 + if n ≤ 8 then 0 else 16 * n : Nat)
     for op in [BinOp.bitOr, .bitAnd, .sub, .bitXor] do
       let (n, rn, _, _) := opNames op
@@ -577,8 +578,8 @@ def initText : BaseIO Unit := do
     | _ => return .notImpl
   regS bytesT "__mod__" "value, /" fun v a => return .bytes (unLatin1 (← percent (latin1 (← selfB #[v.prim])) a[0]! true))
   let baReduce (v : Value) (proto : Int) : M Value := do
+    let st ← askState v
     let b ← selfB #[v.prim]
-    let st ← match ← tryAttr v "__getstate__" with | some f => call f #[] | none => pure .none
     if proto < 3 then
       if b.size == 0 then return .tuple #[typeOf v, .tuple #[], st]
       return .tuple #[typeOf v, .tuple #[.str (latin1 b), .str "latin-1"], st]
