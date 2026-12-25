@@ -1,0 +1,522 @@
+int
+   abs float hash index int invert neg pos repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   add and delattr divmod eq floordiv ge getattribute gt le lshift lt mod mul ne or radd rand rdivmod rfloordiv rmod rmul ror rshift rsub rtruediv rxor sub truediv xor | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   ceil floor trunc | int.NAME() takes no arguments (1 given) / int.NAME() takes no arguments (2 given) / int.NAME() takes no arguments (3 given) / int.NAME() takes no arguments (4 given) / int.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+bool
+   abs float hash index int invert neg pos repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   add and delattr divmod eq floordiv ge getattribute gt le lshift lt mod mul ne or radd rand rdivmod rfloordiv rmod rmul ror rshift rsub rtruediv rxor sub truediv xor | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   ceil floor trunc | int.NAME() takes no arguments (1 given) / int.NAME() takes no arguments (2 given) / int.NAME() takes no arguments (3 given) / int.NAME() takes no arguments (4 given) / int.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+float
+   abs float hash int neg pos repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   add delattr divmod eq floordiv ge getattribute gt le lt mod mul ne radd rdivmod rfloordiv rmod rmul rsub rtruediv sub truediv | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   ceil floor trunc | float.NAME() takes no arguments (1 given) / float.NAME() takes no arguments (2 given) / float.NAME() takes no arguments (3 given) / float.NAME() takes no arguments (4 given) / float.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+complex
+   abs hash neg pos repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   add delattr eq ge getattribute gt le lt mul ne radd rmul rsub rtruediv sub truediv | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   complex | complex.NAME() takes no arguments (1 given) / complex.NAME() takes no arguments (2 given) / complex.NAME() takes no arguments (3 given) / complex.NAME() takes no arguments (4 given) / complex.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+str
+   add delattr eq ge getattribute getitem gt le lt ne rmod | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   mod | expected 1 argument, got 0 / not all arguments converted during string formatting / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   mul rmul |  expected 1 argument, got 0 /  expected 1 argument, got 2 /  expected 1 argument, got 3 /  expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+bytes
+   add delattr eq ge getattribute getitem gt le lt ne rmod | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   buffer mul rmul |  expected 1 argument, got 0 /  expected 1 argument, got 2 /  expected 1 argument, got 3 /  expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   bytes | bytes.NAME() takes no arguments (1 given) / bytes.NAME() takes no arguments (2 given) / bytes.NAME() takes no arguments (3 given) / bytes.NAME() takes no arguments (4 given) / bytes.NAME() takes no keyword arguments
+   hash iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   mod | expected 1 argument, got 0 / not all arguments converted during bytes formatting / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+bytearray
+   add delattr delitem eq ge getattribute getitem gt iadd le lt ne rmod | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   buffer imul mul release_buffer rmul |  expected 1 argument, got 0 /  expected 1 argument, got 2 /  expected 1 argument, got 3 /  expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   mod | expected 1 argument, got 0 / not all arguments converted during bytes formatting / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   setattr setitem |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+tuple
+   add delattr eq ge getattribute getitem gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   mul rmul |  expected 1 argument, got 0 /  expected 1 argument, got 2 /  expected 1 argument, got 3 /  expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+list
+   add delattr delitem eq ge getattribute gt iadd le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   getitem | list.NAME() takes exactly one argument (0 given) / list.NAME() takes exactly one argument (2 given) / list.NAME() takes exactly one argument (3 given) / list.NAME() takes exactly one argument (4 given) / list.NAME() takes no keyword arguments
+   imul mul rmul |  expected 1 argument, got 0 /  expected 1 argument, got 2 /  expected 1 argument, got 3 /  expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | list.NAME() takes no arguments (1 given) / list.NAME() takes no arguments (2 given) / list.NAME() takes no arguments (3 given) / list.NAME() takes no arguments (4 given) / list.NAME() takes no keyword arguments
+   setattr setitem |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+dict
+   delattr delitem eq ge getattribute gt ior le lt ne or ror | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   getitem | dict.NAME() takes exactly one argument (0 given) / dict.NAME() takes exactly one argument (2 given) / dict.NAME() takes exactly one argument (3 given) / dict.NAME() takes exactly one argument (4 given) / dict.NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | dict.NAME() takes no arguments (1 given) / dict.NAME() takes no arguments (2 given) / dict.NAME() takes no arguments (3 given) / dict.NAME() takes no arguments (4 given) / dict.NAME() takes no keyword arguments
+   setattr setitem |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+set
+   and delattr eq ge getattribute gt ior isub le lt ne or rand ror rsub rxor sub xor | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+frozenset
+   and delattr eq ge getattribute gt le lt ne or rand ror rsub rxor sub xor | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+NoneType
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+ellipsis
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+NotImplementedType
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+range
+   delattr eq ge getattribute getitem gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | range.NAME() takes no arguments (1 given) / range.NAME() takes no arguments (2 given) / range.NAME() takes no arguments (3 given) / range.NAME() takes no arguments (4 given) / range.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+slice
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+memoryview
+   buffer release_buffer |  expected 1 argument, got 0 /  expected 1 argument, got 2 /  expected 1 argument, got 3 /  expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   delattr delitem eq ge getattribute getitem gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr setitem |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+list_iterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | list_iterator.NAME() takes no arguments (1 given) / list_iterator.NAME() takes no arguments (2 given) / list_iterator.NAME() takes no arguments (3 given) / list_iterator.NAME() takes no arguments (4 given) / list_iterator.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+tuple_iterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | tuple_iterator.NAME() takes no arguments (1 given) / tuple_iterator.NAME() takes no arguments (2 given) / tuple_iterator.NAME() takes no arguments (3 given) / tuple_iterator.NAME() takes no arguments (4 given) / tuple_iterator.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+bytes_iterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | bytes_iterator.NAME() takes no arguments (1 given) / bytes_iterator.NAME() takes no arguments (2 given) / bytes_iterator.NAME() takes no arguments (3 given) / bytes_iterator.NAME() takes no arguments (4 given) / bytes_iterator.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+dict_keyiterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | dict_keyiterator.NAME() takes no arguments (1 given) / dict_keyiterator.NAME() takes no arguments (2 given) / dict_keyiterator.NAME() takes no arguments (3 given) / dict_keyiterator.NAME() takes no arguments (4 given) / dict_keyiterator.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+dict_valueiterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | dict_valueiterator.NAME() takes no arguments (1 given) / dict_valueiterator.NAME() takes no arguments (2 given) / dict_valueiterator.NAME() takes no arguments (3 given) / dict_valueiterator.NAME() takes no arguments (4 given) / dict_valueiterator.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+list_reverseiterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | list_reverseiterator.NAME() takes no arguments (1 given) / list_reverseiterator.NAME() takes no arguments (2 given) / list_reverseiterator.NAME() takes no arguments (3 given) / list_reverseiterator.NAME() takes no arguments (4 given) / list_reverseiterator.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+set_iterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | set_iterator.NAME() takes no arguments (1 given) / set_iterator.NAME() takes no arguments (2 given) / set_iterator.NAME() takes no arguments (3 given) / set_iterator.NAME() takes no arguments (4 given) / set_iterator.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+range_iterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | range_iterator.NAME() takes no arguments (1 given) / range_iterator.NAME() takes no arguments (2 given) / range_iterator.NAME() takes no arguments (3 given) / range_iterator.NAME() takes no arguments (4 given) / range_iterator.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+callable_iterator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+dict_keys
+   and delattr eq ge getattribute gt le lt ne or rand ror rsub rxor sub xor | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | dict_keys.NAME() takes no arguments (1 given) / dict_keys.NAME() takes no arguments (2 given) / dict_keys.NAME() takes no arguments (3 given) / dict_keys.NAME() takes no arguments (4 given) / dict_keys.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+dict_values
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | dict_values.NAME() takes no arguments (1 given) / dict_values.NAME() takes no arguments (2 given) / dict_values.NAME() takes no arguments (3 given) / dict_values.NAME() takes no arguments (4 given) / dict_values.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+dict_items
+   and delattr eq ge getattribute gt le lt ne or rand ror rsub rxor sub xor | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | dict_items.NAME() takes no arguments (1 given) / dict_items.NAME() takes no arguments (2 given) / dict_items.NAME() takes no arguments (3 given) / dict_items.NAME() takes no arguments (4 given) / dict_items.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+enumerate
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+zip
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+map
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+filter
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+generator
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+property
+   delattr delete eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   set setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+classmethod
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+staticmethod
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+object
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+KeyError
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+OSError
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+ImportError
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+SyntaxError
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+UnicodeDecodeError
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+ExceptionGroup
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+function
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+method-wrapper
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+wrapper_descriptor
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+method-wrapper
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+method_descriptor
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+member_descriptor
+   delattr delete eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   set setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+mappingproxy
+   delattr eq ge getattribute getitem gt ior le lt ne or ror | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | mappingproxy.NAME() takes no arguments (1 given) / mappingproxy.NAME() takes no arguments (2 given) / mappingproxy.NAME() takes no arguments (3 given) / mappingproxy.NAME() takes no arguments (4 given) / mappingproxy.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+frame
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+code
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+SimpleNamespace
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+GenericAlias
+   delattr eq ge getattribute getitem gt le lt ne or ror | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+UnionType
+   delattr eq ge getattribute getitem gt le lt ne or ror | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+cell
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+method
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+date
+   add delattr eq ge getattribute gt le lt ne radd rsub sub | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+datetime
+   add delattr eq ge getattribute gt le lt ne radd rsub sub | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+time
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+timedelta
+   abs hash neg pos repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   add delattr divmod eq floordiv ge getattribute gt le lt mod mul ne radd rdivmod rfloordiv rmod rmul rsub rtruediv sub truediv | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+timezone
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+Decimal
+   abs float hash int neg pos repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   add delattr divmod eq floordiv ge getattribute gt le lt mod mul ne radd rdivmod rfloordiv rmod rmul rsub rtruediv sub truediv | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   ceil complex floor trunc | Decimal.NAME() takes no arguments (1 given) / Decimal.NAME() takes no arguments (2 given) / Decimal.NAME() takes no arguments (3 given) / Decimal.NAME() takes no arguments (4 given) / Decimal.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+Context
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+deque
+   add delattr delitem eq ge getattribute getitem gt iadd le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   imul mul rmul |  expected 1 argument, got 0 /  expected 1 argument, got 2 /  expected 1 argument, got 3 /  expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | deque.NAME() takes no arguments (1 given) / deque.NAME() takes no arguments (2 given) / deque.NAME() takes no arguments (3 given) / deque.NAME() takes no arguments (4 given) / deque.NAME() takes no keyword arguments
+   setattr setitem |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+OrderedDict
+   delattr delitem eq ge getattribute gt ior le lt ne or ror | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   getitem | dict.NAME() takes exactly one argument (0 given) / dict.NAME() takes exactly one argument (2 given) / dict.NAME() takes exactly one argument (3 given) / dict.NAME() takes exactly one argument (4 given) / dict.NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | OrderedDict.NAME() takes no arguments (1 given) / OrderedDict.NAME() takes no arguments (2 given) / OrderedDict.NAME() takes no arguments (3 given) / OrderedDict.NAME() takes no arguments (4 given) / OrderedDict.NAME() takes no keyword arguments
+   setattr setitem |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+defaultdict
+   delattr delitem eq ge getattribute gt ior le lt ne or ror | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   getitem | dict.NAME() takes exactly one argument (0 given) / dict.NAME() takes exactly one argument (2 given) / dict.NAME() takes exactly one argument (3 given) / dict.NAME() takes exactly one argument (4 given) / dict.NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   reversed | dict.NAME() takes no arguments (1 given) / dict.NAME() takes no arguments (2 given) / dict.NAME() takes no arguments (3 given) / dict.NAME() takes no arguments (4 given) / dict.NAME() takes no keyword arguments
+   setattr setitem |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+partial
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+KeyWrapper
+   delattr getattribute | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   eq ge gt le lt ne | expected 1 argument, got 0 / other argument must be K instance / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+Pattern
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+Match
+   delattr eq ge getattribute getitem gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+count
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+chain
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+repeat
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   length_hint | repeat.NAME() takes no arguments (1 given) / repeat.NAME() takes no arguments (2 given) / repeat.NAME() takes no arguments (3 given) / repeat.NAME() takes no arguments (4 given) / repeat.NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+array
+   add delattr delitem eq ge getattribute getitem gt iadd le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   buffer imul mul release_buffer rmul |  expected 1 argument, got 0 /  expected 1 argument, got 2 /  expected 1 argument, got 3 /  expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   iter len repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr setitem |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+Struct
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+ContextVar
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+StringIO
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+BytesIO
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash iter next repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+itemgetter
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+ReferenceType
+   delattr eq ge getattribute gt le lt ne | expected 1 argument, got 0 / expected 1 argument, got 2 / expected 1 argument, got 3 / expected 1 argument, got 4 / wrapper NAME() takes no keyword arguments
+   hash repr str | expected 0 arguments, got 1 / expected 0 arguments, got 2 / expected 0 arguments, got 3 / expected 0 arguments, got 4 / wrapper NAME() takes no keyword arguments
+   setattr |  expected 2 arguments, got 0 /  expected 2 arguments, got 1 /  expected 2 arguments, got 3 /  expected 2 arguments, got 4 / wrapper NAME() takes no keyword arguments
+__contains__ / list / expected 1 argument, got 0 / expected 1 argument, got 3
+__contains__ / tuple / expected 1 argument, got 0 / expected 1 argument, got 3
+__contains__ / str / expected 1 argument, got 0 / expected 1 argument, got 3
+__contains__ / bytes / expected 1 argument, got 0 / expected 1 argument, got 3
+__contains__ / dict / dict.__contains__() takes exactly one argument (0 given) / dict.__contains__() takes exactly one argument (3 given)
+__contains__ / set / set.__contains__() takes exactly one argument (0 given) / set.__contains__() takes exactly one argument (3 given)
+__contains__ / dict_keys / expected 1 argument, got 0 / expected 1 argument, got 3
+__contains__ / deque / expected 1 argument, got 0 / expected 1 argument, got 3
+__bool__ / int / no TypeError / expected 0 arguments, got 3
+__bool__ / float / no TypeError / expected 0 arguments, got 3
+__bool__ / NoneType / no TypeError / expected 0 arguments, got 3
+__bool__ / Decimal / no TypeError / expected 0 arguments, got 3
+__get__ / function /  expected at least 1 argument, got 0 /  expected at most 2 arguments, got 3
+__get__ / property /  expected at least 1 argument, got 0 /  expected at most 2 arguments, got 3
+__get__ / method_descriptor /  expected at least 1 argument, got 0 /  expected at most 2 arguments, got 3
+__get__ / classmethod /  expected at least 1 argument, got 0 /  expected at most 2 arguments, got 3
+class methods
+list / list.__class_getitem__() takes exactly one argument (0 given) / no TypeError / list.__class_getitem__() takes exactly one argument (2 given) / list.__class_getitem__() takes exactly one argument (3 given) / list.__class_getitem__() takes no keyword arguments
+dict / dict.__class_getitem__() takes exactly one argument (0 given) / no TypeError / dict.__class_getitem__() takes exactly one argument (2 given) / dict.__class_getitem__() takes exactly one argument (3 given) / dict.__class_getitem__() takes no keyword arguments
+deque / deque.__class_getitem__() takes exactly one argument (0 given) / no TypeError / deque.__class_getitem__() takes exactly one argument (2 given) / deque.__class_getitem__() takes exactly one argument (3 given) / deque.__class_getitem__() takes no keyword arguments
+array / array.__class_getitem__() takes exactly one argument (0 given) / no TypeError / array.__class_getitem__() takes exactly one argument (2 given) / array.__class_getitem__() takes exactly one argument (3 given) / array.__class_getitem__() takes no keyword arguments
+Pattern / Pattern.__class_getitem__() takes exactly one argument (0 given) / no TypeError / Pattern.__class_getitem__() takes exactly one argument (2 given) / Pattern.__class_getitem__() takes exactly one argument (3 given) / Pattern.__class_getitem__() takes no keyword arguments
+chain / chain.__class_getitem__() takes exactly one argument (0 given) / no TypeError / chain.__class_getitem__() takes exactly one argument (2 given) / chain.__class_getitem__() takes exactly one argument (3 given) / chain.__class_getitem__() takes no keyword arguments
+ContextVar / ContextVar.__class_getitem__() takes exactly one argument (0 given) / no TypeError / ContextVar.__class_getitem__() takes exactly one argument (2 given) / ContextVar.__class_getitem__() takes exactly one argument (3 given) / ContextVar.__class_getitem__() takes no keyword arguments
+partial / partial.__class_getitem__() takes exactly one argument (0 given) / no TypeError / partial.__class_getitem__() takes exactly one argument (2 given) / partial.__class_getitem__() takes exactly one argument (3 given) / partial.__class_getitem__() takes no keyword arguments
+mappingproxy / mappingproxy.__class_getitem__() takes exactly one argument (0 given) / no TypeError / mappingproxy.__class_getitem__() takes exactly one argument (2 given) / mappingproxy.__class_getitem__() takes exactly one argument (3 given) / mappingproxy.__class_getitem__() takes no keyword arguments
+other methods
+KeyError.with_traceback
+   0 BaseException.with_traceback() takes exactly one argument (0 given)
+   2 BaseException.with_traceback() takes exactly one argument (2 given)
+   3 BaseException.with_traceback() takes exactly one argument (3 given)
+   4 BaseException.with_traceback() takes exactly one argument (4 given)
+   BaseException.with_traceback() takes no keyword arguments
+KeyError.add_note
+   0 BaseException.add_note() takes exactly one argument (0 given)
+   2 BaseException.add_note() takes exactly one argument (2 given)
+   3 BaseException.add_note() takes exactly one argument (3 given)
+   4 BaseException.add_note() takes exactly one argument (4 given)
+   BaseException.add_note() takes no keyword arguments
+ExceptionGroup.derive
+   0 function takes exactly 1 argument (0 given)
+   1 second argument (exceptions) must be a sequence
+   2 function takes exactly 1 argument (2 given)
+   3 function takes exactly 1 argument (3 given)
+   4 function takes exactly 1 argument (4 given)
+   BaseExceptionGroup.derive() takes no keyword arguments
+ExceptionGroup.split
+   0 split expected 1 argument, got 0
+   2 split expected 1 argument, got 2
+   3 split expected 1 argument, got 3
+   4 split expected 1 argument, got 4
+   BaseExceptionGroup.split() takes no keyword arguments
+ExceptionGroup.subgroup
+   0 subgroup expected 1 argument, got 0
+   2 subgroup expected 1 argument, got 2
+   3 subgroup expected 1 argument, got 3
+   4 subgroup expected 1 argument, got 4
+   BaseExceptionGroup.subgroup() takes no keyword arguments
+code.co_lines
+   1 code.co_lines() takes no arguments (1 given)
+   2 code.co_lines() takes no arguments (2 given)
+   3 code.co_lines() takes no arguments (3 given)
+   4 code.co_lines() takes no arguments (4 given)
+   code.co_lines() takes no keyword arguments
+code.co_positions
+   1 code.co_positions() takes no arguments (1 given)
+   2 code.co_positions() takes no arguments (2 given)
+   3 code.co_positions() takes no arguments (3 given)
+   4 code.co_positions() takes no arguments (4 given)
+   code.co_positions() takes no keyword arguments
+code._varname_from_oparg
+   0 _varname_from_oparg() missing required argument 'oparg' (pos 1)
+   2 _varname_from_oparg() takes at most 1 argument (2 given)
+   3 _varname_from_oparg() takes at most 1 argument (3 given)
+   4 _varname_from_oparg() takes at most 1 argument (4 given)
+   _varname_from_oparg() missing required argument 'oparg' (pos 1)
+frame.clear
+   1 frame.clear() takes no arguments (1 given)
+   2 frame.clear() takes no arguments (2 given)
+   3 frame.clear() takes no arguments (3 given)
+   4 frame.clear() takes no arguments (4 given)
+   frame.clear() takes no keyword arguments
+memoryview._from_flags
+   0 _from_flags() missing required argument 'object' (pos 1)
+   1 _from_flags() missing required argument 'flags' (pos 2)
+   3 _from_flags() takes at most 2 arguments (3 given)
+   4 _from_flags() takes at most 2 arguments (4 given)
+   _from_flags() missing required argument 'object' (pos 1)
+property.getter
+   0 property.getter() takes exactly one argument (0 given)
+   2 property.getter() takes exactly one argument (2 given)
+   3 property.getter() takes exactly one argument (3 given)
+   4 property.getter() takes exactly one argument (4 given)
+   property.getter() takes no keyword arguments
+property.setter
+   0 property.setter() takes exactly one argument (0 given)
+   2 property.setter() takes exactly one argument (2 given)
+   3 property.setter() takes exactly one argument (3 given)
+   4 property.setter() takes exactly one argument (4 given)
+   property.setter() takes no keyword arguments
+property.deleter
+   0 property.deleter() takes exactly one argument (0 given)
+   2 property.deleter() takes exactly one argument (2 given)
+   3 property.deleter() takes exactly one argument (3 given)
+   4 property.deleter() takes exactly one argument (4 given)
+   property.deleter() takes no keyword arguments
+C.mro
+   1 type.mro() takes no arguments (1 given)
+   2 type.mro() takes no arguments (2 given)
+   3 type.mro() takes no arguments (3 given)
+   4 type.mro() takes no arguments (4 given)
+   type.mro() takes no keyword arguments
+list.index
+   0 index expected at least 1 argument, got 0
+   4 index expected at most 3 arguments, got 4
+   list.index() takes no keyword arguments
+tuple.index
+   0 index expected at least 1 argument, got 0
+   4 index expected at most 3 arguments, got 4
+   tuple.index() takes no keyword arguments
+str.index
+   0 index() takes at least 1 argument (0 given)
+   4 index() takes at most 3 arguments (4 given)
+   str.index() takes no keyword arguments
+Context.to_sci_string
+   0 Context.to_sci_string() takes exactly one argument (0 given)
+   2 Context.to_sci_string() takes exactly one argument (2 given)
+   3 Context.to_sci_string() takes exactly one argument (3 given)
+   4 Context.to_sci_string() takes exactly one argument (4 given)
+   Context.to_sci_string() takes no keyword arguments
+Context.clear_flags
+   1 Context.clear_flags() takes no arguments (1 given)
+   2 Context.clear_flags() takes no arguments (2 given)
+   3 Context.clear_flags() takes no arguments (3 given)
+   4 Context.clear_flags() takes no arguments (4 given)
+   Context.clear_flags() takes no keyword arguments
+names
+L.append list.append dict.fromkeys list.__add__ len KeyError.add_note L.mro Di.fromkeys Di.fromkeys int.from_bytes bool.from_bytes bool.from_bytes type.__call__ type.__call__ object.__new__ str.maketrans dict.__new__ Di.__init_subclass__ Decimal.sqrt Decimal.from_float
+before self
+descriptor '__add__' of 'int' object needs an argument / descriptor '__add__' requires a 'int' object but received a 'C'
+descriptor '__add__' of 'decimal.Decimal' object needs an argument / descriptor '__add__' requires a 'decimal.Decimal' object but received a 'C'
+descriptor '__hash__' of 'decimal.Decimal' object needs an argument / descriptor '__hash__' requires a 'decimal.Decimal' object but received a 'C'
+unbound method str.join() needs an argument / descriptor 'join' for 'str' objects doesn't apply to a 'C' object
+unbound method list.append() needs an argument / descriptor 'append' for 'list' objects doesn't apply to a 'C' object
+unbound method BaseException.with_traceback() needs an argument / descriptor 'with_traceback' for 'BaseException' objects doesn't apply to a 'C' object
+unbound method type.mro() needs an argument / descriptor 'mro' for 'type' objects doesn't apply to a 'C' object
+fromkeys expected at least 1 argument, got 0 / 'C' object is not iterable
+descriptor '__class_getitem__' of 'itertools.chain' object needs an argument / descriptor '__class_getitem__' for type 'itertools.chain' needs a type, not a 'C' as arg 2
+3 2 -1 1 8 3 (Decimal('3'), Decimal('1')) 128 NotImplemented NotImplemented

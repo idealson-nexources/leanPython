@@ -1,0 +1,391 @@
+enumerate(start=1) -> TypeError: 'start' is an invalid keyword argument for enumerate()
+enumerate(foo=1) -> TypeError: 'foo' is an invalid keyword argument for enumerate()
+enumerate([], foo=1) -> TypeError: 'foo' is an invalid keyword argument for enumerate()
+enumerate([], 1, 2) -> TypeError: enumerate() takes at most 2 arguments (3 given)
+enumerate(1, start="x") -> TypeError: 'str' object cannot be interpreted as an integer
+enumerate(iterable=[], start=1, foo=2) -> TypeError: enumerate() missing required argument 'iterable'
+enumerate(start=1, foo=2) -> TypeError: 'foo' is an invalid keyword argument for enumerate()
+enumerate([], "x") -> TypeError: 'str' object cannot be interpreted as an integer
+property(foo=1) -> TypeError: 'foo' is an invalid keyword argument for property()
+property(1, 2, fget=1) -> TypeError: argument for property() given by name ('fget') and position (1)
+property(1, 2, 3, 4, foo=1) -> TypeError: property() takes at most 4 arguments (5 given)
+zip(foo=1) -> TypeError: 'foo' is an invalid keyword argument for zip()
+zip(1, foo=1) -> TypeError: 'foo' is an invalid keyword argument for zip()
+zip(strict=1, foo=2, bar=3) -> TypeError: zip() takes at most 1 keyword argument (3 given)
+(1).to_bytes(1, None) -> TypeError: to_bytes() argument 'byteorder' must be str, not None
+(1).to_bytes(1, "x") -> ValueError: byteorder must be either 'little' or 'big'
+int.from_bytes(b"", None) -> TypeError: from_bytes() argument 'byteorder' must be str, not None
+bytes("a", 1) -> TypeError: bytes() argument 'encoding' must be str, not int
+bytes("a", "ascii", 1) -> TypeError: bytes() argument 'errors' must be str, not int
+bytes("a", "ascii", None) -> TypeError: bytes() argument 'errors' must be str, not None
+bytes(1, "ascii") -> TypeError: encoding without a string argument
+bytes(b"a", errors="x") -> TypeError: errors without a string argument
+bytes(1, 2, 3, 4) -> TypeError: bytes() takes at most 3 arguments (4 given)
+bytes(foo=1) -> TypeError: 'foo' is an invalid keyword argument for bytes()
+bytearray("a", 1) -> TypeError: bytearray() argument 'encoding' must be str, not int
+bytearray("a", "ascii", 1) -> TypeError: bytearray() argument 'errors' must be str, not int
+str(b"a", 1) -> TypeError: str() argument 'encoding' must be str, not int
+str(b"a", "ascii", 1) -> TypeError: str() argument 'errors' must be str, not int
+str(1, 2, 3, 4) -> TypeError: str() takes at most 3 arguments (4 given)
+str(foo=1) -> TypeError: 'foo' is an invalid keyword argument for str()
+io.BufferedReader(1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+io.BufferedWriter(1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+io.BufferedRandom(1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+io.BufferedReader(1, 0) -> AttributeError: 'int' object has no attribute 'readable'
+decimal.Context(prec="x") -> TypeError: an integer is required
+decimal.Context(prec=1.5) -> TypeError: an integer is required
+decimal.Context(Emin="x") -> TypeError: an integer is required
+decimal.Context(clamp="x") -> TypeError: an integer is required
+decimal.Context(capitals="x") -> TypeError: an integer is required
+decimal.Context(rounding=1) -> TypeError: valid values for rounding are:
+  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,
+   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,
+   ROUND_05UP]
+setattr(decimal.Context(), "prec", "x") -> TypeError: an integer is required
+setattr(decimal.Context(), "Emax", 1.5) -> TypeError: an integer is required
+exec() -> TypeError: exec() takes at least 1 positional argument (0 given)
+exec(1, 2, 3, 4) -> TypeError: exec() takes at most 3 positional arguments (4 given)
+exec("1", foo=1) -> TypeError: 'foo' is an invalid keyword argument for exec()
+exec("1", 1, foo=1) -> TypeError: 'foo' is an invalid keyword argument for exec()
+eval() -> TypeError: eval expected at least 1 argument, got 0
+eval(1, 2, 3, 4) -> TypeError: eval expected at most 3 arguments, got 4
+eval("1", foo=1) -> TypeError: eval() takes no keyword arguments
+globals(1) -> TypeError: globals() takes no arguments (1 given)
+globals(foo=1) -> TypeError: globals() takes no keyword arguments
+exec(foo=1) -> TypeError: exec() takes at least 1 positional argument (0 given)
+exec("1", closure=1, foo=2) -> TypeError: 'foo' is an invalid keyword argument for exec()
+math.isclose(1, 2, 3) -> TypeError: isclose() takes exactly 2 positional arguments (3 given)
+math.isclose(1) -> TypeError: isclose() missing required argument 'b' (pos 2)
+os.stat("a", 1) -> TypeError: stat() takes exactly 1 positional argument (2 given)
+os.stat() -> TypeError: stat() missing required argument 'path' (pos 1)
+divmod(1, 2, x=1) -> TypeError: divmod() takes no keyword arguments
+callable() -> TypeError: callable() takes exactly one argument (0 given)
+len() -> TypeError: len() takes exactly one argument (0 given)
+len(1, 2) -> TypeError: len() takes exactly one argument (2 given)
+sorted() -> TypeError: sorted expected 1 argument, got 0
+sorted(1, 2) -> TypeError: sorted expected 1 argument, got 2
+sorted([], foo=1) -> TypeError: 'foo' is an invalid keyword argument for sort()
+pow(1) -> TypeError: pow() missing required argument 'exp' (pos 2)
+pow(2, 3, 4, 5) -> TypeError: pow() takes at most 3 arguments (4 given)
+pow(foo=1) -> TypeError: pow() missing required argument 'base' (pos 1)
+round() -> TypeError: round() missing required argument 'number' (pos 1)
+round(1, 2, 3) -> TypeError: round() takes at most 2 arguments (3 given)
+hash() -> TypeError: hash() takes exactly one argument (0 given)
+getattr(1) -> TypeError: getattr expected at least 2 arguments, got 1
+iter() -> TypeError: iter expected at least 1 argument, got 0
+next() -> TypeError: next expected at least 1 argument, got 0
+ord() -> TypeError: ord() takes exactly one argument (0 given)
+chr("a") -> TypeError: 'str' object cannot be interpreted as an integer
+chr(1, 2) -> TypeError: chr() takes exactly one argument (2 given)
+format() -> TypeError: format expected at least 1 argument, got 0
+input(1, 2) -> TypeError: input expected at most 1 argument, got 2
+sum() -> TypeError: sum() takes at least 1 positional argument (0 given)
+min() -> TypeError: min expected at least 1 argument, got 0
+abs() -> TypeError: abs() takes exactly one argument (0 given)
+print(foo=1) -> TypeError: 'foo' is an invalid keyword argument for print()
+open() -> TypeError: open() missing required argument 'file' (pos 1)
+open(1, foo=1) -> TypeError: 'foo' is an invalid keyword argument for open()
+__import__() -> TypeError: __import__() missing required argument 'name' (pos 1)
+compile() -> TypeError: compile() missing required argument 'source' (pos 1)
+isinstance(1, 2, 3) -> TypeError: isinstance expected 2 arguments, got 3
+"a".join() -> TypeError: str.join() takes exactly one argument (0 given)
+"a".split(1, 2, 3) -> TypeError: split() takes at most 2 arguments (3 given)
+"a".split(foo=1) -> TypeError: 'foo' is an invalid keyword argument for split()
+"a".encode(1) -> TypeError: encode() argument 'encoding' must be str, not int
+"a".encode("a", 1) -> TypeError: encode() argument 'errors' must be str, not int
+"a".encode(1, 2, 3) -> TypeError: encode() takes at most 2 arguments (3 given)
+b"a".decode(1) -> TypeError: decode() argument 'encoding' must be str, not int
+[].append() -> TypeError: list.append() takes exactly one argument (0 given)
+[].sort(1) -> TypeError: sort() takes no positional arguments
+[].sort(foo=1) -> TypeError: 'foo' is an invalid keyword argument for sort()
+[].pop("x") -> TypeError: 'str' object cannot be interpreted as an integer
+[].insert(1) -> TypeError: insert expected 2 arguments, got 1
+{}.get() -> TypeError: get expected at least 1 argument, got 0
+{}.pop() -> TypeError: pop expected at least 1 argument, got 0
+{}.update(1) -> TypeError: 'int' object is not iterable
+{}.update(1, 2) -> TypeError: update expected at most 1 argument, got 2
+{}.setdefault() -> TypeError: setdefault expected at least 1 argument, got 0
+set().add() -> TypeError: set.add() takes exactly one argument (0 given)
+set().pop(1) -> TypeError: set.pop() takes no arguments (1 given)
+"".format_map() -> TypeError: str.format_map() takes exactly one argument (0 given)
+"".replace("a") -> TypeError: replace expected at least 2 arguments, got 1
+"".strip(1, 2) -> TypeError: strip expected at most 1 argument, got 2
+"".zfill() -> TypeError: str.zfill() takes exactly one argument (0 given)
+"".center() -> TypeError: center expected at least 1 argument, got 0
+"".expandtabs("x") -> TypeError: 'str' object cannot be interpreted as an integer
+"".splitlines(1, 2) -> TypeError: splitlines() takes at most 1 argument (2 given)
+"".partition() -> TypeError: str.partition() takes exactly one argument (0 given)
+"".startswith() -> TypeError: startswith() takes at least 1 argument (0 given)
+b"".hex(1, 2, 3) -> TypeError: hex() takes at most 2 arguments (3 given)
+bytes.fromhex() -> TypeError: bytes.fromhex() takes exactly one argument (0 given)
+bytes.fromhex(1) -> TypeError: fromhex() argument must be str, not int
+dict.fromkeys() -> TypeError: fromkeys expected at least 1 argument, got 0
+time.sleep() -> TypeError: time.sleep() takes exactly one argument (0 given)
+time.sleep("x") -> TypeError: 'str' object cannot be interpreted as an integer
+time.strftime() -> TypeError: strftime() takes at least 1 argument (0 given)
+time.strftime(1) -> TypeError: strftime() argument 1 must be str, not int
+time.localtime("x") -> TypeError: 'str' object cannot be interpreted as an integer
+time.mktime(1) -> TypeError: Tuple or struct_time argument required
+os.listdir(1, 2) -> TypeError: listdir() takes at most 1 argument (2 given)
+os.path.join() -> TypeError: join() missing 1 required positional argument: 'a'
+os.getenv() -> TypeError: getenv() missing 1 required positional argument: 'key'
+os.mkdir() -> TypeError: mkdir() missing required argument 'path' (pos 1)
+os.open("a") -> TypeError: open() missing required argument 'flags' (pos 2)
+os.kill(1) -> TypeError: kill() takes exactly 2 arguments (1 given)
+os.rename("a") -> TypeError: rename() missing required argument 'dst' (pos 2)
+random.seed(1, 2, 3) -> TypeError: Random.seed() takes from 1 to 3 positional arguments but 4 were given
+random.Random(1, 2) -> TypeError: Random.__init__() takes from 1 to 2 positional arguments but 3 were given
+json.loads() -> TypeError: loads() missing 1 required positional argument: 's'
+struct.pack() -> TypeError: missing format argument
+struct.pack(1) -> TypeError: Struct() argument 1 must be a str or bytes object, not int
+struct.unpack("i") -> TypeError: unpack expected 2 arguments, got 1
+struct.calcsize() -> TypeError: _struct.calcsize() takes exactly one argument (0 given)
+struct.Struct() -> TypeError: Struct() missing required argument 'format' (pos 1)
+re.compile("a").match() -> TypeError: match() missing required argument 'string' (pos 1)
+re.compile("a").match(1) -> TypeError: expected string or bytes-like object, got 'int'
+re.compile("a").sub("a") -> TypeError: sub() missing required argument 'string' (pos 2)
+re.compile("a").sub(foo=1) -> TypeError: sub() missing required argument 'repl' (pos 1)
+re.compile("a").split() -> TypeError: split() missing required argument 'string' (pos 1)
+itertools.chain(1) -> <itertools.chain object at 0x>
+itertools.count(1, 2, 3) -> TypeError: count() takes at most 2 arguments (3 given)
+itertools.count("x") -> TypeError: a number is required
+itertools.islice([]) -> TypeError: islice expected at least 2 arguments, got 1
+itertools.islice([], "x") -> ValueError: Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.
+itertools.repeat() -> TypeError: repeat() missing required argument 'object' (pos 1)
+itertools.repeat(1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+itertools.groupby() -> TypeError: groupby() missing required argument 'iterable' (pos 1)
+itertools.product(foo=1) -> TypeError: 'foo' is an invalid keyword argument for product()
+itertools.zip_longest(foo=1) -> TypeError: zip_longest() got an unexpected keyword argument
+itertools.permutations() -> TypeError: permutations() missing required argument 'iterable' (pos 1)
+collections.deque(1, 2, 3) -> TypeError: deque() takes at most 2 arguments (3 given)
+collections.deque([], "x") -> TypeError: an integer is required
+collections.deque().rotate("x") -> TypeError: 'str' object cannot be interpreted as an integer
+collections.OrderedDict(1, 2) -> TypeError: expected at most 1 arguments, got 2
+functools.partial() -> TypeError: type 'partial' takes at least one argument
+functools.partial(1) -> TypeError: the first argument must be callable
+functools.reduce(1) -> TypeError: reduce expected at least 2 arguments, got 1
+operator.add(1) -> TypeError: add expected 2 arguments, got 1
+operator.itemgetter() -> TypeError: itemgetter expected 1 argument, got 0
+operator.attrgetter(1) -> TypeError: attribute name must be a string
+array.array() -> TypeError: array() takes at least 1 argument (0 given)
+array.array("i", 1, 2) -> TypeError: array() takes at most 2 arguments (3 given)
+array.array(1) -> TypeError: array() argument 1 must be a unicode character, not int
+zlib.compress() -> TypeError: compress() takes at least 1 positional argument (0 given)
+zlib.compress(1) -> TypeError: a bytes-like object is required, not 'int'
+zlib.crc32() -> TypeError: crc32 expected at least 1 argument, got 0
+hashlib.new() -> TypeError: __hash_new() missing 1 required positional argument: 'name'
+hashlib.md5(1) -> TypeError: object supporting the buffer API required
+hashlib.md5(1, 2) -> TypeError: openssl_md5() takes at most 1 positional argument (2 given)
+hashlib.sha256("x") -> TypeError: Strings must be encoded before hashing
+binascii.hexlify() -> TypeError: hexlify() missing required argument 'data' (pos 1)
+binascii.unhexlify(1) -> TypeError: argument should be bytes, buffer or ASCII string, not 'int'
+socket.socket("x") -> TypeError: 'str' object cannot be interpreted as an integer
+socket.gethostbyname() -> TypeError: gethostbyname() takes exactly 1 argument (0 given)
+socket.socket().bind() -> TypeError: socket.bind() takes exactly one argument (0 given)
+socket.socket().bind(1) -> TypeError: bind(): AF_INET address must be tuple, not int
+socket.socket().recv() -> TypeError: recv() takes at least 1 argument (0 given)
+socket.socket().send("x") -> TypeError: a bytes-like object is required, not 'str'
+select.select() -> TypeError: select expected at least 3 arguments, got 0
+select.select(1, 2, 3) -> TypeError: arguments 1-3 must be sequences
+select.select([], [], [], "x") -> TypeError: timeout must be a float or None
+threading.Lock().acquire(1, 2, 3) -> TypeError: acquire() takes at most 2 arguments (3 given)
+threading.Lock().acquire(foo=1) -> TypeError: 'foo' is an invalid keyword argument for acquire()
+threading.RLock().acquire("x") -> True
+queue.SimpleQueue().get(1, 2, 3) -> TypeError: get() takes at most 2 arguments (3 given)
+weakref.ref() -> TypeError: __new__ expected at least 1 argument, got 0
+weakref.ref(1) -> TypeError: cannot create weak reference to 'int' object
+sys.exit(1, 2) -> TypeError: exit expected at most 1 argument, got 2
+sys.getrefcount() -> TypeError: sys.getrefcount() takes exactly one argument (0 given)
+sys.setrecursionlimit() -> TypeError: sys.setrecursionlimit() takes exactly one argument (0 given)
+sys.setrecursionlimit("x") -> TypeError: 'str' object cannot be interpreted as an integer
+sys.intern(1) -> TypeError: intern() argument must be str, not int
+gc.collect(1, 2) -> TypeError: collect() takes at most 1 argument (2 given)
+gc.collect("x") -> TypeError: 'str' object cannot be interpreted as an integer
+io.StringIO().write(1) -> TypeError: string argument expected, got 'int'
+io.StringIO().read("x") -> TypeError: argument should be integer or None, not 'str'
+io.StringIO().seek() -> TypeError: seek expected at least 1 argument, got 0
+io.BytesIO().write("x") -> TypeError: a bytes-like object is required, not 'str'
+io.BytesIO().read("x") -> TypeError: argument should be integer or None, not 'str'
+io.BytesIO().seek("x") -> TypeError: 'str' object cannot be interpreted as an integer
+io.BytesIO().readinto(1) -> TypeError: readinto() argument must be read-write bytes-like object, not int
+io.TextIOWrapper(io.BytesIO()).read("x") -> TypeError: argument should be integer or None, not 'str'
+io.TextIOWrapper(io.BytesIO()).write(1) -> TypeError: write() argument must be str, not int
+io.TextIOWrapper(io.BytesIO()).seek() -> TypeError: seek expected at least 1 argument, got 0
+csv.reader() -> TypeError:  expected at least 1 argument, got 0
+csv.writer(1) -> TypeError: argument 1 must have a "write" method
+sqlite3.connect() -> TypeError: Connection() missing required argument 'database' (pos 1)
+sqlite3.connect(":memory:").execute() -> TypeError: execute expected at least 1 argument, got 0
+sqlite3.connect(":memory:").execute(1) -> TypeError: execute() argument 1 must be str, not int
+sqlite3.connect(":memory:").cursor(1) -> TypeError: 'int' object is not callable
+uuid.UUID() -> TypeError: one of the hex, bytes, bytes_le, fields, or int arguments must be given
+ET.Element() -> TypeError: Element() takes at least 1 argument (0 given)
+ET.Element(1) -> <Element 1 at 0x>
+ET.SubElement() -> TypeError: SubElement() takes at least 2 arguments (0 given)
+ET.Element("a").append(1) -> TypeError: append() argument 1 must be xml.etree.ElementTree.Element, not int
+ET.Element("a").find() -> TypeError: find() missing required argument 'path' (pos 1)
+ET.Element("a").set(1) -> TypeError: set expected 2 arguments, got 1
+ET.Element("a").get() -> TypeError: get() missing required argument 'key' (pos 1)
+ET.fromstring() -> TypeError: XML() missing 1 required positional argument: 'text'
+pickle.dumps() -> TypeError: dumps() missing required argument 'obj' (pos 1)
+pickle.loads() -> TypeError: loads() takes exactly 1 positional argument (0 given)
+pickle.loads(1) -> TypeError: a bytes-like object is required, not 'int'
+pickle.loads("x") -> TypeError: a bytes-like object is required, not 'str'
+pickle.dump(1) -> TypeError: dump() missing required argument 'file' (pos 2)
+pickle.Pickler() -> TypeError: Pickler() missing required argument 'file' (pos 1)
+pickle.Pickler(1) -> TypeError: file must have a 'write' attribute
+copy.copy() -> TypeError: copy() missing 1 required positional argument: 'x'
+bisect.bisect() -> TypeError: bisect_right() missing required argument 'a' (pos 1)
+bisect.bisect([], 1, "x") -> TypeError: 'str' object cannot be interpreted as an integer
+heapq.heappush() -> TypeError: heappush expected 2 arguments, got 0
+heapq.heappush(1, 2) -> TypeError: heappush() argument 1 must be list, not int
+heapq.nsmallest(1) -> TypeError: nsmallest() missing 1 required positional argument: 'iterable'
+unicodedata.name() -> TypeError: name expected at least 1 argument, got 0
+unicodedata.name(1) -> TypeError: name() argument 1 must be a unicode character, not int
+unicodedata.normalize("x", "a") -> ValueError: invalid normalization form
+unicodedata.normalize("x") -> TypeError: normalize expected 2 arguments, got 1
+mmap.mmap() -> TypeError: function missing required argument 'fileno' (pos 1)
+mmap.mmap("x", 1) -> TypeError: 'str' object cannot be interpreted as an integer
+contextvars.ContextVar() -> TypeError: ContextVar() takes exactly 1 positional argument (0 given)
+contextvars.ContextVar(1) -> TypeError: context variable name must be a str
+asyncio.Future(1) -> TypeError: Future() takes no positional arguments
+memoryview() -> TypeError: memoryview() missing required argument 'object' (pos 1)
+memoryview(1) -> TypeError: memoryview: a bytes-like object is required, not 'int'
+memoryview(b"").cast() -> TypeError: cast() missing required argument 'format' (pos 1)
+slice() -> TypeError: slice expected at least 1 argument, got 0
+range() -> TypeError: range expected at least 1 argument, got 0
+range("x") -> TypeError: 'str' object cannot be interpreted as an integer
+range(1, 2, 3, 4) -> TypeError: range expected at most 3 arguments, got 4
+complex(1, 2, 3) -> TypeError: complex() takes at most 2 arguments (3 given)
+complex("1", 2) -> TypeError: complex() can't take second arg if first is a string
+complex(1, "2") -> TypeError: complex() second arg can't be a string
+complex(foo=1) -> TypeError: 'foo' is an invalid keyword argument for complex()
+float(1, 2) -> TypeError: float expected at most 1 argument, got 2
+float(foo=1) -> TypeError: float() takes no keyword arguments
+int(1, 2, 3) -> TypeError: int() takes at most 2 arguments (3 given)
+int(1, 2) -> TypeError: int() can't convert non-string with explicit base
+int(foo=1) -> TypeError: 'foo' is an invalid keyword argument for int()
+int(base=1) -> TypeError: int() missing string argument
+bool(1, 2) -> TypeError: bool expected at most 1 argument, got 2
+bool(foo=1) -> TypeError: bool() takes no keyword arguments
+list(1, 2) -> TypeError: list expected at most 1 argument, got 2
+list(foo=1) -> TypeError: list() takes no keyword arguments
+tuple(1, 2) -> TypeError: tuple expected at most 1 argument, got 2
+tuple(foo=1) -> TypeError: tuple() takes no keyword arguments
+set(1, 2) -> TypeError: set expected at most 1 argument, got 2
+frozenset(foo=1) -> TypeError: frozenset() takes no keyword arguments
+dict(1) -> TypeError: 'int' object is not iterable
+dict(1, 2) -> TypeError: dict expected at most 1 argument, got 2
+object(1) -> TypeError: object() takes no arguments
+type() -> TypeError: type() takes 1 or 3 arguments
+type(1, 2) -> TypeError: type() takes 1 or 3 arguments
+type("a", 1, 2) -> TypeError: type.__new__() argument 2 must be tuple, not int
+type("a", (), 2) -> TypeError: type.__new__() argument 3 must be dict, not int
+super(1) -> TypeError: super() argument 1 must be a type, not int
+super(1, 2) -> TypeError: super() argument 1 must be a type, not int
+super(1, 2, 3) -> TypeError: super() expected at most 2 arguments, got 3
+staticmethod() -> TypeError: staticmethod expected 1 argument, got 0
+classmethod(1, 2) -> TypeError: classmethod expected 1 argument, got 2
+classmethod(foo=1) -> TypeError: classmethod() takes no keyword arguments
+reversed() -> TypeError: reversed expected 1 argument, got 0
+reversed(1) -> TypeError: 'int' object is not reversible
+reversed(foo=1) -> TypeError: reversed() takes no keyword arguments
+map() -> TypeError: map() must have at least two arguments.
+map(1) -> TypeError: map() must have at least two arguments.
+filter() -> TypeError: filter expected 2 arguments, got 0
+filter(1) -> TypeError: filter expected 2 arguments, got 1
+Exception(foo=1) -> TypeError: Exception() takes no keyword arguments
+ImportError(foo=1) -> TypeError: 'foo' is an invalid keyword argument for ImportError()
+types.SimpleNamespace(1) -> TypeError: no positional arguments expected
+types.MethodType(1) -> TypeError: method expected 2 arguments, got 1
+types.ModuleType() -> TypeError: module() missing required argument 'name' (pos 1)
+types.ModuleType(1) -> TypeError: module() argument 'name' must be str, not int
+datetime.timedelta(1, 2, 3, 4, 5, 6, 7, 8) -> TypeError: __new__() takes at most 7 arguments (8 given)
+datetime.timedelta(days="x") -> TypeError: unsupported type for timedelta days component: str
+datetime.datetime(1, 1, 1, tzinfo=1) -> TypeError: tzinfo argument must be None or of a tzinfo subclass, not type 'int'
+datetime.datetime(1, 1, 1, fold="x") -> TypeError: 'str' object cannot be interpreted as an integer
+datetime.date(1, 1, "x", foo=1) -> TypeError: function takes at most 3 arguments (4 given)
+datetime.datetime.now("x") -> TypeError: tzinfo argument must be None or of a tzinfo subclass, not type 'str'
+datetime.datetime.now(foo=1) -> TypeError: 'foo' is an invalid keyword argument for now()
+datetime.datetime.now(1, 2) -> TypeError: now() takes at most 1 argument (2 given)
+decimal.Decimal(1, 2, 3) -> TypeError: function takes at most 2 arguments (3 given)
+decimal.Decimal(foo=1) -> TypeError: 'foo' is an invalid keyword argument for this function
+decimal.Decimal([]) -> ValueError: argument must be a sequence of length 3
+decimal.Decimal("x") -> InvalidOperation: [<class 'decimal.ConversionSyntax'>]
+decimal.Decimal(1).quantize() -> TypeError: function missing required argument 'exp' (pos 1)
+decimal.Decimal(1).quantize("x") -> TypeError: conversion from str to Decimal is not supported
+decimal.Decimal(1).quantize(1, 2) -> TypeError: valid values for rounding are:
+  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,
+   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,
+   ROUND_05UP]
+decimal.Decimal(1).sqrt(1) -> TypeError: optional argument must be a context
+fractions.Fraction("x") -> ValueError: Invalid literal for Fraction: 'x'
+fractions.Fraction(1, "x") -> TypeError: both arguments should be Rational instances
+math.sqrt() -> TypeError: math.sqrt() takes exactly one argument (0 given)
+math.sqrt("x") -> TypeError: must be real number, not str
+math.sqrt(1, 2) -> TypeError: math.sqrt() takes exactly one argument (2 given)
+math.log() -> TypeError: log expected at least 1 argument, got 0
+math.log("x") -> TypeError: must be real number, not str
+math.log(1, 2, 3) -> TypeError: log expected at most 2 arguments, got 3
+math.gcd("x") -> TypeError: 'str' object cannot be interpreted as an integer
+math.floor("x") -> TypeError: must be real number, not str
+math.pow(1) -> TypeError: pow expected 2 arguments, got 1
+math.hypot("x") -> TypeError: must be real number, not str
+math.factorial("x") -> TypeError: 'str' object cannot be interpreted as an integer
+math.factorial(1.5) -> TypeError: 'float' object cannot be interpreted as an integer
+math.comb(1) -> TypeError: comb expected 2 arguments, got 1
+math.fsum(1) -> TypeError: 'int' object is not iterable
+math.fsum(["x"]) -> TypeError: must be real number, not str
+math.dist([1], 2) -> TypeError: 'int' object is not iterable
+math.prod() -> TypeError: prod() takes exactly 1 positional argument (0 given)
+math.atan2(1) -> TypeError: atan2 expected 2 arguments, got 1
+math.ldexp(1, "x") -> TypeError: Expected an int as second argument to ldexp.
+string.Template() -> TypeError: Template.__init__() missing 1 required positional argument: 'template'
+textwrap.wrap() -> TypeError: wrap() missing 1 required positional argument: 'text'
+cannot pickle 'TextIOWrapper' instances
+cannot pickle 'TextIOWrapper' instances
+cannot pickle 'TextIOWrapper' instances
+cannot pickle 'TextIOWrapper' instances
+cannot pickle 'TextIOWrapper' instances
+cannot pickle 'TextIOWrapper' instances
+TextIOWrapper.__reduce__() takes no keyword arguments
+cannot pickle 'BufferedReader' instances
+cannot pickle 'BufferedReader' instances
+cannot pickle 'BufferedReader' instances
+cannot pickle 'BufferedReader' instances
+cannot pickle 'BufferedReader' instances
+cannot pickle 'BufferedReader' instances
+BufferedReader.__reduce__() takes no keyword arguments
+cannot pickle 'BufferedWriter' instances
+cannot pickle 'BufferedWriter' instances
+cannot pickle 'BufferedWriter' instances
+cannot pickle 'BufferedWriter' instances
+cannot pickle 'BufferedWriter' instances
+cannot pickle 'BufferedWriter' instances
+BufferedWriter.__reduce__() takes no keyword arguments
+cannot pickle 'F' instances
+cannot pickle 'F' instances
+cannot pickle 'F' instances
+cannot pickle 'F' instances
+cannot pickle 'F' instances
+cannot pickle 'F' instances
+FileIO.__reduce__() takes no keyword arguments
+cannot pickle 'FileIO' instances
+cannot pickle 'FileIO' instances
+cannot pickle 'FileIO' instances
+cannot pickle 'FileIO' instances
+cannot pickle 'FileIO' instances
+cannot pickle 'FileIO' instances
+FileIO.__reduce__() takes no keyword arguments
+an integer is required
+an integer is required
+an integer is required
+get_referrers() takes no keyword arguments
+get_referents() takes no keyword arguments
+set_threshold() takes no keyword arguments
+1.234,5
+0003-03-03 3 0003-03-03 6
+[(2, 'a'), (3, 'b')] [(2, 'a'), (3, 'b')] [(3, 'a'), (4, 'b')]
+enumerate() missing required argument 'iterable' (pos 1)
+enumerate() missing required argument 'iterable' (pos 1)
+enumerate() takes at most 2 arguments (3 given)
+'foo' is an invalid keyword argument for enumerate()

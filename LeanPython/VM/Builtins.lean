@@ -249,8 +249,6 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
   if a.size > 3 then typeError s!"{fn} expected at most 3 arguments, got {a.size}"
   let gv := opt a 1
   let lv := opt a 2
-  for (k, _) in kw do if !(fn == "exec" && k == "closure") then typeError s!"{fn}() takes no keyword arguments"
-  namedOnce kw s!"{fn}()"
   noteGlobals gv
   let g ← match gv.prim with
     | .none => do let some fr := fr? | raise "SystemError" "globals and locals cannot be NULL"
@@ -300,6 +298,12 @@ def dynCode (fn : String) (v : Value) (caps : Value) : M (Code × Array Value) :
   return (← parseCode s "<string>" (if fn == "eval" then .eval else .exec) (← inherited), #[])
 
 def pyEval (fn : String) (a : Array Value) (kw : Kw) : M Value := do
+  if fn == "exec" then
+    if a.isEmpty then typeError "exec() takes at least 1 positional argument (0 given)"
+    if a.size + kw.size > 4 then typeError s!"exec() takes at most 4 arguments ({a.size + kw.size} given)"
+    if a.size > 3 then typeError s!"exec() takes at most 3 positional arguments ({a.size} given)"
+    onlyNamed kw "exec()" ["closure"]
+  else if !kw.isEmpty then typeError s!"{fn}() takes no keyword arguments"
   if a.isEmpty then typeError s!"{fn} expected at least 1 argument, got 0"
   let (g, l, lo, go) ← dynEnv fn a kw
   let (c, caps) ← dynCode fn a[0]! ((kw.find "closure").getD .none)
@@ -474,7 +478,8 @@ def initBuiltins : BaseIO Unit := do
   let b (n : String) (lo hi : Nat) (f : Array Value → M Value) := builtin n fun a kw => do
     if !kw.isEmpty then typeError s!"{n}() takes no keyword arguments"
     if a.size < lo || a.size > hi then
-      if lo == hi then typeError s!"{n}() takes exactly {if lo == 1 then "one argument" else s!"{lo} arguments"} ({a.size} given)"
+      if lo == 0 && hi == 0 then typeError s!"{n}() takes no arguments ({a.size} given)"
+      if lo == 1 && hi == 1 then typeError s!"{n}() takes exactly one argument ({a.size} given)"
       arity n a lo hi
     f a
   let attrN (v : Value) : M String := do
@@ -513,11 +518,13 @@ def initBuiltins : BaseIO Unit := do
     if !same && !first then if let some r ← try_ y "__rdivmod__" x then return r
     typeError s!"unsupported operand type(s) for divmod(): '{← typeName x}' and '{← typeName y}'"
   builtin "pow" fun a kw => do
-    onlyNamed kw "pow()" ["base", "exp", "mod"]
+    if a.size + kw.size > 3 then typeError s!"pow() takes at most 3 {if a.isEmpty then "keyword " else ""}arguments ({a.size + kw.size} given)"
     let x := argOr a kw 0 "base" .unbound
     let y := argOr a kw 1 "exp" .unbound
     if x matches .unbound then typeError "pow() missing required argument 'base' (pos 1)"
     if y matches .unbound then typeError "pow() missing required argument 'exp' (pos 2)"
+    for (k, _) in kw do if let some i := ["base", "exp", "mod"].idxOf? k then if i < a.size then typeError s!"argument for pow() given by name ('{k}') and position ({i + 1})"
+    onlyNamed kw "pow()" ["base", "exp", "mod"]
     match argOr a kw 2 "mod" .none with
     | .none => binop .pow x y
     | m =>
@@ -541,9 +548,9 @@ def initBuiltins : BaseIO Unit := do
   builtin "max" (minMax "max" .gt)
   builtin "sorted" fun a kw => do
     if a.size != 1 then typeError s!"sorted expected 1 argument, got {a.size}"
-    for (k, _) in kw do if k != "key" && k != "reverse" then typeError s!"sort() got an unexpected keyword argument '{k}'"
-    namedOnce kw "sort()"
-    mkList (← sortV (← toArr a[0]!) ((kw.find "key").getD .none) (← truthy ((kw.find "reverse").getD (.bool false))))
+    let items ← toArr a[0]!
+    onlyNamed kw "sort()" ["key", "reverse"]
+    mkList (← sortV items ((kw.find "key").getD .none) (← truthy ((kw.find "reverse").getD (.bool false))))
   b "any" 1 1 fun a => do
     let r ← mkCell false
     forEach a[0]! fun x => do if ← truthy x then r.set true; return false else return true

@@ -440,13 +440,13 @@ initialize do
     issue "DeprecationWarning" "co_lnotab is deprecated, use co_lines instead."
     return .bytes (lnotab (← runsOf v) (← codeOf v).info.line)
   let opt (n : Int) : Value := if n == -1 then .none else .int n
-  reg codeT "co_positions" fun a _ => do
+  regO codeT "co_positions" 0 fun a => do
     let mut out := #[]
     for r in ← runsOf a[0]! do
       let v := Value.tuple #[opt r.loc.l, opt r.loc.el, opt r.loc.c, opt r.loc.ec]
       for _ in [0:r.units] do out := out.push v
     mkIter "positions_iterator" (.arr out 0)
-  reg codeT "co_lines" fun a _ => do
+  regO codeT "co_lines" 0 fun a => do
     let mut out : Array (Nat × Nat × Int) := #[]
     let mut at_ := 0
     for r in ← runsOf a[0]! do
@@ -456,15 +456,15 @@ initialize do
       | none => out := out.push (at_, stop, r.loc.l)
       at_ := stop
     mkIter "line_iterator" (.arr (out.map fun (s, e, l) => .tuple #[.int s, .int e, opt l]) 0)
-  reg codeT "_varname_from_oparg" fun a _ => do
-    let n ← index a[1]!
-    let r ← rawOf a[0]!
+  regS codeT "_varname_from_oparg" "oparg" fun v a => do
+    let n ← index a[0]!
+    let r ← rawOf v
     match if n < 0 then none else r.locals[n.toNat]? with
     | some (s, _) => return .str s
     | none => raise "IndexError" "tuple index out of range"
   reg codeT "replace" fun a kw => do
     namedOnce kw "replace()"
-    if a.size > 1 then typeError s!"replace() takes 0 positional arguments but {a.size - 1} were given"
+    if a.size > 1 then typeError "replace() takes no positional arguments"
     let c ← codeOf a[0]!
     let mut i := c.info
     let num (v : Value) (n : String) : M Nat := do

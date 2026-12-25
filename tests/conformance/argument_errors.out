@@ -85,7 +85,7 @@ functools.reduce() -> TypeError: reduce expected at least 2 arguments, got 0
 functools.reduce(1, 2) -> TypeError: reduce() arg 2 must support iteration
 functools.lru_cache("x") -> TypeError: Expected first argument to be an integer, a callable, or None
 functools.cmp_to_key() -> TypeError: cmp_to_key() missing required argument 'mycmp' (pos 1)
-functools.cmp_to_key(1) -> <functools.KeyWrapper object at 0x7f5f2407f9a0>
+functools.cmp_to_key(1) -> <functools.KeyWrapper object at 0x>
 codecs.encode() -> TypeError: encode() missing required argument 'obj' (pos 1)
 codecs.encode("a", 1) -> TypeError: encode() argument 'encoding' must be str, not int
 codecs.lookup(1) -> TypeError: lookup() argument must be str, not int

@@ -300,10 +300,10 @@ def initMemview : BaseIO Unit := do
     (r.ref MView).modify MView.shut
     return .none
   regS mviewT "toreadonly" "" fun v _ => do viewNew { ← open_ v with ro := true }
-  regClass mviewT "_from_flags" fun a _ => do
-    let fl ← cInt a[2]!
-    let some m ← bufOf? a[1]! fl.toNat | typeError s!"memoryview: a bytes-like object is required, not '{← typeName a[1]!}'"
-    if fl.toNat &&& 1 != 0 && m.ro then raise "BufferError" (if a[1]! matches .mview _ then "memoryview: underlying buffer is not writable" else "Object is not writable.")
+  regSClass mviewT "_from_flags" "object, flags" fun _ a => do
+    let fl ← cInt a[1]!
+    let some m ← bufOf? a[0]! fl.toNat | typeError s!"memoryview: a bytes-like object is required, not '{← typeName a[0]!}'"
+    if fl.toNat &&& 1 != 0 && m.ro then raise "BufferError" (if a[0]! matches .mview _ then "memoryview: underlying buffer is not writable" else "Object is not writable.")
     viewNew m
   regS mviewT "__enter__" "" fun v _ => do discard <| self v; return v
   reg mviewT "__exit__" fun a _ => callMeth a[0]! "release" #[]

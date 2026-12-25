@@ -382,14 +382,10 @@ def fileSeekable (v : Value) : M Bool := do
     return ok
 
 def cannotPickle (t : Value) : BaseIO Unit := do
-  regS t "__reduce_ex__" "protocol, /" fun v _ => do typeError s!"cannot pickle '{← qualName v}' object"
-  regS t "__getstate__" "" fun v _ => do typeError s!"cannot pickle '{← qualName v}' object"
-where
-  qualName (v : Value) : M String := do
-    let c := typeOf v
-    let m ← try strV (← getattr c "__module__") catch _ => pure ""
-    let n ← clsName c
-    return if m == "_io" then s!"_io.{n}" else n
+  for n in ["__reduce__", "__reduce_ex__"] do
+    regRaw t n fun a kw => do
+      if !kw.isEmpty then typeError s!"{← clsName t}.{n}() takes no keyword arguments"
+      typeError s!"cannot pickle '{← clsName (typeOf a[0]!)}' instances"
 
 def initFileIO : BaseIO Unit := do
   let t := fileIOT
@@ -1138,11 +1134,11 @@ def initBuffered : BaseIO Unit := do
     regStatic t "__new__" fun a _ => mkInst a[0]! ({} : BufSt)
     regS t "__init__" "raw, buffer_size=" fun v a => do
       let c ← payload BufSt v
+      let n ← match a[1]! with | .unbound => pure (8192 : Int) | x => ssize x
       c.modify ({ · with ok := false, detached := false })
       if r && w then checkCan a[0]! "seekable"
       if r then checkCan a[0]! "readable"
       if w then checkCan a[0]! "writable"
-      let n ← match a[1]! with | .unbound => pure (8192 : Int) | x => ssize x
       if n ≤ 0 then valueError "buffer size must be strictly positive"
       sizeOk n.toNat
       c.set { raw := a[0]!, size := n.toNat, readable := r, writable := w, ok := true }
