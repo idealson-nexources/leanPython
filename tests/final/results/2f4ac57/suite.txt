@@ -1,0 +1,30 @@
+2f4ac579780dee4586c3dfefb5c0a6551bf9b08e 2026-12-25 21:07:45 +0000 README: the two limits that pull request 5 names
+fd72f70cca3906c46e8b4965e5a462ba31a3674c3cd33ab07cc6b887730e3628
+Python 3.12.16 (tags/v3.12.16:2c2462a, Dec 24 2026, 20:00:14) [GCC 13.3.0]
+Ubuntu 24.04.5 LTS, 6.18.44-fc-v5705, 4 processors, 15Gi, Intel(R) Xeon(R) Processor @ 2.10GHz
+
+Compared with measure-e30da26 (tests/final/two.py):
+test_ast.test_ast 4 s, 6 s
+   1 [165, 2, 2, 0] -> 1 [165, 0, 2, 0]
+   only in the first  test.test_ast.test_ast.AST_Tests.test_issue31592: AssertionError: TypeError not raised by parse
+   only in the first  test.test_ast.test_ast.ConstantTests.test_singletons: AssertionError: frozenset() is not frozenset()
+test_call 1 s, 1 s
+   1 [181, 0, 3, 0] -> 0 [181, 0, 0, 0]
+   only in the first  test.test_call.TestPEP590.test_setvectorcall: lacks PyFunction_SetVectorcall
+   only in the first  test.test_call.TestPEP590.test_setvectorcall_load_attr_specialization_deopt: lacks PyFunction_SetVectorcall
+   only in the first  test.test_call.TestPEP590.test_setvectorcall_load_attr_specialization_skip: lacks PyFunction_SetVectorcall
+test_capi.test_misc 40 s, 46 s
+   1 [167, 3, 6, 2] -> 1 [167, 2, 6, 2]
+   only in the first  test.test_capi.test_misc.CAPITest.test_c_subclass_of_heap_ctype_with_tpdealloc_decrefs_once: AssertionError: 17 != 16
+test_finalization 0 s, 0 s
+   1 [18, 2, 0, 0] -> 0 [18, 0, 0, 0]
+   only in the first  test.test_finalization.LegacyFinalizationTest.test_legacy_resurrect: AssertionError: <test.test_finalization.LegacyResurrector object at 0x442be086120> is not None
+   only in the first  test.test_finalization.SimpleFinalizationTest.test_non_gc_resurrect: AssertionError: Lists differ: [4684642908448] != [4684642908448, 4684642908448]
+test_largefile 5 s, 0 s
+   0 [16, 0, 0, 4] -> 0 [16, 0, 0, 6]
+   skipped only in the second test.test_largefile.TestCopyfile.test_it: required 5960 MiB of free disk space
+   skipped only in the second test.test_largefile.TestSocketSendfile.test_it: required 5960 MiB of free disk space
+test_warnings 1 s, 1 s
+   1 [147, 1, 0, 0] -> 0 [147, 0, 0, 0]
+   only in the first  test.test_warnings.PyWarningsDisplayTests.test_tracemalloc: AssertionError: '/tmp[28 chars]tmpæ:7: ResourceWarning: unclosed file <...>\n[80 chars]back' != '/tmp[28 chars]tmpæ:5: ResourceWarning: unclosed file <...>\n[82 chars]back'
+669 parts in both, 663 the same; seconds: 2095 and 2396
