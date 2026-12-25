@@ -107,7 +107,8 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 
 ## 25 December, evening: known failures of the C API
 
-- **PEP 523**: a C function may evaluate the frames. The six tests of `Test_Pep523API` pass. No cost when none is set: 64 programs, and calls, generators and class bodies one by one, within 1 %. The first version cost 10 % to a generator that is made and never run, which the 64 programs did not show: closures built beside the usual way. They are in functions of their own now (`runOther`, `genOther`). Replacing the code of one function by C (`FuncData.vector`) was not the right place: PEP 523 asks for all frames, those of modules and generators too.
+- **PEP 523**: a C function may evaluate the frames. The six tests of `Test_Pep523API` pass. No cost when none is set: 64 programs, and calls, generators and class bodies one by one, within 1 %. The first version cost 10 % to a generator that is made and never run, which the 64 programs did not show: closures built beside the usual way. They are in functions of their own now (`runOther`, `genOther`).
+- **The reference is CPython 3.12.16, built from its source, not the 3.12.3 of the system**: closing a generator evaluates its frame in 3.12.16 and may not in 3.12.3, and `tests/capi/test_third.py` differs only from 3.12.3. Replacing the code of one function by C (`FuncData.vector`) was not the right place: PEP 523 asks for all frames, those of modules and generators too.
 - **`test_embed`: from 10 failures to 3**, with `_PyRuntime` (another session). Four by following `getpath.py` for `home`, `pyvenv.cfg` and `pybuilddir.txt`; one since a copy made by `code.replace` shows its specialized instructions.
 - **Decision: the hash seed of `PyConfig` is not taken** (3 tests): the interpreter would have to start later, and some forty functions be written in C.
 
