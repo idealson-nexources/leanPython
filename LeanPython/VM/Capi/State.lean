@@ -312,7 +312,8 @@ def current : BaseIO USize := do if ← holding then tstate.get else return 0
     -- finalizers may ask for the lock and give it back meanwhile
     poke32 (t + Off.ts.gilstate_counter) 1
     clearState t
-    locForget (← ident)
+    let me ← ident
+    locForget (· == me)
     curExc.set .none
     runPending
     dropSentinel (← sentinel.modifyGet fun l => (l, .none))

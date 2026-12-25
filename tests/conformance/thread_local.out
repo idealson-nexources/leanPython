@@ -1,0 +1,24 @@
+attributes []
+(0, [('y', 0), ('z', 0)], True, ['y', 'z'], 0)
+(1, [('y', 1), ('z', 1)], True, ['y', 'z'], 1)
+(2, [('y', 2), ('z', 2)], True, ['y', 'z'], 2)
+(3, [('y', 3), ('z', 3)], True, ['y', 'z'], 3)
+(4, [('y', 4), ('z', 4)], True, ['y', 'z'], 4)
+(5, [('y', 5), ('z', 5)], True, ['y', 'z'], 5)
+{'y': 'main'}
+error 2
+(1, 2) {'left': (1, 2)}
+(1, 2) {'left': (1, 2)}
+3 (1, 2)
+1 False
+2 1
+end of thread
+the thread ended
+dict kept True
+end of held
+None
+end of cycle
+None
+end of main
+child main [{}, {}, {}, {}, {}]
+parent main

@@ -4,12 +4,13 @@
 
 ## Où en est le projet
 
-- **Le code est gelé**, branche `claude/epic-bohr-mbysyk` : seules y entrent les corrections de ce que la mesure finale trouve. La version à mesurer est `b13c388` ; les commits suivants ne touchent que la documentation et les résultats.
+- **Le code est gelé**, branche `claude/epic-bohr-mbysyk` : seules y entrent les corrections de ce que la mesure finale trouve. La version à mesurer est `@@V@@` ; les commits suivants ne touchent que la documentation et les résultats.
 - **Un premier gel**, `acc1534`, a été mesuré : 99,39 % des 42 871 tests de CPython donnent le même résultat. Odoo a ensuite montré des défauts qu'aucun autre test n'avait vus ; le code a donc été rouvert pour les corriger, réduire la mémoire et gagner en vitesse.
 - **Le second gel**, `ed43d48`, a été mesuré le 24 décembre par trois sessions, chacune sur sa machine : la suite de CPython (99,41 % des tests comme CPython, aucun plantage), les paquets, Odoo. Chacune pousse ses résultats sur sa branche (`claude/mesure-suite`, `claude/mesure-paquets`, `claude/mesure-odoo`).
 - **Le lot corrigé**, `1a99570`, supprime les défauts trouvés : mémoire perdue avec des extensions en C, des vues de tampons ou des tâches `gevent` arrêtées ; références comptées par deux threads à la fois ; `gevent` qui s'arrêtait après 10 000 tâches ; trois défauts vus avec `pandas`. Sa mesure a trouvé un plantage qu'il avait apporté (un type déclaré dans une classe, après un `exec` avec un dictionnaire spécial).
-- **La dernière correction**, `b13c388`, supprime ce plantage, et le ramasse-miettes passe enfin de lui-même sous `greenlet` et `gevent`. Les mêmes sessions la mesurent. Leurs chiffres remplaceront ceux du README.
-- **Odoo 20** tourne : une base avec 34 applications et leurs données de démonstration, 1 839 réponses du serveur et 40 étapes dans un navigateur comme avec CPython ; pour les tests d'Odoo, 6 577 sur 6 578 donnent le résultat de CPython, 14 groupes finis sur 24 ([docs/odoo.md](docs/odoo.md)).
+- **La dernière correction**, `b13c388`, supprime ce plantage, et le ramasse-miettes passe enfin de lui-même sous `greenlet` et `gevent`. Mesurée par la suite entière de CPython : 667 parties sur 669 comme `ed43d48`, deux meilleures, aucune moins bonne.
+- **Deux plantages et un mélange de données entre threads, corrigés ensuite, dans `@@V@@`.** Un ancien : le ramasse-miettes ne vérifiait pas que le système lui donnait la mémoire demandée ; près de la limite, le processus s'arrêtait (trouvé par les tests du site web d'Odoo, après 31 minutes). Et un apporté par `1a99570` : un thread qui finissait relisait une adresse déjà rendue, environ une fois sur cinquante dans un test de `multiprocessing`. Un essai rare ne se voit pas dans une suite qui ne passe qu'une fois : les tests de threads et de processus sont maintenant répétés. Ils ont aussitôt montré un troisième défaut, ancien et silencieux : `threading.local` pouvait donner à un thread les valeurs d'un autre. Les mêmes sessions mesurent cette version, et leurs chiffres remplaceront ceux du README.
+- **Odoo 20** tourne : une base avec 34 applications et leurs données de démonstration, 1 839 réponses du serveur et 40 étapes dans un navigateur comme avec CPython ; pour les tests d'Odoo, 8 538 sur 8 539 donnent le résultat de CPython dans les 21 groupes finis sur 24, et celui du site web est refait depuis la correction d'un plantage ([docs/odoo.md](docs/odoo.md)).
 - **Paquets** : les 133 paquets de notre liste s'installent avec `pip` et donnent la sortie de CPython. Dix paquets avec du code natif sont vérifiés en profondeur.
 - **Vitesse** : environ 3 fois le temps de CPython en moyenne sur 64 programmes, et 2,32 fois ses instructions, mesuré sur `7234f46`.
 
@@ -25,7 +26,7 @@
 
 | Travail | État |
 | --- | --- |
-| `numba` plante au second appel d'une fonction compilée | corrigé sur une branche locale et contrôlé ; à remettre sur `b13c388` et à livrer après la mesure |
+| `numba` plante au second appel d'une fonction compilée | corrigé sur une branche locale et contrôlé ; remis sur `b13c388`, à livrer après la mesure |
 | Références faibles qui retiennent certains cycles ; clés de dictionnaire avec leur propre `__eq__` ; types déclarés dans une classe à `__prepare__` | en cours d'écriture, pour la première version après la mesure |
 | Observateurs de dictionnaires, de fonctions et de code (API C) | brouillon, jamais compilé en entier |
 | `pyvenv.cfg` à côté d'un programme qui embarque l'interpréteur | pas commencé |
