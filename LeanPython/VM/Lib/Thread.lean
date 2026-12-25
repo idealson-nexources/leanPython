@@ -165,20 +165,17 @@ def gilAcquire : BaseIO Unit := do
   takeTurn me
   resume me
 
-initialize lastSwitch : Cell Nat ← mkCell 0
-/-- Let another thread run if one is waiting and this one had its share. -/
+/-- Let another thread run if one asked for it: it does so once it has waited for the share of a thread, as in CPython (`gil_drop_request`). This one may be
+here for any other reason, and have the turn since a moment. -/
 def yieldTurn : BaseIO Unit := do
   if !(← shared) then return
   if (← gilOp 6) == 0 then return
-  let now ← IO.monoNanosNow
-  if now - (← lastSwitch.get) < ((← switchInterval.get) * 1e9).toUInt64.toNat then return
   let me ← curThread.get
   suspend me
   holder.set 0
   discard <| gilOp 3
   tookTurn me
   resume me
-  lastSwitch.set (← IO.monoNanosNow)
 
 /-- Wait until some lock is released, or `ns` nanoseconds. -/
 def waitLock (ns : Option Nat) : BaseIO Unit := do
