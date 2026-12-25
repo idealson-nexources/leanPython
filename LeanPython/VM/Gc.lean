@@ -461,12 +461,16 @@ private def lend (n : USize) (zero : Bool) : BaseIO USize := do
 /-- Give back what `grow` gave. -/
 def drop (a : USize) : BaseIO Unit := freePrim a
 /-- All cells: see `block`. 0 if there is no memory. `room`, `more`: for all the cells and for the anchored ones; most of it is never touched, nor taken from
-the system; when that much is refused, the cells are counted first (`exact`). -/
+the system; when that much is refused, the cells are counted first (`exact`). Only the three numbers begin as 0: `calloc` of macOS takes the piece of the
+last search again and clears it all, 64 MB each time. -/
 private partial def visit (room more : USize) (exact := false) : BaseIO USize := do
   let n := 32 + 8 * (room + more)
-  let cells ← if exact then lend n true else take' n true false
+  let cells ← if exact then lend n true else take' n false false
   if cells == 0 then return ← if exact then pure 0 else visit 64 64 true
   wr cells (room ||| more <<< 32)
+  wr (cells + 8) 0
+  wr (cells + 16) 0
+  wr (cells + 24 + 8 * room) 0
   bigWords.set 0
   visitPrim cells
   let k ← rd (cells + 24 + 8 * room)
