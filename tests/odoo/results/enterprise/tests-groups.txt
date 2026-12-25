@@ -10,11 +10,11 @@ planning | c9c3b39 | 271 | 271 | 424 | 1234 | 872 | 1590
 sale_subscription | c9c3b39 | 255 | 255 | 600 | 2049 (indicative) | 918 | 1716
 spreadsheet | c9c3b39 | 262 | 262 | 366 | 853 (indicative) | 870 | 1718
 field_service | not yet | | | 119 | |
-hr_payroll | not yet | | | 371 | |
+hr_payroll | c9c3b39 | 385 | 385 | 371 | 1104 (indicative) | 956 | 1734
 quality | not yet | | | 140 | |
 mrp_workorder | not yet | | | 340 | |
-stock_barcode | | | | | |
-web_studio | | | | | |
+stock_barcode | not yet | | | 1406 | |
+web_studio | not yet | | | 806 | |
 knowledge | | | | | |
 appointment | | | | | |
 account_asset | | | | | |
@@ -53,3 +53,7 @@ mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning
 mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_6: CPython ERROR
 mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_overlaps_wo: CPython ERROR
 mrp_workorder: mrp_workorder.tests.test_basic:TestWorkOrderProcess.test_planning_overlaps_wo_02: CPython ERROR
+web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_create_action_button_in_form_view: CPython FAIL
+web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_create_action_button_in_list_view: CPython FAIL
+web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_deleted_action_in_form_view: CPython FAIL
+web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_web_studio_add_button_type_object: CPython FAIL
