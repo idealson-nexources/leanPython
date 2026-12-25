@@ -129,18 +129,18 @@ def cstr (p : USize) : BaseIO String := do
 /-- Tables from words to words: 0 mirrors by the key of their value, 1 `CRef` by the address of their object.
 2 keys of the mirrors by their address, once asked for (`isMirror`).
 Operations: 0 look up, 1 set, which gives the word that was there, 2 remove, 3 first place from there on whose key is that of an object (`ofObject`), 4 number of
-places, 5 key and 6 word of a place.
-A table gets twice the room when half of it is used, and half of it when an eighth is. Its memory comes from the system and goes back there: `malloc` keeps at its
+places, 5 key and 6 word of a place, 7 how many there are.
+A table gets twice the room when half of it is used, and half of it when an eighth is; without memory for the new one it stays, as long as a place is free. Its memory comes from the system and goes back there: `malloc` keeps at its
 end, for good, twice as much as the longest block that was ever freed, which is 64 MB after a table of some hundred thousand objects. The smallest table has 16 KB,
 a page of macOS. -/
 @[extern c inline "({ static size_t* tab_[3]; static size_t cap_[3], num_[3]; extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); \
   uint32_t w_ = #1, op_ = #2; size_t k_ = #3, x_ = #4, r_ = 0; \
   if (op_ == 1 ? (num_[w_] + 1) * 2 > cap_[w_] : op_ == 2 && num_[w_] * 8 < cap_[w_] && cap_[w_] > 4096) { \
-    size_t oc_ = cap_[w_], nc_ = op_ == 2 ? oc_ / 2 : oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)mmap(0, nc_ * 16, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (nt_ == (size_t*)-1) lean_internal_panic_out_of_memory(); \
+    size_t oc_ = cap_[w_], nc_ = op_ == 2 ? oc_ / 2 : oc_ ? oc_ * 2 : 1024; size_t* ot_ = tab_[w_]; size_t* nt_ = (size_t*)mmap(0, nc_ * 16, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (nt_ == (size_t*)-1) { if (num_[w_] + 1 >= oc_) lean_internal_panic_out_of_memory(); } else { \
     for (size_t i_ = 0; i_ < oc_; i_++) if (ot_[2 * i_]) { size_t j_ = (size_t)((ot_[2 * i_] * 0x9E3779B97F4A7C15ULL) >> 32) & (nc_ - 1); \
       while (nt_[2 * j_]) j_ = (j_ + 1) & (nc_ - 1); nt_[2 * j_] = ot_[2 * i_]; nt_[2 * j_ + 1] = ot_[2 * i_ + 1]; } \
-    if (oc_) munmap(ot_, oc_ * 16); tab_[w_] = nt_; cap_[w_] = nc_; } \
-  if (op_ == 3) for (r_ = k_; r_ < cap_[w_] && (!tab_[w_][2 * r_] || tab_[w_][2 * r_] & 1); r_++); else if (op_ == 4) r_ = cap_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
+    if (oc_) munmap(ot_, oc_ * 16); tab_[w_] = nt_; cap_[w_] = nc_; } } \
+  if (op_ == 3) for (r_ = k_; r_ < cap_[w_] && (!tab_[w_][2 * r_] || tab_[w_][2 * r_] & 1); r_++); else if (op_ == 4) r_ = cap_[w_]; else if (op_ == 7) r_ = num_[w_]; else if (op_ >= 5) r_ = tab_[w_][2 * k_ + op_ - 5]; \
   else if (cap_[w_]) { size_t* t_ = tab_[w_]; size_t m_ = cap_[w_] - 1, i_ = (size_t)((k_ * 0x9E3779B97F4A7C15ULL) >> 32) & m_; \
     while (t_[2 * i_] && t_[2 * i_] != k_) i_ = (i_ + 1) & m_; \
     if (op_ == 0) r_ = t_[2 * i_] ? t_[2 * i_ + 1] : 0; \
@@ -295,16 +295,39 @@ def symAddr (n : String) : BaseIO USize := return (← sym? n).getD 0
 -- References that Lean values own on objects of C types
 -- ============================================================
 
+/-- An object of C waits for the next safe point to be given back: `d`, 16 bytes, holds its address, then the next block of the chain. No memory is taken here: many
+may end at once, when a program is at the end of it. -/
+def noteDead (d : USize) : BaseIO Unit := do
+  poke (d + 8) 0
+  if (← deadRefs.get) == 0 then deadRefs.set d else poke ((← lastDead.get) + 8) d
+  lastDead.set d
+  attention.set true
+/-- Take those that are `gone` out of the chain, and free their blocks; how many there were. -/
+def dropDead (gone : USize → Bool) : BaseIO USize := do
+  let mut n : USize := 0
+  let mut before : USize := 0
+  let mut d ← deadRefs.get
+  while d != 0 do
+    let next ← peek (d + 8)
+    if gone (← peek d) then
+      if before == 0 then deadRefs.set next else poke (before + 8) next
+      if next == 0 then lastDead.set before
+      cfree d
+      n := n + 1
+    else before := d
+    d := next
+  return n
 /-- Release of a `CRef`. C code does not run here, in the middle of anything: the last reference waits for the next safe point. -/
 @[export PyLean_ref_free] def refFree (d : USize) : BaseIO Unit := do
   let p ← peek d
   discard <| table 1 2 p 0
   let n ← peek p
-  if !neg32 n then if n > 1 then poke p (n - 1) else
-    deadRefs.modify (·.push p)
-    attention.set true
-  dropWord (← peek (d + 8))
-  cfree d
+  let attrs ← peek (d + 8)
+  if neg32 n || n > 1 then
+    if !neg32 n then poke p (n - 1)
+    cfree d
+  else noteDead d
+  dropWord attrs
 @[extern c inline "({ extern lean_object* PyLean_ref_free(size_t); extern lean_object* lp_guard_scan(size_t, lean_object*); static lean_external_class* g_ = 0; if (!g_) g_ = lean_register_external_class((void(*)(void*))PyLean_ref_free, (void(*)(void*, b_lean_obj_arg))lp_guard_scan); lean_alloc_external(g_, (void*)#1); })"]
 private opaque refPrim (d : USize) : BaseIO Guard
 /-- `CRef`: owns one reference to the object at `p`, and the attributes of its proxies. -/
@@ -762,17 +785,31 @@ def stillThere (key : USize) : BaseIO Bool := do
   let r := key &&& ~~~7
   if ← inHeap r then ownsSleeper r else return false
 /-- Growing arrays of words: [number, room, address, 1 once there was no memory]. When there is no more, what finds no room is left out; there is room for
-one node of a graph (`Collect.lean`) at least, in the array of nodes, as long as this did not happen. -/
-@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = (size_t)realloc((void*)v_[2], 8 * n_); \
+one node of a graph (`Collect.lean`) at least, in the array of nodes, as long as this did not happen. The room comes from where the collector has its own (`Gc.grow`):
+near a limit of addresses the system gives none. -/
+@[extern c inline "({ extern size_t lp_gc_grow(size_t, size_t, size_t); size_t* v_ = (size_t*)#1; if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = lp_gc_grow(v_[2], 8 * v_[0], 8 * n_); \
   if (p_) { v_[1] = n_; v_[2] = p_; } else v_[3] = 1; } if (v_[0] < v_[1]) ((size_t*)v_[2])[v_[0]++] = #2; lean_box(0); })"]
 private opaque pushPrim (v x : USize) : BaseIO Unit
 @[noinline] def pushWord (v x : USize) : BaseIO Unit := pushPrim v x
 /-- The words that are not 0 among `n` at an address. -/
-@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; size_t* q_ = (size_t*)#2; for (size_t i_ = 0; i_ < #3; i_++) if (q_[i_]) { \
-  if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = (size_t)realloc((void*)v_[2], 8 * n_); if (p_) { v_[1] = n_; v_[2] = p_; } else v_[3] = 1; } \
+@[extern c inline "({ extern size_t lp_gc_grow(size_t, size_t, size_t); size_t* v_ = (size_t*)#1; size_t* q_ = (size_t*)#2; for (size_t i_ = 0; i_ < #3; i_++) if (q_[i_]) { \
+  if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = lp_gc_grow(v_[2], 8 * v_[0], 8 * n_); if (p_) { v_[1] = n_; v_[2] = p_; } else v_[3] = 1; } \
   if (v_[0] < v_[1]) ((size_t*)v_[2])[v_[0]++] = q_[i_]; } lean_box(0); })"]
 private opaque pushAllPrim (v at_ n : USize) : BaseIO Unit
 @[noinline] def pushWords (v at_ n : USize) : BaseIO Unit := pushAllPrim v at_ n
+/-- A new one with room for `n` words at once, if there is; 0 without memory. -/
+def newWords (n : USize := 0) : BaseIO USize := do
+  let v ← calloc 32
+  if v != 0 && n > 1024 then
+    let p ← Gc.grow 0 0 (8 * n)
+    if p != 0 then
+      poke (v + 8) n
+      poke (v + 16) p
+  return v
+/-- Its room goes back. -/
+def dropWords (v : USize) : BaseIO Unit := do
+  Gc.drop (← peek (v + 16))
+  for i in [0, 8, 16, 24] do poke (v + i) 0
 /-- Free the sleeping blocks of the objects that ended: nothing tells their end. All sleeping blocks are looked at: done when there are twice as many as were
 left the last time, so that the blocks put to sleep since then share the price, and at a collection (`sweepNow`). -/
 def sweepSleepers : BaseIO Unit := do
@@ -1997,8 +2034,11 @@ def forgetCell (p : USize) : BaseIO Unit := do
       | .int _ | .float _ | .str _ | .bool _ | .none | .unbound => return
       | _ =>
         -- a reference that costs nothing to release: what matters is that C runs then (`between`)
-        deadRefs.modify (·.push noneC)
-        return ← attention.set true
+        let d ← calloc 16
+        if d != 0 then
+          poke d noneC
+          noteDead d
+        return
 /-- Is it the block of a dict or of a set, not of an instance of a subclass? -/
 def sized (p : USize) : BaseIO Bool := do
   let ty ← tyOf p
@@ -2516,15 +2556,18 @@ private opaque sharedBlock (p off : USize) : BaseIO Bool
 /-- Run the finalizers of the objects that a `Py_DECREF` of C code has just ended: CPython runs them there. The rest of what waits for a
 safe point goes on waiting: C code may be in the middle of releasing one of its own objects. -/
 @[noinline] def finalizeNow : BaseIO Unit := do
-  let refs ← deadRefs.modifyGet fun a => (a, #[])
+  let first ← deadRefs.modifyGet fun d => (d, 0)
+  let last ← lastDead.get
   let due ← Gc.due.modifyGet fun b => (b, false)
   -- an exception that is set stays set
   let old ← getErr
   discard <| api 0 do runPending; return 0
   if let some e := old then setErr e
   if due then Gc.due.set true
-  if !refs.isEmpty then deadRefs.modify (refs ++ ·)
-  if due || !refs.isEmpty then attention.set true
+  if first != 0 then
+    let new ← deadRefs.modifyGet fun d => (d, first)
+    if new == 0 then lastDead.set last else poke (last + 8) new
+  if due || first != 0 then attention.set true
 
 /-- `_Py_Dealloc`. C code goes on using an object that it has just put in a container, or got from an attribute, after the release of its
 own reference: a container of ours holds the value and not the block, which stays then until the call of C code returns. -/
@@ -2571,7 +2614,14 @@ def between (act : BaseIO Unit) : BaseIO Unit := do
   if let .error e := r then show_ e
   if let some e := old then setErr e
 initialize deallocHook.set fun p => between do discard <| callRaw (← peek ((← tyOf p) + Off.ty.tp_dealloc)) p
-initialize releaseRefs.set fun ps => if ps.isEmpty then pure () else between do for p in ps do decRef p
+initialize releaseRefs.set <| between do
+  let mut d ← deadRefs.modifyGet fun d => (d, 0)
+  while d != 0 do
+    let p ← peek d
+    let next ← peek (d + 8)
+    cfree d
+    d := next
+    decRef p
 @[noinline] def resultAll (r : USize) (what : BaseIO String) : M Value := do
   let err ← getErr
   if r == 0 then

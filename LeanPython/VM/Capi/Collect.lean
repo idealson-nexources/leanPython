@@ -182,14 +182,27 @@ private def noteAwake (awake types : USize) : BaseIO Unit := do
       if fl &&& fOurs != 0 then poke (extraAt ty) ((← peek (extraAt ty)) + 1)
     else if fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) == 0 then pushWord awake p
     i ← tableOp 0 3 (i + 1) 0
+/-- How many words the last graph had, for its nodes, its edges and what `noteAwake` found, and how many objects there were for it (`manyNodes`). -/
+initialize lastGraph : Cell (USize × USize × USize × USize) ← mkCell (0, 0, 0, 0)
+/-- How many mirrors do not sleep, and how many objects of C Lean has. -/
+private def manyNodes : BaseIO USize := return ((← tableOp 0 7 0 0).toNat + (← tableOp 1 7 0 0).toNat - (← numAsleep.get)).toUSize
+/-- The words that the next one may need: those of the last one, more if there are more objects, and an eighth. Room taken at once, for an array that grows needs
+three times its size for a moment. -/
+private def graphWords : BaseIO (USize × USize × USize) := do
+  let (n, e, a, m) ← lastGraph.get
+  let now ← manyNodes
+  let new := if now > m then now - m else 0
+  let (n, e, a) := (n + 7 * new, e + 4 * new, a + new)
+  return (n + n / 8 + 16, e + e / 8 + 16, a + a / 8 + 16)
 /-- See `Gc.CWorld.graph`. `awake`: see `noteAwake`. A cycle may go through the blocks of lists, functions or cells alone: each holds the
 next one, none gets its last reference back, and nothing else leads to them. -/
 def graphOf (held : Array USize) (awake : USize) : BaseIO USize := do
   if (← peek (nextAt gcHead)) == 0 && (← peek awake) == 0 then return 0
-  let nodes ← calloc 32
-  let edges ← calloc 32
+  let (n, e, _) ← graphWords
+  let nodes ← newWords n
+  let edges ← newWords e
   if nodes == 0 || edges == 0 then
-    cfree nodes; cfree edges
+    for v in [nodes, edges] do if v != 0 then dropWords v; cfree v
     return Gc.noGraph
   let mut p ← peek (nextAt gcHead)
   while p != 0 do
@@ -210,7 +223,7 @@ def graphOf (held : Array USize) (awake : USize) : BaseIO USize := do
     if ← lacks nodes edges then break
   if (← peek nodes) == 0 then
     let none ← lacks nodes edges
-    cfree nodes; cfree edges
+    dropWords nodes; dropWords edges; cfree nodes; cfree edges
     return if none then Gc.noGraph else 0
   for q in held do
     let i ← numberOf nodes q
@@ -218,8 +231,9 @@ def graphOf (held : Array USize) (awake : USize) : BaseIO USize := do
   fillNodes nodes edges 0
   let g ← calloc 24
   if (← lacks nodes edges) || g == 0 then
-    cfree (← peek (nodes + 16)); cfree (← peek (edges + 16)); cfree nodes; cfree edges; cfree g
+    dropWords nodes; dropWords edges; cfree nodes; cfree edges; cfree g
     return Gc.noGraph
+  lastGraph.set (← peek nodes, ← peek edges, ← peek awake, ← manyNodes)
   poke g ((← peek nodes) / 7)
   poke (g + 8) (← peek (nodes + 16))
   poke (g + 16) (← peek (edges + 16))
@@ -292,7 +306,7 @@ private def traversed (p : USize) : BaseIO (Array Value) := do
     let q ← peek (at_ + i.toUSize * 8)
     -- the type is known already
     if q != ty then if let .ok v ← (fromC q).toBaseIO then r := r.push v
-  if at_ != 0 then cfree at_
+  dropWords out
   cfree out
   return r
 /-- The blocks whose address was told as a number go once nothing else has the object: the number says nothing any more. -/
@@ -350,7 +364,7 @@ initialize startHooks.modify (·.push do
     refs := ← classOf g
     graph := fun held => do
       before.set (← gcStats.get).2.1
-      let awake ← calloc 32
+      let awake ← newWords (← graphWords).2.2
       if awake == 0 then return Gc.noGraph
       dropKept true; dropTold; settleAll; sweepNow; syncOutAll.late
       poke types 0; poke (types + 24) 0
@@ -358,9 +372,10 @@ initialize startHooks.modify (·.push do
       if (← Gc.grownUp.get).isNone then noteAwake awake types
       let g ← if (← peek (awake + 24)) + (← peek (types + 24)) != 0 then pure Gc.noGraph else collecting (graphOf held awake)
       for i in [0:(← peek types).toNat] do poke (extraAt (← peek ((← peek (types + 16)) + 8 * i.toUSize))) 0
-      cfree (← peek (awake + 16)); cfree awake
+      dropWords awake; cfree awake
       return g
-    free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
+    size := return 8 * ((← graphWords).1 + (← graphWords).2.1 + (← graphWords).2.2)
+    free := fun g => do Gc.drop (← peek (g + 8)); Gc.drop (← peek (g + 16)); cfree g
     hold := incRef
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
@@ -377,6 +392,7 @@ initialize startHooks.modify (·.push do
         syncOutAll.late
       -- for `pace`: to look at one that stays costs as much as a cell
       Gc.work.modify (· + (← numAsleep.get))
+      dropWords types
       trim })
 
 end LeanPython.VM.Capi

@@ -1428,7 +1428,7 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || time < 10 * lost then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← Gc.room)
+  if addresses != 0 then return !(← Gc.room (← match ← Gc.cWorld.get with | some w => w.size | none => pure 0))
   return false
 /-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
 one does. The count begins again: never call this but after a collection. -/
@@ -1669,10 +1669,8 @@ partial def runPending : BaseIO Unit := do
       else if ← pure now <||> bulky then discard <| collect 2 false
   -- the end of one may be that of others
   repeat
-    let refs ← deadRefs.get
-    if refs.isEmpty then break
-    deadRefs.set #[]
-    (← releaseRefs.get) refs
+    if (← deadRefs.get) == 0 then break
+    (← releaseRefs.get)
   let objs ← deadObjs.modifyGet fun a => (a, #[])
   let keys ← deadKeys.modifyGet fun a => (a, #[])
   attention.set ((← tracing.get) || (← memOn.get) || (← owed.get))
@@ -1785,7 +1783,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       return some r
     let whole ← found true
     let part ← found false
-    if let (some a, some b) := (whole, part) then if a != b then
+    if !(← Gc.lacking.get) then if let (some a, some b) := (whole, part) then if a != b then
       discard <| (IO.eprintln s!"gc: {a.1} {a.2.1} {a.2.2} found by a whole search, {b.1} {b.2.1} {b.2.2} without the anchored cells").toBaseIO
       discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
     Gc.lacking.set false
