@@ -15,7 +15,7 @@ quality | c9c3b39 | 61 | 61 | 140 | 268 (indicative) | 759 | 1200
 mrp_workorder | c9c3b39 | 113 | 113 | 340 | 743 (indicative) | 700 | 1407
 stock_barcode | not yet | | | 1406 | |
 web_studio | c9c3b39 | 285 | 285 | 806 | 1086 (indicative) | 1062 | 1859
-knowledge | not yet | | | 266 | |
+knowledge | c9c3b39 | 160 | 159 | 266 | 463 (indicative) | 710 | 1218
 appointment | not yet | | | 134 | |
 account_asset | not yet | | | 289 | |
 timesheet_grid | not yet | | | 256 | |
@@ -57,6 +57,7 @@ web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_create_action_button_
 web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_create_action_button_in_list_view: CPython FAIL
 web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_deleted_action_in_form_view: CPython FAIL
 web_studio: web_studio.tests.test_ui:TestStudioUIUnit.test_web_studio_add_button_type_object: CPython FAIL
+knowledge: knowledge.tests.test_knowledge_editor_commands:TestKnowledgeEditorCommands.test_knowledge_article_commands_tour: CPython ok, LeanPython FAIL
 knowledge: knowledge.tests.test_knowledge_editor_commands:TestKnowledgeEditorCommands.test_knowledge_calendar_command_tour: CPython FAIL
 knowledge: knowledge.tests.test_knowledge_form_ui:TestKnowledgeUI.test_knowledge_readonly_favorite: CPython FAIL
 knowledge: knowledge.tests.test_knowledge_form_ui:TestKnowledgeUI.test_knowledge_resequence_children_of_readonly_parent_tour: CPython FAIL
