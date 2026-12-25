@@ -60,6 +60,7 @@ for o in b"abcdefgh", memoryview(b"abcdefgh"), memoryview(b"abcdefgh").cast("H")
             v = part(o, 2, 3, cast); print(bytes(v), v.shape, v.nbytes, v.format, v.strides, v.contiguous, v[1], bytes(v[1:]), v.tolist())
 v = late(); print(bytes(v), v.obj, v == b"late")
 b = bytearray(b"0123456789"); cut(b, 4); print(b, len(b)); b += b"yz"; print(b); cut(b, 0); print(b, b == b"")
+b = bytearray(1000); n = b.__sizeof__(); cut(b, 4); print(len(b), b.__sizeof__() == n); b.append(65); print(b)
 b = bytearray(b"0123")
 for how in range(3):
     take(0, b); take(1, memoryview(b)); say(b.append, 1)
