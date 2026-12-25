@@ -420,24 +420,27 @@ here:    True False
 
 Lean's characters exclude surrogates: they stand at U+F1800 to U+F1FFF (`surrBase`, `Ops.lean`). The order at least can be corrected: `<` and `sort` compare the private characters, while `hashWide` in `Value.lean` already puts the true ones back. `"é\ud800\U0001f600".encode("punycode")` ends with an `IndexError` for that reason: `encodings/punycode.py` compares characters.
 
-### 4.2 Collector, sizes, descriptors
+### 4.2 Collector, sizes, loader
 
 ```python
-import gc, sys, os
+import gc, sys
 class C: pass
 gc.collect(); a = C(); a.a = a; gc.collect(1); gc.collect(1); del a
 print("collect(0):", gc.collect(0), "id() used again:", len({id(object()) for _ in range(100)}) < 5)
 print("sizes:", sys.getsizeof(C), sys.getsizeof([1, 2, 3]), sys.getsizeof(vars(C())), sys.getsizeof(type))
-print("first descriptor:", os.open("/dev/null", os.O_RDONLY))
 print("frozen:", __import__("_imp").is_frozen("os"), type(__import__("json").__spec__.loader).__name__)
 ```
 
 ```text
-CPython: collect(0): 0 id() used again: True / sizes: 1704 88 288 432 / first descriptor: 3 / frozen: True SourceFileLoader
-here:    collect(0): 1 id() used again: False / sizes: 1080 80 64 1080 / first descriptor: 10 / frozen: False EmbeddedLoader
+CPython: collect(0): 0 id() used again: True / sizes: 1704 88 288 432 / frozen: True SourceFileLoader
+here:    collect(0): 1 id() used again: False / sizes: 1704 80 64 432 / frozen: False EmbeddedLoader
 ```
 
-The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The runtime of Lean opens its own descriptors first. The library is in the binary, with a loader of its own. All of this is in the README.
+The collector has no generations: `gc.collect(0)` finds all the garbage. The memory of an object that ended is not given at once to the next one. The library is in the binary, with a loader of its own. All of this is in the README.
+
+The sizes that remain follow no rule that could be written without the history of the object: a list has in advance what CPython's way of growing it gave (88 bytes for `[1, 2, 3]`, 80 for `[a, b, c]`), a `__dict__` the room that the other instances of the class made for the shared keys. They are not copied for the tests that ask them (`test_dict.test_splittable`, `test_sys.test_objecttypes`).
+
+On macOS the runtime of Lean opens descriptors of its own before the program; on Linux the first file opened is number 3.
 
 A program that closes all its descriptors to become a daemon (`os.closerange(3, 1024)`) works: threads, `subprocess`, `asyncio`, signals and imports were tried after it.
 
@@ -465,10 +468,12 @@ What a statement of several lines makes is counted at its first line. `perf` wou
 
 - A function that already runs when `sys.settrace` is called by another function gets no `opcode` event (`test_sys_settrace`, `test_09`): `docs/language.md`, point 1.
 - Interpreters of one process share one lock: they never run Python code at the same time, also when they ask for their own (`Lib/Thread.lean`, `Lib/Interps.lean`).
-- Conversions between integers and text never call `_pylong`.
 - After `gc.set_threshold(1, 0, 0)` a collection does not begin at the very next object (`test_frame`, `test_sneaky_frame_object`): `docs/language.md`, point 2.
 - `nis`, `_testcapi`, `_testinternalcapi` in part and `_xxtestfuzz` are absent.
-- The parts of a cycle are emptied in another order.
+- The parts of a cycle are emptied in another order, and a weak reference that a finalizer makes to one of them is dead once they are emptied: CPython may still give the object, half cleared (`test_gc`, `test_function_tp_clear`, a function without a name). To give it, every kind of object would need a state "emptied" that all its users expect.
+- `Unpickler.memo = {…}` keeps the values given; CPython 3.12 loses them, and may crash at the next `load`. Ours is right on purpose.
+- A function watcher (`PyFunction_AddWatcher`) that fails while the program ends goes on for ever: writing its error makes functions, whose end calls it again. CPython ends. To be corrected.
+- `tests/capi/test_watch.py` fails now and then (25 times of 150 on e30da26): the address that C noted for an object is not the one given at its end. To be understood.
 
 ## 5. No longer different
 
