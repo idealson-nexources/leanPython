@@ -2,7 +2,7 @@
 
 For whoever takes up this work: what each subject costs today, the idea, the files, the risk, what was tried. How the parts hold together and what must not be broken: `speed.md`. How to measure: the end of this page.
 
-**Where things stand.** Geometric mean over the 64 programs: 2.85 times CPython's instructions on `f033321`; what landed since takes 0.843 of the instructions, so about 2.4 (computed; the final measure is in `README.md`). In processor time it was about 3.2 then. Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
+**Where things stand.** Geometric mean over the 64 programs, on a machine that does nothing else: 2.32 times CPython's instructions and about 3 times its processor time on `5c54401` (25 December 2026). Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
 
 "CPython" is 3.12.13 with PGO and LTO. Figures were taken on a loaded machine (4 processors, load 5 to 20): ratios of time move by 20 % and more, shares and instructions do not. Gains are guesses made from profiles unless the text says "measured".
 
