@@ -33,7 +33,7 @@ For whoever takes up this work: what each subject costs today, the idea, the fil
 | 11 | Collections in a program that starts | at most their share of first pages, 7 to 11 % | not studied | |
 | 12 | Instances with keys shared by the class | −30 to −35 MB, faster attributes | large | high |
 | 13 | The test of the stack: its first part in a function of its own | about 30 instructions for each call | small | low |
-| 14 | The profile: clang told what the program does | measured: 0.854 of the time of the 64 programs | small, ready | low |
+| 14 | The profile: clang told what the program does | done: 0.88 of the time; to be made again before each version | 10 minutes | low |
 
 ## 1. The server of Odoo
 Processor seconds of the Python process (`tests/odoo/drive.sh`, 34 applications; PostgreSQL not counted). The first two columns were taken side by side before the last lot, the third is the last lot, an hour later, on a busier machine: compare shares, not seconds.
@@ -181,7 +181,7 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 
 ## 14. The profile
 
-Studied on 24 December 2026 on `eb7f222`; nothing of it is in the build. The machine: 4 processors at 2.1 GHz, clang 23.1.3 of Lean 4.37.1.
+Studied on 24 December 2026 on `eb7f222`, in the build since 25 December. The machine: 4 processors at 2.1 GHz, clang 23.1.3 of Lean 4.37.1.
 
 clang can read a profile, how often each part of the program ran, and use it to place, inline and unroll. No source changes, and what is compiled is the C that Lake already makes.
 
@@ -209,17 +209,14 @@ Geometric means over the 64 programs. Time: processor time. The line in bold: `p
 
 ### In `lake build`
 
-One line at the top of `lakefile.toml`, tried with a real `lake build`, which gave to the byte the program measured here:
-
-```toml
-moreLeancArgs = ["-fprofile-use=tools/profile/2026-12-24.profdata", "-mllvm", "-static-func-full-module-prefix=false", "-mllvm", "-pgso=false", "-Wno-profile-instr-out-of-date", "-Wno-profile-instr-unprofiled"]
-```
+Since 25 December 2026 the profile is in the repository, `tools/profile/linux-x86_64.profdata` (14 MB, 1.75 as git keeps it: each new one adds that to the history), and `lakefile.lean` gives it to clang.
 
 - No new tool for an ordinary build: Lean's clang reads the profile. Only who makes one needs more, and `make.py` fetches it (conda-forge, clang's exact version).
-- The file: 13.5 MB, 1.7 MB as git would keep it (gzip).
-- The date in the name matters: Lake sees the options, not what is in the file. The same name with other contents would rebuild nothing.
-- **It is not optional by itself.** With the file absent or empty clang stops with an error; with one cut short it crashes. `lakefile.toml` has no condition. Either the file is always there (it is versioned like the sources, and `lean-toolchain` fixes the clang that reads it), or a `lakefile.lean` tests that it exists and says so: not tried. A change of Lean's version is the moment to make it again.
-- The path is relative to the folder where `lake` runs: from the root of the clone, not tried from elsewhere or as a dependency.
+- Read only on Linux x86-64, where it is made. Without the file, or with one that does not begin as a profile does (clang stops, or crashes on one that is cut short), the program is compiled as before. `LEANPYTHON_PROFILE= lake build` leaves it out.
+- `lakefile.lean` looks at the file each time Lake runs, and a hash of it is among the options: another profile, or none, compiles all the C again. Its path is not among them, so two clones can share their results (`LAKE_ARTIFACT_CACHE`).
+- After a change of the profile alone, 4.5 minutes on 4 processors.
+- Measured on the sources of `eb1547b` against the same without the profile, 64 programs, `pairs.py`, 3 rounds: 0.881 of the time (control: 1.000), from 0.74 to 1.04; above 1.02: `sort` 1.04, `split.join` 1.02. The study had 0.854, on another machine.
+- A change of Lean's version is the moment to make it again: `lean-toolchain` fixes the clang that reads it.
 
 ### When the code has changed
 
@@ -237,10 +234,12 @@ So the gain halves after some ten thousand lines: make it again before each vers
 
 ```sh
 lake build                                                      # a clone that is built
-CPYTHON=<checkout of CPython 3.12.16> python3 tests/speed/profile/make.py tools/profile/<date>.profdata      # 8 minutes here
-python3 tests/speed/profile/make.py --with tools/profile/<date>.profdata /tmp/new                           # the program, without Lake
-python3 tests/speed/profile/pairs.py 4 .lake/build/bin/leanPython /tmp/new                                  # the 64 programs, with a control
+CPYTHON=<checkout of CPython 3.12.16> python3 tests/speed/profile/make.py      # 5 to 8 minutes, on a machine that does nothing else; writes tools/profile/linux-x86_64.profdata
+cp .lake/build/bin/leanPython /tmp/old; lake build              # the program with the new profile
+python3 tests/speed/profile/pairs.py 4 /tmp/old .lake/build/bin/leanPython     # the 64 programs, with a control
 ```
+
+`make.py --with FILE BIN` compiles a program with a profile without Lake.
 
 It needs `cc`, `curl`, `unzip`, `zstd`, and conda.anaconda.org. Two profiles of the same code are not the same file: tests end by the clock. A failure of a few tests while it runs is expected (they are stopped after 20 s).
 
