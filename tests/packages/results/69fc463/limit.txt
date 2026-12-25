@@ -1,0 +1,64 @@
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3.1
+[notice] To update, run: /home/user/leanPython/.lake/gel3/limit/env/bin/python -m pip install --upgrade pip
+BAD numpy 20000 20 | status -11 |  | 
+ok  numpy 20000 50 | 81460 turns, 0 MemoryError, 41 MB
+ok  numpy 20000 100 | 80040 turns, 0 MemoryError, 82 MB
+ok  numpy 20000 300 | 106880 turns, 0 MemoryError, 226 MB
+BAD numpy 100000 20 | status -11 |  | 
+ok  numpy 100000 50 | 43720 turns, 0 MemoryError, 47 MB
+ok  numpy 100000 100 | 56660 turns, 0 MemoryError, 70 MB
+ok  numpy 100000 300 | 85640 turns, 0 MemoryError, 224 MB
+BAD numpy 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  numpy 300000 50 | 16260 turns, 0 MemoryError, 25 MB
+ok  numpy 300000 100 | 46780 turns, 0 MemoryError, 73 MB
+ok  numpy 300000 300 | 75600 turns, 0 MemoryError, 172 MB
+BAD lxml 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  lxml 20000 50 | 44560 turns, 0 MemoryError, 24 MB
+ok  lxml 20000 100 | 46360 turns, 0 MemoryError, 100 MB
+ok  lxml 20000 300 | 52140 turns, 0 MemoryError, 295 MB
+ok  lxml 100000 20 | 29280 turns, 0 MemoryError, 10 MB
+BAD lxml 100000 50 | status 1 |  |   File "src/lxml/parser.pxi", line 1138, in lxml.etree._BaseParser._parseUnicodeDoc /   File "src/lxml/parser.pxi", line 648, in lxml.etree._ParserContext._handleParseResultDoc /   File "src/lxml/parser.pxi", line 766, in lxml.etree._handleParseResult /   File "src/lxml/parser.pxi", line 690, in lxml.etree._raiseParseError /   File "<string>", line 0 / lxml.etree.XMLSyntaxError: unknown error
+ok  lxml 100000 100 | 49500 turns, 0 MemoryError, 82 MB
+ok  lxml 100000 300 | 50840 turns, 0 MemoryError, 150 MB
+BAD lxml 300000 20 | status -11 |  | 
+ok  lxml 300000 50 | 9720 turns, 0 MemoryError, 30 MB
+ok  lxml 300000 100 | 14980 turns, 0 MemoryError, 89 MB
+ok  lxml 300000 300 | 42720 turns, 0 MemoryError, 206 MB
+BAD pillow 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  pillow 20000 50 | 35080 turns, 0 MemoryError, 44 MB
+ok  pillow 20000 100 | 17700 turns, 0 MemoryError, 89 MB
+ok  pillow 20000 300 | 44280 turns, 0 MemoryError, 254 MB
+BAD pillow 100000 20 | status -11 |  | 
+BAD pillow 100000 50 | status -11 |  | 
+ok  pillow 100000 100 | 25160 turns, 0 MemoryError, 99 MB
+ok  pillow 100000 300 | 45100 turns, 0 MemoryError, 213 MB
+BAD pillow 300000 20 | status -11 |  | 
+BAD pillow 300000 50 | status -11 |  | 
+BAD pillow 300000 100 | status -11 |  | 
+ok  pillow 300000 300 | 25500 turns, 0 MemoryError, 298 MB
+BAD pandas 20000 20 | status -6 |  | INTERNAL PANIC: out of memory
+ok  pandas 20000 50 | 4110 turns, 1 MemoryError, 49 MB
+ok  pandas 20000 100 | 8540 turns, 0 MemoryError, 76 MB
+ok  pandas 20000 300 | 10400 turns, 0 MemoryError, 266 MB
+BAD pandas 100000 20 | status -11 |  | 
+mem pandas 100000 50 | ended by MemoryError
+ok  pandas 100000 100 | 4980 turns, 0 MemoryError, 96 MB
+ok  pandas 100000 300 | 7360 turns, 0 MemoryError, 289 MB
+BAD pandas 300000 20 | status -11 |  | 
+BAD pandas 300000 50 | status -11 |  | 
+ok  pandas 300000 100 | 4620 turns, 0 MemoryError, 49 MB
+ok  pandas 300000 300 | 7940 turns, 0 MemoryError, 298 MB
+ok  psycopg2 20000 20 | 21860 turns, 0 MemoryError, 19 MB
+ok  psycopg2 20000 50 | 23340 turns, 0 MemoryError, 41 MB
+ok  psycopg2 20000 100 | 29140 turns, 0 MemoryError, 56 MB
+ok  psycopg2 20000 300 | 26960 turns, 0 MemoryError, 175 MB
+mem psycopg2 100000 20 | ended by psycopg2.DatabaseError: out of memory
+ok  psycopg2 100000 50 | 11480 turns, 0 MemoryError, 24 MB
+ok  psycopg2 100000 100 | 19400 turns, 0 MemoryError, 76 MB
+ok  psycopg2 100000 300 | 19340 turns, 0 MemoryError, 166 MB
+BAD psycopg2 300000 20 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 50 | status -6 |  | INTERNAL PANIC: out of memory
+BAD psycopg2 300000 100 | status -6 |  | INTERNAL PANIC: out of memory
+ok  psycopg2 300000 300 | 19040 turns, 0 MemoryError, 298 MB
+41 of 60
