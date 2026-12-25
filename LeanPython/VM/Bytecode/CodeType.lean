@@ -85,9 +85,12 @@ def cached (v : Value) : BaseIO (Option Raw) := do
   let .obj _ a _ := v | return none
   let some (.opq u) := (← rdDict a).getStr? "$raw" | return none
   return some (← (u.ref Raw).get)
+/-- Told of the bytecode made for a code object (`Capi/Frame.lean`). -/
+initialize rawKnown : Cell (Value → Raw → BaseIO Unit) ← mkCell fun _ _ => pure ()
 def cache (v : Value) (r : Raw) : BaseIO Unit := do
   let .obj _ a _ := v | return
   modDict a (·.setStr "$raw" (.opq (← mkU r)))
+  (← rawKnown.get) v r
 
 /-- `-X no_debug_ranges`, `PYTHONNODEBUGRANGES` -/
 def noRanges : BaseIO Bool := do
