@@ -219,6 +219,25 @@ here:    True / True / 1 / False
 
 A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.lean`). Texts and floats used as marks ("nothing given") are the case that a program can meet; 6 tests of pandas ask for it, and the tests of CPython's suite that `known.txt` marks so. An identity for all of them costs a cell for each number: do not try without measuring first.
 
+### 1.11 In a function, a mapping given as globals is asked last
+
+```python
+class Missing(dict):
+    def __missing__(self, key): return "<%s>" % key
+class Getitem(dict):
+    def __getitem__(self, key): return key.upper()
+print(eval("(lambda: len)()", Missing()))
+print(eval("(lambda: a)()", Getitem(a=1)))
+print(eval("a, len", Getitem(a=1)))
+```
+
+```text
+CPython: <len> / A / ('A', 'LEN')
+here:    <built-in function len> / 1 / ('A', 'LEN')
+```
+
+A function has only the dict of such a mapping: a name that the dict or the builtins have is taken from there, and `__getitem__` or `__missing__` are only asked for the others (`lookupOdd`, `Eval.lean`). The function does not keep the mapping alive either, so that a `__del__` may run before the end of the function. Module code (the last line) asks first, as in CPython. The correction must cost nothing to the search of a global name.
+
 ## 2. Extensions in C
 
 | Subject | What happens | Where |
@@ -389,22 +408,6 @@ here:    enumerate() missing required argument 'iterable' (pos 1)
 ```
 
 The one left of those that the tests of 24 December 2026 compared.
-
-### 3.9 Two keyword names with the same text
-
-```python
-class K(str):
-    def __hash__(self): return 12345
-def f(**k): return list(k.values())
-print(f(**{"a": 1, K("a"): 2}))
-```
-
-```text
-CPython: [1, 2]
-here:    [2]
-```
-
-A value is lost without a word; in code that is traced, the same call raises `TypeError` (`kwOf` in `Bytecode/Run.lean`; `evalKw` in `Eval.lean` does not look). **To be corrected first**: both values, or the same error everywhere. Found with the tests of `multidict`.
 
 ## 4. Limits of the design
 

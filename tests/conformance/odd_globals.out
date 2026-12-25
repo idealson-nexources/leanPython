@@ -20,3 +20,20 @@ no attribute AttributeError 'O' object has no attribute 'w'
 function (1, (1, '<m>'), 'Missing')
 module 1
 gone 50 (7, '<j>')
+missing (1, '<b>', '<c>', ['<d>', '<d>'])
+getitem ('A', 'B')
+never NameError name 'never' is not defined
+locals (1, 2)
+locals, no name ('<b>', 1)
+builtins ('<a>', '<b>')
+ended 6
+5 <there> 6
+ended 7
+function ('<there>', 5)
+alias <nowhere>
+bound <bound>
+function made by hand <other>
+ended 8
+body of a class ('<there>', 'in the class')
+after it NameError name 'there' is not defined
+ended 9

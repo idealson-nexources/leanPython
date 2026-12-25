@@ -547,11 +547,17 @@ def traceStop (fr : Frame) (it v : Value) (sent : Bool) : M Unit := do
 
 /-- Was some mapping that looks names up in its own way given as globals or builtins? The `Dict` that stands for it in frames knows it, in the cell of its
 `fwd`: a dict with three slots, `dummy`, which no other dict that a `fwd` leads to has there, `true` and the mapping; or `false` and, for a dict of a
-subclass, the same object around `None`, for it holds this very dict. A table here would keep both for ever. -/
+subclass, the same object around `None`, for it holds this very dict. The guard of an object that has a finalizer is left out: held here, it would put the end
+of the object off to a collection. A table here would keep both for ever. -/
 initialize oddSeen : Cell Bool ← mkCell false
+/-- The dict in an instance of a subclass of `dict`, which may have a finalizer. -/
+def subDict? : Value → Option U
+  | .obj _ _ (.dict d) | .obj _ _ (.owned _ (.dict d)) => some d
+  | _ => none
 /-- Does the class of a dict change how items are read? -/
 def isOdd (v : Value) (missing : Bool) : BaseIO Bool := do
-  let .obj c _ (.dict _) := v | return false
+  if (subDict? v).isNone then return false
+  let .obj c _ _ := v | return false
   if let some (.func _) ← lookupMro c "__getitem__" then return true
   return missing && ((← lookupMro c "__missing__") matches some (.func _))
 /-- The mapping that `d` stands for, if there is one. -/
@@ -575,7 +581,7 @@ private def oddMark (own : Bool) (v : Value) : BaseIO U := do
   mkU { Dict.empty with slots := #[.dummy, .bool own, v] }
 /-- Remember the globals `v`, a dict of a subclass. -/
 def noteGlobals (v : Value) : BaseIO Unit := do
-  if let .obj c a (.dict d) := v then
+  if let some d := subDict? v then if let .obj c a _ := v then
     if ← isOdd v true then
       if (← oddOf d) matches .unbound then
         let w ← oddMark false (.obj c a .none)
@@ -2063,10 +2069,11 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | some u => some <$> standIn (.cell u)
       | none => match fr.ns, fr.nsObj with
         | some n, .unbound => pure (some n)
-        | _, .obj _ _ (.dict d) => do noteGlobals fr.nsObj; pure (some d)
         | _, .unbound =>
           pure (if fr.code.info.kind == .plain && fr.code.info.flags &&& 2 == 0 then some fr.globals else none)
-        | _, o => some <$> standIn o
+        | _, o => match subDict? o with
+          | some d => do noteGlobals o; pure (some d)
+          | none => some <$> standIn o
     -- through a variable that it shares, a function may hold itself
     if !caps.isEmpty then Gc.tick 0
     return .func (← mkU ({ code := ← observed code, defaults := ds, kwDefaults := kd, caps, globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual

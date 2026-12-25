@@ -253,8 +253,9 @@ def makeFunction (fr : Frame) (code dflts kwd ann closure : Value) : M Value := 
   -- a function compiled from source may look names up in the namespace of the class around it
   let ns ← if !i.useNs then pure none else match fr.nsObj with
     | .unbound => pure (some (fr.ns.getD fr.globals))
-    | .obj _ _ (.dict d) => do noteGlobals fr.nsObj; pure (some d)
-    | o => some <$> standIn o
+    | o => match subDict? o with
+      | some d => do noteGlobals o; pure (some d)
+      | none => some <$> standIn o
   if !caps.isEmpty then Gc.tick 0
   return .func (← mkU ({ code := run, defaults := ds, kwDefaults := if kwd matches .unbound then .none else kwd, caps := caps.map fun | v@(.obj ..) => (cell? v).elim v .cell | v => v
                          globals := fr.globals, attrs := ← mkU Dict.empty, name := i.name, qual := i.qual, ann := an, ns, builtins := fr.builtins } : FuncData))
