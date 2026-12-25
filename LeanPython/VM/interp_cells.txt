@@ -9,7 +9,7 @@ the stacks of C and what waits with each: a number stands in the state of the th
 Capi.stacks Capi.stackNo Capi.lastRun Capi.stackCount
 
 a table by thread, whose numbers no two interpreters share, by state, or by interpreter and thread
-states bornIn locObjs starting Capi.stash Capi.asyncExcs
+states bornIn locObjs starting Capi.stash Capi.asyncExcs Capi.ownBusy
 
 by thread too (`ByThread`, Obj.lean): put there and taken out again around something that may give the lock
 newFromC warned SqliteMod.pending Bytecode.atLine Capi.inCollector Capi.pkgContext Capi.inRepr
@@ -55,7 +55,7 @@ by the address or the number of an object of C or of Lean, which belongs to one 
 CtypesMod.copies CtypesMod.objs CtypesMod.objsMax CtypesMod.handed CtypesMod.cLink CtypesMod.linked CtypesMod.cobjs CtypesMod.cobjsMax
 CtypesMod.thunks CtypesMod.nextThunk CtypesMod.leaked SqliteMod.contexts SqliteMod.aggregates SqliteMod.counter SslMod.conns SslMod.pws
 TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMod.files TkinterMod.jobs
-Capi.proxies Capi.proxiesMax pins asked placed Capi.viewBlocks Capi.lenders Capi.viewsNew Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing Capi.sizesDue
+Capi.proxies Capi.proxiesMax pins asked placed Capi.viewBlocks Capi.lenders Capi.viewsNew Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.reasons Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing Capi.sizesDue
 Capi.followed Capi.followedBy Capi.dictsBy
 
 the C API's own memory: blocks, pools, tables of functions, texts

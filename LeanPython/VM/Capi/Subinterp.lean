@@ -534,6 +534,16 @@ initialize interpEnd.modify (·.push fun _ => do
         decRef? copy
     decRef p)
 
+/-- `_PyImport_ClearExtension`: a module made in one step is forgotten. -/
+def clearExtension (n f : String) : M Unit := do
+  let some d := (← single.get)[(n, f)]? | return
+  poke (d + Off.mdef.m_init) 0
+  let copy ← peek (d + Off.mdef.m_copy)
+  poke (d + Off.mdef.m_copy) 0
+  decRef? copy
+  if (← stateMods.get).contains (← peek (d + Off.mdef.m_index)) then discard <| stateRemove d
+  single.modify (·.erase (n, f))
+
 -- ============================================================
 -- What `_testinternalcapi` looks at
 -- ============================================================
@@ -552,13 +562,7 @@ initialize Bytecode.moreTests.modify fun old => do return (← old) ++ [
     return .none,
   ← fnS "_testinternalcapi" "clear_extension" "name, filename, /" fun a => do
     let (.str n, .str f) := (a[0]!.prim, a[1]!.prim) | typeError "clear_extension() takes a name and a file"
-    let some d := (← single.get)[(n, f)]? | return .none
-    poke (d + Off.mdef.m_init) 0
-    let copy ← peek (d + Off.mdef.m_copy)
-    poke (d + Off.mdef.m_copy) 0
-    decRef? copy
-    if (← stateMods.get).contains (← peek (d + Off.mdef.m_index)) then discard <| stateRemove d
-    single.modify (·.erase (n, f))
+    clearExtension n f
     return .none]
 
 end LeanPython.VM.Capi

@@ -145,6 +145,12 @@ private def readStruct (p : USize) : BaseIO CfgTable :=
 @[export PyLean_PyInterpreterState_SetConfig] def setConfig (p : USize) : BaseIO UInt32 :=
   return (← api (0 - 1) do setTable (← readStruct p); return 0).toUInt32
 
+@[export PyLean_PyConfig_AsDict] def configAsDict (p : USize) : BaseIO USize := obj do ofTable (← readStruct p)
+@[export PyLean_PyConfig_FromDict] def configFromDict (p d : USize) : BaseIO UInt32 :=
+  return (← api (0 - 1) do writeTable p (← readTable (← fromC d)); return 0).toUInt32
+@[export PyLean_Py_GetConfigsAsDict] def configsAsDict : BaseIO USize := obj configsDict
+@[export PyLean_PyPathConfig_ClearGlobal] def pathConfigClear : BaseIO Unit := clearPlaces
+
 @[export PyConfig_Clear] def configClear (p : USize) : BaseIO Unit := do
   for (f, size) in fields do
     if size == 16 then listClear (p + off f)
@@ -487,7 +493,7 @@ private def mainWith (args : Array String) : BaseIO UInt32 := do
   let bad ← finalizeEx
   return if bad != 0 then 120 else if n < 0 then 1 else 0
 
-underscored embedNames "_PyInterpreterState_GetConfigCopy _PyInterpreterState_SetConfig _PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized"
+underscored embedNames "_PyConfig_AsDict _PyConfig_FromDict _Py_GetConfigsAsDict _PyPathConfig_ClearGlobal _PyInterpreterState_GetConfigCopy _PyInterpreterState_SetConfig _PyConfig_InitCompatConfig _PyPreConfig_InitCompatConfig _Py_SetProgramFullPath _Py_IsCoreInitialized"
 returnsStatus embedStatuses "PyWideStringList_Insert PyWideStringList_Append PyConfig_SetString PyConfig_SetBytesString PyConfig_SetArgv PyConfig_SetBytesArgv PyConfig_SetWideStringList Py_PreInitialize Py_PreInitializeFromBytesArgs Py_PreInitializeFromArgs PyConfig_Read Py_InitializeFromConfig _Py_InitializeMain"
 
 end LeanPython.Embed

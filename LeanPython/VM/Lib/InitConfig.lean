@@ -184,12 +184,17 @@ def readTable (v : Value) : M CfgTable := do
 where
   isExactList (v : Value) : Bool := v matches .list _
 
+/-- `_Py_GetConfigsAsDict`. -/
+def configsDict : M Value := do
+  let t ← configTable
+  mkDict (Dict.ofStrs [("global_config", ← ofTable (← sysGlobalsOf t)), ("pre_config", ← ofTable (← preTable (← config.get) t)), ("config", ← ofTable t)])
+/-- `_PyPathConfig_ClearGlobal`. -/
+def clearPlaces : BaseIO Unit := do places.set (← firstPlaces.get)
+
 initialize Bytecode.moreTests.modify fun old => do return (← old) ++ [
   ← fnS "_testinternalcapi" "get_config" "" fun _ => do ofTable (← configTable),
-  ← fnS "_testinternalcapi" "get_configs" "" fun _ => do
-    let t ← configTable
-    mkDict (Dict.ofStrs [("global_config", ← ofTable (← sysGlobalsOf t)), ("pre_config", ← ofTable (← preTable (← config.get) t)), ("config", ← ofTable t)]),
+  ← fnS "_testinternalcapi" "get_configs" "" fun _ => configsDict,
   ← fnS "_testinternalcapi" "set_config" "config, /" fun a => do setTable (← readTable a[0]!); return .none,
-  ← fnS "_testinternalcapi" "reset_path_config" "" fun _ => do places.set (← firstPlaces.get); return .none]
+  ← fnS "_testinternalcapi" "reset_path_config" "" fun _ => do clearPlaces; return .none]
 
 end LeanPython.VM

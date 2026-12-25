@@ -62,7 +62,7 @@ def localeEx (decode : Bool) (a : Array Value) : M Value := do
 initialize waiting : Cell (Array (Nat × M Unit)) ← mkCell #[]
 /-- Put a call, if there is room. -/
 def addCall (interp : Nat) (f : M Unit) : BaseIO Bool := do
-  if ((← waiting.get).filter (·.1 == interp)).size ≥ 32 then return false
+  if ((← waiting.get).filter (·.1 == interp)).size ≥ 31 then return false
   waiting.modify (·.push (interp, f))
   alert
   return true
@@ -87,6 +87,83 @@ initialize attendHook.modify fun old => do
     finally
       waitingBusy.set false
       if (← waiting.get).size > 0 then alert
+
+/-- `_PyCompile_CodeGen`: what the code generator makes of a tree, before any optimization, and what it knows of the unit. -/
+def codegen (ast optimize mode_ : Value) : M Value := do
+  let mode := match mode_ with | .int 1 => SrcMode.eval | .int 2 => .single | _ => .exec
+  let some (tree, _) ← (← unAstHook.get) ast mode | typeError "expected an AST"
+  match ← (Gen.topUnit tree { optimize := (← index optimize).toNat, interactive := mode == .single }).toBaseIO with
+  | .error e => raise "SystemError" e
+  | .ok u =>
+    let mut consts := Dict.empty
+    let pool ← mkCell {}
+    let mut n := 0
+    for k in u.consts do
+      let v ← match k with
+        | .code _ => raise "NotImplementedError" "code objects that are not optimized"
+        | .bool b => pure (.tuple #[boolT, .bool b])
+        | .bytes b => pure (.tuple #[bytesT, .bytes b])
+        | .none_ | .ellipsis | .int _ | .str _ => constant pool #[] k
+        | k => do let v ← constant pool #[] k; pure (.tuple #[typeOf v, v])
+      consts ← dictSet consts v (.int n)
+      n := n + 1
+    let is_ := u.ins.map fun x => showInstr x.op (if hasTarget x.op then u.labels[x.arg]!.toNat else x.arg) x.loc
+    -- a module has no qualified name there
+    let md := Dict.ofStrs [("name", .str u.name), ("consts", .dict (← mkU consts)), ("names", ← numbered u.names.arr),
+      ("varnames", ← numbered u.vars.arr), ("cellvars", ← numbered u.cells.arr), ("freevars", ← numbered u.frees.arr),
+      ("argcount", .int u.argc), ("posonlyargcount", .int u.posonly), ("kwonlyargcount", .int u.kwonly)]
+    return .tuple #[← mkList is_, .dict (← mkU md)]
+/-- `_PyCompile_OptimizeCfg`. -/
+def optimizeCfg (instrs consts nlocals : Value) : M Value := do
+  let (is_, labels) ← readInstrs instrs
+  let .list cr := consts.prim | typeError "expected a list"
+  let ks ← (← rdList cr).mapM constOf
+  let go : Flow.FM (Array K × Array Value) := do
+    Flow.ofInstrs is_ labels
+    let ks ← Flow.optimizeUnit ks (match nlocals with | .int n => n.toNat | _ => 0) 0 1
+    let order ← Flow.order
+    let mut at_ : Std.HashMap Nat Nat := {}
+    let mut n := 0
+    for i in order do
+      at_ := at_.insert i n
+      n := n + (← Flow.bb i).ins.size
+    let mut out := #[]
+    for i in order do
+      for x in (← Flow.bb i).ins do out := out.push (showInstr x.op (if hasTarget x.op then at_.getD x.target 0 else x.arg) x.loc)
+    return (ks, out)
+  match go.run {} with
+  | .error e _ => valueError e
+  | .ok (ks, out) _ =>
+    (cr.ref (Array Value)).set (← ks.mapM (constant (← mkCell {}) #[]))
+    mkList out
+/-- `_PyCompile_Assemble`, from a dict with what `_PyCompile_CodeUnitMetadata` has. -/
+def assembleCode (file instrs metadata : Value) : M Value := do
+  let (is_, labels) ← readInstrs instrs
+  let get (n : String) : M Value := getitem metadata (.str n)
+  let str (v : Value) : M String := do match v.prim with | .str s => return s | _ => typeError "expected a string"
+  -- the keys, in the order of the numbers that they have there
+  let keys (n : String) : M (Array Value) := do
+    let .dict r := (← get n).prim | typeError "expected a dict"
+    let its ← (← rdDict r).items.mapM fun (k, v) => do return (k, ← index v)
+    return (its.qsort fun a b => a.2 < b.2).map (·.1)
+  let names (n : String) : M Names := do
+    let mut t : Names := {}
+    for x in ← keys n do t := (t.add (← str x)).2
+    return t
+  let num (n : String) : M Nat := do return (← index (← get n)).toNat
+  let mut hidden := {}
+  for x in ← toArr (← get "fasthidden") do hidden := hidden.insert (← str x) true
+  -- a tuple is there for what cannot be a key as it is: its second item is the constant
+  let consts ← (← keys "consts").mapM fun k => match k with | .tuple #[_, v] => constOf v | k => constOf k
+  let m : Meta := {
+    name := ← str (← get "name"), qual := ← str (← get "qualname"), argc := ← num "argcount", posonly := ← num "posonlyargcount"
+    kwonly := ← num "kwonlyargcount", flags := 0, first := ← num "firstlineno", vars := ← names "varnames", cells := ← names "cellvars"
+    frees := ← names "freevars", hidden := hidden, names := (← names "names").arr, consts := consts, nparams := 0 }
+  match assemble m is_ labels true with
+  | .error e => valueError e
+  | .ok c =>
+    let r : Raw := { code := c.code, lines := c.lines, excs := c.excs, consts := ← c.consts.mapM (constant (← mkCell {}) #[]), names := c.names, stack := c.stack, locals := c.locals }
+    build { name := c.name, qual := c.qual, file := ← str file, line := c.first, npos := c.argc, nposonly := c.posonly, nkw := c.kwonly, flags := c.flags } r none
 
 initialize
   defMod "_testinternalcapi" do return (← (← moreTests.get)) ++ [
@@ -125,71 +202,8 @@ initialize
     ← fnS "_testinternalcapi" "iframe_getcode" "frame, /" fun a => do return (← frameOf a[0]!).code.self,
     ← fnS "_testinternalcapi" "iframe_getlasti" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lasti",
     ← fnS "_testinternalcapi" "iframe_getline" "frame, /" fun a => do discard <| frameOf a[0]!; getattr a[0]! "f_lineno",
-    ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do
-        let mode := match a[3]! with | .int 1 => SrcMode.eval | .int 2 => .single | _ => .exec
-        let some (tree, _) ← (← unAstHook.get) a[0]! mode | typeError "expected an AST"
-        match ← (Gen.topUnit tree { optimize := (← index a[2]!).toNat, interactive := mode == .single }).toBaseIO with
-        | .error e => raise "SystemError" e
-        | .ok u =>
-          let mut consts := Dict.empty
-          let pool ← mkCell {}
-          let mut n := 0
-          for k in u.consts do
-            let v ← match k with
-              | .code _ => raise "NotImplementedError" "code objects that are not optimized"
-              | .bool b => pure (.tuple #[boolT, .bool b])
-              | .bytes b => pure (.tuple #[bytesT, .bytes b])
-              | .none_ | .ellipsis | .int _ | .str _ => constant pool #[] k
-              | k => do let v ← constant pool #[] k; pure (.tuple #[typeOf v, v])
-            consts ← dictSet consts v (.int n)
-            n := n + 1
-          let is_ := u.ins.map fun x => showInstr x.op (if hasTarget x.op then u.labels[x.arg]!.toNat else x.arg) x.loc
-          let md := Dict.ofStrs [("name", .str u.name), ("qualname", .str u.qual), ("consts", .dict (← mkU consts)), ("names", ← numbered u.names.arr),
-            ("varnames", ← numbered u.vars.arr), ("cellvars", ← numbered u.cells.arr), ("freevars", ← numbered u.frees.arr),
-            ("argcount", .int u.argc), ("posonlyargcount", .int u.posonly), ("kwonlyargcount", .int u.kwonly)]
-          return .tuple #[← mkList is_, .dict (← mkU md)],
-    ← fnS "_testinternalcapi" "optimize_cfg" "instructions, consts, nlocals" fun a => do
-        let (is_, labels) ← readInstrs a[0]!
-        let .list cr := a[1]!.prim | typeError "expected a list"
-        let ks ← (← rdList cr).mapM constOf
-        let go : Flow.FM (Array K × Array Value) := do
-          Flow.ofInstrs is_ labels
-          let ks ← Flow.optimizeUnit ks (match a[2]! with | .int n => n.toNat | _ => 0) 0 1
-          let order ← Flow.order
-          let mut at_ : Std.HashMap Nat Nat := {}
-          let mut n := 0
-          for i in order do
-            at_ := at_.insert i n
-            n := n + (← Flow.bb i).ins.size
-          let mut out := #[]
-          for i in order do
-            for x in (← Flow.bb i).ins do out := out.push (showInstr x.op (if hasTarget x.op then at_.getD x.target 0 else x.arg) x.loc)
-          return (ks, out)
-        match go.run {} with
-        | .error e _ => valueError e
-        | .ok (ks, out) _ =>
-          (cr.ref (Array Value)).set (← ks.mapM (constant (← mkCell {}) #[]))
-          mkList out,
-    ← fnS "_testinternalcapi" "assemble_code_object" "filename, instructions, metadata" fun a => do
-        let (is_, labels) ← readInstrs a[1]!
-        let get (n : String) : M Value := getitem a[2]! (.str n)
-        let str (v : Value) : M String := do match v.prim with | .str s => return s | _ => typeError "expected a string"
-        let names (n : String) : M Names := do
-          let mut t : Names := {}
-          for x in ← toArr (← get n) do t := (t.add (← str x)).2
-          return t
-        let num (n : String) : M Nat := do return (← index (← get n)).toNat
-        let mut hidden := {}
-        for x in ← toArr (← get "fasthidden") do hidden := hidden.insert (← str x) true
-        let consts ← (← toArr (← get "consts")).mapM constOf
-        let m : Meta := {
-          name := ← str (← get "name"), qual := ← str (← get "qualname"), argc := ← num "argcount", posonly := ← num "posonlyargcount"
-          kwonly := ← num "kwonlyargcount", flags := 0, first := ← num "firstlineno", vars := ← names "varnames", cells := ← names "cellvars"
-          frees := ← names "freevars", hidden := hidden, names := (← names "names").arr, consts := consts, nparams := 0 }
-        match assemble m is_ labels true with
-        | .error e => valueError e
-        | .ok c =>
-          let r : Raw := { code := c.code, lines := c.lines, excs := c.excs, consts := ← c.consts.mapM (constant (← mkCell {}) #[]), names := c.names, stack := c.stack, locals := c.locals }
-          build { name := c.name, qual := c.qual, file := ← str a[0]!, line := c.first, npos := c.argc, nposonly := c.posonly, nkw := c.kwonly, flags := c.flags } r none]
+    ← fnS "_testinternalcapi" "compiler_codegen" "ast, filename, optimize, compile_mode=0" fun a => do codegen a[0]! a[2]! a[3]!,
+    ← fnS "_testinternalcapi" "optimize_cfg" "instructions, consts, nlocals" fun a => do optimizeCfg a[0]! a[1]! a[2]!,
+    ← fnS "_testinternalcapi" "assemble_code_object" "filename, instructions, metadata" fun a => do assembleCode a[0]! a[1]! a[2]!]
 
 end LeanPython.VM.Bytecode
