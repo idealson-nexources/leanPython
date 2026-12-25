@@ -437,9 +437,24 @@ def giveDict (d new : @& U) (held : Bool) (whole : Value) (n : Nat) : BaseIO Uni
     else if held then { old with slots, fwd := some new }
     else { Dict.empty with slots, guard := old.guard, fwd := some new }
 
+@[extern c inline "((uint8_t)(!(((lean_object*)#1)->m_other & 129)))"] private opaque notInCPrim (d : @& U) : BaseIO Bool
+/-- Gives the attributes of an instance a cell of their own, and returns it; see `takeBack`. -/
+@[noinline] private def dictApart (v : @& Value) : BaseIO (Option U) := do
+  if ← dictShared v then return none
+  let .obj _ d _ := v | return none
+  if !(← notInCPrim d) then return none
+  let x ← rdDict d
+  let new ← mkU { x with slots := #[], guard := none, fwd := none }
+  giveDict d new false .unbound 0
+  return some new
 /-- `__dict__` of an object. -/
 def instDict (v : Value) : M Value := do
   if let .cls r := v then return .mproxy (.dict (← rdCls r).ns)
+  if let .obj (.cls c) d _ := v then
+    let x ← rdDict d
+    -- not `dictOf?`: it would take the attributes back
+    if let some f := x.fwd then return (wholeDict x).getD (.dict f)
+    if x.guard.isSome then if (← rdCls c).hasDict then if let some new ← dictApart v then return .dict new
   let some d ← dictOf? v | noAttr v "__dict__"
   let w ← match v with
     | .obj _ own _ => pure (wholeDict (← rdDict own))

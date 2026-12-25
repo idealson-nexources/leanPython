@@ -9,37 +9,22 @@ What still differs from CPython 3.12.16 in the language, the built-in types and 
 
 ## 1. What a program can meet
 
-### 1.1 `-b` and `-bb` say nothing
-
-```python
-# options: -bb
-print("a" == b"a")
-```
-
-```text
-CPython: BytesWarning: Comparison between bytes and string
-here:    False
-```
-
-`sys.flags.bytes_warning` and the warning filter are right (`Lib/Sys.lean`, `warnList`); nothing raises the warning. CPython warns when text is compared with bytes, bytes with an integer, for `str(b"")`, and for a key found in a dict by an equal hash. Files: `Ops.lean` (equality), `Strings.lean` (`str`), `Containers.lean`. The test must cost nothing without the option: look at a flag only once the types are known to differ.
-
-### 1.2 A weak reference lives as long as `vars(o)`
+### 1.2 A dict taken before the first weak reference
 
 ```python
 import weakref
 class C: pass
-o = C(); r = weakref.ref(o); d = vars(o)
-del o; print(r() is None)
-o = C(); r = weakref.ref(o); d = vars(o); o.__dict__ = {}
-del o; print(r() is None)
+o = C(); o.a = 1
+weakref.finalize(o, print, "finalized", o.__dict__)
+del o; print("end")
 ```
 
 ```text
-CPython: True / True
-here:    False / False
+CPython: finalized {'a': 1} / end
+here:    end / finalized {'a': 1}
 ```
 
-`__del__` runs at the right time; only weak references wait. The instance and its `__dict__` are one cell. The correction would be a cell of its own at the first `__dict__` (`fwd` exists in `Value.lean`), but every access to an attribute then takes the long way: measure it.
+An instance and its `__dict__` are one cell. `o.__dict__` gives the attributes a cell of their own when the instance already has a weak reference (`dictApart`, `Objects.lean`; `takeBack`, `Obj.lean`; `tests/conformance/weakref_vars.py`); a dict taken before stays the cell of the instance, and a weak reference made later lives as long as it. `__del__` runs at the right time. Doing it at every `__dict__` was tried: this program is then right, but reading an attribute while a program holds the dict takes 1,455 instructions in place of 494, and `o.__dict__["a"] = i; o.a` 4,247 in place of 2,552.
 
 ### 1.3 Finalizers: when they run
 
@@ -75,6 +60,22 @@ here:    <module>
 ```
 
 What the last statement of a function released is finalized once the function is left, so a `ResourceWarning` names the line of the caller. A correction was written and withdrawn: `docs/language.md`, "What remains", point 4, says why.
+
+```python
+import weakref
+class D: pass
+def f():
+    o = D(); r = weakref.ref(o, lambda r: print("gone"))
+    del o
+f(); print("end")
+```
+
+```text
+CPython: gone / end
+here:    end
+```
+
+The callback waits too, and when the weak reference itself ends in between, it is never called.
 
 ### 1.4 Finalizers: in what order
 
@@ -114,23 +115,6 @@ here:    end
 ```
 
 All that a container holds is released before the first finalizer or callback runs, so the reference is gone too.
-
-### 1.5 Special methods that do not count their arguments
-
-```python
-import itertools, collections, decimal, datetime
-D = decimal.Decimal
-for f in (lambda: D(1).__add__()), (lambda: D(1).__hash__(1)), (lambda: itertools.chain.__class_getitem__()), (lambda: collections.deque.__class_getitem__(1, 2)), (lambda: datetime.date(1, 1, 1).__sub__()):
-    try: print(f())
-    except TypeError as e: print("TypeError", e)
-```
-
-```text
-CPython: TypeError expected 1 argument, got 0 / TypeError expected 0 arguments, got 1 / TypeError chain.__class_getitem__() takes exactly one argument (0 given) / TypeError deque.__class_getitem__() takes exactly one argument (2 given) / TypeError expected 1 argument, got 0
-here:    NotImplemented / 1 / itertools.chain[None] / collections.deque[1] / NotImplemented
-```
-
-Worse, Lean writes `Error: index out of bounds` and a backtrace of C on the standard error. These methods are registered with `reg` and read `a[1]!` without a check. Best corrected at one place: let `reg` know how many arguments a special name takes. `int`, `list`, `dict` and `str` count well. Seen also in `classmethod(1).__get__()` and `property().__get__()`; try every method of every type with too few and too many arguments.
 
 ### 1.6 Capsules that hold no pointer
 
@@ -465,6 +449,25 @@ here:    ^^^^^^^^^^^^^^^^^^^^
 ```
 
 When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
+
+```python
+import sys, traceback
+class A:
+    def __eq__(self, x): raise ValueError
+def f(x):
+    match x:
+        case 1:
+            pass
+try: f(A())
+except ValueError: print(traceback.extract_tb(sys.exc_info()[2])[-1].line)
+```
+
+```text
+CPython: def __eq__(self, x): raise ValueError
+here:    def __eq__(self, x): raise ValueError
+```
+
+The line of a warning or an error of the comparison is that of `match`: `P.val` has no position (`matchP`, `Eval.lean`).
 
 ### 3.13 `sys.exit` while a sub-interpreter starts
 

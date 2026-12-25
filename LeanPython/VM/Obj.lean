@@ -781,10 +781,24 @@ def funcDict (r : U) : BaseIO U := do
   let d := (← rdFunc r).attrs
   let x ← rdDict d
   return if x.slots[0]? matches some Value.dummy then x.fwd.getD d else d
+-- An instance and its `__dict__` are one cell, until a program asks for the `__dict__` of an instance that has weak references: these must end with
+-- the instance, also when the dict goes on. The attributes then get a cell of their own (`instDict`), to which `fwd` leads, and come back as soon as
+-- nothing else holds it: with `fwd`, no attribute is found the quick way.
+/-- Has `fwd` of this dict a cell that nothing else holds, C and the watchers of dicts included? -/
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; lean_object* f_ = lean_is_scalar(d_) ? lean_box(0) : lean_ctor_get(d_, 4); uint8_t r_ = 0; \
+  if (!lean_is_scalar(f_) && lean_is_exclusive(d_) && lean_is_exclusive(f_)) { lean_object* c_ = lean_ctor_get(f_, 0); r_ = lean_is_exclusive(c_) && !(c_->m_other & 129); } r_; })"]
+private opaque aloneFwdPrim (d : @& U) : BaseIO Bool
+@[noinline] private def takeBack (d : @& U) : BaseIO Unit := do
+  let some f := (← rdDict d).fwd | return
+  let x ← rdDict f
+  modDict d fun old => { x with slots := old.slots, guard := old.guard, fwd := none }
 /-- The dict of attributes of an object, if it has one. -/
 def dictOf? (v : Value) : BaseIO (Option U) := do
   match v with
-  | .obj (.cls r) d _ => if (← rdCls r).hasDict then return some ((← rdDict d).fwd.getD d) else return none
+  | .obj (.cls r) d _ =>
+    if !(← rdCls r).hasDict then return none
+    if ← aloneFwdPrim d then takeBack d
+    return some ((← rdDict d).fwd.getD d)
   | .func r => return some (← funcDict r)
   | .module d => return some d
   | .obj _ d _ => return some d
