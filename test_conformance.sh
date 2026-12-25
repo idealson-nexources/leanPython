@@ -9,8 +9,8 @@ BIN="${LEANPYTHON:-.lake/build/bin/leanPython}"
 export LEAN_ABORT_ON_PANIC=1
 # some programs look at the compiled files
 unset PYTHONDONTWRITEBYTECODE
-# sock_addresses: address families of Linux; memory_limit: RLIMIT_AS, which macOS refuses below what a process has at its start
-only_linux=" sock_addresses memory_limit "
+# sock_addresses: address families of Linux; memory_limit, memory_collect: RLIMIT_AS, which macOS refuses below what a process has at its start
+only_linux=" sock_addresses memory_limit memory_collect "
 want() { if [ "$(uname)" = Darwin ] && [ -f "tests/conformance/$1.darwin.out" ]; then echo "tests/conformance/$1.darwin.out"; else echo "tests/conformance/$1.out"; fi; }
 export -f want
 TMP=$(mktemp -d)

@@ -115,7 +115,21 @@ static PyObject *child(PyObject *m, PyObject *f) {
   Py_BEGIN_ALLOW_THREADS waitpid(p, &st, 0); Py_END_ALLOW_THREADS
   return PyLong_FromLong(st);
 }
+/* what a thread of C still has in its keys, once it has used Python for the last time: its end would read there what is given back, and maybe taken by another */
+#ifdef __APPLE__
+/* 768 keys, which are not checked; mimalloc puts its empty heap back into its own, and that one is part of the program */
+#include <dlfcn.h>
+static int keys(void) { int n = 0; Dl_info d; for (pthread_key_t k = 0; k < 768; k++) { void *v = pthread_getspecific(k); n += v != 0 && !dladdr(v, &d); } return n; }
+#else
+static int keys(void) { int n = 0; for (pthread_key_t k = 0; k < 1024; k++) n += pthread_getspecific(k) != 0; return n; }
+#endif
+static void *once(void *x) { long before = keys(); ask(1); ask(1); return (void *)(keys() - before); }
+static PyObject *kept(PyObject *m, PyObject *no) {
+  pthread_t t; void *r;
+  Py_BEGIN_ALLOW_THREADS pthread_create(&t, 0, once, 0); pthread_join(t, &r); Py_END_ALLOW_THREADS
+  return PyLong_FromLong((long)r);
+}
 static PyMethodDef defs[] = { {"set_call", set_call, METH_O}, {"region", region, METH_NOARGS}, {"clashes", clash, METH_NOARGS}, {"Ender", ender, METH_O},
-  {"threads", threads, METH_NOARGS}, {"child", child, METH_O}, {"later", later, METH_O}, {"begin", begin, METH_NOARGS}, {"progress", progress, METH_NOARGS}, {"states", states, METH_NOARGS}, {0} };
+  {"threads", threads, METH_NOARGS}, {"child", child, METH_O}, {"later", later, METH_O}, {"begin", begin, METH_NOARGS}, {"progress", progress, METH_NOARGS}, {"states", states, METH_NOARGS}, {"kept", kept, METH_NOARGS}, {0} };
 static PyModuleDef def = { PyModuleDef_HEAD_INIT, "turn", 0, -1, defs };
 PyMODINIT_FUNC PyInit_turn(void) { if (PyType_Ready(&Ender_Type) < 0) return 0; return PyModule_Create(&def); }

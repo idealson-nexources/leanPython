@@ -157,7 +157,7 @@ def load(name, port, pid, total, out):
         time.sleep(.3)
         try: c = Client(port, lines, 9); c.ask("gc", 0, b""); objects = int(c.ask("gc", 0, b"")[1]); c.close()
         except (OSError, ValueError) as e: bad.append(-1); break
-        s = open(f"/proc/{pid}/status").read(); states.append([int(re.search(w + r":\s+(\d+)", s)[1]) for w in ("VmRSS", "Threads")] + [len(os.listdir(f"/proc/{pid}/fd")), objects])
+        s = open(f"/proc/{pid}/status").read(); states.append([int(re.search(w + r":\s+(\d+)", s)[1]) for w in ("VmRSS", "Threads", "VmHWM")] + [len(os.listdir(f"/proc/{pid}/fd")), objects])
     open(out, "w").write("\n".join(x or "not asked" for x in got) + "\n"); return states, sorted(bad)
 
 
@@ -196,7 +196,7 @@ def main():
         for w in r:
             if s := r[w].get("states"):
                 m = [i[0] for i in s]; h = m[len(m) // 2:]; per = (h[-1] - h[0]) * 1024 / max(1, (len(h) - 1) * total // 10)
-                print(f"    {w}: {r[w]['seconds']} s; KB {m}; {per:.1f} bytes a request in the second half{' GROWS' if len(h) > 1 and all(q > p for p, q in zip(h, h[1:])) and h[-1] - h[0] > 200 else ''}; threads {s[0][1]} to {s[-1][1]}, files {s[0][2]} to {s[-1][2]}, objects {s[0][3]} to {s[-1][3]}; other tracebacks {r[w]['others']}")
+                print(f"    {w}: {r[w]['seconds']} s; KB {m}; {per:.1f} bytes a request in the second half{' GROWS' if len(h) > 1 and all(q > p for p, q in zip(h, h[1:])) and h[-1] - h[0] > 200 else ''}; at most {s[-1][2]} KB; threads {s[0][1]} to {s[-1][1]}, files {s[0][3]} to {s[-1][3]}, objects {s[0][4]} to {s[-1][4]}; other tracebacks {r[w]['others']}")
         sys.stdout.flush()
     return worst
 

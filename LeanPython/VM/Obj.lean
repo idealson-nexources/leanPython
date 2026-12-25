@@ -1631,10 +1631,12 @@ partial def runPending : BaseIO Unit := do
   runPending
 
 /-- Free the objects that only refer to each other. Returns how many there were, with those that `gc.garbage` got: the number that CPython would give if it
-is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. -/
+is `asked` for, or told to `gc.callbacks`; the number of cells otherwise, which costs nothing. `Gc.lacking`: there was no memory for it, or not to the end. -/
 partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   if (← collecting.get) || (← hosted.get) then return 0
   collecting.set true
+  -- what is allocated on the way, small things, may not fail
+  Gc.lacking.set ((← keepAside 6) != 0)
   (← gcTell.get) true gen 0 0
   let exact ← if asked then pure true else if (← showGarbage.get).isSome then pure true else (← gcHeard.get)
   if exact || !(← legacyClasses.get).isEmpty then Gc.shown.set (← Heads.make).all
@@ -1650,8 +1652,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
     Gc.anchor own worlds
-    let step ← pace made n
-    gcStep.set step
+    -- without memory for the search, another one is tried soon
+    let step ← if ← Gc.lacking.get then pure (max 2000 ((← gcStep.get) / 8)) else do
+      discard <| keepAside 7
+      let step ← pace made n
+      gcStep.set step
+      pure step
     gcHurry.modify fun h => if !asked && h == 1 then 2 else 0
     Gc.tick step.toUSize
     let now ← Gc.memory false
@@ -1662,6 +1668,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     (← gcTell.get) false gen n left
     collecting.set false
     return n + left
+  if ← Gc.lacking.get then return ← done 0
   let mut refs := #[]
   -- the objects of other interpreters that have weak references are held meanwhile: their callbacks are for those to call
   let mut others := #[]
@@ -1682,7 +1689,8 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
         discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
       a.release
       b.release
-  let some f ← Gc.search own false (← weak) refs | done 0
+    Gc.lacking.set false
+  let some f ← Gc.search own false (← weak) refs | Gc.hold others; done 0
   -- references that only the table still knows are not worth mentioning
   let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
     let mut gone := #[]
@@ -1693,7 +1701,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   let f ← if left == 0 then pure f else do
     -- `gc.garbage` holds them now
     f.release
-    let some f ← Gc.search own false (← weak) refs | return ← done 0 left
+    let some f ← Gc.search own false (← weak) refs | Gc.hold others; return ← done 0 left
     pure f
   let n := f.garbage - (← stale f).size + f.natives.size
   if n == 0 then f.release; Gc.hold others; return ← done 0 left
@@ -1742,7 +1750,9 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     Gc.hold gone
     f.release
     Gc.hold others
-  else eachC natives (·.release)
+  else
+    eachC natives (·.release)
+    Gc.hold others
   runPending
   done n left
 end

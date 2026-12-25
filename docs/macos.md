@@ -20,7 +20,7 @@ is for x86-64.
 | Functions with `...` | every argument after the named ones is on the stack: how many are named has to be known | `fixedArgs` in `Ffi.lean` |
 | Small structures with arrays of floats | up to 32 bytes travel in registers (16 on x86-64) | `Lib/Ctypes.lean` |
 | Calls that wait | `blocking` puts two words after the named arguments of a variadic function on the stack; no `clock_nanosleep`, `ppoll`, `sem_timedwait`, `accept4`: `nanosleep`, `poll`, `sem_trywait` again and again, `accept` | `blocking` in `Ffi.lean`, `Lib/Time.lean`, `Lib/Mmap.lean`, `Lib/Socket.lean` |
-| Turns (GIL) | conditions have no monotonic clock: waits are relative (`LP_WAIT`); `CLOCK_MONOTONIC` is 6, not 1 (`LP_MONO`) | `gilPrim` in `Ffi.lean` |
+| Turns (GIL) | conditions have no monotonic clock: waits are relative (`LP_WAIT`); `CLOCK_MONOTONIC` is 6, not 1 (`LP_MONO`); the keys of `pthread_getspecific` end at 767, and are not checked (`LP_KEYS`) | `gilPrim` in `Ffi.lean` |
 | Threads of the runtime | they are found by `task_threads`, and block all signals from the start, as on Linux: a signal of the process is for Python | `quietRuntime` in `Lib/Time.lean` |
 | Data of the C API | Mach-O has no sizes of symbols; `.alt_entry` keeps the prefix with its object | `tools/capi_data.py` |
 | `memmem` | Apple's is quadratic on bad cases: ours is used | `search` in `VM/Value.lean` |
@@ -57,7 +57,7 @@ On 25 December 2026, on an M1 Pro with macOS 27.3, against Homebrew's CPython 3.
 
 | Check | Result |
 | --- | --- |
-| `./test_conformance.sh` | 114 programs pass, none fails, 2 are for Linux |
+| `./test_conformance.sh` | 115 programs pass, none fails, 3 are for Linux |
 | `tests/capi/run.sh` | 19 of 19 |
 | `tests/embed.sh` with `libpython3.12.dylib` | same output as CPython |
 | `LIMIT=120 T=900 JOBS=6 ./test_cpython.sh` | 41,922 tests, 126 fail (0.3 %), 1,721 skipped, no crash; `tests/cpython/known.txt` has a reason for each |

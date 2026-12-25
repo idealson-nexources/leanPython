@@ -27,6 +27,8 @@ for f in free.ask, cb:
     while count[0] < 2: pass
     print("loop, states", turn.states())
 
+print("kept at the end of a thread", [turn.kept() for _ in range(3)])
+
 # several ones, which drop objects whose end asks for the lock
 class Local:
     def __init__(self): self.e = turn.Ender(3)
