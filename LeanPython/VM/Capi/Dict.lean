@@ -301,11 +301,6 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   return (← rdDict (← dictOf o)).keys.all fun k => k.prim matches .str _
 @[export PyLean_PyDict_SizeOf] def dictSizeOf (o : USize) : BaseIO USize := size0 do intIn (← callMeth (← dictIt o) "__sizeof__" #[])
 @[export PyLean_PyDict_MaybeUntrack] def dictUntrack (_ : USize) : BaseIO Unit := pure ()
-def noWatch : BaseIO USize := leaf (0 - 1) do raise "NotImplementedError" "watchers of dictionaries"
-@[export PyDict_AddWatcher] def dictAddWatcher (_ : USize) : BaseIO USize := noWatch
-@[export PyDict_ClearWatcher] def dictClearWatcher (_ : UInt32) : BaseIO USize := noWatch
-@[export PyDict_Watch] def dictWatch (_ : UInt32) (_ : USize) : BaseIO USize := noWatch
-@[export PyDict_Unwatch] def dictUnwatch (_ : UInt32) (_ : USize) : BaseIO USize := noWatch
 
 -- Names that begin with an underscore
 underscored dictNames "_PyDict_NewPresized _PyDict_GetItemWithError _PyDict_GetItem_KnownHash _PyDict_GetItemStringWithError _PyDict_GetItemIdWithError _PyDict_SetItem_KnownHash _PyDict_SetItemId _PyDict_DelItem_KnownHash _PyDict_DelItemId _PyDict_DelItemIf _PyDict_Next _PyDict_Contains_KnownHash _PyDict_ContainsId _PyDict_MergeEx _PyDict_Pop _PyDict_HasOnlyStringKeys _PyDict_SizeOf _PyDict_MaybeUntrack"
