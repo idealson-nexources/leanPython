@@ -13,7 +13,14 @@ Under way; results in `18f0acb/`. 69fc463, the freeze before it, crashed in uvlo
 | gevent's servers with cycles, 100,000 requests, at most | 533 and 482 MB | 269 and 268 MB, no growth |
 | the same without cycles | 103 and 112 MB | 102 and 110 MB |
 | `capi-leak/collect.py`, 300,000 dicts made in C, `gc.collect()` after each of 120 rounds | 212 to 1,995 MB | 79 to 80 MB, level |
+| the 133 packages, plain and with `gc.set_threshold(200)` and `gc.collect()` at the end | 132 (pyarrow: CPython fell) | 133 and 133 |
+| wheels of the ten native packages; pandas, 3 files | 10; 7 fail, 4 more skipped | the same |
+| 21 programs with threads and `pool-in-threads.py`, 980 runs | as CPython | the same output, no crash |
+| suites of psycopg2, requests, 10 times | as CPython | the same |
+| orjson's suite, 10 times | 10 as CPython | 8; two runs have one failure each, in `test_memory.py` (`loads_keys`: 0.1 MiB above its limit of 4 MiB, `dumps_exc`: 1.4) |
 | `subprocess.run` alone | 7 bytes a call, 400,000 calls | level from 100,000 to 200,000 calls (20.7 MB) |
+
+orjson's two failures are no loss: `orjson-turns.py` makes the same turn 41 times, the memory is level after the first; each test alone passes 12 times of 12. They need the whole suite, in a process of 290 MB.
 
 ## 5c54401 (`main`, after the merge of macOS/ARM64) against 34b8a42
 
