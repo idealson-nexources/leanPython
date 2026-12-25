@@ -1,0 +1,4 @@
+test_sys_settrace 4 s, 4 s
+   1 [443, 1, 0, 0] -> 0 [443, 0, 0, 0]
+   only in the first  test.test_sys_settrace.TraceOpcodesTestCase.test_09_settrace_and_raise: AssertionError: 4 not less than 4 : No 'opcode' events received by the tracer
+56 parts in both, 55 the same; seconds: 7 and 12

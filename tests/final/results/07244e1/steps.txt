@@ -1,14 +1,15 @@
-== 13:59:28 limits (load 2.50)
-== 13:59:28 embed (load 2.50)
-== 13:59:46 limits (load 2.25)
-== 13:59:46 embed (load 2.25)
-STOPPED: embed:          ^^^^^^^^^^^^^^^
-IsADirectoryError: [Errno 21] Is a directory: '/home/user/v-07244e1/.lake/build/bin/../lib/embed/tmpome8lpb1'
-== 13:59:48 limits (load 2.15)
-== 13:59:48 embed (load 2.15)
-STOPPED: embed:          ^^^^^^^^^^^^^^^
-IsADirectoryError: [Errno 21] Is a directory: '/home/user/v-07244e1/.lake/build/bin/../lib/embed/tmpome8lpb1'
-== 13:59:49 slow (load 2.15)
-== 13:59:49 pyc (load 2.15)
-== 14:00:32 user (load 1.93)
-STOPPED: run the step suite first
+== 14:01:49 limits (load 2.01)
+== 14:01:49 embed (load 2.01)
+== 14:02:12 end (load 1.67)
+== 14:08:25 limits (load 1.92)
+== 14:08:25 embed (load 1.92)
+== 14:08:25 suite (load 1.92)
+== 14:22:43 end (load 2.25)
+== 15:09:00 slow (load 5.12)
+== 15:12:50 pyc (load 1.09)
+== 15:13:21 user (load 1.32)
+== 15:16:38 locales (load 1.86)
+== 15:17:02 sort (load 1.56)
+== 15:17:02 table (load 1.56)
+== 15:17:02 rest (load 1.56)
+stopped during the rest (leanspec-suite, big, memory and speed not run): the measure goes on with c9c3b39

@@ -1,0 +1,8 @@
+conformance status 0 55 s: 148 passed, 0 failed
+conformance-gccheck status 0 56 s: 148 passed, 0 failed
+capi status 0 45 s: ok watch
+embed status 0 2 s: ok: embedding shared
+embed-static status 0 6 s: ok: embedding static
+replacements status 0 9 s: PASS: yaml_subset, 3042 results as in the package, 1818 not implemented, 0 wrong
+leanspec status 0 3 s: Results: 19 passed, 0 failed
+leanspec-imports status 0 35 s: Results: 105 pass, 0 fail, 15 xfail (expected)
