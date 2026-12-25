@@ -1,0 +1,275 @@
+==
+0 []
+a == b -> False
+b == a -> False
+a != b -> True
+a == ba -> False
+ba == a -> False
+ba != a -> True
+b == n -> False
+n == b -> False
+b == True -> False
+b != n -> True
+ba == n -> False
+n == ba -> False
+b == 1.5 -> False
+b == None -> False
+b == ba -> True
+a < b -> "TypeError: '<' not supported between instances of 'str' and 'bytes'"
+b < n -> "TypeError: '<' not supported between instances of 'bytes' and 'int'"
+b == b'b' -> False
+ba == b'b' -> False
+a in [b] -> False
+b in [a] -> False
+b in (a,) -> False
+[a] == [b] -> False
+(a,) == (b,) -> False
+[b].index(a) -> "ValueError: 'a' is not in list"
+[b].count(a) -> 0
+[a].remove(b) -> 'ValueError: list.remove(x): x not in list'
+max([a, b], key=lambda x: 1) -> 'a'
+a is b -> False
+S(a) == b -> False
+b == S(a) -> False
+B(b) == a -> False
+a == B(b) -> False
+B(b) == S(a) -> False
+S(a) != B(b) -> True
+I(97) == b -> False
+b == I(97) -> False
+BA(b) == a -> False
+a == BA(b) -> False
+Own(b) == a -> 'mine'
+a == Own(b) -> 'mine'
+str(b) -> "b'a'"
+str(ba) -> "bytearray(b'a')"
+str(B(b)) -> "b'a'"
+str(BA(b)) -> "BA(b'a')"
+str(Own(b)) -> 'text'
+str(Named(b)) -> "b'a'"
+Named(b).__str__() -> "b'a'"
+str(b, 'ascii') -> 'a'
+repr(b) -> "b'a'"
+ascii(b) -> "b'a'"
+f'{b}' -> "b'a'"
+f'{b!r}' -> "b'a'"
+f'{b!s}' -> "b'a'"
+f'{ba}' -> "bytearray(b'a')"
+f'{b:>5}' -> 'TypeError: unsupported format string passed to bytes.__format__'
+'%s' % b -> "b'a'"
+'%r' % b -> "b'a'"
+'%s' % ba -> "bytearray(b'a')"
+'%s%s' % (b, b) -> "b'a'b'a'"
+b'%s' % b -> b'a'
+'{}'.format(b) -> "b'a'"
+'{!s}'.format(b) -> "b'a'"
+'{!r}'.format(b) -> "b'a'"
+format(b) -> "b'a'"
+format(b, '') -> "b'a'"
+b.__str__() -> "b'a'"
+ba.__str__() -> "bytearray(b'a')"
+bytes.__str__(b) -> "b'a'"
+object.__str__(b) -> "b'a'"
+b.__eq__(a) -> NotImplemented
+a.__eq__(b) -> NotImplemented
+b.__ne__(a) -> NotImplemented
+b.__eq__(n) -> NotImplemented
+n.__eq__(b) -> NotImplemented
+ba.__eq__(a) -> NotImplemented
+ba.__eq__(n) -> NotImplemented
+b.__lt__(a) -> NotImplemented
+str([b]) -> "[b'a']"
+print(b, file=io.StringIO()) -> None
+memoryview(b) == a -> False
+a == memoryview(b) -> False
+str(ValueError(b)) -> "b'a'"
+str(KeyError(b)) -> "b'a'"
+os.fspath(b) -> b'a'
+b.decode() == a -> True
+branches -> 3
+ValueError b'a' is not in list
+0 ['False', "b'a'", ''] 
+== -b
+1 ['BytesWarning']
+a == b -> False [BytesWarning: Comparison between bytes and string, line 1]
+b == a -> False [BytesWarning: Comparison between bytes and string, line 1]
+a != b -> True [BytesWarning: Comparison between bytes and string, line 1]
+a == ba -> False [BytesWarning: Comparison between bytearray and string, line 1]
+ba == a -> False [BytesWarning: Comparison between bytearray and string, line 1]
+ba != a -> True [BytesWarning: Comparison between bytearray and string, line 1]
+b == n -> False [BytesWarning: Comparison between bytes and int, line 1]
+n == b -> False [BytesWarning: Comparison between bytes and int, line 1]
+b == True -> False [BytesWarning: Comparison between bytes and int, line 1]
+b != n -> True [BytesWarning: Comparison between bytes and int, line 1]
+ba == n -> False
+n == ba -> False
+b == 1.5 -> False
+b == None -> False
+b == ba -> True
+a < b -> "TypeError: '<' not supported between instances of 'str' and 'bytes'"
+b < n -> "TypeError: '<' not supported between instances of 'bytes' and 'int'"
+b == b'b' -> False
+ba == b'b' -> False
+a in [b] -> False [BytesWarning: Comparison between bytes and string, line 1]
+b in [a] -> False [BytesWarning: Comparison between bytes and string, line 1]
+b in (a,) -> False [BytesWarning: Comparison between bytes and string, line 1]
+[a] == [b] -> False [BytesWarning: Comparison between bytes and string, line 1]
+(a,) == (b,) -> False [BytesWarning: Comparison between bytes and string, line 1]
+[b].index(a) -> "ValueError: 'a' is not in list" [BytesWarning: Comparison between bytes and string, line 1]
+[b].count(a) -> 0 [BytesWarning: Comparison between bytes and string, line 1]
+[a].remove(b) -> 'ValueError: list.remove(x): x not in list' [BytesWarning: Comparison between bytes and string, line 1]
+max([a, b], key=lambda x: 1) -> 'a'
+a is b -> False
+S(a) == b -> False [BytesWarning: Comparison between bytes and string, line 1]
+b == S(a) -> False [BytesWarning: Comparison between bytes and string, line 1]
+B(b) == a -> False [BytesWarning: Comparison between bytes and string, line 1]
+a == B(b) -> False [BytesWarning: Comparison between bytes and string, line 1]
+B(b) == S(a) -> False [BytesWarning: Comparison between bytes and string, line 1]
+S(a) != B(b) -> True [BytesWarning: Comparison between bytes and string, line 1]
+I(97) == b -> False [BytesWarning: Comparison between bytes and int, line 1]
+b == I(97) -> False [BytesWarning: Comparison between bytes and int, line 1]
+BA(b) == a -> False [BytesWarning: Comparison between bytearray and string, line 1]
+a == BA(b) -> False [BytesWarning: Comparison between bytearray and string, line 1]
+Own(b) == a -> 'mine'
+a == Own(b) -> 'mine'
+str(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+str(ba) -> "bytearray(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+str(B(b)) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+str(BA(b)) -> "BA(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+str(Own(b)) -> 'text'
+str(Named(b)) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+Named(b).__str__() -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+str(b, 'ascii') -> 'a'
+repr(b) -> "b'a'"
+ascii(b) -> "b'a'"
+f'{b}' -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+f'{b!r}' -> "b'a'"
+f'{b!s}' -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+f'{ba}' -> "bytearray(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+f'{b:>5}' -> 'TypeError: unsupported format string passed to bytes.__format__'
+'%s' % b -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+'%r' % b -> "b'a'"
+'%s' % ba -> "bytearray(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+'%s%s' % (b, b) -> "b'a'b'a'" [BytesWarning: str() on a bytes instance, line 1] [BytesWarning: str() on a bytes instance, line 1]
+b'%s' % b -> b'a'
+'{}'.format(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+'{!s}'.format(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+'{!r}'.format(b) -> "b'a'"
+format(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+format(b, '') -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+b.__str__() -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+ba.__str__() -> "bytearray(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+bytes.__str__(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+object.__str__(b) -> "b'a'"
+b.__eq__(a) -> NotImplemented [BytesWarning: Comparison between bytes and string, line 1]
+a.__eq__(b) -> NotImplemented
+b.__ne__(a) -> NotImplemented [BytesWarning: Comparison between bytes and string, line 1]
+b.__eq__(n) -> NotImplemented [BytesWarning: Comparison between bytes and int, line 1]
+n.__eq__(b) -> NotImplemented
+ba.__eq__(a) -> NotImplemented [BytesWarning: Comparison between bytearray and string, line 1]
+ba.__eq__(n) -> NotImplemented
+b.__lt__(a) -> NotImplemented
+str([b]) -> "[b'a']"
+print(b, file=io.StringIO()) -> None [BytesWarning: str() on a bytes instance, line 1]
+memoryview(b) == a -> False
+a == memoryview(b) -> False
+str(ValueError(b)) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+str(KeyError(b)) -> "b'a'"
+os.fspath(b) -> b'a'
+b.decode() == a -> True
+branches -> 3 [BytesWarning: Comparison between bytes and string, line 40] [BytesWarning: Comparison between bytes and string, line 41] [BytesWarning: Comparison between bytes and int, line 41] [BytesWarning: Comparison between bytes and string, line 42]
+raised: Comparison between bytes and string
+BytesWarning Comparison between bytes and int
+0 ['False', "b'a'", ''] <string>:2: BytesWarning: str() on a bytes instance
+== -bb
+2 ['BytesWarning']
+a == b -> False [BytesWarning: Comparison between bytes and string, line 1]
+b == a -> False [BytesWarning: Comparison between bytes and string, line 1]
+a != b -> True [BytesWarning: Comparison between bytes and string, line 1]
+a == ba -> False [BytesWarning: Comparison between bytearray and string, line 1]
+ba == a -> False [BytesWarning: Comparison between bytearray and string, line 1]
+ba != a -> True [BytesWarning: Comparison between bytearray and string, line 1]
+b == n -> False [BytesWarning: Comparison between bytes and int, line 1]
+n == b -> False [BytesWarning: Comparison between bytes and int, line 1]
+b == True -> False [BytesWarning: Comparison between bytes and int, line 1]
+b != n -> True [BytesWarning: Comparison between bytes and int, line 1]
+ba == n -> False
+n == ba -> False
+b == 1.5 -> False
+b == None -> False
+b == ba -> True
+a < b -> "TypeError: '<' not supported between instances of 'str' and 'bytes'"
+b < n -> "TypeError: '<' not supported between instances of 'bytes' and 'int'"
+b == b'b' -> False
+ba == b'b' -> False
+a in [b] -> False [BytesWarning: Comparison between bytes and string, line 1]
+b in [a] -> False [BytesWarning: Comparison between bytes and string, line 1]
+b in (a,) -> False [BytesWarning: Comparison between bytes and string, line 1]
+[a] == [b] -> False [BytesWarning: Comparison between bytes and string, line 1]
+(a,) == (b,) -> False [BytesWarning: Comparison between bytes and string, line 1]
+[b].index(a) -> "ValueError: 'a' is not in list" [BytesWarning: Comparison between bytes and string, line 1]
+[b].count(a) -> 0 [BytesWarning: Comparison between bytes and string, line 1]
+[a].remove(b) -> 'ValueError: list.remove(x): x not in list' [BytesWarning: Comparison between bytes and string, line 1]
+max([a, b], key=lambda x: 1) -> 'a'
+a is b -> False
+S(a) == b -> False [BytesWarning: Comparison between bytes and string, line 1]
+b == S(a) -> False [BytesWarning: Comparison between bytes and string, line 1]
+B(b) == a -> False [BytesWarning: Comparison between bytes and string, line 1]
+a == B(b) -> False [BytesWarning: Comparison between bytes and string, line 1]
+B(b) == S(a) -> False [BytesWarning: Comparison between bytes and string, line 1]
+S(a) != B(b) -> True [BytesWarning: Comparison between bytes and string, line 1]
+I(97) == b -> False [BytesWarning: Comparison between bytes and int, line 1]
+b == I(97) -> False [BytesWarning: Comparison between bytes and int, line 1]
+BA(b) == a -> False [BytesWarning: Comparison between bytearray and string, line 1]
+a == BA(b) -> False [BytesWarning: Comparison between bytearray and string, line 1]
+Own(b) == a -> 'mine'
+a == Own(b) -> 'mine'
+str(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+str(ba) -> "bytearray(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+str(B(b)) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+str(BA(b)) -> "BA(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+str(Own(b)) -> 'text'
+str(Named(b)) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+Named(b).__str__() -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+str(b, 'ascii') -> 'a'
+repr(b) -> "b'a'"
+ascii(b) -> "b'a'"
+f'{b}' -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+f'{b!r}' -> "b'a'"
+f'{b!s}' -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+f'{ba}' -> "bytearray(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+f'{b:>5}' -> 'TypeError: unsupported format string passed to bytes.__format__'
+'%s' % b -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+'%r' % b -> "b'a'"
+'%s' % ba -> "bytearray(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+'%s%s' % (b, b) -> "b'a'b'a'" [BytesWarning: str() on a bytes instance, line 1] [BytesWarning: str() on a bytes instance, line 1]
+b'%s' % b -> b'a'
+'{}'.format(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+'{!s}'.format(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+'{!r}'.format(b) -> "b'a'"
+format(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+format(b, '') -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+b.__str__() -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+ba.__str__() -> "bytearray(b'a')" [BytesWarning: str() on a bytearray instance, line 1]
+bytes.__str__(b) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+object.__str__(b) -> "b'a'"
+b.__eq__(a) -> NotImplemented [BytesWarning: Comparison between bytes and string, line 1]
+a.__eq__(b) -> NotImplemented
+b.__ne__(a) -> NotImplemented [BytesWarning: Comparison between bytes and string, line 1]
+b.__eq__(n) -> NotImplemented [BytesWarning: Comparison between bytes and int, line 1]
+n.__eq__(b) -> NotImplemented
+ba.__eq__(a) -> NotImplemented [BytesWarning: Comparison between bytearray and string, line 1]
+ba.__eq__(n) -> NotImplemented
+b.__lt__(a) -> NotImplemented
+str([b]) -> "[b'a']"
+print(b, file=io.StringIO()) -> None [BytesWarning: str() on a bytes instance, line 1]
+memoryview(b) == a -> False
+a == memoryview(b) -> False
+str(ValueError(b)) -> "b'a'" [BytesWarning: str() on a bytes instance, line 1]
+str(KeyError(b)) -> "b'a'"
+os.fspath(b) -> b'a'
+b.decode() == a -> True
+branches -> 3 [BytesWarning: Comparison between bytes and string, line 40] [BytesWarning: Comparison between bytes and string, line 41] [BytesWarning: Comparison between bytes and int, line 41] [BytesWarning: Comparison between bytes and string, line 42]
+raised: Comparison between bytes and string
+BytesWarning Comparison between bytes and int
+1 [''] BytesWarning: Comparison between bytes and string

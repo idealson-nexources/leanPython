@@ -465,6 +465,7 @@ def initSys (path : Array String) : M Unit := do
     | some i => path.insertIdx! i (prefix_ ++ "/lib/python312.zip")
     | none => path
   let b (x : Bool) : Value := .int (if x then 1 else 0)
+  bytesWarn.set (cf.bytesWarning != 0)
   let flags ← structSeq flagsT 18 #[.int cf.debug, b cf.inspect, b cf.interactive, .int cf.optimize, b cf.dontWrite, b cf.noUserSite, b cf.noSite, b cf.ignoreEnv, .int cf.verbose,
     .int cf.bytesWarning, b cf.quiet, b cf.hashRandom, b cf.isolated, .bool cf.devMode, b (← utf8Mode.get), b cf.warnEncoding, .bool cf.safePath, .int cf.intMax]
   let lst (xs : Array String) : BaseIO Value := mkList (xs.map .str)

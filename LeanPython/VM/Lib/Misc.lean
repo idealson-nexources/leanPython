@@ -274,6 +274,5 @@ initialize do
   for n in ["AttributeError", "NameError"] do copy (excT n) "__str__"
   for c in [baseExcT, bytearrayT, bytesT, complexT, dictT, enumT, filterT, intT, listT, mapT, mviewT, propT, rangeT, reversedT, setT, sliceT, tupleT, zipT] do
     copy c "__getattribute__"
-  for c in [bytearrayT, bytesT] do copy c "__str__"
 
 end LeanPython.VM.MiscMod

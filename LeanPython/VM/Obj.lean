@@ -1364,6 +1364,9 @@ initialize warnHook : Cell (String → String → Nat → M Unit) ← mkCell fun
 /-- Issue a warning about a source line: category, message, file, line. -/
 initialize warnAtHook : Cell (String → String → String → Nat → M Unit) ← mkCell fun _ _ _ _ => pure ()
 def issue (cat msg : String) (level : Nat := 1) : M Unit := do (← warnHook.get) cat msg level
+/-- `-b`: say when bytes are compared with text or a number, or made into text. -/
+initialize bytesWarn : Cell Bool ← mkCell false
+@[noinline] def warnBytes (msg : String) : M Unit := do if ← bytesWarn.get then issue "BytesWarning" msg
 /-- Close a dropped generator, given the owner contents. -/
 initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 
