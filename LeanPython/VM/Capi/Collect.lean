@@ -463,6 +463,7 @@ initialize startHooks.modify (·.push do
     clear := fun p => between (collecting (clearC p))
     void := fun natives cells old n => do
       if (← table 0 7 0 0) != 0 then
+        discard <| table 0 9 0 n
         let mut i ← table 0 8 cells n
         while i < n do
           let r ← peek (cells + 8 * i)
@@ -474,6 +475,11 @@ initialize startHooks.modify (·.push do
               if w != 0 then leaveVoid (← getV w) (← peek (old + 8 * i))
           i := i + 1
           i := i + (← table 0 8 (cells + 8 * i) (n - i))
+        discard <| table 0 10 0 0
+        -- nothing else shows it: what stands after the cells looks like some more of them
+        if Gc.gcCheck then if i != n then
+          discard <| (IO.eprintln s!"gc: a look at {i} cells that were emptied, of {n}").toBaseIO
+          discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
       -- what an object of C has of a built-in base
       for p in natives do
         if (← flagsOf (← tyOf p)) &&& fPayload != 0 then
