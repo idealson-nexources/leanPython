@@ -264,10 +264,10 @@ def dynEnv (fn : String) (a : Array Value) (kw : Kw) : M (U × Option U × Value
       | some fr => if gv matches .none then localsOf fr else pure (.dict g)
       | none => pure (.dict g)
     | l => pure l
-  if ((← rdDict g).getStr? "__builtins__").isNone then
+  if (← askStr g "__builtins__") matches .unbound then
     let b ← match fr? with | some fr => pure fr.builtins | none => builtinsFor g
-    modDict g (·.setStr "__builtins__" (.dict b))
-  if let some b := (← rdDict g).getStr? "__builtins__" then
+    putStr g "__builtins__" (.dict b)
+  if let some b ← (← rdDict g).ask "__builtins__" then
     if b matches .int _ | .none | .str _ | .float _ | .tuple _ | .list _ then typeError s!"'{← typeName b}' object is not subscriptable"
   -- a subclass of dict sees the names stored and read by module code
   if gv.prim matches .dict _ then if !(gv matches .dict _) then if let .dict d := l then if d.addr == g.addr then return (g, none, gv)

@@ -723,7 +723,7 @@ def initStr : BaseIO Unit := do
     mkDict d
   reg strT "format" fun a kw => do
     let own ← if ← anyOwn.get then some <$> dictOfKw kw else pure none
-    return .str (← strFormat (← selfS (a.map Value.prim)) (some (a.extract 1 a.size)) fun n => match match own with | some d => d.getStr? n | none => kw.find n with
+    return .str (← strFormat (← selfS (a.map Value.prim)) (some (a.extract 1 a.size)) fun n => do match ← (match own with | some d => d.ask n | none => return kw.find n : M (Option Value)) with
       | some v => return v
       | none => keyError (.str n))
   regN strT "format_map" 1 1 fun a => do

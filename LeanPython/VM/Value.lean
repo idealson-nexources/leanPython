@@ -390,6 +390,8 @@ attribute [irreducible] M
   let r ← x.run
   if h : r.isErr then err (← takeErr) else ok (r.get h)
 @[always_inline, inline] protected def lift (x : BaseIO α) : M α := of do return .ok (← x)
+/-- Go on with a machine number: `let i ← x` would make an object of it, as of all results of `M`. -/
+@[always_inline, inline] def withNum (x : BaseIO USize) (f : USize → M β) : M β := of do (f (← x)).run
 end M
 @[always_inline] instance : Monad M where
   pure := M.pure
@@ -667,8 +669,8 @@ private def rebuild (es : Array Entry) (live : Nat) (slots : Array Value) (fwd :
   let es := if live == es.size then es else es.filter fun e => match e.k with | .unbound => false | _ => true
   ⟨es, if es.size ≤ smallMax then .empty else tablePrim es, es.size, slots, fwd, guard⟩
 
-/-- No slot. -/
-private abbrev nowhere : USize := 0xFFFFFFFFFFFFFFFF
+/-- No slot, no position. -/
+abbrev nowhere : USize := 0xFFFFFFFFFFFFFFFF
 /-- The slot after `i` that holds an entry with the hash `h`, `nowhere` if there is none; the first one if `i` is `nowhere`. A dict without a table
 has its entries for slots. -/
 @[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; size_t i_ = #3; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); \
@@ -682,14 +684,38 @@ private opaque seekPrim (d : @& Dict) (h : UInt64) (i : USize) : USize
 private opaque entryPrim (d : @& Dict) (i : USize) : USize
 
 -- See `dictStr` below about reading structures in place.
-@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; break; } } v_; })"]
-private opaque findStrPrim (d : @& Dict) (h : UInt64) (s : @& String) : USize
-/-- Position of string key `s`. Never runs user code: keys of other kinds are unequal to a
-plain string unless they are instances of a subclass of `str`. -/
-@[noinline] def findStrU (d : @& Dict) (h : UInt64) (s : @& String) : USize := findStrPrim d h s
+/-- What `findStrU` answers when a key with the same hash must be asked: the numbers below it are positions. -/
+abbrev unsure : USize := 0xFFFFFFFFFFFFFFFE
+/-- The text of a key that is an instance of a class derived from `str`, as an address; 0 when only its `__eq__` can tell what it is equal to: a class that is
+not built in defines it (`ownEq`), or the key is no text. -/
+@[extern c inline "({ lean_object* k_ = (lean_object*)#1; size_t t_ = 0; if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 21) { lean_object* c_ = lean_ctor_get(k_, 0); k_ = lean_ctor_get(k_, 2); \
+  if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 36) k_ = lean_ctor_get(k_, 1); if (!lean_is_scalar(k_) && lean_ptr_tag(k_) == 7 && !lean_is_scalar(c_) && lean_ptr_tag(c_) == 20) { \
+  lean_object* d_ = ((lean_ref_object*)lean_ctor_get(c_, 0))->m_value; if (!lean_is_scalar(d_) && !((uint8_t*)(lean_ctor_obj_cptr(d_) + lean_ctor_num_objs(d_)))[12]) t_ = (size_t)lean_ctor_get(k_, 0); } } t_; })"]
+private opaque keyTextPrim (k : USize) : USize
+@[export lp_key_text] private def keyText (k : USize) : USize := keyTextPrim k
+-- The searches in C stop at the first key that has the hash of a name and is no `str`: this one, which looks at every key, takes over. In their loops, which are
+-- most of the cost of a name, the call of a function would cost something to all.
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 7) k_ = lean_ctor_get(k_, 0); else { extern size_t lp_key_text(size_t); k_ = (lean_object*)lp_key_text((size_t)k_); if (!k_) { v_ = (size_t)-2; break; } } if (lean_string_eq(k_, S_)) { v_ = p_; break; } } v_; })"]
+private opaque findOddPrim (d : USize) (h : UInt64) (s : USize) : USize
+@[export lp_find_odd] private def findOdd (d : USize) (h : UInt64) (s : USize) : USize := findOddPrim d h s
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; size_t v_ = (size_t)-1; lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); [[clang::noinline]] v_ = lp_find_odd((size_t)d_, h_, (size_t)S_); break; } if (lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = p_; break; } } v_; })"]
+private opaque findStrPrim (d : USize) (h : UInt64) (s : USize) : USize
+@[export lp_find_str] private def findStrAt (d : USize) (h : UInt64) (s : USize) : USize := findStrPrim d h s
+/-- Position of the key `s`; `nowhere` if there is none; `unsure` if a key that comes before it is no text, or has an `__eq__` of its own. -/
+@[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lp_find_str((size_t)#1, #2, (size_t)#3); })"]
+opaque findStrU (d : @& Dict) (h : UInt64) (s : @& String) : USize
+/-- Position of a key with the text `s`, whatever the `__eq__` of its class says: for names that the interpreter alone uses. -/
+@[noinline] partial def findText (d : Dict) (h : UInt64) (s : String) : Option Nat := go (d.seek h nowhere)
+where
+  go (i : USize) : Option Nat :=
+    if i == nowhere then Option.none else
+    let p := (entryPrim d i).toNat
+    match d.entries[p]!.k with
+    | .str t | .obj _ _ (.str t) | .obj _ _ (.owned _ (.str t)) => if t == s then some p else go (d.seek h i)
+    | _ => go (d.seek h i)
 @[inline] def findStr (d : Dict) (h : UInt64) (s : String) : Option Nat :=
   let i := findStrU d h s
-  if i == 0xFFFFFFFFFFFFFFFF then Option.none else some i.toNat
+  if i < unsure then some i.toNat else if i == nowhere then Option.none else d.findText h s
 
 /-- Is there an entry with this hash? -/
 def hasHash (d : Dict) (h : UInt64) : Bool := d.seek h nowhere != nowhere
@@ -702,15 +728,24 @@ where
     let i := i % (d.idx.size / 4)
     if (List.range 4).all fun j => d.idx.get! (4 * i + j) == 0 then n else count (i + 1) (n + 1)
 
-partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) :=
+/-- Position of the key `k`, with hash `h`, where no `__eq__` is needed to tell: else `nowhere` or `unsure`, as for `findStrU`. -/
+partial def findFast (d : @& Dict) (h : UInt64) (k : @& Value) : USize :=
   match k with
-  | .str s => match d.findStr h s with
-    | some i => pure (some i)
-    -- an object of another class may still claim to equal the string
-    | Option.none => if d.hasHash h then general else pure Option.none
-  | _ => general
+  | .str s => findStrU d h s
+  | _ => go (d.seek h nowhere)
 where
-  general : M (Option Nat) := from_ (d.seek h nowhere)
+  go (i : USize) : USize :=
+    if i == nowhere then i else
+    let p := entryPrim d i
+    match keyEqFast d.entries[p.toNat]!.k k with
+    | some true => p
+    | some false => go (d.seek h i)
+    | Option.none => unsure
+
+partial def find (d : Dict) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) :=
+  let i := d.findFast h k
+  if i < unsure then pure (some i.toNat) else if i == nowhere then pure Option.none else from_ (d.seek h nowhere)
+where
   from_ (i : USize) : M (Option Nat) := do
     if i == nowhere then return Option.none
     let p := (entryPrim d i).toNat
@@ -752,17 +787,16 @@ def eraseAt (d : Dict) (i : Nat) : Dict :=
   let es := es.modify i fun e => { e with k := .unbound, v := .unbound }
   if es.size > 2 * (live - 1) + 8 then rebuild es (live - 1) sl fw g else ⟨es, idx, live - 1, sl, fw, g⟩
 
+/-- For names that the interpreter alone uses: see `ask` for the others. -/
 @[inline] def getStr? (d : Dict) (n : Nm) : Option Value :=
   match d.findStr n.h n.s with
   | some i => some d.entries[i]!.v
   | Option.none => Option.none
 
-/-- `setStr` with the hash of the name. -/
-def setStrH (d : Dict) (h : UInt64) (s : String) (v : Value) : Dict :=
-  match d.findStr h s with
+def setStr (d : Dict) (n : Nm) (v : Value) : Dict :=
+  match d.findStr n.h n.s with
   | some i => d.setAt i v
-  | Option.none => d.push h (.str s) v
-def setStr (d : Dict) (n : Nm) (v : Value) : Dict := d.setStrH n.h n.s v
+  | Option.none => d.push n.h (.str n.s) v
 
 def eraseStr (d : Dict) (n : Nm) : Dict :=
   match d.findStr n.h n.s with
@@ -783,6 +817,58 @@ def values (d : Dict) : Array Value :=
 
 def ofStrs (l : List (String × Value)) : Dict := l.foldl (fun d (k, v) => d.setStr k v) empty
 end Dict
+
+-- What a program can see of the names in a dict goes through the functions below: a key that is an object of its own may say itself what it is equal to.
+/-- `a is b or a == b` (`eqv` in `Ops.lean`). -/
+initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => return false
+
+namespace Dict
+/-- Position of the key `k` in the dict of a cell. As in CPython, the search starts again when the `__eq__` of a key changed the dict under it. -/
+partial def findIn (r : U) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Option Nat) := do
+  let d ← (r.ref Dict).get
+  let i := d.findFast h k
+  if i < unsure then return some i.toNat else if i == nowhere then return Option.none else go d (d.seek h nowhere)
+where
+  go (d : Dict) (i : USize) : M (Option Nat) := do
+    if i == nowhere then return Option.none
+    let p := (entryPrim d i).toNat
+    let ek := d.entries[p]!.k
+    match keyEqFast ek k with
+    | some true => return some p
+    | some false => go d (d.seek h i)
+    | Option.none =>
+      let same ← eq ek k
+      let now ← (r.ref Dict).get
+      let there := now.idx.size == d.idx.size && p < now.entries.size && (d.idx.isEmpty || (entryPrim now i).toNat == p) && sameObj now.entries[p]!.k ek
+      if !there then findIn r h k eq
+      else if same then return some p
+      else go now (now.seek h i)
+
+@[noinline] private def askAll (d : Dict) (n : Nm) : M (Option Value) := do d.get? n.h (.str n.s) (← eqHook.get)
+/-- The value of a name. -/
+@[inline] def ask (d : Dict) (n : Nm) : M (Option Value) := do
+  let i := d.findStrU n.h n.s
+  if i < unsure then return some d.entries[i.toNat]!.v else if i == nowhere then return Option.none else d.askAll n
+end Dict
+
+@[extern c inline "({ extern size_t lp_find_str(size_t, uint64_t, size_t); lean_object* d_ = ((lean_ref_object*)#1)->m_value; lean_is_scalar(d_) ? (size_t)-1 : lp_find_str((size_t)d_, #2, (size_t)#3); })"]
+private opaque strAtPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO USize
+@[noinline] private def askAt (d : U) (n : Nm) : M (Option Nat) := do Dict.findIn d n.h (.str n.s) (← eqHook.get)
+@[noinline] private def putRare (d : U) (n : Nm) (v : Value) : M Unit := do
+  match ← askAt d n with
+  | some i => (d.ref Dict).modify (·.setAt i v)
+  | none => (d.ref Dict).modify (·.push n.h (.str n.s) v)
+def putStr (d : U) (n : Nm) (v : Value) : M Unit := do
+  .withNum (strAtPrim d n.h n.s) fun i => do
+  if i < Dict.unsure then (d.ref Dict).modify (·.setAt i.toNat v)
+  else if i == Dict.nowhere then (d.ref Dict).modify (·.push n.h (.str n.s) v) else putRare d n v
+/-- Take a name out; tells if it was there. -/
+def dropStr (d : U) (n : Nm) : M Bool := do
+  .withNum (strAtPrim d n.h n.s) fun i => do
+  if i == Dict.nowhere then return false
+  let some i ← if i < Dict.unsure then pure (some i.toNat) else askAt d n | return false
+  (d.ref Dict).modify (·.eraseAt i)
+  return true
 
 -- ============================================================
 -- Set: CPython's table layout, so iteration order matches for ints
@@ -946,6 +1032,8 @@ structure ClassData where
   noNew : Bool := false
   /-- Some class in the MRO has several bases: the first `__new__` may not be the one of `tp_new` (`newOf`). -/
   mixed : Bool := false
+  /-- Some class in the MRO that is not built in defines `__eq__`: `keyText` reads this, the thirteenth `Bool`. -/
+  ownEq : Bool := false
   /-- 1 for sequences and 2 for mappings, as seen by `match`. -/
   seqMap : Nat := 0
   /-- Addresses of the direct subclasses, with the key of their guard. -/
@@ -1097,11 +1185,22 @@ example : (Value.obj .none (Classical.choice inferInstance) .none).ctorIdx = 21 
 example : (Value.cls (Classical.choice inferInstance)).ctorIdx = 20 := rfl
 example : (Value.cell (Classical.choice inferInstance)).ctorIdx = 25 := rfl
 example : Value.unbound.ctorIdx = 0 := rfl
+example : Value.dummy.ctorIdx = 1 := rfl
+example : (Value.owned (Classical.choice inferInstance) .none).ctorIdx = 36 := rfl
 
-@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } lean_inc(v_); v_; })"]
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; uint64_t h_ = #2; lean_object* S_ = (lean_object*)#3; lean_object* v_ = lean_box(0); if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); [[clang::noinline]] p_ = lp_find_odd((size_t)d_, h_, (size_t)S_); if (p_ == (size_t)-2) v_ = lean_box(1); else if (p_ != (size_t)-1) v_ = lean_ctor_get(lean_array_get_core(es_, p_), 1); break; } if (lean_string_eq(lean_ctor_get(k_, 0), S_)) { v_ = lean_ctor_get(e_, 1); break; } } } lean_inc(v_); v_; })"]
 private opaque dictStrPrim (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value
-/-- Value of string key `s`, with hash `h`, in a `Dict`; `unbound` if there is none. -/
+/-- Value of string key `s`, with hash `h`, in a `Dict`; `unbound` if there is none; `dummy` if a key must be asked (`askStr`). -/
 @[noinline] def dictStr (d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := dictStrPrim d h s
+@[noinline] private def askRare (d : U) (n : Nm) : M Value := do
+  match ← askAt d n with
+  | some i => return match (← (d.ref Dict).get).entries[i]? with | some e => e.v | none => .unbound
+  | none => return .unbound
+/-- The value of a name in the dict of a cell; `unbound` if there is none. -/
+def askStr (d : U) (n : Nm) : M Value := do
+  match ← dictStr d n.h n.s with
+  | .dummy => askRare d n
+  | v => return v
 
 @[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); size_t n_ = lean_array_size(mro_); uint8_t r_ = 0; \
   for (size_t i_ = 0; 2 * i_ < n_ && !r_; i_++) { lean_object* c_ = lean_array_cptr(mro_)[i_]; lean_object* e_ = lean_array_cptr(mro_)[n_ - 1 - i_]; \
@@ -1136,6 +1235,7 @@ example : (Value.bool true).ctorIdx = 3 := rfl
 -- `Dict.push` calls `clsGrew` for the dicts of classes, and so does, before anything else runs, whoever makes a class, sets an MRO or gives a class another dict;
 -- nothing that was remembered counts after that. The array of the MRO is compared all the same: a line that outlives its class would read freed memory.
 -- Operations: 0 what an instance has in its own dictionary, 1 a function of its class, 2 what a class has, 3 what it has after the class at the address `d`, 4 `clsGrew`.
+-- When a key must be asked (`Dict.unsure`), 0 and 1 find nothing, 2 asks, and 3 answers `dummy`.
 @[extern c inline "({ typedef struct { lean_object *c_, *m_, *s_, *k_, *n_; size_t d_; uint64_t h_; uint32_t e_, p_; } mro_line_; static mro_line_ tab_[4096] __attribute__((aligned(64))); static uint32_t epoch_ = 1; \
   lean_object* o_ = (lean_object*)#2; size_t after_ = #3; uint64_t h_ = #4; lean_object* S_ = (lean_object*)#5; uint8_t op_ = #6; lean_object* v_ = lean_box(0); lean_object* cell_ = 0; \
   if (op_ >= 2) { if (op_ < 4) cell_ = o_; else if (!++epoch_) { for (int i_ = 0; i_ < 4096; i_++) tab_[i_].c_ = 0; epoch_ = 1; } } \
@@ -1153,7 +1253,10 @@ example : (Value.bool true).ctorIdx = 3 := rfl
   lean_object* u_ = lean_ctor_get(((lean_ref_object*)lean_ctor_get(t_, 0))->m_value, 4); lean_object* d_ = ((lean_ref_object*)u_)->m_value; if (lean_is_scalar(d_)) { plain_ = 0; continue; } lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
   for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
     lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
-    int sub_ = lean_ptr_tag(k_) == 21; if (sub_) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { a_ = lean_ctor_get(e_, 1); at_ = u_; key_ = k_; pos_ = (uint32_t)p_; plain_ = !sub_; break; } } } \
+    if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); plain_ = 0; [[clang::noinline]] p_ = lp_find_odd((size_t)d_, h_, (size_t)S_); \
+      if (p_ == (size_t)-2) { extern lean_object* lp_mro_ask(lean_object*, uint64_t, lean_object*); if (op_ == 2) { lean_inc(cell_); lean_inc(S_); v_ = lp_mro_ask(cell_, h_, S_); } else if (op_ == 3) v_ = lean_box(1); goto odd_; } \
+      if (p_ != (size_t)-1) a_ = lean_ctor_get(lean_array_get_core(es_, p_), 1); break; } \
+    if (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_)) { a_ = lean_ctor_get(e_, 1); at_ = u_; key_ = k_; pos_ = (uint32_t)p_; break; } } } \
   if (plain_) { t_->c_ = cell_; t_->m_ = mro_; t_->s_ = at_; t_->k_ = key_; t_->n_ = S_; t_->d_ = after_; t_->h_ = h_; t_->e_ = epoch_; t_->p_ = pos_; } } \
   if (op_ >= 2) { if (a_) v_ = a_; } else { \
   int fn_ = a_ && !lean_is_scalar(a_) && (lean_ptr_tag(a_) == 22 || (lean_ptr_tag(a_) == 23 && (lean_ctor_get(a_, 1) == lean_box(1) || lean_ctor_get(a_, 1) == lean_box(2)))); \
@@ -1161,16 +1264,30 @@ example : (Value.bool true).ctorIdx = 3 := rfl
   if (f_[5]) { lean_object* d_ = ((lean_ref_object*)lean_ctor_get(o_, 1))->m_value; if (!lean_is_scalar(lean_ctor_get(d_, 4))) ok_ = 0; else { lean_object* es_ = lean_ctor_get(d_, 0); lean_object* ix_ = lean_ctor_get(d_, 1); size_t n_ = lean_sarray_size(ix_) / 4, m_ = n_ - 1, i_ = n_ ? (size_t)((((h_ ^ (h_ >> 32)) * 0x9E3779B97F4A7C15ull) >> 32) & m_) : 0, l_ = lean_array_size(es_); \
   for (;;) { size_t p_; if (n_) { p_ = ((uint32_t*)lean_sarray_cptr(ix_))[i_]; if (!p_) break; p_--; i_ = (i_ + 1) & m_; } else { if (i_ >= l_) break; p_ = i_++; } \
     lean_object* e_ = lean_array_get_core(es_, p_); if (lean_ctor_get_uint64(e_, 2 * sizeof(void*)) != h_) continue; lean_object* k_ = lean_ctor_get(e_, 0); if (lean_is_scalar(k_)) continue; \
-    if (lean_ptr_tag(k_) == 21) { k_ = lean_ctor_get(k_, 2); if (lean_is_scalar(k_)) continue; } if (lean_ptr_tag(k_) == 7 && (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_))) { w_ = lean_ctor_get(e_, 1); break; } } } } \
-  if (ok_) { if (op_) { if (!w_) v_ = a_; } else if (w_) v_ = w_; } } } } } lean_inc(v_); v_; })"]
+    if (lean_ptr_tag(k_) != 7) { extern size_t lp_find_odd(size_t, uint64_t, size_t); [[clang::noinline]] p_ = lp_find_odd((size_t)d_, h_, (size_t)S_); if (p_ == (size_t)-2) goto odd_; if (p_ != (size_t)-1) w_ = lean_ctor_get(lean_array_get_core(es_, p_), 1); break; } \
+    if (lean_ctor_get(k_, 0) == S_ || lean_string_eq(lean_ctor_get(k_, 0), S_)) { w_ = lean_ctor_get(e_, 1); break; } } } } \
+  if (ok_) { if (op_) { if (!w_) v_ = a_; } else if (w_) v_ = w_; } } } } } lean_inc(v_); odd_:; v_; })"]
 private opaque attrPrim {α : Type} (o : @& α) (d : USize) (h : UInt64) (s : @& String) (op : UInt8) : BaseIO Value
 -- `n_` is the text asked for last, only compared: another one at its address would need the same hash to pass for it.
 -- In one place only: the table is a static variable of this expression.
 @[noinline] private def attrOp {α : Type} (o : @& α) (d : USize) (h : UInt64) (s : @& String) (op : UInt8) : BaseIO Value := attrPrim o d h s op
 /-- Attribute `s`, with hash `h`, along the MRO of a class; `unbound` if there is none. -/
 def mroStr (c : @& U) (h : UInt64) (s : @& String) : BaseIO Value := attrOp c 0 h s 2
-/-- The same for what follows the class `d` in the MRO: `unbound` too when `d` is not there. -/
+/-- The same for what follows the class `d` in the MRO: `unbound` too when `d` is not there; `dummy` if a key must be asked (`mroAsk`). -/
 def mroStrAfter (c d : @& U) (h : UInt64) (s : @& String) : BaseIO Value := attrOp c d.raw h s 3
+/-- Attribute `s` along the MRO of a class, after the class at the address `after` if that is not 0, where the keys of the dicts are asked. -/
+def mroAsk (c : U) (after : USize) (n : Nm) : M Value := do
+  let mut on := after == 0
+  for k in (← (c.ref ClassData).get).mro do
+    let .cls r := k | continue
+    if !on then on := r.raw == after; continue
+    match ← askStr (← (r.ref ClassData).get).ns n with
+    | .unbound => pure ()
+    | v => return v
+  return .unbound
+/-- `_PyType_Lookup` where a key must be asked: an exception means that there is no such attribute. -/
+@[export lp_mro_ask] private def mroAsked (c : U) (h : UInt64) (s : String) : BaseIO Value :=
+  (mroAsk c 0 ⟨s, h⟩).casesIO pure fun _ => return .unbound
 /-- A name was added to a class, its MRO or its dict was set, or a class was made, maybe at the address of one that ended. -/
 @[export lp_class_grew] def clsGrew : BaseIO Unit := discard <| attrOp () 0 0 "" 4
 /-- Attribute `s`, with hash `h`, that an instance has in its own dictionary while its class has none that comes first; `unbound` if it takes

@@ -636,7 +636,6 @@ initialize getitemHook : Cell (Value → Value → M Value) ← mkCell fun _ _ =
 /-- The next line of a text file, if it is at hand and no method of a subclass has a say; `unbound` otherwise. -/
 initialize lineHook : Cell (Value → U → M Value) ← mkCell fun _ _ => pure .unbound
 initialize hashHook : Cell (Value → M UInt64) ← mkCell fun _ => pure 0
-initialize eqHook : Cell (Value → Value → M Bool) ← mkCell fun _ _ => pure false
 
 def nextEntry (d : Dict) (i : Nat) : Option (Nat × Entry) :=
   if h : i < d.entries.size then
@@ -1486,10 +1485,25 @@ def constItems (s : PSet) : Array Value := Id.run do
 
 def dictGet? (d : Dict) (k : @& Value) : M (Option Value) := do
   match k with
-  | .str s => match d.getStr? s with
-    | some v => return some v
-    | none => d.get? (hashStr s) k eqv
+  | .str s => d.ask s
   | _ => d.get? (← hashV k) k eqv
+/-- `dictGet?` in the dict of a cell: what an `__eq__` changes there meanwhile is taken into account. -/
+def dictGetR (r : U) (k : @& Value) : M (Option Value) := do
+  match k with
+  | .str s =>
+    let h := hashStr s
+    let d ← rdDict r
+    let i := d.findStrU h s
+    if i < Dict.unsure then return some d.entries[i.toNat]!.v else if i == Dict.nowhere then return none else asked h
+  | _ =>
+    let h ← hashV k
+    let d ← rdDict r
+    let i := d.findFast h k
+    if i < Dict.unsure then return some d.entries[i.toNat]!.v else if i == Dict.nowhere then return none else asked h
+where
+  asked (h : UInt64) : M (Option Value) := do
+    let some i ← Dict.findIn r h k eqv | return none
+    return some (← rdDict r).entries[i]!.v
 /-- `hashV` of a key to store: the function that stores it has taken its reference. -/
 def hashKey (k : @& Value) : M UInt64 := do
   let k' ← oneMore k
@@ -1508,7 +1522,7 @@ def dictOfKw (kw : Kw) : M Dict := do
   else return kw.foldl (fun d (n, v) => d.setStr n v) Dict.empty
 /-- Set with a known hash, keeping the dict unshared. -/
 def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
-  match ← (← rdDict r).find h k eqv with
+  match ← Dict.findIn r h k eqv with
   | some i => modDict r (·.setAt i v)
   | none => modDict r (·.push h k v)
 def dictSetR (r : U) (k v : Value) : M Unit := do
@@ -1517,10 +1531,9 @@ def dictSetR (r : U) (k v : Value) : M Unit := do
   | _ => dictSetH r (← hashV k) k v
 def dictDel (r : U) (k : @& Value) : M (Option Value) := do
   let h ← hashV k
-  let d ← rdDict r
-  match ← d.find h k eqv with
+  match ← Dict.findIn r h k eqv with
   | some i =>
-    let v := d.entries[i]!.v
+    let v := (← rdDict r).entries[i]!.v
     modDict r (·.eraseAt i)
     return some v
   | none => return none
@@ -1860,7 +1873,7 @@ partial def getitem (o i : @& Value) : M Value := do
       let sp ← copySpan x y z a.size 8
       return if sp.2.1 == 1 && sp.2.2 == a.size then o else .tuple (pick a sp)
     | _ => return a[← normIdx (← needIdx i "tuple") a.size "tuple"]!
-  | .dict r => match ← dictGet? (← rdDict r) i with
+  | .dict r => match ← dictGetR r i with
     | some v => return v
     | none => keyError i
   | .str s => match i with
@@ -1885,7 +1898,7 @@ partial def getitem (o i : @& Value) : M Value := do
     | some f => call f #[i]
   | .obj c _ (.dict r) =>
     if ← sameAsDict c "__getitem__" then
-      if let some v ← dictGet? (← rdDict r) i then return v
+      if let some v ← dictGetR r i then return v
       match ← special o "__missing__" with
       | some f => call f #[o, i]
       | none => keyError i
@@ -2042,9 +2055,9 @@ partial def contains (o x : @& Value) : M Bool := do
   | .list _ | .tuple _ => do
     for y in ← toArr o do if ← eqv y x then return true
     return false
-  | .dict r | .dview 0 r | .dview 4 r => return (← dictGet? (← rdDict r) x).isSome
+  | .dict r | .dview 0 r | .dview 4 r => return (← dictGetR r x).isSome
   | .dview 2 r | .dview 6 r => match x.prim with
-    | .tuple #[k, v] => match ← dictGet? (← rdDict r) k with
+    | .tuple #[k, v] => match ← dictGetR r k with
       | some w => eqv w v
       | none => return false
     | _ => return false
@@ -2256,9 +2269,9 @@ def attrByKey (o k : Value) (s : String) (x : Option Value) (plain : Bool := fal
   let own := (← hashV k) != hashStr s
   let ofClasses (c : Value) : M (Option Value) := do
     let .cls r := c | return none
-    for m in (← rdCls r).mro do if let .cls m := m then if let some v ← dictGet? (← rdDict (← rdCls m).ns) k then return some v
+    for m in (← rdCls r).mro do if let .cls m := m then if let some v ← dictGetR (← rdCls m).ns k then return some v
     return none
-  let stored : M (Option Value) := do match ← dictOf? o with | some d => dictGet? (← rdDict d) k | none => return none
+  let stored : M (Option Value) := do match ← dictOf? o with | some d => dictGetR d k | none => return none
   match x with
   | none =>
     let get : M (Option Value) := do

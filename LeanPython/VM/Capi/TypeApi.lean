@@ -34,6 +34,7 @@ def clsC (t : USize) : M Value := do
     -- those that the class was made with are what an access does without them
     let new (n : String) : Bool := match d.getStr? n with | none | some (.bi ..) => false | _ => true
     modCls r fun cd => { cd with
+      ownEq := cd.ownEq || new "__eq__"
       hasGetattribute := cd.hasGetattribute || new "__getattribute__", hasSetattr := cd.hasSetattr || new "__setattr__" || new "__delattr__" }
     if isCls (.cls r) listT then listOpen.set true
   discard <| act.toBaseIO

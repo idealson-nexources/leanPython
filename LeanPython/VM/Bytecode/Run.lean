@@ -510,7 +510,7 @@ def rare (fr : Frame) (m : Machine) (p : Prog) (op arg i : Nat) : M Unit := do
     let some items ← mapItems? v | typeError s!"{← funcStr f} argument after ** must be a mapping, not {← typeName v}"
     if let .dict r ← m.peek arg then
       for (k, x) in items do
-        if (← dictGet? (← rdDict r) k).isSome then
+        if (← dictGetR r k).isSome then
           typeError s!"{← funcStr f} got multiple values for keyword argument '{← strV k}'"
         dictSetR r k x
   | 142 => do -- CALL_FUNCTION_EX

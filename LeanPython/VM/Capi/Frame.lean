@@ -226,7 +226,7 @@ def frameVar (p : USize) (name : Value) : M Value := do
     let d ← rdDict d
     for h : i in [0:f.code.info.slotNames.size] do
       let some n := shownSlot f.code.info.slotNames[i] | continue
-      match d.getStr? n, (← f.locals.get)[i]! with
+      match ← d.ask n, (← f.locals.get)[i]! with
       | some v, .cell c => (c.ref Value).set v
       | some v, _ => f.locals.modify (·.set! i v)
       | none, .cell c => if clear != 0 then (c.ref Value).set .unbound

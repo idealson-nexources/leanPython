@@ -356,9 +356,6 @@ here:    OverflowError too many digits in integer / OverflowError too many digit
 import ast, subprocess, sys
 t = (1, "x"); m = ast.fix_missing_locations(ast.Expression(ast.Constant(t)))
 print("constant of a tree:", eval(compile(m, "f", "eval")) is t)
-class T(str): pass
-def f(**k): return [type(x).__name__ for x in k]
-print("name of a keyword:", f(**{T("a"): 1}))
 import unicodedata
 unicodedata.normalize = lambda *a: "%"
 print("normalize:", ast.parse("\u03d5 = 1").body[0].targets[0].id)
@@ -372,11 +369,11 @@ c = C(); c.__dict__[K()] = 1; print(hasattr(c, "attr"))
 ```
 
 ```text
-CPython: constant of a tree: True / name of a keyword: ['T'] / normalize: % / bytes: True / key compared / False
-here:    constant of a tree: False / name of a keyword: ['str'] / normalize: φ / bytes: False / False
+CPython: constant of a tree: True / normalize: % / bytes: True / key compared / False
+here:    constant of a tree: False / normalize: φ / bytes: False
 ```
 
-The tree and `normalize`: `docs/language.md`, point 2. Names of keywords are kept as plain text. `bytes` with `-X adaptive`: point 7. For the last, attributes are looked up without running Python code (`Dict.getStr?`).
+The tree and `normalize`: `docs/language.md`, point 2. `bytes` with `-X adaptive`: point 7.
 
 ### 3.8 Texts of errors
 

@@ -205,7 +205,7 @@ def whichModule (v : Value) (path : Array String) : M Value := do
 /-- Entry of a dict taken from another module. -/
 def look (d k : Value) : M (Option Value) := do
   let .dict r := d | return none
-  dictGet? (← rdDict r) k
+  dictGetR r k
 def compat (table : String) (x : Value) : M (Value × Value) := do
   let .tuple #[a, b] := x.prim | raise "RuntimeError" s!"_compat_pickle.{table} values should be 2-tuples, not {← typeName x}"
   if (a.prim matches .str _) && (b.prim matches .str _) then return (a, b)

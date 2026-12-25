@@ -1,0 +1,54 @@
+display 2
+item 2
+item var 2
+both items 2
+reverse 2
+get None False False
+KeyError 'k'
+dict() 2
+update kw 2
+update 2
+or 2
+setdefault 2
+pop None 1
+set 2 2 False
+2 2 2
+False False
+False False False 0 0 False False
+2 ['B', 'str']
+B
+TypeError f() got an unexpected keyword argument 'k'
+[('B', 1), ('str', 2)]
+[('str', 1), ('B', 2)]
+[('B', 1), ('str', 2)]
+[('B', 1), ('B', 3)]
+(1, 2, 0, {'b': 5})
+(1, 2, 0, {'z': 5})
+(1, 2, 3, {'k': 5})
+TypeError C.__init__() got an unexpected keyword argument 'k'
+TypeError C.m() got an unexpected keyword argument 'k'
+TypeError f() got an unexpected keyword argument 'nope'
+T
+1
+[('T', 2)]
+[('str', 2)]
+TypeError __main__.g() got multiple values for keyword argument 'k'
+TypeError __main__.g() got multiple values for keyword argument 'k'
+TypeError h() got multiple values for argument 'b'
+TypeError h() got multiple values for argument 'z'
+TypeError __main__.h() got multiple values for keyword argument 'k'
+TypeError C.__init__() got multiple values for argument 'k'
+TypeError C.m() got multiple values for argument 'k'
+5
+E
+ValueError eq
+ValueError eq
+ValueError eq
+ValueError eq
+ValueError eq
+ValueError eq
+ValueError eq
+ValueError eq
+ValueError eq
+ValueError eq
+ValueError eq

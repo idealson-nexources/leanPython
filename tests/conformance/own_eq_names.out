@@ -1,0 +1,243 @@
+Never
+   load NameError: name 'x' is not defined
+   store [('Never', 1), ('str', 2)]
+   delete NameError: name 'x' is not defined
+   function [('Never', 1), ('str', 5)]
+   function del NameError: name 'x' is not defined
+   except NameError: name 'Exception' is not defined
+   builtins NameError: name 'len' is not defined
+   locals load ([('Never', 1)], 'global')
+   locals store ([('Never', 1), ('str', 2)], None)
+   locals delete NameError: name 'x' is not defined
+   get AttributeError: 'C' object has no attribute 'x'
+   getattr ('none', [('Never', 1)])
+   hasattr (False, [('Never', 1)])
+   set (None, [('Never', 1), ('str', 2)])
+   del AttributeError: 'C' object has no attribute 'x'
+   method class
+   module get AttributeError: module 'm' has no attribute 'x'
+   module set (None, [('Never', 1), ('str', 2)])
+   module del AttributeError: 'module' object has no attribute 'x'
+   module __getattr__ AttributeError: module 'm' has no attribute 'y'
+   class get AttributeError: type object 'T' has no attribute 'x'
+   class set (None, [('Never', 1), ('str', 2)])
+   class del AttributeError: type object 'T' has no attribute 'x'
+   class of instance AttributeError: 'T' object has no attribute 'x'
+   class of instance, twice (['none', 'none'], [('Never', 1)])
+   super AttributeError: 'super' object has no attribute 'x'
+   base (1, 1)
+   special TypeError: object of type 'T' has no len()
+   slots True
+   kwdefaults TypeError: f() missing 1 required keyword-only argument: 'x'
+Always
+   load [('Always', 1)]
+   store [('Always', 2)]
+   delete []
+   function [('Always', 5)]
+   function del []
+   except NameError: name 'Exception' is not defined
+   builtins mine
+   locals load ([('Always', 1)], 1)
+   locals store ([('Always', 2)], None)
+   locals delete ([], None)
+   get (1, [('Always', 1)])
+   getattr (1, [('Always', 1)])
+   hasattr (True, [('Always', 1)])
+   set (None, [('Always', 2)])
+   del (None, [])
+   method own
+   module get (1, [('Always', 1)])
+   module set (None, [('Always', 2)])
+   module del (None, [])
+   module __getattr__ asked y
+   class get (1, [('Always', 1)])
+   class set (None, [('Always', 2)])
+   class del (None, [])
+   class of instance (1, [('Always', 1)])
+   class of instance, twice ([1, 1], [('Always', 1)])
+   super (2, 1)
+   base (2, 2)
+   special 3
+   slots False
+   kwdefaults 1
+Fails
+   load ValueError: eq x
+   store ValueError: eq x
+   delete NameError: name 'x' is not defined
+   function ValueError: eq x
+   function del ValueError: eq x
+   except ValueError: eq x
+   builtins ValueError: eq len
+   locals load ValueError: eq x
+   locals store ValueError: eq x
+   locals delete NameError: name 'x' is not defined
+   get ValueError: eq x
+   getattr ValueError: eq x
+   hasattr ValueError: eq x
+   set ValueError: eq x
+   del ValueError: eq x
+   method ValueError: eq x
+   module get ValueError: eq x
+   module set ValueError: eq x
+   module del ValueError: eq x
+   module __getattr__ ValueError: eq __getattr__
+   class get AttributeError: type object 'T' has no attribute 'x'
+   class set ValueError: eq x
+   class del ValueError: eq x
+   class of instance AttributeError: 'T' object has no attribute 'x'
+   class of instance, twice (['none', 'none'], [('Fails', 1)])
+   super ValueError: eq x
+   base AttributeError: type object 'T' has no attribute 'x'
+   special TypeError: object of type 'T' has no len()
+   slots ValueError: eq __slots__
+   kwdefaults ValueError: eq x
+Plain
+   load [('Plain', 1)]
+   store [('Plain', 2)]
+   delete []
+   function [('Plain', 5)]
+   function del []
+   except NameError: name 'Exception' is not defined
+   builtins mine
+   locals load ([('Plain', 1)], 1)
+   locals store ([('Plain', 2)], None)
+   locals delete ([], None)
+   get (1, [('Plain', 1)])
+   getattr (1, [('Plain', 1)])
+   hasattr (True, [('Plain', 1)])
+   set (None, [('Plain', 2)])
+   del (None, [])
+   method own
+   module get (1, [('Plain', 1)])
+   module set (None, [('Plain', 2)])
+   module del (None, [])
+   module __getattr__ asked y
+   class get (1, [('Plain', 1)])
+   class set (None, [('Plain', 2)])
+   class del (None, [])
+   class of instance (1, [('Plain', 1)])
+   class of instance, twice ([1, 1], [('Plain', 1)])
+   super (2, 1)
+   base (2, 2)
+   special 3
+   slots False
+   kwdefaults 1
+Dying
+   load [('Dying', 1)]
+   store [('Dying', 2)]
+   delete []
+   function [('Dying', 5)]
+   function del []
+   except NameError: name 'Exception' is not defined
+   builtins mine
+   locals load ([('Dying', 1)], 1)
+   locals store ([('Dying', 2)], None)
+   locals delete ([], None)
+   get (1, [('Dying', 1)])
+   getattr (1, [('Dying', 1)])
+   hasattr (True, [('Dying', 1)])
+   set (None, [('Dying', 2)])
+   del (None, [])
+   method own
+   module get (1, [('Dying', 1)])
+   module set (None, [('Dying', 2)])
+   module del (None, [])
+   module __getattr__ asked y
+   class get (1, [('Dying', 1)])
+   class set (None, [('Dying', 2)])
+   class del (None, [])
+   class of instance (1, [('Dying', 1)])
+   class of instance, twice ([1, 1], [('Dying', 1)])
+   super (2, 1)
+   base (2, 2)
+   special 3
+   slots False
+   kwdefaults 1
+NotText
+   load [('NotText', 1)]
+   store [('NotText', 2)]
+   delete []
+   function [('NotText', 5)]
+   function del []
+   except NameError: name 'Exception' is not defined
+   builtins mine
+   locals load ([('NotText', 1)], 1)
+   locals store ([('NotText', 2)], None)
+   locals delete ([], None)
+   get (1, [('NotText', 1)])
+   getattr (1, [('NotText', 1)])
+   hasattr (True, [('NotText', 1)])
+   set (None, [('NotText', 2)])
+   del (None, [])
+   method own
+   module get (1, [('NotText', 1)])
+   module set (None, [('NotText', 2)])
+   module del (None, [])
+   module __getattr__ asked y
+   class get (1, [('NotText', 1)])
+   class set (None, [('NotText', 2)])
+   class del (None, [])
+   class of instance (1, [('NotText', 1)])
+   class of instance, twice ([1, 1], [('NotText', 1)])
+   super (2, 1)
+   base (2, 2)
+   special 3
+   slots False
+   kwdefaults 1
+Other
+   load NameError: name 'x' is not defined
+   store [('Other', 1), ('str', 2)]
+   delete NameError: name 'x' is not defined
+   function [('Other', 1), ('str', 5)]
+   function del NameError: name 'x' is not defined
+   except NameError: name 'Exception' is not defined
+   builtins NameError: name 'len' is not defined
+   locals load ([('Other', 1)], 'global')
+   locals store ([('Other', 1), ('str', 2)], None)
+   locals delete NameError: name 'x' is not defined
+   get AttributeError: 'C' object has no attribute 'x'
+   getattr ('none', [('Other', 1)])
+   hasattr (False, [('Other', 1)])
+   set (None, [('Other', 1), ('str', 2)])
+   del AttributeError: 'C' object has no attribute 'x'
+   method class
+   module get AttributeError: module 'm' has no attribute 'x'
+   module set (None, [('Other', 1), ('str', 2)])
+   module del AttributeError: 'module' object has no attribute 'x'
+   module __getattr__ AttributeError: module 'm' has no attribute 'y'
+   class get AttributeError: type object 'T' has no attribute 'x'
+   class set (None, [('Other', 1), ('str', 2)])
+   class del AttributeError: type object 'T' has no attribute 'x'
+   class of instance AttributeError: 'T' object has no attribute 'x'
+   class of instance, twice (['none', 'none'], [('Other', 1)])
+   super AttributeError: 'super' object has no attribute 'x'
+   base (1, 1)
+   special TypeError: object of type 'T' has no len()
+   slots True
+   kwdefaults TypeError: f() missing 1 required keyword-only argument: 'x'
+   Never (23, 7, 2, ['n2', 'new'])
+   Always (21, 'own', 2, ['n2', 'new'])
+   Fails ValueError: eq new
+   Plain (21, 'own', 2, ['n2', 'new'])
+   Dying (21, 'own', 2, ['n2', 'new'])
+   NotText (21, 'own', 2, ['n2', <new>])
+   Other (23, 7, 2, ['n2', 'new'])
+1 2 True
+False False None
+True True 1
+True
+True
+False
+True
+None ["'a'", "('more', 1)"]
+["('a', 2)", "('k', 3)", "(('more', 1), 1)"]
+1 31 True
+32 [5]
+   positional only TypeError: p() got some positional-only arguments passed as keyword arguments: 'a, b'
+   positional only TypeError: p() got some positional-only arguments passed as keyword arguments: 'a'
+   positional only TypeError: p() got an unexpected keyword argument 'a'
+   positional only (1, 2, 5)
+   unexpected TypeError: p() got an unexpected keyword argument 'shown'
+   twice TypeError: p() got multiple values for argument 'shown'
+   format KeyError: 'x'
+   format 2
