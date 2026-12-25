@@ -1401,7 +1401,7 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || time < 10 * lost then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← Gc.room)
+  if addresses != 0 then return !(← Gc.room (← weakTab.get).size)
   return false
 /-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
 one does. The count begins again: never call this but after a collection. -/
@@ -1706,13 +1706,6 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   let old := (← leastRoom.get).1
   let new := (← Gc.memory false) - old
   let own ← Gc.ownerClass
-  -- the weak references, and those whose object is not at its end: nearly always the same ones
-  let weak : BaseIO (Array USize × Array USize) := do
-    let t ← weakTab.get
-    let all := t.fold (fun a _ ws => ws.foldl (fun a w => a.push w.raw) a) #[]
-    let ended ← endedKeys
-    if ended.isEmpty then return (all, all)
-    return (all, t.fold (fun a k ws => if ended.contains k then a else ws.foldl (fun a w => a.push w.raw) a) #[])
   let done (n : Nat) (left : Nat := 0) : BaseIO Nat := do
     Gc.shown.set #[]
     let new := (← Gc.grownUp.get).getD #[]
@@ -1720,7 +1713,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     if gen == 0 then middleAged.modify (·.insertMany new) else middleAged.set {}
     gcStats.modify fun (k, m, u) => (k + 1, m + n, u + left)
     discard <| theWorlds
-    Gc.anchor own worlds (return (← weak).2)
+    Gc.anchor own worlds weakTab
     -- without memory for the search, another one is tried soon
     let step ← if ← Gc.lacking.get then do
       discard <| keepAside 3
@@ -1743,21 +1736,20 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     collecting.set false
     return n + left
   if ← Gc.lacking.get then return ← done 0
-  let mut refs := #[]
   -- the objects of other interpreters that have weak references are held meanwhile: their callbacks are for those to call
-  let mut others := #[]
-  let here ← place.get
-  let ended ← endedKeys
-  for (k, ws) in ← weakTab.get do
-    if let some w := ws[0]? then if !ended.contains k then
+  let others ← if (← (← theWorlds).get).size ≤ 3 then pure #[] else do  -- no other one has run yet
+    let here ← place.get
+    let ended ← endedKeys
+    (← weakTab.get).foldM (init := #[]) fun others k ws => do
+      if k &&& placeBits == here then return others
+      let some w := ws[0]? | return others
       let d ← (w.ref WeakData).get
-      if d.alive then
-        if k &&& placeBits == here then refs := refs.push d.addr
-        else others := others.push (← revive d.addr)
+      if !d.alive || ended.contains k then return others
+      return others.push (← revive d.addr)
   if Gc.gcCheck then
     -- one after the other: under a limit there is room for one search (`Gc.room`)
     let found (all : Bool) : BaseIO (Option (Nat × Nat × Nat)) := do
-      let some f ← Gc.search own all (← weak) refs | return none
+      let some f ← Gc.search own all weakTab | return none
       let r := (f.garbage, f.owners.size, f.natives.size)
       f.release
       return some r
@@ -1767,20 +1759,18 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       discard <| (IO.eprintln s!"gc: {a.1} {a.2.1} {a.2.2} found by a whole search, {b.1} {b.2.1} {b.2.2} without the anchored cells").toBaseIO
       discard <| (IO.Process.forceExit 99 : IO Unit).toBaseIO
     Gc.lacking.set false
-  let first ← Gc.search own false (← weak) refs
+  let first ← Gc.search own false weakTab
   lookCost.set ((((← Gc.cpu) - start) <<< 20) / (20 * new + old + 1), 0)
   let some f := first | Gc.hold others; done 0
   -- references that only the table still knows are not worth mentioning
   let stale (f : Gc.Found) : BaseIO (Array (USize × U)) := do
-    let mut gone := #[]
-    if f.weak.isEmpty then return gone
-    for (k, ws) in ← weakTab.get do for w in ws do if f.isDead w.raw then gone := gone.push (k, w)
-    return gone
+    if f.weak.isEmpty then return #[]
+    return (← weakTab.get).fold (init := #[]) fun gone k ws => ws.foldl (init := gone) fun gone w => if f.isDead w.raw then gone.push (k, w) else gone
   let left ← legacyLeft f
   let f ← if left == 0 then pure f else do
     -- `gc.garbage` holds them now
     f.release
-    let some f ← Gc.search own false (← weak) refs | Gc.hold others; return ← done 0 left
+    let some f ← Gc.search own false weakTab | Gc.hold others; return ← done 0 left
     pure f
   let n := f.garbage - (← stale f).size + f.natives.size
   if n == 0 then f.release; Gc.hold others; return ← done 0 left
@@ -1792,11 +1782,12 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
   -- finalizers run while the objects are intact, and may bring some back
   let f ← if owned.isEmpty && natives.isEmpty then pure (some f) else do
     -- the weak references go first, those of objects that come back included
-    let mut keys := #[]
-    -- something else may stand by now where an object that ended was
-    let ended ← endedKeys
-    for (k, ws) in ← weakTab.get do if !ended.contains k then
-      if ← ws.anyM fun w => return f.isDead (← (w.ref WeakData).get).addr then keys := keys.push k
+    let keys ← if f.weak.isEmpty then pure #[] else do
+      -- something else may stand by now where an object that ended was
+      let ended ← endedKeys
+      (← weakTab.get).foldM (init := #[]) fun keys k ws => do
+        if ended.contains k then return keys
+        return if ← ws.anyM fun w => return f.isDead (← (w.ref WeakData).get).addr then keys.push k else keys
     -- the callbacks of references that are garbage too are not called
     for k in keys do for w in (← weakTab.get)[k]?.getD #[] do if f.isDead w.raw then (w.ref WeakData).modify ({ · with callback := .none })
     f.release
@@ -1806,7 +1797,7 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
     runPending
     eachC natives (·.finalize)
     -- what only the finalizers made unreachable has not been finalized: it is left to the next collection
-    Gc.search own false (← weak) (keep := true) (held := natives)
+    Gc.search own false weakTab (keep := true) (held := natives)
   let mut n := n
   if let some f := f then
     let gone ← stale f
