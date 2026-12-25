@@ -1,6 +1,6 @@
 #!/bin/bash
 # again.sh: what fails only now and then, many times: threads that end (threads/, with late.so, which makes their end longer), then parts of the suite.
-# The step `suite` of measure.sh comes first; WT, OUT, FINAL_WORK as for it. JOBS (3) at a time; TIMES multiplies the numbers (default 1). About 25 minutes.
+# The step `suite` of measure.sh comes first; WT, OUT, FINAL_WORK as for it. JOBS (3) at a time; TIMES multiplies the numbers (default 1). About 7 minutes.
 # A line for each kind of result: how often, the status (0 is right), what the suite said. The logs of what failed stay in $OUT/again.
 H=$(dirname "$(readlink -f "$0")"); export S=$(realpath -m "${FINAL_WORK:-$H/../../.lake/final}") WT=$(realpath "${WT:-$H/../..}")
 export O=$(realpath -m "${OUT:-$S/measure}"); export L=$O/again K=$(sha256sum "$O/leanPython" | cut -c1-16) H; J=${JOBS:-3}; T=${TIMES:-1}; M=$O/our/mods-$K
