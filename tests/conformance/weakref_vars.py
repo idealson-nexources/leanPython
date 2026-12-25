@@ -64,3 +64,11 @@ class Slots:
     __slots__ = ("x", "__dict__", "__weakref__")
 o = Slots(); r = weakref.ref(o); o.x = [1]; o.y = 2; d = vars(o); print(d, o.x); o.x = 5; o.y = 6; print(d, o.x)
 del o.x; print(hasattr(o, "x"), d); o.__class__ = type("Other", (), {"__slots__": ("x", "__dict__", "__weakref__")}); o.x = 7; print(o.x, o.y, d); del o; print(r(), d)
+# a dict that the object had before is never written again
+class Two: pass
+for held in False, True:
+    o = Two(); r = weakref.ref(o); o.a = 1; old = vars(o); o.__dict__ = {"z": 2}; o.v = 3; print(old, vars(o), o.v)
+    if held: new = vars(o)
+    o.__dict__ = old; print(vars(o) is old, o.a, hasattr(o, "z")); o.b = 4; print(old); del old; print(o.a, o.b, vars(o))
+    p = Two(); p.__dict__ = o.__dict__; p.c = 5; print(o.c, vars(o) is vars(p)); del o; print(r(), vars(p), p.b); p.d = 6; print(vars(p))
+    if held: print(new)

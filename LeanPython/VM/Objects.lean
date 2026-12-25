@@ -445,7 +445,7 @@ def giveDict (d new : @& U) (held : Bool) (whole : Value) (n : Nat) : BaseIO Uni
   if !(← notInCPrim d) then return none
   let x ← rdDict d
   let new ← mkU { x with slots := #[], guard := none, fwd := none }
-  giveDict d new false .unbound 0
+  modDict d fun old => { Dict.empty with live := 1, slots := old.slots, guard := old.guard, fwd := some new }
   return some new
 /-- `__dict__` of an object. -/
 def instDict (v : Value) : M Value := do
