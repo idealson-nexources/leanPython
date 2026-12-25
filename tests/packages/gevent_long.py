@@ -322,6 +322,39 @@ def asleep():
 print(asleep())
 
 
+class Node:
+    alive = most = 0
+
+    def __init__(self, body=None):
+        self.me = self
+        Node.alive += 1
+        Node.most = max(Node.most, Node.alive)
+
+    def __del__(self):
+        Node.alive -= 1
+
+
+def nodes():
+    for _ in range(10):
+        Node()
+
+
+def cycles(name, turn, n):
+    "greenlet turns the collector off and on at each change of stack: it must come all the same"
+    gc.collect()
+    Node.alive = Node.most = 0
+    old = gc.get_threshold()
+    gc.set_threshold(5000)
+    for _ in range(n):
+        turn()
+    gc.set_threshold(*old)
+    print(name, "bounded" if Node.most < 6 * n else f"{Node.most} alive of {10 * n}")
+
+
+cycles("cycles in greenlets", lambda: greenlet(nodes).switch(), 30000)
+cycles("cycles in greenlets of gevent", lambda: gevent.spawn(nodes).get(), 30000)
+
+
 def hub_in_thread():
     def work():
         gevent.spawn(int).get()

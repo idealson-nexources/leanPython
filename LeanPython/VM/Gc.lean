@@ -913,6 +913,8 @@ def made : BaseIO USize := tickAny (0 - 1)
 /-- Were as many objects made as `tick` was told? It stays so until `tick` is told again: the count is that of the process, and an interpreter that wants
 no collection leaves its turn to another one. -/
 def overdue : BaseIO Bool := return (← tickAny (0 - 2)) != 0
+/-- See at the next safe point if it is time to collect. -/
+def remind : BaseIO Unit := setDue
 /-- Memory of the process in KB: the most that it had, or what it has now, which takes ten times longer to know. 0 if the system does not tell. -/
 @[extern c inline "({ extern int getrusage(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); size_t k_ = 0; if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = u_[4]; } else { char b_[100]; int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 99); close(f_); if (n_ > 0) { b_[n_] = 0; char* p_ = b_; while (*p_ && *p_ != ' ') p_++; while (*p_ == ' ') p_++; while (*p_ >= '0' && *p_ <= '9') k_ = 10 * k_ + (*p_++ - '0'); k_ *= sysconf(30) / 1024; } } } k_; })"]
 private opaque memoryPrim (most : Bool) : BaseIO USize
