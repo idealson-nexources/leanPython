@@ -1896,6 +1896,15 @@ def clsText (c : Value) : BaseIO String := do
   let cd ← rdCls r
   let m := match (← rdDict cd.ns).getStr? "__module__" with | some (.str m) => if m == "builtins" then "" else m ++ "." | _ => ""
   return s!"<class '{m}{cd.qualname}'>"
+/-- The names that `type.__new__` looks for in the namespace of a class, most of which are seldom there. -/
+@[reducible] def clsNames : Array String := #["__slots__", "__new__", "__init_subclass__", "__class_getitem__", "__eq__", "__hash__", "__classcell__", "__classdictcell__",
+  "__qualname__", "__module__", "__getattribute__", "__setattr__", "__delattr__", "__del__", "__dict__", "__doc__"]
+def clsHashes : ByteArray × UInt64 := nameHashes clsNames
+/-- `askStr` for the name `i` of `clsNames`, `seen` being what `whichNames` said of them. -/
+@[inline] def askNamed (seen : UInt32) (ns : U) (i : Nat) (n : String) (_ : clsNames[i]? = some n := by rfl) : M Value :=
+  if seen &&& (1 <<< i.toUInt32) == 0 then return .unbound else askStr ns n
+@[inline] def hasNamed (seen : UInt32) (ns : U) (i : Nat) (n : String) (h : clsNames[i]? = some n := by rfl) : M Bool := do
+  return !((← askNamed seen ns i n h) matches .unbound)
 /-- `type.__new__(meta, name, bases, ns, **kw)`; `ns` is taken over by the class. -/
 def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw : Kw) : M Value := do
   let bases := if bases.isEmpty then #[objectT] else bases
@@ -1920,13 +1929,13 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       layout := bd.layout
       cd := { cd with nslots := bd.nslots }
     else if !(← isSubclassRaw layout bd.layout) then typeError "multiple bases have instance lay-out conflict"
-  let d ← rdDict ns
   let baseDict := cd.hasDict
   let baseWeak := cd.hasWeak
   let mut members := #[]
-  match ← d.ask "__slots__" with
-  | none => cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
-  | some s =>
+  let seen ← whichNames ns clsHashes.1 clsHashes.2
+  match ← askNamed seen ns 0 "__slots__" with
+  | .unbound => cd := { cd with hasDict := true, hasWeak := cd.hasWeak || !(isVar layout) }
+  | s =>
     let raw ← match s.prim with
       | .str x => pure #[Value.str x]
       | .tuple a => pure a
@@ -1945,37 +1954,37 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       else
         if !isIdent n then typeError "__slots__ must be identifiers"
         let n := mangleName name n
-        if n != "__qualname__" && n != "__classcell__" then if (← d.ask n).isSome then valueError s!"'{n}' in __slots__ conflicts with class variable"
+        if n != "__qualname__" && n != "__classcell__" then if ← hasStr ns n then valueError s!"'{n}' in __slots__ conflicts with class variable"
         if !members.contains n then members := members.push n
   members := members.qsort (· < ·)
   -- these are implicitly static / class methods
-  if let some f@(.func _) ← d.ask "__new__" then putStr ns "__new__" (← mkObj staticT (.staticm (← mkU f)))
-  for n in ["__init_subclass__", "__class_getitem__"] do
-    if let some f@(.func _) ← d.ask n then putStr ns n (← mkObj classmT (.classm (← mkU f)))
-  let has (n : Nm) : M Bool := do return (← d.ask n).isSome
-  if ← has "__eq__" then
+  if let f@(.func _) ← askNamed seen ns 1 "__new__" then putStr ns "__new__" (← mkObj staticT (.staticm (← mkU f)))
+  if let f@(.func _) ← askNamed seen ns 2 "__init_subclass__" then putStr ns "__init_subclass__" (← mkObj classmT (.classm (← mkU f)))
+  if let f@(.func _) ← askNamed seen ns 3 "__class_getitem__" then putStr ns "__class_getitem__" (← mkObj classmT (.classm (← mkU f)))
+  let (equal, hashed) := (← hasNamed seen ns 4 "__eq__", ← hasNamed seen ns 5 "__hash__")
+  if equal then
     cd := { cd with ownEq := true }
-    if !(← has "__hash__") then putStr ns "__hash__" .none
-  let classcell ← d.ask "__classcell__"
-  if classcell.isSome then discard <| dropStr ns "__classcell__"
-  let dictcell ← d.ask "__classdictcell__"
-  if dictcell.isSome then discard <| dropStr ns "__classdictcell__"
+    if !hashed then putStr ns "__hash__" .none
+  let classcell ← askNamed seen ns 6 "__classcell__"
+  if !(classcell matches .unbound) then discard <| dropStr ns "__classcell__"
+  let dictcell ← askNamed seen ns 7 "__classdictcell__"
+  if !(dictcell matches .unbound) then discard <| dropStr ns "__classdictcell__"
   let r ← mkU cd
   clsGrew
   let c := Value.cls r
-  match ← d.ask "__qualname__" with
-  | some q => match q.prim with
+  match ← askNamed seen ns 8 "__qualname__" with
+  | .unbound => pure ()
+  | q => match q.prim with
     | .str q => do
       discard <| dropStr ns "__qualname__"
       modCls r ({ · with qual := q })
     | _ => typeError s!"type __qualname__ must be a str, not {← typeName q}"
-  | none => pure ()
-  if !(← has "__module__") then
+  if !(← hasNamed seen ns 9 "__module__") then
     if let some f ← curFrame.get then
       match ← askStr f.globals "__name__" with
       | .unbound => pure ()
       | m => putStr ns "__module__" m
-  let (ga, sa, de) := (← has "__getattribute__", (← has "__setattr__") || (← has "__delattr__"), ← has "__del__")
+  let (ga, sa, de) := (← hasNamed seen ns 10 "__getattribute__", (← hasNamed seen ns 11 "__setattr__") || (← hasNamed seen ns 12 "__delattr__"), ← hasNamed seen ns 13 "__del__")
   modCls r fun cd => { cd with
     layout := if members.isEmpty && !(layout matches .unbound) then layout else c
     nslots := cd.nslots + members.size
@@ -1983,25 +1992,23 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
     hasSetattr := cd.hasSetattr || sa
     hasDel := cd.hasDel || de }
   for h : i in [0:members.size] do putStr ns members[i] (← mkMember c members[i] (cd.nslots + i) (cd.nslots + members.size))
+  -- a slot may have one of the names that follow
+  let seen := if members.isEmpty then seen else 0xFFFFFFFF
   let (dd, wd) := (← dictDescr.get) c
-  if cd.hasDict && !baseDict then if (← askStr ns "__dict__") matches .unbound then putStr ns "__dict__" (← dd)
+  if cd.hasDict && !baseDict then if !(← hasNamed seen ns 14 "__dict__") then putStr ns "__dict__" (← dd)
   -- a base in C may allow them without the attribute, and another one give the shape
   let fresh ← if !baseWeak then pure true else match layout with
     | .cls l => if (← rdCls l).hasWeak then pure false else bases.allM fun b => return (← lookupMro b "__weakref__").isNone
     | _ => pure false
   if cd.hasWeak && fresh then putStr ns "__weakref__" (← wd)
-  if (← askStr ns "__doc__") matches .unbound then putStr ns "__doc__" .none
-  match classcell with
-  | some v => match cell? v with
+  if !(← hasNamed seen ns 15 "__doc__") then putStr ns "__doc__" .none
+  if !(classcell matches .unbound) then match cell? classcell with
     | some u => (u.ref Value).set c
-    | none => typeError s!"__classcell__ must be a nonlocal cell, not {← clsText (← typeOfM v)}"
-  | none => pure ()
-  match dictcell with
-  | some v => match cell? v with
+    | none => typeError s!"__classcell__ must be a nonlocal cell, not {← clsText (← typeOfM classcell)}"
+  if !(dictcell matches .unbound) then match cell? dictcell with
     -- from now on what the class has: no more the mapping of `__prepare__`
     | some u => (u.ref Value).set (.dict ns)
-    | none => typeError s!"__classdictcell__ must be a nonlocal cell, not {← clsText (← typeOfM v)}"
-  | none => pure ()
+    | none => typeError s!"__classdictcell__ must be a nonlocal cell, not {← clsText (← typeOfM dictcell)}"
   let std ← c3 (mros ++ [bases.toList])
   match ← customMro c mcls with
   | some l => modCls r fun cd => { cd with mro := l }
@@ -2016,7 +2023,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       modCls br ({ · with subs := subs.push (r.raw, key) })
   -- an entry in the table marks the class as alive
   weakTab.modify fun t => if t.contains key then t else t.insert key #[]
-  for (k, v) in d.items do
+  for (k, v) in (← rdDict ns).items do
     if let .obj vc _ _ := v then
       if let some f ← lookupMro vc "__set_name__" then
         try discard <| call (← bind f v vc) #[c, k]

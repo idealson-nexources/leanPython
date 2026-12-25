@@ -1201,6 +1201,18 @@ def askStr (d : U) (n : Nm) : M Value := do
   match ← dictStr d n.h n.s with
   | .dummy => askRare d n
   | v => return v
+/-- Which of 32 names at most may be keys: a bit for each, by their hashes, eight bytes each in `hs`, whose last six bits make the set `few`. All bits if a key
+may say itself what it is equal to. This costs less than two searches for a small dict. -/
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; const uint64_t* t_ = (const uint64_t*)lean_sarray_cptr(#2); size_t m_ = lean_sarray_size(#2) / 8; uint64_t w_ = #3; uint32_t r_ = 0; \
+  if (!lean_is_scalar(d_)) { lean_object* es_ = lean_ctor_get(d_, 0); size_t l_ = lean_array_size(es_); for (size_t i_ = 0; i_ < l_; i_++) { lean_object* e_ = lean_array_get_core(es_, i_); lean_object* k_ = lean_ctor_get(e_, 0); \
+    if (lean_is_scalar(k_)) continue; if (lean_ptr_tag(k_) != 7) { r_ = 0xFFFFFFFF; break; } uint64_t h_ = lean_ctor_get_uint64(e_, 2 * sizeof(void*)); if (!(w_ >> (h_ & 63) & 1)) continue; \
+    for (size_t j_ = 0; j_ < m_; j_++) if (t_[j_] == h_) r_ |= (uint32_t)1 << j_; } } r_; })"]
+private opaque whichPrim (d : @& U) (hs : @& ByteArray) (few : UInt64) : BaseIO UInt32
+@[noinline] def whichNames (d : @& U) (hs : @& ByteArray) (few : UInt64) : BaseIO UInt32 := whichPrim d hs few
+def nameHashes (l : Array String) : ByteArray × UInt64 :=
+  l.foldl (fun (b, w) s => let h := hashStr s; ((List.range 8).foldl (fun b i => b.push (h >>> (8 * i).toUInt64).toUInt8) b, w ||| (1 <<< (h &&& 63)))) (.empty, 0)
+
+@[inline] def hasStr (d : U) (n : Nm) : M Bool := do return !((← askStr d n) matches .unbound)
 
 @[extern c inline "({ lean_object* mro_ = lean_ctor_get(((lean_ref_object*)#1)->m_value, 3); size_t n_ = lean_array_size(mro_); uint8_t r_ = 0; \
   for (size_t i_ = 0; 2 * i_ < n_ && !r_; i_++) { lean_object* c_ = lean_array_cptr(mro_)[i_]; lean_object* e_ = lean_array_cptr(mro_)[n_ - 1 - i_]; \

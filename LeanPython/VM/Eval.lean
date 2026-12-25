@@ -807,7 +807,7 @@ def mkLocals (i : CodeInfo) (args : Array Value) (caps : Array Value) : BaseIO (
 puts there the dict of the new class. The bytecode of a body has it too, but makes it by itself. -/
 def classdictOf (fr : Frame) : BaseIO (Option U) := do
   let i := fr.code.info
-  if i.coded || i.useNs then return none
+  if i.cells.size ≤ (if i.hasClass then 1 else 0) || i.coded || i.useNs then return none
   let some k := i.slotNames.findIdx? (· == "__classdict__") | return none
   let some (.cell u) := (← fr.locals.get)[k]? | return none
   if (← (u.ref Value).get) matches .unbound then
@@ -877,15 +877,22 @@ partial def fillDefaults (d : @& Array Value) (first n j : Nat) (a : Array Value
   if j < n then
     fillDefaults d first n (j + 1) (if j ≥ first && (a[j]! matches .unbound) then a.set! j (d[j - first]?.getD .unbound) else a)
   else a
-partial def fillKwDefaults (d : @& Dict) (ps : @& Array String) (n j : Nat) (a : Array Value) : M (Array Value) := do
+/-- A parameter remains `unbound` without a default value, and is `dummy` when a key of `__kwdefaults__` must be asked. -/
+partial def fillKwDefaults (d : @& Dict) (ps : @& Array String) (n j : Nat) (a : Array Value) : Array Value :=
   if j < n then
-    if a[j]! matches .unbound then
-      match ← d.ask ps[j]! with
-      | some v => fillKwDefaults d ps n (j + 1) (a.set! j v)
-      | none => fillKwDefaults d ps n (j + 1) a
-    else fillKwDefaults d ps n (j + 1) a
-  else return a
+    fillKwDefaults d ps n (j + 1) <| if a[j]! matches .unbound then
+      let s := ps[j]!
+      let i := d.findStrU (hashStr s) s
+      if i < Dict.unsure then a.set! j d.entries[i.toNat]!.v else if i == Dict.nowhere then a else a.set! j .dummy
+    else a
+  else a
+def askKwDefaults (d : Dict) (ps : Array String) (n j : Nat) (a : Array Value) : M (Array Value) := do
+  let mut a := a
+  for k in [j:n] do if a[k]! matches .dummy then a := a.set! k ((← d.ask ps[k]!).getD .unbound)
+  return a
 partial def anyUnbound (a : @& Array Value) (n j : Nat) : Bool := j < n && ((a[j]! matches .unbound) || anyUnbound a n (j + 1))
+/-- The same for those that `fillKwDefaults` leaves. -/
+partial def anyLeft (a : @& Array Value) (n j : Nat) : Bool := j < n && ((a[j]! matches .unbound | .dummy) || anyLeft a n (j + 1))
 
 def tooMany (fd : FuncData) (size : Nat) (a : Array Value) : M Unit := do
   let i := fd.code.info
@@ -918,9 +925,11 @@ def bindArgs (fd : @& FuncData) (args : Array Value) (kw : Kw) : M (Array Value)
   if anyUnbound a i.npos size then missingArgs fd a 0 i.npos "positional"
   let a ← if i.nkw > 0 && anyUnbound a n i.npos then do
       let kd ← match fd.kwDefaults with | .dict r => rdDict r | _ => pure Dict.empty
-      let a ← fillKwDefaults kd i.params n i.npos a
-      if anyUnbound a n i.npos then missingArgs fd a i.npos n "keyword-only"
-      pure a
+      let a := fillKwDefaults kd i.params n i.npos a
+      if !anyLeft a n i.npos then pure a else do
+        let a ← askKwDefaults kd i.params n i.npos a
+        if anyUnbound a n i.npos then missingArgs fd a i.npos n "keyword-only"
+        pure a
     else pure a
   let a := if i.hasVar then a.push (.tuple var) else a
   if i.hasKw then return a.push (← newDict extra) else return a
