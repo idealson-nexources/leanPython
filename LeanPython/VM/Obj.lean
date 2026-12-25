@@ -1412,6 +1412,28 @@ where
     if n > 0x1000000000 || (← keepAside 2) != 0 then return false
     hasRoom n.toUSize
 
+/-- Within a loop of a built-in function that may go on for long: raise `MemoryError` once the allocator has found nothing more. -/
+@[inline] def memoryLeft : M Unit := do if ← attention.get then ended
+where @[noinline] ended : M Unit := do if (← keepAside 2) != 0 then outOfMemory
+
+-- What the runtime asks for at once, in bytes, when something that is full gets a larger place. Small places come out of what is kept aside.
+@[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_string_size(s_) + #2; !lean_is_exclusive(s_) ? 2 * z_ : z_ <= lean_string_capacity(s_) ? (size_t)0 : lean_string_capacity(s_) + z_; })"]
+private opaque textGrowth (s : @& String) (n : USize) : USize
+@[extern c inline "({ lean_object* s_ = (lean_object*)#1; size_t z_ = lean_sarray_size(s_) + #2; lean_is_exclusive(s_) && z_ <= lean_sarray_capacity(s_) ? (size_t)0 : 2 * z_; })"]
+opaque bytesGrowth (s : @& ByteArray) (n : USize) : USize
+@[extern c inline "({ lean_object* d_ = (lean_object*)#1; lean_object* e_ = lean_ctor_get(d_, 0); size_t n_ = lean_array_size(e_), z_ = 0; \
+  if (n_ >= 0x10000) { if (n_ == lean_array_capacity(e_)) z_ = 16 * (n_ + 1); if ((n_ + 1) * 8 > lean_sarray_size(lean_ctor_get(d_, 1))) z_ += 24 * n_; } z_; })"]
+private opaque dictGrowth (d : @& Dict) : USize
+@[extern c inline "({ lean_object* a_ = (lean_object*)#1; size_t n_ = lean_array_size(a_); n_ < 0x10000 || n_ < lean_array_capacity(a_) ? (size_t)0 : 16 * (n_ + 1); })"]
+private opaque arrayGrowth (a : @& Array Value) : USize
+/-- Raise `MemoryError` if there is no room to put `n` bytes after `s`. -/
+@[inline] def textRoom (s : @& String) (n : Nat) : M Unit := sizeOk (textGrowth s n.toUSize).toNat
+@[inline] def bytesRoom (s : @& ByteArray) (n : Nat) : M Unit := sizeOk (bytesGrowth s n.toUSize).toNat
+/-- The same for one more entry, one more item, one more element. -/
+@[inline] def dictRoom (r : U) : M Unit := do sizeOk (dictGrowth (← rdDict r)).toNat
+@[inline] def arrayRoom (a : @& Array Value) : M Unit := sizeOk (arrayGrowth a).toNat
+@[inline] def setRoom (s : @& PSet) : M Unit := do if s.tab.usize ≥ 0x10000 then sizeOk s.growth
+
 /-- Does one more element need another array? -/
 @[extern c inline "((uint8_t)(!lean_is_exclusive(#1) || lean_array_size(#1) == lean_array_capacity(#1)))"] private opaque isFull (a : @& Array Value) : Bool
 -- writes: an array that nothing else has, which `listPush` puts back

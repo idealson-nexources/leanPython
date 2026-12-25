@@ -380,7 +380,10 @@ def initSets : BaseIO Unit := do
           let some x ← next? it | break
           if (← s.locate (← hashV x) x eqv).1 then return .bool false
         return .bool true
-    regS t "copy" "" fun v _ => do if v matches .fset _ then return v else mk (← rdSet (← sref v)).copy
+    regS t "copy" "" fun v _ => do if v matches .fset _ then return v else
+      let s ← rdSet (← sref v)
+      sizeOk s.tab.size 8
+      mk s.copy
     regS t "__reduce__" "" fun v _ => do
       let st ← if v matches .obj .. then getState v false else pure .none
       return .tuple #[← typeOfM v, .tuple #[← mkList (← rdSet (← sref v)).elems], st]

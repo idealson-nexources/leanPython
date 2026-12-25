@@ -1963,7 +1963,9 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let mut s := ""
     for p in ps do
       match ← eval fr p with
-      | .str t => s := s ++ t
+      | .str t =>
+        if t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
+        s := if s.isEmpty then t else s ++ t
       | _ => pure ()
     return .str s
   | .fmt p e conv spec => do

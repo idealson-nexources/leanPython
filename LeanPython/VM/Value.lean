@@ -841,6 +841,9 @@ private def resize (s : PSet) (minused : Nat) : PSet :=
 /-- The same when a table is too full, or has too many of these marks. -/
 private def rebuild (s : PSet) : PSet := resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
 
+/-- Bytes of the table that one more element asks for, if this one is too full for it. -/
+def growth (s : @& PSet) : Nat := if (s.fill + 1) * 5 < (s.tab.size - 1) * 3 then 0 else 8 * above (if s.used ≥ 50000 then 2 * (s.used + 1) else 4 * (s.used + 1)) 8
+
 /-- `locate` as one number: twice the position, plus 1 when `k` is there. -/
 private partial def place (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M Nat :=
   go (h &&& mask) h 0
