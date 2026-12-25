@@ -24,7 +24,7 @@ instance : Inhabited Store := ⟨.const (.bytes .empty)⟩
 
 /-- State of a memory view. -/
 structure MView where
-  /-- The object shown, if it is not the value in `store` (`unbound`): see `MView.obj`. -/
+  /-- The object shown; `unbound`: `store` has it, the value itself or the bytearray of this cell (`MView.obj`). -/
   owner : Value := .unbound
   store : Store
   /-- Kept as long as the view is: tells the exporter that it is in use. -/
@@ -46,7 +46,11 @@ structure MView where
   /-- How many buffers C code got from the view. -/
   exports : Nat := 0
 instance : Nonempty MView := ⟨{ store := default, shape := #[], strides := #[] }⟩
-def MView.obj (m : MView) : Value := match m.owner, m.store with | .unbound, .const v => v | .unbound, _ => .none | v, _ => v
+def MView.obj (m : MView) : Value := match m.owner, m.store with
+  | .unbound, .const v => v
+  | .unbound, .cell r => .bytearray r
+  | .unbound, _ => .none
+  | v, _ => v
 
 /-- A buffer obtained from a class written in Python, to be given back with `__release_buffer__`. -/
 structure Lease where
@@ -219,7 +223,7 @@ def askPlace (r : U) : BaseIO Unit := do
 
 def viewOn (obj : Value) (r : U) (ro : Bool := false) (format : String := "B") (item : Nat := 1) : BaseIO MView := do
   let n := (← (r.ref ByteArray).get).size / item
-  return { owner := obj, store := .cell r, token := some (← exportOf r), format, item, shape := #[n], strides := #[(item : Int)], ro }
+  return { owner := if obj matches .bytearray _ then .unbound else obj, store := .cell r, token := some (← exportOf r), format, item, shape := #[n], strides := #[(item : Int)], ro }
 /-- `b`: the bytes of `v`. -/
 def viewConst (v : Value) (b : ByteArray) : MView := { store := .const v, shape := #[b.size], strides := #[1] }
 
