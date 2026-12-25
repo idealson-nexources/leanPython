@@ -11,7 +11,7 @@ sale_subscription | c9c3b39 | 255 | 255 | 600 | 2049 (indicative) | 918 | 1716
 spreadsheet | c9c3b39 | 262 | 262 | 366 | 853 (indicative) | 870 | 1718
 field_service | c9c3b39 | 96 | 96 | 119 | 257 (indicative) | 652 | 1204
 hr_payroll | c9c3b39 | 385 | 385 | 371 | 1104 (indicative) | 956 | 1734
-quality | not yet | | | 140 | |
+quality | c9c3b39 | 61 | 61 | 140 | 268 (indicative) | 759 | 1200
 mrp_workorder | c9c3b39 | 113 | 113 | 340 | 743 (indicative) | 700 | 1407
 stock_barcode | not yet | | | 1406 | |
 web_studio | not yet | | | 806 | |
