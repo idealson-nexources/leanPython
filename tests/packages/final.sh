@@ -43,7 +43,7 @@ for s in ${*:-pip tools many suites sources threads servers leaks results}; do s
     for n in ${N:-$(sed -n 's/^\([a-z][^ |]*\) *|.*/\1/p' "$H/matrix.txt")}; do EXE=$BIN OUT=$O/sources T=${T:-5400} "$H/../packages.sh" "$n" | tee -a "$D/sources.txt"; rm -rf "$O/sources/$n"; done ;;
   threads) rm -rf "$O/threads"; "$H/threads.sh" "$O/threads" "$BIN" "$W/cpython-env/bin/python" $N 2>&1 | tee "$D/threads.txt"; rm -rf "$O"/threads/env-* ;;
   servers) rm -rf "$O/servers"; "$W/cpython-env/bin/python" "$H/servers.py" "$O/servers" "$BIN" "$W/cpython-env/bin/python" $N 2>&1 | tee "$D/servers.txt"; rm -rf "$O"/servers/env-* ;;
-  leaks) rm -rf "$O/leaks"; JOBS=$J "$W/cpython-env/bin/python" "$H/leaks.py" "$O/leaks" "$BIN" "$W/cpython-env/bin/python" $N 2>&1; cp "$O/leaks/table" "$D/leaks.txt"; rm -rf "$O"/leaks/env-* ;;
+  leaks) rm -rf "$O/leaks"; KEEP=1 JOBS=$J "$W/cpython-env/bin/python" "$H/leaks.py" "$O/leaks" "$BIN" "$W/cpython-env/bin/python" $N 2>&1; cp "$O/leaks/table" "$D/leaks.txt"; rm -rf "$O"/leaks/env-* ;;
   results) (cd "$O" && ls -d pip/*.pip pip/*.txt pip/*.err tools/*.log sources/*.log suite-*.pip suite-*/*.txt many/*/got many/*/want many/*/pip 2> /dev/null) | tar -cJf "$D/logs.tar.xz" -C "$O" -T -; ls "$D"; du -sh "$D" | cut -f1; find "$D" -size +1M -printf 'above 1 MB: %f\n' ;;
   *) stop "unknown step $s" ;;
 esac; done

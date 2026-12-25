@@ -76,7 +76,12 @@ Marked `LEAK` in the table but not concluded, since the growth slows down or the
 Not leaks: `sqlite3` (0.2 and 0.6 bytes); `uvloop.call_later`, a bad operation of ours (cancelled timers wait 100 s, with CPython too; replaced since). The lines without `LEAK` that show many bytes
 reached a level and stayed there. In the standard library and the language, nothing leaks **when the results are thrown away at once**: the same
 addresses are then taken again and again. With the last 1000 results held (`KEEP=1`), each view of a `bytearray` or an `array` keeps 54 to 59 bytes (`memoryview`, `struct.pack_into`, `from_buffer` of ctypes):
-the table `exportTab` of `VM/Buffer.lean`, says the session that corrects it. The other operations are being measured again this way.
+the table `exportTab` of `VM/Buffer.lean`, says the session that corrects it. The rest of this way (`leaks-keep.txt`):
+
+- still growing after 20 parts, CPython flat: `subprocess.run(capture_output=True)` (`subprocess-collect.py`: 1.5 to 3 KB a call, only with `gc.collect()` now and then; cause not known); `yaml.load` 125 to 224 bytes
+  (its lists are the known fault; whether that is all is not known); lxml's `iterparse` 33 to 77; `numpy.random` 54 to 74; the lists and dicts of `msgpack`, `ujson`, `orjson`, `regex.sub`, `xpath`, `__array_interface__` as above;
+- at a level after a while, no leak: ssl, bz2, asyncio, zoneinfo, logging, aiohttp, uvloop, SQLAlchemy, `merge` and `loc` of pandas, `gevent.with_timeout` (at 177 MB);
+- not concluded: `to_csv` of pandas, a call of grpcio, `regex.compile`, `ImageDraw`, `threading.Thread`.
 
 ## pandas: a false warning in ordinary programs
 

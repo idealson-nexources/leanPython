@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """leaks.py OUT INTERPRETER CPYTHON [NAME ...]: does an operation that is made again and again keep memory? The operations are in leaks.txt.
 
-Each operation has a process of its own: 2 seconds first, then 4 parts of as many turns, the memory (VmRSS) read after each, after gc.collect(). One that grew in each part
-and by more than 200 KB is measured again, with parts of 12 seconds; if it grows again, CPython does the same. OUT/table: NAME, operation, turns, bytes lost by a turn here, with CPython, objects that gc sees more.
+Each operation has a process of its own: 2 seconds first, then 4 parts of as many turns, the memory (VmRSS) read after each, after gc.collect(). One that grew
+by more than 200 KB is measured again, with 20 parts of 3 seconds: many only take a while to reach their level. LEAK: it still grows in the last three quarters, each of them, and by 5 bytes a turn
+or more in the second half; CPython then does the same. OUT/table: NAME, operation, turns, bytes lost by a turn here (second half), with CPython, objects that gc sees more.
 Packages: one environment for each interpreter in OUT, made at the first run. `+pg`: with a PostgreSQL server (suites/psycopg2.sh). JOBS (default 3) at once.
 KEEP=1: all that the calls of the last 1000 turns gave is held. Without it, an operation takes the same addresses again and again, which hides what is kept by address."""
 import ast, concurrent.futures as cf, json, os, re, subprocess, sys
@@ -62,13 +63,13 @@ if os.environ.get("KEEP"):  # what each call of the operation gave, for the last
         while n < 1000 and time.monotonic() - t < 2 and rss() - m < 150000: turns(10); n += 10
         Keep.held = collections.deque(Keep.held, maxlen=n)
     begin()
-def main(part):
+def main(part, parts):
     t, n = time.monotonic(), 0
     while n < 20 or time.monotonic() - t < 2: turns(5); n += 5
     n = max(20, int(n / (time.monotonic() - t) * part)); gc.collect(); m = [rss()]; k = len(gc.get_objects())
-    for _ in range(4): turns(n); gc.collect(); m.append(rss())
-    print(json.dumps([n * 4, m, len(gc.get_objects()) - k]), flush=True)
-main(float(sys.argv[1])); os._exit(0)
+    for _ in range(parts): turns(n); gc.collect(); m.append(rss())
+    print(json.dumps([n * parts, m, len(gc.get_objects()) - k]), flush=True)
+main(float(sys.argv[1]), int(sys.argv[2])); os._exit(0)
 '''
 
 
@@ -87,30 +88,31 @@ class Kept(ast.NodeTransformer):
 def kept(code): return "; ".join(ast.unparse(ast.fix_missing_locations(Kept().visit(x))) for x in ast.parse(code).body) if not re.match(r"(with|for|if|try|while|async|def) ", code) else ast.unparse(ast.fix_missing_locations(Kept().visit(ast.parse(code)))).replace(":\n    ", ": ")
 
 
-def measure(which, job, part):
+def measure(which, job, part, parts=4):
     name, pg, setup, op, code = job; src = OUT + "/src/" + re.sub(r"\W", "_", f"{name}.{op}") + ".py"
     if os.environ.get("KEEP"): code = kept(code)
     open(src, "w").write(f"{HELP}\n{setup}\ndef work(): {code}\n{WORK}")
-    c = [f"{OUT}/env-{which}/bin/python", "-P", "-W", "ignore", src, str(part)]
+    c = [f"{OUT}/env-{which}/bin/python", "-P", "-W", "ignore", src, str(part), str(parts)]
     if pg: c = [HERE + "/suites/psycopg2.sh"] + c
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "LEANPYTHON"))} | {"LEAK_CERT": OUT + "/cert.pem"}
     p = subprocess.Popen(c, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
-    try: out, err = p.communicate(timeout=60 + 12 * part)
+    try: out, err = p.communicate(timeout=60 + 3 * part * parts)
     except subprocess.TimeoutExpired: os.killpg(p.pid, 9); p.communicate(); return "too slow"
     try: return json.loads(out.strip().split("\n")[-1])
     except ValueError: return f"FAILED {p.returncode}: {(err.strip().splitlines() or [''])[-1][:150]}"
 
 
-def grew(r): m = r[1]; return all(y > x for x, y in zip(m, m[1:])) and m[-1] - m[0] > 200
-def lost(r): return round((r[1][-1] - r[1][0]) * 1024 / r[0], 1)
+def grew(r): return r[1][-1] - r[1][0] > 200
+def leaks(r): m = r[1]; return m[5] < m[10] < m[15] < m[20] and lost(r) >= 5
+def lost(r): m = r[1]; k = len(m) // 2; return round((m[-1] - m[k]) * 1024 / (r[0] / (len(m) - 1) * (len(m) - 1 - k)), 1)  # in the second half
 
 
 def one(job):
     r = measure("ours", job, 2.5)
     if isinstance(r, str): return job, r, c if isinstance(c := measure("cpython", job, .5), str) else "works"
     if not grew(r): return job, r, None
-    r = measure("ours", job, 12)
-    return job, r, measure("cpython", job, 3) if isinstance(r, str) or grew(r) else None
+    r = measure("ours", job, 3, 20)
+    return job, r, measure("cpython", job, 1, 20) if isinstance(r, str) or leaks(r) else None
 
 
 if __name__ == "__main__":
@@ -124,6 +126,6 @@ if __name__ == "__main__":
     with cf.ThreadPoolExecutor(int(os.environ.get("JOBS", 3))) as pool, open(OUT + "/table", "a") as table:
         for job, r, c in pool.map(one, [j for j in read() if not names or j[0] in names]):
             if isinstance(r, str): line = f"{r} | CPython: {c}"
-            else: line = f"{r[0]} turns, {lost(r)} bytes" + (f" LEAK, CPython {lost(c) if not isinstance(c, str) else c}, objects {r[2]:+}, KB {r[1]}" if c is not None else "")
+            else: line = f"{r[0]} turns, {lost(r)} bytes" + (f", levels {r[1][0]} to {r[1][-1]} KB" if len(r[1]) > 5 and c is None else "") + (f" LEAK, CPython {lost(c) if not isinstance(c, str) else c}, objects {r[2]:+}, KB {r[1]}" if c is not None else "")
             print(f"{job[0]} | {job[3]} | {line}", file=table, flush=True)
             if isinstance(r, str) or c is not None: print(job[0], "|", job[3], "|", line, flush=True)

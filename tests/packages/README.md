@@ -40,7 +40,7 @@ Settings: `WT`, the worktree that is measured; `FINAL_WORK` (default `.lake/fina
 
 Two more checks, by hand: `many.py OUT INTERPRETER CPYTHON --warnings default` (or `always`) runs the 133 programs without `-W ignore` and compares stderr too; `threads.sh OUT INTERPRETER CPYTHON` has 8 threads
 use six native packages on the same objects (`threads.py NAME 0`: what each job loses of memory).
-`leaks.py OUT INTERPRETER CPYTHON` makes 220 usual operations (`leaks.txt`: 28 packages and the standard library) again and again, each in its own process, and says which keep memory: 45 minutes. With `KEEP=1`
+`leaks.py OUT INTERPRETER CPYTHON` makes 220 usual operations (`leaks.txt`: 28 packages and the standard library) again and again, each in its own process, and says which keep memory: about an hour and a half (estimated). With `KEEP=1`
 all that the calls of the last 1000 turns gave is held: without it an operation takes the same addresses again and again, which hides what is kept by address.
 `servers.py OUT INTERPRETER CPYTHON` keeps eight servers busy (`http.server`, `socketserver`, gevent's `StreamServer` and `pywsgi`, aiohttp, uvicorn with and without uvloop, a psycopg2 pool): 100,000 requests each, 300,000 for gevent (a fault stopped `StreamServer` after 120,000 only),
 every answer compared with CPython's, and the memory, threads and open files of the server after each tenth.
