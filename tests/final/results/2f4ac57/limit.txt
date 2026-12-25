@@ -1,0 +1,2 @@
+measure-e30da26 /home/user/v-e30da26
+  CAPITest 900 MB: status 139 
