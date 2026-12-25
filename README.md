@@ -261,7 +261,8 @@ The code is frozen. The final check of `ed43d48` found the faults that `1a99570`
 
 - **What another thread, or the object itself, changes in the middle of a call.** Two threads that share one `enumerate` of a generator lose numbers and get others twice; so do `iter(x)` and `reversed(x)` when `x` has a `__getitem__` in Python. A `recv` that waits on a socket goes on, once another thread has closed it and the system has given its number again, with the new one, where CPython raises `EBADF`. `os.write`, `re.sub` and a few others let a program resize the `bytearray` that they read. A set whose items change it from their own `__eq__` may lose another item. Found by reading the code again after the fault of `threading.local`; all versions have them, and they are being corrected.
 
-- **The memory of a long-lived server.** During the tests of Odoo's `website`, which drive a browser for three quarters of an hour, the server grows from 0.9 to 2.2 GB, and calls raise `MemoryError` at the limit that Odoo sets. The cause is not known yet, nor what CPython needs for the same tests; both are being measured.
+- **The memory of a long-lived server.** During the tests of Odoo's `website`, which drive a browser for three quarters of an hour, the server grows from 0.9 to 2.2 GB, and calls raise `MemoryError` at the limit that Odoo sets; CPython needs 0.54 GB. One cause is known and is the next line; that garbage is collected too late is the other one looked at.
+- **An object of a cycle that was given once to a function written in C is never freed**, nor what it holds: a function that names itself, a list that contains itself, the cell of a closure, and any class. Dicts, instances, generators and `partial` are not concerned. Odoo loses so what it makes for each style sheet that it compiles. Older than the freeze; the correction goes into the next version.
 
 ### Planned
 
