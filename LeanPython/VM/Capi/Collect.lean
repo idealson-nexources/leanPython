@@ -10,9 +10,10 @@ set_option autoImplicit false
 namespace LeanPython.VM.Capi
 open Ffi (peek peek32)
 
-/-- Growing arrays of words: [number, room, address]. -/
-@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; if (v_[0] == v_[1]) { v_[1] = v_[1] ? 2 * v_[1] : 1024; v_[2] = (size_t)realloc((void*)v_[2], 8 * v_[1]); } \
-  ((size_t*)v_[2])[v_[0]++] = #2; lean_box(0); })"]
+/-- Growing arrays of words: [number, room, address, 1 once there was no memory]. When there is no more, what finds no room is left out; there is room for
+one node at least, in the array of nodes, as long as this did not happen. -/
+@[extern c inline "({ extern void* realloc(void*, size_t); size_t* v_ = (size_t*)#1; if (v_[0] + 8 > v_[1] && !v_[3]) { size_t n_ = v_[1] ? 2 * v_[1] : 1024, p_ = (size_t)realloc((void*)v_[2], 8 * n_); \
+  if (p_) { v_[1] = n_; v_[2] = p_; } else v_[3] = 1; } if (v_[0] < v_[1]) ((size_t*)v_[2])[v_[0]++] = #2; lean_box(0); })"]
 private opaque pushPrim (v x : USize) : BaseIO Unit
 @[noinline] private def pushWord (v x : USize) : BaseIO Unit := pushPrim v x
 /-- `visitproc`: note the object. -/
@@ -92,8 +93,12 @@ private def leanRefs (p fl out : USize) : BaseIO Unit := do
 /-- See `Gc.CWorld.graph`. -/
 partial def graphOf (held : Array USize) : BaseIO USize := do
   if (← peek (nextAt gcHead)) == 0 then return 0
-  let nodes ← calloc 24
-  let edges ← calloc 24
+  let nodes ← calloc 32
+  let edges ← calloc 32
+  if nodes == 0 || edges == 0 then
+    cfree nodes; cfree edges
+    return Gc.noGraph
+  let lacks : BaseIO Bool := return (← peek (nodes + 24)) + (← peek (edges + 24)) != 0
   let addNode (p refs native waits : USize) : BaseIO USize := do
     let i := (← peek nodes) / 7
     for w in [p, refs, 0, 0, 0, native, waits] do pushWord nodes w
@@ -112,6 +117,7 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
     let now ← if is == 0 then pure true else pure ((← callRaw is p).toUInt32 != 0)
     let refs ← if now then refsOf p else pure ((1 : USize) <<< 40)
     discard <| addNode p refs 1 (if waits then 1 else 0)
+    if ← lacks then break
     p ← peek (nextAt p)
   let nodeAt (i : USize) : BaseIO USize := return (← peek (nodes + 16)) + nodeSize * i
   let lookup (q : USize) : BaseIO (Option USize) := do
@@ -123,6 +129,7 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
     poke (n + 8) ((← peek (n + 8)) - 1)
   for q in held do if let some i ← lookup q then less i
   let rec go (i : USize) : BaseIO Unit := do
+    if ← lacks then return
     if i < (← peek nodes) / 7 then
       let p ← peek (← nodeAt i)
       let ty ← tyOf p
@@ -144,6 +151,7 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
       let stop ← peek edges
       -- objects become numbers of nodes
       let rec name (k : USize) : BaseIO Unit := do
+        if ← lacks then return
         if k < stop then
           let q ← peek ((← peek (edges + 16)) + 8 * k)
           let e ← do
@@ -167,6 +175,9 @@ partial def graphOf (held : Array USize) : BaseIO USize := do
       go (i + 1)
   go 0
   let g ← calloc 24
+  if (← lacks) || g == 0 then
+    cfree (← peek (nodes + 16)); cfree (← peek (edges + 16)); cfree nodes; cfree edges; cfree g
+    return Gc.noGraph
   poke g ((← peek nodes) / 7)
   poke (g + 8) (← peek (nodes + 16))
   poke (g + 16) (← peek (edges + 16))
@@ -218,7 +229,7 @@ private def traversed (p : USize) : BaseIO (Array Value) := do
   let ty ← tyOf p
   let f ← peek (ty + Off.ty.tp_traverse)
   if f == 0 || (← flagsOf ty) &&& fMirror != 0 then return #[]
-  let out ← calloc 24
+  let out ← calloc 32
   discard <| callRaw f p visitProc out
   let at_ ← peek (out + 16)
   let mut r := #[]
