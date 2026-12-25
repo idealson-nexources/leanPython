@@ -4,7 +4,7 @@ import atexit, collections, gc, json, os, re, signal, sys, time
 
 
 def count():
-    c = collections.Counter(type(o).__module__ + "." + type(o).__qualname__ for o in gc.get_objects())
+    c = collections.Counter(f"{type(o).__module__}.{type(o).__qualname__}" for o in gc.get_objects())
     m = dict(re.findall(r"(\w+):\s+(\d+) kB", open("/proc/self/status").read())); roll = dict(re.findall(r"(\w+):\s+(\d+) kB", open("/proc/self/smaps_rollup").read()))
     return {"resident": int(m["VmRSS"]), "addresses": int(m["VmSize"]), "most": [int(m["VmPeak"]), int(m["VmHWM"])], "rollup": roll, "objects": sum(c.values()), "types": dict(c.most_common(400))}
 
