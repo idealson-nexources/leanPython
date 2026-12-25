@@ -1296,7 +1296,9 @@ partial def typeC (c : Value) : BaseIO USize := do
     poke (p + Off.ty.tp_vectorcall_offset) i.vector.toUSize
   | none =>
     let b ← if base == 0 then pure 16 else peek (base + Off.ty.tp_basicsize)
-    poke (p + Off.ty.tp_basicsize) (if d.inC then b + 8 * d.members.usize else max b basicsize.toNat.toUSize)
+    -- `basicsize` does not count the base when that is a class of the table (an exception, `deque`), which says nothing while `asking`
+    let size := b + 8 * d.members.usize
+    poke (p + Off.ty.tp_basicsize) (if d.inC then size else max size basicsize.toNat.toUSize)
     poke (p + Off.var.ob_size) d.members.usize
     let mut q := p + mtSize
     for h : i in [0:d.members.size] do

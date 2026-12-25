@@ -34,7 +34,19 @@ static PyObject *at(PyObject *m, PyObject *a) {
   if (v) Py_XSETREF(*p, Py_NewRef(v));
   return *p ? Py_NewRef(*p) : PyUnicode_FromString("nothing");
 }
-static PyMethodDef fs[] = {{"members", members, METH_O, 0}, {"at", at, METH_VARARGS, 0}, {0}};
+/* the values of all its slots, read as msgspec does: the dictionary first, then the members of the classes */
+static PyObject *all(PyObject *m, PyObject *o) {
+  PyObject *l = PyList_New(0), *x = PyObject_GenericGetDict(o, NULL); Py_XDECREF(x); PyErr_Clear();
+  for (PyTypeObject *t = Py_TYPE(o); t; t = t->tp_base) if (t->tp_flags & Py_TPFLAGS_HEAPTYPE) {
+    PyMemberDef *d = (PyMemberDef *)((char *)t + Py_TYPE(t)->tp_basicsize);
+    for (Py_ssize_t i = 0; i < Py_SIZE(t); i++, d++) {
+      if (d->offset + 8 > Py_TYPE(o)->tp_basicsize) { PyErr_Format(PyExc_SystemError, "%s stands after the end", d->name); Py_DECREF(l); return NULL; }
+      if (d->type == 16) { x = *(PyObject **)((char *)o + d->offset); PyList_Append(l, x ? x : Py_None); }
+    }
+  }
+  return l;
+}
+static PyMethodDef fs[] = {{"members", members, METH_O, 0}, {"all", all, METH_O, 0}, {"at", at, METH_VARARGS, 0}, {0}};
 static struct PyModuleDef d = {PyModuleDef_HEAD_INIT, "slots", 0, -1, fs};
 PyMODINIT_FUNC PyInit_slots(void) {
   PyObject *m; MetaType.tp_base = &PyType_Type;

@@ -108,17 +108,20 @@ partial def sizesOf (c : Value) : M (Nat × Nat) := do
     let ask (n : String) : M Nat := return match ← (← nativeAttr.get) n c with | some (.int n) => n.toNat | _ => 0
     return (max 16 (← ask "__basicsize__"), ← ask "__itemsize__")
   let mut b := (16, 0)
+  -- slots within the size of the base: `defaultdict` keeps its factory in one
+  let mut within := 0
   for k in cd.mro do
     if let .cls kr := k then
       let kd ← rdCls kr
       if kd.builtin then
         b ← sizesOf k
+        within := kd.nslots
         break
       -- a metaclass written in C
       if kd.native then if let some (.int n) ← (← nativeAttr.get) "__basicsize__" k then
         b := (n.toNat, match ← (← nativeAttr.get) "__itemsize__" k with | some (.int n) => n.toNat | _ => 0)
         break
-  return (b.1 + 8 * cd.nslots, b.2)
+  return (b.1 + 8 * (cd.nslots - within), b.2)
 
 /-- Where instances keep their `__dict__` or their weak references: in front of them if this is less than 0, unless a class written in C, whose
 place its subclasses keep, says otherwise. -/

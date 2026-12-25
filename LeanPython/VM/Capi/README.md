@@ -63,7 +63,7 @@ Nothing is done before the first load of a .so (`start`).
 - **`__slots__`**: behind the block of a class written in Python stand the `PyMemberDef` of the slots that it adds, `Py_SIZE(type)` of them, at the `tp_basicsize` of its
   metaclass, as in CPython (`typeC`, `membersSize`). An instance that is a block of C (`inC`: its base is a type of C, or its metaclass is) has their values at these offsets and nowhere
   else (`nativeSlot`); `subtype_traverse`, `_clear` and `_dealloc` go through them (`eachSlot`). An instance that Lean has shows them in its block from the moment when C asks for its
-  dictionary (`slotsOut`, in `PyObject_GenericGetDict`), not before: C code that reads the offsets without that sees NULL.
+  dictionary (`slotsOut`, in `PyObject_GenericGetDict`), not before: C code that reads the offsets without that sees NULL. It always does in an instance of a subclass of `dict`.
 - **A metaclass written in C** may hold more in its classes: `fillNodes` calls its own `tp_traverse` for the node of a class, `unlinkMirror` its own `tp_clear`; its `tp_call`,
   `tp_new` and `tp_init` are called, and an exception that they leave behind is raised where CPython finds it. `tests/capi/slots.c`, `meta.c`.
 - **A `Py_buffer` that C code changes**: a memoryview made for C code is looked at again when that code returns (`viewsNew`, `viewsHook`), and shows what its `Py_buffer` says then; later

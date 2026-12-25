@@ -38,3 +38,15 @@ h = H(); h.y = [h]; print(slots.at(h, 0), slots.at(h, 1)[0] is h); slots.at(h, 0
 class H2(H): __slots__ = ("w", "__weakref__")
 h = H2(); h.w = h.x = h; w = weakref.ref(h); del h; gc.collect(); print(w())
 h = H2(); h.w = 5; n = sys.getrefcount(h); h.x = h; print(sys.getrefcount(h) - n)
+
+# below classes whose own fields come first
+from collections import deque
+for base in object, Exception, StopIteration, OSError, SyntaxError, AttributeError, ExceptionGroup, deque, list, set, bytearray, float, complex, str:
+    class A(base): __slots__ = ("a", "b")
+    class B(A): __slots__ = ("c",)
+    args = ("t", [ValueError()]) if base is ExceptionGroup else ()
+    for i in range(20):
+        x = B(*args); x.a = [i]; x.c = x; slots.all(x)
+        y = A(*args); y.b = i; keep = slots.all(y)
+    r = slots.all(x); print(base.__name__, slots.members(B)[3:], slots.members(A)[3:], r[0] is x, r[1:], keep)
+    del x, y, r; gc.collect()
