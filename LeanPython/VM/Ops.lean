@@ -727,10 +727,12 @@ partial def next? (it : @& Value) : M (Option Value) := do
         return a[i.toNat]?
       try
         let v ← (← getitemHook.get) o (.int i)
-        c.set (.revSeq o xs (i - 1))
+        -- what gave the item, or another thread meanwhile, may have moved this iterator on: read its place again, as CPython (`enum` and `getitem` too)
+        if let .revSeq o xs i ← c.get then c.set (.revSeq o xs (i - 1))
         return some v
       catch e =>
-        if (← isExc e "IndexError") || (← isExc e "StopIteration") then c.set .done; return none
+        c.set .done
+        if (← isExc e "IndexError") || (← isExc e "StopIteration") then return none
         throw e
     | .set s i used =>
       let ss ← rdSet s
@@ -769,13 +771,14 @@ partial def next? (it : @& Value) : M (Option Value) := do
           return none
       if mine then last.set args
       return some (.tuple args)
-    | .enum i n last =>
+    | .enum i .. =>
       askRoom
       let some v ← next? i | return none
+      let .enum i n last ← c.get | return none
+      c.set (.enum i (n + 1) last)
       let (args, mine) ← lend last 2
       let args := (args.set! 0 (.int n)).set! 1 v
       if mine then last.set args
-      c.set (.enum i (n + 1) last)
       return some (.tuple args)
     | .getitem o i =>
       if i ≥ 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "iter index too large"
@@ -788,16 +791,18 @@ partial def next? (it : @& Value) : M (Option Value) := do
           | none =>
             if i ≥ 0x7fffffffffffffff then raise "OverflowError" "iter index too large"
             (← getitemHook.get) o (.int i)
-        c.set (.getitem o (i + 1))
+        if let .getitem o i ← c.get then c.set (.getitem o (i + 1))
         return some v
       catch e =>
         if (← isExc e "IndexError") || (← isExc e "StopIteration") then c.set .done; return none
         throw e
-    | .call f s =>
-      let v ← call f #[]
+    | .call f _ =>
+      let v ← try call f #[] catch e =>
+        if ← isExc e "StopIteration" then c.set .done; return none
+        throw e
       -- the call may have used up the iterator
-      if (← c.get) matches .done then return none
-      if ← (← eqHook.get) v s then c.set .done; return none
+      let .call _ s ← c.get | return none
+      if ← (← eqHook.get) s v then c.set .done; return none
       return some v
     | .fn f _ | .via f _ => askRoom; f
     | .held _ u =>
