@@ -1379,7 +1379,9 @@ def bulky : BaseIO Bool := do
   let addresses ← Gc.limit true
   if addresses != was || n == 1 then
     limits.set (addresses, ← if n == 1 then Gc.limit false else pure group)
-    if addresses != was then discard <| keepAside 0
+    if addresses != was then
+      discard <| keepAside 0
+      if addresses == 0 then Gc.noDesk
   let (_, group) ← limits.get
   let bound := 2 * least + 262144
   let soon := max 262144 (least + least / 4 + 65536)
@@ -1399,7 +1401,7 @@ def bulky : BaseIO Bool := do
   if now > soon && time ≥ 50 * lost then return true
   if limit == 0 || time < 10 * lost then return false
   if group != 0 && now + now / 3 + 65536 > group then return true
-  if addresses != 0 then return !(← Gc.room now)
+  if addresses != 0 then return !(← Gc.room)
   return false
 /-- The next collection comes soon, later if there is much to look at: after `gc.collect`, for a program that asks for collections may wait for what the next
 one does. The count begins again: never call this but after a collection. -/
@@ -1578,7 +1580,7 @@ def saved (f : Gc.Found) : BaseIO (Array Value × Nat) := do
   let hs ← Heads.make
   let mut out := #[]
   let mut more := 0
-  let mut seen : Std.HashSet USize := {}
+  let seen ← Gc.Keys.new f.boxes.size.toUSize
   -- the owner of an instance has a value for the same instance that does not hold the owner: the other one comes first
   let whole (a : USize) : BaseIO Bool := do
     if (← Gc.headOf a) != hs.obj then return false
@@ -1590,10 +1592,13 @@ def saved (f : Gc.Found) : BaseIO (Array Value × Nat) := do
       if (← whole a) != first then continue
       let k ← hs.kind a
       if k == 0 then continue
-      let x ← Gc.homeAt a
-      if seen.contains x then continue
-      seen := seen.insert x
+      match ← seen.add (← Gc.homeAt a) with
+      | some true => pure ()
+      | some false => continue
+      -- the number would not be right: `gc.collect` raises `MemoryError`
+      | none => Gc.lacking.set true
       if k == 1 then out := out.push (← Gc.valueAt a) else more := more + 1
+  seen.free
   return (out, more)
 /-- Would the collector of CPython follow this object? Set by the module `gc`. -/
 initialize followHook : Cell (Value → BaseIO Bool) ← mkCell fun _ => return true
@@ -1753,7 +1758,6 @@ partial def collect (gen : Nat) (asked := true) : BaseIO Nat := do
       b.release
     Gc.lacking.set false
   let first ← Gc.search own false (← weak) refs
-  Gc.taken.modify fun (_, list, rest) => (old + new, list, rest)
   lookCost.set ((((← Gc.cpu) - start) <<< 20) / (20 * new + old + 1), 0)
   let some f := first | Gc.hold others; done 0
   -- references that only the table still knows are not worth mentioning
@@ -2160,24 +2164,48 @@ def heapKey : Value → Option USize
   | .tuple _ | .slice .. | .meth .. | .mproxy _ => none
   | _ => some 0
 
-/-- Everything that can be reached from `roots`, them included. The dictionaries whose storage is in `shut` are not entered. -/
-def reachable (roots : Array Value) (shut : Std.HashSet USize := {}) (weak := true) : BaseIO (Array Value) := do
-  let mut todo := roots
-  let mut seen : Std.HashSet USize := {}
-  let mut out := #[]
+/-- Call `f` for everything that can be reached from `roots`, them included, breadth first. The dictionaries whose storage is in `shut` are not entered. Also returns the
+keys of what was met (`heapKey`), to be freed by the caller, and whether all was: there may be no memory for this. -/
+@[specialize] def reach (roots : Array Value) (f : Value → BaseIO Unit) (shut : Std.HashSet USize := {}) (weak := true) : BaseIO (Gc.Keys × Bool) := do
+  let seen ← Gc.Keys.new
+  let mut all := true
+  -- what waits, in pieces: one array for the whole heap may not find its place
+  let mut todo := #[roots]
+  let mut last := #[]
   let mut i := 0
-  while i < todo.size do
-    let v := todo[i]!
+  while i < todo.size || !last.isEmpty do
+    if i == todo.size then
+      todo := #[last]
+      last := #[]
+      i := 0
+    let part := todo[i]!
+    todo := todo.set! i #[]
     i := i + 1
-    -- also what only a native frame holds, as the module locks of `importlib`
-    if weak then if let .weak w := v.prim then if let some x ← weakGet (← (w.ref WeakData).get) then todo := todo.push x
-    if let .dict r := v then if shut.contains r.addr then continue
-    if let some k := heapKey v then
-      if k == 0 || seen.contains k then continue
-      seen := seen.insert k
-    out := out.push v
-    todo := todo ++ (← referents v)
-  return out
+    for v in part do
+      -- also what only a native frame holds, as the module locks of `importlib`
+      if weak then if let .weak w := v.prim then if let some x ← weakGet (← (w.ref WeakData).get) then last := last.push x
+      if let .dict r := v then if shut.contains r.addr then continue
+      if let some k := heapKey v then
+        if k == 0 then continue
+        match ← seen.add k with
+        | some true => pure ()
+        | some false => continue
+        | none => all := false; continue
+      f v
+      for x in ← referents v do
+        if let some k := heapKey x then if ← if k == 0 then pure (!weak || !(x.prim matches .weak _)) else seen.has k then continue
+        last := last.push x
+        if last.size == 4096 then
+          todo := todo.push last
+          last := #[]
+  return (seen, all)
+
+/-- Everything that can be reached from `roots`, them included. -/
+def reachable (roots : Array Value) : BaseIO (Array Value) := do
+  let out ← mkCell #[]
+  let (seen, _) ← reach roots fun v => out.modify (·.push v)
+  seen.free
+  out.get
 
 /-- Hooks installed by `sys.addaudithook`. -/
 initialize auditHooks : Cell (Array Value) ← mkCell #[]
