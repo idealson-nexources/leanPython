@@ -252,9 +252,6 @@ The code is frozen (`ed43d48`). What is left before the closing of the project i
 
 ### Known faults
 
-- **`pandas` 3 warns where it should not**: `self.df["b"] = 1`, `frames[0]["b"] = 1` or the same with a global variable gives a `ChainedAssignmentError` warning, though the assignment is made. `sys.getrefcount(self)` is one less than CPython's in a `__setitem__` that an operation calls, and `pandas` decides by it.
-- **An instance of a subclass of `datetime.tzinfo` with `__reduce__ = object.__reduce__`** (`dateutil.tz.tzlocal`) can be neither copied nor pickled: `TypeError`.
-- **`lake test` sometimes crashes or hangs** in `LeanPythonTest/Crypto` (about 1 run in 30), and so may any program in Lean that calls `LeanPython.Interpreter.interpret` while it has other threads. The program `leanPython` does not have this fault.
 - **`numba` (0.68.1) crashes the interpreter**: a function that it has compiled works at its first call and ends the process with a segmentation fault at the second. The two causes are ours. `numba` keeps the address of a function of C without taking a reference, as CPython allows while the object lives, and here the block at that address goes when C code holds no reference any more; and it takes `id()` of an exception class for its address, which it is not here (it is for `None`, for arrays and for dtypes; not for classes, lists, tuples and functions). A correction is written on a work branch: with it, `numba`'s examples and leanSpec's tests that use it pass. It was not ready for the freeze and is the first thing to come after it.
 - **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
 

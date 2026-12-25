@@ -226,6 +226,10 @@ def compareDigest (a b : Value) : M Value := do
     | some x, some y => return .bool (x == y)
     | _, _ => typeError s!"unsupported operand types(s) or combination of types: '{← typeName a}' and '{← typeName b}'"
 
+-- inline: an operation then borrows its operands from the array of arguments, and a special method finds no other reference to them
+@[inline] private def two (n : String) (f : Value → Value → M Value) : BaseIO (String × Value) := fnS "_operator" n "a, b, /" fun a => f a[0]! a[1]!
+@[inline] private def one (n : String) (f : Value → M Value) : BaseIO (String × Value) := fnS "_operator" n "a, /" fun a => f a[0]!
+
 def initOperator : BaseIO Unit := do
   let items (v : Value) : M (Array Value) := do (← payload (Array Value) v).get
   regNew itemgetterT "item=, /" fun _ _ => typeError "itemgetter expected 1 argument, got 0"
@@ -276,8 +280,6 @@ def initOperator : BaseIO Unit := do
     return .tuple #[p, i[1]!]
   for t in [itemgetterT, attrgetterT, methodcallerT] do regV t "__module__" (.str "operator")
   defMod "_operator" do
-    let two (n : String) (f : Value → Value → M Value) := fnS "_operator" n "a, b, /" fun a => f a[0]! a[1]!
-    let one (n : String) (f : Value → M Value) := fnS "_operator" n "a, /" fun a => f a[0]!
     let mut out := [("itemgetter", itemgetterT), ("attrgetter", attrgetterT), ("methodcaller", methodcallerT)]
     for (n, op) in [("add", BinOp.add), ("sub", .sub), ("mul", .mult), ("matmul", .matMult), ("truediv", .div), ("floordiv", .floorDiv), ("mod", .mod),
         ("pow", .pow), ("lshift", .lShift), ("rshift", .rShift), ("and_", .bitAnd), ("or_", .bitOr), ("xor", .bitXor)] do

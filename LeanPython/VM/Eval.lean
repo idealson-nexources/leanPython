@@ -683,13 +683,13 @@ def setNm : Nm := "__set__"
   | _ => ev fr e
 
 /-- After `AttributeError` from a descriptor: `__getattr__`, if there is one. -/
-@[noinline] def fetchLast (cr : U) (o : Value) (n : Nm) (e : Value) : M Value := do
+@[noinline] def fetchLast (cr : U) (o : @& Value) (n : Nm) (e : Value) : M Value := do
   if !(← isExc e "AttributeError") then throw e
   match ← lookupMro (.cls cr) "__getattr__" with
   | some g => (do call (← bind g o (.cls cr)) #[.str n.s] : M Value).cases (err := fun e => do tellAttr o n.s e; throw e) pure
   | none => tellAttr o n.s e; throw e
 /-- `getattr`, with the most common cases first. -/
-def fetch (o : Value) (n : Nm) : M Value := do
+def fetch (o : @& Value) (n : Nm) : M Value := do
   match o with
   | .super (.cls c) s@(.obj (.cls r) _ _) =>
     if n.s != "__class__" then if let f@(.func _) ← mroStrAfter r c n.h n.s then return .meth s f
@@ -721,7 +721,7 @@ def fetch (o : Value) (n : Nm) : M Value := do
         if !(← isDataDescr a) then match ← own with
           | .unbound => pure ()
           | v => return v
-        (call g #[a, o, .cls cr]).cases (err := fetchLast cr o n) pure
+        (do let r ← call g #[a, o, .cls cr]; held a; return r : M Value).cases (err := fetchLast cr o n) pure
       | _ => match ← wrapped a (.cls cr) with
         | .unbound => getattr o n
         | x => match ← own with
@@ -737,7 +737,7 @@ def fetch (o : Value) (n : Nm) : M Value := do
   | _ => getattr o n
 
 /-- `setattr`, with the most common cases first. -/
-def store (o : Value) (n : Nm) (v : Value) : M Unit := do
+def store (o : @& Value) (n : Nm) (v : Value) : M Unit := do
   match o with
   | .obj (.cls cr) d _ =>
     let k ← clsKind cr
@@ -750,7 +750,7 @@ def store (o : Value) (n : Nm) (v : Value) : M Unit := do
       if (← rdDict d).fwd.isSome then setattr o n v
       else modDict d (·.setStrH n.h n.s v)
     | a@(.obj (.cls ar) _ _) => match ← mroStr ar setNm.h setNm.s with
-      | s@(.func _) => discard <| call s #[a, o, v]
+      | s@(.func _) => discard <| call s #[a, o, v]; held a; held v
       | _ => setattr o n v
     | _ => setattr o n v
   | _ => setattr o n v
@@ -910,16 +910,35 @@ where
     | .tuple ts => ts.anyM go
     | _ => isSubclassRaw (typeOf e) t
 
-def enterCtx (m : Value) : M (Value × Value) := do
+def enterCtx (m : @& Value) : M (Value × Value) := do
   let some en ← special m "__enter__" | typeError s!"'{← typeName m}' object does not support the context manager protocol"
   let some ex ← special m "__exit__" | typeError s!"'{← typeName m}' object does not support the context manager protocol (missed __exit__ method)"
-  return (← call en #[m], ex)
+  -- the bound methods `__enter__` and `__exit__` hold it as well
+  let m' ← oneMore m
+  let r ← call en #[m]
+  held m'
+  return (r, ex)
+
+/-- `__exit__` when nothing was raised. -/
+def leaveCtx (m : @& Value) (ex : Value) : M Unit := do
+  discard <| call ex #[m, .none, .none, .none]
+
+/-- `truthy` of the left side of `and` and `or`, whose copy stays on the stack. -/
+@[inline] def truthTwice (x : @& Value) : M Bool := do
+  match x with
+  | .bool b => return b
+  | .obj .. =>
+    let x' ← oneMore x
+    let r ← truthy x
+    held x'
+    return r
+  | _ => truthy x
 
 def excTb (e : Value) : BaseIO Value := do
   match e.prim with | .exc r => return (← rdExc r).tb | _ => return .none
 
 /-- Run `__exit__` for exception `e`; true if it is swallowed. -/
-def exitCtx (fr : Frame) (p : Nat) (m ex e : Value) : M Bool := do
+def exitCtx (fr : Frame) (p : Nat) (m : @& Value) (ex e : Value) : M Bool := do
   caughtAt fr e
   traceIn fr p
   let saved ← curExc.get
@@ -1244,6 +1263,10 @@ def funcStr (f : Value) : M String := do
     | _ => return q ++ "()"
   | _ => strV f
 
+/-- What the method `keys` of `v` gives, called `name` (`PyMapping_Keys`). -/
+def keysOf (v keys : Value) (name : String := "keys") : M (Array Value) := do
+  let ks ← call keys #[]
+  fastOr ks (return s!"{← typeName v}.{name}() returned a non-iterable (type {← typeName ks})")
 /-- Items of a mapping, `none` if it is not one. -/
 def mapItems? (v : Value) : M (Option (Array (Value × Value))) := do
   match v with
@@ -1253,17 +1276,20 @@ def mapItems? (v : Value) : M (Option (Array (Value × Value))) := do
       -- CPython reads directly those that iterate as `dict` does, whatever else they redefine
       if let some (.bi ..) ← lookupMro (typeOf v) "__iter__" then return some (← rdDict r).items
     match ← tryAttr v "keys" with
-    | some k => return some (← (← fastArr (← call k #[])).mapM fun k => return (k, ← getitem v k))
+    | some k => return some (← (← keysOf v k).mapM fun k => return (k, ← getitem v k))
     | none => return none
 def mapItems (v : Value) : M (Array (Value × Value)) := do
   match ← mapItems? v with
   | some a => return a
   | none => typeError s!"'{← typeName v}' object is not a mapping"
 
-/-- Is the object iterable at all? -/
+/-- Is the object iterable at all? One whose class has `None` for `__iter__` gets its message from `getIter`. -/
 def iterable (v : Value) : M Bool := do
   match v with
-  | .obj .. | .cls _ | .module _ => return (← special v "__iter__").isSome || (← special v "__getitem__").isSome
+  | .obj .. | .cls _ | .module _ =>
+    if (← special v "__iter__").isSome then return true
+    if (← special v "__getitem__").isSome then return true
+    isNoneSlot v "__iter__"
   | .int _ | .none | .float _ | .bool _ | .func _ | .bi .. | .meth .. | .complex .. | .ellipsis | .notImpl | .slice .. | .super .. | .gen 1 _ | .gen 2 _ => return false
   | _ => return true
 
@@ -1294,7 +1320,7 @@ def unpack (v : Value) (n : Nat) (more : Bool) (first : Nat := 0) : M (Array Val
     return out
 
 /-- In-place operator. -/
-def augment (op : BinOp) (a b : Value) : M Value := do
+def augment (op : BinOp) (a b : @& Value) : M Value := do
   -- the number protocol of the other operand comes before the sequence itself
   if let some r ← reflected then return r
   match op, a with
@@ -1556,12 +1582,22 @@ def starNames (md : Value) (bindTo : String → Value → M Unit) : M Unit := do
     let n ← match ← tryAttr md "__name__" with | some (.str s) => pure s | _ => typeError "module __name__ must be a string"
     typeError s!"{if what == "a" then s!"Item in {n}.__all__" else s!"Key in {n}.__dict__"} must be str, not {← typeName v}"
   let names ← match ← tryAttr md "__all__" with
-    | some a => (← toArr a).mapM fun | .str s => pure s | v => bad "a" v
+    | some a => (← match a with | .tuple _ | .list _ => toArr a | _ => byIndex a).mapM fun | .str s => pure s | v => bad "a" v
     | none => do
       let some d ← tryAttr md "__dict__" | raise "ImportError" "from-import-* object has no __dict__ and no __all__"
       let ks ← (← toArr (← callMeth d "keys" #[])).mapM fun | .str s => pure s | v => bad "k" v
       pure (ks.filter fun s => !s.startsWith "_")
   for n in names do bindTo n (← getattr md n)
+where
+  /-- By `PySequence_GetItem`, until `IndexError`. -/
+  byIndex (a : Value) : M (Array Value) := do
+    if a.prim matches .dict _ | .mproxy _ then typeError s!"{← typeName a} is not a sequence"
+    if (← special a "__getitem__").isNone then typeError s!"'{← typeName a}' object does not support indexing"
+    let mut out := #[]
+    repeat do
+      let x ← try getitem a (.int out.size) catch e => if ← isExc e "IndexError" then break else throw e
+      out := out.push x
+    return out
 
 /-- Values of `keys` in the mapping `v`, for a `match` statement. -/
 def mapValues (v : Value) (keys : Array Value) : M (Option (Array Value)) := do
@@ -1729,10 +1765,10 @@ partial def evalB (fr : @& Frame) (e : @& E) : M Value := do
     else evalRare fr e
   | .and_ a b => do
     let x ← eval fr a
-    if ← truthy x then eval fr b else return x
+    if ← truthTwice x then eval fr b else return x
   | .or_ a b => do
     let x ← eval fr a
-    if ← truthy x then return x else eval fr b
+    if ← truthTwice x then return x else eval fr b
   | .un _ .not_ _ => return .ofBool (← evalCond fr e)
   | .ite c a b => do if ← evalCond fr c then eval fr a else eval fr b
   | .tuple es => return .tuple (← evalStar fr es)
@@ -1896,6 +1932,8 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     newDict d
   | .callX p f args kw => do
     let f ← eval fr f
+    -- a tuple or a dictionary of arguments: the bound method stays on the stack
+    let f' ← if args.any (· matches .star ..) || kw.any (·.1.isNone) then (match f with | .meth .. => oneMore f | _ => pure .none) else pure .none
     let a ← match args with
       | #[.star q x] => do
         let v ← eval fr x
@@ -1914,7 +1952,9 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       return ← withNames (callT fr f a k)
     let k ← plainKw fr kw 0 (Array.mkEmpty kw.size)
     setPos p
-    callT fr f a k
+    let r ← callT fr f a k
+    held f'
+    return r
   | .slice a b c => return .slice (← eval fr a) (← eval fr b) (← eval fr c)
   | .star _ e => eval fr e
   | .fstr ps => do
@@ -2634,11 +2674,11 @@ partial def execRare (fr : @& Frame) (s : @& S) : M Flow := do
         pure (Except.ok f)
       catch e => pure (.error e)
     match r with
-    | .ok (.jump l) => if l != posLine p then return .jump l else setPos p; discard <| call ex #[m, .none, .none, .none]; return .next
+    | .ok (.jump l) => if l != posLine p then return .jump l else setPos p; leaveCtx m ex; return .next
     | .ok f =>
       if ← attending then if let some l ← attendJ fr p then return .jump l
       setPos p
-      discard <| call ex #[m, .none, .none, .none]
+      leaveCtx m ex
       return f
     | .error e =>
       if let some l ← jumpOf fr e then return .jump l
@@ -3505,12 +3545,12 @@ partial def genStep (fr : @& Frame) (stack : List K) (flow : Except Value Flow) 
       | .ok (.jump l) => guarded fr ks do
           if l != posLine q then return .go ks flow
           setPos q
-          discard <| call ex #[m, .none, .none, .none]
+          leaveCtx m ex
           return .go ks (.ok .next)
       | f => guarded fr ks do
           if ← attending then if let some l ← attendJ fr q then return .go ks (.ok (.jump l))
           setPos q
-          discard <| call ex #[m, .none, .none, .none]
+          leaveCtx m ex
           return .go ks f
     | .try_ hs e f star =>
       let ks' := if f.size == 0 then ks else .fin f :: ks
@@ -3645,6 +3685,9 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
     | .bi _ 0 _ => pure made
     | .obj .. | .desc .. => bindC nw
     | f => pure f
+  -- a type of C whose `__new__` has done everything; not those that may give an object of a subclass, whose `__init__` then runs
+  if !plain && !isCls c strT && !isCls c bytesT then if let some i := ini then if let .cls r := c then if (← rdCls r).builtin then
+    if ← isObjectFn i "__init__" then return ← callKw nw (consArr c args) kw
   let o ← callKw nw (consArr c args) kw
   let t ← typeOfM o
   if !(← isSubclassRaw t c) then return o
@@ -3686,7 +3729,13 @@ where
     instantiate f args kw
   byMethod : M Value := do
     match ← special f "__call__" with
-    | some g@(.func _) => callKw g (#[f] ++ args) kw
+    | some g@(.func _) =>
+      -- keywords come through a dictionary there, for which the arguments are copied
+      let f' ← if kw.isEmpty then pure Value.none else oneMore f
+      let r ← callKw g (consArr f args) kw
+      held f
+      held f'
+      return r
     | some g => recurse " while calling a Python object" (callKw g (#[f] ++ args) kw)
     | none =>
       -- a module that holds what has its name

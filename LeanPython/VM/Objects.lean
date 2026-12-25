@@ -64,61 +64,6 @@ def codeOf (v : Value) : M Code := do
 /-- `copyreg._slotnames`, `copyreg.__newobj__`… -/
 def fromCopyreg (n : String) : M Value := do getattr (← importModule "copyreg") n
 
-/-- `object.__getstate__`; `required` refuses objects with a native payload. -/
-def getState (v : Value) (required : Bool) : M Value := do
-  let c ← typeOfM v
-  let bad {α : Type} : M α := do typeError s!"cannot pickle {strRepr (← typeName v)} object"
-  let native ← match v with
-    | .obj .. => do
-      let l ← layoutOf c
-      let .cls lr := l | pure true
-      pure ((← rdCls lr).builtin && !isCls l objectT && !(← isSubclassRaw l baseExcT))
-    | _ => pure true
-  if required && native then bad
-  let mut state := Value.none
-  if let .obj .. := v then
-    if let some d ← dictOf? v then
-      if (← rdDict d).live > 0 then
-        if let some x ← tryAttr v "__dict__" then state := x
-  let names ← match c with | .cls r => if (← rdCls r).nslots > 0 || ((← rdDict (← rdCls r).ns).getStr? "__slotnames__").isSome then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
-  let mut slots := Dict.empty
-  for n in names do
-    if let .str n := n.prim then if let some x ← tryAttr v n then slots := slots.setStr n x
-  if slots.live > 0 then return .tuple #[state, .dict (← mkU slots)]
-  return state
-
-def reduceNew (v : Value) : M Value := do
-  let c ← typeOfM v
-  if (← lookupMro c "__new__").isNone then typeError s!"cannot pickle {strRepr (← typeName v)} object"
-  let mut args := none
-  let mut kwargs := Value.none
-  match ← special v "__getnewargs_ex__" with
-  | some f =>
-    match ← call f #[v] with
-    | .tuple #[a, k] =>
-      if !(a.prim matches .tuple _) then typeError s!"first item of the tuple returned by __getnewargs_ex__ must be a tuple, not '{← typeName a}'"
-      if !(k.prim matches .dict _) then typeError s!"second item of the tuple returned by __getnewargs_ex__ must be a dict, not '{← typeName k}'"
-      args := some (← toArr a)
-      kwargs := k
-    | .tuple a => valueError s!"__getnewargs_ex__ should return a tuple of length 2, not {a.size}"
-    | r => typeError s!"__getnewargs_ex__ should return a tuple, not '{← typeName r}'"
-  | none => if let some f ← special v "__getnewargs__" then
-      match (← call f #[v]).prim with
-      | .tuple a => args := some a
-      | r => typeError s!"__getnewargs__ should return a tuple, not '{← typeName r}'"
-  let isL := v.prim matches .list _
-  let isD := v.prim matches .dict _
-  let state ← match ← lookupMro c "__getstate__" with
-    | some g => if ← isObjectFn g "__getstate__" then getState v (args.isNone && !isL && !isD) else callMeth v "__getstate__" #[]
-    | none => pure .none
-  let li ← if isL then getIter v else pure .none
-  let di ← if isD then do getIter (← callMeth v "items" #[]) else pure .none
-  let hasKw := match kwargs with | .none => false | _ => true
-  let nKw ← if hasKw then pyLen kwargs else pure 0
-  if nKw > 0 then
-    return .tuple #[← fromCopyreg "__newobj_ex__", .tuple #[c, .tuple (args.getD #[]), kwargs], state, li, di]
-  return .tuple #[← fromCopyreg "__newobj__", .tuple (#[c] ++ args.getD #[]), state, li, di]
-
 /-- Unimplemented abstract methods, sorted. -/
 def abstractNames (c : Value) : M (Array String) := do
   match ← lookupMro c "__abstractmethods__" with
@@ -168,6 +113,91 @@ partial def sizesOf (c : Value) : M (Nat × Nat) := do
         b ← sizesOf k
         break
   return (b.1 + 8 * cd.nslots, b.2)
+
+/-- Where instances keep their `__dict__` or their weak references: in front of them if this is less than 0, unless a class written in C, whose
+place its subclasses keep, says otherwise. -/
+def offsetIn (name : String) (has : ClassData → Bool) (front : Int) (c : Value) : M Int := do
+  if let some (.int x) ← (← nativeAttr.get) name c then return x
+  let .cls r := c | return 0
+  let cd ← rdCls r
+  if !has cd then return 0
+  if !cd.builtin then
+    for b in cd.mro do
+      if let .cls q := b then if (← rdCls q).builtin then
+        if let some (.int x) ← (← nativeAttr.get) name b then if x > 0 then return x
+  return front
+def dictOffset : Value → M Int := offsetIn "__dictoffset__" (·.hasDict) (-1)
+def weakOffset : Value → M Int := offsetIn "__weakrefoffset__" (·.hasWeak) (-32)
+
+/-- The first class written in C along the MRO, but `object`. -/
+def nativeBase (c : Value) : BaseIO (Option Value) := do
+  let .cls r := c | return none
+  for k in (← rdCls r).mro do
+    if let .cls kr := k then
+      let kd ← rdCls kr
+      if (kd.builtin || kd.native) && !isCls k objectT then return some k
+  return none
+/-- `(tp_basicsize, tp_itemsize)` of the class `c`, whose first base in C is `k`. One of ours that nobody gave a size counts as big. -/
+def sizesIn (c k : Value) : M (Nat × Nat) := do
+  let ask (n : String) : M (Option Nat) := return match ← (← nativeAttr.get) n c with | some (.int n) => some n.toNat | _ => none
+  if let some n ← ask "__basicsize__" then return (n, (← ask "__itemsize__").getD 0)
+  if let .cls r := k then
+    let d ← rdCls r
+    if d.builtin && !typeSizes.contains d.name then if ((← (← nativeAttr.get) "__basicsize__" k)).isNone then return (1000, 0)
+  sizesOf c
+
+/-- `object.__getstate__`; `required` refuses objects that hold more than attributes and slots: what the size of their class says in CPython. -/
+def getState (v : Value) (required : Bool) : M Value := do
+  let c ← typeOfM v
+  let mut state := Value.none
+  if let .obj .. := v then
+    if let some d ← dictOf? v then
+      if (← rdDict d).live > 0 then
+        if let some x ← tryAttr v "__dict__" then state := x
+  let names ← match c with | .cls r => if (← rdCls r).nslots > 0 || ((← rdDict (← rdCls r).ns).getStr? "__slotnames__").isSome then toArr (← call (← fromCopyreg "_slotnames") #[c]) else pure #[] | _ => pure #[]
+  if required then if let some k ← nativeBase c then
+    let size ← sizesIn c k
+    if size.2 != 0 then typeError s!"cannot pickle {← typeName v} objects"
+    let place (n : Int) : Nat := if n > 0 then 8 else 0
+    if size.1 > 16 + place (← dictOffset c) + place (← weakOffset c) + 8 * names.size then
+      typeError s!"cannot pickle {strRepr (← typeName v)} object"
+  let mut slots := Dict.empty
+  for n in names do
+    if let .str n := n.prim then if let some x ← tryAttr v n then slots := slots.setStr n x
+  if slots.live > 0 then return .tuple #[state, .dict (← mkU slots)]
+  return state
+
+def reduceNew (v : Value) : M Value := do
+  let c ← typeOfM v
+  if (← lookupMro c "__new__").isNone then typeError s!"cannot pickle {strRepr (← typeName v)} object"
+  let mut args := none
+  let mut kwargs := Value.none
+  match ← special v "__getnewargs_ex__" with
+  | some f =>
+    match ← call f #[v] with
+    | .tuple #[a, k] =>
+      if !(a.prim matches .tuple _) then typeError s!"first item of the tuple returned by __getnewargs_ex__ must be a tuple, not '{← typeName a}'"
+      if !(k.prim matches .dict _) then typeError s!"second item of the tuple returned by __getnewargs_ex__ must be a dict, not '{← typeName k}'"
+      args := some (← toArr a)
+      kwargs := k
+    | .tuple a => valueError s!"__getnewargs_ex__ should return a tuple of length 2, not {a.size}"
+    | r => typeError s!"__getnewargs_ex__ should return a tuple, not '{← typeName r}'"
+  | none => if let some f ← special v "__getnewargs__" then
+      match (← call f #[v]).prim with
+      | .tuple a => args := some a
+      | r => typeError s!"__getnewargs__ should return a tuple, not '{← typeName r}'"
+  let isL := v.prim matches .list _
+  let isD := v.prim matches .dict _
+  let getter ← getattr v "__getstate__"
+  let own ← match getter with | .meth s f _ => (if s.is v then isObjectFn f "__getstate__" else pure false) | _ => pure false
+  let state ← if own then getState v (args.isNone && !isL && !isD) else call getter #[]
+  let li ← if isL then getIter v else pure .none
+  let di ← if isD then do getIter (← callMeth v "items" #[]) else pure .none
+  let hasKw := match kwargs with | .none => false | _ => true
+  let nKw ← if hasKw then pyLen kwargs else pure 0
+  if nKw > 0 then
+    return .tuple #[← fromCopyreg "__newobj_ex__", .tuple #[c, .tuple (args.getD #[]), kwargs], state, li, di]
+  return .tuple #[← fromCopyreg "__newobj__", .tuple (#[c] ++ args.getD #[]), state, li, di]
 
 /-- Size in CPython of the table of a dict filled item by item, and its number of slots. -/
 def tableSize (d : Dict) : Nat × Nat := Id.run do
@@ -224,9 +254,11 @@ def initObject : BaseIO Unit := do
   m1 "__eq__" 1 fun a => return if a[0]!.is a[1]! then .bool true else .notImpl
   m1 "__ne__" 1 fun a => do
     match ← special a[0]! "__eq__" with
-    | some f => match ← call f a with
-      | .notImpl => return .notImpl
-      | r => return .bool !(← truthy r)
+    | some f =>
+      let r ← call f a
+      held a[0]!
+      if r matches .notImpl then return r
+      return .bool !(← truthy r)
     | none => return .notImpl
   for n in ["__lt__", "__le__", "__gt__", "__ge__"] do m1 n 1 fun _ => return .notImpl
   m1 "__hash__" 0 fun a => do if a[0]! matches .float _ then return .int (← hashV a[0]!).toInt64.toInt else return .int (idOf a[0]! / 16)
@@ -364,21 +396,6 @@ partial def remro (r : U) (old : Cell (Array (U × Array Value))) : M Unit := do
         de := de || (ns.getStr? "__del__").isSome
   modCls r ({ · with hasGetattribute := ga, hasSetattr := sa, hasDel := de })
   for s in ← subclassesOf r do if let .cls sr := s then remro sr old
-
-/-- Where instances keep their `__dict__` or their weak references: in front of them if this is less than 0, unless a class written in C, whose
-place its subclasses keep, says otherwise. -/
-def offsetIn (name : String) (has : ClassData → Bool) (front : Int) (c : Value) : M Int := do
-  if let some (.int x) ← (← nativeAttr.get) name c then return x
-  let .cls r := c | return 0
-  let cd ← rdCls r
-  if !has cd then return 0
-  if !cd.builtin then
-    for b in cd.mro do
-      if let .cls q := b then if (← rdCls q).builtin then
-        if let some (.int x) ← (← nativeAttr.get) name b then if x > 0 then return x
-  return front
-def dictOffset : Value → M Int := offsetIn "__dictoffset__" (·.hasDict) (-1)
-def weakOffset : Value → M Int := offsetIn "__weakrefoffset__" (·.hasWeak) (-32)
 
 /-- Does anything but the object `v` hold the dict that it began with? What calls `__del__` holds it too, for the object. Ask before taking `v`
 apart, which counts as one more. -/
@@ -950,7 +967,7 @@ def initFuncs : BaseIO Unit := do
     for n in ["__func__", "__wrapped__"] do regGet t n (fun v => do (← inner v).get) none true
     regGet t "__isabstractmethod__" fun v => return .bool (← isAbstractFn (← (← inner v).get))
     regGet t "__dict__" instDict (some setOwnDict)
-    reg t "__repr__" fun a _ => return .str s!"<{← clsName (typeOf a[0]!)}({← reprV (← (← inner a[0]!).get)})>"
+    reg t "__repr__" fun a _ => return .str s!"<{← clsName t}({← reprV (← (← inner a[0]!).get)})>"
     if isS then reg t "__call__" fun a kw => do callKw (← (← inner a[0]!).get) (a.extract 1 a.size) kw
     if let .cls r := t then modCls r ({ · with hasDict := true })
   -- super

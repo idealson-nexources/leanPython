@@ -222,7 +222,7 @@ def mkStructSeq (module name : String) (fields : List String) (visible : Nat) (u
     onlyNamed kw s!"{name}()" ["sequence", "dict"]
     let s := argOr a kw 1 "sequence" .unbound
     if s matches .unbound then typeError s!"{name}() missing required argument 'sequence' (pos 1)"
-    let xs ← try fastArr s catch e => if ← isExc e "TypeError" then typeError "constructor requires a sequence" else throw e
+    let xs ← fastOr s (return "constructor requires a sequence")
     let extra := argOr a kw 2 "dict" .unbound
     if !(extra matches .unbound) && !(extra.prim matches .dict _) then typeError s!"{q}() takes a dict as second arg, if any"
     if n == visible then

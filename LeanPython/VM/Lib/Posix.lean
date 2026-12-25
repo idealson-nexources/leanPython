@@ -254,6 +254,11 @@ def idArg (v : Value) (what : String) : M Int := do
     if n > 0xFFFFFFFF then raise "OverflowError" s!"{what} is greater than maximum"
     return n
 
+/-- The items of any sequence, by its length and its indexes. -/
+def seqItems (v : Value) (msg : String) : M (Array Value) := do
+  if isSeqV v then return ← toArr v
+  if v.prim matches .dict _ || (← special v "__getitem__").isNone then typeError msg
+  (Array.range (← pyLen v)).mapM fun (i : Nat) => getitem v (.int i)
 /-- Arguments and environment of `exec`. -/
 def argvOf (fn : String) (v : Value) : M (Array ByteArray) := do
   if !(v.prim matches .list _ | .tuple _) then typeError s!"{fn}() arg 2 must be a tuple or list"
@@ -263,8 +268,9 @@ def argvOf (fn : String) (v : Value) : M (Array ByteArray) := do
   if out[0]!.isEmpty then valueError s!"{fn}() arg 2 first element cannot be empty"
   return out
 def envOf (v : Value) : M (Array ByteArray) := do
-  let ks ← toArr (← callMeth v "keys" #[])
-  let vs ← toArr (← callMeth v "values" #[])
+  discard <| pyLen v
+  let ks ← keysOf v (← getattr v "keys")
+  let vs ← keysOf v (← getattr v "values") "values"
   let mut out := #[]
   for k in ks, x in vs do
     let k := (← pathOf (← fspathV k) "execve").b
@@ -283,7 +289,7 @@ def spawn (search : Bool) (a : Array Value) : M Value := do
   let args ← args.mapM fun x => return (← pathOf (← fspathV x) fn).b
   if args[0]!.isEmpty then valueError s!"{fn}: argv first element cannot be empty"
   audit "os.posix_spawn" #[a[0]!, a[1]!, a[2]!]
-  if !(a[2]!.prim matches .none) && (← tryAttr a[2]! "keys").isNone then typeError s!"{fn}: environment must be a mapping object or None"  -- read anyway: `None` has no such attribute
+  if !(a[2]!.prim matches .none) && (← special a[2]! "__getitem__").isNone then typeError s!"{fn}: environment must be a mapping object or None"  -- read anyway: `None` has no such attribute
   let env ← if a[2]! matches .none then pure none else pure (some (← envOf a[2]!))
   let fa ← room 80
   let at_ ← room 336
@@ -478,18 +484,16 @@ def initPosix : BaseIO Unit := do
       audit "os.remove" #[a[0]!, dirA a[1]!]
       sys0 "unlinkat" #[.i (← dirFd a[1]!), z p.b, .i 0] a[0]!
     let iov (v : Value) (fn : String) : M (Array ByteArray) := do
-      if !(isSeqV v) then typeError s!"{fn}() arg 2 must be a sequence"
-      (← toArr v).mapM bufArg
+      (← seqItems v s!"{fn}() arg 2 must be a sequence").mapM bufArg
     let scatter (v : Value) (data : ByteArray) : M Unit := do
       let mut o := 0
-      for x in ← toArr v do
+      for x in ← seqItems v "" do
         let n ← bufLen x
         let part := data.extract o (min data.size (o + n))
         if part.size > 0 then bufStore x part
         o := o + n
     let total (v : Value) (fn : String) : M Nat := do
-      if !(isSeqV v) then typeError s!"{fn}() arg 2 must be a sequence"
-      (← toArr v).foldlM (fun n x => return n + (← bufLen x)) 0
+      (← seqItems v s!"{fn}() arg 2 must be a sequence").foldlM (fun n x => return n + (← bufLen x)) 0
     let two (r : Int) (b : ByteArray) : Value := .tuple #[.int r, .int (i32 b 0)]
     let pwByName (n : String) (b : ByteArray) (off : Nat) : M (Option Int) := do
       let p ← c n #[z b]
@@ -607,7 +611,7 @@ def initPosix : BaseIO Unit := do
         if (← curInterp.get).flags &&& 0x10000 == 0 then raise "RuntimeError" "exec not supported for isolated subinterpreters"
         let p ← pathOf a[0]! "execve" (fd := true)
         let (av, k1) ← cstrArray (← argvOf "execve" a[1]!)
-        if (← tryAttr a[2]! "keys").isNone then typeError "execve: environment must be a mapping object"
+        if (← special a[2]! "__getitem__").isNone then typeError "execve: environment must be a mapping object"
         let (ev, k2) ← cstrArray (← envOf a[2]!)
         audit "os.exec" #[a[0]!, a[1]!, a[2]!]
         io (do (← IO.getStdout).flush)
@@ -696,8 +700,7 @@ def initPosix : BaseIO Unit := do
         mkList ((Array.range r.toNat).map fun i => .int (u32 b (4 * i))),
       ← f "initgroups" "username, gid, /" fun a => do sys0 "initgroups" #[z (← fsEncode (← strArg a[0]! "username")), .i (← idArg a[1]! "gid")],
       ← f "setgroups" "groups, /" fun a => do
-        if !(isSeqV a[0]!) then typeError "setgroups argument must be a sequence"
-        let gs ← (← toArr a[0]!).mapM fun g => do
+        let gs ← (← seqItems a[0]! "setgroups argument must be a sequence").mapM fun g => do
           if (← index? g).isNone then typeError "groups must be integers"
           idArg g "gid"
         if gs.size > 65536 then valueError "too many groups"

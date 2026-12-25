@@ -253,8 +253,7 @@ def initCodecs : BaseIO Unit := do
         if a[2]! matches .unbound | .none then return .tuple #[.str (latin1' b), .int b.size]
         charmapDec b (← errs a[1]!) a[2]!,
       ← f "charmap_build" "map, /" fun a => do
-        let s ← strArg a[0]! "map"
-        charmapBuild s,
+        charmapBuild (← strArg a[0]! "charmap_build() argument"),
       ← f "readbuffer_encode" "data, errors=, /" fun a => do let b ← bytes a[0]!; return .tuple #[.bytes b, .int b.size]]
 
 -- ============================================================

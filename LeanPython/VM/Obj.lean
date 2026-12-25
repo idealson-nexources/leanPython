@@ -355,7 +355,7 @@ def typeOf : Value → Value
   | .unbound | .dummy | .exc _ | .opq _ | .owned .. => objectT
 
 /-- `type(v)`, taking metaclasses into account. -/
-def typeOfM (v : Value) : BaseIO Value := do
+def typeOfM (v : @& Value) : BaseIO Value := do
   match v with
   | .cls r => match (← rdCls r).mcls with
     | .unbound => return typeT
@@ -374,9 +374,9 @@ def tpName (c : Value) : BaseIO String := do
     -- `ast.AST` has a full name, its subclasses do not
     return if (d.builtin || d.native) && (!d.openT || d.name == "AST") && d.module != "builtins" then d.module ++ "." ++ d.name else d.name
   | _ => return "?"
-def typeName (v : Value) : BaseIO String := do tpName (← typeOfM v)
+def typeName (v : @& Value) : BaseIO String := do tpName (← typeOfM v)
 /-- Name of the class without its module, as in most reprs. -/
-def shortName (v : Value) : BaseIO String := do clsName (← typeOfM v)
+def shortName (v : @& Value) : BaseIO String := do clsName (← typeOfM v)
 
 /-- Find `name` along a class's MRO. -/
 @[inline] def lookupMro (c : Value) (name : Nm) : BaseIO (Option Value) := do
@@ -587,6 +587,10 @@ def cmethodCls (name : String) (owner c : Value) : M Unit := do
   if !(c matches .cls _) then typeError s!"descriptor '{name}' for type '{← tpName owner}' needs a type, not a '{← typeName c}' as arg 2"
   if !(← isSubclassRaw c owner) then typeError s!"descriptor '{name}' requires a subtype of '{← tpName owner}' but received '{← tpName c}'"
 
+/-- Keeps `v` until here, as the stack of CPython does while a method runs: `sys.getrefcount` counts it. -/
+@[extern c inline "lean_box(0)"] opaque held (v : @& Value) : BaseIO Unit
+/-- One more reference to `v`, where CPython has one; `held` ends it. -/
+@[extern c inline "(lean_inc(#1), #1)"] opaque oneMore (v : @& Value) : BaseIO Value
 /-- Cell of the object of C whose bound method is being called: the array of arguments then has one more reference to it than CPython's stack. -/
 initialize boundSelf : Cell USize ← mkCell 0
 @[extern c inline "((uint8_t)(!lean_is_scalar(#1) && !lean_is_exclusive(#1)))"] private opaque heldPrim (f : @& Value) : BaseIO Bool
@@ -683,7 +687,10 @@ def bind (attr v c : Value) : M Value := do
         if !(pd.get matches .none) then return ← call pd.get #[v]
     match ← wrapped attr c with
     | .unbound => match ← lookupMro ac "__get__" with
-      | some g => call g #[attr, v, c]
+      | some g =>
+        let r ← call g #[attr, v, c]
+        held attr
+        return r
       | none => return attr
     | x => return x
   | _ => return attr
@@ -736,7 +743,7 @@ def clsAttr (r : U) (name : Nm) : M (Option Value) := do
   return none
 
 /-- Default lookup on any object, without `__getattr__`. -/
-def objAttr (v : Value) (name : Nm) : M (Option Value) := do
+def objAttr (v : @& Value) (name : Nm) : M (Option Value) := do
   match v with
   | .cls r => clsAttr r name
   | _ =>
@@ -785,7 +792,7 @@ partial def superAttr (c self : Value) (name : Nm) : M (Option Value) := do
       | x => return some x
     | a => return some a
 
-partial def getattr? (v : Value) (name : Nm) : M (Option Value) := do
+partial def getattr? (v : @& Value) (name : Nm) : M (Option Value) := do
   match v with
   | .super c s =>
     if !(s matches .none) then
@@ -844,7 +851,7 @@ partial def getattr? (v : Value) (name : Nm) : M (Option Value) := do
       | none => return none
 end
 
-def getattr (v : Value) (name : Nm) : M Value := do
+def getattr (v : @& Value) (name : Nm) : M Value := do
   match ← getattr? v name with
   | some x => return x
   | none => noAttr v name
@@ -854,14 +861,14 @@ def getattr (v : Value) (name : Nm) : M Value := do
 initialize nothingGot : Cell Value ← mkCell .none
 
 /-- Attribute or `none`, also swallowing AttributeError raised on the way. -/
-def tryAttr (v : Value) (name : Nm) : M (Option Value) := do
+def tryAttr (v : @& Value) (name : Nm) : M (Option Value) := do
   try getattr? v name
   catch e => if ← isExc e "AttributeError" then return none else if e.is (← nothingGot.get) then nothingGot.set .none; return none else throw e
 
 def ClassData.qualname (c : ClassData) : String := if c.qual.isEmpty then c.name else c.qual
 
 /-- Look up a special method on the type; result still needs `self` as first argument. -/
-def special (v : Value) (name : Nm) : M (Option Value) := do
+def special (v : @& Value) (name : Nm) : M (Option Value) := do
   let c ← typeOfM v
   match ← lookupMro c name with
   | some .none =>
@@ -875,11 +882,11 @@ def special (v : Value) (name : Nm) : M (Option Value) := do
   | none => return none
 
 /-- `special`, for the slots that take a failing descriptor for a missing method. -/
-def specialQ (v : Value) (name : Nm) : M (Option Value) := do
+def specialQ (v : @& Value) (name : Nm) : M (Option Value) := do
   try special v name catch _ => return none
 
 /-- Is a special method explicitly disabled with `None`? -/
-def isNoneSlot (v : Value) (name : Nm) : BaseIO Bool := do
+def isNoneSlot (v : @& Value) (name : Nm) : BaseIO Bool := do
   return (← lookupMro (← typeOfM v) name) matches some .none
 
 /-- Call `v.name(args)`, avoiding the bound-method object when possible. -/
@@ -903,7 +910,7 @@ def callMeth (v : Value) (name : Nm) (args : Array Value) (kw : Kw := #[]) : M V
     | some (.bi _ 1 r) => (← rdFn r).fn (#[v] ++ args) kw
     | _ => callKw (← getattr v name) args kw
 
-def objSetattr (v : Value) (name : Nm) (x : Value) : M Unit := do
+def objSetattr (v : @& Value) (name : Nm) (x : Value) : M Unit := do
   let c ← typeOfM v
   let ca ← lookupMro c name
   match ca with
@@ -914,7 +921,7 @@ def objSetattr (v : Value) (name : Nm) (x : Value) : M Unit := do
         let pd ← (r.ref PropData).get
         if !(pd.set matches .none) then discard <| call pd.set #[v, x]; return
     match ← lookupMro ac "__set__" with
-    | some s => discard <| callFound s a ac #[v, x]
+    | some s => discard <| callFound s a ac #[v, x]; held a; held x
     | none => if (← lookupMro ac "__delete__").isSome then attrError "__set__" else plain c ca
   | _ => plain c ca
 where
@@ -939,7 +946,7 @@ where
     | _ => pure s!"'{← typeName v}' object"
   attrError s!"{who} has no attribute '{name}'"
 
-def objDelattr (v : Value) (name : Nm) : M Unit := do
+def objDelattr (v : @& Value) (name : Nm) : M Unit := do
   let c ← typeOfM v
   match ← lookupMro c name with
   | some (.desc m r) =>
@@ -948,7 +955,7 @@ def objDelattr (v : Value) (name : Nm) : M Unit := do
     | some s => s v .unbound
     | none => if m then attrError "readonly attribute" else attrError s!"attribute '{name}' of '{← tpName dd.owner}' objects is not writable"
   | some a@(.obj ac _ _) => match ← lookupMro ac "__delete__" with
-    | some s => discard <| callFound s a ac #[v]
+    | some s => discard <| callFound s a ac #[v]; held a
     | none => if (← lookupMro ac "__set__").isSome then attrError "__delete__" else plain
   | _ => plain
 where
@@ -1089,7 +1096,7 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
     return
   | some a@(.obj ac _ _) =>
     match ← lookupMro ac (if x matches .unbound then "__delete__" else "__set__") with
-    | some s => discard <| callFound s a ac (if x matches .unbound then #[v] else #[v, x]); return
+    | some s => discard <| callFound s a ac (if x matches .unbound then #[v] else #[v, x]); held a; held x; return
     | none => pure ()
   | _ => pure ()
   let was := (← rdDict cd.ns).getStr? name
@@ -1102,12 +1109,12 @@ def clsSetattr (r : U) (name : Nm) (x : Value) : M Unit := do
   refreshCls r name !(x matches .unbound)
 
 /-- Default attribute assignment, or deletion when `x` is `unbound`. -/
-def genericSet (v : Value) (name : Nm) (x : Value) : M Unit := do
+def genericSet (v : @& Value) (name : Nm) (x : Value) : M Unit := do
   match v with
   | .cls r => clsSetattr r name x
   | _ => if x matches .unbound then objDelattr v name else objSetattr v name x
 
-def setattr (v : Value) (name : Nm) (x : Value) : M Unit := do
+def setattr (v : @& Value) (name : Nm) (x : Value) : M Unit := do
   let c ← typeOfM v
   if let .cls cr := c then
     if (← rdCls cr).hasSetattr then
@@ -1119,9 +1126,10 @@ def setattr (v : Value) (name : Nm) (x : Value) : M Unit := do
         | _ => pure false
       if !stock then if let some s := s then
         discard <| call (← bind s v c) (if x matches .unbound then #[.str name] else #[.str name, x])
+        held x
         return
   genericSet v name x
-@[inline] def delattr (v : Value) (name : Nm) : M Unit := setattr v name .unbound
+@[inline] def delattr (v : @& Value) (name : Nm) : M Unit := setattr v name .unbound
 
 /-- The same for what a dict holds. -/
 def dictPerInterp (u : U) : BaseIO Unit :=
@@ -1900,9 +1908,7 @@ def newClass (mcls : Value) (name : String) (bases : Array Value) (ns : U) (kw :
       | .tuple a => pure a
       | .list r => rdList r
       | .dict r => pure (← rdDict r).keys
-      | _ => match ← special s "__iter__" with
-        | some _ => match ← call tupleT #[s] with | .tuple a => pure a | _ => pure #[]
-        | none => typeError s!"'{← typeName s}' object is not iterable"
+      | _ => match ← call tupleT #[s] with | .tuple a => pure a | _ => pure #[]
     for n in raw do
       if isVar layout then typeError s!"nonempty __slots__ not supported for subtype of '{← clsName bases[0]!}'"
       let .str n := n.prim | typeError s!"__slots__ items must be strings, not '{← typeName n}'"

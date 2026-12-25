@@ -360,12 +360,15 @@ def pyCompile (a : Array Value) (kw : Kw) : M Value := do
 def intPrefix (n : Int) (b : Nat) (p : String) : String := (if n < 0 then "-" else "") ++ p ++ natBase n.natAbs b
 
 /-- `dir()` of an object. -/
-def pyDir (v : Value) : M Value := do
+def pyDir (v : @& Value) : M Value := do
   -- a module may hide its dictionary
   if v matches .obj _ _ (.module _) then
     if let some d ← tryAttr v "__dict__" then if !(d.prim matches .dict _) then typeError s!"{← typeName v}.__dict__ is not a dictionary"
   let some f ← special v "__dir__" | typeError "object does not provide __dir__"
-  mkList (← sortV (← toArr (← call f #[v])) .none false)
+  let v' ← oneMore v
+  let names ← call f #[v]
+  held v'
+  mkList (← sortV (← toArr names) .none false)
 
 /-- `__import__`. -/
 def pyImport (a : Array Value) (kw : Kw) : M Value := do

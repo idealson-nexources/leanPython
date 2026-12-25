@@ -542,14 +542,16 @@ def initSys (path : Array String) : M Unit := do
     ← f "getrefcount" "object, /" fun a => do
       let u : Option U := match a[0]! with
         | .obj _ d _ => some d
-        | .list r | .dict r | .set r | .fset r | .module r | .func r | .cls r | .bytearray r | .gen _ r => some r
+        | .list r | .dict r | .set r | .fset r | .module r | .func r | .cls r | .bytearray r | .gen _ r | .iter _ r => some r
         | _ => none
       match u with
       | some u =>
         let n := (elemRefs #[u] 0).toUInt32.toInt32.toInt
         -- not counted: it lives as long as the program
         if n ≤ 0 then return .int 0xFFFFFFFF
-        return .int ((valueRefs a 0).toNat + (n - 2) + (← (← cRefs.get) a[0]!))
+        -- what will call `__del__` refers to the object too
+        let own ← match a[0]! with | .obj _ _ (.owned g _) => pure (if ← g.owns then 1 else 0) | _ => pure 0
+        return .int ((valueRefs a 0).toNat + (n - 2 - own) + (← (← cRefs.get) a[0]!))
       | none =>
         if a[0]! matches .bytes _ | .tuple _ then
           let n := contentRefs a 0

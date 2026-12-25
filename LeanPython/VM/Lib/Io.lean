@@ -851,7 +851,7 @@ def initStringIO : BaseIO Unit := do
   regS t "__getstate__" "" fun v _ => do
     let (_, s) ← sioSt v
     let d ← match ← dictOf? v with
-      | some d => pure (Value.dict (← mkU (← rdDict d).copy))
+      | some d => if (← rdDict d).live == 0 then pure Value.none else pure (.dict (← mkU (← rdDict d).copy))
       | none => pure .none
     return .tuple #[.str s.buf, (match s.nl.readnl with | some x => .str x | none => .none), .int s.pos, d]
   regS t "__setstate__" "state, /" fun v a => do

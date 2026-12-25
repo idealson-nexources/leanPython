@@ -566,7 +566,7 @@ initialize do
     audit "socket.sendto" #[a[0]!, a.back!]
     return .int (← sockCall s true "sendto" #[.i s.fd, .b b, .i b.size, .i f, .b ad, .i ad.size])
   let sendMsg (s : Sock) (data : Value) (ad : ByteArray) (flags : Int) (control : M ByteArray) : M Value := do
-    let bufs ← (← try fastArr data catch e => if ← isExc e "TypeError" then typeError "sendmsg() argument 1 must be an iterable" else throw e).mapM bytesArg
+    let bufs ← (← fastOr data (return "sendmsg() argument 1 must be an iterable")).mapM bytesArg
     let mut iov := ByteArray.empty
     for h : i in [0:bufs.size] do iov := iov ++ leBytes (toI (← dataPtr bufs[i])) 8 ++ leBytes bufs[i].size 8
     let iov' := iov
@@ -603,7 +603,7 @@ initialize do
     sendMsg s a[0]! ad (← cInt? a[2]! 0) do
       let mut ctl := ByteArray.empty
       if !(a[1]! matches .unbound) then
-        for x in ← (try fastArr a[1]! catch e => if ← isExc e "TypeError" then typeError "sendmsg() argument 2 must be an iterable" else throw e) do
+        for x in ← fastOr a[1]! (return "sendmsg() argument 2 must be an iterable") do
           let what := "[sendmsg() ancillary data items]() argument must be "
           if (← special x "__getitem__").isNone || x.prim matches .bytes _ then typeError s!"{what}3-item sequence, not {← typeName x}"
           let t ← toArr x
@@ -618,7 +618,8 @@ initialize do
     let (k, bs, cm, fl, ad) ← recvmsg (← get v) #[n.toNat] (← if a[1]! matches .unbound then pure 0 else ssize a[1]!) (← cInt? a[2]! 0)
     return .tuple #[.bytes (bs[0]!.extract 0 k), cm, .int fl, ad]
   regS sockT "recvmsg_into" "buffers, ancbufsize=0, flags=0, /" fun v a => do
-    let ms ← (← try fastArr a[0]! catch e => if ← isExc e "TypeError" then typeError "recvmsg_into() argument 1 must be an iterable" else throw e).mapM needWritable
+    let ms ← (← fastOr a[0]! (return "recvmsg_into() argument 1 must be an iterable")).mapM fun b => do
+      try needWritable b catch _ => typeError "recvmsg_into() argument 1 must be an iterable of single-segment read-write buffers"
     let (k, bs, cm, fl, ad) ← recvmsg (← get v) (ms.map (·.nbytes)) (← if a[1]! matches .unbound then pure 0 else ssize a[1]!) (← cInt? a[2]! 0)
     let mut left := k
     for m in ms, b in bs do
