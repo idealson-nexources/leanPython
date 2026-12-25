@@ -157,7 +157,15 @@ A free block begins with the address of another one, never with what a cell begi
       else return n
     wr (arg + 16) (← scan start (start + (← rd (area + 16))) (← rd (arg + 16)))
   return true
-@[extern c inline "({ extern uint8_t lp_gc_block(size_t, size_t, size_t, size_t, size_t); mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_gc_block, (void*)#1); lean_box(0); })"]
+/-- When no arena can be had any more (`RLIMIT_AS`), the allocator takes its pages from the system one by one, and `mi_heap_visit_blocks` shows those of them
+only that their thread has left, as it does with the full ones. This is called for the pages that the thread fills, and sees to these; at 0x68 in its
+description, a page of an arena has the number 7 (`MI_MEM_ARENA`). Those that other threads fill are seen later. -/
+@[export lp_gc_own] private def ownBlock (heap area b size arg : USize) : BaseIO Bool := do
+  if (← rd32 ((← rd (area + 48)) + 0x68)) == 7 then return true
+  block heap area b size arg
+@[extern c inline "({ extern uint8_t lp_gc_block(size_t, size_t, size_t, size_t, size_t), lp_gc_own(size_t, size_t, size_t, size_t, size_t); \
+  mi_heap_visit_blocks(mi_heap_main(), false, (mi_block_visit_fun*)lp_gc_block, (void*)#1); \
+  mi_theap_visit_blocks(mi_theap_get_default(), false, (mi_block_visit_fun*)lp_gc_own, (void*)#1); lean_box(0); })"]
 private opaque visitPrim (arg : USize) : BaseIO Unit
 
 /-- For `tracemalloc`: called for each area; the objects that hold a text, bytes, an array or a cell get its mark (`Tracemalloc.markPrim`). -/
