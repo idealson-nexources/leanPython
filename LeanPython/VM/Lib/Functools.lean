@@ -176,8 +176,8 @@ def initFunctools : BaseIO Unit := do
     call c.infoT #[.int c.hits, .int c.misses, (c.max.map fun n => Value.int n).getD .none, .int c.tab.live]
   regS lruT "cache_clear" "" fun v _ => do (← ld v).modify ({ · with tab := Dict.empty, hits := 0, misses := 0 }); return .none
   regS lruT "__reduce__" "" fun v _ => getattr v "__qualname__"
-  regS lruT "__copy__" "" fun v _ => return v
-  regS lruT "__deepcopy__" "memo, /" fun v _ => return v
+  regRaw lruT "__copy__" fun a _ => return a[0]!
+  regRaw lruT "__deepcopy__" fun a _ => return a[0]!
   regS lruT "__get__" "instance, owner=, /" fun v a => return if a[0]! matches .none then v else .meth a[0]! v
   defMod "_functools" do
     return [("__doc__", .str "Tools that operate on functions."), ("partial", partialT), ("_lru_cache_wrapper", lruT),

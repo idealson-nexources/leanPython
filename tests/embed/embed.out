@@ -37,6 +37,40 @@ interpreter 2, made 6
 1
 1
 = 0
+== places
+start 0
+  home: PREFIX:/nowhere
+  prefix: PREFIX
+  exec_prefix: /nowhere
+  program: /nowhere/bin/host
+  full path: /nowhere/bin/host
+  last entry: /nowhere/lib/python3.12/lib-dynload
+  True ok
+start 1
+  home: PREFIX:/nowhere
+  prefix: PREFIX
+  exec_prefix: /nowhere
+  program: /nowhere/bin/host
+  full path: /nowhere/bin/host
+  last entry: /nowhere/lib/python3.12/lib-dynload
+  True ok
+start 2
+  home: PREFIX:/nowhere
+  prefix: PREFIX
+  exec_prefix: /nowhere
+  program: /some/where/else
+  full path: /nowhere/bin/host
+  last entry: /nowhere/lib/python3.12/lib-dynload
+  True ok
+start 3
+  home: PREFIX
+  prefix: PREFIX
+  exec_prefix: PREFIX
+  program: /some/where/else
+  full path: /nowhere/bin/host
+  last entry: PREFIX/lib/python3.12/lib-dynload
+  True ok
+= 0
 == config -O -c import sys; print(sys.argv, sys.executable, sys.flags.optimize, sys.warnoptions); sys.exit(4) a b
 verbose 0, optimize 1, argv 3 -c, program /nowhere/bin/host
 ['-c', 'a', 'b'] /nowhere/bin/host 1 ['error']

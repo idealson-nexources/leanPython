@@ -2,7 +2,7 @@ import datetime, decimal, io, itertools, zlib, struct, array, collections, funct
 def t(s):
     try: r = repr(eval(s))[:60]
     except Exception as e: r = f"{type(e).__name__}: {e}"
-    print(s, "->", r)
+    print(s, "->", re.sub("0x[0-9a-f]+", "0x", r))
 for s in '''datetime.date("x")
 datetime.date("x", 1)
 datetime.date(1.5)

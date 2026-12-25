@@ -77,6 +77,7 @@ initialize do
   perInterp Mon.asked 0
   perInterp Mon.wanted 0
   perInterp Mon.watching false
+  perInterp frameEval 0
   perInterp Mon.restarts 0
   -- the state of modules that CPython writes in C
   perInterp AsyncioMod.cancelledError .none

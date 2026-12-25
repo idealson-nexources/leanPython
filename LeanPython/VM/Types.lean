@@ -212,9 +212,13 @@ def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
     if given enc then typeError "encoding without a string argument"
     if given errs then typeError "errors without a string argument"
     return .empty
+  let named (v : Value) (n : String) : M String := do
+    match v.prim with
+    | .str s => return s
+    | _ => typeError s!"{if arr then "bytearray" else "bytes"}() argument '{n}' must be str, not {← argTypeName v}"
   if let .str s := v.prim then
     if !given enc then typeError "string argument without an encoding"
-    return ← encodeS s (← strArg enc "encoding") (← strArg (if given errs then errs else .str "strict") "errors")
+    return ← encodeS s (← named enc "encoding") (← if given errs then named errs "errors" else pure "strict")
   if given enc then typeError "encoding without a string argument"
   if given errs then typeError "errors without a string argument"
   let count (n : Int) : M ByteArray := do
@@ -248,7 +252,11 @@ def initProtocols : BaseIO Unit := do
         -- answered by the other operand
         | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex ..
         | .bytes _, .bytearray _ | .bytes _, .mview _ | .set _, .dview .. | .fset _, .dview .. => return .notImpl
-        | x, _ => return ((← primCmp op a[0]! (cmpPrim a[1]! x)).map Value.bool).getD .notImpl
+        | x, _ => match ← primCmp op a[0]! (cmpPrim a[1]! x) with
+          | some r => return .bool r
+          | none =>
+            if ← bytesWarn.get then warnMixed op x a[1]!
+            return .notImpl
     regN t "__repr__" 0 0 fun a => return .str (← reprV a[0]!)
     if [setT, fsetT].any (isCls t ·) then
       reg t "__repr__" fun a _ => do
@@ -260,11 +268,14 @@ def initProtocols : BaseIO Unit := do
           -- a list of what the object itself says that it holds
           let es ← (← toArr a[0]!).mapM fun x => do memoryLeft; reprV x
           listed s!"{n}(\{" es "})")
+    if isCls t bytesT then regN t "__str__" 0 0 fun a => return .str (← strV a[0]!)
     if isCls t bytearrayT then
-      reg t "__repr__" fun a _ => do
-        let s ← reprV a[0]!.prim
-        if isCls (typeOf a[0]!) t then return .str s
-        return .str ((← typeName a[0]!) ++ (s.drop "bytearray".length).toString)
+      let shown (v : Value) : M Value := do
+        let s ← reprV v.prim
+        if isCls (typeOf v) t then return .str s
+        return .str ((← typeName v) ++ (s.drop "bytearray".length).toString)
+      regO t "__repr__" 0 fun a => shown a[0]!
+      regO t "__str__" 0 fun a => do warnBytes "str() on a bytearray instance"; shown a[0]!
     if [listT, dictT, setT, bytearrayT, keysT, itemsT].any (isCls t ·) then regV t "__hash__" .none
     else regN t "__hash__" 0 0 fun a => return .int (← hashV a[0]!).toInt64.toInt
     let own ← clsName t

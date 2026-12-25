@@ -9,37 +9,22 @@ What still differs from CPython 3.12.16 in the language, the built-in types and 
 
 ## 1. What a program can meet
 
-### 1.1 `-b` and `-bb` say nothing
-
-```python
-# options: -bb
-print("a" == b"a")
-```
-
-```text
-CPython: BytesWarning: Comparison between bytes and string
-here:    False
-```
-
-`sys.flags.bytes_warning` and the warning filter are right (`Lib/Sys.lean`, `warnList`); nothing raises the warning. CPython warns when text is compared with bytes, bytes with an integer, for `str(b"")`, and for a key found in a dict by an equal hash. Files: `Ops.lean` (equality), `Strings.lean` (`str`), `Containers.lean`. The test must cost nothing without the option: look at a flag only once the types are known to differ.
-
-### 1.2 A weak reference lives as long as `vars(o)`
+### 1.2 A dict taken before the first weak reference
 
 ```python
 import weakref
 class C: pass
-o = C(); r = weakref.ref(o); d = vars(o)
-del o; print(r() is None)
-o = C(); r = weakref.ref(o); d = vars(o); o.__dict__ = {}
-del o; print(r() is None)
+o = C(); o.a = 1
+weakref.finalize(o, print, "finalized", o.__dict__)
+del o; print("end")
 ```
 
 ```text
-CPython: True / True
-here:    False / False
+CPython: finalized {'a': 1} / end
+here:    end / finalized {'a': 1}
 ```
 
-`__del__` runs at the right time; only weak references wait. The instance and its `__dict__` are one cell. The correction would be a cell of its own at the first `__dict__` (`fwd` exists in `Value.lean`), but every access to an attribute then takes the long way: measure it.
+An instance and its `__dict__` are one cell. `o.__dict__` gives the attributes a cell of their own when the instance already has a weak reference (`dictApart`, `Objects.lean`; `takeBack`, `Obj.lean`; `tests/conformance/weakref_vars.py`); a dict taken before stays the cell of the instance, and a weak reference made later lives as long as it. `__del__` runs at the right time. Doing it at every `__dict__` was tried: this program is then right, but reading an attribute while a program holds the dict takes 1,455 instructions in place of 494, and `o.__dict__["a"] = i; o.a` 4,247 in place of 2,552.
 
 ### 1.3 Finalizers: when they run
 
@@ -115,23 +100,6 @@ here:    end
 ```
 
 All that a container holds is released before the first finalizer or callback runs, so the reference is gone too.
-
-### 1.5 Special methods that do not count their arguments
-
-```python
-import itertools, collections, decimal, datetime
-D = decimal.Decimal
-for f in (lambda: D(1).__add__()), (lambda: D(1).__hash__(1)), (lambda: itertools.chain.__class_getitem__()), (lambda: collections.deque.__class_getitem__(1, 2)), (lambda: datetime.date(1, 1, 1).__sub__()):
-    try: print(f())
-    except TypeError as e: print("TypeError", e)
-```
-
-```text
-CPython: TypeError expected 1 argument, got 0 / TypeError expected 0 arguments, got 1 / TypeError chain.__class_getitem__() takes exactly one argument (0 given) / TypeError deque.__class_getitem__() takes exactly one argument (2 given) / TypeError expected 1 argument, got 0
-here:    NotImplemented / 1 / itertools.chain[None] / collections.deque[1] / NotImplemented
-```
-
-Worse, Lean writes `Error: index out of bounds` and a backtrace of C on the standard error. These methods are registered with `reg` and read `a[1]!` without a check. Best corrected at one place: let `reg` know how many arguments a special name takes. `int`, `list`, `dict` and `str` count well. Seen also in `classmethod(1).__get__()` and `property().__get__()`; try every method of every type with too few and too many arguments.
 
 ### 1.6 Capsules that hold no pointer
 
@@ -223,16 +191,14 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 
 | Subject | What happens | Where |
 |---|---|---|
-| PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 4 |
 | `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |
 | `_PyObject_GenericGetAttrWithDict` with a dict of the caller and `suppress` | an `AttributeError` raised by the `__get__` of a descriptor comes out; CPython forgets it and returns NULL without an exception | `genericGetAttrWithDict`, `Capi/TypeApi.lean` |
 | An instance of a type of C whose `tp_alloc` fails | the exception is written to the standard error, and the instance is made without its block of C; CPython raises | `Capi/Type.lean`, where the block of a new instance is made |
 | `PyType_FromSpec` and its kind, when `PyType_Ready` fails | the block of the type is not given back: a leak each time | `fromSpec`, `Capi/TypeApi.lean` |
 | A class that C code has seen | never ends (3 KB each) | `Capi/Type.lean` |
 | Suites of packages: `greenlet` 1 test, `gevent` 3, `multidict` 13, `pandas` 6 | fail here and not with CPython | `tests/packages/suites.txt`, last column |
-| Embedding: `pyvenv.cfg` beside the program | not read, `test_embed.test_init_pyvenv_cfg` | `Interpreter/Embed.lean` |
 | `id()` of a class is not the address of its type, `id()` of a text or number no address at all | `ctypes` code that writes the slots of a built-in type ends the process (`forbiddenfruit`: `curse(int, "__add__", f)`) | `Capi/Type.lean`; the branch `stay` changes the first |
-| `_PyRuntime`, private functions of the parser, version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds, the hash seed in `PyConfig` | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
+| Version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds, the hash seed in `PyConfig` | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
 
 `docs/c-api.md`, "Not done", has the causes and the order. The three lines on `suppress`, `tp_alloc` and `PyType_Ready` come from reading the code (25 December 2026): write the extension that shows each one first.
 
@@ -365,20 +331,12 @@ here:    bytes: False
 
 ### 3.8 Texts of errors
 
-`docs/programs/argument_errors.py` asks many constructors and methods with wrong arguments; `.out` is what CPython 3.12.16 prints. 29 lines differ on `e30da26`, most by the order of the checks (the type of an argument before the number of arguments, or the reverse).
+`python3 tests/arguments/compare.py CPYTHON LEANPYTHON` calls every function and method of the modules in C with 0 to 6 plain objects and with a keyword, and prints what the two answer differently, by kind: 575 calls of 27,426, in 10 seconds. How each function counts its arguments, where it is not the usual way, is in `argForms` (`Obj.lean`). What is left, the most frequent first:
 
-```python
-for f in (lambda: enumerate()), :
-    try: f()
-    except TypeError as e: print(e)
-```
-
-```text
-CPython: enumerate() missing required argument 'iterable'
-here:    enumerate() missing required argument 'iterable' (pos 1)
-```
-
-The one left of those that the tests of 24 December 2026 compared.
+- which check comes first, on an object that is closed or of an abstract class of `io` and `mmap`: `m.write()` says that the map is closed, not that an argument is missing;
+- names that CPython gives to a constructor in C and not to the class: `sha3_224()` for each of `sha3_*` and `shake_*`, `make_encoder()`, `lru_cache()`, `teedataobject`;
+- "an integer is required" where C does not ask for `__index__`: `__setstate__` of iterators, `os.major`, `os.minor`, `os.makedev`;
+- a path that is refused: "expected str, bytes or os.PathLike object" or "open: path should be string, bytes or os.PathLike", function by function.
 
 ### 3.9 A buffer that is written only at the end
 
@@ -460,6 +418,25 @@ here:    ^^^^^^^^^^^^^^^^^^^^
 ```
 
 When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
+
+```python
+import sys, traceback
+class A:
+    def __eq__(self, x): raise ValueError
+def f(x):
+    match x:
+        case 1:
+            pass
+try: f(A())
+except ValueError: print(traceback.extract_tb(sys.exc_info()[2])[1].line)
+```
+
+```text
+CPython: case 1:
+here:    match x:
+```
+
+The line of a warning or an error of the comparison is that of `match`: `P.val` has no position (`matchP`, `Eval.lean`).
 
 ### 3.13 `sys.exit` while a sub-interpreter starts
 

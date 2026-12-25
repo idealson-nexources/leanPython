@@ -13,6 +13,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - `python3 tests/reads.py`, `tests/writes.py`, `tests/cells.py`, `tests/turns.py` — checks of the source: reads made too early, writes that the collector would not hear of, global cells and whose they are (interpreter, thread, all), who may give the turn (the GIL)
 - `LEANPYTHON_GCCHECK=1` — every collection is compared with a full search; for the tests, slow
 - `LEANPYTHON_GCSTATS=1` — each search of the collector says how many cells it went through, how many it left aside, and how many of these it read again
+- `python3 tests/arguments/compare.py CPYTHON LEANPYTHON [word ...]` — wrong arguments given to every function and method of the modules in C: which errors differ
 - `tests/packages.sh [name ...]` — pip, setuptools, build backends and native packages, from PyPI
 - `tests/packages/pip.sh [package ...]` — only a new venv, `pip install` of the ten native packages from PyPI (wheels) and a program for each; `EXE=` chooses the interpreter
 - `tests/replacements.sh [-v] [name ...]` — compare the replacements of third-party packages with output recorded from the real ones (`-v` shows what they refuse)
@@ -61,7 +62,7 @@ LeanPython/
     Regex.lean, NdArray.lean, Native.lean — helpers behind the replacements of third-party packages
     docs.txt, ast_nodes.txt, stdlib_names.txt, usage.txt, ssl_errors.txt — tables included in the binary
   Interpreter.lean, Interpreter/Core.lean — entry points: interpret (from Lean), runProgram (from the CLI)
-  Interpreter/Cli.lean — options and environment; Interpreter/Embed.lean — `Py_Initialize`, `PyConfig`… (from C)
+  Interpreter/Places.lean — where a program that embeds finds its library (`getpath.py`); Interpreter/Cli.lean — options and environment; Interpreter/Embed.lean — `Py_Initialize`, `PyConfig`… (from C)
   Lexer/, Parser/, AST/ — first lexer and parser, kept for their tests; the VM only uses `AST/Types`
   Interpreter/{Eval,Types}.lean, Runtime/, Stdlib/ — former engine, no longer imported by anything (kept on purpose)
 PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time (`Start.lean`: keeps the Lean compiler out of the executable)

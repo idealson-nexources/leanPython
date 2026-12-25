@@ -8,7 +8,7 @@ namespace LeanPython.VM
 /-- Register a method taking between `lo` and `hi` arguments besides `self`; keywords in
 `names` are moved to their position. `self` is passed as its builtin value. -/
 def regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value) (names : List String := []) : BaseIO Unit :=
-  reg c name fun a kw => do
+  regRaw c name fun a kw => do
     if a.isEmpty then typeError s!"unbound method {name}() needs an argument"
     let mut a := a.modify 0 Value.prim
     let given := a.size - 1
@@ -34,6 +34,8 @@ def regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value)
 def opt (a : Array Value) (i : Nat) (d : Value := .none) : Value :=
   match a[i]? with | none | some .unbound => d | some v => v
 
+/-- The type of a wrong argument, as `_PyArg_BadArgument` says it. -/
+def argTypeName (v : Value) : BaseIO String := do if v matches .none then return "None" else typeName v
 def strArg (v : Value) (what : String) : M String := do
   match v.prim with
   | .str s => return s

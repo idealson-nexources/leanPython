@@ -1,0 +1,1 @@
+test_largefile: in the suite two tests more were skipped, the disk had less than the 6 GB that they ask; alone with 9.7 GB free: run 16, 0 fail, 4 skipped, as with e30da26.

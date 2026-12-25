@@ -1,5 +1,6 @@
 /- Entry points: start the interpreter and run a program from source text or from a file. -/
 import LeanPython.VM.Lib
+import LeanPython.Interpreter.Places
 import Std.Sync.Mutex
 
 set_option autoImplicit false
@@ -448,13 +449,18 @@ def prepare (cf : Config) : IO (Array String) := do
     | none => if cf.embedded then onPath (cf.programName.getD "python3") else launchPath exe)
   libRoot.set (own ++ "/lib/python3.12")
   if ((← IO.getEnv "LEANPYTHON_LIB").getD "").isEmpty then Vfs.root.set (own ++ "/lib")
-  match cf.paths with
-  | some p => return p
-  | none =>
+  let env ← if cf.paths.isSome then pure #[] else do
     let env ← match cf.pythonPath with
       | some p => pure (some p)
       | none => if cf.ignoreEnv then pure none else IO.getEnv "PYTHONPATH"
-    return ((env.getD "").splitOn ":").toArray.filter (!·.isEmpty) ++ (← libPath)
+    pure (((env.getD "").splitOn ":").toArray.filter (!·.isEmpty))
+  let library ← libPath
+  let found ← findPlaces cf (← executable.get) env library
+  foundPlaces.set (found.map (·.1))
+  if let some (p, build) := found then
+    if build then config.modify ({ · with isBuild := 1 })
+    return p.paths
+  return cf.paths.getD (env ++ library)
 where
   /-- Where the shell would find this program; empty if nowhere. -/
   onPath (n : String) : IO String := do

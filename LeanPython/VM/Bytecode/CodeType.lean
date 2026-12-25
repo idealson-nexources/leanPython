@@ -181,6 +181,17 @@ def unitAt (v : Value) (p : Nat) (first : Bool) : M Nat := do
     at_ := at_ + r.units
   return (found <|> any <|> onLine <|> line).getD 0
 
+/-- The unit that suspends a generator at this position, or that made it (`none`). -/
+def yieldAt (v : Value) (p : Option Nat) : M (Option Nat) := do
+  let code := (← rawOf v).code
+  let some p := p | return (List.range (code.size / 2)).find? fun i => code[2 * i]!.toNat == Op.RETURN_GENERATOR
+  let (l, el, c, ec) := unpackPos p
+  let mut at_ := 0
+  for r in ← runsOf v do
+    if r.loc == { l, el, c, ec } then for i in [at_:at_ + r.units] do if code[2 * i]!.toNat == Op.YIELD_VALUE then return some i
+    at_ := at_ + r.units
+  return none
+
 def lnotab (rs : Array Run) (first : Int) : ByteArray := Id.run do
   let mut out := ByteArray.empty
   let mut at_ := 0
@@ -265,7 +276,7 @@ def build (i : CodeInfo) (r : Raw) (like : Option Value) : M Value := do
       let params := if nargs == c.info.params.size then c.info.params else c.info.slotNames.extract 0 nargs
       return (← Compile.mkCode { c.info with
         name := i.name, qual := i.qual, file := i.file, line := i.line, npos := i.npos, nposonly := i.nposonly, nkw := i.nkw, hasVar := i.hasVar
-        hasKw := i.hasKw, flags := i.flags, params, raw := some r } c.body).self
+        hasKw := i.hasKw, flags := i.flags, params, raw := some r, remade := i.remade } c.body).self
   | none => pure ()
   let doc : Option String := match r.consts[0]?.getD .none with | .str s => some s | _ => none
   let info := codedInfo { i with params, kind := kindOf i.flags, doc } r
@@ -310,7 +321,7 @@ def sourceCodes (file : String) : M (Array VM.Code) := do
 
 /-- The tree of a code object that has run a lot, if its source is still there and gives the same bytecode. -/
 def asTree (c : VM.Code) : M (Option VM.Code) := do
-  if ← Compile.observes c.info.file then return none
+  if ← Compile.observes c.info then return none
   -- another function with this code may have got the tree
   if !(← codeOf c.self).info.coded then return some (← codeOf c.self)
   let .mk #[.run u] _ _ := c.body | return none
@@ -388,6 +399,7 @@ def namesOf (r : Raw) (k : Nat) : Array String := (r.locals.filter (·.2 &&& k !
 
 initialize do
   codeUnit.set unitAt
+  yieldUnit.set yieldAt
   let bytesArg (v : Value) (n : String) : M ByteArray := do match v.prim with | .bytes b => return b | _ => typeError s!"{n} must be bytes, not {← typeName v}"
   let tup (v : Value) (n : String) : M (Array Value) := do match v.prim with | .tuple b => return b | _ => typeError s!"{n} must be tuple, not {← typeName v}"
   let strs (a : Array String) : Value := .tuple (a.map .str)
@@ -440,13 +452,13 @@ initialize do
     issue "DeprecationWarning" "co_lnotab is deprecated, use co_lines instead."
     return .bytes (lnotab (← runsOf v) (← codeOf v).info.line)
   let opt (n : Int) : Value := if n == -1 then .none else .int n
-  reg codeT "co_positions" fun a _ => do
+  regO codeT "co_positions" 0 fun a => do
     let mut out := #[]
     for r in ← runsOf a[0]! do
       let v := Value.tuple #[opt r.loc.l, opt r.loc.el, opt r.loc.c, opt r.loc.ec]
       for _ in [0:r.units] do out := out.push v
     mkIter "positions_iterator" (.arr out 0)
-  reg codeT "co_lines" fun a _ => do
+  regO codeT "co_lines" 0 fun a => do
     let mut out : Array (Nat × Nat × Int) := #[]
     let mut at_ := 0
     for r in ← runsOf a[0]! do
@@ -456,17 +468,17 @@ initialize do
       | none => out := out.push (at_, stop, r.loc.l)
       at_ := stop
     mkIter "line_iterator" (.arr (out.map fun (s, e, l) => .tuple #[.int s, .int e, opt l]) 0)
-  reg codeT "_varname_from_oparg" fun a _ => do
-    let n ← index a[1]!
-    let r ← rawOf a[0]!
+  regS codeT "_varname_from_oparg" "oparg" fun v a => do
+    let n ← index a[0]!
+    let r ← rawOf v
     match if n < 0 then none else r.locals[n.toNat]? with
     | some (s, _) => return .str s
     | none => raise "IndexError" "tuple index out of range"
   reg codeT "replace" fun a kw => do
     namedOnce kw "replace()"
-    if a.size > 1 then typeError s!"replace() takes 0 positional arguments but {a.size - 1} were given"
+    if a.size > 1 then typeError "replace() takes no positional arguments"
     let c ← codeOf a[0]!
-    let mut i := c.info
+    let mut i := { c.info with remade := true }
     let num (v : Value) (n : String) : M Nat := do
       let n' ← index v
       if n' > 0x7fffffff || n' < -0x80000000 then raise "OverflowError" s!"Python int too large to convert to C int"

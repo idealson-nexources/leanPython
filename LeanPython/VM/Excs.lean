@@ -88,9 +88,8 @@ def initExcs : BaseIO Unit := do
     | .dict r => for (k, v) in (← rdDict r).items do setattr a[0]! (← strArg k "attribute name") v
     | _ => typeError "state is not a dictionary"
     return .none
-  reg baseExcT "with_traceback" fun a _ => do setattr a[0]! "__traceback__" a[1]!; return a[0]!
-  reg baseExcT "add_note" fun a _ => do
-    if a.size != 2 then typeError s!"BaseException.add_note() takes exactly one argument ({a.size - 1} given)"
+  regO baseExcT "with_traceback" 1 fun a => do setattr a[0]! "__traceback__" a[1]!; return a[0]!
+  regO baseExcT "add_note" 1 fun a => do
     if !(a[1]!.prim matches .str _) then typeError s!"note must be a str, not '{← typeName a[1]!}'"
     match ← tryAttr a[0]! "__notes__" with
     | some (.list r) => (r.ref (Array Value)).modify (·.push a[1]!)
@@ -292,7 +291,10 @@ def initExcs : BaseIO Unit := do
   reg grp "__str__" fun a _ => do
     let n ← match ← excField a[0]! "exceptions" with | .tuple xs => pure xs.size | _ => pure 0
     return .str s!"{← strV (← excField a[0]! "message")} ({n} sub-exception{if n == 1 then "" else "s"})"
-  reg grp "derive" fun a _ => do call grp #[← excField a[0]! "message", a[1]!]
+  reg grp "derive" fun a kw => do
+    if !kw.isEmpty then typeError "BaseExceptionGroup.derive() takes no keyword arguments"
+    if a.size != 2 then typeError s!"function takes exactly 1 argument ({a.size - 1} given)"
+    call grp #[← excField a[0]! "message", a[1]!]
   let matcher (v : Value) : M (Value → M Bool) := do
     let isT (t : Value) : BaseIO Bool := do match t with | .cls _ => isSubclassRaw t baseExcT | _ => return false
     if ← isT v then return fun e => isSubclassRaw (typeOf e) v
@@ -300,8 +302,13 @@ def initExcs : BaseIO Unit := do
       if ← ts.allM (fun t => do isT t) then return fun e => ts.anyM fun t => isSubclassRaw (typeOf e) t
     else if !(v matches .cls _) && (← lookupMro (← typeOfM v) "__call__").isSome then return fun e => do truthy (← call v #[e])
     typeError "expected a function, exception type or tuple of exception types"
-  reg grp "split" fun a _ => do let (x, y) ← splitExc a[0]! (← matcher a[1]!); return .tuple #[x, y]
-  reg grp "subgroup" fun a _ => return (← splitExc a[0]! (← matcher a[1]!)).1
+  let two (n : String) (f : Value → Value → M Value) := reg grp n fun a kw => do
+    if !kw.isEmpty then typeError s!"BaseExceptionGroup.{n}() takes no keyword arguments"
+    arity n (a.extract 1 a.size) 1 1
+    let (x, y) ← splitExc a[0]! (← matcher a[1]!)
+    f x y
+  two "split" fun v w => return .tuple #[v, w]
+  two "subgroup" fun v _ => return v
   regClass grp "__class_getitem__" fun a _ => do (← aliasHook.get) a[0]! a[1]!
   match ← lookupMro baseExcT "__new__", ← lookupMro baseExcT "__init__" with
   | some (.bi _ _ f), some (.bi _ _ g) => excFns.set ((← rdFn f).fn, (← rdFn g).fn)

@@ -419,7 +419,7 @@ def createInterp (flags : Nat) (ownGil : Bool) : BaseIO (Except String USize) :=
     syncOut
   else if let .error e ← (audit "cpython.PyInterpreterState_New" #[]).toBaseIO then return .error (← said e)
   let id ← interpCount.modifyGet fun n => (n + 1, n + 1)
-  let p ← calloc 65536
+  let p ← calloc interpRoom
   interps.modify (·.push { ptr := p, id })
   let t ← newState p
   bindState t
@@ -507,7 +507,7 @@ where
 /-- Calls waiting: a ring written by any thread, or by a signal handler. Operations: 0 how many, 1 put, 2 function of the first, 3 its argument, 4 drop it, 5 a new lock (in a
 new process, whose other threads are gone). -/
 @[extern c inline "({ static size_t f_[32], a_[32]; static unsigned r_, w_; static char l_; size_t x_ = 0; if (#1 == 5) __atomic_clear(&l_, __ATOMIC_RELEASE); while (__atomic_test_and_set(&l_, __ATOMIC_ACQUIRE)) ; \
-  if (#1 == 0) x_ = w_ - r_; else if (#1 == 1) { if (w_ - r_ < 32) { f_[w_ % 32] = #2; a_[w_ % 32] = #3; w_++; x_ = 1; } } else if (#1 == 2) x_ = f_[r_ % 32]; else if (#1 == 3) x_ = a_[r_ % 32]; else if (#1 == 4) r_++; \
+  if (#1 == 0) x_ = w_ - r_; else if (#1 == 1) { if (w_ - r_ < 31) { f_[w_ % 32] = #2; a_[w_ % 32] = #3; w_++; x_ = 1; } } else if (#1 == 2) x_ = f_[r_ % 32]; else if (#1 == 3) x_ = a_[r_ % 32]; else if (#1 == 4) r_++; \
   __atomic_clear(&l_, __ATOMIC_RELEASE); x_; })"]
 private opaque pendPrim (op : UInt8) (f a : USize) : BaseIO USize
 @[noinline] private def pend (op : UInt8) (f a : USize := 0) : BaseIO USize := pendPrim op f a

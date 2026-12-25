@@ -419,26 +419,88 @@ def setExcField (e : Value) (n : String) (v : Value) : BaseIO Unit := do
 def fnV (name : String) (f : Fn) (kind : Nat := 0) : BaseIO Value := return .bi name kind (← mkU ({ fn := f } : NFn))
 
 /-- Least and greatest number of arguments of the special methods that CPython makes from the slots of a type. -/
-def slotArity (name : String) : Option (Nat × Nat) :=
-  if ["__repr__", "__str__", "__hash__", "__iter__", "__next__", "__len__", "__neg__", "__pos__", "__abs__", "__invert__", "__bool__", "__int__",
-    "__float__", "__index__", "__await__", "__aiter__", "__anext__", "__del__"].contains name then some (0, 0)
-  else if ["__setattr__", "__setitem__", "__set__"].contains name then some (2, 2)
-  else if ["__pow__", "__rpow__", "__get__"].contains name then some (1, 2)
-  else if ["__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__", "__getattribute__", "__delattr__", "__getitem__", "__delitem__", "__contains__",
-    "__delete__", "__divmod__", "__rdivmod__"].contains name then some (1, 1)
-  else if ["add", "sub", "mul", "matmul", "mod", "truediv", "floordiv", "lshift", "rshift", "and", "xor", "or"].any (fun o =>
-    ["__" ++ o ++ "__", "__r" ++ o ++ "__", "__i" ++ o ++ "__"].contains name) || name == "__ipow__" then some (1, 1)
-  else none
+def slotCounts : Std.HashMap String (Nat × Nat) := Std.HashMap.ofList (
+  (["__repr__", "__str__", "__hash__", "__iter__", "__next__", "__len__", "__neg__", "__pos__", "__abs__", "__invert__", "__bool__", "__int__",
+    "__float__", "__index__", "__await__", "__aiter__", "__anext__", "__del__"].map (·, 0, 0))
+  ++ (["__setattr__", "__setitem__", "__set__"].map (·, 2, 2))
+  ++ (["__pow__", "__rpow__", "__get__"].map (·, 1, 2))
+  ++ (["__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__", "__getattribute__", "__delattr__", "__getitem__", "__delitem__", "__contains__",
+    "__delete__", "__divmod__", "__rdivmod__", "__ipow__", "__buffer__", "__release_buffer__"].map (·, 1, 1))
+  ++ (["add", "sub", "mul", "matmul", "mod", "truediv", "floordiv", "lshift", "rshift", "and", "xor", "or"].flatMap fun o =>
+    ["__" ++ o ++ "__", "__r" ++ o ++ "__", "__i" ++ o ++ "__"].map (·, 1, 1)))
+/-- Number of arguments of the other special methods, which CPython lists as `METH_NOARGS` or `METH_O` wherever it has them. -/
+def plainCounts : Std.HashMap String Nat := Std.HashMap.ofList (
+  (["__reduce__", "__sizeof__", "__copy__", "__reversed__", "__length_hint__", "__trunc__", "__floor__", "__ceil__", "__complex__", "__bytes__",
+    "__getnewargs__", "__fspath__", "__dir__", "__getstate__", "__subclasses__"].map (·, 0))
+  ++ (["__reduce_ex__", "__setstate__", "__deepcopy__", "__class_getitem__", "__instancecheck__", "__subclasscheck__", "__format__", "__mro_entries__"].map (·, 1)))
+def slotArity (name : String) : Option (Nat × Nat) := slotCounts[name]?
+/-- Methods that CPython defines beside the slot (`METH_COEXIST`): their errors are those of any method. -/
+def beside (cls name : String) : Bool :=
+  (name == "__contains__" && (cls == "dict" || cls == "set" || cls == "frozenset")) || (name == "__getitem__" && (cls == "dict" || cls == "list"))
 /-- The error of a special method called with the wrong arguments, when CPython makes it from a slot (`wrap_binaryfunc`…). -/
 def slotArgs (cls name : String) (count : Nat) (kw : Bool) : M Unit := do
-  if ["list.__getitem__", "dict.__getitem__", "dict.__contains__", "set.__contains__", "frozenset.__contains__"].contains (cls ++ "." ++ name) then return
+  if beside cls name then return
   match slotArity name with
   | none => return
   | some (lo, hi) =>
   if kw then typeError s!"wrapper {name}() takes no keyword arguments"
   if count < lo || count > hi then
     let k := if count < lo then lo else hi
-    typeError s!"{if hi == 2 then " " else ""}expected {if lo == hi then "" else if count < lo then "at least " else "at most "}{k} argument{if k == 1 then "" else "s"}, got {count}"
+    -- repeated by a number (`wrap_indexargfunc`): counted by `PyArg_UnpackTuple`, as what has an optional argument
+    let byIndex := ["__mul__", "__rmul__", "__imul__"].contains name && ["str", "bytes", "bytearray", "list", "tuple", "deque", "array"].contains cls
+      || name == "__buffer__" || name == "__release_buffer__"
+    typeError s!"{if hi == 2 || byIndex then " " else ""}expected {if lo == hi then "" else if count < lo then "at least " else "at most "}{k} argument{if k == 1 then "" else "s"}, got {count}"
+
+/-- How CPython reads the arguments of a function, where its errors are not those of the usual ways (`argForms`). -/
+inductive ArgForm where
+  /-- As if keywords could be given: Argument Clinic, for a method that asks for its class (`METH_METHOD`). -/
+  | key
+  /-- `PyArg_ParseTuple`. -/
+  | parse
+  /-- The same, in a function called without a vector (`METH_VARARGS`): it does not tell its module or class when it refuses keywords. -/
+  | parse0
+  /-- `PyArg_UnpackTuple` in such a function. -/
+  | unpack0
+deriving BEq
+/-- Functions as `module.name` or `class.name`, those of `builtins` without a module. The lists come from calls of every function and method of the
+modules in C, by CPython 3.12.16. -/
+def argForms : Std.HashMap String ArgForm := Std.HashMap.ofList (
+  let l (f : ArgForm) (s : String) := (s.splitOn " ").map (·, f)
+  l .key "Compress.__copy__ Compress.__deepcopy__ Compress.compress Compress.copy Compress.flush Decompress.__copy__ Decompress.__deepcopy__ Decompress.copy Decompress.flush \
+Element.__copy__ Element.__setstate__ Element.append Element.extend Element.itertext Element.makeelement BufferedRandom.truncate BufferedReader.truncate BufferedWriter.truncate \
+BytesIO.getbuffer FileIO.close FileIO.read FileIO.readinto FileIO.truncate FileIO.write _BufferedIOBase.detach _BufferedIOBase.read _BufferedIOBase.read1 _BufferedIOBase.write \
+_IOBase.fileno _IOBase.seek _IOBase.truncate _TextIOBase.detach _TextIOBase.read _TextIOBase.readline _TextIOBase.write Connection.create_collation \
+Connection.create_window_function Connection.blobopen Connection.create_function Future.exception Future.get_loop Future.remove_done_callback Future.set_exception Future.set_result \
+Pickler.dump Unpickler.find_class Unpickler.load SHA256Type.copy SHA512Type.copy md5.copy sha1.copy SimpleQueue.get_nowait ZoneInfo._unpickle ZoneInfo.dst ZoneInfo.tzname \
+ZoneInfo.utcoffset array.__reduce_ex__ array.extend array.fromfile array.tofile arrayiterator.__reduce__ xmlparser.ExternalEntityParserCreate xmlparser.Parse xmlparser.ParseFile \
+xmlparser.SetAllocTrackerActivationThreshold xmlparser.SetAllocTrackerMaximumAmplification xmlparser.SetBillionLaughsAttackProtectionActivationThreshold \
+xmlparser.SetBillionLaughsAttackProtectionMaximumAmplification xmlparser.UseForeignDTD _csv.field_size_limit SRE_Scanner.match SRE_Scanner.search DirEntry.is_junction DirEntry.is_symlink"
+  ++ l .parse "RLock._acquire_restore SemLock._rebuild _curses.tparm date.__format__ time.__format__ datetime.__reduce_ex__ time.__reduce_ex__ deque.insert posix.kill posix.killpg \
+posix.sched_setaffinity posix.sched_setparam posix.sched_setscheduler posix.setpgid posix.tcsetpgrp posix.waitid posix.waitpid socket.getsockopt socket.listen socket.recv \
+socket.recvfrom socket.recvmsg socket.recvmsg_into socket.send socket.sendall socket.sendmsg"
+  ++ l .parse0 "_ctypes.PyObj_FromPtr _json.scanstring _socket.CMSG_LEN _socket.CMSG_SPACE _socket.gethostbyaddr _socket.gethostbyname _socket.gethostbyname_ex _socket.getnameinfo \
+_socket.getprotobyname _socket.getservbyname _socket.getservbyport _socket.htons _socket.inet_aton _socket.inet_ntoa _socket.inet_ntop _socket.inet_pton _socket.ntohs \
+_socket.socketpair _socket.sethostname _socket.if_nametoindex _thread.stack_size date.fromordinal datetime.strptime datetime.utcfromtimestamp faulthandler.unregister ossaudiodev.open time.clock_getres time.clock_gettime \
+time.clock_gettime_ns time.clock_settime time.clock_settime_ns time.ctime time.get_clock_info time.gmtime time.localtime time.pthread_getcpuclockid time.strftime"
+  ++ l .unpack0 "_functools.reduce time.asctime")
+/-- The error of the function `qual`, whose last name is `name`, that takes `lo` to `hi` arguments and was called with `n` and `kw` keywords, when it
+is one of `argForms`. -/
+def formArgs (qual name : String) (lo hi n kw : Nat) : M Unit := do
+  let some f := argForms[qual]? | return
+  let s (n : Nat) : String := if n == 1 then "" else "s"
+  let few := n < lo
+  let k := if few then lo else hi
+  match f with
+  | .key =>
+    if hi == 0 then typeError s!"{name}() takes no arguments"
+    if n + kw > hi then typeError s!"{name}() takes at most {hi} {if n == 0 then "keyword " else ""}argument{s hi} ({n + kw} given)"
+    if few then typeError s!"{name}() takes {if lo < hi then "at least" else "exactly"} {lo} positional argument{s lo} ({n} given)"
+  | .parse | .parse0 =>
+    if kw > 0 then typeError s!"{if f == .parse then qual else name}() takes no keyword arguments"
+    if few || n > hi then typeError s!"{name}() takes {if lo == hi then "exactly" else if few then "at least" else "at most"} {k} argument{s k} ({n} given)"
+  | .unpack0 =>
+    if kw > 0 then typeError s!"{name}() takes no keyword arguments"
+    if few || n > hi then typeError s!"{name} expected {if lo == hi then "" else if few then "at least " else "at most "}{k} argument{s k}, got {n}"
 
 /-- Is `f` the method `name` of `object`? -/
 def isObjectFn (f : Value) (name : String) : BaseIO Bool := do
@@ -473,13 +535,42 @@ def regV (c : Value) (name : String) (v : Value) : BaseIO Unit := do
   if let .cls r := c then
     modDict (← rdCls r).ns (·.setStr name v)
     if name == "__del__" then modCls r ({ · with hasDel := true })
+/-- Is it a method that CPython makes from a slot (`wrapper_descriptor`)? -/
+def fromSlot (c : Value) (name : String) : BaseIO Bool := do
+  if !slotNames.contains name then return false
+  return !beside (← match c with | .cls r => (·.name) <$> rdCls r | _ => pure "") name
+/-- Register a method that counts its arguments itself. -/
+def regRaw (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
+  regV c name (.bi name (if ← fromSlot c name then 2 else 1) (← mkU ({ fn := f, owner := c } : NFn)))
+/-- A method of `c` that takes `hi` arguments at most was called with `n`, which are too few or too many, or with keywords. -/
+@[noinline] def badCount (c : Value) (name : String) (lo hi n kw : Nat) : M Value := do
+  let cls ← match c with | .cls r => (·.name) <$> rdCls r | _ => pure ""
+  formArgs s!"{cls}.{name}" name lo hi n kw
+  slotArgs cls name n (kw > 0)
+  if kw > 0 then typeError s!"{cls}.{name}() takes no keyword arguments"
+  typeError (if hi == 0 then s!"{cls}.{name}() takes no arguments ({n} given)" else s!"{cls}.{name}() takes exactly one argument ({n} given)")
+/-- `taking` for the usual numbers: these closures hold little, and little is counted at each call. -/
+private def taking0 (bad : Nat → Nat → M Value) (f : Fn) : Fn := fun a kw => if a.size == 1 && kw.isEmpty then f a kw else bad (a.size - 1) kw.size
+private def taking1 (bad : Nat → Nat → M Value) (f : Fn) : Fn := fun a kw => if a.size == 2 && kw.isEmpty then f a kw else bad (a.size - 1) kw.size
+/-- `f`, which may then read its arguments without counting them: `self` and `lo` to `hi` others. -/
+@[noinline] def taking (c : Value) (name : String) (lo hi : Nat) (f : Fn) : BaseIO Fn := do
+  let bad := badCount c name lo hi
+  if hi == 0 then return taking0 bad f
+  if lo == 1 && hi == 1 then return taking1 bad f
+  return fun a kw => if lo < a.size && a.size ≤ hi + 1 && kw.isEmpty then f a kw else bad (a.size - 1) kw.size
+/-- The special method `name` with a check of its arguments, where the name says how many it takes. An action: a function would look for the name
+at each call of the method. -/
+def countedAs (c : Value) (name : String) (f : Fn) : BaseIO Fn := do
+  match slotCounts[name]? with
+  | some (lo, hi) => taking c name lo hi f
+  | none => match plainCounts[name]? with
+    | some n => taking c name n n f
+    | none => return f
 /-- Register a method on a built-in class. -/
-def reg (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
-  let k ← if !slotNames.contains name then pure 1 else do
-    -- methods CPython defines beside the slot (`METH_COEXIST`)
-    let t ← match c with | .cls r => (·.name) <$> rdCls r | _ => pure ""
-    pure (if (name == "__contains__" && ["dict", "set", "frozenset"].contains t) || (name == "__getitem__" && ["dict", "list"].contains t) then 1 else 2)
-  regV c name (.bi name k (← mkU ({ fn := f, owner := c } : NFn)))
+def reg (c : Value) (name : String) (f : Fn) : BaseIO Unit := do regRaw c name (← countedAs c name f)
+/-- Register a method that takes `n` arguments besides `self`: none (`METH_NOARGS`) or one (`METH_O`). -/
+def regO (c : Value) (name : String) (n : Nat) (f : Array Value → M Value) : BaseIO Unit := do
+  regRaw c name (← taking c name n n fun a _ => f a)
 /-- Computed attribute of a built-in class. -/
 def regGet (c : Value) (name : String) (get : Value → M Value) (set : Option (Value → Value → M Unit) := none) (member : Bool := false) : BaseIO Unit := do
   regV c name (.desc member (← mkU ({ name, owner := c, get, set } : DescData)))
@@ -496,8 +587,10 @@ def regStatic (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
       if !(s matches .cls _) then typeError s!"{← tpName c}.__new__(X): X is not a type object ({← typeName s})"
       typeError s!"{← tpName c}.__new__({← tpName s}): {← tpName s} is not a subtype of {← tpName c}"
     typeError s!"{← tpName c}.__new__(): not enough arguments"
-def regClass (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
+/-- Register a class method that counts its arguments itself. -/
+def regClassRaw (c : Value) (name : String) (f : Fn) : BaseIO Unit := do
   regV c name (.bi name 3 (← mkU ({ fn := f, owner := c } : NFn)))
+def regClass (c : Value) (name : String) (f : Fn) : BaseIO Unit := do regClassRaw c name (← countedAs c name f)
 def builtin (name : String) (f : Fn) : BaseIO Unit := do
   modDict builtinsD (·.setStr name (.bi name 0 (← mkU ({ fn := f, owner := .str "builtins" } : NFn))))
 
@@ -740,10 +833,26 @@ def funcDict (r : U) : BaseIO U := do
   let d := (← rdFunc r).attrs
   let x ← rdDict d
   return if x.slots[0]? matches some Value.dummy then x.fwd.getD d else d
+-- An instance and its `__dict__` are one cell, until a program asks for the `__dict__` of an instance that has weak references: these must end with
+-- the instance, also when the dict goes on. The attributes then get a cell of their own (`instDict`), to which `fwd` leads, and come back as soon as
+-- nothing else holds it: with `fwd`, no attribute is found the quick way. The cell of the instance is
+-- then marked, by one item (`live`) that is not there: no program holds it. Without the mark it may be a dict that the instance had before
+-- `o.__dict__ = d`, and that a program still has.
+/-- Is this cell marked, and is its `fwd` a cell that nothing else holds, C and the watchers of dicts included? -/
+@[extern c inline "({ lean_object* d_ = ((lean_ref_object*)#1)->m_value; lean_object* f_ = lean_is_scalar(d_) ? lean_box(0) : lean_ctor_get(d_, 4); uint8_t r_ = 0; \
+  if (!lean_is_scalar(f_) && lean_is_exclusive(d_) && lean_is_exclusive(f_) && lean_ctor_get(d_, 2) == lean_box(1) && !lean_array_size(lean_ctor_get(d_, 0))) { lean_object* c_ = lean_ctor_get(f_, 0); r_ = lean_is_exclusive(c_) && !(c_->m_other & 129); } r_; })"]
+private opaque aloneFwdPrim (d : @& U) : BaseIO Bool
+@[noinline] private def takeBack (d : @& U) : BaseIO Unit := do
+  let some f := (← rdDict d).fwd | return
+  let x ← rdDict f
+  modDict d fun old => { x with slots := old.slots, guard := old.guard, fwd := none }
 /-- The dict of attributes of an object, if it has one. -/
 def dictOf? (v : Value) : BaseIO (Option U) := do
   match v with
-  | .obj (.cls r) d _ => if (← rdCls r).hasDict then return some ((← rdDict d).fwd.getD d) else return none
+  | .obj (.cls r) d _ =>
+    if !(← rdCls r).hasDict then return none
+    if ← aloneFwdPrim d then takeBack d
+    return some ((← rdDict d).fwd.getD d)
   | .func r => return some (← funcDict r)
   | .module d => return some d
   | .obj _ d _ => return some d
@@ -1330,6 +1439,9 @@ initialize warnHook : Cell (String → String → Nat → M Unit) ← mkCell fun
 /-- Issue a warning about a source line: category, message, file, line. -/
 initialize warnAtHook : Cell (String → String → String → Nat → M Unit) ← mkCell fun _ _ _ _ => pure ()
 def issue (cat msg : String) (level : Nat := 1) : M Unit := do (← warnHook.get) cat msg level
+/-- `-b`: say when bytes are compared with text or a number, or made into text. -/
+initialize bytesWarn : Cell Bool ← mkCell false
+@[noinline] def warnBytes (msg : String) : M Unit := do if ← bytesWarn.get then issue "BytesWarning" msg
 /-- Close a dropped generator, given the owner contents. -/
 initialize closeHook : Cell (Value → M Unit) ← mkCell fun _ => pure ()
 

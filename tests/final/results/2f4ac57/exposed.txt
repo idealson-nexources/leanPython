@@ -1,0 +1,21 @@
+measure-2f4ac57/exposed1.jsonl 38 parts; no result: []
+  better test_ast.test_ast ('FAIL', 'test.test_ast.test_ast.AST_Tests.test_issue31592')
+  better test_ast.test_ast ('FAIL', 'test.test_ast.test_ast.ConstantTests.test_singletons')
+  counts test_ast.test_ast [165, 2, 2, 0] [165, 0, 2, 0]
+  better test_finalization ('FAIL', 'test.test_finalization.LegacyFinalizationTest.test_legacy_resurrect')
+  better test_finalization ('FAIL', 'test.test_finalization.SimpleFinalizationTest.test_non_gc_resurrect')
+  counts test_finalization [18, 2, 0, 0] [18, 0, 0, 0]
+measure-2f4ac57/exposed2.jsonl 38 parts; no result: []
+  better test_ast.test_ast ('FAIL', 'test.test_ast.test_ast.AST_Tests.test_issue31592')
+  better test_ast.test_ast ('FAIL', 'test.test_ast.test_ast.ConstantTests.test_singletons')
+  counts test_ast.test_ast [165, 2, 2, 0] [165, 0, 2, 0]
+  better test_finalization ('FAIL', 'test.test_finalization.LegacyFinalizationTest.test_legacy_resurrect')
+  better test_finalization ('FAIL', 'test.test_finalization.SimpleFinalizationTest.test_non_gc_resurrect')
+  counts test_finalization [18, 2, 0, 0] [18, 0, 0, 0]
+measure-2f4ac57/exposed3.jsonl 38 parts; no result: []
+  better test_ast.test_ast ('FAIL', 'test.test_ast.test_ast.AST_Tests.test_issue31592')
+  better test_ast.test_ast ('FAIL', 'test.test_ast.test_ast.ConstantTests.test_singletons')
+  counts test_ast.test_ast [165, 2, 2, 0] [165, 0, 2, 0]
+  better test_finalization ('FAIL', 'test.test_finalization.LegacyFinalizationTest.test_legacy_resurrect')
+  better test_finalization ('FAIL', 'test.test_finalization.SimpleFinalizationTest.test_non_gc_resurrect')
+  counts test_finalization [18, 2, 0, 0] [18, 0, 0, 0]

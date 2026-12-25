@@ -426,7 +426,7 @@ initialize do
     r.modify fun e => sized { e with attrib := x }
   let elArg (fn i : String) (v : Value) : M Unit := do
     if !(← isEl v) then typeError s!"{fn}() argument{i} must be xml.etree.ElementTree.Element, not {← typeName v}"
-  regS t "append" "subelement, /" fun v a => do elArg "append" "" a[0]!; addKid (← el v) a[0]!; return .none
+  regS t "append" "subelement, /" fun v a => do elArg "append" " 1" a[0]!; addKid (← el v) a[0]!; return .none
   regS t "clear" "" fun v _ => do
     (← el v).modify fun e => { e with text := .none, tail := .none, attrib := .unbound, kids := #[], room := 0 }
     return .none

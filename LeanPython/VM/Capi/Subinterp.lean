@@ -2,6 +2,7 @@
 import LeanPython.VM.Capi.Run
 import LeanPython.VM.Capi.Module
 import LeanPython.VM.Capi.Abstract
+import LeanPython.VM.Capi.Frame
 import LeanPython.VM.Mod
 import LeanPython.VM.Bytecode.TestApi
 set_option autoImplicit false
@@ -534,9 +535,35 @@ initialize interpEnd.modify (·.push fun _ => do
         decRef? copy
     decRef p)
 
+/-- `_PyImport_ClearExtension`: a module made in one step is forgotten. -/
+def clearExtension (n f : String) : M Unit := do
+  let some d := (← single.get)[(n, f)]? | return
+  poke (d + Off.mdef.m_init) 0
+  let copy ← peek (d + Off.mdef.m_copy)
+  poke (d + Off.mdef.m_copy) 0
+  decRef? copy
+  if (← stateMods.get).contains (← peek (d + Off.mdef.m_index)) then discard <| stateRemove d
+  single.modify (·.erase (n, f))
+
 -- ============================================================
 -- What `_testinternalcapi` looks at
 -- ============================================================
+
+/-- The list that gets the names of the functions whose frames are evaluated. -/
+initialize evalRecords : Cell Value ← mkCell .none
+initialize perInterp evalRecords .none
+/-- `record_eval`, called as any evaluator written in C is. -/
+@[export PyLean_test_record_eval] def recordEval (ts f : USize) (exc : UInt32) : BaseIO USize := do
+  let bad ← int0 do
+    if let .func r ← fromC (← peek (f + Off.iframe.f_funcobj)) then discard <| callMeth (← evalRecords.get) "append" #[.str (← rdFunc r).name]
+  if bad != 0 then return 0
+  evalFrameDefault ts f exc
+@[extern c inline "({ extern size_t PyLean_test_record_eval(size_t, size_t, uint32_t); (size_t)PyLean_test_record_eval; })"] private opaque recordEvalAt (u : Unit) : USize
+/-- `_PyInterpreterState_SetEvalFrameFunc` on the interpreter that runs. -/
+def evalWith (f : USize) : M Value := do
+  start
+  setEvalFrameFunc (← peek ((← tstate.get) + Off.ts.interp)) f
+  return .none
 
 initialize Bytecode.moreTests.modify fun old => do return (← old) ++ [
   ← fnS "_testinternalcapi" "pending_identify" "interpid, /" fun a => do
@@ -550,15 +577,14 @@ initialize Bytecode.moreTests.modify fun old => do return (← old) ++ [
       if let some i := ← seen.get then return .int i
       pause
     return .none,
+  ← fnS "_testinternalcapi" "set_eval_frame_record" "list, /" fun a => do
+    if !(a[0]!.prim matches .list _) then typeError "argument must be a list"
+    evalRecords.set a[0]!
+    evalWith (recordEvalAt ()),
+  ← fnS "_testinternalcapi" "set_eval_frame_default" "" fun _ => evalWith 0,
   ← fnS "_testinternalcapi" "clear_extension" "name, filename, /" fun a => do
     let (.str n, .str f) := (a[0]!.prim, a[1]!.prim) | typeError "clear_extension() takes a name and a file"
-    let some d := (← single.get)[(n, f)]? | return .none
-    poke (d + Off.mdef.m_init) 0
-    let copy ← peek (d + Off.mdef.m_copy)
-    poke (d + Off.mdef.m_copy) 0
-    decRef? copy
-    if (← stateMods.get).contains (← peek (d + Off.mdef.m_index)) then discard <| stateRemove d
-    single.modify (·.erase (n, f))
+    clearExtension n f
     return .none]
 
 end LeanPython.VM.Capi

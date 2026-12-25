@@ -1102,6 +1102,15 @@ is read as it is by then. `strict`: a key that comes meanwhile is an error, as i
   | 1 => return false
   | n + 2 => restEntries s strict n f
 
+/-- `warnBytes`, where `x` was asked whether it equals `y` and does not know: bytes look at the class of the other object, texts and numbers do not. -/
+@[noinline] def warnMixed (op : CmpOp) (x y : Value) : M Unit := do
+  if !(op matches .eq | .notEq) then return
+  match x.prim, y.prim with
+  | .bytes _, .str _ => warnBytes "Comparison between bytes and string"
+  | .bytes _, .int _ | .bytes _, .bool _ => warnBytes "Comparison between bytes and int"
+  | .bytearray _, .str _ => warnBytes "Comparison between bytearray and string"
+  | _, _ => pure ()
+
 mutual
 
 /-- Comparison of plain builtin values; `none` if undefined for these types. -/
@@ -1261,6 +1270,9 @@ partial def richcmp (op : CmpOp) (a b : @& Value) : M Value := do
   let user : Value → Bool | .obj .. | .cls _ | .mproxy _ => true | _ => false
   if !user a && !user b then
     if let some r ← primCmp op a b then return .bool r
+    if ← bytesWarn.get then
+      warnMixed op a b
+      warnMixed op b a
   else
     if (op == .eq || op == .notEq) && ((a matches .mview _) || (b matches .mview _)) then
       if let some r ← (← viewEqHook.get) a b then return .bool (r == (op == .eq))
@@ -1289,7 +1301,11 @@ partial def cmpTry (op : CmpOp) (a b x y : @& Value) (name : String) : M (Option
   else match x, y.prim with
   -- integers and floats leave wider numbers to the other operand, whose class may answer something else
   | .int _, .float _ | .int _, .complex .. | .bool _, .float _ | .bool _, .complex .. | .float _, .complex .. => return none
-  | _, _ => return (← primCmp op (cmpPrim a b) (cmpPrim b a)).map .bool
+  | _, _ => match ← primCmp op (cmpPrim a b) (cmpPrim b a) with
+    | some r => return some (.bool r)
+    | none =>
+      if ← bytesWarn.get then warnMixed op x y
+      return none
 
 /-- `a is b or a == b`, as containers compare. -/
 partial def eqv (a b : @& Value) : M Bool := do
@@ -1859,6 +1875,8 @@ partial def strV (v : @& Value) : M String := do
       | r => typeError s!"__str__ returned non-string (type {← typeName r})"
     | none => reprV v
   | .mproxy v => recurse " while getting the str of an object" (strV v)
+  | .bytes _ => warnBytes "str() on a bytes instance"; reprV v
+  | .bytearray _ => warnBytes "str() on a bytearray instance"; reprV v
   | _ => reprV v
 
 /-- `repr(v)`, which may be an instance of a subclass of `str`. -/

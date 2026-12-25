@@ -254,7 +254,7 @@ initialize do
   for (t, n) in [(readerT, "reader"), (writerT, "writer")] do
     regStatic t "__new__" fun _ _ => typeError s!"cannot create '_csv.{n}' instances"
   let two (a : Array Value) : M Unit := do
-    if a.isEmpty || a.size > 2 then typeError s!"expected at {if a.isEmpty then "least 1 argument" else "most 2 arguments"}, got {a.size}"
+    if a.isEmpty || a.size > 2 then typeError s!" expected at {if a.isEmpty then "least 1 argument" else "most 2 arguments"}, got {a.size}"
   let mk (a : Array Value) (kw : Kw) : M (Value × Dia) := do
     let v ← callKw dialectT (a.extract 1 2) kw
     return (v, ← dia v)

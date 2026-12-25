@@ -440,18 +440,18 @@ def isTracer (i : CodeInfo) : Bool :=
     && !i.file.startsWith "<frozen" && (i.file.splitOn "/lib/python3.12/").length == 1
 
 /-- Code whose bytecode is run, for the specialized instructions that it shows: 0 none, 1 what is typed at the prompt,
-2 all but the library, 3 all (`-X adaptive`). -/
+2 all but the library (copies that the program made of its code count as the program's), 3 all (`-X adaptive`). -/
 initialize observing : Cell Nat ← mkCell 0
 /-- Among the names of code that asks for specialized instructions, or that holds such code. -/
 def asksAdaptive : String := "adaptive="
 def ofLibrary (file : String) : Bool :=
   file.startsWith "<frozen" || (file.splitOn "/lib/python3.12/").length > 1 || (file.splitOn "/PythonLib/cpython/").length > 1
-/-- Does the code of this file show the forms that its instructions take? -/
-@[noinline] def observes (file : String) : BaseIO Bool := do
+/-- Does this code show the forms that its instructions take? -/
+@[noinline] def observes (i : CodeInfo) : BaseIO Bool := do
   match ← observing.get with
   | 0 => return false
-  | 1 => return file == "<stdin>"
-  | 2 => return !ofLibrary file
+  | 1 => return i.file == "<stdin>"
+  | 2 => return i.remade || !ofLibrary i.file
   | _ => return true
 def mkCodeT (info : CodeInfo) (body : Thunk Block) : BaseIO Code := do
   if info.names.back? == some asksAdaptive then if !ofLibrary info.file then observing.modify (max 2)
