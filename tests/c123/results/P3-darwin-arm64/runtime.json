@@ -1,0 +1,47 @@
+{
+ "campaign": "C123",
+ "corpus": "v1",
+ "candidate": "P3",
+ "sha": "6c9612730f7b728f74c7fe3724c731fe6235c829",
+ "subject": "Tests of the three lots of 25 December, on macOS",
+ "local_changes": [],
+ "untracked": 1,
+ "platform": "darwin-arm64",
+ "system": "Darwin 27.3",
+ "lean": "leanprover/lean4:v4.37.1",
+ "cpython_target": "3.12.16",
+ "version_text": "3.12.16 (main, Jan  1 2026, 00:00:00) [LeanPython, Lean 4.37.1]",
+ "soabi": "cpython-312-darwin",
+ "binary": {
+  "path": ".lake/build/bin/leanPython",
+  "sha256": "ec5e061ea24cc37dfec40d56ba0c36d3b17f54ee4f8d4146a576fd946bbb78e3",
+  "bytes": 55895288,
+  "libraries": [
+   "/usr/lib/libc++.dylib (compatibility version 1.0.0, current version 1.0.0)",
+   "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)"
+  ],
+  "standard_library": "in the program: CPython 3.12.16's, unmodified; `_json` and other modules of C are Lean code"
+ },
+ "build": [
+  "install elan; the toolchain comes from lean-toolchain",
+  "git clone https://github.com/idealson-nexources/leanPython && cd leanPython && git checkout 6c9612730f7b728f74c7fe3724c731fe6235c829",
+  "lake build",
+  "macOS: Xcode's command line tools; Homebrew's openssl@3, sqlite. Linux: tests/build.sh installs what it needs"
+ ],
+ "launch": "env -i PATH=/usr/bin:/bin HOME=$HOME LANG=C.UTF-8 TZ=UTC PYTHONHASHSEED=0 PYTHONDONTWRITEBYTECODE=1 LEANPYTHON_CACHE= .lake/build/bin/leanPython -s PROGRAM",
+ "never_set": [
+  "LEANPYTHON_REPLACEMENTS",
+  "LEANPYTHON_LIB"
+ ],
+ "fallback_to_cpython": "none exists",
+ "packages": "extension modules made for cpython-312 of the same system are loaded as they are",
+ "limits": [
+  "the program was built at db6b74b; the commits after it change tests only",
+  "macOS arm64 only so far: Linux x86-64 not run by this session",
+  "modules that CPython always loads and this start does not: codecs, encodings, time, zipimport, _thread, _signal, _warnings, _weakref, marshal, _codecs, _imp, _frozen_importlib",
+  "threads made by C code: RecursionError at about 400 calls",
+  "nis is absent",
+  "compressed bytes differ from a CPython linked with Apple's zlib 1.2.12",
+  "a shell of Odoo takes about 7 s against 1 to 2 without a cache of compiled code"
+ ]
+}
