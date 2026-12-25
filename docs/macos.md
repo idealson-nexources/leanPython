@@ -98,9 +98,14 @@ The last five were there since the port. The check of the failures against `know
 `tests/cpython/unexplained.py` does it now, and was seen to find them. **Run the suite in the foreground**: a shell lets what it starts with `&` ignore SIGINT, and
 `test_generators` and `test_pdb` then fail, with CPython too.
 
-## To check on Linux before `macos-check` is merged
+## Checked on Linux before `macos-check` was merged
 
-The branch starts from `07244e1`; the corrections above were built and run on macOS ARM64 only. Python 3.12.16 is `python3.12` here.
+On 25 December, joined to `main` (`c9c3b39`) and to the corrections of two crashes, on Linux x86-64 with CPython 3.12.16. `PyFrame_New` had the same fault there: with `c9c3b39`,
+`tests/capi/run.sh python3.12 newframe` stops. The seven new programs print under CPython on Linux what was recorded on macOS. Conformance passes with and without
+`LEANPYTHON_GCCHECK=1`, `tests/capi` 33 of 33 in both ways, `lake test`, the checks of the source, embedding (shared and static), the ten native packages, the suites of `gevent` and
+`uvloop` but for their known failures; the speed is the same (0.999, 64 programs). leanSpec's scripts pass (19 programs, 105 imports). CPython's whole suite is for the final check, after the merge.
+
+What was asked for:
 
 ```bash
 git fetch origin && git checkout macos-check
