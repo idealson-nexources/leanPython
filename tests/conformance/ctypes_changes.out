@@ -71,7 +71,7 @@ restype 600
 restype 600
 argtypes 5
 argtypes 6
-argtypes 6
+argtypes 2
 errcheck in the callback 8
 copy order ('TypeError', "a bytes-like object is required, not 'int'")
 copy clear ('BufferError', 'Existing exports of data: object cannot be re-sized')

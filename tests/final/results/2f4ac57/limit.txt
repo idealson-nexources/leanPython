@@ -1,0 +1,28 @@
+measure-e30da26 /home/user/v-e30da26
+  CAPITest 900 MB: status 139 
+  CAPITest 1000 MB: status 139 
+  CAPITest 1100 MB: status 139 
+  CAPITest 1200 MB: status 139 
+  CAPITest 1280 MB: status 139 
+  CAPITest 1320 MB: status 139 
+  CAPITest 1400 MB: status 1 RESULT test_capi.test_misc run 58 fail 2 err 0 skip 2 31.8 
+  deep-python.py on deep make 1.4 s {'VmPeak': 549, 'VmHWM': 365} collections [0, 0, 2]
+  deep-python.py off deep make 0.8 s {'VmPeak': 379, 'VmHWM': 310} collections [0, 0, 0]
+  deep-python.py on flat make 1.5 s {'VmPeak': 550, 'VmHWM': 373} collections [0, 0, 2]
+  deep-python.py under 400 MB: MemoryError status 1 
+  deep-python.py under 500 MB: on deep make 1.9 s {'VmPeak': 497, 'VmHWM': 386} collections [0, 0, 3] status 0 
+  deep-python.py under 700 MB: on deep make 1.7 s {'VmPeak': 684, 'VmHWM': 365} collections [0, 0, 2] status 0 
+measure-2f4ac57 /home/user/v-2f4ac57
+  CAPITest 900 MB: status 139 
+  CAPITest 1000 MB: status 139 
+  CAPITest 1100 MB: status 139 
+  CAPITest 1200 MB: status 139 
+  CAPITest 1280 MB: status 139 
+  CAPITest 1320 MB: status 1 RESULT test_capi.test_misc run 58 fail 1 err 0 skip 2 33.7 
+  CAPITest 1400 MB: status 1 RESULT test_capi.test_misc run 58 fail 1 err 0 skip 2 30.8 
+  deep-python.py on deep make 1.5 s {'VmPeak': 547, 'VmHWM': 363} collections [0, 0, 2]
+  deep-python.py off deep make 0.9 s {'VmPeak': 380, 'VmHWM': 312} collections [0, 0, 0]
+  deep-python.py on flat make 1.5 s {'VmPeak': 550, 'VmHWM': 377} collections [0, 0, 2]
+  deep-python.py under 400 MB: MemoryError status 1 
+  deep-python.py under 500 MB: on deep make 1.8 s {'VmPeak': 494, 'VmHWM': 385} collections [0, 0, 3] status 0 
+  deep-python.py under 700 MB: on deep make 1.4 s {'VmPeak': 679, 'VmHWM': 363} collections [0, 0, 2] status 0 
