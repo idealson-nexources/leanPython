@@ -165,7 +165,13 @@ partial def mdump (w : MW) (v : Value) (lvl : Nat := 0) : M MW := do
     w := { w with refs := w.refs.insert key w.refs.size }
     fl := 0x80
   let tag (w : MW) (c : Char) : MW := { w with out := w.out.push (c.toNat.toUInt8 ||| fl) }
-  let items (w : MW) (xs : Array Value) : M MW := xs.foldlM (fun w x => mdump w x (lvl + 1)) w
+  let items (w : MW) (xs : Array Value) : M MW := do
+    let mut w := w
+    for h : i in [0:xs.size] do
+      -- the text, and the table of what may be referred to
+      if i &&& 0xFFFF == 0xFFFF then sizeOk (3 * w.out.size + 24 * w.refs.size)
+      w ← mdump w xs[i] (lvl + 1)
+    return w
   match v with
   | .int n =>
     if -0x80000000 ≤ n && n ≤ 0x7FFFFFFF then return (tag w 'i').long n

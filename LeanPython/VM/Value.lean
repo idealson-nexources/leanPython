@@ -158,27 +158,40 @@ def alert : BaseIO Unit := do owed.set true; attention.set true
 -- - what a program asks for at once is tried first (`sizeOk`), and `MemoryError` raised;
 -- - for all the rest, once there is a limit, 1/16 of it is kept aside, in 8 parts. When the allocator finds nothing more it calls `lowMemory`, which gives
 --   half of them back: what was running succeeds, and `MemoryError` is raised before the next statement. They are kept aside again as soon as the program
---   has freed enough.
+--   has freed enough. When the system has no more addresses to give, a part is made of blocks of 8 KB in a heap of its own: the allocator never puts a
+--   small object where a large one was the first of its 32 MB, so a part in one piece could be given back for nothing.
 /-- 0: keep memory aside if there is a limit, from the system or, since the allocator never gives addresses back, from what is free there; 1: nothing is
 left: give some back, 1 if that was done; 2: 1 once after that; 3: keep aside again what was given back; 4: what this thread does from now on is no sign that
 nothing is left; 5: end of 4; 6: 3, then 1 if there is a limit and less than half
-of that is kept aside; 7: 3 after a collection: if half is, what was lacking before is forgotten. -/
-@[extern c inline "({ extern int getrlimit(int, void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); \
-  static struct { void* at; int ours; } part_[8]; static size_t size_; static int parts_, given_, busy_, known_; static __thread int quiet_; uint8_t op_ = #1, r_ = 0; \
+of that is kept aside; 7: 3 after a collection: if half is, what was lacking before is forgotten; 8: lend what is more than half, until 3 or 7: 1 if there was some; 9: 3, then 1 if
+all of it is kept aside. -/
+@[extern c inline "({ extern int getrlimit(int, void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern int madvise(void*, size_t, int); extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); \
+  static struct { void* at; int ours; } part_[8]; static size_t size_; static int parts_, given_, busy_, known_, rest_; static __thread int quiet_; uint8_t op_ = #1, r_ = 0; \
   if (op_ == 4 || op_ == 5) quiet_ = op_ == 4; \
   else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } \
-  else if (op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
+  else if (op_ == 8 ? parts_ <= 4 : op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
   else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
     if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
-    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; /* on macOS that many bytes mean no limit */ if (a_[0] == (size_t)-1 >> 1) a_[0] = -1; left_ = 0; \
-      while (parts_ > 0) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
-      size_ = a_[0] == (size_t)-1 ? 0 : a_[0] / 128 & ~(size_t)0xffff; size_ = size_ > 0x2000000 ? 0x2000000 : size_ && size_ < 0x200000 ? 0x200000 : size_; \
+    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; left_ = 0; \
+      while (parts_ > 0) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
+      size_ = a_[0] >= (size_t)-1 >> 1 /* no limit on macOS */ ? 0 : a_[0] / 128 & ~(size_t)0xffff; size_ = size_ > 0x2000000 ? 0x2000000 : size_ && size_ < 0x200000 ? 0x200000 : size_; \
       if (size_ && !known_) { known_ = 1; mi_register_deferred_free((mi_deferred_free_fun*)lp_low_memory, 0); } } \
-    if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, \n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n, -1, 0); part_[parts_].ours = p_ != (void*)-1; if (!part_[parts_].ours && !(p_ = mi_malloc(size_))) break; part_[parts_++].at = p_; } \
+    if (op_ == 8) { left_ = 4; r_ = 1; } \
+    else if (op_ == 3 && rest_ > 0) rest_--; \
+    else if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, \n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n, -1, 0); part_[parts_].ours = p_ != (void*)-1; \
+        if (!part_[parts_].ours) { if (!(p_ = mi_malloc(size_))) break; \
+          mi_free(p_); if (!(p_ = mi_heap_new())) break; \
+          char *from_ = 0, *last_ = 0; size_t k_ = size_ / 8192; \
+          for (;; k_--) { char* q_ = k_ ? (char*)mi_heap_malloc((mi_heap_t*)p_, 8192) : 0; if (k_ && !q_) break; \
+            if (last_ && q_ != last_ + 8192) { uintptr_t a_ = ((uintptr_t)from_ + 0x3FFF) & ~(uintptr_t)0x3FFF, b_ = ((uintptr_t)last_ + 8192) & ~(uintptr_t)0x3FFF; if (a_ < b_) madvise((void*)a_, b_ - a_, 4); from_ = q_; } \
+            else if (!last_) from_ = q_; \
+            if (!k_) break; last_ = q_; } \
+          if (k_) { rest_ = 4; mi_heap_destroy((mi_heap_t*)p_); break; } } \
+        part_[parts_++].at = p_; } \
       left_ = parts_ == 8 ? 8 : (left_ + parts_) / 2; } \
-    while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
+    while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
     __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } \
-  if (op_ == 6) r_ = size_ && parts_ < 4; else if (op_ == 7 && parts_ >= 4) given_ = 0; r_; })"]
+  if (op_ == 6) r_ = size_ && parts_ < 4; else if (op_ == 9) r_ = parts_ == 8; else if (op_ == 7 && parts_ >= 4) given_ = 0; r_; })"]
 private opaque keepAsidePrim (op : UInt8) : BaseIO UInt8
 @[noinline, export lp_keep_aside] def keepAside (op : UInt8) : BaseIO UInt8 := keepAsidePrim op
 /-- Called by the allocator now and then, and when it finds nothing (`force`): nothing is allocated here. -/
@@ -864,6 +877,9 @@ private def resize (s : PSet) (minused : Nat) : PSet :=
   else ⟨spread s.tab cap, s.used, s.used, s.guard, s.finger⟩
 /-- The same when a table is too full, or has too many of these marks. -/
 private def rebuild (s : PSet) : PSet := resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
+
+/-- Bytes of the table that one more element asks for, if this one is too full for it. -/
+def growth (s : @& PSet) : Nat := if (s.fill + 1) * 5 < (s.tab.size - 1) * 3 then 0 else 8 * above (if s.used ≥ 50000 then 2 * (s.used + 1) else 4 * (s.used + 1)) 8
 
 /-- `locate` as one number: twice the position, plus 1 when `k` is there. -/
 private partial def place (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M Nat :=

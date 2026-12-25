@@ -149,8 +149,8 @@ private opaque ownsLean (g : @& Guard) : Bool
 
 /-- What the threads that go on (daemons) hold: they stop where they are, and nothing of it ends, as in CPython. Some modules lose their names all the same
 (`shut`): `sys`, `builtins`, and those that a thread knows as objects; what only these names hold does end. A module of which a thread knows the
-dictionary alone, by a function, keeps it. By key (`heapKey`). -/
-def heldByThreads : M (Std.HashSet USize) := do
+dictionary alone, by a function, keeps it. By key (`heapKey`); and what gives the memory of this back. -/
+def heldByThreads : M ((USize → BaseIO Bool) × BaseIO Unit) := do
   let mut roots : Array Value := #[]
   for (_, s) in (← states.get).toList do
     let mut at_ := s.frame
@@ -159,21 +159,25 @@ def heldByThreads : M (Std.HashSet USize) := do
       roots := (roots ++ (← f.locals.get)).push (.dict f.globals)
       if let some u := f.ns then roots := roots.push (.dict u)
       at_ := f.back
-  if roots.isEmpty then return {}
-  let last : Std.HashSet USize := [sysModules, sysD, builtinsD].foldl (fun s r => s.insert r.addr) {}
-  let shut := (← reachable roots last false).foldl (fun s v => if let .module r := v.prim then s.insert r.addr else s) last
-  return (← reachable roots shut false).foldl (fun s v => match heapKey v with | some k => s.insert k | none => s) {}
+  if roots.isEmpty then return (fun _ => pure false, pure ())
+  let shut : Cell (Std.HashSet USize) ← mkCell ([sysModules, sysD, builtinsD].foldl (fun s r => s.insert r.addr) {})
+  let (seen, _) ← reach roots (fun v => do if let .module r := v.prim then shut.modify (·.insert r.addr)) (← shut.get) false
+  seen.free
+  let (held, all) ← reach roots (fun _ => pure ()) (← shut.get) false
+  -- without the memory to know, nothing ends
+  return (fun k => if all then held.has k else pure true, held.free)
 
 /-- Run the finalizers of the objects that the modules still reach, while everything they may use is still there, except of those that threads hold. -/
-def sweep (held : Std.HashSet USize := {}) : M Unit := do
+def sweep (held : USize → BaseIO Bool := fun _ => pure false) : M Unit := do
   if !(← anyDel.get) then return
   let mods := (← rdDict sysModules).items.filter fun (k, _) => !(k matches .str "sys" | .str "builtins")
   let main := mods.filter fun (k, _) => k matches .str "__main__"
-  let mut dying := #[]
-  for v in ← reachable ((main ++ mods).map (·.2)) do
-    if let .obj (.cls c) d (.owned g _) := v then if ownsLean g then if !(← rdCls c).builtin && !held.contains d.addr then dying := dying.push (v, g)
+  let dying ← mkCell #[]
+  let (seen, _) ← reach ((main ++ mods).map (·.2)) fun v => do
+    if let .obj (.cls c) d (.owned g _) := v then if ownsLean g then if !(← rdCls c).builtin then if !(← held d.addr) then dying.modify (·.push (v, g))
+  seen.free
   let own := (← rdDict sysD).items.filterMap fun (_, v) => match v with | .obj _ _ (.owned g _) => some g.addr | _ => none
-  for (v, g) in dying do
+  for (v, g) in ← dying.get do
     disarm g
     if let .obj c _ _ := v then
       if let some f := ← lookupMro c "__del__" then
@@ -221,15 +225,17 @@ def finish : M Bool := do
       Gc.base.set (1 <<< 60)
       discard <| collect 2 false
     -- then what the modules hold
-    let held ← heldByThreads
+    Gc.noDesk
+    let (held, forget) ← heldByThreads
     sweep held
     pending
     (← gcEnd.get)
     -- the names of the main module go away, private ones first
-    if !held.contains d.addr then for priv in [true, false] do
+    if !(← held d.addr) then for priv in [true, false] do
       for (k, _) in (← rdDict d).items do
         if let .str k := k then
           if k != "__builtins__" && (k.startsWith "_" && !k.startsWith "__") == priv then modDict d (·.setStr k .none)
+    forget
     pending
   (← signalHook.get)
   let ok2 ← flushStd

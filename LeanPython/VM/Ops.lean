@@ -241,7 +241,7 @@ def intOp (op : BinOp) (a b : Int) : M (Option Value) := do
     if a == 0 then zeroDiv "0.0 cannot be raised to a negative power"
     if (intToFloat a).isInf then raise "OverflowError" "int too large to convert to float"
     return some (.float (Float.pow (intToFloat a) (intToFloat b)))
-  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then raise "OverflowError" "too many digits in integer" else do sizeOk (b.toNat / 8); match a with
+  | .lShift => if b < 0 then valueError "negative shift count" else if a == 0 then return some (.int 0) else if b > 0x400000000 then raise "OverflowError" "too many digits in integer" else do sizeOk (3 * b.toNat / 8); match a with
     | .ofNat x => return some (.int (.ofNat (x <<< b.toNat)))
     | _ => return some (.int (a * (1 <<< b.toNat : Nat)))
   | .rShift => if b < 0 then valueError "negative shift count" else if b > a.natAbs.log2 then return some (.int (if a < 0 then -1 else 0)) else match a with
@@ -303,7 +303,7 @@ def primOp (op : BinOp) (a b : Value) : M (Option Value) := do
   match a, b with
   | .int x, .int y => intOp op x y
   | .float x, .float y => floatOp op x y
-  | .str x, .str y => if op == .add then sizeOk (x.utf8ByteSize + y.utf8ByteSize); return some (.str (x ++ y)) else return none
+  | .str x, .str y => if op == .add then textRoom x y.utf8ByteSize; return some (.str (x ++ y)) else return none
   | .tuple x, .tuple y => if op == .add then sizeOk (x.size + y.size) 8; return some (.tuple (if x.isEmpty then y else x ++ y)) else return none
   | .list x, .list y => if op == .add then let (x, y) := (← rdList x, ← rdList y); sizeOk (x.size + y.size) 8; return some (← mkList (x ++ y)) else return none
   | _, _ => other
@@ -679,8 +679,9 @@ def lend (last : Cell (Array Value)) (n : Nat) : BaseIO (Array Value × Bool) :=
   last.set a
   return (Array.replicate n .none, false)
 
-/-- Next item, or `none` at the end. -/
+/-- Next item, or `none` at the end. The loops of built-in functions ask here whether what they kept took the last of the memory. -/
 partial def next? (it : @& Value) : M (Option Value) := do
+  memoryLeft
   match it with
   | .iter _ r =>
     let v ← iterStep r
@@ -847,6 +848,7 @@ where
       match ← nextV it with
       | .unbound => return
       | x => if !(← f x) then return
+      memoryLeft
 
 /-- Refuse a number of times, the index `n` of `v`, that is no `Py_ssize_t`. -/
 def countOk (v : Value) (n : Int) : M Unit := do
@@ -858,8 +860,10 @@ def drain (it : Value) : M (Array Value) := do
   repeat do
     match ← nextV it with
     | .unbound => break
-    | x => out := out.push x
-    if out.usize &&& 0x3FFFF == 0 then sizeOk (out.size * 3) 8
+    | x =>
+      arrayRoom out
+      out := out.push x
+    memoryLeft
   return out
 /-- How many items `v` says that it has, once its iterator is there. Nothing here needs the number: what counts is that programs see the question,
 that an exception goes on, and that no list holds that much, with the `held` items that it has. Objects that would not run code of the program are
@@ -921,6 +925,7 @@ def listExtend (r : U) (v : @& Value) : M Unit := do
       match ← nextV it with
       | .unbound => break
       | x => listPush r x
+      memoryLeft
 
 -- ============================================================
 -- Equality, ordering, hashing
@@ -1280,7 +1285,9 @@ partial def setOf (a : @& Array Value) : M PSet := do
 partial def setAdd (s : PSet) (x : @& Value) : M PSet := do
   let h ← hashV x
   let (found, i) ← s.locate h x eqv
-  return if found then s else s.insertAt i h x
+  if found then return s
+  setRoom s
+  return s.insertAt i h x
 
 end
 
@@ -1292,7 +1299,7 @@ partial def setPut (r : Cell PSet) (h : UInt64) (k : Value) : M Unit := do
   if s.tab.size != size then drop s; return ← setPut r h k
   if found then return
   match s.tab[i]!.k with
-  | .unbound | .dummy => drop s; r.modify (·.insertAt i h k)
+  | .unbound | .dummy => setRoom s; drop s; r.modify (·.insertAt i h k)
   | _ => drop s; setPut r h k
 where drop (_ : PSet) : M Unit := pure ()
 
@@ -1510,7 +1517,7 @@ def dictOfKw (kw : Kw) : M Dict := do
 def dictSetH (r : U) (h : UInt64) (k v : Value) : M Unit := do
   match ← (← rdDict r).find h k eqv with
   | some i => modDict r (·.setAt i v)
-  | none => modDict r (·.push h k v)
+  | none => dictRoom r; modDict r (·.push h k v)
 def dictSetR (r : U) (k v : Value) : M Unit := do
   match k with
   | .obj .. => dictSetH r (← hashKey k) k v
@@ -1561,16 +1568,25 @@ def qualName (c : Value) : BaseIO String := do
   | some (.str m) => if m == "builtins" then q else m ++ "." ++ q
   | _ => if cd.native && cd.module != "builtins" then cd.module ++ "." ++ q else q
 
+/-- The texts of the items of a container, with commas, between `o` and `c`. -/
+def listed (o : String) (es : Array String) (c : String) : M String := do
+  let mut s := o
+  for h : i in [0:es.size] do
+    if i > 0 then s := s ++ ", "
+    textRoom s es[i].utf8ByteSize
+    s := s ++ es[i]
+  return s ++ c
+
 mutual
 partial def reprV (v : @& Value) : M String := do
   match v with
-  | .str s => return strRepr s
+  | .str s => if s.utf8ByteSize > 0x100000 then sizeOk (3 * escapedSize s.toUTF8); return strRepr s else return strRepr s
   | .int n => intText n
   | .none => return "None"
   | .bool b => return if b then "True" else "False"
   | .float f => return floatRepr f
   | .complex a b => return complexRepr a b
-  | .bytes b => return bytesRepr b
+  | .bytes b => if b.size > 0x100000 then sizeOk (3 * escapedSize b true); return bytesRepr b else return bytesRepr b
   | .bytearray r =>
     let s := bytesRepr (← (r.ref ByteArray).get)
     -- `bytearray` escapes a single quote even between double ones
@@ -1578,32 +1594,33 @@ partial def reprV (v : @& Value) : M String := do
   | .ellipsis => return "Ellipsis"
   | .notImpl => return "NotImplemented"
   | .tuple a => recurse " while getting the repr of an object" do
-    let es ← a.mapM reprV
-    return if es.size == 1 then s!"({es[0]!},)" else "(" ++ ", ".intercalate es.toList ++ ")"
+    let es ← a.mapM fun x => do memoryLeft; reprV x
+    listed "(" es (if es.size == 1 then ",)" else ")")
   | .list r => withReprGuard v "[...]" <| recurse " while getting the repr of an object" do
     let mut out := #[]
     let mut i := 0
     -- items may change while their `__repr__` runs
     while i < (← rdList r).size do
       out := out.push (← reprV (← rdList r)[i]!)
+      memoryLeft
       i := i + 1
-    return "[" ++ ", ".intercalate out.toList ++ "]"
+    listed "[" out "]"
   | .dict r => withReprGuard v "{...}" <| recurse " while getting the repr of an object" do
-    let es ← (← rdDict r).items.mapM fun (k, v) => return s!"{← reprV k}: {← reprV v}"
-    return "{" ++ ", ".intercalate es.toList ++ "}"
+    let es ← (← rdDict r).items.mapM fun (k, v) => do memoryLeft; return s!"{← reprV k}: {← reprV v}"
+    listed "{" es "}"
   -- the text of a set is made from that of a list of its elements
   | .set r => withReprGuard v "set(...)" <| recurse (units := 2) " while getting the repr of an object" do
-    let es ← (← rdSet r).elems.mapM reprV
-    return if es.isEmpty then "set()" else "{" ++ ", ".intercalate es.toList ++ "}"
+    let es ← (← rdSet r).elems.mapM fun x => do memoryLeft; reprV x
+    if es.isEmpty then return "set()" else listed "{" es "}"
   | .fset r => withReprGuard v "frozenset(...)" <| recurse (units := 2) " while getting the repr of an object" do
-    let es ← (← rdSet r).elems.mapM reprV
-    return if es.isEmpty then "frozenset()" else "frozenset({" ++ ", ".intercalate es.toList ++ "})"
+    let es ← (← rdSet r).elems.mapM fun x => do memoryLeft; reprV x
+    if es.isEmpty then return "frozenset()" else listed "frozenset({" es "})"
   | .dview k r => do
     let n := if k % 4 == 0 then "dict_keys" else if k % 4 == 1 then "dict_values" else "dict_items"
     -- shares the guard of its dict through the inner list
     let u ← (withReprGuard (.dict r) "..." <| recurse (units := 2) " while getting the repr of an object" do
-      let es ← (← toArr v).mapM reprV
-      return s!"{n}([{", ".intercalate es.toList}])")
+      let es ← (← toArr v).mapM fun x => do memoryLeft; reprV x
+      listed s!"{n}([" es "])")
     return u
   | .slice a b c => recurse " while getting the repr of an object" do return s!"slice({← reprV a}, {← reprV b}, {← reprV c})"
   | .range a b s => return if s == 1 then s!"range({a}, {b})" else s!"range({a}, {b}, {s})"
@@ -2233,9 +2250,11 @@ def sortPairs (a : Array (Value × Value)) : M (Array Value) := do
 
 def sortV (a : Array Value) (key : Value) (reverse : Bool) : M (Array Value) := do
   -- reversing before and after keeps equal items in their original order
+  sizeOk a.size 40
   let a := if reverse then a.reverse else a
-  let ks ← if key matches .none then pure a else a.mapM fun x => call key #[x]
+  let ks ← if key matches .none then pure a else a.mapM fun x => do memoryLeft; call key #[x]
   if let some r := sortQuick ks a then return ← fin r
+  sizeOk a.size 96
   fin (← sortPairs (ks.zip a))
 where fin (r : Array Value) : M (Array Value) := return if reverse then r.reverse else r
 

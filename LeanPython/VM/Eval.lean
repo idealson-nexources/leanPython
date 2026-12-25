@@ -1200,9 +1200,15 @@ def isSeqMap (v : Value) (k : Nat) : M Bool := do
   | .obj (.cls c) _ _ => return (← rdCls c).seqMap == k
   | _ => return false
 
-/-- Further work before a statement when `attention` is set: signal handlers, thread switches. -/
+/-- Further work before a statement when `attention` is set: signal handlers, thread switches. When the allocator has found nothing more, garbage may hold
+what it needed: a collection comes before `MemoryError`, which is not raised if all that is kept aside could be taken again. That is a part of the limit, which
+the program must use up before the next of these collections. -/
 initialize attendHook : Cell (M Unit) ← mkCell do
-  if (← keepAside 2) != 0 then outOfMemory
+  if (← keepAside 2) != 0 then
+    if ← gcEnabled.get then
+      discard <| collect 2 false
+      if (← keepAside 9) != 0 then return
+    outOfMemory
 initialize discard <| keepAside 0
 
 /-- A statement changed a variable. -/
@@ -1963,7 +1969,9 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let mut s := ""
     for p in ps do
       match ← eval fr p with
-      | .str t => s := s ++ t
+      | .str t =>
+        if t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
+        s := if s.isEmpty then t else s ++ t
       | _ => pure ()
     return .str s
   | .fmt p e conv spec => do

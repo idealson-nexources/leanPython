@@ -738,9 +738,10 @@ def sioWrite (c : Cell SIO) (t : String) : M Unit := do
   let t ← match s.dec with | some d => (do nlFeed (← payload NlDec d) t true) | none => pure t
   let t := match s.nl.writenl with | some w => t.replace "\n" w | none => t
   if t.isEmpty then return
+  if s.pos != s.n then sizeOk (3 * (s.buf.utf8ByteSize + s.pos + t.utf8ByteSize)) else if s.n != 0 then textRoom s.buf t.utf8ByteSize
   let k := t.length
   if s.pos == s.n then
-    c.modify fun s => { s with buf := s.buf ++ t, n := s.n + k, pos := s.pos + k, bpos := s.bpos + t.utf8ByteSize }
+    c.modify fun s => { s with buf := if s.n == 0 then t else s.buf ++ t, n := s.n + k, pos := s.pos + k, bpos := s.bpos + t.utf8ByteSize }
   else if s.pos > s.n then
     c.modify fun s => let b := (s.buf.pushn '\x00' (s.pos - s.n)) ++ t; { s with buf := b, n := s.pos + k, pos := s.pos + k, bpos := b.utf8ByteSize }
   else
