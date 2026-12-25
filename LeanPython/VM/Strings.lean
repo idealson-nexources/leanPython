@@ -352,6 +352,8 @@ def initBytes : BaseIO Unit := do
       | _ => typeError s!"descriptor requires a '{cn}' object but received a '{← typeName v}'"
     let wrap (b : ByteArray) : BaseIO Value := do if ba then return .bytearray (← mkU b) else return .bytes b
     let m (n sig : String) (f : ByteArray → Array Value → M Value) := regS c n sig fun v a => do anew v (← f (← get v) a)
+    -- the bytes are read by `f`, once it has converted its arguments: `__index__` may change a `bytearray`
+    let late (n sig : String) (f : M ByteArray → Array Value → M Value) := regS c n sig fun v a => do anew v (← f (get v) a)
     let conv (n : String) (f : ByteArray → ByteArray) := m n "" fun b _ => do wrap (f b)
     conv "upper" (mapBytes · upT)
     conv "lower" (mapBytes · loT)
@@ -404,8 +406,8 @@ def initBytes : BaseIO Unit := do
     let list (v : Value) (xs : Array ByteArray) : M Value := do mkList (← xs.mapM fun b => do anew v (← wrap b))
     for (n, right) in [("split", false), ("rsplit", true)] do
       regS c n "sep=, maxsplit=" fun v a => do
-        let s ← get v
         let k ← countOpt a[1]!
+        let s ← get v
         if a[0]! matches .unbound || a[0]! matches .none then return ← list v (words s k right)
         let p ← bytesOf a[0]!
         if p.size == 0 then valueError "empty separator"
@@ -432,11 +434,11 @@ def initBytes : BaseIO Unit := do
         let i := if l then skipClass s t 0 else 0
         let e := if r then max i (backClass s t s.size) else s.size
         wrap (cut s i e)
-    m "replace" "old, new, count=, /" fun s a => do
+    late "replace" "old, new, count=, /" fun s a => do
       let old ← bytesOf a[0]!
       let new ← bytesOf a[1]!
       let k ← if a[2]! matches .unbound then pure (-1) else ssize a[2]!
-      wrap (replaceB s old new k)
+      wrap (replaceB (← s) old new k)
     regS c "join" "iterable_of_bytes, /" fun v a => do
       let s ← get v
       -- the separator may not be resized by the iterator
@@ -453,7 +455,7 @@ def initBytes : BaseIO Unit := do
       if hold.any (·.released) then return .none
       wrap out
     for (n, k) in [("ljust", '<'), ("rjust", '>'), ("center", '^')] do
-      m n "width, fillbyte=, /" fun s a => do
+      late n "width, fillbyte=, /" fun s a => do
         let w ← ssize a[0]!
         let f ← match a[1]!.prim with
           | .unbound => pure 32
@@ -463,9 +465,11 @@ def initBytes : BaseIO Unit := do
             if b.size == 1 then pure (b.get! 0) else typeError s!"{n}(): argument 2 must be a byte string of length 1, not a bytearray object of length {b.size}"
           | _ => typeError s!"{n}() argument 2 must be a byte string of length 1, not {← typeName a[1]!}"
         sizeOk w.toNat
-        wrap (padB s w.toNat f k)
-    m "zfill" "width, /" fun s a => do
-      let n := (← ssize a[0]!).toNat - s.size
+        wrap (padB (← s) w.toNat f k)
+    late "zfill" "width, /" fun s a => do
+      let w ← ssize a[0]!
+      let s ← s
+      let n := w.toNat - s.size
       sizeOk n
       if n == 0 then return ← wrap s
       let zeros : ByteArray := repByte n 48
@@ -476,8 +480,9 @@ def initBytes : BaseIO Unit := do
     m "removesuffix" "suffix, /" fun s a => do
       let p ← bytesOf a[0]!
       wrap (if p.size ≤ s.size && stands s p (s.size - p.size) then cut s 0 (s.size - p.size) else s)
-    m "expandtabs" "tabsize=" fun s a => do
+    late "expandtabs" "tabsize=" fun s a => do
       let n := (← if a[0]! matches .unbound then pure 8 else cInt a[0]!).toNat
+      let s ← s
       let (size, _) := s.data.foldl (fun (k, c) ch => if ch == 9 then if n == 0 then (k, c) else (k + (n - c % n), c + (n - c % n)) else (k + 1, if ch == 10 || ch == 13 then 0 else c + 1)) (0, 0)
       if size > 0x7FFFFFFFFFFFFFFF then raise "OverflowError" "result too long"
       sizeOk size
@@ -588,12 +593,12 @@ def initBytes : BaseIO Unit := do
       free v
       r.set (b.extract 0 i ++ b.extract (i + 1) b.size)
       return .none
-  for c in [bytesT, bytearrayT] do
+  for c in [bytesT, bytearrayT, mviewT] do
     regS c "hex" "sep=, bytes_per_sep=" fun v a => do
+      let k ← if a[1]! matches .unbound then pure 1 else cInt a[1]!
       let b ← match v.prim with
         | .mview _ => pure ((← bytesAny? v).getD .empty)
         | _ => bytesOf v
-      let k ← if a[1]! matches .unbound then pure 1 else cInt a[1]!
       if a[0]! matches .unbound then return .str (hexStr b)
       if (← pyLen a[0]!) != 1 then valueError "sep must be length 1."
       let sep ← match a[0]!.prim with

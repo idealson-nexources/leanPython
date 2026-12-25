@@ -7,10 +7,10 @@ namespace LeanPython.VM.Containers
 open LeanPython.AST (BinOp)
 
 /-- Bound of a search, as in `list.index`. -/
-def bound (v : Value) (d : Int) (n : Nat) : M Nat := do
-  if v matches .unbound then return (max 0 (min d n)).toNat
+def bound (v : Value) (d : Int) : M Int := do
+  if v matches .unbound then return d
   match ← index? v with
-  | some i => let i := if i < 0 then i + n else i; return (max 0 (min i n)).toNat
+  | some i => return i
   | none => typeError "slice indices must be integers or have an __index__ method"
 
 /-- `__new__` accepting any arguments, for classes set up by `__init__`. -/
@@ -39,7 +39,12 @@ def initSeqs : BaseIO Unit := do
   newAny listT (mkList #[])
   init1 listT fun l v => do
     let r ← lref l
-    if v matches .unbound then r.set #[] else r.set (← toArr v)
+    -- emptied first, which `v` may see
+    if (← r.get).size > 0 then r.set #[]
+    match v with
+    | .unbound => return
+    | .tuple _ | .list _ | .dict _ | .dview .. | .set _ | .fset _ | .range .. => r.set (← toArr v)
+    | _ => listExtend r.ref v
   let extend (l v : Value) : M Unit := do
     let .list r := l.prim | return
     listExtend r v
@@ -56,7 +61,11 @@ def initSeqs : BaseIO Unit := do
     let some v ← primOp .mult l.prim (.int (← asSsize a[0]!)) | return .notImpl
     (← lref l).set (← toArr v)
     return l
-  regS listT "clear" "" fun l _ => do (← lref l).set #[]; return .none
+  regS listT "clear" "" fun l _ => do
+    let r ← lref l
+    -- a list that is being sorted looks empty: `clear` changes nothing then
+    if (← r.get).size > 0 then r.set #[]
+    return .none
   regS listT "copy" "" fun l _ => do mkList (← (← lref l).get)
   regS listT "reverse" "" fun l _ => do (← lref l).modify Array.reverse; return .none
   regS listT "insert" "index, object, /" fun l a => do
@@ -89,6 +98,7 @@ def initSeqs : BaseIO Unit := do
     let r ← lref l
     let rev ← if a[1]! matches .unbound then pure false else truthy (.int (← cInt a[1]!))
     let xs ← r.get
+    if xs.isEmpty then return .none
     -- the list looks empty while it is being sorted
     let mark : Array Value := Array.mkEmpty 1
     r.set mark
@@ -117,17 +127,28 @@ def initSeqs : BaseIO Unit := do
   for t in [listT, tupleT] do
     regS t "index" "value, start=0, stop=9223372036854775807, /" fun l a => do
       let get : M (Array Value) := do match l.prim with | .list r => rdList r | .tuple a => return a | _ => return #[]
+      let lo ← bound a[1]! 0
+      let hi ← bound a[2]! 0x7FFFFFFFFFFFFFFF
+      -- the size is asked after `__index__`, which may change it
       let n := (← get).size
-      let mut i ← bound a[1]! 0 n
-      let hi ← bound a[2]! n n
-      while i < hi && i < (← get).size do
-        if ← eqv ((← get)[i]?.getD .none) a[0]! then return .int i
+      let clamp (i : Int) : Nat := (max 0 (min (if i < 0 then i + n else i) n)).toNat
+      let mut i := clamp lo
+      let hi := if hi ≥ 0 then hi.toNat else clamp hi
+      while Nat.blt i hi do
+        let some x := (← get)[i]? | break
+        if ← eqv x a[0]! then return .int i
         i := i + 1
       if isCls t tupleT then valueError "tuple.index(x): x not in tuple"
       valueError s!"{← reprV a[0]!} is not in list"
     regS t "count" "value, /" fun l a => do
       let mut n := 0
-      for x in ← toArr l.prim do if ← eqv x a[0]! then n := n + 1
+      if let .list r := l.prim then
+        let mut i := 0
+        repeat
+          let some j ← listFind r a[0]! i | break
+          n := n + 1
+          i := j + 1
+      else for x in ← toArr l.prim do if ← eqv x a[0]! then n := n + 1
       return .int n
   for t in [listT, tupleT, bytesT, bytearrayT, strT] do
     regS t "__add__" "value, /" fun v a => do

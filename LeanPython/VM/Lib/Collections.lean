@@ -58,6 +58,22 @@ def pushFront (d : Deque) (v : Value) : Deque :=
   let ⟨f, b, m, ver⟩ := d
   let d : Deque := ⟨f.push v, b, m, ver + 1⟩
   if d.max.any (d.size > ·) then d.popBack.2 else d
+/-- `_deque_rotate`: to the right. -/
+def rotate (d : Deque) (n : Int) : Deque := Id.run do
+  if d.size ≤ 1 then return d
+  let k := (n % d.size).toNat
+  let mut d := { d with ver := d.ver + 1 }
+  if k ≤ d.size / 2 then
+    for _ in [0:k] do
+      let (x, e) := d.popBack
+      let ⟨f, b, m, ver⟩ := e
+      d := ⟨f.push (x.getD .none), b, m, ver⟩
+  else
+    for _ in [0:d.size - k] do
+      let (x, e) := d.popFront
+      let ⟨f, b, m, ver⟩ := e
+      d := ⟨f, b.push (x.getD .none), m, ver⟩
+  return d
 end Deque
 
 initialize dequeT : Value ← mkCls "collections" "deque" (weak := true)
@@ -88,7 +104,7 @@ def initDeque : BaseIO Unit := do
   let extend (c : Cell Deque) (it : Value) (left : Bool) : M Unit := do
     -- the queue itself is copied first
     let it ← match it with
-      | .obj _ _ (.opq u) => if (← isDq it) && u.addr == c.ref.addr then pure (Value.tuple (← c.get).toArray) else pure it
+      | .obj _ _ (.opq u) => if (← isDq it) && u.addr == c.ref.addr then Value.tuple <$> toArr it else pure it
       | _ => pure it
     forEach it fun x => do c.modify (if left then (·.pushFront x) else (·.pushBack x)); return true
   regStatic dequeT "__new__" fun a _ => do mkInst a[0]! ({} : Deque)
@@ -99,7 +115,9 @@ def initDeque : BaseIO Unit := do
     let max ← match b[1]! with
       | .unbound | .none => pure none
       | v => match v.prim with
-        | .int n => if n < 0 then valueError "maxlen must be non-negative" else pure (some n.toNat)
+        | .int _ | .bool _ => do
+          let n ← ssize v
+          if n < 0 then valueError "maxlen must be non-negative" else pure (some n.toNat)
         | _ => typeError "an integer is required"
     c.modify fun d => { d with front := #[], back := #[], max, ver := d.ver + 1 }
     if !(b[0]! matches .unbound) then extend c b[0]! false
@@ -115,24 +133,7 @@ def initDeque : BaseIO Unit := do
   regS dequeT "clear" "" fun v _ => do (← dq v).modify (·.ofArray #[]); return .none
   regS dequeT "rotate" "n=, /" fun v a => do
     let n ← match a[0]! with | .unbound => pure 1 | x => ssize x
-    (← dq v).modify fun d =>
-      if d.size ≤ 1 then d else
-      let k := (n % d.size).toNat
-      if k == 0 then d else
-      if k ≤ d.size / 2 then Id.run do
-        let mut d := d
-        for _ in [0:k] do
-          let (x, e) := d.popBack
-          let ⟨f, b, m, ver⟩ := e
-          d := ⟨f.push (x.getD .none), b, m, ver⟩
-        return d
-      else Id.run do
-        let mut d := d
-        for _ in [0:d.size - k] do
-          let (x, e) := d.popFront
-          let ⟨f, b, m, ver⟩ := e
-          d := ⟨f, b.push (x.getD .none), m, ver⟩
-        return d
+    (← dq v).modify (·.rotate n)
     return .none
   regS dequeT "reverse" "" fun v _ => do (← dq v).modify fun d => { d with front := d.back, back := d.front }; return .none
   let copy (v : Value) : M Value := do
@@ -142,64 +143,77 @@ def initDeque : BaseIO Unit := do
     if !(← isDq r) then typeError s!"{← typeName v}() must return a deque, not {← typeName r}"
     return r
   for n in ["copy", "__copy__"] do regS dequeT n "" fun v _ => copy v
-  -- position of an item between two bounds; `n` detects changes by the comparisons
-  let findIn (c : Cell Deque) (x : Value) (lo hi : Nat) (changed : {α : Type} → M α := changed) : M (Option Nat) := do
-    let ver := (← c.get).ver
+  -- position of an item between two bounds, in a queue that had the state `ver` when the call began
+  let findIn (c : Cell Deque) (x : Value) (lo hi ver : Nat) : M (Option Nat) := do
     for i in [lo:hi] do
       let y := (← c.get).get! i
-      let same ← if y.is x then pure true else eqv y x
+      if ← if y.is x then pure true else eqv y x then return some i
       if (← c.get).ver != ver then changed
-      if same then return some i
     return none
   regS dequeT "count" "x, /" fun v a => do
     let c ← dq v
-    let ver := (← c.get).ver
+    let d ← c.get
+    let (size, ver) := (d.size, d.ver)
     let mut n := 0
-    for y in (← c.get).toArray do
+    for i in [0:size] do
+      let y := (← c.get).get! i
       let same ← if y.is a[0]! then pure true else eqv y a[0]!
       if (← c.get).ver != ver then changed
       if same then n := n + 1
     return .int n
   regS dequeT "index" "x, start=, stop=, /" fun v a => do
     let c ← dq v
-    let n := (← c.get).size
-    let clampI (x : Value) (d : Int) : M Nat := do
-      let i ← match x with | .unbound => pure d | x => match ← index? x with
+    let d ← c.get
+    let bound (x : Value) (d : Int) : M Int := do match x with
+      | .unbound => pure d
+      | x => match ← index? x with
         | some i => pure i
         | none => typeError "slice indices must be integers or have an __index__ method"
-      return min n (if i < 0 then max 0 (i + n) else i).toNat
-    let lo ← clampI a[1]! 0
-    let hi ← clampI a[2]! n
-    match ← findIn c a[0]! lo hi with
+    let lo ← bound a[1]! 0
+    let hi ← bound a[2]! d.size
+    let n := (← c.get).size
+    let clampI (i : Int) : Nat := min n (if i < 0 then max 0 (i + n) else i).toNat
+    match ← findIn c a[0]! (clampI lo) (clampI hi) d.ver with
     | some i => return .int i
     | none => valueError s!"{← reprV a[0]!} is not in deque"
   regS dequeT "__contains__" "x, /" fun v a => do
     let c ← dq v
-    return .bool (← findIn c a[0]! 0 (← c.get).size).isSome
+    let d ← c.get
+    return .bool (← findIn c a[0]! 0 d.size d.ver).isSome
   regS dequeT "remove" "x, /" fun v a => do
     let c ← dq v
-    match ← findIn c a[0]! 0 (← c.get).size (indexError "deque mutated during remove().") with
-    | some i => c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
-    | none => valueError s!"{← reprV a[0]!} is not in deque"
+    let d ← c.get
+    let (n, ver) := (d.size, d.ver)
+    for i in [0:n] do
+      let y := (← c.get).get! i
+      let same ← if y.is a[0]! then pure true else eqv y a[0]!
+      if (← c.get).ver != ver then indexError "deque mutated during iteration"
+      if same then c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
+    valueError s!"{← reprV a[0]!} is not in deque"
   regS dequeT "insert" "i, x, /" fun v a => do
     let c ← dq v
+    let n : Int := (← c.get).size
+    let i ← ssize a[0]!
     let d ← c.get
     if d.max.any (d.size ≥ ·) then indexError "deque already at its maximum size"
-    let i ← ssize a[0]!
-    let n := d.size
-    let i := min n (if i < 0 then max 0 (i + n) else i).toNat
-    c.modify fun d => d.ofArray (arrInsert d.toArray i a[1]!)
+    c.modify fun d =>
+      if i ≥ n then d.pushBack a[1]! else if i ≤ -n || i == 0 then d.pushFront a[1]! else
+      let d := d.rotate (-i)
+      (if i < 0 then d.pushBack a[1]! else d.pushFront a[1]!).rotate i
     return .none
-  let idx (d : Deque) (v : Value) : M Nat := do
+  -- the size counts as it is after the `__index__` of the argument
+  let idx (c : Cell Deque) (v : Value) : M Nat := do
     let some i ← index? v | typeError s!"sequence index must be integer, not '{← typeName v}'"
-    let i := if i < 0 then i + d.size else i
-    if i < 0 || i ≥ d.size then indexError "deque index out of range"
+    if i > 0x7FFFFFFFFFFFFFFF || i < -0x8000000000000000 then indexError s!"cannot fit '{← typeName v}' into an index-sized integer"
+    let n := (← c.get).size
+    let i := if i < 0 then i + n else i
+    if i < 0 || i ≥ n then indexError "deque index out of range"
     return i.toNat
-  regS dequeT "__getitem__" "i, /" fun v a => do let d ← (← dq v).get; return d.get! (← idx d a[0]!)
-  regS dequeT "__setitem__" "i, x, /" fun v a => do let c ← dq v; let i ← idx (← c.get) a[0]!; c.modify (·.set! i a[1]!); return .none
+  regS dequeT "__getitem__" "i, /" fun v a => do let c ← dq v; let i ← idx c a[0]!; return (← c.get).get! i
+  regS dequeT "__setitem__" "i, x, /" fun v a => do let c ← dq v; let i ← idx c a[0]!; c.modify (·.set! i a[1]!); return .none
   regS dequeT "__delitem__" "i, /" fun v a => do
     let c ← dq v
-    let i ← idx (← c.get) a[0]!
+    let i ← idx c a[0]!
     c.modify fun d => d.ofArray (arrErase d.toArray i); return .none
   regS dequeT "__len__" "" fun v _ => return .int (← (← dq v).get).size
   regS dequeT "__bool__" "" fun v _ => return .bool ((← (← dq v).get).size > 0)
@@ -212,7 +226,7 @@ def initDeque : BaseIO Unit := do
     -- through a list, in CPython
     let s ← withReprGuard v "[...]" <| recurse " while getting the repr of an object" do
       let d ← (← dq v).get
-      let xs ← d.toArray.toList.mapM reprV
+      let xs ← (← if isCls (typeOf v) dequeT then pure d.toArray else toArr v).toList.mapM reprV
       return s!"{← shortName v}([{", ".intercalate xs}]{match d.max with | some n => s!", maxlen={n}" | none => ""})"
     return .str s
   regS dequeT "__reduce__" "" fun v _ => do
@@ -223,17 +237,31 @@ def initDeque : BaseIO Unit := do
   for (n, op) in cmpOps do
     regS dequeT n "other, /" fun v a => do
       if !(← isDq a[0]!) then return .notImpl
-      let x := (← (← dq v).get).toArray
-      let y := (← (← dq a[0]!).get).toArray
-      if (op == .eq || op == .notEq) && v.is a[0]! then return .bool (op == .eq)
-      return .bool (← recurse " in comparison" (seqCmp op x y))
+      let x ← (← dq v).get
+      let y ← (← dq a[0]!).get
+      if op == .eq || op == .notEq then
+        if v.is a[0]! then return .bool (op == .eq)
+        if x.size != y.size then return .bool (op == .notEq)
+      recurse " in comparison" do
+        if isCls (typeOf v) dequeT && isCls (typeOf a[0]!) dequeT then
+          let (x, y) := (x.toArray, y.toArray)
+          if x.all mute && y.all mute then return .bool (← seqCmp op x y)
+        -- a comparison may change the queues, and the iterators find it
+        let (i, j) := (← getIter v, ← getIter a[0]!)
+        repeat do
+          let x ← nextV i
+          let y ← nextV j
+          if x matches .unbound || y matches .unbound then
+            let (x, y) := (!(x matches .unbound), !(y matches .unbound))
+            return .bool (match op with | .eq => x == y | .notEq => x != y | .lt => y | .ltE => !x | .gt => x | _ => !y)
+          if !(← if x.is y then pure true else eqv x y) then return .bool (← truthy (← richcmp op x y))
+        return .none
   let limit (d : Deque) (xs : Array Value) : Deque :=
     { d with front := #[], back := match d.max with | some m => xs.extract (xs.size - m) xs.size | none => xs, ver := d.ver + 1 }
   regS dequeT "__add__" "other, /" fun v a => do
     if !(← isDq a[0]!) then typeError s!"can only concatenate deque (not \"{← typeName a[0]!}\") to deque"
     let r ← copy v
-    let ys := (← (← dq a[0]!).get).toArray
-    (← dq r).modify fun d => limit d (d.toArray ++ ys)
+    extend (← dq r) a[0]! false
     return r
   regS dequeT "__iadd__" "other, /" fun v a => do extend (← dq v) a[0]! false; return v
   let times (v n : Value) (inplace : Bool) : M Value := do
@@ -358,9 +386,10 @@ def initDicts : BaseIO Unit := do
     return .none
   regS odictT "popitem" "last=" fun v a => do
     let r ← dOf v
+    let last ← optBool a[0]! true
     let d ← rdDict r
     if d.live == 0 then keyError (.str "dictionary is empty")
-    let e := if ← optBool a[0]! true then (prevEntry d 0).map (·.2) else (nextEntry d 0).map (·.2)
+    let e := if last then (prevEntry d 0).map (·.2) else (nextEntry d 0).map (·.2)
     let some e := e | return .none
         return .tuple #[e.k, (← dictDel r e.k).getD e.v]
   regS odictT "__delitem__" "key, /" fun v a => do

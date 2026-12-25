@@ -161,8 +161,8 @@ def exported (r : U) : BaseIO Bool := do
     exportTab.modify (·.erase r.addr)
     return false
 /-- To call before the size of a `bytearray` changes. -/
-def noExports (r : U) : M Unit := do
-  if ← exported r then raise "BufferError" "Existing exports of data: object cannot be re-sized"
+def noExports (r : U) (msg := "Existing exports of data: object cannot be re-sized") : M Unit := do
+  if ← exported r then raise "BufferError" msg
 
 def viewOn (obj : Value) (r : U) (ro : Bool := false) (format : String := "B") (item : Nat := 1) : BaseIO MView := do
   let n := (← (r.ref ByteArray).get).size / item

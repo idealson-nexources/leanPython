@@ -544,20 +544,26 @@ initialize do
     issue "DeprecationWarning" "Testing an element's truth value will always return True in future versions.  Use specific 'len(elem)' or 'elem is not None' test instead."
     return .bool ((← (← el v).get).kids.size > 0)
   regS t "__getitem__" "key, /" fun v a => do
-    let e ← (← el v).get
-    if let .slice x y z := a[0]! then return ← mkList (pick e.kids (← sliceSpan x y z e.kids.size))
+    let r ← el v
+    if let .slice x y z := a[0]! then
+      let (x, y, z) ← sliceNums x y z
+      let e ← r.get
+      return ← mkList (pick e.kids (← sliceSpan x y z e.kids.size))
     let some i ← index? a[0]! | typeError "element indices must be integers"
+    let e ← r.get
     let i := if i < 0 then i + e.kids.size else i
     if i < 0 then indexError "child index out of range"
-    match (← (← el v).get).kids[i.toNat]? with
+    match e.kids[i.toNat]? with
     | some k => return k
     | none => indexError "child index out of range"
   -- one place, unbound to delete
   let assign (v key x : Value) : M Unit := do
     let r ← el v
-    if key matches .slice .. then
+    if let .slice start stop step := key then
       -- as in a list
       r.modify sized
+      let (start, stop, step) ← sliceNums start stop step
+      let key := .slice start stop step
       let new ← if x matches .unbound then pure #[] else
         let it ← try getIter x catch e => if ← isExc e "TypeError" then typeError "assignment expects an iterable" else throw e
         toArr it

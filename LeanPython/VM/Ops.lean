@@ -1609,8 +1609,13 @@ partial def reprV (v : @& Value) : M String := do
       i := i + 1
     return "[" ++ ", ".intercalate out.toList ++ "]"
   | .dict r => withReprGuard v "{...}" <| recurse " while getting the repr of an object" do
-    let es ← (← rdDict r).items.mapM fun (k, v) => return s!"{← reprV k}: {← reprV v}"
-    return "{" ++ ", ".intercalate es.toList ++ "}"
+    let mut out := #[]
+    let mut i := 0
+    repeat
+      let some (j, e) := nextEntry (← rdDict r) i | break
+      out := out.push s!"{← reprV e.k}: {← reprV e.v}"
+      i := j + 1
+    return "{" ++ ", ".intercalate out.toList ++ "}"
   -- the text of a set is made from that of a list of its elements
   | .set r => withReprGuard v "set(...)" <| recurse (units := 2) " while getting the repr of an object" do
     let es ← (← rdSet r).elems.mapM reprV
@@ -1817,16 +1822,40 @@ def copySpan (a b c : Value) (n each : Nat) : M (Int × Int × Nat) := do
   sizeOk sp.2.2 each
   return sp
 
+/-- `PySlice_Unpack`: the parts of a slice as numbers or `None`. They are converted before anything is done with the values to store, and before the size
+is asked, since `__index__` may change it. -/
+def sliceNumsAsk (x y z : Value) : M (Value × Value × Value) := do
+  let num (v : Value) : M Value := do
+    if v matches .none | .int _ then return v
+    match ← index? v with
+    | some i => return .int i
+    | none => typeError "slice indices must be integers or None or have an __index__ method"
+  let z ← num z
+  if z matches .int 0 then valueError "slice step cannot be zero"
+  let x ← num x
+  return (x, ← num y, z)
+@[inline] def sliceNums (x y z : Value) : M (Value × Value × Value) := do
+  if (z matches .none) && (x matches .none | .int _) && (y matches .none | .int _) then return (x, y, z) else sliceNumsAsk x y z
+
 def pick {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) : Array α :=
   let (s, st, n) := sp
   if st == 1 then a.extract s.toNat (s.toNat + n)
   else pickArr a s st n
 
+/-- Is this too large for a `Py_ssize_t`? -/
+def tooWide (i : Int) : Bool := i > 0x7FFFFFFFFFFFFFFF || i < -0x8000000000000000
+
 /-- Normalised index or IndexError. -/
 def normIdx (i : Int) (n : Nat) (what : String) : M Nat := do
   let j := if i < 0 then i + n else i
-  if j < 0 || j ≥ n then indexError (if what.isEmpty then "index out of range" else s!"{what} index out of range")
+  if j < 0 || j ≥ n then
+    if tooWide i && what != "range object" then indexError "cannot fit 'int' into an index-sized integer"
+    indexError (if what.isEmpty then "index out of range" else s!"{what} index out of range")
   return j.toNat
+
+def bytesPart (b : ByteArray) (sp : Int × Int × Nat) : ByteArray :=
+  let (s, st, n) := sp
+  if st == 1 then if n == b.size then b else b.extract s.toNat (s.toNat + n) else pickBytes b s st n
 
 def isAsciiS (s : String) : Bool := s.length == s.utf8ByteSize
 
@@ -1852,7 +1881,9 @@ def needIdx (v : @& Value) (what : String) : M Int := do
   match v with
   | .int n => return n
   | _ => match ← index? v with
-    | some n => return n
+    | some n =>
+      if tooWide n && what != "range" then indexError s!"cannot fit '{← typeName v}' into an index-sized integer"
+      return n
     | none =>
       let t ← typeName v
       typeError (what ++ " indices must be integers" ++ (if what == "string" then s!", not '{t}'" else if what == "range" then s!", not {t}" else s!" or slices, not {t}"))
@@ -1870,11 +1901,15 @@ def sameAsDict (c : Value) (n : Nm) : BaseIO Bool := do
 
 partial def getitem (o i : @& Value) : M Value := do
   match o with
-  | .list r =>
-    let a ← rdList r
-    match i with
-    | .slice x y z => mkList (pick a (← copySpan x y z a.size 8))
-    | _ => return a[← normIdx (← needIdx i "list") a.size "list"]!
+  | .list r => match i with
+    | .slice x y z =>
+      let (x, y, z) ← sliceNums x y z
+      let a ← rdList r
+      mkList (pick a (← copySpan x y z a.size 8))
+    | _ =>
+      let n ← needIdx i "list"
+      let a ← rdList r
+      return a[← normIdx n a.size "list"]!
   | .tuple a => match i with
     | .slice x y z => do
       let sp ← copySpan x y z a.size 8
@@ -1886,8 +1921,18 @@ partial def getitem (o i : @& Value) : M Value := do
   | .str s => match i with
     | .slice x y z => return .str (strSlice s (← copySpan x y z s.length 1))
     | _ => return .str (← strAt s (← normIdx (← needIdx i "string") s.length "string")).toString
-  | .bytes b => bytesItem b (fun r => return .bytes r)
-  | .bytearray r => bytesItem (← (r.ref ByteArray).get) (fun r => return .bytearray (← mkU r))
+  | .bytes b => match i with
+    | .slice x y z => return .bytes (bytesPart b (← copySpan x y z b.size 1))
+    | _ => return .int (b.get! (← normIdx (← needIdx i "byte") b.size "")).toNat
+  | .bytearray r => match i with
+    | .slice x y z =>
+      let (x, y, z) ← sliceNums x y z
+      let b ← (r.ref ByteArray).get
+      return .bytearray (← mkU (bytesPart b (← copySpan x y z b.size 1)))
+    | _ =>
+      let n ← needIdx i "bytearray"
+      let b ← (r.ref ByteArray).get
+      return .int (b.get! (← normIdx n b.size "bytearray")).toNat
   | .mview r => (← viewGet.get) r i
   | .range a b s =>
     let n := rangeLen a b s
@@ -1916,12 +1961,6 @@ where
     match ← special o "__getitem__" with
     | some f => call f #[o, i]
     | none => typeError s!"'{← typeName o}' object is not subscriptable"
-  bytesItem (b : ByteArray) (wrap : ByteArray → M Value) : M Value := do
-    match i with
-    | .slice x y z =>
-      let (s, st, n) ← copySpan x y z b.size 1
-      wrap (if st == 1 then if n == b.size then b else b.extract s.toNat (s.toNat + n) else pickBytes b s st n)
-    | _ => return .int (b.get! (← normIdx (← needIdx i (if o matches .bytes _ then "byte" else "bytearray")) b.size (if o matches .bytes _ then "" else "bytearray"))).toNat
 
 /-- Replace the span of a slice. -/
 def spliceArr {α : Type} [Inhabited α] (a : Array α) (sp : Int × Int × Nat) (xs : Array α) (what := "sequence") : M (Array α) := do
@@ -1952,18 +1991,6 @@ def byteOf (v : Value) : M UInt8 := do
   if n < 0 || n > 255 then valueError "byte must be in range(0, 256)"
   return n.toNat.toUInt8
 
-/-- The parts of a slice as numbers or `None`: they are converted before anything is done with the values to store, and their size is asked after. -/
-def sliceNums (x y z : Value) : M (Value × Value × Value) := do
-  let num (v : Value) : M Value := do
-    if v matches .none | .int _ then return v
-    match ← index? v with
-    | some i => return .int i
-    | none => typeError "slice indices must be integers or None or have an __index__ method"
-  let z ← num z
-  if z matches .int 0 then valueError "slice step cannot be zero"
-  let x ← num x
-  return (x, ← num y, z)
-
 def setitem (o : @& Value) (i v : Value) : M Unit := do
   match o with
   | .list r => match i with
@@ -1971,6 +1998,7 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
       let (x, y, z) ← sliceNums x y z
       let xs ← fastOr v (return "must assign iterable to extended slice")
       let (s, st, n) ← sliceSpan x y z (← rdList r).size
+      if n == 0 && xs.isEmpty then return
       let old := removed (← rdList r) (s, st, n)
       if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) xs
       else (r.ref (Array Value)).set (← spliceArr (← rdList r) (s, st, n) xs)
@@ -2004,9 +2032,9 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
       if new.size != a.size then noExports r
       (r.ref ByteArray).set ⟨new⟩
     | _ =>
-      let k ← normIdx (← needIdx i "bytearray") (← (r.ref ByteArray).get).size "bytearray"
+      let n ← needIdx i "bytearray"
       let b ← byteOf v
-      if k ≥ (← (r.ref ByteArray).get).size then indexError "bytearray index out of range"
+      let k ← normIdx n (← (r.ref ByteArray).get).size "bytearray"
       (r.ref ByteArray).modify (·.set! k b)
   | .mview r => (← viewSet.get) r i v
   | .obj c _ (.dict r) => if ← sameAsDict c "__setitem__" then dictSetR r i v else general
@@ -2021,10 +2049,9 @@ def delitem (o i : @& Value) : M Unit := do
   | .list r =>
     match i with
     | .slice x y z =>
+      let (x, y, z) ← sliceNums x y z
       let (s, st, n) ← sliceSpan x y z (← rdList r).size
-      -- `__index__` may have changed the list
-      let size := (← rdList r).size
-      let n := min n (rangeLen s (if st > 0 then size else -1) st)
+      if n == 0 then return
       let old := removed (← rdList r) (if st < 0 then (s + st * (n - 1 : Int), -st, n) else (s, st, n))
       if st == 1 then (r.ref (Array Value)).modify fun a => arrSplice a s.toNat (s.toNat + n) #[]
       else
@@ -2036,7 +2063,9 @@ def delitem (o i : @& Value) : M Unit := do
   | .dict r => if (← dictDel r i).isNone then keyError i
   | .bytearray r =>
     let sp ← match i with
-      | .slice x y z => sliceSpan x y z (← (r.ref ByteArray).get).size
+      | .slice x y z => do
+        let (x, y, z) ← sliceNums x y z
+        sliceSpan x y z (← (r.ref ByteArray).get).size
       | _ => return ← do
         let k ← normIdx (← needIdx i "bytearray") (← (r.ref ByteArray).get).size "bytearray"
         noExports r
@@ -2056,11 +2085,27 @@ def findBytes (s p : ByteArray) (i : Nat) : Option Nat :=
   let r := memmem s p i.toUSize
   if r == (0 : USize) - 1 then none else some r.toNat
 
+/-- The first item from `i` on that is equal to `x`, or whose class must be asked (`true`). -/
+partial def scanEq (a : @& Array Value) (x : @& Value) (i : Nat) : Option (Nat × Bool) :=
+  if h : i < a.size then match keyEqFast a[i] x with
+    | some true => some (i, false)
+    | some false => scanEq a x (i + 1)
+    | none => some (i, true)
+  else none
+/-- Place of the first item of a list from `i` on that is equal to `x`. The list is read again after each `__eq__`, which may change it. -/
+partial def listFind (r : @& U) (x : @& Value) (i : Nat) : M (Option Nat) := do
+  let a ← rdList r
+  match scanEq a x i with
+  | none => return none
+  | some (i, false) => return some i
+  | some (i, true) => if ← eqv a[i]! x then return some i else listFind r x (i + 1)
+
 partial def contains (o x : @& Value) : M Bool := do
   match o with
   | .mproxy v => contains v x
-  | .list _ | .tuple _ => do
-    for y in ← toArr o do if ← eqv y x then return true
+  | .list r => return (← listFind r x 0).isSome
+  | .tuple a => do
+    for y in a do if ← eqv y x then return true
     return false
   | .dict r | .dview 0 r | .dview 4 r => return (← dictGetR r x).isSome
   | .dview 2 r | .dview 6 r => match x.prim with
@@ -2079,13 +2124,18 @@ partial def contains (o x : @& Value) : M Bool := do
       return (if s > 0 then a ≤ n && n < b else b < n && n ≤ a) && (n - a) % s == 0
     | _ => iterHas
   | .bytes _ | .bytearray _ =>
-    let b := (← bytesOf? o).getD .empty
-    match x.prim with
-    | .int n =>
+    let whole : M ByteArray := return (← bytesOf? o).getD .empty
+    -- a number first, as `PyNumber_AsSsize_t`, whose errors do not count
+    let n ← match x with
+      | .bytes _ | .bytearray _ => pure none
+      | .int n => pure (some n)
+      | _ => try index? x catch _ => pure none
+    match n with
+    | some n =>
       if n < 0 || n > 255 then valueError "byte must be in range(0, 256)"
-      return hasByteB b n.toNat.toUInt8
-    | _ => match ← bytesOf? x with
-      | some p => return (findBytes b p 0).isSome
+      return hasByteB (← whole) n.toNat.toUInt8
+    | none => match ← bytesOf? x with
+      | some p => return (findBytes (← whole) p 0).isSome
       | none => typeError s!"a bytes-like object is required, not '{← typeName x}'"
   | _ => match ← special o "__contains__" with
     | some f => truthy (← call f #[o, x])
