@@ -2317,7 +2317,8 @@ def sortPairs (ks vs : Array Value) : M (Array Value × Option Value) := do
     match ← (less i j).toBaseIO with
     | .ok r => return r
     | .error e => failed.set e; return 2
-  return (order.map (vs[·]!), if ok then none else some (← failed.get))
+  let e ← failed.get
+  return (order.map (vs[·]!), if ok then none else some e)
 
 /-- `list.sort`: what `sortPairs` gives; an exception of `key` itself is raised. -/
 def sortKeyed (a : Array Value) (key : Value) (reverse : Bool) : M (Array Value × Option Value) := do
