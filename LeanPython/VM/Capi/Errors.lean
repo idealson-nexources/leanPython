@@ -186,9 +186,11 @@ def warnC (cat : USize) (msg : Value) (level : Int) (source : Value := .none) : 
       (← unraisableHook.get) e "Exception ignored in: " (← if o == 0 then pure .none else fromC o)
     return 0
 @[export PyErr_CheckSignals] def errCheckSignals : BaseIO USize := int0 runSignals
+/-- What a signal does: 0 the default, 1 nothing, or a function. The cell of the handlers is not for a thread without the lock, nor for a C signal handler. -/
+@[extern c inline "({ extern int sigaction(int, const void*, void*); size_t a_[19]; sigaction(#1, 0, a_) == 0 ? a_[0] : (size_t)-1; })"] opaque getsig (n : UInt32) : BaseIO USize
 @[export PyErr_SetInterruptEx] def errInterruptEx (n : UInt32) : BaseIO USize := do
   if n == 0 || n > 64 then return 0 - 1
-  discard <| Ffi.sigState 4 n.toUSize
+  if (← getsig n) > 1 then discard <| Ffi.sigState 4 n.toUSize
   return 0
 @[export PyErr_SetInterrupt] def errInterrupt : BaseIO Unit := do discard <| errInterruptEx 2
 @[export PyErr_DisplayException] def errDisplayException (e : USize) : BaseIO Unit := do

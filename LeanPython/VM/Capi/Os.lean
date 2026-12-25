@@ -194,12 +194,10 @@ def wideDup (s : String) : BaseIO USize := do
 -- Signals, forks
 -- ============================================================
 
+/-- Has SIGINT come? It is then forgotten: its handler does not run. -/
 @[export PyOS_InterruptOccurred] def interruptOccurred : BaseIO UInt32 := do
-  match ← (do (← Ffi.signalHook.get) : M Unit).toBaseIO with
-  | .ok _ => return 0
-  | .error e => if ← isExc e "KeyboardInterrupt" then return 1 else setErr e; return 0
+  if ← Ffi.mayHandle then return if (← Ffi.sigState 3 2) != 0 then 1 else 0 else return 0
 @[export PyLean_PyOS_IsMainThread] def osIsMain : BaseIO UInt32 := return if ← Ffi.mayHandle then 1 else 0
-@[extern c inline "({ extern int sigaction(int, const void*, void*); size_t a_[19]; sigaction(#1, 0, a_) == 0 ? a_[0] : (size_t)-1; })"] private opaque getsig (n : UInt32) : BaseIO USize
 @[extern c inline "({ extern void* signal(int, void*); extern int siginterrupt(int, int); size_t r_ = (size_t)signal(#1, (void*)#2); if (r_ != (size_t)-1) siginterrupt(#1, 1); r_; })"]
 private opaque setsig (n : UInt32) (h : USize) : BaseIO USize
 @[export PyOS_getsig] def osGetsig (n : UInt32) : BaseIO USize := getsig n

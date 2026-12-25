@@ -1,4 +1,4 @@
-/* Dicts merged while their keys are compared, sizes without room, the older functions of texts */
+/* Dicts merged while their keys are compared, sizes without room, the older functions of texts, classes derived from OrderedDict, SIGINT seen by C code */
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #undef PyUnicode_AsDecodedObject
@@ -31,6 +31,17 @@ static PyObject *text(PyObject *m, PyObject *args) {
     default: return PyUnicode_AsEncodedUnicode(s, enc, NULL);
     }
 }
-static PyMethodDef methods[] = {{"merge", merge, METH_VARARGS}, {"resize", resize, METH_VARARGS}, {"text", text, METH_VARARGS}, {NULL}};
+static PyObject *odict(PyObject *m, PyObject *args) {
+    PyObject *o, *k, *v = NULL;
+    if (!PyArg_ParseTuple(args, "OO|O", &o, &k, &v)) return NULL;
+    if ((v ? PyODict_SetItem(o, k, v) : PyODict_DelItem(o, k)) < 0) return NULL;
+    Py_RETURN_NONE;
+}
+static PyObject *interrupted(PyObject *m, PyObject *none) {
+    PyErr_SetInterrupt();
+    int a = PyOS_InterruptOccurred(), b = PyOS_InterruptOccurred();
+    return Py_BuildValue("ii", a, b);
+}
+static PyMethodDef methods[] = {{"odict", odict, METH_VARARGS}, {"interrupted", interrupted, METH_NOARGS}, {"merge", merge, METH_VARARGS}, {"resize", resize, METH_VARARGS}, {"text", text, METH_VARARGS}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "merge", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_merge(void) { return PyModule_Create(&def); }

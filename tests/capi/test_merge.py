@@ -1,5 +1,5 @@
-import re, warnings
-from merge import merge, resize, text
+import collections, re, signal, warnings
+from merge import merge, resize, text, odict, interrupted
 
 def attempt(name, f, *a):
     with warnings.catch_warnings(record=True) as w:
@@ -39,3 +39,13 @@ for n in 0, 3, 6, 9, -1, 2 ** 62, 2 ** 63 - 1: attempt(f"resize {n}", resize, n)
 
 for i in range(4):
     for s, enc in ("abc", "rot13"), ("abc", "utf-8"), ("abc", None), ("616263", "hex"), (b"abc", "rot13"), ("abc", "none"): attempt(f"text {i} {enc}", text, i, s, enc)
+
+class O(collections.OrderedDict):
+    def __setitem__(self, k, v): print("set", k); super().__setitem__(k, v)
+    def __delitem__(self, k): print("del", k); super().__delitem__(k)
+o = O()
+for a in (3, 4), (1, 2), (3, 5), (1,), (1,), ([], 1), ([],): attempt(f"odict {a}", odict, o, *a)
+print(o)
+
+for h in signal.default_int_handler, lambda *a: print("handler"), signal.SIG_IGN:
+    signal.signal(signal.SIGINT, h); attempt("interrupted", interrupted)
