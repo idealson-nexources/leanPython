@@ -79,6 +79,22 @@ the version before it. The 64 programs of the speed measure take 1.0014 times th
   `PyObject_CallFunctionObjArgs` gave back an address of the stack to every extension module. `tests/reads.py` refuses this now. What is written for two systems must be run on both.
 - `math.gamma` and `math.lgamma` follow CPython's own sum since the port: on Linux too, the last bits are now CPython's (they were not, on some of 81,000 values).
 
+## To check on a Mac after the three lots of 25 December
+
+Three lots came after the port was merged: the collector and the limits of memory, the cycles that go through C, differences of the language. They were written and checked on
+Linux. Their forms for macOS were only read by a C compiler for `arm64-apple-macos14` (`-fsyntax-only`, no system headers, nothing linked, nothing run). In the order in which a fault would show:
+
+| What is new for macOS | Where | What shows it |
+| --- | --- | --- |
+| memory asked from the system: `mmap` with `0x1042` and `0x1002`, `RLIMIT_AS` = 5, `CLOCK_PROCESS_CPUTIME_ID` = 12 | `VM/Gc.lean`, `VM/Value.lean`, `VM/Capi/Core.lean` | the build, then `./test_conformance.sh memory_calls memory_collect memory_heap`; macOS may not enforce `RLIMIT_AS`, as with CPython |
+| the reports of `faulthandler` read another thread's stack while it may change: `struct sigaction`, SIGBUS = 10, flags `0x11` | `VM/Lib/Fault.lean` | `./test_conformance.sh fault_damaged`, `./test_cpython.sh test_faulthandler` |
+| the threads of the process are counted with `task_threads`, for the warning of `os.fork` | `VM/Lib/Posix.lean` | `./test_conformance.sh fork_warnings fork_threads`, `./test_cpython.sh test_os test_threading` |
+| `errno.errorcode` has two names for 35 only; the constants of `socket` come from the table of each system | `VM/Lib/Consts.lean`, `VM/Lib/Socket.lean` | `./test_conformance.sh system_constants`, `./test_cpython.sh test_errno test_socket` |
+| free memory is given back with `malloc_zone_pressure_relief` once much was freed | `VM/Capi/Collect.lean` | `tests/capi/run.sh` (`cycle`, `room`, `borrow` measure memory with `phys_footprint` and `ps`) |
+
+New programs of `tests/conformance` have the output of CPython 3.12.16 on Linux: where Homebrew's CPython prints something else, record `NAME.darwin.out` from it. The rest as in the table of
+results above. A fault goes best with the shortest program that shows it, its output, and CPython's on the same Mac.
+
 ## Differences left
 
 - A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the

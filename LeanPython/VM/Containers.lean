@@ -7,10 +7,10 @@ namespace LeanPython.VM.Containers
 open LeanPython.AST (BinOp)
 
 /-- Bound of a search, as in `list.index`. -/
-def bound (v : Value) (d : Int) (n : Nat) : M Nat := do
-  if v matches .unbound then return (max 0 (min d n)).toNat
+def bound (v : Value) (d : Int) : M Int := do
+  if v matches .unbound then return d
   match ← index? v with
-  | some i => let i := if i < 0 then i + n else i; return (max 0 (min i n)).toNat
+  | some i => return i
   | none => typeError "slice indices must be integers or have an __index__ method"
 
 /-- `__new__` accepting any arguments, for classes set up by `__init__`. -/
@@ -39,7 +39,15 @@ def initSeqs : BaseIO Unit := do
   newAny listT (mkList #[])
   init1 listT fun l v => do
     let r ← lref l
-    if v matches .unbound then r.set #[] else r.set (← toArr v)
+    -- emptied first, which `v` may see
+    if (← r.get).size > 0 then r.set #[]
+    match v with
+    | .unbound => return
+    | .tuple _ | .list _ | .dict _ | .dview .. | .set _ | .fset _ | .range .. =>
+      let xs ← toArr v
+      -- a list that is being sorted sees no change otherwise
+      if xs.size > 0 then r.set xs
+    | _ => listExtend r.ref v
   let extend (l v : Value) : M Unit := do
     let .list r := l.prim | return
     listExtend r v
@@ -56,7 +64,11 @@ def initSeqs : BaseIO Unit := do
     let some v ← primOp .mult l.prim (.int (← asSsize a[0]!)) | return .notImpl
     (← lref l).set (← toArr v)
     return l
-  regS listT "clear" "" fun l _ => do (← lref l).set #[]; return .none
+  regS listT "clear" "" fun l _ => do
+    let r ← lref l
+    -- a list that is being sorted looks empty: `clear` changes nothing then
+    if (← r.get).size > 0 then r.set #[]
+    return .none
   regS listT "copy" "" fun l _ => do mkList (← (← lref l).get)
   regS listT "reverse" "" fun l _ => do (← lref l).modify Array.reverse; return .none
   regS listT "insert" "index, object, /" fun l a => do
@@ -89,6 +101,7 @@ def initSeqs : BaseIO Unit := do
     let r ← lref l
     let rev ← if a[1]! matches .unbound then pure false else truthy (.int (← cInt a[1]!))
     let xs ← r.get
+    if xs.isEmpty then return .none
     -- the list looks empty while it is being sorted
     let mark : Array Value := Array.mkEmpty 1
     r.set mark
@@ -98,8 +111,10 @@ def initSeqs : BaseIO Unit := do
       let touched := !sameArr (← r.get) mark || mark.size > 0
       r.set ys
       return touched
-    let ys ← try sortV xs (dUnb a[0]! .none) rev catch e => discard <| put xs; throw e
-    if ← put ys then valueError "list modified during sort"
+    let (ys, failed) ← try sortKeyed xs (dUnb a[0]! .none) rev catch e => discard <| put xs; throw e
+    let touched ← put ys
+    if let some e := failed then throw e
+    if touched then valueError "list modified during sort"
     return .none
   regS listT "__reversed__" "" fun l _ => do
     let .list r := l.prim | return .none
@@ -117,17 +132,28 @@ def initSeqs : BaseIO Unit := do
   for t in [listT, tupleT] do
     regS t "index" "value, start=0, stop=9223372036854775807, /" fun l a => do
       let get : M (Array Value) := do match l.prim with | .list r => rdList r | .tuple a => return a | _ => return #[]
+      let lo ← bound a[1]! 0
+      let hi ← bound a[2]! 0x7FFFFFFFFFFFFFFF
+      -- the size is asked after `__index__`, which may change it
       let n := (← get).size
-      let mut i ← bound a[1]! 0 n
-      let hi ← bound a[2]! n n
-      while i < hi && i < (← get).size do
-        if ← eqv ((← get)[i]?.getD .none) a[0]! then return .int i
+      let clamp (i : Int) : Nat := (max 0 (min (if i < 0 then i + n else i) n)).toNat
+      let mut i := clamp lo
+      let hi := if hi ≥ 0 then hi.toNat else clamp hi
+      while Nat.blt i hi do
+        let some x := (← get)[i]? | break
+        if ← eqv x a[0]! then return .int i
         i := i + 1
       if isCls t tupleT then valueError "tuple.index(x): x not in tuple"
       valueError s!"{← reprV a[0]!} is not in list"
     regS t "count" "value, /" fun l a => do
       let mut n := 0
-      for x in ← toArr l.prim do if ← eqv x a[0]! then n := n + 1
+      if let .list r := l.prim then
+        let mut i := 0
+        repeat
+          let some j ← listFind r a[0]! i | break
+          n := n + 1
+          i := j + 1
+      else for x in ← toArr l.prim do if ← eqv x a[0]! then n := n + 1
       return .int n
   for t in [listT, tupleT, bytesT, bytearrayT, strT] do
     regS t "__add__" "value, /" fun v a => do
@@ -231,10 +257,14 @@ def initDicts : BaseIO Unit := do
     if let .dict r := o then
       match a[0]! with
       | .set q | .fset q =>
-        for e in (← rdSet q).tab do if e.isLive then dictSetH r e.h e.k v
+        let mut i := 0
+        repeat do
+          let some (j, e) := (← rdSet q).next? i | break
+          dictSetH r e.h e.k v
+          i := j
         return o
       | .dict q =>
-        for e in (← rdDict q).entries do if !(e.k matches .unbound) then dictSetH r e.h e.k v
+        discard <| allEntries q false fun e => do dictSetH r e.h e.k v; return true
         return o
       | _ => pure ()
     let it ← getIter a[0]!
@@ -299,12 +329,20 @@ def initDicts : BaseIO Unit := do
   let names := #["dict_reversekeyiterator", "dict_reversevalueiterator", "dict_reverseitemiterator"]
   let rev (k : Nat) (r : U) : M Value := do
     let d ← rdDict r
-    mkIter (if d.slots.size > 0 then "odict_iterator" else names[k % 4]!) (.dict (k % 4 + 3) r 0 d.live d.live)
+    if d.slots.size > 0 then return ← odictIter r (k % 4 + 9)
+    mkIter names[k % 4]! (.dict (k % 4 + 3) r 0 d.live d.live)
   regS dictT "__reversed__" "" fun d _ => do heldIter d (← rev 0 (← dref d))
   regS dictT "__sizeof__" "" fun d _ => do return .int ((← sizesOf (typeOf d)).1 + (tableSize (← rdDict (← dref d))).1 : Nat)
   for t in [keysT, itemsT] do
     regS t "isdisjoint" "other, /" fun v a => do
-      let it ← getIter a[0]!
+      let o := a[0]!
+      -- of a set or another view, the longer one is asked about the items of the shorter
+      let swap : Bool ← match o.prim with
+        | .set _ | .fset _ => pure (decide ((← pyLen o) > (← pyLen v)))
+        | .dview k _ => if k % 4 == 1 then pure false else pure (decide ((← pyLen o) > (← pyLen v)))
+        | _ => pure false
+      let (v, o) := if swap then (o, v) else (v, o)
+      let it ← getIter o
       repeat do
         let some x ← next? it | break
         if ← contains v x then return .bool false
@@ -337,58 +375,69 @@ def initSets : BaseIO Unit := do
     | _ => wrapAs cls fsetT (.fset (← mkU (← toSet a[0]!)))
   for t in [setT, fsetT] do
     let mk (s : PSet) : M Value := do let r ← mkU { s with guard := none }; return if isCls t fsetT then .fset r else .set r
-    let many (n : String) (f : PSet → Array Value → (Value → Bool) → M PSet) : BaseIO Unit := do
+    let many (n : String) (f : Cell PSet → Array Value → (Value → Bool) → M PSet) : BaseIO Unit := do
       let cn ← clsName t
       reg t n fun a kw => do
         if !kw.isEmpty then typeError s!"{cn}.{n}() takes no keyword arguments"
-        let s ← rdSet (← sref a[0]!)
-        mk (← if a.size == 1 then pure s.copy else f s (a.extract 1 a.size) (same a[0]!))
+        let c ← setRef a[0]!
+        mk (← if a.size == 1 then do pure (← c.get).copy else f c (a.extract 1 a.size) (same a[0]!))
     many "union" fun s xs same => do
-      let c ← mkCell s.copy
+      let c ← mkCell (← s.get).copy
       for x in xs do setUpdate c x (same x)
       c.get
     many "intersection" fun s xs same => do
       let mut s ← setAnd s xs[0]! (same xs[0]!)
-      for x in xs.extract 1 xs.size do s ← setAnd s x
+      for x in xs.extract 1 xs.size do s ← setAnd (← mkCell s) x
       return s
     many "difference" fun s xs _ => do
       let c ← mkCell (← setSub s xs[0]!)
       for x in xs.extract 1 xs.size do setMinus c x
       c.get
-    regS t "symmetric_difference" "other, /" fun v a => do mk (← setXor (← rdSet (← sref v)) a[0]!)
+    regS t "symmetric_difference" "other, /" fun v a => do mk (← setXor (← setRef v) a[0]!)
     regS t "issubset" "other, /" fun v a => do
-      let s ← rdSet (← sref v)
+      let s ← sref v
       match a[0]!.prim with
-      | .set r | .fset r => let o ← rdSet r; return .bool (← onlyIf (s.used ≤ o.used) (subset s o))
-      | _ => return .bool ((← setAnd s a[0]!).used == s.used)
+      | .set r | .fset r => return .bool (← onlyIf ((← rdSet s).used ≤ (← rdSet r).used) (subset s r))
+      | _ =>
+        let n := (← setAnd (s.ref PSet) a[0]!).used
+        return .bool (n == (← rdSet s).used)
     regS t "issuperset" "other, /" fun v a => do
-      let s ← rdSet (← sref v)
+      let s ← sref v
       match a[0]!.prim with
-      | .set r | .fset r => let o ← rdSet r; return .bool (← onlyIf (o.used ≤ s.used) (subset o s))
+      | .set r | .fset r => return .bool (← onlyIf ((← rdSet r).used ≤ (← rdSet s).used) (subset r s))
       | _ =>
         let it ← getIter a[0]!
         repeat do
           let some x ← next? it | break
-          if !(← setHas s x) then return .bool false
+          if !(← PSet.locateIn (s.ref PSet) (← hashV x) x eqv).1 then return .bool false
         return .bool true
     regS t "isdisjoint" "other, /" fun v a => do
-      let s ← rdSet (← sref v)
-      match a[0]!.prim with
+      let s ← setRef v
+      if same v a[0]! then return .bool ((← s.get).used == 0)
+      match a[0]! with
       | .set r | .fset r =>
-        let o ← rdSet r
-        let (s, o) := if o.used > s.used then (o, s) else (s, o)
-        for e in o.live do if (← s.locate e.h e.k eqv).1 then return .bool false
+        let o := r.ref PSet
+        let (s, o) := if (← o.get).used > (← s.get).used then (o, s) else (s, o)
+        let mut i := 0
+        repeat do
+          let some (j, e) := (← o.get).next? i | break
+          if (← PSet.locateIn s e.h e.k eqv).1 then return .bool false
+          i := j
         return .bool true
       | _ =>
         let it ← getIter a[0]!
         repeat do
           let some x ← next? it | break
-          if (← s.locate (← hashV x) x eqv).1 then return .bool false
+          if (← PSet.locateIn s (← hashV x) x eqv).1 then return .bool false
         return .bool true
-    regS t "copy" "" fun v _ => do if v matches .fset _ then return v else mk (← rdSet (← sref v)).copy
+    regS t "copy" "" fun v _ => do if v matches .fset _ then return v else
+      let s ← rdSet (← sref v)
+      sizeOk s.tab.size 8
+      mk s.copy
     regS t "__reduce__" "" fun v _ => do
-      let st ← if v matches .obj .. then getState v false else pure .none
-      return .tuple #[← typeOfM v, .tuple #[← mkList (← rdSet (← sref v)).elems], st]
+      -- a list of what the object itself says that it holds: a subclass may have an order
+      let xs ← mkList (← toArr v)
+      return .tuple #[← typeOfM v, .tuple #[xs], ← if v matches .obj .. then askState v else pure .none]
     regS t "__sizeof__" "" fun v _ => do let n := (← rdSet (← sref v)).tab.size; return .int ((← sizesOf (typeOf v)).1 + if n ≤ 8 then 0 else 16 * n : Nat)
     for op in [BinOp.bitOr, .bitAnd, .sub, .bitXor] do
       let (n, rn, _, _) := opNames op
@@ -401,9 +450,8 @@ def initSets : BaseIO Unit := do
     return .none
   let del (v x : Value) : M Bool := do
     let r ← setRef v
-    let (found, i) ← setFind (← r.get) x
-    -- the comparison may have changed the set
-    if found then r.modify fun s => if s.tab[i]?.any (·.isLive) then s.eraseAt i else s
+    let (found, i) ← setFindIn r x
+    if found then r.modify (·.eraseAt i)
     return found
   regS setT "discard" "object, /" fun v a => do discard <| del v a[0]!; return .none
   regS setT "remove" "object, /" fun v a => do if ← del v a[0]! then return .none else keyError a[0]!
@@ -421,11 +469,11 @@ def initSets : BaseIO Unit := do
     return .none
   inplace "update" fun c xs same => for x in xs do setUpdate c x (same x)
   inplace "intersection_update" fun c xs same => do
-    let mut s ← c.get
+    let mut s := PSet.empty
     if h : 0 < xs.size then
-      s ← setAnd s xs[0] (same xs[0])
-      for x in xs.extract 1 xs.size do s ← setAnd s x
-    else s := s.copy
+      s ← setAnd c xs[0] (same xs[0])
+      for x in xs.extract 1 xs.size do s ← setAnd (← mkCell s) x
+    else s := (← c.get).copy
     let new := s
     c.modify fun old => { new with guard := old.guard, finger := old.finger }
   inplace "difference_update" fun c xs same => for x in xs do setMinus c x (same x)
@@ -526,8 +574,11 @@ def initText : BaseIO Unit := do
     let enc ← strArg (dUnb a[1]! (.str "utf-8")) "str() argument 'encoding'"
     let errs ← strArg (dUnb a[2]! (.str "strict")) "str() argument 'errors'"
     if v.prim matches .str _ then typeError "decoding str is not supported"
-    match ← bytesPlain? v with
-    | some b => wrapAs cls strT (.str (← decodeB b enc errs))
+    match ← bufPlain? v with
+    | some m =>
+      let s ← decodeB (← m.bytes) enc errs
+      Gc.hold m
+      wrapAs cls strT (.str s)
     | none => typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
   regS strT "__mod__" "value, /" fun v a => return .str (← percent (← selfS #[v.prim]) a[0]! false)
   regS strT "__rmod__" "value, /" fun v a => do match a[0]!.prim with | .str s => return .str (← percent s v false) | _ => return .notImpl
@@ -540,8 +591,8 @@ def initText : BaseIO Unit := do
     | _ => return .notImpl
   regS bytesT "__mod__" "value, /" fun v a => return .bytes (unLatin1 (← percent (latin1 (← selfB #[v.prim])) a[0]! true))
   let baReduce (v : Value) (proto : Int) : M Value := do
+    let st ← askState v
     let b ← selfB #[v.prim]
-    let st ← match ← tryAttr v "__getstate__" with | some f => call f #[] | none => pure .none
     if proto < 3 then
       if b.size == 0 then return .tuple #[typeOf v, .tuple #[], st]
       return .tuple #[typeOf v, .tuple #[.str (latin1 b), .str "latin-1"], st]

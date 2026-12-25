@@ -1,0 +1,440 @@
+encode ascii b'a1b1c1d1'
+    [('one', 1, 2), ('one', 3, 5), ('one', 6, 7), ('one', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9), (8, 9)]
+decode ascii 'a1b11c1d\\xZ\\u12'
+    [('one', 1, 2), ('one', 3, 4), ('one', 4, 5), ('one', 6, 7)] objects: 1 last: [(6, 7), (6, 7), (6, 7), (6, 7)]
+encode latin-1 b'a\xe9b\xe91c1d1'
+    [('one', 4, 5), ('one', 6, 7), ('one', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9)]
+decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    [] objects: 0 last: []
+encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xacc1d\xf0\x9f\x98\x80'
+    [('one', 6, 7)] objects: 1 last: [(6, 7)]
+decode utf-8 'a1b11c1d\\xZ\\u12'
+    [('one', 1, 2), ('one', 3, 4), ('one', 4, 5), ('one', 6, 7)] objects: 1 last: [(6, 7), (6, 7), (6, 7), (6, 7)]
+encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x001\x00d\x00=\xd8\x00\xde'
+    [('one', 6, 7)] objects: 1 last: [(6, 7)]
+decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u31751'
+    [('one', 14, 15)] objects: 1 last: [(14, 15)]
+encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x001\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('one', 6, 7)] objects: 1 last: [(6, 7)]
+decode utf-32 '1111'
+    [('one', 0, 4), ('one', 4, 8), ('one', 8, 12), ('one', 12, 15)] objects: 1 last: [(12, 15), (12, 15), (12, 15), (12, 15)]
+encode cp1252 b'a\xe9b\xe9\x80c1d1'
+    [('one', 6, 7), ('one', 8, 9)] objects: 1 last: [(8, 9), (8, 9)]
+decode cp1252 'a\xffb\xfe\xfec1d\\xZ\\u12'
+    [('one', 6, 7)] objects: 1 last: [(6, 7)]
+encode koi8-r b'a1b1c1d1'
+    [('one', 1, 2), ('one', 3, 5), ('one', 6, 7), ('one', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9), (8, 9)]
+decode koi8-r 'a\u042ab\u0427\u0427c\u2502d\\xZ\\u12'
+    [] objects: 0 last: []
+encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    [] objects: 0 last: []
+decode utf-7 'a1b11c1d\\xZ\\u12'
+    [('one', 1, 2), ('one', 3, 4), ('one', 4, 5), ('one', 6, 7)] objects: 1 last: [(6, 7), (6, 7), (6, 7), (6, 7)]
+encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    [] objects: 0 last: []
+decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZ1'
+    [('one', 11, 15)] objects: 1 last: [(11, 15)]
+encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    [] objects: 0 last: []
+decode unicode_escape 'a\xffb\xfe\xfec\x81d1Z1'
+    [('one', 8, 10), ('one', 11, 15)] objects: 1 last: [(11, 15), (11, 15)]
+encode charmap b'a\xe9b\xe91c1d1'
+    [('one', 4, 5), ('one', 6, 7), ('one', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9)]
+decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    [] objects: 0 last: []
+encode shift_jis b'a1b22c2d2'
+    [('one', 1, 2), ('two', 3, 4), ('two', 4, 5), ('two', 6, 7), ('two', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9), (8, 9), (8, 9)]
+decode shift_jis 'a1b22c\u2025\\xZ\\u12'
+    [('one', 1, 2), ('two', 3, 4), ('two', 4, 5)] objects: 1 last: [(4, 5), (4, 5), (4, 5)]
+encode gb18030 b'a\xa8\xa6b\xa8\xa6\xa2\xe3c1d\x949\xfc6'
+    [('one', 6, 7)] objects: 1 last: [(6, 7)]
+decode gb18030 'a1b\ue4c5c\u4e68\\xZ\\u12'
+    [('one', 1, 2)] objects: 1 last: [(1, 2)]
+encode iso2022_jp b'a1b22c2d2'
+    [('one', 1, 2), ('two', 3, 4), ('two', 4, 5), ('two', 6, 7), ('two', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9), (8, 9), (8, 9)]
+decode iso2022_jp 'a1b22c2d\\xZ\\u12'
+    [('one', 1, 2), ('two', 3, 4), ('two', 4, 5), ('two', 6, 7)] objects: 1 last: [(6, 7), (6, 7), (6, 7), (6, 7)]
+encode euc_kr b'a1b2\xa2\xe6c2d2'
+    [('one', 1, 2), ('two', 3, 4), ('two', 6, 7), ('two', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9), (8, 9)]
+decode euc_kr 'a1b22c2d\\xZ\\u12'
+    [('one', 1, 2), ('two', 3, 4), ('two', 4, 5), ('two', 6, 7)] objects: 1 last: [(6, 7), (6, 7), (6, 7), (6, 7)]
+encode big5 b'a1b22c2d2'
+    [('one', 1, 2), ('two', 3, 4), ('two', 4, 5), ('two', 6, 7), ('two', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9), (8, 9), (8, 9)]
+decode big5 'a1b22c2d\\xZ\\u12'
+    [('one', 1, 2), ('two', 3, 4), ('two', 4, 5), ('two', 6, 7)] objects: 1 last: [(6, 7), (6, 7), (6, 7), (6, 7)]
+encode hz b'a~{(&~}b~{(&~}1c2d2'
+    [('one', 4, 5), ('two', 6, 7), ('two', 8, 9)] objects: 1 last: [(8, 9), (8, 9), (8, 9)]
+decode hz 'a1b22c2d\\xZ\\u12'
+    [('one', 1, 2), ('two', 3, 4), ('two', 4, 5), ('two', 6, 7)] objects: 1 last: [(6, 7), (6, 7), (6, 7), (6, 7)]
+charmap "UnicodeEncodeError: 'charmap' codec can't encode characters in position 1-8: character maps to <undefined>"
+    [('one', 1, 9)] objects: 1 last: [(1, 9)]
+charmap map "UnicodeEncodeError: 'charmap' codec can't encode character '\\u20ac' in position 4: character maps to <undefined>"
+    [('one', 4, 5)] objects: 1 last: [(4, 5)]
+charmap decode ('A11111111111111', 15)
+    [('one', 1, 2), ('one', 2, 3), ('one', 3, 4), ('one', 4, 5), ('one', 5, 6), ('one', 6, 7), ('one', 7, 8), ('one', 8, 9), ('one', 9, 10), ('one', 10, 11), ('one', 11, 12), ('one', 12, 13), ('one', 13, 14), ('one', 14, 15)] objects: 1 last: [(14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15)]
+charmap decode str ('111111111111111', 15)
+    [('one', 0, 1), ('one', 1, 2), ('one', 2, 3), ('one', 3, 4), ('one', 4, 5), ('one', 5, 6), ('one', 6, 7), ('one', 7, 8), ('one', 8, 9), ('one', 9, 10), ('one', 10, 11), ('one', 11, 12), ('one', 12, 13), ('one', 13, 14), ('one', 14, 15)] objects: 1 last: [(14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15), (14, 15)]
+utf-16 decode 'a1b1c1'
+    [('one', 2, 4), ('one', 6, 8), ('one', 10, 11)] objects: 1 last: [(10, 11), (10, 11), (10, 11)]
+utf-32 decode 'a111'
+    [('one', 4, 8), ('one', 8, 12), ('one', 12, 14)] objects: 1 last: [(12, 14), (12, 14), (12, 14)]
+utf-7 decode 'a1b1\ufff71'
+    [('one', 1, 5), ('one', 6, 7), ('one', 11, 12)] objects: 1 last: [(11, 12), (11, 12), (11, 12)]
+utf-8 decode 'a1b1c11'
+    [('one', 1, 2), ('one', 3, 5), ('one', 6, 7), ('one', 7, 8)] objects: 1 last: [(7, 8), (7, 8), (7, 8), (7, 8)]
+unicode_escape 'a1Zb111'
+    [('one', 1, 3), ('one', 5, 10), ('one', 10, 21), ('one', 21, 31)] objects: 1 last: [(21, 31), (21, 31), (21, 31), (21, 31)]
+raw 'a11'
+    [('one', 1, 6), ('one', 6, 16)] objects: 1 last: [(6, 16), (6, 16)]
+strict replaced, encode ascii "UnicodeEncodeError: 'ascii' codec can't encode character '\\xe9' in position 1: ordinal not in range(128)"
+    []
+strict replaced, decode ascii 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+strict replaced, encode latin-1 "UnicodeEncodeError: 'latin-1' codec can't encode character '\\u20ac' in position 4: ordinal not in range(256)"
+    []
+strict replaced, decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+strict replaced, encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xaccMd\xf0\x9f\x98\x80'
+    [('mine', 6, 7)]
+strict replaced, decode utf-8 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+strict replaced, encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x00M\x00d\x00=\xd8\x00\xde'
+    [('mine', 6, 7)]
+strict replaced, decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u3175M'
+    [('mine', 14, 15)]
+strict replaced, encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x00M\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('mine', 6, 7)]
+strict replaced, decode utf-32 'MMMM'
+    [('mine', 0, 4), ('mine', 4, 8), ('mine', 8, 12), ('mine', 12, 15)]
+strict replaced, encode cp1252 "UnicodeEncodeError: 'charmap' codec can't encode character '\\ud800' in position 6: character maps to <undefined>"
+    []
+strict replaced, decode cp1252 'a\xffb\xfe\xfecMd\\xZ\\u12'
+    [('mine', 6, 7)]
+strict replaced, encode charmap "UnicodeEncodeError: 'latin-1' codec can't encode character '\\u20ac' in position 4: ordinal not in range(256)"
+    []
+strict replaced, decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+strict replaced, encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    []
+strict replaced, decode utf-7 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+strict replaced, encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+strict replaced, decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZM'
+    [('mine', 11, 15)]
+strict replaced, encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+strict replaced, decode unicode_escape 'a\xffb\xfe\xfec\x81dMZM'
+    [('mine', 8, 10), ('mine', 11, 15)]
+strict replaced, encode shift_jis "UnicodeEncodeError: 'shift_jis' codec can't encode character '\\xe9' in position 1: illegal multibyte sequence"
+    []
+strict replaced, decode shift_jis "UnicodeDecodeError: 'shift_jis' codec can't decode byte 0xff in position 1: illegal multibyte sequence"
+    []
+ignore replaced, encode ascii b'abcd'
+    []
+ignore replaced, decode ascii 'abcd\\xZ\\u12'
+    []
+ignore replaced, encode latin-1 b'a\xe9b\xe9cd'
+    []
+ignore replaced, decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+ignore replaced, encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xaccd\xf0\x9f\x98\x80'
+    []
+ignore replaced, decode utf-8 'abcd\\xZ\\u12'
+    []
+ignore replaced, encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x00M\x00d\x00=\xd8\x00\xde'
+    [('mine', 6, 7)]
+ignore replaced, decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u3175M'
+    [('mine', 14, 15)]
+ignore replaced, encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x00M\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('mine', 6, 7)]
+ignore replaced, decode utf-32 'MMMM'
+    [('mine', 0, 4), ('mine', 4, 8), ('mine', 8, 12), ('mine', 12, 15)]
+ignore replaced, encode cp1252 b'a\xe9b\xe9\x80cd'
+    []
+ignore replaced, decode cp1252 'a\xffb\xfe\xfecMd\\xZ\\u12'
+    [('mine', 6, 7)]
+ignore replaced, encode charmap b'a\xe9b\xe9cd'
+    []
+ignore replaced, decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+ignore replaced, encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    []
+ignore replaced, decode utf-7 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+ignore replaced, encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+ignore replaced, decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZM'
+    [('mine', 11, 15)]
+ignore replaced, encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+ignore replaced, decode unicode_escape 'a\xffb\xfe\xfec\x81dMZM'
+    [('mine', 8, 10), ('mine', 11, 15)]
+ignore replaced, encode shift_jis b'abcd'
+    []
+ignore replaced, decode shift_jis 'abc\u2025\\xZ\\u12'
+    []
+replace replaced, encode ascii b'a?b??c?d?'
+    []
+replace replaced, decode ascii 'a\ufffdb\ufffd\ufffdc\ufffdd\\xZ\\u12'
+    []
+replace replaced, encode latin-1 b'a\xe9b\xe9?c?d?'
+    []
+replace replaced, decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+replace replaced, encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xacc?d\xf0\x9f\x98\x80'
+    []
+replace replaced, decode utf-8 'a\ufffdb\ufffd\ufffdc\ufffdd\\xZ\\u12'
+    []
+replace replaced, encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x00M\x00d\x00=\xd8\x00\xde'
+    [('mine', 6, 7)]
+replace replaced, decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u3175M'
+    [('mine', 14, 15)]
+replace replaced, encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x00M\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('mine', 6, 7)]
+replace replaced, decode utf-32 'MMMM'
+    [('mine', 0, 4), ('mine', 4, 8), ('mine', 8, 12), ('mine', 12, 15)]
+replace replaced, encode cp1252 b'a\xe9b\xe9\x80c?d?'
+    []
+replace replaced, decode cp1252 'a\xffb\xfe\xfecMd\\xZ\\u12'
+    [('mine', 6, 7)]
+replace replaced, encode charmap b'a\xe9b\xe9?c?d?'
+    []
+replace replaced, decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+replace replaced, encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    []
+replace replaced, decode utf-7 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+replace replaced, encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+replace replaced, decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZM'
+    [('mine', 11, 15)]
+replace replaced, encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+replace replaced, decode unicode_escape 'a\xffb\xfe\xfec\x81dMZM'
+    [('mine', 8, 10), ('mine', 11, 15)]
+replace replaced, encode shift_jis b'a?b??c?d?'
+    []
+replace replaced, decode shift_jis 'a\ufffdb\ufffd\ufffdc\u2025\\xZ\\u12'
+    []
+backslashreplace replaced, encode ascii b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+backslashreplace replaced, decode ascii 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+backslashreplace replaced, encode latin-1 b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+backslashreplace replaced, decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+backslashreplace replaced, encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xacc\\ud800d\xf0\x9f\x98\x80'
+    []
+backslashreplace replaced, decode utf-8 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+backslashreplace replaced, encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x00M\x00d\x00=\xd8\x00\xde'
+    [('mine', 6, 7)]
+backslashreplace replaced, decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u3175M'
+    [('mine', 14, 15)]
+backslashreplace replaced, encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x00M\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('mine', 6, 7)]
+backslashreplace replaced, decode utf-32 'MMMM'
+    [('mine', 0, 4), ('mine', 4, 8), ('mine', 8, 12), ('mine', 12, 15)]
+backslashreplace replaced, encode cp1252 b'a\xe9b\xe9\x80cMdM'
+    [('mine', 6, 7), ('mine', 8, 9)]
+backslashreplace replaced, decode cp1252 'a\xffb\xfe\xfecMd\\xZ\\u12'
+    [('mine', 6, 7)]
+backslashreplace replaced, encode charmap b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+backslashreplace replaced, decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+backslashreplace replaced, encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    []
+backslashreplace replaced, decode utf-7 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+backslashreplace replaced, encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+backslashreplace replaced, decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZM'
+    [('mine', 11, 15)]
+backslashreplace replaced, encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+backslashreplace replaced, decode unicode_escape 'a\xffb\xfe\xfec\x81dMZM'
+    [('mine', 8, 10), ('mine', 11, 15)]
+backslashreplace replaced, encode shift_jis b'aMbMMcMdM'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+backslashreplace replaced, decode shift_jis 'aMbMMc\u2025\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5)]
+xmlcharrefreplace replaced, encode ascii b'a&#233;b&#233;&#8364;c&#55296;d&#128512;'
+    []
+xmlcharrefreplace replaced, decode ascii 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+xmlcharrefreplace replaced, encode latin-1 b'a\xe9b\xe9&#8364;c&#55296;d&#128512;'
+    []
+xmlcharrefreplace replaced, decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+xmlcharrefreplace replaced, encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xacc&#55296;d\xf0\x9f\x98\x80'
+    []
+xmlcharrefreplace replaced, decode utf-8 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+xmlcharrefreplace replaced, encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x00M\x00d\x00=\xd8\x00\xde'
+    [('mine', 6, 7)]
+xmlcharrefreplace replaced, decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u3175M'
+    [('mine', 14, 15)]
+xmlcharrefreplace replaced, encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x00M\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('mine', 6, 7)]
+xmlcharrefreplace replaced, decode utf-32 'MMMM'
+    [('mine', 0, 4), ('mine', 4, 8), ('mine', 8, 12), ('mine', 12, 15)]
+xmlcharrefreplace replaced, encode cp1252 b'a\xe9b\xe9\x80c&#55296;d&#128512;'
+    []
+xmlcharrefreplace replaced, decode cp1252 'a\xffb\xfe\xfecMd\\xZ\\u12'
+    [('mine', 6, 7)]
+xmlcharrefreplace replaced, encode charmap b'a\xe9b\xe9&#8364;c&#55296;d&#128512;'
+    []
+xmlcharrefreplace replaced, decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+xmlcharrefreplace replaced, encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    []
+xmlcharrefreplace replaced, decode utf-7 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+xmlcharrefreplace replaced, encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+xmlcharrefreplace replaced, decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZM'
+    [('mine', 11, 15)]
+xmlcharrefreplace replaced, encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+xmlcharrefreplace replaced, decode unicode_escape 'a\xffb\xfe\xfec\x81dMZM'
+    [('mine', 8, 10), ('mine', 11, 15)]
+xmlcharrefreplace replaced, encode shift_jis b'aMbMMcMdM'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+xmlcharrefreplace replaced, decode shift_jis 'aMbMMc\u2025\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5)]
+namereplace replaced, encode ascii b'aMbMcMdM'
+    [('mine', 1, 2), ('mine', 3, 5), ('mine', 6, 7), ('mine', 8, 9)]
+namereplace replaced, decode ascii 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+namereplace replaced, encode latin-1 b'a\xe9b\xe9McMdM'
+    [('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+namereplace replaced, decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+namereplace replaced, encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xaccMd\xf0\x9f\x98\x80'
+    [('mine', 6, 7)]
+namereplace replaced, decode utf-8 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+namereplace replaced, encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x00M\x00d\x00=\xd8\x00\xde'
+    [('mine', 6, 7)]
+namereplace replaced, decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u3175M'
+    [('mine', 14, 15)]
+namereplace replaced, encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x00M\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('mine', 6, 7)]
+namereplace replaced, decode utf-32 'MMMM'
+    [('mine', 0, 4), ('mine', 4, 8), ('mine', 8, 12), ('mine', 12, 15)]
+namereplace replaced, encode cp1252 b'a\xe9b\xe9\x80cMdM'
+    [('mine', 6, 7), ('mine', 8, 9)]
+namereplace replaced, decode cp1252 'a\xffb\xfe\xfecMd\\xZ\\u12'
+    [('mine', 6, 7)]
+namereplace replaced, encode charmap b'a\xe9b\xe9McMdM'
+    [('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+namereplace replaced, decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+namereplace replaced, encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    []
+namereplace replaced, decode utf-7 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+namereplace replaced, encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+namereplace replaced, decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZM'
+    [('mine', 11, 15)]
+namereplace replaced, encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+namereplace replaced, decode unicode_escape 'a\xffb\xfe\xfec\x81dMZM'
+    [('mine', 8, 10), ('mine', 11, 15)]
+namereplace replaced, encode shift_jis b'aMbMMcMdM'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+namereplace replaced, decode shift_jis 'aMbMMc\u2025\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5)]
+surrogateescape replaced, encode ascii b'aMbMcMdM'
+    [('mine', 1, 2), ('mine', 3, 5), ('mine', 6, 7), ('mine', 8, 9)]
+surrogateescape replaced, decode ascii 'a\udcffb\udcfe\udcfec\udc81d\\xZ\\u12'
+    []
+surrogateescape replaced, encode latin-1 b'a\xe9b\xe9McMdM'
+    [('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+surrogateescape replaced, decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+surrogateescape replaced, encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xaccMd\xf0\x9f\x98\x80'
+    [('mine', 6, 7)]
+surrogateescape replaced, decode utf-8 'a\udcffb\udcfe\udcfec\udc81d\\xZ\\u12'
+    []
+surrogateescape replaced, encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x00M\x00d\x00=\xd8\x00\xde'
+    [('mine', 6, 7)]
+surrogateescape replaced, decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u3175M'
+    [('mine', 14, 15)]
+surrogateescape replaced, encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x00M\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('mine', 6, 7)]
+surrogateescape replaced, decode utf-32 'MMMM'
+    [('mine', 0, 4), ('mine', 4, 8), ('mine', 8, 12), ('mine', 12, 15)]
+surrogateescape replaced, encode cp1252 b'a\xe9b\xe9\x80cMdM'
+    [('mine', 6, 7), ('mine', 8, 9)]
+surrogateescape replaced, decode cp1252 'a\xffb\xfe\xfecMd\\xZ\\u12'
+    [('mine', 6, 7)]
+surrogateescape replaced, encode charmap b'a\xe9b\xe9McMdM'
+    [('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+surrogateescape replaced, decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+surrogateescape replaced, encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    []
+surrogateescape replaced, decode utf-7 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+surrogateescape replaced, encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+surrogateescape replaced, decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZM'
+    [('mine', 11, 15)]
+surrogateescape replaced, encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+surrogateescape replaced, decode unicode_escape 'a\xffb\xfe\xfec\x81dMZM'
+    [('mine', 8, 10), ('mine', 11, 15)]
+surrogateescape replaced, encode shift_jis b'aMbMMcMdM'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+surrogateescape replaced, decode shift_jis 'aMbMMc\u2025\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5)]
+surrogatepass replaced, encode ascii b'aMbMcMdM'
+    [('mine', 1, 2), ('mine', 3, 5), ('mine', 6, 7), ('mine', 8, 9)]
+surrogatepass replaced, decode ascii 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+surrogatepass replaced, encode latin-1 b'a\xe9b\xe9McMdM'
+    [('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+surrogatepass replaced, decode latin-1 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+surrogatepass replaced, encode utf-8 b'a\xc3\xa9b\xc3\xa9\xe2\x82\xacc\xed\xa0\x80d\xf0\x9f\x98\x80'
+    []
+surrogatepass replaced, decode utf-8 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+surrogatepass replaced, encode utf-16 b'\xff\xfea\x00\xe9\x00b\x00\xe9\x00\xac c\x00M\x00d\x00=\xd8\x00\xde'
+    [('mine', 6, 7)]
+surrogatepass replaced, decode utf-16 '\uff61\ufe62\u63fe\u6481\u785c\u5c5a\u3175M'
+    [('mine', 14, 15)]
+surrogatepass replaced, encode utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00b\x00\x00\x00\xe9\x00\x00\x00\xac \x00\x00c\x00\x00\x00M\x00\x00\x00d\x00\x00\x00\x00\xf6\x01\x00'
+    [('mine', 6, 7)]
+surrogatepass replaced, decode utf-32 'MMMM'
+    [('mine', 0, 4), ('mine', 4, 8), ('mine', 8, 12), ('mine', 12, 15)]
+surrogatepass replaced, encode cp1252 b'a\xe9b\xe9\x80cMdM'
+    [('mine', 6, 7), ('mine', 8, 9)]
+surrogatepass replaced, decode cp1252 'a\xffb\xfe\xfecMd\\xZ\\u12'
+    [('mine', 6, 7)]
+surrogatepass replaced, encode charmap b'a\xe9b\xe9McMdM'
+    [('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+surrogatepass replaced, decode charmap 'a\xffb\xfe\xfec\x81d\\xZ\\u12'
+    []
+surrogatepass replaced, encode utf-7 b'a+AOk-b+AOkgrA-c+2AA-d+2D3eAA-'
+    []
+surrogatepass replaced, decode utf-7 'aMbMMcMd\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7)]
+surrogatepass replaced, encode raw_unicode_escape b'a\xe9b\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+surrogatepass replaced, decode raw_unicode_escape 'a\xffb\xfe\xfec\x81d\\xZM'
+    [('mine', 11, 15)]
+surrogatepass replaced, encode unicode_escape b'a\\xe9b\\xe9\\u20acc\\ud800d\\U0001f600'
+    []
+surrogatepass replaced, decode unicode_escape 'a\xffb\xfe\xfec\x81dMZM'
+    [('mine', 8, 10), ('mine', 11, 15)]
+surrogatepass replaced, encode shift_jis b'aMbMMcMdM'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5), ('mine', 6, 7), ('mine', 8, 9)]
+surrogatepass replaced, decode shift_jis 'aMbMMc\u2025\\xZ\\u12'
+    [('mine', 1, 2), ('mine', 3, 4), ('mine', 4, 5)]

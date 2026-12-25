@@ -320,10 +320,9 @@ initialize do
       if a[0]! matches .none then typeError "pbkdf2_hmac() argument 'hash_name' must be str, not None"
       let .str n := a[0]!.prim | typeError s!"pbkdf2_hmac() argument 'hash_name' must be str, not {← typeName a[0]!}"
       if n.any (fun (c : Char) => c.toNat == 0) then valueError "embedded null character"
-      let pw ← bytesArg a[1]!
-      let salt ← bytesArg a[2]!
-      let it ← cLong a[3]!
-      pbkdf2 n pw salt it a[4]!,
+      withBytes a[1]! fun pw => withBytes a[2]! fun salt => do
+        let it ← cLong a[3]!
+        pbkdf2 n pw salt it a[4]!,
     ← fnS "_hashlib" "scrypt" "password, *, salt=None, n=None, r=None, p=None, maxmem=0, dklen=64" fun a => do
       let pw ← bytesArg a[0]!
       if a[1]! matches .unbound then typeError "salt is required"

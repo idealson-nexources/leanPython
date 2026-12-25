@@ -450,9 +450,6 @@ def nodesOf (r : USize) : BaseIO USize := table 0 0 (r + 3) 0
 /-- Nodes by object: key + 1 of the object, never a key of the table of mirrors since objects are aligned. -/
 def nodeOf (p : USize) : BaseIO USize := table 0 0 (p + 1) 0
 
-/-- Bytearrays whose memory C holds: does something have such memory, and what puts it back at its address after Lean replaced it. -/
-initialize pinned : Cell Bool ← mkCell false
-initialize pinSync : Cell (BaseIO Unit) ← mkCell (pure ())
 /-- `bf_getbuffer`, given as its address, called for an object with flags: `__buffer__` of a type in C. -/
 initialize wrapBuffer : Cell (Value → USize → USize → M Value) ← mkCell fun _ _ _ => pure .none
 /-- What other files do once at the end of `start`. -/
@@ -885,12 +882,12 @@ initialize lastings : Cell (Array USize) ← mkCell #[]
 -- `id()` of a class is the address of its block, for programs that give it to C as a number. The question only reserves the place, that `typeC` fills:
 -- the types that C knows stay for ever, and most programs that ask have no C.
 /-- Reserved places by the address of the cell of the class, and the other way (with 1 more for a built-in class, which never ends). -/
-initialize placed : Cell (Std.HashMap USize USize) ← mkCell {}
+initialize reserved : Cell (Std.HashMap USize USize) ← mkCell {}
 initialize owners : Cell (Std.HashMap USize USize) ← mkCell {}
 def unplace (r : USize) : BaseIO Unit := do
-  if (← placed.get).isEmpty then return
-  if let some p := (← placed.get)[r]? then
-    placed.modify (·.erase r)
+  if (← reserved.get).isEmpty then return
+  if let some p := (← reserved.get)[r]? then
+    reserved.modify (·.erase r)
     owners.modify (·.erase p)
 /-- Symbol of a built-in class, or "". -/
 def symName (r : U) : BaseIO String := do
@@ -898,19 +895,19 @@ def symName (r : U) : BaseIO String := do
   let d ← rdCls r
   if !d.builtin then return ""
   return ((typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]?.map (·.sym)).getD ""
-initialize placedMax : Cell Nat ← mkCell 1024
+initialize reservedMax : Cell Nat ← mkCell 1024
 /-- Free the places of classes that ended: nothing tells their end. -/
 def sweepPlaces : BaseIO Unit := do
   for (p, r) in (← owners.get).toArray do
     if r &&& 1 == 0 then if !(← andAlso (← inHeap r) (ownsSleeper r)) then
       unplace r
       cfree (p - prefixSize)
-  placedMax.set (max 1024 (2 * (← placed.get).size))
+  reservedMax.set (max 1024 (2 * (← reserved.get).size))
 def classPlace (r : U) : BaseIO USize := do
   let p ← mirrorGet r.raw
   if p != 0 then return p
   -- it may be that of a class that ended, whose cell was at the same place
-  if let some p := (← placed.get)[r.raw]? then
+  if let some p := (← reserved.get)[r.raw]? then
     if (← owners.get)[p]?.getD 0 &&& 1 == 0 then markCell r.raw 4 0
     return p
   let d ← rdCls r
@@ -926,9 +923,9 @@ def classPlace (r : U) : BaseIO USize := do
     poke p immortal
     poke (p + 8) (← symAddr "PyType_Type")
     pure p
-  if (← placed.get).size ≥ (← placedMax.get) then sweepPlaces
+  if (← reserved.get).size ≥ (← reservedMax.get) then sweepPlaces
   if !d.builtin then markCell r.raw 4 0
-  placed.modify (·.insert r.raw p)
+  reserved.modify (·.insert r.raw p)
   owners.modify (·.insert p (r.raw + (if d.builtin then 1 else 0)))
   return p
 initialize blockPlace.set fun v => match v with
@@ -1166,7 +1163,7 @@ partial def typeC (c : Value) : BaseIO USize := do
   let info := if d.builtin then (typeInfos.get)[d.module ++ "." ++ (if d.qual.isEmpty then d.name else d.qual)]? else none
   let symName := ((← symbolOf.get)[r.raw]?).getD ((info.map (·.sym)).getD "")
   let own ← if symName.isEmpty then pure 0 else symAddr symName
-  let told := ((← placed.get)[r.raw]?).getD 0
+  let told := ((← reserved.get)[r.raw]?).getD 0
   -- a metaclass written in C has more fields
   let mt ← typeOfM c
   let room ← if own != 0 || mt.is typeT then pure htSize else pure (max htSize (← peek ((← typeC mt) + Off.ty.tp_basicsize)))
@@ -2640,26 +2637,11 @@ def writeFlags (t : CfgTable) : BaseIO Unit := do
     if let .int n := v then if let some p ← sym? k then poke32 p (Ffi.usz n).toUInt32
 initialize flagsHook.set writeFlags
 
-/-- The same on macOS, where `/proc` is not there. -/
-@[extern c inline "({ size_t r_ = 0;\n%:ifdef __APPLE__\nextern unsigned mach_task_self_; extern int task_threads(unsigned, unsigned**, unsigned*); extern int mach_port_deallocate(unsigned, unsigned); extern int vm_deallocate(unsigned, size_t, size_t); \
-  unsigned* l_; unsigned n_ = 0; if (task_threads(mach_task_self_, &l_, &n_) == 0) { r_ = n_; for (unsigned i_ = 0; i_ < n_; i_++) mach_port_deallocate(mach_task_self_, l_[i_]); vm_deallocate(mach_task_self_, (size_t)l_, n_ * 4); }\n%:endif\n(void)#1; r_; })"]
-private opaque machThreads (u : Unit) : BaseIO USize
-/-- Threads of the process, those of Lean's runtime included. -/
-def osThreads : BaseIO Nat := do
-  if Ffi.isMac then return (← machThreads ()).toNat
-  let .ok s ← (IO.FS.readFile "/proc/self/status").toBaseIO | return 0
-  for l in s.splitOn "\n" do
-    if l.startsWith "Threads:" then return (String.ofList (l.toList.filter Char.isDigit)).toNat?.getD 0
-  return 0
-
 /-- Fill the data symbols, once, before the first extension module is loaded. -/
 def start : M Unit := do
   if ← started.get then return
   if (← sym? "PyLong_Type").isNone then raise "ImportError" "this program does not export the symbols of the C API"
   started.set true
-  -- C code may start threads that are not Python's
-  let own := (← osThreads) - (← threadCount.get)
-  otherThreads.set do return (← threadCount.get) > 0 || (← osThreads) > own
   let cf ← config.get
   -- `debug`, `malloc_debug`, `pymalloc_debug`
   if [2, 4, 6].contains cf.allocator then (← debugAlloc.get)

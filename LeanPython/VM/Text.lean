@@ -233,6 +233,10 @@ partial def percentQuick (fmt : @& String) (b : @& ByteArray) (xs : @& Array Val
 
 /-- `fmt % args` on text; `bytes` formatting goes through Latin-1. -/
 partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String := do
+  let size : Value → Nat | .str s => s.utf8ByteSize | .bytes b => 2 * b.size | _ => 0
+  let long : Value → Bool := fun v => size v > 0x40000
+  if match args with | .tuple a => a.any long | v => long v then
+    sizeOk (3 * (fmt.utf8ByteSize + match args with | .tuple a => a.foldl (fun n v => n + size v) 0 | v => size v))
   if !bytesMode then
     let xs := match args with | .tuple a => a | .int _ | .str _ | .float _ => #[args] | _ => #[.none]
     if let some s := percentQuick fmt fmt.toUTF8 xs 0 0 0 "" then return s
@@ -395,6 +399,7 @@ partial def percent (fmt : String) (args : Value) (bytesMode : Bool) : M String 
     | c => bad c (i - 1)
     let size := sign.length + pre.length + body.length
     let pad := width - size
+    if body.utf8ByteSize > 0x40000 then textRoom out (body.utf8ByteSize + pad + 8)
     if pad == 0 then out := out ++ sign ++ pre ++ body
     else if left then out := out ++ sign ++ pre ++ body ++ rep ' ' pad
     else if num && zero then out := out ++ sign ++ pre ++ rep '0' pad ++ body
@@ -572,7 +577,11 @@ def optNat (v : Value) : M (Option Nat) := do
   | v => let n ← index v; return if n < 0 then none else some n.toNat
 
 def initStr : BaseIO Unit := do
-  let conv (n : String) (f : String → String) := regN strT n 0 0 fun a => return .str (f (← selfS a))
+  let conv (n : String) (f : String → String) := regN strT n 0 0 fun a => do
+    let s ← selfS a
+    -- text that is not ASCII grows character by character, some of these from an array of characters
+    if s.utf8ByteSize > 0x40000 then sizeOk s.utf8ByteSize (if (n == "upper" || n == "lower") && isAsciiS s then 1 else 20)
+    return .str (f s)
   conv "upper" upperS
   conv "lower" lowerS
   conv "casefold" fun s => s.foldl (fun a c => if c.toNat < 128 then a.push c.toLower else a ++ Uni.mapCase Uni.tFold.get c) ""
@@ -819,24 +828,6 @@ def initBytes : BaseIO Unit := do
       let y := (← bytesOf? a[1]!).getD .empty
       let t : Array UInt8 := (Array.range 256).map (·.toUInt8)
       return .bytes ⟨(x.data.zip y.data).foldl (fun t (p, q) => t.set! p.toNat q) t⟩
-  for c in [bytesT, bytearrayT, mviewT] do
-    regN c "hex" 0 2 (names := ["sep", "bytes_per_sep"]) fun a => do
-      let b ← match a[0]!.prim with
-        | .mview _ => do match ← bufOf? a[0]! with | some m => m.bytes | none => selfB a
-        | _ => selfB a
-      match opt a 1 with
-      | .none => return .str (hexStr b)
-      | sep => do
-        let sep ← match ← bytesOf? sep with | some b => pure (latin1 b) | none => strArg sep "sep"
-        let k := (← index (opt a 2 (.int 1)))
-        let n := k.natAbs
-        let hs := b.data.map fun x => hexPad x.toNat 2
-        let first := if k > 0 && b.size % n != 0 then b.size % n else n
-        let mut out := ""
-        for h : i in [0:hs.size] do
-          if i > 0 && (i + n - first) % n == 0 then out := out ++ sep
-          out := out ++ hs[i]
-        return .str out
   -- mutation
   let ref (v : Value) : Cell ByteArray := match v with | .bytearray r => r.ref ByteArray | _ => builtinsD.ref ByteArray
   let regN (c : Value) (name : String) (lo hi : Nat) (f : Array Value → M Value) : BaseIO Unit := regN c name lo hi fun a => do

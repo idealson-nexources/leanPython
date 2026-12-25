@@ -553,7 +553,7 @@ partial def saveObj (j : Job) (v : Value) : M Unit := do
       memoPut j v
     return
   | .bytearray r =>
-    let b ← (r.ref ByteArray).get
+    let b ← cellBytes r
     if j.proto < 5 then return ← saveReduce j (.tuple #[bytearrayT, .tuple (if b.isEmpty then #[] else #[.bytes b])]) v
     emitData p (⟨#[0x96]⟩ ++ le b.size 8) b (some v)
     return ← memoPut j v

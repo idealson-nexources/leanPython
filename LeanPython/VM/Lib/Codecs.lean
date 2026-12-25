@@ -1,4 +1,5 @@
 /- `_codecs` and `unicodedata`. -/
+import LeanPython.VM.Memview
 import LeanPython.VM.Mod
 set_option autoImplicit false
 
@@ -100,7 +101,7 @@ def charmapEnc (s errors : String) (map : Value) : M Value := do
   for c in cs do if !memo.contains c then memo := memo.insert c (← one c)
   let tab := memo
   let known (c : Char) : Option ByteArray := (tab[c]?).join
-  return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one)), .int cs.size]
+  return .tuple #[.bytes (← encodeWith s "charmap" errors "character maps to <undefined>" known (repl := some one) (own := ["strict", "replace", "ignore", "xmlcharrefreplace"])), .int cs.size]
 
 /-- The last decoding table given as a string, taken apart. -/
 initialize lastTable : Cell (String × Array (Option String)) ← mkCell ("", #[])
@@ -140,12 +141,11 @@ def initCodecs : BaseIO Unit := do
   defMod "_codecs" do
     let f (n sig : String) (g : Array Value → M Value) := fnS "_codecs" n sig g
     let errs (v : Value) : M String := do match v with | .unbound | .none => return "strict" | v => strArg v "errors"
-    let bytes (v : Value) : M ByteArray := do
+    -- the bytes of a text, or of a buffer, in use for as long as `x` runs
+    let bytes (v : Value) (x : ByteArray → M Value) : M Value := do
       match v.prim with
-      | .str s => return s.toUTF8
-      | _ => match ← bytesOf? v with | some b => return b | none => typeError s!"a bytes-like object is required, not '{← typeName v}'"
-    let bytesOnly (v : Value) : M ByteArray := do
-      match ← bytesOf? v with | some b => return b | none => typeError s!"a bytes-like object is required, not '{← typeName v}'"
+      | .str s => x s.toUTF8
+      | _ => withBytes v x
     let str (v : Value) (n : String) : M String := do match v.prim with | .str s => return s | _ => typeError s!"{n}() argument 1 must be str, not {← typeName v}"
     let enc (n : String) (g : String → String → M ByteArray) := f n "str, errors=, /" fun a => do
       let s ← str a[0]! n
@@ -154,12 +154,14 @@ def initCodecs : BaseIO Unit := do
       let s ← str a[0]! n
       return .tuple #[.bytes (← g s (← errs a[1]!) (← optInt a[2]! 0)), .int s.length]
     let dec (n : String) (g : ByteArray → String → Bool → M (String × Nat)) := f n "data, errors=, final=, /" fun a => do
-      let (s, k) ← g (← bytesOnly a[0]!) (← errs a[1]!) (← optBool a[2]! false)
-      return .tuple #[.str s, .int k]
+      withBytes a[0]! fun b => do
+        let (s, k) ← g b (← errs a[1]!) (← optBool a[2]! false)
+        return .tuple #[.str s, .int k]
     let decOrd (n : String) (g : ByteArray → String → Bool → M (String × Nat × Int)) := dec n fun b e fin => do let (s, k, _) ← g b e fin; return (s, k)
     let ex (n : String) (g : ByteArray → String → Int → Bool → M (String × Nat × Int)) := f n "data, errors=, byteorder=, final=, /" fun a => do
-      let (s, k, o) ← g (← bytesOnly a[0]!) (← errs a[1]!) (← optInt a[2]! 0) (← optBool a[3]! false)
-      return .tuple #[.str s, .int k, .int o]
+      withBytes a[0]! fun b => do
+        let (s, k, o) ← g b (← errs a[1]!) (← optInt a[2]! 0) (← optBool a[3]! false)
+        return .tuple #[.str s, .int k, .int o]
     let warnEsc (inv : Option String) (what : String) : M Unit := do
       if let some s := inv then
         issue "DeprecationWarning" (if s.length > 1 then s!"invalid octal escape sequence '\\{s}'" else s!"invalid escape sequence '\\{s}'") |> fun x => (let _ := what; x)
@@ -220,21 +222,20 @@ def initCodecs : BaseIO Unit := do
       ← enc "utf_32_le_encode" fun s e => encUtf32 s e (-1) "utf-32-le", ← enc "utf_32_be_encode" fun s e => encUtf32 s e 1 "utf-32-be",
       ← enc "unicode_escape_encode" fun s _ => return encEscape s false, ← enc "raw_unicode_escape_encode" fun s _ => return encEscape s true,
       ← dec "utf_8_decode" (fun b e fin => decUtf8 b e fin), ← dec "utf_7_decode" decUtf7,
-      ← f "ascii_decode" "data, errors=, /" fun a => do let b ← bytesOnly a[0]!; return .tuple #[.str (← decAscii b (← errs a[1]!)), .int b.size],
-      ← f "latin_1_decode" "data, errors=, /" fun a => do let b ← bytesOnly a[0]!; return .tuple #[.str (latin1' b), .int b.size],
+      ← f "ascii_decode" "data, errors=, /" fun a => withBytes a[0]! fun b => do return .tuple #[.str (← decAscii b (← errs a[1]!)), .int b.size],
+      ← f "latin_1_decode" "data, errors=, /" fun a => withBytes a[0]! fun b => return .tuple #[.str (latin1' b), .int b.size],
       ← decOrd "utf_16_decode" fun b e fin => decUtf16 b e 0 fin, ← decOrd "utf_16_le_decode" fun b e fin => decUtf16 b e (-1) fin,
       ← decOrd "utf_16_be_decode" fun b e fin => decUtf16 b e 1 fin, ← ex "utf_16_ex_decode" fun b e o fin => decUtf16 b e o fin,
       ← decOrd "utf_32_decode" fun b e fin => decUtf32 b e 0 fin, ← decOrd "utf_32_le_decode" fun b e fin => decUtf32 b e (-1) fin,
       ← decOrd "utf_32_be_decode" fun b e fin => decUtf32 b e 1 fin, ← ex "utf_32_ex_decode" fun b e o fin => decUtf32 b e o fin,
-      ← f "unicode_escape_decode" "data, errors=, final=, /" fun a => do
-        let (s, n, inv) ← decEscape (← bytes a[0]!) (← errs a[1]!) (← optBool a[2]! true) false
+      ← f "unicode_escape_decode" "data, errors=, final=, /" fun a => bytes a[0]! fun b => do
+        let (s, n, inv) ← decEscape b (← errs a[1]!) (← optBool a[2]! true) false
         warnEsc inv ""
         return .tuple #[.str s, .int n],
-      ← f "raw_unicode_escape_decode" "data, errors=, final=, /" fun a => do
-        let (s, n, _) ← decEscape (← bytes a[0]!) (← errs a[1]!) (← optBool a[2]! true) true
+      ← f "raw_unicode_escape_decode" "data, errors=, final=, /" fun a => bytes a[0]! fun b => do
+        let (s, n, _) ← decEscape b (← errs a[1]!) (← optBool a[2]! true) true
         return .tuple #[.str s, .int n],
-      ← f "escape_decode" "data, errors=, /" fun a => do
-        let b ← bytes a[0]!
+      ← f "escape_decode" "data, errors=, /" fun a => bytes a[0]! fun b => do
         let (r, inv) ← bytesUnescape b (← errs a[1]!)
         warnEsc inv ""
         return .tuple #[.bytes r, .int b.size],
@@ -248,13 +249,12 @@ def initCodecs : BaseIO Unit := do
         let s ← str a[0]! "charmap_encode"
         if a[2]! matches .unbound | .none then return .tuple #[.bytes (← encNarrow s (← errs a[1]!) false), .int s.length]
         charmapEnc s (← errs a[1]!) a[2]!,
-      ← f "charmap_decode" "data, errors=, mapping=, /" fun a => do
-        let b ← bytesOnly a[0]!
+      ← f "charmap_decode" "data, errors=, mapping=, /" fun a => withBytes a[0]! fun b => do
         if a[2]! matches .unbound | .none then return .tuple #[.str (latin1' b), .int b.size]
         charmapDec b (← errs a[1]!) a[2]!,
       ← f "charmap_build" "map, /" fun a => do
         charmapBuild (← strArg a[0]! "charmap_build() argument"),
-      ← f "readbuffer_encode" "data, errors=, /" fun a => do let b ← bytes a[0]!; return .tuple #[.bytes b, .int b.size]]
+      ← f "readbuffer_encode" "data, errors=, /" fun a => bytes a[0]! fun b => return .tuple #[.bytes b, .int b.size]]
 
 -- ============================================================
 -- unicodedata
@@ -342,7 +342,7 @@ def initUnicodedata : BaseIO Unit := do
   defMod "unicodedata" do
     let l ← (fns false).mapM fun (n, sig, f) => fnS "unicodedata" n sig f
     return l ++ [("UCD", ucdT), ("unidata_version", .str "15.0.0"), ("ucd_3_2_0", ← mkInst ucdT ()),
-      ("_ucnhash_CAPI", ← mkObj objectT .unbound)]
+      ("_ucnhash_CAPI", ← capsule "unicodedata._ucnhash_CAPI")]
 
 initialize initCodecs
 initialize initUnicodedata

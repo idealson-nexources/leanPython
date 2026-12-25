@@ -583,7 +583,7 @@ initialize do
       if fd == -1 then
         let out := (← tryAttr (← importModule "sys") "stdout").getD .none
         if out matches .none then fail "lost sys.stdout"
-        fd ← (·.1) <$> Fault.fdOf out
+        fd ← (fun p => (p.1.toNat : Int)) <$> Fault.fdOf out
       if !(← st.get).setup then
         let e ← room 8
         if (← ci "setupterm" #[(term.map z).getD .null, .i fd, .b e]) == -1 then

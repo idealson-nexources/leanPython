@@ -348,7 +348,8 @@ partial def siftDown (l : Cell (Array Value)) (lt : Value → Value → M Bool) 
     let less ← lt x p
     if (← l.get).size != n then raise "RuntimeError" "list changed size during iteration"
     if less then
-      l.modify fun a => (a.set! pos p).set! parent x
+      -- what stands there now: `lt` may have put other items
+      l.modify (·.swapIfInBounds pos parent)
       siftDown l lt start parent
 partial def siftUp (l : Cell (Array Value)) (lt : Value → Value → M Bool) (pos0 : Nat) : M Unit := do
   let n := (← l.get).size
@@ -363,7 +364,7 @@ partial def siftUp (l : Cell (Array Value)) (lt : Value → Value → M Bool) (p
       if (← l.get).size != n then raise "RuntimeError" "list changed size during iteration"
     let k := c
     let q := pos
-    l.modify fun a => let v := a[k]!; let w := a[q]!; (a.set! q v).set! k w
+    l.modify (·.swapIfInBounds q k)
     pos := c
   siftDown l lt pos0 pos
 

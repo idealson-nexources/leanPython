@@ -1308,9 +1308,15 @@ def isSeqMap (v : Value) (k : Nat) : M Bool := do
   | .obj (.cls c) _ _ => return (← rdCls c).seqMap == k
   | _ => return false
 
-/-- Further work before a statement when `attention` is set: signal handlers, thread switches. -/
+/-- Further work before a statement when `attention` is set: signal handlers, thread switches. When the allocator has found nothing more, garbage may hold
+what it needed: a collection comes before `MemoryError`, which is not raised if all that is kept aside could be taken again. That is a part of the limit, which
+the program must use up before the next of these collections. -/
 initialize attendHook : Cell (M Unit) ← mkCell do
-  if (← keepAside 2) != 0 then outOfMemory
+  if (← keepAside 2) != 0 then
+    if ← gcEnabled.get then
+      discard <| collect 2 false
+      if (← keepAside 9) != 0 then return
+    outOfMemory
 initialize discard <| keepAside 0
 
 /-- A statement changed a variable. -/
@@ -1377,21 +1383,67 @@ def funcStr (f : Value) : M String := do
 def keysOf (v keys : Value) (name : String := "keys") : M (Array Value) := do
   let ks ← call keys #[]
   fastOr ks (return s!"{← typeName v}.{name}() returned a non-iterable (type {← typeName ks})")
+/-- Is this method the one of the built-in class? -/
+def isStock (v : Value) (name : String) : M Bool := do
+  let .obj c _ _ := v | return true
+  let f ← lookupMro c name
+  return f matches some (.bi ..)
+/-- The dict whose items CPython reads directly for `v`: it iterates as `dict` does, whatever else its class redefines. The iterator of an `OrderedDict`
+is another one: there, the methods that a class redefines are asked, and keys whose hash may have changed are looked up. -/
+def plainDict? (v : Value) : M (Option U) := do
+  match v with
+  | .dict r => return some r
+  | .obj _ _ (.dict r) =>
+    if !(← isStock v "__iter__") then return none
+    let d ← rdDict r
+    if d.slots.size > 0 then
+      if !d.entries.all (fixedHash ·.k) then return none
+      if !(← isStock v "keys") then return none
+      if !(← isStock v "__getitem__") then return none
+    return some r
+  | _ => return none
 /-- Items of a mapping, `none` if it is not one. -/
 def mapItems? (v : Value) : M (Option (Array (Value × Value))) := do
-  match v with
-  | .dict r => return some (← rdDict r).items
-  | _ =>
-    if let .dict r := v.prim then
-      -- CPython reads directly those that iterate as `dict` does, whatever else they redefine
-      if let some (.bi ..) ← lookupMro (typeOf v) "__iter__" then return some (← rdDict r).items
-    match ← tryAttr v "keys" with
-    | some k => return some (← (← keysOf v k).mapM fun k => return (k, ← getitem v k))
-    | none => return none
+  if let some r ← plainDict? v then return some (← rdDict r).items
+  match ← tryAttr v "keys" with
+  | some k => return some (← (← keysOf v k).mapM fun k => return (k, ← getitem v k))
+  | none => return none
 def mapItems (v : Value) : M (Array (Value × Value)) := do
   match ← mapItems? v with
   | some a => return a
   | none => typeError s!"'{← typeName v}' object is not a mapping"
+
+/-- `dict_update_arg`: what `update` and `|=` put into a dict; for `DICT_UPDATE`, something that is not a mapping is refused (`onlyMap`). -/
+def dictUpdate (r : U) (v : Value) (onlyMap : Bool := false) : M Unit := do
+  let merge (s : U) : M Unit := do
+    if s.addr == r.addr then return
+    let es := (← rdDict s).entries
+    let n := (← rdDict s).live
+    let d ← rdDict r
+    if d.live == 0 && n == es.size && d.fwd.isNone && d.slots.isEmpty then
+      if n == 0 then return
+      -- those who watch the dict are told of each item of an `OrderedDict`, which CPython does not copy
+      if ← if (← rdDict s).slots.isEmpty then pure true else (·.isNone) <$> dictWatch.get then
+        tellDict r v
+        let c := (← rdDict s).copy
+        return ← modDict r fun d => { c with guard := d.guard }
+    discard <| allEntries s true fun e => do dictSetH r e.h e.k e.v; return true
+  if let some s ← plainDict? v then return ← merge s
+  if let some ks ← tryAttr v "keys" then
+    for k in ← keysOf v ks do dictSetR r k (← getitem v k)
+  else
+    if onlyMap then typeError s!"'{← typeName v}' object is not a mapping"
+    let it ← getIter v
+    let mut i := 0
+    repeat do
+      let some p ← next? it | break
+      let kv ← match p with
+        | .tuple a => pure a
+        | _ => try fastArr p catch e =>
+          if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
+      if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
+      dictSetR r kv[0]! kv[1]!
+      i := i + 1
 
 /-- Is the object iterable at all? One whose class has `None` for `__iter__` gets its message from `getIter`. -/
 def iterable (v : Value) : M Bool := do
@@ -1429,46 +1481,6 @@ def unpack (v : Value) (n : Nat) (more : Bool) (first : Nat := 0) : M (Array Val
       | none => if out.size < n then few out.size else break
     return out
 
-/-- Is this method the one of the built-in class? -/
-def isStock (v : Value) (name : String) : M Bool := do
-  let .obj c _ _ := v | return true
-  let f ← lookupMro c name
-  return f matches some (.bi ..)
-
-/-- `dict.update` and `|=`: `dict_merge`, `PyDict_MergeFromSeq2`. -/
-def dictUpdate (r : U) (v : Value) : M Unit := do
-  let merge (s : U) : M Unit := do
-    if s.addr == r.addr then return
-    let es := (← rdDict s).entries
-    let n := (← rdDict s).live
-    let d ← rdDict r
-    if d.live == 0 && n == es.size && d.fwd.isNone && d.slots.isEmpty then
-      if n == 0 then return
-      -- those who watch the dict are told of each item of an `OrderedDict`, which CPython does not copy
-      if ← if (← rdDict s).slots.isEmpty then pure true else (·.isNone) <$> dictWatch.get then
-        tellDict r v
-        let c := (← rdDict s).copy
-        return ← modDict r fun d => { c with guard := d.guard }
-    for e in es do
-      if !(e.k matches .unbound) then
-        dictSetH r e.h e.k e.v
-        if (← rdDict s).live != n then raise "RuntimeError" "dict mutated during update"
-  if let .dict s := v.prim then if ← isStock v "__iter__" then return ← merge s
-  if let some ks ← tryAttr v "keys" then
-    for k in ← keysOf v ks do dictSetR r k (← getitem v k)
-  else
-    let it ← getIter v
-    let mut i := 0
-    repeat do
-      let some p ← next? it | break
-      let kv ← match p with
-        | .tuple a => pure a
-        | _ => try fastArr p catch e =>
-          if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
-      if kv.size != 2 then valueError s!"dictionary update sequence element #{i} has length {kv.size}; 2 is required"
-      dictSetR r kv[0]! kv[1]!
-      i := i + 1
-
 /-- In-place operator. -/
 def augment (op : BinOp) (a b : @& Value) : M Value := do
   -- the number protocol of the other operand comes before the sequence itself
@@ -1491,7 +1503,8 @@ def augment (op : BinOp) (a b : @& Value) : M Value := do
       countOk b n
       let size := (← (r.ref ByteArray).get).size
       sizeOk (size * n.toNat)
-      if size * n.toNat != size then noExports r
+      if size * n.toNat == size then return a
+      noExports r
       (r.ref ByteArray).modify (repBytes · n)
       return a
   | .bitOr, .dict r => do
@@ -1744,13 +1757,19 @@ where
 /-- Values of `keys` in the mapping `v`, for a `match` statement. -/
 def mapValues (v : Value) (keys : Array Value) : M (Option (Array Value)) := do
   let mut vals := #[]
+  let get ← if v matches .dict _ || keys.isEmpty then pure Value.none else getattr v "get"
   let miss ← mkObj objectT .unbound
+  -- no code of the program runs to compare texts and integers: they need no set
+  let plain := keys.all (· matches .str _ | .int _)
+  let seen ← mkCell PSet.empty
   for h : i in [0:keys.size] do
     let k := keys[i]
-    if ← (keys.extract 0 i).anyM (eqv k ·) then valueError s!"mapping pattern checks duplicate key ({← reprV k})"
+    if ← (if plain then (keys.extract 0 i).anyM (eqv k ·) else (·.1) <$> setFindIn seen k) then
+      valueError s!"mapping pattern checks duplicate key ({← reprV k})"
+    if !plain then seen.set (← setAdd (← seen.get) k)
     let x ← match v with
       | .dict r => pure ((← dictGetR r k).getD miss)
-      | _ => callMeth v "get" #[k, miss]
+      | _ => call get #[k, miss]
     if x.is miss then return none
     vals := vals.push x
   return some vals
@@ -2066,14 +2085,13 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
       | none =>
         let v ← eval fr v
         setPos p
-        match v with
-        | .dict s =>
-          let s ← rdDict s
-          if d.entries.isEmpty then d := s.copy
-          else for e in s.entries do if !(e.k matches .unbound) then d ← match ← d.find e.h e.k eqv with
-            | some i => pure (d.setAt i e.v)
-            | none => pure (d.push e.h e.k e.v)
-        | _ => for (k, v) in ← mapItems v do d ← dictSet d k v
+        let s ← if d.entries.isEmpty then plainDict? v else pure none
+        if let some s := s then d := (← rdDict s).copy
+        else
+          let r ← mkU d
+          d := .empty
+          dictUpdate r v (onlyMap := true)
+          d ← rdDict r
     newDict d
   | .callX p f args kw => do
     let f ← eval fr f
@@ -2106,7 +2124,9 @@ partial def evalRare (fr : @& Frame) (e : @& E) : M Value := do
     let mut s := ""
     for p in ps do
       match ← eval fr p with
-      | .str t => s := s ++ t
+      | .str t =>
+        if t.utf8ByteSize > 0x40000 then textRoom s t.utf8ByteSize
+        s := if s.isEmpty then t else s ++ t
       | _ => pure ()
     return .str s
   | .fmt p e conv spec => do
@@ -3068,10 +3088,9 @@ partial def matchP (fr : @& Frame) (binds : Cell (Array (T × Value))) (p : @& P
     let some vals ← mapValues v keys | return false
     for h : i in [0:ps.size] do if !(← matchP fr binds ps[i] vals[i]!) then return false
     if let some t := rest then
-      let mut d := Dict.empty
-      for (k, x) in ← mapItems v do d ← dictSet d k x
-      let r ← mkU d
-      for k in keys do discard <| dictDel r k
+      let r ← mkU Dict.empty
+      dictUpdate r v (onlyMap := true)
+      for k in keys do if (← dictDel r k).isNone then keyError k
       binds.modify (·.push (t, .dict r))
     return true
   | .cls c pos names pats => do
@@ -3792,7 +3811,10 @@ end
 
 /-- Call a class: `__new__` then `__init__`. -/
 def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
-  if args.size == 1 && kw.isEmpty then if let some r := convQuick c args[0]! then return r
+  if args.size == 1 && kw.isEmpty then
+    if let some r := convQuick c args[0]! then return r
+    -- nobody else has the list while it is filled
+    if isCls c listT then return ← mkList (← toArr args[0]!)
   -- `list()`, `dict()`, `set()`, as factories above all
   if args.isEmpty && kw.isEmpty then
     if isCls c listT then return ← mkList #[]

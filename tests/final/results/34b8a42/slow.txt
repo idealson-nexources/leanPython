@@ -1,0 +1,2 @@
+test.test_json.test_recursion.TestPyRecursion.test_highly_nested_objects_encoding our: right 242.4 s cpy: right 32.6 s load 1.8
+test.test_math.MathTests.test_sumprod_stress our: right 138.3 s cpy: right 31.3 s load 1.0

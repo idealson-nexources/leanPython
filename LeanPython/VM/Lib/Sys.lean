@@ -8,6 +8,9 @@ set_option maxRecDepth 4000
 namespace LeanPython.VM
 open Ffi
 
+/-- `confstr(_CS_GNU_LIBPTHREAD_VERSION)`: "NPTL 2.39"; nothing on a system that has no such name. -/
+@[extern c inline "({ char b_[255] = \"\";\n%:ifndef __APPLE__\nextern size_t confstr(int, char*, size_t); size_t n_ = confstr(3, b_, 255); if (n_ < 2 || n_ > 254) b_[0] = 0;\n%:endif\nlean_mk_string(b_); })"]
+private opaque threadsPrim (u : Unit) : String
 @[extern c inline "(*(size_t*)#2 += ((size_t*)#1)[3], (uint8_t)1)"] private opaque usedAreaPrim (area arg : USize) : BaseIO Bool
 /-- Called for each area of Lean's heap, whose blocks have one size: `arg` points to the number of those in use. -/
 @[export lp_used_area] private def usedArea (_ area _b _size arg : USize) : BaseIO Bool := usedAreaPrim area arg
@@ -521,7 +524,7 @@ def initSys (path : Array String) : M Unit := do
     ("float_info", ← structSeq floatInfoT 11 #[.float 1.7976931348623157e308, .int 1024, .int 308, .float 2.2250738585072014e-308, .int (-1021), .int (-307), .int 15, .int 53, .float 2.220446049250313e-16, .int 2, .int 1]),
     ("int_info", ← structSeq intInfoT 4 #[.int 30, .int 4, .int 4300, .int 640]),
     ("hash_info", ← structSeq hashInfoT 9 #[.int 64, .int 2305843009213693951, .int 314159, .int 0, .int 1000003, .str "siphash13", .int 64, .int 128, .int 0]),
-    ("thread_info", ← structSeq threadInfoT 3 #[.str "pthread", .str "semaphore", .str "NPTL"]),
+    ("thread_info", ← structSeq threadInfoT 3 #[.str "pthread", .str (Ffi.plat "semaphore" "mutex+cond"), match threadsPrim () with | "" => .none | s => .str s]),
     excepthook, ("__excepthook__", excepthook.2), display, ("__displayhook__", display.2), unr, ("__unraisablehook__", unr.2), brk, ("__breakpointhook__", brk.2),
     ("monitoring", ← mkMonitoring),
     ← f "exit" "status=, /" fun a => do throw (← mkExc (excT "SystemExit") (match a[0]! with | .unbound => #[] | v => match v.prim with | .tuple t => t | _ => #[v])),

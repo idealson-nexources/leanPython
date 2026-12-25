@@ -16,7 +16,6 @@ WANT = {
     "conversions of integers do not go through `_pylong`": "never call `_pylong`",
     "dicts have one form of table: `sys.getsizeof` does not change with it": "[Dd]icts have one form of table",
     "garbage is emptied in another order than by `tp_clear`": "parts are emptied in an order that is not CPython's",
-    "looking up an attribute never calls the `__eq__` of a key of `__dict__`": "never calls the `__eq__` of a key of `__dict__`",
     "modules of the library are never frozen": "Modules of the library are never frozen",
     "no `opcode` events in a function that ran already when tracing began": "already running when tracing.*`opcode` events",
     "numbers and strings compare by value with `is`": "Numbers, strings, ranges and slices compare by value with `is`",

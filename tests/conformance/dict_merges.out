@@ -1,0 +1,56 @@
+update del next {K1: 10, K2: 20, K3: 3, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+update del last {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70}
+update add ('RuntimeError', 'dict mutated during update')
+update set next {K1: 10, K2: 20, K3: 'changed', K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+update clear ('RuntimeError', 'dict mutated during update')
+update del self {K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+update clear self {K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+update many {K1: 10, K2: 20, K3: 3}
+|= del next {K1: 10, K2: 20, K3: 3, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+|= del last {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70}
+|= add ('RuntimeError', 'dict mutated during update')
+|= set next {K1: 10, K2: 20, K3: 'changed', K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+|= clear ('RuntimeError', 'dict mutated during update')
+|= del self {K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+|= clear self {K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+|= many {K1: 10, K2: 20, K3: 3}
+| del next {K1: 10, K2: 20, K3: 3, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+| del last {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70}
+| add ('RuntimeError', 'dict mutated during update')
+| set next {K1: 10, K2: 20, K3: 'changed', K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+| clear ('RuntimeError', 'dict mutated during update')
+| del self {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+| clear self {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+| many {K1: 10, K2: 20, K3: 3}
+{**} del next {K1: 10, K2: 20, K3: 3, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+{**} del last {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70}
+{**} add ('RuntimeError', 'dict mutated during update')
+{**} set next {K1: 10, K2: 20, K3: 'changed', K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+{**} clear ('RuntimeError', 'dict mutated during update')
+{**} del self {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+{**} clear self {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+{**} many {K1: 10, K2: 20, K3: 3}
+fromkeys del next {K1: 0, K2: 0, K3: 0, K4: 0, K5: 0, K6: 0, K7: 0, K8: 0}
+fromkeys del last {K1: 0, K2: 0, K3: 0, K4: 0, K5: 0, K6: 0, K7: 0}
+fromkeys add {K1: 0, K2: 0, K3: 0, K4: 0, K5: 0, K6: 0, K7: 0, K8: 0, 'new': 0}
+fromkeys set next {K1: 0, K2: 0, K3: 0, K4: 0, K5: 0, K6: 0, K7: 0, K8: 0}
+fromkeys clear {K1: 0, K2: 0, K3: 0, K4: 0, K5: 0, K6: 0}
+fromkeys del self {K1: 0, K2: 0, K3: 0, K4: 0, K5: 0, K6: 0, K7: 0, K8: 0}
+fromkeys clear self {K1: 0, K2: 0, K3: 0, K4: 0, K5: 0, K6: 0, K7: 0, K8: 0}
+fromkeys many {K1: 0, K2: 0, K3: 0, K4: 0, K5: 0, K6: 0}
+copy del next {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+copy del last {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+copy add {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+copy set next {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+copy clear {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+copy del self {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+copy clear self {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+copy many {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+ctor del next {K1: 10, K2: 20, K3: 3, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+ctor del last {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70}
+ctor add ('RuntimeError', 'dict mutated during update')
+ctor set next {K1: 10, K2: 20, K3: 'changed', K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+ctor clear ('RuntimeError', 'dict mutated during update')
+ctor del self {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+ctor clear self {K1: 10, K2: 20, K3: 30, K4: 40, K5: 50, K6: 60, K7: 70, K8: 80}
+ctor many {K1: 10, K2: 20, K3: 3}

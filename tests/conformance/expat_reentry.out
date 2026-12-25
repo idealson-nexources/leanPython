@@ -1,0 +1,64 @@
+held (['Existing exports of data: object cannot be re-sized'], 12)
+buffer_used [('a', 0), ('x&y', 3, 8192), ('b', 0), ('b', 0), ('zz', 2, 8192), ('a', 0)]
+buffer_text (['x&yzz', 'x&yzz', 'x&yzz', 'x&yzz'], 8192)
+buffer_size (['x&yzz', 'x&yzz', 'x&yzz', 'x&yzz'], 101)
+handler (['x&yzz', 'x&yzz', 'x&yzz', 'x&yzz'], 8192)
+smaller [('abcd&', 5), ('abcd&', 5), ('efgh', 0), ('<ij', 3)]
+str ['a']
+final first ['changed']
+type TypeError: a bytes-like object is required, not 'int'
+surrogate UnicodeEncodeError: 'utf-8' codec can't encode character '\udc80' in position 3: surrogates not allowed
+finished ExpatError: parsing finished: line 1, column 4
+mismatched tag: line 1, column 5
+read
+after an error ExpatError: mismatched tag: line 1, column 5
+float 0.0 ['OverflowError: timestamp out of range for platform time_t'] 2 [(1, 0, 0.0, 0.0, None)]
+float 1.0 ['TypeError: expect int, got float'] 2 [(1, 0, 0.0, 0.0, None)]
+float 0.0 ['OverflowError: timestamp out of range for platform time_t'] 2 [(1, 0, 0.0, 0.0, None)]
+float 1.0 ['TypeError: expect int, got float'] 2 [(1, 0, 0.0, 0.0, None)]
+float 0.0 ['ValueError: Invalid value NaN (not a number)'] 2 [(1, 0, 0.0, 0.0, None)]
+float 1.0 ['TypeError: expect int, got float'] 2 [(1, 0, 0.0, 0.0, None)]
+float 0.0 ['OverflowError: timestamp out of range for platform time_t'] 2 [(1, 0, 0.0, 0.0, None)]
+float 1.0 ['TypeError: expect int, got float'] 2 [(1, 0, 0.0, 0.0, None)]
+int 0.0 ['OverflowError: timestamp too large to convert to C _PyTime_t'] 2 [(1, 0, 0.0, 0.0, None)]
+int 1.0 [] 0 [(1, 0, 0.0, 0.0, None)]
+int 0.0 ['OverflowError: timestamp too large to convert to C _PyTime_t'] 2 [(1, 0, 0.0, 0.0, None)]
+int 1.0 ['OverflowError: timestamp too large to convert to C _PyTime_t'] 2 [(1, 0, 0.0, 0.0, None)]
+str 0.0 ["TypeError: 'str' object cannot be interpreted as an integer"] 2 [(1, 0, 0.0, 0.0, None)]
+str 1.0 ['TypeError: expect int, got str'] 2 [(1, 0, 0.0, 0.0, None)]
+NoneType 0.0 ["TypeError: 'NoneType' object cannot be interpreted as an integer"] 2 [(1, 0, 0.0, 0.0, None)]
+NoneType 1.0 ['TypeError: expect int, got NoneType'] 2 [(1, 0, 0.0, 0.0, None)]
+float 0.0 [] 0 [(1, 0, 0.0, 0.0, None)]
+float 1.0 ['TypeError: expect int, got float'] 2 [(1, 0, 0.0, 0.0, None)]
+bool 0.0 [] 0 [(1, 0, 0.0, 0.0, None)]
+bool 1.0 [] 0 [(1, 0, 0.0, 0.0, None)]
+Five 0.0 [] 0 [(1, 0, 0.0, 0.0, None)]
+Five 1.0 ['TypeError: expect int, got Five'] 2 [(1, 0, 0.0, 0.0, None)]
+settimeout OverflowError: timestamp out of range for platform time_t
+sleep OverflowError: timestamp out of range for platform time_t
+acquire OverflowError: timestamp out of range for platform time_t
+select OverflowError: timestamp out of range for platform time_t
+settimeout OverflowError: timestamp out of range for platform time_t
+sleep OverflowError: timestamp out of range for platform time_t
+acquire OverflowError: timestamp out of range for platform time_t
+select OverflowError: timestamp out of range for platform time_t
+settimeout OverflowError: timestamp out of range for platform time_t
+sleep OverflowError: timestamp out of range for platform time_t
+acquire OverflowError: timestamp out of range for platform time_t
+select OverflowError: timestamp out of range for platform time_t
+settimeout ValueError: Invalid value NaN (not a number)
+sleep ValueError: Invalid value NaN (not a number)
+acquire ValueError: Invalid value NaN (not a number)
+select ValueError: Invalid value NaN (not a number)
+settimeout OverflowError: timestamp too large to convert to C _PyTime_t
+sleep OverflowError: timestamp too large to convert to C _PyTime_t
+acquire OverflowError: timestamp too large to convert to C _PyTime_t
+select OverflowError: timestamp too large to convert to C _PyTime_t
+settimeout OverflowError: timestamp too large to convert to C _PyTime_t
+sleep OverflowError: timestamp too large to convert to C _PyTime_t
+acquire OverflowError: timestamp too large to convert to C _PyTime_t
+select OverflowError: timestamp too large to convert to C _PyTime_t
+settimeout TypeError: 'str' object cannot be interpreted as an integer
+sleep TypeError: 'str' object cannot be interpreted as an integer
+acquire TypeError: 'str' object cannot be interpreted as an integer
+select TypeError: timeout must be a float or None

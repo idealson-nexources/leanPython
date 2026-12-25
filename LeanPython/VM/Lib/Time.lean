@@ -15,11 +15,11 @@ def nsOf (v : Value) (up : Bool := false) : M Int := do
     if f.isNaN then valueError "Invalid value NaN (not a number)"
     let x := f * 1e9
     let r := if up then (if x < 0 then x.floor else x.ceil) else x.floor
-    if r.abs > 9.223372036854775e18 then raise "OverflowError" "timestamp too large to convert to C PyTime_t"
+    if !(-9.223372036854775808e18 ≤ r && r < 9.223372036854775808e18) then raise "OverflowError" "timestamp out of range for platform time_t"
     return r.toInt64.toInt
   | _ =>
     let some n ← index? v | typeError s!"'{← typeName v}' object cannot be interpreted as an integer"
-    if n.natAbs > 9223372036 then raise "OverflowError" "timestamp too large to convert to C PyTime_t"
+    if n.natAbs > 9223372036 then raise "OverflowError" "timestamp too large to convert to C _PyTime_t"
     return n * 1000000000
 def timespecOf (ns : Int) : ByteArray := leBytes (ns.fdiv 1000000000) 8 ++ leBytes (ns.fmod 1000000000) 8
 @[extern c inline "({ extern int clock_gettime(int, long*); long t_[2] = {0, 0}; int r_ = clock_gettime(#1, t_); (uint64_t)(r_ ? 0 : t_[0] * 1000000000L + t_[1]); })"]
@@ -774,12 +774,12 @@ def forkExec (a : Array Value) : M Value := do
   let (p2r, p2w, c2r, c2w, er, ew, errR, errW) := (fd[0]!, fd[1]!, fd[2]!, fd[3]!, fd[4]!, fd[5]!, fd[6]!, fd[7]!)
   io (do (← IO.getStdout).flush)
   let hooks := !(pre matches .none)
-  let pid ← if hooks then doFork else ci "fork"
+  let pid ← if hooks then forkWith none (ci "fork") else ci "fork"
   if pid == -1 then osErr
   if pid != 0 then
     if k1.size + k2.size + xs.size == 1000000000 then return .none
     return .int pid
-  -- in the child, alone: another thread may have held the lock of the turns (`doFork` sees to it by itself)
+  -- in the child, alone: another thread may have held the lock of the turns (`forkWith` sees to it by itself)
   if !hooks then (← afterForkChild.get)
   let fail (m : String) : M Unit := do
     let b := m.toUTF8

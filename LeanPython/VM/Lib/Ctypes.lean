@@ -42,12 +42,13 @@ structure Loc where
 def Loc.add (l : Loc) (n : Int) : Loc := { l with off := l.off + usz n }
 /-- Address, valid as long as the bytes are not replaced. -/
 def Loc.at (l : Loc) : BaseIO USize := do
+  if ← pinned.get then (← pinSync.get)
   match l.src with
   | none => return l.off
   | some u =>
-    -- writing must not be seen by other holders of the same bytes
+    -- writing must not be seen by other holders of the same bytes; those that C code has too are held twice for that
     let r := u.ref ByteArray
-    r.modify fun b => if b.size == 0 then b else b.set! 0 (b.get! 0)
+    if !(← pins.get).contains u.raw then r.modify fun b => if b.size == 0 then b else b.set! 0 (b.get! 0)
     return (← dataPtr (← r.get)) + l.off
 
 /-- Zeroed memory, aligned on 16 bytes: its owner and address. -/
@@ -220,7 +221,6 @@ initialize thunkT : Value ← do
   let t ← mkCls "_ctypes" "CThunkObject" (final := true)
   if let .cls r := t then modCls r ({ · with hasDel := true })
   return t
-initialize capsuleT : Value ← mkCls "builtins" "PyCapsule" (final := true)
 initialize argErr : Value ← mkExcClass "ArgumentError" "ctypes" (excT "Exception")
 
 def ofMeta (t m : Value) : BaseIO Bool := do
@@ -391,7 +391,6 @@ def objAt (p : USize) (own : Bool := false) : M Value := do
 -- Reading and writing values
 -- ============================================================
 
-def capsule (b : ByteArray) : BaseIO Value := do mkInst capsuleT b
 
 def readN (p : USize) (n : Nat) (sw : Bool) : BaseIO Nat := do
   if sw then return readNat (← memRead p n) 0 n true
@@ -504,7 +503,7 @@ def setV (a : Acc) (p : USize) (v : Value) (size : Nat := 0) : M Value := do
     | .str s => do
       let b ← fresh (wide s ++ leBytes 0 4)
       poke64 p (← dataPtr b)
-      capsule b
+      capsule "_ctypes/cfield.c pymem" b
     | _ => typeError s!"unicode string or integer address expected instead of {← typeName v} instance"
   | 'O' => poke64 p (← objPtr v); return v
   | 's' =>
@@ -713,6 +712,7 @@ def ptrArray (a : Array USize) : BaseIO ByteArray := do
   return b
 
 def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USize) (res : USize) (fixed : Nat) : M Unit := do
+  if ← pinned.get then (← pinSync.get)
   let link ← if has flags pythonapiF then link? else pure none
   let mut vals := #[]
   for a in args do
@@ -1254,7 +1254,9 @@ def fromBuffer (t : Value) (a : Array Value) : M Value := do
   if off < 0 then valueError "offset cannot be negative"
   if (s.size : Int) > (m.nbytes : Int) - off then valueError s!"Buffer size too small ({m.nbytes} instead of at least {s.size + off} bytes)"
   let loc : Loc ← match m.store with
-    | .cell u => pure { src := some u, off := usz (m.off + off) }
+    | .cell u => do
+      askPlace u
+      pure { src := some u, off := usz (m.off + off) }
     | .mem r => match r.addr with
       | some p => pure { off := (← p) + usz (m.off + off) }
       | none => raise "NotImplementedError" "from_buffer() is not supported for this object"
@@ -1266,13 +1268,16 @@ def fromBuffer (t : Value) (a : Array Value) : M Value := do
   return v
 def fromBufferCopy (t : Value) (a : Array Value) : M Value := do
   let s ← (← stg t).get
+  -- the buffer is in use while the offset is converted, and read after
+  let m ← needBuf a[0]!
   let off ← if a[1]! matches .unbound then pure 0 else ssize a[1]!
-  let some b ← bytesOf? a[0]! | typeError s!"a bytes-like object is required, not '{← typeName a[0]!}'"
+  let b ← m.bytes
   if off < 0 then valueError "offset cannot be negative"
   if (s.size : Int) > (b.size : Int) - off then valueError s!"Buffer size too small ({b.size} instead of at least {s.size + off} bytes)"
   audit "ctypes.cdata/buffer" #[.int (toI (← dataPtr b)), .int b.size, .int off]
   let v ← newData t
   memWrite (← adr v) (b.extract off.toNat (off.toNat + s.size))
+  Gc.hold m
   return v
 
 def handle (dll : Value) : M USize := do

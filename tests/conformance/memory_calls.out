@@ -1,0 +1,42 @@
+list {3}
+tuple {3}
+set {3}
+frozenset {3}
+dict {3}
+dict.fromkeys {3}
+extend {3}
+deque {3}
+Counter {3}
+sorted {3}
+join {3}
+bytes {3}
+tee {3}
+batched {3}
+set comprehension {3}
+dict comprehension {3}
+sort True True
+sorted, two kinds True True
+sorted, reverse True True
+sorted, key True True
+set True True
+repr True True
+repr of a text True True
+repr of bytes True True
+split True True
+split at a text True True
+split of bytes True True
+splitlines True True
+replace True True
+replace in bytes True True
+upper True True
+encode True True
+hex True True
+join of bytes True True
+bytearray.extend True True
+% True True
+f-string True True
+StringIO True True
+array True True
+marshal True True
+ljust True True
+1 << n True True

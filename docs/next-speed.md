@@ -2,7 +2,7 @@
 
 For whoever takes up this work: what each subject costs today, the idea, the files, the risk, what was tried. How the parts hold together and what must not be broken: `speed.md`. How to measure: the end of this page.
 
-**Where things stand.** Geometric mean over the 64 programs: 2.85 times CPython's instructions on `f033321`; what landed since takes 0.843 of the instructions, so about 2.4 (computed; the final measure is in `README.md`). In processor time it was about 3.2 then. Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
+**Where things stand.** Geometric mean over the 64 programs, on a machine that does nothing else: 2.32 times CPython's instructions and about 3 times its processor time on `5c54401` (25 December 2026). Large programs are worse than the mean: Odoo's server 4 to 9 times, and 2.4 times the memory.
 
 "CPython" is 3.12.13 with PGO and LTO. Figures were taken on a loaded machine (4 processors, load 5 to 20): ratios of time move by 20 % and more, shares and instructions do not. Gains are guesses made from profiles unless the text says "measured".
 
@@ -53,6 +53,10 @@ Where the time goes now, in % (`samples.py kinds`):
 | garbage collector | 0 | 0 | 7 | 0 |
 
 The profile is flat: no single cause is left, nearly every part of Odoo is 5 to 9 times slower than with CPython (`stacks.py … parts`: `Field.__get__` 6 times, `ormcache.lookup` 9, `_postprocess_view` 11, which is lxml). Subjects 2, 3, 4, 5, 9 are its largest parts. Good first targets seen by function: `SQL.__new__` and `LiteralSQL.__init__` (`odoo/tools/sql.py`, 6 % of the windows, 6 to 10 times), `BaseModel.__init__`.
+
+**A request to profile first**: `ir.ui.view/render_public_asset` for the panel of blocks of the website editor, the first time in a process: 5.5 s of Python against 0.83 with CPython, 6.6 times (one run of each; its 259 SQL requests take 0.37 s against 0.20). A step of Odoo's own test `test_snippet_translation` waits 10 s for it at most and takes 6.9 to 7.9 s here (CPython: 1.2 to 1.4), so that the test passes alone, three times of three, and can fail on a busy machine. Not profiled yet; the figures are in `tests/odoo/results/snippet-translation.txt` of the branch `claude/mesure-odoo`.
+
+**A second one**: `website/get_new_page_templates`, the panel of templates for a new page: 6.3 to 7.9 s at the first calls within the whole group `website`, against 0.6 to 0.9 with CPython; two of them at once made `test_website_seo_notification` miss its 10 s. The first request takes 9 to 10 s instead of 5.5 in a server that has served for half an hour: whether the collector is the cause, on a heap of more than 1 GB, is being measured.
 
 Single operations in Odoo's shapes (`operations.py`, nanoseconds, CPython and us): `not record` 106 and 1,827 (`__bool__` that calls `bool(self._ids)`), `property(attrgetter)` 116 and 1,656, `weak_key_dict[k]` 287 and 6,385, `Mapping.get` 122 and 1,182, `Markup('abc')` 499 and 4,003, `sys._getframe` followed 40 levels 4,141 and 53,327. Each is short enough to be looked at alone with `objects.py`.
 
@@ -152,7 +156,7 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 - A second interpreter: 0.5 s against 0.15. Each imports everything again.
 - Installation: `venv` 4.1 s against 3.0, `pip install --no-binary` 20 against 6. No single cause: imports, collections during imports, calls.
 - A thread started and joined: 5 ms against 0.09, an old measure.
-- Slow tests of CPython's suite, beside ours: `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
+- Slow tests of CPython's suite, beside ours: `test_math` test_sumprod_stress 8 times (271 s against 32), `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
 - `json.loads` of a small text: 52,300 instructions against 13,100 (4 times), and already 38,000 for the text `2.5`: functions in Python and two matches of white space, 111 objects. A rise once reported (12,144 against 4,834) is not there: 1.00 between `9284390` and `acc1534`, 0.94 since.
 - `strftime`: 66,600 against 17,100 (3.9 times).
 - To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).

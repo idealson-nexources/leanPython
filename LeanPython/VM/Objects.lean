@@ -173,6 +173,12 @@ def getState (v : Value) (required : Bool) : M Value := do
   if slots.live > 0 then return .tuple #[state, .dict (← mkU slots)]
   return state
 
+/-- `_PyObject_GetState`: what `v.__getstate__()` answers. -/
+def askState (v : Value) (required := false) : M Value := do
+  let getter ← getattr v "__getstate__"
+  let own ← match getter with | .meth s f _ => (if s.is v then isObjectFn f "__getstate__" else pure false) | _ => pure false
+  if own then getState v required else call getter #[]
+
 def reduceNew (v : Value) : M Value := do
   let c ← typeOfM v
   if (← lookupMro c "__new__").isNone then typeError s!"cannot pickle {strRepr (← typeName v)} object"
@@ -194,9 +200,7 @@ def reduceNew (v : Value) : M Value := do
       | r => typeError s!"__getnewargs__ should return a tuple, not '{← typeName r}'"
   let isL := v.prim matches .list _
   let isD := v.prim matches .dict _
-  let getter ← getattr v "__getstate__"
-  let own ← match getter with | .meth s f _ => (if s.is v then isObjectFn f "__getstate__" else pure false) | _ => pure false
-  let state ← if own then getState v (args.isNone && !isL && !isD) else call getter #[]
+  let state ← askState v (args.isNone && !isL && !isD)
   let li ← if isL then getIter v else pure .none
   let di ← if isD then do getIter (← callMeth v "items" #[]) else pure .none
   let hasKw := match kwargs with | .none => false | _ => true
@@ -491,6 +495,7 @@ def initType : BaseIO Unit := do
       if let some n ← lookupMro mt "__new__" then
         let stock ← match n with | .bi "__new__" 0 r => (do return (← rdFn r).owner.is typeT) | _ => pure false
         if !stock then return ← callKw (← getattr mt "__new__") (#[mt] ++ a.extract 1 a.size) kw
+    let src ← if (← plainDict? a[3]!).isSome then pure src else dref (← dictCopy a[3]!)
     newClass mt name bs (← mkU { (← rdDict src) with guard := none, fwd := none }) kw
   reg typeT "__init__" fun a kw => do
     if a.size == 2 && !kw.isEmpty then typeError "type.__init__() takes no keyword arguments"
@@ -1256,7 +1261,8 @@ where
       | .iter "reversed" _ => return .tuple #[← b "reversed", .tuple #[.tuple #[]]]
       | .iter "list_iterator" _ => it (← mkList #[]) none
       | .iter "str_iterator" _ | .iter "str_ascii_iterator" _ => it (.str "") none
-      | _ => it (.tuple #[]) none
+      | .iter "memory_iterator" _ => typeError "cannot pickle 'memory_iterator' object"
+      | _ => if kind.startsWith "dict_" || kind == "set_iterator" || kind == "odict_iterator" then it (← mkList #[]) none else it (.tuple #[]) none
     | .arr a i =>
       let bs : ByteArray := ⟨a.map fun | .int n => n.toNat.toUInt8 | _ => 0⟩
       match v with
@@ -1279,7 +1285,7 @@ where
     | .filter f i => return .tuple #[typeOf v, .tuple #[f, i]]
     | .zip its strict _ => return .tuple (#[typeOf v, .tuple its] ++ (if strict then #[.bool true] else #[]))
     | .enum i n _ => return .tuple #[typeOf v, .tuple #[i, .int n]]
-    | .getitem o i => it o (some i)
+    | .getitem o i => if kind == "memory_iterator" then typeError "cannot pickle 'memory_iterator' object" else it o (some i)
     | .call f s => return .tuple #[← b "iter", .tuple #[f, s]]
     | .fn .. | .via .. | .agen .. | .coro _ | .held .. => typeError s!"cannot pickle '{← typeName v}' object"
 

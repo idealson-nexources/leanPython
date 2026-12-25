@@ -5,7 +5,6 @@ set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
 open Ffi (peek)
-open CtypesMod (capsuleT)
 
 def capPointer : USize := 16
 def capName : USize := 24
@@ -28,7 +27,7 @@ def newCapsule (pointer name destructor : USize) : M USize := do
 def offer (modules : List String) (attr full : String) (table : USize) : M Unit := do
   let v ← takeC (← newCapsule table (← cdup full) 0)
   for m in modules do
-    capsules.modify ((m, attr, v) :: ·)
+    capsules.modify fun l => (m, attr, v) :: l.filter fun (k, a, _) => k != m || a != attr
     if let some (.module d) := (← rdDict sysModules).getStr? m then modDict d (·.setStr attr v)
 @[export PyCapsule_New] def capsuleNew (pointer name destructor : USize) : BaseIO USize := leaf 0 (newCapsule pointer name destructor)
 
@@ -105,7 +104,8 @@ initialize startHooks.modify (·.push do
   poke (ty + Off.ty.tp_free) (← symAddr "PyObject_Free")
   regS capsuleT "__repr__" "" fun v _ => do
     let p ← nativeOf v
-    if p == 0 then badCall
+    if p == 0 then return ← capsuleRepr v
+    if (← peek (p + capPointer)) == 0 then return ← capsuleRepr v
     let n ← peek (p + capName)
     let n ← if n == 0 then pure "NULL" else return .str s!"<capsule object \"{← cstr n}\" at 0x{hexPad p.toNat 12}>"
     return .str s!"<capsule object {n} at 0x{hexPad p.toNat 12}>")

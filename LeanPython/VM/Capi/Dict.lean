@@ -21,16 +21,15 @@ def keyHash (p : USize) (v : Value) : M UInt64 := do
   | _ => hashV v
 def lookup (r : U) (k : USize) : M (Option (Nat × Value)) := do
   let v ← fromC k
-  let d ← rdDict r
-  match ← d.find (← keyHash k v) v eqv with
-  | some i => return some (i, d.entries[i]!.v)
+  match ← Dict.findIn r (← keyHash k v) v eqv with
+  | some i => return some (i, (← rdDict r).entries[i]!.v)
   | none => return none
 def lendAt (o : USize) (i : Nat) (v : Value) : BaseIO USize := lend o (2 * i + 1).toUInt64 v
 /-- What the dict has under a key whose hash is known: a `__hash__` of Python runs once a call. -/
 def foundBy (o : USize) (h : UInt64) (k : Value) : M USize := do
-  let d ← rdDict (← dictOf o)
-  match ← d.find h k eqv with
-  | some i => lendAt o i d.entries[i]!.v
+  let r ← dictOf o
+  match ← Dict.findIn r h k eqv with
+  | some i => lendAt o i (← rdDict r).entries[i]!.v
   | none => return 0
 
 /- Tables of C code, as that of the adapters of psycopg2 by type and protocol, are asked for the same keys again and again, and seldom change. An answer
@@ -127,17 +126,23 @@ initialize settleHook.set fun o r => do
   if (← hasFlag o fDict) && (← lends o) then
     if (← (← extraOf o).get).lent.size ≤ 32 then settle o r (late := true)
     else owing.modify (·.insert o r.raw)
-def dictPut (o : USize) (r : U) (h : UInt64) (k v : Value) : M Unit := do
-  dictSetH r h k v
-  if ← lends o then if let some i ← (← rdDict r).find h k eqv then settleAt o r i
-/-- An action that may take the key out of the dict. -/
-def taking {α : Type} (o : USize) (k : Value) (act : M α) : M α := do
-  if !(← lends o) then return ← act
-  let r ← dictOf o
-  let i ← (← rdDict r).find (← hashV k) k eqv
-  let x ← act
-  if let some i := i then settleAt o r i
-  return x
+/-- Store a value, unless the key is there and may keep the one that it has (`replace`): where it stands. The key is compared once, as in CPython. -/
+def putAt (r : U) (h : UInt64) (k v : Value) (replace := true) : M Nat := do
+  match ← Dict.findIn r h k eqv with
+  | some i =>
+    if replace then modDict r (·.setAt i v)
+    return i
+  | none =>
+    modDict r (·.push h k v)
+    return (← rdDict r).entries.size - 1
+def dictPut (o : USize) (r : U) (h : UInt64) (k v : Value) : M Nat := do
+  let i ← putAt r h k v
+  if ← lends o then settleAt o r i
+  return i
+/-- Take an entry out of the dict. -/
+def dropAt (o : USize) (r : U) (i : Nat) : M Unit := do
+  modDict r (·.eraseAt i)
+  if ← lends o then settleAt o r i
 
 /-- The name of a `_Py_Identifier`. -/
 def idText (id : USize) : M Value := do utf8At (← peek id)
@@ -177,17 +182,17 @@ def foundText (o : USize) (k : Value) : M USize := do
   | none => return 0
 /-- C code may give back its own reference to what it has just put in a dict and go on using the address, which the dict keeps alive in CPython
 (the loops of NumPy's functions): so the block stays with that of the dict. Not for numbers and texts, which nobody looks at that way. -/
-def keepItem (o : USize) (h : UInt64) (k : Value) (v : USize) : M Unit := do
+def keepItem (o : USize) (i : Nat) (v : USize) (x : Value) : M Unit := do
   let f ← flagsOf (← tyOf v)
   if f &&& fMirror == 0 || f &&& (fInt ||| fStr ||| fBytes) != 0 || neg32 (← peek v) then return
-  discard <| foundBy o h k
+  discard <| lendAt o i x
 def dictSetC (o k v : USize) : BaseIO USize := int0 do
   if k == 0 || v == 0 then badCall
   let r ← dictOf o
   let key ← fromC k
   let h ← keyHash k key
-  dictPut o r h key (← fromC v)
-  keepItem o h key v
+  let x ← fromC v
+  keepItem o (← dictPut o r h key x) v x
 @[export PyDict_SetItem] def dictSetItem (o k v : USize) : BaseIO USize := dictSetC o k v
 /-- The reference that a dict of CPython takes: ours has the value and not the block, which has one until the call of C code returns. orjson takes back its
 own by itself, in the count, without looking if it was the last one. -/
@@ -201,11 +206,13 @@ private def oneMore (p : USize) : BaseIO Unit := do
     oneMore k
     oneMore v
   return r
-private def putText (o : USize) (k v : Value) : M Unit := do dictPut o (← dictOf o) (← hashV k) k v
+private def putText (o : USize) (k v : Value) : M Unit := do discard <| dictPut o (← dictOf o) (← hashV k) k v
 @[export PyDict_SetItemString] def dictSetS (o k v : USize) : BaseIO USize := int0 do putText o (← utf8At k) (← fromC v)
 @[export PyLean_PyDict_SetItemId] def dictSetId (o id v : USize) : BaseIO USize := int0 do putText o (← idText id) (← fromC v)
 def dictDelV (o : USize) (k : Value) : M Unit := do
-  if (← taking o k (do dictDel (← dictOf o) k)).isNone then throw (← mkExc (excT "KeyError") #[k])
+  let r ← dictOf o
+  let some i ← Dict.findIn r (← hashV k) k eqv | throw (← mkExc (excT "KeyError") #[k])
+  dropAt o r i
 @[export PyDict_DelItem] def dictDelC (o k : USize) : BaseIO USize := int0 do dictDelV o (← fromC k)
 @[export PyLean_PyDict_DelItem_KnownHash] def dictDelH (o k _h : USize) : BaseIO USize := int0 do dictDelV o (← fromC k)
 @[export PyDict_DelItemString] def dictDelS (o k : USize) : BaseIO USize := int0 do dictDelV o (← utf8At k)
@@ -222,10 +229,9 @@ def dictDelV (o : USize) (k : Value) : M Unit := do
   let r ← dictOf o
   let key ← fromC k
   let h ← keyHash k key
-  let d ← rdDict r
-  if let some i ← d.find h key eqv then return ← lendAt o i d.entries[i]!.v
-  dictSetH r h key (← fromC v)
-  foundBy o h key
+  let v ← fromC v
+  let i ← putAt r h key v (replace := false)
+  lendAt o i (← rdDict r).entries[i]!.v
 /-- The dict itself, whatever its class redefines. -/
 def dictIt (o : USize) : M Value := return .dict (← dictOf o)
 @[export PyDict_Clear] def dictClear (o : USize) : BaseIO Unit := do
@@ -261,29 +267,26 @@ def dictNextC (o pos key val hash : USize) : BaseIO USize := do
   dictCopy (← fromC o)
 @[export PyDict_Contains] def dictHas (o k : USize) : BaseIO USize := bool0 do return (← lookup (← dictOf o) k).isSome
 @[export PyLean_PyDict_Contains_KnownHash] def dictHasH (o k _h : USize) : BaseIO USize := bool0 do return (← lookup (← dictOf o) k).isSome
-@[export PyDict_ContainsString] def dictHasS (o k : USize) : BaseIO USize := bool0 do return (← dictGet? (← rdDict (← dictOf o)) (← utf8At k)).isSome
-@[export PyLean_PyDict_ContainsId] def dictHasId (o id : USize) : BaseIO USize := bool0 do return (← dictGet? (← rdDict (← dictOf o)) (← idText id)).isSome
+@[export PyDict_ContainsString] def dictHasS (o k : USize) : BaseIO USize := bool0 do return (← dictGetR (← dictOf o) (← utf8At k)).isSome
+@[export PyLean_PyDict_ContainsId] def dictHasId (o id : USize) : BaseIO USize := bool0 do return (← dictGetR (← dictOf o) (← idText id)).isSome
 /-- `how`: 0 keeps the old values, 1 replaces them, 2 raises `KeyError` for a key that both have. -/
 def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
   let r ← dictOf o
   let v ← fromC other
   if how == 1 then
-    if ← (if v.prim matches .dict _ then pure true else return (← tryAttr v "keys").isSome) then discard <| callMeth (.dict r) "update" #[v]
+    if ← (if v.prim matches .dict _ then pure true else do pure (← tryAttr v "keys").isSome) then LeanPython.VM.dictUpdate r v
     else throw (← mkExc (excT "AttributeError") #[.str s!"'{← typeName v}' object has no attribute 'keys'"])
     return
-  -- a subclass that iterates as `dict` does is read directly
-  if v matches .obj .. then if let .dict d := v.prim then
-    match ← lookupMro (← typeOfM v) "__iter__", ← lookupMro dictT "__iter__" with
-    | some f, some g => if sameObj f g then
-      for (k, x) in (← rdDict d).items do
-        if (← dictGet? (← rdDict r) k).isSome then
-          if how == 2 then throw (← mkExc (excT "KeyError") #[k])
-        else dictSetR r k x
-      return
-    | _, _ => pure ()
-  let ks ← match v with | .dict d => pure (← rdDict d).keys | _ => toArr (← callMeth v "keys" #[])
-  for k in ks do
-    if (← dictGet? (← rdDict r) k).isSome then
+  if let some s ← plainDict? v then
+    if s.addr == r.addr then return
+    discard <| allEntries s true fun e => do
+      if (← Dict.findIn r e.h e.k eqv).isSome then
+        if how == 2 then keyError e.k
+      else discard <| putAt r e.h e.k e.v
+      return true
+    return
+  for k in ← toArr (← callMeth v "keys" #[]) do
+    if (← dictGetR r k).isSome then
       if how == 2 then throw (← mkExc (excT "KeyError") #[k])
       continue
     dictSetR r k (← getitem v k)
@@ -293,14 +296,22 @@ def merge (o other : USize) (how : UInt32) : BaseIO USize := int0 do
 @[export PyDict_MergeFromSeq2] def dictMergeSeq (o seq : USize) (over : UInt32) : BaseIO USize := int0 do
   let r ← dictOf o
   let mut i := 0
-  for x in ← toArr (← fromC seq) do
+  let it ← getIter (← fromC seq)
+  repeat
+    let some x ← next? it | break
     let p ← try toArr x catch e => if ← isExc e "TypeError" then typeError s!"cannot convert dictionary update sequence element #{i} to a sequence" else throw e
     if p.size != 2 then valueError s!"dictionary update sequence element #{i} has length {p.size}; 2 is required"
-    if ← (if over != 0 then pure true else return (← dictGet? (← rdDict r) p[0]!).isNone) then dictSetR r p[0]! p[1]!
+    discard <| putAt r (← hashV p[0]!) p[0]! p[1]! (replace := over != 0)
     i := i + 1
 @[export PyLean_PyDict_Pop] def dictPopC (o k dflt : USize) : BaseIO USize := obj do
+  let r ← dictOf o
   let k ← fromC k
-  taking o k do callMeth (← dictIt o) "pop" (← if dflt == 0 then pure #[k] else (do return #[k, ← fromC dflt]))
+  let missing : M Value := if dflt != 0 then fromC dflt else do throw (← mkExc (excT "KeyError") #[k])
+  if (← rdDict r).live == 0 then return ← missing
+  let some i ← Dict.findIn r (← hashV k) k eqv | missing
+  let v := (← rdDict r).entries[i]!.v
+  dropAt o r i
+  return v
 @[export PyLean_PyDict_HasOnlyStringKeys] def dictOnlyStr (o : USize) : BaseIO USize := test do
   return (← rdDict (← dictOf o)).keys.all fun k => k.prim matches .str _
 @[export PyLean_PyDict_SizeOf] def dictSizeOf (o : USize) : BaseIO USize := size0 do intIn (← callMeth (← dictIt o) "__sizeof__" #[])

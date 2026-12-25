@@ -1,0 +1,309 @@
+StringIO; read; write; def
+; 8; abZZdef
+ghi
+StringIO; readline; write; def
+; 8; abZZdef
+ghi
+StringIO; readlines; write; ['def\n', 'ghi']; 11; abZZdef
+ghi
+StringIO; seek; write; 4; 4; abZZdef
+ghi
+StringIO; whence; write; 4; 4; abZZdef
+ghi
+StringIO; whence 2; write; 11; 11; abZZdef
+ghi
+StringIO; truncate; write; 4; 4; abZZ
+StringIO; read; cut; c; 3; abc
+StringIO; readline; cut; c; 3; abc
+StringIO; readlines; cut; ['c']; 3; abc
+StringIO; seek; cut; 4; 4; abc
+StringIO; whence; cut; 2; 2; abc
+StringIO; whence 2; cut; 3; 3; abc
+StringIO; truncate; cut; 4; 2; abc
+StringIO; read; close; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file
+StringIO; readline; close; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file
+StringIO; readlines; close; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file
+StringIO; seek; close; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file
+StringIO; whence; close; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file
+StringIO; whence 2; close; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file
+StringIO; truncate; close; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file; ValueError: I/O operation on closed file
+StringIO; read; seek; hi; 11; abc
+def
+ghi
+StringIO; readline; seek; hi; 11; abc
+def
+ghi
+StringIO; readlines; seek; ['hi']; 11; abc
+def
+ghi
+StringIO; seek; seek; 4; 4; abc
+def
+ghi
+StringIO; whence; seek; 9; 9; abc
+def
+ghi
+StringIO; whence 2; seek; 11; 11; abc
+def
+ghi
+StringIO; truncate; seek; 4; 9; abc
+
+BytesIO; read; write; b'def\n'; 8; b'abZZdef\nghi'
+BytesIO; readline; write; b'def\n'; 8; b'abZZdef\nghi'
+BytesIO; readlines; write; TypeError: integer argument expected, got 'Index'; 2; b'abc\ndef\nghi'
+BytesIO; seek; write; 4; 4; b'abZZdef\nghi'
+BytesIO; whence; write; 4; 4; b'abZZdef\nghi'
+BytesIO; whence 2; write; 11; 11; b'abZZdef\nghi'
+BytesIO; truncate; write; 4; 4; b'abZZ'
+BytesIO; read; cut; b'c'; 3; b'abc'
+BytesIO; readline; cut; b'c'; 3; b'abc'
+BytesIO; readlines; cut; TypeError: integer argument expected, got 'Index'; 2; b'abc\ndef\nghi'
+BytesIO; seek; cut; 4; 4; b'abc'
+BytesIO; whence; cut; 2; 2; b'abc'
+BytesIO; whence 2; cut; 3; 3; b'abc'
+BytesIO; truncate; cut; 4; 2; b'abc'
+BytesIO; read; close; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.
+BytesIO; readline; close; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.
+BytesIO; readlines; close; TypeError: integer argument expected, got 'Index'; 2; b'abc\ndef\nghi'
+BytesIO; seek; close; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.
+BytesIO; whence; close; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.
+BytesIO; whence 2; close; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.
+BytesIO; truncate; close; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.; ValueError: I/O operation on closed file.
+BytesIO; read; seek; b'hi'; 11; b'abc\ndef\nghi'
+BytesIO; readline; seek; b'hi'; 11; b'abc\ndef\nghi'
+BytesIO; readlines; seek; TypeError: integer argument expected, got 'Index'; 2; b'abc\ndef\nghi'
+BytesIO; seek; seek; 4; 4; b'abc\ndef\nghi'
+BytesIO; whence; seek; 9; 9; b'abc\ndef\nghi'
+BytesIO; whence 2; seek; 11; 11; b'abc\ndef\nghi'
+BytesIO; truncate; seek; 4; 9; b'abc\n'
+BytesIO; write; write; 5; 9; b'abZZ12345hi'
+BytesIO; writelines; write; None; 11; b'ab1ZZ123452'
+BytesIO; setstate; write; None; 1; b'ZZ12345'
+BytesIO; init; write; None; 0; b'ZZ12345'
+BytesIO; write; cut; 5; 7; b'ab12345'
+BytesIO; writelines; cut; None; 9; b'ab1123452'
+BytesIO; setstate; cut; None; 1; b'12345'
+BytesIO; init; cut; None; 0; b'12345'
+BytesIO; write; seek; 5; 14; b'abc\ndef\ng12345'
+BytesIO; writelines; seek; None; 15; b'ab1\ndef\ng123452'
+BytesIO; setstate; seek; None; 1; b'\x00\x00\x00\x00\x00\x00\x00\x00\x0012345'
+BytesIO; init; seek; None; 0; b'\x00\x00\x00\x00\x00\x00\x00\x00\x0012345'
+BufferError: Existing exports of data: object cannot be re-sized b'abc' 0
+BufferError: Existing exports of data: object cannot be re-sized b'abc' 0
+None b'abc' 0
+BufferError: Existing exports of data: object cannot be re-sized b'abc' 0
+BufferError: Existing exports of data: object cannot be re-sized b'abc' 0
+BufferError: Existing exports of data: object cannot be re-sized b'abc' 0
+BufferError: Existing exports of data: object cannot be re-sized b'abc' 0
+BufferError: Existing exports of data: object cannot be re-sized b'abc' 0
+BufferError: Existing exports of data: object cannot be re-sized b'abc' 0
+1 b'abc' 1
+b'b' b'abc' 2
+read ['x'] TypeError: argument should be integer or None, not 'str'
+readline ['x'] TypeError: argument should be integer or None, not 'str'
+readlines ['x'] TypeError: argument should be integer or None, not 'str'
+readlines [2.5] TypeError: argument should be integer or None, not 'float'
+readlines [True] ['abc\n']
+readlines [1180591620717411303424] OverflowError: cannot fit 'int' into an index-sized integer
+seek ['x'] TypeError: 'str' object cannot be interpreted as an integer
+seek [0, 'x'] TypeError: 'str' object cannot be interpreted as an integer
+seek [0, 5] ValueError: Invalid whence (5, should be 0, 1 or 2)
+seek [0, 1099511627776] OverflowError: Python int too large to convert to C int
+seek [0, None] TypeError: 'NoneType' object cannot be interpreted as an integer
+seek [-1] ValueError: Negative seek position -1
+seek [-1, 1] OSError: Can't do nonzero cur-relative seeks
+seek [1180591620717411303424] OverflowError: Python int too large to convert to C ssize_t
+truncate ['x'] TypeError: argument should be integer or None, not 'str'
+truncate [-1] ValueError: Negative size value -1
+write [1] TypeError: string argument expected, got 'int'
+writelines [3] TypeError: 'int' object is not iterable
+read [1208925819614629174706176] OverflowError: cannot fit 'int' into an index-sized integer
+__setstate__ [3] TypeError: _io.StringIO.__setstate__ argument should be 4-tuple, got int
+read ['x'] TypeError: argument should be integer or None, not 'str'
+readline ['x'] TypeError: argument should be integer or None, not 'str'
+readlines ['x'] TypeError: argument should be integer or None, not 'str'
+readlines [2.5] TypeError: argument should be integer or None, not 'float'
+readlines [True] ValueError: I/O operation on closed file.
+readlines [1180591620717411303424] OverflowError: cannot fit 'int' into an index-sized integer
+seek ['x'] TypeError: 'str' object cannot be interpreted as an integer
+seek [0, 'x'] TypeError: 'str' object cannot be interpreted as an integer
+seek [0, 5] ValueError: I/O operation on closed file
+seek [0, 1099511627776] OverflowError: Python int too large to convert to C int
+seek [0, None] TypeError: 'NoneType' object cannot be interpreted as an integer
+seek [-1] ValueError: I/O operation on closed file
+seek [-1, 1] ValueError: I/O operation on closed file
+seek [1180591620717411303424] OverflowError: Python int too large to convert to C ssize_t
+truncate ['x'] TypeError: argument should be integer or None, not 'str'
+truncate [-1] ValueError: I/O operation on closed file
+write [1] TypeError: string argument expected, got 'int'
+writelines [3] ValueError: I/O operation on closed file.
+read [1208925819614629174706176] OverflowError: cannot fit 'int' into an index-sized integer
+__setstate__ [3] ValueError: I/O operation on closed file
+read ['x'] TypeError: argument should be integer or None, not 'str'
+readline ['x'] TypeError: argument should be integer or None, not 'str'
+readlines ['x'] TypeError: integer argument expected, got 'str'
+readlines [2.5] TypeError: integer argument expected, got 'float'
+readlines [True] [b'abc\n']
+readlines [1180591620717411303424] OverflowError: Python int too large to convert to C ssize_t
+seek ['x'] TypeError: 'str' object cannot be interpreted as an integer
+seek [0, 'x'] TypeError: 'str' object cannot be interpreted as an integer
+seek [0, 5] ValueError: invalid whence (5, should be 0, 1 or 2)
+seek [0, 1099511627776] OverflowError: Python int too large to convert to C int
+seek [0, None] TypeError: 'NoneType' object cannot be interpreted as an integer
+seek [-1] ValueError: negative seek value -1
+seek [-1, 1] 0
+seek [1180591620717411303424] OverflowError: Python int too large to convert to C ssize_t
+truncate ['x'] TypeError: argument should be integer or None, not 'str'
+truncate [-1] ValueError: negative size value -1
+write [1] TypeError: a bytes-like object is required, not 'int'
+writelines [3] TypeError: 'int' object is not iterable
+read [1208925819614629174706176] OverflowError: cannot fit 'int' into an index-sized integer
+__setstate__ [3] TypeError: _io.BytesIO.__setstate__ argument should be 3-tuple, got int
+read ['x'] TypeError: argument should be integer or None, not 'str'
+readline ['x'] TypeError: argument should be integer or None, not 'str'
+readlines ['x'] ValueError: I/O operation on closed file.
+readlines [2.5] ValueError: I/O operation on closed file.
+readlines [True] ValueError: I/O operation on closed file.
+readlines [1180591620717411303424] ValueError: I/O operation on closed file.
+seek ['x'] TypeError: 'str' object cannot be interpreted as an integer
+seek [0, 'x'] TypeError: 'str' object cannot be interpreted as an integer
+seek [0, 5] ValueError: I/O operation on closed file.
+seek [0, 1099511627776] OverflowError: Python int too large to convert to C int
+seek [0, None] TypeError: 'NoneType' object cannot be interpreted as an integer
+seek [-1] ValueError: I/O operation on closed file.
+seek [-1, 1] ValueError: I/O operation on closed file.
+seek [1180591620717411303424] OverflowError: Python int too large to convert to C ssize_t
+truncate ['x'] TypeError: argument should be integer or None, not 'str'
+truncate [-1] ValueError: I/O operation on closed file.
+write [1] ValueError: I/O operation on closed file.
+writelines [3] ValueError: I/O operation on closed file.
+read [1208925819614629174706176] OverflowError: cannot fit 'int' into an index-sized integer
+__setstate__ [3] TypeError: _io.BytesIO.__setstate__ argument should be 3-tuple, got int
+(b'12345', 'a', 3) TypeError: second item of state must be an integer, not str b'12345' 5 {}
+(b'12345', -4, 3) ValueError: position value cannot be negative b'12345' 5 {}
+(b'12345', 1, 3) TypeError: third item of state should be a dict, got a int b'12345' 1 {}
+(b'12345', 1180591620717411303424, 3) OverflowError: Python int too large to convert to C ssize_t b'12345' 5 {}
+(3, 'a', 3) TypeError: a bytes-like object is required, not 'int' b'' 0 {}
+(b'12', True, {'a': 1}) None b'12' 1 {'a': 1}
+('12345', '\n', 'a', 3) TypeError: third item of state must be an integer, got str 12345 0 {}
+('12345', '', -4, 3) ValueError: position value cannot be negative 12345 0 {}
+('12345', None, 1, 3) TypeError: fourth item of state should be a dict, got a int 12345 1 {}
+('12345', 3, 1, 3) TypeError: newline must be str or None, not int xyz 2 {}
+(3, None, 1, 3) TypeError: initial_value must be str or None, not int xyz 2 {}
+('s', None, 1180591620717411303424, 3) OverflowError: Python int too large to convert to C ssize_t s 0 {}
+('12\r\n', '\r', 3, {'a': 1}) None 12
+ 3 {'a': 1}
+TypeError: a bytes-like object is required, not 'int' b'' 0 None b'q' 0
+None True ValueError: I/O operation on closed file. True None False b'q'
+TypeError: newline must be str or None, not int; ValueError: illegal newline value: 'x'; TypeError: initial_value must be str or None, not int; TypeError: TextIOWrapper() argument 'newline' must be str or None, not int
+FileIO; read; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file
+FileIO; readline; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file
+FileIO; readlines; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file.
+FileIO; readinto; TypeError: readinto() argument 1 must be read-write bytes-like object, not int; TypeError: readinto() argument 1 must be read-write bytes-like object, not int
+FileIO; write; TypeError: a bytes-like object is required, not 'float'; TypeError: a bytes-like object is required, not 'float'
+FileIO; writelines; TypeError: 'int' object is not iterable; ValueError: I/O operation on closed file.
+FileIO; seek; TypeError: 'str' object cannot be interpreted as an integer; ValueError: I/O operation on closed file; OSError: [Errno 9] Bad file descriptor
+FileIO; seek 0,; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: I/O operation on closed file
+FileIO; truncate; TypeError: 'str' object cannot be interpreted as an integer; ValueError: I/O operation on closed file
+FileIO; tell; 0; ValueError: I/O operation on closed file
+FileIO; flush; None; ValueError: I/O operation on closed file.
+FileIO; isatty; False; ValueError: I/O operation on closed file
+FileIO; readable; True; ValueError: I/O operation on closed file
+FileIO; readall; b''; ValueError: I/O operation on closed file
+BufferedRandom; read; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: read of closed file
+BufferedRandom; read1; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: read of closed file
+BufferedRandom; readline; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: readline of closed file
+BufferedRandom; readlines; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file.
+BufferedRandom; readinto; TypeError: readinto() argument must be read-write bytes-like object, not int; TypeError: readinto() argument must be read-write bytes-like object, not int
+BufferedRandom; readinto1; TypeError: readinto1() argument must be read-write bytes-like object, not int; TypeError: readinto1() argument must be read-write bytes-like object, not int
+BufferedRandom; peek; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: peek of closed file
+BufferedRandom; write; TypeError: a bytes-like object is required, not 'float'; TypeError: a bytes-like object is required, not 'float'
+BufferedRandom; writelines; TypeError: 'int' object is not iterable; ValueError: I/O operation on closed file.
+BufferedRandom; seek; TypeError: 'str' object cannot be interpreted as an integer; ValueError: seek of closed file; ValueError: I/O operation on closed file
+BufferedRandom; seek 0,; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: seek of closed file
+BufferedRandom; truncate; TypeError: 'str' object cannot be interpreted as an integer; ValueError: truncate of closed file
+BufferedRandom; tell; 0; ValueError: I/O operation on closed file
+BufferedRandom; flush; None; ValueError: flush of closed file
+BufferedRandom; isatty; False; ValueError: I/O operation on closed file
+BufferedRandom; readable; True; ValueError: I/O operation on closed file
+BufferedReader; read; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: read of closed file
+BufferedReader; read1; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: read of closed file
+BufferedReader; readline; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: readline of closed file
+BufferedReader; readlines; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file.
+BufferedReader; readinto; TypeError: readinto() argument must be read-write bytes-like object, not int; TypeError: readinto() argument must be read-write bytes-like object, not int
+BufferedReader; readinto1; TypeError: readinto1() argument must be read-write bytes-like object, not int; TypeError: readinto1() argument must be read-write bytes-like object, not int
+BufferedReader; peek; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: peek of closed file
+BufferedReader; write; UnsupportedOperation: write; UnsupportedOperation: write
+BufferedReader; writelines; TypeError: 'int' object is not iterable; ValueError: I/O operation on closed file.
+BufferedReader; seek; TypeError: 'str' object cannot be interpreted as an integer; ValueError: seek of closed file; ValueError: I/O operation on closed file
+BufferedReader; seek 0,; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: seek of closed file
+BufferedReader; truncate; UnsupportedOperation: truncate; ValueError: truncate of closed file
+BufferedReader; tell; 0; ValueError: I/O operation on closed file
+BufferedReader; flush; None; ValueError: I/O operation on closed file.
+BufferedReader; isatty; False; ValueError: I/O operation on closed file
+BufferedReader; readable; True; ValueError: I/O operation on closed file
+BufferedWriter; read; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; UnsupportedOperation: read
+BufferedWriter; read1; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; UnsupportedOperation: read1
+BufferedWriter; readline; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; UnsupportedOperation: read
+BufferedWriter; readlines; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file.
+BufferedWriter; readinto; TypeError: readinto() argument must be read-write bytes-like object, not int; TypeError: readinto() argument must be read-write bytes-like object, not int
+BufferedWriter; readinto1; TypeError: readinto1() argument must be read-write bytes-like object, not int; TypeError: readinto1() argument must be read-write bytes-like object, not int
+BufferedWriter; write; TypeError: a bytes-like object is required, not 'float'; TypeError: a bytes-like object is required, not 'float'
+BufferedWriter; writelines; TypeError: 'int' object is not iterable; ValueError: I/O operation on closed file.
+BufferedWriter; seek; TypeError: 'str' object cannot be interpreted as an integer; ValueError: seek of closed file; ValueError: I/O operation on closed file
+BufferedWriter; seek 0,; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: seek of closed file
+BufferedWriter; truncate; TypeError: 'str' object cannot be interpreted as an integer; ValueError: truncate of closed file
+BufferedWriter; tell; 0; ValueError: I/O operation on closed file
+BufferedWriter; flush; None; ValueError: flush of closed file
+BufferedWriter; isatty; False; ValueError: I/O operation on closed file
+BufferedWriter; readable; False; False
+TextIOWrapper; read; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file.
+TextIOWrapper; readline; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: I/O operation on closed file.
+TextIOWrapper; readlines; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file.
+TextIOWrapper; write; TypeError: write() argument must be str, not float; TypeError: write() argument must be str, not float
+TextIOWrapper; writelines; TypeError: 'int' object is not iterable; ValueError: I/O operation on closed file.
+TextIOWrapper; seek; TypeError: '<' not supported between instances of 'str' and 'int'; ValueError: I/O operation on closed file.; TypeError: '<' not supported between instances of 'Index' and 'int'
+TextIOWrapper; seek 0,; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: I/O operation on closed file.
+TextIOWrapper; truncate; TypeError: 'str' object cannot be interpreted as an integer; ValueError: I/O operation on closed file.
+TextIOWrapper; tell; 0; ValueError: I/O operation on closed file.
+TextIOWrapper; flush; None; ValueError: I/O operation on closed file.
+TextIOWrapper; isatty; False; ValueError: I/O operation on closed file
+TextIOWrapper; readable; True; ValueError: I/O operation on closed file
+BufferedRWPair; read; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: read of closed file
+BufferedRWPair; read1; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: read of closed file
+BufferedRWPair; readline; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: peek of closed file
+BufferedRWPair; readlines; TypeError: argument should be integer or None, not 'str'; TypeError: argument should be integer or None, not 'str'; ValueError: I/O operation on closed file.
+BufferedRWPair; readinto; TypeError: readinto() argument must be read-write bytes-like object, not int; TypeError: readinto() argument must be read-write bytes-like object, not int
+BufferedRWPair; readinto1; TypeError: readinto1() argument must be read-write bytes-like object, not int; TypeError: readinto1() argument must be read-write bytes-like object, not int
+BufferedRWPair; peek; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; ValueError: peek of closed file
+BufferedRWPair; write; TypeError: a bytes-like object is required, not 'float'; TypeError: a bytes-like object is required, not 'float'
+BufferedRWPair; writelines; TypeError: 'int' object is not iterable; ValueError: I/O operation on closed file.
+BufferedRWPair; seek; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; UnsupportedOperation: seek
+BufferedRWPair; seek 0,; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; UnsupportedOperation: seek
+BufferedRWPair; truncate; UnsupportedOperation: truncate; UnsupportedOperation: truncate
+BufferedRWPair; tell; UnsupportedOperation: seek; UnsupportedOperation: seek
+BufferedRWPair; flush; None; ValueError: flush of closed file
+BufferedRWPair; isatty; False; ValueError: I/O operation on closed file.
+BufferedRWPair; readable; True; ValueError: I/O operation on closed file.
+flush seek; 2.0; 2.0; cdef
+flush seek; 2; TypeError: '<' not supported between instances of 'str' and 'int'; abcdef
+flush seek; I; TypeError: '<' not supported between instances of 'I' and 'int'; abcdef
+flush flush flush seek; 0.0; 1; 0; abcdef
+flush seek; a; 1; UnsupportedOperation: can't do nonzero cur-relative seeks; abcdef
+flush seek; ; 2; UnsupportedOperation: can't do nonzero end-relative seeks; abcdef
+flush flush seek; 0; 2; 6; 
+flush flush seek; 3; 3; def
+flush seek; -1; ValueError: negative seek position -1; abcdef
+flush seek; -1.5; ValueError: negative seek position -1.5; abcdef
+flush seek; 0; 3; ValueError: invalid whence (3, should be 0, 1 or 2); abcdef
+flush flush seek; True; True; bcdef
+flush seek; None; TypeError: '<' not supported between instances of 'NoneType' and 'int'; abcdef
+flush flush truncate; 2; 2; ab
+flush flush truncate; 0; 
+flush flush truncate; a; TypeError: argument should be integer or None, not 'str'; abcdef
+flush flush tell; 0; abcdef
+flush read; 1; a; bcdef
+flush flush close; None; ValueError: I/O operation on closed file.
+readline; 1.5; TypeError: 'float' object cannot be interpreted as an integer; abcdef
+flush flush None abcdef
+flush TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; TypeError: 'str' object cannot be interpreted as an integer; UnsupportedOperation: seek; UnsupportedOperation: truncate; UnsupportedOperation: write
+

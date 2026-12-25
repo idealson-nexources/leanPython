@@ -1,0 +1,8 @@
+website: 456 tests, 2 differ; 1623 s, 3422 s (2.1 times)
+    website.tests.test_ui:TestUi.test_website_seo_notification
+        cpyfree: ok
+        lp4free: FAIL
+    website.tests.test_ui:TestUiTranslate.test_snippet_translation
+        cpyfree: ok
+        lp4free: FAIL
+454 of 456 tests alike

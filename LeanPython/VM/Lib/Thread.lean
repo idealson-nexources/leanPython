@@ -75,7 +75,6 @@ initialize threadCount : Cell Nat ← mkCell 0
 initialize fatalReport : Cell (String → BaseIO Unit) ← mkCell fun s => do
   discard <| (IO.eprint s!"Fatal Python error: {s}\n").toBaseIO
   discard <| Ffi.c? "abort" #[]
-initialize otherThreads.set do return (← threadCount.get) > 0
 initialize threadStack : Cell Nat ← mkCell 0
 
 def ident : BaseIO Nat := thisThread

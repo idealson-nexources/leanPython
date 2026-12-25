@@ -2,7 +2,8 @@
 
 Memory lent to C must stay in place while the values of Lean move at each change of what is shared. The bytes of a cell
 (`bytearray`, `array`...) are lent where they are and one more reference to them is kept, so that Lean copies them rather than
-change them; `pinSync` then brings the changes back to the place that C knows before it runs. -/
+change them; `pinSync` then brings the changes back to the place that C knows before it runs. The tables are in `VM/Buffer.lean`: other values
+get copies of these bytes (`cellBytes`). -/
 import LeanPython.VM.Capi.Mem
 import LeanPython.VM.Memview
 set_option autoImplicit false
@@ -17,12 +18,6 @@ open Off
 
 @[extern c inline "((size_t)lean_sarray_cptr(#1))"] private opaque dataPrim (b : @& ByteArray) : BaseIO USize
 @[noinline] def dataAt (b : @& ByteArray) : BaseIO USize := dataPrim b
-
-structure Pin where
-  cell : U
-  bytes : ByteArray
-  count : Nat
-initialize pins : Cell (Std.HashMap USize Pin) ← mkCell {}
 
 /-- Tell the node of a bytearray that has a mirror who looks after the place of its bytes. -/
 private def mark (r : U) (w : USize) : BaseIO Unit := do
@@ -42,6 +37,7 @@ def pinCell (r : U) : BaseIO USize := do
     let b ← (r.ref ByteArray).get
     pins.modify (·.insert r.raw { cell := r, bytes := b, count := 1 })
     pinned.set true
+    placed.set true
     mark r 1
     dataAt b
 def unpinCell (r : U) : BaseIO Unit := do
@@ -50,7 +46,9 @@ def unpinCell (r : U) : BaseIO Unit := do
   else
     pins.modify (·.erase r.raw)
     mark r 0
-    if (← pins.get).isEmpty then pinned.set false
+    if (← pins.get).isEmpty then
+      pinned.set false
+      placed.set (!(← asked.get).tab.isEmpty)
 initialize pinSync.set do
   for (_, p) in ← pins.get do
     let b ← (p.cell.ref ByteArray).get
@@ -487,6 +485,8 @@ def oldBuffer (p out len : USize) (flags : UInt32) : M Unit := do
   try getBuffer p v flags catch e => cfree v; throw e
   poke out (← peek (v + buf.buf))
   poke len (← peek (v + buf.len))
+  let l ← loanOf v
+  if l != 0 then if let some r := (← ((← getU (← peek (l + 8))).ref Loan).get).pin then askPlace r
   bufferRelease v
   cfree v
 @[export PyObject_AsCharBuffer] def asCharBuffer (p out len : USize) : BaseIO USize := int0 (oldBuffer p out len 0)

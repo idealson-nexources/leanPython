@@ -224,8 +224,9 @@ def initMmap : BaseIO Unit := do
     let (_, m) ← openMap v
     match a[0]! with
     | .slice x y z =>
-      let (s, st, n) ← sliceSpan x y z m.size
+      let (x, y, z) ← sliceNums x y z
       let (_, m) ← openMap v
+      let (s, st, n) ← sliceSpan x y z m.size
       if n == 0 then return .bytes .empty
       if st == 1 then return .bytes (← m.read s.toNat n)
       let lo := min s (s + st * (n - 1 : Nat))
@@ -240,10 +241,11 @@ def initMmap : BaseIO Unit := do
     writable m
     match a[0]! with
     | .slice x y z =>
-      let (s, st, n) ← sliceSpan x y z m.size
+      let (x, y, z) ← sliceNums x y z
       let b ← (← needBuf a[1]!).bytes
-      if b.size != n then indexError "mmap slice assignment is wrong size"
       let (_, m) ← openMap v
+      let (s, st, n) ← sliceSpan x y z m.size
+      if b.size != n then indexError "mmap slice assignment is wrong size"
       if st == 1 then m.write s.toNat b
       else for i in [0:n] do m.write (s + st * i).toNat (b.extract i (i + 1))
     | k =>
@@ -252,8 +254,9 @@ def initMmap : BaseIO Unit := do
       let p ← pos m i
       let some x ← index? a[1]! | typeError "mmap item value must be an int"
       if x < 0 || x > 255 then valueError "mmap item value must be in range(0, 256)"
+      -- it may be smaller now
       let (_, m) ← openMap v
-      m.write p ⟨#[x.toNat.toUInt8]⟩
+      m.write (← pos m p) ⟨#[x.toNat.toUInt8]⟩
     return .none
   regS mmapT "__delitem__" "key, /" fun v a => do
     writable (← openMap v).2

@@ -2,7 +2,7 @@
 
 What still differs from CPython 3.12.16 in the language, the built-in types and the modules: the work list of whoever goes on with them. Speed and memory have their own page (`speed.md`).
 
-- Each program was run on both on 24 December 2026, at commit `802f330`. The outputs are written by a script: `python3 tests/gaps.py CPYTHON LEANPYTHON [word of a title]` runs the programs and writes them again. ` / ` stands for a new line; of a traceback only the last line is kept.
+- Each program was run on both on 25 December 2026, on the version that joins the lots on memory (`e66a31d`) and on what changes during a call. The outputs are written by a script: `python3 tests/gaps.py CPYTHON LEANPYTHON [word of a title]` runs the programs and writes them again. ` / ` stands for a new line; of a traceback only the last line is kept.
 - The order: first what a real program can meet, then extensions in C, then what is short to correct, then the limits of the design.
 - When a program gives CPython's output: put it in `tests/conformance/`, remove the entry here, and take the matching lines out of `README.md` ("Known limitations") and `tests/cpython/known.txt`. Add what you find.
 - Files are those of `LeanPython/VM/`. Causes were read in the code unless "a guess" is said; none of the corrections below was tried unless it says so.
@@ -132,20 +132,19 @@ here:    NotImplemented / 1 / itertools.chain[None] / collections.deque[1] / Not
 
 Worse, Lean writes `Error: index out of bounds` and a backtrace of C on the standard error. These methods are registered with `reg` and read `a[1]!` without a check. Best corrected at one place: let `reg` know how many arguments a special name takes. `int`, `list`, `dict` and `str` count well. Seen also in `classmethod(1).__get__()` and `property().__get__()`; try every method of every type with too few and too many arguments.
 
-### 1.6 Constants missing in `socket`
+### 1.6 Capsules that hold no pointer
 
 ```python
-import socket
-names = "IPV6_DONTFRAG IPV6_PATHMTU IPV6_RECVPATHMTU IP_BIND_ADDRESS_NO_PORT TCP_FASTOPEN_CONNECT TCP_NOTSENT_LOWAT TCP_ULP TCP_REPAIR_WINDOW TCP_CC_INFO TCP_INQ TCP_TX_DELAY TCP_ZEROCOPY_RECEIVE TCP_MD5SIG_EXT TCP_SAVED_SYN IPPROTO_MPTCP SOL_RDS AF_QIPCRTR"
-print(*[n for n in names.split() if not hasattr(socket, n)])
+import pyexpat, unicodedata
+print(hasattr(pyexpat, "expat_CAPI"), type(unicodedata._ucnhash_CAPI))
 ```
 
 ```text
-CPython: 
-here:    IPV6_DONTFRAG IPV6_PATHMTU IPV6_RECVPATHMTU IP_BIND_ADDRESS_NO_PORT TCP_FASTOPEN_CONNECT TCP_NOTSENT_LOWAT TCP_ULP TCP_REPAIR_WINDOW TCP_CC_INFO TCP_INQ TCP_TX_DELAY TCP_ZEROCOPY_RECEIVE TCP_MD5SIG_EXT TCP_SAVED_SYN IPPROTO_MPTCP SOL_RDS AF_QIPCRTR
+CPython: True <class 'PyCapsule'>
+here:    False <class 'PyCapsule'>
 ```
 
-CPython has those that the headers of the system define when it is built (here Ubuntu 24.04). The table is in `Lib/Socket.lean`; compare all of `vars(socket)`.
+`_socket.CAPI`, `_curses._C_API` and `datetime.datetime_CAPI` are there from the start, and get what C code asks for when the C API starts (`capsules`, `Mod.lean`; `offer`, `Capi/Capsule.lean`). `unicodedata._ucnhash_CAPI` has only its name: `PyCapsule_Import` refuses it. `pyexpat.expat_CAPI` is absent: it is a table of the functions of the expat library, and the parser here is written in Lean. In CPython only `_elementtree` uses it; an extension of someone else that asks for it (`PyCapsule_Import("pyexpat.expat_CAPI", 0)`, `PyExpat_CAPSULE_NAME` of `pyexpat.h`) gets an `AttributeError` when it is imported. The other names and constants of the modules in C were compared with CPython's on Linux (Ubuntu 24.04) on 25 December 2026: none is missing.
 
 ### 1.7 Functions without a signature
 
@@ -161,7 +160,7 @@ CPython: (size, flags=0) / (opcode, oparg=None, /, *, jump=None) / (self, /, pat
 here:    no signature / no signature / no signature / no signature / no signature
 ```
 
-Their `__doc__` is `None` too. `docs.txt` was made by a CPython without `getrandom` and `copy_file_range`, and the list `MODS` of `tools/docs.py` lacks `_elementtree`, `_multibytecodec`, `_multiprocessing`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. Add them, run it with a CPython built here (`tests/final/setup.sh python`), read the differences, and delete the compiled module that includes the table. `_asyncio.Task` misses 7 of its methods because it inherits them from `Future` (3.2).
+Their `__doc__` is `None` too, and that of the modules `_gdbm`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. `docs.txt` was made by a CPython without `getrandom` and `copy_file_range`, and the list `MODS` of `tools/docs.py` lacks `_elementtree`, `_multibytecodec`, `_multiprocessing`, `_opcode`, `_posixshmem`, `_statistics` and `spwd`. Add them, run it with a CPython built here (`tests/final/setup.sh python`), read the differences, and delete the compiled module that includes the table. `_asyncio.Task` misses 7 of its methods because it inherits them from `Future` (3.2).
 
 ### 1.8 Source nested more than 2,000 times
 
@@ -182,7 +181,7 @@ print(deepest(lambda n: "(" * n + ")" * n))
 
 ```text
 CPython: (5968, 'MemoryError', 'Parser stack overflowed - Python source too ') / (2984, 'MemoryError', 'Parser stack overflowed - Python source too ') / (5965, 'MemoryError', 'Parser stack overflowed - Python source too ') / (2984, 'MemoryError', 'Parser stack overflowed - Python source too ') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
-here:    (2000, 'SyntaxError', 'invalid syntax (s, line 1)') / (2000, 'SyntaxError', 'invalid syntax (s, line 1)') / (2000, 'SyntaxError', 'invalid syntax (s, line 2002)') / (2000, 'SyntaxError', 'invalid syntax (s, line 1)') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
+here:    (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (1999, 'SyntaxError', 'invalid syntax (s, line 2001)') / (1999, 'SyntaxError', 'invalid syntax (s, line 1)') / (200, 'SyntaxError', 'too many nested parentheses (s, line 1)')
 ```
 
 Programs written by programs have long chains of `elif`. `deeper` in `Parse.lean` stops at 2,000; `Grammar.lean`, which then looks for the message, goes to 6,000 as CPython does, finds nothing wrong, and so the message is `invalid syntax`. Raise the first bound once the stack is known to hold, in a thread too, and read a chain of `elif` in a loop.
@@ -225,21 +224,24 @@ A choice of the design: `Value` holds them without a cell (`Value.is`, `Value.le
 |---|---|---|
 | PEP 523 (`_PyInterpreterState_SetEvalFrameFunc`) | refused; `torch.compile` and debuggers use it | `docs/language.md`, point 6 |
 | `PyFunction_SetVectorcall` | `NotImplementedError` | `Capi/Frame.lean` |
-| Capsules `datetime.datetime_CAPI`, `_socket.CAPI`, `pyexpat.expat_CAPI`, `_curses._C_API` | absent until the first extension is loaded (3.1) | `Capi/Datetime.lean` and its neighbours |
+| `pyexpat.expat_CAPI` | absent (1.6) | `Lib/Expat.lean` |
+| `_PyObject_GenericGetAttrWithDict` with a dict of the caller and `suppress` | an `AttributeError` raised by the `__get__` of a descriptor comes out; CPython forgets it and returns NULL without an exception | `genericGetAttrWithDict`, `Capi/TypeApi.lean` |
+| An instance of a type of C whose `tp_alloc` fails | the exception is written to the standard error, and the instance is made without its block of C; CPython raises | `Capi/Type.lean`, where the block of a new instance is made |
+| `PyType_FromSpec` and its kind, when `PyType_Ready` fails | the block of the type is not given back: a leak each time | `fromSpec`, `Capi/TypeApi.lean` |
 | A class that C code has seen | never ends (3 KB each) | `Capi/Type.lean` |
 | Suites of packages: `greenlet` 1 test, `gevent` 3, `multidict` 13, `pandas` 6 | fail here and not with CPython | `tests/packages/suites.txt`, last column |
 | Embedding: `pyvenv.cfg` beside the program | not read, `test_embed.test_init_pyvenv_cfg` | `Interpreter/Embed.lean` |
 | `id()` of a class is not the address of its type, `id()` of a text or number no address at all | `ctypes` code that writes the slots of a built-in type ends the process (`forbiddenfruit`: `curse(int, "__add__", f)`) | `Capi/Type.lean`; the branch `stay` changes the first |
 | `_PyRuntime`, private functions of the parser, version tags of dicts and types, `PyUnstable_GC_VisitObjects`, writing into a tuple that the program holds, the hash seed in `PyConfig` | absent, or not as in CPython | one line for each in `tests/cpython/known.txt` |
 
-`docs/c-api.md`, "Not done", has the causes and the order.
+`docs/c-api.md`, "Not done", has the causes and the order. The three lines on `suppress`, `tp_alloc` and `PyType_Ready` come from reading the code (25 December 2026): write the extension that shows each one first.
 
 ## 3. Short corrections
 
 ### 3.1 Attributes and types
 
 ```python
-import types, weakref, sqlite3, posix, _datetime
+import types, weakref, sqlite3
 def t(f):
     try: return f()
     except Exception as e: return type(e).__name__
@@ -249,18 +251,16 @@ n = N()
 print("divmod of a proxy:", t(lambda: divmod(weakref.proxy(n), 1)))
 print("GeneratorType[int]:", t(lambda: types.GeneratorType[int]), "reversed[int]:", t(lambda: reversed[int]))
 print("enable_load_extension:", hasattr(sqlite3.Connection, "enable_load_extension"))
-print("names of posix:", [n for n in dir(posix) if n == "$"], "datetime_CAPI:", hasattr(_datetime, "datetime_CAPI"))
 ```
 
 ```text
-CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False / names of posix: [] datetime_CAPI: True
-here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True / names of posix: ['$'] datetime_CAPI: False
+CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False
+here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True
 ```
 
 - `__divmod__` is missing in `ProxyType` and `CallableProxyType`.
 - `__class_getitem__` is too much in generators, coroutines, `reversed` and the wrapper of `lru_cache`.
 - CPython has `enable_load_extension` only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
-- The name `$` comes from a place kept in the list of `Lib/Posix.lean`.
 
 ### 3.2 Members that a class inherits instead of having them
 
@@ -359,15 +359,10 @@ unicodedata.normalize = lambda *a: "%"
 print("normalize:", ast.parse("\u03d5 = 1").body[0].targets[0].id)
 p = "a = b'abc'; b = (b'abc', 1); print(a is b[0])"
 print("bytes:", subprocess.run([sys.executable, "-X", "adaptive", "-c", p], capture_output=True, text=True).stdout.strip())
-class K:
-    def __hash__(self): return hash("attr")
-    def __eq__(self, o): print("key compared"); return NotImplemented
-class C: pass
-c = C(); c.__dict__[K()] = 1; print(hasattr(c, "attr"))
 ```
 
 ```text
-CPython: constant of a tree: True / normalize: % / bytes: True / key compared / False
+CPython: constant of a tree: True / normalize: % / bytes: True
 here:    constant of a tree: False / normalize: φ / bytes: False
 ```
 
@@ -388,6 +383,48 @@ here:    enumerate() missing required argument 'iterable' (pos 1)
 
 The one left of those that the tests of 24 December 2026 compared.
 
+### 3.9 A buffer that is written only at the end
+
+```python
+import csv, io, struct
+f = io.StringIO(); w = csv.writer(f)
+class S:
+    def __str__(self): w.writerow(["in"]); return "S"
+w.writerow([1, S()]); print(repr(f.getvalue()))
+b = bytearray(b"....")
+try: struct.pack_into("4B", b, 0, 1, 2, "x", 4)
+except struct.error: print(b)
+```
+
+```text
+CPython: 'in\r\nin\r\n,S\r\n' / bytearray(b'\x01\x02\x00\x00')
+here:    'in\r\n1,S\r\n' / bytearray(b'....')
+```
+
+`Lib/Csv.lean` and `Lib/Struct.lean` make the row, and the packed bytes, before they store them; CPython writes field after field into one buffer. For `csv` the line of CPython is a fault of its own, better left so. The other cases where an object changes while a call looks at it were compared in `tests/conformance/` (`containers_and_indices`, `sets_changed_by_eq`, `streams_and_arguments`, `buffers_in_use`, `shared_iterators`, `closed_descriptors`).
+
+Two threads that share `enumerate(o)`, `iter(o)` or `reversed(o)`, whose items come from Python code, may get an item twice, in CPython as here: the place is read before the item is made and written after it.
+
+`OrderedDict`, `Counter` and `lru_cache` ask a key for its hash less often than CPython does: only a program that counts the calls of `__hash__` sees it.
+
+A program that uses the methods of `dict` on an `OrderedDict` (`dict.__delitem__(od, k)`, `dict.popitem(od)`, `dict.__setitem__(od, k, v)`) breaks the list of keys that CPython keeps beside the table: iterating then raises `KeyError`, gives a key that is gone or leaves out one that is there, depending on the place of the key in the table. Here only `repr` raises for a key that is gone, and the rest follows the table.
+
+### 3.10 A bytearray changed by an argument of the method that searches it
+
+```python
+b = bytearray(b"a,b,c")
+class I:
+    def __index__(self): b.clear(); return 0
+print(b.find(b"c", I()))
+```
+
+```text
+CPython: -1, or anything: it reads memory that it gave back
+here:    -1
+```
+
+`find`, `rfind`, `index`, `rindex`, `count`, `startswith` and `endswith` of CPython's `bytearray` note where the bytes are and how many before they convert their arguments (`bytearrayobject.c:1125-1199`, `bytes_methods.c`), and hold no export: when `__index__` or `__buffer__` changes the size, they search the old memory. `b[i] = x` and `b[i:j] = x` can write there, and CPython 3.12.16 may end with a segmentation fault. The other methods (`split`, `replace`, `strip`, `translate`, `join`…) convert first, then read what is there. Here all of them do. Nothing to correct: a program of `tests/conformance` must not depend on it.
+
 ## 4. Limits of the design
 
 Correct one only if a program needs it.
@@ -403,7 +440,7 @@ CPython: False True
 here:    True False
 ```
 
-Lean's characters exclude surrogates: they stand at U+F1800 to U+F1FFF (`surrBase`, `Ops.lean`). The order at least can be corrected: `<` and `sort` compare the private characters, while `hashWide` in `Value.lean` already puts the true ones back.
+Lean's characters exclude surrogates: they stand at U+F1800 to U+F1FFF (`surrBase`, `Ops.lean`). The order at least can be corrected: `<` and `sort` compare the private characters, while `hashWide` in `Value.lean` already puts the true ones back. `"é\ud800\U0001f600".encode("punycode")` ends with an `IndexError` for that reason: `encodings/punycode.py` compares characters.
 
 ### 4.2 Collector, sizes, descriptors
 

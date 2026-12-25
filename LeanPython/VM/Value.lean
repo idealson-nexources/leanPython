@@ -173,27 +173,40 @@ def alert : BaseIO Unit := do owed.set true; attention.set true
 -- - what a program asks for at once is tried first (`sizeOk`), and `MemoryError` raised;
 -- - for all the rest, once there is a limit, 1/16 of it is kept aside, in 8 parts. When the allocator finds nothing more it calls `lowMemory`, which gives
 --   half of them back: what was running succeeds, and `MemoryError` is raised before the next statement. They are kept aside again as soon as the program
---   has freed enough.
+--   has freed enough. When the system has no more addresses to give, a part is made of blocks of 8 KB in a heap of its own: the allocator never puts a
+--   small object where a large one was the first of its 32 MB, so a part in one piece could be given back for nothing.
 /-- 0: keep memory aside if there is a limit, from the system or, since the allocator never gives addresses back, from what is free there; 1: nothing is
 left: give some back, 1 if that was done; 2: 1 once after that; 3: keep aside again what was given back; 4: what this thread does from now on is no sign that
 nothing is left; 5: end of 4; 6: 3, then 1 if there is a limit and less than half
-of that is kept aside; 7: 3 after a collection: if half is, what was lacking before is forgotten. -/
-@[extern c inline "({ extern int getrlimit(int, void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); \
-  static struct { void* at; int ours; } part_[8]; static size_t size_; static int parts_, given_, busy_, known_; static __thread int quiet_; uint8_t op_ = #1, r_ = 0; \
+of that is kept aside; 7: 3 after a collection: if half is, what was lacking before is forgotten; 8: lend what is more than half, until 3 or 7: 1 if there was some; 9: 3, then 1 if
+all of it is kept aside. -/
+@[extern c inline "({ extern int getrlimit(int, void*); extern void* mmap(void*, size_t, int, int, int, long); extern int munmap(void*, size_t); extern int madvise(void*, size_t, int); extern lean_object* lp_low_memory(uint8_t, uint64_t, size_t); \
+  static struct { void* at; int ours; } part_[8]; static size_t size_; static int parts_, given_, busy_, known_, rest_; static __thread int quiet_; uint8_t op_ = #1, r_ = 0; \
   if (op_ == 4 || op_ == 5) quiet_ = op_ == 4; \
   else if (op_ == 2) { if (given_) { given_ = 0; r_ = 1; } } \
-  else if (op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
+  else if (op_ == 8 ? parts_ <= 4 : op_ >= 3 ? !size_ || (given_ && op_ != 7) || parts_ == 8 : op_ == 1 && (!parts_ || quiet_)) ; \
   else if (!__atomic_exchange_n(&busy_, 1, __ATOMIC_ACQUIRE)) { int left_ = parts_; \
     if (op_ == 1) { void* p_ = mmap(0, size_ * 4, 3, \n%:ifdef __APPLE__\n0x1002\n%:else\n0x22\n%:endif\n, -1, 0); if (p_ != (void*)-1) munmap(p_, size_ * 4); else { left_ = parts_ / 2; given_ = r_ = 1; } } \
-    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; /* on macOS that many bytes mean no limit */ if (a_[0] == (size_t)-1 >> 1) a_[0] = -1; left_ = 0; \
-      while (parts_ > 0) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
-      size_ = a_[0] == (size_t)-1 ? 0 : a_[0] / 128 & ~(size_t)0xffff; size_ = size_ > 0x2000000 ? 0x2000000 : size_ && size_ < 0x200000 ? 0x200000 : size_; \
+    if (op_ == 0) { size_t a_[2], b_[2]; if (getrlimit(\n%:ifdef __APPLE__\n5\n%:else\n9\n%:endif\n, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; left_ = 0; \
+      while (parts_ > 0) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
+      size_ = a_[0] >= (size_t)-1 >> 1 /* no limit on macOS */ ? 0 : a_[0] / 128 & ~(size_t)0xffff; size_ = size_ > 0x2000000 ? 0x2000000 : size_ && size_ < 0x200000 ? 0x200000 : size_; \
       if (size_ && !known_) { known_ = 1; mi_register_deferred_free((mi_deferred_free_fun*)lp_low_memory, 0); } } \
-    if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, \n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n, -1, 0); part_[parts_].ours = p_ != (void*)-1; if (!part_[parts_].ours && !(p_ = mi_malloc(size_))) break; part_[parts_++].at = p_; } \
+    if (op_ == 8) { left_ = 4; r_ = 1; } \
+    else if (op_ == 3 && rest_ > 0) rest_--; \
+    else if (op_ != 1 && size_) { while (parts_ < 8) { void* p_ = mmap(0, size_, 3, \n%:ifdef __APPLE__\n0x1042\n%:else\n0x4022\n%:endif\n, -1, 0); part_[parts_].ours = p_ != (void*)-1; \
+        if (!part_[parts_].ours) { if (!(p_ = mi_malloc(size_))) break; \
+          mi_free(p_); if (!(p_ = mi_heap_new())) break; \
+          char *from_ = 0, *last_ = 0; size_t k_ = size_ / 8192; \
+          for (;; k_--) { char* q_ = k_ ? (char*)mi_heap_malloc((mi_heap_t*)p_, 8192) : 0; if (k_ && !q_) break; \
+            if (last_ && q_ != last_ + 8192) { uintptr_t a_ = ((uintptr_t)from_ + 0x3FFF) & ~(uintptr_t)0x3FFF, b_ = ((uintptr_t)last_ + 8192) & ~(uintptr_t)0x3FFF; if (a_ < b_) madvise((void*)a_, b_ - a_, 4); from_ = q_; } \
+            else if (!last_) from_ = q_; \
+            if (!k_) break; last_ = q_; } \
+          if (k_) { rest_ = 4; mi_heap_destroy((mi_heap_t*)p_); break; } } \
+        part_[parts_++].at = p_; } \
       left_ = parts_ == 8 ? 8 : (left_ + parts_) / 2; } \
-    while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_free(part_[parts_].at); } \
+    while (parts_ > left_) { parts_--; if (part_[parts_].ours) munmap(part_[parts_].at, size_); else mi_heap_destroy((mi_heap_t*)part_[parts_].at); } \
     __atomic_store_n(&busy_, 0, __ATOMIC_RELEASE); } \
-  if (op_ == 6) r_ = size_ && parts_ < 4; else if (op_ == 7 && parts_ >= 4) given_ = 0; r_; })"]
+  if (op_ == 6) r_ = size_ && parts_ < 4; else if (op_ == 9) r_ = parts_ == 8; else if (op_ == 7 && parts_ >= 4) given_ = 0; r_; })"]
 private opaque keepAsidePrim (op : UInt8) : BaseIO UInt8
 @[noinline, export lp_keep_aside] def keepAside (op : UInt8) : BaseIO UInt8 := keepAsidePrim op
 /-- Called by the allocator now and then, and when it finds nothing (`force`): nothing is allocated here. -/
@@ -666,6 +679,14 @@ structure Entry where
   v : Value
 
 instance : Inhabited Entry := ⟨⟨0, .unbound, .unbound⟩⟩
+private unsafe def sameEntriesImpl (a b : Array Entry) : { r : Bool // r = true → a = b } := ⟨ptrAddrUnsafe a == ptrAddrUnsafe b, lcProof⟩
+@[implemented_by sameEntriesImpl] private opaque sameEntriesPrim (a b : Array Entry) : { r : Bool // r = true → a = b } := ⟨false, nofun⟩
+/-- Are these the same array in memory? Whoever holds one makes sure that a change of the dict makes another. -/
+def sameEntries (a b : Array Entry) : Bool := (sameEntriesPrim a b).1
+@[extern c inline "({ lean_object* r_ = (lean_object*)#1; lean_object* d_ = ((lean_ref_object*)r_)->m_value; (uint8_t)(!(r_->m_other & 1) && !lean_is_scalar(d_) && lean_ctor_get(d_, 0) == (lean_object*)#2); })"]
+private opaque holdsPrim (d : @& U) (es : @& Array Entry) : BaseIO Bool
+/-- Does the `Dict` of a cell still have these entries, which the caller holds? Read in place; `false` too when C may have changed it (then `Cell.get` says). -/
+@[noinline] def holdsEntries (d : @& U) (es : @& Array Entry) : BaseIO Bool := holdsPrim d es
 
 /-- `idx` is an open-addressing table of entry positions + 1 (0 = free), numbers of 4 bytes; it is empty while
 the dict is small, where a linear scan over hashes is faster. Deleted entries keep their
@@ -966,32 +987,76 @@ private def resize (s : PSet) (minused : Nat) : PSet :=
 /-- The same when a table is too full, or has too many of these marks. -/
 private def rebuild (s : PSet) : PSet := resize s (if s.used > 50000 then s.used * 2 else s.used * 4)
 
-/-- `locate` as one number: twice the position, plus 1 when `k` is there. -/
-private partial def place (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M Nat :=
+/-- Bytes of the table that one more element asks for, if this one is too full for it. -/
+def growth (s : @& PSet) : Nat := if (s.fill + 1) * 5 < (s.tab.size - 1) * 3 then 0 else 8 * above (if s.used ≥ 50000 then 2 * (s.used + 1) else 4 * (s.used + 1)) 8
+
+/-- Where `k` is, as long as nothing has to be asked: twice the position, plus 1 when `k` is there; 0 if only an `__eq__` can tell, else one more. -/
+partial def quick (s : PSet) (h : UInt64) (k : Value) : Nat :=
   go (h &&& mask) h 0
 where
   mask : UInt64 := UInt64.ofNat (s.tab.size - 1)
   next (j p : UInt64) : UInt64 := (j * 5 + 1 + p) &&& mask
   /-- Look at place `i` of a run that ends at `lim`; `j` is where it started, `p` what remains of the hash, `free` the last mark of a deleted
   element on the way, plus 1. -/
-  run (i lim : Nat) (j p : UInt64) (free : Nat) : M Nat := do
+  run (i lim : Nat) (j p : UInt64) (free : Nat) : Nat :=
+    let e := s.tab[i]!
+    match e.k with
+    | .unbound => 2 * (if free == 0 then i else free - 1) + 1
+    | .dummy => if i < lim then run (i + 1) lim j p (i + 1) else go (next j (p >>> 5)) (p >>> 5) (i + 1)
+    | ek =>
+      let on (_ : Unit) := if i < lim then run (i + 1) lim j p free else go (next j (p >>> 5)) (p >>> 5) free
+      if e.h == h then
+        match keyEqFast ek k with
+        | some true => 2 * i + 2
+        | some false => on ()
+        | Option.none => 0
+      else on ()
+  go (i p : UInt64) (free : Nat) : Nat :=
+    let j := i.toNat
+    run j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) i p free
+/-- The same search with `eq` to ask; the answer has no 1 more. What `eq` does to the set in the cell `r` counts, as in `set_lookkey`: the search goes
+on in the table as it is then, or starts again if this is another one, or if the key that was compared left its place. To add an element (`add`), an
+equal key is enough, whatever became of it (`set_add_entry`). -/
+private partial def slow (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) (r : Option (Cell PSet)) (add : Bool) : M Nat :=
+  go s (h &&& mask s) h 0
+where
+  mask (s : PSet) : UInt64 := UInt64.ofNat (s.tab.size - 1)
+  next (s : PSet) (j p : UInt64) : UInt64 := (j * 5 + 1 + p) &&& mask s
+  run (s : PSet) (i lim : Nat) (j p : UInt64) (free : Nat) : M Nat := do
+    let on (s : PSet) (free : Nat) : M Nat :=
+      if i < lim then run s (i + 1) lim j p free else go s (next s j (p >>> 5)) (p >>> 5) free
     let e := s.tab[i]!
     match e.k with
     | .unbound => return 2 * (if free == 0 then i else free - 1)
-    | .dummy => if i < lim then run (i + 1) lim j p (i + 1) else go (next j (p >>> 5)) (p >>> 5) (i + 1)
+    | .dummy => on s (i + 1)
     | ek =>
-      if e.h == h then
-        let same ← match keyEqFast ek k with
-          | some b => pure b
-          | Option.none => eq ek k
-        if same then return 2 * i + 1
-      if i < lim then run (i + 1) lim j p free else go (next j (p >>> 5)) (p >>> 5) free
-  go (i p : UInt64) (free : Nat) : M Nat :=
+      if e.h != h then return ← on s free
+      match keyEqFast ek k with
+      | some true => return 2 * i + 1
+      | some false => on s free
+      | Option.none =>
+        let same ← eq ek k
+        if same && add then return 2 * i + 1
+        let some c := r | if same then return 2 * i + 1 else on s free
+        let now ← c.get
+        if now.tab.size != s.tab.size || !sameObj now.tab[i]!.k ek then slow now h k eq r add
+        else if same then return 2 * i + 1
+        else on now free
+  go (s : PSet) (i p : UInt64) (free : Nat) : M Nat :=
     let j := i.toNat
-    run j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) i p free
-/-- Table position of `k`, or where `set_add_entry` puts it: the last mark of a deleted element that is met before a free place, or this place. -/
+    run s j (if j + 9 ≤ s.tab.size - 1 then j + 9 else j) i p free
+/-- Table position of `k`, or where `set_add_entry` puts it: the last mark of a deleted element that is met before a free place, or this place. For a
+set that nothing else can see, or that cannot change. -/
 @[inline] def locate (s : PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) : M (Bool × Nat) := do
-  let n ← s.place h k eq
+  let n := s.quick h k
+  if n != 0 then return (n % 2 == 0, (n - 1) / 2)
+  let n ← s.slow h k eq none false
+  return (n % 2 == 1, n / 2)
+/-- `locate` in the set of a cell. The position is right for the set as it is after the search. -/
+@[inline] def locateIn (c : Cell PSet) (h : UInt64) (k : Value) (eq : Value → Value → M Bool) (add : Bool := false) : M (Bool × Nat) := do
+  let n := (← c.get).quick h k
+  if n != 0 then return (n % 2 == 0, (n - 1) / 2)
+  let n ← (← c.get).slow h k eq (some c) add
   return (n % 2 == 1, n / 2)
 
 /-- Put a new element where `locate` says. In the place of a deleted one it takes no more room. -/
@@ -1010,6 +1075,9 @@ def eraseAt (s : PSet) (i : Nat) : PSet :=
 def elems (s : PSet) : Array Value :=
   s.tab.filterMap fun e => match e.k with | .unbound | .dummy => Option.none | k => some k
 def live (s : PSet) : Array SEntry := s.tab.filter SEntry.isLive
+/-- `set_next`: the first element from place `i` on, after the place that follows its own. -/
+partial def next? (s : PSet) (i : Nat) : Option (Nat × SEntry) :=
+  if h : i < s.tab.size then if s.tab[i].isLive then some (i + 1, s.tab[i]) else next? s (i + 1) else none
 
 /-- Make room before `n` elements are added, as `set_update_internal` does. -/
 def reserve (s : PSet) (n : Nat) : PSet :=

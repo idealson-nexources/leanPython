@@ -72,6 +72,38 @@ def MView.fContig (m : MView) : Bool :=
   if m.shape.size == 1 then m.cContig else
   m.shape.contains 0 || ((Array.range m.shape.size).all fun i => m.shape[i]! ≤ 1 || m.strides[i]! == (stridesOf m.shape.reverse m.item).reverse[i]!)
 
+-- The bytes of a cell (`bytearray`, `array`, `BytesIO`) move when Lean changes them while something else holds them. Where their address is
+-- known outside, they must stay in place, and what is written there must not change another value.
+
+/-- Bytes lent to C code: one more reference is held, so that Lean copies them rather than change them. -/
+structure Pin where
+  cell : U
+  bytes : ByteArray
+  count : Nat
+/-- By address of the cell. -/
+initialize pins : Cell (Std.HashMap USize Pin) ← mkCell {}
+initialize pinned : Cell Bool ← mkCell false
+/-- To call before what C knows is read or given to it: what Lean changed is put back in the place that C knows, and the cell has that again. -/
+initialize pinSync : Cell (BaseIO Unit) ← mkCell (pure ())
+/-- Cells whose address a program asked for, by address, with the number of the question. -/
+structure Asked where
+  tab : Std.HashMap USize Nat := {}
+  no : Nat := 0
+  most : Nat := 256
+  deriving Inhabited
+initialize asked : Cell Asked ← mkCell {}
+/-- Is there anything in `pins` or `asked`? -/
+initialize placed : Cell Bool ← mkCell false
+@[noinline] def ownBytes (r : U) : BaseIO ByteArray := do
+  let b ← (r.ref ByteArray).get
+  return if (← pins.get).contains r.raw || (← asked.get).tab.contains r.addr then b.extract 0 b.size else b
+/-- The bytes of a cell, for a value or for code that runs the program meanwhile: a copy, when their address is known outside. To look at
+them, the cell is enough. -/
+@[inline] def cellBytes (r : U) : BaseIO ByteArray := do if ← placed.get then ownBytes r else (r.ref ByteArray).get
+/-- Put other bytes in a cell: in the place of the old ones when there are as many. -/
+def putAll (c : Cell ByteArray) (b : ByteArray) : BaseIO Unit := c.modify fun d => if d.size == b.size then b.copySlice 0 d 0 b.size else b
+
+/-- To look at: `MView.bytes` gives bytes that can be kept. -/
 @[inline] def Store.get (s : Store) : BaseIO ByteArray := match s with | .cell r => (r.ref ByteArray).get | .const b => pure b | .mem m => m.read 0 m.size
 /-- Bytes holding the `n` ones at `off`, with their position. -/
 @[inline] def Store.part (s : Store) (off n : Nat) : BaseIO (ByteArray × Nat) := match s with
@@ -113,7 +145,8 @@ def MView.bytes (m : MView) : BaseIO ByteArray := do
   let b ← m.store.get
   if m.cContig then
     let n := m.nbytes
-    return if m.off == 0 && n == b.size then b else b.extract m.off.toNat (m.off.toNat + n)
+    if m.off == 0 && n == b.size then return ← if let .cell r := m.store then cellBytes r else pure b
+    return b.extract m.off.toNat (m.off.toNat + n)
   let out := m.offsets.foldl (fun (o : ByteArray) k => b.copySlice k o o.size m.item) (ByteArray.emptyWithCapacity m.nbytes)
   return out
 
@@ -151,18 +184,32 @@ def exportOf (r : U) : BaseIO U := do
     exportMax.set (max 64 (2 * (← exportTab.get).size))
   exportTab.modify (·.insert r.addr #[t])
   return t
-/-- Is some view looking at the storage? -/
-def exported (r : U) : BaseIO Bool := do
+def exportedAt (a : USize) : BaseIO Bool := do
   if (← exportTab.get).isEmpty then return false
-  match (← exportTab.get)[r.addr]? with
+  match (← exportTab.get)[a]? with
   | none => return false
   | some ts =>
     if elemRefs ts 0 > 1 then return true
-    exportTab.modify (·.erase r.addr)
+    exportTab.modify (·.erase a)
     return false
+/-- Is some view looking at the storage? -/
+def exported (r : U) : BaseIO Bool := exportedAt r.addr
 /-- To call before the size of a `bytearray` changes. -/
-def noExports (r : U) : M Unit := do
-  if ← exported r then raise "BufferError" "Existing exports of data: object cannot be re-sized"
+def noExports (r : U) (msg := "Existing exports of data: object cannot be re-sized") : M Unit := do
+  if ← exported r then raise "BufferError" msg
+
+/-- The program gets the address of the bytes of a cell, which is good as long as there are as many: nothing says when it is not used any more.
+The last 128 are known, and those that a view looks at. -/
+def askPlace (r : U) : BaseIO Unit := do
+  -- the bytes must not be those of another value
+  if !(← pins.get).contains r.raw then (r.ref ByteArray).modify fun b => if b.size == 0 then b else b.set! 0 (b.get! 0)
+  if (← asked.get).tab.size ≥ (← asked.get).most then
+    let old ← asked.modifyGet fun a => (a, { a with tab := {} })
+    let mut t : Std.HashMap USize Nat := {}
+    for (k, n) in old.tab.toArray do if ← (if n + 128 > old.no then pure true else exportedAt k) then t := t.insert k n
+    asked.set { old with tab := t, most := max 256 (2 * t.size) }
+  asked.modify fun a => { a with tab := a.tab.insert r.addr a.no, no := a.no + 1 }
+  placed.set true
 
 def viewOn (obj : Value) (r : U) (ro : Bool := false) (format : String := "B") (item : Nat := 1) : BaseIO MView := do
   let n := (← (r.ref ByteArray).get).size / item
@@ -229,7 +276,7 @@ where
 def bytesOf? (v : Value) : M (Option ByteArray) := do
   match v with
   | .bytes b => return some b
-  | .bytearray r => return some (← (r.ref ByteArray).get)
+  | .bytearray r => return some (← cellBytes r)
   | .int _ | .str _ | .none | .tuple _ | .list _ | .dict _ | .float _ | .bool _ => return none
   | _ => match ← bufOf? v 0 with
     | some m => return some (← m.bytes)
@@ -244,12 +291,19 @@ def bytesAny? (v : Value) : M (Option ByteArray) := do
 /-- The same where a buffer that is refused is no buffer. -/
 def bytesPlain? (v : Value) : M (Option ByteArray) := do
   try bytesOf? v catch e => if ← isExc e "Exception" then return none else throw e
+/-- `bufOf?` where a buffer that is refused is no buffer. -/
+def bufPlain? (v : Value) : M (Option MView) := do
+  try bufOf? v 0 catch e => if ← isExc e "Exception" then return none else throw e
 
 /-- The result `r` of an operation on `v`. Only an object that is exactly of class `bytes` or `tuple` is given back when nothing changes:
 for one of a subclass, or a buffer, what it holds is copied into a new object. -/
 def anew (v r : Value) : BaseIO Value := do
   if let .tuple a := r then
     if let .obj .. := v then if let .tuple b := v.prim then if sameArr a b then return .tuple (Array.mkEmpty a.size ++ a)
+    return r
+  if let .bytearray c := r then
+    if ← placed.get then if let .bytearray d := v.prim then
+      if sameBytes (← (d.ref ByteArray).get) (← (c.ref ByteArray).get) then (c.ref ByteArray).set (← ownBytes d)
     return r
   let .bytes b := r | return r
   if b.size ≤ 1 || v matches .bytes _ then return r

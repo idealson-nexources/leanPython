@@ -1,0 +1,2 @@
+no words given here: slower: generators nested 20,000 deep take 2 to 6 minutes before the `RecursionError` (CPython: 3 to 11 s)
+33 limits, 1 without their line

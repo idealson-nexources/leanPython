@@ -307,20 +307,35 @@ def encCharmap (o map e : USize) : BaseIO USize := obj do
 @[export PyLean_PyUnicode_EncodeCharmap] def encCharmapE (o map e : USize) : BaseIO USize := encCharmap o map e
 @[export PyUnicode_AsCharmapString] def asCharmap (o map : USize) : BaseIO USize := if o == 0 || map == 0 then leaf 0 (typeError "bad argument type for built-in operation") else encCharmap o map 0
 @[export PyUnicode_BuildEncodingMap] def buildMap (o : USize) : BaseIO USize := obj do codecCall "charmap_build" #[← fromC o]
-/-- The older functions, which take any object that a codec gives. -/
-def anyCodec (f : String) (o enc e : USize) : BaseIO USize := obj do
-  issue "DeprecationWarning" "PyUnicode_AsDecodedObject() is deprecated; use PyCodec_Decode() to decode from str"
-  codecCall f #[.str (← textOnly o), .str (← encodingOf enc), .str (← errorsOf e)]
-@[export PyUnicode_AsDecodedObject] def asDecodedObject (o enc e : USize) : BaseIO USize := anyCodec "decode" o enc e
-@[export PyUnicode_AsDecodedUnicode] def asDecodedUnicode (o enc e : USize) : BaseIO USize := anyCodec "decode" o enc e
-@[export PyUnicode_AsEncodedObject] def asEncodedObject (o enc e : USize) : BaseIO USize := anyCodec "encode" o enc e
-@[export PyUnicode_AsEncodedUnicode] def asEncodedUnicode (o enc e : USize) : BaseIO USize := anyCodec "encode" o enc e
+/-- The older functions, which give any object that a codec makes, or refuse what is not a text. -/
+def anyCodec (f name advice : String) (o enc e : USize) (text : Bool := false) : BaseIO USize := obj do
+  if ← pure (o == 0) <||> (! ·) <$> isText o then typeError "bad argument type for built-in operation"
+  issue "DeprecationWarning" s!"{name}() is deprecated; use {advice}"
+  let n ← encodingOf enc
+  let r ← codecCall f #[.str (← textOnly o), .str n, .str (← errorsOf e)]
+  if text && !(r.prim matches .str _) then
+    -- for a decoder, CPython names the type of its argument
+    let got ← if f == "decode" then pure "str" else typeName r
+    typeError s!"'{cut n 400}' {f}r returned '{cut got 400}' instead of 'str'; use codecs.{f}() to {f} to arbitrary types"
+  return r
+@[export PyUnicode_AsDecodedObject] def asDecodedObject (o enc e : USize) : BaseIO USize :=
+  anyCodec "decode" "PyUnicode_AsDecodedObject" "PyCodec_Decode() to decode from str" o enc e
+@[export PyUnicode_AsDecodedUnicode] def asDecodedUnicode (o enc e : USize) : BaseIO USize :=
+  anyCodec "decode" "PyUnicode_AsDecodedUnicode" "PyCodec_Decode() to decode from str to str" o enc e true
+@[export PyUnicode_AsEncodedObject] def asEncodedObject (o enc e : USize) : BaseIO USize :=
+  anyCodec "encode" "PyUnicode_AsEncodedObject" "PyUnicode_AsEncodedString() to encode from str to bytes or PyCodec_Encode() for generic encoding" o enc e
+@[export PyUnicode_AsEncodedUnicode] def asEncodedUnicode (o enc e : USize) : BaseIO USize :=
+  anyCodec "encode" "PyUnicode_AsEncodedUnicode" "PyCodec_Encode() to encode from str to str" o enc e true
 @[export PyUnicode_FromEncodedObject] def fromEncoded (o enc e : USize) : BaseIO USize := obj do
   if o == 0 then badCall
   let v ← fromC o
   if v.prim matches .str _ then typeError "decoding str is not supported"
-  let some b ← bytesOf? v | typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
-  return .str (← decodeB b (← encodingOf enc) (← errorsOf e))
+  let (enc, e) := (← encodingOf enc, ← errorsOf e)
+  let some m ← bufPlain? v | typeError s!"decoding to str: need a bytes-like object, {← typeName v} found"
+  -- in use while an error handler runs
+  let s ← decodeB (← m.bytes) enc e
+  Gc.hold m
+  return .str s
 @[export PyUnicode_FromObject] def fromObject (o : USize) : BaseIO USize := obj do
   match (← fromC o).prim with
   | .str s => return .str s
@@ -424,13 +439,14 @@ def sepOf (o : USize) : M Value := do if o == 0 then return .none else return .s
   let gone (c : Char) : M Bool := do
     try return (← getitem map (.int (ordC c))) matches .none
     catch x => if ← isExc x "LookupError" then return false else throw x
+  let st ← mkCell ({} : ErrState)
   let mut out := ""
   let mut i := 0
   while i < cs.size do
     if ← gone cs[i]! then
       let mut j := i + 1
       while (← if h : j < cs.size then gone cs[j] else pure false) do j := j + 1
-      let (rep, p, _) ← handleErr e .trans "" cs (.str s) .empty i j "character maps to <undefined>"
+      let (rep, p, _) ← handleErr st e .trans "" cs (.str s) .empty i j "character maps to <undefined>"
       if let .str t := rep then out := out ++ t
       i := p
     else

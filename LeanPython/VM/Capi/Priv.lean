@@ -147,8 +147,12 @@ private def readFrom (f : USize) (n : Nat) : BaseIO USize := api (0 - 1) do
 -- `OrderedDict`
 
 @[export PyODict_New] def odictNew : BaseIO USize := obj do call (← getattr (← importModule "collections") "OrderedDict") #[]
-@[export PyODict_SetItem] def odictSet (o k v : USize) : BaseIO USize := int0 do setitem (← fromC o) (← fromC k) (← fromC v)
-@[export PyODict_DelItem] def odictDel (o k : USize) : BaseIO USize := int0 do delitem (← fromC o) (← fromC k)
+-- not the methods of a class derived from it, which C code calls these to go round
+private def odictOf (o : USize) : M U := do match (← fromC o).prim with | .dict r => return r | _ => badCall
+@[export PyODict_SetItem] def odictSet (o k v : USize) : BaseIO USize := int0 do dictSetR (← odictOf o) (← fromC k) (← fromC v)
+@[export PyODict_DelItem] def odictDel (o k : USize) : BaseIO USize := int0 do
+  let k ← fromC k
+  if (← dictDel (← odictOf o) k).isNone then keyError k
 
 @[export PyLean_PyArg_UnpackKeywordsWithVararg] def argUnpackVararg (args0 n0 kwargs kwnames parser : USize) (minpos maxpos minkw vararg : UInt32) (buf : USize) : BaseIO USize := api 0 do
   if parser == 0 then badCall

@@ -1,0 +1,212 @@
+dict display | {K2b: 3, K3b: 4} | 
+dict two | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+dict after | {K2b: 2, K3b: 4, K1a: 1} | 2b=2a
+dict |= | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+dict update | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+dict rest | ('dict', {K2b: 3, K3b: 4}) | 
+dict key and rest | (3, {K3b: 4}) | 2b=2 2b=2
+subclass display | {K2b: 3, K3b: 4} | 
+subclass two | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+subclass after | {K2b: 2, K3b: 4, K1a: 1} | 2b=2a
+subclass |= | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+subclass update | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+subclass rest | ('dict', {K2b: 3, K3b: 4}) | 
+subclass key and rest | (3, {K3b: 4}) | 2b=2 2b=2
+own iterator display | {K2b: 3, K3b: 4} | keys getK2b h2b h2b getK3b h3b h3b
+own iterator two | {K1a: 1, K2a: 3, K3b: 4} | keys getK2b h2b h2b 2a=2b getK3b h3b h3b
+own iterator after | {K2b: 2, K3b: 4, K1a: 1} | keys getK2b h2b h2b getK3b h3b h3b 2b=2a
+own iterator |= | {K1a: 1, K2a: 3, K3b: 4} | keys getK2b h2b h2b 2a=2b getK3b h3b h3b
+own iterator update | {K1a: 1, K2a: 3, K3b: 4} | keys getK2b h2b h2b 2a=2b getK3b h3b h3b
+own iterator rest | ('dict', {K2b: 3, K3b: 4}) | keys getK2b h2b h2b getK3b h3b h3b
+own iterator key and rest | (3, {K3b: 4}) | 2b=2 keys getK2b h2b h2b getK3b h3b h3b 2b=2
+mapping display | {K2m: 5, K4m: 6} | keys getK2m h2m getK4m h4m
+mapping two | {K1a: 1, K2a: 5, K4m: 6} | keys getK2m h2m 2a=2m getK4m h4m
+mapping after | {K2m: 2, K4m: 6, K1a: 1} | keys getK2m h2m getK4m h4m 2m=2a
+mapping |= | {K1a: 1, K2a: 5, K4m: 6} | keys getK2m h2m 2a=2m getK4m h4m
+mapping update | {K1a: 1, K2a: 5, K4m: 6} | keys getK2m h2m 2a=2m getK4m h4m
+mapping rest | no match | 
+mapping key and rest | no match | 
+proxy display | {K2b: 3, K3b: 4} | h2b h2b h3b h3b
+proxy two | {K1a: 1, K2a: 3, K3b: 4} | h2b h2b 2a=2b h3b h3b
+proxy after | {K2b: 2, K3b: 4, K1a: 1} | h2b h2b h3b h3b 2b=2a
+proxy |= | {K1a: 1, K2a: 3, K3b: 4} | h2b h2b 2a=2b h3b h3b
+proxy update | {K1a: 1, K2a: 3, K3b: 4} | h2b h2b 2a=2b h3b h3b
+proxy rest | ('dict', {K2b: 3, K3b: 4}) | h2b h2b h3b h3b
+proxy key and rest | (3, {K3b: 4}) | 2b=2 h2b h2b h3b h3b 2b=2
+default display | {K2b: 3, K3b: 4} | 
+default two | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+default after | {K2b: 2, K3b: 4, K1a: 1} | 2b=2a
+default |= | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+default update | {K1a: 1, K2a: 3, K3b: 4} | 2a=2b
+default rest | ('dict', {K2b: 3, K3b: 4}) | 
+default key and rest | (3, {K3b: 4}) | 2b=2 2b=2
+pairs display | TypeError: 'list' object is not a mapping | 
+pairs two | TypeError: 'list' object is not a mapping | 
+pairs after | TypeError: 'list' object is not a mapping | 
+pairs |= | {K1a: 1, K2a: 7} | h2p 2a=2p
+pairs update | {K1a: 1, K2a: 7} | h2p 2a=2p
+pairs rest | no match | 
+pairs key and rest | no match | 
+integer display | TypeError: 'int' object is not a mapping | 
+integer two | TypeError: 'int' object is not a mapping | 
+integer after | TypeError: 'int' object is not a mapping | 
+integer |= | TypeError: 'int' object is not iterable | 
+integer update | TypeError: 'int' object is not iterable | 
+integer rest | no match | 
+integer key and rest | no match | 
+bad pairs display | TypeError: 'list' object is not a mapping | 
+bad pairs two | TypeError: 'list' object is not a mapping | 
+bad pairs after | TypeError: 'list' object is not a mapping | 
+bad pairs |= | TypeError: cannot convert dictionary update sequence element #0 to a sequence | 
+bad pairs update | TypeError: cannot convert dictionary update sequence element #0 to a sequence | 
+bad pairs rest | no match | 
+bad pairs key and rest | no match | 
+long pairs display | TypeError: 'list' object is not a mapping | 
+long pairs two | TypeError: 'list' object is not a mapping | 
+long pairs after | TypeError: 'list' object is not a mapping | 
+long pairs |= | ValueError: dictionary update sequence element #0 has length 3; 2 is required | 
+long pairs update | ValueError: dictionary update sequence element #0 has length 3; 2 is required | 
+long pairs rest | no match | 
+long pairs key and rest | no match | 
+short pairs display | TypeError: 'list' object is not a mapping | 
+short pairs two | TypeError: 'list' object is not a mapping | 
+short pairs after | TypeError: 'list' object is not a mapping | 
+short pairs |= | ValueError: dictionary update sequence element #0 has length 1; 2 is required | 
+short pairs update | ValueError: dictionary update sequence element #0 has length 1; 2 is required | 
+short pairs rest | no match | 
+short pairs key and rest | no match | 
+keys of a pattern
+two | (1, 2, {}) | h1n h1n h1n 1a=1n h2n h2n h2n 2a=2n h1n 1a=1n h2n 2a=2n
+one missing | no match | h1n h1n h1n
+larger | (1, 3, {K3b: 4}) | 2a=2b h1n h1n h1n 1a=1n h2n h2n h2n 2a=2n h1n 1a=1n h2n 2a=2n
+twice | ValueError: mapping pattern checks duplicate key (K1u) | h1n h1n h1n 1a=1n h1u 1n=1u
+text | ValueError: mapping pattern checks duplicate key ('a') | 
+no hash | TypeError: unhashable type: 'list' | 
+get | (1, 2, {}) | h1a h1a h2a h2a get? h1n h1n h1n 1a=1n h1n 1a=1n h1n 1a=1n h2n h2n h2n 2a=2n h2n 2a=2n h2n 2a=2n h1a h1a h1a h2a h2a h2a h1n 1a=1n h2n 2a=2n
+x is found
+a key that is not there | KeyError: 'x' | getx getx
+a dict that changes
+update | RuntimeError: dict mutated during update | 
+classes that redefine what they are read with
+OwnIter
+dict() | {'b': ('own', 2)} | keys
+dict() and more | {'b': ('own', 2), 'z': 1} | keys
+dict(**x) | {'b': ('own', 2)} | keys
+{**x} | {'b': ('own', 2)} | keys
+|= | {K1a: 1, K2a: 2, 'b': ('own', 2)} | keys
+{} | | {'b': ('own', 2)} | keys
+{1: 2} | | {1: 2, 'b': ('own', 2)} | keys
+| {1: 2} | {'b': ('own', 2), 1: 2} | keys
+x | x | {'b': ('own', 2)} | keys keys
+dict.copy | {'b': ('own', 2)} | keys
+copy | {'b': ('own', 2)} | keys
+f(**x) | {'b': ('own', 2)} | keys
+f(c=1, **x) | {'c': 1, 'b': ('own', 2)} | keys
+rest | ('dict', {'b': ('own', 2)}) | keys
+type() | ['b'] | keys
+OrderedDict() | OrderedDict({'b': ('own', 2)}) | keys
+format | ('own', 2) | keys
+format_map | ('own', 2) | 
+% | ('own', 2) | 
+== | True | 
+fromkeys | {'a': None, 'b': None} | iter
+views | (['a', 'b'], [('a', 1), ('b', 2)], [1, 2], 2, True) | iter
+repr | {'a': 1, 'b': 2} | 
+OwnKeys
+dict() | {'a': 1, 'b': 2} | 
+dict() and more | {'a': 1, 'b': 2, 'z': 1} | 
+dict(**x) | {'a': 1, 'b': 2} | 
+{**x} | {'a': 1, 'b': 2} | 
+|= | {K1a: 1, K2a: 2, 'a': 1, 'b': 2} | 
+{} | | {'a': 1, 'b': 2} | 
+{1: 2} | | {1: 2, 'a': 1, 'b': 2} | 
+| {1: 2} | {'a': 1, 'b': 2, 1: 2} | 
+x | x | {'a': 1, 'b': 2} | 
+dict.copy | {'a': 1, 'b': 2} | 
+copy | {'a': 1, 'b': 2} | 
+f(**x) | {'a': 1, 'b': 2} | 
+f(c=1, **x) | {'c': 1, 'a': 1, 'b': 2} | 
+rest | ('dict', {'a': 1, 'b': 2}) | 
+type() | ['a', 'b'] | 
+OrderedDict() | TypeError: super(type, obj): obj must be an instance or subtype of type | keys
+format | 2 | 
+format_map | TypeError: super(type, obj): obj must be an instance or subtype of type | 
+% | TypeError: super(type, obj): obj must be an instance or subtype of type | 
+== | True | 
+fromkeys | {'a': None, 'b': None} | 
+views | (['a', 'b'], [('a', 1), ('b', 2)], [1, 2], 2, True) | 
+repr | {'a': 1, 'b': 2} | 
+Ordered
+dict() | {'a': ('own', 1), 'b': ('own', 2)} | geta getb
+dict() and more | {'a': ('own', 1), 'b': ('own', 2), 'z': 1} | geta getb
+dict(**x) | {'a': ('own', 1), 'b': ('own', 2)} | geta getb
+{**x} | {'a': ('own', 1), 'b': ('own', 2)} | geta getb
+|= | {K1a: 1, K2a: 2, 'a': ('own', 1), 'b': ('own', 2)} | geta getb
+{} | | Ordered({'a': ('own', ('own', 1)), 'b': ('own', ('own', 2))}) | geta getb
+{1: 2} | | Ordered({1: ('own', 2), 'a': ('own', ('own', 1)), 'b': ('own', ('own', 2))}) | geta getb
+| {1: 2} | Ordered({'a': ('own', ('own', 1)), 'b': ('own', ('own', 2)), 1: ('own', 2)}) | geta getb
+x | x | Ordered({'a': ('own', ('own', 1)), 'b': ('own', ('own', 2))}) | geta getb geta getb
+dict.copy | {'a': ('own', 1), 'b': ('own', 2)} | geta getb
+copy | Ordered({'a': ('own', ('own', 1)), 'b': ('own', ('own', 2))}) | geta getb
+f(**x) | {'a': ('own', 1), 'b': ('own', 2)} | geta getb
+f(c=1, **x) | {'c': 1, 'a': ('own', 1), 'b': ('own', 2)} | geta getb
+rest | ('dict', {'a': ('own', 1), 'b': ('own', 2)}) | geta getb
+type() | ['a', 'b'] | geta getb
+OrderedDict() | OrderedDict({'a': ('own', 1), 'b': ('own', 2)}) | geta getb
+format | ('own', 2) | geta getb
+format_map | ('own', 2) | getb
+% | ('own', 2) | getb
+== | True | 
+fromkeys | {'a': None, 'b': None} | 
+views | (['a', 'b'], [('a', 1), ('b', 2)], [1, 2], 2, True) | 
+repr | Ordered({'a': ('own', 1), 'b': ('own', 2)}) | geta getb
+OrderedKeys
+dict() | {'b': 2} | keys
+dict() and more | {'b': 2, 'z': 1} | keys
+dict(**x) | {'b': 2} | keys
+{**x} | {'b': 2} | keys
+|= | {K1a: 1, K2a: 2, 'b': 2} | keys
+{} | | OrderedKeys({'b': 2}) | keys
+{1: 2} | | OrderedKeys({'b': 2}) | keys
+| {1: 2} | OrderedKeys({'b': 2}) | keys
+x | x | OrderedKeys({'b': 2}) | keys keys
+dict.copy | {'b': 2} | keys
+copy | OrderedKeys({'b': 2}) | 
+f(**x) | {'b': 2} | keys
+f(c=1, **x) | {'c': 1, 'b': 2} | keys
+rest | ('dict', {'b': 2}) | keys
+type() | ['b'] | keys
+OrderedDict() | OrderedDict({'b': 2}) | keys
+format | 2 | keys
+format_map | 2 | 
+% | 2 | 
+== | True | 
+fromkeys | {'a': None, 'b': None} | 
+views | (['a', 'b'], [('a', 1), ('b', 2)], [1, 2], 2, True) | items
+repr | OrderedKeys({'b': 2}) | keys
+Default
+dict() | {'a': 1, 'b': 2} | 
+dict() and more | {'a': 1, 'b': 2, 'z': 1} | 
+dict(**x) | {'a': 1, 'b': 2} | 
+{**x} | {'a': 1, 'b': 2} | 
+|= | {K1a: 1, K2a: 2, 'a': 1, 'b': 2} | 
+{} | | TypeError: Default.__init__() takes 1 positional argument but 3 were given | 
+{1: 2} | | TypeError: Default.__init__() takes 1 positional argument but 3 were given | 
+| {1: 2} | TypeError: Default.__init__() takes 1 positional argument but 3 were given | 
+x | x | TypeError: Default.__init__() takes 1 positional argument but 3 were given | 
+dict.copy | {'a': 1, 'b': 2} | 
+copy | None | 
+f(**x) | {'a': 1, 'b': 2} | 
+f(c=1, **x) | {'c': 1, 'a': 1, 'b': 2} | 
+rest | ('dict', {'a': 1, 'b': 2}) | 
+type() | ['a', 'b'] | 
+OrderedDict() | OrderedDict({'a': ('own', 1), 'b': ('own', 2)}) | geta getb
+format | 2 | 
+format_map | ('own', 2) | getb
+% | ('own', 2) | getb
+== | True | 
+fromkeys | {'a': None, 'b': None} | 
+views | (['a', 'b'], [('a', 1), ('b', 2)], [1, 2], 2, True) | 
+repr | Default(<class 'int'>, {'a': 1, 'b': 2}) | 
+OrderedDict of something with items | OrderedDict({1: 2}) | items
+dict of something with items | TypeError: 'Pairs' object is not iterable | 

@@ -93,6 +93,25 @@ gc.collect()
 print(len(ended))
 
 
+def crowded():
+    """Garbage made once the allocator gets no big piece of memory any more."""
+    made = 0
+    try:
+        for i in range(300_000):
+            x = Node()
+            x.me = x
+            made += 1
+    except MemoryError:
+        pass
+    x = None
+    resource.setrlimit(KIND, FREE)
+    return 10 if made > 50_000 and abs(gc.collect() - made) < 3 and gc.collect() == 0 else 12
+
+
+gc.collect()
+sweep("when memory comes in small pieces", crowded, range(25, 200, 50))
+
+
 def automatic():
     gc.enable()
     for i in range(300_000):

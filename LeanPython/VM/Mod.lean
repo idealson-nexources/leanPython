@@ -182,8 +182,18 @@ def cInt (v : Value) : M Int := do
   if n < -0x80000000 then raise "OverflowError" "signed integer is less than minimum"
   return n
 
-/-- Capsules that modules hold for C code (`_socket.CAPI`), by module: they exist once the C API has started. -/
-initialize capsules : Cell (List (String × String × Value)) ← mkCell []
+/-- A capsule that no C code made: its name, and bytes that live as long as it does. It holds no pointer for `PyCapsule_GetPointer`. -/
+structure Cap where
+  name : String
+  bytes : ByteArray := .empty
+  deriving Inhabited
+initialize capsuleT : Value ← mkCls "builtins" "PyCapsule" (final := true)
+def capsule (name : String) (bytes : ByteArray := .empty) : BaseIO Value := mkInst capsuleT ({ name, bytes } : Cap)
+def capsuleRepr (v : Value) : M Value := do return .str s!"<capsule object \"{(← (← payload Cap v).get).name}\" at {addrText v}>"
+initialize regS capsuleT "__repr__" "" fun v _ => capsuleRepr v
+/-- Capsules that modules hold for C code, by module; `Capi.offer` puts those that C can use in their place when the C API starts. -/
+initialize capsules : Cell (List (String × String × Value)) ← do
+  mkCell [("_socket", "CAPI", ← capsule "_socket.CAPI"), ("_curses", "_C_API", ← capsule "_curses._C_API"), ("_datetime", "datetime_CAPI", ← capsule "datetime.datetime_CAPI")]
 /-- Modules implemented in Lean: `defMod "name" contents`. -/
 def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := do
   natives.modify (·.insert name do
@@ -193,6 +203,7 @@ def defMod (name : String) (init : M (List (String × Value))) : BaseIO Unit := 
       if let .bi _ 0 u := v then
         let r := u.ref NFn
         if (← r.get).owner matches .none | .unbound then r.modify ({ · with owner := .str name })
+    let items := if items.any (·.1 == "__doc__") then items else ("__doc__", docOf name) :: items
     return Dict.ofStrs (items ++ (← capsules.get).filterMap fun (m, n, v) => if m == name then some (n, v) else none))
 
 -- ============================================================
