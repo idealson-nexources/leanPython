@@ -2,3 +2,7 @@ ok     markupsafe 7 s
 ok     cffi 12 s
 ok     greenlet 9 s
 ok     psycopg2 14 s
+ok     lxml 182 s
+ok     pillow 23 s
+ok     python-ldap 9 s
+ok     cryptography 60 s
