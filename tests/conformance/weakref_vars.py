@@ -72,3 +72,8 @@ for held in False, True:
     o.__dict__ = old; print(vars(o) is old, o.a, hasattr(o, "z")); o.b = 4; print(old); del old; print(o.a, o.b, vars(o))
     p = Two(); p.__dict__ = o.__dict__; p.c = 5; print(o.c, vars(o) is vars(p)); del o; print(r(), vars(p), p.b); p.d = 6; print(vars(p))
     if held: print(new)
+# the last statement of a function: the callback runs before the function gives up the weak reference
+def last():
+    o = C(); r = weakref.ref(o, lambda r: print("callback")); d = vars(o)
+    del o
+last(); print("end")

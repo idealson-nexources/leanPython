@@ -62,22 +62,6 @@ here:    <module>
 
 What the last statement of a generator released is finalized once the generator is left, so a `ResourceWarning` names the line of the caller. A function does as in CPython. What was tried: `docs/language.md`, "What remains", point 3.
 
-```python
-import weakref
-class D: pass
-def f():
-    o = D(); r = weakref.ref(o, lambda r: print("gone"))
-    del o
-f(); print("end")
-```
-
-```text
-CPython: gone / end
-here:    end
-```
-
-The callback waits too, and when the weak reference itself ends in between, it is never called.
-
 ### 1.4 Finalizers: in what order
 
 ```python
@@ -446,12 +430,12 @@ def f(x):
         case 1:
             pass
 try: f(A())
-except ValueError: print(traceback.extract_tb(sys.exc_info()[2])[-1].line)
+except ValueError: print(traceback.extract_tb(sys.exc_info()[2])[1].line)
 ```
 
 ```text
-CPython: def __eq__(self, x): raise ValueError
-here:    def __eq__(self, x): raise ValueError
+CPython: case 1:
+here:    match x:
 ```
 
 The line of a warning or an error of the comparison is that of `match`: `P.val` has no position (`matchP`, `Eval.lean`).
