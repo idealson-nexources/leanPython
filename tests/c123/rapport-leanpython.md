@@ -19,12 +19,14 @@ Trois réponses à un même programme : CPython 3.12.16 (C), leanPython (P) et l
 | P2 | `a32c946` | `site` chargé au démarrage | pilote conforme |
 | P3 | `db6b74b` | adresse exacte dans `repr` | pilote et extension conformes |
 
+Pour P3, `runtime.json` indique `6c96127` : ce commit suit `db6b74b` et ne change que des tests. Le moteur et le binaire (`ec5e061e…`) sont ceux de `db6b74b`.
+
 Verdict officiel de F sur P3, avec PostgreSQL 17 et deux passages :
 
-| Mesure dans Odoo réel | C et P | Avec le modèle |
+| Mesure dans Odoo réel | C et P | Résultats prédits par le modèle |
 | --- | --- | --- |
-| Pilote : six cas | 26 observations sur 26 | 22 sur 22 |
-| Extension : dix familles, par passage | 38 323 sur 38 323 | 32 204 sur 32 204 ; 6 118 sans prédiction, 1 hors domaine |
+| Pilote : six cas | 26 observations sur 26 | 10 sur 10 (décompte corrigé) |
+| Extension : dix familles, par passage | 38 323 sur 38 323 | 22 764 sur 22 764, soit 59,4 % des observations (décompte corrigé) |
 
 Le résultat est le même sur une seconde restauration du même instantané de la base. Six erreurs injectées exprès ont été détectées : le comparateur sait donc voir un écart.
 
@@ -43,7 +45,7 @@ Le résultat est le même sur une seconde restauration du même instantané de l
 ## 3. Ce que le projet a gagné d'autre
 
 - **Une vérification extérieure au projet, mais pas indépendante** (corrigé). Le corpus, le modèle et le verdict appartiennent à un autre projet, et leanPython ne les a pas écrits. Mais les deux sessions sont le même assistant, sur la même machine, pour le même utilisateur, et personne d'autre n'a relu.
-- **Une troisième voix, de force inégale** (corrigé). Elle ne compte que pour les 32 204 observations prédites. Elle pèse surtout pour les 22 224 qui évaluent des axiomes sur Python et PostgreSQL. Pour les 9 980 autres, elle est plus faible : d'après F, le modèle avait déjà été corrigé pour s'accorder avec ces six familles.
+- **Une troisième voix, de force inégale** (corrigé). Elle ne compte que pour les 22 764 résultats prédits. Elle pèse surtout pour les 12 784 qui évaluent des axiomes sur Python et PostgreSQL. Pour les 9 980 autres, elle est plus faible : d'après F, le modèle avait déjà été corrigé pour s'accorder avec ces six familles.
 - **Des candidats identifiables.** Chacun a son commit, l'empreinte de son binaire, sa recette et ses limites (`runtime.json`). P2 et P3 sont conservés, et un résultat n'est jamais reporté de l'un à l'autre.
 - **Un outillage réutilisable** (`tests/c123`) : lancement en environnement vide, passage dans un shell Odoo, 14 étapes sur des paquets natifs.
 - **Le portage sur macOS éprouvé en usage réel** : Odoo, PostgreSQL et les paquets natifs y fonctionnent ensemble. Avant la campagne, Odoo n'y avait pas été lancé avec leanPython.
@@ -85,3 +87,18 @@ Par ordre d'intérêt pour leanPython :
 2. Le verdict « rendu par un tiers » et la « preuve indépendante » étaient trop forts.
 3. Les 9 775 tests d'Odoo étaient cités sans dire que quatre versions se les partageaient.
 4. L'élargissement du corpus était présenté comme une suite de la campagne ; il relève de la suite de leanPython.
+
+## Décompte des prédictions, corrigé ensuite
+
+Les premières versions des rapports P et F donnaient 32 204 prédictions par passage, et 22 sur 22 au pilote. Ces nombres comptaient des entrées que le script Lean relit et restitue : ce ne sont pas des prédictions. L'erreur a été relevée par un auditeur externe et transmise par F. Je l'ai recomptée dans ses fichiers de résultats (`diff-ext1.jsonl`, `08b5afb2…` ; `diff.jsonl`, `a722e90e…`).
+
+| Par passage, dans Odoo | Extension | Pilote |
+| --- | --- | --- |
+| Résultats prédits par une loi (axiome) | 12 784 | 2 |
+| Résultats prédits par une définition | 9 980 | 8 |
+| Entrées restituées, conditions | 9 440 | 12 |
+| Comparées entre C et P seulement, provenance | 6 118 | 4 |
+| Hors domaine | 1 | 0 |
+| **Total, identique entre C et P** | **38 323** | **26** |
+
+L'accord entre CPython et leanPython ne change pas.

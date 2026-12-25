@@ -12,7 +12,7 @@ Une omission compte : le rapport F ne dit pas qu'Odoo ne démarrait pas avec les
 
 | Point | P | F |
 | --- | --- | --- |
-| 38 323 observations par passage, C et P identiques ; 32 204 prédites, toutes conformes | oui | oui (totaux recalculés depuis son tableau : exacts) |
+| 38 323 observations par passage, C et P identiques ; 22 764 résultats prédits, tous conformes | oui, après correction | oui, après correction. Les deux disaient 32 204 : j'avais vérifié les additions, pas la nature des lignes |
 | Le corpus n'a fait apparaître aucune divergence du moteur | oui | oui |
 | Les six défauts suivants viennent de la suite de CPython, pas de la campagne | oui | oui |
 | Couverture étroite | trois familles simples font 56 % des observations | dix témoins sur 212 |
@@ -26,7 +26,7 @@ Une omission compte : le rapport F ne dit pas qu'Odoo ne démarrait pas avec les
 | --- | --- | --- | --- |
 | Défaut de démarrage (`site`) | gain principal | absent du rapport et du bilan | à ajouter chez F : sans cette correction, aucun cas n'aurait tourné dans Odoo hors d'un environnement virtuel |
 | Accord avec le modèle | « une troisième voix » | précise que beaucoup de réponses sont données au modèle comme entrées | **F est plus exact.** Accès, groupes, contenu du cache et résultats de la bibliothèque C ne sont pas prédits. Là, seule la comparaison entre C et P protège. Même pour les réponses prédites, la voix est plus faible sur les six familles où, d'après F, le modèle avait déjà été corrigé pour s'accorder avec elles (corrigé) |
-| Observations sans prédiction | un simple total | un inventaire par famille | F est plus utile : 16 % des observations, avec la raison |
+| Observations sans prédiction | un simple total | un inventaire par famille | F est plus utile. Une fois les entrées restituées mises à part, 41 % des observations n'ont pas de prédiction, et non 16 % (décompte corrigé) |
 | Performance | `access_kernel` 3,6 fois plus lent, démarrage plus lent | absente | à garder : c'est un résultat de ses propres mesures |
 | Portée de « Odoo tourne » | shell, `base`, paquets natifs | « porter Odoo entier sur ces scénarios » | formule trop large : l'instantané contient `base` et ses 15 dépendances, par le shell. Les tests d'Odoo faits ailleurs sous Linux (9 775 sur 9 778) sont une autre mesure, répartie entre quatre versions de leanPython dont aucune ne les a tous passés (corrigé) |
 | Coût d'entretien | non traité | copies de témoins, outils à maintenir | **manque dans le rapport P** : `tests/c123` dépend aussi d'un corpus qui n'est pas dans leanPython |
@@ -39,7 +39,7 @@ Une omission compte : le rapport F ne dit pas qu'Odoo ne démarrait pas avec les
 
 ## Ce que je corrige dans ma lecture
 
-- « Troisième voix » vaut au plus pour les 32 204 observations prédites, et pèse surtout pour les 22 224 qui évaluent des axiomes sur Python et PostgreSQL (corrigé).
+- « Troisième voix » vaut au plus pour les 22 764 résultats prédits, et pèse surtout pour les 12 784 qui évaluent des axiomes sur Python et PostgreSQL (corrigé).
 - Mon rapport oublie le coût d'entretien de `tests/c123`.
 - Je n'ai pas vérifié les affirmations de F sur son propre projet : l'origine des anciens `#guard`, les 27 axiomes et les 212 témoins.
 
