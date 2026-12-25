@@ -13,24 +13,24 @@ LeanPython is a Python 3.12 interpreter written in Lean 4 (v4.37.1). It has two 
 
 ## Status
 
-*25 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The code is frozen**: only corrections of what the [final check](#order-of-the-work) finds come in. The version `ed43d48` was measured on 24 December; its faults were corrected in `1a99570`, measured in the night of the 25th, and what that measure found is corrected in `b13c388`. The measure of this one, in the morning, found two crashes and a mix-up of the data of threads, corrected in `ba0a921`; the port to macOS came after it (`5c54401`). Three lots followed on 25 December: a collector that comes in time and stays within the limits of memory, 25 differences of the language, and cycles through C code that were never freed. This page describes the version with the three; it is the one to measure now. [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
+*25 December 2026.* The project was taken over on 21 December 2026, after nine months without a change. The interpreter core was rewritten. **The final version is `e30da26`**, and the figures of this page are its own unless another version is named: it was measured whole, once, by three sessions, each on a machine of its own. What comes after it is documentation, tests and the [continuous work](#continuous-work). [HANDOFF.md](HANDOFF.md) says how to go on with the project ([PASSATION.md](PASSATION.md) in French, shorter), and [JOURNAL.md](JOURNAL.md) what was done day by day.
 
 | Area | State | Measure |
 | --- | --- | --- |
 | Language | complete, small differences left | the bytecode it generates equals CPython's on 1217 files of the library |
-| Standard library | complete, except what is listed below | 626 failures out of 34,440 tests of CPython's own suite: 98.2 % without failure, at the last full run |
+| Standard library | complete, except what is listed below | 99.49 % of the 42,871 tests that CPython's own suite runs give CPython's result; no crash, no test without a result ([table](tests/final/results/e30da26/table.md)) |
 | `pip` and PyPI | works, binary wheels included | all 133 of our list of widely used packages give CPython's output in one real use each ([table](tests/packages/PACKAGES.md)) |
-| Packages with native code | ten packages checked in depth | same output as CPython for each, from a wheel and compiled from source |
+| Packages with native code | ten packages checked in depth, suites of others | same output as CPython for each of the ten; suites: `gevent` 133 files of 135, `greenlet` 171 tests of 172, `uvloop` 530 of 532 (the two want IPv6), `msgspec` 7,469 tests as CPython and 13 not, each with its reason |
 | C API and embedding | works | small extension modules (`tests/capi`) print what CPython prints; programs in C can embed the interpreter |
 | Systems | Linux x86-64; macOS on Apple processors since 25 December 2026 | on macOS, of 41,922 tests of CPython's suite 84 fail, each with its reason; nine of the ten native packages checked, the tenth wants a database server ([docs/macos.md](docs/macos.md)). Linux on ARM64 and Windows: no |
 | Specialized bytecode | works, for display | `test_dis` and `test_opcache` pass |
 | `tracemalloc` | works | the 51 tests of `test_tracemalloc` pass |
 | Several interpreters in one process | works; they take turns | CPython's 209 tests of `_xxsubinterpreters`, `_xxinterpchannels` and `interpreters` pass (16 skipped, as in CPython) |
-| Speed | slower than CPython | <!-- speed.py mean -->about 3 times the processor time, 2.32 times the instructions, geometric means over 64 programs<!-- /mean --> |
-| Final check of everything | CPython's suite: done on `ed43d48` and on each correction since, up to `69fc463`, with the three lots of 25 December: of 669 parts, 665 as before them, 3 better, 1 worse, since corrected; the tests with threads and processes many times, the ten native packages and the 133 others: done on `ba0a921`; Odoo Community: done, group by group, on four versions. On `18f0acb`: the checks of this repository, the 133 packages, the suite of `uvloop` ten times. The present code adds corrections: collections after a `__class__ =` (Odoo's tests), two crashes with code in C, `site` loaded before every program, the address in a `repr`; with the checks of this repository, the ten native packages, the suites of `gevent` (133 files of 135 as CPython, the two others known) and of `uvloop` (532 tests, 3 known failures), and the speed (0.999 of what it was, 64 programs). All that but Odoo Community is being done once more on it | 99.41 % of CPython's 42,871 tests give CPython's result ([table](tests/final/results)); see the [plan](#order-of-the-work) |
+| Speed | slower than CPython | <!-- speed.py mean -->2.8 times the processor time, 2.30 times the instructions, geometric means over 64 programs<!-- /mean --> |
+| Final check | done on `e30da26`, but for the last groups of Odoo Enterprise | the 669 parts of CPython's suite, 624 of them as CPython: 97 tests fail here only and 120 are skipped here only, each with a [reason](tests/cpython/known.txt); this repository's checks, also with `LEANPYTHON_GCCHECK=1`; packages, threads, memory, speed, macOS syntax; see the [plan](#order-of-the-work) |
 | Odoo 20 | a database with 34 applications, the answers of its server and 40 steps in a browser are as with CPython | of Odoo Community's own tests, 9,775 of 9,778 give CPython's result, in 24 groups, in 2.7 times its time; one group, `website`, needed more memory than Odoo allows and was run without that limit, before the corrections of memory of the present version ([docs/odoo.md](docs/odoo.md)). Odoo Enterprise: its database (352 modules with demo data) and the answers of its server are as with CPython, its tests are to come |
 
-How to read the 98.2 %: it comes from the last run of the whole suite (463 files). 59 files gave no result then, because they did not finish in the time allowed; most of them have since been run in parts and pass, `multiprocessing`, `concurrent.futures` and `asyncio` among them. The interpreter has changed a lot since that run, so the figure will move. A rehearsal of the final check, on commit `9c7bb0a`, gave 99.10 % of CPython's 42,871 tests with CPython's result, no crash, and a [known reason](tests/cpython/known.txt) for each difference left. **On the frozen version `ed43d48`: 99.41 % of the 42,871 tests as with CPython, no crash, and a reason for each difference.** Its corrections `1a99570` and `b13c388` give the same 99.41 %, and so does `ba0a921`: each of the 669 parts of the suite has the result that it had on `b13c388`.
+How to read the 99.49 %: CPython 3.12.16 runs 42,871 tests in the 669 parts of its suite on the same machine; what fails, crashes, is too slow or is skipped here only counts against us (25 tests fail with both). The first frozen version, `acc1534`, gave 99.39 %. When memory is nearly used up, programs still end where CPython goes on: 14 of 60 cases with native packages under a limit (`tests/packages/limit.py`).
 
 ## Features
 
@@ -254,15 +254,13 @@ The mean over 64 programs went from 3.34 times CPython's instructions to 2.88 wi
 
 ## What remains to be done
 
-The code is frozen. The final check of `ed43d48` found the faults that `1a99570` corrects; the check of that one found two more, corrected in `b13c388`; the check of `b13c388` found two crashes and a mix-up of the data of threads, corrected in `ba0a921`. That one was then checked. The port to macOS was merged after it (`5c54401`), whose check of CPython's suite is as good, and three lots after that one: what is left before the closing of the project is the same check on this last version, and its figures on this page. Two subjects, speed and the remaining differences from CPython, [go on afterwards](#continuous-work).
+The final version is measured ([above](#status)). What is known and not corrected is here and in the [known limitations](#known-limitations); the two subjects without an end, speed and the remaining differences from CPython, [go on](#continuous-work) in two sessions of their own.
 
 ### Known faults
 
 - **The shared `libpython3.12.so`**: the thread that loads it, usually the main one, keeps the slow mode of the allocator described [above](#speed). Other threads do not have it. The one correction that we tried changed nothing, and the reason is not known.
 
 - **The memory of a long-lived server.** During the tests of Odoo's `website`, which drive a browser for three quarters of an hour, the server grew from 0.9 to 2.2 GB, and calls raised `MemoryError` at the limit that Odoo sets. Three causes are corrected: the collector came too late in a big heap, near a limit of addresses its search found no place in memory, and an object of a cycle that was given once to a function written in C was never freed (what Odoo makes for each style sheet that it compiles, 183 MB in these tests). On a model of such a server (600 MB alive, a thread and a cycle of 200 KB for each request, 5,000 requests), the process now has 828 MB at the most, where it had 1,569 and CPython has 692. Under a limit of 1,300 MB, where the program always ended with a panic, all requests are served. The tests of Odoo have not been run again with this yet: what CPython needs for them (448 MB at the 43rd test, where the interpreter had 1,128) says that something else remains to be found.
-
-- **A collection can read the whole heap** each time, after a program has assigned to `__class__` while the heap was being built, or for what only a running function holds: 370 ms instead of 23 with 500,000 records. Nothing is wrong but the time. Next version.
 
 ### Planned
 
@@ -273,8 +271,8 @@ The code is frozen. The final check of `ed43d48` found the faults that `1a99570`
 
 1. ~~Packages of PyPI, corrections of the C API, last round of speed.~~ Done.
 2. ~~**Code freeze**: only corrections of regressions after that.~~ Done on 24 December 2026: `acc1534`, opened again for the faults that Odoo showed, then `ed43d48`.
-3. **Final check on the frozen version**, running: all of CPython's suite, with an explanation for each failure; the ten packages with native code, from wheels and from sources; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone; Odoo, with its own tests, against CPython 3.12. Three sessions do it, each on a machine of its own (`tests/final`, `tests/packages`, `tests/odoo`). Decided on 25 December: the 24 groups of Odoo Community's tests, now finished, are not run again on the final version, and the campaign goes on with Odoo Enterprise, whose modules are added to Community's. That code is not free: only numbers, names of modules and of tests, and differences in our own words come into this repository.
-4. Correction of what this check finds, and the check again: done once, on 25 December 2026 (`1a99570`): memory lost by objects that C code makes, by views of buffers and by tasks of `gevent` that are stopped; references counted by two threads at the same time; `gevent` that stopped after 10,000 greenlets; three faults that `pandas` showed. The check of this version found a crash that it had brought (a `type` statement in a class, once `exec` had been given a mapping with `__missing__`), and a collector that never ran by itself under `greenlet` and `gevent`: corrected in `b13c388`. The check of that one found two crashes. One is old: the collector asked for memory and did not look at the answer, so that a process close to its limit ended; Odoo's `website` tests did, after half an hour. The other came with `1a99570`: a thread that ended read an address that it had just given back, about once in fifty runs of one class of `test_multiprocessing_fork`. The tests made again and again to see it showed a third fault, old and silent: `threading.local` could give a thread the values of another one, when its class has an `__init__`. All three are corrected in `ba0a921`, whose check found no crash. What it left, the memory of long-lived servers and the differences of the language, is the matter of the three lots of 25 December.
+3. ~~Final check on the frozen version, correction of what it finds, and the check again.~~ Done on 24 and 25 December: all of CPython's suite, with an explanation for each failure; the ten packages with native code and 133 others; the tests of this repository and of leanSpec; the 64 programs of the speed measure, on a machine that does nothing else; a build from a fresh clone; Odoo, with its own tests. Several versions were measured, because each measure found something that the one before had not: [JOURNAL.md](JOURNAL.md) says what.
+4. The last groups of tests of Odoo Enterprise, running.
 5. This page, `CLAUDE.md` and `PLAN.md` brought up to date with the final figures. What is not done by then moves to the known limitations, with its reason, or to the continuous work.
 
 ### Continuous work
@@ -348,39 +346,39 @@ Differences from CPython on this branch. Some of them are [being worked on](#wha
 
 <!-- speed.py figures -->
 
-LeanPython is slower than CPython 3.12. It takes **about 3 times** the processor time (2.9 in this measure, 3.1 in the one before for the same instructions: the machine varies), and **2.32 times** the instructions, which hardly depend on the machine's load: geometric means over 64 programs, version `5c54401`, measured on 25 December 2026. The CPython of all these comparisons is 3.12.13, built with `--enable-optimizations --with-lto --enable-bolt`. Nothing else ran on the machine. Instructions serve to follow the progress: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, all on 23 December, 2.85 on `f033321`. Each program starts just after a full garbage collection, which is not counted, in both interpreters: the collections counted are those that its own allocations cause. By kind of program, against CPython (mean, then the least and the greatest):
+LeanPython is slower than CPython 3.12. It takes **2.8 times** the processor time (2.9 on `5c54401`, on another machine: a part of the difference may come from it), and **2.30 times** the instructions, which hardly depend on the machine's load: geometric means over 64 programs, version `e30da26`, measured on 25 December 2026. The CPython of all these comparisons is 3.12.13, built with `--enable-optimizations --with-lto --enable-bolt`. Nothing else ran on the machine. Instructions serve to follow the progress: 3.34 on `4af8d7a`, 2.94 on `0473b62`, 2.88 on `334b1d7`, all on 23 December, 2.85 on `f033321`. Each program starts just after a full garbage collection, which is not counted, in both interpreters: the collections counted are those that its own allocations cause. By kind of program, against CPython (mean, then the least and the greatest):
 
 | Kind of program | Time | Instructions |
 | --- | --- | --- |
-| Sorting, very large integers | 0.41 (0.20 to 0.60) | 0.41 (0.15 to 0.81) |
-| Regular expressions, `textwrap` | 1.2 (0.20 to 5.9) | 1.1 (0.19 to 5.9) |
-| Compiling and `exec`, creating classes, splitting, joining and replacing text, slices, large bytes and integers, named tuples | 1.4 (0.73 to 2.6) | 1.2 (0.75 to 1.7) |
-| Sets, counters, dicts, `groupby`, `lru_cache`, sorting with a key, garbage collection | 1.8 (0.26 to 6.0) | 2.0 (0.83 to 3.9) |
-| `%` formatting, f-strings, `str.format`, `json.dumps`, base64, SHA-256, encodings, random numbers | 4.0 (2.1 to 8.2) | 2.7 (1.7 to 4.0) |
-| Reading text files, `csv`, `json.loads`, `datetime`, `struct`, `pickle` | 4.6 (2.4 to 7.4) | 3.4 (2.0 to 4.9) |
-| Small loops in Python: matrices, queens, `shuffle`, `heapq` | 5.5 (5.1 to 6.2) | 4.0 (3.6 to 4.5) |
-| Modules in pure Python: `ast`, `tokenize`, `inspect`, `dataclasses`, `enum`, `difflib`, `copy`, `json` with `indent`, `pickle` | 6.0 (3.1 to 11.3) | 4.2 (1.9 to 6.9) |
-| `itertools.chain` and `product` | 6.2 (5.1 to 7.6) | 4.5 (3.9 to 5.3) |
-| `decimal` | 9.5 | 6.0 |
-| Generators and coroutines, for each value (7 programs that are not among the 64) | | 4.8 (1.7 to 8.6) |
-| The first garbage collection with `asyncio`, `unittest` and `json` loaded | 6.6: 30 ms against 4.5 | |
-| One more collection when nothing has changed | 0.64: 1.2 ms against 1.8 | |
-| A second interpreter that imports `asyncio`, made and ended | 2.4: 121 ms against 51 | |
-| Calls between Python and C: `a + a` with two small numpy arrays | 5 to 9: 3.6 µs against 0.41 to 0.68 | |
-| An instance of a Python class based on a class in C (`greenlet`) | 18.8: 3.4 µs against 0.18 | |
-| `a + a` with a million elements, where the work is in C | 1.0: 0.77 ms against 0.76 | |
+| Sorting, very large integers | 0.39 (0.19 to 0.57) | 0.41 (0.15 to 0.82) |
+| Regular expressions, `textwrap` | 1.2 (0.19 to 5.7) | 1.1 (0.19 to 5.9) |
+| Compiling and `exec`, creating classes, splitting, joining and replacing text, slices, large bytes and integers, named tuples | 1.4 (0.72 to 2.5) | 1.2 (0.85 to 1.7) |
+| Sets, counters, dicts, `groupby`, `lru_cache`, sorting with a key, garbage collection | 1.7 (0.31 to 5.8) | 1.9 (0.55 to 3.9) |
+| `%` formatting, f-strings, `str.format`, `json.dumps`, base64, SHA-256, encodings, random numbers | 3.8 (2.1 to 7.2) | 2.7 (1.6 to 3.9) |
+| Reading text files, `csv`, `json.loads`, `datetime`, `struct`, `pickle` | 4.5 (2.3 to 7.2) | 3.4 (2.0 to 4.9) |
+| Small loops in Python: matrices, queens, `shuffle`, `heapq` | 5.0 (4.7 to 5.3) | 3.9 (3.6 to 4.4) |
+| Modules in pure Python: `ast`, `tokenize`, `inspect`, `dataclasses`, `enum`, `difflib`, `copy`, `json` with `indent`, `pickle` | 5.6 (3.1 to 9.4) | 4.1 (1.9 to 6.8) |
+| `itertools.chain` and `product` | 6.0 (4.9 to 7.3) | 4.6 (3.9 to 5.3) |
+| `decimal` | 9.0 | 6.0 |
+| Generators and coroutines, for each value (7 programs that are not among the 64) | | 4.8 (1.7 to 8.5) |
+| The first garbage collection with `asyncio`, `unittest` and `json` loaded | 5.5: 26 ms against 4.6 | |
+| One more collection when nothing has changed | 0.61: 0.98 ms against 1.6 | |
+| A second interpreter that imports `asyncio`, made and ended | 2.4: 96 ms against 41 | |
+| Calls between Python and C: `a + a` with two small numpy arrays | 5.5: 2.2 µs against 0.40 | |
+| An instance of a Python class based on a class in C (`greenlet`) | 19.9: 2.3 µs against 0.12 | |
+| `a + a` with a million elements, where the work is in C | 0.94: 0.59 ms against 0.63 | |
 
 | Memory at most | Against CPython |
 | --- | --- |
 | An empty program | 4.4: 47 MB against 10.7 |
-| Small objects: trees, tuples, numbers, a dict | 3.8: 53 MB against 14.0 |
-| Objects of many sizes, made and dropped in disorder | 2.3: 155 MB against 66 |
-| Objects of several threads | 3.8: 95 MB against 25 |
+| Small objects: trees, tuples, numbers, a dict | 3.9: 54 MB against 13.9 |
+| Objects of many sizes, made and dropped in disorder | 2.4: 156 MB against 66 |
+| Objects of several threads | 3.9: 93 MB against 24 |
 
-- **Start**: 17 ms against 12 for an empty program (1.7 times the instructions), 151 against 73 with `asyncio`, `unittest` and `json` imported.
-- **Installation**, in seconds: `python -m venv` 2.0 against 2.2; `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, 9.1 against 4.0; the same again, with the wheel that `pip` kept, 1.3 against 0.52.
-- **Passwords**, in milliseconds: PBKDF2 with SHA-256, 87,000 rounds, 25 against 14.7; `scrypt` with n = 16,384, 43 against 36. With OpenSSL in both.
-- **leanSpec**, in processor time, `xmss/test_interface.py` (11 tests), whose functions `numba` compiles under CPython. With our replacements, where they run as they are: 57 s. With the packages of PyPI: without `numba`, 117 s against 10.6; with it, CPython takes 7.1 s the first time, when it compiles, and 3.1 afterwards. LeanPython failed with it when this was measured; it works since (0.68.1), and took 27 s against 8 on a loaded machine, with the code that `numba` had compiled before: a compiled function costs about the same (31 µs against 24), and the rest is in leanSpec's own objects (16 `Fp` take 118 µs, 15 in CPython). The 722 tests of its types: 0.96 s with our replacements, 7.8 s against 2.4 with the packages of PyPI.
+- **Start**: 14 ms against 10 for an empty program (1.7 times the instructions), 112 against 54 with `asyncio`, `unittest` and `json` imported.
+- **Installation**, in seconds: `python -m venv` 1.4 against 1.6; `pip install --no-binary :all: markupsafe`, which builds `setuptools` too, 6.9 against 2.6; the same again, with the wheel that `pip` kept, 0.98 against 0.39.
+- **Passwords**, in milliseconds: PBKDF2 with SHA-256, 87,000 rounds, 18.1 against 11.1; `scrypt` with n = 16,384, 35 against 29. With OpenSSL in both.
+- **leanSpec** (measured on `5c54401`), in processor time, `xmss/test_interface.py` (11 tests), whose functions `numba` compiles under CPython. With our replacements, where they run as they are: 57 s. With the packages of PyPI: without `numba`, 117 s against 10.6; with it, CPython takes 7.1 s the first time, when it compiles, and 3.1 afterwards. LeanPython failed with it when this was measured; it works since (0.68.1), and took 27 s against 8 on a loaded machine, with the code that `numba` had compiled before: a compiled function costs about the same (31 µs against 24), and the rest is in leanSpec's own objects (16 `Fp` take 118 µs, 15 in CPython). The 722 tests of its types: 0.96 s with our replacements, 7.8 s against 2.4 with the packages of PyPI.
 <!-- /figures -->
 
 - **Garbage collection**: garbage in cycles takes a bounded place: a collection comes when the process has twice what it had after the last one, and 256 MB, or a quarter more when it is already bigger than that and coming early costs little, if not before. Until 24 December a loop of cyclic objects took 2.4 GB, and was no longer collected. A collection costs what changed since the last one, more or less: 4.4 million instructions in a small program, 12.5 million with 60,000 objects that stay as they are.
