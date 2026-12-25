@@ -228,13 +228,13 @@ private opaque countPrim : BaseIO USize
 /-- Of 256 blocks of 16 bytes, how many were cells in the last search. -/
 initialize share : Cell USize ← mkCell 256
 /-- Under a limit of addresses: is there room for a search, on the desk, and for what the program makes until this is asked again? `visit` and `listRoom` need 8 bytes
-for each block and 8 for each cell at the least; they have an eighth more, for what comes meanwhile. -/
-@[noinline] def room : BaseIO Bool := do
+for each block and 8 for each cell at the least; they have an eighth more, for what comes meanwhile. `extra`: what the graph of the objects of C takes (`CWorld.size`). -/
+@[noinline] def room (extra : USize) : BaseIO Bool := do
   let c ← countPrim
   let cells ← share.get
   let small : USize := c >>> 32
   let n := 8 * (c &&& 0xFFFFFFFF) + small * (cells + (256 - cells) / 4) / 32
-  if (← desk 0 (n + n / 8 + 0x100000)) == 0 then return false
+  if (← desk 0 (n + n / 8 + extra + 0x100000)) == 0 then return false
   roomPrim
 /-- No limit any more: the desk goes. -/
 def noDesk : BaseIO Unit := discard <| desk 0 0
@@ -285,6 +285,8 @@ structure CWorld where
   1 for an object of C that the collector may clear, 2 for a block to `unlink`, 1 when its finalizer has yet to run]; an edge is a Lean object, or twice the number of
   a node plus one, or 0. The word at -16 of an object, but for its first bit, is the number of its node. -/
   graph : Array USize → BaseIO USize
+  /-- About how many bytes the next graph takes, while it is made too. -/
+  size : BaseIO USize
   free : USize → BaseIO Unit
   hold : USize → BaseIO Unit
   finalize : USize → BaseIO Unit
@@ -421,7 +423,7 @@ the search needs no more memory once it has begun, for there would be no way bac
     if h &&& aliveBit == 0 then if ← push top c then wr c (h ||| aliveBit)
     wr32 c rc
 
-/-- There was no memory for a search, or for the graph of the objects of C: it found nothing, and there may be garbage. -/
+/-- There was no memory for a search, which found nothing, or for the graph of the objects of C: there may be garbage. -/
 initialize lacking : Cell Bool ← mkCell false
 
 /-- `n` bytes of raw memory: from the system, from the desk, from what is free in the heap, or with what is kept aside for the end of the memory, less half of it
@@ -434,6 +436,18 @@ private def lend (n : USize) (zero : Bool) : BaseIO USize := do
   let p ← take' n zero true
   if p != 0 then return p
   if (← keepAside 8) != 0 then take' n zero true else return 0
+/-- Room of `n` bytes for an array that grows, whose first `used` bytes, at `a`, are kept; `a` may be 0. 0 if there is no memory: `a` stays then. -/
+@[export lp_gc_grow] def grow (a used n : USize) : BaseIO USize := do
+  if a != 0 then if (← desk 3 a) == 0 then
+    let p ← reallocPrim' a n
+    if p != 0 then return p
+  let p ← lend n false
+  if p != 0 && a != 0 then
+    copyPrim p a used
+    freePrim a
+  return p
+/-- Give back what `grow` gave. -/
+def drop (a : USize) : BaseIO Unit := freePrim a
 /-- All cells: see `block`. 0 if there is no memory. `room`, `more`: for all the cells and for the anchored ones; most of it is never touched, nor taken from
 the system; when that much is refused, the cells are counted first (`exact`). -/
 private partial def visit (room more : USize) (exact := false) : BaseIO USize := do
@@ -942,9 +956,17 @@ With `keep`, an owner that is not disarmed counts as alive, and so does all it l
   let world ← cWorld.get
   -- C code runs here, before the counts are touched
   let g ← match world with | some w => w.graph held | none => pure 0
-  if g == noGraph then
-    lacking.set true
-    return none
+  if g != noGraph then
+    let was ← lacking.get
+    lacking.set false
+    let r ← searchWith own all weak refs keep world g
+    if g == 0 || !(← lacking.get) then
+      lacking.modify (· || was)
+      return r
+  -- without memory for the graph, or for the search with it, what C has is held from elsewhere: only the garbage that does not go through C is found
+  lacking.set true
+  searchWith own all weak refs keep world 0
+where searchWith (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (world : Option CWorld) (g : USize) : BaseIO (Option Found) := do
   let refCls := match world with | some w => w.refs | none => 0
   let numNodes : USize ← if g == 0 then pure 0 else rd g
   let nodes : USize ← if g == 0 then pure 0 else rd (g + 8)
@@ -953,7 +975,7 @@ With `keep`, an owner that is not disarmed counts as alive, and so does all it l
     else searchIn own all weak refs keep g numNodes nodes (fun cls o => if cls == refCls then rd (o + 16) else pure 0)
   if g != 0 then if let some w := world then w.free g
   return r
-where @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
+      @[specialize] searchIn (own : USize) (all : Bool) (weak refs : Array USize) (keep : Bool) (g numNodes nodes : USize)
     (ext : USize → USize → BaseIO USize) : BaseIO (Option Found) := do
   let cells ← visit usual usual
   if cells == 0 then

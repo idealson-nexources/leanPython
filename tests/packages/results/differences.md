@@ -2,6 +2,14 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+## 5c54401 (`main`, after the merge of macOS/ARM64) against 34b8a42
+
+Nothing differs in what was run: `tests/capi/run.sh` (19 ok), wheels of the ten native packages, the 11 steps of `tests/packages.sh` (`tools`), nine of the ten packages from source.
+numpy from source was stopped before its end, not measured: a newer version is to be measured whole.
+
+msgspec does not import (tried with 0.18.6, 0.20.0, 0.22.0 and 0.23.0; CPython 3.12 imports 0.23.0): `RuntimeError: Failed to get offset for 'type'`, for every `Struct` with a field. Also a fault of 34b8a42, not new.
+Cause: CPython keeps the `PyMemberDef` of `__slots__` behind the class, at `type + Py_TYPE(type)->tp_basicsize`, and their number in `Py_SIZE(type)`; here `Py_SIZE` is 0. `slots/slots.c` and `slots/test_slots.py` show it without msgspec.
+
 ## 34b8a42 (code of ba0a921): the same programs again and again
 
 `repeat.py`; results in `34b8a42/`. 21 programs with threads, 30 or 50 times, and `pool-in-threads.py` 50 times: 980 runs, all as CPython. d8b80c6 crashed there: uvloop 4 of 50, asyncio 2 of 50.
@@ -22,6 +30,24 @@ Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 - SQLAlchemy's suite (engine, base, resultset, session, asyncio), 10 times: each run the same, 2235 pass, 1 fails as with CPython, and `OrderedSetTest.test_pickle`. **`set.__reduce__` and
   `frozenset.__reduce__` take the elements of a subclass without its `__iter__`** (`set-reduce-order.py`): an ordered set loses its order in `pickle`.
   Both faults are on 7234f46 too.
+
+- orjson's suite, one at a time: 10 of 10 as CPython (886 pass, 759 skipped), `test_dict_empty` too.
+
+The rest of the pass on 34b8a42, against 7234f46 and d8b80c6. No regression.
+
+| Step | 34b8a42 |
+|---|---|
+| gevent's servers, 100,000 requests | 4 of 4 as CPython; with cycles at most 533 and 482 MB, 310 and 301 at the end, as d8b80c6; without, at most 103 and 112 MB |
+| suites of greenlet, gevent | 2 of 172 fail (the known two); 133 files of 135, the same two |
+| wheels of the ten native packages | 10 of 10 |
+| pandas, the 3 files that differ | the same: 7 fail, 4 more skipped |
+| the 133 packages | 132 as CPython; pyarrow: **CPython** ended with `terminate called without an active exception`, status -6. Run 200 times each: CPython 6 times, here never |
+| from source | the ten compile and run; numpy `FAILED` for its last digit, as before |
+| `leaks.py`, 222 operations | ten marked. Four times longer, on both versions: Pillow `draw`, regex `compile`, PyYAML `load`, psycopg2 `decimal date` level out. grpcio, see 7234f46. pandas `merge`, zstandard, `gzip`: levels too, run six times longer on 5c54401 (260, 121 and 90 MB). `subprocess.run`: see below |
+
+`subprocess.run(["/bin/true"], capture_output=True)`: a level, not a loss, with the program of `leaks.py`: 424,000 calls on 34b8a42 grow from 79 to 95 MB in the first 60,000 or so, then stay there. Shorter runs ended inside the growth.
+`subprocess/spawn.py` takes the ways apart (60,000 turns, own memory): `posix_spawn` alone is level from 45,000 turns on (21.1 MB), an empty thread slows down (23.1 to 23.5 MB over the last 35,000);
+`subprocess.run` alone goes on, slowly: 21.1 to 23.6 MB between 50,000 and 400,000 calls, 7 bytes a call, not explained. Objects are constant, glibc's use too but for a few KB.
 
 ## d8b80c6 (code of b13c388): only what its corrections touch
 

@@ -1,0 +1,68 @@
+First rendering of the editor's blocks in one process, caches emptied each time (../gcshare2.py): no collection asked for, the big heap held by a module; apps_cpy, 25 December 2026. Small queries of ours ran beside a part of the small heap's renderings with lp4: do not read differences of 10 %.
+
+3.12.3
+warming up gc on  processor   0.74 s wall   0.79 s, 51 queries, collections [2, 0, 0], 807294 letters, resident 222 MB
+small heap gc on  processor   0.79 s wall   0.83 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 228 MB
+small heap gc on  processor   0.77 s wall   0.82 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 232 MB
+small heap gc on  processor   0.81 s wall   0.85 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 236 MB
+small heap gc on  processor   0.83 s wall   0.87 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 240 MB
+small heap gc on  processor   0.86 s wall   0.91 s, 51 queries, collections [1, 0, 0], 807340 letters, resident 245 MB
+small heap gc on  processor   1.03 s wall   1.07 s, 51 queries, collections [0, 1, 0], 807372 letters, resident 249 MB
+small heap gc on  processor   0.75 s wall   0.79 s, 51 queries, collections [0, 0, 0], 807340 letters, resident 249 MB
+small heap gc on  processor   0.88 s wall   0.92 s, 51 queries, collections [1, 0, 0], 807341 letters, resident 249 MB
+small heap gc on  processor   0.78 s wall   0.82 s, 51 queries, collections [0, 0, 0], 807312 letters, resident 249 MB
+small heap gc on  processor   0.78 s wall   0.83 s, 51 queries, collections [1, 0, 0], 807342 letters, resident 249 MB
+small heap gc off processor   0.78 s wall   0.82 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 249 MB
+small heap gc off processor   0.80 s wall   0.84 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 249 MB
+small heap gc off processor   0.82 s wall   0.86 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 249 MB
+small heap gc off processor   0.71 s wall   0.76 s, 51 queries, collections [0, 0, 0], 807341 letters, resident 253 MB
+small heap gc off processor   0.72 s wall   0.76 s, 51 queries, collections [0, 0, 0], 807357 letters, resident 253 MB
+1000000 records kept in a module, resident 704 MB, in 1 s
+big heap   gc on  processor   0.74 s wall   0.78 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 709 MB
+big heap   gc on  processor   0.80 s wall   0.85 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 712 MB
+big heap   gc on  processor   0.83 s wall   0.88 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 717 MB
+big heap   gc on  processor   0.84 s wall   0.89 s, 51 queries, collections [0, 0, 0], 807340 letters, resident 717 MB
+big heap   gc on  processor   0.82 s wall   0.86 s, 51 queries, collections [1, 0, 0], 807341 letters, resident 721 MB
+big heap   gc on  processor   0.80 s wall   0.84 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 721 MB
+big heap   gc on  processor   0.80 s wall   0.84 s, 51 queries, collections [1, 0, 0], 807357 letters, resident 722 MB
+big heap   gc on  processor   0.74 s wall   0.78 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 722 MB
+big heap   gc on  processor   0.78 s wall   0.82 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 724 MB
+big heap   gc on  processor   0.78 s wall   0.82 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 724 MB
+big heap   gc off processor   0.74 s wall   0.78 s, 51 queries, collections [0, 0, 0], 807294 letters, resident 725 MB
+big heap   gc off processor   0.80 s wall   0.84 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 725 MB
+big heap   gc off processor   0.89 s wall   0.93 s, 51 queries, collections [0, 0, 0], 807357 letters, resident 728 MB
+big heap   gc off processor   0.72 s wall   0.76 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 729 MB
+big heap   gc off processor   0.82 s wall   0.87 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 733 MB
+3.12.16
+warming up gc on  processor   3.45 s wall   3.50 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 504 MB
+small heap gc on  processor   4.12 s wall   4.16 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 519 MB
+small heap gc on  processor   3.56 s wall   3.61 s, 51 queries, collections [0, 0, 0], 807357 letters, resident 535 MB
+small heap gc on  processor   3.43 s wall   3.48 s, 51 queries, collections [0, 0, 0], 807308 letters, resident 551 MB
+small heap gc on  processor   3.99 s wall   4.03 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 566 MB
+small heap gc on  processor   3.42 s wall   3.46 s, 51 queries, collections [0, 0, 0], 807357 letters, resident 582 MB
+small heap gc on  processor   4.17 s wall   4.22 s, 51 queries, collections [1, 0, 1], 807372 letters, resident 519 MB
+small heap gc on  processor   3.73 s wall   3.78 s, 51 queries, collections [0, 0, 1], 807372 letters, resident 528 MB
+small heap gc on  processor   3.78 s wall   3.83 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 530 MB
+small heap gc on  processor   3.90 s wall   3.96 s, 51 queries, collections [0, 0, 0], 807356 letters, resident 544 MB
+small heap gc on  processor   3.40 s wall   3.46 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 559 MB
+small heap gc off processor   4.59 s wall   4.63 s, 51 queries, collections [0, 0, 0], 807356 letters, resident 575 MB
+small heap gc off processor   3.85 s wall   3.90 s, 51 queries, collections [0, 0, 1], 807356 letters, resident 556 MB
+small heap gc off processor   4.00 s wall   4.06 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 556 MB
+small heap gc off processor   4.34 s wall   4.39 s, 51 queries, collections [0, 0, 0], 807342 letters, resident 560 MB
+small heap gc off processor   4.14 s wall   4.18 s, 51 queries, collections [0, 0, 0], 807326 letters, resident 566 MB
+1460000 records kept in a module, resident 1300 MB, in 3 s
+big heap   gc on  processor   3.71 s wall   3.76 s, 51 queries, collections [0, 0, 0], 807341 letters, resident 1312 MB
+big heap   gc on  processor   3.80 s wall   3.86 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 1324 MB
+big heap   gc on  processor   4.22 s wall   4.27 s, 51 queries, collections [0, 0, 0], 807356 letters, resident 1338 MB
+big heap   gc on  processor   3.98 s wall   4.04 s, 51 queries, collections [0, 0, 0], 807341 letters, resident 1354 MB
+big heap   gc on  processor   3.89 s wall   3.93 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 1369 MB
+big heap   gc on  processor   5.89 s wall   5.94 s, 51 queries, collections [0, 0, 1], 807372 letters, resident 1346 MB
+big heap   gc on  processor   3.81 s wall   3.87 s, 51 queries, collections [0, 0, 0], 807342 letters, resident 1359 MB
+big heap   gc on  processor   3.85 s wall   3.90 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 1374 MB
+big heap   gc on  processor   3.53 s wall   3.58 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 1389 MB
+big heap   gc on  processor   3.59 s wall   3.64 s, 51 queries, collections [0, 0, 0], 807340 letters, resident 1402 MB
+big heap   gc off processor   3.34 s wall   3.39 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 1417 MB
+big heap   gc off processor   3.98 s wall   4.03 s, 51 queries, collections [1, 0, 0], 807372 letters, resident 1346 MB
+big heap   gc off processor   3.78 s wall   3.83 s, 51 queries, collections [0, 0, 1], 807341 letters, resident 1346 MB
+big heap   gc off processor   3.54 s wall   3.59 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 1347 MB
+big heap   gc off processor   3.49 s wall   3.54 s, 51 queries, collections [0, 0, 0], 807372 letters, resident 1360 MB

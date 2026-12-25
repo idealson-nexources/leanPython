@@ -7,6 +7,7 @@ import LeanPython.VM.Capi.Frame
 import LeanPython.VM.Capi.Weak
 import LeanPython.VM.Capi.Dict
 import LeanPython.VM.Capi.Num
+import LeanPython.VM.Lib.Sys
 set_option autoImplicit false
 
 namespace LeanPython.VM.Capi
@@ -182,14 +183,71 @@ private def noteAwake (awake types : USize) : BaseIO Unit := do
       if fl &&& fOurs != 0 then poke (extraAt ty) ((← peek (extraAt ty)) + 1)
     else if fl &&& fMirror != 0 && fl &&& (fInt ||| fBytes ||| fStr ||| fTuple) == 0 then pushWord awake p
     i ← tableOp 0 3 (i + 1) 0
+/-- How many references to the type `p` of a class written in Python say again what Lean's own references say: those of the instances, whose class Lean has too, and
+those of the blocks of Lean values, the bases and the order of the bases of classes among them. For `sys.getrefcount`: every block is looked at. -/
+def saidTwice (p : USize) : BaseIO Nat := do
+  let out ← newWords
+  if out == 0 then return 0
+  let mut n := 0
+  for which in [0, 1] do
+    let places ← tableOp which 4 0 0
+    let mut i ← tableOp which 3 0 0
+    while i < places do
+      let q ← if which == 0 then tableOp 0 6 i 0 else tableOp 1 5 i 0
+      let ty ← tyOf q
+      let fl ← flagsOf ty
+      let mirror := fl &&& (fMirror ||| fType) != 0
+      -- types are in both tables
+      if ty == p && (which == 0 || !mirror) then n := n + 1
+      if mirror && which == 0 then if !(← asleep q) then
+        poke out 0
+        mirrorRefs q fl out
+        let at_ ← peek (out + 16)
+        for k in [0:(← peek out).toNat] do if (← peek (at_ + 8 * k.toUSize)) == p then n := n + 1
+      i ← tableOp which 3 (i + 1) 0
+  dropWords out
+  cfree out
+  return n
+/-- For `sys.getrefcount`: how many references C has, besides those that Lean's own count shows. -/
+initialize cRefs.set fun v => do
+  let n ← nativeOf v
+  let key ← keyOf v
+  let p ← if n != 0 then pure n else if key != 0 then mirrorGet key else pure 0
+  if p == 0 then return 0
+  let c ← peek32 p
+  -- the block of a class stays as long as the class, and holds it
+  if c == 0 || c ≥ 0x7FFFFFFF then return if n == 0 && v matches .cls _ then -1 else 0
+  -- that of a class written in Python ends with it: one is Lean's, one is that of the block to the class
+  if v matches .cls _ then if (← flagsOf p) &&& fOurs != 0 then return (c.toNat : Int) - 2 - (← saidTwice p)
+  -- one is Lean's; an object of C has a second word that knows its attributes, and its block or its dict may have a third one
+  if n == 0 then return (c.toNat : Int) - 1
+  let t ← tyOf p
+  let off ← peek (t + Off.ty.tp_dictoffset)
+  let kept ← if (← flagsOf t) &&& fAttrs != 0 then peek (extraAt p)
+    else if off != 0 then peek (p + (← dictAt p t off))
+    else match ← weakAttrs p t with | 0 => pure 0 | q => peek q
+  return (c.toNat : Int) - (if kept != 0 then 3 else 2)
+/-- How many words the last graph had, for its nodes, its edges and what `noteAwake` found, and how many objects there were for it (`manyNodes`). -/
+initialize lastGraph : Cell (USize × USize × USize × USize) ← mkCell (0, 0, 0, 0)
+/-- How many mirrors do not sleep, and how many objects of C Lean has. -/
+private def manyNodes : BaseIO USize := return ((← tableOp 0 7 0 0).toNat + (← tableOp 1 7 0 0).toNat - (← numAsleep.get)).toUSize
+/-- The words that the next one may need: those of the last one, more if there are more objects, and an eighth. Room taken at once, for an array that grows needs
+three times its size for a moment. -/
+private def graphWords : BaseIO (USize × USize × USize) := do
+  let (n, e, a, m) ← lastGraph.get
+  let now ← manyNodes
+  let new := if now > m then now - m else 0
+  let (n, e, a) := (n + 7 * new, e + 4 * new, a + new)
+  return (n + n / 8 + 16, e + e / 8 + 16, a + a / 8 + 16)
 /-- See `Gc.CWorld.graph`. `awake`: see `noteAwake`. A cycle may go through the blocks of lists, functions or cells alone: each holds the
 next one, none gets its last reference back, and nothing else leads to them. -/
 def graphOf (held : Array USize) (awake : USize) : BaseIO USize := do
   if (← peek (nextAt gcHead)) == 0 && (← peek awake) == 0 then return 0
-  let nodes ← calloc 32
-  let edges ← calloc 32
+  let (n, e, _) ← graphWords
+  let nodes ← newWords n
+  let edges ← newWords e
   if nodes == 0 || edges == 0 then
-    cfree nodes; cfree edges
+    for v in [nodes, edges] do if v != 0 then dropWords v; cfree v
     return Gc.noGraph
   let mut p ← peek (nextAt gcHead)
   while p != 0 do
@@ -210,7 +268,7 @@ def graphOf (held : Array USize) (awake : USize) : BaseIO USize := do
     if ← lacks nodes edges then break
   if (← peek nodes) == 0 then
     let none ← lacks nodes edges
-    cfree nodes; cfree edges
+    dropWords nodes; dropWords edges; cfree nodes; cfree edges
     return if none then Gc.noGraph else 0
   for q in held do
     let i ← numberOf nodes q
@@ -218,8 +276,9 @@ def graphOf (held : Array USize) (awake : USize) : BaseIO USize := do
   fillNodes nodes edges 0
   let g ← calloc 24
   if (← lacks nodes edges) || g == 0 then
-    cfree (← peek (nodes + 16)); cfree (← peek (edges + 16)); cfree nodes; cfree edges; cfree g
+    dropWords nodes; dropWords edges; cfree nodes; cfree edges; cfree g
     return Gc.noGraph
+  lastGraph.set (← peek nodes, ← peek edges, ← peek awake, ← manyNodes)
   poke g ((← peek nodes) / 7)
   poke (g + 8) (← peek (nodes + 16))
   poke (g + 16) (← peek (edges + 16))
@@ -292,7 +351,7 @@ private def traversed (p : USize) : BaseIO (Array Value) := do
     let q ← peek (at_ + i.toUSize * 8)
     -- the type is known already
     if q != ty then if let .ok v ← (fromC q).toBaseIO then r := r.push v
-  if at_ != 0 then cfree at_
+  dropWords out
   cfree out
   return r
 /-- The blocks whose address was told as a number go once nothing else has the object: the number says nothing any more. -/
@@ -350,7 +409,7 @@ initialize startHooks.modify (·.push do
     refs := ← classOf g
     graph := fun held => do
       before.set (← gcStats.get).2.1
-      let awake ← calloc 32
+      let awake ← newWords (← graphWords).2.2
       if awake == 0 then return Gc.noGraph
       dropKept true; dropTold; settleAll; sweepNow; syncOutAll.late
       poke types 0; poke (types + 24) 0
@@ -358,26 +417,25 @@ initialize startHooks.modify (·.push do
       if (← Gc.grownUp.get).isNone then noteAwake awake types
       let g ← if (← peek (awake + 24)) + (← peek (types + 24)) != 0 then pure Gc.noGraph else collecting (graphOf held awake)
       for i in [0:(← peek types).toNat] do poke (extraAt (← peek ((← peek (types + 16)) + 8 * i.toUSize))) 0
-      cfree (← peek (awake + 16)); cfree awake
-      -- for `pace`, in cells: a node takes about four times what a cell takes, a sleeping block as much as one
-      let nodes ← if g == 0 || g == Gc.noGraph then pure 0 else peek g
-      Gc.work.modify (· + 4 * nodes.toNat + (← numAsleep.get))
+      dropWords awake; cfree awake
       return g
-    free := fun g => do cfree (← peek (g + 8)); cfree (← peek (g + 16)); cfree g
+    size := return 8 * ((← graphWords).1 + (← graphWords).2.1 + (← graphWords).2.2)
+    free := fun g => do Gc.drop (← peek (g + 8)); Gc.drop (← peek (g + 16)); cfree g
     hold := incRef
     finalize := fun p => between (callFinalizer p)
     clear := fun p => between (collecting (clearC p))
-    unlink := fun p => between do collecting do
-      -- the first one after the cells were emptied: no C code ran since
+    unlink := fun p => do
+      -- the first one after the cells were emptied: no C code ran since. Not within `between`, which looks first at the objects in the cells that C has, and at their classes
       for i in [0:(← peek types).toNat] do husk (← peek ((← peek (types + 16)) + 8 * i.toUSize))
       poke types 0
-      unlinkMirror p
+      between (collecting (unlinkMirror p))
     release := fun p => do mend p; between (decRef p)
     -- the sleeping blocks of what this collection ended: it had looked at them before
     tidy := do
       if (← gcStats.get).2.1 != (← before.get) then if (← numAsleep.get) != 0 then
         sweepSleepers
         syncOutAll.late
+      dropWords types
       trim })
 
 end LeanPython.VM.Capi

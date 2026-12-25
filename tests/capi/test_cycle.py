@@ -260,3 +260,40 @@ def registry(a):
     for i in range(1000): Base.pool[i] = type("Model%d" % i, (Base,), {"pool": Base.pool, "data": bytearray(100)})
     return Base.pool[999]()
 rounds("registries:", registry, 1, 20)
+
+# many objects of C near a limit of addresses, each in a new process, which has nothing free: what the collector notes about them takes room too
+import subprocess
+near = """
+import resource, sys, cycle
+n, megabytes = int(sys.argv[1]), int(sys.argv[2])
+boxes = [cycle.Open([i]) for i in range(n)]
+def limit():
+    with open("/proc/self/statm") as f: size = int(f.read().split()[0]) * resource.getpagesize()
+    resource.setrlimit(resource.RLIMIT_AS, (size + (megabytes << 20), resource.getrlimit(resource.RLIMIT_AS)[1]))
+class A: pass
+"""
+# cycles for twenty times the room
+many = near + """
+limit()
+for i in range(megabytes * 2000):
+    a = A(); a.me = a; a.b = bytes(10000)
+"""
+# one collection: cycles of Python end; those through C end too, or are whole and end once there is room
+one = near + """
+import gc, weakref
+def ring(c):
+    a = A(); a.v = [1, 2, 3]; a.me = cycle.Open(a) if c else a
+    return weakref.ref(a)
+gc.collect(); gc.disable()
+python, through = [ring(False) for i in range(1000)], [ring(True) for i in range(1000)]
+old = resource.getrlimit(resource.RLIMIT_AS); limit()
+try: gc.collect()
+except MemoryError: pass
+stay = [r() for r in through if r() is not None]
+print("left:", sum(r() is not None for r in python), all(a.v == [1, 2, 3] and type(a.me) is cycle.Open for a in stay), end=" "); del stay
+resource.setrlimit(resource.RLIMIT_AS, old); gc.collect()
+print(sum(r() is not None for r in python + through))
+"""
+for what, n, megabytes in (many, 0, 40), (many, 40000, 20), (many, 40000, 60), (one, 0, 10), (one, 40000, 10), (one, 200000, 40):
+    r = subprocess.run([sys.executable, "-c", what, str(n), str(megabytes)], capture_output=True, text=True) if sys.platform == "linux" else None
+    print(n, megabytes, "left: 0 True 0\n" * (what is one) if not r else (r.stdout or "") + r.stderr[-200:], r.returncode if r else 0)

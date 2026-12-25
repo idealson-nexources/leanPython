@@ -290,8 +290,7 @@ def doneBit : USize := (1 : USize) <<< 63
   poke p 1
   callFinalizer p
   -- the references of Lean values that were met in the finalizer: those already released wait for a safe point
-  let mine ← deadRefs.modifyGet fun a => a.partition (· == p)
-  let n := (← peek p) - mine.size.toUSize
+  let n := (← peek p) - (← dropDead (· == p))
   poke p n
   if n == 1 then
     poke p 0

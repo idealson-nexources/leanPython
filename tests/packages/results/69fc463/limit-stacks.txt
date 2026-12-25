@@ -1,0 +1,51 @@
+== 11 cases: SIGSEGV in Capi_blockFor
+   numpy 20000 20 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < PyArray_NewFromDescr_int [_multiarray_umath] < PyArray_Empty_int [_multiarray_umath] < array_empty [_multiarray_umath] < Capi_callC < Capi_callDef_other
+   pillow 20000 20 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 100000 20 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 100000 50 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 300000 20 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 300000 50 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pillow 300000 100 (try 1): Capi_blockFor < Capi_mirror < Capi_setErr < Capi_givenUp < ImagingNewInternal < _fill < Capi_callC < Capi_callDef < Capi_cfunction___lam__1
+   pandas 20000 20 (try 1): Capi_blockFor < Capi_mirror < PyWeakref_NewRef < ?? [internals] < Capi_callC < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__3_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2____boxed < Capi_vecCall < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2_ < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2____boxed
+   pandas 100000 20 (try 1): Capi_blockFor < Capi_mirror < PyMethod_New < Capi_callC < Capi_callV < Capi_wrapFn___lam__1 < Capi_wrapFn < __private_Init_Data_Array_Basic_0__Array_forIn_x27Unsafe_loop___at___00LeanPython_VM_Capi_addOperators_spec__0___lam__0___boxed < lean_apply_3
+   pandas 300000 20 (try 1): Capi_blockFor < Capi_mirror < PyObject_VectorcallMethod < ?? [internals] < ?? [internals] < Capi_callC < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__3_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2____boxed < Capi_vecCall < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__4_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2_
+   pandas 300000 50 (try 1): Capi_blockFor < Capi_mirror < PyCode_NewEmpty < ?? [internals] < ?? [internals] < ?? [internals] < Capi_callC < __private_LeanPython_VM_Capi_Frame_0__LeanPython_VM_Capi_initFn___lam__3_00___x40_LeanPython_VM_Capi_Frame_1719502886____hygCtx___hyg_2____boxed < Capi_vecCall
+== 3 cases: SIGABRT in lean_alloc_small_object_core
+   numpy 300000 20 (try 1): lean_alloc_small_object_core < iterStep < forLoop < execB < execFrom < rangeLoop < execB < execFrom < execTry
+   lxml 20000 20 (try 1): lean_alloc_small_object_core < Dict_push < putStr < store < assign < execB < execFrom < bodyValue < runBody
+   psycopg2 300000 20 (try 1): lean_alloc_small_object_core < newObj < instantiate < callAny < evalRare___lam__3___boxed < loopComp < evalRare < execB < execFrom
+== 2 cases: SIGABRT in lean_alloc_object
+   psycopg2 300000 50 (try 1): lean_alloc_object < l_Array_extract___redArg < setitem < List_forIn_x27_loop___at___00LeanPython_VM_initProtocols_spec__4___redArg___lam__0 < List_forIn_x27_loop___at___00LeanPython_VM_initProtocols_spec__4___redArg___lam__0___boxed < regN___lam__0___boxed < lean_apply_3 < evalB < execB
+   psycopg2 300000 100 (try 2): lean_alloc_object < repByte < bytesFrom < Containers_initText___lam__15 < Containers_initText___lam__15___boxed < regNew___lam__0___boxed < lean_apply_3 < instantiate < callAny
+== 1 cases: SIGABRT in Capi_quickNew
+   numpy 100000 20 (try 1): Capi_quickNew < PyTuple_New < PyArray_IntTupleFromIntp [_multiarray_umath] < PyArray_NewFromDescr_int [_multiarray_umath] < PyArray_Empty_int [_multiarray_umath] < array_empty [_multiarray_umath] < Capi_callC < Capi_callDef_other < Capi_callDef
+== 1 cases: no crash in b enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+[New Thread 0x7ffff79bf6c0 (LWP 21285)]
+22280 0 49 ok
+[Thread 0x7ffff7eb2840 (LWP 21272) exited]
+[Thread 0x7ffff79bf6c0 (LWP 21285) exited]
+[New process 21272]
+[Inferior 1 (process 21272) exited normally]
+No stack.
+   lxml 100000 50 (try 4): b enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+[New Thread 0x7ffff79bf6c0 (LWP 21285)]
+22280 0 49 ok
+[Thread 0x7ffff7eb2840 (LWP 21272) exited]
+[Thread 0x7ffff79bf6c0 (LWP 21285) exited]
+[New process 21272]
+[Inferior 1 (process 21272) exited normally]
+No stack.
+== 1 cases: no crash in /lxml/parser.pxi", line 648, in lxml.etree._ParserContext._handleParseResultDoc
+  File "src/lxml/parser.pxi", line 766, in lxml.etree._handleParseResult
+  File "src/lxml/parser.pxi", line 690, in lxml.etree._raiseParseError
+  File "<string>", line 0
+lxml.etree.XMLSyntaxError: unknown error
+No stack.
+   lxml 300000 20 (try 4): /lxml/parser.pxi", line 648, in lxml.etree._ParserContext._handleParseResultDoc
+  File "src/lxml/parser.pxi", line 766, in lxml.etree._handleParseResult
+  File "src/lxml/parser.pxi", line 690, in lxml.etree._raiseParseError
+  File "<string>", line 0
+lxml.etree.XMLSyntaxError: unknown error
+No stack.
