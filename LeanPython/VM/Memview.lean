@@ -60,6 +60,7 @@ def viewOffset (m : MView) (is : Array Value) : M Nat := do
   let mut o := m.off
   for h : d in [0:is.size] do
     let some i ← index? is[d] | typeError "memoryview: invalid slice key"
+    if tooWide i then indexError s!"cannot fit '{← typeName is[d]}' into an index-sized integer"
     let n := m.shape[d]!
     let k := if i < 0 then i + n else i
     if k < 0 || k ≥ n then indexError s!"index out of bounds on dimension {d + 1}"
@@ -98,15 +99,17 @@ def viewGetitem (r : U) (i : Value) : M Value := do
     viewNew (← viewSlice m x y z)
   | .tuple t =>
     if t.all fun v => !(v matches .slice ..) then
-      for v in t do if (← index? v).isNone then typeError "memoryview: invalid slice key"
+      for v in t do if !(← isIndex v) then typeError "memoryview: invalid slice key"
       if t.size < nd then raise "NotImplementedError" "sub-views are not implemented"
       if t.size > nd then typeError s!"cannot index {nd}-dimension view with {t.size}-element tuple"
       item (← viewOffset m t)
     else if t.all (· matches .slice ..) then raise "NotImplementedError" "multi-dimensional slicing is not implemented"
     else typeError "memoryview: invalid slice key"
   | _ =>
-    if (← index? i).isNone then typeError "memoryview: invalid slice key"
-    if nd > 1 then raise "NotImplementedError" "multi-dimensional sub-views are not implemented"
+    if !(← isIndex i) then typeError "memoryview: invalid slice key"
+    if nd > 1 then
+      discard <| index? i
+      raise "NotImplementedError" "multi-dimensional sub-views are not implemented"
     item (← viewOffset m #[i])
 
 def viewSetitem (r : U) (i v : Value) : M Unit := do
@@ -143,7 +146,7 @@ def viewSetitem (r : U) (i v : Value) : M Unit := do
     else if t.all (· matches .slice ..) then raise "NotImplementedError" "memoryview slice assignments are currently restricted to ndim = 1"
     else typeError "memoryview: invalid slice key"
   | _ =>
-    if (← index? i).isNone then typeError "memoryview: invalid slice key"
+    if !(← isIndex i) then typeError "memoryview: invalid slice key"
     if nd > 1 then raise "NotImplementedError" "sub-views are not implemented"
     put (← viewOffset m #[i])
 
@@ -218,7 +221,7 @@ def MView.write (m : MView) (b : ByteArray) (at_ : Nat := 0) : BaseIO Unit := do
   let .cell r := m.store | return
   (r.ref ByteArray).modify fun d => b.copySlice 0 d (m.off.toNat + at_) b.size
 
-def MView.shut (m : MView) : MView := { m with released := true, token := none, obj := .none, store := .const .empty }
+def MView.shut (m : MView) : MView := { m with released := true, token := none, owner := .none, store := default }
 
 /-- `__buffer__` and `__release_buffer__` (PEP 688) of a class whose buffer `give` returns. -/
 def regBufferMethods (t : Value) (give : Value → M MView) (release : Bool) : BaseIO Unit := do
@@ -351,7 +354,7 @@ def initMemview : BaseIO Unit := do
   -- PEP 688
   for t in [bytesT, bytearrayT, mviewT] do regBufferMethods t (fun v => do
       let some m ← bufOf? v.prim | typeError "a bytes-like object is required"
-      return if v matches .mview _ then m else { m with obj := v }) (!isCls t bytesT)
+      return if v matches .mview _ || m.obj.is v then m else { m with owner := v }) (!isCls t bytesT)
 
 initialize initMemview
 

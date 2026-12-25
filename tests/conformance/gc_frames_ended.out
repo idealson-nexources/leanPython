@@ -1,0 +1,27 @@
+in the function []
+ended ['x', 'y']
+in the function []
+what it gave stays ['x']
+and later []
+y 6000 [5999]
+not needed any more ['y']
+deep []
+back in the caller ['of the callee', 'of the callee', 'of the callee', 'of the callee']
+2000 [1999]
+a part taken out ['part 1']
+only one left ['part 0', 'part 2', 'whole']
+part 3 2000
+the caller ended ['part 3']
+before it fails []
+the traceback has the frame []
+['many', 'x'] of a function that failed
+without the traceback ['of a function that failed']
+running []
+ended, and kept []
+6000
+cleared []
+{}
+made []
+held []
+held by a function made here
+let go ['held by a function made here']

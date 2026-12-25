@@ -1,5 +1,6 @@
-import gc, unicodedata
+import gc, socket, unicodedata, _socket
 import gone
+print(socket.CAPI is _socket.CAPI, repr(socket.CAPI)[:32])
 
 c = unicodedata._ucnhash_CAPI
 for i in range(3):

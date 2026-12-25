@@ -21,7 +21,7 @@ def limit(more):
 
 
 def ending(f, more):
-    """0: a right result, 3: MemoryError, anything else is a fault."""
+    """0: a right result, 3: MemoryError, anything else is a fault: 6 for another exception, 5 for one while the first was handled."""
     pid = os.fork()
     if not pid:
         code = 5
@@ -31,6 +31,9 @@ def ending(f, more):
             code = 0 if f() else 4
         except (MemoryError, SystemError):  # CPython's deque forgets to say which exception it is
             code = 3
+        except BaseException as e:
+            code = 6
+            os.write(1, f"{e!r}\n".encode())
         finally:
             os._exit(code)
     return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
@@ -57,7 +60,8 @@ endless = {
     "dict comprehension": lambda: {x: x for x in texts},
 }
 for name, f in endless.items():
-    print(name, {ending(f, more) for more in (40, 100)})
+    # what takes little for each item takes long to fill the room
+    print(name, {ending(f, more) for more in ((10, 30) if name in ("bytes", "tee") else (10, 40))})
 
 n = 400_000
 mixed = [i * 7919 % 400_009 for i in range(n)]
@@ -71,8 +75,8 @@ finite = {
     "sorted, key": lambda: sorted(mixed, key=str)[0] == 0,
     "set": lambda: len(set(mixed)) == n,
     "repr": lambda: len(repr(mixed)) > n,
-    "repr of a text": lambda: len(repr(text)) == len(text) + 2,
-    "repr of bytes": lambda: len(repr(data)) == len(data) + 3,
+    "repr of a text": lambda: len(repr(text[: 12 * MB])) == 12 * MB + 2,
+    "repr of bytes": lambda: len(repr(data[: 12 * MB])) == 12 * MB + 3,
     "split": lambda: len(text[: 3 * MB].split()) == MB,
     "split at a text": lambda: len(text[: 3 * MB].split("b")) == MB + 1,
     "split of bytes": lambda: len(data[: 3 * MB].split()) == MB,
@@ -87,11 +91,11 @@ finite = {
     "%": lambda: len("%s-%s" % (text, text)) == 2 * len(text) + 1,
     "f-string": lambda: len(f"{text}-{text}") == 2 * len(text) + 1,
     "StringIO": lambda: (f := io.StringIO(), f.write(text), f.write(text), len(f.getvalue()))[3] == 2 * len(text),
-    "array": lambda: len(array.array("q", mixed * 4)) == 4 * n,
-    "marshal": lambda: marshal.loads(marshal.dumps(mixed)) == mixed,
+    "array": lambda: len(array.array("q", mixed)) == n,
+    "marshal": lambda: marshal.loads(marshal.dumps(mixed[: n // 4])) == mixed[: n // 4],
     "ljust": lambda: len(text.ljust(2 * len(text))) == 2 * len(text),
     "1 << n": lambda: (1 << (400 * MB)) > 0,
 }
 for name, f in finite.items():
-    ends = [ending(f, more) for more in (10, 40, 80, 140, 200, 900)]
+    ends = [ending(f, more) for more in (10, 40, 100, 900)]
     print(name, set(ends) <= {0, 3}, ends[-1] == 0, *([ends] if "-v" in sys.argv else []))

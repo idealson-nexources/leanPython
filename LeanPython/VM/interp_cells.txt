@@ -15,10 +15,10 @@ by thread too (`ByThread`, Obj.lean): put there and taken out again around somet
 newFromC warned SqliteMod.pending Bytecode.atLine Capi.inCollector Capi.pkgContext Capi.inRepr
 
 there is one lock and one main thread
-curThread mainThread Ffi.holder lastSwitch switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
+curThread mainThread Ffi.holder switchInterval threaded extLoaded Ffi.lentCalls startNo locIds Ffi.inMain Ffi.importLock
 
 the heap, its collector and what waits for the end of an object are common
-worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work classLeft Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.share Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom lookCost limits owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs lastDead attention nextKey exportTab exportMax awayKeys awayObjs place Capi.reserved Capi.owners Capi.reservedMax
+worlds Gc.shown Gc.table Gc.grew Gc.seen Gc.base Gc.bigWords Gc.work Gc.nextCost Gc.spent Gc.inFrames classLeft Capi.cellsLent Gc.cWorld Gc.due Gc.lacking Gc.share Gc.grownUp middleAged legacyClasses collecting hosted gcStep gcHurry leastRoom lookCost limits owed anyDel lateClasses weakTab deadKeys deadObjs deadRefs lastDead attention nextKey exportTab exportMax awayKeys awayObjs place Capi.reserved Capi.owners Capi.reservedMax
 
 found by the address of a text, which is one object for all of them
 ownNames anyOwn
@@ -55,11 +55,11 @@ by the address or the number of an object of C or of Lean, which belongs to one 
 CtypesMod.copies CtypesMod.objs CtypesMod.objsMax CtypesMod.handed CtypesMod.cLink CtypesMod.linked CtypesMod.cobjs CtypesMod.cobjsMax
 CtypesMod.thunks CtypesMod.nextThunk CtypesMod.leaked SqliteMod.contexts SqliteMod.aggregates SqliteMod.counter SslMod.conns SslMod.pws
 TkinterMod.st TkinterMod.counter TkinterMod.commands TkinterMod.timers TkinterMod.files TkinterMod.jobs
-Capi.proxies Capi.proxiesMax pins asked placed Capi.viewBlocks Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing Capi.sizesDue
+Capi.proxies Capi.proxiesMax pins asked placed Capi.viewBlocks Capi.lenders Capi.viewsNew Capi.told Capi.framePool Capi.goneTags Capi.symbolOf Capi.filled Capi.readied Capi.wrapped Capi.madeDefs Capi.loans Capi.loanAt Capi.freeExtra Capi.owing Capi.sizesDue
 Capi.followed Capi.followedBy Capi.dictsBy
 
 the C API's own memory: blocks, pools, tables of functions, texts
-Capi.fmtB Capi.backOn Collect.before Capi.lastGraph Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.poolSwept Capi.pools Capi.started Capi.crowd Capi.syncHead
+Capi.fmtB Capi.viewFrom Capi.strays Capi.backOn Collect.before Capi.lastGraph Capi.numAsleep Capi.sweptAt Capi.sleepLimit Capi.poolLevel Capi.pool Capi.poolSwept Capi.pools Capi.started Capi.crowd Capi.syncHead
 pinned Capi.startHooks Capi.stubs Capi.genericStubs Capi.interned Capi.names Capi.attrErr Capi.typeCallStub Capi.readBound Capi.lastings Capi.texts Capi.defCount Capi.ctxP Capi.modulesP Capi.sysP Capi.lastTag Capi.fixedTag Capi.sizeNodes
 
 common in CPython too: _PyRuntime, static variables, the table of single-phase extensions

@@ -9,6 +9,13 @@ namespace LeanPython.VM.Strings
 -- Splitting, on bytes (text is split in its UTF-8 form)
 -- ============================================================
 
+/-- `ob_alloc` of a bytearray: the room that its bytes have, or one more than they are (the zero that C wants after them) while something else has them too. -/
+@[extern c inline "({ lean_object* v_ = ((lean_ref_object*)#1)->m_value; size_t n_ = lean_sarray_size(v_), c_ = lean_to_sarray(v_)->m_capacity; n_ == 0 && c_ == 0 ? 0 : lean_is_exclusive(v_) && c_ > n_ ? c_ : n_ ? n_ + 1 : 0; })"]
+private opaque roomPrim (r : USize) : BaseIO USize
+@[noinline] def allocOf (v : @& Value) : BaseIO Nat := do match v.prim with
+  | .bytearray r => return (← roomPrim r.raw).toNat
+  | _ => return 0
+
 /-- `s` from `i` to `j`: the same array when that is all of it, for then CPython gives back the same object. -/
 def cut (s : ByteArray) (i j : Nat) : ByteArray := if i == 0 && j == s.size then s else s.extract i j
 
@@ -619,7 +626,7 @@ def initBytes : BaseIO Unit := do
       free v
       r.modify (· ++ xs)
     return .none
-  m "__alloc__" "" fun _ r _ => do let n := (← r.get).size; return .int (if n == 0 then 0 else n + 1)
+  m "__alloc__" "" fun v _ _ => return .int (← allocOf v)
   m "clear" "" fun v r _ => do
     free v
     r.set .empty

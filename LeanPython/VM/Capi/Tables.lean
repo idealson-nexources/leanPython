@@ -17,7 +17,7 @@ initialize startHooks.modify (·.push do
   poke t (← typeC SocketMod.sockT)
   poke (t + 8) (← typeC (excT "OSError"))
   poke (t + 16) (← typeC (excT "TimeoutError"))
-  offer ["_socket"] "CAPI" "_socket.CAPI" t
+  offer ["_socket", "socket"] "CAPI" "_socket.CAPI" t
   let t ← calloc 32
   poke t (← typeC CursesMod.windowT)
   for (s, i) in ["PyLean_curses_setup", "PyLean_curses_init", "PyLean_curses_color"].zipIdx do poke (t + 8 * (i.toUSize + 1)) (← symAddr s)

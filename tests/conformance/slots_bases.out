@@ -1,0 +1,36 @@
+T0 ['__dict__', '__weakref__'] -1 -32 16 A
+T1 ['__dict__', '__weakref__'] -1 -32 16 A
+T2 ['__dict__', '__weakref__'] -1 -32 16 A
+T3 ['__dict__', '__weakref__'] -1 -32 16 A
+T4 ! __dict__ slot disallowed: we already got one
+T5 ! __weakref__ slot disallowed: we already got one
+T6 ['__weakref__'] 0 -32 16 A
+T7 ! __weakref__ slot disallowed: we already got one
+T8 ['__dict__'] -1 -32 16 W
+T9 ['__dict__'] -1 -32 16 W
+Ta ['__dict__'] -1 -32 16 W
+Tb ['__dict__', '__weakref__'] -1 -32 24 S
+Tc ['__dict__', '__weakref__'] -1 -32 24 S
+Td ['__dict__', '__weakref__'] -1 -32 24 S
+Te ['__dict__', '__weakref__'] -1 -32 24 S
+Tf ['__dict__', '__weakref__'] -1 -32 24 S
+Tg ! nonempty __slots__ not supported for subtype of 'int'
+Th ! nonempty __slots__ not supported for subtype of 'int'
+Ti ! nonempty __slots__ not supported for subtype of 'int'
+Tj ! nonempty __slots__ not supported for subtype of 'int'
+Tk ! __dict__ slot disallowed: we already got one
+Tl ['__weakref__'] 16 -32 72 Exception
+Tm ['__weakref__'] 16 -32 72 Exception
+Tn ! __weakref__ slot disallowed: we already got one
+object 16 40 48
+Exception 72 96 104
+StopIteration 80 104 112
+OSError 112 136 144
+deque 216 240 256
+list 40 64 72
+dict 48 72 80
+set 200 224 240
+OrderedDict 112 136 152
+defaultdict 56 80 88
+float 24 48 56
+str 64 88 96

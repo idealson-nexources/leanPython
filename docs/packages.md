@@ -25,7 +25,7 @@ The figures and the table of the ten packages are in README ("Installing package
 
 ## What remains, in this order
 
-1. pandas: the whole suite was run on `85c881c` (22 minutes, three files at a time). Three faults to correct, each with a program in `tests/packages/results/`: `sys.getrefcount(self)` one too low in `__setitem__` (`refcount-setitem.py`), subclasses of `tzinfo` that cannot be pickled (`tzinfo-pickle.py`), the message of `in` (`in-not-iterable.py`).
+1. pandas: the whole suite was run on `85c881c` (22 minutes, three files at a time). The three faults that it showed are corrected (`refcount-setitem.py`, `tzinfo-pickle.py`, `in-not-iterable.py` of `tests/packages/results/` give CPython's output, and `pandas-false-warning.py` with pandas 3.1.2), as are `import-without-library.py` and `kwargs-same-text.py`; the suite itself was not run again.
 2. The ten packages compiled from source on the last version, and `many.py` on it: PACKAGES.md names the commit that it was made with.
 3. Suites never run: scipy, scikit-learn, pyarrow, SQLAlchemy, aiohttp, protobuf, pydantic-core. A guess: they will find faults, as those of pandas and multidict did after their short programs passed.
 4. With `LEANPYTHON_LIB` set and `importlib` loaded, `sysconfig.get_makefile_filename()` called before any variable is read does not give the right file.

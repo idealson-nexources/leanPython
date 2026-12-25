@@ -60,6 +60,19 @@ Nothing is done before the first load of a .so (`start`).
   place reserved at the first question (`classPlace`), filled when the class crosses, or when C passes that address. The place has the size that
   `typeC` will ask (a metaclass written in C has more fields, and so have those made from it): the number never changes while the class lives. It is another number than `hash() << 4`. For other
   objects `id()` is the address of the cell, or that of the block of an object of C.
+- **`__slots__`**: behind the block of a class written in Python stand the `PyMemberDef` of the slots that it adds, `Py_SIZE(type)` of them, at the `tp_basicsize` of its
+  metaclass, as in CPython (`typeC`, `membersSize`). An instance that is a block of C (`inC`: its base is a type of C, or its metaclass is) has their values at these offsets and nowhere
+  else (`nativeSlot`); `subtype_traverse`, `_clear` and `_dealloc` go through them (`eachSlot`). An instance that Lean has shows them in its block from the moment when C asks for its
+  dictionary (`slotsOut`, in `PyObject_GenericGetDict`), not before: C code that reads the offsets without that sees NULL. It always does in an instance of a subclass of `dict`.
+- **A metaclass written in C** may hold more in its classes: `fillNodes` calls its own `tp_traverse` for the node of a class, `unlinkMirror` its own `tp_clear`; its `tp_call`,
+  `tp_new` and `tp_init` are called, and an exception that they leave behind is raised where CPython finds it. `tests/capi/slots.c`, `meta.c`.
+- **A `Py_buffer` that C code changes**: a memoryview made for C code is looked at again when that code returns (`viewsNew`, `viewsHook`), and shows what its `Py_buffer` says then; later
+  changes are not seen. A buffer may be given back through another `Py_buffer`, with `obj` and `buf` alone: its owner is told at once, and its block goes when as many were given back
+  (`lenders`, `lostLoan`).
+- **Memory that the system refuses**: a function that takes a size from C code asks for the block with `newBlockC` or `callocC` and returns NULL with `MemoryError`; from 2 MB on it may be refused.
+  What the interpreter needs for itself comes from `calloc`, never 0: when `malloc` has no more it takes from Lean's allocator, which gets what is kept aside (`strayCalloc`);
+  `cfree`, `crealloc` and `roomOf` then ask whose the memory is (`strays`). `tryCalloc` and `blockAlloc` may give 0: look at it.
+- **The bytecode of a function** is not made because it goes to C: `fillCode` counts the variables and gives the names without it, and `rawKnown` puts the names in its order once it is made.
 - **When a list is synchronised**, for lists that have a live mirror only (chained together):
   C -> Lean (ob_item compared with the last copy, then written into the cell): on entering an exported function that can run arbitrary code or read any object
   (`api`), and when a C function called by Lean returns (`callC`). Exported functions that touch no container (`leaf`: PyLong_FromLong, PyErr_Occurred...) skip it.
@@ -72,7 +85,7 @@ Nothing is done before the first load of a .so (`start`).
 - An `int` out of -5..256 or a `float` has no identity in Lean: crossing twice gives two addresses for one object. Read twice from the same container
   (`ob_item`, or a loan of `lend`) it keeps one address while the container's mirror lives.
 - Keys of the table: the address of the cell; + 2 for a module, + 4 for an instance, which share their cell with their `__dict__`.
-- A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Those whose metaclass is written in C stay for ever.
+- A class that crossed has a block of 3 KB as long as it lives; asking its `id()` does not make it cross. Types made by C code stay for ever.
 - A module made by C code stays for ever: its block holds `md_def` and `md_state`.
 - `_PyX` cannot be the name of an `@[export]`: the Lean function is exported as `PyLean_PyX` and `underscored` makes the symbol lead to it.
 - A C call that does not return, such as the loop of gevent's hub: what C released and that waits in `pool` (`poolKeep`, lowest bit set) is looked at when 16
@@ -93,6 +106,6 @@ Nothing is done before the first load of a .so (`start`).
   ends while another one runs waits for its own. Built-in types and the classes of modules written in Lean are common to all. `PyInterpreterState_New` alone raises: an
   interpreter is made and ended whole. A thread that calls `PyThreadState_Swap` may not have the lock: it looks at its own state (`current`), never at `tstate`.
 - The collector and several interpreters: `worlds` (`Obj.lean`) is the root of the cells that it remembers. It holds `sys.modules`, `sys` and `builtins` of the
-  interpreter that runs, and one cell with those three for each of the others, which `enterInterp` fills when it leaves one: what is known of their objects
-  so stays true while they do not run.
+  interpreter that runs, what the running frames hold during a search (`Gc.inFrames`), and one cell with those three for each of the other interpreters,
+  which `enterInterp` fills when it leaves one: what is known of their objects so stays true while they do not run.
 - `calmIn` and `calmOut` (`Core.lean`): the quick passage between Lean and C when nothing waits (no lent object, no pending call, no other thread that asks for the lock).

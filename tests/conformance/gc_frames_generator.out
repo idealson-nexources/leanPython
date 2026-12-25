@@ -1,0 +1,35 @@
+it runs []
+a
+it waits []
+still []
+it runs again []
+b
+a step on, seen while it waits ['a']
+on its way ['b']
+('c', 6000)
+nothing changed []
+c
+gone ['c']
+it holds itself []
+it waits []
+closed 6000 of a generator that holds itself
+its end ['of a generator that holds itself']
+after its end []
+outer runs []
+6000
+both wait []
+inner runs []
+6000
+both wait again []
+inner has ended ['inner']
+0
+outer waits []
+nothing left ['outer']
+await []
+Wait
+between []
+await []
+Wait
+between []
+6000
+the end ['next']

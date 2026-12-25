@@ -1,0 +1,132 @@
+_contextvars.Context True False final
+_contextvars.ContextVar False False final
+_contextvars.Token False False final
+builtins.ArithmeticError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.AssertionError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.AttributeError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.BaseException False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.BaseExceptionGroup False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.BlockingIOError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.BrokenPipeError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.BufferError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.BytesWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ChildProcessError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ConnectionAbortedError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ConnectionError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ConnectionRefusedError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ConnectionResetError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.DeprecationWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.EOFError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.EncodingWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.Exception False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ExceptionGroup True True ['__weakref__ slot disallowed: we already got one', '__dict__ slot disallowed: we already got one']
+builtins.FileExistsError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.FileNotFoundError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.FloatingPointError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.FutureWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.GeneratorExit False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ImportError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ImportWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.IndentationError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.IndexError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.InterruptedError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.IsADirectoryError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.KeyError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.KeyboardInterrupt False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.LookupError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.MemoryError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ModuleNotFoundError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.NameError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.NoneType False False final
+builtins.NotADirectoryError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.NotImplementedError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.NotImplementedType False False final
+builtins.OSError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.OverflowError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.PendingDeprecationWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.PermissionError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ProcessLookupError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.RecursionError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ReferenceError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ResourceWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.RuntimeError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.RuntimeWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.StopAsyncIteration False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.StopIteration False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.SyntaxError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.SyntaxWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.SystemError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.SystemExit False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.TabError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.TimeoutError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.TypeError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.UnboundLocalError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.UnicodeDecodeError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.UnicodeEncodeError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.UnicodeError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.UnicodeTranslateError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.UnicodeWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.UserWarning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ValueError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.Warning False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.ZeroDivisionError False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.async_generator True False final
+builtins.bool False False final
+builtins.builtin_function_or_method True False final
+builtins.bytearray False False ['ok', 'ok']
+builtins.bytes False False ["nonempty __slots__ not supported for subtype of 'bytes'", "nonempty __slots__ not supported for subtype of 'bytes'"]
+builtins.cell False False final
+builtins.classmethod False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.classmethod_descriptor False False final
+builtins.code True False final
+builtins.complex False False ['ok', 'ok']
+builtins.coroutine True False final
+builtins.dict False False ['ok', 'ok']
+builtins.ellipsis False False final
+builtins.enumerate False False ['ok', 'ok']
+builtins.filter False False ['ok', 'ok']
+builtins.float False False ['ok', 'ok']
+builtins.frame False False final
+builtins.frozenset True False ['__weakref__ slot disallowed: we already got one', 'ok']
+builtins.function True True final
+builtins.generator True False final
+builtins.getset_descriptor False False final
+builtins.int False False ["nonempty __slots__ not supported for subtype of 'int'", "nonempty __slots__ not supported for subtype of 'int'"]
+builtins.list False False ['ok', 'ok']
+builtins.map False False ['ok', 'ok']
+builtins.mappingproxy False False final
+builtins.member_descriptor False False final
+builtins.memoryview True False final
+builtins.method True False final
+builtins.method-wrapper False False final
+builtins.method_descriptor False False final
+builtins.module True True ['__weakref__ slot disallowed: we already got one', '__dict__ slot disallowed: we already got one']
+builtins.object False False ['ok', 'ok']
+builtins.property False False ['ok', 'ok']
+builtins.range False False final
+builtins.reversed False False ['ok', 'ok']
+builtins.set True False ['__weakref__ slot disallowed: we already got one', 'ok']
+builtins.slice False False final
+builtins.staticmethod False True ['ok', '__dict__ slot disallowed: we already got one']
+builtins.str False False ['ok', 'ok']
+builtins.super False False ['ok', 'ok']
+builtins.traceback False False final
+builtins.tuple False False ["nonempty __slots__ not supported for subtype of 'tuple'", "nonempty __slots__ not supported for subtype of 'tuple'"]
+builtins.type True True ["nonempty __slots__ not supported for subtype of 'type'", "nonempty __slots__ not supported for subtype of 'type'"]
+builtins.wrapper_descriptor False False final
+builtins.zip False False ['ok', 'ok']
+collections.OrderedDict True True ['__weakref__ slot disallowed: we already got one', '__dict__ slot disallowed: we already got one']
+datetime.date False False ['ok', 'ok']
+datetime.datetime False False ['ok', 'ok']
+datetime.time False False ['ok', 'ok']
+datetime.timedelta False False ['ok', 'ok']
+datetime.timezone False False final
+datetime.tzinfo False False ['ok', 'ok']
+decimal.Context False False ['ok', 'ok']
+decimal.Decimal False False ['ok', 'ok']
+types.GenericAlias True False ['__weakref__ slot disallowed: we already got one', 'ok']
+types.SimpleNamespace False True ['ok', '__dict__ slot disallowed: we already got one']
+types.UnionType False False final
+weakref.CallableProxyType False False final
+weakref.ProxyType False False final
+weakref.ReferenceType False False ['ok', 'ok']

@@ -628,7 +628,7 @@ def setItem (dst t : Value) (set : Option Acc) (v : Value) (index : Int) (size :
 -- ============================================================
 
 def carg (tag : Char) (ffi : USize) (val : ByteArray) (obj : Value) (copy : ByteArray := .empty) (own : Value := .unbound) : BaseIO Value := do
-  mkInst cargT ({ tag, ffi, val, obj, copy, own } : CArg)
+  mkInst0 cargT ({ tag, ffi, val, obj, copy, own } : CArg)
 def ptrArg (tag : Char) (p : USize) (obj : Value) : M Value := do
   let b ← room 16
   poke64 (← dataPtr b) p
@@ -1896,7 +1896,7 @@ def initTypes : BaseIO Unit := do
       read := fun i n => do memRead ((← (← r.get).loc.at) + i.toUSize) n
       write := fun i b => do memWrite ((← (← r.get).loc.at) + i.toUSize) b
       addr := some do (← r.get).loc.at }
-    return { obj := v, store := .mem raw, format := s.format, item := e.size, shape := s.shape, strides := stridesOf s.shape e.size, ro := false })
+    return { owner := v, store := .mem raw, format := s.format, item := e.size, shape := s.shape, strides := stridesOf s.shape e.size, ro := false })
   -- structures and unions
   for t in [structT, unionT] do
     regStatic t "__new__" fun a _ => newFrom a

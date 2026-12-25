@@ -172,7 +172,13 @@ def wrapFn (wrap : String) (f : USize) : Fn :=
   | "wrap_setattr" => one 2 fun a => do hackCheck a[0]! f "__setattr__"; statusRes (← callV f a)
   | "wrap_delattr" => one 1 fun a => do hackCheck a[0]! f "__delattr__"; statusRes (← callV f a #[0])
   | "wrap_call" => fun a kw => do obj #[a[0]!, .tuple (a.extract 1 a.size), ← packKw kw]
-  | "wrap_init" => fun a kw => do statusRes (← callV f #[a[0]!, .tuple (a.extract 1 a.size), ← packKw kw])
+  | "wrap_init" => fun a kw => do
+    let r ← statusRes (← callV f #[a[0]!, .tuple (a.extract 1 a.size), ← packKw kw])
+    -- the caller of the class would find it
+    if ← errSet then
+      let who ← reprV (← typeOfM a[0]!)
+      return ← resultAll noneC (pure who)
+    return r
   | "wrap_del" => one 0 fun a => do discard <| callV f a; check; return .none
   | "wrap_next" => one 0 fun a => do
     let r ← callV f a
@@ -360,6 +366,8 @@ def slotFn (slot : String) (find : Find) (own : Option Value) : Option Clo :=
     let r ← must (← fromC a) "__init__" (← tup args) (← kwOf kw)
     if !(r matches .none) then typeError s!"__init__() should return None, not '{← typeName r}'"
   | "tp_new" => some fun t args kw _ _ => obj do
+    -- `type_new` finds the exception that was there before it
+    if let some (.cls r) := own then if isCls (.cls r) typeT then if let some e ← getErr then throw e
     let c ← fromC t
     let g ← match own with
       | some o =>

@@ -251,15 +251,17 @@ n = N()
 print("divmod of a proxy:", t(lambda: divmod(weakref.proxy(n), 1)))
 print("GeneratorType[int]:", t(lambda: types.GeneratorType[int]), "reversed[int]:", t(lambda: reversed[int]))
 print("enable_load_extension:", hasattr(sqlite3.Connection, "enable_load_extension"))
+print("the dict of int:", t(lambda: type(object.__getattribute__(int, "real")).__name__))
 ```
 
 ```text
-CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False
-here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True
+CPython: divmod of a proxy: divmod / GeneratorType[int]: TypeError reversed[int]: TypeError / enable_load_extension: False / the dict of int: AttributeError
+here:    divmod of a proxy: TypeError / GeneratorType[int]: generator[int] reversed[int]: reversed[int] / enable_load_extension: True / the dict of int: getset_descriptor
 ```
 
 - `__divmod__` is missing in `ProxyType` and `CallableProxyType`.
 - `__class_getitem__` is too much in generators, coroutines, `reversed` and the wrapper of `lru_cache`.
+- `object.__getattribute__` on a built-in class: CPython keeps the dict of its static types elsewhere (in the interpreter), so the class seems to have nothing of its own. The classes of a program, and those made from a spec, are as here (`tests/conformance/class_own_attributes.py`).
 - CPython has `enable_load_extension` only when built with `--enable-loadable-sqlite-extensions`, as distributions do: keep it.
 
 ### 3.2 Members that a class inherits instead of having them
@@ -424,6 +426,50 @@ here:    -1
 ```
 
 `find`, `rfind`, `index`, `rindex`, `count`, `startswith` and `endswith` of CPython's `bytearray` note where the bytes are and how many before they convert their arguments (`bytearrayobject.c:1125-1199`, `bytes_methods.c`), and hold no export: when `__index__` or `__buffer__` changes the size, they search the old memory. `b[i] = x` and `b[i:j] = x` can write there, and CPython 3.12.16 may end with a segmentation fault. The other methods (`split`, `replace`, `strip`, `translate`, `join`…) convert first, then read what is there. Here all of them do. Nothing to correct: a program of `tests/conformance` must not depend on it.
+
+### 3.11 Counts of references while a function written in C calls the object
+
+```python
+import functools, operator; from sys import getrefcount as rc
+seen = []
+class C:
+    def __call__(self, *a): seen.append(rc(self)); return 1
+    def m(self): seen.append(rc(self))
+    def __index__(self): seen.append(rc(self)); return 0
+    def __str__(self): seen.append(rc(self)); return ""
+c = C(); list(map(c, [1])); list(filter(c, [1])); functools.partial(c)(); sorted([1], key=c); max([1], key=c); operator.methodcaller("m")(c); "%s" % c; "{}".format(c); memoryview(b"a")[c]; print(*seen)
+```
+
+```text
+CPython: 4 4 4 4 5 6 4 7 4
+here:    5 6 5 6 6 4 8 7 5
+```
+
+One or two more here, or less, whatever holds the object: the operations of the language themselves are right (`tests/conformance/special_methods_refs.py`, `operations_seen.py`, and `docs/runtime.md` for what adds or loses one). No program is known that decides by these.
+
+### 3.12 The place of an error in a test that is only a name
+
+```python
+import traceback
+class X:
+    def __bool__(s): raise ValueError
+x = X()
+def f(): return 1 if x else 2
+try: f()
+except ValueError as e: print(traceback.format_tb(e.__traceback__.tb_next)[0].split(chr(10))[2].strip())
+```
+
+```text
+CPython: ^
+here:    ^^^^^^^^^^^^^^^^^^^^
+```
+
+When `__bool__` raises, a traceback marks the statement and not the name. The names of variables have no position in the tree (`E.loc`, `Code.lean`), and `evalCond` sets none: that would cost something in every loop. `f_lasti` is then the first instruction of the line that may run code. Outside of tracing, it is the call itself where CPython has moved to the last cache entry of `CALL`, once the function that runs is one of Python. Before it runs, a generator is at its `RESUME`, in CPython at its `RETURN_GENERATOR`.
+
+### 3.13 `sys.exit` while a sub-interpreter starts
+
+`sys.exit(4)` in a `sitecustomize` that runs for a new interpreter (`_xxsubinterpreters.create()`) ends the whole program in CPython, with status 4. Here `create` raises
+`RuntimeError: interpreter creation failed`, as for the other errors of `site`, but without a word about the exit. `Capi.interpStart` in `Interpreter/Core.lean` is the place.
 
 ## 4. Limits of the design
 

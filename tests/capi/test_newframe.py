@@ -35,6 +35,10 @@ class Key(str):
     __hash__ = str.__hash__
     def __eq__(self, other): return str.__eq__(self, other)
 odd = {Key("x"): 1, "__builtins__": __builtins__}; r = newframe.frame(some.__code__, odd); print("odd names", r.f_back, r.f_globals is odd)
+# where they are before they run; the code of a module begins before its first line
+v = compile("def f():\n v = 1\n class Free: w = v\n class Plain: a = 1\n async def co(): pass\n return (yield)", "f", "exec")
+codes = [v, compile("\n\nx = 1", "f", "exec"), compile("1", "f", "eval"), compile("1", "f", "single"), v.co_consts[0], *[c for c in v.co_consts[0].co_consts if hasattr(c, "co_name")]]
+for c in codes: r = newframe.frame(c, globals(), {}); print(c.co_name, r.f_lineno, r.f_lasti)
 # the same where every function runs its bytecode: an option that CPython does not know, and leaves alone
 if "again" not in sys.argv:
     import subprocess
