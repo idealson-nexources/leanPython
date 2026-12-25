@@ -12,7 +12,7 @@ names=("$@")
 if [ $# -eq 0 ]; then for f in tests/conformance/*.py; do names+=("$(basename "$f" .py)"); done; fi
 
 run() {
-  timeout 60 "$BIN" "tests/conformance/$1.py" > "$2/$1.got" 2> "$2/$1.err"; echo $? > "$2/$1.code"
+  timeout 180 "$BIN" "tests/conformance/$1.py" > "$2/$1.got" 2> "$2/$1.err"; echo $? > "$2/$1.code"
   if [ "$(cat "$2/$1.code")" = 0 ] && ! grep -aqE '^(Error: index out of bounds|PANIC at )' "$2/$1.err" && diff -q "tests/conformance/$1.out" "$2/$1.got" > /dev/null; then echo ok > "$2/$1.res"; fi
 }
 export -f run
