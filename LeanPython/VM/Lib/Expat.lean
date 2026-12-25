@@ -131,6 +131,9 @@ structure P where
   pending : Option Value := none
   /-- `XML_Parse` runs. -/
   busy : Bool := false
+  /-- The buffer of expat: its size, and how much of it was read before what is left. -/
+  room : Nat := 0
+  past : Nat := 0
   evIdx : Int := -1
   proc : Proc := .prologInit
   started : Bool := false
@@ -1480,12 +1483,28 @@ def mayRead (c : C) : M Unit := do
     c.modify ({ · with err := code "FINISHED" })
     throwErr c (code "FINISHED")
 
-/-- `XML_Parse`. -/
-def feed (c : C) (data : ByteArray) (final : Bool) : M Unit := do
+/-- `XML_GetBuffer`: is there room for `n` bytes, or is what is left moved, in this buffer or in a new one? Then the place of the last event is lost. -/
+def getBuffer (c : C) (n : Nat) : BaseIO Bool := do
+  let p ← c.get
+  let held := p.buf.size + p.raw.size
+  if p.room != 0 && p.past + held + n ≤ p.room then return false
+  let past := min p.past 1024
+  let need := past + held + n
+  let mut room := p.room
+  if need > room then
+    room := if room ≤ p.past then 1024 else room - p.past
+    room := 2 * room
+    while room < need do room := 2 * room
+  c.modify ({ · with room, past, ev := none, evIdx := -1 })
+  return true
+
+/-- `XML_Parse`; `room`: how many bytes the caller asked room for. -/
+def feed (c : C) (data : ByteArray) (final : Bool) (room : Nat := data.size) : M Unit := do
   if (← c.get).busy then throwErr c 0
   mayRead c
+  let moved ← getBuffer c room
   -- after an error the place of the error is counted again, from the start of the data that is left
-  if (← c.get).proc == .error then
+  if !moved && (← c.get).proc == .error then
     let i := (← sync c).idx
     c.modify ({ · with ptr := 0 })
     discard <| sync c
@@ -1510,7 +1529,7 @@ def feed (c : C) (data : ByteArray) (final : Bool) : M Unit := do
     if n > 0 then
       let i ← byteIndex c
       moveTo c n
-      c.modify fun p => { p with evIdx := i, ev := none, buf := p.buf.extract n p.buf.size, ptr := 0, bom := false }
+      c.modify fun p => { p with evIdx := i, ev := none, buf := p.buf.extract n p.buf.size, ptr := 0, bom := false, past := p.past + n }
     if final then c.modify ({ · with finished := true })
     pending
 
@@ -1625,7 +1644,7 @@ initialize
         | .bytearray _ => pure ((← bytesOf? r).getD .empty)
         | _ => typeError s!"read() did not return a bytes object (type={← typeName r})"
       if b.size > 2048 then valueError s!"read() returned too much data: 2048 bytes requested, {b.size} returned"
-      feed c b b.isEmpty
+      feed c b b.isEmpty 2048
       if b.isEmpty then break
     flush c
     return .int 1
