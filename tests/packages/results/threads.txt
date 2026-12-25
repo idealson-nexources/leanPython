@@ -1,65 +1,18 @@
-threads.sh, 8 threads, 60 s each; Pillow is the second run, with save() on a copy
 ok        cryptography
-          cpython: 818095 jobs, memory 33 MB now, 34 MB at most
-          ours: 280963 jobs, memory 106 MB now, 106 MB at most
+          cpython: 943095 jobs, memory 33 MB now, 34 MB at most
+          ours: 303686 jobs, memory 111 MB now, 111 MB at most
 ok        lxml
-          cpython: 500091 jobs, memory 29 MB now, 29 MB at most
-          ours: 83621 jobs, memory 100 MB now, 100 MB at most
-ok        numpy
-          cpython: 473471 jobs, memory 58 MB now, 62 MB at most
-          ours: 102682 jobs, memory 175 MB now, 175 MB at most
-ok        orjson
-          cpython: 1384019 jobs, memory 19 MB now, 19 MB at most
-          ours: 55430 jobs, memory 693 MB now, 693 MB at most
-ok        psycopg2
-          cpython: 332417 jobs, memory 27 MB now, 27 MB at most
-          ours: 96427 jobs, memory 108 MB now, 108 MB at most
+          cpython: 512565 jobs, memory 29 MB now, 30 MB at most
+          ours: 100871 jobs, memory 106 MB now, 106 MB at most
 ok        pillow
-          cpython: 362380 jobs, memory 40 MB now, 42 MB at most
-          ours: 136965 jobs, memory 138 MB now, 145 MB at most
-
-threads.py NAME 0: bytes lost by each job, one thread, LeanPython
-cryptography sha 5146 times [43, 0, 0] 
-cryptography ctr 18713 times [0, 0, 0] 
-cryptography seal 46027 times [0, 0, 0] 
-cryptography open 44741 times [0, 0, 0] 
-cryptography bad 31569 times [0, 0, 0] 
-cryptography fernet 4483 times [0, 0, 0] 
-cryptography sign 1826 times [0, 0, 0] 
-cryptography verify 9902 times [0, 0, 0] 
-cryptography size 305317 times [0, 0, 0] 
-lxml parse 2747 times [269, 14, 5] 
-lxml parse_text 4268 times [3, -4, 3] 
-lxml same_tree 11939 times [1, 4, 0] 
-lxml xpath 5621 times [-3, 2, -3] 
-lxml walk 770 times [42, -16, 21] 
-lxml xslt 2754 times [2, -2, 5] 
-lxml html 2149 times [38, 47, 87] LOSES MEMORY
-lxml bad 8848 times [-7, 0, 0] 
-lxml build 1676 times [9, -10, 9] 
-numpy sort 7967 times [141, 0, 0] 
-numpy ints 1190 times [0, 0, 0] 
-numpy total 24708 times [19, 0, 0] 
-numpy fft 2712 times [1, 0, 0] 
-numpy unique 927 times [0, 0, 0] 
-numpy obj 7539 times [0, 0, 0] 
-numpy take 63132 times [0, 0, 0] 
-numpy char 717 times [5, 0, 0] 
-numpy where 13819 times [0, 0, 0] 
-numpy concat 27252 times [0, 0, 0] 
-numpy objects 110088 times [0, 0, 0] 
-numpy copy 51600 times [0, 0, 0] 
-numpy vec 5869 times [0, 0, 0] 
-numpy bad 59486 times [0, 0, 0] 
-pillow frombytes 11836 times [15, 0, 0] 
-pillow resize 1954 times [0, 0, 0] 
-pillow blur 2932 times [0, 0, 0] 
-pillow rotate 9146 times [0, 0, 0] 
-pillow open 1998 times [0, 0, 0] 
-pillow png 818 times [0, 0, 0] 
-pillow jpeg 2406 times [0, 0, 0] 
-pillow draw 8703 times [0, 0, 0] 
-pillow bad 5532 times [2, 0, 0] 
-pillow chops 16064 times [0, 0, 0] 
-pillow hist 56391 times [0, 0, 0] 
-pillow point 6446 times [0, 0, 0] 
+          cpython: 451851 jobs, memory 38 MB now, 41 MB at most
+          ours: 182950 jobs, memory 151 MB now, 152 MB at most
+ok        numpy
+          cpython: 604068 jobs, memory 60 MB now, 60 MB at most
+          ours: 143108 jobs, memory 192 MB now, 196 MB at most
+ok        orjson
+          cpython: 1740248 jobs, memory 19 MB now, 19 MB at most
+          ours: 89071 jobs, memory 88 MB now, 100 MB at most
+ok        psycopg2
+          cpython: 435619 jobs, memory 28 MB now, 28 MB at most
+          ours: 131169 jobs, memory 112 MB now, 114 MB at most

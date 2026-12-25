@@ -1,12 +1,1 @@
-multidict status 1 192 s: 11 failed, 4821 passed, 197 skipped in 181.28s (0:03:01)   expected: 4819 pass, 197 skipped; 13 fail that pass with CPython (12: names of keyword arguments; 1: count of references)
-greenlet status 1 181 s: FAILED (failures=1, skipped=7)   expected: 172 run, 1 fails: the main greenlet of a finished thread is kept
-cffi status 0 382 s: 1958 passed, 103 skipped, 4 xfailed, 21 warnings in 375.61s (0:06:15)   expected: 1958 pass, 103 skipped, none fails
-lxml status 0 26 s: OK   expected: 2036 run, none fails
-pillow status 2 19 s: 5 skipped, 6 warnings, 1 error in 12.99s   expected: 5005 pass, 713 skipped, none fails
-psycopg2 status 0 36 s: OK (skipped=20)   expected: 749 run, 20 skipped, none fails, as CPython
-gevent status 0 162 s: 130 files of 135 as CPython   expected: as CPython: suites/gevent.txt, but 3 tests of 2174: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test holds
-cryptography status 1 204 s: CPython {'passed': 4626, 'skipped': 197, 'error': 1}   expected: as CPython: suites/cryptography.txt
-numpy status 1 565 s: CPython {'passed': 48161, 'skipped': 418, 'xfailed': 30, 'error': 8, 'xpassed': 1, 'failed': 3}   expected: as CPython: suites/numpy.txt, but in 4 files: test_item_selection and test_nditer (1 fails in each), test_extending (1 more skipped), test_direct (5 more skipped); test_multiarray's test_tracemalloc failed in one pass, and PACKAGES.md does not count it: to be settled
-pillow status 0 90 s: 5583 passed, 141 skipped, 3 xfailed, 27 warnings in 83.18s (0:01:23)   expected: 5005 pass, 713 skipped, none fails
-gevent status 0 179 s: 133 files of 135 as CPython   expected: as CPython: suites/gevent.txt, but 3 tests of 2174: one is slower than its limit of 0.2 s, two find a greenlet that an earlier test holds
-pandas status 1 1311 s: CPython {'passed': 75242, 'xfailed': 187, 'skipped': 8874, 'failed': 106, 'error': 116}   expected: as CPython: suites/pandas.txt, but test_hashtable (6 want two NaNs to differ for `is`); 174 files were never run with LeanPython
+multidict status 1 168 s: 5 failed, 4828 passed, 196 skipped in 157.77s (0:02:37)   expected: 4819 pass, 197 skipped; 13 fail that pass with CPython (12: names of keyword arguments; 1: count of references)

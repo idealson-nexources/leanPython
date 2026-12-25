@@ -5,7 +5,7 @@
 ........................................................................ [  7%]
 ........................................................................ [  8%]
 ........................................................................ [ 10%]
-.....................FF................................................. [ 11%]
+........................................................................ [ 11%]
 ..................................................F..................... [ 12%]
 ........................................................................ [ 14%]
 ....s................................................................... [ 15%]
@@ -19,7 +19,7 @@
 .......................................ssss............................. [ 27%]
 ..............................ss........................................ [ 28%]
 ........................................................................ [ 30%]
-........FF.............................................................. [ 31%]
+........................................................................ [ 31%]
 .....................................F.................................. [ 32%]
 ...............................................................s........ [ 34%]
 ........................................................................ [ 35%]
@@ -35,7 +35,7 @@
 ........................................................................ [ 50%]
 ........................................................................ [ 51%]
 ........................................................................ [ 52%]
-.............................................................FF......... [ 54%]
+........................................................................ [ 54%]
 ........................................................................ [ 55%]
 ..................F..................................................... [ 57%]
 ............................................s........................... [ 58%]
@@ -64,27 +64,11 @@ ss..ss.s.s.s.s.sssss.s.sss.............................................. [ 83%]
 ........................................................................ [ 91%]
 ........................................................................ [ 93%]
 ........................................................................ [ 94%]
-s....s.......................................................s...ssss... [ 95%]
+.....s.......................................................s...ssss... [ 95%]
 ....F..................................................ssssssssssssss... [ 97%]
 ........................................................................ [ 98%]
 .............................................................            [100%]
 =================================== FAILURES ===================================
-_________ test_from_kwargs_with_an_equal_str_subclass_key[ci-py-False] _________
-tests/test_keys_dedup.py:378: in test_from_kwargs_with_an_equal_str_subclass_key
-    assert d.getall("a") == [v for _, v in pairs]
-E   AssertionError: assert ['2'] == ['1', '2']
-E     
-E     At index 0 diff: '2' != '1'
-E     Right contains one more item: '2'
-E     Use -v to get more diff
-_________ test_from_kwargs_with_an_equal_str_subclass_key[ci-py-True] __________
-tests/test_keys_dedup.py:378: in test_from_kwargs_with_an_equal_str_subclass_key
-    assert d.getall("a") == [v for _, v in pairs]
-E   AssertionError: assert ['1'] == ['2', '1']
-E     
-E     At index 0 diff: '1' != '2'
-E     Right contains one more item: '1'
-E     Use -v to get more diff
 _________ TestMutableMultiDict.test_non_interned_keyword_names[ci-py] __________
 tests/test_mutable_multidict.py:142: in test_non_interned_keyword_names
     assert key is not sys.intern("key")
@@ -97,42 +81,12 @@ tests/test_mutable_multidict.py:142: in test_non_interned_keyword_names
 E   AssertionError: assert 'key' is not 'key'
 E    +  where 'key' = <built-in function intern>('key')
 E    +    where <built-in function intern> = sys.intern
-_________ test_from_kwargs_with_an_equal_str_subclass_key[cs-py-False] _________
-tests/test_keys_dedup.py:378: in test_from_kwargs_with_an_equal_str_subclass_key
-    assert d.getall("a") == [v for _, v in pairs]
-E   AssertionError: assert ['2'] == ['1', '2']
-E     
-E     At index 0 diff: '2' != '1'
-E     Right contains one more item: '2'
-E     Use -v to get more diff
-_________ test_from_kwargs_with_an_equal_str_subclass_key[cs-py-True] __________
-tests/test_keys_dedup.py:378: in test_from_kwargs_with_an_equal_str_subclass_key
-    assert d.getall("a") == [v for _, v in pairs]
-E   AssertionError: assert ['1'] == ['2', '1']
-E     
-E     At index 0 diff: '1' != '2'
-E     Right contains one more item: '1'
-E     Use -v to get more diff
 _________ TestMutableMultiDict.test_non_interned_keyword_names[cs-py] __________
 tests/test_mutable_multidict.py:142: in test_non_interned_keyword_names
     assert key is not sys.intern("key")
 E   AssertionError: assert 'key' is not 'key'
 E    +  where 'key' = <built-in function intern>('key')
 E    +    where <built-in function intern> = sys.intern
-_________ test_from_kwargs_with_an_equal_str_subclass_key[cs-c-False] __________
-tests/test_keys_dedup.py:376: in test_from_kwargs_with_an_equal_str_subclass_key
-    assert [str(k) for k in d] == ["a"]
-E   AssertionError: assert ['a', 'a'] == ['a']
-E     
-E     Left contains one more item: 'a'
-E     Use -v to get more diff
-__________ test_from_kwargs_with_an_equal_str_subclass_key[cs-c-True] __________
-tests/test_keys_dedup.py:376: in test_from_kwargs_with_an_equal_str_subclass_key
-    assert [str(k) for k in d] == ["a"]
-E   AssertionError: assert ['a', 'a'] == ['a']
-E     
-E     Left contains one more item: 'a'
-E     Use -v to get more diff
 __________ TestMutableMultiDict.test_non_interned_keyword_names[cs-c] __________
 tests/test_mutable_multidict.py:142: in test_non_interned_keyword_names
     assert key is not sys.intern("key")
@@ -146,15 +100,9 @@ E   AssertionError: assert (4294967295 - 4294967295) == 2
 E    +  where 4294967295 = <built-in function getrefcount>('content-type')
 E    +    where <built-in function getrefcount> = sys.getrefcount
 =========================== short test summary info ============================
-FAILED tests/test_keys_dedup.py::test_from_kwargs_with_an_equal_str_subclass_key[ci-py-False]
-FAILED tests/test_keys_dedup.py::test_from_kwargs_with_an_equal_str_subclass_key[ci-py-True]
 FAILED tests/test_mutable_multidict.py::TestMutableMultiDict::test_non_interned_keyword_names[ci-py]
 FAILED tests/test_mutable_multidict.py::TestMutableMultiDict::test_non_interned_keyword_names[ci-c]
-FAILED tests/test_keys_dedup.py::test_from_kwargs_with_an_equal_str_subclass_key[cs-py-False]
-FAILED tests/test_keys_dedup.py::test_from_kwargs_with_an_equal_str_subclass_key[cs-py-True]
 FAILED tests/test_mutable_multidict.py::TestMutableMultiDict::test_non_interned_keyword_names[cs-py]
-FAILED tests/test_keys_dedup.py::test_from_kwargs_with_an_equal_str_subclass_key[cs-c-False]
-FAILED tests/test_keys_dedup.py::test_from_kwargs_with_an_equal_str_subclass_key[cs-c-True]
 FAILED tests/test_mutable_multidict.py::TestMutableMultiDict::test_non_interned_keyword_names[cs-c]
 FAILED tests/test_multidict.py::test_ascii_identity_refcounts_are_balanced - ...
-11 failed, 4821 passed, 197 skipped in 181.28s (0:03:01)
+5 failed, 4828 passed, 196 skipped in 157.77s (0:02:37)
