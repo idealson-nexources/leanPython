@@ -1054,6 +1054,17 @@ def remind : BaseIO Unit := setDue
 @[extern c inline "({ extern int getrusage(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); extern long sysconf(int); size_t k_ = 0; if (#1) { long u_[40] = {0}; if (getrusage(0, u_) == 0) k_ = u_[4]; } else { char b_[100]; int f_ = open(\"/proc/self/statm\", 02000000); if (f_ >= 0) { long n_ = read(f_, b_, 99); close(f_); if (n_ > 0) { b_[n_] = 0; char* p_ = b_; while (*p_ && *p_ != ' ') p_++; while (*p_ == ' ') p_++; while (*p_ >= '0' && *p_ <= '9') k_ = 10 * k_ + (*p_++ - '0'); k_ *= sysconf(30) / 1024; } } } k_; })"]
 private opaque memoryPrim (most : Bool) : BaseIO USize
 @[noinline] def memory (most : Bool) : BaseIO Nat := return (← memoryPrim most).toNat
+/-- Processor time of the process, in microseconds. -/
+@[extern c inline "({ extern int clock_gettime(int, void*); long t_[2] = {0}; clock_gettime(2, t_); (size_t)(t_[0] * 1000000 + t_[1] / 1000); })"]
+private opaque cpuPrim : BaseIO USize
+@[noinline] def cpu : BaseIO Nat := return (← cpuPrim).toNat
+/-- Limits in KB, 0 if there is none: of addresses (`RLIMIT_AS`, `RLIMIT_DATA`), or of memory, for the control group of the process, as a container shows it. -/
+@[extern c inline "({ extern int getrlimit(int, void*); extern int open(const char*, int, ...); extern long read(int, void*, size_t); extern int close(int); size_t k_ = 0; \
+  if (#1) { size_t a_[2], b_[2]; if (getrlimit(9, a_)) a_[0] = -1; if (getrlimit(2, b_) == 0 && b_[0] < a_[0]) a_[0] = b_[0]; k_ = a_[0] == (size_t)-1 ? 0 : a_[0] / 1024; } \
+  else { char b_[32]; int f_ = open(\"/sys/fs/cgroup/memory.max\", 02000000); if (f_ < 0) f_ = open(\"/sys/fs/cgroup/memory/memory.limit_in_bytes\", 02000000); \
+    if (f_ >= 0) { long n_ = read(f_, b_, 31); close(f_); for (long i_ = 0; i_ < n_ && b_[i_] >= '0' && b_[i_] <= '9'; i_++) k_ = 10 * k_ + (b_[i_] - '0'); k_ /= 1024; if (k_ >> 40) k_ = 0; } } k_; })"]
+private opaque limitPrim (addresses : Bool) : BaseIO USize
+@[noinline] def limit (addresses : Bool) : BaseIO Nat := return (← limitPrim addresses).toNat
 @[extern c inline "({ extern void mi_collect(_Bool); mi_collect(1); lean_box(0); })"] private opaque giveBackPrim : BaseIO Unit
 /-- Give the pages that have nothing any more to the system now, which the allocator would do some time later: about 0.1 ms for a MB. -/
 def giveBack : BaseIO Unit := do
