@@ -52,3 +52,20 @@ text   new each 1000, 1 clients:     50.4 a request [101244, 104276, 110940, 107
 text   new each    1, 1 clients:    193.5 a request [113336, 118896, 127136, 134392, 139280, 143896, 146952, 149468, 152664, 155340, 157364, 158124, 159940, 164244]
 text   new each 1000, 8 clients:     59.6 a request [113464, 109400, 125080, 119188, 115964, 118900, 120556, 120740, 126912, 143096, 143508, 137264, 154168, 144332]
 error  new each    1, 1 clients:    216.1 a request [109448, 110716, 112692, 115872, 119124, 120388, 123984, 125172, 126196, 129560, 130412, 132472, 133264, 136036]
+
+== with tasks stopped while they hold 100 KB and clients that leave in the middle of 100 KB (1 request in 50 each); 85c881c with the correction of stackMoved and nested
+ok        uvicorn-uvloop 
+    cpython: 17 s; KB [29892, 29976, 29916, 29924, 30528, 30172, 29992, 29992, 30160, 29948]; -5.7 bytes a request in the second half; threads 1 to 1, files 15 to 15, objects 23277 to 23260; other tracebacks 0
+    ours: 72 s; KB [123824, 126436, 123328, 123392, 124312, 125288, 125392, 124624, 122184, 122336]; -75.6 bytes a request in the second half; threads 2 to 2, files 22 to 22, objects 25680 to 25679; other tracebacks 0
+ok        aiohttp 
+    cpython: 25 s; KB [43864, 44216, 44620, 45032, 45508, 45888, 46168, 46620, 47020, 47276]; 35.5 bytes a request in the second half GROWS; threads 1 to 1, files 9 to 8, objects 35590 to 35590; other tracebacks 2000
+    ours: 140 s; KB [150964, 174384, 178640, 176684, 177652, 177276, 154492, 178812, 157996, 179948]; 68.4 bytes a request in the second half; threads 2 to 2, files 15 to 15, objects 35866 to 35866; other tracebacks 2000
+ok        uvicorn 
+    cpython: 44 s; KB [28984, 29528, 29972, 30328, 30328, 30648, 30984, 31064, 31352, 31688]; 26.6 bytes a request in the second half GROWS; threads 1 to 1, files 9 to 8, objects 23347 to 23347; other tracebacks 0
+    ours: 128 s; KB [107876, 108184, 107944, 108080, 107988, 107880, 112500, 108892, 108812, 110604]; 69.7 bytes a request in the second half; threads 2 to 2, files 15 to 15, objects 26132 to 26138; other tracebacks 0
+ok        gevent-stream 
+    cpython: 29 s; KB [27064, 27276, 27272, 27196, 27252, 27264, 27196, 27196, 27208, 27212]; -0.4 bytes a request in the second half; threads 1 to 1, files 7 to 7, objects 18716 to 18720; other tracebacks 18
+    ours: 119 s; KB [162340, 168488, 169340, 184920, 191536, 193640, 192216, 207476, 225932, 226244]; 278.2 bytes a request in the second half; threads 2 to 2, files 14 to 14, objects 19594 to 19560; other tracebacks 0
+ok        gevent-pywsgi 
+    cpython: 81 s; KB [29184, 29200, 29216, 29216, 29216, 29216, 29216, 29216, 29216, 29216]; 0.0 bytes a request in the second half; threads 1 to 1, files 8 to 7, objects 20139 to 20142; other tracebacks 6000
+    ours: 352 s; KB [186772, 197960, 206336, 208264, 217372, 222444, 233172, 241400, 243336, 233540]; 94.7 bytes a request in the second half; threads 2 to 2, files 13 to 14, objects 22220 to 22218; other tracebacks 6000
