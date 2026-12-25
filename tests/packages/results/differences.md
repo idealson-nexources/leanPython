@@ -2,6 +2,14 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+## 5c54401 (`main`, after the merge of macOS/ARM64) against 34b8a42
+
+Nothing differs in what was run: `tests/capi/run.sh` (19 ok), wheels of the ten native packages, the 11 steps of `tests/packages.sh` (`tools`), nine of the ten packages from source.
+numpy from source was stopped before its end, not measured: a newer version is to be measured whole.
+
+msgspec does not import (tried with 0.18.6, 0.20.0, 0.22.0 and 0.23.0; CPython 3.12 imports 0.23.0): `RuntimeError: Failed to get offset for 'type'`, for every `Struct` with a field. Also a fault of 34b8a42, not new.
+Cause: CPython keeps the `PyMemberDef` of `__slots__` behind the class, at `type + Py_TYPE(type)->tp_basicsize`, and their number in `Py_SIZE(type)`; here `Py_SIZE` is 0. `slots/slots.c` and `slots/test_slots.py` show it without msgspec.
+
 ## 34b8a42 (code of ba0a921): the same programs again and again
 
 `repeat.py`; results in `34b8a42/`. 21 programs with threads, 30 or 50 times, and `pool-in-threads.py` 50 times: 980 runs, all as CPython. d8b80c6 crashed there: uvloop 4 of 50, asyncio 2 of 50.

@@ -6,3 +6,4 @@ ok     lxml 185 s
 ok     pillow 21 s
 ok     python-ldap 10 s
 ok     cryptography 60 s
+ok     gevent 156 s
