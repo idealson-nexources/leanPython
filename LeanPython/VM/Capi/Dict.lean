@@ -121,12 +121,12 @@ def settleAt (o : USize) (r : U) (i : Nat) : BaseIO Unit := do
 def settle (o : USize) (r : U) (late := false) : BaseIO Unit := do
   let d ← rdDict r
   for t in (← (← extraOf o).get).lent.toArray.map (·.1) do settleTag o d t (moved := true) late
-/-- Dicts that lent much, which wait for the next collection. -/
-initialize owing : Cell (Std.HashSet USize) ← mkCell {}
+/-- Dicts that lent much, which wait for the next collection, with the address of their cell. -/
+initialize owing : Cell (Std.HashMap USize USize) ← mkCell {}
 initialize settleHook.set fun o r => do
   if (← hasFlag o fDict) && (← lends o) then
     if (← (← extraOf o).get).lent.size ≤ 32 then settle o r (late := true)
-    else owing.modify (·.insert o)
+    else owing.modify (·.insert o r.raw)
 def dictPut (o : USize) (r : U) (h : UInt64) (k v : Value) : M Unit := do
   dictSetH r h k v
   if ← lends o then if let some i ← (← rdDict r).find h k eqv then settleAt o r i
@@ -142,8 +142,12 @@ def taking {α : Type} (o : USize) (k : Value) (act : M α) : M α := do
 /-- The name of a `_Py_Identifier`. -/
 def idText (id : USize) : M Value := do utf8At (← peek id)
 
-@[export PyDict_New] def dictNew : BaseIO USize := do toC (← mkDict Dict.empty)
-@[export PyLean_PyDict_NewPresized] def dictPresized (_ : USize) : BaseIO USize := do toC (← mkDict Dict.empty)
+/-- Lean learns of the dict when C does something with it (`read`): a parser makes them by the million, and many stay empty. -/
+@[export PyDict_New] def dictNew : BaseIO USize := do
+  let p ← quickNew (← dictTy) dictSize
+  poke (p + Off.dict.ma_version_tag) (← nextDictTag)
+  return p
+@[export PyLean_PyDict_NewPresized] def dictPresized (_ : USize) : BaseIO USize := dictNew
 @[export PyDict_GetItemWithError] def dictGetE (o k : USize) : BaseIO USize := do
   let q ← known o k
   if q != noWay then return q

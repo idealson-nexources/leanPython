@@ -249,10 +249,11 @@ private def settleAll : BaseIO Unit := do
       if w == 0 then pure true else if let .module r := ← getV w then pure !(← inModules r) else pure true
     if gone then decRef p else keptMods.modify (·.push (p, n))
   settleCells (← cellsLent.get).size
-  for p in ← owing.modifyGet fun s => (s.toArray, {}) do
+  for (p, r) in ← owing.modifyGet fun s => (s.toArray, {}) do
+    -- something else may be at this address by now
     let n ← nodeOf p
-    if n == 0 then continue
-    if (← peek (n + 64)) == 1 then if ← hasFlag p fDict then if ← lends p then
+    if ← (if n == 0 then (· != p) <$> mirrorGet r else (· != 1) <$> peek (n + 64)) then continue
+    if ← hasFlag p fDict then if ← lends p then
       incRef p
       if let .ok r ← (dictOf p).toBaseIO then settle p r
       decRef p
