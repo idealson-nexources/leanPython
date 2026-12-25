@@ -1,0 +1,45 @@
+{
+ "campaign": "C123",
+ "corpus": "v1",
+ "candidate": "P0",
+ "sha": "f069eecade1b0c7c0e1e87ee47f9c504bdfc27be",
+ "subject": "Merge main (34b8a42) into the port to macOS",
+ "local_changes": [],
+ "untracked": 0,
+ "platform": "darwin-arm64",
+ "system": "Darwin 27.3",
+ "lean": "leanprover/lean4:v4.37.1",
+ "cpython_target": "3.12.16",
+ "version_text": "3.12.16 (main, Jan  1 2026, 00:00:00) [LeanPython, Lean 4.37.1]",
+ "soabi": "cpython-312-darwin",
+ "binary": {
+  "path": ".lake/build/bin/leanPython",
+  "sha256": "ef3dd3ff134e03cf7e74ea5fc28edfd7d223c07b8a2bef9923f0896d9ca43418",
+  "bytes": 55168376,
+  "libraries": [
+   "/usr/lib/libc++.dylib (compatibility version 1.0.0, current version 1.0.0)",
+   "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)"
+  ],
+  "standard_library": "in the program: CPython 3.12.16's, unmodified; `_json` and other modules of C are Lean code"
+ },
+ "build": [
+  "install elan; the toolchain comes from lean-toolchain",
+  "git clone https://github.com/idealson-nexources/leanPython && cd leanPython && git checkout f069eecade1b0c7c0e1e87ee47f9c504bdfc27be",
+  "lake build",
+  "macOS: Xcode's command line tools; Homebrew's openssl@3, sqlite. Linux: tests/build.sh installs what it needs"
+ ],
+ "launch": "env -i PATH=/usr/bin:/bin HOME=$HOME LANG=C.UTF-8 TZ=UTC PYTHONHASHSEED=0 PYTHONDONTWRITEBYTECODE=1 LEANPYTHON_CACHE= .lake/build/bin/leanPython -s PROGRAM",
+ "never_set": [
+  "LEANPYTHON_REPLACEMENTS",
+  "LEANPYTHON_LIB"
+ ],
+ "fallback_to_cpython": "none exists",
+ "packages": "extension modules made for cpython-312 of the same system are loaded as they are",
+ "limits": [
+  "macOS arm64 only: on Linux x86-64 this revision has a fault in PyObject_CallFunctionObjArgs, corrected later; take P1 there",
+  "threads made by C code: RecursionError at about 400 calls",
+  "nis is absent",
+  "126 of 41,922 tests of CPython's suite fail, for reasons in tests/cpython/known.txt",
+  "Odoo has not been run by this revision on macOS yet"
+ ]
+}
