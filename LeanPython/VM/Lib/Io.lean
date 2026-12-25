@@ -63,9 +63,10 @@ the stream, or close it. -/
 def sizeArg (v : Value) : M Int := do
   match v with
   | .none | .unbound => return -1
-  | v => match ← index? v with
-    | some _ => asSsize v
-    | none => typeError s!"argument should be integer or None, not '{← typeName v}'"
+  | v =>
+    let some n ← index? v | typeError s!"argument should be integer or None, not '{← typeName v}'"
+    if n > 0x7FFFFFFFFFFFFFFF || n < -0x8000000000000000 then raise "OverflowError" s!"cannot fit '{← typeName v}' into an index-sized integer"
+    return n
 
 /-- The same for `truncate`, where `None` is the present position. -/
 def sizeArg? (v : Value) : M (Option Int) := do if v matches .unbound | .none then return none else some <$> sizeArg v
@@ -258,11 +259,11 @@ partial def fdWriteOpt (fd : Int) (b : ByteArray) : M (Option Nat) := do
   else return some r.toNat
 /-- What is left of a file. The descriptor is asked for before each read: another thread may close the file meanwhile, and the system give the same
 number to another one. -/
-partial def fdReadAll (r : Cell FileSt) (hint : Nat) : M (Option ByteArray) := do
+partial def fdReadAll (fd : M Int) (hint : Nat) : M (Option ByteArray) := do
   let mut out := ByteArray.empty
   let mut want := hint
   repeat
-    match ← fdReadOpt (← r.get).fd want with
+    match ← fdReadOpt (← fd) want with
     | none => if out.size == 0 then return none else break
     | some b =>
       if b.size == 0 then break
@@ -277,7 +278,7 @@ def fileReadAll (r : Cell FileSt) : M (Option ByteArray) := do
   let hint := match st with
     | some b => if pos ≥ 0 && (statSize b : Int) ≥ pos then (statSize b - pos.toNat) + 1 else 8192
     | none => 8192
-  fdReadAll r (max hint 512)
+  fdReadAll (return (← r.get).fd) (max hint 512)
 
 /-- Warning about a file left open, issued when it is finalized. -/
 def deallocWarn (v src : Value) : M Unit := do

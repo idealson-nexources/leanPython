@@ -359,7 +359,7 @@ def readProgramFile (path : String) : M ByteArray := do
   let fd ← Ffi.sys "open" #[Ffi.z (← Ffi.fsEncode path), .i 0x80000, .i 0]
   let mut out := ByteArray.empty
   repeat
-    let some b ← fdReadAll fd 65536 | break
+    let some b ← fdReadAll (pure fd) 65536 | break
     out := out ++ b
     break
   discard <| Ffi.c "close" #[.i fd]
@@ -517,7 +517,7 @@ def runBody (p : Program) (cf : Config) : M Unit := do
       audit "cpython.run_stdin" #[]
       let mut src := ByteArray.empty
       repeat
-        let some b ← fdReadAll 0 65536 | break
+        let some b ← fdReadAll (pure 0) 65536 | break
         src := src ++ b
         break
       runSource (← (← decodeHook.get) src "<stdin>" false) "<stdin>" none
