@@ -4,7 +4,7 @@
 
 ## Où en est le projet
 
-- **Le code est gelé**, branche `claude/epic-bohr-mbysyk` : seules y entrent les corrections de ce que la mesure finale trouve. La version à mesurer est `ba0a921` ; les commits suivants ne touchent que la documentation et les résultats.
+- **Le code est gelé**, branche `claude/epic-bohr-mbysyk` : seules y entrent les corrections de ce que la mesure finale trouve. `ba0a921` (`34b8a42` sur `main`) est mesurée ; la version à mesurer maintenant est `main`, `5c54401` : la même, avec le portage sur macOS et une correction pour Linux. Les commits suivants de cette branche ne touchent que la documentation et les résultats.
 - **Un premier gel**, `acc1534`, a été mesuré : 99,39 % des 42 871 tests de CPython donnent le même résultat. Odoo a ensuite montré des défauts qu'aucun autre test n'avait vus ; le code a donc été rouvert pour les corriger, réduire la mémoire et gagner en vitesse.
 - **Le second gel**, `ed43d48`, a été mesuré le 24 décembre par trois sessions, chacune sur sa machine : la suite de CPython (99,41 % des tests comme CPython, aucun plantage), les paquets, Odoo. Chacune pousse ses résultats sur sa branche (`claude/mesure-suite`, `claude/mesure-paquets`, `claude/mesure-odoo`).
 - **Le lot corrigé**, `1a99570`, supprime les défauts trouvés : mémoire perdue avec des extensions en C, des vues de tampons ou des tâches `gevent` arrêtées ; références comptées par deux threads à la fois ; `gevent` qui s'arrêtait après 10 000 tâches ; trois défauts vus avec `pandas`. Sa mesure a trouvé un plantage qu'il avait apporté (un type déclaré dans une classe, après un `exec` avec un dictionnaire spécial).

@@ -151,7 +151,7 @@ In instructions, CPython and here: `Fraction + Fraction` 5,504 and 27,117 (4.9 t
 - A second interpreter: 0.5 s against 0.15. Each imports everything again.
 - Installation: `venv` 4.1 s against 3.0, `pip install --no-binary` 20 against 6. No single cause: imports, collections during imports, calls.
 - A thread started and joined: 5 ms against 0.09, an old measure.
-- Slow tests of CPython's suite, beside ours: `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
+- Slow tests of CPython's suite, beside ours: `test_math` test_sumprod_stress 8 times (271 s against 32), `test_json` test_endless_recursion 15 times (the time grows with the square of the depth), `test_source_encoding` test_invalid_utf8 6, `test_lib2to3` test_all_fixers 5, `test_unparse` test_files 4.
 - `json.loads` of a small text: 52,300 instructions against 13,100 (4 times), and already 38,000 for the text `2.5`: functions in Python and two matches of white space, 111 objects. A rise once reported (12,144 against 4,834) is not there: 1.00 between `9284390` and `acc1534`, 0.94 since.
 - `strftime`: 66,600 against 17,100 (3.9 times).
 - To confirm on the frozen version: 5 million small lists (18 % fewer instructions announced by `774ee10`).
