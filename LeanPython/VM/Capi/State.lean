@@ -419,7 +419,7 @@ def createInterp (flags : Nat) (ownGil : Bool) : BaseIO (Except String USize) :=
     syncOut
   else if let .error e ← (audit "cpython.PyInterpreterState_New" #[]).toBaseIO then return .error (← said e)
   let id ← interpCount.modifyGet fun n => (n + 1, n + 1)
-  let p ← calloc 65536
+  let p ← calloc interpRoom
   interps.modify (·.push { ptr := p, id })
   let t ← newState p
   bindState t

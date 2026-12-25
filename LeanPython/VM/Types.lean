@@ -197,6 +197,14 @@ def itemsXor (a b : U) : M PSet := do
   for (k, v) in (← rdDict rest).items do add k v
   out.get
 
+/-- `out` and the bytes that an iterator still gives. A function of its own, not a loop with closures: it runs once for each byte. -/
+partial def bytesItems (it : @& Value) (arr : Bool) (out : ByteArray) : M ByteArray := do
+  let some x ← next? it | return out
+  let n ← match x with | .int n => pure n | x => index x
+  if n < 0 || n > 255 then valueError (if arr then "byte must be in range(0, 256)" else "bytes must be in range(0, 256)")
+  bytesRoom out 1
+  bytesItems it arr (out.push n.toNat.toUInt8)
+
 /-- Contents given to `bytes` or to `bytearray`. -/
 def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
   let given (v : Value) := !(v matches .unbound)
@@ -224,14 +232,7 @@ def bytesFrom (v enc errs : Value) (arr : Bool := false) : M ByteArray := do
     return b
   let it ← iterOr v (return s!"cannot convert '{← typeName v}' object to {if arr then "bytearray" else "bytes"}")
   if !arr then discard <| askLength v (most := 0x7FFFFFFFFFFFFFFF - 33)
-  let mut out := ByteArray.empty
-  repeat do
-    let some x ← next? it | break
-    let n ← index x
-    if n < 0 || n > 255 then valueError (if arr then "byte must be in range(0, 256)" else "bytes must be in range(0, 256)")
-    bytesRoom out 1
-    out := out.push n.toNat.toUInt8
-  return out
+  bytesItems it arr .empty
 
 -- ============================================================
 -- Protocol methods shared by all builtin types

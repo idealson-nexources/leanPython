@@ -1,7 +1,8 @@
 """The profile that clang reads to optimize the program for what it does: docs/next-speed.md, "The profile".
 
-  make.py OUT.profdata      from a clone already built (`lake build`): instruments its C files, runs CPython's own tests for this use
-                            (`test.libregrtest.pgo`, less test_embed) and large.py, writes the profile. About ten minutes on four processors.
+  make.py [OUT.profdata]    from a clone already built (`lake build`): instruments its C files, runs CPython's own tests for this use
+                            (`test.libregrtest.pgo`, less test_embed) and large.py, writes the profile. About ten minutes on four processors,
+                            which must have nothing else to do. OUT: tools/profile/linux-x86_64.profdata, which the next `lake build` reads.
   make.py --with FILE BIN   the program of the clone compiled with a profile, without Lake
 
 In the environment: WORK (.lake/profile), CPYTHON (checkout of CPython 3.12.16, as for test_cpython.sh), JOBS.
@@ -82,5 +83,5 @@ def make(out):
 if __name__ == "__main__":
     WORK.mkdir(parents=True, exist_ok=True)
     if len(sys.argv) == 4 and sys.argv[1] == "--with": build(pathlib.Path(sys.argv[3]).absolute(), ["-fprofile-use=" + os.path.abspath(sys.argv[2]), *USE])
-    elif len(sys.argv) == 2 and not sys.argv[1].startswith("-"): make(os.path.abspath(sys.argv[1]))
+    elif len(sys.argv) < 3 and not sys.argv[-1].startswith("-"): make(os.path.abspath(sys.argv[1]) if sys.argv[1:] else REPO / "tools/profile/linux-x86_64.profdata")
     else: sys.exit(__doc__)

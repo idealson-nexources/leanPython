@@ -135,6 +135,24 @@ recorded from CPython on macOS and should be the same on Linux: if CPython 3.12.
 `unexplained.py` is new. On Linux too, look at what it names before anything is added to `known.txt`: a failure that has no line there is a fault until CPython, on the same machine, says otherwise.
 `main` has since changed the collector (`VM/Gc.lean`, `VM/Value.lean`); the merge has no conflict, but the two were never run together: build and run the tests once more after it.
 
+## To do on a Mac: `_PyRuntime`
+On Linux C code finds CPython's structure `_PyRuntime` (`fillRuntime`, `VM/Capi/Core.lean`). It is absent on macOS because its locks have another size there, which moves
+what follows them, and nobody measured it. Without it `tests/capi/pegen.c`, `test_peg_generator.test_c_parser` and two tests of `test_embed` fail.
+1. Measure, with the headers of Homebrew's CPython 3.12.16 (`gcc` is clang there): the offsets are the lines `rt.*` and `expr.*`, the sizes `rtSize` and `interpSize`.
+
+   ```bash
+   inc=$(python3.12 -c 'import sysconfig; print(sysconfig.get_path("include"))')
+   python3 tools/capi_data.py "$inc" "$inc" | grep -E '^abbrev (rt|expr)\.|^abbrev (rtSize|interpSize) '
+   ```
+
+2. `tools/capi_data.py` writes `VM/Capi/Data.lean`, for both systems: put the numbers of macOS there as a table, and print each `rt.*` and `rtSize` that differs as
+   `Ffi.plat linux mac` (`Data.lean` then imports `LeanPython.VM.Ffi`). Give `_PyRuntime` its room in the text `mac` too, as one more group: `(["_PyRuntime"], size, 0, 16)`.
+   `interpRoom` (`Core.lean`) must stay larger than `interpSize`.
+3. In `Core.lean`: the two `%:ifdef __APPLE__` of `runtimeP` and `inRuntimePrim`, `if Ffi.isMac` in `writePre`, `if !Ffi.isMac` before `fillRuntime`.
+4. Check: `tests/capi/run.sh python3.12 pegen`, `./test_cpython.sh test_peg_generator.test_c_parser` (it is skipped unless `Tools`, `Parser` and `Python` of CPython's sources
+   stand beside the library of the run, in `.lake/cpython-tests`), `test_embed`. Then take the line `macOS: the structure …` out of `tests/cpython/known.txt` and `tests/final/limits.py`,
+   and what the README says of it.
+
 ## Differences left
 
 - A thread made by C code has 512 KB of stack: Python stops there with `RecursionError` at about 400 calls, CPython after 800. Threads made by Python have the

@@ -100,12 +100,13 @@ First engine, for leanSpec: a walk over the syntax tree, about twenty modules re
 - `thread_share` of `tests/conformance` supposes that a thread runs again within 6 ms: on a loaded machine it fails now and then (3 of 420 runs on the version before, 1 of 420 on this one).
 - **Pull request 5, nine differences from CPython, checked on Linux**: conformance 177 of 177 with and without `LEANPYTHON_GCCHECK=1`, 112 files of CPython's suite with no test lost, `tests/capi`, the native packages, the embedded library; 0.998 of the instructions for the mean of the 64 programs, 1.009 at worst (`open.iter`). Single statements: `y = x + 1; z = y` takes 4 % more, the end of an object with `__del__` 3 %. The crash of `test_faults.py` seen on macOS did not show in 136 runs on Linux, up to 8 at once, all made before this pull request.
 - **`thread_share` failed now and then on a loaded machine**, with the version before too: it released a lock that the other thread had not taken yet.
+- **First lot of the speed session: clang reads a profile** (`tools/profile`, Linux x86-64), and `bytes(iterable)` and `groupby` have their speed again. Checked on the code of pull request 5, whose changes are not in the profile: 0.953 of the instructions for the mean of the 64 programs, 0.745 to 1.015; no test lost in 112 files of CPython's suite. `tests/capi/test_cycle.py` with `LEANPYTHON_GCCHECK=1` had failed once in that session (`MemoryError` at its limit of addresses); 7 runs of 7 passed here, 3 others were cut by a delay. Not explained.
 
 ## 25 December, evening: known failures of the C API
 
 - **PEP 523**: a C function may evaluate the frames. The six tests of `Test_Pep523API` pass. No cost when none is set (64 programs: 0.990 to 1.009, mean 1.0002). Replacing the code of one function by C (`FuncData.vector`) was not the right place: PEP 523 asks for all frames, those of modules and generators too.
-- **`test_embed`: from 10 failures to 5.** Four by following `getpath.py` for `home`, `pyvenv.cfg` and `pybuilddir.txt`; one since a copy made by `code.replace` shows its specialized instructions.
-- **Decision: no invented `_PyRuntime`** (2 tests). The hash seed of `PyConfig` (3 tests) can be done, at a price: left to the owner.
+- **`test_embed`: from 10 failures to 3**, with `_PyRuntime` (another session). Four by following `getpath.py` for `home`, `pyvenv.cfg` and `pybuilddir.txt`; one since a copy made by `code.replace` shows its specialized instructions.
+- **Decision: the hash seed of `PyConfig` is not taken** (3 tests): the interpreter would have to start later, and some forty functions be written in C.
 
 ## Decisions that still hold
 

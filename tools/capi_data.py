@@ -66,6 +66,23 @@ with tempfile.TemporaryDirectory() as d:
     open(d + "/a.c", "w").write(c)
     subprocess.run(["gcc", *("-I" + i for i in inc), d + "/a.c", "-o", d + "/a"], check=True)
     out = subprocess.run([d + "/a"], capture_output=True, text=True, check=True).stdout
+# `_PyRuntime`, which code compiled with the internal headers reads (that of CPython's parser, for one): where its constant objects stand
+RUNTIME = ("preinitialized core_initialized initialized interpreters.main main_thread preconfig parser.dummy_name static_objects.singletons.small_ints "
+           "static_objects.singletons.bytes_empty static_objects.singletons.bytes_characters static_objects.singletons.strings.literals "
+           "static_objects.singletons.strings.identifiers static_objects.singletons.strings.ascii static_objects.singletons.strings.latin1 "
+           "static_objects.singletons.tuple_empty")
+NAME = "v.Name.id v.Name.ctx lineno end_lineno"
+core = '#define Py_BUILD_CORE 1\n#include <stddef.h>\n#include <stdio.h>\n#include <Python.h>\n#include "pycore_runtime.h"\n#include "pycore_interp.h"\nint main(void){\n'
+core += 'printf("rtSize %zu\\n", sizeof(_PyRuntimeState));\nprintf("interpSize %zu\\n", sizeof(PyInterpreterState));\nprintf("rt.nameKind %d\\n", Name_kind);\n'
+core += "".join(f'printf("rt.{f.split(".")[-1] if f != "interpreters.main" else "main"} %zu\\n", offsetof(_PyRuntimeState, {f}));\n' for f in RUNTIME.split())
+core += "".join(f'printf("expr.{f.split(".")[-1]} %zu\\n", offsetof(struct _expr, {f}));\n' for f in NAME.split()) + "}\n"
+with tempfile.TemporaryDirectory() as d:
+    open(d + "/a.c", "w").write(core)
+    subprocess.run(["gcc", *("-I" + i for i in inc), "-I" + inc[0] + "/internal", d + "/a.c", "-o", d + "/a"], check=True)
+    out += subprocess.run([d + "/a"], capture_output=True, text=True, check=True).stdout
+strings = open(inc[0] + "/internal/pycore_global_strings.h").read()
+literals = re.findall(r'STRUCT_FOR_STR\(\w+, "(.*)"\)', strings)
+identifiers = re.findall(r"^ +STRUCT_FOR_ID\((\w+)\)", strings, re.M)
 size = {}
 print('''/- Written by `tools/capi_data.py` from CPython 3.12's headers: do not edit.
 Offsets of the fields of its structures, and storage of the data symbols of its C API (filled by `Capi/Core.lean`). -/
@@ -99,6 +116,9 @@ print("\n/-- Static types. -/")
 arr("typeSymbols", types)
 print("/-- Variables that point to the exception classes. -/")
 arr("excSymbols", excs)
+print("/-- Texts of `_PyRuntime`, in the order where they stand there. -/")
+arr("runtimeLiterals", literals)
+arr("runtimeIds", identifiers)
 PREFIX = 48
 INTS = ("Py_BytesWarningFlag Py_DebugFlag Py_DontWriteBytecodeFlag Py_FrozenFlag Py_HasFileSystemDefaultEncoding Py_HashRandomizationFlag "
         "Py_IgnoreEnvironmentFlag Py_InspectFlag Py_InteractiveFlag Py_IsolatedFlag Py_NoSiteFlag Py_NoUserSiteDirectory Py_OptimizeFlag Py_QuietFlag "
@@ -114,6 +134,8 @@ groups = [(types, size["tySize"], PREFIX, 16), (excs, 8, 0, 8),
 asm = r".pushsection .bss\n.ifndef PyAsyncGen_Type\n"
 for names, n, before, align in groups:
     asm += rf".irp s,{','.join(names)}\n.balign {align}\n.skip {before}\n.globl \\s\n.type \\s, @object\n.size \\s, {n}\n\\s: .skip {n}\n.endr\n"
+# on Linux alone: the sizes of the locks inside are those of the system
+asm += rf".balign 16\n.globl _PyRuntime\n.type _PyRuntime, @object\n.size _PyRuntime, {size['rtSize']}\n_PyRuntime: .skip {size['rtSize']}\n"
 asm += r".endif\n.popsection\n"
 # Mach-O: no sizes; `.alt_entry` keeps the symbols of one block together when the linker drops what nobody uses
 mac = r".ifndef _PyAsyncGen_Type\n.pushsection __DATA,__data\n.p2align 4\n.globl _PyLean_data\n_PyLean_data:\n"

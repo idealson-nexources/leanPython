@@ -25,6 +25,7 @@ Python 3.12 interpreter in Lean4, targeting the leanSpec Ethereum consensus spec
 - On macOS: [docs/macos.md](docs/macos.md); the reference is Homebrew's `python3.12`, and `NAME.darwin.out` is the expected output of a program of `tests/conformance` that differs there
 - `export LEANPYTHON_LIB=$PWD/PythonLib/src:$PWD/PythonLib/cpython` — use the Python library from disk, to test edits there without rebuilding
 - Compiled code is kept in `~/.cache/leanpython` (`LEANPYTHON_CACHE=<dir>` moves it, `LEANPYTHON_CACHE=` turns it off; `-B` writes nothing)
+- `python3 tests/speed/profile/make.py` — makes again the profile that clang reads (`tools/profile/`, Linux x86-64), before each version; `LEANPYTHON_PROFILE= lake build` builds without it
 - `LAKE_ARTIFACT_CACHE=true LAKE_CACHE_DIR=<dir> lake build` — share build results between several worktrees
 
 ## Project Structure
@@ -67,7 +68,7 @@ PythonLib.lean, PythonLib/Embed.lean — embed the Python library at build time 
 PythonLib/cpython/   — the pure Python part of CPython 3.12.16's `Lib`, unmodified: do not edit
 PythonLib/src/       — searched first: replacements of third-party packages, helpers (`_excprint`, `_repl`, `_embedded`)
 PythonLib/src/_dev/  — headers and build variables for extension modules, made by `tools/dev_files.py` (`--darwin` for macOS): do not edit `files/`
-tools/               — generators of the tables (`docs.py`, `unicode_tables.py`, `cjk_tables.py`) and of `_dev` (`dev_files.py`)
+tools/               — generators of the tables (`docs.py`, `unicode_tables.py`, `cjk_tables.py`) and of `_dev` (`dev_files.py`); `profile/` — what clang is told of the program (`docs/next-speed.md`, 14)
 Main.lean            — CLI entry point; LibPython.lean — entry point of `libpython3.12.so`
 LeanPythonTest/      — `lake test`: lexer, parser, interpreter, modules, library
 tests/conformance/   — Python programs (.py) with CPython 3.12's output (.out)
