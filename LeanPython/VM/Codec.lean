@@ -584,7 +584,7 @@ def encodeS (s : String) (enc errors : String) : M ByteArray := do
     | .bytes b => return b
     | .bytearray r =>
       issue "RuntimeWarning" s!"encoder {enc} returned bytearray instead of bytes; use codecs.encode() to encode to arbitrary types"
-      (r.ref ByteArray).get
+      cellBytes r
     | v => typeError s!"'{enc}' encoder returned '{← typeName v}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types"
 
 def decodeB (b : ByteArray) (enc errors : String) : M String := do

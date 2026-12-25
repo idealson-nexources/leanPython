@@ -1939,7 +1939,8 @@ partial def getitem (o i : @& Value) : M Value := do
   | .bytearray r => match i with
     | .slice x y z => withSlice x y z fun x y z => do
       let b ← (r.ref ByteArray).get
-      return .bytearray (← mkU (bytesPart b (← copySpan x y z b.size 1)))
+      let sp ← copySpan x y z b.size 1
+      return .bytearray (← mkU (← if sp.2.1 == 1 && sp.2.2 == b.size then cellBytes r else pure (bytesPart b sp)))
     | _ =>
       let n ← needIdx i "bytearray"
       let b ← (r.ref ByteArray).get
@@ -2041,7 +2042,7 @@ def setitem (o : @& Value) (i v : Value) : M Unit := do
         return
       let new ← spliceArr a.data sp xs.data "bytes"
       if new.size != a.size then noExports r
-      (r.ref ByteArray).set ⟨new⟩
+      putAll (r.ref ByteArray) ⟨new⟩
     | _ =>
       let n ← needIdx i "bytearray"
       let b ← byteOf v

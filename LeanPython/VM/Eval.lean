@@ -1442,7 +1442,8 @@ def augment (op : BinOp) (a b : @& Value) : M Value := do
       countOk b n
       let size := (← (r.ref ByteArray).get).size
       sizeOk (size * n.toNat)
-      if size * n.toNat != size then noExports r
+      if size * n.toNat == size then return a
+      noExports r
       (r.ref ByteArray).modify (repBytes · n)
       return a
   | .bitOr, .dict r => do

@@ -415,8 +415,6 @@ def nodesOf (r : USize) : BaseIO USize := table 0 0 (r + 3) 0
 def nodeOf (p : USize) : BaseIO USize := table 0 0 (p + 1) 0
 
 /-- Bytearrays whose memory C holds: does something have such memory, and what puts it back at its address after Lean replaced it. -/
-initialize pinned : Cell Bool ← mkCell false
-initialize pinSync : Cell (BaseIO Unit) ← mkCell (pure ())
 /-- `bf_getbuffer`, given as its address, called for an object with flags: `__buffer__` of a type in C. -/
 initialize wrapBuffer : Cell (Value → USize → USize → M Value) ← mkCell fun _ _ _ => pure .none
 /-- What other files do once at the end of `start`. -/

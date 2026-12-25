@@ -44,12 +44,13 @@ structure Loc where
 def Loc.add (l : Loc) (n : Int) : Loc := { l with off := l.off + usz n }
 /-- Address, valid as long as the bytes are not replaced. -/
 def Loc.at (l : Loc) : BaseIO USize := do
+  if ← pinned.get then (← pinSync.get)
   match l.src with
   | none => return l.off
   | some u =>
-    -- writing must not be seen by other holders of the same bytes
+    -- writing must not be seen by other holders of the same bytes; those that C code has too are held twice for that
     let r := u.ref ByteArray
-    r.modify fun b => if b.size == 0 then b else b.set! 0 (b.get! 0)
+    if !(← pins.get).contains u.raw then r.modify fun b => if b.size == 0 then b else b.set! 0 (b.get! 0)
     return (← dataPtr (← r.get)) + l.off
 
 /-- Zeroed memory, aligned on 16 bytes: its owner and address. -/
@@ -714,6 +715,7 @@ def ptrArray (a : Array USize) : BaseIO ByteArray := do
   return b
 
 def callPointer (flags : Nat) (target : USize) (args : Array CArg) (rtype : USize) (res : USize) (fixed : Nat) : M Unit := do
+  if ← pinned.get then (← pinSync.get)
   let link ← if has flags pythonapiF then link? else pure none
   let mut vals := #[]
   for a in args do
@@ -1255,7 +1257,9 @@ def fromBuffer (t : Value) (a : Array Value) : M Value := do
   if off < 0 then valueError "offset cannot be negative"
   if (s.size : Int) > (m.nbytes : Int) - off then valueError s!"Buffer size too small ({m.nbytes} instead of at least {s.size + off} bytes)"
   let loc : Loc ← match m.store with
-    | .cell u => pure { src := some u, off := usz (m.off + off) }
+    | .cell u => do
+      askPlace u
+      pure { src := some u, off := usz (m.off + off) }
     | .mem r => match r.addr with
       | some p => pure { off := (← p) + usz (m.off + off) }
       | none => raise "NotImplementedError" "from_buffer() is not supported for this object"

@@ -518,6 +518,7 @@ def initBytesIO : BaseIO Unit := do
   regS t "flush" "" fun v _ => do discard <| bioSt v; return .none
   regS t "isatty" "" fun v _ => do discard <| bioSt v; return .bool false
   regS t "tell" "" fun v _ => do return .int (← bioSt v).2.pos
+  -- to look at; what is given back whole is that of `cellBytes`
   let get (s : BIO) : BaseIO ByteArray := (s.data.ref ByteArray).get
   let rd (v n : Value) : M Value := do
     let k ← sizeArg n
@@ -526,7 +527,7 @@ def initBytesIO : BaseIO Unit := do
     let left := b.size - s.pos
     let k := if k < 0 then left else min k.toNat left
     c.modify ({ · with pos := s.pos + k })
-    return .bytes (if k == b.size then b else b.extract s.pos (s.pos + k))
+    return .bytes (← if k == b.size then cellBytes s.data else pure (b.extract s.pos (s.pos + k)))
   regS t "read" "size=, /" fun v a => rd v a[0]!
   regS t "read1" "size=, /" fun v a => rd v a[0]!
   let line (v : Value) (k : Int) : M ByteArray := do
@@ -594,7 +595,7 @@ def initBytesIO : BaseIO Unit := do
     if n < 0 then valueError s!"negative size value {n}"
     if n < (← get s).size then (s.data.ref ByteArray).modify fun b => b.extract 0 n.toNat
     return .int n
-  regS t "getvalue" "" fun v _ => do let (_, s) ← bioSt v; return .bytes (← get s)
+  regS t "getvalue" "" fun v _ => do let (_, s) ← bioSt v; return .bytes (← cellBytes s.data)
   regS t "getbuffer" "" fun v _ => do let (_, s) ← bioSt v; return ← viewNew (← viewOn (← mkObj bytesIOBufT v) s.data)
   regStatic bytesIOBufT "__new__" fun _ _ => typeError "cannot create '_io._BytesIOBuffer' instances"
   regBuffer bytesIOBufT true (fun b => do
@@ -613,7 +614,7 @@ def initBytesIO : BaseIO Unit := do
     let d ← match ← dictOf? v with
       | some d => if (← rdDict d).live == 0 then pure Value.none else pure (.dict (← mkU (← rdDict d).copy))
       | none => pure .none
-    return .tuple #[.bytes (← get s), .int s.pos, d]
+    return .tuple #[.bytes (← cellBytes s.data), .int s.pos, d]
   regS t "__setstate__" "state, /" fun v a => do
     let .tuple xs := a[0]!.prim | typeError s!"{← typeName v}.__setstate__ argument should be 3-tuple, got {← typeName a[0]!}"
     if xs.size < 3 then typeError s!"{← typeName v}.__setstate__ argument should be 3-tuple, got tuple"

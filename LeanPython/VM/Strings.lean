@@ -440,10 +440,10 @@ def initBytes : BaseIO Unit := do
       let k ← if a[2]! matches .unbound then pure (-1) else ssize a[2]!
       wrap (replaceB (← s) old new k)
     regS c "join" "iterable_of_bytes, /" fun v a => do
-      let s ← get v
-      -- the separator may not be resized by the iterator
+      -- the separator may not be resized by the iterator, but it may be changed
       let hold ← bufOf? v
       let xs ← fastOr a[0]! (return "can only join an iterable")
+      let s ← get v
       let _ := hold
       if let (false, #[x@(.bytes _)]) := (ba, xs) then return x
       let mut out := ByteArray.empty
@@ -495,7 +495,7 @@ def initBytes : BaseIO Unit := do
       if let .bytearray r := v.prim then
         -- in use while an error handler runs
         let token ← exportOf r
-        let s ← decodeB (← (r.ref ByteArray).get) enc errs
+        let s ← decodeB (← cellBytes r) enc errs
         Gc.hold token
         return .str s
       return .str (← decodeB (← get v) enc errs)
@@ -534,7 +534,8 @@ def initBytes : BaseIO Unit := do
     let n ← asSsize a[0]!
     let size := (← r.get).size
     sizeOk (size * n.toNat)
-    if size * n.toNat != size then free v
+    if size * n.toNat == size then return v
+    free v
     r.modify (repBytes · n)
     return v
   m "append" "item, /" fun v r a => do
@@ -562,9 +563,10 @@ def initBytes : BaseIO Unit := do
     free v
     r.set .empty
     return .none
-  m "copy" "" fun _ r _ => do return .bytearray (← mkU (← r.get))
+  m "copy" "" fun v _ _ => do return .bytearray (← mkU (← bytesOf v.prim))
   m "reverse" "" fun _ r _ => do
-    r.modify fun b => pickBytes b (b.size - 1) (-1) b.size
+    let b ← r.get
+    putAll r (pickBytes b (b.size - 1) (-1) b.size)
     return .none
   m "pop" "index=, /" fun v r a => do
     let i ← if a[0]! matches .unbound then pure (-1) else ssize a[0]!

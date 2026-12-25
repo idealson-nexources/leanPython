@@ -1,0 +1,99 @@
+reverse True True 
+b[i] True True 
+step True True 
+back True True 
+all True True 
+itself True True 
+list True True 
+part True True 
+longer True True BufferError
++= True True 
+extend True True 
+*= 1 True True 
+*= 2 True True BufferError
+init True True BufferError
+del True True 
+pop True True BufferError
+clear True True BufferError
+readinto True True 
+recv_into True True 
+pack_into True True 
+view True True 
+views True True 
+cast True True 
+shuffle True True 
+index True True 
+join True True 
+memmove True True 
+bytearray [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+array [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+B reverse True True 
+B byteswap True True 
+B a[i] True True 
+B step True True 
+B all True True 
+B itself True True 
+B part True True 
+B nothing True True 
+B append True True BufferError
+B *= 2 True True BufferError
+B longer True True BufferError
+B pop True True BufferError
+B readinto True True 
+H reverse True True 
+H byteswap True True 
+H a[i] True True 
+H step True True 
+H all True True 
+H itself True True 
+H part True True 
+H nothing True True 
+H append True True BufferError
+H *= 2 True True BufferError
+H longer True True BufferError
+H pop True True BufferError
+H readinto True True 
+I reverse True True 
+I byteswap True True 
+I a[i] True True 
+I step True True 
+I all True True 
+I itself True True 
+I part True True 
+I nothing True True 
+I append True True BufferError
+I *= 2 True True BufferError
+I longer True True BufferError
+I pop True True BufferError
+I readinto True True 
+Q reverse True True 
+Q byteswap True True 
+Q a[i] True True 
+Q step True True 
+Q all True True 
+Q itself True True 
+Q part True True 
+Q nothing True True 
+Q append True True BufferError
+Q *= 2 True True BufferError
+Q longer True True BufferError
+Q pop True True BufferError
+Q readinto True True 
+b'BgfedcbA' bytearray(b'BgfedcbA') b'abcdefgh' bytearray(b'abcdefgh')
+array('I', [0, 2, 7]) array('I', [1, 2, 3]) True True
+b'abcdefgh' b'ABCdefgh' b'ABCdefgh' b'ABCdefgh' True
+Existing exports of data: object cannot be re-sized
+b'abcdefgh' b'ABCdefgh' b'ABCdefgh' b'ABCdefgh' True
+Existing exports of data: object cannot be re-sized
+b'abcdefgh' b'ABCdefgh' b'ABCdefgh' b'ABCdefgh' True
+Existing exports of data: object cannot be re-sized
+b'abcdefgh' b'ABCdefgh' b'ABCdefgh' b'ABCdefgh' True
+Existing exports of data: object cannot be re-sized
+b'abcdefgh' b'ABCdefgh' b'ABCdefgh' b'ABCdefgh' True
+Existing exports of data: object cannot be re-sized
+b'abcdefgh' b'ABCdefgh' b'ABCdefgh' b'ABCdefgh' True
+Existing exports of data: object cannot be re-sized
+b'abcdefgh' b'ABCdefgh' b'ABCdefgh' b'ABCdefgh' True
+Existing exports of data: object cannot be re-sized
+True
+18000

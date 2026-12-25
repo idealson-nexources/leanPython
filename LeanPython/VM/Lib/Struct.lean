@@ -275,6 +275,7 @@ def arrSize (c : Char) : Nat := if c == 'u' then 4 else ((nativeSize c).map (·.
 def arr (v : Value) : M Arr := do
   if !(← isInstance v arrayT) then typeError s!"expected an array, not '{← typeName v}'"
   (← payload Arr v).get
+/-- To look at: a value gets those of `cellBytes`. -/
 def Arr.bytes (a : Arr) : BaseIO ByteArray := (a.data.ref ByteArray).get
 def Arr.len (a : Arr) : BaseIO Nat := return (← a.bytes).size / arrSize a.tc
 def arrItem (c : Char) (b : ByteArray) (i : Nat) : Value :=
@@ -319,6 +320,7 @@ def mkArr (cls : Value) (tc : Char) (b : ByteArray) : BaseIO Value := do mkInst 
 /-- An array whose buffer is in use keeps its size. -/
 def Arr.fixed (a : Arr) : M Unit := noExports a.data "cannot resize an array that is exporting buffers"
 def Arr.grow (a : Arr) (b : ByteArray) : M Unit := do
+  if b.size == 0 then return
   a.fixed
   (a.data.ref ByteArray).modify (· ++ b)
 
@@ -437,7 +439,7 @@ def initArray : BaseIO Unit := do
         return .none
       if step != 1 && src.size != k then valueError s!"attempt to assign array of size {src.size} to extended slice of size {k}"
       let new ← spliceArr (chunks (← x.bytes)) sp src
-      (x.data.ref ByteArray).set (new.foldl (· ++ ·) .empty)
+      putAll (x.data.ref ByteArray) (new.foldl (· ++ ·) .empty)
       return .none
     | k =>
       let some i ← index? k | typeError "array indices must be integers"
@@ -532,10 +534,13 @@ def initArray : BaseIO Unit := do
     let x ← arr v
     let n := arrSize x.tc
     let b ← x.bytes
-    (x.data.ref ByteArray).set (flip ⟨b.data.reverse⟩ n)
+    putAll (x.data.ref ByteArray) (flip ⟨b.data.reverse⟩ n)
     return .none
-  regS arrayT "byteswap" "" fun v _ => do let x ← arr v; (x.data.ref ByteArray).set (flip (← x.bytes) (arrSize x.tc)); return .none
-  regS arrayT "buffer_info" "" fun v _ => do let x ← arr v; return .tuple #[.int (← Ffi.dataPtr (← (x.data.ref ByteArray).get)).toNat, .int (← x.len)]
+  regS arrayT "byteswap" "" fun v _ => do let x ← arr v; putAll (x.data.ref ByteArray) (flip (← x.bytes) (arrSize x.tc)); return .none
+  regS arrayT "buffer_info" "" fun v _ => do
+    let x ← arr v
+    askPlace x.data
+    return .tuple #[.int (← Ffi.dataPtr (← x.bytes)).toNat, .int (← x.len)]
   regS arrayT "tolist" "" fun v _ => do mkList (← (← arr v).items)
   regS arrayT "fromlist" "list, /" fun v a => do
     let .list l := a[0]!.prim | typeError "arg must be list"
@@ -581,7 +586,7 @@ def initArray : BaseIO Unit := do
     if x.tc != 'u' then valueError "fromunicode() may only be called on unicode type arrays"
     x.grow (s.foldl (fun b ch => b ++ writeNat (ordC ch) 4) .empty)
     return .none
-  let copy (v : Value) : M Value := do let x ← arr v; mkArr arrayT x.tc (← x.bytes)
+  let copy (v : Value) : M Value := do let x ← arr v; mkArr arrayT x.tc (← cellBytes x.data)
   regS arrayT "__copy__" "" fun v _ => copy v
   regS arrayT "__deepcopy__" "memo, /" fun v _ => copy v
   regS arrayT "__add__" "other, /" fun v a => do
@@ -604,8 +609,9 @@ def initArray : BaseIO Unit := do
     let k ← index a[0]!
     let x ← arr v
     let b ← rep (← x.bytes) k
-    if b.size != (← x.bytes).size then x.fixed
-    (x.data.ref ByteArray).set b
+    if b.size != (← x.bytes).size then
+      x.fixed
+      (x.data.ref ByteArray).set b
     return v
   regStatic (iterT "_element_iterator") "__new__" fun _ _ => typeError "cannot create '_elementtree._element_iterator' instances"
   regStatic (iterT "arrayiterator") "__new__" fun _ _ => typeError "cannot create 'array.arrayiterator' instances"
