@@ -16,3 +16,5 @@ cpy test_multiprocessing_fork.test_processes.WithProcessesTestQueue.test_put loa
 measure-v34 test_multiprocessing_forkserver.test_misc.TestWait.test_wait load 16: 200 of 200: 0 run 1 fail 0 err 0 skip 0
 measure-v5c test_multiprocessing_forkserver.test_misc.TestWait.test_wait load 16: 200 of 200: 0 run 1 fail 0 err 0 skip 0
 cpy test_multiprocessing_forkserver.test_misc.TestWait.test_wait load 16: 200 of 200: 0 run 1 fail 0 err 0 skip 0
+
+`test_put` and `test_wait` had failed once each elsewhere under load, with 34b8a42: a SIGTERM sent by mistake to the children of the tests, which does the same with CPython.
