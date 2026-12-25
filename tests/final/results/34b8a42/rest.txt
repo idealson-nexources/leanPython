@@ -1,0 +1,10 @@
+conformance status 0 37 s: 118 passed, 0 failed
+conformance-gccheck status 0 46 s: 118 passed, 0 failed
+capi status 0 26 s: ok turn
+embed status 0 2 s: ok: embedding shared
+embed-static status 0 8 s: ok: embedding static
+replacements status 0 14 s: PASS: yaml_subset, 3042 results as in the package, 1818 not implemented, 0 wrong
+leanspec status 0 4 s: Results: 19 passed, 0 failed
+leanspec-imports status 0 47 s: Results: 105 pass, 0 fail, 15 xfail (expected)
+leanspec-suite status 1 441 s: ==== 29 failed, 2792 passed in 440.76s ====
+lake-test status 0 29 s: ✔ [699/700] Built LeanPythonTest.Stdlib (24s)

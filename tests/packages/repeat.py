@@ -54,6 +54,7 @@ def one(name, k, seconds, command):
     return state(status, open(log, errors="replace").read()), time.time() - t
 
 
+signal.signal(signal.SIGHUP, signal.SIG_DFL)  # nohup has it ignored, and so would the programs and their children: a test of uvloop waits for one that SIGHUP ends
 jobs = []
 for l in open(a.list):
     if l.strip() and l[0] != "#":

@@ -2,6 +2,27 @@
 
 Commit `85c881c` (code of `ed43d48`). To be completed after each step.
 
+## 34b8a42 (code of ba0a921): the same programs again and again
+
+`repeat.py`; results in `34b8a42/`. 21 programs with threads, 30 or 50 times, and `pool-in-threads.py` 50 times: 980 runs, all as CPython. d8b80c6 crashed there: uvloop 4 of 50, asyncio 2 of 50.
+
+- orjson's own suite, three at a time: 9 runs of 10 were killed by the system, memory at its end. One alone passes as CPython. `test_dict_empty` makes 16 million `{}`: CPython 1.6 GB, here more than
+  8.9 GB. **A dict that C makes takes 499 bytes here, 72 with CPython** (`capi-leak/empty.c`, `empty.py`; the same on 7234f46); a dict of Python code takes 38. What they took is not given back once they are dropped
+  (CPython: 20 bytes each left). With 300,000 at once, 48 times (`capi-leak/rounds.py`): 212 to 425 MB, CPython 15 (this growth comes from the calls of `gc.collect()`, next point); with 1,000 at once, 12,000 times: level at 50 MB.
+- **`gc.collect()` after many dicts made in C loses memory** (`capi-leak/collect.py`). 300,000 made and dropped, 120 times: without `gc.collect()` 311 to 324 MB in the second half; with one each time
+  212 to 1,995 MB in a straight line, some 15 MB a call; CPython 15 MB. The number of calls counts, not that of the rounds: 48, 204 and 1,008 rounds with 12 calls all end between 425 and 478 MB. The same on
+  7234f46. `collect-kinds.py`: nothing grows if no dict is made between two calls, nor with lists made in C, nor with dicts and lists of Python code, nor with 30,000 dicts at once or fewer; with 100,000,
+  97 to 121 MB in 80 calls. `orjson.loads` of 300,000 `{}` and `gc.collect()`, 60 times: level, at most 139 MB. The cause in the interpreter was not looked for.
+- uvloop's suite, first try: each run waited without end in `test_send_signal`. Not a fault of the interpreter: `nohup` has SIGHUP ignored, children too, and CPython fails the same way.
+- uvloop's suite, without `nohup`: `test_call_at` fails in most runs (alone: 7 of 8; CPython 0 of 8). It wants 45 ms between two clock readings and finds 35 to 40. The timer is right (deadline met
+  within 1.3 ms); the first `call_at` of the test takes 12 ms, before the first reading. Speed; why this one call is slow was not looked for.
+- aiohttp's suite, 15 of its files, 10 times: each run the same, 1219 pass, 5 fail as with CPython; 3 more errors than CPython, in `test_proxy_functional.py`. **`os.fork()` with other threads: its
+  `DeprecationWarning`, when warnings are errors, comes out of `fork()`**, the child is there and its pid is lost. CPython drops that error and returns the pid (`fork-warning.py`). In the same program CPython
+  warns too while `faulthandler.dump_traceback_later` waits, and we do not.
+- SQLAlchemy's suite (engine, base, resultset, session, asyncio), 10 times: each run the same, 2235 pass, 1 fails as with CPython, and `OrderedSetTest.test_pickle`. **`set.__reduce__` and
+  `frozenset.__reduce__` take the elements of a subclass without its `__iter__`** (`set-reduce-order.py`): an ordered set loses its order in `pickle`.
+  Both faults are on 7234f46 too.
+
 ## d8b80c6 (code of b13c388): only what its corrections touch
 
 Results in `d8b80c6/`. Everything else keeps its figures of 7234f46, below. No regression.

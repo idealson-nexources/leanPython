@@ -54,6 +54,8 @@ Where the time goes now, in % (`samples.py kinds`):
 
 The profile is flat: no single cause is left, nearly every part of Odoo is 5 to 9 times slower than with CPython (`stacks.py … parts`: `Field.__get__` 6 times, `ormcache.lookup` 9, `_postprocess_view` 11, which is lxml). Subjects 2, 3, 4, 5, 9 are its largest parts. Good first targets seen by function: `SQL.__new__` and `LiteralSQL.__init__` (`odoo/tools/sql.py`, 6 % of the windows, 6 to 10 times), `BaseModel.__init__`.
 
+**A request to profile first**: `ir.ui.view/render_public_asset` for the panel of blocks of the website editor, the first time in a process: 5.5 s of Python against 0.83 with CPython, 6.6 times (one run of each; its 259 SQL requests take 0.37 s against 0.20). A step of Odoo's own test `test_snippet_translation` waits 10 s for it at most and takes 6.9 to 7.9 s here (CPython: 1.2 to 1.4), so that the test passes alone, three times of three, and can fail on a busy machine. Not profiled yet; the figures are in `tests/odoo/results/snippet-translation.txt` of the branch `claude/mesure-odoo`.
+
 Single operations in Odoo's shapes (`operations.py`, nanoseconds, CPython and us): `not record` 106 and 1,827 (`__bool__` that calls `bool(self._ids)`), `property(attrgetter)` 116 and 1,656, `weak_key_dict[k]` 287 and 6,385, `Mapping.get` 122 and 1,182, `Markup('abc')` 499 and 4,003, `sys._getframe` followed 40 levels 4,141 and 53,327. Each is short enough to be looked at alone with `objects.py`.
 
 ## 2. Small calls of C extensions
