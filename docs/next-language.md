@@ -412,6 +412,24 @@ here:    'in\r\n1,S\r\n' / bytearray(b'....')
 
 Two threads that share `enumerate(o)`, `iter(o)` or `reversed(o)`, whose items come from Python code, may get an item twice, in CPython as here: the place is read before the item is made and written after it.
 
+`OrderedDict`, `Counter` and `lru_cache` ask a key for its hash less often than CPython does: only a program that counts the calls of `__hash__` sees it.
+
+### 3.10 An error handler replaced while it works
+
+```python
+import codecs
+def one(e): codecs.register_error("h", two); return "1", e.end
+def two(e): return "2", e.end
+codecs.register_error("h", one); print("a\xe9b\xe9c".encode("ascii", "h"))
+```
+
+```text
+CPython: b'a1b1c'
+here:    b'a1b2c'
+```
+
+CPython looks for the handler at the first error and keeps it until the end of the call (`cached_errorHandler`, `unicodeobject.c`); `handleErr` in `Codec.lean` looks for it at each error. Correct it with a cell made by each encoder and decoder and given to `handleErr`.
+
 ## 4. Limits of the design
 
 Correct one only if a program needs it.

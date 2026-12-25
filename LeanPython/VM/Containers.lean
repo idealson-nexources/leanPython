@@ -43,7 +43,10 @@ def initSeqs : BaseIO Unit := do
     if (← r.get).size > 0 then r.set #[]
     match v with
     | .unbound => return
-    | .tuple _ | .list _ | .dict _ | .dview .. | .set _ | .fset _ | .range .. => r.set (← toArr v)
+    | .tuple _ | .list _ | .dict _ | .dview .. | .set _ | .fset _ | .range .. =>
+      let xs ← toArr v
+      -- a list that is being sorted sees no change otherwise
+      if xs.size > 0 then r.set xs
     | _ => listExtend r.ref v
   let extend (l v : Value) : M Unit := do
     let .list r := l.prim | return

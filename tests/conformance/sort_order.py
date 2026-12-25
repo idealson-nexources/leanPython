@@ -116,6 +116,16 @@ try:
 except ValueError as e:
     print(e, a)
 
+for name, act in {"clear": lambda a: a.clear(), "sort": lambda a: a.sort(), "append and pop": lambda a: (a.append(1), a.pop()), "reverse": lambda a: a.reverse(),
+                  "extend by nothing": lambda a: a.extend([]), "slice": lambda a: a.__setitem__(slice(None), []), "init": lambda a: a.__init__([]), "init with items": lambda a: a.__init__([1]),
+                  "+=": lambda a: a.__iadd__([]), "*=": lambda a: a.__imul__(0)}.items():
+    a = [3, 1, 2]
+    try:
+        a.sort(key=lambda x: act(a) and None or x)
+        print(name, a)
+    except ValueError as e:
+        print(name, e, a)
+
 print("NotImplemented")
 
 
