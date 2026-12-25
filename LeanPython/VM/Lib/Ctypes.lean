@@ -1896,7 +1896,7 @@ def initTypes : BaseIO Unit := do
       read := fun i n => do memRead ((← (← r.get).loc.at) + i.toUSize) n
       write := fun i b => do memWrite ((← (← r.get).loc.at) + i.toUSize) b
       addr := some do (← r.get).loc.at }
-    return { obj := v, store := .mem raw, format := s.format, item := e.size, shape := s.shape, strides := stridesOf s.shape e.size, ro := false })
+    return { owner := v, store := .mem raw, format := s.format, item := e.size, shape := s.shape, strides := stridesOf s.shape e.size, ro := false })
   -- structures and unions
   for t in [structT, unionT] do
     regStatic t "__new__" fun a _ => newFrom a

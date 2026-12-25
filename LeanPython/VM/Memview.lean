@@ -218,7 +218,7 @@ def MView.write (m : MView) (b : ByteArray) (at_ : Nat := 0) : BaseIO Unit := do
   let .cell r := m.store | return
   (r.ref ByteArray).modify fun d => b.copySlice 0 d (m.off.toNat + at_) b.size
 
-def MView.shut (m : MView) : MView := { m with released := true, token := none, obj := .none, store := .const .empty }
+def MView.shut (m : MView) : MView := { m with released := true, token := none, owner := .none, store := default }
 
 /-- `__buffer__` and `__release_buffer__` (PEP 688) of a class whose buffer `give` returns. -/
 def regBufferMethods (t : Value) (give : Value → M MView) (release : Bool) : BaseIO Unit := do
@@ -351,7 +351,7 @@ def initMemview : BaseIO Unit := do
   -- PEP 688
   for t in [bytesT, bytearrayT, mviewT] do regBufferMethods t (fun v => do
       let some m ← bufOf? v.prim | typeError "a bytes-like object is required"
-      return if v matches .mview _ then m else { m with obj := v }) (!isCls t bytesT)
+      return if v matches .mview _ || m.obj.is v then m else { m with owner := v }) (!isCls t bytesT)
 
 initialize initMemview
 

@@ -487,7 +487,7 @@ initialize sizesDue : Cell (Array USize) ← mkCell #[]
   if (lean_is_scalar(v_)) continue; \
   if (!n_[6]) { if (!lean_is_exclusive(v_) || lean_to_sarray(v_)->m_capacity <= lean_sarray_size(v_)) break; lean_sarray_cptr(v_)[lean_sarray_size(v_)] = 0; } p_[2] = n_[5] = lean_sarray_size(v_); p_[3] = lean_to_sarray(v_)->m_capacity; p_[4] = p_[5] = (size_t)lean_sarray_cptr(v_); } (size_t)n_; })"]
 private opaque walkOutPrim (n : USize) (one : Bool) : BaseIO USize
-@[extern c inline "({ size_t n_ = lean_sarray_size(#1); lean_object* b_ = lean_alloc_sarray(1, n_, n_ + n_ / 8 + 8); __builtin_memcpy(lean_sarray_cptr(b_), lean_sarray_cptr(#1), n_); b_; })"]
+@[extern c inline "({ size_t n_ = lean_sarray_size(#1); lean_object* b_ = lean_alloc_sarray(1, n_, n_ + 1); __builtin_memcpy(lean_sarray_cptr(b_), lean_sarray_cptr(#1), n_); b_; })"]
 private opaque roomyPrim (b : @& ByteArray) : ByteArray
 /-- A copy that nobody shares, with room for the zero that C wants after the bytes. -/
 @[noinline] def roomy (b : ByteArray) : ByteArray := roomyPrim b

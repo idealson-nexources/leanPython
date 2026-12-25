@@ -146,7 +146,7 @@ def fillView (v : USize) (m : MView) (owner : USize) (flags : UInt32) (bytesAt :
   let l ← calloc (16 + (fmt.size + 8).toUSize + n.toUSize * 24)
   let mut pin := none
   let base ← if bytesAt != 0 then pure bytesAt else match m.store with
-    | .const b => dataAt b
+    | .const v => dataAt (bytesIn v)
     | .cell r => pin := some r; pinCell r
     | .mem r => match r.addr with
       | some a => a
@@ -435,9 +435,9 @@ def viewOfC (v : USize) (obj : Value) : M MView := do
   let own ← mkOwner (← mkU o)
   if g.dims.size > 64 then valueError "memoryview: number of dimensions must not exceed 64"
   if !g.subs.isEmpty then
-    return { obj, store := .mem (rawMem g.at_ 0), token := some (← mkU own)
+    return { owner := obj, store := .mem (rawMem g.at_ 0), token := some (← mkU own)
              format := g.fmt, item := g.item, shape := g.dims, strides := g.steps, subs := g.subs, ro := g.ro }
-  return { obj, store := .mem (rawMem (g.at_ + Ffi.usz low) (high - low).toNat), token := some (← mkU own), off := -low
+  return { owner := obj, store := .mem (rawMem (g.at_ + Ffi.usz low) (high - low).toNat), token := some (← mkU own), off := -low
            format := g.fmt, item := g.item, shape := g.dims, strides := g.steps, ro := g.ro }
 initialize
   regS viewT "__del__" "" fun v _ => do
@@ -492,13 +492,13 @@ initialize viewsHook.set do
     -- bytes that C code fills once it has a view of them
     let o ← peek (v + buf.obj)
     if m.obj matches .bytes _ then if ← refilled o (← peek (wordAt o)) then
-      if let .ok x@(.bytes b) ← (fromC o).toBaseIO then (r.ref MView).modify ({ · with obj := x, store := .const b })
+      if let .ok x@(.bytes _) ← (fromC o).toBaseIO then (r.ref MView).modify ({ · with owner := .unbound, store := .const x })
     let m ← (r.ref MView).get
     let g ← geoOf v
     if g.at_ == was && g.dims == m.shape && g.steps == m.strides && g.item == m.item && g.ro == m.ro then continue
     let off := m.off + Ffi.toI (g.at_ - was)
     let size ← match m.store with
-      | .const b => pure b.size
+      | .const v => pure (bytesIn v).size
       | .cell r => pure (← (r.ref ByteArray).get).size
       | .mem r => pure r.size
     -- other memory than that of the object
@@ -513,13 +513,13 @@ initialize viewsHook.set do
   | some m => viewC m (if x matches .bytes _ then p else 0)
   | none => typeError s!"memoryview: a bytes-like object is required, not '{← typeName x}'"
 @[export PyMemoryView_FromMemory] def memoryviewFromMemory (mem size : USize) (flags : UInt32) : BaseIO USize := api 0 do
-  viewC { obj := .none, store := .mem (rawMem mem size.toNat), shape := #[size.toNat], strides := #[1], ro := flags &&& 0x200 == 0 }
+  viewC { store := .mem (rawMem mem size.toNat), shape := #[size.toNat], strides := #[1], ro := flags &&& 0x200 == 0 }
 @[export PyMemoryView_FromBuffer] def memoryviewFromBuffer (v : USize) : BaseIO USize := api 0 do
   if (← peek (v + buf.buf)) == 0 then valueError "PyMemoryView_FromBuffer(): info->buf must not be NULL"
   let w ← calloc bufSize
   memcpy w v bufSize
   poke (w + buf.obj) 0
-  viewC { ← viewOfC w .none with obj := .none }
+  viewC { ← viewOfC w .none with owner := .none }
 @[export PyMemoryView_GetContiguous] def memoryviewContiguous (p : USize) (kind : UInt32) (order : UInt8) : BaseIO USize := api 0 do
   let x ← fromC p
   let some m ← bufOf? x | typeError s!"memoryview: a bytes-like object is required, not '{← typeName x}'"
