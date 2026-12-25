@@ -1828,6 +1828,11 @@ initialize stoppedHook : Cell (Frame → U → BaseIO Unit) ← mkCell fun _ _ =
 
 /-- Counts the calls of a code object that runs bytecode; gives the same code as a tree once that pays. -/
 initialize treeHook : Cell (Code → BaseIO (Option Code)) ← mkCell fun _ => pure none
+/-- Calls the C function that a function was given in the place of its code (`FuncData.vector`). -/
+initialize vectorHook : Cell (USize → Value → Array Value → Kw → M Value) ← mkCell fun _ _ _ _ => raise "NotImplementedError" "vectorcall"
+/-- Another code for this function. If a C function runs in its place, the short way of a call must not be taken. -/
+def FuncData.withCode (d : FuncData) (code : Code) : FuncData :=
+  { d with code := if d.vector == 0 then code else .mk { code.info with simple := false } code.body_ code.self }
 
 /-- Errors while a generator advances a construct unwind from `under`. -/
 @[inline] def guarded (fr : Frame) (under : List K) (x : M Next) : M Next := do
@@ -3223,14 +3228,15 @@ partial def callFuncB (r : U) (args : Array Value) (kw : Kw) : M Value := do
   else callFuncS r (← (r.ref FuncData).get) args kw
 
 partial def callFuncS (r : U) (fd : FuncData) (args : Array Value) (kw : Kw) : M Value := do
+  if fd.vector != 0 then return ← (← vectorHook.get) fd.vector (.func r) args kw
   let seen ← isSeen fd.code
   let told ← if seen then isTold fd.code else pure false
   let fd ← if fd.code.info.tracer || told then pure { fd with code := ← traced fd.code } else pure fd
   let i := fd.code.info
   if i.coded && !i.tracer && !told then if !(← readsOdd fd.globals) then
     if let some code ← (← treeHook.get) fd.code then
-      (r.ref FuncData).modify ({ · with code })
-      return ← callFunc r args kw
+      (r.ref FuncData).modify (·.withCode code)
+      return ← callFuncS r { fd with code } args kw
   let locals ← if i.simple && args.size == i.npos && kw.isEmpty then pure (padArr args (i.slotNames.size + 2))
     else do mkLocals i (← bindArgs fd args kw) fd.caps
   let locals ← mkCell locals

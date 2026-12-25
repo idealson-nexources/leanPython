@@ -53,7 +53,6 @@ test_frame\.\S*test_sneaky_frame_object | todo | a collection that begins while 
 test_warnings\.\S*test_tracemalloc | limit | what the last statement of a function released is finalized once the function is left
 test_sys\.\S*test_objecttypes | limit | `sys.getsizeof` of classes and of what CPython rounds up is that of this interpreter
 test_httpservers\.\S*test_large_content_length_truncated | limit | slower: the server of the test waits 1 ms for the client (three times of four; run without root only)
-test_call\.\S*test_setvectorcall | limit | `PyFunction_SetVectorcall` raises `NotImplementedError`
 test_ctypes\.\S*test_PyObj_FromPtr | limit | `id()` of a text or a number is not an address for C
 # Seen on macOS ARM64, with Homebrew's CPython 3.12.16 (docs/macos.md).
 test_cmd_line\.\S*test_(pythonmalloc|xdev)$ | cpython | macOS: Homebrew's `_testinternalcapi` was compiled with pymalloc, which our build data says is not there

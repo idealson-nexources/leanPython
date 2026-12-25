@@ -282,6 +282,8 @@ structure FuncData where
   guard : Option Guard := none
   /-- `__defaults__` was set to an empty tuple. -/
   noDefaults : Bool := false
+  /-- The C function that `PyFunction_SetVectorcall` gave, which runs in the place of the code, or 0. The code is not `simple` then (`FuncData.withCode`). -/
+  vector : USize := 0
   /-- `func_version`; 0 while it is that of the code object. -/
   version : Nat := 0
 
