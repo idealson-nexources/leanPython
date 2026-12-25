@@ -4021,16 +4021,25 @@ def instantiate (c : Value) (args : Array Value) (kw : Kw) : M Value := do
   if !(← isSubclassRaw t c) then return o
   match ← lookupMro t "__init__" with
   | none => pure ()
-  | some f@(.func _) | some f@(.bi _ 1 _) | some f@(.bi _ 2 _) => finish (← callKw f (consArr o args) kw)
+  | some f@(.bi _ _ _) =>
+    -- the one of `object` has nothing to do, and takes any arguments where `__new__` is another one
+    if ← isObjectFn f "__init__" then if (args.isEmpty && kw.isEmpty) || (!plain && t.is c) then return o
+    match f with
+    | .bi _ 1 _ | .bi _ 2 _ => finish (← callKw f (consArr o args) kw)
+    | _ => finish (← callKw (← bind f o c) args kw)
+  | some f@(.func _) => finish (← callKw f (consArr o args) kw)
   | some f => finish (← callKw (← bind f o c) args kw)
   return o
 where
   bindC (f : Value) : M Value := do
     match f with
-    | .obj ac _ _ => match ← lookupMro ac "__get__" with
+    | .obj ac _ (.staticm r) => if isCls ac staticT then (r.ref Value).get else through f ac
+    | .obj ac _ _ => through f ac
+    | _ => return f
+  through (f ac : Value) : M Value := do
+    match ← lookupMro ac "__get__" with
       | some g => call g #[f, .none, c]
       | none => return f
-    | _ => return f
   isAbstract (c : Value) : BaseIO Bool := do match c with | .cls r => return (← rdCls r).abstract | _ => return false
   finish (r : Value) : M Unit := do
     if !(r matches .none) then typeError s!"__init__() should return None, not '{← typeName r}'"

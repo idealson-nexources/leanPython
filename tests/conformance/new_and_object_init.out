@@ -1,0 +1,109 @@
+Plain () {} Plain
+Plain ('1',) {} TypeError: Plain() takes no arguments
+Plain ('1', '2') {} TypeError: Plain() takes no arguments
+Plain () {'x': 1} TypeError: Plain() takes no arguments
+new New () {}
+New () {} New
+new New ('1',) {}
+New ('1',) {} New
+new New ('1', '2') {}
+New ('1', '2') {} New
+new New () {'x': 1}
+New () {'x': 1} New
+new Sub () {}
+Sub () {} Sub
+new Sub ('1',) {}
+Sub ('1',) {} Sub
+new Sub ('1', '2') {}
+Sub ('1', '2') {} Sub
+new Sub () {'x': 1}
+Sub () {'x': 1} Sub
+new Init () {}
+init () {}
+Init () {} Init
+new Init ('1',) {}
+init ('1',) {}
+Init ('1',) {} Init
+new Init ('1', '2') {}
+init ('1', '2') {}
+Init ('1', '2') {} Init
+new Init () {'x': 1}
+init () {'x': 1}
+Init () {'x': 1} Init
+new ObjInit () {}
+ObjInit () {} ObjInit
+new ObjInit ('1',) {}
+ObjInit ('1',) {} ObjInit
+new ObjInit ('1', '2') {}
+ObjInit ('1', '2') {} ObjInit
+new ObjInit () {'x': 1}
+ObjInit () {'x': 1} ObjInit
+Other () {} int
+Other ('1',) {} Plain
+Other ('1', '2') {} Plain
+Other () {'x': 1} TypeError: Other.__new__() got an unexpected keyword argument 'x'
+new Grand () {}
+grand ()
+Child () {} Grand
+new Grand ('1',) {}
+grand ('1',)
+Child ('1',) {} Grand
+new Grand ('1', '2') {}
+grand ('1', '2')
+Child ('1', '2') {} Grand
+Child () {'x': 1} TypeError: Child.__new__() got an unexpected keyword argument 'x'
+new Grand () {}
+grand ()
+Grand () {} Grand
+new Grand ('1',) {}
+grand ('1',)
+Grand ('1',) {} Grand
+new Grand ('1', '2') {}
+grand ('1', '2')
+Grand ('1', '2') {} Grand
+Grand () {'x': 1} TypeError: Child.__new__() got an unexpected keyword argument 'x'
+Static () {} Static
+Static ('1',) {} Static
+Static ('1', '2') {} Static
+Static () {'x': 1} TypeError: Static.__new__() got an unexpected keyword argument 'x'
+get None Wrapped
+Wrapped () {} Wrapped
+get None Wrapped
+Wrapped ('1',) {} Wrapped
+get None Wrapped
+Wrapped ('1', '2') {} Wrapped
+get None Wrapped
+Wrapped () {'x': 1} TypeError: Wrapped.<lambda>() got an unexpected keyword argument 'x'
+Text () {} Text
+Text ('1',) {} Text
+Text ('1', '2') {} TypeError: decoding str is not supported
+Text () {'x': 1} TypeError: 'x' is an invalid keyword argument for str()
+Number () {} Number
+Number ('1',) {} Number
+Number ('1', '2') {} TypeError: 'str' object cannot be interpreted as an integer
+Number () {'x': 1} TypeError: 'x' is an invalid keyword argument for int()
+Pair () {} Pair
+Pair ('1',) {} Pair
+Pair ('1', '2') {} TypeError: tuple expected at most 1 argument, got 2
+Pair () {'x': 1} TypeError: tuple() takes no keyword arguments
+text () {}
+TextInit () {} TextInit
+text ('1',) {}
+TextInit ('1',) {} TextInit
+TextInit ('1', '2') {} TypeError: decoding str is not supported
+TextInit () {'x': 1} TypeError: 'x' is an invalid keyword argument for str()
+TextNew () {} TypeError: TextNew.__new__() missing 2 required positional arguments: 'a' and 'b'
+TextNew ('1',) {} TypeError: TextNew.__new__() missing 1 required positional argument: 'b'
+TextNew ('1', '2') {} TextNew
+TextNew () {'x': 1} TypeError: TextNew.__new__() got an unexpected keyword argument 'x'
+Bad () {} TypeError: 'int' object is not callable
+Bad ('1',) {} TypeError: 'int' object is not callable
+Bad ('1', '2') {} TypeError: 'int' object is not callable
+Bad () {'x': 1} TypeError: 'int' object is not callable
+new Sub (1,) {}
+late init (1,)
+late Sub
+new Sub (1,) {}
+gone Sub
+direct None
+direct plain TypeError: Plain.__init__() takes exactly one argument (the instance to initialize)
