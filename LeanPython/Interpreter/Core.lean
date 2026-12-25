@@ -45,29 +45,6 @@ def libPath : BaseIO (Array String) := do
   | none | some "" => return #[← libRoot.get]
   | some dirs => return ((dirs.splitOn ":").filter (!·.isEmpty)).toArray
 
-/-- The part of `site` that every program sees: `exit`, `help`… The whole module runs when there may be packages to find. -/
-def initSite : M Unit := do
-  let prefix_ := ((← rdDict sysD).getStr? "prefix").getD .none
-  let .str p := prefix_ | return
-  let up (s : String) : String := "/".intercalate (s.splitOn "/").dropLast
-  let dir := up (← executable.get)
-  let dirs := [dir ++ "/pyvenv.cfg", up dir ++ "/pyvenv.cfg", p ++ "/lib/python3.12/site-packages"] ++ (match ← IO.getEnv "HOME" with | some h => [h ++ "/.local/lib/python3.12/site-packages"] | none => [])
-  for d in dirs do
-    if ← System.FilePath.pathExists d then
-      -- the module runs its `main` itself
-      discard <| importModule "site"
-      return
-  let m ← importModule "_sitebuiltins"
-  let q ← getattr m "Quitter"
-  let set (n : String) (v : Value) : M Unit := modDict builtinsD (·.setStr n v)
-  let eof := Value.str "Ctrl-D (i.e. EOF)"
-  set "quit" (← call q #[.str "quit", eof])
-  set "exit" (← call q #[.str "exit", eof])
-  set "copyright" (← call (← getattr m "_Printer") #[.str "copyright", ((← rdDict sysD).getStr? "copyright").getD .none])
-  set "credits" (← call (← getattr m "_Printer") #[.str "credits", .str "    Thanks to CWI, CNRI, BeOpen.com, Zope Corporation and a cast of thousands\n    for supporting Python development.  See www.python.org for more information."])
-  set "license" (← call (← getattr m "_Printer") #[.str "license", .str "See https://www.python.org/psf/license/"])
-  set "help" (← call (← getattr m "_Helper") #[])
-
 /-- `sys.path` at the start. -/
 initialize libraryPath : Cell (Array String) ← mkCell #[]
 /-- What stands before it because of the way the program was started; a sub-interpreter has it too. -/
@@ -88,7 +65,7 @@ def startMain : M Unit := do
   modDict builtinsD (·.setStr "__debug__" (.bool ((← config.get).optimize == 0)))
   let cf ← config.get
   if cf.tracemalloc > 0 then Tracemalloc.start cf.tracemalloc
-  if !cf.noSite then initSite
+  if !cf.noSite then discard <| importModule "site"
   if !cf.warnopts.isEmpty then discard <| importModule "warnings"
   if cf.faulthandler then
     try discard <| callMeth (← importModule "faulthandler") "enable" #[] catch _ => pure ()
@@ -115,7 +92,7 @@ initialize Capi.interpStart.set do
   initStreams
   let cf ← config.get
   modDict builtinsD (·.setStr "__debug__" (.bool (cf.optimize == 0)))
-  if !cf.noSite then initSite
+  if !cf.noSite then discard <| importModule "site"
   if !cf.warnopts.isEmpty then discard <| importModule "warnings"
   if let some p := ← programPath.get then
     if let some (.list l) := (← rdDict sysD).getStr? "path" then (l.ref (Array Value)).modify fun a => #[.str p] ++ a
